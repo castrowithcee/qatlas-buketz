@@ -1,17 +1,18 @@
 "use server";
 
 import { refresh } from "next/cache";
+import type { Outcome } from "@/app/_ui/entry-table";
 import {
   actor,
   answer,
+  changeFieldEntry,
   changeFieldFromForm,
-  changeOptionFromForm,
+  changeOptionEntry,
   choice,
   convertFieldFromForm,
-  createOptionFromForm,
+  createOptionEntry,
   field,
   MESSAGES,
-  textField,
 } from "@/app/_ui/field-actions";
 import type { FieldFormState } from "@/app/_ui/field-admin";
 import type { ConversionState } from "@/app/_ui/field-conversion";
@@ -86,29 +87,20 @@ export async function addFieldAction(
 }
 
 /** Creates a field for this project alone and adds it right away. */
-export async function createFieldAction(
-  previous: FieldFormState,
-  form: FormData,
-): Promise<FieldFormState> {
+export async function createFieldAction(form: FormData): Outcome {
   const who = await actor();
   const projectId = field(form, "projectId");
   const target = choice(form, "target", FIELD_TARGETS);
-  const entered = {
-    name: field(form, "name"),
-    description: textField(form, "description"),
-    type: choice(form, "type", FIELD_TYPES),
-  };
   const created = await createField(who, field(form, "workspaceId"), {
-    ...entered,
+    name: field(form, "name"),
+    type: choice(form, "type", FIELD_TYPES),
     projectId,
   });
   if (created.status !== "created") {
-    return answer(
-      previous,
-      "error",
-      created.status === "forbidden" ? FORBIDDEN : MESSAGES[created.status],
-      entered,
-    );
+    return {
+      message:
+        created.status === "forbidden" ? FORBIDDEN : MESSAGES[created.status],
+    };
   }
   const bound = await bindField(who, projectId, {
     fieldId: created.field.id,
@@ -118,13 +110,16 @@ export async function createFieldAction(
   });
   refresh();
   // The definition exists by now and stays in the list of fields to add.
-  return bound.status === "created"
-    ? answer(previous, "info", `„${created.field.name}“ angelegt.`)
-    : answer(
-        previous,
-        "error",
-        `„${created.field.name}“ ist angelegt, aber nicht hinzugefügt. Füge es aus der Liste hinzu.`,
-      );
+  if (bound.status !== "created") {
+    return {
+      message: `„${created.field.name}“ ist angelegt, aber nicht hinzugefügt. Füge es aus der Liste hinzu.`,
+    };
+  }
+}
+
+/** Renames, archives or brings back from the row. */
+export async function changeEntryAction(form: FormData): Outcome {
+  return changeFieldEntry(form, FORBIDDEN);
 }
 
 export async function changeFieldAction(
@@ -134,47 +129,36 @@ export async function changeFieldAction(
   return changeFieldFromForm(previous, form, FORBIDDEN);
 }
 
-export async function createOptionAction(
-  previous: FieldFormState,
-  form: FormData,
-): Promise<FieldFormState> {
-  return createOptionFromForm(previous, form, FORBIDDEN);
+export async function createOptionAction(form: FormData): Outcome {
+  return createOptionEntry(form, FORBIDDEN);
 }
 
-export async function changeOptionAction(
-  previous: FieldFormState,
-  form: FormData,
-): Promise<FieldFormState> {
-  return changeOptionFromForm(previous, form, FORBIDDEN);
+export async function changeOptionAction(form: FormData): Outcome {
+  return changeOptionEntry(form, FORBIDDEN);
 }
 
-/** Moves a field one place up or down within its list. */
-export async function orderFieldAction(
-  previous: FieldFormState,
-  form: FormData,
-): Promise<FieldFormState> {
-  const after =
-    form.get("intent") === "up"
-      ? field(form, "upAfter") || null
-      : field(form, "downAfter");
+/** Moves a field behind another one of its list, to the front without one. */
+export async function moveFieldAction(form: FormData): Outcome {
   const result = await changeProjectField(
     await actor(),
     field(form, "projectId"),
     field(form, "bindingId"),
-    { version: Number(field(form, "version")), after },
+    {
+      version: Number(field(form, "version")),
+      after: field(form, "after") || null,
+    },
   );
   if (result.status === "changed") {
     refresh();
-    return answer(previous, "info", "Verschoben.");
+    return;
   }
   if (result.status === "version_conflict") refresh();
-  return answer(
-    previous,
-    "error",
-    result.status === "invalid_default"
-      ? result.message
-      : BINDING_MESSAGES[result.status],
-  );
+  return {
+    message:
+      result.status === "invalid_default"
+        ? result.message
+        : BINDING_MESSAGES[result.status],
+  };
 }
 
 export type ValueFormState = {

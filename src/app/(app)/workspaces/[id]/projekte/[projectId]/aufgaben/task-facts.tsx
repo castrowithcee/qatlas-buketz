@@ -86,7 +86,10 @@ export function TaskFacts({
   card = false,
 }: Props & { card?: boolean }) {
   const wide = card ? "" : WIDE;
-  const due = task.deadline && deadlineText(task.deadline, task.statusCategory);
+  const now = new Date();
+  const due =
+    task.deadline &&
+    deadlineText(task.deadline, task.statusCategory, now, source.timeZone);
   const overdue = due?.overdue ? ", überfällig" : "";
   const agent = task.claim?.claimant.type === "agent" && task.claim.claimant;
   const person = !agent && task.claim?.claimant;
@@ -131,7 +134,7 @@ export function TaskFacts({
       full={`Deadline: ${due.text}${overdue}`}
       className={`${overdue ? "text-negative" : ""} ${card ? (overdue ? "font-medium" : "") : "tabular-nums md:min-w-[3.375rem] md:justify-end"}`}
     >
-      {shortDate(task.deadline)}
+      {shortDate(task.deadline, now, source.timeZone)}
       {card && overdue}
     </Sign>
   );

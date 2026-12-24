@@ -40,8 +40,21 @@ export function myTasksPath(workspaceId: string): string {
 export function workspaceProjectsPath(workspaceId: string): string {
   return `/workspaces/${workspaceId}/projekte`;
 }
-export function workspaceCatalogsPath(workspaceId: string): string {
-  return `/workspaces/${workspaceId}/kataloge`;
+/** The pages the catalogs of a workspace are spread over. */
+export const CATALOG_AREAS = [
+  "status",
+  "etiketten",
+  "seitentypen",
+  "synonyme",
+] as const;
+export type CatalogArea = (typeof CATALOG_AREAS)[number];
+/** Without an area: the address that leads on to one, old anchors included. */
+export function workspaceCatalogsPath(
+  workspaceId: string,
+  area?: CatalogArea,
+): string {
+  const base = `/workspaces/${workspaceId}/kataloge`;
+  return area ? `${base}/${area}` : base;
 }
 export function workspaceFieldsPath(workspaceId: string): string {
   return `/workspaces/${workspaceId}/felder`;

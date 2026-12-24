@@ -1,22 +1,24 @@
 import type { Actor } from "@/lib/auth/actor";
 import { getTaskLinks, listSubtasksBelow } from "@/lib/tasks";
-import type { ListGroup, ListTask } from "./list-data";
+import type { ListTask } from "./list-data";
 
-// What list and board need of the hierarchy, read once for all shown tasks.
+// What list, board and calendar need of the hierarchy, read once for all shown tasks.
 
-const withEach = (
-  groups: ListGroup[],
+type Group = { tasks: ListTask[] };
+
+const withEach = <G extends Group>(
+  groups: G[],
   more: (task: ListTask) => Partial<ListTask>,
-): ListGroup[] =>
+): G[] =>
   groups.map((group) => ({
     ...group,
     tasks: group.tasks.map((task) => ({ ...task, ...more(task) })),
   }));
 
-export async function withSubtasksBelow(
+export async function withSubtasksBelow<G extends Group>(
   actor: Actor,
   projectId: string,
-  groups: ListGroup[],
+  groups: G[],
 ) {
   const below = await listSubtasksBelow(
     actor,
@@ -28,10 +30,10 @@ export async function withSubtasksBelow(
   return withEach(groups, () => ({ below }));
 }
 
-export async function withParentLinks(
+export async function withParentLinks<G extends Group>(
   actor: Actor,
   projectId: string,
-  groups: ListGroup[],
+  groups: G[],
 ) {
   const links = await getTaskLinks(actor, projectId, [
     ...new Set(

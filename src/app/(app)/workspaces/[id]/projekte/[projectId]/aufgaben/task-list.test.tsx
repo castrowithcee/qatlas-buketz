@@ -40,9 +40,11 @@ const actions = vi.hoisted(() => ({
   addSubtaskAction: vi.fn(),
   deleteTaskAction: vi.fn(),
   restoreTaskAction: vi.fn(),
+  moveDeadlineAction: vi.fn(),
 }));
 vi.mock("./actions", () => actions);
 vi.mock("./arrange-actions", () => actions);
+vi.mock("./deadline-actions", () => actions);
 vi.mock("./subtask-actions", () => actions);
 vi.mock("./project-move-actions", () => ({ moveToProjectAction: vi.fn() }));
 vi.mock("../einstellungen/papierkorb/actions", () => ({
@@ -280,6 +282,7 @@ describe("the menu of a task", () => {
     expect(offered()).toEqual([
       "Status",
       "Zuständig",
+      "Termin ändern",
       "Verschieben",
       "Unteraufgabe anlegen",
       "Link kopieren",
@@ -306,6 +309,99 @@ describe("the menu of a task", () => {
       taskId: "a",
       version: "3",
       status: "doing",
+    });
+  });
+
+  it("changes the deadline on what was seen, keeps its time and takes it back", async () => {
+    const deadline = {
+      at: "2026-12-24T22:30:15.000Z",
+      timeZone: "America/New_York",
+    };
+    show([group("s1", "Planung", "s1", [task("a", { deadline })])]);
+    await choose("Termin ändern");
+    const sheet = within(screen.getByRole("dialog"));
+    const date = sheet.getByLabelText<HTMLInputElement>("Deadline: Datum");
+    const time = sheet.getByLabelText<HTMLInputElement>(/^Deadline: Uhrzeit/);
+    expect([date.value, time.value]).toEqual(["2026-12-24", "17:30"]);
+    fireEvent.change(date, { target: { value: "2026-12-30" } });
+
+    // Somebody else was faster: nothing is saved before the person has seen that.
+    const other = { "deadline.date": ["2026-12-28"], "deadline.time": [] };
+    actions.saveValueAction.mockResolvedValueOnce({
+      status: "refused",
+      message: "Konflikt",
+      current: other,
+    });
+    const send = () =>
+      act(async () => {
+        fireEvent.submit(date.closest("form")!);
+      });
+    await send();
+    expect(
+      sheet.getByText(/inzwischen geändert \(28\.12\.2026\)/),
+    ).toBeTruthy();
+    expect(date.value).toBe("2026-12-30");
+
+    actions.saveValueAction.mockResolvedValueOnce({
+      status: "saved",
+      value: {},
+      version: 6,
+    });
+    await send();
+    const { base, ...fields } = sent(actions.saveValueAction);
+    expect(fields).toEqual({
+      workspaceId: "w",
+      projectId: "p",
+      taskId: "a",
+      control: "deadline",
+      "deadline.date": "2026-12-30",
+      "deadline.time": "17:30",
+      "deadline.zone": "America/New_York",
+    });
+    expect(JSON.parse(String(base))).toEqual(other);
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    actions.moveDeadlineAction.mockResolvedValueOnce({
+      status: "refused",
+      message: "Seitdem geändert.",
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Rückgängig" }));
+    });
+    expect(JSON.parse(String(sent(actions.moveDeadlineAction).undo))).toEqual({
+      version: 6,
+      deadline: { date: "2026-12-28" },
+    });
+    expect(screen.getByText("Seitdem geändert.")).toBeTruthy();
+  });
+
+  it("takes a deadline back to the second", async () => {
+    const deadline = {
+      at: "2026-12-24T22:30:15.000Z",
+      timeZone: "America/New_York",
+    };
+    show([group("s1", "Planung", "s1", [task("a", { deadline })])]);
+    await choose("Termin ändern");
+    const date = screen.getByLabelText("Deadline: Datum");
+    fireEvent.change(date, { target: { value: "" } });
+    actions.saveValueAction.mockResolvedValueOnce({
+      status: "saved",
+      value: {},
+      version: 4,
+    });
+    await act(async () => {
+      fireEvent.submit(date.closest("form")!);
+    });
+    actions.moveDeadlineAction.mockResolvedValueOnce({
+      status: "moved",
+      message: "Wieder da.",
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Rückgängig" }));
+    });
+    expect(JSON.parse(String(sent(actions.moveDeadlineAction).undo))).toEqual({
+      version: 4,
+      deadline,
     });
   });
 

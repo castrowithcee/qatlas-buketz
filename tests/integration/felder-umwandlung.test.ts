@@ -3,7 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { CONVERSIONS } from "@/lib/fields/conversion-rules";
 import { FIELD_TYPES, type FieldType } from "@/lib/fields/value";
 import { createApiTokenValue } from "@/lib/tokens/token";
-import { formOf, postForm, type Entered } from "./forms";
+import { actionId, invoke } from "./forms";
 import {
   baseUrl,
   compose,
@@ -1245,7 +1245,7 @@ SELECT app.convert_field('${field.id}', 'number', '[]');`,
 });
 
 describe("the pages", () => {
-  // A session of the admin, whose preview must not name anything in project b.
+  // A session of the admin, whose answers must not name anything in project b.
   let cookie = "";
   beforeAll(() => {
     const secret = compose([
@@ -1266,11 +1266,6 @@ describe("the pages", () => {
     );
   });
 
-  const open = async (path: string) =>
-    (
-      await fetch(new URL(path, baseUrl), { headers: { Cookie: cookie } })
-    ).text();
-
   it.each([
     ["the catalog", false, `/workspaces/${ws.own}/felder`],
     [
@@ -1289,35 +1284,41 @@ describe("the pages", () => {
         title: `${SECRET} Aufgabe`,
       });
     }
-    const send = async (html: string, marker: string, entered: Entered) =>
-      (
-        await postForm(path, cookie, formOf(html, marker), {
+    const action = await actionId(path, cookie, "convertFieldAction");
+    const send = async (entered: Record<string, string>) => {
+      const answer = await invoke(
+        path,
+        cookie,
+        action,
+        Object.entries({
+          workspaceId: ws.own,
+          fieldId: field.id,
           to: "number",
           ...entered,
-        })
-      ).text();
+        }),
+      );
+      expect(answer).not.toContain(SECRET);
+      return answer;
+    };
 
     const before = stateOf(field);
-    const shown = await send(await open(path), "Vorschau ansehen: Feld", {
-      intent: "preview",
-    });
-    expect(shown).toContain("Alter Wert: ");
+    const shown = await send({ intent: "preview" });
+    expect(shown).toContain('"text":"bald"');
     expect(shown).toContain("Unsinn");
-    expect(shown).not.toContain(SECRET);
+    const state = shown.match(/"state":"([^"]+)"/)![1]!;
 
-    const refused = await send(shown, "Umwandeln: Feld", {
-      intent: "convert",
-    });
-    expect(refused).toContain("Setze den Haken");
-    expect(refused).not.toContain(SECRET);
+    expect(await send({ intent: "convert", state })).toContain(
+      "Setze den Haken",
+    );
     expect(stateOf(field)).toBe(before);
 
-    const done = await send(refused, "Umwandeln: Feld", {
+    // The answer also holds the page as it is after the conversion.
+    const done = await send({
       intent: "convert",
+      state,
       emptied: own ? "1" : "2",
     });
     expect(done).toContain("Umgewandelt.");
-    expect(done).not.toContain(SECRET);
     expect(await valueOf(good, field)).toBe(5);
     expect(await valueOf(bad, field)).toBe(null);
   });
