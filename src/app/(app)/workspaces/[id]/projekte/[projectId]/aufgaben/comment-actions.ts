@@ -263,6 +263,6 @@ export async function olderCommentsAction(
   const who = await sessionActor();
   if (!who || !isTaskId(String(after))) return null;
   const taskId = await taskOf(who, target);
-  const page = taskId ? await commentPage(who, taskId, after) : null;
+  const page = taskId ? await commentPage(who, taskId, { after }) : null;
   return page && { items: page.items, next: page.next };
 }

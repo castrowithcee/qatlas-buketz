@@ -56,20 +56,24 @@ export function SaveVersionForm(address: PageAddress) {
 
 /** Asks before it restores. */
 export function RestoreForm({
-  number,
-  revision,
-  changes,
+  label,
+  version,
   ...address
 }: PageAddress & {
-  number: number;
-  /** Of the page as it was when this was opened. */
-  revision: number;
-  /** What the restoration does beside the content, in sentences. */
-  changes: string[];
+  /** Which of the two compared versions it is. */
+  label: string;
+  version: {
+    number: number;
+    name: string;
+    /** Of the page as it was when this was opened. */
+    revision: number;
+    /** What the restoration does beside the content, in sentences. */
+    changes: string[];
+  };
 }) {
   const [answer, action, busy] = useActionState(restoreVersionAction, null);
-  // A refresh in the background must not move the base under what was seen.
-  const [seen] = useState(revision);
+  // A refresh in the background must not move the base under what was seen, nor the version itself.
+  const [seen] = useState(version);
   return (
     <div className="flex flex-col gap-2">
       {answer && (
@@ -77,30 +81,30 @@ export function RestoreForm({
           {answer.message}
         </Notice>
       )}
-      <RestoreDisclosure>
+      <RestoreDisclosure label={label}>
         <form
           action={action}
-          data-restore
+          data-restore={seen.number}
           className="flex flex-col items-start gap-2 pb-3 text-sm"
         >
           <Address {...address} />
-          <input type="hidden" name="number" value={number} />
+          <input type="hidden" name="number" value={seen.number} />
           <input
             type="hidden"
             name="revision"
-            value={answer?.revision ?? seen}
+            value={answer?.revision ?? seen.revision}
           />
-          <p>
-            Die Seite bekommt wieder den Inhalt dieser Version. Der jetzige
-            Stand bleibt als Version erhalten.
+          <p className="wrap-anywhere">
+            Die Seite bekommt wieder den Inhalt dieser Fassung: {seen.name}. Der
+            jetzige Stand bleibt als Fassung erhalten.
           </p>
-          {changes.map((change) => (
+          {seen.changes.map((change) => (
             <p key={change} className="wrap-anywhere">
               {change}
             </p>
           ))}
           <Button type="submit" look="primary" aria-busy={busy}>
-            {busy ? "Wird wiederhergestellt…" : "Version wiederherstellen"}
+            {busy ? "Wird wiederhergestellt…" : "Fassung wiederherstellen"}
           </Button>
         </form>
       </RestoreDisclosure>
