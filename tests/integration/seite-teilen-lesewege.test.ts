@@ -356,7 +356,7 @@ UPDATE app.task SET title = '${hidden.task}' WHERE id = '${T.task}';
 UPDATE app.page SET title = '${hidden.sibling}' WHERE id = '${T.page}';
 INSERT INTO app.base_table (id, workspace_id, base_id, name, position) VALUES ('${other.table}', '${ws.own}', '${T.base}', '${hidden.table}', 1);
 INSERT INTO app.base_field (id, workspace_id, base_id, table_id, name, type, multiple, position) VALUES
-  ('${other.column}', '${ws.own}', '${T.base}', '${other.table}', 'Name', 'text', false, 1),
+  ('${other.column}', '${ws.own}', '${T.base}', '${other.table}', 'Name', 'text', NULL, 1),
   ('${other.linkField}', '${ws.own}', '${T.base}', '${other.table}', 'Seite', 'link', true, 2);
 INSERT INTO app.base_link (field_id, workspace_id, base_id, table_id, target_kind) VALUES ('${other.linkField}', '${ws.own}', '${T.base}', '${other.table}', 'page');
 INSERT INTO app.base_entry (id, workspace_id, base_id, table_id, doc, position)
