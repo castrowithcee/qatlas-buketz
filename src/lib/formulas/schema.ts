@@ -1,7 +1,7 @@
 import type { BaseField } from "@/lib/bases/fields";
 import type { BaseFieldType } from "@/lib/fields/value";
 import type { NamePart } from "./lexer";
-import { MAX_PATH_STEPS } from "./limits";
+import { MAX_NAME_PARTS, MAX_PATH_STEPS } from "./limits";
 import {
   BOOLEAN,
   DAY,
@@ -73,6 +73,10 @@ export class FormulaSchema {
    * Otherwise the part that leads nowhere.
    */
   resolve(tableId: string, parts: NamePart[]): FormulaField[] | Unresolved {
+    if (parts.length > MAX_NAME_PARTS) {
+      const name = nameOf(parts);
+      return { problem: "missing", at: 0, tableId, name, through: null };
+    }
     let failed: Unresolved | null = null;
     const found = this.follow(
       { tableId, from: 0, through: null },

@@ -33,6 +33,7 @@ const holidays: Param<(timeZone: string) => number[]> = {
   read(value: Value, run, type) {
     const items = list.read(value, run, type);
     return (timeZone) => {
+      run.spend(items.length);
       const days = new Set<number>();
       const add = (found: DateValue, timeZone: string) => {
         const day = toDay(found, timeZone).at / DAY_LENGTH;

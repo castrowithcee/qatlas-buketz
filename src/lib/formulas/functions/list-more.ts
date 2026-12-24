@@ -1,4 +1,5 @@
 import { ITEMS_PER_STEP } from "../limits";
+import { bitsOf } from "../run";
 import { BOOLEAN, itemType, listOf, NUMBER, type Type } from "../types";
 import {
   decimal,
@@ -116,6 +117,7 @@ const unique = (name: "UNIQUE" | "ARRAYUNIQUE") =>
     result: sameList,
     run(run, items) {
       run.spend(items.length);
+      run.spendTexts(items);
       const found = new Map<string, Scalar>();
       for (const item of items) {
         const key = keyOf(item);
@@ -154,7 +156,7 @@ export const moreListFunctions = [
     params: [list, optional(each(sortable))],
     result: sameList,
     run(run, items, by) {
-      run.spend(items.length * Math.ceil(Math.log2(items.length + 1)));
+      run.spend(items.length * bitsOf(items.length));
       const keyed = items.map((item, index) => ({
         item,
         key: by ? by(item, index + 1) : item,

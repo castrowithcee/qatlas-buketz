@@ -66,6 +66,7 @@ export function calculate(
   try {
     const run = new Run(now.getTime(), timeZone);
     const value = new Evaluation(run, entryId, read).value(root, null);
+    if (Array.isArray(value)) run.spendTexts(value);
     return { status: "value", value: toOutput(value) };
   } catch (reason) {
     if (reason === UNAVAILABLE) return { status: "unavailable" };

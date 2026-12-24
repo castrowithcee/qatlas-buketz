@@ -1,4 +1,4 @@
-import { REPEATED_SEARCH_SHARE, TEXT_PER_STEP } from "../limits";
+import { ITEMS_PER_STEP, TEXT_PER_STEP } from "../limits";
 import { pattern } from "../patterns";
 import {
   countSigns,
@@ -97,6 +97,7 @@ export const searchFunctions = [
     run(run, value, old, replacement, which) {
       if (which !== undefined) atLeast(which, 1, 3);
       let found = occurrences(value, old);
+      run.spend(found.length / ITEMS_PER_STEP);
       if (which !== undefined) found = found.slice(which - 1, which);
       run.reserveText(
         value.length + found.length * (replacement.length - old.length),
@@ -165,8 +166,8 @@ export const searchFunctions = [
     params: [text, pattern],
     result: TEXT,
     run(_, value, matching) {
-      const matcher = matching(value.length).matcher(value);
-      return matcher.find() ? matcher.group() : null;
+      const search = matching(value);
+      return search.find() ? value.slice(search.start, search.end) : null;
     },
   }),
   define({
@@ -182,30 +183,26 @@ export const searchFunctions = [
     params: [text, pattern, text],
     result: TEXT,
     run(run, value, matching, replacement) {
-      const matcher = matching(value.length).matcher(value);
+      const search = matching(value);
       const template = replacement.split(/(\$\$|\$\d)/).filter(Boolean);
       const parts: string[] = [];
       let length = 0;
       let end = 0;
       const push = (part: string) => {
         length += part.length;
-        run.reserveText(length);
+        run.reserveText(length, part.length);
         parts.push(part);
       };
-      while (matcher.find()) {
+      while (search.find()) {
         // Also for parts that add nothing to the length.
         run.spend(template.length / TEXT_PER_STEP);
-        push(value.slice(end, matcher.start()));
+        push(value.slice(end, search.start));
         for (const piece of template) {
           const group = /^\$\d$/.test(piece) ? Number(piece[1]) : null;
           if (piece === "$$") push("$");
-          else if (group !== null && group <= matcher.groupCount()) {
-            push(matcher.group(group) ?? "");
-          } else push(piece);
+          else push((group === null ? null : search.group(group)) ?? piece);
         }
-        end = matcher.end();
-        // The next search can look at all the rest again.
-        matching((value.length - end) / REPEATED_SEARCH_SHARE);
+        end = search.end;
       }
       push(value.slice(end));
       return parts.join("");

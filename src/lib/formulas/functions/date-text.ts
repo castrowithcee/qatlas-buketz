@@ -29,7 +29,9 @@ const zone: Param<string> = {
     typeof value === "string" && !isTimeZone(value) ? ZONE_HINT : null,
   read(value, run, type) {
     const read = text.read(value, run, type);
-    if (read === "" || isTimeZone(read)) return read;
+    if (read === "") return read;
+    run.spendZone(read);
+    if (isTimeZone(read)) return read;
     return fail("invalid_time_zone", ZONE_HINT);
   },
 };

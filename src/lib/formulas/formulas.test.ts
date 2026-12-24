@@ -737,7 +737,7 @@ describe("limits", () => {
     ],
     [
       "matching",
-      `REGEX_MATCH(${chain(15, (before) => `${before} & ${before}`)}, "(a?b?){200}c")`,
+      `REGEX_MATCH(${chain(15, (before) => `${before} & ${before}`)}, "(x?){200}[^x]")`,
       "nein",
     ],
     [

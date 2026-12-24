@@ -3,11 +3,14 @@ import type { RE2JS } from "re2js";
 import { toMoment, type DateValue } from "./dates";
 import { Fault, Limit } from "./errors";
 import {
+  CLOCK_STEPS,
   ITEMS_PER_STEP,
   MAX_LIST_LENGTH,
   MAX_STEPS,
   MAX_TEXT_LENGTH,
+  MAX_ZONES,
   TEXT_PER_STEP,
+  ZONE_STEPS,
 } from "./limits";
 import { scalarToText } from "./text";
 import { itemType, type Type } from "./types";
@@ -20,20 +23,31 @@ import {
   isBlank,
   kindOf,
   tooLong,
+  type Scalar,
   type Value,
 } from "./values";
+
+/** The binary digits of a whole number, for work that halves it. The same in every browser. */
+export const bitsOf = (count: number) => count.toString(2).length;
 
 /** What functions may use while a formula is calculated, and what it has cost so far. */
 export class Run {
   private steps = 0;
   /** The patterns that were paid for. */
   readonly patterns = new Map<string, RE2JS>();
+  private readonly zones = new Set<string>();
 
   constructor(
     /** Milliseconds since 1970. */
     readonly now: number,
-    readonly timeZone: string,
+    private readonly zone: string,
   ) {}
+
+  /** To be asked for every conversion, because the clock of a zone takes longer than other steps. */
+  get timeZone(): string {
+    this.spend(CLOCK_STEPS);
+    return this.zone;
+  }
 
   /** To be called before the work is done. */
   spend(steps: number) {
@@ -43,10 +57,27 @@ export class Run {
     }
   }
 
-  /** Before a text of this length is made. */
-  reserveText(length: number) {
+  /** Before a text of this length is made, or before so much is added to it. */
+  reserveText(length: number, added = length) {
     if (!(length <= MAX_TEXT_LENGTH)) throw tooLong();
+    this.spend(added / TEXT_PER_STEP);
+  }
+
+  /** Before all texts of a list are looked at, which can be the same long one many times. */
+  spendTexts(items: Scalar[]) {
+    let length = 0;
+    for (const item of items) length += nameOf(item)?.length ?? 0;
     this.spend(length / TEXT_PER_STEP);
+  }
+
+  /** Before something is calculated in a zone that the formula names. */
+  spendZone(timeZone: string) {
+    if (this.zones.has(timeZone)) return;
+    if (this.zones.size >= MAX_ZONES) {
+      throw new Limit("Die Formel verwendet zu viele Zeitzonen");
+    }
+    this.spend(ZONE_STEPS);
+    this.zones.add(timeZone);
   }
 
   /** Before a list of this length is made. */
@@ -100,6 +131,13 @@ export class Run {
     if (Array.isArray(left) || Array.isArray(right)) return false;
     if (kind === "boolean") return (left ?? false) === (right ?? false);
     if (kind === "date" && (left === null || right === null)) return false;
+    if (kind === "text") {
+      const [a, b] = [nameOf(left), nameOf(right)];
+      if (a !== undefined && b !== undefined) {
+        this.spend((a.length + b.length) / TEXT_PER_STEP);
+        return a === b || fold(a) === fold(b);
+      }
+    }
     return this.compare(left, right) === 0;
   }
 
@@ -115,8 +153,9 @@ export class Run {
     if (kind === "text") {
       const [a, b] = [nameOf(left), nameOf(right)];
       if (a !== undefined && b !== undefined) {
-        this.spend((a.length + b.length) / TEXT_PER_STEP);
-        return a === b || fold(a) === fold(b) ? 0 : compareTexts(a, b);
+        // Their order takes longer than whether they are equal.
+        this.spend((2 * (a.length + b.length)) / TEXT_PER_STEP);
+        return a === b ? 0 : compareTexts(a, b);
       }
     }
     if (kind === "date") {

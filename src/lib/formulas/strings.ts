@@ -19,10 +19,12 @@ export function offsetOfSign(text: string, position: number): number {
 
 /** Lower case that keeps every code point at its position. */
 export const lowerInPlace = (text: string) =>
-  Array.from(text, (sign) => {
-    const lower = sign.toLowerCase();
-    return countSigns(lower) === 1 ? lower : sign;
-  }).join("");
+  text
+    // The one that depends on what is next to it, and the one that becomes two.
+    .replaceAll("Σ", "σ")
+    .split("İ")
+    .map((part) => part.toLowerCase())
+    .join("İ");
 
 /**
  * Where the search stands in the text, without overlaps. Knuth, Morris and Pratt, because the time

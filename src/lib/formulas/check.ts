@@ -79,7 +79,13 @@ export type Checked = {
   usesTimeZone: boolean;
 };
 
-type Scope = { names: string[]; binding: Binding; parent: Scope } | null;
+type Scope = {
+  names: string[];
+  /** The same as they are compared. */
+  folded: string[];
+  binding: Binding;
+  parent: Scope;
+} | null;
 
 const TRUTH = new Map([
   ["true", true],
@@ -98,12 +104,18 @@ export function checkSource(
   stored: boolean,
 ): Checked {
   const checker = new Checker(source, schema, tableId, stored);
-  const longest = stored ? MAX_STORED_LENGTH : MAX_FORMULA_LENGTH;
-  if (source.length > longest) {
+  // Only its ids make a stored one longer than what was written.
+  const isTooLong = (text: string) => text.length > MAX_FORMULA_LENGTH;
+  if (
+    isTooLong(source) &&
+    (!stored ||
+      source.length > MAX_STORED_LENGTH ||
+      isTooLong(source.replace(/\{#[^}]*\}/g, "")))
+  ) {
     checker.error(
-      { start: longest, end: source.length },
+      { start: MAX_FORMULA_LENGTH, end: source.length },
       "too_long",
-      `Eine Formel hat höchstens ${stored ? "100.000" : "10.000"} Zeichen`,
+      "Eine Formel hat höchstens 10.000 Zeichen",
     );
     return checker.result([], null);
   }
@@ -153,8 +165,11 @@ class Checker {
   }
 
   add(error: FormulaError) {
-    if (this.errors.length < MAX_ERRORS) this.errors.push(error);
+    if (!this.isFull()) this.errors.push(error);
   }
+
+  /** Whether there is no need to look for a suggestion any more. */
+  private isFull = () => this.errors.length >= MAX_ERRORS;
 
   error(
     { start, end }: Range,
@@ -224,7 +239,7 @@ class Checker {
           }
           const expression = this.expression(value, scope);
           const binding = { type: expression.type };
-          scope = { names: [name.text], binding, parent: scope };
+          scope = scopeOf([name.text], binding, scope);
           this.references.push({
             kind: "variable",
             start: name.start,
@@ -267,6 +282,7 @@ class Checker {
       );
       return constant(at, UNKNOWN, null);
     }
+    if (this.isFull()) return constant(at, UNKNOWN, null);
     const variables: string[] = [];
     for (let next = scope; next; next = next.parent) {
       variables.push(...next.names);
@@ -445,6 +461,7 @@ class Checker {
     name: string,
     before: NamePart[] = [],
   ): FormulaSuggestion | undefined {
+    if (this.isFull()) return undefined;
     const similar = mostSimilar(name, this.schema.names(tableId));
     if (similar === null) return undefined;
     const path = [...before, { name: similar }].map((part) =>
@@ -737,21 +754,22 @@ class Checker {
       compare: (left, right) =>
         this.comparison(typeAt(left), typeAt(right), args[right]!, false),
       merge: (indexes, items = false) => {
-        const seen: number[] = [];
-        const typeOf = (index: number) =>
-          items ? itemType(typeAt(index)) : typeAt(index);
+        const merged = new Set<Type>();
+        let first: number | null = null;
+        let type: Type = BLANK;
         for (const index of indexes) {
-          if (typeOf(index).kind === "blank") continue;
-          seen.push(index);
-          if (unify(seen.map(typeOf)) === null) {
-            this.mismatch(node, args, seen[0]!, index);
+          const next = items ? itemType(typeAt(index)) : typeAt(index);
+          if (next.kind === "blank" || merged.has(next)) continue;
+          merged.add(next);
+          first ??= index;
+          const both = unify([type, next]);
+          if (both === null) {
+            this.mismatch(node, args, first, index);
             return UNKNOWN;
           }
+          type = both;
         }
-        const type = unify(seen.map(typeOf))!;
-        this.noteZone(
-          isMoment(type) && !seen.every((index) => isMoment(typeAt(index))),
-        );
+        this.noteZone(isMoment(type) && ![...merged].every(isMoment));
         return type;
       },
     };
@@ -827,20 +845,24 @@ const pathsOf = (type: Type) => {
   return item.kind === "entry" ? item.paths : [];
 };
 
-const withItems = (parent: Scope, { current, index }: Items): Scope => ({
-  names: ["index"],
-  binding: index,
-  parent: { names: ["current", "aktuell"], binding: current, parent },
+const scopeOf = (names: string[], binding: Binding, parent: Scope): Scope => ({
+  names,
+  folded: names.map(fold),
+  binding,
+  parent,
 });
+
+const withItems = (parent: Scope, { current, index }: Items): Scope =>
+  scopeOf(["index"], index, scopeOf(["current", "aktuell"], current, parent));
 
 /** The innermost one, but an exact match goes before one that differs in case. */
 function findVariable(name: string, scope: Scope): Binding | null {
+  const folded = fold(name);
   let similar: Binding | null = null;
   for (let next = scope; next; next = next.parent) {
+    if (!next.folded.includes(folded)) continue;
     if (next.names.includes(name)) return next.binding;
-    if (next.names.some((known) => fold(known) === fold(name))) {
-      similar ??= next.binding;
-    }
+    similar ??= next.binding;
   }
   return similar;
 }

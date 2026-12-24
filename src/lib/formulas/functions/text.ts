@@ -63,6 +63,6 @@ export const textFunctions = [
     keywords: ["muster", "regulärer ausdruck", "regex", "enthält", "prüfen"],
     params: [text, pattern],
     result: BOOLEAN,
-    run: (_, value, matching) => matching(value.length).matcher(value).find(),
+    run: (_, value, matching) => matching(value).find(),
   }),
 ];

@@ -1,6 +1,8 @@
 import type { Decimal } from "decimal.js";
 import { fail } from "../errors";
 import { NUMBER } from "../types";
+import { ROOT_STEPS, SERIES_STEPS } from "../limits";
+import { bitsOf } from "../run";
 import { compareNumbers, decimal, inRange, ZERO } from "../values";
 import { define, integer, many, number, numbers, optional } from "./define";
 import { anyOfAll, sameNumber } from "./number";
@@ -151,7 +153,7 @@ export const mathFunctions = [
     result: ofAll,
     run(run, parts) {
       const all = parts.flat();
-      run.spend(all.length * Math.ceil(Math.log2(all.length + 1)));
+      run.spend(all.length * bitsOf(all.length));
       if (all.length === 0) return null;
       all.sort((a, b) => a.comparedTo(b));
       const middle = Math.floor(all.length / 2);
@@ -221,7 +223,12 @@ export const mathFunctions = [
     keywords: ["potenz", "hoch", "quadrat"],
     params: [number, number],
     result: NUMBER,
-    run(_, base, exponent) {
+    run(run, base, exponent) {
+      run.spend(
+        exponent.isInteger() && exponent.abs().lte(Number.MAX_SAFE_INTEGER)
+          ? 2 * bitsOf(Math.abs(exponent.toNumber()))
+          : SERIES_STEPS,
+      );
       if (base.isZero() && exponent.isNegative() && !exponent.isZero()) {
         fail("division_by_zero", "Durch 0 lässt sich nicht teilen");
       }
@@ -241,7 +248,8 @@ export const mathFunctions = [
     keywords: ["wurzel", "quadratwurzel"],
     params: [number],
     result: NUMBER,
-    run(_, value) {
+    run(run, value) {
+      run.spend(ROOT_STEPS);
       if (value.isNegative() && !value.isZero()) {
         fail(
           "invalid_argument",
@@ -261,7 +269,10 @@ export const mathFunctions = [
     keywords: ["exponentialfunktion", "eulersche zahl"],
     params: [number],
     result: NUMBER,
-    run: (_, value) => inRange(value.exp()),
+    run(run, value) {
+      run.spend(SERIES_STEPS);
+      return inRange(value.exp());
+    },
   }),
   define({
     name: "LOG",
@@ -272,7 +283,8 @@ export const mathFunctions = [
     keywords: ["logarithmus", "zehnerlogarithmus"],
     params: [number, optional(number)],
     result: NUMBER,
-    run(_, value, base = decimal(10)) {
+    run(run, value, base = decimal(10)) {
+      run.spend(2 * SERIES_STEPS);
       positive(value);
       if (!base.gt(0) || base.eq(1)) {
         fail(
@@ -293,7 +305,10 @@ export const mathFunctions = [
     keywords: ["logarithmus", "natürlich"],
     params: [number],
     result: NUMBER,
-    run: (_, value) => positive(value).ln(),
+    run(run, value) {
+      run.spend(SERIES_STEPS);
+      return positive(value).ln();
+    },
   }),
   define({
     name: "SIGN",

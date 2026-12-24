@@ -46,7 +46,10 @@ export function groupedToText(value: Decimal, places: number): string {
   const rounded = round(value, places);
   const [whole, cents] = rounded.abs().toFixed(Math.max(0, places)).split(".");
   const sign = rounded.isNegative() && !rounded.isZero() ? "-" : "";
-  const grouped = whole!.replace(/\B(?=(\d{3})+$)/g, ".");
+  let grouped = whole!.slice(0, whole!.length % 3 || 3);
+  for (let at = grouped.length; at < whole!.length; at += 3) {
+    grouped += `.${whole!.slice(at, at + 3)}`;
+  }
   return `${sign}${grouped}${cents ? `,${cents}` : ""}`;
 }
 

@@ -89,10 +89,19 @@ export function round(value: Decimal, places: number): Decimal {
     : value.plus(value.times("1e-16")).toDecimalPlaces(places);
 }
 
-export const fold = (text: string) => text.normalize("NFC").toLowerCase();
+/**
+ * Putting many combining marks in a row in order takes time with their number squared. Longer rows
+ * than any script needs are cut with a sign that nobody sees, as Unicode advises (UAX 15). Only for
+ * texts that are compared.
+ */
+const cutMarks = (text: string) =>
+  text.length <= 100 ? text : text.replace(/\p{M}{30}/gu, "$&\u034f");
+
+export const fold = (text: string) =>
+  cutMarks(text).normalize("NFC").toLowerCase();
 
 const sortKey = (text: string) =>
-  text
+  cutMarks(text)
     .normalize("NFD")
     .replace(/\p{M}+/gu, "")
     .toLowerCase()

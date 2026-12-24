@@ -1,4 +1,5 @@
 import { fail } from "./errors";
+import { MAX_ZONES } from "./limits";
 
 /**
  * Calendar days, moments and time zones. Intl only tells the offset of a zone, everything else is
@@ -30,17 +31,27 @@ export function dateValue(at: number, time: boolean): DateValue {
   return new DateValue(time ? Math.round(at) : at, time);
 }
 
+const DAY = /^(\d{4})-(\d\d)-(\d\d)$/;
+const MOMENT =
+  /^(\d{4})-(\d\d)-(\d\d)T(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:Z|[+-][01]\d:[0-5]\d)$/;
+
 /** From YYYY-MM-DD or a moment as ISO 8601. Null when it is none. */
 export function parseDate(text: string, time: boolean): DateValue | null {
-  const pattern = time
-    ? /^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d(\.\d+)?)?(Z|[+-]\d\d:\d\d)$/
-    : /^\d{4}-\d\d-\d\d$/;
-  if (!pattern.test(text)) return null;
-  const at = Date.parse(time ? text : `${text}T00:00:00Z`);
-  if (Number.isNaN(at)) return null;
-  // Date.parse turns 30 February into March.
-  if (!time && new Date(at).toISOString().slice(0, 10) !== text) return null;
-  return dateValue(at, time);
+  const parts = (time ? MOMENT : DAY).exec(text);
+  if (!parts) return null;
+  const [year, month, day] = parts.slice(1).map(Number) as [
+    number,
+    number,
+    number,
+  ];
+  const midnight = utc(year, month, day);
+  // Browsers do not agree on what 30 February is.
+  if (new Date(midnight).getUTCDate() !== day || month < 1 || month > 12) {
+    return null;
+  }
+  if (!time) return dateValue(midnight, false);
+  // Neither do they on more than milliseconds.
+  return dateValue(Date.parse(text.replace(/(\.\d{3})\d+/, "$1")), true);
 }
 
 export const dateToString = ({ at, time }: DateValue) => {
@@ -101,10 +112,15 @@ export function momentAt(clock: number, timeZone: string): DateValue {
 }
 
 const formatters = new Map<string, Intl.DateTimeFormat>();
+/** More than one evaluation can use. */
+const MAX_FORMATTERS = 2 * MAX_ZONES;
 
 function formatterOf(timeZone: string): Intl.DateTimeFormat {
   let formatter = formatters.get(timeZone);
   if (!formatter) {
+    if (formatters.size >= MAX_FORMATTERS) {
+      formatters.delete(formatters.keys().next().value!);
+    }
     formatter = new Intl.DateTimeFormat("en-US", {
       timeZone,
       calendar: "gregory",
@@ -123,6 +139,8 @@ function formatterOf(timeZone: string): Intl.DateTimeFormat {
 }
 
 export function isTimeZone(timeZone: string): boolean {
+  // Not every browser knows offsets like +01:00 as zones.
+  if (!/^[a-z]/i.test(timeZone)) return false;
   try {
     formatterOf(timeZone);
     return true;
