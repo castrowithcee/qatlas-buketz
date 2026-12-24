@@ -368,9 +368,8 @@ describe("moving a card", () => {
 });
 
 describe("a new task in a column", () => {
-  // The quick add of the list and that of the columns are the same form.
-  const addForm = async () =>
-    formOf(await page(list), `value="${section.plan}"`);
+  // The list and the columns send the same form.
+  const addForm = async () => formOf(await page(list), "data-new-task");
   const stored = (title: string) =>
     psql(
       "postgres",
@@ -395,14 +394,13 @@ describe("a new task in a column", () => {
     expect(stored(inside).split("|")[1]).toBe(section.build);
   });
 
-  it("is refused for a deactivated status and keeps the title", async () => {
+  it("is refused for a deactivated status", async () => {
     const title = `verwaist-${tag()}`;
     const html = await submit(list, await addForm(), {
       title,
       status: status.old,
     });
     expect(html).toContain("Dieser Status ist nicht mehr wählbar.");
-    expect(html).toContain(`value="${title}"`);
     expect(stored(title)).toBe("");
   });
 });

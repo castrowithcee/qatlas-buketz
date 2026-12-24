@@ -387,6 +387,28 @@ body {
     & figure[data-width] img {
       width: attr(data-width %, auto);
     }
+    /* What the sheet offers, for browsers in which attr() cannot give a number. */
+    & figure[data-width="25"] img {
+      width: 25%;
+    }
+    & figure[data-width="33"] img {
+      width: 33%;
+    }
+    & figure[data-width="50"] img {
+      width: 50%;
+    }
+    & figure[data-width="67"] img {
+      width: 67%;
+    }
+    & figure[data-width="75"] img {
+      width: 75%;
+    }
+    & [data-block="scan"] {
+      border: 1px solid var(--control);
+      border-radius: var(--radius-box);
+      padding: 0.25rem 0.625rem;
+      font-size: 0.875rem;
+    }
     & figcaption {
       color: var(--muted);
       font-size: 0.875rem;

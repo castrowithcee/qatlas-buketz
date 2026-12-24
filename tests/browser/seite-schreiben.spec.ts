@@ -330,7 +330,9 @@ test("pastes from a web page and from Word", async ({ page, member }) => {
     `<div style="color:red"><h2>Titel</h2><p>Ein <b>Wort</b> <img src="https://example.org/a.png" alt="Bild"></p>
      <table><tr><th colspan="2">Kopf</th></tr><tr><td>a</td><td>b</td></tr></table></div><p>Danach</p>`,
   );
-  await expect(page.getByText(/Bilder lassen sich noch nicht/)).toBeVisible();
+  await expect(
+    page.getByText(/Fremde Bilder werden nicht übernommen/),
+  ).toBeVisible();
   const item = (level: number, text: string) =>
     `<p class=MsoListParagraph style='mso-list:l0 level${level} lfo1'><span style='mso-list:Ignore'>·<span>&nbsp;</span></span>${text}<o:p></o:p></p>`;
   await page.keyboard.press("Enter");

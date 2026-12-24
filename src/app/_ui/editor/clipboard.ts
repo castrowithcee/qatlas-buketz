@@ -9,6 +9,8 @@ import { isCell, isItem, isPlain, selectedBlocks } from "./block-range";
 import { asStep } from "./change";
 import { cleanHtml, type PasteNote } from "./clipboard-html";
 import { areValid, blocksIn, emptyParagraph } from "./convert";
+import { droppedFiles, pastedFiles } from "./files/incoming";
+import { addFiles } from "./files/plugin";
 import {
   addedTargets,
   HIDDEN_NOTE,
@@ -23,13 +25,13 @@ const PASTE_WAIT_MS = 2_500;
 
 const NOTES: Record<PasteNote, string> = {
   images:
-    "Bilder lassen sich noch nicht einfügen. An ihrer Stelle steht ein Link oder eine Beschreibung.",
+    "Fremde Bilder werden nicht übernommen. An ihrer Stelle steht ein Link oder eine Beschreibung.",
   unknown:
     "Ein Baustein von einer anderen Seite ist hier nicht bekannt. Nur sein Text wurde eingefügt.",
   hidden: HIDDEN_NOTE,
 };
 const NO_FILES =
-  "Dateien und Bilder lassen sich hier noch nicht einfügen. Es wurde nichts eingefügt.";
+  "Dateien und Bilder lassen sich hier nicht einfügen. Es wurde nichts eingefügt.";
 const NO_PLACE =
   "Das passt an dieser Stelle nicht. Es wurde nichts eingefügt. Versuche es in einem leeren Absatz.";
 const ONLY_TEXT =
@@ -320,6 +322,10 @@ export function clipboardPlugin(options: Options): Plugin {
         const data = event.clipboardData;
         const found = notes;
         notes = [];
+        const files = pastedFiles(data);
+        if (files && addFiles(view, files, view.state.selection.from)) {
+          return true;
+        }
         if (slice.size === 0) {
           if (!data?.files.length) return false;
           options.onNotice(NO_FILES);
@@ -340,6 +346,15 @@ export function clipboardPlugin(options: Options): Plugin {
         notes = [];
         // Within the page it is only moved.
         if (view.dragging) return false;
+        const files = droppedFiles(event.dataTransfer);
+        if (files) {
+          const found = view.posAtCoords({
+            left: event.clientX,
+            top: event.clientY,
+          });
+          const at = found?.pos ?? view.state.selection.from;
+          if (addFiles(view, files, at)) return true;
+        }
         if (slice.size === 0) {
           if (!event.dataTransfer?.files.length) return false;
           options.onNotice(NO_FILES);

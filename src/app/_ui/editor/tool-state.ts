@@ -3,9 +3,10 @@
 import { Plugin, PluginKey, type EditorState } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
 
-export type Tool = "link" | "block" | "insert" | "format" | null;
+export type Tool =
+  "link" | "block" | "insert" | "format" | "files" | "image" | null;
 
-const toolKey = new PluginKey<Tool>("tool");
+export const toolKey = new PluginKey<Tool>("tool");
 
 export const openTool = (state: EditorState): Tool =>
   toolKey.getState(state) ?? null;

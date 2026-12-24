@@ -18,6 +18,7 @@ export * from "./attachments";
 export * from "./export";
 export * from "./rules";
 export * from "./scan";
+export * from "./states";
 export * from "./upload";
 export * from "./usages";
 export { cleanUpFiles } from "./cleanup";
@@ -131,7 +132,10 @@ const PLACE_COLUMN: Record<ContentPlaceKind, string> = {
   teamspace: "f.teamspace_id",
 };
 
-/** The files of a place by name. Null when the actor does not see the place. */
+/**
+ * The files of a place by name, with name only those whose name contains it, whatever the case.
+ * Null when the actor does not see the place.
+ */
 export function listFilesPage(
   actor: Actor,
   place: FilePlace,
@@ -139,6 +143,7 @@ export function listFilesPage(
     limit: number;
     after: FileCursor | null;
     fields: readonly FileField[];
+    name?: string;
   },
 ): Promise<FilePage | null> {
   return withActingAccount(actor, async (client) => {
@@ -152,6 +157,9 @@ export function listFilesPage(
     ) {
       return null;
     }
+    const wanted = input.name?.trim().normalize("NFC") ?? "";
+    // Postgres takes no NUL, and no name contains one.
+    if (wanted.includes("\0")) return { items: [], next: null };
     // One extra row tells whether another page follows.
     const result = await client.query<{
       id: string;
@@ -163,6 +171,7 @@ export function listFilesPage(
          FROM ${FILE_WITH_VERSION}
         WHERE ${PLACE_COLUMN[place.kind]} = $1
           AND ($2::text IS NULL OR (${NAME_KEY}, f.id) > ($2::text, $3::uuid))
+          AND v.name ILIKE $5
         ORDER BY ${NAME_KEY}, f.id
         LIMIT $4`,
       [
@@ -170,6 +179,7 @@ export function listFilesPage(
         input.after?.name ?? null,
         input.after?.id ?? null,
         input.limit + 1,
+        `%${wanted.replace(/[\\%_]/g, "\\$&")}%`,
       ],
     );
     const page = result.rows.slice(0, input.limit);

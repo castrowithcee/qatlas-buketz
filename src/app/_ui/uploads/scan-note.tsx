@@ -1,7 +1,7 @@
 import { Icon, type IconName } from "@/app/_ui/icons";
 import type { Finding, ScanStatus } from "@/lib/files/shown";
 
-/** What the virus scan says about an attached file. */
+/** What the virus scan says about a file. */
 export function ScanNote({
   status,
   version,

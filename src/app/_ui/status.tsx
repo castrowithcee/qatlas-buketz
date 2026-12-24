@@ -36,6 +36,36 @@ const SIGNS = {
   discarded: { tone: "text-muted", inner: <path d="m15 9-6 6M9 9l6 6" /> },
 } as const;
 
+/** The sign alone, where the name stands elsewhere or is left out. */
+export function StatusSign({
+  mark,
+  category,
+  className = "size-4",
+}: {
+  mark: StatusMark;
+  category?: StatusCategory;
+  /** Its size. */
+  className?: string;
+}) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      className={`shrink-0 ${className} ${SIGNS[mark].tone}`}
+      data-category={category}
+      data-mark={mark}
+      aria-hidden="true"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <circle cx="12" cy="12" r="10" />
+      {SIGNS[mark].inner}
+    </svg>
+  );
+}
+
 /** Name and shape carry the status, colour only supports them. */
 export function Status({
   name,
@@ -49,21 +79,7 @@ export function Status({
 }) {
   return (
     <span className="inline-flex max-w-full items-center gap-2">
-      <svg
-        viewBox="0 0 24 24"
-        className={`size-4 shrink-0 ${SIGNS[mark].tone}`}
-        data-category={category}
-        data-mark={mark}
-        aria-hidden="true"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      >
-        <circle cx="12" cy="12" r="10" />
-        {SIGNS[mark].inner}
-      </svg>
+      <StatusSign mark={mark} category={category} />
       <span className="min-w-0 break-words">{name}</span>
     </span>
   );
