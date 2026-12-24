@@ -117,7 +117,7 @@ export type SearchHit = {
   titleMatches: TextMatch[];
   /** What stands beside its name. Null without a symbol, for a kind without one and in the trash. */
   symbol: PageSymbol | null;
-  /** What the object is a part of, such as the task of a comment. */
+  /** What the object is a part of, such as the task of a comment or the table of a deleted entry. */
   parent: { kind: SearchKind; id: string } | null;
   /**
    * The pages above a page, from the top one on. Null for other kinds, in the trash and without a
@@ -260,8 +260,17 @@ export function search(
           ).rows;
     const shared = hits.filter(({ place }) => place === null);
     const placed = hits.filter(({ place }) => place !== null);
+    const openTrash = (value: "on" | "off") =>
+      filter.deleted &&
+      client.query("SELECT set_config('buketz.base_trash', $1, true)", [value]);
+    await openTrash("on");
+    const placedRows = await read(
+      filter.deleted ? TRASH_SQL : CONTENT_SQL,
+      placed,
+    );
+    await openTrash("off");
     const hitRows = [
-      ...(await read(filter.deleted ? TRASH_SQL : CONTENT_SQL, placed)),
+      ...placedRows,
       ...(shared.length === 0
         ? []
         : await withSharedPages(client, () => read(SHARED_SQL, shared))),
@@ -425,7 +434,13 @@ const TRASH_SQL = `
      CROSS JOIN LATERAL jsonb_to_record(a.hit) AS h (kind text, id uuid, place uuid, archived boolean, places uuid[],
        "hiddenPlaces" integer, below integer, "deletedWith" uuid, sees boolean)
   )
-  SELECT e.kind, e.object_id AS id, e.title, true AS "ownTitle", NULL AS parent, NULL AS path,
+  SELECT e.kind, e.object_id AS id, e.title, true AS "ownTitle",
+         -- It takes the table to restore them.
+         CASE e.kind
+           WHEN 'base_field' THEN (SELECT json_build_object('kind', 'base_table', 'id', b.table_id)
+                                     FROM base_field_with_trash b WHERE b.id = e.object_id)
+           WHEN 'base_entry' THEN (SELECT json_build_object('kind', 'base_table', 'id', b.table_id)
+                                     FROM base_entry_with_trash b WHERE b.id = e.object_id) END AS parent, NULL AS path,
          (SELECT json_build_object('id', t.id, 'name', t.name) FROM page_type t WHERE t.id = e.type_id)
            AS "pageType",
          json_build_object('id', w.id, 'name', w.name) AS workspace,

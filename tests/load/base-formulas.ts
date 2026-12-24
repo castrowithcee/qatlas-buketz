@@ -268,7 +268,7 @@ async function measure(admin: Client): Promise<void> {
   const { account, base, table, fields } = rows[0];
   const at = [{ accountId: account }, base, table] as const;
   const field = (name: string) => fields[name]!;
-  const vacuum = () => admin.query("VACUUM ANALYZE app.base_entry");
+  const vacuum = () => admin.query("VACUUM ANALYZE app.base_entry_with_trash");
   const outdate = () =>
     admin.query(`SELECT app.outdate_base_tables(ARRAY['${table}']::uuid[])`);
   console.log(

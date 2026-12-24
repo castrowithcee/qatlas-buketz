@@ -265,6 +265,7 @@ function readEntries(
     }
     const shape = await loadShape(client, tableId);
     const { fields } = shape;
+    if (fields.length === 0) return { status: "not_found" };
     const sort = query.sort ?? [];
     const order = pickFields(
       fields,
@@ -461,6 +462,7 @@ export function summarizeBaseEntries(
       return { status: "not_found" };
     }
     const { fields } = await loadShape(client, tableId);
+    if (fields.length === 0) return { status: "not_found" };
     const summarized = pickFields(fields, query.fieldIds ?? [], "summarize");
     if ("status" in summarized) return summarized;
     if (summarized.length > MAX_SUMMARY_FIELDS) {

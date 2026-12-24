@@ -15,7 +15,10 @@ import { authorSchema, trashedTaskSchema } from "./aufgaben";
 import { shownSymbolSchema } from "./projektwissen";
 import { workspaceParamsSchema } from "./zugriff";
 
-const kindSchema = z.enum(SEARCH_KINDS);
+const kindSchema = z.enum(SEARCH_KINDS).meta({
+  description:
+    "base_table, base_field and base_entry are only found in the trash, with deleted=true.",
+});
 const matchesSchema = z.array(z.tuple([z.int(), z.int()])).meta({
   description:
     "Where the words searched for stand, as pairs [start, end), end exclusive, counted in UTF-16 code units of the delivered text.",
@@ -36,7 +39,7 @@ const hitShape = {
   }),
   parent: z.object({ kind: kindSchema, id: z.uuid() }).nullable().meta({
     description:
-      "What the object is a part of, such as the task of a comment, otherwise null.",
+      "What the object is a part of: the task of a comment, the table of a deleted field or entry, otherwise null.",
   }),
   path: z
     .array(z.object({ id: z.uuid(), title: z.string() }))

@@ -56,7 +56,15 @@ export const SEARCH_TABS: {
   {
     id: "orte",
     name: "Projekte und Teamspaces",
-    kinds: ["project", "teamspace", "base", "personal"],
+    kinds: [
+      "project",
+      "teamspace",
+      "base",
+      "personal",
+      "base_table",
+      "base_field",
+      "base_entry",
+    ],
   },
 ];
 

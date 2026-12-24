@@ -13,7 +13,7 @@ import { ENTRY_COUNT_SQL, lockBase, UUID, type Refused } from "./shared";
 
 /**
  * The tables of a base, in the order its managers gave them. Reading needs project.view in the base,
- * writing project.manage. An archived base keeps its tables as they are.
+ * writing project.manage. An archived base keeps its tables as they are. Deleting one is in trash.ts.
  */
 
 export type BaseTable = {
@@ -62,6 +62,16 @@ async function selectTable(
   return rows[0] ?? null;
 }
 
+/** The same within a transaction. */
+export async function getTableIn(
+  client: PoolClient,
+  baseId: string,
+  tableId: string,
+): Promise<BaseTable | null> {
+  const table = await selectTable(client, baseId, tableId);
+  return table && toTable(table);
+}
+
 /** One table; null when it does not exist in this base for the actor. */
 export function getBaseTable(
   actor: Actor,
@@ -69,10 +79,9 @@ export function getBaseTable(
   tableId: string,
 ): Promise<BaseTable | null> {
   if (!UUID.test(baseId)) return Promise.resolve(null);
-  return withActingAccount(actor, async (client) => {
-    const table = await selectTable(client, baseId, tableId);
-    return table && toTable(table);
-  });
+  return withActingAccount(actor, (client) =>
+    getTableIn(client, baseId, tableId),
+  );
 }
 
 export type BaseTableCursor = { position: string; id: string };

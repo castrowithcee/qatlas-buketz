@@ -315,7 +315,9 @@ export async function createBaseView(
         JSON.stringify(checked.options),
       ],
     );
-    const row = (await selectView(client, actor, baseId, tableId, id))!;
+    const row = await selectView(client, actor, baseId, tableId, id);
+    // The table was deleted meanwhile.
+    if (!row) return { status: "not_found" };
     await record(client, row, false, row.version);
     return { status: "created", view: toView(row) };
   });

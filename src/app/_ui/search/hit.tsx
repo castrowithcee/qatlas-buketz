@@ -36,6 +36,9 @@ const KINDS: Record<
   teamspace: { name: "Teamspace", icon: "knowledge", isPlace: true },
   base: { name: "Base", icon: "database", isPlace: true },
   personal: { name: "Persönlicher Bereich", icon: "lock", isPlace: true },
+  base_table: { name: "Tabelle", icon: "database" },
+  base_field: { name: "Feld", icon: "database" },
+  base_entry: { name: "Eintrag", icon: "database" },
 };
 
 /** Null for what is in the trash and for what has no page of its own. */
@@ -67,6 +70,11 @@ export function hitPath(hit: ShownHit): string | null {
       return basePath(workspaceId, id);
     case "personal":
       return personalPath(workspaceId, id);
+    // Only found in the trash.
+    case "base_table":
+    case "base_field":
+    case "base_entry":
+      return null;
   }
 }
 
@@ -96,7 +104,14 @@ export function HitTitle({ hit }: { hit: ShownHit }) {
 export function HitIcon({ hit }: { hit: ShownHit }) {
   const { kind, id, title, symbol } = hit;
   const known = useShownSymbol(id) ?? symbol;
-  if (known && kind !== "task" && kind !== "comment" && kind !== "file") {
+  if (
+    known &&
+    (kind === "page" ||
+      kind === "project" ||
+      kind === "teamspace" ||
+      kind === "base" ||
+      kind === "personal")
+  ) {
     return (
       <SymbolTile kind={kind} id={id} name={title} symbol={known} size="list" />
     );
@@ -167,7 +182,9 @@ function belowText({ kind, deletion }: ShownHit): string | null {
   const [one, many] =
     kind === "page"
       ? ["Unterseite", "Unterseiten"]
-      : ["Unteraufgabe", "Unteraufgaben"];
+      : kind === "base_table"
+        ? ["Eintrag", "Einträgen"]
+        : ["Unteraufgabe", "Unteraufgaben"];
   return `mit ${count} ${count === 1 ? one : many}`;
 }
 
