@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { currentEntry, navEntries } from "./nav-entries";
+import { currentEntry, navEntries, workspaceHome } from "./nav-entries";
 
 const titles = (workspaceId: string | null, hasPersonal?: boolean) =>
   navEntries(workspaceId, hasPersonal).map((entry) => entry.title);
@@ -20,6 +20,33 @@ describe("the entry of the personal area", () => {
     expect(
       currentEntry(entry, "w", "/workspaces/w/persoenlich/p/seiten/s"),
     ).toBe("true");
+  });
+});
+
+describe("shared pages", () => {
+  const nothing = { id: "w", projects: [], teamspaces: [], bases: [] };
+
+  it("belong to the knowledge", () => {
+    const entry = navEntries("w").find(({ title }) => title === "Wissen")!;
+    expect(currentEntry(entry, "w", "/workspaces/w/geteilt/s")).toBe("true");
+  });
+
+  it("are where the workspace begins for who has nothing else there", () => {
+    expect(workspaceHome({ ...nothing, hasShared: true })).toBe(
+      "/workspaces/w/geteilt",
+    );
+    expect(workspaceHome(nothing)).toBe("/workspaces/w/projekte");
+    const base = {
+      id: "b",
+      name: "Lager",
+      version: 1,
+      canManage: false,
+      canEdit: false,
+      tables: [],
+    };
+    expect(workspaceHome({ ...nothing, bases: [base], hasShared: true })).toBe(
+      "/workspaces/w/projekte",
+    );
   });
 });
 
