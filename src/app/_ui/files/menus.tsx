@@ -4,16 +4,10 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { fileContentPath } from "@/lib/auth/routes";
 import { Button } from "../button";
+import { download } from "../download";
 import { Menu, type MenuItem } from "../menu";
 import { useFileCommands } from "./commands";
 import { PLACE_GROUPS, type Spot, type Subject } from "./subject";
-
-function download(fileId: string) {
-  const link = document.createElement("a");
-  link.href = fileContentPath(fileId);
-  link.download = "";
-  link.click();
-}
 
 /** The menu of a file or folder, in its row and beside its title. */
 export function FileMenu({
@@ -58,7 +52,7 @@ export function FileMenu({
             id: "download",
             label: "Herunterladen",
             icon: "download" as const,
-            run: () => download(subject.id),
+            run: () => download(fileContentPath(subject.id)),
           },
         ]
       : []),

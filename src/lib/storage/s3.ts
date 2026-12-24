@@ -63,9 +63,14 @@ export function s3Storage(config: S3Config): Storage {
       return result();
     },
 
-    async read(key) {
+    async read(key, range) {
       try {
-        const { Body } = await client.send(new GetObjectCommand(object(key)));
+        const { Body } = await client.send(
+          new GetObjectCommand({
+            ...object(key),
+            ...(range && { Range: `bytes=${range.start}-${range.end}` }),
+          }),
+        );
         return Body as Readable;
       } catch (error) {
         if (isMissing(error)) throw new StorageNotFoundError();

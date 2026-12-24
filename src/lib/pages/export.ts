@@ -19,6 +19,8 @@ import {
   ConversionError,
   hideTargets,
   openPage,
+  renderPage,
+  type RenderInput,
   type Source,
   type StoredPage,
   type Target,
@@ -223,6 +225,56 @@ async function selectVisible(
   );
   const seen = new Set(rows.map(({ id }) => id));
   return [...visible, ...bases.filter(({ id }) => seen.has(id.toLowerCase()))];
+}
+
+/** Like renderPage, but it waits until the converter is free. */
+export const renderForExport = (input: RenderInput) =>
+  whenFree(() => renderPage(input));
+
+export type PlacePage = {
+  id: string;
+  parentId: string | null;
+  title: string;
+  /** Name of the page type. */
+  type: string;
+};
+
+/** Where a page lies, for its archive. Null unless it is one the actor sees in a project or teamspace. */
+export async function locatePageForExport(
+  actor: Actor,
+  pageId: string,
+): Promise<{ workspaceId: string; placeId: string; title: string } | null> {
+  if (!UUID.test(pageId)) return null;
+  return withActingAccount(actor, async (client) => {
+    const { rows } = await client.query<{
+      workspaceId: string;
+      placeId: string;
+      title: string;
+    }>(
+      `SELECT p.workspace_id AS "workspaceId", p.place_id AS "placeId", p.title
+         FROM page p JOIN place pl ON pl.id = p.place_id
+        WHERE p.id = $1 AND p.deleted_at IS NULL AND pl.kind IN ('project', 'teamspace')`,
+      [pageId],
+    );
+    return rows[0] ?? null;
+  });
+}
+
+/** All pages of a place that the actor sees, siblings in their order. */
+export function listPlacePagesForExport(
+  actor: Actor,
+  placeId: string,
+): Promise<PlacePage[]> {
+  return withActingAccount(actor, async (client) => {
+    const { rows } = await client.query<PlacePage>(
+      `SELECT p.id, p.parent_id AS "parentId", p.title, t.name AS type
+         FROM page p JOIN page_type t ON t.id = p.type_id
+        WHERE p.place_id = $1 AND p.deleted_at IS NULL
+        ORDER BY p.position, p.id`,
+      [placeId],
+    );
+    return rows;
+  });
 }
 
 const BUSY_ATTEMPTS = 30;

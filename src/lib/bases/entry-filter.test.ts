@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { BASE_FIELD_TYPES, type BaseFieldType } from "@/lib/fields/value";
 import type { EntryField } from "./entry";
-import { checkConditions, type BaseCondition } from "./entry-filter";
+import {
+  checkConditions,
+  checkFilter,
+  groupConditions,
+  type BaseCondition,
+  type BaseFilter,
+} from "./entry-filter";
 import { BASE_COMPARISONS } from "./rules";
 
 const id = (n: number) =>
@@ -211,5 +217,119 @@ describe("checkConditions", () => {
         optionIds,
       ),
     ).toMatchObject({ status: "invalid", message: "At most 50 conditions." });
+  });
+});
+
+describe("checkFilter", () => {
+  const one = (value: unknown, type: BaseFieldType = "number") => ({
+    fieldId: fieldId(type).toUpperCase(),
+    comparison: "eq" as const,
+    values: [value],
+  });
+  const checked = (value: unknown) => ({
+    field: fieldId("number"),
+    op: "eq",
+    values: [value],
+  });
+
+  it("keeps a list as it is and the groups of a filter in their place", () => {
+    expect(checkFilter([one(1), one(2)], fields, optionIds)).toEqual({
+      status: "ok",
+      filter: [checked(1), checked(2)],
+    });
+    const filter: BaseFilter = {
+      match: "any",
+      conditions: [
+        one(1),
+        { match: "all", conditions: [one(2), one(3)] },
+        { match: "any", conditions: [] },
+        one(4),
+      ],
+    };
+    expect(checkFilter(filter, fields, optionIds)).toEqual({
+      status: "ok",
+      filter: {
+        match: "any",
+        conditions: [
+          checked(1),
+          { match: "all", conditions: [checked(2), checked(3)] },
+          { match: "any", conditions: [] },
+          checked(4),
+        ],
+      },
+    });
+  });
+
+  it("counts and checks the conditions of every group", () => {
+    const group = (n: number) => ({
+      match: "all" as const,
+      conditions: Array(n).fill(one(1)),
+    });
+    const check = (...conditions: BaseFilter["conditions"]) =>
+      checkFilter({ match: "any", conditions }, fields, optionIds);
+    expect(check(group(25), group(25)).status).toBe("ok");
+    expect(check(group(25), group(25), one(1))).toMatchObject({
+      status: "invalid",
+      message: "At most 50 conditions.",
+    });
+    expect(
+      check(one(1), { match: "all", conditions: [one("1")] }),
+    ).toMatchObject({
+      status: "invalid",
+      message: `'${fieldId("number").toUpperCase()}': Expected a number.`,
+    });
+  });
+});
+
+describe("groupConditions", () => {
+  const of = (
+    type: BaseFieldType | keyof typeof lookups,
+    value: string | number | boolean | null,
+    interval?: "day" | "month" | "year",
+  ) => {
+    const field =
+      type in lookups
+        ? lookupId(type as keyof typeof lookups)
+        : fieldId(type as BaseFieldType);
+    const made = groupConditions(
+      fields.find(({ id }) => id === field)!,
+      {
+        fieldId: field,
+        value,
+        interval,
+      },
+    );
+    // Whatever a group has for a value, the filter takes.
+    expect(checkConditions(made, fields, optionIds).status).toBe("ok");
+    return made.map(({ comparison, values }) => [comparison, ...values]);
+  };
+
+  it("are the value or the empty one", () => {
+    expect(of("text", "2027-02")).toEqual([["eq", "2027-02"]]);
+    expect(of("number", 0)).toEqual([["eq", 0]]);
+    expect(of("checkbox", false)).toEqual([["eq", false]]);
+    expect(of("multi_select", option)).toEqual([["eq", option]]);
+    expect(of("link", account)).toEqual([["eq", account]]);
+    expect(of("date", null, "month")).toEqual([["eq", null]]);
+    expect(of("lookup", null)).toEqual([["eq", null]]);
+  });
+
+  it("are the first and the last day of a period", () => {
+    expect(of("date", "2027-02-28")).toEqual([["eq", "2027-02-28"]]);
+    expect(of("created_at", "2027-02-28", "day")).toEqual([
+      ["eq", "2027-02-28"],
+    ]);
+    expect(of("date", "2027-02", "month")).toEqual([
+      ["gte", "2027-02-01"],
+      ["lte", "2027-02-28"],
+    ]);
+    expect(of("updated_at", "2028-02", "month")).toEqual([
+      ["gte", "2028-02-01"],
+      ["lte", "2028-02-29"],
+    ]);
+    expect(of("latest", "9999", "year")).toEqual([
+      ["gte", "9999-01-01"],
+      ["lte", "9999-12-31"],
+    ]);
   });
 });

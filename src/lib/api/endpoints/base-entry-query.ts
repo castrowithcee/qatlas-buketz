@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { BaseCondition, BaseFilter } from "@/lib/bases/entry-filter";
 import {
   BASE_COMPARISONS,
   BASE_INTERVALS,
@@ -9,6 +10,7 @@ import {
   MAX_SUMMARY_FIELDS,
   type BaseComparison,
 } from "@/lib/bases/rules";
+import { baseFilterSchema } from "@/lib/bases/view-options";
 import type { Endpoint } from "../contract";
 import {
   cursorParam,
@@ -51,13 +53,10 @@ const isComparison = (name: string): name is BaseComparison =>
   (BASE_COMPARISONS as readonly string[]).includes(name);
 const listed = (value: unknown) => (Array.isArray(value) ? value : [value]);
 
-/**
- * In the query string like the filters of every other list, so that a token that may only read can
- * use it. The fields and values themselves are checked against the table.
- */
-const filterParam = jsonParam
-  .pipe(z.record(z.uuid(), z.unknown()))
-  .transform((filter, ctx) =>
+/** Conditions by field, all of which have to be met. */
+const conditionMap = z
+  .record(z.uuid(), z.unknown())
+  .transform((filter, ctx): BaseCondition[] =>
     Object.entries(filter).flatMap(([fieldId, wanted]) => {
       const comparisons =
         typeof wanted === "object" && wanted !== null && !Array.isArray(wanted)
@@ -74,16 +73,37 @@ const filterParam = jsonParam
         return [];
       });
     }),
-  )
+  );
+
+/**
+ * In the query string like the filters of every other list, so that a token that may only read can
+ * use it. The fields and values themselves are checked against the table.
+ */
+const filterParam = jsonParam
+  .transform((filter, ctx): BaseCondition[] | BaseFilter => {
+    const nested =
+      typeof filter === "object" &&
+      filter !== null &&
+      ("match" in filter || "conditions" in filter);
+    const checked = nested
+      ? baseFilterSchema.safeParse(filter)
+      : conditionMap.safeParse(filter);
+    if (checked.success) return checked.data;
+    for (const { message, path } of checked.error.issues) {
+      ctx.addIssue({ code: "custom", message, path });
+    }
+    return z.NEVER;
+  })
   .optional()
   .meta({
     description: [
-      `Only entries that meet every condition, at most ${MAX_CONDITIONS}: a JSON object of fieldId to a value, a list of values, any of which may match, or an object of comparisons. Example: {"<fieldId>": ["<optionId>", null], "<fieldId>": {"gte": 10, "lt": 20}}.`,
+      `Only entries that meet every condition, at most ${MAX_CONDITIONS} in all: a JSON object of fieldId to a value, a list of values, any of which may match, or an object of comparisons. Example: {"<fieldId>": ["<optionId>", null], "<fieldId>": {"gte": 10, "lt": 20}}.`,
       `eq, the same as a value or a list alone, and ne take one or up to ${MAX_CONDITION_VALUES} values, ne matches entries with none of them. null is the empty value, which differs from 0 and false: {"ne": null} matches entries with any value, {"ne": 5} also those without one.`,
       "A link is compared by the id of what it leads to, with eq and ne, and matches when it leads to one of them. What the account may not see is the same as no link at all, and an id of it finds nothing like one that does not exist.",
       "A lookup is compared like a field of the type of its value. A list only takes eq and ne and matches when it holds one of the values, also of those beyond the first ones. A lookup of something that the account may not see is empty at every entry and takes any comparison.",
       "lt, lte, gt and gte take one number, date or time and never match an empty value. contains takes one or several texts and matches a text, long_text, url or email that holds one of them, regardless of case and without wildcards.",
       "A single_select or multi_select is compared by option id, also of an inactive option, and a multi_select matches when it holds one of them. person, created_by and updated_by are compared by account id, created_at and updated_at with a time as ISO 8601 or a date, which is that whole day in UTC.",
+      'Conditions of which one is enough, and groups of them, take the form of the filter of a saved view instead: {"match": "any", "conditions": [{"fieldId": "<fieldId>", "comparison": "eq", "values": ["<optionId>", null]}, {"match": "all", "conditions": [...]}]}. match is all or any, a group holds conditions alone, values is always a list, and a group without conditions counts as left out. Whoever sends the filter of a view puts the id of the account in place of "ich".',
       "The whole address has to stay below about 8 KB, which holds 20 conditions and more.",
     ].join(" "),
   });
@@ -206,7 +226,7 @@ export const baseEntrySummaryQuerySchema = z
     summarize: names(isFieldName, "values.<fieldId>", MAX_SUMMARY_FIELDS)
       .optional()
       .meta({
-        description: `Comma separated list of up to ${MAX_SUMMARY_FIELDS} fields as values.<fieldId> whose values to summarize, of type number, date, created_at or updated_at, or of a lookup with such a value.`,
+        description: `Comma separated list of up to ${MAX_SUMMARY_FIELDS} fields as values.<fieldId> whose values to summarize. Those of type number, date, created_at or updated_at, or of a lookup with such a value, have a smallest and a largest value, all others only the number of entries with a value.`,
       }),
     format: formatParam,
   })
@@ -232,6 +252,9 @@ const summary = z
   .record(
     z.uuid(),
     z.object({
+      filled: z.int().meta({
+        description: "Number of entries with a value, also 0 or false.",
+      }),
       sum: z
         .number()
         .nullable()
@@ -242,11 +265,15 @@ const summary = z
         .nullable()
         .optional()
         .meta({ description: "Only of a number." }),
-      min: extreme,
-      max: extreme,
+      min: extreme.optional().meta({
+        description: "Only of a number, a date or a time.",
+      }),
+      max: extreme.optional().meta({
+        description: "Only of a number, a date or a time.",
+      }),
       hidden: z.int().optional().meta({
         description:
-          "Only of a lookup: number of links of the entries to what the account may not see. The results lack what they lead to.",
+          "Only of a link or a lookup: number of links of the entries to what the account may not see. The results lack what they lead to.",
       }),
     }),
   )

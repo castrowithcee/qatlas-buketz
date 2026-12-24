@@ -3,7 +3,7 @@ import type { Actor } from "@/lib/auth/actor";
 import { withSharedTransaction } from "@/lib/db";
 import { enqueue } from "@/lib/jobs";
 import type { ContentPlaceKind } from "@/lib/permissions";
-import type { PageImportError } from "./rules";
+import type { PageImportError, PageImportFormat } from "./rules";
 
 /** What the steps of the worker for an import of pages have in common. */
 
@@ -22,6 +22,8 @@ export type ImportPlace = {
   placeId: string;
   kind: ContentPlaceKind;
   source: string;
+  /** Known once it is read. */
+  format: PageImportFormat;
 };
 
 /** Ends the work on an import for good. The code is all that is told. */
@@ -55,7 +57,7 @@ export function whileCurrent<T>(
   fn: (client: PoolClient, place: ImportPlace) => Promise<T>,
 ): Promise<T | null> {
   return withSharedTransaction(actor, async (client) => {
-    const select = `SELECT i.workspace_id AS "workspaceId", i.place_id AS "placeId", i.source,
+    const select = `SELECT i.workspace_id AS "workspaceId", i.place_id AS "placeId", i.source, i.format,
               (SELECT p.kind FROM place p WHERE p.id = i.place_id) AS kind
          FROM page_import i WHERE i.id = $1 AND i.version = $2`;
     const values = [importId, version];

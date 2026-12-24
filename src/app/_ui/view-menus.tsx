@@ -2,12 +2,18 @@
 
 import { useState } from "react";
 import type { Presentation } from "@/lib/views/rules";
+import type { BaseInterval } from "@/lib/bases/rules";
+import { MAX_SUMMARY_FIELDS } from "@/lib/bases/rules";
 import { FilterChip } from "./chip";
 import { useColumnLevel } from "./column-menu";
-import type { FieldLinks } from "./display-context";
+import { ConditionChips } from "./condition-chips";
+import { ConditionMenu } from "./condition-menu";
+import { NO_CONDITIONS } from "./conditions";
+import type { ColumnActions, FieldLinks } from "./display-context";
 import {
   activeFilters,
   chosenColumns,
+  filterCount,
   shownColumns,
   type DisplayChoices,
   type DisplayOptions,
@@ -18,12 +24,22 @@ import { laneId } from "./lane";
 import { Menu, type MenuItem } from "./menu";
 import { PRESENTATION } from "./presentations";
 import { useMedia } from "./use-media";
+import {
+  addSort,
+  groupItems,
+  sortItems as sortingItems,
+  sortLevel,
+  summariesLevel,
+  summaryLevel,
+} from "./view-levels";
 
 type Props<Options extends DisplayOptions> = {
   choices: DisplayChoices;
   options: Options;
   /** Takes effect at once. */
   onChange: (next: Options) => void;
+  /** Leads to what connects conditions, where the page offers them. */
+  onNest?: () => void;
 };
 
 /** A phone has no room for a button of its own for sorting. */
@@ -33,6 +49,18 @@ const PHONE = "(width < 48rem)";
 const MANY_COLUMNS = 10;
 
 const TRIGGER = "shrink-0 max-md:px-2!";
+
+const conditionsOf = <Options extends DisplayOptions>({
+  choices,
+  options,
+  onChange,
+}: Props<Options>) =>
+  choices.conditions && {
+    fields: choices.conditions,
+    filter: options.conditions ?? NO_CONDITIONS,
+    onFilter: (conditions: DisplayOptions["conditions"]) =>
+      onChange({ ...options, conditions }),
+  };
 
 /** The values of one field, or first the fields and then the values of the chosen one. */
 function FilterMenu<Options extends DisplayOptions>({
@@ -107,10 +135,20 @@ function FilterMenu<Options extends DisplayOptions>({
   );
 }
 
-/** One chip per filtered field and, behind them, another way into the filters. */
+/** What is filtered by, to change and remove it, and behind that another way into the filters. */
 export function FilterChips<Options extends DisplayOptions>(
   props: Props<Options>,
 ) {
+  const conditions = conditionsOf(props);
+  return !conditions ? (
+    <ValueChips {...props} />
+  ) : conditions.filter.conditions.length > 0 ? (
+    <ConditionChips {...conditions} onNest={props.onNest!} />
+  ) : null;
+}
+
+/** One chip per filtered field. */
+function ValueChips<Options extends DisplayOptions>(props: Props<Options>) {
   const { choices, options, onChange } = props;
   // The chip of an open menu stays, also when its last value has just been unchecked.
   const [open, setOpen] = useState<string>();
@@ -158,9 +196,11 @@ const DIRECTIONS = [
 ];
 
 function sortItems(
-  { sorts }: DisplayChoices,
+  choices: DisplayChoices,
   options: DisplayOptions,
 ): MenuItem[] {
+  if (choices.maxSorts) return sortingItems(choices, options);
+  const { sorts } = choices;
   return [
     ...sorts.map(({ id, name }) => ({
       id: `sort:${id}`,
@@ -189,7 +229,9 @@ function chosen<Options extends DisplayOptions>(
   const value = rest.join(":");
   switch (kind) {
     case "sort":
-      return { ...options, sort: value };
+      return choices.maxSorts
+        ? addSort(choices, options, value)
+        : { ...options, sort: value };
     case "direction":
       return { ...options, descending: value === "down" };
     case "view":
@@ -198,6 +240,10 @@ function chosen<Options extends DisplayOptions>(
       return { ...options, group: value };
     case "columns":
       return { ...options, columns: value };
+    case "interval":
+      return { ...options, interval: value as BaseInterval };
+    case "groups":
+      return { ...options, groupsDescending: value === "down" };
   }
   const shown = shownColumns(choices, options);
   const fields = shown.includes(value)
@@ -212,23 +258,40 @@ export type Lanes = { key: string; name: string }[];
 export function ViewMenus<Options extends DisplayOptions>({
   lanes,
   fieldLinks,
+  columnActions,
   ...props
 }: Props<Options> & {
   /** The columns of the board, to jump to one without swiping. */
   lanes?: Lanes;
   fieldLinks?: FieldLinks;
+  columnActions?: ColumnActions;
 }) {
   const { choices, options, onChange } = props;
   const phone = useMedia(PHONE);
   // Steps into the menu of the display: first the columns, then what the chosen one offers.
   const [choosing, setChoosing] = useState(false);
   const [column, setColumn] = useState<string>();
+  /** Behind an item of sorting: the field. */
+  const [sorting, setSorting] = useState<string>();
+  /** Behind the summaries: the column, or null for all of them. */
+  const [summary, setSummary] = useState<string | null>();
   const presentation = options.presentation ?? choices.presentations[0];
-  const count = activeFilters(options.filters, choices.filters).length;
+  const count = filterCount(choices, options);
+  const conditions = conditionsOf(props);
+  /** The columns of a list are what stands beside its names, and nothing else can move them. */
+  const isFields = conditions !== undefined;
+  const hasColumns = presentation === "table" || isFields;
+  const inner =
+    (sorting !== undefined && sortLevel(choices, options, sorting)) ||
+    (summary === null && summariesLevel(choices, options)) ||
+    (summary &&
+      summaryLevel(choices, options, summary, MAX_SUMMARY_FIELDS, true)) ||
+    null;
   const columns = shownColumns(choices, options);
   const level = useColumnLevel({
     ...props,
     fieldLinks,
+    columnActions,
     column: column ?? choices.nameColumn.id,
     onBack: () => setColumn(undefined),
   });
@@ -255,48 +318,62 @@ export function ViewMenus<Options extends DisplayOptions>({
         }))
       : // The days are the groups of a calendar.
         (presentation === "calendar" ? [] : choices.groups).map(
-          ({ id, name }) => ({
+          ({ id, name, icon }) => ({
             id: `group:${id}`,
             label: name,
+            icon,
             checked: options.group === id,
             keep: true,
             group: "Gruppieren nach",
           }),
         )),
+    ...groupItems(choices, options),
     ...(phone ? sortItems(choices, options) : []),
-    ...(presentation === "table"
+    ...(hasColumns
       ? [
-          ...choices.columns.map(({ id, name }) => ({
+          ...choices.columns.map(({ id, name, icon }) => ({
             id: `column:${id}`,
             label: name,
+            icon,
             checked: columns.includes(id),
             toggle: true,
             keep: true,
-            group: "Spalten",
+            group: isFields ? "Felder zeigen" : "Spalten",
           })),
           ...(options.fields
             ? [
                 {
                   id: "default",
-                  label: "Standardspalten",
+                  label: isFields ? "Alle Felder zeigen" : "Standardspalten",
                   icon: "undo" as const,
                   keep: true,
                   separated: true,
                 },
               ]
             : []),
-          // A phone shows no headings, which offer the same.
-          ...(phone
+          // The headings of a table offer the same, but a phone and a list have none.
+          ...(phone || presentation === "list"
             ? [
                 {
                   id: "choose",
-                  label: "Spalte wählen",
+                  label: isFields ? "Felder ordnen" : "Spalte wählen",
                   icon: "columns" as const,
                   more: true,
                   separated: !options.fields,
                 },
               ]
             : []),
+        ]
+      : []),
+    ...(choices.summaries
+      ? [
+          {
+            id: "summaries",
+            label: "Zusammenfassung",
+            icon: "hash" as const,
+            more: true,
+            separated: true,
+          },
         ]
       : []),
     ...(presentation === "board" && lanes && lanes.length > 1
@@ -317,11 +394,22 @@ export function ViewMenus<Options extends DisplayOptions>({
     id: `open:${id}`,
     label: name,
     more: true,
-    group: "Spalte wählen",
+    group: isFields ? "Felder ordnen" : "Spalte wählen",
   }));
 
   function select(id: string) {
-    if (column !== undefined) level.select(id);
+    if (inner) {
+      if (id.startsWith("summary:")) {
+        return setSummary(id.slice("summary:".length));
+      }
+      const next = inner.select(id);
+      if (next) return onChange(next);
+      setSorting(undefined);
+      setSummary(summary ? null : undefined);
+    } else if (id.startsWith("sorted:")) {
+      setSorting(id.slice("sorted:".length));
+    } else if (id === "summaries") setSummary(null);
+    else if (column !== undefined) level.select(id);
     else if (id === "choose") setChoosing(true);
     else if (id === BACK) setChoosing(false);
     else if (id.startsWith("open:")) setColumn(id.slice("open:".length));
@@ -333,22 +421,48 @@ export function ViewMenus<Options extends DisplayOptions>({
     } else onChange(chosen(choices, options, id));
   }
 
+  const leave = () => {
+    setSorting(undefined);
+    setSummary(undefined);
+  };
+  const filterSign = (
+    <>
+      <Icon name="filter" />
+      <span className="max-md:sr-only">Filter</span>
+      {count > 0 && <b className="tabular-nums">{count}</b>}
+    </>
+  );
   return (
     <div className="flex max-w-full shrink-0 flex-wrap items-center md:gap-0.5">
-      <FilterMenu {...props} className={TRIGGER}>
-        <Icon name="filter" />
-        <span className="max-md:sr-only">Filter</span>
-        {count > 0 && <b className="tabular-nums">{count}</b>}
-      </FilterMenu>
+      {conditions ? (
+        <span data-filters className="flex">
+          <ConditionMenu
+            {...conditions}
+            place={{ group: null, at: null }}
+            onNest={props.onNest}
+            className={TRIGGER}
+          >
+            {filterSign}
+          </ConditionMenu>
+        </span>
+      ) : (
+        <FilterMenu {...props} className={TRIGGER}>
+          {filterSign}
+        </FilterMenu>
+      )}
       {!phone && (
         <span className="max-md:hidden">
           <Menu
-            label="Sortieren"
+            label={inner?.label ?? "Sortieren"}
             look="quiet"
             icon="sort"
             className={TRIGGER}
-            items={sortItems(choices, options)}
+            items={inner?.items ?? sortItems(choices, options)}
             onSelect={select}
+            searchable={isFields}
+            onToggle={(isOpen) => {
+              if (!isOpen) leave();
+            }}
           >
             {sorted && <span className="sr-only">Sortiert nach </span>}
             <span className="max-w-40 truncate">{sorted || "Sortieren"}</span>
@@ -360,8 +474,10 @@ export function ViewMenus<Options extends DisplayOptions>({
           column !== undefined
             ? level.label
             : choosing
-              ? "Spalte wählen"
-              : "Anzeige"
+              ? isFields
+                ? "Felder ordnen"
+                : "Spalte wählen"
+              : (inner?.label ?? "Anzeige")
         }
         look="quiet"
         icon="sliders"
@@ -380,12 +496,12 @@ export function ViewMenus<Options extends DisplayOptions>({
                     separated: true,
                   },
                 ]
-              : display
+              : (inner?.items ?? display)
         }
         onSelect={select}
         searchable={
           column !== undefined ||
-          (presentation === "table" && choices.columns.length > MANY_COLUMNS)
+          (hasColumns && choices.columns.length > MANY_COLUMNS)
         }
         description={column !== undefined ? level.description : undefined}
         footer={column !== undefined && level.footer}
@@ -393,6 +509,7 @@ export function ViewMenus<Options extends DisplayOptions>({
           if (isOpen) return;
           setChoosing(false);
           setColumn(undefined);
+          leave();
           level.reset();
         }}
       >

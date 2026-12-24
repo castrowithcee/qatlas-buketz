@@ -9,10 +9,13 @@ import {
   type ChangeBaseFieldResult,
   type ChangeBaseResult,
   type ChangeBaseTableResult,
+  type ChangeBaseViewResult,
   type CreateBaseFieldOptionResult,
   type CreateBaseFieldResult,
   type CreateBaseResult,
   type CreateBaseTableResult,
+  type CreateBaseViewResult,
+  type RemoveBaseViewResult,
   type WriteBaseEntryResult,
 } from "@/lib/bases";
 
@@ -269,6 +272,41 @@ export function throwBaseTableRefusal(result: TableRefusal): never {
         field: "after",
         next: "Name another table of this base, or null for the front.",
       });
+  }
+}
+
+export function baseViewRefusal(
+  result:
+    | Exclude<CreateBaseViewResult, { status: "created" }>
+    | Exclude<ChangeBaseViewResult, { status: "changed" }>
+    | Exclude<RemoveBaseViewResult, { status: "removed" }>,
+): ApiError {
+  switch (result.status) {
+    case "not_found":
+      return errors.notFound();
+    case "forbidden":
+      return errors.forbidden("The account may not change or share this view.");
+    case "author_gone":
+      return errors.conflict(
+        "The author of the view no longer exists, so it cannot become personal again.",
+        "shared",
+        "Keep the view shared or delete it.",
+      );
+    case "invalid_name":
+      return errors.invalidRequest("The name is empty or too long.", "name");
+    case "invalid_options": {
+      const parts = result.ignored.map(
+        ({ key, fieldId }) => `${key} ${fieldId}`,
+      );
+      return errors.invalidRequest(
+        `The table does not offer: ${[...new Set(parts)].join(", ")}.`,
+        "options",
+      );
+    }
+    case "invalid_after":
+      return invalidAfter();
+    case "version_conflict":
+      return errors.versionConflict(result.currentVersion);
   }
 }
 

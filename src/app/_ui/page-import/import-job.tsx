@@ -17,7 +17,7 @@ import {
 } from "@/lib/import/pages";
 import { getPageCreation, getPageView, type PagePlace } from "@/lib/pages";
 import { DiscardForm, MappingForm, RetryForm, type JobRef } from "./forms";
-import { ERROR_TEXTS, RETRYABLE, STATUS_LABELS } from "./messages";
+import { ERROR_TEXTS, RETRYABLE, sourceName, STATUS_LABELS } from "./messages";
 import { Skipped } from "./parts";
 import { PreviewSection } from "./preview-section";
 import { ResultSection } from "./result-section";
@@ -82,7 +82,7 @@ export async function ImportJob({
         Zurück zu den Importen
       </Link>
       <h2 className="text-base font-semibold wrap-anywhere">
-        Import: {job.source}
+        Import: {sourceName(job)}
       </h2>
       <Steps current={executed ? "Ergebnis" : STEP[job.status]} />
       <p className="text-muted text-sm">
@@ -230,6 +230,7 @@ async function Mapping({
         defaultType={job.defaultType}
         parent={parent && { id: parent.id, title: parent.title }}
         keepOriginals={job.keepOriginals}
+        isArchive={job.format === "buketz-page"}
       />
     </section>
   );

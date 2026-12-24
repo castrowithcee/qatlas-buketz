@@ -9,6 +9,7 @@ import {
   PAGE_EXECUTION_RESULTS,
   type PageExecutionResult,
   type PageImportError,
+  type PageImportFormat,
   type PageImportStatus,
 } from "./rules";
 import { EXECUTION_SHOWN_SQL } from "../job";
@@ -62,6 +63,8 @@ export type PageImportState = {
 };
 export type PageImport = PageImportState & {
   source: string;
+  /** Known once it was read. */
+  format: PageImportFormat;
   uploaded: { files: number; bytes: number; archive: boolean };
   parentId: string | null;
   defaultType: string | null;
@@ -112,6 +115,7 @@ const STATE_SQL: Record<keyof PageImportState, string> = {
 const FIELD_SQL: Record<PageImportField, string> = {
   ...STATE_SQL,
   source: "i.source",
+  format: "i.format",
   uploaded: `(SELECT json_build_object('files', count(*), 'bytes', COALESCE(sum(c.size), 0),
                                        'archive', COALESCE(bool_or(c.path IS NULL), false))
                 FROM page_import_content c WHERE c.import_id = i.id)`,

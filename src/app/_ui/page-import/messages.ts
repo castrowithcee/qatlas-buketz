@@ -1,4 +1,4 @@
-import type { PageProblem } from "@/lib/import/pages";
+import type { PageImport, PageProblem } from "@/lib/import/pages";
 import type {
   PageExecutionResult,
   PageImportChange,
@@ -18,6 +18,10 @@ export const STATUS_LABELS: Record<PageImportStatus, string> = {
   executed: "Importiert",
   failed: "Fehlgeschlagen",
 };
+
+/** An archive of pages has no name of a source, only its format. */
+export const sourceName = ({ format, source }: PageImport) =>
+  format === "buketz-page" ? "Seitenarchiv" : source;
 
 export const OUTCOME_LABELS: Record<PreviewOutcome, string> = {
   new: "Neu",
@@ -49,6 +53,12 @@ export const ERROR_TEXTS: Record<PageImportError, string> = {
   archive_damaged: "Das ZIP ist beschädigt. Packe es neu.",
   archive_too_large: "Entpackt ist das ZIP zu groß. Teile die Sammlung auf.",
   archive_unreadable: "Das ZIP lässt sich nicht lesen. Packe es neu.",
+  archive_newer:
+    "Die Datei stammt aus einer neueren Version von Buketz. Aktualisiere diese Instanz und importiere sie dann erneut.",
+  archive_invalid:
+    "Das Seitenarchiv ist beschädigt oder wurde verändert. Exportiere die Seiten neu.",
+  archive_entries:
+    "Im Seitenarchiv fehlen Dateien, oder es enthält fremde oder doppelte. Importiere es so, wie es exportiert wurde.",
   unsafe_path:
     "Ein Pfad in der Sammlung führt aus ihr heraus oder ist zu lang. Packe sie neu.",
   too_many_entries: "Die Sammlung hat zu viele Einträge. Teile sie auf.",
@@ -104,16 +114,23 @@ const NOTE_TEXTS: Record<string, string> = {
   number_ignored: "Eine Aufgabe verliert ihre Listennummer",
   characters_removed: "Steuerzeichen fallen weg",
   shown_as_code: "Der ganze Text erscheint als Codeblock",
+  unknown_block:
+    "Diese Version von Buketz kennt einen Baustein nicht und behält ihn unverändert",
 };
 
-export const noteText = ({ code, line }: { code: string; line: number }) =>
-  `Zeile ${line}: ${NOTE_TEXTS[code] ?? "Ein Teil wird anders dargestellt"}.`;
+/** What the line of a finding counts: in an archive of pages the blocks. */
+export type Unit = "Zeile" | "Baustein";
 
-export function contentErrorText(error: {
-  code: string;
-  line?: number;
-  limit?: number;
-}): string {
+export const noteText = (
+  { code, line }: { code: string; line: number },
+  unit: Unit = "Zeile",
+) =>
+  `${unit} ${line}: ${NOTE_TEXTS[code] ?? "Ein Teil wird anders dargestellt"}.`;
+
+export function contentErrorText(
+  error: { code: string; line?: number; limit?: number },
+  unit: Unit = "Zeile",
+): string {
   const texts: Record<string, string> = {
     markdown_too_large: "Die Markdown-Datei ist zu groß.",
     not_utf8: "Die Datei ist nicht in UTF-8 gespeichert.",
@@ -122,9 +139,20 @@ export function contentErrorText(error: {
     page_too_large: "Die Seite wäre zu groß.",
     file_too_large: "Die Datei ist zu groß.",
     invalid_name: "Der Dateiname ist nicht erlaubt.",
+    no_content: "Der Inhalt ließ sich schon beim Export nicht lesen.",
+    invalid_content: "Der Inhalt ist beschädigt oder wurde verändert.",
+    newer_format: "Der Inhalt stammt aus einer neueren Version von Buketz.",
+    file_differs: "Die Datei ist beschädigt oder wurde verändert.",
+    file_pending:
+      "Die Datei fehlt im Archiv, weil der Virenscan beim Export noch lief.",
+    file_blocked: "Die Datei fehlt im Archiv, weil der Virenscan sie sperrte.",
+    file_replaced:
+      "Die Datei fehlt im Archiv, weil sie während des Exports ersetzt wurde.",
+    file_unavailable:
+      "Die Datei fehlt im Archiv, weil sie sich beim Export nicht lesen ließ.",
   };
   const text = texts[error.code] ?? "Der Inhalt lässt sich nicht übernehmen.";
-  return error.line ? `${text} (Zeile ${error.line})` : text;
+  return error.line ? `${text} (${unit} ${error.line})` : text;
 }
 
 export const BLOCKED_TEXTS = {
@@ -138,23 +166,32 @@ const LINK_KINDS = {
   file: "Datei",
   image: "Bild",
   issue: "Aufgabe",
+  task: "Aufgabe",
+  project: "Projekt",
+  teamspace: "Teamspace",
+  base: "Base",
+  account: "Erwähnung",
 } as const;
 const LINK_REASONS = {
   new: "Das Ziel kommt erst mit diesem Import.",
   dead: "Das Ziel fehlt in der Quelle.",
+  outside: "Das Ziel liegt außerhalb des Archivs. Der Verweis wird zu Text.",
   ambiguous: "Es gibt mehrere mögliche Ziele.",
   no_task: "Es gibt keine passende Aufgabe. Der Link führt weiter zur Adresse.",
   trashed: "Das Ziel liegt im Papierkorb.",
   invalid: "Das Ziel kommt nicht mit.",
 } as const;
 
-export const linkText = (link: {
-  line: number;
-  text: string;
-  kind: keyof typeof LINK_KINDS;
-  reason: keyof typeof LINK_REASONS;
-}) =>
-  `Zeile ${link.line}, ${LINK_KINDS[link.kind]} „${link.text}“: ${LINK_REASONS[link.reason]}`;
+export const linkText = (
+  link: {
+    line: number;
+    text: string;
+    kind: keyof typeof LINK_KINDS;
+    reason: keyof typeof LINK_REASONS;
+  },
+  unit: Unit = "Zeile",
+) =>
+  `${unit} ${link.line}, ${LINK_KINDS[link.kind]}${link.text && ` „${link.text}“`}: ${LINK_REASONS[link.reason]}`;
 
 export const GONE =
   "Diesen Import gibt es nicht mehr, oder dir fehlt jetzt die Berechtigung. Lade die Seite neu.";

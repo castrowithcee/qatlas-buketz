@@ -37,6 +37,7 @@ const MANAGED = [
   "Personen einladen",
   "Einstellungen",
   "Exportieren",
+  "Seiten importieren",
   "Link kopieren",
 ];
 const READ = ["Personen", "Exportieren", "Link kopieren"];
@@ -90,7 +91,12 @@ describe("the list of teamspaces", () => {
       ...MANAGED,
       "Archivieren",
     ]);
-    expect(itemsOf("Aktionen für Leer")).toEqual(READ);
+    expect(itemsOf("Aktionen für Leer")).toEqual([
+      "Personen",
+      "Exportieren",
+      "Seiten importieren",
+      "Link kopieren",
+    ]);
     expect(itemsOf("Aktionen für Alt")).toEqual(MANAGED);
   });
 });

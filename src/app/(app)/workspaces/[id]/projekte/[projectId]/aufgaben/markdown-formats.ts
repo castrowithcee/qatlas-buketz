@@ -39,12 +39,13 @@ function reference(node: TextDirective, titles: TargetTitle[]): Nodes {
     type: "text",
     value: title?.trim() ? title : title === null ? DELETED_TITLE : NO_TITLE,
   };
-  // Without a title there is nothing to open. A file has no page, its address is its content.
+  // Without a title there is nothing to open.
   const href =
     title?.trim() && found
-      ? found.kind === "file"
-        ? `/api/v1/files/${found.id}/content`
-        : found.href
+      ? (found.href ??
+        (found.kind === "file"
+          ? `/api/v1/files/${found.id}/content`
+          : undefined))
       : undefined;
   const shown: PhrasingContent[] = [
     href

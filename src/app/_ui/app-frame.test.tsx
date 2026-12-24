@@ -620,12 +620,14 @@ describe("AppFrame", () => {
       "Personen einladen",
       "Einstellungen",
       "Exportieren",
+      "Seiten importieren",
       "Link kopieren",
       "Archivieren",
     ]);
     expect(names("Handbuch")).toEqual([
       "Personen",
       "Exportieren",
+      "Seiten importieren",
       "Link kopieren",
     ]);
     // The export is in the settings, the rest such a member may only read.

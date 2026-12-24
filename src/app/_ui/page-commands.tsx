@@ -15,6 +15,7 @@ import { NO_ANSWER } from "@/app/(app)/workspaces/[id]/projekte/[projectId]/aufg
 import { newPagePath, pagePath } from "@/lib/auth/routes";
 import type { PagePlace, PageSteps } from "@/lib/pages";
 import { CONTENT_ID } from "./content-id";
+import { download } from "./download";
 import { dropZone, type Drop, type DropZone } from "./drag";
 import { Notice } from "./form";
 import { Menu } from "./menu";
@@ -434,92 +435,145 @@ export function PageCommands({
   );
 }
 
-/** The menu of a page, in its row and beside its title. */
+/** Reading is enough for it. Pages of a personal area have no archive. */
+function exportItems(
+  {
+    id,
+    hasChildren,
+  }: {
+    id: string;
+    hasChildren: boolean;
+  },
+  place: PagePlace,
+) {
+  if (place.kind === "personal") return [];
+  const archive = `/api/v1/pages/${id}/export/archive`;
+  return [
+    {
+      id: "export",
+      label: "Als Archiv exportieren",
+      icon: "download" as const,
+      separated: true,
+      run: () => download(archive),
+    },
+    ...(hasChildren
+      ? [
+          {
+            id: "export-subpages",
+            label: "Mit Unterseiten als Archiv exportieren",
+            icon: "download" as const,
+            run: () => download(`${archive}?subpages=true`),
+          },
+        ]
+      : []),
+  ];
+}
+
+/**
+ * The menu of a page, in its row and beside its title. Without the right to edit
+ * it only holds the export.
+ */
 export function PageMenu({
+  place,
   page,
   steps,
   parents,
 }: {
-  page: CommandPage;
-  steps: PageSteps;
+  place: PagePlace;
+  page: CommandPage & { hasChildren: boolean };
+  /** Null without the right to edit. */
+  steps: PageSteps | null;
   /** The pages it lies under, the top one first. */
   parents: Parent[];
 }) {
-  const { open, moveTo, addBelow, remove } = usePageCommands();
+  const commands = useContext(Context);
   // A level may hold hundreds of rows, so the items come with the first click.
   const [used, setUsed] = useState(false);
   const parent = parents.at(-1) ?? null;
   const way = parents.map(({ id }) => id);
-  const step = (after: string | null | undefined) => moveTo(page, way, after);
-  const items = [
-    {
-      id: "rename",
-      label: "Umbenennen",
-      icon: "edit" as const,
-      run: () => open("rename", page, parent),
-    },
-    {
-      id: "add",
-      label: "Unterseite anlegen",
-      icon: "plus" as const,
-      run: () => addBelow(page),
-    },
-    {
-      id: "type",
-      label: "Typ ändern",
-      icon: "file" as const,
-      run: () => open("type", page, parent),
-    },
-    {
-      id: "up",
-      label: "Nach oben",
-      icon: "up" as const,
-      separated: true,
-      disabled: steps.up === undefined,
-      run: () => step(steps.up),
-    },
-    {
-      id: "down",
-      label: "Nach unten",
-      icon: "down" as const,
-      disabled: steps.down === undefined,
-      run: () => step(steps.down),
-    },
-    {
-      id: "in",
-      label: "Einrücken",
-      icon: "indent" as const,
-      disabled: steps.previous === undefined,
-      run: () => moveTo(page, [...way, steps.previous!]),
-    },
-    {
-      id: "out",
-      label: "Ausrücken",
-      icon: "outdent" as const,
-      disabled: parent === null,
-      run: () => moveTo(page, way.slice(0, -1), parent!.id),
-    },
-    {
-      id: "parent",
-      label: "Umhängen",
-      icon: "move" as const,
-      run: () => open("parent", page, parent),
-    },
-    {
-      id: "place",
-      label: "An anderen Ort verschieben",
-      icon: "projects" as const,
-      run: () => open("place", page, parent),
-    },
-    {
-      id: "remove",
-      label: "Löschen",
-      icon: "trash" as const,
-      separated: true,
-      danger: true,
-      run: () => remove(page, parent),
-    },
-  ];
+  const editItems = (
+    { open, moveTo, addBelow }: Commands,
+    steps: PageSteps,
+  ) => {
+    const step = (after: string | null | undefined) => moveTo(page, way, after);
+    return [
+      {
+        id: "rename",
+        label: "Umbenennen",
+        icon: "edit" as const,
+        run: () => open("rename", page, parent),
+      },
+      {
+        id: "add",
+        label: "Unterseite anlegen",
+        icon: "plus" as const,
+        run: () => addBelow(page),
+      },
+      {
+        id: "type",
+        label: "Typ ändern",
+        icon: "file" as const,
+        run: () => open("type", page, parent),
+      },
+      {
+        id: "up",
+        label: "Nach oben",
+        icon: "up" as const,
+        separated: true,
+        disabled: steps.up === undefined,
+        run: () => step(steps.up),
+      },
+      {
+        id: "down",
+        label: "Nach unten",
+        icon: "down" as const,
+        disabled: steps.down === undefined,
+        run: () => step(steps.down),
+      },
+      {
+        id: "in",
+        label: "Einrücken",
+        icon: "indent" as const,
+        disabled: steps.previous === undefined,
+        run: () => moveTo(page, [...way, steps.previous!]),
+      },
+      {
+        id: "out",
+        label: "Ausrücken",
+        icon: "outdent" as const,
+        disabled: parent === null,
+        run: () => moveTo(page, way.slice(0, -1), parent!.id),
+      },
+      {
+        id: "parent",
+        label: "Umhängen",
+        icon: "move" as const,
+        run: () => open("parent", page, parent),
+      },
+      {
+        id: "place",
+        label: "An anderen Ort verschieben",
+        icon: "projects" as const,
+        run: () => open("place", page, parent),
+      },
+    ];
+  };
+  const items =
+    commands && steps
+      ? [
+          ...editItems(commands, steps),
+          ...exportItems(page, place),
+          {
+            id: "remove",
+            label: "Löschen",
+            icon: "trash" as const,
+            separated: true,
+            danger: true,
+            run: () => commands.remove(page, parent),
+          },
+        ]
+      : exportItems(page, place);
+  if (items.length === 0) return null;
   return (
     <span className="contents" onClickCapture={() => setUsed(true)}>
       <Menu
