@@ -6,9 +6,11 @@ import { NO_ANSWER } from "@/app/(app)/workspaces/[id]/projekte/[projectId]/aufg
 import { boardPath } from "@/lib/auth/routes";
 import { createBoardAction } from "../../board-actions";
 import { Button } from "../../button";
+import { Field } from "../../form";
 import { FormSheet } from "../../form-sheet";
 import { rememberOpened } from "../../history/history-link";
 import { PlacePicker } from "../../place-picker";
+import { BOARD_FILE_TYPES, createFromFile } from "../import-board";
 import { unnamedBoards } from "../new-board";
 import type { NamedPlace } from "./board-table";
 
@@ -34,13 +36,22 @@ export function NewAreaBoard({
     const place = places.find(({ id }) => id === form.get("place"));
     if (!place) return setError("Wähle zuerst einen Ort.");
     setError(undefined);
-    const answer = await createBoardAction({
-      kind: place.kind,
-      id: place.id,
-    }).catch(() => ({ status: "refused" as const, message: NO_ANSWER }));
-    if (answer.status === "refused") return setError(answer.message);
-    unnamedBoards.add(answer.id);
-    const href = boardPath(workspaceId, null, answer.id);
+    const file = form.get("file");
+    let id: string;
+    if (file instanceof File && file.name !== "") {
+      const made = await createFromFile(place, file);
+      if ("message" in made) return setError(made.message);
+      id = made.id;
+    } else {
+      const answer = await createBoardAction({
+        kind: place.kind,
+        id: place.id,
+      }).catch(() => ({ status: "refused" as const, message: NO_ANSWER }));
+      if (answer.status === "refused") return setError(answer.message);
+      unnamedBoards.add(answer.id);
+      id = answer.id;
+    }
+    const href = boardPath(workspaceId, null, id);
     rememberOpened(href);
     setAsking(false);
     router.push(href);
@@ -76,6 +87,12 @@ export function NewAreaBoard({
             places={places}
             defaultValue={places.length === 1 ? places[0]!.id : ""}
             autoFocus
+          />
+          <Field
+            label="Aus einer .excalidraw-Datei (freiwillig)"
+            type="file"
+            name="file"
+            accept={BOARD_FILE_TYPES}
           />
         </FormSheet>
       )}

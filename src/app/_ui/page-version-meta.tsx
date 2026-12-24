@@ -1,4 +1,5 @@
 import { DEFAULT_TIME_ZONE } from "@/app/(app)/workspaces/[id]/projekte/[projectId]/aufgaben/values";
+import type { BoardSaveReason } from "@/lib/boards/rules";
 import type { PageVersion } from "@/lib/pages";
 import { Actor } from "./actor";
 
@@ -10,7 +11,12 @@ const moment = new Intl.DateTimeFormat("de-DE", {
   timeZone: DEFAULT_TIME_ZONE,
 });
 
-const REASONS: Record<PageVersion["reason"], string> = {
+/** Of a page or of a board. */
+type Version = Pick<PageVersion, "name" | "actors" | "createdAt"> & {
+  reason: PageVersion["reason"] | BoardSaveReason;
+};
+
+const REASONS: Record<Version["reason"], string> = {
   change: "Änderung",
   automatic: "Automatisch gesichert",
   requested: "Von Hand gesichert",
@@ -18,15 +24,18 @@ const REASONS: Record<PageVersion["reason"], string> = {
   agent: "Änderung eines Agenten",
   before_restore: "Stand vor einer Wiederherstellung",
   before_conversion: "Stand vor einer Umstellung",
+  before_replace: "Stand vor dem Einlesen einer Datei",
 };
 
-export const versionName = ({ name, reason }: PageVersion) =>
-  name ?? REASONS[reason];
+export const versionName = ({
+  name,
+  reason,
+}: Pick<Version, "name" | "reason">) => name ?? REASONS[reason];
 
-export const versionTime = ({ createdAt }: PageVersion) =>
+export const versionTime = ({ createdAt }: Pick<Version, "createdAt">) =>
   moment.format(new Date(createdAt));
 
-export function VersionMeta({ version }: { version: PageVersion }) {
+export function VersionMeta({ version }: { version: Version }) {
   return (
     <div className="flex min-w-0 flex-col gap-1 text-sm">
       <p className="text-muted">

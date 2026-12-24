@@ -3,7 +3,7 @@
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { NO_ANSWER } from "@/app/(app)/workspaces/[id]/projekte/[projectId]/aufgaben/detail/use-send";
-import { boardPath, placeBoardsPath } from "@/lib/auth/routes";
+import { boardPath, historyPath, placeBoardsPath } from "@/lib/auth/routes";
 import type { BoardPlace } from "@/lib/boards";
 import {
   boardTargetsAction,
@@ -18,13 +18,15 @@ import {
 import { COPY, copyLink } from "../copy-link";
 import { FormSheet } from "../form-sheet";
 import { rememberOpened } from "../history/history-link";
-import { Menu } from "../menu";
+import { Menu, type MenuItem } from "../menu";
 import { MovingFiles } from "../moving-files-note";
 import { LosingReaders, NewReaders } from "../new-readers";
 import { PlacePicker } from "../place-picker";
 import { SYMBOL, useSymbolWindow } from "../symbol-window";
 import { offerUndo } from "../undo";
 import type { Tell } from "../watch";
+import { downloadBoard, type DownloadFormat } from "./board-file";
+import { ImportSheet } from "./import-board";
 
 export type MenuBoard = { id: string; name: string; version: number };
 
@@ -38,9 +40,19 @@ const undone = (
   message: answer.status === "done" ? text : (answer.message ?? NO_ANSWER),
 });
 
+const DOWNLOADS = ["excalidraw", "svg", "png"].map(
+  (format, index): MenuItem => ({
+    id: `download:${format}`,
+    label: `Als ${index === 0 ? ".excalidraw" : format.toUpperCase()} herunterladen`,
+    icon: "download",
+    separated: index === 0,
+  }),
+);
+const HISTORY: MenuItem = { id: "history", label: "Verlauf", icon: "history" };
+
 /**
- * The menu of a board, on its tile and beside its title. Without the right to edit it only copies
- * the link.
+ * The menu of a board, on its tile and beside its title. Without the right to edit it copies the
+ * link, leads to the history and downloads.
  */
 export function BoardMenu({
   workspaceId,
@@ -49,6 +61,7 @@ export function BoardMenu({
   canEdit,
   isOpen = false,
   inArea = false,
+  hasHistory = false,
   onRename,
   tell,
 }: {
@@ -60,6 +73,8 @@ export function BoardMenu({
   isOpen?: boolean;
   /** Shown among the boards of the workspace, where the way stays. */
   inArea?: boolean;
+  /** Whether the account may see the history of the place. */
+  hasHistory?: boolean;
   onRename: () => void;
   /** Says what came of an entry. */
   tell: Tell;
@@ -68,6 +83,7 @@ export function BoardMenu({
   const pathname = usePathname();
   const openSymbol = useSymbolWindow();
   const [moving, setMoving] = useState(false);
+  const [importing, setImporting] = useState(false);
   const busy = useRef(false);
   const { id, name, version } = board;
   const shownAt = (lies: BoardPlace) => (inArea ? null : lies);
@@ -101,6 +117,18 @@ export function BoardMenu({
       return openSymbol({ kind: "board", id, name, placeId: place.id });
     }
     if (entry === "move") return setMoving(true);
+    if (entry === "import") return setImporting(true);
+    if (entry === HISTORY.id) {
+      const href = historyPath(boardPath(workspaceId, shownAt(place), id));
+      rememberOpened(href);
+      return router.push(href);
+    }
+    if (entry.startsWith("download:")) {
+      const format = entry.slice("download:".length) as DownloadFormat;
+      const failed = await downloadBoard(board, format);
+      if (failed) tell("error", failed);
+      return;
+    }
     if (entry === COPY.id) {
       const said = await copyLink(boardPath(workspaceId, place, id));
       return tell(said.tone, said.text);
@@ -126,6 +154,9 @@ export function BoardMenu({
                 COPY,
                 { id: "duplicate", label: "Duplizieren", icon: "copy" },
                 { id: "move", label: "Verschieben", icon: "projects" },
+                ...(hasHistory ? [HISTORY] : []),
+                { id: "import", label: "Datei einlesen", icon: "upload" },
+                ...DOWNLOADS,
                 {
                   id: "remove",
                   label: "Löschen",
@@ -134,10 +165,21 @@ export function BoardMenu({
                   danger: true,
                 },
               ]
-            : [COPY]
+            : [COPY, ...(hasHistory ? [HISTORY] : []), ...DOWNLOADS]
         }
         onSelect={(entry) => void select(entry)}
       />
+      {importing && (
+        <ImportSheet
+          board={board}
+          onClose={() => setImporting(false)}
+          onDone={() => {
+            setImporting(false);
+            tell("info", "Datei eingelesen.");
+            router.refresh();
+          }}
+        />
+      )}
       {moving && (
         <MoveSheet
           workspaceId={workspaceId}
