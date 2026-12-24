@@ -26,7 +26,8 @@ import type {
 
 /**
  * The projects of a workspace that the actor sees, filtered, sorted and counted. Row level security
- * decides which those are, for projects, tasks and memberships alike.
+ * decides which those are, for projects, tasks and memberships alike. Those in personal areas belong
+ * to these and are only found by asking for them.
  */
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -45,6 +46,11 @@ export type ProjectFilter = {
   member?: string[];
   responsibleGroup?: (string | null)[];
   targetDate?: TargetDateFilter;
+  /**
+   * Those in these personal areas, null for the ones of the team, or "any" for both. Without it those
+   * of the team alone.
+   */
+  personalAreaId?: "any" | (string | null)[];
   /** Without it all, archived ones included. */
   archive?: ProjectArchiveFilter;
   /** Field id to the accepted values, null for the empty one. */
@@ -121,7 +127,17 @@ async function matchingSql(
         SELECT m.place_id FROM place_member m WHERE m.user_id = ANY (${wanted})
         UNION SELECT pg.place_id FROM account_group_member gm
                 JOIN place_group pg ON pg.group_id = gm.group_id
-               WHERE gm.user_id = ANY (${wanted}))`;
+               WHERE gm.user_id = ANY (${wanted})
+        UNION SELECT pl.id FROM place pl
+               WHERE pl.area_id IS NOT NULL AND app.area_owner(pl.id) = ANY (${wanted}))`;
+  }
+
+  const { personalAreaId = [null] } = filter;
+  let areas = "";
+  if (personalAreaId !== "any") {
+    const personal = "SELECT pl.id FROM place pl WHERE pl.area_id";
+    areas = `AND (p.id IN (${personal} = ANY (${ids(personalAreaId)}))
+          ${personalAreaId.includes(null) ? `OR p.id NOT IN (${personal} IS NOT NULL)` : ""})`;
   }
 
   let responsible = "";
@@ -138,6 +154,7 @@ async function matchingSql(
           ${anyOrNone("p.status_id", filter.status)}
           ${anyOrNone("p.lead_id", filter.lead)}
           ${members}
+          ${areas}
           ${responsible}
           ${target}
           ${archive === "active" ? "AND p.archived_at IS NULL" : ""}
@@ -268,7 +285,9 @@ async function membersOf(
        FROM (SELECT place_id, user_id FROM place_member WHERE place_id = ANY ($1::uuid[])
              UNION SELECT pg.place_id, gm.user_id FROM place_group pg
                      JOIN account_group_member gm ON gm.group_id = pg.group_id
-                    WHERE pg.place_id = ANY ($1::uuid[])) m
+                    WHERE pg.place_id = ANY ($1::uuid[])
+             UNION SELECT pl.id, app.area_owner(pl.id) FROM place pl
+                    WHERE pl.id = ANY ($1::uuid[]) AND pl.area_id IS NOT NULL) m
        JOIN auth_user u ON u.id = m.user_id
       ORDER BY lower(u.name), u.id`,
     [projectIds],

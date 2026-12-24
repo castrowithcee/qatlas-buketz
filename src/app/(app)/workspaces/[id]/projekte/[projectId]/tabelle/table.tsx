@@ -250,7 +250,9 @@ function TaskRow({
     const field = fieldOf(source.fields, column);
     return (
       !field ||
-      (!field.archived && (project.fieldIds?.includes(field.fieldId) ?? true))
+      (!field.archived &&
+        !task.hiddenFields?.includes(field.fieldId) &&
+        (project.fieldIds?.includes(field.fieldId) ?? true))
     );
   };
   const cells = (

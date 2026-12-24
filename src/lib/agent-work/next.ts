@@ -55,7 +55,9 @@ async function selectNext(
                 AND t.deleted_at IS NULL
                 AND NOT t.milestone
                 AND EXISTS (SELECT 1 FROM task_project tp
-                             WHERE tp.task_id = t.id AND tp.project_id = ANY ($1::uuid[]))
+                             WHERE tp.task_id = t.id AND tp.project_id = ANY ($1::uuid[])
+                               -- One in a personal area may only show it.
+                               AND (tp.grants OR app.has_task_permission(t.id, 'project.edit')))
                 AND ($2::uuid[] IS NULL OR t.type_id = ANY ($2))
                 AND ($3::uuid[] IS NULL OR EXISTS (
                       SELECT 1 FROM task_label tl WHERE tl.task_id = t.id AND tl.label_id = ANY ($3)))

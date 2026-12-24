@@ -31,6 +31,7 @@ export type SharePreview = {
   seen: string | null;
   newReaders: NewReader[];
   releasesAssignee: boolean;
+  personalAndTeam: boolean;
   message: string | null;
 };
 export type ShareAnswer =
@@ -151,6 +152,7 @@ export async function shareTaskAction(
     seen: null,
     newReaders: [],
     releasesAssignee: false,
+    personalAndTeam: false,
     message: null,
   };
   if (chosen.status !== "add" && chosen.status !== "remove") {
@@ -159,12 +161,14 @@ export async function shareTaskAction(
       ? { ...preview, message }
       : refused(message);
   }
-  if (chosen.status === "add") preview.newReaders = chosen.newReaders;
-  else preview.releasesAssignee = chosen.releasesAssignee;
+  preview.newReaders = chosen.newReaders;
+  preview.releasesAssignee = chosen.releasesAssignee;
+  preview.personalAndTeam = chosen.personalAndTeam;
   preview.seen = JSON.stringify([
     preview.newReaders.map(({ id }) => id).sort(),
     chosen.subtasks,
     preview.releasesAssignee,
+    preview.personalAndTeam,
   ]);
   if (intent === "preview") return preview;
 

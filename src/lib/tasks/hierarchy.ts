@@ -12,7 +12,7 @@ import {
   type Task,
   type TaskChange,
 } from "./index";
-import { recordTask, recordTasks } from "./record";
+import { recordNamedTasks, recordTask } from "./record";
 
 /**
  * Tasks below other tasks. The hierarchy says nothing about projects: a subtask may be in others
@@ -211,7 +211,7 @@ export function setTaskParent(
     const changed = (await selectTask(client, task.id)) as Task;
     if (parents.length > 0) {
       await recordTask(client, changed);
-      await recordTasks(client, parents);
+      await recordNamedTasks(client, task.id, parents);
     }
     return { status: "changed" as const, task: changed };
   });

@@ -10,6 +10,7 @@ import {
 } from "@/lib/fields";
 import { GROUP_SQL, type TaskGroup } from "./counts";
 import {
+  seesTimes,
   workspaceTasksSql,
   type WorkspaceTaskFilter,
   type WorkspaceTasksSql,
@@ -96,12 +97,7 @@ export async function workspaceOrder(
       return { key: DEADLINE_END_SQL, type: "timestamptz", nullable: true };
     case "updatedAt": {
       // Exact only with the history in every project that counts, the order tells the time too.
-      const result = await client.query<{ exact: boolean }>(
-        `SELECT NOT EXISTS (SELECT unnest($1::uuid[])
-                            EXCEPT SELECT app.places_with_permission('project.history')) AS exact`,
-        [matching.places],
-      );
-      return result.rows[0]!.exact
+      return (await seesTimes(client, matching.places))
         ? { key: "t.updated_at", type: "timestamptz", nullable: false }
         : {
             key: sortKey(sort, descending, false),

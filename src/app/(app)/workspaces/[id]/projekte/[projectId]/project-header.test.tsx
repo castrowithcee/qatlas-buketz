@@ -96,4 +96,26 @@ describe("the header of a project", () => {
       "Dach",
     ]);
   });
+
+  it("leads back into the personal area from a project in one", () => {
+    render(
+      <ProjectHeader
+        workspaceId="w"
+        project={{ id: "p", name: "Dach", version: 1, archived: false }}
+        canManage={false}
+        canAddPages={false}
+        quickAdd={null}
+        personal={{ href: "/area", own: false, ownerName: "Anna" }}
+      />,
+    );
+    expect(
+      screen
+        .getByRole("link", { name: "Persönlich von Anna" })
+        .getAttribute("href"),
+    ).toBe("/area");
+    expect(
+      screen.getByRole("link", { name: "Zurück zum persönlichen Bereich" }),
+    ).toBeTruthy();
+    expect(screen.getByText("Persönlich")).toBeTruthy();
+  });
 });

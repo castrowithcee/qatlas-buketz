@@ -13,38 +13,11 @@ import {
   refuseTokenForGroup,
   throwResponsibleGroupRefusal,
 } from "@/app/api/v1/responsible-group";
-import { changeProject, getProject, type Project } from "@/lib/projects";
+import { changeProject, getProject } from "@/lib/projects";
 import { withLinks } from "@/app/api/v1/links";
+import { toAnswer } from "@/app/api/v1/projects/answer";
 
 export const dynamic = "force-dynamic";
-
-/** The project as the API shows it. */
-function answer(found: Project) {
-  const { id, name, archived, version, customFields, sharing, roleName } =
-    found;
-  const { responsibleGroup, statusId, lead, startDate, targetDate } = found;
-  const { historyAccess } = found;
-  const { color, description, webLinks, progress } = found;
-  return {
-    id,
-    name,
-    archived,
-    version,
-    customFields,
-    sharing,
-    historyAccess,
-    responsibleGroup,
-    role: roleName,
-    statusId,
-    lead,
-    startDate,
-    targetDate,
-    color,
-    description,
-    webLinks,
-    progress,
-  };
-}
 
 export const GET = apiRoute(
   { access: "any" },
@@ -58,7 +31,7 @@ export const GET = apiRoute(
       selectFields(fields, PROJECT_FIELDS),
       async (own) => {
         const found = await getProject(auth.actor, projectId);
-        return found && project(answer(found), own);
+        return found && project(toAnswer(found), own);
       },
     );
   },
@@ -122,7 +95,7 @@ export const PATCH = apiRoute(
           "responsibleGroupId",
         );
     }
-    return Response.json(answer(result.project));
+    return Response.json(toAnswer(result.project));
   },
 );
 

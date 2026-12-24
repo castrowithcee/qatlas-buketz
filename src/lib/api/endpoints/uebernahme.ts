@@ -323,11 +323,13 @@ const previewItemShape = {
   errors: z
     .array(
       z.object({
-        code: z.enum(["missing_reference", "cycle"]).meta({
+        code: z.enum(["missing_reference", "cycle", "forbidden"]).meta({
           description:
-            "missing_reference: neither in the upload nor imported before. cycle: the tasks would wait for or lie below each other, together with what is in Buketz.",
+            "missing_reference: neither in the upload nor imported before. cycle: the tasks would wait for or lie below each other, together with what is in Buketz. forbidden: the task was imported before and the account no longer sees it.",
         }),
-        field: linkField,
+        field: linkField.nullable().meta({
+          description: "null for the task itself, only with code forbidden.",
+        }),
         references: z.array(z.string()).meta({
           description: "The ids in the source that cause it.",
         }),

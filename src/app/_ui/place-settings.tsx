@@ -46,11 +46,14 @@ export async function PlaceSettings({
   actor,
   workspaceId,
   place,
+  peopleOnly = false,
   children,
 }: {
   actor: Actor;
   workspaceId: string;
   place: { kind: TeamPlaceKind; id: string };
+  /** A project in a personal area has no groups. */
+  peopleOnly?: boolean;
   children: ReactNode;
 }) {
   const [edit, manage] = await Promise.all([
@@ -68,7 +71,7 @@ export async function PlaceSettings({
           ({ only, needs }) =>
             (!only || only.includes(place.kind)) && (!needs || may[needs]),
         ).map(({ title, page }) => ({
-          title,
+          title: peopleOnly && page === "/personen" ? "Personen" : title,
           href: placeSettingsPath(workspaceId, place, page),
         }))}
       />

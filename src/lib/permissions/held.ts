@@ -16,7 +16,7 @@ export type HeldPermissions = Partial<
   Record<(typeof READING)[number], string[]>
 >;
 
-/** What the actor may read in the projects and teamspaces of a workspace. */
+/** What the actor may read in the projects and teamspaces of a workspace, without those in personal areas. */
 export function readHeldPermissions(
   actor: Actor,
   workspaceId: string,
@@ -26,7 +26,7 @@ export function readHeldPermissions(
     for (const permission of READING) {
       const { rows } = await client.query<{ id: string }>(
         `SELECT id FROM place
-          WHERE workspace_id = $1 AND kind IN ('project', 'teamspace')
+          WHERE workspace_id = $1 AND kind IN ('project', 'teamspace') AND area_id IS NULL
             AND id IN (SELECT app.places_with_permission($2))`,
         [workspaceId, permission],
       );

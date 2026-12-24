@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter, useSelectedLayoutSegments } from "next/navigation";
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { buttonClass } from "@/app/_ui/button";
 import { Icon } from "@/app/_ui/icons";
 import { Menu } from "@/app/_ui/menu";
@@ -21,12 +21,14 @@ import {
   personalPath,
   placeSettingsPath,
 } from "@/lib/auth/routes";
+import { NewProjectSheet } from "./new-project";
 
 /** Name of a personal area with its actions, for its layout. The server decides what is allowed. */
 export function PersonalHeader({
   workspaceId,
   personal,
   maxFileBytes,
+  canAddProjects,
 }: {
   workspaceId: string;
   personal: {
@@ -36,6 +38,7 @@ export function PersonalHeader({
     canManage: boolean;
   };
   maxFileBytes: number;
+  canAddProjects: boolean;
 }) {
   const router = useRouter();
   const [area, below] = useSelectedLayoutSegments();
@@ -46,6 +49,7 @@ export function PersonalHeader({
   const url = placeFilesUrl(place);
   const uploads = useUploads(scope);
   const isOverview = area === undefined;
+  const [addsProject, setAddsProject] = useState(false);
   const isFiles = area === "dateien";
 
   function settled(upload?: Upload) {
@@ -89,10 +93,21 @@ export function PersonalHeader({
                     items={[
                       { id: "page", label: "Seite", icon: "page" },
                       { id: "file", label: "Datei", icon: "upload" },
+                      ...(canAddProjects
+                        ? [
+                            {
+                              id: "project",
+                              label: "Projekt",
+                              icon: "projects" as const,
+                            },
+                          ]
+                        : []),
                     ]}
                     onSelect={(id) => {
                       if (id === "page") {
                         router.push(newPagePath(workspaceId, place));
+                      } else if (id === "project") {
+                        setAddsProject(true);
                       } else input.current!.click();
                     }}
                   >
@@ -105,6 +120,12 @@ export function PersonalHeader({
           )
         }
       />
+      {addsProject && (
+        <NewProjectSheet
+          workspaceId={workspaceId}
+          onClose={() => setAddsProject(false)}
+        />
+      )}
       {/* Without accept, so that a phone offers camera, photo library and files. */}
       <input
         ref={input}

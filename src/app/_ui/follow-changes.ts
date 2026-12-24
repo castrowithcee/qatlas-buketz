@@ -75,6 +75,18 @@ function tellLoss(placeId: string, tell: () => void) {
   else tell();
 }
 
+/**
+ * The same in a project of a personal area, which also shows tasks of the team. What happens to those is
+ * told in the projects of the team alone, and access to the last of these decides whether they are shown.
+ */
+export const shownInPersonal = (projectId: string) => {
+  const shown = shownIn(projectId);
+  return (change: Change) =>
+    shown(change) ||
+    change.type.startsWith("task") ||
+    change.kind.startsWith("access_");
+};
+
 /** What a part of the page hears of the connection it shares with others. */
 type Listener = {
   changed: (change: Change) => void;
