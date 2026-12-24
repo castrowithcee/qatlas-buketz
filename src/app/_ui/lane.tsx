@@ -7,23 +7,32 @@ import { buttonClass } from "./button";
  * there is more beside it.
  */
 export const LANES =
-  "relative -mx-4 flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 py-1 md:-mx-6 md:scroll-px-6 md:px-6 lg:snap-none";
+  "relative -mx-4 flex snap-x snap-mandatory scroll-px-4 gap-2.5 overflow-x-auto px-4 py-1 md:-mx-6 md:scroll-px-6 md:gap-3.5 md:px-6 lg:snap-none";
 
 /** The id of the column in the page. */
 export const laneId = (key: string) => `spalte-${key}`;
 
-/** One column of a board: its heading, its cards and the way to further ones. */
+/**
+ * One column of a board: its heading, its cards and the way to further ones. The tinted area ends
+ * with its content, while cards can be dropped on the whole height of the column.
+ */
 export function BoardColumn({
   id,
-  heading,
+  sign,
+  name,
+  count,
   drop,
   above,
   children,
   more,
+  footer,
 }: {
   /** From laneId. */
   id: string;
-  heading: ReactNode;
+  /** Before the name. */
+  sign?: ReactNode;
+  name: string;
+  count?: number;
   /** Present while cards can be dropped here. */
   drop?: {
     list: string;
@@ -35,6 +44,8 @@ export function BoardColumn({
   /** The cards, each a list item. */
   children?: ReactNode;
   more?: { href: string; label: string; text: string } | null;
+  /** Below the cards. */
+  footer?: ReactNode;
 }) {
   const headingId = `${id}-name`;
   return (
@@ -42,34 +53,47 @@ export function BoardColumn({
       id={id}
       tabIndex={-1}
       aria-labelledby={headingId}
-      className="bg-raise rounded-box flex w-[85%] max-w-80 shrink-0 snap-start flex-col gap-2 p-2 lg:w-72"
+      className="rounded-box flex w-[min(84vw,20rem)] shrink-0 snap-start flex-col md:w-72"
     >
-      <h3
-        id={headingId}
-        className="min-h-target flex items-center px-1 font-semibold break-words"
-      >
-        {heading}
-      </h3>
-      {above}
-      {/* Fills the column, so that a card can be dropped anywhere in it. */}
-      <ul
+      <div
         data-drag-list={drop?.list}
         data-drag-whole={drop?.whole || undefined}
         data-drag-more={drop && more ? true : undefined}
-        className="empty:border-control empty:min-h-target rounded-box flex flex-1 flex-col gap-2 empty:border empty:border-dashed"
+        className="flex flex-1 flex-col"
       >
-        {children}
-      </ul>
-      {more && (
-        <Link
-          href={more.href}
-          scroll={false}
-          aria-label={more.label}
-          className={`${buttonClass()} self-start`}
-        >
-          {more.text}
-        </Link>
-      )}
+        <div className="bg-raise rounded-box flex flex-col gap-1.5 p-1.5">
+          <h3
+            id={headingId}
+            className="flex min-h-9 min-w-0 items-center gap-2 px-2 font-semibold"
+          >
+            {sign}
+            <span className="min-w-0 break-words">
+              {name}
+              {count !== undefined && (
+                <>
+                  {" "}
+                  <span className="text-faint ml-0.5 font-normal tabular-nums">
+                    {count}
+                  </span>
+                </>
+              )}
+            </span>
+          </h3>
+          {above}
+          <ul className="flex min-h-2 flex-col gap-1.5">{children}</ul>
+          {more && (
+            <Link
+              href={more.href}
+              scroll={false}
+              aria-label={more.label}
+              className={`${buttonClass()} self-start`}
+            >
+              {more.text}
+            </Link>
+          )}
+          {footer}
+        </div>
+      </div>
     </section>
   );
 }

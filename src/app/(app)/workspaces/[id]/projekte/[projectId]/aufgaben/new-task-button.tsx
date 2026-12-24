@@ -14,10 +14,7 @@ import { QuickAdd } from "./quick-add";
  * offers none; without JavaScript, or in a new tab, it leads to the full form.
  */
 export function NewTaskButton(
-  props: Omit<
-    ComponentProps<typeof QuickAdd>,
-    "section" | "autoFocus" | "onOpenTask"
-  >,
+  props: Omit<ComponentProps<typeof QuickAdd>, "autoFocus" | "onOpenTask">,
 ) {
   const [open, setOpen] = useState(false);
   const openInView = useNewTaskOpener();

@@ -7,11 +7,11 @@ import { statusMark, StatusSign } from "@/app/_ui/status";
 import type { ListGroup } from "./list-data";
 import type { ViewSource } from "./view-options";
 
-/** What stands for a group beside its name. */
+/** What stands for a group or column beside its name. */
 export function signOf(
   source: ViewSource,
   by: string,
-  { value, name }: ListGroup,
+  { value, name }: Pick<ListGroup, "value" | "name">,
 ): ReactNode {
   if (typeof value !== "string") return null;
   if (by === "status") {
