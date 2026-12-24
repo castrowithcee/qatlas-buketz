@@ -133,7 +133,8 @@ const state = () =>
   );
 
 function page(n: Name, area = "status") {
-  return fetch(new URL(`/workspaces/${ws.own}/kataloge/${area}`, baseUrl), {
+  const path = `/workspaces/${ws.own}/kataloge${area && `/${area}`}`;
+  return fetch(new URL(path, baseUrl), {
     headers: { Cookie: cookies[n] },
     redirect: "manual",
   });
