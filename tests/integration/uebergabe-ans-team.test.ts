@@ -440,6 +440,7 @@ describe("a project", () => {
           tasks: 2,
           pages: 2,
           files: 1,
+          boards: 0,
         },
       ],
       losingReaders: [],

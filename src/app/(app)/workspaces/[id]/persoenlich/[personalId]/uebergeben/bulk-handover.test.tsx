@@ -149,7 +149,9 @@ it("asks for a manager and previews the projects", async () => {
   actions.previewProjectsHandoverAction.mockResolvedValue({
     status: "preview",
     seen: "s",
-    projects: [{ id: "p", name: "Garten", tasks: 2, pages: 1, files: 0 }],
+    projects: [
+      { id: "p", name: "Garten", tasks: 2, pages: 1, files: 0, boards: 1 },
+    ],
     newReaders: [],
     losingReaders: [],
     newHistoryReaders: [],
@@ -170,7 +172,7 @@ it("asks for a manager and previews the projects", async () => {
     { managerIds: ["b"], groupId: "", roleId: "" },
   );
   const text = projects.getByRole("region", { name: "Vorschau" }).textContent;
-  expect(text).toContain("2 Aufgaben, 1 Seite und 0 Dateien");
+  expect(text).toContain("2 Aufgaben, 1 Seite, 0 Dateien und 1 Board");
   expect(text).toContain("Zaun");
   expect(text).toContain("2 weitere, die du nicht siehst");
   expect(text).toContain("Die Übergabe ist endgültig.");

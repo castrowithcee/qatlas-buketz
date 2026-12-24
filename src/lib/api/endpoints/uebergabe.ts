@@ -97,6 +97,7 @@ export const projectHandoverPreviewSchema = z.object({
       tasks: z.int(),
       pages: z.int(),
       files: z.int(),
+      boards: z.int(),
     }),
   ),
   newReaders: readers(

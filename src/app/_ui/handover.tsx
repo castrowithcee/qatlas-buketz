@@ -293,8 +293,9 @@ export function ProjectsPreviewNote({ preview }: { preview: ProjectsPreview }) {
         <p key={project.id} className="wrap-anywhere">
           Mit „{project.name}“ ziehen{" "}
           {count(project.tasks, "Aufgabe", "Aufgaben")},{" "}
-          {count(project.pages, "Seite", "Seiten")} und{" "}
-          {count(project.files, "Datei", "Dateien")} um.
+          {count(project.pages, "Seite", "Seiten")},{" "}
+          {count(project.files, "Datei", "Dateien")} und{" "}
+          {count(project.boards, "Board", "Boards")} um.
         </p>
       ))}
       {newReaders.length === 0 ? (

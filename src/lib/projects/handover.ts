@@ -174,6 +174,7 @@ export type HandoverPreview =
         tasks: number;
         pages: number;
         files: number;
+        boards: number;
       }[];
       /** Who sees one of the projects for the first time then, owners of the workspace among them. */
       newReaders: PlaceReader[];
@@ -211,7 +212,8 @@ async function selectContents(
               WHERE tp.project_id = p.id AND t.deleted_at IS NULL
                 AND t.id NOT IN (SELECT h.task_id FROM app.handover_tasks(ARRAY[p.id]) h WHERE NOT h.stays)) AS tasks,
             (SELECT count(*)::integer FROM page g WHERE g.place_id = p.id AND g.deleted_at IS NULL) AS pages,
-            (SELECT count(*)::integer FROM file f WHERE f.place_id = p.id AND f.deleted_at IS NULL) AS files
+            (SELECT count(*)::integer FROM file f WHERE f.place_id = p.id AND f.deleted_at IS NULL) AS files,
+            (SELECT count(*)::integer FROM board b WHERE b.place_id = p.id AND b.deleted_at IS NULL) AS boards
        FROM project p WHERE p.id = ANY ($1::uuid[]) ORDER BY lower(p.name), p.id`,
     [projectIds],
   );
