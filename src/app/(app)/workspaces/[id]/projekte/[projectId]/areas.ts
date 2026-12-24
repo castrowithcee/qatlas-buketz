@@ -1,6 +1,7 @@
 import type { IconName } from "@/app/_ui/icons";
 import {
   filesPath,
+  placeBoardsPath,
   projectDocumentationPath,
   projectPath,
   projectSettingsPath,
@@ -17,6 +18,11 @@ export type ProjectArea = {
 export const PROJECT_AREAS: readonly ProjectArea[] = [
   { title: "Aufgaben", path: projectPath },
   { title: "Dokumentation", path: projectDocumentationPath },
+  {
+    title: "Boards",
+    path: (workspaceId, id) =>
+      placeBoardsPath(workspaceId, { kind: "project", id }),
+  },
   {
     title: "Dateien",
     path: (workspaceId, id) => filesPath(workspaceId, { kind: "project", id }),

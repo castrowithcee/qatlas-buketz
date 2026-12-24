@@ -85,6 +85,8 @@ export class PageProvider extends HocuspocusProvider {
       onChanges: () => void;
       /** Asked for each connection before anything is sent. False when the caller has ended it. */
       mayConnect: () => Promise<boolean>;
+      /** What to sign in with, asked like the one above. The format of a page without it. */
+      token?: () => string;
     },
   ) {
     super({
@@ -94,7 +96,7 @@ export class PageProvider extends HocuspocusProvider {
       // The cookie says who it is, which leaves the token for the format.
       token: async () =>
         (await hooks.mayConnect())
-          ? String(FORMAT_VERSION)
+          ? (hooks.token?.() ?? String(FORMAT_VERSION))
           : new Promise<never>(() => {}),
       flushDelay: COLLECT_MS,
     });

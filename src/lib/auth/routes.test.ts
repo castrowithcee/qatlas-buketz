@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  boardPath,
   classifyPath,
   isPublicContentPath,
+  placeBoardsPath,
   publicFilePath,
   publicSharePath,
   publicSymbolPath,
@@ -69,6 +71,21 @@ describe("classifyPath", () => {
     expect(classifyPath("/icon/1")).toBe("page");
     expect(classifyPath("/icon/192/x")).toBe("page");
     expect(classifyPath("/manifest.webmanifest/x")).toBe("page");
+  });
+});
+
+describe("boardPath", () => {
+  it("puts a board below the boards of its place", () => {
+    for (const [kind, place] of [
+      ["project", "/workspaces/w/projekte/o"],
+      ["teamspace", "/workspaces/w/wissen/o"],
+      ["personal", "/workspaces/w/persoenlich/o"],
+    ] as const) {
+      expect(placeBoardsPath("w", { kind, id: "o" })).toBe(`${place}/boards`);
+      expect(boardPath("w", { kind, id: "o" }, "b")).toBe(`${place}/boards/b`);
+    }
+    expect(placeBoardsPath("w", null)).toBe("/workspaces/w/boards");
+    expect(boardPath("w", null, "b")).toBe("/workspaces/w/boards/b");
   });
 });
 

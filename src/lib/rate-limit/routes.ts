@@ -19,6 +19,11 @@ export type LimitedRoute = {
 const LIMITED_ROUTES: LimitedRoute[] = [
   { pattern: /^\/_next\/static\//, limit: "files of the build", by: "static" },
   {
+    pattern: /^\/excalidraw\/fonts\/[^/]+\/[^/]+\.woff2$/,
+    limit: "fonts of boards, files of the build",
+    by: "static",
+  },
+  {
     // Answered by the redirects of next.config.ts, before the proxy. Their target is limited.
     pattern:
       /^\/workspaces\/[^/]+\/(projekte\/[^/]+\/(board|tabelle)|wissen\/[^/]+\/mitglieder|(projekte\/[^/]+\/dokumentation|wissen\/[^/]+\/seiten)\/[^/]+\/versionen(\/[^/]+)?)$/,
