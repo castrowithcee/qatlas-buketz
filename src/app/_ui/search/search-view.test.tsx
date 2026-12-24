@@ -81,6 +81,7 @@ const hit = (title: string, kind: SearchKind = "task"): ShownHit => ({
 const groups = searchGroups({
   workspaces: [{ id: "w", name: "Werk" }],
   places: [],
+  shared: false,
   people: [
     { id: "a", name: "Anna" },
     { id: "b", name: "Bert" },

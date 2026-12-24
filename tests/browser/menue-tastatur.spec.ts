@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect, hydrated, test } from "./fixtures";
+import { expect, hydrated, reload, test } from "./fixtures";
 
 /** The menu of a task in the list, and the statuses it leads to. */
 const menuOf = (page: Page, title: string) => {
@@ -164,6 +164,6 @@ test("moves a card of the board and adds one by keyboard", async ({
   // A reload before the answer would take the request back.
   await expect(card).toBeVisible();
   await page.keyboard.press("Escape");
-  await page.reload();
+  await reload(page);
   await expect(card).toBeVisible();
 });

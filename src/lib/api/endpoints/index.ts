@@ -6,6 +6,7 @@ import { aufgabenEndpoints } from "./aufgaben";
 import { zeitplanEndpoints } from "./zeitplan";
 import { felderEndpoints } from "./felder";
 import { projektwissenEndpoints } from "./projektwissen";
+import { geteilteSeitenEndpoints } from "./geteilte-seiten";
 import { sucheEndpoints } from "./suche";
 import { agentenarbeitEndpoints } from "./agentenarbeit";
 import { syncEndpoints } from "./sync";
@@ -33,6 +34,7 @@ export const endpoints = collectEndpoints([
   zeitplanEndpoints,
   felderEndpoints,
   projektwissenEndpoints,
+  geteilteSeitenEndpoints,
   sucheEndpoints,
   agentenarbeitEndpoints,
   syncEndpoints,

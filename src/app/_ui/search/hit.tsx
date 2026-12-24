@@ -7,6 +7,7 @@ import {
   pagePath,
   personalPath,
   projectPath,
+  sharedPagePath,
   taskPath,
   teamspacePath,
 } from "@/lib/auth/routes";
@@ -17,7 +18,7 @@ import { buttonClass } from "../button";
 import { Chip } from "../chip";
 import { Icon, type IconName } from "../icons";
 import { InlineSign, SymbolTile, useShownSymbol } from "../symbol";
-import { utcDay } from "./address";
+import { SHARED_NAME, utcDay } from "./address";
 import { Marked } from "./marked";
 
 /** What is shown of a hit, the same as the search of the API gives without `fields`. */
@@ -42,6 +43,8 @@ export function hitPath(hit: ShownHit): string | null {
   if (hit.deletion) return null;
   const { kind, id, parent, section } = hit;
   const { id: workspaceId } = hit.workspace;
+  const anchor = section ? `#${section.id}` : "";
+  if (!hit.place) return sharedPagePath(workspaceId, id) + anchor;
   const place = { kind: hit.place.kind, id: hit.place.id };
   switch (kind) {
     case "task":
@@ -51,8 +54,7 @@ export function hitPath(hit: ShownHit): string | null {
     case "page":
       if (place.kind === "base") return null;
       return (
-        pagePath(workspaceId, { kind: place.kind, id: place.id }, id) +
-        (section ? `#${section.id}` : "")
+        pagePath(workspaceId, { kind: place.kind, id: place.id }, id) + anchor
       );
     case "file":
       if (place.kind === "base") return null;
@@ -106,11 +108,13 @@ export function HitIcon({ hit }: { hit: ShownHit }) {
   );
 }
 
-/** Where it is, from the workspace down to the pages above it. */
+/** Where it is, as far as the account knows, from the workspace down to the pages above it. */
 export function pathText(hit: ShownHit, withWorkspace: boolean): string {
   return [
     ...(withWorkspace ? [hit.workspace.name] : []),
-    KINDS[hit.kind].isPlace ? KINDS[hit.kind].name : hit.place.name,
+    KINDS[hit.kind].isPlace
+      ? KINDS[hit.kind].name
+      : (hit.place?.name ?? SHARED_NAME),
     ...(hit.path ?? []).map(({ title }) => title),
   ].join(" / ");
 }
@@ -124,7 +128,7 @@ export function HitPath({
   withWorkspace: boolean;
 }) {
   const { kind, place } = hit;
-  if (KINDS[kind].isPlace) return pathText(hit, withWorkspace);
+  if (KINDS[kind].isPlace || !place) return pathText(hit, withWorkspace);
   return (
     <>
       <InlineSign kind={place.kind} id={place.id} className="size-3.5" />
@@ -147,7 +151,7 @@ function DaysLeft({ days }: { days: number | null }) {
 
 function HitState({ hit }: { hit: ShownHit }) {
   if (hit.deletion) return <DaysLeft days={hit.deletion.daysLeft} />;
-  return hit.place.archived ? <Chip>Archiviert</Chip> : null;
+  return hit.place?.archived ? <Chip>Archiviert</Chip> : null;
 }
 
 const personText = ({ person }: ShownHit) =>

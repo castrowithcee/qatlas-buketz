@@ -278,6 +278,8 @@ describe("TOON", () => {
     const executedBaseImport = randomUUID();
     const parentPage = randomUUID();
     const usedFile = randomUUID();
+    const closed = randomUUID(); // a teamspace of others, with a page that is shared
+    const sharedPage = randomUUID();
     const out = psqlSession(
       "postgres",
       projects
@@ -444,6 +446,27 @@ INSERT INTO app.page_reference (page_id, workspace_id, block_id, target_project_
 INSERT INTO app.page_file_usage (page_id, workspace_id, block_id, file_id) VALUES ('${parentPage}', '${data[0]!.id}', 'f', '${usedFile}');
 INSERT INTO app.symbol (workspace_id, project_id, page_id, icon, color) VALUES
   ('${data[0]!.id}', NULL, NULL, 'wine', NULL), ('${data[0]!.id}', '${projects[0]}', NULL, NULL, '#4a7fe0'), ('${data[0]!.id}', NULL, '${parentPage}', 'leaf', '#3f9b57');
+INSERT INTO app.teamspace (id, workspace_id, name) VALUES ('${closed}', '${data[0]!.id}', 'Z, ${run}');
+BEGIN;
+WITH added AS (
+  INSERT INTO app.page (id, workspace_id, place_id, parent_id, position, title, type_id)
+    SELECT p.id::uuid, t.workspace_id, '${closed}', p.parent::uuid, 1, 'S', t.id
+      FROM (SELECT * FROM app.page_type WHERE workspace_id = '${data[0]!.id}' LIMIT 1) t,
+           (VALUES ('${sharedPage}', NULL), ('${randomUUID()}', '${sharedPage}')) p (id, parent)
+  RETURNING id, workspace_id, title, type_id)
+INSERT INTO app.page_version (page_id, workspace_id, number, title, type_id, content)
+  SELECT id, workspace_id, 1, title, type_id, '' FROM added;
+WITH added AS (
+  INSERT INTO app.file (workspace_id, teamspace_id, name) VALUES ('${data[0]!.id}', '${closed}', 'D.txt') RETURNING id, workspace_id, name),
+version AS (
+  INSERT INTO app.file_version (file_id, workspace_id, number, name, content_type, size, sha256, storage_key)
+    SELECT id, workspace_id, 1, name, 'application/octet-stream', 0, repeat('0', 64), '66/66/' || repeat('6', 32) FROM added)
+INSERT INTO app.page_file_usage (page_id, workspace_id, block_id, file_id)
+  SELECT '${sharedPage}', workspace_id, 'f', id FROM added;
+COMMIT;
+INSERT INTO app.page_share (id, page_id, place_id, workspace_id, user_id, role_id, subpages)
+  SELECT gen_random_uuid(), '${sharedPage}', '${closed}', '${data[0]!.id}', '${ids.u}', id, true
+    FROM app.role WHERE workspace_id IS NULL AND key = 'project_viewer';
 INSERT INTO app.teamspace (id, workspace_id, name) VALUES ('${deletedPlace}', '${data[0]!.id}', 'X, ${run}');
 INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id)
   SELECT '${deletedPlace}', '${data[0]!.id}', 'teamspace', '${ids.u}', id FROM app.role WHERE workspace_id IS NULL AND key = 'project_manager';
@@ -476,7 +499,10 @@ INSERT INTO app.trashed_place (place_id, workspace_id, kind) VALUES ('${deletedP
                 : field,
           )
           .replace("{taskId}", task)
-          .replace("{pageId}", parentPage)
+          .replace(
+            "{pageId}",
+            path.startsWith("/api/v1/shared-pages/") ? sharedPage : parentPage,
+          )
           .replace("{groupId}", group)
           .replace("{webhookId}", webhook)
           .replace(

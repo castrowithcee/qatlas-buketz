@@ -28,6 +28,8 @@ export interface HtmlOptions {
   scans?: (fileId: string) => ScanStatus | undefined;
   /** Address of an object in the UI. Without one, its title stands without a link. Files need none. */
   href?: (kind: TitleKind, id: string) => string | undefined;
+  /** Address of the content of a file. Without one it is the usual one. */
+  fileUrl?: (id: string) => string | undefined;
   /** The status of a task the reader may see, behind its title. */
   statuses?: (id: string) => string | undefined;
   /** Name of the project or teamspace of a target the reader may see, for its card. */
@@ -76,7 +78,8 @@ const SCAN_NOTES: Partial<Record<ScanStatus, string>> = {
  */
 const MAX_NESTING = 4 * MAX_DEPTH;
 
-const FILE_URL = /^\/api\/v1\/files\/[A-Za-z0-9_-]{1,64}\/content$/;
+const FILE_URL =
+  /^\/api\/v1\/(shared-pages\/[0-9a-f-]{36}\/)?files\/[A-Za-z0-9_-]{1,64}\/content$/;
 const PREVIEW_URL =
   /^\/api\/v1\/workspaces\/[0-9a-f-]{36}\/link-previews\/[0-9a-f-]{36}\/(image|icon)$/;
 const SYMBOL_IMAGE_URL = /^\/api\/symbol-images\/[0-9a-f-]{36}$/;
@@ -190,8 +193,8 @@ const readable = (node: Node, name: string): string => {
   return typeof value === "string" ? value : "";
 };
 
-const fileUrl = (id: string) =>
-  `/api/v1/files/${encodeURIComponent(id)}/content`;
+const fileUrl = (id: string, options: HtmlOptions) =>
+  options.fileUrl?.(id) ?? `/api/v1/files/${encodeURIComponent(id)}/content`;
 
 function link(href: string, children: ElementContent[], title?: string) {
   const rel = href.startsWith("/") ? undefined : ["noopener", "noreferrer"];
@@ -215,7 +218,8 @@ function pointer(
   }
   const own = options.href?.(kind, id);
   // A file without an address in the interface, as in an export, leads to its content.
-  const href = kind === "file" && !isAllowedUrl(own) ? fileUrl(id) : own;
+  const href =
+    kind === "file" && !isAllowedUrl(own) ? fileUrl(id, options) : own;
   const shown = isAllowedUrl(href) ? link(href, [text(title)]) : text(title);
   const status = kind === "task" ? options.statuses?.(id) : undefined;
   if (!status) return shown;
@@ -667,7 +671,7 @@ function pageTree(page: unknown, options: HtmlOptions): Root {
         // A blocked file cannot be downloaded, so there is no image to show.
         const isBlocked = isShown && options.scans?.(file!) === "blocked";
         if (isShown && !isBlocked) {
-          const src = fileUrl(file!);
+          const src = fileUrl(file!, options);
           const image = el("img", { src, alt: alt ?? "", loading: "lazy" });
           const href = options.href?.("file", file!);
           const ariaLabel = `Datei öffnen: ${alt || title}`;

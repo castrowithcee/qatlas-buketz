@@ -75,6 +75,16 @@ describe("Marked", () => {
 });
 
 describe("HitRow", () => {
+  it("names no place for a page that is only shared", () => {
+    const page = hit({
+      kind: "page",
+      place: null,
+      section: { id: "kopf", text: "Preise" },
+    });
+    expect(hitPath(page)).toBe("/workspaces/w/geteilt/id#kopf");
+    expect(show(page).textContent).toContain("Mit mir geteilt");
+  });
+
   it("shows title, excerpt and names of others as text", () => {
     const evil = "<b onclick=x>y</b>";
     const box = show(

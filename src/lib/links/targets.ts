@@ -60,6 +60,8 @@ export async function findLinkTargets(
       workspace: [workspaceId],
       kind: input.kinds,
       titleOnly: true,
+      // Nobody but the actor learns from a link that it has a share.
+      shared: false,
     },
     // One more, because the source itself may be among them.
     limit: TARGET_LIMIT + 1,
@@ -98,7 +100,7 @@ export async function findLinkTargets(
     id: hit.id,
     title: hit.title,
     symbol: hit.symbol,
-    place: hit.place.name,
+    place: hit.place!.name,
     restricted: restricted.has(hit.id),
   }));
 }
