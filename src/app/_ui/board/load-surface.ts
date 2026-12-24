@@ -7,9 +7,37 @@ declare global {
   }
 }
 
+const FOREIGN_SOURCE = /, url\(https:\/\/esm\.sh\/[^)]*\) format\('woff2'\)/;
+
+let isKept = false;
+
+/**
+ * The package adds an address of somebody else to each of its fonts. The policy of the app forbids it, but the browser
+ * would report each of them. It cannot be set, so it is taken out where a font is made.
+ */
+function keepFontsHome() {
+  if (isKept) return;
+  isKept = true;
+  const { FontFace } = window;
+  window.FontFace = class OwnFontFace extends FontFace {
+    constructor(
+      family: string,
+      source: string | BufferSource,
+      descriptors?: FontFaceDescriptors,
+    ) {
+      const own =
+        typeof source === "string"
+          ? source.replace(FOREIGN_SOURCE, "")
+          : source;
+      super(family, own, descriptors);
+    }
+  };
+}
+
 /** The one way to the drawing surface. It is large, so only an open board loads it, and only in the browser. */
 export async function loadSurface(): Promise<ComponentType<BoardSurfaceProps>> {
   // Read when the package is loaded. See next.config.ts for what is there.
   window.EXCALIDRAW_ASSET_PATH = "/excalidraw/";
+  keepFontsHome();
   return (await import("./excalidraw-adapter")).ExcalidrawSurface;
 }

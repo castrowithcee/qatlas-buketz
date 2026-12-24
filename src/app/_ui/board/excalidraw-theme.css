@@ -115,7 +115,11 @@
   }
 }
 
-/* Left out: help, library and links to elements. Who is here stands in the head of the page. */
+/*
+ * Left out: help, library and links to elements. Who is here stands in the head of the page. The keys of the tools stand
+ * in their tooltips, on icons of this size they would cover them.
+ */
+.board-surface .excalidraw .ToolIcon__keybinding,
 .board-surface .excalidraw .help-icon,
 .board-surface .excalidraw .default-sidebar-trigger,
 .board-surface .excalidraw .default-sidebar .sidebar-triggers,
