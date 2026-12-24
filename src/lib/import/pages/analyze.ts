@@ -6,11 +6,12 @@
 import { prepareWrite } from "@/lib/pages/collab/prepare";
 import type { Note } from "@/lib/pages/format/read-context";
 import { FORMAT_VERSION } from "@/lib/pages/format/types";
+import type { TitleKind } from "@/lib/pages/format/write-inline";
 import { titleFromName } from "@/lib/pages/rules";
 import type { CollectionFile, CollectionPage } from "./collection";
 import { readDocument } from "./document";
 import { rewriteLinks, type Finding } from "./links";
-import { MAX_KEPT_FINDINGS, TYPE_MAX_LENGTH } from "./rules";
+import { isTypeName, MAX_KEPT_FINDINGS } from "./rules";
 import { buildTargetIndex } from "./targets";
 
 /** Why a content cannot be taken over. The line is that of the file. */
@@ -21,12 +22,13 @@ export interface ContentError {
 }
 
 export interface OpenLink {
-  /** Of the file. */
+  /** Of the file. In an archive of pages, the number of the block at the top level. */
   line: number;
-  /** As written, shortened. */
+  /** As written, shortened. In an archive of pages the title, empty when there is none. */
   text: string;
-  kind: Finding["kind"];
-  reason: "dead" | "ambiguous";
+  kind: Finding["kind"] | TitleKind;
+  /** outside: it lies outside of the archive of pages. */
+  reason: "dead" | "ambiguous" | "outside";
 }
 
 /** What a link points at, once per page with its first place. */
@@ -45,12 +47,17 @@ export interface PageLinks {
   open: OpenLink[];
   /** The number of all of those. */
   openCount: number;
+  /** Of those, the ones whose target was hidden from whoever made the archive of pages. */
+  hidden?: number;
 }
 
 export interface PageNotes {
-  /** Those of the conversion, and shown_as_code for a whole text that could not be made safe. */
+  /**
+   * Those of the conversion, and shown_as_code for a whole text that could not be made safe. In an
+   * archive of pages only unknown_block.
+   */
   items: {
-    code: Note["code"] | "shown_as_code";
+    code: Note["code"] | "shown_as_code" | "unknown_block";
     line: number;
     value?: string;
   }[];
@@ -74,7 +81,7 @@ export interface AnalyzeInput {
 
 /** Stands for the ids that pages and files get later. */
 const PLACEHOLDER_ID = "00000000-0000-4000-8000-000000000000";
-const EMPTY_PAGE = {
+export const EMPTY_PAGE = {
   format: FORMAT_VERSION,
   updates: [Uint8Array.of(0, 0)],
 };
@@ -135,13 +142,7 @@ export function analyzeDocuments({
     const read = readDocument(page, text);
     if (!read.ok) return failed(read.error);
     const { title, markdown } = read;
-    const type =
-      read.type &&
-      read.type.length <= TYPE_MAX_LENGTH &&
-      read.type.isWellFormed() &&
-      !/\p{Cc}/u.test(read.type)
-        ? read.type
-        : null;
+    const type = read.type && isTypeName(read.type) ? read.type : null;
     // The end stays the same, while the start gets a section or loses the title.
     const lines = linesOf(text);
     const linesIn = (made: string) => {

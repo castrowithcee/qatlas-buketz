@@ -85,6 +85,40 @@ export async function listEntries(
 }
 
 /**
+ * The contents of entries, in batches that fit into the memory. Reads each batch when it is asked
+ * for it.
+ */
+export async function* readEntries<T extends ArchiveEntry>(
+  archive: StoredContent,
+  entries: readonly T[],
+): AsyncGenerator<{ entry: T; content: Uint8Array }[]> {
+  if (entries.some(({ encrypted }) => encrypted)) {
+    throw new PageImportFailure("archive_password");
+  }
+  for (let at = 0; at < entries.length;) {
+    let end = at;
+    for (
+      let bytes = 0;
+      end < entries.length &&
+      end - at < MAX_ENTRIES_PER_REQUEST &&
+      (end === at || bytes + entries[end]!.size <= BATCH_BYTES);
+      end++
+    ) {
+      bytes += entries[end]!.size;
+    }
+    const batch = entries.slice(at, end);
+    const read = await withContent(archive, (content) =>
+      readArchiveEntries(content, batch),
+    );
+    if (read.status === "unreadable") {
+      throw new PageImportFailure(archiveError(read.reason));
+    }
+    yield batch.map((entry, i) => ({ entry, content: read.contents[i]! }));
+    at = end;
+  }
+}
+
+/**
  * Puts the entries of these paths into the storage as contents of the import, those that are there
  * already aside. What is too large for the reader stays out. False when the import no longer waits
  * for this job.
@@ -102,45 +136,21 @@ export async function unpackEntries(
     const path = entry.directory ? null : normalizePath(entry.path);
     if (path && !byPath.has(path)) byPath.set(path, entry);
   }
-  const wanted = paths.map((path) => ({ ...byPath.get(path)!, path }));
-  if (wanted.some(({ encrypted }) => encrypted)) {
-    throw new PageImportFailure("archive_password");
+  const wanted = paths
+    .map((path) => ({ ...byPath.get(path)!, path }))
+    .filter(({ path, size }) => !contents.has(path) && size <= MAX_ENTRY_BYTES);
+  for await (const batch of readEntries(archive, wanted)) {
+    const added = batch.map(({ entry, content }) => ({
+      path: entry.path,
+      content,
+    }));
+    if (!(await storeContents(job, added, contents))) return false;
   }
-  let batch: typeof wanted = [];
-  let bytes = 0;
-  const flush = async () => {
-    if (batch.length === 0) return true;
-    const read = await withContent(archive, (content) =>
-      readArchiveEntries(content, batch),
-    );
-    if (read.status === "unreadable") {
-      throw new PageImportFailure(archiveError(read.reason));
-    }
-    const isStored = await storeContents(
-      job,
-      batch.map(({ path }, i) => ({ path, content: read.contents[i]! })),
-      contents,
-    );
-    batch = [];
-    bytes = 0;
-    return isStored;
-  };
-  for (const entry of wanted) {
-    if (contents.has(entry.path) || entry.size > MAX_ENTRY_BYTES) continue;
-    if (
-      batch.length === MAX_ENTRIES_PER_REQUEST ||
-      (batch.length > 0 && bytes + entry.size > BATCH_BYTES)
-    ) {
-      if (!(await flush())) return false;
-    }
-    batch.push(entry);
-    bytes += entry.size;
-  }
-  return flush();
+  return true;
 }
 
 /** Like an upload: registered first, so that whatever is written before a crash gets removed. */
-async function storeContents(
+export async function storeContents(
   job: PageImportJob,
   added: { path: string; content: Uint8Array }[],
   contents: StoredContents,

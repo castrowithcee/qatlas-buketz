@@ -9,19 +9,41 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import { takeOwnTexts } from "@/app/_ui/own-text";
 import { dropUnsent, projectKey } from "@/app/_ui/use-save";
 import type { BaseEntry } from "@/lib/bases";
 import type { BaseFieldType } from "@/lib/fields/value";
-import { EntryTable } from "./entry-table";
-import type { EntrySource } from "./source";
-import type { EntryField } from "./types";
+import {
+  answerFetch,
+  entryOf,
+  fieldOf,
+  held,
+  resetHeld,
+  table,
+} from "./test-table";
 
 const server = vi.hoisted(() => ({ save: vi.fn(), create: vi.fn() }));
 vi.mock("../../../entry-actions", () => ({
   saveEntryValueAction: server.save,
   createEntryAction: server.create,
+}));
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
+const stream = vi.hoisted(() => ({ changed: () => {} }));
+vi.mock("@/app/_ui/follow-changes", () => ({
+  followChanges: ({ refresh }: { refresh: () => void }) => {
+    stream.changed = refresh;
+    return { refreshed() {}, stop() {} };
+  },
 }));
 
 // Only stops a wait that hangs: on a busy machine the default of 1 second stops working ones.
@@ -32,73 +54,27 @@ beforeAll(() => {
   HTMLElement.prototype.showPopover = () => {};
   HTMLElement.prototype.hidePopover = () => {};
 });
+beforeEach(() => {
+  resetHeld();
+  vi.stubGlobal("fetch", answerFetch);
+});
 afterEach(() => {
   cleanup();
   dropUnsent();
   server.save.mockReset();
   server.create.mockReset();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
-const options = [
-  { id: "a", name: "A", color: "red", active: true },
-  { id: "b", name: "B", color: "blue", active: true },
-  { id: "old", name: "Alt", color: "gray", active: false },
-] as EntryField["options"];
-const fieldOf = (
-  type: BaseFieldType,
-  more: Partial<EntryField> = {},
-): EntryField => ({
-  id: type,
-  name: `F-${type}`,
-  description: "",
-  type,
-  format: null,
-  options: type.includes("select") ? options : [],
-  required: false,
-  defaultValue: null,
-  reads: null,
-  ...more,
-});
-const first = fieldOf("text", { id: "name", name: "Name" });
-const entryOf = (
-  id: string,
-  values: BaseEntry["values"] = {},
-  more: Partial<BaseEntry> = {},
-): BaseEntry => ({
-  id,
-  tableId: "t",
-  name: null,
-  values: { name: `Titel ${id}`, ...values },
-  description: "",
-  version: 1,
-  ...more,
-});
-const table = (
-  others: EntryField[],
-  entries: BaseEntry[],
-  {
-    more = null,
-    ...source
-  }: Partial<EntrySource> & {
-    more?: Parameters<typeof EntryTable>[0]["more"];
-  } = {},
-) => (
-  <EntryTable
-    source={{
-      fields: [first, ...others],
-      entries,
-      people: [
-        { id: "me", name: "Anna", member: true },
-        { id: "former", name: "Früher", member: false },
-      ],
-      canEdit: true,
-      place: { accountId: "me", workspaceId: "w", baseId: "b", tableId: "t" },
-      ...source,
-    }}
-    more={more}
-  />
-);
+/** What others change reaches the page through the stream. */
+const changeElsewhere = (entries: BaseEntry[]) => {
+  held.entries = entries;
+  return act(async () => {
+    stream.changed();
+    await new Promise((resolve) => setTimeout(resolve));
+  });
+};
 const cell = (id: string, scope: ParentNode = document) =>
   scope.querySelector<HTMLElement>(`[data-cell="${id}"]`)!;
 const editor = () =>
@@ -252,7 +228,7 @@ describe("a value", () => {
 
 describe("what was entered", () => {
   const number = fieldOf("number");
-  const open = (more: Partial<EntrySource> = {}) => {
+  const open = (more: Parameters<typeof table>[2] = {}) => {
     const view = render(table([number], [entryOf("e", { number: 5 })], more));
     fireEvent.click(cell("e:number"));
     fireEvent.change(input(), { target: { value: "7" } });
@@ -306,11 +282,12 @@ describe("what was entered", () => {
   });
 
   it("is based on the value seen on opening, and stands against that of others", async () => {
-    const { rerender } = open();
+    open();
     const box = input();
     // Another value and an entry of somebody else, then the same value.
     const changed = entryOf("e", { number: 6 }, { version: 3 });
-    rerender(table([number], [entryOf("f"), changed]));
+    await changeElsewhere([entryOf("f"), changed]);
+    expect(cell("f:name")).toBeTruthy();
     expect(input()).toBe(box);
     expect(document.activeElement).toBe(box);
     server.save.mockResolvedValueOnce({
@@ -342,7 +319,7 @@ describe("what was entered", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
-  it("can only be copied once the right to edit has ended", () => {
+  it("can only be copied once the right to edit has ended", async () => {
     const { rerender } = open();
     rerender(
       table([number], [entryOf("e", { number: 5 })], { canEdit: false }),
@@ -391,7 +368,7 @@ describe("the sheet of an entry", () => {
         description: "Wozu",
       }),
     );
-    const { rerender } = render(table(fields, [entryOf("e", { n38: 1 })]));
+    render(table(fields, [entryOf("e", { n38: 1 })]));
     fireEvent.click(screen.getByRole("button", { name: /^Titel e 1$/ }));
     const sheet = screen.getByRole("dialog", { name: "Titel e" });
     expect(within(sheet).getAllByRole("listitem")).toHaveLength(40);
@@ -404,7 +381,7 @@ describe("the sheet of an entry", () => {
       expect(document.activeElement).toBe(cell("e:n38", sheet)),
     );
     expect(cell("e:n38", sheet).textContent).toContain("2");
-    rerender(table(fields, [entryOf("e", { n38: 2, n1: 9 }, { version: 3 })]));
+    await changeElsewhere([entryOf("e", { n38: 2, n1: 9 }, { version: 3 })]);
     expect(cell("e:n1", sheet).textContent).toContain("9");
   });
 });
@@ -420,31 +397,30 @@ describe("a new entry", () => {
     screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Name" });
 
   it("is created with its name, and its row takes the focus", async () => {
-    const { rerender } = render(table([], [entryOf("e")]));
+    render(table([], [entryOf("e")]));
     add();
     expect(document.activeElement).toBe(nameInput());
     fireEvent.change(nameInput(), { target: { value: "Neu" } });
     const entry = entryOf("n", { name: "Neu" });
+    held.entries = [entryOf("e"), entry];
     server.create.mockResolvedValueOnce({ status: "created", entry });
     fireEvent.keyDown(nameInput(), { key: "Enter" });
     await waitFor(() => expect(screen.queryByRole("textbox")).toBeNull());
     expect(values()).toEqual({ name: ["Neu"] });
-    rerender(table([], [entryOf("e"), entry]));
-    expect(document.activeElement).toBe(cell("n:name"));
+    await waitFor(() => expect(document.activeElement).toBe(cell("n:name")));
     expect(sessionStorage.length).toBe(0);
   });
 
   it("is the first one of an empty table", async () => {
-    const { rerender } = render(table([], []));
+    render(table([], []));
     fireEvent.click(screen.getByRole("button", { name: "Eintrag anlegen" }));
     fireEvent.change(nameInput(), { target: { value: "Neu" } });
     const entry = entryOf("n", { name: "Neu" });
+    held.entries = [entry];
     server.create.mockResolvedValueOnce({ status: "created", entry });
     fireEvent.keyDown(nameInput(), { key: "Enter" });
-    // Until the refresh brings the row, the table is empty again.
-    await screen.findByText("Noch keine Einträge");
-    rerender(table([], [entry]));
-    expect(document.activeElement).toBe(cell("n:name"));
+    await waitFor(() => expect(document.activeElement).toBe(cell("n:name")));
+    expect(screen.queryByText("Noch keine Einträge")).toBeNull();
   });
 
   it("is not created on giving up", () => {
@@ -498,10 +474,8 @@ describe("a new entry", () => {
   });
 
   it("opens its sheet where the table does not show it", async () => {
-    render(table([], [entryOf("e")], { more: { href: "?seiten=2" } }));
-    expect(
-      screen.getByRole("link", { name: "Weitere laden" }).getAttribute("href"),
-    ).toContain("seiten=2");
+    // The filter of the view leaves the new one out.
+    render(table([], [entryOf("e")]));
     add();
     fireEvent.change(nameInput(), { target: { value: "Neu" } });
     server.create.mockResolvedValueOnce({
@@ -517,7 +491,7 @@ describe("a new entry", () => {
 
 describe("a reader", () => {
   it("sees everything and is offered no change", () => {
-    const { rerender } = render(
+    render(
       table([fieldOf("number")], [entryOf("e", { number: 5 })], {
         canEdit: false,
       }),
@@ -528,7 +502,8 @@ describe("a reader", () => {
     fireEvent.click(screen.getByRole("button", { name: "Titel e 5" }));
     const sheet = screen.getByRole("dialog", { name: "Titel e" });
     expect(sheet.querySelector("button[data-cell]")).toBeNull();
-    rerender(table([], [], { canEdit: false }));
+    cleanup();
+    render(table([], [], { canEdit: false }));
     expect(screen.getByText("Noch keine Einträge")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /anlegen/ })).toBeNull();
   });

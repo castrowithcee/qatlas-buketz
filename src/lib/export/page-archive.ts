@@ -1,0 +1,340 @@
+import type { Actor } from "@/lib/auth/actor";
+import { outsideSnapshot } from "@/lib/db/snapshot";
+import { getFilesForArchive, openFileVersion } from "@/lib/files";
+import {
+  locatePageForExport,
+  listPlacePagesForExport,
+  readPageForExport,
+  readTargetTitles,
+  renderForExport,
+  type PlacePage,
+} from "@/lib/pages";
+import { listTargets } from "@/lib/pages/collab/targets";
+import { sortedJson } from "@/lib/pages/format/canonical";
+import { HIDDEN_TARGET, type Page } from "@/lib/pages/format/types";
+import type { TitleKind } from "@/lib/pages/format/write-inline";
+import { getTeamspace } from "@/lib/teamspaces";
+import { closedWith, nameInArchive } from "./archive";
+import { pageFile } from "./frontmatter";
+import {
+  heldDelivery,
+  type HeldContext,
+  type HeldDelivery,
+} from "./held-delivery";
+import { gathered } from "./json";
+import { safeBaseName } from "./names";
+import {
+  PAGE_ARCHIVE_FORMAT,
+  PAGE_ARCHIVE_FORMAT_VERSION,
+  PAGE_ARCHIVE_MANIFEST,
+  rewriteTargets,
+  type PageArchiveManifest,
+} from "./page-format";
+import { zip, type ZipEntry } from "./zip";
+
+export type PageArchiveSource =
+  | { kind: "page" | "tree"; pageId: string }
+  | { kind: "teamspace"; teamspaceId: string };
+
+type Located = { workspaceId: string; placeId: string; title: string };
+
+async function locate(
+  actor: Actor,
+  source: PageArchiveSource,
+): Promise<Located | null> {
+  if (source.kind !== "teamspace") {
+    return locatePageForExport(actor, source.pageId);
+  }
+  const teamspace = await getTeamspace(actor, source.teamspaceId);
+  return (
+    teamspace && {
+      workspaceId: teamspace.workspaceId,
+      placeId: source.teamspaceId,
+      title: teamspace.name,
+    }
+  );
+}
+
+/** The pages of the export, parents before their children and siblings in their order. */
+function selected(
+  source: PageArchiveSource,
+  pages: PlacePage[],
+): { page: PlacePage; parent: PlacePage | null }[] {
+  const children = Map.groupBy(pages, ({ parentId }) => parentId);
+  const roots =
+    source.kind === "teamspace"
+      ? (children.get(null) ?? [])
+      : pages.filter(({ id }) => id === source.pageId.toLowerCase());
+  const result: { page: PlacePage; parent: PlacePage | null }[] = [];
+  const stack = roots
+    .toReversed()
+    .map((page) => ({ page, parent: null as PlacePage | null }));
+  while (stack.length > 0) {
+    const entry = stack.pop()!;
+    result.push(entry);
+    if (source.kind === "page") continue;
+    for (const page of (children.get(entry.page.id) ?? []).toReversed()) {
+      stack.push({ page, parent: entry.page });
+    }
+  }
+  return result;
+}
+
+/**
+ * A page, a page with its subpages or all pages of a teamspace as a ZIP in the format of
+ * page-format.ts, with the files their content shows. not_found without project.view. Only what the account may read is in it, and it breaks off like the export of a
+ * workspace.
+ */
+export async function exportPageArchive(
+  actor: Actor,
+  source: PageArchiveSource,
+  options: { authenticated: () => Promise<boolean>; signal?: AbortSignal },
+): Promise<HeldDelivery> {
+  const found = await locate(actor, source);
+  if (!found) return { status: "not_found" };
+  const { workspaceId, placeId } = found;
+  const needed = { "project.view": [placeId] };
+  return heldDelivery(
+    actor,
+    workspaceId,
+    { ...options, archive: true, needed },
+    async () => {
+      const current = await locate(actor, source);
+      if (current?.placeId !== placeId) return null;
+      const pages = selected(
+        source,
+        await listPlacePagesForExport(actor, placeId),
+      );
+      return source.kind !== "teamspace" && pages.length === 0
+        ? null
+        : { title: current.title, pages };
+    },
+    ({ title, pages }, context) => ({
+      fileName: `${safeBaseName(title, "Seiten")}-Seitenarchiv.zip`,
+      source: gathered(
+        zip(entries(actor, { kind: source.kind, title }, pages, context)),
+      ),
+    }),
+  );
+}
+
+type ArchivedFile = PageArchiveManifest["files"][number];
+type Outside = PageArchiveManifest["outside"][number];
+type Listed = Awaited<ReturnType<typeof getFilesForArchive>>[number];
+
+async function* entries(
+  actor: Actor,
+  source: PageArchiveManifest["source"],
+  pages: ReturnType<typeof selected>,
+  { check, documentDone, signal }: HeldContext,
+): AsyncGenerator<ZipEntry> {
+  const pageIds = new Map(
+    pages.map(({ page }, i) => [page.id, `page-${i + 1}`]),
+  );
+  const files = new Map<string, { entry: ArchivedFile; listed: Listed }>();
+  const outside = new Map<string, Outside>();
+  const manifest: PageArchiveManifest = {
+    format: PAGE_ARCHIVE_FORMAT,
+    formatVersion: PAGE_ARCHIVE_FORMAT_VERSION,
+    exportedAt: new Date().toISOString(),
+    source,
+    pages: [],
+    files: [],
+    outside: [],
+    hiddenReferences: 0,
+  };
+
+  for (const { page, parent } of pages) {
+    await check();
+    const id = pageIds.get(page.id)!;
+    const listed: PageArchiveManifest["pages"][number] = {
+      id,
+      origin: page.id,
+      parent: parent && pageIds.get(parent.id)!,
+      title: page.title,
+      type: page.type,
+      content: null,
+      markdown: null,
+      html: null,
+    };
+    manifest.pages.push(listed);
+    const { content } = await readPageForExport(actor, page.id);
+    if (content === null) continue;
+
+    const stored = JSON.parse(content) as Page;
+    const targets = listTargets(stored.content ?? []).filter(
+      (target) => target.id !== HIDDEN_TARGET,
+    );
+    const titles = new Map(
+      (await readTargetTitles(actor, page.id, targets)).map((it) => [
+        `${it.kind} ${it.id.toLowerCase()}`,
+        it.title,
+      ]),
+    );
+    const unknown = targets.flatMap(({ kind, id }) =>
+      kind === "file" && !files.has(id.toLowerCase()) ? [id.toLowerCase()] : [],
+    );
+    const fetched = new Map(
+      (await getFilesForArchive(actor, unknown)).map((it) => [it.id, it]),
+    );
+
+    /** What the rendering of this page shows of its targets, by their ids in the archive. */
+    const shown = new Map<
+      string,
+      { kind: TitleKind; id: string; title: string | null; href?: string }
+    >();
+    const scans: { id: string; state: Listed["scanStatus"] }[] = [];
+    const name = (kind: TitleKind, target: string): string => {
+      const key = target.toLowerCase();
+      let title = titles.get(`${kind} ${key}`) ?? null;
+      let result: string;
+      let href: string | undefined;
+      let file = kind === "file" ? files.get(key) : undefined;
+      const found = kind === "file" ? fetched.get(key) : undefined;
+      if (!file && found) {
+        const entry: ArchivedFile = {
+          id: `file-${files.size + 1}`,
+          origin: found.id,
+          name: found.name,
+          contentType: found.contentType,
+          size: found.size,
+          sha256: found.sha256,
+          path: null,
+          missing: null,
+        };
+        if (found.scanStatus === "pending" || found.scanStatus === "blocked") {
+          entry.missing = found.scanStatus;
+        } else {
+          entry.path = `files/${entry.id}/${nameInArchive(found.name)}`;
+        }
+        file = { entry, listed: found };
+        files.set(key, file);
+        manifest.files.push(entry);
+      }
+      const inArchive = kind === "page" ? pageIds.get(key) : undefined;
+      if (file) {
+        result = file.entry.id;
+        title = file.entry.name;
+        if (file.listed.scanStatus !== "clean") {
+          scans.push({ id: result, state: file.listed.scanStatus });
+        }
+      } else if (inArchive) {
+        result = inArchive;
+        // Only a path of an instance passes the converter; htmlDocument turns it around.
+        href = `${PAGE_HREF}${inArchive}`;
+      } else {
+        let entry = outside.get(`${kind} ${key}`);
+        if (!entry) {
+          entry = { id: `outside-${outside.size + 1}`, kind, title };
+          outside.set(`${kind} ${key}`, entry);
+          manifest.outside.push(entry);
+        }
+        result = entry.id;
+      }
+      shown.set(`${kind} ${result}`, {
+        kind,
+        id: result,
+        title,
+        ...(href && { href }),
+      });
+      return result;
+    };
+
+    const { page: rewritten, hidden } = rewriteTargets(stored, name);
+    manifest.hiddenReferences += hidden;
+    const json = sortedJson(rewritten);
+    const bytes = new TextEncoder().encode(json);
+    const render = { page: bytes, titles: [...shown.values()], scans };
+
+    listed.content = `pages/${id}/content.json`;
+    yield { name: listed.content, data: Buffer.from(json) };
+    const markdown = await renderForExport({ ...render, as: "markdown" });
+    if (markdown.ok) {
+      listed.markdown = `pages/${id}/page.md`;
+      yield {
+        name: listed.markdown,
+        data: pageFile(
+          { id, title: page.title, type: page.type },
+          markdown.text,
+        ),
+      };
+    }
+    const html = await renderForExport({ ...render, as: "html" });
+    if (!html.ok) throw new Error("A page cannot be shown");
+    listed.html = `pages/${id}/page.html`;
+    yield {
+      name: listed.html,
+      data: htmlDocument(
+        page.title,
+        Buffer.from(html.text).toString(),
+        manifest.files,
+      ),
+    };
+  }
+
+  await documentDone();
+  for (const { entry, listed } of files.values()) {
+    if (entry.path === null) continue;
+    await check();
+    const opened = await outsideSnapshot(() =>
+      openFileVersion(actor, entry.origin, listed.version),
+    );
+    if (opened.status !== "ok") {
+      entry.path = null;
+      entry.missing = opened.status;
+      continue;
+    }
+    const content = closedWith(signal, opened.content);
+    yield {
+      name: entry.path,
+      size: opened.size,
+      stored: true,
+      content: (async function* () {
+        let read = 0;
+        for await (const chunk of content) {
+          read += chunk.length;
+          yield chunk;
+        }
+        // Never a file that is shorter without a word.
+        if (read !== entry.size) throw new Error("A file is incomplete");
+      })(),
+    };
+  }
+  yield {
+    name: PAGE_ARCHIVE_MANIFEST,
+    data: Buffer.from(JSON.stringify(manifest)),
+  };
+}
+
+const PAGE_HREF = "/buketz-archive/";
+
+const escaped = (text: string) =>
+  text.replace(/[&<>"]/g, (char) => `&#${char.charCodeAt(0)};`);
+
+/** The HTML of a page as a document, with its links to pages and files pointing into the archive. */
+export function htmlDocument(
+  title: string,
+  body: string,
+  files: readonly ArchivedFile[],
+): Buffer {
+  const paths = new Map(
+    files.flatMap(({ id, path }) => (path ? [[id, path]] : [])),
+  );
+  // Only tags match: a "<" in a text is written as an entity.
+  const pages = body.replace(
+    new RegExp(`<a href="${PAGE_HREF}(page-\\d+)"`, "g"),
+    '<a href="../$1/page.html"',
+  );
+  const linked = pages.replace(
+    /(<(?:img src|a href))="\/api\/v1\/files\/(file-\d+)\/content"/g,
+    (all, tag: string, id: string) => {
+      const path = paths.get(id);
+      if (!path) return all;
+      const to = path.split("/").map(encodeURIComponent).join("/");
+      return `${tag}="../../${to}"`;
+    },
+  );
+  return Buffer.from(
+    `<!doctype html>\n<meta charset="utf-8">\n<title>${escaped(title)}</title>\n<h1>${escaped(title)}</h1>\n${linked}\n`,
+  );
+}

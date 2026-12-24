@@ -1,9 +1,9 @@
 import { PlacePage } from "@/app/_ui/app-page";
-import { LivePlace } from "@/app/_ui/live-place";
 import { TabNav } from "@/app/_ui/tab-nav";
 import { baseTablesPath } from "@/lib/auth/routes";
 import { requireBase } from "./base";
 import { BaseHeader } from "./base-header";
+import { LiveBase } from "./live-base";
 
 // Not an access barrier: a layout is not rendered again on navigation, every page checks itself.
 export default async function BaseLayout({
@@ -17,11 +17,11 @@ export default async function BaseLayout({
   const { actor, base, canManage } = await requireBase(id, baseId);
 
   return (
-    <LivePlace
+    <LiveBase
       key={baseId}
       accountId={actor.accountId}
       workspaceId={id}
-      place={{ kind: "base", id: baseId }}
+      baseId={baseId}
     >
       <PlacePage
         header={
@@ -46,6 +46,6 @@ export default async function BaseLayout({
       >
         {children}
       </PlacePage>
-    </LivePlace>
+    </LiveBase>
   );
 }

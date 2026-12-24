@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { buttonClass } from "@/app/_ui/button";
 import type { SkippedEntries } from "@/lib/import/pages";
-import { linkText, noteText } from "./messages";
+import { linkText, noteText, type Unit } from "./messages";
 
 /** Small parts that the preview and the result share. */
 
@@ -66,11 +66,13 @@ export function Findings({
   noteCount,
   links,
   linkCount,
+  unit,
 }: {
   notes: { code: string; line: number }[];
   noteCount: number;
   links: Parameters<typeof linkText>[0][];
   linkCount: number;
+  unit: Unit;
 }) {
   const list = (title: string, items: string[], total: number) =>
     total > 0 && (
@@ -92,8 +94,16 @@ export function Findings({
     );
   return (
     <>
-      {list("Links ohne Ziel", links.map(linkText), linkCount)}
-      {list("Hinweise", notes.map(noteText), noteCount)}
+      {list(
+        "Links ohne Ziel",
+        links.map((link) => linkText(link, unit)),
+        linkCount,
+      )}
+      {list(
+        "Hinweise",
+        notes.map((note) => noteText(note, unit)),
+        noteCount,
+      )}
     </>
   );
 }

@@ -5,15 +5,26 @@ import {
   type CheckedValue,
   type FieldValue,
 } from "@/lib/fields/value";
-import { comparedAs, isMoment, type EntryField } from "./entry";
 import {
+  comparedAs,
+  isMoment,
+  UUID,
+  type ComparedAs,
+  type EntryField,
+} from "./entry";
+import {
+  BASE_COMPARISONS,
   MAX_CONDITION_VALUES,
   MAX_CONDITIONS,
   type BaseComparison,
+  type BaseInterval,
+  type BaseMatch,
 } from "./rules";
-import { UUID } from "./shared";
 
-/** What a filter over the entries of a table may ask for, as app.base_filter_sql takes it. */
+/**
+ * What a filter over the entries of a table may ask for, as app.base_filter_sql takes it. Without
+ * database access, so client components can use it too.
+ */
 
 export type BaseCondition = {
   fieldId: string;
@@ -24,11 +35,39 @@ export type BaseCondition = {
    */
   values: unknown[];
 };
+export type BaseFilterGroup = {
+  match: BaseMatch;
+  conditions: BaseCondition[];
+};
+/** A group without conditions counts as left out. */
+export type BaseFilter = {
+  match: BaseMatch;
+  conditions: (BaseCondition | BaseFilterGroup)[];
+};
 export type CheckedCondition = {
   field: string;
   op: BaseComparison;
   values: FieldValue[];
 };
+export type CheckedFilter =
+  | CheckedCondition[]
+  | {
+      match: BaseMatch;
+      conditions: (
+        CheckedCondition | { match: BaseMatch; conditions: CheckedCondition[] }
+      )[];
+    };
+
+export const isFilterGroup = (
+  part: BaseCondition | BaseFilterGroup,
+): part is BaseFilterGroup => "conditions" in part;
+/** All conditions of a filter, those of its groups included. */
+export const filterConditions = (filter: BaseCondition[] | BaseFilter) =>
+  Array.isArray(filter)
+    ? filter
+    : filter.conditions.flatMap((part) =>
+        isFilterGroup(part) ? part.conditions : part,
+      );
 
 export type InvalidQuery = {
   status: "invalid";
@@ -64,6 +103,21 @@ const TEXT_TYPES: readonly BaseFieldType[] = [
   "email",
 ];
 
+/** What a value of this type can be compared by. Null is a lookup of something hidden. */
+export function comparisonsOf(
+  as: Pick<ComparedAs, "type" | "list"> | null,
+): BaseComparison[] {
+  return BASE_COMPARISONS.filter((comparison) =>
+    !as || comparison === "eq" || comparison === "ne"
+      ? true
+      : as.list
+        ? false
+        : comparison === "contains"
+          ? TEXT_TYPES.includes(as.type)
+          : isOrdered(as.type),
+  );
+}
+
 const MOMENT =
   /^(\d{4}-\d{2}-\d{2})T\d{2}:\d{2}(:\d{2}(\.\d{1,9})?)?(Z|[+-]\d{2}:\d{2})$/;
 
@@ -88,7 +142,7 @@ function checkMoment(raw: unknown): CheckedValue {
   };
 }
 
-function checkConditionValue(
+export function checkConditionValue(
   type: BaseFieldType,
   comparison: BaseComparison,
   raw: unknown,
@@ -138,17 +192,12 @@ export function checkConditions(
     if (!field) return invalid(NOT_A_FIELD);
     const as = comparedAs(field);
     const takesNull = comparison === "eq" || comparison === "ne";
-    if (!takesNull && as?.list) {
-      return invalid(`A list has no '${comparison}'.`);
-    }
-    if (
-      !takesNull &&
-      as &&
-      !(comparison === "contains"
-        ? TEXT_TYPES.includes(as.type)
-        : isOrdered(as.type))
-    ) {
-      return invalid(`A field of type ${as.type} has no '${comparison}'.`);
+    if (as && !comparisonsOf(as).includes(comparison)) {
+      return invalid(
+        as.list
+          ? `A list has no '${comparison}'.`
+          : `A field of type ${as.type} has no '${comparison}'.`,
+      );
     }
     const most =
       takesNull || comparison === "contains" ? MAX_CONDITION_VALUES : 1;
@@ -178,4 +227,68 @@ export function checkConditions(
     checked.push({ field: field.id, op: comparison, values });
   }
   return { status: "ok", conditions: checked };
+}
+
+/** The same for a filter with "and" and "or". */
+export function checkFilter(
+  filter: BaseCondition[] | BaseFilter,
+  fields: EntryField[],
+  optionIds: ReadonlyMap<string, ReadonlySet<string>>,
+): InvalidQuery | { status: "ok"; filter: CheckedFilter } {
+  const checked = checkConditions(filterConditions(filter), fields, optionIds);
+  if (checked.status !== "ok") return checked;
+  const all = checked.conditions;
+  if (Array.isArray(filter)) return { status: "ok", filter: all };
+  const rest = [...all];
+  return {
+    status: "ok",
+    filter: {
+      match: filter.match,
+      conditions: filter.conditions.map((part) =>
+        isFilterGroup(part)
+          ? {
+              match: part.match,
+              conditions: rest.splice(0, part.conditions.length),
+            }
+          : rest.shift()!,
+      ),
+    },
+  };
+}
+
+/** A group of entries as summarizeBaseEntries forms and tells it. */
+export type BaseGroupValue = {
+  fieldId: string;
+  /** Of a date or a time, a day without it. */
+  interval?: BaseInterval;
+  value: string | number | boolean | null;
+};
+
+/** The conditions that exactly the entries of the group meet. */
+export function groupConditions(
+  field: EntryField,
+  { fieldId, interval = "day", value }: BaseGroupValue,
+): BaseCondition[] {
+  const type = comparedAs(field)?.type;
+  if (
+    interval === "day" ||
+    typeof value !== "string" ||
+    !type ||
+    (type !== "date" && !isMoment(type))
+  ) {
+    return [{ fieldId, comparison: "eq", values: [value] }];
+  }
+  const [first, last] =
+    interval === "year"
+      ? [`${value}-01-01`, `${value}-12-31`]
+      : [
+          `${value}-01`,
+          ["31", "30", "29", "28"]
+            .map((day) => `${value}-${day}`)
+            .find(isCalendarDate),
+        ];
+  return [
+    { fieldId, comparison: "gte", values: [first] },
+    { fieldId, comparison: "lte", values: [last] },
+  ];
 }

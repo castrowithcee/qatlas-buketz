@@ -5,11 +5,25 @@ export function GroupTitle({
   sign,
   name,
   count,
+  oneLine = false,
 }: {
   sign?: ReactNode;
   name: string;
   count: number;
+  /** A long name is cut off, for lines that all have the same height. */
+  oneLine?: boolean;
 }) {
+  if (oneLine) {
+    return (
+      <>
+        {sign}
+        <span title={name} className="min-w-0 truncate">
+          {name}
+        </span>
+        <span className="text-faint font-normal tabular-nums">{count}</span>
+      </>
+    );
+  }
   return (
     <>
       {sign}
