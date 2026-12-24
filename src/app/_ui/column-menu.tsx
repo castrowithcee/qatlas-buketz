@@ -2,6 +2,9 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { isFilterGroup } from "@/lib/bases/entry-filter";
+import { useConditionLevel } from "./condition-menu";
+import { NO_CONDITIONS, type ConditionPlace } from "./conditions";
 import type { Display } from "./display-context";
 import {
   chosenColumns,
@@ -13,6 +16,8 @@ import {
 import { BACK, filterLevel } from "./filter-level";
 import type { MenuItem } from "./menu";
 
+const NEW_CONDITION: ConditionPlace = { group: null, at: null };
+
 /** What can be done with a column of a table, only as far as the page offers it for this one. */
 export function columnItems(
   choices: DisplayChoices,
@@ -20,6 +25,8 @@ export function columnItems(
   column: string,
   /** Whether its field can be edited. */
   isField: boolean,
+  /** Whether fields can be added beside it and described here. */
+  canInsert = false,
 ): MenuItem[] {
   const isIn = (offered: { id: string }[]) =>
     offered.some(({ id }) => id === column);
@@ -48,7 +55,7 @@ export function columnItems(
           },
         ]
       : []),
-    ...(isIn(choices.filters)
+    ...(isIn(choices.conditions ?? choices.filters)
       ? [
           {
             id: "filter",
@@ -71,6 +78,24 @@ export function columnItems(
       : []),
   ];
   const table: MenuItem[] = [
+    ...(canInsert && at >= 0
+      ? [
+          {
+            id: "insert:left",
+            label: "Feld links einfügen",
+            icon: "insertLeft" as const,
+          },
+        ]
+      : []),
+    ...(canInsert
+      ? [
+          {
+            id: "insert:right",
+            label: "Feld rechts einfügen",
+            icon: "insertRight" as const,
+          },
+        ]
+      : []),
     ...(at >= 0
       ? [
           {
@@ -108,6 +133,15 @@ export function columnItems(
             label: "Feld bearbeiten",
             icon: "edit" as const,
             separated: true,
+          },
+        ]
+      : []),
+    ...(isField && canInsert
+      ? [
+          {
+            id: "description",
+            label: "Beschreibung ändern",
+            icon: "comment" as const,
           },
         ]
       : []),
@@ -165,9 +199,10 @@ export function useColumnLevel<Options extends DisplayOptions>({
   options,
   onChange,
   fieldLinks,
+  columnActions,
   column,
   onBack,
-}: Pick<Display, "choices" | "fieldLinks"> & {
+}: Pick<Display, "choices" | "fieldLinks" | "columnActions"> & {
   options: Options;
   onChange: (next: Options) => void;
   column: string;
@@ -176,11 +211,43 @@ export function useColumnLevel<Options extends DisplayOptions>({
 }) {
   const router = useRouter();
   const [isFiltering, setFiltering] = useState(false);
+  /** The condition of the column that was there when its filter was opened, else a new one. */
+  const [place, setPlace] = useState<ConditionPlace>(NEW_CONDITION);
+  const condition = useConditionLevel({
+    // Every heading has this level, and seldom one is open.
+    fields: (isFiltering && choices.conditions) || [],
+    filter: options.conditions ?? NO_CONDITIONS,
+    onFilter: (conditions) => onChange({ ...options, conditions }),
+    place,
+    only: column,
+  });
   const href = fieldLinks?.[column];
-  const filter = isFiltering
-    ? filterLevel({ choices, options, onChange, field: column, back: "Zurück" })
-    : null;
-  const own = columnItems(choices, options, column, href !== undefined);
+  const filter = !isFiltering
+    ? null
+    : choices.conditions
+      ? condition
+      : filterLevel({
+          choices,
+          options,
+          onChange,
+          field: column,
+          back: "Zurück",
+        });
+  const own = columnItems(
+    choices,
+    options,
+    column,
+    href !== undefined || columnActions !== undefined,
+    columnActions !== undefined,
+  );
+  function openFilter() {
+    const at =
+      options.conditions?.conditions.findIndex(
+        (one) => !isFilterGroup(one) && one.fieldId === column,
+      ) ?? -1;
+    setPlace(at < 0 ? NEW_CONDITION : { group: null, at });
+    setFiltering(true);
+  }
   const chosen = [choices.nameColumn, ...choices.columns].find(
     ({ id }) => id === column,
   );
@@ -208,13 +275,20 @@ export function useColumnLevel<Options extends DisplayOptions>({
     select(id: string) {
       if (filter) {
         if (id === BACK) setFiltering(false);
-        else filter.select(id);
+        if (id !== BACK || choices.conditions) filter.select(id);
       } else if (id === BACK) onBack?.();
-      else if (id === "filter") setFiltering(true);
+      else if (id === "filter") openFilter();
+      else if (id === "insert:left") columnActions!.insert(column, "left");
+      else if (id === "insert:right") columnActions!.insert(column, "right");
+      else if (id === "description") columnActions!.edit(column, id);
+      else if (id === "field" && columnActions) columnActions.edit(column);
       else if (id === "field") router.push(href!);
       else onChange(afterColumnItem(choices, options, column, id));
     },
     /** Once the menu is closed. */
-    reset: () => setFiltering(false),
+    reset() {
+      if (isFiltering && choices.conditions) condition.leave();
+      setFiltering(false);
+    },
   };
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  useCallback,
   useEffect,
   useImperativeHandle,
   useLayoutEffect,
@@ -8,6 +9,7 @@ import {
   useRef,
   useState,
   type KeyboardEvent,
+  type PointerEvent,
   type ReactNode,
   type Ref,
   type SyntheticEvent,
@@ -16,10 +18,13 @@ import { flushSync } from "react-dom";
 import { ColorDot } from "@/app/_ui/color";
 import { RowSection, WideRow } from "@/app/_ui/data-table";
 import { TableFrame } from "@/app/_ui/table-frame";
+import { useMedia } from "@/app/_ui/use-media";
 import type { BaseEntry } from "@/lib/bases";
+import { MAX_WRITTEN_ENTRIES } from "@/lib/bases/rules";
 import type { BaseViewOptions } from "@/lib/bases/view-options";
 import { useCellKeys } from "../../../../projekte/[projectId]/tabelle/use-cell-keys";
 import { cellId } from "./cell-editor";
+import { ChosenBar } from "./chosen-bar";
 import {
   EntryItem,
   EntryRow,
@@ -30,10 +35,24 @@ import {
 } from "./entry-rows";
 import { groupText, summaryText } from "./entry-text";
 import type { EntryWindows, Snapshot } from "./entry-windows";
-import { linesOf, pagesOf, sectionKey, type Section } from "./lines";
+import {
+  linesOf,
+  pagesOf,
+  placesOn,
+  sectionKey,
+  type Lines,
+  type Section,
+} from "./lines";
 import { useSource } from "./source";
 import { SummaryBar, SummaryRow } from "./summary-line";
 import { shownAs, type EntryField } from "./types";
+import {
+  areaOf,
+  useCellArea,
+  type Area,
+  type CellPlace,
+} from "./use-cell-area";
+import type { Chosen } from "./use-chosen";
 import { useSeenLines } from "./use-seen-lines";
 import { NAME_WIDTH, widthOf } from "./view-options";
 
@@ -45,13 +64,25 @@ export type LinesHandle = {
   goTo: (entryId: string, key: string, offset: number) => void;
 };
 
+/** Cells that are to be changed together. */
+export type EditedArea = Area & {
+  lines: Lines;
+  /** All columns that are shown. */
+  cells: EntryField[];
+};
+
+/** A finger has no margin to point at, there the menu of an entry begins to choose. */
+const TOUCH = "(pointer: coarse), (width < 48rem)";
+/** The column of the sign that chooses an entry. */
+const MARK = -1;
+
 /** Where the keys are: the entry is followed when it moves, else its place holds. */
 type Active = {
   key: string;
   /** In its section, -1 for the heading of a group. */
   offset: number;
   entryId?: string;
-  /** Of the cells of an entry. */
+  /** Of the cells of an entry, or MARK. */
   column: number;
 };
 
@@ -73,6 +104,10 @@ export function EntryLines({
   onToggle,
   onOpen,
   onAdd,
+  chosen,
+  onChange,
+  onEdit,
+  onNote,
   footer,
 }: {
   ref: Ref<LinesHandle>;
@@ -90,10 +125,17 @@ export function EntryLines({
   onOpen: (entry: BaseEntry) => void;
   /** Undefined for a group that no new entry can be in. */
   onAdd: (section: Section) => (() => void) | undefined;
+  chosen: Chosen;
+  /** Sets the value of a field in all chosen entries. */
+  onChange: (field: EntryField, texts: string[]) => Promise<void>;
+  /** Fills cells with what was pasted, or empties them without a text. */
+  onEdit: (area: EditedArea, text: string | null) => void;
+  /** Says why nothing was done. */
+  onNote: (text: string) => void;
   /** Below the last line. */
   footer?: ReactNode;
 }) {
-  const { fields, people } = useSource();
+  const { fields, people, canEdit } = useSource();
   const first = fields[0]!;
   const { stand, sections, summary } = shown;
   const lines = useMemo(
@@ -105,31 +147,72 @@ export function EntryLines({
   const body = useRef<HTMLElement>(null);
   const { from, to } = useSeenLines(frame, body, count);
 
-  useEffect(() => {
-    windows.show(pagesOf(lines, from, to));
-  }, [windows, lines, from, to]);
   useEffect(() => () => windows.show([]), [windows]);
 
   // As high as the window leaves room for; with large text the page scrolls as well.
+  const region = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
-    const top = frame.current!.getBoundingClientRect().top + window.scrollY;
-    frame.current!.style.setProperty(
+    const top = region.current!.getBoundingClientRect().top + window.scrollY;
+    region.current!.style.setProperty(
       "--room",
       `max(20rem, calc(100dvh - ${Math.round(top)}px - 1.75rem))`,
     );
   });
 
   const [active, setActive] = useState<Active | null>(null);
+  /** Where the marked area begins, which ends at the active cell. */
+  const [anchor, setAnchor] = useState<Active | null>(null);
+  // Another list begins at its top. Its headings stay, one of their menus can be open.
+  const [begun, setBegun] = useState(windows);
+  if (begun !== windows) {
+    setBegun(windows);
+    setActive(null);
+    setAnchor(null);
+  }
+  useLayoutEffect(() => {
+    frame.current!.scrollTop = 0;
+  }, [windows]);
   const cells = isList ? [first] : [first, ...columns];
-  const activeLine = ((): number | undefined => {
-    if (!active || count === 0) return undefined;
-    const { key, offset, entryId } = active;
+  const lineFor = (place: Active | null): number | undefined => {
+    if (!place || count === 0) return undefined;
+    const { key, offset, entryId } = place;
     const at = entryId && windows.locate(entryId, key);
     const line = lines.lineOf(key, at ? at.offset : offset);
     if (line !== undefined) return line;
     const size = sections.find((section) => section.key === key)?.count ?? 0;
     return lines.lineOf(key, size - 1) ?? count - 1;
-  })();
+  };
+  const activeLine = lineFor(active);
+
+  const cellOf = (place: Active | null): CellPlace | undefined => {
+    const line = lineFor(place);
+    return line === undefined
+      ? undefined
+      : { line, column: Math.min(place!.column, cells.length - 1) };
+  };
+  const activeCell = cellOf(active);
+  const area =
+    isList || !anchor || (activeCell?.column ?? MARK) === MARK
+      ? null
+      : areaOf(cellOf(anchor), activeCell);
+  // What is marked stays loaded, so that it can be copied at once.
+  const isKept = area && area.bottom - area.top < MAX_WRITTEN_ENTRIES;
+  const [top, end] = isKept ? [area.top, area.bottom + 1] : [0, 0];
+  useEffect(() => {
+    windows.show([
+      ...new Map(
+        [...pagesOf(lines, from, to), ...pagesOf(lines, top, end)].map(
+          (page) => [page.key, page],
+        ),
+      ).values(),
+    ]);
+  }, [windows, lines, from, to, top, end]);
+
+  const isTouch = useMedia(TOUCH);
+  const isChoosing = canEdit && (chosen.entries.size > 0 || chosen.isLoading);
+  const canMark = canEdit && (isChoosing || !isTouch);
+  /** The range of chosen entries: it begins at the one that was chosen last. */
+  const [marked, setMarked] = useState<{ anchor: Active; end: Active }>();
 
   /** The id of a cell, also of one whose entry is still being loaded. */
   function cellAt(line: number, column: number): string | undefined {
@@ -137,27 +220,57 @@ export function EntryLines({
     if (!found) return undefined;
     const { key } = found.section;
     if (found.kind === "group") return headingId(key);
-    const field = cells[Math.min(column, cells.length - 1)]!;
+    const field = cells[Math.min(column, cells.length - 1)];
     const entry = windows.entryAt(found.section, found.offset);
-    return cellId(entry?.id ?? `line ${found.offset}`, field.id, key);
+    return cellId(
+      entry?.id ?? `line ${found.offset}`,
+      field?.id ?? "mark",
+      key,
+    );
+  }
+  function placeAt(line: number, column: number): Active | null {
+    const found = lines.at(line);
+    if (!found) return null;
+    const { key } = found.section;
+    return found.kind === "group"
+      ? { key, offset: -1, column }
+      : {
+          key,
+          offset: found.offset,
+          entryId: windows.entryAt(found.section, found.offset)?.id,
+          column,
+        };
   }
   function activate(line: number, column: number) {
-    const found = lines.at(line);
-    if (!found) return;
-    const { key } = found.section;
-    const offset = found.kind === "entry" ? found.offset : -1;
-    const entryId =
-      found.kind === "entry"
-        ? windows.entryAt(found.section, offset)?.id
-        : undefined;
+    const next = placeAt(line, column);
+    if (!next) return;
     setActive((now) =>
-      now?.key === key &&
-      now.offset === offset &&
-      now.entryId === entryId &&
+      now?.key === next.key &&
+      now.offset === next.offset &&
+      now.entryId === next.entryId &&
       now.column === column
         ? now
-        : { key, offset, entryId, column },
+        : next,
     );
+  }
+
+  /** Chooses all entries up to this line. `from`: the line the keys come from. */
+  function extendTo(line: number, from?: number) {
+    const isOn =
+      isChoosing &&
+      marked !== undefined &&
+      (from === undefined || lineFor(marked.end) === from);
+    const begin = isOn ? marked.anchor : placeAt(from ?? line, MARK);
+    const start = lineFor(begin);
+    const end = placeAt(line, MARK);
+    if (!begin || !end || start === undefined) return;
+    setMarked({ anchor: begin, end });
+    chosen.extend(placesOn(lines, start, line, MAX_WRITTEN_ENTRIES + 1), !isOn);
+  }
+  // Also those of closed groups.
+  function chooseAll() {
+    const all = linesOf(sections);
+    chosen.only(placesOn(all, 0, all.count - 1, MAX_WRITTEN_ENTRIES + 1));
   }
 
   function travel(cell: HTMLElement, event: KeyboardEvent) {
@@ -200,15 +313,22 @@ export function EntryLines({
       }
       return [from, column];
     })();
+    const isMarking = event.shiftKey && !isList && column !== MARK;
     const to = Math.min(Math.max(line, 0), count - 1);
-    const at = Math.min(Math.max(next, 0), last);
+    const at = Math.min(Math.max(next, canMark && !isMarking ? MARK : 0), last);
     if (to === from && at === column) return undefined;
+    if (event.shiftKey && !isMarking) {
+      if (!canMark || to === from) return undefined;
+      extendTo(to, from);
+    }
     // At once, because the cell has to be there to take the focus.
-    flushSync(() => activate(to, at));
+    flushSync(() => {
+      setAnchor(isMarking ? (anchor ?? placeAt(from, column)) : null);
+      activate(to, at);
+    });
     return cellAt(to, at);
   }
 
-  const region = useRef<HTMLDivElement>(null);
   const keys = useCellKeys(region, {
     singleStop: true,
     travel,
@@ -223,8 +343,96 @@ export function EntryLines({
     },
   }));
 
+  function choose(line: number, isRange: boolean) {
+    const place = placeAt(line, MARK);
+    const found = lines.at(line);
+    if (!place || found?.kind !== "entry") return;
+    if (isRange && isChoosing) extendTo(line);
+    else {
+      const entry = windows.entryAt(found.section, found.offset);
+      if (!entry) return;
+      setMarked({ anchor: place, end: place });
+      chosen.toggle(entry);
+    }
+    if (canMark) keys.focus(cellAt(line, MARK)!);
+  }
+  const latest = useRef(choose);
+  useEffect(() => {
+    latest.current = choose;
+  });
+  // Always the same, so that not every row renders anew.
+  const onMark = useCallback(
+    (line: number, isRange: boolean) => latest.current(line, isRange),
+    [],
+  );
+
+  const { said, press, ...mouse } = useCellArea({
+    isOff: isList,
+    region,
+    lines,
+    windows,
+    cells,
+    area,
+    active: activeCell,
+    onMark(to, from) {
+      const begin = from ? placeAt(from.line, from.column) : (anchor ?? active);
+      flushSync(() => {
+        setAnchor(begin);
+        activate(to.line, to.column);
+      });
+      keys.focus(cellAt(to.line, to.column)!);
+    },
+    onPaste: canEdit ? edit : undefined,
+    onNote,
+  });
+  function edit(text: string | null) {
+    const at = area ?? areaOf(activeCell, activeCell);
+    if (!at || at.left === MARK) return;
+    if (area || lines.at(at.top)?.kind === "entry")
+      onEdit({ ...at, lines, cells }, text);
+  }
+  function endChoosing() {
+    flushSync(chosen.clear);
+    keys.focus((activeLine !== undefined && cellAt(activeLine, 0)) || "");
+  }
+  function onKeyDown(event: KeyboardEvent<HTMLElement>) {
+    if (event.defaultPrevented) return;
+    const { key, altKey, shiftKey } = event;
+    const isJump = event.ctrlKey || event.metaKey;
+    const isInLine = (event.target as Element).matches(
+      "[data-line] [data-cell]",
+    );
+    if (key === "Escape" && (area || isChoosing)) {
+      if (area) setAnchor(null);
+      else if (isInLine && !isTouch) chosen.clear();
+      else endChoosing();
+    } else if (
+      key === "Enter" &&
+      isChoosing &&
+      isInLine &&
+      event.target instanceof HTMLInputElement
+    ) {
+      // Tab would first go through the menus of all lines below.
+      region
+        .current!.querySelector<HTMLElement>("[data-chosen] button")
+        ?.focus();
+    } else if (isInLine && canEdit && !isList && key === "Delete") {
+      edit(null);
+    } else if (
+      isInLine &&
+      canEdit &&
+      isJump &&
+      !altKey &&
+      !shiftKey &&
+      key.toLowerCase() === "a"
+    ) {
+      chooseAll();
+    } else return keys.region.onKeyDown(event);
+    event.preventDefault();
+  }
+
   /** The line somebody is on stays, however far the others are scrolled. */
-  function use({ target }: SyntheticEvent) {
+  function follow({ target }: SyntheticEvent) {
     const row = (target as Element).closest<HTMLElement>("[data-line]");
     if (!row) return;
     const line = Number(row.dataset.line);
@@ -234,10 +442,17 @@ export function EntryLines({
     );
     activate(
       line,
-      lines.at(line)?.kind === "entry" && column >= 0
+      lines.at(line)?.kind === "entry" &&
+        (column >= 0 || cell?.dataset.cell === cellAt(line, MARK))
         ? column
         : (active?.column ?? 0),
     );
+  }
+  function onPointerDown(event: PointerEvent) {
+    // The menu of the other button is about what is marked.
+    if (event.button > 0 || press(event)) return;
+    follow(event);
+    if ((event.target as Element).closest("[data-at]")) setAnchor(null);
   }
 
   // A list has no columns, so it tells what was chosen of any field.
@@ -284,6 +499,7 @@ export function EntryLines({
             return found?.hidden ? `${text}, ohne Verborgenes` : text;
           }}
           isList={isList}
+          hasMargin={canEdit}
         />
       );
     }
@@ -294,6 +510,8 @@ export function EntryLines({
           key={`${found.offset} ${section.key}`}
           {...place}
           ids={cells.map((_field, at) => cellAt(number, at)!)}
+          mark={canMark ? cellAt(number, MARK) : undefined}
+          hasMargin={canEdit}
           isList={isList}
         />
       );
@@ -307,6 +525,19 @@ export function EntryLines({
         columns={columns}
         within={section.key}
         onOpen={onOpen}
+        canChoose={canEdit}
+        mark={canMark ? cellAt(number, MARK) : undefined}
+        isChoosing={isChoosing}
+        isChosen={isChoosing && chosen.entries.has(entry.id)}
+        onMark={onMark}
+        {...(area &&
+          number >= area.top &&
+          number <= area.bottom && {
+            left: area.left,
+            right: area.right,
+            isTop: number === area.top,
+            isBottom: number === area.bottom,
+          })}
       />
     );
   };
@@ -358,12 +589,16 @@ export function EntryLines({
       ref={region}
       tabIndex={-1}
       {...keys.region}
-      onFocusCapture={use}
-      onPointerDownCapture={use}
+      {...mouse}
+      onKeyDown={onKeyDown}
+      onFocusCapture={follow}
+      onPointerDownCapture={onPointerDown}
+      className="focus-visible:-outline-offset-2 md:flex md:max-h-[var(--room,calc(100dvh-13rem))] md:flex-col"
     >
       <div
         ref={frame}
-        className={`@container relative [overflow-anchor:none] md:max-h-[var(--room,calc(100dvh-13rem))] md:scroll-pt-9 md:scroll-pb-12 md:scroll-pl-64 md:overflow-auto ${isList ? LINE.list : LINE.table}`}
+        // What stands in the margin of the page chooses an entry.
+        className={`@container relative [overflow-anchor:none] md:min-h-0 md:scroll-pt-9 md:scroll-pb-12 md:scroll-pl-64 md:overflow-auto ${isList ? LINE.list : LINE.table} ${canEdit ? `md:-ml-6 ${isList ? "md:pl-6" : ""}` : ""} ${area ? "select-none" : ""}`}
       >
         {isList ? (
           <>
@@ -389,6 +624,7 @@ export function EntryLines({
               width: widthOf(field),
             }))}
             menu
+            gutter={canEdit}
             // With the last line.
             lines={count + 1}
           >
@@ -401,7 +637,9 @@ export function EntryLines({
             </tbody>
             {below && (
               <RowSection>
-                <WideRow columns={columns.length + 2}>{below}</WideRow>
+                <WideRow columns={columns.length + 2} gutter={canEdit}>
+                  {below}
+                </WideRow>
               </RowSection>
             )}
             <SummaryRow
@@ -409,10 +647,25 @@ export function EntryLines({
               lines={count}
               first={first}
               columns={columns}
+              gutter={canEdit}
             />
           </TableFrame>
         )}
       </div>
+      <p role="status" className="sr-only">
+        {area &&
+          `Markiert: ${area.bottom - area.top + 1} × ${area.right - area.left + 1} Zellen`}
+      </p>
+      <p role="status" className="sr-only">
+        {said}
+      </p>
+      {isChoosing && (
+        <ChosenBar
+          chosen={{ ...chosen, clear: endChoosing }}
+          onAll={chooseAll}
+          onChange={onChange}
+        />
+      )}
     </div>
   );
 }

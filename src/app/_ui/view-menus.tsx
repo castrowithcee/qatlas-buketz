@@ -9,7 +9,7 @@ import { useColumnLevel } from "./column-menu";
 import { ConditionChips } from "./condition-chips";
 import { ConditionMenu } from "./condition-menu";
 import { NO_CONDITIONS } from "./conditions";
-import type { FieldLinks } from "./display-context";
+import type { ColumnActions, FieldLinks } from "./display-context";
 import {
   activeFilters,
   chosenColumns,
@@ -258,11 +258,13 @@ export type Lanes = { key: string; name: string }[];
 export function ViewMenus<Options extends DisplayOptions>({
   lanes,
   fieldLinks,
+  columnActions,
   ...props
 }: Props<Options> & {
   /** The columns of the board, to jump to one without swiping. */
   lanes?: Lanes;
   fieldLinks?: FieldLinks;
+  columnActions?: ColumnActions;
 }) {
   const { choices, options, onChange } = props;
   const phone = useMedia(PHONE);
@@ -289,6 +291,7 @@ export function ViewMenus<Options extends DisplayOptions>({
   const level = useColumnLevel({
     ...props,
     fieldLinks,
+    columnActions,
     column: column ?? choices.nameColumn.id,
     onBack: () => setColumn(undefined),
   });

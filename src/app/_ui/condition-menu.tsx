@@ -34,28 +34,22 @@ export type ConditionsProps = {
 };
 
 /**
- * One condition of a filter: its comparison and values, for a new one first the field. A choice
- * takes effect as soon as the condition has a value; one that lost its last value ends with the menu.
+ * One condition of a filter as the content of a menu: its comparison and values, for a new one first
+ * the field. A choice takes effect as soon as the condition has a value.
  */
-export function ConditionMenu({
+export function useConditionLevel({
   fields,
   filter,
   onFilter,
   place,
-  label = "Filter",
+  only,
   onNest,
-  onToggle,
-  className,
-  children,
 }: ConditionsProps & {
   place: ConditionPlace;
-  /** Of the menu before a field is chosen. */
-  label?: string;
+  /** The field of a new condition, for a menu that is about this one alone. */
+  only?: string;
   /** Leads to what connects the conditions. */
   onNest?: () => void;
-  onToggle?: (isOpen: boolean) => void;
-  className?: string;
-  children: ReactNode;
 }) {
   const [chosen, setChosen] = useState<string>();
   /** Where the new condition stands, once it does. */
@@ -65,7 +59,7 @@ export function ConditionMenu({
   const found = conditionAt(filter, at);
   const isNew = place.at === null;
   const field = fields.find(
-    ({ id }) => id === (isNew ? chosen : found?.fieldId),
+    ({ id }) => id === (only ?? (isNew ? chosen : found?.fieldId)),
   );
   const condition = found?.fieldId === field?.id ? found : undefined;
   const now: Draft =
@@ -140,11 +134,11 @@ export function ConditionMenu({
               },
             ]
           : []),
-        ...(isNew
+        ...(isNew || only
           ? [
               {
                 id: BACK,
-                label: "Alle Felder",
+                label: only ? "Zurück" : "Alle Felder",
                 icon: "back" as const,
                 keep: true,
                 separated: !condition,
@@ -185,7 +179,7 @@ export function ConditionMenu({
   function select(id: string) {
     if (id === "nest") return onNest!();
     if (id === "clear") return onFilter(NO_CONDITIONS);
-    if (id === BACK) return reset();
+    if (id === BACK) return leave();
     if (id === "remove") return drop();
     const [kind, ...rest] = id.split(":");
     const key = rest.join(":");
@@ -204,46 +198,69 @@ export function ConditionMenu({
     }
   }
 
+  /** Once the menu is closed. A condition that lost its last value ends with it. */
+  function leave() {
+    const isLeft =
+      condition &&
+      draft &&
+      !conditionOf(condition.fieldId, draft.comparison, draft.values);
+    if (isLeft) drop();
+    reset();
+  }
+
+  return {
+    label: field && `Filter: ${field.name}`,
+    items,
+    select,
+    leave,
+    footer: field && field.kind !== "choice" && takesValues(now.comparison) && (
+      <TypedValue
+        key={`${field.id}:${now.comparison}`}
+        group={{
+          id: field.id,
+          name: field.name,
+          input: field.kind,
+          options: [],
+        }}
+        onAdd={(text) => {
+          const value = typedValue(field.kind, text);
+          if (value !== null && !now.values.includes(value)) {
+            withValue(value);
+          }
+        }}
+      />
+    ),
+  };
+}
+
+/** The menu of one condition, or of a new one. */
+export function ConditionMenu({
+  label = "Filter",
+  onToggle,
+  className,
+  children,
+  ...condition
+}: Omit<Parameters<typeof useConditionLevel>[0], "only"> & {
+  /** Of the menu before a field is chosen. */
+  label?: string;
+  onToggle?: (isOpen: boolean) => void;
+  className?: string;
+  children: ReactNode;
+}) {
+  const level = useConditionLevel(condition);
   return (
     <Menu
-      label={field ? `Filter: ${field.name}` : label}
+      label={level.label ?? label}
       look="quiet"
       className={className}
-      items={items}
-      onSelect={select}
+      items={level.items}
+      onSelect={level.select}
       searchable
       onToggle={(isOpen) => {
-        if (!isOpen) {
-          const isLeft =
-            condition &&
-            draft &&
-            !conditionOf(condition.fieldId, draft.comparison, draft.values);
-          if (isLeft) drop();
-          reset();
-        }
+        if (!isOpen) level.leave();
         onToggle?.(isOpen);
       }}
-      footer={
-        field &&
-        field.kind !== "choice" &&
-        takesValues(now.comparison) && (
-          <TypedValue
-            key={`${field.id}:${now.comparison}`}
-            group={{
-              id: field.id,
-              name: field.name,
-              input: field.kind,
-              options: [],
-            }}
-            onAdd={(text) => {
-              const value = typedValue(field.kind, text);
-              if (value !== null && !now.values.includes(value)) {
-                withValue(value);
-              }
-            }}
-          />
-        )
-      }
+      footer={level.footer}
     >
       {children}
     </Menu>

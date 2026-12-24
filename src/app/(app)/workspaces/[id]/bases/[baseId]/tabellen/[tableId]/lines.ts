@@ -24,6 +24,8 @@ export type Line =
   | { kind: "group"; section: Section }
   /** `offset`: its place in the section. */
   | { kind: "entry"; section: Section; offset: number };
+/** Where an entry stands. */
+export type EntryPlace = { section: Section; offset: number };
 /** Entries of a section that are loaded together. */
 export type Page = { key: string; section: Section; number: number };
 
@@ -105,6 +107,23 @@ export function pagesOf(lines: Lines, from: number, to: number): Page[] {
     pages.set(page.key, page);
   }
   return [...pages.values()];
+}
+
+/** The entries on the lines from the first to the last, which can be above it, at most so many. */
+export function placesOn(
+  lines: Lines,
+  first: number,
+  last: number,
+  most: number,
+): EntryPlace[] {
+  const places: EntryPlace[] = [];
+  const step = last < first ? -1 : 1;
+  for (let line = first; places.length < most; line += step) {
+    const found = lines.at(line);
+    if (found?.kind === "entry") places.push(found);
+    if (line === last) break;
+  }
+  return places;
 }
 
 /** How many lines the server renders. */

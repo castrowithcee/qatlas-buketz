@@ -48,7 +48,7 @@ export function useCellKeys(
     singleStop?: boolean;
     /**
      * For a table that holds only the rows in sight: puts the cell that a key leads to into it and
-     * returns its id, undefined for a key that leads nowhere.
+     * returns its id, undefined for a key that leads nowhere. It is asked with Shift as well.
      */
     travel?: (cell: HTMLElement, event: KeyboardEvent) => string | undefined;
     /** The id of what such a table has now where the focused cell was. */
@@ -122,7 +122,7 @@ export function useCellKeys(
       onKeyDown(event: KeyboardEvent) {
         const { altKey, ctrlKey, metaKey, shiftKey } = event;
         const cell = cellOf(event.target);
-        if (!cell || altKey || shiftKey) return;
+        if (!cell || altKey || (shiftKey && !travel)) return;
         if (travel) {
           const id = travel(cell, event);
           if (id === undefined) return;

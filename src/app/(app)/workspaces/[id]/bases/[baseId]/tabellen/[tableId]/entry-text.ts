@@ -107,12 +107,27 @@ export const entryName = (
   valueTexts(first!, entry.values[first!.id], people).join(", ") ||
   "Ohne Namen";
 
+/** The value of any field as text, empty without one. */
+export function fieldText(
+  { values, links = {} }: BaseEntry,
+  field: EntryField,
+  people: BasePerson[],
+): string {
+  if (field.type === "link") {
+    return (links[field.id]?.targets ?? [])
+      .map(({ name }) => name ?? "Ohne Namen")
+      .join(", ");
+  }
+  const as = shownAs(field);
+  return as ? valueTexts(as, values[field.id], people).join(", ") : "";
+}
+
 const PREVIEWED = 4;
 const PREVIEW_LENGTH = 80;
 
 /** The first values beside the name, for one line on a phone. */
 export function entryPreview(
-  { values, links = {} }: BaseEntry,
+  entry: BaseEntry,
   [, ...fields]: EntryField[],
   people: BasePerson[],
 ): string {
@@ -120,15 +135,7 @@ export function entryPreview(
   for (const field of fields) {
     // Neither reads well without the name of its field or in one line.
     if (field.type === "checkbox" || field.type === "long_text") continue;
-    const text =
-      field.type === "link"
-        ? (links[field.id]?.targets ?? [])
-            .map(({ name }) => name ?? "Ohne Namen")
-            .join(", ")
-        : field.type === "lookup"
-          ? field.reads &&
-            valueTexts(field.reads, values[field.id], people).join(", ")
-          : valueTexts(field, values[field.id], people).join(", ");
+    const text = fieldText(entry, field, people);
     if (text) texts.push(text.slice(0, PREVIEW_LENGTH));
     if (texts.length === PREVIEWED) break;
   }

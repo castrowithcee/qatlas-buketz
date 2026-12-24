@@ -1,5 +1,5 @@
 import Link from "next/link";
-import type { ReactNode } from "react";
+import type { ReactNode, ThHTMLAttributes } from "react";
 import { GroupTitle } from "./group-title";
 import { TableFrame, type FrameColumn } from "./table-frame";
 
@@ -36,7 +36,7 @@ export const rowLook =
 export const nameLook = "text-fg flex min-h-11 items-center gap-2.5 font-[550]";
 
 // The line and the hover begin with the content, the background covers what scrolls below the margin.
-const GUTTER =
+export const GUTTER =
   "md:border-t-0 md:pl-8 md:before:border-rule md:before:absolute md:before:inset-y-0 md:before:right-0 md:before:left-6 md:before:-z-1 md:before:border-t md:group-hover/row:before:bg-raise";
 
 /**
@@ -46,12 +46,14 @@ const GUTTER =
 export function NameCell({
   gutter = false,
   children,
+  ...cell
 }: {
   gutter?: boolean;
   children: ReactNode;
-}) {
+} & ThHTMLAttributes<HTMLTableCellElement>) {
   return (
     <th
+      {...cell}
       role="rowheader"
       scope="row"
       className={`${CELL} md:bg-bg pl-2 text-left font-normal max-md:min-w-0 max-md:flex-1 md:relative md:z-2 @max-[16rem]:basis-full! md:@min-[36rem]:sticky md:@min-[36rem]:left-0 ${gutter ? GUTTER : "md:group-hover/row:bg-raise"}`}

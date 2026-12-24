@@ -1,6 +1,6 @@
 import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { callByName, type Fields } from "./forms";
+import { callByName, callWithValues, type Fields } from "./forms";
 import { baseUrl, compose, psql, psqlSession } from "./stack";
 
 // The page of a table with its entries and the actions behind it, called as its scripts do.
@@ -97,6 +97,25 @@ const create = (
     { ...place, values: JSON.stringify(values), ...more },
     who,
   );
+type Write = {
+  id?: string;
+  version?: number;
+  values: Record<string, string[]>;
+};
+/** Changes and adds many entries, as pasting does. */
+const write = (
+  writes: Write[],
+  more: Partial<Record<"workspaceId" | "baseId" | "tableId", string>> = {},
+  who: Name = "editor",
+) => {
+  const { workspaceId, baseId, tableId } = { ...place, ...more };
+  return callWithValues("writeEntriesAction", page(), cookies[who], [
+    { workspaceId, baseId, tableId },
+    writes,
+  ]);
+};
+const versionOf = (id: string) =>
+  Number(sql(`SELECT version FROM app.base_entry WHERE id = '${id}'`));
 const doc = (id: string = entry.main) =>
   JSON.parse(
     sql(`SELECT doc FROM app.base_entry WHERE id = '${id}'`),
@@ -274,6 +293,74 @@ describe("the entries of a table", () => {
     ).toBe("0");
   });
 
+  it("change and are added together, each value that can be", async () => {
+    const many = [randomUUID(), randomUUID()] as const;
+    admin(`INSERT INTO app.base_entry (id, workspace_id, base_id, table_id, doc, position) VALUES
+  ${many.map((id, n) => `('${id}', '${ws.own}', '${base.main}', '${table.main}', '{"${field.name}": "Viele ${n}", "${field.price}": ${n}}', ${50 + n})`).join(",")};`);
+    const written = await write([
+      {
+        id: many[0],
+        version: 1,
+        values: {
+          [field.name]: ["Erste"],
+          [field.price]: ["viel"],
+          [field.kind]: [option.old],
+        },
+      },
+      { id: many[1], version: 1, values: { [field.price]: [] } },
+      { id: randomUUID(), version: 1, values: { [field.price]: ["1"] } },
+      {
+        values: {
+          [field.name]: ["Dazu"],
+          [field.price]: ["3.5"],
+          [field.site]: ["ftp://a"],
+        },
+      },
+    ]);
+    expect(written).toContain('"status":"written"');
+    for (const reason of [
+      "Das ist keine Zahl.",
+      "Diese Option gibt es nicht mehr",
+      "Diesen Eintrag gibt es hier nicht mehr.",
+      "Eine Adresse beginnt mit",
+    ]) {
+      expect(written).toContain(reason);
+    }
+    // The valid values of the first one are not lost with the others.
+    expect(doc(many[0])).toEqual({ [field.name]: "Erste", [field.price]: 0 });
+    expect(doc(many[1])).toEqual({ [field.name]: "Viele 1" });
+    const added = sql(
+      `SELECT id FROM app.base_entry WHERE table_id = '${table.main}' AND doc ->> '${field.name}' = 'Dazu'`,
+    );
+    expect(doc(added)).toEqual({ [field.name]: "Dazu", [field.price]: 3.5 });
+
+    // Seen before somebody changed the same value, another value is no conflict.
+    const late = await write([
+      { id: many[0], version: 1, values: { [field.name]: ["Zu spät"] } },
+      { id: many[1], version: 1, values: { [field.name]: ["Zweite"] } },
+    ]);
+    expect(late).toContain("inzwischen etwas anderes gespeichert");
+    expect(doc(many[0])[field.name]).toBe("Erste");
+    expect(doc(many[1])[field.name]).toBe("Zweite");
+
+    // A new entry without what is demanded is not added.
+    const second = { tableId: table.second };
+    const lacking = await write(
+      [{ values: { [field.secondName]: ["Ohne Etage"] } }],
+      second,
+    );
+    expect(lacking).toContain("„Etage“ ist Pflicht");
+    const before = everything();
+    const tooMany = Array.from({ length: 1001 }, () => ({
+      values: { [field.name]: ["Zu viel"] },
+    }));
+    expect(await write(tooMany)).toContain("höchstens 1.000 Einträge");
+    expect(everything()).toBe(before);
+    admin(
+      `DELETE FROM app.base_entry WHERE id IN ('${many.join("','")}', '${added}');`,
+    );
+  });
+
   it("begin with the first ones, whatever the address says", async () => {
     admin(`INSERT INTO app.base_entry (workspace_id, base_id, table_id, doc, position)
   SELECT '${ws.own}', '${base.main}', '${table.second}', jsonb_build_object('${field.secondName}', 'Raum ' || n || '.'), 10 + n
@@ -301,7 +388,20 @@ describe("access to entries", () => {
         // Nor does the answer tell whether the value was guessed.
         await save(field.name, name, ["Geraten"], {}, who),
         await create({ [field.name]: ["Fremd"] }, {}, who),
+        await write(
+          [
+            {
+              id: entry.main,
+              version: versionOf(entry.main),
+              values: { [field.name]: ["Fremd"] },
+            },
+            { values: { [field.name]: ["Fremd"] } },
+          ],
+          {},
+          who,
+        ),
       ]) {
+        expect(answer, who).not.toContain('"status":"written"');
         expect(answer, who).toMatch(REFUSED);
         if (who !== "reader") expect(answer, who).not.toContain("Preis");
       }
@@ -329,6 +429,25 @@ describe("access to entries", () => {
       await create({ [name]: ["Fremd"] }, { tableId: table.other }),
       await create({ [name]: ["Fremd"] }, { workspaceId: ws.other }),
       await create({ [name]: ["Neu"], [field.otherName]: ["Fremd"] }),
+      ...(await Promise.all(
+        [
+          { tableId: table.other },
+          { baseId: base.other },
+          { workspaceId: ws.other },
+          { tableId: "x" },
+        ].map((at) =>
+          write(
+            [{ id: entry.main, version: 1, values: { [name]: ["Fremd"] } }],
+            at,
+          ),
+        ),
+      )),
+      // Entries and a field of other tables and bases, alone in what is written.
+      await write([
+        { id: entry.second, version: 1, values: { [name]: ["Fremd"] } },
+        { id: entry.other, version: 1, values: { [name]: ["Fremd"] } },
+        { values: { [field.otherName]: ["Fremd"] } },
+      ]),
     ]) {
       expect(answer).toMatch(REFUSED);
       expect(answer).not.toContain(secret);
@@ -358,6 +477,16 @@ describe("access to entries", () => {
     expect(await create({ [field.name]: ["Neu"] })).toContain(
       "Die Base ist archiviert",
     );
+    expect(
+      await write([
+        {
+          id: entry.main,
+          version: versionOf(entry.main),
+          values: { [field.name]: ["Neu"] },
+        },
+        { values: { [field.name]: ["Neu"] } },
+      ]),
+    ).toContain("Die Base ist archiviert");
     expect(everything()).toBe(before);
   });
 });

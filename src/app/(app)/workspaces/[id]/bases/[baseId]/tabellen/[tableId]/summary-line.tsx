@@ -78,7 +78,10 @@ export function SummaryRow({
   columns,
   first,
   summaries,
+  gutter = false,
 }: {
+  /** Whether the rows begin in the margin of the page, see NameCell. */
+  gutter?: boolean;
   /** Of the entries. */
   count: number;
   /** How many lines there are above it. */
@@ -107,7 +110,7 @@ export function SummaryRow({
         <th
           role="rowheader"
           scope="row"
-          className={`${cell} text-left font-normal md:z-5 md:@min-[36rem]:left-0`}
+          className={`${cell} text-left font-normal md:z-5 md:@min-[36rem]:left-0 ${gutter ? "md:before:border-line md:border-t-0 md:pl-7 md:before:absolute md:before:inset-y-0 md:before:right-0 md:before:left-6 md:before:-z-1 md:before:border-t" : ""}`}
         >
           <div className="flex min-w-0 items-center">
             <Count count={count} />

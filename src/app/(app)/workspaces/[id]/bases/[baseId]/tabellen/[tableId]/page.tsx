@@ -9,6 +9,7 @@ import { TableBar, TableLink } from "../../table-bar";
 import { loadFields, loadFirst, loadViews } from "./data";
 import { EntryTable } from "./entry-table";
 import { EntryViews } from "./entry-views";
+import { loadShownFields } from "./felder/shown-fields";
 import { entryViewAction } from "./view-actions";
 import { readAddress, shownDisplay } from "./view-options";
 
@@ -37,16 +38,17 @@ export default async function BaseTablePage({
   ]);
   if (!fields || !resolved) notFound();
   const { options } = resolved;
-  const [items, first] = await Promise.all([
+  const manages = canManage && !base.archived;
+  const [items, first, managed] = await Promise.all([
     loadViews(actor, baseId, tableId, fields, path),
     loadFirst(actor, baseId, tableId, options, fields),
+    manages ? loadShownFields(actor, baseId, tableId, true) : null,
   ]);
   if (!items || !first) notFound();
 
   // A view that is gone and one the actor does not see are the same.
   const view = items.find((item) => item.id === asked.view);
   const place = { workspaceId: id, baseId, tableId };
-  const manages = canManage && !base.archived;
   return (
     <>
       <h2 className="sr-only">{table.name}</h2>
@@ -56,6 +58,7 @@ export default async function BaseTablePage({
         act={entryViewAction.bind(null, place)}
         fields={fields}
         people={first.people}
+        managed={managed && { place, ...managed }}
         options={shownDisplay(
           {
             options,

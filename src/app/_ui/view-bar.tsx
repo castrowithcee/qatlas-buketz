@@ -15,7 +15,11 @@ import { VIEW_NAME_MAX_LENGTH, type Presentation } from "@/lib/views/rules";
 import { Button, buttonClass } from "./button";
 import { ConditionSheet } from "./condition-chips";
 import { NO_CONDITIONS } from "./conditions";
-import { DisplayContext, type FieldLinks } from "./display-context";
+import {
+  DisplayContext,
+  type ColumnActions,
+  type FieldLinks,
+} from "./display-context";
 import {
   filterCount,
   type DisplayChoices,
@@ -76,6 +80,8 @@ export type ViewBarProps<Options extends DisplayOptions> = {
   canShare: boolean;
   /** Where the fields behind the columns of a table can be edited. */
   fieldLinks?: FieldLinks;
+  /** See Display. */
+  columnActions?: ColumnActions;
   /** Before the views, such as what chooses between several tables. A phone then shows no more than fits in one line. */
   before?: ReactNode;
   /** Beside filter, sorting and display. */
@@ -100,6 +106,7 @@ export function ViewBar<Options extends DisplayOptions>({
   unavailable,
   canShare,
   fieldLinks,
+  columnActions,
   before,
   beside,
   children,
@@ -374,6 +381,7 @@ export function ViewBar<Options extends DisplayOptions>({
           onChange={change}
           lanes={lanes}
           fieldLinks={fieldLinks}
+          columnActions={columnActions}
         />
       </div>
 
@@ -500,6 +508,7 @@ export function ViewBar<Options extends DisplayOptions>({
           // Everything that offers a choice spreads the options it was given.
           onChange: (next) => change(next as Options),
           fieldLinks,
+          columnActions,
         }}
       >
         {children}

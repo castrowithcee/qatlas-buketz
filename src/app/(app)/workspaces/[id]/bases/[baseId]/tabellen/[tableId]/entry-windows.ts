@@ -6,6 +6,7 @@ import {
   PAGE,
   sectionsOf,
   windowOf,
+  type EntryPlace,
   type Page,
   type Section,
 } from "./lines";
@@ -128,6 +129,31 @@ export class EntryWindows {
 
   private isFresh = ({ key }: Page) =>
     this.state.pages.get(key)?.round === this.round;
+
+  /** What stands at these places, asked for unless it is up to date here. It is not kept. */
+  async collect(places: EntryPlace[]): Promise<(BaseEntry | undefined)[]> {
+    const pageAt = ({ section, offset }: EntryPlace) => pageOf(section, offset);
+    const pages = [
+      ...new Map(places.map(pageAt).map((page) => [page.key, page])).values(),
+    ];
+    const found = new Map(
+      pages
+        .filter(this.isFresh)
+        .map(({ key }) => [key, this.state.pages.get(key)!.entries]),
+    );
+    const missing = pages.filter(({ key }) => !found.has(key));
+    for (let at = 0; at < missing.length; at += MAX_WINDOWS) {
+      const asked = missing.slice(at, at + MAX_WINDOWS);
+      const { windows } = await this.load(
+        { windows: asked.map(windowOf) },
+        new AbortController().signal,
+      );
+      asked.forEach(({ key }, n) => found.set(key, windows[n] ?? []));
+    }
+    return places.map(
+      (place) => found.get(pageAt(place).key)?.[place.offset % PAGE],
+    );
+  }
 
   /** The pages in sight. Whatever else is being loaded is given up. */
   show(pages: Page[]) {

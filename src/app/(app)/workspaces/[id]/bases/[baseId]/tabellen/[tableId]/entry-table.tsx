@@ -2,6 +2,7 @@
 
 import {
   useEffect,
+  useEffectEvent,
   useMemo,
   useRef,
   useState,
@@ -13,24 +14,38 @@ import { NO_CONDITIONS } from "@/app/_ui/conditions";
 import { useDisplay } from "@/app/_ui/display-context";
 import { EmptyState } from "@/app/_ui/empty-state";
 import { followChanges, type Change } from "@/app/_ui/follow-changes";
+import { readFieldValue } from "@/app/_ui/field-value";
 import { Notice } from "@/app/_ui/form";
+import { offerUndo } from "@/app/_ui/undo";
 import { baseTablePath } from "@/lib/auth/routes";
 import type { BaseEntry } from "@/lib/bases";
+import { MAX_WRITTEN_ENTRIES } from "@/lib/bases/rules";
 import type { BaseViewOptions } from "@/lib/bases/view-options";
 import { useOfferMainAction } from "../../main-action";
 import type { FirstEntries } from "./data";
-import { EntryLines, type LinesHandle } from "./entry-lines";
+import { EntryLines, type EditedArea, type LinesHandle } from "./entry-lines";
 import { EntrySheet } from "./entry-sheet";
-import type { Texts } from "./entry-text";
+import { entryName, valueTexts, type Texts } from "./entry-text";
 import { EntryWindows, type LoadEntries } from "./entry-windows";
-import { pageOf, type Section } from "./lines";
+import { linesOf, pageOf, placesOn, type Section } from "./lines";
 import { NewEntry } from "./new-entry";
+import { planCells } from "./paste";
 import { presetsOf } from "./presets";
+import { ReportBox, type Report } from "./report";
 import { requestParams, type EntriesAnswer } from "./request";
 import { SourceContext, type EntrySource } from "./source";
+import { readTsv } from "./tsv";
 import type { EntryField, TablePlace } from "./types";
+import { useChosen } from "./use-chosen";
 import { ValueHost } from "./value-host";
 import { dataQuery, summaryQuery, toDisplay } from "./view-options";
+import {
+  outcomeText,
+  undoOf,
+  writeJobs,
+  type Job,
+  type Problem,
+} from "./write-entries";
 
 // The same as `max-md`.
 const PHONE = "(width < 48rem)";
@@ -202,15 +217,120 @@ export function EntryTable({
     else lines.current?.goTo(entry.id, at.page.section.key, at.offset);
   }
 
+  const chosen = useChosen(windows);
+  const [report, setReport] = useState<Report | null>(null);
+  const [isWriting, setWriting] = useState(false);
+  const writing = useRef(false);
+  /** Changes many values, one after the other: each builds on how the entries are by then. */
+  async function change(
+    plan: () => Promise<{ jobs: Job[]; problems: Problem[]; notes: string[] }>,
+  ) {
+    if (writing.current) return;
+    writing.current = true;
+    setWriting(true);
+    setReport(null);
+    try {
+      const planned = await plan().catch(() => null);
+      if (!planned) {
+        setReport({
+          text: "Nichts wurde geändert, weil die Einträge nicht geladen wurden. Prüfe die Verbindung und versuche es erneut.",
+          isError: true,
+        });
+        return;
+      }
+      const { jobs, problems, notes } = planned;
+      const outcome = await writeJobs(place, fields, jobs);
+      chosen.update(outcome.changed);
+      const left = [...problems, ...outcome.problems];
+      const hasUndo = outcome.back.length > 0;
+      if (hasUndo) offerUndo(undoOf(place, fields, outcome));
+      // Its offer says what was done, as long as there is nothing else to say.
+      if (!hasUndo || left.length + notes.length > 0) {
+        setReport({
+          text:
+            outcome.refused !== undefined
+              ? `Nichts wurde geändert. ${outcome.refused}`
+              : left.length > 0
+                ? `${outcomeText(outcome)} Nicht übernommen: ${left.length.toLocaleString("de-DE")}.`
+                : outcomeText(outcome),
+          isError: outcome.refused !== undefined,
+          problems: left,
+          notes,
+        });
+      }
+      await windows.refresh();
+    } finally {
+      writing.current = false;
+      setWriting(false);
+    }
+  }
+  const most = MAX_WRITTEN_ENTRIES.toLocaleString("de-DE");
+  function changeCells(
+    { lines, cells, top, bottom, left, right }: EditedArea,
+    text: string | null,
+  ) {
+    const pasted = text === null ? [[""]] : readTsv(text);
+    // A single value goes into every marked cell.
+    const isOne =
+      lines.count > 0 && pasted.length === 1 && pasted[0]!.length === 1;
+    const places = placesOn(
+      lines,
+      top,
+      isOne ? bottom : lines.count - 1,
+      isOne ? MAX_WRITTEN_ENTRIES + 1 : pasted.length,
+    );
+    const size = isOne ? places.length : pasted.length;
+    if (size > MAX_WRITTEN_ENTRIES) {
+      return setReport({
+        text: `Nichts wurde geändert. Es gehen höchstens ${most} Zeilen auf einmal${isOne ? "" : `, in der Zwischenablage sind ${size.toLocaleString("de-DE")}`}.`,
+        isError: true,
+      });
+    }
+    void change(async () => {
+      const entries = await windows.collect(places);
+      const columns = cells.slice(left, isOne ? right + 1 : undefined);
+      return planCells({
+        rows: isOne
+          ? entries.map(() => columns.map(() => pasted[0]![0]!))
+          : pasted,
+        entries,
+        cells: columns,
+        canAdd: isOwnOrder,
+        presets: presetsFor() ?? {},
+        fields,
+        people,
+      });
+    });
+  }
+  const changeChosen = (field: EntryField, texts: string[]) =>
+    change(async () => {
+      const entered = valueTexts(
+        field,
+        readFieldValue(field.type, texts),
+        people,
+      ).join(", ");
+      const jobs = [...chosen.entries.values()].map((held): Job => {
+        const loaded = windows.find(held.id);
+        const entry = loaded && loaded.version > held.version ? loaded : held;
+        return {
+          label: `„${entryName(entry, fields, people)}“`,
+          entry,
+          values: { [field.id]: texts },
+          entered: { [field.id]: entered },
+        };
+      });
+      return { jobs, problems: [], notes: [] };
+    });
+
   const isList = display.options.presentation === "list";
-  const chosen = display.options.fields;
+  const wanted = display.options.fields;
   // The same array as long as it holds the same, so that the rows need not render again.
   const columns = useMemo(
     () =>
-      chosen === null
+      wanted === null
         ? fields.slice(1)
-        : chosen.flatMap((id) => fields.find((field) => field.id === id) ?? []),
-    [chosen, fields],
+        : wanted.flatMap((id) => fields.find((field) => field.id === id) ?? []),
+    [wanted, fields],
   );
   const isFiltered = options.filter.conditions.length > 0;
   const newEntry = adding && canEdit && (
@@ -221,6 +341,45 @@ export function EntryTable({
       onClose={() => setAdding(null)}
     />
   );
+  // An empty table has no cell that could take the rows of a spreadsheet.
+  const onPaste = useEffectEvent((event: ClipboardEvent) => {
+    const text = event.clipboardData?.getData("text/plain");
+    const focused = document.activeElement;
+    const isTaken =
+      focused && focused !== document.body && !focused.matches("a, button");
+    if (event.defaultPrevented || !text || isTaken) return;
+    event.preventDefault();
+    const lines = linesOf(shown.sections);
+    const cells = isList ? fields : [fields[0]!, ...columns];
+    changeCells({ lines, cells, top: 0, bottom: 0, left: 0, right: 0 }, text);
+  });
+  const takesRows =
+    shown.stand.count === 0 && !isFiltered && canEdit && isOwnOrder && !adding;
+  useEffect(() => {
+    if (!takesRows) return;
+    const listen = (event: ClipboardEvent) => onPaste(event);
+    document.addEventListener("paste", listen);
+    return () => document.removeEventListener("paste", listen);
+  }, [takesRows]);
+  const nothingFits = (
+    <EmptyState
+      title="Kein Eintrag passt zum Filter"
+      action={
+        <Button
+          onClick={() =>
+            display.onChange({
+              ...display.options,
+              conditions: NO_CONDITIONS,
+            })
+          }
+        >
+          Filter entfernen
+        </Button>
+      }
+    >
+      Ändere den Filter oder entferne ihn, um alle Einträge zu sehen.
+    </EmptyState>
+  );
   const inline = Boolean(newEntry) && !adding?.elsewhere;
   const isEmpty = shown.stand.count === 0 && !inline;
   return (
@@ -228,8 +387,15 @@ export function EntryTable({
       <section
         data-wide
         aria-label="Einträge"
-        className="flex min-w-0 flex-col gap-2"
+        aria-busy={isWriting}
+        className="flex min-w-0 flex-col gap-2 aria-busy:cursor-progress"
       >
+        <p role="status" className="sr-only">
+          {isWriting && "Wird gespeichert …"}
+        </p>
+        {report && (
+          <ReportBox report={report} onClose={() => setReport(null)} />
+        )}
         {shown.failed && (
           <div role="status" className="flex flex-wrap items-center gap-2">
             <Notice tone="error">
@@ -245,25 +411,7 @@ export function EntryTable({
           isQuiet={open !== null}
           focus={(id) => lines.current?.focus(id)}
         >
-          {isEmpty && isFiltered && (
-            <EmptyState
-              title="Kein Eintrag passt zum Filter"
-              action={
-                <Button
-                  onClick={() =>
-                    display.onChange({
-                      ...display.options,
-                      conditions: NO_CONDITIONS,
-                    })
-                  }
-                >
-                  Filter entfernen
-                </Button>
-              }
-            >
-              Ändere den Filter oder entferne ihn, um alle Einträge zu sehen.
-            </EmptyState>
-          )}
+          {isEmpty && isFiltered && isList && nothingFits}
           {isEmpty && !isFiltered && (
             <EmptyState
               title="Noch keine Einträge"
@@ -277,12 +425,13 @@ export function EntryTable({
             >
               Ein Eintrag ist eine Zeile dieser Tabelle, etwa ein Gerät oder ein
               Kunde.
+              {takesRows &&
+                " Zeilen aus einer Tabellenkalkulation kannst du hier direkt einfügen."}
             </EmptyState>
           )}
-          {!isEmpty && (
+          {(!isEmpty || (isFiltered && !isList)) && (
             <EntryLines
-              // Another list begins at its top.
-              key={`${isList ? "list" : "table"} ${data}`}
+              key={isList ? "list" : "table"}
               ref={lines}
               windows={windows}
               shown={shown}
@@ -294,14 +443,20 @@ export function EntryTable({
               onToggle={toggle}
               onOpen={setOpened}
               onAdd={addTo}
+              chosen={chosen}
+              onChange={changeChosen}
+              onEdit={changeCells}
+              onNote={(text) => setReport({ text })}
               footer={
-                inline
-                  ? newEntry
-                  : canEdit && (
-                      <Button look="quiet" icon="plus" onClick={add}>
-                        Eintrag
-                      </Button>
-                    )
+                isEmpty
+                  ? nothingFits
+                  : inline
+                    ? newEntry
+                    : canEdit && (
+                        <Button look="quiet" icon="plus" onClick={add}>
+                          Eintrag
+                        </Button>
+                      )
               }
             />
           )}

@@ -414,6 +414,11 @@ export const missingNotes = (
 
 const WIDTHS: Partial<Record<BaseFieldType, number>> = {
   ...FIELD_WIDTHS,
+  // A short name stays readable beside the signs for its description, sorting and filter.
+  number: 160,
+  date: 160,
+  checkbox: 160,
+  single_select: 160,
   long_text: 288,
   url: 224,
   email: 224,
