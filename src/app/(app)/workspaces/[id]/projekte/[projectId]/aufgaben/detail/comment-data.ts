@@ -81,18 +81,18 @@ export function commentItem(
 export async function commentPage(
   actor: Actor,
   taskId: string,
-  after: string | null,
+  start: { after: string | null; including?: boolean },
   until: string | null = null,
 ) {
   const rights = await getCommentRights(actor, taskId);
   if (!rights) return null;
-  const load = (from: string | null) =>
+  const load = (from: typeof start) =>
     listComments(actor, taskId, {
       descending: true,
       limit: COMMENT_PAGE,
-      after: from,
+      ...from,
     });
-  let page = await load(after);
+  let page = await load(start);
   if (page.status !== "ok") return null;
   const comments = page.items;
   const wanted =
@@ -100,7 +100,7 @@ export async function commentPage(
   // shortcut: everything newer than the comment is shown with it; load around it instead if
   // threads grow to hundreds of comments.
   while (wanted && page.next && !comments.some(({ id }) => id === until)) {
-    page = await load(page.next);
+    page = await load({ after: page.next });
     if (page.status !== "ok") return null;
     comments.push(...page.items);
   }

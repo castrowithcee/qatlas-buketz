@@ -44,6 +44,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   selectRevision.mockResolvedValue({ placeId: PLACE, source });
   openPage.mockResolvedValue(opened("{}"));
+  query.mockResolvedValue({ rows: [] });
 });
 
 describe("the content of a page", () => {
@@ -52,6 +53,19 @@ describe("the content of a page", () => {
     expect(openPage).toHaveBeenCalledExactlyOnceWith(source);
     expect(hideTargets).not.toHaveBeenCalled();
     expect(log).not.toHaveBeenCalled();
+  });
+
+  it("keeps no target in a personal area, although the actor sees it", async () => {
+    const page = { kind: "page", id: SEEN };
+    openPage.mockResolvedValue(opened("all", [page]));
+    selectTitles.mockResolvedValue([{ ...page, title: "S" }]);
+    query.mockResolvedValue({ rows: [{ id: SEEN }] });
+    hideTargets.mockResolvedValue(bytes("none"));
+    expect(await read()).toEqual({ content: "none", contentUnreadable: false });
+    expect(hideTargets).toHaveBeenCalledWith({
+      page: bytes("all"),
+      visible: [],
+    });
   });
 
   it("keeps the targets that the actor sees, bases as well", async () => {
@@ -69,7 +83,9 @@ describe("the content of a page", () => {
       // Deleted for good.
       { ...targets[1], title: null },
     ]);
-    query.mockResolvedValue({ rows: [{ id: SEEN }] });
+    query.mockImplementation(async (sql: string) => ({
+      rows: sql.includes("FROM base") ? [{ id: SEEN }] : [],
+    }));
     hideTargets.mockResolvedValue(bytes("some"));
     expect(await read()).toEqual({ content: "some", contentUnreadable: false });
     expect(selectTitles).toHaveBeenCalledWith({ query }, PLACE, targets);

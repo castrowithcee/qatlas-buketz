@@ -34,6 +34,7 @@ import {
   shownPage,
   usePageTrees,
 } from "./page-tree-store";
+import { RowPulled } from "./swipe-row";
 import { offerUndo } from "./undo";
 
 /** The page as it was shown when its menu was used. */
@@ -113,7 +114,9 @@ const placeOf = ({
   id,
   name,
 }: DropZone): (PagePlace & { name: string }) | null =>
-  kind === "project" || kind === "teamspace" ? { kind, id, name } : null;
+  kind === "project" || kind === "teamspace" || kind === "personal"
+    ? { kind, id, name }
+    : null;
 
 /** Without after to the end of the level. */
 const positionFields = (parents: string[], after?: string | null) => ({
@@ -433,14 +436,18 @@ export function PageCommands({
   );
 }
 
-/** Reading is enough for it. */
-function exportItems({
-  id,
-  hasChildren,
-}: {
-  id: string;
-  hasChildren: boolean;
-}) {
+/** Reading is enough for it. Pages of a personal area have no archive. */
+function exportItems(
+  {
+    id,
+    hasChildren,
+  }: {
+    id: string;
+    hasChildren: boolean;
+  },
+  place: PagePlace,
+) {
+  if (place.kind === "personal") return [];
   const archive = `/api/v1/pages/${id}/export/archive`;
   return [
     {
@@ -468,10 +475,12 @@ function exportItems({
  * it only holds the export.
  */
 export function PageMenu({
+  place,
   page,
   steps,
   parents,
 }: {
+  place: PagePlace;
   page: CommandPage & { hasChildren: boolean };
   /** Null without the right to edit. */
   steps: PageSteps | null;
@@ -481,6 +490,7 @@ export function PageMenu({
   const commands = useContext(Context);
   // A level may hold hundreds of rows, so the items come with the first click.
   const [used, setUsed] = useState(false);
+  const isPulled = useContext(RowPulled);
   const parent = parents.at(-1) ?? null;
   const way = parents.map(({ id }) => id);
   const editItems = (
@@ -554,7 +564,7 @@ export function PageMenu({
     commands && steps
       ? [
           ...editItems(commands, steps),
-          ...exportItems(page),
+          ...exportItems(page, place),
           {
             id: "remove",
             label: "Löschen",
@@ -564,7 +574,8 @@ export function PageMenu({
             run: () => commands.remove(page, parent),
           },
         ]
-      : exportItems(page);
+      : exportItems(page, place);
+  if (items.length === 0) return null;
   return (
     <span className="contents" onClickCapture={() => setUsed(true)}>
       <Menu
@@ -573,7 +584,7 @@ export function PageMenu({
         icon="actions"
         // In pixels: with large text it would take the room of the title.
         className="min-w-[32px]! shrink-0 px-0! pointer-coarse:min-w-[44px]!"
-        items={used ? items : []}
+        items={used || isPulled ? items : []}
         onSelect={(chosen) => items.find(({ id }) => id === chosen)!.run()}
       />
     </span>

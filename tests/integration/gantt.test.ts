@@ -1,11 +1,23 @@
-import { randomBytes, randomUUID } from "node:crypto";
+import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type {
+  LinkAnswer,
+  ScheduleAnswer,
+} from "@/app/(app)/workspaces/[id]/projekte/[projectId]/aufgaben/schedule-actions";
 import { SCHEDULE_MAX_TASKS } from "@/lib/tasks/schedule";
 import { createApiTokenValue } from "@/lib/tokens/token";
-import { baseUrl, psql, psqlConnection, psqlSession, waitFor } from "./stack";
+import { callByName } from "./forms";
+import {
+  baseUrl,
+  compose,
+  psql,
+  psqlConnection,
+  psqlSession,
+  waitFor,
+} from "./stack";
 
-// Moving tasks in time with those that wait for them, through the API. Everything is created and
-// removed with SQL.
+// Moving tasks in time with those that wait for them, through the API, and the chart that shows them.
+// Everything is created and removed with SQL.
 const run = randomBytes(4).toString("hex");
 const roles = {
   lead: { a: "editor", b: "editor", c: "editor", hidden: "editor" },
@@ -22,6 +34,7 @@ const byName = <T>(make: () => T) =>
   Object.fromEntries(names.map((n) => [n, make()])) as Record<Name, T>;
 const ids = byName(() => randomUUID());
 const tokens = byName(() => createApiTokenValue());
+const cookies = {} as Record<Name, string>;
 const ws = { own: randomUUID(), other: randomUUID() };
 const projects: Record<Project, string> = {
   a: randomUUID(),
@@ -150,10 +163,27 @@ const role = (key: string) =>
 const userList = names.map((n) => `'${ids[n]}'`).join(",");
 
 beforeAll(() => {
+  const secret = compose([
+    "exec",
+    "-T",
+    "app",
+    "printenv",
+    "BETTER_AUTH_SECRET",
+  ]).trim();
+  const sessions = names.map((n) => {
+    const token = randomBytes(24).toString("hex");
+    const signature = createHmac("sha256", secret)
+      .update(token)
+      .digest("base64");
+    cookies[n] =
+      `buketz.session_token=${encodeURIComponent(`${token}.${signature}`)}`;
+    return `('${randomUUID()}', now() + interval '1 hour', '${token}', now(), '${ids[n]}')`;
+  });
   const out = psqlSession(
     "postgres",
     `INSERT INTO app.auth_user (id, name, email, email_verified) VALUES
   ${names.map((n) => `('${ids[n]}', 'Konto ${n}', '${n}-gantt-${run}@buketz.test', true)`).join(",")};
+INSERT INTO app.auth_session (id, expires_at, token, updated_at, user_id) VALUES ${sessions.join(",")};
 INSERT INTO app.workspace (id, name) VALUES ('${ws.own}', 'Gantt 1 ${run}'), ('${ws.other}', 'Gantt 2 ${run}');
 INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES
   ${names
@@ -189,6 +219,162 @@ DELETE FROM app.workspace WHERE id IN ('${ws.own}', '${ws.other}');
 DELETE FROM app.auth_user WHERE id IN (${userList});`,
   );
   expect(out).not.toContain("ERROR");
+});
+
+/** The page of the app as the account sees it, with its session. */
+const page = (path: string, who: Name) =>
+  fetch(new URL(path, baseUrl), {
+    headers: { Cookie: cookies[who] },
+    redirect: "manual",
+  });
+/** Without the data of the scripts, which name also what is not rendered. */
+const rendered = (html: string) =>
+  html.replace(/<script[\s\S]*?<\/script>/g, "");
+const text = async (path: string, who: Name) => {
+  const response = await page(path, who);
+  expect(response.status, path).toBe(200);
+  return response.text();
+};
+
+describe("the chart of a page", () => {
+  const CHART = "?darstellung=gantt";
+  const path = (project: Project) =>
+    `/workspaces/${ws.own}/projekte/${projects[project]}${CHART}`;
+  const barOf = (task: { id: string }) => `data-gantt-bar="${task.id}"`;
+
+  it("shows only what the account sees, and the rest as a number", async () => {
+    const shown = await create("Sichtbar", 1, 3);
+    const secret = await create("Geheim", 4, 5, "hidden");
+    const away = await create("Anderswo", 4, 5, "b");
+    const last = await create("Danach", 2, 9);
+    await wait(last, shown, secret, away);
+
+    const html = await text(path("a"), "editor");
+    for (const task of [shown, last]) expect(html).toContain(barOf(task));
+    expect(html).toContain(`wartet auf „${shown.title}“`);
+    expect(html).toContain(
+      "2 Abhängigkeiten zu Aufgaben, die hier nicht gezeigt werden",
+    );
+    for (const task of [secret, away]) expect(html).not.toContain(task.title);
+    expect(html).not.toContain(secret.id);
+    expect(rendered(html)).toContain("data-drag-item");
+
+    // Who only reads sees no way to change anything.
+    const read = await text(path("a"), "reader");
+    expect(read).toContain(barOf(last));
+    expect(read).not.toContain(secret.id);
+    expect(read).not.toContain(secret.title);
+    for (const mark of ["data-drag-item", "Termin setzen", "Aktionen für"]) {
+      expect(rendered(read), mark).not.toContain(mark);
+    }
+    expect(await text(path("hidden"), "lead")).toContain(barOf(secret));
+    for (const [project, who] of [
+      ["hidden", "editor"],
+      ["b", "reader"],
+      ["a", "outsider"],
+      ["a", "stranger"],
+    ] as const) {
+      expect((await page(path(project), who)).status, who).toBe(404);
+    }
+  });
+
+  it("has the own tasks alone over all projects", async () => {
+    const own = await create("Meine", 1, 3, "b");
+    const other = await create("Fremde", 1, 3, "b");
+    psql(
+      "postgres",
+      `UPDATE app.task SET assignee_id = '${ids.editor}' WHERE id = '${own.id}'`,
+    );
+    const mine = `/workspaces/${ws.own}/aufgaben${CHART}`;
+    const html = await text(mine, "editor");
+    expect(html).toContain(barOf(own));
+    expect(html).not.toContain(other.id);
+    expect(await text(mine, "second")).not.toContain(own.id);
+    for (const who of ["outsider", "stranger"] as const) {
+      expect((await page(mine, who)).status, who).toBe(404);
+    }
+  });
+});
+
+describe("a saved view as a Gantt chart", () => {
+  const view = {
+    name: "Zeitplan",
+    presentation: "gantt",
+    options: { group: "status", rule: "overlap", skipWeekends: true },
+  };
+  const RULES = "&abhaengige=ueberschneidung&wochenenden=ohne";
+  type View = { id: string; version: number; options: object };
+
+  for (const [place, path, order] of [
+    ["a project", `/api/v1/projects/${projects.a}/views`, ""],
+    [
+      "the own tasks",
+      `/api/v1/workspaces/${ws.own}/my-task-views`,
+      "&sortierung=deadline",
+    ],
+  ] as const) {
+    it(`keeps for ${place} what moving a task does`, async () => {
+      const created = await ok<View>(
+        await request("POST", path, "editor", view),
+        201,
+      );
+      expect(created.options).toMatchObject(view.options);
+      const one = `${path}/${created.id}`;
+      const found = await ok<object>(await request("GET", one, "editor"));
+      expect(found).toMatchObject({
+        presentation: "gantt",
+        options: view.options,
+        resolved: {
+          query: `?darstellung=gantt&gruppe=status${order}${RULES}`,
+          options: view.options,
+          ignored: [],
+        },
+      });
+      // One from before knows none of it, and can be made one.
+      const plain = await ok<View>(
+        await request("POST", path, "editor", {
+          name: "Früher",
+          presentation: "list",
+          options: {},
+        }),
+        201,
+      );
+      expect(plain.options).not.toHaveProperty("rule");
+      const changed = await ok<View>(
+        await request("PATCH", `${path}/${plain.id}`, "editor", {
+          version: plain.version,
+          presentation: "gantt",
+          options: { rule: "gap" },
+        }),
+      );
+      expect(changed.options).toMatchObject({ rule: "gap" });
+      await refusal(
+        await request("PATCH", one, "editor", {
+          version: created.version,
+          options: { rule: "always" },
+        }),
+        400,
+        "invalid_request",
+      );
+      // Personal: for others in the same place it does not exist.
+      for (const who of ["second", "outsider", "stranger"] as const) {
+        await refusal(await request("GET", one, who), 404, "not_found");
+      }
+    });
+  }
+
+  it("does not exist for the project overview", async () => {
+    const path = `/api/v1/workspaces/${ws.own}/project-views`;
+    const table = { name: "Tabelle", presentation: "table", options: {} };
+    for (const refused of [
+      { ...table, presentation: "gantt" },
+      { ...table, options: { rule: "gap" } },
+      { ...table, options: { skipWeekends: true } },
+    ]) {
+      const response = await request("POST", path, "editor", refused);
+      await refusal(response, 400, "invalid_request");
+    }
+  });
 });
 
 describe("the rules", () => {
@@ -488,6 +674,237 @@ describe("taking it back", () => {
       setRole("project_editor");
     }
     expect(stored(...tasks)).toEqual(before);
+  });
+});
+
+describe("moving and connecting in the app", () => {
+  /** Calls an action of the chart as its page does. */
+  async function call<Answer>(
+    action: string,
+    task: { id: string },
+    fields: Record<string, string>,
+    who: Name = "editor",
+    project: Project = "a",
+  ): Promise<Answer> {
+    const text = await callByName(
+      action,
+      `/workspaces/${ws.own}/projekte/${projects[project]}?darstellung=gantt`,
+      cookies[who],
+      Object.entries({
+        workspaceId: ws.own,
+        projectId: projects[project],
+        taskId: task.id,
+        ...fields,
+      }),
+    );
+    const answer = text
+      .split("\n")
+      .map(
+        (row) =>
+          /^[0-9a-f]+:(\{"status":"(?:moved|refused|changed)".*\})$/.exec(
+            row,
+          )?.[1],
+      )
+      .find((row) => row !== undefined);
+    expect(answer, text).toBeDefined();
+    return JSON.parse(answer!) as Answer;
+  }
+  const send = (task: { id: string }, change: object | string, who?: Name) =>
+    call<ScheduleAnswer>(
+      "rescheduleAction",
+      task,
+      { change: typeof change === "string" ? change : JSON.stringify(change) },
+      who,
+    );
+  const undoOf = (answer: ScheduleAnswer) => {
+    expect(answer.status, answer.message).toBe("moved");
+    return (answer as { undo: string }).undo;
+  };
+  const change = { version: 1, ...dates(3, 5), rule: "overlap" };
+  const pair = (name: string) =>
+    Promise.all([
+      create(name, 1, 3),
+      create(`${name} zwei`, 4, 5, "b"),
+      create(`${name} drei`, 6, 7),
+    ]).then((tasks) => chain(...tasks));
+
+  it("follows the rule it is told, says what came of it and takes it back", async () => {
+    const tasks = await pair("Balken");
+    const answer = await send(tasks[0]!, change);
+    expect(answer).toMatchObject({
+      status: "moved",
+      version: 2,
+      message: `„${tasks[0]!.title}“: 3. Jan. 2041 bis 5. Jan. 2041. 2 abhängige Aufgaben mitgezogen.`,
+    });
+    expect(stored(...tasks)).toEqual([
+      state(3, 5, 2),
+      state(6, 7, 2),
+      state(8, 9, 2),
+    ]);
+    const back = await send(tasks[0]!, undoOf(answer));
+    expect(back).toMatchObject({ status: "moved", undo: null });
+    expect(back.message).toContain("wieder 1. Jan. 2041 bis 3. Jan. 2041");
+    expect(stored(...tasks)).toEqual([
+      state(1, 3, 3),
+      state(4, 5, 3),
+      state(6, 7, 3),
+    ]);
+    // Another view, another rule: here nothing follows, and the conflict is said.
+    const alone = await send(tasks[0]!, {
+      ...change,
+      version: 3,
+      rule: "none",
+    });
+    expect(alone.message).toContain("1 Konflikt bleibt.");
+    expect(stored(tasks[1]!)).toEqual([state(4, 5, 3)]);
+    // The 4th of 2041 is a Friday.
+    const free = await create("Wochenende", 1, 4);
+    await send(free, { version: 1, deadline: on(5), skipWeekends: true });
+    expect(stored(free)).toEqual([state(1, 7, 2)]);
+  });
+
+  it("overwrites nothing that somebody else changed", async () => {
+    const tasks = await pair("Zugleich");
+    const answer = await send(tasks[0]!, change);
+    await ok(
+      await request("PATCH", `/api/v1/tasks/${tasks[2]!.id}`, "second", {
+        version: 2,
+        deadline: on(30),
+      }),
+    );
+    const before = stored(...tasks);
+    const back = await send(tasks[0]!, undoOf(answer));
+    expect(back.status).toBe("refused");
+    expect(back.message).toContain("seitdem geändert");
+    const late = await send(tasks[0]!, change);
+    expect(late).toMatchObject({
+      status: "refused",
+      current: { version: 2, ...dates(3, 5) },
+    });
+    expect(late.message).toContain("inzwischen geändert");
+    expect(stored(...tasks)).toEqual(before);
+  });
+
+  it("only counts what stays, and names no hidden task", async () => {
+    const first = await create("Anfang", 1, 3);
+    const secret = await create("Verborgen", 4, 5, "hidden");
+    const fixed = await create("Fest", 4, 5, "c");
+    await wait(secret, first);
+    await wait(fixed, first);
+    const answer = await send(first, { ...change, rule: "gap" });
+    expect(answer.message).toContain(
+      "1 abhängige Aufgabe bleibt stehen, weil du sie nicht bearbeiten darfst.",
+    );
+    expect(answer.message).toContain(
+      "1 abhängige Aufgabe ohne Zugriff bleibt stehen.",
+    );
+    expect(JSON.stringify(answer)).not.toContain(secret.title);
+    expect(JSON.stringify(answer)).not.toContain(secret.id);
+    expect(stored(secret, fixed)).toEqual([state(4, 5, 1), state(4, 5, 1)]);
+  });
+
+  it("refuses everybody who may not edit, and what is no change", async () => {
+    const tasks = await pair("Verboten");
+    const undo = undoOf(await send(tasks[0]!, change));
+    const before = stored(...tasks);
+    const next = { ...change, version: 2, ...dates(8, 9) };
+    for (const [who, reason] of [
+      ["reader", "fehlt die Berechtigung"],
+      ["outsider", "gibt es hier nicht mehr"],
+      ["stranger", "gibt es hier nicht mehr"],
+    ] as const) {
+      for (const sent of [next, undo]) {
+        const answer = await send(tasks[0]!, sent, who);
+        expect(answer.status, who).toBe("refused");
+        expect(answer.message, who).toContain(reason);
+      }
+    }
+    // With the same rights, but it was not the own change.
+    expect((await send(tasks[0]!, undo, "second")).status).toBe("refused");
+    for (const wrong of [
+      "x",
+      "{}",
+      { version: 2 },
+      { version: 2, ...dates(9, 8) },
+      { version: 2, ...dates(1, 2), rule: "always" },
+      dates(1, 2),
+    ]) {
+      const answer = await send(tasks[0]!, wrong);
+      expect(answer.status, JSON.stringify(wrong)).toBe("refused");
+    }
+    expect(stored(...tasks)).toEqual(before);
+    expect((await send(tasks[0]!, next, "second")).status).toBe("moved");
+  });
+
+  it("connects what the account may, over projects, without a circle", async () => {
+    const first = await create("Zuerst", 1, 3);
+    const next = await create("Danach", 4, 5, "b");
+    const secret = await create("Fremd", 4, 5, "hidden");
+    const link = (
+      task: Task,
+      blocker: Task,
+      intent: "add" | "remove" = "add",
+      who?: Name,
+      project?: Project,
+    ) =>
+      call<LinkAnswer>(
+        "linkTasksAction",
+        task,
+        { blockerId: blocker.id, intent },
+        who,
+        project,
+      );
+    const linked = () =>
+      psql(
+        "postgres",
+        `SELECT count(*) FROM app.task_dependency
+          WHERE task_id IN ('${first.id}', '${next.id}', '${secret.id}')`,
+      );
+    for (const [who, reason] of [
+      ["reader", "fehlt die Berechtigung"],
+      ["outsider", "gibt es hier nicht mehr"],
+      ["stranger", "gibt es hier nicht mehr"],
+    ] as const) {
+      const answer = await link(first, next, "add", who);
+      expect(answer.status, who).toBe("refused");
+      expect(answer.message, who).toContain(reason);
+    }
+    const hidden = await link(first, secret);
+    expect(hidden.status).toBe("refused");
+    expect(hidden.message).not.toContain(secret.title);
+    expect(linked()).toBe("0");
+
+    expect(await link(next, first, "add", "editor", "b")).toEqual({
+      status: "changed",
+      message: `„${next.title}“ wartet jetzt auf „${first.title}“.`,
+    });
+    // Who comes second did not do it, and is not offered to take it back.
+    const again = await link(next, first, "add", "second", "b");
+    expect(again.status).toBe("refused");
+    expect(again.message).toContain("wartet schon");
+    const circle = await link(first, next);
+    expect(circle.status).toBe("refused");
+    expect(circle.message).toContain("Kreis");
+    expect(linked()).toBe("1");
+    expect(await link(next, first, "remove", "editor", "b")).toMatchObject({
+      status: "changed",
+    });
+    expect(linked()).toBe("0");
+    const gone = await link(next, first, "remove", "editor", "b");
+    expect(gone.status).toBe("refused");
+  });
+
+  it("offers it on the page only to who may edit", async () => {
+    // Ten years earlier: a bar beyond the end of the chart has no end to take.
+    const task = await create("Griffe", -3650, -3648);
+    const path = `/workspaces/${ws.own}/projekte/${projects.a}?darstellung=gantt&gruppe=keine&sortierung=deadline`;
+    const part = 'data-gantt-part="link"';
+    expect(rendered(await text(path, "editor"))).toContain(part);
+    const read = rendered(await text(path, "reader"));
+    expect(read).toContain(`data-gantt-bar="${task.id}"`);
+    for (const mark of ["data-gantt-part", "Shift+ArrowLeft"]) {
+      expect(read, mark).not.toContain(mark);
+    }
   });
 });
 

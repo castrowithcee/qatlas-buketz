@@ -61,7 +61,13 @@ export async function beginBaseUpload(
     const [storageKey] = await registerContents(
       client,
       actor,
-      { workspaceId, projectId: null, teamspaceId: null, baseId },
+      {
+        workspaceId,
+        projectId: null,
+        teamspaceId: null,
+        personalId: null,
+        baseId,
+      },
       1,
     );
     return {

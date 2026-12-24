@@ -40,6 +40,7 @@ export function PageHeader({
           <Link
             href={back.href}
             aria-label={back.label}
+            data-edge-back
             className="text-muted rounded-control -ml-3 flex size-[44px] shrink-0 items-center justify-center md:hidden"
           >
             <Icon name="back" className="size-5" />

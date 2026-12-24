@@ -12,8 +12,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export type RecordedChange = {
   workspaceId: string;
   /**
-   * The place whose members see the entry, a project, a teamspace or a base; null shows it to every
-   * member of the workspace.
+   * The place whose members see the entry, a project, a teamspace, a base or a personal area;
+   * null shows it to every member of the workspace.
    */
   projectId: string | null;
   objectType: string;
@@ -198,6 +198,8 @@ export type Change = {
   teamspaceId?: string;
   /** Only on entries that belong to a base. */
   baseId?: string;
+  /** Only on entries that belong to a personal area. */
+  personalId?: string;
   kind: "upsert" | "delete" | "access_lost" | "access_gained";
   version: number | null;
 };
@@ -232,10 +234,11 @@ export function listChanges(
       member: boolean;
       last: string;
       removed: string;
-      entries: (Omit<Change, "teamspaceId" | "baseId"> & {
+      entries: (Omit<Change, "teamspaceId" | "baseId" | "personalId"> & {
         seq: number;
         teamspaceId: string | null;
         baseId: string | null;
+        personalId: string | null;
       })[];
     }>(
       `SELECT app.is_workspace_member($1) AS member,
@@ -246,13 +249,14 @@ export function listChanges(
                               CASE WHEN k.place = 'project' THEN c.project_id END AS "projectId",
                               CASE WHEN k.place = 'teamspace' THEN c.project_id END AS "teamspaceId",
                               CASE WHEN k.place = 'base' THEN c.project_id END AS "baseId",
+                              CASE WHEN k.place = 'personal' THEN c.project_id END AS "personalId",
                               c.kind, c.version
                          FROM (SELECT * FROM change
                                 WHERE workspace_id = $1 AND seq > $2::bigint
                                 ORDER BY seq
                                 LIMIT $3) c
                         CROSS JOIN LATERAL (
-                          SELECT CASE WHEN c.object_type IN ('teamspace', 'base') THEN c.object_type
+                          SELECT CASE WHEN c.object_type IN ('teamspace', 'base', 'personal') THEN c.object_type
                                       ELSE COALESCE((SELECT p.kind FROM place p WHERE p.id = c.project_id),
                                                     'project') END AS place) k
                       ) e) AS entries`,
@@ -279,10 +283,11 @@ export function listChanges(
     const hasMore = entries.length > input.limit;
     return {
       status: "ok" as const,
-      items: page.map(({ teamspaceId, baseId, ...change }) => ({
+      items: page.map(({ teamspaceId, baseId, personalId, ...change }) => ({
         ...change,
         ...(teamspaceId !== null && { teamspaceId }),
         ...(baseId !== null && { baseId }),
+        ...(personalId !== null && { personalId }),
       })),
       seq: member && !hasMore ? last : page.at(-1)!.seq,
       hasMore,

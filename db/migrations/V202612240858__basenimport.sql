@@ -171,18 +171,18 @@ CREATE INDEX base_import_origin_entry_id_idx ON app.base_import_origin (entry_id
 ALTER TABLE app.file_upload
   ADD COLUMN base_id uuid,
   DROP CONSTRAINT file_upload_place_check,
-  ADD CONSTRAINT file_upload_place_check CHECK (num_nonnulls(project_id, teamspace_id, base_id) = 1),
+  ADD CONSTRAINT file_upload_place_check CHECK (num_nonnulls(project_id, teamspace_id, personal_id, base_id) = 1),
   ADD FOREIGN KEY (base_id, workspace_id) REFERENCES app.base (id, workspace_id) ON DELETE CASCADE;
 CREATE INDEX file_upload_base_id_idx ON app.file_upload (base_id) WHERE base_id IS NOT NULL;
 ALTER POLICY file_upload_insert ON app.file_upload
   WITH CHECK (
-    app.has_place_permission(COALESCE(project_id, teamspace_id, base_id), 'project.edit')
+    app.has_place_permission(COALESCE(project_id, teamspace_id, personal_id, base_id), 'project.edit')
     AND created_by = app.acting_account()
     AND created_by_token IS NOT DISTINCT FROM app.acting_token()
     AND (file_id IS NULL OR EXISTS (
       SELECT 1 FROM app.file f
        WHERE f.id = file_upload.file_id
-         AND app.has_place_permission(COALESCE(f.project_id, f.teamspace_id), 'project.edit')))
+         AND app.has_place_permission(COALESCE(f.project_id, f.teamspace_id, f.personal_id), 'project.edit')))
   );
 
 -- As before, and the contents of an import into a base on top. No version of a file ever takes those.

@@ -65,12 +65,15 @@ export async function prepareFilePage(
   const file = await getFile(actor, fileId, [
     "projectId",
     "teamspaceId",
+    "personalId",
     "size",
   ]);
   if (!file) return { status: "not_found" };
   const place: PagePlace = file.projectId
     ? { kind: "project", id: file.projectId }
-    : { kind: "teamspace", id: file.teamspaceId! };
+    : file.teamspaceId
+      ? { kind: "teamspace", id: file.teamspaceId }
+      : { kind: "personal", id: file.personalId! };
   const download = await getDownload(actor, fileId);
   if (download.status !== "ok") return download;
   const { name } = download.file;

@@ -5,14 +5,26 @@ import {
   startTransition,
   useActionState,
   useContext,
+  useEffect,
   useRef,
   useState,
   type ReactNode,
 } from "react";
 import { Notice } from "@/app/_ui/form";
+import { offerUndo } from "@/app/_ui/undo";
 import { setStatusAction, type StatusState } from "./actions";
 import { focusMoved } from "./arrange";
+import { NO_ANSWER } from "./detail/use-send";
 import { FillSheet } from "./fill-sheet";
+
+type Undo = {
+  /** What was done. */
+  text: string;
+  title: string;
+  /** The status before. */
+  before: string;
+};
+type AskedBack = Undo & { projectId: string; taskId: string; status: string };
 
 type StatusChange = {
   state: StatusState;
@@ -23,6 +35,7 @@ type StatusChange = {
   projectOf: (taskId: string) => string;
   /** Null when the tasks are of several projects. */
   projectId: string | null;
+  offerBack: (asked: AskedBack | null) => void;
   /** Keeps where the focus is, to return there from a sheet. */
   remember: () => void;
 };
@@ -35,17 +48,29 @@ export function useStatusChange(): StatusChange {
   return value;
 }
 
-/** Sends a status without a form. */
+function statusForm(fields: {
+  projectId: string;
+  taskId: string;
+  version: number;
+  status: string;
+}) {
+  const form = new FormData();
+  for (const [name, value] of Object.entries(fields)) {
+    form.set(name, String(value));
+  }
+  return form;
+}
+
+/** Sends a status without a form. With `undo` it can be taken back, once it is set. */
 export function useSetStatus() {
-  const { action, projectOf, remember } = useStatusChange();
-  return (taskId: string, version: number, status: string) => {
-    const form = new FormData();
-    form.set("projectId", projectOf(taskId));
-    form.set("taskId", taskId);
-    form.set("version", String(version));
-    form.set("status", status);
+  const { action, projectOf, remember, offerBack } = useStatusChange();
+  return (taskId: string, version: number, status: string, undo?: Undo) => {
+    const projectId = projectOf(taskId);
     remember();
-    startTransition(() => action(form));
+    offerBack(undo ? { ...undo, projectId, taskId, status } : null);
+    startTransition(() =>
+      action(statusForm({ projectId, taskId, version, status })),
+    );
   };
 }
 
@@ -71,6 +96,32 @@ export function StatusChangeProvider({
   const remember = () => {
     opener.current = document.activeElement as HTMLElement;
   };
+  const back = useRef<AskedBack>(null);
+  useEffect(() => {
+    const asked = back.current;
+    if (asked?.taskId !== state?.taskId || asked?.status !== state?.status) {
+      return;
+    }
+    back.current = null;
+    if (!asked || state?.version === undefined) return;
+    const { projectId, taskId, title, text, before } = asked;
+    const { version } = state;
+    offerUndo({
+      text,
+      undo: async () => {
+        const answer = await setStatusAction(
+          null,
+          statusForm({ projectId, taskId, version, status: before }),
+        );
+        return answer?.ok
+          ? {
+              ok: true,
+              message: `„${title}“ hat wieder den Status von vorher.`,
+            }
+          : { ok: false, message: answer?.message ?? NO_ANSWER };
+      },
+    });
+  }, [state]);
   const done = state !== null && closed?.state === state;
   const fill = done ? undefined : state?.fill;
   function close(notice?: string) {
@@ -94,6 +145,9 @@ export function StatusChangeProvider({
         projectId: shared,
         projectOf,
         remember,
+        offerBack: (asked) => {
+          back.current = asked;
+        },
       }}
     >
       {done

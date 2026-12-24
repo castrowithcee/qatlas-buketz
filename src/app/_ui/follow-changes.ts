@@ -23,6 +23,7 @@ export type Change = {
   id: string;
   projectId: string | null;
   teamspaceId?: string;
+  personalId?: string;
   baseId?: string;
   kind: string;
 };
@@ -35,8 +36,8 @@ const ELSEWHERE = new Set([
   "project_list_view",
 ]);
 
-const placeOf = ({ projectId, teamspaceId, baseId }: Change) =>
-  projectId ?? teamspaceId ?? baseId ?? null;
+const placeOf = ({ projectId, teamspaceId, baseId, personalId }: Change) =>
+  projectId ?? teamspaceId ?? baseId ?? personalId ?? null;
 
 /** What the pages of a project or teamspace show. */
 export const shownIn = (placeId: string) => (change: Change) => {

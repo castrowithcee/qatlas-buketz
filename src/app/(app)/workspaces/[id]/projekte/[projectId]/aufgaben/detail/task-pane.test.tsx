@@ -77,6 +77,11 @@ describe("TaskPane", () => {
         ["(__SLOT__)", "(.)aufgaben", one],
         ["aufgaben", "neu"],
       ],
+      // From its own history, which was opened by its address.
+      [
+        ["(__SLOT__)", "(.)aufgaben", one],
+        ["aufgaben", one, "verlauf"],
+      ],
     ]) {
       show(task!, children!);
       expect(screen.queryByRole("dialog")).toBeNull();

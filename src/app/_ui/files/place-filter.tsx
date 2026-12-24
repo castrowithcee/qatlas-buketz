@@ -42,7 +42,7 @@ export function PlaceFilter({
       searchable
       className={ids.length > 0 ? "bg-active" : ""}
       items={[
-        ...(["project", "teamspace"] as const).flatMap((wanted) =>
+        ...PLACE_GROUPS.flatMap(([wanted, group]) =>
           places
             .filter(({ kind }) => kind === wanted)
             .map(({ id, name }) => ({
@@ -51,7 +51,7 @@ export function PlaceFilter({
               checked: ids.includes(id),
               toggle: true,
               keep: true,
-              group: PLACE_GROUPS[wanted],
+              group,
             })),
         ),
         ...(ids.length > 0

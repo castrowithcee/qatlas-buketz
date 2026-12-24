@@ -10,7 +10,7 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
-import type { PlaceKind } from "@/lib/permissions";
+import type { PlaceKind, TeamPlaceKind } from "@/lib/permissions";
 import { normalizeLinks, PROJECT_LINKS_MAX } from "@/lib/projects/details";
 import { Button } from "./button";
 import { controlClass } from "./choice";
@@ -25,7 +25,7 @@ import { SaveBar, SaveMark } from "./save-state";
 import { outcomeOf, projectKey, useSave } from "./use-save";
 
 /** The place whose settings are shown, for every component here. */
-type Place = { kind: PlaceKind; id: string };
+type Place = { kind: TeamPlaceKind; id: string };
 export type SettingPlace = {
   accountId: string;
   place: Place;
@@ -38,7 +38,13 @@ type One = SettingPlace & {
 };
 
 /** The hidden inputs that name the place to its actions. */
-export const placeInputs = ({ kind, id }: Place): Record<string, string> => ({
+export const placeInputs = ({
+  kind,
+  id,
+}: {
+  kind: PlaceKind;
+  id: string;
+}): Record<string, string> => ({
   [`${kind}Id`]: id,
 });
 

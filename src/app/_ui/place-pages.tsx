@@ -7,10 +7,10 @@ import { encodeCursor } from "@/lib/api/query";
 import type { Actor } from "@/lib/auth/actor";
 import { maxFileBytes } from "@/lib/files/upload";
 import {
+  historyPath,
   newPagePath,
   pageImportPath,
   pagePath,
-  pageVersionsPath,
   placePagesPath,
   placeTrashPath,
 } from "@/lib/auth/routes";
@@ -27,6 +27,7 @@ import { buttonClass } from "./button";
 import { DeletedPage } from "./deleted-page";
 import { EditablePage } from "./editable-page";
 import { EmptyState } from "./empty-state";
+import { HistoryLink } from "./history/history-link";
 import { Icon } from "./icons";
 import { LastChange } from "./last-change";
 import { LinkSection } from "./link-section";
@@ -43,8 +44,8 @@ import {
   type TreePage,
 } from "./page-tree-part";
 
-// The page views of projects and teamspaces. The calling page has checked the place and that it
-// belongs to the workspace of the address.
+// The page views of projects, teamspaces and personal areas. The calling page has checked the place
+// and that it belongs to the workspace of the address.
 
 type Where = {
   actor: Actor;
@@ -85,8 +86,10 @@ export async function PlacePages({
   place,
   title,
   empty,
+  showTitle = false,
 }: Where & {
   title: string;
+  showTitle?: boolean;
   empty: { title: string; hint: string };
 }) {
   const [creation, top] = await Promise.all([
@@ -98,9 +101,11 @@ export async function PlacePages({
   const link = `${buttonClass("quiet")} text-sm`;
   const furtherLinks = canCreate && (
     <>
-      <Link href={pageImportPath(workspaceId, place)} className={link}>
-        Seiten importieren
-      </Link>
+      {place.kind !== "personal" && (
+        <Link href={pageImportPath(workspaceId, place)} className={link}>
+          Seiten importieren
+        </Link>
+      )}
       <Link href={placeTrashPath(place.id)} className={link}>
         Papierkorb
       </Link>
@@ -116,7 +121,9 @@ export async function PlacePages({
       canEdit={canCreate}
     >
       <section data-wide>
-        <h2 className="sr-only">{title}</h2>
+        <h2 className={showTitle ? "mb-1 text-sm font-[650]" : "sr-only"}>
+          {title}
+        </h2>
         {top.items.length === 0 ? (
           <EmptyState
             title={empty.title}
@@ -204,6 +211,7 @@ export function PageHead({
         <Link
           href={above.href}
           aria-label={`Zurück zu ${above.name}`}
+          data-edge-back
           className="text-muted rounded-control flex size-[44px] shrink-0 items-center justify-center md:hidden"
         >
           <Icon name="back" className="size-5" />
@@ -277,6 +285,7 @@ export async function PlacePage({
         canEdit={canEdit}
         menu={
           <PageMenu
+            place={place}
             page={{
               id: page.id,
               title: page.title,
@@ -290,14 +299,9 @@ export async function PlacePage({
         // The time is only there for who may see the history.
         action={
           page.lastChange.at !== null && (
-            <Link
-              href={pageVersionsPath(workspaceId, place, page.id)}
-              title="Versionen"
-              className={buttonClass("quiet", "compact")}
-            >
-              <Icon name="history" />
-              <span className="max-md:sr-only">Versionen</span>
-            </Link>
+            <HistoryLink
+              href={historyPath(pagePath(workspaceId, place, page.id))}
+            />
           )
         }
       />

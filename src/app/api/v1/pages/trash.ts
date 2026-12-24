@@ -15,7 +15,7 @@ import {
 import type { ApiContext } from "@/lib/api/route";
 import { listTrashedPages, type PagePlace } from "@/lib/pages";
 
-/** The trash of the pages of a project or teamspace. */
+/** The trash of the pages of a project, teamspace or personal area. */
 export async function listPlaceTrash(
   { request, auth }: ApiContext,
   place: PagePlace,

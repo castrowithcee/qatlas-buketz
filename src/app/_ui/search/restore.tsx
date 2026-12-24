@@ -16,9 +16,12 @@ import { Notice } from "../form";
 import { Menu, type MenuItem } from "../menu";
 import type { ShownFiles } from "../moving-files";
 import { MovingFiles } from "../moving-files-note";
-import { NewReaders } from "../new-readers";
+import { LosingReaders, NewReaders } from "../new-readers";
 import { reloadPlace } from "../page-tree-store";
+import { placeLabel } from "../place-names";
 import { Sheet } from "../sheet";
+import { RowSwipe } from "../swipe-row";
+import { offerUndo } from "../undo";
 import { TRASH_KINDS } from "./address";
 import type { ShownHit } from "./hit";
 
@@ -42,6 +45,8 @@ export type RestorePreview = {
   below: number;
   newReaders: Parameters<typeof NewReaders>[0]["readers"];
   releasesAssignee: boolean;
+  /** Only of pages. */
+  losingReaders?: Parameters<typeof LosingReaders>[0]["readers"];
   /** Only of pages that go to another place. */
   files?: ShownFiles;
   /** Whether somebody who saw it before does not see the target. Only of files. */
@@ -62,7 +67,13 @@ export type RestoreRefusal = {
 export type TrashActions = {
   restore: (
     input: Restoration,
-  ) => Promise<{ status: "restored" } | RestorePreview | RestoreRefusal>;
+  ) => Promise<
+    { status: "restored"; version: number } | RestorePreview | RestoreRefusal
+  >;
+  /** Puts back into the trash what `restore` took out, with the version it had then. */
+  takeBack: (
+    input: Pick<Restoration, "kind" | "id" | "version">,
+  ) => Promise<{ ok: boolean; message: string }>;
   preview: (input: Restoration) => Promise<RestorePreview | RestoreRefusal>;
   /** Null when they cannot be read. */
   targets: (workspaceId: string) => Promise<RestoreTarget[] | null>;
@@ -76,7 +87,11 @@ const NO_ANSWER: RestoreRefusal = {
 
 const LINK =
   "min-h-target text-accent inline-flex items-center font-[550] underline";
-const GROUPS = { project: "Projekte", teamspace: "Teamspaces" };
+const GROUPS = {
+  project: "Projekte",
+  teamspace: "Teamspaces",
+  personal: "Persönliche Bereiche",
+};
 
 const restorationOf = (hit: ShownHit): Restoration => ({
   kind: hit.kind,
@@ -124,10 +139,11 @@ function TargetMenu({
               group: GROUPS[kind],
               label: former.has(id) ? (
                 <>
-                  {name} <span className="text-muted">(bisher)</span>
+                  {placeLabel(kind, name)}{" "}
+                  <span className="text-muted">(bisher)</span>
                 </>
               ) : (
-                name
+                placeLabel(kind, name)
               ),
             }));
   const name = `An anderem Ort wiederherstellen: ${hit.title}`;
@@ -239,6 +255,9 @@ function RestoreSheet({
                 : `, mit ${shown.below} ${words[shown.below === 1 ? 0 : 1]}.`}
             </p>
             <NewReaders readers={shown.newReaders} />
+            {shown.losingReaders && (
+              <LosingReaders readers={shown.losingReaders} />
+            )}
             {shown.losesAccess && (
               <p>
                 Wer den bisherigen Ort sieht, aber den neuen nicht, sieht sie
@@ -331,6 +350,7 @@ export function useRestore(
     hit: ShownHit,
     target?: RestoreTarget,
     confirmed?: Pick<Restoration, "seen" | "copyLeft">,
+    canUndo = false,
   ) {
     if (sending.current) return null;
     sending.current = true;
@@ -355,6 +375,18 @@ export function useRestore(
       }
       drop(hit);
       setDone({ hit, place, href });
+      if (canUndo) {
+        const { version } = answer;
+        const { kind, id, title } = hit;
+        offerUndo({
+          text: `„${title}“ ist wiederhergestellt.`,
+          undo: async () => {
+            const back = await actions.takeBack({ kind, id, version });
+            if (back.ok && kind === "page") reloadPlace(place.id);
+            return back;
+          },
+        });
+      }
       return null;
     }
     if (answer.status === "preview") return answer;
@@ -393,6 +425,15 @@ export function useRestore(
             load={actions.targets}
             onChoose={(target) => setChosen({ hit, target })}
           />
+          {look === "row" && (
+            <RowSwipe
+              right={{
+                icon: "restore",
+                label: "Wiederherstellen",
+                run: () => void send(hit, undefined, undefined, true),
+              }}
+            />
+          )}
         </>
       );
     },

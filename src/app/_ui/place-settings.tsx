@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import type { Actor } from "@/lib/auth/actor";
 import { placeSettingsPath } from "@/lib/auth/routes";
-import { hasPlacePermission, type PlaceKind } from "@/lib/permissions";
+import { hasPlacePermission, type TeamPlaceKind } from "@/lib/permissions";
 import { TabNav } from "./tab-nav";
 
 type PlaceSetting = {
@@ -9,7 +9,7 @@ type PlaceSetting = {
   /** What follows the address of the settings. The first one is that address itself. */
   page: string;
   /** Missing: every kind of place has it. */
-  only?: readonly PlaceKind[];
+  only?: readonly TeamPlaceKind[];
   /** Missing: whoever sees the place sees it, and its page shows what may be changed. */
   needs?: "edit" | "manage";
 };
@@ -50,7 +50,7 @@ export async function PlaceSettings({
 }: {
   actor: Actor;
   workspaceId: string;
-  place: { kind: PlaceKind; id: string };
+  place: { kind: TeamPlaceKind; id: string };
   children: ReactNode;
 }) {
   const [edit, manage] = await Promise.all([

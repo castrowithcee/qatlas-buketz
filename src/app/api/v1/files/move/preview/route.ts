@@ -1,4 +1,5 @@
 import { parseMove, throwMoveRefusal } from "@/app/api/v1/files/move/request";
+import { readerAnswer } from "@/app/api/v1/pages/place";
 import { apiRoute } from "@/lib/api/route";
 import { previewFileMove } from "@/lib/files";
 
@@ -14,10 +15,7 @@ export const POST = apiRoute(
     return Response.json({
       files,
       folders,
-      newReaders: newReaders.map(({ roleName, ...reader }) => ({
-        ...reader,
-        role: roleName,
-      })),
+      newReaders: newReaders.map(readerAnswer),
       losesAccess,
       usages,
     });

@@ -47,6 +47,20 @@ export const linkEntriesSql = (kind: string, id: string) =>
    SELECT 'incoming', origin, source_kind, source_id FROM link_end
     WHERE target_kind = ${kind} AND target_id = ${id}`;
 
+/** The other end is a page in a personal area, which is no part of an export of the workspace. */
+const PRIVATE_END = `e.kind = 'page' AND EXISTS (
+  SELECT 1 FROM page x JOIN personal pe ON pe.id = x.place_id WHERE x.id = e.id)`;
+
+/** As linkEntriesSql, without the ends in personal areas, not even those that the actor sees. */
+export const exportedLinksSql = (kind: string, id: string) =>
+  `SELECT * FROM (${linkEntriesSql(kind, id)}) e WHERE NOT (${PRIVATE_END})`;
+
+/** SQL for the number of further links; a private page that names the object is not counted. */
+export const exportedHiddenLinksSql = (kind: string, id: string) =>
+  `(app.count_hidden_links(${kind}, ${id}) + (
+     SELECT count(*) FROM (${linkEntriesSql(kind, id)}) e
+      WHERE e.direction = 'outgoing' AND ${PRIVATE_END}))::integer`;
+
 export async function selectLinks(
   client: PoolClient,
   kind: LinkKind,

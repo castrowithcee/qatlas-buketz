@@ -13,6 +13,8 @@ import { Button, type ButtonLook } from "./button";
 import { controlClass } from "./choice";
 import { Icon, type IconName } from "./icons";
 import { placeBox } from "./place-box";
+import { PullHandle, usePullDown } from "./pull-down";
+import { PHONE } from "./touch";
 
 export type MenuItem = {
   id: string;
@@ -40,9 +42,6 @@ export type MenuItem = {
 };
 
 const SEARCH_FROM = 10;
-
-/** Below this width a menu is a sheet at the bottom; the same as `max-md`. */
-const SHEET = "(width < 48rem)";
 
 /** The items of a menu, wherever they are shown. The arrows go from one to the next. */
 export function MenuItems({
@@ -74,6 +73,7 @@ export function MenuItems({
       aria-haspopup={item.more ? "menu" : undefined}
       aria-keyshortcuts={item.shortcut}
       data-keep={item.keep || undefined}
+      data-danger={item.danger || undefined}
       disabled={item.disabled}
       onClick={() => onSelect(item)}
       className={`hover:bg-hover focus-visible:bg-hover min-h-target flex w-full items-center gap-2.5 rounded-[0.375rem] px-[0.5625rem] py-1 text-left text-sm focus-visible:-outline-offset-2 disabled:opacity-60 max-md:min-h-12 max-md:gap-3.5 max-md:px-3 max-md:text-base ${item.danger ? "text-negative" : ""}`}
@@ -198,10 +198,12 @@ export function MenuPopover({
     ref.current!.hidePopover();
     onClose();
   }
+  // On a phone it is a sheet at the bottom.
+  usePullDown(ref, close, PHONE, isOpen);
   function place() {
     const box = ref.current!;
     // As a sheet the styles place it.
-    if (window.matchMedia(SHEET).matches) {
+    if (window.matchMedia(PHONE).matches) {
       box.style.left = box.style.top = box.style.maxHeight = "";
     } else placeBox(box, anchor());
   }
@@ -293,6 +295,7 @@ export function MenuPopover({
       }}
       className="border-line bg-surface text-fg rounded-box max-md:backdrop:bg-scrim max-md:before:text-faint fixed m-0 max-h-[min(70dvh,28.75rem)] max-w-[min(18.125rem,calc(100vw-1rem))] min-w-[min(13.5rem,calc(100vw-1rem))] overflow-y-auto border p-[0.3125rem] shadow-lg max-md:inset-x-0 max-md:top-auto max-md:bottom-0 max-md:max-h-[80dvh] max-md:w-full max-md:max-w-none max-md:rounded-t-[1.125rem] max-md:rounded-b-none max-md:border-x-0 max-md:border-b-0 max-md:px-2.5 max-md:pt-2 max-md:pb-[calc(0.875rem+env(safe-area-inset-bottom))] max-md:before:block max-md:before:px-3 max-md:before:pt-2.5 max-md:before:pb-1.5 max-md:before:text-sm max-md:before:content-[attr(aria-label)] max-md:after:fixed max-md:after:inset-0 max-md:after:-z-1 max-md:after:content-['']"
     >
+      <PullHandle className="absolute top-1.5 left-1/2 -translate-x-1/2 md:hidden" />
       {description && (
         <p
           id={id && descriptionId(id)}

@@ -23,6 +23,7 @@ import {
   toggleNode,
   usePageTrees,
 } from "./page-tree-store";
+import { RowSwipe } from "./swipe-row";
 
 type TreeProps = {
   workspaceId: string;
@@ -182,7 +183,14 @@ function PageNode({
                   label={`Unterseite in ${page.title} anlegen`}
                 />
               )}
-              <PageMenu page={page} steps={steps} parents={parents} />
+              <RowSwipe>
+                <PageMenu
+                  place={place}
+                  page={page}
+                  steps={steps}
+                  parents={parents}
+                />
+              </RowSwipe>
             </span>
           )
         }

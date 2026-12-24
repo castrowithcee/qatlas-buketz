@@ -3,7 +3,7 @@ import { displayValue, PRIORITY_LABELS } from "../values";
 import { toLocalTime } from "@/lib/tasks/local-time";
 import { entryTime } from "./entry-time";
 
-/** One entry of the history as a sentence. It follows the name of who acted and holds no id. */
+/** One visible entry of the history as a sentence. It follows the name of who acted and holds no id. */
 
 const GONE = "(nicht mehr vorhanden)";
 const NONE = "leer";
@@ -43,12 +43,9 @@ export function dateText(value: unknown): string {
 }
 
 export function historyText(
-  { field, oldValue, newValue, hidden }: HistoryEntry,
+  { field, oldValue, newValue }: HistoryEntry,
   { names, fieldTypes }: HistoryNames,
 ): string {
-  if (hidden) {
-    return "Verborgener Eintrag: Er betrifft etwas, das du nicht sehen darfst.";
-  }
   const name = (id: unknown) => {
     const found = typeof id === "string" ? names[id] : undefined;
     return found === undefined ? GONE : quoted(found);
