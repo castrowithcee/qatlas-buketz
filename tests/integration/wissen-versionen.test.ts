@@ -553,7 +553,7 @@ describe("what people write", () => {
     });
   });
 
-  it("waits for the next change when the last writer lost the right", async () => {
+  it("is saved also when the last writer lost the right", async () => {
     const page = await create("eins", "leaver");
     sql(
       `UPDATE app.job SET run_at = now() + interval '1 hour' WHERE ${jobOf(page.id)}`,
@@ -562,12 +562,12 @@ describe("what people write", () => {
       `DELETE FROM app.place_member WHERE place_id = '${project}' AND user_id = '${ids.leaver}'`,
     );
     await rest(page.id);
-    expect(await versions(page.id)).toEqual([]);
-    expect(covered(page.id)).toBe("1 none");
+    expect(covered(page.id)).toBe("1 1");
     await ok(await put(page.id, 1, "zwei"));
     await rest(page.id);
     expect(await told(page.id)).toEqual([
-      ["automatic", 2, [person("leaver"), person("anna")]],
+      ["automatic", 1, [person("leaver")]],
+      ["automatic", 2, [person("anna")]],
     ]);
   });
 

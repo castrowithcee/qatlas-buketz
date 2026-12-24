@@ -1,6 +1,11 @@
 import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
-import { clientHasPlacePermission } from "@/lib/permissions";
+import {
+  clientHasPlacePermission,
+  type ProjectPermission,
+} from "@/lib/permissions";
+import { selectSymbolsOf } from "@/lib/symbols/read";
+import type { PageSymbol } from "@/lib/symbols/rules";
 import { ConversionError } from "./collab";
 import { readPageContent } from "./content-read";
 import type { Heading } from "./format/html";
@@ -12,6 +17,8 @@ export type PageCreation = {
   workspaceId: string;
   /** Whether the actor may add pages. Never in an archived place. */
   canCreate: boolean;
+  /** Whether the actor manages the place and so may share single pages of it. */
+  canShare: boolean;
   /** The active page types in their order. */
   types: { id: string; name: string }[];
 };
@@ -22,12 +29,13 @@ export function getPageCreation(
   place: PagePlace,
 ): Promise<PageCreation | null> {
   return withActingAccount(actor, async (client) => {
-    const may = (permission: "project.view" | "project.edit") =>
+    const may = (permission: ProjectPermission) =>
       clientHasPlacePermission(client, place.kind, place.id, permission);
     if (!(await may("project.view"))) return null;
     const canEdit = await may("project.edit");
+    const canShare = await may("project.manage");
     const { rows } = await client.query<
-      Omit<PageCreation, "canCreate"> & { archived: boolean }
+      Omit<PageCreation, "canCreate" | "canShare"> & { archived: boolean }
     >(
       `SELECT pl.workspace_id AS "workspaceId",
               EXISTS (SELECT 1 FROM project x WHERE x.id = pl.id AND x.archived_at IS NOT NULL)
@@ -39,7 +47,7 @@ export function getPageCreation(
       [place.id],
     );
     const { archived, ...creation } = rows[0]!;
-    return { ...creation, canCreate: canEdit && !archived };
+    return { ...creation, canCreate: canEdit && !archived, canShare };
   });
 }
 
@@ -52,8 +60,9 @@ export type PageView = {
   /** Of the content. */
   revision: number;
   hasChildren: boolean;
+  symbol: PageSymbol | null;
   /** The pages it lies under, the top one first. */
-  ancestors: { id: string; title: string }[];
+  ancestors: { id: string; title: string; symbol: PageSymbol | null }[];
   lastChange: LastChange;
 };
 
@@ -85,7 +94,20 @@ export function getPageView(
         WHERE p.id = $1 AND pl.id = $2 AND pl.kind = $3`,
       [pageId, place.id, place.kind, timeZone],
     );
-    return rows[0] ?? null;
+    const page = rows[0];
+    if (!page) return null;
+    const symbolOf = await selectSymbolsOf(client, [
+      page.id,
+      ...page.ancestors.map(({ id }) => id),
+    ]);
+    return {
+      ...page,
+      symbol: symbolOf(page.id),
+      ancestors: page.ancestors.map((one) => ({
+        ...one,
+        symbol: symbolOf(one.id),
+      })),
+    };
   });
 }
 

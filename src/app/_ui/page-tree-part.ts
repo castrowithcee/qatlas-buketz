@@ -1,4 +1,5 @@
 import type { LastChange } from "@/lib/pages";
+import type { PageSymbol } from "@/lib/symbols/rules";
 
 /** A part of a level of the page tree, as the server and the API hand it over. */
 
@@ -10,6 +11,7 @@ export type TreePage = {
   title: string;
   version: number;
   hasChildren: boolean;
+  symbol?: PageSymbol | null;
   lastChange?: LastChange;
 };
 export const TREE_FIELDS = [
@@ -17,6 +19,7 @@ export const TREE_FIELDS = [
   "title",
   "version",
   "hasChildren",
+  "symbol",
   "lastChange",
 ] as const;
 /** In pixels: with large text the indents would take the room of the titles. */

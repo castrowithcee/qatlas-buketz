@@ -11,6 +11,7 @@ import { buttonClass } from "../button";
 import { DataTable, type Column } from "../data-table";
 import { Icon } from "../icons";
 import { Rename } from "../rename";
+import { Named } from "../symbol";
 import { ScanChip } from "../uploads/scan-note";
 import { addedDay, adderOf } from "./adder";
 import { useFileCommands } from "./commands";
@@ -73,11 +74,7 @@ export function FileTable({
           {
             key: "place",
             title: "Ort",
-            render: (entry: FileEntry) => (
-              <span className="line-clamp-2 wrap-anywhere">
-                {placeOf(entry).name}
-              </span>
-            ),
+            render: (entry: FileEntry) => <Named {...placeOf(entry)} />,
           },
         ]
       : []),

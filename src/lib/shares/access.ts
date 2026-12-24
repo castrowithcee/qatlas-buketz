@@ -9,21 +9,30 @@ export const SHARED_PAGES_SETTING = "buketz.shared_pages";
  * tell neither the place nor the page above, the position, who worked or a time of day. To
  * everything else a shared page does not exist.
  */
-export async function withSharedPages<T>(
+export const withSharedPages = <T>(
   client: Pick<PoolClient, "query">,
   fn: () => Promise<T>,
+): Promise<T> => during(client, "on", fn);
+
+/** Inside withSharedPages: shows the queries in fn only what the actor sees without its shares. */
+export const withoutSharedPages = <T>(
+  client: Pick<PoolClient, "query">,
+  fn: () => Promise<T>,
+): Promise<T> => during(client, "off", fn);
+
+async function during<T>(
+  client: Pick<PoolClient, "query">,
+  value: "on" | "off",
+  fn: () => Promise<T>,
 ): Promise<T> {
-  const open = (value: "on" | "off") =>
-    client.query("SELECT set_config($1, $2, true)", [
-      SHARED_PAGES_SETTING,
-      value,
-    ]);
-  await open("on");
+  const set = (to: "on" | "off") =>
+    client.query("SELECT set_config($1, $2, true)", [SHARED_PAGES_SETTING, to]);
+  await set(value);
   try {
     return await fn();
   } finally {
     // Also after a refusal, which may be caught. A failed transaction takes it back by itself, and
     // its error must not be hidden.
-    await open("off").catch(() => undefined);
+    await set(value === "on" ? "off" : "on").catch(() => undefined);
   }
 }

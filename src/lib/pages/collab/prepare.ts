@@ -15,6 +15,8 @@ import {
   type Position,
 } from "../format/sections";
 import type { SchemaName } from "../format/validate";
+import { closePage } from "./close-page";
+import { reopenPage } from "./reopen-page";
 import { repairIds } from "./repair";
 import {
   blockLimit,
@@ -43,6 +45,11 @@ export interface PrepareInput {
   position?: Position;
   allowLoss?: Loss[] | "all";
   schema?: SchemaName;
+  /**
+   * The author has a share and was given the page as `closePage` makes it for these objects and the
+   * address of this instance. Not together with a section or a position.
+   */
+  closed?: { visible: Target[]; instance: string };
 }
 
 /** Only for `mergeWrite`. */
@@ -112,7 +119,7 @@ function locate(
 
 export function prepareWrite(input: PrepareInput): PrepareResult {
   return guarded((): PrepareResult => {
-    const { base, markdown, allowLoss, schema } = input;
+    const { base, markdown, allowLoss = [], schema, closed } = input;
     const { doc, format, converted } = openSource(base);
     const updates = recordUpdates(doc);
     // One transaction, so that Yjs reports one change.
@@ -124,8 +131,11 @@ export function prepareWrite(input: PrepareInput): PrepareResult {
       const at = locate(state, input);
       if (at.error) return { ok: false as const, error: at.error };
       const { range, keepId, touched } = at;
+      const given = closed
+        ? closePage(state.page, closed.visible, closed.instance)
+        : state.page;
       const result = applyMarkdown({
-        base: state.page,
+        base: given,
         markdown,
         range,
         keepId,
@@ -133,10 +143,27 @@ export function prepareWrite(input: PrepareInput): PrepareResult {
         schema,
       });
       if (!result.ok) return result;
+      const { page, hidden } = closed
+        ? reopenPage(state.page, given, result.page)
+        : { page: result.page, hidden: [] };
+      const losses = hidden
+        .filter(
+          ({ id, isGone }) =>
+            allowLoss !== "all" &&
+            !allowLoss.some((it) => it.id === id && it.kind === "hidden") &&
+            // It was named with another kind already, and that was allowed.
+            !(isGone && result.losses.some((it) => it.id === id)),
+        )
+        .map(({ id }): Loss => ({ id, kind: "hidden" }));
+      if (losses.length > 0) {
+        const code = "content_would_be_lost" as const;
+        const error = { code, losses, unusedAllowances: [] };
+        return { ok: false as const, error };
+      }
       const fragment = doc.getXmlFragment(FRAGMENT);
-      const footprint = updatePage(fragment, state, result.page);
+      const footprint = updatePage(fragment, state, page);
       if (touched) footprint.touched.push(touched);
-      return { ...result, repaired, json, before, footprint };
+      return { ...result, page, repaired, json, before, footprint };
     });
     if (!work.ok) {
       const { error } = work;

@@ -5,6 +5,7 @@ import { Button } from "@/app/_ui/button";
 import { Notice } from "@/app/_ui/form";
 import { Menu } from "@/app/_ui/menu";
 import { Sheet } from "@/app/_ui/sheet";
+import { Sign } from "@/app/_ui/symbol";
 import type { Presets } from "../projekte/[projectId]/aufgaben/presets";
 import { QuickAdd } from "../projekte/[projectId]/aufgaben/quick-add";
 import { addMyTaskAction, myTaskFormAction, type MyTaskForm } from "./actions";
@@ -67,11 +68,20 @@ export function NewTaskSheet({
           label="Projekt wählen"
           look="secondary"
           value={project?.id ?? ""}
-          items={projects.map(({ id, name }) => ({ id, label: name }))}
+          items={projects.map(({ id, name }) => ({
+            id,
+            label: name,
+            sign: <Sign kind="project" id={id} />,
+          }))}
           onSelect={choose}
           searchable
         >
-          {project && <span className="sr-only">Projekt: </span>}
+          {project && (
+            <>
+              <span className="sr-only">Projekt: </span>
+              <Sign kind="project" id={project.id} />
+            </>
+          )}
           <span className="min-w-0 truncate">
             {project?.name ?? "Projekt wählen"}
           </span>

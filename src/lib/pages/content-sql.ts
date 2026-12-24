@@ -14,28 +14,25 @@ const CHECKPOINT_BYTES = 256 * 1024;
 /** The Yjs state of a page without any block. */
 export const EMPTY_STATE = Uint8Array.of(0, 0);
 
-/** The job that follows the content of a page. Its payload names the page and who changed it last. */
+/** The job that follows the content of a page. Its payload names the page. */
 export const PAGE_CONTENT_JOB = "page_content";
 
 /** The job that saves a version of a page once it rests. Its payload is the same. */
 export const PAGE_VERSION_JOB = "page_version";
 
 /** Lets the worker save a version of what was changed. Call it with every change, whoever made it. */
-export const saveSoon = (
-  client: PoolClient,
-  actor: Actor,
-  pageId: string,
-): Promise<void> =>
-  enqueueAfterChange(client, PAGE_VERSION_JOB, pageId, jobOf(actor, pageId), {
-    after: "5 minutes",
-    latest: "30 minutes",
-  });
+export const saveSoon = (client: PoolClient, pageId: string): Promise<void> =>
+  enqueueAfterChange(
+    client,
+    PAGE_VERSION_JOB,
+    pageId,
+    { pageId },
+    { after: "5 minutes", latest: "30 minutes" },
+  );
 
-const jobOf = (actor: Actor, pageId: string) => ({
-  pageId,
-  accountId: actor.accountId,
-  tokenId: actor.tokenId ?? null,
-});
+/** Lets the worker follow the current content. */
+export const followSoon = (client: PoolClient, pageId: string): Promise<void> =>
+  enqueueAfterChange(client, PAGE_CONTENT_JOB, pageId, { pageId });
 
 export type StoredRevision = {
   placeId: string;
@@ -199,12 +196,7 @@ export async function insertChange(
   const { revision, isDue } = rows[0]!;
   if (isDue) await insertCheckpoint(client, page, revision, change.state);
   // Instead of recordChange, which would lock the changes of the whole workspace each time.
-  await enqueueAfterChange(
-    client,
-    PAGE_CONTENT_JOB,
-    page.id,
-    jobOf(actor, page.id),
-  );
-  await saveSoon(client, actor, page.id);
+  await followSoon(client, page.id);
+  await saveSoon(client, page.id);
   return revision;
 }

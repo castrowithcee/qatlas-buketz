@@ -3,6 +3,7 @@ import { Actor, actorLabel, Avatar } from "@/app/_ui/actor";
 import { Chip } from "@/app/_ui/chip";
 import { Icon, type IconName } from "@/app/_ui/icons";
 import { statusMark, StatusSign } from "@/app/_ui/status";
+import { Sign as SymbolSign } from "@/app/_ui/symbol";
 import type { ListTask } from "./list-data";
 import { subtaskProgress } from "./subtask-info";
 import type { StatusChoice } from "./status-menu";
@@ -64,6 +65,24 @@ function Sign({
         {children}
       </span>
       <span className="sr-only">{full}</span>
+    </span>
+  );
+}
+
+/** Those a task is in, each with its symbol. */
+export function ProjectNames({
+  projects,
+}: {
+  projects: { id: string; name: string }[];
+}) {
+  return (
+    <span className="inline-flex max-w-full flex-wrap items-center gap-x-2">
+      {projects.map(({ id, name }) => (
+        <span key={id} className="inline-flex min-w-0 items-center gap-1">
+          <SymbolSign kind="project" id={id} className="size-3.5" />
+          <span className="min-w-0 break-words">{name}</span>
+        </span>
+      ))}
     </span>
   );
 }
@@ -151,7 +170,7 @@ export function TaskFacts({
   );
   const projectFact = names && (
     <Sign full={`Projekt: ${names}`} className={wide}>
-      {names}
+      <ProjectNames projects={task.projects!} />
     </Sign>
   );
   const priorityFact = task.priority !== "none" && (

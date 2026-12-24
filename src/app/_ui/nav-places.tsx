@@ -7,9 +7,11 @@ import {
   newPagePath,
   pagePath,
   projectPath,
+  sharedPagesPath,
   teamspacePath,
 } from "@/lib/auth/routes";
 import { DragArea, DragHandle, dropZone } from "./drag";
+import { Icon } from "./icons";
 import { FollowPages } from "./live-place";
 import { currentPlace, within, type NavWorkspace } from "./nav-entries";
 import { PageCommands } from "./page-commands";
@@ -22,6 +24,7 @@ import {
   RowMenu,
   type RowActions,
 } from "./sidebar-actions";
+import { Sign } from "./symbol";
 import { tableItems } from "./table-menu";
 
 export function ProjectLinks({
@@ -67,8 +70,9 @@ export function ProjectLinks({
                 href={href}
                 aria-current={currentPlace(pathname, href)}
                 title={label}
-                className="text-muted aria-[current]:text-fg min-h-target flex min-w-0 flex-1 items-center py-1 pr-2 text-sm aria-[current]:font-semibold"
+                className="text-muted aria-[current]:text-fg min-h-target flex min-w-0 flex-1 items-center gap-2 py-1 pr-2 text-sm aria-[current]:font-semibold"
               >
+                <Sign kind="project" id={project.id} />
                 <span className="min-w-0 truncate">{label}</span>
               </Link>
             )}
@@ -80,7 +84,30 @@ export function ProjectLinks({
   );
 }
 
-/** The teamspaces of a workspace, each with its pages to fold out. */
+/** The way to the pages that are shared with the account, in line with the teamspaces below. */
+function SharedPagesLink({
+  workspaceId,
+  pathname,
+}: {
+  workspaceId: string;
+  pathname: string;
+}) {
+  const href = sharedPagesPath(workspaceId);
+  return (
+    <Link
+      href={href}
+      aria-current={currentPlace(pathname, href)}
+      className="hover:bg-hover text-muted aria-[current]:bg-active aria-[current]:text-fg rounded-control min-h-target flex items-center py-1 pr-2 text-sm aria-[current]:font-semibold"
+    >
+      <span className="flex w-[32px] shrink-0 justify-center pointer-coarse:w-[44px]">
+        <Icon name="share" />
+      </span>
+      <span className="min-w-0 truncate">Mit mir geteilt</span>
+    </Link>
+  );
+}
+
+/** The teamspaces of a workspace, each with its pages to fold out, after what is shared by page. */
 export function TeamspaceLinks({
   workspace,
   pathname,
@@ -91,20 +118,29 @@ export function TeamspaceLinks({
   rows: RowActions;
 }) {
   const { open } = usePageTrees();
+  const shared = workspace.hasShared && (
+    <SharedPagesLink workspaceId={workspace.id} pathname={pathname} />
+  );
   if (workspace.teamspaces.length === 0) {
-    return workspace.canCreateTeamspace ? (
-      <AddFirst onClick={() => void rows.create("teamspace")}>
-        Ersten Teamspace anlegen
-      </AddFirst>
-    ) : null;
+    return (
+      <>
+        {shared}
+        {workspace.canCreateTeamspace && (
+          <AddFirst onClick={() => void rows.create("teamspace")}>
+            Ersten Teamspace anlegen
+          </AddFirst>
+        )}
+      </>
+    );
   }
   const shown = workspace.teamspaces.some(({ id }) => open.has(id));
   return (
     <>
       {shown && <FollowPages workspaceId={workspace.id} />}
+      {shared}
       <ul aria-label={`Wissen in ${workspace.name}`}>
         {workspace.teamspaces.map((teamspace) => {
-          const { id, name, canEdit } = teamspace;
+          const { id, name, canEdit, canManage } = teamspace;
           const place = { kind: "teamspace", id } as const;
           const href = teamspacePath(workspace.id, id);
           const newPage = newPagePath(workspace.id, place);
@@ -118,6 +154,7 @@ export function TeamspaceLinks({
               <TreeRow
                 name={name}
                 href={href}
+                sign={<Sign kind="teamspace" id={id} />}
                 current={onPage ? undefined : currentPlace(pathname, href)}
                 fold={{
                   open: open.has(id),
@@ -142,6 +179,7 @@ export function TeamspaceLinks({
                   workspaceId={workspace.id}
                   place={place}
                   canEdit={canEdit}
+                  sharesFrom={canManage ? name : undefined}
                   className={INDENTED}
                 >
                   <PageTree
@@ -194,6 +232,7 @@ export function BaseLinks({
             <TreeRow
               name={name}
               href={href}
+              sign={<Sign kind="base" id={id} />}
               current={onTable ? undefined : currentPlace(pathname, href)}
               fold={{
                 open: open.has(id),

@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import {
   addBaseAction,
   archiveBaseAction,
@@ -35,7 +35,9 @@ import type { NavPlace, NavWorkspace } from "./nav-entries";
 import { DeletePlaceSheet, type DeletablePlace } from "./delete-place";
 import { Rename } from "./rename";
 import { readableAreas, workspaceSettings } from "./settings-nav";
+import { SYMBOL, useSymbolWindow } from "./symbol-window";
 import { useTableActions } from "./table-menu";
+import { useScript } from "./use-script";
 import { useWatch, withWatch, type Tell, type WatchTarget } from "./watch";
 
 export type Kind = "project" | "teamspace" | "base";
@@ -70,17 +72,6 @@ export const KINDS = {
     archive: archiveBaseAction,
   },
 };
-
-/**
- * False in what the server renders: controls that only work with a script appear with it. Their
- * room is kept, so nothing moves.
- */
-export const useScript = () =>
-  useSyncExternalStore(
-    () => () => {},
-    () => true,
-    () => false,
-  );
 
 const SLOT =
   "flex size-[32px] shrink-0 items-center justify-center pointer-coarse:size-[44px]";
@@ -202,10 +193,12 @@ export function placeItems(
     ...(canManage
       ? [
           RENAME,
+          SYMBOL,
           {
             id: path("/personen"),
-            label: "Personen einladen",
-            icon: "userPlus" as const,
+            ...(kind === "teamspace"
+              ? { label: "Teilen", icon: "share" as const }
+              : { label: "Personen einladen", icon: "userPlus" as const }),
           },
           {
             id: path(),
@@ -297,6 +290,7 @@ export function useRowActions(
   pathname: string,
 ) {
   const router = useRouter();
+  const openSymbol = useSymbolWindow();
   const creating = useRef(false);
   const tables = useTableActions({
     workspaceId: workspace?.id ?? "",
@@ -396,6 +390,8 @@ export function useRowActions(
           if (id === "rename") {
             const { name, version } = place;
             setRenaming({ kind, id: place.id, name, version });
+          } else if (id === SYMBOL.id) {
+            openSymbol({ kind, id: place.id, name: place.name });
           } else if (id === "copy") void copy(path);
           else if (id === "archive") {
             // There is no way back for a project.
@@ -425,6 +421,7 @@ export function useRowActions(
         <RowMenu
           name={workspace.name}
           items={[
+            ...(workspace.canRename ? [SYMBOL] : []),
             ...workspaceSettings(workspace)
               .slice(0, 1)
               .map(({ href }) => ({
@@ -451,6 +448,9 @@ export function useRowActions(
           onSelect={(id) => {
             if (id === "copy") {
               void copy(workspaceProjectsPath(workspace.id));
+            } else if (id === SYMBOL.id) {
+              const { id, name } = workspace;
+              openSymbol({ kind: "workspace", id, name });
             } else router.push(id);
           }}
         />

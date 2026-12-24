@@ -11,7 +11,9 @@ import {
 import { filePath, pagePath, taskPath } from "@/lib/auth/routes";
 import type { RestoreTarget } from "@/lib/search";
 import type { SearchKind } from "@/lib/search/kinds";
+import type { EndingShares } from "@/lib/shares";
 import { Button } from "../button";
+import { EndingSharesNote } from "../ending-shares";
 import { Notice } from "../form";
 import { Menu, type MenuItem } from "../menu";
 import type { ShownFiles } from "../moving-files";
@@ -21,6 +23,7 @@ import { reloadPlace } from "../page-tree-store";
 import { placeLabel } from "../place-names";
 import { Sheet } from "../sheet";
 import { RowSwipe } from "../swipe-row";
+import { Sign } from "../symbol";
 import { offerUndo } from "../undo";
 import { TRASH_KINDS } from "./address";
 import { hitPath, type ShownHit } from "./hit";
@@ -49,6 +52,7 @@ export type RestorePreview = {
   losingReaders?: Parameters<typeof LosingReaders>[0]["readers"];
   /** Only of pages that go to another place. */
   files?: ShownFiles;
+  endingShares?: EndingShares;
   /** Whether somebody who saw it before does not see the target. Only of files. */
   losesAccess?: boolean;
   /** Why it has to be confirmed again. */
@@ -138,6 +142,7 @@ function TargetMenu({
           : shown.map(({ id, kind, name }) => ({
               id,
               text: name,
+              sign: <Sign kind={kind} id={id} />,
               group: GROUPS[kind],
               label: former.has(id) ? (
                 <>
@@ -257,9 +262,12 @@ function RestoreSheet({
                 : `, mit ${shown.below} ${words[shown.below === 1 ? 0 : 1]}.`}
             </p>
             <NewReaders readers={shown.newReaders} />
-            {shown.losingReaders && (
-              <LosingReaders readers={shown.losingReaders} />
-            )}
+            {shown.losingReaders &&
+              (shown.losingReaders.length > 0 ||
+                !shown.endingShares?.total) && (
+                <LosingReaders readers={shown.losingReaders} />
+              )}
+            {shown.endingShares && <EndingSharesNote {...shown.endingShares} />}
             {shown.losesAccess && (
               <p>
                 Wer den bisherigen Ort sieht, aber den neuen nicht, sieht sie

@@ -8,6 +8,8 @@ import {
   teamspacePath,
 } from "@/lib/auth/routes";
 import { withActingAccount } from "@/lib/db";
+import { pageSymbol, pageSymbolSql } from "@/lib/symbols/read";
+import type { PageSymbol } from "@/lib/symbols/rules";
 import type { Target } from "./collab";
 import { UUID, type PagePlace } from "./read";
 
@@ -16,7 +18,7 @@ import { UUID, type PagePlace } from "./read";
  * yet, so none of them can be seen.
  */
 const TITLE_SQL: Partial<Record<Target["kind"], string>> = {
-  page: `SELECT p.id, p.title, p.workspace_id AS workspace, p.place_id AS "placeId",
+  page: `SELECT p.id, p.title, ${pageSymbolSql("p.id")} AS symbol, p.workspace_id AS workspace, p.place_id AS "placeId",
       pl.kind AS "placeKind", COALESCE(pr.name, ts.name, app.personal_name(p.place_id)) AS place
     FROM page p JOIN place pl ON pl.id = p.place_id
     LEFT JOIN project pr ON pr.id = p.place_id
@@ -30,9 +32,11 @@ const TITLE_SQL: Partial<Record<Target["kind"], string>> = {
       SELECT x.id, x.name FROM task_project tp JOIN project x ON x.id = tp.project_id
        WHERE tp.task_id = t.id ORDER BY x.id LIMIT 1) pr ON true
     WHERE t.id = ANY ($1::uuid[]) AND t.deleted_at IS NULL`,
-  project: `SELECT id, name AS title, workspace_id AS workspace FROM project
+  project: `SELECT id, name AS title, ${pageSymbolSql("project.id")} AS symbol,
+      workspace_id AS workspace FROM project
     WHERE id = ANY ($1::uuid[])`,
-  teamspace: `SELECT id, name AS title, workspace_id AS workspace FROM teamspace
+  teamspace: `SELECT id, name AS title, ${pageSymbolSql("teamspace.id")} AS symbol,
+      workspace_id AS workspace FROM teamspace
     WHERE id = ANY ($1::uuid[])`,
   file: `SELECT f.id, f.name AS title, f.workspace_id AS workspace, f.place_id AS "placeId",
       p.kind AS "placeKind"
@@ -61,9 +65,12 @@ export type TargetTitle = Target & {
   status?: string;
   place?: string;
   href?: string;
+  /** Of a page, project or teamspace that has one. */
+  symbol?: PageSymbol;
 };
 
 type TitleRow = {
+  symbol?: PageSymbol | null;
   id: string;
   title: string;
   status?: string | null;
@@ -119,12 +126,14 @@ export async function selectTitles(
       if (!row) continue;
       const { title, status, place } = row;
       const href = hrefOf(kind, row, placeId);
+      const symbol = pageSymbol(row.symbol ?? null);
       result.push({
         ...target,
         title,
         ...(status && { status }),
         ...(place && { place }),
         ...(href && { href }),
+        ...(symbol && { symbol }),
       });
     }
     if (!PURGEABLE.includes(kind)) continue;

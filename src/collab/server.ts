@@ -271,7 +271,7 @@ export function createCollab(overrides: Partial<typeof LIMITS> = {}): Collab {
       if (!peer.canEdit) return false;
       let bundle: Waiting[] = [];
       const status = await page
-        .store(peer.account!.actor, () => {
+        .store(peer.account!.actor, peer.key, () => {
           bundle = peer.bundle();
           const changes = bundle.map(({ change }) => change!);
           return changes.length > 0 ? [...peer.incomplete, ...changes] : [];

@@ -43,6 +43,7 @@ import { OutlineProvider } from "./page-outline-source";
 import { PagePath } from "./page-path";
 import { PageTree, RevealPage } from "./page-tree";
 import { NewPageLink, PageTreeButton } from "./page-tree-panel";
+import { Sign, type ObjectSymbol } from "./symbol";
 import {
   PAGES_PER_PART,
   TREE_FIELDS,
@@ -103,7 +104,7 @@ export async function PlacePages({
     topPages(actor, place.kind, place.id),
   ]);
   if (!creation || !top) notFound();
-  const { canCreate } = creation;
+  const { canCreate, canShare } = creation;
   const link = `${buttonClass("quiet")} text-sm`;
   const furtherLinks = canCreate && (
     <>
@@ -125,6 +126,7 @@ export async function PlacePages({
       place={place}
       name={place.name}
       canEdit={canCreate}
+      sharesFrom={canShare ? place.name : undefined}
     >
       <section data-wide>
         <h2 className={showTitle ? "mb-1 text-sm font-[650]" : "sr-only"}>
@@ -184,25 +186,31 @@ export function PageHead({
   place,
   pages,
   title,
+  sign,
   menu,
   action,
   canEdit = false,
+  canShare = false,
 }: Omit<Where, "actor"> & {
   /** The pages above, the top one first. */
-  pages: { id: string; title: string }[];
+  pages: { id: string; title: string; symbol?: ObjectSymbol | null }[];
   title: string;
+  /** Before the title, decorative. */
+  sign?: ReactNode;
   menu?: ReactNode;
   action?: ReactNode;
   canEdit?: boolean;
+  canShare?: boolean;
 }) {
   const steps = [
     {
       href: placePagesPath(workspaceId, place),
       name: place.kind === "project" ? "Dokumentation" : "Seiten",
     },
-    ...pages.map(({ id, title }) => ({
+    ...pages.map(({ id, title, symbol }) => ({
       href: pagePath(workspaceId, place, id),
       name: title,
+      sign: <Sign kind="page" id={id} symbol={symbol} />,
     })),
   ];
   const above = steps.at(-1)!;
@@ -211,6 +219,7 @@ export function PageHead({
       workspaceId={workspaceId}
       place={place}
       canEdit={canEdit}
+      sharesFrom={canShare ? place.name : undefined}
       className="border-rule @container col-span-full row-start-1 border-b"
     >
       <header className="flex min-h-12 items-center gap-1.5 px-1 py-1 md:px-4 @max-[16rem]:flex-wrap">
@@ -224,6 +233,7 @@ export function PageHead({
         </Link>
         <PageTreeButton />
         <PagePath steps={steps} />
+        {sign}
         <h1 className="min-w-16 font-[650] wrap-anywhere">{title}</h1>
         {menu}
         {action && <div className="ml-auto shrink-0">{action}</div>}
@@ -275,7 +285,7 @@ export async function PlacePage({
       </>
     );
   }
-  const { canCreate: canEdit } = creation;
+  const { canCreate: canEdit, canShare } = creation;
   const { ancestors } = page;
   const [body, steps, jar] = await Promise.all([
     getPageBody(actor, page.id),
@@ -295,7 +305,16 @@ export async function PlacePage({
         place={place}
         pages={ancestors}
         title={page.title}
+        sign={
+          <Sign
+            kind="page"
+            id={page.id}
+            symbol={page.symbol}
+            className="size-5"
+          />
+        }
         canEdit={canEdit}
+        canShare={canShare}
         menu={
           <PageMenu
             place={place}
@@ -335,10 +354,12 @@ export async function PlacePage({
             canEdit={canEdit}
             accountId={actor.accountId}
             workspaceId={workspaceId}
-            placeKind={place.kind}
-            placeId={place.id}
+            place={{
+              kind: place.kind,
+              id: place.id,
+              maxFileBytes: maxFileBytes(),
+            }}
             pageId={page.id}
-            maxFileBytes={maxFileBytes()}
           >
             <PageBodyView body={body} hasOutline />
           </EditablePage>
