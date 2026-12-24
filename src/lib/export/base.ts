@@ -40,6 +40,8 @@ import { allPages, StreamedList } from "./json";
 
 const STRUCTURE_PAGE = 200;
 const ENTRY_PAGE = 200;
+/** Of a table, for the entries whose formulas take longer than their page has time for. */
+const CALCULATION_MS = 30_000;
 const COMMENT_PAGE = 100;
 const NAME_PAGE = 500;
 
@@ -272,7 +274,8 @@ function reader(
 
 /**
  * The entries of the table in their order, a page at a time, each with what the format says of its values.
- * A formula with an error and one that the account may not see have none.
+ * A formula with an error and one that the account may not see have none, nor one that takes too long,
+ * which notCalculated names.
  */
 export async function* readSourceEntries(
   actor: Actor,
@@ -281,11 +284,12 @@ export async function* readSourceEntries(
   now: Date,
 ) {
   const reading = startReading([], now);
+  const budget = { ms: CALCULATION_MS };
   for await (const page of allPages(async (after: BaseEntryCursor | null) => {
     const found = await listBaseEntriesForExport(
       actor,
       { baseId, tableId },
-      { limit: ENTRY_PAGE, after, reading },
+      { limit: ENTRY_PAGE, after, reading, budget },
     );
     return found && { items: [found.items], next: found.next };
   })) {
@@ -310,7 +314,8 @@ export async function* readSourceEntries(
         if (notSeen) hidden[id] = notSeen;
         if (entry.lookups?.[id]?.more) more[id] = entry.lookups[id].more;
       }
-      yield { entry, values, hidden, more };
+      const { notCalculated } = entry;
+      yield { entry, values, hidden, more, notCalculated };
     }
   }
 }
@@ -323,12 +328,13 @@ async function* entries(
   now: Date,
 ) {
   const isEmpty = (counts: object) => Object.keys(counts).length === 0;
-  for await (const { entry, values, hidden, more } of readSourceEntries(
-    actor,
-    table,
-    found,
-    now,
-  )) {
+  for await (const {
+    entry,
+    values,
+    hidden,
+    more,
+    notCalculated,
+  } of readSourceEntries(actor, table, found, now)) {
     const { id, description, attachments, hasComments } = entry;
     const { createdAt, createdBy, updatedAt, updatedBy } = entry;
     for (const by of [createdBy, updatedBy]) if (by) named.people.add(by);
@@ -339,6 +345,7 @@ async function* entries(
       values,
       ...(!isEmpty(hidden) && { hidden }),
       ...(!isEmpty(more) && { more }),
+      ...(notCalculated.length > 0 && { notCalculated }),
       ...{ createdAt, createdBy, updatedAt, updatedBy },
       ...(attachments.files.length > 0 && {
         attachments: attachments.files.map((file) => file.id),

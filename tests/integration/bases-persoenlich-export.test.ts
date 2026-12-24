@@ -24,6 +24,7 @@ import {
   addEntry,
   addField,
   member,
+  newOwnBase,
   newTable,
   newTeamBase,
   setUpBases,
@@ -292,6 +293,39 @@ describe("the archive", () => {
         ).toBeNull();
       }
     }
+  });
+});
+
+describe("when the account loses a place while the export runs", () => {
+  const colleague = actor("colleague");
+  it.each([
+    ["a base of the team", () => newTeamBase(colleague, "Verkauf")],
+    ["a base it was invited to", () => newOwnBase(colleague, "Privatverkauf")],
+  ])("%s, the export ends without a result", async (_, create) => {
+    const base = await create();
+    const invite = () =>
+      addBaseMember(colleague, base, {
+        userId: ids.member,
+        roleId: roleId("project_viewer"),
+      });
+    expect(await invite()).toEqual({ status: "added" });
+    const start = async () => {
+      const result = await exportOwnArea(member, ws.own, {
+        authenticated: async () => true,
+        limit: { key: "test", places: 1 },
+      });
+      if (result.status !== "ok") throw new Error(result.status);
+      return result.chunks;
+    };
+    const chunks = await start();
+    expect(await removeBaseMember(colleague, base, ids.member)).toMatchObject({
+      status: "removed",
+    });
+    await expect(Array.fromAsync(chunks)).rejects.toMatchObject({
+      code: "access_lost",
+    });
+    // Nothing is missing for one that starts after it.
+    expect((await Array.fromAsync(await start())).length).toBeGreaterThan(0);
   });
 });
 

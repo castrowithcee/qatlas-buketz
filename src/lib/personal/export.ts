@@ -1,7 +1,6 @@
 import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
-import { readHeldPermissions, type HeldPermissions } from "@/lib/permissions";
 import { inScopeSql } from "@/lib/places/private";
 
 /**
@@ -89,28 +88,5 @@ export function locateOwnPlace(
       [placeId],
     );
     return rows[0] ?? null;
-  });
-}
-
-/**
- * What readHeldPermissions gives, and the same for the own area, its projects and bases: a page there
- * names objects of the team as well.
- */
-export async function readHeldInOwnArea(
-  actor: Actor,
-  workspaceId: string,
-): Promise<HeldPermissions> {
-  const held = await readHeldPermissions(actor, workspaceId);
-  return withActingAccount(actor, async (client) => {
-    for (const permission of Object.keys(held) as (keyof HeldPermissions)[]) {
-      const { rows } = await client.query<{ id: string }>(
-        `SELECT pl.id FROM place pl
-          WHERE pl.workspace_id = $1 AND ${inScopeSql("own", "pl.id")}
-            AND pl.id IN (SELECT app.places_with_permission($2))`,
-        [workspaceId, permission],
-      );
-      held[permission]!.push(...rows.map(({ id }) => id));
-    }
-    return held;
   });
 }

@@ -34,7 +34,9 @@ vi.mock("@/lib/db/snapshot", () => ({
 }));
 vi.mock("@/lib/permissions", () => ({
   stillHolds: async () => true,
-  readHeldPermissions: async () => ({}),
+  readAllHeldPermissions: async () => ({
+    "project.view": places.map((p) => p.id),
+  }),
 }));
 
 const place = (n: string, kind: string, name: string, hasPages = true) => ({
@@ -50,7 +52,6 @@ const places = [
   place(BASE, "base", "Lese/Stoff", false),
 ];
 vi.mock("@/lib/personal/export", () => ({
-  readHeldInOwnArea: async () => ({ "project.view": places.map((p) => p.id) }),
   getOwnAreaForExport: async () => ({
     head: {
       asOf: new Date(0),

@@ -1,12 +1,16 @@
 import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount, withSharedTransaction } from "@/lib/db";
+import { ListGone } from "@/lib/export/json";
 import type { InspectedKind } from "./rules";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** The entry of the log that the rights in the places read, see app.inspected_places. */
 const INSPECTION_ACCESS_SETTING = "buketz.inspection_access";
+
+/** The only personal place that the account keeps its rights in, see app.places_with_permission. */
+const ONLY_PRIVATE_PLACE_SETTING = "buketz.only_private_place";
 
 export type InspectedObject = { kind: InspectedKind; id: string };
 
@@ -45,14 +49,34 @@ export async function withInspection<T>(
     return rows[0]!.entry;
   });
   if (!entryId) return { status: "not_open" };
-  const value = await withSharedTransaction(actor, async (client) => {
-    await client.query(
-      "SELECT set_config($1, $2, true), set_config('transaction_read_only', 'on', true)",
-      [INSPECTION_ACCESS_SETTING, entryId],
-    );
-    return fn(client);
-  });
-  return { status: "open", entryId, value };
+  try {
+    const value = await withSharedTransaction(actor, async (client) => {
+      await client.query(
+        "SELECT set_config($1, $2, true), set_config('transaction_read_only', 'on', true)",
+        [INSPECTION_ACCESS_SETTING, entryId],
+      );
+      return fn(client);
+    });
+    return { status: "open", entryId, value };
+  } catch (error) {
+    // The inspection ended while a list was read page by page.
+    if (error instanceof ListGone) return { status: "not_open" };
+    throw error;
+  }
+}
+
+/**
+ * For what goes to the team: until the end of the transaction everything in other personal places is
+ * hidden, also what the actor sees there by its own rights, together with all that depends on it.
+ */
+export async function hideOtherPrivatePlaces(
+  client: Pick<PoolClient, "query">,
+  placeId: string,
+): Promise<void> {
+  await client.query("SELECT set_config($1, $2, true)", [
+    ONLY_PRIVATE_PLACE_SETTING,
+    placeId,
+  ]);
 }
 
 /**
