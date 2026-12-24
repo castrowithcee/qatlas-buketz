@@ -10,6 +10,7 @@ import { checkPage } from "@/lib/pages/format/validate";
 import type { Change } from "./change";
 import { applyChange } from "./change";
 import { createPageEditor } from "./create-editor";
+import type { FilesConfig } from "./files/plugin";
 import { pageTools } from "./page-tools";
 import { references } from "./reference";
 import { textLimit } from "./text-limit";
@@ -75,6 +76,7 @@ export function openEditor(
   loadTitles: LoadTitles = async () => [],
   /** With it the editor of a description that is no longer than this. */
   maxLength?: number,
+  files?: FilesConfig,
 ) {
   const schema = maxLength === undefined ? "page" : "text";
   const doc = new Y.Doc();
@@ -88,8 +90,9 @@ export function openEditor(
     document: doc,
     schema,
     titles,
+    fileStates: files?.states,
     extensions: [
-      ...pageTools({ schema, titles, onNotice }),
+      ...pageTools({ schema, titles, files, onNotice }),
       references,
       ...(maxLength === undefined ? [] : [textLimit(maxLength)(onRefused)]),
     ],

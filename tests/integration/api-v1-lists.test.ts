@@ -474,7 +474,9 @@ INSERT INTO app.page_file_usage (page_id, workspace_id, block_id, file_id) VALUE
           ? `${list}&after=${start}`
           : path.endsWith("/conversion")
             ? `${list}&type=number`
-            : list;
+            : path.endsWith("/files/search")
+              ? `${list}&name=.`
+              : list;
         const json = await page(`${path}?${query}`, undefined, who);
         expect(json.data, path).not.toHaveLength(0);
         const byFormat = await get(`${path}?${query}&format=toon`, who);
