@@ -19,8 +19,8 @@ const actions = vi.hoisted(() => ({
   handOverPagesAction: vi.fn(),
   handoverSetupAction: vi.fn(),
   findManagerAction: vi.fn(),
-  previewProjectsHandoverAction: vi.fn(),
-  handOverProjectsAction: vi.fn(),
+  previewPlacesHandoverAction: vi.fn(),
+  handOverPlacesAction: vi.fn(),
 }));
 vi.mock("@/app/_ui/handover-actions", () => actions);
 vi.mock("@/app/_ui/page-actions", () => ({ pageAction: vi.fn() }));
@@ -62,6 +62,7 @@ async function show() {
       ]}
       places={[{ id: "t", kind: "teamspace", name: "Team" }]}
       projects={[{ id: "p", name: "Garten", version: 3 }]}
+      bases={[{ id: "b", name: "Lesestoff", version: 4 }]}
     />,
   );
   await settle();
@@ -132,7 +133,9 @@ it("previews the chosen pages and names what stands in the way", async () => {
 it("asks for a manager and previews the projects", async () => {
   await show();
   const projects = section("Projekte");
-  expect(screen.getByText(/Verwalten muss jemand/)).toBeTruthy();
+  expect(
+    projects.getByText(/Verwalten muss jemand, der Projekte anlegen/),
+  ).toBeTruthy();
   fireEvent.click(projects.getByRole("checkbox", { name: "Garten" }));
   actions.findManagerAction.mockResolvedValue({
     candidate: {
@@ -147,7 +150,7 @@ it("asks for a manager and previews the projects", async () => {
   fireEvent.change(email, { target: { value: "ben@example.com" } });
   fireEvent.keyDown(email, { key: "Enter" });
   await settle();
-  actions.previewProjectsHandoverAction.mockResolvedValue({
+  actions.previewPlacesHandoverAction.mockResolvedValue({
     status: "preview",
     seen: "s",
     projects: [
@@ -168,8 +171,9 @@ it("asks for a manager and previews the projects", async () => {
     losesOwnAccess: true,
   });
   await press("Projekte", "Vorschau für Projekte");
-  expect(actions.previewProjectsHandoverAction).toHaveBeenCalledWith(
+  expect(actions.previewPlacesHandoverAction).toHaveBeenCalledWith(
     "w",
+    "project",
     ["p"],
     { managerIds: ["b"], groupId: "", roleId: "" },
   );
@@ -183,4 +187,67 @@ it("asks for a manager and previews the projects", async () => {
   // Another choice needs another preview.
   fireEvent.click(projects.getByRole("checkbox", { name: "Garten" }));
   expect(projects.queryByRole("region", { name: "Vorschau" })).toBeNull();
+});
+
+it("previews bases with what stays personal, and hands them over", async () => {
+  actions.handoverSetupAction.mockResolvedValue({
+    groups: [],
+    roles: [],
+    me: { ...anna, mayCreate: true },
+  });
+  await show();
+  expect(actions.handoverSetupAction).toHaveBeenCalledWith("w", "base");
+  const bases = section("Bases");
+  fireEvent.click(bases.getByRole("checkbox", { name: "Lesestoff" }));
+  actions.previewPlacesHandoverAction.mockResolvedValue({
+    status: "preview",
+    seen: "s",
+    bases: [{ id: "b", name: "Lesestoff", tables: 1, entries: 5, files: 0 }],
+    newReaders: [leonie],
+    losingReaders: [],
+    newHistoryReaders: [leonie],
+    staysPrivate: {
+      fields: [
+        {
+          id: "f",
+          name: "Zettel",
+          baseId: "b",
+          tableId: "t",
+          tableName: "Bücher",
+        },
+      ],
+      links: 1,
+      files: 0,
+    },
+    losesOwnAccess: false,
+  });
+  await press("Bases", "Vorschau für Bases");
+  const choice = { managerIds: ["u"], groupId: "", roleId: "" };
+  expect(actions.previewPlacesHandoverAction).toHaveBeenCalledWith(
+    "w",
+    "base",
+    ["b"],
+    choice,
+  );
+  const text = bases.getByRole("region", { name: "Vorschau" }).textContent;
+  expect(text).toContain("1 Tabelle, 5 Einträge und 0 Dateien");
+  expect(text).toContain("Zettel (Tabelle Bücher)");
+  expect(text).toContain("führt 1 Verknüpfung dorthin");
+  expect(text).toContain("Eine Base kommt nicht in deinen Bereich zurück.");
+  // Bases have no earlier versions to show.
+  expect(text).not.toContain("Frühere Versionen");
+
+  actions.handOverPlacesAction.mockResolvedValue({
+    status: "done",
+    places: [{ name: "Lesestoff", visible: true }],
+  });
+  await press("Bases", "Bases übergeben");
+  expect(actions.handOverPlacesAction).toHaveBeenCalledWith(
+    "w",
+    "base",
+    [{ id: "b", version: 4 }],
+    choice,
+    "s",
+  );
+  expect(bases.queryByRole("region", { name: "Vorschau" })).toBeNull();
 });

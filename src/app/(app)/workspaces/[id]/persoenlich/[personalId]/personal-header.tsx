@@ -23,14 +23,14 @@ import {
   personalPath,
   placeSettingsPath,
 } from "@/lib/auth/routes";
-import { NewProjectSheet } from "./new-project";
+import { NewPlaceSheet, type NewPlaceKind } from "./new-place";
 
 /** Name of a personal area with its actions, for its layout. The server decides what is allowed. */
 export function PersonalHeader({
   workspaceId,
   personal,
   maxFileBytes,
-  canAddProjects,
+  canAddPlaces,
 }: {
   workspaceId: string;
   personal: {
@@ -41,7 +41,8 @@ export function PersonalHeader({
     own: boolean;
   };
   maxFileBytes: number;
-  canAddProjects: boolean;
+  /** Projects and bases of its own. */
+  canAddPlaces: boolean;
 }) {
   const router = useRouter();
   const [area, below] = useSelectedLayoutSegments();
@@ -52,7 +53,7 @@ export function PersonalHeader({
   const url = placeFilesUrl(place);
   const uploads = useUploads(scope);
   const isOverview = area === undefined;
-  const [addsProject, setAddsProject] = useState(false);
+  const [added, setAdded] = useState<NewPlaceKind | null>(null);
   const isFiles = area === "dateien";
   const isBoards = area === "boards";
   const board = useNewBoard(workspaceId, place);
@@ -137,12 +138,17 @@ export function PersonalHeader({
                       { id: "page", label: "Seite", icon: "page" },
                       { id: "board", label: "Board", icon: "layers" },
                       { id: "file", label: "Datei", icon: "upload" },
-                      ...(canAddProjects
+                      ...(canAddPlaces
                         ? [
                             {
                               id: "project",
                               label: "Projekt",
                               icon: "projects" as const,
+                            },
+                            {
+                              id: "base",
+                              label: "Base",
+                              icon: "database" as const,
                             },
                           ]
                         : []),
@@ -152,8 +158,8 @@ export function PersonalHeader({
                         router.push(newPagePath(workspaceId, place));
                       } else if (id === "board") {
                         void board.create();
-                      } else if (id === "project") {
-                        setAddsProject(true);
+                      } else if (id === "project" || id === "base") {
+                        setAdded(id);
                       } else input.current!.click();
                     }}
                   >
@@ -167,10 +173,11 @@ export function PersonalHeader({
         }
       />
       {board.error && <Notice tone="error">{board.error}</Notice>}
-      {addsProject && (
-        <NewProjectSheet
+      {added && (
+        <NewPlaceSheet
           workspaceId={workspaceId}
-          onClose={() => setAddsProject(false)}
+          kind={added}
+          onClose={() => setAdded(null)}
         />
       )}
       {/* Without accept, so that a phone offers camera, photo library and files. */}

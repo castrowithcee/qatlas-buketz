@@ -170,8 +170,8 @@ export function RoleForm({
         {role.level === "place" && (
           <p className="text-muted mb-2 text-sm">
             Manche Rechte schließen andere ein, sie werden mit angehakt. Eigene
-            Rollen sind im persönlichen Bereich und in Projekten darin nicht
-            verfügbar.
+            Rollen sind im persönlichen Bereich und in Projekten und Bases darin
+            nicht verfügbar.
           </p>
         )}
         {CHOICES[role.level].map(([permission, label]) => {

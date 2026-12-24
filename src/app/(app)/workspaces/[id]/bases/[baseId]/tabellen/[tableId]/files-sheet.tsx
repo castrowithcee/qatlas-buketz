@@ -141,7 +141,7 @@ export function FilesSheet({
       )}
       {hidden > 0 && (
         <p className="text-muted text-sm">
-          Keine Berechtigung: {files(hidden)}
+          Weitere Dateien: Keine Berechtigung
         </p>
       )}
       {unavailable > 0 && (

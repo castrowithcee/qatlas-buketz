@@ -50,8 +50,8 @@ describe("shared pages", () => {
   });
 });
 
-describe("a project in a personal area", () => {
-  it("marks the personal area, not the projects", () => {
+describe("a project or base in a personal area", () => {
+  it("marks the personal area, not those of the team", () => {
     const entries = navEntries("w", true);
     const marked = (path: string) =>
       entries
@@ -60,7 +60,11 @@ describe("a project in a personal area", () => {
     expect(marked("/workspaces/w/projekte/own/einstellungen")).toEqual([
       "Persönlicher Bereich",
     ]);
+    expect(marked("/workspaces/w/bases/own/tabellen/t")).toEqual([
+      "Persönlicher Bereich",
+    ]);
     expect(marked("/workspaces/w/projekte/team")).toEqual(["Projekte"]);
+    expect(marked("/workspaces/w/bases/team")).toEqual(["Bases"]);
   });
 });
 

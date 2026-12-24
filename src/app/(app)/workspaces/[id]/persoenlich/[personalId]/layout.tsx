@@ -38,7 +38,7 @@ export default async function PersonalLayout({
               own: personal.own,
             }}
             maxFileBytes={maxFileBytes()}
-            canAddProjects={projects?.canCreate ?? false}
+            canAddPlaces={projects?.canCreate ?? false}
           />
         }
         tabs={

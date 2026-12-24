@@ -18,6 +18,7 @@ import { PageCommands } from "./page-commands";
 import { AddPageLink, PageTree, TreeRow } from "./page-tree";
 import { INDENTED } from "./page-tree-part";
 import { toggleNode, usePageTrees } from "./page-tree-store";
+import { PersonalMark } from "./personal-head";
 import { PublicMark, usePublicMarks } from "./public-mark";
 import {
   AddFirst,
@@ -222,7 +223,7 @@ export function BaseLinks({
   return (
     <ul aria-label={`Bases in ${workspace.name}`}>
       {workspace.bases.map((base) => {
-        const { id, name, tables, canManage } = base;
+        const { id, name, tables, canManage, personal } = base;
         const href = basePath(workspace.id, id);
         // In the open list the table itself is marked.
         const onTable =
@@ -243,6 +244,7 @@ export function BaseLinks({
                 onToggle: () => toggleNode(id),
               }}
               rename={rows.field("base", id)}
+              detail={personal && <PersonalMark {...personal} />}
               actions={
                 <>
                   {rows.baseMenu(base)}

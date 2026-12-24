@@ -107,7 +107,7 @@ it("counts further files and tells of those that are not shown", () => {
     "+1und 1 weitereKeine BerechtigungNicht verfügbar",
   );
   fireEvent.click(cell());
-  expect(dialog().textContent).toContain("Keine Berechtigung: 2 Dateien");
+  expect(dialog().textContent).toContain("Weitere Dateien: Keine Berechtigung");
   expect(dialog().textContent).toContain("Nicht verfügbar: 1 Datei");
 });
 

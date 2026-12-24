@@ -81,7 +81,10 @@ export function getInspectedBase(
 type InspectedFields = {
   /** In their order, the first one names an entry. */
   fields: BaseField[];
-  /** Of the fields with options, by the id of the field, inactive ones included. */
+  /**
+   * Of the fields with options and of those of the same base that a lookup here reads, by the id of the
+   * field, inactive ones included.
+   */
   options: Record<string, BaseFieldOption[]>;
 };
 
@@ -99,11 +102,14 @@ async function readFields(
 ): Promise<InspectedFields> {
   const fields = await allFields(actor, baseId, tableId);
   const options: InspectedFields["options"] = {};
-  for (const { id, type } of fields) {
-    if (!hasOptions(type)) continue;
-    options[id] = await Array.fromAsync(
+  for (const { id, type, lookup } of fields) {
+    const from = lookup
+      ? lookup.target
+      : { baseId, tableId, fieldId: id, type };
+    if (from?.baseId !== baseId || !hasOptions(from.type)) continue;
+    options[from.fieldId] ??= await Array.fromAsync(
       allPages((after: BaseFieldOptionCursor | null) =>
-        listBaseFieldOptions(actor, baseId, tableId, id, {
+        listBaseFieldOptions(actor, baseId, from.tableId, from.fieldId, {
           limit: PAGE,
           after,
         }),

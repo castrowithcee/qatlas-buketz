@@ -37,9 +37,16 @@ type PlaceOverview = {
   workspaceId: string;
   name: string;
   version: number;
-  /** Of a project in a personal area. */
+  /** Of a project or base in a personal area. */
   personalAreaId?: string | null;
 };
+
+const inArea =
+  (others: (workspaceId: string) => string) =>
+  ({ workspaceId, personalAreaId }: PlaceOverview) =>
+    personalAreaId
+      ? personalPath(workspaceId, personalAreaId)
+      : others(workspaceId);
 
 const KINDS: Record<
   TeamPlaceKind,
@@ -51,10 +58,7 @@ const KINDS: Record<
 > = {
   project: {
     read: getProject,
-    overview: ({ workspaceId, personalAreaId }) =>
-      personalAreaId
-        ? personalPath(workspaceId, personalAreaId)
-        : workspaceProjectsPath(workspaceId),
+    overview: inArea(workspaceProjectsPath),
   },
   teamspace: {
     read: getTeamspace,
@@ -62,7 +66,7 @@ const KINDS: Record<
   },
   base: {
     read: getBase,
-    overview: ({ workspaceId }) => workspaceBasesPath(workspaceId),
+    overview: inArea(workspaceBasesPath),
   },
 };
 

@@ -6,6 +6,11 @@ import { headers } from "next/headers";
 import { getSessionActor } from "@/lib/auth/access";
 import type { Actor } from "@/lib/auth/actor";
 import { requireSession } from "@/lib/auth/page";
+import {
+  handOverBases,
+  previewBaseHandover,
+  type BaseHandoverPreview,
+} from "@/lib/bases";
 import { listNewPlaceGroups, type NewPlaceGroups } from "@/lib/groups";
 import {
   listPageMoveTargets,
@@ -23,6 +28,7 @@ import {
   type HandoverPreview,
   type HandoverRefusal,
 } from "@/lib/projects";
+import type { HandoverKind } from "@/lib/places/handover";
 import type { PlaceReader } from "@/lib/places/target";
 import type { EndingShares } from "@/lib/shares";
 import type { PublicChange } from "@/lib/shares/public-moving";
@@ -37,7 +43,7 @@ const BUSY =
 export type Refused = {
   status: "refused";
   message: string;
-  /** Which of the pages or projects, and why. */
+  /** Which of the pages or places, and why. */
   items?: { id: string; message: string }[];
 };
 
@@ -169,55 +175,73 @@ export async function handOverPagesAction(
   );
 }
 
-// Projects
+// Projects and bases
 
-export type ProjectChoice = {
+export type PlaceChoice = {
   managerIds: string[];
   /** Empty without a group. */
   groupId: string;
   roleId: string;
 };
 
-export type ProjectsPreview = Omit<
-  Extract<HandoverPreview, { status: "ok" }>,
-  "status"
-> & {
+type Shown<Preview> = Omit<Extract<Preview, { status: "ok" }>, "status"> & {
   status: "preview";
   seen: string;
   message?: string;
-  /** Whether the account itself sees one of the projects no more. */
+  /** Whether the account itself sees one of the places no more. */
   losesOwnAccess: boolean;
 };
+export type ProjectsPreview = Shown<HandoverPreview>;
+export type BasesPreview = Shown<BaseHandoverPreview>;
+export type PlacesPreview = ProjectsPreview | BasesPreview;
 
 export type HandoverSetup = NewPlaceGroups & {
   me: { id: string; name: string; email: string; mayCreate: boolean };
 };
 
-const PROJECT_REFUSALS: Record<
-  Exclude<HandoverRefusal["status"], "refused">,
-  string
-> = {
+const PLACE_REFUSALS = {
   not_found: "Du gehörst nicht mehr zu diesem Workspace.",
   forbidden: "Dafür fehlt dir die Berechtigung.",
-  wrong_number: "Wähle mindestens ein Projekt und höchstens 100.",
   no_manager: "Wähle mindestens eine Person, die verwaltet.",
   unknown_manager:
     "Eine der gewählten Personen gehört nicht mehr zum Workspace oder ist gesperrt.",
-  own_account_not_allowed:
-    "Du darfst keine Projekte anlegen und kannst dich deshalb nicht selbst als Verwalter wählen.",
-  creator_needed: "Wähle als Verwalter jemanden, der Projekte anlegen darf.",
   unknown_group:
     "Diese Gruppe gibt es nicht mehr, oder du gehörst ihr nicht an.",
   invalid_role: "Diese Rolle lässt sich der Gruppe nicht geben.",
   role_not_assignable: "Diese Rolle lässt sich der Gruppe nicht geben.",
 };
+const KIND_REFUSALS: Record<
+  HandoverKind,
+  Record<
+    Exclude<HandoverRefusal["status"], "refused" | keyof typeof PLACE_REFUSALS>,
+    string
+  >
+> = {
+  project: {
+    wrong_number: "Wähle mindestens ein Projekt und höchstens 100.",
+    own_account_not_allowed:
+      "Du darfst keine Projekte anlegen und kannst dich deshalb nicht selbst als Verwalter wählen.",
+    creator_needed: "Wähle als Verwalter jemanden, der Projekte anlegen darf.",
+  },
+  base: {
+    wrong_number: "Wähle mindestens eine Base und höchstens 100.",
+    own_account_not_allowed:
+      "Du darfst keine Bases anlegen und kannst dich deshalb nicht selbst als Verwalter wählen.",
+    creator_needed: "Wähle als Verwalter jemanden, der Bases anlegen darf.",
+  },
+};
 
-const projectRefusal = (result: HandoverRefusal) =>
+const placeRefusal = (kind: HandoverKind, result: HandoverRefusal) =>
   result.status === "refused"
     ? refused("Nichts wurde übergeben.", itemsOf(result.items))
-    : refused(`${PROJECT_REFUSALS[result.status]} Nichts wurde übergeben.`);
+    : refused(
+        `${{ ...PLACE_REFUSALS, ...KIND_REFUSALS[kind] }[result.status]} Nichts wurde übergeben.`,
+      );
 
-const choiceOf = ({ managerIds, groupId, roleId }: ProjectChoice) => ({
+/** The browser sends it, whatever its type says. */
+const kindOf = (kind: HandoverKind) => (kind === "base" ? "base" : "project");
+
+const choiceOf = ({ managerIds, groupId, roleId }: PlaceChoice) => ({
   managerIds: managerIds.map(String),
   responsibleGroup: groupId
     ? { id: String(groupId), roleId: String(roleId) }
@@ -227,13 +251,18 @@ const choiceOf = ({ managerIds, groupId, roleId }: ProjectChoice) => ({
 /** What the fields start with. Null when it cannot be read. */
 export async function handoverSetupAction(
   workspaceId: string,
+  kind: HandoverKind,
 ): Promise<HandoverSetup | null> {
   const { user } = await requireSession();
   const actor = await actorOf();
   if (!actor) return null;
   const [choice, mayCreate] = await Promise.all([
     listNewPlaceGroups(actor, String(workspaceId)),
-    hasWorkspacePermission(actor, String(workspaceId), "projects.create"),
+    hasWorkspacePermission(
+      actor,
+      String(workspaceId),
+      kindOf(kind) === "base" ? "bases.create" : "projects.create",
+    ),
   ]);
   return {
     groups: choice?.groups ?? [],
@@ -249,6 +278,7 @@ export async function handoverSetupAction(
 
 export async function findManagerAction(
   workspaceId: string,
+  kind: HandoverKind,
   email: string,
 ): Promise<{ candidate: HandoverCandidate } | { error: string }> {
   const actor = await actorOf();
@@ -257,6 +287,7 @@ export async function findManagerAction(
     actor,
     String(workspaceId),
     String(email),
+    kindOf(kind),
   );
   if (result.status === "ok") return { candidate: result.candidate };
   return {
@@ -265,23 +296,27 @@ export async function findManagerAction(
         ? "Unter dieser Adresse gibt es niemanden in diesem Workspace."
         : result.status === "invalid_email"
           ? "Gib die E-Mail-Adresse einer Person aus dem Workspace an."
-          : PROJECT_REFUSALS[result.status],
+          : PLACE_REFUSALS[result.status],
   };
 }
 
-async function projectsPreview(
+async function placesPreview(
   actor: Actor,
   workspaceId: string,
+  kind: HandoverKind,
   ids: string[],
-  choice: ProjectChoice,
-): Promise<ProjectsPreview | Refused> {
-  const result = await previewProjectHandover(
+  choice: PlaceChoice,
+): Promise<PlacesPreview | Refused> {
+  const what = [
     actor,
     String(workspaceId),
     ids.map(String),
     choiceOf(choice),
-  );
-  if (result.status !== "ok") return projectRefusal(result);
+  ] as const;
+  const result = await (kindOf(kind) === "base"
+    ? previewBaseHandover(...what)
+    : previewProjectHandover(...what));
+  if (result.status !== "ok") return placeRefusal(kindOf(kind), result);
   return {
     ...result,
     status: "preview",
@@ -292,47 +327,49 @@ async function projectsPreview(
   };
 }
 
-export async function previewProjectsHandoverAction(
+export async function previewPlacesHandoverAction(
   workspaceId: string,
+  kind: HandoverKind,
   ids: string[],
-  choice: ProjectChoice,
-): Promise<ProjectsPreview | Refused> {
+  choice: PlaceChoice,
+): Promise<PlacesPreview | Refused> {
   const actor = await actorOf();
   if (!actor) return refused(SIGNED_OUT);
-  return projectsPreview(actor, workspaceId, ids, choice);
+  return placesPreview(actor, workspaceId, kind, ids, choice);
 }
 
-export async function handOverProjectsAction(
+export async function handOverPlacesAction(
   workspaceId: string,
-  projects: { id: string; version: number }[],
-  choice: ProjectChoice,
+  kind: HandoverKind,
+  places: { id: string; version: number }[],
+  choice: PlaceChoice,
   seen: string,
 ): Promise<
-  | ProjectsPreview
+  | PlacesPreview
   | Refused
-  | { status: "done"; projects: { name: string; visible: boolean }[] }
+  | { status: "done"; places: { name: string; visible: boolean }[] }
 > {
   const actor = await actorOf();
   if (!actor) return refused(SIGNED_OUT);
-  const preview = await projectsPreview(
+  const preview = await placesPreview(
     actor,
     workspaceId,
-    projects.map(({ id }) => id),
+    kind,
+    places.map(({ id }) => id),
     choice,
   );
   if (preview.status !== "preview") return preview;
   if (preview.seen !== seen) return { ...preview, message: CHANGED };
-  const result = await handOverProjects(
-    actor,
-    String(workspaceId),
-    projects,
-    choiceOf(choice),
-  );
+  const what = [actor, String(workspaceId), places, choiceOf(choice)] as const;
+  const result = await (kindOf(kind) === "base"
+    ? handOverBases(...what)
+    : handOverProjects(...what));
   if (result.status !== "handed_over") {
     refresh();
-    return projectRefusal(result);
+    return placeRefusal(kindOf(kind), result);
   }
-  // Not for a project that is gone for the account: its page would answer with "not found".
-  if (result.projects.every(({ visible }) => visible)) refresh();
-  return { status: "done", projects: result.projects };
+  const done = "bases" in result ? result.bases : result.projects;
+  // Not for a place that is gone for the account: its page would answer with "not found".
+  if (done.every(({ visible }) => visible)) refresh();
+  return { status: "done", places: done };
 }
