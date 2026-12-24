@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import { expect, hydrated, test } from "./fixtures";
+import { expect, hydrated, reload, test } from "./fixtures";
 
 const DRAFT = "Halb fertig";
 
@@ -196,7 +196,7 @@ for (const width of [375, 1280]) {
     }
     expect(await keptInputs(page)).toEqual([]);
 
-    await page.reload();
+    await reload(page);
     await expect(
       main.getByRole("heading", { name: "Nicht gefunden" }),
     ).toBeVisible();

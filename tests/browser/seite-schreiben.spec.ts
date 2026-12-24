@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { devices, type Page } from "@playwright/test";
 import { createApiTokenValue } from "../../src/lib/tokens/token";
 import { baseUrl, psql } from "../integration/stack";
-import { controlService, expect, test } from "./fixtures";
+import { controlService, expect, reload, test } from "./fixtures";
 
 type Member = {
   userId: string;
@@ -108,7 +108,7 @@ test("loses nothing without a connection, not even with a reload", async ({
   await expect(page.getByText(/Du kannst weiterschreiben/)).toBeVisible();
   expect(await markdown()).toBe("Anfang.\n");
 
-  await page.reload();
+  await reload(page);
   await expect(page.getByText(/gerade nicht schreiben/)).toBeVisible();
   await expect(page.getByText("Lokal gespeichert")).toBeVisible();
   await expect(page.getByText("Anfang.", { exact: true })).toBeVisible();

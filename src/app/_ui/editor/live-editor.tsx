@@ -4,6 +4,7 @@ import type { Editor, Extension } from "@tiptap/core";
 import { useRouter } from "next/navigation";
 import {
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -168,7 +169,8 @@ export function LiveEditor({
   const isGone = end === "gone" && taskId === undefined;
   const isShown = doc !== null && !cannotShow;
   const display = isGone ? "nothing" : isShown ? "editor" : "html";
-  useEffect(() => {
+  // Before the browser paints, or both would stand there for a moment.
+  useLayoutEffect(() => {
     onDisplay(display);
     return () => onDisplay("html");
   }, [display, onDisplay]);
