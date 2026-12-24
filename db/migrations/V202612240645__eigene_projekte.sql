@@ -1771,3 +1771,19 @@ BEGIN
   RETURN jsonb_build_object('status', 'deleted');
 END;
 $$;
+
+-- As before, without the projects in personal areas: their number would tell of them.
+CREATE OR REPLACE FUNCTION app.places_left_out(ws uuid)
+  RETURNS TABLE (projects integer, teamspaces integer, bases integer)
+  LANGUAGE sql STABLE SECURITY DEFINER
+  SET search_path = pg_catalog, pg_temp
+AS $$
+  SELECT (count(*) FILTER (WHERE p.kind = 'project'))::integer,
+         (count(*) FILTER (WHERE p.kind = 'teamspace'))::integer,
+         (count(*) FILTER (WHERE p.kind = 'base'))::integer
+    FROM app.place p
+   WHERE p.workspace_id = ws AND p.area_id IS NULL
+     AND (SELECT app.is_workspace_member(ws))
+     AND (p.kind = 'base'
+       OR p.id <> ALL (ARRAY(SELECT app.places_with_permission('project.view'))))
+$$;

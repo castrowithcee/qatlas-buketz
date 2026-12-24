@@ -6,6 +6,7 @@ import {
   type EntryInput,
   type EntryPage,
 } from "@/lib/db/entries";
+import { PRIVATE_PLACES } from "@/lib/places/private";
 import { getStorage, StorageNotFoundError } from "@/lib/storage";
 import { instant, personSql, utcDate } from "@/lib/tasks/sql";
 import {
@@ -54,7 +55,7 @@ const CONTENT_COLUMNS = `v.name, v.content_type AS "contentType", v.size::double
 const PLACE = "COALESCE(f.project_id, f.teamspace_id)";
 
 /**
- * The files of a workspace that the actor sees, by id. seesVersions: whether it may also know of the
+ * The files of a workspace that the actor sees, without those in projects of personal areas, by id. seesVersions: whether it may also know of the
  * earlier versions, which needs the right to edit and the one to see the history.
  */
 export function listFilesForExport(
@@ -70,6 +71,7 @@ export function listFilesForExport(
     const listed = await client.query<{ id: string }>(
       `SELECT f.id FROM file f
         WHERE f.workspace_id = $1 AND COALESCE(f.project_id, f.teamspace_id) IS NOT NULL
+          AND (f.project_id IS NULL OR f.project_id NOT IN (${PRIVATE_PLACES}))
           AND ($2::uuid IS NULL OR f.id > $2::uuid)
         ORDER BY f.id
         LIMIT $3`,

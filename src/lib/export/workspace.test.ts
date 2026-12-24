@@ -297,6 +297,7 @@ const project = (n: number) => ({
   customFields: { [id(6)]: person, [id(8)]: ["a"] },
 });
 vi.mock("@/lib/projects", () => ({
+  listPrivateProjectIds: async () => [],
   listProjectsForExport: async (
     _a: unknown,
     _w: unknown,

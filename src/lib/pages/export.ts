@@ -13,6 +13,7 @@ import {
   type Link,
 } from "@/lib/links/read";
 import { log } from "@/lib/log";
+import { isPrivateTaskSql, PRIVATE_PLACES } from "@/lib/places/private";
 import { instant, personSql, utcDate } from "@/lib/tasks/sql";
 import {
   ConversionError,
@@ -65,7 +66,7 @@ export type ExportedPage = {
 
 /**
  * The pages that the actor sees in projects and teamspaces of a workspace, by id. Other kinds of
- * places are no part of an export. seesHistory: whether it may read the
+ * places and projects in personal areas are no part of an export. seesHistory: whether it may read the
  * versions of the page. An unknown workspace has none.
  */
 export function listPagesForExport(
@@ -81,7 +82,7 @@ export function listPagesForExport(
     const listed = await client.query<{ id: string }>(
       `SELECT p.id FROM page p
         WHERE p.workspace_id = $1 AND p.deleted_at IS NULL
-          AND p.place_id IN (SELECT id FROM place WHERE kind IN ('project', 'teamspace'))
+          AND p.place_id IN (SELECT id FROM place WHERE kind IN ('project', 'teamspace') AND area_id IS NULL)
           AND ($2::uuid IS NULL OR p.id > $2::uuid)
         ORDER BY p.id
         LIMIT $3`,
@@ -202,8 +203,11 @@ async function selectVisible(
   ).filter(({ title }) => title !== null);
   // Personal areas are no part of an export, not even the own one.
   const found = await client.query<{ id: string }>(
-    `SELECT p.id FROM page p JOIN personal pe ON pe.id = p.place_id WHERE p.id = ANY ($1::uuid[])
-     UNION SELECT id FROM file WHERE id = ANY ($1::uuid[]) AND personal_id IS NOT NULL`,
+    `SELECT p.id FROM page p WHERE p.id = ANY ($1::uuid[]) AND p.place_id IN (${PRIVATE_PLACES})
+     UNION SELECT id FROM file WHERE id = ANY ($1::uuid[])
+              AND (personal_id IS NOT NULL OR project_id IN (${PRIVATE_PLACES}))
+     UNION SELECT t.id FROM task t WHERE t.id = ANY ($1::uuid[]) AND ${isPrivateTaskSql("t.id")}
+     UNION SELECT pl.id FROM (${PRIVATE_PLACES}) pl WHERE pl.id = ANY ($1::uuid[])`,
     [titled.map(({ id }) => id)],
   );
   const isPrivate = new Set(found.rows.map(({ id }) => id));

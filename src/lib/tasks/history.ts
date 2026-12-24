@@ -125,11 +125,13 @@ export const HISTORY_COLUMNS = `h.id, h.field, ${entryActor("h")} AS actor,
   CASE WHEN NOT v.hidden THEN h.old_value END AS "oldValue",
   CASE WHEN NOT v.hidden THEN h.new_value END AS "newValue",
   v.hidden, ${instant("h.created_at")} AS "createdAt"`;
-export const HISTORY_FROM = `task_history h
+const NAMED_TASK = "(COALESCE(h.new_value, h.old_value) #>> '{}')::uuid";
+/** shows: SQL for a further condition on the id of a task that an entry names. */
+export const historyFrom = (shows: (id: string) => string) => `task_history h
   CROSS JOIN LATERAL (
     SELECT CASE WHEN h.field IN ('blockedBy', 'blocks', 'parent', 'subtasks')
-           THEN NOT app.has_task_permission(
-             (COALESCE(h.new_value, h.old_value) #>> '{}')::uuid, 'project.view')
+           THEN NOT (app.has_task_permission(${NAMED_TASK}, 'project.view')
+                     AND ${shows(NAMED_TASK)})
            WHEN h.field IN ('section', 'position')
            THEN NOT app.has_project_permission(
              (COALESCE(h.new_value, h.old_value) ->> 'project')::uuid, 'project.view')
@@ -137,6 +139,7 @@ export const HISTORY_FROM = `task_history h
            THEN NOT app.has_project_permission(
              (COALESCE(h.new_value, h.old_value) #>> '{}')::uuid, 'project.view')
            ELSE false END AS hidden) v`;
+const HISTORY_FROM = historyFrom(() => "true");
 
 /** The history of a task, in the order it happened or backwards. after is the id of an entry. */
 export function listHistory(
