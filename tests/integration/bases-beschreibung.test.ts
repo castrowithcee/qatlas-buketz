@@ -201,7 +201,7 @@ describe("the description of an entry", () => {
       });
     }
     expect(await readEntry(table, entry.id)).toEqual(now);
-    const long = "ü".repeat(100_000);
+    const long = "ü ".repeat(50_000);
     expect(
       got(await describeAs(editor, table, entry.id, long, 2), "changed").entry
         .description,
@@ -627,8 +627,8 @@ describe("a copy of an entry", () => {
     admin(`BEGIN;
 INSERT INTO app.file (id, workspace_id, base_id, project_id, name) VALUES
   ('${file}', '${ws.own}', '${base}', NULL, 'E.txt'), ('${hidden}', '${ws.own}', NULL, '${project}', 'H.txt');
-INSERT INTO app.file_version (file_id, workspace_id, number, name, content_type, size, sha256, storage_key, scan_state)
-  SELECT id, workspace_id, 1, name, 'text/plain', 0, repeat('0', 64), left(id::text, 2) || '/00/' || replace(id::text, '-', ''), 'clean'
+INSERT INTO app.file_version (file_id, workspace_id, number, name, content_type, size, sha256, storage_key)
+  SELECT id, workspace_id, 1, name, 'text/plain', 0, repeat('0', 64), left(id::text, 2) || '/00/' || replace(id::text, '-', '')
     FROM app.file WHERE id IN ('${file}', '${hidden}');
 COMMIT;`);
     const original = await add(table, "a", `Text ${linkTo("task")}`);
