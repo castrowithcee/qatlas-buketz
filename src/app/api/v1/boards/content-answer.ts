@@ -32,6 +32,7 @@ import {
   MAX_ELEMENTS_PER_WRITE,
   MAX_FILE_BYTES,
 } from "@/lib/boards/format/limits";
+import { maxFileBytes } from "@/lib/files";
 import { throwBoardRefusal } from "./refusal";
 
 const READ_AGAIN =
@@ -210,12 +211,23 @@ export function throwContentRefusal(
         "An image names a file that is neither in the content nor in the storage.",
         "files",
       );
-    case "embedded_images":
+    case "unsupported_image":
       throw unprocessable(
-        "embedded_images",
-        "The file brings the bytes of images along, which are not taken.",
+        "unsupported_image",
+        `Nothing was changed. An image is no PNG, JPEG, GIF or WebP by its content: ${refused.at}.`,
         "files",
-        "Upload the images as files to the place of the board, name their ids as customData.file and send it without 'files' and a new Idempotency-Key.",
+        "Convert the image and send the file with a new Idempotency-Key.",
+      );
+    case "image_too_large":
+      throw errors.tooLarge(
+        `Nothing was changed. An image is larger than ${maxFileBytes()} bytes: ${refused.at}.`,
+        "files",
+        "Reduce the image and send the file with a new Idempotency-Key.",
+      );
+    case "images_not_stored":
+      throw errors.unavailable(
+        undefined,
+        "Nothing was changed. The images could not be stored, because the storage did not take their contents.",
       );
     case "board_too_large":
       throw tooLarge(

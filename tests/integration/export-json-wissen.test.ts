@@ -8,8 +8,8 @@ import { workspaceExportSchema } from "@/lib/api/endpoints/workspace-export";
 import { createApiTokenValue } from "@/lib/tokens/token";
 import { baseUrl, filesScanned, psql, psqlSession, waitFor } from "./stack";
 
-// The pages and files in the export of a workspace, and the archive with their contents. Pages and
-// files are written through the API, so that their contents are stored as usual. What an account
+// The pages, boards and files in the export of a workspace, and the archive with their contents. They
+// are written through the API, so that their contents are stored as usual. What an account
 // must not learn of is called "Verborgen" or "Gelöscht" throughout.
 const run = randomBytes(4).toString("hex");
 const names = [
@@ -49,6 +49,10 @@ const page = {} as Record<
 >;
 const file = {} as Record<
   "plan" | "space" | "archived" | "hidden" | "blocked",
+  string
+>;
+const board = {} as Record<
+  "open" | "space" | "archived" | "hidden" | "broken" | "trashed",
   string
 >;
 const folder = {} as Record<"outer" | "inner" | "hidden", string>;
@@ -264,6 +268,45 @@ UPDATE app.file SET folder_id = '${folder.hidden}' WHERE id = '${file.hidden}';`
     { "Content-Type": "application/json" },
   );
 
+  const addBoard = async (place: string, who: Name, name: string) =>
+    (
+      await send(
+        "POST",
+        `/api/v1/${place}/boards`,
+        who,
+        JSON.stringify({ name }),
+        { "Content-Type": "application/json" },
+      )
+    ).id;
+  board.open = await addBoard(open, "editor", "Skizze");
+  board.broken = await addBoard(open, "editor", "Defektes Brett");
+  board.trashed = await addBoard(open, "editor", "Gelöschtes Brett");
+  board.space = await addBoard(inSpace, "editor", "Leeres Brett");
+  board.archived = await addBoard(
+    inProject(project.archived),
+    "owner",
+    "Altes Brett",
+  );
+  board.hidden = await addBoard(
+    inProject(project.hidden),
+    "owner",
+    "Verborgenes Brett",
+  );
+  for (const id of [board.open, board.broken]) {
+    await send(
+      "POST",
+      `/api/v1/boards/${id}/elements`,
+      "editor",
+      JSON.stringify({
+        add: [
+          { type: "image", file: file.plan },
+          { type: "text", text: "Entwurf" },
+        ],
+      }),
+      { "Content-Type": "application/json" },
+    );
+  }
+
   page.hidden = await addPage(
     inProject(project.hidden),
     "owner",
@@ -314,6 +357,10 @@ UPDATE app.file SET folder_id = '${folder.hidden}' WHERE id = '${file.hidden}';`
   ('${ws.own}', '${page.root}', '${page.space}'), ('${ws.own}', '${page.hidden}', '${page.root}');
 INSERT INTO app.page_version (page_id, workspace_id, number, title, type_id, reason, name, revision, format, blocks)
   VALUES ('${page.root}', '${ws.own}', 99, 'Später', '${type}', 'requested', 'Zukunft', 2, 2, '${JSON.stringify(FUTURE)}');
+INSERT INTO app.object_link (workspace_id, source_board_id, target_page_id) VALUES
+  ('${ws.own}', '${board.open}', '${page.space}'), ('${ws.own}', '${board.open}', '${page.hidden}');
+UPDATE app.board_state SET state = '\\xffff' WHERE board_id = '${board.broken}';
+UPDATE app.board SET deleted_at = now() WHERE id = '${board.trashed}';
 UPDATE app.page SET deleted_at = now() WHERE id = '${page.trashed}';
 UPDATE app.project SET archived_at = now() WHERE id = '${project.archived}';
 -- What is derived from the content must not count: here it is out of date.
@@ -403,6 +450,7 @@ const hiddenIds = () => [
   project.hidden,
   page.hidden,
   file.hidden,
+  board.hidden,
   folder.hidden,
   base,
 ];
@@ -697,12 +745,91 @@ describe("the pages and files", () => {
 
   it("are none for an admin without a role in any place", async () => {
     const { text, document } = await exported("admin");
-    expect(document).toMatchObject({ pages: [], files: [], tasks: [] });
+    expect(document).toMatchObject({
+      pages: [],
+      boards: [],
+      files: [],
+      tasks: [],
+    });
     hidesHidden(text);
     const response = await get(archivePath(ws.own), "admin");
     expect(response.status).toBe(200);
     const entries = await unpacked(Buffer.from(await response.arrayBuffer()));
     expect([...entries.keys()]).toEqual(["export.json", "missing.json"]);
+  });
+});
+
+describe("the boards", () => {
+  it("are what the API shows the same account, without the trash", async () => {
+    const seen = {
+      owner: [
+        board.open,
+        board.space,
+        board.broken,
+        board.archived,
+        board.hidden,
+      ],
+      editor: [board.open, board.space, board.broken],
+      reader: [board.open, board.space, board.broken],
+    };
+    for (const who of ["owner", "editor", "reader"] as const) {
+      const { document, text } = await exported(who);
+      expect(document.boards.map(({ id }) => id)).toEqual(seen[who].sort());
+      expect(text).not.toContain(board.trashed);
+      for (const found of document.boards) {
+        const { id, projectId, teamspaceId, name, createdOn } = found;
+        const shown = await get(`/api/v1/boards/${id}`, who);
+        const metadata = await shown.json();
+        expect(metadata).toMatchObject({
+          ...{ projectId, teamspaceId, name, createdOn },
+          updatedOn: found.updatedOn,
+          createdAt: found.createdAt,
+          updatedAt: found.updatedAt,
+          createdBy: found.createdBy?.id ?? null,
+          updatedBy: found.updatedBy?.id ?? null,
+        });
+        expect(found.symbol).toBeNull();
+        const content = await get(`/api/v1/boards/${id}/content`, who);
+        if (id === board.broken) {
+          expect(content.status).toBe(500);
+          expect(found).toMatchObject({
+            name: "Defektes Brett",
+            content: null,
+            contentUnreadable: true,
+          });
+        } else {
+          expect(found.contentUnreadable).toBe(false);
+          expect(found.content).toEqual(await content.json());
+        }
+      }
+    }
+  });
+
+  it("name their files and links, and count what is hidden", async () => {
+    const { document } = await exported("reader");
+    const found = document.boards.find(({ id }) => id === board.open)!;
+    expect(found).toMatchObject({
+      createdAt: null,
+      createdBy: null,
+      updatedByAgent: null,
+      hiddenLinks: 1,
+      links: [
+        {
+          direction: "outgoing",
+          origin: "manual",
+          kind: "page",
+          id: page.space,
+        },
+      ],
+      content: { type: "excalidraw", files: {} },
+    });
+    expect(found.content!.elements).toMatchObject([
+      { type: "image", customData: { file: file.plan } },
+      { type: "text", text: "Entwurf" },
+    ]);
+    expect(document.files.map(({ id }) => id)).toContain(file.plan);
+    const empty = document.boards.find(({ id }) => id === board.space)!;
+    expect(empty.content!.elements).toEqual([]);
   });
 });
 

@@ -4,8 +4,8 @@ import { errorFields, log } from "@/lib/log";
 import { createCollab } from "./server";
 
 /**
- * Keeps connections to pages and descriptions of tasks open. It holds nothing that is not stored, so
- * it can stop any time.
+ * Keeps connections to pages, descriptions of tasks and boards open. It holds nothing that is not
+ * stored, so it can stop any time.
  */
 
 // Only inside the container network, the reverse proxy passes /collab/ on.
@@ -29,13 +29,21 @@ getPool().on("error", (error) =>
 const collab = createCollab();
 // On one connection: a change that follows on the end of a right is then told after it.
 const stopListening = listen(
-  ["buketz_pages", "buketz_task_descriptions", "buketz_access"],
+  [
+    "buketz_pages",
+    "buketz_task_descriptions",
+    "buketz_boards",
+    "buketz_access",
+  ],
   {
     notify: (payload, channel) => {
       if (channel === "buketz_access") return collab.accessChanged(payload);
-      const [id, revision] = payload.split(" ");
-      if (channel === "buketz_pages") collab.pageChanged(id!, Number(revision));
-      else collab.taskChanged(id!, Number(revision));
+      const [id, ...rest] = payload.split(" ");
+      const [revision, generation] = rest.map(Number);
+      if (channel === "buketz_pages") collab.pageChanged(id!, revision!);
+      else if (channel === "buketz_boards") {
+        collab.boardChanged(id!, revision!, generation!);
+      } else collab.taskChanged(id!, revision!);
     },
     connect: () => {
       collab.accessChanged();

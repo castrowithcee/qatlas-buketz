@@ -21,6 +21,7 @@ export const UUID =
 const STATE = `s.id,
        CASE WHEN s.project_id IS NOT NULL THEN 'project' WHEN s.teamspace_id IS NOT NULL THEN 'teamspace'
             WHEN s.base_id IS NOT NULL THEN 'base' WHEN s.page_id IS NOT NULL THEN 'page'
+            WHEN s.board_id IS NOT NULL THEN 'board'
             ELSE 'workspace' END AS kind,
        s.icon, s.color, s.shows_image AS "showsImage",
        CASE WHEN i.id IS NOT NULL THEN json_build_object(
@@ -93,7 +94,7 @@ export type SymbolPage = {
 };
 
 /**
- * The symbols of a workspace that the actor sees, those of its pages included, by the id of the
+ * The symbols of a workspace that the actor sees, those of its pages and boards included, by the id of the
  * object. Null when the workspace does not exist for the actor.
  */
 export function listSymbolsPage(
@@ -135,7 +136,7 @@ const byId = (rows: ShownRow[]): ShownSymbols =>
 
 const SHOWN = `s.icon, s.color, CASE WHEN s.shows_image THEN s.image_id END AS "imageId"`;
 
-/** The symbol of the page whose id is `page`, as a value of a query. Read it with pageSymbol. */
+/** The symbol of the page, or board, whose id is `page`, as a value of a query. Read it with pageSymbol. */
 export const pageSymbolSql = (page: string) =>
   `(SELECT json_build_object('icon', s.icon, 'color', s.color,
                              'imageId', CASE WHEN s.shows_image THEN s.image_id END)
@@ -157,7 +158,7 @@ export function listPlaceSymbols(actor: Actor): Promise<ShownSymbols> {
   return withActingAccount(actor, async (client) => {
     const { rows } = await client.query<ShownRow>(
       `SELECT COALESCE(s.id, p.id) AS id, ${SHOWN}, p.color AS "paletteColor"
-         FROM (SELECT * FROM symbol WHERE page_id IS NULL) s
+         FROM (SELECT * FROM symbol WHERE page_id IS NULL AND board_id IS NULL) s
          FULL JOIN (SELECT id, color FROM project WHERE color IS NOT NULL) p ON p.id = s.id`,
     );
     return byId(rows);

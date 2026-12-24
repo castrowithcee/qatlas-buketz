@@ -18,5 +18,5 @@ export const MAX_JSON_DEPTH = 32;
 export const MAX_COORDINATE = 10_000_000;
 
 /** Of an imported file, with its images. */
-export const MAX_FILE_BYTES = 64_000_000;
+export const MAX_FILE_BYTES = 32_000_000;
 export const MAX_FILE_IMAGES = 500;

@@ -4,12 +4,7 @@ import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
 import type { VersionConflict } from "@/lib/db/version";
 import { clientHasPlacePermission } from "@/lib/permissions";
-import {
-  checkTarget,
-  compareReaders,
-  lockPlaces,
-  type PlaceReader,
-} from "@/lib/places/target";
+import { checkTarget, lockPlaces } from "@/lib/places/target";
 import { recordChange } from "@/lib/sync";
 import { saveSoon } from "./content-sql";
 import { DEFAULT_APP_STATE, isColor, lookOf, type BoardLook } from "./format";
@@ -18,8 +13,8 @@ import { BOARD_NAME_MAX_LENGTH, normalizeBoardName } from "./rules";
 import { saveVersion } from "./version-save";
 
 /**
- * Creating a board, what belongs to the board itself, and its place. Every change names the version
- * it is based on. The database counts it up and notes who made the change.
+ * Creating a board and what belongs to the board itself. Every change names the version it is based
+ * on. The database counts it up and notes who made the change.
  */
 
 export type BoardRefusal = {
@@ -181,6 +176,7 @@ export function createBoard(
       clientHasPlacePermission(client, place.kind, place.id, permission);
     if (!(await may("project.view"))) return { status: "not_found" as const };
     if (!(await may("project.edit"))) return { status: "forbidden" as const };
+    await lockPlaces(client, [place.id]);
     const found = await client.query<{ workspaceId: string; open: boolean }>(
       `SELECT workspace_id AS "workspaceId", app.place_is_open(id) AS open
          FROM place WHERE id = $1`,
@@ -280,91 +276,4 @@ export async function checkMove(
   return place.archived
     ? { status: "archived" }
     : { status: "ok", moves: target.id.toLowerCase() !== source.placeId };
-}
-
-export type BoardMovePreview =
-  | {
-      status: "ok";
-      /** Who sees the target but not the place the board is in now. */
-      newReaders: PlaceReader[];
-      /** Who sees the place the board is in now but not the target. */
-      losingReaders: PlaceReader[];
-    }
-  | BoardMoveRefusal;
-
-/** What moving the board to the place would do. Refused like the move, changes nothing. */
-export async function previewMove(
-  client: PoolClient,
-  source: Source,
-  target: BoardPlace,
-): Promise<BoardMovePreview> {
-  const checked = await checkMove(client, source, target);
-  if (checked.status !== "ok") return checked;
-  return {
-    status: "ok",
-    ...(await compareReaders(client, source.placeId, target.id)),
-  };
-}
-
-export function previewBoardMove(
-  actor: Actor,
-  boardId: string,
-  target: BoardPlace,
-): Promise<BoardMovePreview> {
-  if (!UUID.test(boardId)) return Promise.resolve({ status: "not_found" });
-  return withActingAccount(actor, async (client) => {
-    const source = await selectSource(client, boardId);
-    return source.status === "ok"
-      ? previewMove(client, source, target)
-      : source;
-  });
-}
-
-/**
- * Moves a board to another place of its workspace, with project.edit in both. In its own place
- * nothing changes.
- */
-export function moveBoard(
-  actor: Actor,
-  boardId: string,
-  target: BoardPlace,
-  version: number,
-): Promise<
-  { status: "moved"; board: Board } | BoardMoveRefusal | VersionConflict
-> {
-  if (!UUID.test(boardId)) return Promise.resolve({ status: "not_found" });
-  const targetId = target.id.toLowerCase();
-  return withActingAccount(actor, async (client) => {
-    const source = await selectSource(client, boardId);
-    if (source.status !== "ok") return source;
-    const { workspaceId, placeId } = source;
-    const checked = await checkMove(client, source, target);
-    if (checked.status !== "ok") return checked;
-    const places = checked.moves ? [placeId, targetId] : [placeId];
-    const refused = await lockBoard(client, boardId, version, places);
-    if (refused) return refused;
-    if (!checked.moves) {
-      return {
-        status: "moved" as const,
-        board: await readBoard(client, boardId),
-      };
-    }
-    const { rows } = await client.query<{ id: string; version: number }>(
-      "UPDATE board SET place_id = $2 WHERE id = $1 RETURNING id, version",
-      [boardId, targetId],
-    );
-    // Its members learn nothing about where the board went.
-    await recordChange(client, {
-      workspaceId,
-      projectId: placeId,
-      objectType: "board",
-      objectId: rows[0]!.id,
-      kind: "delete",
-      version: rows[0]!.version,
-    });
-    return {
-      status: "moved" as const,
-      board: await finish(client, workspaceId, targetId, boardId),
-    };
-  });
 }

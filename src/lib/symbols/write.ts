@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
+import { lockEditable as lockEditableBoard } from "@/lib/boards/content-write";
 import { isScanEnabled } from "@/lib/clamav";
 import { withActingAccount } from "@/lib/db";
 import { lockVersion, type VersionConflict } from "@/lib/db/version";
@@ -29,12 +30,13 @@ import { SYMBOL_SCAN_JOB, type SymbolScanJob } from "./scan";
 /** Choosing symbols. Whoever may rename the object may do it, and is refused for the same reasons. */
 
 export type SymbolRefusal =
-  /** totp_required: only for a workspace. */
-  { status: "not_found" | "forbidden" | "totp_required" } | VersionConflict;
+  /** totp_required: only for a workspace. archived: only for a board. */
+  | { status: "not_found" | "forbidden" | "totp_required" | "archived" }
+  | VersionConflict;
 
 type Access =
   | { status: "ok"; workspaceId: string; placeId: string | null }
-  | { status: "not_found" | "forbidden" | "totp_required" };
+  | { status: "not_found" | "forbidden" | "totp_required" | "archived" };
 
 async function checkAccess(
   client: PoolClient,
@@ -43,6 +45,7 @@ async function checkAccess(
 ): Promise<Access> {
   if (!UUID.test(id)) return { status: "not_found" };
   if (kind === "page") return lockEditable(client, id);
+  if (kind === "board") return lockEditableBoard(client, id);
   if (kind === "workspace") {
     const denied = await clientWorkspaceAdministrationDenied(
       client,
@@ -90,14 +93,15 @@ function changeLocked<T extends { status: string }>(
       kind === wanted ? id : null;
     // Without anything chosen it counts as version 0, like none at all.
     await client.query(
-      `INSERT INTO symbol (workspace_id, project_id, teamspace_id, base_id, page_id)
-       VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5::uuid) ON CONFLICT (id) DO NOTHING`,
+      `INSERT INTO symbol (workspace_id, project_id, teamspace_id, base_id, page_id, board_id)
+       VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5::uuid, $6::uuid) ON CONFLICT (id) DO NOTHING`,
       [
         workspaceId,
         only("project"),
         only("teamspace"),
         only("base"),
         only("page"),
+        only("board"),
       ],
     );
     const conflict = await lockVersion(client, "symbol", id, version);
@@ -265,3 +269,33 @@ export const removeSymbolImage = (
     );
     return null;
   });
+
+/**
+ * Gives a symbol that was read elsewhere to an object that was just created, within its transaction.
+ * What a symbol cannot be stays out, the object comes without it.
+ */
+export async function addSymbol(
+  actor: Actor,
+  target: SymbolTarget,
+  {
+    icon,
+    color,
+    showsImage,
+  }: Pick<SymbolState, "icon" | "color" | "showsImage">,
+  image: Uint8Array | null,
+): Promise<void> {
+  let version = 0;
+  if (image) {
+    const set = await setSymbolImage(actor, target, {
+      version,
+      content: image,
+    });
+    if (set.status === "changed") version = set.symbol.version;
+  }
+  await changeSymbol(actor, target, {
+    version,
+    icon: icon !== null && isSymbolName(icon) ? icon : null,
+    color,
+    showsImage: version > 0 && showsImage,
+  });
+}

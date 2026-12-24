@@ -46,7 +46,9 @@ const lostSearch = (form: FormData) => ({
 const GROUPS: [LinkKind, string][] = [
   ["task", "Aufgaben"],
   ["page", "Seiten"],
+  ["board", "Boards"],
   ["project", "Projekte"],
+  ["teamspace", "Teamspaces"],
 ];
 
 /** Nothing before a task, which has its status. */

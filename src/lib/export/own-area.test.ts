@@ -124,6 +124,7 @@ vi.mock("@/lib/tasks", () => ({
   },
 }));
 vi.mock("@/lib/pages", () => ({ listPagesForExport: scoped() }));
+vi.mock("@/lib/boards", () => ({ listBoardsForExport: scoped() }));
 vi.mock("@/lib/files", () => ({
   listFileFoldersForExport: scoped(),
   listFilesForExport: scoped({
@@ -220,7 +221,7 @@ it("holds the tasks, the document, its files and the pages of every place that h
 
 it("is about the own area alone, and names what it needs of the workspace", async () => {
   const document = JSON.parse((await read()).get("export.json")!);
-  expect(scopes).toEqual(Array(6).fill("own"));
+  expect(scopes).toEqual(Array(7).fill("own"));
   expect(document).toMatchObject({
     format: "buketz-workspace",
     personalArea: { id: AREA },

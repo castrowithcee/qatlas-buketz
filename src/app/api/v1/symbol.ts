@@ -57,6 +57,12 @@ function answer(
       throw errors.forbidden(
         `The account may not choose the symbol of this ${kind}.`,
       );
+    case "archived":
+      throw errors.conflict(
+        "What is in an archived place can only be read.",
+        "place",
+        "Bring the place back first.",
+      );
     case "totp_required":
       throw errors.totpRequired();
     case "version_conflict":
