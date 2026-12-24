@@ -322,17 +322,25 @@ export function releaseUpload(
  * Takes a pending upload back with its content. Harmless for one that was released: it is not
  * pending any more, and then nothing happens.
  */
-export async function discardUpload(
+export const discardUpload = (
   actor: Actor,
   { storageKey }: PendingContent,
+): Promise<void> => discardContents(actor, [storageKey]);
+
+/** The same for several contents. */
+export async function discardContents(
+  actor: Actor,
+  keys: string[],
 ): Promise<void> {
-  const discarded = await withActingAccount(actor, (client) =>
-    client.query("DELETE FROM file_upload WHERE storage_key = $1", [
-      storageKey,
-    ]),
+  const { rows } = await withActingAccount(actor, (client) =>
+    client.query<{ key: string }>(
+      "DELETE FROM file_upload WHERE storage_key = ANY ($1::text[]) RETURNING storage_key AS key",
+      [keys],
+    ),
   );
-  if (discarded.rowCount !== 1) return;
-  await getStorage().delete(storageKey);
-  // Last: until here the entry leads the worker to the content.
-  await query("DELETE FROM file_removal WHERE storage_key = $1", [storageKey]);
+  for (const { key } of rows) {
+    await getStorage().delete(key);
+    // Last: until here the entry leads the worker to the content.
+    await query("DELETE FROM file_removal WHERE storage_key = $1", [key]);
+  }
 }

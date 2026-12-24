@@ -1,4 +1,5 @@
 import type { Nodes } from "mdast";
+import { fileAttribute } from "@/lib/pages/collab/targets";
 import { parseMarkdown } from "@/lib/pages/format/parser";
 import { LimitError } from "@/lib/pages/format/parser-limits";
 import { NODES, isObject } from "@/lib/pages/format/schema";
@@ -85,13 +86,8 @@ export function listBlockFiles(content: unknown[]): BlockFile[] {
     if (!isObject(node) || !NODES.has(node.type as string)) return;
     const attrs = isObject(node.attrs) ? node.attrs : {};
     const block = typeof attrs.id === "string" ? attrs.id : around;
-    const file =
-      node.type === "image" || node.type === "file"
-        ? attrs.file
-        : (node.type === "reference" || node.type === "bookmark") &&
-            attrs.kind === "file"
-          ? attrs.target
-          : undefined;
+    const name = fileAttribute(node);
+    const file = name && attrs[name];
     if (typeof file === "string" && UUID.test(file)) {
       const id = file.toLowerCase();
       found.set(`${block} ${id}`, { block, id });

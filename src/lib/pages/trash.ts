@@ -3,6 +3,7 @@ import type { Actor } from "@/lib/auth/actor";
 import { query, runAtEnd, withActingAccount, withTransaction } from "@/lib/db";
 import { positionBehind } from "@/lib/db/position";
 import { lockVersion, type VersionConflict } from "@/lib/db/version";
+import { recordCopies } from "@/lib/files";
 import { enqueueAfterChange } from "@/lib/jobs";
 import { clientHasPlacePermission } from "@/lib/permissions";
 import { recordChange } from "@/lib/sync";
@@ -28,17 +29,22 @@ import {
   type PlaceMoveRefusal,
 } from "./move";
 import {
+  NO_FILES_PREVIEW,
+  prepareFiles,
+  previewPageFiles,
+  storeCopies,
+} from "./copy-files";
+import {
   NO_FILES,
   UNREAD,
   lockPlaces,
   movePageFiles,
-  readPages,
   recordMovedFiles,
-  selectPageFiles,
   withPages,
+  type CopyRefusal,
   type FileOptions,
   type PageFiles,
-  type ReadPage,
+  type PreparedFiles,
 } from "./move-files";
 import {
   PAGE_FIELDS,
@@ -296,6 +302,7 @@ type Trashed = {
   parentId: string | null;
   position: string;
   deletedWith: string;
+  version: number;
 };
 
 /** A page in the trash of a place in which the actor may edit. Needs the open trash. */
@@ -305,7 +312,7 @@ async function selectTrashed(
 ): Promise<Trashed | undefined> {
   const { rows } = await client.query<Trashed>(
     `SELECT workspace_id AS "workspaceId", place_id AS "placeId", parent_id AS "parentId",
-            position::text AS position, deleted_with AS "deletedWith"
+            position::text AS position, deleted_with AS "deletedWith", version
        FROM page WHERE id = $1 AND deleted_at IS NOT NULL`,
     [pageId],
   );
@@ -331,21 +338,33 @@ async function selectDeletedTogether(
   return rows.map(({ id }) => id);
 }
 
-/** Like readPageFiles, for a page in the trash and those that come back with it. */
-export function readTrashedPageFiles(
+/** Like preparePageMove, for a page in the trash and those that come back with it. */
+export async function preparePageRestoration(
   actor: Actor,
   pageId: string,
-): Promise<ReadPage[]> {
-  if (!UUID.test(pageId)) return Promise.resolve([]);
-  return readPages(
+  target: PagePlace,
+  /** Null for a preview. */
+  version: number | null,
+  copyLeft = false,
+  known?: PreparedFiles,
+): Promise<PreparedFiles | CopyRefusal> {
+  if (!UUID.test(pageId)) return { read: [], copies: [], changes: [] };
+  return prepareFiles(
+    actor,
     (fn) =>
       withActingAccount(actor, (client) => withTrash(client, () => fn(client))),
     async (client) => {
       const found = await selectTrashed(client, pageId);
-      return found
-        ? selectDeletedTogether(client, pageId, found.deletedWith)
-        : [];
+      if (!found || found.placeId === target.id.toLowerCase()) return null;
+      if (version !== null && version !== found.version) return null;
+      const place = await checkTarget(client, found.workspaceId, target);
+      if (place.status !== "ok" || place.archived) return null;
+      const { placeId: from, deletedWith } = found;
+      const pages = await selectDeletedTogether(client, pageId, deletedWith);
+      return { from, pages };
     },
+    copyLeft ? target : null,
+    known,
   );
 }
 
@@ -358,29 +377,36 @@ export type RestorePageResult =
     }
   /** Also for a page that is not in the trash, or no longer. */
   | PlaceMoveRefusal
+  | CopyRefusal
   | VersionConflict;
 
 /**
  * Takes a page out of the trash, with the subpages that were deleted together with it. Without a
  * target or with its own place it returns where it was; a page whose parent is still in the trash
  * stands at the top until that one comes back. Another place is like a move there: project.edit in
- * both, and it goes to the end of the top pages. The files that nothing else uses go along then.
- * Throws a ConversionError when there is no time to read which those are.
+ * both, and it goes to the end of the top pages. The files that nothing else uses go along then, the
+ * others only as copies with copyLeft. Throws a ConversionError when there is no time to read the
+ * pages.
  */
 export function restorePage(
   actor: Actor,
   pageId: string,
   version: number,
   target?: PagePlace,
-  options: Pick<FileOptions, "read"> = {},
+  options: Pick<FileOptions, "copyLeft" | "prepared"> = {},
 ): Promise<RestorePageResult> {
   if (!UUID.test(pageId)) return Promise.resolve({ status: "not_found" });
   const id = pageId.toLowerCase();
+  const { copyLeft, prepared } = options;
   return withPages(
-    options,
-    // Where it was, no file changes its place.
-    async () => (target ? readTrashedPageFiles(actor, id) : []),
-    (read) => restore(actor, id, version, read, target),
+    actor,
+    prepared,
+    async (known) =>
+      target
+        ? preparePageRestoration(actor, id, target, version, copyLeft, known)
+        : // Where it was, no file changes its place.
+          known,
+    (prepared) => restore(actor, id, version, target, { copyLeft, prepared }),
   );
 }
 
@@ -388,8 +414,8 @@ function restore(
   actor: Actor,
   id: string,
   version: number,
-  read: ReadPage[],
   target: PagePlace | undefined,
+  { copyLeft, prepared }: FileOptions & { prepared: PreparedFiles },
 ): Promise<RestorePageResult | typeof UNREAD> {
   return withActingAccount(actor, async (client) => {
     const restored = await withTrash(client, async () => {
@@ -427,7 +453,13 @@ function restore(
         ? await endOfLevel(client, targetId, null)
         : found.position;
       const files = moves
-        ? await movePageFiles(client, ids, found.placeId, targetId, read)
+        ? await movePageFiles(
+            client,
+            ids,
+            found.placeId,
+            targetId,
+            prepared.read,
+          )
         : NO_FILES;
       if (!files) return UNREAD;
       if (moves) {
@@ -466,6 +498,16 @@ function restore(
     if (!detached && !reattached.includes(id)) {
       await separate(client, placeId, parentId, id);
     }
+    if (copyLeft && files.left.length > 0) {
+      files.copied = await storeCopies(
+        client,
+        actor,
+        placeId,
+        ids,
+        files,
+        prepared,
+      );
+    }
     const { rows } = await client.query<{ id: string; version: number }>(
       "SELECT id, version FROM page WHERE id = ANY ($1::uuid[])",
       [[...new Set([...ids, ...reattached, parentId].filter(Boolean))]],
@@ -478,6 +520,7 @@ function restore(
     await followMissedContent(client, actor, ids);
     await recordPages(client, workspaceId, placeId, "upsert", rows);
     await recordMovedFiles(client, files, restored.from, placeId);
+    await recordCopies(client, files.copied);
     return { status: "restored" as const, page, files };
   });
 }
@@ -583,7 +626,7 @@ export async function previewPageRestoration(
 ): Promise<PageMovePreview> {
   if (!UUID.test(pageId)) return { status: "not_found" };
   const id = pageId.toLowerCase();
-  const select = (read: ReadPage[]) =>
+  const select = ({ read }: PreparedFiles) =>
     withActingAccount(actor, (client) =>
       withTrash(client, async () => {
         const found = await selectTrashed(client, id);
@@ -596,8 +639,8 @@ export async function previewPageRestoration(
         }
         const ids = await selectDeletedTogether(client, id, found.deletedWith);
         const files = moves
-          ? await selectPageFiles(client, ids, found.placeId, read)
-          : NO_FILES;
+          ? await previewPageFiles(client, ids, found.placeId, read)
+          : NO_FILES_PREVIEW;
         if (!files) return UNREAD;
         return {
           status: "ok" as const,
@@ -610,11 +653,12 @@ export async function previewPageRestoration(
       }),
     );
   const result = await withPages(
-    {},
-    () => readTrashedPageFiles(actor, id),
+    actor,
+    undefined,
+    () => preparePageRestoration(actor, id, target, null),
     select,
   );
-  if (result.status !== "ok") return result;
+  if (result.status !== "ok") return result as PlaceMoveRefusal;
   const { pages, readers, files } = result;
   const preview = await describeNewReaders(actor, target, pages, readers);
   return preview.status === "ok" ? { ...preview, files } : preview;

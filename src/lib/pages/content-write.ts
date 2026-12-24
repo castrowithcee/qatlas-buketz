@@ -211,41 +211,51 @@ export function storeContent(
   prepared: PreparedChange,
   insert = insertWrite,
 ): Promise<StoreContentResult> {
-  const { base, converted, change, plan, newTargets } = prepared;
-  return withActingAccount(actor, async (client) => {
-    const access = await lockEditable(client, pageId);
-    if (access.status !== "ok") return access;
-    const target = await findHidden(client, access.placeId, newTargets);
-    if (target) return { status: "unknown_target" as const, target };
-    const { id, revision, stateRevision } = await lockHead(client, pageId);
-    if (!change) return { status: "stored" as const, revision, merged: [] };
-    const page = { id, workspaceId: access.workspaceId };
-    let stored = change;
-    let merged: string[] = [];
-    if (revision !== base) {
-      const current = await selectRevision(client, pageId);
-      const others = await client.query<{ blocks: string[] }>(
-        `SELECT ARRAY(SELECT DISTINCT unnest(blocks) FROM page_change
-                       WHERE page_id = $1 AND revision > $2) AS blocks`,
-        [pageId, base],
-      );
-      const result = await mergeWrite({
-        current: current!.source!,
-        plan: plan!,
-        changedBlocks: others.rows[0]!.blocks,
-      });
-      if (!result.ok) return refuse(result.error);
-      ({ change: stored, merged } = result);
-    } else if (stateRevision === null) {
-      // The Markdown of the page, which this change is based on.
-      await insertCheckpoint(client, page, base, converted!);
-    }
-    return {
-      status: "stored" as const,
-      revision: await insert(client, actor, page, revision, stored),
-      merged,
-    };
-  });
+  return withActingAccount(actor, (client) =>
+    storePrepared(client, actor, pageId, prepared, insert),
+  );
+}
+
+/** The same within a transaction of the actor. */
+export async function storePrepared(
+  client: PoolClient,
+  actor: Actor,
+  pageId: string,
+  { base, converted, change, plan, newTargets }: PreparedChange,
+  insert = insertWrite,
+): Promise<StoreContentResult> {
+  const access = await lockEditable(client, pageId);
+  if (access.status !== "ok") return access;
+  const target = await findHidden(client, access.placeId, newTargets);
+  if (target) return { status: "unknown_target" as const, target };
+  const { id, revision, stateRevision } = await lockHead(client, pageId);
+  if (!change) return { status: "stored" as const, revision, merged: [] };
+  const page = { id, workspaceId: access.workspaceId };
+  let stored = change;
+  let merged: string[] = [];
+  if (revision !== base) {
+    const current = await selectRevision(client, pageId);
+    const others = await client.query<{ blocks: string[] }>(
+      `SELECT ARRAY(SELECT DISTINCT unnest(blocks) FROM page_change
+                     WHERE page_id = $1 AND revision > $2) AS blocks`,
+      [pageId, base],
+    );
+    const result = await mergeWrite({
+      current: current!.source!,
+      plan: plan!,
+      changedBlocks: others.rows[0]!.blocks,
+    });
+    if (!result.ok) return refuse(result.error);
+    ({ change: stored, merged } = result);
+  } else if (stateRevision === null) {
+    // The Markdown of the page, which this change is based on.
+    await insertCheckpoint(client, page, base, converted!);
+  }
+  return {
+    status: "stored" as const,
+    revision: await insert(client, actor, page, revision, stored),
+    merged,
+  };
 }
 
 /**

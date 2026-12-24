@@ -294,13 +294,13 @@ describe("moving a page", () => {
     sql(`INSERT INTO app.file_upload (storage_key, workspace_id, project_id, created_by, file_id)
       VALUES ('${pending}', '${ws.own}', '${project}', '${ids.manager}', '${own}')`);
     expect(await seesFile("reader", own)).toBe(404);
-    expect(await preview(root)).toEqual({ ...NONE, taken: 2 });
+    expect(await preview(root)).toMatchObject({ ...NONE, taken: 2 });
     expect(placeOf(own)).toBe(project);
 
     const [old, reader] = [await cursorOf("old"), await cursorOf("reader")];
     const moved = await move(root);
     expect(moved).toMatchObject({ teamspaceId: teamspace });
-    expect(moved.files).toEqual({ ...NONE, taken: 2 });
+    expect(moved.files).toMatchObject({ ...NONE, taken: 2 });
     for (const id of [own, twice]) {
       expect(await seesFile("reader", id)).toBe(200);
       expect(await seesFile("old", id)).toBe(404);
@@ -336,7 +336,7 @@ describe("moving a page", () => {
     expect(JSON.stringify(news)).not.toContain(project);
 
     // Its own place: nothing to do.
-    expect((await move(moved)).files).toEqual(NONE);
+    expect((await move(moved)).files).toMatchObject(NONE);
   });
 
   it("leaves what a page or task elsewhere uses, and tells no hidden place", async () => {
@@ -392,11 +392,11 @@ describe("moving a page", () => {
       leftHidden: 0,
     };
     const shown = await preview(root);
-    expect(shown).toEqual(expected);
+    expect(shown).toMatchObject(expected);
     expect(JSON.stringify(shown)).not.toMatch(
       new RegExp(`${hidden}|${secret.id}|secret|Verborgen`),
     );
-    expect((await move(root)).files).toEqual(expected);
+    expect((await move(root)).files).toMatchObject(expected);
     expect(placeOf(own)).toBe(teamspace);
     for (const id of Object.values(kept)) {
       expect(placeOf(id)).toBe(project);
@@ -442,7 +442,7 @@ describe("moving a page", () => {
     const root = markdown("alt", show(used, both));
     markdown("auch alt", show(both));
     const { files } = await move(root);
-    expect(files).toEqual({
+    expect(files).toMatchObject({
       ...NONE,
       taken: 1,
       left: [{ id: both, name: "both" }],
@@ -460,8 +460,8 @@ describe("moving a page", () => {
       manager: await cursorOf("manager"),
       editor: await cursorOf("editor"),
     };
-    expect(await preview(root)).toEqual(expected);
-    expect((await move(root)).files).toEqual(expected);
+    expect(await preview(root)).toMatchObject(expected);
+    expect((await move(root)).files).toMatchObject(expected);
     expect([waiting, stays].map(placeOf)).toEqual([teamspace, project]);
     expect(await seesFile("editor", waiting)).toBe(404);
     expect(ofFiles(await since(cursors.editor, "editor"))).toEqual([]);
@@ -545,9 +545,9 @@ describe("restoring a page in another place", () => {
       left: [{ id: shared, name: "shared" }],
       leftHidden: 0,
     };
-    expect(await previewOf(gone, { projectId: project })).toEqual(NONE);
-    expect(await previewOf(gone, inTeamspace)).toEqual(expected);
-    expect((await restore(gone, inTeamspace)).files).toEqual(expected);
+    expect(await previewOf(gone, { projectId: project })).toMatchObject(NONE);
+    expect(await previewOf(gone, inTeamspace)).toMatchObject(expected);
+    expect((await restore(gone, inTeamspace)).files).toMatchObject(expected);
     expect([own, shared].map(placeOf)).toEqual([teamspace, project]);
     expect(await seesFile("reader", own)).toBe(200);
   });
@@ -555,7 +555,7 @@ describe("restoring a page in another place", () => {
   it("changes no file where the page was", async () => {
     const own = file("own");
     const gone = await trash(await page("root", show(own)));
-    expect((await restore(gone)).files).toEqual(NONE);
+    expect((await restore(gone)).files).toMatchObject(NONE);
     expect(placeOf(own)).toBe(project);
   });
 

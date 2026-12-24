@@ -9,6 +9,9 @@ import type { Actor } from "@/lib/auth/actor";
 import { pagePath, SIGN_IN_PATH } from "@/lib/auth/routes";
 import {
   changePage,
+  COPY_MAX_BYTES,
+  COPY_MAX_FILES,
+  COPY_MAX_PAGES,
   createPage,
   getPageCreation,
   getPageView,
@@ -18,6 +21,7 @@ import {
   PAGE_MOVE_MAX_PAGES,
   PAGE_TITLE_MAX_LENGTH,
   previewPageMove,
+  type CopyRefusal,
   type PageFiles,
   type PageMovePreview,
   type PageMoveTarget,
@@ -97,7 +101,7 @@ type PageNow = Pick<PageView, "title" | "type" | "typeName" | "version">;
 /** Where a page was before it moved, for "back". */
 export type PageOrigin = PageStanding & {
   place: PagePlace;
-  /** Those that went along. The way back takes these and no others. */
+  /** Those that went along and the copies made for it. The way back takes these and no others. */
   files: string[];
 };
 
@@ -232,8 +236,22 @@ async function move({
   return refused(NOT_MOVED[result.status], nowOf(page));
 }
 
-function placeRefusal(status: PlaceMoveRefusal["status"]): PageAnswer {
+function placeRefusal(
+  status: (PlaceMoveRefusal | CopyRefusal)["status"],
+): PageAnswer {
   switch (status) {
+    case "too_much_to_copy":
+      return refused(
+        `Es sind zu viele oder zu große Dateien, um sie auf einmal zu kopieren: höchstens ${COPY_MAX_FILES} Dateien mit zusammen ${COPY_MAX_BYTES / 1024 / 1024} MB auf ${COPY_MAX_PAGES} Seiten. Nichts wurde verschoben. Verschiebe ohne Kopie oder in mehreren Schritten.`,
+      );
+    case "pages_unchangeable":
+      return refused(
+        "Eine der Seiten lässt sich nicht so ändern, dass sie Kopien zeigt. Nichts wurde verschoben. Verschiebe ohne Kopie.",
+      );
+    case "copy_failed":
+      return refused(
+        "Die Dateien ließen sich nicht kopieren. Nichts wurde verschoben. Versuche es erneut oder verschiebe ohne Kopie.",
+      );
     case "not_found":
       return refused(PAGE_GONE);
     case "forbidden":
@@ -254,7 +272,7 @@ async function arrived(
   message: string,
   { before, files }: { before: PageStanding; files: PageFiles },
 ): Promise<PageAnswer> {
-  const from = { ...before, place, files: files.moving };
+  const from = { ...before, place, files: [...files.moving, ...files.copied] };
   const openPageId = field(form, "openPageId");
   if (openPageId && (await getPageView(actor, target, openPageId))) {
     // No refresh: the address has no page any more, and the client leaves it first.
@@ -377,7 +395,9 @@ async function putBack(asked: Asked): Promise<PageAnswer> {
     } else if (result.status in NOT_MOVED) {
       return refused(NOT_MOVED[result.status as keyof typeof NOT_MOVED]);
     } else {
-      return placeRefusal(result.status as PlaceMoveRefusal["status"]);
+      return placeRefusal(
+        result.status as (PlaceMoveRefusal | CopyRefusal)["status"],
+      );
     }
   }
 }

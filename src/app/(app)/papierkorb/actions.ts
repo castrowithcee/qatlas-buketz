@@ -69,6 +69,18 @@ function refusalOf(refusal: Refused): RestoreRefusal {
       return refused(
         "Mit allem darunter ist es zu viel auf einmal. Nichts wurde wiederhergestellt.",
       );
+    case "too_much_to_copy":
+      return refused(
+        "Es sind zu viele oder zu große Dateien, um sie auf einmal zu kopieren. Nichts wurde wiederhergestellt.",
+      );
+    case "pages_unchangeable":
+      return refused(
+        "Eine der Seiten lässt sich nicht so ändern, dass sie Kopien zeigt. Nichts wurde wiederhergestellt.",
+      );
+    case "copy_failed":
+      return refused(
+        "Die Dateien ließen sich nicht kopieren. Nichts wurde wiederhergestellt. Versuche es erneut.",
+      );
     case "subtasks_forbidden":
       return refused(
         "Für einzelne Unteraufgaben fehlt dir das Recht. Nichts wurde wiederhergestellt.",

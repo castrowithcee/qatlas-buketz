@@ -9,30 +9,28 @@ import { converting } from "@/app/api/v1/pages/content-answer";
 import { filesAnswer } from "@/app/api/v1/pages/files-answer";
 import { targetPlace } from "@/app/api/v1/pages/place";
 import { throwPlaceMoveRefusal } from "@/app/api/v1/pages/refusal";
-import { movePageToPlace, readPageFiles } from "@/lib/pages";
+import { movePageToPlace, preparePageMove } from "@/lib/pages";
 
 export const dynamic = "force-dynamic";
 
 export const PUT = apiRoute(
   {
     access: "any",
-    prepare: ({ auth, params }) => {
+    prepare: async ({ request, auth, params }) => {
       const { pageId } = parseInput(pageParamsSchema, params, "parameter");
-      return converting(readPageFiles(auth.actor, pageId));
+      const body = await parseBody(pagePlaceSchema, request);
+      const target = targetPlace(body);
+      const version = requestedVersion(request, body.version);
+      const { copyLeft } = body;
+      const prepared = await converting(
+        preparePageMove(auth.actor, pageId, target, version, copyLeft),
+      );
+      return { pageId, target, version, options: { copyLeft, prepared } };
     },
   },
-  async ({ request, auth, params }, read) => {
-    const { pageId } = parseInput(pageParamsSchema, params, "parameter");
-    const { version, ...target } = await parseBody(pagePlaceSchema, request);
+  async ({ auth }, { pageId, target, version, options }) => {
     const result = await converting(
-      movePageToPlace(
-        auth.actor,
-        pageId,
-        targetPlace(target),
-        requestedVersion(request, version),
-        undefined,
-        { read },
-      ),
+      movePageToPlace(auth.actor, pageId, target, version, undefined, options),
     );
     switch (result.status) {
       case "moved":

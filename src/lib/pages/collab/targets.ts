@@ -8,6 +8,21 @@ export interface Target {
   id: string;
 }
 
+/** The attribute with which a node shows a file, null for every other node. */
+export function fileAttribute({
+  type,
+  attrs,
+}: {
+  type?: unknown;
+  attrs?: unknown;
+}): "file" | "target" | null {
+  if (type === "image" || type === "file") return "file";
+  const isReference = type === "reference" || type === "bookmark";
+  return isReference && isObject(attrs) && attrs.kind === "file"
+    ? "target"
+    : null;
+}
+
 /** Each object once, in document order. Unknown blocks are left out, no output shows what they point to. */
 export function listTargets(content: unknown[]): Target[] {
   const result = new Map<string, Target>();

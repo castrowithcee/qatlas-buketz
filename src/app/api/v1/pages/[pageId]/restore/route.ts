@@ -9,7 +9,7 @@ import { converting } from "@/app/api/v1/pages/content-answer";
 import { filesAnswer } from "@/app/api/v1/pages/files-answer";
 import { targetPlace } from "@/app/api/v1/pages/place";
 import { throwPlaceMoveRefusal } from "@/app/api/v1/pages/refusal";
-import { readTrashedPageFiles, restorePage } from "@/lib/pages";
+import { preparePageRestoration, restorePage } from "@/lib/pages";
 
 export const dynamic = "force-dynamic";
 
@@ -18,26 +18,21 @@ export const POST = apiRoute(
     access: "any",
     prepare: async ({ request, auth, params }) => {
       const { pageId } = parseInput(pageParamsSchema, params, "parameter");
-      const { version, ...place } = await parseBody(
-        pageRestorationSchema,
-        request,
+      const body = await parseBody(pageRestorationSchema, request);
+      const version = requestedVersion(request, body.version);
+      // Where it was, no file changes its place.
+      if (!body.projectId && !body.teamspaceId) return { pageId, version };
+      const target = targetPlace(body);
+      const { copyLeft } = body;
+      const prepared = await converting(
+        preparePageRestoration(auth.actor, pageId, target, version, copyLeft),
       );
-      const target =
-        place.projectId || place.teamspaceId ? targetPlace(place) : undefined;
-      return {
-        pageId,
-        version: requestedVersion(request, version),
-        target,
-        // Where it was, no file changes its place.
-        read: target
-          ? await converting(readTrashedPageFiles(auth.actor, pageId))
-          : [],
-      };
+      return { pageId, target, version, options: { copyLeft, prepared } };
     },
   },
-  async ({ auth }, { pageId, version, target, read }) => {
+  async ({ auth }, { pageId, version, target, options }) => {
     const result = await converting(
-      restorePage(auth.actor, pageId, version, target, { read }),
+      restorePage(auth.actor, pageId, version, target, options),
     );
     switch (result.status) {
       case "restored":

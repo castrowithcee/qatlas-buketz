@@ -6,7 +6,7 @@ import { parseInput } from "@/lib/api/input";
 import { parseQuery } from "@/lib/api/query";
 import { apiRoute } from "@/lib/api/route";
 import { converting } from "@/app/api/v1/pages/content-answer";
-import { filesAnswer } from "@/app/api/v1/pages/files-answer";
+import { filesPreviewAnswer } from "@/app/api/v1/pages/files-answer";
 import { targetPlace } from "@/app/api/v1/pages/place";
 import { throwPlaceMoveRefusal } from "@/app/api/v1/pages/refusal";
 import { previewPageRestoration } from "@/lib/pages";
@@ -31,7 +31,7 @@ export const GET = apiRoute(
         ...reader,
         role: roleName,
       })),
-      files: filesAnswer(result.files),
+      files: filesPreviewAnswer(result.files),
     });
   },
 );

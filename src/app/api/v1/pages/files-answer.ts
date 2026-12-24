@@ -1,7 +1,19 @@
-import type { PageFiles } from "@/lib/pages";
+import type { PageFiles, PageFilesPreview } from "@/lib/pages";
 
-/** What becomes of the files of pages that change their place. */
-export const filesAnswer = ({ moving, left, leftHidden }: PageFiles) => ({
+/** What became of the files of pages that changed their place. */
+export const filesAnswer = (files: PageFiles) => ({
+  ...counted(files),
+  copied: files.copied.length,
+});
+
+/** What would become of them. */
+export const filesPreviewAnswer = (files: PageFilesPreview) => ({
+  ...counted(files),
+  copyable: files.copyable,
+  isTooMuchToCopy: files.isTooMuchToCopy,
+});
+
+const counted = ({ moving, left, leftHidden }: PageFiles) => ({
   taken: moving.length,
   left,
   leftHidden,

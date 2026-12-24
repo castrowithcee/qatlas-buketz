@@ -3,21 +3,28 @@ import type { Actor } from "@/lib/auth/actor";
 import { runAtEnd, withActingAccount } from "@/lib/db";
 import { positionBehind } from "@/lib/db/position";
 import { lockVersion, type VersionConflict } from "@/lib/db/version";
+import { recordCopies } from "@/lib/files";
 import { clientHasPlacePermission } from "@/lib/permissions";
 import { listPlaceMembers } from "@/lib/places/members";
 import { recordChange } from "@/lib/sync";
+import {
+  NO_FILES_PREVIEW,
+  prepareFiles,
+  previewPageFiles,
+  storeCopies,
+  type PageFilesPreview,
+} from "./copy-files";
 import {
   NO_FILES,
   UNREAD,
   lockPlaces,
   movePageFiles,
-  readPages,
   recordMovedFiles,
-  selectPageFiles,
   withPages,
+  type CopyRefusal,
   type FileOptions,
   type PageFiles,
-  type ReadPage,
+  type PreparedFiles,
 } from "./move-files";
 import {
   PAGE_FIELDS,
@@ -42,6 +49,7 @@ type Source = {
   kind: PagePlace["kind"];
   parentId: string | null;
   position: string;
+  version: number;
 };
 
 type AccessRefusal = { status: "not_found" | "forbidden" };
@@ -53,7 +61,7 @@ async function selectSource(
 ): Promise<({ status: "ok" } & Source) | AccessRefusal> {
   const { rows } = await client.query<Source>(
     `SELECT p.workspace_id AS "workspaceId", p.place_id AS "placeId", pl.kind,
-            p.parent_id AS "parentId", p.position::text AS position
+            p.parent_id AS "parentId", p.position::text AS position, p.version
        FROM page p JOIN place pl ON pl.id = p.place_id WHERE p.id = $1`,
     [pageId],
   );
@@ -295,24 +303,6 @@ export async function lockPages(
   );
 }
 
-/**
- * Reads what the page and those below it show, in front of a transaction that moves them. Nothing
- * for a page the actor may not edit. Throws a ConversionError when there is no time for it.
- */
-export function readPageFiles(
-  actor: Actor,
-  pageId: string,
-): Promise<ReadPage[]> {
-  if (!UUID.test(pageId)) return Promise.resolve([]);
-  return readPages(
-    (fn) => withActingAccount(actor, fn),
-    async (client) => {
-      const ids = await selectSubtree(client, pageId);
-      return ids.length > PAGE_MOVE_MAX_PAGES ? [] : ids;
-    },
-  );
-}
-
 /** What moving to the place would take along, or why it may not happen. Writes and locks nothing. */
 async function selectTransfer(
   client: PoolClient,
@@ -335,6 +325,38 @@ async function selectTransfer(
   };
 }
 
+/**
+ * Reads what the page and those below it show, and copies with copyLeft what stays, in front of a
+ * transaction that moves them (FileOptions.prepared). Nothing for a move that will be refused, which
+ * says why itself. Throws a ConversionError when there is no time for it.
+ */
+export async function preparePageMove(
+  actor: Actor,
+  pageId: string,
+  target: PagePlace,
+  /** Null for a preview. */
+  version: number | null,
+  copyLeft = false,
+  known?: PreparedFiles,
+): Promise<PreparedFiles | CopyRefusal> {
+  if (!UUID.test(pageId)) return { read: [], copies: [], changes: [] };
+  return prepareFiles(
+    actor,
+    (fn) => withActingAccount(actor, fn),
+    async (client) => {
+      const transfer = await selectTransfer(client, pageId, target);
+      if (transfer.status !== "ok" || transfer.archived) return null;
+      const { ids: pages, source } = transfer;
+      const isCurrent = version === null || version === source.version;
+      return isCurrent && pages.length > 0
+        ? { from: source.placeId, pages }
+        : null;
+    },
+    copyLeft ? target : null,
+    known,
+  );
+}
+
 type NewReadersPreview =
   | {
       status: "ok";
@@ -354,7 +376,7 @@ type NewReadersPreview =
 export type PageMovePreview =
   | (Extract<NewReadersPreview, { status: "ok" }> & {
       /** Of the files that lie where the pages are now. */
-      files: PageFiles;
+      files: PageFilesPreview;
     })
   | PlaceMoveRefusal;
 
@@ -372,7 +394,7 @@ export async function previewPageMove(
   target: PagePlace,
 ): Promise<PlaceMovePreview> {
   if (!UUID.test(pageId)) return { status: "not_found" };
-  const select = (read: ReadPage[]) =>
+  const select = ({ read }: PreparedFiles) =>
     withActingAccount(actor, async (client) => {
       const transfer = await selectTransfer(client, pageId, target);
       if (transfer.status !== "ok") return transfer;
@@ -384,10 +406,10 @@ export async function previewPageMove(
           pages,
           readers: [],
           losesAccess: false,
-          files: NO_FILES,
+          files: NO_FILES_PREVIEW,
         };
       }
-      const files = await selectPageFiles(client, ids, source.placeId, read);
+      const files = await previewPageFiles(client, ids, source.placeId, read);
       if (!files) return UNREAD;
       const losing = await selectNewReaders(client, source.placeId, target.id);
       return {
@@ -399,11 +421,12 @@ export async function previewPageMove(
       };
     });
   const result = await withPages(
-    {},
-    () => readPageFiles(actor, pageId),
+    actor,
+    undefined,
+    () => preparePageMove(actor, pageId, target, null),
     select,
   );
-  if (result.status !== "ok") return result;
+  if (result.status !== "ok") return result as PlaceMoveRefusal;
   const { pages, readers, losesAccess, files } = result;
   const preview = await describeNewReaders(actor, target, pages, readers);
   return preview.status === "ok" ? { ...preview, losesAccess, files } : preview;
@@ -451,13 +474,15 @@ export type MovePageToPlaceResult =
   | { status: "moved"; page: Page; before: PageStanding; files: PageFiles }
   | { status: "unknown_parent" | "invalid_after" }
   | PlaceMoveRefusal
+  | CopyRefusal
   | VersionConflict;
 
 /**
  * Moves a page with everything below it and all versions to another place, all or nothing: to the
  * end of its top level, or below the page and behind the one that `to` names, as in movePage.
  * Needs project.edit in both places. In its own place nothing changes. The files that nothing else
- * uses go along. Throws a ConversionError when there is no time to read which those are.
+ * uses go along, the others only as copies with copyLeft. Throws a ConversionError when there is no
+ * time to read the pages.
  */
 export function movePageToPlace(
   actor: Actor,
@@ -470,9 +495,12 @@ export function movePageToPlace(
   if (!UUID.test(pageId)) return Promise.resolve({ status: "not_found" });
   const id = pageId.toLowerCase();
   return withPages(
-    options,
-    () => readPageFiles(actor, id),
-    (read) => move(actor, id, target, version, to, { ...options, read }),
+    actor,
+    options.prepared,
+    (known) =>
+      preparePageMove(actor, id, target, version, options.copyLeft, known),
+    (prepared) =>
+      move(actor, id, target, version, to, { ...options, prepared }),
   );
 }
 
@@ -482,7 +510,7 @@ function move(
   target: PagePlace,
   version: number,
   to: { parentId: string | null; after?: string | null },
-  { read, only }: FileOptions & { read: ReadPage[] },
+  { prepared, only, copyLeft }: FileOptions & { prepared: PreparedFiles },
 ): Promise<MovePageToPlaceResult | typeof UNREAD> {
   const parentId = to.parentId?.toLowerCase() ?? null;
   return withActingAccount(actor, async (client) => {
@@ -524,7 +552,7 @@ function move(
         ids,
         source.placeId,
         target.id,
-        read,
+        prepared.read,
         only,
       );
       if (!found) return UNREAD;
@@ -542,11 +570,22 @@ function move(
       if (moved.rows.length !== ids.length) {
         throw new Error("Not every page of the subtree was moved");
       }
+      if (copyLeft && files.left.length > 0) {
+        files.copied = await storeCopies(
+          client,
+          actor,
+          target.id,
+          ids,
+          files,
+          prepared,
+        );
+      }
       if (parentId !== null) {
         await recordPage(client, source.workspaceId, target.id, parentId);
       }
       await recordMove(client, source, target.id, moved.rows);
       await recordMovedFiles(client, files, source.placeId, target.id);
+      await recordCopies(client, files.copied);
     }
     return {
       status: "moved" as const,

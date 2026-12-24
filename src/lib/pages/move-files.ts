@@ -1,8 +1,11 @@
 import type { PoolClient } from "pg";
+import type { Actor } from "@/lib/auth/actor";
 import { runAtEnd } from "@/lib/db";
+import { discardCopies, type FileCopy } from "@/lib/files";
 import { listBlockFiles } from "@/lib/links/derive";
 import { ConversionError, openPage } from "./collab";
 import { selectRevision } from "./content-sql";
+import type { PreparedChange } from "./content-write";
 import { UUID } from "./read";
 
 /**
@@ -12,7 +15,7 @@ import { UUID } from "./read";
  * the transaction. Under the locks it is only checked whether that still holds.
  */
 
-/** What a page showed at a revision that page_content does not hold yet. */
+/** What a page showed at a revision, where page_content does not hold it yet or the page will change. */
 export type ReadPage = {
   page: string;
   revision: number;
@@ -28,22 +31,59 @@ export type PageFiles = {
   left: { id: string; name: string }[];
   /** How many more stay. */
   leftHidden: number;
+  /** New files that the pages show now instead of those left. */
+  copied: string[];
 };
-export const NO_FILES: PageFiles = { moving: [], left: [], leftHidden: 0 };
+export const NO_FILES: PageFiles = {
+  moving: [],
+  left: [],
+  leftHidden: 0,
+  copied: [],
+};
+
+export type PageChange = { page: string; change: PreparedChange };
+/** What is known and done in front of the transaction that moves pages, see copy-files.ts. */
+export type PreparedFiles = {
+  read: ReadPage[];
+  copies: FileCopy[];
+  /** Lets the pages show the copies. */
+  changes: PageChange[];
+};
+
+/** Why nothing is copied, and then nothing moves either. */
+export type CopyRefusal = {
+  status:
+    /** More than COPY_MAX_FILES, COPY_MAX_BYTES or COPY_MAX_PAGES. */
+    | "too_much_to_copy"
+    /** The storage failed. */
+    | "copy_failed"
+    /** One of the pages is too large or of a newer format. */
+    | "pages_unchangeable";
+};
 
 /** How a caller wants the files to be treated. */
 export type FileOptions = {
-  /** From readPageFiles, for a caller that already has a transaction open when it moves. */
-  read?: ReadPage[];
-  /** Only these go along, each of them only if it would anyway: those that a move took, to take it back. */
+  /** Copies those that stay for the new place, as far as they have a released version. */
+  copyLeft?: boolean;
+  /** Only these go along, each of them only if it would anyway: those that a move took, to take it back. Not with copyLeft. */
   only?: string[];
+  /** For a caller that already has a transaction open when it moves, made with the same copyLeft. */
+  prepared?: PreparedFiles | CopyRefusal;
 };
 
 /** A page has got newer content that concerns its files. Nothing was written. */
 export const UNREAD = { status: "unread" } as const;
 
+/** The same, or what stays has changed, when something was written already: ends the transaction. */
+export class Outdated extends Error {
+  constructor() {
+    super("The files of the pages have changed since they were prepared");
+    this.name = "Outdated";
+  }
+}
+
 /** One transaction in which the pages are visible. */
-type Within = <T>(fn: (client: PoolClient) => Promise<T>) => Promise<T>;
+export type Within = <T>(fn: (client: PoolClient) => Promise<T>) => Promise<T>;
 
 async function selectUnread(
   client: PoolClient,
@@ -71,34 +111,61 @@ export async function readPages(
     if (!stored) continue;
     const opened = stored.source && (await openPage(stored.source));
     // The files of a page that cannot be read stay where they are.
-    const { content } = (
-      opened?.ok ? JSON.parse(Buffer.from(opened.page).toString()) : {}
-    ) as { content?: unknown[] };
-    const found = listBlockFiles(content ?? []);
-    read.push({
-      page,
-      revision: stored.current,
-      blocks: [...new Set(found.map(({ block }) => block))],
-      files: [...new Set(found.map(({ id }) => id))],
-    });
+    const json = opened?.ok ? Buffer.from(opened.page).toString() : "{}";
+    read.push(shownAt(page, stored.current, json));
   }
   return read;
+}
+
+export function shownAt(
+  page: string,
+  revision: number,
+  json: string,
+): ReadPage {
+  const { content = [] } = JSON.parse(json) as { content?: unknown[] };
+  const found = listBlockFiles(content);
+  return {
+    page,
+    revision,
+    blocks: [...new Set(found.map(({ block }) => block))],
+    files: [...new Set(found.map(({ id }) => id))],
+  };
 }
 
 const ATTEMPTS = 5;
 
 /**
- * Runs what needs the files of pages, once with what the caller has read, else again as long as
- * somebody changes them in between. Throws a ConversionError when that does not end.
+ * Runs what needs the files of pages, once with what the caller has prepared, else again as long as
+ * somebody changes them in between. Throws a ConversionError when that does not end. Copies that
+ * became no file go again, only those of the caller are left to the cleanup.
  */
 export async function withPages<T extends { status: string }>(
-  { read }: FileOptions,
-  readNow: () => Promise<ReadPage[]>,
-  run: (read: ReadPage[]) => Promise<T | typeof UNREAD>,
-): Promise<T> {
-  for (let left = read ? 1 : ATTEMPTS; left > 0; left--) {
-    const result = await run(read ?? (await readNow()));
-    if (result !== UNREAD) return result as T;
+  actor: Actor,
+  given: PreparedFiles | CopyRefusal | undefined,
+  prepare: (known: PreparedFiles) => Promise<PreparedFiles | CopyRefusal>,
+  run: (prepared: PreparedFiles) => Promise<T | typeof UNREAD>,
+): Promise<T | CopyRefusal> {
+  const copies = new Map<string, FileCopy>();
+  try {
+    for (let left = given ? 1 : ATTEMPTS; left > 0; left--) {
+      const prepared =
+        given ??
+        (await prepare({
+          read: [],
+          copies: [...copies.values()],
+          changes: [],
+        }));
+      if ("status" in prepared) return prepared;
+      if (!given) for (const it of prepared.copies) copies.set(it.id, it);
+      try {
+        const result = await run(prepared);
+        if (result !== UNREAD) return result as T;
+      } catch (error) {
+        if (!(error instanceof Outdated)) throw error;
+      }
+    }
+  } finally {
+    await discardCopies(actor, [...copies.values()]);
   }
   throw new ConversionError("conversion_busy");
 }
@@ -114,6 +181,7 @@ function toFiles(rows: FileRow[]): PageFiles {
     moving: rows.filter(({ moves }) => moves).map(({ id }) => id),
     left: seen,
     leftHidden: left.length - seen.length,
+    copied: [],
   };
 }
 
