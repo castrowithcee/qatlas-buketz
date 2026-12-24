@@ -1,0 +1,142 @@
+import { describe, expect, it } from "vitest";
+import type { SearchChoices } from "@/lib/search";
+import { SEARCH_KINDS } from "@/lib/search/kinds";
+import {
+  readSearch,
+  searchFilter,
+  searchGroups,
+  searchQuery,
+  SEARCH_TABS,
+  type SearchState,
+} from "./address";
+
+const choices: SearchChoices = {
+  workspaces: [
+    { id: "w1", name: "Werk" },
+    { id: "w2", name: "Verein" },
+  ],
+  places: [
+    {
+      id: "t",
+      kind: "teamspace",
+      name: "Handbuch",
+      workspaceId: "w1",
+      archived: false,
+      color: null,
+    },
+    {
+      id: "p",
+      kind: "project",
+      name: "Umzug",
+      workspaceId: "w2",
+      archived: true,
+      color: null,
+    },
+  ],
+  people: [
+    { id: "a", name: "Anna" },
+    { id: "b", name: "Bert" },
+  ],
+};
+const groups = searchGroups(choices);
+const read = (query: string) => readSearch(new URLSearchParams(query), groups);
+const nothing: SearchState = {
+  text: "",
+  tab: null,
+  filters: {},
+  titleOnly: false,
+};
+
+describe("the address of a search", () => {
+  it("comes back as it was written, whatever the text holds", () => {
+    const state: SearchState = {
+      text: '<b>"a&b" | !c#d</b>',
+      tab: "seiten",
+      filters: {
+        ort: ["p", "t"],
+        person: ["a", "b"],
+        workspace: ["w1"],
+        zeitraum: ["woche"],
+        zustand: ["papierkorb"],
+      },
+      titleOnly: true,
+    };
+    expect(read(searchQuery(state))).toEqual(state);
+    expect(searchQuery(nothing)).toBe("");
+    expect(read("")).toEqual(nothing);
+  });
+
+  it("is the same for the same search", () => {
+    const one = read("person=b&ort=p&person=a&q= wein ");
+    const other = read("q=wein&person=a&person=b&person=a&ort=p");
+    expect(searchQuery(one)).toBe(searchQuery(other));
+  });
+
+  it("passes over what is invalid or not visible", () => {
+    expect(
+      read(
+        "art=boards&ort=fremd&ort=t&person=fremd&workspace=&zeitraum=nie&zustand=alles&titel=ja&x=1",
+      ),
+    ).toEqual({ ...nothing, filters: { ort: ["t"] } });
+  });
+
+  it("takes one value where only one applies", () => {
+    expect(
+      read("zustand=papierkorb&zustand=archiviert").filters.zustand,
+    ).toHaveLength(1);
+  });
+});
+
+describe("the filter of a search", () => {
+  const filter = (query: string) => searchFilter(read(query), "2026-03-01");
+
+  it("leaves out archived and deleted objects by default", () => {
+    expect(filter("")).toMatchObject({ deleted: false, archived: false });
+    expect(filter("zustand=archiviert")).toMatchObject({
+      deleted: false,
+      archived: true,
+    });
+    const trash = filter("zustand=papierkorb");
+    expect(trash.deleted).toBe(true);
+    // Something deleted may have been in an archived place.
+    expect(trash.archived).toBeUndefined();
+  });
+
+  it("counts the days of a period back", () => {
+    expect(filter("zeitraum=gestern")).toMatchObject({
+      from: "2026-02-28",
+      until: undefined,
+    });
+    expect(filter("zeitraum=monat").from).toBe("2026-01-30");
+    expect(filter("zeitraum=aelter")).toMatchObject({
+      from: undefined,
+      until: "2026-01-29",
+    });
+  });
+
+  it("carries tab, places and people", () => {
+    expect(
+      filter("art=orte&ort=p&person=a&workspace=w2&titel=1"),
+    ).toMatchObject({
+      kind: ["project", "teamspace", "base"],
+      place: ["p"],
+      person: ["a"],
+      workspace: ["w2"],
+      titleOnly: true,
+    });
+  });
+});
+
+it("every kind of object has exactly one tab", () => {
+  expect(SEARCH_TABS.flatMap(({ kinds }) => kinds).sort()).toEqual(
+    [...SEARCH_KINDS].sort(),
+  );
+});
+
+it("places with the same name can be told apart", () => {
+  const { options } = groups.find(({ id }) => id === "ort")!;
+  expect(options.map(({ group, detail }) => [group, detail])).toEqual([
+    ["Projekte", "Verein, archiviert"],
+    ["Teamspaces", "Werk"],
+  ]);
+});

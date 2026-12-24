@@ -161,14 +161,12 @@ describe("the teamspace pages", () => {
 
   it("changes, reports a conflict, archives and brings back", async () => {
     const settings = page(main, "/einstellungen");
-    const first = form(await html(settings), 'name="description"');
-    const saved = await send(settings, first, { description: "Neu gefasst" });
-    expect(saved.html).toContain("Gespeichert.");
+    const first = form(await html(settings), 'data-setting="description"');
+    const saved = await send(settings, first, { value: "Neu gefasst" });
+    expect(saved.html).toContain(">Neu gefasst</textarea>");
 
-    const conflict = await send(settings, first, {
-      description: "Meine Eingabe",
-    });
-    expect(conflict.html).toContain("Der Teamspace wurde inzwischen geändert.");
+    const conflict = await send(settings, first, { value: "Meine Eingabe" });
+    expect(conflict.html).toContain("Diese Angabe wurde inzwischen geändert.");
     expect(conflict.html).toContain("Neu gefasst");
     expect(conflict.html).toContain(">Meine Eingabe</textarea>");
 
@@ -186,42 +184,49 @@ describe("the teamspace pages", () => {
   });
 
   it("adds after a confirmation, changes, removes, and keeps the last manager", async () => {
-    const members = page(main, "/mitglieder");
+    const members = page(main, "/einstellungen/personen");
+    const former = await get(page(main, "/mitglieder"), "manager");
+    expect(former.status).toBe(308);
+    expect(former.headers.get("location")).toContain(members);
     const prepared = await send(
       members,
-      form(await html(members), 'name="email"'),
-      { email: email("plain") },
+      form(await html(members), 'name="who"'),
+      { who: email("plain") },
     );
-    expect(prepared.html).toContain("erhält Zugriff auf diesen Teamspace.");
+    expect(prepared.html).toContain("erhält Zugriff.");
     expect(memberRole("plain")).toBe("");
     const added = await send(
       members,
       form(prepared.html, "Zugriff bestätigen"),
     );
-    expect(added.html).toContain("Mitglied hinzugefügt.");
+    expect(added.html).toContain("Person hinzugefügt.");
     expect(memberRole("plain")).toBe("project_editor");
 
     const plain = `value="${ids.plain}"`;
     const viewer = sql(`SELECT ${role("project_viewer")}`);
-    const changed = await send(
-      members,
-      form(await html(members), plain, 'name="roleId"'),
-      { roleId: viewer },
-    );
-    expect(changed.html).toContain("Rolle geändert.");
+    await send(members, form(await html(members), plain, 'name="roleId"'), {
+      roleId: viewer,
+    });
     expect(memberRole("plain")).toBe("project_viewer");
 
-    const remove = () => html(members).then((h) => form(h, plain, "Entfernen"));
+    const remove = () =>
+      html(members).then((h) => form(h, plain, "den Zugriff entziehen"));
     await send(members, await remove());
     expect(memberRole("plain")).toBe("");
 
     const own = form(
       await html(members),
       `value="${ids.manager}"`,
-      "Entfernen",
+      "den Zugriff entziehen",
     );
     const last = await send(members, own);
     expect(last.html).toContain("Die letzte Person");
+    const demoted = await send(
+      members,
+      form(await html(members), `value="${ids.manager}"`, 'name="roleId"'),
+      { roleId: viewer },
+    );
+    expect(demoted.html).toContain("Die letzte Person");
     expect(memberRole("manager")).toBe("project_manager");
   });
 });
@@ -229,21 +234,52 @@ describe("the teamspace pages", () => {
 describe("access", () => {
   it("shows a reader everything read only and refuses its posts", async () => {
     const settings = page(main, "/einstellungen");
-    const members = page(main, "/mitglieder");
-    for (const path of [page(), settings, members]) {
+    const members = page(main, "/einstellungen/personen");
+    const files = page(main, "/einstellungen/export");
+    for (const path of [page(), settings, members, files]) {
       const seen = await html(path, "reader");
       expect(seen).toContain(mainName);
       expect(seen).not.toContain('name="teamspaceId"');
       expect(seen).not.toContain(email("manager"));
     }
 
+    // A group with a role, so that the choice of the responsible one is there.
+    const group = randomUUID();
+    const viewer = sql(`SELECT ${role("project_viewer")}`);
+    psqlSession(
+      "postgres",
+      `INSERT INTO app.account_group (id, workspace_id, name) VALUES ('${group}', '${ws.own}', 'Team ${run}');
+INSERT INTO app.place_group (place_id, workspace_id, kind, group_id, role_id)
+  VALUES ('${main}', '${ws.own}', 'teamspace', '${group}', '${viewer}');`,
+    );
+    const groups = () =>
+      sql(`SELECT g::text FROM app.place_group g WHERE place_id = '${main}'`);
     const managed = await html(members);
+    const own = `value="${ids.manager}"`;
+    const inGroup = `value="${group}"`;
     const attempts: [string, ReturnType<typeof form>, Entered][] = [
-      [settings, form(await html(settings), 'name="description"'), {}],
+      [
+        settings,
+        form(await html(settings), 'data-setting="description"'),
+        { value: "Fremd" },
+      ],
       [settings, form(await html(settings), 'name="archived"'), {}],
-      [members, form(managed, 'name="email"'), { email: email("plain") }],
-      [members, form(managed, `value="${ids.manager}"`, "Entfernen"), {}],
+      [
+        members,
+        form(managed, 'data-setting="responsibleGroupId"'),
+        { value: group },
+      ],
+      [members, form(managed, 'name="who"'), { who: email("plain") }],
+      [members, form(managed, own, 'name="roleId"'), { roleId: viewer }],
+      [members, form(managed, own, "den Zugriff entziehen"), {}],
+      [
+        members,
+        form(managed, inGroup, 'name="roleId"', 'name="groupId"'),
+        { roleId: sql(`SELECT ${role("project_manager")}`) },
+      ],
+      [members, form(managed, inGroup, "den Zugriff entziehen"), {}],
     ];
+    const groupsBefore = groups();
     const before = state();
     for (const who of ["reader", "plain", "stranger", "outsider"] as const) {
       for (const [path, fields, entered] of attempts) {
@@ -252,6 +288,13 @@ describe("access", () => {
       }
     }
     expect(state()).toBe(before);
+    expect(groups()).toBe(groupsBefore);
+
+    // Its manager names it, and the version of the teamspace counts that.
+    const [path, fields, entered] = attempts[2]!;
+    await send(path, fields, entered);
+    expect(groups()).not.toBe(groupsBefore);
+    sql(`DELETE FROM app.account_group WHERE id = '${group}'`);
   });
 
   it("tells nothing to an account without a role", async () => {
@@ -259,7 +302,8 @@ describe("access", () => {
       for (const path of [
         page(),
         page(main, "/einstellungen"),
-        page(main, "/mitglieder"),
+        page(main, "/einstellungen/personen"),
+        page(main, "/einstellungen/export"),
         page(randomUUID()),
         page(main, "", ws.other),
       ]) {

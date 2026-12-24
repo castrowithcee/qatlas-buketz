@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import type { ReactNode } from "react";
 import { ColorDot } from "@/app/_ui/color";
 import {
@@ -10,7 +9,6 @@ import {
 import { ConvertFieldForm } from "@/app/_ui/field-conversion";
 import { FIELD_TYPE_LABELS } from "@/app/_ui/field-type-labels";
 import { formatFieldValue } from "@/app/_ui/field-value";
-import { projectSettingsPath } from "@/lib/auth/routes";
 import {
   getProjectFields,
   getWorkspaceFields,
@@ -97,12 +95,6 @@ export default async function ProjectFieldsPage({
 
   return (
     <>
-      <Link
-        href={projectSettingsPath(id, projectId)}
-        className="min-h-target flex items-center self-start text-sm underline"
-      >
-        Zurück zu den Einstellungen
-      </Link>
       {SECTIONS.map(({ target, title, intro }, section) => {
         const fields = lists[section]!;
         const bound = new Set(fields.map(({ fieldId }) => fieldId));

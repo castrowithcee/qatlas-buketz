@@ -2,8 +2,7 @@
 
 import type { ComponentProps } from "react";
 import { PlaceHeader } from "@/app/_ui/place-header";
-import { ARCHIVE, COPY, RENAME } from "@/app/_ui/sidebar-actions";
-import { projectSettingsPath, workspaceProjectsPath } from "@/lib/auth/routes";
+import { workspaceProjectsPath } from "@/lib/auth/routes";
 import { NewTaskButton } from "./aufgaben/new-task-button";
 
 export function ProjectHeader({
@@ -23,28 +22,12 @@ export function ProjectHeader({
     "options" | "sections"
   > | null;
 }) {
-  const settings = projectSettingsPath(workspaceId, project.id);
   return (
     <PlaceHeader
       kind="project"
       workspaceId={workspaceId}
       place={project}
-      items={[
-        ...(canManage
-          ? [
-              RENAME,
-              {
-                id: "invite",
-                label: "Personen einladen",
-                icon: "userPlus" as const,
-              },
-            ]
-          : []),
-        COPY,
-        { id: "settings", label: "Einstellungen", icon: "settings" },
-        ...(canManage && !project.archived ? [ARCHIVE] : []),
-      ]}
-      hrefs={{ invite: settings, settings }}
+      canManage={canManage}
       back={{
         href: workspaceProjectsPath(workspaceId),
         label: "Zurück zu den Projekten",

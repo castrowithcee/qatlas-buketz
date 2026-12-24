@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { AppPage } from "@/app/_ui/app-page";
 import { requireSession } from "@/lib/auth/page";
+import { myTasksPath } from "@/lib/auth/routes";
 import { sessionActor } from "../projekte/[projectId]/project";
 import { loadMyTasks } from "./data";
 import { LiveTasks } from "./live-tasks";
@@ -42,6 +43,10 @@ export default async function MyTasksLayout({
           name,
           color,
         }))}
+        back={{
+          href: myTasksPath(workspaceId),
+          label: "Zu „Meine Aufgaben“",
+        }}
         task={task}
       >
         {children}
