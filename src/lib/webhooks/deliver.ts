@@ -23,7 +23,7 @@ type Due = {
   event: string;
   attempts: number;
   body: string;
-  /** Whether the account still sees the task it tells of, also in the trash. */
+  /** Whether the account still sees the task it tells of, also in the trash, or the entry is still there. */
   reached: boolean;
 };
 
@@ -56,8 +56,10 @@ async function sendNext(webhookId: string, run: string): Promise<boolean> {
   const found = await withActingAccount(accountActor(account), (client) =>
     client.query<Due>(
       `SELECT w.url, w.secret, w.failures, d.event, d.attempts, d.payload::text AS body,
-              d.payload #>> '{data,task,id}' IS NULL
-                OR app.has_task_project_permission((d.payload #>> '{data,task,id}')::uuid, 'project.view') AS reached
+              (d.payload #>> '{data,task,id}' IS NULL
+                OR app.has_task_project_permission((d.payload #>> '{data,task,id}')::uuid, 'project.view'))
+              AND (d.payload #>> '{data,entry,id}' IS NULL
+                OR app.is_base_entry_kept((d.payload #>> '{data,entry,id}')::uuid)) AS reached
          FROM webhook_delivery d JOIN webhook w ON w.id = d.webhook_id
         WHERE d.id = $1 AND d.status = 'pending'`,
       [id],

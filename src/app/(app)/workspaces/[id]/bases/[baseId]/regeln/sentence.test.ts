@@ -40,6 +40,7 @@ const context: RuleContext = {
   ],
   projects: [{ id: "j", name: "Lager" }],
   people: [{ id: "a", name: "Anna" }],
+  webhooks: [{ id: "w", name: "https://example.org/hook" }],
 };
 
 describe("triggerText", () => {
@@ -97,6 +98,12 @@ describe("actionText", () => {
     );
     expect(text({ type: "set_field", fieldId: "n", value: null })).toBe(
       "Bestand leeren",
+    );
+    expect(text({ type: "call_webhook", webhookId: "w" })).toBe(
+      "Webhook „https://example.org/hook“ auslösen",
+    );
+    expect(text({ type: "call_webhook", webhookId: null })).toContain(
+      "nicht siehst",
     );
   });
 });
