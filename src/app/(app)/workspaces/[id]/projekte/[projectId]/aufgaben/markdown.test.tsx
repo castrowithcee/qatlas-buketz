@@ -143,3 +143,50 @@ describe("a reference", () => {
     );
   });
 });
+
+describe("chips", () => {
+  const icon =
+    "/api/v1/workspaces/11111111-1111-4111-8111-111111111111/link-previews/22222222-2222-4222-8222-222222222222/icon";
+  const href = "https://example.org/a";
+  const id = "abcdefab-cdef-4abc-8def-abcdefabcdef";
+
+  it("shows icon, stored title and host, and loads no foreign picture", () => {
+    const shown = renderToStaticMarkup(
+      <SafeMarkdown
+        previews={[
+          {
+            href,
+            id: "p",
+            status: "ready",
+            reason: null,
+            reloading: false,
+            fetchedOn: null,
+            title: "Gespeichert",
+            description: null,
+            siteName: null,
+            image: null,
+            icon,
+          },
+        ]}
+      >{`:web{href="${href}"} ![x](https://a.example/b.png)`}</SafeMarkdown>,
+    );
+    expect(shown).toContain(`src="${icon}"`);
+    expect(shown).toContain("Gespeichert");
+    expect(shown).toContain('title="example.org"');
+    expect(shown).toContain('data-kind="web"');
+    expect(shown).toContain('rel="noopener noreferrer nofollow"');
+    expect(shown).not.toContain('<img src="https:');
+  });
+
+  it("links a reference within the instance in the same tab", () => {
+    const shown = renderToStaticMarkup(
+      <SafeMarkdown
+        titles={[{ kind: "page", id, title: "Ziel", href: "/workspaces/x" }]}
+      >{`:ref[t]{page="${id}"}`}</SafeMarkdown>,
+    );
+    expect(shown).toContain(
+      '<a href="/workspaces/x" class="underline">Ziel</a>',
+    );
+    expect(shown).not.toContain("target=");
+  });
+});

@@ -7,6 +7,7 @@ import { Button } from "../button";
 import { controlClass } from "../choice";
 import { useLazyComponent } from "../use-lazy-component";
 import { keepFilesOut } from "./files/keep-out";
+import type { PreviewSource } from "./links/previews";
 import { MentionTextarea, type SearchPeople } from "./mention-field";
 import type { FindTargets } from "./reference";
 import type { LoadTitles } from "./titles";
@@ -36,6 +37,7 @@ export function MarkdownField({
   mentions,
   loadTitles,
   findTargets,
+  previews,
 }: {
   name: string;
   label: string;
@@ -60,6 +62,7 @@ export function MarkdownField({
   loadTitles: LoadTitles;
   /** With it the editor offers references, for a text of something that exists. */
   findTargets?: FindTargets;
+  previews?: PreviewSource;
 }) {
   const id = useId();
   const input = useRef<HTMLTextAreaElement>(null);
@@ -194,6 +197,7 @@ export function MarkdownField({
                 isWritable={!disabled && !readOnly}
                 loadTitles={loadTitles}
                 findTargets={findTargets}
+                previews={previews}
                 mentions={mentions}
                 compact={compact}
                 pinned={pinned}

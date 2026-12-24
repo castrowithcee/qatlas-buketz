@@ -1,3 +1,4 @@
+import type { ReferenceKind } from "@/lib/pages/format/types";
 import { isAllowedUrl } from "@/lib/pages/format/url";
 
 export type LinkKind = "page" | "task" | "project";
@@ -22,6 +23,30 @@ export function parseInstanceAddress(
   href: string,
   instance: URL,
 ): LinkTarget | null {
+  return match(href, instance, FORMS);
+}
+
+export type OwnTarget = { kind: ReferenceKind; id: string };
+
+const OWN_FORMS: [ReferenceKind, RegExp][] = [
+  ...FORMS,
+  ["teamspace", new RegExp(`^/workspaces/${ID}/wissen/(${ID})/?$`, "i")],
+  ["file", new RegExp(`^/api/v1/files/(${ID})/content$`, "i")],
+];
+
+/**
+ * As parseInstanceAddress, for everything a reference can name: what an address turns into when it is
+ * pasted. It grants nothing, the reader's rights decide what is shown of the target.
+ */
+export function parseOwnAddress(href: string, instance: URL): OwnTarget | null {
+  return match(href, instance, OWN_FORMS);
+}
+
+function match<K extends ReferenceKind>(
+  href: string,
+  instance: URL,
+  forms: [K, RegExp][],
+): { kind: K; id: string } | null {
   if (!isAllowedUrl(href)) return null;
   let url: URL;
   try {
@@ -32,7 +57,7 @@ export function parseInstanceAddress(
   if (url.origin !== instance.origin || url.username || url.password) {
     return null;
   }
-  for (const [kind, form] of FORMS) {
+  for (const [kind, form] of forms) {
     const found = form.exec(url.pathname);
     // The last id is the one of the object.
     if (found) return { kind, id: found.at(-1)!.toLowerCase() };

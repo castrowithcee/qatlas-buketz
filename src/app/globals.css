@@ -508,11 +508,84 @@ body {
 
   /* Also for Markdown that is shown without the rest of these styles. */
   :is(.page-content, [data-markdown]) {
-    /* A reference in the text. */
-    & :is([data-kind="page"], [data-kind="task"], [data-kind="project"]) {
+    /* A reference or chip in the text. */
+    &
+      :is(
+        span[data-kind="page"],
+        span[data-kind="task"],
+        span[data-kind="project"],
+        span[data-kind="teamspace"],
+        span[data-kind="file"],
+        a[data-kind="web"]
+      ) {
       background: var(--active);
       border-radius: var(--radius-control);
       padding-inline: 0.25rem;
+    }
+    /* The symbol of its kind, silent for screen readers. */
+    & span[data-kind="page"]::before {
+      content: "▤ " / "";
+    }
+    & span[data-kind="task"]::before {
+      content: "☑ " / "";
+    }
+    & span[data-kind="project"]::before {
+      content: "◫ " / "";
+    }
+    & span[data-kind="teamspace"]::before {
+      content: "◎ " / "";
+    }
+    & span[data-kind="file"]::before {
+      content: "⎙ " / "";
+    }
+    /* What leads away from this instance. */
+    & a[data-kind="web"][target]::after,
+    & [data-external] [data-part="title"] a[target]::after {
+      content: " ↗" / "";
+    }
+    & a img[data-part="icon"],
+    & [data-part="site"] img {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      margin: 0 0.25em 0 0;
+      vertical-align: -0.125em;
+    }
+    /* A card. The link of its title covers it, so that the whole card is the target. */
+    & [data-block="bookmark"] {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      gap: 0.25rem;
+      min-height: var(--spacing-target);
+      padding: 0.75rem;
+      border: 1px solid var(--control);
+      border-radius: var(--radius-control);
+      overflow-wrap: anywhere;
+    }
+    & [data-block="bookmark"] > p {
+      margin: 0;
+    }
+    & [data-block="bookmark"] > img[data-part="image"] {
+      width: 100%;
+      max-height: 12rem;
+      margin: 0;
+      object-fit: cover;
+      border-radius: var(--radius-control);
+    }
+    & [data-block="bookmark"] > [data-part="title"] {
+      font-weight: 600;
+    }
+    & [data-block="bookmark"] > [data-part="title"] a::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+    }
+    &
+      [data-block="bookmark"]
+      > :is([data-part="description"], [data-part="site"]) {
+      color: var(--muted);
+      font-size: 0.8125em;
     }
     & [data-status] {
       color: var(--muted);

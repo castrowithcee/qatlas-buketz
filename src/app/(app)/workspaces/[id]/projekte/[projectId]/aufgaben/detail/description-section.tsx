@@ -1,3 +1,4 @@
+import { readTextLinkPreviews } from "@/lib/link-previews";
 import { listVersions, readTextTargetTitles } from "@/lib/tasks";
 import { SafeMarkdown } from "../markdown";
 import type { TaskContext } from "./context";
@@ -21,6 +22,9 @@ export async function DescriptionSection(context: TaskContext) {
       {task.description !== "" && (
         <SafeMarkdown
           titles={await readTextTargetTitles(actor, task.id, [
+            task.description,
+          ])}
+          previews={await readTextLinkPreviews(actor, task.id, [
             task.description,
           ])}
         >

@@ -1,4 +1,8 @@
 import type { Actor } from "@/lib/auth/actor";
+import {
+  readTextLinkPreviews,
+  type LinkPreviewCard,
+} from "@/lib/link-previews";
 import { getMentionNames } from "@/lib/notifications";
 import {
   getComment,
@@ -21,6 +25,8 @@ export type CommentItem = {
   mentions: Record<string, string>;
   /** What the body refers to, as far as the reader may see it. */
   references?: TargetTitle[];
+  /** Stored previews of the addresses that the chips of the body show. */
+  previews?: LinkPreviewCard[];
   time: string;
   createdAt: string;
   edited: boolean;
@@ -45,6 +51,7 @@ export function commentItem(
   comment: Comment,
   mentions: Record<string, string>,
   references: TargetTitle[] = [],
+  previews: LinkPreviewCard[] = [],
 ): CommentItem {
   const { id, author, body, createdAt, editedAt, deletedAt, version } = comment;
   // An imported comment is nobody's own, whoever imported it.
@@ -56,6 +63,7 @@ export function commentItem(
     body,
     mentions,
     references,
+    previews,
     time: entryTime(createdAt),
     createdAt,
     edited: editedAt !== null,
@@ -99,10 +107,11 @@ export async function commentPage(
   const bodies = comments.map(({ body }) => body ?? "");
   const names = await getMentionNames(actor, taskId, bodies);
   const references = await readTextTargetTitles(actor, taskId, bodies);
+  const previews = await readTextLinkPreviews(actor, taskId, bodies);
   return {
     rights,
     items: comments.map((comment) =>
-      commentItem(actor, rights, comment, names, references),
+      commentItem(actor, rights, comment, names, references, previews),
     ),
     next: page.next,
   };

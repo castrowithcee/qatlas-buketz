@@ -190,7 +190,7 @@ export async function readTextTargetTitles(
 ): Promise<TargetTitle[]> {
   const content = texts
     // Parsing is only worth it where a reference can be.
-    .filter((text) => text.includes(":ref["))
+    .filter((text) => text.includes(":ref"))
     .flatMap((text) => {
       const read = markdownToPage(text, "text");
       return read.ok ? (read.page.content ?? []) : [];
