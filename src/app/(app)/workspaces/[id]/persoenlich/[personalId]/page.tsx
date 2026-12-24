@@ -1,8 +1,12 @@
 import type { Metadata } from "next";
+import Link from "next/link";
+import { buttonClass } from "@/app/_ui/button";
+import { Icon } from "@/app/_ui/icons";
 import { PlacePages } from "@/app/_ui/place-pages";
 import { Disclosure } from "@/app/_ui/section";
 import { encodeCursor } from "@/lib/api/query";
 import { listFilesPage } from "@/lib/files";
+import { personalPath } from "@/lib/auth/routes";
 import { listPersonal } from "@/lib/personal";
 import { ownProjects } from "../../../../own-workspaces";
 import { SharedAreas } from "../shared-areas";
@@ -97,6 +101,17 @@ export default async function PersonalOverviewPage({
           areas={found.areas}
           projects={projects?.shared ?? []}
         />
+      )}
+      {personal.own && (
+        <p className="md:hidden">
+          <Link
+            href={`${personalPath(id, personalId)}/export`}
+            className={buttonClass()}
+          >
+            <Icon name="download" />
+            Exportieren
+          </Link>
+        </p>
       )}
     </>
   );

@@ -34,7 +34,6 @@ export default async function PersonalAccessPage({
         place={place}
         canManage={canManage}
         readAt={readAt}
-        order={roles.map((role) => role.id)}
         entries={members.map((member) =>
           memberEntry("personal", member, roles, actor.accountId),
         )}

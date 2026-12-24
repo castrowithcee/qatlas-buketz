@@ -12,6 +12,7 @@ import {
   lockPlace,
   type PlaceRole,
 } from "@/lib/places";
+import { OFFERED_ROLE_COLUMNS, OFFERED_ROLE_ORDER } from "@/lib/places/roles";
 import { lockGroup, pageOf, UUID, type GroupCursor } from "./shared";
 
 /**
@@ -101,12 +102,11 @@ export function listPlaceGroups(
       ],
     );
     const roles = await client.query<PlaceRole>(
-      `SELECT r.id, r.name
+      `SELECT ${OFFERED_ROLE_COLUMNS}
          FROM role r JOIN place p ON p.id = $1
         WHERE r.level = 'project' AND (r.workspace_id IS NULL OR r.workspace_id = p.workspace_id)
           AND app.may_give_place_role(p.id, r.id)
-        ORDER BY (SELECT count(*) FROM role_permission rp WHERE rp.role_id = r.id),
-                 lower(r.name), r.id`,
+        ORDER BY ${OFFERED_ROLE_ORDER}`,
       [placeId],
     );
     const { items, next } = pageOf(rows, input.limit);

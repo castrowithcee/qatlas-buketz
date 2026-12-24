@@ -6,6 +6,7 @@ import {
   type Link,
 } from "@/lib/links/read";
 import { log } from "@/lib/log";
+import { inScopeSql, type ExportScope } from "@/lib/places/private";
 import { instant, personSql, utcDate } from "@/lib/tasks/sql";
 import { openBoard, writeBoardFile } from "./content-read";
 import { BoardStateError } from "./format";
@@ -22,6 +23,8 @@ export type ExportedBoard = {
   /** Of the two only the one of the kind of place the board lies in is set. */
   projectId: string | null;
   teamspaceId: string | null;
+  /** Only in an export of the own personal area, null for a board of a project there. */
+  personalId?: string | null;
   name: string;
   links: Omit<Link, "title">[];
   /** Number of further ones. */
@@ -40,23 +43,27 @@ export type ExportedBoard = {
 
 /**
  * The boards that the actor sees in projects and teamspaces of a workspace, by id. Personal areas and
- * projects in them are no part of an export. An unknown workspace has none.
+ * projects in them are no part of an export. An unknown workspace has none. own: the boards of the own
+ * personal area instead.
  */
 export function listBoardsForExport(
   actor: Actor,
   workspaceId: string,
   input: { limit: number; after: string | null },
+  scope: ExportScope = "team",
 ): Promise<{ items: ExportedBoard[]; next: string | null }> {
   return withActingAccount(actor, async (client) => {
     // One extra row tells whether another page follows.
     const { rows } = await client.query<ExportedBoard>(
       `SELECT b.id, CASE WHEN pl.kind = 'project' THEN b.place_id END AS "projectId",
-              CASE WHEN pl.kind = 'teamspace' THEN b.place_id END AS "teamspaceId", b.name,
+              CASE WHEN pl.kind = 'teamspace' THEN b.place_id END AS "teamspaceId",
+              ${scope === "own" ? `CASE WHEN pl.kind = 'personal' THEN b.place_id END AS "personalId",` : ""}
+              b.name,
               (SELECT COALESCE(json_agg(json_build_object(
                         'direction', e.direction, 'origin', e.origin, 'kind', e.kind, 'id', e.id)
                         ORDER BY e.direction, e.origin, e.kind, e.id), '[]'::json)
-                 FROM (${exportedLinksSql("'board'", "b.id")}) e) AS links,
-              ${exportedHiddenLinksSql("'board'", "b.id")} AS "hiddenLinks",
+                 FROM (${exportedLinksSql("'board'", "b.id", scope)}) e) AS links,
+              ${exportedHiddenLinksSql("'board'", "b.id", scope)} AS "hiddenLinks",
               ${utcDate("b.created_at")} AS "createdOn", ${utcDate("b.updated_at")} AS "updatedOn",
               CASE WHEN x.history THEN ${instant("b.created_at")} END AS "createdAt",
               CASE WHEN x.history THEN ${instant("b.updated_at")} END AS "updatedAt",
@@ -68,7 +75,7 @@ export function listBoardsForExport(
         CROSS JOIN LATERAL (
           SELECT b.place_id IN (SELECT app.places_with_permission('project.history')) AS history) x
         WHERE b.workspace_id = $1 AND b.deleted_at IS NULL
-          AND pl.kind IN ('project', 'teamspace') AND pl.area_id IS NULL
+          AND ${inScopeSql(scope, "b.place_id")}
           AND ($2::uuid IS NULL OR b.id > $2::uuid)
         ORDER BY b.id
         LIMIT $3`,

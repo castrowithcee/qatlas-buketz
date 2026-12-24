@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { PERSONAL_EXPORT_STATUSES } from "@/lib/export/personal-export-rules";
 import type { Endpoint } from "../contract";
 import { listQuery } from "../query";
 import {
@@ -65,6 +66,28 @@ export const personalMemberListQuerySchema = listQuery(
   PERSONAL_MEMBER_CORE_FIELDS,
 );
 
+const instant = (description: string) =>
+  z.iso.datetime().nullable().meta({ description });
+export const personalExportSchema = z.object({
+  status: z.enum(PERSONAL_EXPORT_STATUSES).meta({
+    description:
+      "pending while it waits or is being made, ready when the archive can be fetched, failed when it could not be made. Start a new one then.",
+  }),
+  createdAt: z.iso.datetime(),
+  finishedAt: instant("null while it is pending."),
+  expiresAt: instant(
+    "Until when the archive can be fetched, 24 hours after it was finished. null unless it is ready.",
+  ),
+  size: z
+    .int()
+    .nullable()
+    .meta({ description: "Of the archive in bytes, null unless it is ready." }),
+});
+
+const OWN_EXPORT = "/api/v1/workspaces/{workspaceId}/personal-area/export";
+const FOR_THE_OWNER =
+  "It is always about the own area: nobody reaches the export of somebody else, neither owners of the workspace nor accounts that are invited. 404 without an own area, for a token that leaves personal areas out and for one that does not reach the whole workspace. An account that may no longer have a personal area can still export the one it had, as long as it is a member.";
+
 const AREA = "/api/v1/personal-areas/{personalId}";
 const FILES = `${AREA}/files`;
 const MEMBERS = `${AREA}/members`;
@@ -98,6 +121,41 @@ export const persoenlichEndpoints: Endpoint[] = [
       "Creates it the first time, afterwards it returns the same one. 403 for an account that has none and may not have one, such as a guest, and for a token that leaves personal areas out.",
     params: workspaceParamsSchema,
     responses: { 200: personalSchema },
+  },
+  {
+    method: "POST",
+    path: OWN_EXPORT,
+    summary: "Export the own personal area with its projects",
+    description: `Starts an export that is made in the background, one per account and workspace. 409 while one is pending. A former one is deleted with its archive. It is made with the token that started it and ends when that is revoked. ${FOR_THE_OWNER}`,
+    params: workspaceParamsSchema,
+    limit: "exports",
+    responses: { 201: personalExportSchema },
+    errors: [409],
+  },
+  {
+    method: "GET",
+    path: OWN_EXPORT,
+    summary: "How the export of the own personal area stands",
+    description: `404 also when there is none, or no longer. ${FOR_THE_OWNER}`,
+    params: workspaceParamsSchema,
+    responses: { 200: personalExportSchema },
+  },
+  {
+    method: "DELETE",
+    path: OWN_EXPORT,
+    summary: "Discard the export of the own personal area",
+    description: `Ends one that is still pending. From then on the archive cannot be fetched any more, and it is deleted from the storage soon after. ${FOR_THE_OWNER}`,
+    params: workspaceParamsSchema,
+    responses: { 204: null },
+  },
+  {
+    method: "GET",
+    path: `${OWN_EXPORT}/content`,
+    summary: "Download the export of the own personal area as a ZIP",
+    description: `404 unless it is ready. Takes Range. The archive holds the pages, boards, files, projects and tasks of the area, also what others have added to it. export.json, files/ and missing.json are those of the export of a workspace as an archive, about the area alone: personalArea names it, pages, boards, folders and files that lie in it directly have its id as personalId, and catalogs and custom fields are only there as far as something names them. taskReferences lists the tasks of the team that an own project only shows, as { id, projects: [{ id, section, position }] } without anything else of them. Other objects of the team only appear as the id or title that a page or task of the area names. tasks/ has the tasks of every project as CSV, without those of the team, and pages/ the pages of the area and of every project as an archive of pages each, with Markdown and HTML. The imports of tasks and of pages read both again. What is in the trash is not part of it. The archive may need ZIP64. ${FOR_THE_OWNER}`,
+    params: workspaceParamsSchema,
+    limit: "exports",
+    responses: { 200: "binary" },
   },
   {
     method: "GET",

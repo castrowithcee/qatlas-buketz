@@ -13,7 +13,12 @@ import {
   type Link,
 } from "@/lib/links/read";
 import { log } from "@/lib/log";
-import { isPrivateTaskSql, PRIVATE_PLACES } from "@/lib/places/private";
+import {
+  inScopeSql,
+  isPrivateTaskSql,
+  PRIVATE_PLACES,
+  type ExportScope,
+} from "@/lib/places/private";
 import { instant, personSql, utcDate } from "@/lib/tasks/sql";
 import {
   ConversionError,
@@ -47,6 +52,8 @@ export type ExportedPage = {
   /** Of the two only the one of the kind of place the page lies in is set. */
   projectId: string | null;
   teamspaceId: string | null;
+  /** Only in an export of the own personal area, null for a page of a project there. */
+  personalId?: string | null;
   parentId: string | null;
   position: string;
   title: string;
@@ -69,12 +76,13 @@ export type ExportedPage = {
 /**
  * The pages that the actor sees in projects and teamspaces of a workspace, by id. Other kinds of
  * places and projects in personal areas are no part of an export. seesHistory: whether it may read the
- * versions of the page. An unknown workspace has none.
+ * versions of the page. An unknown workspace has none. own: the pages of the own personal area instead.
  */
 export function listPagesForExport(
   actor: Actor,
   workspaceId: string,
   input: { limit: number; after: string | null },
+  scope: ExportScope = "team",
 ): Promise<{
   items: { page: ExportedPage; seesHistory: boolean }[];
   next: string | null;
@@ -84,7 +92,7 @@ export function listPagesForExport(
     const listed = await client.query<{ id: string }>(
       `SELECT p.id FROM page p
         WHERE p.workspace_id = $1 AND p.deleted_at IS NULL
-          AND p.place_id IN (SELECT id FROM place WHERE kind IN ('project', 'teamspace') AND area_id IS NULL)
+          AND ${scope === "own" ? inScopeSql(scope, "p.place_id") : "p.place_id IN (SELECT id FROM place WHERE kind IN ('project', 'teamspace') AND area_id IS NULL)"}
           AND ($2::uuid IS NULL OR p.id > $2::uuid)
         ORDER BY p.id
         LIMIT $3`,
@@ -101,12 +109,13 @@ export function listPagesForExport(
     >(
       `SELECT p.id, CASE WHEN pl.kind = 'project' THEN p.place_id END AS "projectId",
               CASE WHEN pl.kind = 'teamspace' THEN p.place_id END AS "teamspaceId",
+              ${scope === "own" ? `CASE WHEN pl.kind = 'personal' THEN p.place_id END AS "personalId",` : ""}
               p.parent_id AS "parentId", p.position::text AS position, p.title, p.type_id AS type,
               (SELECT COALESCE(json_agg(json_build_object(
                         'direction', e.direction, 'origin', e.origin, 'kind', e.kind, 'id', e.id)
                         ORDER BY e.direction, e.origin, e.kind, e.id), '[]'::json)
-                 FROM (${exportedLinksSql("'page'", "p.id")}) e) AS links,
-              ${exportedHiddenLinksSql("'page'", "p.id")} AS "hiddenLinks",
+                 FROM (${exportedLinksSql("'page'", "p.id", scope)}) e) AS links,
+              ${exportedHiddenLinksSql("'page'", "p.id", scope)} AS "hiddenLinks",
               ${utcDate("p.created_at")} AS "createdOn",
               CASE WHEN x.history THEN ${instant("p.created_at")} END AS "createdAt",
               CASE WHEN x.history THEN ${personSql("p.created_by")} END AS "createdBy",
@@ -151,12 +160,19 @@ export type ExportedContent = {
 export async function readPageForExport(
   actor: Actor,
   pageId: string,
+  scope: ExportScope = "team",
 ): Promise<ExportedContent> {
   const stored = await withActingAccount(actor, (client) =>
     selectRevision(client, pageId),
   );
   if (!stored) throw new Error("A listed page cannot be read");
-  return contentOf(actor, stored.placeId, stored.source, { page: pageId });
+  return contentOf(
+    actor,
+    stored.placeId,
+    stored.source,
+    { page: pageId },
+    scope,
+  );
 }
 
 /**
@@ -170,6 +186,7 @@ async function contentOf(
   source: Source | StoredPage | null,
   /** For the log. */
   where: { page: string; version?: number },
+  scope: ExportScope,
 ): Promise<ExportedContent> {
   const unreadable = (code: string) => {
     log("error", "content left out of an export", { ...where, code });
@@ -184,7 +201,7 @@ async function contentOf(
   const { targets } = opened.result;
   if (targets.length > 0) {
     const visible = await withActingAccount(actor, (client) =>
-      selectVisible(client, placeId, targets),
+      selectVisible(client, placeId, targets, scope),
     );
     const shown = await convert(() => hideTargets({ page, visible }));
     if ("failure" in shown) return unreadable(shown.failure);
@@ -198,12 +215,36 @@ async function selectVisible(
   client: PoolClient,
   placeId: string,
   targets: Target[],
+  scope: ExportScope,
 ): Promise<Target[]> {
   // Without a title it was deleted for good.
   const titled: Target[] = (
     await selectTitles(client, placeId, targets)
   ).filter(({ title }) => title !== null);
-  // Personal areas are no part of an export, not even the own one, unless the page itself lies there.
+  const visible =
+    scope === "own" ? titled : await withoutPrivate(client, placeId, titled);
+  // The titles leave out bases, which no output of a page shows.
+  const bases = targets.filter(
+    ({ kind, id }) => kind === "base" && UUID.test(id),
+  );
+  if (bases.length === 0) return visible;
+  const { rows } = await client.query<{ id: string }>(
+    "SELECT id FROM base WHERE id = ANY ($1::uuid[])",
+    [bases.map(({ id }) => id)],
+  );
+  const seen = new Set(rows.map(({ id }) => id));
+  return [...visible, ...bases.filter(({ id }) => seen.has(id.toLowerCase()))];
+}
+
+/**
+ * Personal areas are no part of an export of the workspace, not even the own one, unless the page
+ * itself lies there.
+ */
+async function withoutPrivate(
+  client: PoolClient,
+  placeId: string,
+  titled: Target[],
+): Promise<Target[]> {
   const found = await client.query<{ id: string }>(
     `SELECT p.id FROM page p
       WHERE p.id = ANY ($1::uuid[]) AND p.place_id <> $2 AND p.place_id IN (${PRIVATE_PLACES})
@@ -216,18 +257,7 @@ async function selectVisible(
     [titled.map(({ id }) => id), placeId],
   );
   const isPrivate = new Set(found.rows.map(({ id }) => id));
-  const visible = titled.filter(({ id }) => !isPrivate.has(id.toLowerCase()));
-  // The titles leave out bases, which no output of a page shows.
-  const bases = targets.filter(
-    ({ kind, id }) => kind === "base" && UUID.test(id),
-  );
-  if (bases.length === 0) return visible;
-  const { rows } = await client.query<{ id: string }>(
-    "SELECT id FROM base WHERE id = ANY ($1::uuid[])",
-    [bases.map(({ id }) => id)],
-  );
-  const seen = new Set(rows.map(({ id }) => id));
-  return [...visible, ...bases.filter(({ id }) => seen.has(id.toLowerCase()))];
+  return titled.filter(({ id }) => !isPrivate.has(id.toLowerCase()));
 }
 
 /** Like renderPage, but it waits until the converter is free. */
@@ -365,6 +395,7 @@ export async function readPageVersionForExport(
   actor: Actor,
   pageId: string,
   number: number,
+  scope: ExportScope = "team",
 ): Promise<ExportedContent> {
   const stored = await withActingAccount(actor, async (client) => {
     const { rows } = await client.query<{
@@ -386,5 +417,6 @@ export async function readPageVersionForExport(
     placeId,
     json === null ? { format: 0, pageId, markdown: markdown! } : { json },
     { page: pageId, version: number },
+    scope,
   );
 }

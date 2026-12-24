@@ -1,6 +1,7 @@
 import { collectEndpoints } from "../registry";
 import { plattformEndpoints } from "./plattform";
 import { zugriffEndpoints } from "./zugriff";
+import { rollenEndpoints } from "./rollen";
 import { katalogeEndpoints } from "./kataloge";
 import { aufgabenEndpoints } from "./aufgaben";
 import { zeitplanEndpoints } from "./zeitplan";
@@ -31,6 +32,7 @@ import { symboleEndpoints } from "./symbole";
 export const endpoints = collectEndpoints([
   plattformEndpoints,
   zugriffEndpoints,
+  rollenEndpoints,
   katalogeEndpoints,
   aufgabenEndpoints,
   zeitplanEndpoints,

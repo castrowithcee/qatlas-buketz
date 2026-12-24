@@ -1,7 +1,11 @@
 import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
-import { isPrivateTaskSql, PRIVATE_PLACES } from "@/lib/places/private";
+import {
+  isPrivateTaskSql,
+  PRIVATE_PLACES,
+  type ExportScope,
+} from "@/lib/places/private";
 import type { LinkKind } from "./address";
 
 /**
@@ -58,13 +62,28 @@ const PRIVATE_END = `CASE e.kind
   WHEN 'teamspace' THEN false
   ELSE ${isPrivateTaskSql("e.id")} END`;
 
-/** As linkEntriesSql, without the ends in personal areas, not even those that the actor sees. */
-export const exportedLinksSql = (kind: string, id: string) =>
-  `SELECT * FROM (${linkEntriesSql(kind, id)}) e WHERE NOT (${PRIVATE_END})`;
+/**
+ * As linkEntriesSql, without the ends in personal areas, not even those that the actor sees. An export
+ * of the own area names every end that the actor sees.
+ */
+export const exportedLinksSql = (
+  kind: string,
+  id: string,
+  scope: ExportScope = "team",
+) =>
+  scope === "own"
+    ? linkEntriesSql(kind, id)
+    : `SELECT * FROM (${linkEntriesSql(kind, id)}) e WHERE NOT (${PRIVATE_END})`;
 
 /** SQL for the number of further links; what is private and names the object is not counted. */
-export const exportedHiddenLinksSql = (kind: string, id: string) =>
-  `(app.count_hidden_links(${kind}, ${id}) + (
+export const exportedHiddenLinksSql = (
+  kind: string,
+  id: string,
+  scope: ExportScope = "team",
+) =>
+  scope === "own"
+    ? `app.count_hidden_links(${kind}, ${id})`
+    : `(app.count_hidden_links(${kind}, ${id}) + (
      SELECT count(*) FROM (${linkEntriesSql(kind, id)}) e
       WHERE e.direction = 'outgoing' AND ${PRIVATE_END}))::integer`;
 

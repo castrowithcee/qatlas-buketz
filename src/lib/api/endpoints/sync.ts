@@ -17,7 +17,7 @@ export const CHANGE_FIELDS = [
 export const changeSchema = z.object({
   type: z.string().meta({
     description:
-      "Type of the object: workspace, workspace_member, project, project_member, project_group, teamspace, teamspace_member, teamspace_group, base, base_member, base_group, base_table, base_field, base_field_option, base_entry, personal, personal_member, group, symbol and others. symbol is what was chosen for the object of the same id. group belongs to the workspace, project_group, teamspace_group and base_group (the role of a group in a place) to that place.",
+      "Type of the object: workspace, workspace_member, project, project_member, project_group, teamspace, teamspace_member, teamspace_group, base, base_member, base_group, base_table, base_field, base_field_option, base_entry, personal, personal_member, group, role, symbol and others. symbol is what was chosen for the object of the same id. group and role belong to the workspace, project_group, teamspace_group and base_group (the role of a group in a place) to that place.",
   }),
   id: z.uuid().meta({
     description:

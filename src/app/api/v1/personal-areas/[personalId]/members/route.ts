@@ -47,7 +47,7 @@ export const GET = apiRoute(
         project({ id: userId, ...rest, role: roleName }, fields),
       ),
       page.next ? encodeCursor(page.next) : null,
-      { roles: page.roles },
+      { roles: page.roles.map(({ id, name }) => ({ id, name })) },
     );
   },
 );
