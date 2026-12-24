@@ -367,7 +367,11 @@ COMMIT;`);
       file: file.id,
     });
     const app = await post<Item>(`/bases/${base}/apps`, { name: "Kartei" });
-    await post(`/bases/${base}/apps/${app.id}/publish`, { version: 1 });
+    await ok(
+      await call("POST", `/bases/${base}/apps/${app.id}/publish`, "manager", {
+        version: 1,
+      }),
+    );
     const files = await leavesNothing("base", base, [
       "base_app",
       "base_app_draft",
