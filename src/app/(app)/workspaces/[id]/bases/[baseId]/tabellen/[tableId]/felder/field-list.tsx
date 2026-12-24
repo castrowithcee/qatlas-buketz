@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { Button } from "@/app/_ui/button";
 import { controlClass, Select } from "@/app/_ui/choice";
 import { DeleteBaseSheet } from "@/app/_ui/delete-base";
 import { DragArea, DragHandle } from "@/app/_ui/drag";
@@ -168,6 +169,15 @@ export function FieldList({
                     </span>
                   )}
                 </div>
+                {canManage && field.type === "formula" && (
+                  <Button
+                    aria-label={`Formel von ${field.name} bearbeiten`}
+                    onClick={() => setEditing(field.id)}
+                    className="shrink-0 noscript:hidden"
+                  >
+                    Bearbeiten
+                  </Button>
+                )}
                 {canManage && (
                   <span data-drag-menu className="flex shrink-0">
                     {script && (

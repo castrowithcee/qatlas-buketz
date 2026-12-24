@@ -24,10 +24,11 @@ import {
   createBaseOptionAction,
 } from "../../../../field-actions";
 import { typeText } from "./field-text";
+import { FormulaSheet, type FieldText } from "./formula-sheet";
 import type { People, Place, ShownField } from "./types";
 
 const CREATABLE = BASE_FIELD_TYPES.filter(
-  (type) => type !== "link" && type !== "lookup" && type !== "formula",
+  (type) => type !== "link" && type !== "lookup",
 );
 const takesValue = (type: BaseFieldType) =>
   !isComputed(type) && type !== "link";
@@ -126,6 +127,33 @@ export function CreateFieldSheet({
 }) {
   const [type, setType] = useState<BaseFieldType>("text");
   const [error, setError] = useState<string>();
+  // Kept here, because a formula has a window of its own.
+  const [text, setText] = useState<FieldText>({ name: "", description: "" });
+  const typeSelect = (
+    <Select
+      label="Typ"
+      name="type"
+      value={type}
+      onChange={(event) => setType(event.target.value as BaseFieldType)}
+      options={CREATABLE.map((id) => ({
+        id,
+        name: BASE_FIELD_TYPE_LABELS[id],
+      }))}
+    />
+  );
+  if (type === "formula") {
+    return (
+      <FormulaSheet
+        place={place}
+        after={after}
+        text={text}
+        onText={setText}
+        typeSelect={typeSelect}
+        onClose={onClose}
+        onSaved={(fieldId) => onCreated(fieldId, false)}
+      />
+    );
+  }
   return (
     <FormSheet
       title="Feld anlegen"
@@ -148,22 +176,19 @@ export function CreateFieldSheet({
         autoComplete="off"
         required
         maxLength={ENTRY_NAME_MAX_LENGTH}
+        value={text.name}
+        onChange={(event) => setText({ ...text, name: event.target.value })}
         data-autofocus
       />
-      <Select
-        label="Typ"
-        name="type"
-        value={type}
-        onChange={(event) => setType(event.target.value as BaseFieldType)}
-        options={CREATABLE.map((id) => ({
-          id,
-          name: BASE_FIELD_TYPE_LABELS[id],
-        }))}
-      />
+      {typeSelect}
       <p className="text-muted">Den Typ kannst du später nicht ändern.</p>
       <TextArea
         label="Beschreibung"
         name="description"
+        value={text.description}
+        onChange={(event) =>
+          setText({ ...text, description: event.target.value })
+        }
         maxLength={BASE_DESCRIPTION_MAX_LENGTH}
       />
       {type === "number" && <FormatInputs format={null} />}
@@ -194,20 +219,44 @@ export function changedEntries(start: FormData, now: FormData) {
   return sent;
 }
 
-export function EditFieldSheet({
-  place,
-  field,
-  part,
-  people,
-  onClose,
-}: {
+type EditProps = {
   place: Place;
   field: ShownField;
   /** What it is opened for. */
   part?: "description";
   people: People;
   onClose: () => void;
-}) {
+};
+
+export function EditFieldSheet(props: EditProps) {
+  // Decided once, so that nothing entered is lost when the field changes.
+  const [hasEditor] = useState(!!props.field.formula);
+  return hasEditor ? (
+    <EditFormulaSheet {...props} />
+  ) : (
+    <EditValueSheet {...props} />
+  );
+}
+
+function EditFormulaSheet({ place, field, part, onClose }: EditProps) {
+  const [text, setText] = useState<FieldText>({
+    name: field.name,
+    description: field.description,
+  });
+  return (
+    <FormulaSheet
+      place={place}
+      field={field}
+      text={text}
+      onText={setText}
+      focusDescription={part === "description"}
+      onClose={onClose}
+      onSaved={onClose}
+    />
+  );
+}
+
+function EditValueSheet({ place, field, part, people, onClose }: EditProps) {
   // What the person saw when they opened it.
   const [opened] = useState(field);
   const [version, setVersion] = useState(field.version);
@@ -217,6 +266,12 @@ export function EditFieldSheet({
   return (
     <Sheet title={`Feld ${opened.name}`} onClose={onClose} footer={null}>
       {error && <Notice tone="error">{error}</Notice>}
+      {opened.type === "formula" && (
+        <p className="text-muted text-sm">
+          Diese Formel liest etwas, das du nicht sehen kannst. Du kannst hier
+          nur Name und Beschreibung ändern.
+        </p>
+      )}
       <form
         // As it is filled before anything is entered.
         ref={(form) => {

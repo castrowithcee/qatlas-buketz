@@ -1,5 +1,6 @@
 import { Chip } from "@/app/_ui/chip";
 import { ColorDot } from "@/app/_ui/color";
+import { Icon } from "@/app/_ui/icons";
 import type { BaseEntry, BasePerson } from "@/lib/bases";
 import { valueTexts } from "./entry-text";
 import type { EntryField, ShownAs } from "./types";
@@ -151,14 +152,20 @@ export function EntryValue({
     return <Chip>Nicht verfügbar</Chip>;
   }
   if (!field.reads) return <Chip>Keine Berechtigung</Chip>;
-  if (problem) {
+  if (problem?.status === "error") {
+    const text = `Fehler: ${problem.message}`;
     return (
-      <span className="text-muted">
-        {problem.status === "error"
-          ? `Fehler: ${problem.message}`
-          : "Noch nicht berechnet"}
+      <span
+        title={text}
+        className={`text-negative flex items-start gap-1 ${short ? "text-xs leading-4 whitespace-normal" : ""}`}
+      >
+        <Icon name="warning" className="size-3.5 shrink-0" />
+        <span className={short ? "line-clamp-2" : "wrap-anywhere"}>{text}</span>
       </span>
     );
+  }
+  if (problem) {
+    return <span className="text-muted">Noch nicht berechnet</span>;
   }
   const { hidden = 0, more = 0 } = lookups?.[field.id] ?? {};
   if (Array.isArray(value)) {

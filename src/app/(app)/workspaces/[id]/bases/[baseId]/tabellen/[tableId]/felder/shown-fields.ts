@@ -21,6 +21,9 @@ async function describe(
   field: BaseField,
   fields: BaseField[],
 ): Promise<string | null> {
+  if (field.formula) {
+    return `${BASE_FIELD_TYPE_LABELS.formula}: ${field.formula.text ?? "Keine Berechtigung"}`;
+  }
   if (field.link) {
     const { target } = field.link;
     const table =
@@ -73,6 +76,7 @@ export async function loadShownFields(
       required: field.required,
       defaultValue: field.defaultValue,
       version: field.version,
+      formula: manages ? (field.formula?.stored ?? null) : null,
       detail: lacking.has(field.id)
         ? `${BASE_FIELD_TYPE_LABELS[field.type]}: Nicht verfügbar`
         : await describe(actor, baseId, field, page.items),
