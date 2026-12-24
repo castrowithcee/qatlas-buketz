@@ -7,10 +7,10 @@ import { encodeCursor } from "@/lib/api/query";
 import type { Actor } from "@/lib/auth/actor";
 import { maxFileBytes } from "@/lib/files/upload";
 import {
+  historyPath,
   newPagePath,
   pageImportPath,
   pagePath,
-  pageVersionsPath,
   placePagesPath,
   placeTrashPath,
 } from "@/lib/auth/routes";
@@ -27,6 +27,7 @@ import { buttonClass } from "./button";
 import { DeletedPage } from "./deleted-page";
 import { EditablePage } from "./editable-page";
 import { EmptyState } from "./empty-state";
+import { HistoryLink } from "./history/history-link";
 import { Icon } from "./icons";
 import { LastChange } from "./last-change";
 import { LinkSection } from "./link-section";
@@ -210,6 +211,7 @@ export function PageHead({
         <Link
           href={above.href}
           aria-label={`Zurück zu ${above.name}`}
+          data-edge-back
           className="text-muted rounded-control flex size-[44px] shrink-0 items-center justify-center md:hidden"
         >
           <Icon name="back" className="size-5" />
@@ -297,14 +299,9 @@ export async function PlacePage({
         // The time is only there for who may see the history.
         action={
           page.lastChange.at !== null && (
-            <Link
-              href={pageVersionsPath(workspaceId, place, page.id)}
-              title="Versionen"
-              className={buttonClass("quiet", "compact")}
-            >
-              <Icon name="history" />
-              <span className="max-md:sr-only">Versionen</span>
-            </Link>
+            <HistoryLink
+              href={historyPath(pagePath(workspaceId, place, page.id))}
+            />
           )
         }
       />

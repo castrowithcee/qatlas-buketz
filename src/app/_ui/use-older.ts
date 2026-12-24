@@ -7,10 +7,8 @@ type Page<T> = { items: T[]; next: string | null };
 
 /**
  * A list that starts with its newest page and grows by older ones. A newer first page, after a
- * refresh, replaces what it holds and keeps what was loaded before.
- *
- * shortcut: with more than a page of new items between two refreshes there is a gap until the page
- * is loaded anew; load by cursor until the known items are met if that ever happens.
+ * refresh, replaces what it holds and keeps what was loaded before. If it holds nothing known, there
+ * may be more in between: the list then begins anew with it, and the rest is loaded again.
  */
 export function useOlder<T extends Item>(
   first: Page<T>,
@@ -21,6 +19,8 @@ export function useOlder<T extends Item>(
     items: first.items,
     /** Undefined as long as nothing older was loaded. */
     next: undefined as string | null | undefined,
+    /** Counts how often the list began anew. */
+    beginnings: 0,
   });
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -31,11 +31,14 @@ export function useOlder<T extends Item>(
     const lastKnown = state.items.findLastIndex(({ id }) =>
       first.items.some((item) => item.id === id),
     );
-    const older = first.next === null ? [] : state.items.slice(lastKnown + 1);
+    const isAnew = lastKnown === -1 && first.next !== null;
+    const older =
+      isAnew || first.next === null ? [] : state.items.slice(lastKnown + 1);
     setState({
-      ...state,
       from: first.items,
       items: [...first.items, ...without(older, first.items)],
+      next: isAnew ? undefined : state.next,
+      beginnings: state.beginnings + (isAnew ? 1 : 0),
     });
   }
   const next = state.next === undefined ? first.next : state.next;
@@ -52,11 +55,16 @@ export function useOlder<T extends Item>(
       const page = await load(next).catch(() => null);
       setBusy(false);
       if (!page) return setFailed(true);
-      setState((now) => ({
-        ...now,
-        items: [...now.items, ...without(page.items, now.items)],
-        next: page.next,
-      }));
+      setState((now) =>
+        // The page follows on a list that is not there any more.
+        now.beginnings !== state.beginnings
+          ? now
+          : {
+              ...now,
+              items: [...now.items, ...without(page.items, now.items)],
+              next: page.next,
+            },
+      );
     },
     /** Takes over one item that changed, which may be older than the first page. */
     replace(changed: T) {

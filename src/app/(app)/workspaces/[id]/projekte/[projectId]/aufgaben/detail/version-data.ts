@@ -1,4 +1,8 @@
 import type { ActorRef } from "@/app/_ui/actor";
+import type {
+  VersionOption,
+  VersionPart,
+} from "@/app/_ui/history/version-choice";
 import type { Actor } from "@/lib/auth/actor";
 import { compareDocuments, type DiffBlock } from "@/lib/diff";
 import {
@@ -9,128 +13,121 @@ import {
 } from "@/lib/tasks";
 import { entryTime } from "./entry-time";
 
-export const VERSIONS_PAGE = 20;
+const VERSIONS_PER_PART = 50;
 
-export type VersionItem = {
-  number: number;
-  /** Everybody who wrote it, nobody when that is not known. */
-  actors: ActorRef[];
-  createdAt: string | null;
-  /** As shown. */
-  time: string;
-};
-
-export type Against = "current" | "previous";
-
-export type VersionView = VersionItem & {
+/** What a version or the task itself says. */
+export type TaskText = {
+  /** Null for what the task holds and no version yet. */
+  number: number | null;
   title: string;
   /** Markdown, untrusted. */
   description: string;
-  /** The newest one, and nobody has written since. */
-  isCurrent: boolean;
-  /** Null without another version to compare with. */
-  comparison: {
-    against: Against;
-    from: number;
-    /** Null for what the task holds and no version yet. */
-    to: number | null;
-    titles: { from: string; to: string } | null;
-    blocks: DiffBlock[];
-  } | null;
-  hasPrevious: boolean;
+  /** Everybody who wrote it, nobody when that is not known. */
+  actors: ActorRef[];
+  /** As shown. */
+  name: string;
 };
 
-const item = ({ number, actors, createdAt }: TaskVersion): VersionItem => ({
-  number,
-  actors,
-  createdAt,
-  time: createdAt === null ? "Zeitpunkt unbekannt" : entryTime(createdAt),
+const HELD = ["title", "description"] as const;
+type Held = Pick<TaskVersion, (typeof HELD)[number]>;
+
+const nameOf = ({ number, createdAt }: TaskVersion) =>
+  `Fassung ${number}, ${createdAt === null ? "Zeitpunkt unbekannt" : entryTime(createdAt)}`;
+
+export const versionOption = ({ number, name }: TaskText): VersionOption => ({
+  id: String(number),
+  name,
 });
 
-const HELD = ["title", "description"] as const;
-type Held = Partial<Pick<TaskVersion, (typeof HELD)[number]>>;
-const isHeld = (version: TaskVersion, held: Held) =>
-  HELD.every((field) => version[field] === held[field]);
+const textOf = (version: TaskVersion): TaskText => ({
+  number: version.number,
+  title: version.title,
+  description: version.description,
+  actors: version.actors,
+  name: nameOf(version),
+});
 
-/** A page of the versions, the newest first. Null without the right to read the history. */
-export async function versionsPage(
+/** Versions to choose from, the newest first. Null without the right to read them. */
+export async function versionOptions(
   actor: Actor,
   taskId: string,
   after: number | null,
-) {
-  const [page, held] = await Promise.all([
-    listVersions(actor, taskId, {
-      descending: true,
-      limit: VERSIONS_PAGE,
-      after,
-    }),
-    getTask(actor, taskId, HELD),
-  ]);
-  if (page.status !== "ok" || !held) return null;
-  const newest = after === null ? page.items[0] : undefined;
-  return {
-    /** The version that the task holds. Null when somebody has written since. */
-    current: newest && isHeld(newest, held) ? newest.number : null,
-    items: page.items.map(item),
-    next: page.next === null ? null : String(page.next),
-  };
+): Promise<VersionPart | null> {
+  const list = await listVersions(actor, taskId, {
+    descending: true,
+    limit: VERSIONS_PER_PART,
+    after,
+  });
+  return list.status === "ok"
+    ? {
+        items: list.items.map((version) => versionOption(textOf(version))),
+        next: list.next === null ? null : String(list.next),
+      }
+    : null;
 }
 
-/** One version and what differs. Null when it is not there or may not be seen. */
-export async function versionView(
+/** The number of the version before another one, for null of the newest. */
+export async function previousVersion(
+  actor: Actor,
+  taskId: string,
+  before: number | null,
+): Promise<number | undefined> {
+  const list = await listVersions(actor, taskId, {
+    descending: true,
+    limit: 1,
+    after: before,
+  });
+  return list.status === "ok" ? list.items[0]?.number : undefined;
+}
+
+/** One version. Null when it is not there or may not be seen. */
+export async function versionText(
   actor: Actor,
   taskId: string,
   number: number,
-  wanted: Against,
-): Promise<VersionView | null> {
+): Promise<TaskText | null> {
   const found = await getVersion(actor, taskId, number);
-  if (found.status !== "ok") return null;
-  const [held, newest, older] = await Promise.all([
-    getTask(actor, taskId, HELD),
+  return found.status === "ok" ? textOf(found.version) : null;
+}
+
+/**
+ * What the task holds: its newest version, or a text without a number when somebody has written
+ * since. Null when it may not be seen.
+ */
+export async function currentText(
+  actor: Actor,
+  taskId: string,
+): Promise<TaskText | null> {
+  const [held, list] = await Promise.all([
+    getTask(actor, taskId, HELD) as Promise<Held | null>,
     listVersions(actor, taskId, { descending: true, limit: 1, after: null }),
-    listVersions(actor, taskId, { descending: true, limit: 1, after: number }),
   ]);
-  if (!held || newest.status !== "ok" || older.status !== "ok") return null;
-  const version = found.version;
-  const last = newest.items[0]!;
-  const current = isHeld(last, held)
-    ? last
-    : { ...last, ...held, number: null };
-  const previous = older.items[0];
-  const isCurrent = current.number === number;
-  const against =
-    wanted === "current" && !isCurrent
-      ? "current"
-      : previous
-        ? "previous"
-        : null;
-  let comparison: VersionView["comparison"] = null;
-  if (against) {
-    const [from, to] =
-      against === "current" ? [version, current] : [previous!, version];
-    // The title is compared on its own, so the description takes its place in the comparison.
-    const text = ({ description }: Pick<TaskVersion, "description">) => ({
-      title: description,
-      body: "",
-    });
-    comparison = {
-      against,
-      from: from.number,
-      to: to.number,
-      titles:
-        from.title === to.title ? null : { from: from.title, to: to.title },
-      blocks: compareDocuments(text(from), text(to), {
-        before: "",
-        after: "",
-      }).blocks,
-    };
-  }
+  const newest = list.status === "ok" ? list.items[0] : undefined;
+  if (!held || !newest) return null;
+  return HELD.every((field) => newest[field] === held[field])
+    ? textOf(newest)
+    : {
+        number: null,
+        title: held.title,
+        description: held.description,
+        actors: [],
+        name: "Jetziger Stand",
+      };
+}
+
+/** What differs. The title is compared on its own. */
+export function compareTexts(
+  from: TaskText,
+  to: TaskText,
+): { titles: { from: string; to: string } | null; blocks: DiffBlock[] } {
+  // The description takes the place of the title in the comparison.
+  const text = ({ description }: TaskText) => ({
+    title: description,
+    body: "",
+  });
   return {
-    ...item(version),
-    title: version.title,
-    description: version.description,
-    isCurrent,
-    comparison,
-    hasPrevious: previous !== undefined,
+    titles: from.title === to.title ? null : { from: from.title, to: to.title },
+    blocks: compareDocuments(text(from), text(to), { before: "", after: "" })
+      .blocks,
   };
 }

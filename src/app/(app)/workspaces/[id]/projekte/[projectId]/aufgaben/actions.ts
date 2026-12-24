@@ -285,6 +285,8 @@ export type StatusState = {
   /** What was asked for. */
   taskId: string;
   status: string;
+  /** Of the task since it was changed. */
+  version?: number;
   /** The message has to be shown although all went well. */
   notice?: boolean;
   /** The status failed because of these empty fields. */
@@ -315,12 +317,13 @@ export async function setStatusAction(
   if (result.status !== "forbidden") refresh();
   switch (result.status) {
     case "changed": {
-      const { statusCategory, openSubtasks } = result.task;
+      const { statusCategory, openSubtasks, version } = result.task;
       if (statusCategory !== "done" || openSubtasks === 0) {
-        return answer(true, "Status geändert.");
+        return { ...answer(true, "Status geändert.")!, version };
       }
       return {
         ...answer(true, `Status geändert. ${openPartsNote(openSubtasks)}`)!,
+        version,
         notice: true,
       };
     }

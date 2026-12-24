@@ -31,6 +31,17 @@ export const statusChoices = ({ statuses }: ViewSource): StatusChoice[] =>
       : [],
   );
 
+/** The status that checking a task off sets, or that opens it again. */
+export const checkedStatus = (
+  task: Pick<ListTask, "statusCategory">,
+  { statuses }: ViewSource,
+) =>
+  statuses.find((status) =>
+    task.statusCategory === "done"
+      ? status.active && status.category === "open"
+      : status.isDefaultDone,
+  );
+
 /** A short sign; its full meaning is read aloud and shown on hover. */
 function Sign({
   full,

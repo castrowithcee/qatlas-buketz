@@ -29,6 +29,7 @@ export function TableLink({
   return (
     <Link
       href={path(workspaceId, baseId, tableId)}
+      data-edge-back={to === "entries" || undefined}
       className={`${buttonClass("quiet")} ${className}`}
     >
       <Icon name={to === "entries" ? "back" : "columns"} />
