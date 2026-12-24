@@ -593,10 +593,15 @@ describe("the pages and files", () => {
           updatedBy,
           ...same
         } = found;
-        const { createdByToken, updatedByToken, personalId, ...expected } =
-          await answer(`files/${found.id}`);
+        const {
+          createdByToken,
+          updatedByToken,
+          personalId,
+          baseId,
+          ...expected
+        } = await answer(`files/${found.id}`);
         expect(_versions === null).toBe(who === "reader");
-        expect(personalId).toBeNull();
+        expect([personalId, baseId]).toEqual([null, null]);
         expect({
           ...same,
           createdBy: createdBy?.id ?? null,

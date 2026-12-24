@@ -24,6 +24,7 @@ export const BASE_FIELD_TYPE_LABELS: Record<BaseFieldType, string> = {
   lookup: "Wert aus Verknüpfung",
   formula: "Formel",
   link: "Verknüpfung",
+  file: "Datei",
 };
 
 export const BASE_FIELD_TYPE_ICONS: Record<BaseFieldType, IconName> = {
@@ -44,4 +45,5 @@ export const BASE_FIELD_TYPE_ICONS: Record<BaseFieldType, IconName> = {
   link: "link",
   lookup: "lookup",
   formula: "formula",
+  file: "files",
 };

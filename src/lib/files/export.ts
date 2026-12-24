@@ -59,7 +59,7 @@ const CONTENT_COLUMNS = `v.name, v.content_type AS "contentType", v.size::double
   v.sha256, v.scan_state AS "scanStatus"`;
 
 /**
- * The files of a workspace that the actor sees, by id, without those of personal areas and their
+ * The files of a workspace that the actor sees, by id, without those of bases, personal areas and their
  * projects, or with own only those of the own one. seesVersions: whether it may also know of the earlier versions, which needs the right to
  * edit and the one to see the history.
  */
@@ -76,7 +76,7 @@ export function listFilesForExport(
     // One extra row tells whether another page follows.
     const listed = await client.query<{ id: string }>(
       `SELECT f.id FROM file f
-        WHERE f.workspace_id = $1 AND ${inScopeSql(scope, "f.place_id")}
+        WHERE f.workspace_id = $1 AND f.base_id IS NULL AND ${inScopeSql(scope, "f.place_id")}
           AND ($2::uuid IS NULL OR f.id > $2::uuid)
         ORDER BY f.id
         LIMIT $3`,
@@ -140,10 +140,10 @@ export async function getFilesForArchive(
 
 export type ExportedFileFolder = Omit<
   FileFolder,
-  "personalId" | "version" | "path"
+  "personalId" | "baseId" | "version" | "path"
 > & { personalId?: string | null };
 
-/** The folders for these files, by id. */
+/** The folders for these files, by id: like them without those of bases. */
 export function listFileFoldersForExport(
   actor: Actor,
   workspaceId: string,
@@ -157,7 +157,7 @@ export function listFileFoldersForExport(
               ${scope === "own" ? `pl.personal_id AS "personalId",` : ""}
               d.parent_id AS "parentId", d.name
          FROM file_folder d JOIN place pl ON pl.id = d.place_id
-        WHERE d.workspace_id = $1 AND ${inScopeSql(scope, "pl.id")}
+        WHERE d.workspace_id = $1 AND pl.base_id IS NULL AND ${inScopeSql(scope, "pl.id")}
           AND ($2::uuid IS NULL OR d.id > $2::uuid)
         ORDER BY d.id
         LIMIT $3`,

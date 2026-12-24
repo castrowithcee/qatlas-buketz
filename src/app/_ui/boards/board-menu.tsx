@@ -5,9 +5,9 @@ import { useEffect, useRef, useState } from "react";
 import { NO_ANSWER } from "@/app/(app)/workspaces/[id]/projekte/[projectId]/aufgaben/detail/use-send";
 import { boardPath, placeBoardsPath } from "@/lib/auth/routes";
 import type { BoardPlace } from "@/lib/boards";
-import type { RestoreTarget } from "@/lib/search";
 import {
   boardTargetsAction,
+  type BoardTarget,
   deleteBoardAction,
   duplicateBoardAction,
   moveBoardAction,
@@ -184,9 +184,9 @@ function MoveSheet({
   place: BoardPlace;
   board: MenuBoard;
   onClose: () => void;
-  onMoved: (target: RestoreTarget, version: number) => void;
+  onMoved: (target: BoardTarget, version: number) => void;
 }) {
-  const [places, setPlaces] = useState<RestoreTarget[]>();
+  const [places, setPlaces] = useState<BoardTarget[]>();
   const [targetId, setTargetId] = useState("");
   const [shown, setShown] = useState<BoardMovePreview & { of: string }>();
   const [copyLeft, setCopyLeft] = useState(false);

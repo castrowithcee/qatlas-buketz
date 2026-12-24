@@ -557,7 +557,7 @@ export function linkEnds(
 }
 
 /** The types of the format that a field of a base has likewise. */
-export const isKnownType = (type: string): type is BaseFieldType | "file" =>
+export const isKnownType = (type: string): type is BaseFieldType =>
   KNOWN_TYPES.has(type);
 const KNOWN_TYPES = new Set<string>([
   "text",
@@ -577,4 +577,4 @@ const KNOWN_TYPES = new Set<string>([
   "created_by",
   "updated_by",
   "file",
-] satisfies (BaseFieldType | "file")[]);
+] satisfies BaseFieldType[]);

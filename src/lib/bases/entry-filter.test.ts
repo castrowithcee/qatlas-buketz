@@ -86,6 +86,7 @@ describe("checkConditions", () => {
       link: account,
       lookup: "anything",
       formula: "anything",
+      file: null,
     };
     const allowed = (type: BaseFieldType) =>
       BASE_COMPARISONS.filter(
@@ -163,6 +164,11 @@ describe("checkConditions", () => {
     ]);
     expect(result("link", "ne", "A")).toContain("Expected the id");
     expect(result("link", "eq", [account])).toContain("Expected the id");
+  });
+
+  it("only tells whether there are files", () => {
+    expect(result("file", "ne", null)).toEqual([null]);
+    expect(result("file", "eq", id(999))).toContain("null");
   });
 
   it("compares a lookup by the type of its value", () => {

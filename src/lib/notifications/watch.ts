@@ -10,6 +10,21 @@ import type { WatchedKind, WatchState } from "./rules";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+/** Whether the actor sees an object of this kind. */
+export async function seesObject(
+  client: Pick<PoolClient, "query">,
+  kind: WatchedKind,
+  id: string,
+): Promise<boolean> {
+  const found = await client.query(
+    kind === "base_entry"
+      ? "SELECT 1 WHERE app.sees_base_entry($1)"
+      : `SELECT 1 FROM ${kind} WHERE id = $1`,
+    [id],
+  );
+  return found.rowCount === 1;
+}
+
 /** Runs fn unless the actor does not see an object of this kind. The policies tell, also of a teamspace. */
 function withObject<T>(
   actor: Actor,
@@ -18,12 +33,9 @@ function withObject<T>(
   fn: (client: PoolClient) => Promise<T>,
 ): Promise<T | null> {
   if (!UUID.test(id)) return Promise.resolve(null);
-  return withActingAccount(actor, async (client) => {
-    const found = await client.query(`SELECT 1 FROM ${kind} WHERE id = $1`, [
-      id,
-    ]);
-    return found.rowCount ? fn(client) : null;
-  });
+  return withActingAccount(actor, async (client) =>
+    (await seesObject(client, kind, id)) ? fn(client) : null,
+  );
 }
 
 /** Null when the actor does not see the object. */
@@ -41,6 +53,10 @@ export function getWatchState(
   });
 }
 
+const ONE_PER_OBJECT = "(account_id, COALESCE(task_id, page_id, project_id))";
+const ONE_PER_ENTRY =
+  "(account_id, base_entry_id) WHERE base_entry_id IS NOT NULL";
+
 /** The new state, null when the actor does not see the object. */
 export function setWatchState(
   actor: Actor,
@@ -57,7 +73,7 @@ export function setWatchState(
     } else {
       await client.query(
         `INSERT INTO watch (account_id, ${kind}_id, state) VALUES ($1, $2, $3)
-         ON CONFLICT (account_id, COALESCE(task_id, page_id, project_id))
+         ON CONFLICT ${kind === "base_entry" ? ONE_PER_ENTRY : ONE_PER_OBJECT}
          DO UPDATE SET state = excluded.state, since = excluded.since
          WHERE watch.state <> excluded.state`,
         [actor.accountId, id, state],

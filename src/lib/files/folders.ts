@@ -2,11 +2,8 @@ import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
 import { lockVersion, type VersionConflict } from "@/lib/db/version";
-import {
-  clientHasPlacePermission,
-  type ContentPlaceKind,
-} from "@/lib/permissions";
-import { lockPlaces } from "@/lib/places/target";
+import { clientHasPlacePermission, type PlaceKind } from "@/lib/permissions";
+import { holdBases, lockPlaces } from "@/lib/places/target";
 import { recordChange } from "@/lib/sync";
 import type { FilePlace } from "./index";
 import { recordMovedFiles } from "./moved";
@@ -18,18 +15,19 @@ import {
 
 /**
  * The folders of a place, a tree that only orders its files. Reading needs project.view in the
- * place, every change project.edit. Changes of the tree run one after the other per workspace
- * (app.lock_folder_tree). Moving is in move.ts.
+ * place, every change project.edit. An archived base keeps its folders as they are. Changes of the
+ * tree run one after the other per workspace (app.lock_folder_tree). Moving is in move.ts.
  */
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export type FileFolder = {
   id: string;
-  /** Of the three only the one of the kind of place the folder lies in is set. */
+  /** Of the four only the one of the kind of place the folder lies in is set. */
   projectId: string | null;
   teamspaceId: string | null;
   personalId: string | null;
+  baseId: string | null;
   /** Null at the top of the place. */
   parentId: string | null;
   name: string;
@@ -67,7 +65,7 @@ export async function selectFoldersAbove(
 type FolderRow = FileFolder & {
   workspaceId: string;
   placeId: string;
-  placeKind: ContentPlaceKind;
+  placeKind: PlaceKind;
 };
 
 async function selectFolder(
@@ -77,7 +75,8 @@ async function selectFolder(
   const { rows } = await client.query<FolderRow>(
     `SELECT d.id, d.workspace_id AS "workspaceId", d.place_id AS "placeId", p.kind AS "placeKind",
             p.project_id AS "projectId", p.teamspace_id AS "teamspaceId",
-            p.personal_id AS "personalId", d.parent_id AS "parentId", d.name, d.version,
+            p.personal_id AS "personalId", p.base_id AS "baseId",
+            d.parent_id AS "parentId", d.name, d.version,
             (WITH RECURSIVE above (id, name, parent_id, depth) AS (
                SELECT x.id, x.name, x.parent_id, 1 FROM file_folder x WHERE x.id = d.parent_id
                UNION ALL
@@ -98,6 +97,7 @@ const toFolder = ({
   projectId,
   teamspaceId,
   personalId,
+  baseId,
   parentId,
   name,
   version,
@@ -107,6 +107,7 @@ const toFolder = ({
   projectId,
   teamspaceId,
   personalId,
+  baseId,
   parentId,
   name,
   version,
@@ -126,6 +127,7 @@ export function getFileFolder(
 }
 
 type Denied = { status: "not_found" | "forbidden" };
+type Archived = { status: "archived" };
 type InvalidName = { status: "invalid"; field: "name"; message: string };
 const INVALID_NAME: InvalidName = {
   status: "invalid",
@@ -182,7 +184,7 @@ export function createFileFolder(
     await lockFolderTree(client, workspaceId);
     await lockPlaces(client, [placeId]);
     const { rows } = await client.query<{ open: boolean }>(
-      "SELECT app.place_is_open($1) AS open",
+      "SELECT app.place_takes_files($1) AS open",
       [placeId],
     );
     if (!rows[0]!.open) return { status: "archived" as const };
@@ -220,7 +222,7 @@ export function createFileFolder(
 async function lockFolder(
   client: PoolClient,
   folderId: string,
-): Promise<{ status: "ok"; folder: FolderRow } | Denied> {
+): Promise<{ status: "ok"; folder: FolderRow } | Denied | Archived> {
   if (!UUID.test(folderId)) return { status: "not_found" };
   await client.query(
     "SELECT app.lock_folder_tree(workspace_id) FROM file_folder WHERE id = $1",
@@ -234,7 +236,14 @@ async function lockFolder(
     folder.placeId,
     "project.edit",
   );
-  return editable ? { status: "ok", folder } : { status: "forbidden" };
+  if (!editable) return { status: "forbidden" };
+  if (folder.placeKind === "base") {
+    await lockPlaces(client, [folder.placeId]);
+    if (!(await holdBases(client, [folder.placeId]))) {
+      return { status: "archived" };
+    }
+  }
+  return { status: "ok", folder };
 }
 
 export type RenameFolderResult =
@@ -245,6 +254,7 @@ export type RenameFolderResult =
       before: { name: string };
     }
   | Denied
+  | Archived
   | InvalidName
   | VersionConflict;
 
@@ -284,7 +294,10 @@ export function renameFileFolder(
 
 export type DeleteFolderResult =
   /** The folder as it was: the way back is a new one like it. */
-  { status: "deleted"; folder: FileFolder } | Denied | { status: "not_empty" };
+  | { status: "deleted"; folder: FileFolder }
+  | Denied
+  | Archived
+  | { status: "not_empty" };
 
 /**
  * Deletes a folder for good. Only one in which the actor sees nothing: that somebody else has a file
