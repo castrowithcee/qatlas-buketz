@@ -20,6 +20,7 @@ import {
 } from "./device-prefs";
 import { workspaceHome, type NavWorkspace } from "./nav-entries";
 import { useOpenTaskCount } from "./open-tasks";
+import { OwnPlacesProvider } from "./own-places";
 import { PhoneBar } from "./phone-bar";
 import { usePlaceChanges } from "./place-changes";
 import { useQuickSearch } from "./search/use-quick-search";
@@ -175,77 +176,79 @@ export function AppFrame({
     },
   };
   return (
-    <SymbolFrame symbols={symbols} workspaceId={selected?.id}>
-      <div className="md:bg-ground flex min-h-dvh flex-col md:flex-row">
-        <a
-          href={`#${CONTENT_ID}`}
-          className="bg-surface text-fg border-control rounded-control min-h-target fixed -top-40 left-2 z-20 inline-flex items-center border px-4 underline focus:top-[calc(env(safe-area-inset-top)+0.5rem)]"
-        >
-          Zum Inhalt springen
-        </a>
-        <nav
-          ref={nav}
-          data-app-nav
-          aria-label="Hauptnavigation"
-          style={{ "--sidebar": `${width / 16}rem` } as React.CSSProperties}
-          className={`border-line bg-bg md:bg-ground sticky bottom-0 z-10 order-last border-t pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] md:top-0 md:order-none md:h-dvh md:w-(--sidebar) md:max-w-[50vw] md:shrink-0 md:flex-col md:border-t-0 md:pt-[env(safe-area-inset-top)] md:pr-0 ${collapsed ? "md:hidden" : "md:flex"}`}
-        >
-          {frame ? (
-            <SettingsSidebar
-              frame={frame}
-              pathname={pathname}
-              back={back}
-              collapseRef={collapseButton}
-              onCollapse={toggle}
+    <OwnPlacesProvider workspaces={workspaces}>
+      <SymbolFrame symbols={symbols} workspaceId={selected?.id}>
+        <div className="md:bg-ground flex min-h-dvh flex-col md:flex-row">
+          <a
+            href={`#${CONTENT_ID}`}
+            className="bg-surface text-fg border-control rounded-control min-h-target fixed -top-40 left-2 z-20 inline-flex items-center border px-4 underline focus:top-[calc(env(safe-area-inset-top)+0.5rem)]"
+          >
+            Zum Inhalt springen
+          </a>
+          <nav
+            ref={nav}
+            data-app-nav
+            aria-label="Hauptnavigation"
+            style={{ "--sidebar": `${width / 16}rem` } as React.CSSProperties}
+            className={`border-line bg-bg md:bg-ground sticky bottom-0 z-10 order-last border-t pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] md:top-0 md:order-none md:h-dvh md:w-(--sidebar) md:max-w-[50vw] md:shrink-0 md:flex-col md:border-t-0 md:pt-[env(safe-area-inset-top)] md:pr-0 ${collapsed ? "md:hidden" : "md:flex"}`}
+          >
+            {frame ? (
+              <SettingsSidebar
+                frame={frame}
+                pathname={pathname}
+                back={back}
+                collapseRef={collapseButton}
+                onCollapse={toggle}
+              />
+            ) : (
+              <Sidebar
+                {...shared}
+                {...folds}
+                collapseRef={collapseButton}
+                onCollapse={toggle}
+                onSearch={quickSearch.open}
+              />
+            )}
+            <PhoneBar {...shared} />
+            <SidebarGrip
+              width={width}
+              onResize={setWidth}
+              onDone={(done) => remember(SIDEBAR_WIDTH_COOKIE, String(done))}
             />
-          ) : (
-            <Sidebar
-              {...shared}
-              {...folds}
-              collapseRef={collapseButton}
-              onCollapse={toggle}
-              onSearch={quickSearch.open}
-            />
+          </nav>
+          {collapsed && (
+            <div className="fixed top-[calc(env(safe-area-inset-top)+1rem)] left-[calc(env(safe-area-inset-left)+0.75rem)] z-10 hidden md:block">
+              <Button
+                ref={expandButton}
+                look="quiet"
+                icon="panelLeft"
+                label="Seitenleiste ausklappen"
+                title="Seitenleiste ausklappen (Strg+B)"
+                aria-keyshortcuts="Control+B Meta+B"
+                onClick={toggle}
+              />
+            </div>
           )}
-          <PhoneBar {...shared} />
-          <SidebarGrip
-            width={width}
-            onResize={setWidth}
-            onDone={(done) => remember(SIDEBAR_WIDTH_COOKIE, String(done))}
-          />
-        </nav>
-        {collapsed && (
-          <div className="fixed top-[calc(env(safe-area-inset-top)+1rem)] left-[calc(env(safe-area-inset-left)+0.75rem)] z-10 hidden md:block">
-            <Button
-              ref={expandButton}
-              look="quiet"
-              icon="panelLeft"
-              label="Seitenleiste ausklappen"
-              title="Seitenleiste ausklappen (Strg+B)"
-              aria-keyshortcuts="Control+B Meta+B"
-              onClick={toggle}
-            />
+          <div
+            id={CONTENT_ID}
+            tabIndex={-1}
+            className={`bg-bg md:border-line md:rounded-content min-w-0 flex-1 pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] md:my-2 md:mr-2 md:border ${collapsed ? "md:ml-2 md:pl-12 md:[--content-left:3rem]" : "md:pl-0"}`}
+          >
+            {frame && (
+              <SettingsTabs frame={frame} pathname={pathname} back={back} />
+            )}
+            {children}
           </div>
-        )}
-        <div
-          id={CONTENT_ID}
-          tabIndex={-1}
-          className={`bg-bg md:border-line md:rounded-content min-w-0 flex-1 pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] md:my-2 md:mr-2 md:border ${collapsed ? "md:ml-2 md:pl-12 md:[--content-left:3rem]" : "md:pl-0"}`}
-        >
-          {frame && (
-            <SettingsTabs frame={frame} pathname={pathname} back={back} />
+          {quickSearch.Dialog && (
+            <quickSearch.Dialog
+              withWorkspace={workspaces.length > 1}
+              onClose={quickSearch.close}
+            />
           )}
-          {children}
+          <UndoHost />
+          <EdgeBack />
         </div>
-        {quickSearch.Dialog && (
-          <quickSearch.Dialog
-            withWorkspace={workspaces.length > 1}
-            onClose={quickSearch.close}
-          />
-        )}
-        <UndoHost />
-        <EdgeBack />
-      </div>
-    </SymbolFrame>
+      </SymbolFrame>
+    </OwnPlacesProvider>
   );
 }

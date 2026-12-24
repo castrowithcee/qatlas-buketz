@@ -5,7 +5,12 @@ import { positionBehind } from "@/lib/db/position";
 import { lockVersion, type VersionConflict } from "@/lib/db/version";
 import { recordCopies, recordMovedFiles } from "@/lib/files";
 import { clientHasPlacePermission } from "@/lib/permissions";
-import { checkTarget, compareReaders, lockPlaces } from "@/lib/places/target";
+import {
+  checkTarget,
+  compareReaders,
+  lockPlaces,
+  selectNewHistoryReaders,
+} from "@/lib/places/target";
 import { NO_ENDING_SHARES, selectEndingShares } from "@/lib/shares/ending";
 import { recordChange } from "@/lib/sync";
 import {
@@ -663,9 +668,14 @@ export async function previewPageRestoration(
           status: "ok" as const,
           pages: ids.length,
           ...(await compareReaders(client, found.placeId, target.id)),
+          newHistoryReaders: await selectNewHistoryReaders(
+            client,
+            found.placeId,
+            target.id,
+          ),
           files,
           endingShares: moves
-            ? await selectEndingShares(client, id, ids)
+            ? await selectEndingShares(client, [id], ids)
             : NO_ENDING_SHARES,
         };
       }),

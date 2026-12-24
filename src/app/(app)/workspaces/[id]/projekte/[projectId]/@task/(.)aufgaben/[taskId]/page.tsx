@@ -1,5 +1,11 @@
 import type { Metadata } from "next";
 import { fileAction } from "@/app/_ui/files/actions";
+import {
+  findManagerAction,
+  handOverProjectsAction,
+  handoverSetupAction,
+  previewProjectsHandoverAction,
+} from "@/app/_ui/handover-actions";
 import { pageAction } from "@/app/_ui/page-actions";
 import {
   olderPageHistoryAction,
@@ -44,6 +50,10 @@ void [
   dayTasksAction,
   deleteTaskAction,
   fileAction,
+  findManagerAction,
+  handOverProjectsAction,
+  handoverSetupAction,
+  previewProjectsHandoverAction,
   linkTasksAction,
   moveDeadlineAction,
   moveToProjectAction,

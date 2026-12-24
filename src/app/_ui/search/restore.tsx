@@ -18,7 +18,7 @@ import { Notice } from "../form";
 import { Menu, type MenuItem } from "../menu";
 import type { ShownFiles } from "../moving-files";
 import { MovingFiles } from "../moving-files-note";
-import { LosingReaders, NewReaders } from "../new-readers";
+import { HistoryReaders, LosingReaders, NewReaders } from "../new-readers";
 import { reloadPlace } from "../page-tree-store";
 import { placeLabel } from "../place-names";
 import { Sheet } from "../sheet";
@@ -52,6 +52,8 @@ export type RestorePreview = {
   losingReaders?: Parameters<typeof LosingReaders>[0]["readers"];
   /** Only of pages that go to another place. */
   files?: ShownFiles;
+  /** Only of pages: who sees earlier versions and the history for the first time. */
+  newHistoryReaders?: Parameters<typeof HistoryReaders>[0]["readers"];
   endingShares?: EndingShares;
   /** Whether somebody who saw it before does not see the target. Only of files. */
   losesAccess?: boolean;
@@ -267,6 +269,9 @@ function RestoreSheet({
                 !shown.endingShares?.total) && (
                 <LosingReaders readers={shown.losingReaders} />
               )}
+            {!!shown.newHistoryReaders?.length && (
+              <HistoryReaders readers={shown.newHistoryReaders} />
+            )}
             {shown.endingShares && <EndingSharesNote {...shown.endingShares} />}
             {shown.losesAccess && (
               <p>

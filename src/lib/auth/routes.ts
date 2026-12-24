@@ -236,7 +236,44 @@ export function inspectedFileContentPath(
   return `/api/inspections/${inspectionId}/files/${fileId}/content`;
 }
 
-export type PathKind = "public" | "page" | "api" | "api-v1";
+const PUBLIC_SHARE_PREFIX = "/s/";
+
+/** What everybody reads who has the link. The token in it is the secret; without a page its first one. */
+export function publicSharePath(token: string, pageId?: string): string {
+  const path = `${PUBLIC_SHARE_PREFIX}${token}`;
+  return pageId ? `${path}/${pageId}` : path;
+}
+
+/** A file that a public page shows. */
+export function publicFilePath(
+  token: string,
+  pageId: string,
+  fileId: string,
+): string {
+  return `${publicSharePath(token, pageId)}/dateien/${fileId}`;
+}
+
+/** The image that is the symbol of a public page. */
+export function publicSymbolPath(token: string, imageId: string): string {
+  return `${publicSharePath(token)}/symbole/${imageId}`;
+}
+
+const PUBLIC_CONTENT = /^\/s\/[^/]+\/(?:symbole\/[^/]+|[^/]+\/dateien\/[^/]+)$/;
+/** Whether an address below the prefix is that of a file or image instead of a page. */
+export const isPublicContentPath = (pathname: string): boolean =>
+  PUBLIC_CONTENT.test(pathname);
+
+/** What publicSharePath was made of; null for any other address. */
+export function readPublicSharePath(
+  pathname: string,
+): { token: string; pageId: string | null } | null {
+  const [, token, pageId = null] =
+    /^\/s\/([^/]+)(?:\/([^/]+))?$/.exec(pathname) ?? [];
+  return token ? { token, pageId } : null;
+}
+
+/** "public-share" knows neither sessions nor tokens, see src/proxy.ts. */
+export type PathKind = "public" | "public-share" | "page" | "api" | "api-v1";
 
 /**
  * Deny by default: a new route is protected unless it is added here. Static build assets
@@ -245,6 +282,7 @@ export type PathKind = "public" | "page" | "api" | "api-v1";
 export function classifyPath(pathname: string): PathKind {
   if (PUBLIC_PAGES.has(pathname)) return "public";
   if (pathname.startsWith(INVITATION_PREFIX)) return "public";
+  if (pathname.startsWith(PUBLIC_SHARE_PREFIX)) return "public-share";
   if (pathname === "/api/health") return "public";
   if (pathname === "/api/auth" || pathname.startsWith("/api/auth/")) {
     return "public";
