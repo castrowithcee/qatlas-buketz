@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
 import { psql } from "../integration/stack";
-import { expect, hydrated, sql, test } from "./fixtures";
+import { expect, hydrated, openBeside, sql, test } from "./fixtures";
 
 type Owner = { userId: string; workspace: { id: string; name: string } };
 
@@ -154,24 +154,20 @@ test("shares a view with „oder“, sorting and groups, and keeps a personal on
   await button(page, "Ansicht „Engpass“ bearbeiten").click();
   await item(page, "Für die Base teilen").click();
   await expect(page.getByText(/ist für die Base geteilt/)).toBeVisible();
-  await expect(page).toHaveURL(/ansicht=/);
-  const shared = new URL(page.url()).searchParams.get("ansicht")!;
   await button(page, "Neue Ansicht").click();
   await item(page, "Tabelle").click();
   await nameView(page, "Nur meine");
   await expect(view(page, "Nur meine")).toHaveAttribute("aria-current", "page");
-  // WebKit gives up a page.goto() for a change of the address that is still on its way.
-  await expect(page).not.toHaveURL(new RegExp(shared));
 
   await colleague.signIn();
-  await page.goto(base.path);
-  await expect(wine(page, "Voll")).toBeVisible();
-  await expect(view(page, "Nur meine")).toHaveCount(0);
-  await view(page, "Engpass").click();
-  await expect(button(page, /^Rot\s*1$/)).toBeVisible();
-  await expect(button(page, "oder")).toBeVisible();
-  await expect(wine(page, "Voll")).toHaveCount(0);
-  await expect(wine(page, "Knapp")).toBeVisible();
+  const other = await openBeside(page, base.path);
+  await expect(wine(other, "Voll")).toBeVisible();
+  await expect(view(other, "Nur meine")).toHaveCount(0);
+  await view(other, "Engpass").click();
+  await expect(button(other, /^Rot\s*1$/)).toBeVisible();
+  await expect(button(other, "oder")).toBeVisible();
+  await expect(wine(other, "Voll")).toHaveCount(0);
+  await expect(wine(other, "Knapp")).toBeVisible();
 });
 
 test("opens a view whose field is gone and says so", async ({
