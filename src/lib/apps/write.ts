@@ -1,0 +1,507 @@
+import { randomUUID } from "node:crypto";
+import type { PoolClient } from "pg";
+import type { Actor } from "@/lib/auth/actor";
+import { normalizeBaseDescription, normalizeBaseName } from "@/lib/bases/rules";
+import { lockBase, type Refused } from "@/lib/bases/shared";
+import { withActingAccount } from "@/lib/db";
+import { positionBehind } from "@/lib/db/position";
+import { lockVersion, type VersionConflict } from "@/lib/db/version";
+import { isSymbolName } from "@/lib/symbols/library";
+import { normalizeSymbolColor } from "@/lib/symbols/rules";
+import { recordChange } from "@/lib/sync";
+import {
+  bytesOf,
+  copyViews,
+  EMPTY_APP,
+  findGaps,
+  MAX_VIEWS_BYTES,
+  readApp,
+  refusedGaps,
+  showApp,
+  type AppDocument,
+  type AppGap,
+  type AppIssue,
+} from "./format";
+import {
+  selectApp,
+  selectAppVersion,
+  selectDraft,
+  withGaps,
+  type BaseApp,
+  type BaseAppDraft,
+  type ManagedApp,
+} from "./read";
+import { loadAppSource } from "./source";
+
+/**
+ * Building and publishing apps, with project.manage in the base while it is not archived. What an app is called
+ * counts at once and has a version of its own, so that it does not get in the way of whoever builds the draft.
+ *
+ * Locks are taken in the order base, app or draft, views, accounts.
+ */
+
+type Base = { workspaceId: string; baseId: string };
+
+/** What others see of the app beside its content, as text to compare it by. Null while it is not published. */
+async function selectShown(
+  client: PoolClient,
+  baseId: string,
+  appId: string,
+): Promise<string | null> {
+  const { rows } = await client.query<{ shown: string }>(
+    `SELECT row(a.name, a.description, a.icon, a.color, a.position, a.shown_since)::text AS shown
+       FROM published_base_app a WHERE a.base_id = $1 AND a.id = $2`,
+    [baseId, appId],
+  );
+  return rows[0]?.shown ?? null;
+}
+
+/**
+ * Records a change of an app. Unless it changes what others see, only those who manage the base hear of it. The
+ * version tells of the draft alone: that of the app would tell others how often it was changed before.
+ */
+async function recordApp(
+  client: PoolClient,
+  { workspaceId, baseId }: Base,
+  appId: string,
+  shownBefore: string | null,
+  draftVersion: number | null = null,
+) {
+  const isNoticed = (await selectShown(client, baseId, appId)) !== shownBefore;
+  await recordChange(client, {
+    workspaceId,
+    projectId: baseId,
+    objectType: isNoticed ? "base_app" : "base_app_draft",
+    objectId: appId,
+    kind: "upsert",
+    version: isNoticed ? null : draftVersion,
+  });
+}
+
+function toResult(app: ManagedApp): BaseApp {
+  const result: BaseApp & { position?: string } = { ...app };
+  delete result.position;
+  return result;
+}
+
+export type InvalidApp =
+  | { status: "invalid_document"; issues: AppIssue[] }
+  /** The bindings that lead nowhere and did not do so before. */
+  | { status: "invalid_bindings"; gaps: AppGap[] };
+
+/** Reads a document that somebody sends. A symbol has to be one of the library, unless `stored` has it already. */
+function checkDocument(
+  input: unknown,
+  stored: AppDocument,
+):
+  | { status: "ok"; app: AppDocument }
+  | Extract<InvalidApp, { status: "invalid_document" }> {
+  const read = readApp(input);
+  if (!read.ok) return { status: "invalid_document", issues: read.issues };
+  const known = new Set(stored.pages.map(({ symbol }) => symbol));
+  const issues = read.app.pages.flatMap(({ id, symbol }, at): AppIssue[] =>
+    symbol === undefined || isSymbolName(symbol) || known.has(symbol)
+      ? []
+      : [
+          {
+            pageId: id,
+            blockId: null,
+            path: `pages.${at}.symbol`,
+            message: "Not a symbol of the library.",
+          },
+        ],
+  );
+  return issues.length > 0
+    ? { status: "invalid_document", issues }
+    : { status: "ok", app: read.app };
+}
+
+type Look = {
+  name: string;
+  description: string;
+  icon: string | null;
+  color: string | null;
+};
+type InvalidLook = {
+  status:
+    "invalid_name" | "invalid_description" | "unknown_icon" | "invalid_color";
+};
+
+/** Only what is given. */
+function checkLook(
+  input: Partial<Look>,
+): { status: "ok"; look: Partial<Look> } | InvalidLook {
+  const look: Partial<Look> = {};
+  if (input.name !== undefined) {
+    const name = normalizeBaseName(input.name);
+    if (name === null) return { status: "invalid_name" };
+    look.name = name;
+  }
+  if (input.description !== undefined) {
+    const description = normalizeBaseDescription(input.description);
+    if (description === null) return { status: "invalid_description" };
+    look.description = description;
+  }
+  if (input.icon !== undefined) {
+    if (input.icon !== null && !isSymbolName(input.icon))
+      return { status: "unknown_icon" };
+    look.icon = input.icon;
+  }
+  if (input.color !== undefined) {
+    look.color = input.color && normalizeSymbolColor(input.color);
+    if (input.color !== null && !look.color) return { status: "invalid_color" };
+  }
+  return { status: "ok", look };
+}
+
+const positionIn = (
+  client: PoolClient,
+  baseId: string,
+  appId: string,
+  behind: string | null,
+) =>
+  positionBehind(
+    client,
+    { table: "base_app", ownerColumn: "base_id", ownerId: baseId },
+    appId,
+    behind,
+  );
+
+/** Adds an app behind another one, null for the front. The caller holds the lock of the base. */
+async function addApp(
+  client: PoolClient,
+  base: Base,
+  { name, description, icon, color }: Look,
+  document: AppDocument,
+  behind: string | null,
+): Promise<BaseApp> {
+  const { workspaceId, baseId } = base;
+  const id = randomUUID();
+  await client.query(
+    `INSERT INTO base_app (id, workspace_id, base_id, name, description, icon, color, position)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+    [
+      id,
+      workspaceId,
+      baseId,
+      name,
+      description,
+      icon,
+      color,
+      await positionIn(client, baseId, id, behind),
+    ],
+  );
+  await client.query(
+    "INSERT INTO base_app_draft (id, workspace_id, base_id, document) VALUES ($1, $2, $3, $4)",
+    [id, workspaceId, baseId, JSON.stringify(document)],
+  );
+  const app = (await selectApp(client, baseId, id))!;
+  await recordApp(client, base, id, null, app.management.draftVersion);
+  return toResult(app);
+}
+
+export type CreateBaseAppResult =
+  { status: "created"; app: BaseApp } | InvalidLook | InvalidApp | Refused;
+
+/** Adds an app behind all others, without pages unless a document is given. It is not published. */
+export async function createBaseApp(
+  actor: Actor,
+  baseId: string,
+  input: Partial<Look> & { name: string; document?: unknown },
+): Promise<CreateBaseAppResult> {
+  const checked = checkLook(input);
+  if (checked.status !== "ok") return checked;
+  return withActingAccount<CreateBaseAppResult>(actor, async (client) => {
+    const base = await lockBase(client, baseId);
+    if (base.status !== "ok") return base;
+    const document = checkDocument(input.document ?? EMPTY_APP, EMPTY_APP);
+    if (document.status !== "ok") return document;
+    const source = await loadAppSource(client, baseId, [document.app], {
+      holds: true,
+    });
+    const gaps = refusedGaps(document.app, EMPTY_APP, source);
+    if (gaps.length > 0) return { status: "invalid_bindings", gaps };
+    const { rows } = await client.query<{ id: string }>(
+      "SELECT id FROM base_app WHERE base_id = $1 ORDER BY position DESC, id DESC LIMIT 1",
+      [baseId],
+    );
+    const app = await addApp(
+      client,
+      { workspaceId: base.workspaceId, baseId },
+      { description: "", icon: null, color: null, name: "", ...checked.look },
+      document.app,
+      rows[0]?.id ?? null,
+    );
+    return { status: "created", app };
+  });
+}
+
+export type DuplicateBaseAppResult =
+  { status: "created"; app: BaseApp } | { status: "invalid_name" } | Refused;
+
+/** Adds a copy of the draft directly behind its app, under another name. It is not published. */
+export async function duplicateBaseApp(
+  actor: Actor,
+  baseId: string,
+  appId: string,
+  input: { name: string },
+): Promise<DuplicateBaseAppResult> {
+  const name = normalizeBaseName(input.name);
+  if (name === null) return { status: "invalid_name" };
+  return withActingAccount<DuplicateBaseAppResult>(actor, async (client) => {
+    const base = await lockBase(client, baseId);
+    if (base.status !== "ok") return base;
+    const original = await selectApp(client, baseId, appId);
+    const draft = original && (await selectDraft(client, baseId, appId));
+    if (!draft) return { status: "not_found" };
+    const app = await addApp(
+      client,
+      { workspaceId: base.workspaceId, baseId },
+      { ...original, name },
+      draft.document,
+      original.id,
+    );
+    return { status: "created", app };
+  });
+}
+
+export type ChangeBaseAppResult =
+  | { status: "changed"; app: BaseApp }
+  /** invalid_after: the app itself or none of this base. */
+  | { status: "invalid_after" }
+  | InvalidLook
+  | Refused
+  | VersionConflict;
+
+/** Changes what the app is called and looks like, and moves it. It counts at once, also for a published one. */
+export async function changeBaseApp(
+  actor: Actor,
+  baseId: string,
+  appId: string,
+  change: Partial<Look> & {
+    /** The version the change is based on. */
+    version: number;
+    /** The app to stand directly behind, null for the front. */
+    after?: string | null;
+  },
+): Promise<ChangeBaseAppResult> {
+  const checked = checkLook(change);
+  if (checked.status !== "ok") return checked;
+  return withActingAccount<ChangeBaseAppResult>(actor, async (client) => {
+    const base = await lockBase(client, baseId);
+    if (base.status !== "ok") return base;
+    const before = await selectApp(client, baseId, appId);
+    if (!before) return { status: "not_found" };
+    const conflict = await lockVersion(
+      client,
+      "base_app",
+      before.id,
+      change.version,
+    );
+    if (conflict) return conflict;
+    let position: string | null = before.position;
+    if (change.after !== undefined) {
+      position = await positionIn(
+        client,
+        baseId,
+        before.id,
+        change.after?.toLowerCase() ?? null,
+      );
+      if (position === null) return { status: "invalid_after" };
+    }
+    const shown = await selectShown(client, baseId, before.id);
+    const { look } = checked;
+    await client.query(
+      `UPDATE base_app SET name = COALESCE($2::text, name), description = COALESCE($3::text, description),
+              icon = CASE WHEN $4::boolean THEN $5::text ELSE icon END,
+              color = CASE WHEN $6::boolean THEN $7::text ELSE color END, position = $8::numeric
+        WHERE id = $1`,
+      [
+        before.id,
+        look.name ?? null,
+        look.description ?? null,
+        look.icon !== undefined,
+        look.icon ?? null,
+        look.color !== undefined,
+        look.color ?? null,
+        position,
+      ],
+    );
+    const app = (await selectApp(client, baseId, before.id))!;
+    if (app.management.version !== before.management.version) {
+      const { workspaceId } = base;
+      await recordApp(client, { workspaceId, baseId }, app.id, shown);
+    }
+    return { status: "changed", app: toResult(app) };
+  });
+}
+
+/**
+ * Locks the draft in the version that the actor knows. Nobody deletes a table or a field of the base meanwhile, and
+ * those who write entries do not wait.
+ */
+async function lockDraft(
+  client: PoolClient,
+  baseId: string,
+  appId: string,
+  version: number,
+): Promise<
+  | { status: "ok"; base: Base; id: string; document: AppDocument }
+  | Refused
+  | VersionConflict
+> {
+  const base = await lockBase(client, baseId, "FOR SHARE");
+  if (base.status !== "ok") return base;
+  const app = await selectApp(client, baseId, appId);
+  if (!app) return { status: "not_found" };
+  const { id } = app;
+  const conflict = await lockVersion(client, "base_app_draft", id, version);
+  if (conflict) return conflict;
+  const { document } = (await selectDraft(client, baseId, id))!;
+  const { workspaceId } = base;
+  return { status: "ok", base: { workspaceId, baseId }, id, document };
+}
+
+export type SaveBaseAppDraftResult =
+  { status: "saved"; draft: BaseAppDraft } | Refused | VersionConflict;
+
+async function writeDraft(
+  client: PoolClient,
+  base: Base,
+  appId: string,
+  version: number,
+  document: AppDocument,
+): Promise<Extract<SaveBaseAppDraftResult, { status: "saved" }>> {
+  await client.query(
+    "UPDATE base_app_draft SET document = $2::jsonb WHERE id = $1",
+    [appId, JSON.stringify(document)],
+  );
+  const { baseId } = base;
+  const draft = await withGaps(
+    client,
+    baseId,
+    (await selectDraft(client, baseId, appId))!,
+  );
+  if (draft.version !== version) {
+    const shown = await selectShown(client, baseId, appId);
+    await recordApp(client, base, appId, shown, draft.version);
+  }
+  return { status: "saved", draft };
+}
+
+/** Replaces the draft. Every new binding has to lead somewhere, one that is stored already may stay as it is. */
+export function saveBaseAppDraft(
+  actor: Actor,
+  baseId: string,
+  appId: string,
+  input: { version: number; document: unknown },
+): Promise<SaveBaseAppDraftResult | InvalidApp> {
+  const { version } = input;
+  return withActingAccount<SaveBaseAppDraftResult | InvalidApp>(
+    actor,
+    async (client) => {
+      const locked = await lockDraft(client, baseId, appId, version);
+      if (locked.status !== "ok") return locked;
+      const { base, id, document: stored } = locked;
+      const checked = checkDocument(input.document, stored);
+      if (checked.status !== "ok") return checked;
+      const source = await loadAppSource(
+        client,
+        baseId,
+        [stored, checked.app],
+        { holds: true },
+      );
+      const gaps = refusedGaps(checked.app, stored, source);
+      if (gaps.length > 0) return { status: "invalid_bindings", gaps };
+      return writeDraft(client, base, id, version, checked.app);
+    },
+  );
+}
+
+/** Makes a published version the draft again, with whatever in it leads nowhere by now. It is not published by that. */
+export function restoreBaseAppVersion(
+  actor: Actor,
+  baseId: string,
+  appId: string,
+  number: number,
+  input: { /** Of the draft. */ version: number },
+): Promise<SaveBaseAppDraftResult> {
+  const { version } = input;
+  return withActingAccount<SaveBaseAppDraftResult>(actor, async (client) => {
+    const locked = await lockDraft(client, baseId, appId, version);
+    if (locked.status !== "ok") return locked;
+    const { base, id } = locked;
+    const restored = await selectAppVersion(client, baseId, id, number);
+    if (!restored) return { status: "not_found" };
+    return writeDraft(client, base, id, version, restored.document);
+  });
+}
+
+export type PublishBaseAppResult =
+  | {
+      status: "published";
+      app: BaseApp;
+      /** False when the draft and its views are as they were published last. */
+      isNew: boolean;
+      /** What in it leads nowhere, which nobody else gets to see. */
+      gaps: AppGap[];
+    }
+  /** The views it names have more than MAX_VIEWS_BYTES of settings. */
+  | { status: "views_too_large" }
+  | Refused
+  | VersionConflict;
+
+/** Shows the draft to everybody who may use the app, with a copy of the views it names. */
+export function publishBaseApp(
+  actor: Actor,
+  baseId: string,
+  appId: string,
+  input: { /** Of the draft. */ version: number },
+): Promise<PublishBaseAppResult> {
+  return withActingAccount<PublishBaseAppResult>(actor, async (client) => {
+    const locked = await lockDraft(client, baseId, appId, input.version);
+    if (locked.status !== "ok") return locked;
+    const { base, id, document } = locked;
+    const source = await loadAppSource(client, baseId, [document], {
+      holds: true,
+    });
+    const gaps = findGaps(document, source);
+    const views = copyViews(document, source.views, source.tables);
+    if (bytesOf(views) > MAX_VIEWS_BYTES) return { status: "views_too_large" };
+
+    const [app, copies] = [document, views].map((it) => JSON.stringify(it));
+    const { rows } = await client.query<{ number: number; same: boolean }>(
+      `SELECT v.number, v.document = $2::jsonb AND v.views = $3::jsonb AS same
+         FROM base_app_version v WHERE v.app_id = $1 ORDER BY v.number DESC LIMIT 1`,
+      [id, app, copies],
+    );
+    const last = rows[0];
+    if (!last?.same) {
+      const before = await selectShown(client, baseId, id);
+      await client.query(
+        `INSERT INTO base_app_version
+           (app_id, workspace_id, base_id, number, document, views, shown, shown_since)
+         VALUES ($1::uuid, $2::uuid, $3::uuid, $4::integer, $5::jsonb, $6::jsonb, $7::jsonb,
+                 COALESCE((SELECT v.shown_since FROM base_app_version v
+                            WHERE v.app_id = $1::uuid AND v.number = $4::integer - 1 AND v.shown = $7::jsonb), now()))`,
+        [
+          id,
+          base.workspaceId,
+          baseId,
+          (last?.number ?? 0) + 1,
+          app,
+          copies,
+          JSON.stringify(showApp({ app: document, views })),
+        ],
+      );
+      await recordApp(client, base, id, before);
+    }
+    const published = (await selectApp(client, baseId, id))!;
+    return {
+      status: "published",
+      app: toResult(published),
+      isNew: !last?.same,
+      gaps,
+    };
+  });
+}

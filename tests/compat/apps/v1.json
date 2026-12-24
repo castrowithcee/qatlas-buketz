@@ -1,0 +1,259 @@
+{
+  "app": {
+    "version": 1,
+    "pages": [
+      {
+        "id": "xn0xja07qeu4",
+        "name": "Heute",
+        "symbol": "layout-dashboard",
+        "kind": "free",
+        "blocks": [
+          {
+            "id": "pvuqruibs7e8",
+            "type": "text",
+            "x": 0,
+            "y": 0,
+            "w": 12,
+            "h": 1,
+            "text": "Lager auf einen Blick",
+            "heading": true,
+            "background": true
+          },
+          {
+            "id": "vxmmsuhel948",
+            "type": "view",
+            "x": 0,
+            "y": 1,
+            "w": 7,
+            "h": 8,
+            "viewId": "95a8e414-ab83-4dbf-a4d5-499ba3a5545e",
+            "editable": ["dea9feaf-1521-4b2a-b480-e6f70000f66a"]
+          },
+          {
+            "id": "yame4qeziwcq",
+            "type": "form",
+            "x": 7,
+            "y": 1,
+            "w": 5,
+            "h": 8,
+            "tableId": "9a16b781-7e63-4bf8-822a-e652fc34e72c",
+            "title": "Bestellung erfassen",
+            "fields": [
+              {
+                "fieldId": "ccb7827b-f7e8-43bf-b421-ab8780caca22",
+                "required": true
+              },
+              {
+                "fieldId": "6ff0d92e-227d-4b14-bd49-2b033b730a20"
+              },
+              {
+                "fieldId": "214fa82d-a8c7-49d5-a026-52095248d139",
+                "label": "Anzahl Flaschen"
+              }
+            ],
+            "presets": [
+              {
+                "fieldId": "9b8989fe-8559-4459-9ffa-0ffc75ba2eef",
+                "computed": "today"
+              },
+              {
+                "fieldId": "ddc2a288-512a-4f3a-a29e-389c095beea2",
+                "value": "6ce3b389-1733-40f1-b2a8-3d43d0524f97"
+              },
+              {
+                "fieldId": "3f25c1f8-feb7-47eb-8b60-8d10897e6df1",
+                "value": "Aus der App"
+              }
+            ],
+            "thanks": "Die Bestellung ist eingetragen."
+          },
+          {
+            "id": "pw718qzuynh3",
+            "type": "button",
+            "x": 0,
+            "y": 10,
+            "w": 3,
+            "h": 1,
+            "ruleId": "2f3e89fd-14ac-4460-a1ad-a76c6ccbbd77",
+            "label": "Inventur starten"
+          }
+        ]
+      },
+      {
+        "id": "j476691374uk",
+        "name": "Weine",
+        "symbol": "wine",
+        "kind": "list",
+        "tableId": "db3bdf60-6486-4929-b5d1-0f871d50750f",
+        "subtitleFieldId": "dde56f0f-8fe1-4ee0-80f6-3d532b72e3bb",
+        "blocks": [
+          {
+            "id": "efyn0fgvjot0",
+            "type": "field",
+            "x": 0,
+            "y": 0,
+            "w": 4,
+            "h": 6,
+            "fieldId": "fa709fdc-b8c4-4c42-bb13-83b3f99a4911"
+          },
+          {
+            "id": "gh44dnzl0wfm",
+            "type": "field",
+            "x": 4,
+            "y": 0,
+            "w": 8,
+            "h": 2,
+            "fieldId": "849ffc54-bdd8-4f1e-ae4e-8234dbb032dd",
+            "large": true
+          },
+          {
+            "id": "d5pb0sbewmn9",
+            "type": "field",
+            "x": 4,
+            "y": 2,
+            "w": 4,
+            "h": 2,
+            "fieldId": "dea9feaf-1521-4b2a-b480-e6f70000f66a",
+            "editable": true
+          },
+          {
+            "id": "owxgsnvizri6",
+            "type": "linked",
+            "x": 0,
+            "y": 6,
+            "w": 12,
+            "h": 4,
+            "fieldId": "4dbd9c2d-e76a-43d6-8e4c-d245b2f6f30e"
+          }
+        ]
+      },
+      {
+        "id": "x3y6juj2lwqf",
+        "name": "Meine Bestellungen",
+        "kind": "list",
+        "tableId": "9a16b781-7e63-4bf8-822a-e652fc34e72c",
+        "own": [
+          "8ca1351f-f2b4-4b88-998d-20b5a382e8c3",
+          "1da56c2e-3456-42f3-93f8-b874622bc70c"
+        ],
+        "visibleTo": ["7dbd0bb7-39c0-4b88-8420-b4f3b4974b1d"],
+        "blocks": [
+          {
+            "id": "yyheqrjkfvky",
+            "type": "field",
+            "x": 0,
+            "y": 0,
+            "w": 6,
+            "h": 2,
+            "fieldId": "ccb7827b-f7e8-43bf-b421-ab8780caca22"
+          },
+          {
+            "id": "lugxvntbh9gj",
+            "type": "view",
+            "x": 0,
+            "y": 2,
+            "w": 12,
+            "h": 6,
+            "viewId": "9023af10-7aea-448b-94b2-f902b3885760",
+            "own": [
+              "8ca1351f-f2b4-4b88-998d-20b5a382e8c3",
+              "1da56c2e-3456-42f3-93f8-b874622bc70c"
+            ],
+            "visibleTo": ["7dbd0bb7-39c0-4b88-8420-b4f3b4974b1d"],
+            "filter": {
+              "match": "any",
+              "conditions": [
+                {
+                  "fieldId": "214fa82d-a8c7-49d5-a026-52095248d139",
+                  "comparison": "gte",
+                  "values": [6]
+                },
+                {
+                  "match": "all",
+                  "conditions": [
+                    {
+                      "fieldId": "9b8989fe-8559-4459-9ffa-0ffc75ba2eef",
+                      "comparison": "ne",
+                      "values": [null]
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "views": {
+    "95a8e414-ab83-4dbf-a4d5-499ba3a5545e": {
+      "tableId": "db3bdf60-6486-4929-b5d1-0f871d50750f",
+      "name": "Fast ausverkauft",
+      "presentation": "table",
+      "options": {
+        "filter": {
+          "match": "all",
+          "conditions": [
+            {
+              "fieldId": "dea9feaf-1521-4b2a-b480-e6f70000f66a",
+              "comparison": "lt",
+              "values": [12]
+            }
+          ]
+        },
+        "sort": [
+          {
+            "fieldId": "dea9feaf-1521-4b2a-b480-e6f70000f66a",
+            "descending": false
+          }
+        ],
+        "group": null,
+        "fields": [
+          "849ffc54-bdd8-4f1e-ae4e-8234dbb032dd",
+          "dde56f0f-8fe1-4ee0-80f6-3d532b72e3bb",
+          "dea9feaf-1521-4b2a-b480-e6f70000f66a"
+        ],
+        "widths": {
+          "dde56f0f-8fe1-4ee0-80f6-3d532b72e3bb": 160
+        },
+        "summaries": {
+          "dea9feaf-1521-4b2a-b480-e6f70000f66a": "sum"
+        }
+      }
+    },
+    "9023af10-7aea-448b-94b2-f902b3885760": {
+      "tableId": "9a16b781-7e63-4bf8-822a-e652fc34e72c",
+      "name": "Noch offen",
+      "presentation": "list",
+      "options": {
+        "filter": {
+          "match": "all",
+          "conditions": [
+            {
+              "fieldId": "ddc2a288-512a-4f3a-a29e-389c095beea2",
+              "comparison": "eq",
+              "values": ["6ce3b389-1733-40f1-b2a8-3d43d0524f97"]
+            },
+            {
+              "fieldId": "ccb7827b-f7e8-43bf-b421-ab8780caca22",
+              "comparison": "contains",
+              "values": ["2026"]
+            }
+          ]
+        },
+        "sort": [],
+        "group": {
+          "fieldId": "9b8989fe-8559-4459-9ffa-0ffc75ba2eef",
+          "interval": "month",
+          "descending": true
+        },
+        "fields": [
+          "ccb7827b-f7e8-43bf-b421-ab8780caca22",
+          "9b8989fe-8559-4459-9ffa-0ffc75ba2eef"
+        ],
+        "widths": {},
+        "summaries": {}
+      }
+    }
+  }
+}

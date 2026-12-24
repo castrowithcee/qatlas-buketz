@@ -140,7 +140,7 @@ export function getBaseView(
 }
 
 /** What the table offers the actor of the things the options name. The caller has checked the table. */
-async function loadSource(
+export async function loadViewSource(
   client: PoolClient,
   baseId: string,
   tableId: string,
@@ -208,7 +208,7 @@ export function resolveAllBaseOptions(
 ): Promise<ResolvedBaseOptions[] | null> {
   return withActingAccount(actor, async (client) => {
     if (!(await seesTable(client, baseId, tableId))) return null;
-    const source = await loadSource(client, baseId, tableId, all);
+    const source = await loadViewSource(client, baseId, tableId, all);
     return all.map((options) => resolveBaseViewOptions(options, source));
   });
 }

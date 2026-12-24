@@ -9,6 +9,7 @@ import Ajv2020 from "ajv/dist/2020";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { workspaceExportSchema } from "@/lib/api/endpoints/workspace-export";
+import { appViewsSchema, APP_FORMAT_VERSION, readApp } from "@/lib/apps/format";
 import { PAGE_ARCHIVE_FORMAT_VERSION } from "@/lib/export/page-format";
 import { WORKSPACE_EXPORT_FORMAT_VERSION } from "@/lib/export/workspace-format";
 import {
@@ -95,6 +96,22 @@ const FORMATS: Record<string, Format> = {
       });
       expect(unknown).toEqual([]);
       expect(markdownToPage(pageToMarkdown(page)).ok).toBe(true);
+    },
+  },
+  // A published app with its copies of views, as the database keeps them.
+  apps: {
+    constant: "APP_FORMAT_VERSION",
+    version: APP_FORMAT_VERSION,
+    extension: "json",
+    read(sample, version) {
+      const { app, views } = JSON.parse(sample.toString());
+      expect(app.version).toBe(version);
+      const read = readApp(app);
+      expect(read).toMatchObject({ ok: true });
+      if (version === APP_FORMAT_VERSION) {
+        expect(read).toEqual({ ok: true, app });
+      }
+      expect(appViewsSchema.parse(views)).toMatchObject(views);
     },
   },
   // Nothing in the app reads it. Members may be added, but none may go away or change its type.
