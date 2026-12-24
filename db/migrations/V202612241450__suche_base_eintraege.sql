@@ -278,19 +278,22 @@ AS $$
 DECLARE
   ids uuid[];
 BEGIN
-  WITH differing AS MATERIALIZED (
-    SELECT n.id, n.table_id, n.doc AS new_doc, o.doc AS old_doc, n.description <> o.description AS is_told
-      FROM changed n JOIN before o ON o.id = n.id
-     WHERE n.deleted_at IS NULL AND o.deleted_at IS NULL AND (n.doc <> o.doc OR n.description <> o.description)
-  ), ignored AS MATERIALIZED (
-    SELECT t.id AS table_id, ARRAY(
-             SELECT f.id::text FROM app.base_field_with_trash f
-              WHERE f.table_id = t.id AND (f.type = 'formula' OR f.deleted_at IS NOT NULL)) AS keys
-      FROM (SELECT DISTINCT d.table_id AS id FROM differing d) t
-  )
-  SELECT array_agg(d.id) INTO ids
-    FROM differing d JOIN ignored i ON i.table_id = d.table_id
-   WHERE d.is_told OR d.new_doc - i.keys <> d.old_doc - i.keys;
+  -- Planned anew each time: a plan that is kept from a change of no entry compares every one with every other.
+  EXECUTE $sql$
+    WITH differing AS MATERIALIZED (
+      SELECT n.id, n.table_id, n.doc AS new_doc, o.doc AS old_doc, n.description <> o.description AS is_told
+        FROM changed n JOIN before o ON o.id = n.id
+       WHERE n.deleted_at IS NULL AND o.deleted_at IS NULL AND (n.doc <> o.doc OR n.description <> o.description)
+    ), ignored AS MATERIALIZED (
+      SELECT t.id AS table_id, ARRAY(
+               SELECT f.id::text FROM app.base_field_with_trash f
+                WHERE f.table_id = t.id AND (f.type = 'formula' OR f.deleted_at IS NOT NULL)) AS keys
+        FROM (SELECT DISTINCT d.table_id AS id FROM differing d) t
+    )
+    SELECT array_agg(d.id)
+      FROM differing d JOIN ignored i ON i.table_id = d.table_id
+     WHERE d.is_told OR d.new_doc - i.keys <> d.old_doc - i.keys
+  $sql$ INTO ids;
   IF ids IS NOT NULL THEN
     PERFORM app.search_index('base_entry', ids);
   END IF;
