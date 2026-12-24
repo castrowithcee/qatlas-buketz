@@ -334,15 +334,20 @@ export function pagePath(
   return `${place.kind === "project" ? base : `${base}/seiten`}/${pageId}`;
 }
 
-/** Where the boards of a place are listed. */
-export function placeBoardsPath(workspaceId: string, place: Place): string {
-  return `${PLACE_PATHS[place.kind](workspaceId, place.id)}/boards`;
+/** Where the boards of a place are listed; without a place those of the whole workspace. */
+export function placeBoardsPath(
+  workspaceId: string,
+  place: Place | null,
+): string {
+  return place
+    ? `${PLACE_PATHS[place.kind](workspaceId, place.id)}/boards`
+    : `/workspaces/${workspaceId}/boards`;
 }
 
 /** Of a board. */
 export function boardPath(
   workspaceId: string,
-  place: Place,
+  place: Place | null,
   boardId: string,
 ): string {
   return `${placeBoardsPath(workspaceId, place)}/${boardId}`;

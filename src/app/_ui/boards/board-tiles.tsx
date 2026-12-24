@@ -9,8 +9,10 @@ import { renameBoardAction } from "../board-actions";
 import { rememberOpened } from "../history/history-link";
 import { ShortLastChange } from "../last-change";
 import { Rename } from "../rename";
-import { Sign } from "../symbol";
+import { placeLabel } from "../place-names";
+import { Named, Sign } from "../symbol";
 import { SaidLine, type Said } from "../watch";
+import type { ListedBoard } from "./area/board-table";
 import { BoardMenu } from "./board-menu";
 
 // Shown in lists of boards. Nothing of the drawing surface or of its shared document belongs here.
@@ -25,16 +27,22 @@ export function BoardTile({
   place,
   board,
   canEdit,
+  placeName,
+  inArea = false,
 }: {
   workspaceId: string;
   place: BoardPlace;
   board: Tile;
   canEdit: boolean;
+  /** Named where boards of several places stand together. */
+  placeName?: string;
+  /** Opens below the boards of the workspace instead of those of its place. */
+  inArea?: boolean;
 }) {
   const [renaming, setRenaming] = useState(false);
   const [said, setSaid] = useState<Said>();
   const { id, name, version, revision, symbol, lastChange } = board;
-  const href = boardPath(workspaceId, place, id);
+  const href = boardPath(workspaceId, inArea ? null : place, id);
   return (
     <li className="border-line hover:border-control rounded-content relative flex min-w-0 flex-col overflow-hidden border">
       {/* The address changes with the board, so that no old picture stays. */}
@@ -75,6 +83,15 @@ export function BoardTile({
               </Link>
             )}
           </h3>
+          {placeName !== undefined && (
+            <p className="text-muted text-xs">
+              <Named
+                kind={place.kind}
+                id={place.id}
+                name={placeLabel(place.kind, placeName)}
+              />
+            </p>
+          )}
           <p className="text-muted text-xs">
             <ShortLastChange {...lastChange} />
           </p>
@@ -87,6 +104,7 @@ export function BoardTile({
             place={place}
             board={board}
             canEdit={canEdit}
+            inArea={inArea}
             onRename={() => setRenaming(true)}
             tell={(tone, text) => setSaid({ tone, text })}
           />
@@ -104,6 +122,31 @@ export function BoardTiles({
     <ul aria-label="Boards" className={BOARD_GRID}>
       {boards.map((board) => (
         <BoardTile key={board.id} {...where} board={board} />
+      ))}
+    </ul>
+  );
+}
+
+/** Tiles of boards from several places, which open among those of the workspace. */
+export function AreaBoardTiles({
+  workspaceId,
+  boards,
+}: {
+  workspaceId: string;
+  boards: ListedBoard[];
+}) {
+  return (
+    <ul aria-label="Boards" className={BOARD_GRID}>
+      {boards.map((board) => (
+        <BoardTile
+          key={board.id}
+          workspaceId={workspaceId}
+          place={{ kind: board.place.kind, id: board.place.id }}
+          placeName={board.place.name}
+          board={board}
+          canEdit={board.canEdit}
+          inArea
+        />
       ))}
     </ul>
   );

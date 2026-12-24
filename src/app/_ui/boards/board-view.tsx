@@ -36,6 +36,7 @@ export function BoardView({
   board,
   canEdit,
   maxFileBytes,
+  inArea = false,
 }: {
   accountId: string;
   workspaceId: string;
@@ -50,6 +51,8 @@ export function BoardView({
   /** Whether the account may edit in the place, which is not archived. */
   canEdit: boolean;
   maxFileBytes: number;
+  /** Opened among the boards of the workspace, which the way back leads to. */
+  inArea?: boolean;
 }) {
   const { id, name, version, symbol, look } = board;
   const open = useBoard({ accountId, boardId: id, placeId: place.id });
@@ -72,7 +75,7 @@ export function BoardView({
     },
     [id],
   );
-  const list = placeBoardsPath(workspaceId, place);
+  const list = placeBoardsPath(workspaceId, inArea ? null : place);
   // Both have to allow it: the page knows of the place, the open board of what holds by now.
   const target =
     canEdit && open.canEdit
@@ -135,6 +138,7 @@ export function BoardView({
           board={board}
           canEdit={canEdit}
           isOpen
+          inArea={inArea}
           onRename={() => setRenaming(true)}
           tell={(tone, text) => setSaid({ tone, text })}
         />

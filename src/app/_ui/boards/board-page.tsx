@@ -2,14 +2,23 @@ import { notFound, redirect } from "next/navigation";
 import { deletionTimes } from "@/app/(app)/workspaces/[id]/projekte/[projectId]/einstellungen/papierkorb/trash-data";
 import type { Actor } from "@/lib/auth/actor";
 import { boardPath } from "@/lib/auth/routes";
-import { getBoard, getTrashedBoard, type BoardPlace } from "@/lib/boards";
+import {
+  findTrashedBoard,
+  getBoard,
+  getTrashedBoard,
+  type BoardPlace,
+} from "@/lib/boards";
+import { listFilePlaces } from "@/lib/files";
 import { maxFileBytes } from "@/lib/files/upload";
 import { readSymbolsOf } from "@/lib/symbols";
 import { pageCreation } from "../place-pages";
 import { BoardView } from "./board-view";
 import { DeletedBoard } from "./deleted-board";
 
-/** The page of a board. The calling page has checked the place and its workspace. */
+/**
+ * The page of a board. With a place the calling page has checked it and its workspace; without one
+ * it is opened among the boards of the workspace.
+ */
 export async function BoardPage({
   actor,
   workspaceId,
@@ -18,10 +27,10 @@ export async function BoardPage({
 }: {
   actor: Actor;
   workspaceId: string;
-  place: BoardPlace;
+  place: BoardPlace | null;
   boardId: string;
 }) {
-  const [board, creation] = await Promise.all([
+  const [board, ofPlace] = await Promise.all([
     getBoard(actor, boardId, [
       "id",
       "name",
@@ -33,19 +42,23 @@ export async function BoardPage({
       "teamspaceId",
       "personalId",
     ]),
-    pageCreation(actor, place.kind, place.id),
+    place && pageCreation(actor, place.kind, place.id),
   ]);
-  if (!creation) notFound();
+  if (place && !ofPlace) notFound();
   if (!board) {
-    const trashed = await getTrashedBoard(actor, place, boardId);
+    const trashed = place
+      ? await getTrashedBoard(actor, place, boardId).then(
+          (found) => found && { ...found, placeId: place.id },
+        )
+      : await findTrashedBoard(actor, workspaceId, boardId);
     if (!trashed) notFound();
-    const { id, name, version, deletedBy } = trashed;
+    const { id, name, version, deletedBy, placeId } = trashed;
     return (
       <section className="flex flex-col gap-3">
         <h1 className="font-[650] wrap-anywhere">{name}</h1>
         <DeletedBoard
           key={id}
-          placeId={place.id}
+          placeId={placeId}
           board={{ id, version, deletedBy, ...deletionTimes(trashed) }}
         />
       </section>
@@ -56,16 +69,26 @@ export async function BoardPage({
     : board.teamspaceId
       ? { kind: "teamspace", id: board.teamspaceId }
       : { kind: "personal", id: board.personalId! };
-  if (lies.id !== place.id.toLowerCase()) {
+  if (place && lies.id !== place.id.toLowerCase()) {
     redirect(boardPath(workspaceId, lies, board.id!));
   }
+  // The address of the workspace must not show a board of another one.
+  if (
+    !place &&
+    !(await listFilePlaces(actor, workspaceId)).some(({ id }) => id === lies.id)
+  ) {
+    notFound();
+  }
+  const creation =
+    ofPlace ?? (await pageCreation(actor, lies.kind, lies.id)) ?? notFound();
   const symbolOf = await readSymbolsOf(actor, [board.id!]);
   return (
     <BoardView
       key={board.id}
       accountId={actor.accountId}
       workspaceId={workspaceId}
-      place={{ kind: place.kind, id: lies.id }}
+      place={lies}
+      inArea={!place}
       board={{
         id: board.id!,
         name: board.name!,

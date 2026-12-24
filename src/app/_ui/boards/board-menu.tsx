@@ -48,6 +48,7 @@ export function BoardMenu({
   board,
   canEdit,
   isOpen = false,
+  inArea = false,
   onRename,
   tell,
 }: {
@@ -57,6 +58,8 @@ export function BoardMenu({
   canEdit: boolean;
   /** On the page of the board, which has to be left when the board goes. */
   isOpen?: boolean;
+  /** Shown among the boards of the workspace, where the way stays. */
+  inArea?: boolean;
   onRename: () => void;
   /** Says what came of an entry. */
   tell: Tell;
@@ -67,12 +70,13 @@ export function BoardMenu({
   const [moving, setMoving] = useState(false);
   const busy = useRef(false);
   const { id, name, version } = board;
+  const shownAt = (lies: BoardPlace) => (inArea ? null : lies);
 
   async function duplicate() {
     const answer = await duplicateBoardAction(id).catch(lost);
     if (answer.status === "refused") return tell("error", answer.message);
     if (!isOpen) return tell("info", "Board dupliziert.");
-    const href = boardPath(workspaceId, place, answer.id);
+    const href = boardPath(workspaceId, shownAt(place), answer.id);
     rememberOpened(href);
     router.push(href);
   }
@@ -80,7 +84,7 @@ export function BoardMenu({
   async function remove() {
     const answer = await deleteBoardAction(id, version).catch(lost);
     if (answer.status === "refused") return tell("error", answer.message);
-    if (isOpen) router.replace(placeBoardsPath(workspaceId, place));
+    if (isOpen) router.replace(placeBoardsPath(workspaceId, shownAt(place)));
     offerUndo({
       text: `„${name}“ liegt im Papierkorb.`,
       undo: async () =>
@@ -143,8 +147,9 @@ export function BoardMenu({
           onMoved={(target, moved) => {
             setMoving(false);
             // The page of the board leads on to where it lies now.
-            if (isOpen && pathname !== boardPath(workspaceId, target, id)) {
-              router.replace(boardPath(workspaceId, target, id));
+            const next = boardPath(workspaceId, shownAt(target), id);
+            if (isOpen && pathname !== next) {
+              router.replace(next);
             }
             offerUndo({
               text: `„${name}“ liegt jetzt in „${target.name}“.`,
@@ -155,7 +160,7 @@ export function BoardMenu({
                   target: { kind: place.kind, id: place.id },
                 }).catch(lost);
                 if (answer.status === "done" && isOpen) {
-                  router.replace(boardPath(workspaceId, place, id));
+                  router.replace(boardPath(workspaceId, shownAt(place), id));
                 }
                 return undone(answer, `„${name}“ ist zurück.`);
               },

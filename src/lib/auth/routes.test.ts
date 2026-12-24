@@ -66,5 +66,7 @@ describe("boardPath", () => {
       expect(placeBoardsPath("w", { kind, id: "o" })).toBe(`${place}/boards`);
       expect(boardPath("w", { kind, id: "o" }, "b")).toBe(`${place}/boards/b`);
     }
+    expect(placeBoardsPath("w", null)).toBe("/workspaces/w/boards");
+    expect(boardPath("w", null, "b")).toBe("/workspaces/w/boards/b");
   });
 });

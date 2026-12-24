@@ -167,6 +167,30 @@ export function getTrashedBoard(
   });
 }
 
+/**
+ * The same without knowing its place. The policy of the database asks for project.edit where it
+ * lies.
+ */
+export function findTrashedBoard(
+  actor: Actor,
+  workspaceId: string,
+  boardId: string,
+): Promise<(TrashedBoard & { placeId: string }) | null> {
+  if (!UUID.test(workspaceId) || !UUID.test(boardId)) {
+    return Promise.resolve(null);
+  }
+  return withActingAccount(actor, async (client) => {
+    const { rows } = await withTrash(client, () =>
+      client.query<TrashedBoard & { placeId: string }>(
+        `SELECT ${COLUMNS}, b.place_id AS "placeId" FROM board b
+          WHERE b.workspace_id = $1 AND b.id = $2 AND b.deleted_at IS NOT NULL`,
+        [workspaceId, boardId],
+      ),
+    );
+    return rows[0] ?? null;
+  });
+}
+
 /** Puts a board into the trash of its place. Needs project.edit there. */
 export function deleteBoard(
   actor: Actor,
