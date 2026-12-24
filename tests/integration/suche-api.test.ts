@@ -331,7 +331,7 @@ describe("GET /api/v1/search", () => {
       expect(
         Object.values(result.counts!).map(({ count }) => count),
         who,
-      ).toEqual([0, 0, 0, 0, 0, 0, 0]);
+      ).toEqual([0, 0, 0, 0, 0, 0, 0, 0]);
     }
   });
 });

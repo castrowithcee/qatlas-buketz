@@ -1,9 +1,14 @@
 import { randomUUID } from "node:crypto";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import { deleteAccount } from "@/lib/accounts/administration";
-import type { Actor } from "@/lib/auth/actor";
-import { listNotifications } from "@/lib/notifications";
-import { previewPageMove } from "@/lib/pages";
 import {
   addPersonalMember,
   changePersonalMemberRole,
@@ -85,6 +90,11 @@ const invite = async (n: Name, key = "project_viewer") =>
       roleId: roleId(key),
     }),
   ).toEqual({ status: "added" });
+/** With this role in the area, whatever a test before has left. */
+const invited = (n: Name, key: string) =>
+  admin(`INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id)
+  VALUES ('${area}', '${ws.own}', 'personal', '${ids[n]}', ${role(key)})
+  ON CONFLICT (place_id, user_id) DO UPDATE SET role_id = EXCLUDED.role_id;`);
 const end = async (n: Name) =>
   expect(
     await removePersonalMember(actor("member"), area, ids[n]),
@@ -95,6 +105,16 @@ const canEdit = async (n: Name) =>
 beforeAll(async () => {
   setUp();
   area = (await ok(call("member", "PUT", OPEN))).id;
+});
+// A test that changes who is in the workspace may fail halfway.
+beforeEach(() => {
+  admin(`INSERT INTO app.workspace_member AS wm (workspace_id, user_id, role_id) VALUES
+  ('${ws.own}', '${ids.member}', ${role("member")}), ('${ws.own}', '${ids.friend}', ${role("member")})
+  ON CONFLICT (workspace_id, user_id) DO UPDATE SET role_id = EXCLUDED.role_id WHERE wm.role_id <> EXCLUDED.role_id;
+INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id)
+  SELECT p.id, p.workspace_id, p.kind, '${ids.member}', ${role("project_editor")}
+    FROM app.place p WHERE p.id IN ('${team.project}', '${team.teamspace}', '${team.base}')
+  ON CONFLICT DO NOTHING;`);
 });
 afterAll(tearDown);
 
@@ -188,9 +208,13 @@ describe("opening", () => {
 
 describe("invitations", () => {
   it("give a role that does not manage, to members and guests of the workspace", async () => {
-    expect(await findPersonalCandidate(actor("member"), area, "x")).toEqual({
-      status: "not_workspace_member",
-    });
+    expect(
+      await findPersonalCandidate(
+        actor("member"),
+        area,
+        sql(`SELECT email FROM app.auth_user WHERE id = '${ids.outsider}'`),
+      ),
+    ).toEqual({ status: "not_workspace_member" });
     const members = await listPersonalMembers(actor("member"), area);
     if (members.status !== "ok") throw new Error(members.status);
     expect(members.members).toMatchObject([
@@ -295,6 +319,7 @@ describe("invitations", () => {
   });
 
   it("are refused by the database for managers, the owner, groups and tokens", () => {
+    invited("friend", "project_editor");
     const member = (n: Name, key: string) =>
       `INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id) VALUES ('${area}', '${ws.own}', 'personal', '${ids[n]}', ${role(key)});`;
     for (const statement of [
@@ -348,6 +373,7 @@ INSERT INTO app.account_group_member (group_id, workspace_id, user_id, lead) VAL
     });
     if (told.status !== "ok") throw new Error(told.status);
     expect(told.items).toContainEqual({
+      seq: expect.any(Number),
       type: "personal",
       id: area,
       projectId: null,
@@ -360,7 +386,8 @@ INSERT INTO app.account_group_member (group_id, workspace_id, user_id, lead) VAL
 
 describe("without the right to have one", () => {
   it("everybody only reads until it comes back", async () => {
-    await expect(canEdit("friend")).resolves.toBe(true);
+    invited("friend", "project_editor");
+    expect(await canEdit("friend")).toBe(true);
     inWorkspace("member", "guest");
     expect(await ok(call("member", "PUT", OPEN))).toMatchObject({
       id: area,
@@ -408,25 +435,25 @@ UPDATE app.workspace_member SET role_id = '${own}' WHERE workspace_id = '${ws.ow
   });
 
   it("who leaves the workspace reaches nothing and finds everything on return", async () => {
+    invited("friend", "project_editor");
+    const page = await ok(
+      call("member", "POST", pagesOf(), newPage("Bleibt")),
+      201,
+    );
     const list = () => ok<{ data: Doc[] }>(call("member", "GET", pagesOf()));
     const before = await list();
-    expect(before.data).not.toEqual([]);
     leave("member");
     expect(await status(call("member", "GET", pagesOf()))).toBe(404);
-    expect(
-      await status(call("member", "GET", `/pages/${before.data[0]!.id}`)),
-    ).toBe(404);
+    expect(await status(call("member", "GET", `/pages/${page.id}`))).toBe(404);
     expect(await canEdit("friend")).toBe(false);
     join("member");
     expect(await list()).toEqual(before);
     expect((await ok(call("member", "PUT", OPEN))).id).toBe(area);
     expect(await canEdit("friend")).toBe(true);
-    // The team places are gone with the membership.
-    admin(`INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id) VALUES
-  ('${team.teamspace}', '${ws.own}', 'teamspace', '${ids.member}', ${role("project_editor")});`);
   });
 
   it("an invitation ends with the membership of the invited", async () => {
+    invited("friend", "project_viewer");
     leave("friend");
     expect(
       sql(
@@ -461,7 +488,7 @@ describe("tokens", () => {
   ];
 
   it("are offered the areas the account sees, and no other", async () => {
-    await invite("friend");
+    invited("friend", "project_viewer");
     const offered = async (n: Name) => {
       const options = await listScopeOptions(as(n));
       if (options.status !== "ok") throw new Error(options.status);
@@ -532,22 +559,17 @@ describe("tokens", () => {
 });
 
 describe("moving a page", () => {
-  const moving = randomUUID();
-  const names = (readers: { name: string }[]) =>
-    readers.map(({ name }) => name);
-  const preview = async (who: Actor, target: "area" | "team") => {
-    const result = await previewPageMove(
-      who,
-      moving,
-      target === "area"
-        ? { kind: "personal", id: area }
-        : { kind: "teamspace", id: team.teamspace },
+  type Readers = { id: string; name: string; role: string }[];
+  const names = (readers: Readers) => readers.map(({ name }) => name);
+  const preview = (page: string, target: string) =>
+    ok<{ newReaders: Readers; losingReaders: Readers }>(
+      call("member", "GET", `/pages/${page}/place/preview?${target}`),
     );
-    if (result.status !== "ok") throw new Error(result.status);
-    return result;
-  };
+  // The friend sees no team place.
+  beforeEach(() => void invited("friend", "project_viewer"));
 
   it("into the area names who loses it, and tells them nothing afterwards", async () => {
+    const moving = randomUUID();
     admin(
       pageRows(ws.own, [
         { id: moving, place: team.teamspace, title: "Wandert" },
@@ -556,30 +578,14 @@ describe("moving a page", () => {
     await ok(
       call("colleague", "PUT", `/pages/${moving}/watch`, { state: "watching" }),
     );
-    // The friend is invited and sees no team place.
-    const change = await preview(actor("member"), "area");
-    expect(change.losesAccess).toBe(true);
+    const change = await preview(moving, `personalId=${area}`);
     expect(names(change.losingReaders)).toEqual([
       "Konto admin",
       "Konto colleague",
       "Konto owner",
     ]);
     expect(names(change.newReaders)).toEqual(["Konto friend"]);
-    const asked = await ok<{ losingReaders: { id: string; role: string }[] }>(
-      call(
-        "member",
-        "GET",
-        `/pages/${moving}/place/preview?personalId=${area}`,
-      ),
-    );
-    expect(asked.losingReaders.map(({ id }) => id)).toEqual([
-      ids.admin,
-      ids.colleague,
-      ids.owner,
-    ]);
-    const told = async () =>
-      (await listNotifications(actor("colleague"), { limit: 100, after: null }))
-        .items;
+    const told = () => ok(call("colleague", "GET", "/notifications"));
     const earlier = await told();
     const moved = await ok(
       call("member", "PUT", `/pages/${moving}/place`, {
@@ -621,25 +627,28 @@ describe("moving a page", () => {
   });
 
   it("out of it names who gains it, owners of the workspace too", async () => {
-    const change = await preview(actor("member"), "team");
+    const page = await ok(
+      call("member", "POST", pagesOf(), newPage("Kommt heraus")),
+      201,
+    );
+    const change = await preview(page.id, `teamspaceId=${team.teamspace}`);
     expect(names(change.newReaders)).toEqual([
       "Konto admin",
       "Konto colleague",
       "Konto owner",
     ]);
     // By the role in the workspace, there is none in the place.
-    expect(change.newReaders.find(({ id }) => id === ids.owner)!.roleName).toBe(
+    expect(change.newReaders.find(({ id }) => id === ids.owner)!.role).toBe(
       sql(`SELECT name FROM app.role WHERE id = ${role("owner")}`),
     );
     expect(names(change.losingReaders)).toEqual(["Konto friend"]);
-    const { version } = await ok(call("member", "GET", `/pages/${moving}`));
     await ok(
-      call("member", "PUT", `/pages/${moving}/place`, {
-        version,
+      call("member", "PUT", `/pages/${page.id}/place`, {
+        version: page.version,
         teamspaceId: team.teamspace,
       }),
     );
-    expect(await status(call("owner", "GET", `/pages/${moving}`))).toBe(200);
+    expect(await status(call("owner", "GET", `/pages/${page.id}`))).toBe(200);
   });
 });
 
