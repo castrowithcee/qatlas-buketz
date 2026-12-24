@@ -145,6 +145,7 @@ const REFUSALS = {
     "Diesen Status kannst du nicht mehr wählen. Wähle einen anderen oder keinen.",
   invalid_lead:
     "Diese Person ist kein Projektmitglied mehr. Wähle eine andere Leitung oder keine.",
+  invalid_time_zone: INVALID,
   invalid_period: "Der Zieltermin liegt vor dem Beginn.",
   unknown_group:
     "Diese Gruppe hat hier keine Rolle mehr. Lade die Seite neu und wähle erneut.",

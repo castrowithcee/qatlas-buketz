@@ -491,9 +491,12 @@ INSERT INTO app.api_token (id, user_id, name, token_hash, prefix, workspace_ids,
   await ok(
     call("member", "PUT", `/pages/${page.shared}/links/task/${team.task}`),
   );
-  // The board leads to the page, shows its file and holds the word that finds it.
+  // The board leads to the page and a task, shows its file and holds the word that finds it.
   await ok(
     call("member", "PUT", `/boards/${board.id}/links/page/${page.shared}`),
+  );
+  await ok(
+    call("member", "PUT", `/boards/${board.id}/links/task/${team.task}`),
   );
   await ok(
     call("member", "POST", `/boards/${board.id}/elements`, {

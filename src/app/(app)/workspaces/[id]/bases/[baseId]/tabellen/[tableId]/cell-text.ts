@@ -128,9 +128,10 @@ export function copyCell(
 ): string {
   const shown = fieldText(entry, field, people);
   const value = entry.values[field.id];
-  if (field.type !== "number" || typeof value !== "number") return shown;
+  const as = field.type === "formula" ? field.reads : field;
+  if (as?.type !== "number" || typeof value !== "number") return shown;
   // Shown it can be rounded.
-  return readNumber(shown, field.format) === value
+  return readNumber(shown, as.format) === value
     ? shown
     : String(value).replace(".", ",");
 }

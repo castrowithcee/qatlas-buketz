@@ -1,7 +1,6 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useScript } from "@/app/_ui/use-script";
 import { Icon } from "@/app/_ui/icons";
 import { Menu, type MenuItem } from "@/app/_ui/menu";
 import { useMedia } from "@/app/_ui/use-media";
@@ -35,9 +34,7 @@ export function TableSwitcher({
   const isPhone = useMedia(PHONE);
   const beside = isPhone ? phoneActions : undefined;
   const name = tables.find(({ id }) => id === current)?.name;
-  // A menu works with a script only.
-  if (!useScript()) return <span className="min-h-target">{name}</span>;
-  return (
+  const menu = (
     <Menu
       label="Tabelle wechseln"
       className={phoneActions && "max-md:max-w-36 max-md:px-2!"}
@@ -84,5 +81,15 @@ export function TableSwitcher({
       <span className="min-w-0 truncate">{name}</span>
       <Icon name="chevron" className="size-3" />
     </Menu>
+  );
+  // A menu works with a script only. It is there from the start, because what stands beside it would
+  // move under the mouse otherwise.
+  return (
+    <>
+      <span className="contents noscript:hidden">{menu}</span>
+      <noscript>
+        <span className="min-h-target">{name}</span>
+      </noscript>
+    </>
   );
 }

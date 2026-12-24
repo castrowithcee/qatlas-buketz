@@ -14,6 +14,11 @@ export type FormulaErrorCode =
   | "argument_count"
   | "invalid_argument"
   | "type_mismatch"
+  // While fitting in with the other formulas.
+  | "circular_field"
+  | "chain_too_long"
+  | "unstored_formula"
+  | "unfit_format"
   // While calculating.
   | "division_by_zero"
   | "number_range"

@@ -151,6 +151,21 @@ export function publicType(type: Type): FormulaType | null {
   }
 }
 
+export const isNumeric = (type: FormulaType | null): boolean =>
+  type !== null && itemType(type).kind === "number";
+
+/** The type with a format chosen for its numbers, as it is without one. */
+export function withFormat<T extends FormulaType | null>(
+  type: T,
+  format: NumberFormat | null,
+): T {
+  if (!format || !type) return type;
+  if (type.kind === "number") return { ...type, format };
+  return type.kind === "list" && type.of.kind === "number"
+    ? { ...type, of: { ...type.of, format } }
+    : type;
+}
+
 /** As in "Hier steht …". */
 export function describeType(type: Type): string {
   switch (type.kind) {

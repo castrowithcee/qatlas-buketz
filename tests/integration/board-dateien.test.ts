@@ -255,7 +255,7 @@ describe("moving a board", () => {
     expect(placeOf(linked)).toBe(team.project);
     expect(await status(call("friend", "GET", `/files/${own}`))).toBe(200);
     expect(await status(call("colleague", "GET", `/files/${own}`))).toBe(404);
-    expect(await imagesOf(moved, "friend")).toEqual([own]);
+    expect(await imagesOf(moved, "friend")).toEqual([own, own]);
 
     // To where it is already nothing goes along.
     expect((await move(moved)).files).toMatchObject({ taken: 0, left: [] });
@@ -542,7 +542,8 @@ describe("a file with images", () => {
   it("puts them into the place of the board, one file for the same content", async () => {
     const it = await board("Importiert");
     const before = Number(filesIn(team.project));
-    const other = Buffer.concat([PNG, Buffer.from("anders")]);
+    // More than Next.js hands on of a body that passes the proxy.
+    const other = Buffer.concat([PNG, Buffer.alloc(9_000_000, "anders")]);
     const file = withImages({
       a: embedded(PNG),
       b: embedded(PNG),
@@ -562,7 +563,7 @@ describe("a file with images", () => {
     expect([placeOf(a!), placeOf(c!)]).toEqual([team.project, team.project]);
     const content = await call("colleague", "GET", `/files/${c}/content`);
     expect(content.headers.get("content-type")).toBe("image/png");
-    expect(Buffer.from(await content.arrayBuffer())).toEqual(other);
+    expect(other.equals(Buffer.from(await content.arrayBuffer()))).toBe(true);
     expect(leftOver()).toBe("0");
 
     // As it is read, the file names them and brings nothing along.

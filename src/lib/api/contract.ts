@@ -6,6 +6,24 @@ import type { ApiRoute } from "./route";
  * requests in its route handler and are turned into the description at /api/v1/openapi.json.
  */
 
+export const formulaErrorSchema = z.object({
+  code: z.string().meta({ description: "Stable, machine readable." }),
+  start: z.int().meta({
+    description: "Where it starts in the text sent, in UTF-16 units.",
+  }),
+  end: z.int().meta({ description: "Where it ends, exclusive." }),
+  message: z.string().meta({ description: "A German sentence for people." }),
+  suggestion: z
+    .object({
+      text: z.string().meta({ description: "A German sentence for people." }),
+      replacement: z.string().optional().meta({
+        description:
+          "Takes the place of start to end, only when there is one way to mend it.",
+      }),
+    })
+    .optional(),
+});
+
 export const errorSchema = z.object({
   error: z.object({
     code: z.string().meta({ description: "Stable, machine readable." }),
@@ -65,6 +83,10 @@ export const errorSchema = z.object({
       .meta({
         description: "The limit it is about, only with code rate_limited.",
       }),
+    formulaErrors: z.array(formulaErrorSchema).optional().meta({
+      description:
+        "What is wrong with a formula in the order of its text, only with code invalid_formula.",
+    }),
   }),
 });
 
