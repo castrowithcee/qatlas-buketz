@@ -32,6 +32,7 @@ import {
   revokeInvitationAction,
   type MemberState,
 } from "./actions";
+import { RemoveSheet } from "./remove-sheet";
 
 type Role = {
   id: string;
@@ -451,19 +452,16 @@ export function MemberTable({
         />
       )}
       {asked?.kind === "member" && (
-        <ConfirmSheet
-          title="Mitglied entfernen"
-          confirm="Entfernen"
+        <RemoveSheet
+          workspaceId={workspaceId}
+          member={asked}
+          isSelf={asked.userId === accountId}
           onClose={() => setAsked(null)}
           onConfirm={() => {
             run(removeMemberAction, { userId: asked.userId });
             setAsked(null);
           }}
-        >
-          {asked.name} verliert den Zugriff auf den Workspace mit allen
-          Projekten, Teamspaces und Gruppen. Auch die Zuständigkeit für Aufgaben
-          endet.
-        </ConfirmSheet>
+        />
       )}
       {asked?.kind === "invitation" && (
         <ConfirmSheet

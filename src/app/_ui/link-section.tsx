@@ -59,7 +59,11 @@ export async function LinkSection({
 }) {
   const overview = await getLinkOverview(actor, kind, id, only);
   if (!overview) return null;
-  const { entries, hidden, more, editable, statuses } = overview;
+  const { hidden, more, editable, statuses } = overview;
+  const entries = overview.entries.filter(
+    // Nothing opens an entry of a base yet.
+    ({ kind }) => kind !== "base_entry",
+  );
   const add = editable ? addKinds : [];
   if (entries.length === 0 && hidden === 0 && add.length === 0) return null;
   const items: LinkItem[] = entries.map((entry) => {

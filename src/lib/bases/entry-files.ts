@@ -34,7 +34,7 @@ export type EntryFilePage = {
   next: EntryFileCursor | null;
 };
 
-async function selectAttached(client: PoolClient, ref: BaseEntryRef) {
+export async function selectAttached(client: PoolClient, ref: BaseEntryRef) {
   const rows = await selectEntryFiles(client, ref.tableId, [ref.entryId], null);
   return rows[0] ?? { files: [], hidden: 0, unavailable: 0 };
 }
@@ -87,7 +87,7 @@ async function holdEntry(
   return { status: (await findEntry(client, ref)) ? "forbidden" : "not_found" };
 }
 
-const recordAttachments = (
+export const recordAttachments = (
   client: PoolClient,
   workspaceId: string,
   { baseId, entryId }: BaseEntryRef,

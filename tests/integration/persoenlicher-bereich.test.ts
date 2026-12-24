@@ -434,7 +434,7 @@ UPDATE app.workspace_member SET role_id = '${own}' WHERE workspace_id = '${ws.ow
     inWorkspace("member", "member");
   });
 
-  it("who leaves the workspace reaches nothing and finds everything on return", async () => {
+  it("who leaves the workspace reaches nothing and finds everything but the invited on return", async () => {
     invited("friend", "project_editor");
     const page = await ok(
       call("member", "POST", pagesOf(), newPage("Bleibt")),
@@ -445,11 +445,11 @@ UPDATE app.workspace_member SET role_id = '${own}' WHERE workspace_id = '${ws.ow
     leave("member");
     expect(await status(call("member", "GET", pagesOf()))).toBe(404);
     expect(await status(call("member", "GET", `/pages/${page.id}`))).toBe(404);
-    expect(await canEdit("friend")).toBe(false);
+    expect(await canEdit("friend")).toBeNull();
     join("member");
     expect(await list()).toEqual(before);
     expect((await ok(call("member", "PUT", OPEN))).id).toBe(area);
-    expect(await canEdit("friend")).toBe(true);
+    expect(await canEdit("friend")).toBeNull();
   });
 
   it("an invitation ends with the membership of the invited", async () => {
@@ -653,7 +653,7 @@ describe("moving a page", () => {
 });
 
 describe("the account of the owner", () => {
-  it("can be deleted, and the invited keep reading", async () => {
+  it("can be deleted, and the invited lose the area", async () => {
     const mine = await openPersonal(actor("admin"), ws.own);
     if (mine.status !== "open") throw new Error(mine.status);
     expect(
@@ -666,14 +666,8 @@ describe("the account of the owner", () => {
     expect(await deleteAccount(as("instance"), ids.admin)).toMatchObject({
       status: "deleted",
     });
-    expect(
-      await getPersonal(actor("colleague"), mine.personal.id),
-    ).toMatchObject({
-      canEdit: false,
-      own: false,
-      owner: { id: ids.admin, name: "Gelöschtes Konto" },
-      name: "Persönlicher Bereich von Gelöschtes Konto",
-    });
-    expect(await getPersonal(actor("owner"), mine.personal.id)).toBeNull();
+    for (const n of ["colleague", "owner"] as const) {
+      expect(await getPersonal(actor(n), mine.personal.id), n).toBeNull();
+    }
   });
 });
