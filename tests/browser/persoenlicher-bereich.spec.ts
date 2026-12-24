@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { expect, hydrated, sql, test } from "./fixtures";
+import { choosePlace, expect, hydrated, sql, test } from "./fixtures";
 
 test("opens the own area, writes a page, invites and takes a team page in", async ({
   page,
@@ -59,9 +59,7 @@ INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id)
     .getByRole("menuitem", { name: "An anderen Ort verschieben" })
     .click();
   const sheet = page.getByRole("dialog", { name: "„Teamseite“ verschieben" });
-  await sheet
-    .getByLabel("Neuer Ort")
-    .selectOption("Persönlicher Bereich (Nur für dich)");
+  await choosePlace(sheet, "Neuer Ort", "Persönlicher Bereich (Nur für dich)");
   await sheet.getByRole("button", { name: "Weiter" }).click();
   await expect(
     sheet.getByRole("list", { name: "Verlieren Zugriff" }),

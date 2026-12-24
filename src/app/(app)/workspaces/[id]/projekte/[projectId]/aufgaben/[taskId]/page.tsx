@@ -29,7 +29,14 @@ export default async function TaskPage({
   return (
     <ItemPage
       view={view}
-      head={<PaneHead href={view} name={project.name} color={project.color} />}
+      head={
+        <PaneHead
+          href={view}
+          id={project.id}
+          name={project.name}
+          color={project.color}
+        />
+      }
     >
       <OpenTask {...address} focus={focus} />
     </ItemPage>

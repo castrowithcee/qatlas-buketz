@@ -1,6 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 import { baseUrl } from "../integration/stack";
-import { expect, hydrated, openBeside, test } from "./fixtures";
+import { choosePlace, expect, hydrated, openBeside, test } from "./fixtures";
 
 const sidebarOf = (page: Page) =>
   page.getByRole("group", { name: "Seitenleiste" });
@@ -126,7 +126,7 @@ for (const [name, query] of [
     const sheet = page.getByRole("dialog", {
       name: `„Zweite ${run}“ verschieben`,
     });
-    await sheet.getByLabel("Neues Projekt").selectOption(goal);
+    await choosePlace(sheet, "Neues Projekt", goal);
     await sheet.getByRole("button", { name: "Verschieben" }).click();
     await expect(sheet).toHaveCount(0);
     await expect(task(page, `Zweite ${run}`)).toHaveCount(0);
@@ -152,7 +152,7 @@ test("asks which of its projects a task from Meine Aufgaben leaves", async ({
   await dragOver(page, link, rowOf(page, goal));
   await page.mouse.up();
   const sheet = page.getByRole("dialog", { name: `„${title}“ verschieben` });
-  await sheet.getByLabel(/^Welches Projekt/).selectOption(`Zweites ${run}`);
+  await choosePlace(sheet, "Welches Projekt", `Zweites ${run}`);
   await sheet.getByRole("button", { name: "Verschieben" }).click();
   await expect(
     page.getByText(`liegt jetzt in „${goal}“ statt in „Zweites ${run}“.`),

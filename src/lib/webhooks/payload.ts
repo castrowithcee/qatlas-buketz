@@ -1,5 +1,6 @@
 import type { HistoryEntry } from "@/lib/tasks";
 import type {
+  AUTOMATION_EVENT,
   TEST_EVENT,
   WEBHOOK_PAYLOAD_VERSION,
   WebhookEvent,
@@ -24,7 +25,7 @@ type Message<Type, Data> = {
 };
 
 type TaskData = {
-  /** As it was right after the change. */
+  /** As it was right after the change, or when the rule acted. */
   task: {
     id: string;
     title: string;
@@ -44,4 +45,6 @@ export type WebhookMessage =
       "comment.created",
       TaskData & { comment: { id: string; body: string } }
     >
+  /** The timestamp is that of what set the rule off, the actor the account it acts for. */
+  | Message<typeof AUTOMATION_EVENT, TaskData & { automation: { id: string } }>
   | Message<typeof TEST_EVENT, object>;

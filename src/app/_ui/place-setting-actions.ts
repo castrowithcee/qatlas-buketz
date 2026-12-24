@@ -5,7 +5,6 @@ import { headers } from "next/headers";
 import { getSessionActor } from "@/lib/auth/access";
 import type { Actor } from "@/lib/auth/actor";
 import { changeBase, getBase, type Base, type BaseChange } from "@/lib/bases";
-import type { Color } from "@/lib/catalogs/rules";
 import {
   changeProject,
   getProject,
@@ -58,10 +57,6 @@ const PROJECT_SETTINGS = {
   targetDate: {
     read: (p) => p.targetDate ?? "",
     change: (date) => ({ targetDate: date || null }),
-  },
-  color: {
-    read: (p) => p.color ?? "",
-    change: (color) => ({ color: (color || null) as Color | null }),
   },
   webLinks: {
     read: (p) => linksText(p.webLinks),

@@ -1,7 +1,8 @@
 /**
  * The archive of pages, shared by its export and whoever reads it back. Without database access.
  *
- * In the ZIP: manifest.json, pages/page-N/{content.json,page.md,page.html} and files/file-N/NAME.
+ * In the ZIP: manifest.json, pages/page-N/{content.json,page.md,page.html,symbol.png} and
+ * files/file-N/NAME.
  * The content is the block format with ids of the archive in the place of every id of an object:
  * page-N and file-N are in the archive, outside-N is listed in the manifest and is not, "hidden" is
  * one the account did not see. None of them names an object of the instance that reads the archive,
@@ -57,6 +58,22 @@ export const pageArchiveManifestSchema = z.object({
       /** Also null when the content is of a newer block format. */
       markdown: pagePath("page\\.md").nullable(),
       html: pagePath("page\\.html").nullable(),
+      /** What stands beside the title. Missing in archives from before there were symbols. */
+      symbol: z
+        .object({
+          icon: z
+            .string()
+            .regex(/^[a-z0-9-]{1,60}$/)
+            .nullable(),
+          color: z
+            .string()
+            .regex(/^#[0-9a-f]{6}$/)
+            .nullable(),
+          showsImage: z.boolean(),
+          image: pagePath("symbol\\.(?:png|jpg|webp)").nullable(),
+        })
+        .nullable()
+        .optional(),
     }),
   ),
   files: z.array(

@@ -20,7 +20,6 @@ const actions = vi.hoisted(() => ({
   changeBaseOptionAction: vi.fn(),
 }));
 vi.mock("../../../../field-actions", () => actions);
-vi.mock("@/app/_ui/sidebar-actions", () => ({ useScript: () => true }));
 
 afterEach(cleanup);
 // happy-dom has no popover API.

@@ -17,6 +17,7 @@ export const NOTIFICATION_EVENTS = [
   "page_change",
   "deadline_near",
   "deadline_overdue",
+  "automation",
 ] as const;
 export type NotificationEvent = (typeof NOTIFICATION_EVENTS)[number];
 

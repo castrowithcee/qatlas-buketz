@@ -19,7 +19,7 @@ import {
 import { BaseLinks, ProjectLinks, TeamspaceLinks } from "./nav-places";
 import { AddPlace, useRowActions, type RowActions } from "./sidebar-actions";
 import { CountBadge, CountText } from "./nav-count";
-import { Mark } from "./workspace-mark";
+import { SymbolTile } from "./symbol";
 import { workspaceSettings } from "./settings-nav";
 
 const ROW =
@@ -200,7 +200,7 @@ export function WorkspaceSwitcher({
           id,
           label: (
             <span className="flex items-center gap-2">
-              <Mark name={name} />
+              <SymbolTile kind="workspace" id={id} name={name} size="mark" />
               <span className="min-w-0 wrap-anywhere">{name}</span>
             </span>
           ),
@@ -222,7 +222,12 @@ export function WorkspaceSwitcher({
         else onChoose(id);
       }}
     >
-      <Mark name={selected.name} />
+      <SymbolTile
+        kind="workspace"
+        id={selected.id}
+        name={selected.name}
+        size="mark"
+      />
       <span className="min-w-0 truncate" title={selected.name}>
         {selected.name}
       </span>

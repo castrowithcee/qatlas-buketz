@@ -2,9 +2,10 @@ import { Fragment } from "react";
 import { Avatar } from "@/app/_ui/actor";
 import { formatFieldValue } from "@/app/_ui/field-value";
 import { Icon } from "@/app/_ui/icons";
+import { InlineSign } from "@/app/_ui/symbol";
 import type { Task } from "@/lib/tasks";
 import type { ListTask } from "../aufgaben/list-data";
-import { statusOf } from "../aufgaben/task-facts";
+import { ProjectNames, statusOf } from "../aufgaben/task-facts";
 import {
   choicesOf,
   deadlineText,
@@ -102,6 +103,7 @@ export function Cell({ column, ...shown }: Shown & { column: string }) {
         ? String(task.customFields[field.fieldId])
         : null;
   if (person) return <PersonName id={person} name={text} />;
+  if (column === "projekt") return <ProjectNames projects={task.projects!} />;
   if (column === "deadline" && isOverdue(task)) {
     return (
       <span
@@ -155,7 +157,19 @@ export function Subline({ columns, ...shown }: Shown & { columns: string[] }) {
       {parts.map(({ column, isLate, text }, index) => (
         <Fragment key={column}>
           {index > 0 && ", "}
-          {isLate ? <span className="text-negative">{text}</span> : text}
+          {column === "projekt" ? (
+            task.projects!.map(({ id, name }, at) => (
+              <Fragment key={id}>
+                {at > 0 && ", "}
+                <InlineSign kind="project" id={id} className="size-3.5" />
+                {name}
+              </Fragment>
+            ))
+          ) : isLate ? (
+            <span className="text-negative">{text}</span>
+          ) : (
+            text
+          )}
         </Fragment>
       ))}
     </span>

@@ -62,6 +62,7 @@ import type {
   PageProblem,
   PageProblemCode,
 } from "./rules";
+import { addSymbol, readSymbolImage, type ArchivedSymbol } from "./symbol";
 import { prepareContents } from "./write";
 
 /**
@@ -178,6 +179,8 @@ export type Item = {
   targets: LinkTarget[];
   /** Null for a folder without one, and once it became a version of a file. */
   content: StoredContent | null;
+  symbol: ArchivedSymbol | null;
+  symbolImage: StoredContent | null;
 
   outcome: PreviewOutcome;
   type: string | null;
@@ -321,6 +324,8 @@ async function selectPart(
             t.error IS NOT NULL AS "hasError", COALESCE(t.links->'targets', '[]') AS targets,
             CASE WHEN c.storage_key IS NOT NULL THEN json_build_object(
               'storageKey', c.storage_key, 'size', c.size, 'sha256', c.sha256) END AS content,
+            t.symbol, CASE WHEN s.storage_key IS NOT NULL THEN json_build_object(
+              'storageKey', s.storage_key, 'size', s.size, 'sha256', s.sha256) END AS "symbolImage",
             t.outcome, t.result->>'type' AS type, COALESCE(t.result->'changes', '[]') AS changes,
             COALESCE((t.result->>'isUnfilled')::boolean, false) AS "isUnfilled",
             t.result->>'blockedBy' AS "blockedBy", t.result->>'objectId' AS "objectId",
@@ -332,6 +337,7 @@ async function selectPart(
        FROM page_import i JOIN page_import_item t ON t.import_id = i.id
        LEFT JOIN page_import_item p ON p.import_id = i.id AND p.number = t.parent_number
        LEFT JOIN page_import_content c ON c.import_id = i.id AND c.path = t.content_path
+       LEFT JOIN page_import_content s ON s.import_id = i.id AND s.path = t.symbol->>'image'
       WHERE i.id = $1 AND t.number = ANY ($2::integer[]) ORDER BY t.number`,
     [importId, part.numbers],
   );
@@ -384,7 +390,12 @@ async function prepareObjects(
 ): Promise<Apply> {
   const contentTypes = new Map<number, string | null>();
   const states = new Map<number, PageState | null>();
-  for (const { number, kind, content, objectId, outcome, overwrite } of items) {
+  const images = new Map<number, Buffer | null>();
+  for (const item of items) {
+    const { number, kind, content, objectId, outcome, overwrite } = item;
+    if (item.symbolImage && outcome === "new") {
+      images.set(number, await readSymbolImage(item.symbolImage));
+    }
     if (kind !== "page") {
       if (content && (overwrite || outcome === "new")) {
         contentTypes.set(number, await readContentType(content));
@@ -400,7 +411,12 @@ async function prepareObjects(
       const { number } = item;
       done.push(
         item.kind === "page"
-          ? await takePage(run, item, states.get(number) ?? null)
+          ? await takePage(
+              run,
+              item,
+              states.get(number) ?? null,
+              images.get(number) ?? null,
+            )
           : await takeFile(run, item, contentTypes.get(number) ?? null),
       );
     }
@@ -462,13 +478,14 @@ async function takePage(
   run: Run,
   item: Item,
   state: PageState | null,
+  image: Buffer | null,
 ): Promise<Done> {
   const { client } = run;
   const { number, hasError } = item;
   const origin = await selectOrigin(run, "page", item.path);
   if (!origin) {
     const refusal = refusalOf(item);
-    return refusal ? rejected(number, refusal) : addPage(run, item);
+    return refusal ? rejected(number, refusal) : addPage(run, item, image);
   }
   const { objectId } = origin;
   const now = (await selectCurrent(client, [objectId])).get(objectId);
@@ -506,7 +523,11 @@ const rejected = (number: number, code: PageProblemCode): Done => ({
   problems: [problem(code)],
 });
 
-async function addPage(run: Run, item: Item): Promise<Done> {
+async function addPage(
+  run: Run,
+  item: Item,
+  image: Buffer | null,
+): Promise<Done> {
   const { client, actor, place } = run;
   const { number, title, hasError } = item;
   const parent = await parentOf(run, item);
@@ -543,6 +564,7 @@ async function addPage(run: Run, item: Item): Promise<Done> {
       revision,
     ],
   );
+  if (item.symbol) await addSymbol(actor, id, item.symbol, image);
   return {
     number,
     step: item.sha256 !== null && !hasError ? "content" : "done",

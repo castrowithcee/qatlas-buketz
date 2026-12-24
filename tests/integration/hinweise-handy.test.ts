@@ -313,7 +313,7 @@ DELETE FROM app.auth_user WHERE id IN (${accounts});`,
 });
 
 describe("the settings", () => {
-  const BOTH = ["mention", "assignment", "deadline_near"];
+  const BOTH = ["mention", "assignment", "deadline_near", "automation"];
   const defaults = NOTIFICATION_EVENTS.map((event) => ({
     event,
     inApp: true,

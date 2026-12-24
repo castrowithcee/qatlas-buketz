@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { Button } from "../button";
 import { Icon } from "../icons";
 import { Menu, type MenuItem } from "../menu";
+import { Sign, SymbolTile } from "../symbol";
 import {
   inTrash,
   isFiltered,
@@ -19,7 +20,7 @@ const itemsOf = (group: SearchGroup, chosen: string[]): MenuItem[] => [
   ...(group.none
     ? [{ id: "", label: group.none, checked: chosen.length === 0, keep: true }]
     : []),
-  ...group.options.map(({ id, name, detail, group: heading }) => ({
+  ...group.options.map(({ id, name, detail, kind, group: heading }) => ({
     id,
     label: detail ? (
       <>
@@ -29,6 +30,12 @@ const itemsOf = (group: SearchGroup, chosen: string[]): MenuItem[] => [
       name
     ),
     text: `${name} ${detail ?? ""}`,
+    sign:
+      kind === "workspace" ? (
+        <SymbolTile kind={kind} id={id} name={name} size="mark" />
+      ) : (
+        kind && <Sign kind={kind} id={id} />
+      ),
     checked: chosen.includes(id),
     toggle: !group.none,
     keep: true,

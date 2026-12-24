@@ -6,7 +6,7 @@ import { buttonClass } from "@/app/_ui/button";
 import { Icon } from "@/app/_ui/icons";
 import { Menu } from "@/app/_ui/menu";
 import type { NavTable } from "@/app/_ui/nav-entries";
-import { useScript } from "@/app/_ui/sidebar-actions";
+import { useScript } from "@/app/_ui/use-script";
 import { IMPORT_ITEM, tableItems, useTableActions } from "@/app/_ui/table-menu";
 import {
   baseFieldsPath,
