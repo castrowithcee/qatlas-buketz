@@ -43,7 +43,7 @@ export const changeSchema = z.object({
   }),
   version: z.int().nullable().meta({
     description:
-      "Version after the change, null for objects without versions. Skip the entry when you hold this version or a newer one.",
+      "Version after the change, null for objects without versions, and for a base_table whose entries were only calculated again: read them again, their versions are the same. Skip the entry when you hold this version or a newer one.",
   }),
 });
 

@@ -134,7 +134,8 @@ export function entryPreview(
   const texts: string[] = [];
   for (const field of fields) {
     // Neither reads well without the name of its field or in one line.
-    if (field.type === "checkbox" || field.type === "long_text") continue;
+    const type = shownAs(field)?.type;
+    if (type === "checkbox" || type === "long_text") continue;
     const text = fieldText(entry, field, people);
     if (text) texts.push(text.slice(0, PREVIEW_LENGTH));
     if (texts.length === PREVIEWED) break;
