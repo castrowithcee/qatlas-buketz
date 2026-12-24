@@ -49,6 +49,7 @@ export * from "./members";
 export * from "./overview";
 export * from "./overview-choices";
 export * from "./overview-rules";
+export * from "./own";
 export * from "./sharing";
 export { normalizeProjectName, PROJECT_NAME_MAX_LENGTH } from "./name";
 
@@ -75,6 +76,8 @@ export type Project = ProjectDetails & {
   progress: ProjectProgress;
   id: string;
   workspaceId: string;
+  /** The personal area it lies in, for good. Null for a project of the team. */
+  personalAreaId: string | null;
   name: string;
   archived: boolean;
   /** Values of the fields of the project itself, not of its tasks. */
@@ -139,7 +142,11 @@ export async function createProject(
   });
 }
 
-function recordProject(
+/** SQL after "p.": it lies in no personal area. */
+export const IS_TEAM_PROJECT =
+  "id NOT IN (SELECT pl.id FROM place pl WHERE pl.area_id IS NOT NULL)";
+
+export function recordProject(
   client: PoolClient,
   project: Pick<Project, "id" | "workspaceId" | "version">,
 ): Promise<void> {
@@ -154,6 +161,7 @@ function recordProject(
 }
 
 export const PROJECT_COLUMNS = `p.id, p.workspace_id AS "workspaceId", p.name,
+       (SELECT pl.area_id FROM place pl WHERE pl.id = p.id) AS "personalAreaId",
        p.archived_at IS NOT NULL AS archived, p.version,
        CASE WHEN app.has_project_permission(p.id, 'project.manage') THEN p.sharing END AS sharing,
        CASE WHEN app.has_project_permission(p.id, 'project.manage') THEN p.history_access END AS "historyAccess",
@@ -461,8 +469,8 @@ export type WorkspaceProjects = {
 };
 
 /**
- * What the project list page of a workspace shows: the projects the actor sees and whether they may
- * create one. Null when the actor is no member of the workspace (the page then does not exist).
+ * What the project list page of a workspace shows: the projects of the team that the actor sees and
+ * whether they may create one. Those in personal areas are listed there, see own.ts. Null when the actor is no member of the workspace (the page then does not exist).
  */
 export function getWorkspaceProjects(
   actor: Actor,
@@ -484,7 +492,7 @@ export function getWorkspaceProjects(
               p.archived_at IS NULL
                 AND p.id IN (SELECT app.places_with_permission('project.edit')) AS "canEdit"
          FROM project p
-        WHERE p.workspace_id = $1
+        WHERE p.workspace_id = $1 AND p.${IS_TEAM_PROJECT}
         ORDER BY (p.archived_at IS NOT NULL), lower(p.name), p.id`,
       [workspaceId],
     );

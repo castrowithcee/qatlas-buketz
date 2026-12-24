@@ -65,8 +65,6 @@ async function checkEnds(
   return { status: "ok", workspaceId: source.workspaceId };
 }
 
-const sourceOf = ({ kind, id }: LinkEnd) => (kind === "page" ? id : null);
-
 const column = (side: "source" | "target", { kind }: LinkEnd) =>
   `${side}_${kind}_id`;
 
@@ -92,8 +90,7 @@ export function addLink(
       ],
     );
     const link = await selectManual(client, from, to);
-    if (added.rowCount)
-      await recordLinkChanges(client, [from, to], sourceOf(from));
+    if (added.rowCount) await recordLinkChanges(client, [from, to], from.id);
     return { status: "ok" as const, link };
   });
 }
@@ -126,14 +123,16 @@ export function removeLink(
   return withActingAccount(actor, async (client) => {
     const ends = await checkEnds(client, from, to);
     if (ends.status !== "ok") return ends;
-    const removed = await client.query(
+    const removed = await client.query<{ source: string }>(
       `DELETE FROM object_link
         WHERE (${column("source", from)} = $1 AND ${column("target", to)} = $2)
-           OR (${column("source", to)} = $2 AND ${column("target", from)} = $1)`,
+           OR (${column("source", to)} = $2 AND ${column("target", from)} = $1)
+        RETURNING COALESCE(source_page_id, source_task_id) AS source`,
       [from.id, to.id],
     );
-    if (!removed.rowCount) return { status: "link_not_found" as const };
-    await recordLinkChanges(client, [from, to], sourceOf(from));
+    const link = removed.rows[0];
+    if (!link) return { status: "link_not_found" as const };
+    await recordLinkChanges(client, [from, to], link.source);
     return { status: "removed" as const };
   });
 }

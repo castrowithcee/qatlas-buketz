@@ -166,7 +166,7 @@ export const searchQuerySchema = listQuery(
   workspace: anyOf(z.uuid(), "Only in these workspaces."),
   place: anyOf(
     z.uuid(),
-    "Only in these projects, teamspaces, bases and personal areas.",
+    "Only in these projects, teamspaces, bases and personal areas. A task that a project of the team has is found there, not in a project of a personal area that shows it.",
   ),
   shared: flag(
     "true: only pages that are shared with the account and that it sees in no place, or in one of the places of place. false: without them. By default they are there unless place is given.",

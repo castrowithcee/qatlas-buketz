@@ -2,7 +2,7 @@ import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
 import { projectTaskAccounts, valueAccounts } from "@/lib/fields";
 import { clientHasProjectPermission } from "@/lib/permissions";
-import { selectTask, type Task } from "./index";
+import { HIDDEN_FIELDS_SQL, selectTask, type Task } from "./index";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -19,6 +19,8 @@ export type TaskView = {
   canEdit: boolean;
   /** Everybody who sees the project, owners of the workspace too, and whom the task refers to, by name. */
   people: Person[];
+  /** Of the custom fields of the project the ones that do not count for the task. */
+  hiddenFields: string[];
 };
 
 /**
@@ -38,6 +40,8 @@ export function getTaskView(
     }
     let task: Task | null = null;
     let canEdit: boolean;
+    let places = [projectId];
+    let hiddenFields: string[] = [];
     if (taskId === null) {
       canEdit = await clientHasProjectPermission(
         client,
@@ -46,24 +50,35 @@ export function getTaskView(
       );
     } else {
       if (!UUID.test(taskId)) return null;
-      const found = await client.query<{ editable: boolean }>(
-        `SELECT app.has_task_permission(task_id, 'project.edit') AS editable
-           FROM task_project WHERE task_id = $1 AND project_id = $2`,
+      const found = await client.query<{
+        editable: boolean;
+        places: string[];
+        hiddenFields: string[];
+      }>(
+        `SELECT app.has_task_permission(tp.task_id, 'project.edit') AS editable,
+                -- One in a personal area may only show the task. Then those of the team count.
+                CASE WHEN tp.grants THEN ARRAY[tp.project_id]
+                     ELSE ARRAY(SELECT o.project_id FROM task_project o
+                                 WHERE o.task_id = tp.task_id AND o.grants) END AS places,
+                ${HIDDEN_FIELDS_SQL} AS "hiddenFields"
+           FROM task_project tp WHERE tp.task_id = $1 AND tp.project_id = $2`,
         [taskId, projectId],
       );
       if (!found.rows[0]) return null;
-      canEdit = found.rows[0].editable;
+      ({ editable: canEdit, places, hiddenFields } = found.rows[0]);
       task = (await selectTask(client, taskId)) as Task | null;
       // The assignment of a deleted task is still there.
       if (!task) return null;
     }
     const members = await client.query<Person>(
       `SELECT u.id, u.name,
-              u.id IN (SELECT app.accounts_with_permission($1, 'project.edit')) AS assignable
+              u.id IN (SELECT app.accounts_with_permission(p.id, 'project.edit')
+                         FROM unnest($1::uuid[]) AS p (id)) AS assignable
          FROM auth_user u
-        WHERE u.id IN (SELECT app.accounts_with_permission($1, 'project.view'))
+        WHERE u.id IN (SELECT app.accounts_with_permission(p.id, 'project.view')
+                         FROM unnest($1::uuid[]) AS p (id))
         ORDER BY lower(u.name), u.id`,
-      [projectId],
+      [places],
     );
     const people = members.rows;
     const add = (others: { id: string; name: string }[]) => {
@@ -82,7 +97,7 @@ export function getTaskView(
       add(assignee.rows);
       add(await valueAccounts(client, { column: "task_id", id: task.id }));
     }
-    return { task, canEdit, people };
+    return { task, canEdit, people, hiddenFields };
   });
 }
 

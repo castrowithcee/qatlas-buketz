@@ -30,11 +30,14 @@ export async function PlaceAccess({
   place,
   version,
   responsible,
+  peopleOnly = false,
 }: {
   actor: Actor;
   place: Place;
   version: number;
   responsible: { id: string; name: string } | null;
+  /** A project in a personal area: no groups, one role per person. */
+  peopleOnly?: boolean;
 }) {
   const access = await readAccess(actor, place);
   if (!access) return null;
@@ -46,51 +49,57 @@ export async function PlaceAccess({
     .map(({ name }) => name);
   return (
     <>
-      <section className="flex flex-col gap-2.5">
-        <h2 className="text-[0.9375rem] font-semibold">
-          Verantwortliche Gruppe
-        </h2>
-        <p className="text-muted text-sm">
-          {!canManage && responsible && (
-            <span className="text-fg">{responsible.name}. </span>
-          )}
-          {responsibleText(responsible, leads)}
-        </p>
-        {canManage &&
-          (groups.groups.length === 0 ? (
-            <p className="text-muted text-sm">
-              Zur Wahl stehen Gruppen mit Zugriff. Füge dafür unten eine hinzu.
-            </p>
-          ) : (
-            <SelectSetting
-              {...shared}
-              version={version}
-              setting="responsibleGroupId"
-              label="Verantwortliche Gruppe"
-              hideLabel
-              value={responsible?.id ?? ""}
-              options={groups.groups}
-              empty="Keine"
-              question={
-                responsible
-                  ? {
-                      title: "Verantwortliche Gruppe ändern",
-                      text: `Die Leitung der Gruppe „${responsible.name}“${leads.length > 0 ? ` (${leads.join(", ")})` : ""} verwaltet hier dann nicht mehr mit. Die Rolle ihrer Mitglieder bleibt.`,
-                      confirm: "Ändern",
-                    }
-                  : undefined
-              }
-            />
-          ))}
-      </section>
+      {!peopleOnly && (
+        <section className="flex flex-col gap-2.5">
+          <h2 className="text-[0.9375rem] font-semibold">
+            Verantwortliche Gruppe
+          </h2>
+          <p className="text-muted text-sm">
+            {!canManage && responsible && (
+              <span className="text-fg">{responsible.name}. </span>
+            )}
+            {responsibleText(responsible, leads)}
+          </p>
+          {canManage &&
+            (groups.groups.length === 0 ? (
+              <p className="text-muted text-sm">
+                Zur Wahl stehen Gruppen mit Zugriff. Füge dafür unten eine
+                hinzu.
+              </p>
+            ) : (
+              <SelectSetting
+                {...shared}
+                version={version}
+                setting="responsibleGroupId"
+                label="Verantwortliche Gruppe"
+                hideLabel
+                value={responsible?.id ?? ""}
+                options={groups.groups}
+                empty="Keine"
+                question={
+                  responsible
+                    ? {
+                        title: "Verantwortliche Gruppe ändern",
+                        text: `Die Leitung der Gruppe „${responsible.name}“${leads.length > 0 ? ` (${leads.join(", ")})` : ""} verwaltet hier dann nicht mehr mit. Die Rolle ihrer Mitglieder bleibt.`,
+                        confirm: "Ändern",
+                      }
+                    : undefined
+                }
+              />
+            ))}
+        </section>
+      )}
       <section className="flex flex-col gap-2.5">
         <h2 className="text-[0.9375rem] font-semibold">Zugriff</h2>
-        <p className="text-muted text-sm">
-          Gilt für eine Person mehreres, zählt die höhere Rolle.
-        </p>
+        {!peopleOnly && (
+          <p className="text-muted text-sm">
+            Gilt für eine Person mehreres, zählt die höhere Rolle.
+          </p>
+        )}
         {canManage && (
           <AddAccess
             place={place}
+            peopleOnly={peopleOnly}
             groups={(candidates ?? []).map(({ name }) => name)}
           />
         )}

@@ -16,7 +16,7 @@ import { lockGroup, pageOf, UUID, type GroupCursor } from "./shared";
 
 /**
  * The roles of groups in a place, for every kind of place. Listing needs project.view, every change
- * needs project.manage and a person, never a token. Nobody gives a role with rights they do not hold
+ * needs project.manage and a person, never a token. A project in a personal area takes no groups. Nobody gives a role with rights they do not hold
  * in the place themselves. The changes and what they do to the access of the members are recorded by
  * triggers.
  *
@@ -50,7 +50,13 @@ const mayManage = async (
   placeId: string,
 ) =>
   actor.tokenId === undefined &&
-  (await clientHasPlacePermission(client, kind, placeId, "project.manage"));
+  (await clientHasPlacePermission(client, kind, placeId, "project.manage")) &&
+  (
+    await client.query(
+      "SELECT 1 FROM place WHERE id = $1 AND area_id IS NULL",
+      [placeId],
+    )
+  ).rowCount === 1;
 
 export type ListPlaceGroupsResult =
   | {

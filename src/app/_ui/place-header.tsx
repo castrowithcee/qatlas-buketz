@@ -63,6 +63,7 @@ export function PlaceHeader({
   canManage,
   back,
   crumb,
+  badge,
   canAddPages,
   action,
 }: {
@@ -72,6 +73,8 @@ export function PlaceHeader({
   canManage: boolean;
   back: { href: string; label: string };
   crumb?: { href: string; label: string };
+  /** Behind the menu, such as a mark of the place. */
+  badge?: ReactNode;
   canAddPages: boolean;
   /** The main action where the tasks are, or of what a base shows. */
   action?: ReactNode;
@@ -184,6 +187,7 @@ export function PlaceHeader({
                 />
               )}
             </span>
+            {badge}
             {place.archived && <Chip>Archiviert</Chip>}
           </>
         }

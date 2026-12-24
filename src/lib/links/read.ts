@@ -1,6 +1,7 @@
 import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
+import { isPrivateTaskSql, PRIVATE_PLACES } from "@/lib/places/private";
 import type { LinkKind } from "./address";
 
 /**
@@ -47,15 +48,17 @@ export const linkEntriesSql = (kind: string, id: string) =>
    SELECT 'incoming', origin, source_kind, source_id FROM link_end
     WHERE target_kind = ${kind} AND target_id = ${id}`;
 
-/** The other end is a page in a personal area, which is no part of an export of the workspace. */
-const PRIVATE_END = `e.kind = 'page' AND EXISTS (
-  SELECT 1 FROM page x JOIN personal pe ON pe.id = x.place_id WHERE x.id = e.id)`;
+/** The other end lies in a personal area or its projects, which are no part of an export of the workspace. */
+const PRIVATE_END = `CASE e.kind
+  WHEN 'page' THEN EXISTS (SELECT 1 FROM page x WHERE x.id = e.id AND x.place_id IN (${PRIVATE_PLACES}))
+  WHEN 'project' THEN e.id IN (${PRIVATE_PLACES})
+  ELSE ${isPrivateTaskSql("e.id")} END`;
 
 /** As linkEntriesSql, without the ends in personal areas, not even those that the actor sees. */
 export const exportedLinksSql = (kind: string, id: string) =>
   `SELECT * FROM (${linkEntriesSql(kind, id)}) e WHERE NOT (${PRIVATE_END})`;
 
-/** SQL for the number of further links; a private page that names the object is not counted. */
+/** SQL for the number of further links; what is private and names the object is not counted. */
 export const exportedHiddenLinksSql = (kind: string, id: string) =>
   `(app.count_hidden_links(${kind}, ${id}) + (
      SELECT count(*) FROM (${linkEntriesSql(kind, id)}) e

@@ -23,6 +23,7 @@ const choices: SearchChoices = {
       workspaceId: "w1",
       archived: false,
       color: null,
+      personalAreaId: null,
     },
     {
       id: "p",
@@ -31,6 +32,7 @@ const choices: SearchChoices = {
       workspaceId: "w2",
       archived: true,
       color: null,
+      personalAreaId: null,
     },
   ],
   shared: false,

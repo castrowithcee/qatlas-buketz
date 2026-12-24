@@ -94,7 +94,9 @@ export const linkErrorText = (
   { code, field, references }: LinkError,
   known: Names,
 ) =>
-  `${fieldLabel(field, known)}: ${PROBLEM_LABELS[code]}${listed(references)}`;
+  field === null
+    ? "Die Aufgabe wurde schon importiert, du siehst sie aber nicht mehr."
+    : `${fieldLabel(field, known)}: ${PROBLEM_LABELS[code]}${listed(references)}`;
 
 export function problemText(
   { code, field, message, references }: Problem,
