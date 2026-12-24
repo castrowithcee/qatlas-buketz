@@ -504,21 +504,21 @@ export const pagePositionSchema = z.strictObject({
   }),
 });
 
-const targetShape = {
+export const targetShape = {
   projectId: z.uuid().optional().meta({ description: "The target project." }),
   teamspaceId: z
     .uuid()
     .optional()
     .meta({ description: "The target teamspace." }),
 };
-const oneTarget = ({
+export const oneTarget = ({
   projectId,
   teamspaceId,
 }: {
   projectId?: string;
   teamspaceId?: string;
 }) => (projectId === undefined) !== (teamspaceId === undefined);
-const ONE_TARGET = "Send either 'projectId' or 'teamspaceId'.";
+export const ONE_TARGET = "Send either 'projectId' or 'teamspaceId'.";
 const copyLeftField = z.boolean().optional().meta({
   description:
     "Copies the files that would stay for the target and lets the pages show the copies: as new files with their current released version. false without it.",
@@ -591,7 +591,7 @@ export const pagePlacePreviewSchema = z.object({
     .meta({ description: PAGE_FILES }),
 });
 
-const trashedPageShape = {
+export const trashedPageShape = {
   id: z.uuid(),
   title: z.string(),
   type: pageShape.type,
@@ -781,7 +781,7 @@ export const teamspaceMemberChangeSchema = z.strictObject({
   roleId: roleIdField,
 });
 
-const nextCursor = z.string().nullable().meta({
+export const nextCursor = z.string().nullable().meta({
   description: "Cursor of the next page, null on the last page.",
 });
 const TEAMSPACES = "/api/v1/workspaces/{workspaceId}/teamspaces";

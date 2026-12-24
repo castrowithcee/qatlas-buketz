@@ -32,6 +32,13 @@ const OWN_FORMS: [ReferenceKind, RegExp][] = [
   ...FORMS,
   ["teamspace", new RegExp(`^/workspaces/${ID}/wissen/(${ID})/?$`, "i")],
   ["file", new RegExp(`^/api/v1/files/(${ID})/content$`, "i")],
+  [
+    "file",
+    new RegExp(
+      `^/workspaces/${ID}(?:/(?:projekte|wissen)/${ID})?/dateien/(${ID})/?$`,
+      "i",
+    ),
+  ],
 ];
 
 /**

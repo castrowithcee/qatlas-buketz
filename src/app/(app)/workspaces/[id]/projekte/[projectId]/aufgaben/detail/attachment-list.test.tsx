@@ -7,11 +7,8 @@ import {
   screen,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  AttachmentList,
-  fileSize,
-  type AttachmentItem,
-} from "./attachment-list";
+import { fileSize } from "@/app/_ui/files/size";
+import { AttachmentList, type AttachmentItem } from "./attachment-list";
 import { fileUsagesAction } from "../attachment-actions";
 
 const refresh = vi.fn();
