@@ -17,7 +17,7 @@ import { baseUrl, compose, psqlSession } from "../integration/stack";
 
 export { expect };
 
-type Member = {
+export type Member = {
   email: string;
   userId: string;
   workspace: { id: string; name: string };
