@@ -243,7 +243,18 @@ export function EntryTable({
       chosen.update(outcome.changed);
       const left = [...problems, ...outcome.problems];
       const hasUndo = outcome.back.length > 0;
-      if (hasUndo) offerUndo(undoOf(place, fields, outcome));
+      if (hasUndo) {
+        const { text, undo } = undoOf(place, fields, outcome);
+        offerUndo({
+          text,
+          async undo() {
+            const answer = await undo();
+            // It told of what is no longer so.
+            if (answer.ok) setReport(null);
+            return answer;
+          },
+        });
+      }
       // Its offer says what was done, as long as there is nothing else to say.
       if (!hasUndo || left.length + notes.length > 0) {
         setReport({
