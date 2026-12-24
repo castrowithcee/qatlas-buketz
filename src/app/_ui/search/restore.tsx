@@ -8,7 +8,13 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
-import { filePath, pagePath, taskPath } from "@/lib/auth/routes";
+import {
+  baseFieldsPath,
+  baseTablePath,
+  filePath,
+  pagePath,
+  taskPath,
+} from "@/lib/auth/routes";
 import type { RestoreTarget } from "@/lib/search";
 import type { SearchKind } from "@/lib/search/kinds";
 import type { EndingShares } from "@/lib/shares";
@@ -41,6 +47,8 @@ export type Restoration = {
   seen?: string;
   /** Whether the files that stay behind are copied for the target. */
   copyLeft?: boolean;
+  /** Of a table, a field or an entry of a base: the table only for the last two. */
+  within?: { baseId: string; tableId?: string };
 };
 
 export type RestorePreview = {
@@ -77,11 +85,13 @@ export type TrashActions = {
   restore: (
     input: Restoration,
   ) => Promise<
-    { status: "restored"; version: number } | RestorePreview | RestoreRefusal
+    | { status: "restored"; version: number; notes?: string[] }
+    | RestorePreview
+    | RestoreRefusal
   >;
   /** Puts back into the trash what `restore` took out, with the version it had then. */
   takeBack: (
-    input: Pick<Restoration, "kind" | "id" | "version">,
+    input: Pick<Restoration, "kind" | "id" | "version" | "within">,
   ) => Promise<{ ok: boolean; message: string }>;
   preview: (input: Restoration) => Promise<RestorePreview | RestoreRefusal>;
   /** Null when they cannot be read. */
@@ -100,16 +110,34 @@ const GROUPS = {
   project: "Projekte",
   teamspace: "Teamspaces",
   personal: "Persönliche Bereiche",
+  base: "Bases",
 };
+
+const inBase = ({ kind }: Pick<ShownHit, "kind">) =>
+  kind === "base_table" || kind === "base_field" || kind === "base_entry";
 
 const restorationOf = (hit: ShownHit): Restoration => ({
   kind: hit.kind,
   id: hit.id,
   workspaceId: hit.workspace.id,
   version: hit.deletion!.version,
+  ...(inBase(hit) && {
+    within: { baseId: hit.place!.id, tableId: hit.parent?.id },
+  }),
 });
 
-const isPlace = ({ kind }: ShownHit) => TRASH_KINDS[kind]?.places.length === 0;
+const isPlace = ({ kind }: ShownHit) =>
+  kind === "project" || kind === "teamspace" || kind === "base";
+/** What only comes back where it was. */
+const hasNoTarget = ({ kind }: ShownHit) =>
+  TRASH_KINDS[kind]?.places.length === 0;
+
+/** Where a restored table, field or entry is. */
+function basePagePath(hit: ShownHit) {
+  const path = hit.kind === "base_field" ? baseFieldsPath : baseTablePath;
+  const tableId = hit.kind === "base_table" ? hit.id : hit.parent!.id;
+  return path(hit.workspace.id, hit.place!.id, tableId);
+}
 
 /** "An anderem Ort": the places are read when the menu opens. */
 function TargetMenu({
@@ -317,6 +345,7 @@ type Done =
       /** Null for a place, which is nowhere but itself. */
       place: { id: string; name: string } | null;
       href: string;
+      notes?: string[];
     }
   | { message: string };
 
@@ -393,16 +422,31 @@ export function useRestore(
         if (!canUndo) return;
         const { version } = answer;
         const { kind, id, title } = hit;
+        const { within } = restorationOf(hit);
         offerUndo({
-          text: `„${title}“ ist wiederhergestellt.`,
+          text: [`„${title}“ ist wiederhergestellt.`, ...(notes ?? [])].join(
+            " ",
+          ),
           undo: async () => {
-            const back = await actions.takeBack({ kind, id, version });
+            const back = await actions.takeBack({
+              kind,
+              id,
+              version,
+              within,
+            });
             if (back.ok && kind === "page") reloadPlace(place.id);
             return back;
           },
         });
       };
       const place = target ?? hit.place!;
+      const { notes } = answer;
+      if (inBase(hit)) {
+        drop(hit);
+        setDone({ hit, place, href: basePagePath(hit), notes });
+        undoable();
+        return null;
+      }
       if (isPlace(hit)) {
         drop(hit);
         setDone({
@@ -415,10 +459,12 @@ export function useRestore(
       }
       const { id: workspaceId } = hit.workspace;
       let href = taskPath(workspaceId, place.id, hit.id);
-      if (hit.kind !== "task" && place.kind !== "base") {
-        const path = hit.kind === "file" ? filePath : pagePath;
-        href = path(workspaceId, { kind: place.kind, id: place.id }, hit.id);
-        if (hit.kind === "page") reloadPlace(place.id);
+      if (hit.kind === "file") {
+        href = filePath(workspaceId, place, hit.id);
+      } else if (hit.kind === "page" && place.kind !== "base") {
+        const { kind, id } = place;
+        href = pagePath(workspaceId, { kind, id }, hit.id);
+        reloadPlace(id);
       }
       drop(hit);
       setDone({ hit, place, href });
@@ -463,7 +509,7 @@ export function useRestore(
           >
             Wiederherstellen
           </Button>
-          {!isPlace(hit) && (
+          {!hasNoTarget(hit) && (
             <TargetMenu
               hit={hit}
               look={look}
@@ -502,6 +548,11 @@ export function useRestore(
               <Link href={done.href} prefetch={false} className={LINK}>
                 Öffnen
               </Link>
+              {done.notes?.map((note) => (
+                <span key={note} className="block">
+                  {note}
+                </span>
+              ))}
             </p>
           ))}
       </div>

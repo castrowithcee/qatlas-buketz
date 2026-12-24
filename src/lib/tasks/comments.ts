@@ -1,12 +1,23 @@
 import { randomUUID } from "node:crypto";
 import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
+import {
+  announceComment,
+  changeOwnComment,
+  deleteStoredComment,
+  INVALID_COMMENT,
+  selectComment,
+  selectCommentPage,
+  type CommentKind,
+  type CommentListInput,
+  type CommentPage,
+  type CommentRefusal,
+  type InvalidComment,
+} from "@/lib/comments";
 import { withActingAccount } from "@/lib/db";
-import { lockVersion, type VersionConflict } from "@/lib/db/version";
 import { requestMissingPreviews, textLinkAddresses } from "@/lib/link-previews";
-import { notifyMentions } from "@/lib/notifications";
 import { recordTaskPart } from "./record";
-import { COMMENT_MAX_LENGTH, isComment } from "./rules";
+import { isComment } from "./rules";
 import { entryActor, instant, type EntryActor } from "./sql";
 
 /**
@@ -43,16 +54,15 @@ export const COMMENT_COLUMNS = `c.id, c.task_id AS task,
   ${instant("c.created_at")} AS "createdAt", ${instant("c.edited_at")} AS "editedAt",
   ${instant("c.deleted_at")} AS "deletedAt", c.version`;
 
-async function selectComment(
-  client: PoolClient,
-  commentId: string,
-): Promise<Comment | null> {
-  const result = await client.query<Comment>(
-    `SELECT ${COMMENT_COLUMNS} FROM task_comment c WHERE c.id = $1`,
-    [commentId],
-  );
-  return result.rows[0] ?? null;
-}
+const KIND: CommentKind<Comment> = {
+  table: "task_comment",
+  objectColumn: "task_id",
+  columns: COMMENT_COLUMNS,
+  may: (permission) => `app.has_task_permission(c.task_id, '${permission}')`,
+  writtenHere: "c.imported_author IS NULL",
+  record: (client, comment) =>
+    recordTaskPart(client, comment.task, "task_comment", comment),
+};
 
 /** What the actor may do with the comments of a task; null when it does not see the task. */
 export function getCommentRights(
@@ -77,73 +87,29 @@ export function getComment(
   commentId: string,
 ): Promise<Comment | null> {
   if (!UUID.test(commentId)) return Promise.resolve(null);
-  return withActingAccount(actor, (client) => selectComment(client, commentId));
+  return withActingAccount(actor, (client) =>
+    selectComment(client, KIND, commentId),
+  );
 }
 
-export type ListCommentsResult =
-  | { status: "ok"; items: Comment[]; next: string | null }
-  | { status: "not_found" | "invalid_cursor" };
+export type { CommentRefusal, InvalidComment };
+export type ListCommentsResult = CommentPage<Comment> | { status: "not_found" };
 
 /** The comments of a task by their time, deleted ones included. after is the id of a comment. */
 export function listComments(
   actor: Actor,
   taskId: string,
-  input: {
-    descending: boolean;
-    limit: number;
-    after: string | null;
-    /** Whether the page begins with the comment `after` itself. */
-    including?: boolean;
-  },
+  input: CommentListInput,
 ): Promise<ListCommentsResult> {
   if (!UUID.test(taskId)) return Promise.resolve({ status: "not_found" });
-  return withActingAccount(actor, async (client) => {
+  return withActingAccount<ListCommentsResult>(actor, async (client) => {
     const task = await client.query("SELECT 1 FROM task WHERE id = $1", [
       taskId,
     ]);
-    if (!task.rowCount) return { status: "not_found" as const };
-    if (input.after !== null) {
-      const last = await client.query(
-        "SELECT 1 FROM task_comment WHERE task_id = $1 AND id = $2",
-        [taskId, input.after],
-      );
-      if (!last.rowCount) return { status: "invalid_cursor" as const };
-    }
-    const [compare, direction] = input.descending
-      ? ["<", "DESC"]
-      : [">", "ASC"];
-    const result = await client.query<Comment>(
-      `SELECT ${COMMENT_COLUMNS} FROM task_comment c
-        WHERE c.task_id = $1
-          AND ($2::uuid IS NULL OR (c.created_at, c.id) ${compare}${input.including ? "=" : ""}
-               (SELECT l.created_at, l.id FROM task_comment l WHERE l.id = $2))
-        ORDER BY c.created_at ${direction}, c.id ${direction}
-        LIMIT $3`,
-      [taskId, input.after, input.limit + 1],
-    );
-    const items = result.rows.slice(0, input.limit);
-    return {
-      status: "ok" as const,
-      items,
-      next: result.rows.length > input.limit ? items.at(-1)!.id : null,
-    };
+    if (!task.rowCount) return { status: "not_found" };
+    return selectCommentPage(client, KIND, taskId, input);
   });
 }
-
-/** Records a change. A deleted comment stays readable as such. Call it last. */
-const recordComment = (client: PoolClient, comment: Comment) =>
-  recordTaskPart(client, comment.task, "task_comment", comment);
-
-export type InvalidComment = {
-  status: "invalid";
-  field: "body";
-  message: string;
-};
-const INVALID: InvalidComment = {
-  status: "invalid",
-  field: "body",
-  message: `The comment is empty, longer than ${COMMENT_MAX_LENGTH} characters or holds characters that cannot be stored.`,
-};
 
 export type AddCommentResult =
   | { status: "created"; comment: Comment }
@@ -155,7 +121,7 @@ export async function addComment(
   taskId: string,
   body: string,
 ): Promise<AddCommentResult> {
-  if (!isComment(body)) return INVALID;
+  if (!isComment(body)) return INVALID_COMMENT;
   if (!UUID.test(taskId)) return { status: "not_found" };
   return withActingAccount(actor, async (client) => {
     const access = await client.query<{
@@ -175,14 +141,12 @@ export async function addComment(
        RETURNING id`,
       [taskId, workspaceId, body],
     );
-    const comment = (await selectComment(client, added.rows[0]!.id))!;
-    await notifyMentions(client, comment.id, body);
-    await recordComment(client, comment);
-    await requestMissingPreviews(
+    const comment = await announceComment(
       client,
       actor,
+      KIND,
       workspaceId,
-      textLinkAddresses(body),
+      added.rows[0]!.id,
     );
     return { status: "created" as const, comment };
   });
@@ -241,119 +205,32 @@ export async function importComments(
   return { status: "created", ids: added.map(({ id }) => id) };
 }
 
-type CommentAccess = {
-  workspaceId: string;
-  deleted: boolean;
-  mayComment: boolean;
-  mayManage: boolean;
-  ownAccount: boolean;
-  /** Written by the same token, or both times by the account in person. */
-  sameActor: boolean;
-};
-
-async function selectAccess(
-  client: PoolClient,
-  commentId: string,
-): Promise<CommentAccess | null> {
-  if (!UUID.test(commentId)) return null;
-  const result = await client.query<CommentAccess>(
-    `SELECT workspace_id AS "workspaceId", deleted_at IS NOT NULL AS deleted,
-            app.has_task_permission(task_id, 'project.comment') AS "mayComment",
-            app.has_task_permission(task_id, 'project.manage') AS "mayManage",
-            imported_author IS NULL
-              AND created_by IS NOT DISTINCT FROM app.acting_account() AS "ownAccount",
-            imported_author IS NULL
-              AND created_by IS NOT DISTINCT FROM app.acting_account()
-              AND created_by_token IS NOT DISTINCT FROM app.acting_token() AS "sameActor"
-       FROM task_comment WHERE id = $1`,
-    [commentId],
-  );
-  return result.rows[0] ?? null;
-}
-
-/** already_deleted: there is nothing left to change. */
-export type CommentRefusal =
-  { status: "not_found" | "forbidden" | "already_deleted" } | VersionConflict;
 export type ChangeCommentResult =
   { status: "changed"; comment: Comment } | InvalidComment | CommentRefusal;
 export type DeleteCommentResult =
   { status: "deleted"; comment: Comment } | CommentRefusal;
 
-/**
- * Changes the text of an own comment. What an agent wrote only the same token changes, and what
- * the account wrote in person only the account in person. Otherwise the author shown would not be
- * the one whose words they are. An imported comment is nobody's own.
- */
+/** See changeOwnComment. */
 export async function changeComment(
   actor: Actor,
   commentId: string,
   input: { body: string; version: number },
 ): Promise<ChangeCommentResult> {
-  if (!isComment(input.body)) return INVALID;
-  return withActingAccount(actor, async (client) => {
-    const access = await selectAccess(client, commentId);
-    if (!access) return { status: "not_found" as const };
-    if (!access.mayComment || !access.sameActor) {
-      return { status: "forbidden" as const };
-    }
-    if (access.deleted) return { status: "already_deleted" as const };
-    const conflict = await lockVersion(
-      client,
-      "task_comment",
-      commentId,
-      input.version,
-    );
-    if (conflict) return conflict;
-    const before = (await selectComment(client, commentId))!.body!;
-    const changed = await client.query(
-      `UPDATE task_comment SET body = $2, edited_at = clock_timestamp()
-        WHERE id = $1 AND body <> $2`,
-      [commentId, input.body],
-    );
-    const comment = (await selectComment(client, commentId))!;
-    if (changed.rowCount) {
-      await notifyMentions(client, commentId, input.body, before);
-      await recordComment(client, comment);
-      await requestMissingPreviews(
-        client,
-        actor,
-        access.workspaceId,
-        textLinkAddresses(input.body),
-      );
-    }
-    return { status: "changed" as const, comment };
-  });
+  if (!isComment(input.body)) return INVALID_COMMENT;
+  if (!UUID.test(commentId)) return { status: "not_found" };
+  return withActingAccount(actor, (client) =>
+    changeOwnComment(client, actor, KIND, commentId, input),
+  );
 }
 
-/**
- * Deletes the text for good and leaves an entry without content. Own comments, including those of
- * the own agents, need project.comment, all others project.manage.
- */
-export function deleteComment(
+/** See deleteStoredComment. */
+export async function deleteComment(
   actor: Actor,
   commentId: string,
   version: number,
 ): Promise<DeleteCommentResult> {
-  return withActingAccount(actor, async (client) => {
-    const access = await selectAccess(client, commentId);
-    if (!access) return { status: "not_found" as const };
-    if (!access.mayManage && !(access.mayComment && access.ownAccount)) {
-      return { status: "forbidden" as const };
-    }
-    if (access.deleted) return { status: "already_deleted" as const };
-    const conflict = await lockVersion(
-      client,
-      "task_comment",
-      commentId,
-      version,
-    );
-    if (conflict) return conflict;
-    await client.query(
-      "UPDATE task_comment SET body = '', deleted_at = clock_timestamp() WHERE id = $1",
-      [commentId],
-    );
-    const comment = (await selectComment(client, commentId))!;
-    await recordComment(client, comment);
-    return { status: "deleted" as const, comment };
-  });
+  if (!UUID.test(commentId)) return { status: "not_found" };
+  return withActingAccount(actor, (client) =>
+    deleteStoredComment(client, KIND, commentId, version),
+  );
 }

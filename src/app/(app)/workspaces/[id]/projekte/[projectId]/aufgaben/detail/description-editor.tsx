@@ -140,7 +140,7 @@ function EditableDescription({
           onDisplay={setDisplay}
         />
       ) : (
-        <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-2">
+        <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-2 py-1">
           {head}
           <SaveMark state={markdown.state} />
           {!editing && toggle("confirmed", setMessage)}
@@ -154,7 +154,10 @@ function EditableDescription({
         </Notice>
       )}
       {message && !editing && <Notice tone="error">{message}</Notice>}
-      {display === "html" && !editing && children}
+      {display === "html" && !editing && (
+        // As high as the empty editor that follows. What stands below would move otherwise, maybe under a click.
+        <div className="min-h-24 noscript:min-h-0">{children}</div>
+      )}
       <form
         ref={form}
         data-control={control.name}

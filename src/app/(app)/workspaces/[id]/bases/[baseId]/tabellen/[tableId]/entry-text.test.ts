@@ -43,6 +43,7 @@ describe("a value as text", () => {
       field("ja", as("checkbox")),
       field("preis", as("number", { format: currency })),
       field("winzer", as("link")),
+      { id: "bild", type: "file" } as EntryField,
       field("summe", as("lookup"), as("number")),
       field("geheim", as("lookup")),
       field("leer", as("text")),
@@ -61,11 +62,18 @@ describe("a value as text", () => {
         zuviel: "Nein",
       },
       links: { winzer: { targets: [{ id: "x", name: "Sander" }], hidden: 1 } },
+      files: {
+        bild: {
+          files: [{ name: "a.png" }, { name: "b.png" }],
+          hidden: 1,
+          unavailable: 0,
+        },
+      },
     } as unknown as BaseEntry;
     expect(entryName(entry, fields, people)).toBe("Riesling");
     expect(entryName({ values: {} }, fields, people)).toBe("Ohne Namen");
     expect(entryPreview(entry, fields, people)).toBe(
-      "5,00\u00a0€, Sander, 3, Mosel",
+      "5,00\u00a0€, Sander, a.png, b.png, 3",
     );
   });
 

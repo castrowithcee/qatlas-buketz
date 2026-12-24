@@ -18,6 +18,7 @@ vi.mock("@/lib/pages/collab", () => ({
   ConversionError: class extends Error {},
 }));
 vi.mock("@/lib/places", () => ({}));
+vi.mock("@/app/_ui/base-trash-actions", () => ({}));
 vi.mock("@/lib/search", () => ({ listRestoreTargets: vi.fn() }));
 vi.mock("@/lib/tasks", () => ({}));
 vi.mock("../own-workspaces", () => ({

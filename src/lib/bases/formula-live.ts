@@ -121,7 +121,9 @@ async function calculateLive(
     `SELECT b.time_zone AS "timeZone" FROM base_table t JOIN base b ON b.id = t.base_id WHERE t.id = $1`,
     [tableId],
   );
-  const at = { now, timeZone: rows[0]!.timeZone };
+  // The table was deleted since the caller saw it.
+  if (!rows[0]) return { isAll: true, results: new Map() };
+  const at = { now, timeZone: rows[0].timeZone };
   const formulas = loadFormulas({ fields, tableId }, withRead(fields, wanted));
   const sources = new EntrySources(client, fields, pace);
   const ids = await sources.load(tableId, formulas, roots);

@@ -5,10 +5,13 @@ import {
 } from "@/lib/bases/rules";
 import { versionField, type Endpoint } from "../contract";
 import { listQuery } from "../query";
+import { baseCommentEndpoints } from "./base-comments";
 import { baseEntryQueryEndpoints } from "./base-entry-query";
 import { baseEntryEndpoints } from "./base-entries";
+import { baseEntryFileEndpoints } from "./base-entry-files";
 import { baseFieldEndpoints } from "./base-fields";
 import { baseImportEndpoints } from "./base-imports";
+import { baseTrashEndpoints } from "./base-trash";
 import { baseViewEndpoints } from "./base-views";
 import {
   teamspaceMemberChangeSchema,
@@ -16,11 +19,14 @@ import {
   teamspaceMemberSchema,
 } from "./projektwissen";
 import {
+  baseParamsSchema,
   placeGroupEndpoints,
   responsibleGroupIdField,
   responsibleGroupSchema,
   workspaceParamsSchema,
 } from "./zugriff";
+
+export { baseParamsSchema };
 
 const baseName = z.string().meta({
   description: `1 to ${BASE_NAME_MAX_LENGTH} characters after trimming, in one line.`,
@@ -92,7 +98,6 @@ export const baseCreationSchema = z.strictObject({
         "The group responsible for the base, whose leads manage it. Needs a session, a token answers 403 token_not_allowed.",
     }),
 });
-export const baseParamsSchema = z.object({ baseId: z.uuid() });
 export const baseChangeSchema = z
   .strictObject({
     version: versionField,
@@ -349,6 +354,9 @@ export const basesEndpoints: Endpoint[] = [
   ...baseFieldEndpoints,
   ...baseEntryEndpoints,
   ...baseEntryQueryEndpoints,
+  ...baseEntryFileEndpoints,
+  ...baseCommentEndpoints,
   ...baseViewEndpoints,
+  ...baseTrashEndpoints,
   ...baseImportEndpoints,
 ];

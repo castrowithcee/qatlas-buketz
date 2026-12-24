@@ -157,17 +157,7 @@ export function settleFormulas(
     changed.formula = { ...changed.formula, uses: usesOf(loaded.formula) };
   }
 
-  const reads = new Map<string, string[]>();
-  for (const { id, formula, lookup } of all) {
-    if (formula) reads.set(id, formula.uses);
-    else if (lookup) {
-      const { linkFieldId, target } = lookup;
-      reads.set(id, [linkFieldId, ...(target ? [target.fieldId] : [])]);
-    }
-  }
-  const order = orderCalculations(
-    Array.from(reads, ([fieldId, ids]) => ({ fieldId, reads: ids })),
-  );
+  const { reads, order } = orderReads(all);
   if (!order.ok) {
     const { problem, fieldIds: ids } = order;
     const at = Math.max(0, ids.indexOf(changed.id));
@@ -232,21 +222,91 @@ export function settleFormulas(
         writes.push({ id, version: field.version, ...next });
       }
     } else if (lookup?.target) {
-      const target = byId.get(lookup.target.fieldId);
-      if (
-        target?.type === "formula" &&
-        !(
-          target.formula?.stored &&
-          fitsResult(lookup.aggregation, target.formula.result)
-        )
-      ) {
-        broken.push(id);
-      }
+      if (!fitsTarget(lookup, byId)) broken.push(id);
     }
   }
   return broken.length > 0
     ? { status: "in_use", fieldIds: broken }
     : { status: "ok", writes, outdates };
+}
+
+/**
+ * What becomes of formulas and lookups that are available again after something they depend on was
+ * restored. Meanwhile the rest of it may have changed without regard to them, so some may no longer
+ * fit. Returns those, and what the others result in now where that differs.
+ */
+export function resettleFormulas(
+  fields: PlannedField[],
+  ids: ReadonlySet<string>,
+): { writes: FormulaPlan["writes"]; unfit: string[] } {
+  const byId = new Map(fields.map((field) => [field.id, field]));
+  const schema = schemaOf(fields);
+  const writes: FormulaPlan["writes"] = [];
+  const unfit = new Set<string>();
+  let { reads, order } = orderReads(fields);
+  while (!order.ok) {
+    // Each was fine as long as the others were not there.
+    const tangled = order.fieldIds.filter((id) => ids.has(id));
+    if (tangled.length === 0) {
+      throw new Error(`The formulas of a table are ${order.problem}`);
+    }
+    for (const id of tangled) unfit.add(id);
+    ({ reads, order } = orderReads(fields.filter(({ id }) => !unfit.has(id))));
+  }
+  for (const id of order.order) {
+    const field = byId.get(id)!;
+    const { formula, lookup, tableId } = field;
+    if (!ids.has(id)) continue;
+    // What reads an unfit one lacks it, and may fit once that is changed.
+    if (reads.get(id)!.some((one) => unfit.has(one))) continue;
+    if (lookup) {
+      if (!fitsTarget(lookup, byId)) unfit.add(id);
+      continue;
+    }
+    if (!formula) continue;
+    const loaded = loadFormula(formula.source, { schema, tableId });
+    const next =
+      loaded.ok && !unstoredUse(loaded.formula.uses, byId)
+        ? describe(loaded.formula, byId)
+        : null;
+    if (!next || (field.format && next.result && !isNumeric(next.result))) {
+      unfit.add(id);
+      continue;
+    }
+    field.formula = next;
+    field.result = next.result;
+    if (!isDeepStrictEqual(sorted(next), sorted(formula))) {
+      writes.push({ id, version: field.version, ...next });
+    }
+  }
+  return { writes, unfit: [...unfit] };
+}
+
+/** What each formula and lookup reads, and an order in which every one comes after that. */
+function orderReads(fields: PlannedField[]) {
+  const reads = new Map<string, string[]>();
+  for (const { id, formula, lookup } of fields) {
+    if (formula) reads.set(id, formula.uses);
+    else if (lookup) {
+      const { linkFieldId, target } = lookup;
+      reads.set(id, [linkFieldId, ...(target ? [target.fieldId] : [])]);
+    }
+  }
+  const order = orderCalculations(
+    Array.from(reads, ([fieldId, ids]) => ({ fieldId, reads: ids })),
+  );
+  return { reads, order };
+}
+
+function fitsTarget(
+  { aggregation, target }: Pick<BaseFieldLookup, "aggregation" | "target">,
+  fields: ReadonlyMap<string, PlannedField>,
+): boolean {
+  const read = target && fields.get(target.fieldId);
+  return (
+    read?.type !== "formula" ||
+    (!!read.formula?.stored && fitsResult(aggregation, read.formula.result))
+  );
 }
 
 const isPercent = (format: PlannedField["format"] | undefined) =>

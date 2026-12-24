@@ -2,7 +2,7 @@ import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
 import { clientHasPlacePermission } from "@/lib/permissions";
-import { lockPlaces } from "@/lib/places/target";
+import { holdBases, lockPlaces } from "@/lib/places/target";
 import { recordFileChange } from "@/lib/sync";
 import { selectFile, type StoredFileInfo } from "./index";
 import { FILE_NAME_MAX_LENGTH, normalizeFileName } from "./rules";
@@ -16,7 +16,8 @@ export type RenameFileResult =
       /** For the way back. */
       before: { name: string };
     }
-  | { status: "not_found" | "forbidden" }
+  /** archived: a base that is keeps its files as they are. */
+  | { status: "not_found" | "forbidden" | "archived" }
   | { status: "invalid"; field: "name"; message: string }
   /** Somebody else has renamed the file, by hand or with a new version. */
   | { status: "name_conflict"; currentName: string };
@@ -42,7 +43,9 @@ export function renameFile(
         ? "project"
         : found.teamspaceId !== null
           ? "teamspace"
-          : "personal";
+          : found.personalId !== null
+            ? "personal"
+            : "base";
     if (
       !(await clientHasPlacePermission(client, kind, placeId, "project.edit"))
     ) {
@@ -57,6 +60,9 @@ export function renameFile(
     }
     // The index of the search locks the workspace too, which goes before the file.
     await lockPlaces(client, [placeId]);
+    if (!(await holdBases(client, [placeId]))) {
+      return { status: "archived" as const };
+    }
     await client.query("SELECT 1 FROM file WHERE id = $1 FOR UPDATE", [fileId]);
     const now = await selectNamed(client, fileId);
     // It may have gone to a place that the actor does not see, or to another one that is not locked.
@@ -81,15 +87,16 @@ export function renameFile(
 
 type Named = Pick<
   StoredFileInfo,
-  "projectId" | "teamspaceId" | "personalId" | "name"
+  "projectId" | "teamspaceId" | "personalId" | "baseId" | "name"
 >;
-const placeOf = ({ projectId, teamspaceId, personalId }: Named) =>
-  (projectId ?? teamspaceId ?? personalId)!;
+const placeOf = ({ projectId, teamspaceId, personalId, baseId }: Named) =>
+  (projectId ?? teamspaceId ?? personalId ?? baseId)!;
 
 const selectNamed = (client: PoolClient, fileId: string) =>
   selectFile(client, fileId, [
     "projectId",
     "teamspaceId",
     "personalId",
+    "baseId",
     "name",
   ]) as Promise<Named | null>;

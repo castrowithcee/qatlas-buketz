@@ -19,6 +19,7 @@ import {
   type RemoveBaseViewResult,
   type WriteBaseEntryResult,
 } from "@/lib/bases";
+import { MAX_ENTRY_FILES } from "@/lib/fields/value";
 
 export function toAnswer({
   id,
@@ -172,7 +173,7 @@ export function throwBaseFieldRefusal(result: FieldRefusal): never {
     case "link_type":
       throw invalid(
         "link_type",
-        "A link is neither required nor has a default.",
+        "A link and a field with files are neither required nor have a default.",
         "type",
         "Leave required and defaultValue out.",
       );
@@ -205,7 +206,7 @@ export function throwBaseFieldRefusal(result: FieldRefusal): never {
         "unfit_aggregation",
         "The aggregation does not fit what the field links to or the type of the field it reads.",
         "lookup.aggregation",
-        "Use count for tasks, projects and pages, sum and average for a number, min and max for a number, a date or a time, and list for any field but a link or another lookup. Of a formula the type of its values counts.",
+        "Use count for tasks, projects and pages, sum and average for a number, min and max for a number, a date or a time, and list for any field but a link, one with files or another lookup. Of a formula the type of its values counts.",
       );
     case "unstored_formula":
       throw invalid(
@@ -303,6 +304,31 @@ export function baseEntryRefusal(
       return invalidAfter();
     case "named_twice":
       return errors.invalidRequest("The entry is named twice.", "id");
+  }
+}
+
+/** Why the files attached to an entry stay as they are. */
+export function baseEntryFileRefusal({
+  status,
+}: {
+  status:
+    "not_found" | "forbidden" | "archived" | "file_unknown" | "file_limit";
+}): ApiError {
+  switch (status) {
+    case "not_found":
+      return errors.notFound();
+    case "forbidden":
+      return errors.forbidden("The account may not edit in this base.");
+    case "archived":
+      return archived();
+    case "file_unknown":
+      return errors.notFound("There is no such file.");
+    case "file_limit":
+      return errors.conflict(
+        `At most ${MAX_ENTRY_FILES} files, with those that the account cannot see or that are in the trash.`,
+        "file",
+        "Remove one of the others first, then send this again with a new Idempotency-Key.",
+      );
   }
 }
 

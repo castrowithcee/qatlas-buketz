@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { controlClass, Select } from "@/app/_ui/choice";
+import { DeleteBaseSheet } from "@/app/_ui/delete-base";
 import { DragArea, DragHandle } from "@/app/_ui/drag";
 import {
   BASE_FIELD_TYPE_ICONS,
@@ -43,6 +44,7 @@ export function FieldList({
   const [editing, setEditing] = useState<ShownField["id"] | null>(null);
   /** As it was when renaming began, so that a change of others is noticed. */
   const [renaming, setRenaming] = useState<ShownField | null>(null);
+  const [deleting, setDeleting] = useState<ShownField | null>(null);
   const [notice, setNotice] = useState<{
     tone: "info" | "error";
     text: string;
@@ -192,10 +194,23 @@ export function FieldList({
                               icon: "down",
                               disabled: index === fields.length - 1,
                             },
+                            // The first field names the entries and cannot go.
+                            ...(index > 0
+                              ? [
+                                  {
+                                    id: "delete",
+                                    label: "Löschen",
+                                    icon: "trash" as const,
+                                    separated: true,
+                                    danger: true,
+                                  },
+                                ]
+                              : []),
                           ]}
                           onSelect={(id) => {
                             if (id === "edit") setEditing(field.id);
                             else if (id === "rename") setRenaming(field);
+                            else if (id === "delete") setDeleting(field);
                             else void move(field, { command: id });
                           }}
                         />
@@ -210,6 +225,20 @@ export function FieldList({
       </DragArea>
       {found.length === 0 && (
         <p className="text-muted text-sm">Kein Feld passt.</p>
+      )}
+      {canManage && deleting && (
+        <DeleteBaseSheet
+          key={deleting.id}
+          target={{
+            kind: "field",
+            baseId,
+            tableId,
+            fieldId: deleting.id,
+            version: deleting.version,
+          }}
+          name={deleting.name}
+          onClose={() => setDeleting(null)}
+        />
       )}
       {canManage && creating && (
         <CreateFieldSheet

@@ -17,6 +17,7 @@ import {
   type MentionablePerson,
   type MentionPlace,
 } from "@/lib/notifications";
+import { WATCHED_KINDS } from "@/lib/notifications/rules";
 import { readTargetTitles } from "@/lib/pages";
 import { REFERENCE_KINDS } from "@/lib/pages/format/types";
 import { readSharedTitles } from "@/lib/shares";
@@ -83,7 +84,7 @@ export async function mentionableAction(
   name: string,
 ): Promise<MentionablePerson[]> {
   const actor = await getSessionActor(await headers());
-  const at = SCOPE.safeParse(place);
+  const at = MENTION_SCOPE.safeParse(place);
   if (!actor || !at.success) return [];
   const page = await listMentionable(actor, at.data, {
     name: String(name),
@@ -97,6 +98,7 @@ const SCOPE = z.object({
   kind: z.enum(["page", "task", "project"]),
   id: z.string().max(64),
 });
+const MENTION_SCOPE = SCOPE.extend({ kind: z.enum(WATCHED_KINDS) });
 const PREVIEW_SCOPE = SCOPE.extend({
   kind: z.enum([...SCOPE.shape.kind.options, "workspace"]),
 });

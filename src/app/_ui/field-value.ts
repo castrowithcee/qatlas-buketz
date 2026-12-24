@@ -8,7 +8,7 @@ export function readFieldValue(type: BaseFieldType, texts: string[]): unknown {
   const all = texts
     .map((text) => text.replace(/\r\n?/g, "\n"))
     .filter((text) => text !== "");
-  if (type === "multi_select") return all;
+  if (type === "multi_select" || type === "file") return all;
   const one = all[0];
   if (one === undefined) return null;
   if (type === "number") return Number(one);

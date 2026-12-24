@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { carryOutNextRun, raiseDueAutomations } from "@/lib/automations";
 import { FORMULA_JOB } from "@/lib/bases/formula-results";
+import { BASE_PURGE_JOB } from "@/lib/bases/purge";
 import { closePool } from "@/lib/db";
 import { queueUnreadFiles, READ_JOB, runScanRound } from "@/lib/files";
 import { BASE_IMPORT_JOB } from "@/lib/import/bases/job";
@@ -87,6 +88,7 @@ async function scheduleCleanup(): Promise<void> {
       "board_history.cleanup",
       "boards.purge",
       PLACE_PURGE_JOB,
+      BASE_PURGE_JOB,
       "notifications.cleanup",
       "link-previews.cleanup",
     ]) {
@@ -239,8 +241,8 @@ async function main(): Promise<void> {
     nextUnreadRound = 0;
     return true;
   };
-  // Other people's servers, a file that takes its whole time limit, a large import, a large place to
-  // delete, a table that is calculated again and a large export hold up nothing else.
+  // Other people's servers, a file that takes its whole time limit, a large import, a large place or
+  // table to delete, a table that is calculated again and a large export hold up nothing else.
   await Promise.all([
     runJobs(
       {
@@ -252,6 +254,7 @@ async function main(): Promise<void> {
           PAGE_IMPORT_JOB,
           BASE_IMPORT_JOB,
           PLACE_PURGE_JOB,
+          BASE_PURGE_JOB,
           PERSONAL_EXPORT_JOB,
           FORMULA_JOB,
         ],
@@ -270,6 +273,7 @@ async function main(): Promise<void> {
     runJobs({ only: PAGE_IMPORT_JOB }, 1),
     runJobs({ only: BASE_IMPORT_JOB }, 1),
     runJobs({ only: PLACE_PURGE_JOB }, 1),
+    runJobs({ only: BASE_PURGE_JOB }, 1),
     runJobs({ only: PERSONAL_EXPORT_JOB }, 1),
     runJobs({ only: FORMULA_JOB }, 1),
   ]);

@@ -254,6 +254,9 @@ export function typeOfField(
           : { kind: "list", of: type }
         : type;
     }
+    // Formulas cannot use it, whoever names it gets an error.
+    case "file":
+      return UNKNOWN;
     case "formula":
       return withFormat(field.result ?? null, field.format) ?? UNKNOWN;
   }

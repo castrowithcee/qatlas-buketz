@@ -111,6 +111,7 @@ it("offers fields beside a column only to who may add them, and none before the 
     "Ausblenden",
     "Feld bearbeiten",
     "Beschreibung ändern",
+    "Feld löschen",
   ]);
   expect(items("Name")).toEqual([
     "Danach filtern",

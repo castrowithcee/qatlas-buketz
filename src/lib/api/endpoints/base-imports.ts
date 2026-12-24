@@ -134,7 +134,7 @@ const countedShape = {
     })
     .meta({
       description:
-        "different: in the base, but lacks or differs in something. missing: not in the base, the execution tells why. skipped: in a table that is left out.",
+        "different: in the base, but lacks or differs in something. missing: not in the base, the execution tells why. skipped: in a table that is left out, or in the trash.",
     }),
   values: both(
     "Values that are not empty.",
@@ -411,7 +411,7 @@ const targetField = z.uuid().nullable().meta({
 });
 const typeField = z.enum(BASE_FIELD_TYPES).nullable().meta({
   description:
-    "Of a new field, null otherwise. A text takes any value, everything else has to fit the type in the source.",
+    "Of a new field, null otherwise. A text takes any value, everything else has to fit the type in the source. Never file: of files only the names come, as text.",
 });
 const mappingItemShape = {
   ...objectShape,
@@ -475,7 +475,7 @@ const previewItemShape = {
   title: untrusted("What the first field says, shortened."),
   outcome: z.enum(BASE_PREVIEW_OUTCOMES).meta({
     description:
-      "new: comes with this import. same: nothing that the source mentions differs. different: see changes. invalid: it cannot come, see exceptions with reason required. skipped: its table is left out.",
+      "new: comes with this import. same: nothing that the source mentions differs. different: see changes. invalid: it cannot come, see exceptions with reason required. skipped: its table is left out, or the entry of an earlier import is in the trash, see exceptions with reason in_trash.",
   }),
   entryId: z.uuid().nullable().meta({
     description:
@@ -512,7 +512,7 @@ const previewItemShape = {
         }),
         reason: z.enum(BASE_EXCEPTIONS).meta({
           description:
-            "invalid_value: it does not fit the type, see message. not_mapped: the option or person has no counterpart. unknown_option, unknown_person, unknown_file: the file does not hold it. inactive_option: the option is out of use in the base. missing_link: the linked entry is neither in the file nor imported before. too_many_links: the field takes one. link_taken: several entries name an entry that takes only one. outside_link: number of targets out of the file, whose names come as text. hidden: number of links that the source did not show to whoever exported it. required: the base requires a value of the field.",
+            "invalid_value: it does not fit the type, see message. not_mapped: the option or person has no counterpart. unknown_option, unknown_person, unknown_file: the file does not hold it. inactive_option: the option is out of use in the base. missing_link: the linked entry is neither in the file nor imported before. too_many_links: the field takes one. link_taken: several entries name an entry that takes only one. outside_link: number of targets out of the file, whose names come as text. hidden: number of links that the source did not show to whoever exported it. required: the base requires a value of the field. in_trash: somebody deleted the entry that an earlier import made of it. It is neither added again nor restored.",
         }),
         message: z.string().nullable(),
         value: z.union([z.string(), z.number(), z.boolean()]).nullable().meta({
@@ -563,17 +563,18 @@ const executionItemShape = {
   title: previewItemShape.title,
   result: z.enum(BASE_EXECUTION_RESULTS).nullable().meta({
     description:
-      "null: still to come. created: a new entry. unchanged: it was there already and stays as it is, also where the source differs. One that was chosen to be overwritten tells the reason in problems. overwritten: it has the values that the preview showed, except for what problems names. rejected: not created, see problems. skipped: its table is left out.",
+      "null: still to come. created: a new entry. unchanged: it was there already and stays as it is, also where the source differs. One that was chosen to be overwritten tells the reason in problems. overwritten: it has the values that the preview showed, except for what problems names. rejected: not created, see problems. skipped: its table is left out, or the entry is in the trash, see problems.",
   }),
   entryId: z.uuid().nullable().meta({
-    description: "The entry, null for one that is not in the base.",
+    description:
+      "The entry, null for one that is not in the base. With the problem in_trash the one that can be restored.",
   }),
   problems: z
     .array(
       z.object({
         code: z.enum(BASE_PROBLEM_CODES).meta({
           description:
-            "forbidden: the account no longer manages the base and may not overwrite. conflict: somebody changed the entry or its links since the preview, and that stays. stale_preview: the entry is no longer what the preview saw, make a new import. not_created: its table, or the field or option of the value, could not be added, see structure in the reconciliation. required: the base requires a value of the field that message names. invalid_value: the base does not take the value any more, see message. missing_link: the entries in references are not in the base. link_taken: they take one link and have another one.",
+            "forbidden: the account no longer manages the base and may not overwrite. conflict: somebody changed the entry or its links since the preview, and that stays. stale_preview: the entry is no longer what the preview saw, make a new import. not_created: its table, or the field or option of the value, could not be added, see structure in the reconciliation. required: the base requires a value of the field that message names. invalid_value: the base does not take the value any more, see message. missing_link: the entries in references are not in the base. link_taken: they take one link and have another one. in_trash: somebody deleted the entry that an earlier import made of it, and that stays.",
         }),
         field: z.string().nullable().meta({
           description:

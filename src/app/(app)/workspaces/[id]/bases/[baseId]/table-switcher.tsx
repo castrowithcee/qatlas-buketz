@@ -62,7 +62,10 @@ export function TableSwitcher({
                 icon: "columns" as const,
                 separated: true,
               },
-              ...beside.items.map((item) => ({ ...item, separated: false })),
+              ...beside.items.map((item) => ({
+                ...item,
+                separated: item.danger,
+              })),
             ]
           : []),
       ]}

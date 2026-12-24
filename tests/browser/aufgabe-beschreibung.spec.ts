@@ -156,7 +156,7 @@ test("loses nothing without a connection, not even with a reload", async ({
   await expect(page.getByText(/Du kannst weiterschreiben/)).toBeVisible();
   expect((await read()).description).toBe("Anfang.");
 
-  await page.reload();
+  await reload(page);
   await expect(page.getByText(/gerade nicht schreiben/)).toBeVisible();
   await expect(page.getByText("Lokal gespeichert")).toBeVisible();
   service.giveBack();
