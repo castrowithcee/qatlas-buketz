@@ -116,6 +116,20 @@ const SHAPES = {
       <path d="M4 4v7a4 4 0 0 0 4 4h12" />
     </>
   ),
+  formula: <path d="M18 7V4H6l6 8-6 8h12v-3" />,
+  function: (
+    <>
+      <rect width="18" height="18" x="3" y="3" rx="2" />
+      <path d="M9 17c2 0 2.8-1 2.8-2.8V10c0-2 1-3.3 3.2-3" />
+      <path d="M9 11.2h5.7" />
+    </>
+  ),
+  variable: (
+    <>
+      <circle cx="12" cy="12" r="4" />
+      <path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8" />
+    </>
+  ),
   mail: (
     <>
       <rect width="20" height="16" x="2" y="4" rx="2" />
