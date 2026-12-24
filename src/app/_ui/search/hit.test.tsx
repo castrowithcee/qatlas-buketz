@@ -117,6 +117,24 @@ describe("HitRow", () => {
     expect(screen.getByText("Gast (importiert)")).toBeTruthy();
   });
 
+  it("names base, table and field of an entry, also of one without a name", () => {
+    const box = show(
+      hit({
+        kind: "base_entry",
+        title: "",
+        place: { id: "b", kind: "base", name: "Lager", archived: false },
+        parent: { kind: "base_table", id: "t" },
+        path: [{ id: "t", title: "Artikel" }],
+        section: { id: "f", text: "Notiz" },
+      }),
+    );
+    expect(
+      screen.getByRole("link", { name: "Eintrag: Ohne Namen" }),
+    ).toBeTruthy();
+    expect(box.textContent).toContain("Lager / Artikel");
+    expect(screen.getByText("Notiz")).toBeTruthy();
+  });
+
   it("tells how long something deleted stays and who deleted it", () => {
     const anna = {
       type: "account" as const,
@@ -181,6 +199,16 @@ describe("hitPath", () => {
     ["project", { kind: "project" }, "/workspaces/w/projekte/id"],
     ["teamspace", { kind: "teamspace" }, "/workspaces/w/wissen/id"],
     ["base", { kind: "base" }, "/workspaces/w/bases/id"],
+    [
+      "entry of a base",
+      {
+        kind: "base_entry",
+        place: { id: "b", kind: "base", name: "Lager", archived: false },
+        parent: { kind: "base_table", id: "t" },
+        section: { id: "f", text: "Notiz" },
+      },
+      "/workspaces/w/bases/b/tabellen/t?eintrag=id",
+    ],
   ])("leads to a %s", (_, more, path) => {
     expect(hitPath(hit(more))).toBe(path);
   });

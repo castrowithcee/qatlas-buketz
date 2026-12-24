@@ -111,12 +111,15 @@ export const table = (
     options,
     presentation,
     onChange = () => {},
+    entry,
   }: {
     canEdit?: boolean;
     options?: Partial<BaseViewOptions>;
     presentation?: "table" | "list";
     /** Takes what the page chooses for the bar. */
     onChange?: (next: DisplayOptions) => void;
+    /** The one that the address names, null when there is none. */
+    entry?: BaseEntry | null;
   } = {},
 ) => {
   held.entries = entries;
@@ -143,6 +146,7 @@ export const table = (
           stand,
           windows: firstPages(stand).map(windowOf).map(windowed),
           people,
+          entry,
         }}
         options={all}
       />

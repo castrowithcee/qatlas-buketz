@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { toSearchParams } from "@/app/_ui/display-options";
 import { EmptyState } from "@/app/_ui/empty-state";
-import { baseTablePath } from "@/lib/auth/routes";
+import { baseTablePath, ENTRY_PARAM } from "@/lib/auth/routes";
 import { resolveBaseOptions } from "@/lib/bases";
 import { hasPlacePermission } from "@/lib/permissions";
 import { requireBaseTables } from "../../base";
@@ -31,7 +31,8 @@ export default async function BaseTablePage({
   const table = tables.find((entry) => entry.id === tableId);
   if (!table) notFound();
   const path = baseTablePath(id, baseId, tableId);
-  const asked = readAddress(toSearchParams(await searchParams));
+  const query = toSearchParams(await searchParams);
+  const asked = readAddress(query);
   const [fields, resolved, mayEdit] = await Promise.all([
     loadFields(actor, baseId, tableId),
     resolveBaseOptions(actor, baseId, tableId, asked.options),
@@ -42,7 +43,7 @@ export default async function BaseTablePage({
   const manages = canManage && !base.archived;
   const [items, first, managed] = await Promise.all([
     loadViews(actor, baseId, tableId, fields, path),
-    loadFirst(actor, baseId, tableId, options, fields),
+    loadFirst(actor, baseId, tableId, options, fields, query.get(ENTRY_PARAM)),
     manages ? loadShownFields(actor, baseId, tableId, true) : null,
   ]);
   if (!items || !first) notFound();

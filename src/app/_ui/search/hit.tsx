@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { MouseEvent, ReactNode } from "react";
 import {
+  baseEntryPath,
   basePath,
   boardPath,
   commentPath,
@@ -75,10 +76,11 @@ export function hitPath(hit: ShownHit): string | null {
       return basePath(workspaceId, id);
     case "personal":
       return personalPath(workspaceId, id);
+    case "base_entry":
+      return parent && baseEntryPath(workspaceId, place.id, parent.id, id);
     // Only found in the trash.
     case "base_table":
     case "base_field":
-    case "base_entry":
       return null;
   }
 }
@@ -102,7 +104,10 @@ export function dayText(day: string, today: string): string {
 }
 
 export function HitTitle({ hit }: { hit: ShownHit }) {
-  const title = <Marked text={hit.title} matches={hit.titleMatches} />;
+  // An entry of a base may have no name.
+  const title = (
+    <Marked text={hit.title || "Ohne Namen"} matches={hit.titleMatches} />
+  );
   return hit.kind === "comment" ? <>Kommentar zu „{title}“</> : title;
 }
 
@@ -128,7 +133,7 @@ export function HitIcon({ hit }: { hit: ShownHit }) {
   );
 }
 
-/** Where it is, as far as the account knows, from the workspace down to the pages above it. */
+/** Where it is, as far as the account knows, from the workspace down to its table or the pages above it. */
 export function pathText(hit: ShownHit, withWorkspace: boolean): string {
   return [
     ...(withWorkspace ? [hit.workspace.name] : []),
@@ -350,7 +355,7 @@ export function HitPreview({
       : person && <Actor actor={person} />;
   const facts: [string, ReactNode][] = [
     ["Art", KINDS[kind].name],
-    ["Abschnitt", hit.section?.text],
+    [kind === "base_entry" ? "Feld" : "Abschnitt", hit.section?.text],
     [deletion ? "Gelöscht von" : "Person", who],
     [deletion ? "Gelöscht" : "Geändert", dayText(hit.updatedOn, today)],
   ];
