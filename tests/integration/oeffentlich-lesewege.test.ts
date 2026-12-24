@@ -118,6 +118,10 @@ const madeSaid = [
   String(Math.floor(Date.parse(MADE) / 1000)),
 ];
 let cookie = "";
+const started = new Date().toISOString();
+/** What the app has said since these tests began: everything before may be more than fits. */
+const appLogs = () =>
+  compose(["logs", "--no-color", "--since", started, "app"]);
 
 const secrets = () => [
   ...Object.values(hidden),
@@ -1005,9 +1009,7 @@ describe("without an account", () => {
 
   it("an error is no answer about the share, holds up nobody else and names no link in the log", async () => {
     const at = token(shares.page);
-    const failures = () =>
-      compose(["logs", "--no-color", "app"]).split("public share not checked")
-        .length;
+    const failures = () => appLogs().split("public share not checked").length;
     const before = failures();
     const lock = psqlConnection("postgres");
     const locked = once(lock.stdout!, "data");
@@ -1042,7 +1044,7 @@ describe("without an account", () => {
 
     // The log holds what went wrong while reading, so the links would be here.
     expect(failures()).toBeGreaterThan(before);
-    const logs = compose(["logs", "--no-color", "app"]);
+    const logs = appLogs();
     for (const share of Object.values(shares)) {
       expect(logs.includes(token(share))).toBe(false);
     }
