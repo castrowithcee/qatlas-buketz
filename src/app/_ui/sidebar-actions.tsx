@@ -33,6 +33,7 @@ import { Icon } from "./icons";
 import { Menu, type MenuItem } from "./menu";
 import type { NavPlace, NavWorkspace } from "./nav-entries";
 import { DeletePlaceSheet, type DeletablePlace } from "./delete-place";
+import { TeamspaceShareSheet } from "./public-share-section";
 import { Rename } from "./rename";
 import { readableAreas, workspaceSettings } from "./settings-nav";
 import { SYMBOL, useSymbolWindow } from "./symbol-window";
@@ -165,6 +166,12 @@ export const ARCHIVE = {
   icon: "archive",
   separated: true,
 } as const;
+/** The public link of a teamspace. */
+export const PUBLISH = {
+  id: "publish",
+  label: "Öffentlicher Link",
+  icon: "globe",
+} as const;
 export const DELETE = {
   id: "delete",
   label: "Löschen",
@@ -200,6 +207,7 @@ export function placeItems(
               ? { label: "Teilen", icon: "share" as const }
               : { label: "Personen einladen", icon: "userPlus" as const }),
           },
+          ...(kind === "teamspace" ? [PUBLISH] : []),
           {
             id: path(),
             label: "Einstellungen",
@@ -308,6 +316,7 @@ export function useRowActions(
   } | null>(null);
   const [confirming, setConfirming] = useState<NavPlace | null>(null);
   const [deleting, setDeleting] = useState<DeletablePlace | null>(null);
+  const [publishing, setPublishing] = useState<NavPlace | null>(null);
   // A new place is renamed once it is open: opening a page would take the focus from the field.
   if (renaming?.at === pathname) setRenaming({ ...renaming, at: undefined });
 
@@ -392,7 +401,8 @@ export function useRowActions(
             setRenaming({ kind, id: place.id, name, version });
           } else if (id === SYMBOL.id) {
             openSymbol({ kind, id: place.id, name: place.name });
-          } else if (id === "copy") void copy(path);
+          } else if (id === PUBLISH.id) setPublishing(place);
+          else if (id === "copy") void copy(path);
           else if (id === "archive") {
             // There is no way back for a project.
             if (kind === "project") setConfirming(place);
@@ -470,6 +480,12 @@ export function useRowActions(
               setConfirming(null);
               void archive("project", confirming);
             }}
+          />
+        )}
+        {publishing && (
+          <TeamspaceShareSheet
+            teamspace={publishing}
+            onClose={() => setPublishing(null)}
           />
         )}
         {deleting && (

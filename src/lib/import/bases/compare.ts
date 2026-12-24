@@ -1,5 +1,5 @@
 import type { BaseEntry } from "@/lib/bases";
-import { normalizeBaseDescription } from "@/lib/bases/rules";
+import { isDescription } from "@/lib/tasks/rules";
 import { checkFieldValue, hasOptions, isComputed } from "@/lib/fields/value";
 import {
   isEmpty,
@@ -199,10 +199,9 @@ export type LinkedEntry = {
   state: "ok" | "missing" | "taken";
 };
 
-export type CurrentEntry = Pick<
-  BaseEntry,
-  "id" | "values" | "description" | "version"
->;
+export type CurrentEntry = Pick<BaseEntry, "id" | "values" | "version"> & {
+  description: string;
+};
 export type ComparedEntry = {
   entryId: string | null;
   outcome: BasePreviewOutcome;
@@ -314,8 +313,8 @@ export function compareEntry(
   }
   let description: string | undefined;
   if (data.description !== undefined) {
-    const text = normalizeBaseDescription(data.description);
-    if (text === null) {
+    const text = data.description;
+    if (!isDescription(text)) {
       exceptions.push({
         field: null,
         reason: "invalid_value",

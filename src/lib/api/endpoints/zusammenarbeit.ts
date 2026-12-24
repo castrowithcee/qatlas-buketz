@@ -29,7 +29,7 @@ const notificationShape = {
   id: z.uuid(),
   event: toldEvent.meta({
     description:
-      "The last thing that happened. mention: a comment, the description of a task or a page mentions this account. assignment: the task was assigned to it. comment: somebody commented on the task or on the entry of a base. status: the status of the task changed. new_task: a task was added to the project. page_change: title, type or content of the page changed. deadline_near: a deadline is tomorrow or in an hour. deadline_overdue: a deadline has passed. automation: a rule of a project of the task, or of the base of the entry, tells this account. inspection and inspection_rule: somebody looks into a personal area, or the rules for that change. Only for a signed-in person, never for a token.",
+      "The last thing that happened. mention: a comment, the description of a task or a page mentions this account. assignment: the task was assigned to it. comment: somebody commented on the task or on the entry of a base. status: the status of the task changed. new_task: a task was added to the project. page_change: title, type or content of the page changed. deadline_near: a deadline is tomorrow or in an hour. deadline_overdue: a deadline has passed. automation: a rule of a project of the task, or of the base of the entry, tells this account. inspection and inspection_rule: somebody looks into a personal area, or the rules for that change. area_deletion: the personal area of a former member will be deleted. These three only for a signed-in person, never for a token.",
   }),
   events: z.array(toldEvent).meta({
     description: "Everything that happened, each kind once.",
@@ -77,7 +77,7 @@ const notificationShape = {
   baseName: z.string().nullable(),
   commentId: z.uuid().nullable().meta({
     description:
-      "The comment of the task or the entry with the mention, null for everything else. A mention of a task without it is in the description.",
+      "The comment of the task or the entry with the mention, null for everything else. A mention of a task or an entry without it is in the description.",
   }),
   blockId: z.string().nullable().meta({
     description:
@@ -406,7 +406,8 @@ export const zusammenarbeitEndpoints: Endpoint[] = [
   {
     method: "GET",
     path: `${ENTRY}/mentionable`,
-    summary: "The people who can be mentioned in the comments of an entry",
+    summary:
+      "The people who can be mentioned in the description and the comments of an entry",
     description:
       "By name. Everybody with access to the base, also through a group or as an owner of the workspace.",
     params: baseEntryParamsSchema,

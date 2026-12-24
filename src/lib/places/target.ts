@@ -11,7 +11,7 @@ export async function lockPlaces(
   client: PoolClient,
   placeIds: string[],
 ): Promise<void> {
-  await client.query("SELECT app.lock_places($1)", [placeIds]);
+  await client.query("SELECT app.lock_places($1::uuid[])", [placeIds]);
 }
 
 /** Whether the actor may put something of the workspace into the place, and whether it is archived. */

@@ -126,7 +126,8 @@ async function* boardFiles(
     );
     if (!page) throw new Error("The place cannot be read");
     for (const { id, name } of page.items) {
-      const board = await readBoardForExport(actor, id!);
+      // Of a place that may be private itself: nothing the account sees is left out.
+      const board = await readBoardForExport(actor, id!, "own");
       // Moved or deleted meanwhile.
       if (!board) continue;
       const base = safeBaseName(name!, "Board");

@@ -3,8 +3,9 @@
 import { refresh } from "next/cache";
 import { headers } from "next/headers";
 import { getSessionActor } from "@/lib/auth/access";
+import { getTrashedBoard, restoreBoard } from "@/lib/boards";
 import { restoreFiles } from "@/lib/files";
-import { getTrashedPage, restorePage } from "@/lib/pages";
+import { getTrashedPage, publicReturnOf, restorePage } from "@/lib/pages";
 import {
   deleteTask,
   getTrashedTask,
@@ -15,7 +16,12 @@ import { loadTaskForm } from "../../aufgaben/data";
 import type { CommentTarget as TaskTarget } from "../../aufgaben/comment-actions";
 import { entryTime } from "../../aufgaben/detail/entry-time";
 import { isTaskId } from "../../aufgaben/detail/task-id";
-import { fileTrashPage, pageTrashPage, trashPage } from "./trash-data";
+import {
+  boardTrashPage,
+  fileTrashPage,
+  pageTrashPage,
+  trashPage,
+} from "./trash-data";
 import type { TrashAnswer } from "./trash-list";
 
 const SIGNED_OUT =
@@ -161,7 +167,17 @@ export async function restorePageAction(
   });
   const who = await sessionActor();
   if (!who) return refused(SIGNED_OUT);
-  const result = (await getTrashedPage(who, place, id))
+  const trashed = await getTrashedPage(who, place, id);
+  if (trashed && !form.has("seenPublic") && (await publicReturnOf(who, id))) {
+    return {
+      status: "refused",
+      message: `„${trashed.title}“ wird dadurch öffentlich lesbar, auch ohne Konto. Bestätige das mit „Wiederherstellen“.`,
+      id,
+      gone: before,
+      publicly: true,
+    };
+  }
+  const result = trashed
     ? await restorePage(who, id, Number(form.get("version")))
     : null;
   switch (result?.status) {
@@ -193,6 +209,48 @@ export async function restorePageAction(
 export async function olderPageTrashAction(projectId: string, after: string) {
   const who = await sessionActor();
   return who && pageTrashPage(who, String(projectId), String(after));
+}
+
+export async function restoreBoardFromListAction(
+  previous: TrashAnswer | null,
+  form: FormData,
+): Promise<TrashAnswer> {
+  const id = String(form.get("boardId") ?? "");
+  const place = {
+    kind: "project" as const,
+    id: String(form.get("projectId") ?? ""),
+  };
+  const before = previous?.gone ?? [];
+  const refused = (message: string, gone = before): TrashAnswer => ({
+    status: "refused",
+    message,
+    id,
+    gone,
+  });
+  const who = await sessionActor();
+  if (!who) return refused(SIGNED_OUT);
+  const result = (await getTrashedBoard(who, place, id))
+    ? await restoreBoard(who, id, Number(form.get("version")))
+    : null;
+  refresh();
+  if (result?.status === "restored") {
+    const title = result.board.name;
+    return { status: "restored", title, id, gone: [...before, id] };
+  }
+  return result?.status === "version_conflict"
+    ? refused(
+        "Das Board wurde inzwischen geändert. Prüfe den aktuellen Stand und versuche es erneut.",
+      )
+    : refused(
+        "Das Board lässt sich nicht mehr wiederherstellen. Die Frist ist abgelaufen, oder es wurde bereits wiederhergestellt.",
+        [...before, id],
+      );
+}
+
+/** The boards deleted before those shown; null when they cannot be read. */
+export async function olderBoardTrashAction(projectId: string, after: string) {
+  const who = await sessionActor();
+  return who && boardTrashPage(who, String(projectId), String(after));
 }
 
 export async function restoreFileAction(

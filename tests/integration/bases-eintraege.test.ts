@@ -174,7 +174,8 @@ describe("values", () => {
       tableId: place.table,
       name: "It's 100 %",
       values: { [place.name]: "It's 100 %", [number]: 0, [box]: false },
-      description: "Text",
+      description: " Text ",
+      descriptionRevision: 1,
       version: 1,
     });
     expect(
@@ -355,20 +356,25 @@ describe("changes at the same time", () => {
       status: "version_conflict",
       currentVersion: 4,
     });
-    // The description counts like a field, and so does the order.
-    expect(
-      await change(place, entry.id, { version: 1, description: "D" }),
-    ).toMatchObject({ entry: { version: 5 } });
-    expect(
-      await change(place, entry.id, { version: 4, description: "E" }),
-    ).toEqual({ status: "version_conflict", currentVersion: 5 });
+    // The order counts like a field.
+    const order = (version: number, after: string | null) =>
+      change(place, entry.id, { version, after });
+    const other = await add(place);
+    expect(await order(1, other.id)).toMatchObject({ entry: { version: 5 } });
+    expect(await order(4, null)).toEqual({
+      status: "version_conflict",
+      currentVersion: 5,
+    });
     // A version that does not exist yet.
     expect(
       await change(place, entry.id, { version: 6, values: { [number]: 1 } }),
     ).toEqual({ status: "version_conflict", currentVersion: 5 });
     // Nothing new, so no new version.
     expect(
-      await change(place, entry.id, { version: 5, description: "D" }),
+      await change(place, entry.id, {
+        version: 5,
+        values: { [place.name]: "A" },
+      }),
     ).toMatchObject({ status: "changed", entry: { version: 5 } });
   });
 
@@ -457,8 +463,8 @@ describe("many at once", () => {
       { id: one.id, version: 1, values: { [number]: 2 } },
       { id: randomUUID(), version: 1, values: { [number]: 2 } },
       { values: { [randomUUID()]: 1 } },
-      { description: "x".repeat(2001) },
-      { id: two.id.toUpperCase(), version: 2, description: "" },
+      { description: "x".repeat(100_001) },
+      { id: two.id.toUpperCase(), version: 2, values: {} },
       { values: { [name]: "c" } },
     ]);
     if (result.status !== "written") throw new Error(result.status);
@@ -556,7 +562,7 @@ describe("access", () => {
     const elsewhere = await setup();
     expect(await read(elsewhere, entry.id)).toBeNull();
     expect(
-      await change(elsewhere, entry.id, { version: 1, description: "X" }),
+      await change(elsewhere, entry.id, { version: 1, after: null }),
     ).toEqual({ status: "no_entry" });
     expect(
       await createBaseEntry(editor, elsewhere.base, table, { values }),
@@ -575,7 +581,7 @@ describe("access", () => {
     const before = stateOf(place);
     for (const refused of [
       createBaseEntry(manager, base, table, {}),
-      change(place, entry.id, { version: 1, description: "X" }, manager),
+      change(place, entry.id, { version: 1, after: null }, manager),
       writeBaseEntries(manager, base, table, [{}]),
     ]) {
       expect(await refused).toEqual({ status: "archived" });
@@ -775,7 +781,7 @@ describe("over the API", () => {
         {
           method: "PATCH",
           path: `/api/v1/${entry}`,
-          body: { version: 2, description: "D" },
+          body: { description: "D", descriptionRevision: 0 },
         },
       ],
     });

@@ -33,6 +33,7 @@ import {
   listPageVersions,
   listTrashedPages,
   previewPageMove,
+  publicReturnOf,
   readTargetTitles,
 } from "@/lib/pages";
 import { listPersonal } from "@/lib/personal";
@@ -398,6 +399,8 @@ INSERT INTO app.base_entry_link (field_id, base_id, entry_id, target_page_id, po
   VALUES ('${other.linkField}', '${T.base}', '${other.entry}', '${page.shared}', 1, 1);
 INSERT INTO app.base_entry_file (workspace_id, base_id, entry_id, file_id, position)
   VALUES ('${ws.own}', '${T.base}', '${other.entry}', '${file.elsewhere}', 1);
+INSERT INTO app.base_entry_description (entry_id, workspace_id, base_id, text) VALUES ('${other.entry}', '${ws.own}', '${T.base}', '${hidden.entry}');
+INSERT INTO app.base_entry_reference (entry_id, workspace_id, target_page_id) VALUES ('${other.entry}', '${ws.own}', '${page.shared}');
 INSERT INTO app.base_comment (id, entry_id, body) VALUES ('${other.entryComment}', '${other.entry}', '${hidden.comment}');
 INSERT INTO app.base_view (id, workspace_id, base_id, table_id, created_by, name, presentation, options, position)
   VALUES ('${other.view}', '${ws.own}', '${T.base}', '${other.table}', '${ids.member}', '${hidden.view}', 'table', '{}', 1);
@@ -920,6 +923,7 @@ describe("the operations behind the interface", () => {
     "filters of the search": () => getSearchChoices(who),
     "places to restore to": () => listRestoreTargets(who, ws.own),
     "what is public": () => readPublicMarks(who, ws.own),
+    "return to a public place": () => publicReturnOf(who, page.shared),
     "public share of the page": () =>
       getPublication(who, { kind: "page", id: page.shared }),
     "public share of the sibling": () =>

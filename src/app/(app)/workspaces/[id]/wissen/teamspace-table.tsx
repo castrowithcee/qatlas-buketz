@@ -4,6 +4,7 @@ import { usePathname } from "next/navigation";
 import { DataTable } from "@/app/_ui/data-table";
 import { lastChangeDay, ShortLastChange } from "@/app/_ui/last-change";
 import type { NavPlace, NavWorkspace } from "@/app/_ui/nav-entries";
+import { PublicMark, usePublicMarks } from "@/app/_ui/public-mark";
 import { useRowActions } from "@/app/_ui/sidebar-actions";
 import { Sign } from "@/app/_ui/symbol";
 import { teamspacePath } from "@/lib/auth/routes";
@@ -27,6 +28,7 @@ export function TeamspaceTable({
   teamspaces: TeamspaceRow[];
 }) {
   const rows = useRowActions(workspace, usePathname());
+  const marks = usePublicMarks();
   return (
     <div data-wide className="flex min-w-0 flex-col gap-2">
       {rows.messages}
@@ -34,7 +36,17 @@ export function TeamspaceTable({
         label="Teamspaces"
         rows={teamspaces}
         name={({ name }) => name}
-        renderName={({ id }, usual) => rows.field("teamspace", id) ?? usual}
+        renderName={({ id }, usual) =>
+          rows.field("teamspace", id) ??
+          (marks.teamspaces.includes(id) ? (
+            <span className="flex min-w-0 items-center gap-1.5">
+              {usual}
+              <PublicMark />
+            </span>
+          ) : (
+            usual
+          ))
+        }
         href={({ id }) => teamspacePath(workspace.id, id)}
         icon={({ id }) => <Sign kind="teamspace" id={id} />}
         subline={({ use }) =>

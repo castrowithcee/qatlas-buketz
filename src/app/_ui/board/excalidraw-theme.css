@@ -1,0 +1,159 @@
+/*
+ * Excalidraw in the look of the app, through its own variables. Its rules for the dark theme are as specific as
+ * these with one class less.
+ */
+.board-surface .excalidraw.excalidraw {
+  --ui-font: var(--font-hanken), system-ui, sans-serif;
+  --border-radius-md: var(--radius-control, 0.4375rem);
+  --border-radius-lg: var(--radius-control, 0.4375rem);
+
+  /* In pixels, like the square buttons of the app: with large text they would take the room of the board. */
+  --default-button-size: 32px;
+  --lg-button-size: 32px;
+  --default-icon-size: 17px;
+  --lg-icon-size: 17px;
+
+  /* Surfaces */
+  --default-bg-color: var(--bg);
+  --island-bg-color: light-dark(#ffffff, var(--raise));
+  --popup-bg-color: var(--surface);
+  --popup-secondary-bg-color: var(--raise);
+  --sidebar-bg-color: var(--surface);
+  --input-bg-color: var(--bg);
+  --input-hover-bg-color: var(--raise);
+  --overlay-bg-color: var(--scrim);
+  --color-surface-lowest: var(--bg);
+  --color-surface-low: var(--raise);
+  --color-surface-mid: var(--raise);
+  --color-surface-high: var(--hover);
+  --button-gray-1: var(--raise);
+  --button-gray-2: var(--hover);
+  --button-gray-3: var(--active);
+  --button-hover-bg: var(--hover);
+  --shadow-island: 0 0 0 1px var(--border), var(--shadow);
+  --modal-shadow: var(--shadow);
+  --library-dropdown-shadow: var(--shadow);
+  --sidebar-shadow: var(--shadow);
+
+  /* Text */
+  --text-primary-color: var(--fg);
+  --color-on-surface: var(--fg);
+  --icon-fill-color: var(--fg);
+  --popup-text-color: var(--fg);
+  --input-label-color: var(--muted);
+  --keybinding-color: var(--muted);
+  --link-color: var(--accent);
+
+  /* What is chosen */
+  --color-primary: var(--accent);
+  --color-primary-hover: var(--accent);
+  --color-primary-darker: var(--accent);
+  --color-primary-darkest: var(--accent);
+  --color-primary-light: var(--accent-soft);
+  --color-primary-light-darker: var(--accent-soft);
+  --color-brand-hover: var(--accent);
+  --color-brand-active: var(--accent);
+  --color-surface-primary-container: var(--accent-soft);
+  --color-on-primary-container: var(--accent);
+  --color-icon-white: var(--accent-fg);
+  --color-slider-track: var(--accent-soft);
+  --color-slider-thumb: var(--accent);
+  --select-highlight-color: var(--accent);
+  --focus-highlight-color: var(--accent);
+
+  /* Outlines of what can be used need 3:1, the edge of a surface is decoration. */
+  --default-border-color: var(--control);
+  --button-active-border: var(--accent);
+  --input-border-color: var(--control);
+  --color-border-outline: var(--control);
+  --color-border-outline-variant: var(--control);
+  --dialog-border-color: var(--border);
+  --sidebar-border-color: var(--border);
+
+  /* Notices */
+  --color-danger: var(--negative);
+  --color-danger-dark: var(--negative);
+  --color-danger-darker: var(--negative);
+  --color-danger-darkest: var(--negative);
+  --color-danger-color: var(--negative);
+  --color-danger-text: var(--negative);
+  --color-danger-background: var(--negative-soft);
+  --color-danger-icon-background: var(--negative-soft);
+  --color-danger-icon-color: var(--negative);
+
+  /* Read by a script and drawn on the canvas, which the dark theme inverts: a plain colour, the same for both. */
+  --color-selection: #2f5fd0;
+}
+
+/* The canvas is drawn light and inverted. By a little less than the package does, white becomes the background here. */
+.board-surface .excalidraw.excalidraw.theme--dark {
+  --theme-filter: invert(91%) hue-rotate(180deg);
+}
+
+@media (pointer: coarse) {
+  .board-surface .excalidraw.excalidraw {
+    --default-button-size: 44px;
+    --lg-button-size: 44px;
+    --default-icon-size: 20px;
+    --lg-icon-size: 20px;
+  }
+
+  /* On a narrow screen the package makes the tools smaller. Two rows keep them large enough for a finger. */
+  .board-surface .excalidraw .App-toolbar-container .ToolIcon__icon,
+  .board-surface .excalidraw .App-toolbar__extra-tools-trigger,
+  .board-surface .excalidraw .ToolIcon_type_floating .ToolIcon__icon {
+    width: 44px;
+    height: 44px;
+  }
+  .board-surface .excalidraw .App-top-bar > section {
+    width: 100%;
+  }
+  .board-surface .excalidraw .App-top-bar .App-toolbar-container {
+    grid-auto-columns: auto;
+  }
+  .board-surface .excalidraw .App-toolbar--mobile .Stack_horizontal {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .board-surface .excalidraw .mobile-misc-tools-container {
+    top: 112px;
+  }
+  .board-surface .excalidraw .dropdown-menu-item,
+  .board-surface .excalidraw .context-menu-item {
+    min-height: 44px;
+  }
+}
+
+/*
+ * Left out: help, library and links to elements. Who is here stands in the head of the page. The keys of the tools stand
+ * in their tooltips, on icons of this size they would cover them. The hints below the tools are pale and half in English.
+ */
+.board-surface .excalidraw .HintViewer,
+.board-surface .excalidraw .ToolIcon__keybinding,
+.board-surface .excalidraw .help-icon,
+.board-surface .excalidraw .default-sidebar-trigger,
+.board-surface .excalidraw .default-sidebar .sidebar-triggers,
+.board-surface .excalidraw .UserList,
+.board-surface
+  .excalidraw
+  .context-menu
+  li:is(
+    [data-testid="addToLibrary"],
+    [data-testid="copyElementLink"],
+    [data-testid="linkToElement"]
+  ),
+.board-surface
+  .excalidraw
+  .excalidraw-hyperlinkContainer__buttons
+  .ToolIcon_type_button:not(
+    .excalidraw-hyperlinkContainer--edit,
+    .excalidraw-hyperlinkContainer--remove
+  ),
+/* Pages of others and diagrams from text, with the heading above them that has no class. */
+.board-surface
+  .excalidraw
+  .App-toolbar__extra-tools-dropdown
+  :is([data-testid="toolbar-embeddable"], div[style*="font-weight"]) {
+  display: none;
+}

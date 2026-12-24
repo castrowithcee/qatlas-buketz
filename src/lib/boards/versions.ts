@@ -38,7 +38,7 @@ export type BoardVersion = {
   actors: EntryActor[];
   createdAt: string;
 };
-const VERSION_COLUMNS = `v.number, v.board_name AS "boardName", v.reason, v.name, v.revision,
+export const VERSION_COLUMNS = `v.number, v.board_name AS "boardName", v.reason, v.name, v.revision,
   (SELECT COALESCE(json_agg(${entryActor("a", "account_id")} ORDER BY a.position), '[]'::json)
      FROM board_version_actor a WHERE a.board_id = v.board_id AND a.number = v.number) AS actors,
   ${instant("v.created_at")} AS "createdAt"`;

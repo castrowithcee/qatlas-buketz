@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 import type { Actor as ActingAccount } from "@/lib/auth/actor";
-import { fileFolderPath } from "@/lib/auth/routes";
+import { fileFolderPath, filesPath } from "@/lib/auth/routes";
 import {
   getFileFolder,
   listFileEntries,
@@ -216,7 +216,7 @@ export async function FilesPage({
           action={
             <div className="flex items-center gap-1.5">
               <PlaceFilter
-                workspaceId={workspaceId}
+                path={filesPath(workspaceId, null)}
                 places={places}
                 chosen={address.placeIds}
               />

@@ -7,7 +7,7 @@ import {
 } from "./local-changes";
 
 /**
- * The pages and descriptions this tab has open for writing, as far as the rest of the app has to know them. Loaded with every place,
+ * The pages, descriptions and boards this tab has open for writing, as far as the rest of the app has to know them. Loaded with every place,
  * so nothing of the editor is imported here.
  */
 

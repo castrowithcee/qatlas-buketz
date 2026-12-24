@@ -42,6 +42,7 @@ const PARAMETER = {
   project: "projectId",
   board: "boardId",
   teamspace: "teamspaceId",
+  base_entry: "entryId",
 } as const;
 
 const idOf = (kind: LinkKind, params: ApiContext["params"]) =>

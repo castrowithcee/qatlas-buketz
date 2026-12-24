@@ -25,7 +25,11 @@ import { PageTree } from "./page-tree";
 import { reloadPlace } from "./page-tree-store";
 import { offerUndo, UndoHost } from "./undo";
 
-const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }));
+const router = vi.hoisted(() => ({
+  push: vi.fn(),
+  replace: vi.fn(),
+  refresh: vi.fn(),
+}));
 const location = vi.hoisted(() => ({ pathname: "/" }));
 vi.mock("next/navigation", () => ({
   usePathname: () => location.pathname,
@@ -460,6 +464,7 @@ describe("the sheets", () => {
       { id: "u", name: "Leonie", roleName: "Leser", external: true },
     ],
     losingReaders: [],
+    publicChange: { ending: 0, hidden: false, opened: false },
     newHistoryReaders: [],
     endingShares: { total: 0, shares: [] },
   });
@@ -760,6 +765,7 @@ describe("dragging a page", () => {
       seen: "s1",
       pages: 1,
       newReaders: [],
+      publicChange: { ending: 0, hidden: false, opened: false },
       endingShares: { total: 2, shares: [] },
       losingReaders: [],
       newHistoryReaders: [],

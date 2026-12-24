@@ -3,11 +3,11 @@ import { query } from "@/lib/db";
 import { countMentions } from "@/lib/pages/collab";
 
 /**
- * Mentions on pages and in the descriptions of tasks. The database notices every change of such a text
+ * Mentions on pages and in the descriptions of tasks and of the entries of bases. The database notices every change of such a text
  * and leaves a job, which runs once nobody has written for a minute (app.await_mentions).
  */
 
-/** The job. Its payload names the task or page. */
+/** The job. Its payload names the task, page or entry. */
 export const MENTIONS_JOB = "notifications.mentions";
 
 /**
@@ -44,6 +44,9 @@ type Uncounted = {
  * is no time to read it.
  */
 export async function tellTextMentions(payload: unknown): Promise<void> {
+  if ("baseEntryId" in (payload as object)) {
+    return tellEntryMentions(payload as { baseEntryId: string });
+  }
   const { taskId, pageId } = payload as Record<
     "taskId" | "pageId",
     string | null
@@ -80,4 +83,33 @@ export async function tellTextMentions(payload: unknown): Promise<void> {
       JSON.stringify(result.mentions),
     ],
   );
+}
+
+/** The description of an entry has no log. Who added which mention the database has noted. */
+async function tellEntryMentions({
+  baseEntryId,
+}: {
+  baseEntryId: string;
+}): Promise<void> {
+  const { rows } = await query<{ revision: number; description: string }>(
+    "SELECT revision, description FROM app.uncounted_entry_mentions($1)",
+    [baseEntryId],
+  );
+  const row = rows[0];
+  if (!row) return;
+  // As a new text, of which every mention is told.
+  const result = await countMentions({
+    revision: -1,
+    counts: {},
+    silent: [],
+    start: { text: row.description },
+    updates: [],
+    actors: [],
+  });
+  if (!result.ok) throw new Error("The stored text cannot be read");
+  await query("SELECT app.tell_entry_mentions($1, $2, $3::uuid[])", [
+    baseEntryId,
+    row.revision,
+    result.mentions.map(({ account }) => account),
+  ]);
 }
