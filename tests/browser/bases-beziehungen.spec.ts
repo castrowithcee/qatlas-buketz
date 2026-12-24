@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { expect, hydrated, reload, sql, test } from "./fixtures";
+import { expect, goTo, hydrated, reload, sql, test } from "./fixtures";
 
 type Owner = { userId: string; workspace: { id: string; name: string } };
 
@@ -151,7 +151,7 @@ test("a link with several on both sides is added and changed by keyboard alone",
     FROM app.base_field f JOIN app.base_table t ON t.id = f.table_id
     JOIN (VALUES ('Weine', 'Riesling', 1), ('Lieferanten', 'Kellerei Ahr', 1)) v(of, name, n) ON v.of = t.name
    WHERE f.workspace_id = '${member.workspace.id}' AND f.name = 'Name';`);
-  await page.goto(`${tables}/${wines}`);
+  await goTo(page, `${tables}/${wines}`);
   const cell = page.getByTitle("Händler ändern");
   await hydrated(cell);
   await cell.focus();
@@ -180,7 +180,7 @@ test("a link with several on both sides is added and changed by keyboard alone",
   await expect(cell).toContainText("Kellerei Ahr");
   await expect(cell).toContainText("Weingut Saar");
 
-  await page.goto(`${tables}/${suppliers}`);
+  await goTo(page, `${tables}/${suppliers}`);
   await expect(
     page.getByRole("row").filter({ hasText: "Weingut Saar" }),
   ).toContainText("Riesling");
