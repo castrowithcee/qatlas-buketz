@@ -29,6 +29,10 @@ export interface HtmlOptions {
   href?: (kind: TitleKind, id: string) => string | undefined;
   /** The status of a task the reader may see, behind its title. */
   statuses?: (id: string) => string | undefined;
+  /** Name of the project or teamspace of a target the reader may see, for its card. */
+  places?: (kind: TitleKind, id: string) => string | undefined;
+  /** The stored preview of a foreign address. Without one the address stands there. */
+  previews?: (href: string) => LinkCard | undefined;
   /**
    * For a comparison: what happened to a node, in small letters. Added and removed text becomes `ins` and `del`,
    * everything else gets `data-change`. Headings have no `id` then, because both states may stand on one page.
@@ -36,7 +40,25 @@ export interface HtmlOptions {
   changes?: ReadonlyMap<unknown, string>;
 }
 
+/** What a stored preview says about a foreign page. Pictures are addresses of this instance. */
+export type LinkCard = {
+  title: string | null;
+  description: string | null;
+  siteName: string | null;
+  image: string | null;
+  icon: string | null;
+};
+
 type Node = Record<string, unknown>;
+
+/** What stands on a card for a target without a place of its own. */
+const KIND_LABELS: Record<ReferenceKind, string> = {
+  page: "Seite",
+  task: "Aufgabe",
+  project: "Projekt",
+  teamspace: "Teamspace",
+  file: "Datei",
+};
 
 const SCAN_NOTES: Partial<Record<ScanStatus, string>> = {
   pending: "Wird auf Viren geprüft. Andere sehen die Datei noch nicht.",
@@ -52,6 +74,8 @@ const SCAN_NOTES: Partial<Record<ScanStatus, string>> = {
 const MAX_NESTING = 4 * MAX_DEPTH;
 
 const FILE_URL = /^\/api\/v1\/files\/[A-Za-z0-9_-]{1,64}\/content$/;
+const PREVIEW_URL =
+  /^\/api\/v1\/workspaces\/[0-9a-f-]{36}\/link-previews\/[0-9a-f-]{36}\/(image|icon)$/;
 const HEADINGS = ["h1", "h2", "h3", "h4", "h5", "h6"];
 
 const colors = [
@@ -76,10 +100,21 @@ const SCHEMA: Schema = {
   attributes: {
     "*": [["dataChange", /^[a-z ]{1,50}$/]],
     ...Object.fromEntries(HEADINGS.map((tag) => [tag, ["id", ...styled]])),
-    p: styled,
+    p: [...styled, "dataPart"],
     span: ["dataBlock", "dataKind", "dataStatus", ...colors],
-    a: ["href", "title", ["rel", "noopener", "noreferrer"]],
-    img: [["src", FILE_URL], "alt", ["loading", "lazy"]],
+    a: [
+      "href",
+      "title",
+      "dataKind",
+      ["rel", "noopener", "noreferrer"],
+      ["target", "_blank"],
+    ],
+    img: [
+      ["src", FILE_URL, PREVIEW_URL],
+      "alt",
+      ["loading", "lazy"],
+      "dataPart",
+    ],
     ul: ["dataBlock"],
     ol: ["start"],
     li: [["dataChecked", "true", "false"]],
@@ -87,7 +122,7 @@ const SCHEMA: Schema = {
     td: [align, width],
     code: ["dataLanguage"],
     aside: ["dataBlock", "dataKind"],
-    div: ["dataBlock", width],
+    div: ["dataBlock", "dataKind", "dataExternal", width],
     figure: ["dataBlock", align, width],
   },
   // A prefix, so that no ID can stand for a property of the document.
@@ -184,11 +219,96 @@ const reference = (node: Node, options: HtmlOptions) => {
   ]);
 };
 
-function weblink(node: Node): ElementContent {
-  const spec = NODES.get("weblink");
-  const href = attr(spec, node, "href");
-  const label = readable(node, "title") || readable(node, "href");
-  return href ? link(href, [text(label)]) : el("span", {}, [text(label)]);
+const isForeign = (href: string) => /^(https?|mailto|tel):/i.test(href);
+
+/** Shown with every foreign link, because a title can deceive. */
+const hostOf = (href: string) =>
+  isForeign(href) ? new URL(href).hostname : "";
+
+/** A link of a chip or card: it opens beside this instance and names where it leads. */
+function foreignLink(
+  href: string,
+  children: ElementContent[],
+  dataKind?: string,
+) {
+  const foreign = isForeign(href);
+  return el(
+    "a",
+    {
+      href,
+      title: hostOf(href) || undefined,
+      dataKind,
+      rel: foreign ? ["noopener", "noreferrer"] : undefined,
+      target: foreign ? "_blank" : undefined,
+    },
+    children,
+  );
+}
+
+const picture = (src: string, part: string) =>
+  el("img", { src, alt: "", loading: "lazy", dataPart: part });
+
+/** The address of a weblink or bookmark with what is stored about it. */
+function linked(node: Node, options: HtmlOptions) {
+  const href = attr(NODES.get("weblink"), node, "href");
+  const preview = href === undefined ? undefined : options.previews?.(href);
+  const label =
+    readable(node, "title") || preview?.title || readable(node, "href");
+  return { href, preview, label };
+}
+
+/** The chip of a foreign address. */
+function weblink(node: Node, options: HtmlOptions): ElementContent {
+  const { href, preview, label } = linked(node, options);
+  if (!href) return el("span", {}, [text(label)]);
+  const icon = preview?.icon ? [picture(preview.icon, "icon")] : [];
+  return foreignLink(href, [...icon, text(label)], "web");
+}
+
+const part = (name: string, children: ElementContent[]) =>
+  el("p", { dataPart: name }, children);
+
+/** The card of a foreign address. */
+function externalCard(node: Node, options: HtmlOptions): ElementContent[] {
+  const { href, preview, label } = linked(node, options);
+  if (!href) return [part("title", [text(label)])];
+  const result: ElementContent[] = preview?.image
+    ? [picture(preview.image, "image")]
+    : [];
+  result.push(part("title", [foreignLink(href, [text(label)])]));
+  if (preview?.description) {
+    result.push(part("description", [text(preview.description)]));
+  }
+  const host = hostOf(href);
+  const site = [preview?.siteName, host].filter(Boolean).join(" · ");
+  if (site) {
+    const icon = preview?.icon ? [picture(preview.icon, "icon")] : [];
+    result.push(part("site", [...icon, text(site)]));
+  }
+  return result;
+}
+
+/** The card of an object of this instance: title, place and for a task its status. */
+function ownCard(node: Node, options: HtmlOptions): ElementContent[] {
+  const spec = NODES.get("reference");
+  const kind = attr<ReferenceKind>(spec, node, "kind");
+  const target = attr(spec, node, "target");
+  if (!kind) return [part("title", [text(NO_TITLE)])];
+  const title = pointer(kind, target, { ...options, statuses: undefined });
+  const result = [part("title", [title])];
+  // Without the title the reader learns neither the place nor the status.
+  if (target === undefined || !options.titles?.(kind, target)) return result;
+  const place = options.places?.(kind, target) ?? KIND_LABELS[kind];
+  const status = kind === "task" ? options.statuses?.(target) : undefined;
+  result.push(
+    part("site", [
+      text(place),
+      ...(status
+        ? [text(" · "), el("span", { dataStatus: "" }, [text(status)])]
+        : []),
+    ]),
+  );
+  return result;
 }
 
 /** Each known mark once, from the inside to the outside. */
@@ -242,7 +362,7 @@ function inline(values: unknown[], options: HtmlOptions): ElementContent[] {
     } else if (type === "reference") {
       own = reference(node, options);
     } else if (type === "weblink") {
-      own = weblink(node);
+      own = weblink(node, options);
     } else if (type === "mention") {
       own = el("span", { dataKind: "mention" }, [
         pointer("account", nodeAttr(node, "account"), options),
@@ -538,15 +658,24 @@ function pageTree(page: unknown, options: HtmlOptions): Root {
       case "bookmark": {
         const attrs = attrsOf(node);
         const has = (name: string) => Object.hasOwn(attrs, name);
-        const children: ElementContent[] = [];
-        if (has("kind") || has("target")) {
-          children.push(reference(node, options));
-        }
-        if (has("href") || has("title")) {
-          if (children.length) children.push(text(" "));
-          children.push(weblink(node));
-        }
-        return leaf(el("p", { dataBlock: "bookmark" }, children));
+        const own = has("kind") || has("target");
+        const foreign = has("href") || has("title");
+        return leaf(
+          el(
+            "div",
+            {
+              dataBlock: "bookmark",
+              dataKind: own
+                ? attr(NODES.get("reference"), node, "kind")
+                : undefined,
+              dataExternal: foreign ? "" : undefined,
+            },
+            [
+              ...(own ? ownCard(node, options) : []),
+              ...(foreign ? externalCard(node, options) : []),
+            ],
+          ),
+        );
       }
       default:
         // A part outside of its parent.

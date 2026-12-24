@@ -4,6 +4,7 @@ import type { ComponentProps } from "react";
 import { MAX_BLOCKS } from "@/lib/pages/format/limits";
 import { DESCRIPTION_MAX_LENGTH } from "@/lib/tasks/rules";
 import { loadTaskTitlesAction } from "./actions";
+import { previewsFrom } from "./links/source";
 import { LiveEditor, type LiveWords } from "./live-editor";
 import { findFrom } from "./reference-search";
 import { textLimit } from "./text-limit";
@@ -51,6 +52,7 @@ export function TaskDescription(
         limit={limit}
         loadTitles={(targets) => loadTaskTitlesAction(props.taskId, targets)}
         findTargets={findFrom("task", props.taskId)}
+        previews={previewsFrom("task", props.taskId)}
       />
     </div>
   );

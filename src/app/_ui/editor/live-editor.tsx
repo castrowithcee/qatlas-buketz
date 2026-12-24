@@ -19,6 +19,7 @@ import { Notice } from "../form";
 import { SaveLook, type SaveState } from "../save-state";
 import { EditorArea, type AreaWords } from "./editor-area";
 import type { FilesConfig } from "./files/plugin";
+import type { PreviewSource } from "./links/previews";
 import { countBlocks, type Refusal } from "./limits";
 import {
   openPageSession,
@@ -93,6 +94,7 @@ export function LiveEditor({
   files,
   loadTitles,
   findTargets,
+  previews,
   isPaused = false,
   head,
   action,
@@ -109,6 +111,7 @@ export function LiveEditor({
   files?: FilesConfig;
   loadTitles: LoadTitles;
   findTargets?: FindTargets;
+  previews?: PreviewSource;
   /** Nothing can be written for now. Afterwards it is tried again by itself. */
   isPaused?: boolean;
   /** In front of the state, in the bar that stays in view. */
@@ -251,6 +254,7 @@ export function LiveEditor({
           isWritable={end === null && !isPaused}
           loadTitles={loadTitles}
           findTargets={findTargets}
+          previews={previews}
           agentMessage={words.agent}
           onChange={changed}
           onNotice={setNotice}

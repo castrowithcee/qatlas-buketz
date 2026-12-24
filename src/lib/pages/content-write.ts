@@ -1,6 +1,7 @@
 import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
+import { requestMissingPreviews } from "@/lib/link-previews";
 import { clientHasPlacePermission } from "@/lib/permissions";
 import {
   mergeWrite,
@@ -11,6 +12,7 @@ import {
   type Target,
   type WrittenChange,
 } from "./collab";
+import { listLinkAddresses } from "./collab/targets";
 import {
   EMPTY_STATE,
   insertChange,
@@ -240,11 +242,9 @@ export function storeContent(
       // The Markdown of the page, which this change is based on.
       await insertCheckpoint(client, page, base, converted!);
     }
-    return {
-      status: "stored" as const,
-      revision: await insert(client, actor, page, revision, stored),
-      merged,
-    };
+    const next = await insert(client, actor, page, revision, stored);
+    await requestNewPreviews(client, actor, page.workspaceId, stored);
+    return { status: "stored" as const, revision: next, merged };
   });
 }
 
@@ -317,5 +317,21 @@ export async function insertFirstContent(
   change: WrittenChange | null,
 ): Promise<void> {
   await insertCheckpoint(client, page, 0, EMPTY_STATE);
-  if (change) await insertWrite(client, actor, page, 0, change);
+  if (!change) return;
+  await insertWrite(client, actor, page, 0, change);
+  await requestNewPreviews(client, actor, page.workspaceId, change);
+}
+
+/** For the addresses that the change adds. */
+function requestNewPreviews(
+  client: PoolClient,
+  actor: Actor,
+  workspaceId: string,
+  { before, after }: WrittenChange,
+) {
+  const addressesOf = (json: string) =>
+    listLinkAddresses(JSON.parse(json).content ?? []);
+  const known = new Set(addressesOf(before));
+  const added = addressesOf(after).filter((address) => !known.has(address));
+  return requestMissingPreviews(client, actor, workspaceId, added);
 }

@@ -434,7 +434,7 @@ async function setNewParent(
 
 async function addComments(
   client: PoolClient,
-  { importId }: ImportJob,
+  { importId, actor }: ImportJob,
   from: Origin,
   items: Item[],
 ): Promise<Done[]> {
@@ -484,6 +484,7 @@ async function addComments(
     }
     const added = await importComments(
       client,
+      actor,
       task.taskId,
       comments.map(({ comment: { author, createdAt, body } }) => ({
         author,
