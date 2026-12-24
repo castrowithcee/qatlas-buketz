@@ -16,6 +16,7 @@ import { BASE_CONVERSIONS } from "@/lib/fields/conversion-rules";
 import { getFormulaFields } from "@/lib/bases/formula-editing";
 import { hasOptions } from "@/lib/fields/value";
 import { FormulaSchema } from "@/lib/formulas";
+import { loadRules } from "../../../regeln/rule-data";
 import { linkText, lookupText } from "./field-text";
 import type { People, ShownField } from "./types";
 
@@ -55,6 +56,29 @@ async function describe(
   return null;
 }
 
+/** By button of the table the rule it sets off, in words. */
+async function loadButtonRules(actor: Actor, baseId: string, tableId: string) {
+  const base = await getBase(actor, baseId);
+  const data =
+    base &&
+    (await loadRules(actor, base.workspaceId, baseId, [
+      { id: tableId, name: "" },
+    ]));
+  if (!data || typeof data === "string") return null;
+  return new Map(
+    data.rules.flatMap(({ trigger, when, then, active }) =>
+      trigger.type === "entry.button_pressed" && trigger.tableId === tableId
+        ? [
+            [
+              trigger.fieldId,
+              { sentence: `Wenn ${when}, dann ${then}`, active },
+            ],
+          ]
+        : [],
+    ),
+  );
+}
+
 /** The fields of a table as their forms take them. Null when the actor does not see the table. */
 export async function loadShownFields(
   actor: Actor,
@@ -74,6 +98,10 @@ export async function loadShownFields(
   const reached = page.items.some(({ formula }) => formula?.text)
     ? await getFormulaFields(actor, baseId, tableId)
     : null;
+  const rules =
+    manages && page.items.some(({ type }) => type === "button")
+      ? await loadButtonRules(actor, baseId, tableId)
+      : null;
   const schema = new FormulaSchema(
     reached?.status === "ok" ? reached.fields : [],
   );
@@ -87,6 +115,8 @@ export async function loadShownFields(
       required: field.required,
       defaultValue: field.defaultValue,
       version: field.version,
+      label: field.label,
+      rule: rules?.get(field.id) ?? null,
       conversion: field.conversion,
       // The first field names the entries.
       targets: BASE_CONVERSIONS[field.type].filter(

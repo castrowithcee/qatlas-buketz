@@ -171,6 +171,12 @@ describe("the types of bases alone", () => {
     }
   });
 
+  it("takes nothing for a button, not even the empty value", () => {
+    for (const raw of [null, "", true, []]) {
+      expect(check("button", raw).ok).toBe(false);
+    }
+  });
+
   it("are not those of task fields", () => {
     expect(BASE_FIELD_TYPES.filter((type) => !isTaskType(type))).toEqual([
       "long_text",
@@ -179,6 +185,7 @@ describe("the types of bases alone", () => {
       ...COMPUTED_FIELD_TYPES,
       "link",
       "file",
+      "button",
     ]);
   });
 });

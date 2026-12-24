@@ -2,6 +2,7 @@ import { PlacePage } from "@/app/_ui/app-page";
 import { TabNav } from "@/app/_ui/tab-nav";
 import {
   baseRelationsPath,
+  baseRulesPath,
   baseTablesPath,
   filesPath,
 } from "@/lib/auth/routes";
@@ -47,6 +48,9 @@ export default async function BaseLayout({
             items={[
               { title: "Tabellen", href: baseTablesPath(id, baseId) },
               { title: "Beziehungen", href: baseRelationsPath(id, baseId) },
+              ...(canManage
+                ? [{ title: "Regeln", href: baseRulesPath(id, baseId) }]
+                : []),
               {
                 title: "Dateien",
                 href: filesPath(id, { kind: "base", id: baseId }),

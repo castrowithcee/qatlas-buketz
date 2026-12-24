@@ -26,6 +26,8 @@ import { FORMAT_VERSION, type Page } from "@/lib/pages/format/types";
 import { checkPage } from "@/lib/pages/format/validate";
 import { pageToMarkdown } from "@/lib/pages/format/write";
 import {
+  AUTOMATION_EVENT,
+  BASE_WEBHOOK_EVENTS,
   TEST_EVENT,
   WEBHOOK_EVENTS,
   WEBHOOK_PAYLOAD_VERSION,
@@ -339,23 +341,46 @@ describe("samples of the formats", () => {
 });
 
 describe("the webhook payload", () => {
-  it("has the version that the database writes", () => {
-    const migrations = `${root}/db/migrations`;
-    const number = (file: string) => Number(/^V(\d+)__/.exec(file)?.[1]);
-    const bodies = readdirSync(migrations)
-      .sort((a, b) => number(a) - number(b))
-      .flatMap((file) =>
-        Array.from(
-          readFileSync(`${migrations}/${file}`, "utf8").matchAll(
-            /CREATE (?:OR REPLACE )?FUNCTION app\.webhook_payload\([\s\S]*?\$\$([\s\S]*?)\$\$/g,
-          ),
-          (match) => match[1]!,
-        ),
-      );
-    expect(/'version', (\d+)/.exec(bodies.at(-1)!)?.[1]).toBe(
-      String(WEBHOOK_PAYLOAD_VERSION),
-    );
+  it("of a base has a sample for every event", () => {
+    const messages = JSON.parse(
+      readFileSync(
+        `${root}/tests/compat/webhooks/bases-v${WEBHOOK_PAYLOAD_VERSION}.json`,
+        "utf8",
+      ),
+    ) as { version: number; type: string }[];
+    for (const { version } of messages) {
+      expect(version).toBe(WEBHOOK_PAYLOAD_VERSION);
+    }
+    expect([...new Set(messages.map(({ type }) => type))]).toEqual([
+      ...BASE_WEBHOOK_EVENTS,
+      AUTOMATION_EVENT,
+      TEST_EVENT,
+    ]);
   });
+
+  it.each(["webhook_payload", "base_webhook_payload"])(
+    "has the version that app.%s writes",
+    (name) => {
+      const migrations = `${root}/db/migrations`;
+      const number = (file: string) => Number(/^V(\d+)__/.exec(file)?.[1]);
+      const bodies = readdirSync(migrations)
+        .sort((a, b) => number(a) - number(b))
+        .flatMap((file) =>
+          Array.from(
+            readFileSync(`${migrations}/${file}`, "utf8").matchAll(
+              new RegExp(
+                `CREATE (?:OR REPLACE )?FUNCTION app\\.${name}\\([\\s\\S]*?\\$\\$([\\s\\S]*?)\\$\\$`,
+                "g",
+              ),
+            ),
+            (match) => match[1]!,
+          ),
+        );
+      expect(/'version', (\d+)/.exec(bodies.at(-1)!)?.[1]).toBe(
+        String(WEBHOOK_PAYLOAD_VERSION),
+      );
+    },
+  );
 
   it("may gain fields but lose and retype none", () => {
     const sample = { a: "x", b: [{ c: null }], d: { e: 1 } };

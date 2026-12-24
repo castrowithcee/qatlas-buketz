@@ -9,6 +9,7 @@ import {
   hasOptions,
   MAX_ENTRY_FILES,
   type BaseFieldType,
+  type CheckedValue,
   type FieldValue,
 } from "@/lib/fields/value";
 import { sameValue, type FieldValues } from "@/lib/fields/values";
@@ -315,6 +316,25 @@ function checkValues(
     }
   }
   return { status: "ok", values, links, files };
+}
+
+/** Checks a value for one field of a table that is to be written later, null for emptying it. */
+export async function checkNewValue(
+  client: PoolClient,
+  workspaceId: string,
+  tableId: string,
+  fieldId: string,
+  value: unknown,
+): Promise<CheckedValue> {
+  const rules = await loadRules(client, workspaceId, tableId, [
+    { values: { [fieldId]: value } },
+  ]);
+  const field = rules.fields.get(fieldId);
+  if (!field) return { ok: false, message: "Not a field of this table." };
+  const checked = checkValue(rules, field, value, null);
+  return checked.ok && checked.value === null && field.required
+    ? { ok: false, message: "The field is required." }
+    : checked;
 }
 
 /** Whether the entry stands directly behind the other one, null for the front. */

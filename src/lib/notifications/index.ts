@@ -355,12 +355,14 @@ export function restoreNotification(
   );
 }
 
-/** Tells of an event that a trigger noticed, see app.queue_notification. For the worker. */
+/** Tells of an event that was noticed, see app.queue_notification. For the worker. */
 export async function deliverNotification(payload: unknown): Promise<void> {
-  const deliver =
-    "baseEntryId" in (payload as object)
-      ? "app.deliver_entry_comment"
-      : "app.deliver_notification";
+  const { event, baseEntryId } = payload as Record<string, string | undefined>;
+  const deliver = !baseEntryId
+    ? "app.deliver_notification"
+    : event === "automation"
+      ? "app.deliver_entry_automation"
+      : "app.deliver_entry_comment";
   await query(`SELECT ${deliver}($1::jsonb)`, [JSON.stringify(payload)]);
 }
 
