@@ -38,7 +38,7 @@ export type NotificationItem = {
   clock: string | null;
   dateTime: string;
   href: string;
-  /** Marked as read when it is opened. A mention in the comment of a task is once that is shown. */
+  /** Marked as read when it is opened. A mention in a comment is once that is shown. */
   readOnOpen: boolean;
   read: boolean;
   deadline: boolean;

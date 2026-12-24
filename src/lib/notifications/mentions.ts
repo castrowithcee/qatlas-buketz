@@ -83,27 +83,6 @@ export async function notifyMentions(
   ]);
 }
 
-/**
- * The names to show for the mentions in these texts, by account id. A mention that is missing is to
- * be shown as plain text: its account does not see the task any more, or never did.
- */
-export async function getMentionNames(
-  actor: Actor,
-  taskId: string,
-  texts: string[],
-): Promise<Record<string, string>> {
-  const accounts = [...new Set(texts.flatMap(findMentions))];
-  if (accounts.length === 0 || !UUID.test(taskId)) return {};
-  return withActingAccount(actor, async (client) => {
-    const result = await client.query<MentionablePerson>(
-      `SELECT u.id, u.name FROM auth_user u
-        WHERE u.id = ANY ($2::uuid[]) AND u.id IN (SELECT app.mentionable_accounts($1))`,
-      [taskId, accounts],
-    );
-    return Object.fromEntries(result.rows.map(({ id, name }) => [id, name]));
-  });
-}
-
 /** Where somebody is mentioned. The project stands for a task that does not exist yet. */
 export type MentionPlace = { kind: WatchedKind; id: string };
 
@@ -115,6 +94,27 @@ const MENTIONABLE_SQL: Record<MentionPlace["kind"], string> = {
   project: "SELECT app.accounts_with_permission($1, 'project.view')",
   base_entry: "SELECT app.mentionable_at_base_entry($1)",
 };
+
+/**
+ * The names to show for the mentions in these texts, by account id. A mention that is missing is to
+ * be shown as plain text: its account does not see the object any more, or never did.
+ */
+export async function getMentionNames(
+  actor: Actor,
+  { kind, id }: MentionPlace,
+  texts: string[],
+): Promise<Record<string, string>> {
+  const accounts = [...new Set(texts.flatMap(findMentions))];
+  if (accounts.length === 0 || !UUID.test(id)) return {};
+  return withActingAccount(actor, async (client) => {
+    const result = await client.query<MentionablePerson>(
+      `SELECT u.id, u.name FROM auth_user u
+        WHERE u.id = ANY ($2::uuid[]) AND u.id IN (${MENTIONABLE_SQL[kind]})`,
+      [id, accounts],
+    );
+    return Object.fromEntries(result.rows.map((one) => [one.id, one.name]));
+  });
+}
 
 /**
  * Whom the actor can mention in a task, on a page or at an entry of a base, by name, optionally only names that contain a

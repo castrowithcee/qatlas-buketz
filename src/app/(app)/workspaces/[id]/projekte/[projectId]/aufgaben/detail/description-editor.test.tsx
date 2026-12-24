@@ -21,7 +21,7 @@ import { COLLAB_CLOSE, collabTaskName } from "@/lib/pages/collab-protocol";
 import { createTypes, FRAGMENT } from "@/lib/pages/collab/state";
 import type { Control } from "../values";
 import { Description } from "./description-editor";
-import { TaskDeleted } from "./task-stand";
+import { ItemDeleted } from "@/app/_ui/item-deleted";
 
 const router = { refresh: vi.fn() };
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
@@ -72,7 +72,7 @@ afterEach(async () => {
 const show = (taskId: string, { canEdit = true, isDeleted = false } = {}) => (
   <>
     <RescuedTextSheet />
-    <TaskDeleted value={isDeleted}>
+    <ItemDeleted value={isDeleted}>
       <Description
         accountId="anna"
         taskId={taskId}
@@ -97,7 +97,7 @@ const show = (taskId: string, { canEdit = true, isDeleted = false } = {}) => (
       >
         <p>Text vom Server</p>
       </Description>
-    </TaskDeleted>
+    </ItemDeleted>
   </>
 );
 const findField = () => screen.queryByRole("textbox", { name: "Beschreibung" });

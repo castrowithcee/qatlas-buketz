@@ -6,7 +6,7 @@ import { ItemActions } from "@/app/_ui/item-view";
 import { Menu } from "@/app/_ui/menu";
 import { useWatch, withWatch } from "@/app/_ui/watch";
 import { TASK_ACTIONS, type ActionTask, type TaskAction } from "./task-actions";
-import { useIsDeleted } from "./task-stand";
+import { useIsDeleted } from "@/app/_ui/item-deleted";
 
 /**
  * The menu "Aktionen", in the head of the task. Watching is there for everybody who sees the task.
