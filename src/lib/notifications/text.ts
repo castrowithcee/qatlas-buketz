@@ -1,11 +1,14 @@
 import {
   commentPath,
+  HOME_PATH,
   myTasksPath,
   pagePath,
   projectPath,
   taskPath,
 } from "@/lib/auth/routes";
-import type { Notification } from "./index";
+import { DEFAULT_TIME_ZONE } from "@/lib/accounts/time-zone-rules";
+import type { NotifiedInspection, Notification } from "./index";
+import type { InspectionRule } from "@/lib/inspection/rules";
 import type { NotificationEvent } from "./rules";
 
 /** What a notification says and where it leads, the same in the app and on a phone. */
@@ -47,8 +50,61 @@ function deadlineText(
     .concat(count > 1 ? ` (${count} Aufgaben)` : "");
 }
 
+const RULE_TEXTS: Record<InspectionRule, (value: string) => string> = {
+  access: () =>
+    "Der Zugriff auf persönliche Bereiche ist mit Begründung möglich",
+  second_person: () =>
+    "Für den Zugriff auf persönliche Bereiche braucht es keine zweite Person mehr",
+  notify: () =>
+    "Mitglieder erfahren von einem Zugriff auf ihren persönlichen Bereich erst nach dem Ende",
+  keep_months: (months) =>
+    `Das Protokoll der Zugriffe auf persönliche Bereiche bleibt nur noch ${months} Monate erhalten`,
+};
+
+/** Follows the name of who acted, if there is one. */
+function inspectionText(
+  item: NotifiedInspection,
+  named: boolean,
+  timeZone: string,
+): string {
+  const day = (at: string) =>
+    new Intl.DateTimeFormat("de-DE", { dateStyle: "medium", timeZone }).format(
+      new Date(at),
+    );
+  if (item.rule) {
+    if (item.kind === "rule_kept") {
+      return "nimmt zurück, was für den Zugriff auf persönliche Bereiche angekündigt war";
+    }
+    const change = `Ab ${day(item.appliesAt!)}: ${RULE_TEXTS[item.rule](item.value ?? "")}`;
+    return named ? `lockert eine Regel des Workspace. ${change}` : change;
+  }
+  const area =
+    item.memberName === null
+      ? "deinen persönlichen Bereich"
+      : `den persönlichen Bereich von ${item.memberName}`;
+  if (item.kind === "approved") return `stimmt dem Zugriff auf ${area} zu`;
+  if (item.kind === "declined") return `lehnt den Zugriff auf ${area} ab`;
+  const reason = item.reason ? `. Begründung: „${item.reason}“` : "";
+  const until = item.endsAt ? `bis ${day(item.endsAt)}` : "bis auf Widerruf";
+  if (item.kind === "requested") {
+    return `bittet um Zustimmung zum Zugriff auf ${area}, ${until}${reason}`;
+  }
+  if (item.own) {
+    return `Dein Zugriff auf ${area} läuft noch, ${until}. Beende ihn, wenn du ihn nicht mehr brauchst`;
+  }
+  return item.closedAt
+    ? `hatte Zugriff auf ${area}, vom ${day(item.openedAt!)} bis zum ${day(item.closedAt)}${reason}`
+    : `hat Zugriff auf ${area}, seit ${day(item.openedAt!)}, ${until}${reason}`;
+}
+
 /** Without who acted, which stands beside it. */
-export function notificationText(item: Notification): string {
+export function notificationText(
+  item: Notification,
+  timeZone: string = DEFAULT_TIME_ZONE,
+): string {
+  if (item.inspection) {
+    return inspectionText(item.inspection, item.actor !== null, timeZone);
+  }
   if (item.event === "mention") {
     const title = item.taskTitle ?? item.pageTitle;
     return item.actor
@@ -75,6 +131,7 @@ export function notificationText(item: Notification): string {
 export function notificationTarget(item: Notification): string {
   const { workspaceId, projectId, teamspaceId, personalId, taskId, pageId } =
     item;
+  if (item.inspection) return HOME_PATH;
   if (pageId) {
     const place = projectId
       ? ({ kind: "project", id: projectId } as const)

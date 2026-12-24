@@ -14,6 +14,7 @@ export const CHOICES: Record<RoleLevel, [Permission, string][]> = {
     ["teamspaces.create", "Teamspaces anlegen"],
     ["bases.create", "Bases anlegen"],
     ["personal.use", "Persönlichen Bereich nutzen"],
+    ["personal.inspect", "Persönliche Bereiche einsehen"],
   ],
   place: [
     ["project.view", "Ansehen"],

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import {
   DEADLINE_KINDS,
+  INSPECTION_EVENTS,
   MAX_PUSH_DEVICES,
   MAX_UNREAD_COUNT,
   NOTIFICATION_DAYS,
@@ -22,13 +23,14 @@ const nextCursor = z.string().nullable().meta({
 
 const historyOnly =
   "null unless the account may see the history there, because only then it may know who acted when. For a mention in a comment, and for a task whose last event is a comment, it is always told.";
+const toldEvent = z.enum([...NOTIFICATION_EVENTS, ...INSPECTION_EVENTS]);
 const notificationShape = {
   id: z.uuid(),
-  event: z.enum(NOTIFICATION_EVENTS).meta({
+  event: toldEvent.meta({
     description:
-      "The last thing that happened. mention: a comment, the description of a task or a page mentions this account. assignment: the task was assigned to it. comment: somebody commented on the task. status: the status of the task changed. new_task: a task was added to the project. page_change: title, type or content of the page changed. deadline_near: a deadline is tomorrow or in an hour. deadline_overdue: a deadline has passed. automation: a rule of a project of the task tells this account.",
+      "The last thing that happened. mention: a comment, the description of a task or a page mentions this account. assignment: the task was assigned to it. comment: somebody commented on the task. status: the status of the task changed. new_task: a task was added to the project. page_change: title, type or content of the page changed. deadline_near: a deadline is tomorrow or in an hour. deadline_overdue: a deadline has passed. automation: a rule of a project of the task tells this account. inspection and inspection_rule: somebody looks into a personal area, or the rules for that change. Only for a signed-in person, never for a token.",
   }),
-  events: z.array(z.enum(NOTIFICATION_EVENTS)).meta({
+  events: z.array(toldEvent).meta({
     description: "Everything that happened, each kind once.",
   }),
   count: z.int().meta({ description: "How often something happened." }),

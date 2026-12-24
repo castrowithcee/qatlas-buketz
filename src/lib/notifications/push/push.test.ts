@@ -48,6 +48,7 @@ const item: Notification = {
   commentId: null,
   blockId: null,
   deadlines: null,
+  inspection: null,
   createdOn: "2090-05-09",
   createdAt: null,
   readAt: null,

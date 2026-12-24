@@ -41,6 +41,8 @@ export function pushMessage(item: Notification): PushMessage {
       taskTitle: clipped(item.taskTitle),
       pageTitle: clipped(item.pageTitle),
       projectName: clipped(item.projectName),
+      // A reason is told in the app and by mail, not on a locked screen.
+      inspection: item.inspection && { ...item.inspection, reason: null },
       deadlines:
         item.deadlines?.map((entry) => ({
           ...entry,

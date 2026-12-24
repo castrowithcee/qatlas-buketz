@@ -1,0 +1,95 @@
+import { describe, expect, it } from "vitest";
+import type { NotifiedInspection, Notification } from "./index";
+import { pushMessage } from "./push/message";
+import { notificationText } from "./text";
+
+const item = (
+  inspection: Partial<NotifiedInspection>,
+  actor: string | null = "Olga",
+): Notification => ({
+  id: "n",
+  event: "inspection",
+  events: ["inspection"],
+  count: 1,
+  actor: actor
+    ? { type: "account", tokenName: null, account: { id: "o", name: actor } }
+    : null,
+  workspaceId: "w",
+  projectId: null,
+  projectName: null,
+  teamspaceId: null,
+  personalId: null,
+  taskId: null,
+  taskTitle: null,
+  pageId: null,
+  pageTitle: null,
+  commentId: null,
+  blockId: null,
+  deadlines: null,
+  inspection: {
+    kind: "opened",
+    memberName: null,
+    own: false,
+    reason: "Vertretung",
+    openedAt: "2026-07-01T10:00:00Z",
+    endsAt: null,
+    closedAt: null,
+    rule: null,
+    value: null,
+    appliesAt: null,
+    ...inspection,
+  },
+  createdOn: "2026-07-01",
+  createdAt: "2026-07-01T10:00:00Z",
+  readAt: null,
+});
+const text = (...of: Parameters<typeof item>) => notificationText(item(...of));
+
+describe("a notification about an inspection", () => {
+  it("tells the member why and for how long", () => {
+    expect(text({})).toBe(
+      "hat Zugriff auf deinen persönlichen Bereich, seit 01.07.2026, bis auf Widerruf. Begründung: „Vertretung“",
+    );
+    expect(
+      text({
+        endsAt: "2026-08-01T10:00:00Z",
+        closedAt: "2026-07-03T10:00:00Z",
+      }),
+    ).toBe(
+      "hatte Zugriff auf deinen persönlichen Bereich, vom 01.07.2026 bis zum 03.07.2026. Begründung: „Vertretung“",
+    );
+  });
+
+  it("tells the others what they have to do or to know", () => {
+    const memberName = "Mia";
+    expect(text({ kind: "requested", memberName })).toMatch(
+      /^bittet um Zustimmung .+ von Mia, bis auf Widerruf\. Begründung/,
+    );
+    expect(text({ kind: "approved", memberName, own: true })).toBe(
+      "stimmt dem Zugriff auf den persönlichen Bereich von Mia zu",
+    );
+    expect(text({ kind: "declined", memberName, own: true })).toBe(
+      "lehnt den Zugriff auf den persönlichen Bereich von Mia ab",
+    );
+    expect(text({ memberName, own: true }, null)).toMatch(
+      /^Dein Zugriff .+ läuft noch/,
+    );
+  });
+
+  it("tells of a looser rule, with and without who changed it", () => {
+    const rule = {
+      kind: "rule_loosened",
+      rule: "keep_months",
+      value: "12",
+      appliesAt: "2026-07-08T10:00:00Z",
+    } as const;
+    const change =
+      "Ab 08.07.2026: Das Protokoll der Zugriffe auf persönliche Bereiche bleibt nur noch 12 Monate erhalten";
+    expect(text(rule, null)).toBe(change);
+    expect(text(rule)).toBe(`lockert eine Regel des Workspace. ${change}`);
+  });
+
+  it("keeps the reason off a locked screen", () => {
+    expect(pushMessage(item({})).body).not.toContain("Vertretung");
+  });
+});

@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
 import type { ChildProcess } from "node:child_process";
 import type { Actor } from "@/lib/auth/actor";
@@ -96,11 +97,12 @@ class Session {
   }
 }
 
-export async function withActingAccount<T>(
-  actor: Actor,
+const shared = new AsyncLocalStorage<Session>();
+
+export async function withTransaction<T>(
   fn: (client: Session) => Promise<T>,
+  statements: ReturnType<typeof actingStatements> = [],
 ): Promise<T> {
-  const statements = actingStatements(actor);
   const session = new Session();
   try {
     await session.run("BEGIN;");
@@ -120,6 +122,20 @@ export async function withActingAccount<T>(
   }
 }
 
+export async function withActingAccount<T>(
+  actor: Actor,
+  fn: (client: Session) => Promise<T>,
+): Promise<T> {
+  const session = shared.getStore();
+  return session ? fn(session) : withTransaction(fn, actingStatements(actor));
+}
+
+export const withSharedTransaction = <T>(
+  actor: Actor,
+  fn: (client: Session) => Promise<T>,
+): Promise<T> =>
+  withActingAccount(actor, (session) => shared.run(session, () => fn(session)));
+
 /** Without an account and in a transaction of its own. */
 export async function query(text: string, values?: unknown[]) {
   const session = new Session();
@@ -132,5 +148,5 @@ export async function query(text: string, values?: unknown[]) {
 
 export const queryInTime = query;
 
-/** There are no shared transactions here, so the end is now. */
+/** Now, also in a shared transaction. */
 export const runAtEnd = (_client: unknown, work: () => Promise<void>) => work();

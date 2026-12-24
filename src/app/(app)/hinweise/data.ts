@@ -85,7 +85,7 @@ export const toItem = (
   return {
     id: item.id,
     actor: item.actor,
-    text: notificationText(item),
+    text: notificationText(item, timeZone),
     page: item.pageId
       ? { id: item.pageId, symbol: symbolOf(item.pageId) }
       : null,

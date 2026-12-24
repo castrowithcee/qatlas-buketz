@@ -8,11 +8,13 @@ import {
   utcDate,
   type EntryActor,
 } from "@/lib/tasks/sql";
+import type { InspectionEventKind } from "@/lib/inspection/log";
+import type { InspectionRule } from "@/lib/inspection/rules";
 import {
   MAX_UNREAD_COUNT,
   NOTIFICATION_DAYS,
   type DeadlineKind,
-  type NotificationEvent,
+  type ToldEvent,
 } from "./rules";
 
 export * from "./deadlines";
@@ -38,9 +40,9 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export type Notification = {
   id: string;
   /** The last thing that happened. */
-  event: NotificationEvent;
+  event: ToldEvent;
   /** Everything that happened, each kind once in the order of the first time. */
-  events: NotificationEvent[];
+  events: ToldEvent[];
   /** How often something happened. */
   count: number;
   /** Of the last event. Null when the actor may not know who acted, see KNOWS. */
@@ -67,12 +69,28 @@ export type Notification = {
    * alone. With a single one it is also in taskId.
    */
   deadlines: { taskId: string; title: string; kind: DeadlineKind }[] | null;
+  /** Only of an inspection of a personal area or of the rules for it. */
+  inspection: NotifiedInspection | null;
   /** The day of the last event in UTC. */
   createdOn: string;
   /** Its time, null like the actor. */
   createdAt: string | null;
   /** Null while it is unread. */
   readAt: string | null;
+};
+export type NotifiedInspection = {
+  kind: InspectionEventKind;
+  /** Null when it is about the area of the account itself. */
+  memberName: string | null;
+  /** Whether the account itself is the one who looks into the area. */
+  own: boolean;
+  reason: string | null;
+  openedAt: string | null;
+  endsAt: string | null;
+  closedAt: string | null;
+  rule: InspectionRule | null;
+  value: string | null;
+  appliesAt: string | null;
 };
 /** The place of a notification in the list, newest first. */
 export type NotificationPosition = { at: string; id: string };
@@ -112,6 +130,7 @@ export function listNotifications(
               CASE WHEN d.tasks IS NULL OR n.event = ANY (d.events) THEN n.event ELSE d.events[1] END AS event,
               COALESCE(d.events, n.events) AS events, COALESCE(d.tasks, n.count) AS count,
               CASE WHEN n.comment_id IS NOT NULL THEN ${entryActor("c")}
+                   WHEN n.inspection_event_id IS NOT NULL AND n.actor_id IS NULL THEN NULL
                    WHEN n.knows THEN ${entryActor("n", "actor_id")} END AS actor,
               COALESCE(n.workspace_id, t.workspace_id, p.workspace_id, g.workspace_id) AS "workspaceId",
               g.id AS "projectId", g.name AS "projectName",
@@ -119,6 +138,13 @@ export function listNotifications(
               CASE WHEN pl.kind = 'personal' THEN pl.id END AS "personalId",
               t.id AS "taskId", t.title AS "taskTitle", d.deadlines, n.page_id AS "pageId", p.title AS "pageTitle",
               n.comment_id AS "commentId", n.block_id AS "blockId", ${utcDate("n.created_at")} AS "createdOn",
+              CASE WHEN ie.id IS NOT NULL THEN json_build_object('kind', ie.kind,
+                'memberName', CASE WHEN i.member_id <> n.account_id THEN
+                  (SELECT u.name FROM auth_user u WHERE u.id = i.member_id) END,
+                'own', COALESCE(i.account_id = n.account_id, false), 'reason', i.reason,
+                'openedAt', ${instant("i.opened_at")}, 'endsAt', ${instant("i.ends_at")},
+                'closedAt', ${instant("i.closed_at")}, 'rule', ie.rule, 'value', ie.new_value,
+                'appliesAt', ${instant("ie.applies_at")}) END AS inspection,
               CASE WHEN n.knows THEN ${instant("n.created_at")} END AS "createdAt",
               ${instant("n.read_at")} AS "readAt", ${micros("n.shown_at")}::text AS at
          FROM (SELECT * FROM (
@@ -140,6 +166,8 @@ export function listNotifications(
            HAVING count(*) > 0) d ON n.workspace_id IS NOT NULL
          LEFT JOIN task t ON t.id = COALESCE(n.task_id, CASE WHEN d.tasks = 1 THEN d.first_task END)
          LEFT JOIN task_comment c ON c.id = n.comment_id
+         LEFT JOIN inspection_event ie ON ie.id = n.inspection_event_id
+         LEFT JOIN inspection i ON i.id = ie.inspection_id
          LEFT JOIN page p ON p.id = n.page_id
          LEFT JOIN place pl ON pl.id = p.place_id
          LEFT JOIN project g ON g.id = COALESCE(n.project_id, p.place_id,
