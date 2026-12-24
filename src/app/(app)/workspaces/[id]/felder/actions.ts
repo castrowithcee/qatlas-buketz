@@ -1,17 +1,17 @@
 "use server";
 
 import { refresh } from "next/cache";
+import type { Outcome } from "@/app/_ui/entry-table";
 import {
   actor,
-  answer,
+  changeFieldEntry,
   changeFieldFromForm,
-  changeOptionFromForm,
+  changeOptionEntry,
   choice,
   convertFieldFromForm,
-  createOptionFromForm,
+  createOptionEntry,
   field,
   message,
-  textField,
 } from "@/app/_ui/field-actions";
 import type { FieldFormState } from "@/app/_ui/field-admin";
 import type { ConversionState } from "@/app/_ui/field-conversion";
@@ -20,29 +20,21 @@ import { createField, FIELD_TYPES } from "@/lib/fields";
 const FORBIDDEN =
   "Dafür fehlt dir die Berechtigung. Wende dich an einen Admin des Workspace.";
 
-export async function createFieldAction(
-  previous: FieldFormState,
-  form: FormData,
-): Promise<FieldFormState> {
-  const entered = {
-    name: field(form, "name"),
-    description: textField(form, "description"),
-    type: choice(form, "type", FIELD_TYPES),
-  };
+export async function createFieldAction(form: FormData): Outcome {
   const result = await createField(await actor(), field(form, "workspaceId"), {
-    ...entered,
+    name: field(form, "name"),
+    type: choice(form, "type", FIELD_TYPES),
     projectId: null,
   });
   if (result.status !== "created") {
-    return answer(
-      previous,
-      "error",
-      message(result.status, FORBIDDEN),
-      entered,
-    );
+    return { message: message(result.status, FORBIDDEN) };
   }
   refresh();
-  return answer(previous, "info", `„${result.field.name}“ angelegt.`);
+}
+
+/** Renames, archives or brings back from the row. */
+export async function changeEntryAction(form: FormData): Outcome {
+  return changeFieldEntry(form, FORBIDDEN);
 }
 
 export async function changeFieldAction(
@@ -52,18 +44,12 @@ export async function changeFieldAction(
   return changeFieldFromForm(previous, form, FORBIDDEN);
 }
 
-export async function createOptionAction(
-  previous: FieldFormState,
-  form: FormData,
-): Promise<FieldFormState> {
-  return createOptionFromForm(previous, form, FORBIDDEN);
+export async function createOptionAction(form: FormData): Outcome {
+  return createOptionEntry(form, FORBIDDEN);
 }
 
-export async function changeOptionAction(
-  previous: FieldFormState,
-  form: FormData,
-): Promise<FieldFormState> {
-  return changeOptionFromForm(previous, form, FORBIDDEN);
+export async function changeOptionAction(form: FormData): Outcome {
+  return changeOptionEntry(form, FORBIDDEN);
 }
 
 export async function convertFieldAction(

@@ -42,15 +42,18 @@ export function QuickAdd({
   onOpenTask?: () => void;
 }) {
   const [state, action, pending] = useActionState(add, null);
-  const values =
-    state?.values ??
-    Object.fromEntries(
-      Object.entries(presets).map(([name, one]) => [name, [one]]),
-    );
+  const preset = Object.fromEntries(
+    Object.entries(presets).map(([name, one]) => [name, [one]]),
+  );
+  // The next one starts like the first.
+  const values = state?.taskId
+    ? { ...preset, ...state.values }
+    : (state?.values ?? preset);
   const value = (name: string) => values[name]?.[0] ?? "";
   const asked = [
     "section",
     "priority",
+    "deadline.date",
     ...(options.assignees.length > 0 ? ["assignee"] : []),
     ...options.required.map(({ name }) => name),
   ];
@@ -100,7 +103,11 @@ export function QuickAdd({
             required
           />
         ))}
-        <details open={state?.tone === "error" || undefined}>
+        <details
+          open={
+            state?.tone === "error" || "deadline.date" in presets || undefined
+          }
+        >
           <summary className="min-h-target flex cursor-pointer items-center text-sm underline">
             Weitere Angaben
           </summary>

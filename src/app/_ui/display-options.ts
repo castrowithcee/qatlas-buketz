@@ -99,6 +99,7 @@ const PRESENTATION_VALUES: Record<Presentation, string> = {
   list: "liste",
   board: "kanban",
   table: "tabelle",
+  calendar: "kalender",
 };
 const OPTION_KEYS = [
   "felder",
