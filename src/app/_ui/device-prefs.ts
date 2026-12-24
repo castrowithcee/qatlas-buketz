@@ -17,6 +17,9 @@ export const SIDEBAR_CLOSED_COOKIES = {
 /** Whether the page tree beside a page is folded. */
 export const PAGE_TREE_CLOSED_COOKIE = "buketz-page-tree-closed";
 
+/** Whether the outline of a page is a column beside it. */
+export const OUTLINE_PINNED_COOKIE = "buketz-outline-pinned";
+
 /** Widths of the sidebar in pixels at the default text size; larger text widens it. */
 export const SIDEBAR_WIDTH = { min: 208, initial: 264, max: 480 } as const;
 

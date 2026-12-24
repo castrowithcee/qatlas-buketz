@@ -223,6 +223,15 @@ body {
       line-height: 1.4;
       scroll-margin-top: 1rem;
     }
+    /* Below the bar of the editor, and on a phone below the button of the outline. */
+    &.ProseMirror :where(h3, h4, h5, h6) {
+      scroll-margin-top: 4rem;
+    }
+    @media (max-width: 47.99rem) {
+      & :where(h3, h4, h5, h6) {
+        scroll-margin-top: 4rem;
+      }
+    }
     /* What a notification about a mention leads to. */
     & :is(p, tr)[id] {
       scroll-margin-top: 4rem;
