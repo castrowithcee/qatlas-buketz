@@ -300,7 +300,7 @@ describe("spelling", () => {
   it("does not let a title break out, and has one for unknown objects", () => {
     const mention: Inline = { type: "mention", attrs: { account: "a-1" } };
     expect(write([paragraph(mention)])).toBe(
-      ':mention[nicht verfügbar]{account="a-1"}',
+      ':mention[Keine Berechtigung]{account="a-1"}',
     );
     const markdown = write(
       [paragraph(mention, "x")],
@@ -718,5 +718,17 @@ describe("pages at a limit", () => {
     expect(markdown).toBe(`:ref[${"a".repeat(499)}…]{page="p"}`);
     const unknown = { type: "poll", content: [text("a_b".repeat(100_000))] };
     expect(write([unknown]).length).toBeLessThan(600);
+  });
+});
+
+describe("the text for a target without a title", () => {
+  it("says whether it is deleted, and older text reads the same", () => {
+    const mention: Inline = { type: "mention", attrs: { account: "a-1" } };
+    expect(write([paragraph(mention)], () => null)).toBe(
+      ':mention[Gelöscht]{account="a-1"}',
+    );
+    expect(blocks(':mention[nicht verfügbar]{account="a-1"}')).toEqual([
+      paragraph(mention),
+    ]);
   });
 });

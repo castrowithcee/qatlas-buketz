@@ -570,8 +570,8 @@ describe("pages from before there were blocks", () => {
       expect(asReader.text).not.toContain(secret);
     }
     // The task in the trash and the person who does not see the page.
-    expect(asAnna.text.match(/nicht verfügbar/g)).toHaveLength(2);
-    expect(asReader.text.match(/nicht verfügbar/g)).toHaveLength(7);
+    expect(asAnna.text.match(/Keine Berechtigung/g)).toHaveLength(2);
+    expect(asReader.text.match(/Keine Berechtigung/g)).toHaveLength(7);
     const html = await get(`${contentUrl(legacy.mixed)}?format=html`, "reader");
     const markup = await html.text();
     for (const text of [asAnna.text, asReader.text, markup]) {

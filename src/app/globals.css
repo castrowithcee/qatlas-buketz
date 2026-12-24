@@ -486,6 +486,16 @@ body {
 
   /* Also for Markdown that is shown without the rest of these styles. */
   :is(.page-content, [data-markdown]) {
+    /* A reference in the text. */
+    & :is([data-kind="page"], [data-kind="task"], [data-kind="project"]) {
+      background: var(--active);
+      border-radius: var(--radius-control);
+      padding-inline: 0.25rem;
+    }
+    & [data-status] {
+      color: var(--muted);
+      font-size: 0.8125em;
+    }
     & [data-align="left"] {
       text-align: left;
     }

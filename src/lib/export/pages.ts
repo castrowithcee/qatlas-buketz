@@ -7,7 +7,7 @@ import {
   type PageCursor,
   type PagePlace,
 } from "@/lib/pages";
-import { hasProjectPermission } from "@/lib/permissions";
+import { hasPlacePermission, hasProjectPermission } from "@/lib/permissions";
 import { getProject } from "@/lib/projects";
 import { getTeamspace } from "@/lib/teamspaces";
 import { pageFile, projectFile } from "./frontmatter";
@@ -92,6 +92,40 @@ async function* allPages(actor: Actor, place: PagePlace) {
   }
 }
 
+async function* pageFiles(
+  actor: Actor,
+  place: PagePlace,
+  types: Map<string, string>,
+  unique: ReturnType<typeof uniqueNames>,
+) {
+  for await (const page of allPages(actor, place)) {
+    const data = await markdownOf(actor, page, types);
+    if (data) {
+      yield { name: unique(safeBaseName(page.title, "Seite"), ".md"), data };
+    }
+  }
+}
+
+/** The pages of a teamspace as a ZIP of Markdown files; null without project.view. */
+export async function exportTeamspacePages(
+  actor: Actor,
+  teamspaceId: string,
+): Promise<Download | null> {
+  const teamspace = await getTeamspace(actor, teamspaceId);
+  if (
+    !teamspace ||
+    !(await hasPlacePermission("teamspace", actor, teamspaceId, "project.view"))
+  ) {
+    return null;
+  }
+  const types = await names(actor, teamspace.workspaceId, "page-types");
+  const place = { kind: "teamspace", id: teamspaceId } as const;
+  return {
+    fileName: `${safeBaseName(teamspace.name, "Teamspace")}.zip`,
+    chunks: zip(pageFiles(actor, place, types, uniqueNames())),
+  };
+}
+
 /**
  * The pages of a project as a ZIP of Markdown files, with Projekt.md for the project itself; null
  * without project.view.
@@ -119,18 +153,8 @@ export async function exportProjectPages(
   async function* files() {
     const unique = uniqueNames();
     yield { name: unique("Projekt", ".md"), data: about };
-    for await (const page of allPages(actor, {
-      kind: "project",
-      id: projectId,
-    })) {
-      const data = await markdownOf(actor, page, types);
-      if (data) {
-        yield {
-          name: unique(safeBaseName(page.title, "Seite"), ".md"),
-          data,
-        };
-      }
-    }
+    const place = { kind: "project", id: projectId } as const;
+    yield* pageFiles(actor, place, types, unique);
   }
   return {
     fileName: `${safeBaseName(project.name, "Projekt")}-Dokumentation.zip`,

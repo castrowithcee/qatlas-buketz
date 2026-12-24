@@ -26,6 +26,7 @@ const project = {
   hidden: randomUUID(),
   foreign: randomUUID(),
 };
+const teamspace = randomUUID();
 const field = { note: randomUUID(), effort: randomUUID() };
 const userList = names.map((n) => `'${ids[n]}'`).join(",");
 
@@ -94,6 +95,10 @@ INSERT INTO app.project_member (project_id, workspace_id, user_id, role_id) VALU
     projectMember(project.source, ws.own, "reader", "project_viewer"),
     projectMember(project.foreign, ws.other, "outsider", "project_editor"),
   ].join(",")};
+INSERT INTO app.teamspace (id, workspace_id, name) VALUES ('${teamspace}', '${ws.own}', 'Handbuch');
+INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id) VALUES
+  ('${teamspace}', '${ws.own}', 'teamspace', '${ids.editor}', ${role("project_editor")}),
+  ('${teamspace}', '${ws.own}', 'teamspace', '${ids.reader}', ${role("project_viewer")});
 INSERT INTO app.api_token (id, user_id, name, token_hash, prefix) VALUES
   ${names.map((n) => `('${tokens[n].id}', '${ids[n]}', 'export ${run}', '${tokens[n].hash}', '${tokens[n].displayPrefix}')`).join(",")};
 INSERT INTO app.field_definition (id, workspace_id, name, type) VALUES
@@ -169,6 +174,53 @@ function read(file: Buffer) {
     Object.fromEntries(header.map((name, i) => [name, fields[i]!])),
   );
 }
+
+function unzip(zip: Buffer) {
+  const files = new Map<string, string>();
+  for (let at = 0; zip.readUInt32LE(at) === 0x04034b50;) {
+    const size = zip.readUInt32LE(at + 18);
+    const name = zip.readUInt16LE(at + 26);
+    const start = at + 30 + name;
+    files.set(
+      zip.toString("utf8", at + 30, start),
+      inflateRawSync(zip.subarray(start, start + size)).toString(),
+    );
+    at = start + size;
+  }
+  return files;
+}
+
+describe("the export of a teamspace", () => {
+  it("holds its pages, for both members and nobody else", async () => {
+    const pages = `/teamspaces/${teamspace}/export/pages`;
+    await ok(
+      await send("POST", `/teamspaces/${teamspace}/pages`, "editor", {
+        title: "Ablauf",
+        type: psql(
+          "postgres",
+          `SELECT id FROM app.page_type WHERE workspace_id = '${ws.own}' LIMIT 1`,
+        ),
+        content: "Schritt eins",
+      }),
+      201,
+    );
+    for (const who of ["editor", "reader"] as const) {
+      const files = unzip(await download(pages, who));
+      expect([...files.keys()]).toEqual(["Ablauf.md"]);
+      expect(files.get("Ablauf.md")).toContain("Schritt eins");
+    }
+    for (const who of ["member", "outsider"] as const) {
+      expect((await send("GET", pages, who)).status).toBe(404);
+    }
+    // A project is no teamspace, nor the other way round.
+    for (const url of [
+      `/teamspaces/${project.source}/export/pages`,
+      `/projects/${teamspace}/export/pages`,
+    ]) {
+      expect((await send("GET", url)).status).toBe(404);
+    }
+  });
+});
 
 describe("the export of a project", () => {
   it("is for those who read it", async () => {
@@ -262,17 +314,7 @@ describe("the export of a project", () => {
       `/projects/${project.source}/export/pages`,
       "reader",
     );
-    const files = new Map<string, string>();
-    for (let at = 0; zip.readUInt32LE(at) === 0x04034b50;) {
-      const size = zip.readUInt32LE(at + 18);
-      const name = zip.readUInt16LE(at + 26);
-      const start = at + 30 + name;
-      files.set(
-        zip.toString("utf8", at + 30, start),
-        inflateRawSync(zip.subarray(start, start + size)).toString(),
-      );
-      at = start + size;
-    }
+    const files = unzip(zip);
     expect([...files.keys()]).toEqual([
       "Projekt.md",
       "Plan-A.md",

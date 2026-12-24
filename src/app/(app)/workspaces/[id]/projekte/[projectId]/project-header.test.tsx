@@ -52,8 +52,9 @@ describe("the header of a project", () => {
     expect(items()).toEqual([
       "Umbenennen",
       "Personen einladen",
-      "Link kopieren",
       "Einstellungen",
+      "Exportieren",
+      "Link kopieren",
       "Archivieren",
     ]);
     expect(screen.getByRole("link", { name: "Aufgabe" })).toBeTruthy();
@@ -62,7 +63,7 @@ describe("the header of a project", () => {
 
   it("offers a reader no change and marks an archived project", () => {
     header(false, true, false);
-    expect(items()).toEqual(["Link kopieren", "Einstellungen"]);
+    expect(items()).toEqual(["Personen", "Exportieren", "Link kopieren"]);
     expect(screen.queryByRole("link", { name: "Aufgabe" })).toBeNull();
     expect(screen.getByText("Archiviert")).toBeTruthy();
   });
@@ -72,6 +73,11 @@ describe("the header of a project", () => {
     header(false, false, true);
     expect(screen.getByRole("heading", { name: "Dach" })).toBeTruthy();
     expect(screen.getByRole("link", { name: "Seite" })).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "Aufgabe" })).toBeNull();
+    cleanup();
+
+    shown.segments = ["einstellungen", "personen"];
+    header(true, false, true);
     expect(screen.queryByRole("link", { name: "Aufgabe" })).toBeNull();
     cleanup();
 

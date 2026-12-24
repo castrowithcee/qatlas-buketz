@@ -273,7 +273,7 @@ describe("comparing two versions", () => {
     ]);
     expect(told).toEqual([[id("a"), "changed", "text"]]);
     expect(changed[0]!.before).toContain("Angebot");
-    expect(changed[0]!.after).toContain("nicht verfügbar");
+    expect(changed[0]!.after).toContain("Keine Berechtigung");
     expect(JSON.stringify(changed)).not.toContain("t-2");
   });
 

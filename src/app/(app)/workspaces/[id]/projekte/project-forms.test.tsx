@@ -1,0 +1,68 @@
+// @vitest-environment happy-dom
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { createProjectAction } from "./actions";
+import { CreateProjectForm } from "./project-forms";
+
+vi.mock("./actions", () => ({ createProjectAction: vi.fn() }));
+afterEach(cleanup);
+
+const input = (label: string) =>
+  screen.getByLabelText<HTMLInputElement | HTMLSelectElement>(label);
+const send = () => act(async () => fireEvent.submit(input("Name").form!));
+const choice = {
+  groups: [
+    {
+      id: "g",
+      name: "Team",
+      description: "",
+      memberCount: 3,
+      externalCount: 1,
+    },
+  ],
+  roles: [
+    { id: "viewer", name: "Leser" },
+    { id: "editor", name: "Bearbeiter" },
+  ],
+};
+
+describe("a new project", () => {
+  it("names who gets access and keeps name, group and role after a refusal", async () => {
+    vi.mocked(createProjectAction).mockResolvedValue({
+      tone: "error",
+      message: "Abgelehnt.",
+      entered: "Neu",
+      enteredGroup: "g",
+      enteredRole: "editor",
+    });
+    render(<CreateProjectForm workspaceId="w" choice={choice} />);
+    const group = input(
+      "Verantwortliche Gruppe (optional)",
+    ) as HTMLSelectElement;
+    expect(group.options[1]!.textContent).toBe(
+      "Team: 3 Mitglieder, davon 1 extern",
+    );
+    const role = input("Rolle der Gruppe im Projekt");
+    expect(role.value).toBe("viewer");
+    fireEvent.change(input("Name"), { target: { value: "Neu" } });
+    fireEvent.change(group, { target: { value: "g" } });
+    fireEvent.change(role, { target: { value: "editor" } });
+    await send();
+    expect(input("Name").value).toBe("Neu");
+    expect(group.value).toBe("g");
+    expect(role.value).toBe("editor");
+  });
+
+  it("offers no choice without a group of one's own", () => {
+    render(
+      <CreateProjectForm workspaceId="w" choice={{ ...choice, groups: [] }} />,
+    );
+    expect(screen.queryByRole("combobox")).toBeNull();
+  });
+});
