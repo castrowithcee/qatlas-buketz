@@ -49,6 +49,11 @@ const LIMITED_ROUTES: LimitedRoute[] = [
     by: "apiRoute",
   },
   {
+    pattern: /^\/s\//,
+    limit: "requests per address, apart from those of the app",
+    by: "proxy",
+  },
+  {
     // Pages, Server Actions, which are sent to the path of a page, and all other route handlers.
     pattern: /^\//,
     limit: "appRequests per account, without a session requests per address",

@@ -52,3 +52,48 @@ export function LosingReaders({
     </>
   );
 }
+
+type Reader = Pick<NewReader, "id" | "name" | "roleName" | "external">;
+
+export function ReaderList({
+  intro,
+  label,
+  readers,
+}: {
+  intro: string;
+  label: string;
+  readers: Reader[];
+}) {
+  return (
+    <>
+      <p>{intro}</p>
+      <ul aria-label={label} className="list-disc pl-5 wrap-anywhere">
+        {readers.map((reader) => (
+          <li key={reader.id}>
+            {reader.name} ({reader.roleName})
+            {reader.external && <strong> Extern</strong>}
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
+/** Who sees the history and earlier versions of what goes to another place for the first time. */
+export function HistoryReaders({ readers }: { readers: Reader[] }) {
+  if (readers.length === 0) {
+    return (
+      <p>
+        Frühere Versionen und Verlauf ziehen mit. Niemand sieht sie dadurch
+        erstmals.
+      </p>
+    );
+  }
+  return (
+    <ReaderList
+      intro="Frühere Versionen und Verlauf ziehen mit. Diese Personen sehen sie dadurch erstmals:"
+      label="Sehen frühere Versionen erstmals"
+      readers={readers}
+    />
+  );
+}

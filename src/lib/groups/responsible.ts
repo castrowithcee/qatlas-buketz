@@ -52,10 +52,21 @@ export type NewResponsibleGroupRefusal =
 export async function lockNewResponsibleGroup(
   client: PoolClient,
   workspaceId: string,
+  group: NewResponsibleGroup,
+): Promise<NewResponsibleGroupRefusal | null> {
+  if (UUID.test(group.id)) {
+    await client.query("SELECT app.lock_group_accounts($1)", [group.id]);
+  }
+  return checkNewResponsibleGroup(client, workspaceId, group);
+}
+
+/** The same without the locks: for a preview, and for a place that is there already. */
+export async function checkNewResponsibleGroup(
+  client: PoolClient,
+  workspaceId: string,
   { id, roleId }: NewResponsibleGroup,
 ): Promise<NewResponsibleGroupRefusal | null> {
   if (!UUID.test(id)) return "unknown_group";
-  await client.query("SELECT app.lock_group_accounts($1)", [id]);
   const group = await client.query(
     "SELECT 1 FROM app.own_groups($1) WHERE id = $2",
     [workspaceId, id],

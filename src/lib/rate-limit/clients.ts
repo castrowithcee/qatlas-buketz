@@ -95,5 +95,15 @@ export async function countAddress(headers: Headers): Promise<Refusal | null> {
   return count(async () => addressLimit(headers));
 }
 
+/**
+ * For what is public to everybody with the link, whoever asks. Apart from countAddress, so that many
+ * readers behind one address leave it its way to the sign-in.
+ */
+export const countPublicRequest = (headers: Headers) =>
+  count(async () => {
+    const { key, capacity } = addressLimit(headers);
+    return { key: `public:${key}`, capacity };
+  });
+
 export const countSessionCheck = (headers: Headers) =>
   count(async () => sessionOrAddressLimit(headers));
