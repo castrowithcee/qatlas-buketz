@@ -5,6 +5,7 @@ import { useState, type ComponentProps } from "react";
 import { newTaskPath } from "@/lib/auth/routes";
 import { buttonClass } from "@/app/_ui/button";
 import { Icon } from "@/app/_ui/icons";
+import { isItemOver } from "@/app/_ui/item-view";
 import { Sheet } from "@/app/_ui/sheet";
 import { useNewTaskOpener } from "./new-task-opener";
 import { QuickAdd } from "./quick-add";
@@ -27,7 +28,8 @@ export function NewTaskButton(
         onClick={(event) => {
           if (event.metaKey || event.ctrlKey || event.shiftKey) return;
           event.preventDefault();
-          if (openInView) openInView();
+          // A task as a whole page hides the view.
+          if (openInView && !isItemOver("whole")) openInView();
           else setOpen(true);
         }}
         className={buttonClass("primary", "compact")}

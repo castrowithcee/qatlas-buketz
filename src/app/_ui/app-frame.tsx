@@ -221,7 +221,7 @@ export function AppFrame({
       <div
         id={CONTENT_ID}
         tabIndex={-1}
-        className={`bg-bg md:border-line md:rounded-content min-w-0 flex-1 pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] md:my-2 md:mr-2 md:border ${collapsed ? "md:ml-2 md:pl-12" : "md:pl-0"}`}
+        className={`bg-bg md:border-line md:rounded-content min-w-0 flex-1 pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] md:my-2 md:mr-2 md:border ${collapsed ? "md:ml-2 md:pl-12 md:[--content-left:3rem]" : "md:pl-0"}`}
       >
         {frame && (
           <SettingsTabs frame={frame} pathname={pathname} back={back} />

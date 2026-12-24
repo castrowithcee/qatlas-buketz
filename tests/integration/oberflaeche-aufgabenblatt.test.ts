@@ -1,6 +1,12 @@
 import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { formOf, postForm, valueFormOf, type Entered } from "./forms";
+import {
+  callWithValues,
+  formOf,
+  postForm,
+  valueFormOf,
+  type Entered,
+} from "./forms";
 import { baseUrl, compose, psql, psqlSession } from "./stack";
 
 // The two ways to a task: the address as a whole page, and the route that the router intercepts
@@ -142,7 +148,7 @@ describe("the sheet of a task", () => {
     expect(html).toContain(title);
     expect(html).toContain(`Erledigt: ${title}`);
     expect(html).toMatch(
-      new RegExp(`<a[^>]*href="${projectPath}"[^>]*>Schließen</a>`),
+      new RegExp(`<a(?=[^>]*aria-label="Schließen")[^>]*href="${projectPath}"`),
     );
     expect(html).not.toContain("<dialog");
   });
@@ -179,6 +185,53 @@ describe("the sheet of a task", () => {
         path,
       ).toBe(true);
     }
+  });
+});
+
+describe("what an account opens its tasks as", () => {
+  const choose = (who: Name, openAs: unknown) =>
+    callWithValues("saveOpenAsAction", taskPath, cookies[who], [openAs]);
+  const kept = (who: Name) =>
+    psql(
+      "postgres",
+      `SELECT open_as FROM app.account_open_as WHERE account_id = '${ids[who]}'`,
+    );
+  /** What a page tells the browser, before anything else is asked for. */
+  const served = async (who: Name) =>
+    /initial\\?":\\?"(\w+)/.exec(
+      await (await get(projectPath, who)).text(),
+    )?.[1];
+
+  it("is beside the view at first, and what it chose from the next page on", async () => {
+    expect(await served("member")).toBe("side");
+    for (const openAs of ["popup", "whole"]) {
+      await choose("member", openAs);
+      expect(kept("member")).toBe(openAs);
+      expect(await served("member")).toBe(openAs);
+    }
+    expect(kept("second")).toBe("");
+    expect(await served("second")).toBe("side");
+  });
+
+  it("is only what there is", async () => {
+    await choose("member", "popup");
+    for (const openAs of ["", "Popup", "sheet", null, ["whole"]]) {
+      await choose("member", openAs);
+      expect(kept("member")).toBe("popup");
+    }
+  });
+
+  it("goes with the account", async () => {
+    await choose("second", "whole");
+    const out = psqlSession(
+      "postgres",
+      `BEGIN;
+UPDATE app.auth_user SET locked_at = now(), deleted_at = now() WHERE id = '${ids.second}';
+SELECT 'left: ' || count(*) FROM app.account_open_as WHERE account_id = '${ids.second}';
+ROLLBACK;`,
+    );
+    expect(out).toContain("left: 0");
+    expect(kept("second")).toBe("whole");
   });
 });
 
