@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { taskPath } from "@/lib/auth/routes";
 import {
+  changeBaseEntry,
   changeBaseField,
   createBase,
   createBaseEntry,
@@ -33,6 +35,7 @@ import {
   listTrashedPlaces,
   restorePlace,
 } from "@/lib/places/trash";
+import { listLinks } from "@/lib/links";
 import { listChanges } from "@/lib/sync";
 import {
   actor,
@@ -47,6 +50,7 @@ import {
   type Name,
 } from "./persoenlicher-bereich-daten";
 import { got, type Table } from "./bases-papierkorb-daten";
+import { baseUrl } from "./stack";
 
 // A base of the team that is linked with one in a personal area. Whoever sees the base of the team alone
 // learns that something is hidden, but not how much, not what formulas and lookups make of it, and nothing
@@ -89,6 +93,7 @@ let many = ""; // an order with several notes
 let one = ""; // with a single one
 let none = ""; // with none, but a note links to it
 const note: string[] = [];
+let leading = ""; // the note that links to it, and in its text to a task of the team
 let start = 0;
 
 /** All that the operations tell of the table of the team. */
@@ -126,6 +131,8 @@ async function seen(n: Name) {
     await previewBaseEntriesDeletion(...at, [many, one]),
     await listBaseTrash(who, orders.base, ALL),
     await listLinkingEntries(who, "task", team.task, ALL),
+    await listLinks(who, "task", team.task, ALL),
+    await listFormulasUsing(...at, amount, ALL),
     got(changes, "ok").items,
   ];
   return JSON.stringify(told, null, 1).replaceAll(
@@ -152,6 +159,7 @@ const trashedVersion = async (id: string) =>
   )!.version;
 
 beforeAll(async () => {
+  vi.stubEnv("PUBLIC_URL", new URL(baseUrl).origin);
   setUp();
   const { base } = got(
     await createBase(member, ws.own, { name: "Verkauf" }),
@@ -221,7 +229,13 @@ beforeAll(async () => {
     type: "link",
     link: { kind: "entry", tableId: orders.id, multiple: true },
   });
-  await addEntry(notes, { [notes.name]: "Ausgang", [out.id]: [none] });
+  leading = got(
+    await createBaseEntry(member, notes.base, notes.id, {
+      values: { [notes.name]: "Ausgang", [out.id]: [none] },
+      description: `Siehe [Aufgabe](${new URL(taskPath(ws.own, team.project, team.task), baseUrl)})`,
+    }),
+    "created",
+  ).entry.id;
   await addField(notes, {
     name: "Mengen",
     type: "lookup",
@@ -240,7 +254,10 @@ beforeAll(async () => {
     ),
   );
 }, 120_000);
-afterAll(tearDown);
+afterAll(() => {
+  tearDown();
+  vi.unstubAllEnvs();
+});
 
 describe("a link into a personal area", () => {
   it("needs the right to both bases", async () => {
@@ -397,19 +414,30 @@ describe("what the personal area does with the base of the team", () => {
 
 describe("the trash of the personal area", () => {
   it("of an entry changes nothing for anybody else", async () => {
-    const at = [member, notes.base, notes.id, note[0]!] as const;
-    await throughTrash(
-      async () =>
-        got(
-          await deleteBaseEntry(...at, (await getBaseEntry(...at))!.version),
-          "deleted",
-        ),
-      async () =>
-        got(
-          await restoreBaseEntry(...at, await trashedVersion(at[3])),
-          "restored",
-        ),
-    );
+    for (const id of [note[0]!, leading]) {
+      const at = [member, notes.base, notes.id, id] as const;
+      await throughTrash(
+        async () =>
+          got(
+            await deleteBaseEntry(...at, (await getBaseEntry(...at))!.version),
+            "deleted",
+          ),
+        async () =>
+          got(
+            await restoreBaseEntry(...at, await trashedVersion(at[3])),
+            "restored",
+          ),
+      );
+    }
+    const { hidden } = (await listLinks(
+      actor("owner"),
+      "task",
+      team.task,
+      ALL,
+    ))!;
+    expect(hidden).toBe(0);
+    const own = await listLinks(member, "task", team.task, ALL);
+    expect(own!.items).toMatchObject([{ kind: "base_entry", id: leading }]);
   }, 60_000);
 
   it("of a field and of a table neither", async () => {
@@ -475,6 +503,27 @@ describe("the trash of the personal area", () => {
         );
       },
     );
+  }, 60_000);
+});
+
+describe("a link that is set in the personal area", () => {
+  it("tells the others neither how often nor by whom", async () => {
+    const before = await Promise.all(others.map(seen));
+    for (const id of [note[2]!, leading]) {
+      const at = [member, notes.base, notes.id, id] as const;
+      const { version } = (await getBaseEntry(...at))!;
+      const links = (await getBaseEntry(...at))!.links?.[back]?.targets ?? [];
+      got(
+        await changeBaseEntry(...at, {
+          version,
+          values: { [back]: [...links.map(({ id }) => id), many] },
+        }),
+        "changed",
+      );
+    }
+    expect(await Promise.all(others.map(seen))).toEqual(before);
+    const entry = await getBaseEntry(member, orders.base, orders.id, many);
+    expect(entry!.values[both]).toHaveLength(4);
   }, 60_000);
 });
 
