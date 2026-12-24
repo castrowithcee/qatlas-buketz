@@ -7,6 +7,8 @@ const workspace = (rights: Partial<NavWorkspace> = {}): NavWorkspace => ({
   id: "w",
   name: "Werk",
   canManageMembers: false,
+  canManageGroups: false,
+  canManageRoles: false,
   canManageSettings: false,
   canCreate: false,
   canCreateTeamspace: false,
@@ -28,6 +30,8 @@ describe("settingsFrame", () => {
   it("lists every area for an owner or admin of the workspace", () => {
     const managed = workspace({
       canManageMembers: true,
+      canManageGroups: true,
+      canManageRoles: true,
       canManageSettings: true,
       canManageCatalogs: true,
     });
@@ -35,6 +39,7 @@ describe("settingsFrame", () => {
       "Allgemein",
       "Mitglieder",
       "Gruppen",
+      "Rollen",
       "Felder",
       "Status und Typen",
       "Etiketten",
@@ -44,13 +49,27 @@ describe("settingsFrame", () => {
     ]);
   });
 
-  it("lists only what the right allows", () => {
-    const list = [workspace({ canManageMembers: true })];
-    expect(titles("/workspaces/w/gruppen/g", list)).toEqual([
-      "Mitglieder",
+  it("lists members and groups each by their own right", () => {
+    expect(
+      titles("/workspaces/w/mitglieder", [
+        workspace({ canManageMembers: true }),
+      ]),
+    ).toEqual(["Mitglieder", "Export"]);
+    const groups = [workspace({ canManageGroups: true })];
+    expect(titles("/workspaces/w/gruppen/g", groups)).toEqual([
       "Gruppen",
       "Export",
     ]);
+    expect(titles("/workspaces/w/mitglieder", groups)).toBeNull();
+  });
+
+  it("lists roles only with the right to manage them", () => {
+    const roles = [workspace({ canManageRoles: true })];
+    expect(titles("/workspaces/w/rollen/r", roles)).toEqual([
+      "Rollen",
+      "Export",
+    ]);
+    expect(titles("/workspaces/w/rollen", [workspace()])).toBeNull();
   });
 
   it("leaves a member without such a right the export and the own account", () => {
@@ -142,8 +161,13 @@ describe("readableAreas", () => {
     const names = (rights: Partial<NavWorkspace>) =>
       readableAreas(workspace(rights)).map(({ title }) => title);
     expect(names({})).toEqual(["Gruppen", "Felder", "Kataloge"]);
-    expect(names({ canManageMembers: true })).toEqual(["Felder", "Kataloge"]);
-    expect(names({ canManageMembers: true, canManageCatalogs: true })).toEqual(
+    expect(names({ canManageMembers: true })).toEqual([
+      "Gruppen",
+      "Felder",
+      "Kataloge",
+    ]);
+    expect(names({ canManageGroups: true })).toEqual(["Felder", "Kataloge"]);
+    expect(names({ canManageGroups: true, canManageCatalogs: true })).toEqual(
       [],
     );
   });

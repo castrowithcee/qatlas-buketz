@@ -66,6 +66,7 @@ describe("the list of teamspaces", () => {
           id: "w",
           name: "Werk",
           canManageMembers: false,
+          canManageGroups: false,
           canManageSettings: false,
           canCreate: false,
           canCreateTeamspace: false,

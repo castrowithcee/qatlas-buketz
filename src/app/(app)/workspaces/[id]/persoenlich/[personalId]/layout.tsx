@@ -35,6 +35,7 @@ export default async function PersonalLayout({
               name: personal.name,
               canEdit: personal.canEdit,
               canManage: personal.canManage,
+              own: personal.own,
             }}
             maxFileBytes={maxFileBytes()}
             canAddProjects={projects?.canCreate ?? false}

@@ -540,11 +540,14 @@ describe("what the owners of a workspace decide", () => {
       expect(
         acting(
           n,
-          `SELECT app.change_public_shares('${ws.own}', false, ${before}, NULL);
-UPDATE app.workspace_setting SET public_shares = false;`,
+          `SELECT app.change_public_shares('${ws.own}', false, ${before}, NULL);`,
         ),
         n,
-      ).toMatch(/only an owner[\s\S]*permission denied/);
+      ).toContain("only an owner");
+      expect(
+        acting(n, "UPDATE app.workspace_setting SET public_shares = false;"),
+        n,
+      ).toContain("permission denied");
     }
     expect(setting()).toBe(before);
   });

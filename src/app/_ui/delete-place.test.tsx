@@ -37,6 +37,7 @@ const EMPTY = {
   tasksElsewhere: 0,
   pages: 0,
   files: 0,
+  boards: 0,
   tables: 0,
   entries: 0,
 };

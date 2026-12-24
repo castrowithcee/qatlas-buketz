@@ -64,11 +64,14 @@ async function* taskPages(
 const byId = (entries: { id: string; name: string }[]) =>
   new Map(entries.map(({ id, name }) => [id, name]));
 
-/** The tasks of a project as CSV; null without project.view. */
+const NONE: ReadonlySet<string> = new Set();
+
+/** The tasks of a project as CSV, without those to leave out; null without project.view. */
 export async function exportTasks(
   actor: Actor,
   projectId: string,
   delimiter: CsvDelimiter,
+  leaveOut = NONE,
 ): Promise<Download | null> {
   const project = await getProject(actor, projectId);
   if (
@@ -98,11 +101,12 @@ export async function exportTasks(
   async function* chunks() {
     const ids = new Set<string>();
     for await (const tasks of taskPages(actor, projectId, ["id"])) {
-      for (const { id } of tasks) ids.add(id);
+      for (const { id } of tasks) if (!leaveOut.has(id)) ids.add(id);
     }
     yield csvHeader(fields, delimiter);
     for await (const tasks of taskPages(actor, projectId, FIELDS)) {
       yield tasks
+        .filter(({ id }) => !leaveOut.has(id))
         .map((task) => csvRow(task, fields, names, ids, delimiter))
         .join("");
     }

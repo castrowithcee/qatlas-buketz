@@ -13,6 +13,7 @@ import {
   workspaceGroupsPath,
   workspaceMembersPath,
   workspacePublicSharesPath,
+  workspaceRolesPath,
   workspaceSettingsPath,
 } from "@/lib/auth/routes";
 import type { IconName } from "./icons";
@@ -37,6 +38,8 @@ export type SettingsFrame = {
 export function workspaceSettings({
   id,
   canManageMembers,
+  canManageGroups,
+  canManageRoles,
   canManageSettings,
   canManageCatalogs,
   canRename,
@@ -55,10 +58,13 @@ export function workspaceSettings({
       ? [entry("Öffentliche Freigaben", workspacePublicSharesPath(id), "globe")]
       : []),
     ...(canManageMembers
-      ? [
-          entry("Mitglieder", workspaceMembersPath(id), "account"),
-          entry("Gruppen", workspaceGroupsPath(id), "users"),
-        ]
+      ? [entry("Mitglieder", workspaceMembersPath(id), "account")]
+      : []),
+    ...(canManageGroups
+      ? [entry("Gruppen", workspaceGroupsPath(id), "users")]
+      : []),
+    ...(canManageRoles
+      ? [entry("Rollen", workspaceRolesPath(id), "shield")]
       : []),
     ...(canManageCatalogs
       ? [
@@ -84,10 +90,10 @@ export function workspaceSettings({
 /** Areas that every member may read, for an account that finds them in no settings frame. */
 export const readableAreas = ({
   id,
-  canManageMembers,
+  canManageGroups,
   canManageCatalogs,
 }: NavWorkspace): SettingsEntry[] => [
-  ...(canManageMembers
+  ...(canManageGroups
     ? []
     : [
         {

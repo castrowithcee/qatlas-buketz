@@ -20,14 +20,17 @@ import {
   readPageForExport,
   readPageVersionForExport,
 } from "@/lib/pages";
+import type { ExportScope } from "@/lib/places/private";
 import { listPrivateProjectIds, listProjectsForExport } from "@/lib/projects";
 import { getSymbolForExport } from "@/lib/symbols/export";
 import {
   listCommentsForExport,
   listHistoryForExport,
   listSections,
+  listTaskReferencesForExport,
   listTasksForExport,
   listVersionsForExport,
+  type HistoryEntry,
 } from "@/lib/tasks";
 import { listTeamspacesPage } from "@/lib/teamspaces";
 import { allPages, entriesByOwner, RawJson, StreamedList } from "./json";
@@ -41,6 +44,8 @@ import { allPages, entriesByOwner, RawJson, StreamedList } from "./json";
 export type ExportContext = {
   actor: Actor;
   workspaceId: string;
+  /** own: about the own personal area with its projects instead of the places of the team. */
+  scope?: ExportScope;
   /**
    * Throws unless the actor still has access to all of the places. To be awaited before what belongs
    * to them is written: the snapshot itself never notices that a right has ended.
@@ -63,6 +68,43 @@ const FILE_PAGE = 200;
 /** Only a change needs it. JSON has no undefined, so it is left out. */
 const WITHOUT_VERSION = { version: undefined };
 
+/**
+ * The catalog entries, fields and own projects that the export names, by id. As many as there are at
+ * most, however large the export is.
+ */
+type Named = Set<string>;
+/** Takes the ids out of a value of the history as well, which can be a list or an object. */
+function noteIds(named: Named, value: unknown): void {
+  if (typeof value === "string") named.add(value);
+  else if (typeof value === "object" && value !== null) {
+    for (const entry of Object.values(value)) noteIds(named, entry);
+  }
+}
+const OF_CATALOGS = ["status", "type", "labels"];
+const CUSTOM_FIELD = "customFields.";
+async function* notingChanges(
+  named: Named,
+  history: AsyncIterable<HistoryEntry>,
+) {
+  for await (const entry of history) {
+    if (OF_CATALOGS.includes(entry.field)) {
+      noteIds(named, [entry.oldValue, entry.newValue]);
+    } else if (entry.field.startsWith(CUSTOM_FIELD)) {
+      named.add(entry.field.slice(CUSTOM_FIELD.length));
+    }
+    yield entry;
+  }
+}
+async function* notingTypes<T extends { type: string }>(
+  named: Named,
+  versions: AsyncIterable<T>,
+) {
+  for await (const version of versions) {
+    named.add(version.type);
+    yield version;
+  }
+}
+
 /** The symbol with its image, which is small. Null without one. */
 export async function exportedSymbol(actor: Actor, id: string) {
   const symbol = await getSymbolForExport(actor, id);
@@ -80,10 +122,15 @@ export async function exportedSymbol(actor: Actor, id: string) {
   );
 }
 
-async function* catalog({ actor, workspaceId }: ExportContext, name: Catalog) {
+async function* catalog(
+  { actor, workspaceId, scope }: ExportContext,
+  name: Catalog,
+  named: Named,
+) {
   for await (const entry of allPages((after: PositionCursor | null) =>
     listCatalogPage(actor, workspaceId, name, { limit: PAGE, after }),
   )) {
+    if (scope === "own" && !named.has(entry.id)) continue;
     yield { ...entry, ...WITHOUT_VERSION };
   }
 }
@@ -99,14 +146,23 @@ async function* options(
   }
 }
 
-async function* fields(context: ExportContext) {
-  const { actor, workspaceId } = context;
-  const left = new Set(await listPrivateProjectIds(actor, workspaceId));
+async function* fields(context: ExportContext, named: Named) {
+  const { actor, workspaceId, scope } = context;
+  const left = new Set(
+    scope === "own" ? [] : await listPrivateProjectIds(actor, workspaceId),
+  );
   for await (const field of allPages((after: NameCursor | null) =>
     listFieldsPage(actor, workspaceId, { limit: PAGE, after }),
   )) {
     // A field that a project in a personal area has for itself.
     if (field.projectId !== null && left.has(field.projectId)) continue;
+    if (
+      scope === "own" &&
+      !named.has(field.id) &&
+      !named.has(field.projectId ?? "")
+    ) {
+      continue;
+    }
     yield {
       ...field,
       ...WITHOUT_VERSION,
@@ -115,12 +171,17 @@ async function* fields(context: ExportContext) {
   }
 }
 
-async function* projectFields({ actor }: ExportContext, projectId: string) {
+async function* projectFields(
+  { actor }: ExportContext,
+  projectId: string,
+  named: Named,
+) {
   let accounts: { id: string; name: string }[] | undefined;
   for await (const bound of allPages((after: PositionCursor | null) =>
     listProjectFieldsPage(actor, projectId, { limit: PAGE, after }),
   )) {
     const { id, fieldId, target, required, defaultValue, type } = bound;
+    named.add(fieldId);
     const isPerson = type === "person" && defaultValue !== null;
     if (isPerson) accounts ??= await listProjectFieldAccounts(actor, projectId);
     yield {
@@ -143,17 +204,27 @@ async function* sections({ actor }: ExportContext, projectId: string) {
   }
 }
 
-async function* projects(context: ExportContext) {
-  const { actor, workspaceId, enterPlaces } = context;
+async function* projects(context: ExportContext, named: Named) {
+  const { actor, workspaceId, scope, enterPlaces } = context;
   for await (const project of allPages((after: string | null) =>
-    listProjectsForExport(actor, workspaceId, { limit: PROJECT_PAGE, after }),
+    listProjectsForExport(
+      actor,
+      workspaceId,
+      { limit: PROJECT_PAGE, after },
+      scope,
+    ),
   )) {
     await enterPlaces([project.id]);
+    noteIds(named, [
+      project.id,
+      project.statusId,
+      Object.keys(project.customFields),
+    ]);
     yield {
       ...project,
       symbol: await exportedSymbol(actor, project.id),
       sections: new StreamedList(sections(context, project.id)),
-      fields: new StreamedList(projectFields(context, project.id)),
+      fields: new StreamedList(projectFields(context, project.id, named)),
     };
   }
 }
@@ -171,12 +242,17 @@ async function* teamspaces({ actor, workspaceId, enterPlaces }: ExportContext) {
   }
 }
 
-async function* tasks({ actor, workspaceId, enterPlaces }: ExportContext) {
+async function* tasks(
+  { actor, workspaceId, scope, enterPlaces }: ExportContext,
+  named: Named,
+) {
   for await (const page of allPages(async (after: string | null) => {
-    const { items, next } = await listTasksForExport(actor, workspaceId, {
-      limit: TASK_PAGE,
-      after,
-    });
+    const { items, next } = await listTasksForExport(
+      actor,
+      workspaceId,
+      { limit: TASK_PAGE, after },
+      scope,
+    );
     return { items: [items], next };
   })) {
     await enterPlaces([
@@ -193,10 +269,12 @@ async function* tasks({ actor, workspaceId, enterPlaces }: ExportContext) {
     );
     const history = entriesByOwner(
       allPages((after: EntryCursor | null) =>
-        listHistoryForExport(actor, withHistory, {
-          limit: HISTORY_PAGE,
-          after,
-        }),
+        listHistoryForExport(
+          actor,
+          withHistory,
+          { limit: HISTORY_PAGE, after },
+          scope,
+        ),
       ),
     );
     const versions = entriesByOwner(
@@ -208,22 +286,40 @@ async function* tasks({ actor, workspaceId, enterPlaces }: ExportContext) {
       ),
     );
     for (const { task, seesHistory } of page) {
+      const { status, type, labels, customFields } = task;
+      noteIds(named, [status, type, labels, Object.keys(customFields)]);
       yield {
         ...task,
         comments: new StreamedList(comments(task.id)),
-        history: seesHistory ? new StreamedList(history(task.id)) : null,
+        history: seesHistory
+          ? new StreamedList(notingChanges(named, history(task.id)))
+          : null,
         versions: seesHistory ? new StreamedList(versions(task.id)) : null,
       };
     }
   }
 }
 
-async function* pages({ actor, workspaceId, enterPlaces }: ExportContext) {
-  for await (const page of allPages(async (after: string | null) => {
-    const { items, next } = await listPagesForExport(actor, workspaceId, {
-      limit: PAGE_PAGE,
+async function* taskReferences({ actor, workspaceId }: ExportContext) {
+  yield* allPages((after: string | null) =>
+    listTaskReferencesForExport(actor, workspaceId, {
+      limit: TASK_PAGE,
       after,
-    });
+    }),
+  );
+}
+
+async function* pages(
+  { actor, workspaceId, scope, enterPlaces }: ExportContext,
+  named: Named,
+) {
+  for await (const page of allPages(async (after: string | null) => {
+    const { items, next } = await listPagesForExport(
+      actor,
+      workspaceId,
+      { limit: PAGE_PAGE, after },
+      scope,
+    );
     return { items: [items], next };
   })) {
     await enterPlaces(placesOf(page.map((item) => item.page)));
@@ -239,12 +335,20 @@ async function* pages({ actor, workspaceId, enterPlaces }: ExportContext) {
       ),
     );
     for (const { page: found, seesHistory } of page) {
+      named.add(found.type);
       yield {
         ...found,
         symbol: await exportedSymbol(actor, found.id),
-        ...rawContent(await readPageForExport(actor, found.id)),
+        ...rawContent(await readPageForExport(actor, found.id, scope)),
         versions: seesHistory
-          ? new StreamedList(withContent(actor, found.id, versions(found.id)))
+          ? new StreamedList(
+              withContent(
+                actor,
+                found.id,
+                notingTypes(named, versions(found.id)),
+                scope,
+              ),
+            )
           : null,
       };
     }
@@ -261,24 +365,28 @@ async function* withContent<T extends { number: number }>(
   actor: Actor,
   pageId: string,
   versions: AsyncIterable<T>,
+  scope: ExportScope | undefined,
 ) {
   for await (const version of versions) {
     const content = await readPageVersionForExport(
       actor,
       pageId,
       version.number,
+      scope,
     );
     yield { ...version, ...rawContent(content) };
   }
 }
 
 async function* fileFolders(context: ExportContext) {
-  const { actor, workspaceId, enterPlaces } = context;
+  const { actor, workspaceId, scope, enterPlaces } = context;
   for await (const page of allPages(async (after: string | null) => {
-    const { items, next } = await listFileFoldersForExport(actor, workspaceId, {
-      limit: FILE_PAGE,
-      after,
-    });
+    const { items, next } = await listFileFoldersForExport(
+      actor,
+      workspaceId,
+      { limit: FILE_PAGE, after },
+      scope,
+    );
     return { items: [items], next };
   })) {
     await enterPlaces(placesOf(page));
@@ -287,12 +395,14 @@ async function* fileFolders(context: ExportContext) {
 }
 
 async function* files(context: ExportContext) {
-  const { actor, workspaceId, enterPlaces, onFile } = context;
+  const { actor, workspaceId, scope, enterPlaces, onFile } = context;
   for await (const page of allPages(async (after: string | null) => {
-    const { items, next } = await listFilesForExport(actor, workspaceId, {
-      limit: FILE_PAGE,
-      after,
-    });
+    const { items, next } = await listFilesForExport(
+      actor,
+      workspaceId,
+      { limit: FILE_PAGE, after },
+      scope,
+    );
     return { items: [items], next };
   })) {
     await enterPlaces(placesOf(page.map(({ file }) => file)));
@@ -318,25 +428,52 @@ async function* files(context: ExportContext) {
 }
 
 const placesOf = (
-  items: { projectId: string | null; teamspaceId: string | null }[],
+  items: {
+    projectId: string | null;
+    teamspaceId: string | null;
+    personalId?: string | null;
+  }[],
 ) => [
   ...new Set(
-    items.map(({ projectId, teamspaceId }) => (projectId ?? teamspaceId)!),
+    items.map(
+      ({ projectId, teamspaceId, personalId }) =>
+        (projectId ?? teamspaceId ?? personalId)!,
+    ),
   ),
 ];
 
 /** The lists of the document in the order in which they are written, after its head. */
 export function workspaceLists(context: ExportContext) {
+  const named: Named = new Set();
   return {
     catalogs: Object.fromEntries(
-      CATALOGS.map((name) => [name, new StreamedList(catalog(context, name))]),
+      CATALOGS.map((name) => [
+        name,
+        new StreamedList(catalog(context, name, named)),
+      ]),
     ),
-    fields: new StreamedList(fields(context)),
-    projects: new StreamedList(projects(context)),
+    fields: new StreamedList(fields(context, named)),
+    projects: new StreamedList(projects(context, named)),
     teamspaces: new StreamedList(teamspaces(context)),
-    tasks: new StreamedList(tasks(context)),
-    pages: new StreamedList(pages(context)),
+    tasks: new StreamedList(tasks(context, named)),
+    pages: new StreamedList(pages(context, named)),
     fileFolders: new StreamedList(fileFolders(context)),
     files: new StreamedList(files(context)),
+  };
+}
+
+/**
+ * The same for the own personal area with its projects, and the tasks of the team that these show.
+ * Catalogs and fields come last and only as far as something before them names them.
+ */
+export function ownAreaLists(context: Omit<ExportContext, "scope">) {
+  const own: ExportContext = { ...context, scope: "own" };
+  const { catalogs, fields, ...content } = workspaceLists(own);
+  return {
+    ...content,
+    teamspaces: [],
+    taskReferences: new StreamedList(taskReferences(own)),
+    catalogs,
+    fields,
   };
 }

@@ -4,7 +4,12 @@ import type { PoolClient } from "pg";
 import { withActingAccount } from "@/lib/db";
 import { clientHasPlacePermission, type PlaceKind } from "@/lib/permissions";
 import { isLastManagerError } from "./last-manager";
-import { EXTERNAL_SQL, strongestRoleSql } from "./roles";
+import {
+  EXTERNAL_SQL,
+  OFFERED_ROLE_COLUMNS,
+  OFFERED_ROLE_ORDER,
+  strongestRoleSql,
+} from "./roles";
 
 /**
  * Membership of a place, for every kind of place. Listing needs project.view, every change needs
@@ -22,7 +27,12 @@ import { EXTERNAL_SQL, strongestRoleSql } from "./roles";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export type PlaceRole = { id: string; name: string };
+export type PlaceRole = {
+  id: string;
+  name: string;
+  /** Missing for a role that the actor cannot give. */
+  permissions?: string[];
+};
 /** A group that gives its members a role in the place. */
 export type PlaceMemberGroup = {
   id: string;
@@ -61,16 +71,18 @@ export type ListPlaceMembersResult =
     }
   | { status: "forbidden" };
 
-/** Which roles a member can get: nobody but its owner manages a personal area and its projects. */
+/**
+ * Which roles a member can get: nobody but its owner manages a personal area and its projects, and no
+ * own role of the workspace, whose permissions others can change, applies there.
+ */
 const ASSIGNABLE = `r.level = 'project' AND (r.workspace_id IS NULL OR r.workspace_id = pl.workspace_id)
           AND ((pl.kind <> 'personal' AND pl.area_id IS NULL)
-            OR NOT app.role_has_permission(r.id, 'project.manage'))`;
+            OR (r.workspace_id IS NULL AND NOT app.role_has_permission(r.id, 'project.manage')))`;
 
-const ROLES_SQL = `SELECT r.id, r.name
+const ROLES_SQL = `SELECT ${OFFERED_ROLE_COLUMNS}
      FROM role r JOIN place pl ON pl.id = $1
     WHERE ${ASSIGNABLE}
-    ORDER BY (SELECT count(*) FROM role_permission rp WHERE rp.role_id = r.id),
-             lower(r.name), r.id`;
+    ORDER BY ${OFFERED_ROLE_ORDER}`;
 
 const MEMBER_COLUMNS = `u.id AS "userId", u.name, s.id AS "roleId", s.name AS "roleName",
               pm.role_id AS "ownRoleId", ${EXTERNAL_SQL} AS external,

@@ -35,9 +35,24 @@ afterEach(() => {
 });
 
 const roles = [
-  { id: "member", name: "Mitglied", isOwner: false },
-  { id: "admin", name: "Admin", isOwner: false },
-  { id: "owner", name: "Owner", isOwner: true },
+  {
+    id: "member",
+    name: "Mitglied",
+    permissions: ["projects.create"],
+    isOwner: false,
+  },
+  {
+    id: "admin",
+    name: "Admin",
+    permissions: ["projects.create", "members.manage"],
+    isOwner: false,
+  },
+  {
+    id: "owner",
+    name: "Owner",
+    permissions: ["projects.create", "members.manage", "places.manage"],
+    isOwner: true,
+  },
 ];
 const person = (userId: string, roleId: string, canChange = true) => ({
   id: userId,

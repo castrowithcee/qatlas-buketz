@@ -3,6 +3,8 @@ import {
   deleteExpiredBaseImports,
   runBaseImport,
 } from "@/lib/import/bases";
+import { PERSONAL_EXPORT_JOB } from "@/lib/export/personal-export";
+import { runPersonalExport } from "@/lib/export/personal-export-job";
 import { deleteExpiredImports, runExecution, runPreview } from "@/lib/import";
 import {
   deleteExpiredPageImports,
@@ -21,4 +23,5 @@ export const uebernahmeHandlers: JobHandlers = {
   "imports.preview": runPreview,
   [PAGE_IMPORT_JOB]: runPageImport,
   [BASE_IMPORT_JOB]: runBaseImport,
+  [PERSONAL_EXPORT_JOB]: runPersonalExport,
 };
