@@ -118,7 +118,10 @@ test("keeps files of a project in folders, from the upload to the trash and back
   await page.goto("/papierkorb");
   const restore = page
     .getByRole("list", { name: "Treffer" })
-    .getByRole("button", { name: "Wiederherstellen: Mietvertrag.txt" });
+    .getByRole("button", {
+      name: "Wiederherstellen: Mietvertrag.txt",
+      exact: true,
+    });
   await hydrated(restore);
   await restore.click();
   await page.getByRole("link", { name: "Öffnen", exact: true }).click();

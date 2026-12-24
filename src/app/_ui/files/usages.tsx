@@ -91,7 +91,10 @@ export function FileUsages({
               <span className="text-muted">
                 {usage.kind === "task" ? "Aufgabe: " : "Seite: "}
               </span>
-              <Link href={usage.href} className="underline">
+              <Link
+                href={usage.href}
+                className="min-h-target inline-flex items-center underline"
+              >
                 {usage.title}
               </Link>
               <span className="text-muted">{` (${usage.placeName})`}</span>
