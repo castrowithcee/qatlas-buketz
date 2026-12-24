@@ -27,7 +27,14 @@ const field = (
   more: Partial<BaseField> = {},
 ): BaseField => ({
   ...{ id: id(n), tableId: BOOKS, name: `Feld ${n}`, description: "", type },
-  ...{ format: null, link: null, lookup: null, formula: null, label: null },
+  ...{
+    format: null,
+    link: null,
+    lookup: null,
+    formula: null,
+    label: null,
+    usable: null,
+  },
   ...{ required: false, defaultValue: null, version: 1, conversion: null },
   ...more,
 });
