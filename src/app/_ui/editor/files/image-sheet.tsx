@@ -7,6 +7,7 @@ import { Select } from "../../choice";
 import { Field } from "../../form";
 import { Sheet } from "../../sheet";
 import { isEnter } from "../format-bar";
+import { linkContext } from "../links/context";
 import { openTool } from "../tool-state";
 import { leaveTool, useEditorValue } from "../use-editor";
 import { asLine, selectedImage, setImage, type ImageAttrs } from "./image";
@@ -29,6 +30,10 @@ function Fields({ editor }: { editor: Editor }) {
     image?.attrs.align === "left" ? "" : (image?.attrs.align ?? ""),
   );
   if (!image) return null;
+  const href = linkContext(editor.schema)?.titles.href(
+    "file",
+    image.attrs.file,
+  );
   const close = () => leaveTool(editor);
   const apply = () =>
     leaveTool(
@@ -66,6 +71,14 @@ function Fields({ editor }: { editor: Editor }) {
           }
         }}
       >
+        {href && (
+          <a
+            href={href}
+            className="min-h-target inline-flex items-center self-start underline"
+          >
+            Datei öffnen
+          </a>
+        )}
         <Field
           label="Alternativtext"
           data-autofocus

@@ -1,0 +1,459 @@
+import { createHmac, randomBytes, randomUUID } from "node:crypto";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { SavedViewRequest } from "@/app/_ui/saved-view";
+import { callWithValues } from "./forms";
+import { baseUrl, compose, psql, psqlSession } from "./stack";
+
+// The views of a table, the route that its page asks for more entries, and the action behind the bar.
+// Everything belongs to this run and is removed with SQL.
+const run = randomBytes(4).toString("hex");
+const names = [
+  "editor", // member, editor of the main base
+  "second", // the same
+  "reader", // member, viewer of the main base
+  "plain", // member without a role in the main base
+  "stranger", // account without any workspace
+  "outsider", // admin of another workspace
+] as const;
+type Name = (typeof names)[number];
+const OUTSIDE = ["plain", "stranger", "outsider"] as const;
+const ids = Object.fromEntries(names.map((n) => [n, randomUUID()])) as Record<
+  Name,
+  string
+>;
+const cookies = {} as Record<Name, string>;
+const ws = { own: randomUUID(), other: randomUUID() };
+const uuids = <Key extends string>(...keys: Key[]) =>
+  Object.fromEntries(keys.map((key) => [key, randomUUID()])) as Record<
+    Key,
+    string
+  >;
+/** "other" is a second base that only the editor sees. */
+const base = uuids("main", "other");
+const table = uuids("main", "other");
+const field = uuids("name", "stock", "kind", "who", "otherName");
+const option = uuids("red", "white");
+const secret = `Geheim ${run}`;
+const COUNT = 120;
+
+const sql = (query: string) => psql("postgres", query);
+const admin = (text: string) =>
+  expect(psqlSession("postgres", text), text).not.toContain("ERROR");
+const role = (key: string) =>
+  `(SELECT id FROM app.role WHERE workspace_id IS NULL AND key = '${key}')`;
+const pageOf = (t: string = table.main, b: string = base.main, w = ws.own) =>
+  `/workspaces/${w}/bases/${b}/tabellen/${t}`;
+const get = (path: string, who?: Name) =>
+  fetch(new URL(path, baseUrl), {
+    headers: who ? { Cookie: cookies[who] } : {},
+    redirect: "manual",
+  });
+type Params = [string, string][];
+async function html(params: Params = [], who: Name = "editor") {
+  const response = await get(`${pageOf()}?${new URLSearchParams(params)}`, who);
+  expect(response.status, who).toBe(200);
+  return response.text();
+}
+type Answer = {
+  windows: { values: Record<string, unknown> }[][];
+  stand?: { count: number; groups: { value: unknown; count: number }[] | null };
+  summary?: {
+    all: Record<string, { sum?: number }>;
+    groups: { value: unknown }[];
+  };
+  entry?: { id: string } | null;
+  people: { id: string; name: string }[];
+};
+const ask = (params: Params, who?: Name, page = pageOf()) =>
+  get(`${page}/eintraege?${new URLSearchParams(params)}`, who);
+async function answer(params: Params, who: Name = "editor"): Promise<Answer> {
+  const response = await ask(params, who);
+  const body = await response.json();
+  expect(response.status, JSON.stringify(body)).toBe(200);
+  return body;
+}
+const namesIn = ({ windows }: Answer) =>
+  windows.map((entries) => entries.map(({ values }) => values[field.name]));
+const filterOf = (...conditions: unknown[]): [string, string] => [
+  "filter",
+  JSON.stringify(["all", ...conditions]),
+];
+
+const place = { workspaceId: ws.own, baseId: base.main, tableId: table.main };
+const act = (request: SavedViewRequest, who: Name, at = place) =>
+  callWithValues("entryViewAction", pageOf(), cookies[who], [at, request]);
+const views = () =>
+  sql(
+    `SELECT string_agg(v::text, ';' ORDER BY id) FROM app.base_view v WHERE base_id IN ('${base.main}', '${base.other}')`,
+  );
+/** Creates a view and gives its id. */
+async function create(
+  who: Name,
+  name: string,
+  params: Params = [],
+): Promise<string> {
+  const query = `?${new URLSearchParams(params)}`;
+  const done = await act(
+    { intent: "create", name, presentation: "list", query },
+    who,
+  );
+  const id = /"viewId":"([0-9a-f-]{36})"/.exec(done)?.[1];
+  expect(id, done).toBeDefined();
+  return id!;
+}
+
+beforeAll(() => {
+  const key = compose([
+    "exec",
+    "-T",
+    "app",
+    "printenv",
+    "BETTER_AUTH_SECRET",
+  ]).trim();
+  const sessions = names.map((n) => {
+    const token = randomBytes(24).toString("hex");
+    const signature = createHmac("sha256", key).update(token).digest("base64");
+    cookies[n] =
+      `buketz.session_token=${encodeURIComponent(`${token}.${signature}`)}`;
+    return `('${randomUUID()}', now() + interval '1 hour', '${token}', now(), '${ids[n]}')`;
+  });
+  const member = (workspace: string, n: Name, key: string) =>
+    `('${workspace}', '${ids[n]}', ${role(key)})`;
+  const placed = (b: string, n: Name, key: string) =>
+    `('${b}', '${ws.own}', 'base', '${ids[n]}', ${role(key)})`;
+  const fieldOf = (id: string, name: string, type: string, at: number) =>
+    `('${id}', '${ws.own}', '${base.main}', '${table.main}', '${name}', '${type}', ${at}, ${type === "number" ? "'plain'" : "NULL"})`;
+  const optionOf = (id: string, name: string, at: number) =>
+    `('${id}', '${ws.own}', '${base.main}', '${table.main}', '${field.kind}', '${name}', 'blue', ${at})`;
+  admin(`INSERT INTO app.auth_user (id, name, email, email_verified) VALUES
+  ${names.map((n) => `('${ids[n]}', '${n} ${run}', '${n}-entry-views-${run}@buketz.test', true)`).join(",")};
+INSERT INTO app.auth_session (id, expires_at, token, updated_at, user_id) VALUES ${sessions.join(",")};
+INSERT INTO app.workspace (id, name) VALUES ('${ws.own}', 'Ansichten 1 ${run}'), ('${ws.other}', 'Ansichten 2 ${run}');
+INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES
+  ${[
+    ...(["editor", "second", "reader", "plain"] as const).map((n) =>
+      member(ws.own, n, "member"),
+    ),
+    member(ws.other, "outsider", "admin"),
+  ].join(",")};
+INSERT INTO app.base (id, workspace_id, name) VALUES
+  ('${base.main}', '${ws.own}', 'Lager'), ('${base.other}', '${ws.own}', '${secret}');
+INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id) VALUES
+  ${[
+    placed(base.main, "editor", "project_editor"),
+    placed(base.main, "second", "project_editor"),
+    placed(base.main, "reader", "project_viewer"),
+    placed(base.other, "editor", "project_editor"),
+  ].join(",")};
+INSERT INTO app.base_table (id, workspace_id, base_id, name, position) VALUES
+  ('${table.main}', '${ws.own}', '${base.main}', 'Weine', 1),
+  ('${table.other}', '${ws.own}', '${base.other}', 'Fremde', 1);
+INSERT INTO app.base_field (id, workspace_id, base_id, table_id, name, type, position, number_format) VALUES
+  ${[
+    fieldOf(field.name, "Name", "text", 1),
+    fieldOf(field.stock, "Bestand", "number", 2),
+    fieldOf(field.kind, "Art", "single_select", 3),
+    fieldOf(field.who, "Einkauf", "person", 4),
+  ].join(",")},
+  ('${field.otherName}', '${ws.own}', '${base.other}', '${table.other}', 'Name', 'text', 1, NULL);
+INSERT INTO app.base_field_option (id, workspace_id, base_id, table_id, field_id, name, color, position) VALUES
+  ${[optionOf(option.red, "Rot", 1), optionOf(option.white, "Weiß", 2)].join(",")};
+INSERT INTO app.base_entry (workspace_id, base_id, table_id, doc, position)
+  SELECT '${ws.own}', '${base.main}', '${table.main}', jsonb_build_object(
+           '${field.name}', 'Wein ' || lpad(n::text, 3, '0') || '.', '${field.stock}', n,
+           '${field.kind}', CASE WHEN n % 2 = 0 THEN '${option.red}' ELSE '${option.white}' END)
+         || CASE WHEN n = 7 THEN jsonb_build_object('${field.who}', '${ids.second}') ELSE '{}'::jsonb END, n
+    FROM generate_series(1, ${COUNT}) n;
+INSERT INTO app.base_entry (workspace_id, base_id, table_id, doc, position)
+  VALUES ('${ws.own}', '${base.other}', '${table.other}', '{"${field.otherName}": "${secret}"}', 1);`);
+});
+
+afterAll(() => {
+  admin(`DELETE FROM app.workspace WHERE id IN ('${ws.own}', '${ws.other}');
+DELETE FROM app.auth_user WHERE id IN (${names.map((n) => `'${ids[n]}'`).join(",")});`);
+});
+
+describe("the page of a table", () => {
+  it("begins with the first entries of what the address asks for", async () => {
+    const all = await html();
+    expect(all).toContain("Wein 001.");
+    expect(all).not.toContain("Wein 120.");
+    // Of all of them, not only of those that are there.
+    expect(all).toContain(`${COUNT} Einträge`);
+    const last = await html([["sortierung", `${field.stock}:ab`]], "reader");
+    expect(last).toContain("Wein 120.");
+    expect(last).not.toContain("Wein 001.");
+    const few = await html([filterOf([field.stock, "lte", 3])]);
+    expect(few).toContain("Wein 003.");
+    expect(few).not.toContain("Wein 004.");
+    expect(few).toContain("Filter Bestand: bis 3 entfernen");
+    const none = await html([filterOf([field.stock, "gt", 1000])]);
+    expect(none).toContain("Kein Eintrag passt zum Filter");
+  });
+
+  it("leaves out what the address names and the table does not have", async () => {
+    const odd = await html([
+      filterOf([randomUUID(), "eq", "x"], [field.kind, "eq", randomUUID()]),
+      ["sortierung", randomUUID()],
+      ["gruppe", "quatsch"],
+      ["ansicht", randomUUID()],
+      ["seiten", "3"],
+    ]);
+    expect(odd).toContain("Wein 001.");
+    expect(odd).toContain("Diese Ansicht ist nicht verfügbar");
+  });
+});
+
+describe("more entries", () => {
+  it("come from any place, filtered and sorted as the address says", async () => {
+    const found = await answer(
+      [
+        ["fenster", "0:2"],
+        ["fenster", "118:50"],
+        ["fenster", "5000:50"],
+        ["stand", "1"],
+      ],
+      "reader",
+    );
+    expect(namesIn(found)).toEqual([
+      ["Wein 001.", "Wein 002."],
+      ["Wein 119.", "Wein 120."],
+      [],
+    ]);
+    expect(found.stand).toMatchObject({ count: COUNT, groups: null });
+    const sorted = await answer([
+      filterOf([field.kind, "eq", option.red]),
+      ["sortierung", `${field.stock}:ab`],
+      ["fenster", "1:2"],
+      ["stand", "1"],
+    ]);
+    expect(namesIn(sorted)).toEqual([["Wein 118.", "Wein 116."]]);
+    expect(sorted.stand!.count).toBe(COUNT / 2);
+    const response = await ask([["stand", "1"]], "editor");
+    expect(response.headers.get("cache-control")).toContain("no-store");
+  });
+
+  it("come by group, with what their values come to on its own", async () => {
+    const group: Params = [["gruppe", `${field.kind}:ab`]];
+    const stand = await answer([...group, ["stand", "1"]]);
+    expect(stand.stand!.groups).toEqual([
+      { value: option.white, count: COUNT / 2 },
+      { value: option.red, count: COUNT / 2 },
+    ]);
+    expect(stand.summary).toBeUndefined();
+    const found = await answer([
+      ...group,
+      ["fenster", `59:50:"${option.white}"`],
+      ["fenster", `0:1:"${option.red}"`],
+      // A group that is not there any more has no entries.
+      ["fenster", `0:1:"${randomUUID()}"`],
+      ["fenster", "0:1:null"],
+    ]);
+    expect(namesIn(found)).toEqual([["Wein 119."], ["Wein 002."], [], []]);
+    const { summary } = await answer([
+      ...group,
+      ["summen", `${field.stock}:summe`],
+      ["zusammenfassung", "1"],
+    ]);
+    expect(summary!.all[field.stock]!.sum).toBe((COUNT * (COUNT + 1)) / 2);
+    expect(summary!.groups).toHaveLength(2);
+  });
+
+  it("name those they mention, and „ich“ is whoever asks", async () => {
+    const mine: Params = [
+      filterOf([field.who, "eq", "ich"]),
+      ["fenster", "0:50"],
+    ];
+    const found = await answer(mine, "second");
+    expect(namesIn(found)).toEqual([["Wein 007."]]);
+    expect(found.people).toEqual([
+      { id: ids.second, name: `second ${run}`, member: true },
+    ]);
+    expect(namesIn(await answer(mine, "editor"))).toEqual([[]]);
+  });
+
+  it("are refused outside of the bounds", async () => {
+    for (const window of [
+      "0:0",
+      "0:201",
+      "-1:50",
+      "2147483648:1",
+      "x",
+      "0:1:{}",
+    ]) {
+      const response = await ask([["fenster", window]], "editor");
+      expect(response.status, window).toBe(400);
+    }
+    expect((await ask([], "editor")).status).toBe(400);
+    const many = Array.from({ length: 41 }, (): [string, string] => [
+      "fenster",
+      "0:1",
+    ]);
+    expect((await ask(many, "editor")).status).toBe(400);
+    // The last place there can be.
+    expect(namesIn(await answer([["fenster", "2147483647:200"]]))).toEqual([
+      [],
+    ]);
+  });
+
+  it("are for nobody who does not see the base", async () => {
+    const every: Params = [
+      ["fenster", "0:50"],
+      ["stand", "1"],
+      ["zusammenfassung", "1"],
+      ["summen", `${field.stock}:summe`],
+    ];
+    for (const who of OUTSIDE) {
+      const response = await ask(every, who);
+      expect(response.status, who).toBe(404);
+      expect(await response.text(), who).not.toContain("Wein");
+    }
+    // Not signed in the proxy answers.
+    expect((await ask(every)).status).toBe(307);
+    for (const [who, page] of [
+      ["reader", pageOf(table.other, base.other)],
+      ["second", pageOf(table.other, base.other)],
+      // A table of another base, a base under another workspace, no ids at all.
+      ["editor", pageOf(table.other, base.main)],
+      ["editor", pageOf(table.main, base.main, ws.other)],
+      ["outsider", pageOf(table.main, base.main, ws.other)],
+      ["editor", pageOf("x", base.main)],
+      ["editor", pageOf("x", "y")],
+    ] as const) {
+      const response = await ask(every, who, page);
+      expect(response.status, `${who} ${page}`).toBe(404);
+      expect(await response.text()).not.toMatch(/Wein|Geheim/);
+    }
+    // Nor does an entry come along that belongs elsewhere.
+    const foreign = sql(
+      `SELECT id FROM app.base_entry WHERE table_id = '${table.other}'`,
+    ).trim();
+    expect((await answer([["eintrag", foreign]], "editor")).entry).toBeNull();
+    expect((await answer([["eintrag", "x"]], "editor")).entry).toBeNull();
+  });
+});
+
+describe("the views of a table", () => {
+  it("keep what the address shows, for whoever may see them", async () => {
+    const personal = await create("reader", `Meine ${run}`, [
+      filterOf([field.stock, "lte", 11], [field.kind, "eq", randomUUID()]),
+      ["sortierung", field.stock],
+      ["summen", `${field.stock}:summe`],
+      ["breite", `${field.stock}:120`],
+    ]);
+    expect(
+      JSON.parse(
+        sql(`SELECT options FROM app.base_view WHERE id = '${personal}'`),
+      ),
+    ).toMatchObject({
+      filter: {
+        match: "all",
+        conditions: [{ fieldId: field.stock, comparison: "lte", values: [11] }],
+      },
+      sort: [{ fieldId: field.stock, descending: false }],
+      summaries: { [field.stock]: "sum" },
+      widths: { [field.stock]: 120 },
+    });
+    expect(await html([], "reader")).toContain(`Meine ${run}`);
+    expect(await html([], "editor")).not.toContain(`Meine ${run}`);
+    // Its address tells others no more than one that does not exist.
+    const foreign = await html([["ansicht", personal]], "editor");
+    expect(foreign).toContain("Diese Ansicht ist nicht verfügbar");
+    expect(foreign).not.toContain(`Meine ${run}`);
+
+    const shared = await create("editor", `Unsere ${run}`);
+    expect(await html([], "second")).not.toContain(`Unsere ${run}`);
+    expect(
+      await act({ intent: "share", viewId: shared, version: 1 }, "editor"),
+    ).toContain("ist für die Base geteilt");
+    for (const who of ["second", "reader"] as const) {
+      const seen = await html([["ansicht", shared]], who);
+      expect(seen).toContain(`Unsere ${run}`);
+      // Without a presentation in the address that of the view holds.
+      expect(seen).toContain('<ul aria-label="Einträge"');
+      expect(seen).not.toContain("Diese Ansicht ist nicht verfügbar");
+    }
+  });
+
+  it("are changed by nobody without the right to it", async () => {
+    const own = await create("editor", "Eigene");
+    const shared = await create("editor", "Geteilte");
+    await act({ intent: "share", viewId: shared, version: 1 }, "editor");
+    const readers = await create("reader", "Lesend");
+    const before = views();
+    const remove = (viewId: string, version = 1) =>
+      ({ intent: "remove", viewId, version }) as const;
+    const rename = (viewId: string, version = 1) =>
+      ({ intent: "rename", viewId, version, name: "Fremd" }) as const;
+    for (const who of [...OUTSIDE, "second", "reader"] as const) {
+      for (const request of [remove(own), rename(own)]) {
+        expect(await act(request, who), who).toContain('"ok":false');
+      }
+      for (const request of [remove(shared, 2), rename(shared, 2)]) {
+        expect(await act(request, who), who).toContain('"ok":false');
+      }
+    }
+    // A reader keeps views, but shares none.
+    expect(
+      await act({ intent: "share", viewId: readers, version: 1 }, "reader"),
+    ).toContain("Dafür fehlt dir die Berechtigung");
+    for (const who of OUTSIDE) {
+      const answered = await act(
+        { intent: "create", name: "Neu", presentation: "table", query: "" },
+        who,
+      );
+      expect(answered, who).toContain('"ok":false');
+    }
+    // Neither through another table, base or workspace nor as a presentation there is not.
+    for (const at of [
+      { ...place, workspaceId: ws.other },
+      { ...place, baseId: base.other },
+      { ...place, tableId: table.other },
+      { ...place, tableId: "x" },
+    ]) {
+      expect(await act(remove(own), "editor", at)).toContain('"ok":false');
+      expect(
+        await act(
+          { intent: "create", name: "Neu", presentation: "table", query: "" },
+          "editor",
+          at,
+        ),
+      ).toContain('"ok":false');
+    }
+    expect(
+      await act(
+        { intent: "create", name: "Neu", presentation: "board", query: "" },
+        "editor",
+      ),
+    ).toContain('"ok":false');
+    expect(views()).toBe(before);
+    expect(await act(remove(own), "editor")).toContain("Ansicht gelöscht");
+  });
+
+  it("stay usable without a field they name, and say so", async () => {
+    const gone = randomUUID();
+    admin(`INSERT INTO app.base_field (id, workspace_id, base_id, table_id, name, type, position)
+  VALUES ('${gone}', '${ws.own}', '${base.main}', '${table.main}', 'Bald weg', 'text', 9);`);
+    const view = await create("editor", "Mit Lücke", [
+      filterOf([gone, "contains", "x"], [field.stock, "lte", 2]),
+      ["sortierung", gone],
+      ["summen", `${gone}:anzahl`],
+    ]);
+    admin(`DELETE FROM app.base_field WHERE id = '${gone}';`);
+    const seen = await html([["ansicht", view]]);
+    expect(seen).toContain(
+      "ein Filter nach einem Feld, das es hier nicht mehr gibt",
+    );
+    expect(seen).toContain("die Sortierung");
+    expect(seen).toContain("Teile der Zusammenfassung");
+    // The link of the view asks for the rest of it.
+    const [, href] =
+      /href="([^"]*ansicht=[^"]*)"[^>]*title="Mit Lücke"/.exec(seen) ??
+      /title="Mit Lücke"[^>]*href="([^"]*ansicht=[^"]*)"/.exec(seen) ??
+      [];
+    const opened = await get(href!.replaceAll("&amp;", "&"), "editor");
+    const text = await opened.text();
+    expect(text).toContain("Wein 002.");
+    expect(text).not.toContain("Wein 003.");
+  });
+});

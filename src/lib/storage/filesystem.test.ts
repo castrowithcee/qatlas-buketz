@@ -57,6 +57,9 @@ describe("filesystem storage", () => {
     });
     expect(await storage.stat(key)).toEqual({ size: content.length });
     expect(await buffer(await storage.read(key))).toEqual(content);
+    expect(await buffer(await storage.read(key, { start: 1, end: 3 }))).toEqual(
+      content.subarray(1, 4),
+    );
     expect(await files()).toEqual([key.split("/")[2]]);
 
     await storage.delete(key);

@@ -112,11 +112,14 @@ function ValueInputs({
 
 export function CreateFieldSheet({
   place,
+  after,
   people,
   onClose,
   onCreated,
 }: {
   place: Place;
+  /** The field to stand directly behind, by default the last one. */
+  after?: string;
   people: People;
   onClose: () => void;
   onCreated: (fieldId: string, hasOptions: boolean) => void;
@@ -133,6 +136,7 @@ export function CreateFieldSheet({
         for (const [name, value] of Object.entries(place)) {
           form.set(name, value);
         }
+        if (after) form.set("after", after);
         const state = await createBaseFieldAction(null, form).catch(failed);
         if (state?.fieldId) onCreated(state.fieldId, hasOptions(type));
         else setError(state?.message);
@@ -193,11 +197,14 @@ export function changedEntries(start: FormData, now: FormData) {
 export function EditFieldSheet({
   place,
   field,
+  part,
   people,
   onClose,
 }: {
   place: Place;
   field: ShownField;
+  /** What it is opened for. */
+  part?: "description";
   people: People;
   onClose: () => void;
 }) {
@@ -250,6 +257,7 @@ export function EditFieldSheet({
           label="Beschreibung"
           name="description"
           defaultValue={opened.description}
+          data-autofocus={part === "description" ? "" : undefined}
           maxLength={BASE_DESCRIPTION_MAX_LENGTH}
         />
         {opened.type === "number" && <FormatInputs format={opened.format} />}

@@ -5,8 +5,11 @@ import type {
   BasePerson,
   NumberFormat,
 } from "@/lib/bases";
+import type { BaseFieldSummary } from "@/lib/bases";
+import type { BaseInterval } from "@/lib/bases/rules";
+import type { BaseSummary } from "@/lib/bases/view-options";
 import { isComputed, type BaseFieldType } from "@/lib/fields/value";
-import type { EntryField, ShownAs } from "./types";
+import { shownAs, type EntryField, type ShownAs } from "./types";
 
 /** What the inputs of fields hold, by field id. An empty input has no text. */
 export type Texts = Record<string, string[]>;
@@ -104,12 +107,27 @@ export const entryName = (
   valueTexts(first!, entry.values[first!.id], people).join(", ") ||
   "Ohne Namen";
 
+/** The value of any field as text, empty without one. */
+export function fieldText(
+  { values, links = {} }: BaseEntry,
+  field: EntryField,
+  people: BasePerson[],
+): string {
+  if (field.type === "link") {
+    return (links[field.id]?.targets ?? [])
+      .map(({ name }) => name ?? "Ohne Namen")
+      .join(", ");
+  }
+  const as = shownAs(field);
+  return as ? valueTexts(as, values[field.id], people).join(", ") : "";
+}
+
 const PREVIEWED = 4;
 const PREVIEW_LENGTH = 80;
 
 /** The first values beside the name, for one line on a phone. */
 export function entryPreview(
-  { values, links = {} }: BaseEntry,
+  entry: BaseEntry,
   [, ...fields]: EntryField[],
   people: BasePerson[],
 ): string {
@@ -117,17 +135,70 @@ export function entryPreview(
   for (const field of fields) {
     // Neither reads well without the name of its field or in one line.
     if (field.type === "checkbox" || field.type === "long_text") continue;
-    const text =
-      field.type === "link"
-        ? (links[field.id]?.targets ?? [])
-            .map(({ name }) => name ?? "Ohne Namen")
-            .join(", ")
-        : field.type === "lookup"
-          ? field.reads &&
-            valueTexts(field.reads, values[field.id], people).join(", ")
-          : valueTexts(field, values[field.id], people).join(", ");
+    const text = fieldText(entry, field, people);
     if (text) texts.push(text.slice(0, PREVIEW_LENGTH));
     if (texts.length === PREVIEWED) break;
   }
   return texts.join(", ");
 }
+
+const monthName = new Intl.DateTimeFormat("de-DE", {
+  month: "long",
+  year: "numeric",
+  timeZone: "UTC",
+});
+
+/** What a group of entries is called by its value. */
+export function groupText(
+  field: EntryField,
+  {
+    value,
+    name,
+  }: { value: string | number | boolean | null; name?: string | null },
+  interval: BaseInterval,
+  people: BasePerson[],
+): string {
+  if (value === null) return "Ohne Wert";
+  const as = shownAs(field);
+  if (as?.type === "link") return name ?? "Ohne Namen";
+  if (
+    typeof value === "string" &&
+    as &&
+    ["date", "created_at", "updated_at"].includes(as.type)
+  ) {
+    if (interval === "month") return monthName.format(new Date(`${value}-01`));
+    return value.split("-").reverse().join(".");
+  }
+  return (as && valueTexts(as, value, people).join(", ")) || "Unbekannt";
+}
+
+const SHORT: Record<BaseSummary, string> = {
+  count: "Anzahl",
+  sum: "Summe",
+  average: "Ø",
+  min: "Min.",
+  max: "Max.",
+};
+
+/** One value of the last line, such as "Summe 443". */
+export function summaryText(
+  field: EntryField,
+  summary: BaseSummary,
+  found: BaseFieldSummary | undefined,
+): string {
+  if (!found) return `${SHORT[summary]} …`;
+  if (summary === "count")
+    return `${SHORT.count} ${plain.format(found.filled)}`;
+  const value = found[summary] ?? null;
+  // An average seldom ends by itself.
+  const shown =
+    summary === "average" && value !== null
+      ? Number(Number(value).toFixed(2))
+      : value;
+  const as = shownAs(field);
+  const text = as && valueTexts(as, shown, []).join("");
+  return `${SHORT[summary]} ${text || "–"}`;
+}
+
+export const countText = (count: number) =>
+  `${plain.format(count)} ${count === 1 ? "Eintrag" : "Einträge"}`;

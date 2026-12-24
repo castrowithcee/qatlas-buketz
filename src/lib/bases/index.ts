@@ -35,7 +35,12 @@ export type {
   BaseEntryLookup,
   BaseEntryValues,
 } from "./entry";
-export type { BaseCondition } from "./entry-filter";
+export type {
+  BaseCondition,
+  BaseFilter,
+  BaseFilterGroup,
+  BaseGroupValue,
+} from "./entry-filter";
 export * from "./entry-query";
 export {
   changeBaseField,
@@ -58,6 +63,7 @@ export * from "./linking";
 export * from "./members";
 export * from "./options";
 export * from "./rules";
+export * from "./views";
 export * from "./tables";
 
 /**
