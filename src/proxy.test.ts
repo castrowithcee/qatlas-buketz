@@ -97,6 +97,18 @@ describe("limits", () => {
     expect(countAddress).not.toHaveBeenCalled();
   });
 
+  it("lets a browser keep the image of a symbol, but no refusal", async () => {
+    const cached = async (path: string) =>
+      (await ask(path)).headers.get("cache-control");
+    const image = "/api/symbol-images/1";
+    expect(await cached(image)).toBeNull();
+    expect(await cached("/api/none")).toBe("private, no-store");
+    countAppRequest.mockResolvedValue(REFUSAL);
+    expect(await cached(image)).toBe("private, no-store");
+    signOut();
+    expect(await cached(image)).toBe("private, no-store");
+  });
+
   it("counts whoever has no valid session by address", async () => {
     signOut();
     expect((await ask("/")).headers.get("location")).toContain("/anmelden");

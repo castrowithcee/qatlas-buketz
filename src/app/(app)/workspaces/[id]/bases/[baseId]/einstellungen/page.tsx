@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { ArchiveSetting } from "@/app/_ui/archive-setting";
 import { DeleteSetting } from "@/app/_ui/delete-place";
 import { SettingRow, TextSetting } from "@/app/_ui/setting";
+import { SymbolSetting } from "@/app/_ui/symbol-button";
 import {
   BASE_DESCRIPTION_MAX_LENGTH,
   BASE_NAME_MAX_LENGTH,
@@ -57,6 +58,9 @@ export default async function BaseSettingsPage({
           value={description}
           maxLength={BASE_DESCRIPTION_MAX_LENGTH}
         />
+        <SettingRow label="Symbol">
+          <SymbolSetting kind="base" id={baseId} name={name} />
+        </SettingRow>
       </section>
       <section className="flex flex-col gap-2.5">
         <h2 className="text-[0.9375rem] font-semibold">Base auflösen</h2>

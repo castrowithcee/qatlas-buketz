@@ -421,9 +421,8 @@ describe("moving", () => {
       return sent === 1 ? preview("neu") : { status: "done", moved: [] };
     };
     await choose(FILE, "Verschieben");
-    fireEvent.change(screen.getByRole("combobox", { name: "Ort" }), {
-      target: { value: "t" },
-    });
+    fireEvent.click(screen.getByRole("button", { name: /^Ort:/ }));
+    fireEvent.click(screen.getByRole("menuitemradio", { name: "Handbuch" }));
     await settle();
     const sheet = screen.getByRole("dialog");
     expect(sheet.textContent).toContain("1 Datei kommt nach „Handbuch“.");
@@ -453,9 +452,8 @@ describe("moving", () => {
     show([entry({})]);
     answer = () => ({ status: "refused", message: "Hängt an „Umzug“." });
     await choose(FILE, "Verschieben");
-    fireEvent.change(screen.getByRole("combobox", { name: "Ort" }), {
-      target: { value: "t" },
-    });
+    fireEvent.click(screen.getByRole("button", { name: /^Ort:/ }));
+    fireEvent.click(screen.getByRole("menuitemradio", { name: "Handbuch" }));
     await settle();
     expect(screen.getByRole("alert").textContent).toBe("Hängt an „Umzug“.");
     expect(screen.queryByRole("button", { name: "Verschieben" })).toBeNull();

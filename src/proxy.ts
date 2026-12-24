@@ -9,6 +9,7 @@ import { getAuth } from "@/lib/auth/server";
 import { countAddress, countAppRequest } from "@/lib/rate-limit/clients";
 import { tooManyRequests } from "@/lib/rate-limit/refusal";
 import { limitOf } from "@/lib/rate-limit/routes";
+import { isSymbolImagePath } from "@/lib/symbols/rules";
 
 /**
  * Passes a request for a page on, with the content security policy of the document. Only scripts of
@@ -89,8 +90,11 @@ export async function proxy(request: NextRequest): Promise<Response> {
   for (const cookie of authHeaders.getSetCookie()) {
     response.headers.append("Set-Cookie", cookie);
   }
-  // Account-specific responses must not be served from a cache after an account change.
-  response.headers.set("Cache-Control", "private, no-store");
+  // Account-specific responses must not be served from a cache after an account change. An image of a
+  // symbol is kept apart by its cookie and says for itself how long it holds.
+  if (!isSignedIn || refusal || !isSymbolImagePath(pathname)) {
+    response.headers.set("Cache-Control", "private, no-store");
+  }
   return response;
 }
 
@@ -98,6 +102,6 @@ export const config = {
   // Uploads go past the proxy: for whatever passes it, Next.js holds the body in memory and hands on
   // only the first 10 MB. They authenticate through apiRoute like everything under /api/v1.
   matcher: [
-    "/((?!_next/static/|api/v1/projects/[^/]+/files$|api/v1/teamspaces/[^/]+/files$|api/v1/personal-areas/[^/]+/files$|api/v1/files/[^/]+/versions$|api/v1/tasks/[^/]+/projects/[^/]+/attachments$|api/v1/page-imports/[^/]+/archive$|api/v1/page-imports/[^/]+/files$|api/v1/base-imports/[^/]+/content$).*)",
+    "/((?!_next/static/|api/v1/projects/[^/]+/files$|api/v1/teamspaces/[^/]+/files$|api/v1/personal-areas/[^/]+/files$|api/v1/files/[^/]+/versions$|api/v1/tasks/[^/]+/projects/[^/]+/attachments$|api/v1/page-imports/[^/]+/archive$|api/v1/page-imports/[^/]+/files$|api/v1/base-imports/[^/]+/content$|api/v1/(?:workspaces|projects|teamspaces|bases|pages)/[^/]+/symbol/image$).*)",
   ],
 };

@@ -2,6 +2,7 @@ import type { SearchChoices, SearchCount, SearchFilter } from "@/lib/search";
 import { SEARCH_MAX_COUNT, type SearchKind } from "@/lib/search/kinds";
 import type { FilterValue } from "../filter";
 import type { IconName } from "../icons";
+import type { SignKind } from "../symbol";
 
 /**
  * What the address of a search says. The server reads it here into the filter, the browser writes it
@@ -110,6 +111,8 @@ export type SearchGroup = {
     /** What tells it from others with the same name. */
     detail?: string;
     group?: string;
+    /** What has a symbol under this id. */
+    kind?: SignKind;
   }[];
   /** Only one value applies: how it is called when none does. */
   none?: string;
@@ -130,7 +133,7 @@ export function searchGroups({
       id: "workspace",
       name: "Workspace",
       icon: "building",
-      options: workspaces,
+      options: workspaces.map((one) => ({ ...one, kind: "workspace" })),
     },
     {
       id: "ort",
@@ -138,13 +141,14 @@ export function searchGroups({
       icon: "projects",
       options: [
         ...(shared ? [{ id: SHARED, name: SHARED_NAME }] : []),
-        ...PLACE_GROUPS.flatMap(({ kind, name: group }) =>
+        ...PLACE_GROUPS.flatMap(({ kind: wanted, name: group }) =>
           places
-            .filter((place) => place.kind === kind)
-            .map(({ id, name, workspaceId, archived }) => ({
+            .filter((place) => place.kind === wanted)
+            .map(({ id, name, kind, workspaceId, archived }) => ({
               id,
               name,
               group,
+              kind,
               detail:
                 [workspaceOf(workspaceId), archived && "archiviert"]
                   .filter(Boolean)

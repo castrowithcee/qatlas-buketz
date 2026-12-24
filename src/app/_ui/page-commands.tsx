@@ -36,6 +36,7 @@ import {
 } from "./page-tree-store";
 import { ShareSheet } from "./share-sheet";
 import { RowPulled } from "./swipe-row";
+import { SYMBOL, useSymbolWindow } from "./symbol-window";
 import { offerUndo } from "./undo";
 import { SaidLine, useWatch, withWatch, type Said, type Tell } from "./watch";
 
@@ -521,6 +522,7 @@ export function PageMenu({
   // A level may hold hundreds of rows, so the items come with the first click.
   const [used, setUsed] = useState(false);
   const isPulled = useContext(RowPulled);
+  const openSymbol = useSymbolWindow();
   const parent = parents.at(-1) ?? null;
   const way = parents.map(({ id }) => id);
   const editItems = (
@@ -534,6 +536,16 @@ export function PageMenu({
         label: "Umbenennen",
         icon: "edit" as const,
         run: () => open("rename", page, parent),
+      },
+      {
+        ...SYMBOL,
+        run: () =>
+          openSymbol({
+            kind: "page",
+            id: page.id,
+            name: page.title,
+            placeId: place.id,
+          }),
       },
       {
         id: "add",

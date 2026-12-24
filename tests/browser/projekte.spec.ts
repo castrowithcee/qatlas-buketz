@@ -113,6 +113,10 @@ test("moves a card by mouse and by menu, but only for who manages it", async ({
     page.getByRole("menuitem", { name: "Umbenennen" }),
   ).toBeFocused();
   await page.keyboard.press("ArrowDown");
+  await expect(
+    page.getByRole("menuitem", { name: "Symbol ändern" }),
+  ).toBeFocused();
+  await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
   await expect(
     page.getByRole("menuitemradio", { name: "Im Plan" }),

@@ -12,7 +12,7 @@ import { Icon } from "@/app/_ui/icons";
 import { Menu } from "@/app/_ui/menu";
 import { flatList } from "@/app/_ui/property";
 import { Rename } from "@/app/_ui/rename";
-import { useScript } from "@/app/_ui/sidebar-actions";
+import { useScript } from "@/app/_ui/use-script";
 import { RowSwipe } from "@/app/_ui/swipe-row";
 import { ENTRY_NAME_MAX_LENGTH } from "@/lib/catalogs/rules";
 import { changeBaseFieldAction } from "../../../../field-actions";

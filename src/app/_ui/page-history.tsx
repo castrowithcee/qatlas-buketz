@@ -33,6 +33,7 @@ import {
   type TypeName,
 } from "./page-history-data";
 import { PageTreeButton } from "./page-tree-panel";
+import { Sign } from "./symbol";
 import {
   olderPageHistoryAction,
   olderPageVersionsAction,
@@ -130,7 +131,12 @@ export async function PlacePageHistory({
 
   return (
     <HistoryView
-      object={{ href, name: page.title, icon: "page" }}
+      object={{
+        href,
+        name: page.title,
+        icon: "page",
+        sign: <Sign kind="page" id={page.id} symbol={page.symbol} />,
+      }}
       path={historyPath(href)}
       query={query}
       kinds={KINDS}

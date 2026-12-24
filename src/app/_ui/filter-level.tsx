@@ -6,6 +6,7 @@ import {
 } from "./display-options";
 import { TypedValue } from "./filter";
 import type { MenuItem } from "./menu";
+import { Sign } from "./symbol";
 
 /** The item that leads from the values back to where the field was chosen. */
 export const BACK = "back";
@@ -67,6 +68,7 @@ export function filterLevel<Options extends DisplayOptions>({
       ...values.map((value) => ({
         id: `value:${value}`,
         label: filterValueName(group, value),
+        sign: group.kind && <Sign kind={group.kind} id={value} />,
         checked: chosen.includes(value),
         toggle: !group.single,
         keep: true,

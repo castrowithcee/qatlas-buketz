@@ -13,6 +13,8 @@ import { listTargets } from "@/lib/pages/collab/targets";
 import { sortedJson } from "@/lib/pages/format/canonical";
 import { HIDDEN_TARGET, type Page } from "@/lib/pages/format/types";
 import type { TitleKind } from "@/lib/pages/format/write-inline";
+import { getSymbolForExport } from "@/lib/symbols/export";
+import { SYMBOL_IMAGE_TYPES, type SymbolImageType } from "@/lib/symbols/rules";
 import { getTeamspace } from "@/lib/teamspaces";
 import { closedWith, nameInArchive } from "./archive";
 import { pageFile } from "./frontmatter";
@@ -158,6 +160,15 @@ async function* entries(
       html: null,
     };
     manifest.pages.push(listed);
+    const symbol = await getSymbolForExport(actor, page.id);
+    if (symbol) {
+      const { image, ...chosen } = symbol;
+      const extension =
+        image && SYMBOL_IMAGE_TYPES[image.contentType as SymbolImageType];
+      const path = image && `pages/${id}/symbol.${extension}`;
+      listed.symbol = { ...chosen, image: path };
+      if (path) yield { name: path, data: image.content };
+    }
     const { content } = await readPageForExport(actor, page.id);
     if (content === null) continue;
 

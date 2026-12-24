@@ -1,5 +1,6 @@
 import type { PageBody } from "@/lib/pages";
 import { Outline } from "./page-outline";
+import { withSymbols } from "./symbol-html";
 
 /** What a page says: the headings to jump to and the content. */
 export function PageBodyView({
@@ -27,7 +28,7 @@ export function PageBodyView({
       {/* Only the output of the converter, which has passed its allow list. */}
       <div
         className="page-content"
-        dangerouslySetInnerHTML={{ __html: body.html }}
+        dangerouslySetInnerHTML={{ __html: withSymbols(body.html) }}
       />
     </>
   );

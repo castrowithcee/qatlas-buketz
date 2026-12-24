@@ -1,4 +1,5 @@
 import type { ActorRef } from "@/app/_ui/actor";
+import type { ObjectSymbol } from "@/app/_ui/symbol";
 import type { WatchTarget } from "@/app/_ui/watch";
 import { getTimeZone } from "@/lib/accounts/time-zone";
 import type { Actor } from "@/lib/auth/actor";
@@ -13,6 +14,7 @@ import {
   notificationTarget,
   notificationText,
 } from "@/lib/notifications/text";
+import { readSymbolsOf } from "@/lib/symbols/read";
 
 const PAGE = 20;
 
@@ -21,6 +23,10 @@ export type NotificationItem = {
   /** Null when the account may not know who it was. */
   actor: ActorRef | null;
   text: string;
+  /** Of the page it is about, for its symbol. */
+  page: { id: string; symbol: ObjectSymbol | null } | null;
+  /** Where it happened, or what it is about. */
+  projectId: string | null;
   /** Where it happened, if it names one. */
   project: string | null;
   /** What it tells of one by one, empty when there is nothing to unfold. */
@@ -73,12 +79,17 @@ function watchOf(item: Notification): NotificationItem["watch"] {
 export const toItem = (
   item: Notification,
   timeZone: string,
+  symbolOf: (id: string) => ObjectSymbol | null = () => null,
 ): NotificationItem => {
   const at = item.createdAt ? new Date(item.createdAt) : null;
   return {
     id: item.id,
     actor: item.actor,
     text: notificationText(item),
+    page: item.pageId
+      ? { id: item.pageId, symbol: symbolOf(item.pageId) }
+      : null,
+    projectId: item.projectId,
     project: item.taskId || item.pageId ? item.projectName : null,
     parts: partsOf(item),
     day: at ? dayIn(timeZone, at) : item.createdOn,
@@ -108,8 +119,12 @@ export async function notificationPage(
     listNotifications(actor, { limit: PAGE, after, unread }),
     getTimeZone(actor),
   ]);
+  const symbolOf = await readSymbolsOf(
+    actor,
+    page.items.flatMap(({ pageId }) => pageId ?? []),
+  );
   return {
-    items: page.items.map((item) => toItem(item, timeZone)),
+    items: page.items.map((item) => toItem(item, timeZone, symbolOf)),
     next: page.next ? `${page.next.at}_${page.next.id}` : null,
     today: dayIn(timeZone, new Date()),
   };

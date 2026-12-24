@@ -98,6 +98,7 @@ export default async function GroupPage({
               id: place.id,
               name: place.name,
               kind: KINDS[place.kind],
+              place: place.kind,
               role: place.responsible
                 ? `${place.roleName}, verantwortlich`
                 : place.roleName,
