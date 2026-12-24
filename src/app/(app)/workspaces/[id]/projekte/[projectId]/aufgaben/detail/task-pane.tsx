@@ -5,11 +5,11 @@ import { useRouter, useSelectedLayoutSegments } from "next/navigation";
 import { useEffect, type ReactNode } from "react";
 import { ColorDot } from "@/app/_ui/color";
 import { Icon } from "@/app/_ui/icons";
-import { Sheet } from "@/app/_ui/sheet";
+import { ItemSheet } from "@/app/_ui/item-view";
 import type { Color } from "@/lib/catalogs/rules";
 import { isTaskId } from "./task-id";
 
-/** The project of the open task, in the head of its sheet. */
+/** The project of the open task, in its head. */
 export function PaneHead({
   href,
   name,
@@ -35,8 +35,8 @@ export function PaneHead({
 }
 
 /**
- * Holds the slot @task of the project layout: a task opened from a view lies over it on a phone and
- * beside it on wide screens. Closing goes back in the history, so the view keeps its place.
+ * Holds the slot @task of the project layout: a task opened from a view, which stays there. Closing
+ * goes back in the history, so the view keeps its place.
  */
 export function TaskPane({
   projectHref,
@@ -91,14 +91,12 @@ export function TaskPane({
 
   if (!open) return null;
   return (
-    <Sheet
-      side
+    <ItemSheet
       title="Aufgabe"
       head={<PaneHead href={projectHref} name={name} color={color} />}
-      footer={null}
       onClose={() => router.back()}
     >
       {children}
-    </Sheet>
+    </ItemSheet>
   );
 }

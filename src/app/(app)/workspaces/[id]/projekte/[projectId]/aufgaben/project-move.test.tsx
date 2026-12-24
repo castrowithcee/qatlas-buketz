@@ -342,7 +342,7 @@ describe("a task dragged to a project", () => {
     render(
       <>
         {view({ t: ["a"] }, "a")}
-        <div data-side-panel />
+        <dialog data-open-as="side" />
       </>,
     );
     window.history.replaceState(

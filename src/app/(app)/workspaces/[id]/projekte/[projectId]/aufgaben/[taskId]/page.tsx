@@ -1,13 +1,14 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import { ItemPage } from "@/app/_ui/item-view";
 import { projectPath } from "@/lib/auth/routes";
-import { buttonClass } from "@/app/_ui/button";
+import { requireProject } from "../../project";
 import { OpenTask } from "../detail/open-task";
 import { isTaskId } from "../detail/task-id";
+import { PaneHead } from "../detail/task-pane";
 
 export const metadata: Metadata = { title: "Aufgabe – Buketz" };
 
-/** A task as a whole page: opened directly or reloaded. */
+/** A task opened by its address or reloaded, whatever the account opens its tasks as. */
 export default async function TaskPage({
   params,
   searchParams,
@@ -16,6 +17,7 @@ export default async function TaskPage({
   searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
 }) {
   const address = await params;
+  const { project } = await requireProject(address.id, address.projectId);
   const uuid = (value: unknown) =>
     typeof value === "string" && isTaskId(value) ? value : null;
   const { kommentar, hinweis } = await searchParams;
@@ -23,15 +25,13 @@ export default async function TaskPage({
   const focus = commentId
     ? { commentId, notificationId: uuid(hinweis) }
     : undefined;
+  const view = projectPath(address.id, address.projectId);
   return (
-    <>
-      <Link
-        href={projectPath(address.id, address.projectId)}
-        className={`${buttonClass()} self-start`}
-      >
-        Schließen
-      </Link>
+    <ItemPage
+      view={view}
+      head={<PaneHead href={view} name={project.name} color={project.color} />}
+    >
       <OpenTask {...address} focus={focus} />
-    </>
+    </ItemPage>
   );
 }
