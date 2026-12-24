@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { LastChange, PageBodyView } from "./page-content";
+import { LastChange, ShortLastChange } from "./last-change";
+import { PageBodyView } from "./page-content";
 
 const at = "2026-12-18T13:05:00.000Z";
 
@@ -27,6 +28,21 @@ describe("LastChange", () => {
       <LastChange on="2026-12-18" at={null} by={null} />,
     );
     expect(shown).toContain(">Zuletzt bearbeitet am 18. Dezember 2026</p>");
+  });
+
+  it("is as careful in its short form", () => {
+    const short = (props: Parameters<typeof ShortLastChange>[0]) =>
+      renderToStaticMarkup(<ShortLastChange {...props} />);
+    const by = {
+      type: "account" as const,
+      tokenName: null,
+      account: { id: "1", name: "Anna" },
+    };
+    // Already the next day where the account is.
+    expect(
+      short({ on: "2026-12-18", at: "2026-12-18T23:30:00Z", by }),
+    ).toContain("Anna, 19.12.2026");
+    expect(short({ on: "2026-12-18", at: null, by: null })).toBe("18.12.2026");
   });
 });
 

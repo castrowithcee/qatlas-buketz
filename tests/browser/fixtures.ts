@@ -245,6 +245,13 @@ export async function hydrated(element: Locator) {
     .toBe(true);
 }
 
+/** In a window of its own: WebKit takes back a navigation that cuts off the refresh of the view. */
+export async function openBeside(page: Page, path: string) {
+  const other = await page.context().newPage();
+  await other.goto(path);
+  return other;
+}
+
 /** Signs the account in through the form, with a password set for it. */
 export async function signInByForm(
   page: Page,

@@ -168,8 +168,8 @@ const reloadShown = (isMeant: (place: PagePlace) => boolean) => {
 };
 
 /**
- * Keeps a level loaded until the returned function is called. `first` is what the server has just
- * rendered of it.
+ * Keeps a level loaded until the returned function is called. `first` is what the server rendered of
+ * it.
  */
 export function showLevel(
   place: PagePlace,
@@ -179,7 +179,8 @@ export function showLevel(
   const loading = loadingOf(place, id);
   loading.shown += 1;
   if (loading.shown === 1) {
-    if (first) setLevel(id, { ...EMPTY, ...first });
+    // What is known already may be longer, and newer than what a layout rendered long ago.
+    if (first && !trees.levels.has(id)) setLevel(id, { ...EMPTY, ...first });
     else reload(id);
   }
   return () => {

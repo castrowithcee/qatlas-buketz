@@ -342,6 +342,31 @@ const SHAPES = {
       <path d="M7 11V7a5 5 0 0 1 10 0v4" />
     </>
   ),
+  tree: (
+    <>
+      <path d="M8 5h13" />
+      <path d="M13 12h8" />
+      <path d="M13 19h8" />
+      <path d="M3 10a2 2 0 0 0 2 2h3" />
+      <path d="M3 5v12a2 2 0 0 0 2 2h3" />
+    </>
+  ),
+  indent: (
+    <>
+      <path d="M21 5H11" />
+      <path d="M21 12H11" />
+      <path d="M21 19H11" />
+      <path d="m3 8 4 4-4 4" />
+    </>
+  ),
+  outdent: (
+    <>
+      <path d="M21 5H11" />
+      <path d="M21 12H11" />
+      <path d="M21 19H11" />
+      <path d="m7 8-4 4 4 4" />
+    </>
+  ),
   move: (
     <>
       <path d="M12 2v20" />
