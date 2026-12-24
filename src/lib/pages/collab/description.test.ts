@@ -18,6 +18,7 @@ import {
   textOf,
   type Stored,
 } from "./test-description";
+import { nodesIn } from "./test-page";
 import { isTextOf } from "./text-output";
 
 /** Everything canonical Markdown spells in another way or does not know. `EINS` and `ZWEI` are the places to change. */
@@ -232,6 +233,14 @@ describe("prepareDescription", () => {
       blocksOf(source).page.content!.map(({ attrs }) => attrs!.id);
     const next = send(start, "__a__\n\nneu\n\nb\n\nc").source;
     expect(ids(next).filter((id) => ids(start).includes(id))).toHaveLength(3);
+  });
+
+  it("writes a mention without telling who it is", () => {
+    const { source } = edit(stored("Hallo"), (page) => {
+      const account = "k-1";
+      nodesIn(page)[0]!.content!.push({ type: "mention", attrs: { account } });
+    });
+    expect(textOf(source)).toBe('Hallo:mention[Person]{account="k-1"}');
   });
 
   it("takes away directives without asking", () => {

@@ -19,11 +19,12 @@ export * from "./rules";
 export * from "./watch";
 
 /**
- * Notifications of an account. A mention arises with its comment (see notifyMentions), everything else
- * in the worker (see deliverNotification). Only the account they are for reads them, and only while the
- * actor sees the object: otherwise a notification does not exist, neither in the list nor in a number.
- * The policies of app.notification hold all of that. Queries for several name the account as well,
- * because only then an index serves them: the policies also have a case for the worker.
+ * Notifications of an account. A mention in a comment arises with that (see notifyMentions), everything
+ * else in the worker (see deliverNotification and tellTextMentions). Only the account they are for
+ * reads them, and only while the actor sees the object: otherwise a notification does not exist,
+ * neither in the list nor in a number. The policies of app.notification hold all of that. Queries for
+ * several name the account as well, because only then an index serves them: the policies also have a
+ * case for the worker.
  */
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -49,8 +50,10 @@ export type Notification = {
   taskTitle: string | null;
   pageId: string | null;
   pageTitle: string | null;
-  /** Only of a mention. */
+  /** Only of a mention in a comment. */
   commentId: string | null;
+  /** Only of a mention on a page. The block may be gone by now. */
+  blockId: string | null;
   /** The day of the last event in UTC. */
   createdOn: string;
   /** Its time, null like the actor. */
@@ -65,11 +68,12 @@ const historyIn = (place: string) =>
   `(${place} IN (SELECT app.places_with_permission('project.history'))) IS TRUE`;
 /**
  * Whether the actor may know who acted last on the notification n and at what time: like everywhere
- * only with the history. Comments show it to everybody who sees the task. About a project a comment
- * tells nothing, because its task may have become hidden since.
+ * only with the history, also of a mention in a description or on a page. Comments show it to
+ * everybody who sees the task. About a project a comment tells nothing, because its task may have
+ * become hidden since.
  */
 const KNOWS = `CASE
-  WHEN n.task_id IS NOT NULL THEN n.event IN ('mention', 'comment') OR EXISTS (
+  WHEN n.task_id IS NOT NULL THEN n.comment_id IS NOT NULL OR n.event = 'comment' OR EXISTS (
     SELECT 1 FROM task_project tp WHERE tp.task_id = n.task_id AND ${historyIn("tp.project_id")})
   WHEN n.page_id IS NOT NULL THEN EXISTS (
     SELECT 1 FROM page p WHERE p.id = n.page_id AND ${historyIn("p.place_id")})
@@ -95,7 +99,7 @@ export function listNotifications(
               g.id AS "projectId", g.name AS "projectName",
               CASE WHEN g.id IS NULL THEN p.place_id END AS "teamspaceId",
               n.task_id AS "taskId", t.title AS "taskTitle", n.page_id AS "pageId", p.title AS "pageTitle",
-              n.comment_id AS "commentId", ${utcDate("n.created_at")} AS "createdOn",
+              n.comment_id AS "commentId", n.block_id AS "blockId", ${utcDate("n.created_at")} AS "createdOn",
               CASE WHEN n.knows THEN ${instant("n.created_at")} END AS "createdAt",
               ${instant("n.read_at")} AS "readAt", ${micros("n.shown_at")}::text AS at
          FROM (SELECT * FROM (

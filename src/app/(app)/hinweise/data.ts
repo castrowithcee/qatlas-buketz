@@ -25,7 +25,7 @@ export type NotificationItem = {
   dateTime: string;
   time: string;
   href: string;
-  /** Marked as read when it is opened. A mention is once its comment is shown. */
+  /** Marked as read when it is opened. A mention in a comment is once that is shown. */
   readOnOpen: boolean;
   read: boolean;
 };
@@ -44,7 +44,10 @@ const day = new Intl.DateTimeFormat("de-DE", {
 
 function textOf(item: Notification): string {
   if (item.event === "mention") {
-    return `hat dich in „${item.taskTitle}“ erwähnt`;
+    const title = item.taskTitle ?? item.pageTitle;
+    return item.actor
+      ? `hat dich in „${title}“ erwähnt`
+      : `Du wurdest in „${title}“ erwähnt`;
   }
   const what = item.events
     .flatMap((event) => (event === "mention" ? [] : [LABELS[event]]))
@@ -63,12 +66,15 @@ function hrefOf(item: Notification): string {
     const place = projectId
       ? ({ kind: "project", id: projectId } as const)
       : ({ kind: "teamspace", id: teamspaceId! } as const);
-    return pagePath(workspaceId, place, pageId);
+    const path = pagePath(workspaceId, place, pageId);
+    return item.blockId ? `${path}#block-${item.blockId}` : path;
   }
   if (!taskId) return projectPath(workspaceId, projectId!);
-  return item.commentId
-    ? `${commentPath(workspaceId, projectId!, taskId, item.commentId)}&hinweis=${item.id}`
-    : taskPath(workspaceId, projectId!, taskId);
+  if (item.commentId) {
+    return `${commentPath(workspaceId, projectId!, taskId, item.commentId)}&hinweis=${item.id}`;
+  }
+  const path = taskPath(workspaceId, projectId!, taskId);
+  return item.event === "mention" ? `${path}#beschreibung` : path;
 }
 
 /** What the page shows of a notification. */

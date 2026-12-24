@@ -18,6 +18,7 @@ import {
 } from "@/lib/teamspaces/rules";
 import { versionField, type Endpoint } from "../contract";
 import { fieldsParam, listQuery } from "../query";
+import { mentionFormat } from "./mention-format";
 import { actorSchema, entryOrder, versionNumber } from "./aufgaben";
 import { linksFieldSchema } from "./verweise";
 import {
@@ -188,7 +189,7 @@ const typeField = z
   .uuid()
   .meta({ description: "An active page type of the workspace." });
 const contentField = z.string().meta({
-  description: `Markdown without the title, at most ${CONTENT_MAX_BYTES} bytes as UTF-8, otherwise 413.`,
+  description: `Markdown without the title, at most ${CONTENT_MAX_BYTES} bytes as UTF-8, otherwise 413. ${mentionFormat("/api/v1/pages/{pageId}/mentionable")} An account it does not list is refused like any other object that is not seen.`,
 });
 export const pageCreationSchema = z.strictObject({
   title: titleField,

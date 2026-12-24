@@ -276,7 +276,11 @@ async function insertWrite(
 }
 
 /** The content of a page that does not exist yet. */
-export type NewContent = Pick<Prepared, "change" | "newTargets"> & WriteReport;
+export type NewContent = Pick<Prepared, "change" | "newTargets"> &
+  WriteReport & {
+    /** It was written elsewhere before, so nobody is told of the mentions in it. */
+    isCopy?: boolean;
+  };
 export const NO_CONTENT: NewContent = {
   change: null,
   newTargets: [],

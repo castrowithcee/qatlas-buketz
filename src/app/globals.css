@@ -223,6 +223,10 @@ body {
       line-height: 1.4;
       scroll-margin-top: 1rem;
     }
+    /* What a notification about a mention leads to. */
+    & :is(p, tr)[id] {
+      scroll-margin-top: 4rem;
+    }
     & h3 {
       font-size: 1.25rem;
     }
@@ -516,6 +520,7 @@ body {
         span[data-kind="project"],
         span[data-kind="teamspace"],
         span[data-kind="file"],
+        span[data-kind="mention"],
         a[data-kind="web"]
       ) {
       background: var(--active);
@@ -537,6 +542,12 @@ body {
     }
     & span[data-kind="file"]::before {
       content: "⎙ " / "";
+    }
+    & span[data-kind="mention"] {
+      font-weight: 600;
+    }
+    & span[data-kind="mention"]::before {
+      content: "@";
     }
     /* What leads away from this instance. */
     & a[data-kind="web"][target]::after,
