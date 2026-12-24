@@ -221,7 +221,7 @@ test("keeps a title without a connection and sends it after a reload", async ({
   await expect(edit).toHaveText(changed);
 
   await page.unroute("**/*");
-  await page.reload();
+  await reload(page);
   const main = page.getByRole("main");
   await expect(main.getByTitle("Titel ändern")).toHaveText(changed);
   const again = main.getByRole("button", { name: "Erneut senden" });

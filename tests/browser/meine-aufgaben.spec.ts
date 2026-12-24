@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
 import { baseUrl, psql } from "../integration/stack";
-import { expect, hydrated, test } from "./fixtures";
+import { expect, hydrated, reload, test } from "./fixtures";
 
 const pathOf = (workspace: { id: string }) =>
   `/workspaces/${workspace.id}/aufgaben`;
@@ -97,7 +97,7 @@ test("opens a task over the display and returns to it", async ({
 
   await link.click();
   await expect(sheetOf(page)).toBeVisible();
-  await page.reload();
+  await reload(page);
   await expect(
     page.getByRole("heading", { level: 1, name: member.project.name }),
   ).toBeVisible();
