@@ -14,6 +14,7 @@ import {
   listPagesForExport,
   listPageVersionsForExport,
   readPageForExport,
+  readPageVersionForExport,
 } from "@/lib/pages";
 import { listProjectsForExport } from "@/lib/projects";
 import {
@@ -53,8 +54,6 @@ const COMMENT_PAGE = 100;
 const HISTORY_PAGE = 200;
 const VERSION_PAGE = 20;
 const PAGE_PAGE = 50;
-/** Each one with a whole content, which can have some megabytes. */
-const PAGE_VERSION_PAGE = 4;
 const FILE_PAGE = 200;
 /** Only a change needs it. JSON has no undefined, so it is left out. */
 const WITHOUT_VERSION = { version: undefined };
@@ -207,7 +206,7 @@ async function* pages({ actor, workspaceId, enterPlaces }: ExportContext) {
     const versions = entriesByOwner(
       allPages((after: EntryCursor | null) =>
         listPageVersionsForExport(actor, withHistory, {
-          limit: PAGE_VERSION_PAGE,
+          limit: PAGE,
           after,
         }),
       ),
@@ -217,7 +216,7 @@ async function* pages({ actor, workspaceId, enterPlaces }: ExportContext) {
         ...found,
         ...rawContent(await readPageForExport(actor, found.id)),
         versions: seesHistory
-          ? new StreamedList(withContent(versions(found.id)))
+          ? new StreamedList(withContent(actor, found.id, versions(found.id)))
           : null,
       };
     }
@@ -229,10 +228,20 @@ const rawContent = <T extends { content: string | null }>(found: T) => ({
   content: found.content === null ? null : new RawJson(found.content),
 });
 
-async function* withContent<T extends { content: string | null }>(
+/** One content at a time, because each can have some megabytes. */
+async function* withContent<T extends { number: number }>(
+  actor: Actor,
+  pageId: string,
   versions: AsyncIterable<T>,
 ) {
-  for await (const version of versions) yield rawContent(version);
+  for await (const version of versions) {
+    const content = await readPageVersionForExport(
+      actor,
+      pageId,
+      version.number,
+    );
+    yield { ...version, ...rawContent(content) };
+  }
 }
 
 async function* files(context: ExportContext) {

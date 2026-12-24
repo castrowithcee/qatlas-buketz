@@ -226,10 +226,11 @@ vi.mock("@/lib/pages", () => ({
     revision: number,
     actors: [by],
     createdAt: at,
-    ...(number === 2
-      ? { content: null, contentUnreadable: true }
-      : blocksOf(`Version ${number}`)),
   })),
+  readPageVersionForExport: async (_a: unknown, _p: string, number: number) =>
+    number === 2
+      ? { content: null, contentUnreadable: true }
+      : blocksOf(`Version ${number}`),
 }));
 const content = {
   name: "Plan.PDF",

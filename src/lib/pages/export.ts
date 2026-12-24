@@ -29,8 +29,8 @@ import type { PageVersion } from "./versions";
 
 /**
  * The pages of a workspace for its export. What can be large is read apart from the pages: the
- * content of one at a time, the versions of all pages of a list at once in short pages. Row level
- * security decides what there is to read.
+ * content of a page or a version one at a time, the versions of all pages of a list at once. Row
+ * level security decides what there is to read.
  */
 
 type Person = { id: string; name: string };
@@ -248,17 +248,15 @@ async function convert<T>(
 }
 const EMPTY_PAGE = { json: '{"formatVersion":1,"type":"doc"}' };
 
-export type ExportedPageVersion = PageVersion & ExportedContent;
-
 /**
- * The versions of these pages with their contents, oldest first. Those whose history the actor may
- * not read must not be among them. A content can be large, so a page of the list should be short.
+ * The versions of these pages without their contents, oldest first. Those whose history the actor
+ * may not read must not be among them.
  */
 export function listPageVersionsForExport(
   actor: Actor,
   pageIds: string[],
   input: EntryInput,
-): Promise<EntryPage<ExportedPageVersion>> {
+): Promise<EntryPage<PageVersion>> {
   return withActingAccount(actor, async (client) => {
     const { rows, next } = await selectEntries<PageVersion>(
       client,
@@ -271,45 +269,46 @@ export function listPageVersionsForExport(
         key: [["v.number", "integer"]],
       },
     );
-    // Apart, because the query above would unpack those of all pages to sort them.
-    const contents = await client.query<{
-      id: string;
-      placeId: string;
-      number: number;
-      markdown: string | null;
-      json: string | null;
-    }>(
-      `SELECT v.page_id AS id, p.place_id AS "placeId", v.number, v.content AS markdown, v.blocks::text AS json
-         FROM unnest($1::uuid[], $2::integer[]) AS wanted (page_id, number)
-         JOIN page_version v ON v.page_id = wanted.page_id AND v.number = wanted.number
-         JOIN page p ON p.id = v.page_id`,
-      [rows.map(({ owner }) => owner), rows.map(({ number }) => number)],
-    );
-    const items = [];
-    for (const row of rows) {
+    const items = rows.map((row) => {
       const { owner, number, title, type, reason, name } = row;
       const { format, revision, actors, createdAt } = row;
-      const stored = contents.rows.find(
-        (found) => found.id === owner && found.number === number,
-      );
-      if (!stored) throw new Error("A listed version cannot be read");
-      const { json, markdown, placeId } = stored;
-      const content = await contentOf(
-        actor,
-        placeId,
-        json === null
-          ? { format: 0, pageId: owner, markdown: markdown! }
-          : { json },
-        { page: owner, version: number },
-      );
-      items.push({
+      return {
         owner,
         entry: {
           ...{ number, title, type, reason, name, format, revision },
-          ...{ actors, createdAt, ...content },
+          ...{ actors, createdAt },
         },
-      });
-    }
+      };
+    });
     return { items, next };
   });
+}
+
+/** The content of one of these versions, otherwise like readPageForExport. */
+export async function readPageVersionForExport(
+  actor: Actor,
+  pageId: string,
+  number: number,
+): Promise<ExportedContent> {
+  const stored = await withActingAccount(actor, async (client) => {
+    const { rows } = await client.query<{
+      placeId: string;
+      markdown: string | null;
+      json: string | null;
+    }>(
+      `SELECT p.place_id AS "placeId", v.content AS markdown, v.blocks::text AS json
+         FROM page_version v JOIN page p ON p.id = v.page_id
+        WHERE v.page_id = $1 AND v.number = $2`,
+      [pageId, number],
+    );
+    return rows[0];
+  });
+  if (!stored) throw new Error("A listed version cannot be read");
+  const { json, markdown, placeId } = stored;
+  return contentOf(
+    actor,
+    placeId,
+    json === null ? { format: 0, pageId, markdown: markdown! } : { json },
+    { page: pageId, version: number },
+  );
 }
