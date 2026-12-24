@@ -43,8 +43,14 @@ const TITLE_SQL: Partial<Record<Target["kind"], string>> = {
 const ACCOUNT_SQL = `SELECT id, name AS title FROM auth_user
   WHERE id = ANY ($1::uuid[]) AND id IN (SELECT app.accounts_with_permission($2, 'project.view'))`;
 
-/** Accounts and teamspaces are never noted as deleted for good. */
-const PURGEABLE: Target["kind"][] = ["page", "task", "project", "file"];
+/** Accounts are never noted as deleted for good. */
+const PURGEABLE: Target["kind"][] = [
+  "page",
+  "task",
+  "project",
+  "teamspace",
+  "file",
+];
 
 /**
  * Title null: deleted for good. Only tasks have a status, only pages and tasks a place. `href` is the

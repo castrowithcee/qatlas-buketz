@@ -263,6 +263,7 @@ describe("TOON", () => {
     const own = randomUUID(); // a text of the first project, converted in the preview
     const task = randomUUID();
     const teamspace = randomUUID();
+    const deletedPlace = randomUUID();
     const personal = randomUUID();
     const base = randomUUID();
     const table = randomUUID();
@@ -273,6 +274,8 @@ describe("TOON", () => {
     const executedImport = randomUUID();
     const pageImport = randomUUID();
     const executedPageImport = randomUUID();
+    const baseImport = randomUUID();
+    const executedBaseImport = randomUUID();
     const parentPage = randomUUID();
     const usedFile = randomUUID();
     const closed = randomUUID(); // a teamspace of others, with a page that is shared
@@ -411,6 +414,20 @@ INSERT INTO app.page_import_item (import_id, workspace_id, number, kind, path, t
   VALUES ('${executedPageImport}', '${data[0]!.id}', 1, 'page', 'a.md', 'A, B', 'invalid', '{"objectId": null}', 'done', 'rejected', '[{"code": "content_error", "field": null}]', '{"outcome": "missing", "changes": [], "openLinks": [], "openLinkCount": 0}');
 INSERT INTO app.page_import_origin (workspace_id, place_id, source, kind, path, page_id, title)
   VALUES ('${data[0]!.id}', '${projects[0]}', 'J', 'page', 'weg.md', '${parentPage}', 'Weg');
+INSERT INTO app.base_import (id, workspace_id, base_id, created_by, created_by_token, source, format, status, structure, entry_count, link_count, csv)
+  SELECT '${baseImport}', '${data[0]!.id}', '${base}', user_id, id, 'I', 'csv', 'previewed',
+         '{"base": {"name": "B"}, "persons": [], "files": [], "ignored": [], "tables": [{"id": "csv", "name": "T, U", "entryCount": 1, "fields": [{"id": "N", "name": "N", "type": "text"}]}]}',
+         1, 0, '{"skipped": [{"line": 2, "column": null, "name": null, "reason": "r"}, {"line": 3, "column": 1, "name": "T", "reason": "r"}, {"line": 4, "column": 1, "name": "T", "reason": "r"}]}'
+    FROM app.api_token WHERE token_hash = '${tok.u.hash}';
+INSERT INTO app.base_import_item (import_id, workspace_id, number, origin_table, origin_id, title, data, outcome, result)
+  VALUES ('${baseImport}', '${data[0]!.id}', 1, 'csv', '1', 'A, B', '{"id": "1", "values": {"N": "A, B"}}', 'new', '{"entryId": null, "changes": [], "exceptions": []}');
+INSERT INTO app.base_import (id, workspace_id, base_id, created_by, created_by_token, source, format, status, entry_count, link_count, expires_at)
+  SELECT '${executedBaseImport}', '${data[0]!.id}', '${base}', user_id, id, 'J', 'buketz-base', 'executed', 1, 0, NULL FROM app.api_token WHERE token_hash = '${tok.u.hash}';
+INSERT INTO app.base_import_item (import_id, workspace_id, number, origin_table, origin_id, title, data, outcome, result, step, executed, problems, comparison)
+  VALUES ('${executedBaseImport}', '${data[0]!.id}', 1, 'T', '1', 'A, B', '{"id": "1", "values": {}}', 'new', '{"entryId": null, "changes": [], "exceptions": []}',
+    'done', 'rejected', '[{"code": "not_created", "field": null, "message": null, "references": []}]', '{"outcome": "missing", "entryId": null, "changes": [], "exceptions": []}');
+INSERT INTO app.base_import_origin (workspace_id, base_id, source, kind, origin_table, origin_id, entry_id)
+  SELECT workspace_id, base_id, 'J', 'entry', 'T', 'weg', id FROM app.base_entry WHERE base_id = '${base}' LIMIT 1;
 INSERT INTO app.task_origin (workspace_id, project_id, source, origin_id, task_id) VALUES ('${data[0]!.id}', '${projects[0]}', 'I', '3', '${task}');
 WITH assigned AS (
   INSERT INTO app.task_project (task_id, project_id, workspace_id) VALUES (gen_random_uuid(), '${projects[0]}', '${data[0]!.id}') RETURNING task_id)
@@ -447,7 +464,11 @@ INSERT INTO app.page_file_usage (page_id, workspace_id, block_id, file_id)
 COMMIT;
 INSERT INTO app.page_share (id, page_id, place_id, workspace_id, user_id, role_id, subpages)
   SELECT gen_random_uuid(), '${sharedPage}', '${closed}', '${data[0]!.id}', '${ids.u}', id, true
-    FROM app.role WHERE workspace_id IS NULL AND key = 'project_viewer';`,
+    FROM app.role WHERE workspace_id IS NULL AND key = 'project_viewer';
+INSERT INTO app.teamspace (id, workspace_id, name) VALUES ('${deletedPlace}', '${data[0]!.id}', 'X, ${run}');
+INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id)
+  SELECT '${deletedPlace}', '${data[0]!.id}', 'teamspace', '${ids.u}', id FROM app.role WHERE workspace_id IS NULL AND key = 'project_manager';
+INSERT INTO app.trashed_place (place_id, workspace_id, kind) VALUES ('${deletedPlace}', '${data[0]!.id}', 'teamspace');`,
     );
     expect(out).not.toContain("ERROR");
     const lists = Object.entries(doc.paths)
@@ -488,9 +509,13 @@ INSERT INTO app.page_share (id, page_id, place_id, workspace_id, user_id, role_i
               ? /\/(execution|absent-entries)$/.test(path)
                 ? executedPageImport
                 : pageImport
-              : /\/(execution|reconciliation|absent-tasks)$/.test(path)
-                ? executedImport
-                : taskImport,
+              : path.startsWith("/api/v1/base-imports/")
+                ? /\/(execution|reconciliation|absent-entries)$/.test(path)
+                  ? executedBaseImport
+                  : baseImport
+                : /\/(execution|reconciliation|absent-tasks)$/.test(path)
+                  ? executedImport
+                  : taskImport,
           ),
       );
     const start = changeCursorAt(data[0]!.id, 0);
@@ -498,22 +523,24 @@ INSERT INTO app.page_share (id, page_id, place_id, workspace_id, user_id, role_i
     expect(lists).toContain(`/api/v1/workspaces/${data[0]!.id}/tasks`);
     for (const path of lists) {
       forgetRequests();
-      // Webhooks are only for a person.
-      const who: Record<string, string> = path.includes("/webhooks")
-        ? { Cookie: cookies.u }
-        : bearer(tok.u.token);
+      // Webhooks and deleted places are only for a person.
+      const who: Record<string, string> =
+        path.includes("/webhooks") || path.endsWith("/trash/places")
+          ? { Cookie: cookies.u }
+          : bearer(tok.u.token);
       // Versions and the pages of an import are told apart by their number, mapped values by their name.
-      const key = /\/versions$|\/page-imports\/.+\/(preview|execution)$/.test(
-        path,
-      )
-        ? "number"
-        : path.endsWith("/absent-entries")
-          ? "objectId"
-          : path.endsWith("/mapping")
-            ? "source"
-            : path.endsWith("/skipped-rows")
-              ? "line"
-              : "id";
+      const key =
+        /\/versions$|\/(page|base)-imports\/.+\/(preview|execution)$/.test(path)
+          ? "number"
+          : path.endsWith("/absent-entries")
+            ? path.includes("/base-imports/")
+              ? "entryId"
+              : "objectId"
+            : path.endsWith("/mapping")
+              ? "source"
+              : path.endsWith("/skipped-rows")
+                ? "line"
+                : "id";
       for (const list of ["limit=2", `fields=${key}`]) {
         // The changes have no entries without a position.
         const query = path.endsWith("/changes")

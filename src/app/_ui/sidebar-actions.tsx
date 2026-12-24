@@ -32,6 +32,7 @@ import { Notice } from "./form";
 import { Icon } from "./icons";
 import { Menu, type MenuItem } from "./menu";
 import type { NavPlace, NavWorkspace } from "./nav-entries";
+import { DeletePlaceSheet, type DeletablePlace } from "./delete-place";
 import { Rename } from "./rename";
 import { readableAreas, workspaceSettings } from "./settings-nav";
 import { useTableActions } from "./table-menu";
@@ -173,6 +174,16 @@ export const ARCHIVE = {
   icon: "archive",
   separated: true,
 } as const;
+export const DELETE = {
+  id: "delete",
+  label: "Löschen",
+  icon: "trash",
+  danger: true,
+} as const;
+
+/** The end of the menu of a place, for who manages it. */
+export const endingItems = ({ archived }: { archived: boolean }): MenuItem[] =>
+  archived ? [{ ...DELETE, separated: true }] : [ARCHIVE, DELETE];
 
 /**
  * The menu of a place. What leads to a page has its address as id. The settings are offered to who
@@ -212,7 +223,15 @@ export function placeItems(
         ]),
     // A base has no export.
     ...(kind === "base"
-      ? []
+      ? canImport && !place.archived
+        ? [
+            {
+              id: path("/import"),
+              label: "Importieren",
+              icon: "upload" as const,
+            },
+          ]
+        : []
       : [
           {
             id: path("/export"),
@@ -230,7 +249,7 @@ export function placeItems(
             : []),
         ]),
     COPY,
-    ...(canManage && !place.archived ? [ARCHIVE] : []),
+    ...(canManage ? endingItems(place) : []),
   ];
 }
 
@@ -295,6 +314,7 @@ export function useRowActions(
     path: string;
   } | null>(null);
   const [confirming, setConfirming] = useState<NavPlace | null>(null);
+  const [deleting, setDeleting] = useState<DeletablePlace | null>(null);
   // A new place is renamed once it is open: opening a page would take the focus from the field.
   if (renaming?.at === pathname) setRenaming({ ...renaming, at: undefined });
 
@@ -382,6 +402,9 @@ export function useRowActions(
             // There is no way back for a project.
             if (kind === "project") setConfirming(place);
             else void archive(kind, place);
+          } else if (id === DELETE.id) {
+            setNotice(null);
+            setDeleting({ ...place, kind, archived });
           } else router.push(id);
         }}
       />
@@ -448,6 +471,12 @@ export function useRowActions(
               setConfirming(null);
               void archive("project", confirming);
             }}
+          />
+        )}
+        {deleting && (
+          <DeletePlaceSheet
+            place={deleting}
+            onClose={() => setDeleting(null)}
           />
         )}
         <div className="px-2 empty:hidden">{tables.messages}</div>

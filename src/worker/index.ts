@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { closePool } from "@/lib/db";
 import { queueUnreadFiles, READ_JOB, runScanRound } from "@/lib/files";
+import { BASE_IMPORT_JOB } from "@/lib/import/bases/job";
 import { PAGE_IMPORT_JOB } from "@/lib/import/pages/job";
 import { FETCH_JOB } from "@/lib/link-previews/job";
 import { tellDeadlines } from "@/lib/notifications/deadlines";
@@ -18,6 +19,7 @@ import {
   type JobTypes,
 } from "@/lib/jobs";
 import { errorFields, log } from "@/lib/log";
+import { PLACE_PURGE_JOB } from "@/lib/places/purge";
 import { rebuildSearchStep, removeUnusedWords } from "@/lib/search/rebuild";
 import { handlers } from "./handlers";
 import { writeFileSync } from "node:fs";
@@ -77,6 +79,7 @@ async function scheduleCleanup(): Promise<void> {
       "task_descriptions.cleanup",
       "pages.purge",
       "files.purge",
+      PLACE_PURGE_JOB,
       "notifications.cleanup",
       "link-previews.cleanup",
     ]) {
@@ -213,12 +216,20 @@ async function main(): Promise<void> {
     nextUnreadRound = 0;
     return true;
   };
-  // Other people's servers, a file that takes its whole time limit and a large import hold up
-  // nothing else.
+  // Other people's servers, a file that takes its whole time limit, a large import and a large place
+  // to delete hold up nothing else.
   await Promise.all([
     runJobs(
       {
-        except: [DELIVERY_JOB, PUSH_JOB, READ_JOB, FETCH_JOB, PAGE_IMPORT_JOB],
+        except: [
+          DELIVERY_JOB,
+          PUSH_JOB,
+          READ_JOB,
+          FETCH_JOB,
+          PAGE_IMPORT_JOB,
+          BASE_IMPORT_JOB,
+          PLACE_PURGE_JOB,
+        ],
       },
       1,
       scan,
@@ -230,6 +241,8 @@ async function main(): Promise<void> {
     maintainSearchIndex(),
     remindOfDeadlines(),
     runJobs({ only: PAGE_IMPORT_JOB }, 1),
+    runJobs({ only: BASE_IMPORT_JOB }, 1),
+    runJobs({ only: PLACE_PURGE_JOB }, 1),
   ]);
 
   clearInterval(heartbeat);

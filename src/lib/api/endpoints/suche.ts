@@ -55,7 +55,7 @@ const hitShape = {
     .nullable()
     .meta({
       description:
-        "One place where the account sees the object, the one asked for with place. In the trash one where it may edit. Other places stay unnamed. null for a page that is only shared with the account: read it with /api/v1/shared-pages/{pageId}.",
+        "One place where the account sees the object, the one asked for with place. In the trash one where it may edit, of a deleted place the place itself. Other places stay unnamed. null for a page that is only shared with the account: read it with /api/v1/shared-pages/{pageId}.",
     }),
   excerpt: z
     .object({ text: z.string(), matches: matchesSchema })
@@ -109,7 +109,10 @@ const hitShape = {
         .array(
           z.object({ id: z.uuid(), kind: placeKindSchema, name: z.string() }),
         )
-        .meta({ description: "Where it was, as far as the account sees it." }),
+        .meta({
+          description:
+            "Where it was, as far as the account sees it. Empty for a deleted place.",
+        }),
       hiddenPlaces: z.int().meta({
         description: "Number of further places that the account does not see.",
       }),
@@ -216,7 +219,7 @@ const SEARCH_DESCRIPTION = [
   "A page that is shared with the account by itself is found as well, with place, path and pageType null: where it lies stays unknown, and no filter for one of them matches it. The files that it shows are not found. A token that is restricted to places finds no such page.",
   "A base is found by its name and description and by the names and descriptions of its tables, which are no hits of their own.",
   "A file is found by its name, its content type and the text of its current version, some seconds after the version is released. Of a long text the first 100000 characters are searched. Name and content type rank before the text, and every word of the text counts once, so a long file does not rank higher. A file that the virus scan blocks is not found by its content. contentState tells whether the text is searched.",
-  "state=deleted searches the trash of all places instead, tasks, pages and files, with the same search language and also without q. Only places where the account may edit count. The last deleted object comes first, with q too. deletion tells who deleted it and when, without the right to see the history only the day, how many objects below come back with it, how many days are left and the version that restoring needs. Without this state nothing from the trash is found or counted.",
+  "state=deleted searches the trash of all places instead, tasks, pages and files, and the deleted projects, teamspaces and bases, with the same search language and also without q. Only places where the account may edit count, and of the deleted ones those that it may restore. Nothing in a deleted place is found, not even what was deleted before it. The last deleted object comes first, with q too. deletion tells who deleted it and when, without the right to see the history only the day, how many objects below come back with it, how many days are left and the version that restoring needs. Without this state nothing from the trash is found or counted.",
   "updatedAt and person are null without the right to see the history of the place, except for comments.",
 ].join("\n\n");
 

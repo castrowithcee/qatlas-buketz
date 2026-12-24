@@ -1,3 +1,8 @@
+import {
+  BASE_IMPORT_JOB,
+  deleteExpiredBaseImports,
+  runBaseImport,
+} from "@/lib/import/bases";
 import { deleteExpiredImports, runExecution, runPreview } from "@/lib/import";
 import {
   deleteExpiredPageImports,
@@ -10,8 +15,10 @@ export const uebernahmeHandlers: JobHandlers = {
   "imports.cleanup": async () => {
     await deleteExpiredImports();
     await deleteExpiredPageImports();
+    await deleteExpiredBaseImports();
   },
   "imports.execute": runExecution,
   "imports.preview": runPreview,
   [PAGE_IMPORT_JOB]: runPageImport,
+  [BASE_IMPORT_JOB]: runBaseImport,
 };

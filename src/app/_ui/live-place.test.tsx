@@ -9,6 +9,7 @@ import {
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  leavePlace,
   MAX_WAIT_MS,
   OFFLINE_AFTER_MS,
   QUIET_MS,
@@ -488,5 +489,32 @@ describe("FollowPages", () => {
     expect(router.refresh).not.toHaveBeenCalled();
     unmount();
     expect(source().readyState).toBe(FakeSource.CLOSED);
+  });
+});
+
+describe("a place that this tab deletes itself", () => {
+  const lost = change({ type: "project", id: "p", kind: "access_lost" });
+  it("is no surprise when the tab goes elsewhere", async () => {
+    await open();
+    const settle = leavePlace("p");
+    source().send("change", lost, "c2");
+    settle(true);
+    await wait(QUIET_MS);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(reload).not.toHaveBeenCalled();
+    cleanup();
+    await wait(60_000);
+    await open();
+    source().send("change", lost, "c4");
+    expect(screen.getByRole("dialog")).toBeTruthy();
+  });
+
+  it("counts as lost when the deletion was refused", async () => {
+    await open();
+    const settle = leavePlace("p");
+    source().send("change", lost, "c2");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    act(() => settle(false));
+    expect(screen.getByRole("dialog")).toBeTruthy();
   });
 });

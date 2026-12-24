@@ -1,0 +1,29 @@
+import { describe, expect, it } from "vitest";
+import { baseNameIn, detectFormat, stemOf } from "./detect";
+
+describe("detectFormat", () => {
+  it("goes by the ending, else by the content", () => {
+    expect(detectFormat("a.json", "x")).toBe("buketz-base");
+    expect(detectFormat("a.CSV", "{")).toBe("csv");
+    expect(detectFormat("a", '\uFEFF \n{"format"')).toBe("buketz-base");
+    expect(detectFormat("a.txt", "Name;Ort")).toBe("csv");
+  });
+
+  it("takes no ZIP", () => {
+    expect(detectFormat("a.zip", "")).toBeNull();
+    expect(detectFormat("a", "PK\u0003\u0004")).toBeNull();
+  });
+});
+
+describe("the names of a file", () => {
+  it("drops the ending", () => {
+    expect(stemOf("Lager 2024.csv")).toBe("Lager 2024");
+    expect(stemOf(".csv")).toBe(".csv");
+  });
+
+  it("reads the name of the base", () => {
+    expect(baseNameIn('{"base":{"name":" Lager "}}')).toBe("Lager");
+    expect(baseNameIn('{"base":{}}')).toBeNull();
+    expect(baseNameIn("{")).toBeNull();
+  });
+});

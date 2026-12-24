@@ -25,7 +25,7 @@ const currency = z
   .string()
   .regex(/^[A-Z]{3}$/)
   .meta({ description: "ISO 4217 code." });
-const format = z
+export const numberFormatSchema = z
   .discriminatedUnion("kind", [
     z.strictObject({ kind: z.enum(["plain", "percent"]) }),
     z.strictObject({
@@ -147,7 +147,7 @@ export const baseFieldSchema = z.object({
     .string()
     .meta({ description: "Plain text, empty without one." }),
   type,
-  format: format.nullable(),
+  format: numberFormatSchema.nullable(),
   link,
   lookup,
   required: z.boolean().meta({
@@ -170,7 +170,7 @@ export const baseFieldCreationSchema = z.strictObject({
   name,
   description: description.default(""),
   type,
-  format: format.optional(),
+  format: numberFormatSchema.optional(),
   link: newLink.optional(),
   lookup: newLookup.optional(),
   required: z.boolean().default(false),
@@ -193,7 +193,7 @@ export const baseFieldChangeSchema = z
     version: versionField,
     name: name.optional(),
     description: description.optional(),
-    format: format.optional(),
+    format: numberFormatSchema.optional(),
     link: z.strictObject({ multiple }).optional().meta({
       description:
         "Only for type link. With multiple false the answer is 409 several_links as long as entries have more than one link in the field, with their number in the message. Links that the account may not see and those to something in the trash count as well.",

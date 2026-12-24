@@ -1,0 +1,69 @@
+{
+  "rows": [
+    {
+      "_id": "company-alpine",
+      "_ctime": "2026-03-01T09:00:00.000+00:00",
+      "_mtime": "2026-04-01T10:30:00.000+00:00",
+      "_creator": "00000000000000000000000000000001@example.local",
+      "_last_modifier": "00000000000000000000000000000002@example.local",
+      "Name": "Alpine Goods",
+      "Industry": "Outdoor",
+      "Tags": ["Partner", "Lead"],
+      "Website": "https://alpine.example.test",
+      "Mail": "office@example.test",
+      "Notes": "## Terms\n- 30 days",
+      "Revenue": 1250000.5,
+      "Margin": 0.125,
+      "Score": 0,
+      "Founded": "1998-05-17T00:00:00+02:00",
+      "Logo": ["/workspace/1/asset/base/images/2026-03/logo%20alpine.png"],
+      "Location": {
+        "lng": 8.23,
+        "lat": 50
+      },
+      "Market": {
+        "country_region": "Germany"
+      },
+      "Contacts": [
+        {
+          "row_id": "contact-ada",
+          "display_value": "contact-ada"
+        },
+        {
+          "row_id": "contact-bo",
+          "display_value": "contact-bo"
+        }
+      ],
+      "Parent": null,
+      "Contact count": 2
+    },
+    {
+      "_id": "company-berry",
+      "_ctime": "2026-03-02T09:00:00.000+00:00",
+      "_mtime": "2026-04-02T10:30:00.000+00:00",
+      "_creator": "00000000000000000000000000000001@example.local",
+      "_last_modifier": "00000000000000000000000000000002@example.local",
+      "Name": "Berry Foods",
+      "Industry": "Food",
+      "Tags": ["Risk"],
+      "Website": null,
+      "Mail": null,
+      "Notes": null,
+      "Revenue": null,
+      "Margin": null,
+      "Score": null,
+      "Founded": null,
+      "Logo": null,
+      "Location": null,
+      "Market": null,
+      "Contacts": [],
+      "Parent": [
+        {
+          "row_id": "company-alpine",
+          "display_value": "company-alpine"
+        }
+      ],
+      "Contact count": 0
+    }
+  ]
+}

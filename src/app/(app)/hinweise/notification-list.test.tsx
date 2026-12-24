@@ -23,7 +23,7 @@ vi.mock("./actions", () => ({
   markReadAction: vi.fn(async () => true),
   markUnreadAction: vi.fn(async () => true),
   removeAction: vi.fn(async () => true),
-  restoreAction: vi.fn(async () => true),
+  restoreNotificationAction: vi.fn(async () => true),
   olderNotificationsAction: vi.fn(),
 }));
 vi.mock("@/app/_ui/watch-actions", () => ({}));

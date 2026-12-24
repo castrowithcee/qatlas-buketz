@@ -5,7 +5,7 @@ import { withActingAccount } from "@/lib/db";
 import { positionBehind } from "@/lib/db/position";
 import { lockVersion, type VersionConflict } from "@/lib/db/version";
 import { clientHasPlacePermission } from "@/lib/permissions";
-import { addNameField, copyFields } from "./fields";
+import { addNameField, copyFields, type NewFirstField } from "./fields";
 import { recordChange } from "@/lib/sync";
 import { normalizeBaseDescription, normalizeBaseName } from "./rules";
 import { ENTRY_COUNT_SQL, lockBase, UUID, type Refused } from "./shared";
@@ -176,11 +176,11 @@ export type CreateBaseTableResult =
   | { status: "invalid_name" | "invalid_description" }
   | Refused;
 
-/** Adds a table behind all others, with its first field "Name" and no entries. */
+/** Adds a table behind all others, with one field, "Name" unless another one is given, and no entries. */
 export async function createBaseTable(
   actor: Actor,
   baseId: string,
-  input: { name: string; description?: string },
+  input: { name: string; description?: string; firstField?: NewFirstField },
 ): Promise<CreateBaseTableResult> {
   const name = normalizeBaseName(input.name);
   if (name === null) return { status: "invalid_name" };
@@ -198,7 +198,8 @@ export async function createBaseTable(
       base.workspaceId,
       baseId,
       { name, description, behind: rows[0]?.id ?? null },
-      (id) => addNameField(client, base.workspaceId, baseId, id),
+      (id) =>
+        addNameField(client, base.workspaceId, baseId, id, input.firstField),
     );
     return { status: "created", table };
   });

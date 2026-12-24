@@ -21,11 +21,12 @@ import {
 import { AppFrame } from "./app-frame";
 import { devicePrefs, type DevicePrefs } from "./device-prefs";
 import { closeEditors, openEditor, p } from "./editor/test-editor";
+import { QUIET_MS } from "./follow-changes";
 import type { NavWorkspace } from "./nav-entries";
 import { notificationsRead } from "./unread";
 
 const location = vi.hoisted(() => ({ pathname: "/", query: "" }));
-const router = vi.hoisted(() => ({ push: vi.fn() }));
+const router = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn() }));
 vi.mock("next/navigation", () => ({
   usePathname: () => location.pathname,
   useRouter: () => router,
@@ -87,6 +88,7 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   router.push.mockClear();
+  router.refresh.mockClear();
   location.query = "";
   sessionStorage.clear();
   for (const action of Object.values(projectActions)) action.mockReset();
@@ -637,6 +639,7 @@ describe("AppFrame", () => {
       "Beobachten",
       "Stummschalten",
       "Archivieren",
+      "Löschen",
     ]);
     expect(names("Handbuch")).toEqual([
       "Personen",
@@ -656,6 +659,31 @@ describe("AppFrame", () => {
       nav.queryByRole("button", { name: "Neues Projekt anlegen" }),
     ).toBeNull();
   });
+
+  it.each([
+    ["elsewhere", "/papierkorb", "access_lost", 1],
+    ["that is open", "/workspaces/w/projekte/p", "access_lost", 0],
+    ["that is open again", "/workspaces/w/projekte/p", "access_gained", 1],
+    ["behind the settings", "/konto", "access_lost", 0],
+    ["whose content changed", "/papierkorb", "upsert", 0],
+  ])(
+    "lists the places anew after a change of one %s",
+    async (_, pathname, kind, times) => {
+      show(pathname);
+      act(() => {
+        const source = FakeSource.all.at(-1)!;
+        source.send("cursor");
+        source.send("change", {
+          type: "project",
+          id: "p",
+          projectId: "p",
+          kind,
+        });
+      });
+      await act(() => new Promise((done) => setTimeout(done, QUIET_MS + 50)));
+      expect(router.refresh).toHaveBeenCalledTimes(times);
+    },
+  );
 
   it("creates a project once and renames it when it is open", async () => {
     projectActions.addProjectAction.mockResolvedValue({

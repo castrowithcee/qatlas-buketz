@@ -15,6 +15,7 @@ import type { Actor } from "@/lib/auth/actor";
 import { deleteFiles, previewFileRestoration, restoreFiles } from "@/lib/files";
 import { deletePage, previewPageRestoration, restorePage } from "@/lib/pages";
 import { ConversionError } from "@/lib/pages/collab";
+import { deletePlace, restorePlace } from "@/lib/places";
 import { listRestoreTargets, type RestoreTarget } from "@/lib/search";
 import { deleteTask, previewTaskRestoration, restoreTask } from "@/lib/tasks";
 import { currentActor } from "../own-workspaces";
@@ -32,6 +33,14 @@ const restorationSchema = z.object({
 
 type Input = z.infer<typeof restorationSchema>;
 
+/** A place only comes back as itself. */
+const placeRestorationSchema = restorationSchema
+  .pick({ id: true, version: true })
+  .extend({
+    kind: z.enum(["project", "teamspace", "base"]),
+    targetId: z.undefined().optional(),
+  });
+
 const refused = (
   message: string,
   more?: Pick<RestoreRefusal, "gone" | "version">,
@@ -48,6 +57,7 @@ const NO_TARGET =
 
 type Refused = Exclude<
   | Awaited<ReturnType<typeof restorePage>>
+  | Awaited<ReturnType<typeof restorePlace>>
   | Awaited<ReturnType<typeof restoreTask>>
   | Awaited<ReturnType<typeof previewTaskRestoration>>
   | Awaited<ReturnType<typeof previewPageRestoration>>
@@ -208,6 +218,14 @@ export async function restoreAction(
 > {
   const actor = await currentActor();
   if (!actor) return refused(SIGNED_OUT);
+  const place = placeRestorationSchema.safeParse(input);
+  if (place.success) {
+    const { kind, id, version } = place.data;
+    const result = await restorePlace(kind, actor, id, version);
+    if (result.status !== "restored") return refusalOf(result);
+    refresh();
+    return { status: "restored", version: result.place.version };
+  }
   const parsed = restorationSchema.safeParse(input);
   if (!parsed.success) return refused(INVALID);
   const { kind, id, version, targetId, seen, copyLeft } = parsed.data;
@@ -249,17 +267,23 @@ export async function takeBackRestoreAction(
 ): Promise<{ ok: boolean; message: string }> {
   const actor = await currentActor();
   if (!actor) return { ok: false, message: SIGNED_OUT };
+  const place = placeRestorationSchema.safeParse(input);
   const parsed = restorationSchema
     .pick({ kind: true, id: true, version: true })
     .safeParse(input);
-  if (!parsed.success) return { ok: false, message: INVALID };
-  const { kind, id, version } = parsed.data;
-  const { status } =
-    kind === "task"
-      ? await deleteTask(actor, id, version)
-      : kind === "page"
-        ? await deletePage(actor, id, version)
-        : await deleteFiles(actor, [id]);
+  let status;
+  if (place.success) {
+    const { kind, id, version } = place.data;
+    ({ status } = await deletePlace(kind, actor, id, version));
+  } else if (parsed.success) {
+    const { kind, id, version } = parsed.data;
+    ({ status } =
+      kind === "task"
+        ? await deleteTask(actor, id, version)
+        : kind === "page"
+          ? await deletePage(actor, id, version)
+          : await deleteFiles(actor, [id]));
+  } else return { ok: false, message: INVALID };
   refresh();
   if (status === "deleted") {
     return { ok: true, message: "Es liegt wieder im Papierkorb." };
