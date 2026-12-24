@@ -317,6 +317,81 @@ describe("an agent", () => {
     });
   });
 
+  it("binds a button to a rule, which others see without the rule", async () => {
+    const base = await newBase("Knopf", { reader: "viewer" });
+    const at = `/bases/${base}`;
+    const wines = await newTable(base, "Weine");
+    const other = await newTable(base, "Kunden");
+    const path = `${at}/tables/${wines.id}`;
+    const field = (name: string, type: string) =>
+      ask("POST", `${path}/fields`, { name, type });
+    const stock = await field("Bestand", "number");
+    const pressed = await field("Leer", "button");
+    const rule = await ask("POST", `${at}/automations`, {
+      trigger: {
+        type: "entry.button_pressed",
+        tableId: wines.id,
+        fieldId: pressed.id,
+      },
+      action: { type: "set_field", fieldId: stock.id, value: 0 },
+    });
+    const button = {
+      ...frame(0, 0, 3, 1),
+      type: "button",
+      ruleId: rule.id,
+      label: "Leer",
+    };
+    const sent = (more: object) => ({
+      name: "Lager",
+      document: {
+        version: 1,
+        pages: [page("P", { blocks: [button], ...more })],
+      },
+    });
+    // It is about an entry of its table.
+    for (const where of [{}, { kind: "list", tableId: other.id }]) {
+      expect(
+        await refused(
+          400,
+          "invalid_bindings",
+          "POST",
+          `${at}/apps`,
+          "manager",
+          sent(where),
+        ),
+      ).toMatchObject({
+        appGaps: [{ blockId: button.id, part: "rule", reason: "unfit" }],
+      });
+    }
+    const app = await ask(
+      "POST",
+      `${at}/apps`,
+      sent({ kind: "list", tableId: wines.id }),
+    );
+    const its = `${at}/apps/${app.id}`;
+    await ask("POST", `${its}/publish`, { version: 1 });
+    const seen = async () => {
+      const path = `${its}/published`;
+      const { document } = await answered(
+        await send("GET", path, "reader"),
+        200,
+        path,
+      );
+      return document.pages[0].blocks;
+    };
+    expect(await seen()).toEqual([button]);
+
+    const gone = `${path}/fields/${pressed.id}`;
+    expect(await ask("GET", `${gone}/deletion-preview`)).toMatchObject({
+      appCount: 1,
+    });
+    await ask("DELETE", gone, undefined, pressed.version);
+    expect(await seen()).toEqual([]);
+    expect(await ask("GET", `${its}/draft`)).toMatchObject({
+      gaps: [{ blockId: button.id, part: "rule", reason: "missing" }],
+    });
+  });
+
   it("changes, copies, deletes and restores an app, each on its version", async () => {
     const base = await newBase("Werkstatt");
     const at = `/bases/${base}/apps`;

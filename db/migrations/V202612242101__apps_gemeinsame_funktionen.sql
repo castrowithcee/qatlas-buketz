@@ -77,6 +77,7 @@ DECLARE
   comments integer := 0;
   views uuid[];
   apps integer := 0;
+  buttons text[]; -- the rules that no button sets off any more
 BEGIN
   IF app.has_place_permission((SELECT bt.base_id FROM app.base_table bt WHERE bt.id = t),
                               CASE WHEN entries IS NULL THEN 'project.manage' ELSE 'project.edit' END) IS NOT TRUE THEN
@@ -139,6 +140,9 @@ BEGIN
          OR field IS NOT NULL AND v.table_id IN (SELECT f.table_id FROM app.base_field f WHERE f.id = ANY (going))
             AND EXISTS (SELECT 1 FROM unnest(going) g (id) WHERE strpos(v.options::text, g.id::text) > 0)));
   IF entries IS NULL THEN
+    buttons := ARRAY(
+      SELECT r.id::text FROM app.automation r
+       WHERE r.trigger_type = 'entry.button_pressed' AND r.trigger_field = ANY (going::text[]));
     apps := (
       SELECT count(*) FROM app.base_app a
        WHERE a.deleted_at IS NULL
@@ -151,7 +155,7 @@ BEGIN
              (SELECT jsonb_build_array(x.document, x.views) FROM app.base_app_version x
                WHERE x.app_id = a.id ORDER BY x.number DESC LIMIT 1)) c (content),
              jsonb_path_query(c.content, 'strict $.** ? (@.type() == "string")') s (value)
-            WHERE s.value #>> '{}' = ANY (going::text[] || views::text[] || CASE WHEN field IS NULL THEN t::text END)));
+            WHERE s.value #>> '{}' = ANY (going::text[] || views::text[] || buttons || CASE WHEN field IS NULL THEN t::text END)));
   END IF;
   RETURN jsonb_build_object(
     'entries', found, 'links', links, 'comments', comments, 'fields', to_jsonb(linking), 'readers', to_jsonb(readers),
