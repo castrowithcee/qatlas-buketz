@@ -146,6 +146,8 @@ export function EntryValue({
       />
     );
   }
+  // No value, ButtonCell shows the button itself.
+  if (field.type === "button") return null;
   if (field.type === "file") {
     return <FileValue held={files?.[field.id]} short={short} />;
   }

@@ -36,6 +36,7 @@ export const BASE_CONVERSIONS: Record<BaseFieldType, readonly BaseFieldType[]> =
     // Rows of their own instead of values.
     link: [],
     file: [],
+    button: [],
     lookup: [],
     formula: [],
     created_at: [],
