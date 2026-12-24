@@ -86,6 +86,7 @@ export function DescriptionTip({
         if (event.key !== "Escape" || !isOpen) return;
         // A sheet around it stays open.
         event.stopPropagation();
+        event.preventDefault();
         hide();
       }}
     >

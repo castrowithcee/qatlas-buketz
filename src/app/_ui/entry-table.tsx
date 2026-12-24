@@ -380,6 +380,9 @@ export function NewEntryRow({
         if (event.key !== "Escape") return;
         // A sheet around the row stays open.
         event.stopPropagation();
+        // While the input method composes, Escape belongs to it.
+        if (event.nativeEvent.isComposing) return;
+        event.preventDefault();
         close();
       }}
       className="flex flex-col gap-2"
