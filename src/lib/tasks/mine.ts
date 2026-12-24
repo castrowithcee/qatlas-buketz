@@ -20,6 +20,8 @@ export type MyTaskProject = {
   name: string;
   color: Color | null;
   canEdit: boolean;
+  /** The personal area it lies in, null for a project of the team. */
+  personalAreaId: string | null;
   /** The custom fields of its tasks. */
   fieldIds: string[];
 };
@@ -48,10 +50,11 @@ export function getMyTaskSetup(
       name: string;
       color: Color | null;
       canEdit: boolean;
+      personalAreaId: string | null;
     }>(
-      `SELECT p.id, p.name, p.color,
+      `SELECT p.id, p.name, p.color, pl.area_id AS "personalAreaId",
               p.id IN (SELECT app.places_with_permission('project.edit')) AS "canEdit"
-         FROM project p
+         FROM project p JOIN place pl ON pl.id = p.id
         WHERE p.workspace_id = $1 AND p.archived_at IS NULL
           AND p.id IN (SELECT app.places_with_permission('project.view'))
         ORDER BY lower(p.name), p.id`,

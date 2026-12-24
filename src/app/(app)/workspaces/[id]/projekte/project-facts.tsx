@@ -1,4 +1,4 @@
-import type { ComponentProps } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { Avatar } from "@/app/_ui/actor";
 import { Chip } from "@/app/_ui/chip";
 import { fieldOf, namedEntries, type Choice } from "@/app/_ui/display-options";
@@ -31,7 +31,9 @@ const TONES: Record<Color, ComponentProps<typeof Chip>["tone"]> = {
 
 export function ProjectSign({
   project: { id, color },
-}: Pick<Props, "project">) {
+}: {
+  project: Pick<OverviewProject, "id" | "color">;
+}) {
   return <Sign kind="project" id={id} color={color} />;
 }
 
@@ -51,14 +53,24 @@ export function ProjectStatus({ project, source }: Props) {
   );
 }
 
-export function ProjectProgress({ project }: Pick<Props, "project">) {
+export function ProjectProgress({
+  project,
+}: {
+  project: Pick<OverviewProject, "progress">;
+}) {
   return <Progress {...project.progress} empty="Keine Aufgaben" />;
 }
 
 const germanDate = (date: string) => date.split("-").reverse().join(".");
 
-function TargetDate({ project: { targetDate } }: Pick<Props, "project">) {
-  if (!targetDate) return <Empty />;
+export function TargetDate({
+  project: { targetDate },
+  empty = <Empty />,
+}: {
+  project: Pick<OverviewProject, "targetDate">;
+  empty?: ReactNode;
+}) {
+  if (!targetDate) return empty;
   return isTargetOverdue(targetDate) ? (
     <span className="text-negative font-medium">
       {germanDate(targetDate)}, überfällig
@@ -69,7 +81,10 @@ function TargetDate({ project: { targetDate } }: Pick<Props, "project">) {
 }
 
 /** Below the name on a phone, such as „2 von 9 erledigt, bis 26. Feb.“. */
-export function projectSubline({ progress, targetDate }: OverviewProject) {
+export function projectSubline({
+  progress,
+  targetDate,
+}: Pick<OverviewProject, "progress" | "targetDate">) {
   const { done, total } = progress;
   return [
     total === 0 ? "Keine Aufgaben" : `${done} von ${total} erledigt`,

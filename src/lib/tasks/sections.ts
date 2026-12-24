@@ -7,7 +7,7 @@ import { lockVersion, type VersionConflict } from "@/lib/db/version";
 import { clientHasProjectPermission } from "@/lib/permissions";
 import { recordChange } from "@/lib/sync";
 import { recordHistory, type HistoryChange } from "./history";
-import { recordTaskIn } from "./record";
+import { recordTasksIn } from "./record";
 import { normalizeSectionName } from "./rules";
 
 /**
@@ -247,9 +247,11 @@ export function removeSection(
         sectionEntry(projectId, section.id, null),
       ]);
     }
-    for (const task of tasks.rows) {
-      await recordTaskIn(client, workspaceId, projectId, task);
-    }
+    await recordTasksIn(
+      client,
+      projectId,
+      tasks.rows.map(({ id }) => id),
+    );
     await recordSection(client, workspaceId, projectId, section, "delete");
     return { status: "removed" as const };
   });
@@ -449,10 +451,7 @@ export function moveTask(
           : sectionEntry(moved.project, before.section, moved.section),
       ],
     );
-    await recordTaskIn(client, moved.workspaceId, moved.project, {
-      id: moved.task,
-      version: moved.taskVersion,
-    });
+    await recordTasksIn(client, moved.project, [moved.task]);
     return { status: "moved" as const, placement: toPlacement(moved) };
   });
 }

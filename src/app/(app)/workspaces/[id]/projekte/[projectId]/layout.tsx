@@ -2,7 +2,13 @@ import { PlacePage } from "@/app/_ui/app-page";
 import { LivePlace } from "@/app/_ui/live-place";
 import { pageCreation } from "@/app/_ui/place-pages";
 import { TabNav } from "@/app/_ui/tab-nav";
-import { projectPath } from "@/lib/auth/routes";
+import {
+  personalPath,
+  projectPath,
+  workspacePersonalPath,
+} from "@/lib/auth/routes";
+import { getPersonal } from "@/lib/personal";
+import { ownProjects } from "../../../../own-workspaces";
 import { PROJECT_AREAS } from "./areas";
 import { TaskPane } from "./aufgaben/detail/task-pane";
 import { loadViewSource } from "./aufgaben/list-data";
@@ -27,13 +33,34 @@ export default async function ProjectLayout({
     loadViewSource(actor, id, projectId),
     pageCreation(actor, "project", projectId),
   ]);
+  const areaId = project.personalAreaId;
+  let personal;
+  if (areaId) {
+    const [listed, area] = await Promise.all([
+      ownProjects(id),
+      getPersonal(actor, areaId),
+    ]);
+    const owner = [...(listed?.own ?? []), ...(listed?.shared ?? [])].find(
+      (one) => one.id === projectId.toLowerCase(),
+    )?.owner;
+    personal = {
+      // Whoever is invited into the project alone does not see the area.
+      href: area ? personalPath(id, areaId) : workspacePersonalPath(id),
+      own: owner?.id === actor.accountId,
+      ownerName: owner?.name ?? "Gelöschtes Konto",
+    };
+  }
 
   return (
     <LivePlace
       key={projectId}
       accountId={actor.accountId}
       workspaceId={id}
-      place={{ kind: "project", id: projectId }}
+      place={{
+        kind: "project",
+        id: projectId,
+        inPersonalArea: areaId !== null,
+      }}
     >
       <PlacePage
         header={
@@ -48,6 +75,7 @@ export default async function ProjectLayout({
             // Who may see the sharing setting manages the project.
             canManage={project.sharing !== null}
             canAddPages={pages?.canCreate ?? false}
+            personal={personal}
             quickAdd={
               loaded?.quickAdd && !project.archived
                 ? {

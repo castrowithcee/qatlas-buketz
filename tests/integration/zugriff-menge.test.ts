@@ -592,7 +592,7 @@ describe("the policies for reading", () => {
       psql(
         "postgres",
         `SELECT string_agg(policyname, ',' ORDER BY policyname) FROM pg_policies
-          WHERE schemaname = 'app' AND cmd = 'SELECT' AND qual ~ 'has_(place|project|task)_permission'`,
+          WHERE schemaname = 'app' AND cmd = 'SELECT' AND qual ~ 'has_(place|project|task|task_project)_permission'`,
       ),
     ).toBe("task_select");
   });

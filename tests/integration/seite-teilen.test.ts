@@ -63,6 +63,8 @@ const VIEW = "project_viewer";
 const EDIT = "project_editor";
 const roles = {} as Record<string, string>;
 let area = "";
+/** In that area. */
+let project = "";
 
 const create = (title: string, parentId?: string, place?: string) =>
   ok(
@@ -167,6 +169,15 @@ beforeAll(async () => {
   }
   area = (
     await ok(call("member", "PUT", `/workspaces/${ws.own}/personal-area`))
+  ).id;
+  project = (
+    await ok(
+      call("member", "POST", `/workspaces/${ws.own}/projects`, {
+        name: "Eigenes",
+        personal: true,
+      }),
+      201,
+    )
   ).id;
 });
 afterAll(() => {
@@ -665,9 +676,11 @@ describe("a share ends", () => {
   });
 });
 
-describe("a page of a personal area", () => {
-  const inArea = (title: string) =>
-    create(title, undefined, `personal-areas/${area}`);
+describe.each([
+  ["a personal area", () => `personal-areas/${area}`, () => area],
+  ["a project in one", () => `projects/${project}`, () => project],
+])("a page of %s", (_, path, place) => {
+  const inArea = (title: string) => create(title, undefined, path());
 
   it("is shared by its owner alone, with people alone, and nobody else learns of it", async () => {
     const page = await inArea("Privat");
@@ -684,7 +697,7 @@ describe("a page of a personal area", () => {
     expect(
       psqlSession(
         "postgres",
-        `INSERT INTO app.page_share (id, page_id, place_id, workspace_id, group_id, role_id) VALUES (gen_random_uuid(), '${page.id}', '${area}', '${ws.own}', '${id}', '${roles[VIEW]}');`,
+        `INSERT INTO app.page_share (id, page_id, place_id, workspace_id, group_id, role_id) VALUES (gen_random_uuid(), '${page.id}', '${place()}', '${ws.own}', '${id}', '${roles[VIEW]}');`,
       ),
     ).toContain("a personal area is not shared with groups");
     expect(await listPageShares(actor("member"), page.id)).toMatchObject({

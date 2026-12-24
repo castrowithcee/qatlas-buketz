@@ -171,7 +171,7 @@ export const searchQuerySchema = listQuery(
   workspace: anyOf(z.uuid(), "Only in these workspaces."),
   place: anyOf(
     z.uuid(),
-    "Only in these projects, teamspaces, bases and personal areas.",
+    "Only in these projects, teamspaces, bases and personal areas. A task that a project of the team has is found there, not in a project of a personal area that shows it.",
   ),
   kind: anyOf(kindSchema, `Only these kinds: ${SEARCH_KINDS.join(", ")}.`),
   person: anyOf(

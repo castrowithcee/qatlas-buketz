@@ -34,6 +34,7 @@ export const GET = apiRoute(
       })),
       losesAccess: preview.losesAccess,
       releasesAssignee: preview.releasesAssignee,
+      personalAndTeam: preview.personalAndTeam,
       subtasks: preview.subtasks,
     });
   },

@@ -4,7 +4,7 @@ import type { StatusCategory } from "@/lib/catalogs";
 import { withActingAccount } from "@/lib/db";
 import { selectEnd, type End } from "./end";
 import { recordHistory } from "./history";
-import { recordTask } from "./record";
+import { recordNamedTasks, recordTask } from "./record";
 
 /**
  * Dependencies between tasks of a workspace: one task is blocked by another. They form a graph
@@ -109,7 +109,7 @@ async function recordEnds(
   await recordHistory(client, task, [entry("blockedBy", blocker)]);
   await recordHistory(client, blocker, [entry("blocks", task)]);
   await recordTask(client, task);
-  await recordTask(client, blocker);
+  await recordNamedTasks(client, task.id, [blocker.id]);
 }
 
 /**

@@ -39,7 +39,7 @@ export const changeSchema = z.object({
   }),
   kind: z.enum(["upsert", "delete", "access_lost", "access_gained"]).meta({
     description:
-      "upsert: created or changed, read it again. delete: gone. access_lost: the calling account lost the project, teamspace, base, personal area or workspace, drop everything of it. access_gained: it got access, load it. Both only for the first way into a place and the last one, an account with another way, own or through a group, gets neither.",
+      "upsert: created or changed, read it again. delete: gone. access_lost: the calling account lost the project, teamspace, base, personal area or workspace, drop everything of it, and the tasks that a project in a personal area showed only because of it. access_gained: it got access, load it. Both only for the first way into a place and the last one, an account with another way, own or through a group, gets neither.",
   }),
   version: z.int().nullable().meta({
     description:

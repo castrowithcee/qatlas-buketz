@@ -82,3 +82,30 @@ it("keeps the restrictions of a token after a refusal and names a wrong limit", 
   expect(input("checkbox", /^Nur lesen/).checked).toBe(false);
   expect(input("spinbutton", /^Anfragen/).value).toBe("");
 });
+
+it("offers own projects apart from those of the team", () => {
+  const project = { archived: false, personal: false };
+  render(
+    <CreateTokenForm
+      workspaces={[
+        {
+          id: "w",
+          name: "W",
+          projects: [
+            { ...project, id: "o", name: "Garten", personal: true },
+            { ...project, id: "t", name: "Zaun" },
+          ],
+          teamspaces: [],
+          bases: [],
+          personal: [],
+        },
+      ]}
+      most={{ requests: 600, changes: 6000, concurrent: 10 }}
+    />,
+  );
+  expect(
+    screen
+      .getAllByRole("checkbox", { name: /Projekt / })
+      .map((box) => box.closest("label")!.textContent),
+  ).toEqual(["Projekt Zaun", "Persönliches Projekt Garten"]);
+});

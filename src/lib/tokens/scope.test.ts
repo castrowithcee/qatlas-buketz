@@ -2,11 +2,12 @@ import { describe, expect, it } from "vitest";
 import { resolveScope, type ScopeOption } from "./scope";
 
 const place = (id: string) => ({ id, name: id, archived: false });
+const project = (id: string, personal = false) => ({ ...place(id), personal });
 const options: ScopeOption[] = [
   {
     id: "A",
     name: "A",
-    projects: [place("a1"), place("a2")],
+    projects: [project("a1"), project("a2", true)],
     teamspaces: [place("t1")],
     bases: [place("d1")],
     personal: [{ id: "m1", name: "m1" }],
@@ -14,7 +15,7 @@ const options: ScopeOption[] = [
   {
     id: "B",
     name: "B",
-    projects: [place("b1")],
+    projects: [project("b1")],
     teamspaces: [],
     bases: [],
     personal: [],

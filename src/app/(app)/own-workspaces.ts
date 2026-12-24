@@ -7,7 +7,7 @@ import {
   type WorkspacePermission,
 } from "@/lib/permissions";
 import { listPersonal } from "@/lib/personal";
-import { getWorkspaceProjects } from "@/lib/projects";
+import { getWorkspaceProjects, listOwnProjects } from "@/lib/projects";
 import { getWorkspaceTeamspaces } from "@/lib/teamspaces";
 import { listOwnWorkspaces } from "@/lib/workspaces";
 
@@ -18,6 +18,12 @@ export const currentActor = cache(async () => getSessionActor(await headers()));
 export const workspaceProjects = cache(async (workspaceId: string) => {
   const actor = await currentActor();
   return actor && getWorkspaceProjects(actor, workspaceId);
+});
+
+/** The projects in personal areas, which workspaceProjects leaves out. */
+export const ownProjects = cache(async (workspaceId: string) => {
+  const actor = await currentActor();
+  return actor && listOwnProjects(actor, workspaceId);
 });
 
 export const workspaceTeamspaces = cache(async (workspaceId: string) => {
@@ -50,6 +56,7 @@ export const ownWorkspaces = cache(async () => {
         canManageSettings,
         canManageCatalogs,
         canRename,
+        inPersonal,
       ] = await Promise.all([
         workspaceProjects(workspace.id),
         workspaceTeamspaces(workspace.id),
@@ -58,9 +65,14 @@ export const ownWorkspaces = cache(async () => {
         may("workspace_settings.manage"),
         may("workspace_catalog.manage"),
         may("places.manage"),
+        ownProjects(workspace.id),
       ]);
       // Null: the membership ended between the two reads.
       if (!data) return [];
+      const personalProjects = [
+        ...(inPersonal?.own ?? []),
+        ...(inPersonal?.shared ?? []),
+      ].map(({ id }) => id);
       return [
         {
           ...workspace,
@@ -71,7 +83,9 @@ export const ownWorkspaces = cache(async () => {
           canManageCatalogs,
           canRename,
           hasPersonal:
-            !!personal && (personal.canOpen || personal.areas.length > 0),
+            (!!personal && (personal.canOpen || personal.areas.length > 0)) ||
+            personalProjects.length > 0,
+          personalProjects,
           // Only what the browser needs; the frame hands this to a client component.
           projects: data.projects.map(
             ({ id, name, archived, version, canEdit, canManage }) => ({

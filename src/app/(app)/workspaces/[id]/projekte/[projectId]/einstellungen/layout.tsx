@@ -10,12 +10,13 @@ export default async function ProjectSettingsLayout({
   params: Promise<{ id: string; projectId: string }>;
 }) {
   const { id, projectId } = await params;
-  const { actor } = await requireProject(id, projectId);
+  const { actor, project } = await requireProject(id, projectId);
   return (
     <PlaceSettings
       actor={actor}
       workspaceId={id}
       place={{ kind: "project", id: projectId }}
+      peopleOnly={project.personalAreaId !== null}
     >
       {children}
     </PlaceSettings>

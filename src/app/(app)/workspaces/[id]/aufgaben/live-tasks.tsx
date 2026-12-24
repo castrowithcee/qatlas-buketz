@@ -16,6 +16,8 @@ import { Button } from "@/app/_ui/button";
 import {
   followChanges,
   shownIn,
+  shownInPersonal,
+  type Change,
   type Connection,
 } from "@/app/_ui/follow-changes";
 import { Notice } from "@/app/_ui/form";
@@ -52,7 +54,10 @@ const SHOWN = new Set([
   "project_field",
 ]);
 
-type PaneProject = Pick<MyTaskProject, "id" | "name" | "color">;
+type PaneProject = Pick<
+  MyTaskProject,
+  "id" | "name" | "color" | "personalAreaId"
+>;
 
 const LoseContext = createContext<(projectId: string) => void>(() => {});
 
@@ -154,9 +159,15 @@ export function LiveTasks({
   const openProject = isOpen ? projectId! : null;
   const workspaceId = only ?? (isOpen ? segments.at(-5)! : null);
   const opened = useRef(openProject);
+  const project = projects.find(({ id }) => id === openProject);
+  const inPersonalArea = Boolean(project?.personalAreaId);
+  const concernsOpen = useRef<(change: Change) => boolean>(() => false);
   useLayoutEffect(() => {
     opened.current = openProject;
-  }, [openProject]);
+    concernsOpen.current = openProject
+      ? (inPersonalArea ? shownInPersonal : shownIn)(openProject)
+      : () => false;
+  }, [openProject, inPersonalArea]);
   // The form for a new task is caught by the slot as well.
   const whole = inSlot && !isOpen;
   useEffect(() => {
@@ -221,7 +232,7 @@ export function LiveTasks({
         // What was lost is dealt with at once.
         change.kind !== "access_lost" &&
         ((only !== undefined && SHOWN.has(change.type)) ||
-          (opened.current !== null && shownIn(opened.current)(change))),
+          concernsOpen.current(change)),
       refresh: () => startRefresh(() => router.refresh()),
       onProjectLost: (gone) => lose(gone, gone === opened.current),
       onConnection(next) {
@@ -251,11 +262,7 @@ export function LiveTasks({
       {clearing ? <p role="status">Wird aktualisiert …</p> : children}
       {workspaceId && <ConnectionBanner connection={connection} />}
       {isOpen && (
-        <TaskSheet
-          workspaceId={workspaceId!}
-          only={only}
-          project={projects.find(({ id }) => id === openProject)}
-        >
+        <TaskSheet workspaceId={workspaceId!} only={only} project={project}>
           {task}
         </TaskSheet>
       )}

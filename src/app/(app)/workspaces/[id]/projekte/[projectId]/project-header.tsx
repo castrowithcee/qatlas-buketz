@@ -1,6 +1,7 @@
 "use client";
 
 import type { ComponentProps } from "react";
+import { Chip } from "@/app/_ui/chip";
 import { PlaceHeader } from "@/app/_ui/place-header";
 import { workspaceProjectsPath } from "@/lib/auth/routes";
 import { NewTaskButton } from "./aufgaben/new-task-button";
@@ -11,11 +12,14 @@ export function ProjectHeader({
   canManage,
   canAddPages,
   quickAdd,
+  personal,
 }: {
   workspaceId: string;
   project: { id: string; name: string; version: number; archived: boolean };
   canManage: boolean;
   canAddPages: boolean;
+  /** Of a project in a personal area: where it leads back to, and whose it is for others. */
+  personal?: { href: string; own: boolean; ownerName: string };
   /** Null when the account may not add tasks. */
   quickAdd: Pick<
     ComponentProps<typeof NewTaskButton>,
@@ -28,10 +32,30 @@ export function ProjectHeader({
       workspaceId={workspaceId}
       place={project}
       canManage={canManage}
-      back={{
-        href: workspaceProjectsPath(workspaceId),
-        label: "Zurück zu den Projekten",
-      }}
+      back={
+        personal
+          ? { href: personal.href, label: "Zurück zum persönlichen Bereich" }
+          : {
+              href: workspaceProjectsPath(workspaceId),
+              label: "Zurück zu den Projekten",
+            }
+      }
+      crumb={
+        personal && {
+          href: personal.href,
+          label: personal.own
+            ? "Persönlich"
+            : `Persönlich von ${personal.ownerName}`,
+        }
+      }
+      // A phone has no crumb.
+      badge={
+        personal && (
+          <span className="shrink-0 md:hidden">
+            <Chip>Persönlich</Chip>
+          </span>
+        )
+      }
       canAddPages={canAddPages}
       action={
         quickAdd && (

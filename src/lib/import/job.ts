@@ -53,6 +53,22 @@ export async function selectKnownTasks(
   return new Map(rows.map(({ originId, ...task }) => [originId, task]));
 }
 
+/**
+ * Those of the ids whose task the project still shows, but only to others: the actor does not reach it any
+ * more. It cannot be imported again, and nothing of it is told.
+ */
+export async function selectUnreached(
+  client: PoolClient,
+  { projectId, source }: Origin,
+  originIds: string[],
+): Promise<Set<string>> {
+  const { rows } = await client.query<{ id: string }>(
+    "SELECT app.unreached_origins($1, $2, $3::text[]) AS id",
+    [projectId, source, originIds],
+  );
+  return new Set(rows.map(({ id }) => id));
+}
+
 /** SQL condition for an import i that was executed, also in part. A preview starts it over. */
 export const EXECUTION_SHOWN_SQL =
   "(i.status IN ('executing', 'executed') OR (i.status = 'failed' AND i.summary IS NOT NULL))";
