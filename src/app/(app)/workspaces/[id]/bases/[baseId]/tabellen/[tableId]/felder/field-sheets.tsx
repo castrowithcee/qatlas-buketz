@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRef, useState } from "react";
 import { Button } from "@/app/_ui/button";
 import { Check, Select } from "@/app/_ui/choice";
@@ -9,6 +10,7 @@ import { BASE_FIELD_TYPE_LABELS } from "@/app/_ui/field-type-labels";
 import { Field, Notice, TextArea } from "@/app/_ui/form";
 import { FormSheet } from "@/app/_ui/form-sheet";
 import { Sheet } from "@/app/_ui/sheet";
+import { baseRulesPath } from "@/lib/auth/routes";
 import { BASE_DESCRIPTION_MAX_LENGTH } from "@/lib/bases/rules";
 import { ENTRY_NAME_MAX_LENGTH } from "@/lib/catalogs/rules";
 import {
@@ -23,6 +25,7 @@ import {
   createBaseFieldAction,
   createBaseOptionAction,
 } from "../../../../field-actions";
+import { ConvertSection } from "./convert-section";
 import { typeText } from "./field-text";
 import { FormulaSheet, type FieldText } from "./formula-sheet";
 import type { People, Place, ShownField } from "./types";
@@ -31,7 +34,7 @@ const CREATABLE = BASE_FIELD_TYPES.filter(
   (type) => type !== "link" && type !== "lookup",
 );
 const takesValue = (type: BaseFieldType) =>
-  !isComputed(type) && type !== "link" && type !== "file";
+  !isComputed(type) && type !== "link" && type !== "file" && type !== "button";
 
 const failed = () => ({
   tone: "error" as const,
@@ -66,6 +69,47 @@ function FormatInputs({ format }: { format: ShownField["format"] }) {
         />
       )}
     </>
+  );
+}
+
+function LabelInput({ label }: { label?: string | null }) {
+  return (
+    <Field
+      label="Beschriftung des Knopfs"
+      name="label"
+      defaultValue={label ?? ""}
+      placeholder="Zum Beispiel Nachbestellen"
+      autoComplete="off"
+      required={label !== undefined}
+      maxLength={50}
+    />
+  );
+}
+
+/** Which rule the button sets off, and the way to it. */
+function ButtonRule({ place, field }: { place: Place; field: ShownField }) {
+  const { rule } = field;
+  const link = "min-h-target inline-flex items-center self-start underline";
+  return (
+    <div className="flex flex-col gap-1 text-sm">
+      {rule ? (
+        <p className="wrap-anywhere">
+          Löst diese Regel aus: {rule.sentence}
+          {!rule.active && " (ausgeschaltet)"}
+        </p>
+      ) : (
+        <p>Der Knopf hat noch keine Regel und lässt sich nicht drücken.</p>
+      )}
+      <Link
+        href={
+          baseRulesPath(place.workspaceId, place.baseId) +
+          (rule ? "" : `?tabelle=${place.tableId}&knopf=${field.id}`)
+        }
+        className={link}
+      >
+        {rule ? "Zu den Regeln" : "Regel anlegen"}
+      </Link>
+    </div>
   );
 }
 
@@ -166,8 +210,10 @@ export function CreateFieldSheet({
         }
         if (after) form.set("after", after);
         const state = await createBaseFieldAction(null, form).catch(failed);
-        if (state?.fieldId) onCreated(state.fieldId, hasOptions(type));
-        else setError(state?.message);
+        // A button needs its rule next, which the window of the field leads to.
+        if (state?.fieldId) {
+          onCreated(state.fieldId, hasOptions(type) || type === "button");
+        } else setError(state?.message);
       }}
     >
       <Field
@@ -181,7 +227,9 @@ export function CreateFieldSheet({
         data-autofocus
       />
       {typeSelect}
-      <p className="text-muted">Den Typ kannst du später nicht ändern.</p>
+      <p className="text-muted">
+        Den Typ kannst du später oft noch umwandeln, mit Vorschau.
+      </p>
       <TextArea
         label="Beschreibung"
         name="description"
@@ -192,6 +240,7 @@ export function CreateFieldSheet({
         maxLength={BASE_DESCRIPTION_MAX_LENGTH}
       />
       {type === "number" && <FormatInputs format={null} />}
+      {type === "button" && <LabelInput />}
       <ValueInputs type={type} people={people} />
     </FormSheet>
   );
@@ -202,8 +251,8 @@ export function changedEntries(start: FormData, now: FormData) {
   const sent = new FormData();
   const differs = (name: string) =>
     start.getAll(name).join("\n") !== now.getAll(name).join("\n");
-  for (const name of ["name", "description"]) {
-    if (differs(name)) sent.set(name, String(now.get(name)));
+  for (const name of ["name", "description", "label"]) {
+    if (now.has(name) && differs(name)) sent.set(name, String(now.get(name)));
   }
   if (differs("format") || differs("currency")) {
     sent.set("format", String(now.get("format")));
@@ -258,10 +307,15 @@ function EditFormulaSheet({ place, field, part, onClose }: EditProps) {
 
 function EditValueSheet({ place, field, part, people, onClose }: EditProps) {
   // What the person saw when they opened it.
-  const [opened] = useState(field);
+  const [opened, setOpened] = useState(field);
   const [version, setVersion] = useState(field.version);
   const [error, setError] = useState<string>();
-  const start = useRef<FormData>(null);
+  // Converted meanwhile: what is entered now belongs to the new type.
+  if (opened.type !== field.type) {
+    setOpened(field);
+    setVersion(field.version);
+  }
+  const start = useRef<{ type: BaseFieldType; data: FormData }>(null);
   const hidden = { ...place, fieldId: field.id };
   return (
     <Sheet title={`Feld ${opened.name}`} onClose={onClose} footer={null}>
@@ -275,12 +329,17 @@ function EditValueSheet({ place, field, part, people, onClose }: EditProps) {
       <form
         // As it is filled before anything is entered.
         ref={(form) => {
-          if (form) start.current ??= new FormData(form);
+          if (!form || start.current?.type === opened.type) return;
+          const data = new FormData(form);
+          // What was typed before a conversion still counts as a change.
+          data.set("name", opened.name);
+          data.set("description", opened.description);
+          start.current = { type: opened.type, data };
         }}
         onSubmit={async (event) => {
           event.preventDefault();
           const form = changedEntries(
-            start.current!,
+            start.current!.data,
             new FormData(event.currentTarget),
           );
           if ([...form.keys()].length === 0) return onClose();
@@ -308,6 +367,7 @@ function EditValueSheet({ place, field, part, people, onClose }: EditProps) {
           maxLength={ENTRY_NAME_MAX_LENGTH}
         />
         <p className="text-muted">Typ: {opened.detail ?? typeText(opened)}</p>
+        <ConvertSection place={place} field={field} />
         <TextArea
           label="Beschreibung"
           name="description"
@@ -316,6 +376,7 @@ function EditValueSheet({ place, field, part, people, onClose }: EditProps) {
           maxLength={BASE_DESCRIPTION_MAX_LENGTH}
         />
         {opened.type === "number" && <FormatInputs format={opened.format} />}
+        {opened.type === "button" && <LabelInput label={opened.label ?? ""} />}
         {/* The options of now, so that a new one can be chosen at once. */}
         <ValueInputs
           field={{ ...opened, options: field.options }}
@@ -326,6 +387,7 @@ function EditValueSheet({ place, field, part, people, onClose }: EditProps) {
           Speichern
         </Button>
       </form>
+      {field.type === "button" && <ButtonRule place={place} field={field} />}
       {hasOptions(field.type) && (
         <FieldOptions
           fieldName={field.name}

@@ -1,4 +1,8 @@
-import type { BaseFieldOption, NumberFormat } from "@/lib/bases";
+import type {
+  BaseFieldConversion,
+  BaseFieldOption,
+  NumberFormat,
+} from "@/lib/bases";
 import type { EntryField as ComparedField } from "@/lib/bases/entry";
 import type { BaseFieldType, FieldValue } from "@/lib/fields/value";
 
@@ -26,8 +30,13 @@ export type EntryField = ShownAs & {
   result?: ComparedField["result"];
   /** Of a formula whether its values are kept, so that they can wait to be calculated. */
   isKept?: boolean;
+  conversion?: BaseFieldConversion | null;
   /** Something that it depends on is deleted. */
   lacks?: boolean;
+  /** Of a button. */
+  label?: string | null;
+  /** Of a button: whether pressing it does something now. */
+  usable?: boolean | null;
 };
 
 /** How what a field holds reads. Null for a lookup or a formula of something hidden. */

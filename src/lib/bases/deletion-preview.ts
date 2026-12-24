@@ -45,6 +45,8 @@ export type BaseDeletionPreview = {
     shared: boolean;
   }[];
   hiddenViews: number;
+  /** Rules that rest with the table, or that name the field or a formula that reads it. */
+  ruleCount: number;
 };
 export type PreviewBaseDeletionResult =
   | BaseDeletionPreview
@@ -61,10 +63,11 @@ type Effect = {
   readers: string[];
   going: string[];
   views: string[];
+  rules: number;
 };
 
-/** What the deletion is refused with, apart from the version. The same order as in trash.ts. */
-async function refuse(
+/** What a change of the table is refused with, apart from the version. The same order as in lockBase. */
+export async function refuse(
   client: PoolClient,
   baseId: string,
   tableId: string,
@@ -194,5 +197,6 @@ async function preview(
     hiddenDependents: effect.readers.length - dependents.length,
     views,
     hiddenViews: effect.views.length - views.length,
+    ruleCount: effect.rules,
   };
 }

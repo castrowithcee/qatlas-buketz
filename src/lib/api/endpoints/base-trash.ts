@@ -105,6 +105,10 @@ const previewSchema = z.object({
     description:
       "How many more there are that the account may not see, personal ones of others included.",
   }),
+  ruleCount: z.int().meta({
+    description:
+      "Rules of the base that rest until the table is restored, or that need the field, itself or through a formula, and are halted without it. 0 for entries.",
+  }),
 });
 
 const restoredShape = {

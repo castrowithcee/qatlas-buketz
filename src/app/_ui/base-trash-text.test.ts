@@ -15,6 +15,7 @@ const nothing: BaseDeletionPreview = {
   hiddenDependents: 0,
   views: [],
   hiddenViews: 0,
+  ruleCount: 0,
 };
 const table = {
   kind: "table",
@@ -48,6 +49,7 @@ describe("deletionLines", () => {
         linkFields: [field],
         hiddenLinkFields: 1,
         hiddenViews: 2,
+        ruleCount: 2,
       },
       table,
       null,
@@ -56,11 +58,21 @@ describe("deletionLines", () => {
     expect(lines).toContain("1 Verknüpfung zwischen Einträgen entfällt.");
     expect(lines).toContain("3 Kommentare gehen mit.");
     expect(lines).toContain(
+      "2 Regeln ruhen, solange die Tabelle im Papierkorb ist.",
+    );
+    expect(lines).toContain(
       "Diese Verknüpfungsfelder verlieren ihre Ziele: „Weingut“ (Tabelle Güter) und 1 weitere, die du nicht siehst.",
     );
     expect(lines).toContain(
       "Gespeicherte Ansichten gehen mit: 2, die du nicht siehst.",
     );
+    expect(
+      deletionLines(
+        { ...nothing, ruleCount: 1 },
+        { ...table, kind: "field", fieldId: "f" },
+        null,
+      ),
+    ).toContain("1 Regel braucht das Feld und hält an.");
   });
 });
 
