@@ -1,7 +1,15 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createApiTokenValue } from "@/lib/tokens/token";
-import { baseUrl, compose, psql, psqlSession, waitFor } from "./stack";
+import {
+  baseUrl,
+  compose,
+  killWorker,
+  psql,
+  psqlSession,
+  startWorker,
+  waitFor,
+} from "./stack";
 
 // Executing imports into bases and comparing them with the source, through the API and the worker of
 // the stack. Every test has a base of its own.
@@ -243,14 +251,15 @@ const linksOf = (base: string) =>
   ).sort();
 /** Runs fn while no worker is at work, and lets another one take over at once what it was at. */
 async function withoutWorker(end: "kill" | "stop", fn: () => Promise<void>) {
-  compose([end, "worker"]);
+  if (end === "kill") await killWorker();
+  else compose(["stop", "worker"]);
   try {
     await fn();
     sql(
       `UPDATE app.job SET locked_at = now() - interval '1 hour' WHERE type = 'base-imports.run' AND status = 'running'`,
     );
   } finally {
-    compose(["start", "worker"]);
+    await startWorker();
   }
 }
 const setRole = (base: string, n: Name, key: string) =>
@@ -941,6 +950,8 @@ describe("an execution that is interrupted", () => {
     );
     await withoutWorker("stop", async () => {
       await ok(await request(own, "different"));
+      // A base keeps its last manager.
+      setRole(base, "colleague", "project_manager");
       setRole(base, "manager", "project_editor");
     });
     const done = await settled(own.id);
