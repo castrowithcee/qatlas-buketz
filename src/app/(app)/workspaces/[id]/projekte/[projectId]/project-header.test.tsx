@@ -22,6 +22,12 @@ vi.mock("../actions", actions);
 vi.mock("../../wissen/actions", actions);
 vi.mock("./aufgaben/actions", () => ({}));
 
+vi.mock("@/app/(app)/workspaces/[id]/bases/actions", () => ({
+  addBaseAction: vi.fn(),
+  renameBaseAction: vi.fn(),
+  archiveBaseAction: vi.fn(),
+}));
+
 afterEach(() => {
   cleanup();
   shown.segments = [];

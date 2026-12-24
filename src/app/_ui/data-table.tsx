@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { Hint } from "./hint";
 import { Icon } from "./icons";
 
 /** What the heading of a column does: sort by it, or turn the order round. */
@@ -12,6 +13,8 @@ export type ColumnSort = {
 export type Column<Row> = {
   key: string;
   title: string;
+  /** What the column is about, behind a sign at its heading. */
+  hint?: string;
   render: (row: Row) => ReactNode;
   /** Stays visible on a phone. */
   keep?: boolean;
@@ -31,13 +34,19 @@ const CELL = "border-rule border-t px-2.5 max-md:border-0 max-md:p-0";
 const ROW =
   "max-md:border-rule max-md:flex max-md:items-center max-md:gap-2 max-md:border-t";
 
+/** The name stays in place while the columns scroll, unless large text leaves them no room. */
+const STAYS =
+  "md:bg-bg md:@min-[36rem]:sticky md:@min-[36rem]:left-0 md:@min-[36rem]:z-1";
+
 /** The heading alone on a phone, where the columns are not shown and sorting is in the menus. */
 function Heading({
   title,
+  hint,
   sort,
   className,
 }: {
   title: string;
+  hint?: string;
   sort?: ColumnSort;
   className: string;
 }) {
@@ -46,6 +55,8 @@ function Heading({
       role="columnheader"
       scope="col"
       aria-sort={sort?.sorted}
+      // Without the sign beside it, which would be read with every cell.
+      aria-label={hint ? title : undefined}
       className={`font-normal whitespace-nowrap ${className}`}
     >
       {sort ? (
@@ -69,6 +80,7 @@ function Heading({
       ) : (
         title
       )}
+      {hint && <Hint title={title}>{hint}</Hint>}
     </th>
   );
 }
@@ -126,6 +138,7 @@ export function DataTable<Row extends { id: string }>({
   rows = [],
   groups = [{ key: "all", rows }],
   first,
+  head = { title: "Name" },
   columns,
   name,
   nameSort,
@@ -141,6 +154,8 @@ export function DataTable<Row extends { id: string }>({
   groups?: RowGroup<Row>[];
   /** Before the first group, such as a `RowSection` with the field for a new entry. */
   first?: ReactNode;
+  /** The heading over the names. */
+  head?: Pick<Column<Row>, "title" | "hint">;
   /** Beside the name. */
   columns: Column<Row>[];
   name: (row: Row) => string;
@@ -157,19 +172,25 @@ export function DataTable<Row extends { id: string }>({
   const width = 1 + columns.length + (menu ? 1 : 0);
   const hidden = (column: Column<Row>) => (column.keep ? "" : "max-md:hidden");
   return (
-    <div className="@container relative overflow-x-auto">
+    <div className="@container relative overflow-x-auto md:scroll-pl-56">
       <table
         role="table"
         aria-label={label}
-        className="w-full border-collapse text-sm max-md:block"
+        className="w-full border-separate border-spacing-0 text-sm max-md:block"
       >
         <thead role="rowgroup" className="max-md:sr-only">
           <tr role="row" className="text-faint h-8 text-left text-xs">
-            <Heading title="Name" sort={nameSort} className="px-2" />
+            <Heading
+              title={head.title}
+              hint={head.hint}
+              sort={nameSort}
+              className={`px-2 ${STAYS}`}
+            />
             {columns.map((column) => (
               <Heading
                 key={column.key}
                 title={column.title}
+                hint={column.hint}
                 sort={column.sort}
                 className={`px-2.5 ${hidden(column)}`}
               />
@@ -227,7 +248,7 @@ export function DataTable<Row extends { id: string }>({
                   <th
                     role="rowheader"
                     scope="row"
-                    className={`${CELL} pl-2 text-left font-normal max-md:min-w-0 max-md:flex-1 @max-[16rem]:basis-full!`}
+                    className={`${CELL} ${STAYS} md:group-hover/row:bg-raise pl-2 text-left font-normal max-md:min-w-0 max-md:flex-1 @max-[16rem]:basis-full!`}
                   >
                     {renderName(row, usual)}
                   </th>

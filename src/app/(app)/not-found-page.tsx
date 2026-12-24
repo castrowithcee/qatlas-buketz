@@ -19,10 +19,11 @@ import { projectKey, taskKey, unsentBelow } from "@/app/_ui/use-save";
 import { API_V1_PREFIX } from "@/lib/auth/routes";
 import { collabTaskName } from "@/lib/pages/collab-protocol";
 
-const PLACE = /^\/workspaces\/[^/]+\/projekte\/([^/]+)(?:\/aufgaben\/([^/]+))?/;
+const PLACE =
+  /^\/workspaces\/[^/]+\/(projekte|bases)\/([^/]+)(?:\/aufgaben\/([^/]+))?/;
 
 /**
- * An address without a page. It is also what is left of a project or task that got lost while it was
+ * An address without a page. It is also what is left of a project, base or task that got lost while it was
  * open, once the page is loaded again, so it offers what was entered there.
  */
 export function NotFoundPage({ accountId }: { accountId?: string }) {
@@ -41,23 +42,23 @@ export function NotFoundPage({ accountId }: { accountId?: string }) {
     const offer = (own: OwnText[] | null) =>
       own && setTexts((all) => [...(all ?? []), ...own]);
     if (accountId) offer(takeHandedOver(accountId));
-    const [, projectId, taskId] = PLACE.exec(pathname) ?? [];
-    if (!accountId || !projectId) return;
-    const project = projectKey(accountId, projectId);
+    const [, area, placeId, taskId] = PLACE.exec(pathname) ?? [];
+    if (!accountId || !placeId) return;
+    const place = projectKey(accountId, placeId);
     const description = taskId ? collabTaskName(taskId) : null;
     let left = false;
     async function find(accountId: string) {
       const isKept =
         description !== null && (await hasKeptTexts(accountId, description));
-      if (left || (!isKept && unsentBelow(project).length === 0)) return;
-      // Whether only the task is gone: the inputs in the rest of the project stay then.
+      if (left || (!isKept && unsentBelow(place).length === 0)) return;
+      // Whether only the task is gone: the inputs in the rest of the place stay then.
       const { status } = await fetch(
-        `${API_V1_PREFIX}projects/${projectId}?fields=id`,
+        `${API_V1_PREFIX}${area === "bases" ? "bases" : "projects"}/${placeId}?fields=id`,
       );
       if (left) return;
-      if (status === 404) offer(takeOwnTexts(project));
+      if (status === 404) offer(takeOwnTexts(place));
       else if (status === 200 && taskId) {
-        offer(takeOwnTexts(taskKey(accountId, projectId!, taskId)));
+        offer(takeOwnTexts(taskKey(accountId, placeId!, taskId)));
       } else return;
       if (!isKept) return;
       const kept = await takeKeptTexts(accountId, description);
