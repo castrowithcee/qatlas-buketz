@@ -23,12 +23,17 @@ import { selectStructureGaps } from "./structure";
  * compares it with the source. It trusts nothing that the execution has counted.
  */
 
-/** Entries o of earlier imports that are in the base and that this one does not name. */
+/**
+ * Entries o of earlier imports that are in the base and that this one does not name. OFFSET 0 looks each
+ * of them up through an index instead of joining them, which takes minutes with outdated statistics.
+ */
 const ABSENT_SQL = `base_import_origin o
   WHERE o.base_id = $1 AND o.source = $2 AND o.kind = 'entry'
-    AND EXISTS (SELECT 1 FROM base_entry e JOIN base_table t ON t.id = e.table_id WHERE e.id = o.entry_id)
+    AND EXISTS (SELECT 1 FROM base_entry e JOIN base_table t ON t.id = e.table_id
+                 WHERE e.id = o.entry_id OFFSET 0)
     AND NOT EXISTS (SELECT 1 FROM base_import_item x
-                     WHERE x.import_id = $3 AND x.origin_table = o.origin_table AND x.origin_id = o.origin_id)`;
+                     WHERE x.import_id = $3 AND x.origin_table = o.origin_table
+                       AND x.origin_id = o.origin_id OFFSET 0)`;
 
 /** Compares all entries and ends the execution with the result. Starts over when it is interrupted. */
 export async function reconcileBaseImport(job: ImportJob): Promise<void> {

@@ -18,7 +18,7 @@ import { followChanges, type Change } from "@/app/_ui/follow-changes";
 import { readFieldValue } from "@/app/_ui/field-value";
 import { Notice } from "@/app/_ui/form";
 import { offerUndo } from "@/app/_ui/undo";
-import { baseTablePath } from "@/lib/auth/routes";
+import { baseTablePath, ENTRY_PARAM } from "@/lib/auth/routes";
 import type { BaseEntry } from "@/lib/bases";
 import { MAX_WRITTEN_ENTRIES } from "@/lib/bases/rules";
 import type { BaseViewOptions } from "@/lib/bases/view-options";
@@ -74,6 +74,19 @@ const loaderOf =
     }
     return (await response.json()) as EntriesAnswer;
   };
+
+const NO_ENTRY: Report = {
+  text: "Diesen Eintrag gibt es hier nicht, oder du hast keinen Zugriff darauf.",
+  isError: true,
+};
+
+/** Without the entry in the address, loading the page again does not open it once more. */
+function leaveEntry() {
+  const address = new URL(window.location.href);
+  if (!address.searchParams.has(ENTRY_PARAM)) return;
+  address.searchParams.delete(ENTRY_PARAM);
+  window.history.replaceState(null, "", address);
+}
 
 /** A new entry that is being entered, with what it gets from the place where it is added. */
 type Adding = { presets: Texts; group?: string; elsewhere: boolean };
@@ -167,7 +180,11 @@ export function EntryTable({
     ],
     [first.people, shown.people],
   );
-  const [opened, setOpened] = useState<BaseEntry | null>(null);
+  const [opened, setOpened] = useState(first.entry ?? null);
+  const close = () => {
+    setOpened(null);
+    leaveEntry();
+  };
   /** Of the window of its files, which can lie over its sheet. */
   const [followed, setFollowed] = useState<BaseEntry | null>(null);
   useEffect(() => {
@@ -240,7 +257,14 @@ export function EntryTable({
   }
 
   const chosen = useChosen(windows);
-  const [report, setReport] = useState<Report | null>(null);
+  const [report, setReport] = useState(first.entry === null ? NO_ENTRY : null);
+  // Another entry of the same table was asked for, such as from the quick search.
+  const [entered, setEntered] = useState(first);
+  if (entered !== first) {
+    setEntered(first);
+    if (first.entry) setOpened(first.entry);
+    if (first.entry === null) setReport(NO_ENTRY);
+  }
   const [isWriting, setWriting] = useState(false);
   const writing = useRef(false);
   /** Changes many values, one after the other: each builds on how the entries are by then. */
@@ -427,7 +451,13 @@ export function EntryTable({
           {isWriting && "Wird gespeichert …"}
         </p>
         {report && (
-          <ReportBox report={report} onClose={() => setReport(null)} />
+          <ReportBox
+            report={report}
+            onClose={() => {
+              setReport(null);
+              leaveEntry();
+            }}
+          />
         )}
         {shown.failed && (
           <div role="status" className="flex flex-wrap items-center gap-2">
@@ -520,18 +550,12 @@ export function EntryTable({
             onClose={() => setDeleting(null)}
             onDeleted={() => {
               chosen.clear();
-              setOpened(null);
+              close();
               void windows.refresh();
             }}
           />
         )}
-        {open && (
-          <EntrySheet
-            key={open.id}
-            entry={open}
-            onClose={() => setOpened(null)}
-          />
-        )}
+        {open && <EntrySheet key={open.id} entry={open} onClose={close} />}
       </section>
     </SourceContext>
   );
