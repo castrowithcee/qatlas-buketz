@@ -9,16 +9,14 @@ import {
   type ReactNode,
 } from "react";
 import { ENTRY_NAME_MAX_LENGTH, type Color } from "@/lib/catalogs/rules";
-import { FIELD_TYPES, type FieldType } from "@/lib/fields/value";
+import type { FieldType } from "@/lib/fields/value";
 import { TEAMSPACE_DESCRIPTION_MAX_LENGTH } from "@/lib/teamspaces/rules";
 import { Button } from "./button";
-import { Select } from "./choice";
 import { ColorDot, ColorSelect } from "./color";
 import { useDraft } from "./draft";
-import { FIELD_TYPE_LABELS } from "./field-type-labels";
 import { Field, Notice, TextArea } from "./form";
 
-/** Creating, changing and keeping the options of fields, for whatever server actions the page passes. */
+/** Changing fields and keeping their options, for whatever server actions the page passes. */
 
 export type FieldFormState = {
   tone: "info" | "error";
@@ -83,52 +81,9 @@ function DescriptionInput({ value }: { value?: string }) {
         aria-describedby={hint}
       />
       <p id={hint} className="text-muted text-sm">
-        Sie erscheint in Tabellen am Spaltentitel.
+        Sie erscheint am Spaltentitel der Tabellen und am Feld der Aufgabe.
       </p>
     </div>
-  );
-}
-
-export function CreateFieldForm({
-  action: createAction,
-  hidden,
-}: {
-  action: FieldFormAction;
-  hidden: Hidden;
-}) {
-  const [state, action, pending] = useActionState(createAction, null);
-  return (
-    <form action={action} className="flex flex-col gap-3">
-      <HiddenInputs values={hidden} />
-      <Field
-        label="Name"
-        name="name"
-        defaultValue={state?.form?.name}
-        autoComplete="off"
-        required
-        maxLength={ENTRY_NAME_MAX_LENGTH}
-      />
-      <DescriptionInput value={state?.form?.description} />
-      {/* React does not move the default of a mounted select, so a new one takes its place. */}
-      <Select
-        key={state?.attempt ?? 0}
-        label="Typ"
-        name="type"
-        defaultValue={state?.form?.type}
-        options={FIELD_TYPES.map((id) => ({
-          id,
-          name: FIELD_TYPE_LABELS[id],
-        }))}
-      />
-      <p className="text-muted text-sm">
-        Den Typ änderst du später nur durch Umwandeln, ein Personenfeld gar
-        nicht.
-      </p>
-      {state && <Notice tone={state.tone}>{state.message}</Notice>}
-      <ActionButton look="primary" blocked={pending}>
-        Feld anlegen
-      </ActionButton>
-    </form>
   );
 }
 

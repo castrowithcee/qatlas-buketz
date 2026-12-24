@@ -101,14 +101,7 @@ export default async function GroupPage({
               role: place.responsible
                 ? `${place.roleName}, verantwortlich`
                 : place.roleName,
-              href:
-                place.kind === "base"
-                  ? null
-                  : placeSettingsPath(
-                      id,
-                      { kind: place.kind, id: place.id },
-                      "/personen",
-                    ),
+              href: placeSettingsPath(id, place, "/personen"),
             }))}
           />
         )}

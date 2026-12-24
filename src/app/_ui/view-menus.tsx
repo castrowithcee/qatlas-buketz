@@ -253,13 +253,16 @@ export function ViewMenus<Options extends DisplayOptions>({
           keep: true,
           group: "Spalten nach",
         }))
-      : choices.groups.map(({ id, name }) => ({
-          id: `group:${id}`,
-          label: name,
-          checked: options.group === id,
-          keep: true,
-          group: "Gruppieren nach",
-        }))),
+      : // The days are the groups of a calendar.
+        (presentation === "calendar" ? [] : choices.groups).map(
+          ({ id, name }) => ({
+            id: `group:${id}`,
+            label: name,
+            checked: options.group === id,
+            keep: true,
+            group: "Gruppieren nach",
+          }),
+        )),
     ...(phone ? sortItems(choices, options) : []),
     ...(presentation === "table"
       ? [

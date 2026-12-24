@@ -11,6 +11,7 @@ import {
   saveValueAction,
   setStatusAction,
 } from "../../../../../../projekte/[projectId]/aufgaben/actions";
+import { moveDeadlineAction } from "../../../../../../projekte/[projectId]/aufgaben/deadline-actions";
 import { moveToProjectAction } from "../../../../../../projekte/[projectId]/aufgaben/project-move-actions";
 import { addSubtaskAction } from "../../../../../../projekte/[projectId]/aufgaben/subtask-actions";
 import {
@@ -18,6 +19,7 @@ import {
   previewDeletionAction,
   restoreTaskAction,
 } from "../../../../../../projekte/[projectId]/einstellungen/papierkorb/actions";
+import { dayTasksAction } from "../../../../../../projekte/[projectId]/kalender/day-actions";
 import { OpenTask } from "../../../../../../projekte/[projectId]/aufgaben/detail/open-task";
 import { isTaskId } from "../../../../../../projekte/[projectId]/aufgaben/detail/task-id";
 import {
@@ -32,7 +34,9 @@ export const metadata: Metadata = { title: "Aufgabe – Buketz" };
 void [
   addMyTaskAction,
   addSubtaskAction,
+  dayTasksAction,
   deleteTaskAction,
+  moveDeadlineAction,
   moveToProjectAction,
   myTaskFormAction,
   myViewAction,
