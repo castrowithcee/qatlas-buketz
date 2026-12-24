@@ -131,6 +131,7 @@ const other = {
   area: randomUUID(),
   view: randomUUID(),
   webhook: randomUUID(),
+  automation: randomUUID(),
   taskImport: randomUUID(),
   pageImport: randomUUID(),
 };
@@ -237,6 +238,7 @@ const PARAMETERS: Record<string, (path: string) => string[]> = {
   folderId: () => [other.folder],
   groupId: () => [common.group],
   webhookId: () => [other.webhook],
+  automationId: () => [other.automation],
   importId: (path) => [
     path.includes("/page-imports/") ? other.pageImport : other.taskImport,
   ],
@@ -376,6 +378,8 @@ INSERT INTO app.task_attachment (id, task_id, workspace_id, project_id, file_id)
 INSERT INTO app.personal (id, workspace_id, owner_id) VALUES ('${other.area}', '${ws.own}', '${ids.member}');
 INSERT INTO app.webhook (id, workspace_id, project_id, account_id, url, events, secret, paused_at, pause_reason)
   VALUES ('${other.webhook}', '${ws.own}', '${T.project}', '${ids.owner}', 'https://example.invalid/', '{task.created}', 'x', now(), 'manual');
+INSERT INTO app.automation (id, workspace_id, place_id, account_id, trigger_type, action, paused_at, pause_reason)
+  VALUES ('${other.automation}', '${ws.own}', '${T.project}', '${ids.owner}', 'task.created', '{"type": "notify", "accountId": null}', now(), 'manual');
 INSERT INTO app.task_import (id, workspace_id, project_id, created_by, source, format_version, task_count, comment_count, status)
   VALUES ('${other.taskImport}', '${ws.own}', '${T.project}', '${ids.member}', 'I', 1, 0, 0, 'previewed');
 INSERT INTO app.page_import (id, workspace_id, place_id, created_by, source, status, page_count, file_count)
