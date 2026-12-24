@@ -11,7 +11,6 @@ import {
   projectQuery,
   projectViewQuery,
   readProjectView,
-  sortQuery,
   withArchived,
   withoutFilters,
   type ProjectSource,
@@ -158,17 +157,6 @@ describe("the fixed views", () => {
 });
 
 describe("the links", () => {
-  it("sort by a column and turn the order round", () => {
-    expect(sortQuery(read(""), source, "zieltermin")).toBe(
-      "?sortierung=zieltermin",
-    );
-    expect(sortQuery(read(""), source, "name")).toBe("?richtung=ab");
-    expect(
-      sortQuery(read("sortierung=status&richtung=ab"), source, "status"),
-    ).toBe("?sortierung=status");
-    expect(sortQuery(read(""), source, "links")).toBeNull();
-  });
-
   it("keep the display beside another page of a group or other filters", () => {
     const options = read(`gruppe=status&leitung=ich`);
     expect(moreProjectsQuery(options, ["a"], "a")).toBe(

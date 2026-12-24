@@ -13,8 +13,6 @@ const WORDS = {
   share: "Für den Workspace teilen",
   shared: "geteilt im Workspace",
   kept: "Die Projekte bleiben erhalten.",
-  columnHint:
-    "Der Name steht immer vorn. Auf dem Handy stehen darunter Fortschritt und Zieltermin und daneben der Status, wenn er gewählt ist.",
 };
 
 /** The bar above the projects. */

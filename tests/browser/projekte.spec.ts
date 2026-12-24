@@ -159,7 +159,7 @@ test("shares a view in which a guest finds only their own projects", async ({
   await trigger("Anzeige").click();
   await page.getByRole("menuitemradio", { name: "Status" }).click();
   await page.keyboard.press("Escape");
-  await expect(heading("Neu (2)")).toBeVisible();
+  await expect(heading("Neu 2")).toBeVisible();
   await trigger("Sortieren").click();
   await page.getByRole("menuitemradio", { name: "Absteigend" }).click();
   await page.keyboard.press("Escape");
@@ -172,7 +172,7 @@ test("shares a view in which a guest finds only their own projects", async ({
     .getByRole("menuitemcheckbox", { name: "Neu", exact: true })
     .click();
   await page.keyboard.press("Escape");
-  await expect(heading("Im Plan (1)")).toHaveCount(0);
+  await expect(heading("Im Plan 1")).toHaveCount(0);
 
   await page
     .getByRole("button", { name: "Als neue Ansicht speichern" })
@@ -200,7 +200,7 @@ test("shares a view in which a guest finds only their own projects", async ({
   await page.goto(overview(member.workspace));
   await hydrated(trigger("Anzeige"));
   await link.click();
-  await expect(heading("Neu (1)")).toBeVisible();
+  await expect(heading("Neu 1")).toBeVisible();
   await expect(row(page, member.project.name)).toBeVisible();
   await trigger("Sortieren").click();
   await expect(

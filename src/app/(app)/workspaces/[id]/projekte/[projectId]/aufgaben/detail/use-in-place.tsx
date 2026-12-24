@@ -24,11 +24,15 @@ export const isChoice = ({ kind }: Control) =>
  * One value of a task that opens where it stands and is saved without a button: a choice at once,
  * an input on Enter and once the focus leaves all of its parts. What the person saw when it opened
  * stays the basis of the change. Escape takes back what was entered since then.
+ *
+ * With `onClose` it is only there while it is open, and `task` is what the person saw then.
  */
 export function useInPlace(
   task: EditedTask,
   control: Control,
   onIncomplete?: (fill: Fill) => void,
+  /** `byKey`: the focus belongs back to what opened it. */
+  onClose?: (byKey: boolean) => void,
 ) {
   const trigger = useRef<HTMLButtonElement>(null);
   const [seen, setSeen] = useState<{
@@ -36,8 +40,9 @@ export function useInPlace(
     value: Values;
     unsent: boolean;
   } | null>(null);
-  const isOpen = seen !== null;
+  const isOpen = seen !== null || onClose !== undefined;
   const value = useTaskValue(seen?.task ?? task, control, isOpen, onIncomplete);
+  const [first] = useState({ value: value.value, unsent: value.unsent });
   const [invalid, setInvalid] = useState(false);
   const edited = useRef(false);
 
@@ -65,13 +70,15 @@ export function useInPlace(
     });
   }
   function close() {
+    if (onClose) return onClose(true);
     // At once, so that what opened it can take the focus again.
     flushSync(() => setSeen(null));
     trigger.current?.focus();
   }
   function takeBack() {
     if (!edited.current) return;
-    if (seen?.unsent) value.edit(seen.value);
+    const before = seen ?? first;
+    if (before.unsent) value.edit(before.value);
     else value.discard();
   }
 
@@ -106,10 +113,12 @@ export function useInPlace(
       value.edit(next);
       value.save();
     },
-    enter(name: string, texts: string[]) {
-      edited.current = true;
+    /** `isPicked`: complete by itself, so that it is saved at once. */
+    enter(name: string, texts: string[], isPicked = false) {
+      edited.current = !isPicked;
       setInvalid(false);
       value.edit({ ...value.value, [name]: texts });
+      if (isPicked) value.save();
     },
     form: {
       action: value.form.action,
@@ -148,7 +157,9 @@ export function useInPlace(
         if (form.closest("fieldset:disabled")) return;
         if (!store(form, false)) return;
         afterPress(pressed.current, () => {
-          if (!isWithin()) flushSync(() => setSeen(null));
+          if (isWithin()) return;
+          if (onClose) onClose(false);
+          else flushSync(() => setSeen(null));
         });
       },
     },

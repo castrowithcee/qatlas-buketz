@@ -3,15 +3,16 @@
 import { useState } from "react";
 import type { Presentation } from "@/lib/views/rules";
 import { FilterChip } from "./chip";
-import { ColumnSheet } from "./column-sheet";
+import { useColumnLevel } from "./column-menu";
+import type { FieldLinks } from "./display-context";
 import {
   activeFilters,
   chosenColumns,
-  filterValueName,
+  shownColumns,
   type DisplayChoices,
   type DisplayOptions,
 } from "./display-options";
-import { TypedValue } from "./filter";
+import { BACK, filterLevel, setFilter } from "./filter-level";
 import { Icon } from "./icons";
 import { laneId } from "./lane";
 import { Menu, type MenuItem } from "./menu";
@@ -28,18 +29,10 @@ type Props<Options extends DisplayOptions> = {
 /** A phone has no room for a button of its own for sorting. */
 const PHONE = "(width < 48rem)";
 
-const TRIGGER = "shrink-0 max-md:px-2!";
+/** From here on the columns are searched rather than scrolled through. */
+const MANY_COLUMNS = 10;
 
-const setFilter = <Options extends DisplayOptions>(
-  options: Options,
-  key: string,
-  values: string[],
-): Options => {
-  const filters = { ...options.filters };
-  if (values.length > 0) filters[key] = values;
-  else delete filters[key];
-  return { ...options, filters };
-};
+const TRIGGER = "shrink-0 max-md:px-2!";
 
 /** The values of one field, or first the fields and then the values of the chosen one. */
 function FilterMenu<Options extends DisplayOptions>({
@@ -58,96 +51,46 @@ function FilterMenu<Options extends DisplayOptions>({
   className?: string;
 }) {
   const [opened, setOpened] = useState<string>();
-  const groups = choices.filters;
-  const group = groups.find(({ id }) => id === (field ?? opened));
-  const chosen = (group && options.filters[group.id]) ?? [];
-  const values = group
-    ? [
-        ...group.options.map(({ id }) => id),
-        ...chosen.filter((id) => !group.options.some((one) => one.id === id)),
-      ]
-    : [];
+  const level = filterLevel({
+    choices,
+    options,
+    onChange,
+    field: field ?? opened,
+    back: field ? undefined : "Alle Felder",
+  });
   const count = activeFilters(options.filters, choices.filters).length;
-  const items: MenuItem[] = group
-    ? [
-        ...(group.single
-          ? [{ id: "all", label: "Alle", checked: chosen.length === 0 }]
-          : []
-        ).map((item) => ({ ...item, keep: true, group: group.name })),
-        ...values.map((value) => ({
-          id: `value:${value}`,
-          label: filterValueName(group, value),
-          checked: chosen.includes(value),
-          toggle: !group.single,
-          keep: true,
-          group: group.name,
-        })),
-        ...(chosen.length > 0
-          ? [
-              {
-                id: "remove",
-                label: "Filter entfernen",
-                icon: "close" as const,
-                separated: true,
-              },
-            ]
-          : []),
-        ...(field
-          ? []
-          : [
-              {
-                id: "back",
-                label: "Alle Felder",
-                icon: "back" as const,
-                more: false,
-                keep: true,
-                separated: chosen.length === 0,
-              },
-            ]),
-      ]
-    : [
-        ...groups.map(({ id, name }) => {
-          const set = options.filters[id]?.length;
-          return {
-            id: `field:${id}`,
-            label: set ? `${name} (${set})` : name,
-            more: true,
-            group: "Filtern nach",
-          };
-        }),
-        ...(count > 0
-          ? [
-              {
-                id: "clear",
-                label: "Alle Filter entfernen",
-                icon: "close" as const,
-                separated: true,
-              },
-            ]
-          : []),
-      ];
+  const items: MenuItem[] = level?.items ?? [
+    ...choices.filters.map(({ id, name }) => {
+      const set = options.filters[id]?.length;
+      return {
+        id: `field:${id}`,
+        label: set ? `${name} (${set})` : name,
+        more: true,
+        group: "Filtern nach",
+      };
+    }),
+    ...(count > 0
+      ? [
+          {
+            id: "clear",
+            label: "Alle Filter entfernen",
+            icon: "close" as const,
+            separated: true,
+          },
+        ]
+      : []),
+  ];
 
   function select(id: string) {
     if (id === "clear") onChange({ ...options, filters: {} });
-    else if (id === "back") setOpened(undefined);
-    else if (id.startsWith("field:")) setOpened(id.slice("field:".length));
-    else if (group) {
-      const value = id.slice("value:".length);
-      const next =
-        id === "remove" || id === "all"
-          ? []
-          : group.single
-            ? [value]
-            : chosen.includes(value)
-              ? chosen.filter((one) => one !== value)
-              : [...chosen, value];
-      onChange(setFilter(options, group.id, next));
-    }
+    else if (id === BACK) setOpened(undefined);
+    else if (level) level.select(id);
+    else setOpened(id.slice("field:".length));
   }
 
   return (
     <Menu
-      label={group ? `Filter: ${group.name}` : "Filter"}
+      label={level?.label ?? "Filter"}
       look="quiet"
       className={className}
       items={items}
@@ -157,23 +100,7 @@ function FilterMenu<Options extends DisplayOptions>({
         if (!isOpen) setOpened(undefined);
         onToggle?.(isOpen);
       }}
-      footer={
-        group?.input && (
-          <TypedValue
-            key={group.id}
-            group={group}
-            onAdd={(typed) =>
-              onChange(
-                setFilter(
-                  options,
-                  group.id,
-                  group.single ? [typed] : [...new Set([...chosen, typed])],
-                ),
-              )
-            }
-          />
-        )
-      }
+      footer={level?.footer}
     >
       {children}
     </Menu>
@@ -272,7 +199,7 @@ function chosen<Options extends DisplayOptions>(
     case "columns":
       return { ...options, columns: value };
   }
-  const shown = options.fields ?? choices.defaultColumns;
+  const shown = shownColumns(choices, options);
   const fields = shown.includes(value)
     ? shown.filter((id) => id !== value)
     : [...shown, value];
@@ -284,20 +211,27 @@ export type Lanes = { key: string; name: string }[];
 /** Filter, sorting and display of what the page lists. */
 export function ViewMenus<Options extends DisplayOptions>({
   lanes,
-  columnHint,
+  fieldLinks,
   ...props
 }: Props<Options> & {
   /** The columns of the board, to jump to one without swiping. */
   lanes?: Lanes;
-  /** Stands where the columns of the table are ordered. */
-  columnHint: string;
+  fieldLinks?: FieldLinks;
 }) {
   const { choices, options, onChange } = props;
   const phone = useMedia(PHONE);
-  const [ordering, setOrdering] = useState(false);
+  // Steps into the menu of the display: first the columns, then what the chosen one offers.
+  const [choosing, setChoosing] = useState(false);
+  const [column, setColumn] = useState<string>();
   const presentation = options.presentation ?? choices.presentations[0];
   const count = activeFilters(options.filters, choices.filters).length;
-  const columns = options.fields ?? choices.defaultColumns;
+  const columns = shownColumns(choices, options);
+  const level = useColumnLevel({
+    ...props,
+    fieldLinks,
+    column: column ?? choices.nameColumn.id,
+    onBack: () => setColumn(undefined),
+  });
   const sorted =
     options.sort !== choices.defaultSort &&
     choices.sorts.find(({ id }) => id === options.sort)?.name;
@@ -337,7 +271,29 @@ export function ViewMenus<Options extends DisplayOptions>({
             keep: true,
             group: "Spalten",
           })),
-          { id: "order", label: "Spalten ordnen …", icon: "move" as const },
+          ...(options.fields
+            ? [
+                {
+                  id: "default",
+                  label: "Standardspalten",
+                  icon: "undo" as const,
+                  keep: true,
+                  separated: true,
+                },
+              ]
+            : []),
+          // A phone shows no headings, which offer the same.
+          ...(phone
+            ? [
+                {
+                  id: "choose",
+                  label: "Spalte wählen",
+                  icon: "columns" as const,
+                  more: true,
+                  separated: !options.fields,
+                },
+              ]
+            : []),
         ]
       : []),
     ...(presentation === "board" && lanes && lanes.length > 1
@@ -349,8 +305,24 @@ export function ViewMenus<Options extends DisplayOptions>({
       : []),
   ];
 
+  const offered: MenuItem[] = [
+    choices.nameColumn,
+    ...columns.flatMap(
+      (id) => choices.columns.find((one) => one.id === id) ?? [],
+    ),
+  ].map(({ id, name }) => ({
+    id: `open:${id}`,
+    label: name,
+    more: true,
+    group: "Spalte wählen",
+  }));
+
   function select(id: string) {
-    if (id === "order") setOrdering(true);
+    if (column !== undefined) level.select(id);
+    else if (id === "choose") setChoosing(true);
+    else if (id === BACK) setChoosing(false);
+    else if (id.startsWith("open:")) setColumn(id.slice("open:".length));
+    else if (id === "default") onChange({ ...options, fields: null });
     else if (id.startsWith("lane:")) {
       const lane = document.getElementById(laneId(id.slice("lane:".length)));
       lane?.scrollIntoView({ inline: "start", block: "nearest" });
@@ -359,7 +331,7 @@ export function ViewMenus<Options extends DisplayOptions>({
   }
 
   return (
-    <div className="flex shrink-0 items-center md:gap-0.5">
+    <div className="flex max-w-full shrink-0 flex-wrap items-center md:gap-0.5">
       <FilterMenu {...props} className={TRIGGER}>
         <Icon name="filter" />
         <span className="max-md:sr-only">Filter</span>
@@ -381,26 +353,47 @@ export function ViewMenus<Options extends DisplayOptions>({
         </span>
       )}
       <Menu
-        label="Anzeige"
+        label={
+          column !== undefined
+            ? level.label
+            : choosing
+              ? "Spalte wählen"
+              : "Anzeige"
+        }
         look="quiet"
         icon="sliders"
         className={TRIGGER}
-        items={display}
+        items={
+          column !== undefined
+            ? level.items
+            : choosing
+              ? [
+                  ...offered,
+                  {
+                    id: BACK,
+                    label: "Zurück",
+                    icon: "back",
+                    keep: true,
+                    separated: true,
+                  },
+                ]
+              : display
+        }
         onSelect={select}
+        searchable={
+          column !== undefined ||
+          (presentation === "table" && choices.columns.length > MANY_COLUMNS)
+        }
+        footer={column !== undefined && level.footer}
+        onToggle={(isOpen) => {
+          if (isOpen) return;
+          setChoosing(false);
+          setColumn(undefined);
+          level.reset();
+        }}
       >
         <span className="max-md:sr-only">Anzeige</span>
       </Menu>
-      {ordering && (
-        <ColumnSheet
-          choices={choices}
-          hint={columnHint}
-          columns={columns}
-          onChange={(fields) =>
-            onChange({ ...options, fields: chosenColumns(choices, fields) })
-          }
-          onClose={() => setOrdering(false)}
-        />
-      )}
     </div>
   );
 }

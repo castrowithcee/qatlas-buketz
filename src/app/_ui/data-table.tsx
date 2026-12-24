@@ -1,14 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { Hint } from "./hint";
-import { Icon } from "./icons";
-
-/** What the heading of a column does: sort by it, or turn the order round. */
-export type ColumnSort = {
-  href: string;
-  /** Present while the table is sorted by the column. */
-  sorted?: "ascending" | "descending";
-};
+import { GroupTitle } from "./group-title";
+import { TableFrame, type FrameColumn } from "./table-frame";
 
 export type Column<Row> = {
   key: string;
@@ -18,70 +11,98 @@ export type Column<Row> = {
   render: (row: Row) => ReactNode;
   /** Stays visible on a phone. */
   keep?: boolean;
-  sort?: ColumnSort;
+  /** See FrameColumn. */
+  width?: number;
 };
 
 export type RowGroup<Row> = {
   key: string;
   /** Heading over the rows. */
   title?: string;
+  /** With a heading, how many there are. */
+  count?: number;
   rows: Row[];
   /** Below the rows, such as the way to further ones. */
   footer?: ReactNode;
 };
 
+/** A cell beside the name. On a phone it only shows with `keep`. */
 const CELL = "border-rule border-t px-2.5 max-md:border-0 max-md:p-0";
-const ROW =
-  "max-md:border-rule max-md:flex max-md:items-center max-md:gap-2 max-md:border-t";
+export const valueCell = `${CELL} h-11 overflow-hidden max-md:hidden`;
+/** One row; `group/row` for what shows while the pointer is over it. */
+export const rowLook =
+  "group group/row text-muted hover:bg-raise max-md:border-rule max-md:relative max-md:flex max-md:min-h-15 max-md:items-center max-md:gap-2 max-md:border-t max-md:hover:bg-transparent @max-[16rem]:flex-wrap";
+/** The link or text with the name in it, around a RowName. */
+export const nameLook = "text-fg flex min-h-11 items-center gap-2.5 font-[550]";
 
-/** The name stays in place while the columns scroll, unless large text leaves them no room. */
-const STAYS =
-  "md:bg-bg md:@min-[36rem]:sticky md:@min-[36rem]:left-0 md:@min-[36rem]:z-1";
+// The line and the hover begin with the content, the background covers what scrolls below the margin.
+const GUTTER =
+  "md:border-t-0 md:pl-8 md:before:border-rule md:before:absolute md:before:inset-y-0 md:before:right-0 md:before:left-6 md:before:-z-1 md:before:border-t md:group-hover/row:before:bg-raise";
 
-/** The heading alone on a phone, where the columns are not shown and sorting is in the menus. */
-function Heading({
-  title,
-  hint,
-  sort,
-  className,
+/**
+ * The first cell of a row, which stays in place while the others scroll, unless large text leaves
+ * them no room. With `gutter` it begins in the margin of the page, for what shows there.
+ */
+export function NameCell({
+  gutter = false,
+  children,
 }: {
-  title: string;
-  hint?: string;
-  sort?: ColumnSort;
-  className: string;
+  gutter?: boolean;
+  children: ReactNode;
 }) {
   return (
     <th
-      role="columnheader"
-      scope="col"
-      aria-sort={sort?.sorted}
-      // Without the sign beside it, which would be read with every cell.
-      aria-label={hint ? title : undefined}
-      className={`font-normal whitespace-nowrap ${className}`}
+      role="rowheader"
+      scope="row"
+      className={`${CELL} md:bg-bg pl-2 text-left font-normal max-md:min-w-0 max-md:flex-1 md:relative md:z-2 @max-[16rem]:basis-full! md:@min-[36rem]:sticky md:@min-[36rem]:left-0 ${gutter ? GUTTER : "md:group-hover/row:bg-raise"}`}
     >
-      {sort ? (
-        <>
-          <Link
-            href={sort.href}
-            replace
-            scroll={false}
-            className="hover:text-fg min-h-target inline-flex items-center gap-1 focus-visible:-outline-offset-2 max-md:hidden"
-          >
-            {title}
-            {sort.sorted && (
-              <Icon
-                name="chevron"
-                className={`size-3 ${sort.sorted === "ascending" ? "rotate-180" : ""}`}
-              />
-            )}
-          </Link>
-          <span className="md:hidden">{title}</span>
-        </>
-      ) : (
-        title
-      )}
-      {hint && <Hint title={title}>{hint}</Hint>}
+      {children}
     </th>
+  );
+}
+
+export function RowName({
+  sign,
+  below,
+  children,
+}: {
+  /** Decorative, before the name. */
+  sign?: ReactNode;
+  /** Shown below the name on a phone only. */
+  below?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <>
+      {sign && (
+        <span aria-hidden="true" className="flex shrink-0">
+          {sign}
+        </span>
+      )}
+      <span className="min-w-0">
+        <span className="block break-words">{children}</span>
+        {below && (
+          <span className="text-muted block text-[0.8125rem] font-normal break-words md:hidden">
+            {below}
+          </span>
+        )}
+      </span>
+    </>
+  );
+}
+
+/** The last cell of a row. It stays at the edge while the others scroll. */
+export function MenuCell({ children }: { children?: ReactNode }) {
+  return (
+    <td
+      role="cell"
+      className={`${CELL} group-hover/row:bg-raise focus-within:bg-raise pointer-coarse:bg-bg w-10 px-1 max-md:relative max-md:z-1 max-md:bg-transparent! md:sticky md:right-0 md:z-2`}
+    >
+      {/* Opacity, never display: the menu stays reachable by keyboard. */}
+      <div className="flex justify-end pointer-fine:opacity-0 pointer-fine:group-hover/row:opacity-100 pointer-fine:focus-within:opacity-100">
+        {children}
+      </div>
+    </td>
   );
 }
 
@@ -89,31 +110,40 @@ function Heading({
 export function WideRow({
   columns,
   heading = false,
+  gutter = false,
   children,
 }: {
   /** All of the table, with the name and the menu. */
   columns: number;
   heading?: boolean;
+  gutter?: boolean;
   children: ReactNode;
 }) {
+  // In view however far the table is scrolled.
+  const room = `max-w-[min(28rem,100cqw)] md:sticky ${gutter ? "md:left-6" : "md:left-0"}`;
   return (
-    <tr role="row" className={ROW}>
+    <tr
+      role="row"
+      className={`max-md:flex ${heading ? "" : "max-md:border-rule max-md:border-t"}`}
+    >
       {heading ? (
         <th
           role="rowheader"
           scope="rowgroup"
           colSpan={columns}
-          className={`${CELL} text-fg bg-raise h-9 text-left font-semibold break-words max-md:flex max-md:min-h-11 max-md:flex-1 max-md:items-center max-md:px-2`}
+          className={`text-fg pt-2.5 text-left font-semibold ${gutter ? "md:pl-6" : ""}`}
         >
-          {children}
+          <div className={`flex min-h-9 items-center gap-2 ${room}`}>
+            {children}
+          </div>
         </th>
       ) : (
         <td
           role="cell"
           colSpan={columns}
-          className={`${CELL} py-2 max-md:min-w-0 max-md:flex-1 max-md:py-2`}
+          className={`${CELL} py-1.5 max-md:min-w-0 max-md:flex-1 max-md:py-1.5 ${gutter ? `relative z-0 ${GUTTER} md:pl-6` : ""}`}
         >
-          {children}
+          <div className={room}>{children}</div>
         </td>
       )}
     </tr>
@@ -141,7 +171,6 @@ export function DataTable<Row extends { id: string }>({
   head = { title: "Name" },
   columns,
   name,
-  nameSort,
   renderName = (_row, usual) => usual,
   href,
   icon,
@@ -156,11 +185,10 @@ export function DataTable<Row extends { id: string }>({
   /** Before the first group, such as a `RowSection` with the field for a new entry. */
   first?: ReactNode;
   /** The heading over the names. */
-  head?: Pick<Column<Row>, "title" | "hint">;
+  head?: Omit<FrameColumn, "id"> & { id?: string };
   /** Beside the name. */
   columns: Column<Row>[];
   name: (row: Row) => string;
-  nameSort?: ColumnSort;
   /** What stands in the cell of the name, such as a field while renaming. */
   renderName?: (row: Row, usual: ReactNode) => ReactNode;
   href?: (row: Row) => string;
@@ -173,113 +201,74 @@ export function DataTable<Row extends { id: string }>({
   rowData?: (row: Row) => Record<`data-${string}`, string | undefined>;
 }) {
   const width = 1 + columns.length + (menu ? 1 : 0);
-  const hidden = (column: Column<Row>) => (column.keep ? "" : "max-md:hidden");
   return (
     <div className="@container relative overflow-x-auto md:scroll-pl-56">
-      <table
-        role="table"
-        aria-label={label}
-        className="w-full border-separate border-spacing-0 text-sm max-md:block"
+      <TableFrame
+        label={label}
+        name={{ id: "name", ...head }}
+        columns={columns.map(({ key, title, hint, width }) => ({
+          id: key,
+          title,
+          hint,
+          width,
+        }))}
+        menu={menu !== undefined}
       >
-        <thead role="rowgroup" className="max-md:sr-only">
-          <tr role="row" className="text-faint h-8 text-left text-xs">
-            <Heading
-              title={head.title}
-              hint={head.hint}
-              sort={nameSort}
-              className={`px-2 ${STAYS}`}
-            />
-            {columns.map((column) => (
-              <Heading
-                key={column.key}
-                title={column.title}
-                hint={column.hint}
-                sort={column.sort}
-                className={`px-2.5 ${hidden(column)}`}
-              />
-            ))}
-            {menu && (
-              <th role="columnheader" scope="col" className="w-10">
-                <span className="sr-only">Aktionen</span>
-              </th>
-            )}
-          </tr>
-        </thead>
         {first}
         {groups.map((group) => (
           <RowSection key={group.key}>
             {group.title && (
               <WideRow heading columns={width}>
-                {group.title}
+                <GroupTitle
+                  name={group.title}
+                  count={group.count ?? group.rows.length}
+                />
               </WideRow>
             )}
             {group.rows.map((row) => {
-              const sign = icon?.(row);
-              const below = subline?.(row);
               const content = (
-                <>
-                  {sign && (
-                    <span aria-hidden="true" className="flex shrink-0">
-                      {sign}
-                    </span>
-                  )}
-                  <span className="min-w-0">
-                    <span className="block break-words">{name(row)}</span>
-                    {below && (
-                      <span className="text-muted block text-[0.8125rem] font-normal break-words md:hidden">
-                        {below}
-                      </span>
-                    )}
-                  </span>
-                </>
+                <RowName sign={icon?.(row)} below={subline?.(row)}>
+                  {name(row)}
+                </RowName>
               );
-              const look =
-                "text-fg flex min-h-11 items-center gap-2.5 font-[550]";
               const usual = href ? (
-                <Link href={href(row)} className={look}>
+                <Link href={href(row)} className={nameLook}>
                   {content}
                 </Link>
               ) : (
-                <span className={look}>{content}</span>
+                <span className={nameLook}>{content}</span>
               );
               return (
                 <tr
                   key={row.id}
                   {...rowData?.(row)}
                   role="row"
-                  className={`${ROW} group group/row text-muted hover:bg-raise max-md:min-h-15 max-md:hover:bg-transparent @max-[16rem]:flex-wrap`}
+                  className={rowLook}
                 >
-                  <th
-                    role="rowheader"
-                    scope="row"
-                    className={`${CELL} ${STAYS} md:group-hover/row:bg-raise pl-2 text-left font-normal max-md:min-w-0 max-md:flex-1 @max-[16rem]:basis-full!`}
-                  >
-                    {renderName(row, usual)}
-                  </th>
+                  <NameCell>{renderName(row, usual)}</NameCell>
                   {columns.map((column) => (
                     <td
                       key={column.key}
                       role="cell"
-                      className={`${CELL} h-11 max-md:h-auto ${hidden(column) || "max-md:max-w-2/5"}`}
+                      className={
+                        column.keep
+                          ? `${CELL} h-11 max-md:h-auto max-md:max-w-2/5 md:overflow-hidden`
+                          : column.width === undefined
+                            ? `${CELL} h-11 max-md:hidden`
+                            : valueCell
+                      }
                     >
                       {column.render(row)}
                     </td>
                   ))}
-                  {menu && (
-                    <td role="cell" className={`${CELL} w-10 px-1`}>
-                      {/* Opacity, never display: the menu stays reachable by keyboard. */}
-                      <div className="flex justify-end pointer-fine:opacity-0 pointer-fine:group-hover/row:opacity-100 pointer-fine:focus-within:opacity-100">
-                        {menu(row)}
-                      </div>
-                    </td>
-                  )}
+                  {menu && <MenuCell>{menu(row)}</MenuCell>}
                 </tr>
               );
             })}
             {group.footer && <WideRow columns={width}>{group.footer}</WideRow>}
           </RowSection>
         ))}
-      </table>
+      </TableFrame>
     </div>
   );
 }
