@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import { expect, hydrated, test } from "./fixtures";
+import { expect, hydrated, reload, test } from "./fixtures";
 
 /** Opens a task of the list as a sheet and returns it. */
 async function openSheet(page: Page, projectPath: string, title: string) {
@@ -47,7 +47,7 @@ test("creates a task and changes its title", async ({ page, member }) => {
   await sheet.getByRole("textbox", { name: "Titel" }).press("Enter");
   await expect(saved(sheet)).toBeVisible();
 
-  await page.reload();
+  await reload(page);
   await expect(
     page.getByRole("heading", { name: changed, exact: true }),
   ).toBeVisible();
@@ -80,7 +80,7 @@ test("adds one task after the other by keyboard and keeps the one the filter lea
   await page.keyboard.press("Escape");
   await expect(newName(page)).toHaveCount(0);
   await expect(add).toBeFocused();
-  await page.reload();
+  await reload(page);
   for (const title of titles) await expect(task(title)).toHaveCount(1);
 
   await page.goto(`${member.project.path}?blockiert=ja`);
@@ -91,7 +91,7 @@ test("adds one task after the other by keyboard and keeps the one the filter lea
   await page.keyboard.press("Enter");
   await expect(task(other)).toHaveCount(1);
   await expect(newName(page)).toBeFocused();
-  await page.reload();
+  await reload(page);
   await expect(page.getByText("Keine passenden Aufgaben.")).toBeVisible();
   await expect(task(other)).toHaveCount(0);
 });
@@ -129,7 +129,7 @@ test("saves nothing while going through a choice with the keyboard", async ({
   await expect(saved(sheet)).toBeVisible();
   expect(posts).toBe(1);
 
-  await page.reload();
+  await reload(page);
   await expect(
     page.getByRole("main").getByTitle("Status ändern"),
   ).toContainText("In Arbeit");
@@ -158,7 +158,7 @@ test("saves a title on leaving it and takes it back with Escape", async ({
   await expect(sheet).toBeVisible();
   await expect(edit).toHaveText(changed);
 
-  await page.reload();
+  await reload(page);
   await expect(
     page.getByRole("heading", { name: changed, exact: true }),
   ).toBeVisible();
@@ -191,7 +191,7 @@ test("offers both titles when somebody else changed it meanwhile", async ({
   await sheet.getByRole("button", { name: "Deine Eingabe übernehmen" }).click();
   await expect(saved(sheet)).toBeVisible();
 
-  await page.reload();
+  await reload(page);
   await expect(
     page.getByRole("heading", { name: mine, exact: true }),
   ).toBeVisible();
@@ -229,7 +229,7 @@ test("keeps a title without a connection and sends it after a reload", async ({
   await again.click();
   await expect(saved(main)).toBeVisible();
 
-  await page.reload();
+  await reload(page);
   await expect(
     page.getByRole("heading", { name: changed, exact: true }),
   ).toBeVisible();
@@ -266,7 +266,7 @@ test("keeps the menu of the labels open and saves both on a phone", async ({
   }
   await expect(saved(sheet)).toBeVisible();
 
-  await page.reload();
+  await reload(page);
   const line = page.getByRole("main").getByTitle("Etiketten ändern");
   await expect(line).toContainText("Keller");
   await expect(line).toContainText("Dach");
