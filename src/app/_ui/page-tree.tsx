@@ -182,7 +182,12 @@ function PageNode({
                   label={`Unterseite in ${page.title} anlegen`}
                 />
               )}
-              <PageMenu page={page} steps={steps} parents={parents} />
+              <PageMenu
+                place={place}
+                page={page}
+                steps={steps}
+                parents={parents}
+              />
             </span>
           )
         }

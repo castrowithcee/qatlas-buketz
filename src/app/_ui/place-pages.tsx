@@ -43,8 +43,8 @@ import {
   type TreePage,
 } from "./page-tree-part";
 
-// The page views of projects and teamspaces. The calling page has checked the place and that it
-// belongs to the workspace of the address.
+// The page views of projects, teamspaces and personal areas. The calling page has checked the place
+// and that it belongs to the workspace of the address.
 
 type Where = {
   actor: Actor;
@@ -85,8 +85,10 @@ export async function PlacePages({
   place,
   title,
   empty,
+  showTitle = false,
 }: Where & {
   title: string;
+  showTitle?: boolean;
   empty: { title: string; hint: string };
 }) {
   const [creation, top] = await Promise.all([
@@ -98,9 +100,11 @@ export async function PlacePages({
   const link = `${buttonClass("quiet")} text-sm`;
   const furtherLinks = canCreate && (
     <>
-      <Link href={pageImportPath(workspaceId, place)} className={link}>
-        Seiten importieren
-      </Link>
+      {place.kind !== "personal" && (
+        <Link href={pageImportPath(workspaceId, place)} className={link}>
+          Seiten importieren
+        </Link>
+      )}
       <Link href={placeTrashPath(place.id)} className={link}>
         Papierkorb
       </Link>
@@ -116,7 +120,9 @@ export async function PlacePages({
       canEdit={canCreate}
     >
       <section data-wide>
-        <h2 className="sr-only">{title}</h2>
+        <h2 className={showTitle ? "mb-1 text-sm font-[650]" : "sr-only"}>
+          {title}
+        </h2>
         {top.items.length === 0 ? (
           <EmptyState
             title={empty.title}
@@ -277,6 +283,7 @@ export async function PlacePage({
         canEdit={canEdit}
         menu={
           <PageMenu
+            place={place}
             page={{
               id: page.id,
               title: page.title,

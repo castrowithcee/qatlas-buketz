@@ -41,10 +41,30 @@ export function SlashMenu({ editor }: { editor: Editor }) {
   const index = menu?.index;
   useLayoutEffect(() => {
     if (index === undefined) return;
-    box.current?.children[index]?.scrollIntoView({ block: "nearest" });
+    box.current
+      ?.querySelector(`#${slashOptionId(index)}`)
+      ?.scrollIntoView({ block: "nearest" });
   }, [index, count]);
 
   if (!menu) return null;
+  const groups = [...new Set(menu.blocks.map(({ group }) => group))];
+  const option = ({ id, label, icon }: (typeof menu.blocks)[number]) => {
+    const at = menu.blocks.findIndex((it) => it.id === id);
+    return (
+      <div
+        key={id}
+        id={slashOptionId(at)}
+        role="option"
+        aria-selected={at === menu.index}
+        onMouseMove={() => pointToSlashBlock(editor.view, at)}
+        onClick={() => chooseSlashBlock(editor.view, at)}
+        className="aria-selected:bg-active min-h-target rounded-control aria-selected:outline-accent flex cursor-pointer items-center gap-3 px-3 text-sm -outline-offset-2 aria-selected:outline-2"
+      >
+        <Icon name={icon} />
+        <span className="min-w-0 break-words">{label}</span>
+      </div>
+    );
+  };
   return (
     <>
       <div
@@ -56,20 +76,21 @@ export function SlashMenu({ editor }: { editor: Editor }) {
         onMouseDown={(event) => event.preventDefault()}
         className="border-control bg-surface text-fg rounded-box fixed z-30 max-h-[50dvh] w-72 max-w-[calc(100vw-1rem)] overflow-y-auto border p-1 shadow-lg"
       >
-        {menu.blocks.map(({ id, label, icon }, at) => (
-          <div
-            key={id}
-            id={slashOptionId(at)}
-            role="option"
-            aria-selected={at === menu.index}
-            onMouseMove={() => pointToSlashBlock(editor.view, at)}
-            onClick={() => chooseSlashBlock(editor.view, at)}
-            className="aria-selected:bg-active min-h-target rounded-control aria-selected:outline-accent flex cursor-pointer items-center gap-3 px-3 text-sm -outline-offset-2 aria-selected:outline-2"
-          >
-            <Icon name={icon} />
-            <span className="min-w-0 break-words">{label}</span>
-          </div>
-        ))}
+        {groups.map((group) =>
+          group === undefined ? (
+            menu.blocks.map(option)
+          ) : (
+            <div key={group} role="group" aria-label={group}>
+              <p
+                aria-hidden="true"
+                className="text-faint px-3 pt-1.5 pb-1 text-xs"
+              >
+                {group}
+              </p>
+              {menu.blocks.filter((it) => it.group === group).map(option)}
+            </div>
+          ),
+        )}
         {menu.blocks.length === 0 && (
           <p className="text-muted px-3 py-2 text-sm">Kein Baustein gefunden</p>
         )}

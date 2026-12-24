@@ -2,7 +2,6 @@ import { randomUUID } from "node:crypto";
 import { accountActor } from "@/lib/auth/actor";
 import { query, withActingAccount } from "@/lib/db";
 import { getInstanceSetting } from "@/lib/instance-settings";
-import { DELIVERY_JOB } from "@/lib/jobs";
 import { blockList, isAllowedAddress } from "./address";
 import { retryDelay, TEST_EVENT } from "./rules";
 import { send, type Outcome } from "./send";
@@ -101,11 +100,6 @@ export async function deliverWebhook(
 export async function tendWebhooks(): Promise<void> {
   await query(
     "DELETE FROM webhook_delivery WHERE created_at <= now() - interval '30 days'",
-  );
-  // Every event leaves one.
-  await query(
-    `DELETE FROM job WHERE type = $1 AND status = 'done' AND finished_at < now() - interval '1 day'`,
-    [DELIVERY_JOB],
   );
   await query("SELECT app.tend_webhooks()");
 }

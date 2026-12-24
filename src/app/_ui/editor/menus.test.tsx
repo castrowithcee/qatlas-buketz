@@ -63,7 +63,7 @@ function Tools({ editor }: Pick<Opened, "editor">) {
     <div>
       <BlockMenu editor={editor} />
       <SlashMenu editor={editor} />
-      <FormatBar editor={editor} />
+      <FormatBar editor={editor} onNotice={() => {}} />
     </div>
   );
 }
@@ -111,7 +111,8 @@ describe("FormatBar", () => {
     expect(bold.getAttribute("aria-pressed")).toBe("false");
     fireEvent.click(bold);
     expect(bold.getAttribute("aria-pressed")).toBe("true");
-    const menu = within(bar).getByRole("menu", { name: "Hintergrund" });
+    const colors = within(bar).getByRole("menu", { name: "Farbe" });
+    const menu = within(colors).getByRole("group", { name: "Hintergrund" });
     fireEvent.click(within(menu).getByText("Gelb"));
     expect(editor.outline()).toBe('p("Text"~color+bold)');
     act(() => void editor.editor.commands.setTextSelection(1));
@@ -123,6 +124,10 @@ describe("FormatBar", () => {
     act(() => editor.select("Text", "Text"));
     fireEvent.keyDown(editor.view.dom, { key: "F10", altKey: true });
     const focused = () => document.activeElement!.getAttribute("aria-label");
+    expect(document.activeElement!.textContent).toBe(
+      "Umwandeln in, jetzt Text",
+    );
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowRight" });
     expect(focused()).toBe("Fett");
     fireEvent.keyDown(document.activeElement!, { key: "ArrowRight" });
     expect(focused()).toBe("Kursiv");
@@ -136,7 +141,9 @@ describe("FormatBar", () => {
     const editor = open(p("Text"));
     fireEvent.keyDown(editor.view.dom, { key: "F10", altKey: true });
     act(() => editor.select("Text", "Text"));
-    expect(document.activeElement!.getAttribute("aria-label")).toBe("Fett");
+    expect(document.activeElement!.textContent).toBe(
+      "Umwandeln in, jetzt Text",
+    );
     fireEvent.keyDown(document.activeElement!, { key: "Escape" });
     act(() => void editor.editor.commands.setTextSelection(1));
     act(() => editor.select("Text", "Text"));

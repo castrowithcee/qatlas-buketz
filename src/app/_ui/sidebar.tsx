@@ -247,7 +247,7 @@ export function Sidebar({
   const rows = useRowActions(selected, pathname);
   const settings = selected && workspaceSettings(selected)[0];
   const entries = (section: NavEntry["section"]) =>
-    navEntries(selected?.id ?? null).filter(
+    navEntries(selected?.id ?? null, selected?.hasPersonal).filter(
       (entry) => entry.section === section,
     );
   const link = (entry: NavEntry) => (

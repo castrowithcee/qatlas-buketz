@@ -102,7 +102,7 @@ function MoreSheet({
 }: Props & { onClose: () => void }) {
   const workspaceId = selected?.id ?? null;
   const settings = selected && workspaceSettings(selected)[0];
-  const rest = navEntries(workspaceId).filter(
+  const rest = navEntries(workspaceId, selected?.hasPersonal).filter(
     (entry) => entry.bar === undefined,
   );
   const entry = (item: NavEntry) => (

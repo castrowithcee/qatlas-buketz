@@ -30,7 +30,14 @@ it("keeps the restrictions of a token after a refusal and names a wrong limit", 
   render(
     <CreateTokenForm
       workspaces={[
-        { id: "w", name: "W", projects: [], teamspaces: [], bases: [] },
+        {
+          id: "w",
+          name: "W",
+          projects: [],
+          teamspaces: [],
+          bases: [],
+          personal: [],
+        },
       ]}
       most={{ requests: 600, changes: 6000, concurrent: 10 }}
     />,

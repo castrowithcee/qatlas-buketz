@@ -6,7 +6,7 @@ import { lockVersion, type VersionConflict } from "@/lib/db/version";
 import { recordCopies, recordMovedFiles } from "@/lib/files";
 import { enqueueAfterChange } from "@/lib/jobs";
 import { clientHasPlacePermission } from "@/lib/permissions";
-import { checkTarget, lockPlaces, selectNewReaders } from "@/lib/places/target";
+import { checkTarget, compareReaders, lockPlaces } from "@/lib/places/target";
 import { recordChange } from "@/lib/sync";
 import {
   entryActor,
@@ -21,7 +21,6 @@ import {
 import { checkEditable } from "./content-write";
 import { PAGE_CONTENT_JOB } from "./content-sql";
 import {
-  describeNewReaders,
   endOfLevel,
   lockPages,
   type PageMovePreview,
@@ -665,23 +664,17 @@ export async function previewPageRestoration(
         return {
           status: "ok" as const,
           pages: ids.length,
-          readers: moves
-            ? await selectNewReaders(client, target.id, found.placeId)
-            : [],
+          ...(await compareReaders(client, found.placeId, target.id)),
           files,
         };
       }),
     );
-  const result = await withPages(
+  return (await withPages(
     actor,
     undefined,
     () => preparePageRestoration(actor, id, target, null),
     select,
-  );
-  if (result.status !== "ok") return result as PlaceMoveRefusal;
-  const { pages, readers, files } = result;
-  const preview = await describeNewReaders(actor, target, pages, readers);
-  return preview.status === "ok" ? { ...preview, files } : preview;
+  )) as PageMovePreview;
 }
 
 /**

@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, startTransition, useState } from "react";
-import type { PlaceKind } from "@/lib/permissions";
+import type { TeamPlaceKind } from "@/lib/permissions";
 import { Button } from "./button";
 import { HiddenInputs } from "./field-admin";
 import { Notice } from "./form";
@@ -19,7 +19,7 @@ export function ArchiveSetting({
   version,
   archived,
 }: {
-  place: { kind: PlaceKind; id: string };
+  place: { kind: TeamPlaceKind; id: string };
   name: string;
   version: number;
   archived: boolean;

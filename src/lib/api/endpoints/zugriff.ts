@@ -64,11 +64,11 @@ export const meSchema = accountSchema.extend({
             .array(z.object({ id: z.uuid(), name: reachableName }))
             .meta({
               description:
-                "Reachable with all their projects, teamspaces and bases.",
+                "Reachable with everything in them that the account sees, its personal areas there included unless excludesPersonal is true.",
             }),
           projects: scopedPlaces.meta({
             description:
-              "Single projects; their workspace is reachable only with these, the teamspaces and the bases. What the account no longer reaches is listed here, even if it was a teamspace or a base.",
+              "Single projects; their workspace is reachable only with these, the teamspaces and the bases. What the account no longer reaches is listed here, even if it was another kind of place.",
           }),
           teamspaces: scopedPlaces.meta({
             description:
@@ -78,12 +78,19 @@ export const meSchema = accountSchema.extend({
             description:
               "Single bases; their workspace is reachable only with these, the projects and the teamspaces.",
           }),
+          personal: scopedPlaces.meta({
+            description:
+              "Single personal areas; their workspace is reachable only with these and the other single places.",
+          }),
         })
         .nullable()
         .meta({
           description:
-            "Workspaces, projects, teamspaces and bases the token is restricted to, null without such a restriction.",
+            "Workspaces, projects, teamspaces, bases and personal areas the token is restricted to, null without such a restriction.",
         }),
+      excludesPersonal: z.boolean().meta({
+        description: "Whether the token leaves out every personal area.",
+      }),
     })
     .nullable()
     .meta({ description: "The calling token, null for a session." }),

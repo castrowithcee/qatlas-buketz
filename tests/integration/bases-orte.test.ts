@@ -957,6 +957,7 @@ describe("tokens", () => {
           workspaceName: `Bases 1 ${run}`,
         },
       ],
+      personal: [],
     });
     const offered = async (n: Name) => {
       const options = await listScopeOptions(

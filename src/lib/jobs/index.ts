@@ -133,6 +133,30 @@ export async function complete(id: number): Promise<void> {
   );
 }
 
+const CLEANUP_BLOCK = 5000;
+
+/**
+ * Deletes jobs of any type that were done more than a day ago, one block after the other. Failed ones
+ * stay: the administration shows them and starts them again. Rows that another worker deletes at the
+ * same time are left to it.
+ */
+export async function deleteDoneJobs(stopping: () => boolean): Promise<void> {
+  while (!stopping()) {
+    const deleted = await query(
+      // Materialized: a join may read a subquery again for every row, and each time lock other ones.
+      `WITH old AS MATERIALIZED (
+         SELECT id FROM job
+          WHERE status = 'done' AND finished_at < now() - interval '1 day'
+          ORDER BY finished_at
+          LIMIT $1
+          FOR UPDATE SKIP LOCKED)
+       DELETE FROM job j USING old WHERE j.id = old.id`,
+      [CLEANUP_BLOCK],
+    );
+    if ((deleted.rowCount ?? 0) < CLEANUP_BLOCK) return;
+  }
+}
+
 /** Retries with exponential backoff until max_attempts is used up, then marks the job failed. */
 export async function fail(job: Job): Promise<"retry" | "failed"> {
   if (job.attempts >= job.maxAttempts) {

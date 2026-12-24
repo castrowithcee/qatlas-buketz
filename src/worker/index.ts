@@ -65,6 +65,7 @@ async function beat(): Promise<void> {
 async function scheduleCleanup(): Promise<void> {
   try {
     for (const type of [
+      "jobs.cleanup",
       "idempotency.cleanup",
       "rate_limits.cleanup",
       "changes.cleanup",
