@@ -17,6 +17,7 @@ export const POST = apiRoute(
         name,
         projectId: placeKind === "project" ? placeId : null,
         teamspaceId: placeKind === "teamspace" ? placeId : null,
+        personalId: placeKind === "personal" ? placeId : null,
         folderId,
       })),
     });

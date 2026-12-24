@@ -17,15 +17,19 @@ import {
   targetShape,
   teamspaceParamsSchema,
 } from "./projektwissen";
+import { personalParamsSchema } from "./persoenlich";
 import { projectParamsSchema, workspaceParamsSchema } from "./zugriff";
 
 const NAME_RULE = `1 to ${FILE_NAME_MAX_LENGTH} characters after trimming, without slash, backslash and control characters.`;
 const placeIds = {
   projectId: z.uuid().nullable().meta({
-    description: "The project it lies in, null when it lies in a teamspace.",
+    description: "The project it lies in, null in another kind of place.",
   }),
   teamspaceId: z.uuid().nullable().meta({
-    description: "The teamspace it lies in, null when it lies in a project.",
+    description: "The teamspace it lies in, null in another kind of place.",
+  }),
+  personalId: z.uuid().nullable().meta({
+    description: "The personal area it lies in, null in another kind of place.",
   }),
 };
 const beforeName = z
@@ -118,6 +122,7 @@ export const FILE_ENTRY_CORE_FIELDS = [
   "name",
   "projectId",
   "teamspaceId",
+  "personalId",
   "entries",
   "size",
   "scanStatus",
@@ -137,7 +142,7 @@ export const fileEntryListQuerySchema = listQuery(
     .pipe(z.array(z.uuid()).max(PLACES_MAX))
     .optional()
     .meta({
-      description: `Only in these projects and teamspaces: up to ${PLACES_MAX} ids, comma separated. One that the account does not see finds nothing.`,
+      description: `Only in these projects, teamspaces and personal areas: up to ${PLACES_MAX} ids, comma separated. One that the account does not see finds nothing.`,
     }),
   kind: z
     .enum(["folder", "file"])
@@ -172,6 +177,7 @@ export const fileMoveSchema = z
       .strictObject({
         projectId: z.uuid().optional(),
         teamspaceId: z.uuid().optional(),
+        personalId: z.uuid().optional(),
         folderId: z.uuid().nullable().default(null),
       })
       .refine(oneTarget, ONE_TARGET)
@@ -254,25 +260,26 @@ const CHANGES =
 const MOVE_RULES = `Needs the permission to edit where they are and in the target, which lies in the same workspace and, when they come from another place, is not archived. All or nothing. 409 for a folder that would lie in itself or deeper than ${FOLDER_MAX_DEPTH} folders, for more than ${FILE_MOVE_MAX_TOTAL} files and folders that go to another place, and file_attached when a task that is not in the target project has one of the files attached. The attachments of the others go along.`;
 
 const creation = (
-  place: "project" | "teamspace",
+  place: "project" | "teamspace" | "personal area",
   params: Endpoint["params"],
   path: string,
 ): Endpoint => ({
   method: "POST",
   path: `${path}/file-folders`,
   summary: `Create a folder for files in a ${place}`,
-  description: `Needs the permission to edit in the ${place}. An archived one takes no folder and answers 409, so does a folder that would lie deeper than ${FOLDER_MAX_DEPTH} folders. Folders only order: who sees a file follows from its place alone. Several may have the same name. ${CHANGES}`,
+  description: `Needs the permission to edit in the ${place}. ${place === "personal area" ? "409 for a folder" : "An archived one takes no folder and answers 409, so does a folder"} that would lie deeper than ${FOLDER_MAX_DEPTH} folders. Folders only order: who sees a file follows from its place alone. Several may have the same name. ${CHANGES}`,
   params,
   body: fileFolderCreationSchema,
   responses: { 201: fileFolderSchema },
   errors: [409],
   batch: async () =>
-    place === "project"
-      ? (await import("@/app/api/v1/projects/[projectId]/file-folders/route"))
-          .POST
-      : (
-          await import("@/app/api/v1/teamspaces/[teamspaceId]/file-folders/route")
-        ).POST,
+    (
+      await (place === "project"
+        ? import("@/app/api/v1/projects/[projectId]/file-folders/route")
+        : place === "teamspace"
+          ? import("@/app/api/v1/teamspaces/[teamspaceId]/file-folders/route")
+          : import("@/app/api/v1/personal-areas/[personalId]/file-folders/route"))
+    ).POST,
 });
 
 export const dateiablageEndpoints: Endpoint[] = [
@@ -281,7 +288,7 @@ export const dateiablageEndpoints: Endpoint[] = [
     path: "/api/v1/workspaces/{workspaceId}/file-entries",
     summary: "The files and folders of a workspace, one level at a time",
     description:
-      "Everything the account may see at the top of its projects and teamspaces, or in one folder. Folders come first, then files, each sorted by the start of the name, paged with limit and cursor. A file that the malware scan has not released is only in the list of whoever uploaded it.",
+      "Everything the account may see at the top of its projects, teamspaces and personal areas, or in one folder. Folders come first, then files, each sorted by the start of the name, paged with limit and cursor. A file that the malware scan has not released is only in the list of whoever uploaded it.",
     params: workspaceParamsSchema,
     query: fileEntryListQuerySchema,
     responses: {
@@ -298,6 +305,11 @@ export const dateiablageEndpoints: Endpoint[] = [
     "teamspace",
     teamspaceParamsSchema,
     "/api/v1/teamspaces/{teamspaceId}",
+  ),
+  creation(
+    "personal area",
+    personalParamsSchema,
+    "/api/v1/personal-areas/{personalId}",
   ),
   {
     method: "GET",

@@ -20,6 +20,7 @@ export const POST = apiRoute(
         from: {
           projectId: from.kind === "project" ? from.id : null,
           teamspaceId: from.kind === "teamspace" ? from.id : null,
+          personalId: from.kind === "personal" ? from.id : null,
           folderId: from.folderId,
         },
       })),

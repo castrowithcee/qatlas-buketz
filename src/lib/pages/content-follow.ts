@@ -69,6 +69,7 @@ export async function followPageContent(payload: unknown): Promise<void> {
         await recordLinkChanges(
           client,
           await setPageReferences(client, pageId, content ?? []),
+          pageId,
         );
       }
     });

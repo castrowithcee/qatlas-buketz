@@ -1,5 +1,6 @@
 "use server";
 
+import { createHash } from "node:crypto";
 import { refresh } from "next/cache";
 import { z } from "zod";
 import type {
@@ -142,7 +143,7 @@ async function previewOf(
 ): Promise<RestorePreview | RestoreRefusal> {
   const target = await targetOf(actor, input);
   if (!target) return refused(NO_TARGET);
-  let below, newReaders, releasesAssignee, files, losesAccess;
+  let below, newReaders, losingReaders, releasesAssignee, files, losesAccess;
   if (input.kind === "task") {
     const result = await previewTaskRestoration(actor, input.id, target.id);
     if (result.status !== "ok") return refusalOf(result);
@@ -158,22 +159,27 @@ async function previewOf(
     if (result.status !== "ok") return refusalOf(result);
     below = result.pages - 1;
     newReaders = result.newReaders;
+    losingReaders = result.losingReaders;
     releasesAssignee = false;
     files = shownFiles(result.files);
   }
   const readers = newReaders.map(({ id }) => id).sort();
+  const shown = JSON.stringify([
+    target.id,
+    below,
+    readers,
+    losingReaders?.map(({ id }) => id).sort(),
+    releasesAssignee,
+    files && seenFiles(files),
+    losesAccess,
+  ]);
   return {
     status: "preview",
-    seen: JSON.stringify([
-      target.id,
-      below,
-      readers,
-      releasesAssignee,
-      files && seenFiles(files),
-      losesAccess,
-    ]),
+    // Hashed: with many readers the list would pass the limit of the input.
+    seen: createHash("sha256").update(shown).digest("base64url"),
     below,
     newReaders,
+    losingReaders,
     releasesAssignee,
     files,
     losesAccess,

@@ -113,6 +113,7 @@ describe("GET /api/v1/me", () => {
         name: `ok ${run}`,
         readOnly: false,
         scope: null,
+        excludesPersonal: false,
       },
     });
     const other = await api("/api/v1/me", bearer(values.b.token));

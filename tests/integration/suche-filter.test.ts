@@ -130,6 +130,7 @@ describe("the numbers", () => {
       project: exactly(0),
       teamspace: exactly(0),
       base: exactly(0),
+      personal: exactly(0),
       page: exactly(0),
     };
     expect((await find("Sache")).counts).toEqual(expected);

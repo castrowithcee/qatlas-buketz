@@ -53,7 +53,7 @@ export const baseEntrySchema = z.object({
           }),
         hidden: z.int().meta({
           description:
-            "Number of further links to what the account may not see. What is in the trash is neither shown nor counted until it is restored.",
+            "Number of further links to what the account may not see. What is in the trash is neither shown nor counted until it is restored, only pages in personal areas the account does not see count on.",
         }),
       }),
     )

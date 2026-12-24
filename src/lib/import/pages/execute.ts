@@ -671,6 +671,7 @@ async function releaseContent(
       workspaceId,
       projectId: kind === "project" ? placeId : null,
       teamspaceId: kind === "teamspace" ? placeId : null,
+      personalId: null,
     },
     [storageKey],
   );

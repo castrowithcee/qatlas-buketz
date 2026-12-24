@@ -416,7 +416,6 @@ export const convertBlocks =
     const { id } = old[0]!.attrs;
     // It is still the same block, unless something in it goes on with the ID.
     if (
-      old.length === 1 &&
       now.length === 1 &&
       id &&
       !JSON.stringify(now[0]!.toJSON()).includes(`"${id}"`)

@@ -5,12 +5,7 @@ import {
   clientHasPlacePermission,
   type ContentPlaceKind,
 } from "@/lib/permissions";
-import {
-  checkTarget,
-  lockPlaces,
-  nameNewReaders,
-  type NewPlaceReader,
-} from "@/lib/places/target";
+import { checkTarget, lockPlaces, type PlaceReader } from "@/lib/places/target";
 import {
   entryActor,
   instant,
@@ -24,7 +19,7 @@ import {
 import { lockFolderTree } from "./folders";
 import type { FilePlace } from "./index";
 import {
-  compareReaders,
+  compareItemReaders,
   findKeepingTasks,
   selectUsages,
   type AttachedRefusal,
@@ -417,7 +412,7 @@ export type FileRestorationPreview =
       status: "ok";
       files: number;
       /** Who sees the target but not every place they were deleted in. */
-      newReaders: NewPlaceReader[];
+      newReaders: PlaceReader[];
       /** Whether somebody who saw one of them there would not see it any more. */
       losesAccess: boolean;
       /** Pages and tasks that show the files again. */
@@ -435,7 +430,7 @@ export async function previewFileRestoration(
   if (checked.status !== "ok") return checked;
   const { ids } = checked;
   const place = normalizeTarget(target);
-  const found = await withActingAccount(actor, (client) =>
+  return withActingAccount(actor, (client) =>
     withTrash(client, async () => {
       const plan = await selectRestoration(client, ids, place);
       if (plan.status !== "ok") return plan;
@@ -443,18 +438,12 @@ export async function previewFileRestoration(
         status: "ok" as const,
         files: ids.length,
         ...(place
-          ? await compareReaders(client, plan.items, place.id)
-          : { readers: [], losesAccess: false }),
+          ? await compareItemReaders(client, plan.items, place.id)
+          : { newReaders: [], losesAccess: false }),
         usages: await selectUsages(client, ids),
       };
     }),
   );
-  if (found.status !== "ok") return found;
-  const { readers, ...preview } = found;
-  const newReaders = place ? await nameNewReaders(actor, place, readers) : [];
-  return newReaders
-    ? { ...preview, newReaders }
-    : { status: "place_not_found" };
 }
 
 /**

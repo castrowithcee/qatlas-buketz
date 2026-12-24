@@ -20,7 +20,7 @@ const matchesSchema = z.array(z.tuple([z.int(), z.int()])).meta({
     "Where the words searched for stand, as pairs [start, end), end exclusive, counted in UTF-16 code units of the delivered text.",
 });
 
-const placeKindSchema = z.enum(["project", "teamspace", "base"]);
+const placeKindSchema = z.enum(["project", "teamspace", "base", "personal"]);
 
 const hitShape = {
   kind: kindSchema,
@@ -163,7 +163,10 @@ export const searchQuerySchema = listQuery(
       "active, the default: everything that is not in the trash. deleted: only what is in the trash.",
   }),
   workspace: anyOf(z.uuid(), "Only in these workspaces."),
-  place: anyOf(z.uuid(), "Only in these projects, teamspaces and bases."),
+  place: anyOf(
+    z.uuid(),
+    "Only in these projects, teamspaces, bases and personal areas.",
+  ),
   kind: anyOf(kindSchema, `Only these kinds: ${SEARCH_KINDS.join(", ")}.`),
   person: anyOf(
     z.uuid(),
@@ -199,7 +202,7 @@ const countSchema = z.object({
 });
 
 const SEARCH_DESCRIPTION = [
-  "Searches tasks, comments, projects, teamspaces, bases, files and pages in all workspaces of the account at once, by relevance: titles before texts, among equals what changed last first. Without q: everything, what changed last first. Only what the account sees is found and counted. Filters all have to match, several values of one filter mean any of them. A value that does not exist and one that the account does not see both match nothing.",
+  "Searches tasks, comments, projects, teamspaces, bases, personal areas, files and pages in all workspaces of the account at once, by relevance: titles before texts, among equals what changed last first. Without q: everything, what changed last first. Only what the account sees is found and counted. Filters all have to match, several values of one filter mean any of them. A value that does not exist and one that the account does not see both match nothing.",
   'Search language of q: a space means all terms (a b). | means one of them and binds tighter than the space (a b | c is a and one of b, c). ! before a term excludes it (!a). Quotation marks, also typographic ones, search exactly this sequence of words ("a b"). = before a term searches exactly this word, without other forms and synonyms (=a). contains: before a term searches a part of a word (contains:a). The operators combine, such as !=a or !"a b".',
   "Without = or quotation marks, other forms of a word and the synonyms of the workspace of a hit count too, and a word that is nowhere is taken for a similar one (typos). Input is never an error: what makes no sense is read as words, and notes tells so: unclosed_quote, stray_operator (an operator without a term is left out), no_terms (nothing to search for, so nothing is found), too_long" +
     ` (only the first ${SEARCH_MAX_LENGTH} characters and ${SEARCH_MAX_TERMS} terms count).`,

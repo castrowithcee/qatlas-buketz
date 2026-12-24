@@ -1,4 +1,5 @@
 import { parseRestoration, throwTrashRefusal } from "@/app/api/v1/files/trash";
+import { readerAnswer } from "@/app/api/v1/pages/place";
 import { apiRoute } from "@/lib/api/route";
 import { previewFileRestoration } from "@/lib/files";
 
@@ -18,10 +19,7 @@ export const POST = apiRoute(
     const { files, newReaders, losesAccess, usages } = result;
     return Response.json({
       files,
-      newReaders: newReaders.map(({ roleName, ...reader }) => ({
-        ...reader,
-        role: roleName,
-      })),
+      newReaders: newReaders.map(readerAnswer),
       losesAccess,
       usages,
     });
