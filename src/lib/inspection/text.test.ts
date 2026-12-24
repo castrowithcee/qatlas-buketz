@@ -14,6 +14,7 @@ const entry = (input: Partial<InspectionLogEntry>): InspectionLogEntry => ({
   at: "2026-07-01T10:00:00Z",
   kind: "opened",
   account: olga,
+  member: null,
   inspection: {
     id: "i",
     member: mia,
@@ -115,6 +116,63 @@ describe("the log", () => {
     expect(
       log({ kind: "rule_changed", inspection: null, rule: "notice" }),
     ).toBe("hat den eigenen Hinweis des Workspace geändert");
+    expect(
+      log({
+        ...rule,
+        kind: "rule_changed",
+        rule: "departure_days",
+        oldValue: "30",
+        newValue: "90",
+      }),
+    ).toBe(
+      "hat „Bereich nach dem Ausscheiden behalten“ geändert: „90 Tage“ statt „30 Tage“",
+    );
+  });
+
+  it("tells what becomes of the area of a former member", () => {
+    const of = (input: Partial<InspectionLogEntry>, mine = false) =>
+      log(
+        {
+          account: null,
+          inspection: null,
+          member: mia,
+          appliesAt: "2026-07-31T10:00:00Z",
+          ...input,
+        },
+        mine,
+      );
+    const deletion =
+      "Der persönliche Bereich von Mia wird am 31.07.2026 gelöscht";
+    expect(of({ kind: "departed", account: olga })).toBe(
+      `hat Mia aus dem Workspace entfernt. ${deletion}`,
+    );
+    expect(of({ kind: "departed", account: mia })).toBe(
+      `hat den Workspace verlassen. ${deletion}`,
+    );
+    expect(of({ kind: "departed" })).toBe(
+      `Mia gehört nicht mehr zum Workspace. ${deletion}`,
+    );
+    expect(of({ kind: "departure_extended", account: olga })).toBe(
+      "hat die Frist für den persönlichen Bereich von Mia verlängert. Er wird am 31.07.2026 gelöscht",
+    );
+    expect(of({ kind: "deletion_announced" })).toBe(
+      `${deletion}. Die Owner haben einen Hinweis bekommen`,
+    );
+    expect(of({ kind: "returned", appliesAt: null })).toBe(
+      "Mia ist zurück im Workspace und hat den persönlichen Bereich wieder",
+    );
+    expect(of({ kind: "area_deleted", appliesAt: null })).toBe(
+      "Der persönliche Bereich von Mia wurde endgültig gelöscht",
+    );
+    for (const kind of [
+      "departed",
+      "departure_extended",
+      "deletion_announced",
+      "returned",
+      "area_deleted",
+    ] as const) {
+      expect(of({ kind }, true), kind).not.toContain("Mia");
+    }
   });
 });
 
