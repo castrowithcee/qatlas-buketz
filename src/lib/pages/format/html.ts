@@ -79,7 +79,7 @@ const SCAN_NOTES: Partial<Record<ScanStatus, string>> = {
 const MAX_NESTING = 4 * MAX_DEPTH;
 
 const FILE_URL =
-  /^\/api\/v1\/(shared-pages\/[0-9a-f-]{36}\/)?files\/[A-Za-z0-9_-]{1,64}\/content$/;
+  /^\/api\/(v1\/(shared-pages\/[0-9a-f-]{36}\/)?|inspections\/[0-9a-f-]{36}\/)files\/[A-Za-z0-9_-]{1,64}\/content$/;
 const PREVIEW_URL =
   /^\/api\/v1\/workspaces\/[0-9a-f-]{36}\/link-previews\/[0-9a-f-]{36}\/(image|icon)$/;
 const SYMBOL_IMAGE_URL = /^\/api\/symbol-images\/[0-9a-f-]{36}$/;

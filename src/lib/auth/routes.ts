@@ -185,6 +185,33 @@ export function sharedFileContentPath(pageId: string, fileId: string): string {
   return `${API_V1_PREFIX}shared-pages/${pageId}/files/${fileId}/content`;
 }
 
+/** What an opened inspection of a personal area shows (src/lib/inspection), or one object of it. */
+export function inspectionPath(
+  workspaceId: string,
+  inspectionId: string,
+  object?: { kind: keyof typeof INSPECTED_SEGMENTS; id: string },
+): string {
+  const base = `/workspaces/${workspaceId}/einsicht/${inspectionId}`;
+  return object
+    ? `${base}/${INSPECTED_SEGMENTS[object.kind]}/${object.id}`
+    : base;
+}
+const INSPECTED_SEGMENTS = {
+  project: "projekte",
+  page: "seiten",
+  task: "aufgaben",
+  board: "boards",
+  file: "dateien",
+} as const;
+
+/** A file of an inspected area. Each load is noted in the log of the inspection. Not for a token. */
+export function inspectedFileContentPath(
+  inspectionId: string,
+  fileId: string,
+): string {
+  return `/api/inspections/${inspectionId}/files/${fileId}/content`;
+}
+
 export type PathKind = "public" | "page" | "api" | "api-v1";
 
 /**

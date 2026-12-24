@@ -295,12 +295,14 @@ export type ReleaseResult =
  * Turns the pending upload into the first or next version, whose virus scan is pending then. Rights
  * and version are checked again, they may have changed while the content arrived. A version of
  * somebody else that is still pending is no conflict, that would tell of it: both get their number.
- * Throws when the upload is no longer pending.
+ * newFileId: of a new file, for whoever has to name it before. Throws when the upload is no longer
+ * pending.
  */
 export function releaseUpload(
   actor: Actor,
   { storageKey, target }: PendingUpload,
   content: ReceivedContent,
+  newFileId: string = randomUUID(),
 ): Promise<ReleaseResult> {
   return withActingAccount(actor, async (client) => {
     // Before the checks: only a query that starts afterwards sees what the wait was for. Locks
@@ -338,7 +340,7 @@ export function releaseUpload(
         target.folderId,
         { lock: true },
       );
-      fileId = randomUUID();
+      fileId = newFileId;
       await client.query(
         `INSERT INTO file
            (id, workspace_id, project_id, teamspace_id, personal_id, name, created_by,
