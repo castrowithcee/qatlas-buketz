@@ -17,8 +17,12 @@ const label = randomUUID();
 const pathOf = (task: string) =>
   `/workspaces/${ws}/projekte/${project}/aufgaben/${task}`;
 
-async function open(who: Name, task: string = tasks[0]): Promise<string> {
-  const response = await fetch(new URL(pathOf(task), baseUrl), {
+async function open(
+  who: Name,
+  task: string = tasks[0],
+  below = "",
+): Promise<string> {
+  const response = await fetch(new URL(pathOf(task) + below, baseUrl), {
     headers: { Cookie: cookies[who] },
   });
   expect(response.status).toBe(200);
@@ -61,12 +65,14 @@ const commentId = (body: string) =>
     "postgres",
     `SELECT id FROM app.task_comment WHERE task_id IN ('${tasks[0]}', '${tasks[1]}') AND body = '${body}'`,
   );
-/** The visible text of the history. */
+/** The visible text of the history, without the comparison beside it. */
 const history = (html: string) =>
-  (html.match(/>Verlauf<\/h3>[\s\S]*?(<ol[\s\S]*?<\/ol>)/)?.[1] ?? "").replace(
-    /<[^>]*>/g,
-    " ",
-  );
+  html
+    .match(/<main[\s\S]*<\/main>/)![0]
+    .split('aria-label="Vergleich"')[0]!
+    .replace(/<script[\s\S]*?<\/script>/g, "")
+    .replace(/<!-- -->/g, "")
+    .replace(/<[^>]*>/g, " ");
 
 beforeAll(() => {
   const secret = compose([
@@ -183,7 +189,7 @@ describe("comments on the page of a task", () => {
     const html = await open("reader", tasks[1]);
     expect(html).toContain("fett");
     expect(html).not.toContain("<form");
-    expect(html).not.toContain(">Verlauf</h3>");
+    expect(html).not.toContain("/verlauf");
   });
 
   it("starts with the newest comments", async () => {
@@ -200,7 +206,7 @@ describe("comments on the page of a task", () => {
   });
 });
 
-describe("the history on the page of a task", () => {
+describe("the page with the history of a task", () => {
   it("tells names instead of ids, also for kinds it does not know", async () => {
     const changed = await api(
       "PATCH",
@@ -214,7 +220,7 @@ describe("the history on the page of a task", () => {
       `INSERT INTO app.task_history (task_id, workspace_id, field, new_value)
        VALUES ('${tasks[0]}', '${ws}', 'neueArt', '"${randomUUID()}"')`,
     );
-    const text = history(await open("editor"));
+    const text = history(await open("editor", tasks[0], "/verlauf"));
     expect(text).toContain(`„Wichtig ${run}“`);
     expect(text).toContain("„Konto editor“");
     expect(text).toContain("vorher 0, jetzt 6 Zeichen");

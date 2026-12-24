@@ -16,12 +16,8 @@ const known = {
   },
   fieldTypes: { [id(7)]: "number" as const, [id(8)]: "single_select" as const },
 };
-const text = (
-  field: string,
-  oldValue: unknown,
-  newValue: unknown,
-  hidden = false,
-) => historyText({ field, oldValue, newValue, hidden } as HistoryEntry, known);
+const text = (field: string, oldValue: unknown, newValue: unknown) =>
+  historyText({ field, oldValue, newValue } as HistoryEntry, known);
 
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-/i;
 const cases: [string, unknown, unknown, string][] = [
@@ -101,9 +97,5 @@ describe("historyText", () => {
     ["a word objects know", "constructor", null, "von „constructor“ auf leer"],
   ])("shows a converted field: %s", (_, from, to, expected) => {
     expect(text(`customFields.${id(7)}`, from, to)).toContain(expected);
-  });
-
-  it("names a hidden entry without its content", () => {
-    expect(text("blockedBy", null, null, true)).toContain("Verborgener");
   });
 });

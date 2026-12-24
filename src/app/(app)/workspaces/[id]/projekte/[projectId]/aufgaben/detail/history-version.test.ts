@@ -22,6 +22,7 @@ const version = (
   createdAt,
 });
 const entry = {
+  field: "description",
   actor: ada,
   createdAt: "2027-03-01T10:00:00.000Z",
   newValue: { length: 3 },
@@ -36,6 +37,22 @@ describe("versionOfEntry", () => {
       version(1, "2027-03-01T09:00:00.000Z", "alt"),
     ];
     expect(versionOfEntry(entry, versions)).toBe(3);
+  });
+
+  it("knows the version of a new title and of a new task by the title", () => {
+    const versions = [
+      { ...version(2, "2027-03-01T10:00:00.010Z", "neu"), title: "Neu" },
+      version(1, "2027-03-01T10:00:00.005Z", "neu"),
+    ];
+    for (const [field, newValue, number] of [
+      ["title", "Neu", 2],
+      ["created", "T", 1],
+      ["title", "Anders", undefined],
+    ] as const) {
+      expect(versionOfEntry({ ...entry, field, newValue }, versions)).toBe(
+        number,
+      );
+    }
   });
 
   it("finds none for another length, an unknown time or a much later text", () => {

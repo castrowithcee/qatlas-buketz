@@ -1,11 +1,11 @@
 import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createApiTokenValue } from "@/lib/tokens/token";
-import { formOf, postForm, type Entered } from "./forms";
+import { callWithValues, formOf, postForm, type Entered } from "./forms";
 import { baseUrl, compose, psql, psqlSession } from "./stack";
 
-// The earlier versions of title and description in the task sheet: list, comparison, the way from
-// the history and restoring. Tasks are written through the API, by a person or by an agent.
+// The page with the history of a task: what was done, the comparison of versions, restoring and who
+// may see it. Tasks are written through the API, by a person or by an agent.
 const run = randomBytes(4).toString("hex");
 const names = [
   "anna", // edits the project
@@ -21,11 +21,13 @@ const token = createApiTokenValue(); // agent of anna
 const cookies = {} as Record<Name, string>;
 const workspace = randomUUID();
 const project = randomUUID();
+const secretProject = randomUUID(); // of nobody here
 const roles = { auditor: randomUUID(), writer: randomUUID() };
 const userList = names.map((n) => `'${ids[n]}'`).join(",");
 
 const sheet = (id: string) =>
   `/workspaces/${workspace}/projekte/${project}/aufgaben/${id}`;
+const history = (id: string, query = "") => `${sheet(id)}/verlauf${query}`;
 const request = (
   method: string,
   path: string,
@@ -100,20 +102,42 @@ const change = (
 const current = (task: Task) =>
   api<Task>("GET", `/api/v1/tasks/${task.id}`, undefined, person("anna"));
 
-/** Sends the form that holds the marker as a browser without JavaScript does. */
-async function submit(
+/** Sends the form that restores a version as a browser without JavaScript does. */
+async function restore(
   path: string,
-  marker: string,
-  entered: Entered,
-  who: Name = "anna",
+  number: number,
+  entered: Entered = {},
   shown?: string,
 ) {
-  const fields = formOf(shown ?? (await main(path, who)), marker);
-  const response = await postForm(path, cookies[who], fields, entered);
+  const fields = formOf(
+    shown ?? (await main(path)),
+    `data-restore="${number}"`,
+  );
+  const response = await postForm(path, cookies.anna, fields, entered);
   expect(response.status).toBe(200);
   return visible(await response.text());
 }
-const all = 'data-versions="all"';
+
+type Part = {
+  items: { id: string; isHidden?: true; replaces?: string; kind?: string }[];
+  next: string | null;
+};
+/** A part of the history as the button for older entries loads it. */
+async function part(
+  id: string,
+  after: string,
+  { who = "anna" as Name, filter = null as string | null } = {},
+): Promise<Part | null> {
+  const answer = await callWithValues(
+    "olderHistoryAction",
+    history(id),
+    cookies[who],
+    [{ workspaceId: workspace, projectId: project, taskId: id }, filter, after],
+  );
+  const line = answer.split("\n").find((it) => /^\w+:\{"items":/.test(it));
+  return line ? JSON.parse(line.slice(line.indexOf(":") + 1)) : null;
+}
+const BEGIN = '{"versions":null,"comments":null,"entries":null}';
 
 beforeAll(() => {
   const secret = compose([
@@ -148,7 +172,8 @@ INSERT INTO app.role (id, workspace_id, key, name, level) VALUES
 INSERT INTO app.role_permission (role_id, permission) VALUES
   ('${roles.auditor}', 'project.view'), ('${roles.auditor}', 'project.history'),
   ('${roles.writer}', 'project.view'), ('${roles.writer}', 'project.edit');
-INSERT INTO app.project (id, workspace_id, name) VALUES ('${project}', '${workspace}', 'P ${run}');
+INSERT INTO app.project (id, workspace_id, name) VALUES
+  ('${project}', '${workspace}', 'P ${run}'), ('${secretProject}', '${workspace}', 'Verborgen ${run}');
 INSERT INTO app.project_member (project_id, workspace_id, user_id, role_id) VALUES
   ('${project}', '${workspace}', '${ids.anna}', ${role("project_editor")}),
   ('${project}', '${workspace}', '${ids.reader}', ${role("project_viewer")}),
@@ -180,52 +205,47 @@ DELETE FROM app.auth_user WHERE id IN (${userList});`,
   );
 });
 
-describe("versions in the sheet", () => {
+describe("versions of a task", () => {
   it("brings back a description an agent has overwritten", async () => {
     const task = await create(`Titel ${run}`, "Ein alter Auftrag");
     await change(task, { description: "Ein neuer Auftrag" }, agent());
-    const list = await submit(sheet(task.id), all, { do: "open" });
-    expect(list).toContain("Fassung 2 (aktuell)");
+    expect(await main(sheet(task.id))).toContain(`href="${history(task.id)}"`);
+    const list = await main(history(task.id));
     expect(list).toContain(`Agent ‚Nachtlauf ${run}‘ für Name anna`);
+    expect(list).toContain(`href="${history(task.id, "?von=1")}"`);
 
-    const shown = await submit(sheet(task.id), all, { do: "show:1:current" });
+    const path = history(task.id, "?von=1");
+    const shown = await main(path);
     expect(shown).toContain("<del>Ein alter Auftrag</del>");
     expect(shown).toContain("<ins>Ein neuer Auftrag</ins>");
 
-    const answer = await submit(
-      sheet(task.id),
-      all,
-      { do: "restore:1" },
-      "anna",
-      shown,
-    );
+    const answer = await restore(path, 1, {}, shown);
     expect(answer).toContain("Die Fassung ist wiederhergestellt.");
     expect((await current(task)).description).toBe("Ein alter Auftrag");
   });
 
-  it("leads from the entry of the history to its version", async () => {
-    const task = await create("Verlauf", "eins");
-    await change(task, { description: "zwei" }, agent());
-    const page = await main(sheet(task.id));
-    expect(page).toContain('data-versions="2"');
-    const shown = await submit(sheet(task.id), 'data-versions="2"', {
-      do: "show:2:previous",
-    });
-    expect(shown).toContain("Vorher: Fassung 1. Nachher: Fassung 2.");
+  it("compares any two of them and shows what one says", async () => {
+    let task = await create("Auswahl", "eins");
+    for (const description of ["zwei", "drei"]) {
+      task = await change(task, { description }, agent());
+    }
+    const shown = await main(history(task.id, "?von=1&bis=2"));
+    expect(shown).toContain("<del>eins</del>");
+    expect(shown).toContain("<ins>zwei</ins>");
+    expect(shown).toContain('data-restore="1"');
+    expect(shown).toContain('data-restore="2"');
+    const old = await main(history(task.id, "?von=1&bis=2&ansicht=vorher"));
+    expect(old).toContain(">eins<");
+    expect(old).not.toContain("<del>");
   });
 
   it("reports a conflict and overwrites nothing on a stale view", async () => {
     const task = await create("Konflikt", "eins");
     const second = await change(task, { description: "zwei" });
-    const shown = await submit(sheet(task.id), all, { do: "show:1:current" });
+    const path = history(task.id, "?von=1");
+    const shown = await main(path);
     await change(second, { description: "drei" });
-    const answer = await submit(
-      sheet(task.id),
-      all,
-      { do: "restore:1" },
-      "anna",
-      shown,
-    );
+    const answer = await restore(path, 1, {}, shown);
     expect(answer).toContain("Nichts wurde überschrieben.");
     expect((await current(task)).description).toBe("drei");
   });
@@ -233,65 +253,140 @@ describe("versions in the sheet", () => {
   it("compares with what the task holds and no version yet", async () => {
     const task = await create("Offen", "eins");
     await change(task, { description: "zwei" });
-    const list = await submit(sheet(task.id), all, { do: "open" });
-    expect(list).toContain("Fassung 1");
-    expect(list).not.toContain("(aktuell)");
-    const shown = await submit(sheet(task.id), all, { do: "show:1:current" });
-    expect(shown).toContain("Vorher: Fassung 1. Nachher: jetziger Stand.");
+    const path = history(task.id, "?von=1");
+    const shown = await main(path);
+    expect(shown).toContain("Jetziger Stand");
+    expect(shown).toContain("Noch nicht als Fassung gesichert");
     expect(shown).toContain("<ins>zwei</ins>");
-    const answer = await submit(
-      sheet(task.id),
-      all,
-      { do: "restore:1" },
-      "anna",
-      shown,
-    );
+    const answer = await restore(path, 1, {}, shown);
     expect(answer).toContain("Die Fassung ist wiederhergestellt.");
     expect((await current(task)).description).toBe("eins");
   });
 
-  it("says so for a version that the task does not have", async () => {
+  it("answers 404 for a version that the task does not have", async () => {
     const task = await create("Unbekannt", "eins");
-    for (const number of ["999", "x"]) {
-      const shown = await submit(sheet(task.id), all, {
-        do: `show:${number}:current`,
-      });
-      expect(shown).toContain(
-        "Diese Fassung gibt es bei dieser Aufgabe nicht.",
+    for (const query of ["?von=999", "?bis=999", "?von=x", "?von=1&von=1"]) {
+      const response = await request(
+        "GET",
+        history(task.id, query),
+        person("anna"),
       );
+      expect(response.status, query).toBe(404);
     }
   });
 });
 
-describe("access", () => {
-  it("offers no way to the versions without the history", async () => {
-    const task = await create("Geheim", "alt");
-    await change(task, { description: "neu" });
-    for (const who of ["reader", "writer"] as const) {
-      const page = await main(sheet(task.id), who);
-      expect(page, who).not.toContain("data-versions");
+describe("the list of what was done", () => {
+  it("gives everything once over many parts, also when something is added meanwhile", async () => {
+    const task = await create("Lang", "eins");
+    const at = (minutes: string) => `now() - interval '400 days' + ${minutes}`;
+    psql(
+      "postgres",
+      `INSERT INTO app.task_history (task_id, workspace_id, field, new_value, created_at)
+       SELECT '${task.id}', '${workspace}', 'milestone', 'true', ${at("n * interval '7 minutes'")}
+         FROM generate_series(1, 1000) n`,
+    );
+    psql(
+      "postgres",
+      `INSERT INTO app.task_comment (task_id, workspace_id, body, created_at)
+       SELECT '${task.id}', '${workspace}', 'Notiz ' || n, ${at("n * interval '70 minutes'")}
+         FROM generate_series(1, 60) n`,
+    );
+    const known = psql(
+      "postgres",
+      `SELECT string_agg(id::text, ',') FROM (
+         SELECT id FROM app.task_history WHERE task_id = '${task.id}'
+         UNION ALL SELECT id FROM app.task_comment WHERE task_id = '${task.id}') x`,
+    ).split(",");
+    expect(known.length).toBeGreaterThan(1060);
+
+    const ids: string[] = [];
+    let after: string | null = BEGIN;
+    let parts = 0;
+    while (after !== null) {
+      const next: Part | null = await part(task.id, after);
+      expect(next).not.toBeNull();
+      ids.push(...next!.items.map(({ id }) => id));
+      after = next!.next;
+      parts += 1;
+      if (parts === 2) await change(task, { title: "Lang neu" }, agent());
     }
-    // The form of someone who may see it gives nothing to an account that may not.
-    const fields = formOf(await main(sheet(task.id)), all);
-    const response = await postForm(sheet(task.id), cookies.writer, fields, {
-      do: "show:1:current",
-    });
-    expect(await response.text()).not.toContain("<del>alt</del>");
+    expect(parts).toBeGreaterThan(30);
+    expect(new Set(ids).size).toBe(ids.length);
+    // Beside the entries and comments there is the one version of the new task.
+    expect(ids.filter((id) => id !== "version-1").toSorted()).toEqual(
+      known.toSorted(),
+    );
+
+    const comments = await main(history(task.id, "?filter=kommentare"));
+    expect(comments).toContain("Notiz 60");
+    expect(comments).not.toContain('data-kind="details"');
+    const content = await main(history(task.id, "?filter=inhalt"));
+    expect(content).toContain("Lang neu");
+    expect(content).not.toContain("Notiz 60");
+  });
+
+  it("tells of a hidden project only that there is something", async () => {
+    const task = await create("Zwei Orte", "eins");
+    psql(
+      "postgres",
+      `INSERT INTO app.task_project (task_id, project_id, workspace_id)
+       VALUES ('${task.id}', '${secretProject}', '${workspace}')`,
+    );
+    psql(
+      "postgres",
+      `INSERT INTO app.task_history (task_id, workspace_id, project_id, field, new_value) VALUES
+         ('${task.id}', '${workspace}', NULL, 'projects', '"${secretProject}"'),
+         ('${task.id}', '${workspace}', '${secretProject}', 'milestone', 'true')`,
+    );
+    const shown = await main(history(task.id));
+    expect(shown).toContain("1 Eintrag ist verborgen");
+    expect(shown).not.toContain("Meilenstein");
+    const whole = await (
+      await request("GET", history(task.id), person("anna"))
+    ).text();
+    expect(whole).not.toContain(`Verborgen ${run}`);
+    expect(whole).not.toContain(secretProject);
+    const { items } = (await part(task.id, BEGIN))!;
+    expect(items.filter(({ isHidden }) => isHidden)).toEqual([
+      { id: expect.any(String), isHidden: true },
+    ]);
+  });
+});
+
+describe("access", () => {
+  it("has no way to the history without the right and tells nothing by address", async () => {
+    const task = await create("Geheim", "alt");
+    await change(task, { description: "neu" }, agent());
+    const path = history(task.id, "?von=1");
+    const fields = formOf(await main(path), 'data-restore="1"');
+    for (const who of ["reader", "writer"] as const) {
+      expect(await main(sheet(task.id), who), who).not.toContain("/verlauf");
+      for (const address of [path, history(randomUUID()), history("neu")]) {
+        const response = await request("GET", address, person(who));
+        expect(response.status, `${who} ${address}`).toBe(404);
+        expect(await response.text()).not.toContain("Geheim");
+      }
+      for (const filter of [null, "content", "details", "comments"]) {
+        expect(await part(task.id, BEGIN, { who, filter })).toBeNull();
+      }
+      await postForm(path, cookies[who], fields);
+    }
     expect((await current(task)).description).toBe("neu");
   });
 
   it("shows but does not restore without the right to edit", async () => {
     const task = await create("Nur lesen", "alt");
-    await change(task, { description: "neu" });
-    const shown = await submit(
-      sheet(task.id),
-      all,
-      { do: "show:1:current" },
-      "auditor",
-    );
+    await change(task, { description: "neu" }, agent());
+    const path = history(task.id, "?von=1");
+    const shown = await main(path, "auditor");
     expect(shown).toContain("<del>alt</del>");
-    expect(shown).not.toContain("restore:1");
-    await submit(sheet(task.id), all, { do: "restore:1" }, "auditor");
+    expect(shown).not.toContain("data-restore");
+    await postForm(
+      path,
+      cookies.auditor,
+      formOf(await main(path), 'data-restore="1"'),
+    );
     expect((await current(task)).description).toBe("neu");
   });
 });
