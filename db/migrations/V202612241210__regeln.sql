@@ -230,21 +230,30 @@ CREATE FUNCTION app.raise_automations() RETURNS trigger
   LANGUAGE plpgsql SECURITY DEFINER
   SET search_path = pg_catalog, pg_temp
 AS $$
+DECLARE
+  silent CONSTANT text := CASE WHEN current_setting('buketz.webhooks', true) = 'off' THEN 'import'
+                               WHEN current_setting('buketz.automation', true) <> '' THEN 'automation' END;
+  dated  uuid[];
 BEGIN
-  IF current_setting('buketz.webhooks', true) = 'off' THEN
-    -- Dates that are over when an import brings them count as done, or they would be due with the next minute.
-    IF EXISTS (SELECT 1 FROM added a
-                 JOIN app.task_project tp ON tp.task_id = a.task_id
+  IF silent IS NOT NULL THEN
+    -- Dates that are over when an import brings them or a rule opens their task again count as done, or they
+    -- would be due with the next minute.
+    dated := ARRAY(
+      SELECT DISTINCT a.task_id FROM added a
+       WHERE a.field IN ('created', 'planned', 'deadline')
+          OR (a.field = 'status' AND EXISTS (
+            SELECT 1 FROM app.task_status s WHERE s.id = (a.old_value #>> '{}')::uuid AND s.category <> 'open')));
+    IF EXISTS (SELECT 1 FROM app.task_project tp
                  JOIN app.automation r ON r.place_id = tp.project_id AND r.paused_at IS NULL
                   AND r.trigger_type IN ('task.planned_reached', 'task.deadline_reached')
-                WHERE a.field IN ('created', 'planned', 'deadline')) THEN
+                WHERE tp.task_id = ANY (dated)) THEN
       INSERT INTO app.automation_run
         (automation_id, workspace_id, object_type, object_id, occasion, happened_at, status, reason, finished_at)
-      SELECT d.automation_id, d.workspace_id, 'task', d.task_id, d.occasion, d.reached, 'canceled', 'import', now()
-        FROM app.due_automations(now(), ARRAY(SELECT DISTINCT a.task_id FROM added a)) d
+      SELECT d.automation_id, d.workspace_id, 'task', d.task_id, d.occasion, d.reached, 'canceled', silent, now()
+        FROM app.due_automations(now(), dated) d
       ON CONFLICT (automation_id, object_id, occasion) DO NOTHING;
     END IF;
-  ELSIF COALESCE(current_setting('buketz.automation', true), '') = '' THEN
+  ELSE
     INSERT INTO app.automation_run (automation_id, workspace_id, object_type, object_id, occasion, happened_at)
     SELECT r.id, r.workspace_id, 'task', a.task_id, 'event:' || a.id, a.created_at
       FROM added a
@@ -395,3 +404,240 @@ CREATE TRIGGER trashed_place_automations AFTER DELETE ON app.trashed_place
 CREATE TRIGGER project_automations AFTER UPDATE OF archived_at ON app.project
   FOR EACH ROW WHEN (OLD.archived_at IS NOT NULL AND NEW.archived_at IS NULL)
   EXECUTE FUNCTION app.resume_automations();
+
+-- Carrying out. Everything a run does and its result are one transaction of the account of the rule, so that
+-- a crash leaves both or nothing.
+
+-- Which rule made the entry. Without a foreign key: that it was a rule stays true after its end. Whoever
+-- does not see the rule learns nothing but that.
+ALTER TABLE app.task_history ADD COLUMN automation_id uuid;
+ALTER TABLE app.task_history ALTER COLUMN automation_id
+  SET DEFAULT NULLIF(current_setting('buketz.automation', true), '')::uuid;
+
+-- Begins a run for the acting account and names its rule to the rest of the transaction. No row when there is
+-- nothing to do: somebody else has it, it is over, or the rule may not act now, which
+-- app.next_automation_run then deals with. day is the one of the occasion where the account is.
+CREATE FUNCTION app.begin_automation_run(run uuid)
+  RETURNS TABLE (action jsonb, task_id uuid, task_title text, project_name text, day text)
+  LANGUAGE plpgsql VOLATILE SECURITY DEFINER
+  SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+  rule    app.automation;
+  pending app.automation_run;
+BEGIN
+  SELECT r.* INTO rule FROM app.automation r
+   WHERE r.id = (SELECT w.automation_id FROM app.automation_run w WHERE w.id = run) FOR KEY SHARE;
+  IF NOT FOUND OR rule.account_id IS DISTINCT FROM app.acting_account() OR app.acting_token() IS NOT NULL
+     OR rule.paused_at IS NOT NULL OR app.is_automation_at_rest(rule.place_id)
+     OR app.automation_fault(rule.account_id, rule.place_id, rule.trigger_field, rule.action) IS NOT NULL THEN
+    RETURN;
+  END IF;
+  SELECT w.* INTO pending FROM app.automation_run w WHERE w.id = run AND w.status = 'waiting' FOR UPDATE SKIP LOCKED;
+  IF NOT FOUND THEN
+    RETURN;
+  END IF;
+  PERFORM set_config('buketz.automation', rule.id::text, true);
+  RETURN QUERY
+  SELECT rule.action, t.id, t.title, p.name,
+         to_char(pending.happened_at AT TIME ZONE app.zone_or_default(
+           (SELECT z.time_zone FROM app.account_time_zone z WHERE z.account_id = rule.account_id)), 'DD.MM.YYYY')
+    FROM app.task t
+    JOIN app.task_project tp ON tp.task_id = t.id AND tp.project_id = rule.place_id
+    JOIN app.project p ON p.id = tp.project_id
+   WHERE t.id = pending.object_id AND t.deleted_at IS NULL
+     AND (tp.grants OR app.account_has_task_permission(rule.account_id, t.id, 'project.view', NULL));
+  IF NOT FOUND THEN
+    UPDATE app.automation_run SET status = 'failed', reason = 'task_unavailable', attempts = attempts + 1,
+                                  finished_at = now() WHERE id = run;
+  END IF;
+END;
+$$;
+
+-- The run that this transaction began, NULL for any other one.
+CREATE FUNCTION app.begun_automation_run(run uuid) RETURNS app.automation_run
+  LANGUAGE sql STABLE SECURITY DEFINER
+  SET search_path = pg_catalog, pg_temp
+AS $$
+  SELECT w FROM app.automation_run w JOIN app.automation r ON r.id = w.automation_id
+   WHERE w.id = run AND w.status = 'waiting' AND r.id::text = current_setting('buketz.automation', true)
+     AND r.account_id = app.acting_account() AND app.acting_token() IS NULL
+$$;
+
+-- For a run that this transaction began: queues the notification or the message of its action. NULL, or why it
+-- told nobody. It never tells whether somebody sees or muted the task: nobody else may know that.
+CREATE FUNCTION app.tell_of_automation(run uuid) RETURNS text
+  LANGUAGE plpgsql VOLATILE SECURITY DEFINER
+  SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+  begun     CONSTANT app.automation_run := app.begun_automation_run(run);
+  rule      app.automation;
+  recipient uuid;
+  hook      app.webhook;
+  message   CONSTANT uuid := gen_random_uuid();
+BEGIN
+  SELECT r.* INTO rule FROM app.automation r WHERE r.id = begun.automation_id;
+  IF rule.action ->> 'type' = 'notify' THEN
+    recipient := (rule.action ->> 'accountId')::uuid;
+    IF recipient IS NULL THEN
+      recipient := (SELECT t.assignee_id FROM app.task t WHERE t.id = begun.object_id);
+      IF recipient IS NULL THEN
+        RETURN 'no_recipient';
+      END IF;
+    ELSIF NOT app.account_has_place_permission(recipient, rule.place_id, 'project.view') THEN
+      RETURN 'recipient_unavailable';
+    END IF;
+    PERFORM app.queue_notification('automation',
+      jsonb_build_object('taskId', begun.object_id, 'recipientId', recipient));
+  ELSIF rule.action ->> 'type' = 'call_webhook' THEN
+    -- With the rights of the webhook, whatever events it is for.
+    SELECT w.* INTO hook FROM app.webhook w
+     WHERE w.id = (rule.action ->> 'webhookId')::uuid AND w.project_id = rule.place_id FOR KEY SHARE;
+    IF hook.id IS NULL OR hook.paused_at IS NOT NULL OR NOT app.may_run_webhook(hook.account_id, hook.project_id)
+       OR NOT EXISTS (
+         SELECT 1 FROM app.task_project tp
+          WHERE tp.task_id = begun.object_id AND tp.project_id = hook.project_id
+            AND (tp.grants OR app.account_has_task_permission(hook.account_id, tp.task_id, 'project.view', NULL))) THEN
+      RETURN 'webhook_paused';
+    END IF;
+    INSERT INTO app.webhook_delivery (id, webhook_id, workspace_id, event, payload)
+    VALUES (message, hook.id, hook.workspace_id, 'automation.triggered',
+            app.webhook_payload(message, 'automation.triggered', begun.happened_at, hook.project_id, begun.object_id,
+                                rule.account_id, NULL,
+                                jsonb_build_object('automation', jsonb_build_object('id', rule.id))));
+    PERFORM app.call_webhook(hook.id, now());
+  ELSE
+    RAISE EXCEPTION 'no run to tell of' USING ERRCODE = 'insufficient_privilege';
+  END IF;
+  RETURN NULL;
+END;
+$$;
+
+-- Notes that a run is done, at the end of the transaction that began it. note: why nothing was to do.
+CREATE FUNCTION app.finish_automation_run(run uuid, note text) RETURNS void
+  LANGUAGE plpgsql VOLATILE SECURITY DEFINER
+  SET search_path = pg_catalog, pg_temp
+AS $$
+BEGIN
+  UPDATE app.automation_run SET status = 'done', reason = note, attempts = attempts + 1, finished_at = now()
+   WHERE id = (app.begun_automation_run(run)).id;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'this run was not begun here' USING ERRCODE = 'insufficient_privilege';
+  END IF;
+END;
+$$;
+
+-- Notes a failed attempt, after its transaction was rolled back. With a reason the run is over. Without one
+-- it is tried again, up to five times within about 40 minutes.
+CREATE FUNCTION app.fail_automation_run(run uuid, why text) RETURNS void
+  LANGUAGE plpgsql VOLATILE SECURITY DEFINER
+  SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+  delays CONSTANT integer[] := '{10,60,300,1800}';
+BEGIN
+  IF app.acting_account() IS NOT NULL THEN
+    RAISE EXCEPTION 'only the worker carries out rules' USING ERRCODE = 'insufficient_privilege';
+  END IF;
+  UPDATE app.automation_run
+     SET attempts = attempts + 1, next_attempt_at = now() + make_interval(secs => delays[attempts + 1])
+   WHERE id = run AND status = 'waiting' AND why IS NULL AND attempts < cardinality(delays);
+  IF NOT FOUND THEN
+    UPDATE app.automation_run
+       SET attempts = attempts + 1, status = 'failed', reason = COALESCE(why, 'error'), finished_at = now()
+     WHERE id = run AND status = 'waiting';
+  END IF;
+END;
+$$;
+
+REVOKE EXECUTE ON FUNCTION app.begun_automation_run(uuid) FROM PUBLIC;
+
+-- The notification of a rule, for one account and with the defaults of an assignment.
+ALTER TABLE app.notification
+  DROP CONSTRAINT notification_event_check,
+  ADD CONSTRAINT notification_event_check CHECK (
+    events <@ ARRAY['mention', 'assignment', 'comment', 'status', 'new_task', 'page_change', 'deadline_near',
+                    'deadline_overdue', 'automation']
+    AND event = ANY (events));
+
+CREATE OR REPLACE FUNCTION app.notification_default(what text, OUT in_app boolean, OUT on_phone boolean)
+  LANGUAGE sql IMMUTABLE
+  SET search_path = pg_catalog, pg_temp
+AS $$
+  SELECT true, what IN ('mention', 'assignment', 'deadline_near', 'automation')
+$$;
+
+-- As before, and for the notification of a rule: its recipient, also the account of the rule itself, unless
+-- it muted the task.
+CREATE OR REPLACE FUNCTION app.deliver_notification(happened jsonb) RETURNS void
+  LANGUAGE plpgsql VOLATILE SECURITY DEFINER
+  SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+  what        CONSTANT text := happened ->> 'event';
+  of_task     CONSTANT uuid := (happened ->> 'taskId')::uuid;
+  of_page     CONSTANT uuid := (happened ->> 'pageId')::uuid;
+  of_project  CONSTANT uuid := (happened ->> 'projectId')::uuid;
+  written     CONSTANT uuid := (happened ->> 'commentId')::uuid;
+  actor       CONSTANT uuid := (happened ->> 'accountId')::uuid;
+  token       CONSTANT uuid := (happened ->> 'tokenId')::uuid;
+  happened_at CONSTANT timestamptz := (happened ->> 'at')::timestamptz;
+  candidates  uuid[];
+  recipient   uuid;
+BEGIN
+  IF app.acting_account() IS NOT NULL THEN
+    RAISE EXCEPTION 'only the worker tells of this' USING ERRCODE = 'insufficient_privilege';
+  END IF;
+  IF of_page IS NOT NULL THEN
+    PERFORM 1 FROM app.page p WHERE p.id = of_page AND p.deleted_at IS NULL FOR KEY SHARE;
+  ELSE
+    PERFORM 1 FROM app.task t WHERE t.id = of_task AND t.deleted_at IS NULL FOR KEY SHARE;
+  END IF;
+  IF NOT FOUND
+     OR (what = 'comment' AND NOT EXISTS (
+       SELECT 1 FROM app.task_comment c WHERE c.id = written AND c.deleted_at IS NULL))
+     OR (what = 'new_task' AND NOT EXISTS (
+       SELECT 1 FROM app.task_project tp WHERE tp.task_id = of_task AND tp.project_id = of_project)) THEN
+    RETURN;
+  END IF;
+
+  candidates := CASE what
+    WHEN 'assignment' THEN ARRAY[(happened ->> 'assigneeId')::uuid]
+    WHEN 'automation' THEN ARRAY[(happened ->> 'recipientId')::uuid]
+    WHEN 'new_task' THEN ARRAY(
+      SELECT w.account_id FROM app.watch w
+       WHERE w.project_id = of_project AND w.state = 'watching' AND w.since <= happened_at)
+    WHEN 'page_change' THEN ARRAY(
+      SELECT w.account_id FROM app.page_watchers(of_page) w WHERE w.since <= happened_at)
+    ELSE ARRAY(
+      SELECT t.assignee_id FROM app.task t WHERE t.id = of_task AND t.assignee_id IS NOT NULL
+      UNION
+      SELECT w.account_id FROM app.watch w
+       WHERE w.task_id = of_task AND w.state = 'watching' AND w.since <= happened_at) END;
+  PERFORM 1 FROM app.auth_user u WHERE u.id = ANY (candidates || actor) ORDER BY u.id FOR KEY SHARE;
+  PERFORM 1 FROM app.api_token a WHERE a.id = token FOR KEY SHARE;
+
+  FOR recipient IN
+    SELECT u.id FROM app.auth_user u
+     WHERE u.id = ANY (candidates) AND u.locked_at IS NULL AND u.deleted_at IS NULL
+       -- Nobody needs to hear what they did themselves, but what their agent did or their rule tells them.
+       AND (u.id <> actor OR token IS NOT NULL OR what = 'automation')
+       AND EXISTS (SELECT 1 FROM app.auth_user a WHERE a.id = actor)
+       AND CASE what
+         WHEN 'page_change' THEN true
+         WHEN 'new_task' THEN app.account_has_place_permission(u.id, of_project, 'project.view')
+           AND app.account_has_task_permission(u.id, of_task, 'project.view', NULL)
+         WHEN 'assignment' THEN app.account_has_task_permission(u.id, of_task, 'project.view', NULL)
+           AND EXISTS (SELECT 1 FROM app.task t WHERE t.id = of_task AND t.assignee_id = u.id)
+         ELSE app.hears_of_task(u.id, of_task)
+           -- Whoever is mentioned in the comment knows already.
+           AND NOT EXISTS (SELECT 1 FROM app.notification n WHERE n.comment_id = written AND n.account_id = u.id)
+         END
+     ORDER BY u.id
+  LOOP
+    PERFORM app.add_notification(recipient, what, CASE WHEN what <> 'new_task' THEN of_task END, of_page, of_project,
+                                 actor, token, happened_at);
+  END LOOP;
+END;
+$$;

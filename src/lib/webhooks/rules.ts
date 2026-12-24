@@ -18,6 +18,8 @@ export type WebhookEvent = (typeof WEBHOOK_EVENTS)[number];
 export const WEBHOOK_PAYLOAD_VERSION = 1;
 /** Only sent on request, whatever events the webhook is for. */
 export const TEST_EVENT = "webhook.test";
+/** Only sent by a rule of the project whose action names the webhook, whatever events that is for. */
+export const AUTOMATION_EVENT = "automation.triggered";
 
 export const WEBHOOK_URL_MAX_LENGTH = 2000;
 /** Per project, because every change goes out once for each of them. */

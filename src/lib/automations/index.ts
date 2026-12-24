@@ -16,12 +16,14 @@ import {
   MAX_AUTOMATIONS,
   type AutomationAction,
   type AutomationPauseReason,
+  type AutomationRunReason,
   type AutomationRunStatus,
   type AutomationTrigger,
 } from "./rules";
 
 export type { InvalidAutomation } from "./check";
 export * from "./rules";
+export { carryOutNextRun } from "./run";
 
 /**
  * Rules of a project: when this happens, do that. Everything here needs project.manage, and whatever changes
@@ -29,7 +31,7 @@ export * from "./rules";
  * not in the sequence of changes.
  *
  * A rule acts for the account that created it or changed it last. What sets it off arises in the
- * database (app.raise_automations, app.raise_due_automations), the worker carries it out.
+ * database (app.raise_automations, app.raise_due_automations), the worker carries it out (run.ts).
  */
 
 export type Automation = {
@@ -60,7 +62,7 @@ export type AutomationRun = {
   id: string;
   status: AutomationRunStatus;
   /** Why it failed, was canceled or had nothing to do. */
-  reason: string | null;
+  reason: AutomationRunReason | null;
   /** What set the rule off, null once the actor does not see it. */
   object: { type: "task"; id: string; title: string } | null;
   /** When the change was, or from when on the date counts as reached. */

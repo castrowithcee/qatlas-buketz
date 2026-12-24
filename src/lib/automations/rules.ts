@@ -102,13 +102,44 @@ export const AUTOMATION_RUN_STATUSES = [
 ] as const;
 export type AutomationRunStatus = (typeof AUTOMATION_RUN_STATUSES)[number];
 
-/** Why a run was canceled, besides the reasons for a pause. */
+/**
+ * Why a run was canceled, besides the reasons for a pause. import and automation: the date had come
+ * already when an import brought it or another rule opened the task again.
+ */
 export const CANCEL_REASONS = [
   "paused",
   "changed",
   "at_rest",
   "import",
+  "automation",
 ] as const;
+
+/**
+ * Why a run failed. Apart from error, which stands for several unexpected ones, it is not tried again.
+ * task_unavailable: the task is in the trash, has left the project or is out of reach of the account.
+ * not_editable: the account may not edit the task. missing_fields: it cannot be done without required
+ * fields. value_unavailable: the value cannot be chosen any more. recipient_unavailable: the person does
+ * not see the project any more. webhook_paused: the webhook is paused or cannot send.
+ */
+export const FAILURE_REASONS = [
+  "task_unavailable",
+  "not_editable",
+  "missing_fields",
+  "value_unavailable",
+  "recipient_unavailable",
+  "webhook_paused",
+  "error",
+] as const;
+export type FailureReason = (typeof FAILURE_REASONS)[number];
+
+/** Why there was nothing to do. unchanged: the field had the value. no_recipient: nobody is responsible. */
+export const NOTHING_TO_DO = ["unchanged", "no_recipient"] as const;
+
+export type AutomationRunReason =
+  | AutomationPauseReason
+  | (typeof CANCEL_REASONS)[number]
+  | FailureReason
+  | (typeof NOTHING_TO_DO)[number];
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const isId = (raw: unknown): raw is string =>

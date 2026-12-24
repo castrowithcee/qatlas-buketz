@@ -1,5 +1,6 @@
 import { z } from "zod";
 import {
+  AUTOMATION_EVENT,
   DELIVERY_ERRORS,
   DELIVERY_STATUSES,
   MAX_WEBHOOKS,
@@ -46,7 +47,9 @@ const deliverySchema = z.object({
   id: z.uuid().meta({
     description: "The id the receiver gets in the header webhook-id.",
   }),
-  event: z.enum([...WEBHOOK_EVENTS, TEST_EVENT]),
+  event: z.enum([...WEBHOOK_EVENTS, AUTOMATION_EVENT, TEST_EVENT]).meta({
+    description: `${AUTOMATION_EVENT}: a rule of the project sent it, whatever events the webhook is for.`,
+  }),
   status: z.enum(DELIVERY_STATUSES).meta({
     description:
       "canceled: before it was sent, the webhook was paused or passed to another account, or its account lost access to the task.",
@@ -140,6 +143,7 @@ export const automatisierungEndpoints: Endpoint[] = [
     description: [
       `Sends the chosen events of the project to the address, as JSON with POST. ${RIGHTS} At most ${MAX_WEBHOOKS} per project.`,
       "The body has version (1), id, type, timestamp and data with project, task, actor and, depending on the type, changes (field, oldValue, newValue as in the history of the task) or comment.",
+      `A rule of the project whose action names the webhook sends ${AUTOMATION_EVENT}, whatever events are chosen here, with automation as { id }. The actor is the account of the rule then.`,
       "Signed as in Standard Webhooks: webhook-signature holds v1, a comma and the Base64 of HMAC-SHA256 over '<webhook-id>.<webhook-timestamp>.<body>'. The key is the Base64 value behind whsec_ in the secret.",
       "Any 2xx within 10 seconds counts as received. Otherwise the message is sent again up to nine times over about 16 hours, with the same webhook-id. After ten failed attempts in a row the webhook is paused. The order of the messages is not guaranteed.",
     ].join("\n\n"),

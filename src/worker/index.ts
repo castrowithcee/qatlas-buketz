@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { raiseDueAutomations } from "@/lib/automations";
+import { carryOutNextRun, raiseDueAutomations } from "@/lib/automations";
 import { closePool } from "@/lib/db";
 import { queueUnreadFiles, READ_JOB, runScanRound } from "@/lib/files";
 import { BASE_IMPORT_JOB } from "@/lib/import/bases/job";
@@ -166,6 +166,18 @@ async function maintainSearchIndex(): Promise<void> {
   }
 }
 
+/** What rules wait for. Their runs are a queue of their own, so that thousands of them delay no job. */
+async function carryOutRules(): Promise<void> {
+  while (!stopping) {
+    try {
+      while (!stopping && (await carryOutNextRun())) continue;
+    } catch (error) {
+      log("error", "carrying out rules failed", errorFields(error));
+    }
+    await sleep(POLL_INTERVAL_MS);
+  }
+}
+
 /** Not a job either, and apart from the queue, so that no long job delays a date that has come. */
 async function watchDates(
   name: string,
@@ -246,6 +258,7 @@ async function main(): Promise<void> {
     maintainSearchIndex(),
     watchDates("deadline reminders", tellDeadlines),
     watchDates("dates of rules", raiseDueAutomations),
+    carryOutRules(),
     runJobs({ only: PAGE_IMPORT_JOB }, 1),
     runJobs({ only: BASE_IMPORT_JOB }, 1),
     runJobs({ only: PLACE_PURGE_JOB }, 1),
