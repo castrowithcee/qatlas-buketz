@@ -421,6 +421,7 @@ COMMIT;`);
     ];
     const customer = await post<Item>(`${customers.path}/entries`, {
       values: { [customers.name]: "Kunde" },
+      description: "Seit 2020",
     });
     await post(`${customers.path}/entries/${customer.id}/comments`, {
       body: "Rückfrage",
@@ -446,6 +447,7 @@ COMMIT;`);
       "base_entry_with_trash",
       "base_entry_link_with_trash",
       "base_comment",
+      "base_entry_description",
       "base_entry_file",
       "file",
       "file_folder",

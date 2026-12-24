@@ -77,7 +77,7 @@ const notificationShape = {
   baseName: z.string().nullable(),
   commentId: z.uuid().nullable().meta({
     description:
-      "The comment of the task or the entry with the mention, null for everything else. A mention of a task without it is in the description.",
+      "The comment of the task or the entry with the mention, null for everything else. A mention of a task or an entry without it is in the description.",
   }),
   blockId: z.string().nullable().meta({
     description:
@@ -406,7 +406,8 @@ export const zusammenarbeitEndpoints: Endpoint[] = [
   {
     method: "GET",
     path: `${ENTRY}/mentionable`,
-    summary: "The people who can be mentioned in the comments of an entry",
+    summary:
+      "The people who can be mentioned in the description and the comments of an entry",
     description:
       "By name. Everybody with access to the base, also through a group or as an owner of the workspace.",
     params: baseEntryParamsSchema,

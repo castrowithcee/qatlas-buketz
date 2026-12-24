@@ -300,6 +300,22 @@ export function baseEntryRefusal(
       return errors.invalidRequest(result.message, `values.${result.fieldId}`);
     case "invalid_description":
       return invalidDescription();
+    case "unknown_revision":
+      return errors.invalidRequest(
+        "The description has no such revision yet.",
+        "descriptionRevision",
+        "Read the entry and send its descriptionRevision.",
+      );
+    case "description_conflict":
+      return new ApiError({
+        status: 409,
+        code: "block_conflict",
+        message:
+          "Nothing was changed. Others changed the description in the meantime.",
+        field: "description",
+        next: "Apply the change to current.description and send it with current.descriptionRevision and a new Idempotency-Key.",
+        current: result.current,
+      });
     case "invalid_after":
       return invalidAfter();
     case "named_twice":

@@ -21,6 +21,7 @@ export type Link = {
   origin: LinkOrigin;
   kind: LinkKind;
   id: string;
+  /** Of an entry of a base its name, empty when it has none. */
   title: string;
 };
 export type LinkCursor = Pick<Link, "direction" | "origin" | "kind" | "id">;
@@ -41,6 +42,7 @@ const VISIBLE_SQL: Record<LinkKind, string> = {
   project: "SELECT 1 FROM project WHERE id = $1",
   board: "SELECT 1 FROM board WHERE id = $1 AND deleted_at IS NULL",
   teamspace: "SELECT 1 FROM teamspace WHERE id = $1",
+  base_entry: "SELECT 1 WHERE app.sees_base_entry($1)",
 };
 
 /**
@@ -54,16 +56,17 @@ export const linkEntriesSql = (kind: string, id: string) =>
    SELECT 'incoming', origin, source_kind, source_id FROM link_end
     WHERE target_kind = ${kind} AND target_id = ${id}`;
 
-/** The other end lies in a personal area or its projects, which are no part of an export of the workspace. */
+/** The other end lies in a personal area, its projects or a base, which are no part of an export of the workspace. */
 const PRIVATE_END = `CASE e.kind
   WHEN 'page' THEN EXISTS (SELECT 1 FROM page x WHERE x.id = e.id AND x.place_id IN (${PRIVATE_PLACES}))
   WHEN 'board' THEN EXISTS (SELECT 1 FROM board x WHERE x.id = e.id AND x.place_id IN (${PRIVATE_PLACES}))
   WHEN 'project' THEN e.id IN (${PRIVATE_PLACES})
   WHEN 'teamspace' THEN false
+  WHEN 'base_entry' THEN true
   ELSE ${isPrivateTaskSql("e.id")} END`;
 
 /**
- * As linkEntriesSql, without the ends in personal areas, not even those that the actor sees. An export
+ * As linkEntriesSql, without the ends in personal areas and bases, not even those that the actor sees. An export
  * of the own area names every end that the actor sees.
  */
 export const exportedLinksSql = (
@@ -97,14 +100,18 @@ export async function selectLinks(
     `WITH entries (direction, origin, kind, id) AS (
        ${linkEntriesSql("$1", "$2")}
      )
-     SELECT e.direction, e.origin, e.kind, e.id, COALESCE(p.title, t.title, pr.name, b.name, ts.name) AS title
+     SELECT e.direction, e.origin, e.kind, e.id,
+            COALESCE(p.title, t.title, pr.name, b.name, ts.name, (
+              SELECT app.base_entry_name(f.id, f.type, be.doc) #>> '{}' FROM base_field f
+               WHERE f.table_id = be.table_id ORDER BY f.position, f.id LIMIT 1), '') AS title
        FROM entries e
        LEFT JOIN page p ON e.kind = 'page' AND p.id = e.id AND p.deleted_at IS NULL
        LEFT JOIN task t ON e.kind = 'task' AND t.id = e.id AND t.deleted_at IS NULL
        LEFT JOIN project pr ON e.kind = 'project' AND pr.id = e.id
        LEFT JOIN board b ON e.kind = 'board' AND b.id = e.id AND b.deleted_at IS NULL
        LEFT JOIN teamspace ts ON e.kind = 'teamspace' AND ts.id = e.id
-      WHERE COALESCE(p.id, t.id, pr.id, b.id, ts.id) IS NOT NULL
+       LEFT JOIN base_entry be ON e.kind = 'base_entry' AND be.id = e.id
+      WHERE COALESCE(p.id, t.id, pr.id, b.id, ts.id, be.id) IS NOT NULL
         AND ($3::text IS NULL OR (e.direction, e.origin, e.kind, e.id) > ($3, $4, $5, $6::uuid))
       ORDER BY e.direction, e.origin, e.kind, e.id
       LIMIT $7`,

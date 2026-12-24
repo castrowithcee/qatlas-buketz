@@ -11,15 +11,19 @@ const linkShape = {
   }),
   origin: z.enum(["manual", "text", "description"]).meta({
     description:
-      "manual: made by hand. text: a reference or bookmark in the text of a page, the address of a board there, or an address of this instance as the link of an element on a board. description: an address of this instance in the description of a task.",
+      "manual: made by hand. text: a reference or bookmark in the text of a page, the address of a board there, or an address of this instance as the link of an element on a board. description: an address of this instance in the description of a task or of an entry of a base.",
   }),
-  kind: z.enum(["page", "task", "project", "board", "teamspace"]).meta({
-    description: "Only the links of boards lead to teamspaces.",
-  }),
+  kind: z
+    .enum(["page", "task", "project", "board", "teamspace", "base_entry"])
+    .meta({
+      description:
+        "Only the links of boards lead to teamspaces. base_entry is an entry of a base whose description names the object. Those that link to it in a field are at its base-entries.",
+    }),
   id: z.uuid(),
-  title: z
-    .string()
-    .meta({ description: "For a project, a board or a teamspace its name." }),
+  title: z.string().meta({
+    description:
+      "For a project, a board, a teamspace or an entry its name, empty for an entry without one.",
+  }),
 };
 export const linkSchema = z.object(linkShape);
 const LINK_FIELDS = Object.keys(linkShape);
@@ -70,15 +74,15 @@ export const boardLinkParamsSchema = z.object({
   linkedId: z.uuid(),
 });
 
-function list(
-  what: "task" | "page" | "project" | "board" | "teamspace",
+export function linkList(
+  what: "task" | "page" | "project" | "board" | "teamspace" | "entry",
   path: string,
   params: z.ZodObject,
 ): Endpoint {
   return {
     method: "GET",
     path,
-    summary: `What a ${what} is linked with`,
+    summary: `What ${what === "entry" ? "the description of an entry links to" : `a ${what} is linked with`}`,
     description: `For everybody who sees the ${what}, both directions, paged with limit and cursor. A link gives no access: of an end the account does not see only the number is told, in hidden. Deleted ends are left out until they are restored, only pages and boards in personal areas the account does not see count on.`,
     params,
     query: linkListQuerySchema,
@@ -174,15 +178,27 @@ function manual(
 }
 
 export const verweiseEndpoints: Endpoint[] = [
-  list("task", "/api/v1/tasks/{taskId}/links", z.object({ taskId: z.uuid() })),
-  list("page", "/api/v1/pages/{pageId}/links", z.object({ pageId: z.uuid() })),
-  list("project", "/api/v1/projects/{projectId}/links", projectParamsSchema),
-  list(
+  linkList(
+    "task",
+    "/api/v1/tasks/{taskId}/links",
+    z.object({ taskId: z.uuid() }),
+  ),
+  linkList(
+    "page",
+    "/api/v1/pages/{pageId}/links",
+    z.object({ pageId: z.uuid() }),
+  ),
+  linkList(
+    "project",
+    "/api/v1/projects/{projectId}/links",
+    projectParamsSchema,
+  ),
+  linkList(
     "board",
     "/api/v1/boards/{boardId}/links",
     z.object({ boardId: z.uuid() }),
   ),
-  list(
+  linkList(
     "teamspace",
     "/api/v1/teamspaces/{teamspaceId}/links",
     z.object({ teamspaceId: z.uuid() }),
