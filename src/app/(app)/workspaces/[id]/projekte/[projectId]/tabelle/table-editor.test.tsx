@@ -81,6 +81,7 @@ const source = {
     ...TYPES.map((type) => ({
       fieldId: type,
       name: `F-${type}`,
+      description: "",
       type,
       archived: false,
       options: ["a", "b"].map((id) => entry(id, id.toUpperCase())),
@@ -88,6 +89,7 @@ const source = {
     {
       fieldId: "old",
       name: "Alt",
+      description: "",
       type: "text" as const,
       archived: true,
       options: [],

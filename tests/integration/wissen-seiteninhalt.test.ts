@@ -298,7 +298,7 @@ describe("reading and writing", () => {
     const jobs = sql(
       `SELECT string_agg(concat_ws(' ', type, status, payload->>'pageId', payload->>'accountId', payload ? 'tokenId',
                 run_at BETWEEN now() + interval '5 seconds' AND created_at + interval '1 minute', max_attempts > 1000000), ';')
-         FROM app.job WHERE key = '${page.id}'`,
+         FROM app.job WHERE key = '${page.id}' AND type <> 'notifications.mentions'`,
     );
     expect(jobs).toBe(`page_content queued ${page.id} ${ids.ben} t t t`);
     const { data } = await ok<{ data: { id: string }[] }>(

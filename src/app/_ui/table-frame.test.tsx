@@ -43,6 +43,7 @@ const source: ViewSource = {
     {
       fieldId: "n",
       name: "Aufwand",
+      description: "In Stunden.\nGeschätzt.",
       type: "number",
       archived: false,
       options: [],
@@ -72,11 +73,12 @@ function Host({ start }: { start: Partial<ViewOptions> }) {
       <TableFrame
         label="Aufgaben"
         name={{ id: "titel", title: "Aufgabe", width: 280 }}
-        columns={(options.fields ?? []).map((id) => ({
-          id,
-          title: choices.columns.find((one) => one.id === id)!.name,
-          width: 144,
-        }))}
+        columns={(options.fields ?? []).map((id) => {
+          const { name, description } = choices.columns.find(
+            (one) => one.id === id,
+          )!;
+          return { id, title: name, hint: description, width: 144 };
+        })}
         menu
       >
         <tbody />
@@ -129,6 +131,35 @@ describe("the headings of a table", () => {
     expect(document.activeElement).toBe(
       within(heading("Deadline")).getByRole("button"),
     );
+  });
+});
+
+describe("the description of a column", () => {
+  const button = () => within(heading("Aufwand")).getByRole("button");
+  const described = () =>
+    document.getElementById(button().getAttribute("aria-describedby")!);
+
+  it("describes its button and stands in its menu", () => {
+    show();
+    expect(described()!.textContent).toBe("In Stunden.\nGeschätzt.");
+    expect(
+      screen.getByRole("menu", { name: "Spalte Aufwand", hidden: true })
+        .textContent,
+    ).toContain("In Stunden.");
+    expect(
+      within(heading("Status"))
+        .getByRole("button")
+        .hasAttribute("aria-describedby"),
+    ).toBe(false);
+  });
+
+  it("shows while the pointer is over the title, until Escape", () => {
+    show();
+    const tip = () => screen.queryByRole("tooltip", { hidden: true });
+    fireEvent.pointerEnter(button().parentElement!, { pointerType: "mouse" });
+    expect(tip()!.textContent).toContain("Geschätzt.");
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(tip()).toBeNull();
   });
 });
 

@@ -18,6 +18,7 @@ const deadlines = (titles: string[]): Notification => ({
   pageId: null,
   pageTitle: null,
   commentId: null,
+  blockId: null,
   deadlines: titles.map((title) => ({ taskId: "t", title, kind: "tomorrow" })),
   createdOn: "2090-05-09",
   createdAt: null,

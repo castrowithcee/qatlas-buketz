@@ -5,6 +5,7 @@ import type { StatusCategory } from "@/lib/catalogs";
 import { withActingAccount } from "@/lib/db";
 import { lockVersion, type VersionConflict } from "@/lib/db/version";
 import { recordLinkChanges, setTaskReferences } from "@/lib/links/store";
+import { withoutMentions } from "@/lib/notifications/text-mentions";
 import {
   TEXT_KEY_LENGTH,
   checkFieldValues,
@@ -882,7 +883,10 @@ export async function storeTaskChange(
     if (isSaved) await saveDescription(client, taskId, { tells: true });
     if (write) {
       ({ text } = write);
-      revision = await writeDescription(client, actor, taskId, write);
+      const store = () => writeDescription(client, actor, taskId, write);
+      revision = await (prepared.restores
+        ? withoutMentions(client, store)
+        : store());
       await requestMissingPreviews(
         client,
         actor,

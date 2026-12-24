@@ -18,12 +18,14 @@ export type Field = {
   /** The only project that can use the field; null for a field of the workspace. */
   projectId: string | null;
   name: string;
+  /** Empty without one. */
+  description: string;
   type: FieldType;
   archived: boolean;
   version: number;
 };
 
-export const FIELD_COLUMNS = `f.id, f.project_id AS "projectId", f.name, f.type, f.archived, f.version`;
+export const FIELD_COLUMNS = `f.id, f.project_id AS "projectId", f.name, f.description, f.type, f.archived, f.version`;
 
 export async function selectField(
   client: PoolClient,

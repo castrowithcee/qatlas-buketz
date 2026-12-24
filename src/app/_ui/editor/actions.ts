@@ -12,6 +12,11 @@ import {
   type PreviewScope,
 } from "@/lib/link-previews";
 import { URL_MAX_LENGTH } from "@/lib/link-previews/protocol";
+import {
+  listMentionable,
+  type MentionablePerson,
+  type MentionPlace,
+} from "@/lib/notifications";
 import { readTargetTitles } from "@/lib/pages";
 import { REFERENCE_KINDS } from "@/lib/pages/format/types";
 import { readProjectTargetTitles, readTaskTargetTitles } from "@/lib/tasks";
@@ -59,6 +64,24 @@ export async function loadProjectTitlesAction(
   targets: Parameters<LoadTitles>[0],
 ): ReturnType<LoadTitles> {
   return load(readProjectTargetTitles, projectId, targets);
+}
+
+const SUGGESTIONS = 8;
+
+/** Whom a text offers after "@". */
+export async function mentionableAction(
+  place: MentionPlace,
+  name: string,
+): Promise<MentionablePerson[]> {
+  const actor = await getSessionActor(await headers());
+  const at = SCOPE.safeParse(place);
+  if (!actor || !at.success) return [];
+  const page = await listMentionable(actor, at.data, {
+    name: String(name),
+    limit: SUGGESTIONS,
+    after: null,
+  });
+  return page?.items ?? [];
 }
 
 const SCOPE = z.object({

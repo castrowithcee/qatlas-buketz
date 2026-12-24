@@ -22,6 +22,7 @@ const source: ViewSource = {
   fields: FIELD_TYPES.map((type) => ({
     fieldId: type,
     name: type,
+    description: "",
     type,
     archived: false,
     options: [],

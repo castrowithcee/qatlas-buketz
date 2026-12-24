@@ -89,6 +89,7 @@ const KIND_LABELS: Partial<Record<TitleKind, string>> = {
   project: "Projekt",
   teamspace: "Teamspace",
   file: "Datei",
+  account: "Person",
 };
 const toMarkdown = (content: UnknownNode[]) =>
   pageToMarkdown(

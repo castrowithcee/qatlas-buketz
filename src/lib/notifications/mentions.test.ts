@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { findMentions } from "./mentions";
-import { mentionMarkdown, mentionedAccount } from "./rules";
+import { mentionDirective, mentionMarkdown, mentionedAccount } from "./rules";
 
 const a = "0b8f4c1e-6d0a-4a55-9b1c-2f6f3f0f8a01";
 const b = "0b8f4c1e-6d0a-4a55-9b1c-2f6f3f0f8a02";
@@ -24,6 +24,14 @@ describe("mentions in Markdown", () => {
     ).toEqual([a, b]);
   });
 
+  it("are found as pages and descriptions write them", () => {
+    expect(
+      findMentions(
+        `:mention[Anna]{account="${a.toUpperCase()}"} \`:mention[x]{account="${b}"}\` :mention[y]{account="b"}`,
+      ),
+    ).toEqual([a]);
+  });
+
   it("are none in code, as an image, escaped or without an id", () => {
     for (const text of [
       "Hallo @Anna",
@@ -43,7 +51,9 @@ describe("mentions in Markdown", () => {
 
   it("carry any name", () => {
     for (const name of ["A](x) [b", "`c`", "\\", "<b>&amp;*_~", "a\nb"]) {
-      expect(findMentions(mentionMarkdown({ id: a, name })), name).toEqual([a]);
+      for (const write of [mentionMarkdown, mentionDirective]) {
+        expect(findMentions(write({ id: a, name })), name).toEqual([a]);
+      }
     }
   });
 

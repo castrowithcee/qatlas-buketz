@@ -419,6 +419,13 @@ describe("a guest who is invited", () => {
       kind: "personal",
       name: "Persönlicher Bereich von Konto member",
     });
+    // Neither does a page there offer them to be mentioned, an owner of the workspace least of all.
+    const mentionable = await ok<{ data: { id: string }[] }>(
+      call("guest", "GET", `/pages/${page.id}/mentionable`),
+    );
+    expect(mentionable.data.map(({ id }) => id).sort()).toEqual(
+      [ids.member, ids.friend, ids.guest].sort(),
+    );
   });
 });
 

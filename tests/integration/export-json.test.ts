@@ -266,6 +266,7 @@ describe("the content", () => {
       id: field.choice,
       projectId: project.open,
       name: "Auswahl",
+      description: "",
       type: "single_select",
       archived: false,
       options: [

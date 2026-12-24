@@ -6,6 +6,7 @@ import { DESCRIPTION_MAX_LENGTH } from "@/lib/tasks/rules";
 import { loadTaskTitlesAction } from "./actions";
 import { previewsFrom } from "./links/source";
 import { LiveEditor, type LiveWords } from "./live-editor";
+import { mentionsFrom } from "./mention-search";
 import { findFrom } from "./reference-search";
 import { textLimit } from "./text-limit";
 
@@ -53,6 +54,7 @@ export function TaskDescription(
         loadTitles={(targets) => loadTaskTitlesAction(props.taskId, targets)}
         findTargets={findFrom("task", props.taskId)}
         previews={previewsFrom("task", props.taskId)}
+        mentions={mentionsFrom("task", props.taskId)}
       />
     </div>
   );
