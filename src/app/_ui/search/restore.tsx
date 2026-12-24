@@ -19,6 +19,7 @@ import {
 import type { RestoreTarget } from "@/lib/search";
 import type { SearchKind } from "@/lib/search/kinds";
 import type { EndingShares } from "@/lib/shares";
+import type { PublicChange } from "@/lib/shares/public-moving";
 import { Button } from "../button";
 import { EndingSharesNote } from "../ending-shares";
 import { Notice } from "../form";
@@ -28,6 +29,7 @@ import { MovingFiles } from "../moving-files-note";
 import { HistoryReaders, LosingReaders, NewReaders } from "../new-readers";
 import { reloadPlace } from "../page-tree-store";
 import { placeLabel } from "../place-names";
+import { PublicChangeNote } from "../public-change-note";
 import { Sheet } from "../sheet";
 import { RowSwipe } from "../swipe-row";
 import { Sign } from "../symbol";
@@ -64,6 +66,7 @@ export type RestorePreview = {
   /** Only of pages: who sees earlier versions and the history for the first time. */
   newHistoryReaders?: Parameters<typeof HistoryReaders>[0]["readers"];
   endingShares?: EndingShares;
+  publicChange?: PublicChange;
   /** Whether somebody who saw it before does not see the target. Only of files. */
   losesAccess?: boolean;
   /** Why it has to be confirmed again. */
@@ -302,6 +305,7 @@ function RestoreSheet({
               <HistoryReaders readers={shown.newHistoryReaders} />
             )}
             {shown.endingShares && <EndingSharesNote {...shown.endingShares} />}
+            {shown.publicChange && <PublicChangeNote {...shown.publicChange} />}
             {shown.losesAccess && (
               <p>
                 Wer den bisherigen Ort sieht, aber den neuen nicht, sieht sie
@@ -469,7 +473,15 @@ export function useRestore(
       undoable();
       return null;
     }
-    if (answer.status === "preview") return answer;
+    if (answer.status === "preview") {
+      if (target || !hit.place) return answer;
+      // It becomes public where it was: the sheet shows that first.
+      const { id, name } = hit.place;
+      // Pages lie in no base.
+      const kind = hit.place.kind as RestoreTarget["kind"];
+      setChosen({ hit, target: { id, name, kind, shareable: false } });
+      return null;
+    }
     if (answer.version !== undefined) {
       setVersions((before) => ({ ...before, [hit.id]: answer.version! }));
     }

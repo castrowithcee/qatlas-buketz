@@ -9,6 +9,7 @@ import {
 import type { PageImportKind } from "@/lib/import/pages/rules";
 import { PREVIEW_OUTCOMES, type PreviewOutcome } from "@/lib/import/rules";
 import { getPageView, type PagePlace } from "@/lib/pages";
+import { NewPublicNote } from "@/app/_ui/public-mark";
 import { DEFAULT_TIME_ZONE } from "@/app/(app)/workspaces/[id]/projekte/[projectId]/aufgaben/values";
 import { ExecuteForm, type JobRef } from "./forms";
 import {
@@ -99,10 +100,24 @@ export async function PreviewSection({
     summary.pages[outcome] + summary.files[outcome];
   const isArchive = job.format === "buketz-page";
   const depths = shown === "alle" ? depthsOf(items, isArchive) : null;
+  // Null at the top of the place. A parent that is gone takes nothing.
+  const parent = job.parentId
+    ? await getPageView(actor, at.place, job.parentId, DEFAULT_TIME_ZONE)
+    : null;
 
   return (
     <section className="flex flex-col gap-3" aria-label="Vorschau">
       <h3 className="text-base font-semibold">Vorschau</h3>
+      {(!job.parentId || parent) && (
+        <NewPublicNote
+          placeId={at.place.id}
+          ancestorIds={
+            parent ? [...parent.ancestors, parent].map(({ id }) => id) : []
+          }
+        >
+          Die importierten Seiten werden öffentlich lesbar
+        </NewPublicNote>
+      )}
       <table className="w-full text-left text-sm">
         <thead>
           <tr>

@@ -14,7 +14,9 @@ export type TrashAnswer = {
   /** What left the trash since the list was opened, to take it off. */
   gone: string[];
 } & (
-  { status: "restored"; title: string } | { status: "refused"; message: string }
+  | { status: "restored"; title: string }
+  /** publicly: it becomes public, which the next try confirms. */
+  | { status: "refused"; message: string; publicly?: true }
 );
 
 /** What was deleted of one kind of object, the last first, each with the way back. */
@@ -111,6 +113,11 @@ export function TrashList({
                 >
                   {fields(item.id)}
                   <input type="hidden" name="version" value={item.version} />
+                  {answer?.status === "refused" &&
+                    answer.publicly &&
+                    answer.id === item.id && (
+                      <input type="hidden" name="seenPublic" value="1" />
+                    )}
                   <SubmitButton busy={busy}>
                     Wiederherstellen
                     <span className="sr-only">: {item.title}</span>

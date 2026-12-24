@@ -33,6 +33,7 @@ import {
   listPageVersions,
   listTrashedPages,
   previewPageMove,
+  publicReturnOf,
   readTargetTitles,
 } from "@/lib/pages";
 import { listPersonal } from "@/lib/personal";
@@ -910,6 +911,7 @@ describe("the operations behind the interface", () => {
     "filters of the search": () => getSearchChoices(who),
     "places to restore to": () => listRestoreTargets(who, ws.own),
     "what is public": () => readPublicMarks(who, ws.own),
+    "return to a public place": () => publicReturnOf(who, page.shared),
     "public share of the page": () =>
       getPublication(who, { kind: "page", id: page.shared }),
     "public share of the sibling": () =>
