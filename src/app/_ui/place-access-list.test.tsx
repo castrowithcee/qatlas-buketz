@@ -26,9 +26,17 @@ vi.mock("./place-access-actions", () => ({
 
 const place = { kind: "project" as const, id: "p" };
 const roles = [
-  { id: "viewer", name: "Leser" },
-  { id: "editor", name: "Bearbeiter" },
-  { id: "manager", name: "Verwalter" },
+  { id: "viewer", name: "Leser", permissions: ["project.view"] },
+  {
+    id: "editor",
+    name: "Bearbeiter",
+    permissions: ["project.view", "project.edit"],
+  },
+  {
+    id: "manager",
+    name: "Verwalter",
+    permissions: ["project.view", "project.edit", "project.manage"],
+  },
 ];
 const nameOf = (id: string) => roles.find((role) => role.id === id)!.name;
 const member = (
@@ -71,7 +79,6 @@ const show = (canManage: boolean) =>
       accountId="a"
       place={place}
       readAt={1}
-      order={roles.map(({ id }) => id)}
       canManage={canManage}
       entries={[
         groupEntry("project", team, roles),

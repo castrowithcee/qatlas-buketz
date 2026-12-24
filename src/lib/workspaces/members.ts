@@ -13,6 +13,7 @@ import { errorFields, log } from "@/lib/log";
 import { sendMail, type Mail } from "@/lib/mail";
 import { clientHasWorkspacePermission } from "@/lib/permissions";
 import { isLastManagerError } from "@/lib/places";
+import { OFFERED_ROLE_COLUMNS, OFFERED_ROLE_ORDER } from "@/lib/places/roles";
 
 /**
  * Member management of a workspace. Every operation needs the permission members.manage in that
@@ -31,6 +32,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export type WorkspaceRole = {
   id: string;
   name: string;
+  permissions: string[];
   /** Holds places.manage, whatever the role is called. */
   isOwner: boolean;
 };
@@ -104,12 +106,11 @@ export async function listMembers(
       [workspaceId],
     );
     const roles = await client.query<WorkspaceRole>(
-      `SELECT r.id, r.name, app.role_has_permission(r.id, 'places.manage') AS "isOwner"
+      `SELECT ${OFFERED_ROLE_COLUMNS}, app.role_has_permission(r.id, 'places.manage') AS "isOwner"
          FROM role r
         WHERE r.level = 'workspace' AND (r.workspace_id IS NULL OR r.workspace_id = $1)
           AND app.may_assign_role($1, r.id)
-        ORDER BY (SELECT count(*) FROM role_permission rp WHERE rp.role_id = r.id),
-                 lower(r.name), r.id`,
+        ORDER BY ${OFFERED_ROLE_ORDER}`,
       [workspaceId],
     );
     // app.invitation has no row level security: this filter is the access check, and it runs

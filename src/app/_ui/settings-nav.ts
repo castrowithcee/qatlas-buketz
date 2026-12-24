@@ -12,6 +12,7 @@ import {
   workspaceFieldsPath,
   workspaceGroupsPath,
   workspaceMembersPath,
+  workspaceRolesPath,
   workspaceSettingsPath,
 } from "@/lib/auth/routes";
 import type { IconName } from "./icons";
@@ -37,6 +38,7 @@ export function workspaceSettings({
   id,
   canManageMembers,
   canManageGroups,
+  canManageRoles,
   canManageSettings,
   canManageCatalogs,
 }: NavWorkspace): SettingsEntry[] {
@@ -54,6 +56,9 @@ export function workspaceSettings({
       : []),
     ...(canManageGroups
       ? [entry("Gruppen", workspaceGroupsPath(id), "users")]
+      : []),
+    ...(canManageRoles
+      ? [entry("Rollen", workspaceRolesPath(id), "shield")]
       : []),
     ...(canManageCatalogs
       ? [

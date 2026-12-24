@@ -8,6 +8,7 @@ const workspace = (rights: Partial<NavWorkspace> = {}): NavWorkspace => ({
   name: "Werk",
   canManageMembers: false,
   canManageGroups: false,
+  canManageRoles: false,
   canManageSettings: false,
   canCreate: false,
   canCreateTeamspace: false,
@@ -30,6 +31,7 @@ describe("settingsFrame", () => {
     const managed = workspace({
       canManageMembers: true,
       canManageGroups: true,
+      canManageRoles: true,
       canManageSettings: true,
       canManageCatalogs: true,
     });
@@ -37,6 +39,7 @@ describe("settingsFrame", () => {
       "Allgemein",
       "Mitglieder",
       "Gruppen",
+      "Rollen",
       "Felder",
       "Status und Typen",
       "Etiketten",
@@ -58,6 +61,15 @@ describe("settingsFrame", () => {
       "Export",
     ]);
     expect(titles("/workspaces/w/mitglieder", groups)).toBeNull();
+  });
+
+  it("lists roles only with the right to manage them", () => {
+    const roles = [workspace({ canManageRoles: true })];
+    expect(titles("/workspaces/w/rollen/r", roles)).toEqual([
+      "Rollen",
+      "Export",
+    ]);
+    expect(titles("/workspaces/w/rollen", [workspace()])).toBeNull();
   });
 
   it("leaves a member without such a right the export and the own account", () => {

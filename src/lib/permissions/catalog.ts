@@ -40,6 +40,18 @@ export type WorkspacePermission = (typeof WORKSPACE_PERMISSIONS)[number];
 export type ProjectPermission = (typeof PROJECT_PERMISSIONS)[number];
 export type Permission = WorkspacePermission | ProjectPermission;
 
+/**
+ * Whether somebody loses a permission who has the one role and gets the other. Also when that is not
+ * known, as for a role that the actor cannot give.
+ */
+export const takesPermissions = (
+  before: { permissions?: string[] } | undefined,
+  next: { permissions?: string[] } | undefined,
+): boolean =>
+  !before?.permissions ||
+  !next?.permissions ||
+  before.permissions.some((it) => !next.permissions!.includes(it));
+
 export function isPermission(value: unknown): value is Permission {
   return (
     typeof value === "string" &&
