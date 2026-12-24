@@ -19,63 +19,62 @@ export function nameInArchive(fileName: string): string {
   return safeBaseName(base, "Datei") + extension;
 }
 
+type ArchiveInput = {
+  actor: Actor;
+  /** Complete once the document is written. */
+  files: readonly FileVersion[];
+  /** Awaited after the document and before the first file. */
+  documentDone: () => Promise<void>;
+  /** Awaited before each file, for many of them can go by without a byte to send. */
+  check: () => Promise<void>;
+  /** Closes the file that is being read. */
+  signal: AbortSignal;
+};
+
 /**
  * A ZIP with the document of an export as export.json, the content of each of its files under
  * files/ID/ and what of them is missing in missing.json. Nothing is read before it is asked for.
  */
-export function workspaceArchive(
+export const workspaceArchive = (
   document: AsyncIterable<Buffer>,
-  {
-    actor,
-    files,
-    documentDone,
-    check,
-    signal,
-  }: {
-    actor: Actor;
-    /** Complete once the document is written. */
-    files: readonly FileVersion[];
-    /** Awaited after the document and before the first file. */
-    documentDone: () => Promise<void>;
-    /** Awaited before each file, for many of them can go by without a byte to send. */
-    check: () => Promise<void>;
-    /** Closes the file that is being read. */
-    signal: AbortSignal;
-  },
-): AsyncGenerator<Buffer> {
-  async function* entries(): AsyncGenerator<ZipEntry> {
-    yield { name: "export.json", content: document };
-    await documentDone();
-    const missing: MissingFile[] = [];
-    for (const { id, version } of files) {
-      await check();
-      const found = await outsideSnapshot(() =>
-        openFileVersion(actor, id, version),
-      );
-      if (found.status !== "ok") {
-        missing.push({ id, version, reason: found.status });
-        continue;
-      }
-      const { name, size } = found;
-      const content = closedWith(signal, found.content);
-      let read = 0;
-      yield {
-        name: `files/${id}/${nameInArchive(name)}`,
-        size,
-        stored: true,
-        content: (async function* () {
-          for await (const chunk of content) {
-            read += chunk.length;
-            yield chunk;
-          }
-        })(),
-      };
-      if (read !== size) missing.push({ id, version, reason: "incomplete" });
+  input: ArchiveInput,
+): AsyncGenerator<Buffer> => gathered(zip(archiveEntries(document, input)));
+
+/** The same as entries, for an archive that has more. */
+export async function* archiveEntries(
+  document: AsyncIterable<Buffer>,
+  { actor, files, documentDone, check, signal }: ArchiveInput,
+): AsyncGenerator<ZipEntry> {
+  yield { name: "export.json", content: document };
+  await documentDone();
+  const missing: MissingFile[] = [];
+  for (const { id, version } of files) {
+    await check();
+    const found = await outsideSnapshot(() =>
+      openFileVersion(actor, id, version),
+    );
+    if (found.status !== "ok") {
+      missing.push({ id, version, reason: found.status });
+      continue;
     }
-    const text = JSON.stringify({ files: missing });
-    yield { name: "missing.json", data: Buffer.from(text) };
+    const { name, size } = found;
+    const content = closedWith(signal, found.content);
+    let read = 0;
+    yield {
+      name: `files/${id}/${nameInArchive(name)}`,
+      size,
+      stored: true,
+      content: (async function* () {
+        for await (const chunk of content) {
+          read += chunk.length;
+          yield chunk;
+        }
+      })(),
+    };
+    if (read !== size) missing.push({ id, version, reason: "incomplete" });
   }
-  return gathered(zip(entries()));
+  const text = JSON.stringify({ files: missing });
+  yield { name: "missing.json", data: Buffer.from(text) };
 }
 
 /** Also while nobody reads the content, or while a read of it hangs. */

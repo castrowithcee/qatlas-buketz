@@ -16,7 +16,12 @@ import {
   exportedLinksSql,
   type Link,
 } from "@/lib/links/read";
-import { isPrivateTaskSql, PRIVATE_PLACES } from "@/lib/places/private";
+import {
+  inScopeSql,
+  isTaskInScopeSql,
+  mayNameTaskSql,
+  type ExportScope,
+} from "@/lib/places/private";
 import { ATTACHMENT_TABLES } from "./attachments";
 import { COMMENT_COLUMNS, type Comment } from "./comments";
 import { HISTORY_COLUMNS, historyFrom, type HistoryEntry } from "./history";
@@ -76,7 +81,12 @@ type Relations = {
  * What only a project in a personal area has of a task is no part of the export. Another task there
  * counts like one that the actor does not see, where others are told of it as well.
  */
-type LeftOut = { privateParent: boolean; privateBlockers: number };
+type LeftOut = {
+  privateParent: boolean;
+  privateBlockers: number;
+  /** Projects of the task that the actor sees and the export of the own area is not about. */
+  otherProjects: number;
+};
 
 export type ExportedTask = Pick<Task, (typeof PLAIN_FIELDS)[number]> &
   Relations & {
@@ -118,7 +128,12 @@ async function selectFieldTypes(
   return new Map(rows.map(({ id, type }) => [id, type]));
 }
 
-async function selectRelations(client: PoolClient, taskIds: string[]) {
+async function selectRelations(
+  client: PoolClient,
+  taskIds: string[],
+  scope: ExportScope,
+) {
+  const mayName = (id: string) => mayNameTaskSql(scope, id);
   const { rows } = await client.query<
     Relations & LeftOut & { id: string; customFields: ExportedFieldValues }
   >(
@@ -127,24 +142,30 @@ async function selectRelations(client: PoolClient, taskIds: string[]) {
                       'id', tp.project_id, 'section', tp.section_id, 'position', tp.position::text)
                       ORDER BY tp.project_id), '[]'::json)
                FROM task_project tp WHERE tp.task_id = t.id
-                AND tp.project_id NOT IN (${PRIVATE_PLACES})) AS projects,
+                AND ${inScopeSql(scope, "tp.project_id")}) AS projects,
+            ${
+              scope === "own"
+                ? `(SELECT count(*)::integer FROM task_project tp
+                     WHERE tp.task_id = t.id AND NOT (${inScopeSql(scope, "tp.project_id")}))`
+                : "0"
+            } AS "otherProjects",
             (SELECT h.parent_id FROM task_parent h
-              WHERE h.task_id = t.id AND NOT (${isPrivateTaskSql("h.parent_id")})) AS parent,
+              WHERE h.task_id = t.id AND ${mayName("h.parent_id")}) AS parent,
             EXISTS (SELECT 1 FROM task_parent h
-                     WHERE h.task_id = t.id AND ${isPrivateTaskSql("h.parent_id")}) AS "privateParent",
+                     WHERE h.task_id = t.id AND NOT (${mayName("h.parent_id")})) AS "privateParent",
             (SELECT count(*)::integer FROM task_dependency d
-              WHERE d.task_id = t.id AND ${isPrivateTaskSql("d.blocker_id")}) AS "privateBlockers",
+              WHERE d.task_id = t.id AND NOT (${mayName("d.blocker_id")})) AS "privateBlockers",
             ARRAY(SELECT d.blocker_id FROM task_dependency d
-                   WHERE d.task_id = t.id AND NOT (${isPrivateTaskSql("d.blocker_id")}) ORDER BY d.blocker_id) AS "blockedBy",
+                   WHERE d.task_id = t.id AND ${mayName("d.blocker_id")} ORDER BY d.blocker_id) AS "blockedBy",
             ARRAY(SELECT d.task_id FROM task_dependency d
-                   WHERE d.blocker_id = t.id AND NOT (${isPrivateTaskSql("d.task_id")}) ORDER BY d.task_id) AS blocks,
+                   WHERE d.blocker_id = t.id AND ${mayName("d.task_id")} ORDER BY d.task_id) AS blocks,
             ARRAY(SELECT f.id FROM ${ATTACHMENT_TABLES}
-                   WHERE a.task_id = t.id AND a.project_id NOT IN (${PRIVATE_PLACES}) ORDER BY a.created_at, a.id) AS attachments,
+                   WHERE a.task_id = t.id AND ${inScopeSql(scope, "a.project_id")} ORDER BY a.created_at, a.id) AS attachments,
             (SELECT COALESCE(json_agg(json_build_object(
                       'direction', l.direction, 'origin', l.origin, 'kind', l.kind, 'id', l.id)
                       ORDER BY l.direction, l.origin, l.kind, l.id), '[]'::json)
-               FROM (${exportedLinksSql("'task'", "t.id")}) l) AS links,
-            ${exportedHiddenLinksSql("'task'", "t.id")} AS "hiddenLinks",
+               FROM (${exportedLinksSql("'task'", "t.id", scope)}) l) AS links,
+            ${exportedHiddenLinksSql("'task'", "t.id", scope)} AS "hiddenLinks",
             ${exportedFieldValuesSql("task_id", "t.id")} AS "customFields"
        FROM task t WHERE t.id = ANY ($1::uuid[])`,
     [taskIds],
@@ -154,12 +175,14 @@ async function selectRelations(client: PoolClient, taskIds: string[]) {
 
 /**
  * The tasks that the actor sees in projects of the team, by id. seesHistory: whether it may read the history
- * and the earlier versions of the task. An unknown workspace has none.
+ * and the earlier versions of the task. An unknown workspace has none. own: the tasks to which the
+ * projects in the own personal area give the right instead.
  */
 export function listTasksForExport(
   actor: Actor,
   workspaceId: string,
   input: { limit: number; after: string | null },
+  scope: ExportScope = "team",
 ): Promise<{
   items: { task: ExportedTask; seesHistory: boolean }[];
   next: string | null;
@@ -168,7 +191,7 @@ export function listTasksForExport(
     // One extra row tells whether another page follows.
     const { rows } = await client.query<{ id: string }>(
       `SELECT t.id FROM visible_task t
-        WHERE t.workspace_id = $1 AND NOT (${isPrivateTaskSql("t.id")}) AND ($2::uuid IS NULL OR t.id > $2::uuid)
+        WHERE t.workspace_id = $1 AND ${isTaskInScopeSql(scope, "t.id")} AND ($2::uuid IS NULL OR t.id > $2::uuid)
         ORDER BY t.id
         LIMIT $3`,
       [workspaceId, input.after, input.limit + 1],
@@ -184,7 +207,7 @@ export function listTasksForExport(
         ])) as Pick<Task, (typeof PLAIN_FIELDS | typeof ACTOR_FIELDS)[number]>[]
       ).map((task) => [task.id, task]),
     );
-    const relations = await selectRelations(client, ids);
+    const relations = await selectRelations(client, ids, scope);
     const visibleFields = await selectFieldTypes(
       client,
       [...relations.values()].flatMap(({ customFields }) =>
@@ -206,7 +229,8 @@ export function listTasksForExport(
       // Never leaves one out without a word.
       if (!task || !related) throw new Error("A listed task cannot be read");
       const { assignee, createdBy, createdByToken, ...plain } = task;
-      const { privateParent, privateBlockers, ...shown } = related;
+      const { privateParent, privateBlockers, otherProjects, ...shown } =
+        related;
       const values = Object.entries(related.customFields);
       const visible = values.filter(([field]) => visibleFields.has(field));
       const seesHistory = task.createdAt !== null;
@@ -214,6 +238,7 @@ export function listTasksForExport(
         task: {
           ...plain,
           ...shown,
+          hiddenProjects: plain.hiddenProjects + otherProjects,
           hiddenParent: plain.hiddenParent || privateParent,
           hiddenDependencies: {
             ...plain.hiddenDependencies,
@@ -231,6 +256,38 @@ export function listTasksForExport(
     return {
       items,
       next: rows.length > input.limit ? ids.at(-1)! : null,
+    };
+  });
+}
+
+/** A task of the team that own projects only show: where it stands there, and nothing of the task. */
+export type TaskReference = Pick<ExportedTask, "id" | "projects">;
+
+/** By id. One that the actor no longer sees through the team is left out. */
+export function listTaskReferencesForExport(
+  actor: Actor,
+  workspaceId: string,
+  input: { limit: number; after: string | null },
+): Promise<{ items: TaskReference[]; next: string | null }> {
+  return withActingAccount(actor, async (client) => {
+    // One extra row tells whether another page follows.
+    const { rows } = await client.query<TaskReference>(
+      `SELECT tp.task_id AS id,
+              json_agg(json_build_object(
+                'id', tp.project_id, 'section', tp.section_id, 'position', tp.position::text)
+                ORDER BY tp.project_id) AS projects
+         FROM task_project tp JOIN task t ON t.id = tp.task_id
+        WHERE tp.workspace_id = $1 AND NOT tp.grants AND ${inScopeSql("own", "tp.project_id")}
+          AND ($2::uuid IS NULL OR tp.task_id > $2::uuid)
+        GROUP BY tp.task_id
+        ORDER BY tp.task_id
+        LIMIT $3`,
+      [workspaceId, input.after, input.limit + 1],
+    );
+    const items = rows.slice(0, input.limit);
+    return {
+      items,
+      next: rows.length > input.limit ? items.at(-1)!.id : null,
     };
   });
 }
@@ -306,10 +363,15 @@ const namesPeople = (
 ) =>
   field === "assignee" || visibleFields.get(customFieldOf(field)) === "person";
 
-/** Without the entries that belong to a project in a personal area. */
-const EXPORTED_HISTORY = `${historyFrom((id) => `NOT (${isPrivateTaskSql(id)})`)}
+/** Without the entries that belong to a project in a personal area, unless the export is about that. */
+const exportedHistory = (scope: ExportScope) => {
+  const entries = historyFrom((id) => mayNameTaskSql(scope, id));
+  return scope === "own"
+    ? entries
+    : `${entries}
   CROSS JOIN LATERAL (
-    SELECT 1 WHERE h.project_id IS NULL OR h.project_id NOT IN (${PRIVATE_PLACES})) own`;
+    SELECT 1 WHERE h.project_id IS NULL OR ${inScopeSql(scope, "h.project_id")}) own`;
+};
 
 /**
  * The history of these tasks, each in the order it happened. Those whose history the actor may not
@@ -319,6 +381,7 @@ export function listHistoryForExport(
   actor: Actor,
   taskIds: string[],
   input: EntryInput,
+  scope: ExportScope = "team",
 ): Promise<EntryPage<HistoryEntry>> {
   return withActingAccount(actor, async (client) => {
     const { rows, next } = await selectEntries<HistoryEntry>(
@@ -327,7 +390,7 @@ export function listHistoryForExport(
       input,
       {
         columns: HISTORY_COLUMNS,
-        from: EXPORTED_HISTORY,
+        from: exportedHistory(scope),
         ownerId: "h.task_id",
         key: [["h.seq", "bigint"]],
       },
