@@ -19,6 +19,7 @@ test("finds and opens a task with Strg+K alone", async ({ page, member }) => {
   const entry = page
     .getByRole("group", { name: "Seitenleiste" })
     .getByRole("link", { name: /^Suchen/ });
+  // Before the effects of the page, so the first key may come early; it counts all the same.
   await hydrated(entry);
 
   const dialog = page.getByRole("dialog", { name: "Suchen", exact: true });
