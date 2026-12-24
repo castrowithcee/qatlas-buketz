@@ -365,7 +365,7 @@ export function useRestore(
     sending.current = false;
     setBusy(undefined);
     if (answer.status === "restored") {
-      const place = target ?? hit.place;
+      const place = target ?? hit.place!;
       const { id: workspaceId } = hit.workspace;
       let href = taskPath(workspaceId, place.id, hit.id);
       if (hit.kind !== "task" && place.kind !== "base") {

@@ -33,6 +33,7 @@ const choices: SearchChoices = {
       color: null,
     },
   ],
+  shared: false,
   people: [
     { id: "a", name: "Anna" },
     { id: "b", name: "Bert" },
@@ -125,6 +126,25 @@ describe("the filter of a search", () => {
       titleOnly: true,
     });
   });
+});
+
+it("offers what is shared with the account as one of the places", () => {
+  const all = searchGroups({ ...choices, shared: true });
+  const filter = (query: string) =>
+    searchFilter(readSearch(new URLSearchParams(query), all), "2026-03-01");
+  expect(all.find(({ id }) => id === "ort")!.options[0]).toEqual({
+    id: "geteilt",
+    name: "Mit mir geteilt",
+  });
+  expect(filter("ort=geteilt")).toMatchObject({ place: [], shared: true });
+  expect(filter("ort=geteilt&ort=p")).toMatchObject({
+    place: ["p"],
+    shared: true,
+  });
+  expect(filter("ort=p")).toMatchObject({ place: ["p"], shared: false });
+  expect(filter("").shared).toBeUndefined();
+  // Without anything shared the value is none.
+  expect(read("ort=geteilt").filters).toEqual({});
 });
 
 it("every kind of object has exactly one tab", () => {

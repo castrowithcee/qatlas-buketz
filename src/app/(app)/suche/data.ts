@@ -24,9 +24,11 @@ export async function loadHits(
   /** The page of the trash, where the state is not to be chosen. */
   trash = false,
 ) {
-  const groups = searchGroups(await searchChoices(actor)).filter(
-    ({ id }) => !trash || id !== STATE,
-  );
+  const choices = await searchChoices(actor);
+  // Nobody finds a page in the trash through a share.
+  const groups = searchGroups(
+    trash ? { ...choices, shared: false } : choices,
+  ).filter(({ id }) => !trash || id !== STATE);
   const state = readSearch(query, groups, trash);
   const today = utcDay(Date.now());
   const { items, next, counts, notes } = await search(actor, {

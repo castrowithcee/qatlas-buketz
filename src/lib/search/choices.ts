@@ -18,6 +18,8 @@ export type SearchChoices = {
     /** Of a project. */
     color: Color | null;
   }[];
+  /** Whether pages are shared with the actor that it finds in none of them. */
+  shared: boolean;
   /** Who has access to one of these places, by name. */
   people: { id: string; name: string }[];
 };
@@ -55,9 +57,13 @@ export function getSearchChoices(actor: Actor): Promise<SearchChoices> {
            WHERE wm.workspace_id IN (SELECT p.workspace_id FROM place p WHERE p.kind <> 'personal'))
         ORDER BY lower(u.name), u.id`,
     );
+    const shared = await client.query<{ any: boolean }>(
+      `SELECT EXISTS (SELECT app.pages_shared_with_me()) AS "any"`,
+    );
     return {
       workspaces: workspaces.rows,
       places: places.rows,
+      shared: shared.rows[0]!.any,
       people: people.rows,
     };
   });
