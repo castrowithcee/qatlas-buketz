@@ -1,22 +1,26 @@
 import type { Metadata } from "next";
-import { PlacePageVersions } from "@/app/_ui/page-versions";
+import type { Query } from "@/app/_ui/history/items";
+import { PlacePageHistory } from "@/app/_ui/page-history";
 import { requireTeamspace } from "../../../teamspace";
 
-export const metadata: Metadata = { title: "Versionen – Buketz" };
+export const metadata: Metadata = { title: "Verlauf – Buketz" };
 
-export default async function PageVersionsInTeamspacePage({
+export default async function PageHistoryInTeamspacePage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string; teamspaceId: string; pageId: string }>;
+  searchParams: Promise<Query>;
 }) {
   const { id, teamspaceId, pageId } = await params;
   const { actor, teamspace } = await requireTeamspace(id, teamspaceId);
   return (
-    <PlacePageVersions
+    <PlacePageHistory
       actor={actor}
       workspaceId={id}
-      place={{ kind: "teamspace", id: teamspace.id, name: teamspace.name }}
+      place={{ kind: "teamspace", id: teamspace.id }}
       pageId={pageId}
+      query={await searchParams}
     />
   );
 }

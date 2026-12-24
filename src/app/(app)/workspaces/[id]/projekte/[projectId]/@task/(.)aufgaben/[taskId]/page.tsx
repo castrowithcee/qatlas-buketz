@@ -1,6 +1,12 @@
 import type { Metadata } from "next";
 import { fileAction } from "@/app/_ui/files/actions";
 import { pageAction } from "@/app/_ui/page-actions";
+import {
+  olderPageHistoryAction,
+  olderPageVersionsAction,
+  restoreVersionAction,
+  saveVersionAction,
+} from "@/app/_ui/page-version-actions";
 import { archiveProjectAction, renameProjectAction } from "../../../../actions";
 import {
   quickAddAction,
@@ -41,12 +47,16 @@ void [
   linkTasksAction,
   moveDeadlineAction,
   moveToProjectAction,
+  olderPageHistoryAction,
+  olderPageVersionsAction,
   previewDeletionAction,
   quickAddAction,
   rescheduleAction,
   restoreTaskAction,
+  restoreVersionAction,
   savedViewAction,
   saveValueAction,
+  saveVersionAction,
   setStatusAction,
   changeLinkAction,
   searchTargetsAction,
