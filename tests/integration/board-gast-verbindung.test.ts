@@ -562,6 +562,8 @@ describe("a guest on the connection", () => {
         add: [{ type: "rectangle", link: href }],
       }),
     );
+    // Only who sees the target makes the reference. Whoever moves the element later leaves it.
+    await followed(board);
     const guest = await drawing(board, link, cookie);
     const [id] = guest.ids();
     guest.edit({ id: id!, set: { x: 7 } });
@@ -583,11 +585,14 @@ describe("a guest on the connection", () => {
   it("draws in the same tab after an interruption, and in the new document of the board", async () => {
     const { board, link, cookie } = await visited();
     const guest = await drawing(board, link, cookie);
-    guest.edit(...Array.from({ length: 500 }, (_, n) => shape(`p${n}`)));
+    guest.edit(
+      ...Array.from({ length: 500 }, (_, n) =>
+        shape(`p${n}`, n ? {} : { text: "Entwurf" }),
+      ),
+    );
     await ready(guest);
     guest.socket.disconnect();
     await until("it is away", () => guest.closed.length === 1);
-    guest.edit({ id: "p0", set: { text: "Überholt" } });
     guest.edit({ id: "p0", set: { text: "Neu" } });
     void guest.socket.connect();
     await until("it is back and saved", guest.isSaved);
@@ -606,6 +611,7 @@ describe("a guest on the connection", () => {
     const other = await drawing(board, second, await enter(second));
     expect(other.ids()).toHaveLength(500);
     expect(other.get("p0")).toMatchObject({ text: "Neu" });
+    expect(other.received()).not.toContain("Entwurf");
     expect(other.get("p1")).toMatchObject({ x: 3 });
   });
 
