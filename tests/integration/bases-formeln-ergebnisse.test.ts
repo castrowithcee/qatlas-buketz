@@ -1123,6 +1123,7 @@ it("is part of what the API tells", async () => {
   });
   expect(list.body).not.toHaveProperty("pendingEntries");
   expect(await get("")).toMatchObject({ body: { pendingEntries: 0 } });
+  await idle(goods);
   admin(
     `UPDATE app.base_entry SET formula_revision = 0 WHERE table_id = '${goods.table}';`,
   );
