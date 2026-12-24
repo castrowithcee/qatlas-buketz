@@ -63,6 +63,18 @@ export function PlaceExport({ place }: { place: PagePlace }) {
             {isProject ? "Dokumentation" : "Seiten"} als Markdown (ZIP)
           </a>
         </li>
+        {!isProject && (
+          <li className={row}>
+            <Kind
+              name="Seitenarchiv"
+              holds="Alle Seiten mit ihren Dateien, verlustfrei wieder importierbar"
+            />
+            <a href={`${base}/archive`} download className={buttonClass()}>
+              <Icon name="download" />
+              Seiten als Archiv (ZIP)
+            </a>
+          </li>
+        )}
       </ul>
     </section>
   );

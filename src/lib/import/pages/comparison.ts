@@ -88,6 +88,8 @@ export type ComparedItem = {
   openLinkCount: number;
   /** Those of the open ones that lead to an issue. */
   issueLinkCount: number;
+  /** Those of the open ones that were hidden from whoever exported the page. */
+  hiddenLinkCount: number;
   /** All links of the page in the source, and those that lead to their target in Buketz. */
   links: { source: number; buketz: number };
   hasError: boolean;
@@ -270,7 +272,10 @@ async function comparePart(
                   ? "id" in above
                     ? above.id
                     : undefined
-                  : context.parentId,
+                  : // An archive may hold a part of a tree, and does not say where its top belongs.
+                    place.format === "buketz-page"
+                    ? now.parentId
+                    : context.parentId,
                 hasNewLinks: hasNewLinks(
                   links?.targets ?? [],
                   written.links,
@@ -304,6 +309,7 @@ async function comparePart(
       openLinks: open?.items ?? [],
       openLinkCount: open?.count ?? 0,
       issueLinkCount: count((key) => isIssue(key) && !("id" in resolve(key))),
+      hiddenLinkCount: links?.hidden ?? 0,
       links: {
         source: (links?.openCount ?? 0) + count(() => true),
         buketz: now

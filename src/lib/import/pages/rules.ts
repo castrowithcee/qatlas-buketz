@@ -18,6 +18,10 @@ export const PAGE_IMPORT_ERRORS = [
   "archive_damaged",
   "archive_too_large",
   "archive_unreadable",
+  /** Those of an archive of pages (src/lib/export/page-format.ts). */
+  "archive_newer",
+  "archive_invalid",
+  "archive_entries",
   "unsafe_path",
   "too_many_entries",
   "no_markdown",
@@ -28,6 +32,10 @@ export const PAGE_IMPORT_ERRORS = [
   "internal",
 ] as const;
 export type PageImportError = (typeof PAGE_IMPORT_ERRORS)[number];
+
+/** What an import holds, told by its content. */
+export const PAGE_IMPORT_FORMATS = ["markdown", "buketz-page"] as const;
+export type PageImportFormat = (typeof PAGE_IMPORT_FORMATS)[number];
 
 /** original: a Markdown file that also becomes a file as it is. */
 export const PAGE_IMPORT_KINDS = ["page", "file", "original"] as const;
@@ -87,5 +95,10 @@ export const MAX_IMPORT_ITEMS = 10_000;
 export const SOURCE_MAX_LENGTH = 200;
 /** Of a type as the source names it. A longer one counts as none. */
 export const TYPE_MAX_LENGTH = 200;
+export const isTypeName = (type: string): boolean =>
+  type !== "" &&
+  type.length <= TYPE_MAX_LENGTH &&
+  type.isWellFormed() &&
+  !/\p{Cc}/u.test(type);
 /** Links without a target and notes that are kept per page, and duplicates per import. */
 export const MAX_KEPT_FINDINGS = 100;

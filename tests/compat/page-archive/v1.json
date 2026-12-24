@@ -1,0 +1,131 @@
+{
+  "format": "buketz-page",
+  "formatVersion": 1,
+  "exportedAt": "2026-01-01T00:00:00.000Z",
+  "source": {
+    "kind": "tree",
+    "title": "Handbuch"
+  },
+  "pages": [
+    {
+      "id": "page-1",
+      "origin": "00000000-0000-4000-8000-000000000001",
+      "parent": null,
+      "title": "Handbuch",
+      "type": "Notiz",
+      "content": "pages/page-1/content.json",
+      "markdown": "pages/page-1/page.md",
+      "html": "pages/page-1/page.html"
+    },
+    {
+      "id": "page-2",
+      "origin": "00000000-0000-4000-8000-000000000002",
+      "parent": "page-1",
+      "title": "Neueres Format",
+      "type": "Notiz",
+      "content": "pages/page-2/content.json",
+      "markdown": null,
+      "html": "pages/page-2/page.html"
+    },
+    {
+      "id": "page-3",
+      "origin": "00000000-0000-4000-8000-000000000003",
+      "parent": "page-2",
+      "title": "Ohne lesbaren Inhalt",
+      "type": "Notiz",
+      "content": null,
+      "markdown": null,
+      "html": null
+    }
+  ],
+  "files": [
+    {
+      "id": "file-1",
+      "origin": "00000000-0000-4000-8000-000000000011",
+      "name": "Plan.png",
+      "contentType": "image/png",
+      "size": 4,
+      "sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      "path": "files/file-1/Plan.png",
+      "missing": null
+    },
+    {
+      "id": "file-2",
+      "origin": "00000000-0000-4000-8000-000000000012",
+      "name": "Fehlt 1.png",
+      "contentType": "image/png",
+      "size": 4,
+      "sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      "path": null,
+      "missing": "pending"
+    },
+    {
+      "id": "file-3",
+      "origin": "00000000-0000-4000-8000-000000000013",
+      "name": "Fehlt 2.png",
+      "contentType": "image/png",
+      "size": 4,
+      "sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      "path": null,
+      "missing": "blocked"
+    },
+    {
+      "id": "file-4",
+      "origin": "00000000-0000-4000-8000-000000000014",
+      "name": "Fehlt 3.png",
+      "contentType": "image/png",
+      "size": 4,
+      "sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      "path": null,
+      "missing": "replaced"
+    },
+    {
+      "id": "file-5",
+      "origin": "00000000-0000-4000-8000-000000000015",
+      "name": "Fehlt 4.png",
+      "contentType": "image/png",
+      "size": 4,
+      "sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      "path": null,
+      "missing": "unavailable"
+    }
+  ],
+  "outside": [
+    {
+      "id": "outside-1",
+      "kind": "page",
+      "title": "Beispiel 1"
+    },
+    {
+      "id": "outside-2",
+      "kind": "task",
+      "title": "Beispiel 2"
+    },
+    {
+      "id": "outside-3",
+      "kind": "project",
+      "title": "Beispiel 3"
+    },
+    {
+      "id": "outside-4",
+      "kind": "teamspace",
+      "title": "Beispiel 4"
+    },
+    {
+      "id": "outside-5",
+      "kind": "file",
+      "title": "Beispiel 5"
+    },
+    {
+      "id": "outside-6",
+      "kind": "base",
+      "title": null
+    },
+    {
+      "id": "outside-7",
+      "kind": "account",
+      "title": "Beispiel 7"
+    }
+  ],
+  "hiddenReferences": 2
+}

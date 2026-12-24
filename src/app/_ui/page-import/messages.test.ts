@@ -40,4 +40,16 @@ describe("the texts of the import", () => {
       linkText({ line: 1, text: "[[a]]", kind: "page", reason: "ambiguous" }),
     ).toBe("Zeile 1, Seite „[[a]]“: Es gibt mehrere mögliche Ziele.");
   });
+
+  it("counts blocks in an archive of pages and leaves out an empty title", () => {
+    expect(
+      linkText(
+        { line: 2, text: "", kind: "page", reason: "outside" },
+        "Baustein",
+      ),
+    ).toMatch(/^Baustein 2, Seite: /);
+    expect(noteText({ code: "new_code", line: 4 }, "Baustein")).toContain(
+      "Baustein 4",
+    );
+  });
 });

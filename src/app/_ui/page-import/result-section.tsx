@@ -291,6 +291,8 @@ async function Entries({
   });
   if (page.status !== "ok") return null;
   const items = page.items as PageExecutionItem[];
+  const isArchive = job.format === "buketz-page";
+  const unit = isArchive ? "Baustein" : "Zeile";
   const href = (id: string, next?: number) => {
     const params = new URLSearchParams(id === "alle" ? {} : { filter: id });
     if (next !== undefined) params.set("nach", String(next));
@@ -332,16 +334,17 @@ async function Entries({
               {item.kind === "page" ? "Seite" : "Datei"},{" "}
               {item.result ? RESULT_LABELS[item.result] : "Kommt noch"}
             </span>
-            <span className="text-muted">{item.path}</span>
+            {!isArchive && <span className="text-muted">{item.path}</span>}
             {item.problems.map((problem, n) => (
               <span key={n}>{problemText(problem)}</span>
             ))}
-            {item.error && <span>{contentErrorText(item.error)}</span>}
+            {item.error && <span>{contentErrorText(item.error, unit)}</span>}
             <Findings
               notes={item.notes}
               noteCount={item.noteCount}
               links={item.openLinks ?? []}
               linkCount={item.openLinkCount ?? 0}
+              unit={unit}
             />
           </li>
         ))}

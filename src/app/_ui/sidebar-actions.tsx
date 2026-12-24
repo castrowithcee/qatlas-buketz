@@ -175,6 +175,7 @@ export function placeItems(
   workspaceId: string,
   place: { id: string; archived: boolean },
   canManage: boolean,
+  canImport: boolean,
 ): MenuItem[] {
   const path = (page?: string) =>
     placeSettingsPath(workspaceId, { kind, id: place.id }, page);
@@ -209,6 +210,15 @@ export function placeItems(
             label: "Exportieren",
             icon: "download" as const,
           },
+          ...(canImport
+            ? [
+                {
+                  id: path("/seiten-import"),
+                  label: "Seiten importieren",
+                  icon: "upload" as const,
+                },
+              ]
+            : []),
         ]),
     COPY,
     ...(canManage && !place.archived ? [ARCHIVE] : []),
@@ -347,6 +357,7 @@ export function useRowActions(
           workspace!.id,
           { id: place.id, archived },
           place.canManage,
+          place.canEdit,
         )}
         onSelect={(id) => {
           if (id === "rename") {

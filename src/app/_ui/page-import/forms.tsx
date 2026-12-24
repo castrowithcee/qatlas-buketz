@@ -192,6 +192,7 @@ export function MappingForm({
   defaultType,
   parent,
   keepOriginals,
+  isArchive,
   ...job
 }: JobRef & {
   types: TypeRow[];
@@ -199,6 +200,8 @@ export function MappingForm({
   defaultType: string | null;
   parent: { id: string; title: string } | null;
   keepOriginals: boolean;
+  /** An archive of pages holds no Markdown files to keep. */
+  isArchive: boolean;
 }) {
   const { action, pending, onSubmit, state } = useSent(mappingAction);
   const active = (id: string | null) =>
@@ -243,9 +246,12 @@ export function MappingForm({
         options={pageTypes}
       />
       <ParentPicker place={job.place} parent={parent} />
-      <Check name="keepOriginals" defaultChecked={keepOriginals}>
-        Die unveränderten Markdown-Dateien zusätzlich in der Dateiablage ablegen
-      </Check>
+      {!isArchive && (
+        <Check name="keepOriginals" defaultChecked={keepOriginals}>
+          Die unveränderten Markdown-Dateien zusätzlich in der Dateiablage
+          ablegen
+        </Check>
+      )}
       <Answer state={state} path={job.path} />
       <div className="flex flex-wrap gap-2">
         <Button
