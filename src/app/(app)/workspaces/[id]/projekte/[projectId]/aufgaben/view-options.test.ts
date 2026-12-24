@@ -3,7 +3,6 @@ import { activeFilters, toSearchParams } from "@/app/_ui/display-options";
 import {
   columnChoices,
   defaultColumns,
-  sortOfColumn,
   DEFAULT_VIEW,
   filterGroups,
   groupChoices,
@@ -35,7 +34,14 @@ const field = (
   type: ViewSource["fields"][number]["type"],
   options: ViewSource["fields"][number]["options"] = [],
   archived = false,
-) => ({ fieldId: id(n), name: type, type, archived, options });
+) => ({
+  fieldId: id(n),
+  name: type,
+  description: "",
+  type,
+  archived,
+  options,
+});
 
 const source: ViewSource = {
   me: ME,
@@ -292,10 +298,23 @@ describe("columns of the table", () => {
     );
   });
 
-  it("sorts only what the display options can sort by", () => {
-    expect(sortOfColumn(source, "prioritaet")).toBe("prioritaet");
-    expect(sortOfColumn(source, f(56))).toBe(f(56));
-    expect(sortOfColumn(source, "status")).toBeNull();
+  it("reads and writes widths, and ignores what is no width of a column", () => {
+    const query = `?breite=${f(51)}:120&breite=titel:400`;
+    const { widths } = read(query.slice(1));
+    expect(widths).toEqual({ [f(51)]: 120, titel: 400 });
+    expect(viewQuery(read(query.slice(1)))).toBe(query.replaceAll(":", "%3A"));
+    for (const wrong of [
+      "status",
+      "status:",
+      "status:1",
+      "status:99999",
+      "status:90.5",
+      "x:120",
+      ":120",
+    ]) {
+      expect(read(`breite=${wrong}`), wrong).toEqual(read(""));
+      expect(read(`breite=${wrong}`), wrong).not.toHaveProperty("widths");
+    }
   });
 });
 

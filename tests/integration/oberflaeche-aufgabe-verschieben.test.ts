@@ -181,15 +181,15 @@ function expectStatus<Status extends ProjectMoveAnswer["status"]>(
 describe("moving a task from a view to another project", () => {
   it("is offered to whoever may edit, in every presentation", async () => {
     const task = addTask(`Angebot ${run}`);
-    for (const [query, menu] of [
-      ["", "Aktionen für"],
-      ["?gruppe=status", "Aktionen für"],
-      ["?darstellung=kanban", "Verschieben:"],
-      ["?darstellung=tabelle", "Verschieben:"],
-    ] as const) {
+    for (const query of [
+      "",
+      "?gruppe=status",
+      "?darstellung=kanban",
+      "?darstellung=tabelle",
+    ]) {
       const html = await page(pathOf("a") + query);
       expect(html, query).toContain(`data-drag-item="${task}"`);
-      expect(html, query).toContain(`${menu} Angebot ${run}`);
+      expect(html, query).toContain(`Aktionen für Angebot ${run}`);
       const seen = await page(pathOf("a") + query, "reader");
       expect(seen, query).toContain(`Angebot ${run}`);
       expect(seen, query).not.toContain("data-drag-item");

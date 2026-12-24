@@ -5,14 +5,19 @@ import {
   type FieldType,
   type FieldValue,
 } from "@/lib/fields/value";
-import type { Presentation } from "@/lib/views/rules";
+import { COLUMN_WIDTH, type Presentation } from "@/lib/views/rules";
 
 /**
  * How filter, sorting, grouping and columns of a list stand in the address. What there is to choose
  * from and what it means belongs to the view-options.ts beside each page.
  */
 
-export type Choice = { id: string; name: string };
+export type Choice = {
+  id: string;
+  name: string;
+  /** What a column of a table explains itself with. */
+  description?: string;
+};
 
 /** Everything as it is written in the address. */
 export type DisplayOptions = {
@@ -25,6 +30,8 @@ export type DisplayOptions = {
   filters: FilterValue;
   /** Columns of the table beside the name, in their order; null for the default. */
   fields: string[] | null;
+  /** Set widths of the columns, in CSS pixels at the default text size. */
+  widths?: Record<string, number>;
   /** Without it the address leaves the presentation to the open saved view. */
   presentation?: Presentation;
   /** The open saved view; it travels with the display, which may differ from it. */
@@ -40,6 +47,8 @@ export type DisplayChoices = {
   sorts: Choice[];
   /** What the menu does not name as a chosen sorting. */
   defaultSort: string;
+  /** The first column of the table, which is always there. */
+  nameColumn: Choice;
   /** What the table can show beside the name. */
   columns: Choice[];
   defaultColumns: string[];
@@ -49,12 +58,13 @@ export type DisplayChoices = {
 
 export type DisplayField = Pick<
   ProjectFieldWithOptions,
-  "fieldId" | "name" | "type" | "archived" | "options"
+  "fieldId" | "name" | "description" | "type" | "archived" | "options"
 >;
 
 type CatalogLike = { id: string; name: string; active: boolean };
 
 const FIELD_PREFIX = "feld.";
+export const NO_GROUP = "keine";
 export const NO_VALUE = "ohne";
 export const NOBODY = "niemand";
 export const ME = "ich";
@@ -68,6 +78,7 @@ const PRESENTATION_VALUES: Record<Presentation, string> = {
 };
 const OPTION_KEYS = [
   "felder",
+  "breite",
   "gruppe",
   "spalten",
   "sortierung",
@@ -105,7 +116,11 @@ export const namedEntries = (entries: CatalogLike[]): Choice[] =>
   }));
 
 export const fieldChoices = (fields: DisplayField[]): Choice[] =>
-  fields.map((field) => ({ id: fieldKey(field), name: fieldName(field) }));
+  fields.map((field) => ({
+    id: fieldKey(field),
+    name: fieldName(field),
+    ...(field.description && { description: field.description }),
+  }));
 
 export const groupableFields = (fields: DisplayField[]) =>
   fields.filter(({ type }) => GROUPABLE.includes(type));
@@ -137,6 +152,12 @@ export const chosenColumns = (
   ids: string[],
 ): string[] | null => (ids.join() === defaultColumns.join() ? null : ids);
 
+/** The ids of the columns the table shows beside the name. */
+export const shownColumns = (
+  { defaultColumns }: Pick<DisplayChoices, "defaultColumns">,
+  { fields }: Pick<DisplayOptions, "fields">,
+): string[] => fields ?? defaultColumns;
+
 /** An empty "felder=" is the name alone; only invalid ids are as good as none. */
 function readColumns(
   params: URLSearchParams,
@@ -147,6 +168,28 @@ function readColumns(
   const ids = [...new Set(raw.filter((id) => known.includes(id)))];
   if (ids.length === 0 && !(raw.length === 1 && raw[0] === "")) return null;
   return chosenColumns(choices, ids);
+}
+
+export const clampColumn = (width: number) =>
+  Math.round(Math.min(COLUMN_WIDTH.max, Math.max(COLUMN_WIDTH.min, width)));
+
+/** Each as "<column>:<width>". */
+function readWidths(
+  params: URLSearchParams,
+  { columns, nameColumn }: DisplayChoices,
+): Record<string, number> | undefined {
+  const widths: Record<string, number> = {};
+  for (const raw of params.getAll("breite")) {
+    const [, id, text] = /^(.+):(\d+)$/.exec(raw) ?? [];
+    const width = Number(text);
+    if (
+      [nameColumn, ...columns].some((column) => column.id === id) &&
+      width === clampColumn(width)
+    ) {
+      widths[id!] = width;
+    }
+  }
+  return Object.keys(widths).length > 0 ? widths : undefined;
 }
 
 /** The value as it is written in the address; null when it cannot be chosen. */
@@ -202,6 +245,7 @@ export function readDisplay(
     }
   }
   const view = params.get(VIEW_PARAM)?.toLowerCase();
+  const widths = readWidths(params, choices);
   const presentation = choices.presentations.find(
     (one) => PRESENTATION_VALUES[one] === params.get(PRESENTATION_PARAM),
   );
@@ -214,6 +258,7 @@ export function readDisplay(
     columns: chosen("spalten", choices.lanes, defaults.columns),
     filters,
     fields: readColumns(params, choices),
+    ...(widths && { widths }),
   };
 }
 
@@ -258,6 +303,9 @@ export function displayQuery(
     for (const id of options.fields.length > 0 ? options.fields : [""]) {
       query.append("felder", id);
     }
+  }
+  for (const [id, width] of Object.entries(options.widths ?? {}).sort()) {
+    query.append("breite", `${id}:${width}`);
   }
   const fields = Object.keys(options.filters)
     .filter((key) => key.startsWith(FIELD_PREFIX))

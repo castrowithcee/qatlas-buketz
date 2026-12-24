@@ -19,9 +19,17 @@ import {
 import { DragHandle, dropZone } from "@/app/_ui/drag";
 import { offerUndo, UndoHost } from "@/app/_ui/undo";
 import type { TaskPlace } from "./place";
-import { TaskDragArea, TaskMoveMenu } from "./project-move";
+import { TaskDragArea, useProjectMove } from "./project-move";
 import type { ProjectMoveAnswer } from "./project-move-actions";
 import { ProjectMoves } from "./project-moves";
+
+/** Stands for the menu of a task. */
+function MoveButton({ entry }: { entry: string }) {
+  const move = useProjectMove();
+  return move?.canMove(entry) ? (
+    <button onClick={() => move.open(entry)}>Verschieben</button>
+  ) : null;
+}
 
 const router = vi.hoisted(() => ({
   refresh: vi.fn(),
@@ -99,10 +107,10 @@ function view(
       >
         <TaskDragArea className="">
           <ul>
-            {shown.map(({ id, title }) => (
+            {shown.map(({ id }) => (
               <li key={id} data-drag-item={entry(id)}>
                 <DragHandle />
-                <TaskMoveMenu entry={entry(id)} title={title} />
+                <MoveButton entry={entry(id)} />
               </li>
             ))}
           </ul>
@@ -354,17 +362,11 @@ describe("a task dragged to a project", () => {
 });
 
 describe("the menu of a task", () => {
-  const menu = () => screen.queryByRole("button", { name: /^Verschieben:/ });
+  const menu = () => screen.queryByRole("button", { name: "Verschieben" });
 
   it("moves to a chosen project", async () => {
     render(view({ t: ["a"] }, "a"));
     fireEvent.click(menu()!);
-    fireEvent.click(
-      screen.getByRole("menuitem", {
-        name: "In ein anderes Projekt verschieben",
-        hidden: true,
-      }),
-    );
     const to = screen.getByLabelText<HTMLSelectElement>("Neues Projekt");
     expect([...to.options].map(({ text }) => text)).toEqual([
       "Projekt wählen",

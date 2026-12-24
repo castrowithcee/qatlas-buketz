@@ -221,6 +221,77 @@ describe("DragArea", () => {
   });
 });
 
+describe("DragArea with cards", () => {
+  function cards() {
+    const onDrop = vi.fn();
+    const clicked = vi.fn();
+    render(
+      <DragArea onDrop={onDrop}>
+        {["one", "two"].map((id) => (
+          <ul key={id} data-drag-list={id} data-drag-whole>
+            {id === "one" && (
+              <li data-drag-item="a" data-drag-card>
+                <a href="#a" onClick={clicked}>
+                  a
+                </a>
+                <button type="button">menu</button>
+              </li>
+            )}
+            {id === "two" && <li data-drag-item="c">c</li>}
+          </ul>
+        ))}
+      </DragArea>,
+    );
+    layout();
+    return { onDrop, clicked, link: screen.getByText("a") };
+  }
+  const moveTo = (from: Element, clientY: number) => {
+    fireEvent.pointerDown(from, { ...pointer, clientY: 10 });
+    fireEvent.pointerMove(window, { ...pointer, clientY });
+    fireEvent.pointerUp(window, { ...pointer, clientY });
+  };
+
+  it("drags a card from anywhere, without the click of its release", () => {
+    vi.useFakeTimers();
+    const { onDrop, clicked, link } = cards();
+    moveTo(link, 60);
+    expect(onDrop).toHaveBeenCalledExactlyOnceWith({
+      item: "a",
+      list: "two",
+      after: null,
+    });
+    fireEvent.click(link);
+    expect(clicked).not.toHaveBeenCalled();
+    vi.runAllTimers();
+    fireEvent.click(link);
+    expect(clicked).toHaveBeenCalledOnce();
+  });
+
+  it("leaves a press without travel a click, and buttons alone", () => {
+    const { onDrop, clicked, link } = cards();
+    moveTo(link, 11);
+    fireEvent.click(link);
+    expect(clicked).toHaveBeenCalledOnce();
+    moveTo(screen.getByRole("button"), 60);
+    expect(onDrop).not.toHaveBeenCalled();
+  });
+
+  it("keeps the browser from dragging the link", () => {
+    const { link } = cards();
+    expect(fireEvent.dragStart(link)).toBe(false);
+    expect(fireEvent.dragStart(screen.getByText("c"))).toBe(true);
+  });
+
+  it("lets a finger scroll over a card", () => {
+    const { onDrop, link } = cards();
+    const finger = { ...pointer, pointerType: "touch", isPrimary: true };
+    fireEvent.pointerDown(link, { ...finger, clientY: 10 });
+    fireEvent.pointerMove(window, { ...finger, clientY: 60 });
+    fireEvent.pointerUp(window, { ...finger, clientY: 60 });
+    expect(onDrop).not.toHaveBeenCalled();
+  });
+});
+
 describe("DragArea beyond itself", () => {
   /** What lies below the pointer is named by the test, each box is 40 pixels high. */
   function setup(label = (drop: Drop): string | null => `nach ${drop.list}`) {

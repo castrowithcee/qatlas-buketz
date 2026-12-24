@@ -265,6 +265,7 @@ function BoundField({
                 field={{
                   id: field.fieldId,
                   name: field.name,
+                  description: field.description,
                   archived: field.archived,
                   version: field.definitionVersion,
                 }}

@@ -22,6 +22,7 @@ const source: ViewSource = {
     {
       fieldId: FIELD,
       name: "F",
+      description: "",
       type: "single_select",
       archived: true,
       options: [{ id: OPTION, name: "O", color: "red", active: true }] as never,
@@ -35,6 +36,7 @@ describe("saved view options", () => {
       group: `feld.${FIELD}`,
       filters: { zustaendig: ["ich"], [`feld.${FIELD}`]: [OPTION] },
       fields: ["status", `feld.${FIELD}`],
+      widths: { titel: 320, [`feld.${FIELD}`]: 120 },
     });
     const { options, query, ignored } = resolveOptions(stored, source);
     expect(ignored).toEqual([]);
@@ -71,13 +73,16 @@ describe("saved view options", () => {
         constructor: ["x"],
       },
       fields: ["status", `feld.${gone}`],
+      widths: { status: 100, [`feld.${gone}`]: 100 },
     });
     const { options, ignored } = resolveOptions(stored, source);
     expect(options.group).toBe("abschnitt");
     expect(options.filters).toEqual({ [`feld.${FIELD}`]: [OPTION] });
     expect(options.fields).toEqual(["status"]);
+    expect(options.widths).toEqual({ status: 100 });
     expect(ignored.map(({ key }) => key).sort()).toEqual(
       [
+        "breite",
         "constructor",
         "felder",
         `feld.${FIELD}`,
@@ -88,6 +93,15 @@ describe("saved view options", () => {
     );
   });
 
+  it("reads one that was stored before there were widths", () => {
+    const { options, ignored } = resolveOptions(
+      viewOptionsSchema.parse({ fields: ["status"] }),
+      source,
+    );
+    expect(ignored).toEqual([]);
+    expect(options).not.toHaveProperty("widths");
+  });
+
   it("limits shape and size", () => {
     const tooLong = { filters: { status: ["x".repeat(501)] } };
     const tooLarge = {
@@ -96,7 +110,14 @@ describe("saved view options", () => {
         status: Array(OPTIONS_MAX_LENGTH / 400).fill("x".repeat(400)),
       },
     };
-    for (const options of [tooLong, tooLarge, { other: 1 }, { group: "a\0" }]) {
+    for (const options of [
+      tooLong,
+      tooLarge,
+      { other: 1 },
+      { group: "a\0" },
+      { widths: { status: 10 } },
+      { widths: { status: 100.5 } },
+    ]) {
       expect(viewOptionsSchema.safeParse(options).success).toBe(false);
     }
     expect(normalizeViewName("  Meine \n Sicht ")).toBe("Meine Sicht");

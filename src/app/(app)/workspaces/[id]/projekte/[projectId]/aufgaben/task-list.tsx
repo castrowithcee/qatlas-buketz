@@ -1,17 +1,12 @@
-import type { ReactNode } from "react";
-import { Avatar } from "@/app/_ui/actor";
-import { ColorDot } from "@/app/_ui/color";
-import { fieldOf } from "@/app/_ui/display-options";
-import { Icon } from "@/app/_ui/icons";
-import { statusMark, StatusSign } from "@/app/_ui/status";
 import type { Section } from "@/lib/tasks";
 import { ArrangeProvider } from "./arrange";
+import { signOf } from "./group-sign";
 import type { ListGroup } from "./list-data";
 import { movable, moveChoices, sectionPlaces } from "./move-target";
-import { NewTaskLink, NewTaskProvider, type NewTaskTarget } from "./new-task";
+import { NewTaskLink, NewTaskProvider } from "./new-task";
+import { newTaskPlaces } from "./new-task-places";
 import { NewTaskRows } from "./new-task-rows";
-import { projectOf, statusProjects, type TaskPlace } from "./place";
-import { presetsOf } from "./presets";
+import { statusProjects, type TaskPlace } from "./place";
 import { NewSection, SectionMenu } from "./section-controls";
 import { TaskDragArea } from "./project-move";
 import { ProjectMoves } from "./project-moves";
@@ -21,35 +16,6 @@ import { TaskMenus } from "./task-menus";
 import type { QuickAddOptions } from "./values";
 import { NoTasks } from "./no-tasks";
 import { moreQuery, type ViewOptions, type ViewSource } from "./view-options";
-
-/** What stands for a group beside its name. */
-function signOf(
-  source: ViewSource,
-  by: string,
-  { value, name }: ListGroup,
-): ReactNode {
-  if (typeof value !== "string") return null;
-  if (by === "status") {
-    const category = source.statuses.find(({ id }) => id === value)?.category;
-    return (
-      category && (
-        <StatusSign mark={statusMark(source.statuses, value, category)} />
-      )
-    );
-  }
-  if (by === "projekt") {
-    const color = source.projects?.find(({ id }) => id === value)?.color;
-    return color ? (
-      <ColorDot color={color} />
-    ) : (
-      <Icon name="projects" className="text-muted size-4" />
-    );
-  }
-  return by === "zustaendig" ||
-    fieldOf(source.fields, by)?.type === "person" ? (
-    <Avatar name={name} id={value} />
-  ) : null;
-}
 
 /** The area around the groups. With the list it reaches into the margin, where the handles are. */
 const AREA = "-ml-4 flex flex-col pl-4 md:-ml-6 md:pl-6";
@@ -84,13 +50,13 @@ export function TaskList({
       )
     : null;
   const places = sectionPlaces(sections);
-  const people = at.projectId === null ? [] : projectOf(at, {}).members;
-  const targets = groups.flatMap(({ key, name, value }): NewTaskTarget[] => {
-    const presets = quickAdd && presetsOf(options, source, people, value);
-    return presets
-      ? [{ key, name: options.group === "keine" ? "" : name, presets }]
-      : [];
-  });
+  const { targets, fallback } = newTaskPlaces(
+    at,
+    groups,
+    source,
+    options,
+    quickAdd,
+  );
   const list = groups.map((group) => {
     const place = places.find(({ id }) => id === group.value);
     return (
@@ -128,7 +94,6 @@ export function TaskList({
     ) : (
       <TaskDragArea className={AREA}>{list}</TaskDragArea>
     );
-  const presets = presetsOf({ ...options, group: "keine" }, source, people)!;
   return (
     <section data-wide className="flex min-w-0 flex-col gap-2">
       <h2 className="sr-only">Aufgaben</h2>
@@ -148,14 +113,16 @@ export function TaskList({
                 projectId={at.projectId!}
                 options={quickAdd}
                 targets={targets}
-                fallback={presets}
+                fallback={fallback}
                 shown={groups.flatMap(({ tasks }) => tasks.map(({ id }) => id))}
               >
                 <ul className="empty:hidden">
                   <NewTaskRows group={null} />
                 </ul>
                 {targets.length === 0 && (
-                  <NewTaskLink target={{ key: "", name: "", presets }} />
+                  <NewTaskLink
+                    target={{ key: "", name: "", presets: fallback }}
+                  />
                 )}
                 {content}
               </NewTaskProvider>

@@ -237,7 +237,7 @@ export function EntryTable<Row extends TableEntry>({
   const table = (
     <DataTable
       label={label}
-      nameTitle={nameTitle}
+      head={{ id: "name", title: nameTitle }}
       name={(row) => row.name}
       icon={icon}
       columns={columns}

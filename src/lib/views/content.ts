@@ -45,6 +45,11 @@ function ignoredParts(
       ignored.push({ key: "felder", value });
     }
   }
+  for (const value of Object.keys(stored.widths ?? {})) {
+    if (options.widths?.[value] === undefined) {
+      ignored.push({ key: "breite", value });
+    }
+  }
   return ignored;
 }
 

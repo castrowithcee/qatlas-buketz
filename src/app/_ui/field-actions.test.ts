@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  changeFieldFromForm,
   conversionMessage,
   convertFieldFromForm,
 } from "@/app/_ui/field-actions";
@@ -7,6 +8,7 @@ import {
 const fields = vi.hoisted(() => ({
   previewConversion: vi.fn(),
   convertField: vi.fn(),
+  changeField: vi.fn(),
   refresh: vi.fn(),
 }));
 vi.mock("@/lib/fields", () => ({
@@ -55,6 +57,49 @@ describe("conversionMessage", () => {
     [{ status: "not_found" }, "Lade die Seite neu"],
   ] as const)("explains %o", (refusal, expected) => {
     expect(conversionMessage(refusal as never, "NEIN")).toContain(expected);
+  });
+});
+
+describe("changeFieldFromForm", () => {
+  const entries = {
+    version: "1",
+    name: "A",
+    baseName: "A",
+    description: "one\r\ntwo",
+    baseDescription: "",
+  };
+
+  it("saves name and description with plain line breaks", async () => {
+    fields.changeField.mockResolvedValue({ status: "changed" });
+    await changeFieldFromForm(null, form({ intent: "save", ...entries }), "");
+    expect(fields.changeField.mock.calls[0]![3]).toEqual({
+      version: 1,
+      name: "A",
+      description: "one\ntwo",
+    });
+  });
+
+  it("keeps what was changed after a conflict", async () => {
+    fields.changeField.mockResolvedValue({ status: "version_conflict" });
+    const state = await changeFieldFromForm(
+      null,
+      form({ intent: "save", ...entries }),
+      "",
+    );
+    expect(state!.form).toEqual({ description: "one\ntwo" });
+  });
+
+  it("leaves the description alone when archiving", async () => {
+    fields.changeField.mockResolvedValue({ status: "changed" });
+    await changeFieldFromForm(
+      null,
+      form({ intent: "archive", ...entries }),
+      "",
+    );
+    expect(fields.changeField.mock.calls[0]![3]).toEqual({
+      version: 1,
+      archived: true,
+    });
   });
 });
 

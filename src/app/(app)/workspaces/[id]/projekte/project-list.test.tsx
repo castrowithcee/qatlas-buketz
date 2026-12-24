@@ -17,6 +17,7 @@ import {
   it,
   vi,
 } from "vitest";
+import { DisplayContext } from "@/app/_ui/display-context";
 import type { OverviewProject } from "@/lib/projects";
 import {
   addProjectAction,
@@ -32,7 +33,11 @@ import {
   ProjectMessages,
 } from "./project-controls";
 import { ProjectTable } from "./project-table";
-import { DEFAULT_PROJECT_VIEW, type ProjectSource } from "./view-options";
+import {
+  DEFAULT_PROJECT_VIEW,
+  projectDisplay,
+  type ProjectSource,
+} from "./view-options";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn() }),
@@ -142,6 +147,21 @@ const show = (content: ReactNode) =>
   );
 const table = (projects: OverviewProject[]) =>
   show(<ProjectTable {...list([group("alle", "Projekte", projects)])} />);
+function tableWithDisplay() {
+  const onChange = vi.fn();
+  show(
+    <DisplayContext
+      value={{
+        choices: projectDisplay(source),
+        options: DEFAULT_PROJECT_VIEW,
+        onChange,
+      }}
+    >
+      <ProjectTable {...list([group("alle", "Projekte", [project()])])} />
+    </DisplayContext>,
+  );
+  return { onChange };
+}
 const board = (projects: OverviewProject[]) =>
   show(
     <ProjectBoard
@@ -180,15 +200,26 @@ describe("the table of projects", () => {
   });
 
   it("sorts by its headings", () => {
-    table([project()]);
-    expect(
-      screen.getByRole("link", { name: "Zieltermin" }).getAttribute("href"),
-    ).toBe("/workspaces/w/projekte?sortierung=zieltermin");
+    const { onChange } = tableWithDisplay();
     expect(
       screen
-        .getByRole("columnheader", { name: /^Name/ })
+        .getByRole("columnheader", { name: "Name" })
         .getAttribute("aria-sort"),
     ).toBe("ascending");
+    const menu = within(
+      screen.getByRole("menu", { name: "Spalte Zieltermin", hidden: true }),
+    );
+    fireEvent.click(
+      menu.getByRole("menuitemcheckbox", {
+        name: "Absteigend sortieren",
+        hidden: true,
+      }),
+    );
+    expect(onChange).toHaveBeenCalledWith({
+      ...DEFAULT_PROJECT_VIEW,
+      sort: "zieltermin",
+      descending: true,
+    });
   });
 
   it("names what is missing and overdue", () => {
@@ -314,9 +345,9 @@ describe("a new project", () => {
 
   it("gets its column back when a filter leaves that out", () => {
     show(<ProjectBoard {...list([group("s1", "Im Plan", [project()])])} />);
-    expect(screen.queryByText("Ohne Status", { selector: "h3" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Ohne Status" })).toBeNull();
     open();
-    expect(screen.getByText("Ohne Status", { selector: "h3" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Ohne Status" })).toBeTruthy();
   });
 
   it("is offered as the first one only to who may create it", () => {
