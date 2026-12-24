@@ -17,6 +17,14 @@ import { Notice } from "@/app/_ui/form";
 import { Icon } from "@/app/_ui/icons";
 import { sectionClass, sectionHeading } from "@/app/_ui/section";
 import { Sheet } from "@/app/_ui/sheet";
+import { ScanNote } from "@/app/_ui/uploads/scan-note";
+import { UploadList } from "@/app/_ui/uploads/upload-list";
+import {
+  removeUpload,
+  startUpload,
+  useUploads,
+  type Upload,
+} from "@/app/_ui/uploads/uploads";
 import {
   INLINE_CONTENT_TYPES,
   isMarkdownName,
@@ -33,15 +41,7 @@ import {
   type ProjectFiles,
 } from "../attachment-actions";
 import type { CommentTarget } from "../comment-actions";
-import {
-  removeUpload,
-  retryUpload,
-  startUpload,
-  useUploads,
-  type Upload,
-} from "./uploads";
 import { PageFromFile } from "./page-from-file";
-import { ScanNote } from "./scan-note";
 import { Hidden, NO_ANSWER, useSend } from "./use-send";
 
 // Only in the browser, and only once a PDF is opened: the server must never load the library.
@@ -125,7 +125,14 @@ export function AttachmentList({
   const upload = useCallback(
     (files: Iterable<File>) => {
       for (const file of files) {
-        startUpload(scope, url, file, router.refresh, maxBytes);
+        startUpload(
+          scope,
+          url,
+          file,
+          () => router.refresh(),
+          maxBytes,
+          "Die Aufgabe gibt es hier nicht mehr.",
+        );
       }
     },
     [scope, url, router, maxBytes],
@@ -133,7 +140,7 @@ export function AttachmentList({
 
   // A finished upload stands until the refreshed page lists its attachment.
   const listed = (entry: Upload) =>
-    entry.status === "done" && items.some(({ id }) => id === entry.attachment);
+    entry.status === "done" && items.some(({ id }) => id === entry.stored?.id);
   useEffect(() => {
     uploads.filter(listed).forEach(({ key }) => removeUpload(scope, key));
   });
@@ -205,59 +212,12 @@ export function AttachmentList({
           ))}
         </ul>
       )}
-      {open.length > 0 && (
-        <ul aria-label="Uploads" className="flex flex-col gap-2">
-          {open.map((entry) => (
-            <li
-              key={entry.key}
-              className="border-line rounded-box flex flex-col gap-2 border p-3 text-sm"
-            >
-              <span className="break-all">{entry.name}</span>
-              {entry.status === "failed" ? (
-                <Notice tone="error">{entry.message}</Notice>
-              ) : (
-                <div className="flex items-center gap-2">
-                  <progress
-                    aria-label={`Upload von „${entry.name}“`}
-                    max={1}
-                    value={entry.progress}
-                    className="bg-active [&::-moz-progress-bar]:bg-accent [&::-webkit-progress-value]:bg-accent h-2 min-w-0 flex-1 appearance-none overflow-hidden rounded-full [&::-webkit-progress-bar]:bg-transparent"
-                  />
-                  <span className="text-muted tabular-nums">
-                    {entry.progress < 1
-                      ? `${Math.floor(entry.progress * 100)} %`
-                      : "Wird gespeichert"}
-                  </span>
-                </div>
-              )}
-              <div className="flex flex-wrap gap-2">
-                {entry.retryable && entry.status === "failed" && (
-                  <Button
-                    onClick={() =>
-                      retryUpload(scope, url, entry, router.refresh)
-                    }
-                  >
-                    Erneut senden
-                  </Button>
-                )}
-                {entry.status !== "done" && (
-                  <Button
-                    look="quiet"
-                    aria-label={`${entry.status === "failed" ? "Verwerfen" : "Abbrechen"}: „${entry.name}“`}
-                    onClick={() => {
-                      removeUpload(scope, entry.key);
-                      // The content may have arrived already.
-                      if (entry.status === "running") router.refresh();
-                    }}
-                  >
-                    {entry.status === "failed" ? "Verwerfen" : "Abbrechen"}
-                  </Button>
-                )}
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
+      <UploadList
+        scope={scope}
+        url={url}
+        uploads={open}
+        settled={() => router.refresh()}
+      />
       {canAttach && (
         <>
           <div className="flex flex-wrap items-center gap-2">

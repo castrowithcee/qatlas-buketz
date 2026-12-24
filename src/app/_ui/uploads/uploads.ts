@@ -1,7 +1,8 @@
 import { useSyncExternalStore } from "react";
+import type { ScanStatus } from "@/lib/files/shown";
 
 /**
- * The running uploads of the open tasks. They live outside the components, so that closing the
+ * The running uploads of the page, by scope. They live outside the components, so that closing a
  * sheet does not end them and their outcome is still there when it opens again.
  */
 export type Upload = {
@@ -14,11 +15,26 @@ export type Upload = {
   status: "running" | "done" | "failed";
   message?: string;
   retryable?: boolean;
-  /** Id of the new attachment. */
-  attachment?: string;
+  /** What the server answered about the new file or attachment. */
+  stored?: StoredUpload;
+  /** Message for a target that no longer exists. */
+  gone: string;
 };
 
-type Settled = () => void;
+export type StoredUpload = {
+  id: string;
+  name: string;
+  /** Determined by the server from the content. */
+  contentType: string;
+  scanStatus: ScanStatus;
+};
+
+type Settled = (upload: Upload) => void;
+
+export type UploadPlace = { kind: "project" | "teamspace"; id: string };
+
+export const placeFilesUrl = ({ kind, id }: UploadPlace) =>
+  `/api/v1/${kind}s/${id}/files`;
 
 const uploads = new Map<string, readonly Upload[]>();
 const requests = new Map<string, XMLHttpRequest>();
@@ -39,13 +55,17 @@ const change = (scope: string, key: string, more: Partial<Upload>) =>
     ),
   );
 
+export function subscribeUploads(listener: () => void) {
+  listeners.add(listener);
+  return () => void listeners.delete(listener);
+}
+
+export const uploadsOf = (scope: string) => uploads.get(scope) ?? NONE;
+
 export function useUploads(scope: string) {
   return useSyncExternalStore(
-    (listener) => {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
-    () => uploads.get(scope) ?? NONE,
+    subscribeUploads,
+    () => uploadsOf(scope),
     () => NONE,
   );
 }
@@ -59,7 +79,7 @@ export function removeUpload(scope: string, key: string) {
   );
 }
 
-function failure(request: XMLHttpRequest): Partial<Upload> {
+function failure(request: XMLHttpRequest, gone: string): Partial<Upload> {
   const failed = (message: string, retryable = false) => ({
     status: "failed" as const,
     message,
@@ -85,7 +105,12 @@ function failure(request: XMLHttpRequest): Partial<Upload> {
     case 403:
       return failed("Dafür fehlt dir die Berechtigung.");
     case 404:
-      return failed("Die Aufgabe gibt es hier nicht mehr.");
+      return failed(gone);
+    case 409:
+      // Only an archived place; a repetition that is still running answers 409 as well.
+      return field === "place"
+        ? failed("Der Ort ist archiviert und nimmt keine Dateien auf.")
+        : failed("Der Server konnte die Datei nicht speichern.", true);
     case 413:
       return failed("Die Datei ist zu groß.");
     case 429:
@@ -110,32 +135,38 @@ function send(scope: string, url: string, upload: Upload, settled: Settled) {
     // Aborted ones are gone already.
     if (requests.get(key) !== request) return;
     requests.delete(key);
-    if (request.status !== 201) return change(scope, key, failure(request));
-    let attachment: string | undefined;
-    try {
-      attachment = JSON.parse(request.responseText).id;
-    } catch {
-      // Stored all the same; the refreshed list shows it.
+    if (request.status !== 201) {
+      return change(scope, key, failure(request, upload.gone));
     }
-    change(scope, key, { status: "done", progress: 1, attachment });
-    settled();
+    let stored: StoredUpload | undefined;
+    try {
+      stored = JSON.parse(request.responseText);
+    } catch {
+      // Stored all the same; a reloaded list shows it.
+    }
+    const done = { status: "done" as const, progress: 1, stored };
+    change(scope, key, done);
+    settled({ ...upload, ...done });
   };
   request.send(file);
 }
 
+/** Uploads a file by POST to url. Returns the key of its entry. */
 export function startUpload(
   scope: string,
   url: string,
   file: File,
   settled: Settled,
   maxBytes: number,
-) {
+  gone = "Diesen Ort gibt es nicht mehr.",
+): string {
   const upload: Upload = {
-    key: `ui-attach-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+    key: `ui-upload-${Date.now()}-${Math.random().toString(36).slice(2)}`,
     file,
     name: file.name || "Eingefügte Datei",
     progress: 0,
     status: "running",
+    gone,
   };
   const tooLarge = file.size > maxBytes;
   set(scope, [
@@ -145,6 +176,7 @@ export function startUpload(
       : upload,
   ]);
   if (!tooLarge) send(scope, url, upload, settled);
+  return upload.key;
 }
 
 export function retryUpload(

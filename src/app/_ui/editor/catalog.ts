@@ -5,6 +5,7 @@ import { selectedBlocks, type FindBlocks } from "./block-range";
 import type { Change } from "./change";
 import type { Schema } from "@tiptap/pm/model";
 import { convertBlocks, hasBlock, type Target } from "./convert";
+import { openFilePicker } from "./files/open";
 import { insertBlock } from "./insert";
 import { startReference } from "./reference";
 
@@ -109,6 +110,14 @@ export const CATALOG: CatalogBlock[] = [
     "codeblock",
   ),
   block("table", "Tabelle", "table", { type: "table" }, "table", "zeilen"),
+  {
+    id: "file",
+    label: "Datei anfügen",
+    words: ["bild", "foto", "anhang", "hochladen", "upload"],
+    icon: "file",
+    target: { type: "file" },
+    insert: openFilePicker,
+  },
   block(
     "callout",
     "Hinweis",

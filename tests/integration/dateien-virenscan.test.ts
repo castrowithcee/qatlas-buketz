@@ -690,3 +690,44 @@ describe("after an outage of the scanner", () => {
     });
   });
 });
+
+// Last, because the others count what is in the project.
+describe("on a page", () => {
+  it("tells the scan state on a page only to who sees the file", async () => {
+    const kind = psql(
+      "postgres",
+      `SELECT id FROM app.page_type WHERE workspace_id = '${workspace}' AND active LIMIT 1`,
+    );
+    compose(["stop", "-t", "0", "clamav"]);
+    try {
+      const file = await upload("Anlage.txt", "noch ungeprueft");
+      const page = await ok<{ id: string }>(
+        send(
+          "uploader",
+          "POST",
+          `/api/v1/projects/${project}/pages`,
+          JSON.stringify({
+            title: "Anlagen",
+            type: kind,
+            content: `::file[x]{file="${file.id}"}`,
+          }),
+          { "Content-Type": "application/json" },
+        ),
+        201,
+      );
+      const html = async (who: Name) =>
+        (
+          await send(who, "GET", `/api/v1/pages/${page.id}/content?format=html`)
+        ).text();
+      expect(await html("uploader")).toContain("Wird auf Viren geprüft.");
+      for (const who of others) {
+        const seen = await html(who);
+        expect(seen).toContain("Keine Berechtigung");
+        expect(seen).not.toMatch(/Anlage\.txt|Viren/);
+      }
+    } finally {
+      compose(["up", "-d", "--no-deps", "--wait", "clamav"]);
+    }
+    await scanned();
+  });
+});
