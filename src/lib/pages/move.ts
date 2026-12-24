@@ -11,6 +11,11 @@ import {
   lockPlaces,
   type PlaceReader,
 } from "@/lib/places/target";
+import {
+  NO_ENDING_SHARES,
+  selectEndingShares,
+  type EndingShares,
+} from "@/lib/shares/ending";
 import { recordChange } from "@/lib/sync";
 import {
   NO_FILES_PREVIEW,
@@ -352,6 +357,8 @@ export type PageMovePreview =
       losingReaders: PlaceReader[];
       /** Of the files that lie where the pages are now. */
       files: PageFilesPreview;
+      /** They do not come back with the pages. */
+      endingShares: EndingShares;
     }
   | PlaceMoveRefusal;
 
@@ -383,17 +390,20 @@ export async function previewPageMove(
           losingReaders: [],
           losesAccess: false,
           files: NO_FILES_PREVIEW,
+          endingShares: NO_ENDING_SHARES,
         };
       }
       const files = await previewPageFiles(client, ids, source.placeId, read);
       if (!files) return UNREAD;
       const readers = await compareReaders(client, source.placeId, target.id);
+      const endingShares = await selectEndingShares(client, pageId, ids);
       return {
         status: "ok" as const,
         pages,
         ...readers,
-        losesAccess: readers.losingReaders.length > 0,
+        losesAccess: readers.losingReaders.length > 0 || endingShares.total > 0,
         files,
+        endingShares,
       };
     });
   return (await withPages(

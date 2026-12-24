@@ -7,6 +7,7 @@ import { recordCopies, recordMovedFiles } from "@/lib/files";
 import { enqueueAfterChange } from "@/lib/jobs";
 import { clientHasPlacePermission } from "@/lib/permissions";
 import { checkTarget, compareReaders, lockPlaces } from "@/lib/places/target";
+import { NO_ENDING_SHARES, selectEndingShares } from "@/lib/shares/ending";
 import { recordChange } from "@/lib/sync";
 import {
   entryActor,
@@ -666,6 +667,9 @@ export async function previewPageRestoration(
           pages: ids.length,
           ...(await compareReaders(client, found.placeId, target.id)),
           files,
+          endingShares: moves
+            ? await selectEndingShares(client, id, ids)
+            : NO_ENDING_SHARES,
         };
       }),
     );

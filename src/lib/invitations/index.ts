@@ -129,7 +129,7 @@ export async function issueInvitation(
      } DO UPDATE
        SET name = EXCLUDED.name, token_hash = EXCLUDED.token_hash,
            expires_at = EXCLUDED.expires_at, invited_by = EXCLUDED.invited_by,
-           role_id = EXCLUDED.role_id, created_at = now()
+           role_id = EXCLUDED.role_id, only_shares = false, created_at = now()
      RETURNING id, EXISTS (SELECT 1 FROM previous) AS replaced`,
     [
       email,
