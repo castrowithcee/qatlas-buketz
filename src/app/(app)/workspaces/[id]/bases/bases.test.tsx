@@ -9,7 +9,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { BaseHeader } from "./[baseId]/base-header";
-import { TableList } from "./[baseId]/table-forms";
+import { TableBar } from "./[baseId]/table-bar";
 import { TableSwitcher } from "./[baseId]/table-switcher";
 
 vi.mock("next/navigation", () => ({
@@ -22,6 +22,7 @@ const actions = vi.hoisted(() => ({
   renameBaseAction: vi.fn(),
   archiveBaseAction: vi.fn(),
   createTableAction: vi.fn(),
+  addBaseTableAction: vi.fn(),
   changeTableAction: vi.fn(),
 }));
 vi.mock("./actions", () => actions);
@@ -67,51 +68,82 @@ describe("the pages of a base", () => {
     ]);
   });
 
-  it("leads a manager alone from the switcher to the management", () => {
-    const tables = [{ id: "a", name: "Geräte" }];
-    const switcher = (canManage: boolean) => (
+  it("offers who manages alone to create a table", () => {
+    const switcher = (onCreate?: () => void) => (
       <TableSwitcher
         workspaceId="w"
         baseId="b"
-        tables={tables}
+        tables={[{ id: "a", name: "Geräte" }]}
         current="a"
-        canManage={canManage}
+        onCreate={onCreate}
       />
     );
-    render(switcher(true));
-    expect(items("Tabelle wechseln")).toEqual(["Tabellen anlegen und ordnen"]);
+    render(switcher(vi.fn()));
+    expect(items("Tabelle wechseln")).toEqual(["Tabelle anlegen"]);
     cleanup();
-    render(switcher(false));
+    render(switcher());
     expect(items("Tabelle wechseln")).toEqual([]);
   });
 
-  it("sends a move from the menu with the version of the table", async () => {
-    actions.changeTableAction.mockResolvedValue(null);
-    render(
-      <TableList
-        workspaceId="w"
-        baseId="b"
-        tables={[
-          { id: "a", name: "Geräte", version: 2 },
-          { id: "c", name: "Räume", version: 1 },
-        ]}
-      />,
-    );
-    const menu = within(
-      screen.getByRole("menu", {
-        name: "Aktionen für Tabelle Geräte",
-        hidden: true,
-      }),
-    );
+  const tables = [
+    { id: "a", name: "Geräte", description: "", version: 2 },
+    { id: "c", name: "Räume", description: "Alt", version: 1 },
+  ];
+  const bar = (canManage: boolean) => (
+    <TableBar
+      workspaceId="w"
+      baseId="b"
+      tables={tables}
+      current="a"
+      view="entries"
+      canManage={canManage}
+    />
+  );
+  const choose = (name: string) =>
     fireEvent.click(
-      menu.getByRole("menuitem", { name: "Nach unten", hidden: true }),
+      within(
+        screen.getByRole("menu", {
+          name: "Aktionen für Tabelle Geräte",
+          hidden: true,
+        }),
+      ).getByRole("menuitem", { name, hidden: true }),
     );
+  const sent = () =>
+    Object.fromEntries(
+      actions.changeTableAction.mock.calls.at(-1)![1] as FormData,
+    );
+
+  it("acts on the chosen table with its version", async () => {
+    actions.changeTableAction.mockResolvedValue(null);
+    render(bar(true));
+    choose("Nach unten");
     await waitFor(() => expect(actions.changeTableAction).toHaveBeenCalled());
-    const sent = actions.changeTableAction.mock.calls[0]![1] as FormData;
-    expect(Object.fromEntries(sent)).toMatchObject({
+    expect(sent()).toMatchObject({
       tableId: "a",
       version: "2",
       command: "down",
     });
+
+    choose("Umbenennen");
+    const input = screen.getByRole("textbox", { name: "Name der Tabelle" });
+    fireEvent.change(input, { target: { value: "Lampen" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    await waitFor(() =>
+      expect(sent()).toMatchObject({ command: "rename", name: "Lampen" }),
+    );
+  });
+
+  it("offers a reader no menu, only the way to the fields", () => {
+    render(bar(false));
+    expect(
+      screen.queryByRole("menu", {
+        name: "Aktionen für Tabelle Geräte",
+        hidden: true,
+      }),
+    ).toBeNull();
+    expect(screen.getByRole("link", { name: "Felder" })).toHaveProperty(
+      "href",
+      expect.stringContaining("/bases/b/tabellen/a/felder"),
+    );
   });
 });

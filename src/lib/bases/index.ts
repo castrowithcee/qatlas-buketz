@@ -187,7 +187,7 @@ export type WorkspaceBase = {
   canEdit: boolean;
   canManage: boolean;
   /** In their order. */
-  tables: { id: string; name: string }[];
+  tables: { id: string; name: string; description: string; version: number }[];
   /** Of all tables. Null where no count was asked for. */
   entryCount: number | null;
   /** The groups with a role in it. */
@@ -212,7 +212,8 @@ export function getWorkspaceBases(
       `SELECT b.id, b.name, b.version, b.archived_at IS NOT NULL AS archived,
               b.archived_at IS NULL AND b.id IN (SELECT app.places_with_permission('project.edit')) AS "canEdit",
               b.id IN (SELECT app.places_with_permission('project.manage')) AS "canManage",
-              (SELECT COALESCE(json_agg(json_build_object('id', bt.id, 'name', bt.name)
+              (SELECT COALESCE(json_agg(json_build_object('id', bt.id, 'name', bt.name,
+                                        'description', bt.description, 'version', bt.version)
                                         ORDER BY bt.position, bt.id), '[]'::json)
                  FROM base_table bt WHERE bt.base_id = b.id) AS tables,
               CASE WHEN $3::boolean THEN

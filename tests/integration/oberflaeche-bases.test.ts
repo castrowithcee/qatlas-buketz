@@ -1,6 +1,12 @@
 import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { callAction, formOf, postForm, type Entered } from "./forms";
+import {
+  callByName,
+  formOf,
+  postForm,
+  type Entered,
+  type Fields,
+} from "./forms";
 import { baseUrl, compose, psql, psqlSession } from "./stack";
 
 // The pages of bases with their server actions, used the way a browser without JavaScript uses
@@ -34,7 +40,8 @@ const list = (workspace = ws.own, query = "") =>
   `/workspaces/${workspace}/bases${query}`;
 const page = (id: string = main, part = "", workspace = ws.own) =>
   `/workspaces/${workspace}/bases/${id}${part}`;
-const manage = () => page(main, "/tabellen/verwalten");
+const fieldsPage = (table: string = first) =>
+  page(main, `/tabellen/${table}/felder`);
 const get = (path: string, who: Name) =>
   fetch(new URL(path, baseUrl), {
     headers: { Cookie: cookies[who] },
@@ -79,8 +86,28 @@ const state = () =>
             || (SELECT string_agg(m::text, ';' ORDER BY user_id) FROM app.place_member m WHERE place_id = b.id)
        FROM app.base b WHERE id = '${main}'`,
   );
-const rowForm = async (id: string) =>
-  form(await html(manage()), `value="${id}"`, 'name="command"');
+/** As the scripts of the pages send it. */
+const act = (
+  name: string,
+  sent: Record<string, string>,
+  who: Name = "manager",
+) =>
+  callByName(name, fieldsPage(), cookies[who], Object.entries(sent) as Fields);
+
+const version = (kind: "base_table" | "base_field", id: string) =>
+  sql(`SELECT version FROM app.${kind} WHERE id = '${id}'`);
+const onTable = (id: string, sent: Record<string, string>) => ({
+  workspaceId: ws.own,
+  baseId: main,
+  tableId: id,
+  version: version("base_table", id),
+  ...sent,
+});
+const changeTable = (
+  id: string,
+  sent: Record<string, string>,
+  who: Name = "manager",
+) => act("changeTableAction", onTable(id, sent), who);
 
 beforeAll(() => {
   const secret = compose([
@@ -164,24 +191,34 @@ describe("the pages of bases", () => {
     ).toContain(page(main, `/tabellen/${first}`));
   });
 
-  it("renames, orders and copies tables", async () => {
-    const stale = await rowForm(second);
-    await send(manage(), await rowForm(second), { name: "Orte" });
+  it("creates, renames, describes, orders and copies tables", async () => {
+    const stale = onTable(second, { command: "rename", name: "Zu spät" });
+    await changeTable(second, { command: "rename", name: "Orte" });
     expect(tables()).toBe(`${firstName},Orte`);
-    const conflict = await send(manage(), stale, { name: "Zu spät" });
-    expect(conflict.html).toContain("inzwischen geändert");
-    await send(manage(), await rowForm(second), { command: "up" });
-    expect(tables()).toBe(`Orte,${firstName}`);
-    await send(manage(), await rowForm(second), { command: "down" });
-    expect(tables()).toBe(`${firstName},Orte`);
-    // As the scripts of the page send it after a drag.
-    await callAction(manage(), cookies.manager, await rowForm(second), {
-      command: "move",
-      after: "",
+    expect(await act("changeTableAction", stale)).toContain(
+      "inzwischen geändert",
+    );
+    await changeTable(second, {
+      command: "describe",
+      description: "Wo es liegt",
     });
+    expect(await html(page(main, `/tabellen/${second}`))).toContain(
+      "Wo es liegt",
+    );
+    await changeTable(second, { command: "up" });
     expect(tables()).toBe(`Orte,${firstName}`);
-    await send(manage(), await rowForm(second), { command: "duplicate" });
+    await changeTable(second, { command: "down" });
+    expect(tables()).toBe(`${firstName},Orte`);
+    await changeTable(second, { command: "move", after: "" });
+    expect(tables()).toBe(`Orte,${firstName}`);
+    await changeTable(second, { command: "duplicate" });
     expect(tables()).toBe(`Orte,Orte (Kopie),${firstName}`);
+    const added = await act("addBaseTableAction", {
+      workspaceId: ws.own,
+      baseId: main,
+    });
+    expect(added).toContain('"status":"created"');
+    expect(tables()).toBe(`Orte,Orte (Kopie),${firstName},Neue Tabelle`);
   });
 
   it("changes, archives and brings back", async () => {
@@ -196,7 +233,9 @@ describe("the pages of bases", () => {
     expect((await send(settings, archive)).html).toContain("Base archiviert.");
     expect(await html(list())).not.toContain(mainName);
     expect(await html(list(ws.own, "?ansicht=archiv"))).toContain(mainName);
-    expect((await get(manage(), "manager")).status).toBe(404);
+    expect(
+      await changeTable(first, { command: "rename", name: "x" }),
+    ).toContain("Die Base ist archiviert.");
     const restore = form(await html(settings), 'name="archived"');
     expect((await send(settings, restore)).html).toContain(
       "Base zurückgeholt.",
@@ -210,14 +249,12 @@ describe("access to bases", () => {
     const settings = page(main, "/einstellungen");
     const members = page(main, "/einstellungen/personen");
     const table = page(main, `/tabellen/${first}`);
-    for (const path of [table, settings, members]) {
+    for (const path of [table, fieldsPage(), settings, members]) {
       const seen = await html(path, "reader");
       expect(seen).toContain(mainName);
       expect(seen).not.toContain('name="baseId"');
       expect(seen).not.toContain(email("manager"));
     }
-    expect((await get(manage(), "reader")).status).toBe(404);
-
     const managed = await html(members);
     const own = `value="${ids.manager}"`;
     const attempts: [string, ReturnType<typeof form>, Entered][] = [
@@ -234,9 +271,6 @@ describe("access to bases", () => {
         { roleId: sql(`SELECT ${role("project_viewer")}`) },
       ],
       [members, form(managed, own, "den Zugriff entziehen"), {}],
-      [manage(), await rowForm(first), { name: "Fremd" }],
-      [manage(), await rowForm(first), { command: "duplicate" }],
-      [manage(), form(await html(manage()), "Tabelle anlegen"), { name: "x" }],
     ];
     const before = state();
     for (const who of ["reader", "plain", "stranger", "outsider"] as const) {
@@ -244,15 +278,29 @@ describe("access to bases", () => {
         const { html: answer } = await send(path, fields, entered, who);
         expect(answer, who).not.toContain("erhält Zugriff");
       }
+      for (const answer of [
+        await changeTable(first, { command: "rename", name: "Fremd" }, who),
+        await changeTable(first, { command: "duplicate" }, who),
+        await act(
+          "addBaseTableAction",
+          { workspaceId: ws.own, baseId: main },
+          who,
+        ),
+      ]) {
+        expect(answer, who).toMatch(
+          /Diese Tabelle gibt es hier nicht|Dafür fehlt dir die Berechtigung/,
+        );
+      }
     }
     expect(state()).toBe(before);
 
-    // A table of this base under the address of another workspace.
-    const forged = await send(manage(), await rowForm(first), {
+    // A table of this base under another workspace.
+    const forged = await changeTable(first, {
       workspaceId: ws.other,
+      command: "rename",
       name: "Fremd",
     });
-    expect(forged.html).toContain("Diese Tabelle gibt es hier nicht.");
+    expect(forged).toContain("Diese Tabelle gibt es hier nicht.");
     expect(state()).toBe(before);
   });
 
@@ -262,7 +310,7 @@ describe("access to bases", () => {
         page(),
         page(main, "/tabellen"),
         page(main, `/tabellen/${first}`),
-        manage(),
+        fieldsPage(),
         page(main, "/einstellungen"),
         page(main, "/einstellungen/personen"),
         page(randomUUID()),
@@ -285,5 +333,171 @@ describe("access to bases", () => {
       expect((await get(list(), who)).status, who).toBe(404);
       expect((await get(`${list()}/neu`, who)).status, who).toBe(404);
     }
+  });
+});
+
+describe("the fields of a table", () => {
+  const otherBase = randomUUID();
+  const otherTable = randomUUID();
+  const otherField = randomUUID();
+  const fieldId = (name: string) =>
+    sql(
+      `SELECT id FROM app.base_field WHERE table_id = '${first}' AND name = '${name}'`,
+    );
+  const names = () =>
+    sql(
+      `SELECT string_agg(name, ',' ORDER BY position, id) FROM app.base_field WHERE table_id = '${first}'`,
+    );
+  const everything = () =>
+    sql(
+      `SELECT (SELECT string_agg(f::text, ';' ORDER BY id) FROM app.base_field f WHERE f.base_id IN ('${main}', '${otherBase}'))
+              || coalesce((SELECT string_agg(o::text, ';' ORDER BY id) FROM app.base_field_option o
+                            WHERE o.base_id IN ('${main}', '${otherBase}')), '')`,
+    );
+  const place = { workspaceId: ws.own, baseId: main, tableId: first };
+  const create = (sent: Record<string, string>, who: Name = "manager") =>
+    act("createBaseFieldAction", { ...place, description: "", ...sent }, who);
+  const change = (
+    id: string,
+    sent: Record<string, string>,
+    who: Name = "manager",
+  ) =>
+    act(
+      "changeBaseFieldAction",
+      { ...place, fieldId: id, version: version("base_field", id), ...sent },
+      who,
+    );
+
+  beforeAll(() => {
+    const out = psqlSession(
+      "postgres",
+      `INSERT INTO app.base (id, workspace_id, name) VALUES ('${otherBase}', '${ws.own}', 'Andere ${run}');
+INSERT INTO app.base_table (id, workspace_id, base_id, name, position)
+  VALUES ('${otherTable}', '${ws.own}', '${otherBase}', 'Fremde', 1);
+INSERT INTO app.base_field (id, workspace_id, base_id, table_id, name, type, position)
+  VALUES ('${otherField}', '${ws.own}', '${otherBase}', '${otherTable}', 'Geheimfeld', 'text', 1);
+INSERT INTO app.base_field (id, workspace_id, base_id, table_id, name, type, position)
+  VALUES ('${randomUUID()}', '${ws.own}', '${main}', '${first}', 'Name', 'text', 1);`,
+    );
+    expect(out).not.toContain("ERROR");
+  });
+
+  it("creates, changes and orders fields and keeps their options", async () => {
+    expect(
+      await create({
+        name: "Preis",
+        type: "number",
+        format: "currency",
+        currency: "eur",
+        default: "5",
+        required: "true",
+      }),
+    ).toContain("angelegt");
+    expect(await create({ name: "Art", type: "single_select" })).toContain(
+      "angelegt",
+    );
+    expect(
+      await create({ name: "Falsch", type: "email", default: "nein" }),
+    ).toContain("passt nicht zum Typ");
+    expect(names()).toBe("Name,Preis,Art");
+
+    const art = fieldId("Art");
+    const option = { ...place, fieldId: art };
+    await act("createBaseOptionAction", {
+      ...option,
+      name: "Werkzeug",
+      color: "blue",
+    });
+    const optionId = sql(
+      `SELECT id FROM app.base_field_option WHERE field_id = '${art}'`,
+    );
+    await act("changeBaseOptionAction", {
+      ...option,
+      optionId,
+      version: "1",
+      intent: "deactivate",
+    });
+    expect(
+      sql(`SELECT active FROM app.base_field_option WHERE id = '${optionId}'`),
+    ).toBe("f");
+
+    await change(art, { command: "save", description: "Wozu es dient" });
+    await change(art, { command: "up" });
+    expect(names()).toBe("Name,Art,Preis");
+    await change(art, { command: "move", after: fieldId("Preis") });
+    expect(names()).toBe("Name,Preis,Art");
+    const stale = await change(art, {
+      command: "save",
+      version: "0",
+      name: "Zu spät",
+    });
+    expect(stale).toContain("inzwischen geändert");
+
+    const seen = await html(fieldsPage(), "reader");
+    for (const text of ["Preis", "Art", "Wozu es dient", "3 Felder"]) {
+      expect(seen).toContain(text);
+    }
+  });
+
+  it("refuses all others and every id from elsewhere", async () => {
+    const art = fieldId("Art");
+    const optionId = sql(
+      `SELECT id FROM app.base_field_option WHERE field_id = '${art}'`,
+    );
+    const option = { ...place, fieldId: art, name: "Fremd", color: "red" };
+    const before = everything();
+    const refusal =
+      /Dieses Feld gibt es hier nicht|Dafür fehlt dir die Berechtigung/;
+    for (const who of ["reader", "plain", "stranger", "outsider"] as const) {
+      for (const answer of [
+        await create({ name: "Fremd", type: "text" }, who),
+        await change(art, { command: "save", name: "Fremd" }, who),
+        await change(art, { command: "up" }, who),
+        await act("createBaseOptionAction", option, who),
+        await act(
+          "changeBaseOptionAction",
+          { ...option, optionId, version: "2" },
+          who,
+        ),
+      ]) {
+        expect(answer, who).toMatch(refusal);
+      }
+    }
+    // A field of another base, a table of another base and another workspace.
+    for (const answer of [
+      await change(otherField, { command: "save", name: "Fremd" }),
+      await change(art, {
+        command: "save",
+        name: "Fremd",
+        tableId: otherTable,
+      }),
+      await change(art, {
+        command: "save",
+        name: "Fremd",
+        workspaceId: ws.other,
+      }),
+      await create({ name: "Fremd", type: "text", tableId: otherTable }),
+      await act("createBaseOptionAction", {
+        ...option,
+        fieldId: otherField,
+      }),
+      await act("changeBaseOptionAction", {
+        ...option,
+        fieldId: fieldId("Preis"),
+        optionId,
+        version: "2",
+      }),
+    ]) {
+      expect(answer).toMatch(refusal);
+      expect(answer).not.toContain("Geheimfeld");
+    }
+    expect(everything()).toBe(before);
+
+    for (const who of ["plain", "stranger", "outsider"] as const) {
+      const response = await get(fieldsPage(), who);
+      expect(response.status, who).toBe(404);
+      expect(await response.text()).not.toContain("Wozu es dient");
+    }
+    expect((await get(fieldsPage(otherTable), "manager")).status).toBe(404);
   });
 });

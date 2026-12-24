@@ -21,6 +21,13 @@ export type NavPlace = {
   canEdit: boolean;
 };
 
+export type NavTable = {
+  id: string;
+  name: string;
+  description: string;
+  version: number;
+};
+
 export type NavWorkspace = {
   id: string;
   name: string;
@@ -36,7 +43,7 @@ export type NavWorkspace = {
   teamspaces: NavPlace[];
   canCreateBase: boolean;
   /** Those in use, as far as the account may see them. */
-  bases: (NavPlace & { tables: { id: string; name: string }[] })[];
+  bases: (NavPlace & { tables: NavTable[] })[];
 };
 
 export type NavCounts = {

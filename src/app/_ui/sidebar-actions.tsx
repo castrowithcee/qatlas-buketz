@@ -33,6 +33,7 @@ import { Menu, type MenuItem } from "./menu";
 import type { NavPlace, NavWorkspace } from "./nav-entries";
 import { Rename } from "./rename";
 import { readableAreas, workspaceSettings } from "./settings-nav";
+import { useTableActions } from "./table-menu";
 
 export type Kind = "project" | "teamspace" | "base";
 
@@ -81,7 +82,7 @@ export const useScript = () =>
 const SLOT =
   "flex size-[32px] shrink-0 items-center justify-center pointer-coarse:size-[44px]";
 
-function RowMenu({
+export function RowMenu({
   name,
   items,
   onSelect,
@@ -275,6 +276,10 @@ export function useRowActions(
 ) {
   const router = useRouter();
   const creating = useRef(false);
+  const tables = useTableActions({
+    workspaceId: workspace?.id ?? "",
+    pathname,
+  });
   /** As it was when renaming began, so that a change of others is noticed. */
   const [renaming, setRenaming] = useState<
     | (Omit<NavPlace, "canManage" | "canEdit"> & { kind: Kind; at?: string })
@@ -376,6 +381,7 @@ export function useRowActions(
   return {
     create,
     field,
+    tables,
     projectMenu: (project: NavPlace & { archived: boolean }) =>
       placeMenu("project", project, project.archived),
     teamspaceMenu: (teamspace: NavPlace, archived = false) =>
@@ -434,6 +440,7 @@ export function useRowActions(
             }}
           />
         )}
+        <div className="px-2 empty:hidden">{tables.messages}</div>
       </>
     ),
   };

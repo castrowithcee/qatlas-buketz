@@ -1,0 +1,278 @@
+"use client";
+
+import { useRef, useState } from "react";
+import { Button } from "@/app/_ui/button";
+import { Check, Select } from "@/app/_ui/choice";
+import { FieldOptions } from "@/app/_ui/field-admin";
+import { FieldInput } from "@/app/_ui/field-input";
+import { BASE_FIELD_TYPE_LABELS } from "@/app/_ui/field-type-labels";
+import { Field, Notice, TextArea } from "@/app/_ui/form";
+import { FormSheet } from "@/app/_ui/form-sheet";
+import { Sheet } from "@/app/_ui/sheet";
+import { BASE_DESCRIPTION_MAX_LENGTH } from "@/lib/bases/rules";
+import { ENTRY_NAME_MAX_LENGTH } from "@/lib/catalogs/rules";
+import {
+  BASE_FIELD_TYPES,
+  hasOptions,
+  isComputed,
+  type BaseFieldType,
+} from "@/lib/fields/value";
+import {
+  changeBaseFieldAction,
+  changeBaseOptionAction,
+  createBaseFieldAction,
+  createBaseOptionAction,
+} from "../../../../field-actions";
+import type { People, Place, ShownField } from "./types";
+
+const CREATABLE = BASE_FIELD_TYPES.filter(
+  (type) => type !== "link" && type !== "lookup",
+);
+const takesValue = (type: BaseFieldType) =>
+  !isComputed(type) && type !== "link";
+
+const failed = () => ({
+  tone: "error" as const,
+  message: "Speichern fehlgeschlagen.",
+  fieldId: undefined,
+  version: undefined,
+});
+
+function FormatInputs({ format }: { format: ShownField["format"] }) {
+  const [kind, setKind] = useState(format?.kind ?? "plain");
+  return (
+    <>
+      <Select
+        label="Zahlenformat"
+        name="format"
+        value={kind}
+        onChange={(event) => setKind(event.target.value as typeof kind)}
+        options={[
+          { id: "plain", name: "Zahl" },
+          { id: "percent", name: "Prozent" },
+          { id: "currency", name: "Betrag" },
+        ]}
+      />
+      {kind === "currency" && (
+        <Field
+          label="Währung"
+          name="currency"
+          defaultValue={format?.kind === "currency" ? format.currency : "EUR"}
+          autoComplete="off"
+          required
+          maxLength={3}
+        />
+      )}
+    </>
+  );
+}
+
+/** Required and default. A choice gets its default once it has options. */
+function ValueInputs({
+  field,
+  type,
+  people,
+}: {
+  field?: ShownField;
+  type: BaseFieldType;
+  people: People;
+}) {
+  if (!takesValue(type)) return null;
+  const chosen = field?.defaultValue ?? null;
+  // Whom the base does not list stays chosen.
+  const persons =
+    typeof chosen === "string" && !people.some(({ id }) => id === chosen)
+      ? [...people, { id: chosen, name: "Bisherige Person" }]
+      : people;
+  return (
+    <>
+      <Check
+        name="required"
+        value="true"
+        defaultChecked={field?.required ?? false}
+      >
+        Pflichtfeld
+      </Check>
+      {(!hasOptions(type) || field) && (
+        <FieldInput
+          // A new input for a new type.
+          key={type}
+          type={type}
+          name="default"
+          label="Standardwert"
+          value={chosen}
+          options={field?.options}
+          people={persons}
+        />
+      )}
+    </>
+  );
+}
+
+export function CreateFieldSheet({
+  place,
+  people,
+  onClose,
+  onCreated,
+}: {
+  place: Place;
+  people: People;
+  onClose: () => void;
+  onCreated: (fieldId: string, hasOptions: boolean) => void;
+}) {
+  const [type, setType] = useState<BaseFieldType>("text");
+  const [error, setError] = useState<string>();
+  return (
+    <FormSheet
+      title="Feld anlegen"
+      submit="Anlegen"
+      error={error}
+      onClose={onClose}
+      onSend={async (form) => {
+        for (const [name, value] of Object.entries(place)) {
+          form.set(name, value);
+        }
+        const state = await createBaseFieldAction(null, form).catch(failed);
+        if (state?.fieldId) onCreated(state.fieldId, hasOptions(type));
+        else setError(state?.message);
+      }}
+    >
+      <Field
+        label="Name"
+        name="name"
+        autoComplete="off"
+        required
+        maxLength={ENTRY_NAME_MAX_LENGTH}
+        data-autofocus
+      />
+      <Select
+        label="Typ"
+        name="type"
+        value={type}
+        onChange={(event) => setType(event.target.value as BaseFieldType)}
+        options={CREATABLE.map((id) => ({
+          id,
+          name: BASE_FIELD_TYPE_LABELS[id],
+        }))}
+      />
+      <p className="text-muted">Den Typ kannst du später nicht ändern.</p>
+      <TextArea
+        label="Beschreibung"
+        name="description"
+        maxLength={BASE_DESCRIPTION_MAX_LENGTH}
+      />
+      {type === "number" && <FormatInputs format={null} />}
+      <ValueInputs type={type} people={people} />
+    </FormSheet>
+  );
+}
+
+/** What differs from the start, so that the rest of what others changed stays. */
+export function changedEntries(start: FormData, now: FormData) {
+  const sent = new FormData();
+  const differs = (name: string) =>
+    start.getAll(name).join("\n") !== now.getAll(name).join("\n");
+  for (const name of ["name", "description"]) {
+    if (differs(name)) sent.set(name, String(now.get(name)));
+  }
+  if (differs("format") || differs("currency")) {
+    sent.set("format", String(now.get("format")));
+    sent.set("currency", String(now.get("currency") ?? ""));
+  }
+  if (differs("required")) {
+    sent.set("required", String(now.get("required") === "true"));
+  }
+  if (differs("default")) {
+    sent.set("setDefault", "true");
+    for (const value of now.getAll("default")) sent.append("default", value);
+  }
+  return sent;
+}
+
+export function EditFieldSheet({
+  place,
+  field,
+  people,
+  onClose,
+}: {
+  place: Place;
+  field: ShownField;
+  people: People;
+  onClose: () => void;
+}) {
+  // What the person saw when they opened it.
+  const [opened] = useState(field);
+  const [version, setVersion] = useState(field.version);
+  const [error, setError] = useState<string>();
+  const start = useRef<FormData>(null);
+  const hidden = { ...place, fieldId: field.id };
+  return (
+    <Sheet title={`Feld ${opened.name}`} onClose={onClose} footer={null}>
+      {error && <Notice tone="error">{error}</Notice>}
+      <form
+        // As it is filled before anything is entered.
+        ref={(form) => {
+          if (form) start.current ??= new FormData(form);
+        }}
+        onSubmit={async (event) => {
+          event.preventDefault();
+          const form = changedEntries(
+            start.current!,
+            new FormData(event.currentTarget),
+          );
+          if ([...form.keys()].length === 0) return onClose();
+          for (const [name, value] of Object.entries({
+            ...hidden,
+            command: "save",
+            version: String(version),
+          })) {
+            form.set(name, value);
+          }
+          const state = await changeBaseFieldAction(null, form).catch(failed);
+          if (state?.tone !== "error") return onClose();
+          // The next send is based on what is stored now.
+          if (state.version) setVersion(state.version);
+          setError(state.message);
+        }}
+        className="flex flex-col gap-4 text-sm"
+      >
+        <Field
+          label="Name"
+          name="name"
+          defaultValue={opened.name}
+          autoComplete="off"
+          required
+          maxLength={ENTRY_NAME_MAX_LENGTH}
+        />
+        <p className="text-muted">
+          Typ: {opened.detail ?? BASE_FIELD_TYPE_LABELS[opened.type]}
+        </p>
+        <TextArea
+          label="Beschreibung"
+          name="description"
+          defaultValue={opened.description}
+          maxLength={BASE_DESCRIPTION_MAX_LENGTH}
+        />
+        {opened.type === "number" && <FormatInputs format={opened.format} />}
+        {/* The options of now, so that a new one can be chosen at once. */}
+        <ValueInputs
+          field={{ ...opened, options: field.options }}
+          type={opened.type}
+          people={people}
+        />
+        <Button type="submit" look="primary">
+          Speichern
+        </Button>
+      </form>
+      {hasOptions(field.type) && (
+        <FieldOptions
+          fieldName={field.name}
+          options={field.options}
+          hidden={hidden}
+          createAction={createBaseOptionAction}
+          changeAction={changeBaseOptionAction}
+        />
+      )}
+    </Sheet>
+  );
+}

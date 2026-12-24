@@ -200,12 +200,12 @@ export function baseTablePath(
   return `${baseTablesPath(workspaceId, baseId)}/${tableId}`;
 }
 
-/** Creates, renames, copies and orders the tables. */
-export function manageBaseTablesPath(
+export function baseFieldsPath(
   workspaceId: string,
   baseId: string,
+  tableId: string,
 ): string {
-  return `${baseTablesPath(workspaceId, baseId)}/verwalten`;
+  return `${baseTablePath(workspaceId, baseId, tableId)}/felder`;
 }
 
 type Place = { kind: "project" | "teamspace"; id: string };

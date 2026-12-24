@@ -486,7 +486,7 @@ describe("AppFrame", () => {
             id: "b",
             name: "Inventar",
             ...managed,
-            tables: [{ id: "g", name: "Geräte" }],
+            tables: [{ id: "g", name: "Geräte", description: "", version: 1 }],
           },
         ],
       },

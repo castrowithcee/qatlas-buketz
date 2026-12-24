@@ -4,22 +4,25 @@ import { useRouter } from "next/navigation";
 import { useScript } from "@/app/_ui/sidebar-actions";
 import { Icon } from "@/app/_ui/icons";
 import { Menu } from "@/app/_ui/menu";
-import { baseTablePath, manageBaseTablesPath } from "@/lib/auth/routes";
+import { baseFieldsPath, baseTablePath } from "@/lib/auth/routes";
 
-const MANAGE = "manage";
+const CREATE = "create";
 
 export function TableSwitcher({
   workspaceId,
   baseId,
   tables,
   current,
-  canManage,
+  view = "entries",
+  onCreate,
 }: {
   workspaceId: string;
   baseId: string;
   tables: { id: string; name: string }[];
   current: string;
-  canManage: boolean;
+  view?: "entries" | "fields";
+  /** Only for who may create a table. */
+  onCreate?: () => void;
 }) {
   const router = useRouter();
   const name = tables.find(({ id }) => id === current)?.name;
@@ -34,24 +37,22 @@ export function TableSwitcher({
           label: table.name,
           checked: table.id === current,
         })),
-        ...(canManage
+        ...(onCreate
           ? [
               {
-                id: MANAGE,
-                label: "Tabellen anlegen und ordnen",
-                icon: "settings" as const,
+                id: CREATE,
+                label: "Tabelle anlegen",
+                icon: "plus" as const,
                 separated: true,
               },
             ]
           : []),
       ]}
-      onSelect={(id) =>
-        router.push(
-          id === MANAGE
-            ? manageBaseTablesPath(workspaceId, baseId)
-            : baseTablePath(workspaceId, baseId, id),
-        )
-      }
+      onSelect={(id) => {
+        if (id === CREATE) return onCreate?.();
+        const path = view === "fields" ? baseFieldsPath : baseTablePath;
+        router.push(path(workspaceId, baseId, id));
+      }}
     >
       <span className="min-w-0 truncate">{name}</span>
       <Icon name="chevron" className="size-3" />

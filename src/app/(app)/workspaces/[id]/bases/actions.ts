@@ -15,6 +15,7 @@ import {
   createBaseTable,
   duplicateBaseTable,
   getBase,
+  getBaseTable,
   listBaseTables,
   type BaseChange,
 } from "@/lib/bases";
@@ -30,6 +31,8 @@ export type BaseState = {
 export type TableState = {
   tone: "info" | "error";
   message: string;
+  /** What is stored now, after somebody else changed the table. */
+  current?: { version: number; description: string };
   /** The name that was not saved, for the table it was entered in. */
   entered?: { tableId: string | null; name: string };
 } | null;
@@ -176,9 +179,28 @@ export async function createTableAction(
   redirect(baseTablePath(field(form, "workspaceId"), baseId, result.table.id));
 }
 
+/** From the menus: under a default name, to be renamed in place. */
+export async function addBaseTableAction(
+  _previous: unknown,
+  form: FormData,
+): Promise<AddedPlace> {
+  const who = await actor();
+  const baseId = field(form, "baseId");
+  if (!(await inWorkspace(who, form))) {
+    return { status: "error", message: TABLE_REFUSALS.not_found };
+  }
+  const result = await createBaseTable(who, baseId, { name: "Neue Tabelle" });
+  if (result.status !== "created") {
+    return { status: "error", message: TABLE_REFUSALS[result.status] };
+  }
+  refresh();
+  const { id, name, version } = result.table;
+  return { status: "created", id, name, version };
+}
+
 /**
- * What is done to one table, by `command`: rename, duplicate, up, down, or move directly behind
- * `after`, "" for the front.
+ * What is done to one table, by `command`: rename, describe, duplicate, up, down, or move directly
+ * behind `after`, "" for the front.
  */
 export async function changeTableAction(
   _previous: TableState,
@@ -210,9 +232,13 @@ export async function changeTableAction(
     return { tone: "info", message: "Tabelle dupliziert." };
   }
 
-  let wanted: { name: string } | { after: string | null };
+  let wanted:
+    { name: string } | { description: string } | { after: string | null };
   if (command === "rename") wanted = { name };
-  else if (command === "move") wanted = { after: field(form, "after") || null };
+  else if (command === "describe") {
+    wanted = { description: text(form, "description") };
+  } else if (command === "move")
+    wanted = { after: field(form, "after") || null };
   else if (command === "up" && at > 0) {
     wanted = { after: tables[at - 2]?.id ?? null };
   } else if (command === "down" && at < tables.length - 1) {
@@ -223,12 +249,24 @@ export async function changeTableAction(
     version,
   });
   if (result.status !== "changed") {
-    if (result.status === "version_conflict") refresh();
-    return refused(result.status);
+    if (result.status !== "version_conflict") return refused(result.status);
+    refresh();
+    const now = await getBaseTable(who, baseId, tableId);
+    return {
+      ...refused(result.status)!,
+      ...(now && {
+        current: { version: now.version, description: now.description },
+      }),
+    };
   }
   refresh();
   return {
     tone: "info",
-    message: command === "rename" ? "Name geändert." : "Reihenfolge geändert.",
+    message:
+      command === "rename"
+        ? "Name geändert."
+        : command === "describe"
+          ? "Beschreibung gespeichert."
+          : "Reihenfolge geändert.",
   };
 }
