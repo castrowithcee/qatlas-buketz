@@ -199,6 +199,18 @@ async function settled(...places: Place[]) {
     expect(left, "entries that nobody calculated").toBe(0);
   }
 }
+/** Waits until the worker has nothing left to do there, so that it does not calculate what follows. */
+async function idle({ table }: Place) {
+  const left = await waitFor(
+    async () =>
+      sql(`SELECT count(*) FROM app.job WHERE type = 'bases.calculate' AND key = '${table}'
+             AND status IN ('queued', 'running')`),
+    (count) => count === "0",
+    60_000,
+    200,
+  );
+  expect(left, "jobs that are not done").toBe("0");
+}
 async function readAll({ base, table }: Place): Promise<BaseEntry[]> {
   const found = await readBaseEntries(manager, base, table, {
     offset: 0,
@@ -382,6 +394,7 @@ describe("an entry", () => {
     const { goods, number } = await setup();
     const twice = await calculate(goods, "Doppelt", "Zahl * 2");
     const [id] = await write(goods, [{ [number]: 1 }]);
+    await idle(goods);
     admin(
       `UPDATE app.base_entry SET doc = doc || ${quoted({ [number]: 5 })} WHERE id = '${id}';`,
     );
@@ -967,7 +980,8 @@ it("keeps what anybody would calculate, whatever happens in whatever order", asy
     'Art & "|" & Wer & "|" & DATETIME_FORMAT(Geändert, "HH:mm") & "|" & Von',
   );
   const first = await calculate(goods, "Erste", "100 / Zahl");
-  await calculate(goods, "Zweite", "IFERROR({Erste} + 1, 0)");
+  // Takes a result of any type.
+  await calculate(goods, "Zweite", 'IFERROR({Erste} & "!", "ohne")');
   await calculate(goods, "Tage", "Tag + Zahl");
   const ordered = await calculate(orders, "Fest", "1 + 1");
   // The same steps in every run.
@@ -1045,6 +1059,7 @@ it("lets nobody read or write results past the rights in the base", async () => 
   const { goods, number } = await setup();
   const twice = await calculate(goods, "Doppelt", "Zahl * 2");
   const [id] = await write(goods, [{ [number]: 21 }]);
+  await idle(goods);
   const revision = Number(
     sql(
       `SELECT formula_revision FROM app.base_table WHERE id = '${goods.table}'`,
