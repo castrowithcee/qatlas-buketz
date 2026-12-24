@@ -12,7 +12,8 @@ import {
 /**
  * Results of formulas in the database. They are calculated where entries are written, by
  * calculateWritten, and by the worker for whole tables, see formula-job.ts, except for those of
- * formula-live.ts, which are calculated whenever somebody reads. An entry that waits for the worker is calculated anew for whoever reads it, so what is told of an entry is always right. Filters,
+ * formula-live.ts, which are calculated whenever somebody reads. An entry that waits for the worker
+ * is calculated anew for whoever reads it, so what is told of an entry is always right. Filters,
  * orders, groups and summaries take what is kept.
  */
 
