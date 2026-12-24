@@ -239,6 +239,7 @@ const PARAMETERS: Record<string, (path: string) => string[]> = {
   attachmentId: () => [other.attachment],
   folderId: () => [other.folder],
   groupId: () => [common.group],
+  roleId: () => [roleId("project_viewer")],
   webhookId: () => [other.webhook],
   automationId: () => [other.automation],
   importId: (path) => [

@@ -57,6 +57,9 @@ export const ownWorkspaces = cache(async () => {
         shared,
         canManageSettings,
         canManageCatalogs,
+        canManageGroups,
+        canManageRoles,
+        canViewUsage,
         canRename,
         inPersonal,
       ] = await Promise.all([
@@ -68,6 +71,9 @@ export const ownWorkspaces = cache(async () => {
           listSharedWithMe(actor, workspace.id, { limit: 1, after: null }),
         may("workspace_settings.manage"),
         may("workspace_catalog.manage"),
+        may("groups.manage"),
+        may("roles.manage"),
+        may("usage.view"),
         may("places.manage"),
         ownProjects(workspace.id),
       ]);
@@ -85,6 +91,9 @@ export const ownWorkspaces = cache(async () => {
           canCreateBase: bases?.canCreate ?? false,
           canManageSettings,
           canManageCatalogs,
+          canManageGroups,
+          canManageRoles,
+          canViewUsage,
           canRename,
           hasPersonal:
             (!!personal && (personal.canOpen || personal.areas.length > 0)) ||
