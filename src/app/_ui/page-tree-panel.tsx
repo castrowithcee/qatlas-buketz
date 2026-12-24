@@ -49,12 +49,15 @@ export function PageTreePanel({
   workspaceId,
   place,
   canEdit,
+  canShare,
   column,
   children,
 }: {
   workspaceId: string;
   place: PagePlace & { name: string };
   canEdit: boolean;
+  /** Whether the account may share single pages. */
+  canShare: boolean;
   column: { first: LevelPart; isOpen: boolean } | null;
   children: ReactNode;
 }) {
@@ -74,6 +77,7 @@ export function PageTreePanel({
       place={place}
       name={place.name}
       canEdit={canEdit}
+      sharesFrom={canShare ? place.name : undefined}
     >
       <PageTree
         workspaceId={workspaceId}

@@ -8,6 +8,7 @@ import type {
   RestorePreview,
   RestoreRefusal,
 } from "@/app/_ui/search/restore";
+import { seenShares } from "@/app/_ui/ending-shares";
 import { seenFiles, shownFiles } from "@/app/_ui/moving-files";
 import type { HitPage } from "@/app/_ui/search/search-results";
 import type { Actor } from "@/lib/auth/actor";
@@ -144,6 +145,7 @@ async function previewOf(
   const target = await targetOf(actor, input);
   if (!target) return refused(NO_TARGET);
   let below, newReaders, losingReaders, releasesAssignee, files, losesAccess;
+  let endingShares;
   if (input.kind === "task") {
     const result = await previewTaskRestoration(actor, input.id, target.id);
     if (result.status !== "ok") return refusalOf(result);
@@ -162,6 +164,7 @@ async function previewOf(
     losingReaders = result.losingReaders;
     releasesAssignee = false;
     files = shownFiles(result.files);
+    ({ endingShares } = result);
   }
   const readers = newReaders.map(({ id }) => id).sort();
   const shown = JSON.stringify([
@@ -171,6 +174,7 @@ async function previewOf(
     losingReaders?.map(({ id }) => id).sort(),
     releasesAssignee,
     files && seenFiles(files),
+    endingShares && seenShares(endingShares),
     losesAccess,
   ]);
   return {
@@ -182,6 +186,7 @@ async function previewOf(
     losingReaders,
     releasesAssignee,
     files,
+    endingShares,
     losesAccess,
   };
 }

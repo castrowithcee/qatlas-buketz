@@ -607,6 +607,18 @@ describe("AppFrame", () => {
     expect(document.cookie).toContain("buketz-projects-closed=1");
   });
 
+  it("leads to shared pages only where there are some, also without a teamspace", () => {
+    const name = "Mit mir geteilt";
+    expect(show("/").queryByRole("link", { name })).toBeNull();
+    cleanup();
+    const list = workspaces.map((one) => ({ ...one, hasShared: true }));
+    const nav = show("/workspaces/x/geteilt", { list });
+    const link = nav.getByRole("link", { name });
+    expect(link.getAttribute("href")).toBe("/workspaces/x/geteilt");
+    expect(currentOf(link)).toBe("page");
+    expect(currentOf(nav.getByRole("link", { name: "Wissen" }))).toBe("true");
+  });
+
   it("offers in a row menu only what the account may do", () => {
     const nav = show("/");
     const names = (name: string) =>

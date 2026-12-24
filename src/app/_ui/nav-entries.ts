@@ -5,6 +5,7 @@ import {
   myTasksPath,
   NOTIFICATIONS_PATH,
   SEARCH_PATH,
+  sharedPagesPath,
   TRASH_PATH,
   workspaceBasesPath,
   workspacePersonalPath,
@@ -46,6 +47,8 @@ export type NavWorkspace = {
   canCreateBase: boolean;
   /** Whether the account may have a personal area there or is invited to one. */
   hasPersonal?: boolean;
+  /** Whether single pages are shared with the account there. */
+  hasShared?: boolean;
   /** Those in use, as far as the account may see them. */
   bases: (NavPlace & { tables: NavTable[] })[];
 };
@@ -85,10 +88,25 @@ export const within = (pathname: string, href: string) =>
 
 const TASK_PAGES = /^\/workspaces\/[^/]+\/aufgaben(\/|$)/;
 const PROJECT_PAGES = /^\/workspaces\/[^/]+\/projekte(\/|$)/;
-const KNOWLEDGE_PAGES = /^\/workspaces\/[^/]+\/wissen(\/|$)/;
+const KNOWLEDGE_PAGES = /^\/workspaces\/[^/]+\/(wissen|geteilt)(\/|$)/;
 const FILE_PAGES = /^\/workspaces\/[^/]+\/dateien(\/|$)/;
 const PERSONAL_PAGES = /^\/workspaces\/[^/]+\/persoenlich(\/|$)/;
 const BASE_PAGES = /^\/workspaces\/[^/]+\/bases(\/|$)/;
+
+/** Where a workspace begins: with its projects, for who has only shared pages there with those. */
+export const workspaceHome = ({
+  id,
+  projects,
+  teamspaces,
+  bases,
+  hasShared,
+}: Pick<
+  NavWorkspace,
+  "id" | "projects" | "teamspaces" | "bases" | "hasShared"
+>) =>
+  hasShared && projects.length + teamspaces.length + bases.length === 0
+    ? sharedPagesPath(id)
+    : workspaceProjectsPath(id);
 
 /** In the order of the sidebar. */
 const NAV_ENTRIES: readonly NavEntry[] = [

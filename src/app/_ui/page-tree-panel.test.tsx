@@ -43,6 +43,7 @@ const panel = (hasColumn: boolean, canEdit = true) => (
     workspaceId="w"
     place={{ kind: "project", id: "p", name: "Dach" }}
     canEdit={canEdit}
+    canShare={false}
     column={hasColumn ? { first, isOpen: true } : null}
   >
     {location.segment === null ? <p>Liste</p> : <PageTreeButton />}

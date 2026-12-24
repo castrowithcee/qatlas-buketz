@@ -5,18 +5,18 @@ import { AppPage } from "@/app/_ui/app-page";
 import { devicePrefs, lastWorkspace } from "@/app/_ui/device-prefs";
 import { EmptyState } from "@/app/_ui/empty-state";
 import { requireSession } from "@/lib/auth/page";
-import { workspaceProjectsPath } from "@/lib/auth/routes";
+import { workspaceHome } from "@/app/_ui/nav-entries";
 import { ownWorkspaces } from "./own-workspaces";
 
 export const metadata: Metadata = { title: "Projekte – Buketz" };
 
-/** Leads to the projects of the workspace the frame would choose. */
+/** Leads to the workspace the frame would choose. */
 export default async function HomePage() {
   await requireSession();
   const [workspaces, jar] = await Promise.all([ownWorkspaces(), cookies()]);
   const { workspaceId } = devicePrefs((name) => jar.get(name)?.value);
   const workspace = lastWorkspace(workspaces, workspaceId);
-  if (workspace) redirect(workspaceProjectsPath(workspace.id));
+  if (workspace) redirect(workspaceHome(workspace));
   return (
     <AppPage title="Projekte">
       <EmptyState title="Noch kein Workspace">

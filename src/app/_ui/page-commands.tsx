@@ -34,6 +34,7 @@ import {
   shownPage,
   usePageTrees,
 } from "./page-tree-store";
+import { ShareSheet } from "./share-sheet";
 import { RowPulled } from "./swipe-row";
 import { offerUndo } from "./undo";
 
@@ -104,6 +105,8 @@ type Commands = {
   remove: (page: CommandPage, parent: Parent | null) => void;
 };
 const Context = createContext<Commands | null>(null);
+/** Opens the shares of a page; null for who does not manage the place. An archived one can be shared. */
+const ShareContext = createContext<((page: CommandPage) => void) | null>(null);
 
 /** Where a page lies: the place, and the pages above it as far as they are known. */
 type Now = { place: PagePlace; parents: string[] };
@@ -169,6 +172,7 @@ export function PageCommands({
   place,
   name,
   canEdit,
+  sharesFrom,
   className,
   children,
 }: {
@@ -177,6 +181,8 @@ export function PageCommands({
   /** With it pages of other places can be dropped anywhere in here. */
   name?: string;
   canEdit: boolean;
+  /** Name of the place, for who may share single pages of it. */
+  sharesFrom?: string;
   className?: string;
   children: ReactNode;
 }) {
@@ -194,6 +200,7 @@ export function PageCommands({
     text: string;
     look: "hidden" | "error";
   } | null>(null);
+  const [shared, setShared] = useState<CommandPage | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const awaited = useRef<{ id: string; until: number } | null>(null);
   const trees = usePageTrees();
@@ -419,7 +426,20 @@ export function PageCommands({
           )}
         </>
       )}
-      <Context value={canEdit ? commands : null}>{children}</Context>
+      <Context value={canEdit ? commands : null}>
+        <ShareContext value={sharesFrom === undefined ? null : setShared}>
+          {children}
+        </ShareContext>
+      </Context>
+      {shared && sharesFrom !== undefined && (
+        <ShareSheet
+          workspaceId={workspaceId}
+          place={place}
+          placeName={sharesFrom}
+          page={shared}
+          onClose={() => setShared(null)}
+        />
+      )}
       {Open && (
         <Open
           place={place}
@@ -472,7 +492,7 @@ function exportItems(
 
 /**
  * The menu of a page, in its row and beside its title. Without the right to edit
- * it only holds the export.
+ * it only holds the export, and sharing for who manages the place.
  */
 export function PageMenu({
   place,
@@ -488,6 +508,7 @@ export function PageMenu({
   parents: Parent[];
 }) {
   const commands = useContext(Context);
+  const share = useContext(ShareContext);
   // A level may hold hundreds of rows, so the items come with the first click.
   const [used, setUsed] = useState(false);
   const isPulled = useContext(RowPulled);
@@ -560,10 +581,22 @@ export function PageMenu({
       },
     ];
   };
+  const shareItems = share
+    ? [
+        {
+          id: "share",
+          label: "Teilen",
+          icon: "share" as const,
+          separated: true,
+          run: () => share(page),
+        },
+      ]
+    : [];
   const items =
     commands && steps
       ? [
           ...editItems(commands, steps),
+          ...shareItems,
           ...exportItems(page, place),
           {
             id: "remove",
@@ -574,7 +607,7 @@ export function PageMenu({
             run: () => commands.remove(page, parent),
           },
         ]
-      : exportItems(page, place);
+      : [...shareItems, ...exportItems(page, place)];
   if (items.length === 0) return null;
   return (
     <span className="contents" onClickCapture={() => setUsed(true)}>
