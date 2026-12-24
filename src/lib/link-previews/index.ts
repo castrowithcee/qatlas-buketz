@@ -344,7 +344,7 @@ export async function requestPreviewCard(
 /** The foreign addresses of the chips in a Markdown text, such as a description or comment. */
 export function textLinkAddresses(markdown: string): string[] {
   // Parsing is only worth it where a chip can be.
-  if (!markdown.includes(":web[")) return [];
+  if (!markdown.includes(":web")) return [];
   const read = markdownToPage(markdown, "text");
   return read.ok ? listLinkAddresses(read.page.content ?? []) : [];
 }
