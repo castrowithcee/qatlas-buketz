@@ -168,8 +168,9 @@ export const invokeForm = (
   fields: Fields,
 ) => postAction(pathname, cookie, id, fields, '["$K1"]');
 
-/** The id of an action in the build. */
-function idOf(name: string): string {
+/** The id of an action in the build. "folder:name" picks one of several with the same name. */
+function idOf(action: string): string {
+  const [name, folder = ""] = action.split(":").reverse();
   const manifest = JSON.parse(
     compose([
       "exec",
@@ -178,10 +179,13 @@ function idOf(name: string): string {
       "cat",
       ".next/server/server-reference-manifest.json",
     ]),
-  ) as { node: Record<string, { exportedName?: string }> };
-  return Object.keys(manifest.node).find(
-    (key) => manifest.node[key]!.exportedName === name,
-  )!;
+  ) as {
+    node: Record<string, { exportedName?: string; filename?: string }>;
+  };
+  return Object.entries(manifest.node).find(
+    ([, { exportedName, filename = "" }]) =>
+      exportedName === name && filename.includes(folder),
+  )![0];
 }
 
 /** Calls an action that no server rendered form refers to, by its name in the build. */

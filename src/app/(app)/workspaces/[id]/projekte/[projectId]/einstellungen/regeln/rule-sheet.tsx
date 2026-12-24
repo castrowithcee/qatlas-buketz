@@ -2,11 +2,12 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { Check, Select } from "@/app/_ui/choice";
+import { Select } from "@/app/_ui/choice";
 import { FieldInput } from "@/app/_ui/field-input";
 import { Field, Notice } from "@/app/_ui/form";
 import { FormSheet } from "@/app/_ui/form-sheet";
 import { PlacePicker } from "@/app/_ui/place-picker";
+import { WhenValue } from "@/app/_ui/rules/when-value";
 import {
   ACTION_TYPES,
   TRIGGER_TYPES,
@@ -19,7 +20,6 @@ import { saveRuleAction } from "./actions";
 import {
   defaultTexts,
   draftOf,
-  EMPTIED,
   offeredFields,
   RESPONSIBLE,
   ruleOf,
@@ -27,7 +27,6 @@ import {
   type RuleChoices,
 } from "./draft";
 import type { RuleItem } from "./rule-data";
-import type { RuleField } from "./sentence";
 
 const TRIGGER_LABELS: Record<TriggerType, string> = {
   "task.created": "Aufgabe angelegt",
@@ -52,64 +51,6 @@ const options = <T extends string>(
   ids: readonly T[],
   labels: Record<T, string>,
 ) => ids.map((id) => ({ id, name: labels[id] }));
-
-/** The value a change has to bring, if it is not to count every one. */
-function When({
-  field,
-  value,
-  onChange,
-}: {
-  field: RuleField;
-  value: string;
-  onChange: (value: string) => void;
-}) {
-  const label = field.id === "status" ? "Neuer Status" : "Wert";
-  const any = field.id === "status" ? "Jeder Status" : "Jeder Wert";
-  const emptied = field.canEmpty ? [{ id: EMPTIED, name: "Geleert" }] : [];
-  const { type } = field;
-  if (type === "text" || type === "number" || type === "date") {
-    return (
-      <div className="flex flex-col">
-        <Field
-          label="Wert (freiwillig)"
-          type={type}
-          step={type === "number" ? "any" : undefined}
-          value={value === EMPTIED ? "" : value}
-          disabled={value === EMPTIED}
-          autoComplete="off"
-          onChange={({ target }) => onChange(target.value)}
-        />
-        <Check
-          checked={value === EMPTIED}
-          onChange={({ target }) => onChange(target.checked ? EMPTIED : "")}
-        >
-          Nur wenn das Feld geleert wird
-        </Check>
-      </div>
-    );
-  }
-  const values =
-    type === null
-      ? []
-      : type === "checkbox"
-        ? [
-            { id: "true", name: "Ja" },
-            { id: "false", name: "Nein" },
-          ]
-        : field.options.filter(
-            (option) => option.active !== false || option.id === value,
-          );
-  if (values.length === 0 && emptied.length === 0) return null;
-  return (
-    <Select
-      label={label}
-      empty={any}
-      options={[...emptied, ...values]}
-      value={value}
-      onChange={({ target }) => onChange(target.value)}
-    />
-  );
-}
 
 export function RuleSheet({
   workspaceId,
@@ -196,9 +137,13 @@ export function RuleSheet({
         />
       )}
       {watched && (
-        <When
+        <WhenValue
           key={watched.id}
-          field={watched}
+          type={watched.type}
+          options={watched.options}
+          canEmpty={watched.canEmpty}
+          label={watched.id === "status" ? "Neuer Status" : "Wert"}
+          any={watched.id === "status" ? "Jeder Status" : "Jeder Wert"}
           value={draft.when[watched.id] ?? ""}
           onChange={(value) =>
             set({ when: { ...draft.when, [watched.id]: value } })

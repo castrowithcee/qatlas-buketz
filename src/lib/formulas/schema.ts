@@ -256,6 +256,7 @@ export function typeOfField(
     }
     // Formulas cannot use it, whoever names it gets an error.
     case "file":
+    case "button":
       return UNKNOWN;
     case "formula":
       return withFormat(field.result ?? null, field.format) ?? UNKNOWN;
