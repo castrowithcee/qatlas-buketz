@@ -6,6 +6,7 @@ import { ySyncPluginKey } from "@tiptap/y-tiptap";
 import { isCell } from "./block-range";
 import { searchCatalog, type CatalogBlock } from "./catalog";
 import { applyChange, canChange, type Change } from "./change";
+import { turnIntoOf } from "./turn-into";
 
 export const SLASH_MENU_ID = "slash-menu";
 export const slashOptionId = (index: number) => `${SLASH_MENU_ID}-${index}`;
@@ -13,11 +14,16 @@ export const slashOptionId = (index: number) => `${SLASH_MENU_ID}-${index}`;
 /** Longer than any name, so that a text with a slash is not taken for a search. */
 const MAX_QUERY = 30;
 
+type SlashEntry = Pick<CatalogBlock, "id" | "label" | "icon" | "insert"> & {
+  /** Heading over the entries, only where there are two kinds of them. */
+  group?: string;
+};
+
 export type SlashState = {
   /** Of the slash. */
   from: number;
   query: string;
-  blocks: CatalogBlock[];
+  blocks: SlashEntry[];
   /** Of the chosen block. */
   index: number;
 } | null;
@@ -35,9 +41,34 @@ function textBefore({ selection: { $from, empty } }: EditorState) {
 }
 
 function find(state: EditorState, from: number, query: string): SlashState {
-  const blocks = searchCatalog(query).filter(({ insert }) =>
-    canChange(state, choose(from, state.selection.from, insert)),
-  );
+  const { $from, from: to } = state.selection;
+  const fits = ({ insert }: SlashEntry) =>
+    canChange(state, choose(from, to, insert));
+  const found = searchCatalog(query);
+  let blocks: SlashEntry[] = found.filter(fits);
+  // At the end of a line with text, that line can become something else.
+  const hasText = state.doc.textBetween($from.start(), from).trim() !== "";
+  if (hasText && $from.parentOffset === $from.parent.content.size) {
+    const turns = turnIntoOf(state);
+    const turned = found.flatMap(({ id }) => {
+      const turn = turns.find((it) => it.id === id);
+      const entry = turn && {
+        id: `turn-${id}`,
+        label: turn.label,
+        icon: turn.icon,
+        insert: turn.change,
+        group: "Umwandeln in",
+      };
+      return entry && fits(entry) ? [entry] : [];
+    });
+    if (turned.length > 0) {
+      const inserts = blocks.map((it) => ({
+        ...it,
+        group: "Darunter einfügen",
+      }));
+      blocks = [...turned, ...inserts];
+    }
+  }
   // Without any match it is a text with a slash in it as soon as a word ends.
   if (blocks.length === 0 && /\s/.test(query)) return null;
   return { from, query, blocks, index: 0 };

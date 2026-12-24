@@ -25,7 +25,9 @@ const field = (form: FormData, name: string) => String(form.get(name) ?? "");
 const placeOf = (form: FormData): PagePlace =>
   form.has("projectId")
     ? { kind: "project", id: field(form, "projectId") }
-    : { kind: "teamspace", id: field(form, "teamspaceId") };
+    : form.has("personalId")
+      ? { kind: "personal", id: field(form, "personalId") }
+      : { kind: "teamspace", id: field(form, "teamspaceId") };
 
 const GONE = "Diese Seite oder Version gibt es hier nicht mehr.";
 const FORBIDDEN = "Dafür fehlt dir die Berechtigung.";

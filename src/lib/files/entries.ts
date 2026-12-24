@@ -22,9 +22,10 @@ export type FileEntry = {
   kind: "folder" | "file";
   id: string;
   name: string;
-  /** Of the two only the one of the kind of place it lies in is set. */
+  /** Of the three only the one of the kind of place it lies in is set. */
   projectId: string | null;
   teamspaceId: string | null;
+  personalId: string | null;
   placeName: string;
   /** The folder it lies in, null at the top of the place. */
   folderId: string | null;
@@ -67,12 +68,14 @@ type Scope = {
 
 /** The places are few, so that the rights in each are asked once and not per entry. */
 const PLACES = `places AS MATERIALIZED (
-  SELECT pl.id AS place, pl.project_id, pl.teamspace_id, COALESCE(pr.name, ts.name) AS place_name,
+  SELECT pl.id AS place, pl.project_id, pl.teamspace_id, pl.personal_id,
+         COALESCE(pr.name, ts.name, app.personal_name(pl.id)) AS place_name,
          app.has_place_permission(pl.id, 'project.history') AS history
     FROM place pl
     LEFT JOIN project pr ON pr.id = pl.id
     LEFT JOIN teamspace ts ON ts.id = pl.id
-   WHERE pl.workspace_id = $1 AND COALESCE(pr.id, ts.id) IS NOT NULL
+    LEFT JOIN personal pe ON pe.id = pl.id
+   WHERE pl.workspace_id = $1 AND COALESCE(pr.id, ts.id, pe.id) IS NOT NULL
      AND ($2::uuid[] IS NULL OR pl.id = ANY ($2::uuid[])))`;
 
 /** SQL for who added x and when, a file or folder, with its place p. */
@@ -122,7 +125,8 @@ async function selectKind(
      SELECT p.name_key AS key,
             (SELECT row_to_json(e) FROM (
                SELECT ${columns}, p.project_id AS "projectId",
-                      p.teamspace_id AS "teamspaceId", p.place_name AS "placeName") e) AS entry
+                      p.teamspace_id AS "teamspaceId", p.personal_id AS "personalId",
+                      p.place_name AS "placeName") e) AS entry
        FROM page p JOIN ${from}
      ORDER BY p.name_key, p.id`,
     [
@@ -234,7 +238,8 @@ export function getFileDetails(
       `WITH ${PLACES}
        SELECT (SELECT row_to_json(e) FROM (
                  SELECT ${FILES.columns}, p.project_id AS "projectId",
-                        p.teamspace_id AS "teamspaceId", p.place_name AS "placeName",
+                        p.teamspace_id AS "teamspaceId", p.personal_id AS "personalId",
+                        p.place_name AS "placeName",
                         to_char(v.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS "versionOn") e) AS file
          FROM places p JOIN (${FILE_WITH_VERSION}) ON f.place_id = p.place
         WHERE f.id = $3`,
@@ -250,7 +255,7 @@ export type FilePlaceInfo = FilePlace & {
   isOpen: boolean;
 };
 
-/** The projects and teamspaces of the workspace that the actor sees, by name. */
+/** The projects, teamspaces and personal areas of the workspace that the actor sees, by name. */
 export function listFilePlaces(
   actor: Actor,
   workspaceId: string,
@@ -258,14 +263,17 @@ export function listFilePlaces(
   if (!UUID.test(workspaceId)) return Promise.resolve([]);
   return withActingAccount(actor, async (client) => {
     const { rows } = await client.query<FilePlaceInfo>(
-      `SELECT pl.id, pl.kind, COALESCE(pr.name, ts.name) AS name,
+      `SELECT pl.id, pl.kind, n.name,
               COALESCE(pr.archived_at, ts.archived_at) IS NULL
                 AND pl.id IN (SELECT app.places_with_permission('project.edit')) AS "isOpen"
          FROM place pl
          LEFT JOIN project pr ON pr.id = pl.id
          LEFT JOIN teamspace ts ON ts.id = pl.id
-        WHERE pl.workspace_id = $1 AND COALESCE(pr.id, ts.id) IS NOT NULL
-        ORDER BY lower(COALESCE(pr.name, ts.name)), pl.id`,
+         LEFT JOIN personal pe ON pe.id = pl.id
+        CROSS JOIN LATERAL (
+          SELECT COALESCE(pr.name, ts.name, app.personal_name(pe.id)) AS name) n
+        WHERE pl.workspace_id = $1 AND COALESCE(pr.id, ts.id, pe.id) IS NOT NULL
+        ORDER BY lower(n.name), pl.id`,
       [workspaceId],
     );
     return rows;

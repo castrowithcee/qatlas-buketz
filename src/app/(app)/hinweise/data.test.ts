@@ -12,6 +12,7 @@ const deadlines = (titles: string[]): Notification => ({
   projectId: titles.length === 1 ? "p" : null,
   projectName: null,
   teamspaceId: null,
+  personalId: null,
   taskId: titles.length === 1 ? "t" : null,
   taskTitle: titles.length === 1 ? titles[0]! : null,
   pageId: null,

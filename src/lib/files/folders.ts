@@ -26,9 +26,10 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export type FileFolder = {
   id: string;
-  /** Of the two only the one of the kind of place the folder lies in is set. */
+  /** Of the three only the one of the kind of place the folder lies in is set. */
   projectId: string | null;
   teamspaceId: string | null;
+  personalId: string | null;
   /** Null at the top of the place. */
   parentId: string | null;
   name: string;
@@ -76,7 +77,7 @@ async function selectFolder(
   const { rows } = await client.query<FolderRow>(
     `SELECT d.id, d.workspace_id AS "workspaceId", d.place_id AS "placeId", p.kind AS "placeKind",
             p.project_id AS "projectId", p.teamspace_id AS "teamspaceId",
-            d.parent_id AS "parentId", d.name, d.version,
+            p.personal_id AS "personalId", d.parent_id AS "parentId", d.name, d.version,
             (WITH RECURSIVE above (id, name, parent_id, depth) AS (
                SELECT x.id, x.name, x.parent_id, 1 FROM file_folder x WHERE x.id = d.parent_id
                UNION ALL
@@ -96,6 +97,7 @@ const toFolder = ({
   id,
   projectId,
   teamspaceId,
+  personalId,
   parentId,
   name,
   version,
@@ -104,6 +106,7 @@ const toFolder = ({
   id,
   projectId,
   teamspaceId,
+  personalId,
   parentId,
   name,
   version,

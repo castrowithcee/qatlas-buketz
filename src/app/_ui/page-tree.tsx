@@ -184,7 +184,12 @@ function PageNode({
                 />
               )}
               <RowSwipe>
-                <PageMenu page={page} steps={steps} parents={parents} />
+                <PageMenu
+                  place={place}
+                  page={page}
+                  steps={steps}
+                  parents={parents}
+                />
               </RowSwipe>
             </span>
           )

@@ -137,13 +137,13 @@ export function AddMenu({ only }: { only?: Step }) {
     );
   }
   const items: MenuItem[] = step
-    ? (["project", "teamspace"] as const).flatMap((wanted) =>
+    ? PLACE_GROUPS.flatMap(([wanted, group]) =>
         places
           .filter(({ kind }) => kind === wanted)
           .map(({ id, name }) => ({
             id,
             label: name,
-            group: PLACE_GROUPS[wanted],
+            group,
           })),
       )
     : (["upload", "folder"] as const).map((id) => ({

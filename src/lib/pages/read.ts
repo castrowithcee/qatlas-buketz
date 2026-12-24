@@ -8,8 +8,8 @@ import {
 import type { Claim } from "@/lib/tasks";
 
 /**
- * The pages of a place, a project or a teamspace, as a tree. Reading needs project.view, writing
- * project.edit. Who worked when and the earlier versions need project.history.
+ * The pages of a place, a project, a teamspace or a personal area, as a tree. Reading needs
+ * project.view, writing project.edit. Who worked when and the earlier versions need project.history.
  */
 
 export const UUID =
@@ -19,9 +19,10 @@ export type PagePlace = { kind: ContentPlaceKind; id: string };
 
 export type Page = {
   id: string;
-  /** Of the two only the one of the kind of place the page lies in is set. */
+  /** Of the three only the one of the kind of place the page lies in is set. */
   projectId: string | null;
   teamspaceId: string | null;
+  personalId: string | null;
   /** Null for a top page of its place. */
   parentId: string | null;
   title: string;
@@ -103,6 +104,7 @@ const FIELD_SQL: Record<PageField, string> = {
   id: "p.id",
   projectId: "CASE WHEN pl.kind = 'project' THEN p.place_id END",
   teamspaceId: "CASE WHEN pl.kind = 'teamspace' THEN p.place_id END",
+  personalId: "CASE WHEN pl.kind = 'personal' THEN p.place_id END",
   parentId: "p.parent_id",
   title: "p.title",
   type: "p.type_id",

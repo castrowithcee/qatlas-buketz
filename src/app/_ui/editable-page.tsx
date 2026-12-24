@@ -1,5 +1,6 @@
 "use client";
 
+import type { ContentPlaceKind } from "@/lib/permissions";
 import { useState, type ReactNode } from "react";
 import { Notice } from "./form";
 import { useLazyComponent } from "./use-lazy-component";
@@ -19,7 +20,7 @@ export function EditablePage({
   canEdit: boolean;
   accountId: string;
   workspaceId: string;
-  placeKind: "project" | "teamspace";
+  placeKind: ContentPlaceKind;
   placeId: string;
   pageId: string;
   maxFileBytes: number;

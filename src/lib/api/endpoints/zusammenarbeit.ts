@@ -38,7 +38,7 @@ const notificationShape = {
   workspaceId: z.uuid(),
   projectId: z.uuid().nullable().meta({
     description:
-      "The project it is about. For a task or page a project where the account sees it, null for a page in a teamspace.",
+      "The project it is about. For a task or page a project where the account sees it, null for a page elsewhere.",
   }),
   projectName: z
     .string()
@@ -46,6 +46,9 @@ const notificationShape = {
     .meta({ description: "The name of that project." }),
   teamspaceId: z.uuid().nullable().meta({
     description: "The teamspace the page lies in, null otherwise.",
+  }),
+  personalId: z.uuid().nullable().meta({
+    description: "The personal area the page lies in, null otherwise.",
   }),
   taskId: z.uuid().nullable().meta({
     description:

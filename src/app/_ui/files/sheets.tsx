@@ -13,14 +13,16 @@ import { Field } from "../form";
 import { FormSheet } from "../form-sheet";
 import { NewReaders } from "../new-readers";
 import { Target } from "../page-sheets";
+import { placeLabel } from "../place-names";
 import type { FileAnswer } from "./actions";
 import { useFileCommands } from "./commands";
 import { FolderLevel } from "./folder-level";
-import { PLACE_KINDS, placeOf, type Spot, type Subject } from "./subject";
+import { placeOf, type Spot, type Subject } from "./subject";
 
 // The sheets of the menus of files. What was entered stays through every refusal.
 
 const NOUN = { page: "Seite", task: "Aufgabe" };
+const PLACE_KINDS = { project: "Projekt", teamspace: "Teamspace" };
 
 /** Which pages and tasks use the files, as far as the account sees them. */
 function UsageNote({ usages }: { usages: UsageSummary }) {
@@ -328,7 +330,11 @@ export function UploadSheet({
       <PlaceSelect
         data-autofocus
         required
-        empty="Projekt oder Teamspace wählen"
+        empty={
+          places.some(({ kind }) => kind === "personal")
+            ? "Ort wählen"
+            : "Projekt oder Teamspace wählen"
+        }
       />
     </FormSheet>
   );
@@ -344,7 +350,10 @@ function PlaceSelect(
       name="place"
       options={places.map(({ id, kind, name }) => ({
         id,
-        name: `${name} (${PLACE_KINDS[kind]})`,
+        name:
+          kind === "personal"
+            ? placeLabel(kind, name)
+            : `${name} (${PLACE_KINDS[kind]})`,
       }))}
       {...select}
     />

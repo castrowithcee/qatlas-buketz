@@ -6,12 +6,14 @@ import { findingSchema, scanStatusSchema } from "./aufgaben";
 import { fileMovePreviewSchema } from "./dateiablage";
 import { fileSchema } from "./dateien";
 import {
+  countTargets,
   nextCursor,
   ONE_TARGET,
   targetShape,
   teamspaceParamsSchema,
   trashedPageShape,
 } from "./projektwissen";
+import { personalParamsSchema } from "./persoenlich";
 import { projectParamsSchema } from "./zugriff";
 
 const { deletedAt, deletedOn, deletedBy } = trashedPageShape;
@@ -59,10 +61,7 @@ const files = z
 export const fileDeletionSchema = z.strictObject({ files });
 export const fileRestorationSchema = z
   .strictObject({ files, ...targetShape })
-  .refine(
-    ({ projectId, teamspaceId }) => !(projectId && teamspaceId),
-    ONE_TARGET,
-  );
+  .refine((targets) => countTargets(targets) <= 1, ONE_TARGET);
 
 export const fileDeletionPreviewSchema = z.object({
   files: z.int(),
@@ -85,6 +84,7 @@ export const filesRestoredSchema = z.object({
       name: z.string(),
       projectId: fileSchema.shape.projectId,
       teamspaceId: fileSchema.shape.teamspaceId,
+      personalId: fileSchema.shape.personalId,
       folderId: z.uuid().nullable(),
     }),
   ),
@@ -109,10 +109,10 @@ const EDIT = "Needs the permission to edit in the place.";
 const DELETE = "/api/v1/files/delete";
 const RESTORE = "/api/v1/files/restore";
 const RESTORE_RULES =
-  "Without projectId and teamspaceId each file returns to its place and folder, or to the top of the place when the folder is gone. With another place the rules are those of a move there: the permission to edit in both, the same workspace, 409 for an archived one and file_attached when a task that is not in the target project has one of the files attached; to detach it, restore the file in its own place first. The files then lie at its top. 404 when one of them is not in the trash of a place the account may edit in.";
+  "Without projectId, teamspaceId and personalId each file returns to its place and folder, or to the top of the place when the folder is gone. With another place the rules are those of a move there: the permission to edit in both, the same workspace, 409 for an archived one and file_attached when a task that is not in the target project has one of the files attached; to detach it, restore the file in its own place first. The files then lie at its top. 404 when one of them is not in the trash of a place the account may edit in.";
 
 const trash = (
-  place: "project" | "teamspace",
+  place: "project" | "teamspace" | "personal area",
   path: string,
   params: Endpoint["params"],
 ): Endpoint => ({
@@ -172,4 +172,9 @@ export const dateipapierkorbEndpoints: Endpoint[] = [
   },
   trash("project", "/api/v1/projects/{projectId}", projectParamsSchema),
   trash("teamspace", "/api/v1/teamspaces/{teamspaceId}", teamspaceParamsSchema),
+  trash(
+    "personal area",
+    "/api/v1/personal-areas/{personalId}",
+    personalParamsSchema,
+  ),
 ];
