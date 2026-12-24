@@ -9,6 +9,7 @@ import {
   useTransition,
   type ReactNode,
 } from "react";
+import { DeletePlaceSheet } from "@/app/_ui/delete-place";
 import { NO_VALUE } from "@/app/_ui/display-options";
 import { laneId } from "@/app/_ui/lane";
 import type { Draft } from "@/app/_ui/rename";
@@ -57,6 +58,7 @@ type Actions = {
     statusId: string | null,
   ) => void;
   askArchive: (project: ProjectRow) => void;
+  askDelete: (project: ProjectRow) => void;
   message: Message | null;
   tell: (message: Message | null) => void;
   pending: boolean;
@@ -95,6 +97,7 @@ export function ProjectActions({
   const [isAdding, setAdding] = useState(false);
   const [renaming, setRenaming] = useState<ProjectRow | null>(null);
   const [archiving, setArchiving] = useState<ProjectRow | null>(null);
+  const [deleting, setDeleting] = useState<ProjectRow | null>(null);
   const [message, tell] = useState<Message | null>(null);
   /** The project just changed, whose row may be a new one or gone. */
   const [changed, setChanged] = useState<{ id: string; lane?: string } | null>(
@@ -161,6 +164,7 @@ export function ProjectActions({
         return { tone: answer.tone, text: answer.message };
       }),
     askArchive: setArchiving,
+    askDelete: setDeleting,
     message,
     tell,
     pending,
@@ -183,6 +187,12 @@ export function ProjectActions({
               return state && { tone: state.tone, text: state.message };
             });
           }}
+        />
+      )}
+      {deleting && (
+        <DeletePlaceSheet
+          place={{ ...deleting, kind: "project" }}
+          onClose={() => setDeleting(null)}
         />
       )}
     </Context>

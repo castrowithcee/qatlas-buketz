@@ -47,6 +47,34 @@ export const shownIn = (placeId: string) => (change: Change) => {
     : changedIn === placeId;
 };
 
+/** The places this tab is leaving, each with who has to hear of its loss if the tab stays. */
+const leaving = new Map<string, (() => void)[]>();
+/** The change may come after the answer, while the next page is still loading. */
+const LEAVING_MS = 10_000;
+
+/**
+ * This tab deletes a place that it shows and then goes elsewhere, so its loss is no surprise. The
+ * returned function ends that and says whether the tab goes.
+ */
+export function leavePlace(placeId: string): (goes: boolean) => void {
+  const held: (() => void)[] = [];
+  leaving.set(placeId, held);
+  const end = () => {
+    if (leaving.get(placeId) === held) leaving.delete(placeId);
+  };
+  return (goes) => {
+    if (goes) return void setTimeout(end, LEAVING_MS);
+    end();
+    for (const tell of held) tell();
+  };
+}
+
+function tellLoss(placeId: string, tell: () => void) {
+  const held = leaving.get(placeId);
+  if (held) held.push(tell);
+  else tell();
+}
+
 /**
  * The same in a project of a personal area, which also shows tasks of the team. What happens to those is
  * told in the projects of the team alone, and access to the last of these decides whether they are shown.
@@ -310,11 +338,13 @@ export function followChanges({
       const lost = change.kind === "access_lost";
       if (lost && change.id === placeId) {
         stop();
-        return onConnection("lost");
+        return tellLoss(change.id, () => onConnection("lost"));
       }
       const changedIn = placeOf(change);
       if (changedIn && (lost || change.type === "page")) onPages(changedIn);
-      if (lost && change.type === "project") onProjectLost(change.id);
+      if (lost && change.type === "project") {
+        tellLoss(change.id, () => onProjectLost(change.id));
+      }
       if (concerns(change)) request();
     },
   });
@@ -332,4 +362,35 @@ export function followChanges({
     },
     stop,
   };
+}
+
+/**
+ * Tells when the account has lost a place or has one back, which changes what the frame lists.
+ * What may have passed unnoticed does not count: every page would load twice.
+ */
+export function followPlaces(
+  workspaceId: string,
+  concerns: (change: Change) => boolean,
+  changed: () => void,
+): () => void {
+  let isDue = false;
+  const following = followChanges({
+    workspaceId,
+    concerns(change) {
+      const isMeant =
+        change.kind.startsWith("access_") &&
+        change.type !== "workspace" &&
+        concerns(change);
+      isDue ||= isMeant;
+      return isMeant;
+    },
+    refresh() {
+      following.refreshed();
+      if (!isDue) return;
+      isDue = false;
+      changed();
+    },
+    onConnection: () => {},
+  });
+  return following.stop;
 }

@@ -20,6 +20,7 @@ import {
   type JobTypes,
 } from "@/lib/jobs";
 import { errorFields, log } from "@/lib/log";
+import { PLACE_PURGE_JOB } from "@/lib/places/purge";
 import { rebuildSearchStep, removeUnusedWords } from "@/lib/search/rebuild";
 import { handlers } from "./handlers";
 import { writeFileSync } from "node:fs";
@@ -79,6 +80,7 @@ async function scheduleCleanup(): Promise<void> {
       "task_descriptions.cleanup",
       "pages.purge",
       "files.purge",
+      PLACE_PURGE_JOB,
       "notifications.cleanup",
       "link-previews.cleanup",
     ]) {
@@ -215,8 +217,8 @@ async function main(): Promise<void> {
     nextUnreadRound = 0;
     return true;
   };
-  // Other people's servers, a file that takes its whole time limit, a large import and a table that
-  // is calculated again hold up nothing else.
+  // Other people's servers, a file that takes its whole time limit, a large import, a large place to
+  // delete and a table that is calculated again hold up nothing else.
   await Promise.all([
     runJobs(
       {
@@ -227,6 +229,7 @@ async function main(): Promise<void> {
           FETCH_JOB,
           PAGE_IMPORT_JOB,
           BASE_IMPORT_JOB,
+          PLACE_PURGE_JOB,
           FORMULA_JOB,
         ],
       },
@@ -241,6 +244,7 @@ async function main(): Promise<void> {
     remindOfDeadlines(),
     runJobs({ only: PAGE_IMPORT_JOB }, 1),
     runJobs({ only: BASE_IMPORT_JOB }, 1),
+    runJobs({ only: PLACE_PURGE_JOB }, 1),
     runJobs({ only: FORMULA_JOB }, 1),
   ]);
 

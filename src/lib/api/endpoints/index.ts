@@ -15,6 +15,7 @@ import { betriebEndpoints } from "./betrieb";
 import { dateienEndpoints } from "./dateien";
 import { dateiablageEndpoints } from "./dateiablage";
 import { dateipapierkorbEndpoints } from "./dateipapierkorb";
+import { ortspapierkorbEndpoints } from "./ortspapierkorb";
 import { ansichtenEndpoints } from "./ansichten";
 import { automatisierungEndpoints } from "./automatisierung";
 import { zusammenarbeitEndpoints } from "./zusammenarbeit";
@@ -40,6 +41,7 @@ export const endpoints = collectEndpoints([
   dateienEndpoints,
   dateiablageEndpoints,
   dateipapierkorbEndpoints,
+  ortspapierkorbEndpoints,
   ansichtenEndpoints,
   automatisierungEndpoints,
   zusammenarbeitEndpoints,

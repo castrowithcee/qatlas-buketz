@@ -263,6 +263,12 @@ export async function openBeside(page: Page, path: string) {
   return other;
 }
 
+/** After a change: WebKit takes back a reload that meets the refresh of the view, so it is tried again. */
+export const reload = (page: Page) =>
+  expect(async () => {
+    await page.reload();
+  }).toPass();
+
 /** Signs the account in through the form, with a password set for it. */
 export async function signInByForm(
   page: Page,
