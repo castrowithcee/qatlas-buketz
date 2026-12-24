@@ -307,6 +307,9 @@ const QUERIES: Record<string, () => string[]> = {
   "/api/v1/workspaces/{workspaceId}/fields/{fieldId}/conversion": () => [
     "type=number",
   ],
+  "/api/v1/bases/{baseId}/tables/{tableId}/fields/{fieldId}/conversion": () => [
+    "type=number",
+  ],
   "/api/v1/pages/{pageId}/place/preview": () => [
     `teamspaceId=${team.teamspace}`,
     `projectId=${own.project}`,

@@ -110,7 +110,7 @@ BEGIN
 END;
 $$;
 
--- As before (V202612241930), the field of a button rule has to be a button.
+-- As before (V202612242001), the field of a button rule has to be a button.
 CREATE OR REPLACE FUNCTION app.automation_fault(rule app.automation) RETURNS text
   LANGUAGE plpgsql STABLE SECURITY DEFINER
   SET search_path = pg_catalog, pg_temp

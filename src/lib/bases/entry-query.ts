@@ -11,6 +11,7 @@ import {
   loadOptionIds,
   loadShape,
   toEntry,
+  withoutPending,
   type BaseEntry,
   type EntryField,
   type EntryRow,
@@ -347,7 +348,11 @@ function readEntries(
         }),
       ],
     );
-    const page = rows.slice(0, query.limit);
+    const page = await withoutPending(
+      client,
+      shape,
+      rows.slice(0, query.limit),
+    );
     const last = page.at(-1);
     const entries = page.map((row) => toEntry(row, shape, wanted));
     const linked = await addLinked(

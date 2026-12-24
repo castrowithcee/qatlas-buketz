@@ -157,7 +157,8 @@ export async function createBaseFieldOption(
 
 export type ChangeBaseFieldOptionResult =
   | { status: "changed"; option: BaseFieldOption }
-  | { status: "invalid_name" | "invalid_after" }
+  /** no_options: it is one of an earlier type, which stays as it is. */
+  | { status: "invalid_name" | "invalid_after" | "no_options" }
   | Refused
   | VersionConflict;
 
@@ -187,6 +188,7 @@ export async function changeBaseFieldOption(
       const { workspaceId, field } = locked;
       const before = await selectOption(client, field.id, optionId);
       if (!before) return { status: "not_found" };
+      if (!hasOptions(field.type)) return { status: "no_options" };
       const conflict = await lockVersion(
         client,
         "base_field_option",
