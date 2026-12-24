@@ -27,6 +27,7 @@ import {
 import {
   baseFilterSchema,
   baseViewOptionsSchema,
+  canBeLanes,
   canGroupBy,
   canSortBy,
   comparisonsFor,
@@ -40,8 +41,8 @@ import type { BaseFieldType } from "@/lib/fields/value";
 import { shownAs, type EntryField } from "./types";
 
 /**
- * The display options of the entries of a table: the one place where they meet the address. A table
- * and a list use it alike, and so does what loads more of either.
+ * The display options of the entries of a table: the one place where they meet the address. Whatever shows
+ * the entries uses it alike, and so does what loads more of them.
  */
 
 /** Of the first fixed view: the order of the table itself. */
@@ -59,9 +60,10 @@ export const PAGE_PRESENTATIONS = [
   "table",
   "list",
   "gallery",
+  "board",
 ] as const satisfies readonly BaseViewPresentation[];
 export type PagePresentation = (typeof PAGE_PRESENTATIONS)[number];
-/** In which way the page shows a view, that of a board as a table. */
+/** In which way the page shows a view. */
 export const pagePresentation = (stored?: string): PagePresentation =>
   PAGE_PRESENTATIONS.find((one) => one === stored) ?? "table";
 const INTERVALS: Record<BaseInterval, string> = {
@@ -388,20 +390,56 @@ export const imageFieldOf = (fields: EntryField[], chosen?: string) => {
   return images.find(({ id }) => id === chosen) ?? images[0];
 };
 
-type CardOptions = Pick<DisplayOptions, "presentation" | "imageField">;
+type CardOptions = Pick<DisplayOptions, "presentation" | "imageField"> &
+  Partial<Pick<DisplayOptions, "group">>;
+/** What the cards of this presentation show an image of. */
+export const cardImageOf = (
+  fields: EntryField[],
+  { presentation, imageField }: CardOptions,
+) =>
+  presentation === "gallery"
+    ? imageFieldOf(fields, imageField)
+    : presentation === "board"
+      ? imagesOf(fields).find(({ id }) => id === imageField)
+      : undefined;
+
+/**
+ * The options as a board shows them: its columns are the groups. Where these are not by a field that can be
+ * its columns, it takes the first one that can, and there are no groups without any.
+ */
+export function withLanes(
+  options: BaseViewOptions,
+  fields: Pick<EntryField, "id" | "type">[],
+  presentation: BaseViewPresentation,
+): BaseViewOptions {
+  if (presentation !== "board") return options;
+  const lanes = fields.filter(canBeLanes);
+  if (lanes.some(({ id }) => id === options.group?.fieldId)) return options;
+  return { ...options, group: lanes[0] ? { fieldId: lanes[0].id } : null };
+}
+
 /** On a card without a choice, beside the name. */
 const CARD_FIELDS = 2;
 /** What can stand beside the name, and what does without a choice. */
 function columnFields(
   fields: EntryField[],
-  { presentation, imageField }: CardOptions,
+  options: CardOptions,
 ): { offered: EntryField[]; usual: EntryField[] } {
   const others = fields.slice(1);
-  if (presentation !== "gallery") return { offered: others, usual: others };
-  const image = imageFieldOf(others, imageField);
+  const { presentation, group } = options;
+  if (presentation !== "gallery" && presentation !== "board") {
+    return { offered: others, usual: others };
+  }
+  const image = cardImageOf(others, options);
+  const offered = others.filter(
+    (field) =>
+      field !== image &&
+      // The column of a board says it already.
+      !(presentation === "board" && field.id === group),
+  );
   return {
-    offered: others.filter((field) => field !== image),
-    usual: others
+    offered,
+    usual: offered
       .filter((field) => {
         const type = shownAs(field)?.type;
         return type && !["file", "long_text", "checkbox"].includes(type);
@@ -442,7 +480,7 @@ export function entryDisplay(
     columns: offered.map(choice),
     defaultColumns: usual.map(({ id }) => id),
     images: imagesOf(fields).map(choice),
-    lanes: [],
+    lanes: fields.filter(canBeLanes).map(choice),
     summaries: Object.fromEntries(
       fields.map((field) => [field.id, summariesFor(field)]),
     ),
@@ -472,15 +510,23 @@ const PARTS: Record<Exclude<IgnoredBasePart["key"], "filter">, string> = {
   summaries: "summen",
   imageField: "bild",
 };
+const partOf = (
+  { key, fieldId }: IgnoredBasePart,
+  presentation?: PagePresentation,
+) =>
+  key === "filter"
+    ? (fieldId ?? "")
+    : key === "group" && presentation === "board"
+      ? "spalten"
+      : PARTS[key];
 /** What a view names that the table no longer has, in words. */
 export const missingNotes = (
   ignored: IgnoredBasePart[],
   fields: EntryField[],
+  presentation?: PagePresentation,
 ) =>
   ignoredNotes(
-    ignored.map(({ key, fieldId }) => ({
-      key: key === "filter" ? (fieldId ?? "") : PARTS[key],
-    })),
+    ignored.map((part) => ({ key: partOf(part, presentation) })),
     fields,
   );
 

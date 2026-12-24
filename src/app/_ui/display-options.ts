@@ -58,7 +58,7 @@ export type DisplayOptions = {
   groupsDescending?: boolean;
   /** What the last line tells, by column. */
   summaries?: Record<string, BaseSummary>;
-  /** Of a gallery: one of `images`, left out for the first of them. */
+  /** One of `images`, left out for the first of them in a gallery and for none on a board. */
   imageField?: string;
   /** Left out for "medium". */
   cardSize?: CardSize;
@@ -78,7 +78,7 @@ export type DisplayChoices = {
   /** What the table can show beside the name. */
   columns: Choice[];
   defaultColumns: string[];
-  /** What the columns of the board can stand for. */
+  /** What the columns of the board can stand for. With `conditions` they are its groups. */
   lanes: Choice[];
   /** What conditions can be about; there are no `filters` then. */
   conditions?: ConditionField[];
@@ -88,7 +88,7 @@ export type DisplayChoices = {
   periods?: string[];
   /** What the last line can tell, by column. */
   summaries?: Record<string, BaseSummary[]>;
-  /** What the cards of a gallery can take their image from. */
+  /** What the cards of a gallery or a board can take their image from. */
   images?: Choice[];
 };
 

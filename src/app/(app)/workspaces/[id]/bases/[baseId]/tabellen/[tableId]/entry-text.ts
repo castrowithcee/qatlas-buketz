@@ -204,5 +204,18 @@ export function summaryText(
   return `${SHORT[summary]} ${text || "–"}`;
 }
 
+/** The same for a group, null for a field without one. It says when it lacks something. */
+export function groupSummary(
+  field: EntryField,
+  options: Record<string, BaseSummary>,
+  summaries: Record<string, BaseFieldSummary> | undefined,
+): string | null {
+  const chosen = options[field.id];
+  if (!chosen) return null;
+  const found = summaries?.[field.id];
+  const text = summaryText(field, chosen, found);
+  return found?.hidden ? `${text}, ohne Verborgenes` : text;
+}
+
 export const countText = (count: number) =>
   `${plain.format(count)} ${count === 1 ? "Eintrag" : "Einträge"}`;

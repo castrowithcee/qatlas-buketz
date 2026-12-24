@@ -22,7 +22,10 @@ export type ViewOperations<Shown extends AnyPresentation> = {
   presentations: readonly Shown[];
   canBeShared: boolean;
   /** The display options as the address writes them; null when the place is gone. */
-  readOptions: (query: URLSearchParams) => Promise<object | null>;
+  readOptions: (
+    query: URLSearchParams,
+    presentation: Shown,
+  ) => Promise<object | null>;
   create: (input: {
     name: string;
     presentation: Shown;
@@ -65,6 +68,7 @@ export async function answerViewRequest<Shown extends AnyPresentation>(
     if (!presentation) return null;
     const options = await operations.readOptions(
       new URLSearchParams(String(input.query)),
+      presentation,
     );
     return options && { presentation, options };
   };

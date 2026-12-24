@@ -6,6 +6,8 @@ import { FIRST_LINES, type Lines } from "./lines";
 const BESIDE = 10;
 /** The same for rows of cards. */
 const BESIDE_ROWS = 2;
+/** How far beside the window something still counts as in sight, in pixels. */
+const ASIDE = 320;
 /** The range moves by this many at once, so that not every line renders anew. */
 const STEP = 5;
 /** Of cards, until it is measured. */
@@ -48,11 +50,13 @@ export function useSeenLines(
   body: RefObject<HTMLElement | null>,
   lines: Lines,
   isCards: boolean,
+  /** How many of them are there until it is measured. */
+  first = FIRST_LINES,
 ) {
   const { count } = lines;
   const [seen, setSeen] = useState({
     from: 0,
-    to: FIRST_LINES,
+    to: first,
     columns: FIRST_COLUMNS,
   });
   const { columns } = seen;
@@ -80,6 +84,10 @@ export function useSeenLines(
       const height = all.height / count;
       // Nothing is laid out, such as in a hidden page.
       if (height === 0) return;
+      // Such as a column of a board that one first has to scroll to.
+      if (area.right < -ASIDE || area.left > window.innerWidth + ASIDE) {
+        return show({ from: 0, to: 0 });
+      }
       const top = Math.max(area.top, 0) - all.top;
       const bottom = Math.min(area.bottom, window.innerHeight) - all.top;
       if (grid) {

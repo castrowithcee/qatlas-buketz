@@ -222,6 +222,42 @@ describe("DragArea", () => {
   });
 });
 
+it("scrolls a list along that scrolls by itself, once it is full", async () => {
+  render(
+    <DragArea onDrop={vi.fn()}>
+      <div data-drag-scroll>
+        <ul data-drag-list="one">
+          <li data-drag-item="a">
+            <DragHandle />a
+          </li>
+        </ul>
+      </div>
+    </DragArea>,
+  );
+  layout();
+  const list = document.querySelector<HTMLElement>("[data-drag-scroll]")!;
+  vi.spyOn(document, "elementFromPoint").mockReturnValue(
+    list.firstElementChild,
+  );
+  const inside = vi.spyOn(list, "scrollBy");
+  const outside = vi.spyOn(window, "scrollBy");
+  const drag = async () => {
+    const handle = document.querySelector("[data-drag-handle]")!;
+    fireEvent.pointerDown(handle, { ...pointer, clientY: 100 });
+    fireEvent.pointerMove(window, { ...pointer, clientY: 10 });
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    fireEvent.pointerUp(window, { ...pointer, clientY: 10 });
+  };
+  await drag();
+  expect(inside).not.toHaveBeenCalled();
+  expect(outside).toHaveBeenCalledWith(0, -12);
+  outside.mockClear();
+  vi.spyOn(list, "scrollHeight", "get").mockReturnValue(5_000);
+  await drag();
+  expect(inside).toHaveBeenCalledWith(0, -12);
+  expect(outside).not.toHaveBeenCalled();
+});
+
 describe("DragArea with cards", () => {
   function cards() {
     const onDrop = vi.fn();

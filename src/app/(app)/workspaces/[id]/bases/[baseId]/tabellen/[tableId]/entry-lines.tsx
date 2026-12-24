@@ -35,7 +35,7 @@ import {
   LINE,
   WaitingLine,
 } from "./entry-rows";
-import { countText, groupText, summaryText } from "./entry-text";
+import { countText, groupSummary, groupText } from "./entry-text";
 import type { EntryWindows, Snapshot } from "./entry-windows";
 import {
   linesOf,
@@ -511,13 +511,7 @@ export function EntryLines({
           onToggle={() => onToggle(section.key)}
           onAdd={onAdd(section)}
           columns={summarized}
-          summaryOf={(field) => {
-            const chosen = summaryOptions[field.id];
-            if (!chosen) return null;
-            const found = summaries?.[field.id];
-            const text = summaryText(field, chosen, found);
-            return found?.hidden ? `${text}, ohne Verborgenes` : text;
-          }}
+          summaryOf={(field) => groupSummary(field, summaryOptions, summaries)}
           isList={isList}
           hasMargin={canEdit}
         />

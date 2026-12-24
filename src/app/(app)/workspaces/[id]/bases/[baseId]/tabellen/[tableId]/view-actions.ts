@@ -10,10 +10,11 @@ import {
   changeBaseView,
   createBaseView,
   getBase,
+  listBaseFields,
   removeBaseView,
   resolveBaseOptions,
 } from "@/lib/bases";
-import { PAGE_PRESENTATIONS, readAddress } from "./view-options";
+import { PAGE_PRESENTATIONS, readAddress, withLanes } from "./view-options";
 
 /** Like projectViewAction for the views of a table. */
 export async function entryViewAction(
@@ -33,11 +34,23 @@ export async function entryViewAction(
       place: "die Base",
       presentations: PAGE_PRESENTATIONS,
       canBeShared: true,
-      async readOptions(query) {
-        const { options } = readAddress(query);
-        const resolved =
-          isHere && (await resolveBaseOptions(actor, baseId, tableId, options));
-        return resolved ? resolved.options : null;
+      async readOptions(query, presentation) {
+        if (!isHere) return null;
+        const [resolved, fields] = await Promise.all([
+          resolveBaseOptions(
+            actor,
+            baseId,
+            tableId,
+            readAddress(query).options,
+            presentation,
+          ),
+          listBaseFields(actor, baseId, tableId, { limit: 500, after: null }),
+        ]);
+        return (
+          resolved &&
+          fields &&
+          withLanes(resolved.options, fields.items, presentation)
+        );
       },
       create: (input) => createBaseView(actor, baseId, tableId, input),
       change: async (viewId, change) =>

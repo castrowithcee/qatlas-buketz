@@ -9,8 +9,9 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import Link from "next/link";
 import { flushSync } from "react-dom";
-import { Button } from "@/app/_ui/button";
+import { Button, buttonClass } from "@/app/_ui/button";
 import { NO_CONDITIONS } from "@/app/_ui/conditions";
 import { DeleteBaseSheet } from "@/app/_ui/delete-base";
 import { useDisplay } from "@/app/_ui/display-context";
@@ -21,13 +22,14 @@ import { readFieldValue } from "@/app/_ui/field-value";
 import { Notice } from "@/app/_ui/form";
 import { offerUndo } from "@/app/_ui/undo";
 import { isItemOver } from "@/app/_ui/item-view";
-import { baseTablePath } from "@/lib/auth/routes";
+import { baseFieldsPath, baseTablePath } from "@/lib/auth/routes";
 import type { BaseEntry } from "@/lib/bases";
 import { MAX_WRITTEN_ENTRIES } from "@/lib/bases/rules";
 import type { BaseViewOptions } from "@/lib/bases/view-options";
 import { duplicateEntryAction } from "../../../entry-actions";
 import { useOfferMainAction } from "../../main-action";
 import type { FirstEntries } from "./data";
+import { EntryBoard } from "./entry-board";
 import { EntryLines, type EditedArea, type LinesHandle } from "./entry-lines";
 import type { ReadText } from "./entry-description";
 import { EntryItem } from "./entry-item";
@@ -39,7 +41,9 @@ import {
   type LoadEntries,
 } from "./entry-windows";
 import { NO_ANSWER } from "./field-files";
+import type { Behind, Lane } from "./lanes";
 import { linesOf, pageOf, placesOn, type Section } from "./lines";
+import { moveEntry } from "./move-entry";
 import { NewEntry } from "./new-entry";
 import { planCells } from "./paste";
 import { presetsOf } from "./presets";
@@ -52,10 +56,11 @@ import { useChosen } from "./use-chosen";
 import { useEntryAddress } from "./use-entry-address";
 import { ValueHost } from "./value-host";
 import {
+  cardImageOf,
   dataQuery,
-  imageFieldOf,
   summaryQuery,
   toDisplay,
+  withLanes,
 } from "./view-options";
 import {
   outcomeText,
@@ -88,13 +93,43 @@ const loaderOf =
     return (await response.json()) as EntriesAnswer;
   };
 
+const BUSY = "Hier wird noch gespeichert. Versuche es gleich erneut.";
 const NO_ENTRY: Report = {
   text: "Diesen Eintrag gibt es hier nicht, oder du hast keinen Zugriff darauf.",
   isError: true,
 };
 
 /** A new entry that is being entered, with what it gets from the place where it is added. */
-type Adding = { presets: Texts; group?: string; elsewhere: boolean };
+type Adding = { presets: Texts; group?: Section; elsewhere: boolean };
+
+const NONE: ReadonlySet<string> = new Set();
+
+/** What a board says of a table without a field that its columns could stand for. */
+function NoLanes({
+  place: { workspaceId, baseId, tableId },
+}: {
+  place: TablePlace;
+}) {
+  const canChangeFields = useDisplay()!.columnActions !== undefined;
+  return (
+    <EmptyState
+      title="Für ein Kanban fehlt ein Feld"
+      action={
+        canChangeFields && (
+          <Link
+            href={baseFieldsPath(workspaceId, baseId, tableId)}
+            className={buttonClass()}
+          >
+            Zu den Feldern
+          </Link>
+        )
+      }
+    >
+      Seine Spalten entstehen aus einer Einfachauswahl oder einer Person. Diese
+      Tabelle hat noch kein solches Feld.
+    </EmptyState>
+  );
+}
 
 /**
  * The entries of a table as the open view shows them, below the bar that chooses it. A phone has a
@@ -192,13 +227,20 @@ export function EntryTable({
     ],
     [first.people, shown.people],
   );
+  const {
+    presentation = "table",
+    imageField,
+    cardSize = "medium",
+  } = display.options;
+  const isBoard = presentation === "board";
   const address = useEntryAddress();
   const { id } = address;
   const steps = useEntrySteps({
     id,
     windows,
     shown,
-    closed,
+    // A board shows the entries of all groups.
+    closed: isBoard ? NONE : closed,
     onStep: address.open,
   });
   /** What the server rendered, or what the entry was when it was opened. */
@@ -227,7 +269,7 @@ export function EntryTable({
   /** Says why there is no copy, else it is open. */
   async function duplicate(entry: BaseEntry): Promise<string | null> {
     if (writing.current) {
-      return "Hier wird noch gespeichert. Versuche es gleich erneut.";
+      return BUSY;
     }
     writing.current = true;
     setWriting(true);
@@ -316,15 +358,26 @@ export function EntryTable({
   const addTo = (section: Section) => {
     const presets = canEdit && section.group ? presetsFor(section) : null;
     return presets
-      ? () => setAdding({ presets, group: section.key, elsewhere: true })
+      ? () => setAdding({ presets, group: section, elsewhere: true })
       : undefined;
   };
+  const latestAdd = useRef(addTo);
+  useEffect(() => {
+    latestAdd.current = addTo;
+  });
+  const onAddTo = useCallback(
+    (section: Section) => latestAdd.current(section)?.(),
+    [],
+  );
 
   async function created(entry: BaseEntry) {
-    const key = adding?.group;
+    const group = adding?.group;
+    const key = group?.key;
     setAdding(null);
     if (key !== undefined && closed.has(key)) toggle(key);
-    const section = shown.sections.find((one) => one.key === (key ?? ""));
+    // A column of a board can have had none yet.
+    const section =
+      shown.sections.find((one) => one.key === (key ?? "")) ?? group;
     // Without a sorting it comes last.
     await windows.refresh(section ? [pageOf(section, section.count)] : []);
     // The first entry of all brings the lines with it.
@@ -397,6 +450,50 @@ export function EntryTable({
       setWriting(false);
     }
   }
+  /** Brings an entry to another place of a board. False when it did not, which then is said. */
+  async function move(
+    entry: BaseEntry,
+    to: Lane,
+    behind?: Behind,
+  ): Promise<boolean> {
+    const refuse = (text: string) => {
+      setReport({ text, isError: true });
+      return false;
+    };
+    /** The id of what is only known by its place in the column. Empty, which is refused, when it is gone. */
+    async function idAt(offset: number) {
+      const place = { section: to.section, offset };
+      const found = await windows.collect([place]).catch(() => null);
+      return found && (found[0]?.id ?? "");
+    }
+    if (writing.current) return refuse(BUSY);
+    writing.current = true;
+    setWriting(true);
+    setReport(null);
+    let isMoved = false;
+    try {
+      const after = typeof behind === "number" ? await idAt(behind) : behind;
+      if (typeof behind === "number" && after === null) {
+        return refuse(NO_ANSWER);
+      }
+      const { fieldId } = options.group!;
+      const name = entryName(entry, fields, people);
+      const answer = await moveEntry(place, fieldId, entry, name, to, after);
+      isMoved = "offer" in answer;
+      if ("refused" in answer) refuse(answer.refused);
+      else {
+        offerUndo(answer.offer);
+        // It can be moved on before the board is up to date.
+        windows.put(answer.entry);
+      }
+    } finally {
+      writing.current = false;
+      setWriting(false);
+    }
+    // Also after a refusal, which can come from what somebody else did.
+    await windows.refresh();
+    return isMoved;
+  }
   const most = MAX_WRITTEN_ENTRIES.toLocaleString("de-DE");
   function changeCells(
     { lines, cells, top, bottom, left, right }: EditedArea,
@@ -455,23 +552,27 @@ export function EntryTable({
       return { jobs, problems: [], notes: [] };
     });
 
-  const {
-    presentation = "table",
-    imageField,
-    cardSize = "medium",
-  } = display.options;
   const isList = presentation !== "table";
-  const image =
-    presentation === "gallery" ? imageFieldOf(fields, imageField) : undefined;
+  const image = cardImageOf(fields, { presentation, imageField });
+  // The bar can be ahead, then the entries still come without the groups that a board needs.
+  const lanes = isBoard
+    ? withLanes(options, fields, presentation).group
+    : undefined;
+  const lacksLanes = isBoard && !lanes;
+  const isReady = lanes?.fieldId === options.group?.fieldId;
+  const laneField =
+    lanes && isReady
+      ? fields.find(({ id }) => id === lanes.fieldId)
+      : undefined;
   const wanted = shownColumns(display.choices, display.options).join();
   // The same array as long as it holds the same, so that the rows need not render again.
   const columns = useMemo(
     () =>
       wanted.split(",").flatMap((id) => {
         const field = fields.find((one) => one.id === id);
-        return field && field !== image ? [field] : [];
+        return field && field !== image && field !== laneField ? [field] : [];
       }),
-    [wanted, fields, image],
+    [wanted, fields, image, laneField],
   );
   const isFiltered = options.filter.conditions.length > 0;
   const newEntry = adding && canEdit && (
@@ -573,8 +674,9 @@ export function EntryTable({
         isQuiet={openedEntry !== null}
         focus={(id) => lines.current?.focus(id)}
       >
-        {isEmpty && isFiltered && isList && nothingFits}
-        {isEmpty && !isFiltered && (
+        {lacksLanes && <NoLanes place={place} />}
+        {isEmpty && isFiltered && isList && !lacksLanes && nothingFits}
+        {isEmpty && !isFiltered && !lacksLanes && (
           <EmptyState
             title="Noch keine Einträge"
             action={
@@ -591,7 +693,28 @@ export function EntryTable({
               " Zeilen aus einer Tabellenkalkulation kannst du hier direkt einfügen."}
           </EmptyState>
         )}
-        {(!isEmpty || (isFiltered && !isList)) && (
+        {lanes && !isReady && (
+          <p role="status" className="text-muted text-sm">
+            Spalten werden geladen …
+          </p>
+        )}
+        {laneField && (
+          <EntryBoard
+            ref={lines}
+            windows={windows}
+            shown={shown}
+            field={laneField}
+            isDescending={options.group?.descending}
+            image={image}
+            columns={columns}
+            isOrdered={options.sort.length === 0}
+            summaryOptions={summaries}
+            onOpen={onOpen}
+            onAdd={onAddTo}
+            onMove={move}
+          />
+        )}
+        {!isBoard && (!isEmpty || (isFiltered && !isList)) && (
           <EntryLines
             key={presentation}
             ref={lines}

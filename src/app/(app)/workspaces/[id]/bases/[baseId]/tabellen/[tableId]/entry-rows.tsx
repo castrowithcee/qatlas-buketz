@@ -1,4 +1,4 @@
-import { memo, type ReactNode } from "react";
+import { memo, useState, type ReactNode } from "react";
 import { Button } from "@/app/_ui/button";
 import {
   GUTTER,
@@ -19,6 +19,7 @@ import { cellId } from "./cell-editor";
 import { entryActions, runEntryAction } from "./entry-menu";
 import { NameCellValue } from "./entry-names";
 import { entryName, entryPreview } from "./entry-text";
+import type { CardMoves } from "./lanes";
 import { useSource } from "./source";
 import type { EntryField } from "./types";
 import { ValueCell } from "./value-host";
@@ -85,35 +86,66 @@ export function EntryMenu({
   entry,
   line,
   onOpen,
-  canChoose,
-  isChosen,
+  canChoose = false,
+  isChosen = false,
   onMark,
-}: Pick<Choosing, "canChoose" | "isChosen" | "onMark"> & {
+  moves = { steps: [], lanes: [] },
+  onMove,
+}: Partial<Pick<Choosing, "canChoose" | "isChosen" | "onMark">> & {
   entry: BaseEntry;
   line: number;
   onOpen: () => void;
+  /** On a board. */
+  moves?: CardMoves;
+  /** Takes the id of one of them. */
+  onMove?: (id: string) => void;
 }) {
   const source = useSource();
   const { fields, people } = source;
+  const [isMoving, setMoving] = useState(false);
+  const name = entryName(entry, fields, people);
   return (
     <Menu
-      label={`Aktionen für ${entryName(entry, fields, people)}`}
+      label={isMoving ? `Verschieben nach: ${name}` : `Aktionen für ${name}`}
       look="quiet"
-      items={[
-        { id: "open", label: "Eintrag öffnen", icon: "eye" },
-        ...(canChoose
-          ? [
-              {
-                id: "mark",
-                label: isChosen ? "Nicht mehr auswählen" : "Auswählen",
-                icon: "check" as const,
-              },
+      searchable={isMoving}
+      onToggle={(isOpen) => {
+        if (!isOpen) setMoving(false);
+      }}
+      items={
+        isMoving
+          ? moves.lanes
+          : [
+              { id: "open", label: "Eintrag öffnen", icon: "eye" },
+              ...moves.steps,
+              ...(moves.lanes.some(({ checked }) => !checked)
+                ? [
+                    {
+                      id: "to",
+                      label: "Verschieben nach …",
+                      icon: "move" as const,
+                      more: true,
+                    },
+                  ]
+                : []),
+              ...(canChoose
+                ? [
+                    {
+                      id: "mark",
+                      label: isChosen ? "Nicht mehr auswählen" : "Auswählen",
+                      icon: "check" as const,
+                    },
+                  ]
+                : []),
+              ...entryActions(source),
             ]
-          : []),
-        ...entryActions(source),
-      ]}
+      }
       onSelect={async (id) => {
-        if (id === "mark") return onMark(line, false);
+        if (id === "to") return setMoving(true);
+        if (isMoving || moves.steps.some((step) => step.id === id)) {
+          return onMove!(id);
+        }
+        if (id === "mark") return onMark!(line, false);
         if (id === "open") return onOpen();
         const said = await runEntryAction(id, entry, source);
         // The row may be gone by then.

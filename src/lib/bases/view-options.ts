@@ -108,8 +108,8 @@ export const baseViewOptionsSchema = z
       .nullable()
       .default(null),
     /**
-     * What stands beside the name, null for all in the order of the fields. The cards of a gallery show the
-     * first two then.
+     * What stands beside the name, null for all in the order of the fields. The cards of a gallery or a board
+     * show two of them then.
      */
     fields: z
       .array(fieldId)
@@ -126,7 +126,7 @@ export const baseViewOptionsSchema = z
         message: `At most ${MAX_SUMMARY_FIELDS} fields.`,
       })
       .default({}),
-    /** Of a gallery. Left out for the first field with files. */
+    /** Left out for the first field with files in a gallery, and for no image on a board. */
     imageField: fieldId.optional(),
     /** Left out for "medium". */
     cardSize: z.enum(CARD_SIZES).optional(),

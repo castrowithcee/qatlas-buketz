@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { baseViewOptionsSchema } from "@/lib/bases/view-options";
 import { fieldOf } from "./test-table";
 import {
+  cardImageOf,
   dataQuery,
   entriesQuery,
   entryDisplay,
@@ -12,6 +13,7 @@ import {
   shownDisplay,
   summaryQuery,
   toDisplay,
+  withLanes,
 } from "./view-options";
 
 const id = (n: number) => `00000000-0000-4000-8000-00000000000${n}`;
@@ -98,7 +100,7 @@ describe("the address of the entries", () => {
           ["summen", `${A}:quatsch`],
           ["bild", "quatsch"],
           ["karten", "riesig"],
-          ["darstellung", "kanban"],
+          ["darstellung", "kalender"],
           ["ansicht", "stand"],
           ["seiten", "3"],
         ]).toString(),
@@ -270,10 +272,55 @@ describe("a gallery", () => {
     expect(imageFieldOf(fields.slice(0, 2), "photo")).toBeUndefined();
   });
 
-  it("is what the page can show, and a board is not yet", () => {
+  it("is what the page can show, and else a table", () => {
     expect(pagePresentation("gallery")).toBe("gallery");
-    expect(pagePresentation("board")).toBe("table");
+    expect(pagePresentation("calendar")).toBe("table");
     expect(pagePresentation()).toBe("table");
+  });
+});
+
+describe("a board", () => {
+  const fields = [
+    fieldOf("text", { id: "name" }),
+    fieldOf("date"),
+    fieldOf("single_select", { id: "kind" }),
+    fieldOf("number"),
+    fieldOf("person"),
+    fieldOf("file", { id: "photo" }),
+  ];
+  const ids = (list: { id: string }[]) => list.map(({ id }) => id);
+  const by = (fieldId: string) => ({ ...NONE, group: { fieldId } });
+
+  it("has its columns from a field for them, else from the first one", () => {
+    expect(withLanes(by("person"), fields, "board")).toEqual(by("person"));
+    expect(withLanes(by("date"), fields, "board")).toEqual(by("kind"));
+    expect(withLanes(NONE, fields, "board")).toEqual(by("kind"));
+    expect(withLanes(by("date"), fields, "list")).toEqual(by("date"));
+    const without = fields.slice(0, 2);
+    expect(withLanes(by("date"), without, "board")).toEqual(NONE);
+  });
+
+  it("shows two values besides that of the column, and an image only when chosen", () => {
+    const offered = (imageField?: string) =>
+      entryDisplay(fields, [], {
+        presentation: "board",
+        group: "kind",
+        imageField,
+      });
+    expect(ids(offered().lanes)).toEqual(["kind", "person"]);
+    expect(ids(offered().columns)).toEqual([
+      "date",
+      "number",
+      "person",
+      "photo",
+    ]);
+    expect(offered().defaultColumns).toEqual(["date", "number"]);
+    expect(ids(offered("photo").columns)).not.toContain("photo");
+    const imageOf = (imageField?: string) =>
+      cardImageOf(fields, { presentation: "board", imageField })?.id;
+    expect(imageOf()).toBeUndefined();
+    expect(imageOf("number")).toBeUndefined();
+    expect(imageOf("photo")).toBe("photo");
   });
 });
 
@@ -294,5 +341,10 @@ it("names what a view lacks without its id", () => {
     "die Sortierung",
     "Teile der Zusammenfassung",
     "das Bildfeld",
+  ]);
+  const group = [{ key: "group" as const, fieldId: "gone" }];
+  expect(missingNotes(group, [], "table")).toEqual(["die Gruppierung"]);
+  expect(missingNotes(group, [], "board")).toEqual([
+    "das Feld für die Spalten",
   ]);
 });

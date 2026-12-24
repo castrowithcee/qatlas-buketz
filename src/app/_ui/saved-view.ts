@@ -63,6 +63,7 @@ export const refusal = (status: ViewRefusal, place: string) => ({
 
 const PARTS: Record<string, string> = {
   gruppe: "die Gruppierung",
+  spalten: "das Feld für die Spalten",
   sortierung: "die Sortierung",
   felder: "Spalten der Tabelle",
   breite: "Spaltenbreiten der Tabelle",

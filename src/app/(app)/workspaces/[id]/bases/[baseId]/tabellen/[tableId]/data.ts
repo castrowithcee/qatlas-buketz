@@ -45,6 +45,7 @@ import {
   pagePresentation,
   readAddress,
   shownDisplay,
+  withLanes,
 } from "./view-options";
 
 async function readAs(
@@ -153,8 +154,9 @@ export async function loadViews(
     resolved &&
     page.items.map(
       ({ id, name, shared, canChange, version, presentation }, at) => {
-        const { options, ignored } = resolved[at]!;
+        const { options: held, ignored } = resolved[at]!;
         const shown = { presentation: pagePresentation(presentation) };
+        const options = withLanes(held, fields, shown.presentation);
         return {
           id,
           name,
@@ -165,7 +167,7 @@ export async function loadViews(
           href:
             path +
             entriesQuery(shownDisplay({ options, ...shown, view: id }, fields)),
-          ignored: missingNotes(ignored, fields),
+          ignored: missingNotes(ignored, fields, shown.presentation),
         };
       },
     )
@@ -407,6 +409,8 @@ export type FirstEntries = {
   stand: Stand;
   /** Of firstPages, in their order. */
   windows: BaseEntry[][];
+  /** As in firstPages. */
+  byLane?: boolean;
   /** Whom the page can name: who sees the base and whom the entries, groups and filter name. */
   people: BasePerson[];
   /** The one that the address names. Null when the table has none, whatever the reason. */
@@ -421,6 +425,7 @@ export async function loadFirst(
   options: BaseViewOptions,
   shown: EntryField[],
   entryId: string | null = null,
+  byLane = false,
 ): Promise<FirstEntries | null | TooSlow> {
   const place = { actor, baseId, tableId, reading: readingFor(options) };
   const [stand, entry] = await Promise.all([
@@ -434,12 +439,13 @@ export async function loadFirst(
     place,
     options,
     shown,
-    firstPages(stand).map(windowOf),
+    firstPages(stand, byLane).map(windowOf),
   );
   if (!windows || windows === "too_slow") return windows;
   return {
     stand,
     windows,
+    byLane,
     entry,
     people: await listBasePeople(actor, baseId, [
       ...new Set([

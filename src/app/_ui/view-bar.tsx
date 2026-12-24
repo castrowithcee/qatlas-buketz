@@ -157,6 +157,8 @@ export function ViewBar<Options extends DisplayOptions>({
     view: undefined,
   });
   const changed = here({ view: open.id }) !== open.href;
+  /** The columns of a board stand for a field, where the page lists what has fields of its own. */
+  const hasFieldLanes = choices.conditions !== undefined;
   const carry = (href: string, shown: AnyPresentation | undefined) =>
     carried && shown === presentation
       ? `${href}${href.includes("?") ? "&" : "?"}${carried}`
@@ -216,13 +218,18 @@ export function ViewBar<Options extends DisplayOptions>({
       }
     });
   }
+  // Such a board cannot be kept. Shown it says itself what it lacks.
+  const lacksLanes = (shown: AnyPresentation) =>
+    shown === "board" && hasFieldLanes && choices.lanes.length === 0;
   const create = (shown: AnyPresentation) =>
-    send({
-      intent: "create",
-      name: NEW_NAME,
-      presentation: shown,
-      query,
-    });
+    lacksLanes(shown)
+      ? change({ ...options, presentation: shown })
+      : send({
+          intent: "create",
+          name: NEW_NAME,
+          presentation: shown,
+          query,
+        });
 
   function onMenu(item: SavedViewItem, chosen: string) {
     const { id, name, version } = item;
@@ -434,7 +441,7 @@ export function ViewBar<Options extends DisplayOptions>({
               >
                 Verwerfen
               </Link>
-              {view?.canChange ? (
+              {lacksLanes(presentation) ? null : view?.canChange ? (
                 <Button
                   className="text-sm"
                   disabled={pending}

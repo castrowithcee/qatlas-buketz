@@ -131,8 +131,15 @@ export function placesOn(
 
 /** How many lines the server renders. */
 export const FIRST_LINES = 50;
-export const firstPages = (stand: Stand) =>
-  pagesOf(linesOf(sectionsOf(stand)), 0, FIRST_LINES).slice(0, MAX_WINDOWS);
+/** How many columns of a board a wide window has in sight. */
+const FIRST_LANES = 4;
+/** What the page comes with: the first lines, or with `byLane` how the first groups begin. */
+export const firstPages = (stand: Stand, byLane = false) =>
+  byLane
+    ? sectionsOf(stand)
+        .slice(0, FIRST_LANES)
+        .map((section) => pageOf(section, 0))
+    : pagesOf(linesOf(sectionsOf(stand)), 0, FIRST_LINES).slice(0, MAX_WINDOWS);
 
 export const windowOf = ({ section, number }: Page): EntryWindow => ({
   offset: number * PAGE,

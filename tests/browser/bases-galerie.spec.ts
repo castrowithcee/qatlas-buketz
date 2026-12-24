@@ -105,7 +105,6 @@ test("saves a gallery with its image, size and fields", async ({
   const add = button(page, "Neue Ansicht");
   await hydrated(add);
   await add.click();
-  await expect(item(page, "Kanban")).toHaveCount(0);
   await item(page, "Galerie").click();
   const name = page.getByRole("textbox", { name: "Name der Ansicht" });
   await expect(name).toBeFocused();
@@ -133,6 +132,8 @@ test("saves a gallery with its image, size and fields", async ({
     expect(new Set(heights).size).toBe(1);
   };
   await expectAsChosen();
+  // With it come the views as they are after the renaming.
+  await expect(page).toHaveURL(/[?&]felder=/);
   await button(page, "Speichern").click();
   await expect(page.getByText("Ansicht „Mit Bild“ gespeichert.")).toBeVisible();
 

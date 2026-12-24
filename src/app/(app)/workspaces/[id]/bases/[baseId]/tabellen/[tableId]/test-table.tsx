@@ -162,6 +162,7 @@ export const table = (
   const fields = [first, ...others];
   const all = { ...baseViewOptionsSchema.parse({}), ...options };
   const stand = standOf();
+  const byLane = presentation === "board";
   const shown: DisplayOptions = shownDisplay(
     { options: all, presentation },
     fields,
@@ -181,7 +182,8 @@ export const table = (
         fields={fields}
         first={{
           stand,
-          windows: firstPages(stand).map(windowOf).map(windowed),
+          windows: firstPages(stand, byLane).map(windowOf).map(windowed),
+          byLane,
           people,
           entry,
         }}

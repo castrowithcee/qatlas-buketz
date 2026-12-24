@@ -15,6 +15,7 @@ import {
   chosenColumns,
   filterCount,
   shownColumns,
+  type Choice,
   type DisplayChoices,
   type DisplayOptions,
 } from "./display-options";
@@ -265,19 +266,24 @@ const CARD_SIZE: Record<CardSize, string> = {
   large: "Groß",
 };
 
+const imageItems = (images: Choice[], chosen = ""): MenuItem[] =>
+  images.map(({ id, name, icon }) => ({
+    id: `image:${id}`,
+    label: name,
+    icon,
+    checked: chosen === id,
+    keep: true,
+    group: "Bild aus",
+  }));
+/** On a board there is an image only once a field for it is chosen. */
+const NO_IMAGE: Choice = { id: "", name: "Kein Bild", icon: "close" };
+
 /** What the cards of a gallery look like. */
 const cardItems = (
   { images = [] }: DisplayChoices,
   { imageField = images[0]?.id, cardSize = "medium" }: DisplayOptions,
 ): MenuItem[] => [
-  ...images.map(({ id, name, icon }) => ({
-    id: `image:${id}`,
-    label: name,
-    icon,
-    checked: imageField === id,
-    keep: true,
-    group: "Bild aus",
-  })),
+  ...imageItems(images, imageField),
   ...(Object.keys(CARD_SIZE) as CardSize[]).map((size) => ({
     id: `size:${size}`,
     label: CARD_SIZE[size],
@@ -312,12 +318,14 @@ function chosen<Options extends DisplayOptions>(
       return { ...options, rule: value as ScheduleRule };
     case "weekends":
       return { ...options, skipWeekends: !options.skipWeekends };
-    case "image":
-      // The first one is taken without a choice.
-      return options.imageField === undefined &&
-        choices.images?.[0]?.id === value
-        ? options
-        : { ...options, imageField: value };
+    case "image": {
+      // A gallery takes the first one without a choice.
+      const isUsual =
+        options.presentation === "gallery" &&
+        options.imageField === undefined &&
+        choices.images?.[0]?.id === value;
+      return isUsual ? options : { ...options, imageField: value || undefined };
+    }
     case "size":
       return { ...options, cardSize: value as CardSize };
     case "interval":
@@ -389,11 +397,16 @@ export function ViewMenus<Options extends DisplayOptions>({
       group: "Darstellung",
     })),
     ...(presentation === "gallery" ? cardItems(choices, options) : []),
+    ...(presentation === "board" && choices.images?.length
+      ? imageItems([NO_IMAGE, ...choices.images], options.imageField)
+      : []),
     ...(presentation === "board"
-      ? choices.lanes.map(({ id, name }) => ({
-          id: `columns:${id}`,
+      ? choices.lanes.map(({ id, name, icon }) => ({
+          // Where fields are listed the columns are the groups, so that both have the same entries.
+          id: `${isFields ? "group" : "columns"}:${id}`,
           label: name,
-          checked: options.columns === id,
+          icon,
+          checked: (isFields ? options.group : options.columns) === id,
           keep: true,
           group: "Spalten nach",
         }))
@@ -428,7 +441,7 @@ export function ViewMenus<Options extends DisplayOptions>({
                   id: "default",
                   label: !isFields
                     ? "Standardspalten"
-                    : presentation === "gallery"
+                    : presentation === "gallery" || presentation === "board"
                       ? "Übliche Felder zeigen"
                       : "Alle Felder zeigen",
                   icon: "undo" as const,

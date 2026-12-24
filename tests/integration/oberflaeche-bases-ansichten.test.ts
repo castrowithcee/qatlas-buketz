@@ -2,6 +2,7 @@ import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { SavedViewRequest } from "@/app/_ui/saved-view";
 import type { BaseViewPresentation } from "@/lib/bases/rules";
+import type { EntryMove } from "@/app/(app)/workspaces/[id]/bases/entry-actions";
 import { callWithValues } from "./forms";
 import { baseUrl, compose, psql, psqlSession } from "./stack";
 
@@ -475,7 +476,7 @@ describe("the views of a table", () => {
     }
     expect(
       await act(
-        { intent: "create", name: "Neu", presentation: "board", query: "" },
+        { intent: "create", name: "Neu", presentation: "calendar", query: "" },
         "editor",
       ),
     ).toContain('"ok":false');
@@ -519,6 +520,55 @@ describe("the views of a table", () => {
     expect(without).toContain("das Bildfeld");
   });
 
+  it("show a board with a column for each option, also a deactivated one that is used", async () => {
+    const [state, open, old] = [randomUUID(), randomUUID(), randomUUID()];
+    const at = `'${ws.own}', '${base.main}', '${table.main}'`;
+    admin(`INSERT INTO app.base_field (id, workspace_id, base_id, table_id, name, type, position)
+  VALUES ('${state}', ${at}, 'Lage', 'single_select', 2.5);
+INSERT INTO app.base_field_option (id, workspace_id, base_id, table_id, field_id, name, color, position, active) VALUES
+  ('${open}', ${at}, '${state}', 'Hang', 'blue', 1, true), ('${old}', ${at}, '${state}', 'Tal', 'blue', 2, false);`);
+    const optionsOf = (id: string) =>
+      JSON.parse(sql(`SELECT options FROM app.base_view WHERE id = '${id}'`));
+    // Without a group that fits it takes the first field for columns.
+    const first = await create(
+      "editor",
+      "Nach Lage",
+      [["gruppe", field.stock]],
+      "board",
+    );
+    expect(optionsOf(first).group).toEqual({ fieldId: state });
+    const empty = await html([["ansicht", first]]);
+    expect(empty).toContain("Hang");
+    expect(empty).toContain("Ohne Lage");
+    expect(empty).not.toContain("Tal (deaktiviert)");
+    admin(`UPDATE app.base_entry SET doc = doc || '{"${state}": "${old}"}'
+ WHERE table_id = '${table.main}' AND doc ->> '${field.name}' = 'Wein 003.';`);
+    expect(await html([["ansicht", first]])).toContain("Tal (deaktiviert)");
+
+    const second = await create(
+      "editor",
+      "Nach Art",
+      [["gruppe", field.kind]],
+      "board",
+    );
+    expect(optionsOf(second).group).toEqual({ fieldId: field.kind });
+    // A field that is gone is named, and the board has the next one.
+    admin(`UPDATE app.base_entry SET doc = doc - '${state}' WHERE table_id = '${table.main}' AND doc ? '${state}';
+DELETE FROM app.base_field WHERE id = '${state}';`);
+    const without = await html([["ansicht", first]]);
+    expect(without).toContain("das Feld für die Spalten");
+    expect(without).toContain("Ohne Art");
+    expect(without).toContain("Wein 001.");
+    // A table without any says what it lacks, and this account may not add one.
+    const lacking = await get(
+      `${pageOf(table.other, base.other)}?darstellung=kanban`,
+      "editor",
+    );
+    const text = await lacking.text();
+    expect(text).toContain("Für ein Kanban fehlt ein Feld");
+    expect(text).not.toContain("Zu den Feldern");
+  });
+
   it("stay usable without a field they name, and say so", async () => {
     const gone = randomUUID();
     admin(`INSERT INTO app.base_field (id, workspace_id, base_id, table_id, name, type, position)
@@ -544,5 +594,112 @@ describe("the views of a table", () => {
     const text = await opened.text();
     expect(text).toContain("Wein 002.");
     expect(text).not.toContain("Wein 003.");
+  });
+});
+
+describe("moving an entry on a board", () => {
+  const [mine, other] = [randomUUID(), randomUUID()];
+  const move = (
+    change: EntryMove,
+    who: Name = "editor",
+    at: object = {},
+    entryId: string = mine,
+  ) =>
+    callWithValues("moveEntryAction", pageOf(), cookies[who], [
+      { ...place, entryId, ...at },
+      change,
+    ]);
+  const to = (option: string) => ({ [field.kind]: [option] });
+  const now = () =>
+    JSON.parse(
+      sql(`SELECT json_build_object('kind', doc ->> '${field.kind}', 'version', version, 'behind', (
+             SELECT b.id FROM app.base_entry b WHERE b.table_id = e.table_id AND (b.position, b.id) < (e.position, e.id)
+              ORDER BY b.position DESC, b.id DESC LIMIT 1))
+        FROM app.base_entry e WHERE id = '${mine}'`),
+    );
+  const all = () =>
+    sql(
+      `SELECT string_agg(e::text, ';' ORDER BY id) FROM app.base_entry e WHERE base_id IN ('${base.main}', '${base.other}')`,
+    );
+
+  beforeAll(() => {
+    admin(`INSERT INTO app.base_entry (id, workspace_id, base_id, table_id, doc, position) VALUES
+  ('${other}', '${ws.own}', '${base.main}', '${table.main}', '{"${field.name}": "Vorn"}', 500),
+  ('${mine}', '${ws.own}', '${base.main}', '${table.main}', '{"${field.name}": "Gezogen", "${field.kind}": "${option.red}"}', 501);`);
+  });
+
+  it("sets the value and the place in one step, and back", async () => {
+    const moved = await move({
+      version: 1,
+      values: to(option.white),
+      after: null,
+    });
+    expect(moved).toContain('"status":"moved"');
+    expect(moved).toContain(`"behind":"${other}"`);
+    expect(now()).toEqual({ kind: option.white, version: 2, behind: null });
+    await move({ version: 2, values: to(option.red), after: other });
+    expect(now()).toEqual({ kind: option.red, version: 3, behind: other });
+    // Nothing of it holds when a part does not.
+    for (const change of [
+      { version: 3, values: to(randomUUID()), after: null },
+      { version: 3, values: to(option.white), after: randomUUID() },
+      { version: 3, values: { [field.otherName]: ["x"] }, after: null },
+    ]) {
+      expect(await move(change)).toContain('"status":"refused"');
+    }
+    expect(now()).toEqual({ kind: option.red, version: 3, behind: other });
+  });
+
+  it("lets one of two win who do it at once, and tells the other", async () => {
+    const { version } = now();
+    const answers = await Promise.all([
+      move({ version, values: to(option.white) }, "editor"),
+      move({ version, values: { [field.kind]: [] } }, "second"),
+    ]);
+    const lost = answers.findIndex((one) =>
+      one.includes("inzwischen etwas anderes gespeichert"),
+    );
+    expect(lost, answers.join()).toBeGreaterThanOrEqual(0);
+    expect(answers[1 - lost]).toContain('"status":"moved"');
+    expect(now()).toMatchObject({
+      kind: lost === 1 ? option.white : null,
+      version: version + 1,
+    });
+    // What the first one left alone can still be changed by the other.
+    expect(
+      await move({ version, values: {}, after: null }, "second"),
+    ).toContain('"status":"moved"');
+  });
+
+  it("is for nobody without the right, nor through another place", async () => {
+    const before = all();
+    const change = {
+      version: now().version,
+      values: to(option.red),
+      after: null,
+    };
+    for (const who of ["reader", ...OUTSIDE] as const) {
+      const answer = await move(change, who);
+      expect(answer, who).toMatch(
+        who === "reader"
+          ? /Dafür fehlt dir die Berechtigung/
+          : /gibt es hier nicht mehr/,
+      );
+    }
+    const foreign = sql(
+      `SELECT id FROM app.base_entry WHERE table_id = '${table.other}'`,
+    ).trim();
+    for (const answer of [
+      await move(change, "editor", { workspaceId: ws.other }),
+      await move(change, "editor", { baseId: base.other }),
+      await move(change, "editor", { tableId: table.other }),
+      await move(change, "editor", { tableId: "x" }),
+      await move({ ...change, version: 1 }, "editor", {}, foreign),
+      await move({ ...change, after: foreign }),
+    ]) {
+      expect(answer).toContain('"status":"refused"');
+      expect(answer).not.toContain(secret);
+    }
+    expect(all()).toBe(before);
   });
 });
