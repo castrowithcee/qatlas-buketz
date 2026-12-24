@@ -117,11 +117,11 @@ export type SearchHit = {
   titleMatches: TextMatch[];
   /** What stands beside its name. Null without a symbol, for a kind without one and in the trash. */
   symbol: PageSymbol | null;
-  /** What the object is a part of, such as the task of a comment or the table of a deleted entry. */
+  /** What the object is a part of, such as the task of a comment or the table of an entry. */
   parent: { kind: SearchKind; id: string } | null;
   /**
-   * The pages above a page, from the top one on. Null for other kinds, in the trash and without a
-   * place.
+   * What it lies in within its place: of a page the pages above it, from the top one on, of an entry or
+   * a field of a base its table. Null for other kinds, for a page in the trash and without a place.
    */
   path: { id: string; title: string }[] | null;
   pageType: { id: string; name: string } | null;
@@ -140,7 +140,8 @@ export type SearchHit = {
   excerpt: Excerpt | null;
   /**
    * The section that holds the excerpt: of a page the heading with its text, of a file its page,
-   * slide or sheet (page:3, slide:2, sheet:1). Null before the first one and when the text itself
+   * slide or sheet (page:3, slide:2, sheet:1), of an entry the field with its name of now or its
+   * description (description). Null before the first one and when the text itself
    * has no match.
    */
   section: { id: string; text: string } | null;
@@ -339,6 +340,10 @@ const WITH_SYMBOL = new Set<SearchKind>([
 /** A heading can be as long as any text, so only its beginning is returned. */
 const HEADING_LENGTH = 500;
 
+/** The table of something in a base, in the form of a path. */
+const tablePath = (id: string) =>
+  `(SELECT json_build_array(json_build_object('id', bt.id, 'title', bt.name)) FROM base_table bt WHERE bt.id = ${id})`;
+
 /** What of the text `e.body` is shown, and in which section. `$2`: the pattern of a match. */
 const EXCERPT_FROM = `
    CROSS JOIN LATERAL (
@@ -374,13 +379,14 @@ const CONTENT_SQL = `
       FROM above a JOIN page u ON u.id = a.parent_id
   )
   SELECT e.kind, e.object_id AS id, CASE WHEN e.kind = 'personal' THEN app.personal_name(e.object_id)
-              WHEN e.title <> '' THEN e.title ELSE o.title END AS title,
+              WHEN e.title <> '' THEN e.title ELSE coalesce(o.title, '') END AS title,
          e.title <> '' AS "ownTitle",
          CASE WHEN e.parent_id IS NOT NULL
               THEN json_build_object('kind', e.parent_kind, 'id', e.parent_id) END AS parent,
          CASE WHEN e.kind = 'page' THEN (
            SELECT coalesce(json_agg(json_build_object('id', a.id, 'title', a.title) ORDER BY a.level DESC), '[]')
-             FROM above a WHERE a.page_id = e.object_id) END AS path,
+             FROM above a WHERE a.page_id = e.object_id)
+              WHEN e.kind = 'base_entry' THEN ${tablePath("e.parent_id")} END AS path,
          (SELECT json_build_object('id', t.id, 'name', t.name) FROM page_type t WHERE t.id = e.type_id)
            AS "pageType",
          json_build_object('id', w.id, 'name', w.name) AS workspace,
@@ -392,8 +398,11 @@ const CONTENT_SQL = `
               THEN json_build_object('type', 'import', 'name', c.imported_author, 'importedBy', ${entryActor("c")})
               WHEN h.sees AND (e.kind = 'comment' OR num_nonnulls(e.person_id, e.token_name) > 0)
               THEN ${entryActor("e", "person_id")} END AS person,
-         CASE WHEN s.heading IS NOT NULL THEN json_build_object('id', s.heading, 'text',
-           CASE WHEN e.kind = 'file' AND s.heading LIKE 'page:%' THEN 'Seite ' || split_part(s.heading, ':', 2)
+         CASE WHEN e.kind = 'base_entry' AND s.heading <> 'description' THEN (
+                SELECT json_build_object('id', bf.id, 'text', bf.name) FROM base_field bf WHERE bf.id = s.heading::uuid)
+              WHEN s.heading IS NOT NULL THEN json_build_object('id', s.heading, 'text',
+           CASE WHEN e.kind = 'base_entry' THEN 'Beschreibung'
+                WHEN e.kind = 'file' AND s.heading LIKE 'page:%' THEN 'Seite ' || split_part(s.heading, ':', 2)
                 WHEN e.kind = 'file' AND s.heading LIKE 'slide:%' THEN 'Folie ' || split_part(s.heading, ':', 2)
                 ELSE ${HEADING_TEXT} END) END AS section,
          -- A file without text is read all the same.
@@ -438,7 +447,8 @@ const TRASH_SQL = `
   SELECT e.kind, e.object_id AS id, e.title, true AS "ownTitle",
          -- It takes the table to restore them.
          CASE WHEN i.table_id IS NOT NULL
-              THEN json_build_object('kind', 'base_table', 'id', i.table_id) END AS parent, NULL AS path,
+              THEN json_build_object('kind', 'base_table', 'id', i.table_id) END AS parent,
+         ${tablePath("i.table_id")} AS path,
          (SELECT json_build_object('id', t.id, 'name', t.name) FROM page_type t WHERE t.id = e.type_id)
            AS "pageType",
          json_build_object('id', w.id, 'name', w.name) AS workspace,

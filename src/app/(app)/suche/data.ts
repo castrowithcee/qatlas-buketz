@@ -9,35 +9,9 @@ import {
 import { searchCursorSchema } from "@/lib/api/endpoints/suche";
 import { decodeCursor, encodeCursor } from "@/lib/api/query";
 import type { Actor } from "@/lib/auth/actor";
-import { getBaseTable } from "@/lib/bases";
-import { getSearchChoices, search, type SearchHit } from "@/lib/search";
+import { getSearchChoices, search } from "@/lib/search";
 
 const PAGE = 25;
-
-/** A deleted field or entry of a base names its table, and an entry without a name says so. */
-async function withTableNames(actor: Actor, hits: SearchHit[]) {
-  const names = new Map<string, Promise<string | undefined>>();
-  return Promise.all(
-    hits.map(async (hit) => {
-      if (hit.parent?.kind !== "base_table") {
-        return hit.title ? hit : { ...hit, title: "Ohne Namen" };
-      }
-      const { id } = hit.parent;
-      if (!names.has(id)) {
-        names.set(
-          id,
-          getBaseTable(actor, hit.place!.id, id).then((table) => table?.name),
-        );
-      }
-      const name = await names.get(id);
-      return {
-        ...hit,
-        title: hit.title || "Ohne Namen",
-        path: name ? [{ id, title: name }] : hit.path,
-      };
-    }),
-  );
-}
 
 /** Shared by the layout and the page of one request, so that nothing is read twice. */
 export const searchChoices = cache(getSearchChoices);
@@ -69,7 +43,8 @@ export async function loadHits(
     state,
     today,
     first: {
-      items: await withTableNames(actor, items),
+      // Buttons and messages name it as well.
+      items: items.map((hit) => ({ ...hit, title: hit.title || "Ohne Namen" })),
       next: next && encodeCursor(next),
     },
     counts,
