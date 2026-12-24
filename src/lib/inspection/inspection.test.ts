@@ -1,3 +1,4 @@
+import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { accountActor } from "@/lib/auth/actor";
 
@@ -119,5 +120,29 @@ describe("input from outside", () => {
       status: "not_open",
     });
     expect(read).not.toHaveBeenCalled();
+  });
+});
+
+describe("the way into an area", () => {
+  const sources = readdirSync("src", { recursive: true, encoding: "utf8" })
+    .filter((file) => /\.tsx?$/.test(file) && !/\.test\.tsx?$/.test(file))
+    .map((file) => ({ file, text: readFileSync(`src/${file}`, "utf8") }));
+  const having = (part: RegExp) =>
+    sources.filter(({ text }) => part.test(text)).map(({ file }) => file);
+
+  it("is one function, which writes the log first", () => {
+    expect(having(/inspection_access|INSPECTION_ACCESS_SETTING/i)).toEqual([
+      "lib/inspection/access.ts",
+    ]);
+    const access = readFileSync("src/lib/inspection/access.ts", "utf8");
+    expect(access.match(/set_config\(/g)).toHaveLength(2);
+    expect(access).not.toMatch(/export const INSPECTION_ACCESS_SETTING/);
+  });
+
+  it("is taken by the operations of this folder alone, which say what they open", () => {
+    expect(having(/\bwithInspection\(/).toSorted()).toEqual([
+      "lib/inspection/copy.ts",
+      "lib/inspection/read.ts",
+    ]);
   });
 });

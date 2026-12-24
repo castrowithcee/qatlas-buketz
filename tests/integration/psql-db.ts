@@ -19,6 +19,12 @@ function literal(value: unknown): string {
     return `'\\x${Buffer.from(value).toString("hex")}'::bytea`;
   }
   if (Array.isArray(value)) {
+    // Without a type of its own, as the driver sends it: a function may want uuid[].
+    if (value.length && value.every((it) => typeof it === "string")) {
+      return literal(
+        `{${value.map((it) => `"${it.replace(/[\\"]/g, "\\$&")}"`).join(",")}}`,
+      );
+    }
     return value.length ? `ARRAY[${value.map(literal).join(",")}]` : "'{}'";
   }
   return `'${String(value).replace(/'/g, "''")}'`;
