@@ -480,7 +480,7 @@ AS $$
          WHEN 'page' THEN app.is_private_place((SELECT p.place_id FROM app.page p WHERE p.id = e.other_id))
          WHEN 'board' THEN app.is_private_place((SELECT b.place_id FROM app.board b WHERE b.id = e.other_id))
          WHEN 'task' THEN app.is_concealed_task(e.other_id)
-         WHEN 'base_entry' THEN app.is_private_place((SELECT b.base_id FROM app.base_entry b WHERE b.id = e.other_id))
+         WHEN 'base_entry' THEN app.is_private_place((SELECT b.base_id FROM app.base_entry_with_trash b WHERE b.id = e.other_id))
          ELSE false END)
   ) ELSE 0 END
 $$;
@@ -541,13 +541,15 @@ AS $$
   ) ELSE 0 END
 $$;
 
+-- As before, but one that is away because of the trash in a personal area still counts.
 CREATE OR REPLACE FUNCTION app.count_hidden_base_formulas(field uuid) RETURNS integer
   LANGUAGE sql STABLE SECURITY DEFINER
   SET search_path = pg_catalog, pg_temp
 AS $$
   WITH places AS MATERIALIZED (SELECT v.id FROM app.places_with_permission('project.view') v (id))
   SELECT count(*)::integer
-    FROM app.base_formula_use u JOIN app.base_formula m ON m.field_id = u.field_id
+    FROM app.base_formula_use u JOIN app.base_formula_with_trash m ON m.field_id = u.field_id
+    JOIN app.base_field r ON r.id = m.field_id AND NOT r.lacks
    WHERE u.used_field_id = field
      AND (SELECT f.base_id FROM app.base_field f WHERE f.id = field) IN (SELECT p.id FROM places p)
      AND NOT (m.base_id IN (SELECT p.id FROM places p) AND m.bases <@ ARRAY(SELECT p.id FROM places p))

@@ -64,7 +64,7 @@ export function listFileUsages(
             LEFT JOIN teamspace ts ON ts.id = b.place_id)
          UNION ALL
          (SELECT 'entry', e.id,
-                 COALESCE((SELECT app.base_entry_name(n.id, n.type, e.doc) #>> '{}' FROM base_field n
+                 COALESCE((SELECT app.base_entry_name(n.id, n.type, e.doc, n.conversion_id, e.converted) #>> '{}' FROM base_field n
                             WHERE n.table_id = e.table_id ORDER BY n.position, n.id LIMIT 1), ''),
                  NULL, 'base', e.base_id, b.name, e.table_id
             FROM (SELECT DISTINCT entry_id FROM base_entry_file

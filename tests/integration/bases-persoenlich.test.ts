@@ -308,7 +308,8 @@ UPDATE app.workspace_member SET role_id = '${without}' WHERE workspace_id = '${w
     inWorkspace("friend", "member");
     // Not even to who shares another one with them.
     expect(await getBase(member, made.base.id)).toBeNull();
-    admin(`DELETE FROM app.base WHERE id = '${made.base.id}';`);
+    admin(`DELETE FROM app.base WHERE id = '${made.base.id}';
+DELETE FROM app.role WHERE id = '${without}';`);
   });
 
   it("is refused to a guest, and unknown to who is not in the workspace", async () => {

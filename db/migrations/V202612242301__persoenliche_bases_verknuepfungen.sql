@@ -305,6 +305,30 @@ BEGIN
 END;
 $$;
 
+-- As before, but a link that is set in a personal area gives the entry of another base at its other end neither a
+-- new version nor a change: their number would tell of each such link, and who made it.
+ALTER FUNCTION app.write_base_links(uuid, jsonb) RENAME TO set_links_of_entries;
+CREATE FUNCTION app.write_base_links(
+  t uuid, entries jsonb, OUT touched uuid[], OUT touched_fields uuid[], OUT refused jsonb
+)
+  LANGUAGE plpgsql VOLATILE
+  SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+  place CONSTANT uuid := (SELECT bt.base_id FROM app.base_table bt WHERE bt.id = t);
+BEGIN
+  SELECT w.touched, w.touched_fields, w.refused INTO touched, touched_fields, refused
+    FROM app.set_links_of_entries(t, entries) w;
+  IF app.is_private_place(place) THEN
+    SELECT COALESCE(array_agg(x.id ORDER BY x.n), '{}'), COALESCE(array_agg(x.field ORDER BY x.n), '{}')
+      INTO touched, touched_fields
+      FROM unnest(touched, touched_fields) WITH ORDINALITY x (id, field, n)
+      JOIN app.base_field f ON f.id = x.field WHERE f.base_id = place;
+  END IF;
+END;
+$$;
+REVOKE EXECUTE ON FUNCTION app.write_base_links(uuid, jsonb) FROM PUBLIC;
+
 -- As before, but not those of other bases when the entries are in a personal area.
 CREATE OR REPLACE FUNCTION app.touch_linked_entries(entries uuid[])
   RETURNS TABLE (entry_id uuid, place_id uuid, current_version integer)
@@ -543,17 +567,17 @@ AS $$
          CASE WHEN e.visible THEN 0 ELSE o.total END
     FROM ends e
     LEFT JOIN LATERAL (
-     SELECT f.id, f.type FROM app.base_field f
+     SELECT f.id, f.type, f.conversion_id FROM app.base_field f
       WHERE f.table_id = e.other_table_id ORDER BY f.position, f.id LIMIT 1) first ON true
-    JOIN app.base_entry b ON b.id = ANY (entries) AND b.table_id = t
+    JOIN app.base_entry b ON e.other_kind = 'entry' AND b.id = ANY (entries) AND b.table_id = t
    CROSS JOIN LATERAL (
      SELECT CASE WHEN e.concealed THEN LEAST(app.count_links_with_trash(b.id, e.link_id, e.outgoing), 1)
                  ELSE count(*)::integer END AS total,
             jsonb_agg(l.id ORDER BY l.place, l.id) FILTER (WHERE e.visible) AS targets
        FROM app.base_linked_ids(b.id, e.link_id, e.outgoing) l) o
    CROSS JOIN LATERAL (
-     SELECT jsonb_agg(jsonb_build_object('id', x.id, 'name', app.base_entry_name(first.id, first.type, x.doc))
-                      ORDER BY l.place, l.id) AS named
+     SELECT jsonb_agg(jsonb_build_object('id', x.id, 'name', app.base_entry_name(
+                        first.id, first.type, x.doc, first.conversion_id, x.converted)) ORDER BY l.place, l.id) AS named
        FROM (SELECT * FROM app.base_linked_ids(b.id, e.link_id, e.outgoing) i
               WHERE e.visible ORDER BY i.place, i.id LIMIT names) l
        JOIN app.base_entry x ON x.id = l.id) n

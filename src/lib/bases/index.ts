@@ -32,6 +32,16 @@ import { ENTRY_COUNT_SQL, UUID } from "./shared";
 
 export * from "./comments";
 export {
+  CONVERSION_EXAMPLES,
+  convertBaseField,
+  previewBaseConversion,
+  type BaseConversionDenied,
+  type BaseConversionPreview,
+  type ConvertBaseFieldResult,
+  type PreviewBaseConversionResult,
+} from "./conversion";
+export type { AffectedView } from "./conversion-views";
+export {
   previewBaseEntriesDeletion,
   previewBaseFieldDeletion,
   previewBaseTableDeletion,
@@ -75,6 +85,7 @@ export {
   listLackingBaseFields,
   type BaseField,
   type BaseFieldChange,
+  type BaseFieldConversion,
   type BaseFieldCursor,
   type BaseFieldFormula,
   type BaseFieldLink,

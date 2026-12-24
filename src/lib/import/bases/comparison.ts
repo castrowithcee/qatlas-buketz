@@ -4,6 +4,7 @@ import {
   ENTRY_COLUMNS,
   loadShape,
   toEntry,
+  withoutPending,
   type EntryRow,
 } from "@/lib/bases/entry";
 import { addDescriptions } from "@/lib/bases/entry-descriptions";
@@ -238,7 +239,9 @@ async function selectCurrent(
     client,
     target.id,
     shape,
-    rows.map((row) => toEntry(row, shape)),
+    (await withoutPending(client, shape, rows)).map((row) =>
+      toEntry(row, shape),
+    ),
     links,
   );
   const described = await addDescriptions(client, entries);

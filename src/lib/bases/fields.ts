@@ -17,9 +17,8 @@ import type { FormulaType } from "@/lib/formulas";
 import type { NamedKind } from "@/lib/links";
 import { clientHasPlacePermission } from "@/lib/permissions";
 import { recordChange } from "@/lib/sync";
-import { isOrdered } from "./entry-filter";
 import { copyFormulas } from "./formula-copy";
-import { fitsResult, type StoredFormula } from "./formula-plan";
+import { FITS, fitsResult, type StoredFormula } from "./formula-plan";
 import {
   lockFormulas,
   planDependents,
@@ -38,7 +37,7 @@ import { lockBase, UUID, type Refused } from "./shared";
 /**
  * The fields of a table, in the order its managers gave them. The first one is the name of an
  * entry. Reading needs project.view in the base, writing project.manage. A field keeps its type
- * and can be deleted, see trash.ts. A field of type link leads to the entries of a table of the workspace, which
+ * unless it is converted, see conversion.ts, and can be deleted, see trash.ts. A field of type link leads to the entries of a table of the workspace, which
  * may have a field for the other side, or to its tasks, projects or pages. One of type lookup reads
  * a field of the entries that such a field leads to, or counts them, whenever an entry is read. One of
  * type formula is calculated from other fields, see formula-store.ts. The files in one of type file are
@@ -126,7 +125,22 @@ export type BaseField = {
   required: boolean;
   /** Null when there is none. */
   defaultValue: FieldValue;
+  /** Null unless its values, or those that a lookup reads, are being converted to its type. */
+  conversion: BaseFieldConversion | null;
   version: number;
+};
+/** The conversion of the values of a field. Until it is over those that still have the former type are left out. */
+export type BaseFieldConversion = {
+  from: BaseFieldType;
+  /**
+   * blocked: only values are left that would be lost although nobody confirmed that. It goes on as soon as
+   * somebody writes these entries.
+   */
+  status: "running" | "blocked";
+  /** The entries that had a value when it began, those in the trash included. */
+  total: number;
+  /** Those of them that are done. */
+  done: number;
 };
 type FieldRow = Omit<BaseField, "formula"> & {
   position: string;
@@ -163,6 +177,11 @@ const COLUMNS = `bf.id, bf.table_id AS "tableId", bf.name, bf.description, bf.ty
        CASE WHEN bf.type = 'formula' THEN (
          SELECT json_build_object('result', m.result, 'stored', m.stored)
            FROM base_formula m WHERE m.field_id = bf.id) END AS formula,
+       (SELECT json_build_object('from', c.from_type, 'status', CASE WHEN c.blocked THEN 'blocked' ELSE 'running' END,
+                                 'total', c.total, 'done', LEAST(c.done, c.total))
+          FROM base_conversion c
+         WHERE c.field_id = CASE bf.type WHEN 'lookup'
+                 THEN (SELECT k.target_field_id FROM base_lookup k WHERE k.field_id = bf.id) ELSE bf.id END) AS conversion,
        bf.required, bf.default_value AS "defaultValue", bf.version, bf.lacks, bf.position::text AS position`;
 /** The text of a formula takes showFormulas. */
 const toField = (row: FieldRow): BaseField => ({
@@ -180,10 +199,11 @@ const toField = (row: FieldRow): BaseField => ({
       : null,
   required: row.required,
   defaultValue: row.defaultValue,
+  conversion: row.conversion,
   version: row.version,
 });
 
-const toFieldWithFormula = async (
+export const toFieldWithFormula = async (
   client: PoolClient,
   row: FieldRow,
 ): Promise<BaseField> =>
@@ -293,7 +313,7 @@ export function listBaseFields(
   });
 }
 
-const recordField = (
+export const recordField = (
   client: PoolClient,
   workspaceId: string,
   baseId: string,
@@ -626,19 +646,6 @@ export type NewBaseFieldLookup = {
       fieldId: string;
     }
 );
-
-/** What each aggregation can be made of. */
-export const FITS: Record<
-  Exclude<LookupAggregation, "count">,
-  (type: BaseFieldType) => boolean
-> = {
-  sum: (type) => type === "number",
-  average: (type) => type === "number",
-  min: isOrdered,
-  max: isOrdered,
-  // No chain: what a lookup reads never depends on other links.
-  list: (type) => type !== "link" && type !== "lookup" && type !== "file",
-};
 
 /** Finds the fields of a lookup. A target that is hidden is the same as one that does not exist. */
 async function checkLookup(

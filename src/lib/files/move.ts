@@ -480,7 +480,7 @@ export async function selectUsages(
           AND b.id IN (SELECT board_id FROM board_file_usage WHERE file_id = ANY ($1::uuid[]))
        UNION ALL
        SELECT 'entry', e.id,
-              COALESCE((SELECT app.base_entry_name(n.id, n.type, e.doc) #>> '{}' FROM base_field n
+              COALESCE((SELECT app.base_entry_name(n.id, n.type, e.doc, n.conversion_id, e.converted) #>> '{}' FROM base_field n
                          WHERE n.table_id = e.table_id ORDER BY n.position, n.id LIMIT 1), '') FROM base_entry e
         WHERE e.id IN (SELECT entry_id FROM base_entry_file WHERE file_id = ANY ($1::uuid[]))
        UNION ALL
