@@ -17,9 +17,10 @@ import { Client } from "pg";
 import type { Actor } from "@/lib/auth/actor";
 import { listBasesPage } from "@/lib/bases";
 import { writeBaseEntries, type BaseEntryCreation } from "@/lib/bases/entries";
-import type { BaseCondition } from "@/lib/bases/entry-filter";
+import type { BaseCondition, BaseFilter } from "@/lib/bases/entry-filter";
 import {
   listBaseEntries,
+  readBaseEntries,
   summarizeBaseEntries,
   type BaseEntryCursor,
 } from "@/lib/bases/entry-query";
@@ -353,6 +354,17 @@ const page = (
     ).items.length;
 };
 
+/** The entries from a place of the big table on, or of one group. */
+const from =
+  (query: Omit<Parameters<typeof readBaseEntries>[3], "limit">) => async () =>
+    ok(await readBaseEntries(PART, BASE, TABLE, { ...query, limit: 200 }), "ok")
+      .items.length;
+
+const any = (...conditions: BaseFilter["conditions"]): BaseFilter => ({
+  match: "any",
+  conditions,
+});
+
 const summary =
   (query: Parameters<typeof summarizeBaseEntries>[3]) => async () => {
     const found = ok(
@@ -428,7 +440,67 @@ function reads(last: BaseEntryCursor): Case[] {
     ["page sorted by person", page({ sort: sortBy(36) })],
     ["page sorted by three fields", page({ sort: sortBy(29, 19, 11) })],
     ["page last of a sort by date", page({ sort: sortBy(20), after: last })],
+    // The first, one in the middle and one of the last places of 100,000.
+    ...[0, 0.5, 0.999].flatMap((part): Case[] => {
+      const offset = Math.floor(BIG * part);
+      return [
+        [`window at ${offset} in table order`, from({ offset })],
+        [
+          `window at ${offset} sorted by text`,
+          from({ offset, sort: sortBy(1) }),
+        ],
+        [
+          `window at ${offset} sorted by three fields`,
+          from({ offset, sort: sortBy(29, 19, 11) }),
+        ],
+      ];
+    }),
+    [
+      "window at 1000 of a group by single select, 3 broad filters, sorted by date",
+      from({
+        offset: 1000,
+        filter: filters(3, false),
+        group: { fieldId: field(29), value: option(29, 1) },
+        sort: sortBy(20),
+      }),
+    ],
+    [
+      "window of a group by month",
+      from({
+        offset: 0,
+        group: { fieldId: field(19), interval: "month", value: "2025-02" },
+      }),
+    ],
+    ...[true, false].map((selective): Case => [
+      `page filtered, 1 of 5 ${selective ? "selective" : "broad"}, sorted by date`,
+      page({ filter: any(...filters(5, selective)), sort: sortBy(20) }),
+    ]),
+    [
+      "page filtered, 1 of 2 groups of 2, sorted by date",
+      page({
+        filter: any(
+          { match: "all", conditions: filters(2, true) },
+          { match: "all", conditions: filters(5, false).slice(3) },
+        ),
+        sort: sortBy(20),
+      }),
+    ],
+    ["count filtered, 1 of 5", summary({ filter: any(...filters(5, true)) })],
     ["count all", summary({})],
+    [
+      "filled of ten fields of every type",
+      summary({
+        fieldIds: [1, 9, 11, 19, 25, 29, 33, 36, 37, 2].map(field),
+      }),
+    ],
+    [
+      "groups by single select, filtered, filled of ten fields",
+      summary({
+        filter: filters(3, false),
+        groupBy: { fieldId: field(29) },
+        fieldIds: [1, 9, 11, 19, 25, 29, 33, 36, 37, 2].map(field),
+      }),
+    ],
     ["count filtered", summary({ filter: filters(3, false) })],
   ];
   const groups = [
@@ -499,6 +571,66 @@ function linkedReads(): Case[] {
       `linked page ${name}, sorted by date`,
       page({ filter: [condition], sort: sortBy(20) }),
     ]),
+    ...(
+      [
+        [
+          "one of two links, rare",
+          any(where(LINK.many, "eq", rare), where(LINK.one, "eq", rare)),
+        ],
+        [
+          "not this link or a number",
+          any(where(LINK.one, "ne", popular), filters(1, true)[0]!),
+        ],
+        [
+          "no link, a value of a list or none, or a number",
+          any(
+            where(LINK.many, "eq", null),
+            where(LOOKUP.marks, "eq", true, null),
+            filters(1, true)[0]!,
+          ),
+        ],
+        [
+          "a link, a sum, a list, a hidden link or two others together",
+          any(
+            where(LINK.many, "eq", rare),
+            where(LOOKUP.sum, "gte", 2500),
+            where(LOOKUP.names, "eq", "Kunde 2"),
+            where(LINK.hidden, "ne", null),
+            {
+              match: "all",
+              conditions: [...filters(2, false), where(LOOKUP.count, "eq", 3)],
+            },
+          ),
+        ],
+      ] as const
+    ).flatMap(([name, filter]): Case[] => [
+      [
+        `linked page filtered by ${name}, sorted by date`,
+        page({ filter, sort: sortBy(20) }),
+      ],
+      [`linked count filtered by ${name}`, summary({ filter })],
+    ]),
+    [
+      "linked window at 1000 of the group of a link, sorted by date",
+      from({
+        offset: 1000,
+        group: { fieldId: LINK.one, value: popular },
+        sort: sortBy(20),
+      }),
+    ],
+    [
+      "linked window deep, sorted by sum",
+      from({ offset: Math.floor(BIG * 0.999), sort: by(LOOKUP.sum) }),
+    ],
+    [
+      "linked filled of links, sums and lists",
+      summary({
+        fieldIds: [
+          ...[LINK.many, LINK.one, LINK.hidden],
+          ...[LOOKUP.sum, LOOKUP.hiddenSum, LOOKUP.names, LOOKUP.marks],
+        ],
+      }),
+    ],
     [
       "linked page, 3 broad filters and a sum, sorted by the sum",
       page({
