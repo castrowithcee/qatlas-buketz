@@ -1,0 +1,58 @@
+import { randomUUID } from "node:crypto";
+import { expect, hydrated, reload, sql, test } from "./fixtures";
+
+type Owner = { userId: string; workspace: { id: string; name: string } };
+
+/** A base with two tables, wines linked to suppliers. */
+function addBase({ userId, workspace }: Owner) {
+  const [base, wines, suppliers] = [randomUUID(), randomUUID(), randomUUID()];
+  const [name, link] = [randomUUID(), randomUUID()];
+  const place = `'${workspace.id}', '${base}'`;
+  sql(`INSERT INTO app.base (id, workspace_id, name) VALUES ('${base}', '${workspace.id}', 'Sortiment ${workspace.name}');
+INSERT INTO app.base_table (id, workspace_id, base_id, name, position) VALUES
+  ('${wines}', ${place}, 'Weine', 1), ('${suppliers}', ${place}, 'Lieferanten', 2);
+INSERT INTO app.base_field (id, workspace_id, base_id, table_id, name, type, position, multiple) VALUES
+  ('${name}', ${place}, '${wines}', 'Name', 'text', 1, NULL),
+  ('${link}', ${place}, '${wines}', 'Lieferant', 'link', 2, false);
+INSERT INTO app.base_link (field_id, workspace_id, base_id, table_id, target_kind, target_base_id, target_table_id)
+  VALUES ('${link}', ${place}, '${wines}', 'entry', '${base}', '${suppliers}');
+INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id)
+  VALUES ('${base}', '${workspace.id}', 'base', '${userId}', (SELECT id FROM app.role WHERE workspace_id IS NULL AND key = 'project_manager'));`);
+  return `/workspaces/${workspace.id}/bases/${base}/tabellen`;
+}
+
+test("the relations show the tables, list the links and keep an arrangement", async ({
+  member,
+  page,
+}) => {
+  const tables = addBase(member);
+  await member.signIn();
+  await page.goto(tables.replace(/tabellen$/, "beziehungen"));
+
+  await expect(
+    page
+      .getByRole("navigation", { name: "Bereiche der Base" })
+      .getByRole("link", { name: "Beziehungen" }),
+  ).toHaveAttribute("aria-current", "page");
+  const list = page.getByRole("region", { name: /Verknüpfungen/ });
+  await expect(list.getByRole("listitem")).toContainText(
+    "Feld „Lieferant“, viele zu einem. Am anderen Ende nicht sichtbar",
+  );
+
+  const chart = page.getByRole("region", { name: /Schaubild/ });
+  const head = chart.getByRole("link", { name: "Weine" });
+  await hydrated(head);
+  const card = chart.getByRole("group", { name: "Weine" });
+  const before = (await card.boundingBox())!;
+  await head.focus();
+  await page.keyboard.press("Shift+ArrowDown");
+  await expect(
+    page.getByRole("status").filter({ hasText: "verschoben" }),
+  ).toHaveText("„Weine“ verschoben und gespeichert");
+
+  await reload(page);
+  await expect
+    .poll(async () => Math.round((await card.boundingBox())!.y - before.y))
+    .toBe(50);
+  await expect(head).toHaveAttribute("href", new RegExp(`^${tables}/`));
+});

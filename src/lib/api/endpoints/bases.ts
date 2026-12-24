@@ -11,6 +11,7 @@ import { baseEntryEndpoints } from "./base-entries";
 import { baseEntryFileEndpoints } from "./base-entry-files";
 import { baseFieldEndpoints } from "./base-fields";
 import { baseImportEndpoints } from "./base-imports";
+import { baseLayoutEndpoints } from "./base-layout";
 import { baseTrashEndpoints } from "./base-trash";
 import { baseViewEndpoints } from "./base-views";
 import {
@@ -357,6 +358,7 @@ export const basesEndpoints: Endpoint[] = [
   ...baseEntryFileEndpoints,
   ...baseCommentEndpoints,
   ...baseViewEndpoints,
+  ...baseLayoutEndpoints,
   ...baseTrashEndpoints,
   ...baseImportEndpoints,
 ];

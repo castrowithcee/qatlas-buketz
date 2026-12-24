@@ -1,6 +1,10 @@
 import { PlacePage } from "@/app/_ui/app-page";
 import { TabNav } from "@/app/_ui/tab-nav";
-import { baseTablesPath, filesPath } from "@/lib/auth/routes";
+import {
+  baseRelationsPath,
+  baseTablesPath,
+  filesPath,
+} from "@/lib/auth/routes";
 import { requireBase } from "./base";
 import { BaseHeader } from "./base-header";
 import { LiveBase } from "./live-base";
@@ -42,6 +46,7 @@ export default async function BaseLayout({
             className="px-4 md:px-6"
             items={[
               { title: "Tabellen", href: baseTablesPath(id, baseId) },
+              { title: "Beziehungen", href: baseRelationsPath(id, baseId) },
               {
                 title: "Dateien",
                 href: filesPath(id, { kind: "base", id: baseId }),
