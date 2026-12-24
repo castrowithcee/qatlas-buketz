@@ -4,9 +4,39 @@ import {
   getInspectionSettings,
   inspectionDenied,
   listInspections,
+  listMembersToInspect,
 } from "@/lib/inspection";
 import { barOf, type InspectionBar } from "@/lib/inspection/text";
 import { todayIn } from "@/lib/tasks/calendar-days";
+
+export const dayText = (at: string, timeZone: string) =>
+  new Intl.DateTimeFormat("de-DE", { dateStyle: "medium", timeZone }).format(
+    new Date(at),
+  );
+
+/**
+ * Whom the actor can look into, those who have left marked by the day, which also tells several deleted
+ * accounts apart. `former`: their marked names by id.
+ */
+export async function loadMembersToInspect(
+  actor: Actor,
+  workspaceId: string,
+  timeZone: string,
+) {
+  const members = (await listMembersToInspect(actor, workspaceId)).map(
+    (member) =>
+      member.leftAt
+        ? {
+            ...member,
+            name: `${member.name} (ausgeschieden am ${dayText(member.leftAt, timeZone)})`,
+          }
+        : member,
+  );
+  const former = new Map(
+    members.flatMap(({ id, name, leftAt }) => (leftAt ? [[id, name]] : [])),
+  );
+  return { members, former };
+}
 
 /** What the form needs that opens an area. */
 export type Opening = {
@@ -29,9 +59,18 @@ export async function loadInspections(actor: Actor, workspaceId: string) {
     getTimeZone(actor),
   ]);
   const { accountId } = actor;
-  const bars: InspectionBar[] = inspections.map((one) =>
-    barOf(one, { accountId, timeZone }),
+  const { members, former } = await loadMembersToInspect(
+    actor,
+    workspaceId,
+    timeZone,
   );
+  const bars: InspectionBar[] = inspections.map((one) => {
+    const name = one.member && former.get(one.member.id);
+    return barOf(name ? { ...one, member: { ...one.member!, name } } : one, {
+      accountId,
+      timeZone,
+    });
+  });
   const opening: Opening | null =
     denied === null && settings?.rules.access === "reason"
       ? {
@@ -46,5 +85,5 @@ export async function loadInspections(actor: Actor, workspaceId: string) {
           ),
         }
       : null;
-  return { denied, settings, timeZone, bars, opening };
+  return { denied, settings, timeZone, bars, opening, members };
 }
