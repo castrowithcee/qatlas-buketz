@@ -21,10 +21,13 @@ export type OpenCell = {
   entry: { id: string; name: string; version: number };
   field: EntryField;
   texts: string[];
+  /** The element that shows the value, as in `data-cell`. */
+  at: string;
 };
 
-/** Of the element that shows the value, as in `data-cell`. */
-export const cellId = ({ entry, field }: OpenCell) => `${entry.id}:${field.id}`;
+/** `within`: the group of the row, as an entry can stand in several. */
+export const cellId = (entryId: string, fieldId: string, within = "") =>
+  `${entryId}:${fieldId}${within && ` ${within}`}`;
 
 /**
  * The input of one value: over it on wide screens, at the bottom edge on a phone. A popover, so
@@ -42,7 +45,7 @@ export function CellEditor({
   /** `done`: the focus belongs back to the value. */
   onClose: (done: boolean) => void;
 }) {
-  const { place, people } = useSource();
+  const { place, people, put } = useSource();
   const { entry, field } = cell;
   const { id } = field;
   const box = useRef<HTMLDivElement>(null);
@@ -53,7 +56,7 @@ export function CellEditor({
     value: { [id]: cell.texts },
     version: entry.version,
     pinned: true,
-    send(value, base) {
+    async send(value, base) {
       const form = new FormData();
       for (const [name, text] of Object.entries({
         ...place,
@@ -64,7 +67,10 @@ export function CellEditor({
       })) {
         form.set(name, text);
       }
-      return saveEntryValueAction(null, form);
+      const answer = await saveEntryValueAction(null, form);
+      // Its other values can follow from this one.
+      if (answer.entry) put(answer.entry);
+      return answer;
     },
   });
   const conflict = save.current !== undefined;

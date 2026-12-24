@@ -111,6 +111,28 @@ export function listFilesForExport(
   });
 }
 
+/**
+ * The newest released version of those of these files that the actor sees. A file without one is
+ * pending or blocked, and only its uploader sees it.
+ */
+export async function getFilesForArchive(
+  actor: Actor,
+  fileIds: string[],
+): Promise<(Content & { id: string; version: number })[]> {
+  if (fileIds.length === 0) return [];
+  return withActingAccount(actor, async (client) => {
+    const { rows } = await client.query<
+      Content & { id: string; version: number }
+    >(
+      `SELECT f.id, v.number AS version, ${CONTENT_COLUMNS}
+         FROM file f JOIN file_version v ON v.file_id = f.id AND v.number = f.version
+        WHERE f.id = ANY ($1::uuid[])`,
+      [fileIds],
+    );
+    return rows;
+  });
+}
+
 export type ExportedFileFolder = Omit<FileFolder, "version" | "path">;
 
 /** The folders for the files of a workspace that the actor sees, by id. */

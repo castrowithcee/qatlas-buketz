@@ -43,10 +43,10 @@ export function filesystemStorage(root: string): Storage {
       return result();
     },
 
-    async read(key) {
+    async read(key, range) {
       const path = pathOf(key);
       try {
-        return (await open(path, "r")).createReadStream();
+        return (await open(path, "r")).createReadStream(range);
       } catch (error) {
         if (isMissing(error)) throw new StorageNotFoundError();
         throw error;

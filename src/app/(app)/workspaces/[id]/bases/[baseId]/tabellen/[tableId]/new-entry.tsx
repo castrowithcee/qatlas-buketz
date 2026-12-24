@@ -9,12 +9,13 @@ import {
   type KeyboardEvent,
 } from "react";
 import { Button } from "@/app/_ui/button";
+import { readFieldValue } from "@/app/_ui/field-value";
 import { Notice } from "@/app/_ui/form";
 import { Sheet } from "@/app/_ui/sheet";
 import { useSave } from "@/app/_ui/use-save";
 import type { BaseEntry, BasePerson } from "@/lib/bases";
 import { createEntryAction } from "../../../entry-actions";
-import { isEditable, textsOf, type Texts } from "./entry-text";
+import { isEditable, textsOf, valueTexts, type Texts } from "./entry-text";
 import { inputName, inputsKey, NEW, useSource } from "./source";
 import type { EntryField } from "./types";
 import { INPUT, submitOnEnter, ValueInput } from "./value-input";
@@ -38,12 +39,18 @@ function presetOf(
 
 /**
  * A new entry, created with its name alone, right in the table. Where other fields must be filled
- * as well it is a sheet with them.
+ * as well, or it stands elsewhere, it is a sheet with them.
  */
 export function NewEntry({
+  presets,
+  elsewhere,
   onCreated,
   onClose,
 }: {
+  /** Values that come along without being asked for. */
+  presets: Texts;
+  /** Its place is not at the end of the table. */
+  elsewhere: boolean;
   onCreated: (entry: BaseEntry) => void;
   onClose: () => void;
 }) {
@@ -52,12 +59,14 @@ export function NewEntry({
   const form = useRef<HTMLFormElement>(null);
   /** What the server asked for, though it seemed to have a default. */
   const [asked, setAsked] = useState<string[]>([]);
+  const preset = (field: EntryField) =>
+    presets[field.id] ?? presetOf(field, people);
   const wanted = fields.filter(
     (field, index) =>
       isEditable(field) &&
       (index === 0 ||
         asked.includes(field.id) ||
-        (field.required && presetOf(field, people).length === 0)),
+        (field.required && preset(field).length === 0)),
   );
   const save = useSave<Texts>({
     key: inputsKey(place) + inputName(NEW, NEW),
@@ -67,7 +76,7 @@ export function NewEntry({
       const sent = new FormData();
       for (const [name, text] of Object.entries({
         ...place,
-        values: JSON.stringify(values),
+        values: JSON.stringify({ ...presets, ...values }),
       })) {
         sent.set(name, text);
       }
@@ -82,12 +91,15 @@ export function NewEntry({
     },
   });
   const values = Object.fromEntries(
-    wanted.map((field) => [
-      field.id,
-      save.value[field.id] ?? presetOf(field, people),
-    ]),
+    wanted.map((field) => [field.id, save.value[field.id] ?? preset(field)]),
   );
-  const isSheet = wanted.length > 1;
+  const taken = fields.flatMap((field) => {
+    const texts = presets[field.id];
+    if (!texts?.length || wanted.includes(field)) return [];
+    const value = valueTexts(field, readFieldValue(field.type, texts), people);
+    return [`${field.name}: ${value.join(", ")}`];
+  });
+  const isSheet = elsewhere || wanted.length > 1;
   useEffect(() => {
     form.current!.querySelector<HTMLElement>(INPUT)?.focus();
   }, [isSheet]);
@@ -124,7 +136,16 @@ export function NewEntry({
       onChange={(texts) => save.edit({ ...values, [field.id]: texts })}
     />
   ));
-  const message = save.message && <Notice tone="error">{save.message}</Notice>;
+  const message = (
+    <>
+      {taken.length > 0 && (
+        <p className="text-muted text-sm wrap-anywhere">
+          Aus der Ansicht übernommen: {taken.join(", ")}
+        </p>
+      )}
+      {save.message && <Notice tone="error">{save.message}</Notice>}
+    </>
+  );
   const buttons = (
     <>
       <Button

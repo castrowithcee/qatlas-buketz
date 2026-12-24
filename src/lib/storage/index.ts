@@ -8,6 +8,7 @@ export { createStorageKey } from "./key";
 export {
   StorageNotFoundError,
   StorageTooLargeError,
+  type ByteRange,
   type Storage,
   type StoredFile,
 } from "./types";

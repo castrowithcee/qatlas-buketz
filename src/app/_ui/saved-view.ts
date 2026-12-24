@@ -65,12 +65,13 @@ const PARTS: Record<string, string> = {
   sortierung: "die Sortierung",
   felder: "Spalten der Tabelle",
   breite: "Spaltenbreiten der Tabelle",
+  summen: "Teile der Zusammenfassung",
 };
 
 /** Names what was left out, never by id: the thing may be gone or hidden from this account. */
 export function ignoredNotes(
-  ignored: IgnoredPart[],
-  groups: FilterGroup[],
+  ignored: (Pick<IgnoredPart, "key"> & Partial<IgnoredPart>)[],
+  groups: (Pick<FilterGroup, "id" | "name"> & Partial<FilterGroup>)[],
 ): string[] {
   return [
     ...new Set(

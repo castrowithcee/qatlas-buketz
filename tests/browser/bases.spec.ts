@@ -104,7 +104,11 @@ test("builds an inventory alone on a phone", async ({ page, member }) => {
   await expectNoOverflow(page);
   const path = new URL(page.url()).pathname;
 
-  await main.getByRole("link", { name: "Felder", exact: true }).click();
+  // A phone has no room for the link beside the views.
+  const switcher = button(main, "Geräte");
+  await hydrated(switcher);
+  await switcher.click();
+  await page.getByRole("menuitem", { name: "Felder", exact: true }).click();
   const list = main.getByRole("list", { name: "Felder" });
   const sheet = page.getByRole("dialog", { name: "Feld anlegen" });
   for (const [field, type, line] of [
@@ -199,12 +203,15 @@ test("shows a change of an agent at once and leaves an open input alone", async 
   await member.signIn();
   await page.goto(base.path);
 
-  const more = page.getByRole("link", { name: "Weitere laden" });
-  await hydrated(more);
+  const first = cell(page, near, base.field("Name"));
+  await hydrated(first);
   await expect(cell(page, far, stock)).toHaveCount(0);
-  await more.click();
+  await first.focus();
+  await page.keyboard.press("Control+End");
   await expect(cell(page, far, stock)).toHaveText("0");
-  await expect(more).toHaveCount(0);
+  await expect(cell(page, far, stock)).toBeFocused();
+  await page.keyboard.press("Control+Home");
+  await expect(first).toBeFocused();
 
   await cell(page, near, place).click();
   const input = editorOf(page, "Ort").getByRole("textbox");
@@ -213,6 +220,10 @@ test("shows a change of an agent at once and leaves an open input alone", async 
   await base.change(page, near, { [stock]: 9 });
   await base.change(page, far, { [stock]: 7 });
   await expect(cell(page, near, stock)).toHaveText("9");
+  // Its row scrolls away, and the other one comes into sight as it is now.
+  await page
+    .getByRole("table")
+    .evaluate((table) => table.parentElement!.scrollTo(0, 100_000));
   await expect(cell(page, far, stock)).toHaveText("7");
   await expect(input).toBeFocused();
   await expect(input).toHaveValue("Keller");

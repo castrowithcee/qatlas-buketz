@@ -40,12 +40,22 @@ export const BASE_COMPARISONS = [
 ] as const;
 export type BaseComparison = (typeof BASE_COMPARISONS)[number];
 
+/** Whether all conditions have to be met or one of them is enough. */
+export const BASE_MATCHES = ["all", "any"] as const;
+export type BaseMatch = (typeof BASE_MATCHES)[number];
+
+/** Of a filter, those of its groups included. */
 export const MAX_CONDITIONS = 50;
 export const MAX_CONDITION_VALUES = 50;
 export const MAX_SORT_FIELDS = 5;
 export const MAX_SUMMARY_FIELDS = 10;
 /** How many groups one answer holds. */
 export const MAX_GROUPS = 500;
+/** How many entries readBaseEntries returns. */
+export const MAX_WINDOW_ENTRIES = 200;
 
 export const BASE_INTERVALS = ["day", "month", "year"] as const;
 export type BaseInterval = (typeof BASE_INTERVALS)[number];
+
+export const BASE_VIEW_PRESENTATIONS = ["table", "list"] as const;
+export type BaseViewPresentation = (typeof BASE_VIEW_PRESENTATIONS)[number];

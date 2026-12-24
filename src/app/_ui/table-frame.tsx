@@ -11,7 +11,7 @@ import { COLUMN_WIDTH } from "@/lib/views/rules";
 import { useColumnLevel } from "./column-menu";
 import { DescriptionTip } from "./description-tip";
 import { useDisplay, type Display } from "./display-context";
-import { clampColumn } from "./display-options";
+import { clampColumn, isFiltered } from "./display-options";
 import { Hint } from "./hint";
 import { Icon } from "./icons";
 import { Menu } from "./menu";
@@ -50,6 +50,7 @@ export function TableFrame({
   columns,
   menu = false,
   gutter = false,
+  lines,
   children,
 }: {
   label: string;
@@ -60,9 +61,15 @@ export function TableFrame({
   menu?: boolean;
   /** Whether the rows begin in the margin of the page, see NameCell. */
   gutter?: boolean;
+  /**
+   * How many lines there are below the headings, for a table that holds only those in sight. Its
+   * headings stay at the top of the area that scrolls.
+   */
+  lines?: number;
   /** Table sections. */
   children: ReactNode;
 }) {
+  const stays = lines === undefined ? "" : "md:bg-bg md:sticky md:top-0 md:z-4";
   const display = useDisplay();
   const root = useRef<HTMLTableElement>(null);
   // Only the browser knows a width while it is dragged; the address gets it at the end.
@@ -119,7 +126,7 @@ export function TableFrame({
             ? undefined
             : ({ "--width": rem(width) } as CSSProperties)
         }
-        className={`relative font-normal whitespace-nowrap md:w-(--width) ${isName ? `bg-bg md:z-2 md:@min-[36rem]:sticky md:@min-[36rem]:left-0 ${gutter ? "px-2 md:pl-8" : "px-2"}` : "px-2.5"}`}
+        className={`relative font-normal whitespace-nowrap md:w-(--width) ${stays} ${stays && isName ? "md:z-5!" : ""} ${isName ? `bg-bg md:z-2 md:@min-[36rem]:sticky md:@min-[36rem]:left-0 ${gutter ? "px-2 md:pl-8" : "px-2"}` : "px-2.5"}`}
       >
         {display ? (
           <>
@@ -165,6 +172,7 @@ export function TableFrame({
       ref={root}
       role="table"
       aria-label={label}
+      aria-rowcount={lines === undefined ? undefined : lines + 1}
       style={
         isFixed
           ? ({
@@ -180,7 +188,11 @@ export function TableFrame({
       className={`w-full border-separate border-spacing-0 text-sm tabular-nums max-md:block ${isFixed ? "md:min-w-(--table) md:table-fixed" : ""}`}
     >
       <thead role="rowgroup" className="max-md:sr-only">
-        <tr role="row" className="text-faint h-8 text-left text-xs">
+        <tr
+          role="row"
+          aria-rowindex={lines === undefined ? undefined : 1}
+          className="text-faint h-8 text-left text-xs"
+        >
           {heading(name, true)}
           {columns.map((column) => heading(column, false))}
           {menu && (
@@ -188,7 +200,7 @@ export function TableFrame({
               role="columnheader"
               scope="col"
               // Takes what is left once the name has a width of its own.
-              className={isFixed && widths[name.id] ? "" : "w-10"}
+              className={`${stays} ${isFixed && widths[name.id] ? "" : "w-10"}`}
             >
               <span className="sr-only">Aktionen</span>
             </th>
@@ -221,7 +233,7 @@ function Heading({
           className="size-3.5 shrink-0"
         />
       )}
-      {options.filters[id] && (
+      {isFiltered(options, id) && (
         <span title="Gefiltert" className="flex shrink-0">
           <Icon name="filter" className="size-3.5" />
           <span className="sr-only">, gefiltert</span>

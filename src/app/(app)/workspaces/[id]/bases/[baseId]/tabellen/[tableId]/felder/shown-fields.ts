@@ -1,0 +1,92 @@
+import type { Actor } from "@/lib/auth/actor";
+import {
+  getBase,
+  getBaseField,
+  getBaseTable,
+  listBaseFieldOptions,
+  listBaseFields,
+  listBaseMembers,
+  type BaseField,
+} from "@/lib/bases";
+import { hasOptions } from "@/lib/fields/value";
+import { linkText, lookupText } from "./field-text";
+import type { People, ShownField } from "./types";
+
+/** What a link or a lookup leads to, in words. What the actor does not see gets no name. */
+async function describe(
+  actor: Actor,
+  baseId: string,
+  field: BaseField,
+  fields: BaseField[],
+): Promise<string | null> {
+  if (field.link) {
+    const { target } = field.link;
+    const table =
+      target && (await getBaseTable(actor, target.baseId, target.tableId));
+    const other =
+      target && target.baseId !== baseId
+        ? await getBase(actor, target.baseId)
+        : null;
+    return linkText(field.link, table?.name ?? null, other?.name);
+  }
+  if (field.lookup) {
+    const { linkFieldId, target, aggregation } = field.lookup;
+    const read =
+      target &&
+      (await getBaseField(
+        actor,
+        target.baseId,
+        target.tableId,
+        target.fieldId,
+      ));
+    const through = fields.find(({ id }) => id === linkFieldId);
+    return lookupText(aggregation, read?.name ?? null, through?.name ?? null);
+  }
+  return null;
+}
+
+/** The fields of a table as their forms take them. Null when the actor does not see the table. */
+export async function loadShownFields(
+  actor: Actor,
+  baseId: string,
+  tableId: string,
+  /** The options and whom a default can name are only for who may change them. */
+  manages: boolean,
+): Promise<{ fields: ShownField[]; people: People } | null> {
+  const page = await listBaseFields(actor, baseId, tableId, {
+    limit: 500,
+    after: null,
+  });
+  if (!page) return null;
+  // Only whom the base already shows can be chosen as a default here.
+  const members = manages ? await listBaseMembers(actor, baseId) : null;
+  const fields = await Promise.all(
+    page.items.map(async (field) => ({
+      id: field.id,
+      name: field.name,
+      description: field.description,
+      type: field.type,
+      format: field.format,
+      required: field.required,
+      defaultValue: field.defaultValue,
+      version: field.version,
+      detail: await describe(actor, baseId, field, page.items),
+      options:
+        manages && hasOptions(field.type)
+          ? ((
+              await listBaseFieldOptions(actor, baseId, tableId, field.id, {
+                limit: 500,
+                after: null,
+              })
+            )?.items ?? [])
+          : [],
+    })),
+  );
+  return {
+    fields,
+    people:
+      members?.status === "ok"
+        ? members.members.map(({ userId, name }) => ({ id: userId, name }))
+        : [],
+  };
+}
