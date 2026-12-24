@@ -1,18 +1,37 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { API_V1_PREFIX } from "@/lib/auth/routes";
 import { MAX_UNREAD_COUNT } from "@/lib/notifications/rules";
 
 const CHANGED = "buketz:notifications-read";
 
-/** Read in this tab: a page from the router cache does not know it yet. */
-export const readHere = new Set<string>();
+/** What this tab did to notifications: a page from the router cache does not know it yet. */
+export const changedHere = new Map<string, "read" | "unread" | "removed">();
+let changes = 0;
 
-export function notificationsRead(ids: string[]) {
-  for (const id of ids) readHere.add(id);
+export function notificationsChanged(
+  ids: string[],
+  change: "read" | "unread" | "removed",
+) {
+  for (const id of ids) changedHere.set(id, change);
+  changes++;
   window.dispatchEvent(new Event(CHANGED));
 }
+
+export const notificationsRead = (ids: string[]) =>
+  notificationsChanged(ids, "read");
+
+/** Renders again when changedHere does. */
+export const useChangedHere = () =>
+  useSyncExternalStore(
+    (listener) => {
+      window.addEventListener(CHANGED, listener);
+      return () => window.removeEventListener(CHANGED, listener);
+    },
+    () => changes,
+    () => 0,
+  );
 
 /**
  * How many notifications are unread. Asked again on navigation, after reading and on return to the

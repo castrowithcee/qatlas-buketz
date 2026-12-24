@@ -10,7 +10,7 @@ import type { NotificationEvent } from "./rules";
 
 /** What a notification says and where it leads, the same in the app and on a phone. */
 
-const LABELS: Record<
+export const EVENT_LABELS: Record<
   Exclude<NotificationEvent, "mention" | "deadline_near" | "deadline_overdue">,
   string
 > = {
@@ -20,7 +20,7 @@ const LABELS: Record<
   new_task: "Neue Aufgabe",
   page_change: "Seite geändert",
 };
-const DEADLINE_LABELS = {
+export const DEADLINE_LABELS = {
   tomorrow: "Morgen fällig",
   hour: "In einer Stunde fällig",
   overdue: "Deadline überschritten",
@@ -57,7 +57,9 @@ export function notificationText(item: Notification): string {
   if (item.deadlines) return deadlineText(item.deadlines, item.count);
   const what = item.events
     .flatMap((event) =>
-      event in LABELS ? [LABELS[event as keyof typeof LABELS]] : [],
+      event in EVENT_LABELS
+        ? [EVENT_LABELS[event as keyof typeof EVENT_LABELS]]
+        : [],
     )
     .join(", ");
   const often = item.count > 1 ? ` (${item.count} Ereignisse)` : "";
