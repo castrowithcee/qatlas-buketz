@@ -439,6 +439,45 @@ INSERT INTO app.account_group (id, workspace_id, name) VALUES ('${randomUUID()}'
   });
 });
 
+describe("the export of the workspace", () => {
+  it("holds nothing of it, not even for whoever has it", async () => {
+    forgetRequests();
+    const naming = await ok(
+      call(
+        "member",
+        "POST",
+        `/teamspaces/${team.teamspace}/pages`,
+        newPage("Nennt eine private", `:ref[x]{page="${page.id}"}`),
+      ),
+      201,
+    );
+    await ok(
+      call("member", "PUT", `/pages/${naming.id}/links/page/${page.id}`),
+    );
+    for (const n of ["member", "friend", "owner"] as const) {
+      const exported = await ok<{
+        pages: { id: string; links: object[]; hiddenLinks: number }[];
+        notIncluded: object;
+      }>(call(n, "GET", `/workspaces/${ws.own}/export`));
+      const text = JSON.stringify(exported);
+      for (const id of [area, page.id, linking, trashed, file.id, MARK]) {
+        expect(text, n).not.toContain(id);
+      }
+      const shown = exported.pages.find(({ id }) => id === naming.id);
+      if (n === "friend") expect(shown).toBeUndefined();
+      else {
+        expect(shown, n).toMatchObject({ links: [] });
+        // The one in the text counts as well, once it is followed.
+        expect(shown!.hiddenLinks, n).toBeGreaterThan(0);
+        expect(exported.notIncluded, n).toMatchObject({
+          projects: 0,
+          teamspaces: 0,
+        });
+      }
+    }
+  }, 60_000);
+});
+
 describe("after the invitation and with a token that leaves personal areas out", () => {
   const without = createApiTokenValue();
   const links = async (who: Name | { token: string }, id: string) =>
