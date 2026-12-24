@@ -180,6 +180,40 @@ export function teamspacePath(
   return `${workspaceTeamspacesPath(workspaceId)}/${teamspaceId}`;
 }
 
+export function workspaceBasesPath(workspaceId: string): string {
+  return `/workspaces/${workspaceId}/bases`;
+}
+
+/** The form for a new base. */
+export function newBasePath(workspaceId: string): string {
+  return `${workspaceBasesPath(workspaceId)}/neu`;
+}
+
+/** Leads on to the first table. */
+export function basePath(workspaceId: string, baseId: string): string {
+  return `${workspaceBasesPath(workspaceId)}/${baseId}`;
+}
+
+export function baseTablesPath(workspaceId: string, baseId: string): string {
+  return `${basePath(workspaceId, baseId)}/tabellen`;
+}
+
+export function baseTablePath(
+  workspaceId: string,
+  baseId: string,
+  tableId: string,
+): string {
+  return `${baseTablesPath(workspaceId, baseId)}/${tableId}`;
+}
+
+export function baseFieldsPath(
+  workspaceId: string,
+  baseId: string,
+  tableId: string,
+): string {
+  return `${baseTablePath(workspaceId, baseId, tableId)}/felder`;
+}
+
 type Place = { kind: "project" | "teamspace"; id: string };
 
 /** Where the page tree of a place is shown. */
@@ -192,13 +226,15 @@ export function placePagesPath(workspaceId: string, place: Place): string {
 /** The settings of a place, or with a segment such as "/personen" one page of them. */
 export function placeSettingsPath(
   workspaceId: string,
-  place: Place,
+  place: { kind: Place["kind"] | "base"; id: string },
   page = "",
 ): string {
-  const path =
-    place.kind === "project"
-      ? projectPath(workspaceId, place.id)
-      : teamspacePath(workspaceId, place.id);
+  const of = {
+    project: projectPath,
+    teamspace: teamspacePath,
+    base: basePath,
+  }[place.kind];
+  const path = of(workspaceId, place.id);
   return `${path}/einstellungen${page}`;
 }
 

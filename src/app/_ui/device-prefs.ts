@@ -11,6 +11,7 @@ export const SIDEBAR_COLLAPSED_COOKIE = "buketz-sidebar-collapsed";
 export const SIDEBAR_CLOSED_COOKIES = {
   projects: "buketz-projects-closed",
   teamspaces: "buketz-teamspaces-closed",
+  bases: "buketz-bases-closed",
 } as const;
 
 /** Whether the page tree beside a page is folded. */
@@ -50,6 +51,7 @@ export function devicePrefs(
     closed: {
       projects: read(SIDEBAR_CLOSED_COOKIES.projects) === "1",
       teamspaces: read(SIDEBAR_CLOSED_COOKIES.teamspaces) === "1",
+      bases: read(SIDEBAR_CLOSED_COOKIES.bases) === "1",
     },
   };
 }

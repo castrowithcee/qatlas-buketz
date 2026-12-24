@@ -12,6 +12,8 @@ const workspace = (rights: Partial<NavWorkspace> = {}): NavWorkspace => ({
   canCreateTeamspace: false,
   projects: [],
   teamspaces: [],
+  canCreateBase: false,
+  bases: [],
   ...rights,
 });
 const titles = (

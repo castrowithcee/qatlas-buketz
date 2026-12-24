@@ -125,12 +125,29 @@ export async function selectTitles(
   return result;
 }
 
-/** The first object that the actor may not see or that does not exist, without a difference. */
+/** Keeps files that a content is about to name in their place until the transaction ends. */
+export async function holdFiles(
+  client: PoolClient,
+  targets: Target[],
+): Promise<void> {
+  const files = targets
+    .filter(({ kind, id }) => kind === "file" && UUID.test(id))
+    .map(({ id }) => id);
+  if (files.length > 0)
+    await client.query("SELECT app.hold_files($1)", [files]);
+}
+
+/**
+ * The first object that the actor may not see or that does not exist, without a difference. For the
+ * transaction that adds the targets, after its locks of the tree and the page.
+ */
 export async function findHidden(
   client: PoolClient,
   placeId: string,
   targets: Target[],
 ): Promise<Target | undefined> {
+  // Before the check: only a query that starts afterwards sees what the wait was for.
+  await holdFiles(client, targets);
   const seen = await selectTitles(client, placeId, targets);
   const keyOf = ({ kind, id }: Target) => `${kind} ${id}`;
   const keys = new Set(seen.filter((it) => it.title !== null).map(keyOf));

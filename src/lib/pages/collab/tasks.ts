@@ -17,6 +17,7 @@ import { legacyState } from "./legacy";
 import { mergeWrite } from "./merge";
 import { openPage, renderPage } from "./output";
 import { prepareWrite } from "./prepare";
+import { relinkFiles } from "./relink";
 import { prepareRestore } from "./restore";
 
 const convertMarkdown = (input: { pageId: string; markdown: string }) =>
@@ -29,6 +30,7 @@ export const TASKS = {
   comparePages,
   prepareWrite,
   prepareRestore,
+  relinkFiles,
   mergeWrite,
   convertMarkdown,
   splitTitle,

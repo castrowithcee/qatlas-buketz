@@ -1,0 +1,172 @@
+// @vitest-environment happy-dom
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { BaseHeader } from "./[baseId]/base-header";
+import { useOfferMainAction } from "./[baseId]/main-action";
+import { TableBar } from "./[baseId]/table-bar";
+import { TableSwitcher } from "./[baseId]/table-switcher";
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn() }),
+  usePathname: () => "/workspaces/w/bases/b",
+  useSelectedLayoutSegments: () => [],
+}));
+const actions = vi.hoisted(() => ({
+  addBaseAction: vi.fn(),
+  renameBaseAction: vi.fn(),
+  archiveBaseAction: vi.fn(),
+  createTableAction: vi.fn(),
+  addBaseTableAction: vi.fn(),
+  changeTableAction: vi.fn(),
+}));
+vi.mock("./actions", () => actions);
+vi.mock("../projekte/actions", () => ({
+  addProjectAction: vi.fn(),
+  renameProjectAction: vi.fn(),
+  archiveProjectAction: vi.fn(),
+}));
+vi.mock("../wissen/actions", () => ({
+  addTeamspaceAction: vi.fn(),
+  renameTeamspaceAction: vi.fn(),
+  archiveTeamspaceAction: vi.fn(),
+}));
+
+afterEach(cleanup);
+// happy-dom has no popover API.
+beforeAll(() => {
+  HTMLElement.prototype.hidePopover ??= () => {};
+});
+
+const items = (menu: string) =>
+  within(screen.getByRole("menu", { name: menu, hidden: true }))
+    .queryAllByRole("menuitem", { hidden: true })
+    .map((item) => item.textContent);
+
+describe("the pages of a base", () => {
+  const base = { id: "b", name: "Inventar", version: 1, archived: false };
+
+  it("offers its menu without an export, and a reader no changes", () => {
+    render(<BaseHeader workspaceId="w" base={base} canManage />);
+    expect(items("Aktionen für Base Inventar")).toEqual([
+      "Umbenennen",
+      "Personen einladen",
+      "Einstellungen",
+      "Link kopieren",
+      "Archivieren",
+    ]);
+    cleanup();
+    render(<BaseHeader workspaceId="w" base={base} canManage={false} />);
+    expect(items("Aktionen für Base Inventar")).toEqual([
+      "Personen",
+      "Link kopieren",
+    ]);
+  });
+
+  it("shows in its head what the page below creates, as long as it does", () => {
+    const run = vi.fn();
+    function Below({ label }: { label: string | null }) {
+      useOfferMainAction(label, run);
+      return null;
+    }
+    const page = (label: string | null) => (
+      <>
+        <BaseHeader workspaceId="w" base={base} canManage={false} />
+        <Below label={label} />
+      </>
+    );
+    const { rerender } = render(page("Eintrag"));
+    fireEvent.click(screen.getByRole("button", { name: "Eintrag" }));
+    expect(run).toHaveBeenCalledOnce();
+    rerender(page("Feld"));
+    expect(screen.getByTitle("Feld anlegen")).toBeTruthy();
+    expect(screen.queryByTitle("Eintrag anlegen")).toBeNull();
+    rerender(page(null));
+    expect(screen.queryByTitle("Feld anlegen")).toBeNull();
+  });
+
+  it("offers who manages alone to create a table", () => {
+    const switcher = (onCreate?: () => void) => (
+      <TableSwitcher
+        workspaceId="w"
+        baseId="b"
+        tables={[{ id: "a", name: "Geräte" }]}
+        current="a"
+        onCreate={onCreate}
+      />
+    );
+    render(switcher(vi.fn()));
+    expect(items("Tabelle wechseln")).toEqual(["Tabelle anlegen"]);
+    cleanup();
+    render(switcher());
+    expect(items("Tabelle wechseln")).toEqual([]);
+  });
+
+  const tables = [
+    { id: "a", name: "Geräte", description: "", version: 2 },
+    { id: "c", name: "Räume", description: "Alt", version: 1 },
+  ];
+  const bar = (canManage: boolean) => (
+    <TableBar
+      workspaceId="w"
+      baseId="b"
+      tables={tables}
+      current="a"
+      view="entries"
+      canManage={canManage}
+    />
+  );
+  const choose = (name: string) =>
+    fireEvent.click(
+      within(
+        screen.getByRole("menu", {
+          name: "Aktionen für Tabelle Geräte",
+          hidden: true,
+        }),
+      ).getByRole("menuitem", { name, hidden: true }),
+    );
+  const sent = () =>
+    Object.fromEntries(
+      actions.changeTableAction.mock.calls.at(-1)![1] as FormData,
+    );
+
+  it("acts on the chosen table with its version", async () => {
+    actions.changeTableAction.mockResolvedValue(null);
+    render(bar(true));
+    choose("Nach unten");
+    await waitFor(() => expect(actions.changeTableAction).toHaveBeenCalled());
+    expect(sent()).toMatchObject({
+      tableId: "a",
+      version: "2",
+      command: "down",
+    });
+
+    choose("Umbenennen");
+    const input = screen.getByRole("textbox", { name: "Name der Tabelle" });
+    fireEvent.change(input, { target: { value: "Lampen" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    await waitFor(() =>
+      expect(sent()).toMatchObject({ command: "rename", name: "Lampen" }),
+    );
+  });
+
+  it("offers a reader no menu, only the way to the fields", () => {
+    render(bar(false));
+    expect(
+      screen.queryByRole("menu", {
+        name: "Aktionen für Tabelle Geräte",
+        hidden: true,
+      }),
+    ).toBeNull();
+    expect(screen.getByRole("link", { name: "Felder" })).toHaveProperty(
+      "href",
+      expect.stringContaining("/bases/b/tabellen/a/felder"),
+    );
+  });
+});

@@ -7,6 +7,8 @@ export * from "./content-write";
 export * from "./export";
 export * from "./from-file";
 export * from "./move";
+export type { PageFilesPreview } from "./copy-files";
+export type { CopyRefusal, PageFiles } from "./move-files";
 export * from "./read";
 export * from "./rules";
 export * from "./teamspace-use";
