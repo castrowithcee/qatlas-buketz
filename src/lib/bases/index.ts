@@ -63,6 +63,7 @@ export * from "./linking";
 export * from "./members";
 export * from "./options";
 export * from "./rules";
+export * from "./views";
 export * from "./tables";
 
 /**
