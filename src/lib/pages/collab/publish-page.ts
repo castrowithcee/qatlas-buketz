@@ -98,8 +98,20 @@ export function publishPage(
     return waiting.has(target) ? NOT_RELEASED : NOT_PUBLIC;
   }
 
+  /** A stored note would pass for one of these: only publishPage sets them. */
+  const unmarked = (node: Node): Node =>
+    Array.isArray(node.marks)
+      ? {
+          ...node,
+          marks: node.marks.filter(
+            (mark) => !(isObject(mark) && mark.type === WITHHELD),
+          ),
+        }
+      : node;
+
   const publish = (content: unknown[], isInline: boolean): Node[] =>
-    content.filter(isObject).map((node) => {
+    content.filter(isObject).map((stored) => {
+      const node = unmarked(stored);
       const note = noteOf(node);
       if (note !== null) {
         const text = marked(note);

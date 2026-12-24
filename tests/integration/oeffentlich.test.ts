@@ -625,14 +625,19 @@ describe("the preview of a move", () => {
     expect(await moving(top.id, project)).toEqual({ ...none, ending: 1 });
     const into = await moving(below.id, project, open_.id);
     expect(into).toEqual({ ...none, hidden: true, opened: true });
-    expect(JSON.stringify(into)).not.toContain(at.path.slice(3));
     for (const n of ["friend", "outsider"] as const) {
       expect(await moving(below.id, project, open_.id, actor(n)), n).toBe(
         "not_found",
       );
     }
+    // Into a teamspace that is public as a whole.
+    const whole = await open(space());
+    expect(
+      await moving(below.id, { kind: "teamspace", id: other.teamspace }),
+    ).toEqual({ ...none, hidden: true, opened: true });
     await endPublicShare(owner, share.id, share.version);
     await endPublicShare(owner, at.id, at.version);
+    await endPublicShare(owner, whole.id, whole.version);
   });
 
   it("tells before a restoration that everybody will read the page", async () => {

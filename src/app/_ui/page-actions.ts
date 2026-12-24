@@ -251,44 +251,61 @@ const positionOf = (form: FormData) => ({
   after: form.has("after") ? field(form, "after") || null : undefined,
 });
 
-/** Puts the page to a position in its place: behind another one, to the front or to the end. */
-async function move({
-  actor,
-  workspaceId,
-  place,
-  page,
-  version,
-  form,
-}: Asked): Promise<PageAnswer> {
-  const isPublic = async (at: typeof page | null) =>
+/** Whether everybody can read the page where it stands now. */
+async function isPublic(
+  { actor, workspaceId, page }: Asked,
+  place: PagePlace,
+): Promise<boolean> {
+  const at = await getPageView(actor, place, page.id);
+  return (
     at !== null &&
     publicThrough(await readPublicMarks(actor, workspaceId), {
       id: at.id,
       ancestorIds: at.ancestors.map(({ id }) => id),
       placeId: place.id,
-    }) !== null;
-  const result = await movePage(actor, page.id, {
-    version,
-    ...positionOf(form),
+    }) !== null
+  );
+}
+
+/** Says so in the answer of a change that made the page public. */
+const telling = (answer: PageAnswer, opened: boolean): PageAnswer =>
+  opened && answer.status === "done"
+    ? {
+        ...answer,
+        message: `${answer.message} Die Seite ist jetzt öffentlich lesbar, auch ohne Konto.`,
+        publicly: true,
+      }
+    : answer;
+
+/** Runs a change that takes the page to `to` and compares before and after. */
+async function noting(
+  asked: Asked,
+  to: PagePlace,
+  change: () => Promise<PageAnswer>,
+): Promise<PageAnswer> {
+  const was = await isPublic(asked, asked.place);
+  const answer = await change();
+  if (was || answer.status !== "done") return answer;
+  return telling(answer, await isPublic(asked, to));
+}
+
+/** Puts the page to a position in its place: behind another one, to the front or to the end. */
+async function move(asked: Asked): Promise<PageAnswer> {
+  const { actor, place, page, version, form } = asked;
+  return noting(asked, place, async () => {
+    const result = await movePage(actor, page.id, {
+      version,
+      ...positionOf(form),
+    });
+    if (result.status === "moved") {
+      const from = { ...result.before, place, files: [] };
+      return done(`„${page.title}“ verschoben.`, from);
+    }
+    // Shows the current state along with why nothing happened.
+    refresh();
+    // The page was read before the refusal, so a retry on it is still checked.
+    return refused(NOT_MOVED[result.status], nowOf(page));
   });
-  if (result.status === "moved") {
-    const from = { ...result.before, place, files: [] };
-    const opened =
-      !(await isPublic(page)) &&
-      (await isPublic(await getPageView(actor, place, page.id)));
-    if (!opened) return done(`„${page.title}“ verschoben.`, from);
-    return {
-      ...done(
-        `„${page.title}“ verschoben. Die Seite ist jetzt öffentlich lesbar, auch ohne Konto.`,
-        from,
-      ),
-      publicly: true,
-    };
-  }
-  // Shows the current state along with why nothing happened.
-  refresh();
-  // The page was read before the refusal, so a retry on it is still checked.
-  return refused(NOT_MOVED[result.status], nowOf(page));
 }
 
 function placeRefusal(
@@ -441,7 +458,7 @@ async function relocate(asked: Asked): Promise<PageAnswer> {
  * that move put it: its version does not tell that, and moving it again was somebody's decision.
  */
 async function putBack(asked: Asked): Promise<PageAnswer> {
-  const { actor, place, page, form } = asked;
+  const { place, page, form } = asked;
   if ((page.ancestors.at(-1)?.id ?? "") !== field(form, "movedTo")) {
     return refused(
       "Die Seite wurde inzwischen weiter verschoben. Sie bleibt, wo sie ist.",
@@ -454,13 +471,22 @@ async function putBack(asked: Asked): Promise<PageAnswer> {
       "Am alten Ort lässt sich nichts mehr ablegen. Die Seite bleibt, wo sie ist.",
     );
   }
-  const { version } = page;
   const only = field(form, "files")
     .split(",")
     .map((file) => {
       const [id = "", folderId = null] = file.split(":");
       return { id, folderId };
     });
+  return noting(asked, target, () => moveBack(asked, target, only));
+}
+
+async function moveBack(
+  asked: Asked,
+  target: PagePlace & { name?: string },
+  only: { id: string; folderId: string | null }[],
+): Promise<PageAnswer> {
+  const { actor, place, page, form } = asked;
+  const { version } = page;
   const wanted = positionOf(form);
   let to = wanted;
   for (;;) {
@@ -568,7 +594,8 @@ async function restore(
   version: number,
   seenPublic: boolean,
 ): Promise<PageAnswer> {
-  if (!seenPublic && (await publicReturnOf(actor, pageId))) {
+  const publicly = (await publicReturnOf(actor, pageId)) !== null;
+  if (publicly && !seenPublic) {
     return {
       status: "refused",
       message:
@@ -579,7 +606,10 @@ async function restore(
   const result = await restorePage(actor, pageId, version);
   switch (result.status) {
     case "restored":
-      return done(`„${result.page.title}“ ist wiederhergestellt.`);
+      return telling(
+        done(`„${result.page.title}“ ist wiederhergestellt.`),
+        publicly,
+      );
     case "version_conflict":
       refresh();
       return refused(

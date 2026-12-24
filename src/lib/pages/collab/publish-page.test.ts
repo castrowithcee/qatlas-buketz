@@ -163,6 +163,11 @@ describe("a public page", () => {
     expect(html).not.toMatch(/\/api\/|Nicht öffentlich|Keine Berechtigung/);
   });
 
+  it("drops a stored note, which only it may set", () => {
+    const stored = { ...text("Offen"), marks: [{ type: "withheld" }] };
+    expect(htmlOf(p(stored))).toBe("<p>Offen</p>");
+  });
+
   it("does not name a file that is not released", () => {
     const attrs = { file: WAITING, alt: SECRET, caption: SECRET };
     expect(htmlOf(node("image", attrs), node("file", attrs))).toBe(

@@ -82,12 +82,19 @@ export default async function TeamspaceSettingsPage({
       </section>
       <section className="flex flex-col gap-2.5">
         <h2 className="text-[0.9375rem] font-semibold">Freigabe</h2>
-        <p className="text-muted text-sm break-all">
-          {isOff
-            ? "Der Owner hat öffentliche Freigaben für diesen Workspace abgeschaltet."
-            : share
-              ? `Öffentlich unter ${new URL(share.path, readAuthEnv().publicUrl).href}`
-              : "Nur Personen und Gruppen mit Zugriff."}
+        <p className="text-muted text-sm wrap-anywhere">
+          {isOff ? (
+            "Der Owner hat öffentliche Freigaben für diesen Workspace abgeschaltet."
+          ) : share ? (
+            <>
+              Öffentlich unter{" "}
+              <span className="break-all">
+                {new URL(share.path, readAuthEnv().publicUrl).href}
+              </span>
+            </>
+          ) : (
+            "Nur Personen und Gruppen mit Zugriff."
+          )}
         </p>
         <TeamspaceShareButton teamspace={{ id: teamspaceId, name }} />
       </section>

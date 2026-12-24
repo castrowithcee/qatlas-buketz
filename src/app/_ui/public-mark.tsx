@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useContext, type ReactNode } from "react";
-import type { PublicMarks } from "@/lib/shares/public-tree";
+import { publicThrough, type PublicMarks } from "@/lib/shares/public-tree";
 import { Icon } from "./icons";
 
 const Context = createContext<PublicMarks>({ teamspaces: [], pages: [] });
@@ -36,5 +36,27 @@ export function PublicMark({ onOpen }: { onOpen?: () => void }) {
       <Icon name="globe" className="size-3.5" />
       <span className="sr-only">Öffentlich lesbar</span>
     </span>
+  );
+}
+
+/** Before something is added at a public place: everybody will be able to read it. */
+export function NewPublicNote({
+  placeId,
+  ancestorIds,
+  children,
+}: {
+  placeId: string;
+  /** The page it goes below and those above it, the top one first; none at the top. */
+  ancestorIds: string[];
+  children: ReactNode;
+}) {
+  // It has no id yet.
+  const page = { id: "", ancestorIds, placeId };
+  if (!publicThrough(usePublicMarks(), page)) return null;
+  return (
+    <p className="bg-notice-soft rounded-box flex items-center gap-2 p-3 text-sm">
+      <Icon name="globe" />
+      {children}
+    </p>
   );
 }

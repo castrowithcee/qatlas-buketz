@@ -30,6 +30,9 @@ function reads(
   { kind }: PublicTarget,
   { pages, files }: { pages: number; files: number },
 ) {
+  if (pages === 0) {
+    return "Der Teamspace hat noch keine Seiten. Wer den Link hat, liest die, die dazukommen, auch ohne Konto.";
+  }
   const below = pages - 1;
   const what =
     kind === "teamspace"
@@ -200,9 +203,18 @@ export function PublicShareSection({ target }: { target: PublicTarget }) {
             </span>
           </p>
         ) : asked ? (
-          <div className="bg-notice-soft rounded-box flex flex-col gap-3 p-4">
-            <p className="font-semibold">Für alle im Internet lesbar machen?</p>
-            <ul className="flex list-disc flex-col gap-1.5 pl-5">
+          <div
+            role="group"
+            aria-labelledby={`${id}-ask`}
+            className="bg-notice-soft rounded-box flex flex-col gap-3 p-4"
+          >
+            <p id={`${id}-ask`} className="font-semibold">
+              Für alle im Internet lesbar machen?
+            </p>
+            <ul
+              id={`${id}-points`}
+              className="flex list-disc flex-col gap-1.5 pl-5"
+            >
               <li>{reads(target, asked)}</li>
               <li>Kommentare, Namen und Verlauf bleiben verborgen.</li>
               <li>
@@ -221,6 +233,7 @@ export function PublicShareSection({ target }: { target: PublicTarget }) {
               </Button>
               <Button
                 data-confirm
+                aria-describedby={`${id}-points`}
                 look="primary"
                 aria-busy={busy}
                 onClick={async () => {

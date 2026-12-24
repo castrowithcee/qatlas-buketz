@@ -254,6 +254,12 @@ export function PageCommands({
     return request(workspaceId, place, pathname, { ...base, ...fields });
   };
 
+  /** The open page moved along. Its old address has no page, so it is left before the marks are read again. */
+  function leave(href: string) {
+    router.replace(href);
+    router.refresh();
+  }
+
   /** Says what was done, with the way back. This may be gone when it is used. */
   function offerBack({ message, from }: Done, pageId: string, now: Now) {
     if (!from) return;
@@ -278,7 +284,7 @@ export function PageCommands({
         const ok = answer.status === "done";
         if (ok) {
           showMoved(from.place, from.parentId ? [from.parentId] : [], pageId);
-          if (answer.href) router.replace(answer.href);
+          if (answer.href) leave(answer.href);
         }
         return { ok, message: answer.message };
       },
@@ -323,7 +329,7 @@ export function PageCommands({
     awaited.current = { id: pageId, until: Date.now() + FOCUS_WAIT_MS };
     if (now.place.id !== place.id) reloadPlace(place.id);
     showMoved(now.place, now.parents, pageId);
-    if (answer.href) router.replace(answer.href);
+    if (answer.href) leave(answer.href);
   }
 
   const done: SheetProps["onDone"] = (answer, now) => {

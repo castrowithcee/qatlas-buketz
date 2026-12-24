@@ -23,7 +23,11 @@ import { PageTree } from "./page-tree";
 import { reloadPlace } from "./page-tree-store";
 import { offerUndo, UndoHost } from "./undo";
 
-const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }));
+const router = vi.hoisted(() => ({
+  push: vi.fn(),
+  replace: vi.fn(),
+  refresh: vi.fn(),
+}));
 const location = vi.hoisted(() => ({ pathname: "/" }));
 vi.mock("next/navigation", () => ({
   usePathname: () => location.pathname,

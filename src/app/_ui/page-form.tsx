@@ -3,12 +3,10 @@
 import { useActionState } from "react";
 import type { PagePlace } from "@/lib/pages";
 import { PAGE_TITLE_MAX_LENGTH } from "@/lib/pages/rules";
-import { publicThrough } from "@/lib/shares/public-tree";
 import { Select } from "./choice";
 import { Field, Notice, SubmitButton } from "./form";
-import { Icon } from "./icons";
 import { createPageAction } from "./page-actions";
-import { usePublicMarks } from "./public-mark";
+import { NewPublicNote } from "./public-mark";
 
 export function NewPageForm({
   workspaceId,
@@ -26,12 +24,6 @@ export function NewPageForm({
   types: { id: string; name: string }[];
 }) {
   const [state, action, pending] = useActionState(createPageAction, null);
-  const isPublic = publicThrough(usePublicMarks(), {
-    // It has none yet.
-    id: "",
-    ancestorIds,
-    placeId: place.id,
-  });
   return (
     // React empties a form after its action. The key fills it with what the action returned.
     <form
@@ -57,12 +49,9 @@ export function NewPageForm({
         options={types}
         defaultValue={state?.type ?? types[0]?.id}
       />
-      {isPublic && (
-        <p className="bg-notice-soft rounded-box flex items-center gap-2 p-3 text-sm">
-          <Icon name="globe" />
-          Diese Seite wird öffentlich lesbar
-        </p>
-      )}
+      <NewPublicNote placeId={place.id} ancestorIds={ancestorIds}>
+        Diese Seite wird öffentlich lesbar
+      </NewPublicNote>
       {state && <Notice tone="error">{state.message}</Notice>}
       <SubmitButton busy={pending}>Seite anlegen</SubmitButton>
     </form>
