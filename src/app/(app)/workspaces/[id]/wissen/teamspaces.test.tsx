@@ -26,6 +26,14 @@ afterEach(() => {
   shown.segments = [];
 });
 
+const MANAGED = [
+  "Umbenennen",
+  "Personen einladen",
+  "Einstellungen",
+  "Exportieren",
+  "Link kopieren",
+];
+const READ = ["Personen", "Exportieren", "Link kopieren"];
 const itemsOf = (name: string) =>
   within(screen.getByRole("menu", { name, hidden: true }))
     .getAllByRole("menuitem", { hidden: true })
@@ -70,14 +78,12 @@ describe("the list of teamspaces", () => {
     expect(cells(/Vertrieb/)).toEqual(["Preise", "1", "18.12.2026"]);
     expect(screen.getAllByText("1 Seite, 18.12.2026")).toHaveLength(2);
     expect(cells(/Leer/)).toEqual(["Preise", "0", ""]);
-    const all = ["Personen", "Einstellungen", "Link kopieren"];
     expect(itemsOf("Aktionen für Vertrieb")).toEqual([
-      "Umbenennen",
-      ...all,
+      ...MANAGED,
       "Archivieren",
     ]);
-    expect(itemsOf("Aktionen für Leer")).toEqual(all);
-    expect(itemsOf("Aktionen für Alt")).toEqual(["Umbenennen", ...all]);
+    expect(itemsOf("Aktionen für Leer")).toEqual(READ);
+    expect(itemsOf("Aktionen für Alt")).toEqual(MANAGED);
   });
 });
 
@@ -101,23 +107,13 @@ describe("the header of a teamspace", () => {
     header(true);
     expect(screen.getByRole("heading", { name: "Vertrieb" })).toBeTruthy();
     expect(links()).toEqual(["Zurück zum Wissen", "Wissen", "Seite"]);
-    expect(itemsOf(menu)).toEqual([
-      "Umbenennen",
-      "Personen",
-      "Einstellungen",
-      "Link kopieren",
-      "Archivieren",
-    ]);
+    expect(itemsOf(menu)).toEqual([...MANAGED, "Archivieren"]);
   });
 
   it("offers a reader no change", () => {
     header(false, true);
     expect(links()).toEqual(["Zurück zum Wissen", "Wissen"]);
-    expect(itemsOf(menu)).toEqual([
-      "Personen",
-      "Einstellungen",
-      "Link kopieren",
-    ]);
+    expect(itemsOf(menu)).toEqual(READ);
     expect(screen.getByText("Archiviert")).toBeTruthy();
   });
 

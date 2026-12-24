@@ -17,9 +17,10 @@ import {
   type Excerpt,
   type TextMatch,
 } from "./excerpt";
-import { SEARCH_KINDS, type SearchKind } from "./kinds";
+import { SEARCH_KINDS, SEARCH_MAX_COUNT, type SearchKind } from "./kinds";
 import { parseSearch, type SearchNote } from "./language";
 
+export * from "./choices";
 export * from "./kinds";
 export * from "./language";
 export * from "./synonyms";
@@ -32,9 +33,6 @@ export type { Excerpt, TextMatch } from "./excerpt";
  */
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-/** More objects of a kind than this are only "more than". The same number as in app.search. */
-export const SEARCH_MAX_COUNT = 1000;
 
 /**
  * Each filter matches any of its values, several filters all have to match. A value that does not

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import type { Ref } from "react";
+import { useSyncExternalStore, type Ref } from "react";
 import { ADMIN_PATH } from "@/lib/auth/routes";
 import { AccountMenu, type NavAccount } from "./account-menu";
 import { Button } from "./button";
@@ -98,19 +98,49 @@ function PlaceGroup({
   );
 }
 
+const never = () => () => {};
+
+/** Only after hydration: the server does not know the keyboard, and without a script no key works. */
+function SearchKey() {
+  const key = useSyncExternalStore(
+    never,
+    () => (/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘ K" : "Strg K"),
+    () => null,
+  );
+  return (
+    key && (
+      <kbd aria-hidden="true" className="text-faint ml-auto font-sans text-xs">
+        {key}
+      </kbd>
+    )
+  );
+}
+
 function EntryLink({
   entry,
   workspaceId,
   pathname,
   counts,
+  onSearch,
 }: {
   entry: NavEntry;
   workspaceId: string | null;
   pathname: string;
   counts: NavCounts;
+  onSearch: () => void;
 }) {
   return (
     <Link
+      {...(entry.quickSearch && {
+        "aria-keyshortcuts": "Control+K Meta+K",
+        // With a key held the browser does what it does with a link.
+        onClick: (event) => {
+          if (event.button !== 0 || event.metaKey || event.ctrlKey) return;
+          if (event.shiftKey || event.altKey) return;
+          event.preventDefault();
+          onSearch();
+        },
+      })}
       href={entry.href(workspaceId)}
       aria-current={currentEntry(entry, workspaceId, pathname)}
       className={`${ROW} text-muted aria-[current]:text-fg`}
@@ -121,6 +151,7 @@ function EntryLink({
         <CountText of={entry} counts={counts} />
       </span>
       <CountBadge of={entry} counts={counts} />
+      {entry.quickSearch && <SearchKey />}
     </Link>
   );
 }
@@ -189,6 +220,7 @@ export function Sidebar({
   collapseRef,
   onCollapse,
   onChoose,
+  onSearch,
 }: {
   workspaces: NavWorkspace[];
   selected: NavWorkspace | undefined;
@@ -200,6 +232,7 @@ export function Sidebar({
   collapseRef: Ref<HTMLButtonElement>;
   onCollapse: () => void;
   onChoose: (workspaceId: string) => void;
+  onSearch: () => void;
 }) {
   const rows = useRowActions(selected, pathname);
   const settings = selected && workspaceSettings(selected)[0];
@@ -214,6 +247,7 @@ export function Sidebar({
       workspaceId={selected?.id ?? null}
       pathname={pathname}
       counts={counts}
+      onSearch={onSearch}
     />
   );
   return (

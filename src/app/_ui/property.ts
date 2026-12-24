@@ -8,3 +8,6 @@ export const propertyName = "text-muted min-w-0 pr-2 wrap-anywhere";
 /** A value that opens, as one target with its name. */
 export const propertyButton =
   "hover:bg-raise aria-expanded:bg-raise rounded-control -ml-2 flex-1 px-2";
+/** A list without a frame, whose rows are divided by lines. */
+export const flatList =
+  "divide-line border-line divide-y border-y empty:hidden";

@@ -165,12 +165,12 @@ describe("the app frame", () => {
 
   it("lets such an owner manage a project and a teamspace", async () => {
     expect(await page(`${projectHref}/einstellungen`, "boss")).toContain(
-      "Projekt verwalten",
+      "Projekt abschließen",
     );
     await page(`${projectHref}/einstellungen/felder`, "boss");
-    expect(await page(`${teamspaceHref}/mitglieder`, "boss")).toContain(
-      "Mitglied hinzufügen",
-    );
+    expect(
+      await page(`${teamspaceHref}/einstellungen/personen`, "boss"),
+    ).toContain("Person oder Gruppe hinzufügen");
     await page(`${teamspaceHref}/einstellungen`, "boss");
   });
 
@@ -237,6 +237,8 @@ describe("the project areas", () => {
     "",
     "/dokumentation",
     "/einstellungen",
+    "/einstellungen/personen",
+    "/einstellungen/export",
     "/aufgaben/neu",
     `/aufgaben/${task}`,
   ];
@@ -264,22 +266,23 @@ describe("the project areas", () => {
   });
 
   it("shows a reader members and roles, but no management", async () => {
-    const html = await page(`${projectHref}/einstellungen`, "reader");
-    expect(html).toContain("Projektmitglieder");
+    const html = await page(`${projectHref}/einstellungen/personen`, "reader");
     expect(html).toContain("manager");
     expect(html).toContain("Leser");
     expect(html).not.toContain("<form");
-    expect(html).not.toContain("Projekt verwalten");
+    const settings = await page(`${projectHref}/einstellungen`, "reader");
+    expect(settings).toContain("wer das Projekt verwaltet");
+    expect(settings).not.toContain("<form");
+    expect(settings).not.toContain("Projekt abschließen");
   });
 
   it("keeps the settings off the task page", async () => {
     const html = await page(projectHref, "manager");
     expect(html).toContain(`href="${projectHref}/einstellungen"`);
     for (const text of [
-      "Projektmitglieder",
-      "Mitglied hinzufügen",
-      "Projekt verwalten",
-      "Umbenennen",
+      "Person oder Gruppe hinzufügen",
+      "Projekt abschließen",
+      "Aufgaben als CSV",
     ]) {
       expect(html).not.toContain(text);
     }
