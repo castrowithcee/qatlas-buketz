@@ -21,7 +21,14 @@ export const PAGE_ARCHIVE_FORMAT = "buketz-page";
 export const PAGE_ARCHIVE_FORMAT_VERSION = 1;
 export const PAGE_ARCHIVE_MANIFEST = "manifest.json";
 
-export const PAGE_ARCHIVE_SOURCES = ["page", "tree", "teamspace"] as const;
+/** What was exported. All but the first two are a place with all of its pages. */
+export const PAGE_ARCHIVE_SOURCES = [
+  "page",
+  "tree",
+  "teamspace",
+  "project",
+  "personal",
+] as const;
 export const PAGE_ARCHIVE_MISSING = [
   "pending",
   "blocked",

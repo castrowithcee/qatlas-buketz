@@ -127,7 +127,7 @@ export const listHandler =
       request,
       page.groups.map((group) => project(toAnswer(group), fields)),
       page.next ? encodeCursor(page.next) : null,
-      { roles: page.roles },
+      { roles: page.roles.map(({ id, name }) => ({ id, name })) },
     );
   };
 

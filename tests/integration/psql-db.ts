@@ -7,18 +7,27 @@ import { psqlConnection } from "./stack";
 // Stand-in for src/lib/db in operation-level tests: the stack publishes no database port, so the
 // domain operations run their queries through one psql session of buketz_app per transaction.
 // Row level security, triggers and the role are the real ones. Only what the operations use is
-// supported: SELECT statements return rows, other statements only their number.
+// supported: what gives rows returns them, other statements only their number.
 
 function literal(value: unknown): string {
   if (value === null || value === undefined) return "NULL";
   if (typeof value === "number" || typeof value === "boolean") {
     return String(value);
   }
+  if (value instanceof Uint8Array) {
+    return `'\\x${Buffer.from(value).toString("hex")}'::bytea`;
+  }
   if (Array.isArray(value)) {
     return value.length ? `ARRAY[${value.map(literal).join(",")}]` : "'{}'";
   }
   return `'${String(value).replace(/'/g, "''")}'`;
 }
+
+/** JSON has bytes as the text that PostgreSQL writes for them. */
+const withBytes = (_key: string, value: unknown) =>
+  typeof value === "string" && /^\\x(?:[0-9a-f]{2})*$/.test(value)
+    ? Buffer.from(value.slice(2), "hex")
+    : value;
 
 class Session {
   private proc: ChildProcess = psqlConnection();
@@ -46,7 +55,9 @@ class Session {
           // The SQLSTATE that operations ask for, as the driver reports it.
           const code = out.includes("violates unique constraint")
             ? "23505"
-            : undefined;
+            : out.includes("could not serialize")
+              ? "40001"
+              : undefined;
           throw Object.assign(new Error(out.trim()), { code });
         }
         return out;
@@ -61,15 +72,19 @@ class Session {
     const sql = text
       .replace(/\$(\d+)/g, (_, n: string) => literal(values[Number(n) - 1]))
       .trim();
-    if (/^(select|with)\b/i.test(sql)) {
+    const returns = /^(insert|update|delete)\b[\s\S]*\breturning\b/i.test(
+      text.trim(),
+    );
+    if (returns || /^(select|with)\b/i.test(sql)) {
       const rowsOf =
         "SELECT coalesce(json_agg(row_to_json(t)), '[]'::json) FROM";
       // A statement that writes may only stand in a WITH, not in a subquery.
-      const writes = /^with\b[\s\S]*\b(insert into|delete from)\b/i.test(sql);
+      const writes =
+        returns || /^with\b[\s\S]*\b(insert into|delete from)\b/i.test(sql);
       const out = await this.run(
         writes ? `WITH t AS (${sql}) ${rowsOf} t;` : `${rowsOf} (${sql}) t;`,
       );
-      const rows = JSON.parse(out.trim()) as unknown[];
+      const rows = JSON.parse(out.trim(), withBytes) as unknown[];
       return { rows, rowCount: rows.length };
     }
     const out = await this.run(`${sql};\n\\echo :ROW_COUNT`);
@@ -114,6 +129,8 @@ export async function query(text: string, values?: unknown[]) {
     session.end();
   }
 }
+
+export const queryInTime = query;
 
 /** There are no shared transactions here, so the end is now. */
 export const runAtEnd = (_client: unknown, work: () => Promise<void>) => work();

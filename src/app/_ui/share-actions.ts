@@ -99,7 +99,7 @@ const REFUSED: Record<
     "Wer Personen in den Workspace einlädt, braucht die Zwei-Faktor-Anmeldung. Richte sie zuerst in deinem Konto ein.",
   role_not_assignable: "Du darfst hier niemanden als Gast einladen.",
   owner_only:
-    "Diese Adresse ist als Owner eingeladen. Das ändert nur ein Owner.",
+    "Für diese Adresse ist eine Rolle mit Verwaltungsrechten offen, die dir fehlen. Die Einladung eines Owners ändert nur ein Owner.",
   already_member: "Die Person ist gerade dazugekommen. Versuche es erneut.",
   account_exists:
     "Zu dieser Adresse gibt es bereits ein Konto. Versuche es erneut.",

@@ -4,6 +4,7 @@ import { FORMULA_JOB } from "@/lib/bases/formula-results";
 import { closePool } from "@/lib/db";
 import { queueUnreadFiles, READ_JOB, runScanRound } from "@/lib/files";
 import { BASE_IMPORT_JOB } from "@/lib/import/bases/job";
+import { PERSONAL_EXPORT_JOB } from "@/lib/export/personal-export";
 import { PAGE_IMPORT_JOB } from "@/lib/import/pages/job";
 import { FETCH_JOB } from "@/lib/link-previews/job";
 import { tellDeadlines } from "@/lib/notifications/deadlines";
@@ -83,6 +84,8 @@ async function scheduleCleanup(): Promise<void> {
       "task_descriptions.cleanup",
       "pages.purge",
       "files.purge",
+      "board_history.cleanup",
+      "boards.purge",
       PLACE_PURGE_JOB,
       "notifications.cleanup",
       "link-previews.cleanup",
@@ -237,7 +240,7 @@ async function main(): Promise<void> {
     return true;
   };
   // Other people's servers, a file that takes its whole time limit, a large import, a large place to
-  // delete and a table that is calculated again hold up nothing else.
+  // delete, a table that is calculated again and a large export hold up nothing else.
   await Promise.all([
     runJobs(
       {
@@ -249,6 +252,7 @@ async function main(): Promise<void> {
           PAGE_IMPORT_JOB,
           BASE_IMPORT_JOB,
           PLACE_PURGE_JOB,
+          PERSONAL_EXPORT_JOB,
           FORMULA_JOB,
         ],
       },
@@ -266,6 +270,7 @@ async function main(): Promise<void> {
     runJobs({ only: PAGE_IMPORT_JOB }, 1),
     runJobs({ only: BASE_IMPORT_JOB }, 1),
     runJobs({ only: PLACE_PURGE_JOB }, 1),
+    runJobs({ only: PERSONAL_EXPORT_JOB }, 1),
     runJobs({ only: FORMULA_JOB }, 1),
   ]);
 

@@ -192,11 +192,14 @@ INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES ('${ids
   });
 
   it("keeps predefined roles read-only and rejects a role of another workspace", () => {
+    psql(
+      "postgres",
+      `INSERT INTO app.role (workspace_id, key, name) VALUES ('${ids.w1}', 'editor_${run}', 'Editor')`,
+    );
     const out = acting(
       ids.a1,
       `INSERT INTO app.role (workspace_id, key, name) VALUES (NULL, 'super', 'Super');
-UPDATE app.role SET name = 'hacked' WHERE workspace_id IS NULL;
-INSERT INTO app.role (workspace_id, key, name) VALUES ('${ids.w1}', 'editor_${run}', 'Editor');
+UPDATE app.role SET name = 'hacked';
 SELECT 'roles=' || count(*) FROM app.role WHERE level = 'workspace';`,
     );
     expect(out).toContain("row-level security");

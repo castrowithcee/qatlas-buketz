@@ -49,6 +49,7 @@ const deletionPreviewSchema = z.object({
   }),
   pages: z.int().meta({ description: "0 for a base." }),
   files: z.int().meta({ description: "0 for a base." }),
+  boards: z.int().meta({ description: "0 for a base." }),
   tables: z.int().meta({ description: "0 but for a base." }),
   entries: z.int().meta({ description: "Of all tables, 0 but for a base." }),
   restorableUntil: trashedPlaceShape.restorableUntil.meta({
