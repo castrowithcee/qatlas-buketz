@@ -7,6 +7,7 @@ import {
   projectPath,
   teamspacePath,
 } from "@/lib/auth/routes";
+import { dropZone } from "./drag";
 import { FollowPages } from "./live-place";
 import { currentPlace, within, type NavWorkspace } from "./nav-entries";
 import { PageCommands } from "./page-commands";
@@ -48,6 +49,7 @@ export function ProjectLinks({
         return (
           <li
             key={project.id}
+            {...(project.canEdit && dropZone({ ...project, kind: "project" }))}
             className="group hover:bg-hover has-[[aria-current]]:bg-active rounded-control flex items-center pl-4"
           >
             {rename ? (
@@ -104,7 +106,7 @@ export function TeamspaceLinks({
             pathname !== newPage &&
             pathname.startsWith(pagePath(workspace.id, place, ""));
           return (
-            <li key={id}>
+            <li key={id} {...(canEdit && dropZone({ ...place, name }))}>
               <TreeRow
                 name={name}
                 href={href}

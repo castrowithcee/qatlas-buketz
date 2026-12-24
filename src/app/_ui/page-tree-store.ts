@@ -216,12 +216,13 @@ export function reloadPlace(placeId: string) {
   reloadShown(({ id }) => id === placeId);
 }
 
-/** The version of a page as the trees show it. */
-export function shownVersion(placeId: string, pageId: string) {
-  for (const [id, { shown, place }] of loadings) {
+/** A page as the trees show it, and the id of the level it is in. */
+export function shownPage(placeId: string, pageId: string) {
+  for (const [level, { shown, place }] of loadings) {
     if (shown === 0 || place.id !== placeId) continue;
-    const page = trees.levels.get(id)?.items.find((one) => one.id === pageId);
-    if (page) return page.version;
+    const { items } = trees.levels.get(level) ?? EMPTY;
+    const page = items.find(({ id }) => id === pageId);
+    if (page) return { ...page, level };
   }
 }
 

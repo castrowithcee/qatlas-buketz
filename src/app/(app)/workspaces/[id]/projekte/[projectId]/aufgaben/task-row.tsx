@@ -7,7 +7,14 @@ import { taskPath } from "@/lib/auth/routes";
 import { MoveMenu } from "./arrange";
 import type { ListTask } from "./list-data";
 import type { MoveChoice } from "./move-target";
-import { projectIdOf, projectOf, type TaskPlace } from "./place";
+import {
+  canLeave,
+  entryOf,
+  projectIdOf,
+  projectOf,
+  type TaskPlace,
+} from "./place";
+import { TaskMoveMenu } from "./project-move";
 import { SubtaskTree } from "./subtask-tree";
 import { TaskCheck } from "./task-check";
 import { statusOf, TaskFacts, TaskStatusMenu } from "./task-facts";
@@ -18,26 +25,31 @@ export function TaskRow({
   place,
   task,
   source,
+  project,
   moves,
 }: {
   place: TaskPlace;
   task: ListTask;
   source: ViewSource;
-  /** Where the task can go; present while it can be moved. */
+  /** The one of the group, when the groups are projects. */
+  project?: string;
+  /** Where the task can go; present while it can be moved within the list. */
   moves?: MoveChoice[];
 }) {
   const { statuses } = source;
   const { canEdit } = projectOf(place, task);
+  const entry = entryOf(task, project);
+  const canDrag = moves !== undefined || canLeave(place, task, project);
   const done = task.statusCategory === "done";
   const next = statuses.find((status) =>
     done ? status.active && status.category === "open" : status.isDefaultDone,
   );
   return (
     <li
-      data-drag-item={moves && task.id}
+      data-drag-item={canDrag ? entry : undefined}
       className="flex flex-wrap items-center gap-x-2 px-1 text-sm"
     >
-      {moves && <DragHandle />}
+      {canDrag && <DragHandle />}
       {canEdit && next && (
         <TaskCheck
           taskId={task.id}
@@ -62,8 +74,10 @@ export function TaskRow({
         </span>
       </Link>
       {canEdit && <TaskStatusMenu task={task} source={source} />}
-      {moves && (
+      {moves ? (
         <MoveMenu taskId={task.id} title={task.title} choices={moves} />
+      ) : (
+        <TaskMoveMenu entry={entry} title={task.title} />
       )}
       <SubtaskTree workspaceId={place.workspaceId} task={task} />
     </li>

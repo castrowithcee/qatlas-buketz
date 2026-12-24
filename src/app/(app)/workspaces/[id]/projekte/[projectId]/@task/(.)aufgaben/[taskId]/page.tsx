@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { pageAction } from "@/app/_ui/page-actions";
 import { archiveProjectAction, renameProjectAction } from "../../../../actions";
 import {
   quickAddAction,
@@ -6,6 +7,7 @@ import {
   setStatusAction,
 } from "../../../aufgaben/actions";
 import { arrangeAction } from "../../../aufgaben/arrange-actions";
+import { moveToProjectAction } from "../../../aufgaben/project-move-actions";
 import { savedViewAction } from "../../../aufgaben/saved-view-actions";
 import { OpenTask } from "../../../aufgaben/detail/open-task";
 import { isTaskId } from "../../../aufgaben/detail/task-id";
@@ -18,10 +20,13 @@ void [
   archiveProjectAction,
   renameProjectAction,
   arrangeAction,
+  moveToProjectAction,
   quickAddAction,
   savedViewAction,
   saveValueAction,
   setStatusAction,
+  // Of the sidebar.
+  pageAction,
 ];
 
 /** A task opened from within the project, shown beside the view. */

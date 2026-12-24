@@ -485,6 +485,67 @@ INSERT INTO app.page_version (page_id, workspace_id, number, title, type_id, con
     expect(tree()).toBe(before);
   });
 
+  it("drops into another place at once for the same readers, and takes it back", async () => {
+    const before = tree();
+    const below = () =>
+      psql(
+        "postgres",
+        `SELECT string_agg(title, ' ' ORDER BY position) FROM app.page WHERE parent_id = '${pages.top}'`,
+      );
+    const there = below();
+    // Somebody new would see it: nothing happens before that was confirmed.
+    const asking = await ask("drop", c, { targetId: goal, parentId: "" });
+    expect(asking).toContain('"status":"preview"');
+    const to = { targetId: teamspace, parentId: pages.top, after: "" };
+    const refusals: [Entered, string, Name?][] = [
+      [{ ...to, targetId: looked }, "Dorthin lässt sich"],
+      [{ ...to, targetId: archived }, "Dorthin lässt sich"],
+      [{ ...to, parentId: b }, "gibt es hier nicht mehr."],
+      [{ ...to, after: a1 }, "Die Reihenfolge hat sich"],
+      [to, "Dorthin lässt sich", "reader"],
+      [to, "Diesen Ort gibt es nicht mehr", "plain"],
+      [to, "Diesen Ort gibt es nicht mehr", "outsider"],
+    ];
+    for (const [entered, reason, who] of refusals) {
+      const answer = await ask("drop", c, entered, who);
+      expect(answer).toContain(reason);
+      expect(answer).not.toContain(DONE);
+    }
+    expect(tree()).toBe(before);
+
+    const moved = await ask("drop", c, to);
+    expect(moved).toContain(DONE);
+    expect(moved).toContain(`"from":{"parentId":"${a}","after":"${a1}"`);
+    expect(below()).toBe(`C ${there}`);
+
+    const back = (entered: Entered, who?: Name) =>
+      ask(
+        "back",
+        c,
+        {
+          teamspaceId: teamspace,
+          movedTo: pages.top,
+          targetId: room,
+          parentId: a,
+          after: a1,
+          ...entered,
+        },
+        who,
+      );
+    expect(await back({ movedTo: "" })).toContain("weiter verschoben");
+    expect(await back({}, "reader")).toContain("bleibt, wo sie ist");
+    expect(await back({}, "outsider")).toContain("Diesen Ort gibt es nicht");
+    expect(below()).toBe(`C ${there}`);
+    expect(await back({})).toContain("wieder an der alten Stelle");
+    expect(tree()).toBe(before);
+    expect(below()).toBe(there);
+
+    // The page it stood behind is somewhere else by now.
+    expect(await ask("drop", c, to)).toContain(DONE);
+    expect(await back({ after: b })).toContain("nicht genau an der alten");
+    expect(tree()).toBe(before);
+  });
+
   it("moves to another place after the shown preview was confirmed", async () => {
     const places = await ask("places", a);
     const offered = JSON.parse(places.match(/"places":(\[.*?\])/)![1]!) as {

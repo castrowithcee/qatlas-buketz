@@ -1,77 +1,20 @@
 "use client";
 
-import {
-  useEffect,
-  useId,
-  useRef,
-  useState,
-  type FormEvent,
-  type ReactNode,
-} from "react";
+import { useEffect, useRef, useState } from "react";
 import type { PagePlace } from "@/lib/pages";
 import { PAGE_TITLE_MAX_LENGTH } from "@/lib/pages/rules";
 import { Button } from "./button";
 import { Select } from "./choice";
-import { Field, Notice } from "./form";
+import { Field } from "./form";
+import { FormSheet } from "./form-sheet";
 import { Icon } from "./icons";
 import type { PageAnswer } from "./page-actions";
 import type { SheetProps } from "./page-commands";
 import { LevelRest, useLevel } from "./page-level";
 import { INDENTED, INDENTED_LEVELS, type TreePage } from "./page-tree-part";
 import { reloadPlace } from "./page-tree-store";
-import { Sheet } from "./sheet";
 
 /** The sheets of the page menu. What was entered stays through every refusal. */
-
-/** A sheet with one form. Sending waits for the answer before. */
-function FormSheet({
-  title,
-  submit,
-  error,
-  onSend,
-  onClose,
-  children,
-}: {
-  title: string;
-  /** Null: there is nothing to send. */
-  submit: string | null;
-  error: string | undefined;
-  onSend: (form: FormData) => Promise<void>;
-  onClose: () => void;
-  children: ReactNode;
-}) {
-  const id = useId();
-  const [busy, setBusy] = useState(false);
-  async function send(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (busy) return;
-    setBusy(true);
-    await onSend(new FormData(event.currentTarget));
-    setBusy(false);
-  }
-  return (
-    <Sheet
-      title={title}
-      onClose={onClose}
-      footer={
-        <>
-          <Button onClick={onClose}>Abbrechen</Button>
-          {submit && (
-            // Not disabled while it waits: that would lose the focus.
-            <Button type="submit" form={id} look="primary" aria-busy={busy}>
-              {busy ? "Wird gesendet…" : submit}
-            </Button>
-          )}
-        </>
-      }
-    >
-      {error && <Notice tone="error">{error}</Notice>}
-      <form id={id} onSubmit={send} className="flex flex-col gap-4 text-sm">
-        {children}
-      </form>
-    </Sheet>
-  );
-}
 
 /** What a sheet asks for when it opens; undefined until then. */
 function useAsked({ send, page }: SheetProps, intent: string) {
@@ -361,7 +304,9 @@ export function PlaceSheet(props: SheetProps) {
           { id: page.id, version: preview?.version ?? page.version },
           { targetId, ...(preview && { seen: preview.seen }) },
         );
-        if (answer.status === "done") return onDone(answer, { place: target! });
+        if (answer.status === "done") {
+          return onDone(answer, { place: target!, parents: [] });
+        }
         if (answer.status === "preview") {
           return setShown({ ...answer, of: targetId });
         }
@@ -395,38 +340,81 @@ export function PlaceSheet(props: SheetProps) {
       )}
       <div aria-live="polite">
         {preview && target && (
-          <section
-            aria-label="Vorschau"
-            className="border-line rounded-box flex flex-col gap-2 border p-3"
-          >
-            <p className="wrap-anywhere">
-              {preview.pages === 1
-                ? `1 Seite kommt nach „${target.name}“.`
-                : `${preview.pages} Seiten kommen nach „${target.name}“: diese Seite und ${preview.pages === 2 ? "1 Unterseite" : `${preview.pages - 1} Unterseiten`}.`}
-            </p>
-            {preview.newReaders.length === 0 ? (
-              <p>Niemand bekommt dadurch neu Zugriff.</p>
-            ) : (
-              <>
-                <p>Diese Personen bekommen dadurch Zugriff:</p>
-                <ul
-                  aria-label="Bekommen Zugriff"
-                  className="list-disc pl-5 wrap-anywhere"
-                >
-                  {preview.newReaders.map((reader) => (
-                    <li key={reader.id}>
-                      {reader.name} ({reader.roleName})
-                      {reader.external && <strong> Extern</strong>}
-                    </li>
-                  ))}
-                </ul>
-              </>
-            )}
-            <p>
-              Wer nur den bisherigen Ort sieht, sieht sie danach nicht mehr.
-            </p>
-          </section>
+          <MovePreview preview={preview} name={target.name} />
         )}
+      </div>
+    </FormSheet>
+  );
+}
+
+function MovePreview({
+  preview: { pages, newReaders },
+  name,
+}: {
+  preview: Extract<PageAnswer, { status: "preview" }>;
+  /** Of the target. */
+  name: string;
+}) {
+  return (
+    <section
+      aria-label="Vorschau"
+      className="border-line rounded-box flex flex-col gap-2 border p-3"
+    >
+      <p className="wrap-anywhere">
+        {pages === 1
+          ? `1 Seite kommt nach „${name}“.`
+          : `${pages} Seiten kommen nach „${name}“: diese Seite und ${pages === 2 ? "1 Unterseite" : `${pages - 1} Unterseiten`}.`}
+      </p>
+      {newReaders.length === 0 ? (
+        <p>Niemand bekommt dadurch neu Zugriff.</p>
+      ) : (
+        <>
+          <p>Diese Personen bekommen dadurch Zugriff:</p>
+          <ul
+            aria-label="Bekommen Zugriff"
+            className="list-disc pl-5 wrap-anywhere"
+          >
+            {newReaders.map((reader) => (
+              <li key={reader.id}>
+                {reader.name} ({reader.roleName})
+                {reader.external && <strong> Extern</strong>}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      <p>Wer nur den bisherigen Ort sieht, sieht sie danach nicht mehr.</p>
+    </section>
+  );
+}
+
+/** Asks before a page that was dropped into another place moves there. */
+export function DropSheet({ page, drop, send, onDone, onClose }: SheetProps) {
+  const { target, parents, fields } = drop!;
+  const [preview, setPreview] = useState(drop!.preview);
+  const [error, setError] = useState<string>();
+  return (
+    <FormSheet
+      title={`„${page.title}“ verschieben`}
+      submit="Jetzt verschieben"
+      error={error ?? (preview.message || undefined)}
+      onClose={onClose}
+      onSend={async () => {
+        setError(undefined);
+        const answer = await send(
+          "relocate",
+          { id: page.id, version: preview.version },
+          { ...fields, targetId: target.id, seen: preview.seen },
+        );
+        if (answer.status === "done") {
+          return onDone(answer, { place: target, parents });
+        }
+        if (answer.status === "preview") return setPreview(answer);
+        setError(answer.message);
+      }}
+    >
+      <div aria-live="polite">
+        <MovePreview preview={preview} name={target.name} />
       </div>
     </FormSheet>
   );

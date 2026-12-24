@@ -97,7 +97,7 @@ export const SeenPart = Extension.create({
       const by = anchor.now() - anchor.top;
       anchor = null;
       if (Math.abs(by) >= 1) {
-        (scrollerOf(editor.view.dom) ?? window).scrollBy(0, by);
+        (scrollerOf(editor.view.dom.parentElement) ?? window).scrollBy(0, by);
       }
     });
   },

@@ -45,7 +45,10 @@ function ProjectCard({
             </Link>
           </ProjectName>
         </div>
-        <div className="relative z-1 flex shrink-0 pointer-fine:opacity-0 pointer-fine:group-hover/card:opacity-100 pointer-fine:focus-within:opacity-100">
+        <div
+          data-drag-menu
+          className="relative z-1 flex shrink-0 pointer-fine:opacity-0 pointer-fine:group-hover/card:opacity-100 pointer-fine:focus-within:opacity-100"
+        >
           {row.canManage && <DragHandle />}
           <ProjectMenu project={row} />
         </div>

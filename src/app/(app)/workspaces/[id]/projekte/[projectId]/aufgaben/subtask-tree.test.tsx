@@ -79,6 +79,7 @@ describe("a card", () => {
             path: "/workspaces/w/projekte/p",
             projectId: "p",
             projects: { p: { canEdit: false, members: [] } },
+            moveProjects: [],
           }}
           task={one}
           source={

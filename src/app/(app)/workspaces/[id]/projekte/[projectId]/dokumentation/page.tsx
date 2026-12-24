@@ -10,12 +10,12 @@ export default async function ProjectDocumentationPage({
   params: Promise<{ id: string; projectId: string }>;
 }) {
   const { id, projectId } = await params;
-  const { actor } = await requireProject(id, projectId);
+  const { actor, project } = await requireProject(id, projectId);
   return (
     <PlacePages
       actor={actor}
       workspaceId={id}
-      place={{ kind: "project", id: projectId }}
+      place={{ kind: "project", id: projectId, name: project.name }}
       title="Dokumentation"
       empty={{
         title: "Noch keine Dokumentation",
