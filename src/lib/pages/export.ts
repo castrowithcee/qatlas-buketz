@@ -60,7 +60,8 @@ export type ExportedPage = {
 };
 
 /**
- * The pages of a workspace that the actor sees, by id. seesHistory: whether it may read the
+ * The pages that the actor sees in projects and teamspaces of a workspace, by id. Other kinds of
+ * places are no part of an export. seesHistory: whether it may read the
  * versions of the page. An unknown workspace has none.
  */
 export function listPagesForExport(
@@ -76,6 +77,7 @@ export function listPagesForExport(
     const listed = await client.query<{ id: string }>(
       `SELECT p.id FROM page p
         WHERE p.workspace_id = $1 AND p.deleted_at IS NULL
+          AND p.place_id IN (SELECT id FROM place WHERE kind IN ('project', 'teamspace'))
           AND ($2::uuid IS NULL OR p.id > $2::uuid)
         ORDER BY p.id
         LIMIT $3`,

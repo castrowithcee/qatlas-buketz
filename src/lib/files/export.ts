@@ -69,7 +69,8 @@ export function listFilesForExport(
     // One extra row tells whether another page follows.
     const listed = await client.query<{ id: string }>(
       `SELECT f.id FROM file f
-        WHERE f.workspace_id = $1 AND ($2::uuid IS NULL OR f.id > $2::uuid)
+        WHERE f.workspace_id = $1 AND COALESCE(f.project_id, f.teamspace_id) IS NOT NULL
+          AND ($2::uuid IS NULL OR f.id > $2::uuid)
         ORDER BY f.id
         LIMIT $3`,
       [workspaceId, input.after, input.limit + 1],
