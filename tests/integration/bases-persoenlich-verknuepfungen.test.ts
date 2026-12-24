@@ -510,11 +510,16 @@ describe("the trash of the personal area", () => {
 
 describe("a link that is set in the personal area", () => {
   it("tells the others neither how often nor by whom", async () => {
-    // Nor does it set off a rule there, which would count the links.
-    const rule = randomUUID();
+    // Nor does it set off a rule or a webhook there, which would count the links.
+    const [rule, hook] = [randomUUID(), randomUUID()];
     admin(`INSERT INTO app.automation (id, workspace_id, place_id, table_id, account_id, trigger_type, trigger_field, action)
   VALUES ('${rule}', '${ws.own}', '${orders.base}', '${orders.id}', '${ids.colleague}', 'entry.field_changed', '${both}',
-          '{"type": "notify", "accountId": "${ids.colleague}"}');`);
+          '{"type": "notify", "accountId": "${ids.colleague}"}');
+INSERT INTO app.webhook (id, workspace_id, base_id, account_id, url, events, secret)
+  VALUES ('${hook}', '${ws.own}', '${orders.base}', '${ids.colleague}', 'https://example.invalid/', '{entry.changed}', 'x');`);
+    expect(
+      sql(`SELECT app.may_run_webhook('${ids.colleague}', '${orders.base}')`),
+    ).toBe("t");
     const before = await Promise.all(others.map(seen));
     for (const id of [note[2]!, leading]) {
       const at = [member, notes.base, notes.id, id] as const;
@@ -533,10 +538,12 @@ describe("a link that is set in the personal area", () => {
     expect(entry!.values[both]).toHaveLength(4);
     expect(
       sql(
-        `SELECT count(*) FROM app.automation_run WHERE automation_id = '${rule}'`,
+        `SELECT (SELECT count(*) FROM app.automation_run WHERE automation_id = '${rule}')
+              + (SELECT count(*) FROM app.webhook_delivery WHERE webhook_id = '${hook}')`,
       ),
     ).toBe("0");
-    admin(`DELETE FROM app.automation WHERE id = '${rule}';`);
+    admin(`DELETE FROM app.automation WHERE id = '${rule}';
+DELETE FROM app.webhook WHERE id = '${hook}';`);
   }, 60_000);
 });
 

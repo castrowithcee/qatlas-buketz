@@ -47,6 +47,7 @@ const GROUPS: [LinkKind, string][] = [
   ["task", "Aufgaben"],
   ["page", "Seiten"],
   ["board", "Boards"],
+  ["base_entry", "Einträge"],
   ["project", "Projekte"],
   ["teamspace", "Teamspaces"],
 ];

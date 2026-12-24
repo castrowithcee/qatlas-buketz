@@ -10,6 +10,7 @@ import {
   type ReactNode,
 } from "react";
 import { Notice, SubmitButton } from "@/app/_ui/form";
+import { ItemDeleted } from "@/app/_ui/item-deleted";
 import {
   dropPageData,
   OfferedTexts,
@@ -34,10 +35,6 @@ import { Hidden, NO_ANSWER, useSend } from "./use-send";
 type Place = { accountId: string; projectId: string; taskId: string };
 
 const TellTorn = createContext(() => {});
-export const TaskDeleted = createContext(false);
-
-/** For what a disabled fieldset does not stop: the editor, and what is shown outside of the task. */
-export const useIsDeleted = () => useContext(TaskDeleted);
 
 /** In the place of a section whose data was gone already while the rest of the task was not. */
 export function TornStand() {
@@ -145,7 +142,7 @@ export function TaskStand({
             if (before) setStand(before);
           }}
         >
-          <TaskDeleted value={deleted}>{stand.children}</TaskDeleted>
+          <ItemDeleted value={deleted}>{stand.children}</ItemDeleted>
         </TellTorn>
       </fieldset>
     </div>

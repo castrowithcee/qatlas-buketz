@@ -25,7 +25,7 @@ export async function GET(
   const actor = await getSessionActor(request.headers);
   const { notificationId } = await params;
   const found = actor && (await getNotification(actor, notificationId));
-  // A mention in the comment of a task is marked once that is shown, as when it is opened in the app.
+  // A mention in a comment is marked once that is shown, as when it is opened in the app.
   if (found && !isReadWithComment(found)) {
     await markNotificationRead(actor, found.id);
   }

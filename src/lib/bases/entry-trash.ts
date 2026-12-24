@@ -150,6 +150,27 @@ export function deleteBaseEntry(
   });
 }
 
+/** The version of an entry in the trash, to restore it from. Null when it is not there or the actor may not. */
+export function findTrashedBaseEntry(
+  actor: Actor,
+  baseId: string,
+  tableId: string,
+  entryId: string,
+): Promise<{ version: number } | null> {
+  return withActingAccount(actor, async (client) => {
+    if (
+      !UUID.test(entryId) ||
+      !(await clientHasPlacePermission(client, "base", baseId, "project.edit"))
+    ) {
+      return null;
+    }
+    const [entry] = await selectTrashed(client, baseId, "entry", [entryId]);
+    return entry?.table!.id === tableId.toLowerCase()
+      ? { version: entry.version }
+      : null;
+  });
+}
+
 /** A link that did not come back, because a field that takes one link has another one by now. */
 export type TakenLink = {
   /** The field that names what follows: of the entry, or of the other table when only that has one. */

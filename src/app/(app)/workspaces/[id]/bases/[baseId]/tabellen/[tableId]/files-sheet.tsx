@@ -23,6 +23,24 @@ import { Thumbnail } from "./file-value";
 const files = (count: number) =>
   `${count.toLocaleString("de-DE")} ${count === 1 ? "Datei" : "Dateien"}`;
 
+/** How many files there are besides those that are shown, and why. */
+export const WithheldFiles = ({
+  held: { hidden, unavailable },
+}: {
+  held: Pick<BaseEntryFiles, "hidden" | "unavailable">;
+}) => (
+  <>
+    {hidden > 0 && (
+      <p className="text-muted text-sm">Weitere Dateien: Keine Berechtigung</p>
+    )}
+    {unavailable > 0 && (
+      <p className="text-muted text-sm">
+        Nicht verfügbar: {files(unavailable)}
+      </p>
+    )}
+  </>
+);
+
 /**
  * The window "Dateien" of an entry: its files with those who may change them adding and removing.
  * Where they are held, in a field or elsewhere, is for the caller.
@@ -139,16 +157,7 @@ export function FilesSheet({
       {list.length + hidden + unavailable === 0 && (
         <p className="text-muted text-sm">Hier liegt noch keine Datei.</p>
       )}
-      {hidden > 0 && (
-        <p className="text-muted text-sm">
-          Weitere Dateien: Keine Berechtigung
-        </p>
-      )}
-      {unavailable > 0 && (
-        <p className="text-muted text-sm">
-          Nicht verfügbar: {files(unavailable)}
-        </p>
-      )}
+      <WithheldFiles held={{ hidden, unavailable }} />
       <UploadList scope={uploadScope} uploads={open} settled={onUploaded} />
       {canEdit && (
         <FilePicker

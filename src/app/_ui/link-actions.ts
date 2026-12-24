@@ -8,7 +8,10 @@ import { addLink, removeLink } from "@/lib/links";
 import { findLinkTargets, type TargetHit } from "@/lib/links/targets";
 
 const KIND = z.enum(["page", "task", "project"]);
-const SOURCE = z.object({ kind: KIND, id: z.string().max(64) });
+const SOURCE = z.object({
+  kind: z.enum([...KIND.options, "base_entry"]),
+  id: z.string().max(64),
+});
 const INPUT = z.object({
   text: z.string().max(500),
   kinds: z.array(KIND).max(3),
@@ -23,7 +26,7 @@ const GONE =
 const sessionActor = async () => getSessionActor(await headers());
 const text = (form: FormData, name: string) => String(form.get(name) ?? "");
 
-/** Targets to name or link from a page, task or project. Null when the source is not seen. */
+/** Targets to name or link from a page, task, project or entry of a base. Null when the source is not seen. */
 export async function findTargetsAction(
   source: z.infer<typeof SOURCE>,
   input: z.infer<typeof INPUT>,

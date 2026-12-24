@@ -10,6 +10,7 @@ import {
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import type { BaseEntry } from "@/lib/bases";
 import type { BaseEntryFile } from "@/lib/bases/entry";
+import { resetAddress } from "./test-address";
 import {
   answerFetch,
   entryOf,
@@ -24,7 +25,7 @@ vi.mock("../../../entry-actions", () => ({
   saveEntryValueAction: server.save,
   createEntryAction: vi.fn(),
 }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
+vi.mock("next/navigation", () => import("./test-address"));
 vi.mock("@/app/_ui/follow-changes", () => ({
   followChanges: () => ({ refreshed() {}, stop() {} }),
 }));
@@ -37,6 +38,7 @@ beforeAll(() => {
 });
 beforeEach(() => {
   resetHeld();
+  resetAddress();
   vi.stubGlobal("fetch", (address: string) =>
     address.startsWith("/api/v1/search")
       ? Promise.resolve(Response.json({ data: [], nextCursor: null }))
