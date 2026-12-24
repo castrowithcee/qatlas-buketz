@@ -12,6 +12,11 @@ import { seenShares } from "@/app/_ui/ending-shares";
 import { seenFiles, shownFiles } from "@/app/_ui/moving-files";
 import type { HitPage } from "@/app/_ui/search/search-results";
 import type { Actor } from "@/lib/auth/actor";
+import {
+  deleteBoard,
+  previewBoardRestoration,
+  restoreBoard,
+} from "@/lib/boards";
 import { deleteFiles, previewFileRestoration, restoreFiles } from "@/lib/files";
 import { deletePage, previewPageRestoration, restorePage } from "@/lib/pages";
 import { ConversionError } from "@/lib/pages/collab";
@@ -22,7 +27,7 @@ import { currentActor } from "../own-workspaces";
 import { loadHits } from "../suche/data";
 
 const restorationSchema = z.object({
-  kind: z.enum(["task", "page", "file"]),
+  kind: z.enum(["task", "page", "board", "file"]),
   id: z.guid(),
   workspaceId: z.guid(),
   version: z.int().positive(),
@@ -61,6 +66,8 @@ type Refused = Exclude<
   | Awaited<ReturnType<typeof restoreTask>>
   | Awaited<ReturnType<typeof previewTaskRestoration>>
   | Awaited<ReturnType<typeof previewPageRestoration>>
+  | Awaited<ReturnType<typeof restoreBoard>>
+  | Awaited<ReturnType<typeof previewBoardRestoration>>
   | Awaited<ReturnType<typeof restoreFiles>>
   | Awaited<ReturnType<typeof previewFileRestoration>>,
   { status: "restored" | "ok" }
@@ -166,6 +173,13 @@ async function previewOf(
     ({ newReaders, losesAccess } = result);
     below = 0;
     releasesAssignee = false;
+  } else if (input.kind === "board") {
+    const result = await previewBoardRestoration(actor, input.id, target);
+    if (result.status !== "ok") return refusalOf(result);
+    ({ newReaders, losingReaders } = result);
+    files = shownFiles(result.files);
+    below = 0;
+    releasesAssignee = false;
   } else {
     const result = await previewPageRestoration(actor, input.id, target);
     if (result.status !== "ok") return refusalOf(result);
@@ -252,9 +266,20 @@ export async function restoreAction(
     result =
       kind === "file"
         ? await restoreFiles(actor, [id], target)
-        : await reading(restorePage(actor, id, version, target, { copyLeft }));
+        : await reading<
+            Awaited<ReturnType<typeof restorePage | typeof restoreBoard>>
+          >(
+            (kind === "board" ? restoreBoard : restorePage)(
+              actor,
+              id,
+              version,
+              target,
+              { copyLeft },
+            ),
+          );
     if (result.status === "refused") return result;
     if ("page" in result) restored = result.page.version;
+    if ("board" in result) restored = result.board.version;
   }
   if (result.status !== "restored") return refusalOf(result);
   refresh();
@@ -282,7 +307,9 @@ export async function takeBackRestoreAction(
         ? await deleteTask(actor, id, version)
         : kind === "page"
           ? await deletePage(actor, id, version)
-          : await deleteFiles(actor, [id]));
+          : kind === "board"
+            ? await deleteBoard(actor, id, version)
+            : await deleteFiles(actor, [id]));
   } else return { ok: false, message: INVALID };
   refresh();
   if (status === "deleted") {

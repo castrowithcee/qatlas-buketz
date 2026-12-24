@@ -929,6 +929,15 @@ html:has(dialog[data-open-as="whole"]) {
   }
 }
 
+/* A board over the whole window: what it covers is out of reach of the keyboard, too. */
+html:has([data-board-full]) {
+  overflow: hidden;
+
+  & :is([data-app-nav], [data-place-head]) {
+    visibility: hidden;
+  }
+}
+
 /* A formula while it is written. Next to its colour every kind of part has a form of its own. */
 @layer components {
   .formula-text.ProseMirror {

@@ -8,7 +8,7 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
-import { filePath, pagePath, taskPath } from "@/lib/auth/routes";
+import { boardPath, filePath, pagePath, taskPath } from "@/lib/auth/routes";
 import type { RestoreTarget } from "@/lib/search";
 import type { SearchKind } from "@/lib/search/kinds";
 import type { EndingShares } from "@/lib/shares";
@@ -407,7 +407,12 @@ export function useRestore(
       const { id: workspaceId } = hit.workspace;
       let href = taskPath(workspaceId, place.id, hit.id);
       if (hit.kind !== "task" && place.kind !== "base") {
-        const path = hit.kind === "file" ? filePath : pagePath;
+        const path =
+          hit.kind === "file"
+            ? filePath
+            : hit.kind === "board"
+              ? boardPath
+              : pagePath;
         href = path(workspaceId, { kind: place.kind, id: place.id }, hit.id);
         if (hit.kind === "page") reloadPlace(place.id);
       }

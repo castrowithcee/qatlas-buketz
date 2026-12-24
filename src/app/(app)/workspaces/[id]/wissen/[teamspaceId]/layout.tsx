@@ -1,7 +1,12 @@
 import { PlacePage } from "@/app/_ui/app-page";
 import { LivePlace } from "@/app/_ui/live-place";
 import { TabNav } from "@/app/_ui/tab-nav";
-import { filesPath, placeSettingsPath, teamspacePath } from "@/lib/auth/routes";
+import {
+  filesPath,
+  placeBoardsPath,
+  placeSettingsPath,
+  teamspacePath,
+} from "@/lib/auth/routes";
 import { listTeamspaceMembers } from "@/lib/teamspaces";
 import { requireTeamspace } from "./teamspace";
 import { TeamspaceHeader } from "./teamspace-header";
@@ -46,6 +51,7 @@ export default async function TeamspaceLayout({
             className="px-4 md:px-6"
             items={[
               { title: "Seiten", href: teamspacePath(id, teamspaceId) },
+              { title: "Boards", href: placeBoardsPath(id, place) },
               { title: "Dateien", href: filesPath(id, place) },
               {
                 title: "Einstellungen",

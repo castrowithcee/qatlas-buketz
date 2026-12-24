@@ -8,6 +8,7 @@ import {
 } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { newPagePath } from "@/lib/auth/routes";
+import { NewBoardButton } from "./boards/new-board";
 import { buttonClass } from "./button";
 import { Chip } from "./chip";
 import { COPY, copyLink } from "./copy-link";
@@ -40,17 +41,18 @@ const KIND_NAMES = {
 } as const;
 
 /**
- * What of a place its layout shows: the list of its pages or files, one of them ("page", also for a
- * folder), its settings, or its tasks.
+ * What of a place its layout shows: the list of its pages, boards or files, one of them ("page",
+ * also for a folder or a board), its settings, or its tasks.
  */
 function usePlaceView(
   kind: Kind,
-): "pages" | "files" | "page" | "settings" | "tasks" {
+): "pages" | "boards" | "files" | "page" | "settings" | "tasks" {
   // Not from the address, which names a task that lies beside the page.
   const [area, below] = useSelectedLayoutSegments();
   if (area === (kind === "project" ? "dokumentation" : "seiten")) {
     return below === undefined ? "pages" : "page";
   }
+  if (area === "boards") return below === undefined ? "boards" : "page";
   if (area === "dateien") return below === undefined ? "files" : "page";
   if (area === "einstellungen") return "settings";
   return kind === "project" ? "tasks" : "pages";
@@ -212,6 +214,14 @@ export function PlaceHeader({
         action={
           view === "tasks" || kind === "base" ? (
             action
+          ) : view === "boards" ? (
+            canAddPages && (
+              <NewBoardButton
+                workspaceId={workspaceId}
+                place={{ kind, id: place.id }}
+                compact
+              />
+            )
           ) : view === "files" || view === "settings" ? (
             <PlaceActionSlot />
           ) : (

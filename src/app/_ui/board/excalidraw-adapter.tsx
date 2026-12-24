@@ -297,6 +297,22 @@ export class ExcalidrawEditor implements BoardEditor {
     this.api.scrollToContent(undefined, { fitToContent: true, animate: false });
   }
 
+  needsEscape() {
+    const state = this.api.getAppState();
+    return Boolean(
+      state.newElement ||
+      state.multiElement ||
+      state.editingTextElement ||
+      state.editingLinearElement ||
+      state.openMenu ||
+      state.openPopup ||
+      state.openDialog ||
+      state.openSidebar ||
+      Object.keys(state.selectedElementIds).length > 0 ||
+      !["selection", "hand"].includes(state.activeTool.type),
+    );
+  }
+
   showLook(look: BoardLook) {
     this.look = look;
     this.api.updateScene({
@@ -538,6 +554,7 @@ const START: ExcalidrawInitialDataState = {
 export function ExcalidrawSurface({
   onReady,
   isWritable,
+  autoFocus,
   colorScheme,
   images,
   onOpenLink,
@@ -611,7 +628,7 @@ export function ExcalidrawSurface({
         viewModeEnabled={!isWritable}
         theme={colorScheme}
         langCode="de-DE"
-        autoFocus
+        autoFocus={autoFocus}
         // No tools that ask a service, and nobody else's pages in a frame.
         aiEnabled={false}
         validateEmbeddable={false}

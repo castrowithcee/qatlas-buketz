@@ -109,16 +109,12 @@ export function FileUsages({
                   symbol={usage.symbol}
                 />
               )}
-              {usage.href ? (
-                <Link
-                  href={usage.href}
-                  className="min-h-target inline-flex items-center underline"
-                >
-                  {usage.title}
-                </Link>
-              ) : (
-                usage.title
-              )}
+              <Link
+                href={usage.href}
+                className="min-h-target inline-flex items-center underline"
+              >
+                {usage.title}
+              </Link>
               <span className="text-muted">{` (${usage.placeName})`}</span>
             </li>
           ))}

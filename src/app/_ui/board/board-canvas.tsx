@@ -63,6 +63,8 @@ export function BoardCanvas({
   look,
   target,
   onLook,
+  autoFocus = true,
+  onEscape,
 }: {
   board: OpenBoard;
   /** Of the board, for a screen reader. */
@@ -73,6 +75,10 @@ export function BoardCanvas({
   target: ImageTarget | null;
   /** The background or the grid was changed here and has to be stored. */
   onLook: (change: Partial<BoardLook>) => void;
+  /** False while something outside is being typed. */
+  autoFocus?: boolean;
+  /** Escape that the surface does not need itself. Stable between renders. */
+  onEscape?: () => void;
 }) {
   const router = useRouter();
   const { document, presence, canEdit, isOffline, end, loss, save, store } =
@@ -162,6 +168,22 @@ export function BoardCanvas({
     wasWritable.current = canEdit;
   }, [isGone, canEdit, router]);
 
+  useEffect(() => {
+    if (!onEscape) return;
+    const listen = (event: KeyboardEvent) => {
+      const { key, target } = event;
+      if (key !== "Escape" || event.defaultPrevented) return;
+      // Sheets, menus and fields close themselves with it.
+      if (globalThis.document.querySelector("dialog[open]")) return;
+      const field = "[popover], input, textarea, [contenteditable]";
+      if (target instanceof Element && target.closest(field)) return;
+      if (!editor?.needsEscape()) onEscape();
+    };
+    // Before the surface, which would have ended its selection by then.
+    window.addEventListener("keydown", listen, true);
+    return () => window.removeEventListener("keydown", listen, true);
+  }, [editor, onEscape]);
+
   const openLink = useCallback(
     (link: string) => {
       const url = new URL(link, window.location.origin);
@@ -185,6 +207,7 @@ export function BoardCanvas({
           <Surface
             onReady={setEditor}
             isWritable={isWritable}
+            autoFocus={autoFocus}
             colorScheme={isDark ? "dark" : "light"}
             images={images}
             onOpenLink={openLink}

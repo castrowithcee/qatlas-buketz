@@ -16,7 +16,6 @@ import {
   type FileCursor,
   type FileUsageCursor,
 } from "@/lib/files";
-import { SHOWS_BOARDS } from "@/app/_ui/shows-boards";
 import { boardPath, pagePath, taskPath } from "@/lib/auth/routes";
 import { createPage, prepareFilePage, type FilePageRefusal } from "@/lib/pages";
 import { ConversionError } from "@/lib/pages/collab";
@@ -123,8 +122,7 @@ export type FileUsages = {
     /** Of a page. */
     symbol: PageSymbol | null;
     placeName: string;
-    /** Null for what the interface does not open. */
-    href: string | null;
+    href: string;
   }[];
   /** Only with the first page. */
   hidden?: number;
@@ -157,11 +155,11 @@ export async function fileUsagesAction(
           href:
             kind === "task"
               ? taskPath(workspaceId, placeId, id)
-              : kind === "board"
-                ? SHOWS_BOARDS
-                  ? boardPath(workspaceId, { kind: placeKind, id: placeId }, id)
-                  : null
-                : pagePath(workspaceId, { kind: placeKind, id: placeId }, id),
+              : (kind === "board" ? boardPath : pagePath)(
+                  workspaceId,
+                  { kind: placeKind, id: placeId },
+                  id,
+                ),
         }),
       ),
     }

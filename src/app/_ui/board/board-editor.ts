@@ -34,6 +34,8 @@ export interface BoardEditor {
   onFree(listener: (ids: Iterable<string>) => void): () => void;
   /** Moves the view so that all of the board is seen. */
   fit(): void;
+  /** Whether Escape would end something here, such as a selection or a text being written. */
+  needsEscape(): boolean;
 
   showLook(look: BoardLook): void;
   /** Called when the background or the grid was changed here. */
@@ -62,6 +64,8 @@ export type BoardSurfaceProps = {
   /** Gives the editor once it can be used, and again another one after the component was made anew. */
   onReady: (editor: BoardEditor) => void;
   isWritable: boolean;
+  /** Whether the surface takes the focus when it appears. */
+  autoFocus?: boolean;
   colorScheme: "light" | "dark";
   /** Stays the same one. */
   images: BoardImages;

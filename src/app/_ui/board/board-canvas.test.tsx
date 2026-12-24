@@ -25,6 +25,7 @@ const editor = {
   fit: vi.fn(),
   showLook: vi.fn(),
   showFigures: vi.fn(),
+  needsEscape: vi.fn(() => false),
 } satisfies BoardEditor;
 vi.mock("./load-surface", async () => {
   const { useEffect, useLayoutEffect } = await import("react");
