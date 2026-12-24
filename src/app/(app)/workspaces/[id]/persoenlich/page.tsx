@@ -4,7 +4,7 @@ import { AppPage } from "@/app/_ui/app-page";
 import { requireSession } from "@/lib/auth/page";
 import { personalPath } from "@/lib/auth/routes";
 import { listPersonal } from "@/lib/personal";
-import { currentActor } from "../../../own-workspaces";
+import { currentActor, ownProjects } from "../../../own-workspaces";
 import { OpenOwn } from "./open-own";
 import { SharedAreas } from "./shared-areas";
 
@@ -20,15 +20,16 @@ export default async function PersonalEntryPage({
   const actor = await currentActor();
   const found = actor && (await listPersonal(actor, id));
   if (!found) notFound();
+  const shared = (await ownProjects(id))?.shared ?? [];
   const { areas, canOpen } = found;
   const own = areas.find((area) => area.own);
   if (own) redirect(personalPath(id, own.id));
-  if (!canOpen && areas.length === 0) notFound();
+  if (!canOpen && areas.length === 0 && shared.length === 0) notFound();
   return (
     <AppPage title="Persönlicher Bereich">
       {/* Not while rendering: a link that is loaded ahead must not create anything. */}
       {canOpen && <OpenOwn workspaceId={id} />}
-      <SharedAreas workspaceId={id} areas={areas} />
+      <SharedAreas workspaceId={id} areas={areas} projects={shared} />
     </AppPage>
   );
 }

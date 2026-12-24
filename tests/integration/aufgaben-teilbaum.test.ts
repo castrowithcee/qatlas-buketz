@@ -397,7 +397,9 @@ describe("removing from a project", () => {
     const elsewhere = await below(bottom, "woanders", "b");
     expect(await ok(await preview(top, "a", "left"))).toEqual({
       change: "remove",
+      newReaders: [],
       releasesAssignee: true,
+      personalAndTeam: false,
       subtasks: 2,
     });
     const start = await position();
@@ -432,7 +434,9 @@ describe("removing from a project", () => {
     const [top, middle] = await tree("einzeln");
     expect(await ok(await preview(top, "a", "both", "?scope=task"))).toEqual({
       change: "remove",
+      newReaders: [],
       releasesAssignee: false,
+      personalAndTeam: false,
       subtasks: 0,
     });
     const { subtree } = await ok<Subtree>(

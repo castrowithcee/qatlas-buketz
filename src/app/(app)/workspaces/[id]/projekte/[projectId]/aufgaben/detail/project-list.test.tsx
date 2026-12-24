@@ -30,6 +30,7 @@ const preview: SharePreview = {
     { id: "2", name: "Ben", roleName: "Leser", external: false },
   ],
   releasesAssignee: false,
+  personalAndTeam: false,
   message: null,
 };
 const show = () =>
@@ -66,6 +67,22 @@ describe("ProjectList", () => {
     show();
     expect(screen.getByText("2 Projekte ohne Zugriff")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /entfernen/ })).toBe(null);
+  });
+
+  it("says who decides where the team and a personal area have the task", async () => {
+    const rule = /^Solange die Aufgabe in einem Teamprojekt liegt/;
+    vi.mocked(shareTaskAction).mockResolvedValueOnce(preview);
+    show();
+    await choose();
+    expect(screen.queryByText(rule)).toBe(null);
+    vi.mocked(shareTaskAction).mockResolvedValueOnce({
+      ...preview,
+      personalAndTeam: true,
+      releasesAssignee: true,
+    });
+    await choose();
+    expect(screen.getByText(rule)).toBeTruthy();
+    expect(screen.getByText(/wird ausgetragen/)).toBeTruthy();
   });
 
   it("shows who is new, marking externals, before it can be confirmed", async () => {

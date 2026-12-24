@@ -29,7 +29,10 @@ export type ProjectMoveAnswer = { message: string } & (
       /** The task of the address is not in the project of the address any more. */
       left: boolean;
     }
-  /** Somebody would see it for the first time, or not any more: nothing happens before `seen` is sent. */
+  /**
+   * Somebody would see it for the first time, or not any more, or a personal area is involved: nothing
+   * happens before `seen` is sent.
+   */
   | {
       status: "preview";
       version: number;
@@ -37,6 +40,7 @@ export type ProjectMoveAnswer = { message: string } & (
       newReaders: NewReader[];
       losesAccess: boolean;
       releasesAssignee: boolean;
+      personalAndTeam: boolean;
       subtasks: number;
     }
   /** The target requires these fields of the task: nothing was moved. */
@@ -233,16 +237,19 @@ export async function moveToProjectAction(
   if (preview.status !== "ok") {
     return refused(refusalText(preview, from, target.name));
   }
-  const { newReaders, losesAccess, releasesAssignee, subtasks } = preview;
+  const { newReaders, losesAccess, subtasks } = preview;
+  const { releasesAssignee, personalAndTeam } = preview;
   const seen = JSON.stringify([
     targetId,
     newReaders.map(({ id }) => id).sort(),
     losesAccess,
     releasesAssignee,
+    personalAndTeam,
     subtasks,
   ]);
   const confirmed = text(form, "seen");
-  if ((newReaders.length > 0 || losesAccess) && confirmed !== seen) {
+  const matters = newReaders.length > 0 || losesAccess || personalAndTeam;
+  if (matters && confirmed !== seen) {
     return {
       status: "preview",
       message: confirmed
@@ -253,6 +260,7 @@ export async function moveToProjectAction(
       newReaders,
       losesAccess,
       releasesAssignee,
+      personalAndTeam,
       subtasks,
     };
   }

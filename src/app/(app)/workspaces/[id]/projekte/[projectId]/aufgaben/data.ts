@@ -31,7 +31,9 @@ export async function loadTaskForm(
   const view = await getTaskView(actor, projectId, taskId);
   const data = view && (await getWorkspaceCatalogs(actor, workspaceId));
   if (!view || !data) return null;
-  const fields = await getProjectFields(actor, projectId, "task");
+  const fields = (await getProjectFields(actor, projectId, "task")).filter(
+    ({ fieldId }) => !view.hiddenFields.includes(fieldId),
+  );
   const required = view.task
     ? await getRequiredFields(actor, view.task.id)
     : [];

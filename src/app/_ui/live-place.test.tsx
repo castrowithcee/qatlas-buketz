@@ -149,6 +149,30 @@ describe("LivePlace", () => {
     expect(router.refresh).toHaveBeenCalledTimes(1);
   });
 
+  it("follows the tasks of the team in a project of a personal area", async () => {
+    render(
+      <LivePlace
+        accountId="a"
+        workspaceId="w"
+        place={{ kind: "project", id: "p", inPersonalArea: true }}
+      >
+        x
+      </LivePlace>,
+    );
+    source().send("cursor", {}, "c1");
+    await wait(QUIET_MS);
+    for (const [change_, count] of [
+      [{ type: "task_comment", projectId: "team" }, 1],
+      [{ type: "project", projectId: "team", kind: "access_lost" }, 1],
+      [{ type: "project_section", projectId: "team" }, 0],
+    ] as const) {
+      router.refresh.mockClear();
+      source().send("change", change(change_), "c2");
+      await wait(QUIET_MS);
+      expect(router.refresh).toHaveBeenCalledTimes(count);
+    }
+  });
+
   it("makes one refresh of many changes, and keeps refreshing under load", async () => {
     await open();
     for (let i = 0; i < 5; i++) source().send("change", change(), `c${i}`);

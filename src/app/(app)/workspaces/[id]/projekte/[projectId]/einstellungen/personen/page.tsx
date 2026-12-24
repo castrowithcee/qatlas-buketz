@@ -17,6 +17,7 @@ export default async function ProjectAccessPage({
       place={{ kind: "project", id: projectId }}
       version={project.version}
       responsible={project.responsibleGroup}
+      peopleOnly={project.personalAreaId !== null}
     />
   );
 }

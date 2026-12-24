@@ -17,6 +17,8 @@ export type SearchChoices = {
     archived: boolean;
     /** Of a project. */
     color: Color | null;
+    /** The personal area it is or, as a project, lies in. */
+    personalAreaId: string | null;
   }[];
   /** Who has access to one of these places, by name. */
   people: { id: string; name: string }[];
@@ -33,12 +35,13 @@ export function getSearchChoices(actor: Actor): Promise<SearchChoices> {
     );
     const places = await client.query<SearchChoices["places"][number]>(
       `SELECT p.id, p.kind, ${placeNameSql("p", "e")} AS name, p.workspace_id AS "workspaceId", e.archived,
-              (SELECT pr.color FROM project pr WHERE pr.id = p.id) AS color
+              (SELECT pr.color FROM project pr WHERE pr.id = p.id) AS color,
+              COALESCE(p.area_id, p.personal_id) AS "personalAreaId"
          FROM place p JOIN search_entry e ON e.kind = p.kind AND e.object_id = p.id
         ORDER BY lower(${placeNameSql("p", "e")}), p.id`,
     );
     // The policies leave the members and groups of the visible places. Who manages every place of a
-    // workspace is a member of none of them, and sees no personal area. Not all members: a guest does
+    // workspace is a member of none of them, and sees no personal area and no project in one. Not all members: a guest does
     // not learn of the others.
     const people = await client.query<SearchChoices["people"][number]>(
       `SELECT u.id, u.name FROM auth_user u
@@ -49,10 +52,13 @@ export function getSearchChoices(actor: Actor): Promise<SearchChoices> {
           UNION
           SELECT pe.owner_id FROM personal pe
           UNION
+          SELECT app.area_owner(p.id) FROM place p WHERE p.area_id IS NOT NULL
+          UNION
           SELECT wm.user_id
             FROM workspace_member wm
             JOIN role_permission rp ON rp.role_id = wm.role_id AND rp.permission = 'places.manage'
-           WHERE wm.workspace_id IN (SELECT p.workspace_id FROM place p WHERE p.kind <> 'personal'))
+           WHERE wm.workspace_id IN (SELECT p.workspace_id FROM place p
+                                       WHERE p.kind <> 'personal' AND p.area_id IS NULL))
         ORDER BY lower(u.name), u.id`,
     );
     return {

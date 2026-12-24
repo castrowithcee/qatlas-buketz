@@ -49,7 +49,7 @@ const deliverySchema = z.object({
   event: z.enum([...WEBHOOK_EVENTS, TEST_EVENT]),
   status: z.enum(DELIVERY_STATUSES).meta({
     description:
-      "canceled: the webhook was paused or passed to another account before.",
+      "canceled: before it was sent, the webhook was paused or passed to another account, or its account lost access to the task.",
   }),
   attempts: z.int(),
   responseStatus: z.int().nullable().meta({

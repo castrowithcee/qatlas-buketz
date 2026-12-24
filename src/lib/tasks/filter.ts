@@ -169,6 +169,25 @@ function conditionsSql(
 }
 
 /**
+ * Whether the actor may know when the tasks of these projects changed, deleted ones too. The history of
+ * one that a project in a personal area only shows is that of the projects of the team.
+ */
+export async function seesTimes(
+  client: PoolClient,
+  projectIds: string[],
+): Promise<boolean> {
+  const { rows } = await client.query<{ sees: boolean }>(
+    `SELECT NOT EXISTS (SELECT unnest($1::uuid[])
+                        EXCEPT SELECT app.places_with_permission('project.history'))
+        AND NOT EXISTS (SELECT 1 FROM task_project tp
+                         WHERE tp.project_id = ANY ($1::uuid[]) AND NOT tp.grants
+                           AND NOT app.has_task_project_permission(tp.task_id, 'project.history')) AS sees`,
+    [projectIds],
+  );
+  return rows[0]!.sees;
+}
+
+/**
  * FROM and WHERE of the tasks of a project that match the filter, with the aliases tp, t and s.
  * List and counts share it. The join with task is what hides deleted tasks. The caller has checked
  * project.view.

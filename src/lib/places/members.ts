@@ -42,7 +42,7 @@ export type PlaceMember = {
   roleName: string;
   /**
    * The role of the membership of its own, null for one who is here only through groups and for the
-   * owner of a personal area.
+   * owner of a personal area, in its projects too.
    */
   ownRoleId: string | null;
   /** The groups through which the account has a role here, by name. */
@@ -61,14 +61,14 @@ export type ListPlaceMembersResult =
     }
   | { status: "forbidden" };
 
-/** Which roles a member can get: nobody but its owner manages a personal area. */
-const isAssignable = (workspace: string, kind: string) =>
-  `r.level = 'project' AND (r.workspace_id IS NULL OR r.workspace_id = ${workspace})
-          AND (${kind} <> 'personal' OR NOT app.role_has_permission(r.id, 'project.manage'))`;
+/** Which roles a member can get: nobody but its owner manages a personal area and its projects. */
+const ASSIGNABLE = `r.level = 'project' AND (r.workspace_id IS NULL OR r.workspace_id = pl.workspace_id)
+          AND ((pl.kind <> 'personal' AND pl.area_id IS NULL)
+            OR NOT app.role_has_permission(r.id, 'project.manage'))`;
 
 const ROLES_SQL = `SELECT r.id, r.name
-     FROM role r
-    WHERE ${isAssignable("$1", "$2::text")}
+     FROM role r JOIN place pl ON pl.id = $1
+    WHERE ${ASSIGNABLE}
     ORDER BY (SELECT count(*) FROM role_permission rp WHERE rp.role_id = r.id),
              lower(r.name), r.id`;
 
@@ -96,7 +96,7 @@ const MEMBERS_SQL = `FROM place pl
                          JOIN account_group_member gm ON gm.group_id = pg.group_id
                         WHERE pg.place_id = $1
                        UNION ALL
-                       SELECT owner_id FROM personal WHERE id = $1)`;
+                       SELECT app.area_owner($1))`;
 
 export function listPlaceMembers(
   kind: PlaceKind,
@@ -116,11 +116,6 @@ export function listPlaceMembers(
       placeId,
       "project.manage",
     );
-    const place = await client.query<{ workspaceId: string }>(
-      `SELECT workspace_id AS "workspaceId" FROM place WHERE id = $1`,
-      [placeId],
-    );
-    const workspaceId = place.rows[0]!.workspaceId;
     const members = await client.query<PlaceMember>(
       `SELECT ${MEMBER_COLUMNS},
               CASE WHEN $2::boolean THEN u.email ELSE '' END AS email
@@ -128,7 +123,7 @@ export function listPlaceMembers(
         ORDER BY lower(u.name), lower(u.email), u.id`,
       [placeId, canManage],
     );
-    const roles = await client.query<PlaceRole>(ROLES_SQL, [workspaceId, kind]);
+    const roles = await client.query<PlaceRole>(ROLES_SQL, [placeId]);
     return {
       status: "ok" as const,
       members: members.rows,
@@ -187,14 +182,7 @@ export function listPlaceMembersPage(
         input.limit + 1,
       ],
     );
-    const place = await client.query<{ workspaceId: string }>(
-      `SELECT workspace_id AS "workspaceId" FROM place WHERE id = $1`,
-      [placeId],
-    );
-    const roles = await client.query<PlaceRole>(ROLES_SQL, [
-      place.rows[0]!.workspaceId,
-      kind,
-    ]);
+    const roles = await client.query<PlaceRole>(ROLES_SQL, [placeId]);
     const page = rows.slice(0, input.limit);
     const last = page.at(-1);
     return {
@@ -268,8 +256,7 @@ export function findAddCandidate(
       `SELECT u.id AS "userId", u.name, u.email, ${EXTERNAL_SQL} AS external,
               EXISTS (SELECT 1 FROM place_member pm
                        WHERE pm.place_id = $1 AND pm.user_id = u.id)
-                OR EXISTS (SELECT 1 FROM personal pe
-                            WHERE pe.id = $1 AND pe.owner_id = u.id) AS already
+                OR (app.area_owner($1) = u.id) IS TRUE AS already
          FROM workspace_member wm
          JOIN auth_user u ON u.id = wm.user_id
         WHERE wm.workspace_id = $2 AND u.email = $3`,
@@ -278,7 +265,7 @@ export function findAddCandidate(
     const row = found.rows[0];
     if (!row) return { status: "not_workspace_member" as const };
     if (row.already) return { status: "already_member" as const };
-    const roles = await client.query<PlaceRole>(ROLES_SQL, [workspaceId, kind]);
+    const roles = await client.query<PlaceRole>(ROLES_SQL, [placeId]);
     const defaults = await client.query<{ id: string }>(
       `SELECT id FROM role WHERE workspace_id IS NULL AND level = 'project' AND key = $1`,
       [row.external ? DEFAULT_ROLE_GUEST : DEFAULT_ROLE_MEMBER],
@@ -347,8 +334,8 @@ export function addPlaceMember(
     );
     const workspaceId = place.rows[0]!.workspaceId;
     const role = await client.query(
-      `SELECT 1 FROM role r WHERE r.id = $1 AND ${isAssignable("$2", "$3::text")}`,
-      [input.roleId, workspaceId, kind],
+      `SELECT 1 FROM role r JOIN place pl ON pl.id = $2 WHERE r.id = $1 AND ${ASSIGNABLE}`,
+      [input.roleId, placeId],
     );
     if (role.rowCount === 0) return { status: "invalid_role" as const };
     const member = await client.query(
@@ -358,7 +345,7 @@ export function addPlaceMember(
     if (member.rowCount === 0)
       return { status: "not_workspace_member" as const };
     const owner = await client.query(
-      "SELECT 1 FROM personal WHERE id = $1 AND owner_id = $2",
+      "SELECT 1 WHERE app.area_owner($1) = $2::uuid",
       [placeId, input.userId],
     );
     if (owner.rowCount) return { status: "already_member" as const };
@@ -432,8 +419,8 @@ async function changeMember(
     if (roleId !== null) {
       if (!UUID.test(roleId)) return { status: "invalid_role" as const };
       const role = await client.query(
-        `SELECT 1 FROM role r JOIN place p ON p.id = $2
-          WHERE r.id = $1 AND ${isAssignable("p.workspace_id", "p.kind")}`,
+        `SELECT 1 FROM role r JOIN place pl ON pl.id = $2
+          WHERE r.id = $1 AND ${ASSIGNABLE}`,
         [roleId, placeId],
       );
       if (role.rowCount === 0) {

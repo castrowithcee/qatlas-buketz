@@ -36,14 +36,17 @@ type Place = { kind: PlaceKind; id: string };
 export function AddAccess({
   place,
   groups,
+  peopleOnly = false,
 }: {
   place: Place;
   /** Names of the groups that can still be added. */
   groups: string[];
+  /** A project in a personal area takes no groups. */
+  peopleOnly?: boolean;
 }) {
   const [state, action, pending] = useActionState(addAccessAction, null);
   const id = useId();
-  const isPersonal = place.kind === "personal";
+  const isPersonal = place.kind === "personal" || peopleOnly;
   const candidate = state?.candidate;
   const { shown, form } = useDraft("", {
     answer: state,

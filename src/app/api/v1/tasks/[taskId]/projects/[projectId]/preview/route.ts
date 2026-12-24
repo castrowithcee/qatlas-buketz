@@ -20,24 +20,17 @@ export const GET = apiRoute(
     );
     const input = parseQuery(sharingPreviewQuerySchema, new URL(request.url));
     const preview = await previewSharing(auth.actor, taskId, projectId, input);
-    switch (preview.status) {
-      case "add":
-        return Response.json({
-          change: "add",
-          newReaders: preview.newReaders.map(({ roleName, ...reader }) => ({
-            ...reader,
-            role: roleName,
-          })),
-          subtasks: preview.subtasks,
-        });
-      case "remove":
-        return Response.json({
-          change: "remove",
-          releasesAssignee: preview.releasesAssignee,
-          subtasks: preview.subtasks,
-        });
-      default:
-        return refuse(preview);
+    if (preview.status !== "add" && preview.status !== "remove") {
+      return refuse(preview);
     }
+    const { status, newReaders, ...rest } = preview;
+    return Response.json({
+      change: status,
+      newReaders: newReaders.map(({ roleName, ...reader }) => ({
+        ...reader,
+        role: roleName,
+      })),
+      ...rest,
+    });
   },
 );
