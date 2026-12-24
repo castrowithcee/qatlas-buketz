@@ -7,7 +7,7 @@ import { pageImportPath } from "@/lib/auth/routes";
 import { maxFileBytes } from "@/lib/files";
 import { getPageImportRights, listPageImports } from "@/lib/import/pages";
 import type { PagePlace } from "@/lib/pages";
-import { STATUS_LABELS } from "./messages";
+import { sourceName, STATUS_LABELS } from "./messages";
 import { UploadForm } from "./upload-form";
 
 /** The imports of pages of a project or teamspace: upload and the own imports. */
@@ -32,7 +32,8 @@ export async function ImportArea({
       <p className="text-muted text-sm">
         Aus Markdown-Dateien, etwa aus Obsidian oder einem Wissensordner, werden
         Seiten mit Unterseiten, Bildern und Verweisen. Vor dem Anlegen siehst du
-        eine Vorschau.
+        eine Vorschau. Ein Seitenarchiv von Buketz (ZIP) stellt exportierte
+        Seiten mit ihren Dateien wieder her.
       </p>
       <Steps current="Datei" />
       {rights.isArchived ? (
@@ -57,7 +58,7 @@ export async function ImportArea({
                 prefetch={false}
                 className="min-h-target flex flex-col justify-center py-1 text-sm underline"
               >
-                <span className="wrap-anywhere">{item.source}</span>
+                <span className="wrap-anywhere">{sourceName(item)}</span>
                 <span className="text-muted">
                   {STATUS_LABELS[item.status]}
                   {item.pageCount !== null &&

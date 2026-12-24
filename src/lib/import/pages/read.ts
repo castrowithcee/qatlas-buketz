@@ -4,6 +4,7 @@ import { analyzeDocuments, ConversionError } from "@/lib/pages/collab";
 import { checkContent, titleFromName } from "@/lib/pages/rules";
 import { MAX_ENTRY_BYTES } from "@/lib/reader/protocol";
 import type { AnalyzedDocument, AnalyzeInput, ContentError } from "./analyze";
+import { readPageArchive } from "./archive";
 import {
   buildCollection,
   type CollectionPage,
@@ -32,9 +33,9 @@ import {
 /** Of Markdown per conversion, which has a time limit. */
 const DOCUMENT_BYTES = 500_000;
 const DOCUMENTS = 50;
-const ITEMS = 500;
+export const ITEMS = 500;
 
-type Item = {
+export type Item = {
   number: number;
   kind: PageImportKind;
   path: string;
@@ -50,13 +51,15 @@ export async function readUpload(job: PageImportJob): Promise<void> {
   const contents = await selectContents(job);
   if (!contents) return;
   const archive = contents.get(null);
-  const entries = archive
-    ? await listEntries(archive)
-    : [...contents].map(([path, { size }]) => ({
-        path: path!,
-        size,
-        directory: false,
-      }));
+  const listed = archive && (await listEntries(archive));
+  if (listed && (await readPageArchive(job, archive, listed, contents))) return;
+  const entries =
+    listed ??
+    [...contents].map(([path, { size }]) => ({
+      path: path!,
+      size,
+      directory: false,
+    }));
   // null: nothing from this source is in the place. An archive often has a folder around everything.
   const known = await whileCurrent(job, async (client, place) => {
     const { rows } = await client.query<{ stripsRoot: boolean }>(
@@ -79,7 +82,7 @@ export async function readUpload(job: PageImportJob): Promise<void> {
   // Contents keep the path they were uploaded with.
   const uploadedAs = (path: string) =>
     strippedRoot === null ? path : `${strippedRoot}/${path}`;
-  if (archive) {
+  if (listed) {
     const paths = [
       ...pages.flatMap(({ source }) => source ?? []),
       ...files.map(({ path }) => path),
@@ -87,7 +90,7 @@ export async function readUpload(job: PageImportJob): Promise<void> {
     const isCurrent = await unpackEntries(
       job,
       archive,
-      entries as Awaited<ReturnType<typeof listEntries>>,
+      listed,
       paths.map(uploadedAs),
       contents,
     );
@@ -253,7 +256,10 @@ async function readFiles(
   return true;
 }
 
-async function storeItems(job: PageImportJob, items: Item[]): Promise<boolean> {
+export async function storeItems(
+  job: PageImportJob,
+  items: Item[],
+): Promise<boolean> {
   const isCurrent = await whileCurrent(job, async (client) => {
     // An earlier try may have been here, for the same upload.
     await client.query(
