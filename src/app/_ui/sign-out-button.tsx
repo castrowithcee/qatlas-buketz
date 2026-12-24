@@ -5,6 +5,7 @@ import { authClient } from "@/lib/auth/client";
 import { SIGN_IN_PATH } from "@/lib/auth/routes";
 import { Button } from "./button";
 import { forgetAccount, hasUnsavedPages } from "./open-pages";
+import { endPushSubscription } from "./push-device";
 import { Sheet } from "./sheet";
 import { dropUnsent } from "./use-save";
 
@@ -16,9 +17,12 @@ export function useSignOut(accountId: string) {
   async function proceed() {
     setAsking(false);
     setBusy(true);
+    // Beside the sign-out, which neither waits long for it nor fails with it.
+    const ended = endPushSubscription();
     await authClient.signOut();
     dropUnsent();
     await forgetAccount(accountId);
+    await Promise.race([ended, new Promise((done) => setTimeout(done, 1000))]);
     // Full navigation, so that no client state of this account stays in memory.
     window.location.assign(SIGN_IN_PATH);
   }

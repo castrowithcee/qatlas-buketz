@@ -69,7 +69,10 @@ INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id)
   await sheet.getByRole("button", { name: "Jetzt verschieben" }).click();
   await expect(page).toHaveURL(new RegExp(`${area}/seiten/.+`));
 
-  await page.goto(`${area}/einstellungen/personen`);
+  // WebKit may still be finishing the navigation of the move, which ends another one.
+  await expect(async () => {
+    await page.goto(`${area}/einstellungen/personen`);
+  }).toPass();
   const who = page.getByLabel("Person hinzufügen", { exact: true });
   await hydrated(who);
   await who.fill(colleague.email);
