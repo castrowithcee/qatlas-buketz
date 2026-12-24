@@ -1,6 +1,5 @@
 import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
-import { runAtEnd } from "@/lib/db";
 import { discardCopies, type FileCopy } from "@/lib/files";
 import { listBlockFiles } from "@/lib/links/derive";
 import { ConversionError, openPage } from "./collab";
@@ -27,6 +26,8 @@ export type ReadPage = {
 export type PageFiles = {
   /** Those that go with the pages. */
   moving: string[];
+  /** The folder that each of them has left, if it lay in one. */
+  folders: Record<string, string>;
   /** Those that stay because something else uses them, as far as the actor sees them. */
   left: { id: string; name: string }[];
   /** How many more stay. */
@@ -36,6 +37,7 @@ export type PageFiles = {
 };
 export const NO_FILES: PageFiles = {
   moving: [],
+  folders: {},
   left: [],
   leftHidden: 0,
   copied: [],
@@ -65,8 +67,11 @@ export type CopyRefusal = {
 export type FileOptions = {
   /** Copies those that stay for the new place, as far as they have a released version. */
   copyLeft?: boolean;
-  /** Only these go along, each of them only if it would anyway: those that a move took, to take it back. Not with copyLeft. */
-  only?: string[];
+  /**
+   * Only these go along, each of them only if it would anyway, and into its folder if that is still
+   * there: those that a move took, to take it back. Not with copyLeft.
+   */
+  only?: { id: string; folderId: string | null }[];
   /** For a caller that already has a transaction open when it moves, made with the same copyLeft. */
   prepared?: PreparedFiles | CopyRefusal;
 };
@@ -170,7 +175,12 @@ export async function withPages<T extends { status: string }>(
   throw new ConversionError("conversion_busy");
 }
 
-type FileRow = { id: string; name: string | null; moves: boolean };
+type FileRow = {
+  id: string;
+  name: string | null;
+  moves: boolean;
+  folder?: string | null;
+};
 
 function toFiles(rows: FileRow[]): PageFiles {
   const left = rows.filter(({ moves }) => !moves);
@@ -179,6 +189,9 @@ function toFiles(rows: FileRow[]): PageFiles {
   );
   return {
     moving: rows.filter(({ moves }) => moves).map(({ id }) => id),
+    folders: Object.fromEntries(
+      rows.flatMap(({ id, folder }) => (folder ? [[id, folder]] : [])),
+    ),
     left: seen,
     leftHidden: left.length - seen.length,
     copied: [],
@@ -200,17 +213,9 @@ export async function selectPageFiles(
   return toFiles(rows);
 }
 
-/** From the outside in: after the lock of the tree and before that of any page. */
-export async function lockPlaces(
-  client: PoolClient,
-  placeIds: string[],
-): Promise<void> {
-  await client.query("SELECT app.lock_places($1)", [placeIds]);
-}
-
 /**
  * Moves the files that go with the pages, which are locked and still in their old place. Null when
- * they are unread, then nothing was written.
+ * they are unread, then nothing was written. Whoever names folders holds the lock of their tree.
  */
 export async function movePageFiles(
   client: PoolClient,
@@ -218,39 +223,30 @@ export async function movePageFiles(
   from: string,
   to: string,
   read: ReadPage[],
-  only?: string[],
+  only?: FileOptions["only"],
 ): Promise<PageFiles | null> {
   if ((await selectUnread(client, pages, read)).length > 0) return null;
   const { rows } = await client.query<FileRow>(
-    `SELECT id, name, moves FROM app.move_page_files($1, $2, $3, $4, $5)
+    `SELECT id, name, moves, folder FROM app.move_page_files($1, $2, $3, $4, $5)
       ORDER BY lower(name), id`,
     [
       pages,
       from,
       to,
       JSON.stringify(read),
-      only?.filter((id) => UUID.test(id)) ?? null,
+      only?.map(({ id }) => id).filter((id) => UUID.test(id)) ?? null,
     ],
   );
-  return toFiles(rows);
-}
-
-/**
- * Deleted at the old place and new at the other, so its members learn nothing about where the files
- * went. Call it last.
- */
-export async function recordMovedFiles(
-  client: PoolClient,
-  { moving }: PageFiles,
-  from: string,
-  to: string,
-): Promise<void> {
-  if (moving.length === 0) return;
-  await runAtEnd(client, async () => {
-    await client.query("SELECT app.record_moved_files($1, $2, $3)", [
-      moving,
-      from,
-      to,
+  const files = toFiles(rows);
+  const returning = (only ?? []).filter(
+    ({ id, folderId }) =>
+      folderId !== null && UUID.test(folderId) && files.moving.includes(id),
+  );
+  if (returning.length > 0) {
+    await client.query("SELECT app.return_files($1, $2)", [
+      returning.map(({ id }) => id),
+      returning.map(({ folderId }) => folderId),
     ]);
-  });
+  }
+  return files;
 }

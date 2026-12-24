@@ -10,7 +10,7 @@ import {
 import { trashDaysSchema, type TrashDays } from "./trash-days";
 
 /**
- * How long the trash of a workspace keeps tasks and pages. Needs workspace_settings.manage and a
+ * How long the trash of a workspace keeps tasks, pages and files. Needs workspace_settings.manage and a
  * confirmed TOTP, never a token. What counts is the shorter one of the days of the workspace and
  * the limit of the instance (instance setting "trash.max_days"), see app.trash_until.
  */

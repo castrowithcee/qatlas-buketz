@@ -126,6 +126,13 @@ export function encodeCursor(payload: object): string {
   return Buffer.from(JSON.stringify(payload)).toString("base64url");
 }
 
+/** PostgreSQL takes no NUL in text. */
+function refuseNul(_key: string, value: unknown) {
+  if (typeof value === "string" && value.includes("\0"))
+    throw new TypeError("NUL in a cursor");
+  return value;
+}
+
 /**
  * The cursor carries the sort key of the last entry (keyset paging), so pages neither skip nor
  * repeat entries while others are added or removed. It is opaque to clients.
@@ -137,7 +144,7 @@ export function decodeCursor<S extends z.ZodType>(
 ): z.output<S> {
   try {
     const parsed = schema.safeParse(
-      JSON.parse(Buffer.from(cursor, "base64url").toString("utf8")),
+      JSON.parse(Buffer.from(cursor, "base64url").toString("utf8"), refuseNul),
     );
     if (parsed.success) return parsed.data;
   } catch {

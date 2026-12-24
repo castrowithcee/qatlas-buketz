@@ -1,6 +1,6 @@
 import { listPlaceFiles } from "@/app/api/v1/files/place";
 import { answerUpload } from "@/app/api/v1/files/upload";
-import { fileCreationQuerySchema } from "@/lib/api/endpoints/dateien";
+import { placeFileCreationQuerySchema } from "@/lib/api/endpoints/dateien";
 import { projectParamsSchema } from "@/lib/api/endpoints/zugriff";
 import { parseInput } from "@/lib/api/input";
 import { parseQuery } from "@/lib/api/query";
@@ -28,6 +28,7 @@ export const POST = apiRoute(
         "parameter",
       );
       const url = new URL(context.request.url);
-      return { projectId, ...parseQuery(fileCreationQuerySchema, url) };
+      const query = parseQuery(placeFileCreationQuerySchema, url);
+      return { projectId, name: query.name, folderId: query.folder };
     }),
 );
