@@ -1011,7 +1011,9 @@ describe("what a guest leaves behind", () => {
       { ...known[0], guestId: null },
     ]);
     sql(
-      `UPDATE app.board_head SET generation = generation + 1 WHERE board_id = '${board.id}'`,
+      `INSERT INTO app.board_state (board_id, workspace_id, revision, generation, format, state)
+       SELECT board_id, workspace_id, revision, generation + 1, format, state FROM app.board_state WHERE board_id = '${board.id}';
+       UPDATE app.board_head SET generation = generation + 1 WHERE board_id = '${board.id}'`,
     );
     expect(await readGuestClients(board.id)).toEqual([]);
   });
