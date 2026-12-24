@@ -1,8 +1,10 @@
 import type { PoolClient } from "pg";
 import { accountActor, type Actor } from "@/lib/auth/actor";
+import { changeBaseEntry, type WriteBaseEntryResult } from "@/lib/bases";
 import { query, withSharedTransaction } from "@/lib/db";
 import { errorFields, log } from "@/lib/log";
 import { changeTask, createTask, type ChangeTaskResult } from "@/lib/tasks";
+import type { BaseAutomationAction } from "./base-rules";
 import {
   customFieldId,
   fillTitle,
@@ -25,12 +27,16 @@ class Refused extends Error {
 }
 
 type Begun = {
-  action: AutomationAction;
-  taskId: string;
-  taskTitle: string;
-  projectName: string;
+  /** Of the task or the entry. */
+  objectId: string;
+  title: string;
+  placeId: string;
+  placeName: string;
   day: string;
-};
+} & (
+  | { tableId: null; action: AutomationAction }
+  | { tableId: string; tableName: string; action: BaseAutomationAction }
+);
 
 const REFUSALS: Partial<Record<ChangeTaskResult["status"], FailureReason>> = {
   not_found: "not_editable",
@@ -44,25 +50,73 @@ const refusal = (status: ChangeTaskResult["status"]): Error => {
   return reason ? new Refused(reason) : new Error(`Unexpected: ${status}`);
 };
 
+const ENTRY_REFUSALS: Partial<
+  Record<WriteBaseEntryResult["status"], FailureReason>
+> = {
+  not_found: "not_editable",
+  forbidden: "not_editable",
+  invalid_value: "value_unavailable",
+};
+
+/** Sets a field of an entry. True when that changed it. */
+async function setInEntry(
+  client: PoolClient,
+  actor: Actor,
+  baseId: string,
+  tableId: string,
+  entryId: string,
+  { fieldId, value }: Extract<BaseAutomationAction, { type: "set_field" }>,
+): Promise<boolean> {
+  // Based on the version as it is, the change can only meet one that is made at the same time.
+  const { rows } = await client.query<{ version: number }>(
+    "SELECT version FROM base_entry WHERE id = $1",
+    [entryId],
+  );
+  const version = rows[0]!.version;
+  const written = await changeBaseEntry(actor, baseId, tableId, entryId, {
+    version,
+    values: { [fieldId]: value },
+  });
+  if (written.status === "changed") return written.entry.version !== version;
+  const reason = ENTRY_REFUSALS[written.status];
+  throw reason
+    ? new Refused(reason)
+    : new Error(`Unexpected: ${written.status}`);
+}
+
 /** Returns why there was nothing to do, null when there was. */
 async function act(
   client: PoolClient,
   actor: Actor,
   runId: string,
-  { action, taskId, ...begun }: Begun,
+  begun: Begun,
 ): Promise<string | null> {
+  const { action, objectId } = begun;
   switch (action.type) {
     case "set_field": {
+      if ("fieldId" in action) {
+        const { placeId, tableId } = begun;
+        return (await setInEntry(
+          client,
+          actor,
+          placeId,
+          tableId!,
+          objectId,
+          action,
+        ))
+          ? null
+          : "unchanged";
+      }
       // Finds the task only with the right to change it. The lock keeps its version until the end.
       const locked = await client.query<{ version: number }>(
         "SELECT version FROM task WHERE id = $1 FOR UPDATE",
-        [taskId],
+        [objectId],
       );
       if (!locked.rows[0]) throw new Refused("not_editable");
       const { version } = locked.rows[0];
       const { field, value } = action;
       const id = customFieldId(field);
-      const changed = await changeTask(actor, taskId, {
+      const changed = await changeTask(actor, objectId, {
         ...(id === null
           ? { [field]: value }
           : { customFields: { [id]: value } }),
@@ -73,11 +127,17 @@ async function act(
     }
     case "create_task": {
       const created = await createTask(actor, action.projectId, {
-        title: fillTitle(action.title, {
-          Name: begun.taskTitle,
-          Projekt: begun.projectName,
-          Datum: begun.day,
-        }),
+        title: fillTitle(
+          action.title,
+          begun.tableId === null
+            ? { Name: begun.title, Projekt: begun.placeName, Datum: begun.day }
+            : {
+                Name: begun.title.trim() || "Ohne Namen",
+                Tabelle: begun.tableName,
+                Base: begun.placeName,
+                Datum: begun.day,
+              },
+        ),
       });
       if (created.status === "invalid") throw refusal(created.status);
       // The project went out of reach just now. The next attempt pauses the rule.
@@ -102,7 +162,8 @@ async function act(
 const carryOut = (actor: Actor, runId: string): Promise<void> =>
   withSharedTransaction(actor, async (client) => {
     const { rows } = await client.query<Begun>(
-      `SELECT action, task_id AS "taskId", task_title AS "taskTitle", project_name AS "projectName", day
+      `SELECT action, object_id AS "objectId", title, place_id AS "placeId", place_name AS "placeName",
+              table_id AS "tableId", table_name AS "tableName", day
          FROM app.begin_automation_run($1)`,
       [runId],
     );

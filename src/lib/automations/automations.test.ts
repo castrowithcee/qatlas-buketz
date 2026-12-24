@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { TITLE_MAX_LENGTH } from "@/lib/tasks/rules";
 import {
+  BASE_FAILURE_REASONS,
+  BASE_PAUSE_REASONS,
+  BASE_PLACEHOLDERS,
+} from "./base-rules";
+import {
   checkTitleTemplate,
   customFieldId,
   fillTitle,
@@ -51,6 +56,31 @@ describe("the title of a new task", () => {
     expect(fillTitle("{Projekt} x", { ...values, Projekt: "a\n b" })).toBe(
       "a b x",
     );
+  });
+});
+
+describe("a rule of a base", () => {
+  it("has placeholders of its own", () => {
+    const title = "{Name} in {Tabelle}, {Base} am {Datum}";
+    expect(checkTitleTemplate(title, BASE_PLACEHOLDERS)).toEqual({ title });
+    expect(checkTitleTemplate("{Projekt}", BASE_PLACEHOLDERS)).toHaveProperty(
+      "message",
+    );
+    expect(checkTitleTemplate(title)).toHaveProperty("message");
+    expect(
+      fillTitle(title, {
+        Name: "{Base}",
+        Tabelle: "Weine",
+        Base: "Keller",
+        Datum: "24.12.2026",
+      }),
+    ).toBe("{Base} in Weine, Keller am 24.12.2026");
+  });
+
+  it("knows nothing of webhooks and tasks that set it off", () => {
+    expect(BASE_PAUSE_REASONS).not.toContain("webhook_unavailable");
+    expect(BASE_FAILURE_REASONS).not.toContain("task_unavailable");
+    expect(BASE_FAILURE_REASONS).toContain("entry_unavailable");
   });
 });
 

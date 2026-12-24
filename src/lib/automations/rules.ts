@@ -78,7 +78,7 @@ export type AutomationAction =
   | { type: "notify"; accountId: string | null }
   | { type: "call_webhook"; webhookId: string };
 
-/** Per project, because every change asks for them. */
+/** Per project or base, because every change asks for them. */
 export const MAX_AUTOMATIONS = 50;
 
 /**
@@ -182,11 +182,11 @@ export function readFieldValue(field: SettableField, raw: unknown): unknown {
  * project of the rule, and the day in the time zone of the account the rule acts for.
  */
 export const PLACEHOLDERS = ["Name", "Projekt", "Datum"] as const;
-export type Placeholder = (typeof PLACEHOLDERS)[number];
 
 /** The title in its normal form, or why it is none. */
 export function checkTitleTemplate(
   raw: string,
+  placeholders: readonly string[] = PLACEHOLDERS,
 ): { title: string } | { message: string } {
   const title = normalizeTitle(raw);
   if (title === null) {
@@ -194,7 +194,7 @@ export function checkTitleTemplate(
       message: `The title is empty or longer than ${TITLE_MAX_LENGTH} characters.`,
     };
   }
-  const known = PLACEHOLDERS.map((name) => `{${name}}`);
+  const known = placeholders.map((name) => `{${name}}`);
   const unknown = title
     .match(/\{[^{}]*\}/g)
     ?.find((placeholder) => !known.includes(placeholder));
@@ -208,12 +208,12 @@ export function checkTitleTemplate(
 /** The title of a new task. What is put in is never read for placeholders, and the end is cut off if need be. */
 export function fillTitle(
   template: string,
-  values: Record<Placeholder, string>,
+  values: Record<string, string>,
 ): string {
   return template
     .replace(
-      new RegExp(`\\{(${PLACEHOLDERS.join("|")})\\}`, "g"),
-      (_, name: Placeholder) => values[name],
+      new RegExp(`\\{(${Object.keys(values).join("|")})\\}`, "g"),
+      (_, name: string) => values[name]!,
     )
     .trim()
     .replace(/\s+/g, " ")

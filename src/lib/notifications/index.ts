@@ -115,7 +115,8 @@ const historyIn = (place: string) =>
 const KNOWS = `CASE
   WHEN n.task_id IS NOT NULL THEN n.comment_id IS NOT NULL OR n.event = 'comment' OR EXISTS (
     SELECT 1 FROM task_project tp WHERE tp.task_id = n.task_id AND tp.grants AND ${historyIn("tp.project_id")})
-  WHEN n.base_entry_id IS NOT NULL THEN n.base_comment_id IS NOT NULL OR n.event = 'comment'
+  WHEN n.base_entry_id IS NOT NULL THEN n.base_comment_id IS NOT NULL OR n.event = 'comment' OR EXISTS (
+    SELECT 1 FROM base_entry e WHERE e.id = n.base_entry_id AND ${historyIn("e.base_id")})
   WHEN n.page_id IS NOT NULL THEN EXISTS (
     SELECT 1 FROM page p WHERE p.id = n.page_id AND ${historyIn("p.place_id")})
   WHEN n.workspace_id IS NOT NULL THEN true
@@ -352,12 +353,14 @@ export function restoreNotification(
   );
 }
 
-/** Tells of an event that a trigger noticed, see app.queue_notification. For the worker. */
+/** Tells of an event that was noticed, see app.queue_notification. For the worker. */
 export async function deliverNotification(payload: unknown): Promise<void> {
-  const deliver =
-    "baseEntryId" in (payload as object)
-      ? "app.deliver_entry_comment"
-      : "app.deliver_notification";
+  const { event, baseEntryId } = payload as Record<string, string | undefined>;
+  const deliver = !baseEntryId
+    ? "app.deliver_notification"
+    : event === "automation"
+      ? "app.deliver_entry_automation"
+      : "app.deliver_entry_comment";
   await query(`SELECT ${deliver}($1::jsonb)`, [JSON.stringify(payload)]);
 }
 

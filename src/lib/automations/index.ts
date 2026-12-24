@@ -3,14 +3,27 @@ import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
 import { query, withActingAccount } from "@/lib/db";
 import { lockVersion, type VersionConflict } from "@/lib/db/version";
-import { clientHasProjectPermission } from "@/lib/permissions";
+import { clientHasPlacePermission } from "@/lib/permissions";
 import { instant, micros, personSql } from "@/lib/tasks/sql";
+import type {
+  BaseAutomationAction,
+  BaseAutomationPauseReason,
+  BaseAutomationRunReason,
+  BaseAutomationTrigger,
+} from "./base-rules";
 import {
   checkAction,
   checkReach,
   checkTrigger,
   type InvalidAutomation,
+  type Place,
+  type StoredTrigger,
 } from "./check";
+import {
+  checkBaseAction,
+  checkBaseReach,
+  checkBaseTrigger,
+} from "./check-base";
 import {
   isId,
   MAX_AUTOMATIONS,
@@ -21,27 +34,23 @@ import {
   type AutomationTrigger,
 } from "./rules";
 
+export * from "./base-rules";
 export type { InvalidAutomation } from "./check";
 export * from "./rules";
 export { carryOutNextRun } from "./run";
 
 /**
- * Rules of a project: when this happens, do that. Everything here needs project.manage, and whatever changes
- * a rule a person as well, a token only reads. Nobody else learns that there are rules, which is why they are
- * not in the sequence of changes.
+ * Rules of a project or a base: when this happens, do that. Everything here needs project.manage, and whatever
+ * changes a rule a person as well, a token only reads. Nobody else learns that there are rules, which is why
+ * they are not in the sequence of changes.
  *
- * A rule acts for the account that created it or changed it last. What sets it off arises in the
- * database (app.raise_automations, app.raise_due_automations), the worker carries it out (run.ts).
+ * A rule acts for the account that created it or changed it last. What sets it off arises in the database
+ * (app.raise_automations, app.follow_base_changes, app.raise_due_automations), the worker carries it out (run.ts).
  */
 
-export type Automation = {
+type Rule = {
   id: string;
-  projectId: string;
-  trigger: AutomationTrigger;
-  action: VisibleAction;
   active: boolean;
-  /** Null while it is active. */
-  pauseReason: AutomationPauseReason | null;
   pausedAt: string | null;
   /** The account it acts for. */
   account: { id: string; name: string };
@@ -49,6 +58,21 @@ export type Automation = {
   lastRun: { status: "done" | "failed"; finishedAt: string } | null;
   createdAt: string;
   version: number;
+};
+export type Automation = Rule & {
+  projectId: string;
+  trigger: AutomationTrigger;
+  action: VisibleAction;
+  /** Null while it is active. */
+  pauseReason: AutomationPauseReason | null;
+};
+export type BaseAutomation = Rule & {
+  baseId: string;
+  trigger: BaseAutomationTrigger;
+  action:
+    | Exclude<BaseAutomationAction, { type: "create_task" }>
+    | { type: "create_task"; projectId: string | null; title: string };
+  pauseReason: BaseAutomationPauseReason | null;
 };
 
 /** The action, with null for a project or webhook the actor does not see. */
@@ -58,17 +82,29 @@ type VisibleAction =
   | { type: "call_webhook"; webhookId: string | null };
 
 /** An entry of the log: one occasion for the rule and what became of it. */
-export type AutomationRun = {
+type Run = {
   id: string;
   status: AutomationRunStatus;
-  /** Why it failed, was canceled or had nothing to do. */
-  reason: AutomationRunReason | null;
-  /** What set the rule off, null once the actor does not see it. */
-  object: { type: "task"; id: string; title: string } | null;
   /** When the change was, or from when on the date counts as reached. */
   happenedAt: string;
   /** Null while it waits. */
   finishedAt: string | null;
+};
+export type AutomationRun = Run & {
+  /** Why it failed, was canceled or had nothing to do. */
+  reason: AutomationRunReason | null;
+  /** What set the rule off, null once the actor does not see it. */
+  object: { type: "task"; id: string; title: string } | null;
+};
+export type BaseAutomationRun = Run & {
+  reason: BaseAutomationRunReason | null;
+  /** The title is empty when the entry has no name. */
+  object: {
+    type: "base_entry";
+    id: string;
+    tableId: string;
+    title: string;
+  } | null;
 };
 
 // Subject to the policies, so nobody learns of a project or webhook that is hidden from them.
@@ -79,10 +115,70 @@ const ACTION_SQL = `CASE a.action ->> 'type'
     (SELECT w.id FROM webhook w WHERE w.id = (a.action ->> 'webhookId')::uuid))
   ELSE a.action END`;
 
-const AUTOMATION_COLUMNS = `a.id, a.place_id AS "projectId",
+type OneOf = Automation | BaseAutomation;
+/** Where rules are and how they are read there. */
+type Shown<R extends OneOf> = {
+  place: "project" | "base";
+  /** SQL of the place and the trigger of the rule a. */
+  columns: string;
+  /** SQL of what set the run r off. */
+  object: string;
+  /** Only names the type. */
+  rule?: R;
+};
+type Kind<R extends OneOf, Trigger, Action> = Shown<R> & {
+  checkTrigger: (
+    client: PoolClient,
+    place: Place,
+    trigger: Trigger,
+  ) => Promise<{ ok: StoredTrigger } | InvalidAutomation>;
+  checkAction: (
+    client: PoolClient,
+    place: Place,
+    trigger: StoredTrigger,
+    action: Action,
+  ) => Promise<{ ok: Action } | InvalidAutomation>;
+  checkReach: (
+    client: PoolClient,
+    place: Place,
+    trigger: StoredTrigger,
+    action: Action,
+  ) => Promise<InvalidAutomation | null>;
+};
+
+const TRIGGER_VALUE_SQL =
+  "CASE WHEN a.trigger_value IS NULL THEN '{}' ELSE jsonb_build_object('value', a.trigger_value) END";
+const PROJECT: Kind<Automation, AutomationTrigger, AutomationAction> = {
+  place: "project",
+  columns: `a.place_id AS "projectId",
   jsonb_build_object('type', a.trigger_type)
     || CASE WHEN a.trigger_field IS NULL THEN '{}' ELSE jsonb_build_object('field', a.trigger_field) END
-    || CASE WHEN a.trigger_value IS NULL THEN '{}' ELSE jsonb_build_object('value', a.trigger_value) END AS trigger,
+    || ${TRIGGER_VALUE_SQL} AS trigger`,
+  object: `(SELECT json_build_object('type', r.object_type, 'id', t.id, 'title', t.title)
+     FROM task t WHERE t.id = r.object_id AND r.object_type = 'task')`,
+  checkTrigger,
+  checkAction,
+  checkReach,
+};
+const BASE: Kind<BaseAutomation, BaseAutomationTrigger, BaseAutomationAction> =
+  {
+    place: "base",
+    columns: `a.place_id AS "baseId",
+  jsonb_build_object('type', a.trigger_type, 'tableId', a.table_id)
+    || CASE WHEN a.trigger_field IS NULL THEN '{}' ELSE jsonb_build_object('fieldId', a.trigger_field) END
+    || CASE WHEN a.trigger_comparison IS NULL OR a.trigger_type <> 'entry.field_changed' THEN '{}'
+            ELSE jsonb_build_object('comparison', a.trigger_comparison) END
+    || ${TRIGGER_VALUE_SQL} AS trigger`,
+    object: `(SELECT json_build_object('type', r.object_type, 'id', e.id, 'tableId', e.table_id, 'title', COALESCE((
+              SELECT app.base_entry_name(f.id, f.type, e.doc) #>> '{}' FROM base_field f
+               WHERE f.table_id = e.table_id ORDER BY f.position, f.id LIMIT 1), ''))
+     FROM base_entry e WHERE e.id = r.object_id AND r.object_type = 'base_entry')`,
+    checkTrigger: checkBaseTrigger,
+    checkAction: checkBaseAction,
+    checkReach: checkBaseReach,
+  };
+
+const ruleColumns = (kind: Shown<OneOf>) => `a.id, ${kind.columns},
   ${ACTION_SQL} AS action, a.paused_at IS NULL AS active, a.pause_reason AS "pauseReason",
   ${instant("a.paused_at")} AS "pausedAt", ${personSql("a.account_id")} AS account,
   (SELECT json_build_object('status', r.status, 'finishedAt', ${instant("r.finished_at")})
@@ -92,79 +188,85 @@ const AUTOMATION_COLUMNS = `a.id, a.place_id AS "projectId",
 
 export type AutomationRefusal = { status: "not_found" | "forbidden" };
 
-/** Why the actor may not read or change the rules of the project, null when it may. */
+/** Why the actor may not read or change the rules of the place, null when it may. */
 async function refusal(
   client: PoolClient,
   actor: Actor,
-  projectId: string,
+  { place }: Shown<OneOf>,
+  placeId: string,
   access: "read" | "write",
 ): Promise<AutomationRefusal | null> {
-  if (!(await clientHasProjectPermission(client, projectId, "project.view"))) {
-    return { status: "not_found" };
-  }
+  const may = (permission: "project.view" | "project.manage") =>
+    clientHasPlacePermission(client, place, placeId, permission);
+  if (!(await may("project.view"))) return { status: "not_found" };
   return (access === "read" || actor.tokenId === undefined) &&
-    (await clientHasProjectPermission(client, projectId, "project.manage"))
+    (await may("project.manage"))
     ? null
     : { status: "forbidden" };
 }
 
-const selectAutomation = async (
+const selectAutomation = async <R extends OneOf>(
   client: PoolClient,
-  projectId: string,
+  kind: Shown<R>,
+  placeId: string,
   automationId: string,
-): Promise<Automation | null> =>
+): Promise<R | null> =>
   (isId(automationId)
     ? (
-        await client.query<Automation>(
-          `SELECT ${AUTOMATION_COLUMNS} FROM automation a WHERE a.place_id = $1 AND a.id = $2`,
-          [projectId, automationId],
+        await client.query<R>(
+          `SELECT ${ruleColumns(kind)} FROM automation a WHERE a.place_id = $1 AND a.id = $2`,
+          [placeId, automationId],
         )
       ).rows[0]
     : undefined) ?? null;
 
-const selectPlace = async (client: PoolClient, projectId: string) =>
+const selectPlace = async (
+  client: PoolClient,
+  placeId: string,
+): Promise<Place> =>
   (
-    await client.query<{ projectId: string; workspaceId: string }>(
-      `SELECT id AS "projectId", workspace_id AS "workspaceId" FROM project WHERE id = $1`,
-      [projectId],
+    await client.query<Place>(
+      `SELECT id AS "placeId", workspace_id AS "workspaceId" FROM place WHERE id = $1`,
+      [placeId],
     )
   ).rows[0]!;
 
 /** The time of creation in microseconds and the id of the last rule of a page. */
 export type AutomationCursor = { key: string; id: string };
-export type ListAutomationsResult =
-  | { status: "ok"; items: Automation[]; next: AutomationCursor | null }
+export type ListAutomationsResult<R extends OneOf = Automation> =
+  | { status: "ok"; items: R[]; next: AutomationCursor | null }
   | AutomationRefusal;
 
-/** The rules of a project, the oldest first. */
-export function listAutomations(
+function list<R extends OneOf>(
+  kind: Shown<R>,
   actor: Actor,
-  projectId: string,
+  placeId: string,
   input: { limit: number; after: AutomationCursor | null } = {
     limit: MAX_AUTOMATIONS,
     after: null,
   },
-): Promise<ListAutomationsResult> {
+): Promise<ListAutomationsResult<R>> {
   return withActingAccount(actor, async (client) => {
-    const refused = await refusal(client, actor, projectId, "read");
+    const refused = await refusal(client, actor, kind, placeId, "read");
     if (refused) return refused;
     const key = micros("a.created_at");
     // One extra row tells whether another page follows.
-    const { rows } = await client.query<Automation & { key: string }>(
-      `SELECT ${AUTOMATION_COLUMNS}, ${key}::text AS key FROM automation a
+    const { rows } = await client.query<R & { key: string }>(
+      `SELECT ${ruleColumns(kind)}, ${key}::text AS key FROM automation a
         WHERE a.place_id = $1
           AND ($2::bigint IS NULL OR (${key}, a.id) > ($2::bigint, $3::uuid))
         ORDER BY a.created_at, a.id LIMIT $4`,
       [
-        projectId,
+        placeId,
         input.after?.key ?? null,
         input.after?.id ?? null,
         input.limit + 1,
       ],
     );
-    const page = rows
-      .slice(0, input.limit)
-      .map(({ key, ...automation }) => ({ key, automation }));
+    const page = rows.slice(0, input.limit).map(({ key, ...automation }) => ({
+      key,
+      automation: automation as unknown as R,
+    }));
     const last = page.at(-1);
     return {
       status: "ok" as const,
@@ -177,59 +279,71 @@ export function listAutomations(
   });
 }
 
-export type GetAutomationResult =
-  { status: "ok"; automation: Automation } | AutomationRefusal;
+export type GetAutomationResult<R extends OneOf = Automation> =
+  { status: "ok"; automation: R } | AutomationRefusal;
 
-export function getAutomation(
+function get<R extends OneOf>(
+  kind: Shown<R>,
   actor: Actor,
-  projectId: string,
+  placeId: string,
   automationId: string,
-): Promise<GetAutomationResult> {
+): Promise<GetAutomationResult<R>> {
   return withActingAccount(actor, async (client) => {
-    const refused = await refusal(client, actor, projectId, "read");
+    const refused = await refusal(client, actor, kind, placeId, "read");
     if (refused) return refused;
-    const automation = await selectAutomation(client, projectId, automationId);
+    const automation = await selectAutomation(
+      client,
+      kind,
+      placeId,
+      automationId,
+    );
     return automation
       ? { status: "ok" as const, automation }
       : { status: "not_found" as const };
   });
 }
 
-export type CreateAutomationResult =
-  | { status: "created"; automation: Automation }
+export type CreateAutomationResult<R extends OneOf = Automation> =
+  | { status: "created"; automation: R }
   | AutomationRefusal
   | InvalidAutomation
   | { status: "limit_reached" };
 
 /** Adds an active rule that acts for the acting account. */
-export function createAutomation(
+function create<R extends OneOf, Trigger, Action>(
+  kind: Kind<R, Trigger, Action>,
   actor: Actor,
-  projectId: string,
-  input: { trigger: AutomationTrigger; action: AutomationAction },
-): Promise<CreateAutomationResult> {
+  placeId: string,
+  input: { trigger: Trigger; action: Action },
+): Promise<CreateAutomationResult<R>> {
   return withActingAccount(actor, async (client) => {
-    const refused = await refusal(client, actor, projectId, "write");
+    const refused = await refusal(client, actor, kind, placeId, "write");
     if (refused) return refused;
-    const place = await selectPlace(client, projectId);
-    const trigger = await checkTrigger(client, place, input.trigger);
+    const place = await selectPlace(client, placeId);
+    const trigger = await kind.checkTrigger(client, place, input.trigger);
     if ("status" in trigger) return trigger;
-    const action = await checkAction(client, place, input.action);
-    if ("status" in action) return action;
-    const unreachable = await checkReach(
+    const action = await kind.checkAction(
       client,
-      projectId,
-      trigger.ok.field,
+      place,
+      trigger.ok,
+      input.action,
+    );
+    if ("status" in action) return action;
+    const unreachable = await kind.checkReach(
+      client,
+      place,
+      trigger.ok,
       action.ok,
     );
     if (unreachable) return unreachable;
     // One after the other, so that two cannot both pass the limit.
     await client.query(
       "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
-      [`automations:${place.projectId}`],
+      [`automations:${place.placeId}`],
     );
     const existing = await client.query<{ count: number }>(
       "SELECT count(*)::integer AS count FROM automation WHERE place_id = $1",
-      [projectId],
+      [placeId],
     );
     if (existing.rows[0]!.count >= MAX_AUTOMATIONS) {
       return { status: "limit_reached" as const };
@@ -237,26 +351,29 @@ export function createAutomation(
     const id = randomUUID();
     await client.query(
       `INSERT INTO automation
-         (id, workspace_id, place_id, account_id, trigger_type, trigger_field, trigger_value, action)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+         (id, workspace_id, place_id, account_id, table_id, trigger_type, trigger_field, trigger_comparison,
+          trigger_value, action)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
       [
         id,
         place.workspaceId,
-        place.projectId,
+        place.placeId,
         actor.accountId,
+        trigger.ok.tableId,
         trigger.ok.type,
         trigger.ok.field,
+        trigger.ok.comparison,
         trigger.ok.value,
         JSON.stringify(action.ok),
       ],
     );
-    const automation = (await selectAutomation(client, projectId, id))!;
+    const automation = (await selectAutomation(client, kind, placeId, id))!;
     return { status: "created" as const, automation };
   });
 }
 
-export type ChangeAutomationResult =
-  | { status: "changed"; automation: Automation }
+export type ChangeAutomationResult<R extends OneOf = Automation> =
+  | { status: "changed"; automation: R }
   | AutomationRefusal
   | InvalidAutomation
   | VersionConflict;
@@ -267,21 +384,22 @@ export type ChangeAutomationResult =
  * was, and dates that came before the rule was switched on or got its trigger or account are over. A halted
  * rule stays off until somebody switches it on, but why it was halted is over: that was about how it was.
  */
-export function changeAutomation(
+function change<R extends OneOf, Trigger, Action>(
+  kind: Kind<R, Trigger, Action>,
   actor: Actor,
-  projectId: string,
+  placeId: string,
   automationId: string,
   change: {
-    trigger?: AutomationTrigger;
-    action?: AutomationAction;
+    trigger?: Trigger;
+    action?: Action;
     active?: boolean;
     version: number;
   },
-): Promise<ChangeAutomationResult> {
+): Promise<ChangeAutomationResult<R>> {
   return withActingAccount(actor, async (client) => {
-    const refused = await refusal(client, actor, projectId, "write");
+    const refused = await refusal(client, actor, kind, placeId, "write");
     if (refused) return refused;
-    if (!(await selectAutomation(client, projectId, automationId))) {
+    if (!(await selectAutomation(client, kind, placeId, automationId))) {
       return { status: "not_found" as const };
     }
     const conflict = await lockVersion(
@@ -291,56 +409,59 @@ export function changeAutomation(
       change.version,
     );
     if (conflict) return conflict;
-    const place = await selectPlace(client, projectId);
-    const trigger =
-      change.trigger && (await checkTrigger(client, place, change.trigger));
-    if (trigger && "status" in trigger) return trigger;
-    const action =
-      change.action && (await checkAction(client, place, change.action));
-    if (action && "status" in action) return action;
+    const place = await selectPlace(client, placeId);
     const before = (
       await client.query<{
-        field: string | null;
-        action: AutomationAction;
+        trigger: StoredTrigger;
+        action: Action;
         active: boolean;
       }>(
-        `SELECT trigger_field AS field, action, paused_at IS NULL AS active FROM automation WHERE id = $1`,
+        `SELECT json_build_object('type', trigger_type, 'tableId', table_id, 'field', trigger_field,
+                                  'comparison', trigger_comparison, 'value', trigger_value::text) AS trigger,
+                action, paused_at IS NULL AS active FROM automation WHERE id = $1`,
         [automationId],
       )
     ).rows[0]!;
+    const checked = change.trigger
+      ? await kind.checkTrigger(client, place, change.trigger)
+      : { ok: before.trigger };
+    if ("status" in checked) return checked;
+    const trigger = checked.ok;
+    const action = change.action
+      ? await kind.checkAction(client, place, trigger, change.action)
+      : { ok: before.action };
+    if ("status" in action) return action;
     const active = change.active ?? before.active;
     if (active) {
-      const unreachable = await checkReach(
+      const unreachable = await kind.checkReach(
         client,
-        projectId,
-        trigger ? trigger.ok.field : before.field,
-        action?.ok ?? before.action,
+        place,
+        trigger,
+        action.ok,
       );
       if (unreachable) return unreachable;
     }
     const { rows } = await client.query<{ version: number }>(
       `UPDATE automation a
-          SET account_id = $2, trigger_type = n.type, trigger_field = n.field, trigger_value = n.value,
-              action = COALESCE($7::jsonb, a.action),
-              paused_at = CASE WHEN NOT $8 THEN COALESCE(a.paused_at, now()) END,
-              pause_reason = CASE WHEN NOT $8 THEN 'manual' END,
+          SET account_id = $2, trigger_type = $3, table_id = $4, trigger_field = $5, trigger_comparison = $6,
+              trigger_value = $7::jsonb, action = $8::jsonb,
+              paused_at = CASE WHEN NOT $9 THEN COALESCE(a.paused_at, now()) END,
+              pause_reason = CASE WHEN NOT $9 THEN 'manual' END,
               active_since = CASE WHEN a.paused_at IS NULL
-                AND (a.account_id, a.trigger_type, a.trigger_field, a.trigger_value)
-                    IS NOT DISTINCT FROM ($2, n.type, n.field, n.value) THEN a.active_since ELSE now() END
-         FROM automation o
-        CROSS JOIN LATERAL (SELECT CASE WHEN $3 THEN $4 ELSE o.trigger_type END AS type,
-                                   CASE WHEN $3 THEN $5 ELSE o.trigger_field END AS field,
-                                   CASE WHEN $3 THEN $6::jsonb ELSE o.trigger_value END AS value) n
-        WHERE a.id = $1 AND o.id = a.id
+                AND (a.account_id, a.trigger_type, a.table_id, a.trigger_field, a.trigger_comparison, a.trigger_value)
+                    IS NOT DISTINCT FROM ($2::uuid, $3::text, $4::uuid, $5::text, $6::text, $7::jsonb)
+                THEN a.active_since ELSE now() END
+        WHERE a.id = $1
        RETURNING a.version`,
       [
         automationId,
         actor.accountId,
-        trigger !== undefined,
-        trigger?.ok.type ?? null,
-        trigger?.ok.field ?? null,
-        trigger?.ok.value ?? null,
-        action ? JSON.stringify(action.ok) : null,
+        trigger.type,
+        trigger.tableId,
+        trigger.field,
+        trigger.comparison,
+        trigger.value,
+        JSON.stringify(action.ok),
         active,
       ],
     );
@@ -353,7 +474,8 @@ export function changeAutomation(
     }
     const automation = (await selectAutomation(
       client,
-      projectId,
+      kind,
+      placeId,
       automationId,
     ))!;
     return { status: "changed" as const, automation };
@@ -364,16 +486,17 @@ export type RemoveAutomationResult =
   { status: "removed" } | AutomationRefusal | VersionConflict;
 
 /** Deletes a rule with its log and everything that still waits. */
-export function removeAutomation(
+function remove(
+  kind: Shown<OneOf>,
   actor: Actor,
-  projectId: string,
+  placeId: string,
   automationId: string,
   version: number,
 ): Promise<RemoveAutomationResult> {
   return withActingAccount(actor, async (client) => {
-    const refused = await refusal(client, actor, projectId, "write");
+    const refused = await refusal(client, actor, kind, placeId, "write");
     if (refused) return refused;
-    if (!(await selectAutomation(client, projectId, automationId))) {
+    if (!(await selectAutomation(client, kind, placeId, automationId))) {
       return { status: "not_found" as const };
     }
     const conflict = await lockVersion(
@@ -389,27 +512,27 @@ export function removeAutomation(
 }
 
 export type AutomationRunCursor = { seq: string };
-export type ListAutomationRunsResult =
-  | { status: "ok"; items: AutomationRun[]; next: AutomationRunCursor | null }
+export type ListAutomationRunsResult<R extends Run = AutomationRun> =
+  | { status: "ok"; items: R[]; next: AutomationRunCursor | null }
   | AutomationRefusal;
 
 /** The log of a rule, the last occasion first. Entries end after 30 days. */
-export function listAutomationRuns(
+function listRuns<R extends Run>(
+  kind: Shown<OneOf>,
   actor: Actor,
-  projectId: string,
+  placeId: string,
   automationId: string,
   input: { limit: number; after: AutomationRunCursor | null },
-): Promise<ListAutomationRunsResult> {
+): Promise<ListAutomationRunsResult<R>> {
   return withActingAccount(actor, async (client) => {
-    const refused = await refusal(client, actor, projectId, "read");
+    const refused = await refusal(client, actor, kind, placeId, "read");
     if (refused) return refused;
-    if (!(await selectAutomation(client, projectId, automationId))) {
+    if (!(await selectAutomation(client, kind, placeId, automationId))) {
       return { status: "not_found" as const };
     }
-    const { rows } = await client.query<AutomationRun & { seq: string }>(
+    const { rows } = await client.query<R & { seq: string }>(
       `SELECT r.id, r.status, r.reason, r.seq,
-              (SELECT json_build_object('type', r.object_type, 'id', t.id, 'title', t.title)
-                 FROM task t WHERE t.id = r.object_id AND r.object_type = 'task') AS object,
+              ${kind.object} AS object,
               ${instant("r.happened_at")} AS "happenedAt", ${instant("r.finished_at")} AS "finishedAt"
          FROM automation_run r
         WHERE r.automation_id = $1 AND ($2::bigint IS NULL OR r.seq < $2)
@@ -418,7 +541,7 @@ export function listAutomationRuns(
     );
     const page = rows
       .slice(0, input.limit)
-      .map(({ seq, ...run }) => ({ seq, run }));
+      .map(({ seq, ...run }) => ({ seq, run: run as unknown as R }));
     return {
       status: "ok" as const,
       items: page.map(({ run }) => run),
@@ -427,9 +550,76 @@ export function listAutomationRuns(
   });
 }
 
+type Page = { limit: number; after: AutomationCursor | null };
+type Change<Trigger, Action> = Parameters<
+  typeof change<OneOf, Trigger, Action>
+>[4];
+
+export const listAutomations = (
+  actor: Actor,
+  projectId: string,
+  input?: Page,
+) => list(PROJECT, actor, projectId, input);
+export const getAutomation = (actor: Actor, projectId: string, id: string) =>
+  get(PROJECT, actor, projectId, id);
+export const createAutomation = (
+  actor: Actor,
+  projectId: string,
+  input: { trigger: AutomationTrigger; action: AutomationAction },
+) => create(PROJECT, actor, projectId, input);
+export const changeAutomation = (
+  actor: Actor,
+  projectId: string,
+  id: string,
+  input: Change<AutomationTrigger, AutomationAction>,
+) => change(PROJECT, actor, projectId, id, input);
+export const removeAutomation = (
+  actor: Actor,
+  projectId: string,
+  id: string,
+  version: number,
+) => remove(PROJECT, actor, projectId, id, version);
+export const listAutomationRuns = (
+  actor: Actor,
+  projectId: string,
+  id: string,
+  input: { limit: number; after: AutomationRunCursor | null },
+) => listRuns<AutomationRun>(PROJECT, actor, projectId, id, input);
+
+export const listBaseAutomations = (
+  actor: Actor,
+  baseId: string,
+  input?: Page,
+) => list(BASE, actor, baseId, input);
+export const getBaseAutomation = (actor: Actor, baseId: string, id: string) =>
+  get(BASE, actor, baseId, id);
+export const createBaseAutomation = (
+  actor: Actor,
+  baseId: string,
+  input: { trigger: BaseAutomationTrigger; action: BaseAutomationAction },
+) => create(BASE, actor, baseId, input);
+export const changeBaseAutomation = (
+  actor: Actor,
+  baseId: string,
+  id: string,
+  input: Change<BaseAutomationTrigger, BaseAutomationAction>,
+) => change(BASE, actor, baseId, id, input);
+export const removeBaseAutomation = (
+  actor: Actor,
+  baseId: string,
+  id: string,
+  version: number,
+) => remove(BASE, actor, baseId, id, version);
+export const listBaseAutomationRuns = (
+  actor: Actor,
+  baseId: string,
+  id: string,
+  input: { limit: number; after: AutomationRunCursor | null },
+) => listRuns<BaseAutomationRun>(BASE, actor, baseId, id, input);
+
 /**
  * Lets the dates that have come by now set off their rules. For the worker, which calls it over and over:
- * each day of a task counts once for a rule.
+ * each day of a task or an entry counts once for a rule.
  */
 export async function raiseDueAutomations(
   at: Date = new Date(),
@@ -437,10 +627,14 @@ export async function raiseDueAutomations(
   await query("SELECT app.raise_due_automations($1)", [at]);
 }
 
-/** Once an hour: the log ends after 30 days, and rules that cannot act any more are paused. */
+/**
+ * Once an hour: the log ends after 30 days, and rules that cannot act any more are paused. A day to come that a
+ * rule has set is kept until it is over, so that it sets off none then.
+ */
 export async function tendAutomations(): Promise<void> {
   await query(
-    "DELETE FROM automation_run WHERE created_at <= now() - interval '30 days'",
+    `DELETE FROM automation_run
+      WHERE created_at <= now() - interval '30 days' AND happened_at <= now() - interval '4 days'`,
   );
   await query("SELECT app.tend_automations()");
 }
