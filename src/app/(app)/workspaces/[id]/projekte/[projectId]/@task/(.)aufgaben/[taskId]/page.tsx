@@ -12,6 +12,10 @@ import { arrangeAction } from "../../../aufgaben/arrange-actions";
 import { moveDeadlineAction } from "../../../aufgaben/deadline-actions";
 import { moveToProjectAction } from "../../../aufgaben/project-move-actions";
 import { savedViewAction } from "../../../aufgaben/saved-view-actions";
+import {
+  linkTasksAction,
+  rescheduleAction,
+} from "../../../aufgaben/schedule-actions";
 import { addSubtaskAction } from "../../../aufgaben/subtask-actions";
 import {
   deleteTaskAction,
@@ -34,10 +38,12 @@ void [
   dayTasksAction,
   deleteTaskAction,
   fileAction,
+  linkTasksAction,
   moveDeadlineAction,
   moveToProjectAction,
   previewDeletionAction,
   quickAddAction,
+  rescheduleAction,
   restoreTaskAction,
   savedViewAction,
   saveValueAction,

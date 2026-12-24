@@ -9,4 +9,5 @@ export const PRESENTATION: Record<
   board: { name: "Kanban", icon: "columns" },
   table: { name: "Tabelle", icon: "table" },
   calendar: { name: "Kalender", icon: "calendarDays" },
+  gantt: { name: "Gantt", icon: "gantt" },
 };

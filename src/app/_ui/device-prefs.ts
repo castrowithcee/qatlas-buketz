@@ -17,6 +17,9 @@ export const SIDEBAR_CLOSED_COOKIES = {
 /** Whether the page tree beside a page is folded. */
 export const PAGE_TREE_CLOSED_COOKIE = "buketz-page-tree-closed";
 
+/** How much time a Gantt chart shows at once, see scaleOf. */
+export const GANTT_SCALE_COOKIE = "buketz-gantt-scale";
+
 /** Widths of the sidebar in pixels at the default text size; larger text widens it. */
 export const SIDEBAR_WIDTH = { min: 208, initial: 264, max: 480 } as const;
 

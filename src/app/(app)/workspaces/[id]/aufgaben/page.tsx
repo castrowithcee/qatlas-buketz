@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
+import { cookies } from "next/headers";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { buttonClass } from "@/app/_ui/button";
+import { GANTT_SCALE_COOKIE } from "@/app/_ui/device-prefs";
 import { MORE_PARAM, toSearchParams } from "@/app/_ui/display-options";
 import { EmptyState } from "@/app/_ui/empty-state";
 import { getTimeZone } from "@/lib/accounts/time-zone";
@@ -18,6 +20,12 @@ import { SavedViews } from "../projekte/[projectId]/aufgaben/saved-views";
 import { TaskList } from "../projekte/[projectId]/aufgaben/task-list";
 import { Board } from "../projekte/[projectId]/board/board";
 import { boardLanes } from "../projekte/[projectId]/board/lanes";
+import {
+  GANTT_FIELDS,
+  type GanttGroup,
+} from "../projekte/[projectId]/gantt/data";
+import { Gantt } from "../projekte/[projectId]/gantt/gantt";
+import { scaleOf } from "../projekte/[projectId]/gantt/scale";
 import { readShown } from "../projekte/[projectId]/kalender/address";
 import { Calendar } from "../projekte/[projectId]/kalender/calendar";
 import { loadCalendar, tasksOf } from "../projekte/[projectId]/kalender/data";
@@ -143,6 +151,28 @@ export default async function MyTasksPage({
           month={{ ...month, chosen: chosen!, undated: undated! }}
           canEdit={addTo.length > 0}
           addTo={addTo.map(({ id, name }) => ({ id, name }))}
+        />
+      </>
+    );
+  } else if (options.presentation === "gantt") {
+    const groups = await loadMyTaskGroups(
+      actor,
+      loaded,
+      options,
+      more,
+      false,
+      GANTT_FIELDS,
+    );
+    if (!groups) notFound();
+    content = (
+      <>
+        <SavedViews {...bar} />
+        <Gantt
+          {...shared}
+          place={await withPeople(actor, place, groups)}
+          groups={groups as GanttGroup[]}
+          timeZone={await getTimeZone(actor)}
+          scale={scaleOf((await cookies()).get(GANTT_SCALE_COOKIE)?.value)}
         />
       </>
     );
