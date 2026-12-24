@@ -973,18 +973,22 @@ html:has(dialog[data-open-as="whole"]) {
   .ProseMirror-focused.formula-cursor-drawn {
     caret-color: transparent;
   }
-  .formula-cursor {
-    display: none;
-    height: 1.25em;
-    margin-inline: -0.5px;
+  .ProseMirror-focused
+    :is(.formula-cursor-before, .formula-cursor-behind)::after {
+    content: "";
+    position: absolute;
+    inset-block: 0;
     border-inline-start: 1px solid var(--fg);
-    vertical-align: text-bottom;
     animation: formula-cursor 1.1s step-end infinite;
   }
-  .ProseMirror-focused .formula-cursor {
-    display: inline-block;
+  .formula-cursor-before::after {
+    inset-inline-start: -1.5px;
+  }
+  .formula-cursor-behind::after {
+    inset-inline-end: -1.5px;
   }
   .formula-chip {
+    position: relative;
     display: inline-block;
     max-width: 100%;
     margin-inline: 1px;

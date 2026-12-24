@@ -79,8 +79,19 @@ async function open(page: Page, formula: string) {
 }
 
 async function press(page: Page, key: string, times = 1) {
-  for (let count = 0; count < times; count++) await page.keyboard.press(key);
+  for (let count = 0; count < times; count++) {
+    await page.keyboard.press(key);
+    // The browser tells the editor about a moved cursor a moment later.
+    if (/^(Home|End|Arrow)/.test(key)) await nextFrame(page);
+  }
 }
+const nextFrame = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise<void>((done) => {
+        requestAnimationFrame(() => setTimeout(done));
+      }),
+  );
 
 /** With an event, because not every browser lets a test use the clipboard of the system. */
 const clip = (
@@ -157,10 +168,10 @@ test("moves the cursor around chips and deletes them as a whole", async ({
   }
   await press(page, "Home");
   await press(page, "ArrowRight", 2);
-  await expect(page.locator(".formula-cursor")).toBeVisible();
+  await expect(page.locator("[class*=formula-cursor-be]")).toBeVisible();
   await page.keyboard.type("+");
   await shows(page, "{Preis}{Bestand}+{Rabatt}");
-  await expect(page.locator(".formula-cursor")).toHaveCount(0);
+  await expect(page.locator("[class*=formula-cursor-be]")).toHaveCount(0);
   await press(page, "ArrowLeft");
   await press(page, "Backspace");
   await shows(page, "{Preis}+{Rabatt}");

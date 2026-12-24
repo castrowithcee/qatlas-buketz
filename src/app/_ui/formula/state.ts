@@ -112,11 +112,16 @@ function cursorPlace() {
   image.alt = "";
   return image;
 }
-/** They do not draw it there, so it is drawn here. */
-function drawnCursor() {
-  const cursor = document.createElement("span");
-  cursor.className = "formula-cursor";
-  return cursor;
+/**
+ * They do not draw it there, so the chip next to it does. An element of its own would take in what is
+ * typed in WebKit.
+ */
+function drawnCursor({ selection: { from, $from } }: EditorState) {
+  const isBehind = $from.nodeBefore !== null;
+  const chip = isBehind ? from - 1 : from;
+  return Decoration.node(chip, chip + 1, {
+    class: isBehind ? "formula-cursor-behind" : "formula-cursor-before",
+  });
 }
 const needsCursor = ({ selection: { empty, $from } }: EditorState) =>
   empty &&
@@ -304,14 +309,9 @@ export function formulaPlugin({
     props: {
       decorations(state) {
         const { decorations } = formulaState(state);
-        const { selection, doc } = state;
-        const cursor = Decoration.widget(selection.from, drawnCursor, {
-          side: 2,
-          key: "drawn",
-        });
-        return decorations.add(doc, [
+        return decorations.add(state.doc, [
           ...matchingBrackets(state),
-          ...(needsCursor(state) ? [cursor] : []),
+          ...(needsCursor(state) ? [drawnCursor(state)] : []),
         ]);
       },
       attributes(state): Record<string, string> {
