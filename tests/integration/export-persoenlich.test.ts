@@ -520,14 +520,15 @@ describe("somebody else", () => {
 
 describe("the account", () => {
   it("can still export the area when it may no longer have one", async () => {
+    const own = [page.top, page.below, page.friend, page.project];
     setRole("member", "guest");
     try {
       await start();
       await finished();
       const found = await unpacked((await download()).content);
-      expect(
-        JSON.parse(found.get("export.json")!.toString()).pages,
-      ).toHaveLength(4);
+      const { pages } = JSON.parse(found.get("export.json")!.toString());
+      const listed = (pages as { id: string }[]).map(({ id }) => id);
+      expect(listed).toEqual(expect.arrayContaining(own));
     } finally {
       setRole("member", "member");
     }
@@ -694,7 +695,8 @@ COMMIT;`);
     const response = await call("colleague", "GET", `${EXPORT}/content`);
     let size = 0;
     for await (const chunk of response.body!) size += chunk.length;
-    expect(size).toBe(Number(response.headers.get("content-length")));
+    const state = await ok<State>(call("colleague", "GET", EXPORT));
+    expect(size).toBe(state.size);
     expect(size).toBeGreaterThan(FILES * SIZE);
     await ok(call("colleague", "DELETE", EXPORT), 204);
   }, 240_000);

@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+import { buffer } from "node:stream/consumers";
 import { baseUrl } from "../integration/stack";
 import { expect, hydrated, reload, test } from "./fixtures";
 
@@ -31,7 +31,7 @@ test("exports the own area, and nobody invited finds it", async ({
 
   const started = page.waitForEvent("download");
   await download.click();
-  const archive = await readFile(await (await started).path());
+  const archive = await buffer(await (await started).createReadStream());
   expect(archive.subarray(0, 4).toString("latin1")).toBe("PK\x03\x04");
 
   // On a phone the way to it lies below the overview.
