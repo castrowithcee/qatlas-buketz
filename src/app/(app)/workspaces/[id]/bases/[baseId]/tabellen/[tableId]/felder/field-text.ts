@@ -1,4 +1,14 @@
-import type { BaseFieldLink, BaseFieldLookup } from "@/lib/bases";
+import { BASE_FIELD_TYPE_LABELS } from "@/app/_ui/field-type-labels";
+import type { BaseField, BaseFieldLink, BaseFieldLookup } from "@/lib/bases";
+
+const FORMATS = { percent: "Prozent", currency: "Betrag" };
+
+/** A number is called by its format. */
+export function typeText({ type, format }: Pick<BaseField, "type" | "format">) {
+  return format && format.kind !== "plain"
+    ? FORMATS[format.kind]
+    : BASE_FIELD_TYPE_LABELS[type];
+}
 
 const LINKED = {
   task: "Aufgaben",

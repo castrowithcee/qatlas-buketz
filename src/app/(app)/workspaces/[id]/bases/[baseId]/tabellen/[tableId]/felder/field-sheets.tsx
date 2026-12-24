@@ -23,6 +23,7 @@ import {
   createBaseFieldAction,
   createBaseOptionAction,
 } from "../../../../field-actions";
+import { typeText } from "./field-text";
 import type { People, Place, ShownField } from "./types";
 
 const CREATABLE = BASE_FIELD_TYPES.filter(
@@ -244,9 +245,7 @@ export function EditFieldSheet({
           required
           maxLength={ENTRY_NAME_MAX_LENGTH}
         />
-        <p className="text-muted">
-          Typ: {opened.detail ?? BASE_FIELD_TYPE_LABELS[opened.type]}
-        </p>
+        <p className="text-muted">Typ: {opened.detail ?? typeText(opened)}</p>
         <TextArea
           label="Beschreibung"
           name="description"

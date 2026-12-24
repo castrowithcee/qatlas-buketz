@@ -10,7 +10,7 @@ import {
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { FieldList } from "./field-list";
 import { changedEntries } from "./field-sheets";
-import { linkText, lookupText } from "./field-text";
+import { linkText, lookupText, typeText } from "./field-text";
 import type { ShownField } from "./types";
 
 const actions = vi.hoisted(() => ({
@@ -160,6 +160,18 @@ describe("the fields of a table", () => {
       ["required", "true"],
       ["setDefault", "true"],
     ]);
+  });
+
+  it("calls a number by its format", () => {
+    const number = { type: "number" } as const;
+    expect(
+      [
+        { kind: "plain" } as const,
+        { kind: "percent" } as const,
+        { kind: "currency", currency: "EUR" } as const,
+      ].map((format) => typeText({ ...number, format })),
+    ).toEqual(["Zahl", "Prozent", "Betrag"]);
+    expect(typeText({ type: "url", format: null })).toBe("Link");
   });
 
   it("says in words where a field leads, without naming what is hidden", () => {

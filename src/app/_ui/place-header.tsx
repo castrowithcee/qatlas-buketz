@@ -65,7 +65,7 @@ export function PlaceHeader({
   back: { href: string; label: string };
   crumb?: { href: string; label: string };
   canAddPages: boolean;
-  /** The main action where the tasks are. */
+  /** The main action where the tasks are, or of what a base shows. */
   action?: ReactNode;
 }) {
   const router = useRouter();
@@ -165,8 +165,9 @@ export function PlaceHeader({
           </>
         }
         action={
-          view === "pages"
-            ? kind !== "base" &&
+          view === "tasks" || kind === "base"
+            ? action
+            : view === "pages" &&
               canAddPages && (
                 <Link
                   href={newPagePath(workspaceId, { kind, id: place.id })}
@@ -177,7 +178,6 @@ export function PlaceHeader({
                   <span className="max-md:sr-only">Seite</span>
                 </Link>
               )
-            : view === "tasks" && action
         }
       />
       {notice?.path === pathname && (

@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { Button } from "@/app/_ui/button";
 import { controlClass, Select } from "@/app/_ui/choice";
 import { DragArea, DragHandle } from "@/app/_ui/drag";
 import { BASE_FIELD_TYPE_LABELS } from "@/app/_ui/field-type-labels";
@@ -14,7 +13,9 @@ import { useScript } from "@/app/_ui/sidebar-actions";
 import { ENTRY_NAME_MAX_LENGTH } from "@/lib/catalogs/rules";
 import type { BaseFieldType } from "@/lib/fields/value";
 import { changeBaseFieldAction } from "../../../../field-actions";
+import { useOfferMainAction } from "../../../main-action";
 import { CreateFieldSheet, EditFieldSheet } from "./field-sheets";
+import { typeText } from "./field-text";
 import type { People, ShownField } from "./types";
 
 const TYPE_ICONS: Record<BaseFieldType, IconName> = {
@@ -63,6 +64,7 @@ export function FieldList({
     text: string;
   } | null>(null);
   const place = { workspaceId, baseId, tableId };
+  useOfferMainAction(canManage ? "Feld" : null, () => setCreating(true));
 
   const needle = search.trim().toLocaleLowerCase("de");
   const found = fields.filter(
@@ -127,11 +129,6 @@ export function FieldList({
         <span role="status" className="text-muted text-sm">
           {found.length === 1 ? "1 Feld" : `${found.length} Felder`}
         </span>
-        {canManage && script && (
-          <Button look="primary" icon="plus" onClick={() => setCreating(true)}>
-            Feld
-          </Button>
-        )}
       </div>
       {notice && <Notice tone={notice.tone}>{notice.text}</Notice>}
       <DragArea
@@ -177,7 +174,7 @@ export function FieldList({
                     </span>
                   )}
                   <span className="text-muted wrap-anywhere">
-                    {field.detail ?? BASE_FIELD_TYPE_LABELS[field.type]}
+                    {field.detail ?? typeText(field)}
                   </span>
                   {field.description !== "" && (
                     <span className="wrap-anywhere whitespace-pre-wrap">

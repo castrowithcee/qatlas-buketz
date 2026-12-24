@@ -1,0 +1,303 @@
+"use client";
+
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import { flushSync } from "react-dom";
+import { Button } from "@/app/_ui/button";
+import { readFieldValue } from "@/app/_ui/field-value";
+import { Notice } from "@/app/_ui/form";
+import { Icon } from "@/app/_ui/icons";
+import { OwnTexts } from "@/app/_ui/own-text";
+import { propertyButton, propertyName, propertyRow } from "@/app/_ui/property";
+import { SaveLook } from "@/app/_ui/save-state";
+import { discardUnsent, useSaved, useUnsent } from "@/app/_ui/use-save";
+import type { BaseEntry } from "@/lib/bases";
+import { CellEditor, cellId, type OpenCell } from "./cell-editor";
+import {
+  entryName,
+  isEditable,
+  sameTexts,
+  textsOf,
+  valueTexts,
+  type Texts,
+} from "./entry-text";
+import { addressOf, EntryValue } from "./entry-value";
+import { inputName, inputsKey, NEW, readInputName, useSource } from "./source";
+import type { EntryField } from "./types";
+
+const OpenContext = createContext<((cell: OpenCell) => void) | null>(null);
+
+/**
+ * Around the values that open their input: holds the one that is open, and says what was entered
+ * and is not saved. Both outlive the rows, which come and go when the page is refreshed.
+ */
+export function ValueHost({
+  entryId,
+  isQuiet = false,
+  focus,
+  children,
+}: {
+  /** Only what was entered for this entry. */
+  entryId?: string;
+  /** Something above says it already. */
+  isQuiet?: boolean;
+  /** Puts the focus on the value with this id, by default the element that has it. */
+  focus?: (id: string) => void;
+  children: ReactNode;
+}) {
+  const { place, canEdit } = useSource();
+  const host = useRef<HTMLDivElement>(null);
+  const [cell, setCell] = useState<OpenCell | null>(null);
+  const [last, setLast] = useState<OpenCell | null>(null);
+  const open = useCallback((next: OpenCell) => {
+    // At once, because phones open the keyboard only while the tap is handled.
+    flushSync(() => {
+      setCell(next);
+      setLast(next);
+    });
+  }, []);
+  const find = (id: string) =>
+    host.current?.querySelector<HTMLElement>(`[data-cell="${id}"]`);
+  const unsent = useUnsent(inputsKey(place))
+    .map(({ name }) => name)
+    .filter((name) => {
+      const input = readInputName(name);
+      if (cell && canEdit && name === inputName(cell.entry.id, cell.field.id)) {
+        return false;
+      }
+      // The form of a new entry shows its own.
+      if (input.entryId === NEW && canEdit) return false;
+      return entryId === undefined || input.entryId === entryId;
+    });
+  return (
+    <OpenContext value={open}>
+      <div ref={host} className="contents">
+        {!isQuiet && unsent.length > 0 && (
+          <div className="sticky top-0 z-10 flex max-h-[40dvh] flex-col gap-2 overflow-y-auto">
+            {unsent.map((name) => (
+              <UnsavedInput key={name} name={name} />
+            ))}
+          </div>
+        )}
+        {last && <Confirmation key={`last ${cellId(last)}`} cell={last} />}
+        {children}
+        {cell && canEdit && (
+          <CellEditor
+            key={cellId(cell)}
+            cell={cell}
+            anchor={() => find(cellId(cell))}
+            onClose={(done) => {
+              const id = cellId(cell);
+              setCell((now) => (now && cellId(now) === id ? null : now));
+              if (done) (focus ?? ((id) => find(id)?.focus()))(id);
+            }}
+          />
+        )}
+      </div>
+    </OpenContext>
+  );
+}
+
+/** Tells a screen reader that the value it left was saved. */
+function Confirmation({ cell: { entry, field } }: { cell: OpenCell }) {
+  const { place } = useSource();
+  const { state } = useSaved<Texts>({
+    key: inputsKey(place) + inputName(entry.id, field.id),
+    value: {},
+    version: 0,
+    pinned: true,
+  });
+  return (
+    <p role="status" className="sr-only">
+      {state === "confirmed" &&
+        `„${field.name}“ von „${entry.name}“: Vom Server bestätigt.`}
+    </p>
+  );
+}
+
+/** What was entered and is not saved: with the way back to it, or to copy where that has ended. */
+function UnsavedInput({ name }: { name: string }) {
+  const { place, fields, entries, people, canEdit } = useSource();
+  const open = useContext(OpenContext)!;
+  const { entryId, fieldId } = readInputName(name);
+  const key = inputsKey(place) + name;
+  const saved = useSaved<Texts>({ key, value: {}, version: 0, pinned: true });
+  if (!saved.unsent || saved.sending) return null;
+  const entry = entries.find(({ id }) => id === entryId);
+  const title =
+    entryId === NEW
+      ? "Neuer Eintrag"
+      : entry
+        ? entryName(entry, fields, people)
+        : "Eintrag";
+  const field = fields.find(({ id }) => id === fieldId);
+  const box =
+    "border-control bg-bg rounded-box flex flex-col items-start gap-2 border p-2";
+  if (canEdit && field && isEditable(field)) {
+    return (
+      <div className={box}>
+        <Notice tone={saved.state === "failed" ? "error" : "info"}>
+          {`„${field.name}“ von „${title}“: ${saved.message ?? "Deine Eingabe ist noch nicht gespeichert."}`}
+        </Notice>
+        <Button
+          onClick={() =>
+            open({
+              entry: { id: entryId, name: title, version: entry?.version ?? 0 },
+              field,
+              texts: saved.base[fieldId] ?? [],
+            })
+          }
+        >
+          Eingabe öffnen
+        </Button>
+      </div>
+    );
+  }
+  const texts = Object.entries(saved.value).flatMap(([id, entered]) => {
+    const of = fields.find((one) => one.id === id);
+    const text = of
+      ? valueTexts(of, readFieldValue(of.type, entered), people).join(", ")
+      : entered.join(", ");
+    return text ? [{ label: of?.name ?? "Angabe", text }] : [];
+  });
+  return (
+    <div className={`${box} items-stretch!`}>
+      <Notice tone="error">
+        {`„${title}“ kannst du hier nicht mehr ändern. Deine Eingabe ist nicht gespeichert. Kopiere sie, wenn du sie noch brauchst.`}
+      </Notice>
+      <OwnTexts texts={texts} />
+      <Button className="self-start" onClick={() => discardUnsent(key)}>
+        Eingabe verwerfen
+      </Button>
+    </div>
+  );
+}
+
+type Shown = {
+  entry: BaseEntry;
+  field: EntryField;
+  /** With the name of the field beside it, instead of in a table. */
+  labelled?: boolean;
+};
+
+/** The value of a field, which opens its input for who may change it. */
+export function ValueCell(shown: Shown) {
+  const { canEdit, people } = useSource();
+  const { entry, field, labelled } = shown;
+  if (canEdit && isEditable(field)) return <EditedValue {...shown} />;
+  const value = (
+    <EntryValue field={field} entry={entry} people={people} short={!labelled} />
+  );
+  return labelled ? (
+    <div className={`${propertyRow} grid`}>
+      <span className={propertyName}>{field.name}</span>
+      <div className="min-w-0 wrap-anywhere whitespace-pre-wrap">{value}</div>
+    </div>
+  ) : (
+    <div
+      data-cell={`${entry.id}:${field.id}`}
+      className="min-h-target flex max-w-64 min-w-20 items-center wrap-anywhere"
+    >
+      <div className="line-clamp-2">{value}</div>
+    </div>
+  );
+}
+
+function EditedValue({ entry, field, labelled = false }: Shown) {
+  const { place, fields, people } = useSource();
+  const open = useContext(OpenContext)!;
+  const rendered = textsOf(entry.values[field.id]);
+  const saved = useSaved<Texts>({
+    key: inputsKey(place) + inputName(entry.id, field.id),
+    value: { [field.id]: rendered },
+    version: entry.version,
+  });
+  const texts = saved.value[field.id] ?? [];
+  const value = sameTexts(texts, rendered)
+    ? entry.values[field.id]
+    : readFieldValue(field.type, texts);
+  const content = (
+    <EntryValue
+      field={field}
+      entry={entry}
+      value={value}
+      people={people}
+      short={!labelled}
+    />
+  );
+  const mark = saved.state && <SaveLook state={saved.state} compact="always" />;
+  const button = {
+    type: "button",
+    "data-cell": `${entry.id}:${field.id}`,
+    title: `${field.name} ändern`,
+    "aria-haspopup": "dialog",
+    onClick: () =>
+      open({
+        entry: {
+          id: entry.id,
+          name: entryName(entry, fields, people),
+          version: entry.version,
+        },
+        field,
+        texts: saved.confirmed[field.id] ?? [],
+      }),
+  } as const;
+  // A link cannot stand within a button.
+  if (addressOf(field.type, value)) {
+    return (
+      <div
+        className={
+          labelled
+            ? `${propertyRow} grid`
+            : "flex max-w-64 min-w-20 items-center gap-1"
+        }
+      >
+        {labelled && <span className={propertyName}>{field.name}</span>}
+        <div className="flex min-w-0 flex-1 items-center gap-1">
+          <span
+            className={`min-w-0 flex-1 wrap-anywhere ${labelled ? "" : "line-clamp-2"}`}
+          >
+            {content}
+          </span>
+          {mark}
+          <button
+            {...button}
+            aria-label={button.title}
+            className="hover:bg-hover rounded-control min-h-target min-w-target inline-flex shrink-0 items-center justify-center"
+          >
+            <Icon name="edit" />
+          </button>
+        </div>
+      </div>
+    );
+  }
+  return labelled ? (
+    <button
+      {...button}
+      className={`${propertyRow} ${propertyButton} grid w-full`}
+    >
+      {/* The space keeps the two apart in the name of the button. */}
+      <span className={propertyName}>{field.name} </span>
+      <span className="flex min-w-0 items-start gap-1">
+        <span className="min-w-0 flex-1 wrap-anywhere whitespace-pre-wrap">
+          {content}
+        </span>
+        {mark}
+      </span>
+    </button>
+  ) : (
+    <button
+      {...button}
+      className="hover:bg-active rounded-control min-h-target -mx-1 flex w-full max-w-64 min-w-20 items-center gap-1 px-1 text-left wrap-anywhere focus-visible:-outline-offset-2"
+    >
+      <span className="line-clamp-2 flex-1">{content}</span>
+      {mark}
+    </button>
+  );
+}

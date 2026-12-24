@@ -1,10 +1,10 @@
-import type { FieldType, FieldValue } from "@/lib/fields/value";
+import type { BaseFieldType, FieldType, FieldValue } from "@/lib/fields/value";
 
 /**
  * What the texts sent by a FieldInput stand for. Null: empty. The result is not checked, that is
  * up to the domain operation.
  */
-export function readFieldValue(type: FieldType, texts: string[]): unknown {
+export function readFieldValue(type: BaseFieldType, texts: string[]): unknown {
   const all = texts
     .map((text) => text.replace(/\r\n?/g, "\n"))
     .filter((text) => text !== "");

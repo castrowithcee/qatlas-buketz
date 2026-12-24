@@ -9,6 +9,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { BaseHeader } from "./[baseId]/base-header";
+import { useOfferMainAction } from "./[baseId]/main-action";
 import { TableBar } from "./[baseId]/table-bar";
 import { TableSwitcher } from "./[baseId]/table-switcher";
 
@@ -66,6 +67,28 @@ describe("the pages of a base", () => {
       "Personen",
       "Link kopieren",
     ]);
+  });
+
+  it("shows in its head what the page below creates, as long as it does", () => {
+    const run = vi.fn();
+    function Below({ label }: { label: string | null }) {
+      useOfferMainAction(label, run);
+      return null;
+    }
+    const page = (label: string | null) => (
+      <>
+        <BaseHeader workspaceId="w" base={base} canManage={false} />
+        <Below label={label} />
+      </>
+    );
+    const { rerender } = render(page("Eintrag"));
+    fireEvent.click(screen.getByRole("button", { name: "Eintrag" }));
+    expect(run).toHaveBeenCalledOnce();
+    rerender(page("Feld"));
+    expect(screen.getByTitle("Feld anlegen")).toBeTruthy();
+    expect(screen.queryByTitle("Eintrag anlegen")).toBeNull();
+    rerender(page(null));
+    expect(screen.queryByTitle("Feld anlegen")).toBeNull();
   });
 
   it("offers who manages alone to create a table", () => {

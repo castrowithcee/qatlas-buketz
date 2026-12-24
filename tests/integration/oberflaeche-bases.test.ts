@@ -145,6 +145,8 @@ INSERT INTO app.base (id, workspace_id, name) VALUES ('${main}', '${ws.own}', '$
 INSERT INTO app.base_table (id, workspace_id, base_id, name, position) VALUES
   ('${first}', '${ws.own}', '${main}', '${firstName}', 1),
   ('${second}', '${ws.own}', '${main}', 'Räume', 2);
+INSERT INTO app.base_field (workspace_id, base_id, table_id, name, type, position)
+  SELECT workspace_id, base_id, id, 'Name', 'text', 1 FROM app.base_table WHERE base_id = '${main}';
 INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id) VALUES
   ('${main}', '${ws.own}', 'base', '${ids.manager}', ${role("project_manager")}),
   ('${main}', '${ws.own}', 'base', '${ids.reader}', ${role("project_viewer")});`,
@@ -375,9 +377,7 @@ describe("the fields of a table", () => {
 INSERT INTO app.base_table (id, workspace_id, base_id, name, position)
   VALUES ('${otherTable}', '${ws.own}', '${otherBase}', 'Fremde', 1);
 INSERT INTO app.base_field (id, workspace_id, base_id, table_id, name, type, position)
-  VALUES ('${otherField}', '${ws.own}', '${otherBase}', '${otherTable}', 'Geheimfeld', 'text', 1);
-INSERT INTO app.base_field (id, workspace_id, base_id, table_id, name, type, position)
-  VALUES ('${randomUUID()}', '${ws.own}', '${main}', '${first}', 'Name', 'text', 1);`,
+  VALUES ('${otherField}', '${ws.own}', '${otherBase}', '${otherTable}', 'Geheimfeld', 'text', 1);`,
     );
     expect(out).not.toContain("ERROR");
   });
