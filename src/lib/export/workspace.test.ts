@@ -258,19 +258,44 @@ const boardOf = (n: number, place: object) => {
     ...{ updatedBy: person, updatedByAgent: true },
   };
 };
+const boardName = "S45";
+const boardText = JSON.stringify({
+  type: "excalidraw",
+  version: 2,
+  elements: [],
+  appState: {},
+  files: {},
+});
 vi.mock("@/lib/boards", () => ({
   listBoardsForExport: async () =>
-    page(boardOf(45, { projectId: id(3) }), boardOf(46, { projectId: id(4) })),
+    page(
+      { board: boardOf(45, { projectId: id(3) }), seesHistory: true },
+      { board: boardOf(46, { projectId: id(4) }), seesHistory: false },
+    ),
+  listBoardVersionsForExport: async (_actor: unknown, boardIds: string[]) => {
+    expect(boardIds).toEqual([id(45)]);
+    return page(
+      ...[1, 2].map((number) => ({
+        owner: id(45),
+        entry: {
+          ...{ number, boardName: "Skizze", reason: "automatic", name: null },
+          ...{ revision: number, actors: [], createdAt: at },
+        },
+      })),
+    );
+  },
+  readBoardVersionForExport: async (
+    _actor: unknown,
+    _boardId: string,
+    number: number,
+  ) =>
+    number === 1
+      ? { content: null, contentUnreadable: true }
+      : { content: boardText, contentUnreadable: false },
   readBoardForExport: async (_actor: unknown, boardId: string) =>
     boardId === id(45)
       ? {
-          content: JSON.stringify({
-            type: "excalidraw",
-            version: 2,
-            elements: [],
-            appState: {},
-            files: {},
-          }),
+          content: boardText,
           contentUnreadable: false,
         }
       : { content: null, contentUnreadable: true },
@@ -522,8 +547,12 @@ describe("the export of a workspace", () => {
         content: { type: "excalidraw", elements: [] },
         contentUnreadable: false,
         symbol: null,
+        versions: [
+          { number: 1, content: null, contentUnreadable: true },
+          { number: 2, content: { elements: [] }, contentUnreadable: false },
+        ],
       },
-      { id: id(46), content: null, contentUnreadable: true },
+      { id: id(46), content: null, contentUnreadable: true, versions: null },
     ]);
   });
 
@@ -654,6 +683,7 @@ describe("the archive of a workspace", () => {
     const name = "-Plan- neu.PDF";
     expect([...found.keys()]).toEqual([
       "export.json",
+      `boards/${id(45)}/${boardName}.excalidraw`,
       `files/${id(50)}/${name}`,
       `files/${id(51)}/${name}`,
       `files/${id(52)}/${name}`,
@@ -662,7 +692,15 @@ describe("the archive of a workspace", () => {
     const asOf = (json: string) => ({ ...JSON.parse(json), asOf: null });
     expect(asOf(found.get("export.json")!)).toEqual(asOf(text));
     expect(found.get(`files/${id(51)}/${name}`)).toBe("abcdef");
-    expect(found.get("missing.json")).toBe('{"files":[]}');
+    expect(found.get("missing.json")).toBe(
+      JSON.stringify({
+        files: [],
+        boards: [{ id: id(46), reason: "unreadable" }],
+      }),
+    );
+    expect(found.get(`boards/${id(45)}/${boardName}.excalidraw`)).toBe(
+      boardText,
+    );
     // The version that the document names, whatever is the current one by now.
     expect(openFileVersion.mock.calls).toEqual(
       [50, 51, 52].map((n) => [ACTOR, id(n), 2]),
@@ -684,6 +722,7 @@ describe("the archive of a workspace", () => {
     const found = await unpacked(Buffer.concat(await Array.fromAsync(chunks)));
     expect([...found.keys()]).toEqual([
       "export.json",
+      expect.stringMatching(/^boards\//),
       `files/${id(52)}/a.txt`,
       "missing.json",
     ]);
@@ -693,6 +732,7 @@ describe("the archive of a workspace", () => {
         { id: id(51), version: 2, reason: "unavailable" },
         { id: id(52), version: 2, reason: "incomplete" },
       ],
+      boards: [{ id: id(46), reason: "unreadable" }],
     });
   });
 

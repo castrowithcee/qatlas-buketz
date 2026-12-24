@@ -307,11 +307,25 @@ describe("the archive", () => {
       ),
     );
     expect(listed(document.boards)).toEqual([board.own, board.project].sort());
+    expect(listed(document.boards)).toEqual(
+      idsOf(
+        `SELECT b.id FROM app.board b WHERE b.deleted_at IS NULL AND ${inArea("b.place_id")}`,
+      ),
+    );
     expect(document.boards.find(({ id }) => id === board.own)).toMatchObject({
       personalId: place.area,
       projectId: null,
       content: { type: "excalidraw", elements: [] },
+      versions: expect.any(Array),
     });
+    for (const [id, name] of [
+      [board.own, "Skizze"],
+      [board.project, "Beetplan"],
+    ]) {
+      expect(JSON.parse(text(`boards/${id}/${name}.excalidraw`))).toEqual(
+        document.boards.find((it) => it.id === id)!.content,
+      );
+    }
     expect(document.personalArea).toMatchObject({ id: place.area });
     expect(document.pages.find(({ id }) => id === page.below)).toMatchObject({
       personalId: place.area,
@@ -323,7 +337,7 @@ describe("the archive", () => {
       task.own,
     );
 
-    expect(JSON.parse(text("missing.json"))).toEqual({ files: [] });
+    expect(JSON.parse(text("missing.json"))).toEqual({ files: [], boards: [] });
     for (const [id, name] of [
       [file.own, "eigene.txt"],
       [file.project, "plan.txt"],
