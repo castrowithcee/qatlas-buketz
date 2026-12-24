@@ -367,6 +367,8 @@ BEGIN
   IF app.acting_account() IS NOT NULL THEN
     RAISE EXCEPTION 'only the worker records this' USING ERRCODE = 'insufficient_privilege';
   END IF;
+  -- From the outside in, see app.lock_places.
+  PERFORM app.lock_places(ARRAY(SELECT b.place_id FROM app.board b WHERE b.id = of_board));
   -- Locked before the head of the sequence, so that it does not move in between.
   SELECT b.workspace_id, b.place_id, b.version INTO found_board
     FROM app.board b WHERE b.id = of_board AND b.deleted_at IS NULL FOR SHARE;
