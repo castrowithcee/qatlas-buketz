@@ -1,4 +1,4 @@
-import { expect, hydrated, test } from "./fixtures";
+import { expect, hydrated, openBeside, test } from "./fixtures";
 
 test("creates an own project, adds a task, invites and previews sharing it", async ({
   page,
@@ -32,54 +32,53 @@ test("creates an own project, adds a task, invites and previews sharing it", asy
 
   // Without a task of its own the page offers no list.
   member.addTask("Teamaufgabe", { own: true });
-  // WebKit may still be finishing the navigation to the new project, which ends another one.
-  await expect(async () => {
-    await page.goto(`/workspaces/${workspace}/aufgaben`);
-  }).toPass();
-  const create = page.getByRole("button", { name: "Aufgabe", exact: true });
+  const tasks = await openBeside(page, `/workspaces/${workspace}/aufgaben`);
+  const create = tasks.getByRole("button", { name: "Aufgabe", exact: true });
   await hydrated(create);
   await create.click();
-  const task = page.getByRole("dialog", { name: "Neue Aufgabe" });
+  const task = tasks.getByRole("dialog", { name: "Neue Aufgabe" });
   await task.getByRole("button", { name: "Projekt wählen" }).click();
-  await page
+  await tasks
     .getByRole("menuitemradio", { name: "Gartenhaus (persönlich)" })
-    .or(page.getByRole("menuitem", { name: "Gartenhaus (persönlich)" }))
+    .or(tasks.getByRole("menuitem", { name: "Gartenhaus (persönlich)" }))
     .click();
   const title = task.locator("input[name=title]");
   await title.fill("Dielen ölen");
   await title.press("Enter");
-  await page.keyboard.press("Escape");
-  await expect(page.getByRole("link", { name: "Dielen ölen" })).toBeVisible();
+  await tasks.keyboard.press("Escape");
+  await expect(tasks.getByRole("link", { name: "Dielen ölen" })).toBeVisible();
 
-  await page.goto(`${project}/einstellungen/personen`);
-  const who = page.getByLabel("Person hinzufügen", { exact: true });
+  const people = await openBeside(page, `${project}/einstellungen/personen`);
+  const who = people.getByLabel("Person hinzufügen", { exact: true });
   await hydrated(who);
   await who.fill(colleague.email);
   await who.press("Enter");
-  await page.getByRole("button", { name: "Zugriff bestätigen" }).press("Enter");
-  await expect(page.getByText("Person hinzugefügt.")).toBeVisible();
+  await people
+    .getByRole("button", { name: "Zugriff bestätigen" })
+    .press("Enter");
+  await expect(people.getByText("Person hinzugefügt.")).toBeVisible();
 
-  await page.goto(project);
-  await page.getByRole("link", { name: "Dielen ölen" }).click();
-  const more = page.getByRole("heading", { name: "Weitere Projekte" });
+  const list = await openBeside(page, project);
+  await list.getByRole("link", { name: "Dielen ölen" }).click();
+  const more = list.getByRole("heading", { name: "Weitere Projekte" });
   await hydrated(more);
   await more.click();
-  await page
+  await list
     .getByLabel("Weiteres Projekt")
     .selectOption({ label: member.project.name });
-  await page.getByRole("button", { name: "Vorschau" }).click();
-  await expect(page.getByRole("region", { name: "Vorschau" })).toBeVisible();
+  await list.getByRole("button", { name: "Vorschau" }).click();
+  await expect(list.getByRole("region", { name: "Vorschau" })).toBeVisible();
 
-  await page.setViewportSize({ width: 375, height: 812 });
-  await page.goto(area);
+  const small = await openBeside(page, area);
+  await small.setViewportSize({ width: 375, height: 812 });
   await expect(
-    page.getByRole("table", { name: "Eigene Projekte" }),
+    small.getByRole("table", { name: "Eigene Projekte" }),
   ).toContainText("Gartenhaus");
   await expect(
-    page.getByRole("button", { name: "Projekt", exact: true }),
+    small.getByRole("button", { name: "Projekt", exact: true }),
   ).toBeVisible();
   expect(
-    await page.evaluate(
+    await small.evaluate(
       () => document.documentElement.scrollWidth - window.innerWidth,
     ),
   ).toBeLessThanOrEqual(0);
