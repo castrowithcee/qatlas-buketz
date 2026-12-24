@@ -10,6 +10,7 @@ import { Keyboard } from "./keyboard";
 import { pageLimits, type Refusal } from "./limits";
 import { nodeViews } from "./node-views";
 import { formatExtensions } from "./schema";
+import type { FileStates } from "./files/states";
 import type { PageTitles } from "./titles";
 import { findUnknownTypes, keyOfTypes } from "./unknown-types";
 
@@ -47,6 +48,7 @@ export function createPageEditor({
   label = "Inhalt der Seite",
   hint = "Schreibe hier oder tippe / für Bausteine",
   titles,
+  fileStates,
   extensions = [],
   onRefused,
   onUnknown,
@@ -60,6 +62,7 @@ export function createPageEditor({
   /** Shown as long as it is empty. */
   hint?: string;
   titles: PageTitles;
+  fileStates?: FileStates;
   extensions?: Extensions;
   /** A change would break a limit of the format and is not made. */
   onRefused: (code: Refusal) => void;
@@ -80,7 +83,7 @@ export function createPageEditor({
     extensions: [
       ...formatExtensions(unknown, schema),
       Collaboration.configure({ fragment }),
-      nodeViews(titles),
+      nodeViews(titles, fileStates),
       BlockIds,
       pageLimits(onRefused, schema),
       Keyboard,

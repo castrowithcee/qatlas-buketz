@@ -89,6 +89,12 @@ export const FILE_CORE_FIELDS = [
 
 export const fileListQuerySchema = listQuery(FILE_FIELDS, FILE_CORE_FIELDS);
 export const fileCursorSchema = z.object({ name: z.string(), id: z.uuid() });
+export const fileSearchQuerySchema = fileListQuerySchema.extend({
+  name: z.string().min(1).max(FILE_NAME_MAX_LENGTH).meta({
+    description:
+      "Part of the file name, whatever the case. %, _ and backslash stand for themselves.",
+  }),
+});
 
 const nameParam = z.string().meta({
   description: `Name of the file with its extension, percent-encoded UTF-8. 1 to ${FILE_NAME_MAX_LENGTH} characters after trimming, without slash, backslash and control characters.`,
@@ -158,6 +164,15 @@ export const attachmentCreationSchema = z.strictObject({
 const FILES = "/api/v1/projects/{projectId}/files";
 const TEAMSPACE_FILES = "/api/v1/teamspaces/{teamspaceId}/files";
 const FILE = "/api/v1/files/{fileId}";
+const filePageSchema = z.object({
+  data: z.array(fileSchema.partial()),
+  nextCursor: z.string().nullable().meta({
+    description: "Cursor of the next page, null on the last page.",
+  }),
+});
+const SEARCH =
+  "Only the files whose name contains name, otherwise like the list: sorted by the start of the name, paged with limit and cursor.";
+
 const upload =
   "The body is the content itself, neither a form nor encoded; its Content-Type is ignored. Beyond the size limit of the instance (100 MiB unless configured otherwise) the answer is 413 and nothing is kept. A repetition with the same Idempotency-Key has to send the content again and gets the first answer. The file is scanned for malware first: until then only the account that uploaded it sees it, with the scanStatus pending, and everybody else the version before or nothing. The changes of the workspace name the file once it is released, and to that account alone when it is blocked.";
 
@@ -175,14 +190,17 @@ export const dateienEndpoints: Endpoint[] = [
       "For every member of the project, without their content, sorted by the start of the name, paged with limit and cursor.",
     params: projectParamsSchema,
     query: fileListQuerySchema,
-    responses: {
-      200: z.object({
-        data: z.array(fileSchema.partial()),
-        nextCursor: z.string().nullable().meta({
-          description: "Cursor of the next page, null on the last page.",
-        }),
-      }),
-    },
+    responses: { 200: filePageSchema },
+  },
+  {
+    method: "GET",
+    path: `${FILES}/search`,
+    summary: "Search the files of a project by name",
+    description: `For every member of the project. ${SEARCH}`,
+    params: projectParamsSchema,
+    query: fileSearchQuerySchema,
+    limit: "search",
+    responses: { 200: filePageSchema },
   },
   {
     method: "POST",
@@ -203,14 +221,17 @@ export const dateienEndpoints: Endpoint[] = [
       "For everybody who may see the teamspace, without their content, sorted by the start of the name, paged with limit and cursor.",
     params: teamspaceParamsSchema,
     query: fileListQuerySchema,
-    responses: {
-      200: z.object({
-        data: z.array(fileSchema.partial()),
-        nextCursor: z.string().nullable().meta({
-          description: "Cursor of the next page, null on the last page.",
-        }),
-      }),
-    },
+    responses: { 200: filePageSchema },
+  },
+  {
+    method: "GET",
+    path: `${TEAMSPACE_FILES}/search`,
+    summary: "Search the files of a teamspace by name",
+    description: `For everybody who may see the teamspace. ${SEARCH}`,
+    params: teamspaceParamsSchema,
+    query: fileSearchQuerySchema,
+    limit: "search",
+    responses: { 200: filePageSchema },
   },
   {
     method: "POST",

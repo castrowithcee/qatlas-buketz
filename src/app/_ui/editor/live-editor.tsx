@@ -18,6 +18,7 @@ import type { PageDisplay } from "../editable-page";
 import { Notice } from "../form";
 import { SaveLook, type SaveState } from "../save-state";
 import { EditorArea, type AreaWords } from "./editor-area";
+import type { FilesConfig } from "./files/plugin";
 import { countBlocks, type Refusal } from "./limits";
 import {
   openPageSession,
@@ -89,6 +90,7 @@ export function LiveEditor({
   schema,
   words,
   limit,
+  files,
   loadTitles,
   findTargets,
   isPaused = false,
@@ -104,6 +106,7 @@ export function LiveEditor({
   /** Stays the same one, like the next. */
   words: LiveWords;
   limit?: (onRefused: (code: Refusal) => void) => Extension;
+  files?: FilesConfig;
   loadTitles: LoadTitles;
   findTargets?: FindTargets;
   /** Nothing can be written for now. Afterwards it is tried again by itself. */
@@ -243,6 +246,7 @@ export function LiveEditor({
           schema={schema}
           words={words}
           limit={limit}
+          files={files}
           // Without a connection writing goes on, but not once it is known that it cannot be stored.
           isWritable={end === null && !isPaused}
           loadTitles={loadTitles}

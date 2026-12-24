@@ -8,6 +8,7 @@ import type { EditorView } from "@tiptap/pm/view";
 import { duplicateBlock, leaveBlock, moveBlock } from "./block-commands";
 import { applyChange, UndoSteps, type Change } from "./change";
 import { clipboardPlugin } from "./clipboard";
+import { filesPlugin, type FilesConfig } from "./files/plugin";
 import { enterSection, foldsPlugin, toggleSectionAtTitle } from "./folds";
 import { enterMarkdown, markdownRules } from "./markdown-rules";
 import { alignText, canHaveMarks, toggleMark } from "./marks";
@@ -66,7 +67,10 @@ const cellInput = () =>
   });
 
 export const pageTools = (
-  options: Parameters<typeof clipboardPlugin>[0],
+  options: Parameters<typeof clipboardPlugin>[0] & {
+    /** Where files can be attached. */
+    files?: FilesConfig;
+  },
 ): Extensions => [
   UndoSteps,
   SafeUndo.configure(options),
@@ -81,6 +85,7 @@ export const pageTools = (
       keys(),
       cellInput(),
       inputRules({ rules: markdownRules() }),
+      ...(options.files ? [filesPlugin(options.files)] : []),
       clipboardPlugin(options),
       foldsPlugin(),
     ],

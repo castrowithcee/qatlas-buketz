@@ -7,6 +7,7 @@
 import type { Element, ElementContent, Properties, Root } from "hast";
 import { sanitize, type Schema } from "hast-util-sanitize";
 import { toHtml } from "hast-util-to-html";
+import type { ScanStatus } from "../../files/shown";
 import { isBlockId } from "./ids";
 import { MAX_DEPTH } from "./limits";
 import { isObject, MARKS, NODES } from "./schema";
@@ -22,6 +23,8 @@ import {
 
 export interface HtmlOptions {
   titles?: Titles;
+  /** What the virus scan says about a file the reader sees, unless it is clean. */
+  scans?: (fileId: string) => ScanStatus | undefined;
   /** Address of an object in the UI. Without one, its title stands without a link. Files need none. */
   href?: (kind: TitleKind, id: string) => string | undefined;
   /** The status of a task the reader may see, behind its title. */
@@ -34,6 +37,13 @@ export interface HtmlOptions {
 }
 
 type Node = Record<string, unknown>;
+
+const SCAN_NOTES: Partial<Record<ScanStatus, string>> = {
+  pending: "Wird auf Viren geprüft. Andere sehen die Datei noch nicht.",
+  unscanned:
+    "Ungeprüft. Ob die Datei Schadsoftware enthält, ist nicht bekannt.",
+  blocked: "Gesperrt: In dieser Datei wurde Schadsoftware gefunden.",
+};
 
 /**
  * Nesting of nodes, which bounds the recursion here and in both libraries. A valid page stays well below: a block
@@ -333,6 +343,15 @@ export function pageToEmbeddedHtml(
 /** The blocks as a tree that has passed the allow list. */
 function pageTree(page: unknown, options: HtmlOptions): Root {
   const ids = new Set<string>();
+  const scanNote = (file: string | undefined): Element[] => {
+    // Only about a file whose name the reader learns.
+    const state =
+      file === undefined || !options.titles?.("file", file)
+        ? undefined
+        : options.scans?.(file);
+    const note = state && SCAN_NOTES[state];
+    return note ? [el("p", { dataBlock: "scan" }, [text(note)])] : [];
+  };
   const withChange = (node: unknown, element: Element): Element => {
     const dataChange = options.changes?.get(node);
     if (dataChange) element.properties.dataChange = dataChange;
@@ -471,18 +490,21 @@ function pageTree(page: unknown, options: HtmlOptions): Root {
         const alt = nodeAttr(node, "alt");
         const caption = readable(node, "caption");
         const children: ElementContent[] = [];
-        if (isShown) {
+        // A blocked file cannot be downloaded, so there is no image to show.
+        const isBlocked = isShown && options.scans?.(file!) === "blocked";
+        if (isShown && !isBlocked) {
           const src = fileUrl(file!);
           children.push(el("img", { src, alt: alt ?? "", loading: "lazy" }));
-        } else {
+        } else if (!isShown) {
           const gone = title === null ? DELETED_TITLE : NO_TITLE;
           children.push(el("p", {}, [text(`Bild: ${gone}`)]));
         }
         // An alternative text that no image carries is shown instead.
         const lost = readable(node, "alt");
-        if (lost && (!isShown || alt === undefined)) {
+        if (lost && (!isShown || isBlocked || alt === undefined)) {
           children.push(el("p", {}, [text(lost)]));
         }
+        children.push(...scanNote(file));
         if (caption) {
           children.push(el("figcaption", {}, [text(caption)]));
         }
@@ -498,12 +520,15 @@ function pageTree(page: unknown, options: HtmlOptions): Root {
           ),
         );
       }
-      case "file":
-        return labelled(
+      case "file": {
+        const file = nodeAttr(node, "file");
+        const [line, ...rest] = labelled(
           "file",
           "Datei",
-          pointer("file", nodeAttr(node, "file"), options),
+          pointer("file", file, options),
         );
+        return [line!, ...scanNote(file), ...rest];
+      }
       case "base":
         return labelled(
           "base",

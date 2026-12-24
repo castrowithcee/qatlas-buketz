@@ -21,6 +21,12 @@ import { SignOutButton } from "./sign-out-button";
 const router = { refresh: vi.fn() };
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
 vi.mock("./editor/actions", () => ({ loadTitlesAction: async () => [] }));
+vi.mock("./editor/files/actions", () => ({
+  loadFileStatesAction: async () => [],
+}));
+vi.mock("./follow-changes", () => ({
+  followChanges: () => ({ stop: () => {}, refreshed: () => {} }),
+}));
 const auth = vi.hoisted(() => ({
   getSession: vi.fn(async () => ({
     data: { user: { id: "anna" } },
@@ -66,7 +72,10 @@ const show = (pageId: string, canEdit = true) => (
     <EditablePage
       canEdit={canEdit}
       accountId="anna"
+      workspaceId="w"
+      placeKind="project"
       placeId="place"
+      maxFileBytes={10}
       pageId={pageId}
     >
       <p>HTML vom Server</p>

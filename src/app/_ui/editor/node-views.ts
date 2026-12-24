@@ -5,6 +5,7 @@ import type { NodeViewConstructor } from "@tiptap/pm/view";
 import { listTargets } from "@/lib/pages/collab/targets";
 import { pageToHtml } from "@/lib/pages/format/html";
 import { nodeJson } from "./node-json";
+import type { FileStates } from "./files/states";
 import type { PageTitles } from "./titles";
 
 /**
@@ -12,14 +13,35 @@ import type { PageTitles } from "./titles";
  * known or not.
  */
 const atomView =
-  (titles: PageTitles): NodeViewConstructor =>
+  (titles: PageTitles, states?: FileStates): NodeViewConstructor =>
   (first) => {
     const { type } = first;
     const dom = document.createElement(first.isInline ? "span" : "div");
     let shown = first;
     let isGone = false;
+    let watched: string | undefined;
+    let shownState: string | undefined;
+    let stop: (() => void) | undefined;
+
+    function follow() {
+      const file: unknown = shown.attrs.file;
+      const id = typeof file === "string" ? file : undefined;
+      if (!states || id === watched) return;
+      stop?.();
+      watched = id;
+      stop =
+        id === undefined
+          ? undefined
+          : states.watch(id, () => {
+              const isHidden = titles.title("file", id) === undefined;
+              if (isHidden) titles.forget("file", id);
+              else if (states.state(id) === shownState) return;
+              render();
+            });
+    }
 
     function render() {
+      follow();
       const json = nodeJson(shown);
       const waiting = titles.find(listTargets([json]));
       if (waiting) {
@@ -31,8 +53,13 @@ const atomView =
       }
       const html = pageToHtml(
         { type: "doc", content: [json] },
-        { titles: titles.title, statuses: titles.status },
+        {
+          titles: titles.title,
+          statuses: titles.status,
+          scans: states?.state,
+        },
       );
+      shownState = watched === undefined ? undefined : states?.state(watched);
       const { content } = Object.assign(document.createElement("template"), {
         innerHTML: html,
       });
@@ -56,6 +83,7 @@ const atomView =
       },
       destroy() {
         isGone = true;
+        stop?.();
       },
     };
   };
@@ -130,7 +158,7 @@ const taskView: NodeViewConstructor = (first, view, getPos) => {
 };
 
 /** Views of all nodes that are more than an element with content. */
-export const nodeViews = (titles: PageTitles) =>
+export const nodeViews = (titles: PageTitles, states?: FileStates) =>
   Extension.create({
     name: "nodeViews",
     addProseMirrorPlugins() {
@@ -143,7 +171,7 @@ export const nodeViews = (titles: PageTitles) =>
           props: {
             nodeViews: {
               ...Object.fromEntries(
-                atoms.map(({ name }) => [name, atomView(titles)]),
+                atoms.map(({ name }) => [name, atomView(titles, states)]),
               ),
               taskItem: taskView,
               paragraph: textView,
