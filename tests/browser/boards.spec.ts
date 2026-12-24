@@ -58,6 +58,22 @@ async function replace(page: Page, id: string, elements: object[]) {
   expect(response.status(), await response.text()).toBe(200);
 }
 
+/** Moves the held pointer as a person does. Excalidraw takes one step per frame, WebKit would get all in one. */
+async function pull(page: Page, from: [number, number], by: [number, number]) {
+  for (let step = 1; step <= 5; step++) {
+    await page.mouse.move(
+      from[0] + (by[0] * step) / 5,
+      from[1] + (by[1] * step) / 5,
+    );
+    await page.evaluate(
+      () =>
+        new Promise((done) =>
+          requestAnimationFrame(() => requestAnimationFrame(done)),
+        ),
+    );
+  }
+}
+
 /** Draws a rectangle of 150 by 100 pixels, which stays selected. On a wide screen its settings stand on the left. */
 async function draw(page: Page, x: number, y: number, name?: string) {
   const area = canvas(page, name);
@@ -67,7 +83,7 @@ async function draw(page: Page, x: number, y: number, name?: string) {
   await page.keyboard.press("r");
   await page.mouse.move(box.x + x, box.y + y);
   await page.mouse.down();
-  await page.mouse.move(box.x + x + 150, box.y + y + 100, { steps: 5 });
+  await pull(page, [box.x + x, box.y + y], [150, 100]);
   await page.mouse.up();
 }
 
@@ -155,7 +171,7 @@ test("keeps a change of others to an element that is being moved", async ({
   const box = (await canvas(page).boundingBox())!;
   await page.mouse.move(box.x + 475, box.y + 250);
   await page.mouse.down();
-  await page.mouse.move(box.x + 575, box.y + 250, { steps: 5 });
+  await pull(page, [box.x + 475, box.y + 250], [100, 0]);
   const seen = received;
   // Only the colour: the place may be stored already as far as the element was moved by then.
   const changed = await page.request.post(`/api/v1/boards/${id}/elements`, {
