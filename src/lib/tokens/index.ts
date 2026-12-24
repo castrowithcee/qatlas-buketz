@@ -1,7 +1,7 @@
 import { getSessionFor } from "@/lib/auth/access";
 import { accountActor, type Actor } from "@/lib/auth/actor";
 import { query, withActingAccount } from "@/lib/db";
-import type { PlaceKind } from "@/lib/permissions";
+import type { PlaceKind, TeamPlaceKind } from "@/lib/permissions";
 import {
   NO_TOKEN_LIMITS,
   tokenLimitsSchema,
@@ -36,6 +36,8 @@ export type TokenScope = {
   projects: ScopedPlace[];
   teamspaces: ScopedPlace[];
   bases: ScopedPlace[];
+  /** Personal areas, the own one or those the account is invited to. */
+  personal: ScopedPlace[];
 };
 type ScopedPlace = {
   id: string;
@@ -50,6 +52,8 @@ export type ApiTokenSummary = {
   readOnly: boolean;
   /** Null: everything the account reaches. */
   scope: TokenScope | null;
+  /** Leaves out every personal area, also one that arises later. */
+  excludesPersonal: boolean;
   limits: TokenLimits;
   prefix: string;
   createdAt: Date;
@@ -58,16 +62,16 @@ export type ApiTokenSummary = {
 };
 
 // Without a visible place the kind is unknown too.
-const scopedPlaces = (kind: PlaceKind, condition: string) => `(
-      SELECT coalesce(json_agg(json_build_object('id', s.id, 'name', p.name,
+const scopedPlaces = (kind: PlaceKind, condition: string, name = "p.name") => `(
+      SELECT coalesce(json_agg(json_build_object('id', s.id, 'name', ${name},
                                                  'workspaceId', w.id, 'workspaceName', w.name)
-                               ORDER BY lower(p.name), s.id), '[]')
+                               ORDER BY lower(${name}), s.id), '[]')
         FROM unnest(t.project_ids) AS s(id)
         LEFT JOIN place pl ON pl.id = s.id
         LEFT JOIN ${kind} p ON p.id = s.id LEFT JOIN workspace w ON w.id = p.workspace_id
        WHERE ${condition})`;
 
-const SCOPE_COLUMNS = `t.read_only AS "readOnly",
+const SCOPE_COLUMNS = `t.read_only AS "readOnly", t.excludes_personal AS "excludesPersonal",
   CASE WHEN t.workspace_ids IS NOT NULL THEN json_build_object(
     'workspaces', (
       SELECT coalesce(json_agg(json_build_object('id', s.id, 'name', w.name)
@@ -75,7 +79,8 @@ const SCOPE_COLUMNS = `t.read_only AS "readOnly",
         FROM unnest(t.workspace_ids) AS s(id) LEFT JOIN workspace w ON w.id = s.id),
     'projects', ${scopedPlaces("project", "pl.kind IS NULL OR pl.kind = 'project'")},
     'teamspaces', ${scopedPlaces("teamspace", "pl.kind = 'teamspace'")},
-    'bases', ${scopedPlaces("base", "pl.kind = 'base'")}
+    'bases', ${scopedPlaces("base", "pl.kind = 'base'")},
+    'personal', ${scopedPlaces("personal", "pl.kind = 'personal'", "app.personal_name(p.id)")}
   ) END AS scope`;
 
 const SUMMARY_COLUMNS = `t.id, t.name, t.prefix, t.created_at AS "createdAt",
@@ -101,7 +106,7 @@ async function humanAccount(
   return { ok: true, actor: accountActor(session.user.id) };
 }
 
-const offeredPlaces = (kind: PlaceKind) => `(
+const offeredPlaces = (kind: TeamPlaceKind) => `(
               SELECT coalesce(json_agg(json_build_object('id', p.id, 'name', p.name,
                                                          'archived', p.archived_at IS NOT NULL)
                                        ORDER BY (p.archived_at IS NOT NULL), lower(p.name), p.id), '[]')
@@ -116,7 +121,10 @@ async function selectScopeOptions(
   const result = await client.query<ScopeOption>(
     `SELECT w.id, w.name, ${offeredPlaces("project")} AS projects,
             ${offeredPlaces("teamspace")} AS teamspaces,
-            ${offeredPlaces("base")} AS bases
+            ${offeredPlaces("base")} AS bases,
+            (SELECT coalesce(json_agg(json_build_object('id', p.id, 'name', app.personal_name(p.id))
+                                      ORDER BY (p.owner_id = $1) IS TRUE DESC, lower(app.personal_name(p.id)), p.id), '[]')
+               FROM personal p WHERE p.workspace_id = w.id) AS personal
        FROM workspace w
       WHERE EXISTS (SELECT 1 FROM workspace_member m
                      WHERE m.workspace_id = w.id AND m.user_id = $1)
@@ -149,6 +157,13 @@ export type CreateApiTokenInput = {
   projectIds: string[];
   teamspaceIds: string[];
   baseIds: string[];
+  /** Personal areas the account sees. */
+  personalIds?: string[];
+  /**
+   * Leaves out every personal area, the own one and those the account is invited to. Not together
+   * with personalIds.
+   */
+  excludesPersonal?: boolean;
   /** Tighter than those of the instance, which stay the upper bound. */
   limits?: TokenLimits;
 };
@@ -198,12 +213,15 @@ export async function createApiToken(
       await selectScopeOptions(client, who.actor.accountId),
       input,
     );
-    if (!scope) return { status: "invalid_scope" as const };
+    const excludesPersonal = input.excludesPersonal ?? false;
+    if (!scope || (excludesPersonal && input.personalIds?.length)) {
+      return { status: "invalid_scope" as const };
+    }
     const inserted = await client.query<ApiTokenSummary>(
       `INSERT INTO api_token AS t
          (user_id, name, token_hash, prefix, read_only, workspace_ids, project_ids,
-          request_limit, change_limit, concurrency_limit)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+          excludes_personal, request_limit, change_limit, concurrency_limit)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
        RETURNING ${SUMMARY_COLUMNS}`,
       [
         who.actor.accountId,
@@ -213,6 +231,7 @@ export async function createApiToken(
         input.readOnly,
         scope.workspaceIds,
         scope.placeIds,
+        excludesPersonal,
         limits.data.requests,
         limits.data.changes,
         limits.data.concurrent,
@@ -286,6 +305,7 @@ export type ActingToken = {
   name: string;
   readOnly: boolean;
   scope: TokenScope | null;
+  excludesPersonal: boolean;
 };
 
 /** The token the actor came in with, with its restriction; null for a session. */

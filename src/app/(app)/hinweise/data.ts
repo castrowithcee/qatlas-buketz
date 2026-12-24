@@ -91,11 +91,14 @@ function textOf(item: Notification): string {
 }
 
 function hrefOf(item: Notification): string {
-  const { workspaceId, projectId, teamspaceId, taskId, pageId } = item;
+  const { workspaceId, projectId, teamspaceId, personalId, taskId, pageId } =
+    item;
   if (pageId) {
     const place = projectId
       ? ({ kind: "project", id: projectId } as const)
-      : ({ kind: "teamspace", id: teamspaceId! } as const);
+      : teamspaceId
+        ? ({ kind: "teamspace", id: teamspaceId } as const)
+        : ({ kind: "personal", id: personalId! } as const);
     return pagePath(workspaceId, place, pageId);
   }
   // Several deadlines.

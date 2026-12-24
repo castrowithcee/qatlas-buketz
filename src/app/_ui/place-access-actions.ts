@@ -13,7 +13,7 @@ import {
   listPlaceGroups,
   removePlaceGroup,
 } from "@/lib/groups";
-import type { PlaceKind } from "@/lib/permissions";
+import type { TeamPlaceKind } from "@/lib/permissions";
 import {
   addPlaceMember,
   changePlaceMemberRole,
@@ -52,7 +52,7 @@ const LAST_MANAGER = {
 
 const field = (form: FormData, name: string) => String(form.get(name) ?? "");
 
-type Place = { kind: PlaceKind; id: string };
+type Place = { kind: TeamPlaceKind; id: string };
 const placeOf = (form: FormData): Place =>
   form.has("projectId")
     ? { kind: "project", id: field(form, "projectId") }

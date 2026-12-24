@@ -4,6 +4,7 @@ import { CONVERSIONS } from "@/lib/fields/conversion-rules";
 import { FIELD_TYPES, type FieldType } from "@/lib/fields/value";
 import { createApiTokenValue } from "@/lib/tokens/token";
 import { formOf, postForm, type Entered } from "./forms";
+import { changeCursorAt } from "./change-cursor";
 import {
   baseUrl,
   compose,
@@ -649,9 +650,7 @@ ${valueSql({ project: projects.b }, field, "5")}`,
       ].sort(),
     );
     expect(recorded("project")).toEqual([`${projects.b} ${projects.b}`]);
-    const cursor = Buffer.from(
-      JSON.stringify({ workspaceId: ws.own, seq: last }),
-    ).toString("base64url");
+    const cursor = changeCursorAt(ws.own, last);
     await ok(
       await hiddenOnly(
         await request(

@@ -8,7 +8,7 @@ import {
 } from "@/lib/auth/routes";
 import { withActingAccount } from "@/lib/db";
 import type { Target } from "./collab";
-import { UUID } from "./read";
+import { UUID, type PagePlace } from "./read";
 
 /**
  * Row level security shows only what the actor may see. A kind without a statement has no objects
@@ -16,9 +16,8 @@ import { UUID } from "./read";
  */
 const TITLE_SQL: Partial<Record<Target["kind"], string>> = {
   page: `SELECT p.id, p.title, p.workspace_id AS workspace, p.place_id AS "placeId",
-      CASE WHEN pr.id IS NOT NULL THEN 'project' WHEN ts.id IS NOT NULL THEN 'teamspace' END AS "placeKind",
-      COALESCE(pr.name, ts.name) AS place
-    FROM page p
+      pl.kind AS "placeKind", COALESCE(pr.name, ts.name, app.personal_name(p.place_id)) AS place
+    FROM page p JOIN place pl ON pl.id = p.place_id
     LEFT JOIN project pr ON pr.id = p.place_id
     LEFT JOIN teamspace ts ON ts.id = p.place_id
     WHERE p.id = ANY ($1::uuid[])`,
@@ -60,7 +59,7 @@ type TitleRow = {
   status?: string | null;
   workspace?: string;
   placeId?: string | null;
-  placeKind?: "project" | "teamspace" | null;
+  placeKind?: PagePlace["kind"] | null;
   place?: string | null;
 };
 

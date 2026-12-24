@@ -21,11 +21,12 @@ import {
   type NewContent,
   type PageField,
   type PagePlace,
+  type PageReader,
 } from "@/lib/pages";
 import { converting, reportNotes, throwContentRefusal } from "./content-answer";
 import { throwPageRefusal } from "./refusal";
 
-/** The list and the creation of the pages of a project or teamspace. */
+/** The list and the creation of the pages of a project, teamspace or personal area. */
 export async function listPlacePages(
   { request, auth }: ApiContext,
   place: PagePlace,
@@ -81,14 +82,22 @@ export async function createPlacePage(
   );
 }
 
-/** The place named by a body or query that holds exactly one of the two ids. */
-export const targetPlace = ({
+/** The place named by a body or query that holds one of the three ids; undefined without one. */
+export function namedPlace({
   projectId,
   teamspaceId,
+  personalId,
 }: {
   projectId?: string;
   teamspaceId?: string;
-}): PagePlace =>
-  projectId
-    ? { kind: "project", id: projectId }
-    : { kind: "teamspace", id: teamspaceId! };
+  personalId?: string;
+}): PagePlace | undefined {
+  if (projectId) return { kind: "project", id: projectId };
+  if (teamspaceId) return { kind: "teamspace", id: teamspaceId };
+  return personalId ? { kind: "personal", id: personalId } : undefined;
+}
+
+export const readerAnswer = ({ roleName, ...reader }: PageReader) => ({
+  ...reader,
+  role: roleName,
+});

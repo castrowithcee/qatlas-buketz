@@ -11,7 +11,7 @@ const PROJECT = `/workspaces/${ID}/projekte/(${ID})`;
 const FORMS: [LinkKind, RegExp][] = [
   ["task", `${PROJECT}/aufgaben/(${ID})`],
   ["page", `${PROJECT}/dokumentation/(${ID})`],
-  ["page", `/workspaces/${ID}/wissen/${ID}/seiten/(${ID})`],
+  ["page", `/workspaces/${ID}/(?:wissen|persoenlich)/${ID}/seiten/(${ID})`],
   ["project", `${PROJECT}(?:/board|/tabelle|/dokumentation)?`],
 ].map(([kind, path]) => [kind as LinkKind, new RegExp(`^${path}/?$`, "i")]);
 

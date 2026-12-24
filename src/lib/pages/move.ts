@@ -4,7 +4,7 @@ import { runAtEnd, withActingAccount } from "@/lib/db";
 import { positionBehind } from "@/lib/db/position";
 import { lockVersion, type VersionConflict } from "@/lib/db/version";
 import { clientHasPlacePermission } from "@/lib/permissions";
-import { listPlaceMembers } from "@/lib/places/members";
+import { EXTERNAL_SQL, strongestRoleSql } from "@/lib/places/roles";
 import { recordChange } from "@/lib/sync";
 import {
   PAGE_FIELDS,
@@ -193,7 +193,10 @@ export async function endOfLevel(
 
 export type PageMoveTarget = PagePlace & { name: string };
 
-/** The other places of the workspace the page can move to: in use, and the actor may edit there. */
+/**
+ * The other places of the workspace the page can move to: in use, and the actor may edit there.
+ * Personal areas come first.
+ */
 export function listPageMoveTargets(
   actor: Actor,
   pageId: string,
@@ -201,13 +204,14 @@ export function listPageMoveTargets(
   if (!UUID.test(pageId)) return Promise.resolve([]);
   return withActingAccount(actor, async (client) => {
     const { rows } = await client.query<PageMoveTarget>(
-      `SELECT pl.id, pl.kind, COALESCE(pr.name, ts.name) AS name
+      `SELECT pl.id, pl.kind, COALESCE(pr.name, ts.name, app.personal_name(pl.id)) AS name
          FROM page p JOIN place pl ON pl.workspace_id = p.workspace_id AND pl.id <> p.place_id
          LEFT JOIN project pr ON pr.id = pl.id AND pr.archived_at IS NULL
          LEFT JOIN teamspace ts ON ts.id = pl.id AND ts.archived_at IS NULL
-        WHERE p.id = $1 AND COALESCE(pr.id, ts.id) IS NOT NULL
+         LEFT JOIN personal pe ON pe.id = pl.id
+        WHERE p.id = $1 AND COALESCE(pr.id, ts.id, pe.id) IS NOT NULL
           AND pl.id IN (SELECT app.places_with_permission('project.edit'))
-        ORDER BY lower(COALESCE(pr.name, ts.name)), pl.id`,
+        ORDER BY pl.kind = 'personal' DESC, lower(COALESCE(pr.name, ts.name, app.personal_name(pl.id))), pl.id`,
       [pageId],
     );
     return rows;
@@ -245,7 +249,7 @@ export async function checkTarget(
   if (!(await may("project.view"))) return { status: "place_not_found" };
   const place = await client.query<{ archived: boolean }>(
     `SELECT COALESCE((SELECT archived_at IS NOT NULL FROM project WHERE id = $1),
-                     (SELECT archived_at IS NOT NULL FROM teamspace WHERE id = $1)) AS archived
+                     (SELECT archived_at IS NOT NULL FROM teamspace WHERE id = $1), false) AS archived
        FROM place WHERE id = $1 AND workspace_id = $2`,
     [target.id, workspaceId],
   );
@@ -284,19 +288,25 @@ async function selectTransfer(
   };
 }
 
+/** Somebody who sees the pages in one of the two places and not in the other. */
+export type PageReader = {
+  id: string;
+  name: string;
+  /** In the place they are seen in; the one in the workspace for an owner without a role there. */
+  roleName: string;
+  /** Guest of the workspace. Display only. */
+  external: boolean;
+};
+
 export type PageMovePreview =
   | {
       status: "ok";
       /** The page and everything below it. */
       pages: number;
       /** Who sees the target but not the place the page is in now. */
-      newReaders: {
-        id: string;
-        name: string;
-        roleName: string;
-        /** Guest of the workspace. Display only. */
-        external: boolean;
-      }[];
+      newReaders: PageReader[];
+      /** Who sees the place the page is in now but not the target. */
+      losingReaders: PageReader[];
     }
   | PlaceMoveRefusal;
 
@@ -314,65 +324,57 @@ export async function previewPageMove(
   target: PagePlace,
 ): Promise<PlaceMovePreview> {
   if (!UUID.test(pageId)) return { status: "not_found" };
-  const result = await withActingAccount(actor, async (client) => {
+  return withActingAccount(actor, async (client) => {
     const transfer = await selectTransfer(client, pageId, target);
     if (transfer.status !== "ok") return transfer;
     if (transfer.archived) return { status: "archived" as const };
-    if (transfer.ids.length === 0) {
-      const { pages } = transfer;
-      return { status: "ok" as const, pages, readers: [], losesAccess: false };
-    }
-    const { placeId } = transfer.source;
-    const losing = await selectNewReaders(client, placeId, target.id);
+    const readers = await compareReaders(
+      client,
+      transfer.source.placeId,
+      target.id,
+    );
     return {
       status: "ok" as const,
       pages: transfer.pages,
-      readers: await selectNewReaders(client, target.id, placeId),
-      losesAccess: losing.length > 0,
+      ...readers,
+      losesAccess: readers.losingReaders.length > 0,
     };
   });
-  if (result.status !== "ok") return result;
-  const { pages, readers, losesAccess } = result;
-  const preview = await describeNewReaders(actor, target, pages, readers);
-  return preview.status === "ok" ? { ...preview, losesAccess } : preview;
 }
 
-/** Who sees the target but not the other place. */
-export async function selectNewReaders(
+/** Who would start and who would stop to see what goes from one place to the other. */
+export async function compareReaders(
   client: PoolClient,
-  targetId: string,
-  placeId: string,
-): Promise<string[]> {
-  // Owners see every place, so they are never new.
-  const { rows } = await client.query<{ id: string }>(
-    `SELECT app.accounts_with_permission($1, 'project.view') AS id
-     EXCEPT SELECT app.accounts_with_permission($2, 'project.view')`,
-    [targetId, placeId],
-  );
-  return rows.map(({ id }) => id);
+  fromId: string,
+  toId: string,
+): Promise<{ newReaders: PageReader[]; losingReaders: PageReader[] }> {
+  return {
+    newReaders: await selectReadersOfOne(client, toId, fromId),
+    losingReaders: await selectReadersOfOne(client, fromId, toId),
+  };
 }
 
-export async function describeNewReaders(
-  actor: Actor,
-  target: PagePlace,
-  pages: number,
-  readers: string[],
-): Promise<PageMovePreview> {
-  if (readers.length === 0) return { status: "ok", pages, newReaders: [] };
-  const list = await listPlaceMembers(target.kind, actor, target.id);
-  if (list.status !== "ok") return { status: "place_not_found" };
-  return {
-    status: "ok",
-    pages,
-    newReaders: list.members
-      .filter(({ userId }) => readers.includes(userId))
-      .map(({ userId, name, roleName, external }) => ({
-        id: userId,
-        name,
-        roleName,
-        external,
-      })),
-  };
+/** Who sees the place but not the other one. The actor has to see both. */
+async function selectReadersOfOne(
+  client: PoolClient,
+  placeId: string,
+  otherId: string,
+): Promise<PageReader[]> {
+  // Owners see every place but a personal area, so they appear only where one is involved.
+  const { rows } = await client.query<PageReader>(
+    `SELECT u.id, u.name, COALESCE(s.name, r.name) AS "roleName", ${EXTERNAL_SQL} AS external
+       FROM place pl
+       JOIN workspace_member wm ON wm.workspace_id = pl.workspace_id
+       JOIN auth_user u ON u.id = wm.user_id
+       JOIN role r ON r.id = wm.role_id
+       LEFT JOIN LATERAL (${strongestRoleSql("$1", "u.id")}) s ON true
+      WHERE pl.id = $1
+        AND u.id IN (SELECT app.accounts_with_permission($1, 'project.view')
+                     EXCEPT SELECT app.accounts_with_permission($2, 'project.view'))
+      ORDER BY lower(u.name), lower(u.email), u.id`,
+    [placeId, otherId],
+  );
+  return rows;
 }
 
 export type MovePageToPlaceResult =

@@ -77,10 +77,13 @@ const historyOnly =
 const pageShape = {
   id: z.uuid(),
   projectId: z.uuid().nullable().meta({
-    description: "The project the page lies in, null in a teamspace.",
+    description: "The project the page lies in, null elsewhere.",
   }),
   teamspaceId: z.uuid().nullable().meta({
-    description: "The teamspace the page lies in, null in a project.",
+    description: "The teamspace the page lies in, null elsewhere.",
+  }),
+  personalId: z.uuid().nullable().meta({
+    description: "The personal area the page lies in, null elsewhere.",
   }),
   parentId: z
     .uuid()
@@ -506,15 +509,29 @@ const targetShape = {
     .uuid()
     .optional()
     .meta({ description: "The target teamspace." }),
+  personalId: z
+    .uuid()
+    .optional()
+    .meta({ description: "The target personal area." }),
 };
-const oneTarget = ({
-  projectId,
-  teamspaceId,
-}: {
+type Targets = {
   projectId?: string;
   teamspaceId?: string;
-}) => (projectId === undefined) !== (teamspaceId === undefined);
-const ONE_TARGET = "Send either 'projectId' or 'teamspaceId'.";
+  personalId?: string;
+};
+const countTargets = ({ projectId, teamspaceId, personalId }: Targets) =>
+  [projectId, teamspaceId, personalId].filter((id) => id !== undefined).length;
+const oneTarget = (targets: Targets) => countTargets(targets) === 1;
+const ONE_TARGET = "Send one of 'projectId', 'teamspaceId' and 'personalId'.";
+const readerSchema = z.object({
+  id: z.uuid(),
+  name: z.string(),
+  role: z.string().meta({
+    description:
+      "Role in the place, or in the workspace for an owner without one there.",
+  }),
+  external: z.boolean().meta({ description: "A guest of the workspace." }),
+});
 export const pagePlaceSchema = z
   .strictObject({ version: versionField, ...targetShape })
   .refine(oneTarget, ONE_TARGET);
@@ -525,21 +542,14 @@ export const pagePlacePreviewSchema = z.object({
   pages: z
     .int()
     .meta({ description: "Number of pages that move, subpages included." }),
-  newReaders: z
-    .array(
-      z.object({
-        id: z.uuid(),
-        name: z.string(),
-        role: z.string().meta({ description: "Role in the target place." }),
-        external: z
-          .boolean()
-          .meta({ description: "A guest of the workspace." }),
-      }),
-    )
-    .meta({
-      description:
-        "Members of the target who do not see the current place and would see the pages.",
-    }),
+  newReaders: z.array(readerSchema).meta({
+    description:
+      "Who does not see the current place and would see the pages in the target.",
+  }),
+  losingReaders: z.array(readerSchema).meta({
+    description:
+      "Who sees the current place and would not see the pages in the target.",
+  }),
 });
 
 const trashedPageShape = {
@@ -589,10 +599,7 @@ export const pageDeletionPreviewSchema = z.object({
 });
 export const pageRestorationSchema = z
   .strictObject({ version: versionField, ...targetShape })
-  .refine(
-    ({ projectId, teamspaceId }) => !(projectId && teamspaceId),
-    ONE_TARGET,
-  );
+  .refine((targets) => countTargets(targets) <= 1, ONE_TARGET);
 
 export const teamspaceSchema = z.object({
   id: z.uuid(),
@@ -746,8 +753,8 @@ const PAGE_VERSIONS = `${PAGE}/versions`;
 const PAGE_PLACE = `${PAGE}/place`;
 const VERSION_RIGHTS = "Needs the permission to see the history in its place.";
 const TRASH_RULE = "Needs the permission to edit in the place.";
-function pageTrash(
-  place: "project" | "teamspace",
+export function pageTrash(
+  place: "project" | "teamspace" | "personal area",
   path: string,
   params: z.ZodObject,
 ): Endpoint {
@@ -769,8 +776,8 @@ function pageTrash(
 const PLACE_MOVE = `Needs the permission to edit in both places. A target the account does not see, or one of another workspace, answers 404 like none at all. 409 for an archived target and for more than ${PAGE_MOVE_MAX_PAGES} pages at once.`;
 
 /** The list and the creation, the same for each kind of place. */
-function placePages(
-  place: "project" | "teamspace",
+export function placePages(
+  place: "project" | "teamspace" | "personal area",
   path: string,
   params: z.ZodObject,
   post: NonNullable<Endpoint["batch"]>,
@@ -975,7 +982,7 @@ export const projektwissenEndpoints: Endpoint[] = [
     method: "GET",
     path: `${PAGE_PLACE}/preview`,
     summary: "What moving a page to another place would do",
-    description: `How many pages move and who gets access to them. Changes nothing and is refused like the move. ${PLACE_MOVE}`,
+    description: `How many pages move, who gets access to them and who loses it. Changes nothing and is refused like the move. ${PLACE_MOVE}`,
     params: pageParamsSchema,
     query: pagePlacePreviewQuerySchema,
     responses: { 200: pagePlacePreviewSchema },
@@ -985,7 +992,7 @@ export const projektwissenEndpoints: Endpoint[] = [
     method: "PUT",
     path: PAGE_PLACE,
     summary: "Move a page to another place",
-    description: `Moves it with all subpages and versions to the end of the top pages of a project or teamspace of the same workspace, all or nothing. ${PLACE_MOVE} It adds no version. In its own place nothing changes. Returns the page without its content.`,
+    description: `Moves it with all subpages and versions to the end of the top pages of a project, a teamspace or a personal area of the same workspace, all or nothing. ${PLACE_MOVE} It adds no version. In its own place nothing changes. Returns the page without its content.`,
     params: pageParamsSchema,
     body: pagePlaceSchema,
     responses: { 200: pageSchema },
@@ -1015,7 +1022,7 @@ export const projektwissenEndpoints: Endpoint[] = [
     method: "POST",
     path: `${PAGE}/restore`,
     summary: "Restore a page from the trash",
-    description: `Brings the page back with its content and versions, and with it the subpages that were deleted together with it. What had been deleted before stays in the trash. Without projectId and teamspaceId it returns where it was; a page whose parent is still in the trash stands at the top until that one is restored. With another place: ${PLACE_MOVE} 404 for a page that is not in the trash of a place the account may edit in.`,
+    description: `Brings the page back with its content and versions, and with it the subpages that were deleted together with it. What had been deleted before stays in the trash. Without projectId, teamspaceId and personalId it returns where it was; a page whose parent is still in the trash stands at the top until that one is restored. With another place: ${PLACE_MOVE} 404 for a page that is not in the trash of a place the account may edit in.`,
     params: pageParamsSchema,
     body: pageRestorationSchema,
     responses: { 200: pageSchema },
@@ -1025,7 +1032,7 @@ export const projektwissenEndpoints: Endpoint[] = [
     method: "GET",
     path: `${PAGE}/restore/preview`,
     summary: "What restoring a page in a place would do",
-    description: `How many pages come back and who gets access to them. Changes nothing and is refused like the restoration. ${PLACE_MOVE}`,
+    description: `How many pages come back, who gets access to them and who loses it. Changes nothing and is refused like the restoration. ${PLACE_MOVE}`,
     params: pageParamsSchema,
     query: pagePlacePreviewQuerySchema,
     responses: { 200: pagePlacePreviewSchema },

@@ -1,7 +1,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { encodeCursor } from "@/lib/api/query";
 import { createApiTokenValue } from "@/lib/tokens/token";
+import { changeCursorAt } from "./change-cursor";
 import { baseUrl, psqlSession } from "./stack";
 
 // Bases over HTTP and in the search, as an agent with a token uses them. Accounts, workspaces and
@@ -349,12 +349,9 @@ describe("bases over the API", () => {
   });
 
   it("tells nobody else of the base, on no way of reading", async () => {
+    const start = changeCursorAt(ws.own, 0);
     const changes = (who: Name) =>
-      send(
-        "GET",
-        `workspaces/${ws.own}/changes?limit=100&after=${encodeCursor({ workspaceId: ws.own, seq: 0 })}`,
-        who,
-      );
+      send("GET", `workspaces/${ws.own}/changes?limit=100&after=${start}`, who);
     const secrets = [base, ...tables.map((t) => t.id)];
     expect(await (await changes("manager")).text()).toContain(base);
     for (const who of [

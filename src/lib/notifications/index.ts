@@ -46,6 +46,8 @@ export type Notification = {
   projectName: string | null;
   /** Of a page in a teamspace. */
   teamspaceId: string | null;
+  /** Of a page in a personal area. */
+  personalId: string | null;
   /** Without a task and a page it is about the project. */
   taskId: string | null;
   taskTitle: string | null;
@@ -103,7 +105,8 @@ export function listNotifications(
                    WHEN n.knows THEN ${entryActor("n", "actor_id")} END AS actor,
               COALESCE(n.workspace_id, t.workspace_id, p.workspace_id, g.workspace_id) AS "workspaceId",
               g.id AS "projectId", g.name AS "projectName",
-              CASE WHEN g.id IS NULL THEN p.place_id END AS "teamspaceId",
+              CASE WHEN pl.kind = 'teamspace' THEN pl.id END AS "teamspaceId",
+              CASE WHEN pl.kind = 'personal' THEN pl.id END AS "personalId",
               t.id AS "taskId", t.title AS "taskTitle", d.deadlines, n.page_id AS "pageId", p.title AS "pageTitle",
               n.comment_id AS "commentId", ${utcDate("n.created_at")} AS "createdOn",
               CASE WHEN n.knows THEN ${instant("n.created_at")} END AS "createdAt",
@@ -127,6 +130,7 @@ export function listNotifications(
          LEFT JOIN task t ON t.id = COALESCE(n.task_id, CASE WHEN d.tasks = 1 THEN d.first_task END)
          LEFT JOIN task_comment c ON c.id = n.comment_id
          LEFT JOIN page p ON p.id = n.page_id
+         LEFT JOIN place pl ON pl.id = p.place_id
          LEFT JOIN project g ON g.id = COALESCE(n.project_id, p.place_id,
            (SELECT tp.project_id FROM task_project tp WHERE tp.task_id = t.id ORDER BY tp.project_id LIMIT 1))
         ORDER BY n.shown_at DESC, n.id DESC`,

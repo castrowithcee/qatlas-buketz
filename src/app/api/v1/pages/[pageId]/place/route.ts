@@ -5,7 +5,7 @@ import {
 import { errors } from "@/lib/api/errors";
 import { parseBody, parseInput, requestedVersion } from "@/lib/api/input";
 import { apiRoute } from "@/lib/api/route";
-import { targetPlace } from "@/app/api/v1/pages/place";
+import { namedPlace } from "@/app/api/v1/pages/place";
 import { throwPlaceMoveRefusal } from "@/app/api/v1/pages/refusal";
 import { movePageToPlace } from "@/lib/pages";
 
@@ -19,7 +19,7 @@ export const PUT = apiRoute(
     const result = await movePageToPlace(
       auth.actor,
       pageId,
-      targetPlace(target),
+      namedPlace(target)!,
       requestedVersion(request, version),
     );
     switch (result.status) {

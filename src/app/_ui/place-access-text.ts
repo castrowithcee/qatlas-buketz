@@ -1,5 +1,5 @@
 import type { PlaceGroup } from "@/lib/groups";
-import type { PlaceKind } from "@/lib/permissions";
+import type { TeamPlaceKind } from "@/lib/permissions";
 import type { PlaceMember, PlaceRole } from "@/lib/places";
 
 /** A person or group with access to a place, as its row shows it. */
@@ -34,7 +34,7 @@ const people = (count: number) =>
   count === 1 ? "1 Person" : `${count} Personen`;
 
 export function groupEntry(
-  place: PlaceKind,
+  place: TeamPlaceKind,
   group: PlaceGroup,
   roles: PlaceRole[],
 ): AccessEntry {
@@ -62,7 +62,7 @@ export function groupEntry(
 }
 
 export function memberEntry(
-  place: PlaceKind,
+  place: TeamPlaceKind,
   member: PlaceMember,
   roles: PlaceRole[],
   selfId: string,

@@ -9,7 +9,7 @@ import {
   useState,
   type FormEvent,
 } from "react";
-import type { PlaceKind } from "@/lib/permissions";
+import type { TeamPlaceKind } from "@/lib/permissions";
 import { Avatar } from "./actor";
 import { Button } from "./button";
 import { controlClass, Select } from "./choice";
@@ -30,7 +30,7 @@ import { SaveBar, SaveMark } from "./save-state";
 import { placeInputs } from "./setting";
 import { outcomeOf, projectKey, useSave } from "./use-save";
 
-type Place = { kind: PlaceKind; id: string };
+type Place = { kind: TeamPlaceKind; id: string };
 
 /** Adds a person or group through one input: first it says who gets access, then with a role. */
 export function AddAccess({

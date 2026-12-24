@@ -49,7 +49,7 @@ export const SEARCH_TABS: {
   {
     id: "orte",
     name: "Projekte und Teamspaces",
-    kinds: ["project", "teamspace", "base"],
+    kinds: ["project", "teamspace", "base", "personal"],
   },
 ];
 

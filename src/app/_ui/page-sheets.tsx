@@ -315,7 +315,11 @@ export function TargetLevel({
   );
 }
 
-const KIND = { project: "Projekt", teamspace: "Teamspace" };
+const KIND = {
+  project: "Projekt",
+  teamspace: "Teamspace",
+  personal: "privat",
+};
 
 export function PlaceSheet(props: SheetProps) {
   const { page, send, onDone, onClose } = props;

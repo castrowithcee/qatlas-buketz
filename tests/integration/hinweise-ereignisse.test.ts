@@ -427,6 +427,7 @@ describe("tasks", () => {
         projectId: projects.a,
         projectName: "A",
         teamspaceId: null,
+        personalId: null,
         taskId: task.id,
         taskTitle: "Dach",
         pageId: null,

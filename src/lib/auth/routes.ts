@@ -211,12 +211,25 @@ export function baseFieldsPath(
   return `${baseTablePath(workspaceId, baseId, tableId)}/felder`;
 }
 
-type Place = { kind: "project" | "teamspace"; id: string };
+/** The personal areas of a workspace that the account sees; the own one opens here. */
+export function workspacePersonalPath(workspaceId: string): string {
+  return `/workspaces/${workspaceId}/persoenlich`;
+}
+
+/** A personal area, the own one or one the account is invited to. */
+export function personalPath(workspaceId: string, personalId: string): string {
+  return `${workspacePersonalPath(workspaceId)}/${personalId}`;
+}
+
+type Place = { kind: "project" | "teamspace" | "personal"; id: string };
 
 /** Where the page tree of a place is shown. */
 export function placePagesPath(workspaceId: string, place: Place): string {
-  return place.kind === "project"
-    ? projectDocumentationPath(workspaceId, place.id)
+  if (place.kind === "project") {
+    return projectDocumentationPath(workspaceId, place.id);
+  }
+  return place.kind === "personal"
+    ? personalPath(workspaceId, place.id)
     : teamspacePath(workspaceId, place.id);
 }
 
@@ -230,6 +243,7 @@ export function placeSettingsPath(
     project: projectPath,
     teamspace: teamspacePath,
     base: basePath,
+    personal: personalPath,
   }[place.kind];
   const path = of(workspaceId, place.id);
   return `${path}/einstellungen${page}`;

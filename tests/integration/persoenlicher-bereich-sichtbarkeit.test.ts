@@ -1,0 +1,431 @@
+import { randomUUID } from "node:crypto";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { endpoints } from "@/lib/api/endpoints";
+import { addPersonalMember } from "@/lib/personal";
+import {
+  getSearchChoices,
+  listRestoreTargets,
+  search,
+  type SearchFilter,
+} from "@/lib/search";
+import { listChanges } from "@/lib/sync";
+import {
+  acting,
+  actor,
+  admin,
+  call,
+  ids,
+  newPage,
+  ok,
+  pageRows,
+  roleId,
+  setUp,
+  sql,
+  tearDown,
+  team,
+  ws,
+  type Doc,
+  type Name,
+} from "./persoenlicher-bereich-daten";
+import { filesScanned } from "./stack";
+
+// Nobody but its owner and the invited learns of a personal area: neither what is in it, nor how
+// much, nor that it exists. The operations run against the runtime role through psql-db.ts, the rest
+// over the API.
+vi.mock("@/lib/db", async () => import("./psql-db"));
+
+const MARK = "Xylophonsonate";
+/** Everybody who must not notice anything. The guest is in no place. */
+const others = [
+  "owner",
+  "admin",
+  "instance",
+  "colleague",
+  "guest",
+  "outsider",
+] as const satisfies readonly Name[];
+/** In the workspace. */
+const inside = ["owner", "admin", "colleague", "guest"] as const;
+
+let area = "";
+let page: Doc;
+let file: Doc;
+const linking = randomUUID(); // a page that links to what the team has
+const trashed = randomUUID();
+const purged = randomUUID();
+
+const known = {
+  workspaceId: ws.own,
+  projectId: team.project,
+  teamspaceId: team.teamspace,
+  baseId: team.base,
+  pageId: team.page,
+  taskId: team.task,
+  fileId: team.file,
+};
+/** Every address that can be read, with the ids filled in; those with another parameter are left out. */
+const readable = (values: Record<string, string>, only?: string) =>
+  endpoints
+    .filter(
+      ({ method, path, responses }) =>
+        method === "GET" &&
+        responses[200] !== "events" &&
+        (!only || path.includes(`{${only}}`)),
+    )
+    .map(({ path }) =>
+      path
+        .replace(/^\/api\/v1/, "")
+        .replace(/\{(\w+)\}/g, (all, name: string) => values[name] ?? all),
+    )
+    .filter((path) => !path.includes("{"));
+
+async function answer(who: Name, path: string): Promise<string> {
+  const response = await call(who, "GET", path);
+  const text = await response.text();
+  // A cursor of the changes is another one each time.
+  return `${path} ${response.status} ${/\/changes(\?|$)/.test(path) ? text.replace(/"nextCursor":"[^"]*"/, "") : text}`;
+}
+const forgetRequests = () =>
+  admin(`DELETE FROM app.auth_rate_limit WHERE split_part(key, '|', 1) IN
+  (SELECT id::text FROM app.api_token WHERE user_id IN (${Object.values(ids)
+    .map((id) => `'${id}'`)
+    .join(",")}) UNION SELECT unnest(ARRAY[${Object.values(ids)
+    .map((id) => `'${id}'`)
+    .join(",")}]));`);
+
+const start = {} as Record<(typeof others)[number], string>;
+const read = async (who: (typeof others)[number]) => {
+  const answers: string[] = [];
+  for (const path of [
+    // An export names the time it was made.
+    ...readable(known).filter((path) => !path.includes("/export")),
+    `/search?q=${MARK}`,
+    "/search?q=Bereich",
+    "/search?deleted=true",
+    ...(start[who]
+      ? [`/workspaces/${ws.own}/changes?after=${start[who]}`]
+      : []),
+  ]) {
+    answers.push(await answer(who, path));
+  }
+  return answers;
+};
+const everything = async () => {
+  forgetRequests();
+  return Object.fromEntries(
+    await Promise.all(others.map(async (n) => [n, await read(n)] as const)),
+  );
+};
+
+let before: Awaited<ReturnType<typeof everything>>;
+
+beforeAll(async () => {
+  setUp();
+  // The first reading may make something, such as the settings of an account.
+  await everything();
+  for (const n of inside) {
+    const { nextCursor } = await ok<{ nextCursor: string }>(
+      call(n, "GET", `/workspaces/${ws.own}/changes`),
+    );
+    start[n] = nextCursor;
+  }
+  before = await everything();
+
+  area = (
+    await ok(call("member", "PUT", `/workspaces/${ws.own}/personal-area`))
+  ).id;
+  const pages = `/personal-areas/${area}/pages`;
+  page = await ok(
+    call("member", "POST", pages, newPage(MARK, `${MARK} im Text`)),
+    201,
+  );
+  file = await ok(
+    call(
+      "member",
+      "POST",
+      `/personal-areas/${area}/files?name=${MARK}.txt`,
+      MARK,
+    ),
+    201,
+  );
+  await filesScanned(ws.own);
+  admin(
+    pageRows(
+      ws.own,
+      [linking, trashed, purged].map((id) => ({
+        id,
+        place: area,
+        title: `${MARK} ${id}`,
+      })),
+    ),
+  );
+  // Links to what the team has, by hand, in the text and as a file it shows.
+  for (const [kind, id] of [
+    ["page", team.page],
+    ["task", team.task],
+  ]) {
+    await ok(call("member", "PUT", `/pages/${linking}/links/${kind}/${id}`));
+  }
+  admin(`INSERT INTO app.page_reference (page_id, workspace_id, block_id, target_project_id) VALUES ('${linking}', '${ws.own}', 'b', '${team.project}');
+INSERT INTO app.page_file_usage (page_id, workspace_id, block_id, file_id) VALUES ('${linking}', '${ws.own}', 'f', '${team.file}');`);
+  for (const id of [trashed, purged]) {
+    await ok(
+      call("member", "DELETE", `/pages/${id}`, undefined, { "If-Match": "1" }),
+    );
+  }
+  admin(`DELETE FROM app.page WHERE id = '${purged}';`);
+  expect(
+    await addPersonalMember(actor("member"), area, {
+      userId: ids.friend,
+      roleId: roleId("project_editor"),
+    }),
+  ).toEqual({ status: "added" });
+}, 180_000);
+
+afterAll(tearDown);
+
+describe("for everybody who is not invited", () => {
+  it("every answer is byte for byte the one from before", async () => {
+    // Not empty: the owner has seen the team places all along.
+    expect(before.owner!.join("\n")).toContain("Teamseite");
+    const after = await everything();
+    for (const n of others) expect(after[n], n).toEqual(before[n]);
+  }, 180_000);
+
+  it("the cursor of the changes tells nothing of what is hidden", async () => {
+    const after = await ok<{ data: unknown[]; hasMore: boolean }>(
+      call(
+        "owner",
+        "GET",
+        `/workspaces/${ws.own}/changes?after=${start.owner}`,
+      ),
+    );
+    expect(after).toMatchObject({ data: [], hasMore: false });
+    const text = Buffer.from(start.owner, "base64url").toString("latin1");
+    expect(text).not.toContain(ws.own);
+    expect(text).not.toContain("seq");
+  });
+
+  it("whatever is in it answers like what never was", async () => {
+    forgetRequests();
+    const invented = randomUUID();
+    const same = async (n: Name, method: string, path: string, id: string) => {
+      const ask = async (value: string) => {
+        const response = await call(
+          n,
+          method,
+          path.replace("?id?", value),
+          method === "GET" || method === "DELETE" ? undefined : BODIES[path],
+          method === "GET" ? {} : { "If-Match": "1" },
+        );
+        return `${response.status} ${(await response.text()).replaceAll(value, "?id?")}`;
+      };
+      const answer = await ask(id);
+      expect(answer, `${n} ${method} ${path}`).toBe(await ask(invented));
+      expect(answer, `${n} ${method} ${path}`).toMatch(/^4/);
+    };
+    const reads: [string, string][] = [
+      ...readable({ personalId: "?id?" }, "personalId").map(
+        (path): [string, string] => [path, area],
+      ),
+      ...readable({ pageId: "?id?", number: "1" }, "pageId").flatMap(
+        (path): [string, string][] => [
+          [path, page.id],
+          [path, trashed],
+          [path, purged],
+        ],
+      ),
+      ...readable({ fileId: "?id?", number: "1" }, "fileId").map(
+        (path): [string, string] => [path, file.id],
+      ),
+    ];
+    const BODIES: Record<string, object> = {
+      "/pages/?id?": { title: "X" },
+      "/pages/?id?/place": { teamspaceId: team.teamspace },
+      "/pages/?id?/restore": {},
+      "/personal-areas/?id?/pages": newPage("X"),
+      [`/pages/${team.page}/place`]: {},
+    };
+    const writes: [string, string, string][] = [
+      ["PATCH", "/pages/?id?", page.id],
+      ["DELETE", "/pages/?id?", page.id],
+      ["PUT", "/pages/?id?/place", page.id],
+      ["POST", "/pages/?id?/restore", trashed],
+      ["POST", "/personal-areas/?id?/pages", area],
+      ["PUT", `/pages/${team.page}/links/page/?id?`, page.id],
+    ];
+    await Promise.all(
+      others.map(async (n) => {
+        for (const [path, id] of reads) await same(n, "GET", path, id);
+        for (const [method, path, id] of writes)
+          await same(n, method, path, id);
+      }),
+    );
+    // As the target of what the colleague may move.
+    const moves = await Promise.all(
+      [area, invented].map(async (personalId) =>
+        (
+          await call(
+            "colleague",
+            "GET",
+            `/pages/${team.page}/place/preview?personalId=${personalId}`,
+          )
+        ).text(),
+      ),
+    );
+    expect(moves[0]).toBe(moves[1]);
+    expect(moves[0]).toContain("not_found");
+  }, 180_000);
+
+  it("the search finds and offers nothing of it", async () => {
+    for (const n of others) {
+      const find = (text: string, filter: SearchFilter) =>
+        search(actor(n), {
+          text,
+          filter,
+          limit: 10,
+          after: null,
+          counts: true,
+        });
+      expect((await find(MARK, {})).items, n).toEqual([]);
+      const inPlace = (place: string) => find("", { place: [place] });
+      expect(await inPlace(area), n).toEqual(await inPlace(randomUUID()));
+      const choices = JSON.stringify(await getSearchChoices(actor(n)));
+      expect(choices, n).not.toContain(area);
+      expect(choices, n).not.toContain("Persönlicher Bereich");
+      expect(
+        (await listRestoreTargets(actor(n), ws.own)).map(({ kind }) => kind),
+        n,
+      ).not.toContain("personal");
+    }
+  });
+
+  it("the database shows no row of it", () => {
+    const rows = [
+      `app.personal WHERE workspace_id = '${ws.own}'`,
+      `app.place WHERE kind = 'personal'`,
+      `app.place_member WHERE place_id = '${area}'`,
+      `app.page WHERE place_id = '${area}'`,
+      `app.page_version WHERE page_id IN ('${page.id}', '${linking}', '${trashed}')`,
+      `app.page_content WHERE page_id IN ('${page.id}', '${linking}')`,
+      `app.page_reference WHERE page_id = '${linking}'`,
+      `app.page_file_usage WHERE page_id = '${linking}'`,
+      `app.object_link WHERE source_page_id = '${linking}'`,
+      `app.file WHERE id = '${file.id}'`,
+      `app.file_version WHERE file_id = '${file.id}'`,
+      `app.change WHERE project_id = '${area}'`,
+      `app.search_entry WHERE object_id IN ('${area}', '${page.id}', '${file.id}')`,
+      `app.search_trash_entry WHERE object_id = '${trashed}'`,
+      `app.purged WHERE id = '${purged}'`,
+    ];
+    const seen = (n: Name) =>
+      acting(
+        n,
+        rows.map((from) => `SELECT EXISTS (SELECT 1 FROM ${from});`).join("\n"),
+      ).split("\n");
+    for (const n of others) expect(seen(n), n).toEqual(rows.map(() => "f"));
+    // The question is the right one: whoever has it sees all of them.
+    expect(seen("member")).toEqual(rows.map(() => "t"));
+    for (const n of others) {
+      expect(
+        acting(
+          n,
+          `SELECT app.has_place_permission('${area}', 'project.view'), app.personal_name('${area}') IS NULL,
+       app.count_hidden_links('page', '${team.page}'), app.count_hidden_links('task', '${team.task}'),
+       app.count_hidden_links('project', '${team.project}'), app.count_hidden_file_usages('${team.file}');`,
+        ),
+        n,
+      ).toBe("f|t|0|0|0|0");
+    }
+  });
+
+  it("nothing reaches the changes of the workspace", async () => {
+    for (const n of inside) {
+      const changes = await listChanges(actor(n), ws.own, {
+        after: 0,
+        limit: 1000,
+      });
+      const text = JSON.stringify(changes);
+      for (const id of [area, page.id, file.id, linking, trashed, purged]) {
+        expect(text, n).not.toContain(id);
+      }
+    }
+    const own = await listChanges(actor("member"), ws.own, {
+      after: 0,
+      limit: 1000,
+    });
+    expect(own).toMatchObject({
+      items: expect.arrayContaining([
+        expect.objectContaining({
+          type: "page",
+          id: page.id,
+          projectId: null,
+          personalId: area,
+        }),
+      ]),
+    });
+  });
+
+  it("a shorter trash is not counted", () => {
+    const counted = () =>
+      sql(
+        `SELECT app.unconfirmed_trash_loss('${ws.own}', 1, NULL, true, NULL)`,
+      );
+    sql(
+      `UPDATE app.page SET deleted_at = now() - interval '5 days' WHERE id = '${trashed}'`,
+    );
+    expect(counted()).toBe("0");
+    const shared = randomUUID();
+    admin(`${pageRows(ws.own, [{ id: shared, place: team.teamspace, title: "Weg" }])}
+UPDATE app.page SET deleted_at = now() - interval '5 days' WHERE id = '${shared}';`);
+    expect(counted()).toBe("1");
+    admin(`DELETE FROM app.page WHERE id = '${shared}';`);
+  });
+
+  it("losing its owner is not refused because of it", () => {
+    const last = (n: Name) => sql(`SELECT app.last_holder_of('${ids[n]}')`);
+    expect(last("member")).toBe(last("colleague"));
+  });
+});
+
+describe("a guest who is invited", () => {
+  it("learns the name of the owner, but not of the other people of the workspace", async () => {
+    expect(
+      await addPersonalMember(actor("member"), area, {
+        userId: ids.guest,
+        roleId: roleId("project_viewer"),
+      }),
+    ).toEqual({ status: "added" });
+    const choices = await getSearchChoices(actor("guest"));
+    expect(choices.places.map(({ id, name }) => [id, name])).toEqual([
+      [area, "Persönlicher Bereich von Konto member"],
+    ]);
+    expect(choices.people.map(({ id }) => id).sort()).toEqual(
+      [ids.member, ids.friend, ids.guest].sort(),
+    );
+    const hits = await ok<{
+      data: { kind: string; place: { kind: string; name: string } }[];
+    }>(call("guest", "GET", `/search?q=${MARK}&kind=page`));
+    expect(hits.data[0]!.place).toMatchObject({
+      kind: "personal",
+      name: "Persönlicher Bereich von Konto member",
+    });
+  });
+});
+
+describe("a page of the team that names a hidden one", () => {
+  it("shows that there is something without access, and nothing of it", async () => {
+    admin(`INSERT INTO app.object_link (workspace_id, source_page_id, target_page_id) VALUES ('${ws.own}', '${team.page}', '${page.id}');
+INSERT INTO app.account_group (workspace_id, name) VALUES ('${ws.own}', 'Runde');`);
+    const links = await call("colleague", "GET", `/pages/${team.page}/links`);
+    const text = await links.text();
+    expect(links.status).toBe(200);
+    expect(text).not.toContain(MARK);
+    expect(text).not.toContain(page.id);
+    expect(JSON.parse(text)).toMatchObject({ hidden: 1 });
+    // Whoever has a personal area manages it, but that shows no group of the workspace.
+    expect(acting("member", "SELECT count(*) FROM app.account_group;")).toBe(
+      "0",
+    );
+  });
+});

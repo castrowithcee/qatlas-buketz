@@ -20,9 +20,8 @@ import { checkEditable } from "./content-write";
 import { PAGE_CONTENT_JOB } from "./content-sql";
 import {
   checkTarget,
-  describeNewReaders,
+  compareReaders,
   endOfLevel,
-  selectNewReaders,
   type PageMovePreview,
   type PlaceMoveRefusal,
 } from "./move";
@@ -552,7 +551,7 @@ export async function previewPageRestoration(
 ): Promise<PageMovePreview> {
   if (!UUID.test(pageId)) return { status: "not_found" };
   const id = pageId.toLowerCase();
-  const result = await withActingAccount(actor, (client) =>
+  return withActingAccount(actor, (client) =>
     withTrash(client, async () => {
       const found = await selectTrashed(client, id);
       if (!found) return { status: "not_found" as const };
@@ -566,14 +565,10 @@ export async function previewPageRestoration(
       return {
         status: "ok" as const,
         pages: ids.length,
-        readers: moves
-          ? await selectNewReaders(client, target.id, found.placeId)
-          : [],
+        ...(await compareReaders(client, found.placeId, target.id)),
       };
     }),
   );
-  if (result.status !== "ok") return result;
-  return describeNewReaders(actor, target, result.pages, result.readers);
 }
 
 /**

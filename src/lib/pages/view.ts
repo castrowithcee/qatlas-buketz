@@ -30,8 +30,8 @@ export function getPageCreation(
       Omit<PageCreation, "canCreate"> & { archived: boolean }
     >(
       `SELECT pl.workspace_id AS "workspaceId",
-              EXISTS (SELECT 1 FROM ${place.kind === "project" ? "project" : "teamspace"} x
-                       WHERE x.id = pl.id AND x.archived_at IS NOT NULL) AS archived,
+              EXISTS (SELECT 1 FROM project x WHERE x.id = pl.id AND x.archived_at IS NOT NULL)
+                OR EXISTS (SELECT 1 FROM teamspace x WHERE x.id = pl.id AND x.archived_at IS NOT NULL) AS archived,
               (SELECT COALESCE(json_agg(json_build_object('id', t.id, 'name', t.name)
                                         ORDER BY t.position, t.id), '[]'::json)
                  FROM page_type t WHERE t.workspace_id = pl.workspace_id AND t.active) AS types

@@ -66,7 +66,11 @@ const NO_ANSWER: RestoreRefusal = {
     "Der Server hat nicht geantwortet. Prüfe die Verbindung und deine Anmeldung und versuche es erneut.",
 };
 
-const GROUPS = { project: "Projekte", teamspace: "Teamspaces" };
+const GROUPS = {
+  project: "Projekte",
+  teamspace: "Teamspaces",
+  personal: "Persönliche Bereiche",
+};
 
 const restorationOf = (hit: ShownHit): Restoration => ({
   kind: hit.kind,

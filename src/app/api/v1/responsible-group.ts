@@ -4,7 +4,7 @@ import type {
   NewResponsibleGroupRefusal,
   ResponsibleGroupRefusal,
 } from "@/lib/groups";
-import type { PlaceKind } from "@/lib/permissions";
+import type { TeamPlaceKind } from "@/lib/permissions";
 
 /** What the routes of projects and teamspaces answer about the responsible group. */
 
@@ -16,7 +16,7 @@ export function refuseTokenForGroup(actor: Actor, group: unknown): void {
 }
 
 export function throwResponsibleGroupRefusal(
-  kind: PlaceKind,
+  kind: TeamPlaceKind,
   status: ResponsibleGroupRefusal | NewResponsibleGroupRefusal | "last_manager",
   field: "responsibleGroup" | "responsibleGroupId",
 ): never {

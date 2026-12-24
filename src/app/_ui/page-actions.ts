@@ -46,7 +46,9 @@ const field = (form: FormData, name: string) => String(form.get(name) ?? "");
 const placeOf = (form: FormData): PagePlace =>
   form.has("projectId")
     ? { kind: "project", id: field(form, "projectId") }
-    : { kind: "teamspace", id: field(form, "teamspaceId") };
+    : form.has("personalId")
+      ? { kind: "personal", id: field(form, "personalId") }
+      : { kind: "teamspace", id: field(form, "teamspaceId") };
 
 const REFUSED = {
   not_found: "Diesen Ort gibt es nicht mehr, oder du siehst ihn nicht.",

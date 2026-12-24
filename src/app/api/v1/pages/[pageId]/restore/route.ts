@@ -5,7 +5,7 @@ import {
 import { errors } from "@/lib/api/errors";
 import { parseBody, parseInput, requestedVersion } from "@/lib/api/input";
 import { apiRoute } from "@/lib/api/route";
-import { targetPlace } from "@/app/api/v1/pages/place";
+import { namedPlace } from "@/app/api/v1/pages/place";
 import { throwPlaceMoveRefusal } from "@/app/api/v1/pages/refusal";
 import { restorePage } from "@/lib/pages";
 
@@ -23,7 +23,7 @@ export const POST = apiRoute(
       auth.actor,
       pageId,
       requestedVersion(request, version),
-      target.projectId || target.teamspaceId ? targetPlace(target) : undefined,
+      namedPlace(target),
     );
     switch (result.status) {
       case "restored":
