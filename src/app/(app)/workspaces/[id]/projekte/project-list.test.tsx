@@ -255,7 +255,12 @@ describe("changing a project", () => {
       items()
         .getAllByRole("menuitem", { hidden: true })
         .map((item) => item.textContent),
-    ).toEqual(["Link kopieren", "Einstellungen"]);
+    ).toEqual([
+      "Link kopieren",
+      "Einstellungen",
+      "Beobachten",
+      "Stummschalten",
+    ]);
     cleanup();
     const { container } = board([project(foreign)]);
     expect(container.querySelector('[data-drag-item="p"]')).toBeNull();

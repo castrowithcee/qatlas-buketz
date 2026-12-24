@@ -624,6 +624,8 @@ describe("AppFrame", () => {
       "Exportieren",
       "Seiten importieren",
       "Link kopieren",
+      "Beobachten",
+      "Stummschalten",
       "Archivieren",
       "Löschen",
     ]);

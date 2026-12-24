@@ -286,6 +286,8 @@ describe("the menu of a task", () => {
       "Verschieben",
       "Unteraufgabe anlegen",
       "Link kopieren",
+      "Beobachten",
+      "Stummschalten",
       "Löschen",
     ]);
   });

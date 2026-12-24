@@ -234,6 +234,77 @@ export async function markAllNotificationsRead(
   });
 }
 
+/**
+ * Takes a notification out of the app. It stays as a row without the app, read, so that it is left out
+ * of the list and all numbers and nothing is sent. False when it does not exist for the actor.
+ */
+export async function removeNotification(
+  actor: Actor,
+  notificationId: string,
+): Promise<boolean> {
+  if (!UUID.test(notificationId)) return false;
+  return withActingAccount(actor, async (client) => {
+    const removed = await client.query(
+      `UPDATE notification SET in_app = false, read_at = COALESCE(read_at, now()) WHERE id = $1`,
+      [notificationId],
+    );
+    return removed.rowCount === 1;
+  });
+}
+
+const UNIQUE_VIOLATION = "23505";
+
+/**
+ * True: the `wanted` update was made. False: only `otherwise`, it stays read, as there is a newer
+ * unread one about the same, of which there is at most one. Null when it does not exist for the actor.
+ */
+async function updateUnread(
+  actor: Actor,
+  id: string,
+  wanted: string,
+  otherwise: string,
+): Promise<boolean | null> {
+  if (!UUID.test(id)) return null;
+  const update = (set: string) =>
+    withActingAccount(actor, async (client) => {
+      const result = await client.query(
+        `UPDATE notification SET ${set} WHERE id = $1`,
+        [id],
+      );
+      return result.rowCount === 1;
+    });
+  try {
+    return (await update(wanted)) ? true : null;
+  } catch (error) {
+    if ((error as { code?: string }).code !== UNIQUE_VIOLATION) throw error;
+    return (await update(otherwise)) ? false : null;
+  }
+}
+
+/** See updateUnread for the answer. */
+export function markNotificationUnread(actor: Actor, notificationId: string) {
+  return updateUnread(
+    actor,
+    notificationId,
+    "read_at = NULL",
+    "read_at = read_at",
+  );
+}
+
+/** Takes back removeNotification, unread again if it was. See updateUnread for the answer. */
+export function restoreNotification(
+  actor: Actor,
+  notificationId: string,
+  unread: boolean,
+) {
+  return updateUnread(
+    actor,
+    notificationId,
+    unread ? "in_app = true, read_at = NULL" : "in_app = true",
+    "in_app = true",
+  );
+}
+
 /** Tells of an event that a trigger noticed, see app.queue_notification. For the worker. */
 export async function deliverNotification(payload: unknown): Promise<void> {
   await query("SELECT app.deliver_notification($1::jsonb)", [
