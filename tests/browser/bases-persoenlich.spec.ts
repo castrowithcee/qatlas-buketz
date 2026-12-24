@@ -22,8 +22,8 @@ async function call<T>(
 const post = (page: Page, path: string, data: object) =>
   call<{ id: string }>(page, "POST", path, data);
 const nameField = async (page: Page, table: string) =>
-  (await call<{ items: { id: string }[] }>(page, "GET", `${table}/fields`))
-    .items[0]!.id;
+  (await call<{ data: { id: string }[] }>(page, "GET", `${table}/fields`))
+    .data[0]!.id;
 
 const makeOwner = (workspace: string, userId: string) =>
   sql(`UPDATE app.workspace_member SET role_id = (SELECT id FROM app.role WHERE workspace_id IS NULL AND key = 'owner')
