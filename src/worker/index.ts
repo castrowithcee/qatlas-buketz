@@ -94,6 +94,7 @@ async function scheduleCleanup(): Promise<void> {
       "pages.purge",
       "files.purge",
       "board_history.cleanup",
+      "base_history.cleanup",
       "boards.purge",
       PLACE_PURGE_JOB,
       BASE_PURGE_JOB,

@@ -104,8 +104,10 @@ export type {
   InvalidFormula,
 } from "./formula-store";
 export * from "./formulas";
+export * from "./history";
 export * from "./linking";
 export * from "./members";
+export { withOperationKey } from "./operation";
 export * from "./options";
 export * from "./rules";
 export type { BaseEntryRef } from "./shared";

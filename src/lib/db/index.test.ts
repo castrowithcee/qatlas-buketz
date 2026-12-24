@@ -240,6 +240,27 @@ describe("withActingAccount", () => {
     expect(calls).toEqual([]);
   });
 
+  it("names the operation that the actor takes part in", async () => {
+    const { db, calls } = await load();
+    const operationId = "44444444-4444-4444-8444-444444444444";
+    await db.withActingAccount({ accountId: account, operationId }, () =>
+      Promise.resolve(),
+    );
+    expect(calls.map(([, values]) => values)).toEqual([
+      undefined,
+      ["buketz.acting_account", account],
+      [operationId, "edit"],
+      undefined,
+    ]);
+    expect(calls[2]![0]).toContain("'buketz.operation'");
+    expect(() =>
+      db.withActingAccount(
+        { accountId: account, operationId: "x" },
+        async () => 1,
+      ),
+    ).toThrow("operation");
+  });
+
   it("rejects a token id that is not a uuid", async () => {
     const { db, calls } = await load();
     expect(() =>
