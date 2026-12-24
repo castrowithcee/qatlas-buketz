@@ -178,9 +178,15 @@ test("switches off and on, edits and deletes with the keyboard", async ({
   await page.keyboard.press("Enter");
   await expect(rows(page).first()).toContainText("Wenn Termin erreicht");
 
+  // The window that closes gives the focus back first.
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await menu.focus();
   await page.keyboard.press("Enter");
+  await expect(
+    page.getByRole("menuitem", { name: "Bearbeiten" }),
+  ).toBeFocused();
   await page.keyboard.press("End");
+  await expect(page.getByRole("menuitem", { name: "Löschen" })).toBeFocused();
   await page.keyboard.press("Enter");
   await page
     .getByRole("dialog")
