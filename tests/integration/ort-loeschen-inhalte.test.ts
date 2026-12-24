@@ -612,7 +612,11 @@ describe("a base", () => {
       name: "Kundenkartei",
     });
     await post(`/bases/${base}/apps`, { name: "In Arbeit" });
-    await post(`/bases/${base}/apps/${app.id}/publish`, { version: 1 });
+    await ok(
+      await call("POST", `/bases/${base}/apps/${app.id}/publish`, "manager", {
+        version: 1,
+      }),
+    );
 
     expect(await ok(await preview("base", base))).toMatchObject({
       tasks: 0,
