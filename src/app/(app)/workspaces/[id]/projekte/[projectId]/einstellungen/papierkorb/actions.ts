@@ -3,6 +3,7 @@
 import { refresh } from "next/cache";
 import { headers } from "next/headers";
 import { getSessionActor } from "@/lib/auth/access";
+import { getTrashedPage, restorePage } from "@/lib/pages";
 import {
   deleteTask,
   getTrashedTask,
@@ -13,7 +14,8 @@ import { loadTaskForm } from "../../aufgaben/data";
 import type { CommentTarget as TaskTarget } from "../../aufgaben/comment-actions";
 import { entryTime } from "../../aufgaben/detail/entry-time";
 import { isTaskId } from "../../aufgaben/detail/task-id";
-import { trashPage } from "./trash-data";
+import { pageTrashPage, trashPage } from "./trash-data";
+import type { TrashAnswer } from "./trash-list";
 
 const SIGNED_OUT =
   "Du bist nicht mehr angemeldet. Melde dich in einem neuen Tab an und versuche es erneut.";
@@ -138,4 +140,56 @@ export async function restoreTaskAction(
 export async function olderTrashAction(projectId: string, after: string) {
   const who = await sessionActor();
   return who && trashPage(who, String(projectId), String(after));
+}
+
+export async function restorePageAction(
+  previous: TrashAnswer | null,
+  form: FormData,
+): Promise<TrashAnswer> {
+  const id = String(form.get("pageId") ?? "");
+  const place = {
+    kind: "project" as const,
+    id: String(form.get("projectId") ?? ""),
+  };
+  const before = previous?.gone ?? [];
+  const refused = (message: string, gone = before): TrashAnswer => ({
+    status: "refused",
+    message,
+    id,
+    gone,
+  });
+  const who = await sessionActor();
+  if (!who) return refused(SIGNED_OUT);
+  const result = (await getTrashedPage(who, place, id))
+    ? await restorePage(who, id, Number(form.get("version")))
+    : null;
+  switch (result?.status) {
+    case "restored":
+      refresh();
+      return {
+        status: "restored",
+        title: result.page.title,
+        id,
+        gone: [...before, id],
+      };
+    case "version_conflict":
+      refresh();
+      return refused(
+        "Die Seite wurde inzwischen geändert. Prüfe den aktuellen Stand und versuche es erneut.",
+      );
+    case "too_many_pages":
+      return refused("Zu viele Unterseiten, um sie auf einmal zurückzuholen.");
+    default:
+      refresh();
+      return refused(
+        "Die Seite lässt sich nicht mehr wiederherstellen. Die Frist ist abgelaufen, oder sie wurde bereits wiederhergestellt.",
+        [...before, id],
+      );
+  }
+}
+
+/** The pages deleted before those shown; null when they cannot be read. */
+export async function olderPageTrashAction(projectId: string, after: string) {
+  const who = await sessionActor();
+  return who && pageTrashPage(who, String(projectId), String(after));
 }

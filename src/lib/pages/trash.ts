@@ -140,6 +140,29 @@ export function listTrashedPages(
   });
 }
 
+/** A deleted page of the place that can still be restored. Null also without project.edit there. */
+export function getTrashedPage(
+  actor: Actor,
+  place: PagePlace,
+  pageId: string,
+): Promise<TrashedPage | null> {
+  if (!UUID.test(place.id) || !UUID.test(pageId)) return Promise.resolve(null);
+  return withActingAccount(actor, async (client) => {
+    const { kind, id } = place;
+    if (!(await clientHasPlacePermission(client, kind, id, "project.edit"))) {
+      return null;
+    }
+    const { rows } = await withTrash(client, () =>
+      client.query<TrashedPage>(
+        `SELECT ${COLUMNS} FROM page p
+          WHERE p.place_id = $1 AND p.id = $2 AND p.deleted_at IS NOT NULL`,
+        [id, pageId],
+      ),
+    );
+    return rows[0] ?? null;
+  });
+}
+
 type DeletionRefusal = {
   status: "not_found" | "forbidden" | "too_many_pages";
 };

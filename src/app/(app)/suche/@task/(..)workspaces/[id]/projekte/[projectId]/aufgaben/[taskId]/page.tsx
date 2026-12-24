@@ -12,16 +12,21 @@ import {
   readProject,
   sessionActor,
 } from "@/app/(app)/workspaces/[id]/projekte/[projectId]/project";
+import { pageAction } from "@/app/_ui/page-actions";
 import { requireSession } from "@/lib/auth/page";
 
 export const metadata: Metadata = { title: "Aufgabe – Buketz" };
 
 // The actions of the page behind. Without them in this page Next.js hands a call on to that page,
 // and its answer empties the hits while the task lies beside them.
-void moreHitsAction;
-void restoreAction;
-void previewRestoreAction;
-void restoreTargetsAction;
+void [
+  moreHitsAction,
+  restoreAction,
+  previewRestoreAction,
+  restoreTargetsAction,
+  // Of the sidebar.
+  pageAction,
+];
 
 /** A task opened from the search, shown beside the hits. */
 export default async function FoundTaskInPane({

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cache, type ReactNode } from "react";
 import { DEFAULT_TIME_ZONE } from "@/app/(app)/workspaces/[id]/projekte/[projectId]/aufgaben/values";
+import { deletionTimes } from "@/app/(app)/workspaces/[id]/projekte/[projectId]/einstellungen/papierkorb/trash-data";
 import { encodeCursor } from "@/lib/api/query";
 import type { Actor } from "@/lib/auth/actor";
 import {
@@ -10,16 +11,19 @@ import {
   pagePath,
   pageVersionsPath,
   placePagesPath,
+  placeTrashPath,
 } from "@/lib/auth/routes";
 import {
   getPageBody,
   getPageCreation,
   getPageSteps,
   getPageView,
+  getTrashedPage,
   listPages,
   type PagePlace,
 } from "@/lib/pages";
 import { buttonClass } from "./button";
+import { DeletedPage } from "./deleted-page";
 import { EditablePage } from "./editable-page";
 import { EmptyState } from "./empty-state";
 import { Icon } from "./icons";
@@ -89,13 +93,16 @@ export async function PlacePages({
   ]);
   if (!creation || !top) notFound();
   const { canCreate } = creation;
-  const importLink = canCreate && (
-    <Link
-      href={pageImportPath(workspaceId, place)}
-      className={`${buttonClass("quiet")} text-sm`}
-    >
-      Seiten importieren
-    </Link>
+  const link = `${buttonClass("quiet")} text-sm`;
+  const furtherLinks = canCreate && (
+    <>
+      <Link href={pageImportPath(workspaceId, place)} className={link}>
+        Seiten importieren
+      </Link>
+      <Link href={placeTrashPath(place.id)} className={link}>
+        Papierkorb
+      </Link>
+    </>
   );
 
   // Around both, so that a message outlives the last page that left.
@@ -121,7 +128,7 @@ export async function PlacePages({
                     <Icon name="plus" />
                     Erste Seite anlegen
                   </Link>
-                  {importLink}
+                  {furtherLinks}
                 </div>
               )
             }
@@ -142,7 +149,7 @@ export async function PlacePages({
             {canCreate && (
               <div className="flex flex-wrap items-center gap-2 py-1">
                 <NewPageLink workspaceId={workspaceId} place={place} />
-                {importLink}
+                {furtherLinks}
               </div>
             )}
           </>
@@ -220,7 +227,36 @@ export async function PlacePage({
     getPageView(actor, place, pageId, DEFAULT_TIME_ZONE),
     pageCreation(actor, place.kind, place.id),
   ]);
-  if (!page || !creation) notFound();
+  if (!creation) notFound();
+  if (!page) {
+    const trashed = await getTrashedPage(actor, place, pageId);
+    if (!trashed) notFound();
+    const { id, title, version, deletedBy, deletedWith } = trashed;
+    return (
+      <>
+        <PageHead
+          workspaceId={workspaceId}
+          place={place}
+          pages={[]}
+          title={title}
+        />
+        <section className={PAGE_BODY}>
+          <DeletedPage
+            key={id}
+            workspaceId={workspaceId}
+            place={{ kind: place.kind, id: place.id }}
+            page={{
+              id,
+              version,
+              deletedBy,
+              ...deletionTimes(trashed),
+              isAlong: deletedWith !== null,
+            }}
+          />
+        </section>
+      </>
+    );
+  }
   const { canCreate: canEdit } = creation;
   const { ancestors } = page;
   const [body, steps] = await Promise.all([

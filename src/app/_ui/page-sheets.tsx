@@ -63,6 +63,46 @@ export function RenameSheet({ page, send, onDone, onClose }: SheetProps) {
   );
 }
 
+/** Asks before subpages are deleted along. */
+export function DeleteSheet({
+  page,
+  deletion,
+  send,
+  onDone,
+  onClose,
+}: SheetProps) {
+  const [asked, setAsked] = useState(deletion!);
+  const [error, setError] = useState<string>();
+  const { subpages, until } = asked;
+  return (
+    <FormSheet
+      title={`„${page.title}“ löschen?`}
+      submit="Löschen"
+      look="danger"
+      error={error}
+      onClose={onClose}
+      onSend={async () => {
+        const answer = await send("remove", page, {
+          subpages: String(subpages),
+        });
+        if (answer.status === "done") return onDone(answer);
+        setError(answer.message);
+        if (answer.status === "deletion") setAsked(answer);
+      }}
+    >
+      <p>
+        {subpages > 0 &&
+          (subpages === 1
+            ? "1 Unterseite geht mit. "
+            : `${subpages} Unterseiten gehen mit. `)}
+        {until
+          ? `Bis ${until} liegt alles im Papierkorb und lässt sich dort zurückholen.`
+          : "Im Papierkorb lässt sich alles ohne Frist zurückholen."}
+      </p>
+    </FormSheet>
+  );
+}
+
 export function TypeSheet(props: SheetProps) {
   const { page, send, onDone, onClose } = props;
   const asked = useAsked(props, "types");

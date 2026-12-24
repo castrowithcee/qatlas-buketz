@@ -18,6 +18,7 @@ import {
 } from "./page-tree-part";
 import {
   reloadPlace,
+  noteShownPage,
   revealPage,
   toggleNode,
   usePageTrees,
@@ -280,6 +281,7 @@ export function RevealPage({
   pageId: string;
 }) {
   const way = ancestors.join();
+  useEffect(() => noteShownPage(window.location.pathname), [pageId]);
   useEffect(
     () =>
       revealPage(

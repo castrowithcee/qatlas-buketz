@@ -19,6 +19,7 @@ import { Notice } from "./form";
 import { Menu } from "./menu";
 import { pageAction, type PageAnswer } from "./page-actions";
 import {
+  DeleteSheet,
   DropSheet,
   ParentSheet,
   PlaceSheet,
@@ -43,6 +44,7 @@ const SHEETS = {
   parent: ParentSheet,
   place: PlaceSheet,
   drop: DropSheet,
+  remove: DeleteSheet,
 };
 
 /** A page dropped into another place, which has to be confirmed first. */
@@ -52,6 +54,7 @@ export type AskedDrop = {
   fields: Record<string, string>;
   preview: Extract<PageAnswer, { status: "preview" }>;
 };
+export type AskedDeletion = Extract<PageAnswer, { status: "deletion" }>;
 type Done = Extract<PageAnswer, { status: "done" }>;
 
 export type Send = (
@@ -67,6 +70,8 @@ export type SheetProps = {
   parent: Parent | null;
   /** Of DropSheet. */
   drop?: AskedDrop;
+  /** Of DeleteSheet. */
+  deletion?: AskedDeletion;
   send: Send;
   /** Ends the sheet after the change: says so and shows it. */
   onDone: (
@@ -93,6 +98,7 @@ type Commands = {
   /** What dropping a page there does; null where it cannot go or lies already. */
   describeMove: (drop: Drop) => string | null;
   addBelow: (page: CommandPage) => void;
+  remove: (page: CommandPage, parent: Parent | null) => void;
 };
 const Context = createContext<Commands | null>(null);
 
@@ -132,7 +138,7 @@ async function request(
   // The page of the address may move along.
   const ofPlace = pagePath(workspaceId, place, "");
   if (pathname.startsWith(ofPlace)) {
-    form.set("openPageId", pathname.slice(ofPlace.length));
+    form.set("openPageId", pathname.slice(ofPlace.length).split("/")[0]!);
   }
   return new Promise((resolve) =>
     startTransition(async () =>
@@ -177,6 +183,7 @@ export function PageCommands({
     page: CommandPage;
     parent: Parent | null;
     drop?: AskedDrop;
+    deletion?: AskedDeletion;
   } | null>(null);
   const [message, setMessage] = useState<{
     text: string;
@@ -240,6 +247,31 @@ export function PageCommands({
     });
   }
 
+  /** After a deletion, with the way back. This may be gone when it is used. */
+  function removed(
+    { message, href, deleted }: Done,
+    page: CommandPage,
+    parent: Parent | null,
+  ) {
+    // Its row is gone, so the focus goes to the box around the pages.
+    awaited.current = { id: page.id, until: Date.now() + FOCUS_WAIT_MS };
+    reloadPlace(place.id);
+    if (href) router.replace(href);
+    offerUndo({
+      text: message,
+      undo: async () => {
+        const answer = await request(workspaceId, place, "", {
+          intent: "restore",
+          pageId: page.id,
+          version: String(deleted),
+        });
+        const ok = answer.status === "done";
+        if (ok) showMoved(place, parent ? [parent.id] : [], page.id);
+        return { ok, message: answer.message };
+      },
+    });
+  }
+
   /** Shows a page where it lies now. */
   function follow(answer: Done, pageId: string, now: Now) {
     awaited.current = { id: pageId, until: Date.now() + FOCUS_WAIT_MS };
@@ -249,8 +281,10 @@ export function PageCommands({
   }
 
   const done: SheetProps["onDone"] = (answer, now) => {
-    const { id } = sheet!.page;
+    const { page, parent } = sheet!;
+    const { id } = page;
     setSheet((open) => (open === sheet ? null : open));
+    if (answer.deleted !== undefined) return removed(answer, page, parent);
     if (now?.place) {
       const there = { place: now.place, parents: now.parents };
       follow(answer, id, there);
@@ -310,6 +344,14 @@ export function PageCommands({
     }
   };
 
+  const remove: Commands["remove"] = async (page, parent) => {
+    const answer = await send("remove", page);
+    if (answer.status === "done") removed(answer, page, parent);
+    else if (answer.status === "deletion") {
+      setSheet({ name: "remove", page, parent, deletion: answer });
+    } else refuse(page, answer.message);
+  };
+
   const describeMove: Commands["describeMove"] = (drop) => {
     const { item, list, into, zone } = drop;
     const target = zone ? placeOf(zone) : place;
@@ -337,6 +379,7 @@ export function PageCommands({
     move,
     describeMove,
     addBelow: ({ id }) => router.push(newPagePath(workspaceId, place, id)),
+    remove,
   };
 
   const Open = sheet && SHEETS[sheet.name];
@@ -371,6 +414,7 @@ export function PageCommands({
           page={sheet.page}
           parent={sheet.parent}
           drop={sheet.drop}
+          deletion={sheet.deletion}
           send={send}
           onDone={done}
           onClose={() => setSheet(null)}
@@ -391,7 +435,7 @@ export function PageMenu({
   /** The pages it lies under, the top one first. */
   parents: Parent[];
 }) {
-  const { open, moveTo, addBelow } = usePageCommands();
+  const { open, moveTo, addBelow, remove } = usePageCommands();
   // A level may hold hundreds of rows, so the items come with the first click.
   const [used, setUsed] = useState(false);
   const parent = parents.at(-1) ?? null;
@@ -456,6 +500,14 @@ export function PageMenu({
       label: "An anderen Ort verschieben",
       icon: "projects" as const,
       run: () => open("place", page, parent),
+    },
+    {
+      id: "remove",
+      label: "Löschen",
+      icon: "trash" as const,
+      separated: true,
+      danger: true,
+      run: () => remove(page, parent),
     },
   ];
   return (

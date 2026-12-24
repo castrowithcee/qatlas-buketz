@@ -144,6 +144,7 @@ describe("the menu of a page", () => {
       "Ausrücken",
       "Umhängen",
       "An anderen Ort verschieben",
+      "Löschen",
     ]);
   });
 
@@ -395,6 +396,78 @@ describe("the sheets", () => {
     expect(screen.queryByRole("link", { name: "Seite a" })).toBeNull();
     // The row is gone, the focus stays at the pages.
     expect(document.activeElement).not.toBe(document.body);
+  });
+});
+
+describe("deleting a page", () => {
+  const undoBar = () => render(<UndoHost />);
+
+  it("goes at once without subpages and comes back with the undo", async () => {
+    await show(page("a"), page("b", null, 3));
+    undoBar();
+    answer = () => {
+      pages.pop();
+      return { status: "done", message: "„Seite b“ gelöscht.", deleted: 4 };
+    };
+    await choose("b", "Löschen");
+    expect(asked).toHaveLength(1);
+    expect(asked[0]).toMatchObject({ intent: "remove", version: "3" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.queryByRole("link", { name: "Seite b" })).toBeNull();
+    // Not lost with the row.
+    expect(document.activeElement).not.toBe(document.body);
+
+    answer = () => {
+      pages.push({ ...page("b", null, 5), id: `${run}b` });
+      return { status: "done", message: "Wieder da." };
+    };
+    fireEvent.click(screen.getByRole("button", { name: "Rückgängig" }));
+    await settle();
+    expect(asked.at(-1)).toMatchObject({
+      intent: "restore",
+      pageId: `${run}b`,
+      version: "4",
+    });
+    expect(screen.getByText("Wieder da.")).toBeDefined();
+    expect(screen.getByRole("link", { name: "Seite b" })).toBeDefined();
+  });
+
+  it("asks before subpages go along, again when their number changed", async () => {
+    await show(page("a"), page("a1", "a"));
+    location.pathname = `/workspaces/w/wissen/${place.id}/seiten/${run}a1/versionen`;
+    answer = () => ({
+      status: "deletion",
+      message: "",
+      subpages: 1,
+      until: "22.01.27, 09:00",
+    });
+    await choose("a", "Löschen");
+    const dialog = () => screen.getByRole("dialog").textContent;
+    expect(dialog()).toContain("1 Unterseite geht mit.");
+    expect(dialog()).toContain("Bis 22.01.27, 09:00");
+    answer = () => ({
+      status: "deletion",
+      message: "Hat sich geändert.",
+      subpages: 2,
+      until: null,
+    });
+    await submit("Löschen");
+    expect(dialog()).toContain("Hat sich geändert.");
+    answer = () => ({
+      status: "done",
+      message: "Weg.",
+      deleted: 2,
+      href: "/oben",
+    });
+    await submit("Löschen");
+    expect(asked.map(({ subpages }) => subpages)).toEqual([
+      undefined,
+      "1",
+      "2",
+    ]);
+    expect(asked.at(-1)).toMatchObject({ openPageId: `${run}a1` });
+    expect(router.replace).toHaveBeenCalledWith("/oben");
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 });
 
