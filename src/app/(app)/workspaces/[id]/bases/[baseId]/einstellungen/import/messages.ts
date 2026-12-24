@@ -71,7 +71,7 @@ export const OUTCOME_LABELS: Record<BasePreviewOutcome, string> = {
   same: "Unverändert",
   different: "Abweichend",
   invalid: "Nicht übernehmbar",
-  skipped: "Tabelle ausgelassen",
+  skipped: "Ausgelassen",
 };
 
 export const EXCEPTION_TEXTS: Record<BaseException, string> = {
@@ -87,6 +87,8 @@ export const EXCEPTION_TEXTS: Record<BaseException, string> = {
   outside_link: "Verknüpfung nach außerhalb, als Text übernommen.",
   hidden: "In der Quelle nicht sichtbar, nur die Anzahl ist bekannt.",
   required: "Ein Pflichtfeld bleibt leer.",
+  in_trash:
+    "Der Eintrag liegt im Papierkorb. Er wird weder neu angelegt noch zurückgeholt.",
 };
 
 export const RESULT_LABELS: Record<BaseExecutionResult, string> = {
@@ -107,6 +109,7 @@ export const PROBLEM_TEXTS: Record<BaseProblemCode, string> = {
   invalid_value: "Der Wert wird nicht angenommen.",
   missing_link: "Ein verknüpfter Eintrag fehlt.",
   link_taken: "Der verknüpfte Eintrag ist schon vergeben.",
+  in_trash: "Der Eintrag liegt im Papierkorb und bleibt dort.",
 };
 
 export const RECONCILED_LABELS: Record<BaseReconciledOutcome, string> = {

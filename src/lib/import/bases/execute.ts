@@ -366,6 +366,10 @@ const sourceField = (fields: TablePlan["fields"], fieldId: string) =>
   [...fields.values()].find(({ target }) => target?.id === fieldId)?.source
     .id ?? null;
 
+/** Somebody deleted it, before the preview or since. */
+const isInTrash = ({ exceptions }: ComparedBaseItem) =>
+  exceptions.some(({ reason }) => reason === "in_trash");
+
 /** Values of new entries and of those to overwrite. */
 async function writeEntries(part: Part, items: Item[]): Promise<Done[]> {
   const { client, base, table } = part;
@@ -380,6 +384,7 @@ async function writeEntries(part: Part, items: Item[]): Promise<Done[]> {
   for (const item of items) {
     const { outcome, overwrite, compared } = item;
     if (table.entry.action === "skip") end(item, "skipped");
+    else if (isInTrash(compared)) end(item, "skipped", [problem("in_trash")]);
     else if (compared.entryId) {
       if (overwrite) chosen.push(item);
       else end(item, "unchanged");
@@ -525,8 +530,10 @@ async function writeLinks(part: Part, items: Item[]): Promise<Done[]> {
   for (const item of items) {
     const { compared, overwrite, entryVersion } = item;
     const { entryId, version } = compared;
-    if (!entryId) end({ item, problems: [problem("stale_preview")] });
-    else if (overwrite && !isManager) {
+    if (!entryId) {
+      const code = isInTrash(compared) ? "in_trash" : "stale_preview";
+      end({ item, problems: [problem(code)] });
+    } else if (overwrite && !isManager) {
       end({ item, problems: [problem("forbidden")] });
     } else {
       open.push({
