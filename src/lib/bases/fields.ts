@@ -148,8 +148,9 @@ const COLUMNS = `bf.id, bf.table_id AS "tableId", bf.name, bf.description, bf.ty
          'linkFieldId', bf.link_field_id,
          'aggregation', (SELECT k.aggregation FROM base_lookup k WHERE k.field_id = bf.id),
          'target', (
-         SELECT json_build_object('baseId', t.base_id, 'tableId', t.table_id, 'fieldId', t.id, 'type', t.type,
-                                  'result', (SELECT m.result FROM base_formula m WHERE m.field_id = t.id))
+         SELECT jsonb_build_object('baseId', t.base_id, 'tableId', t.table_id, 'fieldId', t.id, 'type', t.type)
+                || CASE WHEN t.type = 'formula' THEN jsonb_build_object(
+                     'result', (SELECT m.result FROM base_formula m WHERE m.field_id = t.id)) ELSE '{}' END
            FROM base_lookup k JOIN base_field t ON t.id = k.target_field_id
           WHERE k.field_id = bf.id)) END AS lookup,
        CASE WHEN bf.type = 'formula' THEN (

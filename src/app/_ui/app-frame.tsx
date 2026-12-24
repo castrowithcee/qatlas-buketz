@@ -2,7 +2,7 @@
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { HOME_PATH, workspaceProjectsPath } from "@/lib/auth/routes";
+import { HOME_PATH } from "@/lib/auth/routes";
 import type { NavAccount } from "./account-menu";
 import { useAppReturn } from "./app-return";
 import { Button } from "./button";
@@ -17,7 +17,7 @@ import {
   WORKSPACE_COOKIE,
   type DevicePrefs,
 } from "./device-prefs";
-import type { NavWorkspace } from "./nav-entries";
+import { workspaceHome, type NavWorkspace } from "./nav-entries";
 import { useOpenTaskCount } from "./open-tasks";
 import { PhoneBar } from "./phone-bar";
 import { usePlaceChanges } from "./place-changes";
@@ -143,7 +143,7 @@ export function AppFrame({
     address: search ? `${pathname}?${search}` : pathname,
     inSettings: frame !== null,
     isSettings: (path) => settingsFrame(path, workspaces, account) !== null,
-    fallback: selected ? workspaceProjectsPath(selected.id) : HOME_PATH,
+    fallback: selected ? workspaceHome(selected) : HOME_PATH,
   });
   const {
     width,
@@ -163,7 +163,7 @@ export function AppFrame({
     onChoose: (id: string) => {
       choose(id);
       // An address of another workspace would take the choice back.
-      router.push(workspaceProjectsPath(id));
+      router.push(workspaceHome(workspaces.find((one) => one.id === id)!));
     },
   };
   return (

@@ -44,7 +44,7 @@ const names = [
   "manager", // of every base
   "editor", // of every base
   "half", // edits the orders, does not see the goods
-  "leaver", // of every base, until its account is deleted
+  "leaver", // until its account is deleted
   "plain", // member of the workspace without a role in the bases
   "stranger", // of no workspace
   "outsider", // admin of another workspace
@@ -199,6 +199,18 @@ async function settled(...places: Place[]) {
     expect(left, "entries that nobody calculated").toBe(0);
   }
 }
+/** Waits until the worker has nothing left to do there, so that it does not calculate what follows. */
+async function idle({ table }: Place) {
+  const left = await waitFor(
+    async () =>
+      sql(`SELECT count(*) FROM app.job WHERE type = 'bases.calculate' AND key = '${table}'
+             AND status IN ('queued', 'running')`),
+    (count) => count === "0",
+    60_000,
+    200,
+  );
+  expect(left, "jobs that are not done").toBe("0");
+}
 async function readAll({ base, table }: Place): Promise<BaseEntry[]> {
   const found = await readBaseEntries(manager, base, table, {
     offset: 0,
@@ -242,9 +254,9 @@ async function expectFresh(...places: Place[]) {
 }
 
 /** Goods with a number, a day, an option and a person, and orders that lead to them. */
-async function setup() {
-  const goods = await newPlace("Waren", ["editor", "leaver"]);
-  const orders = await newPlace("Bestellungen", ["editor", "half", "leaver"]);
+async function setup(others: Name[] = []) {
+  const goods = await newPlace("Waren", ["editor", ...others]);
+  const orders = await newPlace("Bestellungen", ["editor", "half", ...others]);
   const number = await add(goods, { name: "Zahl", type: "number" });
   const day = await add(goods, { name: "Tag", type: "date" });
   const kind = await add(goods, { name: "Art", type: "single_select" });
@@ -382,6 +394,7 @@ describe("an entry", () => {
     const { goods, number } = await setup();
     const twice = await calculate(goods, "Doppelt", "Zahl * 2");
     const [id] = await write(goods, [{ [number]: 1 }]);
+    await idle(goods);
     admin(
       `UPDATE app.base_entry SET doc = doc || ${quoted({ [number]: 5 })} WHERE id = '${id}';`,
     );
@@ -831,7 +844,9 @@ describe("a whole table", () => {
   });
 
   it("follows the names of options and people, and only where a formula reads them", async () => {
-    const { goods, orders, number, kind, person, options } = await setup();
+    const { goods, orders, number, kind, person, options } = await setup([
+      "leaver",
+    ]);
     const label = await calculate(goods, "Etikett", 'Art & "/" & Wer');
     const by = await calculate(goods, "Durch", "Von");
     await calculate(orders, "Fest", "1 + 1");
@@ -888,7 +903,8 @@ describe("a whole table", () => {
   });
 
   it("forgets the name of a deleted account", async () => {
-    const { goods, person } = await setup();
+    // Nobody can use it afterwards.
+    const { goods, person } = await setup(["leaver"]);
     const name = await calculate(goods, "Name von", "Wer");
     const by = await calculate(goods, "Durch", "Von");
     const [one] = await write(goods, [{ [person]: ids.leaver }]);
@@ -920,7 +936,8 @@ it("keeps what anybody would calculate, whatever happens in whatever order", asy
     'Art & "|" & Wer & "|" & DATETIME_FORMAT(Geändert, "HH:mm") & "|" & Von',
   );
   const first = await calculate(goods, "Erste", "100 / Zahl");
-  await calculate(goods, "Zweite", "IFERROR({Erste} + 1, 0)");
+  // Takes a result of any type.
+  await calculate(goods, "Zweite", 'IFERROR({Erste} & "!", "ohne")');
   await calculate(goods, "Tage", "Tag + Zahl");
   const ordered = await calculate(orders, "Fest", "1 + 1");
   // The same steps in every run.
@@ -998,6 +1015,7 @@ it("lets nobody read or write results past the rights in the base", async () => 
   const { goods, number } = await setup();
   const twice = await calculate(goods, "Doppelt", "Zahl * 2");
   const [id] = await write(goods, [{ [number]: 21 }]);
+  await idle(goods);
   const revision = Number(
     sql(
       `SELECT formula_revision FROM app.base_table WHERE id = '${goods.table}'`,

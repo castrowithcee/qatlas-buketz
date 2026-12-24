@@ -336,7 +336,7 @@ describe("the search in the trash", () => {
     });
     for (const who of ["partner", "onlyA"] as const) {
       const hit = await only("beide", who);
-      expect(hit.place.id).toBe(places.a);
+      expect(hit.place!.id).toBe(places.a);
       expect(hit.deletion!.places.map(({ id }) => id)).toEqual([places.a]);
       expect(hit.deletion!.hiddenPlaces).toBe(1);
       expect(JSON.stringify(hit)).not.toMatch(

@@ -105,7 +105,8 @@ export function openPageSession({
   ...target
 }: PageTarget & {
   accountId: string;
-  placeId: string;
+  /** Null for a page that is shared with the account. */
+  placeId: string | null;
   /** The account that a new connection would belong to. */
   whoAmI: () => Promise<string | null>;
   origin?: string;

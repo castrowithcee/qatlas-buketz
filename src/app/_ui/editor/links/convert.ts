@@ -76,9 +76,12 @@ export function linkTargetAt(state: EditorState): FoundLink | null {
 export function addressOf(schema: Schema, found: FoundLink) {
   if (found.href) return new URL(found.href, location.origin).href;
   const { kind, id } = found.own!;
+  const titles = linkContext(schema)?.titles;
   const path =
-    linkContext(schema)?.titles.href(kind, id) ??
-    (kind === "file" ? `/api/v1/files/${id}/content` : undefined);
+    titles?.href(kind, id) ??
+    (kind === "file"
+      ? (titles?.fileUrl(id) ?? `/api/v1/files/${id}/content`)
+      : undefined);
   return path && new URL(path, location.origin).href;
 }
 

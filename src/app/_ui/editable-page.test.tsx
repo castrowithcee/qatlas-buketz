@@ -23,9 +23,26 @@ import { SignOutButton } from "./sign-out-button";
 
 const router = { refresh: vi.fn() };
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
-vi.mock("./editor/actions", () => ({ loadTitlesAction: async () => [] }));
+const FILE = "00000000-0000-4000-8000-000000000001";
+const shared = vi.hoisted(() => ({
+  loadSharedTitlesAction: vi.fn(
+    async (pageId: string, targets: { kind: string; id: string }[]) =>
+      targets.map((target) => ({
+        ...target,
+        title: "plan.png",
+        content: `/api/v1/shared-pages/${pageId}/files/${target.id}/content`,
+      })),
+  ),
+  loadSharedFileStatesAction: vi.fn(async () => []),
+}));
+vi.mock("./editor/actions", () => ({
+  loadTitlesAction: async () => [],
+  loadSharedTitlesAction: shared.loadSharedTitlesAction,
+  loadLinkPreviewsAction: async () => [],
+}));
 vi.mock("./editor/files/actions", () => ({
   loadFileStatesAction: async () => [],
+  loadSharedFileStatesAction: shared.loadSharedFileStatesAction,
 }));
 vi.mock("./follow-changes", () => ({
   followChanges: () => ({ stop: () => {}, refreshed: () => {} }),
@@ -81,9 +98,7 @@ const show = (pageId: string, canEdit = true) => (
       canEdit={canEdit}
       accountId="anna"
       workspaceId="w"
-      placeKind="project"
-      placeId="place"
-      maxFileBytes={10}
+      place={{ kind: "project", id: "place", maxFileBytes: 10 }}
       pageId={pageId}
     >
       <p>HTML vom Server</p>
@@ -233,6 +248,55 @@ describe("EditablePage", () => {
     );
     expect(screen.queryByText("HTML vom Server")).toBeNull();
     expect(document.body.textContent).not.toContain("Teil eins");
+  });
+});
+
+describe("a page that is shared", () => {
+  const PAGE = "00000000-0000-4000-8000-000000000002";
+  const showShared = (canEdit = true) => (
+    <EditablePage
+      canEdit={canEdit}
+      accountId="anna"
+      workspaceId="w"
+      place={null}
+      pageId={PAGE}
+    >
+      <p>HTML vom Server</p>
+    </EditablePage>
+  );
+
+  it("is written in without its place and shows its files from there", async () => {
+    service.doc
+      .getXmlFragment(FRAGMENT)
+      .insert(0, [
+        ...createTypes([
+          { type: "image", attrs: { id: "cccccccccccc", file: FILE } },
+        ]),
+      ]);
+    render(showShared());
+    await soon(() => expect(field().querySelector("img")).not.toBeNull());
+    expect(field().querySelector("img")!.getAttribute("src")).toBe(
+      `/api/v1/shared-pages/${PAGE}/files/${FILE}/content`,
+    );
+    expect(shared.loadSharedFileStatesAction).toHaveBeenCalledWith(PAGE, [
+      FILE,
+    ]);
+    write("Von außen ");
+    await soon(() =>
+      expect(screen.getByText("Vom Server bestätigt")).toBeTruthy(),
+    );
+  });
+
+  it("goes back to the HTML when the account may only read it from now on", async () => {
+    const { rerender } = render(showShared());
+    await soon(() => expect(field()).toBeTruthy());
+    act(() => service.close(COLLAB_CLOSE.notFound));
+    await soon(() => expect(router.refresh).toHaveBeenCalled());
+    rerender(showShared(false));
+    expect(screen.getByText("HTML vom Server")).toBeTruthy();
+    expect(
+      screen.getByText("Du darfst diese Seite nur noch lesen."),
+    ).toBeTruthy();
   });
 });
 
