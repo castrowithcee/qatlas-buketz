@@ -15,12 +15,14 @@ import {
   type EntryActor,
 } from "@/lib/tasks/sql";
 import { lockBothBases, namesEntries, selectBaseField } from "./fields";
-import { resettleFormulas, type PlannedField } from "./formula-plan";
 import {
   DEPENDENT_COLUMNS,
   DEPENDENT_TABLES,
   lockFormulas,
+  resettle,
+  SETTLED,
   type DependentField,
+  type Settled,
 } from "./formula-store";
 import { lockBase, UUID, type Refused } from "./shared";
 import { getTableIn, type BaseTable } from "./tables";
@@ -189,16 +191,17 @@ export function listBaseTrash(
   });
 }
 
-/** A field that everybody sees differently because of what was deleted or restored. */
-type Settled = { id: string; baseId: string; version: number };
-const SETTLED = `settled_id AS id, place_id AS "baseId", now_version AS version`;
-
 async function recordSettled(
   client: PoolClient,
   workspaceId: string,
   settled: Settled[],
 ) {
-  const byBase = Map.groupBy(settled, ({ baseId }) => baseId);
+  const byBase = Map.groupBy(
+    settled.flatMap(({ version, ...field }) =>
+      version === null ? [] : { ...field, version },
+    ),
+    ({ baseId }) => baseId,
+  );
   for (const [projectId, fields] of byBase) {
     await recordChanges(
       client,
@@ -389,30 +392,18 @@ export type UnavailableFields = {
   lostLinks: number;
 };
 
-/** Writes what formulas result in that work again, and finds those that do not. Call it before recording. */
-async function resettle(
+/** Settles the formulas that work again, and finds those that do not. Call it before recording. */
+async function resettleBrought(
   client: PoolClient,
   tableId: string,
   ownIds: string[],
   brought: Settled[],
 ): Promise<{ settled: Settled[] } & Omit<UnavailableFields, "lostLinks">> {
   const ids = brought.map(({ id }) => id);
-  const { rows: fields } = await client.query<{ field: PlannedField }>(
-    "SELECT f.field FROM app.settled_base_formula_fields($1, $2::uuid[]) f (field)",
-    [tableId, ids],
-  );
-  const { writes, unfit } = resettleFormulas(
-    fields.map(({ field }) => field),
-    new Set(ids),
-  );
+  const found = await resettle(client, tableId, ids);
+  const { unfit, concealed } = found;
   const settled = new Map(brought.map((field) => [field.id, field]));
-  if (writes.length + unfit.length > 0) {
-    const { rows } = await client.query<Settled>(
-      `SELECT ${SETTLED} FROM app.resettle_base_formulas($1, $2::jsonb, $3::uuid[])`,
-      [tableId, JSON.stringify(writes), unfit],
-    );
-    for (const field of rows) settled.set(field.id, field);
-  }
+  for (const field of found.settled) settled.set(field.id, field);
   const { rows: unavailable } = await client.query<
     UnavailableFields["unavailable"][number]
   >(
@@ -426,7 +417,9 @@ async function resettle(
   return {
     settled: [...settled.values()],
     unavailable,
-    hiddenUnavailable: unfit.filter((id) => !named.has(id)).length,
+    hiddenUnavailable: unfit.filter(
+      (id) => !named.has(id) && !concealed.has(id),
+    ).length,
   };
 }
 
@@ -485,7 +478,7 @@ export function restoreBaseTable(
       "SELECT id FROM base_field WHERE table_id = $1",
       [tableId],
     );
-    const { settled, ...rest } = await resettle(
+    const { settled, ...rest } = await resettleBrought(
       client,
       tableId,
       own.map(({ id }) => id),
@@ -552,7 +545,7 @@ export function restoreBaseField(
       `SELECT ${SETTLED} FROM app.restore_base_field($1)`,
       [fieldId],
     );
-    const { settled, ...rest } = await resettle(
+    const { settled, ...rest } = await resettleBrought(
       client,
       found.tableId,
       [fieldId, ...(locked.other ? [locked.other.id] : [])],
@@ -564,7 +557,7 @@ export function restoreBaseField(
     const field = settled.find((one) => one.id === id)!;
     return {
       status: "restored",
-      field: { id, tableId: found.tableId, version: field.version },
+      field: { id, tableId: found.tableId, version: field.version! },
       ...rest,
       lostLinks,
     };

@@ -56,6 +56,7 @@ vi.mock("@/lib/personal/export", () => ({
       exportedBy: { id: id(1), name: "Ada" },
     },
     places,
+    bases: 2,
   }),
 }));
 vi.mock("@/lib/symbols/export", () => ({
@@ -246,7 +247,7 @@ it("is about the own area alone, and names what it needs of the workspace", asyn
   expect(document).toMatchObject({
     format: "buketz-workspace",
     personalArea: { id: AREA },
-    notIncluded: { projects: 0, teamspaces: 0, bases: 0 },
+    notIncluded: { projects: 0, teamspaces: 0, bases: 2 },
     teamspaces: [],
     taskReferences: [{ id: id(31), projects: [{ id: PROJECT }] }],
   });

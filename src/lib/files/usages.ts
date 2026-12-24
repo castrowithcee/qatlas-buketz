@@ -7,7 +7,7 @@ import type { PageSymbol } from "@/lib/symbols/rules";
 /**
  * Where a file is used: the tasks it is attached to, the entries of bases that have it attached or in a
  * field, the pages that show it and the boards that show it or link to it. Row level security shows those
- * the actor sees; of the others it learns the number, without pages and boards in personal areas.
+ * the actor sees; of the others it learns the number, without what lies in personal areas.
  * A usage gives no access.
  */
 

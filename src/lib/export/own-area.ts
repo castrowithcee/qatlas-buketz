@@ -67,8 +67,8 @@ export function exportOwnArea(
             ...area.head.workspace,
             symbol: await exportedSymbol(actor, workspaceId),
           },
-          // Of what the export is about nothing is hidden, and there are no bases in an area.
-          notIncluded: { projects: 0, teamspaces: 0, bases: 0 },
+          // Of what the export is about nothing is hidden, only the bases are left out.
+          notIncluded: { projects: 0, teamspaces: 0, bases: area.bases },
           personalArea: {
             id: own.id,
             symbol: await exportedSymbol(actor, own.id),

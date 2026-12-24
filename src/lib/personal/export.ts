@@ -27,7 +27,7 @@ export async function clientMayExportArea(
   return rows.length === 1;
 }
 
-/** The area itself or a project in it. */
+/** The area itself or a project in it. Bases are not exported yet, they are only counted. */
 export type OwnPlace = {
   kind: "personal" | "project";
   id: string;
@@ -44,13 +44,13 @@ export type OwnAreaHead = {
 
 const OWN_PLACES = `SELECT pl.kind, pl.id, pl.workspace_id, COALESCE(pr.name, app.personal_name(pl.id)) AS name
    FROM place pl LEFT JOIN project pr ON pr.id = pl.id
-  WHERE ${inScopeSql("own", "pl.id")}`;
+  WHERE pl.kind <> 'base' AND ${inScopeSql("own", "pl.id")}`;
 
 /** The area first. Null when there is none that the actor may export. */
 export function getOwnAreaForExport(
   actor: Actor,
   workspaceId: string,
-): Promise<{ head: OwnAreaHead; places: OwnPlace[] } | null> {
+): Promise<{ head: OwnAreaHead; places: OwnPlace[]; bases: number } | null> {
   return withActingAccount(actor, async (client) => {
     if (!(await clientMayExportArea(client, workspaceId))) return null;
     const { rows } = await client.query<OwnAreaHead>(
@@ -69,7 +69,12 @@ export function getOwnAreaForExport(
         ORDER BY o.kind, lower(o.name), o.id`,
       [workspaceId],
     );
-    return { head: rows[0]!, places: places.rows };
+    const left = await client.query<{ bases: number }>(
+      `SELECT count(*)::integer AS bases FROM place pl
+        WHERE pl.workspace_id = $1 AND pl.kind = 'base' AND ${inScopeSql("own", "pl.id")}`,
+      [workspaceId],
+    );
+    return { head: rows[0]!, places: places.rows, bases: left.rows[0]!.bases };
   });
 }
 

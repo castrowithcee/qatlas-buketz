@@ -18,7 +18,7 @@ import {
 import { apiRoute } from "@/lib/api/route";
 import { throwBaseRefusal, toAnswer } from "@/app/api/v1/bases/answer";
 import { refuseTokenForGroup } from "@/app/api/v1/responsible-group";
-import { createBase, listBasesPage } from "@/lib/bases";
+import { createBase, createOwnBase, listBasesPage } from "@/lib/bases";
 
 export const dynamic = "force-dynamic";
 
@@ -37,6 +37,7 @@ export const GET = apiRoute(
       limit: query.limit,
       after: query.cursor ? decodeCursor(query.cursor, nameCursorSchema) : null,
       groupId: query.groupId,
+      personalAreaId: query.personalAreaId,
     });
     if (!page) throw errors.notFound();
     return listResponse(
@@ -55,13 +56,17 @@ export const POST = apiRoute(
       params,
       "parameter",
     );
-    const body = await parseBody(baseCreationSchema, request);
+    const { personal, ...body } = await parseBody(baseCreationSchema, request);
     refuseTokenForGroup(auth.actor, body.responsibleGroup);
-    const result = await createBase(auth.actor, workspaceId, body);
+    const result = personal
+      ? await createOwnBase(auth.actor, workspaceId, body)
+      : await createBase(auth.actor, workspaceId, body);
     if (result.status !== "created") {
       return throwBaseRefusal(
         result,
-        "The account may not create bases in this workspace.",
+        personal
+          ? "The account may not have a personal area in this workspace, or the token leaves it out."
+          : "The account may not create bases in this workspace.",
         "responsibleGroup",
       );
     }

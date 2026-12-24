@@ -179,7 +179,8 @@ export type RestoreBaseEntriesResult =
 type RestoredRow = EntryRow & {
   lost: number;
   waiting: number;
-  taken: { field: string; other: string }[];
+  /** other is null for links into a personal area that the actor does not see, one per field. */
+  taken: { field: string; other: string | null }[];
 };
 
 /**
