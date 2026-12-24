@@ -15,7 +15,7 @@ import {
   type JobTypes,
 } from "@/lib/jobs";
 import { errorFields, log } from "@/lib/log";
-import { rebuildSearchStep } from "@/lib/search/rebuild";
+import { rebuildSearchStep, removeUnusedWords } from "@/lib/search/rebuild";
 import { handlers } from "./handlers";
 import { writeFileSync } from "node:fs";
 
@@ -133,13 +133,21 @@ async function runJobs(
   await Promise.all(running);
 }
 
-/** Not a job: it can take an hour, and where it is stands in the database. */
-async function renewSearchIndex(): Promise<void> {
+/**
+ * Rebuilds the search index in steps, and between rebuilds clears its words. Not a job: it can take
+ * an hour, and where it is stands in the database.
+ */
+async function maintainSearchIndex(): Promise<void> {
   while (!stopping) {
-    try {
-      if (await rebuildSearchStep()) continue;
-    } catch (error) {
-      log("error", "search rebuild failed", errorFields(error));
+    for (const [name, step] of [
+      ["search rebuild", rebuildSearchStep],
+      ["removal of unused search words", removeUnusedWords],
+    ] as const) {
+      try {
+        while (!stopping && (await step())) continue;
+      } catch (error) {
+        log("error", `${name} failed`, errorFields(error));
+      }
     }
     await sleep(POLL_INTERVAL_MS);
   }
@@ -195,7 +203,7 @@ async function main(): Promise<void> {
     runJobs({ only: DELIVERY_JOB }, MAX_DELIVERIES),
     runJobs({ only: READ_JOB }, 1, unread),
     runJobs({ only: FETCH_JOB }, MAX_FETCHES),
-    renewSearchIndex(),
+    maintainSearchIndex(),
     runJobs({ only: PAGE_IMPORT_JOB }, 1),
   ]);
 
