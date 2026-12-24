@@ -21,6 +21,7 @@ import {
 import type { DisplayOptions } from "@/app/_ui/display-options";
 import { dropUnsent } from "@/app/_ui/use-save";
 import type { BaseViewOptions } from "@/lib/bases/view-options";
+import { resetAddress } from "./test-address";
 import {
   answerFetch,
   entryOf,
@@ -35,7 +36,7 @@ vi.mock("../../../entry-actions", () => ({
   saveEntryValueAction: server.save,
   createEntryAction: server.create,
 }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
+vi.mock("next/navigation", () => import("./test-address"));
 const stream = vi.hoisted(() => ({ changed: () => {} }));
 vi.mock("@/app/_ui/follow-changes", () => ({
   followChanges: ({ refresh }: { refresh: () => void }) => {
@@ -56,6 +57,7 @@ beforeAll(() => {
 });
 beforeEach(() => {
   resetHeld();
+  resetAddress();
   layout.scrolled = 0;
   vi.stubGlobal("fetch", answerFetch);
   vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(

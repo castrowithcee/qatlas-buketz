@@ -1,14 +1,12 @@
 "use server";
 
-import { headers } from "next/headers";
 import { z } from "zod";
 import { readFieldValue } from "@/app/_ui/field-value";
 import type { SaveAnswer } from "@/app/_ui/use-save";
-import { getSessionActor } from "@/lib/auth/access";
 import {
   changeBaseEntry,
   createBaseEntry,
-  getBase,
+  duplicateBaseEntry,
   getBaseEntry,
   getBaseField,
   listBaseFields,
@@ -32,15 +30,21 @@ import {
   textsOf,
   type Texts,
 } from "./[baseId]/tabellen/[tableId]/entry-text";
+import {
+  entrySchema,
+  GONE,
+  KEEP,
+  NO_ENTRY,
+  placeSchema,
+  targetAt,
+  whyNot,
+  type EntryTarget,
+  type Place,
+} from "./entry-target";
 
 const text = (form: FormData, name: string) => String(form.get(name) ?? "");
 
 const ATTEMPTS = 5;
-const KEEP = "Kopiere deine Eingabe, wenn du sie noch brauchst.";
-const SIGNED_OUT =
-  "Du bist nicht mehr angemeldet. Melde dich in einem neuen Tab an und sende deine Eingabe dann erneut.";
-/** The same for what does not exist and what the account does not see. */
-const GONE = `Diesen Eintrag gibt es hier nicht mehr. ${KEEP}`;
 const NO_FIELD = `Dieses Feld lässt sich hier nicht ändern. ${KEEP}`;
 
 const atMost = (length: number) =>
@@ -88,16 +92,6 @@ function refusal(
   }
 }
 
-type Place = { workspaceId: string; baseId: string; tableId: string };
-
-/** Whether the table belongs to the base and so on, the operations check. */
-async function targetAt({ workspaceId, baseId, tableId }: Place) {
-  const who = await getSessionActor(await headers());
-  if (!who) return SIGNED_OUT;
-  const base = await getBase(who, baseId);
-  if (base?.workspaceId !== workspaceId) return GONE;
-  return { who, baseId, tableId };
-}
 const target = (form: FormData) =>
   targetAt({
     workspaceId: text(form, "workspaceId"),
@@ -203,11 +197,30 @@ export async function createEntryAction(
   return { status: "created", entry: result.entry };
 }
 
-const placeSchema = z.object({
-  workspaceId: z.string(),
-  baseId: z.string(),
-  tableId: z.string(),
-});
+/** Adds a copy of an entry behind it. */
+export async function duplicateEntryAction(
+  entry: EntryTarget,
+): Promise<CreatedEntry> {
+  const refused = (message: string) =>
+    ({ status: "refused", message }) as const;
+  const at = entrySchema.safeParse(entry);
+  if (!at.success) return refused(NO_ENTRY);
+  const found = await targetAt(at.data);
+  if (typeof found === "string") return refused(found);
+  const { who, baseId, tableId } = found;
+  const result = await duplicateBaseEntry(who, {
+    baseId,
+    tableId,
+    entryId: at.data.entryId,
+  });
+  if ("entry" in result) return { status: "created", entry: result.entry };
+  return refused(
+    result.status === "invalid_value"
+      ? "Der Eintrag lässt sich nicht duplizieren, weil einer seiner Werte nicht mehr passt."
+      : whyNot(result.status),
+  );
+}
+
 const writesSchema = z
   .array(
     z.object({

@@ -190,7 +190,7 @@ const BUILDING = [
   "To build one: create the tables, their fields and views first. A view has to be shared, a personal one is refused. Then create the app with its document, or save the draft later, and publish it.",
   "A document is {version: 1, pages}. A page of kind free is a surface about no single entry. One of kind list shows the entries of tableId with their details: blocks of the types field and linked are only there, about the entry that is chosen. Pages and blocks carry an id that the caller makes up. Blocks lie on 12 columns by x, y, w and h in whole numbers, must not lie on each other and may leave rows empty. On a narrow screen they stand below each other, by y and then x.",
   "What an app shows or lets others change is always named: without editable a field is only read, and a field that is added to a table later is in no app by itself.",
-  "Everything that is bound has to be in the same base. A block of type button needs a page of kind list and a rule that a button field of its table sets off: it starts it for the entry that is chosen. There are no grants to be bound yet, so visibleTo only takes an empty list.",
+  "Everything that is bound has to be in the same base. A block of type button needs a page of kind list and a rule that a button field of its table sets off: it starts it for the entry that is chosen. Only a person makes rules, in the app. There are no grants to be bound yet, so visibleTo only takes an empty list.",
 ].join(" ");
 const REFUSALS =
   "400 invalid_app when the document is not in the format, with the page, block and path of each issue in appIssues. 400 invalid_bindings when it binds to something that is not there or does not fit, with page and block in appGaps.";

@@ -1,12 +1,16 @@
 import type { PoolClient } from "pg";
+import type { Actor } from "@/lib/auth/actor";
+import { withActingAccount } from "@/lib/db";
 import type { LinkTarget } from "@/lib/links";
 import {
   linksOfDescription,
   recordLinkChanges,
   setEntryReferences,
 } from "@/lib/links/store";
+import type { Target } from "@/lib/pages/collab";
+import { selectTitles, type TargetTitle } from "@/lib/pages/content-titles";
 import { isDescription } from "@/lib/tasks/rules";
-import type { BaseEntry } from "./entry";
+import { UUID, type BaseEntry } from "./entry";
 
 /**
  * The descriptions of entries: Markdown by the rules of the description of a task, each with a revision of
@@ -26,6 +30,22 @@ export type DescriptionRefusal =
   /** unknown_revision: there is no such one yet. */
   | { status: "invalid_description" | "unknown_revision" }
   | { status: "description_conflict"; current: CurrentEntryDescription };
+
+/** The titles of what an open description of the entry names, as readTargetTitles of the pages. */
+export async function readEntryTargetTitles(
+  actor: Actor,
+  entryId: string,
+  targets: Target[],
+): Promise<TargetTitle[]> {
+  if (!UUID.test(entryId)) return [];
+  return withActingAccount(actor, async (client) => {
+    const { rows } = await client.query<{ baseId: string }>(
+      `SELECT base_id AS "baseId" FROM base_entry WHERE id = $1 AND app.sees_base_entry(id)`,
+      [entryId],
+    );
+    return rows[0] ? selectTitles(client, rows[0].baseId, targets) : [];
+  });
+}
 
 /** Null when it can be stored. */
 export const refuseDescription = (text = ""): DescriptionRefusal | null =>

@@ -372,6 +372,10 @@ COMMIT;`);
         version: 1,
       }),
     );
+    const hook = randomUUID();
+    admin(`INSERT INTO app.webhook (id, workspace_id, base_id, account_id, url, events, table_ids, secret)
+  VALUES ('${hook}', '${ws.own}', '${base}', '${ids.manager}', 'https://example.com/', '{entry.deleted}', '{${customers.id}}', 's');
+INSERT INTO app.webhook_delivery (webhook_id, workspace_id, event, status) VALUES ('${hook}', '${ws.own}', 'entry.deleted', 'delivered');`);
     const files = await leavesNothing("base", base, [
       "base_app",
       "base_app_draft",
@@ -385,6 +389,8 @@ COMMIT;`);
       "base_comment",
       "base_entry_description",
       "base_entry_file",
+      "webhook",
+      "webhook_delivery",
       "file",
       "file_folder",
       "file_version",

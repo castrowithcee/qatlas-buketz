@@ -1,8 +1,8 @@
 import {
-  AUTOMATION_PAUSE_REASONS,
   CANCEL_REASONS,
   FAILURE_REASONS,
-  NOTHING_TO_DO,
+  type AutomationPauseReason,
+  type NOTHING_TO_DO,
 } from "./rules";
 
 /** What a rule of a base can be and what its log says. Without server code, forms use it too. */
@@ -57,7 +57,9 @@ export type BaseAutomationAction =
   | { type: "create_task"; projectId: string; title: string }
   | { type: "notify"; accountId: string }
   /** Whoever is in this field of the entry then. */
-  | { type: "notify"; fieldId: string };
+  | { type: "notify"; fieldId: string }
+  /** One of the base, whatever events and tables it is for. */
+  | { type: "call_webhook"; webhookId: string };
 
 /**
  * What a rule of a base can put into the title of a new task: the name of the entry that set it off, the names of
@@ -65,14 +67,6 @@ export type BaseAutomationAction =
  */
 export const BASE_PLACEHOLDERS = ["Name", "Tabelle", "Base", "Datum"] as const;
 
-/** There is no webhook of a base. */
-export const BASE_PAUSE_REASONS = AUTOMATION_PAUSE_REASONS.filter(
-  (reason) => reason !== "webhook_unavailable",
-);
-export type BaseAutomationPauseReason = Exclude<
-  (typeof AUTOMATION_PAUSE_REASONS)[number],
-  "webhook_unavailable"
->;
 /** What becomes of a press, told to whoever pressed: nothing of what the rule does. */
 export const BUTTON_RUN_REASONS = [
   "nothing_to_do",
@@ -87,21 +81,16 @@ export type ButtonRunReason = (typeof BUTTON_RUN_REASONS)[number];
  */
 export const BASE_CANCEL_REASONS = [...CANCEL_REASONS, "calculated"] as const;
 type BaseFailureReason =
-  | Exclude<
-      (typeof FAILURE_REASONS)[number],
-      "task_unavailable" | "webhook_paused"
-    >
+  | Exclude<(typeof FAILURE_REASONS)[number], "task_unavailable">
   /** It is in the trash, or gone for good. */
   | "entry_unavailable";
 export const BASE_FAILURE_REASONS: readonly BaseFailureReason[] = [
   "entry_unavailable",
-  ...FAILURE_REASONS.filter(
-    (reason) => reason !== "task_unavailable" && reason !== "webhook_paused",
-  ),
+  ...FAILURE_REASONS.filter((reason) => reason !== "task_unavailable"),
 ];
 
 export type BaseAutomationRunReason =
-  | BaseAutomationPauseReason
+  | AutomationPauseReason
   | (typeof BASE_CANCEL_REASONS)[number]
   | BaseFailureReason
   | (typeof NOTHING_TO_DO)[number];

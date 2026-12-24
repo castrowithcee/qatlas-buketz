@@ -8,7 +8,8 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fileSize } from "@/app/_ui/files/size";
-import { AttachmentList, type AttachmentItem } from "./attachment-list";
+import type { AttachmentItem } from "@/app/_ui/files/attachments";
+import { AttachmentList } from "./attachment-list";
 import { fileUsagesAction } from "../attachment-actions";
 
 const refresh = vi.fn();

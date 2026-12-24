@@ -37,6 +37,7 @@ const choices: RuleChoices = {
   ],
   projects: [{ id: "p", name: "Lager" }],
   people: [{ id: "a", name: "Anna" }],
+  webhooks: [{ id: "w", name: "https://example.org/hook" }],
   taken: { used: "r" },
 };
 const ids = (use: Parameters<typeof offeredFields>[2], rule?: string) =>
@@ -92,6 +93,21 @@ describe("ruleOf", () => {
       ruleOf({ ...draft, on: "entry.button_pressed" }, choices),
     ).toMatchObject({ part: "trigger" });
     expect(ruleOf({ ...draft, title: "{Projekt}" }, choices)).toMatchObject({
+      part: "action",
+    });
+  });
+
+  it("calls a webhook of the base, but not one that is gone", () => {
+    const stored = {
+      trigger: { type: "entry.created" as const, tableId: "t" },
+      action: { type: "call_webhook" as const, webhookId: "w" },
+    };
+    expect(ruleOf(draftOf(choices, stored), choices)).toEqual(stored);
+    const gone = {
+      ...stored,
+      action: { type: "call_webhook" as const, webhookId: "x" },
+    };
+    expect(ruleOf(draftOf(choices, gone), choices)).toMatchObject({
       part: "action",
     });
   });

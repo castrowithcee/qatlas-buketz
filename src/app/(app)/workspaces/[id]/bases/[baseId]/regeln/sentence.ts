@@ -2,12 +2,14 @@ import { formatFieldValue } from "@/app/_ui/field-value";
 import type { Named } from "@/app/_ui/rules/types";
 import type { BaseAutomation } from "@/lib/automations";
 import type {
-  BaseAutomationPauseReason,
   BaseAutomationRunReason,
   BaseAutomationTrigger,
   TriggerComparison,
 } from "@/lib/automations/base-rules";
-import type { AutomationRunStatus } from "@/lib/automations/rules";
+import type {
+  AutomationPauseReason,
+  AutomationRunStatus,
+} from "@/lib/automations/rules";
 import type { BaseFieldType, FieldType, FieldValue } from "@/lib/fields/value";
 
 /** The parts of a rule of a base in words. Without server code. */
@@ -38,6 +40,7 @@ export type RuleContext = {
   tables: RuleTable[];
   projects: Named[];
   people: Named[];
+  webhooks: Named[];
 };
 
 export const COMPARISON_LABELS: Record<TriggerComparison, string> = {
@@ -157,12 +160,19 @@ export function actionText(
       return "fieldId" in action
         ? `Person aus „${fieldName(findField(context, tableId, action.fieldId))}“ benachrichtigen`
         : `${nameOf(context.people, action.accountId) ?? "Eine Person ohne Zugriff auf die Base"} benachrichtigen`;
+    case "call_webhook": {
+      const url =
+        action.webhookId && nameOf(context.webhooks, action.webhookId);
+      return url
+        ? `Webhook „${url}“ auslösen`
+        : "Einen Webhook auslösen, den du nicht siehst";
+    }
   }
 }
 
 /** Why a rule was halted, null for one that somebody switched off. */
 export function pauseText(
-  reason: BaseAutomationPauseReason,
+  reason: AutomationPauseReason,
   account: string,
 ): string | null {
   return {
@@ -171,6 +181,7 @@ export function pauseText(
     field_unavailable: "Ein Feld, das die Regel nennt, gibt es nicht mehr",
     project_unavailable:
       "Im Projekt für die neue Aufgabe kann nichts mehr angelegt werden",
+    webhook_unavailable: "Den Webhook gibt es nicht mehr",
   }[reason];
 }
 
@@ -180,6 +191,7 @@ const REASONS: Record<BaseAutomationRunReason, string> = {
   field_unavailable: "Ein Feld der Regel gab es nicht mehr.",
   project_unavailable:
     "Im Projekt für die neue Aufgabe konnte nichts angelegt werden.",
+  webhook_unavailable: "Den Webhook gab es nicht mehr.",
   paused: "Die Regel wurde ausgeschaltet.",
   changed: "Die Regel wurde geändert.",
   at_rest: "Die Base war archiviert oder die Tabelle im Papierkorb.",
@@ -191,6 +203,7 @@ const REASONS: Record<BaseAutomationRunReason, string> = {
   missing_fields: "Der Aufgabe fehlen Pflichtfelder.",
   value_unavailable: "Der Wert steht nicht mehr zur Wahl.",
   recipient_unavailable: "Die Person sieht die Base nicht mehr.",
+  webhook_paused: "Der Webhook war pausiert oder konnte nicht senden.",
   error: "Ein unerwarteter Fehler ist aufgetreten.",
   unchanged: "Das Feld hatte den Wert schon.",
   no_recipient: "Niemand stand im Feld.",

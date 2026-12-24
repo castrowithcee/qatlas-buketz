@@ -4,6 +4,7 @@ import {
   firstPages,
   pageOf,
   PAGE,
+  sectionKey,
   sectionsOf,
   windowOf,
   type EntryPlace,
@@ -38,6 +39,20 @@ export type LoadEntries = (
 
 type Held = { page: Page; entries: BaseEntry[]; round: number };
 
+/** The entry that is open. */
+export type OpenedEntry = {
+  id: string;
+  /** As it was loaded last. Null until then, and once nothing of it may be shown any more. */
+  entry: BaseEntry | null;
+  /**
+   * deleted: it lies in the trash, from where this account may restore it. lost: it was there and is not any
+   * more, for whatever reason. unknown: it never was, or the account does not see it.
+   */
+  state: "there" | "deleted" | "lost" | "unknown";
+  /** Of a deleted one, to restore it from. */
+  version?: number;
+};
+
 export type Snapshot = {
   stand: Stand;
   sections: Section[];
@@ -46,8 +61,9 @@ export type Snapshot = {
   /** Whom the loaded entries name, besides those the page knows. */
   people: ReadonlyMap<string, BasePerson>;
   summary: Summaries | null;
-  /** The entry that is open, as it was loaded last. */
-  opened: BaseEntry | null;
+  opened: OpenedEntry | null;
+  /** One more that is kept up to date, for a window of its own. */
+  followed: BaseEntry | null;
   /** The last request came to nothing. */
   failed: boolean;
   /** Because the formulas take too long, which the next one does not change. */
@@ -56,17 +72,57 @@ export type Snapshot = {
 
 export class CalculationTooLong extends Error {}
 
+/** The lists come without descriptions. */
+const withDescription = (entry: BaseEntry, known: BaseEntry): BaseEntry =>
+  entry.descriptionRevision === undefined
+    ? {
+        ...entry,
+        description: known.description,
+        descriptionRevision: known.descriptionRevision,
+      }
+    : entry;
+
+/** What the server says of the open entry. */
+function openedAs(
+  { id, entry: known, state }: OpenedEntry,
+  entry: BaseEntry | null,
+  trash: EntriesAnswer["trash"],
+): OpenedEntry {
+  if (entry) {
+    // Something newer came first.
+    const isOlder = known && known.version > entry.version;
+    return { id, entry: isOlder ? known : entry, state: "there" };
+  }
+  if (known && trash) {
+    return { id, entry: known, state: "deleted", version: trash.version };
+  }
+  return {
+    id,
+    entry: null,
+    state: known || state === "lost" ? "lost" : "unknown",
+  };
+}
+
+const distinct = (pages: Page[]) => [
+  ...new Map(pages.map((page) => [page.key, page])).values(),
+];
+const samePages = (a: Page[], b: Page[]) =>
+  a.length === b.length && a.every(({ key }, at) => key === b[at]!.key);
+
 export class EntryWindows {
   private state: Snapshot;
   private listeners = new Set<() => void>();
   /** Counts the refreshes: an entry of an earlier round is shown, but loaded anew. */
   private round = 0;
+  /** In sight. */
   private wanted: Page[] = [];
+  /** Around the open entry. */
+  private kept: Page[] = [];
   private loading: { control: AbortController; keys: string[] }[] = [];
   private settling: ReturnType<typeof setTimeout> | undefined;
   private refreshing: AbortController | null = null;
   private summing: { control: AbortController; again: boolean } | null = null;
-  private openedId: string | null = null;
+  private opening: AbortController | null = null;
   /** The last refresh came to nothing, so more entries alone do not make it right. */
   private isBehind = false;
   /** The last refresh that was begun. */
@@ -90,6 +146,7 @@ export class EntryWindows {
       people: new Map(),
       summary: null,
       opened: null,
+      followed: null,
       failed: false,
       isTooSlow: false,
     };
@@ -109,9 +166,14 @@ export class EntryWindows {
   readonly entryAt = (section: Section, offset: number) =>
     this.state.pages.get(pageOf(section, offset).key)?.entries[offset % PAGE];
 
+  /** Whether the page of this place is loaded, however old. */
+  readonly holds = (section: Section, offset: number) =>
+    this.state.pages.has(pageOf(section, offset).key);
+
   readonly find = (entryId: string): BaseEntry | undefined => {
-    const { opened, pages } = this.state;
-    if (opened?.id === entryId) return opened;
+    const { opened, followed, pages } = this.state;
+    if (opened?.id === entryId && opened.entry) return opened.entry;
+    if (followed?.id === entryId) return followed;
     const at = this.locate(entryId);
     return at && pages.get(at.page.key)?.entries[at.offset % PAGE];
   };
@@ -166,9 +228,21 @@ export class EntryWindows {
 
   /** The pages in sight. Whatever else is being loaded is given up. */
   show(pages: Page[]) {
-    const keys = pages.map(({ key }) => key).join("\n");
-    if (keys === this.wanted.map(({ key }) => key).join("\n")) return;
+    if (samePages(pages, this.wanted)) return;
     this.wanted = pages;
+    this.need();
+  }
+
+  /** The pages that the open entry can be left for, loaded as if they were in sight. */
+  keep(pages: Page[]) {
+    if (samePages(pages, this.kept)) return;
+    this.kept = pages;
+    this.need();
+  }
+
+  private needed = () => [...this.wanted, ...this.kept];
+  private need() {
+    const pages = this.needed();
     this.loading = this.loading.filter(({ control, keys }) => {
       const isWanted = keys.some((key) => pages.some((one) => one.key === key));
       if (!isWanted) control.abort();
@@ -184,7 +258,7 @@ export class EntryWindows {
   }
 
   private missing = () =>
-    this.wanted
+    distinct(this.needed())
       .filter(
         (page) =>
           !this.isFresh(page) &&
@@ -235,7 +309,7 @@ export class EntryWindows {
     });
     for (const key of [...pages.keys()]) {
       if (pages.size <= KEPT_PAGES) break;
-      if (!this.wanted.some((page) => page.key === key)) pages.delete(key);
+      if (!this.needed().some((page) => page.key === key)) pages.delete(key);
     }
     // The same map unless it has more to tell, so that not every row renders anew.
     const isKnown = people.every(
@@ -272,26 +346,27 @@ export class EntryWindows {
     const control = new AbortController();
     this.refreshing = control;
     const round = ++this.round;
-    const pages = [
-      ...new Map(
-        [...this.more, ...this.wanted].map((page) => [page.key, page]),
-      ).values(),
-    ].slice(0, MAX_WINDOWS);
+    const pages = distinct([...this.more, ...this.needed()]).slice(
+      0,
+      MAX_WINDOWS,
+    );
+    const { followed, opened } = this.state;
+    const entryId = (followed ?? opened)?.id ?? null;
+    if (entryId === opened?.id) this.opening?.abort();
     void this.summarize();
     try {
       const answer = await this.load(
-        { stand: true, windows: pages.map(windowOf), entryId: this.openedId },
+        { stand: true, windows: pages.map(windowOf), entryId },
         control.signal,
       );
       if (control.signal.aborted) return;
       this.more = [];
       this.isBehind = false;
-      const { stand, entry } = answer;
+      const { stand } = answer;
       this.set({
         ...this.withPages(pages, answer, round),
         ...(stand && { stand, sections: sectionsOf(stand) }),
-        // One that is gone stays as it was, so that nothing is lost while it is open.
-        ...(entry && entry.id === this.openedId && { opened: entry }),
+        ...(entryId && this.withEntry(entryId, answer)),
         failed: false,
       });
     } catch (error) {
@@ -338,10 +413,81 @@ export class EntryWindows {
     if (request.again) void this.summarize();
   }
 
-  /** The entry whose sheet is open: it stays up to date wherever it stands. */
-  open(entry: BaseEntry | null) {
-    this.openedId = entry?.id ?? null;
-    this.set({ opened: entry });
+  private withEntry(
+    id: string,
+    { entry, trash }: EntriesAnswer,
+  ): Pick<Snapshot, "opened" | "followed"> {
+    const { opened, followed } = this.state;
+    return {
+      opened:
+        entry !== undefined && opened?.id === id
+          ? openedAs(opened, entry, trash)
+          : opened,
+      // One that is gone stays as it was, so that nothing is lost while its window is open.
+      followed: entry && followed?.id === id ? entry : followed,
+    };
+  }
+
+  /**
+   * The entry that is open, with what is known of it: it stays up to date wherever it stands. What is
+   * missing of it is loaded.
+   */
+  open(id: string | null, known: BaseEntry | null = null) {
+    if (id !== this.state.opened?.id) {
+      this.opening?.abort();
+      this.opening = null;
+      this.set({
+        opened: id === null ? null : { id, entry: known, state: "there" },
+      });
+    }
+    const { opened } = this.state;
+    if (opened?.state !== "there") return;
+    if (opened.entry?.descriptionRevision === undefined && !this.opening) {
+      void this.loadOpened(opened.id);
+    }
+  }
+
+  private async loadOpened(entryId: string) {
+    const control = new AbortController();
+    this.opening = control;
+    try {
+      const answer = await this.load({ entryId }, control.signal);
+      if (control.signal.aborted) return;
+      this.set({
+        ...this.withPages([], answer, this.round),
+        ...this.withEntry(entryId, answer),
+      });
+    } catch (error) {
+      if (!control.signal.aborted) this.fail(error);
+    } finally {
+      if (this.opening === control) this.opening = null;
+    }
+  }
+
+  /** Another entry whose window is open, until called with null. */
+  follow(entry: BaseEntry | null) {
+    const { followed, opened } = this.state;
+    this.set({ followed: entry });
+    // It had to wait meanwhile.
+    if (!entry && followed && opened && opened.id !== followed.id) {
+      void this.refresh();
+    }
+  }
+
+  /** Where the view has an entry, null when it does not. Asks the server. */
+  async placeOf(
+    entryId: string,
+  ): Promise<{ key: string; offset: number } | null> {
+    const { offset: place } = await this.load(
+      { entryId, offset: true },
+      new AbortController().signal,
+    );
+    return place
+      ? {
+          key: place.value === undefined ? "" : sectionKey(place.value),
+          offset: place.offset,
+        }
+      : null;
   }
 
   /** An entry as this account has just changed it. It keeps its place until the next refresh. */
@@ -354,19 +500,29 @@ export class EntryWindows {
         entries: held.entries.map((one) => (one.id === entry.id ? entry : one)),
       });
     }
-    const { opened } = this.state;
-    this.set({ pages, ...(opened?.id === entry.id && { opened: entry }) });
+    const { opened, followed } = this.state;
+    this.set({
+      pages,
+      ...(opened?.entry &&
+        opened.id === entry.id && {
+          opened: { ...opened, entry: withDescription(entry, opened.entry) },
+        }),
+      ...(followed?.id === entry.id && { followed: entry }),
+    });
   }
 
   /** Gives up everything that is on its way. */
   stop() {
     clearTimeout(this.settling);
     this.refreshing?.abort();
+    this.opening?.abort();
+    this.opening = null;
     this.summing?.control.abort();
     this.summing = null;
     for (const { control } of this.loading) control.abort();
     this.loading = [];
     this.wanted = [];
+    this.kept = [];
     this.summaries = "";
   }
 }

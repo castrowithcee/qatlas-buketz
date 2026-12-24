@@ -31,7 +31,12 @@ vi.mock("../actions", () => ({ saveValueAction: server.save }));
 vi.mock("@/app/_ui/editor/markdown-editor", () => ({
   MarkdownEditor: () => null,
 }));
-vi.mock("../comment-actions", () => ({ addCommentAction: server.add }));
+vi.mock("../comment-actions", () => ({
+  addCommentAction: server.add,
+  changeCommentAction: vi.fn(),
+  deleteCommentAction: vi.fn(),
+  olderCommentsAction: vi.fn(),
+}));
 vi.mock("@/app/(app)/hinweise/actions", () => ({ markReadAction: vi.fn() }));
 
 afterEach(() => {

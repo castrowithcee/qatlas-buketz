@@ -154,6 +154,25 @@ export async function seesPlace(
   return rowCount === 1;
 }
 
+export async function checkWebhookCall(
+  client: PoolClient,
+  { placeId }: Place,
+  { type, webhookId }: Extract<AutomationAction, { type: "call_webhook" }>,
+  where: "project" | "base",
+): Promise<Checked<{ type: "call_webhook"; webhookId: string }>> {
+  const found = isId(webhookId)
+    ? await client.query(
+        "SELECT 1 FROM webhook WHERE id = $1 AND COALESCE(project_id, base_id) = $2",
+        [webhookId, placeId],
+      )
+    : null;
+  return found?.rows[0]
+    ? { ok: { type, webhookId: webhookId.toLowerCase() } }
+    : { message: `Not a webhook of this ${where}.` };
+}
+/** Of a rule for which app.automation_fault finds webhook_unavailable. */
+export const NO_WEBHOOK = "The webhook does not exist any more.";
+
 async function readAction(
   client: PoolClient,
   place: Place,
@@ -197,18 +216,8 @@ async function readAction(
         ? { ok: { type, accountId: accountId.toLowerCase() } }
         : { message: "Only an account that sees this project." };
     }
-    case "call_webhook": {
-      const { type, webhookId } = action;
-      const found = isId(webhookId)
-        ? await client.query(
-            "SELECT 1 FROM webhook WHERE id = $1 AND project_id = $2",
-            [webhookId, place.placeId],
-          )
-        : null;
-      return found?.rows[0]
-        ? { ok: { type, webhookId: webhookId.toLowerCase() } }
-        : { message: "Not a webhook of this project." };
-    }
+    case "call_webhook":
+      return checkWebhookCall(client, place, action, "project");
   }
 }
 
@@ -268,7 +277,7 @@ export async function checkReach(
       return invalid(alone.rows[0]!.fault ? "trigger" : "action", NO_FIELD);
     }
     case "webhook_unavailable":
-      return invalid("action", "The webhook does not exist any more.");
+      return invalid("action", NO_WEBHOOK);
     default:
       return invalid(
         "action",

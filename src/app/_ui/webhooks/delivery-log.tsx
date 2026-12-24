@@ -5,26 +5,32 @@ import { Button } from "@/app/_ui/button";
 import { Icon } from "@/app/_ui/icons";
 import { OlderButton } from "@/app/_ui/older-button";
 import { useOlder } from "@/app/_ui/use-older";
-import { loadDeliveriesAction, testWebhookAction } from "./actions";
-import type { DeliveryItem } from "./delivery-data";
+import type { DeliveryItem } from "./delivery";
+
+export type DeliveryPage = { items: DeliveryItem[]; next: string | null };
+export type LogActions = {
+  test: (webhookId: string) => Promise<DeliveryItem | null>;
+  load: (
+    webhookId: string,
+    after: string | null,
+  ) => Promise<DeliveryPage | null>;
+};
 
 /** Waits between the looks for the result of a test, about 20 seconds in all. */
 const LOOKS_MS = [1000, 2000, 3000, 5000, 10_000];
 
 export function DeliveryLog({
-  projectId,
+  actions,
   webhookId,
   url,
   first,
 }: {
-  projectId: string;
+  actions: LogActions;
   webhookId: string;
   url: string;
-  first: { items: DeliveryItem[]; next: string | null };
+  first: DeliveryPage;
 }) {
-  const list = useOlder(first, (after) =>
-    loadDeliveriesAction(projectId, webhookId, after),
-  );
+  const list = useOlder(first, (after) => actions.load(webhookId, after));
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
   const alive = useRef(true);
@@ -38,9 +44,7 @@ export function DeliveryLog({
   async function test() {
     setBusy(true);
     setStatus("Testnachricht wird gesendet …");
-    const sent = await testWebhookAction(projectId, webhookId).catch(
-      () => null,
-    );
+    const sent = await actions.test(webhookId).catch(() => null);
     if (!sent) {
       setStatus("Das Senden hat nicht geklappt. Lade die Seite neu.");
       return setBusy(false);
@@ -48,9 +52,7 @@ export function DeliveryLog({
     for (const wait of LOOKS_MS) {
       await new Promise((done) => setTimeout(done, wait));
       if (!alive.current) return;
-      const page = await loadDeliveriesAction(projectId, webhookId, null).catch(
-        () => null,
-      );
+      const page = await actions.load(webhookId, null).catch(() => null);
       const found = page?.items.find((item) => item.id === sent.id);
       if (found && !found.pending) {
         list.replace(found);

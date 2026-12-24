@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { z } from "zod";
 import { createBaseApp, publishBaseApp } from "@/lib/apps";
+import { createBaseAutomation } from "@/lib/automations";
 import type { AppDocument } from "@/lib/apps/format";
 import { appsEndpoints } from "@/lib/api/endpoints/apps";
 import { createBlockId } from "@/lib/pages/format/ids";
@@ -76,6 +77,12 @@ async function refused(
   expect(error.code, `${who} ${method} ${path}`).toBe(code);
   return error;
 }
+/** No agent makes a rule, only a person. */
+const buttonRule = async (
+  base: string,
+  input: Parameters<typeof createBaseAutomation>[2],
+) =>
+  got(await createBaseAutomation(manager, base, input), "created").automation;
 const word = (what: string) => `${what}${randomUUID().slice(0, 8)}`;
 const frame = (x: number, y: number, w: number, h: number) => ({
   id: createBlockId(),
@@ -145,7 +152,7 @@ describe("an agent", () => {
     const counted = await field(wines, "Bestand gezählt", "button", {
       label: "Auf null setzen",
     });
-    const rule = await ask("POST", `${at}/automations`, {
+    const rule = await buttonRule(base.id, {
       trigger: {
         type: "entry.button_pressed",
         tableId: wines.id,
@@ -327,7 +334,7 @@ describe("an agent", () => {
       ask("POST", `${path}/fields`, { name, type });
     const stock = await field("Bestand", "number");
     const pressed = await field("Leer", "button");
-    const rule = await ask("POST", `${at}/automations`, {
+    const rule = await buttonRule(base, {
       trigger: {
         type: "entry.button_pressed",
         tableId: wines.id,
