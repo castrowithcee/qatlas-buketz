@@ -11,7 +11,7 @@ import { baseFieldTableParamsSchema } from "./base-fields";
 const presentation = z.enum(BASE_VIEW_PRESENTATIONS);
 const options = baseViewOptionsSchema.meta({
   description:
-    'What the view shows, with every field by its id. filter has the form with match of the filter of the entries, in which "ich" as the value of a person means whoever opens the view. sort is an ordered list, group a field with the interval of a date or a time, fields the columns beside the name (null for all), widths the widths of columns in pixels at the default text size, summaries what the last line tells of a column: count is the number of entries with a value. Left out parts are the default.',
+    'What the view shows, with every field by its id. filter has the form with match of the filter of the entries, in which "ich" as the value of a person means whoever opens the view. sort is an ordered list, group a field with the interval of a date or a time, fields the columns beside the name (null for all, the first two on the cards of a gallery), widths the widths of columns in pixels at the default text size, summaries what the last line tells of a column: count is the number of entries with a value. imageField is the field of the type file whose first image the cards of a gallery show, left out for the first such field, and cardSize their size, left out for medium. A board needs a group by a field of the type single_select or person. Left out parts are the default.',
 });
 const name = z.string().meta({
   description: `1 to ${VIEW_NAME_MAX_LENGTH} characters after trimming, in one line.`,
@@ -44,14 +44,15 @@ const resolvedBaseViewSchema = baseViewSchema.extend({
             "fields",
             "widths",
             "summaries",
+            "imageField",
           ]),
-          fieldId: z.string(),
+          fieldId: z.string().nullable(),
           value: z.union([z.string(), z.number(), z.boolean()]).optional(),
         }),
       )
       .meta({
         description:
-          "Parts of the view the table no longer offers, by the field they are about, and value for a single value of a condition. They are left out of resolved.",
+          "Parts of the view the table no longer offers, by the field they are about, and value for a single value of a condition. They are left out of resolved. A board whose view has no group is named with the key group and null as fieldId.",
       }),
   }),
 });

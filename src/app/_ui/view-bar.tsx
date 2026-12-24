@@ -11,7 +11,7 @@ import {
   useTransition,
   type ReactNode,
 } from "react";
-import { VIEW_NAME_MAX_LENGTH, type Presentation } from "@/lib/views/rules";
+import { VIEW_NAME_MAX_LENGTH } from "@/lib/views/rules";
 import { Button, buttonClass } from "./button";
 import { ConditionSheet } from "./condition-chips";
 import { NO_CONDITIONS } from "./conditions";
@@ -28,7 +28,7 @@ import {
 import { Notice } from "./form";
 import { Icon } from "./icons";
 import { Menu, type MenuItem } from "./menu";
-import { PRESENTATION } from "./presentations";
+import { PRESENTATION, type AnyPresentation } from "./presentations";
 import { Rename } from "./rename";
 import {
   moveTarget,
@@ -56,7 +56,7 @@ export type FixedView = {
   id?: string;
   name: string;
   href: string;
-  presentation: Presentation;
+  presentation: AnyPresentation;
 };
 
 /** What the bar says about what the page lists. */
@@ -103,7 +103,7 @@ export type ViewBarProps<Options extends DisplayOptions> = {
 export function ViewBar<Options extends DisplayOptions>({
   path: home,
   act,
-  choices,
+  choices: offered,
   query: queryOf,
   options: loaded,
   lanes,
@@ -119,7 +119,8 @@ export function ViewBar<Options extends DisplayOptions>({
   fixed,
   words,
 }: ViewBarProps<Options> & {
-  choices: DisplayChoices;
+  /** Also as they are with these options. */
+  choices: DisplayChoices | ((options: Options) => DisplayChoices);
   /** The query of the address for these options, with "?" or empty. */
   query: (options: Options) => string;
   /** Without one, one of the items is always open and none can be shared. */
@@ -139,6 +140,7 @@ export function ViewBar<Options extends DisplayOptions>({
   const changing = useRef(false);
   // Ahead of the server while the page loads, so that the next choice builds on the last one.
   const [options, setOptions] = useOptimistic(loaded);
+  const choices = typeof offered === "function" ? offered(options) : offered;
 
   const view = items.find(({ id }) => id === options.view);
   const open =
@@ -155,7 +157,7 @@ export function ViewBar<Options extends DisplayOptions>({
     view: undefined,
   });
   const changed = here({ view: open.id }) !== open.href;
-  const carry = (href: string, shown: Presentation | undefined) =>
+  const carry = (href: string, shown: AnyPresentation | undefined) =>
     carried && shown === presentation
       ? `${href}${href.includes("?") ? "&" : "?"}${carried}`
       : href;
@@ -214,7 +216,7 @@ export function ViewBar<Options extends DisplayOptions>({
       }
     });
   }
-  const create = (shown: Presentation) =>
+  const create = (shown: AnyPresentation) =>
     send({
       intent: "create",
       name: NEW_NAME,
@@ -290,7 +292,7 @@ export function ViewBar<Options extends DisplayOptions>({
         icon: PRESENTATION[id].icon,
         disabled: pending,
       }))}
-      onSelect={(id) => create(id as Presentation)}
+      onSelect={(id) => create(id as AnyPresentation)}
     />
   );
   const bar = (

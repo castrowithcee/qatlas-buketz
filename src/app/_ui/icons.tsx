@@ -380,6 +380,14 @@ const SHAPES = {
       <path d="M3 7.6v12.8A1.6 1.6 0 0 0 4.6 22h9.8" />
     </>
   ),
+  layoutGrid: (
+    <>
+      <rect width="7" height="7" x="3" y="3" rx="1" />
+      <rect width="7" height="7" x="14" y="3" rx="1" />
+      <rect width="7" height="7" x="14" y="14" rx="1" />
+      <rect width="7" height="7" x="3" y="14" rx="1" />
+    </>
+  ),
   image: (
     <>
       <rect width="18" height="18" x="3" y="3" rx="2" ry="2" />

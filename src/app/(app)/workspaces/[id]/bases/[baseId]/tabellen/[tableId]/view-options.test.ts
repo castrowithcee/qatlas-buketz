@@ -5,7 +5,9 @@ import {
   dataQuery,
   entriesQuery,
   entryDisplay,
+  imageFieldOf,
   missingNotes,
+  pagePresentation,
   readAddress,
   shownDisplay,
   summaryQuery,
@@ -43,8 +45,10 @@ describe("the address of the entries", () => {
         fields: [C, B],
         widths: { [B]: 120, [A]: 300 },
         summaries: { [B]: "sum", [A]: "count" },
+        imageField: C,
+        cardSize: "small",
       }),
-      presentation: "list" as const,
+      presentation: "gallery" as const,
       view: VIEW,
     };
     const query = entriesQuery(toDisplay(asked));
@@ -92,6 +96,8 @@ describe("the address of the entries", () => {
           ["breite", `${A}:5`],
           ["breite", `${B}:200`],
           ["summen", `${A}:quatsch`],
+          ["bild", "quatsch"],
+          ["karten", "riesig"],
           ["darstellung", "kanban"],
           ["ansicht", "stand"],
           ["seiten", "3"],
@@ -134,6 +140,8 @@ describe("the address of the entries", () => {
       fields: [B],
       widths: { [B]: 200 },
       summaries: { [B]: "sum" as const },
+      imageField: C,
+      cardSize: "large" as const,
     };
     const display = toDisplay({ options, presentation: "list", view: VIEW });
     expect(dataQuery(display)).toBe(`?sortierung=${B}`);
@@ -221,6 +229,54 @@ describe("what a table offers", () => {
   });
 });
 
+describe("a gallery", () => {
+  const fields = [
+    fieldOf("text", { id: "name" }),
+    fieldOf("checkbox"),
+    fieldOf("file", { id: "plan" }),
+    fieldOf("number"),
+    fieldOf("file", { id: "photo" }),
+    fieldOf("date"),
+    fieldOf("url"),
+  ];
+  const offered = (imageField?: string) =>
+    entryDisplay(fields, [], { presentation: "gallery", imageField });
+  const ids = (list: { id: string }[]) => list.map(({ id }) => id);
+
+  it("shows two values of its own, and offers every field but the image", () => {
+    expect(ids(offered().images!)).toEqual(["plan", "photo"]);
+    expect(ids(offered().columns)).not.toContain("plan");
+    expect(ids(offered("photo").columns)).toEqual([
+      "checkbox",
+      "plan",
+      "number",
+      "date",
+      "url",
+    ]);
+    expect(offered().defaultColumns).toEqual(["number", "date"]);
+    const shown = (fields_: string[], presentation: "gallery" | "table") =>
+      shownDisplay(
+        { options: { ...NONE, fields: fields_ }, presentation },
+        fields,
+      ).fields;
+    expect(shown(["number", "date"], "gallery")).toBeNull();
+    expect(shown(["number", "date"], "table")).toEqual(["number", "date"]);
+  });
+
+  it("takes the first field with files unless another one is chosen", () => {
+    expect(imageFieldOf(fields)?.id).toBe("plan");
+    expect(imageFieldOf(fields, "photo")?.id).toBe("photo");
+    expect(imageFieldOf(fields, "number")?.id).toBe("plan");
+    expect(imageFieldOf(fields.slice(0, 2), "photo")).toBeUndefined();
+  });
+
+  it("is what the page can show, and a board is not yet", () => {
+    expect(pagePresentation("gallery")).toBe("gallery");
+    expect(pagePresentation("board")).toBe("table");
+    expect(pagePresentation()).toBe("table");
+  });
+});
+
 it("names what a view lacks without its id", () => {
   const notes = missingNotes(
     [
@@ -228,6 +284,7 @@ it("names what a view lacks without its id", () => {
       { key: "filter", fieldId: "number", value: "x" },
       { key: "sort", fieldId: "gone" },
       { key: "summaries", fieldId: "gone", value: "sum" },
+      { key: "imageField", fieldId: "gone" },
     ],
     [fieldOf("number", { name: "Preis" })],
   );
@@ -236,5 +293,6 @@ it("names what a view lacks without its id", () => {
     "ein Wert im Filter „Preis“",
     "die Sortierung",
     "Teile der Zusammenfassung",
+    "das Bildfeld",
   ]);
 });

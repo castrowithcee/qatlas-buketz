@@ -8,6 +8,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type KeyboardEvent,
   type PointerEvent,
   type ReactNode,
@@ -20,11 +21,12 @@ import { RowSection, WideRow } from "@/app/_ui/data-table";
 import { TableFrame } from "@/app/_ui/table-frame";
 import { useMedia } from "@/app/_ui/use-media";
 import type { BaseEntry } from "@/lib/bases";
-import { MAX_WRITTEN_ENTRIES } from "@/lib/bases/rules";
+import { MAX_WRITTEN_ENTRIES, type CardSize } from "@/lib/bases/rules";
 import type { BaseViewOptions } from "@/lib/bases/view-options";
 import { useCellKeys } from "../../../../projekte/[projectId]/tabelle/use-cell-keys";
 import { cellId } from "./cell-editor";
 import { ChosenBar } from "./chosen-bar";
+import { CardGap, cardList, EntryCard, WaitingCard } from "./entry-cards";
 import {
   EntryItem,
   EntryRow,
@@ -87,9 +89,11 @@ type Active = {
 };
 
 const headingId = (key: string) => `group ${key}`;
+const numbersOf = (from: number, to: number) =>
+  Array.from({ length: to - from }, (_, at) => from + at);
 
 /**
- * The entries of a table or list, of which only the lines in sight are there, and the one with the
+ * The entries of a table, list or gallery, of which only the lines in sight are there, and the one with the
  * focus. The others leave their room, so that the scroll bar leads to any place at once.
  */
 export function EntryLines({
@@ -98,6 +102,7 @@ export function EntryLines({
   shown,
   columns,
   isList,
+  cards,
   group,
   summaryOptions,
   closed,
@@ -116,7 +121,10 @@ export function EntryLines({
   shown: Snapshot;
   /** Beside the name. */
   columns: EntryField[];
+  /** Without a cell for each value. */
   isList: boolean;
+  /** Of a list as a gallery: what its cards look like. */
+  cards?: { size: CardSize; image?: EntryField };
   group: BaseViewOptions["group"];
   summaryOptions: BaseViewOptions["summaries"];
   /** The keys of the closed groups. */
@@ -146,7 +154,12 @@ export function EntryLines({
   const { count } = lines;
   const frame = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLElement>(null);
-  const { from, to } = useSeenLines(frame, body, count);
+  const { from, to, grid } = useSeenLines(
+    frame,
+    body,
+    lines,
+    cards !== undefined,
+  );
 
   useEffect(() => () => windows.show([]), [windows]);
 
@@ -282,22 +295,26 @@ export function EntryLines({
       : (active?.column ?? 0);
     const last = cells.length - 1;
     const isJump = event.ctrlKey || event.metaKey;
+    const inSight = (line: string) =>
+      Math.floor(
+        Math.min(frame.current!.clientHeight, window.innerHeight) /
+          (frame.current!.querySelector<HTMLElement>(line)?.offsetHeight || 1),
+      );
     const [line, next] = ((): [number, number] => {
       switch (event.key) {
         case "Home":
+          if (grid && !isJump) break;
           return [isJump ? 0 : from, 0];
         case "End":
+          if (grid && !isJump) break;
           return [isJump ? count - 1 : from, last];
       }
       if (isJump) return [from, column];
-      const height = frame.current!.querySelector<HTMLElement>("[data-line]")!;
-      const page = Math.max(
-        1,
-        Math.floor(
-          Math.min(frame.current!.clientHeight, window.innerHeight) /
-            (height.offsetHeight || 1),
-        ) - 3,
-      );
+      if (grid) {
+        const rows = Math.max(1, inSight("[data-card]") - 1);
+        return [grid.step(from, event.key, rows), column];
+      }
+      const page = Math.max(1, inSight("[data-line]") - 3);
       switch (event.key) {
         case "ArrowUp":
           return [from - 1, column];
@@ -316,7 +333,9 @@ export function EntryLines({
     })();
     const isMarking = event.shiftKey && !isList && column !== MARK;
     const to = Math.min(Math.max(line, 0), count - 1);
-    const at = Math.min(Math.max(next, canMark && !isMarking ? MARK : 0), last);
+    // The sign on a card is reached with Tab.
+    const least = canMark && !isMarking && !grid ? MARK : 0;
+    const at = Math.min(Math.max(next, least), last);
     if (to === from && at === column) return undefined;
     if (event.shiftKey && !isMarking) {
       if (!canMark || to === from) return undefined;
@@ -355,7 +374,7 @@ export function EntryLines({
       setMarked({ anchor: place, end: place });
       chosen.toggle(entry);
     }
-    if (canMark) keys.focus(cellAt(line, MARK)!);
+    if (canMark && !grid) keys.focus(cellAt(line, MARK)!);
   }
   const latest = useRef(choose);
   useEffect(() => {
@@ -401,7 +420,7 @@ export function EntryLines({
     const { key, altKey, shiftKey } = event;
     const isJump = event.ctrlKey || event.metaKey;
     const isInLine = (event.target as Element).matches(
-      "[data-line] [data-cell]",
+      "[data-line] [data-cell], [data-card] input",
     );
     if (key === "Escape" && (area || isChoosing)) {
       if (area) setAnchor(null);
@@ -506,7 +525,13 @@ export function EntryLines({
     }
     const entry = windows.entryAt(section, found.offset);
     if (!entry) {
-      return (
+      return cards ? (
+        <WaitingCard
+          key={`${found.offset} ${section.key}`}
+          {...place}
+          id={cellAt(number, 0)!}
+        />
+      ) : (
         <WaitingLine
           key={`${found.offset} ${section.key}`}
           {...place}
@@ -517,20 +542,34 @@ export function EntryLines({
         />
       );
     }
+    const row = {
+      ...place,
+      entry,
+      columns,
+      within: section.key,
+      onOpen,
+      canChoose: canEdit,
+      mark: canMark ? cellAt(number, MARK) : undefined,
+      isChoosing,
+      isChosen: isChoosing && chosen.entries.has(entry.id),
+      onMark,
+    };
+    const key = `${entry.id} ${section.key}`;
+    if (cards) {
+      return (
+        <EntryCard
+          key={key}
+          {...row}
+          image={cards.image}
+          isActive={number === activeLine}
+        />
+      );
+    }
     const Row = isList ? EntryItem : EntryRow;
     return (
       <Row
-        key={`${entry.id} ${section.key}`}
-        {...place}
-        entry={entry}
-        columns={columns}
-        within={section.key}
-        onOpen={onOpen}
-        canChoose={canEdit}
-        mark={canMark ? cellAt(number, MARK) : undefined}
-        isChoosing={isChoosing}
-        isChosen={isChoosing && chosen.entries.has(entry.id)}
-        onMark={onMark}
+        key={key}
+        {...row}
         {...(area &&
           number >= area.top &&
           number <= area.bottom && {
@@ -543,26 +582,25 @@ export function EntryLines({
     );
   };
 
-  const numbers = Array.from({ length: to - from }, (_, at) => from + at);
+  const numbers = numbersOf(from, to);
   if (activeLine !== undefined && !numbers.includes(activeLine)) {
-    numbers.push(activeLine);
+    // A card stands in its place only with those beside it.
+    const row = grid?.rowOf(activeLine);
+    numbers.push(...(row ? numbersOf(row.from, row.to) : [activeLine]));
     numbers.sort((a, b) => a - b);
   }
+  /** What is left out between two lines. */
+  const gap = (key: string, before: number, next: number) =>
+    grid ? (
+      <CardGap key={key} {...grid.between(before, next)} />
+    ) : (
+      <Gap key={key} lines={next - before - 1} isList={isList} />
+    );
   const content = numbers.flatMap((number, at) => [
-    <Gap
-      key={`before ${number}`}
-      lines={number - (numbers[at - 1] ?? -1) - 1}
-      isList={isList}
-    />,
+    gap(`before ${number}`, numbers[at - 1] ?? -1, number),
     line(number),
   ]);
-  content.push(
-    <Gap
-      key="after"
-      lines={count - 1 - (numbers.at(-1) ?? -1)}
-      isList={isList}
-    />,
-  );
+  content.push(gap("after", numbers.at(-1) ?? -1, count));
 
   const notes = [
     ...(stand.moreGroups
@@ -603,11 +641,16 @@ export function EntryLines({
       <div
         ref={frame}
         // What stands in the margin of the page chooses an entry.
-        className={`@container relative [overflow-anchor:none] md:min-h-0 md:scroll-pt-9 md:scroll-pb-12 md:scroll-pl-64 md:overflow-auto ${isList ? LINE.list : LINE.table} ${canEdit ? `md:-ml-6 ${isList ? "md:pl-6" : ""}` : ""} ${area ? "select-none" : ""}`}
+        className={`@container relative [overflow-anchor:none] md:min-h-0 md:scroll-pt-9 md:scroll-pb-12 md:scroll-pl-64 md:overflow-auto ${isList ? LINE.list : LINE.table} ${canEdit && !cards ? `md:-ml-6 ${isList ? "md:pl-6" : ""}` : ""} ${area ? "select-none" : ""}`}
       >
         {isList ? (
           <>
-            <ul ref={body as Ref<HTMLUListElement>} aria-label="Einträge">
+            <ul
+              ref={body as Ref<HTMLUListElement>}
+              aria-label="Einträge"
+              className={cards && cardList(cards.size)}
+              style={cards && ({ "--facts": columns.length } as CSSProperties)}
+            >
               {content}
             </ul>
             {below && <div className="py-1.5 pl-2">{below}</div>}

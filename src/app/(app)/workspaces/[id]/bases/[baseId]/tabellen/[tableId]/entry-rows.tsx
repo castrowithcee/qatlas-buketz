@@ -63,7 +63,7 @@ const tableRow = ({ line }: Place) => ({
   // Behind the headings, from 1.
   "aria-rowindex": line + 2,
 });
-const listItem = ({ line, count }: Place) => ({
+export const listItem = ({ line, count }: Place) => ({
   "data-line": line,
   "aria-posinset": line + 1,
   "aria-setsize": count,
@@ -81,7 +81,7 @@ type Choosing = {
   onMark: (line: number, isRange: boolean) => void;
 };
 
-function EntryMenu({
+export function EntryMenu({
   entry,
   line,
   onOpen,
@@ -96,32 +96,30 @@ function EntryMenu({
   const source = useSource();
   const { fields, people } = source;
   return (
-    <RowSwipe>
-      <Menu
-        label={`Aktionen für ${entryName(entry, fields, people)}`}
-        look="quiet"
-        items={[
-          { id: "open", label: "Eintrag öffnen", icon: "eye" },
-          ...(canChoose
-            ? [
-                {
-                  id: "mark",
-                  label: isChosen ? "Nicht mehr auswählen" : "Auswählen",
-                  icon: "check" as const,
-                },
-              ]
-            : []),
-          ...entryActions(source),
-        ]}
-        onSelect={async (id) => {
-          if (id === "mark") return onMark(line, false);
-          if (id === "open") return onOpen();
-          const said = await runEntryAction(id, entry, source);
-          // The row may be gone by then.
-          if (said) offerUndo({ text: said.text });
-        }}
-      />
-    </RowSwipe>
+    <Menu
+      label={`Aktionen für ${entryName(entry, fields, people)}`}
+      look="quiet"
+      items={[
+        { id: "open", label: "Eintrag öffnen", icon: "eye" },
+        ...(canChoose
+          ? [
+              {
+                id: "mark",
+                label: isChosen ? "Nicht mehr auswählen" : "Auswählen",
+                icon: "check" as const,
+              },
+            ]
+          : []),
+        ...entryActions(source),
+      ]}
+      onSelect={async (id) => {
+        if (id === "mark") return onMark(line, false);
+        if (id === "open") return onOpen();
+        const said = await runEntryAction(id, entry, source);
+        // The row may be gone by then.
+        if (said) offerUndo({ text: said.text });
+      }}
+    />
   );
 }
 
@@ -203,7 +201,7 @@ function Tint({
   );
 }
 
-type RowProps = Place &
+export type RowProps = Place &
   Choosing & {
     entry: BaseEntry;
     /** Beside the name. */
@@ -297,10 +295,12 @@ export const EntryRow = memo(function EntryRow({
         </td>
       ))}
       <MenuCell>
-        <EntryMenu
-          {...{ entry, canChoose, line, isChosen, onMark }}
-          onOpen={open}
-        />
+        <RowSwipe>
+          <EntryMenu
+            {...{ entry, canChoose, line, isChosen, onMark }}
+            onOpen={open}
+          />
+        </RowSwipe>
       </MenuCell>
     </tr>
   );
@@ -351,10 +351,12 @@ export const EntryItem = memo(function EntryItem({
         </span>
       </button>
       <div className="pointer-fine:opacity-0 pointer-fine:group-hover/row:opacity-100 pointer-fine:focus-within:opacity-100">
-        <EntryMenu
-          {...{ entry, canChoose, line, isChosen, onMark }}
-          onOpen={open}
-        />
+        <RowSwipe>
+          <EntryMenu
+            {...{ entry, canChoose, line, isChosen, onMark }}
+            onOpen={open}
+          />
+        </RowSwipe>
       </div>
     </li>
   );

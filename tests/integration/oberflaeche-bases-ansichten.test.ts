@@ -1,6 +1,7 @@
 import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { SavedViewRequest } from "@/app/_ui/saved-view";
+import type { BaseViewPresentation } from "@/lib/bases/rules";
 import { callWithValues } from "./forms";
 import { baseUrl, compose, psql, psqlSession } from "./stack";
 
@@ -93,12 +94,10 @@ async function create(
   who: Name,
   name: string,
   params: Params = [],
+  presentation: BaseViewPresentation = "list",
 ): Promise<string> {
   const query = `?${new URLSearchParams(params)}`;
-  const done = await act(
-    { intent: "create", name, presentation: "list", query },
-    who,
-  );
+  const done = await act({ intent: "create", name, presentation, query }, who);
   const id = /"viewId":"([0-9a-f-]{36})"/.exec(done)?.[1];
   expect(id, done).toBeDefined();
   return id!;
@@ -482,6 +481,42 @@ describe("the views of a table", () => {
     ).toContain('"ok":false');
     expect(views()).toBe(before);
     expect(await act(remove(own), "editor")).toContain("Ansicht gelöscht");
+  });
+
+  it("show a gallery as it was saved, and no other fields than a table", async () => {
+    const image = randomUUID();
+    admin(`INSERT INTO app.base_field (id, workspace_id, base_id, table_id, name, type, position)
+  VALUES ('${image}', '${ws.own}', '${base.main}', '${table.main}', 'Etikett', 'file', 8);`);
+    const gallery = await create(
+      "editor",
+      "Mit Bild",
+      [
+        ["bild", image],
+        ["karten", "klein"],
+        ["felder", field.stock],
+      ],
+      "gallery",
+    );
+    expect(
+      JSON.parse(
+        sql(
+          `SELECT options || jsonb_build_object('as', presentation) FROM app.base_view WHERE id = '${gallery}'`,
+        ),
+      ),
+    ).toMatchObject({
+      as: "gallery",
+      imageField: image,
+      cardSize: "small",
+      fields: [field.stock],
+    });
+    const seen = await html([["ansicht", gallery]]);
+    expect(seen).toContain("data-card");
+    expect(seen).toContain("Wein 001.");
+    expect(await html()).not.toContain("data-card");
+    admin(`DELETE FROM app.base_field WHERE id = '${image}';`);
+    const without = await html([["ansicht", gallery]]);
+    expect(without).toContain("data-card");
+    expect(without).toContain("das Bildfeld");
   });
 
   it("stay usable without a field they name, and say so", async () => {

@@ -7,7 +7,8 @@ import { Chips, Empty } from "./entry-value";
 // shortcut: the original serves as thumbnail; make smaller ones once tables get slow.
 const THUMBNAIL_MAX_BYTES = 10 * 1024 * 1024;
 
-const isShown = ({ contentType, scanStatus, size }: BaseEntryFile) =>
+/** Whether it can be seen as an image. */
+export const isShown = ({ contentType, scanStatus, size }: BaseEntryFile) =>
   isImage(contentType) &&
   (scanStatus === "clean" || scanStatus === "unscanned") &&
   size <= THUMBNAIL_MAX_BYTES;
@@ -16,9 +17,14 @@ const isShown = ({ contentType, scanStatus, size }: BaseEntryFile) =>
 export function Thumbnail({
   file,
   fallback,
+  alt = file.name,
+  className = "rounded-control size-8 shrink-0",
 }: {
   file: BaseEntryFile;
   fallback: ReactNode;
+  alt?: string;
+  /** With its size, which it keeps until it is loaded. */
+  className?: string;
 }) {
   const source = imageUrl(file.id, file.version);
   const [failed, setFailed] = useState<string | null>(null);
@@ -28,12 +34,12 @@ export function Thumbnail({
     // eslint-disable-next-line @next/next/no-img-element
     <img
       src={source}
-      alt={file.name}
+      alt={alt}
       width={32}
       height={32}
       loading="lazy"
       onError={() => setFailed(source)}
-      className="rounded-control bg-active size-8 shrink-0 object-cover"
+      className={`bg-active object-cover ${className}`}
     />
   );
 }

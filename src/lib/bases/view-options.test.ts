@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { BaseFieldType } from "@/lib/fields/value";
 import type { EntryField } from "./entry";
 import { checkFilter } from "./entry-filter";
+import type { BaseViewPresentation } from "./rules";
 import {
   baseViewOptionsSchema,
   comparisonsFor,
@@ -48,8 +49,8 @@ const source: BaseViewSource = {
   gone: new Set([`${ids.owner}:${missing}`]),
 };
 const parse = (options: object) => baseViewOptionsSchema.parse(options);
-const resolve = (options: object) =>
-  resolveBaseViewOptions(parse(options), source);
+const resolve = (options: object, presentation?: BaseViewPresentation) =>
+  resolveBaseViewOptions(parse(options), source, presentation);
 const when = (
   fieldId: string,
   comparison: string,
@@ -78,6 +79,8 @@ describe("the options of a view", () => {
       { sort: [sort, sort] },
       { widths: { [ids.name]: 1 } },
       { summaries: { [ids.name]: "median" } },
+      { imageField: "Bild" },
+      { cardSize: "huge" },
       { filter: { conditions: [when(ids.amount, "gt", 1, 2)] } },
       { filter: { conditions: [when(ids.amount, "gt", null)] } },
       { filter: { conditions: [when(ids.name, "eq", "\0")] } },
@@ -113,6 +116,8 @@ describe("the options of a view", () => {
       fields: [ids.names, ids.amount],
       widths: { [ids.name]: 300 },
       summaries: { [ids.amount]: "average", [ids.names]: "count" },
+      imageField: ids.files,
+      cardSize: "large",
     });
     const { options, ignored } = resolve(stored);
     expect(ignored).toEqual([]);
@@ -186,6 +191,47 @@ describe("the options of a view", () => {
     expect(resolve({ group: { fieldId: ids.files } }).ignored).toEqual([
       { key: "group", fieldId: ids.files },
     ]);
+  });
+});
+
+describe("a gallery", () => {
+  it("loses an image field that is gone or holds something else", () => {
+    for (const fieldId of [missing, ids.name]) {
+      const stored = { imageField: fieldId, cardSize: "small" };
+      expect(resolve(stored, "gallery")).toEqual({
+        options: parse({ cardSize: "small" }),
+        ignored: [{ key: "imageField", fieldId }],
+      });
+    }
+  });
+});
+
+describe("a board", () => {
+  const by = (fieldId: string) =>
+    resolve({ group: { fieldId, descending: true } }, "board");
+
+  it("has a column for each option or person of one field", () => {
+    for (const fieldId of [ids.kind, ids.owner]) {
+      expect(by(fieldId)).toEqual({
+        options: parse({ group: { fieldId, descending: true } }),
+        ignored: [],
+      });
+    }
+  });
+
+  it("names a group that is missing, gone or no longer fits", () => {
+    expect(resolve({}, "board").ignored).toEqual([
+      { key: "group", fieldId: null },
+    ]);
+    // Nobody can move an entry between those who changed it last.
+    for (const fieldId of [missing, ids.amount, ids.editor, ids.names]) {
+      expect(by(fieldId)).toEqual({
+        options: parse({}),
+        ignored: [{ key: "group", fieldId }],
+      });
+    }
+    const amount = { group: { fieldId: ids.amount } };
+    expect(resolve(amount, "table").ignored).toEqual([]);
   });
 });
 

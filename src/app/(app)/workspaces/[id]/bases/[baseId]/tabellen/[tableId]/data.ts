@@ -42,6 +42,7 @@ import type { EntryField, ShownAs } from "./types";
 import {
   entriesQuery,
   missingNotes,
+  pagePresentation,
   readAddress,
   shownDisplay,
 } from "./view-options";
@@ -143,25 +144,27 @@ export async function loadViews(
       actor,
       baseId,
       tableId,
-      page.items.map(({ options }) => options),
+      page.items.map(({ options, presentation }) => ({
+        options,
+        presentation: pagePresentation(presentation),
+      })),
     ));
   return (
     resolved &&
     page.items.map(
       ({ id, name, shared, canChange, version, presentation }, at) => {
         const { options, ignored } = resolved[at]!;
+        const shown = { presentation: pagePresentation(presentation) };
         return {
           id,
           name,
           shared,
           canChange,
           version,
-          presentation,
+          ...shown,
           href:
             path +
-            entriesQuery(
-              shownDisplay({ options, presentation, view: id }, fields),
-            ),
+            entriesQuery(shownDisplay({ options, ...shown, view: id }, fields)),
           ignored: missingNotes(ignored, fields),
         };
       },

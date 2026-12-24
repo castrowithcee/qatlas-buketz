@@ -42,6 +42,8 @@ export const sectionsOf = ({ count, groups }: Stand): Section[] =>
 
 export type Lines = {
   sections: Section[];
+  /** Where each of them begins, with its heading, and how many of its entries are shown. */
+  parts: { section: Section; start: number; size: number }[];
   count: number;
   at: (line: number) => Line | undefined;
   /** The line of an entry of a section, or with -1 of its heading. */
@@ -52,16 +54,17 @@ export function linesOf(
   sections: Section[],
   isClosed: (key: string) => boolean = () => false,
 ): Lines {
-  const starts: number[] = [];
+  const parts: Lines["parts"] = [];
   let count = 0;
   for (const section of sections) {
-    starts.push(count);
-    count +=
-      (section.group ? 1 : 0) + (isClosed(section.key) ? 0 : section.count);
+    const size = isClosed(section.key) ? 0 : section.count;
+    parts.push({ section, start: count, size });
+    count += (section.group ? 1 : 0) + size;
   }
   const heading = (section: Section) => (section.group ? 1 : 0);
   return {
     sections,
+    parts,
     count,
     at(line) {
       if (line < 0 || line >= count) return undefined;
@@ -70,11 +73,11 @@ export function linesOf(
       let high = sections.length - 1;
       while (low < high) {
         const middle = Math.ceil((low + high) / 2);
-        if (starts[middle]! <= line) low = middle;
+        if (parts[middle]!.start <= line) low = middle;
         else high = middle - 1;
       }
-      const section = sections[low]!;
-      const offset = line - starts[low]! - heading(section);
+      const { section, start } = parts[low]!;
+      const offset = line - start - heading(section);
       return offset < 0
         ? { kind: "group", section }
         : { kind: "entry", section, offset };
@@ -85,7 +88,7 @@ export function linesOf(
       if (!section || offset >= section.count) return undefined;
       // Within a closed group only its heading is there.
       return (
-        starts[at]! +
+        parts[at]!.start +
         (isClosed(key) && offset >= 0 ? 0 : offset + heading(section))
       );
     },

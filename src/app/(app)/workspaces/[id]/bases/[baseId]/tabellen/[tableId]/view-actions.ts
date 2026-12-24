@@ -7,15 +7,13 @@ import { answerViewRequest } from "@/app/_ui/saved-view-answer";
 import { getSessionActor } from "@/lib/auth/access";
 import { SIGN_IN_PATH } from "@/lib/auth/routes";
 import {
-  BASE_VIEW_PRESENTATIONS,
   changeBaseView,
   createBaseView,
   getBase,
   removeBaseView,
   resolveBaseOptions,
-  type BaseViewPresentation,
 } from "@/lib/bases";
-import { readAddress } from "./view-options";
+import { PAGE_PRESENTATIONS, readAddress } from "./view-options";
 
 /** Like projectViewAction for the views of a table. */
 export async function entryViewAction(
@@ -30,12 +28,10 @@ export async function entryViewAction(
   if (!actor) redirect(SIGN_IN_PATH);
   const isHere = (await getBase(actor, baseId))?.workspaceId === workspaceId;
   const missing = { status: "not_found" } as const;
-  // Only one of the presentations below reaches the operations.
-  type Shown = { presentation: BaseViewPresentation };
   return answerViewRequest(
     {
       place: "die Base",
-      presentations: BASE_VIEW_PRESENTATIONS,
+      presentations: PAGE_PRESENTATIONS,
       canBeShared: true,
       async readOptions(query) {
         const { options } = readAddress(query);
@@ -43,17 +39,10 @@ export async function entryViewAction(
           isHere && (await resolveBaseOptions(actor, baseId, tableId, options));
         return resolved ? resolved.options : null;
       },
-      create: (input) =>
-        createBaseView(actor, baseId, tableId, input as typeof input & Shown),
+      create: (input) => createBaseView(actor, baseId, tableId, input),
       change: async (viewId, change) =>
         isHere
-          ? changeBaseView(
-              actor,
-              baseId,
-              tableId,
-              viewId,
-              change as typeof change & Partial<Shown>,
-            )
+          ? changeBaseView(actor, baseId, tableId, viewId, change)
           : missing,
       remove: async (viewId, version) =>
         isHere

@@ -17,12 +17,12 @@ import type { BasePerson } from "@/lib/bases";
 import { comparedAs } from "@/lib/bases/entry";
 import { isFilterGroup, type BaseFilter } from "@/lib/bases/entry-filter";
 import {
-  BASE_VIEW_PRESENTATIONS,
   MAX_CONDITIONS,
   MAX_SORT_FIELDS,
   MAX_SUMMARY_FIELDS,
   type BaseInterval,
   type BaseViewPresentation,
+  type CardSize,
 } from "@/lib/bases/rules";
 import {
   baseFilterSchema,
@@ -51,7 +51,19 @@ const ORDER = { defaultSort: OWN_ORDER };
 const PRESENTATIONS: Record<BaseViewPresentation, string> = {
   table: "tabelle",
   list: "liste",
+  gallery: "galerie",
+  board: "kanban",
 };
+/** What the page of a table can show. */
+export const PAGE_PRESENTATIONS = [
+  "table",
+  "list",
+  "gallery",
+] as const satisfies readonly BaseViewPresentation[];
+export type PagePresentation = (typeof PAGE_PRESENTATIONS)[number];
+/** In which way the page shows a view, that of a board as a table. */
+export const pagePresentation = (stored?: string): PagePresentation =>
+  PAGE_PRESENTATIONS.find((one) => one === stored) ?? "table";
 const INTERVALS: Record<BaseInterval, string> = {
   day: "tag",
   month: "monat",
@@ -63,6 +75,11 @@ const SUMMARIES: Record<BaseSummary, string> = {
   average: "durchschnitt",
   min: "kleinster",
   max: "groesster",
+};
+const SIZES: Record<CardSize, string> = {
+  small: "klein",
+  medium: "mittel",
+  large: "gross",
 };
 const DOWN = "ab";
 
@@ -123,7 +140,7 @@ const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 export type AskedView = {
   options: BaseViewOptions;
-  presentation?: BaseViewPresentation;
+  presentation?: PagePresentation;
   /** The id of a saved view. */
   view?: string;
 };
@@ -156,6 +173,8 @@ export function readAddress(params: URLSearchParams): AskedView {
     });
     return read.success ? [[fieldId, Number(more[0])]] : [];
   });
+  const [image] = listed("bild");
+  const cardSize = keyOf(SIZES, params.get("karten") ?? undefined);
   const interval = group && keyOf(INTERVALS, group.more[0]);
   const read = baseViewOptionsSchema.safeParse({
     filter: readFilter(params.get("filter")),
@@ -176,11 +195,12 @@ export function readAddress(params: URLSearchParams): AskedView {
     fields: fields.length > 0 || params.get("felder") === "" ? fields : null,
     widths: Object.fromEntries(widths),
     summaries: Object.fromEntries(summaries.slice(0, MAX_SUMMARY_FIELDS)),
+    ...(image && { imageField: image.fieldId }),
+    ...(cardSize && { cardSize }),
   });
   const view = params.get("ansicht") ?? "";
-  const presentation = keyOf(
-    PRESENTATIONS,
-    params.get("darstellung") ?? undefined,
+  const presentation = PAGE_PRESENTATIONS.find(
+    (one) => PRESENTATIONS[one] === params.get("darstellung"),
   );
   return {
     options: read.success ? read.data : baseViewOptionsSchema.parse({}),
@@ -191,7 +211,16 @@ export function readAddress(params: URLSearchParams): AskedView {
 
 /** The options as the bar and its menus take them. */
 export function toDisplay({
-  options: { filter, sort, group, fields, widths, summaries },
+  options: {
+    filter,
+    sort,
+    group,
+    fields,
+    widths,
+    summaries,
+    imageField,
+    cardSize,
+  },
   presentation,
   view,
 }: AskedView): DisplayOptions {
@@ -207,6 +236,8 @@ export function toDisplay({
     fields,
     ...(Object.keys(widths).length > 0 && { widths }),
     summaries,
+    ...(imageField && { imageField }),
+    ...(cardSize && { cardSize }),
     ...(presentation && { presentation }),
     ...(view && { view }),
   };
@@ -259,7 +290,7 @@ export const summaryQuery = (options: DisplayOptions) =>
 
 /** The query of the address for these options, with "?" or empty. Defaults are left out. */
 export function entriesQuery(options: DisplayOptions): string {
-  const { fields, widths = {}, view } = options;
+  const { fields, widths = {}, view, imageField, cardSize } = options;
   const presentation = options.presentation as BaseViewPresentation | undefined;
   const params: Params = [];
   // The usual one goes without saying, but beside a saved view it has to be said.
@@ -274,6 +305,10 @@ export function entriesQuery(options: DisplayOptions): string {
     params.push(["breite", `${id}:${width}`]);
   }
   params.push(...summaryParams(options));
+  if (imageField) params.push(["bild", imageField]);
+  if (cardSize && cardSize !== "medium") {
+    params.push(["karten", SIZES[cardSize]]);
+  }
   if (view) params.push(["ansicht", view]);
   return textOf(params);
 }
@@ -345,10 +380,41 @@ function conditionField(
   };
 }
 
+const imagesOf = (fields: EntryField[]) =>
+  fields.filter(({ type }) => type === "file");
+/** Whose first image the cards of a gallery show: the chosen field, else the first one with files. */
+export const imageFieldOf = (fields: EntryField[], chosen?: string) => {
+  const images = imagesOf(fields);
+  return images.find(({ id }) => id === chosen) ?? images[0];
+};
+
+type CardOptions = Pick<DisplayOptions, "presentation" | "imageField">;
+/** On a card without a choice, beside the name. */
+const CARD_FIELDS = 2;
+/** What can stand beside the name, and what does without a choice. */
+function columnFields(
+  fields: EntryField[],
+  { presentation, imageField }: CardOptions,
+): { offered: EntryField[]; usual: EntryField[] } {
+  const others = fields.slice(1);
+  if (presentation !== "gallery") return { offered: others, usual: others };
+  const image = imageFieldOf(others, imageField);
+  return {
+    offered: others.filter((field) => field !== image),
+    usual: others
+      .filter((field) => {
+        const type = shownAs(field)?.type;
+        return type && !["file", "long_text", "checkbox"].includes(type);
+      })
+      .slice(0, CARD_FIELDS),
+  };
+}
+
 /** What filter, sorting and display of the page offer. */
 export function entryDisplay(
   fields: EntryField[],
   people: BasePerson[],
+  options: CardOptions = {},
 ): DisplayChoices {
   const choice = ({ id, name, description, type }: EntryField): Choice => ({
     id,
@@ -356,9 +422,9 @@ export function entryDisplay(
     ...(description && { description }),
     icon: BASE_FIELD_TYPE_ICONS[type],
   });
-  const [first, ...others] = fields;
+  const { offered, usual } = columnFields(fields, options);
   return {
-    presentations: BASE_VIEW_PRESENTATIONS,
+    presentations: PAGE_PRESENTATIONS,
     filters: [],
     conditions: fields.map((field) => conditionField(field, people)),
     groups: [
@@ -372,9 +438,10 @@ export function entryDisplay(
     ],
     maxSorts: MAX_SORT_FIELDS,
     defaultSort: OWN_ORDER,
-    nameColumn: choice(first!),
-    columns: others.map(choice),
-    defaultColumns: others.map(({ id }) => id),
+    nameColumn: choice(fields[0]!),
+    columns: offered.map(choice),
+    defaultColumns: usual.map(({ id }) => id),
+    images: imagesOf(fields).map(choice),
     lanes: [],
     summaries: Object.fromEntries(
       fields.map((field) => [field.id, summariesFor(field)]),
@@ -382,13 +449,15 @@ export function entryDisplay(
   };
 }
 
-/** The options as they were resolved, with the columns null when they are all of them. */
+/** The options as they were resolved, with the columns null when they are the usual ones. */
 export function shownDisplay(
   asked: AskedView,
-  [, ...others]: EntryField[],
+  fields: EntryField[],
 ): DisplayOptions {
   const display = toDisplay(asked);
-  const defaultColumns = others.map(({ id }) => id);
+  const defaultColumns = columnFields(fields, display).usual.map(
+    ({ id }) => id,
+  );
   return {
     ...display,
     fields: display.fields && chosenColumns({ defaultColumns }, display.fields),
@@ -401,6 +470,7 @@ const PARTS: Record<Exclude<IgnoredBasePart["key"], "filter">, string> = {
   fields: "felder",
   widths: "breite",
   summaries: "summen",
+  imageField: "bild",
 };
 /** What a view names that the table no longer has, in words. */
 export const missingNotes = (
@@ -409,7 +479,7 @@ export const missingNotes = (
 ) =>
   ignoredNotes(
     ignored.map(({ key, fieldId }) => ({
-      key: key === "filter" ? fieldId : PARTS[key],
+      key: key === "filter" ? (fieldId ?? "") : PARTS[key],
     })),
     fields,
   );

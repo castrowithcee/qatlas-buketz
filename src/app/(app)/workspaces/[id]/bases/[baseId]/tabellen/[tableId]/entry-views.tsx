@@ -38,7 +38,7 @@ export function EntryViews({
   return (
     <ViewBar
       {...bar}
-      choices={entryDisplay(fields, people)}
+      choices={(options) => entryDisplay(fields, people, options)}
       query={entriesQuery}
       fixed={fixedViews(bar.path)}
       words={WORDS}

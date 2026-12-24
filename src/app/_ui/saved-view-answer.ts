@@ -1,5 +1,5 @@
 import { refresh } from "next/cache";
-import type { Presentation } from "@/lib/views/rules";
+import type { AnyPresentation } from "./presentations";
 import {
   refusal,
   type SavedViewAnswer,
@@ -8,31 +8,31 @@ import {
 } from "./saved-view";
 
 type Refused = { status: Exclude<ViewRefusal, "invalid"> };
-type Change = { version: number } & (
+type Change<Shown> = { version: number } & (
   | { name: string }
-  | { presentation: Presentation; options: object }
+  | { presentation: Shown; options: object }
   | { after: string | null }
   | { shared: boolean }
 );
 
 /** The operations behind the saved views of a page, for whoever sends the request. */
-export type ViewOperations = {
+export type ViewOperations<Shown extends AnyPresentation> = {
   /** What the views belong to, in the accusative. */
   place: string;
-  presentations: readonly Presentation[];
+  presentations: readonly Shown[];
   canBeShared: boolean;
   /** The display options as the address writes them; null when the place is gone. */
   readOptions: (query: URLSearchParams) => Promise<object | null>;
   create: (input: {
     name: string;
-    presentation: Presentation;
+    presentation: Shown;
     options: object;
   }) => Promise<
     { status: "created"; view: { id: string; name: string } } | Refused
   >;
   change: (
     viewId: string,
-    change: Change,
+    change: Change<Shown>,
   ) => Promise<
     | {
         status: "changed";
@@ -50,17 +50,19 @@ export type ViewOperations = {
  * Carries out what the bar asks for, within the server action of the page. Creating and removing
  * leave the refresh to the client, which changes the address first.
  */
-export async function answerViewRequest(
-  { place, ...operations }: ViewOperations,
+export async function answerViewRequest<Shown extends AnyPresentation>(
+  { place, ...operations }: ViewOperations<Shown>,
   request: SavedViewRequest,
 ): Promise<SavedViewAnswer> {
   const no = (status: ViewRefusal) => refusal(status, place);
   const content = async (input: {
-    presentation: Presentation;
+    presentation: AnyPresentation;
     query: string;
   }) => {
-    const { presentation } = input;
-    if (!operations.presentations.includes(presentation)) return null;
+    const presentation = operations.presentations.find(
+      (one) => one === input.presentation,
+    );
+    if (!presentation) return null;
     const options = await operations.readOptions(
       new URLSearchParams(String(input.query)),
     );
@@ -96,7 +98,7 @@ export async function answerViewRequest(
     return no(result.status);
   }
 
-  let change: Change;
+  let change: Change<Shown>;
   if (request.intent === "rename") {
     change = { version, name: String(request.name) };
   } else if (request.intent === "save") {

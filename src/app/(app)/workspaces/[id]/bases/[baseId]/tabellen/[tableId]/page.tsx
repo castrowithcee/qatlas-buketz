@@ -14,7 +14,7 @@ import { EntryTable } from "./entry-table";
 import { EntryViews } from "./entry-views";
 import { loadShownFields } from "./felder/shown-fields";
 import { entryViewAction } from "./view-actions";
-import { readAddress, shownDisplay } from "./view-options";
+import { pagePresentation, readAddress, shownDisplay } from "./view-options";
 
 export const metadata: Metadata = { title: "Tabelle – Buketz" };
 
@@ -69,8 +69,7 @@ export default async function BaseTablePage({
             options,
             view: view?.id,
             presentation:
-              asked.presentation ??
-              (view?.presentation === "list" ? "list" : "table"),
+              asked.presentation ?? pagePresentation(view?.presentation),
           },
           fields,
         )}

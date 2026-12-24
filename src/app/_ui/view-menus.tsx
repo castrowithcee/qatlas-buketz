@@ -2,8 +2,7 @@
 
 import { useState } from "react";
 import type { ScheduleRule } from "@/lib/tasks/schedule";
-import type { Presentation } from "@/lib/views/rules";
-import type { BaseInterval } from "@/lib/bases/rules";
+import type { BaseInterval, CardSize } from "@/lib/bases/rules";
 import { MAX_SUMMARY_FIELDS } from "@/lib/bases/rules";
 import { FilterChip } from "./chip";
 import { useColumnLevel } from "./column-menu";
@@ -23,7 +22,7 @@ import { BACK, filterLevel, setFilter } from "./filter-level";
 import { Icon, type IconName } from "./icons";
 import { laneId } from "./lane";
 import { Menu, type MenuItem } from "./menu";
-import { PRESENTATION } from "./presentations";
+import { PRESENTATION, type AnyPresentation } from "./presentations";
 import { useMedia } from "./use-media";
 import {
   addSort,
@@ -260,6 +259,34 @@ const scheduleItems = ({
   },
 ];
 
+const CARD_SIZE: Record<CardSize, string> = {
+  small: "Klein",
+  medium: "Mittel",
+  large: "Groß",
+};
+
+/** What the cards of a gallery look like. */
+const cardItems = (
+  { images = [] }: DisplayChoices,
+  { imageField = images[0]?.id, cardSize = "medium" }: DisplayOptions,
+): MenuItem[] => [
+  ...images.map(({ id, name, icon }) => ({
+    id: `image:${id}`,
+    label: name,
+    icon,
+    checked: imageField === id,
+    keep: true,
+    group: "Bild aus",
+  })),
+  ...(Object.keys(CARD_SIZE) as CardSize[]).map((size) => ({
+    id: `size:${size}`,
+    label: CARD_SIZE[size],
+    checked: cardSize === size,
+    keep: true,
+    group: "Kartengröße",
+  })),
+];
+
 /** The options after a choice in one of the items of sorting or display. */
 function chosen<Options extends DisplayOptions>(
   choices: DisplayChoices,
@@ -276,7 +303,7 @@ function chosen<Options extends DisplayOptions>(
     case "direction":
       return { ...options, descending: value === "down" };
     case "view":
-      return { ...options, presentation: value as Presentation };
+      return { ...options, presentation: value as AnyPresentation };
     case "group":
       return { ...options, group: value };
     case "columns":
@@ -285,6 +312,14 @@ function chosen<Options extends DisplayOptions>(
       return { ...options, rule: value as ScheduleRule };
     case "weekends":
       return { ...options, skipWeekends: !options.skipWeekends };
+    case "image":
+      // The first one is taken without a choice.
+      return options.imageField === undefined &&
+        choices.images?.[0]?.id === value
+        ? options
+        : { ...options, imageField: value };
+    case "size":
+      return { ...options, cardSize: value as CardSize };
     case "interval":
       return { ...options, interval: value as BaseInterval };
     case "groups":
@@ -353,6 +388,7 @@ export function ViewMenus<Options extends DisplayOptions>({
       keep: true,
       group: "Darstellung",
     })),
+    ...(presentation === "gallery" ? cardItems(choices, options) : []),
     ...(presentation === "board"
       ? choices.lanes.map(({ id, name }) => ({
           id: `columns:${id}`,
@@ -390,15 +426,19 @@ export function ViewMenus<Options extends DisplayOptions>({
             ? [
                 {
                   id: "default",
-                  label: isFields ? "Alle Felder zeigen" : "Standardspalten",
+                  label: !isFields
+                    ? "Standardspalten"
+                    : presentation === "gallery"
+                      ? "Übliche Felder zeigen"
+                      : "Alle Felder zeigen",
                   icon: "undo" as const,
                   keep: true,
                   separated: true,
                 },
               ]
             : []),
-          // The headings of a table offer the same, but a phone and a list have none.
-          ...(phone || presentation === "list"
+          // The headings of a table offer the same, but there are none on a phone and elsewhere.
+          ...(phone || presentation !== "table"
             ? [
                 {
                   id: "choose",

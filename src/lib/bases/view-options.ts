@@ -16,10 +16,12 @@ import {
   BASE_COMPARISONS,
   BASE_INTERVALS,
   BASE_MATCHES,
+  CARD_SIZES,
   MAX_CONDITION_VALUES,
   MAX_CONDITIONS,
   MAX_SORT_FIELDS,
   MAX_SUMMARY_FIELDS,
+  type BaseViewPresentation,
 } from "./rules";
 
 /**
@@ -105,7 +107,10 @@ export const baseViewOptionsSchema = z
       })
       .nullable()
       .default(null),
-    /** The columns beside the name, null for all in the order of the fields. */
+    /**
+     * What stands beside the name, null for all in the order of the fields. The cards of a gallery show the
+     * first two then.
+     */
     fields: z
       .array(fieldId)
       .max(500)
@@ -121,6 +126,10 @@ export const baseViewOptionsSchema = z
         message: `At most ${MAX_SUMMARY_FIELDS} fields.`,
       })
       .default({}),
+    /** Of a gallery. Left out for the first field with files. */
+    imageField: fieldId.optional(),
+    /** Left out for "medium". */
+    cardSize: z.enum(CARD_SIZES).optional(),
   })
   .refine(
     (options) => JSON.stringify(options).length <= BASE_VIEW_OPTIONS_MAX_LENGTH,
@@ -157,6 +166,9 @@ const isPerson = (field: EntryField) =>
 export const canSortBy = (field: EntryField) => !comparedAs(field)?.list;
 export const canGroupBy = (field: EntryField) =>
   canSortBy(field) && comparedAs(field)?.type !== "long_text";
+/** Whether a board can have a column for each of its values: it has one at most, which can be set. */
+export const canBeLanes = ({ type }: Pick<EntryField, "type">) =>
+  type === "single_select" || type === "person";
 /** Whether its groups are periods. */
 export const hasPeriods = (field: EntryField) => {
   const type = comparedAs(field)?.type;
@@ -229,8 +241,16 @@ export type BaseViewSource = {
 
 /** A part of the options that the table does not offer: ids only. */
 export type IgnoredBasePart = {
-  key: "filter" | "sort" | "group" | "fields" | "widths" | "summaries";
-  fieldId: string;
+  key:
+    | "filter"
+    | "sort"
+    | "group"
+    | "fields"
+    | "widths"
+    | "summaries"
+    | "imageField";
+  /** Null for the group that a board needs and the view does not have. */
+  fieldId: string | null;
   /** Of a condition the single value it lacks, of a group its interval, of a summary what it is. */
   value?: string | number | boolean;
 };
@@ -241,11 +261,13 @@ type StoredCondition = Extract<StoredPart, { fieldId: string }>;
 /**
  * The options as they apply to the table as it is now. What it no longer has is left out and named,
  * and a condition without any value left does not hold back anything. "ich" stays "ich". A link to
- * something hidden or unknown stays as well, because telling would give it away.
+ * something hidden or unknown stays as well, because telling would give it away. A board without the
+ * group it needs has none, and that is named, too.
  */
 export function resolveBaseViewOptions(
   stored: BaseViewOptions,
   { fields, optionIds, gone }: BaseViewSource,
+  presentation?: BaseViewPresentation,
 ): { options: BaseViewOptions; ignored: IgnoredBasePart[] } {
   const ignored: IgnoredBasePart[] = [];
   const known = new Map(fields.map((field) => [field.id, field]));
@@ -305,7 +327,9 @@ export function resolveBaseViewOptions(
     return values.length > 0 ? [{ ...condition, values }] : [];
   };
 
-  const { filter, sort, group } = stored;
+  const { filter, sort, group, imageField, cardSize } = stored;
+  const isBoard = presentation === "board";
+  if (isBoard && !group) ignored.push({ key: "group", fieldId: null });
   const options: BaseViewOptions = {
     filter: {
       match: filter.match,
@@ -317,7 +341,7 @@ export function resolveBaseViewOptions(
     },
     sort: sort.filter(({ fieldId }) => offers("sort", fieldId, canSortBy)),
     group:
-      group && offers("group", group.fieldId, canGroupBy)
+      group && offers("group", group.fieldId, isBoard ? canBeLanes : canGroupBy)
         ? {
             ...group,
             interval:
@@ -339,6 +363,11 @@ export function resolveBaseViewOptions(
       ) ?? null,
     widths: entries("widths", stored.widths),
     summaries: entries("summaries", stored.summaries),
+    ...(imageField &&
+      offers("imageField", imageField, ({ type }) => type === "file") && {
+        imageField,
+      }),
+    ...(cardSize && { cardSize }),
   };
   return { options, ignored };
 }

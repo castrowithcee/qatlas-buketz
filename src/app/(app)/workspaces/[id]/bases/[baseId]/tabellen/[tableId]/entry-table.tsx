@@ -14,6 +14,7 @@ import { Button } from "@/app/_ui/button";
 import { NO_CONDITIONS } from "@/app/_ui/conditions";
 import { DeleteBaseSheet } from "@/app/_ui/delete-base";
 import { useDisplay } from "@/app/_ui/display-context";
+import { shownColumns } from "@/app/_ui/display-options";
 import { EmptyState } from "@/app/_ui/empty-state";
 import { followChanges, type Change } from "@/app/_ui/follow-changes";
 import { readFieldValue } from "@/app/_ui/field-value";
@@ -50,7 +51,12 @@ import type { EntryField, TablePlace } from "./types";
 import { useChosen } from "./use-chosen";
 import { useEntryAddress } from "./use-entry-address";
 import { ValueHost } from "./value-host";
-import { dataQuery, summaryQuery, toDisplay } from "./view-options";
+import {
+  dataQuery,
+  imageFieldOf,
+  summaryQuery,
+  toDisplay,
+} from "./view-options";
 import {
   outcomeText,
   undoOf,
@@ -449,15 +455,23 @@ export function EntryTable({
       return { jobs, problems: [], notes: [] };
     });
 
-  const isList = display.options.presentation === "list";
-  const wanted = display.options.fields;
+  const {
+    presentation = "table",
+    imageField,
+    cardSize = "medium",
+  } = display.options;
+  const isList = presentation !== "table";
+  const image =
+    presentation === "gallery" ? imageFieldOf(fields, imageField) : undefined;
+  const wanted = shownColumns(display.choices, display.options).join();
   // The same array as long as it holds the same, so that the rows need not render again.
   const columns = useMemo(
     () =>
-      wanted === null
-        ? fields.slice(1)
-        : wanted.flatMap((id) => fields.find((field) => field.id === id) ?? []),
-    [wanted, fields],
+      wanted.split(",").flatMap((id) => {
+        const field = fields.find((one) => one.id === id);
+        return field && field !== image ? [field] : [];
+      }),
+    [wanted, fields, image],
   );
   const isFiltered = options.filter.conditions.length > 0;
   const newEntry = adding && canEdit && (
@@ -579,12 +593,15 @@ export function EntryTable({
         )}
         {(!isEmpty || (isFiltered && !isList)) && (
           <EntryLines
-            key={isList ? "list" : "table"}
+            key={presentation}
             ref={lines}
             windows={windows}
             shown={shown}
             columns={columns}
             isList={isList}
+            cards={
+              presentation === "gallery" ? { size: cardSize, image } : undefined
+            }
             group={options.group}
             summaryOptions={summaries}
             closed={closed}
