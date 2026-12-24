@@ -167,6 +167,19 @@ const when = (
   comparison: Comparison,
   ...values: unknown[]
 ) => ({ fieldId, comparison, values });
+/** Waits until the worker has calculated what is kept there, and does not touch it any more. */
+async function idle({ table }: Place) {
+  const left = await waitFor(
+    async () =>
+      sql(`SELECT count(*) FROM app.job WHERE type = 'bases.calculate' AND key = '${table}'
+             AND status IN ('queued', 'running')`),
+    (count) => count === "0",
+    60_000,
+    200,
+  );
+  expect(left, "jobs that are not done").toBe("0");
+}
+
 async function summarize(
   { base, table }: Place,
   query: Parameters<typeof summarizeBaseEntries>[3],
@@ -365,14 +378,7 @@ SELECT '${link}', '${orders.base}', m.id, '${goods.base}', '${ware}', 1, m.posit
     });
     const sum = await calculate(orders, "Direkt", "SUM({Ware.Doppelt})");
     const looked = await calculate(orders, "Darüber", "{Alle doppelt} + 0");
-    await waitFor(
-      async () =>
-        sql(`SELECT count(*) FROM app.base_entry e JOIN app.base_table t ON t.id = e.table_id
-              WHERE t.id = '${goods.table}' AND e.formula_revision < t.formula_revision`),
-      (count) => count === "0",
-      60_000,
-      200,
-    );
+    await idle(goods);
     admin(
       `UPDATE app.base_entry SET doc = doc || '{"${price}": 50}' WHERE id = '${wares[1]}';`,
     );
@@ -794,6 +800,8 @@ ${placeMember(open, "project", "half")}`);
         sort: [{ fieldId: count, descending: true }],
       };
       expect(await find(query), label).toEqual([0, 1, 2, 3]);
+      // The sum of what is kept can be behind until then.
+      await idle(orders);
       expect(
         await summarize(orders, {
           groupBy: { fieldId: sum },
