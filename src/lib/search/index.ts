@@ -117,7 +117,7 @@ export type SearchHit = {
   titleMatches: TextMatch[];
   /** What stands beside its name. Null without a symbol, for a kind without one and in the trash. */
   symbol: PageSymbol | null;
-  /** What the object is a part of, such as the task of a comment. */
+  /** What the object is a part of, such as the task of a comment or the table of a deleted entry. */
   parent: { kind: SearchKind; id: string } | null;
   /**
    * The pages above a page, from the top one on. Null for other kinds, in the trash and without a
@@ -260,8 +260,17 @@ export function search(
           ).rows;
     const shared = hits.filter(({ place }) => place === null);
     const placed = hits.filter(({ place }) => place !== null);
+    const openTrash = (value: "on" | "off") =>
+      filter.deleted &&
+      client.query("SELECT set_config('buketz.base_trash', $1, true)", [value]);
+    await openTrash("on");
+    const placedRows = await read(
+      filter.deleted ? TRASH_SQL : CONTENT_SQL,
+      placed,
+    );
+    await openTrash("off");
     const hitRows = [
-      ...(await read(filter.deleted ? TRASH_SQL : CONTENT_SQL, placed)),
+      ...placedRows,
       ...(shared.length === 0
         ? []
         : await withSharedPages(client, () => read(SHARED_SQL, shared))),
@@ -426,7 +435,10 @@ const TRASH_SQL = `
      CROSS JOIN LATERAL jsonb_to_record(a.hit) AS h (kind text, id uuid, place uuid, archived boolean, places uuid[],
        "hiddenPlaces" integer, below integer, "deletedWith" uuid, sees boolean)
   )
-  SELECT e.kind, e.object_id AS id, e.title, true AS "ownTitle", NULL AS parent, NULL AS path,
+  SELECT e.kind, e.object_id AS id, e.title, true AS "ownTitle",
+         -- It takes the table to restore them.
+         CASE WHEN i.table_id IS NOT NULL
+              THEN json_build_object('kind', 'base_table', 'id', i.table_id) END AS parent, NULL AS path,
          (SELECT json_build_object('id', t.id, 'name', t.name) FROM page_type t WHERE t.id = e.type_id)
            AS "pageType",
          json_build_object('id', w.id, 'name', w.name) AS workspace,
@@ -454,7 +466,7 @@ const TRASH_SQL = `
                FROM place q JOIN search_entry qe ON qe.kind = q.kind AND qe.object_id = q.id
               WHERE q.id = ANY (h.places)),
            'hiddenPlaces', h."hiddenPlaces",
-           'version', e.version) AS deletion,
+           'version', COALESCE(i.version, e.version)) AS deletion,
          substr(e.body, x.start, ${EXCERPT_LENGTH}) AS part,
          x.start > 1 AS "cutStart", length(e.body) >= x.start + ${EXCERPT_LENGTH} AS "cutEnd"
     FROM hit h
@@ -462,6 +474,13 @@ const TRASH_SQL = `
     JOIN workspace w ON w.id = e.workspace_id
     LEFT JOIN place p ON p.id = h.place
     LEFT JOIN search_entry pe ON pe.kind = p.kind AND pe.object_id = p.id
+    -- What is in a base gets new versions in the trash as well, when something else there changes.
+    LEFT JOIN LATERAL (
+      SELECT NULL::uuid AS table_id, b.version FROM base_table_with_trash b WHERE e.kind = 'base_table' AND b.id = e.object_id
+      UNION ALL
+      SELECT b.table_id, b.version FROM base_field_with_trash b WHERE e.kind = 'base_field' AND b.id = e.object_id
+      UNION ALL
+      SELECT b.table_id, b.version FROM base_entry_with_trash b WHERE e.kind = 'base_entry' AND b.id = e.object_id) i ON true
    CROSS JOIN LATERAL (
      SELECT CASE WHEN h.sees THEN ${instant("e.deleted_at")} END AS at,
             CASE WHEN h.sees THEN ${entryActor("e", "deleted_by", "deleted_token_name")} END AS person,

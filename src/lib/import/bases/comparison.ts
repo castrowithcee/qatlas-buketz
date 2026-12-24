@@ -90,7 +90,7 @@ export async function startBaseComparison(
     if (table.entry.action === "skip") {
       return items.map((item) => ({ ...item, ...SKIPPED, values: new Map() }));
     }
-    const known = await selectKnownEntries(
+    const { known, trashed } = await selectKnownEntries(
       client,
       base,
       table,
@@ -103,7 +103,16 @@ export async function startBaseComparison(
       ends,
       ids: items.map(({ data }) => data.id),
     });
-    return items.map(({ number, data }) => {
+    return items.map((item) => {
+      const { number, data } = item;
+      if (trashed.has(data.id)) {
+        return {
+          ...item,
+          ...SKIPPED,
+          exceptions: [IN_TRASH],
+          values: new Map(),
+        };
+      }
       const entry = current.get(known.get(data.id) ?? "") ?? null;
       const named = new Map<string, LinkedEntry[]>();
       for (const id of valuesOf(data).keys()) {
@@ -146,22 +155,55 @@ const SKIPPED = {
   linked: new Map<string, LinkedEntry[]>(),
 };
 
-/** The entries that earlier imports made of these ids, as long as they are in the table. */
+const IN_TRASH: ComparedEntry["exceptions"][number] = {
+  field: null,
+  reason: "in_trash",
+  message: null,
+  value: null,
+};
+
+/**
+ * The entries that earlier imports made of these ids, as long as they are in the table, and those ids
+ * whose entry is in the trash.
+ */
 async function selectKnownEntries(
   client: PoolClient,
   { baseId, source }: ImportBase,
   { source: { id: table }, target }: TablePlan,
   ids: string[],
-): Promise<Map<string, string>> {
-  if (!target || ids.length === 0) return new Map();
-  const { rows } = await client.query<{ originId: string; entryId: string }>(
-    `SELECT o.origin_id AS "originId", o.entry_id AS "entryId"
-       FROM base_import_origin o JOIN base_entry e ON e.id = o.entry_id
+): Promise<{ known: Map<string, string>; trashed: Set<string> }> {
+  if (!target || ids.length === 0) {
+    return { known: new Map(), trashed: new Set() };
+  }
+  const { rows } = await client.query<{
+    originId: string;
+    entryId: string;
+    isThere: boolean;
+  }>(
+    `SELECT o.origin_id AS "originId", o.entry_id AS "entryId", e.id IS NOT NULL AS "isThere"
+       FROM base_import_origin o LEFT JOIN base_entry e ON e.id = o.entry_id AND e.table_id = $5
       WHERE o.base_id = $1 AND o.source = $2 AND o.kind = 'entry' AND o.origin_table = $3
-        AND o.origin_field = '' AND o.origin_id = ANY ($4::text[]) AND e.table_id = $5`,
+        AND o.origin_field = '' AND o.origin_id = ANY ($4::text[])`,
     [baseId, source, table, ids, target.id],
   );
-  return new Map(rows.map(({ originId, entryId }) => [originId, entryId]));
+  const there = rows.filter(({ isThere }) => isThere);
+  const away = rows.filter(({ isThere }) => !isThere);
+  const deleted = new Set<string>();
+  if (away.length > 0) {
+    const found = await client.query<{ id: string }>(
+      "SELECT id FROM app.trashed_base_entries($1, $2::uuid[]) t (id)",
+      [target.id, away.map(({ entryId }) => entryId)],
+    );
+    for (const { id } of found.rows) deleted.add(id);
+  }
+  return {
+    known: new Map(there.map(({ originId, entryId }) => [originId, entryId])),
+    trashed: new Set(
+      away.flatMap(({ originId, entryId }) =>
+        deleted.has(entryId) ? originId : [],
+      ),
+    ),
+  };
 }
 
 async function selectCurrent(
@@ -228,7 +270,12 @@ async function selectLinked(
     if (rows.length === 0) continue;
     const others = [...new Set(rows.map((row) => row.other))];
     const to = plan.tables.get(end.table)!;
-    const known = await selectKnownEntries(client, base, to, others);
+    const { known, trashed } = await selectKnownEntries(
+      client,
+      base,
+      to,
+      others,
+    );
     const uploaded = await client.query<{ id: string }>(
       `SELECT origin_id AS id FROM base_import_item
         WHERE import_id = $1 AND origin_table = $2 AND origin_id = ANY ($3::text[])`,
@@ -253,7 +300,7 @@ async function selectLinked(
         entryId,
         state: taken.has(originId)
           ? "taken"
-          : entryId || coming.has(originId)
+          : entryId || (coming.has(originId) && !trashed.has(originId))
             ? "ok"
             : "missing",
       });

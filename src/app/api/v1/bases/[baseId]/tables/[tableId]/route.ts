@@ -6,7 +6,8 @@ import { errors } from "@/lib/api/errors";
 import { parseBody, parseInput, requestedVersion } from "@/lib/api/input";
 import { apiRoute } from "@/lib/api/route";
 import { throwBaseTableRefusal } from "@/app/api/v1/bases/answer";
-import { changeBaseTable, getBaseTable } from "@/lib/bases";
+import { throwBaseTrashRefusal } from "@/app/api/v1/bases/trash";
+import { changeBaseTable, getBaseTable, deleteBaseTable } from "@/lib/bases";
 
 export const dynamic = "force-dynamic";
 
@@ -38,6 +39,26 @@ export const PATCH = apiRoute(
       version: requestedVersion(request, version),
     });
     if (result.status !== "changed") return throwBaseTableRefusal(result);
+    return Response.json(result.table);
+  },
+);
+
+export const DELETE = apiRoute(
+  { access: "any" },
+  async ({ request, auth, params }) => {
+    const { baseId, tableId } = parseInput(
+      baseTableParamsSchema,
+      params,
+      "parameter",
+    );
+    const result = await deleteBaseTable(
+      auth.actor,
+      baseId,
+      tableId,
+      requestedVersion(request),
+    );
+    if (result.status !== "deleted")
+      return throwBaseTrashRefusal(result, "manage");
     return Response.json(result.table);
   },
 );

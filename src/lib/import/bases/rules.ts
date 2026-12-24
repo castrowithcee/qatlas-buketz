@@ -83,7 +83,7 @@ export const BASE_NOTICES = [
 ] as const;
 export type BaseNotice = (typeof BASE_NOTICES)[number];
 
-/** skipped: its table is left out. invalid: it cannot come at all. */
+/** skipped: its table is left out, or somebody deleted it and it is in the trash. invalid: it cannot come at all. */
 export const BASE_PREVIEW_OUTCOMES = [
   "new",
   "same",
@@ -107,6 +107,8 @@ export const BASE_EXCEPTIONS = [
   "outside_link",
   "hidden",
   "required",
+  /** The whole entry: an import neither brings back what somebody deleted nor adds it again. */
+  "in_trash",
 ] as const;
 export type BaseException = (typeof BASE_EXCEPTIONS)[number];
 
@@ -130,6 +132,7 @@ export const BASE_PROBLEM_CODES = [
   "invalid_value",
   "missing_link",
   "link_taken",
+  "in_trash",
 ] as const;
 export type BaseProblemCode = (typeof BASE_PROBLEM_CODES)[number];
 
