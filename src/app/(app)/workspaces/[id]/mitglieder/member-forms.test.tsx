@@ -16,6 +16,7 @@ import { dropUnsent } from "@/app/_ui/use-save";
 import {
   addMemberAction,
   changeRoleAction,
+  deletionDayAction,
   removeMemberAction,
   resendInvitationAction,
   revokeInvitationAction,
@@ -31,6 +32,7 @@ vi.mock("@/app/_ui/inspection/actions", () => ({
 vi.mock("./actions", () => ({
   addMemberAction: vi.fn(),
   changeRoleAction: vi.fn(),
+  deletionDayAction: vi.fn(async () => ({ day: null })),
   removeMemberAction: vi.fn(),
   resendInvitationAction: vi.fn(),
   revokeInvitationAction: vi.fn(),
@@ -192,6 +194,40 @@ describe("the member table", () => {
     await press("Entfernen");
     const sent = vi.mocked(removeMemberAction).mock.calls[0]![1];
     expect(sent.get("userId")).toBe("Ben");
+  });
+
+  /** Every row has its own menu; this takes the one of the row at that place. */
+  const askRemoval = async (name: string, at: number) => {
+    await press(`Aktionen für ${name}`);
+    await act(async () =>
+      fireEvent.click(
+        screen.getAllByRole("menuitem", { name: "Entfernen…", hidden: true })[
+          at
+        ]!,
+      ),
+    );
+  };
+
+  it("says before a removal when the personal area goes", async () => {
+    vi.mocked(deletionDayAction).mockResolvedValue({ day: "23. Januar 2027" });
+    table();
+    await askRemoval("Ben", 1);
+    expect(deletionDayAction).toHaveBeenCalledWith("w", "Ben");
+    expect(screen.getByRole("dialog").textContent).toContain(
+      "wird am 23. Januar 2027 gelöscht. Kommt Ben vorher zurück",
+    );
+    await press("Abbrechen");
+    await askRemoval("Anna", 0);
+    expect(screen.getByRole("dialog").textContent).toContain("exportieren");
+  });
+
+  it("says that the day could not be loaded", async () => {
+    vi.mocked(deletionDayAction).mockRejectedValue(new Error("down"));
+    table();
+    await askRemoval("Ben", 1);
+    expect(screen.getByRole("alert").textContent).toContain(
+      "ließ sich nicht laden",
+    );
   });
 
   it("sends an invitation again at once and asks before withdrawing it", async () => {

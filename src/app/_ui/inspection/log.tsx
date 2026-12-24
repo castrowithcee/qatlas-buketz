@@ -26,6 +26,7 @@ export function InspectionLog({
   path,
   mine,
   timeZone,
+  former,
 }: {
   page: NonNullable<Awaited<ReturnType<typeof listInspectionLog>>>;
   before: string | null;
@@ -33,19 +34,37 @@ export function InspectionLog({
   /** Whether the reader is the member that all of it is about. */
   mine: boolean;
   timeZone: string;
+  /** Marked names of those who have left, by id. */
+  former?: Map<string, string>;
 }) {
   const time = new Intl.DateTimeFormat("de-DE", {
     dateStyle: "medium",
     timeStyle: "short",
     timeZone,
   });
+  const marked = <T extends { id: string; name: string }>(person: T): T => ({
+    ...person,
+    name: former?.get(person.id) ?? person.name,
+  });
+  // The entry of the departure itself needs no mark.
+  const shown = items.map((entry) => ({
+    ...entry,
+    member:
+      entry.member && entry.kind !== "departed"
+        ? marked(entry.member)
+        : entry.member,
+    inspection: entry.inspection && {
+      ...entry.inspection,
+      member: marked(entry.inspection.member),
+    },
+  }));
   return (
     <>
       {items.length === 0 ? (
         <p className="text-muted text-sm">Noch keine Einträge.</p>
       ) : (
         <ol aria-label="Protokoll" className={`${flatList} text-sm`}>
-          {items.map((entry) => (
+          {shown.map((entry) => (
             <li key={entry.id} className="flex items-start gap-2.5 py-3">
               {entry.account ? (
                 <Avatar name={entry.account.name} id={entry.account.id} />

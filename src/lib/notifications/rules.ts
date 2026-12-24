@@ -23,9 +23,14 @@ export type NotificationEvent = (typeof NOTIFICATION_EVENTS)[number];
 
 /**
  * What a notification tells of too, but nobody chooses: somebody looks into a personal area or asks to,
- * and the rules for it get looser. Only for a person, never for a token.
+ * the rules for it get looser, and the area of a former member will be deleted. Only for a person, never
+ * for a token.
  */
-export const INSPECTION_EVENTS = ["inspection", "inspection_rule"] as const;
+export const INSPECTION_EVENTS = [
+  "inspection",
+  "inspection_rule",
+  "area_deletion",
+] as const;
 export type ToldEvent = NotificationEvent | (typeof INSPECTION_EVENTS)[number];
 
 /** Where an account wants to hear of an event. The defaults are in app.notification_default. */

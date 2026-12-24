@@ -31,7 +31,7 @@ export function ConfirmSheet({
         </>
       }
     >
-      <p className="text-sm wrap-anywhere">{children}</p>
+      <div className="text-sm wrap-anywhere">{children}</div>
     </Sheet>
   );
 }

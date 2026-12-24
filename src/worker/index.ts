@@ -26,6 +26,7 @@ import {
   type JobTypes,
 } from "@/lib/jobs";
 import { errorFields, log } from "@/lib/log";
+import { tendDepartures } from "@/lib/personal/worker";
 import { PLACE_PURGE_JOB } from "@/lib/places/purge";
 import {
   indexWaitingEntries,
@@ -290,6 +291,7 @@ async function main(): Promise<void> {
     watchDates("dates of rules", raiseDueAutomations),
     carryOut("carrying out rules", carryOutNextRun),
     watchDates("care for inspections", tendInspections),
+    watchDates("notices of areas to be deleted", tendDepartures),
     carryOut("log of inspections", logInspectionEvents),
     runJobs({ only: PAGE_IMPORT_JOB }, 1),
     runJobs({ only: BASE_IMPORT_JOB }, 1),
