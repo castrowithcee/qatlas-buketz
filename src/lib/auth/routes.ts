@@ -56,6 +56,9 @@ export function workspaceFieldsPath(workspaceId: string): string {
 export function workspaceSettingsPath(workspaceId: string): string {
   return `/workspaces/${workspaceId}/einstellungen`;
 }
+export function workspaceExportPath(workspaceId: string): string {
+  return `${workspaceSettingsPath(workspaceId)}/export`;
+}
 export function projectPath(workspaceId: string, projectId: string): string {
   return `/workspaces/${workspaceId}/projekte/${projectId}`;
 }

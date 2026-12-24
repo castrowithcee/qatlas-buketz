@@ -24,6 +24,7 @@ import { normalizeTaskDate, PRIORITIES } from "@/lib/tasks/rules";
 import { versionField, type Endpoint } from "../contract";
 import { listQuery } from "../query";
 import { teamspaceParamsSchema } from "./projektwissen";
+import { workspaceExportEndpoints } from "./workspace-export";
 import { projectParamsSchema } from "./zugriff";
 
 const counted = (
@@ -616,6 +617,7 @@ export const uebernahmeEndpoints: Endpoint[] = [
     limit: "exports",
     responses: { 200: "binary" },
   },
+  ...workspaceExportEndpoints,
   {
     method: "GET",
     path: "/api/v1/teamspaces/{teamspaceId}/export/pages",

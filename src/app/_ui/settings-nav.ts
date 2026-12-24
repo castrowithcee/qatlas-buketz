@@ -8,6 +8,7 @@ import {
   API_TOKENS_PATH,
   TOTP_SETUP_PATH,
   workspaceCatalogsPath,
+  workspaceExportPath,
   workspaceFieldsPath,
   workspaceGroupsPath,
   workspaceMembersPath,
@@ -29,7 +30,7 @@ export type SettingsFrame = {
   entries: SettingsEntry[];
 };
 
-/** Areas of a workspace that the account may manage; none for a member without such a right. */
+/** Areas of a workspace that the account may manage, and last the export that every member has. */
 export function workspaceSettings({
   id,
   canManageMembers,
@@ -68,6 +69,7 @@ export function workspaceSettings({
           entry("Synonyme", workspaceCatalogsPath(id, "synonyme"), "knowledge"),
         ]
       : []),
+    entry("Export", workspaceExportPath(id), "download"),
   ];
 }
 

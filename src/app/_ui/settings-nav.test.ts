@@ -40,6 +40,7 @@ describe("settingsFrame", () => {
       "Etiketten",
       "Seitentypen",
       "Synonyme",
+      "Export",
     ]);
   });
 
@@ -48,11 +49,15 @@ describe("settingsFrame", () => {
     expect(titles("/workspaces/w/gruppen/g", list)).toEqual([
       "Mitglieder",
       "Gruppen",
+      "Export",
     ]);
   });
 
-  it("leaves a member without such a right the own account", () => {
+  it("leaves a member without such a right the export and the own account", () => {
     const list = [workspace({ canCreate: true })];
+    expect(titles("/workspaces/w/einstellungen/export", list)).toEqual([
+      "Export",
+    ]);
     expect(titles("/workspaces/w/kataloge", list)).toBeNull();
     expect(titles("/konto", list)).toEqual([
       "Profil",
@@ -81,6 +86,17 @@ describe("settingsFrame", () => {
     ]) {
       expect(titles(path, list)).toBeNull();
     }
+  });
+
+  it("marks the export, not the general settings around its address", () => {
+    const { entries } = settingsFrame(
+      "/workspaces/w/einstellungen/export",
+      [workspace({ canManageSettings: true })],
+      { admin: false },
+    )!;
+    expect(
+      currentSetting(entries, "/workspaces/w/einstellungen/export")?.title,
+    ).toBe("Export");
   });
 
   it("marks the area around the address", () => {
