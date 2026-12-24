@@ -16,8 +16,9 @@ import { Notice } from "../form";
 import { Menu, type MenuItem } from "../menu";
 import type { ShownFiles } from "../moving-files";
 import { MovingFiles } from "../moving-files-note";
-import { NewReaders } from "../new-readers";
+import { LosingReaders, NewReaders } from "../new-readers";
 import { reloadPlace } from "../page-tree-store";
+import { placeLabel } from "../place-names";
 import { Sheet } from "../sheet";
 import { TRASH_KINDS } from "./address";
 import type { ShownHit } from "./hit";
@@ -42,6 +43,8 @@ export type RestorePreview = {
   below: number;
   newReaders: Parameters<typeof NewReaders>[0]["readers"];
   releasesAssignee: boolean;
+  /** Only of pages. */
+  losingReaders?: Parameters<typeof LosingReaders>[0]["readers"];
   /** Only of pages that go to another place. */
   files?: ShownFiles;
   /** Whether somebody who saw it before does not see the target. Only of files. */
@@ -76,7 +79,11 @@ const NO_ANSWER: RestoreRefusal = {
 
 const LINK =
   "min-h-target text-accent inline-flex items-center font-[550] underline";
-const GROUPS = { project: "Projekte", teamspace: "Teamspaces" };
+const GROUPS = {
+  project: "Projekte",
+  teamspace: "Teamspaces",
+  personal: "Persönliche Bereiche",
+};
 
 const restorationOf = (hit: ShownHit): Restoration => ({
   kind: hit.kind,
@@ -124,10 +131,11 @@ function TargetMenu({
               group: GROUPS[kind],
               label: former.has(id) ? (
                 <>
-                  {name} <span className="text-muted">(bisher)</span>
+                  {placeLabel(kind, name)}{" "}
+                  <span className="text-muted">(bisher)</span>
                 </>
               ) : (
-                name
+                placeLabel(kind, name)
               ),
             }));
   const name = `An anderem Ort wiederherstellen: ${hit.title}`;
@@ -239,6 +247,9 @@ function RestoreSheet({
                 : `, mit ${shown.below} ${words[shown.below === 1 ? 0 : 1]}.`}
             </p>
             <NewReaders readers={shown.newReaders} />
+            {shown.losingReaders && (
+              <LosingReaders readers={shown.losingReaders} />
+            )}
             {shown.losesAccess && (
               <p>
                 Wer den bisherigen Ort sieht, aber den neuen nicht, sieht sie

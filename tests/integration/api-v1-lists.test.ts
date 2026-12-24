@@ -2,8 +2,8 @@ import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import { decode } from "@toon-format/toon";
 import Ajv2020 from "ajv/dist/2020";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { encodeCursor } from "@/lib/api/query";
 import { createApiTokenValue } from "@/lib/tokens/token";
+import { changeCursorAt } from "./change-cursor";
 import { baseUrl, compose, psql, psqlSession } from "./stack";
 
 // The list pattern, GET /api/v1/workspaces, the OpenAPI description, the limit and the token page
@@ -263,6 +263,7 @@ describe("TOON", () => {
     const own = randomUUID(); // a text of the first project, converted in the preview
     const task = randomUUID();
     const teamspace = randomUUID();
+    const personal = randomUUID();
     const base = randomUUID();
     const table = randomUUID();
     const column = randomUUID(); // a select of the base table
@@ -314,6 +315,7 @@ INSERT INTO app.field_value (workspace_id, task_id, definition_id, type, text_va
 INSERT INTO app.teamspace (id, workspace_id, name) VALUES ('${teamspace}', '${data[0]!.id}', 'W, ${run}');
 INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id)
   SELECT '${teamspace}', '${data[0]!.id}', 'teamspace', '${ids.u}', id FROM app.role WHERE workspace_id IS NULL AND key = 'project_manager';
+INSERT INTO app.personal (id, workspace_id, owner_id) VALUES ('${personal}', '${data[0]!.id}', '${ids.u}');
 INSERT INTO app.base (id, workspace_id, name) VALUES ('${base}', '${data[0]!.id}', 'B, ${run}');
 INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id)
   SELECT '${base}', '${data[0]!.id}', 'base', '${ids.u}', id FROM app.role WHERE workspace_id IS NULL AND key = 'project_manager';
@@ -337,7 +339,9 @@ INSERT INTO app.base_entry_link (field_id, base_id, entry_id, target_task_id, ta
 BEGIN;
 WITH added AS (
   INSERT INTO app.page (workspace_id, place_id, position, title, type_id)
-    SELECT workspace_id, '${teamspace}', 1, 'D', id FROM app.page_type WHERE workspace_id = '${data[0]!.id}' LIMIT 1
+    SELECT t.workspace_id, p.place, 1, 'D', t.id
+      FROM (SELECT * FROM app.page_type WHERE workspace_id = '${data[0]!.id}' LIMIT 1) t,
+           (VALUES ('${teamspace}'::uuid), ('${personal}'::uuid)) p (place)
   RETURNING id, workspace_id, title, type_id)
 INSERT INTO app.page_version (page_id, workspace_id, number, title, type_id, content)
   SELECT id, workspace_id, 1, title, type_id, '' FROM added;
@@ -345,12 +349,17 @@ WITH added AS (
   INSERT INTO app.file (workspace_id, teamspace_id, name) VALUES ('${data[0]!.id}', '${teamspace}', 'B.txt') RETURNING id, workspace_id, name)
 INSERT INTO app.file_version (file_id, workspace_id, number, name, content_type, size, sha256, storage_key)
   SELECT id, workspace_id, 1, name, 'application/octet-stream', 0, repeat('0', 64), '11/11/' || repeat('1', 32) FROM added;
+WITH added AS (
+  INSERT INTO app.file (workspace_id, personal_id, name) VALUES ('${data[0]!.id}', '${personal}', 'C.txt') RETURNING id, workspace_id, name)
+INSERT INTO app.file_version (file_id, workspace_id, number, name, content_type, size, sha256, storage_key)
+  SELECT id, workspace_id, 1, name, 'application/octet-stream', 0, repeat('0', 64), '55/55/' || repeat('5', 32) FROM added;
 COMMIT;
 BEGIN;
 WITH added AS (
-  INSERT INTO app.file (workspace_id, project_id, teamspace_id, name, deleted_at) VALUES
-    ('${data[0]!.id}', '${projects[0]}', NULL, '2.txt', now()),
-    ('${data[0]!.id}', NULL, '${teamspace}', '3.txt', now()) RETURNING id, workspace_id, name)
+  INSERT INTO app.file (workspace_id, project_id, teamspace_id, personal_id, name, deleted_at) VALUES
+    ('${data[0]!.id}', '${projects[0]}', NULL, NULL, '2.txt', now()),
+    ('${data[0]!.id}', NULL, '${teamspace}', NULL, '3.txt', now()),
+    ('${data[0]!.id}', NULL, NULL, '${personal}', '4.txt', now()) RETURNING id, workspace_id, name)
 INSERT INTO app.file_version (file_id, workspace_id, number, name, content_type, size, sha256, storage_key)
   SELECT id, workspace_id, 1, name, 'application/octet-stream', 0, repeat('0', 64),
          repeat(left(name, 1), 2) || '/' || repeat(left(name, 1), 2) || '/' || repeat(left(name, 1), 32) FROM added;
@@ -359,7 +368,7 @@ BEGIN;
 WITH added AS (
   INSERT INTO app.page (workspace_id, place_id, position, title, type_id, deleted_at)
     SELECT workspace_id, p.place, 2, 'G', id, now()
-      FROM app.page_type, (VALUES ('${projects[0]}'::uuid), ('${teamspace}'::uuid)) p (place)
+      FROM app.page_type, (VALUES ('${projects[0]}'::uuid), ('${teamspace}'::uuid), ('${personal}'::uuid)) p (place)
      WHERE workspace_id = '${data[0]!.id}'
   RETURNING id, workspace_id, title, type_id)
 INSERT INTO app.page_version (page_id, workspace_id, number, title, type_id, content)
@@ -432,6 +441,7 @@ INSERT INTO app.page_file_usage (page_id, workspace_id, block_id, file_id) VALUE
           .replace("{projectId}", projects[0]!)
           .replace("{fileId}", usedFile)
           .replace("{teamspaceId}", teamspace)
+          .replace("{personalId}", personal)
           .replace("{baseId}", base)
           .replace("{tableId}", table)
           .replace(
@@ -457,7 +467,7 @@ INSERT INTO app.page_file_usage (page_id, workspace_id, block_id, file_id) VALUE
                 : taskImport,
           ),
       );
-    const start = encodeCursor({ workspaceId: data[0]!.id, seq: 0 });
+    const start = changeCursorAt(data[0]!.id, 0);
     expect(lists).toContain("/api/v1/workspaces");
     expect(lists).toContain(`/api/v1/workspaces/${data[0]!.id}/tasks`);
     for (const path of lists) {
@@ -493,7 +503,12 @@ INSERT INTO app.page_file_usage (page_id, workspace_id, block_id, file_id) VALUE
         expect(byFormat.status, path).toBe(200);
         expect(byFormat.headers.get("content-type")).toContain("text/toon");
         expect(byFormat.headers.get("cache-control")).toBe("no-store");
-        expect(decode(await byFormat.text())).toEqual(json);
+        // The cursor of the changes is another one each time.
+        expect(decode(await byFormat.text())).toEqual(
+          path.endsWith("/changes")
+            ? { ...json, nextCursor: expect.any(String) }
+            : json,
+        );
       }
     }
     // Values by field are nested, and a summary has no page.

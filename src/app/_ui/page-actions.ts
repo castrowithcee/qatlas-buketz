@@ -53,7 +53,9 @@ const field = (form: FormData, name: string) => String(form.get(name) ?? "");
 const placeOf = (form: FormData): PagePlace =>
   form.has("projectId")
     ? { kind: "project", id: field(form, "projectId") }
-    : { kind: "teamspace", id: field(form, "teamspaceId") };
+    : form.has("personalId")
+      ? { kind: "personal", id: field(form, "personalId") }
+      : { kind: "teamspace", id: field(form, "teamspaceId") };
 
 const REFUSED = {
   not_found: "Diesen Ort gibt es nicht mehr, oder du siehst ihn nicht.",
@@ -139,6 +141,10 @@ export type PageAnswer = { message: string } & (
       seen: string;
       pages: number;
       newReaders: Extract<PageMovePreview, { status: "ok" }>["newReaders"];
+      losingReaders: Extract<
+        PageMovePreview,
+        { status: "ok" }
+      >["losingReaders"];
       files: ShownFiles;
     }
 );
@@ -314,16 +320,18 @@ async function relocate(asked: Asked): Promise<PageAnswer> {
   if (!target) return refused(PLACE_GONE);
   const preview = await previewPageMove(actor, page.id, target);
   if (preview.status !== "ok") return placeRefusal(preview.status);
-  const { pages, newReaders, losesAccess } = preview;
+  const { pages, newReaders, losingReaders, losesAccess } = preview;
   const files = shownFiles(preview.files);
   const readers = newReaders.map(({ id }) => id).sort();
+  const losers = losingReaders.map(({ id }) => id).sort();
   const shown = {
     status: "preview" as const,
     message: "",
     version: page.version,
-    seen: JSON.stringify([target.id, pages, readers, seenFiles(files)]),
+    seen: JSON.stringify([target.id, pages, readers, losers, seenFiles(files)]),
     pages,
     newReaders,
+    losingReaders,
     files,
   };
   const intent = field(form, "intent");

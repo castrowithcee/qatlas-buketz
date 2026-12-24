@@ -228,6 +228,7 @@ describe("pages and versions", () => {
       expect(page).toEqual({
         id: page.id,
         ...place,
+        personalId: null,
         parentId: null,
         title: "Ein Plan",
         type: type.plan,

@@ -15,17 +15,20 @@ export type ChangedEnd = { kind: LinkKind; id: string };
 
 /**
  * Records that the links of these objects changed, for those who follow them, without a new version.
- * Each entry names its own object only. Call it last, like recordChange.
+ * Each entry names its own object only. sourcePage: the page whose links changed, if it is one: when
+ * it lies in a personal area, the ends outside of it are told nothing. Call it last, like recordChange.
  */
 export async function recordLinkChanges(
   client: Client,
   ends: ChangedEnd[],
+  sourcePage: string | null = null,
 ): Promise<void> {
   if (ends.length === 0) return;
   await runAtEnd(client, async () => {
-    await client.query("SELECT app.record_link_changes($1, $2)", [
+    await client.query("SELECT app.record_link_changes($1, $2, $3)", [
       ends.map(({ kind }) => kind),
       ends.map(({ id }) => id),
+      sourcePage,
     ]);
   });
 }

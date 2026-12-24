@@ -1,10 +1,10 @@
 import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
-import type { PlaceKind } from "@/lib/permissions";
+import type { TeamPlaceKind } from "@/lib/permissions";
 import { UUID } from "./shared";
 
 export type GroupPlace = {
-  kind: PlaceKind;
+  kind: TeamPlaceKind;
   id: string;
   name: string;
   roleName: string;

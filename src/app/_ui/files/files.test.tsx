@@ -44,6 +44,7 @@ const entry = (more: Partial<FileEntry>): FileEntry => ({
   name: "Plan.pdf",
   projectId: "p",
   teamspaceId: null,
+  personalId: null,
   placeName: "Relaunch",
   folderId: null,
   version: 2,

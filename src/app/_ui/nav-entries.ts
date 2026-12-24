@@ -7,6 +7,7 @@ import {
   SEARCH_PATH,
   TRASH_PATH,
   workspaceBasesPath,
+  workspacePersonalPath,
   workspaceProjectsPath,
   workspaceTeamspacesPath,
 } from "@/lib/auth/routes";
@@ -43,6 +44,8 @@ export type NavWorkspace = {
   /** Those in use, as far as the account may see them. */
   teamspaces: NavPlace[];
   canCreateBase: boolean;
+  /** Whether the account may have a personal area there or is invited to one. */
+  hasPersonal?: boolean;
   /** Those in use, as far as the account may see them. */
   bases: (NavPlace & { tables: NavTable[] })[];
 };
@@ -69,6 +72,8 @@ export type NavEntry = {
   count?: keyof NavCounts;
   /** Without a workspace there is nothing to show. */
   needsWorkspace?: boolean;
+  /** Only in a workspace where there is a personal area for the account. */
+  needsPersonal?: boolean;
   /** From the sidebar it opens the quick search, which also has a key. */
   quickSearch?: true;
   /** What the sidebar lists below the entry. */
@@ -82,6 +87,7 @@ const TASK_PAGES = /^\/workspaces\/[^/]+\/aufgaben(\/|$)/;
 const PROJECT_PAGES = /^\/workspaces\/[^/]+\/projekte(\/|$)/;
 const KNOWLEDGE_PAGES = /^\/workspaces\/[^/]+\/wissen(\/|$)/;
 const FILE_PAGES = /^\/workspaces\/[^/]+\/dateien(\/|$)/;
+const PERSONAL_PAGES = /^\/workspaces\/[^/]+\/persoenlich(\/|$)/;
 const BASE_PAGES = /^\/workspaces\/[^/]+\/bases(\/|$)/;
 
 /** In the order of the sidebar. */
@@ -151,6 +157,15 @@ const NAV_ENTRIES: readonly NavEntry[] = [
     needsWorkspace: true,
   },
   {
+    title: "Persönlicher Bereich",
+    icon: "lock",
+    href: (id) => (id ? workspacePersonalPath(id) : HOME_PATH),
+    owns: (pathname) => PERSONAL_PAGES.test(pathname),
+    section: "rest",
+    needsWorkspace: true,
+    needsPersonal: true,
+  },
+  {
     title: "Papierkorb",
     icon: "trash",
     href: () => TRASH_PATH,
@@ -159,8 +174,12 @@ const NAV_ENTRIES: readonly NavEntry[] = [
   },
 ];
 
-export const navEntries = (workspaceId: string | null) =>
-  NAV_ENTRIES.filter((entry) => workspaceId || !entry.needsWorkspace);
+export const navEntries = (workspaceId: string | null, hasPersonal = false) =>
+  NAV_ENTRIES.filter(
+    (entry) =>
+      (workspaceId || !entry.needsWorkspace) &&
+      (hasPersonal || !entry.needsPersonal),
+  );
 
 /** "page" on the address itself, "true" below it. */
 export function currentPlace(pathname: string, href: string) {

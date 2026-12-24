@@ -4,10 +4,9 @@ import { withActingAccount } from "@/lib/db";
 import type { ContentPlaceKind } from "@/lib/permissions";
 import {
   checkTarget,
+  compareReaders,
   lockPlaces,
-  nameNewReaders,
-  selectNewReaders,
-  type NewPlaceReader,
+  type PlaceReader,
 } from "@/lib/places/target";
 import { recordChanges } from "@/lib/sync";
 import { lockFolderTree, selectFoldersAbove } from "./folders";
@@ -392,7 +391,7 @@ export type FileMovePreview =
       files: number;
       folders: number;
       /** Who sees the target but not every place they are in now. */
-      newReaders: NewPlaceReader[];
+      newReaders: PlaceReader[];
       /** Whether somebody who sees one of them now would not see it there. */
       losesAccess: boolean;
       /** They keep using the files, whoever may see those. */
@@ -417,42 +416,34 @@ export async function previewFileMove(
   const request = checkRequest(input);
   if ("status" in request) return request;
   const { target } = request;
-  const found = await withActingAccount(actor, async (client) => {
+  return withActingAccount(actor, async (client) => {
     const plan = await selectPlan(client, request);
     if (plan.status !== "ok") return plan;
     return {
       status: "ok" as const,
       files: plan.files.length,
       folders: plan.folders.length,
-      ...(await compareReaders(client, plan.items, target.id)),
+      ...(await compareItemReaders(client, plan.items, target.id)),
       usages: await selectUsages(client, plan.files),
     };
   });
-  if (found.status !== "ok") return found;
-  const { readers, ...preview } = found;
-  const newReaders = await nameNewReaders(actor, target, readers);
-  return newReaders
-    ? { ...preview, newReaders }
-    : { status: "place_not_found" };
 }
 
 /** Who sees the target, but not every place that the items leave for it, and the other way round. */
-export async function compareReaders(
+export async function compareItemReaders(
   client: PoolClient,
   items: { placeId: string }[],
   targetId: string,
-): Promise<{ readers: string[]; losesAccess: boolean }> {
-  const readers = new Set<string>();
+): Promise<{ newReaders: PlaceReader[]; losesAccess: boolean }> {
+  const readers = new Map<string, PlaceReader>();
   let losesAccess = false;
   for (const placeId of byPlace(items).keys()) {
     if (placeId === targetId) continue;
-    for (const id of await selectNewReaders(client, targetId, placeId)) {
-      readers.add(id);
-    }
-    const losing = await selectNewReaders(client, placeId, targetId);
-    losesAccess ||= losing.length > 0;
+    const change = await compareReaders(client, placeId, targetId);
+    for (const reader of change.newReaders) readers.set(reader.id, reader);
+    losesAccess ||= change.losingReaders.length > 0;
   }
-  return { readers: [...readers], losesAccess };
+  return { newReaders: [...readers.values()], losesAccess };
 }
 
 export async function selectUsages(

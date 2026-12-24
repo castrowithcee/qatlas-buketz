@@ -79,6 +79,7 @@ describe("parseOwnAddress", () => {
       null,
       { kind: "project" as const, id: p },
       { kind: "teamspace" as const, id: p },
+      { kind: "personal" as const, id: p },
     ]) {
       expect(own(filePath(w, place, id))).toEqual({ kind: "file", id });
       expect(own(fileFolderPath(w, place, id))).toBeNull();
