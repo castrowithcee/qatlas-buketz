@@ -98,7 +98,9 @@ describe("changing the type of a field", () => {
         "In Einfachauswahl umgewandelt.",
       ),
     );
-    expect(document.activeElement).toBe(screen.getByRole("status"));
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole("status")),
+    );
     expect(actions.convertFieldAction).toHaveBeenCalledWith({
       place,
       fieldId: "f",
