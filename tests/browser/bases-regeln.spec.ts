@@ -4,11 +4,12 @@ import { baseUrl, psqlSession } from "../integration/stack";
 import {
   choosePlace,
   expect,
+  goTo,
   hydrated,
+  type Member,
   reload,
   sql,
   test,
-  type Member,
 } from "./fixtures";
 
 /** A base the account manages, with the wines of the design: a name and the stock. */
@@ -128,7 +129,7 @@ test("reorders with a button, once for a double click", async ({
     "Knopf „Nachbestellen“ gedrückt",
   );
 
-  await page.goto(wines.table);
+  await goTo(page, wines.table);
   await page.getByRole("button", { name: /^Riesling/ }).click();
   const press = page
     .getByRole("dialog")

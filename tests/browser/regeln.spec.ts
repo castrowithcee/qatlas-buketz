@@ -3,11 +3,12 @@ import type { Page } from "@playwright/test";
 import {
   choosePlace,
   expect,
+  goTo,
   hydrated,
+  type Member,
   reload,
   sql,
   test,
-  type Member,
 } from "./fixtures";
 
 function makeManager({ project, userId }: Member) {
@@ -101,7 +102,7 @@ test("creates the examples, one of which takes effect", async ({
   );
 
   // The first one is carried out by the worker.
-  await page.goto(member.project.path);
+  await goTo(page, member.project.path);
   const actions = page.getByRole("button", { name: `Aktionen für ${title}` });
   await hydrated(actions);
   await actions.click();
@@ -111,7 +112,7 @@ test("creates the examples, one of which takes effect", async ({
     page.getByRole("main").getByTitle("Status: In Arbeit"),
   ).toBeVisible();
 
-  await page.goto(rulesPath(member));
+  await goTo(page, rulesPath(member));
   const menu = rows(page)
     .first()
     .getByRole("button", { name: /^Aktionen für Regel/ });
