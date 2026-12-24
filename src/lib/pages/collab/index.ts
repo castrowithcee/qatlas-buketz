@@ -36,6 +36,7 @@ import type { PrepareInput, PrepareResult } from "./prepare";
 import type { CountMentionsInput, CountMentionsResult } from "./mentions";
 import type { HideTargetsInput } from "./hide-targets";
 import type { MergeInput, MergeResult } from "./merge";
+import type { Publication } from "./publish-page";
 import type { CompareInput } from "./compare";
 import type { RelinkInput, RelinkResult } from "./relink";
 import type { RestoreInput, RestoreResult } from "./restore";
@@ -103,6 +104,22 @@ export const openPage = (source: OpenInput): Promise<OpenResult> =>
 
 export const renderPage = (input: RenderInput): Promise<RenderResult> =>
   conversions.run("renderPage", input);
+
+/**
+ * Of its own, because everybody with a link asks for it: however many do, nobody who works waits for
+ * them.
+ */
+const publications = new ProcessPool(FILE, {
+  processes: 1,
+  queue: 50,
+  timeoutMs: 10_000,
+  heapMb: 1_024,
+});
+
+/** The same for a page that is public. */
+export const renderPublicPage = (
+  input: RenderInput & { publishedFor: Publication },
+): Promise<RenderResult> => publications.run("renderPage", input);
 
 /** What `openPage` gave, without the ids of the objects that the reader does not see. */
 export const hideTargets = (

@@ -42,7 +42,7 @@ const only = (attrs: Node, known: object | undefined) =>
   );
 
 /**
- * The page without the IDs of the objects that are not in `visible`, with "Keine Berechtigung" in
+ * The page without the IDs of the objects that are not in `visible`, with the note in
  * the place of every link into this instance, its words included, and of unknown nodes and
  * attributes only the type and the ID of the block.
  */
@@ -50,6 +50,7 @@ export function closePage(
   page: Page,
   visible: Target[],
   instance: string,
+  note = NO_TITLE,
 ): Page {
   const inside = (attrs: unknown) =>
     leadsInside(isObject(attrs) ? attrs.href : undefined, instance);
@@ -69,7 +70,7 @@ export function closePage(
       // One link can run through several texts.
       return index > 0 && linkOf(content[index - 1]) === link
         ? []
-        : [{ type: "text", text: NO_TITLE }];
+        : [{ type: "text", text: note }];
     });
   }
 
@@ -81,7 +82,7 @@ export function closePage(
       return { type, ...(own.id !== undefined && { attrs: { id: own.id } }) };
     }
     if (type === "weblink" && inside(own)) {
-      return { type: "text", text: NO_TITLE };
+      return { type: "text", text: note };
     }
     if (
       type === "bookmark" &&
@@ -91,7 +92,7 @@ export function closePage(
       return {
         type: "paragraph",
         attrs: { id: own.id },
-        content: [{ type: "text", text: NO_TITLE }],
+        content: [{ type: "text", text: note }],
       };
     }
     return {
