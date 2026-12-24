@@ -8,6 +8,7 @@ import { Select } from "./choice";
 import { Field } from "./form";
 import { FormSheet } from "./form-sheet";
 import { Icon } from "./icons";
+import { MovingFiles } from "./moving-files-note";
 import type { PageAnswer } from "./page-actions";
 import type { SheetProps } from "./page-commands";
 import { LevelRest, useLevel } from "./page-level";
@@ -326,6 +327,7 @@ export function PlaceSheet(props: SheetProps) {
   >(null);
   // An answer may come after another place was chosen.
   const preview = shown?.of === targetId ? shown : null;
+  const [copyLeft, setCopyLeft] = useState(false);
   const [error, setError] = useState<string>();
   const places = asked?.status === "places" ? asked.places : null;
   const target = places?.find(({ id }) => id === targetId);
@@ -346,7 +348,11 @@ export function PlaceSheet(props: SheetProps) {
         const answer = await send(
           preview ? "relocate" : "preview",
           { id: page.id, version: preview?.version ?? page.version },
-          { targetId, ...(preview && { seen: preview.seen }) },
+          {
+            targetId,
+            ...(preview && { seen: preview.seen }),
+            ...(preview && copyLeft && canCopy(preview) && { copyLeft: "on" }),
+          },
         );
         if (answer.status === "done") {
           return onDone(answer, { place: target!, parents: [] });
@@ -378,26 +384,41 @@ export function PlaceSheet(props: SheetProps) {
           value={targetId}
           onChange={(event) => {
             setTargetId(event.target.value);
+            setCopyLeft(false);
             setError(undefined);
           }}
         />
       )}
       <div aria-live="polite">
         {preview && target && (
-          <MovePreview preview={preview} name={target.name} />
+          <MovePreview
+            preview={preview}
+            name={target.name}
+            copyLeft={copyLeft}
+            onCopyLeft={setCopyLeft}
+          />
         )}
       </div>
     </FormSheet>
   );
 }
 
+type Preview = Extract<PageAnswer, { status: "preview" }>;
+
+/** Whether the choice is still offered after the preview has changed. */
+const canCopy = ({ files }: Preview) =>
+  files.copyable > 0 && !files.isTooMuchToCopy;
+
 function MovePreview({
-  preview: { pages, newReaders },
+  preview: { pages, newReaders, files },
   name,
+  ...choice
 }: {
-  preview: Extract<PageAnswer, { status: "preview" }>;
+  preview: Preview;
   /** Of the target. */
   name: string;
+  copyLeft: boolean;
+  onCopyLeft: (copyLeft: boolean) => void;
 }) {
   return (
     <section
@@ -428,6 +449,7 @@ function MovePreview({
         </>
       )}
       <p>Wer nur den bisherigen Ort sieht, sieht sie danach nicht mehr.</p>
+      <MovingFiles files={files} {...choice} />
     </section>
   );
 }
@@ -436,6 +458,7 @@ function MovePreview({
 export function DropSheet({ page, drop, send, onDone, onClose }: SheetProps) {
   const { target, parents, fields } = drop!;
   const [preview, setPreview] = useState(drop!.preview);
+  const [copyLeft, setCopyLeft] = useState(false);
   const [error, setError] = useState<string>();
   return (
     <FormSheet
@@ -448,7 +471,12 @@ export function DropSheet({ page, drop, send, onDone, onClose }: SheetProps) {
         const answer = await send(
           "relocate",
           { id: page.id, version: preview.version },
-          { ...fields, targetId: target.id, seen: preview.seen },
+          {
+            ...fields,
+            targetId: target.id,
+            seen: preview.seen,
+            ...(copyLeft && canCopy(preview) && { copyLeft: "on" }),
+          },
         );
         if (answer.status === "done") {
           return onDone(answer, { place: target, parents });
@@ -458,7 +486,12 @@ export function DropSheet({ page, drop, send, onDone, onClose }: SheetProps) {
       }}
     >
       <div aria-live="polite">
-        <MovePreview preview={preview} name={target.name} />
+        <MovePreview
+          preview={preview}
+          name={target.name}
+          copyLeft={copyLeft}
+          onCopyLeft={setCopyLeft}
+        />
       </div>
     </FormSheet>
   );

@@ -562,6 +562,74 @@ INSERT INTO app.page_version (page_id, workspace_id, number, title, type_id, con
     expect(tree()).toBe(before);
   });
 
+  it("takes the files of a page along, and back only those it took", async () => {
+    const files = {
+      along: randomUUID(), // in the teamspace of the page, goes along
+      there: randomUUID(), // lies at the target already, and only this page shows it
+      used: randomUUID(), // lies there too, and another page shows it
+    };
+    const add = (id: string, place: string) => `
+INSERT INTO app.file (id, workspace_id, teamspace_id, name) VALUES ('${id}', '${ws.own}', '${place}', 'x');
+INSERT INTO app.file_version (file_id, workspace_id, number, name, content_type, size, sha256, storage_key)
+  VALUES ('${id}', '${ws.own}', 1, 'x', 'text/plain', 0, repeat('0', 64), 'aa/bb/aabb${randomBytes(14).toString("hex")}');`;
+    const contentOf = (page: string, ...shown: string[]) =>
+      `UPDATE app.page_version SET content = '${shown.map((id) => `::file[x]{file="${id}"}`).join("\n\n")}' WHERE page_id = '${page}' AND number = 1;`;
+    const out = psqlSession(
+      "postgres",
+      `BEGIN;${add(files.along, room)}${add(files.there, teamspace)}${add(files.used, teamspace)}
+${contentOf(c, ...Object.values(files))}${contentOf(pages.below, files.used)}
+COMMIT;`,
+    );
+    expect(out).not.toContain("ERROR");
+    const places = () =>
+      Object.values(files).map((id) =>
+        psql(
+          "postgres",
+          `SELECT teamspace_id FROM app.file WHERE id = '${id}'`,
+        ),
+      );
+    const before = places();
+    const moved = await ask("drop", c, { targetId: teamspace, parentId: "" });
+    expect(moved).toContain(DONE);
+    expect(moved).toContain(`"files":["${files.along}"]`);
+    expect(places()).toEqual([teamspace, teamspace, teamspace]);
+
+    const back = (names: string[]) =>
+      ask("back", c, {
+        teamspaceId: teamspace,
+        movedTo: "",
+        targetId: room,
+        parentId: a,
+        after: a1,
+        files: names.join(","),
+      });
+    expect(await back([files.along])).toContain(DONE);
+    expect(places()).toEqual(before);
+
+    // What the client names is checked like any other move.
+    expect(
+      await ask("drop", c, { targetId: teamspace, parentId: "" }),
+    ).toContain(DONE);
+    expect(await back(["x", files.along, files.used, randomUUID()])).toContain(
+      DONE,
+    );
+    expect(places()).toEqual(before);
+
+    // One that stays behind has to be confirmed, also when the same people see the page there.
+    psql(
+      "postgres",
+      `${contentOf(c, files.along)} ${contentOf(a, files.along)}`,
+    );
+    const asked = await ask("drop", c, { targetId: teamspace, parentId: "" });
+    expect(asked).toContain('"status":"preview"');
+    expect(asked).toContain(`"left":[{"id":"${files.along}"`);
+    expect(places()).toEqual(before);
+    psql(
+      "postgres",
+      `${contentOf(c)} ${contentOf(a)} ${contentOf(pages.below)}`,
+    );
+  });
+
   it("moves to another place after the shown preview was confirmed", async () => {
     const places = await ask("places", a);
     const offered = JSON.parse(places.match(/"places":(\[.*?\])/)![1]!) as {

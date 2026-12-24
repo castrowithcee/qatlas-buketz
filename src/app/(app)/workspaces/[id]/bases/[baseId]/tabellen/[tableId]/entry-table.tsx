@@ -35,7 +35,7 @@ export function EntryTable({
   /** As it was opened, for a new one that is not among the entries. */
   const [opened, setOpened] = useState<BaseEntry | null>(null);
   const region = useRef<HTMLDivElement>(null);
-  const keys = useCellKeys(region);
+  const keys = useCellKeys(region, { singleStop: true });
   // At once, because phones open the keyboard only while the tap is handled.
   const add = () => flushSync(() => setAdding(true));
   useOfferMainAction(canEdit ? "Eintrag" : null, add);

@@ -1,6 +1,10 @@
 import { errors } from "@/lib/api/errors";
 import {
+  COPY_MAX_BYTES,
+  COPY_MAX_FILES,
+  COPY_MAX_PAGES,
   PAGE_MOVE_MAX_PAGES,
+  type CopyRefusal,
   type PageRefusal,
   type PlaceMoveRefusal,
   type VersionRefusal,
@@ -26,7 +30,9 @@ export function throwPageRefusal(
   }
 }
 
-export function throwPlaceMoveRefusal(refusal: PlaceMoveRefusal): never {
+export function throwPlaceMoveRefusal(
+  refusal: PlaceMoveRefusal | CopyRefusal,
+): never {
   switch (refusal.status) {
     case "place_not_found":
       throw errors.notFound("There is no such place.");
@@ -37,6 +43,23 @@ export function throwPlaceMoveRefusal(refusal: PlaceMoveRefusal): never {
         `Nothing was changed. More than ${PAGE_MOVE_MAX_PAGES} pages would move at once.`,
         "pageId",
         "Move the subpages in several steps.",
+      );
+    case "too_much_to_copy":
+      throw errors.conflict(
+        `Nothing was changed. One call copies at most ${COPY_MAX_FILES} files with ${COPY_MAX_BYTES} bytes together, shown on ${COPY_MAX_PAGES} pages.`,
+        "copyLeft",
+        "Call without copyLeft, or move the subpages in several steps.",
+      );
+    case "pages_unchangeable":
+      throw errors.conflict(
+        "Nothing was changed. One of the pages cannot be changed to show copies, because it is too large or was written by a newer version of the app.",
+        "copyLeft",
+        "Call without copyLeft.",
+      );
+    case "copy_failed":
+      throw errors.unavailable(
+        undefined,
+        "Nothing was changed. The files could not be copied, because the storage did not take or give their contents.",
       );
     default:
       return throwPageRefusal(refusal);

@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, type ReactNode, type RefObject } from "react";
+import { useRef, type ReactNode } from "react";
 import { Button } from "./button";
 import { Notice } from "./form";
 import { Icon } from "./icons";
@@ -107,7 +107,7 @@ export function SaveBar({
    * For an input that opens in place and saves by itself: what opens it, and takes the focus back.
    * The mark stands beside it, and the bar only offers what to do with an input that is not saved.
    */
-  trigger?: RefObject<HTMLElement | null>;
+  trigger?: { current: Pick<HTMLElement, "focus"> | null };
   onDiscard?: () => void;
   current?: ReactNode;
   own?: ReactNode;

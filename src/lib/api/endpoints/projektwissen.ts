@@ -4,6 +4,9 @@ import { LOSS_KINDS } from "@/lib/pages/format/loss-kinds";
 import {
   BLOCK_DIFFERENCES,
   CONTENT_MAX_BYTES,
+  COPY_MAX_BYTES,
+  COPY_MAX_FILES,
+  COPY_MAX_PAGES,
   PAGE_MOVE_MAX_PAGES,
   PAGE_TITLE_MAX_LENGTH,
   VERSION_REASONS,
@@ -516,12 +519,45 @@ const oneTarget = ({
   teamspaceId?: string;
 }) => (projectId === undefined) !== (teamspaceId === undefined);
 const ONE_TARGET = "Send either 'projectId' or 'teamspaceId'.";
+const copyLeftField = z.boolean().optional().meta({
+  description:
+    "Copies the files that would stay for the target and lets the pages show the copies: as new files with their current released version. false without it.",
+});
 export const pagePlaceSchema = z
-  .strictObject({ version: versionField, ...targetShape })
+  .strictObject({
+    version: versionField,
+    copyLeft: copyLeftField,
+    ...targetShape,
+  })
   .refine(oneTarget, ONE_TARGET);
 export const pagePlacePreviewQuerySchema = z
   .strictObject(targetShape)
   .refine(oneTarget, ONE_TARGET);
+const pageFilesShape = {
+  taken: z.int().meta({
+    description: "How many move along, because nothing else uses them.",
+  }),
+  left: z.array(z.object({ id: z.uuid(), name: z.string() })).meta({
+    description:
+      "Those that stay, because another page, also one in the trash, a task or an import still uses them.",
+  }),
+  leftHidden: z.int().meta({
+    description: "How many more stay that the account does not see.",
+  }),
+};
+const PAGE_FILES =
+  "The files that the pages show and that lie in the place they leave. Empty when they stay there.";
+export const movedPageSchema = pageSchema.extend({
+  files: z
+    .object({
+      ...pageFilesShape,
+      copied: z.int().meta({
+        description:
+          "How many of those that stay were copied for the target, only with copyLeft.",
+      }),
+    })
+    .meta({ description: PAGE_FILES }),
+});
 export const pagePlacePreviewSchema = z.object({
   pages: z
     .int()
@@ -541,6 +577,18 @@ export const pagePlacePreviewSchema = z.object({
       description:
         "Members of the target who do not see the current place and would see the pages.",
     }),
+  files: z
+    .object({
+      ...pageFilesShape,
+      copyable: z.int().meta({
+        description:
+          "How many of those that stay copyLeft would copy. One without a released version is not copied.",
+      }),
+      isTooMuchToCopy: z.boolean().meta({
+        description: "Whether that is more than one call copies.",
+      }),
+    })
+    .meta({ description: PAGE_FILES }),
 });
 
 const trashedPageShape = {
@@ -589,7 +637,11 @@ export const pageDeletionPreviewSchema = z.object({
   restorableUntil: trashedPageShape.restorableUntil,
 });
 export const pageRestorationSchema = z
-  .strictObject({ version: versionField, ...targetShape })
+  .strictObject({
+    version: versionField,
+    copyLeft: copyLeftField,
+    ...targetShape,
+  })
   .refine(
     ({ projectId, teamspaceId }) => !(projectId && teamspaceId),
     ONE_TARGET,
@@ -767,7 +819,7 @@ function pageTrash(
     },
   };
 }
-const PLACE_MOVE = `Needs the permission to edit in both places. A target the account does not see, or one of another workspace, answers 404 like none at all. 409 for an archived target and for more than ${PAGE_MOVE_MAX_PAGES} pages at once.`;
+const PLACE_MOVE = `Needs the permission to edit in both places. A target the account does not see, or one of another workspace, answers 404 like none at all. 409 for an archived target and for more than ${PAGE_MOVE_MAX_PAGES} pages at once. Files that nothing else uses move along with all versions and keep their ids, all others stay, and whoever sees only the target does not see those. copyLeft copies them, up to ${COPY_MAX_FILES} files with ${COPY_MAX_BYTES} bytes together on ${COPY_MAX_PAGES} pages, otherwise 409. 503 when there is no time to read the pages, or when the storage fails, and then nothing has changed.`;
 
 /** The list and the creation, the same for each kind of place. */
 function placePages(
@@ -980,7 +1032,7 @@ export const projektwissenEndpoints: Endpoint[] = [
     params: pageParamsSchema,
     query: pagePlacePreviewQuerySchema,
     responses: { 200: pagePlacePreviewSchema },
-    errors: [409],
+    errors: [409, 503],
   },
   {
     method: "PUT",
@@ -989,7 +1041,8 @@ export const projektwissenEndpoints: Endpoint[] = [
     description: `Moves it with all subpages and versions to the end of the top pages of a project or teamspace of the same workspace, all or nothing. ${PLACE_MOVE} It adds no version. In its own place nothing changes. Returns the page without its content.`,
     params: pageParamsSchema,
     body: pagePlaceSchema,
-    responses: { 200: pageSchema },
+    responses: { 200: movedPageSchema },
+    errors: [503],
     versioned: true,
     batch: async () =>
       (await import("@/app/api/v1/pages/[pageId]/place/route")).PUT,
@@ -1019,7 +1072,8 @@ export const projektwissenEndpoints: Endpoint[] = [
     description: `Brings the page back with its content and versions, and with it the subpages that were deleted together with it. What had been deleted before stays in the trash. Without projectId and teamspaceId it returns where it was; a page whose parent is still in the trash stands at the top until that one is restored. With another place: ${PLACE_MOVE} 404 for a page that is not in the trash of a place the account may edit in.`,
     params: pageParamsSchema,
     body: pageRestorationSchema,
-    responses: { 200: pageSchema },
+    responses: { 200: movedPageSchema },
+    errors: [503],
     versioned: true,
   },
   {
@@ -1030,7 +1084,7 @@ export const projektwissenEndpoints: Endpoint[] = [
     params: pageParamsSchema,
     query: pagePlacePreviewQuerySchema,
     responses: { 200: pagePlacePreviewSchema },
-    errors: [409],
+    errors: [409, 503],
   },
   pageTrash(
     "project",
