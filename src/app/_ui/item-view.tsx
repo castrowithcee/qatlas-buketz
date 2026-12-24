@@ -175,6 +175,7 @@ export function ItemSheet({
               look="quiet"
               icon={isWhole ? "back" : "close"}
               label="Schließen"
+              data-edge-back
               onClick={onClose}
             />
           }
@@ -219,6 +220,7 @@ export function ItemPage({
             href={view}
             aria-label="Schließen"
             title="Schließen"
+            data-edge-back
             className={buttonClass("quiet", "square")}
           >
             <Icon name="back" />

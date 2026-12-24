@@ -3,6 +3,7 @@ import {
   previewRestoreAction,
   restoreAction,
   restoreTargetsAction,
+  takeBackRestoreAction,
 } from "@/app/(app)/papierkorb/actions";
 import { moreHitsAction } from "@/app/(app)/suche/actions";
 import { LostTask } from "@/app/(app)/workspaces/[id]/aufgaben/live-tasks";
@@ -22,6 +23,7 @@ void moreHitsAction;
 void restoreAction;
 void previewRestoreAction;
 void restoreTargetsAction;
+void takeBackRestoreAction;
 
 /** A task opened from the search, shown beside the hits. */
 export default async function FoundTaskInPane({

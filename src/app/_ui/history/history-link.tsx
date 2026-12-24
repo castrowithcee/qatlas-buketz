@@ -52,6 +52,7 @@ export function HistoryBack({
       href={href}
       aria-label={label}
       title={label}
+      data-edge-back
       className={className}
       onClick={(event) => {
         const { button, metaKey, ctrlKey, shiftKey, altKey } = event;

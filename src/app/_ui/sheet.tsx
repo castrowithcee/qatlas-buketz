@@ -10,6 +10,10 @@ import {
   type SyntheticEvent,
 } from "react";
 import { Button } from "./button";
+import { PullHandle, usePullDown } from "./pull-down";
+
+/** Below it a sheet lies at the bottom edge. */
+const SMALL = "(width < 40rem)";
 
 /**
  * Opens the dialog of the returned ref as long as it is rendered. The focus returns to where it was
@@ -114,6 +118,7 @@ export function Sheet({
 }) {
   const ref = useDialog();
   const titleId = useId();
+  usePullDown(ref, onClose, SMALL);
   return (
     <dialog
       ref={ref}
@@ -122,6 +127,7 @@ export function Sheet({
       {...closeRequests(onClose)}
       className={`text-fg bg-surface rounded-t-sheet backdrop:bg-scrim sm:rounded-sheet mt-auto mb-0 max-h-[88dvh] w-full max-w-none flex-col overflow-hidden shadow-lg open:flex sm:m-auto ${wide ? "sm:max-w-3xl" : "sm:max-w-md"}`}
     >
+      <PullHandle className="mx-auto mt-2 -mb-1.5 sm:hidden" />
       <header className="flex min-h-14 items-center justify-between gap-2 py-1 pr-3 pl-5">
         <h2
           id={titleId}

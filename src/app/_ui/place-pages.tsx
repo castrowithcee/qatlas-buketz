@@ -211,6 +211,7 @@ export function PageHead({
         <Link
           href={above.href}
           aria-label={`Zurück zu ${above.name}`}
+          data-edge-back
           className="text-muted rounded-control flex size-[44px] shrink-0 items-center justify-center md:hidden"
         >
           <Icon name="back" className="size-5" />
