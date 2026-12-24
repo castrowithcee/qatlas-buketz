@@ -67,6 +67,9 @@ const FROM = `FROM role r LEFT JOIN app.role_usage($1) u ON u.role_id = r.id
 
 type Row = Omit<Role, "canChange">;
 
+/** What only the predefined owner brings along. */
+const OWNER_ONLY = new Set<Permission>(["places.manage", "personal.inspect"]);
+
 /** What the actor may put into a role of the workspace, nothing when it may not change any. */
 async function grantablePermissions(
   client: PoolClient,
@@ -295,7 +298,7 @@ export function createRole(
 
 /**
  * Creates a role with the permissions of another one, also of a predefined one. A copy of the owner is
- * none: it lacks places.manage.
+ * none: it lacks places.manage, and personal.inspect, which is only given on purpose.
  */
 export async function copyRole(
   actor: Actor,
@@ -308,7 +311,9 @@ export async function copyRole(
   return createRole(actor, workspaceId, {
     level: role.level,
     name,
-    permissions: role.permissions.filter((it) => it !== "places.manage"),
+    permissions: role.permissions.filter(
+      (it) => !(role.predefined && OWNER_ONLY.has(it)),
+    ),
   });
 }
 

@@ -191,7 +191,13 @@ services:
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?BETTER_AUTH_SECRET missing in secrets.env}
       # Signs notifications on phones. Empty: notifications only show in the app.
       VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
-      # The contact for push services when PUBLIC_URL is not https.
+      # Tells a member by mail that somebody looks into its personal area.
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-}
+      SMTP_SECURE: ${SMTP_SECURE:-false}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      # Also the contact for push services when PUBLIC_URL is not https.
       MAIL_FROM: ${MAIL_FROM:-}
       VIRUS_SCAN: ${VIRUS_SCAN:-1}
       <<: *storage-env

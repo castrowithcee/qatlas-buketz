@@ -2,6 +2,7 @@ import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   callByName,
+  callWithValues,
   formOf,
   postForm,
   type Entered,
@@ -621,5 +622,52 @@ INSERT INTO app.base_field (id, workspace_id, base_id, table_id, name, type, pos
       expect(await response.text()).not.toContain("Wozu es dient");
     }
     expect((await get(fieldsPage(otherTable), "manager")).status).toBe(404);
+  });
+});
+
+describe("the actions behind the editor of a formula", () => {
+  it("answer only who may manage the base, and only for its own ids", async () => {
+    const entry = randomUUID();
+    const secret = `Geheim ${run}`;
+    const field = sql(
+      `SELECT id FROM app.base_field WHERE table_id = '${first}' ORDER BY position LIMIT 1`,
+    );
+    sql(
+      `INSERT INTO app.base_entry (id, workspace_id, base_id, table_id, doc, position)
+       VALUES ('${entry}', '${ws.own}', '${main}', '${first}', '{"${field}":"${secret}"}', 99)`,
+    );
+    const place = { workspaceId: ws.own, baseId: main, tableId: first };
+    const call = (name: string, values: unknown[], who: Name) =>
+      callWithValues(name, fieldsPage(), cookies[who], values);
+    const uses = [{ fieldId: field, via: [] }];
+    const load = (who: Name, where = place) =>
+      call("loadFormulaEditorAction", [where], who);
+    const read = (who: Name, where = place) =>
+      call("readFormulaValuesAction", [where, entry, uses], who);
+    expect(await load("manager")).toContain(secret);
+    expect(await read("manager")).toContain(secret);
+
+    const fields = () =>
+      sql(`SELECT count(*) FROM app.base_field WHERE base_id = '${main}'`);
+    const before = fields();
+    for (const who of ["reader", "plain", "stranger", "outsider"] as const) {
+      expect(await load(who)).not.toContain(secret);
+      expect(await read(who)).not.toContain(secret);
+      expect(
+        await call(
+          "saveFormulaFieldAction",
+          [place, { name: "Fremd", stored: "1" }],
+          who,
+        ),
+      ).toContain("refused");
+    }
+    expect(fields()).toBe(before);
+    // An entry of this table is none of another one, and another workspace has no such base.
+    for (const where of [
+      { ...place, tableId: second },
+      { ...place, workspaceId: ws.other },
+    ]) {
+      expect(await read("manager", where)).not.toContain(secret);
+    }
   });
 });
