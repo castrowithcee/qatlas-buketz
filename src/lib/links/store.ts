@@ -26,11 +26,10 @@ export async function recordLinkChanges(
 ): Promise<void> {
   if (ends.length === 0) return;
   await runAtEnd(client, async () => {
-    await client.query("SELECT app.record_link_changes($1, $2, $3)", [
-      ends.map(({ kind }) => kind),
-      ends.map(({ id }) => id),
-      source,
-    ]);
+    await client.query(
+      "SELECT app.record_link_changes($1::text[], $2::uuid[], $3)",
+      [ends.map(({ kind }) => kind), ends.map(({ id }) => id), source],
+    );
   });
 }
 

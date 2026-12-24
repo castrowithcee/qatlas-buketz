@@ -1037,6 +1037,8 @@ it("tells the same everywhere, whatever happens in whatever order", async () => 
     const found = await readBaseEntries(manager, base, table, {
       offset: 0,
       limit: 200,
+      // As a single entry has it.
+      descriptions: true,
       reading: startReading([], now),
     });
     if (found.status !== "ok") throw new Error(found.status);
