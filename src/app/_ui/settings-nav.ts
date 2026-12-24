@@ -13,6 +13,7 @@ import {
   workspaceFieldsPath,
   workspaceGroupsPath,
   workspaceMembersPath,
+  workspacePublicSharesPath,
   workspaceRolesPath,
   workspaceSettingsPath,
 } from "@/lib/auth/routes";
@@ -53,6 +54,10 @@ export function workspaceSettings({
   return [
     ...(canManageSettings
       ? [entry("Allgemein", workspaceSettingsPath(id), "settings")]
+      : []),
+    // The right of owners alone, like renaming.
+    ...(canRename
+      ? [entry("Öffentliche Freigaben", workspacePublicSharesPath(id), "globe")]
       : []),
     ...(canManageMembers
       ? [entry("Mitglieder", workspaceMembersPath(id), "account")]

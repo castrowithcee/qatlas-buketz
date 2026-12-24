@@ -17,7 +17,6 @@ import {
   type FileUsage,
   type FileUsageCursor,
 } from "@/lib/files";
-import { SHOWS_BOARDS } from "@/app/_ui/shows-boards";
 import {
   baseTablePath,
   boardPath,
@@ -129,7 +128,6 @@ export type FileUsages = {
     /** Of a page. */
     symbol: PageSymbol | null;
     placeName: string;
-    /** Null for what the interface does not open. */
     href: string | null;
   }[];
   /** Only with the first page. */
@@ -176,7 +174,7 @@ function usagePath(
   if (placeKind === "base") return null;
   const place = { kind: placeKind, id: placeId };
   if (kind === "page") return pagePath(workspaceId, place, id);
-  return SHOWS_BOARDS ? boardPath(workspaceId, place, id) : null;
+  return boardPath(workspaceId, place, id);
 }
 
 export type FilePageAnswer =

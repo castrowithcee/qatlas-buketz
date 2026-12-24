@@ -3,6 +3,7 @@ import {
   HOME_PATH,
   KNOWLEDGE_PATH,
   myTasksPath,
+  placeBoardsPath,
   NOTIFICATIONS_PATH,
   SEARCH_PATH,
   sharedPagesPath,
@@ -105,6 +106,7 @@ const KNOWLEDGE_PAGES = /^\/workspaces\/[^/]+\/(wissen|geteilt)(\/|$)/;
 const FILE_PAGES = /^\/workspaces\/[^/]+\/dateien(\/|$)/;
 const PERSONAL_PAGES = /^\/workspaces\/[^/]+\/persoenlich(\/|$)/;
 const BASE_PAGES = /^\/workspaces\/[^/]+\/bases(\/|$)/;
+const BOARD_PAGES = /^\/workspaces\/[^/]+\/boards(\/|$)/;
 
 /** Where a workspace begins: with its projects, for who has only shared pages there with those. */
 export const workspaceHome = ({
@@ -177,6 +179,14 @@ const NAV_ENTRIES: readonly NavEntry[] = [
     owns: (pathname) => BASE_PAGES.test(pathname),
     section: "places",
     places: "bases",
+    needsWorkspace: true,
+  },
+  {
+    title: "Boards",
+    icon: "layers",
+    href: (id) => (id ? placeBoardsPath(id, null) : HOME_PATH),
+    owns: (pathname) => BOARD_PAGES.test(pathname),
+    section: "rest",
     needsWorkspace: true,
   },
   {

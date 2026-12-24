@@ -1,7 +1,7 @@
 "use client";
 
 import { Button } from "./button";
-import { SymbolTile } from "./symbol";
+import { SymbolTile, type ObjectSymbol } from "./symbol";
 import { useSymbolWindow, type SymbolSubject } from "./symbol-window";
 import { useScript } from "./use-script";
 
@@ -11,12 +11,17 @@ const BOX =
 /** The tile in the head of a place. For who may change it, it leads there at once. */
 export function SymbolButton({
   canChange,
+  symbol,
   ...subject
-}: SymbolSubject & { canChange: boolean }) {
+}: SymbolSubject & {
+  canChange: boolean;
+  /** Of a page or board, which the frame does not know. */
+  symbol?: ObjectSymbol | null;
+}) {
   const open = useSymbolWindow();
   const { kind, id, name } = subject;
   const script = useScript();
-  const tile = <SymbolTile kind={kind} id={id} name={name} />;
+  const tile = <SymbolTile kind={kind} id={id} name={name} symbol={symbol} />;
   if (!canChange) return tile;
   // Nothing moves when the button appears.
   if (!script) return <span className={BOX}>{tile}</span>;

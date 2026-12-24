@@ -9,6 +9,7 @@ import {
 } from "y-protocols/sync";
 import * as Y from "yjs";
 import {
+  COLLAB_CLOSE,
   COLLAB_MESSAGE_MAX_BYTES,
   type CollabClose,
 } from "@/lib/pages/collab-protocol";
@@ -16,7 +17,7 @@ import {
 type Listener = (event: object) => void;
 
 export class TestService {
-  readonly doc = new Y.Doc();
+  doc = new Y.Doc();
   /** The open connections. */
   readonly sockets = new Set<FakeSocket>();
   /** Changes that came in, for each connection one list. */
@@ -30,6 +31,8 @@ export class TestService {
   isReachable = true;
   /** Whether changes are stored and confirmed. */
   isStoring = true;
+  /** Only for a board: which document it is. A connection that has another one ends. */
+  generation: number | null = null;
   /** Ends each connection that asks to be let in. */
   refusal: CollabClose | null = null;
 
@@ -112,11 +115,21 @@ class FakeSocket {
     const type = decoding.readVarUint(decoder);
     if (type === MessageType.Auth) {
       decoding.readVarUint(decoder);
-      service.tokens.push(decoding.readVarString(decoder));
+      const token = decoding.readVarString(decoder);
+      service.tokens.push(token);
       service.documents.push(`${new URL(this.url).pathname} ${this.name}`);
       const { refusal } = service;
       if (refusal) return void setTimeout(() => this.end(refusal));
       this.answer((it) => it.writeAuthenticated(service.scope === "readonly"));
+      const { generation } = service;
+      if (generation !== null) {
+        const [, known] = token.split(":");
+        if (known !== undefined && known !== String(generation)) {
+          return void setTimeout(() => this.end(COLLAB_CLOSE.generation));
+        }
+        const told = JSON.stringify({ type: "generation", generation });
+        this.answer((it) => it.writeStateless(told));
+      }
     }
     if (type === MessageType.Awareness) {
       const update = decoding.createDecoder(

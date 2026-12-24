@@ -71,6 +71,10 @@ export function workspaceSettingsPath(workspaceId: string): string {
 export function workspaceExportPath(workspaceId: string): string {
   return `${workspaceSettingsPath(workspaceId)}/export`;
 }
+/** Everything public in the workspace, for its owners. */
+export function workspacePublicSharesPath(workspaceId: string): string {
+  return `${workspaceSettingsPath(workspaceId)}/freigaben`;
+}
 export function projectPath(workspaceId: string, projectId: string): string {
   return `/workspaces/${workspaceId}/projekte/${projectId}`;
 }
@@ -441,13 +445,23 @@ export function pagePath(
   return `${place.kind === "project" ? base : `${base}/seiten`}/${pageId}`;
 }
 
+/** Where the boards of a place are listed; without a place those of the whole workspace. */
+export function placeBoardsPath(
+  workspaceId: string,
+  place: Place | null,
+): string {
+  return place
+    ? `${PLACE_PATHS[place.kind](workspaceId, place.id)}/boards`
+    : `/workspaces/${workspaceId}/boards`;
+}
+
 /** Of a board. */
 export function boardPath(
   workspaceId: string,
-  place: Place,
+  place: Place | null,
   boardId: string,
 ): string {
-  return `${PLACE_PATHS[place.kind](workspaceId, place.id)}/boards/${boardId}`;
+  return `${placeBoardsPath(workspaceId, place)}/${boardId}`;
 }
 
 /** What was changed on a task or page, with its earlier versions. Takes the address of the object. */

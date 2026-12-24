@@ -18,6 +18,7 @@ import { PageCommands } from "./page-commands";
 import { AddPageLink, PageTree, TreeRow } from "./page-tree";
 import { INDENTED } from "./page-tree-part";
 import { toggleNode, usePageTrees } from "./page-tree-store";
+import { PublicMark, usePublicMarks } from "./public-mark";
 import {
   AddFirst,
   AddPlace,
@@ -118,6 +119,7 @@ export function TeamspaceLinks({
   rows: RowActions;
 }) {
   const { open } = usePageTrees();
+  const marks = usePublicMarks();
   const shared = workspace.hasShared && (
     <SharedPagesLink workspaceId={workspace.id} pathname={pathname} />
   );
@@ -162,6 +164,7 @@ export function TeamspaceLinks({
                   onToggle: () => toggleNode(id),
                 }}
                 rename={rows.field("teamspace", id)}
+                detail={marks.teamspaces.includes(id) && <PublicMark />}
                 actions={
                   <>
                     {rows.teamspaceMenu(teamspace)}

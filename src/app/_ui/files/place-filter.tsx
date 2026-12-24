@@ -2,19 +2,22 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { filesPath } from "@/lib/auth/routes";
 import { Menu } from "../menu";
 import { Sign } from "../symbol";
 import { PLACE_GROUPS, PLACE_PARAM, type FilePlace } from "./subject";
 
-/** Narrows the files of the workspace down to some places, which stand in the address. */
+/** Narrows a list of the workspace down to some places, which stand in the address. */
 export function PlaceFilter({
-  workspaceId,
+  path,
+  keep,
   places,
   chosen,
 }: {
-  workspaceId: string;
-  /** All that the account sees. */
+  /** Of the list, without query. */
+  path: string;
+  /** What else stands in the address and stays with another choice. */
+  keep?: Record<string, string>;
+  /** Those to choose from. */
   places: FilePlace[];
   chosen: string[];
 }) {
@@ -27,9 +30,9 @@ export function PlaceFilter({
   const { ids } = latest;
   function choose(next: string[]) {
     setLatest({ ...latest, ids: next });
-    const query = new URLSearchParams(next.map((id) => [PLACE_PARAM, id]));
-    const path = filesPath(workspaceId, null);
-    router.replace(next.length > 0 ? `${path}?${query}` : path, {
+    const query = new URLSearchParams(keep);
+    for (const id of next) query.append(PLACE_PARAM, id);
+    router.replace(query.size > 0 ? `${path}?${query}` : path, {
       scroll: false,
     });
   }

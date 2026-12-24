@@ -8,6 +8,7 @@ import {
 } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { newPagePath } from "@/lib/auth/routes";
+import { NewBoardButton } from "./boards/new-board";
 import { buttonClass } from "./button";
 import { Chip } from "./chip";
 import { COPY, copyLink } from "./copy-link";
@@ -19,6 +20,8 @@ import { useOwnPlaces } from "./own-places";
 import { Menu } from "./menu";
 import { PageHeader } from "./page-header";
 import { PlaceActionSlot } from "./place-action";
+import { PublicMark, usePublicMarks } from "./public-mark";
+import { TeamspaceShareSheet } from "./public-share-section";
 import { Rename } from "./rename";
 import {
   ARCHIVE,
@@ -27,6 +30,7 @@ import {
   KINDS,
   placeForm,
   placeItems,
+  PUBLISH,
   RENAME,
   type Kind,
 } from "./sidebar-actions";
@@ -42,17 +46,18 @@ const KIND_NAMES = {
 } as const;
 
 /**
- * What of a place its layout shows: the list of its pages or files, one of them ("page", also for a
- * folder), its settings, or its tasks.
+ * What of a place its layout shows: the list of its pages, boards or files, one of them ("page",
+ * also for a folder or a board), its settings, or its tasks.
  */
 function usePlaceView(
   kind: Kind,
-): "pages" | "files" | "page" | "settings" | "tasks" {
+): "pages" | "boards" | "files" | "page" | "settings" | "tasks" {
   // Not from the address, which names a task that lies beside the page.
   const [area, below] = useSelectedLayoutSegments();
   if (area === (kind === "project" ? "dokumentation" : "seiten")) {
     return below === undefined ? "pages" : "page";
   }
+  if (area === "boards") return below === undefined ? "boards" : "page";
   if (area === "dateien") return below === undefined ? "files" : "page";
   if (area === "einstellungen") return "settings";
   return kind === "project" ? "tasks" : "pages";
@@ -99,6 +104,8 @@ export function PlaceHeader({
   } | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [publishing, setPublishing] = useState(false);
+  const marks = usePublicMarks();
   const [notice, setNotice] = useState<{
     tone: "info" | "error";
     text: string;
@@ -139,6 +146,8 @@ export function PlaceHeader({
       setHandsOver(true);
     } else if (id === DELETE.id) {
       setDeleting(true);
+    } else if (id === PUBLISH.id) {
+      setPublishing(true);
     } else if (id === COPY.id) {
       const { tone, text } = await copyLink(home);
       tell(tone, text);
@@ -211,6 +220,11 @@ export function PlaceHeader({
                 />
               )}
             </span>
+            {kind === "teamspace" && marks.teamspaces.includes(place.id) && (
+              <PublicMark
+                onOpen={canManage ? () => setPublishing(true) : undefined}
+              />
+            )}
             {badge}
             {place.archived && <Chip>Archiviert</Chip>}
           </>
@@ -220,6 +234,14 @@ export function PlaceHeader({
             <PlaceActionSlot />
           ) : view === "tasks" || kind === "base" ? (
             action
+          ) : view === "boards" ? (
+            canAddPages && (
+              <NewBoardButton
+                workspaceId={workspaceId}
+                place={{ kind, id: place.id }}
+                compact
+              />
+            )
           ) : (
             view === "pages" &&
             canAddPages && (
@@ -245,6 +267,12 @@ export function PlaceHeader({
           name={place.name}
           onClose={() => setConfirming(false)}
           onConfirm={() => void archive()}
+        />
+      )}
+      {publishing && (
+        <TeamspaceShareSheet
+          teamspace={place}
+          onClose={() => setPublishing(false)}
         />
       )}
       {handsOver && (

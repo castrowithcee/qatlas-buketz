@@ -9,7 +9,6 @@ import {
   SEARCH_TABS,
   type SearchState,
 } from "./address";
-import { SHOWS_BOARDS } from "../shows-boards";
 
 const choices: SearchChoices = {
   workspaces: [
@@ -79,7 +78,7 @@ describe("the address of a search", () => {
   it("passes over what is invalid or not visible", () => {
     expect(
       read(
-        "art=boards&ort=fremd&ort=t&person=fremd&workspace=&zeitraum=nie&zustand=alles&titel=ja&x=1",
+        "art=bretter&ort=fremd&ort=t&person=fremd&workspace=&zeitraum=nie&zustand=alles&titel=ja&x=1",
       ),
     ).toEqual({ ...nothing, filters: { ort: ["t"] } });
   });
@@ -157,7 +156,7 @@ it("offers what is shared with the account as one of the places", () => {
 
 it("every kind of object that is shown has exactly one tab", () => {
   expect(SEARCH_TABS.flatMap(({ kinds }) => kinds).sort()).toEqual(
-    SEARCH_KINDS.filter((kind) => kind !== "board" || SHOWS_BOARDS).sort(),
+    [...SEARCH_KINDS].sort(),
   );
 });
 

@@ -5,6 +5,7 @@ import { PushSync } from "@/app/_ui/push-sync";
 import { fileAction } from "@/app/_ui/files/actions";
 import { OpenAsProvider } from "@/app/_ui/open-as";
 import { saveOpenAsAction } from "@/app/_ui/open-as-actions";
+import { PublicMarksProvider } from "@/app/_ui/public-mark";
 import { getOpenAs } from "@/lib/accounts/open-as";
 import { getInstanceAdminStatus } from "@/lib/auth/instance-admin";
 import { requireSession } from "@/lib/auth/page";
@@ -31,60 +32,67 @@ export default async function AppLayout({
     cookies(),
   ]);
   return (
-    <AppFrame
-      account={{ id: user.id, name: user.name || user.email, admin }}
-      prefs={devicePrefs((name) => jar.get(name)?.value)}
-      symbols={symbols}
-      workspaces={workspaces.map(
-        ({
-          id,
-          name,
-          canManageMembers,
-          canManageSettings,
-          canManageCatalogs,
-          canCreate,
-          canCreateTeamspace,
-          canCreateBase,
-          canRename,
-          canInspect,
-          hasPersonal,
-          hasShared,
-          personalProjects,
-          ownPlaces,
-          projects,
-          teamspaces,
-          bases,
-          canManageGroups,
-          canManageRoles,
-          canViewUsage,
-        }) => ({
-          id,
-          name,
-          canManageMembers,
-          canManageSettings,
-          canManageCatalogs,
-          canCreate,
-          canCreateTeamspace,
-          canCreateBase,
-          canRename,
-          canInspect,
-          hasPersonal,
-          hasShared,
-          personalProjects,
-          ownPlaces,
-          projects,
-          teamspaces,
-          bases,
-          canManageGroups,
-          canManageRoles,
-          canViewUsage,
-        }),
-      )}
+    <PublicMarksProvider
+      marks={{
+        teamspaces: workspaces.flatMap((it) => it.publicMarks.teamspaces),
+        pages: workspaces.flatMap((it) => it.publicMarks.pages),
+      }}
     >
-      <PushSync accountId={user.id} />
-      <OpenAsProvider initial={openAs} save={saveOpenAsAction}>
-        {children}
-      </OpenAsProvider>
-    </AppFrame>
+      <AppFrame
+        account={{ id: user.id, name: user.name || user.email, admin }}
+        prefs={devicePrefs((name) => jar.get(name)?.value)}
+        symbols={symbols}
+        workspaces={workspaces.map(
+          ({
+            id,
+            name,
+            canManageMembers,
+            canManageSettings,
+            canManageCatalogs,
+            canCreate,
+            canCreateTeamspace,
+            canCreateBase,
+            canRename,
+            canInspect,
+            hasPersonal,
+            hasShared,
+            personalProjects,
+            ownPlaces,
+            projects,
+            teamspaces,
+            bases,
+            canManageGroups,
+            canManageRoles,
+            canViewUsage,
+          }) => ({
+            id,
+            name,
+            canManageMembers,
+            canManageSettings,
+            canManageCatalogs,
+            canCreate,
+            canCreateTeamspace,
+            canCreateBase,
+            canRename,
+            canInspect,
+            hasPersonal,
+            hasShared,
+            personalProjects,
+            ownPlaces,
+            projects,
+            teamspaces,
+            bases,
+            canManageGroups,
+            canManageRoles,
+            canViewUsage,
+          }),
+        )}
+      >
+        <PushSync accountId={user.id} />
+        <OpenAsProvider initial={openAs} save={saveOpenAsAction}>
+          {children}
+        </OpenAsProvider>
+      </AppFrame>
+    </PublicMarksProvider>
   );
 }

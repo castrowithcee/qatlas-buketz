@@ -8,7 +8,7 @@ import {
 } from "@/lib/permissions";
 import { listPersonal } from "@/lib/personal";
 import { getWorkspaceProjects, listOwnProjects } from "@/lib/projects";
-import { listSharedWithMe } from "@/lib/shares";
+import { listSharedWithMe, readPublicMarks } from "@/lib/shares";
 import { getWorkspaceTeamspaces } from "@/lib/teamspaces";
 import { listOwnWorkspaces } from "@/lib/workspaces";
 
@@ -69,6 +69,7 @@ export const ownWorkspaces = cache(async () => {
         canRename,
         canInspect,
         inPersonal,
+        publicMarks,
       ] = await Promise.all([
         workspaceProjects(workspace.id),
         workspaceTeamspaces(workspace.id),
@@ -84,6 +85,7 @@ export const ownWorkspaces = cache(async () => {
         may("places.manage"),
         may("personal.inspect"),
         ownProjects(workspace.id),
+        actor && readPublicMarks(actor, workspace.id),
       ]);
       // Null: the membership ended between the two reads.
       if (!data) return [];
@@ -108,6 +110,7 @@ export const ownWorkspaces = cache(async () => {
             (!!personal && (personal.canOpen || personal.areas.length > 0)) ||
             personalProjects.length > 0,
           personalProjects,
+          publicMarks: publicMarks ?? { teamspaces: [], pages: [] },
           ownPlaces: [
             ...(personal?.areas.filter(({ own }) => own) ?? []),
             ...(inPersonal?.own ?? []),
