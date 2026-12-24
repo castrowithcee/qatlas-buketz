@@ -95,9 +95,7 @@ describe("the personal area", () => {
 
     const page = await html(area);
     expect(page).toContain("Diesen Bereich siehst nur du und wen du einlädst.");
-    expect(page).toContain(
-      "Owner und Admins des Workspace sehen hier weder Inhalte noch Titel.",
-    );
+    expect(page).toContain("Was gilt hier?");
     expect(page).toContain("Anlegen");
     expect(page).not.toContain("Seiten importieren");
     expect(page).toContain(`href="${area}/dateien"`);

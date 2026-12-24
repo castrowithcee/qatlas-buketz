@@ -283,6 +283,8 @@ describe("AppFrame", () => {
     );
     expect(sidebar().queryByRole("link", { name: "Projekte" })).toBeNull();
     expect(currentOf(link("Allgemein"))).toBe("page");
+    // Nor to an inspected object, which the link would load ahead of time.
+    view.goTo("/workspaces/w/einsicht/i");
     view.goTo("/konto/tokens");
     expect(back()).toBe("/workspaces/w/projekte/p?darstellung=kanban");
     expect(currentOf(link("API-Tokens"))).toBe("page");
@@ -706,6 +708,13 @@ describe("AppFrame", () => {
     ["that is open", "/workspaces/w/projekte/p", "access_lost", 0],
     ["that is open again", "/workspaces/w/projekte/p", "access_gained", 1],
     ["behind the settings", "/konto", "access_lost", 0],
+    // Loading it once more would be noted as opening it.
+    [
+      "beside an inspected object",
+      "/workspaces/w/einsicht/i/seiten/s",
+      "access_lost",
+      0,
+    ],
     ["whose content changed", "/papierkorb", "upsert", 0],
   ])(
     "lists the places anew after a change of one %s",

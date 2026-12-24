@@ -7,6 +7,8 @@ import { closePool } from "@/lib/db";
 import { queueUnreadFiles, READ_JOB, runScanRound } from "@/lib/files";
 import { BASE_IMPORT_JOB } from "@/lib/import/bases/job";
 import { PERSONAL_EXPORT_JOB } from "@/lib/export/personal-export";
+import { INSPECTION_MAIL_JOB } from "@/lib/inspection/job";
+import { logInspectionEvents, tendInspections } from "@/lib/inspection/worker";
 import { PAGE_IMPORT_JOB } from "@/lib/import/pages/job";
 import { FETCH_JOB } from "@/lib/link-previews/job";
 import { tellDeadlines } from "@/lib/notifications/deadlines";
@@ -96,6 +98,7 @@ async function scheduleCleanup(): Promise<void> {
       BASE_PURGE_JOB,
       "notifications.cleanup",
       "link-previews.cleanup",
+      "inspections.cleanup",
     ]) {
       await enqueueUnlessPending(type);
     }
@@ -183,13 +186,16 @@ async function maintainSearchIndex(): Promise<void> {
   }
 }
 
-/** What rules wait for. Their runs are a queue of their own, so that thousands of them delay no job. */
-async function carryOutRules(): Promise<void> {
+/** Works through a queue of its own, so that thousands of entries delay no job. next: whether there was one. */
+async function carryOut(
+  name: string,
+  next: () => Promise<boolean>,
+): Promise<void> {
   while (!stopping) {
     try {
-      while (!stopping && (await carryOutNextRun())) continue;
+      while (!stopping && (await next())) continue;
     } catch (error) {
-      log("error", "carrying out rules failed", errorFields(error));
+      log("error", `${name} failed`, errorFields(error));
     }
     await sleep(POLL_INTERVAL_MS);
   }
@@ -252,7 +258,8 @@ async function main(): Promise<void> {
     return true;
   };
   // Other people's servers, a file that takes its whole time limit, a large import, a large place or
-  // table to delete, a table that is calculated again or converted and a large export hold up nothing else.
+  // table to delete, a table that is calculated again or converted, a large export and a slow mail
+  // server hold up nothing else.
   await Promise.all([
     runJobs(
       {
@@ -268,6 +275,7 @@ async function main(): Promise<void> {
           PERSONAL_EXPORT_JOB,
           FORMULA_JOB,
           BASE_CONVERSION_JOB,
+          INSPECTION_MAIL_JOB,
         ],
       },
       1,
@@ -280,7 +288,9 @@ async function main(): Promise<void> {
     maintainSearchIndex(),
     watchDates("deadline reminders", tellDeadlines),
     watchDates("dates of rules", raiseDueAutomations),
-    carryOutRules(),
+    carryOut("carrying out rules", carryOutNextRun),
+    watchDates("care for inspections", tendInspections),
+    carryOut("log of inspections", logInspectionEvents),
     runJobs({ only: PAGE_IMPORT_JOB }, 1),
     runJobs({ only: BASE_IMPORT_JOB }, 1),
     runJobs({ only: PLACE_PURGE_JOB }, 1),
@@ -288,6 +298,7 @@ async function main(): Promise<void> {
     runJobs({ only: PERSONAL_EXPORT_JOB }, 1),
     runJobs({ only: FORMULA_JOB }, 1),
     runJobs({ only: BASE_CONVERSION_JOB }, 1),
+    runJobs({ only: INSPECTION_MAIL_JOB }, 1),
   ]);
 
   clearInterval(heartbeat);

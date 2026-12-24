@@ -16,6 +16,12 @@ import { listOwnWorkspaces } from "@/lib/workspaces";
 
 export const currentActor = cache(async () => getSessionActor(await headers()));
 
+const listedWorkspaces = cache(async () => listOwnWorkspaces(await headers()));
+
+/** Its name and whether the account manages its members. Null without a membership. */
+export const ownWorkspace = async (workspaceId: string) =>
+  (await listedWorkspaces()).find(({ id }) => id === workspaceId) ?? null;
+
 export const workspaceProjects = cache(async (workspaceId: string) => {
   const actor = await currentActor();
   return actor && getWorkspaceProjects(actor, workspaceId);
@@ -43,7 +49,7 @@ export const workspaceBases = cache(async (workspaceId: string) => {
 });
 
 export const ownWorkspaces = cache(async () => {
-  const workspaces = await listOwnWorkspaces(await headers());
+  const workspaces = await listedWorkspaces();
   const actor = await currentActor();
   const all = await Promise.all(
     workspaces.map(async (workspace) => {
@@ -61,6 +67,7 @@ export const ownWorkspaces = cache(async () => {
         canManageRoles,
         canViewUsage,
         canRename,
+        canInspect,
         inPersonal,
       ] = await Promise.all([
         workspaceProjects(workspace.id),
@@ -75,6 +82,7 @@ export const ownWorkspaces = cache(async () => {
         may("roles.manage"),
         may("usage.view"),
         may("places.manage"),
+        may("personal.inspect"),
         ownProjects(workspace.id),
       ]);
       // Null: the membership ended between the two reads.
@@ -95,6 +103,7 @@ export const ownWorkspaces = cache(async () => {
           canManageRoles,
           canViewUsage,
           canRename,
+          canInspect,
           hasPersonal:
             (!!personal && (personal.canOpen || personal.areas.length > 0)) ||
             personalProjects.length > 0,
