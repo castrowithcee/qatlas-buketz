@@ -177,6 +177,67 @@ export function listBasesPage(
   });
 }
 
+/** A base as the sidebar and the list show it. */
+export type WorkspaceBase = {
+  id: string;
+  name: string;
+  version: number;
+  archived: boolean;
+  /** Never in an archived one. */
+  canEdit: boolean;
+  canManage: boolean;
+  /** In their order. */
+  tables: { id: string; name: string }[];
+  /** Of all tables. Null where no count was asked for. */
+  entryCount: number | null;
+  /** The groups with a role in it. */
+  groups: { id: string; name: string }[];
+};
+export type WorkspaceBases = { bases: WorkspaceBase[]; canCreate: boolean };
+
+/**
+ * All bases of a workspace that the actor sees, those in use or the archived ones, and whether it
+ * may create one. Entries are counted on request only, because that reads them all. Null when the
+ * workspace does not exist for the actor.
+ */
+export function getWorkspaceBases(
+  actor: Actor,
+  workspaceId: string,
+  { archived, counts }: { archived: boolean; counts: boolean },
+): Promise<WorkspaceBases | null> {
+  if (!UUID.test(workspaceId)) return Promise.resolve(null);
+  return withActingAccount(actor, async (client) => {
+    if (!(await isMember(client, workspaceId))) return null;
+    const { rows } = await client.query<WorkspaceBase>(
+      `SELECT b.id, b.name, b.version, b.archived_at IS NOT NULL AS archived,
+              b.archived_at IS NULL AND b.id IN (SELECT app.places_with_permission('project.edit')) AS "canEdit",
+              b.id IN (SELECT app.places_with_permission('project.manage')) AS "canManage",
+              (SELECT COALESCE(json_agg(json_build_object('id', bt.id, 'name', bt.name)
+                                        ORDER BY bt.position, bt.id), '[]'::json)
+                 FROM base_table bt WHERE bt.base_id = b.id) AS tables,
+              CASE WHEN $3::boolean THEN
+                (SELECT COALESCE(sum(${ENTRY_COUNT_SQL}), 0)::integer
+                   FROM base_table bt WHERE bt.base_id = b.id) END AS "entryCount",
+              (SELECT COALESCE(json_agg(json_build_object('id', g.id, 'name', g.name)
+                                        ORDER BY lower(g.name), g.id), '[]'::json)
+                 FROM place_group pg JOIN account_group g ON g.id = pg.group_id
+                WHERE pg.place_id = b.id) AS groups
+         FROM base b
+        WHERE b.workspace_id = $1 AND (b.archived_at IS NOT NULL) = $2::boolean
+        ORDER BY lower(b.name), b.id`,
+      [workspaceId, archived, counts],
+    );
+    return {
+      bases: rows,
+      canCreate: await clientHasWorkspacePermission(
+        client,
+        workspaceId,
+        "bases.create",
+      ),
+    };
+  });
+}
+
 function recordBase(
   client: PoolClient,
   { id, workspaceId, version }: Base,

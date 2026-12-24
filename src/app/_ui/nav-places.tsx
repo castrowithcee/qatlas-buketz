@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 import {
+  basePath,
+  baseTablePath,
   newPagePath,
   pagePath,
   projectPath,
@@ -148,5 +150,74 @@ export function TeamspaceLinks({
         })}
       </ul>
     </>
+  );
+}
+
+/** The bases of a workspace, each with its tables to fold out. */
+export function BaseLinks({
+  workspace,
+  pathname,
+  rows,
+}: {
+  workspace: NavWorkspace;
+  pathname: string;
+  rows: RowActions;
+}) {
+  const { open } = usePageTrees();
+  if (workspace.bases.length === 0) {
+    return workspace.canCreateBase ? (
+      <AddFirst onClick={() => void rows.create("base")}>
+        Erste Base anlegen
+      </AddFirst>
+    ) : null;
+  }
+  return (
+    <ul aria-label={`Bases in ${workspace.name}`}>
+      {workspace.bases.map((base) => {
+        const { id, name, tables } = base;
+        const href = basePath(workspace.id, id);
+        // In the open list the table itself is marked.
+        const onTable =
+          open.has(id) &&
+          tables.some(
+            (table) => pathname === baseTablePath(workspace.id, id, table.id),
+          );
+        return (
+          <li key={id}>
+            <TreeRow
+              name={name}
+              href={href}
+              current={onTable ? undefined : currentPlace(pathname, href)}
+              fold={{
+                open: open.has(id),
+                label: `Tabellen von ${name}`,
+                onToggle: () => toggleNode(id),
+              }}
+              rename={rows.field("base", id)}
+              actions={rows.baseMenu(base)}
+            />
+            {open.has(id) && (
+              <ul aria-label={`Tabellen von ${name}`} className={INDENTED}>
+                {tables.map((table) => {
+                  const to = baseTablePath(workspace.id, id, table.id);
+                  return (
+                    <li key={table.id}>
+                      <Link
+                        href={to}
+                        aria-current={currentPlace(pathname, to)}
+                        title={table.name}
+                        className="hover:bg-hover aria-[current]:bg-active rounded-control text-muted aria-[current]:text-fg min-h-target flex items-center px-2 py-1 text-sm aria-[current]:font-semibold"
+                      >
+                        <span className="min-w-0 truncate">{table.name}</span>
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </li>
+        );
+      })}
+    </ul>
   );
 }

@@ -3,6 +3,11 @@
 import { useRouter } from "next/navigation";
 import { useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import {
+  addBaseAction,
+  archiveBaseAction,
+  renameBaseAction,
+} from "@/app/(app)/workspaces/[id]/bases/actions";
+import {
   addProjectAction,
   archiveProjectAction,
   renameProjectAction,
@@ -13,6 +18,7 @@ import {
   renameTeamspaceAction,
 } from "@/app/(app)/workspaces/[id]/wissen/actions";
 import {
+  basePath,
   placeSettingsPath,
   projectPath,
   teamspacePath,
@@ -28,9 +34,9 @@ import type { NavPlace, NavWorkspace } from "./nav-entries";
 import { Rename } from "./rename";
 import { readableAreas, workspaceSettings } from "./settings-nav";
 
-export type Kind = "project" | "teamspace";
+export type Kind = "project" | "teamspace" | "base";
 
-/** What differs between the two kinds of place. */
+/** What differs between the kinds of place. */
 export const KINDS = {
   project: {
     idField: "projectId",
@@ -49,6 +55,15 @@ export const KINDS = {
     add: addTeamspaceAction,
     rename: renameTeamspaceAction,
     archive: archiveTeamspaceAction,
+  },
+  base: {
+    idField: "baseId",
+    label: "Name der Base",
+    archived: "Base archiviert.",
+    path: basePath,
+    add: addBaseAction,
+    rename: renameBaseAction,
+    archive: archiveBaseAction,
   },
 };
 
@@ -188,7 +203,16 @@ export function placeItems(
             icon: "users" as const,
           },
         ]),
-    { id: path("/export"), label: "Exportieren", icon: "download" },
+    // A base has no export.
+    ...(kind === "base"
+      ? []
+      : [
+          {
+            id: path("/export"),
+            label: "Exportieren",
+            icon: "download" as const,
+          },
+        ]),
     COPY,
     ...(canManage && !place.archived ? [ARCHIVE] : []),
   ];
@@ -356,6 +380,8 @@ export function useRowActions(
       placeMenu("project", project, project.archived),
     teamspaceMenu: (teamspace: NavPlace, archived = false) =>
       placeMenu("teamspace", teamspace, archived),
+    baseMenu: (base: NavPlace, archived = false) =>
+      placeMenu("base", base, archived),
     workspaceMenu: () =>
       workspace && (
         <RowMenu

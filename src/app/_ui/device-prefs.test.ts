@@ -26,6 +26,7 @@ describe("devicePrefs", () => {
     expect(devicePrefs(closed).closed).toEqual({
       projects: false,
       teamspaces: true,
+      bases: false,
     });
   });
 

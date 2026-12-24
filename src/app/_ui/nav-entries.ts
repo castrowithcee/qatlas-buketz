@@ -5,6 +5,7 @@ import {
   NOTIFICATIONS_PATH,
   SEARCH_PATH,
   TRASH_PATH,
+  workspaceBasesPath,
   workspaceProjectsPath,
   workspaceTeamspacesPath,
 } from "@/lib/auth/routes";
@@ -33,6 +34,9 @@ export type NavWorkspace = {
   projects: (NavPlace & { archived: boolean })[];
   /** Those in use, as far as the account may see them. */
   teamspaces: NavPlace[];
+  canCreateBase: boolean;
+  /** Those in use, as far as the account may see them. */
+  bases: (NavPlace & { tables: { id: string; name: string }[] })[];
 };
 
 export type NavCounts = {
@@ -60,7 +64,7 @@ export type NavEntry = {
   /** From the sidebar it opens the quick search, which also has a key. */
   quickSearch?: true;
   /** What the sidebar lists below the entry. */
-  places?: "projects" | "teamspaces";
+  places?: "projects" | "teamspaces" | "bases";
 };
 
 export const within = (pathname: string, href: string) =>
@@ -69,6 +73,8 @@ export const within = (pathname: string, href: string) =>
 const TASK_PAGES = /^\/workspaces\/[^/]+\/aufgaben(\/|$)/;
 const PROJECT_PAGES = /^\/workspaces\/[^/]+\/projekte(\/|$)/;
 const KNOWLEDGE_PAGES = /^\/workspaces\/[^/]+\/wissen(\/|$)/;
+
+const BASE_PAGES = /^\/workspaces\/[^/]+\/bases(\/|$)/;
 
 /** In the order of the sidebar. */
 const NAV_ENTRIES: readonly NavEntry[] = [
@@ -118,6 +124,15 @@ const NAV_ENTRIES: readonly NavEntry[] = [
     section: "places",
     bar: 3,
     places: "teamspaces",
+  },
+  {
+    title: "Bases",
+    icon: "database",
+    href: (id) => (id ? workspaceBasesPath(id) : HOME_PATH),
+    owns: (pathname) => BASE_PAGES.test(pathname),
+    section: "places",
+    places: "bases",
+    needsWorkspace: true,
   },
   {
     title: "Papierkorb",

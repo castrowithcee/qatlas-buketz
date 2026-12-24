@@ -62,6 +62,12 @@ beforeEach(() => {
   vi.mocked(renameProjectAction).mockReset();
   vi.mocked(setProjectStatusAction).mockReset();
 });
+vi.mock("@/app/(app)/workspaces/[id]/bases/actions", () => ({
+  addBaseAction: vi.fn(),
+  renameBaseAction: vi.fn(),
+  archiveBaseAction: vi.fn(),
+}));
+
 afterEach(cleanup);
 
 const status = (id: string, name: string, active = true) => ({
