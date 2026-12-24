@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { MouseEvent, ReactNode } from "react";
 import {
   basePath,
+  boardPath,
   commentPath,
   filePath,
   pagePath,
@@ -31,6 +32,7 @@ const KINDS: Record<
   task: { name: "Aufgabe", icon: "tasks" },
   comment: { name: "Kommentar", icon: "comment" },
   page: { name: "Seite", icon: "page" },
+  board: { name: "Board", icon: "layers" },
   file: { name: "Datei", icon: "file" },
   project: { name: "Projekt", icon: "projects", isPlace: true },
   teamspace: { name: "Teamspace", icon: "knowledge", isPlace: true },
@@ -56,6 +58,9 @@ export function hitPath(hit: ShownHit): string | null {
       return (
         pagePath(workspaceId, { kind: place.kind, id: place.id }, id) + anchor
       );
+    case "board":
+      if (place.kind === "base") return null;
+      return boardPath(workspaceId, { kind: place.kind, id: place.id }, id);
     case "file":
       return filePath(workspaceId, place, id);
     case "project":

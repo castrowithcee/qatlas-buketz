@@ -14,7 +14,7 @@ import {
   listBaseFields,
   listLinkingEntries,
 } from "@/lib/bases";
-import type { LinkKind } from "@/lib/links";
+import type { NamedKind } from "@/lib/links";
 import { createApiTokenValue } from "@/lib/tokens/token";
 import { baseUrl, psql, psqlSession } from "./stack";
 
@@ -147,7 +147,7 @@ ${readers.map((n) => placeMember(id, "project", n, "project_viewer", workspace))
   return id;
 }
 /** An object the editor and the member see, one they do not see and one of the other workspace. */
-const objects = (kind: LinkKind) =>
+const objects = (kind: NamedKind) =>
   kind === "project"
     ? {
         seen: project("Seen", ws.own, "editor", "member"),
@@ -188,7 +188,7 @@ const fieldsOf = async ({ base, table }: Pick<Place, "base" | "table">) =>
     .items;
 async function link(
   { base, table }: Place,
-  kind: LinkKind,
+  kind: NamedKind,
   multiple = true,
 ): Promise<string> {
   const result = await createBaseField(manager, base, table, {
@@ -236,7 +236,7 @@ async function shown(
   const { values, links } = (await read(place, entry, who))!;
   return [values[field] ?? [], links![field]?.hidden ?? 0];
 }
-const back = (who: Actor, kind: LinkKind, id: string, limit = 100) =>
+const back = (who: Actor, kind: NamedKind, id: string, limit = 100) =>
   listLinkingEntries(who, kind, id, { limit, after: null });
 /** All links of the base, to tell that nothing changed. */
 const stateOf = ({ base }: Place) =>

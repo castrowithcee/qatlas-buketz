@@ -401,6 +401,7 @@ INSERT INTO app.board (workspace_id, place_id, name, deleted_at)
   SELECT '${data[0]!.id}', p.place, 'Z, 1', d.at
     FROM (VALUES ('${projects[0]}'::uuid), ('${teamspace}'::uuid), ('${personal}'::uuid)) p (place), (VALUES (NULL), (now())) d (at);
 INSERT INTO app.board (id, workspace_id, place_id, name) VALUES ('${board}', '${data[0]!.id}', '${projects[0]}', 'Z, 2');
+INSERT INTO app.board_reference (board_id, workspace_id, element_id, target_teamspace_id) VALUES ('${board}', '${data[0]!.id}', 'e', '${teamspace}');
 INSERT INTO app.search_synonym (workspace_id, terms, keys) VALUES ('${data[0]!.id}', ARRAY['AGB', 'Bedingungen'], '{}');
 INSERT INTO app.project_section (workspace_id, project_id, name, position) VALUES ('${data[0]!.id}', '${projects[0]}', 'S', 1);
 INSERT INTO app.saved_view (workspace_id, project_id, created_by, name, presentation, options, position) VALUES ('${data[0]!.id}', '${projects[0]}', '${ids.u}', 'V', 'list', '{}', 1);

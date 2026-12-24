@@ -4,6 +4,7 @@ import {
   MessageType,
   OutgoingMessage,
   type Connection,
+  type Document,
 } from "@hocuspocus/server";
 import crossws from "crossws/adapters/node";
 import * as decoding from "lib0/decoding";
@@ -11,6 +12,7 @@ import { messageYjsSyncStep1, messageYjsUpdate } from "y-protocols/sync";
 import { getSessionFor } from "@/lib/auth/access";
 import { accountActor, type Actor } from "@/lib/auth/actor";
 import { readAuthEnv } from "@/lib/auth/config";
+import { readLiveBoard, type StoreLiveBoardResult } from "@/lib/boards";
 import { errorFields, log } from "@/lib/log";
 import type { StoreLiveResult } from "@/lib/pages";
 import { sessionOrAddressLimit } from "@/lib/rate-limit/clients";
@@ -21,24 +23,28 @@ import {
   COLLAB_MESSAGE_MAX_BYTES,
   COLLAB_PRESENCE_MAX_BYTES,
   COLLAB_SIGN_IN_MAX_BYTES,
+  collabBoardName,
   collabTaskName,
   type CollabClose,
 } from "@/lib/pages/collab-protocol";
-import { FORMAT_VERSION } from "@/lib/pages/format/types";
 import { AccessWatch } from "./access";
 import {
   checkConnections,
   DOCUMENTS,
   idField,
   readAddress,
+  readToken,
   type Address,
 } from "./documents";
+import { OpenBoard } from "./open-board";
+import type { OpenDocument } from "./open-document";
 import { OpenPage } from "./open-page";
 import { Peer, type QueueLimit, type Waiting } from "./peer";
 import {
   filterPresence,
   joinPage,
   shareNames,
+  tell,
   tellAgentChanges,
 } from "./presence";
 
@@ -55,16 +61,29 @@ const LIMITS = {
 
 type Context = { peer: Peer };
 
+type StoreStatus = StoreLiveResult["status"] | StoreLiveBoardResult["status"];
+
 const CLOSE_AFTER: Record<
-  Exclude<StoreLiveResult["status"], "stored" | "incomplete">,
+  Exclude<StoreStatus, "stored" | "incomplete">,
   CollabClose
 > = {
   forbidden: COLLAB_CLOSE.forbidden,
+  archived: COLLAB_CLOSE.archived,
   not_found: COLLAB_CLOSE.notFound,
+  outdated_generation: COLLAB_CLOSE.generation,
   invalid_change: COLLAB_CLOSE.invalidChange,
   page_too_large: COLLAB_CLOSE.pageTooLarge,
+  board_too_large: COLLAB_CLOSE.boardTooLarge,
   unknown_target: COLLAB_CLOSE.unknownTarget,
+  unknown_file: COLLAB_CLOSE.unknownFile,
 };
+/** What is not the fault of a single change. */
+const OF_ALL_CHANGES: ReadonlySet<StoreStatus> = new Set([
+  "forbidden",
+  "archived",
+  "not_found",
+  "outdated_generation",
+]);
 
 /**
  * Closes the socket itself, not only the document in it: only then the browser comes back. Hocuspocus
@@ -97,6 +116,8 @@ export type Collab = {
   pageChanged: (pageId: string, revision: number) => void;
   /** The same for the description of a task. */
   taskChanged: (taskId: string, revision: number) => void;
+  /** Tells that a board has this revision now, in the document of this generation. */
+  boardChanged: (boardId: string, revision: number, generation: number) => void;
   /** Looks for changes nobody told about. */
   catchUp: () => void;
   /** Tells that this account, or somebody in this workspace, may have lost a right. */
@@ -113,9 +134,9 @@ export function createCollab(overrides: Partial<typeof LIMITS> = {}): Collab {
   /** In the order they came. */
   const strangers = new Set<Peer>();
   /** By the name of the document. One without an entry could not be loaded. */
-  const pages = new Map<string, OpenPage>();
+  const documents = new Map<string, OpenDocument<StoreStatus>>();
 
-  /** Who else is let in to a page or description. */
+  /** Who else is let in to a document. */
   function othersOn({ name }: Address, but?: Peer) {
     const others: Peer[] = [];
     watch.forEach((peer) => {
@@ -136,17 +157,65 @@ export function createCollab(overrides: Partial<typeof LIMITS> = {}): Collab {
     }
   }
 
+  /** Null when the actor does not see it. */
+  async function open(
+    document: Document,
+    address: Address,
+    actor: Actor,
+  ): Promise<OpenDocument<StoreStatus> | null> {
+    const onApplied = (after: number, upTo: number) =>
+      void reportAgents(address, after, upTo);
+    if (address.kind !== "board") {
+      const { read } = DOCUMENTS[address.kind];
+      const content = await read(actor, address.id);
+      return content && new OpenPage(document, address, content, onApplied);
+    }
+    const content = await readLiveBoard(actor, address.id);
+    if (!content) return null;
+    const board: OpenBoard = new OpenBoard(
+      document,
+      address,
+      content,
+      onApplied,
+      () => leaveBehind(board),
+    );
+    return board;
+  }
+
+  /**
+   * Ends everything that has the document, of which nothing can be stored any more. Whoever comes
+   * now gets the one that has taken its place.
+   */
+  function leaveBehind({ document, address }: OpenBoard) {
+    if (documents.get(address.name)?.document !== document) return;
+    documents.delete(address.name);
+    hocuspocus.documents.delete(address.name);
+    for (const peer of othersOn(address)) peer.end(COLLAB_CLOSE.generation);
+    document.destroy();
+  }
+
+  /** Tells which document it gets. One that has another must not get anything of it. */
+  function agreeOn(peer: Peer, { generation }: OpenBoard) {
+    if (peer.hasGeneration) return;
+    if (peer.generation !== null && peer.generation !== generation) {
+      end(peer, COLLAB_CLOSE.generation);
+    }
+    tell(peer, { type: "generation", generation });
+    peer.hasGeneration = true;
+  }
+
   const hocuspocus = new Hocuspocus<Context>({
     quiet: true,
-    // What a message changes is handed out by itself, see OpenPage.
+    // What a message changes is handed out by itself, see OpenDocument.
     flushDelay: false,
     // For who answers the pings of the WebSocket, but not those of the protocol.
     timeout: 2 * limits.heartbeatMs,
 
     async onAuthenticate({ token, request, connectionConfig, context }) {
       const { peer } = context;
-      // The cookie says who it is, which leaves the token of the protocol for the format.
-      if (token !== String(FORMAT_VERSION)) end(peer, COLLAB_CLOSE.format);
+      const known = readToken(peer.address, token);
+      if (!known) return end(peer, COLLAB_CLOSE.format);
+      peer.generation = known.generation;
       const admitted = await admit(request.headers, peer.address).catch(
         (error) => {
           log("error", "collab sign-in failed", errorFields(error));
@@ -174,23 +243,16 @@ export function createCollab(overrides: Partial<typeof LIMITS> = {}): Collab {
     async onLoadDocument({ document, documentName, context: { peer } }) {
       const { address } = peer;
       try {
-        const content = await DOCUMENTS[address.kind].read(
-          peer.account!.actor,
-          address.id,
-        );
-        if (!content) return;
-        const page = new OpenPage(
-          document,
-          address,
-          content,
-          (after, upTo) => void reportAgents(address, after, upTo),
-        );
-        pages.set(documentName, page);
+        const opened = await open(document, address, peer.account!.actor);
+        if (!opened) return;
+        documents.set(documentName, opened);
         document.on("destroy", () => {
-          if (pages.get(documentName) === page) pages.delete(documentName);
+          if (documents.get(documentName) === opened) {
+            documents.delete(documentName);
+          }
         });
       } catch (error) {
-        log("error", "page not opened", {
+        log("error", "document not opened", {
           ...idField(address),
           ...errorFields(error),
         });
@@ -198,15 +260,15 @@ export function createCollab(overrides: Partial<typeof LIMITS> = {}): Collab {
     },
 
     async connected({ connection }) {
-      // What was stored between reading the page and now was told to nobody.
-      void catchUp(pages.get(connection.document.name));
+      // What was stored between reading the document and now was told to nobody.
+      void catchUp(documents.get(connection.document.name));
     },
 
-    async beforeHandleMessage({ document, context }) {
-      if (pages.get(document.name)?.document !== document) {
-        end(context.peer, COLLAB_CLOSE.later);
-      }
-      if (!(await context.peer.mayGoOn())) throw COLLAB_CLOSE.later;
+    async beforeHandleMessage({ document, context: { peer } }) {
+      const opened = documents.get(document.name);
+      if (opened?.document !== document) end(peer, COLLAB_CLOSE.later);
+      if (opened instanceof OpenBoard) agreeOn(peer, opened);
+      if (!(await peer.mayGoOn())) throw COLLAB_CLOSE.later;
     },
 
     async afterHandleMessage({ context }) {
@@ -219,7 +281,10 @@ export function createCollab(overrides: Partial<typeof LIMITS> = {}): Collab {
       // that it is not saved. Otherwise it finds everything applied and confirms that.
       connection.readOnly = true;
       const { incomplete } = peer;
-      if (!peer.isStored && !(await store(peer, pages.get(document.name)!))) {
+      if (
+        !peer.isStored &&
+        !(await store(peer, documents.get(document.name)!))
+      ) {
         if (incomplete.length > 0 && type === messageYjsUpdate) {
           peer.send(
             new OutgoingMessage(peer.address.name)
@@ -264,13 +329,16 @@ export function createCollab(overrides: Partial<typeof LIMITS> = {}): Collab {
    * Stores the change that is handled now, and with it what the same browser has sent meanwhile.
    * False when it is not stored, but the connection goes on.
    */
-  async function store(peer: Peer, page: OpenPage): Promise<boolean> {
+  async function store(
+    peer: Peer,
+    opened: OpenDocument<StoreStatus>,
+  ): Promise<boolean> {
     let hasAsked = false;
     for (;;) {
       if (!(await peer.mayGoOn())) throw COLLAB_CLOSE.later;
       if (!peer.canEdit) return false;
       let bundle: Waiting[] = [];
-      const status = await page
+      const status = await opened
         .store(peer.account!.actor, peer.key, () => {
           bundle = peer.bundle();
           const changes = bundle.map(({ change }) => change!);
@@ -289,17 +357,17 @@ export function createCollab(overrides: Partial<typeof LIMITS> = {}): Collab {
         for (const waiting of bundle) waiting.isStored = true;
         return true;
       }
-      if (status === "not_found" && peer.address.kind === "task" && !hasAsked) {
-        // In the trash it can still be read, so the rights decide what becomes of the connection.
+      const mayStillRead =
+        status === "archived" ||
+        // In the trash.
+        (status === "not_found" && peer.address.kind === "task");
+      if (mayStillRead && !hasAsked) {
+        // The rights decide what becomes of the connection.
         hasAsked = true;
         watch.changed(peer.account!.actor.accountId);
         continue;
       }
-      if (
-        bundle.length > 1 &&
-        status !== "forbidden" &&
-        status !== "not_found"
-      ) {
+      if (bundle.length > 1 && !OF_ALL_CHANGES.has(status)) {
         // What is wrong with one of them must not concern the others, so each is tried by itself.
         for (const waiting of bundle) waiting.isAlone = true;
         continue;
@@ -434,9 +502,9 @@ export function createCollab(overrides: Partial<typeof LIMITS> = {}): Collab {
     void sockets.handleUpgrade(request, socket, head);
   });
 
-  async function catchUp(page: OpenPage | undefined, revision?: number) {
+  async function catchUp(opened: OpenDocument | undefined, revision?: number) {
     try {
-      await page?.catchUp(revision);
+      await opened?.catchUp(revision);
     } catch (error) {
       // Tried again with the next change, the next connection to the database or the next round.
       log("error", "changes not read", errorFields(error));
@@ -446,11 +514,18 @@ export function createCollab(overrides: Partial<typeof LIMITS> = {}): Collab {
   return {
     server,
     pageChanged: (pageId, revision) =>
-      void catchUp(pages.get(pageId), revision),
+      void catchUp(documents.get(pageId), revision),
     taskChanged: (taskId, revision) =>
-      void catchUp(pages.get(collabTaskName(taskId)), revision),
+      void catchUp(documents.get(collabTaskName(taskId)), revision),
+    boardChanged(boardId, revision, generation) {
+      const opened = documents.get(collabBoardName(boardId));
+      if (!(opened instanceof OpenBoard)) return;
+      // The document is written anew without a new revision.
+      const isSame = opened.generation === generation;
+      void catchUp(opened, isSame ? revision : undefined);
+    },
     catchUp: () => {
-      for (const page of pages.values()) void catchUp(page);
+      for (const opened of documents.values()) void catchUp(opened);
     },
     accessChanged: (id) => watch.changed(id),
     async stop() {
@@ -462,7 +537,7 @@ export function createCollab(overrides: Partial<typeof LIMITS> = {}): Collab {
       const timer = setTimeout(resolve, 3_000);
       await Promise.race([closed, late]);
       clearTimeout(timer);
-      await Promise.all([...pages.values()].map((page) => page.settled()));
+      await Promise.all([...documents.values()].map((it) => it.settled()));
       watch.stop();
     },
   };

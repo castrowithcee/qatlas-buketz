@@ -13,6 +13,7 @@ import {
 
 export * from "./attachments";
 export * from "./copy";
+export * from "./embedded";
 export * from "./entries";
 export * from "./export";
 export * from "./folders";

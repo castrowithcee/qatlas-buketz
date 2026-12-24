@@ -15,9 +15,9 @@ export type ChangedEnd = { kind: LinkKind; id: string };
 
 /**
  * Records that the links of these objects changed, for those who follow them, without a new version.
- * Each entry names its own object only. source: the object whose links changed. When that is a page or
- * task in a personal area or its projects, the ends outside of these are told nothing. Call it last,
- * like recordChange.
+ * Each entry names its own object only. source: the object whose links changed. When that is a page,
+ * a board or a task in a personal area or its projects, the ends outside of these are told nothing.
+ * Call it last, like recordChange.
  */
 export async function recordLinkChanges(
   client: Client,
@@ -60,7 +60,7 @@ export async function setPageReferences(
   pageId: string,
   content: unknown[],
 ): Promise<ChangedEnd[]> {
-  const found = listBlockReferences(content);
+  const found = listBlockReferences(content, readAuthEnv().publicUrl);
   const { rows } = await client.query<ChangedEnd>(
     `SELECT end_kind AS kind, end_id AS id FROM app.set_page_references($1, $2, $3, $4)`,
     [

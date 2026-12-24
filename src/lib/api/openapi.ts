@@ -265,7 +265,7 @@ export function buildOpenApiDocument(
           "The content exceeds its limit (codes too_large, page_too_large, board_too_large).",
         ),
         Unprocessable: errorResponse(
-          "Well-formed, but not processable as sent (codes idempotency_key_reused, unsupported_format_version, for the content of a page also too_deep, paragraph_too_complex, too_complex, invalid_content and unknown_placeholder, for that of a board unknown_element, invalid_element, invalid_content, unknown_file, embedded_images and has_images).",
+          "Well-formed, but not processable as sent (codes idempotency_key_reused, unsupported_format_version, for the content of a page also too_deep, paragraph_too_complex, too_complex, invalid_content and unknown_placeholder, for that of a board unknown_element, invalid_element, invalid_content, unknown_file and unsupported_image).",
         ),
         Unavailable: {
           ...errorResponse("No capacity at the moment (code unavailable)."),

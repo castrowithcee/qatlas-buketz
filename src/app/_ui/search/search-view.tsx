@@ -20,6 +20,7 @@ import {
   inTrash,
   isFiltered,
   SEARCH_TABS,
+  SHOWN_KINDS,
   searchQuery,
   STATE,
   sumCounts as sum,
@@ -45,8 +46,6 @@ const NOTES: Record<SearchNote, string> = {
 
 const PHONE = "(width < 48rem)";
 
-const ALL_KINDS = SEARCH_TABS.flatMap(({ kinds }) => kinds);
-
 /** The page of the trash has no tab for a kind that has none. */
 const tabsOf = (trash: boolean | undefined) =>
   trash
@@ -70,7 +69,7 @@ function KindTabs({
       aria-label="Art"
       className="flex min-w-0 [scrollbar-width:none] gap-1 overflow-x-auto max-md:-mx-4 max-md:px-4 max-md:py-1 md:-mx-1 md:px-1 md:py-1"
     >
-      {[{ id: null, name: "Alles", kinds: ALL_KINDS }, ...tabs].map(
+      {[{ id: null, name: "Alles", kinds: SHOWN_KINDS }, ...tabs].map(
         ({ id, name, kinds }) => {
           const count = sum(counts, kinds);
           return (
@@ -253,7 +252,7 @@ export function SearchView({
 
   const found = sum(
     counts,
-    SEARCH_TABS.find(({ id }) => id === loaded.tab)?.kinds ?? ALL_KINDS,
+    SEARCH_TABS.find(({ id }) => id === loaded.tab)?.kinds ?? SHOWN_KINDS,
   );
   return (
     <div onKeyDown={onKeyDown} className="flex min-w-0 flex-1 flex-col">

@@ -134,13 +134,13 @@ export const fileContentQuerySchema = z.strictObject({
 });
 
 export const fileUsageSchema = z.object({
-  kind: z.enum(["page", "task"]),
+  kind: z.enum(["board", "page", "task"]),
   id: z.uuid(),
-  title: z.string(),
+  title: z.string().meta({ description: "For a board its name." }),
   placeKind: z.enum(["project", "teamspace", "personal"]),
   placeId: z.uuid().meta({
     description:
-      "Where the page lies; for a task the project of the attachment.",
+      "Where the page or board lies; for a task the project of the attachment.",
   }),
   placeName: z.string(),
 });
@@ -319,7 +319,7 @@ export const dateienEndpoints: Endpoint[] = [
     path: `${FILE}/usages`,
     summary: "Where a file is used",
     description:
-      "For everybody who may see the file: the tasks it is attached to and the pages that show it, as far as the account sees them. Sorted by kind and id, paged with limit and cursor. A usage gives no access: of the others only the number is told, in hidden, on the first page, without pages in personal areas. Deleted tasks and pages are left out until they are restored. The pages follow a change of their content after a few seconds.",
+      "For everybody who may see the file: the tasks it is attached to, the pages that show it and the boards that show it or link to it, as far as the account sees them. Sorted by kind and id, paged with limit and cursor. A usage gives no access: of the others only the number is told, in hidden, on the first page, without pages and boards in personal areas. Deleted ones are left out until they are restored. Pages and boards follow a change of their content after a few seconds.",
     params: fileParamsSchema,
     query: fileUsageListQuerySchema,
     responses: {
