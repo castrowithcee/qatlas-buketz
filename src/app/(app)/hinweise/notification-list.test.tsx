@@ -37,6 +37,7 @@ const mention: Notification = {
   pageTitle: null,
   commentId: "c",
   blockId: null,
+  deadlines: null,
   createdOn: "2027-01-01",
   createdAt: "2027-01-01T00:00:00.000Z",
   readAt: null,
@@ -49,6 +50,7 @@ const bundle: Notification = {
   events: ["status", "comment"],
   count: 21,
   commentId: null,
+  deadlines: null,
 };
 
 describe("NotificationList", () => {

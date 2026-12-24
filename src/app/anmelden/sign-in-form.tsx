@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useState, type FormEvent, type ReactNode } from "react";
+import { TIME_ZONE_COOKIE } from "@/lib/accounts/time-zone-rules";
 import { authClient } from "@/lib/auth/client";
 import { FORGOT_PASSWORD_PATH } from "@/lib/auth/routes";
 import { tooManyAttempts } from "@/lib/rate-limit/wait";
@@ -38,6 +39,9 @@ export function SignInForm() {
     setBusy(true);
     setError(undefined);
     try {
+      // For the reminders of deadlines, unless a time zone was chosen.
+      const { timeZone } = Intl.DateTimeFormat().resolvedOptions();
+      document.cookie = `${TIME_ZONE_COOKIE}=${timeZone}; Path=/; Max-Age=600; SameSite=Lax`;
       if (step === "password") {
         const { data, error } = await authClient.signIn.email({
           email: String(form.get("email")),

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import {
+  DEADLINE_KINDS,
   MAX_UNREAD_COUNT,
   NOTIFICATION_DAYS,
   NOTIFICATION_EVENTS,
@@ -22,7 +23,7 @@ const notificationShape = {
   id: z.uuid(),
   event: z.enum(NOTIFICATION_EVENTS).meta({
     description:
-      "The last thing that happened. mention: a comment, the description of a task or a page mentions this account. assignment: the task was assigned to it. comment: somebody commented on the task. status: the status of the task changed. new_task: a task was added to the project. page_change: title, type or content of the page changed.",
+      "The last thing that happened. mention: a comment, the description of a task or a page mentions this account. assignment: the task was assigned to it. comment: somebody commented on the task. status: the status of the task changed. new_task: a task was added to the project. page_change: title, type or content of the page changed. deadline_near: a deadline is tomorrow or in an hour. deadline_overdue: a deadline has passed.",
   }),
   events: z.array(z.enum(NOTIFICATION_EVENTS)).meta({
     description: "Everything that happened, each kind once.",
@@ -45,7 +46,7 @@ const notificationShape = {
   }),
   taskId: z.uuid().nullable().meta({
     description:
-      "The task it is about, null otherwise. Without a task and a page it is about the project.",
+      "The task it is about, null otherwise. Without a task, a page and deadlines it is about the project.",
   }),
   taskTitle: z.string().nullable(),
   pageId: z.uuid().nullable().meta({
@@ -60,6 +61,19 @@ const notificationShape = {
     description:
       "The block of the page with the mention, as in the page as JSON, null for everything else. It may be gone by now.",
   }),
+  deadlines: z
+    .array(
+      z.object({
+        taskId: z.uuid(),
+        title: z.string(),
+        kind: z.enum(DEADLINE_KINDS),
+      }),
+    )
+    .nullable()
+    .meta({
+      description:
+        "Only for deadline_near and deadline_overdue, null otherwise: the tasks the account still sees, at most 100. tomorrow: due the next day. hour: due within an hour. overdue: passed. count and events tell of these tasks alone. With a single one taskId names it, with several taskId and projectId are null.",
+    }),
   createdOn: z.string().meta({
     description: "Calendar date in UTC of the last thing that happened.",
   }),
@@ -189,7 +203,7 @@ export const zusammenarbeitEndpoints: Endpoint[] = [
     method: "GET",
     path: NOTIFICATIONS,
     summary: "The notifications of the account",
-    description: `The newest first, without the right to see the history by day. ${VISIBLE} Each mention has its own; that of a comment goes with it, and several in one page or description by the same author are one. Everything else about one task, page or project is one notification as long as that is unread, and somebody who changes many tasks at once is told of with their project. Nobody is told what they did in person, but what their agents did. They are deleted ${NOTIFICATION_DAYS} days after the last thing they tell of.`,
+    description: `The newest first, without the right to see the history by day. ${VISIBLE} Each mention has its own; that of a comment goes with it, and several in one page or description by the same author are one. Deadlines are told to whoever is responsible for a task or watches it, at 8 o'clock of the account on the day before and after, and an hour before one with a time. Those of one morning share one notification per workspace. Everything else about one task, page or project is one notification as long as that is unread, and somebody who changes many tasks at once is told of with their project. Nobody is told what they did in person, but what their agents did. They are deleted ${NOTIFICATION_DAYS} days after the last thing they tell of.`,
     query: notificationListQuerySchema,
     responses: {
       200: z.object({

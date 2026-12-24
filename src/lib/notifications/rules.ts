@@ -15,8 +15,14 @@ export const NOTIFICATION_EVENTS = [
   "status",
   "new_task",
   "page_change",
+  "deadline_near",
+  "deadline_overdue",
 ] as const;
 export type NotificationEvent = (typeof NOTIFICATION_EVENTS)[number];
+
+/** Which reminder of a deadline it is. As in app.notification_task. */
+export const DEADLINE_KINDS = ["tomorrow", "hour", "overdue"] as const;
+export type DeadlineKind = (typeof DEADLINE_KINDS)[number];
 
 /** Whether an account wants to hear about an object. none: only what concerns itself. */
 export const WATCH_STATES = ["watching", "muted", "none"] as const;
