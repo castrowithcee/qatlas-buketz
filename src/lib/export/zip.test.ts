@@ -157,9 +157,13 @@ describe("a ZIP", () => {
 
   it("has more entries than fit without ZIP64", async () => {
     const count = 65_536;
+    async function* one(text: string) {
+      yield Buffer.from(text);
+    }
     async function* many() {
       for (let i = 0; i < count; i++) {
-        yield { name: `${i}`, data: Buffer.from(`${i}`) };
+        // Compressing each of them would take most of the time.
+        yield { name: `${i}`, content: one(`${i}`), size: 5, stored: true };
       }
     }
     const archive = await buffer(zip(many()));

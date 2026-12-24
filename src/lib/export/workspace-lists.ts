@@ -47,12 +47,12 @@ export type ExportContext = {
 const PAGE = 100;
 /** Their descriptions can be long. */
 const PROJECT_PAGE = 20;
-const TASK_PAGE = 50;
+const TASK_PAGE = 200;
 // Pages of what belongs to the tasks of one page. The longer an entry can be, the fewer of them.
-const COMMENT_PAGE = 50;
+const COMMENT_PAGE = 100;
 const HISTORY_PAGE = 200;
 const VERSION_PAGE = 20;
-const PAGE_PAGE = 20;
+const PAGE_PAGE = 50;
 /** Each one with a whole content, which can have some megabytes. */
 const PAGE_VERSION_PAGE = 4;
 const FILE_PAGE = 200;

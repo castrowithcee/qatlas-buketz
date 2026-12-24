@@ -3,7 +3,7 @@ import { errorFields, log } from "@/lib/log";
 /** How long nobody may take the next block. Less than what an idle snapshot stands. */
 const STALL_MS = 60_000;
 /** How long a delivery may take. An open snapshot keeps the database from cleaning up. */
-const TOTAL_MS = 30 * 60_000;
+const TOTAL_MS = 60 * 60_000;
 
 /** Ends a delivery. The code reaches the log. */
 export class ExportEnded extends Error {

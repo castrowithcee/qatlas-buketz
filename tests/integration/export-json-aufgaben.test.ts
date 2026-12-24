@@ -42,7 +42,7 @@ const task = make(
   "long", // more entries than any page holds
 );
 /** Together with the others more than one page. */
-const MANY = 60;
+const MANY = 220;
 const LONG = { comments: 120, history: 450, versions: 45 };
 
 function admin(sql: string) {
