@@ -113,6 +113,8 @@ export function mapValue(
     exceptions.push({ field: source.id, reason, message, value });
   };
   const all = (value: MappedValue | undefined) => ({ value, exceptions });
+  // A button holds no value.
+  if (source.type === "button") return all(undefined);
   if (isEmpty(raw)) return all(null);
   const items = itemsOf(raw);
 

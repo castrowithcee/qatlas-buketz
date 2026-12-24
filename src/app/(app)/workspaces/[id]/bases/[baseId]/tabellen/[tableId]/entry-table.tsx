@@ -26,6 +26,7 @@ import { baseFieldsPath, baseTablePath } from "@/lib/auth/routes";
 import type { BaseEntry } from "@/lib/bases";
 import { MAX_WRITTEN_ENTRIES } from "@/lib/bases/rules";
 import type { BaseViewOptions } from "@/lib/bases/view-options";
+import { holdsNoValue } from "@/lib/fields/value";
 import { duplicateEntryAction } from "../../../entry-actions";
 import { useOfferMainAction } from "../../main-action";
 import type { FirstEntries } from "./data";
@@ -556,6 +557,7 @@ export function EntryTable({
     });
 
   const isList = presentation !== "table";
+  const isCards = isBoard || presentation === "gallery";
   const image = cardImageOf(fields, { presentation, imageField });
   // The bar can be ahead, then the entries still come without the groups that a board needs.
   const lanes = isBoard
@@ -573,9 +575,11 @@ export function EntryTable({
     () =>
       wanted.split(",").flatMap((id) => {
         const field = fields.find((one) => one.id === id);
-        return field && field !== image && field !== laneField ? [field] : [];
+        if (!field || field === image || field === laneField) return [];
+        // A card is pressed itself.
+        return isCards && holdsNoValue(field.type) ? [] : [field];
       }),
-    [wanted, fields, image, laneField],
+    [wanted, fields, image, laneField, isCards],
   );
   const isFiltered = options.filter.conditions.length > 0;
   const newEntry = adding && canEdit && (

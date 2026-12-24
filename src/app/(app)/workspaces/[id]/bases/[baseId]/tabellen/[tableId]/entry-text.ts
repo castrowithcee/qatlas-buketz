@@ -43,7 +43,7 @@ export function readTexts(form: FormData, name: string): Texts {
 
 /** Links and files are edited elsewhere, the rest fills itself. */
 export const isEditable = ({ type }: Pick<EntryField, "type">) =>
-  !isComputed(type) && type !== "link" && type !== "file";
+  !isComputed(type) && type !== "link" && type !== "file" && type !== "button";
 
 const moment = new Intl.DateTimeFormat("de-DE", {
   dateStyle: "medium",

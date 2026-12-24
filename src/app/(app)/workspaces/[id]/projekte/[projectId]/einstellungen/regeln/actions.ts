@@ -2,6 +2,7 @@
 
 import { refresh } from "next/cache";
 import { actor } from "@/app/_ui/field-actions";
+import type { SaveAnswer } from "@/app/_ui/rules/types";
 import { automationCreationSchema } from "@/lib/api/endpoints/automatisierung";
 import {
   changeAutomation,
@@ -22,15 +23,6 @@ const invalid = ({ field }: InvalidAutomation) =>
   field === "trigger"
     ? "Der Auslöser geht so nicht (mehr). Prüfe Feld und Wert."
     : "Die Aktion geht so nicht (mehr). Prüfe die Auswahl und den Wert.";
-
-export type SaveAnswer =
-  | { status: "saved" }
-  | {
-      status: "refused";
-      message: string;
-      /** After a conflict: the version that another save would replace. */
-      version?: number;
-    };
 
 /** Creates a rule, or changes the one given. */
 export async function saveRuleAction(

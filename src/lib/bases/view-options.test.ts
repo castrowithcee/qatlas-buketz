@@ -265,6 +265,28 @@ describe("a filter with 'ich'", () => {
   });
 });
 
+describe("a button", () => {
+  it("can be shown or hidden and nothing else", () => {
+    const button: EntryField = { id: id(500), type: "button" };
+    expect(comparisonsFor(button)).toEqual([]);
+    expect(summariesFor(button)).toEqual([]);
+    const { options, ignored } = resolveBaseViewOptions(
+      parse({
+        fields: [button.id],
+        sort: [{ fieldId: button.id, descending: false }],
+        group: { fieldId: button.id },
+        filter: { match: "all", conditions: [when(button.id, "eq", null)] },
+      }),
+      { ...source, fields: [...fields, button] },
+    );
+    expect(options.fields).toEqual([button.id]);
+    expect(options.sort).toEqual([]);
+    expect(options.group).toBeNull();
+    expect(options.filter.conditions).toEqual([]);
+    expect(ignored.map(({ key }) => key)).toEqual(["filter", "sort", "group"]);
+  });
+});
+
 describe("a field", () => {
   it("offers what its values can be compared by and come to", () => {
     const offered = (name: keyof typeof ids) => {

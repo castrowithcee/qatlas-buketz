@@ -37,7 +37,7 @@ import {
   type BaseViewOptions,
   type IgnoredBasePart,
 } from "@/lib/bases/view-options";
-import type { BaseFieldType } from "@/lib/fields/value";
+import { holdsNoValue, type BaseFieldType } from "@/lib/fields/value";
 import { shownAs, type EntryField } from "./types";
 
 /**
@@ -434,6 +434,8 @@ function columnFields(
   const offered = others.filter(
     (field) =>
       field !== image &&
+      // A card is pressed itself.
+      !holdsNoValue(field.type) &&
       // The column of a board says it already.
       !(presentation === "board" && field.id === group),
   );

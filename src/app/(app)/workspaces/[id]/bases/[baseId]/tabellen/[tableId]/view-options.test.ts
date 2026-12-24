@@ -238,6 +238,7 @@ describe("a gallery", () => {
     fieldOf("file", { id: "plan" }),
     fieldOf("number"),
     fieldOf("file", { id: "photo" }),
+    fieldOf("button"),
     fieldOf("date"),
     fieldOf("url"),
   ];

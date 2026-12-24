@@ -235,6 +235,11 @@ export function throwBaseFieldRefusal(result: FieldRefusal): never {
         "format",
         "Send format null, together with the formula if both change.",
       );
+    case "invalid_label":
+      throw errors.invalidRequest(
+        "Only a button has a label, of 1 to 50 characters without control characters.",
+        "label",
+      );
     case "computed_type":
       throw invalid(
         "computed_type",
@@ -245,7 +250,7 @@ export function throwBaseFieldRefusal(result: FieldRefusal): never {
     case "link_type":
       throw invalid(
         "link_type",
-        "A link and a field with files are neither required nor have a default.",
+        "A link, a field with files and a button are neither required nor have a default.",
         "type",
         "Leave required and defaultValue out.",
       );

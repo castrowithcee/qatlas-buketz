@@ -5,6 +5,8 @@ import {
 } from "@/lib/bases/rules";
 import { versionField, type Endpoint } from "../contract";
 import { listQuery } from "../query";
+import { baseAutomationEndpoints } from "./base-automations";
+import { baseButtonEndpoints } from "./base-buttons";
 import { baseCommentEndpoints } from "./base-comments";
 import { baseEntryQueryEndpoints } from "./base-entry-query";
 import { baseEntryEndpoints } from "./base-entries";
@@ -13,6 +15,7 @@ import { baseFieldEndpoints } from "./base-fields";
 import { baseImportEndpoints } from "./base-imports";
 import { baseTrashEndpoints } from "./base-trash";
 import { baseViewEndpoints } from "./base-views";
+import { baseWebhookEndpoints } from "./base-webhooks";
 import {
   teamspaceMemberChangeSchema,
   teamspaceMemberCreationSchema,
@@ -357,6 +360,9 @@ export const basesEndpoints: Endpoint[] = [
   ...baseEntryFileEndpoints,
   ...baseCommentEndpoints,
   ...baseViewEndpoints,
+  ...baseAutomationEndpoints,
+  ...baseWebhookEndpoints,
+  ...baseButtonEndpoints,
   ...baseTrashEndpoints,
   ...baseImportEndpoints,
 ];

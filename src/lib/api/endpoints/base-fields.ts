@@ -211,6 +211,9 @@ const defaultValue = valueField.meta({
   description:
     "As the type of the field demands: text, date as YYYY-MM-DD, option id or account id as string, number, boolean, or a list of option ids. null is no default, which differs from 0 and false. Skipped when it is no longer valid.",
 });
+const label = z.string().meta({
+  description: "Only for type button: 1 to 50 characters after trimming.",
+});
 const after = z.uuid().nullable().optional();
 const nextCursor = z.string().nullable().meta({
   description: "Cursor of the next page, null on the last page.",
@@ -233,6 +236,13 @@ export const baseFieldSchema = z.object({
   link,
   lookup,
   formula,
+  label: z.string().nullable().meta({
+    description: "The label of a button, null for every other type.",
+  }),
+  usable: z.boolean().nullable().meta({
+    description:
+      "Only for type button, null for every other: whether pressing it does something now. false without a rule, with one that is off or rests or cannot act. Nothing else is told of the rule.",
+  }),
   required: z.boolean().meta({
     description:
       "An entry cannot be created without a value and the value cannot be emptied.",
@@ -278,6 +288,10 @@ export const baseFieldCreationSchema = z.strictObject({
     description:
       "Needed for type formula, and only there. The text with the names of the fields, or as it is stored.",
   }),
+  label: label.optional().meta({
+    description:
+      "Only for type button: 1 to 50 characters after trimming, without it the name of the field, shortened.",
+  }),
   required: z.boolean().default(false),
   defaultValue: defaultValue.default(null),
 });
@@ -310,6 +324,7 @@ export const baseFieldChangeSchema = z
       description:
         "Only for type formula. Takes the place of the whole formula, also of one whose text the account may not see. 409 formula_in_use when another formula or a lookup reads the field and would no longer work, with those fields in the message.",
     }),
+    label: label.optional(),
     required: z.boolean().optional(),
     defaultValue: defaultValue.optional(),
     after: after.meta({
@@ -578,7 +593,7 @@ export const baseFieldEndpoints: Endpoint[] = [
     method: "POST",
     path: FIELDS,
     summary: "Create a field",
-    description: `${RULE} The field stands behind all others. Types created_at, updated_at, created_by and updated_by are filled by the entry, type lookup by what the entry is linked with whenever it is read, type formula by calculating it: they take neither required nor defaultValue, 400 computed_type, and neither do types link and file, 400 link_type. A field of type file holds files from any place of the workspace, it cannot be sorted, grouped or used in a formula. Of a table in link that the account may not see it learns the same as of one that does not exist: 400 unknown_target, and in lookup 400 unknown_target_field. A formula that is not right answers 400 invalid_formula with formulaErrors.`,
+    description: `${RULE} The field stands behind all others. Types created_at, updated_at, created_by and updated_by are filled by the entry, type lookup by what the entry is linked with whenever it is read, type formula by calculating it: they take neither required nor defaultValue, 400 computed_type, and neither do types link, file and button, 400 link_type. A field of type button holds no value: it has a label and at most one rule with the trigger entry.button_pressed, and cannot be filtered, sorted, grouped, summarized or used in a formula. A field of type file holds files from any place of the workspace, it cannot be sorted, grouped or used in a formula. Of a table in link that the account may not see it learns the same as of one that does not exist: 400 unknown_target, and in lookup 400 unknown_target_field. A formula that is not right answers 400 invalid_formula with formulaErrors.`,
     params: baseFieldTableParamsSchema,
     body: baseFieldCreationSchema,
     responses: { 201: baseFieldSchema },
@@ -597,7 +612,7 @@ export const baseFieldEndpoints: Endpoint[] = [
     method: "PATCH",
     path: FIELD,
     summary: "Change a field",
-    description: `${RULE} Changes name, description, format, formula, required, default, order or how many entries a link takes, never what a link leads to or what a lookup reads. The type changes only with /conversion below the field. The first field has type text, url, email, number, date or single_select, otherwise 400 invalid_first_field. Returns it with its version.`,
+    description: `${RULE} Changes name, description, label of a button, format, formula, required, default, order or how many entries a link takes, never what a link leads to or what a lookup reads. The type changes only with /conversion below the field. The first field has type text, url, email, number, date or single_select, otherwise 400 invalid_first_field. Returns it with its version.`,
     params: baseFieldParamsSchema,
     body: baseFieldChangeSchema,
     responses: { 200: baseFieldSchema },

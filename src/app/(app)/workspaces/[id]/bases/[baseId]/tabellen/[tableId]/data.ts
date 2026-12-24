@@ -122,6 +122,8 @@ export async function loadFields(
           result: entryField(field).result,
           lacks: lacking.has(field.id),
           isKept: field.formula?.kept,
+          label: field.label,
+          usable: field.usable,
           conversion: field.conversion,
         })),
       )
@@ -377,13 +379,15 @@ export async function answerRequest(
   const place = { actor, baseId, tableId, reading };
   const fields = listed.map(entryField);
   const { entryId } = request;
-  const [windows, stand, summary, entry, offset] = await Promise.all([
+  const readEntry = () =>
+    entryId
+      ? getBaseEntry(actor, baseId, tableId, entryId, reading)
+      : undefined;
+  const [windows, stand, summary, found, offset] = await Promise.all([
     loadWindows(place, options, fields, request.windows),
     request.stand ? loadStand(place, options, fields) : undefined,
     request.summary ? loadSummaries(place, options, fields) : undefined,
-    entryId
-      ? getBaseEntry(actor, baseId, tableId, entryId, reading)
-      : undefined,
+    readEntry(),
     entryId && request.offset
       ? loadOffset(place, options, fields, entryId)
       : undefined,
@@ -398,9 +402,11 @@ export async function answerRequest(
   }
   if (!windows || stand === null || summary === null) return null;
   const trash =
-    entryId && entry === null
+    entryId && found === null
       ? await findTrashedBaseEntry(actor, baseId, tableId, entryId)
       : undefined;
+  // Restored between the two it is in neither. As a lost one it would end what is being written on it.
+  const entry = trash === null ? await readEntry() : found;
   const answer = { windows, stand, summary, entry, trash, offset };
   const named = namedIn(fields, options, answer);
   const people =
