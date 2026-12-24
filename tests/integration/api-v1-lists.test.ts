@@ -392,7 +392,8 @@ INSERT INTO app.board (workspace_id, place_id, name, deleted_at)
   SELECT '${data[0]!.id}', p.place, 'Z, 1', d.at
     FROM (VALUES ('${projects[0]}'::uuid), ('${teamspace}'::uuid), ('${personal}'::uuid)) p (place), (VALUES (NULL), (now())) d (at);
 INSERT INTO app.board (id, workspace_id, place_id, name) VALUES ('${board}', '${data[0]!.id}', '${projects[0]}', 'Z, 2');
-INSERT INTO app.board_reference (board_id, workspace_id, element_id, target_teamspace_id) VALUES ('${board}', '${data[0]!.id}', 'e', '${teamspace}');
+INSERT INTO app.board_reference (board_id, workspace_id, element_id, target_teamspace_id)
+  SELECT id, workspace_id, 'e', '${teamspace}' FROM app.board WHERE place_id = '${projects[0]}' AND name = 'Z, 1' AND deleted_at IS NULL;
 INSERT INTO app.search_synonym (workspace_id, terms, keys) VALUES ('${data[0]!.id}', ARRAY['AGB', 'Bedingungen'], '{}');
 INSERT INTO app.project_section (workspace_id, project_id, name, position) VALUES ('${data[0]!.id}', '${projects[0]}', 'S', 1);
 INSERT INTO app.saved_view (workspace_id, project_id, created_by, name, presentation, options, position) VALUES ('${data[0]!.id}', '${projects[0]}', '${ids.u}', 'V', 'list', '{}', 1);
@@ -460,6 +461,7 @@ INSERT INTO app.place_group (place_id, workspace_id, kind, group_id, role_id)
   SELECT p.id, p.workspace_id, p.kind, '${group}', r.id FROM app.place p, app.role r
    WHERE p.id IN ('${projects[0]}', '${teamspace}', '${base}') AND r.workspace_id IS NULL AND r.key = 'project_viewer';
 INSERT INTO app.object_link (workspace_id, source_page_id, target_task_id) VALUES ('${data[0]!.id}', '${parentPage}', '${task}');
+INSERT INTO app.object_link (workspace_id, source_board_id, target_task_id) VALUES ('${data[0]!.id}', '${board}', '${task}');
 INSERT INTO app.page_reference (page_id, workspace_id, block_id, target_project_id) VALUES ('${parentPage}', '${data[0]!.id}', 'b', '${projects[0]}');
 INSERT INTO app.page_file_usage (page_id, workspace_id, block_id, file_id) VALUES ('${parentPage}', '${data[0]!.id}', 'f', '${usedFile}');
 INSERT INTO app.symbol (workspace_id, project_id, page_id, icon, color) VALUES
