@@ -90,7 +90,12 @@ export async function planFormula(
   | InvalidFormula
   | FormulaInUse
   | UnfitFormat
-  | ({ status: "ok" } & FormulaPlan & { result: FormulaType | null })
+  | ({ status: "ok" } & FormulaPlan & {
+        result: FormulaType | null;
+        /** As it would be, and all fields that the actor sees, with those that it reads. */
+        field: PlannedField;
+        visible: PlannedField[];
+      })
 > {
   const { formula } = given;
   const baseId = given.baseId.toLowerCase();
@@ -133,7 +138,7 @@ export async function planFormula(
   const fields = await loadAll(client, tableId, fieldId);
   // As it is for a field that does not exist yet.
   const id = fieldId ?? NEW_FIELD;
-  const settled = settleFormulas(fields, {
+  const field: PlannedField = {
     ...(fields.find((field) => field.id === fieldId) ?? {
       name: "",
       link: null,
@@ -150,12 +155,13 @@ export async function planFormula(
       result: null,
       stored: false,
       bases: [],
-      uses: [],
+      uses: checked.formula.uses.map(({ fieldId }) => fieldId),
     },
-  });
+  };
+  const settled = settleFormulas(fields, { ...field });
   switch (settled.status) {
     case "ok":
-      return { ...settled, result: checked.formula.type };
+      return { ...settled, result: checked.formula.type, field, visible };
     case "unfit_format":
       return settled;
     case "in_use":

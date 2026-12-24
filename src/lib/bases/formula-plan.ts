@@ -199,8 +199,11 @@ export function settleFormulas(
       const next = describe(loaded.formula, byId);
       if (field.format && !isNumeric(next.result)) {
         if (id === changed.id) return { status: "unfit_format" };
-        broken.push(id);
-        continue;
+        // Without a result it reads something that is gone, which is no reason to hold up anything.
+        if (next.result) {
+          broken.push(id);
+          continue;
+        }
       }
       const reader = id === changed.id ? before : field;
       const old = reader?.formula;

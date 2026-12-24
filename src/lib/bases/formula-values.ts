@@ -7,17 +7,20 @@ import {
   withFormat,
   type Formula,
   type FormulaError,
+  type FormulaContext,
   type FormulaErrorCode,
   type FormulaInput,
   type FormulaOutput,
   type FormulaType,
+  UNAVAILABLE,
 } from "@/lib/formulas";
 import type { FieldValues } from "@/lib/fields/values";
 import { isPercentResult, schemaOf, type PlannedField } from "./formula-plan";
 
 /**
- * The values of kept formulas from the fields of their entry, the same whether they are written or
- * read. Without database access: everything comes from app.base_formula_sources.
+ * The values of formulas from those of the fields that they read, the same whether they are kept or
+ * calculated while reading. Without database access: what kept ones need comes from
+ * app.base_formula_sources, for all others see formula-live.ts.
  */
 
 export type FormulaSources = {
@@ -49,16 +52,21 @@ export type EntryResults = {
   values: Record<string, NonNullable<FormulaOutput>>;
   /** By field id, null without any. */
   errors: Record<string, FormulaProblem> | null;
+  /** The formulas that depend on something the account may not see, missing without any. */
+  unavailable?: string[];
 };
 
 /** A formula can bring its own text to this. */
 const MAX_MESSAGE_LENGTH = 500;
 /** What other requests of the process wait at most, unless a single formula takes longer. */
-const SLICE_MS = 20;
+export const SLICE_MS = 20;
 
 /** A result of a formula itself or why it has none. */
-type Outcome = { value: FormulaOutput } | { problem: FormulaProblem };
-type Loaded = { id: string; type: FormulaType | null } & (
+type Outcome =
+  | { value: FormulaOutput }
+  | { problem: FormulaProblem }
+  | { isUnavailable: true };
+export type LoadedFormula = { id: string; type: FormulaType | null } & (
   { formula: Formula } | { problem: FormulaProblem }
 );
 
@@ -70,8 +78,11 @@ export async function calculateEntries(
   sources: FormulaSources,
   until: number,
 ): Promise<EntryResults[]> {
-  const formulas = loadAll(sources);
+  const kept = sources.fields.filter(({ formula }) => formula?.stored);
+  const formulas = loadFormulas(sources, kept);
   const fields = new Map(sources.fields.map((field) => [field.id, field]));
+  // No kept formula asks for the time.
+  const at = { now: new Date(0), timeZone: sources.timeZone };
   const done: EntryResults[] = [];
   let slice = performance.now();
   for (const entry of sources.entries) {
@@ -81,28 +92,34 @@ export async function calculateEntries(
       await setImmediate();
       slice = performance.now();
     }
-    done.push(calculateEntry(entry, formulas, fields, sources));
+    const read = (_id: string, fieldId: string) => {
+      const field = fields.get(fieldId)!;
+      return ownValue(field, storedValue(field, entry), sources);
+    };
+    const results = calculateEntry(entry.id, formulas, read, at);
+    if (results.unavailable) {
+      throw new Error("A kept formula reads nothing that could be hidden");
+    }
+    done.push(results);
   }
   return done;
 }
 
-/** In the order in which they read each other. */
-function loadAll({ fields, tableId }: FormulaSources): Loaded[] {
+/** These formulas in the order in which they read each other. fields are all that they read. */
+export function loadFormulas(
+  { fields, tableId }: Pick<FormulaSources, "fields" | "tableId">,
+  formulas: PlannedField[],
+): LoadedFormula[] {
   const schema = schemaOf(fields);
-  const kept = new Map(
-    fields.flatMap((field) =>
-      field.formula?.stored ? [[field.id, field.formula] as const] : [],
-    ),
-  );
+  const byId = new Map(formulas.map(({ id, formula }) => [id, formula!]));
   const order = orderCalculations(
-    Array.from(kept, ([fieldId, { uses }]) => ({ fieldId, reads: uses })),
+    Array.from(byId, ([fieldId, { uses }]) => ({ fieldId, reads: uses })),
   );
   if (!order.ok)
     throw new Error(`The formulas of a table are ${order.problem}`);
-  return order.order.map((id): Loaded => {
-    const loaded = loadFormula(kept.get(id)!.source, { schema, tableId });
-    const field = schema.field(id)!;
-    const type = withFormat(field.result ?? null, field.format);
+  return order.order.map((id): LoadedFormula => {
+    const loaded = loadFormula(byId.get(id)!.source, { schema, tableId });
+    const type = resultOf(schema.field(id) as PlannedField);
     // Such as after a change of the language itself.
     return loaded.ok
       ? { id, type, formula: loaded.formula }
@@ -110,34 +127,42 @@ function loadAll({ fields, tableId }: FormulaSources): Loaded[] {
   });
 }
 
+/** With the format that the field has. */
+const resultOf = ({ formula, format }: PlannedField) =>
+  withFormat(formula?.result ?? null, format);
+
 const toProblem = ({ code, message }: FormulaError): FormulaProblem => ({
   code,
   message: toStorable(message.slice(0, MAX_MESSAGE_LENGTH)),
 });
 
-function calculateEntry(
-  entry: SourceEntry,
-  formulas: Loaded[],
-  fields: ReadonlyMap<string, PlannedField>,
-  sources: FormulaSources,
+/** All of the formulas for one entry. read tells the value of every other field, as formulas read it. */
+export function calculateEntry(
+  entryId: string,
+  formulas: LoadedFormula[],
+  read: FormulaContext["read"],
+  at: Pick<FormulaContext, "now" | "timeZone">,
 ): EntryResults {
   const outcomes = new Map<string, Outcome>();
-  const read = (_entryId: string, fieldId: string): FormulaInput => {
-    const outcome = outcomes.get(fieldId);
-    if (outcome) {
-      return "value" in outcome
-        ? outcome.value
-        : { error: outcome.problem.message };
-    }
-    return ownValue(fields.get(fieldId)!, entry, sources);
+  const context: FormulaContext = {
+    ...at,
+    entryId,
+    read(id, fieldId) {
+      const outcome = outcomes.get(fieldId);
+      if (!outcome) return read(id, fieldId);
+      if ("value" in outcome) return outcome.value;
+      return "problem" in outcome
+        ? { error: outcome.problem.message }
+        : UNAVAILABLE;
+    },
   };
-  const results: EntryResults = { id: entry.id, values: {}, errors: null };
+  const results: EntryResults = { id: entryId, values: {}, errors: null };
   for (const loaded of formulas) {
     const { id, type } = loaded;
     let outcome: Outcome =
       "problem" in loaded
         ? { problem: loaded.problem }
-        : calculate(loaded.formula, entry.id, read, sources.timeZone);
+        : calculate(loaded.formula, context);
     let kept: FormulaOutput = null;
     if ("value" in outcome) {
       const { value } = outcome;
@@ -152,6 +177,8 @@ function calculateEntry(
     outcomes.set(id, outcome);
     if ("problem" in outcome) {
       results.errors = { ...results.errors, [id]: outcome.problem };
+    } else if ("isUnavailable" in outcome) {
+      (results.unavailable ??= []).push(id);
     } else if (kept !== null) results.values[id] = kept;
   }
   return results;
@@ -162,54 +189,65 @@ const TOO_LARGE: FormulaProblem = {
   message: "Das Ergebnis ist zu groß für eine Zahl",
 };
 
-function calculate(
-  formula: Formula,
-  entryId: string,
-  read: (entryId: string, fieldId: string) => FormulaInput,
-  timeZone: string,
-): Outcome {
-  // No kept formula asks for the time.
-  const now = new Date(0);
-  const result = calculateFormula(formula, { entryId, read, now, timeZone });
+function calculate(formula: Formula, context: FormulaContext): Outcome {
+  const result = calculateFormula(formula, context);
   switch (result.status) {
     case "value":
       return { value: each(result.value, toStorable) };
     case "error":
       return { problem: toProblem(result.error) };
     case "unavailable":
-      throw new Error("A kept formula reads nothing that could be hidden");
+      return { isUnavailable: true };
   }
 }
 
-/** The value of a field as formulas read it. */
-function ownValue(
-  { id, type, format }: PlannedField,
+function storedValue(
+  { id, type }: PlannedField,
   { values, ...entry }: SourceEntry,
-  { options, accounts }: FormulaSources,
-): FormulaInput {
-  const value = values[id] ?? null;
-  const account = (accountId: unknown) => accounts[String(accountId)] ?? null;
+): unknown {
   switch (type) {
     case "created_at":
-      return new Date(entry.createdAt).toISOString();
+      return entry.createdAt;
     case "updated_at":
-      return new Date(entry.updatedAt).toISOString();
+      return entry.updatedAt;
     case "created_by":
-      return account(entry.createdBy);
+      return entry.createdBy;
     case "updated_by":
-      return account(entry.updatedBy);
+      return entry.updatedBy;
+    default:
+      return values[id];
+  }
+}
+
+/** What an entry holds in a field, which is no link or lookup, as formulas read it. */
+export function ownValue(
+  field: PlannedField,
+  value: unknown,
+  { options, accounts }: Pick<FormulaSources, "options" | "accounts">,
+): FormulaInput {
+  if (value === null || value === undefined) return null;
+  switch (field.type) {
+    case "created_at":
+    case "updated_at":
+      return new Date(value as string).toISOString();
+    case "created_by":
+    case "updated_by":
     case "person":
-      return account(value);
+      return accounts[String(value)] ?? null;
     case "single_select":
       return options[String(value)] ?? null;
     case "multi_select":
-      return [value ?? []].flat().map((one) => options[String(one)] ?? null);
+      return [value].flat().map((one) => options[String(one)] ?? null);
     case "number":
-      return format?.kind === "percent" && typeof value === "number"
-        ? shift(value, -2)
-        : value;
+      return field.format?.kind === "percent"
+        ? shift(value as number, -2)
+        : (value as number);
+    case "formula":
+      return isPercentResult(resultOf(field))
+        ? each(value as FormulaOutput, (one) => shift(one, -2))
+        : (value as FormulaOutput);
     default:
-      return value;
+      return value as FormulaInput;
   }
 }
 
@@ -230,7 +268,7 @@ const isBlank = (value: Scalar | null) =>
   typeof value === "string" && value.trim() === "";
 
 /** Without the digits that multiplying by 100 would add to 0.07. */
-const shift = <T extends Scalar>(value: T, places: number): T =>
+export const shift = <T extends Scalar>(value: T, places: number): T =>
   typeof value === "number"
     ? (new Decimal(value).times(new Decimal(10).pow(places)).toNumber() as T)
     : value;

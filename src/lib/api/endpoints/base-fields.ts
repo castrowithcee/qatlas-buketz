@@ -195,7 +195,7 @@ const formula = z
     }),
     kept: z.boolean().meta({
       description:
-        "Whether the entries keep its values, which they do when it reads nothing but fields of its own entry. Only then the entries can be filtered, sorted, grouped and summarized by it, as by a field with values of this type. false as well when it depends on something that the account may not see.",
+        "Whether the entries keep its values, which they do when it reads nothing but fields of its own entry. All others are calculated whenever they are read, with the rights of the account, which takes longer when the entries are filtered, sorted, grouped or summarized by it. false as well when it depends on something that the account may not see.",
     }),
   })
   .nullable()
@@ -307,6 +307,9 @@ export const baseFormulaCheckSchema = z.strictObject({
     description:
       "The field of type formula whose formula it would take the place of, null for a new field.",
   }),
+  entryId: z.uuid().nullable().default(null).meta({
+    description: "An entry of the table to calculate it for, null for none.",
+  }),
 });
 export const baseFormulaCheckedSchema = z.object({
   valid: z.boolean().meta({ description: "Whether it could be saved." }),
@@ -327,6 +330,34 @@ export const baseFormulaCheckedSchema = z.object({
     description:
       "The type of its values. null when it is not valid or depends on something that the account may not see.",
   }),
+  preview: z
+    .object({
+      status: z.enum(["value", "empty", "error", "unavailable"]).meta({
+        description:
+          "As for the field of an entry. unavailable: it depends on something that the account may not see or that is gone.",
+      }),
+      value: z
+        .union([
+          z.string(),
+          z.number(),
+          z.boolean(),
+          z.array(z.union([z.string(), z.number(), z.boolean()])),
+        ])
+        .optional()
+        .meta({ description: "Only of a value, as the entry would have it." }),
+      code: z.string().optional().meta({
+        description: "Only of an error, such as division_by_zero.",
+      }),
+      message: z
+        .string()
+        .optional()
+        .meta({ description: "Only of an error, a German sentence." }),
+    })
+    .nullable()
+    .meta({
+      description:
+        "What it results in at the entry of entryId, null without one and when it is not valid.",
+    }),
 });
 
 export const baseFormulaUseSchema = dependentFields.element;
@@ -455,7 +486,7 @@ export const baseFieldEndpoints: Endpoint[] = [
     path: "/api/v1/bases/{baseId}/tables/{tableId}/formula-check",
     summary: "Check a formula",
     description:
-      "Tells whether a formula could be saved in this table and what its values would be. Changes nothing. Needs the permission to manage the base. Errors in the formula are no refusal, the answer is 200 with them.",
+      "Tells whether a formula could be saved in this table and what its values would be, with entryId also the one of that entry. Changes nothing. Needs the permission to manage the base. Errors in the formula are no refusal, the answer is 200 with them.",
     params: baseFieldTableParamsSchema,
     body: baseFormulaCheckSchema,
     storesNothing: true,

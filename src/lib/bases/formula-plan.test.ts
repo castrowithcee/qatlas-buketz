@@ -206,6 +206,26 @@ describe("settleFormulas", () => {
     });
   });
 
+  it("does not hold up a change for a formula that reads something gone", () => {
+    const place = [
+      field(LINK, "link", {
+        link: { kind: "entry", multiple: true, target: null },
+      }),
+      field(AMOUNT, "number"),
+      formula(TOTAL, `F${LINK}.F${PRICE} * F${AMOUNT}`, [LINK, AMOUNT], {
+        format: EURO,
+      }),
+    ];
+    const settled = settleFormulas(
+      place,
+      field(AMOUNT, "number", { format: { kind: "percent" } }),
+    );
+    expect(settled).toMatchObject({
+      status: "ok",
+      writes: [{ id: id(TOTAL), result: null, stored: false }],
+    });
+  });
+
   it("writes only what differs", () => {
     expect(settle(changed(TAXED, "F1 * 2"))).toEqual({
       status: "ok",

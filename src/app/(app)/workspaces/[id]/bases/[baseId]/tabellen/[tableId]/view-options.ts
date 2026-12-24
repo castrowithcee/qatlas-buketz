@@ -27,7 +27,6 @@ import {
 import {
   baseFilterSchema,
   baseViewOptionsSchema,
-  canFilterBy,
   canGroupBy,
   canSortBy,
   comparisonsFor,
@@ -359,9 +358,7 @@ export function entryDisplay(
   return {
     presentations: BASE_VIEW_PRESENTATIONS,
     filters: [],
-    conditions: fields
-      .filter(canFilterBy)
-      .map((field) => conditionField(field, people)),
+    conditions: fields.map((field) => conditionField(field, people)),
     groups: [
       { id: NO_GROUP, name: "Keine", icon: "close" },
       ...fields.filter(canGroupBy).map(choice),

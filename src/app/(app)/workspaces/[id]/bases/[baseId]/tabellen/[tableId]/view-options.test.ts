@@ -190,7 +190,8 @@ describe("what a table offers", () => {
     expect(comparisons("date")).toContain("gte");
     expect(comparisons("person")).toEqual(["eq", "ne", "empty", "filled"]);
     expect(comparisons("url")).toEqual(["contains", "empty", "filled"]);
-    for (const field of ["link", "hidden"]) {
+    // The formula is hidden as well.
+    for (const field of ["link", "hidden", "formula"]) {
       expect(comparisons(field), field).toEqual(["empty", "filled"]);
     }
     expect(comparisons("kept")).toEqual(
@@ -214,18 +215,6 @@ describe("what a table offers", () => {
     expect(choices.summaries!.date).toEqual(["count", "min", "max"]);
     expect(choices.summaries!.name).toEqual(["count"]);
   });
-});
-
-it("offers nothing for a formula that is calculated whenever it is read", () => {
-  const choices = entryDisplay(
-    [fieldOf("text", { id: "name" }), fieldOf("formula")],
-    [],
-  );
-  expect(choices.columns.map(({ id }) => id)).toEqual(["formula"]);
-  expect(choices.summaries!.formula).toEqual([]);
-  for (const offered of [choices.conditions, choices.sorts, choices.groups]) {
-    expect(offered!.map(({ id }) => id)).not.toContain("formula");
-  }
 });
 
 it("names what a view lacks without its id", () => {

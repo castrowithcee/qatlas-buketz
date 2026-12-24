@@ -84,9 +84,9 @@ export const baseEntrySchema = z.object({
     .record(
       z.uuid(),
       z.object({
-        status: z.enum(["error", "not_calculated"]).meta({
+        status: z.enum(["error", "unavailable", "not_calculated"]).meta({
           description:
-            "error: it cannot be calculated from the values of this entry. not_calculated: it reads other entries or the time, or takes too long for now.",
+            "error: it cannot be calculated from the values it reads, or not within the limits of a formula. unavailable: it depends on something that the account may not see or that is gone, neither empty nor an error. not_calculated: it is calculated again after a change and takes too long for now.",
         }),
         code: z.string().optional().meta({
           description: "Only of an error, such as division_by_zero.",

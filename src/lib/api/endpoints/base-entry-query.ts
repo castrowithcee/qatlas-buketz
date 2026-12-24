@@ -101,7 +101,7 @@ const filterParam = jsonParam
       `eq, the same as a value or a list alone, and ne take one or up to ${MAX_CONDITION_VALUES} values, ne matches entries with none of them. null is the empty value, which differs from 0 and false: {"ne": null} matches entries with any value, {"ne": 5} also those without one.`,
       "A link is compared by the id of what it leads to, with eq and ne, and matches when it leads to one of them. What the account may not see is the same as no link at all, and an id of it finds nothing like one that does not exist.",
       "A lookup is compared like a field of the type of its value. A list only takes eq and ne and matches when it holds one of the values, also of those beyond the first ones. A lookup of something that the account may not see is empty at every entry and takes any comparison.",
-      "A formula whose field has formula.kept is compared like a field of the type of its result, a list like that of a lookup. One with an error is empty. Every other formula is refused, also in sort, groupBy and summarize.",
+      "A formula is compared like a field of the type of its result, a list like that of a lookup. One with an error is empty, and so is one whose result is not available to the account. One of something that the account may not see takes any comparison. A formula whose field does not have formula.kept is calculated for all entries that the other conditions find, in sort, groupBy and summarize as well: 422 calculation_too_long when that takes more than about ten seconds, never a part of the result.",
       "lt, lte, gt and gte take one number, date or time and never match an empty value. contains takes one or several texts and matches a text, long_text, url or email that holds one of them, regardless of case and without wildcards.",
       "A single_select or multi_select is compared by option id, also of an inactive option, and a multi_select matches when it holds one of them. person, created_by and updated_by are compared by account id, created_at and updated_at with a time as ISO 8601 or a date, which is that whole day in UTC.",
       'Conditions of which one is enough, and groups of them, take the form of the filter of a saved view instead: {"match": "any", "conditions": [{"fieldId": "<fieldId>", "comparison": "eq", "values": ["<optionId>", null]}, {"match": "all", "conditions": [...]}]}. match is all or any, a group holds conditions alone, values is always a list, and a group without conditions counts as left out. Whoever sends the filter of a view puts the id of the account in place of "ich".',
@@ -204,6 +204,7 @@ export const baseEntryCursorSchema = (
     keys: z.array(z.string().nullable()).length(sort.length),
     position: z.string(),
     id: z.uuid(),
+    now: z.iso.datetime().optional(),
   });
 export const baseEntryOrder = (sort: ReturnType<typeof baseEntrySort>) =>
   sort
@@ -275,7 +276,7 @@ const summary = z
       }),
       hidden: z.int().optional().meta({
         description:
-          "Only of a link or a lookup: number of links of the entries to what the account may not see. The results lack what they lead to.",
+          "Of a link or a lookup: number of links of the entries to what the account may not see. The results lack what they lead to. Of a formula that is not kept: number of entries whose result is not available to the account, which the results lack.",
       }),
     }),
   )
@@ -316,7 +317,7 @@ const baseEntrySummarySchema = z.object({
   }),
   hidden: z.int().optional().meta({
     description:
-      "Only with groupBy of a link or a lookup: number of links of the entries to what the account may not see. The groups are formed as if there were none.",
+      "Only with groupBy of a link or a lookup: number of links of the entries to what the account may not see. The groups are formed as if there were none. With that of a formula that is not kept: number of entries whose result is not available to the account, which count as without a value.",
   }),
   pendingEntries,
 });
@@ -329,7 +330,7 @@ export const baseEntryQueryEndpoints: Endpoint[] = [
     path: ENTRIES,
     summary: "Entries of a table",
     description:
-      "For everybody who may see the base. The filter may change from page to page, but a cursor belongs to its sort and order. An error in filter, sort or fields names the field it is about.",
+      "For everybody who may see the base. The filter may change from page to page, but a cursor belongs to its sort and order. An error in filter, sort or fields names the field it is about. Formulas that ask for the time get the same one on all pages when the filter or the sort names one that is not kept.",
     params: baseFieldTableParamsSchema,
     query: baseEntryListQuerySchema,
     responses: {
@@ -341,6 +342,7 @@ export const baseEntryQueryEndpoints: Endpoint[] = [
         pendingEntries,
       }),
     },
+    errors: [422],
   },
   {
     method: "GET",
@@ -351,5 +353,6 @@ export const baseEntryQueryEndpoints: Endpoint[] = [
     params: baseFieldTableParamsSchema,
     query: baseEntrySummaryQuerySchema,
     responses: { 200: baseEntrySummarySchema },
+    errors: [422],
   },
 ];

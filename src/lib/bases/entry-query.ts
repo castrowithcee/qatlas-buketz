@@ -23,16 +23,22 @@ import {
   invalidQuery,
   namedInvalid,
   NOT_A_FIELD,
-  NOT_KEPT,
   type BaseCondition,
   type BaseFilter,
   type BaseGroupValue,
   type CheckedCondition,
   type CheckedFilter,
   type InvalidQuery,
+  type TooSlowQuery,
 } from "./entry-filter";
 import { seesTable } from "./fields";
+import {
+  loadResultSets,
+  startReading,
+  type FormulaReading,
+} from "./formula-live";
 import { addFormulas } from "./formula-results";
+import { TooSlow } from "./formula-sources";
 import {
   MAX_GROUPS,
   MAX_SORT_FIELDS,
@@ -54,6 +60,8 @@ export type BaseEntryCursor = {
   keys: (string | null)[];
   position: string;
   id: string;
+  /** The time as ISO 8601 that formulas in the filter or the sort were calculated with. */
+  now?: string;
 };
 
 type Pending = {
@@ -72,7 +80,8 @@ export type ListBaseEntriesResult =
       next: BaseEntryCursor | null;
     } & Pending)
   | { status: "not_found" }
-  | InvalidQuery;
+  | InvalidQuery
+  | TooSlowQuery;
 
 type Filter = BaseCondition[] | BaseFilter;
 
@@ -81,7 +90,7 @@ async function countPending(
   tableId: string,
   { fields }: Pick<EntryShape, "fields">,
 ): Promise<Pending> {
-  const isKept = fields.some(({ result }) => result);
+  const isKept = fields.some(({ kept }) => kept);
   const read = fields.flatMap(({ lookup }) =>
     lookup?.result && lookup.fieldId ? lookup.fieldId : [],
   );
@@ -120,9 +129,6 @@ function pickFields(
     const field = fields.find(({ id }) => id === key.toLowerCase());
     if (!field) return namedInvalid(part, key, NOT_A_FIELD);
     const as = comparedAs(field);
-    if (part !== "fields" && as?.type === "formula") {
-      return namedInvalid(part, key, NOT_KEPT);
-    }
     if ((part === "sort" || part === "groupBy") && as?.list) {
       return namedInvalid(part, key, "A list cannot be sorted or grouped.");
     }
@@ -147,6 +153,7 @@ const TEXT_KEYS: readonly BaseFieldType[] = [
 /** Whether the database can read the cursor as a place in this order. */
 const fitsOrder = (cursor: BaseEntryCursor, order: EntryField[]) =>
   cursor.keys.length === order.length &&
+  !Number.isNaN(Date.parse(cursor.now ?? "1970-01-01")) &&
   NUMERIC.test(cursor.position) &&
   cursor.keys.every(
     (key, n) =>
@@ -162,7 +169,27 @@ type EntriesQuery = {
   sort?: BaseSort[];
   fieldIds?: string[];
   limit: number;
+  /** Shared with the other queries of a request. */
+  reading?: FormulaReading;
 };
+
+/** What a query that needs too much of the formulas answers instead. */
+async function inTime<T>(read: () => Promise<T>): Promise<T | TooSlowQuery> {
+  try {
+    return await read();
+  } catch (error) {
+    if (error instanceof TooSlow) return { status: "too_slow" };
+    throw error;
+  }
+}
+
+/** The ids of the fields that the conditions name. */
+const fieldsIn = (filter: CheckedFilter) =>
+  (Array.isArray(filter) ? filter : filter.conditions).flatMap((part) =>
+    "conditions" in part
+      ? part.conditions.map(({ field }) => field)
+      : part.field,
+  );
 
 /**
  * One page of the entries that match the filter, in the order of the sort and without one in
@@ -187,7 +214,8 @@ export async function readBaseEntries(
   tableId: string,
   query: EntriesQuery & { offset: number; group?: BaseGroupValue },
 ): Promise<
-  { status: "ok"; items: BaseEntry[] } | { status: "not_found" } | InvalidQuery
+  | { status: "ok"; items: BaseEntry[] }
+  | Exclude<ListBaseEntriesResult, { status: "ok" }>
 > {
   const { offset, limit } = query;
   if (!Number.isInteger(offset) || offset < 0 || offset > 2 ** 31 - 1) {
@@ -230,7 +258,8 @@ function readEntries(
     group?: BaseGroupValue;
   },
 ): Promise<ListBaseEntriesResult> {
-  return withActingAccount<ListBaseEntriesResult>(actor, async (client) => {
+  const { after } = query;
+  const read = async (client: PoolClient): Promise<ListBaseEntriesResult> => {
     if (!(await seesTable(client, baseId, tableId))) {
       return { status: "not_found" };
     }
@@ -268,10 +297,26 @@ function readEntries(
       }
       within = checked.conditions;
     }
-    if (query.after && !fitsOrder(query.after, order)) {
+    if (after && !fitsOrder(after, order)) {
       return invalidQuery("cursor", "The cursor is not valid.");
     }
     const wanted = shown && new Set(shown.map(({ id }) => id));
+    // Every page follows the same time, otherwise entries would change their place between two of them.
+    const reading =
+      query.reading ??
+      startReading([], after?.now ? new Date(after.now) : undefined);
+    const results = await loadResultSets(
+      client,
+      tableId,
+      fields,
+      [
+        ...fieldsIn(filter.filter),
+        ...fieldsIn(within ?? []),
+        ...order.map(({ id }) => id),
+      ],
+      filter.filter,
+      reading,
+    );
     // One extra row tells whether another page follows.
     const { rows } = await client.query<
       EntryRow & Pick<BaseEntryCursor, "keys" | "position">
@@ -288,9 +333,10 @@ function readEntries(
             direction: sort[n]!.descending ? "desc" : "asc",
           })),
           limit: query.limit + 1,
-          ...(query.after && { after: query.after }),
+          ...(after && { after }),
           ...(query.offset && { offset: query.offset }),
           ...(wanted && { fields: [...wanted, fields[0]!.id] }),
+          results,
         }),
       ],
     );
@@ -305,14 +351,20 @@ function readEntries(
     );
     return {
       status: "ok",
-      items: await addFormulas(client, shape, linked, wanted),
+      items: await addFormulas(client, tableId, shape, linked, wanted, reading),
       ...(await countPending(client, tableId, shape)),
       next:
         last && rows.length > query.limit
-          ? { keys: last.keys, position: last.position, id: last.id }
+          ? {
+              keys: last.keys,
+              position: last.position,
+              id: last.id,
+              ...(results && { now: reading.now.toISOString() }),
+            }
           : null,
     };
-  });
+  };
+  return inTime(() => withActingAccount(actor, read));
 }
 
 /** What the values of a field come to, null without any. A time is ISO 8601 in UTC. */
@@ -326,8 +378,8 @@ export type BaseFieldSummary = {
   min?: number | string | null;
   max?: number | string | null;
   /**
-   * Of a link or a lookup alone: how many linked targets the values of the entries lack, because the actor may
-   * not see them.
+   * Of a link or a lookup how many linked targets the values of the entries lack, because the actor may
+   * not see them. Of a formula that is not kept at how many entries its result is unavailable for that.
    */
   hidden?: number;
 };
@@ -345,7 +397,7 @@ type Summary = {
   summary: Record<string, BaseFieldSummary>;
   /** Empty without a field to group by. */
   groups: BaseEntryGroup[];
-  /** Only for groups by a link or a lookup: how many linked targets the groups lack for the actor. */
+  /** Only for groups by something that a summary tells it of: how much the groups lack in the same way. */
   hidden?: number;
 };
 export type SummarizeBaseEntriesResult =
@@ -355,7 +407,8 @@ export type SummarizeBaseEntriesResult =
       moreGroups: boolean;
     } & Pending)
   | { status: "not_found" }
-  | InvalidQuery;
+  | InvalidQuery
+  | TooSlowQuery;
 
 /** Times as the API tells them, and null for a number beyond what JSON.parse can hold. */
 function readSummary(
@@ -398,65 +451,76 @@ export function summarizeBaseEntries(
     };
     /** The fields to summarize, of any type. */
     fieldIds?: string[];
+    reading?: FormulaReading;
   },
 ): Promise<SummarizeBaseEntriesResult> {
-  return withActingAccount<SummarizeBaseEntriesResult>(
-    actor,
-    async (client) => {
-      if (!(await seesTable(client, baseId, tableId))) {
-        return { status: "not_found" };
-      }
-      const { fields } = await loadShape(client, tableId);
-      const summarized = pickFields(fields, query.fieldIds ?? [], "summarize");
-      if ("status" in summarized) return summarized;
-      if (summarized.length > MAX_SUMMARY_FIELDS) {
-        return invalidQuery(
-          "summarize",
-          `At most ${MAX_SUMMARY_FIELDS} fields.`,
-        );
-      }
-      const { groupBy } = query;
-      const group = groupBy && checkGroup(fields, groupBy);
-      if (group && "status" in group) return group;
-      const filter = await loadFilter(client, fields, query.filter);
-      if (filter.status !== "ok") return filter;
-      const request: {
-        filter: CheckedFilter;
-        fields: string[];
-        group?: object;
-      } = {
-        filter: filter.filter,
-        fields: summarized.map(({ id }) => id),
-        ...(groupBy && {
-          group: {
-            field: groupBy.fieldId.toLowerCase(),
-            interval: groupBy.interval,
-            direction: groupBy.descending ? "desc" : "asc",
-            // One extra group tells whether there are more.
-            limit: MAX_GROUPS + 1,
-          },
-        }),
-      };
-      const { rows } = await client.query<{ result: Summary }>(
-        "SELECT app.base_entry_summary($1, $2::jsonb) AS result",
-        [tableId, JSON.stringify(request)],
-      );
-      const { count, summary, groups, hidden } = rows[0]!.result;
-      const shown = groups.slice(0, MAX_GROUPS).map((group) => ({
-        ...group,
-        summary: readSummary(group.summary, summarized),
-      }));
-      // The database puts the empty value in front, so that the limit never cuts it off.
-      if (shown[0]?.value === null) shown.push(shown.shift()!);
-      return {
-        status: "ok",
-        count,
-        summary: readSummary(summary, summarized),
-        groups: shown,
-        ...(hidden !== undefined && { hidden }),
-        moreGroups: groups.length > MAX_GROUPS,
-        ...(await countPending(client, tableId, { fields })),
-      };
-    },
-  );
+  const read = async (
+    client: PoolClient,
+  ): Promise<SummarizeBaseEntriesResult> => {
+    if (!(await seesTable(client, baseId, tableId))) {
+      return { status: "not_found" };
+    }
+    const { fields } = await loadShape(client, tableId);
+    const summarized = pickFields(fields, query.fieldIds ?? [], "summarize");
+    if ("status" in summarized) return summarized;
+    if (summarized.length > MAX_SUMMARY_FIELDS) {
+      return invalidQuery("summarize", `At most ${MAX_SUMMARY_FIELDS} fields.`);
+    }
+    const { groupBy } = query;
+    const group = groupBy && checkGroup(fields, groupBy);
+    if (group && "status" in group) return group;
+    const filter = await loadFilter(client, fields, query.filter);
+    if (filter.status !== "ok") return filter;
+    const request: {
+      filter: CheckedFilter;
+      fields: string[];
+      group?: object;
+      results?: object;
+    } = {
+      filter: filter.filter,
+      fields: summarized.map(({ id }) => id),
+      ...(groupBy && {
+        group: {
+          field: groupBy.fieldId.toLowerCase(),
+          interval: groupBy.interval,
+          direction: groupBy.descending ? "desc" : "asc",
+          // One extra group tells whether there are more.
+          limit: MAX_GROUPS + 1,
+        },
+      }),
+      results: await loadResultSets(
+        client,
+        tableId,
+        fields,
+        [
+          ...fieldsIn(filter.filter),
+          ...summarized.map(({ id }) => id),
+          ...(group ? [group.id] : []),
+        ],
+        filter.filter,
+        query.reading ?? startReading(),
+      ),
+    };
+    const { rows } = await client.query<{ result: Summary }>(
+      "SELECT app.base_entry_summary($1, $2::jsonb) AS result",
+      [tableId, JSON.stringify(request)],
+    );
+    const { count, summary, groups, hidden } = rows[0]!.result;
+    const shown = groups.slice(0, MAX_GROUPS).map((group) => ({
+      ...group,
+      summary: readSummary(group.summary, summarized),
+    }));
+    // The database puts the empty value in front, so that the limit never cuts it off.
+    if (shown[0]?.value === null) shown.push(shown.shift()!);
+    return {
+      status: "ok",
+      count,
+      summary: readSummary(summary, summarized),
+      groups: shown,
+      ...(hidden !== undefined && { hidden }),
+      moreGroups: groups.length > MAX_GROUPS,
+      ...(await countPending(client, tableId, { fields })),
+    };
+  };
+  return inTime(() => withActingAccount(actor, read));
 }

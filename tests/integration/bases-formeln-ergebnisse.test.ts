@@ -228,7 +228,7 @@ async function expectFresh(...places: Place[]) {
         ),
         errors: Object.fromEntries(
           Object.entries(told!).flatMap(([field, one]) =>
-            one.status === "error"
+            one.status === "error" && formulas.includes(field)
               ? [[field, { code: one.code, message: one.message }]]
               : [],
           ),
@@ -653,50 +653,6 @@ describe("a formula of each type", () => {
     for (const lookup of Object.values(lookups)) {
       expect(unseen.values).not.toHaveProperty(lookup);
       expect(unseen.lookups).toMatchObject({ [lookup]: { hidden: 2 } });
-    }
-  });
-
-  it("is told as not calculated and refused elsewhere when it reads other entries or the time", async () => {
-    const { goods, orders, bought, wares } = await filled();
-    const over = await calculate(orders, "Über", "SUM({Ware.FZahl})");
-    const now = await calculate(goods, "Jetzt", "TODAY()");
-    for (const [place, id, field] of [
-      [orders, bought[0]!, over],
-      [goods, wares[0]!, now],
-    ] as const) {
-      const entry = await read(place, id);
-      expect(entry.values).not.toHaveProperty(field);
-      expect(entry.formulas).toEqual({ [field]: { status: "not_calculated" } });
-      const { base, table } = place;
-      const list = (query: object) =>
-        listBaseEntries(manager, base, table, {
-          limit: 5,
-          after: null,
-          ...query,
-        });
-      const refused = {
-        status: "invalid",
-        message: expect.stringContaining("whenever an entry is read"),
-      };
-      const isEmpty = { fieldId: field, comparison: "eq", values: [null] };
-      expect(await list({ filter: [isEmpty] })).toMatchObject(refused);
-      expect(
-        await list({ sort: [{ fieldId: field, descending: false }] }),
-      ).toMatchObject(refused);
-      for (const query of [
-        { fieldIds: [field] },
-        { groupBy: { fieldId: field } },
-      ]) {
-        expect(
-          await summarizeBaseEntries(manager, base, table, query),
-        ).toMatchObject(refused);
-      }
-      expect(
-        acting(
-          "manager",
-          `SELECT count(*) FROM app.base_entry_page('${table}', ${quoted({ filter: [{ field, op: "eq", values: [null] }], limit: 5 })});`,
-        ),
-      ).toContain("are not kept");
     }
   });
 });
@@ -1134,8 +1090,8 @@ it("is part of what the API tells", async () => {
     body: {
       formulas: {
         [half]: { status: "error", code: "division_by_zero" },
-        [now]: { status: "not_calculated" },
       },
+      values: { [now]: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) },
     },
   });
   const filter = encodeURIComponent(JSON.stringify({ [half]: { lt: 1 } }));
@@ -1147,10 +1103,6 @@ it("is part of what the API tells", async () => {
     body: { data: [{ values: { [half]: 0.25 }, formulas: {} }] },
   });
   expect(list.body).not.toHaveProperty("pendingEntries");
-  expect(await get(`/entries?sort=values.${now}`)).toMatchObject({
-    status: 400,
-    body: { error: { field: "sort" } },
-  });
   expect(await get("")).toMatchObject({ body: { pendingEntries: 0 } });
   admin(
     `UPDATE app.base_entry SET formula_revision = 0 WHERE table_id = '${goods.table}';`,

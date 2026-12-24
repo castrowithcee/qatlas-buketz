@@ -1,15 +1,18 @@
-// Fills a throwaway, migrated database with one big table (40 fields, 12 of them formulas whose results are
-// kept) and measures what formulas cost: calculating all entries anew, changing 1000 of them, and pages,
-// groups and summaries over a formula, also while all entries wait to be calculated.
+// Fills a throwaway, migrated database with one big table (12 of its fields are formulas whose results are
+// kept) that leads to a smaller one, and measures what formulas cost: calculating all entries anew, changing
+// 1000 of them, and pages, groups and summaries over a formula, also while all entries wait to be calculated.
+// The same for formulas that are calculated whenever they are read, over a link and with the time, with the
+// longest time that they kept everything else in the process waiting.
 //
 //   npx esbuild tests/load/base-formulas.ts --bundle --platform=node --external:pg-native --outfile=<file>.js
 //   MEASURE_ADMIN_URL=postgres://postgres:…@host/db MEASURE_APP_URL=postgres://buketz_app:…@host/db
 //     node <file>.js fill | measure
 //
 // fill refuses a database that holds accounts, measure one that fill did not fill. No worker may run
-// against it: the parts of its job run here, one after the other. Sizes come from MEASURE_BIG and
-// MEASURE_RUNS. Times are those of whole operations with their commits.
+// against it: the parts of its job run here, one after the other. Sizes come from MEASURE_BIG,
+// MEASURE_LINKED and MEASURE_RUNS. Times are those of whole operations with their commits.
 import { randomUUID } from "node:crypto";
+import { monitorEventLoopDelay } from "node:perf_hooks";
 import { Client } from "pg";
 import type { Actor } from "@/lib/auth/actor";
 import {
@@ -18,6 +21,7 @@ import {
   createBaseFieldOption,
   createBaseTable,
   listBaseEntries,
+  readBaseEntries,
   summarizeBaseEntries,
   writeBaseEntries,
 } from "@/lib/bases";
@@ -27,6 +31,7 @@ import { closePool, withTransaction } from "@/lib/db";
 const env = (name: string, fallback: number) =>
   Number(process.env[name] ?? fallback);
 const BIG = env("MEASURE_BIG", 100_000);
+const LINKED = env("MEASURE_LINKED", 20_000);
 const RUNS = env("MEASURE_RUNS", 11);
 const CHANGED = 1000;
 const MARKER = "buketz base formula measurement";
@@ -56,6 +61,12 @@ const FORMULAS: [name: string, formula: string][] = [
   ["Liste", "LIST(Zahl5, Zahl6, Zahl7)"],
   ["Größte", "MAX({Liste})"],
   ["Sicher", 'IFERROR("" & {Anteil}, "kein Anteil")'],
+];
+/** Calculated whenever they are read. Of the linked entries they read a number and a kept formula. */
+const LIVE: [name: string, formula: string][] = [
+  ["Über Verknüpfung", "SUM({Ware.Preis}) * Zahl1"],
+  ["Über Formel", "SUM({Ware.Brutto})"],
+  ["Mit Zeit", 'DATETIME_DIFF(TODAY(), Tag1, "days")'],
 ];
 
 function ok<T extends { status: string }, S extends T["status"]>(
@@ -134,6 +145,50 @@ async function fill(admin: Client): Promise<void> {
     const input = { name, type: "formula", formula } as const;
     ok(await createBaseField(...at, input), "created");
   }
+  const linked = ok(
+    await createBaseTable(actor, base.id, { name: "Waren" }),
+    "created",
+  ).table;
+  const inLinked = [actor, base.id, linked.id] as const;
+  const price = ok(
+    await createBaseField(...inLinked, { name: "Preis", type: "number" }),
+    "created",
+  ).field;
+  const gross = {
+    name: "Brutto",
+    type: "formula",
+    formula: "ROUND(Preis * 1.19, 2)",
+  } as const;
+  ok(await createBaseField(...inLinked, gross), "created");
+  await admin.query(
+    `INSERT INTO app.base_entry (id, workspace_id, base_id, table_id, doc, position, created_by, updated_by)
+     SELECT md5('ware' || s)::uuid, '${workspace}', '${base.id}', '${linked.id}', jsonb_build_object('${price.id}', s % 1000),
+            s, '${account}', '${account}'
+       FROM generate_series(1, ${LINKED}) s`,
+  );
+  const link = ok(
+    await createBaseField(...at, {
+      name: "Ware",
+      type: "link",
+      link: { kind: "entry", tableId: linked.id, multiple: true },
+    }),
+    "created",
+  ).field;
+  // One to three each.
+  await admin.query(
+    `INSERT INTO app.base_entry_link (field_id, base_id, entry_id, target_base_id, target_entry_id, position,
+                                      target_position)
+     SELECT '${link.id}', '${base.id}', e.id, '${base.id}',
+            md5('ware' || (1 + (e.position::bigint * 7 + i * 13) % ${LINKED}))::uuid, i, e.position
+       FROM app.base_entry e CROSS JOIN LATERAL generate_series(1, 1 + e.position::bigint % 3) i
+      WHERE e.table_id = '${table.id}'
+     ON CONFLICT DO NOTHING`,
+  );
+  for (const [name, formula] of LIVE) {
+    const input = { name, type: "formula", formula } as const;
+    ok(await createBaseField(...at, input), "created");
+  }
+  await calculateAll(linked.id);
   await calculateAll(table.id);
   await admin.query("VACUUM ANALYZE");
 }
@@ -179,6 +234,23 @@ async function repeat(
   report(name, times, result);
 }
 
+/** The same, and the longest time that nothing else in the process had its turn. */
+async function repeatWatched(
+  name: string,
+  run: () => Promise<string | number>,
+): Promise<void> {
+  const loop = monitorEventLoopDelay({ resolution: 5 });
+  let blocked = 0;
+  await repeat(name, async (n) => {
+    loop.reset();
+    loop.enable();
+    const result = await run();
+    loop.disable();
+    if (n > 0) blocked = Math.max(blocked, loop.max / 1e6);
+    return `${result}, blocked for ${blocked.toFixed(0)} ms at most`;
+  });
+}
+
 async function measure(admin: Client): Promise<void> {
   const { rows } = await admin.query<{
     account: string;
@@ -189,7 +261,7 @@ async function measure(admin: Client): Promise<void> {
     `SELECT m.user_id AS account, t.base_id AS base, t.id AS table,
             (SELECT jsonb_object_agg(f.name, f.id) FROM app.base_field f WHERE f.table_id = t.id) AS fields
        FROM app.workspace w JOIN app.workspace_member m ON m.workspace_id = w.id
-       JOIN app.base_table t ON t.workspace_id = w.id WHERE w.name = $1`,
+       JOIN app.base_table t ON t.workspace_id = w.id WHERE w.name = $1 AND t.name = 'Tabelle'`,
     [MARKER],
   );
   if (!rows[0]) throw new Error("The database is not filled");
@@ -205,11 +277,14 @@ async function measure(admin: Client): Promise<void> {
   console.log("\n| Case | Median ms | Maximum ms | Result |");
   console.log("| --- | ---: | ---: | --- |");
 
+  const isLive = (name: string) => LIVE.some(([one]) => one === name);
+  const others = Object.keys(fields).filter((name) => !isLive(name));
   const reads = async (state: string) => {
     const page = async (query: object) => {
       const found = await listBaseEntries(...at, {
         limit: 50,
         after: null,
+        fieldIds: others.map(field),
         ...query,
       });
       const { items, pendingEntries = 0 } = ok(found, "ok");
@@ -252,7 +327,60 @@ async function measure(admin: Client): Promise<void> {
     );
   };
 
+  const live = async (state: string) => {
+    const sorts = (fieldId: string) => [{ fieldId, descending: true }];
+    const page = async (query: object) => {
+      const found = await listBaseEntries(...at, {
+        limit: 50,
+        after: null,
+        ...query,
+      });
+      return `${ok(found, "ok").items.length} entries`;
+    };
+    await repeatWatched(`${state}: window of 200, all fields`, async () => {
+      const query = { offset: Math.floor(BIG / 2), limit: 200 };
+      const found = ok(await readBaseEntries(...at, query), "ok");
+      return `${found.items.length} entries`;
+    });
+    for (const [name] of LIVE) {
+      const id = field(name);
+      const label = `${state}: ${name}`;
+      const filter = [{ fieldId: id, comparison: "gt", values: [500] }];
+      await repeatWatched(`${label}, filter`, () => page({ filter }));
+      await repeatWatched(`${label}, filter with a condition beside it`, () =>
+        page({
+          filter: [
+            ...filter,
+            { fieldId: field("Zahl2"), comparison: "lt", values: [500] },
+          ],
+        }),
+      );
+      await repeatWatched(`${label}, sort`, () => page({ sort: sorts(id) }));
+      await repeatWatched(`${label}, groups with a sum`, async () => {
+        const { count, groups } = ok(
+          await summarizeBaseEntries(...at, {
+            groupBy: { fieldId: field("Wahl1") },
+            fieldIds: [id],
+          }),
+          "ok",
+        );
+        return `${count} entries, ${groups.length} groups`;
+      });
+      await repeatWatched(`${label}, groups by it`, async () => {
+        const { groups } = ok(
+          await summarizeBaseEntries(...at, {
+            groupBy: { fieldId: id },
+            fieldIds: [id],
+          }),
+          "ok",
+        );
+        return `${groups.length} groups`;
+      });
+    }
+  };
+
   await reads("calculated");
+  await live("calculated");
   const { rows: entries } = await admin.query<{ id: string }>(
     "SELECT id FROM app.base_entry WHERE table_id = $1 ORDER BY position LIMIT $2",
     [table, CHANGED],
@@ -299,8 +427,10 @@ async function main(): Promise<void> {
       "Expected fill or measure, and MEASURE_ADMIN_URL and MEASURE_APP_URL of a throwaway database",
     );
   }
-  if (BIG < CHANGED || RUNS < 1) {
-    throw new Error(`MEASURE_BIG >= ${CHANGED} and MEASURE_RUNS >= 1`);
+  if (BIG < CHANGED || LINKED < 100 || RUNS < 1) {
+    throw new Error(
+      `MEASURE_BIG >= ${CHANGED}, MEASURE_LINKED >= 100 and MEASURE_RUNS >= 1`,
+    );
   }
   const app = new URL(MEASURE_APP_URL);
   Object.assign(process.env, {

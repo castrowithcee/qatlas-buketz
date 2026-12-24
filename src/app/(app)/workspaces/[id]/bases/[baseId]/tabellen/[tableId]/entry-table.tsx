@@ -26,13 +26,17 @@ import type { FirstEntries } from "./data";
 import { EntryLines, type EditedArea, type LinesHandle } from "./entry-lines";
 import { EntrySheet } from "./entry-sheet";
 import { countText, entryName, valueTexts, type Texts } from "./entry-text";
-import { EntryWindows, type LoadEntries } from "./entry-windows";
+import {
+  CalculationTooLong,
+  EntryWindows,
+  type LoadEntries,
+} from "./entry-windows";
 import { linesOf, pageOf, placesOn, type Section } from "./lines";
 import { NewEntry } from "./new-entry";
 import { planCells } from "./paste";
 import { presetsOf } from "./presets";
 import { ReportBox, type Report } from "./report";
-import { requestParams, type EntriesAnswer } from "./request";
+import { requestParams, TOO_SLOW, type EntriesAnswer } from "./request";
 import { SourceContext, type EntrySource } from "./source";
 import { readTsv } from "./tsv";
 import type { EntryField, TablePlace } from "./types";
@@ -59,6 +63,10 @@ const loaderOf =
       params.append(name, value);
     }
     const response = await fetch(`${path}/eintraege?${params}`, { signal });
+    if (response.status === 422) {
+      const { error } = (await response.json()) as { error?: string };
+      if (error === TOO_SLOW) throw new CalculationTooLong();
+    }
     // Signed out, the proxy leads to the sign-in page.
     if (!response.ok || response.redirected) {
       throw new Error(`Entries answered ${response.status}`);
@@ -410,8 +418,9 @@ export function EntryTable({
         {shown.failed && (
           <div role="status" className="flex flex-wrap items-center gap-2">
             <Notice tone="error">
-              Nicht alle Einträge wurden geladen. Was du siehst, ist
-              möglicherweise nicht aktuell.
+              {shown.isTooSlow
+                ? "Die Berechnung der Formeln dauert zu lange. Verkleinere den Filter oder vereinfache die Formel."
+                : "Nicht alle Einträge wurden geladen. Was du siehst, ist möglicherweise nicht aktuell."}
             </Notice>
             <Button onClick={() => void windows.refresh()}>
               Erneut versuchen

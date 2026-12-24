@@ -1,34 +1,23 @@
 import type { PoolClient } from "pg";
 import { enqueueAfterChange } from "@/lib/jobs";
 import type { BaseEntry, EntryShape } from "./entry";
+import { calculateForEntries, isLive, startReading } from "./formula-live";
+import { selectSources } from "./formula-sources";
 import {
   calculateEntries,
   type EntryResults,
   type FormulaProblem,
-  type FormulaSources,
 } from "./formula-values";
 
 /**
  * Results of formulas in the database. They are calculated where entries are written, by
- * calculateWritten, and by the worker for whole tables, see formula-job.ts. An entry that waits for
- * that is calculated anew for whoever reads it, so what is told of an entry is always right. Filters,
+ * calculateWritten, and by the worker for whole tables, see formula-job.ts, except for those of
+ * formula-live.ts, which are calculated whenever somebody reads. An entry that waits for the worker is calculated anew for whoever reads it, so what is told of an entry is always right. Filters,
  * orders, groups and summaries take what is kept.
  */
 
 /** What one call spends on formulas, so that a costly one holds up nobody. */
 const BUDGET_MS = 1000;
-
-const selectSources = async (
-  client: PoolClient,
-  entryIds: string[],
-  held: boolean,
-): Promise<FormulaSources[]> => {
-  const { rows } = await client.query<{ sources: FormulaSources }>(
-    "SELECT s.sources FROM app.base_formula_sources($1::uuid[], $2) s (sources)",
-    [entryIds, held],
-  );
-  return rows.map(({ sources }) => sources);
-};
 
 /** The worker calculates the entries of a table that wait. */
 export const FORMULA_JOB = "bases.calculate";
@@ -86,31 +75,59 @@ export async function calculateAndKeep(
 /** Why a formula has no value at an entry although that is not empty. */
 export type BaseEntryFormula =
   | ({ status: "error" } & FormulaProblem)
-  /** Nobody has calculated it yet, or it takes too long for now. */
+  /** It depends on something that the account may not see, or that is gone. */
+  | { status: "unavailable" }
+  /** Nobody has calculated it yet, and it takes too long for now. */
   | { status: "not_calculated" };
 
-/** Adds the values of the formulas among the wanted fields, or of all. */
+export const TOO_LONG: FormulaProblem = {
+  code: "limit",
+  message: "Die Berechnung dauert zu lange. Vereinfache die Formel",
+};
+
+/** Adds the values of the formulas among the wanted fields, or of all, as they are now. */
 export async function addFormulas(
   client: PoolClient,
+  tableId: string,
   { fields }: EntryShape,
   entries: BaseEntry[],
   wanted?: ReadonlySet<string>,
+  reading = startReading(),
 ): Promise<BaseEntry[]> {
   const formulas = fields.filter(
     ({ id, type }) => type === "formula" && (!wanted || wanted.has(id)),
   );
   if (formulas.length === 0 || entries.length === 0) return entries;
-  const kept = formulas.filter(({ result }) => result).map(({ id }) => id);
-  const results = await selectResults(client, entries, kept);
+  const live = formulas.filter(isLive).map(({ id }) => id);
+  const kept = formulas.filter((field) => field.result && field.kept);
+  const all = {
+    kept: await selectResults(
+      client,
+      entries,
+      kept.map(({ id }) => id),
+    ),
+    live: await calculateForEntries(
+      client,
+      tableId,
+      live,
+      entries.map(({ id }) => id),
+      reading,
+    ),
+  };
   return entries.map((entry) => {
-    const found = results.get(entry.id);
     const values = { ...entry.values };
     const told: Record<string, BaseEntryFormula> = {};
-    for (const { id, result } of formulas) {
+    for (const { id, result, kept } of formulas) {
+      const found = all[kept ? "kept" : "live"].get(entry.id);
       const problem = found?.errors?.[id];
       const value = found?.values[id];
-      if (!result || !found) told[id] = { status: "not_calculated" };
-      else if (problem) told[id] = { status: "error", ...problem };
+      if (!result || found?.unavailable?.includes(id)) {
+        told[id] = { status: "unavailable" };
+      } else if (!found) {
+        told[id] = kept
+          ? { status: "not_calculated" }
+          : { status: "error", ...TOO_LONG };
+      } else if (problem) told[id] = { status: "error", ...problem };
       else if (value !== undefined) values[id] = value;
     }
     return { ...entry, values, formulas: told };

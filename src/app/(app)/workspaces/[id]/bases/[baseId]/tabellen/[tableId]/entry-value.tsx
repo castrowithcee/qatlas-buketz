@@ -142,8 +142,14 @@ export function EntryValue({
   if (field.type !== "lookup" && field.type !== "formula") {
     return <One as={field} value={value} people={people} short={short} />;
   }
-  if (!field.reads) return <Chip>Keine Berechtigung</Chip>;
   const problem = formulas?.[field.id];
+  if (
+    problem?.status === "unavailable" ||
+    (field.type === "formula" && !field.reads)
+  ) {
+    return <Chip>Nicht verfügbar</Chip>;
+  }
+  if (!field.reads) return <Chip>Keine Berechtigung</Chip>;
   if (problem) {
     return (
       <span className="text-muted">

@@ -24,17 +24,21 @@ export const POST = apiRoute(
       tableId,
       await parseBody(baseFormulaCheckSchema, request),
     );
+    if (checked.status === "no_entry") {
+      throw errors.invalidRequest("Not an entry of this table.", "entryId");
+    }
     if (checked.status !== "checked") {
       throw checked.status === "forbidden"
         ? errors.forbidden("The account may not manage this base.")
         : errors.notFound();
     }
-    const { errors: found, inUse, result } = checked;
+    const { errors: found, inUse, result, preview } = checked;
     return Response.json({
       valid: found.length === 0 && inUse === null,
       errors: found,
       inUse,
       result,
+      preview,
     });
   },
 );

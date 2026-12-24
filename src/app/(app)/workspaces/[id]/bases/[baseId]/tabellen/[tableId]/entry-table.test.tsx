@@ -174,7 +174,7 @@ describe("a value", () => {
       }),
       fieldOf("lookup", { id: "secret", name: "Geheim" }),
       fieldOf("formula"),
-      ...["sum", "list", "wrong", "later"].map((id) =>
+      ...["sum", "list", "wrong", "later", "unseen"].map((id) =>
         fieldOf("formula", {
           id,
           reads: { type: "number", format: { kind: "percent" }, options: [] },
@@ -198,13 +198,14 @@ describe("a value", () => {
             },
             lookups: { lookup: { hidden: 2, more: 0 } },
             formulas: {
-              formula: { status: "not_calculated" },
+              formula: { status: "unavailable" },
               wrong: {
                 status: "error",
                 code: "division_by_zero",
                 message: "Durch 0 lässt sich nicht teilen",
               },
               later: { status: "not_calculated" },
+              unseen: { status: "unavailable" },
             },
           },
         ),
@@ -215,11 +216,12 @@ describe("a value", () => {
       ["link", "Sanderund 1 weitereKeine Berechtigung"],
       ["lookup", "5,00\u00a0€Keine Berechtigung"],
       ["secret", "Keine Berechtigung"],
-      ["formula", "Keine Berechtigung"],
+      ["formula", "Nicht verfügbar"],
       ["sum", "7,5\u00a0%"],
       ["list", "1\u00a0%2\u00a0%"],
       ["wrong", "Fehler: Durch 0 lässt sich nicht teilen"],
       ["later", "Noch nicht berechnet"],
+      ["unseen", "Nicht verfügbar"],
     ]) {
       expect(cell(`e:${id}`).tagName).toBe("DIV");
       expect(cell(`e:${id}`).textContent).toBe(text);
@@ -514,6 +516,17 @@ describe("a new entry", () => {
       expect(screen.getByRole("dialog", { name: "Neu" })).toBeTruthy(),
     );
   });
+});
+
+it("says when the formulas take too long for the filter or the order", async () => {
+  render(table([], [entryOf("e")]));
+  vi.stubGlobal("fetch", async () =>
+    Response.json({ error: "calculation_too_long" }, { status: 422 }),
+  );
+  await changeElsewhere([entryOf("e")]);
+  expect(
+    await screen.findByText(/Berechnung der Formeln dauert zu lange/),
+  ).toBeTruthy();
 });
 
 it("tells how many entries still wait for their formulas until none does", async () => {

@@ -50,7 +50,11 @@ export type Snapshot = {
   opened: BaseEntry | null;
   /** The last request came to nothing. */
   failed: boolean;
+  /** Because the formulas take too long, which the next one does not change. */
+  isTooSlow: boolean;
 };
+
+export class CalculationTooLong extends Error {}
 
 export class EntryWindows {
   private state: Snapshot;
@@ -87,6 +91,7 @@ export class EntryWindows {
       summary: null,
       opened: null,
       failed: false,
+      isTooSlow: false,
     };
   }
 
@@ -125,6 +130,10 @@ export class EntryWindows {
       best = { page, offset: page.number * PAGE + at, round };
     }
     return best;
+  }
+
+  private fail(error: unknown) {
+    this.set({ failed: true, isTooSlow: error instanceof CalculationTooLong });
   }
 
   private isFresh = ({ key }: Page) =>
@@ -202,8 +211,8 @@ export class EntryWindows {
         ...this.withPages(pages, answer, round),
         failed: this.isBehind,
       });
-    } catch {
-      if (!request.control.signal.aborted) this.set({ failed: true });
+    } catch (error) {
+      if (!request.control.signal.aborted) this.fail(error);
       return;
     } finally {
       this.loading = this.loading.filter((one) => one !== request);
@@ -285,10 +294,10 @@ export class EntryWindows {
         ...(entry && entry.id === this.openedId && { opened: entry }),
         failed: false,
       });
-    } catch {
+    } catch (error) {
       if (control.signal.aborted) return;
       this.isBehind = true;
-      this.set({ failed: true });
+      this.fail(error);
       return;
     }
     this.settle();
@@ -321,8 +330,8 @@ export class EntryWindows {
         this.summaries,
       );
       if (!signal.aborted && summary) this.set({ summary });
-    } catch {
-      if (!signal.aborted) this.set({ failed: true });
+    } catch (error) {
+      if (!signal.aborted) this.fail(error);
     }
     if (this.summing !== request) return;
     this.summing = null;

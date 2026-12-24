@@ -21,7 +21,7 @@ export type EntryField = ShownAs & {
    * for every other type.
    */
   reads: ShownAs | null;
-  /** What a lookup or a formula is compared, sorted and grouped as. */
+  /** What a lookup or a formula is compared, sorted and grouped as, null of something hidden. */
   lookup?: ComparedField["lookup"];
   result?: ComparedField["result"];
 };

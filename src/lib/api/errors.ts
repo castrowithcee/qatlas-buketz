@@ -275,6 +275,15 @@ export const errors = {
       next: "Repeat the request unchanged, see Retry-After.",
       retryAfter,
     }),
+  /** Asking again changes nothing. */
+  calculationTooLong: () =>
+    new ApiError({
+      status: 422,
+      code: "calculation_too_long",
+      message:
+        "The formulas that the request filters, sorts, groups or summarizes by take too long for all entries of the table.",
+      next: "Narrow the filter by other fields, or simplify the formula.",
+    }),
   internal: () =>
     new ApiError({
       status: 500,

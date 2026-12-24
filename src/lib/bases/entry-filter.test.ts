@@ -85,7 +85,7 @@ describe("checkConditions", () => {
       updated_by: account,
       link: account,
       lookup: "anything",
-      formula: null,
+      formula: "anything",
     };
     const allowed = (type: BaseFieldType) =>
       BASE_COMPARISONS.filter(
@@ -97,17 +97,15 @@ describe("checkConditions", () => {
           ? ["eq", "ne", "contains"]
           : ["number", "date", "created_at", "updated_at"].includes(type)
             ? ["eq", "ne", "lt", "lte", "gt", "gte"]
-            : type === "lookup"
+            : // Of something hidden.
+              type === "lookup" || type === "formula"
               ? BASE_COMPARISONS
-              : // Of one whose values are not kept.
-                type === "formula"
-                ? []
-                : ["eq", "ne"],
+              : ["eq", "ne"],
       );
     }
   });
 
-  it("compares a kept formula by what it results in, also one that a lookup reads", () => {
+  it("compares a formula by what it results in, also one that a lookup reads", () => {
     const number = { kind: "number", format: { kind: "plain" } } as const;
     const allowed = (field: Omit<EntryField, "id">, sample: unknown) =>
       BASE_COMPARISONS.filter(

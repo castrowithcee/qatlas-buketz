@@ -89,8 +89,10 @@ export type EntryField = {
     /** Of a formula as in EntryField, for every other type null or left out. */
     result?: FormulaType | null;
   } | null;
-  /** Of a formula alone: the type of the values that the entries keep, null when they keep none. */
+  /** Of a formula alone: the type of its values, null when it depends on something the actor may not see. */
   result?: FormulaType | null;
+  /** Whether the entries keep them, otherwise they are calculated whenever they are read. */
+  kept?: boolean;
 };
 
 /** What a field is compared, ordered and summarized as. */
@@ -103,10 +105,7 @@ export type ComparedAs = {
 };
 
 /** Values of a formula are the same as those of a field with this type. A time is one of an entry. */
-export function resultAs(
-  result: FormulaType | null | undefined,
-): Omit<ComparedAs, "fieldId"> {
-  if (!result) return { type: "formula", list: false };
+export function resultAs(result: FormulaType): Omit<ComparedAs, "fieldId"> {
   switch (result.kind) {
     case "list":
       return { ...resultAs(result.of), list: true };
@@ -119,24 +118,23 @@ export function resultAs(
   }
 }
 
-/**
- * Null for a lookup of something hidden, which is empty at every entry. A formula whose values are not
- * kept has no other type than that, and takes no part in any of this.
- */
+/** Null for a lookup or a formula of something hidden, which is empty at every entry. */
 export function comparedAs({
   id,
   type,
   lookup,
   result,
 }: EntryField): ComparedAs | null {
-  if (type === "formula") return { ...resultAs(result), fieldId: id };
+  if (type === "formula") {
+    return result ? { ...resultAs(result), fieldId: id } : null;
+  }
   if (type !== "lookup") return { type, list: false, fieldId: id };
   if (!lookup) return null;
   const { aggregation, fieldId, type: target } = lookup;
-  const read =
-    target === "formula"
-      ? resultAs(lookup.result)
-      : { type: target ?? "number", list: false };
+  if (target === "formula" && !lookup.result) return null;
+  const read = lookup.result
+    ? resultAs(lookup.result)
+    : { type: target ?? "number", list: false };
   return {
     type: read.type,
     list: read.list || aggregation === "list",
@@ -167,7 +165,9 @@ export async function loadShape(
                 FROM base_lookup k LEFT JOIN base_field t ON t.id = k.target_field_id
                WHERE k.field_id = bf.id) END AS lookup,
             CASE WHEN bf.type = 'formula' THEN (
-              SELECT m.result FROM base_formula m WHERE m.field_id = bf.id AND m.stored) END AS result
+              SELECT m.result FROM base_formula m WHERE m.field_id = bf.id) END AS result,
+            CASE WHEN bf.type = 'formula' THEN EXISTS (
+              SELECT 1 FROM base_formula m WHERE m.field_id = bf.id AND m.stored) END AS kept
        FROM base_field bf WHERE bf.table_id = $1 ORDER BY bf.position, bf.id`,
     [tableId],
   );

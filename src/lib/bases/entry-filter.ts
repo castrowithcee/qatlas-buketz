@@ -82,6 +82,8 @@ export type InvalidQuery = {
     | "summarize";
   message: string;
 };
+/** The formulas that the query needs for all entries take longer than one call may. */
+export type TooSlowQuery = { status: "too_slow" };
 export const invalidQuery = (
   field: InvalidQuery["field"],
   message: string,
@@ -92,8 +94,6 @@ export const namedInvalid = (
   message: string,
 ) => invalidQuery(field, `'${key.slice(0, 50)}': ${message}`);
 export const NOT_A_FIELD = "Not a field of this table.";
-export const NOT_KEPT =
-  "A formula that reads other entries or the time is calculated whenever an entry is read, and can be neither filtered, sorted, grouped nor summarized.";
 
 /** What has a smaller and a larger value. */
 export const isOrdered = (type: BaseFieldType) =>
@@ -105,11 +105,10 @@ const TEXT_TYPES: readonly BaseFieldType[] = [
   "email",
 ];
 
-/** What a value of this type can be compared by. Null is a lookup of something hidden. */
+/** What a value of this type can be compared by. Null is a lookup or a formula of something hidden. */
 export function comparisonsOf(
   as: Pick<ComparedAs, "type" | "list"> | null,
 ): BaseComparison[] {
-  if (as?.type === "formula") return [];
   return BASE_COMPARISONS.filter((comparison) =>
     !as || comparison === "eq" || comparison === "ne"
       ? true
@@ -177,7 +176,7 @@ export function checkConditionValue(
 
 /**
  * Checks the conditions, all of which an entry has to meet. optionIds has inactive options too, by
- * the field that has them. Of a lookup of something hidden nothing tells what a value should be.
+ * the field that has them. Of a lookup or a formula of something hidden nothing tells what a value should be.
  */
 export function checkConditions(
   conditions: BaseCondition[],
@@ -194,7 +193,6 @@ export function checkConditions(
     const field = fields.find(({ id }) => id === fieldId.toLowerCase());
     if (!field) return invalid(NOT_A_FIELD);
     const as = comparedAs(field);
-    if (as?.type === "formula") return invalid(NOT_KEPT);
     const takesNull = comparison === "eq" || comparison === "ne";
     if (as && !comparisonsOf(as).includes(comparison)) {
       return invalid(

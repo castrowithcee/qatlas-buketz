@@ -29,7 +29,6 @@ function Summary({
   const { choices, options, onChange } = useDisplay()!;
   const chosen = options.summaries?.[field.id];
   const level = summaryLevel(choices, options, field.id, MAX_SUMMARY_FIELDS);
-  // Such as a formula that is calculated whenever it is read.
   if (!choices.summaries?.[field.id]?.length) return null;
   const found = summaries?.all[field.id];
   /** It lacks something this account may not see. */
@@ -46,7 +45,9 @@ function Summary({
       }}
       description={
         isPartial
-          ? "Verknüpfungen, die du nicht sehen darfst, fehlen in diesem Wert."
+          ? field.type === "formula"
+            ? "Einträge, deren Ergebnis für dich nicht verfügbar ist, fehlen in diesem Wert."
+            : "Verknüpfungen, die du nicht sehen darfst, fehlen in diesem Wert."
           : undefined
       }
     >
