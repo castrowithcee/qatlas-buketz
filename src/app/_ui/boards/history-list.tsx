@@ -20,15 +20,20 @@ export function BoardPicture({
   className: string;
 }) {
   return (
-    // eslint-disable-next-line @next/next/no-img-element
-    <img
-      src={src}
-      alt={alt}
-      loading="lazy"
-      decoding="async"
-      draggable={false}
-      className={`board-picture object-contain ${className}`}
-    />
+    // The edge is not part of the picture, which changes its colours in the dark.
+    <span
+      className={`border-line block shrink-0 overflow-hidden border ${className}`}
+    >
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={src}
+        alt={alt}
+        loading="lazy"
+        decoding="async"
+        draggable={false}
+        className="board-picture size-full max-h-[70dvh] object-contain"
+      />
+    </span>
   );
 }
 
@@ -61,7 +66,7 @@ function Entry({
         <BoardPicture
           src={src}
           alt={alt}
-          className="border-line rounded-control h-16 w-24 shrink-0 border"
+          className="rounded-control h-16 w-24"
         />
         <span className="flex min-w-0 flex-col gap-0.5 text-sm wrap-anywhere">
           {children}

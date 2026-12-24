@@ -160,7 +160,7 @@ export async function BoardHistory({
                 key={shown.number}
                 src={`${api}/versions/${shown.number}/svg`}
                 alt={`Board in der Fassung vom ${versionTime(shown)}`}
-                className="border-line rounded-box max-h-[70dvh] w-full border"
+                className="rounded-box"
               />
               {creation.canCreate && !isCurrent(shown) && (
                 <RestoreBoardVersion
@@ -181,7 +181,7 @@ export async function BoardHistory({
                 <BoardPicture
                   src={current}
                   alt="Board im jetzigen Stand"
-                  className="border-line rounded-box max-h-[70dvh] w-full border"
+                  className="rounded-box"
                 />
               </>
             )

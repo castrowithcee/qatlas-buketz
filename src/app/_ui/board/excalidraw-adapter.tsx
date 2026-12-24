@@ -712,7 +712,13 @@ export function ExcalidrawSurface({
         onPaste={async (pasted) => {
           if (pasted.text && DIAGRAM.test(pasted.text)) {
             // As the text it is.
-            const text = { type: "text", x: 0, y: 0, text: pasted.text };
+            const text = {
+              type: "text",
+              x: 0,
+              y: 0,
+              text: pasted.text,
+              fontFamily: NUNITO,
+            };
             pasted.elements = [text] as unknown as typeof pasted.elements;
             pasted.programmaticAPI = true;
           } else if (editor.current) {
