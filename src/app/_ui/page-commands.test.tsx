@@ -702,9 +702,7 @@ describe("dragging a page", () => {
       pages: 1,
       newReaders: [],
       endingShares: { total: 2, shares: [] },
-      losingReaders: [
-        { id: "v", name: "Jonas", roleName: "Bearbeiter", external: false },
-      ],
+      losingReaders: [],
       files: {
         moving: 0,
         left: [],
@@ -715,9 +713,10 @@ describe("dragging a page", () => {
     });
     drag("a", screen.getByTestId("goal"));
     await release();
-    expect(
-      screen.getByRole("region", { name: "Vorschau" }).textContent,
-    ).toContain("2 Freigaben");
+    const preview = screen.getByRole("region", { name: "Vorschau" });
+    expect(preview.textContent).toContain("2 Freigaben");
+    // Whoever has a share does lose the page.
+    expect(preview.textContent).not.toContain("Niemand verliert");
     expect(screen.queryByRole("button", { name: "Rückgängig" })).toBeNull();
     answer = () => ({
       status: "done",

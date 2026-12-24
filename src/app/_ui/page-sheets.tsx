@@ -474,7 +474,9 @@ function MovePreview({
           </ul>
         </>
       )}
-      <LosingReaders readers={losingReaders} />
+      {(losingReaders.length > 0 || endingShares.total === 0) && (
+        <LosingReaders readers={losingReaders} />
+      )}
       <EndingSharesNote {...endingShares} />
       <MovingFiles files={files} {...choice} />
     </section>

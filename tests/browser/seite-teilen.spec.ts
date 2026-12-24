@@ -53,9 +53,11 @@ async function addPages(
   return add(title, await add(above));
 }
 
+/** The one in the head, which the tree has as well. */
 const menuOf = (page: Page, title: string) =>
   page
     .getByRole("main")
+    .locator("header")
     .getByRole("button", { name: `Aktionen für ${title}`, exact: true });
 const sheetOf = (page: Page, title: string) =>
   page.getByRole("dialog", { name: `„${title}“ teilen`, exact: true });
@@ -124,14 +126,16 @@ test("shares a page with a guest, who edits it until the share ends", async ({
     const dialog = theirs.getByRole("dialog", { name: "Suchen", exact: true });
     const term = dialog.getByRole("combobox", { name: "Alles durchsuchen" });
     await expect(term).toBeFocused();
-    // The index follows a new page after a moment.
+    // The index follows a new page after a moment. Before the first answer to the title the page is
+    // there as the one changed last, without a mark, and Enter does nothing yet.
     await expect(async () => {
       await term.fill("");
       await term.fill(title);
-      await expect(dialog.getByRole("option")).toHaveCount(1, {
-        timeout: 3000,
-      });
+      await expect(
+        dialog.getByRole("option").locator("mark").first(),
+      ).toBeVisible({ timeout: 3000 });
     }).toPass({ timeout: 30_000 });
+    await expect(dialog.getByRole("option")).toHaveCount(1);
     await term.focus();
     await theirs.keyboard.press("Enter");
     const heading = theirs.getByRole("heading", { name: title, exact: true });

@@ -258,9 +258,11 @@ function RestoreSheet({
                 : `, mit ${shown.below} ${words[shown.below === 1 ? 0 : 1]}.`}
             </p>
             <NewReaders readers={shown.newReaders} />
-            {shown.losingReaders && (
-              <LosingReaders readers={shown.losingReaders} />
-            )}
+            {shown.losingReaders &&
+              (shown.losingReaders.length > 0 ||
+                !shown.endingShares?.total) && (
+                <LosingReaders readers={shown.losingReaders} />
+              )}
             {shown.endingShares && <EndingSharesNote {...shown.endingShares} />}
             {shown.losesAccess && (
               <p>
