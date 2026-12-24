@@ -86,7 +86,6 @@ async function newPlace(): Promise<Place> {
     [
       placeMember(base, "editor", "project_editor"),
       placeMember(base, "second", "project_editor"),
-      placeMember(base, "leaving", "project_editor"),
       placeMember(base, "reader", "project_viewer"),
     ].join("\n"),
   );
@@ -208,6 +207,8 @@ INSERT INTO app.api_token (user_id, name, token_hash, prefix) VALUES
     "created",
   ).option.id;
   admin(placeMember(place.base, "former", "project_viewer"));
+  // Only here: once its account is deleted, it can join no further base.
+  admin(placeMember(place.base, "leaving", "project_editor"));
   done(
     await writeBaseEntries(actor("manager"), place.base, place.table, [
       { values: { [place.name]: "E", [number]: 1, [person]: ids.editor } },
