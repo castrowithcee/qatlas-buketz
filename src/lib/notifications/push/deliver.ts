@@ -8,7 +8,7 @@ import { send } from "@/lib/webhooks/send";
 import {
   getNotification,
   getNotificationSettings,
-  type NotificationEvent,
+  type ToldEvent,
 } from "../index";
 import { judgeAnswer } from "./answer";
 import { pushEndpoint } from "./devices";
@@ -26,7 +26,7 @@ type PushJob = {
   notificationId: string;
   deviceId: string;
   /** What happened since the last message. */
-  events: NotificationEvent[];
+  events: ToldEvent[];
   /** When the last of it happened. */
   at: string;
   /** Attempts so far. */

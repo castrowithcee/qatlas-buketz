@@ -24,6 +24,8 @@ export type EntryField = ShownAs & {
   /** What a lookup or a formula is compared, sorted and grouped as, null of something hidden. */
   lookup?: ComparedField["lookup"];
   result?: ComparedField["result"];
+  /** Of a formula whether its values are kept, so that they can wait to be calculated. */
+  isKept?: boolean;
   /** Something that it depends on is deleted. */
   lacks?: boolean;
 };

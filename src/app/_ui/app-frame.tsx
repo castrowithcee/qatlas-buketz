@@ -2,7 +2,7 @@
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { HOME_PATH } from "@/lib/auth/routes";
+import { HOME_PATH, isInspectionPath } from "@/lib/auth/routes";
 import type { ShownSymbols } from "@/lib/symbols/rules";
 import type { NavAccount } from "./account-menu";
 import { useAppReturn } from "./app-return";
@@ -143,11 +143,14 @@ export function AppFrame({
   const openTasks = useOpenTaskCount(selected?.id, pathname);
   const search = useSearchParams().toString();
   const frame = settingsFrame(pathname, workspaces, account);
-  usePlaceChanges(selected?.id, pathname, frame !== null);
+  // Loading an inspected object again would be noted as if somebody had opened it.
+  const isInspected = isInspectionPath(pathname);
+  usePlaceChanges(selected?.id, pathname, frame !== null || isInspected);
   const back = useAppReturn({
     accountId: account.id,
     address: search ? `${pathname}?${search}` : pathname,
-    inSettings: frame !== null,
+    // No way back that the link of the settings would load ahead of time.
+    inSettings: frame !== null || isInspected,
     isSettings: (path) => settingsFrame(path, workspaces, account) !== null,
     fallback: selected ? workspaceHome(selected) : HOME_PATH,
   });

@@ -10,7 +10,6 @@ import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 import {
   MAX_FORMULA_LENGTH,
   type FormulaError,
-  type FormulaPiece,
   type FormulaPlace,
 } from "@/lib/formulas";
 import {
@@ -20,7 +19,7 @@ import {
   mentionsIn,
   type Analysis,
 } from "./analysis";
-import { chipLook, type ChipLook } from "./chip";
+import { classOf, chipLook, type ChipLook } from "./chip";
 import { spanAtText, toDocument, toText } from "./document";
 
 export type FormulaState = {
@@ -84,26 +83,6 @@ export function setErrors(view: EditorView, errors: FormulaError[]) {
     view.dispatch(view.state.tr.setMeta(key, { errors } satisfies Message));
   });
 }
-
-/** How a part of a formula is shown. */
-export const classOf = (piece: FormulaPiece): string | null => {
-  switch (piece.kind) {
-    case "bracket":
-      return `formula-bracket-${piece.depth % 3}`;
-    case "boolean":
-      return "formula-number";
-    case "text":
-      return "formula-string";
-    case "comma":
-    case "dot":
-      return "formula-operator";
-    case "space":
-    case "bad":
-      return null;
-    default:
-      return `formula-${piece.kind}`;
-  }
-};
 
 /** Browsers only take a cursor next to a chip where something can hold it. */
 function cursorPlace() {

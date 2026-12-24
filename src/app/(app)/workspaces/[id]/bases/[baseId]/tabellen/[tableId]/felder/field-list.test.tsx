@@ -107,7 +107,7 @@ describe("the fields of a table", () => {
     });
   });
 
-  it("shows a formula, which the form for a new field does not offer", () => {
+  it("shows a formula and offers it for a new field, but no link", () => {
     render(
       <FieldList
         workspaceId="w"
@@ -132,7 +132,8 @@ describe("the fields of a table", () => {
       .getAllByRole("option")
       .map(({ textContent }) => textContent);
     expect(types).toContain("Zahl");
-    for (const type of ["Formel", "Verknüpfung", "Wert aus Verknüpfung"]) {
+    expect(types).toContain("Formel");
+    for (const type of ["Verknüpfung", "Wert aus Verknüpfung"]) {
       expect(types).not.toContain(type);
     }
   });
