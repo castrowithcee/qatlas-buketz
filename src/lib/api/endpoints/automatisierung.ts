@@ -1,5 +1,17 @@
 import { z } from "zod";
 import {
+  AUTOMATION_PAUSE_REASONS,
+  AUTOMATION_RUN_STATUSES,
+  CANCEL_REASONS,
+  FAILURE_REASONS,
+  MAX_AUTOMATIONS,
+  NOTHING_TO_DO,
+  PLACEHOLDERS,
+  SETTABLE_FIELDS,
+  TRIGGER_FIELDS,
+  TRIGGER_TYPES,
+} from "@/lib/automations/rules";
+import {
   AUTOMATION_EVENT,
   DELIVERY_ERRORS,
   DELIVERY_STATUSES,
@@ -121,7 +133,258 @@ const WEBHOOK = `${WEBHOOKS}/{webhookId}`;
 const RIGHTS =
   "Needs the permission to manage the project and a signed-in person, a token answers 403.";
 
+const triggerValue = z.unknown().optional().meta({
+  description:
+    "Only a change to this value counts, null only one that empties the field. Without it every change counts. For labels and fields with several options a single one of them, which has to be new.",
+});
+const automationTrigger = z.discriminatedUnion("type", [
+  z.strictObject({
+    type: z.enum([
+      "task.created",
+      "task.planned_reached",
+      "task.deadline_reached",
+    ]),
+  }),
+  z.strictObject({
+    type: z.literal("task.status_changed"),
+    value: triggerValue,
+  }),
+  z.strictObject({
+    type: z.literal("task.field_changed"),
+    field: z.string().meta({
+      description: `${TRIGGER_FIELDS.join(", ")} or customFields.<field id>.`,
+    }),
+    value: triggerValue,
+  }),
+]);
+const setField = {
+  type: z.literal("set_field"),
+  field: z.string().meta({
+    description: `${SETTABLE_FIELDS.join(", ")} or customFields.<field id>.`,
+  }),
+  value: z.unknown().meta({
+    description:
+      "As in a change of the task. labels replaces those of the task.",
+  }),
+};
+const newTask = {
+  type: z.literal("create_task"),
+  title: z.string().meta({
+    description: `May hold ${PLACEHOLDERS.map((name) => `{${name}}`).join(", ")}: the title of the task that set the rule off, the name of the project of the rule and the day.`,
+  }),
+};
+const notify = {
+  type: z.literal("notify"),
+  accountId: z.uuid().nullable().meta({
+    description: "Null for whoever is responsible for the task then.",
+  }),
+};
+const webhookCall = { type: z.literal("call_webhook") };
+const automationAction = z.discriminatedUnion("type", [
+  z.strictObject(setField),
+  z.strictObject({ ...newTask, projectId: z.uuid() }),
+  z.strictObject(notify),
+  z.strictObject({ ...webhookCall, webhookId: z.uuid() }),
+]);
+const hidden = "Null when this account does not see it.";
+const shownAction = z.discriminatedUnion("type", [
+  z.object(setField),
+  z.object({
+    ...newTask,
+    projectId: z.uuid().nullable().meta({ description: hidden }),
+  }),
+  z.object(notify),
+  z.object({
+    ...webhookCall,
+    webhookId: z.uuid().nullable().meta({ description: hidden }),
+  }),
+]);
+
+const automationSchema = z.object({
+  id: z.uuid(),
+  projectId: z.uuid(),
+  trigger: automationTrigger,
+  action: shownAction,
+  active: z.boolean(),
+  pauseReason: z.enum(AUTOMATION_PAUSE_REASONS).nullable().meta({
+    description:
+      "manual: by a manager. access_lost: the account may not manage the project any more. field_unavailable, project_unavailable, webhook_unavailable: what the rule names is gone, archived or out of reach of the account. Null while active.",
+  }),
+  pausedAt: time.nullable(),
+  account: z.object({ id: z.uuid(), name: z.string() }).meta({
+    description:
+      "The account the rule acts for: who created it or changed it last.",
+  }),
+  lastRun: z
+    .object({ status: z.enum(["done", "failed"]), finishedAt: time })
+    .nullable(),
+  createdAt: time,
+  version: z
+    .int()
+    .meta({ description: "Needed to change or remove the rule." }),
+});
+
+const runSchema = z.object({
+  id: z.uuid(),
+  status: z.enum(AUTOMATION_RUN_STATUSES),
+  reason: z
+    .enum([
+      ...AUTOMATION_PAUSE_REASONS,
+      ...CANCEL_REASONS,
+      ...FAILURE_REASONS,
+      ...NOTHING_TO_DO,
+    ])
+    .nullable()
+    .meta({
+      description: [
+        `canceled: the pause reason, or ${CANCEL_REASONS.join(", ")}. import and automation: the date had come already when an import brought it or a rule opened the task again. at_rest: the project was in the trash or archived.`,
+        "failed: task_unavailable (in the trash, gone from the project or out of reach), not_editable, missing_fields (required fields), value_unavailable, recipient_unavailable, webhook_paused, or error (tried again up to five times first).",
+        "done without effect: unchanged (the field had the value), no_recipient (nobody is responsible). Null otherwise.",
+      ].join(" "),
+    }),
+  object: z
+    .object({ type: z.literal("task"), id: z.uuid(), title: z.string() })
+    .nullable()
+    .meta({
+      description:
+        "What set the rule off, null once this account does not see it.",
+    }),
+  happenedAt: time.meta({
+    description:
+      "When the change was, or from when on the date counts as reached.",
+  }),
+  finishedAt: time.nullable().meta({ description: "Null while it waits." }),
+});
+
+export const AUTOMATION_CORE_FIELDS = [
+  "id",
+  "trigger",
+  "action",
+  "active",
+  "pauseReason",
+  "version",
+] as const;
+export const automationListQuerySchema = listQuery(
+  Object.keys(automationSchema.shape),
+  AUTOMATION_CORE_FIELDS,
+);
+export const RUN_CORE_FIELDS = [
+  "id",
+  "status",
+  "reason",
+  "object",
+  "happenedAt",
+] as const;
+export const runListQuerySchema = listQuery(
+  Object.keys(runSchema.shape),
+  RUN_CORE_FIELDS,
+);
+export const automationCursorSchema = z.object({ key: number, id: z.uuid() });
+export const runCursorSchema = z.object({ seq: number });
+
+export const automationParamsSchema = projectParamsSchema.extend({
+  automationId: z.uuid(),
+});
+export const automationCreationSchema = z.strictObject({
+  trigger: automationTrigger,
+  action: automationAction,
+});
+export const automationChangeSchema = z
+  .strictObject({
+    version: versionField,
+    trigger: automationTrigger.optional(),
+    action: automationAction.optional(),
+    active: z.boolean().optional().meta({
+      description: "false switches the rule off, true on.",
+    }),
+  })
+  .refine(
+    ({ trigger, action, active }) =>
+      (trigger ?? action ?? active) !== undefined,
+    "Send at least one change besides 'version'.",
+  );
+
+const AUTOMATIONS = "/api/v1/projects/{projectId}/automations";
+const AUTOMATION = `${AUTOMATIONS}/{automationId}`;
+const READ_RIGHTS =
+  "Needs the permission to manage the project, a token may read.";
+
+const automationEndpoints: Endpoint[] = [
+  {
+    method: "GET",
+    path: AUTOMATIONS,
+    summary: "The rules of a project",
+    description: `The oldest first. ${READ_RIGHTS}`,
+    params: projectParamsSchema,
+    query: automationListQuerySchema,
+    responses: {
+      200: z.object({
+        data: z.array(automationSchema.partial()),
+        nextCursor: z.string().nullable(),
+      }),
+    },
+  },
+  {
+    method: "POST",
+    path: AUTOMATIONS,
+    summary: "Add a rule",
+    description: [
+      `When the trigger happens to a task of the project, the action is carried out, at most ${MAX_AUTOMATIONS} rules per project. ${RIGHTS} A trigger or action that cannot be used answers 400 with field trigger or action.`,
+      `Triggers: ${TRIGGER_TYPES.join(", ")}. Creating a task is no change of its fields, and assigning an existing one to the project creates none.`,
+      "A date is reached at the beginning of its day or at its time, in the time zone of the account of the rule, for open tasks, once per rule, task and day. Dates from before the rule was switched on are over.",
+      "The rule acts for the account that created or changed it last, never with more rights than that one has at that moment. Without the permission to manage the project, or once what it names is out of reach, it pauses with pauseReason. A project in the trash or archived rests and goes on afterwards, without what came in between.",
+      "Each occasion is carried out exactly once and listed in the runs. What a rule does sets off no rule, and an import sets off none.",
+    ].join("\n\n"),
+    params: projectParamsSchema,
+    body: automationCreationSchema,
+    responses: { 201: automationSchema },
+    errors: [409],
+  },
+  {
+    method: "GET",
+    path: AUTOMATION,
+    summary: "A rule",
+    description: READ_RIGHTS,
+    params: automationParamsSchema,
+    responses: { 200: automationSchema },
+  },
+  {
+    method: "PATCH",
+    path: AUTOMATION,
+    summary: "Change a rule or switch it off and on",
+    description: `${RIGHTS} From then on the rule acts for this account. What still waits is dropped. A trigger or action that cannot be used answers 400 with field trigger or action, also when the rule is switched on.`,
+    params: automationParamsSchema,
+    body: automationChangeSchema,
+    responses: { 200: automationSchema },
+    versioned: true,
+  },
+  {
+    method: "DELETE",
+    path: AUTOMATION,
+    summary: "Delete a rule with its log",
+    description: `${RIGHTS} Needs the version in If-Match.`,
+    params: automationParamsSchema,
+    responses: { 204: null },
+    versioned: true,
+  },
+  {
+    method: "GET",
+    path: `${AUTOMATION}/runs`,
+    summary: "The log of a rule",
+    description: `One entry per occasion, the last first, for 30 days. ${READ_RIGHTS}`,
+    params: automationParamsSchema,
+    query: runListQuerySchema,
+    responses: {
+      200: z.object({
+        data: z.array(runSchema.partial()),
+        nextCursor: z.string().nullable(),
+      }),
+    },
+  },
+];
+
 export const automatisierungEndpoints: Endpoint[] = [
+  ...automationEndpoints,
   {
     method: "GET",
     path: WEBHOOKS,
