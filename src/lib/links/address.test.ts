@@ -7,7 +7,7 @@ import {
   taskPath,
   teamspacePath,
 } from "@/lib/auth/routes";
-import { parseInstanceAddress } from "./address";
+import { parseInstanceAddress, parseOwnAddress } from "./address";
 
 const instance = new URL("https://buketz.example.com:8443");
 const w = "11111111-1111-4111-8111-111111111111";
@@ -62,6 +62,29 @@ describe("addresses of the instance", () => {
       at(`/x${path}`),
     ]) {
       expect(parse(href), href).toBeNull();
+    }
+  });
+});
+
+describe("parseOwnAddress", () => {
+  const own = (href: string) => parseOwnAddress(href, instance);
+
+  it("reads teamspaces and files besides pages, tasks and projects", () => {
+    expect(own(at(taskPath(w, p, id)))).toEqual({ kind: "task", id });
+    expect(own(at(teamspacePath(w, id)))).toEqual({ kind: "teamspace", id });
+    expect(own(`/api/v1/files/${id}/content`)).toEqual({ kind: "file", id });
+  });
+
+  it("turns nothing else into a target", () => {
+    for (const href of [
+      `https://other.example.com${taskPath(w, p, id)}`,
+      `http://buketz.example.com:8443${teamspacePath(w, id)}`,
+      `ftp://buketz.example.com:8443${teamspacePath(w, id)}`,
+      at(`/workspaces/${w}/wissen/neu`),
+      at(projectSettingsPath(w, p)),
+      at(`/api/v1/files/${id}`),
+    ]) {
+      expect(own(href), href).toBeNull();
     }
   });
 });
