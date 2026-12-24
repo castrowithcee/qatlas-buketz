@@ -567,7 +567,7 @@ DELETE FROM app.job WHERE key IN (SELECT id::text FROM app.page WHERE workspace_
     const jobs = await waitFor(
       async () =>
         sql(
-          `SELECT count(*) FROM app.job WHERE key = '${page.id}' AND status <> 'done';`,
+          `SELECT count(*) FROM app.job WHERE type = 'page_content' AND key = '${page.id}' AND status <> 'done';`,
         ),
       (count) => count === "0",
       60_000,
