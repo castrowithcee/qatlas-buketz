@@ -3,7 +3,7 @@
 import { COLORS, type Color } from "@/lib/catalogs/rules";
 
 export type SymbolTargetKind =
-  "workspace" | "project" | "teamspace" | "base" | "page";
+  "workspace" | "project" | "teamspace" | "base" | "page" | "board";
 export type SymbolTarget = { kind: SymbolTargetKind; id: string };
 
 /** What stands beside a name. Everything null: nothing was chosen. */
@@ -17,9 +17,9 @@ export type ShownSymbol = {
   /** Of a project, its color as everything else shows it. Counts where color is null. */
   paletteColor: Color | null;
 };
-/** The same of a page, which has no color apart from it. */
+/** The same of a page or board, which has no color apart from it. */
 export type PageSymbol = Omit<ShownSymbol, "paletteColor">;
-/** By the id of the project, teamspace, base, workspace or page. Whatever has none is missing. */
+/** By the id of the object. Whatever has none is missing. */
 export type ShownSymbols = Record<string, ShownSymbol>;
 
 export type SymbolState = SymbolTarget & {

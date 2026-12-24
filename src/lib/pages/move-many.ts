@@ -10,7 +10,7 @@ import {
   type PlaceReader,
 } from "@/lib/places/target";
 import { selectEndingShares } from "@/lib/shares/ending";
-import { previewPageFiles } from "./copy-files";
+import { PAGES, previewPageFiles } from "./copy-files";
 import {
   endOfLevel,
   lockPages,
@@ -149,6 +149,7 @@ export async function preparePagesMove(
   target: PagePlace,
 ): Promise<PreparedFiles> {
   const read = await readPages(
+    PAGES,
     (fn) => withActingAccount(actor, fn),
     async (client) => {
       const plan = await selectPlan(client, pages, target);

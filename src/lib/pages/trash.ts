@@ -33,6 +33,7 @@ import {
 } from "./move";
 import {
   NO_FILES_PREVIEW,
+  PAGES,
   prepareFiles,
   previewPageFiles,
   storeCopies,
@@ -374,6 +375,7 @@ export async function preparePageRestoration(
 ): Promise<PreparedFiles | CopyRefusal> {
   if (!UUID.test(pageId)) return { read: [], copies: [], changes: [] };
   return prepareFiles(
+    PAGES,
     actor,
     (fn) =>
       withActingAccount(actor, (client) => withTrash(client, () => fn(client))),
@@ -524,6 +526,7 @@ function restore(
     }
     if (copyLeft && files.left.length > 0) {
       files.copied = await storeCopies(
+        PAGES,
         client,
         actor,
         placeId,

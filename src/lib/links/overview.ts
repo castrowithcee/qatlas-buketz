@@ -24,13 +24,13 @@ export type LinkEntry = {
   kind: LinkKind;
   id: string;
   title: string;
-  /** Of a page. */
+  /** Of a page or board. */
   symbol: PageSymbol | null;
   /** Linked by hand, the only links that can be removed. */
   manual: boolean;
   /** Null when no text names it. */
   named: TextPlace | null;
-  /** Of a page. */
+  /** Of a page or board. */
   place: { kind: PagePlace["kind"]; id: string } | null;
   /** Of a task: a project the actor sees it in. */
   projectId: string | null;
@@ -57,6 +57,9 @@ const EDITABLE_SQL: Record<LinkKind, string> = {
            FROM page WHERE id = $1`,
   task: "SELECT app.has_task_permission($1, 'project.edit') AS editable",
   project: "SELECT app.has_place_permission($1, 'project.edit') AS editable",
+  teamspace: "SELECT app.has_place_permission($1, 'project.edit') AS editable",
+  board: `SELECT app.has_place_permission(place_id, 'project.edit') AS editable
+            FROM board WHERE id = $1`,
 };
 
 /** Null when the actor does not see the object. `only` leaves out links to other kinds. */
@@ -78,16 +81,18 @@ export function getLinkOverview(
       ...new Set(links.filter((l) => l.kind === of).map((l) => l.id)),
     ];
 
+    const contents = [...idsOf("page"), ...idsOf("board")];
     const pages = await client.query<{
       id: string;
       placeId: string;
       placeKind: PagePlace["kind"];
     }>(
       `SELECT p.id, p.place_id AS "placeId", pl.kind AS "placeKind"
-         FROM page p JOIN place pl ON pl.id = p.place_id WHERE p.id = ANY ($1::uuid[])`,
-      [idsOf("page")],
+         FROM (SELECT id, place_id FROM page UNION ALL SELECT id, place_id FROM board) p
+         JOIN place pl ON pl.id = p.place_id WHERE p.id = ANY ($1::uuid[])`,
+      [contents],
     );
-    const symbolOf = await selectSymbolsOf(client, idsOf("page"));
+    const symbolOf = await selectSymbolsOf(client, contents);
     const tasks = await client.query<
       TaskStatus & { taskId: string; projectId: string | null }
     >(
@@ -182,14 +187,14 @@ async function textPlaces(
     other: string;
   }>(
     `SELECT 'own' AS side, page_id AS "pageId", block_id AS block,
-            COALESCE(target_page_id, target_task_id, target_project_id) AS other
+            COALESCE(target_page_id, target_task_id, target_project_id, target_board_id) AS other
        FROM page_reference
       WHERE $1 = 'page' AND page_id = $2
-        AND COALESCE(target_page_id, target_task_id, target_project_id) = ANY ($3::uuid[])
+        AND COALESCE(target_page_id, target_task_id, target_project_id, target_board_id) = ANY ($3::uuid[])
      UNION ALL
      SELECT 'other', page_id, block_id, page_id FROM page_reference
       WHERE page_id = ANY ($3::uuid[])
-        AND COALESCE(target_page_id, target_task_id, target_project_id) = $2`,
+        AND COALESCE(target_page_id, target_task_id, target_project_id, target_board_id) = $2`,
     [kind, id, others],
   );
   const contents = new Map<string, unknown[]>();

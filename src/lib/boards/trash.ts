@@ -2,6 +2,17 @@ import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
 import { query, withActingAccount, withTransaction } from "@/lib/db";
 import type { VersionConflict } from "@/lib/db/version";
+import { recordCopies, recordMovedFiles } from "@/lib/files";
+import { storeCopies } from "@/lib/pages/copy-files";
+import {
+  movePageFiles,
+  NO_FILES,
+  UNREAD,
+  withPages,
+  type CopyRefusal,
+  type PageFiles,
+  type Within,
+} from "@/lib/pages/move-files";
 import { clientHasPlacePermission } from "@/lib/permissions";
 import { recordChange } from "@/lib/sync";
 import {
@@ -14,14 +25,23 @@ import {
   utcDayKey,
   type EntryActor,
 } from "@/lib/tasks/sql";
+import { followSoon } from "./content-sql";
+import {
+  prepareBoardFiles,
+  previewPlacement,
+  type BoardMovePreview,
+} from "./move";
+import {
+  boardHolders,
+  type BoardFileOptions,
+  type BoardFiles,
+} from "./move-files";
 import { UUID, type Board, type BoardPlace } from "./read";
 import {
   checkMove,
   finish,
   lockBoard,
-  previewMove,
   selectSource,
-  type BoardMovePreview,
   type BoardMoveRefusal,
   type BoardRefusal,
 } from "./write";
@@ -159,63 +179,130 @@ export function deleteBoard(
   });
 }
 
+/** One transaction with the open trash. */
+const withinTrash =
+  (actor: Actor): Within =>
+  (fn) =>
+    withActingAccount(actor, (client) => withTrash(client, () => fn(client)));
+
+/** Like prepareBoardMove, for a board in the trash. */
+export async function prepareBoardReturn(
+  actor: Actor,
+  boardId: string,
+  target: BoardPlace,
+  version: number,
+  copyLeft = false,
+  known?: BoardFiles,
+): Promise<BoardFiles | CopyRefusal> {
+  if (!UUID.test(boardId)) return { read: [], copies: [], changes: [] };
+  return prepareBoardFiles(
+    actor,
+    boardId.toLowerCase(),
+    target,
+    { version, copyLeft },
+    known,
+    "trash",
+    withinTrash(actor),
+  );
+}
+
 /**
  * Takes a board out of the trash. Without a target it returns to its place, another one is like a
- * move there: project.edit in both.
+ * move there: project.edit in both, and its files go along or are copied as they are then.
  */
 export function restoreBoard(
   actor: Actor,
   boardId: string,
   version: number,
   target?: BoardPlace,
+  { copyLeft, prepared: given }: BoardFileOptions = {},
 ): Promise<
-  { status: "restored"; board: Board } | BoardMoveRefusal | VersionConflict
+  | { status: "restored"; board: Board; files: PageFiles }
+  | BoardMoveRefusal
+  | CopyRefusal
+  | VersionConflict
 > {
   if (!UUID.test(boardId)) return Promise.resolve({ status: "not_found" });
-  return withActingAccount(actor, async (client) => {
-    const restored = await withTrash(client, async () => {
-      const source = await selectSource(client, boardId, "trash");
-      if (source.status !== "ok") return source;
-      const { workspaceId, placeId: from } = source;
-      if (target) {
-        const checked = await checkMove(client, source, target);
-        if (checked.status !== "ok") return checked;
+  const id = boardId.toLowerCase();
+  const restore = (prepared: BoardFiles) =>
+    withActingAccount(actor, async (client) => {
+      const restored = await withTrash(client, async () => {
+        const source = await selectSource(client, id, "trash");
+        if (source.status !== "ok") return source;
+        const { workspaceId, placeId: from } = source;
+        if (target) {
+          const checked = await checkMove(client, source, target);
+          if (checked.status !== "ok") return checked;
+        }
+        const placeId = target?.id.toLowerCase() ?? from;
+        const places = [...new Set([from, placeId])];
+        const refused = await lockBoard(client, id, version, places);
+        if (refused) return refused;
+        const files =
+          places.length > 1
+            ? await movePageFiles(client, [id], from, placeId, prepared.read)
+            : NO_FILES;
+        if (!files) return UNREAD;
+        await client.query(
+          "UPDATE board SET deleted_at = NULL, place_id = $2 WHERE id = $1",
+          [id, placeId],
+        );
+        return { status: "ok" as const, workspaceId, placeId, from, files };
+      });
+      if (restored.status !== "ok") return restored;
+      const { workspaceId, placeId, from, files } = restored;
+      if (copyLeft && files.left.length > 0) {
+        files.copied = await storeCopies(
+          boardHolders(actor),
+          client,
+          actor,
+          placeId,
+          [id],
+          files,
+          prepared,
+        );
       }
-      const placeId = target?.id.toLowerCase() ?? from;
-      const places = [...new Set([from, placeId])];
-      const refused = await lockBoard(client, boardId, version, places);
-      if (refused) return refused;
-      await client.query(
-        "UPDATE board SET deleted_at = NULL, place_id = $2 WHERE id = $1",
-        [boardId, placeId],
-      );
-      return { status: "ok" as const, workspaceId, placeId };
+      await followMissedContent(client, actor, id);
+      const board = await finish(client, workspaceId, placeId, id);
+      await recordMovedFiles(client, files.moving, from, placeId);
+      await recordCopies(client, files.copied);
+      return { status: "restored" as const, board, files };
     });
-    if (restored.status !== "ok") return restored;
-    const { workspaceId, placeId } = restored;
-    return {
-      status: "restored" as const,
-      board: await finish(client, workspaceId, placeId, boardId),
-    };
-  });
+  return withPages(
+    actor,
+    given,
+    async (known) =>
+      target
+        ? prepareBoardReturn(actor, id, target, version, copyLeft, known)
+        : // Where it was, no file changes its place.
+          known,
+    restore,
+  );
 }
 
-/** Who would see the board there and did not where it was. Refused like the restoration. */
-export function previewBoardRestoration(
+/** The job that follows the content passes over a board in the trash, so it is due again afterwards. */
+async function followMissedContent(
+  client: PoolClient,
+  actor: Actor,
+  boardId: string,
+): Promise<void> {
+  const { rowCount } = await client.query(
+    `SELECT 1 FROM board_head h
+      WHERE h.board_id = $1 AND h.revision > 0
+        AND NOT EXISTS (SELECT 1 FROM board_content c
+                         WHERE c.board_id = h.board_id AND c.revision >= h.revision)`,
+    [boardId],
+  );
+  if (rowCount) await followSoon(client, actor, boardId);
+}
+
+/** What restoring the board in the place would do. Refused like the restoration. */
+export const previewBoardRestoration = (
   actor: Actor,
   boardId: string,
   target: BoardPlace,
-): Promise<BoardMovePreview> {
-  if (!UUID.test(boardId)) return Promise.resolve({ status: "not_found" });
-  return withActingAccount(actor, (client) =>
-    withTrash(client, async () => {
-      const source = await selectSource(client, boardId, "trash");
-      return source.status === "ok"
-        ? previewMove(client, source, target)
-        : source;
-    }),
-  );
-}
+): Promise<BoardMovePreview> =>
+  previewPlacement(actor, boardId, target, "trash", withinTrash(actor));
 
 /**
  * Deletes for good what has been in the trash for as long as its workspace keeps it. For the

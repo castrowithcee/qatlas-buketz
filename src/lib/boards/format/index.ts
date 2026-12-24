@@ -4,6 +4,7 @@ export {
   BoardCopy,
   BoardDocument,
   BoardStateError,
+  loadBoard,
   type JoinResult,
 } from "./document";
 export {
@@ -27,6 +28,7 @@ export {
 export {
   DEFAULT_APP_STATE,
   readExcalidraw,
+  withFile,
   withFiles,
   writeExcalidraw,
   type BoardAppState,

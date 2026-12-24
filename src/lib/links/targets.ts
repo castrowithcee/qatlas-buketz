@@ -6,7 +6,7 @@ import type { LinkKind, LinkTarget } from "./address";
 import { seesObject, UUID } from "./read";
 
 /**
- * What can be named or linked from a page, task or project: the search for it. Not part of the
+ * What can be named or linked from an object: the search for it. Not part of the
  * index of this module, because the search needs the tasks, which need that.
  */
 
@@ -26,6 +26,8 @@ const WORKSPACE_SQL: Record<LinkKind, string> = {
   page: `SELECT workspace_id AS id FROM page WHERE id = $1`,
   task: `SELECT workspace_id AS id FROM task WHERE id = $1`,
   project: `SELECT workspace_id AS id FROM project WHERE id = $1`,
+  board: `SELECT workspace_id AS id FROM board WHERE id = $1`,
+  teamspace: `SELECT workspace_id AS id FROM teamspace WHERE id = $1`,
 };
 
 /** The places an object lies in, of objects given as two arrays of kinds and ids. */
@@ -35,7 +37,8 @@ const PLACES_SQL = (kinds: string, ids: string) =>
     CROSS JOIN LATERAL (
       SELECT place_id FROM page WHERE o.kind = 'page' AND page.id = o.id
       UNION ALL SELECT project_id FROM task_project WHERE o.kind = 'task' AND task_id = o.id AND grants
-      UNION ALL SELECT o.id WHERE o.kind = 'project') l`;
+      UNION ALL SELECT place_id FROM board WHERE o.kind = 'board' AND board.id = o.id
+      UNION ALL SELECT o.id WHERE o.kind IN ('project', 'teamspace')) l`;
 
 /** Null when the actor does not see the source. */
 export async function findLinkTargets(

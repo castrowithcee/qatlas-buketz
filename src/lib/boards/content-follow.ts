@@ -1,5 +1,8 @@
+import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
-import { query, withActingAccount } from "@/lib/db";
+import { readAuthEnv } from "@/lib/auth/config";
+import { query, withActingAccount, withTransaction } from "@/lib/db";
+import { recordLinkChanges, type ChangedEnd } from "@/lib/links/store";
 import {
   insertCheckpoint,
   REWRITE_REST,
@@ -7,6 +10,7 @@ import {
   selectRevision,
 } from "./content-sql";
 import { lockEditable, lockHead } from "./content-write";
+import { namedBy, wordsOf } from "./derive";
 import { BoardDocument } from "./format";
 import { elementsOf, saveVersion } from "./version-save";
 import { selectSource } from "./write";
@@ -22,10 +26,51 @@ function parseJob(payload: unknown): { boardId: string; actor: Actor } {
   return { boardId, actor: { accountId, tokenId: tokenId ?? undefined } };
 }
 
-/** Tells the changes of the workspace about the board. May be repeated. */
+/**
+ * Without an account, which sees nothing but this board: what others see has to follow even when who
+ * wrote last may not edit it any more. See app.followed_board.
+ */
+const following = <T>(
+  boardId: string,
+  fn: (client: PoolClient) => Promise<T>,
+): Promise<T> =>
+  withTransaction(async (client) => {
+    await client.query("SELECT set_config('buketz.followed_board', $1, true)", [
+      boardId,
+    ]);
+    return fn(client);
+  });
+
+/**
+ * Brings the search, the links and the usages of files up to the current content, and then tells the
+ * changes of the workspace about the board. Both steps may be repeated, and do nothing for a board
+ * that is gone or in the trash.
+ */
 export async function followBoardContent(payload: unknown): Promise<void> {
-  const { boardId } = parseJob(payload);
-  // Without an account, and nothing for a board that is gone.
+  const { boardId } = payload as { boardId: string };
+  const stored = await following(boardId, (client) =>
+    selectRevision(client, boardId),
+  );
+  if (stored) {
+    const elements = BoardDocument.load(stored.updates).all();
+    const named = namedBy(elements, readAuthEnv().publicUrl);
+    const words = wordsOf(elements);
+    await following(boardId, async (client) => {
+      const { rows } = await client.query<ChangedEnd>(
+        `SELECT end_kind AS kind, end_id AS id
+           FROM app.follow_board_content($1, $2, $3, $4, $5, $6)`,
+        [
+          boardId,
+          stored.current,
+          words,
+          named.map(({ element }) => element),
+          named.map(({ kind }) => kind),
+          named.map(({ id }) => id),
+        ],
+      );
+      await recordLinkChanges(client, rows, boardId);
+    });
+  }
   await query("SELECT app.record_board_change($1)", [boardId]);
 }
 

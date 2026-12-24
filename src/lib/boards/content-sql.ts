@@ -8,7 +8,7 @@ import { BOARD_FORMAT, BoardStateError, type BoardLook } from "./format";
 /** A new checkpoint is due when the log since the last one is larger than that, and than this. */
 const CHECKPOINT_BYTES = 256 * 1024;
 
-/** The job that tells of a change. Its payload names the board and who changed it last. */
+/** The job that follows the content, see followBoardContent. Its payload names the board and who changed it last. */
 export const BOARD_CONTENT_JOB = "board_content";
 /** The job that saves a version of a board once it rests. */
 export const BOARD_VERSION_JOB = "board_version";
@@ -22,6 +22,14 @@ const jobOf = (actor: Actor, boardId: string) => ({
   accountId: actor.accountId,
   tokenId: actor.tokenId ?? null,
 });
+
+/** Lets the worker bring what follows from the content up to date. */
+export const followSoon = (
+  client: PoolClient,
+  actor: Actor,
+  boardId: string,
+): Promise<void> =>
+  enqueueAfterChange(client, BOARD_CONTENT_JOB, boardId, jobOf(actor, boardId));
 
 /** Lets the worker save a version of what was changed. */
 export const saveSoon = (
@@ -214,12 +222,7 @@ export async function insertChange(
     await rewriteSoon(client, actor, board.id);
   }
   // Instead of recordChange, which would lock the changes of the whole workspace each time.
-  await enqueueAfterChange(
-    client,
-    BOARD_CONTENT_JOB,
-    board.id,
-    jobOf(actor, board.id),
-  );
+  await followSoon(client, actor, board.id);
   await saveSoon(client, actor, board.id);
   return position.revision;
 }

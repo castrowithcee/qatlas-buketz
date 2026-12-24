@@ -20,6 +20,7 @@ import {
 import { recordChange } from "@/lib/sync";
 import {
   NO_FILES_PREVIEW,
+  PAGES,
   prepareFiles,
   previewPageFiles,
   storeCopies,
@@ -331,6 +332,7 @@ export async function preparePageMove(
 ): Promise<PreparedFiles | CopyRefusal> {
   if (!UUID.test(pageId)) return { read: [], copies: [], changes: [] };
   return prepareFiles(
+    PAGES,
     actor,
     (fn) => withActingAccount(actor, fn),
     async (client) => {
@@ -529,6 +531,7 @@ function move(
       }
       if (copyLeft && files.left.length > 0) {
         files.copied = await storeCopies(
+          PAGES,
           client,
           actor,
           target.id,

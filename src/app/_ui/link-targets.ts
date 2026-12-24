@@ -9,4 +9,6 @@ export const KIND_NAMES: Record<LinkKind, string> = {
   task: "Aufgabe",
   page: "Seite",
   project: "Projekt",
+  board: "Board",
+  teamspace: "Teamspace",
 };

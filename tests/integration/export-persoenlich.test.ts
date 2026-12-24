@@ -52,6 +52,7 @@ const page = {} as Record<
   "top" | "below" | "team" | "project" | "friend",
   string
 >;
+const board = {} as Record<"own" | "project", string>;
 const task = {} as Record<"own" | "sub" | "friend" | "shared", string>;
 const file = {} as Record<"own" | "project" | "friend", string>;
 
@@ -209,6 +210,10 @@ beforeAll(async () => {
     newPage("Beete", `:ref[x]{page="${page.top}"}`),
   );
 
+  await made(`/teamspaces/${team.teamspace}/boards`, { name: SECRET });
+  board.own = await made(`/${area}/boards`, { name: "Skizze" });
+  board.project = await made(`/${project}/boards`, { name: "Beetplan" });
+
   task.own = await made(`/${project}/tasks`, { title: "Graben" });
   task.sub = await made(`/${project}/tasks`, { title: "Schaufel holen" });
   await ok(
@@ -301,6 +306,12 @@ describe("the archive", () => {
         `SELECT tp.task_id FROM app.task_project tp WHERE tp.grants AND ${inArea("tp.project_id")}`,
       ),
     );
+    expect(listed(document.boards)).toEqual([board.own, board.project].sort());
+    expect(document.boards.find(({ id }) => id === board.own)).toMatchObject({
+      personalId: place.area,
+      projectId: null,
+      content: { type: "excalidraw", elements: [] },
+    });
     expect(document.personalArea).toMatchObject({ id: place.area });
     expect(document.pages.find(({ id }) => id === page.below)).toMatchObject({
       personalId: place.area,
@@ -496,9 +507,10 @@ describe("somebody else", () => {
     expect([
       document.projects,
       document.pages,
+      document.boards,
       document.tasks,
       document.files,
-    ]).toEqual([[], [], [], []]);
+    ]).toEqual([[], [], [], [], []]);
     await ok(call("owner", "DELETE", EXPORT), 204);
   });
 

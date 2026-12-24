@@ -35,9 +35,9 @@ export function ExportView({
     <section className="flex flex-col items-start gap-3">
       <h2 className="text-[0.9375rem] font-semibold">Export</h2>
       <p className="text-muted text-sm">
-        Enthalten sind deine Seiten, eigenen Projekte, Aufgaben, Dateien und der
-        Verlauf, auch die Beiträge Eingeladener. Aufgaben des Teams erscheinen
-        nur als Verweis. Nicht enthalten sind Boards, der Papierkorb,
+        Enthalten sind deine Seiten, Boards, eigenen Projekte, Aufgaben, Dateien
+        und der Verlauf, auch die Beiträge Eingeladener. Aufgaben des Teams
+        erscheinen nur als Verweis. Nicht enthalten sind der Papierkorb,
         gespeicherte Ansichten und ältere Dateiversionen.
       </p>
       <p className="text-muted text-sm">
