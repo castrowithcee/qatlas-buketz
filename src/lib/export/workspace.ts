@@ -8,7 +8,11 @@ import {
   WORKSPACE_EXPORT_FORMAT,
   WORKSPACE_EXPORT_FORMAT_VERSION,
 } from "./workspace-format";
-import { exportedSymbol, workspaceLists } from "./workspace-lists";
+import {
+  exportedSymbol,
+  workspaceLists,
+  type ListedBoard,
+} from "./workspace-lists";
 
 export type WorkspaceExport = HeldDelivery;
 
@@ -48,6 +52,8 @@ export async function exportWorkspace(
     (head, { demand, check, documentDone, signal }) => {
       // Few bytes each: an archive may name many files.
       const files: { id: string; version: number }[] = [];
+      const boards: ListedBoard[] = [];
+      const enterPlaces = (ids: string[]) => demand({ "project.view": ids });
       const document = {
         format: WORKSPACE_EXPORT_FORMAT,
         formatVersion: WORKSPACE_EXPORT_FORMAT_VERSION,
@@ -55,10 +61,11 @@ export async function exportWorkspace(
         ...workspaceLists({
           actor,
           workspaceId,
-          enterPlaces: (ids) => demand({ "project.view": ids }),
+          enterPlaces,
           onFile: withFiles
             ? (id, version) => files.push({ id, version })
             : undefined,
+          onBoard: withFiles ? (board) => boards.push(board) : undefined,
         }),
       };
       const text = blocks(jsonText(document));
@@ -69,6 +76,8 @@ export async function exportWorkspace(
           ? workspaceArchive(text, {
               actor,
               files,
+              boards,
+              enterPlaces,
               documentDone,
               check,
               signal,
