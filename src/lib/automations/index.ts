@@ -15,6 +15,7 @@ import {
   checkAction,
   checkReach,
   checkTrigger,
+  invalid,
   type InvalidAutomation,
   type Place,
   type StoredTrigger,
@@ -37,6 +38,7 @@ import {
 export * from "./base-rules";
 export type { InvalidAutomation } from "./check";
 export * from "./rules";
+export * from "./buttons";
 export { carryOutNextRun } from "./run";
 
 /**
@@ -97,6 +99,9 @@ export type AutomationRun = Run & {
   object: { type: "task"; id: string; title: string } | null;
 };
 export type BaseAutomationRun = Run & {
+  /** Who pressed the button, null for other triggers. */
+  pressedBy: { id: string; name: string } | null;
+  pressedByToken: string | null;
   reason: BaseAutomationRunReason | null;
   /** The title is empty when the entry has no name. */
   object: {
@@ -123,6 +128,8 @@ type Shown<R extends OneOf> = {
   columns: string;
   /** SQL of what set the run r off. */
   object: string;
+  /** SQL of further columns of the run r. */
+  run?: string;
   /** Only names the type. */
   rule?: R;
 };
@@ -173,6 +180,7 @@ const BASE: Kind<BaseAutomation, BaseAutomationTrigger, BaseAutomationAction> =
               SELECT app.base_entry_name(f.id, f.type, e.doc) #>> '{}' FROM base_field f
                WHERE f.table_id = e.table_id ORDER BY f.position, f.id LIMIT 1), ''))
      FROM base_entry e WHERE e.id = r.object_id AND r.object_type = 'base_entry')`,
+    run: `${personSql("r.pressed_by")} AS "pressedBy", r.pressed_token_name AS "pressedByToken",`,
     checkTrigger: checkBaseTrigger,
     checkAction: checkBaseAction,
     checkReach: checkBaseReach,
@@ -303,6 +311,23 @@ function get<R extends OneOf>(
   });
 }
 
+/** Turns a second rule for a button, which the database refuses, into an answer about the trigger. */
+async function unlessTaken<T>(
+  actor: Actor,
+  work: (client: PoolClient) => Promise<T>,
+): Promise<T | InvalidAutomation> {
+  try {
+    return await withActingAccount(actor, work);
+  } catch (error) {
+    const { code, constraint } = error as {
+      code?: string;
+      constraint?: string;
+    };
+    if (code !== "23505" || constraint !== "automation_button_idx") throw error;
+    return invalid("trigger", "The button has a rule already.");
+  }
+}
+
 export type CreateAutomationResult<R extends OneOf = Automation> =
   | { status: "created"; automation: R }
   | AutomationRefusal
@@ -316,7 +341,7 @@ function create<R extends OneOf, Trigger, Action>(
   placeId: string,
   input: { trigger: Trigger; action: Action },
 ): Promise<CreateAutomationResult<R>> {
-  return withActingAccount(actor, async (client) => {
+  return unlessTaken<CreateAutomationResult<R>>(actor, async (client) => {
     const refused = await refusal(client, actor, kind, placeId, "write");
     if (refused) return refused;
     const place = await selectPlace(client, placeId);
@@ -396,7 +421,7 @@ function change<R extends OneOf, Trigger, Action>(
     version: number;
   },
 ): Promise<ChangeAutomationResult<R>> {
-  return withActingAccount(actor, async (client) => {
+  return unlessTaken<ChangeAutomationResult<R>>(actor, async (client) => {
     const refused = await refusal(client, actor, kind, placeId, "write");
     if (refused) return refused;
     if (!(await selectAutomation(client, kind, placeId, automationId))) {
@@ -532,7 +557,7 @@ function listRuns<R extends Run>(
     }
     const { rows } = await client.query<R & { seq: string }>(
       `SELECT r.id, r.status, r.reason, r.seq,
-              ${kind.object} AS object,
+              ${kind.object} AS object, ${kind.run ?? ""}
               ${instant("r.happened_at")} AS "happenedAt", ${instant("r.finished_at")} AS "finishedAt"
          FROM automation_run r
         WHERE r.automation_id = $1 AND ($2::bigint IS NULL OR r.seq < $2)

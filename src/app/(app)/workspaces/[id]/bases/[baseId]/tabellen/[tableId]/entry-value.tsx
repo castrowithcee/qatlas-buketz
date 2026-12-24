@@ -146,6 +146,8 @@ export function EntryValue({
       />
     );
   }
+  // No value, the button itself comes with the surface of the rules.
+  if (field.type === "button") return null;
   if (field.type === "file") {
     return <FileValue held={files?.[field.id]} short={short} />;
   }

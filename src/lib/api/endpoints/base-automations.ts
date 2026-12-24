@@ -47,6 +47,13 @@ const trigger = z.discriminatedUnion("type", [
     }),
   }),
   z.strictObject({
+    type: z.literal("entry.button_pressed"),
+    tableId,
+    fieldId: z.uuid().meta({
+      description: "A field of type button, which has at most one rule.",
+    }),
+  }),
+  z.strictObject({
     type: z.literal("entry.date_reached"),
     tableId,
     fieldId: z.uuid().meta({
@@ -59,7 +66,7 @@ const setField = z.strictObject({
   type: z.literal("set_field"),
   fieldId: z.uuid().meta({
     description:
-      "A field of the table of the trigger, except links, files and all that is computed.",
+      "A field of the table of the trigger, except links, files, buttons and all that is computed.",
   }),
   value: z
     .unknown()
@@ -109,6 +116,14 @@ const ruleSchema = automationSchema
   });
 
 const baseRunSchema = runSchema.omit({ reason: true, object: true }).extend({
+  pressedBy: z
+    .object({ id: z.uuid(), name: z.string() })
+    .nullable()
+    .meta({ description: "Who pressed the button, null for other triggers." }),
+  pressedByToken: z
+    .string()
+    .nullable()
+    .meta({ description: "The name of the token that pressed, null without." }),
   reason: z
     .enum([
       ...BASE_PAUSE_REASONS,
@@ -192,6 +207,7 @@ export const baseAutomationEndpoints: Endpoint[] = [
     description: [
       `When the trigger happens to an entry of the table, the action is carried out, at most ${MAX_AUTOMATIONS} rules per base. ${RIGHTS} A trigger or action that cannot be used answers 400 with field trigger or action.`,
       `Triggers: ${BASE_TRIGGER_TYPES.join(", ")}. Creating an entry is no change of its fields. A formula counts when a change of its entry gives it another result, not when it is written or calculated anew itself.`,
+      "A button is pressed with POST on an entry, see there. A press that stands for the same rule and entry as one that waits or one of the last five seconds is that one.",
       "A day is reached at its beginning in the time zone of the base, once per rule, entry and day. Days from before the rule was switched on are over.",
       "The rule acts for the account that created or changed it last, never with more rights than that one has at that moment. Without the permission to manage the base, or once what it names is out of reach, it pauses with pauseReason. While the base is archived or the base or the table is in the trash it rests and goes on afterwards, without what came in between.",
       "Each occasion is carried out exactly once and listed in the runs. What a rule does sets off no rule, and an import sets off none.",

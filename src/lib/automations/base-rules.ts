@@ -16,6 +16,7 @@ export const BASE_TRIGGER_TYPES = [
   "entry.field_changed",
   "entry.choice_changed",
   "entry.date_reached",
+  "entry.button_pressed",
 ] as const;
 
 /** The others than eq are for numbers and days alone. */
@@ -45,7 +46,9 @@ export type BaseAutomationTrigger =
       fieldId: string;
       value?: unknown;
     }
-  | { type: "entry.date_reached"; tableId: string; fieldId: string };
+  | { type: "entry.date_reached"; tableId: string; fieldId: string }
+  /** Of a field of type button, by hand. At most one rule per button. */
+  | { type: "entry.button_pressed"; tableId: string; fieldId: string };
 
 export type BaseAutomationAction =
   /** A field of the entry, the value as in a change of it. */
@@ -70,6 +73,14 @@ export type BaseAutomationPauseReason = Exclude<
   (typeof AUTOMATION_PAUSE_REASONS)[number],
   "webhook_unavailable"
 >;
+/** What becomes of a press, told to whoever pressed: nothing of what the rule does. */
+export const BUTTON_RUN_REASONS = [
+  "nothing_to_do",
+  "entry_unavailable",
+  "not_possible",
+] as const;
+export type ButtonRunReason = (typeof BUTTON_RUN_REASONS)[number];
+
 /**
  * calculated: the day had come already when a formula was calculated anew without a change of the entry.
  * automation: a rule set the day, which sets off no other rule.

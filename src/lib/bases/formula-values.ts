@@ -244,6 +244,7 @@ export function ownValue(
         : (value as number);
     // No formula names it, see the check of formulas.
     case "file":
+    case "button":
       return null;
     case "formula":
       return isPercentResult(resultOf(field))

@@ -28,10 +28,10 @@ import { FormulaSheet, type FieldText } from "./formula-sheet";
 import type { People, Place, ShownField } from "./types";
 
 const CREATABLE = BASE_FIELD_TYPES.filter(
-  (type) => type !== "link" && type !== "lookup",
+  (type) => type !== "link" && type !== "lookup" && type !== "button",
 );
 const takesValue = (type: BaseFieldType) =>
-  !isComputed(type) && type !== "link" && type !== "file";
+  !isComputed(type) && type !== "link" && type !== "file" && type !== "button";
 
 const failed = () => ({
   tone: "error" as const,

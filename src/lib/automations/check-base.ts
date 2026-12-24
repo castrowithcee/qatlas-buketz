@@ -8,7 +8,7 @@ import {
   type EntryField,
 } from "@/lib/bases/entry";
 import { checkConditions } from "@/lib/bases/entry-filter";
-import { hasOptions, isComputed } from "@/lib/fields/value";
+import { hasOptions, holdsNoValue, isComputed } from "@/lib/fields/value";
 import {
   BASE_PLACEHOLDERS,
   type BaseAutomationAction,
@@ -54,7 +54,7 @@ const fieldIn = (fields: EntryField[], id: string) =>
 const isWatched = (field: EntryField) =>
   field.type === "formula"
     ? field.kept === true && Boolean(field.result)
-    : !isComputed(field.type);
+    : !isComputed(field.type) && !holdsNoValue(field.type);
 
 async function readTrigger(
   client: PoolClient,
@@ -73,6 +73,11 @@ async function readTrigger(
   };
   if (type === "entry.created") return { ok: stored };
   const field = fieldIn(fields, trigger.fieldId);
+  if (type === "entry.button_pressed") {
+    return field?.type === "button"
+      ? { ok: { ...stored, field: field.id } }
+      : { message: "Not a button of this table." };
+  }
   if (!field || !isWatched(field)) return { message: NO_FIELD };
   const as = comparedAs(field)!;
   if (type === "entry.date_reached") {
@@ -132,7 +137,12 @@ async function readAction(
       ? { ok: { type: action.type, fieldId: field.id } }
       : { message: "Not a field with a person." };
   }
-  if (!field || isComputed(field.type) || isList(field)) {
+  if (
+    !field ||
+    isComputed(field.type) ||
+    holdsNoValue(field.type) ||
+    isList(field)
+  ) {
     return { message: "Not a field of this table that a rule can set." };
   }
   if (action.value === undefined) return { message: "The value is missing." };

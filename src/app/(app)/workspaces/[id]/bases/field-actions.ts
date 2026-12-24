@@ -61,7 +61,11 @@ const refusal = (status: string): string =>
 
 /** Links, what is read through them and formulas are not created here. */
 const CREATABLE = BASE_FIELD_TYPES.filter(
-  (type) => type !== "link" && type !== "lookup" && type !== "formula",
+  (type) =>
+    type !== "link" &&
+    type !== "lookup" &&
+    type !== "formula" &&
+    type !== "button",
 );
 
 /** The ids of a place; whether the table belongs to the base and so on, the operations check. */

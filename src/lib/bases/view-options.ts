@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { ME } from "@/app/_ui/display-options";
 import { COLUMN_WIDTH } from "@/lib/views/rules";
+import { holdsNoValue } from "@/lib/fields/value";
 import { comparedAs, isMoment, type EntryField } from "./entry";
 import {
   checkConditionValue,
@@ -154,7 +155,8 @@ const isPerson = (field: EntryField) =>
   ["person", "created_by", "updated_by"].includes(
     comparedAs(field)?.type ?? "",
   );
-export const canSortBy = (field: EntryField) => !comparedAs(field)?.list;
+export const canSortBy = (field: EntryField) =>
+  !holdsNoValue(field.type) && !comparedAs(field)?.list;
 export const canGroupBy = (field: EntryField) =>
   canSortBy(field) && comparedAs(field)?.type !== "long_text";
 /** Whether its groups are periods. */
@@ -164,9 +166,10 @@ export const hasPeriods = (field: EntryField) => {
 };
 /** What a filter can compare the field by. */
 export const comparisonsFor = (field: EntryField) =>
-  comparisonsOf(comparedAs(field));
+  holdsNoValue(field.type) ? [] : comparisonsOf(comparedAs(field));
 /** What the last line can tell of the field. */
 export function summariesFor(field: EntryField): BaseSummary[] {
+  if (holdsNoValue(field.type)) return [];
   const as = comparedAs(field);
   if (as && (as.list || !isOrdered(as.type))) return ["count"];
   return as?.type === "number" || !as
