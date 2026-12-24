@@ -10,16 +10,16 @@ import {
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { CatalogEntry } from "@/lib/catalogs";
 import {
-  changeEntryAction,
-  createEntryAction,
+  changeCatalogEntryAction,
+  createCatalogEntryAction,
   deleteSynonymAction,
 } from "./actions";
 import { CatalogScreen } from "./catalog-screen";
 import { ToArea } from "./to-area";
 
 vi.mock("./actions", () => ({
-  createEntryAction: vi.fn(),
-  changeEntryAction: vi.fn(),
+  createCatalogEntryAction: vi.fn(),
+  changeCatalogEntryAction: vi.fn(),
   createSynonymAction: vi.fn(),
   changeSynonymAction: vi.fn(),
   deleteSynonymAction: vi.fn(),
@@ -89,7 +89,7 @@ describe("CatalogScreen", () => {
     render(screenOf([label("Shop")]));
     rename("Shop", "Laden");
     await waitFor(() => expect(screen.queryByRole("textbox")).toBeNull());
-    expect(sent(changeEntryAction)).toEqual({
+    expect(sent(changeCatalogEntryAction)).toEqual({
       workspaceId: "w",
       catalog: "labels",
       entryId: "Shop",
@@ -104,7 +104,7 @@ describe("CatalogScreen", () => {
   });
 
   it("keeps the input on a conflict and overwrites only on a second Enter", async () => {
-    vi.mocked(changeEntryAction).mockResolvedValueOnce({
+    vi.mocked(changeCatalogEntryAction).mockResolvedValueOnce({
       message: "Inzwischen geändert.",
       version: 2,
     });
@@ -117,18 +117,22 @@ describe("CatalogScreen", () => {
     expect(field().value).toBe("Laden");
     expect(screen.getByText("Aktueller Name: Handel")).toBeTruthy();
 
-    vi.mocked(changeEntryAction).mockResolvedValueOnce({
+    vi.mocked(changeCatalogEntryAction).mockResolvedValueOnce({
       message: "Inzwischen geändert.",
       version: 2,
     });
     fireEvent.blur(field());
-    await waitFor(() => expect(changeEntryAction).toHaveBeenCalledTimes(2));
-    expect(sent(changeEntryAction).version).toBe("1");
+    await waitFor(() =>
+      expect(changeCatalogEntryAction).toHaveBeenCalledTimes(2),
+    );
+    expect(sent(changeCatalogEntryAction).version).toBe("1");
 
     await screen.findByRole("alert");
     fireEvent.keyDown(field(), { key: "Enter" });
-    await waitFor(() => expect(changeEntryAction).toHaveBeenCalledTimes(3));
-    expect(sent(changeEntryAction).version).toBe("2");
+    await waitFor(() =>
+      expect(changeCatalogEntryAction).toHaveBeenCalledTimes(3),
+    );
+    expect(sent(changeCatalogEntryAction).version).toBe("2");
   });
 
   it("adds in a new row that stays for the next one", async () => {
@@ -140,7 +144,7 @@ describe("CatalogScreen", () => {
     expect(
       await screen.findByText("„shop“ angelegt. Diesen Namen gibt es schon."),
     ).toBeTruthy();
-    expect(sent(createEntryAction)).toEqual({
+    expect(sent(createCatalogEntryAction)).toEqual({
       workspaceId: "w",
       catalog: "labels",
       name: "shop",
@@ -152,14 +156,16 @@ describe("CatalogScreen", () => {
   });
 
   it("moves through the menu and reports a refusal at the row", async () => {
-    vi.mocked(changeEntryAction).mockResolvedValue({ message: "Geht nicht." });
+    vi.mocked(changeCatalogEntryAction).mockResolvedValue({
+      message: "Geht nicht.",
+    });
     render(screenOf([label("A"), label("B"), label("C")]));
     fireEvent.click(item("Nach oben", "C"));
-    expect(sent(changeEntryAction).after).toBe("A");
+    expect(sent(changeCatalogEntryAction).after).toBe("A");
     fireEvent.click(item("Nach oben", "B"));
-    expect(sent(changeEntryAction).after).toBe("");
+    expect(sent(changeCatalogEntryAction).after).toBe("");
     fireEvent.click(item("Nach unten", "A"));
-    expect(sent(changeEntryAction).after).toBe("B");
+    expect(sent(changeCatalogEntryAction).after).toBe("B");
     await waitFor(() =>
       expect(within(row("C")).getByRole("alert").textContent).toBe(
         "Geht nicht.",
@@ -176,7 +182,7 @@ describe("CatalogScreen", () => {
     expect(screen.queryByRole("button", { name: "Alt" })).toBeNull();
     fireEvent.click(hide);
     fireEvent.click(item("Reaktivieren", "Alt"));
-    expect(sent(changeEntryAction).active).toBe("true");
+    expect(sent(changeCatalogEntryAction).active).toBe("true");
   });
 
   it("only shows to who may not change", () => {

@@ -11,7 +11,7 @@ import { Select } from "@/app/_ui/choice";
 import { COLOR_OPTIONS, ColorDot, ColorSelect } from "@/app/_ui/color";
 import { EntryTable, NewEntryRow } from "@/app/_ui/entry-table";
 import { statusMark, StatusSign } from "@/app/_ui/status";
-import { changeEntryAction, createEntryAction } from "./actions";
+import { changeCatalogEntryAction, createCatalogEntryAction } from "./actions";
 import { CATEGORY_LABELS } from "./labels";
 
 /** One catalog in the table of entries. */
@@ -46,7 +46,7 @@ export function CatalogTable({
     values: Record<string, string>,
     version = entry.version,
   ) =>
-    changeEntryAction(
+    changeCatalogEntryAction(
       form({ ...values, entryId: entry.id, version: String(version) }),
     );
 
@@ -120,7 +120,7 @@ export function CatalogTable({
             add={(data) => {
               data.set("workspaceId", workspaceId);
               data.set("catalog", catalog);
-              return createEntryAction(data);
+              return createCatalogEntryAction(data);
             }}
             onClose={onCloseAdding}
           >

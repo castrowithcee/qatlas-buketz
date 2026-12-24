@@ -67,7 +67,7 @@ const MESSAGES: Record<Refusal, string> = {
     "Der Eintrag wurde inzwischen geändert. Prüfe den aktuellen Stand und versuche es erneut.",
 };
 
-export async function createEntryAction(form: FormData): Outcome {
+export async function createCatalogEntryAction(form: FormData): Outcome {
   const catalog = choice(form, "catalog", CATALOGS);
   const name = field(form, "name");
   const input: NewCatalogEntry =
@@ -86,7 +86,7 @@ export async function createEntryAction(form: FormData): Outcome {
 }
 
 /** Changes what the form names: name, color, place, activity or the default. */
-export async function changeEntryAction(form: FormData): Outcome {
+export async function changeCatalogEntryAction(form: FormData): Outcome {
   const catalog = choice(form, "catalog", CATALOGS);
   const change: Omit<CatalogEntryChange, "version"> = {};
   if (form.has("name")) change.name = field(form, "name");

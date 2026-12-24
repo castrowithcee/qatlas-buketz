@@ -572,14 +572,14 @@ describe("the actions of the pages", () => {
     const calls = [
       {
         area: "etiketten",
-        action: "createEntryAction",
+        action: "createCatalogEntryAction",
         fields: { catalog: "labels", name: "Aus der Seite", color: "teal" },
         stored: async () => (await find("labels", "Aus der Seite"))?.color,
         expected: "teal",
       },
       {
         area: "etiketten",
-        action: "changeEntryAction",
+        action: "changeCatalogEntryAction",
         fields: {
           catalog: "labels",
           entryId: renamed.id,
