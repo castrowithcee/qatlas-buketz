@@ -44,7 +44,8 @@ import {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-async function start(
+/** Whether the account is a member; prepares the transaction for the queries over all projects. */
+export async function openWorkspace(
   client: PoolClient,
   workspaceId: string,
 ): Promise<boolean> {
@@ -67,7 +68,7 @@ type Order = {
   joinsPlaced?: boolean;
 };
 
-async function orderOf(
+export async function workspaceOrder(
   client: PoolClient,
   workspaceId: string,
   matching: WorkspaceTasksSql,
@@ -200,7 +201,7 @@ export function listWorkspaceTasksPage(
   },
 ): Promise<ListWorkspaceTasksResult> {
   return withActingAccount(actor, async (client) => {
-    if (!(await start(client, workspaceId))) {
+    if (!(await openWorkspace(client, workspaceId))) {
       return { status: "not_found" as const };
     }
     const { after, descending, fields, filter, sort } = input;
@@ -214,7 +215,7 @@ export function listWorkspaceTasksPage(
       parameter,
     );
     if (matching.status === "invalid") return matching;
-    const order = await orderOf(
+    const order = await workspaceOrder(
       client,
       workspaceId,
       matching,
@@ -302,7 +303,7 @@ export function countWorkspaceTaskGroups(
   },
 ): Promise<CountWorkspaceTasksResult> {
   return withActingAccount(actor, async (client) => {
-    if (!(await start(client, workspaceId))) {
+    if (!(await openWorkspace(client, workspaceId))) {
       return { status: "not_found" as const };
     }
     const values: unknown[] = [];

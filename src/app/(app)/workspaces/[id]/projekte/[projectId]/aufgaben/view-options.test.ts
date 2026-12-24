@@ -122,6 +122,14 @@ describe("address", () => {
     );
   });
 
+  it("names the calendar, which keeps its month out of the options", () => {
+    const view = read("darstellung=kalender&monat=2027-02&tag=2027-02-03");
+    expect(view).toEqual({ ...DEFAULT_VIEW, presentation: "calendar" });
+    expect(viewQuery(view, new URLSearchParams("monat=2027-02"))).toBe(
+      "?monat=2027-02&darstellung=kalender",
+    );
+  });
+
   it("takes the searchParams of a page", () => {
     expect(
       toSearchParams({ a: ["1", "2"], b: "3", c: undefined }).toString(),
