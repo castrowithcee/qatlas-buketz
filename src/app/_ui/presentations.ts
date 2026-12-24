@@ -8,4 +8,5 @@ export const PRESENTATION: Record<
   list: { name: "Liste", icon: "bullets" },
   board: { name: "Kanban", icon: "columns" },
   table: { name: "Tabelle", icon: "table" },
+  calendar: { name: "Kalender", icon: "calendarDays" },
 };

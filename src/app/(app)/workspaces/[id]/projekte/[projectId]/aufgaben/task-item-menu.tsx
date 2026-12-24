@@ -17,8 +17,11 @@ import { Status } from "@/app/_ui/status";
 import { offerUndo } from "@/app/_ui/undo";
 import { taskPath } from "@/lib/auth/routes";
 import { restoreTaskAction } from "../einstellungen/papierkorb/actions";
+import type { TaskDate } from "@/lib/tasks/rules";
 import { saveValueAction } from "./actions";
 import { useMove } from "./arrange";
+import { ControlInput } from "./control-input";
+import { takeBack } from "./deadline-move";
 import { DeleteTask } from "./detail/delete-task";
 import { NO_ANSWER } from "./detail/use-send";
 import type { MoveChoice } from "./move-target";
@@ -26,7 +29,15 @@ import { useProjectMove } from "./project-move";
 import { useSetStatus } from "./status-change";
 import type { StatusChoice } from "./status-menu";
 import { addSubtaskAction } from "./subtask-actions";
-import type { Choice } from "./values";
+import {
+  changedControls,
+  dateValues,
+  displayValue,
+  readValues,
+  toChange,
+  type Choice,
+  type Control,
+} from "./values";
 
 /** A task of a view as far as its menu needs it. */
 export type MenuTask = {
@@ -35,10 +46,13 @@ export type MenuTask = {
   version: number;
   status: string;
   assignee: string | null;
+  deadline: TaskDate | null;
   /** The one it is opened and changed in. */
   projectId: string;
 };
 
+/** What a sheet is needed for. */
+type Asked = "subtask" | "deadline" | "delete";
 type Said = {
   tone: "info" | "error";
   text: string;
@@ -53,7 +67,7 @@ type TaskMenus = {
   begin: (entry: string) => void;
   assign: (task: MenuTask, person: string) => void;
   copy: (task: MenuTask) => void;
-  ask: (what: "subtask" | "delete", task: MenuTask) => void;
+  ask: (what: Asked, task: MenuTask) => void;
 };
 const Context = createContext<TaskMenus | null>(null);
 
@@ -80,10 +94,9 @@ export function TaskMenusProvider({
 }) {
   const router = useRouter();
   const [said, setSaid] = useState<Said | null>(null);
-  const [asked, setAsked] = useState<{
-    what: "subtask" | "delete";
-    task: MenuTask;
-  } | null>(null);
+  const [asked, setAsked] = useState<{ what: Asked; task: MenuTask } | null>(
+    null,
+  );
   const root = useRef<HTMLDivElement>(null);
   const used = useRef<string | null>(null);
 
@@ -92,10 +105,14 @@ export function TaskMenusProvider({
     const entry = used.current;
     if (entry === null || document.activeElement !== document.body) return;
     used.current = null;
-    const button = root.current!.querySelector<HTMLElement>(
-      `[data-task-menu="${CSS.escape(entry)}"] button`,
-    );
-    (button ?? root.current!).focus({ preventScroll: true });
+    const buttons = [
+      ...root.current!.querySelectorAll<HTMLElement>(
+        `[data-task-menu="${CSS.escape(entry)}"] > button`,
+      ),
+    ];
+    // The calendar has a second one, which shows on a phone instead.
+    const shown = buttons.find((one) => one.getClientRects().length > 0);
+    (shown ?? buttons[0] ?? root.current!).focus({ preventScroll: true });
   });
 
   const addressOf = ({ projectId, id }: MenuTask) => ({
@@ -130,6 +147,18 @@ export function TaskMenusProvider({
         : answer.current
           ? "Zuständig wurde inzwischen geändert. Du siehst den aktuellen Stand, wähle bei Bedarf erneut."
           : answer.message,
+    });
+  }
+
+  function rescheduled(
+    task: MenuTask,
+    before: TaskDate | null,
+    version: number,
+  ) {
+    setAsked(null);
+    offerUndo({
+      text: `Deadline von „${task.title}“ geändert.`,
+      undo: () => takeBack({ version, deadline: before }, addressOf(task)),
     });
   }
 
@@ -192,6 +221,16 @@ export function TaskMenusProvider({
           }}
         />
       )}
+      {asked?.what === "deadline" && (
+        <DeadlineSheet
+          task={asked.task}
+          address={addressOf(asked.task)}
+          onClose={() => setAsked(null)}
+          onSaved={(before, version) =>
+            rescheduled(asked.task, before, version)
+          }
+        />
+      )}
       {asked?.what === "delete" && (
         <DeleteTask
           {...addressOf(asked.task)}
@@ -245,6 +284,72 @@ function SubtaskSheet({
   );
 }
 
+const DEADLINE: Control = {
+  name: "deadline",
+  label: "Deadline",
+  kind: "moment",
+};
+
+/** The way to another deadline without dragging, also with a time. */
+function DeadlineSheet({
+  task,
+  address,
+  onClose,
+  onSaved,
+}: {
+  task: MenuTask;
+  address: Record<string, string>;
+  onClose: () => void;
+  /** With the deadline before the change and the version after it. */
+  onSaved: (before: TaskDate | null, version: number) => void;
+}) {
+  const [error, setError] = useState<string>();
+  const [opened] = useState(() => dateValues(DEADLINE.name, task.deadline));
+  /** What the change is based on: once somebody else was faster, the deadline they set. */
+  const base = useRef(opened);
+  return (
+    <FormSheet
+      title={`Termin von „${task.title}“ ändern`}
+      submit="Speichern"
+      error={error}
+      onClose={onClose}
+      onSend={async (form) => {
+        setError(undefined);
+        const seen = base.current;
+        for (const [name, value] of Object.entries(address)) {
+          form.set(name, value);
+        }
+        form.set("control", DEADLINE.name);
+        form.set("base", JSON.stringify(seen));
+        const entered = readValues(form, [DEADLINE]);
+        const answer = await saveValueAction(null, form).catch(() => null);
+        if (answer?.status === "saved") {
+          if (changedControls([DEADLINE], entered, seen).length === 0) {
+            return onClose();
+          }
+          const read = toChange([DEADLINE], seen);
+          const before =
+            seen === opened
+              ? task.deadline
+              : (read.ok && read.change.deadline) || null;
+          return onSaved(before, answer.version);
+        }
+        if (!answer?.current) return setError(answer?.message ?? NO_ANSWER);
+        base.current = answer.current;
+        setError(
+          `Die Deadline wurde inzwischen geändert (${displayValue(DEADLINE, answer.current) ?? "keine"}). Speichere erneut, wenn deine Eingabe gelten soll.`,
+        );
+      }}
+    >
+      <ControlInput control={DEADLINE} values={opened} />
+      <p className="text-muted">
+        Ohne Uhrzeit gilt der ganze Tag. Ohne Datum hat die Aufgabe keine
+        Deadline.
+      </p>
+    </FormSheet>
+  );
+}
+
 const TO_PROJECT = "to-project";
 const LEVELS = {
   status: "Status von",
@@ -254,7 +359,7 @@ const LEVELS = {
 type Level = keyof typeof LEVELS;
 
 /**
- * The one menu of a task in list, board and table, for whoever may edit it. `moves` are the places
+ * The one menu of a task in every view, for whoever may edit it. `moves` are the places
  * within the view it can go to, for a view inside of an ArrangeProvider.
  */
 export function TaskItemMenu({
@@ -314,6 +419,11 @@ export function TaskItemMenu({
                 icon: "account",
                 more: true,
               },
+              {
+                id: "deadline",
+                label: "Termin ändern",
+                icon: "calendar",
+              },
               ...(places.length > 0
                 ? [
                     {
@@ -351,7 +461,7 @@ export function TaskItemMenu({
       const { section, after } = moves.find((one) => one.id === id)!;
       move!(task.id, { section, after });
     } else if (id === COPY.id) copy(task);
-    else ask(id as "subtask" | "delete", task);
+    else ask(id as Asked, task);
   }
 
   return (

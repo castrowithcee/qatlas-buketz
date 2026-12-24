@@ -6,6 +6,7 @@ import {
   type Priority,
   type TaskDate,
 } from "@/lib/tasks/rules";
+import { dayOf, isOver } from "@/lib/tasks/calendar-days";
 import { fromLocalTime, toLocalTime } from "@/lib/tasks/local-time";
 
 /** What the inputs of a task show, what they send and how that becomes a change of the task. */
@@ -249,7 +250,7 @@ export const valuesOfControl = (control: Control, values: Values): Values => {
   };
 };
 
-function dateValues(name: string, date: TaskDate | null): Values {
+export function dateValues(name: string, date: TaskDate | null): Values {
   const local =
     date && "at" in date ? toLocalTime(date.at, date.timeZone) : null;
   return {
@@ -464,10 +465,19 @@ export const isEmpty = (control: Control, values: Values) =>
 
 const germanDate = (date: string) => date.split("-").reverse().join(".");
 
-/** The day of a date in few words, with the year only when it is not the current one. */
-export function shortDate(value: TaskDate, now = new Date()): string {
+/**
+ * The day of a date in few words, with the year only when it is not the current one. Without
+ * `timeZone` it is the one in the time zone of the date.
+ */
+export function shortDate(
+  value: TaskDate,
+  now = new Date(),
+  timeZone?: string,
+): string {
   const day =
-    "date" in value ? value.date : toLocalTime(value.at, value.timeZone).date;
+    "date" in value
+      ? value.date
+      : toLocalTime(value.at, timeZone ?? value.timeZone).date;
   return new Intl.DateTimeFormat("de-DE", {
     day: "numeric",
     month: "short",
@@ -476,12 +486,26 @@ export function shortDate(value: TaskDate, now = new Date()): string {
   }).format(new Date(`${day}T00:00:00Z`));
 }
 
-/** The deadline of a task in a view. Overdue as the filter counts it: open and its end is over. */
+/**
+ * The deadline of a task in a view. Overdue as the filter counts it: open and its end is over. With
+ * `timeZone` it reads as for somebody there, and an all-day one ends with the day there.
+ */
 export function deadlineText(
   deadline: TaskDate,
   category: string,
   now = new Date(),
+  timeZone?: string,
 ): { text: string; overdue: boolean } {
+  if (timeZone) {
+    const overdue = category === "open" && isOver(deadline, timeZone, now);
+    const day = germanDate(dayOf(deadline, timeZone));
+    return "date" in deadline
+      ? { text: day, overdue }
+      : {
+          text: `${day}, ${toLocalTime(deadline.at, timeZone).time} Uhr`,
+          overdue,
+        };
+  }
   let end: number;
   let text: string;
   if ("date" in deadline) {
