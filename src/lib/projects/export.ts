@@ -2,7 +2,7 @@ import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
 import { exportedFieldValuesSql, type ExportedFieldValues } from "@/lib/fields";
 import { responsibleGroupSql, type ResponsibleGroup } from "@/lib/groups";
-import { PRIVATE_PLACES } from "@/lib/places/private";
+import { inScopeSql, type ExportScope } from "@/lib/places/private";
 import type { ProjectDetails } from "./details";
 import type { ProjectHistoryAccess } from "./history-access";
 import type { ProjectSharing } from "./sharing";
@@ -22,12 +22,14 @@ export type ExportedProject = Omit<ProjectDetails, "leadId"> & {
 
 /**
  * The projects of a workspace that the actor sees, without those in personal areas, archived ones included, by id. Unlike
- * listProjectsPage it does not count their tasks. An unknown workspace has none.
+ * listProjectsPage it does not count their tasks. An unknown workspace has none. own: those in the own personal area
+ * instead.
  */
 export function listProjectsForExport(
   actor: Actor,
   workspaceId: string,
   input: { limit: number; after: string | null },
+  scope: ExportScope = "team",
 ): Promise<{ items: ExportedProject[]; next: string | null }> {
   return withActingAccount(actor, async (client) => {
     // One extra row tells whether another page follows.
@@ -45,7 +47,7 @@ export function listProjectsForExport(
                    THEN p.history_access END AS "historyAccess",
               ${exportedFieldValuesSql("project_id", "p.id")} AS "customFields"
          FROM project p
-        WHERE p.workspace_id = $1 AND p.id NOT IN (${PRIVATE_PLACES})
+        WHERE p.workspace_id = $1 AND ${inScopeSql(scope, "p.id")}
           AND ($2::uuid IS NULL OR p.id > $2::uuid)
         ORDER BY p.id
         LIMIT $3`,

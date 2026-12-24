@@ -36,6 +36,7 @@ export function PersonalHeader({
     name: string;
     canEdit: boolean;
     canManage: boolean;
+    own: boolean;
   };
   maxFileBytes: number;
   canAddProjects: boolean;
@@ -66,7 +67,7 @@ export function PersonalHeader({
         }
         hasOwnTitle={area === "seiten" || (isFiles && below !== undefined)}
         back={
-          area === "einstellungen"
+          area === "einstellungen" || area === "export"
             ? { href: home, label: `Zurück zu ${personal.name}` }
             : undefined
         }
@@ -86,6 +87,16 @@ export function PersonalHeader({
                     {personal.canManage ? "Einladen" : "Wer Zugriff hat"}
                   </span>
                 </Link>
+                {/* A phone has it below the overview. */}
+                {personal.own && (
+                  <Link
+                    href={`${home}/export`}
+                    className={`${buttonClass("quiet")} max-md:hidden`}
+                  >
+                    <Icon name="download" />
+                    Exportieren
+                  </Link>
+                )}
                 {personal.canEdit && (
                   <Menu
                     label="Anlegen"
