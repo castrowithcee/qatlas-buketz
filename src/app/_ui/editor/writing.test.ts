@@ -23,6 +23,7 @@ import {
   closeEditors,
   item,
   list,
+  FILES,
   openEditor,
   p,
   table,
@@ -43,7 +44,7 @@ const written = (value: string) => {
 describe("the slash menu", () => {
   it("offers every block and puts each into an empty page", () => {
     for (const { id, label } of CATALOG) {
-      const editor = openEditor([p()]);
+      const editor = openEditor([p()], undefined, undefined, FILES);
       editor.type("/");
       expect(menu(editor)!.blocks).toHaveLength(CATALOG.length);
       editor.type(label.toLowerCase());
@@ -61,6 +62,15 @@ describe("the slash menu", () => {
       else if (id === "heading3") expect(outline).toBe('h3("x")');
       closeEditors();
     }
+  });
+
+  it("offers no file where none can be attached", () => {
+    const editor = openEditor([p()]);
+    editor.type("/");
+    const offered = menu(editor)!.blocks.map(({ id }) => id);
+    expect(offered).toEqual(
+      CATALOG.map(({ id }) => id).filter((id) => id !== "file"),
+    );
   });
 
   it("opens at the beginning of a word only, and not where no block can be", () => {

@@ -212,8 +212,8 @@ describe("what an image says", () => {
         pageId: "scan",
         place: { kind: "teamspace", id: "t" },
         maxBytes: 10,
-        states,
       },
+      states,
     );
     const text = () => editor.view.dom.textContent;
     await vi.advanceTimersByTimeAsync(200);

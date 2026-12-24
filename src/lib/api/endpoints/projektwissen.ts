@@ -205,7 +205,7 @@ export const pageListQuerySchema = listQuery(
     }),
 });
 
-const titleField = z.string().meta({
+export const titleField = z.string().meta({
   description: `1 to ${PAGE_TITLE_MAX_LENGTH} characters after trimming, in one line.`,
 });
 const typeField = z

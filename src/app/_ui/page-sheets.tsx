@@ -5,6 +5,7 @@ import type { PagePlace } from "@/lib/pages";
 import { PAGE_TITLE_MAX_LENGTH } from "@/lib/pages/rules";
 import { Button } from "./button";
 import { Select } from "./choice";
+import { EndingSharesNote } from "./ending-shares";
 import { Field } from "./form";
 import { FormSheet } from "./form-sheet";
 import { Icon } from "./icons";
@@ -34,7 +35,23 @@ function useAsked({ send, page }: SheetProps, intent: string) {
   return answer;
 }
 
-export function RenameSheet({ page, send, onDone, onClose }: SheetProps) {
+/** Also for a shared page, whose title has a version of its own. */
+export function RenameSheet({
+  page,
+  send,
+  onDone,
+  onClose,
+}: Pick<SheetProps, "page" | "onClose"> & {
+  send: (
+    intent: "rename",
+    page: { id: string; version: number },
+    fields: { title: string },
+  ) => Promise<
+    | PageAnswer
+    | { status: "refused"; message: string; now?: { version: number } }
+  >;
+  onDone: (answer: Extract<PageAnswer, { status: "done" }>) => void;
+}) {
   const [version, setVersion] = useState(page.version);
   const [error, setError] = useState<string>();
   return (
@@ -420,7 +437,7 @@ const canCopy = ({ files }: Preview) =>
   files.copyable > 0 && !files.isTooMuchToCopy;
 
 function MovePreview({
-  preview: { pages, newReaders, losingReaders, files },
+  preview: { pages, newReaders, losingReaders, files, endingShares },
   name,
   ...choice
 }: {
@@ -458,7 +475,10 @@ function MovePreview({
           </ul>
         </>
       )}
-      <LosingReaders readers={losingReaders} />
+      {(losingReaders.length > 0 || endingShares.total === 0) && (
+        <LosingReaders readers={losingReaders} />
+      )}
+      <EndingSharesNote {...endingShares} />
       <MovingFiles files={files} {...choice} />
     </section>
   );

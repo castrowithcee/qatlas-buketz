@@ -96,6 +96,7 @@ const atomView =
           places: titles.place,
           scans: states?.state,
           href: titles.href,
+          fileUrl: titles.fileUrl,
           previews: previews?.card,
         },
       );

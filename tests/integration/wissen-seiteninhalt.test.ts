@@ -303,11 +303,11 @@ describe("reading and writing", () => {
     await ok(await put(page.id, 1, "zwei"));
     await ok(await put(page.id, 2, "drei", "ben"));
     const jobs = sql(
-      `SELECT string_agg(concat_ws(' ', type, status, payload->>'pageId', payload->>'accountId', payload ? 'tokenId',
+      `SELECT string_agg(concat_ws(' ', type, status, payload,
                 run_at BETWEEN now() + interval '5 seconds' AND created_at + interval '1 minute', max_attempts > 1000000), ';')
          FROM app.job WHERE key = '${page.id}' AND type <> 'notifications.mentions'`,
     );
-    expect(jobs).toBe(`page_content queued ${page.id} ${ids.ben} t t t`);
+    expect(jobs).toBe(`page_content queued {"pageId": "${page.id}"} t t`);
     const { data } = await ok<{ data: { id: string }[] }>(
       await get(`${changes}?after=${nextCursor}`),
     );
@@ -813,7 +813,7 @@ describe("following the content", () => {
     expect(followed(page.id)).toMatch(/^99 .*"drei"/);
   });
 
-  it("makes the entry without content when the last writer lost the right", async () => {
+  it("follows also when the last writer lost the right", async () => {
     const token = createApiTokenValue();
     sql(
       `INSERT INTO app.api_token (user_id, name, token_hash, prefix) VALUES ('${ids.ben}', 'r ${run}', '${token.hash}', 'r')`,
@@ -841,7 +841,7 @@ describe("following the content", () => {
     sql(`DELETE FROM app.page WHERE id = '${gone.id}'`);
     for (const page of [removed, gone]) await follow(page.id);
     for (const { id } of [revoked, removed]) {
-      expect(followed(id)).toBe("");
+      expect(followed(id)).toMatch(/^2 .*"zwei"/);
       expect(await entries(after, id)).toHaveLength(1);
     }
     expect(await entries(after, gone.id)).toEqual([]);
@@ -855,6 +855,18 @@ SELECT app.record_page_change('${removed.id}');
 COMMIT;`,
       ),
     ).toContain("only the worker");
+    // Neither does the setting of the worker open the page to an account.
+    const seen = (account: string) =>
+      psqlSession(
+        "buketz_app",
+        `BEGIN;
+SELECT set_config('buketz.acting_account', '${account}', true) \\g /dev/null
+SELECT set_config('buketz.followed_page', '${removed.id}', true) \\g /dev/null
+SELECT 'pages ' || count(*) FROM app.page WHERE id = '${removed.id}';
+ROLLBACK;`,
+      );
+    expect(seen(ids.ben)).toContain("pages 0");
+    expect(seen("")).toContain("pages 1");
   });
 
   it("follows after the worker was killed", async () => {

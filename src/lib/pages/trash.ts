@@ -4,7 +4,6 @@ import { query, runAtEnd, withActingAccount, withTransaction } from "@/lib/db";
 import { positionBehind } from "@/lib/db/position";
 import { lockVersion, type VersionConflict } from "@/lib/db/version";
 import { recordCopies, recordMovedFiles } from "@/lib/files";
-import { enqueueAfterChange } from "@/lib/jobs";
 import { clientHasPlacePermission } from "@/lib/permissions";
 import { checkTarget, compareReaders, lockPlaces } from "@/lib/places/target";
 import { NO_ENDING_SHARES, selectEndingShares } from "@/lib/shares/ending";
@@ -20,7 +19,7 @@ import {
   type EntryActor,
 } from "@/lib/tasks/sql";
 import { checkEditable } from "./content-write";
-import { PAGE_CONTENT_JOB } from "./content-sql";
+import { followSoon } from "./content-sql";
 import {
   endOfLevel,
   lockPages,
@@ -537,7 +536,7 @@ function restore(
     if (page.parentId !== null && !rows.some((r) => r.id === page.parentId)) {
       await recordPage(client, workspaceId, placeId, page.parentId);
     }
-    await followMissedContent(client, actor, ids);
+    await followMissedContent(client, ids);
     await recordPages(client, workspaceId, placeId, "upsert", rows);
     await recordMovedFiles(client, files.moving, restored.from, placeId);
     await recordCopies(client, files.copied);
@@ -548,7 +547,6 @@ function restore(
 /** The job that follows the content passes over a page in the trash, so it is due again afterwards. */
 async function followMissedContent(
   client: PoolClient,
-  actor: Actor,
   ids: string[],
 ): Promise<void> {
   const { rows } = await client.query<{ id: string }>(
@@ -559,11 +557,7 @@ async function followMissedContent(
     [ids],
   );
   for (const { id } of rows) {
-    await enqueueAfterChange(client, PAGE_CONTENT_JOB, id, {
-      pageId: id,
-      accountId: actor.accountId,
-      tokenId: actor.tokenId ?? null,
-    });
+    await followSoon(client, id);
   }
 }
 

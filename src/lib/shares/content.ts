@@ -13,7 +13,7 @@ import { toPageBody, type PageBody } from "@/lib/pages/view";
 import { withSharedPages } from "./access";
 import { SHARED_FILES } from "./files";
 import type { SharedContentFormat } from "./formats";
-import { isShared } from "./page";
+import { isShared, selectSharedPlace } from "./page";
 import { UUID } from "./shared";
 
 /** The content of a shared page, without anything that tells what lies around it. */
@@ -28,7 +28,7 @@ type Named = { titles: SharedTitle[]; states: FileState[] };
  * pages that are shared with it, and the files that the page shows. All others are left out, also
  * those that are deleted for good. Not inside withSharedPages.
  */
-async function selectSharedTitles(
+export async function selectSharedTitles(
   client: PoolClient,
   page: { id: string; placeId: string },
   targets: Target[],
@@ -81,40 +81,39 @@ async function selectSharedTitles(
   return { titles, states };
 }
 
-async function selectPlace(
-  client: PoolClient,
-  pageId: string,
-): Promise<{ placeId: string; canEdit: boolean; workspaceId: string } | null> {
-  const { rows } = await client.query<{
-    placeId: string;
-    canEdit: boolean;
-    workspaceId: string;
-  }>(
-    `SELECT p.place_id AS "placeId", p.workspace_id AS "workspaceId",
-            p.id IN (SELECT app.shared_pages('project.edit')) AS "canEdit"
-       FROM page p WHERE p.id = $1 AND ${isShared("p.id")}`,
-    [pageId],
-  );
-  return rows[0] ?? null;
-}
-
-/** The titles for a shared page that is open in an editor. Empty when it is not shared. */
-export async function readSharedTitles(
+async function readNamed(
   actor: Actor,
   pageId: string,
   targets: Target[],
-): Promise<SharedTitle[]> {
-  if (!UUID.test(pageId)) return [];
+): Promise<Named> {
+  const nothing = { titles: [], states: [] };
+  if (!UUID.test(pageId)) return nothing;
   return withActingAccount(actor, async (client) => {
     const page = await withSharedPages(client, () =>
-      selectPlace(client, pageId),
+      selectSharedPlace(client, pageId),
     );
-    if (!page) return [];
+    if (!page) return nothing;
     const { placeId } = page;
-    return (await selectSharedTitles(client, { id: pageId, placeId }, targets))
-      .titles;
+    return selectSharedTitles(client, { id: pageId, placeId }, targets);
   });
 }
+
+/** The titles for a shared page that is open in an editor. Empty when it is not shared. */
+export const readSharedTitles = async (
+  actor: Actor,
+  pageId: string,
+  targets: Target[],
+): Promise<SharedTitle[]> => (await readNamed(actor, pageId, targets)).titles;
+
+/** The same for the state of its files, without those that are clean. */
+export const readSharedFileStates = async (
+  actor: Actor,
+  pageId: string,
+  files: string[],
+): Promise<FileState[]> => {
+  const targets = files.map((id) => ({ kind: "file" as const, id }));
+  return (await readNamed(actor, pageId, targets)).states;
+};
 
 export type SharedContent = {
   /** The one a change is based on, null for whoever may not edit: it counts the changes. */
@@ -138,7 +137,7 @@ export async function readSharedPageContent(
   if (!UUID.test(pageId)) return null;
   const stored = await withActingAccount(actor, (client) =>
     withSharedPages(client, async () => {
-      const page = await selectPlace(client, pageId);
+      const page = await selectSharedPlace(client, pageId);
       const revision = page && (await selectRevision(client, pageId));
       return revision && { ...page, ...revision };
     }),

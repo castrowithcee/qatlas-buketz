@@ -196,8 +196,9 @@ export function placeItems(
           SYMBOL,
           {
             id: path("/personen"),
-            label: "Personen einladen",
-            icon: "userPlus" as const,
+            ...(kind === "teamspace"
+              ? { label: "Teilen", icon: "share" as const }
+              : { label: "Personen einladen", icon: "userPlus" as const }),
           },
           {
             id: path(),
