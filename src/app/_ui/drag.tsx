@@ -9,6 +9,7 @@ import {
   type RefObject,
 } from "react";
 import { Icon } from "./icons";
+import { takeTouch } from "./touch";
 
 /**
  * Moving entries between lists with mouse, pen or finger. The markup says what takes part, so
@@ -284,6 +285,8 @@ export function useDrag<T>(
     const hold =
       onHeld &&
       setTimeout(() => {
+        // The finger swipes the row or the page.
+        if (!takeTouch()) return end();
         heldRef.current = true;
         from = at;
         if (element) element.style.opacity = "0.5";

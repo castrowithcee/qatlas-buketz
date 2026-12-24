@@ -67,6 +67,7 @@ export function TableBar({
             baseId,
             current,
           )}
+          data-edge-back={view === "fields" || undefined}
           className={buttonClass("quiet")}
         >
           <Icon name={view === "fields" ? "back" : "columns"} />

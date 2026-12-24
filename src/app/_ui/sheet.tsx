@@ -11,10 +11,14 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { Button } from "./button";
+import { PullHandle, usePullDown } from "./pull-down";
 import { useMedia } from "./use-media";
 
 // The breakpoint of the lg: classes below.
 const WIDE = "(min-width: 64rem)";
+
+/** Below it a sheet lies at the bottom edge. */
+const SMALL = "(width < 40rem)";
 
 /** The place beside the close button. Undefined outside of a sheet, null until it is there. */
 const ActionsContext = createContext<HTMLElement | null | undefined>(undefined);
@@ -56,6 +60,7 @@ export function Sheet({
   const [actions, setActions] = useState<HTMLElement | null>(null);
   const wide = useMedia(WIDE);
   const panel = side && wide;
+  usePullDown(ref, onClose, SMALL, !side);
   useEffect(() => {
     const dialog = ref.current!;
     const before = document.activeElement;
@@ -100,6 +105,7 @@ export function Sheet({
           : `rounded-t-sheet backdrop:bg-scrim sm:rounded-sheet mt-auto mb-0 max-h-[88dvh] w-full max-w-none shadow-lg sm:m-auto ${large ? "sm:max-w-3xl" : "sm:max-w-md"} ${side ? "max-md:m-0 max-md:h-dvh max-md:max-h-none max-md:rounded-none max-md:pt-[env(safe-area-inset-top)]" : ""}`
       }`}
     >
+      {!side && <PullHandle className="mx-auto mt-2 -mb-1.5 sm:hidden" />}
       <header className="flex min-h-14 items-center justify-between gap-2 py-1 pr-3 pl-5">
         <h2
           id={titleId}
@@ -116,6 +122,7 @@ export function Sheet({
             look="quiet"
             icon="close"
             label="Schließen"
+            data-edge-back={side || undefined}
             onClick={onClose}
           />
         </div>
