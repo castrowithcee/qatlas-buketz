@@ -14,6 +14,7 @@ import {
   UNAVAILABLE,
   type OwnText,
 } from "@/app/_ui/own-text";
+import { wasPageAt } from "@/app/_ui/page-tree-store";
 import { projectKey, taskKey, unsentBelow } from "@/app/_ui/use-save";
 import { API_V1_PREFIX } from "@/lib/auth/routes";
 import { collabTaskName } from "@/lib/pages/collab-protocol";
@@ -29,6 +30,9 @@ export function NotFoundPage({ accountId }: { accountId?: string }) {
   const pathname = usePathname();
   /** Null while nothing says that there was a page. */
   const [texts, setTexts] = useState<OwnText[] | null>(null);
+
+  // Only what this tab showed itself: the server tells nobody else that there was a page.
+  const [wasPage] = useState(() => wasPageAt(pathname));
 
   useEffect(() => {
     const awaited = accountId && strayedFrom(accountId);
@@ -68,8 +72,14 @@ export function NotFoundPage({ accountId }: { accountId?: string }) {
   }, [accountId, pathname]);
 
   return (
-    <AppPage title={texts ? UNAVAILABLE : notFoundTitle}>
+    <AppPage title={texts || wasPage ? UNAVAILABLE : notFoundTitle}>
       {texts && <OfferedTexts texts={texts} />}
+      {wasPage && (
+        <p role="status">
+          Diese Seite wurde gelöscht oder verschoben, oder du hast keinen
+          Zugriff mehr auf sie.
+        </p>
+      )}
       <NotFoundText />
     </AppPage>
   );

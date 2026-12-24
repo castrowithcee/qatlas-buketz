@@ -10,6 +10,7 @@ import {
 import type { NavAccount } from "./account-menu";
 import { useAppReturn } from "./app-return";
 import { Button } from "./button";
+import { CONTENT_ID } from "./content-id";
 import {
   lastWorkspace,
   remember,
@@ -30,7 +31,6 @@ import { UndoHost } from "./undo";
 import { useUnreadCount } from "./unread";
 import { useLazyComponent } from "./use-lazy-component";
 
-const CONTENT_ID = "inhalt";
 const IN_A_WORKSPACE = /^\/workspaces\/([^/]+)(\/|$)/;
 const TYPING =
   'input, textarea, select, [contenteditable]:not([contenteditable="false"])';
