@@ -44,7 +44,7 @@ const names = [
   "manager", // of every base
   "editor", // of every base
   "half", // edits the orders, does not see the goods
-  "leaver", // of every base, until its account is deleted
+  "leaver", // until its account is deleted
   "plain", // member of the workspace without a role in the bases
   "stranger", // of no workspace
   "outsider", // admin of another workspace
@@ -242,9 +242,9 @@ async function expectFresh(...places: Place[]) {
 }
 
 /** Goods with a number, a day, an option and a person, and orders that lead to them. */
-async function setup() {
-  const goods = await newPlace("Waren", ["editor", "leaver"]);
-  const orders = await newPlace("Bestellungen", ["editor", "half", "leaver"]);
+async function setup(others: Name[] = []) {
+  const goods = await newPlace("Waren", ["editor", ...others]);
+  const orders = await newPlace("Bestellungen", ["editor", "half", ...others]);
   const number = await add(goods, { name: "Zahl", type: "number" });
   const day = await add(goods, { name: "Tag", type: "date" });
   const kind = await add(goods, { name: "Art", type: "single_select" });
@@ -875,7 +875,9 @@ describe("a whole table", () => {
   });
 
   it("follows the names of options and people, and only where a formula reads them", async () => {
-    const { goods, orders, number, kind, person, options } = await setup();
+    const { goods, orders, number, kind, person, options } = await setup([
+      "leaver",
+    ]);
     const label = await calculate(goods, "Etikett", 'Art & "/" & Wer');
     const by = await calculate(goods, "Durch", "Von");
     await calculate(orders, "Fest", "1 + 1");
@@ -932,7 +934,8 @@ describe("a whole table", () => {
   });
 
   it("forgets the name of a deleted account", async () => {
-    const { goods, person } = await setup();
+    // Nobody can use it afterwards.
+    const { goods, person } = await setup(["leaver"]);
     const name = await calculate(goods, "Name von", "Wer");
     const by = await calculate(goods, "Durch", "Von");
     const [one] = await write(goods, [{ [person]: ids.leaver }]);
