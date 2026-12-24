@@ -6,6 +6,7 @@
 import { isAllowedUrl } from "@/lib/pages/format/url";
 import { complete } from "./defaults";
 import { fileOf, type BoardElement } from "./element";
+import { isColor } from "./look";
 import { centerOf, numberOf, pointsOf, rotate, type Point } from "./geometry";
 
 export interface SvgOptions {
@@ -14,17 +15,8 @@ export interface SvgOptions {
   imageUrl?: (fileId: string) => string | undefined;
 }
 
-const NAMED = new Set(
-  "transparent black white gray grey red green blue yellow orange purple pink brown cyan magenta".split(
-    " ",
-  ),
-);
-const HEX = /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
-
 const color = (value: unknown, otherwise: string) =>
-  typeof value === "string" && (HEX.test(value) || NAMED.has(value))
-    ? value
-    : otherwise;
+  isColor(value) ? value : otherwise;
 
 const paint = (value: unknown, otherwise: string) => {
   const safe = color(value, otherwise);

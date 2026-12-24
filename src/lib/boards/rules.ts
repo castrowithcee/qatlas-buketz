@@ -12,3 +12,18 @@ export function normalizeBoardName(input: string): string | null {
     ? name
     : null;
 }
+
+/** Why a version was made. */
+export const BOARD_SAVE_REASONS = [
+  /** The board rested for five minutes, or its first unsaved change was half an hour ago. */
+  "automatic",
+  /** Somebody asked for it and gave it a name. */
+  "requested",
+  /** What others had changed when an agent was about to write. */
+  "before_agent",
+  /** What an agent has written. */
+  "agent",
+  "before_restore",
+  "before_replace",
+] as const;
+export type BoardSaveReason = (typeof BOARD_SAVE_REASONS)[number];

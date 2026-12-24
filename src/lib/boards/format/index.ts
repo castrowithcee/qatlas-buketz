@@ -6,6 +6,15 @@ export {
   BoardStateError,
   type JoinResult,
 } from "./document";
+export {
+  byId,
+  compareElements,
+  conflictsOf,
+  patchesBetween,
+  patchesOfFile,
+  type BoardComparison,
+  type ElementConflict,
+} from "./diff";
 export { draw, drawSchema, type DrawInput, type DrawResult } from "./draw";
 export {
   fileOf,
@@ -26,6 +35,14 @@ export {
   type FileResult,
 } from "./file";
 export * from "./limits";
+export {
+  appStateOf,
+  isColor,
+  lookOf,
+  MAX_GRID_SIZE,
+  type BoardLook,
+} from "./look";
+export { compareOrder } from "./order";
 export { outlineOf, type OutlineElement } from "./outline";
 export { renderSvg, type SvgOptions } from "./svg";
 export { BoardView, viewOf } from "./view";

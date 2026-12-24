@@ -1,5 +1,8 @@
 /** How large a board and what is written to it may be. */
 
+/** Of the document that is stored. New fields and types of elements do not change it. */
+export const BOARD_FORMAT = 1;
+
 export const MAX_ELEMENTS = 10_000;
 /** Of the encoded Yjs state. */
 export const MAX_STATE_BYTES = 16_000_000;

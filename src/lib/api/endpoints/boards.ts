@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { MAX_GRID_SIZE } from "@/lib/boards/format/look";
 import { BOARD_NAME_MAX_LENGTH } from "@/lib/boards/rules";
 import { versionField, type Endpoint } from "../contract";
 import { fieldsParam, listQuery } from "../query";
@@ -29,12 +30,26 @@ const boardShape = {
     description: "The personal area the board lies in, null elsewhere.",
   }),
   name: z.string(),
+  background: z
+    .string()
+    .meta({ description: "Color, such as #ffffff or transparent." }),
+  gridSize: z.int().nullable().meta({
+    description: "Distance of the lines in pixels, null for the usual one.",
+  }),
+  gridEnabled: z.boolean().meta({
+    description: "Whether the grid is shown and holds what is drawn.",
+  }),
+  revision: z.int().meta({
+    description:
+      "Of the content, raised by every change of elements. Not the version.",
+  }),
   version: z.int().meta({
     description:
-      "Needed to change the board. Raised by every change of name or place, by its deletion and its restoration.",
+      "Needed to change the board itself. Raised by every change of name, background, grid or place, by its deletion and its restoration, not by a change of its content.",
   }),
   updatedOn: z.string().meta({
-    description: "Date of the last change of name or place in UTC, YYYY-MM-DD.",
+    description:
+      "Date of the last change of the board itself in UTC, YYYY-MM-DD.",
   }),
   createdOn: z
     .string()
@@ -57,7 +72,7 @@ const boardShape = {
     .uuid()
     .nullable()
     .meta({
-      description: `Account id of the last change of name or place, ${historyOnly}`,
+      description: `Account id of the last change of the board itself, ${historyOnly}`,
     }),
   updatedByToken: z
     .uuid()
@@ -97,10 +112,29 @@ export const boardQuerySchema = z.strictObject({
   fields: fieldsParam(BOARD_FIELDS, BOARD_FIELDS),
 });
 export const boardCreationSchema = z.strictObject({ name: nameField });
-export const boardChangeSchema = z.strictObject({
-  version: versionField,
-  name: nameField,
-});
+export const boardChangeSchema = z
+  .strictObject({
+    version: versionField,
+    name: nameField.optional(),
+    background: z.string().max(32).optional().meta({
+      description:
+        "A color like #ffffff or the name of a common one, also transparent.",
+    }),
+    gridSize: z.int().min(1).max(MAX_GRID_SIZE).nullable().optional(),
+    gridEnabled: z.boolean().optional(),
+  })
+  .refine(
+    (input) => Object.keys(input).some((name) => name !== "version"),
+    "Send at least one of name, background, gridSize and gridEnabled.",
+  );
+export const boardDuplicateSchema = z
+  .strictObject({
+    name: nameField.optional().meta({
+      description: "Of the new board. Without it that of the board.",
+    }),
+    ...targetShape,
+  })
+  .refine((targets) => countTargets(targets) <= 1, ONE_TARGET);
 export const boardPlaceSchema = z
   .strictObject({ version: versionField, ...targetShape })
   .refine(oneTarget, ONE_TARGET);
@@ -242,14 +276,25 @@ export const boardsEndpoints: Endpoint[] = [
   {
     method: "PATCH",
     path: BOARD,
-    summary: "Rename a board",
-    description: `${EDIT} Sending the name it has already changes nothing.`,
+    summary: "Change name, background or grid of a board",
+    description: `What is not sent stays. ${EDIT} Sending what it has already changes nothing.`,
     params: boardParamsSchema,
     body: boardChangeSchema,
     responses: { 200: boardSchema },
     versioned: true,
     batch: async () =>
       (await import("@/app/api/v1/boards/[boardId]/route")).PATCH,
+  },
+  {
+    method: "POST",
+    path: `${BOARD}/duplicate`,
+    summary: "Duplicate a board",
+    description:
+      "Creates a new board with the current content, background and grid. For everybody who may see the board and edit where the new one lies: in the same place, or in another project, teamspace or personal area of the workspace. The elements keep their ids. A target the account does not see answers 404 like none at all, 409 for an archived one. 422 has_images for another place while the board shows images, because their files stay where they are.",
+    params: boardParamsSchema,
+    body: boardDuplicateSchema,
+    responses: { 201: boardSchema },
+    errors: [409],
   },
   {
     method: "GET",

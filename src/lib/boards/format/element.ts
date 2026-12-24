@@ -56,6 +56,14 @@ export function isSame(a: unknown, b: unknown): boolean {
   );
 }
 
+/** What changes from one state of an element to the next, undefined for a field that is gone. */
+export const changedFields = (before: Fields, after: Fields): Fields =>
+  Object.fromEntries(
+    [...new Set([...Object.keys(before), ...Object.keys(after)])]
+      .filter((name) => !isSame(before[name], after[name]))
+      .map((name) => [name, after[name]]),
+  );
+
 const FORBIDDEN_KEYS: ReadonlySet<string> = new Set([
   "__proto__",
   "constructor",
@@ -179,11 +187,18 @@ function copy(value: unknown, depth: number, isText = false): unknown {
 export type ElementResult =
   { ok: true; element: BoardElement } | { ok: false; reason: string };
 
+const sizeOf = (fields: Fields) =>
+  new TextEncoder().encode(JSON.stringify(fields)).length;
+
 /**
  * Checks an element from outside. What only an editor needs is left out, and a link that leads anywhere else than
- * a page may lead is removed.
+ * a page may lead is removed. Two changes that are fine by themselves can make an element too large together. It may
+ * still become smaller, so `before` gives what it was.
  */
-export function parseElement(input: unknown): ElementResult {
+export function parseElement(
+  input: unknown,
+  before?: () => Fields | undefined,
+): ElementResult {
   const rejected = (reason: string): ElementResult => ({ ok: false, reason });
   if (!isObject(input)) return rejected("not_an_object");
   const fields = withoutEditorFields(input);
@@ -207,10 +222,10 @@ export function parseElement(input: unknown): ElementResult {
   for (const [name, value] of Object.entries(element)) {
     if (CHECKS.get(name)?.(value) === false) return rejected(name);
   }
-  if (
-    new TextEncoder().encode(JSON.stringify(element)).length > MAX_ELEMENT_BYTES
-  ) {
-    return rejected("element_too_large");
+  const size = sizeOf(element);
+  if (size > MAX_ELEMENT_BYTES) {
+    const old = before?.();
+    if (!old || size >= sizeOf(old)) return rejected("element_too_large");
   }
   return { ok: true, element: element as BoardElement };
 }

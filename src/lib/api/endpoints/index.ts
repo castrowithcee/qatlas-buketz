@@ -21,6 +21,7 @@ import { automatisierungEndpoints } from "./automatisierung";
 import { zusammenarbeitEndpoints } from "./zusammenarbeit";
 import { verweiseEndpoints } from "./verweise";
 import { basesEndpoints } from "./bases";
+import { boardInhaltEndpoints } from "./board-inhalt";
 import { boardsEndpoints } from "./boards";
 import { persoenlichEndpoints } from "./persoenlich";
 
@@ -49,5 +50,6 @@ export const endpoints = collectEndpoints([
   verweiseEndpoints,
   basesEndpoints,
   boardsEndpoints,
+  boardInhaltEndpoints,
   persoenlichEndpoints,
 ]);

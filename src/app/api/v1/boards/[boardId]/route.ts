@@ -10,9 +10,9 @@ import { parseQuery, selectFields } from "@/lib/api/query";
 import { apiRoute } from "@/lib/api/route";
 import { throwBoardRefusal } from "@/app/api/v1/boards/refusal";
 import {
+  changeBoard,
   deleteBoard,
   getBoard,
-  renameBoard,
   type BoardField,
 } from "@/lib/boards";
 
@@ -37,10 +37,10 @@ export const PATCH = apiRoute(
   { access: "any" },
   async ({ request, auth, params }) => {
     const { boardId } = parseInput(boardParamsSchema, params, "parameter");
-    const { version, name } = await parseBody(boardChangeSchema, request);
-    const result = await renameBoard(auth.actor, boardId, {
+    const { version, ...changes } = await parseBody(boardChangeSchema, request);
+    const result = await changeBoard(auth.actor, boardId, {
       version: requestedVersion(request, version),
-      name,
+      ...changes,
     });
     return result.status === "changed"
       ? Response.json(result.board)

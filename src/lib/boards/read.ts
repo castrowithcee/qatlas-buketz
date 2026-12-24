@@ -24,9 +24,15 @@ export type Board = {
   teamspaceId: string | null;
   personalId: string | null;
   name: string;
-  /** Raised by every change of name or place, the trash and back. */
+  background: string;
+  /** Null for the usual one of the editor. */
+  gridSize: number | null;
+  gridEnabled: boolean;
+  /** Of the content. */
+  revision: number;
+  /** Raised by every change of the board itself, the trash and back, not by one of its content. */
   version: number;
-  /** Calendar date of the last change of name or place in UTC. */
+  /** Calendar date of the last change of the board itself in UTC. */
   updatedOn: string;
   /** Calendar date of the creation in UTC. */
   createdOn: string;
@@ -49,6 +55,10 @@ const FIELD_SQL: Record<BoardField, string> = {
   teamspaceId: "CASE WHEN pl.kind = 'teamspace' THEN b.place_id END",
   personalId: "CASE WHEN pl.kind = 'personal' THEN b.place_id END",
   name: "b.name",
+  background: "b.background",
+  gridSize: "b.grid_size",
+  gridEnabled: "b.grid_enabled",
+  revision: "(SELECT h.revision FROM board_head h WHERE h.board_id = b.id)",
   version: "b.version",
   updatedOn: utcDate("b.updated_at"),
   createdOn: utcDate("b.created_at"),

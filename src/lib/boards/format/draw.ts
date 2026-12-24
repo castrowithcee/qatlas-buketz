@@ -2,7 +2,7 @@
 
 import { Draft, isLinear, Refused, type DrawError } from "./draft";
 import { drawSchema } from "./draw-input";
-import { isSame, parseElement, type Patch } from "./element";
+import { changedFields, parseElement, type Patch } from "./element";
 import { MAX_ELEMENTS, MAX_ELEMENTS_PER_WRITE } from "./limits";
 import { keysBetween } from "./order";
 import type { BoardView } from "./view";
@@ -87,19 +87,14 @@ export function draw(
     for (const [id, element] of draft.elements) {
       const old = before.get(id);
       if (old === element) continue;
-      const checked = parseElement(element);
+      const checked = parseElement(element, () => old);
       if (!checked.ok) throw new Refused("invalid_element", checked.reason);
       const next = checked.element;
       if (!old) {
         patches.push({ id, set: next, whole: next });
         continue;
       }
-      const names = new Set([...Object.keys(old), ...Object.keys(next)]);
-      const set = Object.fromEntries(
-        [...names]
-          .filter((name) => !isSame(old[name], next[name]))
-          .map((name) => [name, next[name]]),
-      );
+      const set = changedFields(old, next);
       if (Object.keys(set).length > 0) patches.push({ id, set });
     }
     return {

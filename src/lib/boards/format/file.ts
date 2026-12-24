@@ -85,6 +85,8 @@ export type FileResult =
       images: EmbeddedImage[];
       /** Files of the storage that elements name. The caller checks that the author may use them. */
       fileIds: string[];
+      /** Images whose file is neither in here nor in the storage, by their element. */
+      withoutFile: string[];
     }
   | {
       ok: false;
@@ -146,6 +148,7 @@ function read(text: string): Extract<FileResult, { ok: true }> {
 
   const elements = new Map<string, BoardElement>();
   const images = new Map<string, EmbeddedImage>();
+  const withoutFile: string[] = [];
   for (const value of list as unknown[]) {
     if (!isObject(value)) throw new Problem("invalid_structure");
     if (value.isDeleted === true) continue;
@@ -168,6 +171,8 @@ function read(text: string): Extract<FileResult, { ok: true }> {
         if (images.size > MAX_FILE_IMAGES) throw new Problem("invalid_file");
       } else if (!fileOf(element) && isFileId(fileId)) {
         element = named(element, fileId);
+      } else if (!fileOf(element)) {
+        withoutFile.push(element.id);
       }
     }
     elements.set(element.id, element);
@@ -183,6 +188,7 @@ function read(text: string): Extract<FileResult, { ok: true }> {
         [...elements.values()].map(fileOf).filter((id) => id !== undefined),
       ),
     ],
+    withoutFile,
   };
 }
 

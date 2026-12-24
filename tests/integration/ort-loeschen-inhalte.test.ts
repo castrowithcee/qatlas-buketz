@@ -70,6 +70,10 @@ const TABLES = [
   "file",
   "file_version",
   "board",
+  "board_head",
+  "board_change",
+  "board_state",
+  "board_version",
   "base",
   "base_table",
   "base_field",
@@ -201,6 +205,11 @@ INSERT INTO app.field_value (workspace_id, task_id, definition_id, type, number_
     await discard(`/tasks/${gone.id}`);
     await discard(`/pages/${oldPage.id}`);
     const board = await post(`${path}/boards`, { name: "Ablauf" });
+    await ok(
+      await call("POST", `/boards/${board.id}/elements`, "manager", {
+        add: [{ type: "rectangle", text: "Start" }],
+      }),
+    );
     const oldBoard = await post(`${path}/boards`, { name: "Alter Ablauf" });
     await discard(`/boards/${oldBoard.id}`);
 
@@ -231,6 +240,7 @@ INSERT INTO app.field_value (workspace_id, task_id, definition_id, type, number_
         `${path}/files`,
         `${path}/boards`,
         `/boards/${board.id}`,
+        `/boards/${board.id}/elements`,
         `${path}/trash/tasks`,
         `${path}/trash/pages`,
         `${path}/trash/boards`,

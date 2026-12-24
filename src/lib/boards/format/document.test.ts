@@ -1,7 +1,7 @@
 import * as Y from "yjs";
 import { describe, expect, it } from "vitest";
 import { BoardCopy, BoardDocument, BoardStateError } from "./document";
-import type { BoardElement, Patch } from "./element";
+import type { BoardElement, Fields, Patch } from "./element";
 import { MAX_ELEMENTS } from "./limits";
 import { keysBetween } from "./order";
 import { add, arrow, bindingTo, createRandom, shape, text } from "./test-board";
@@ -358,5 +358,70 @@ describe("checking a change before it is stored", () => {
     });
     const less = sent(full, (doc) => doc.getMap("elements").delete("s0"));
     expect(new BoardCopy([full]).join(less).status).toBe("ok");
+  });
+
+  it("lets an element that two changes made too large become smaller", () => {
+    const board = BoardDocument.create([shape("a", "a0")]);
+    const other = BoardDocument.load([board.state()]);
+    const many = "x".repeat(150_000);
+    const copy = new BoardCopy([board.state()]);
+    const joined = copy.change([change("a", { one: many })]);
+    const missed = other.edit([change("a", { two: many })])!;
+    expect(joined.status).toBe("ok");
+    copy.follow([missed]);
+
+    const large = copy.state();
+    const tries = (set: Fields) => [
+      new BoardCopy([large]).change([change("a", set)]).status,
+      new BoardCopy([large]).join(
+        sent(large, (doc) =>
+          Object.entries(set).forEach(([k, v]) => entry(doc, "a").set(k, v)),
+        ),
+      ).status,
+    ];
+    expect(tries({ one: "x".repeat(140_000) })).toEqual(["ok", "ok"]);
+    expect(tries({ one: "" })).toEqual(["ok", "ok"]);
+    expect(tries({ x: 123_456 })).toEqual(["invalid_change", "invalid_change"]);
+    expect(tries({ one: `${many}x` })).toEqual([
+      "invalid_change",
+      "invalid_change",
+    ]);
+    // A new one has no such right.
+    const added = add(shape("b", "a1", { one: many, two: many }));
+    expect(new BoardCopy([large]).change([added]).status).toBe(
+      "invalid_change",
+    );
+  });
+
+  it("names the files that the board did not have before", () => {
+    const [known, fresh] = [crypto.randomUUID(), crypto.randomUUID()];
+    const image = (id: string, file?: string) =>
+      shape(id, "a1", { type: "image", customData: { file } });
+    const copy = new BoardCopy([
+      BoardDocument.create([image("a", known)]).state(),
+    ]);
+    const filesOf = (...patches: Patch[]) => {
+      const result = copy.change(patches);
+      return result.status === "ok" && result.change?.newFiles;
+    };
+    expect(filesOf(add(image("b", known.toUpperCase())))).toEqual([]);
+    expect(filesOf(change("a", { customData: { file: fresh } }))).toEqual([
+      fresh,
+    ]);
+    expect(filesOf(change("b", null), change("a", { x: 1 }))).toEqual([]);
+    expect(filesOf(add(image("c", known)))).toEqual([known]);
+  });
+
+  it("joins after what others stored in between", () => {
+    const state = stored();
+    const copy = new BoardCopy([state]);
+    const others = BoardDocument.load([state]);
+    const missed = others.edit([change("a", { x: 1, y: 1 })])!;
+    const mine = copy.change([change("a", { width: 9 })]);
+    copy.follow([missed]);
+    if (mine.status !== "ok") throw new Error(mine.status);
+    const board = BoardDocument.load([state, missed, mine.change!.update]);
+    expect(copy.get("a")).toMatchObject({ x: 1, y: 1, width: 9 });
+    expect(shown(board)).toBe(shown(BoardDocument.load([copy.state()])));
   });
 });

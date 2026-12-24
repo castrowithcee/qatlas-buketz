@@ -11,12 +11,15 @@ import {
   type PlaceReader,
 } from "@/lib/places/target";
 import { recordChange } from "@/lib/sync";
+import { saveSoon } from "./content-sql";
+import { DEFAULT_APP_STATE, isColor, lookOf, type BoardLook } from "./format";
 import { UUID, readBoard, type Board, type BoardPlace } from "./read";
 import { BOARD_NAME_MAX_LENGTH, normalizeBoardName } from "./rules";
+import { saveVersion } from "./version-save";
 
 /**
- * Creating a board, its name and its place. Every change names the version it is based on. The
- * database counts it up and notes who made the change.
+ * Creating a board, what belongs to the board itself, and its place. Every change names the version
+ * it is based on. The database counts it up and notes who made the change.
  */
 
 export type BoardRefusal = {
@@ -26,16 +29,26 @@ export type BoardRefusal = {
     /** The place of the board, or the one it would go to, is only read. */
     | "archived";
 };
-export type InvalidName = { status: "invalid"; field: "name"; message: string };
+export type InvalidBoard = {
+  status: "invalid";
+  field: "name" | "background";
+  message: string;
+};
 
-const INVALID_NAME: InvalidName = {
+export const INVALID_NAME: InvalidBoard = {
   status: "invalid",
   field: "name",
   message: `The name is empty, longer than ${BOARD_NAME_MAX_LENGTH} characters or holds control characters.`,
 };
+const INVALID_BACKGROUND: InvalidBoard = {
+  status: "invalid",
+  field: "background",
+  message:
+    "The background is neither a color like #ffffff nor the name of a common one.",
+};
 
 /** A board as somebody finds it who wants to change it. */
-type Source = {
+export type Source = {
   workspaceId: string;
   placeId: string;
   version: number;
@@ -61,6 +74,25 @@ export async function selectSource(
   const { editable, ...source } = rows[0];
   if (!editable) return { status: "forbidden" };
   return source.archived ? { status: "archived" } : { status: "ok", ...source };
+}
+
+/**
+ * For a change of the board itself together with its content. Its version may be any, but whoever
+ * changes the board waits until this is done.
+ */
+export async function lockAnyVersion(
+  client: PoolClient,
+  boardId: string,
+): Promise<({ status: "ok" } & Source) | BoardRefusal> {
+  for (;;) {
+    const source = await selectSource(client, boardId);
+    if (source.status !== "ok") return source;
+    const { version, placeId } = source;
+    const refused = await lockBoard(client, boardId, version, [placeId]);
+    if (!refused) return source;
+    // It is locked now, so the next round finds its last version.
+    if (refused.status !== "version_conflict") return refused;
+  }
 }
 
 /**
@@ -108,12 +140,40 @@ export async function finish(
   return board;
 }
 
+/** Adds an empty board to an open place in which the actor may edit. */
+export async function insertBoard(
+  client: PoolClient,
+  actor: Actor,
+  { workspaceId, placeId }: Pick<Source, "workspaceId" | "placeId">,
+  name: string,
+  look: BoardLook,
+): Promise<string> {
+  const id = randomUUID();
+  await client.query(
+    `INSERT INTO board (id, workspace_id, place_id, name, background, grid_size, grid_enabled,
+                        created_by, created_by_token)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+    [
+      id,
+      workspaceId,
+      placeId,
+      name,
+      look.background,
+      look.gridSize,
+      look.gridEnabled,
+      actor.accountId,
+      actor.tokenId ?? null,
+    ],
+  );
+  return id;
+}
+
 /** Creates an empty board. Needs project.edit in the place. */
 export function createBoard(
   actor: Actor,
   place: BoardPlace,
   input: { name: string },
-): Promise<{ status: "created"; board: Board } | BoardRefusal | InvalidName> {
+): Promise<{ status: "created"; board: Board } | BoardRefusal | InvalidBoard> {
   const name = normalizeBoardName(input.name);
   if (name === null) return Promise.resolve(INVALID_NAME);
   return withActingAccount(actor, async (client) => {
@@ -128,11 +188,13 @@ export function createBoard(
     );
     const { workspaceId, open } = found.rows[0]!;
     if (!open) return { status: "archived" as const };
-    const id = randomUUID();
-    await client.query(
-      `INSERT INTO board (id, workspace_id, place_id, name, created_by, created_by_token)
-       VALUES ($1, $2, $3, $4, $5, $6)`,
-      [id, workspaceId, place.id, name, actor.accountId, actor.tokenId ?? null],
+    const at = { workspaceId, placeId: place.id };
+    const id = await insertBoard(
+      client,
+      actor,
+      at,
+      name,
+      lookOf(DEFAULT_APP_STATE),
     );
     return {
       status: "created" as const,
@@ -141,35 +203,63 @@ export function createBoard(
   });
 }
 
-/** Gives a board another name. The one it has already changes nothing. */
-export async function renameBoard(
+/** Needs the lock of the board. */
+export async function updateBoard(
+  client: PoolClient,
+  boardId: string,
+  { name, background, gridSize, gridEnabled }: { name: string } & BoardLook,
+): Promise<void> {
+  await client.query(
+    `UPDATE board SET name = $2, background = $3, grid_size = $4, grid_enabled = $5 WHERE id = $1`,
+    [boardId, name, background, gridSize, gridEnabled],
+  );
+}
+
+/**
+ * Changes name, background or grid of a board. What is not sent stays, and sending what is there
+ * already changes nothing.
+ */
+export async function changeBoard(
   actor: Actor,
   boardId: string,
-  input: { version: number; name: string },
+  {
+    version,
+    ...input
+  }: { version: number } & Partial<{ name: string } & BoardLook>,
 ): Promise<
   | { status: "changed"; board: Board }
   | BoardRefusal
-  | InvalidName
+  | InvalidBoard
   | VersionConflict
 > {
-  const name = normalizeBoardName(input.name);
+  const name =
+    input.name === undefined ? undefined : normalizeBoardName(input.name);
   if (name === null) return INVALID_NAME;
+  if (input.background !== undefined && !isColor(input.background)) {
+    return INVALID_BACKGROUND;
+  }
   if (!UUID.test(boardId)) return { status: "not_found" };
   return withActingAccount(actor, async (client) => {
     const source = await selectSource(client, boardId);
     if (source.status !== "ok") return source;
     const { workspaceId, placeId } = source;
-    const refused = await lockBoard(client, boardId, input.version, [placeId]);
+    const refused = await lockBoard(client, boardId, version, [placeId]);
     if (refused) return refused;
-    const { rowCount } = await client.query(
-      "UPDATE board SET name = $2 WHERE id = $1 AND name <> $2",
-      [boardId, name],
-    );
+    const board = await readBoard(client, boardId);
+    const next = { ...board, ...input, name: name ?? board.name };
+    const isNew = (
+      ["name", "background", "gridSize", "gridEnabled"] as const
+    ).some((field) => next[field] !== board[field]);
+    if (!isNew) return { status: "changed" as const, board };
+    const isAgent = actor.tokenId !== undefined;
+    if (isAgent) await saveVersion(client, boardId, null, "before_agent");
+    await updateBoard(client, boardId, next);
+    const saved =
+      isAgent && (await saveVersion(client, boardId, null, "agent"));
+    if (!saved) await saveSoon(client, actor, boardId);
     return {
       status: "changed" as const,
-      board: rowCount
-        ? await finish(client, workspaceId, placeId, boardId)
-        : await readBoard(client, boardId),
+      board: await finish(client, workspaceId, placeId, boardId),
     };
   });
 }

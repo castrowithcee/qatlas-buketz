@@ -1,9 +1,9 @@
 import { errors } from "@/lib/api/errors";
-import type { BoardMoveRefusal, InvalidName } from "@/lib/boards";
+import type { BoardMoveRefusal, InvalidBoard } from "@/lib/boards";
 import type { VersionConflict } from "@/lib/db/version";
 
 export function throwBoardRefusal(
-  refusal: BoardMoveRefusal | InvalidName | VersionConflict,
+  refusal: BoardMoveRefusal | InvalidBoard | VersionConflict,
 ): never {
   switch (refusal.status) {
     case "not_found":

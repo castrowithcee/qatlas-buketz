@@ -278,6 +278,7 @@ describe("TOON", () => {
     const executedBaseImport = randomUUID();
     const parentPage = randomUUID();
     const usedFile = randomUUID();
+    const board = randomUUID();
     const out = psqlSession(
       "postgres",
       projects
@@ -380,6 +381,7 @@ COMMIT;
 INSERT INTO app.board (workspace_id, place_id, name, deleted_at)
   SELECT '${data[0]!.id}', p.place, 'Z, 1', d.at
     FROM (VALUES ('${projects[0]}'::uuid), ('${teamspace}'::uuid), ('${personal}'::uuid)) p (place), (VALUES (NULL), (now())) d (at);
+INSERT INTO app.board (id, workspace_id, place_id, name) VALUES ('${board}', '${data[0]!.id}', '${projects[0]}', 'Z, 2');
 INSERT INTO app.search_synonym (workspace_id, terms, keys) VALUES ('${data[0]!.id}', ARRAY['AGB', 'Bedingungen'], '{}');
 INSERT INTO app.project_section (workspace_id, project_id, name, position) VALUES ('${data[0]!.id}', '${projects[0]}', 'S', 1);
 INSERT INTO app.saved_view (workspace_id, project_id, created_by, name, presentation, options, position) VALUES ('${data[0]!.id}', '${projects[0]}', '${ids.u}', 'V', 'list', '{}', 1);
@@ -451,6 +453,19 @@ INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id)
 INSERT INTO app.trashed_place (place_id, workspace_id, kind) VALUES ('${deletedPlace}', '${data[0]!.id}', 'teamspace');`,
     );
     expect(out).not.toContain("ERROR");
+    const drawn = await fetch(
+      new URL(`/api/v1/boards/${board}/elements`, baseUrl),
+      {
+        method: "POST",
+        headers: {
+          ...bearer(tok.u.token),
+          "Idempotency-Key": randomUUID(),
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ add: [{ type: "text", text: "A, B" }] }),
+      },
+    );
+    expect(drawn.status).toBe(200);
     const lists = Object.entries(doc.paths)
       .filter(
         ([path, item]) =>
@@ -478,6 +493,8 @@ INSERT INTO app.trashed_place (place_id, workspace_id, kind) VALUES ('${deletedP
           )
           .replace("{taskId}", task)
           .replace("{pageId}", parentPage)
+          .replace("{boardId}", board)
+          .replace("{number}", "1")
           .replace("{groupId}", group)
           .replace("{webhookId}", webhook)
           .replace(
