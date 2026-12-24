@@ -9,6 +9,7 @@ import {
 import { PRIVATE_PLACES } from "@/lib/places/private";
 import { getStorage, StorageNotFoundError } from "@/lib/storage";
 import { instant, personSql, utcDate } from "@/lib/tasks/sql";
+import type { FileFolder } from "./folders";
 import {
   FILE_WITH_VERSION,
   FINDING_SQL,
@@ -38,6 +39,8 @@ export type ExportedFile = Content & {
   /** Of the two only the one of the kind of place the file lies in is set. */
   projectId: string | null;
   teamspaceId: string | null;
+  /** Null at the top of its place. */
+  folderId: string | null;
   version: number;
   finding: Finding | null;
   updatedOn: string;
@@ -55,8 +58,9 @@ const CONTENT_COLUMNS = `v.name, v.content_type AS "contentType", v.size::double
 const PLACE = "COALESCE(f.project_id, f.teamspace_id)";
 
 /**
- * The files of a workspace that the actor sees, without those in projects of personal areas, by id. seesVersions: whether it may also know of the
- * earlier versions, which needs the right to edit and the one to see the history.
+ * The files of a workspace that the actor sees, by id, without those of personal areas and their
+ * projects. seesVersions: whether it may also know of the earlier versions, which needs the right to
+ * edit and the one to see the history.
  */
 export function listFilesForExport(
   actor: Actor,
@@ -83,7 +87,7 @@ export function listFilesForExport(
     const { rows } = await client.query<
       ExportedFile & { seesVersions: boolean }
     >(
-      `SELECT f.id, f.project_id AS "projectId", f.teamspace_id AS "teamspaceId", ${CONTENT_COLUMNS},
+      `SELECT f.id, f.project_id AS "projectId", f.teamspace_id AS "teamspaceId", f.folder_id AS "folderId", ${CONTENT_COLUMNS},
               v.number AS version, ${FINDING_SQL} AS finding, ${utcDate("v.created_at")} AS "updatedOn",
               CASE WHEN x.history THEN ${instant("f.created_at")} END AS "createdAt",
               CASE WHEN x.history THEN ${instant("v.created_at")} END AS "updatedAt",
@@ -106,6 +110,37 @@ export function listFilesForExport(
     return {
       items: rows.map(({ seesVersions, ...file }) => ({ file, seesVersions })),
       next: listed.rows.length > input.limit ? ids.at(-1)! : null,
+    };
+  });
+}
+
+export type ExportedFileFolder = Omit<
+  FileFolder,
+  "personalId" | "version" | "path"
+>;
+
+/** The folders for these files, by id. */
+export function listFileFoldersForExport(
+  actor: Actor,
+  workspaceId: string,
+  input: { limit: number; after: string | null },
+): Promise<{ items: ExportedFileFolder[]; next: string | null }> {
+  return withActingAccount(actor, async (client) => {
+    // One extra row tells whether another page follows.
+    const { rows } = await client.query<ExportedFileFolder>(
+      `SELECT d.id, pl.project_id AS "projectId", pl.teamspace_id AS "teamspaceId",
+              d.parent_id AS "parentId", d.name
+         FROM file_folder d JOIN place pl ON pl.id = d.place_id
+        WHERE d.workspace_id = $1 AND pl.id NOT IN (${PRIVATE_PLACES})
+          AND ($2::uuid IS NULL OR d.id > $2::uuid)
+        ORDER BY d.id
+        LIMIT $3`,
+      [workspaceId, input.after, input.limit + 1],
+    );
+    const items = rows.slice(0, input.limit);
+    return {
+      items,
+      next: rows.length > input.limit ? items.at(-1)!.id : null,
     };
   });
 }

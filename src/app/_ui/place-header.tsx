@@ -15,6 +15,7 @@ import { Notice } from "./form";
 import { Icon } from "./icons";
 import { Menu } from "./menu";
 import { PageHeader } from "./page-header";
+import { PlaceActionSlot } from "./place-action";
 import { Rename } from "./rename";
 import {
   ARCHIVE,
@@ -33,13 +34,19 @@ const KIND_NAMES = {
   base: "Base",
 } as const;
 
-/** What of a place its layout shows: the list of its pages, one of them, its settings, or its tasks. */
-function usePlaceView(kind: Kind): "pages" | "page" | "settings" | "tasks" {
+/**
+ * What of a place its layout shows: the list of its pages or files, one of them ("page", also for a
+ * folder), its settings, or its tasks.
+ */
+function usePlaceView(
+  kind: Kind,
+): "pages" | "files" | "page" | "settings" | "tasks" {
   // Not from the address, which names a task that lies beside the page.
   const [area, below] = useSelectedLayoutSegments();
   if (area === (kind === "project" ? "dokumentation" : "seiten")) {
     return below === undefined ? "pages" : "page";
   }
+  if (area === "dateien") return below === undefined ? "files" : "page";
   if (area === "einstellungen") return "settings";
   return kind === "project" ? "tasks" : "pages";
 }
@@ -169,19 +176,23 @@ export function PlaceHeader({
           </>
         }
         action={
-          view === "tasks" || kind === "base"
-            ? action
-            : view === "pages" &&
-              canAddPages && (
-                <Link
-                  href={newPagePath(workspaceId, { kind, id: place.id })}
-                  title="Seite anlegen"
-                  className={buttonClass("primary", "compact")}
-                >
-                  <Icon name="plus" />
-                  <span className="max-md:sr-only">Seite</span>
-                </Link>
-              )
+          view === "tasks" || kind === "base" ? (
+            action
+          ) : view === "files" ? (
+            <PlaceActionSlot />
+          ) : (
+            view === "pages" &&
+            canAddPages && (
+              <Link
+                href={newPagePath(workspaceId, { kind, id: place.id })}
+                title="Seite anlegen"
+                className={buttonClass("primary", "compact")}
+              >
+                <Icon name="plus" />
+                <span className="max-md:sr-only">Seite</span>
+              </Link>
+            )
+          )
         }
       />
       {notice?.path === pathname && (

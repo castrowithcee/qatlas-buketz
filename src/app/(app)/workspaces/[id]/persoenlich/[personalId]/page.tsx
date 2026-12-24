@@ -85,6 +85,7 @@ export default async function PersonalOverviewPage({
         <PersonalFiles
           // Another first part starts anew.
           key={items.map((file) => file.id).join()}
+          workspaceId={id}
           personalId={personalId}
           first={items}
           next={files?.next ? encodeCursor(files.next) : null}

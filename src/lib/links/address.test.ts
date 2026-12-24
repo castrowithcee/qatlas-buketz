@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  fileFolderPath,
+  filePath,
   pagePath,
   projectDocumentationPath,
   projectPath,
@@ -73,6 +75,15 @@ describe("parseOwnAddress", () => {
     expect(own(at(taskPath(w, p, id)))).toEqual({ kind: "task", id });
     expect(own(at(teamspacePath(w, id)))).toEqual({ kind: "teamspace", id });
     expect(own(`/api/v1/files/${id}/content`)).toEqual({ kind: "file", id });
+    for (const place of [
+      null,
+      { kind: "project" as const, id: p },
+      { kind: "teamspace" as const, id: p },
+      { kind: "personal" as const, id: p },
+    ]) {
+      expect(own(filePath(w, place, id))).toEqual({ kind: "file", id });
+      expect(own(fileFolderPath(w, place, id))).toBeNull();
+    }
   });
 
   it("turns nothing else into a target", () => {

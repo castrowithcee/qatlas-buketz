@@ -507,7 +507,7 @@ export const pagePositionSchema = z.strictObject({
   }),
 });
 
-const targetShape = {
+export const targetShape = {
   projectId: z.uuid().optional().meta({ description: "The target project." }),
   teamspaceId: z
     .uuid()
@@ -523,10 +523,11 @@ type Targets = {
   teamspaceId?: string;
   personalId?: string;
 };
-const countTargets = ({ projectId, teamspaceId, personalId }: Targets) =>
+export const countTargets = ({ projectId, teamspaceId, personalId }: Targets) =>
   [projectId, teamspaceId, personalId].filter((id) => id !== undefined).length;
-const oneTarget = (targets: Targets) => countTargets(targets) === 1;
-const ONE_TARGET = "Send one of 'projectId', 'teamspaceId' and 'personalId'.";
+export const oneTarget = (targets: Targets) => countTargets(targets) === 1;
+export const ONE_TARGET =
+  "Send one of 'projectId', 'teamspaceId' and 'personalId'.";
 const readerSchema = z.object({
   id: z.uuid(),
   name: z.string(),
@@ -601,7 +602,7 @@ export const pagePlacePreviewSchema = z.object({
     .meta({ description: PAGE_FILES }),
 });
 
-const trashedPageShape = {
+export const trashedPageShape = {
   id: z.uuid(),
   title: z.string(),
   type: pageShape.type,
@@ -788,7 +789,7 @@ export const teamspaceMemberChangeSchema = z.strictObject({
   roleId: roleIdField,
 });
 
-const nextCursor = z.string().nullable().meta({
+export const nextCursor = z.string().nullable().meta({
   description: "Cursor of the next page, null on the last page.",
 });
 const TEAMSPACES = "/api/v1/workspaces/{workspaceId}/teamspaces";

@@ -16,10 +16,16 @@ import {
 
 export * from "./attachments";
 export * from "./copy";
+export * from "./entries";
 export * from "./export";
+export * from "./folders";
+export * from "./move";
+export * from "./moved";
+export * from "./rename";
 export * from "./rules";
 export * from "./scan";
 export * from "./states";
+export * from "./trash";
 export * from "./upload";
 export * from "./usages";
 export { cleanUpFiles } from "./cleanup";
@@ -42,6 +48,8 @@ export type StoredFileInfo = {
   projectId: string | null;
   teamspaceId: string | null;
   personalId: string | null;
+  /** Null at the top of the place. */
+  folderId: string | null;
   name: string;
   /** Determined from the content. */
   contentType: string;
@@ -74,6 +82,7 @@ const FIELD_SQL: Record<FileField, string> = {
   projectId: "f.project_id",
   teamspaceId: "f.teamspace_id",
   personalId: "f.personal_id",
+  folderId: "f.folder_id",
   name: "v.name",
   contentType: "v.content_type",
   // The driver returns bigint as text.

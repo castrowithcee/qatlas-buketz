@@ -3,9 +3,14 @@ import type { Actor } from "@/lib/auth/actor";
 import { runAtEnd, withActingAccount } from "@/lib/db";
 import { positionBehind } from "@/lib/db/position";
 import { lockVersion, type VersionConflict } from "@/lib/db/version";
-import { recordCopies } from "@/lib/files";
+import { lockFolderTree, recordCopies, recordMovedFiles } from "@/lib/files";
 import { clientHasPlacePermission } from "@/lib/permissions";
-import { EXTERNAL_SQL, strongestRoleSql } from "@/lib/places/roles";
+import {
+  checkTarget,
+  compareReaders,
+  lockPlaces,
+  type PlaceReader,
+} from "@/lib/places/target";
 import { recordChange } from "@/lib/sync";
 import {
   NO_FILES_PREVIEW,
@@ -17,9 +22,7 @@ import {
 import {
   NO_FILES,
   UNREAD,
-  lockPlaces,
   movePageFiles,
-  recordMovedFiles,
   withPages,
   type CopyRefusal,
   type FileOptions,
@@ -256,29 +259,6 @@ type Transfer = {
   archived: boolean;
 };
 
-/** Whether the actor may put pages of the workspace into the place, and whether it is archived. */
-export async function checkTarget(
-  client: PoolClient,
-  workspaceId: string,
-  target: PagePlace,
-): Promise<
-  | { status: "ok"; archived: boolean }
-  | { status: "place_not_found" | "place_forbidden" }
-> {
-  const may = (permission: "project.view" | "project.edit") =>
-    clientHasPlacePermission(client, target.kind, target.id, permission);
-  if (!(await may("project.view"))) return { status: "place_not_found" };
-  const place = await client.query<{ archived: boolean }>(
-    `SELECT COALESCE((SELECT archived_at IS NOT NULL FROM project WHERE id = $1),
-                     (SELECT archived_at IS NOT NULL FROM teamspace WHERE id = $1), false) AS archived
-       FROM place WHERE id = $1 AND workspace_id = $2`,
-    [target.id, workspaceId],
-  );
-  if (!place.rows[0]) return { status: "place_not_found" };
-  if (!(await may("project.edit"))) return { status: "place_forbidden" };
-  return { status: "ok", archived: place.rows[0].archived };
-}
-
 /** The page and everything below it, one more than may move when there are too many. */
 async function selectSubtree(
   client: PoolClient,
@@ -329,16 +309,6 @@ async function selectTransfer(
   };
 }
 
-/** Somebody who sees the pages in one of the two places and not in the other. */
-export type PageReader = {
-  id: string;
-  name: string;
-  /** In the place they are seen in; the one in the workspace for an owner without a role there. */
-  roleName: string;
-  /** Guest of the workspace. Display only. */
-  external: boolean;
-};
-
 /**
  * Reads what the page and those below it show, and copies with copyLeft what stays, in front of a
  * transaction that moves them (FileOptions.prepared). Nothing for a move that will be refused, which
@@ -377,9 +347,9 @@ export type PageMovePreview =
       /** The page and everything below it. */
       pages: number;
       /** Who sees the target but not the place the page is in now. */
-      newReaders: PageReader[];
+      newReaders: PlaceReader[];
       /** Who sees the place the page is in now but not the target. */
-      losingReaders: PageReader[];
+      losingReaders: PlaceReader[];
       /** Of the files that lie where the pages are now. */
       files: PageFilesPreview;
     }
@@ -434,42 +404,6 @@ export async function previewPageMove(
   )) as PlaceMovePreview;
 }
 
-/** Who would start and who would stop to see what goes from one place to the other. */
-export async function compareReaders(
-  client: PoolClient,
-  fromId: string,
-  toId: string,
-): Promise<{ newReaders: PageReader[]; losingReaders: PageReader[] }> {
-  return {
-    newReaders: await selectReadersOfOne(client, toId, fromId),
-    losingReaders: await selectReadersOfOne(client, fromId, toId),
-  };
-}
-
-/** Who sees the place but not the other one. The actor has to see both. */
-async function selectReadersOfOne(
-  client: PoolClient,
-  placeId: string,
-  otherId: string,
-): Promise<PageReader[]> {
-  // Owners see every place but a personal area and its projects, so they appear only where one is
-  // involved.
-  const { rows } = await client.query<PageReader>(
-    `SELECT u.id, u.name, COALESCE(s.name, r.name) AS "roleName", ${EXTERNAL_SQL} AS external
-       FROM place pl
-       JOIN workspace_member wm ON wm.workspace_id = pl.workspace_id
-       JOIN auth_user u ON u.id = wm.user_id
-       JOIN role r ON r.id = wm.role_id
-       LEFT JOIN LATERAL (${strongestRoleSql("$1", "u.id")}) s ON true
-      WHERE pl.id = $1
-        AND u.id IN (SELECT app.accounts_with_permission($1, 'project.view')
-                     EXCEPT SELECT app.accounts_with_permission($2, 'project.view'))
-      ORDER BY lower(u.name), lower(u.email), u.id`,
-    [placeId, otherId],
-  );
-  return rows;
-}
-
 export type MovePageToPlaceResult =
   | { status: "moved"; page: Page; before: PageStanding; files: PageFiles }
   | { status: "unknown_parent" | "invalid_after" }
@@ -520,6 +454,9 @@ function move(
     const { source, ids } = transfer;
     let isOpen = true;
     if (ids.length > 0) {
+      if (only?.some(({ folderId }) => folderId !== null)) {
+        await lockFolderTree(client, source.workspaceId);
+      }
       await lockPlaces(client, [source.placeId, target.id]);
       const { rows } = await client.query<{ open: boolean }>(
         "SELECT app.place_is_open($1) AS open",
@@ -584,7 +521,7 @@ function move(
         await recordPage(client, source.workspaceId, target.id, parentId);
       }
       await recordMove(client, source, target.id, moved.rows);
-      await recordMovedFiles(client, files, source.placeId, target.id);
+      await recordMovedFiles(client, files.moving, source.placeId, target.id);
       await recordCopies(client, files.copied);
     }
     return {

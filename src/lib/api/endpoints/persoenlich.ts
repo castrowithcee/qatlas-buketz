@@ -4,11 +4,11 @@ import { listQuery } from "../query";
 import {
   FILE_SEARCH,
   FILE_UPLOAD,
-  fileCreationQuerySchema,
   fileListQuerySchema,
   filePageSchema,
   fileSchema,
   fileSearchQuerySchema,
+  placeFileCreationQuerySchema,
 } from "./dateien";
 import {
   pageTrash,
@@ -190,7 +190,7 @@ export const persoenlichEndpoints: Endpoint[] = [
     summary: "Upload a file into a personal area",
     description: `Needs the permission to edit in it. ${FILE_UPLOAD}`,
     params: personalParamsSchema,
-    query: fileCreationQuerySchema,
+    query: placeFileCreationQuerySchema,
     body: "binary",
     responses: { 201: fileSchema },
     errors: [413],

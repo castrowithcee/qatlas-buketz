@@ -367,7 +367,7 @@ type Relocation = {
   /** The tasks that are not in the project yet. */
   added: string[];
   /** The assignments to other projects, which end. */
-  left: { taskId: string; projectId: string }[];
+  left: { taskId: string; projectId: string; isPersonal: boolean }[];
 };
 
 /**
@@ -422,8 +422,10 @@ async function selectRelocation(
 
   // The actor sees all of them now.
   const { rows } = await client.query<Relocation["left"][number]>(
-    `SELECT task_id AS "taskId", project_id AS "projectId" FROM task_project
-      WHERE task_id = ANY ($1::uuid[]) ORDER BY project_id, task_id`,
+    `SELECT tp.task_id AS "taskId", tp.project_id AS "projectId",
+            pl.area_id IS NOT NULL AS "isPersonal"
+       FROM task_project tp JOIN place pl ON pl.id = tp.project_id
+      WHERE tp.task_id = ANY ($1::uuid[]) ORDER BY tp.project_id, tp.task_id`,
     [taskIds],
   );
   const there = new Set(
@@ -625,7 +627,7 @@ export async function restoreTask(
     // The projects that the tasks left were told of the deletion already.
     await recordTasks(client, all);
     await recordNeighbours(client, all, {
-      wereKnown: (moved?.left.length ?? 0) > 0,
+      wereKnown: moved?.left.some(({ isPersonal }) => !isPersonal),
     });
     return {
       status: "restored" as const,

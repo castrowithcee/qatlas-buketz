@@ -9,6 +9,7 @@ import {
   getWorkspaceProjects,
   listProjects,
 } from "@/lib/projects";
+import { listFilePlaces } from "@/lib/files";
 import { getSearchChoices, listRestoreTargets, search } from "@/lib/search";
 import { listChanges } from "@/lib/sync";
 import {
@@ -127,7 +128,9 @@ let before: Awaited<ReturnType<typeof everything>>;
 let deliveriesBefore = "";
 let project = "";
 let task: Doc; // in the private project alone
-let file: Doc;
+let folder: Doc;
+let file: Doc; // in the folder
+let trashedFile: Doc;
 let page: Doc;
 let trashed: Doc;
 let purged: Doc;
@@ -187,15 +190,30 @@ INSERT INTO app.webhook (id, workspace_id, project_id, account_id, url, events, 
   task = await newTask(MARK, { customFields: { [field]: MARK } });
   trashed = await newTask(`${MARK} Papierkorb`);
   purged = await newTask(`${MARK} weg`);
-  file = await ok(
-    call("member", "POST", `/projects/${project}/files?name=${MARK}.txt`, MARK),
+  folder = await ok(
+    call("member", "POST", `/projects/${project}/file-folders`, { name: MARK }),
     201,
   );
+  const upload = (name: string, more = "") =>
+    ok(
+      call(
+        "member",
+        "POST",
+        `/projects/${project}/files?name=${name}.txt${more}`,
+        MARK,
+      ),
+      201,
+    );
+  file = await upload(MARK, `&folder=${folder.id}`);
+  trashedFile = await upload(`${MARK}-Papierkorb`);
   page = await ok(
     call("member", "POST", `/projects/${project}/pages`, newPage(MARK, MARK)),
     201,
   );
   await filesScanned(ws.own);
+  await ok(
+    call("member", "POST", "/files/delete", { files: [trashedFile.id] }),
+  );
 
   // What the private things name by themselves: a page, a file, a task that they wait for, a parent.
   await ok(call("member", "PUT", `/pages/${page.id}/links/task/${team.task}`));
@@ -272,6 +290,11 @@ describe("for everybody who is not invited", () => {
       "/tasks/?id?": { title: "X", version: 1 },
       "/tasks/?id?/restore": { version: 1 },
       "/tasks/?id?/comments": { body: "X" },
+      "/projects/?id?/file-folders": { name: "X" },
+      "/file-folders/?id?": { name: "X", version: 1 },
+      "/files/delete": { files: ["?id?"] },
+      "/files/restore": { files: ["?id?"] },
+      "/files/move": { folders: ["?id?"], projectId: team.project },
       [`/tasks/${team.task}/projects/?id?`]: { version: 1 },
       [`/tasks/${team.task}/projects/${team.project}/move`]: {
         to: "?id?",
@@ -308,9 +331,13 @@ describe("for everybody who is not invited", () => {
       ...readable({ pageId: "?id?" }, "pageId").map(
         (path): [string, string] => [path, page.id],
       ),
-      ...readable({ fileId: "?id?" }, "fileId").map(
-        (path): [string, string] => [path, file.id],
+      ...readable({ fileId: "?id?" }, "fileId").flatMap(
+        (path): [string, string][] => [
+          [path, file.id],
+          [path, trashedFile.id],
+        ],
       ),
+      [`/workspaces/${ws.own}/file-entries?folder=?id?`, folder.id],
       [`/tasks/${team.task}/projects/?id?/preview`, project],
     ];
     const writes: [string, string, string][] = [
@@ -320,6 +347,12 @@ describe("for everybody who is not invited", () => {
       ["DELETE", "/tasks/?id?", task.id],
       ["POST", "/tasks/?id?/restore", trashed.id],
       ["POST", "/tasks/?id?/comments", task.id],
+      ["POST", "/projects/?id?/file-folders", project],
+      ["PATCH", "/file-folders/?id?", folder.id],
+      ["DELETE", "/file-folders/?id?", folder.id],
+      ["POST", "/files/delete", file.id],
+      ["POST", "/files/restore", trashedFile.id],
+      ["POST", "/files/move", folder.id],
       ["PUT", `/tasks/${team.task}/projects/?id?`, project],
       ["POST", `/tasks/${team.task}/projects/${team.project}/move`, project],
       ["PUT", `/tasks/${team.task}/blocked-by/?id?`, task.id],
@@ -343,6 +376,7 @@ describe("for everybody who is not invited", () => {
         await getWorkspaceProjects(who, ws.own),
         await getProjectChoices(who, ws.own),
         await getSearchChoices(who),
+        await listFilePlaces(who, ws.own),
         await listRestoreTargets(who, ws.own),
         await search(who, {
           text: MARK,
@@ -354,6 +388,13 @@ describe("for everybody who is not invited", () => {
       ]);
       expect(lists, n).not.toContain(project);
       expect(lists, n).not.toContain(MARK);
+    }
+    for (const n of ["member", "friend"] as const) {
+      const places = await listFilePlaces(actor(n), ws.own);
+      expect(
+        places.map(({ id }) => id),
+        n,
+      ).toContain(project);
     }
   });
 
@@ -375,6 +416,7 @@ describe("for everybody who is not invited", () => {
       `app.task_history WHERE task_id = '${team.task}' AND project_id = '${project}'`,
       `app.page WHERE place_id = '${project}'`,
       `app.file WHERE id = '${file.id}'`,
+      `app.file_folder WHERE id = '${folder.id}'`,
       `app.change WHERE project_id = '${project}'`,
       `app.search_entry WHERE object_id IN ('${project}', '${task.id}', '${page.id}', '${file.id}')`,
       `app.search_trash_entry WHERE object_id = '${trashed.id}'`,
@@ -408,16 +450,24 @@ describe("for everybody who is not invited", () => {
       const text = JSON.stringify(
         await listChanges(actor(n), ws.own, { after: 0, limit: 1000 }),
       );
-      for (const id of [project, task.id, trashed.id, page.id, file.id]) {
+      for (const { id } of [
+        ...[{ id: project }, task, trashed, page],
+        ...[folder, file, trashedFile],
+      ]) {
         expect(text, n).not.toContain(id);
       }
     }
   });
 
-  it("a shorter trash does not count its tasks", () => {
-    sql(
-      `UPDATE app.task SET deleted_at = now() - interval '5 days' WHERE id = '${trashed.id}'`,
-    );
+  it("a shorter trash counts neither its tasks nor its files", () => {
+    for (const [table, id] of [
+      ["task", trashed.id],
+      ["file", trashedFile.id],
+    ]) {
+      sql(
+        `UPDATE app.${table} SET deleted_at = now() - interval '5 days' WHERE id = '${id}'`,
+      );
+    }
     expect(
       sql(
         `SELECT app.unconfirmed_trash_loss('${ws.own}', 1, NULL, true, NULL)`,
@@ -460,7 +510,7 @@ describe("the owner and the invited", () => {
       const text = JSON.stringify(
         await listChanges(actor(n), ws.own, { after: 0, limit: 1000 }),
       );
-      for (const id of [project, task.id, page.id]) {
+      for (const id of [project, task.id, page.id, folder.id, file.id]) {
         expect(text, n).toContain(id);
       }
     }
@@ -476,6 +526,7 @@ describe("the owner and the invited", () => {
         customFields: object;
         history: { field: string }[] | null;
       }[];
+      fileFolders: object[];
       notIncluded: object;
     };
     for (const n of ["member", "friend", "owner"] as const) {
@@ -486,9 +537,10 @@ describe("the owner and the invited", () => {
       for (const id of [project, section.id, page.id, file.id, MARK]) {
         expect(text, n).not.toContain(id);
       }
-      for (const id of [task.id, trashed.id, purged.id]) {
+      for (const id of [task.id, trashed.id, purged.id, trashedFile.id]) {
         expect(text, n).not.toContain(id);
       }
+      expect(exported.fileFolders, n).toEqual([]);
       const shown = exported.tasks.find(({ id }) => id === team.task);
       // Seen in the private project alone, so not part of the export of the invited.
       if (n === "friend") expect(shown).toBeUndefined();
@@ -518,24 +570,45 @@ describe("what a project of the team names in it", () => {
     await ok(
       call("member", "PUT", `/tasks/${blocked.id}/links/page/${page.id}`),
     );
+    const { nextCursor } = await ok<{ nextCursor: string }>(
+      call("owner", "GET", `/workspaces/${ws.own}/changes`),
+    );
     const look = async () => [
       await (
         await call(
           "owner",
           "GET",
-          `/tasks/${blocked.id}?fields=hiddenDependencies,version`,
+          `/tasks/${blocked.id}?fields=hiddenDependencies,blocked,version`,
         )
       ).text(),
       acting(
         "owner",
-        `SELECT 'links ' || app.count_hidden_links('task', '${blocked.id}');`,
+        `SELECT 'links ' || app.count_hidden_links('task', '${blocked.id}');
+SELECT 'blocked ' || blocked FROM app.visible_task WHERE id = '${blocked.id}';`,
       ),
+      (
+        await ok<{ data: object[] }>(
+          call(
+            "owner",
+            "GET",
+            `/workspaces/${ws.own}/changes?after=${nextCursor}`,
+          ),
+        )
+      ).data,
     ];
+    const isBlocked = async () =>
+      (
+        await ok<{ blocked: boolean }>(
+          call("member", "GET", `/tasks/${blocked.id}?fields=blocked`),
+        )
+      ).blocked;
     const first = await look();
     expect(first[0]).toContain(
       '"hiddenDependencies":{"blockedBy":1,"blocks":0}',
     );
-    expect(first[1]).toBe("links 1");
+    expect(first[0]).toContain('"blocked":true');
+    expect(first[1]).toBe("links 1\nblocked true");
+    expect(first[2]).toEqual([]);
     await ok(
       call(
         "member",
@@ -546,11 +619,14 @@ describe("what a project of the team names in it", () => {
       ),
     );
     expect(await look()).toEqual(first);
+    // Whoever sees the other one knows better.
+    expect(await isBlocked()).toBe(false);
     const version = Number(
       sql(`SELECT version FROM app.task WHERE id = '${task.id}'`),
     );
     await ok(call("member", "POST", `/tasks/${task.id}/restore`, { version }));
     expect(await look()).toEqual(first);
+    expect(await isBlocked()).toBe(true);
   });
 });
 

@@ -43,6 +43,7 @@ import {
   type Doc,
   type Name,
 } from "./persoenlicher-bereich-daten";
+import { waitFor } from "./stack";
 
 // Projects in a personal area: how they arise, who may do what in them, what happens when somebody
 // loses the right to have one or leaves, tokens, tasks that lie in the team as well and the
@@ -678,6 +679,81 @@ describe("a task in the team as well", () => {
     // The loss is one of the task, so everybody notices.
     expect(assigneeOf(task.id)).toBe("");
     expect(versionOf(task.id)).toBe(version + 1);
+  });
+
+  it("is nobody's when the way of the team ends, whatever the private project allows", async () => {
+    await invite("colleague", "project_editor");
+    const both = await newTask("Nur noch privat", {}, team.project);
+    await ok(
+      call("member", "PUT", `/tasks/${both.id}/projects/${project}`, {
+        version: both.version,
+      }),
+    );
+    await ok(
+      call("member", "PATCH", `/tasks/${both.id}`, {
+        version: versionOf(both.id),
+        assignee: ids.colleague,
+      }),
+    );
+    const own = await newTask("Bleibt", { assignee: ids.colleague });
+    await ok(call("colleague", "POST", `/tasks/${both.id}/claim`, {}), 201);
+    await ok(call("colleague", "POST", `/tasks/${own.id}/claim`, {}), 201);
+    const { nextCursor } = await ok<{ nextCursor: string }>(
+      call("owner", "GET", `/workspaces/${ws.own}/changes`),
+    );
+    expect(
+      await removeProjectMember(actor("owner"), team.project, ids.colleague),
+    ).toEqual({ status: "removed" });
+    expect(
+      await ok(
+        call(
+          "owner",
+          "GET",
+          `/tasks/${both.id}?fields=assignee,claim,hiddenProjects`,
+        ),
+      ),
+    ).toMatchObject({ assignee: null, claim: null, hiddenProjects: 0 });
+    const claims = (id: string) =>
+      sql(`SELECT count(*) FROM app.task_claim WHERE task_id = '${id}'`);
+    // The worker removes it, with an entry of its own after that of the assignee.
+    await waitFor(
+      async () => claims(both.id),
+      (count) => count === "0",
+      30_000,
+      200,
+    );
+    expect(claims(both.id)).toBe("0");
+    const { data } = await ok<{ data: { type: string; id: string }[] }>(
+      call("owner", "GET", `/workspaces/${ws.own}/changes?after=${nextCursor}`),
+    );
+    expect(
+      data.filter(({ type, id }) => type === "task" && id === both.id),
+    ).toHaveLength(2);
+    // What lies in the private project alone is as before.
+    expect(assigneeOf(own.id)).toBe(ids.colleague);
+    expect(claims(own.id)).toBe("1");
+    expect(await status(call("colleague", "GET", `/tasks/${both.id}`))).toBe(
+      200,
+    );
+
+    // The other way round the project of the team keeps it.
+    expect(
+      await addProjectMember(actor("owner"), team.project, {
+        userId: ids.colleague,
+        roleId: roleId("project_editor"),
+      }),
+    ).toEqual({ status: "added" });
+    await ok(
+      call("member", "PATCH", `/tasks/${both.id}`, {
+        version: versionOf(both.id),
+        assignee: ids.colleague,
+      }),
+    );
+    expect(
+      await removeProjectMember(actor("member"), project, ids.colleague),
+    ).toEqual({ status: "removed" });
+    expect(assigneeOf(both.id)).toBe(ids.colleague);
+    expect(assigneeOf(own.id)).toBe("");
   });
 
   it("restored elsewhere stays in the private project without a word", async () => {

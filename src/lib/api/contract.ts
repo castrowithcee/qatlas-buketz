@@ -29,6 +29,13 @@ export const errorSchema = z.object({
         description:
           "What the change would remove, only with code content_would_be_lost.",
       }),
+    tasks: z
+      .array(z.object({ id: z.string(), isInTrash: z.boolean() }))
+      .optional()
+      .meta({
+        description:
+          "The first of the tasks that keep files where they are, only with code file_attached.",
+      }),
     current: z
       .object({ description: z.string(), descriptionRevision: z.int() })
       .optional()

@@ -13,6 +13,7 @@ import {
   taskSchema,
   versionSchema,
 } from "./aufgaben";
+import { fileFolderSchema } from "./dateiablage";
 import { fileSchema } from "./dateien";
 import { fieldSchema, optionSchema, projectFieldSchema } from "./felder";
 import { catalogContracts } from "./kataloge";
@@ -265,6 +266,7 @@ const exportedFileSchema = fileSchema
     id: true,
     projectId: true,
     teamspaceId: true,
+    folderId: true,
     name: true,
     contentType: true,
     size: true,
@@ -362,9 +364,17 @@ export const workspaceExportSchema = z.object({
     description:
       "Every page of the projects and teamspaces, by id. Without those in the trash.",
   }),
+  fileFolders: z
+    .array(
+      fileFolderSchema.omit({ personalId: true, version: true, path: true }),
+    )
+    .meta({
+      description:
+        "The folders for the files of the projects and teamspaces, by id.",
+    }),
   files: z.array(exportedFileSchema).meta({
     description:
-      "Every file of the projects and teamspaces, by id, without its content. The attachments of the tasks and the blocks of the pages tell where it is used.",
+      "Every file of the projects and teamspaces, by id, without its content. Without those in the trash. The attachments of the tasks and the blocks of the pages tell where it is used.",
   }),
 });
 
@@ -379,7 +389,7 @@ export const workspaceExportEndpoints: Endpoint[] = [
     method: "GET",
     path: EXPORT,
     summary: "Download a workspace as JSON",
-    description: `For every member of the workspace, with a session or a token. Contains what the account may read, a token only the places it reaches: rights to administer the workspace open no project. The document has the format ${WORKSPACE_EXPORT_FORMAT} in version ${WORKSPACE_EXPORT_FORMAT_VERSION}. It holds catalogs, custom fields, projects, teamspaces, tasks with their comments, pages with their blocks, and files without their contents, which only the archive has. The history and the earlier versions of a task, a page or a file are only there for who may see them in its place, for a task in one of its projects. Otherwise they are null and the last change is a date without person and time. Of tasks, projects, fields and linked objects that the account does not see, a task or a page tells the number at most. A text stays as it was written, also where somebody typed an id or an address into it. Personal areas and their projects are not part of it, not even the own ones, and notIncluded does not count them. A link to a page or task there counts as hidden, like a task there that blocks another one or is its parent. Bases and what is in the trash are not part of it, notIncluded tells how many bases, hidden projects and hidden teamspaces are missing. Persons appear with id and name only, agents with the name of their token. All of it is one state of the database, changes during the download do not appear. The download is only complete when it ends as valid JSON: ${ENDING} and after an hour. ${PLACES}`,
+    description: `For every member of the workspace, with a session or a token. Contains what the account may read, a token only the places it reaches: rights to administer the workspace open no project. The document has the format ${WORKSPACE_EXPORT_FORMAT} in version ${WORKSPACE_EXPORT_FORMAT_VERSION}. It holds catalogs, custom fields, projects, teamspaces, tasks with their comments, pages with their blocks, the folders for files, and files without their contents, which only the archive has. The history and the earlier versions of a task, a page or a file are only there for who may see them in its place, for a task in one of its projects. Otherwise they are null and the last change is a date without person and time. Of tasks, projects, fields and linked objects that the account does not see, a task or a page tells the number at most. A text stays as it was written, also where somebody typed an id or an address into it. Personal areas and their projects are not part of it, not even the own ones, and notIncluded does not count them. A link to a page or task there counts as hidden, like a task there that blocks another one or is its parent. Bases and what is in the trash are not part of it, notIncluded tells how many bases, hidden projects and hidden teamspaces are missing. Persons appear with id and name only, agents with the name of their token. All of it is one state of the database, changes during the download do not appear. The download is only complete when it ends as valid JSON: ${ENDING} and after an hour. ${PLACES}`,
     params: workspaceParamsSchema,
     limit: "exports",
     streamed: true,

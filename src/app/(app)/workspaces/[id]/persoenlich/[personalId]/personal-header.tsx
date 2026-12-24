@@ -7,6 +7,7 @@ import { buttonClass } from "@/app/_ui/button";
 import { Icon } from "@/app/_ui/icons";
 import { Menu } from "@/app/_ui/menu";
 import { PageHeader } from "@/app/_ui/page-header";
+import { PlaceActionSlot } from "@/app/_ui/place-action";
 import { UploadList } from "@/app/_ui/uploads/upload-list";
 import {
   placeFilesUrl,
@@ -40,7 +41,7 @@ export function PersonalHeader({
   canAddProjects: boolean;
 }) {
   const router = useRouter();
-  const [area] = useSelectedLayoutSegments();
+  const [area, below] = useSelectedLayoutSegments();
   const input = useRef<HTMLInputElement>(null);
   const place = { kind: "personal" as const, id: personal.id };
   const home = personalPath(workspaceId, personal.id);
@@ -49,6 +50,7 @@ export function PersonalHeader({
   const uploads = useUploads(scope);
   const isOverview = area === undefined;
   const [addsProject, setAddsProject] = useState(false);
+  const isFiles = area === "dateien";
 
   function settled(upload?: Upload) {
     if (upload) removeUpload(scope, upload.key);
@@ -59,56 +61,62 @@ export function PersonalHeader({
     <div className="flex flex-col gap-2">
       <PageHeader
         title={personal.name}
-        titleHref={isOverview ? undefined : home}
-        hasOwnTitle={area === "seiten"}
+        titleHref={
+          isOverview || (isFiles && below === undefined) ? undefined : home
+        }
+        hasOwnTitle={area === "seiten" || (isFiles && below !== undefined)}
         back={
           area === "einstellungen"
             ? { href: home, label: `Zurück zu ${personal.name}` }
             : undefined
         }
         action={
-          isOverview && (
-            <div className="flex flex-wrap items-center justify-end gap-2">
-              <Link
-                href={placeSettingsPath(workspaceId, place, "/personen")}
-                title={personal.canManage ? "Einladen" : "Wer Zugriff hat"}
-                className={buttonClass("quiet", "compact")}
-              >
-                <Icon name="users" />
-                <span className="max-md:sr-only">
-                  {personal.canManage ? "Einladen" : "Wer Zugriff hat"}
-                </span>
-              </Link>
-              {personal.canEdit && (
-                <Menu
-                  label="Anlegen"
-                  look="primary"
-                  items={[
-                    { id: "page", label: "Seite", icon: "page" },
-                    { id: "file", label: "Datei", icon: "upload" },
-                    ...(canAddProjects
-                      ? [
-                          {
-                            id: "project",
-                            label: "Projekt",
-                            icon: "projects" as const,
-                          },
-                        ]
-                      : []),
-                  ]}
-                  onSelect={(id) => {
-                    if (id === "page") {
-                      router.push(newPagePath(workspaceId, place));
-                    } else if (id === "project") {
-                      setAddsProject(true);
-                    } else input.current!.click();
-                  }}
+          isFiles ? (
+            <PlaceActionSlot />
+          ) : (
+            isOverview && (
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                <Link
+                  href={placeSettingsPath(workspaceId, place, "/personen")}
+                  title={personal.canManage ? "Einladen" : "Wer Zugriff hat"}
+                  className={buttonClass("quiet", "compact")}
                 >
-                  <Icon name="plus" />
-                  <span className="max-md:sr-only">Anlegen</span>
-                </Menu>
-              )}
-            </div>
+                  <Icon name="users" />
+                  <span className="max-md:sr-only">
+                    {personal.canManage ? "Einladen" : "Wer Zugriff hat"}
+                  </span>
+                </Link>
+                {personal.canEdit && (
+                  <Menu
+                    label="Anlegen"
+                    look="primary"
+                    items={[
+                      { id: "page", label: "Seite", icon: "page" },
+                      { id: "file", label: "Datei", icon: "upload" },
+                      ...(canAddProjects
+                        ? [
+                            {
+                              id: "project",
+                              label: "Projekt",
+                              icon: "projects" as const,
+                            },
+                          ]
+                        : []),
+                    ]}
+                    onSelect={(id) => {
+                      if (id === "page") {
+                        router.push(newPagePath(workspaceId, place));
+                      } else if (id === "project") {
+                        setAddsProject(true);
+                      } else input.current!.click();
+                    }}
+                  >
+                    <Icon name="plus" />
+                    <span className="max-md:sr-only">Anlegen</span>
+                  </Menu>
+                )}
+              </div>
+            )
           )
         }
       />
@@ -133,7 +141,7 @@ export function PersonalHeader({
           event.target.value = "";
         }}
       />
-      <UploadList scope={scope} url={url} uploads={uploads} settled={settled} />
+      <UploadList scope={scope} uploads={uploads} settled={settled} />
     </div>
   );
 }

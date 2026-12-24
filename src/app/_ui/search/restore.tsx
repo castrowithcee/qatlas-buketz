@@ -8,7 +8,7 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
-import { pagePath, taskPath } from "@/lib/auth/routes";
+import { filePath, pagePath, taskPath } from "@/lib/auth/routes";
 import type { RestoreTarget } from "@/lib/search";
 import type { SearchKind } from "@/lib/search/kinds";
 import { Button } from "../button";
@@ -47,6 +47,8 @@ export type RestorePreview = {
   losingReaders?: Parameters<typeof LosingReaders>[0]["readers"];
   /** Only of pages that go to another place. */
   files?: ShownFiles;
+  /** Whether somebody who saw it before does not see the target. Only of files. */
+  losesAccess?: boolean;
   /** Why it has to be confirmed again. */
   message?: string;
 };
@@ -75,6 +77,8 @@ const NO_ANSWER: RestoreRefusal = {
     "Der Server hat nicht geantwortet. Prüfe die Verbindung und deine Anmeldung und versuche es erneut.",
 };
 
+const LINK =
+  "min-h-target text-accent inline-flex items-center font-[550] underline";
 const GROUPS = {
   project: "Projekte",
   teamspace: "Teamspaces",
@@ -190,7 +194,7 @@ function RestoreSheet({
   const shown = answer?.status === "preview" ? answer : undefined;
   const files = shown?.files;
   const canCopy = !!files && files.copyable > 0 && !files.isTooMuchToCopy;
-  const [one, many] = TRASH_KINDS[hit.kind]!.below;
+  const words = TRASH_KINDS[hit.kind]!.below;
   const { places, hiddenPlaces, deletedWith } = hit.deletion!;
   const leaves =
     hit.kind === "task" &&
@@ -238,13 +242,19 @@ function RestoreSheet({
           >
             <p className="wrap-anywhere">
               Kommt nach „{target.name}“
-              {shown.below === 0
+              {shown.below === 0 || !words
                 ? "."
-                : `, mit ${shown.below} ${shown.below === 1 ? one : many}.`}
+                : `, mit ${shown.below} ${words[shown.below === 1 ? 0 : 1]}.`}
             </p>
             <NewReaders readers={shown.newReaders} />
             {shown.losingReaders && (
               <LosingReaders readers={shown.losingReaders} />
+            )}
+            {shown.losesAccess && (
+              <p>
+                Wer den bisherigen Ort sieht, aber den neuen nicht, sieht sie
+                nicht mehr. Das gilt auch dort, wo sie verwendet wird.
+              </p>
             )}
             {files && (
               <MovingFiles
@@ -270,6 +280,10 @@ function RestoreSheet({
   );
 }
 
+/** The version of a file says nothing of its deletion, the time does, if the account may see it. */
+const deletionKey = ({ id, deletion }: ShownHit) =>
+  `${id}:${deletion?.version ?? ""}:${deletion?.deletedAt ?? ""}`;
+
 type Done =
   | { hit: ShownHit; place: { id: string; name: string }; href: string }
   | { message: string };
@@ -283,7 +297,7 @@ export function useRestore(
   hits: ShownHit[],
   box: RefObject<HTMLElement | null>,
 ) {
-  // By version: what is deleted again is a hit again.
+  // By deletion: what is deleted again is a hit again.
   const [gone, setGone] = useState<string[]>([]);
   const [versions, setVersions] = useState<Record<string, number>>({});
   const [chosen, setChosen] = useState<{
@@ -297,9 +311,7 @@ export function useRestore(
   const message = useRef<HTMLDivElement>(null);
 
   const items = hits
-    .filter(
-      ({ id, deletion }) => !gone.includes(`${id}:${deletion?.version ?? ""}`),
-    )
+    .filter((hit) => !gone.includes(deletionKey(hit)))
     .map((hit) =>
       hit.deletion && versions[hit.id]! > hit.deletion.version
         ? {
@@ -320,7 +332,7 @@ export function useRestore(
 
   function drop(hit: ShownHit) {
     const at = items.findIndex(({ id }) => id === hit.id);
-    setGone((before) => [...before, `${hit.id}:${hit.deletion!.version}`]);
+    setGone((before) => [...before, deletionKey(hit)]);
     setNext({ id: items[at + 1]?.id });
     setChosen(undefined);
   }
@@ -347,13 +359,10 @@ export function useRestore(
       const place = target ?? hit.place;
       const { id: workspaceId } = hit.workspace;
       let href = taskPath(workspaceId, place.id, hit.id);
-      if (hit.kind === "page" && place.kind !== "base") {
-        href = pagePath(
-          workspaceId,
-          { kind: place.kind, id: place.id },
-          hit.id,
-        );
-        reloadPlace(place.id);
+      if (hit.kind !== "task" && place.kind !== "base") {
+        const path = hit.kind === "file" ? filePath : pagePath;
+        href = path(workspaceId, { kind: place.kind, id: place.id }, hit.id);
+        if (hit.kind === "page") reloadPlace(place.id);
       }
       drop(hit);
       setDone({ hit, place, href });
@@ -413,11 +422,7 @@ export function useRestore(
               „{done.hit.title}“ in „{done.place.name}“ wiederhergestellt.{" "}
               {done.hit.deletion!.deletedWith &&
                 "Was darüber lag, ist noch im Papierkorb. "}
-              <Link
-                href={done.href}
-                prefetch={false}
-                className="min-h-target text-accent inline-flex items-center font-[550] underline"
-              >
+              <Link href={done.href} prefetch={false} className={LINK}>
                 Öffnen
               </Link>
             </p>

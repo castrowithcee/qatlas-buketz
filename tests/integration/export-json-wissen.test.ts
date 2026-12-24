@@ -51,6 +51,7 @@ const file = {} as Record<
   "plan" | "space" | "archived" | "hidden" | "blocked",
   string
 >;
+const folder = {} as Record<"outer" | "inner" | "hidden", string>;
 /** More than all buffers between the storage and a reader that pauses, twice. */
 const LARGE_BYTES = 30 * 1024 * 1024;
 const large: { id: string; sha256: string }[] = [];
@@ -233,6 +234,35 @@ COMMIT;`);
   await filesScanned(ws.own);
   await addVersion(file.plan, "editor", "zwei Zeilen\n");
   await filesScanned(ws.own);
+  const addFolder = async (place: string, who: Name, body: object) =>
+    (
+      await send(
+        "POST",
+        `/api/v1/${place}/file-folders`,
+        who,
+        JSON.stringify(body),
+        { "Content-Type": "application/json" },
+      )
+    ).id;
+  folder.outer = await addFolder(open, "editor", { name: "Verträge" });
+  folder.inner = await addFolder(open, "editor", {
+    name: "2027",
+    parentId: folder.outer,
+  });
+  folder.hidden = await addFolder(inProject(project.hidden), "owner", {
+    name: "Verborgener Ordner",
+  });
+  admin(`UPDATE app.file SET folder_id = '${folder.inner}' WHERE id = '${file.plan}';
+UPDATE app.file SET folder_id = '${folder.hidden}' WHERE id = '${file.hidden}';`);
+  const trashed = await addFile(open, "editor", "Gelöscht.txt", "weg");
+  await filesScanned(ws.own);
+  await send(
+    "POST",
+    "/api/v1/files/delete",
+    "editor",
+    JSON.stringify({ files: [trashed] }),
+    { "Content-Type": "application/json" },
+  );
 
   page.hidden = await addPage(
     inProject(project.hidden),
@@ -369,7 +399,13 @@ function readArchive(entries: Map<string, Buffer>) {
   return { document, missing, contents };
 }
 /** What an account with a role in the open places does not see, whoever sees it. */
-const hiddenIds = () => [project.hidden, page.hidden, file.hidden, base];
+const hiddenIds = () => [
+  project.hidden,
+  page.hidden,
+  file.hidden,
+  folder.hidden,
+  base,
+];
 /** The blocks of the API without the ids of what the account does not see. */
 function masked(content: object, who: Name) {
   let text = JSON.stringify(content);
@@ -421,7 +457,7 @@ describe("the pages and files", () => {
     );
     // Whoever uploaded the blocked one is the only one who knows of it.
     expect(document.files.map(({ id }) => id).join(",")).toBe(
-      all("file", "only_for IS NULL"),
+      all("file", "only_for IS NULL AND deleted_at IS NULL"),
     );
     expect(document.files).toHaveLength(4);
     const versions = (list: { versions: unknown[] | null }[]) =>
@@ -436,7 +472,8 @@ describe("the pages and files", () => {
     expect(versions(document.files)).toBe(
       Number(
         sql(
-          `SELECT count(*) FROM app.file_version WHERE workspace_id = '${ws.own}' AND scan_state <> 'blocked'`,
+          `SELECT count(*) FROM app.file_version v JOIN app.file f ON f.id = v.file_id
+            WHERE v.workspace_id = '${ws.own}' AND v.scan_state <> 'blocked' AND f.deleted_at IS NULL`,
         ),
       ),
     );
@@ -584,6 +621,7 @@ describe("the pages and files", () => {
     expect(fileOf(file.plan)).toMatchObject({
       projectId: project.open,
       teamspaceId: null,
+      folderId: folder.inner,
       name: "Plan \u{1f4c4}.txt",
       contentType: "application/octet-stream",
       size: 12,
@@ -597,9 +635,18 @@ describe("the pages and files", () => {
         { number: 2, createdBy: person("editor"), createdAt: time },
       ],
     });
+    const inOpen = { projectId: project.open, teamspaceId: null };
+    expect(document.fileFolders).toHaveLength(3);
+    expect(document.fileFolders).toEqual(
+      expect.arrayContaining([
+        { ...inOpen, id: folder.outer, parentId: null, name: "Verträge" },
+        { ...inOpen, id: folder.inner, parentId: folder.outer, name: "2027" },
+      ]),
+    );
     expect(fileOf(file.space)).toMatchObject({
       projectId: null,
       teamspaceId: teamspace,
+      folderId: null,
     });
     expect(fileOf(file.archived)).toMatchObject({
       projectId: project.archived,
@@ -632,6 +679,9 @@ describe("the pages and files", () => {
         ...[page.root, page.child, page.second, page.space, legacy],
         broken,
       ].sort(),
+    );
+    expect(reader.document.fileFolders.map(({ id }) => id)).toEqual(
+      [folder.outer, folder.inner].sort(),
     );
     expect(reader.document.files.map(({ id }) => id)).toEqual(
       [file.plan, file.space].sort(),

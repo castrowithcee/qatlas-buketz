@@ -37,9 +37,9 @@ export const recordTask = (
 
 /**
  * Records that the tasks at the other end of their dependencies, their parents and their subtasks
- * changed, because these ones appeared or disappeared for somebody. What a task in projects of
- * personal areas alone names hears of it only there, unless wereKnown: it just left a project of the
- * team. onlyIn: the tasks came into this project or left it, and nobody else notices. Call it last.
+ * changed, because these ones appeared or disappeared for somebody. Those of a task in projects of
+ * personal areas alone hear of it only there, unless wereKnown: it just left a project of the team.
+ * onlyIn: the tasks came into this project or left it, and nobody else notices. Call it last.
  */
 export async function recordNeighbours(
   client: Client,
@@ -48,11 +48,10 @@ export async function recordNeighbours(
 ): Promise<void> {
   if (taskIds.length === 0) return;
   await runAtEnd(client, async () => {
-    await client.query("SELECT app.record_neighbour_changes($1, $2, $3)", [
-      taskIds,
-      wereKnown,
-      onlyIn ?? null,
-    ]);
+    await client.query(
+      "SELECT app.record_neighbour_changes($1::uuid[], $2, $3)",
+      [taskIds, wereKnown, onlyIn ?? null],
+    );
   });
 }
 
@@ -66,7 +65,7 @@ export async function recordNamedTasks(
   taskIds: string[],
 ): Promise<void> {
   await runAtEnd(client, async () => {
-    await client.query("SELECT app.record_named_tasks($1, $2)", [
+    await client.query("SELECT app.record_named_tasks($1, $2::uuid[])", [
       namedBy,
       taskIds,
     ]);
@@ -80,7 +79,9 @@ export async function recordPrivateChange(
 ): Promise<void> {
   if (taskIds.length === 0) return;
   await runAtEnd(client, async () => {
-    await client.query("SELECT app.record_private_task_changes($1)", [taskIds]);
+    await client.query("SELECT app.record_private_task_changes($1::uuid[])", [
+      taskIds,
+    ]);
   });
 }
 
@@ -92,7 +93,7 @@ export async function recordKeptTasks(
 ): Promise<void> {
   if (taskIds.length === 0) return;
   await runAtEnd(client, async () => {
-    await client.query("SELECT app.record_private_leave($1, $2)", [
+    await client.query("SELECT app.record_private_leave($1, $2::uuid[])", [
       projectId,
       taskIds,
     ]);
@@ -109,7 +110,7 @@ export async function recordTasks(
 ): Promise<void> {
   if (taskIds.length === 0) return;
   await runAtEnd(client, async () => {
-    await client.query("SELECT app.record_task_changes($1)", [taskIds]);
+    await client.query("SELECT app.record_task_changes($1::uuid[])", [taskIds]);
   });
 }
 

@@ -108,7 +108,10 @@ type PageNow = Pick<PageView, "title" | "type" | "typeName" | "version">;
 /** Where a page was before it moved, for "back". */
 export type PageOrigin = PageStanding & {
   place: PagePlace;
-  /** Those that went along and the copies made for it. The way back takes these and no others. */
+  /**
+   * Those that went along, each with ":" and the folder it lay in, and the copies made for it. The
+   * way back takes these and no others.
+   */
   files: string[];
 };
 
@@ -288,7 +291,11 @@ async function arrived(
   message: string,
   { before, files }: { before: PageStanding; files: PageFiles },
 ): Promise<PageAnswer> {
-  const from = { ...before, place, files: [...files.moving, ...files.copied] };
+  const { moving, folders, copied } = files;
+  const taken = moving.map((id) =>
+    folders[id] === undefined ? id : `${id}:${folders[id]}`,
+  );
+  const from = { ...before, place, files: [...taken, ...copied] };
   const openPageId = field(form, "openPageId");
   if (openPageId && (await getPageView(actor, target, openPageId))) {
     // No refresh: the address has no page any more, and the client leaves it first.
@@ -393,14 +400,19 @@ async function putBack(asked: Asked): Promise<PageAnswer> {
     );
   }
   const { version } = page;
-  const files = { only: field(form, "files").split(",") };
+  const only = field(form, "files")
+    .split(",")
+    .map((file) => {
+      const [id = "", folderId = null] = file.split(":");
+      return { id, folderId };
+    });
   const wanted = positionOf(form);
   let to = wanted;
   for (;;) {
     const elsewhere =
       target === place
         ? null
-        : await movePageToPlace(actor, page.id, target, version, to, files);
+        : await movePageToPlace(actor, page.id, target, version, to, { only });
     const result =
       elsewhere ?? (await movePage(actor, page.id, { version, ...to }));
     if (result.status === "moved") {

@@ -235,13 +235,14 @@ AS $$
    WHERE pg.place_id IN (SELECT app.places_with_permission('project.view'))
 $$;
 
+-- The area itself is kept out by the constraint on the kind.
 CREATE FUNCTION app.check_place_group() RETURNS trigger
   LANGUAGE plpgsql SECURITY DEFINER
   SET search_path = pg_catalog, pg_temp
 AS $$
 BEGIN
-  IF app.is_private_place(NEW.place_id) THEN
-    RAISE EXCEPTION 'a personal area takes no groups'
+  IF EXISTS (SELECT 1 FROM app.place pl WHERE pl.id = NEW.place_id AND pl.area_id IS NOT NULL) THEN
+    RAISE EXCEPTION 'a project in a personal area takes no groups'
       USING ERRCODE = 'check_violation', CONSTRAINT = 'place_group_kind_check';
   END IF;
   RETURN NEW;
@@ -304,6 +305,55 @@ BEGIN
 END;
 $$;
 
+-- As before, and what the account claimed ends as well. Only expired here: the worker removes it and
+-- records that, as for every claim. The caller selects tasks that are assigned to the account or claimed.
+CREATE OR REPLACE FUNCTION app.release_tasks(account uuid, tasks uuid[]) RETURNS void
+  LANGUAGE plpgsql VOLATILE
+  SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+  released uuid[];
+BEGIN
+  WITH gone AS (
+    UPDATE app.task t SET assignee_id = NULL
+     WHERE t.id = ANY (tasks) AND t.assignee_id = account
+    RETURNING t.id, t.workspace_id
+  ), entries AS (
+    INSERT INTO app.task_history (task_id, workspace_id, field, old_value)
+    SELECT id, workspace_id, 'assignee', to_jsonb(account) FROM gone
+  )
+  SELECT array_agg(id ORDER BY id) INTO released FROM gone;
+  IF released IS NOT NULL THEN
+    PERFORM set_config('buketz.released_tasks',
+      (COALESCE(NULLIF(current_setting('buketz.released_tasks', true), '')::uuid[], '{}') || released)::text,
+      true);
+  END IF;
+  UPDATE app.task_claim c SET expires_at = now()
+   WHERE c.task_id = ANY (tasks) AND c.created_by = account AND c.expires_at > now();
+END;
+$$;
+
+-- As before. But where a place of the team ends that the task lies in, a right in a project of a personal
+-- area does not keep it: an assignee without access would tell the team of that project.
+CREATE OR REPLACE FUNCTION app.release_place_tasks(account uuid, places uuid[]) RETURNS void
+  LANGUAGE sql VOLATILE
+  SET search_path = pg_catalog, pg_temp
+AS $$
+  SELECT app.release_tasks(account, ARRAY(
+    SELECT t.id FROM app.task t
+     WHERE t.id IN (SELECT a.id FROM app.task a WHERE a.assignee_id = account
+                    UNION SELECT c.task_id FROM app.task_claim c WHERE c.created_by = account)
+       AND EXISTS (SELECT 1 FROM app.task_project tp WHERE tp.task_id = t.id AND tp.project_id = ANY (places))
+       AND NOT EXISTS (
+         SELECT 1 FROM app.task_project tp
+          WHERE tp.task_id = t.id AND tp.project_id <> ALL (places)
+            AND app.account_has_place_permission(account, tp.project_id, 'project.edit')
+            AND (NOT app.is_private_place(tp.project_id) OR NOT EXISTS (
+              SELECT 1 FROM app.task_project ended
+               WHERE ended.task_id = t.id AND ended.project_id = ANY (places)
+                 AND NOT app.is_private_place(ended.project_id))))))
+$$;
+
 -- When the owner may no longer have a personal area, nobody edits in its projects any more: tasks that
 -- somebody could only edit there belong to nobody then. The lead leaves with the membership. BEFORE the
 -- change, like app.release_owned_tasks. role_after: null when the membership ends.
@@ -359,6 +409,7 @@ CREATE TRIGGER workspace_member_area_claims AFTER UPDATE OR DELETE ON app.worksp
   FOR EACH ROW WHEN (app.role_has_permission(OLD.role_id, 'personal.use'))
   EXECUTE FUNCTION app.end_claims_soon();
 
+-- Owners lose every place of the team, so there only a right in another one of those counts.
 CREATE OR REPLACE FUNCTION app.release_owned_tasks() RETURNS trigger
   LANGUAGE plpgsql SECURITY DEFINER
   SET search_path = pg_catalog, pg_temp
@@ -369,11 +420,14 @@ BEGIN
     PERFORM app.lock_assignee(OLD.user_id);
     PERFORM app.release_tasks(OLD.user_id, ARRAY(
       SELECT t.id FROM app.task t
-       WHERE t.workspace_id = OLD.workspace_id AND t.assignee_id = OLD.user_id
+       WHERE t.workspace_id = OLD.workspace_id
+         AND t.id IN (SELECT a.id FROM app.task a WHERE a.assignee_id = OLD.user_id
+                      UNION SELECT c.task_id FROM app.task_claim c WHERE c.created_by = OLD.user_id)
          AND NOT (TG_OP = 'UPDATE' AND EXISTS (
            SELECT 1 FROM app.task_project tp
              JOIN app.place_roles(OLD.user_id) r ON r.place_id = tp.project_id
             WHERE tp.task_id = t.id AND app.role_has_permission(r.role_id, 'project.edit')
+              AND (NOT app.is_private_place(tp.project_id) OR app.is_private_task(t.id))
               -- The role in an own project gives nothing without personal.use.
               AND (app.role_has_permission(NEW.role_id, 'personal.use') OR NOT EXISTS (
                 SELECT 1 FROM app.place pl JOIN app.personal pe ON pe.id = pl.area_id
@@ -679,7 +733,20 @@ AS $$
            WHERE h.parent_id = t AND NOT app.is_concealed_task(c.id)) o
 $$;
 
--- A concealed parent stays one in the trash: its deletion would show.
+-- A concealed task that blocks still does in the trash: its deletion would show.
+CREATE OR REPLACE FUNCTION app.is_task_blocked(t uuid) RETURNS boolean
+  LANGUAGE sql STABLE SECURITY DEFINER
+  SET search_path = pg_catalog, pg_temp
+AS $$
+  SELECT CASE WHEN EXISTS (
+    SELECT 1 FROM app.task_dependency d
+      JOIN app.task b ON b.id = d.blocker_id
+      JOIN app.task_status s ON s.id = b.status_id
+     WHERE d.task_id = t AND s.category = 'open' AND (b.deleted_at IS NULL OR app.is_concealed_task(b.id))
+  ) THEN app.has_task_permission(t, 'project.view') ELSE false END
+$$;
+
+-- The same for a parent.
 CREATE OR REPLACE FUNCTION app.has_task_parent(t uuid) RETURNS boolean
   LANGUAGE sql STABLE SECURITY DEFINER
   SET search_path = pg_catalog, pg_temp
@@ -809,7 +876,14 @@ CREATE OR REPLACE VIEW app.visible_task AS
                  FROM app.task_dependency d
                  JOIN app.task b ON b.id = d.blocker_id
                  JOIN app.task_status s ON s.id = b.status_id
-                WHERE s.category = 'open' AND b.deleted_at IS NULL) blocked ON blocked.task_id = t.id
+                WHERE s.category = 'open'
+                  AND (b.deleted_at IS NULL
+                    OR EXISTS (SELECT 1 FROM app.task_project tp WHERE tp.task_id = b.id)
+                       AND NOT EXISTS (SELECT 1 FROM app.task_project tp JOIN app.place pl ON pl.id = tp.project_id
+                                        WHERE tp.task_id = b.id
+                                          AND (pl.area_id IS NULL
+                                            OR pl.id IN (SELECT app.places_with_permission('project.view')))))
+              ) blocked ON blocked.task_id = t.id
     LEFT JOIN app.task_claim claim
            ON claim.task_id = t.id
           AND app.claim_holds(claim.task_id, claim.created_by, claim.created_by_token, claim.expires_at)
@@ -885,6 +959,14 @@ BEGIN
 END;
 $$;
 
+-- An entry about a task may be for one account alone now.
+ALTER TABLE app.change DROP CONSTRAINT change_check;
+ALTER TABLE app.change ADD CONSTRAINT change_check CHECK (
+  CASE WHEN kind IN ('access_lost', 'access_gained') THEN account_id IS NOT NULL
+       WHEN object_type = 'workspace_view' THEN account_id IS NOT NULL
+       ELSE account_id IS NULL
+            OR object_type IN ('saved_view', 'project_list_view', 'file', 'task_attachment', 'task') END);
+
 -- Tasks just left a project in a personal area, which tells its members that they are gone. Whoever still
 -- sees one elsewhere is told so alone: nobody else notices that anything happened.
 CREATE FUNCTION app.record_private_leave(project uuid, tasks uuid[]) RETURNS void
@@ -895,19 +977,20 @@ BEGIN
   IF NOT app.has_place_permission(project, 'project.view') THEN
     RAISE EXCEPTION 'no access to the project' USING ERRCODE = 'insufficient_privilege';
   END IF;
-  PERFORM app.append_change(o.workspace_id, o.place, 'task', o.id, 'upsert', o.version, o.account)
-     FROM (SELECT t.workspace_id, min(tp.project_id::text)::uuid AS place, t.id, t.version, a.id AS account
+  PERFORM app.append_change(o.workspace_id, o.project_id, 'task', o.id, 'upsert', o.version, o.account)
+     FROM (SELECT t.workspace_id, tp.project_id, t.id, t.version, a.id AS account
              FROM app.task t
              JOIN app.task_project tp ON tp.task_id = t.id
             CROSS JOIN app.accounts_with_permission(record_private_leave.project, 'project.view') a (id)
             WHERE t.id = ANY (tasks) AND t.deleted_at IS NULL
               AND app.account_has_place_permission(a.id, tp.project_id, 'project.view')
-            GROUP BY t.id, a.id ORDER BY t.id, a.id) o;
+            ORDER BY t.id, tp.project_id, a.id) o;
 END;
 $$;
 
--- As before. were_known: the tasks just left a project of the team, so what they name hears of it although
--- they may be private now. only_in: they came into this project or left it, and nobody else notices.
+-- As before, but what happens to a task in projects of personal areas alone its neighbours hear of only
+-- there. were_known: the tasks just left a project of the team, so all of them hear of it although the
+-- tasks may be private now. only_in: they came into this project or left it, and nobody else notices.
 DROP FUNCTION app.record_neighbour_changes(uuid[]);
 CREATE FUNCTION app.record_neighbour_changes(tasks uuid[], were_known boolean, only_in uuid) RETURNS void
   LANGUAGE plpgsql VOLATILE SECURITY DEFINER
@@ -936,16 +1019,19 @@ BEGIN
     SELECT n.id
       FROM (SELECT blocker_id FROM app.task_dependency WHERE task_id = ANY (tasks) AND task_id <> ALL (silent)
             UNION
-            SELECT task_id FROM app.task_dependency WHERE blocker_id = ANY (tasks)
+            SELECT task_id FROM app.task_dependency WHERE blocker_id = ANY (tasks) AND blocker_id <> ALL (silent)
             UNION
             SELECT parent_id FROM app.task_parent WHERE task_id = ANY (tasks) AND task_id <> ALL (silent)
             UNION
-            SELECT task_id FROM app.task_parent WHERE parent_id = ANY (tasks)) AS n (id)
+            SELECT task_id FROM app.task_parent WHERE parent_id = ANY (tasks) AND parent_id <> ALL (silent)
+           ) AS n (id)
      WHERE n.id <> ALL (tasks)));
   PERFORM app.record_named_tasks(s.id, ARRAY(
             SELECT n.id
               FROM (SELECT blocker_id FROM app.task_dependency WHERE task_id = s.id
-                    UNION SELECT parent_id FROM app.task_parent WHERE task_id = s.id) AS n (id)
+                    UNION SELECT task_id FROM app.task_dependency WHERE blocker_id = s.id
+                    UNION SELECT parent_id FROM app.task_parent WHERE task_id = s.id
+                    UNION SELECT task_id FROM app.task_parent WHERE parent_id = s.id) AS n (id)
              WHERE n.id <> ALL (tasks)))
      FROM unnest(silent) s (id);
 END;
@@ -1014,22 +1100,30 @@ AS $$
   ) ELSE 0 END
 $$;
 
-CREATE OR REPLACE FUNCTION app.count_hidden_file_usages(target uuid) RETURNS integer
+CREATE OR REPLACE FUNCTION app.count_hidden_usages(files uuid[]) RETURNS integer
   LANGUAGE sql STABLE SECURITY DEFINER
   SET search_path = pg_catalog, pg_temp
 AS $$
-  SELECT CASE WHEN app.sees_file(target) THEN (
+  WITH visible AS MATERIALIZED (
+    SELECT app.places_with_permission('project.view') AS id
+  ), seen AS MATERIALIZED (
+    SELECT f.id FROM app.file f
+     WHERE f.id = ANY (files) AND f.place_id IN (SELECT v.id FROM visible v)
+       AND (f.only_for IS NULL OR f.only_for = app.acting_account())
+       AND (f.deleted_at IS NULL OR app.may_restore_file(f))
+  )
+  SELECT (
     (SELECT count(DISTINCT u.page_id)
        FROM app.page_file_usage u JOIN app.page p ON p.id = u.page_id AND p.deleted_at IS NULL
-      WHERE u.file_id = target
-        AND p.place_id NOT IN (SELECT app.places_with_permission('project.view'))
+      WHERE u.file_id IN (SELECT s.id FROM seen s)
+        AND p.place_id NOT IN (SELECT v.id FROM visible v)
         AND NOT app.is_private_place(p.place_id))
-    + (SELECT count(*)
+    + (SELECT count(DISTINCT a.task_id)
          FROM app.task_attachment a JOIN app.task t ON t.id = a.task_id AND t.deleted_at IS NULL
-        WHERE a.file_id = target
-          AND a.project_id NOT IN (SELECT app.places_with_permission('project.view'))
+        WHERE a.file_id IN (SELECT s.id FROM seen s)
+          AND a.project_id NOT IN (SELECT v.id FROM visible v)
           AND NOT app.is_private_place(a.project_id))
-  )::integer ELSE 0 END
+  )::integer
 $$;
 
 CREATE OR REPLACE FUNCTION app.files_of_pages(pages uuid[], from_place uuid, read_now jsonb)
@@ -1148,7 +1242,7 @@ BEGIN
   IF EXISTS (SELECT 1 FROM app.workspace w WHERE w.id = OLD.workspace_id) THEN
     places := CASE TG_TABLE_NAME
       WHEN 'page' THEN ARRAY[to_jsonb(OLD) ->> 'place_id']::uuid[]
-      WHEN 'file' THEN ARRAY[COALESCE(to_jsonb(OLD) ->> 'personal_id', to_jsonb(OLD) ->> 'project_id')]::uuid[]
+      WHEN 'file' THEN ARRAY[to_jsonb(OLD) ->> 'place_id']::uuid[]
       WHEN 'project' THEN ARRAY[OLD.id]
       ELSE ARRAY(SELECT tp.project_id FROM app.task_project tp WHERE tp.task_id = OLD.id) END;
     INSERT INTO app.purged (id, workspace_id, private_ids)
@@ -1167,7 +1261,7 @@ DROP TRIGGER project_note_purged ON app.project;
 CREATE TRIGGER project_note_purged BEFORE DELETE ON app.project
   FOR EACH ROW EXECUTE FUNCTION app.note_purged();
 
--- As before, without the tasks and pages of projects in personal areas.
+-- As before, without the tasks, pages and files of projects in personal areas.
 CREATE OR REPLACE FUNCTION app.unconfirmed_trash_loss(
   ws uuid, own integer, most jsonb, shorter boolean, confirmed integer
 ) RETURNS integer
@@ -1181,7 +1275,11 @@ AS $$
                   UNION ALL
                   SELECT p.workspace_id, p.deleted_at FROM app.page p
                    WHERE p.deleted_at IS NOT NULL
-                     AND NOT app.is_private_place(p.place_id)) e
+                     AND NOT app.is_private_place(p.place_id)
+                  UNION ALL
+                  SELECT f.workspace_id, f.deleted_at FROM app.file f
+                   WHERE f.deleted_at IS NOT NULL
+                     AND NOT app.is_private_place(f.place_id)) e
             JOIN app.workspace_setting s ON s.workspace_id = e.workspace_id
            WHERE (ws IS NULL OR e.workspace_id = ws)
              AND app.trash_end(e.deleted_at, app.effective_trash_days(

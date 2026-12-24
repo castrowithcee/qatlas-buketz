@@ -25,7 +25,8 @@ export const TRASH_KINDS: Partial<
     SearchKind,
     {
       places: readonly ("project" | "teamspace" | "personal")[];
-      below: [one: string, many: string];
+      /** What comes along, for a kind that has something below it. */
+      below?: [one: string, many: string];
     }
   >
 > = {
@@ -34,6 +35,7 @@ export const TRASH_KINDS: Partial<
     places: ["project", "teamspace", "personal"],
     below: ["Unterseite", "Unterseiten"],
   },
+  file: { places: ["project", "teamspace", "personal"] },
 };
 
 /** Every kind belongs to one tab. */
