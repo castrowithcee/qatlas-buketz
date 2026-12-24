@@ -52,10 +52,9 @@ test("deletes a field after its preview and restores it with its values, by keyb
   ).toHaveCount(0);
 
   await page.goto("/papierkorb?art=bases");
-  const restore = page.getByRole("button", {
-    name: "Wiederherstellen: Preis",
-    exact: true,
-  });
+  const restore = page
+    .getByRole("list", { name: "Treffer" })
+    .getByRole("button", { name: "Wiederherstellen: Preis", exact: true });
   await hydrated(restore);
   await restore.press("Enter");
   await expect(main).toContainText("wiederhergestellt");

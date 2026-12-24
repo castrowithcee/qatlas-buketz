@@ -36,9 +36,9 @@ const KINDS: Record<
   teamspace: { name: "Teamspace", icon: "knowledge", isPlace: true },
   base: { name: "Base", icon: "database", isPlace: true },
   personal: { name: "Persönlicher Bereich", icon: "lock", isPlace: true },
-  base_table: { name: "Tabelle", icon: "database" },
-  base_field: { name: "Feld", icon: "database" },
-  base_entry: { name: "Eintrag", icon: "database" },
+  base_table: { name: "Tabelle", icon: "table" },
+  base_field: { name: "Feld", icon: "columns" },
+  base_entry: { name: "Eintrag", icon: "text" },
 };
 
 /** Null for what is in the trash and for what has no page of its own. */

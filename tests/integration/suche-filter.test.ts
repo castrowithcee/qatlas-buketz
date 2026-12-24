@@ -132,6 +132,9 @@ describe("the numbers", () => {
       base: exactly(0),
       personal: exactly(0),
       page: exactly(0),
+      base_table: exactly(0),
+      base_field: exactly(0),
+      base_entry: exactly(0),
     };
     expect((await find("Sache")).counts).toEqual(expected);
     const files = await find("Sache", "editor", { kind: ["file"] });
