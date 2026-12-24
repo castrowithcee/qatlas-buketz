@@ -1,7 +1,9 @@
 "use client";
 
 import { diffLines, diffWordsWithSpace } from "diff";
-import { TextArea } from "./form";
+import type { ReactNode } from "react";
+import { Button } from "./button";
+import { Notice, TextArea } from "./form";
 import { takeUnsent, type Unsent } from "./use-save";
 
 /** Says that something is gone, but not why. */
@@ -21,6 +23,28 @@ export function OwnTexts({ texts }: { texts: OwnText[] }) {
       onFocus={(event) => event.currentTarget.select()}
     />
   ));
+}
+
+/** Stands for inputs that can no longer be saved, with what was entered in them. */
+export function LostInputs({
+  texts,
+  onDiscard,
+  children,
+}: {
+  texts: OwnText[];
+  onDiscard: () => void;
+  /** Says why. */
+  children: ReactNode;
+}) {
+  return (
+    <div className="border-line rounded-box my-2 flex flex-col items-stretch gap-2 border p-3">
+      <Notice tone="error">{children}</Notice>
+      <OwnTexts texts={texts} />
+      <Button className="self-start" onClick={onDiscard}>
+        Eingabe verwerfen
+      </Button>
+    </div>
+  );
 }
 
 /**

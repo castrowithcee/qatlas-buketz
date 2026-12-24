@@ -13,9 +13,9 @@ import { dropUnsent } from "@/app/_ui/use-save";
 import { findMentions } from "@/lib/notifications/mentions";
 import { mentionableAction } from "@/app/_ui/editor/actions";
 import { addCommentAction, changeCommentAction } from "../comment-actions";
-import { commentItem, type CommentItem } from "./comment-data";
+import { commentItem, type CommentItem } from "@/app/_ui/comments/comment-data";
 import { CommentList } from "./comment-list";
-import { TaskDeleted } from "./task-stand";
+import { ItemDeleted } from "@/app/_ui/item-deleted";
 import { useOlder } from "@/app/_ui/use-older";
 import { renderHook } from "@testing-library/react";
 
@@ -95,21 +95,15 @@ describe("CommentList", () => {
       },
     };
     const imported = (rights: { comment: boolean; manage: boolean }) =>
-      commentItem(
-        { accountId: "a" },
-        rights,
-        {
-          id: "c2",
-          task: "t",
-          author,
-          body: "Text",
-          createdAt: "2020-01-01T00:00:00.000Z",
-          editedAt: null,
-          deletedAt: null,
-          version: 1,
-        },
-        {},
-      );
+      commentItem({ accountId: "a" }, rights, {
+        id: "c2",
+        author,
+        body: "Text",
+        createdAt: "2020-01-01T00:00:00.000Z",
+        editedAt: null,
+        deletedAt: null,
+        version: 1,
+      });
     const own = imported({ comment: true, manage: false });
     expect([own.editable, own.deletable]).toEqual([false, false]);
     const managed = imported({ comment: true, manage: true });
@@ -290,7 +284,7 @@ describe("CommentList with the editor", () => {
 
   it("takes no input while the task is deleted", async () => {
     const list = (deleted: boolean) => (
-      <TaskDeleted value={deleted}>
+      <ItemDeleted value={deleted}>
         <CommentList
           accountId="a"
           target={{ workspaceId: "w", projectId: "p", taskId: "t" }}
@@ -298,7 +292,7 @@ describe("CommentList with the editor", () => {
           canComment
           draft="d0"
         />
-      </TaskDeleted>
+      </ItemDeleted>
     );
     const { rerender } = render(list(false));
     const written = await editor("Neuer Kommentar");

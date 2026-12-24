@@ -41,7 +41,7 @@ function listOf(
 
 /**
  * Chooses a file of a place or of a whole workspace, one that is there already (onPick) or new ones
- * from the device (onFiles).
+ * from the device (onFiles, where that is offered).
  */
 export function FilePicker({
   place,
@@ -50,7 +50,7 @@ export function FilePicker({
 }: {
   place: UploadPlace | { workspaceId: string };
   onPick: (file: PickedFile) => void;
-  onFiles: (files: File[]) => void;
+  onFiles?: (files: File[]) => void;
 }) {
   const from = "workspaceId" in place ? place.workspaceId : place.id;
   const current = useRef(place);
@@ -112,26 +112,30 @@ export function FilePicker({
 
   return (
     <div className="flex flex-col gap-3">
-      <Button
-        icon="upload"
-        className="self-start"
-        onClick={() => input.current!.click()}
-      >
-        Neue Datei hochladen
-      </Button>
-      {/* Without accept, so that a phone offers camera, photo library and files. */}
-      <input
-        ref={input}
-        type="file"
-        multiple
-        hidden
-        aria-label="Dateien zum Hochladen"
-        onChange={(event) => {
-          onFiles([...(event.target.files ?? [])]);
-          // The same file can be chosen again.
-          event.target.value = "";
-        }}
-      />
+      {onFiles && (
+        <>
+          <Button
+            icon="upload"
+            className="self-start"
+            onClick={() => input.current!.click()}
+          >
+            Neue Datei hochladen
+          </Button>
+          {/* Without accept, so that a phone offers camera, photo library and files. */}
+          <input
+            ref={input}
+            type="file"
+            multiple
+            hidden
+            aria-label="Dateien zum Hochladen"
+            onChange={(event) => {
+              onFiles([...(event.target.files ?? [])]);
+              // The same file can be chosen again.
+              event.target.value = "";
+            }}
+          />
+        </>
+      )}
       <Field
         label="Vorhandene Datei nach Namen suchen"
         type="search"
