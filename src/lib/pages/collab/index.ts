@@ -31,6 +31,7 @@ import type {
 import type { PrepareInput, PrepareResult } from "./prepare";
 import type { MergeInput, MergeResult } from "./merge";
 import type { CompareInput } from "./compare";
+import type { RelinkInput, RelinkResult } from "./relink";
 import type { RestoreInput, RestoreResult } from "./restore";
 import { ProcessPool } from "./process-pool";
 
@@ -115,6 +116,10 @@ export const comparePages = (
 /** Before the lock: turns the way back to a version into a change of the revision its author has read. */
 export const prepareRestore = (input: RestoreInput): Promise<RestoreResult> =>
   conversions.run("prepareRestore", input);
+
+/** Before the lock: lets the blocks of a page show other files. */
+export const relinkFiles = (input: RelinkInput): Promise<RelinkResult> =>
+  conversions.run("relinkFiles", input);
 
 /** Takes the title out of a Markdown document that becomes a page. */
 export const splitDocument = (markdown: string): Promise<SplitResult> =>

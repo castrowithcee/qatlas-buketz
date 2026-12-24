@@ -18,6 +18,7 @@ async function addPage(
   page: Page,
   member: { project: { id: string; path: string }; workspace: { id: string } },
   title: string,
+  content = "Anfang.",
 ) {
   const type = psql(
     "postgres",
@@ -27,7 +28,7 @@ async function addPage(
     `/api/v1/projects/${member.project.id}/pages`,
     {
       headers: { Origin: baseUrl, "Idempotency-Key": randomUUID() },
-      data: { title, type, content: "Anfang." },
+      data: { title, type, content },
     },
   );
   expect(response.status(), await response.text()).toBe(201);
@@ -132,4 +133,64 @@ test("attaches files to a page and offers them again", async ({
   await expect(
     reader.getByLabel("Dateien zum Hochladen", { exact: true }),
   ).toHaveCount(0);
+});
+
+test("copies a file that another page still shows when a page moves", async ({
+  page,
+  member,
+}) => {
+  member.addProject("Ziel");
+  await member.signIn();
+  const response = await page.request.post(
+    `/api/v1/projects/${member.project.id}/files?name=punkt.png`,
+    {
+      headers: {
+        Origin: baseUrl,
+        "Idempotency-Key": randomUUID(),
+        "Content-Type": "application/octet-stream",
+      },
+      data: PNG,
+    },
+  );
+  expect(response.status(), await response.text()).toBe(201);
+  const { id: file } = (await response.json()) as { id: string };
+  await filesScanned(member.workspace.id);
+  const content = `::image[Punkt]{file="${file}"}`;
+  const stays = await addPage(page, member, "Bleibt", content);
+  await page.goto(await addPage(page, member, "Zieht um", content));
+  const image = field(page).locator("figure img");
+  const loaded = () =>
+    expect
+      .poll(() => image.evaluate((it: HTMLImageElement) => it.naturalWidth))
+      .toBe(1);
+  await loaded();
+
+  await page
+    .getByRole("list", { name: "Seiten" })
+    .getByRole("button", { name: "Aktionen für Zieht um" })
+    .click();
+  await page
+    .getByRole("menuitem", { name: "An anderen Ort verschieben" })
+    .click();
+  const sheet = page.getByRole("dialog", { name: "„Zieht um“ verschieben" });
+  await sheet.getByLabel("Neuer Ort").selectOption("Ziel (Projekt)");
+  await sheet.getByRole("button", { name: "Weiter" }).click();
+  await expect(sheet.getByText("punkt.png")).toBeVisible();
+  await sheet
+    .getByRole("checkbox", { name: "Für den neuen Ort kopieren" })
+    .check();
+  await sheet.getByRole("button", { name: "Jetzt verschieben" }).click();
+  await expect(sheet).toBeHidden();
+  await expect(image).not.toHaveAttribute("src", new RegExp(file));
+  await loaded();
+
+  const other = await openBeside(page, stays);
+  await expect(field(other).locator("figure img")).toHaveAttribute(
+    "src",
+    new RegExp(file),
+  );
+
+  await page.getByRole("button", { name: "Rückgängig" }).click();
+  await expect(page).toHaveURL(new RegExp(member.project.path));
+  await loaded();
 });
