@@ -20,7 +20,7 @@ export type WebhookFormState = {
   tone: "info" | "error";
   message: string;
   /** The input the message belongs to. */
-  field?: "url" | "events";
+  field?: InvalidWebhook["field"];
   /** What was entered and not accepted. */
   entered?: { url: string; events: WebhookEvent[] };
   /** The only time the secret leaves the server. */

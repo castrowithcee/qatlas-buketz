@@ -1,10 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { TITLE_MAX_LENGTH } from "@/lib/tasks/rules";
-import {
-  BASE_FAILURE_REASONS,
-  BASE_PAUSE_REASONS,
-  BASE_PLACEHOLDERS,
-} from "./base-rules";
+import { BASE_FAILURE_REASONS, BASE_PLACEHOLDERS } from "./base-rules";
 import {
   checkTitleTemplate,
   customFieldId,
@@ -77,8 +73,7 @@ describe("a rule of a base", () => {
     ).toBe("{Base} in Weine, Keller am 24.12.2026");
   });
 
-  it("knows nothing of webhooks and tasks that set it off", () => {
-    expect(BASE_PAUSE_REASONS).not.toContain("webhook_unavailable");
+  it("knows nothing of tasks that set it off", () => {
     expect(BASE_FAILURE_REASONS).not.toContain("task_unavailable");
     expect(BASE_FAILURE_REASONS).toContain("entry_unavailable");
   });
