@@ -19,7 +19,7 @@ import {
 } from "@/lib/symbols";
 
 const TARGET = z.object({
-  kind: z.enum(["workspace", "project", "teamspace", "base", "page"]),
+  kind: z.enum(["workspace", "project", "teamspace", "base", "page", "board"]),
   id: z.uuid(),
 });
 const SEEN = z.object({
@@ -55,6 +55,7 @@ export type SymbolAnswer =
 const MESSAGES = {
   not_found: "Das gibt es nicht mehr, oder du siehst es nicht.",
   forbidden: "Dafür fehlt dir die Berechtigung.",
+  archived: "Der Ort ist archiviert. Hol ihn zuerst zurück.",
   totp_required: "Richte zuerst die Zwei-Faktor-Anmeldung ein.",
   unknown_icon: "Dieses Symbol gibt es nicht mehr. Wähle ein anderes.",
   invalid_color: "Diese Farbe ist ungültig. Wähle eine andere.",

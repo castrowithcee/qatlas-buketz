@@ -28,6 +28,7 @@ export {
 export {
   DEFAULT_APP_STATE,
   readExcalidraw,
+  withFile,
   withFiles,
   writeExcalidraw,
   type BoardAppState,

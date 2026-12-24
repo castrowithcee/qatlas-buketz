@@ -24,7 +24,7 @@ export type LinkEntry = {
   kind: LinkKind;
   id: string;
   title: string;
-  /** Of a page. */
+  /** Of a page or board. */
   symbol: PageSymbol | null;
   /** Linked by hand, the only links that can be removed. */
   manual: boolean;
@@ -81,6 +81,7 @@ export function getLinkOverview(
       ...new Set(links.filter((l) => l.kind === of).map((l) => l.id)),
     ];
 
+    const contents = [...idsOf("page"), ...idsOf("board")];
     const pages = await client.query<{
       id: string;
       placeId: string;
@@ -89,9 +90,9 @@ export function getLinkOverview(
       `SELECT p.id, p.place_id AS "placeId", pl.kind AS "placeKind"
          FROM (SELECT id, place_id FROM page UNION ALL SELECT id, place_id FROM board) p
          JOIN place pl ON pl.id = p.place_id WHERE p.id = ANY ($1::uuid[])`,
-      [[...idsOf("page"), ...idsOf("board")]],
+      [contents],
     );
-    const symbolOf = await selectSymbolsOf(client, idsOf("page"));
+    const symbolOf = await selectSymbolsOf(client, contents);
     const tasks = await client.query<
       TaskStatus & { taskId: string; projectId: string | null }
     >(

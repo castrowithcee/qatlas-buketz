@@ -103,7 +103,11 @@ export function FileUsages({
                 {`${USAGE_NOUNS[usage.kind]}: `}
               </span>
               {usage.symbol && (
-                <InlineSign kind="page" id={usage.id} symbol={usage.symbol} />
+                <InlineSign
+                  kind={usage.kind === "board" ? "board" : "page"}
+                  id={usage.id}
+                  symbol={usage.symbol}
+                />
               )}
               {usage.href ? (
                 <Link

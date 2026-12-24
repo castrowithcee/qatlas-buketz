@@ -164,13 +164,13 @@ function read(text: string): Extract<FileResult, { ok: true }> {
     if (element.type === "image" && typeof fileId === "string") {
       if (Object.hasOwn(files, fileId)) {
         // The new file replaces whatever the element named.
-        element = named(element, undefined);
+        element = withFile(element, undefined);
         const known = images.get(fileId);
         if (known) known.elementIds.push(element.id);
         else images.set(fileId, readImage(fileId, files[fileId], element.id));
         if (images.size > MAX_FILE_IMAGES) throw new Problem("invalid_file");
       } else if (!fileOf(element) && isFileId(fileId)) {
-        element = named(element, fileId);
+        element = withFile(element, fileId);
       } else if (!fileOf(element)) {
         withoutFile.push(element.id);
       }
@@ -209,7 +209,11 @@ function readImage(
   };
 }
 
-function named(element: BoardElement, file: string | undefined): BoardElement {
+/** The image with this file of the storage, or without one. */
+export function withFile(
+  element: BoardElement,
+  file: string | undefined,
+): BoardElement {
   const data: Fields = { ...(element.customData as Fields | null | undefined) };
   if (file) data.file = file;
   else delete data.file;
@@ -239,6 +243,6 @@ export function withFiles(
   );
   return elements.map((element) => {
     const file = fileByElement.get(element.id);
-    return file ? named(element, file) : element;
+    return file ? withFile(element, file) : element;
   });
 }

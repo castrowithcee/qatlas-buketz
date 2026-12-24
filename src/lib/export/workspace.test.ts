@@ -244,6 +244,36 @@ vi.mock("@/lib/pages", () => ({
       ? { content: null, contentUnreadable: true }
       : blocksOf(`Version ${number}`),
 }));
+const boardOf = (n: number, place: object) => {
+  const { id, projectId, teamspaceId, title, links, hiddenLinks } = pageOf(
+    n,
+    place,
+  );
+  const { createdOn, updatedOn, createdAt, updatedAt } = pageOf(n, place);
+  return {
+    ...{ id, projectId, teamspaceId, name: title, links, hiddenLinks },
+    ...{ createdOn, updatedOn, createdAt, updatedAt },
+    ...{ createdBy: null, createdByAgent: null },
+    ...{ updatedBy: person, updatedByAgent: true },
+  };
+};
+vi.mock("@/lib/boards", () => ({
+  listBoardsForExport: async () =>
+    page(boardOf(45, { projectId: id(3) }), boardOf(46, { projectId: id(4) })),
+  readBoardForExport: async (_actor: unknown, boardId: string) =>
+    boardId === id(45)
+      ? {
+          content: JSON.stringify({
+            type: "excalidraw",
+            version: 2,
+            elements: [],
+            appState: {},
+            files: {},
+          }),
+          contentUnreadable: false,
+        }
+      : { content: null, contentUnreadable: true },
+}));
 const content = {
   name: "Plan.PDF",
   contentType: "application/pdf",
@@ -423,8 +453,8 @@ describe("the export of a workspace", () => {
     ]);
     expect(document.teamspaces[0]!.symbol).toBeNull();
     expect(document.pages.map(({ symbol }) => symbol)).toEqual([null, null]);
-    // Except for files, where it names the content.
-    expect(text.slice(0, text.indexOf('"files":[{'))).not.toContain(
+    // Except for boards, where it names the format, and for files, where it names the content.
+    expect(text.slice(0, text.indexOf('"boards":[{'))).not.toContain(
       '"version"',
     );
     expect(close).toHaveBeenCalledOnce();
@@ -481,6 +511,21 @@ describe("the export of a workspace", () => {
     expect(asked).toContainEqual([id(50)]);
   });
 
+  it("never shows a board that cannot be read as an empty one", async () => {
+    const { boards } = JSON.parse((await read()).text) as z.infer<
+      typeof workspaceExportSchema
+    >;
+    expect(boards).toMatchObject([
+      {
+        id: id(45),
+        content: { type: "excalidraw", elements: [] },
+        contentUnreadable: false,
+        symbol: null,
+      },
+      { id: id(46), content: null, contentUnreadable: true },
+    ]);
+  });
+
   it("asks for each place before its content", async () => {
     await read();
     const places = stillHolds.mock.calls.flatMap(([, , held]) =>
@@ -496,8 +541,9 @@ describe("the export of a workspace", () => {
       // Those of a page of tasks at once.
       [id(3), id(4)],
       [id(4)],
-      // Pages, then the folders and the files.
+      // Pages and boards, then the folders and the files.
       [id(3), id(5)],
+      [id(3), id(4)],
       [id(4)],
       [id(4), id(5)],
       [id(4)],

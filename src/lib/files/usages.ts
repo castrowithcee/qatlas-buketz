@@ -17,7 +17,7 @@ export type FileUsage = {
   kind: "board" | "page" | "task";
   id: string;
   title: string;
-  /** Of a page. Not part of the API. */
+  /** Of a page or board. Not part of the API. */
   symbol: PageSymbol | null;
   /** Where it lies; of a task the project of the attachment. */
   placeKind: ContentPlaceKind;
@@ -47,7 +47,7 @@ export function listFileUsages(
     // One extra row tells whether another page follows.
     const { rows } = await client.query<FileUsage>(
       `SELECT * FROM (
-         (SELECT 'board' AS kind, b.id, b.name AS title, NULL AS symbol,
+         (SELECT 'board' AS kind, b.id, b.name AS title, ${pageSymbolSql("b.id")} AS symbol,
                  pl.kind AS "placeKind", b.place_id AS "placeId",
                  COALESCE(pr.name, ts.name, app.personal_name(b.place_id)) AS "placeName"
             FROM (SELECT DISTINCT board_id FROM board_file_usage

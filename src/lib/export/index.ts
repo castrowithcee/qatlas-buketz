@@ -1,5 +1,5 @@
 /**
- * Downloads of what the actor may read: tasks as CSV, pages as Markdown, a workspace as JSON. Only
+ * Downloads of what the actor may read: tasks as CSV, pages as Markdown with the boards beside them, a workspace as JSON. Only
  * the operations of the other areas are used, so their access checks apply.
  */
 

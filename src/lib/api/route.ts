@@ -54,6 +54,12 @@ export type ApiRouteOptions<Prepared = undefined> = {
    * open meanwhile. It may read and refuse, and what it returns is given to the handler.
    */
   prepare?: (context: ApiContext) => Promise<Prepared>;
+  /**
+   * Takes back what prepare left outside the database, however the write has ended, and also when
+   * the answer of another request with the same key was taken. It must do nothing for what the write
+   * uses, and must not throw. Not for a route that a batch may name.
+   */
+  discard?: (context: ApiContext, prepared: Prepared) => Promise<void>;
   /** How many objects the write is about to change, 1 without it. It must leave the body unread. */
   changes?: (context: ApiContext) => Promise<number>;
 };
@@ -78,11 +84,15 @@ export type ApiRoute = ((
 };
 
 export function apiRoute<Prepared = undefined>(
-  { prepare, ...options }: ApiRouteOptions<Prepared>,
+  { prepare, discard, ...options }: ApiRouteOptions<Prepared>,
   handler: ApiHandler<Prepared>,
 ): ApiRoute {
-  const begin = async (context: ApiContext) => {
+  const begin = async (
+    context: ApiContext,
+    onPrepared?: (prepared: Prepared) => void,
+  ) => {
     const prepared = (await prepare?.(context)) as Prepared;
+    onPrepared?.(prepared);
     return () => handler(context, prepared);
   };
   const execute = async (
@@ -107,11 +117,19 @@ export function apiRoute<Prepared = undefined>(
     }
     const params = (await context?.params) ?? {};
     const called = { request, auth, params, charge };
-    const open = () => begin(called);
+    let undo: (() => Promise<void>) | undefined;
+    const open = () =>
+      begin(called, (prepared) => {
+        if (discard) undo = () => discard(called, prepared);
+      });
     if (!writes || options.idempotent !== undefined) return (await open())();
-    return runPrepared(request, auth.actor, open, async () =>
-      charge(options.changes ? await options.changes(called) : 1),
-    );
+    try {
+      return await runPrepared(request, auth.actor, open, async () =>
+        charge(options.changes ? await options.changes(called) : 1),
+      );
+    } finally {
+      await undo?.();
+    }
   };
   const answer = async (
     request: Request,

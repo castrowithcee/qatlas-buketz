@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { fileContentPath } from "@/lib/auth/routes";
 import {
@@ -18,8 +19,9 @@ import {
 } from "./persoenlicher-bereich-daten";
 import { baseUrl, filesScanned, waitFor } from "./stack";
 
-// The files that boards show: where a file is used, and what goes along when a board or a page
-// changes its place. Most of it happens before the worker has followed the content.
+// The files that boards show: where a file is used, what goes along when a board or a page changes its
+// place, copies for a duplicate and the images of an imported file. Most of it happens before the
+// worker has followed the content.
 
 type Usage = { kind: string; id: string; title: string; placeId: string };
 type Files = {
@@ -436,5 +438,193 @@ describe("the trash", () => {
       copied: 0,
     });
     expect(placeOf(own)).toBe(team.teamspace);
+  });
+});
+
+describe("duplicating a board", () => {
+  const duplicate = (it: Doc, body: object, who: Name = "member") =>
+    call(who, "POST", `/boards/${it.id}/duplicate`, body);
+  const boardsOf = (place: string) =>
+    sql(`SELECT count(*) FROM app.board WHERE place_id = '${place}'`);
+
+  it("copies what it shows to another place, once each", async () => {
+    const shared = await upload("vorlage.txt");
+    const linked = await upload("verlinkt.txt");
+    const shown = await board("Vorlage", {
+      images: [shared, shared],
+      linked: [linked],
+    });
+    const copy = await ok(duplicate(shown, inTeamspace), 201);
+    const [first, again] = await imagesOf(copy, "friend");
+    expect(first).toBe(again);
+    expect(first).not.toBe(shared);
+    expect([placeOf(first!), placeOf(shared)]).toEqual([
+      team.teamspace,
+      team.project,
+    ]);
+    expect(
+      await (await call("friend", "GET", `/files/${first}/content`)).text(),
+    ).toBe("vorlage.txt");
+    expect(await imagesOf(shown)).toEqual([shared, shared]);
+
+    // Within its own place it shows the same files.
+    const beside = await ok(duplicate(shown, { name: "Daneben" }), 201);
+    expect(await imagesOf(beside)).toEqual([shared, shared]);
+  });
+
+  it("copies nothing for who may not", async () => {
+    const shown = await board("Nicht für alle", {
+      images: [await upload("nicht.txt")],
+    });
+    const before = [boardsOf(team.teamspace), filesIn(team.teamspace)];
+    for (const [who, code] of [
+      // Reads only the teamspace, is in no place, is in another workspace, is in none.
+      ["friend", 404],
+      ["guest", 404],
+      ["outsider", 404],
+      ["instance", 404],
+      // Edits here and does not see the teamspace.
+      ["colleague", 404],
+    ] as const) {
+      expect(await status(duplicate(shown, inTeamspace, who)), who).toBe(code);
+    }
+    const inSpace = await board("Im Teamspace", {
+      images: [await upload("dort.txt", teamspace)],
+      place: teamspace,
+    });
+    const now = [boardsOf(team.teamspace), filesIn(team.teamspace)];
+    expect(await status(duplicate(inSpace, {}, "friend"))).toBe(403);
+    expect(now.map(Number)).toEqual(before.map((count) => Number(count) + 1));
+    expect([boardsOf(team.teamspace), filesIn(team.teamspace)]).toEqual(now);
+    expect(leftOver()).toBe("0");
+  });
+});
+
+const PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+  "base64",
+);
+const filesIn = (place: string) =>
+  sql(`SELECT count(*) FROM app.file WHERE place_id = '${place}'`);
+/** Contents that wait in the storage to become files. */
+const leftOver = () =>
+  sql(`SELECT count(*) FROM app.file_upload WHERE workspace_id = '${ws.own}'`);
+
+describe("a file with images", () => {
+  const embedded = (content: Buffer, type = "image/png") => ({
+    mimeType: type,
+    dataURL: `data:${type};base64,${content.toString("base64")}`,
+  });
+  const withImages = (files: Record<string, object>) => ({
+    type: "excalidraw",
+    version: 2,
+    elements: Object.keys(files).map((fileId) => ({
+      id: `of-${fileId}`,
+      type: "image",
+      fileId,
+    })),
+    files,
+  });
+  const put = (
+    it: Doc,
+    file: object,
+    { who = "member" as Name, revision = 0, key = randomUUID() } = {},
+  ) =>
+    call(who, "PUT", `/boards/${it.id}/content`, file, {
+      "If-Match": `"${revision}"`,
+      "Idempotency-Key": key,
+    });
+  const codeOf = async (response: Promise<Response>) => {
+    const answer = await response;
+    return `${answer.status} ${(await answer.json()).error.code}`;
+  };
+
+  it("puts them into the place of the board, one file for the same content", async () => {
+    const it = await board("Importiert");
+    const before = Number(filesIn(team.project));
+    const other = Buffer.concat([PNG, Buffer.from("anders")]);
+    const file = withImages({
+      a: embedded(PNG),
+      b: embedded(PNG),
+      c: embedded(other, "image/svg+xml"),
+    });
+    const key = randomUUID();
+    const answer = await ok(put(it, file, { key }));
+    expect(answer).toMatchObject({ revision: 1 });
+    // The same request again is answered and stores nothing.
+    expect(await ok(put(it, file, { key }))).toEqual(answer);
+    expect(Number(filesIn(team.project))).toBe(before + 2);
+    await filesScanned(ws.own);
+
+    const [a, b, c] = await imagesOf(it, "colleague");
+    expect(a).toBe(b);
+    expect(a).not.toBe(c);
+    expect([placeOf(a!), placeOf(c!)]).toEqual([team.project, team.project]);
+    const content = await call("colleague", "GET", `/files/${c}/content`);
+    expect(content.headers.get("content-type")).toBe("image/png");
+    expect(Buffer.from(await content.arrayBuffer())).toEqual(other);
+    expect(leftOver()).toBe("0");
+
+    // As it is read, the file names them and brings nothing along.
+    const read = await ok<object>(
+      call("member", "GET", `/boards/${it.id}/content`),
+    );
+    expect(read).toMatchObject({ files: {} });
+    await ok(put(it, read, { revision: 1 }));
+    expect(Number(filesIn(team.project))).toBe(before + 2);
+  });
+
+  it("leaves nothing behind when it is refused", async () => {
+    const it = await board("Abgelehnt");
+    const before = filesIn(team.project);
+    const good = withImages({ a: embedded(PNG) });
+    const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>');
+    for (const [file, code] of [
+      [
+        withImages({ a: embedded(PNG), b: embedded(svg, "image/svg+xml") }),
+        "422 unsupported_image",
+      ],
+      // The claimed type counts for nothing.
+      [withImages({ a: embedded(svg) }), "422 unsupported_image"],
+      [
+        withImages({ a: { dataURL: "https://example.test/a.png" } }),
+        "422 invalid_content",
+      ],
+      [
+        {
+          ...good,
+          elements: [
+            ...good.elements,
+            { id: "x", type: "image", fileId: randomUUID() },
+          ],
+        },
+        "422 unknown_file",
+      ],
+    ] as const) {
+      expect(await codeOf(put(it, file))).toBe(code);
+    }
+    expect(await codeOf(put(it, good, { revision: 3 }))).toBe(
+      "400 invalid_request",
+    );
+    // Others of the workspace, one of another and one of none.
+    for (const [who, code] of [
+      ["admin", "404 not_found"],
+      ["friend", "404 not_found"],
+      ["guest", "404 not_found"],
+      ["outsider", "404 not_found"],
+      ["instance", "404 not_found"],
+    ] as const) {
+      expect(await codeOf(put(it, good, { who })), who).toBe(code);
+    }
+    // Reads the teamspace, but does not edit there.
+    const there = await board("Dort", { place: teamspace });
+    expect(await codeOf(put(there, good, { who: "friend" }))).toBe(
+      "403 forbidden",
+    );
+    expect(filesIn(team.project)).toBe(before);
+    expect(leftOver()).toBe("0");
+    expect((await ok(call("member", "GET", `/boards/${it.id}`))).revision).toBe(
+      0,
+    );
   });
 });

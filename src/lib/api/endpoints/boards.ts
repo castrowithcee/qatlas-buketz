@@ -13,6 +13,7 @@ import {
   ONE_TARGET,
   oneTarget,
   pagePlacePreviewSchema,
+  shownSymbolSchema,
   targetShape,
   teamspaceParamsSchema,
   trashedPageShape,
@@ -92,6 +93,12 @@ const boardShape = {
 };
 export const boardSchema = z.object(boardShape);
 export const BOARD_FIELDS = Object.keys(boardShape);
+const listedBoardSchema = boardSchema.extend({
+  symbol: shownSymbolSchema.meta({
+    description: "What stands beside the name, null without a symbol.",
+  }),
+});
+const LISTED_BOARD_FIELDS = Object.keys(listedBoardSchema.shape);
 export const BOARD_CORE_FIELDS = ["id", "name", "version"] as const;
 /** In a list over several places. */
 export const WORKSPACE_BOARD_CORE_FIELDS = [
@@ -100,9 +107,12 @@ export const WORKSPACE_BOARD_CORE_FIELDS = [
   "teamspaceId",
   "personalId",
 ] as const;
-export const boardListQuerySchema = listQuery(BOARD_FIELDS, BOARD_CORE_FIELDS);
+export const boardListQuerySchema = listQuery(
+  LISTED_BOARD_FIELDS,
+  BOARD_CORE_FIELDS,
+);
 export const workspaceBoardListQuerySchema = listQuery(
-  BOARD_FIELDS,
+  LISTED_BOARD_FIELDS,
   WORKSPACE_BOARD_CORE_FIELDS,
 );
 export const boardCursorSchema = z.object({ name: z.string(), id: z.uuid() });
@@ -213,7 +223,7 @@ const placeBoards = (
     params,
     query: boardListQuerySchema,
     responses: {
-      200: z.object({ data: z.array(boardSchema.partial()), nextCursor }),
+      200: z.object({ data: z.array(listedBoardSchema.partial()), nextCursor }),
     },
   },
   {
@@ -254,7 +264,7 @@ export const boardsEndpoints: Endpoint[] = [
     params: workspaceParamsSchema,
     query: workspaceBoardListQuerySchema,
     responses: {
-      200: z.object({ data: z.array(boardSchema.partial()), nextCursor }),
+      200: z.object({ data: z.array(listedBoardSchema.partial()), nextCursor }),
     },
   },
   ...placeBoards(
@@ -305,12 +315,11 @@ export const boardsEndpoints: Endpoint[] = [
     method: "POST",
     path: `${BOARD}/duplicate`,
     summary: "Duplicate a board",
-    description:
-      "Creates a new board with the current content, background and grid. For everybody who may see the board and edit where the new one lies: in the same place, or in another project, teamspace or personal area of the workspace. The elements keep their ids. A target the account does not see answers 404 like none at all, 409 for an archived one. 422 has_images for another place while the board shows images, because their files stay where they are.",
+    description: `Creates a new board with the current content, background, grid and symbol. For everybody who may see the board and edit where the new one lies: in the same place, or in another project, teamspace or personal area of the workspace. The elements keep their ids. A target the account does not see answers 404 like none at all, 409 for an archived one. For another place the files that images show are copied there, those that the account sees and that the virus scan has released, up to ${COPY_MAX_FILES} files with ${COPY_MAX_BYTES} bytes together, otherwise 409. 503 when the storage fails or a file changes meanwhile, and then nothing was created. An image of the symbol passes the virus scan again.`,
     params: boardParamsSchema,
     body: boardDuplicateSchema,
     responses: { 201: boardSchema },
-    errors: [409],
+    errors: [409, 503],
   },
   {
     method: "GET",

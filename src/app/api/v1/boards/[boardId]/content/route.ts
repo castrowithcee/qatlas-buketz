@@ -8,7 +8,8 @@ import {
   replacedAnswer,
   throwContentRefusal,
 } from "@/app/api/v1/boards/content-answer";
-import { openBoard, prepareFile, storeWrite } from "@/lib/boards";
+import { converting } from "@/app/api/v1/pages/content-answer";
+import { discardFile, openBoard, prepareFile, storeFile } from "@/lib/boards";
 
 export const dynamic = "force-dynamic";
 
@@ -30,12 +31,15 @@ export const PUT = apiRoute(
         prepareFile(auth.actor, boardId, file, revision),
       );
       return result.status === "prepared"
-        ? { boardId, write: result }
+        ? { boardId, file: result }
         : throwContentRefusal(result);
     },
+    discard: ({ auth }, { file }) => discardFile(auth.actor, file),
   },
-  async ({ auth }, { boardId, write }) => {
-    const result = await opening(storeWrite(auth.actor, boardId, write));
+  async ({ auth }, { boardId, file }) => {
+    const result = await opening(
+      converting(storeFile(auth.actor, boardId, file)),
+    );
     return result.status === "stored"
       ? replacedAnswer(result)
       : throwContentRefusal(result);

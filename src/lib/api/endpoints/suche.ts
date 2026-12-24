@@ -32,7 +32,7 @@ const hitShape = {
   titleMatches: matchesSchema,
   symbol: shownSymbolSchema.meta({
     description:
-      "What stands beside the name of a page, project, teamspace or base. null without a symbol, for other kinds, in the trash and for a page that is only shared.",
+      "What stands beside the name of a page, board, project, teamspace or base. null without a symbol, for other kinds, in the trash and for a page that is only shared.",
   }),
   parent: z.object({ kind: kindSchema, id: z.uuid() }).nullable().meta({
     description:

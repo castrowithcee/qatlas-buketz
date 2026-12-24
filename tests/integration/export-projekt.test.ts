@@ -190,8 +190,37 @@ function unzip(zip: Buffer) {
   return files;
 }
 
+/** A board of the place with a text on it, and one whose content is damaged. */
+async function addBoards(place: string) {
+  for (const name of ["Skizze", "Defekt"]) {
+    const { id } = await ok<{ id: string }>(
+      await send("POST", `/${place}/boards`, "editor", { name }),
+      201,
+    );
+    await ok(
+      await send("POST", `/boards/${id}/elements`, "editor", {
+        add: [{ type: "text", text: "Entwurf" }],
+      }),
+    );
+    if (name === "Skizze") continue;
+    psql(
+      "postgres",
+      `UPDATE app.board_state SET state = '\\xffff' WHERE board_id = '${id}'`,
+    );
+  }
+}
+const BOARDS = ["Defekt (nicht lesbar).txt", "Skizze.excalidraw"];
+function showsBoards(files: Map<string, string>) {
+  expect(JSON.parse(files.get("Skizze.excalidraw")!)).toMatchObject({
+    type: "excalidraw",
+    elements: [{ type: "text", text: "Entwurf" }],
+    files: {},
+  });
+  expect(files.get("Defekt (nicht lesbar).txt")).toContain("nicht lesen");
+}
+
 describe("the export of a teamspace", () => {
-  it("holds its pages, for both members and nobody else", async () => {
+  it("holds its pages and boards, for both members and nobody else", async () => {
     const pages = `/teamspaces/${teamspace}/export/pages`;
     await ok(
       await send("POST", `/teamspaces/${teamspace}/pages`, "editor", {
@@ -204,9 +233,11 @@ describe("the export of a teamspace", () => {
       }),
       201,
     );
+    await addBoards(`teamspaces/${teamspace}`);
     for (const who of ["editor", "reader"] as const) {
       const files = unzip(await download(pages, who));
-      expect([...files.keys()]).toEqual(["Ablauf.md"]);
+      expect([...files.keys()]).toEqual(["Ablauf.md", ...BOARDS]);
+      showsBoards(files);
       expect(files.get("Ablauf.md")).toContain("Schritt eins");
     }
     for (const who of ["member", "outsider"] as const) {
@@ -309,7 +340,8 @@ describe("the export of a project", () => {
     });
   });
 
-  it("holds every page as a Markdown file of its own", async () => {
+  it("holds every page as a Markdown file of its own, and the boards", async () => {
+    await addBoards(`projects/${project.source}`);
     const zip = await download(
       `/projects/${project.source}/export/pages`,
       "reader",
@@ -319,7 +351,9 @@ describe("the export of a project", () => {
       "Projekt.md",
       "Plan-A.md",
       "Plan-A (2).md",
+      ...BOARDS,
     ]);
+    showsBoards(files);
     expect(files.get("Projekt.md")).toMatch(
       /^---\ntitle: "Quelle"\nid: "[0-9a-f-]{36}"\nstatus: null\n/,
     );

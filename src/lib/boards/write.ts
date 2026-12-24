@@ -176,6 +176,7 @@ export function createBoard(
       clientHasPlacePermission(client, place.kind, place.id, permission);
     if (!(await may("project.view"))) return { status: "not_found" as const };
     if (!(await may("project.edit"))) return { status: "forbidden" as const };
+    await lockPlaces(client, [place.id]);
     const found = await client.query<{ workspaceId: string; open: boolean }>(
       `SELECT workspace_id AS "workspaceId", app.place_is_open(id) AS open
          FROM place WHERE id = $1`,

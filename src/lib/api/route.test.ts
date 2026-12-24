@@ -183,6 +183,32 @@ describe("apiRoute", () => {
     expect(runPrepared).toHaveBeenCalledTimes(4);
   });
 
+  it("takes back what was prepared, however the write ends", async () => {
+    authenticateRequest.mockResolvedValue(token);
+    const discard = vi.fn(async () => {});
+    const write = (handler: () => Response, prepare = async () => "contents") =>
+      call(apiRoute({ access: "any", prepare, discard }, handler), {
+        method: "PUT",
+      });
+    expect((await write(ok)).status).toBe(200);
+    const refusing = () => {
+      throw errors.notFound();
+    };
+    expect((await write(refusing)).status).toBe(404);
+    // The answer of another request with the same key.
+    runPrepared.mockImplementationOnce(async (_request, _actor, begin) => {
+      await begin();
+      return ok();
+    });
+    expect((await write(refusing)).status).toBe(200);
+    expect(discard.mock.calls).toEqual(
+      Array(3).fill([expect.objectContaining({ auth: token }), "contents"]),
+    );
+    // Nothing was prepared.
+    await write(ok, refusing as unknown as () => Promise<string>);
+    expect(discard).toHaveBeenCalledTimes(3);
+  });
+
   it("hands what was prepared to the handler", async () => {
     authenticateRequest.mockResolvedValue(token);
     const route = apiRoute(

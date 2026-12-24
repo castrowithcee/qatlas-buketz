@@ -16,6 +16,7 @@ export {
   type WriteReport,
 } from "./content-write";
 export * from "./duplicate";
+export * from "./export";
 export * from "./move";
 export * from "./read";
 export * from "./rules";

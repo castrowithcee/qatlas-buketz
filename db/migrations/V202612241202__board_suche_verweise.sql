@@ -4,6 +4,8 @@
 --
 -- The files that move with pages and boards follow one rule for both, so what the functions for them
 -- need of a page and of a board has one shape, app.content.
+--
+-- A board also gets a symbol, by the rules of that of a page.
 
 -- What the elements of a board say, from back to front.
 CREATE TABLE app.board_content (
@@ -533,6 +535,8 @@ BEGIN
   IF app.acting_account() IS NOT NULL THEN
     RAISE EXCEPTION 'only the worker follows a board' USING ERRCODE = 'insufficient_privilege';
   END IF;
+  -- From the outside in, like the deletion of a workspace.
+  PERFORM app.lock_places(ARRAY(SELECT b.place_id FROM app.board b WHERE b.id = of_board));
   -- Before the row in the search, which whoever changes the board takes after this one.
   SELECT b.workspace_id INTO ws FROM app.board b
    WHERE b.id = of_board AND b.deleted_at IS NULL FOR KEY SHARE;
@@ -880,6 +884,104 @@ $$;
 CREATE TRIGGER api_token_board_search_renamed AFTER UPDATE OF name ON app.api_token
   FOR EACH ROW WHEN (OLD.name IS DISTINCT FROM NEW.name)
   EXECUTE FUNCTION app.search_board_token_renamed();
+
+-- The symbol of a board, chosen by whoever renames it.
+ALTER TABLE app.symbol
+  ADD COLUMN board_id uuid,
+  ADD FOREIGN KEY (board_id, workspace_id) REFERENCES app.board (id, workspace_id) ON DELETE CASCADE,
+  DROP CONSTRAINT symbol_check,
+  ADD CONSTRAINT symbol_object_check
+    CHECK (num_nonnulls(project_id, teamspace_id, base_id, page_id, board_id) <= 1);
+ALTER TABLE app.symbol ALTER COLUMN id
+  SET EXPRESSION AS (COALESCE(project_id, teamspace_id, base_id, page_id, board_id, workspace_id));
+CREATE INDEX symbol_board_id_idx ON app.symbol (board_id) WHERE board_id IS NOT NULL;
+
+-- As the one before, also for boards.
+CREATE FUNCTION app.can_choose_symbol(ws uuid, project uuid, teamspace uuid, base uuid, page uuid, board uuid)
+  RETURNS boolean
+  LANGUAGE sql STABLE
+  SET search_path = pg_catalog, pg_temp
+AS $$
+  SELECT CASE
+    WHEN page IS NOT NULL THEN EXISTS (
+      SELECT 1 FROM app.page p WHERE p.id = page AND app.has_place_permission(p.place_id, 'project.edit'))
+    WHEN board IS NOT NULL THEN EXISTS (
+      SELECT 1 FROM app.board b WHERE b.id = board AND app.has_place_permission(b.place_id, 'project.edit'))
+    WHEN COALESCE(project, teamspace, base) IS NOT NULL
+      THEN app.has_place_permission(COALESCE(project, teamspace, base), 'project.manage')
+    ELSE app.has_workspace_permission(ws, 'places.manage') AND app.acting_token() IS NULL END
+$$;
+ALTER POLICY symbol_select ON app.symbol
+  USING (CASE
+    WHEN page_id IS NOT NULL THEN EXISTS (SELECT 1 FROM app.page x WHERE x.id = page_id)
+    WHEN board_id IS NOT NULL THEN EXISTS (SELECT 1 FROM app.board x WHERE x.id = board_id)
+    WHEN project_id IS NOT NULL THEN EXISTS (SELECT 1 FROM app.project x WHERE x.id = project_id)
+    WHEN teamspace_id IS NOT NULL THEN EXISTS (SELECT 1 FROM app.teamspace x WHERE x.id = teamspace_id)
+    WHEN base_id IS NOT NULL THEN EXISTS (SELECT 1 FROM app.base x WHERE x.id = base_id)
+    ELSE app.is_workspace_member(workspace_id) END);
+ALTER POLICY symbol_insert ON app.symbol
+  WITH CHECK (app.can_choose_symbol(workspace_id, project_id, teamspace_id, base_id, page_id, board_id));
+ALTER POLICY symbol_update ON app.symbol
+  USING (app.can_choose_symbol(workspace_id, project_id, teamspace_id, base_id, page_id, board_id))
+  WITH CHECK (app.can_choose_symbol(workspace_id, project_id, teamspace_id, base_id, page_id, board_id));
+ALTER POLICY symbol_image_insert ON app.symbol_image
+  WITH CHECK (
+    scan_state IN ('pending', 'unscanned')
+    AND created_by = app.acting_account()
+    AND EXISTS (
+      SELECT 1 FROM app.symbol s
+       WHERE s.id = symbol_id
+         AND app.can_choose_symbol(s.workspace_id, s.project_id, s.teamspace_id, s.base_id, s.page_id, s.board_id)));
+DROP FUNCTION app.can_choose_symbol(uuid, uuid, uuid, uuid, uuid);
+
+-- As before, also for boards.
+CREATE OR REPLACE FUNCTION app.record_symbol_scan(image uuid, result text, found_threat text) RETURNS void
+  LANGUAGE plpgsql VOLATILE SECURITY DEFINER
+  SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+  sender uuid;
+  s app.symbol;
+BEGIN
+  IF app.acting_account() IS NOT NULL THEN
+    RAISE EXCEPTION 'only the worker records a scan' USING ERRCODE = 'insufficient_privilege';
+  END IF;
+  SELECT x.* INTO s FROM app.symbol x JOIN app.symbol_image i ON i.symbol_id = x.id WHERE i.id = image;
+  -- From the outside in, like the deletion of a workspace and like a change of the symbol.
+  PERFORM 1 FROM app.workspace x WHERE x.id = s.workspace_id FOR KEY SHARE;
+  PERFORM 1 FROM app.project x WHERE x.id = s.project_id FOR KEY SHARE;
+  PERFORM 1 FROM app.teamspace x WHERE x.id = s.teamspace_id FOR KEY SHARE;
+  PERFORM 1 FROM app.base x WHERE x.id = s.base_id FOR KEY SHARE;
+  PERFORM 1 FROM app.page x WHERE x.id = s.page_id FOR KEY SHARE;
+  PERFORM 1 FROM app.board x WHERE x.id = s.board_id FOR KEY SHARE;
+  SELECT x.* INTO s FROM app.symbol x WHERE x.id = s.id AND x.pending_image_id = image FOR UPDATE;
+  IF NOT FOUND THEN
+    RETURN;
+  END IF;
+  UPDATE app.symbol_image i
+     SET scan_state = result, threat = found_threat,
+         content = CASE WHEN result <> 'blocked' THEN i.content END
+   WHERE i.id = image AND i.scan_state = 'pending'
+  RETURNING i.created_by INTO sender;
+  IF NOT FOUND THEN
+    RETURN;
+  END IF;
+  IF result = 'blocked' THEN
+    INSERT INTO app.file_finding (workspace_id, account_id, threat)
+      VALUES (s.workspace_id, sender, found_threat);
+    RETURN;
+  END IF;
+  UPDATE app.symbol x
+     SET image_id = image, pending_image_id = NULL, shows_image = x.shows_pending, shows_pending = false
+   WHERE x.id = s.id
+  RETURNING x.* INTO s;
+  -- The sequence of the workspace at last, nothing waits for a lock from here on.
+  PERFORM app.append_change(s.workspace_id,
+    COALESCE(s.project_id, s.teamspace_id, s.base_id, (SELECT p.place_id FROM app.page p WHERE p.id = s.page_id),
+             (SELECT b.place_id FROM app.board b WHERE b.id = s.board_id)),
+    'symbol', s.id, 'upsert', s.version, NULL);
+END;
+$$;
 
 -- The boards that are there already: their names are for the rebuild, their content for the job that
 -- would follow a change of it. Until then a file they may name stays where it is.

@@ -21,7 +21,7 @@ import { createApiTokenValue } from "@/lib/tokens/token";
 import { baseUrl, compose, psql, psqlSession, waitFor } from "./stack";
 import { unpacked } from "./unpacked";
 
-// The symbols of workspaces, projects, teamspaces, bases and pages over the API, their images with
+// The symbols of workspaces, projects, teamspaces, bases, pages and boards over the API, their images with
 // the stand-in for the scanner (clamd.mjs), and what exports say of them. Only what happens with the
 // scan turned off runs in this process through psql-db.ts. Everything is removed with SQL.
 vi.mock("@/lib/db", async () => import("./psql-db"));
@@ -57,6 +57,7 @@ const teamspace = randomUUID();
 const base = randomUUID();
 const page = randomUUID();
 const wiki = randomUUID(); // a page of the teamspace
+const board = randomUUID();
 const accounts = names.map((n) => `'${ids[n]}'`).join(",");
 
 const objects = {
@@ -64,6 +65,7 @@ const objects = {
   teamspace: `/teamspaces/${teamspace}`,
   base: `/bases/${base}`,
   page: `/pages/${page}`,
+  board: `/boards/${board}`,
 };
 const workspace = `/workspaces/${ws.own}`;
 const kinds = Object.entries(objects);
@@ -227,6 +229,7 @@ INSERT INTO app.project (id, workspace_id, name) VALUES
   ('${project}', '${ws.own}', 'P'), ('${colored}', '${ws.own}', 'Farbe'), ('${target}', '${ws.own}', 'Ziel'), ('${foreign}', '${ws.other}', 'F');
 INSERT INTO app.teamspace (id, workspace_id, name) VALUES ('${teamspace}', '${ws.own}', 'T');
 INSERT INTO app.base (id, workspace_id, name) VALUES ('${base}', '${ws.own}', 'B');
+INSERT INTO app.board (id, workspace_id, place_id, name) VALUES ('${board}', '${ws.own}', '${project}', 'Schaltplan');
 INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id) VALUES
   ${members.join(",")}, ('${foreign}', '${ws.other}', 'project', '${ids.outsider}', ${role("project_manager")});
 INSERT INTO app.api_token (id, user_id, name, token_hash, prefix, read_only, workspace_ids, project_ids) VALUES
@@ -350,7 +353,7 @@ describe("choosing a symbol", () => {
         expect(readOnly.body.error.code, label).toBe("token_read_only");
       }
     }
-    // Who edits renames a page, but no place.
+    // Who edits renames a page or board, but no place.
     for (const kind of ["project", "teamspace", "base"] as const) {
       const { status } = await ask(
         "editor",
@@ -361,9 +364,11 @@ describe("choosing a symbol", () => {
       expect(status, kind).toBe(403);
     }
     expect(stored()).toBe(before);
-    expect((await change(objects.page, { icon: "leaf" }, "editor")).icon).toBe(
-      "leaf",
-    );
+    for (const path of [objects.page, objects.board]) {
+      expect((await change(path, { icon: "leaf" }, "editor")).icon).toBe(
+        "leaf",
+      );
+    }
   });
 
   it("stands beside the name in lists and hits, only for whoever sees the object", async () => {
@@ -377,11 +382,24 @@ describe("choosing a symbol", () => {
     expect(symbols.body).toMatchObject({
       data: [{ id: page, symbol: { icon, color } }],
     });
-    const hits = async (who: Caller) => {
+    const { image: shown } = await read(objects.board);
+    const listed = { icon: "leaf", color: "#8c2f3f", imageId: null };
+    for (const place of [objects.project, workspace]) {
+      const boards = await ask(
+        "reader",
+        "GET",
+        `${place}/boards?fields=id,symbol`,
+      );
+      expect(boards.body).toMatchObject({
+        data: [{ id: board, symbol: listed }],
+      });
+    }
+    expect(shown).not.toBeNull();
+    const hits = async (who: Caller, words = "Seite") => {
       const { status, body } = await ask(
         who,
         "GET",
-        `/search?q=Seite&workspace=${ws.own}&fields=id,symbol`,
+        `/search?q=${words}&workspace=${ws.own}&fields=id,symbol`,
       );
       expect(status, JSON.stringify(body)).toBe(200);
       return (body as unknown as { data: { id: string; symbol: object }[] })
@@ -391,6 +409,10 @@ describe("choosing a symbol", () => {
       symbol: { icon },
     });
     expect(await hits("member")).toEqual([]);
+    expect(await hits("reader", "Schaltplan")).toMatchObject([
+      { id: board, symbol: listed },
+    ]);
+    expect(await hits("member", "Schaltplan")).toEqual([]);
 
     // What the frame of the app asks for.
     const places = async (who: Name) => {
@@ -402,6 +424,7 @@ describe("choosing a symbol", () => {
       icon: (await read(objects.project)).icon,
     });
     expect(await places("reader")).not.toHaveProperty(page);
+    expect(await places("reader")).not.toHaveProperty(board);
     for (const who of ["member", "stranger"] as const)
       expect(await places(who)).not.toHaveProperty(project);
   });
@@ -494,6 +517,18 @@ describe("choosing a symbol", () => {
       { type: "symbol", id: page, projectId: project, kind: "upsert", version },
     ]);
     expect((await list("member", member.nextCursor)).data).toEqual([]);
+
+    const { nextCursor } = await list("reader");
+    const drawn = await change(objects.board, { color: "#3f9b57" }, "editor");
+    expect((await list("reader", nextCursor)).data).toEqual([
+      {
+        type: "symbol",
+        id: board,
+        projectId: project,
+        kind: "upsert",
+        version: drawn.version,
+      },
+    ]);
   });
 });
 
@@ -756,7 +791,10 @@ describe("the symbols of a workspace", () => {
     ).json()) as Listed;
 
   it("come in one list, only those the account sees", async () => {
-    const own = [ws.own, project, colored, teamspace, base, page, wiki].sort();
+    const own = [
+      ...[ws.own, project, colored, teamspace, base],
+      ...[page, wiki, board],
+    ].sort();
     const { data } = await list("reader");
     expect(data.map(({ id }) => id)).toEqual(own);
     expect(Object.keys(data[0]!)).toEqual(["kind", "id", "icon", "color"]);
@@ -811,6 +849,70 @@ COMMIT;`);
     ).toBe("0");
   });
 
+  it("go with a board into the trash and back, and to its duplicate", async () => {
+    await change(objects.board, { icon: "ship", showsImage: true });
+    const before = await read(objects.board);
+    expect(before.image).not.toBeNull();
+    const copied = await send("editor", "POST", `${objects.board}/duplicate`, {
+      name: "Kopie",
+    });
+    const copy = (await copied.json()) as { id: string };
+    expect(copied.status, JSON.stringify(copy)).toBe(201);
+    await scanned();
+    const { icon, color, image: shown } = await read(`/boards/${copy.id}`);
+    expect({ icon, color }).toEqual({ icon: "ship", color: before.color });
+    expect(shown!.id).not.toBe(before.image!.id);
+    const content = await send(
+      "reader",
+      "GET",
+      `/boards/${copy.id}/symbol/image`,
+    );
+    expect(Buffer.from(await content.arrayBuffer())).toEqual(image("board"));
+
+    const { version } = (await (
+      await send("editor", "GET", objects.board)
+    ).json()) as { version: number };
+    const deleted = await send(
+      "editor",
+      "DELETE",
+      objects.board,
+      undefined,
+      version,
+    );
+    const trashed = (await deleted.json()) as { version: number };
+    expect(deleted.status).toBe(200);
+    expect(
+      (await send("editor", "GET", `${objects.board}/symbol`)).status,
+    ).toBe(404);
+    expect(
+      (await inPerson("manager", "GET", symbolImagePath(before.image!.id)))
+        .status,
+    ).toBe(404);
+    const restored = await send("editor", "POST", `${objects.board}/restore`, {
+      version: trashed.version,
+    });
+    expect(restored.status, await restored.text()).toBe(200);
+    expect(await read(objects.board)).toEqual(before);
+  });
+
+  it("of a board cannot be chosen in an archived place", async () => {
+    const before = await read(objects.board);
+    sql(`UPDATE app.project SET archived_at = now() WHERE id = '${project}'`);
+    try {
+      const refused = await ask("editor", "PATCH", `${objects.board}/symbol`, {
+        version: before.version,
+        icon: "leaf",
+      });
+      expect([refused.status, refused.body.error.code]).toEqual([
+        409,
+        "conflict",
+      ]);
+      expect(await read(objects.board, "reader")).toEqual(before);
+    } finally {
+      sql(`UPDATE app.project SET archived_at = NULL WHERE id = '${project}'`);
+    }
+  });
+
   it("stay with a page that goes to another place", async () => {
     const before = await read(objects.page);
     const { version } = (await (
@@ -854,6 +956,12 @@ describe("an export", () => {
     expect(symbolOf("pages", page)).toMatchObject({
       icon: "leaf",
       color: "#3f9b57",
+    });
+    expect(symbolOf("boards", board)).toMatchObject({
+      icon: "ship",
+      color: "#3f9b57",
+      showsImage: true,
+      image: { data: image("board").toString("base64") },
     });
   });
 
