@@ -25,8 +25,7 @@ import {
   type CreateSynonymResult,
   type DeleteSynonymResult,
 } from "@/lib/search/synonyms";
-
-export type CatalogState = { tone: "info" | "error"; message: string } | null;
+import type { Outcome } from "@/app/_ui/entry-table";
 
 const field = (form: FormData, name: string) => String(form.get(name) ?? "");
 
@@ -68,10 +67,7 @@ const MESSAGES: Record<Refusal, string> = {
     "Der Eintrag wurde inzwischen geändert. Prüfe den aktuellen Stand und versuche es erneut.",
 };
 
-export async function createEntryAction(
-  _previous: CatalogState,
-  form: FormData,
-): Promise<CatalogState> {
+export async function createCatalogEntryAction(form: FormData): Outcome {
   const catalog = choice(form, "catalog", CATALOGS);
   const name = field(form, "name");
   const input: NewCatalogEntry =
@@ -85,40 +81,22 @@ export async function createEntryAction(
     field(form, "workspaceId"),
     input,
   );
-  if (result.status !== "created") {
-    return { tone: "error", message: MESSAGES[result.status] };
-  }
+  if (result.status !== "created") return { message: MESSAGES[result.status] };
   refresh();
-  return { tone: "info", message: `„${result.entry.name}“ angelegt.` };
 }
 
-/** Saves name and color, or does what the pressed button says. */
-export async function changeEntryAction(
-  _previous: CatalogState,
-  form: FormData,
-): Promise<CatalogState> {
+/** Changes what the form names: name, color, place, activity or the default. */
+export async function changeCatalogEntryAction(form: FormData): Outcome {
   const catalog = choice(form, "catalog", CATALOGS);
   const change: Omit<CatalogEntryChange, "version"> = {};
-  switch (form.get("intent")) {
-    case "up":
-      change.after = field(form, "upAfter") || null;
-      break;
-    case "down":
-      change.after = field(form, "downAfter");
-      break;
-    case "deactivate":
-      change.active = false;
-      break;
-    case "activate":
-      change.active = true;
-      break;
-    case "default":
-      change.isDefaultDone = true;
-      break;
-    default:
-      change.name = field(form, "name");
-      if (hasColor(catalog)) change.color = choice(form, "color", COLORS);
+  if (form.has("name")) change.name = field(form, "name");
+  if (form.has("color")) change.color = choice(form, "color", COLORS);
+  // Empty is the front.
+  if (form.has("after")) change.after = field(form, "after") || null;
+  if (form.has("active")) {
+    change.active = choice(form, "active", ["true", "false"]) === "true";
   }
+  if (form.has("default")) change.isDefaultDone = true;
   const result = await changeCatalogEntry(
     await actor(),
     field(form, "workspaceId"),
@@ -126,20 +104,24 @@ export async function changeEntryAction(
     field(form, "entryId"),
     { ...change, version: Number(field(form, "version")) },
   );
-  if (result.status === "changed") {
-    refresh();
-    return { tone: "info", message: "Gespeichert." };
-  }
-  if (result.status === "version_conflict") refresh();
-  return { tone: "error", message: MESSAGES[result.status] };
+  return answer(result, MESSAGES);
 }
 
-export type SynonymState = {
-  tone: "info" | "error";
-  message: string;
-  /** What was entered and not accepted. */
-  terms?: string;
-} | null;
+/** What the page gets for the result of a change; a lost object is not reloaded. */
+function answer<S extends string>(
+  result: { status: S; currentVersion?: number },
+  messages: Record<Exclude<S, "changed" | "deleted">, string>,
+): Awaited<Outcome> {
+  if (result.status === "changed" || result.status === "deleted") {
+    refresh();
+    return;
+  }
+  if (result.status === "version_conflict") refresh();
+  return {
+    message: messages[result.status as Exclude<S, "changed" | "deleted">],
+    version: result.currentVersion,
+  };
+}
 
 type SynonymRefusal = Exclude<
   (CreateSynonymResult | ChangeSynonymResult | DeleteSynonymResult)["status"],
@@ -158,56 +140,37 @@ const SYNONYM_MESSAGES: Record<SynonymRefusal, string> = {
 const termLines = (text: string) =>
   text.split("\n").filter((line) => line.trim() !== "");
 
-export async function createSynonymAction(
-  _previous: SynonymState,
-  form: FormData,
-): Promise<SynonymState> {
-  const terms = field(form, "terms");
+export async function createSynonymAction(form: FormData): Outcome {
   const result = await createSynonym(
     await actor(),
     field(form, "workspaceId"),
-    termLines(terms),
+    termLines(field(form, "terms")),
   );
   if (result.status !== "created") {
-    return { tone: "error", message: SYNONYM_MESSAGES[result.status], terms };
+    return { message: SYNONYM_MESSAGES[result.status] };
   }
   refresh();
-  return { tone: "info", message: "Synonyme angelegt." };
 }
 
-export async function changeSynonymAction(
-  _previous: SynonymState,
-  form: FormData,
-): Promise<SynonymState> {
-  const terms = field(form, "terms");
+export async function changeSynonymAction(form: FormData): Outcome {
   const result = await changeSynonym(
     await actor(),
     field(form, "workspaceId"),
     field(form, "synonymId"),
-    { terms: termLines(terms), version: Number(field(form, "version")) },
+    {
+      terms: termLines(field(form, "terms")),
+      version: Number(field(form, "version")),
+    },
   );
-  if (result.status === "changed") {
-    refresh();
-    return { tone: "info", message: "Gespeichert." };
-  }
-  if (result.status === "version_conflict") refresh();
-  return { tone: "error", message: SYNONYM_MESSAGES[result.status], terms };
+  return answer(result, SYNONYM_MESSAGES);
 }
 
-export async function deleteSynonymAction(
-  _previous: SynonymState,
-  form: FormData,
-): Promise<SynonymState> {
+export async function deleteSynonymAction(form: FormData): Outcome {
   const result = await deleteSynonym(
     await actor(),
     field(form, "workspaceId"),
     field(form, "synonymId"),
     Number(field(form, "version")),
   );
-  if (result.status === "version_conflict") refresh();
-  if (result.status !== "deleted") {
-    return { tone: "error", message: SYNONYM_MESSAGES[result.status] };
-  }
-  refresh();
-  return null;
+  return answer(result, SYNONYM_MESSAGES);
 }

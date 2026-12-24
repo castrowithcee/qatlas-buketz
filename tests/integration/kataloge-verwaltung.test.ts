@@ -1,12 +1,12 @@
 import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApiTokenValue } from "@/lib/tokens/token";
+import { actionId, invokeForm } from "./forms";
 import { offered } from "./frame";
 import { baseUrl, compose, psql, psqlSession } from "./stack";
 
 // The catalogs of a workspace through the API and the page. Everything is created and removed with
 // SQL, so the stack stays free of test data.
-const origin = new URL(baseUrl).origin;
 const run = randomBytes(4).toString("hex");
 const names = [
   "admin", // admin with confirmed TOTP
@@ -132,8 +132,9 @@ const state = () =>
       .join(" || ")}`,
   );
 
-function page(n: Name) {
-  return fetch(new URL(`/workspaces/${ws.own}/kataloge`, baseUrl), {
+function page(n: Name, area = "status") {
+  const path = `/workspaces/${ws.own}/kataloge${area && `/${area}`}`;
+  return fetch(new URL(path, baseUrl), {
     headers: { Cookie: cookies[n] },
     redirect: "manual",
   });
@@ -504,21 +505,26 @@ describe("minimum stock of statuses", () => {
   });
 });
 
-describe("the page", () => {
-  it("shows the catalogs to members and the forms to administrators", async () => {
-    const admin = await (await page("admin")).text();
-    for (const text of ["Aufgabentypen", "Fertig", "Deaktivieren", "Anlegen"]) {
+describe("the pages", () => {
+  const html = async (n: Name, area?: string) => (await page(n, area)).text();
+
+  it("shows the catalogs to members and the actions to administrators", async () => {
+    const admin = await html("admin");
+    for (const text of [
+      "Aufgabentypen",
+      "Fertig",
+      "Deaktivieren",
+      "Hinzufügen",
+    ]) {
       expect(admin).toContain(text);
     }
-    const member = await (await page("member")).text();
+    const member = await html("member");
     expect(member).toContain("Fertig");
-    expect(member).not.toContain("Anlegen");
-    const noTotp = await (await page("noTotp")).text();
+    expect(member).not.toContain("Deaktivieren");
+    expect(member).not.toContain("Hinzufügen");
+    const noTotp = await html("noTotp");
     expect(noTotp).toContain("/konto/zwei-faktor");
-    expect(noTotp).not.toContain("Anlegen");
-    for (const n of ["outsider", "instance"] as const) {
-      expect((await page(n)).status).toBe(404);
-    }
+    expect(noTotp).not.toContain("Hinzufügen");
     // The frame offers the catalogs of every workspace it lists.
     const home = await fetch(new URL("/", baseUrl), {
       headers: { Cookie: cookies.member },
@@ -526,77 +532,100 @@ describe("the page", () => {
     expect(offered(await home.text(), ws.own)).not.toBeNull();
   });
 
-  it("adds an entry, but not for an account without the right", async () => {
-    const html = await (await page("admin")).text();
-    const form = (html.match(/<form[^>]*>[\s\S]*?<\/form>/g) ?? []).find(
-      (candidate) =>
-        candidate.includes("Anlegen") && candidate.includes('value="labels"'),
-    )!;
-    const submit = async (n: Name, name: string) => {
-      const body = new FormData();
-      for (const input of form.match(/<input[^>]*type="hidden"[^>]*>/g) ?? []) {
-        const read = (attribute: string) =>
-          (input.match(new RegExp(`\\s${attribute}="([^"]*)"`))?.[1] ?? "")
-            .replace(/&quot;/g, '"')
-            .replace(/&amp;/g, "&");
-        body.append(read("name"), read("value"));
+  it("has no page for an account outside and no unknown area", async () => {
+    for (const area of ["", "status", "etiketten", "seitentypen", "synonyme"]) {
+      for (const n of ["outsider", "instance"] as const) {
+        expect((await page(n, area)).status, `${n} ${area}`).toBe(404);
       }
-      body.append("name", name);
-      body.append("color", "teal");
-      const response = await fetch(
-        new URL(`/workspaces/${ws.own}/kataloge`, baseUrl),
-        {
-          method: "POST",
-          headers: { Origin: origin, Cookie: cookies[n] },
-          body,
-          redirect: "manual",
-        },
-      );
-      return response.text();
-    };
-    await submit("member", "Fremd");
-    await submit("noTotp", "Fremd");
-    await submit("outsider", "Fremd");
-    await submit("admin", "Aus der Seite");
-    expect(await order("labels")).not.toContain("Fremd");
-    expect(await find("labels", "Aus der Seite")).toMatchObject({
-      color: "teal",
-    });
+      expect((await page("member", area)).status, area).toBe(200);
+    }
+    expect((await page("admin", "unbekannt")).status).toBe(404);
   });
 
-  it("manages synonyms, but not for an account without the right", async () => {
-    const html = await (await page("admin")).text();
-    const form = (html.match(/<form[^>]*>[\s\S]*?<\/form>/g) ?? []).find(
-      (candidate) => candidate.includes("Synonyme anlegen"),
-    )!;
-    const submit = async (n: Name, terms: string) => {
-      const body = new FormData();
-      for (const input of form.match(/<input[^>]*type="hidden"[^>]*>/g) ?? []) {
-        const read = (attribute: string) =>
-          (input.match(new RegExp(`\\s${attribute}="([^"]*)"`))?.[1] ?? "")
-            .replace(/&quot;/g, '"')
-            .replace(/&amp;/g, "&");
-        body.append(read("name"), read("value"));
-      }
-      body.append("terms", terms);
-      const response = await fetch(
-        new URL(`/workspaces/${ws.own}/kataloge`, baseUrl),
-        {
-          method: "POST",
-          headers: { Origin: origin, Cookie: cookies[n] },
-          body,
-          redirect: "manual",
-        },
-      );
-      return response.text();
-    };
-    await submit("member", "Fremd\r\nAnders");
-    expect(await submit("admin", "Allein")).toContain("Allein");
-    await submit("admin", "Rücksendung\r\n\r\nzurück an uns, sofort");
-    const member = await (await page("member")).text();
+  it("shows the synonyms of the workspace", async () => {
+    expect(
+      psqlSession(
+        "postgres",
+        `INSERT INTO app.search_synonym (workspace_id, terms) VALUES ('${ws.own}', '{Rücksendung,"zurück an uns, sofort"}');`,
+      ),
+    ).not.toContain("ERROR");
+    const member = await html("member", "synonyme");
     expect(member).toContain("Rücksendung, zurück an uns, sofort");
-    expect(member).not.toContain("Fremd");
-    expect(member).not.toContain("anlegen");
-    expect(member).not.toContain("Endgültig löschen");
+    expect(member).not.toContain("Löschen");
+  });
+});
+
+describe("the actions of the pages", () => {
+  const synonyms = () =>
+    psql(
+      "postgres",
+      `SELECT coalesce(string_agg(array_to_string(terms, ','), ';' ORDER BY array_to_string(terms, ',')), '')
+         FROM app.search_synonym WHERE workspace_id = '${ws.own}'`,
+    );
+  const everything = () => `${state()}#${synonyms()}`;
+
+  it("obey only an administrator with TOTP", async () => {
+    const renamed = await add("labels", "Vorher");
+    const deleted = psql(
+      "postgres",
+      `INSERT INTO app.search_synonym (workspace_id, terms) VALUES ('${ws.own}', '{weg,fort}') RETURNING id`,
+    ).split("\n")[0]!;
+    const calls = [
+      {
+        area: "etiketten",
+        action: "createCatalogEntryAction",
+        fields: { catalog: "labels", name: "Aus der Seite", color: "teal" },
+        stored: async () => (await find("labels", "Aus der Seite"))?.color,
+        expected: "teal",
+      },
+      {
+        area: "etiketten",
+        action: "changeCatalogEntryAction",
+        fields: {
+          catalog: "labels",
+          entryId: renamed.id,
+          version: String(renamed.version),
+          name: "Nachher",
+        },
+        stored: async () => (await find("labels", "Nachher"))?.id,
+        expected: renamed.id,
+      },
+      {
+        area: "synonyme",
+        action: "createSynonymAction",
+        fields: { terms: "Lieferung\r\n\r\nVersand, eilig" },
+        stored: async () => synonyms().includes("Lieferung,Versand, eilig"),
+        expected: true,
+      },
+      {
+        area: "synonyme",
+        action: "deleteSynonymAction",
+        fields: { synonymId: deleted, version: "1" },
+        stored: async () => synonyms().includes("weg,fort"),
+        expected: false,
+      },
+    ];
+    for (const { area, action, fields, stored, expected } of calls) {
+      const url = `/workspaces/${ws.own}/kataloge/${area}`;
+      const id = await actionId(url, cookies.admin, action);
+      const call = (n: Name, workspaceId = ws.own) =>
+        invokeForm(
+          url,
+          cookies[n],
+          id,
+          Object.entries({ workspaceId, ...fields }),
+        );
+      const before = everything();
+      for (const n of ["member", "noTotp", "outsider"] as const) {
+        await call(n);
+      }
+      // Through the own workspace: the ids of this one do not belong to it.
+      if ("entryId" in fields || "synonymId" in fields) {
+        await call("outsider", ws.other);
+      }
+      expect(everything(), action).toBe(before);
+      await call("admin");
+      expect(await stored(), action).toBe(expected);
+    }
   });
 });
