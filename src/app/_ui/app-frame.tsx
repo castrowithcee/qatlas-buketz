@@ -19,6 +19,7 @@ import {
 import type { NavWorkspace } from "./nav-entries";
 import { useOpenTaskCount } from "./open-tasks";
 import { PhoneBar } from "./phone-bar";
+import { usePlaceChanges } from "./place-changes";
 import { useQuickSearch } from "./search/use-quick-search";
 import { settingsFrame } from "./settings-nav";
 import { SettingsSidebar, SettingsTabs } from "./settings-sidebar";
@@ -135,6 +136,7 @@ export function AppFrame({
   const openTasks = useOpenTaskCount(selected?.id, pathname);
   const search = useSearchParams().toString();
   const frame = settingsFrame(pathname, workspaces, account);
+  usePlaceChanges(selected?.id, pathname, frame !== null);
   const back = useAppReturn({
     accountId: account.id,
     address: search ? `${pathname}?${search}` : pathname,

@@ -63,6 +63,7 @@ describe("the header of a project", () => {
       "Seiten importieren",
       "Link kopieren",
       "Archivieren",
+      "Löschen",
     ]);
     expect(screen.getByRole("link", { name: "Aufgabe" })).toBeTruthy();
     expect(screen.queryByText("Archiviert")).toBeNull();

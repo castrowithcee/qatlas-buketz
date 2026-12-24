@@ -244,6 +244,26 @@ it("leaves the focus on the message after the last hit", async () => {
   expect(reload).toHaveBeenCalledWith("p1");
 });
 
+it("restores a place as itself with one click", async () => {
+  const place = { kind: "base", id: "b", name: "Lager" } as const;
+  const trash = show([
+    hit("Lager", { ...place, place: { ...place, archived: false }, deletion }),
+  ]);
+  expect(list().getByRole("listitem").textContent).toContain("Base");
+  expect(screen.queryByRole("button", { name: /An anderem Ort/ })).toBeNull();
+  await click(restoreButton("Lager"));
+  expect(trash.restore).toHaveBeenCalledExactlyOnceWith({
+    kind: "base",
+    id: "b",
+    workspaceId: "w",
+    version: 4,
+  });
+  expect(screen.getByText(/„Lager“\s+wiederhergestellt/)).toBeDefined();
+  expect(
+    screen.getByRole("link", { name: "Öffnen" }).getAttribute("href"),
+  ).toBe("/workspaces/w/bases/b");
+});
+
 it.each([
   [[], "Niemand kommt neu dazu."],
   [

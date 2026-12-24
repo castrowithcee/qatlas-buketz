@@ -21,7 +21,7 @@ import { reloadPlace } from "../page-tree-store";
 import { placeLabel } from "../place-names";
 import { Sheet } from "../sheet";
 import { TRASH_KINDS } from "./address";
-import type { ShownHit } from "./hit";
+import { hitPath, type ShownHit } from "./hit";
 
 export type Restoration = {
   kind: SearchKind;
@@ -91,6 +91,8 @@ const restorationOf = (hit: ShownHit): Restoration => ({
   workspaceId: hit.workspace.id,
   version: hit.deletion!.version,
 });
+
+const isPlace = ({ kind }: ShownHit) => TRASH_KINDS[kind]?.places.length === 0;
 
 /** "An anderem Ort": the places are read when the menu opens. */
 function TargetMenu({
@@ -285,7 +287,12 @@ const deletionKey = ({ id, deletion }: ShownHit) =>
   `${id}:${deletion?.version ?? ""}:${deletion?.deletedAt ?? ""}`;
 
 type Done =
-  | { hit: ShownHit; place: { id: string; name: string }; href: string }
+  | {
+      hit: ShownHit;
+      /** Null for a place, which is nowhere but itself. */
+      place: { id: string; name: string } | null;
+      href: string;
+    }
   | { message: string };
 
 /**
@@ -356,6 +363,15 @@ export function useRestore(
     sending.current = false;
     setBusy(undefined);
     if (answer.status === "restored") {
+      if (isPlace(hit)) {
+        drop(hit);
+        setDone({
+          hit,
+          place: null,
+          href: hitPath({ ...hit, deletion: null })!,
+        });
+        return null;
+      }
       const place = target ?? hit.place;
       const { id: workspaceId } = hit.workspace;
       let href = taskPath(workspaceId, place.id, hit.id);
@@ -398,12 +414,14 @@ export function useRestore(
           >
             Wiederherstellen
           </Button>
-          <TargetMenu
-            hit={hit}
-            look={look}
-            load={actions.targets}
-            onChoose={(target) => setChosen({ hit, target })}
-          />
+          {!isPlace(hit) && (
+            <TargetMenu
+              hit={hit}
+              look={look}
+              load={actions.targets}
+              onChoose={(target) => setChosen({ hit, target })}
+            />
+          )}
         </>
       );
     },
@@ -419,7 +437,8 @@ export function useRestore(
             <p className="text-negative wrap-anywhere">{done.message}</p>
           ) : (
             <p className="wrap-anywhere">
-              „{done.hit.title}“ in „{done.place.name}“ wiederhergestellt.{" "}
+              „{done.hit.title}“{done.place && ` in „${done.place.name}“`}{" "}
+              wiederhergestellt.{" "}
               {done.hit.deletion!.deletedWith &&
                 "Was darüber lag, ist noch im Papierkorb. "}
               <Link href={done.href} prefetch={false} className={LINK}>

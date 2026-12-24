@@ -61,6 +61,7 @@ describe("the pages of a base", () => {
       "Einstellungen",
       "Link kopieren",
       "Archivieren",
+      "Löschen",
     ]);
     cleanup();
     render(<BaseHeader workspaceId="w" base={base} canManage={false} />);

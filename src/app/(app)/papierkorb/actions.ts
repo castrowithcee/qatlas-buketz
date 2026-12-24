@@ -14,6 +14,7 @@ import type { Actor } from "@/lib/auth/actor";
 import { previewFileRestoration, restoreFiles } from "@/lib/files";
 import { previewPageRestoration, restorePage } from "@/lib/pages";
 import { ConversionError } from "@/lib/pages/collab";
+import { restorePlace } from "@/lib/places";
 import { listRestoreTargets, type RestoreTarget } from "@/lib/search";
 import { previewTaskRestoration, restoreTask } from "@/lib/tasks";
 import { currentActor } from "../own-workspaces";
@@ -31,6 +32,14 @@ const restorationSchema = z.object({
 
 type Input = z.infer<typeof restorationSchema>;
 
+/** A place only comes back as itself. */
+const placeRestorationSchema = restorationSchema
+  .pick({ id: true, version: true })
+  .extend({
+    kind: z.enum(["project", "teamspace", "base"]),
+    targetId: z.undefined().optional(),
+  });
+
 const refused = (
   message: string,
   more?: Pick<RestoreRefusal, "gone" | "version">,
@@ -47,6 +56,7 @@ const NO_TARGET =
 
 type Refused = Exclude<
   | Awaited<ReturnType<typeof restorePage>>
+  | Awaited<ReturnType<typeof restorePlace>>
   | Awaited<ReturnType<typeof restoreTask>>
   | Awaited<ReturnType<typeof previewTaskRestoration>>
   | Awaited<ReturnType<typeof previewPageRestoration>>
@@ -201,6 +211,14 @@ export async function restoreAction(
 ): Promise<{ status: "restored" } | RestorePreview | RestoreRefusal> {
   const actor = await currentActor();
   if (!actor) return refused(SIGNED_OUT);
+  const place = placeRestorationSchema.safeParse(input);
+  if (place.success) {
+    const { kind, id, version } = place.data;
+    const result = await restorePlace(kind, actor, id, version);
+    if (result.status !== "restored") return refusalOf(result);
+    refresh();
+    return { status: "restored" };
+  }
   const parsed = restorationSchema.safeParse(input);
   if (!parsed.success) return refused(INVALID);
   const { kind, id, version, targetId, seen, copyLeft } = parsed.data;
