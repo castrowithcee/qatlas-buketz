@@ -7,10 +7,11 @@
   --border-radius-md: var(--radius-control, 0.4375rem);
   --border-radius-lg: var(--radius-control, 0.4375rem);
 
-  --default-button-size: 2rem;
-  --lg-button-size: 2rem;
-  --default-icon-size: 1.0625rem;
-  --lg-icon-size: 1.0625rem;
+  /* In pixels, like the square buttons of the app: with large text they would take the room of the board. */
+  --default-button-size: 32px;
+  --lg-button-size: 32px;
+  --default-icon-size: 17px;
+  --lg-icon-size: 17px;
 
   /* Surfaces */
   --default-bg-color: var(--bg);
@@ -91,34 +92,44 @@
 
 @media (pointer: coarse) {
   .board-surface .excalidraw.excalidraw {
-    --default-button-size: 2.75rem;
-    --lg-button-size: 2.75rem;
-    --default-icon-size: 1.25rem;
-    --lg-icon-size: 1.25rem;
+    --default-button-size: 44px;
+    --lg-button-size: 44px;
+    --default-icon-size: 20px;
+    --lg-icon-size: 20px;
   }
 
   /* On a narrow screen the package makes the tools smaller. Two rows keep them large enough for a finger. */
   .board-surface .excalidraw .App-toolbar-container .ToolIcon__icon,
   .board-surface .excalidraw .App-toolbar__extra-tools-trigger,
   .board-surface .excalidraw .ToolIcon_type_floating .ToolIcon__icon {
-    width: 2.75rem;
-    height: 2.75rem;
+    width: 44px;
+    height: 44px;
+  }
+  .board-surface .excalidraw .App-top-bar > section {
+    width: 100%;
+  }
+  .board-surface .excalidraw .App-top-bar .App-toolbar-container {
+    grid-auto-columns: auto;
   }
   .board-surface .excalidraw .App-toolbar--mobile .Stack_horizontal {
     display: flex;
     flex-wrap: wrap;
     justify-content: center;
   }
+  .board-surface .excalidraw .mobile-misc-tools-container {
+    top: 112px;
+  }
   .board-surface .excalidraw .dropdown-menu-item,
   .board-surface .excalidraw .context-menu-item {
-    min-height: 2.75rem;
+    min-height: 44px;
   }
 }
 
 /*
  * Left out: help, library and links to elements. Who is here stands in the head of the page. The keys of the tools stand
- * in their tooltips, on icons of this size they would cover them.
+ * in their tooltips, on icons of this size they would cover them. The hints below the tools are pale and half in English.
  */
+.board-surface .excalidraw .HintViewer,
 .board-surface .excalidraw .ToolIcon__keybinding,
 .board-surface .excalidraw .help-icon,
 .board-surface .excalidraw .default-sidebar-trigger,
