@@ -108,6 +108,7 @@ const GROUPS = {
   project: "Projekte",
   teamspace: "Teamspaces",
   personal: "Persönliche Bereiche",
+  base: "Bases",
 };
 
 const inBase = ({ kind }: Pick<ShownHit, "kind">) =>
@@ -455,15 +456,13 @@ export function useRestore(
       }
       const { id: workspaceId } = hit.workspace;
       let href = taskPath(workspaceId, place.id, hit.id);
-      if (hit.kind !== "task" && place.kind !== "base") {
-        const path =
-          hit.kind === "file"
-            ? filePath
-            : hit.kind === "board"
-              ? boardPath
-              : pagePath;
-        href = path(workspaceId, { kind: place.kind, id: place.id }, hit.id);
-        if (hit.kind === "page") reloadPlace(place.id);
+      if (hit.kind === "file") {
+        href = filePath(workspaceId, place, hit.id);
+      } else if (hit.kind !== "task" && place.kind !== "base") {
+        const { kind, id } = place;
+        const path = hit.kind === "board" ? boardPath : pagePath;
+        href = path(workspaceId, { kind, id }, hit.id);
+        if (hit.kind === "page") reloadPlace(id);
       }
       drop(hit);
       setDone({ hit, place, href });

@@ -23,7 +23,12 @@ import {
   restoreBoard,
 } from "@/lib/boards";
 import { deleteFiles, previewFileRestoration, restoreFiles } from "@/lib/files";
-import { deletePage, previewPageRestoration, restorePage } from "@/lib/pages";
+import {
+  deletePage,
+  previewPageRestoration,
+  restorePage,
+  type PagePlace,
+} from "@/lib/pages";
 import { ConversionError } from "@/lib/pages/collab";
 import { deletePlace, restorePlace } from "@/lib/places";
 import { listRestoreTargets, type RestoreTarget } from "@/lib/search";
@@ -173,9 +178,17 @@ async function targetOf(actor: Actor, { kind, workspaceId, targetId }: Input) {
   const targets = await listRestoreTargets(actor, workspaceId);
   return targets.find(
     (target) =>
-      target.id === targetId && (kind !== "task" || target.kind === "project"),
+      target.id === targetId &&
+      (kind === "file" ||
+        target.kind === "project" ||
+        (kind !== "task" && target.kind !== "base")),
   );
 }
+
+const contentPlace = ({ kind, id }: RestoreTarget): PagePlace => {
+  if (kind === "base") throw new Error("A base takes only files");
+  return { kind, id };
+};
 
 /** What needs the content of pages, for which there may be no time. */
 async function reading<T>(work: Promise<T>): Promise<T | RestoreRefusal> {
@@ -206,14 +219,22 @@ async function previewOf(
     below = 0;
     releasesAssignee = false;
   } else if (input.kind === "board") {
-    const result = await previewBoardRestoration(actor, input.id, target);
+    const result = await previewBoardRestoration(
+      actor,
+      input.id,
+      contentPlace(target),
+    );
     if (result.status !== "ok") return refusalOf(result);
     ({ newReaders, losingReaders } = result);
     files = shownFiles(result.files);
     below = 0;
     releasesAssignee = false;
   } else {
-    const result = await previewPageRestoration(actor, input.id, target);
+    const result = await previewPageRestoration(
+      actor,
+      input.id,
+      contentPlace(target),
+    );
     if (result.status !== "ok") return refusalOf(result);
     below = result.pages - 1;
     newReaders = result.newReaders;
@@ -313,7 +334,7 @@ export async function restoreAction(
               actor,
               id,
               version,
-              target,
+              target && contentPlace(target),
               { copyLeft },
             ),
           );

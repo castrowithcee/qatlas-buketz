@@ -4,6 +4,7 @@ import { toSearchParams } from "@/app/_ui/display-options";
 import { EmptyState } from "@/app/_ui/empty-state";
 import { baseTablePath } from "@/lib/auth/routes";
 import { resolveBaseOptions } from "@/lib/bases";
+import { maxFileBytes } from "@/lib/files";
 import { hasPlacePermission } from "@/lib/permissions";
 import { requireBaseTables } from "../../base";
 import { TableBar, TableLink } from "../../table-bar";
@@ -108,6 +109,7 @@ export default async function BaseTablePage({
             fields={fields}
             first={first}
             options={options}
+            maxBytes={maxFileBytes()}
           />
         )}
       </EntryViews>

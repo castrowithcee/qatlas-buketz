@@ -24,6 +24,7 @@ const types = {
   owner: "person",
   editor: "updated_by",
   link: "link",
+  files: "file",
 } satisfies Record<string, BaseFieldType>;
 const ids = Object.fromEntries(
   [...Object.keys(types), "names", "hidden"].map((name, n) => [name, id(n)]),
@@ -101,6 +102,7 @@ describe("the options of a view", () => {
               when(ids.amount, "gte", 0),
               when(ids.owner, "ne", "ich", person),
               when(ids.link, "eq", missing),
+              when(ids.files, "ne", null),
               when(ids.hidden, "gt", "anything"),
             ],
           },
@@ -126,12 +128,14 @@ describe("the options of a view", () => {
           when(ids.kind, "eq", missing, option),
           { match: "all", conditions: [when(ids.owner, "eq", missing)] },
           when(ids.names, "contains", "a"),
+          when(ids.files, "eq", missing),
           when(ids.name, "contains", "a"),
         ],
       },
       sort: [
         { fieldId: missing, descending: false },
         { fieldId: ids.names, descending: false },
+        { fieldId: ids.files, descending: false },
         { fieldId: ids.amount, descending: false },
       ],
       group: { fieldId: ids.notes },
@@ -158,8 +162,10 @@ describe("the options of a view", () => {
       { key: "filter", fieldId: ids.kind, value: missing },
       { key: "filter", fieldId: ids.owner, value: missing },
       { key: "filter", fieldId: ids.names },
+      { key: "filter", fieldId: ids.files, value: missing },
       { key: "sort", fieldId: missing },
       { key: "sort", fieldId: ids.names },
+      { key: "sort", fieldId: ids.files },
       { key: "group", fieldId: ids.notes },
       { key: "fields", fieldId: missing },
       { key: "widths", fieldId: missing },
@@ -176,6 +182,9 @@ describe("the options of a view", () => {
     expect(options.group).toEqual({ fieldId: ids.kind });
     expect(ignored).toEqual([
       { key: "group", fieldId: ids.kind, value: "month" },
+    ]);
+    expect(resolve({ group: { fieldId: ids.files } }).ignored).toEqual([
+      { key: "group", fieldId: ids.files },
     ]);
   });
 });

@@ -5,6 +5,7 @@ import {
   COMPUTED_FIELD_TYPES,
   EMAIL_VALUE_MAX_LENGTH,
   LONG_TEXT_VALUE_MAX_LENGTH,
+  MAX_ENTRY_FILES,
   MAX_LINKS,
   URL_VALUE_MAX_LENGTH,
   FIELD_TYPES,
@@ -125,6 +126,9 @@ describe("the types of bases alone", () => {
     ["link", [B.toUpperCase(), UNKNOWN, B], [B, UNKNOWN]],
     ["link", [], null],
     ["link", null, null],
+    ["file", [B.toUpperCase(), UNKNOWN, B], [B, UNKNOWN]],
+    ["file", [], null],
+    ["file", null, null],
   ];
   const refused: [BaseFieldType, unknown][] = [
     ["long_text", "x".repeat(LONG_TEXT_VALUE_MAX_LENGTH + 1)],
@@ -145,6 +149,9 @@ describe("the types of bases alone", () => {
     ["link", [A, "me"]],
     ["link", [1]],
     ["link", Array(MAX_LINKS + 1).fill(A)],
+    ["file", A],
+    ["file", ["plan.pdf"]],
+    ["file", Array(MAX_ENTRY_FILES + 1).fill(A)],
   ];
 
   it("accepts and normalizes", () => {
@@ -171,6 +178,7 @@ describe("the types of bases alone", () => {
       "email",
       ...COMPUTED_FIELD_TYPES,
       "link",
+      "file",
     ]);
   });
 });

@@ -373,6 +373,14 @@ class Checker {
         );
         return { start, end, ...hidden(from) };
       }
+      if (field.type === "file") {
+        this.error(
+          { start, end },
+          "invalid_argument",
+          `„${shorten(field.name)}“ enthält Dateien. Formeln können Dateien nicht lesen`,
+        );
+        return { start, end, ...hidden(from) };
+      }
       const paths = from ? pathsOf(from.type) : [[]];
       if (field.tableId !== "") {
         for (const via of paths) {

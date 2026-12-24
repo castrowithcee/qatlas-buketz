@@ -20,7 +20,7 @@ export type Surroundings = {
 
 type Target = Pick<Drop, "list" | "into" | "zone">;
 
-/** Where the drop puts it. Null for what takes no files, such as a base, a page or a file. */
+/** Where the drop puts it. Null for what takes no files, such as a page or a file. */
 export function spotOf(
   { list, into, zone }: Target,
   { entries, home, places }: Surroundings,

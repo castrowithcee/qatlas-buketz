@@ -304,6 +304,7 @@ export function personalPath(workspaceId: string, personalId: string): string {
 }
 
 type Place = { kind: "project" | "teamspace" | "personal"; id: string };
+type FilePlace = { kind: Place["kind"] | "base"; id: string };
 const PLACE_PATHS = {
   project: projectPath,
   teamspace: teamspacePath,
@@ -324,7 +325,7 @@ export function placePagesPath(workspaceId: string, place: Place): string {
 /** The settings of a place, or with a segment such as "/personen" one page of them. */
 export function placeSettingsPath(
   workspaceId: string,
-  place: { kind: Place["kind"] | "base"; id: string },
+  place: FilePlace,
   page = "",
 ): string {
   const path = PLACE_PATHS[place.kind](workspaceId, place.id);
@@ -400,7 +401,10 @@ export function newPagePath(
 }
 
 /** Where the files of a place are shown, or without a place those of the whole workspace. */
-export function filesPath(workspaceId: string, place: Place | null): string {
+export function filesPath(
+  workspaceId: string,
+  place: FilePlace | null,
+): string {
   if (!place) return `/workspaces/${workspaceId}/dateien`;
   return `${PLACE_PATHS[place.kind](workspaceId, place.id)}/dateien`;
 }
@@ -408,7 +412,7 @@ export function filesPath(workspaceId: string, place: Place | null): string {
 /** One folder there; without a folder their top. */
 export function fileFolderPath(
   workspaceId: string,
-  place: Place | null,
+  place: FilePlace | null,
   folderId: string | null,
 ): string {
   const base = filesPath(workspaceId, place);
@@ -417,7 +421,7 @@ export function fileFolderPath(
 
 export function filePath(
   workspaceId: string,
-  place: Place | null,
+  place: FilePlace | null,
   fileId: string,
 ): string {
   return `${filesPath(workspaceId, place)}/${fileId}`;

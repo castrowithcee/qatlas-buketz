@@ -5,9 +5,11 @@ import {
   MAX_NAMED_LINKS,
   MAX_WRITTEN_ENTRIES,
 } from "@/lib/bases/rules";
+import { MAX_ENTRY_FILES } from "@/lib/fields/value";
 import { errorSchema, versionField, type Endpoint } from "../contract";
 import { valueField } from "../custom-fields";
 import { baseFieldTableParamsSchema } from "./base-fields";
+import { fileSchema } from "./dateien";
 
 /** The entries of a table of a base, part of the area of the bases. */
 
@@ -15,13 +17,33 @@ import { baseFieldTableParamsSchema } from "./base-fields";
 export const ENTRIES_MAX_BYTES = 8 * 1024 * 1024;
 
 const VALUES =
-  "by fieldId: text, date as YYYY-MM-DD, option id or account id as string, number, boolean, or a list of option ids or of the ids of what is linked";
+  "by fieldId: text, date as YYYY-MM-DD, option id or account id as string, number, boolean, or a list of option ids or of the ids of what is linked or of files";
 const description = z.string().meta({
   description: `Plain text, at most ${BASE_DESCRIPTION_MAX_LENGTH} characters after trimming.`,
 });
 const newValues = z.record(z.uuid(), valueField);
 const changedValues = newValues.optional().meta({
-  description: `New values ${VALUES}. null empties a field, which differs from 0 and false, and is refused for a required one. Fields that are not named stay as they are. A value that is not changed can stay, even if its option became inactive. The list of a link field is set as a whole, in its order. Links to what the account may not see and to what is in the trash stay behind it, and an id of these is refused like one that does not exist. In a field that takes one link a new one replaces it.`,
+  description: `New values ${VALUES}. null empties a field, which differs from 0 and false, and is refused for a required one. Fields that are not named stay as they are. A value that is not changed can stay, even if its option became inactive. The list of a link field is set as a whole, in its order. Links to what the account may not see and to what is in the trash stay behind it, and an id of these is refused like one that does not exist. In a field that takes one link a new one replaces it. The list of a field of type file is set in the same way, with at most ${MAX_ENTRY_FILES} files from any place of the workspace that the account sees. It gives nobody access to a file, and a file that leaves the list stays where it is.`,
+});
+
+/** What a list of files lacks, for the entry and for its attachments. */
+export const filesBeside = {
+  hidden: z.int().meta({
+    description:
+      "Number of further files that the account may not see. Nothing else is told about them.",
+  }),
+  unavailable: z.int().meta({
+    description:
+      "Number of further files in the trash, in places that the account sees. They are there again once they are restored.",
+  }),
+};
+export const baseEntryFileSchema = fileSchema.pick({
+  id: true,
+  name: true,
+  contentType: true,
+  size: true,
+  version: true,
+  scanStatus: true,
 });
 
 export const baseEntrySchema = z.object({
@@ -40,7 +62,7 @@ export const baseEntrySchema = z.object({
       ]),
     )
     .meta({
-      description: `Values ${VALUES}. Fields of type created_at and updated_at are ISO 8601 in UTC, created_by and updated_by an account id. A lookup has a number, the smallest or largest value as its type demands, or a list of values in the order of the links, without empty ones. An average has at most 10 decimals, and only a count is 0 without links. A formula has a value as its result demands: text, number, boolean, a date as YYYY-MM-DD, a time as ISO 8601 in UTC or a list of these, with a number of format percent as it is shown, 5 for 5 %. A field that is missing here is empty, which differs from 0 and false, but links and lookups tell whether there are links to what the account may not see, and formulas why one has no value.`,
+      description: `Values ${VALUES}. Fields of type created_at and updated_at are ISO 8601 in UTC, created_by and updated_by an account id. A lookup has a number, the smallest or largest value as its type demands, or a list of values in the order of the links, without empty ones. An average has at most 10 decimals, and only a count is 0 without links. A formula has a value as its result demands: text, number, boolean, a date as YYYY-MM-DD, a time as ISO 8601 in UTC or a list of these, with a number of format percent as it is shown, 5 for 5 %. A field that is missing here is empty, which differs from 0 and false, but links, files and lookups tell whether there is more that the account may not see, and formulas why one has no value.`,
     }),
   links: z
     .record(
@@ -61,6 +83,22 @@ export const baseEntrySchema = z.object({
     .meta({
       description:
         "By fieldId for the fields of type link that are not empty. Missing when the table has no such field.",
+    }),
+  files: z
+    .record(
+      z.uuid(),
+      z.object({
+        files: z.array(baseEntryFileSchema).meta({
+          description:
+            "Those in values, in the same order. The content of each is at /api/v1/files/{fileId}/content, for whoever sees it.",
+        }),
+        ...filesBeside,
+      }),
+    )
+    .optional()
+    .meta({
+      description:
+        "By fieldId for the fields of type file that are not empty. Missing when the table has no such field. For the files attached to the entry itself see its attachments.",
     }),
   lookups: z
     .record(
