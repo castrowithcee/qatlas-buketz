@@ -241,8 +241,11 @@ test("says that the field of a rule is gone", async ({ page, member }) => {
 test("keeps the input when the right goes while the window is open", async ({
   page,
   member,
+  colleague,
 }) => {
   makeManager(member);
+  // The last manager could not lose the right.
+  makeManager({ ...member, userId: colleague.userId });
   await member.signIn();
   await page.goto(rulesPath(member));
   await openCreate(page);
@@ -255,4 +258,6 @@ test("keeps the input when the right goes while the window is open", async ({
     "nicht (mehr) verwalten",
   );
   await expect(name).toHaveValue("Bleibt stehen");
+  // Else the colleague, as the last manager, could not be deleted.
+  makeManager(member);
 });
