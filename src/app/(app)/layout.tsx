@@ -52,6 +52,9 @@ export default async function AppLayout({
           projects,
           teamspaces,
           bases,
+          canManageGroups,
+          canManageRoles,
+          canViewUsage,
         }) => ({
           id,
           name,
@@ -68,6 +71,9 @@ export default async function AppLayout({
           projects,
           teamspaces,
           bases,
+          canManageGroups,
+          canManageRoles,
+          canViewUsage,
         }),
       )}
     >

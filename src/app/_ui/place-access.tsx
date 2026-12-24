@@ -107,7 +107,6 @@ export async function PlaceAccess({
           {...shared}
           canManage={canManage}
           readAt={readAt}
-          order={people.roles.map(({ id }) => id)}
           entries={[
             ...groups.groups.map((group) =>
               groupEntry(place.kind, group, groups.roles),

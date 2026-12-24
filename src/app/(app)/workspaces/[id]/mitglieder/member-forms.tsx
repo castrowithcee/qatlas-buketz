@@ -19,6 +19,7 @@ import { Menu } from "@/app/_ui/menu";
 import { SaveBar, SaveMark } from "@/app/_ui/save-state";
 import { Sheet } from "@/app/_ui/sheet";
 import { outcomeOf, useSave } from "@/app/_ui/use-save";
+import { takesPermissions } from "@/lib/permissions/catalog";
 import {
   addMemberAction,
   changeRoleAction,
@@ -28,7 +29,13 @@ import {
   type MemberState,
 } from "./actions";
 
-type Role = { id: string; name: string; isOwner?: boolean };
+type Role = {
+  id: string;
+  name: string;
+  /** Missing for a role that the actor cannot assign. */
+  permissions?: string[];
+  isOwner?: boolean;
+};
 
 export function AddMemberForm({
   workspaceId,
@@ -152,17 +159,18 @@ export function ChangeRoleForm({
     ? roles
     : [...roles, { id: roleId, name: roleName, isOwner }];
   const roleOf = (id: string) => options.find((role) => role.id === id);
-  const rank = (id: string) => roles.findIndex((role) => role.id === id);
   function store(next: string) {
     save.edit(next);
     save.save();
   }
   function choose(next: string) {
     const before = roleOf(save.confirmed);
-    // shortcut: fewer permissions stand for less access, compare the permissions once workspaces
-    // have roles of their own.
-    const takes = rank(save.confirmed) < 0 || rank(next) < rank(save.confirmed);
-    if (takes || before?.isOwner || roleOf(next)?.isOwner) setAsked(next);
+    if (
+      takesPermissions(before, roleOf(next)) ||
+      before?.isOwner ||
+      roleOf(next)?.isOwner
+    )
+      setAsked(next);
     else store(next);
   }
   const consequence = () => {
@@ -190,7 +198,7 @@ export function ChangeRoleForm({
           name="roleId"
           aria-label={`Rolle von ${name}`}
           value={save.value}
-          className={`${controlClass} w-[9.25rem] min-w-max max-md:w-[7.75rem]`}
+          className={`${controlClass} w-[9.25rem] max-md:w-[7.75rem]`}
           onChange={({ target }) => choose(target.value)}
         >
           {options.map((role) => (

@@ -5,5 +5,6 @@
 
 export * from "./page-archive";
 export * from "./pages";
+export * from "./personal-export";
 export { exportTasks, type Download } from "./tasks";
 export { exportWorkspace, type WorkspaceExport } from "./workspace";

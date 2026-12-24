@@ -6,7 +6,7 @@ import {
   type EntryInput,
   type EntryPage,
 } from "@/lib/db/entries";
-import { PRIVATE_PLACES } from "@/lib/places/private";
+import { inScopeSql, type ExportScope } from "@/lib/places/private";
 import { getStorage, StorageNotFoundError } from "@/lib/storage";
 import { instant, personSql, utcDate } from "@/lib/tasks/sql";
 import type { FileFolder } from "./folders";
@@ -39,6 +39,8 @@ export type ExportedFile = Content & {
   /** Of the two only the one of the kind of place the file lies in is set. */
   projectId: string | null;
   teamspaceId: string | null;
+  /** Only in an export of the own personal area, null for a file of a project there. */
+  personalId?: string | null;
   /** Null at the top of its place. */
   folderId: string | null;
   version: number;
@@ -55,17 +57,17 @@ export type ExportedFile = Content & {
 
 const CONTENT_COLUMNS = `v.name, v.content_type AS "contentType", v.size::double precision AS size,
   v.sha256, v.scan_state AS "scanStatus"`;
-const PLACE = "COALESCE(f.project_id, f.teamspace_id)";
 
 /**
- * The files of a workspace that the actor sees, by id, without those of bases, personal areas and
- * their projects. seesVersions: whether it may also know of the earlier versions, which needs the right to
+ * The files of a workspace that the actor sees, by id, without those of bases, personal areas and their
+ * projects, or with own only those of the own one. seesVersions: whether it may also know of the earlier versions, which needs the right to
  * edit and the one to see the history.
  */
 export function listFilesForExport(
   actor: Actor,
   workspaceId: string,
   input: { limit: number; after: string | null },
+  scope: ExportScope = "team",
 ): Promise<{
   items: { file: ExportedFile; seesVersions: boolean }[];
   next: string | null;
@@ -74,8 +76,7 @@ export function listFilesForExport(
     // One extra row tells whether another page follows.
     const listed = await client.query<{ id: string }>(
       `SELECT f.id FROM file f
-        WHERE f.workspace_id = $1 AND COALESCE(f.project_id, f.teamspace_id) IS NOT NULL
-          AND (f.project_id IS NULL OR f.project_id NOT IN (${PRIVATE_PLACES}))
+        WHERE f.workspace_id = $1 AND f.base_id IS NULL AND ${inScopeSql(scope, "f.place_id")}
           AND ($2::uuid IS NULL OR f.id > $2::uuid)
         ORDER BY f.id
         LIMIT $3`,
@@ -87,7 +88,7 @@ export function listFilesForExport(
     const { rows } = await client.query<
       ExportedFile & { seesVersions: boolean }
     >(
-      `SELECT f.id, f.project_id AS "projectId", f.teamspace_id AS "teamspaceId", f.folder_id AS "folderId", ${CONTENT_COLUMNS},
+      `SELECT f.id, f.project_id AS "projectId", f.teamspace_id AS "teamspaceId", ${scope === "own" ? `f.personal_id AS "personalId",` : ""} f.folder_id AS "folderId", ${CONTENT_COLUMNS},
               v.number AS version, ${FINDING_SQL} AS finding, ${utcDate("v.created_at")} AS "updatedOn",
               CASE WHEN x.history THEN ${instant("f.created_at")} END AS "createdAt",
               CASE WHEN x.history THEN ${instant("v.created_at")} END AS "updatedAt",
@@ -95,10 +96,10 @@ export function listFilesForExport(
               CASE WHEN x.history THEN f.created_by_token IS NOT NULL END AS "createdByAgent",
               CASE WHEN x.history THEN ${personSql("v.created_by")} END AS "updatedBy",
               CASE WHEN x.history THEN v.created_by_token IS NOT NULL END AS "updatedByAgent",
-              x.history AND ${PLACE} IN (SELECT app.places_with_permission('project.edit')) AS "seesVersions"
+              x.history AND f.place_id IN (SELECT app.places_with_permission('project.edit')) AS "seesVersions"
          FROM ${FILE_WITH_VERSION}
         CROSS JOIN LATERAL (
-          SELECT ${PLACE} IN (SELECT app.places_with_permission('project.history')) AS history) x
+          SELECT f.place_id IN (SELECT app.places_with_permission('project.history')) AS history) x
         WHERE f.id = ANY ($1::uuid[])
         ORDER BY f.id`,
       [ids],
@@ -116,11 +117,12 @@ export function listFilesForExport(
 
 /**
  * The newest released version of those of these files that the actor sees. A file without one is
- * pending or blocked, and only its uploader sees it.
+ * pending or blocked, and only its uploader sees it. own: only of files in the own personal area.
  */
 export async function getFilesForArchive(
   actor: Actor,
   fileIds: string[],
+  scope: ExportScope = "team",
 ): Promise<(Content & { id: string; version: number })[]> {
   if (fileIds.length === 0) return [];
   return withActingAccount(actor, async (client) => {
@@ -129,7 +131,7 @@ export async function getFilesForArchive(
     >(
       `SELECT f.id, v.number AS version, ${CONTENT_COLUMNS}
          FROM file f JOIN file_version v ON v.file_id = f.id AND v.number = f.version
-        WHERE f.id = ANY ($1::uuid[])`,
+        WHERE f.id = ANY ($1::uuid[])${scope === "own" ? ` AND ${inScopeSql(scope, "f.place_id")}` : ""}`,
       [fileIds],
     );
     return rows;
@@ -139,21 +141,23 @@ export async function getFilesForArchive(
 export type ExportedFileFolder = Omit<
   FileFolder,
   "personalId" | "baseId" | "version" | "path"
->;
+> & { personalId?: string | null };
 
 /** The folders for these files, by id: like them without those of bases. */
 export function listFileFoldersForExport(
   actor: Actor,
   workspaceId: string,
   input: { limit: number; after: string | null },
+  scope: ExportScope = "team",
 ): Promise<{ items: ExportedFileFolder[]; next: string | null }> {
   return withActingAccount(actor, async (client) => {
     // One extra row tells whether another page follows.
     const { rows } = await client.query<ExportedFileFolder>(
       `SELECT d.id, pl.project_id AS "projectId", pl.teamspace_id AS "teamspaceId",
+              ${scope === "own" ? `pl.personal_id AS "personalId",` : ""}
               d.parent_id AS "parentId", d.name
          FROM file_folder d JOIN place pl ON pl.id = d.place_id
-        WHERE d.workspace_id = $1 AND pl.kind IN ('project', 'teamspace') AND pl.id NOT IN (${PRIVATE_PLACES})
+        WHERE d.workspace_id = $1 AND pl.base_id IS NULL AND ${inScopeSql(scope, "pl.id")}
           AND ($2::uuid IS NULL OR d.id > $2::uuid)
         ORDER BY d.id
         LIMIT $3`,

@@ -30,7 +30,7 @@ export async function groupAdministrationDenied(
     client,
     actor,
     workspaceId,
-    "members.manage",
+    "groups.manage",
   );
   return denied ?? (actor.tokenId === undefined ? null : "forbidden");
 }

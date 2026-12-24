@@ -51,7 +51,7 @@ export const GET = apiRoute(
         ),
       ),
       page.next ? encodeCursor(page.next) : null,
-      { roles: page.roles },
+      { roles: page.roles.map(({ id, name }) => ({ id, name })) },
     );
   },
 );
