@@ -12,6 +12,7 @@ import {
   openDescription,
   prepareDescription,
 } from "./description";
+import { hideTargets } from "./hide-targets";
 import { legacyState } from "./legacy";
 import { countMentions } from "./mentions";
 import { mergeWrite } from "./merge";
@@ -26,6 +27,7 @@ const convertMarkdown = (input: { pageId: string; markdown: string }) =>
 export const TASKS = {
   openPage,
   renderPage,
+  hideTargets,
   comparePages,
   prepareWrite,
   prepareRestore,

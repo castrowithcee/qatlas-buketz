@@ -95,10 +95,50 @@ export async function callAction(
 ): Promise<string> {
   const reference = fields.find(([name]) => /^\$ACTION_\d+:0$/.test(name))![1];
   const { id } = JSON.parse(reference) as { id: string };
-  const body = filled(
-    fields.filter(([name]) => !name.startsWith("$ACTION_")),
-    entered,
-  ).map(([name, value]): [string, string] => [`_1_${name}`, value]);
+  return invoke(
+    pathname,
+    cookie,
+    id,
+    filled(
+      fields.filter(([name]) => !name.startsWith("$ACTION_")),
+      entered,
+    ),
+  );
+}
+
+/** The id of a server action that the page of an address calls without a form in its HTML. */
+export async function actionId(
+  pathname: string,
+  cookie: string,
+  action: string,
+): Promise<string> {
+  const page = await fetch(new URL(pathname, baseUrl), {
+    headers: { Cookie: cookie },
+  });
+  const scripts = new Set(
+    (await page.text()).match(/\/_next\/static\/chunks\/[^"\\ ]+\.js/g),
+  );
+  for (const script of scripts) {
+    const code = await (await fetch(new URL(script, baseUrl))).text();
+    const id = code.match(
+      new RegExp(`"([0-9a-f]{40,})",[^"]{0,200}"${action}"`),
+    )?.[1];
+    if (id) return id;
+  }
+  throw new Error(`no action ${action} on ${pathname}`);
+}
+
+/** Calls an action that takes its previous state and a form, and gives what it returned. */
+export async function invoke(
+  pathname: string,
+  cookie: string,
+  id: string,
+  fields: Fields,
+): Promise<string> {
+  const body = fields.map(([name, value]): [string, string] => [
+    `_1_${name}`,
+    value,
+  ]);
   const response = await post(
     pathname,
     cookie,

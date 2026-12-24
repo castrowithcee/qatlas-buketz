@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useId, useState } from "react";
+import { useActionState, useId } from "react";
 import { Button } from "@/app/_ui/button";
 import { Select } from "@/app/_ui/choice";
 import { useDraft } from "@/app/_ui/draft";
@@ -13,10 +13,8 @@ import {
 import {
   addGroupMemberAction,
   changeGroupAction,
-  changeGroupLeadAction,
   createGroupAction,
   deleteGroupAction,
-  removeGroupMemberAction,
 } from "./actions";
 
 function NameAndDescription({
@@ -91,56 +89,40 @@ export function ChangeGroupForm({
   );
 }
 
-/** A button that asks before the group is deleted. */
-export function DeleteGroupButton({
+/** Asks before the group is deleted. */
+export function DeleteGroupSheet({
   workspaceId,
   groupId,
   version,
   name,
-}: GroupRef & { version: number; name: string }) {
-  const [open, setOpen] = useState(false);
+  onClose,
+}: GroupRef & { version: number; name: string; onClose: () => void }) {
   const [state, action, pending] = useActionState(deleteGroupAction, null);
   const formId = useId();
   return (
-    <>
-      <Button
-        look="danger"
-        onClick={() => setOpen(true)}
-        className="self-start text-sm"
-      >
-        Gruppe löschen
-      </Button>
-      {open && (
-        <Sheet
-          title="Gruppe löschen"
-          onClose={() => setOpen(false)}
-          footer={
-            <>
-              <Button onClick={() => setOpen(false)}>Abbrechen</Button>
-              <Button
-                type="submit"
-                form={formId}
-                look="danger"
-                disabled={pending}
-              >
-                Löschen
-              </Button>
-            </>
-          }
-        >
-          <form id={formId} action={action} className="flex flex-col gap-2">
-            <input type="hidden" name="workspaceId" value={workspaceId} />
-            <input type="hidden" name="groupId" value={groupId} />
-            <input type="hidden" name="version" value={version} />
-            <p className="text-sm wrap-anywhere">
-              „{name}“ wird gelöscht. Ihre Mitglieder verlieren den Zugriff, den
-              sie nur über diese Gruppe haben.
-            </p>
-            {state && <Notice tone={state.tone}>{state.message}</Notice>}
-          </form>
-        </Sheet>
-      )}
-    </>
+    <Sheet
+      title="Gruppe löschen"
+      onClose={onClose}
+      footer={
+        <>
+          <Button onClick={onClose}>Abbrechen</Button>
+          <Button type="submit" form={formId} look="danger" disabled={pending}>
+            Löschen
+          </Button>
+        </>
+      }
+    >
+      <form id={formId} action={action} className="flex flex-col gap-2">
+        <input type="hidden" name="workspaceId" value={workspaceId} />
+        <input type="hidden" name="groupId" value={groupId} />
+        <input type="hidden" name="version" value={version} />
+        <p className="text-sm wrap-anywhere">
+          „{name}“ wird gelöscht. Ihre Mitglieder verlieren den Zugriff, den sie
+          nur über diese Gruppe haben.
+        </p>
+        {state && <Notice tone={state.tone}>{state.message}</Notice>}
+      </form>
+    </Sheet>
   );
 }
 
@@ -173,51 +155,5 @@ export function AddGroupMemberForm({
       )}
       {state && <Notice tone={state.tone}>{state.message}</Notice>}
     </div>
-  );
-}
-
-export function GroupLeadForm({
-  workspaceId,
-  groupId,
-  userId,
-  name,
-  lead,
-}: GroupRef & { userId: string; name: string; lead: boolean }) {
-  const [state, action, pending] = useActionState(changeGroupLeadAction, null);
-  return (
-    <form action={action} className="flex flex-col gap-1">
-      <input type="hidden" name="workspaceId" value={workspaceId} />
-      <input type="hidden" name="groupId" value={groupId} />
-      <input type="hidden" name="userId" value={userId} />
-      <input type="hidden" name="lead" value={String(!lead)} />
-      <Button type="submit" disabled={pending} className="self-start text-sm">
-        {lead ? "Leitung beenden" : "Leitung geben"}
-        <span className="sr-only">: {name}</span>
-      </Button>
-      {state && <Notice tone={state.tone}>{state.message}</Notice>}
-    </form>
-  );
-}
-
-export function RemoveGroupMemberForm({
-  workspaceId,
-  groupId,
-  userId,
-  name,
-}: GroupRef & { userId: string; name: string }) {
-  const [state, action, pending] = useActionState(
-    removeGroupMemberAction,
-    null,
-  );
-  return (
-    <form action={action} className="flex flex-col gap-1">
-      <input type="hidden" name="workspaceId" value={workspaceId} />
-      <input type="hidden" name="groupId" value={groupId} />
-      <input type="hidden" name="userId" value={userId} />
-      <Button type="submit" disabled={pending} className="self-start text-sm">
-        Entfernen<span className="sr-only">: {name}</span>
-      </Button>
-      {state && <Notice tone={state.tone}>{state.message}</Notice>}
-    </form>
   );
 }
