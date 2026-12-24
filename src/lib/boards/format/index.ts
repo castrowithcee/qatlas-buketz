@@ -4,6 +4,7 @@ export {
   BoardCopy,
   BoardDocument,
   BoardStateError,
+  loadBoard,
   type JoinResult,
 } from "./document";
 export {
