@@ -322,7 +322,7 @@ function conditionField(
             name: active ? name : `${name} (deaktiviert)`,
           }));
   // There is no list of what can be linked, and an address is compared as text alone.
-  const isBare = type === "link" || type === "url" || type === "email";
+  const isBare = ["link", "url", "email"].includes(type);
   const offered = comparisonsFor(field).filter(
     (one) => !isBare || (one === "contains" && as),
   );

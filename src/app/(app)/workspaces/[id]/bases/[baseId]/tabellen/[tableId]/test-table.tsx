@@ -20,6 +20,7 @@ export const held: {
   groups: Stand["groups"];
   within: (entry: BaseEntry, value: unknown) => boolean;
   summary?: EntriesAnswer["summary"];
+  pendingEntries?: number;
   /** The addresses the page has asked for. */
   asked: string[];
 } = { entries: [], groups: null, within: () => true, asked: [] };
@@ -31,6 +32,7 @@ const standOf = (): Stand => ({
       count: held.entries.filter((one) => held.within(one, group.value)).length,
     })) ?? null,
   moreGroups: false,
+  pendingEntries: held.pendingEntries,
 });
 type Window = { offset: number; limit: number; value?: unknown };
 const windowed = ({ offset, limit, value }: Window) =>
@@ -41,6 +43,7 @@ export function resetHeld() {
   held.groups = null;
   held.within = () => true;
   held.summary = undefined;
+  held.pendingEntries = undefined;
   held.asked = [];
 }
 /** In place of fetch. */

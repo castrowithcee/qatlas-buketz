@@ -8,6 +8,7 @@ import { lockVersion, type VersionConflict } from "@/lib/db/version";
 import { hasOptions } from "@/lib/fields/value";
 import { recordChange } from "@/lib/sync";
 import { seesTable, selectBaseField } from "./fields";
+import { isInKeptFormula, outdateFormulas } from "./formula-store";
 import { lockBase, UUID, type Refused } from "./shared";
 
 /**
@@ -221,6 +222,12 @@ export async function changeBaseFieldOption(
         ],
       );
       const option = (await selectOption(client, field.id, before.id))!;
+      if (
+        option.name !== before.name &&
+        (await isInKeptFormula(client, field.id))
+      ) {
+        await outdateFormulas(client, [tableId]);
+      }
       if (option.version !== before.version) {
         await recordOption(client, workspaceId, baseId, option);
       }

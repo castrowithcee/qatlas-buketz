@@ -49,13 +49,15 @@ const REFUSALS = {
   version_conflict:
     "Das Feld wurde inzwischen geändert. Prüfe den Stand und versuche es erneut.",
   no_options: "Dieses Feld hat keine Optionen.",
+  formula_in_use:
+    "Eine Formel oder ein Wert aus Verknüpfung nutzt dieses Feld und passt nicht zu dieser Änderung.",
 } as const;
 const refusal = (status: string): string =>
   REFUSALS[status as keyof typeof REFUSALS] ?? FORBIDDEN;
 
-/** Links and what is read through them are not created here. */
+/** Links, what is read through them and formulas are not created here. */
 const CREATABLE = BASE_FIELD_TYPES.filter(
-  (type) => type !== "link" && type !== "lookup",
+  (type) => type !== "link" && type !== "lookup" && type !== "formula",
 );
 
 /** The ids of the form; whether the table belongs to the base and so on, the operations check. */

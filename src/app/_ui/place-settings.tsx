@@ -19,6 +19,7 @@ const PLACE_SETTINGS: readonly PlaceSetting[] = [
   { title: "Allgemein", page: "" },
   { title: "Personen und Gruppen", page: "/personen" },
   { title: "Felder", page: "/felder", only: ["project"] },
+  { title: "Regeln", page: "/regeln", only: ["project"], needs: "manage" },
   { title: "Webhooks", page: "/webhooks", only: ["project"], needs: "manage" },
   { title: "Export", page: "/export", only: ["project", "teamspace"] },
   {

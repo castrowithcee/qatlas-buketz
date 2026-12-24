@@ -22,6 +22,7 @@ export const BASE_FIELD_TYPE_LABELS: Record<BaseFieldType, string> = {
   created_by: "Angelegt von",
   updated_by: "Geändert von",
   lookup: "Wert aus Verknüpfung",
+  formula: "Formel",
   link: "Verknüpfung",
 };
 
@@ -42,4 +43,5 @@ export const BASE_FIELD_TYPE_ICONS: Record<BaseFieldType, IconName> = {
   updated_by: "account",
   link: "link",
   lookup: "lookup",
+  formula: "formula",
 };

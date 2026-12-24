@@ -61,6 +61,8 @@ export type Reference = Range &
         kind: "field";
         /** One for every step. Empty when the name leads nowhere. */
         fields: FormulaField[];
+        /** The ways over links to the entry of the first one. */
+        paths: string[][];
         problem?: "missing" | "ambiguous";
       }
     | { kind: "variable" }
@@ -77,6 +79,7 @@ export type Checked = {
   crossesEntries: boolean;
   usesNow: boolean;
   usesTimeZone: boolean;
+  writesNumbers: boolean;
 };
 
 type Scope = {
@@ -141,6 +144,7 @@ class Checker {
   private crossesEntries = false;
   private usesNow = false;
   private usesTimeZone = false;
+  private writesNumbers = false;
   /** What constant arguments cost to check. */
   private readonly run = new Run(0, "UTC");
 
@@ -161,6 +165,7 @@ class Checker {
       crossesEntries: this.crossesEntries,
       usesNow: this.usesNow,
       usesTimeZone: this.usesTimeZone,
+      writesNumbers: this.writesNumbers,
     };
   }
 
@@ -352,7 +357,13 @@ class Checker {
     fields: FormulaField[],
     { start, end }: Range,
   ): Expression {
-    this.references.push({ kind: "field", start, end, fields });
+    this.references.push({
+      kind: "field",
+      start,
+      end,
+      fields,
+      paths: base ? pathsOf(base.type) : [[]],
+    });
     return fields.reduce<Expression | null>((from, field) => {
       if (field.state === "deleted") {
         this.error(
@@ -430,6 +441,7 @@ class Checker {
       start: step.start,
       end: step.end,
       fields: [],
+      paths: [],
       problem,
     });
     if (problem === "ambiguous") {
@@ -484,7 +496,8 @@ class Checker {
     rightAt: Range,
   ): Type {
     if (operator === "&") {
-      this.noteZone(isMoment(left) || isMoment(right));
+      this.noteWritten(left);
+      this.noteWritten(right);
       return TEXT;
     }
     if (operator === "*" || operator === "/") {
@@ -623,6 +636,12 @@ class Checker {
     if (isUsed) this.usesTimeZone = true;
   }
 
+  /** A value of this type becomes text. */
+  private noteWritten(type: Type) {
+    this.noteZone(isMoment(type));
+    if (itemType(type).kind === "number") this.writesNumbers = true;
+  }
+
   private call(node: Node & { kind: "call" }, scope: Scope): Expression {
     const { start, end, name } = node;
     const definition = findFunction(name.text);
@@ -732,7 +751,7 @@ class Checker {
         isSum ? this.sumOf(arg) : undefined,
       );
     }
-    this.noteZone(param.writes === true && isMoment(arg.type));
+    if (param.writes) this.noteWritten(arg.type);
     if (arg.kind !== "constant" || arg.type.kind === "unknown") return;
     try {
       const problem = param.problem?.(arg.value, this.run);

@@ -27,6 +27,7 @@ export const GET = apiRoute(
       baseEntrySummaryQuery(query),
     );
     if (status === "not_found") throw errors.notFound();
+    if (status === "too_slow") throw errors.calculationTooLong();
     if ("message" in result) {
       throw errors.invalidRequest(result.message, result.field);
     }

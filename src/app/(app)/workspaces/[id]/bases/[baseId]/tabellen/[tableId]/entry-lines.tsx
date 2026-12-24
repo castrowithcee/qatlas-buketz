@@ -570,7 +570,11 @@ export function EntryLines({
         ]
       : []),
     ...(stand.hidden
-      ? ["Verknüpfungen, die du nicht sehen darfst, haben hier keine Gruppe."]
+      ? [
+          groupField?.type === "formula"
+            ? "Einträge, deren Ergebnis für dich nicht verfügbar ist, stehen unter „Ohne Wert“."
+            : "Verknüpfungen, die du nicht sehen darfst, haben hier keine Gruppe.",
+        ]
       : []),
   ];
   const below = (notes.length > 0 || footer) && (

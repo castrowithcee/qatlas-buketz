@@ -5,7 +5,7 @@ const FORMATS = { percent: "Prozent", currency: "Betrag" };
 
 /** A number is called by its format. */
 export function typeText({ type, format }: Pick<BaseField, "type" | "format">) {
-  return format && format.kind !== "plain"
+  return type === "number" && format && format.kind !== "plain"
     ? FORMATS[format.kind]
     : BASE_FIELD_TYPE_LABELS[type];
 }

@@ -2,7 +2,7 @@ import type { NextRequest } from "next/server";
 import { getSessionActor } from "@/lib/auth/access";
 import { getBase } from "@/lib/bases";
 import { answerRequest } from "../data";
-import { readRequest } from "../request";
+import { readRequest, TOO_SLOW } from "../request";
 
 const answer = (body: unknown, status = 200) =>
   Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
@@ -33,5 +33,6 @@ export async function GET(
     searchParams,
     asked,
   );
+  if (found === "too_slow") return answer({ error: TOO_SLOW }, 422);
   return found ? answer(found) : answer({ error: "not_found" }, 404);
 }

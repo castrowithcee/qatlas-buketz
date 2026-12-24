@@ -39,6 +39,20 @@ export function Select({
   );
 }
 
+/** The sign of a switch, inside the element with `role="switch"`. */
+export function SwitchMark({ on }: { on: boolean }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={`flex h-6 w-10 items-center rounded-full border p-0.5 ${on ? "border-accent bg-accent justify-end" : "border-control bg-bg justify-start"}`}
+    >
+      <span
+        className={`size-4 rounded-full ${on ? "bg-accent-fg" : "bg-control"}`}
+      />
+    </span>
+  );
+}
+
 /** Checkbox whose whole label is the touch target. */
 export function Check({
   children,

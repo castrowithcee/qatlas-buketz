@@ -164,6 +164,12 @@ describe("what a table offers", () => {
       fieldOf("person"),
       fieldOf("link"),
       fieldOf("url"),
+      fieldOf("formula"),
+      fieldOf("formula", {
+        id: "kept",
+        result: { kind: "date", time: true },
+        reads: { type: "created_at", format: null, options: [] },
+      }),
       list,
       hidden,
     ],
@@ -184,9 +190,13 @@ describe("what a table offers", () => {
     expect(comparisons("date")).toContain("gte");
     expect(comparisons("person")).toEqual(["eq", "ne", "empty", "filled"]);
     expect(comparisons("url")).toEqual(["contains", "empty", "filled"]);
-    for (const field of ["link", "hidden"]) {
+    // The formula is hidden as well.
+    for (const field of ["link", "hidden", "formula"]) {
       expect(comparisons(field), field).toEqual(["empty", "filled"]);
     }
+    expect(comparisons("kept")).toEqual(
+      expect.arrayContaining(["eq", "lt", "gte", "empty"]),
+    );
     const options = (field: string) =>
       choices.conditions!.find(({ id }) => id === field)!.options;
     expect(options("list")).toEqual([{ value: "o", name: "Weiß" }]);
@@ -199,7 +209,8 @@ describe("what a table offers", () => {
     expect(ids(choices.sorts)).toContain("long_text");
     expect(ids(choices.groups)).not.toContain("long_text");
     expect(ids(choices.groups)).not.toContain("list");
-    expect(choices.periods).toEqual(["date"]);
+    expect(choices.periods).toEqual(["date", "kept"]);
+    expect(choices.summaries!.kept).toEqual(["count", "min", "max"]);
     expect(choices.summaries!.number).toContain("average");
     expect(choices.summaries!.date).toEqual(["count", "min", "max"]);
     expect(choices.summaries!.name).toEqual(["count"]);

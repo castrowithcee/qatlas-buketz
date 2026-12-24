@@ -166,6 +166,8 @@ export function suggestedType(field: SourceField): BaseFieldType {
 export function canHold(field: SourceField, type: BaseFieldType): boolean {
   if (type === "link") return linksInside(field);
   if (type === "lookup") return field.type === "lookup" && !field.formula;
+  // It arrives as text.
+  if (type === "formula") return false;
   // Nothing is written there, both fill themselves.
   if (isComputed(type)) return type === field.type;
   if (linksInside(field)) return false;

@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
+import { isTimeZone } from "@/lib/accounts/time-zone";
 import { withActingAccount } from "@/lib/db";
 import { lockVersion, type VersionConflict } from "@/lib/db/version";
 import {
@@ -25,6 +26,7 @@ import {
   strongestRoleSql,
 } from "@/lib/places";
 import { recordChange } from "@/lib/sync";
+import { outdateFormulas } from "./formula-store";
 import { normalizeBaseDescription, normalizeBaseName } from "./rules";
 import { ENTRY_COUNT_SQL, UUID } from "./shared";
 
@@ -41,6 +43,7 @@ export type {
   BaseFilterGroup,
   BaseGroupValue,
 } from "./entry-filter";
+export type { BaseEntryFormula } from "./formula-results";
 export * from "./entry-query";
 export {
   changeBaseField,
@@ -50,6 +53,7 @@ export {
   type BaseField,
   type BaseFieldChange,
   type BaseFieldCursor,
+  type BaseFieldFormula,
   type BaseFieldLink,
   type BaseFieldLookup,
   type BaseFieldPage,
@@ -59,6 +63,13 @@ export {
   type NewBaseFieldLookup,
   type NumberFormat,
 } from "./fields";
+export type {
+  DependentField,
+  FormulaInUse,
+  FormulaText,
+  InvalidFormula,
+} from "./formula-store";
+export * from "./formulas";
 export * from "./linking";
 export * from "./members";
 export * from "./options";
@@ -81,6 +92,8 @@ export type Base = {
   archived: boolean;
   /** One of the groups with a role in it, whose leads manage it. */
   responsibleGroup: ResponsibleGroup | null;
+  /** What times in its formulas read as, whoever looks at them. */
+  timeZone: string;
   version: number;
   /** The strongest role the actor holds in it, own or through a group. Null for one who sees it without any. */
   roleName: string | null;
@@ -89,7 +102,7 @@ export type Base = {
 };
 
 const COLUMNS = `b.id, b.workspace_id AS "workspaceId", b.name, b.description,
-       b.archived_at IS NOT NULL AS archived, b.version,
+       b.archived_at IS NOT NULL AS archived, b.time_zone AS "timeZone", b.version,
        ${responsibleGroupSql("b.id")} AS "responsibleGroup",
        (SELECT s.name FROM (${strongestRoleSql("b.id", "app.acting_account()")}) s) AS "roleName",
        (SELECT COALESCE(json_agg(json_build_object('id', bt.id, 'name', bt.name, 'entryCount', ${ENTRY_COUNT_SQL})
@@ -331,6 +344,8 @@ export type BaseChange = {
   archived?: boolean;
   /** One of the groups with a role in it, null for none. Not for a token. */
   responsibleGroupId?: string | null;
+  /** The name of one that app and database know. */
+  timeZone?: string;
 };
 
 export type ChangeBaseResult =
@@ -341,6 +356,7 @@ export type ChangeBaseResult =
         | "forbidden"
         | "invalid_name"
         | "invalid_description"
+        | "invalid_time_zone"
         | ResponsibleGroupRefusal
         /** Without the leads of the former group nobody else would manage it. */
         | "last_manager";
@@ -348,7 +364,7 @@ export type ChangeBaseResult =
   | VersionConflict;
 
 /**
- * Renames, describes, archives, brings back and sets the responsible group. Needs project.manage in
+ * Renames, describes, archives, brings back, sets the time zone and the responsible group. Needs project.manage in
  * the base. Its tables do not count for its version.
  */
 export async function changeBase(
@@ -365,7 +381,7 @@ export async function changeBase(
       : normalizeBaseDescription(change.description);
   if (description === null) return { status: "invalid_description" };
   if (!UUID.test(baseId)) return { status: "not_found" };
-  const { responsibleGroupId } = change;
+  const { responsibleGroupId, timeZone } = change;
   return withActingAccount<ChangeBaseResult>(actor, async (client) => {
     const may = (permission: "project.view" | "project.manage") =>
       clientHasPlacePermission(client, "base", baseId, permission);
@@ -377,6 +393,9 @@ export async function changeBase(
     if (!(await may("project.manage"))) return { status: "forbidden" };
     const conflict = await lockVersion(client, "base", baseId, change.version);
     if (conflict) return conflict;
+    if (timeZone !== undefined && !(await isTimeZone(client, timeZone))) {
+      return { status: "invalid_time_zone" };
+    }
     const responsible =
       responsibleGroupId === undefined
         ? "same"
@@ -384,6 +403,7 @@ export async function changeBase(
     if (responsible !== "same" && responsible !== "change") {
       return { status: responsible };
     }
+    const before = (await selectBase(client, baseId))!;
     await client.query(
       `UPDATE base
           SET name = COALESCE($2::text, name),
@@ -391,6 +411,7 @@ export async function changeBase(
               archived_at = CASE $4::boolean WHEN true THEN COALESCE(archived_at, now())
                                              WHEN false THEN NULL
                                              ELSE archived_at END,
+              time_zone = COALESCE($6::text, time_zone),
               version = version + $5::integer
         WHERE id = $1`,
       [
@@ -400,8 +421,15 @@ export async function changeBase(
         change.archived ?? null,
         // The responsible group is part of it. This only wakes the trigger, which sets the version.
         responsible === "change" ? 1 : 0,
+        timeZone ?? null,
       ],
     );
+    if (timeZone !== undefined && timeZone !== before.timeZone) {
+      await outdateFormulas(
+        client,
+        before.tables.map(({ id }) => id),
+      );
+    }
     if (responsibleGroupId !== undefined && responsible === "change") {
       await setResponsibleGroup(client, baseId, responsibleGroupId);
     }
