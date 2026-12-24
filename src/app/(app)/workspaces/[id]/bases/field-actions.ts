@@ -12,8 +12,17 @@ import {
   createBaseFieldOption,
   getBase,
   getBaseField,
+  getBaseLinkEditing,
   listBaseFields,
+  listBaseLinkTargets,
+  listBaseLookupChoices,
+  LOOKUP_AGGREGATIONS,
   type BaseFieldChange,
+  type LinkFieldEditing,
+  type LinkTargetTable,
+  type LookupLink,
+  type NewBaseFieldLink,
+  type NewBaseFieldLookup,
   type NumberFormat,
 } from "@/lib/bases";
 import { COLORS, ENTRY_NAME_MAX_LENGTH } from "@/lib/catalogs/rules";
@@ -31,6 +40,8 @@ export type BaseFieldState = {
   fieldId?: string;
   /** What the next change is based on after somebody else changed the field. */
   version?: number;
+  /** The input that the message is about. */
+  at?: "name" | "otherName";
 } | null;
 
 const FORBIDDEN = "Dafür fehlt dir die Berechtigung.";
@@ -53,16 +64,23 @@ const REFUSALS = {
   no_options: "Dieses Feld hat keine Optionen.",
   formula_in_use:
     "Eine Formel oder ein Wert aus Verknüpfung nutzt dieses Feld und passt nicht zu dieser Änderung.",
+  unknown_target: "Dieses Ziel gibt es nicht oder du darfst es nicht sehen.",
+  unknown_link_field: "Diese Verknüpfung gibt es hier nicht mehr.",
+  unknown_target_field: "Dieses Feld gibt es in der Zieltabelle nicht mehr.",
+  unfit_aggregation: "Diese Auswertung passt nicht zu dem Feld.",
+  unstored_formula:
+    "Diese Formel wird bei jedem Lesen neu berechnet und kann nicht übernommen werden.",
+  invalid_other_name: `Der Name am anderen Ende ist leer oder länger als ${ENTRY_NAME_MAX_LENGTH} Zeichen.`,
+  other_forbidden: "In der Base am anderen Ende darfst du keine Felder ändern.",
+  other_archived: "Die Base am anderen Ende ist archiviert.",
   unfit_format:
     "Die Formel ergibt keine Zahl. Nimm das Zahlenformat zurück oder ändere die Formel.",
 } as const;
 const refusal = (status: string): string =>
   REFUSALS[status as keyof typeof REFUSALS] ?? FORBIDDEN;
 
-/** Links, what is read through them and formulas are not created here. */
-const CREATABLE = BASE_FIELD_TYPES.filter(
-  (type) => type !== "link" && type !== "lookup" && type !== "formula",
-);
+/** A formula has an action of its own. */
+const CREATABLE = BASE_FIELD_TYPES.filter((type) => type !== "formula");
 
 /** The ids of a place; whether the table belongs to the base and so on, the operations check. */
 async function targetOf(place: {
@@ -103,6 +121,34 @@ function formatOf(form: FormData): NumberFormat {
     : { kind };
 }
 
+const NAMED_KINDS = ["task", "project", "page"] as const;
+
+function linkOf(form: FormData): NewBaseFieldLink {
+  const target = field(form, "target");
+  const multiple = field(form, "multiple") === "true";
+  const kind = NAMED_KINDS.find((one) => one === target);
+  if (kind) return { kind, multiple };
+  return {
+    kind: "entry",
+    tableId: target,
+    multiple,
+    ...(field(form, "mirror") === "true" && {
+      otherSide: {
+        name: field(form, "otherName"),
+        multiple: field(form, "otherMultiple") === "true",
+      },
+    }),
+  };
+}
+
+function lookupOf(form: FormData): NewBaseFieldLookup {
+  const linkFieldId = field(form, "linkFieldId");
+  const aggregation = choice(form, "aggregation", [...LOOKUP_AGGREGATIONS]);
+  return aggregation === "count"
+    ? { linkFieldId, aggregation }
+    : { linkFieldId, aggregation, fieldId: field(form, "fieldId") };
+}
+
 export async function createBaseFieldAction(
   _previous: BaseFieldState,
   form: FormData,
@@ -117,9 +163,20 @@ export async function createBaseFieldAction(
     format: type === "number" ? formatOf(form) : null,
     required: field(form, "required") === "true",
     defaultValue: defaultOf(type, form),
+    link: type === "link" ? linkOf(form) : undefined,
+    lookup: type === "lookup" ? lookupOf(form) : undefined,
   });
   if (result.status !== "created") {
-    return { tone: "error", message: refusal(result.status) };
+    return {
+      tone: "error",
+      message: refusal(result.status),
+      at:
+        result.status === "invalid_name"
+          ? "name"
+          : result.status === "invalid_other_name"
+            ? "otherName"
+            : undefined,
+    };
   }
   const after = field(form, "after");
   if (after) {
@@ -278,6 +335,168 @@ export async function saveFormulaFieldAction(
   }
   refresh();
   return { status: "saved", fieldId: result.field.id };
+}
+
+type TablePlace = { workspaceId: string; baseId: string; tableId: string };
+
+/** Null as well for who may not manage the base. */
+export async function loadLinkTargetsAction(
+  place: TablePlace,
+): Promise<LinkTargetTable[] | null> {
+  const found = await targetOf(place);
+  return found && listBaseLinkTargets(found.who, found.baseId);
+}
+
+export async function loadLookupChoicesAction(
+  place: TablePlace,
+): Promise<LookupLink[] | null> {
+  const found = await targetOf(place);
+  return found && listBaseLookupChoices(found.who, found.baseId, found.tableId);
+}
+
+export async function loadLinkFieldAction(
+  place: TablePlace,
+  fieldId: string,
+): Promise<LinkFieldEditing | null> {
+  const found = await targetOf(place);
+  return (
+    found && getBaseLinkEditing(found.who, found.baseId, found.tableId, fieldId)
+  );
+}
+
+const linkFieldSchema = z.object({
+  /** What is sent of the field itself. */
+  own: z.object({
+    version: z.number(),
+    name: z.string().optional(),
+    description: z.string().optional(),
+    multiple: z.boolean().optional(),
+  }),
+  /** Of the field of the other side. */
+  other: z
+    .object({
+      version: z.number(),
+      name: z.string().optional(),
+      multiple: z.boolean().optional(),
+    })
+    .optional(),
+});
+export type LinkFieldInput = z.input<typeof linkFieldSchema>;
+
+export type LinkFieldState =
+  | { status: "saved" }
+  | {
+      status: "refused";
+      message: string;
+      /** The input that the message is about. */
+      at?: "name" | "multiple" | "otherName" | "otherMultiple";
+      /** The field itself is stored, only the other side was refused. */
+      ownSaved?: boolean;
+      /** What the next send is based on. */
+      versions?: { own?: number; other?: number };
+    };
+
+function linkRefusal(
+  result: Awaited<ReturnType<typeof changeBaseField>>,
+  side: "own" | "other",
+) {
+  if (result.status === "several_links") {
+    const { entryCount } = result;
+    return {
+      message:
+        entryCount === 1
+          ? "Ein Eintrag ist mit mehreren verbunden. Löse die Verknüpfungen zuerst."
+          : `${entryCount.toLocaleString("de-DE")} Einträge sind mit mehreren verbunden. Löse die Verknüpfungen zuerst.`,
+      at: side === "own" ? ("multiple" as const) : ("otherMultiple" as const),
+    };
+  }
+  return {
+    message: refusal(result.status),
+    at:
+      result.status === "invalid_name"
+        ? side === "own"
+          ? ("name" as const)
+          : ("otherName" as const)
+        : undefined,
+  };
+}
+
+/** Saves what is sent of a link field and of its other side, each a field of its own. */
+export async function saveLinkFieldAction(
+  place: TablePlace,
+  fieldId: string,
+  input: LinkFieldInput,
+): Promise<LinkFieldState> {
+  const parsed = linkFieldSchema.safeParse(input);
+  const found = parsed.success && (await targetOf(place));
+  if (!found) return { status: "refused", message: REFUSALS.not_found };
+  const { who, baseId, tableId } = found;
+  const { own, other } = parsed.data!;
+  const change = ({
+    version,
+    name,
+    description,
+    multiple,
+  }: NonNullable<LinkFieldInput>["own"]): BaseFieldChange => ({
+    version,
+    name,
+    description: description?.replace(/\r\n/g, "\n"),
+    link: multiple === undefined ? undefined : { multiple },
+  });
+  let ownVersion = own.version;
+  if (Object.keys(own).length > 1) {
+    const result = await changeBaseField(
+      who,
+      baseId,
+      tableId,
+      fieldId,
+      change(own),
+    );
+    if (result.status === "version_conflict") {
+      refresh();
+      const now = await getBaseField(who, baseId, tableId, fieldId);
+      return {
+        status: "refused",
+        message: REFUSALS.version_conflict,
+        versions: { own: now?.version },
+      };
+    }
+    if (result.status !== "changed") {
+      return { status: "refused", ...linkRefusal(result, "own") };
+    }
+    ownVersion = result.field.version;
+    refresh();
+  }
+  if (!other) return { status: "saved" };
+  const ownSaved = ownVersion !== own.version;
+  const target = (await getBaseField(who, baseId, tableId, fieldId))?.link
+    ?.target;
+  if (!target?.fieldId) {
+    return { status: "refused", message: REFUSALS.not_found, ownSaved };
+  }
+  const result = await changeBaseField(
+    who,
+    target.baseId,
+    target.tableId,
+    target.fieldId,
+    change(other),
+  );
+  if (result.status === "changed") {
+    refresh();
+    return { status: "saved" };
+  }
+  const now =
+    result.status === "version_conflict"
+      ? await getBaseField(who, target.baseId, target.tableId, target.fieldId)
+      : null;
+  return {
+    status: "refused",
+    ...(now
+      ? { message: REFUSALS.version_conflict }
+      : linkRefusal(result, "other")),
+    ownSaved,
+    versions: { own: ownVersion, other: now?.version },
+  };
 }
 
 export async function createBaseOptionAction(

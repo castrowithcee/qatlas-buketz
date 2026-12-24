@@ -8,7 +8,10 @@ import {
   createBaseTable,
   deleteBaseTable,
   getBaseDiagram,
+  getBaseLinkEditing,
   getBaseTable,
+  listBaseLinkTargets,
+  listBaseLookupChoices,
   type NewBaseFieldLink,
 } from "@/lib/bases";
 import { createApiTokenValue } from "@/lib/tokens/token";
@@ -239,6 +242,49 @@ COMMIT;`,
       node: wines,
       x: 60,
       y: 20,
+    });
+  });
+
+  it("offers targets, lookups and the window of a link to managers alone", async () => {
+    for (const who of ["editor", ...WITHOUT_ACCESS] as const) {
+      expect(await listBaseLinkTargets(actor(who), base), who).toBeNull();
+      expect(
+        await listBaseLookupChoices(actor(who), base, wines),
+        who,
+      ).toBeNull();
+      expect(
+        await getBaseLinkEditing(actor(who), base, wines, supplier),
+        who,
+      ).toBeNull();
+    }
+    const targets = (await listBaseLinkTargets(actor("manager"), base))!;
+    expect(
+      targets.map(({ name, baseName, otherSide }) => [
+        name,
+        baseName,
+        otherSide,
+      ]),
+    ).toEqual([
+      ["Weine", null, "ok"],
+      ["Lieferanten", "Einkauf", "ok"],
+      ["Verschlusssache", "Geheim", "ok"],
+    ]);
+    const links = (await listBaseLookupChoices(actor("manager"), base, wines))!;
+    expect(links.map(({ fieldId }) => fieldId)).toEqual([
+      supplier,
+      tasks,
+      secretLink,
+    ]);
+    expect(links[0]!.fields).toEqual([
+      expect.objectContaining({ name: "Name", aggregations: ["list"] }),
+    ]);
+    expect(links[1]!.fields).toEqual([]);
+    expect(
+      await getBaseLinkEditing(actor("manager"), base, wines, supplier),
+    ).toMatchObject({
+      tableName: "Weine",
+      target: { name: "Lieferanten", baseName: "Einkauf" },
+      other: { name: "Weine", multiple: true },
     });
   });
 

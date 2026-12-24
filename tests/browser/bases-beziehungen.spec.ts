@@ -86,3 +86,57 @@ INSERT INTO app.base_entry_link (field_id, base_id, entry_id, target_task_id, po
     new RegExp(`${tables}/[^/]+\\?eintrag=${entry}$`),
   );
 });
+
+test("a link with several on both sides is added and changed by keyboard alone", async ({
+  member,
+  page,
+}) => {
+  const tables = addBase(member);
+  await member.signIn();
+  await page.goto(tables.replace(/tabellen$/, "beziehungen"));
+
+  const add = page.getByRole("button", { name: "Verknüpfung", exact: true });
+  await hydrated(add);
+  await add.focus();
+  await page.keyboard.press("Enter");
+
+  const create = page.getByRole("dialog", { name: "Verknüpfung anlegen" });
+  const name = create.getByRole("textbox", { name: "Name des Felds" });
+  await expect(
+    create.getByRole("checkbox", { name: "Am anderen Ende zeigen" }),
+  ).toBeChecked();
+  await expect(name).toBeFocused();
+  await page.keyboard.type("Bezugsquellen");
+  await expect(
+    create.getByRole("textbox", { name: "Name am anderen Ende" }),
+  ).toHaveValue("Weine");
+  await expect(create).toContainText(
+    "Jeder Eintrag in „Weine“ kann mit mehreren Einträgen in „Lieferanten“ verknüpft sein, und jeder Eintrag in „Lieferanten“ mit mehreren in „Weine“.",
+  );
+  await page.keyboard.press("Enter");
+  await expect(create).toBeHidden();
+  await expect(add).toBeFocused();
+
+  const list = page.getByRole("region", { name: /Verknüpfungen/ });
+  const row = list
+    .getByRole("listitem")
+    .filter({ hasText: "Feld „Bezugsquellen“" });
+  await expect(row).toContainText("viele zu vielen. Am anderen Ende: „Weine“");
+  const chart = page.getByRole("region", { name: /Schaubild/ });
+  await expect(
+    chart.getByRole("button", { name: /^Bezugsquellen/ }),
+  ).toBeVisible();
+
+  const edit = row.getByRole("button", { name: /Bearbeiten/ });
+  await edit.focus();
+  await page.keyboard.press("Enter");
+  const change = page.getByRole("dialog", { name: "Verknüpfung bearbeiten" });
+  await expect(
+    change.getByRole("textbox", { name: "Name des Felds" }),
+  ).toBeFocused();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.type("Händler");
+  await page.keyboard.press("Enter");
+  await expect(change).toBeHidden();
+  await expect(list).toContainText("Feld „Händler“");
+});

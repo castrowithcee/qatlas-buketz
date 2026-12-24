@@ -14,14 +14,7 @@ import {
 } from "@/app/_ui/field-type-labels";
 import { Icon } from "@/app/_ui/icons";
 import type { DiagramTable } from "@/lib/bases/diagram";
-import {
-  CARD_WIDTH,
-  HEAD,
-  ROW,
-  shownFields,
-  TOGGLE,
-  type Point,
-} from "./geometry";
+import { CARD_WIDTH, HEAD, shownFields, TOGGLE, type Point } from "./geometry";
 
 export const rem = (pixels: number) => `${pixels / 16}rem`;
 
@@ -41,14 +34,18 @@ export type CardProps = {
   href: string | null;
   x: number;
   y: number;
+  /** The height of its field rows; missing while unknown, then `coarseY` and the styles decide. */
+  row?: number;
+  coarseY?: number;
   expanded: boolean;
   canArrange: boolean;
   onExpand: (node: string) => void;
   onMove: (node: string, to: Point) => void;
   /** The move is over, so that it can be stored. */
   onDrop: (node: string, at: Point) => void;
-  /** Makes the link fields into buttons that edit them. */
+  /** Makes those link fields into buttons that edit them. */
   onEdit?: (fieldId: string) => void;
+  editable?: ReadonlySet<string>;
 };
 
 /** One card of the diagram. Memoized: while one is dragged, the others are not drawn again. */
@@ -59,12 +56,15 @@ export const Card = memo(function Card({
   href,
   x,
   y,
+  row,
+  coarseY,
   expanded,
   canArrange,
   onExpand,
   onMove,
   onDrop,
   onEdit,
+  editable,
 }: CardProps) {
   const drag = useRef<{ from: Point; at: Point; to: Point | null } | null>(
     null,
@@ -156,8 +156,14 @@ export const Card = memo(function Card({
       role="group"
       aria-label={table?.baseName ? `${name}, ${table.baseName}` : name}
       data-card={node}
-      className={`border-control bg-surface rounded-control absolute overflow-hidden border focus-within:z-10 ${table?.baseName || !table ? "border-dashed" : ""}`}
-      style={{ left: rem(x), top: rem(y), width: rem(CARD_WIDTH) }}
+      className={`border-control bg-surface rounded-control absolute overflow-hidden border focus-within:z-10 ${coarseY === undefined ? "" : "top-(--top) pointer-coarse:top-(--coarse-top)"} ${table?.baseName || !table ? "border-dashed" : ""}`}
+      style={{
+        left: rem(x),
+        width: rem(CARD_WIDTH),
+        ...(coarseY === undefined
+          ? { top: rem(y) }
+          : ({ "--top": rem(y), "--coarse-top": rem(coarseY) } as object)),
+      }}
     >
       {href ? (
         <Link
@@ -205,20 +211,27 @@ export const Card = memo(function Card({
                 </span>
               </>
             );
-            const row = `flex w-full items-center gap-2 px-2.5 text-[0.8125rem] ${linked ? "text-fg" : "text-muted"}`;
+            const height = row === undefined ? undefined : rem(row);
+            const line = `flex w-full items-center gap-2 px-2.5 text-[0.8125rem] ${linked ? "text-fg" : "text-muted"} ${
+              row !== undefined
+                ? ""
+                : onEdit
+                  ? "h-[1.625rem] pointer-coarse:h-[2.75rem]"
+                  : "h-[1.625rem]"
+            }`;
             return (
               <li key={field.id} title={field.name}>
-                {linked && onEdit ? (
+                {linked && onEdit && (editable?.has(field.id) ?? true) ? (
                   <button
                     type="button"
-                    className={`${row} hover:bg-hover`}
-                    style={{ height: rem(ROW) }}
+                    className={`${line} hover:bg-hover`}
+                    style={{ height }}
                     onClick={() => onEdit(field.id)}
                   >
                     {inner}
                   </button>
                 ) : (
-                  <span className={row} style={{ height: rem(ROW) }}>
+                  <span className={line} style={{ height }}>
                     {inner}
                   </span>
                 )}

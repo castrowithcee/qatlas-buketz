@@ -8,6 +8,8 @@ import type {
 export const CARD_WIDTH = 186;
 export const HEAD = 44;
 export const ROW = 26;
+/** For rows that are buttons, on a coarse pointer. */
+export const TOUCH_ROW = 44;
 export const TOGGLE = 44;
 const COLUMNS = 4;
 const COLUMN = CARD_WIDTH + 60;
@@ -30,11 +32,15 @@ export function shownFields(table: DiagramTable, expanded: boolean) {
   return { fields, foldable: foldable && table.fields.length > fields.length };
 }
 
-export function cardHeight(table: DiagramTable | null, expanded: boolean) {
+export function cardHeight(
+  table: DiagramTable | null,
+  expanded: boolean,
+  row = ROW,
+) {
   if (!table) return HEAD;
   const { fields } = shownFields(table, expanded);
   const folds = table.fields.length > FOLD_ABOVE;
-  return HEAD + ROW * fields.length + (folds ? TOGGLE : 0);
+  return HEAD + row * fields.length + (folds ? TOGGLE : 0);
 }
 
 /**

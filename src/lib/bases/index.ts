@@ -93,6 +93,7 @@ export type {
   InvalidFormula,
 } from "./formula-store";
 export * from "./formulas";
+export * from "./link-editing";
 export * from "./linking";
 export * from "./members";
 export * from "./options";

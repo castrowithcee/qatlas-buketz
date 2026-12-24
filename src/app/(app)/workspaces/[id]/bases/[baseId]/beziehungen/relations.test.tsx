@@ -90,6 +90,15 @@ describe("the relations of a base", () => {
     expect(onEdit.mock.calls).toEqual([["a1"], ["a1"]]);
   });
 
+  it("offers editing only for the links that can be edited", () => {
+    const onEdit = vi.fn();
+    show({ onEdit, editable: new Set(["a1"]) });
+    expect(screen.queryByRole("button", { name: /Geheim/ })).toBeNull();
+    // The field of the other side opens the link that it belongs to.
+    fireEvent.click(screen.getByRole("button", { name: /^Sortiment/ }));
+    expect(onEdit.mock.calls).toEqual([["a1"]]);
+  });
+
   it("moves a card with the arrow keys and stores it once", async () => {
     actions.arrangeAction.mockResolvedValue(null);
     show();
