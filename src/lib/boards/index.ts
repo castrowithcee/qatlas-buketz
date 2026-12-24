@@ -20,6 +20,7 @@ export * from "./export";
 export * from "./move";
 export * from "./read";
 export * from "./rules";
+export * from "./tiles";
 export * from "./trash";
 export * from "./versions";
 export * from "./write";

@@ -47,6 +47,24 @@ describe("third-party notices", () => {
     expect(missing).toEqual([]);
   });
 
+  it("knows a license and its text for every installed package", () => {
+    const read = (file: string) =>
+      JSON.parse(readFileSync(join(__dirname, "..", file), "utf8"));
+    const lock = read("package-lock.json") as {
+      packages: Record<string, { dev?: boolean; devOptional?: boolean }>;
+    };
+    const overrides = read("scripts/licenses/overrides.json");
+    const entries = Object.entries(lock.packages)
+      .filter(([dir, { dev, devOptional }]) => dir && !dev && !devOptional)
+      .map(([dir]) => join(__dirname, "..", dir))
+      // Never part of the image. Of the binaries for other platforms none is installed.
+      .filter((dir) => !/node_modules\/(sharp$|@img\/)/.test(dir))
+      .filter((dir) => existsSync(join(dir, "package.json")))
+      .map((dir) => packageEntry(dir, overrides));
+    expect(entries.length).toBeGreaterThan(200);
+    expect(problems(entries)).toEqual([]);
+  });
+
   it("names each package without a license or a license text", () => {
     const found = problems([
       pkg("unlicensed", {}, { LICENSE: "text" }),

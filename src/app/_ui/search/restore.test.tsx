@@ -178,6 +178,7 @@ it("is always about what is deleted, whatever the address says", () => {
     "Alles 0",
     "Aufgaben 0",
     "Seiten 0",
+    "Boards 0",
     "Dateien 0",
     "Projekte und Teamspaces 0",
     "Bases 0",

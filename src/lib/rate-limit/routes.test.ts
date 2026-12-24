@@ -4,12 +4,13 @@ import { unstable_doesMiddlewareMatch as doesMatch } from "next/experimental/tes
 import { describe, expect, it, vi } from "vitest";
 import { endpoints } from "@/lib/api/endpoints";
 import { config } from "@/proxy";
-import nextConfig from "../../../next.config";
+import createNextConfig from "../../../next.config";
 import { limitOf, SERVICES } from "./routes";
 
 vi.stubEnv("PUBLIC_URL", "http://app.test");
 vi.stubEnv("BETTER_AUTH_SECRET", "x".repeat(32));
 
+const nextConfig = createNextConfig("test");
 const SRC = join(process.cwd(), "src");
 const APP = join(SRC, "app");
 const files = (dir: string) =>
@@ -137,13 +138,24 @@ describe("the limits of all routes", () => {
     const redirects = (await nextConfig.redirects!()).map(({ source }) =>
       source.replace(/:\w+/g, "value"),
     );
-    for (const path of ["/_next/static/chunk.js", ...redirects]) {
+    for (const path of [
+      "/_next/static/chunk.js",
+      "/excalidraw/fonts/Nunito/a.woff2",
+      ...redirects,
+    ]) {
       expect(limitOf(path).by, path).toBe("static");
     }
-    for (const path of ["/_next/data/x", "/workspaces/a/projekte/b/c/board"]) {
+    for (const path of [
+      "/_next/data/x",
+      "/excalidraw/x",
+      "/workspaces/a/projekte/b/c/board",
+    ]) {
       expect(limitOf(path).by, path).toBe("proxy");
     }
-    expect(readdirSync(join(process.cwd(), "public"))).toEqual([".gitkeep"]);
+    // The fonts of boards are only there after a build.
+    expect([".gitkeep", "excalidraw"]).toEqual(
+      expect.arrayContaining(readdirSync(join(process.cwd(), "public"))),
+    );
   });
 
   it("know every service that listens", () => {

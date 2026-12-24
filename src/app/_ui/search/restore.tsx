@@ -11,6 +11,7 @@ import {
 import {
   baseFieldsPath,
   baseTablePath,
+  boardPath,
   filePath,
   pagePath,
   taskPath,
@@ -457,10 +458,11 @@ export function useRestore(
       let href = taskPath(workspaceId, place.id, hit.id);
       if (hit.kind === "file") {
         href = filePath(workspaceId, place, hit.id);
-      } else if (hit.kind === "page" && place.kind !== "base") {
+      } else if (hit.kind !== "task" && place.kind !== "base") {
         const { kind, id } = place;
-        href = pagePath(workspaceId, { kind, id }, hit.id);
-        reloadPlace(id);
+        const path = hit.kind === "board" ? boardPath : pagePath;
+        href = path(workspaceId, { kind, id }, hit.id);
+        if (hit.kind === "page") reloadPlace(id);
       }
       drop(hit);
       setDone({ hit, place, href });
