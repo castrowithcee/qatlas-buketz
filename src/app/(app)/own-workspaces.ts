@@ -99,6 +99,10 @@ export const ownWorkspaces = cache(async () => {
             (!!personal && (personal.canOpen || personal.areas.length > 0)) ||
             personalProjects.length > 0,
           personalProjects,
+          ownPlaces: [
+            ...(personal?.areas.filter(({ own }) => own) ?? []),
+            ...(inPersonal?.own ?? []),
+          ].map(({ id }) => id),
           hasShared: !!shared && shared.items.length > 0,
           // Only what the browser needs; the frame hands this to a client component.
           projects: data.projects.map(

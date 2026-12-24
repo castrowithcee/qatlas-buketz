@@ -151,7 +151,7 @@ UPDATE app.workspace_member SET role_id = '${without}' WHERE workspace_id = '${w
     );
   });
 
-  it("is final, and only the database function sets the mark", () => {
+  it("keeps its mark, which only the functions of the database set and take away", () => {
     for (const statement of [
       `UPDATE app.place SET area_id = NULL WHERE id = '${project}';`,
       `UPDATE app.place SET area_id = '${area}' WHERE id = '${team.project}';`,

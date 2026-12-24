@@ -18,6 +18,13 @@ import {
  * others every value on their way over links, as the account that reads sees it.
  */
 
+/** The database answers in any order. Sorts by what comes first in ids, as the time may not suffice for all. */
+function inOrderOf(ids: string[]) {
+  const places = new Map(ids.map((id, at) => [id, at]));
+  return (a: string, b: string) => (places.get(a) ?? 0) - (places.get(b) ?? 0);
+}
+
+/** The entries of each table in the order of the ids. */
 export const selectSources = async (
   client: PoolClient,
   entryIds: string[],
@@ -27,7 +34,11 @@ export const selectSources = async (
     "SELECT s.sources FROM app.base_formula_sources($1::uuid[], $2) s (sources)",
     [entryIds, held],
   );
-  return rows.map(({ sources }) => sources);
+  const compare = inOrderOf(entryIds);
+  return rows.map(({ sources }) => ({
+    ...sources,
+    entries: sources.entries.toSorted((a, b) => compare(a.id, b.id)),
+  }));
 };
 
 /** What is asked for takes more time or memory than one call may. */
@@ -101,7 +112,7 @@ export class EntrySources {
     }
   }
 
-  /** Loads all that the formulas read of the entries, whose ids it returns. */
+  /** Loads all that the formulas read of the entries, whose ids it returns, given ones in their order. */
   async load(
     tableId: string,
     formulas: LoadedFormula[],
@@ -118,7 +129,8 @@ export class EntrySources {
       reached.set(via.join(), await this.loadEntries(need, entries));
     }
     await this.loadNames();
-    return reached.get("")!;
+    const ids = reached.get("")!;
+    return "ids" in roots ? ids.sort(inOrderOf(roots.ids)) : ids;
   }
 
   /** What is read at the end of each way over links, the shortest one first. */

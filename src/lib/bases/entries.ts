@@ -48,6 +48,7 @@ async function selectEntry(
   );
   if (!rows[0]) return null;
   const shape = await loadShape(client, tableId);
+  if (shape.fields.length === 0) return null;
   const entries = [toEntry(rows[0], shape)];
   const linked = await addLinked(client, tableId, shape, entries);
   return (
@@ -135,7 +136,7 @@ type Rules = {
  * Keeps the base open and its fields as they are until the end of the transaction, or tells why
  * nothing can be written.
  */
-async function holdTable(
+export async function holdTable(
   client: PoolClient,
   baseId: string,
   tableId: string,
@@ -148,12 +149,17 @@ async function holdTable(
   ) {
     return { status: "forbidden" };
   }
-  const { rows } = await client.query<{ workspaceId: string; open: boolean }>(
+  const { rows } = await client.query<{
+    workspaceId: string;
+    open: boolean | null;
+  }>(
     `SELECT workspace_id AS "workspaceId", app.hold_base_table(id) AS open
        FROM base_table WHERE id = $1`,
     [tableId],
   );
-  const { workspaceId, open } = rows[0]!;
+  // Both when the table was deleted while this waited for its lock.
+  if (!rows[0] || rows[0].open === null) return { status: "not_found" };
+  const { workspaceId, open } = rows[0];
   return open ? { status: "ok", workspaceId } : { status: "archived" };
 }
 
@@ -327,6 +333,8 @@ type Outcome = {
     | "changed"
     | "same"
     | "conflict"
+    /** Deleted since it was read. */
+    | "gone"
     | keyof typeof LINK_REFUSALS
     | null;
   fieldId: string | null;
@@ -362,6 +370,8 @@ function toResult({
       return { status: "changed", id, version };
     case "conflict":
       return { status: "version_conflict", currentVersion: version };
+    case "gone":
+      return { status: "no_entry" };
     default:
       return {
         status: "invalid_value",
