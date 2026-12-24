@@ -1,0 +1,190 @@
+"use server";
+
+import { refresh } from "next/cache";
+import { z } from "zod";
+import type {
+  Restoration,
+  RestorePreview,
+  RestoreRefusal,
+} from "@/app/_ui/search/restore";
+import type { HitPage } from "@/app/_ui/search/search-results";
+import type { Actor } from "@/lib/auth/actor";
+import { previewPageRestoration, restorePage } from "@/lib/pages";
+import { listRestoreTargets, type RestoreTarget } from "@/lib/search";
+import { previewTaskRestoration, restoreTask } from "@/lib/tasks";
+import { currentActor } from "../own-workspaces";
+import { loadHits } from "../suche/data";
+
+const restorationSchema = z.object({
+  kind: z.enum(["task", "page"]),
+  id: z.guid(),
+  workspaceId: z.guid(),
+  version: z.int().positive(),
+  targetId: z.guid().optional(),
+  seen: z.string().max(10_000).optional(),
+});
+
+type Input = z.infer<typeof restorationSchema>;
+
+const refused = (
+  message: string,
+  more?: Pick<RestoreRefusal, "gone" | "version">,
+): RestoreRefusal => ({ status: "refused", message, ...more });
+
+const INVALID = "Diese Anfrage ist ungültig. Lade die Seite neu.";
+const SIGNED_OUT = "Du bist nicht mehr angemeldet. Lade die Seite neu.";
+const GONE =
+  "Nichts wurde wiederhergestellt. Es liegt nicht mehr in deinem Papierkorb: Jemand hat es inzwischen wiederhergestellt oder endgültig gelöscht, oder du darfst dort nicht mehr bearbeiten.";
+const NO_TARGET =
+  "Nichts wurde wiederhergestellt. Dorthin geht es nicht mehr, weil es den Ort nicht mehr gibt oder dir dort das Recht fehlt. Wähle einen anderen Ort.";
+
+type Refused = Exclude<
+  | Awaited<ReturnType<typeof restorePage>>
+  | Awaited<ReturnType<typeof restoreTask>>
+  | Awaited<ReturnType<typeof previewTaskRestoration>>
+  | Awaited<ReturnType<typeof previewPageRestoration>>,
+  { status: "restored" | "ok" }
+>;
+
+function refusalOf(refusal: Refused): RestoreRefusal {
+  switch (refusal.status) {
+    case "not_found":
+      refresh();
+      return refused(GONE, { gone: true });
+    case "version_conflict":
+      refresh();
+      return refused(
+        "Es wurde inzwischen geändert. Nichts wurde wiederhergestellt. Versuche es erneut.",
+        { version: refusal.currentVersion },
+      );
+    case "archived":
+      return refused(
+        "Der Ort ist inzwischen archiviert. Nichts wurde wiederhergestellt.",
+      );
+    case "too_many_pages":
+    case "too_many_subtasks":
+      return refused(
+        "Mit allem darunter ist es zu viel auf einmal. Nichts wurde wiederhergestellt.",
+      );
+    case "subtasks_forbidden":
+      return refused(
+        "Für einzelne Unteraufgaben fehlt dir das Recht. Nichts wurde wiederhergestellt.",
+      );
+    case "former_projects_forbidden": {
+      const named = refusal.projects.map(({ name }) => `„${name}“`);
+      if (refusal.hidden > 0) {
+        named.push(`${refusal.hidden} weitere, die du nicht siehst`);
+      }
+      return refused(
+        `Dafür müsste die Aufgabe Projekte verlassen, in denen du das nicht darfst: ${named.join(", ")}. Nichts wurde wiederhergestellt.`,
+      );
+    }
+    default:
+      return refused(NO_TARGET);
+  }
+}
+
+/** The target among the places that the account may edit in; it decides the kind of the place. */
+async function targetOf(actor: Actor, { kind, workspaceId, targetId }: Input) {
+  const targets = await listRestoreTargets(actor, workspaceId);
+  return targets.find(
+    (target) =>
+      target.id === targetId && (kind === "page" || target.kind === "project"),
+  );
+}
+
+async function previewOf(
+  actor: Actor,
+  input: Input,
+): Promise<RestorePreview | RestoreRefusal> {
+  const target = await targetOf(actor, input);
+  if (!target) return refused(NO_TARGET);
+  let below, newReaders, releasesAssignee;
+  if (input.kind === "task") {
+    const result = await previewTaskRestoration(actor, input.id, target.id);
+    if (result.status !== "ok") return refusalOf(result);
+    ({ subtasks: below, newReaders, releasesAssignee } = result);
+  } else {
+    const result = await previewPageRestoration(actor, input.id, target);
+    if (result.status !== "ok") return refusalOf(result);
+    below = result.pages - 1;
+    newReaders = result.newReaders;
+    releasesAssignee = false;
+  }
+  const readers = newReaders.map(({ id }) => id).sort();
+  return {
+    status: "preview",
+    seen: JSON.stringify([target.id, below, readers, releasesAssignee]),
+    below,
+    newReaders,
+    releasesAssignee,
+  };
+}
+
+export async function previewRestoreAction(
+  input: Restoration,
+): Promise<RestorePreview | RestoreRefusal> {
+  const actor = await currentActor();
+  if (!actor) return refused(SIGNED_OUT);
+  const parsed = restorationSchema.safeParse(input);
+  if (!parsed.success || !parsed.data.targetId) return refused(INVALID);
+  return previewOf(actor, parsed.data);
+}
+
+export async function restoreAction(
+  input: Restoration,
+): Promise<{ status: "restored" } | RestorePreview | RestoreRefusal> {
+  const actor = await currentActor();
+  if (!actor) return refused(SIGNED_OUT);
+  const parsed = restorationSchema.safeParse(input);
+  if (!parsed.success) return refused(INVALID);
+  const { kind, id, version, targetId, seen } = parsed.data;
+  if (targetId) {
+    const preview = await previewOf(actor, parsed.data);
+    if (preview.status !== "preview") return preview;
+    if (preview.seen !== seen) {
+      return {
+        ...preview,
+        message:
+          "Seit der Vorschau hat sich etwas geändert. Prüfe sie und bestätige erneut.",
+      };
+    }
+  }
+  let result;
+  if (kind === "task") {
+    result = await restoreTask(actor, id, version, targetId);
+  } else {
+    const target = targetId ? await targetOf(actor, parsed.data) : undefined;
+    if (targetId && !target) return refused(NO_TARGET);
+    result = await restorePage(actor, id, version, target);
+  }
+  if (result.status !== "restored") return refusalOf(result);
+  refresh();
+  return { status: "restored" };
+}
+
+/** The places into which something of this workspace can be restored. */
+export async function restoreTargetsAction(
+  workspaceId: string,
+): Promise<RestoreTarget[] | null> {
+  const actor = await currentActor();
+  const id = z.guid().safeParse(workspaceId);
+  if (!actor || !id.success) return null;
+  return listRestoreTargets(actor, id.data);
+}
+
+/** More hits of the trash with this query; null when they cannot be read. */
+export async function moreTrashAction(
+  query: string,
+  after: string,
+): Promise<HitPage | null> {
+  const actor = await currentActor();
+  if (!actor) return null;
+  const { first } = await loadHits(
+    actor,
+    new URLSearchParams(String(query)),
+    String(after),
+    true,
+  );
+  return first;
+}

@@ -1,4 +1,4 @@
-import type { Person, Task } from "@/lib/tasks";
+import type { MoveProject, Person, Task } from "@/lib/tasks";
 
 /** What the actor may do with the tasks of one project. Without server code. */
 export type TaskProject = {
@@ -18,6 +18,8 @@ export type TaskPlace = {
   projectId: string | null;
   /** By id, every project a shown task is opened in. */
   projects: Record<string, TaskProject>;
+  /** The projects of the workspace between which the actor may move tasks. */
+  moveProjects: MoveProject[];
 };
 
 type Placed = { projects?: Task["projects"] };
@@ -41,5 +43,66 @@ export const statusProjects = (
   Object.fromEntries(
     groups.flatMap(({ tasks }) =>
       tasks.map((task) => [task.id, projectIdOf(place, task)]),
+    ),
+  );
+
+/** Those of the projects that a task can be moved out of, because another one can take it. */
+const leavable = ({ moveProjects }: TaskPlace, ids: string[]) =>
+  moveProjects.filter(
+    ({ id }) =>
+      ids.includes(id) &&
+      moveProjects.some((other) => other.id !== id && !other.archived),
+  );
+
+/** Whether the rights allow to move tasks of this place to another project at all. */
+export const canMoveAny = (place: TaskPlace) =>
+  leavable(
+    place,
+    place.projectId === null
+      ? place.moveProjects.map(({ id }) => id)
+      : [place.projectId],
+  ).length > 0;
+
+/** What drags or opens a menu in a view. Under each of its projects a task has an entry of its own. */
+export const entryOf = (task: { id: string }, project?: string) =>
+  project === undefined ? task.id : `${project}:${task.id}`;
+
+/**
+ * The projects a task can be moved out of; none: it cannot be moved. `project`: that of the group,
+ * when the groups are projects. An entry only leaves the one it is shown in.
+ */
+const sourcesOf = (place: TaskPlace, task: Placed, project?: string) => {
+  const from = project ?? place.projectId;
+  return leavable(place, from ? [from] : task.projects!.map(({ id }) => id));
+};
+
+export const canLeave = (place: TaskPlace, task: Placed, project?: string) =>
+  sourcesOf(place, task, project).length > 0;
+
+export type MovableTask = {
+  id: string;
+  title: string;
+  version: number;
+  /** The projects it can be moved out of. */
+  sources: MoveProject[];
+};
+
+/** The tasks of the view by their entry. `byProject`: the groups are projects. */
+export const movableTasks = (
+  place: TaskPlace,
+  groups: {
+    value: unknown;
+    tasks: (Placed & { id: string; title: string; version: number })[];
+  }[],
+  byProject: boolean,
+): Record<string, MovableTask> =>
+  Object.fromEntries(
+    groups.flatMap(({ value, tasks }) =>
+      tasks.map((task) => {
+        const { id, title, version } = task;
+        const project = byProject ? String(value) : undefined;
+        const sources = sourcesOf(place, task, project);
+        return [entryOf(task, project), { id, title, version, sources }];
+      }),
     ),
   );

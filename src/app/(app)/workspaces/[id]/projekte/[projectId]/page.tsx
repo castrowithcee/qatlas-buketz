@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { MORE_PARAM, toSearchParams } from "@/app/_ui/display-options";
 import { projectPath } from "@/lib/auth/routes";
-import { ProjectExport } from "./export";
+import { listMoveProjects } from "@/lib/tasks";
 import { withParentLinks, withSubtasksBelow } from "./aufgaben/hierarchy-data";
 import { loadTaskGroups, loadViewSource } from "./aufgaben/list-data";
 import { TaskList } from "./aufgaben/task-list";
@@ -47,6 +47,7 @@ export default async function ProjectPage({
     path,
     projectId,
     projects: { [projectId]: { canEdit: quickAdd !== null, members } },
+    moveProjects: await listMoveProjects(actor, id),
   };
   const shared = { place, source, options, more };
   const views = {
@@ -116,7 +117,6 @@ export default async function ProjectPage({
         quickAdd={quickAdd}
         sections={sections}
       />
-      <ProjectExport projectId={projectId} />
     </>
   );
 }

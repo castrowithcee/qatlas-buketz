@@ -147,8 +147,24 @@ export const PAGE_CORE_FIELDS = [
   "hasChildren",
 ] as const;
 
+const listedPageSchema = pageSchema.extend({
+  lastChange: z
+    .object({
+      on: z.string().meta({ description: "Date in UTC, YYYY-MM-DD." }),
+      at: z
+        .string()
+        .nullable()
+        .meta({ description: `ISO 8601 in UTC, ${historyOnly}` }),
+      by: actorSchema.nullable().meta({
+        description: `Also null when it is not known who changed the content. ${historyOnly}`,
+      }),
+    })
+    .meta({
+      description: "The last change of the page, its content included.",
+    }),
+});
 export const pageListQuerySchema = listQuery(
-  PAGE_RESPONSE_FIELDS,
+  Object.keys(listedPageSchema.shape),
   PAGE_CORE_FIELDS,
 ).extend({
   parent: z.uuid().optional().meta({
@@ -768,7 +784,10 @@ function placePages(
       params,
       query: pageListQuerySchema,
       responses: {
-        200: z.object({ data: z.array(pageSchema.partial()), nextCursor }),
+        200: z.object({
+          data: z.array(listedPageSchema.partial()),
+          nextCursor,
+        }),
       },
     },
     {
@@ -1023,7 +1042,7 @@ export const projektwissenEndpoints: Endpoint[] = [
     path: PAGE_CONTENT,
     summary: "The content of a page",
     description:
-      "The whole content without the title, as Markdown unless format says otherwise. The ETag header holds the revision and passes as If-Match of a PUT. Objects it points to show their title only if the account may see them, otherwise 'nicht verfügbar'. With section only that section, in the same formats, 404 if the page has none with this ID. For everybody who may see the place.",
+      "The whole content without the title, as Markdown unless format says otherwise. The ETag header holds the revision and passes as If-Match of a PUT. Objects it points to show their title only if the account may see them, otherwise 'Keine Berechtigung', or 'Gelöscht' once they are gone for good. With section only that section, in the same formats, 404 if the page has none with this ID. For everybody who may see the place.",
     params: pageParamsSchema,
     query: pageContentQuerySchema,
     responses: { 200: "page" },

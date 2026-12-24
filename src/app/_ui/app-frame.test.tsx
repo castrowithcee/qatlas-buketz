@@ -20,6 +20,7 @@ import {
 } from "vitest";
 import { AppFrame } from "./app-frame";
 import { devicePrefs, type DevicePrefs } from "./device-prefs";
+import { closeEditors, openEditor, p } from "./editor/test-editor";
 import type { NavWorkspace } from "./nav-entries";
 import { notificationsRead } from "./unread";
 
@@ -66,10 +67,12 @@ beforeEach(() => {
   vi.stubGlobal(
     "fetch",
     vi.fn(async (path: string) =>
+      // The quick search stays in its failed state here, which has its own tests.
       Response.json(
         path.includes("/task-counts")
           ? { data: answer.open.map((count) => ({ value: null, count })) }
           : { unread: answer.unread },
+        { status: path.includes("/search") ? 503 : 200 },
       ),
     ),
   );
@@ -97,7 +100,7 @@ const rights = {
   canCreate: false,
   canCreateTeamspace: false,
 };
-const managed = { version: 3, canManage: true };
+const managed = { version: 3, canManage: true, canEdit: true };
 
 const workspaces: NavWorkspace[] = [
   {
@@ -304,6 +307,65 @@ describe("AppFrame", () => {
     expect(document.cookie).toContain("buketz-sidebar-collapsed=0");
   });
 
+  it("leads to the search from the top of the sidebar and the fourth place of the bar", () => {
+    const nav = show("/suche");
+    const link = nav.getByRole("link", { name: "Suchen" });
+    expect(link.getAttribute("href")).toBe("/suche");
+    expect(currentOf(link)).toBe("page");
+    const inBar = bar().getAllByRole("listitem");
+    expect(inBar.map(({ textContent }) => textContent)).toEqual([
+      "Meine Aufgaben",
+      "Projekte",
+      "Wissen",
+      "Suchen",
+      "Mehr",
+    ]);
+    // Also for an account without a workspace.
+    cleanup();
+    expect(
+      show("/", { list: [] }).getByRole("link", { name: "Suchen" }),
+    ).toBeTruthy();
+  });
+
+  it("opens the quick search from the sidebar, unless a key is held", async () => {
+    const nav = show("/");
+    const link = nav.getByRole("link", { name: "Suchen" });
+    expect(link.textContent).toMatch(/Strg K|⌘ K/);
+    // happy-dom would follow the link.
+    const stop = (event: Event) => event.preventDefault();
+    window.addEventListener("click", stop);
+    for (const held of ["ctrlKey", "metaKey", "shiftKey"]) {
+      fireEvent.click(link, { [held]: true });
+    }
+    fireEvent.click(bar().getByRole("link", { name: "Suchen" }));
+    await act(() => vi.dynamicImportSettled());
+    expect(screen.queryByRole("combobox")).toBeNull();
+    window.removeEventListener("click", stop);
+    expect(fireEvent.click(link)).toBe(false);
+    expect(await screen.findByRole("combobox")).toBeTruthy();
+  });
+
+  it.each(["/suche", "/konto"])("opens it with Strg+K on %s", async (path) => {
+    show(path);
+    const input = screen.getByRole("textbox", { name: "Eingabe" });
+    fireEvent.keyDown(input, { key: "k", ctrlKey: true });
+    const field = await screen.findByRole("combobox");
+    expect(document.activeElement).toBe(field);
+    fireEvent.keyDown(field, { key: "Escape" });
+    expect(screen.queryByRole("combobox")).toBeNull();
+    fireEvent.keyDown(input, { key: "K", metaKey: true });
+    expect(await screen.findByRole("combobox")).toBeTruthy();
+  });
+
+  it("leaves Strg+K to an editor that takes it", async () => {
+    show("/");
+    const editor = openEditor([p("Text")]);
+    fireEvent.keyDown(editor.view.dom, { key: "k", ctrlKey: true });
+    await act(() => vi.dynamicImportSettled());
+    expect(screen.queryByRole("combobox")).toBeNull();
+    closeEditors();
+  });
+
   it("puts the rest of the phone behind Mehr", async () => {
     answer.unread = 2;
     show("/", { admin: true });
@@ -375,6 +437,35 @@ describe("AppFrame", () => {
     expect(currentOf(onPage.getByRole("link", { name: "Handbuch" }))).toBe(
       "true",
     );
+  });
+
+  it("offers only places that the account may edit as targets of a drag", () => {
+    const [werk] = workspaces;
+    const [open, old] = werk!.projects;
+    const [handbook] = werk!.teamspaces;
+    const list = [
+      {
+        ...werk!,
+        projects: [
+          open!,
+          { ...open!, id: "r", name: "Nur lesen", canEdit: false },
+          { ...old!, canEdit: false },
+        ],
+        teamspaces: [
+          handbook!,
+          { ...handbook!, id: "s", name: "Fremdes", canEdit: false },
+        ],
+      },
+    ];
+    show("/workspaces/w/projekte/a", { list });
+    expect(
+      [...document.querySelectorAll<HTMLElement>("[data-drop-zone]")].map(
+        ({ dataset }) => [dataset.dropKind, dataset.dropZone, dataset.dropName],
+      ),
+    ).toEqual([
+      ["project", "p", "Offen"],
+      ["teamspace", "t", "Handbuch"],
+    ]);
   });
 
   it("lists an archived project only while it is open", () => {
@@ -490,13 +581,15 @@ describe("AppFrame", () => {
         .map((item) => item.textContent);
     expect(names("Offen")).toEqual([
       "Umbenennen",
-      "Einstellungen und Mitglieder",
+      "Personen einladen",
+      "Einstellungen",
+      "Exportieren",
       "Link kopieren",
       "Archivieren",
     ]);
     expect(names("Handbuch")).toEqual([
-      "Einstellungen",
-      "Mitglieder",
+      "Personen",
+      "Exportieren",
       "Link kopieren",
     ]);
     // What such a member may only read.
@@ -570,5 +663,6 @@ describe("AppFrame", () => {
     );
     expect(html).not.toContain("Aktionen für");
     expect(html).not.toContain("Neues Projekt anlegen");
+    expect(html).not.toContain("<kbd");
   });
 });

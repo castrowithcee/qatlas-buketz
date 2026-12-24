@@ -2,6 +2,13 @@ import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
 import { lockVersion, type VersionConflict } from "@/lib/db/version";
+import {
+  checkFieldValues,
+  unmetRequirements,
+  writeFieldValues,
+  type InvalidFieldValue,
+  type RequiredField,
+} from "@/lib/fields";
 import { listProjectMembers } from "@/lib/projects";
 import type { DependentTask } from "./dependencies";
 import { lockHierarchy } from "./hierarchy";
@@ -183,6 +190,98 @@ async function selectAffected(
   return { status: "ok", ids: rows.map(({ id }) => id), hidden };
 }
 
+/** Puts the tasks into the project, at the end. The caller counts their versions. */
+async function joinProject(
+  client: PoolClient,
+  { workspaceId, projectId }: Ends,
+  ids: string[],
+): Promise<void> {
+  expectAll(
+    await client.query(
+      `INSERT INTO task_project (task_id, project_id, workspace_id)
+       SELECT t.id, $2, $3 FROM unnest($1::uuid[]) WITH ORDINALITY AS t (id, number)
+        ORDER BY t.number`,
+      [ids, projectId, workspaceId],
+    ),
+    ids,
+  );
+  await recordHistories(
+    client,
+    workspaceId,
+    ids.map((id) => ({
+      taskId: id,
+      field: "projects",
+      oldValue: null,
+      newValue: projectId,
+    })),
+  );
+}
+
+/**
+ * Takes the tasks out of the project, under the locks of lockTasks with their assignees. An
+ * assignee who may edit one only there is no longer assigned. changed are further tasks whose
+ * version counts along.
+ */
+async function leaveProject(
+  client: PoolClient,
+  { workspaceId, projectId }: Ends,
+  ids: string[],
+  changed: string[] = [],
+): Promise<{ taskId: string; assignee: string }[]> {
+  const { rows: released } = await client.query<{
+    taskId: string;
+    assignee: string;
+  }>(
+    `SELECT id AS "taskId", assignee_id AS assignee FROM task
+      WHERE id = ANY ($1::uuid[]) AND app.assignee_needs_project(id, $2)`,
+    [ids, projectId],
+  );
+  // All of it before the assignments go, which may be what allows the actor to do it.
+  await recordHistories(
+    client,
+    workspaceId,
+    ids.map((id) => ({
+      taskId: id,
+      field: "projects",
+      oldValue: projectId,
+      newValue: null,
+    })),
+  );
+  await recordHistories(
+    client,
+    workspaceId,
+    released.map(({ taskId, assignee }) => ({
+      taskId,
+      field: "assignee",
+      oldValue: assignee,
+      newValue: null,
+    })),
+  );
+  const touched = [...new Set([...ids, ...changed])];
+  const updated = await client.query<{ id: string; version: number }>(
+    `UPDATE task SET updated_at = clock_timestamp(),
+                     assignee_id = CASE WHEN id = ANY ($2::uuid[]) THEN NULL ELSE assignee_id END
+      WHERE id = ANY ($1::uuid[]) RETURNING id, version`,
+    [touched, released.map(({ taskId }) => taskId)],
+  );
+  expectAll(updated, touched);
+  expectAll(
+    await client.query(
+      "DELETE FROM task_project WHERE task_id = ANY ($1::uuid[]) AND project_id = $2",
+      [ids, projectId],
+    ),
+    ids,
+  );
+  // First for the project they left: who reads a task through another one keeps it.
+  await recordRemovedTasks(
+    client,
+    workspaceId,
+    projectId,
+    updated.rows.filter(({ id }) => ids.includes(id)),
+  );
+  return released;
+}
+
 export type NewReader = {
   id: string;
   name: string;
@@ -313,31 +412,13 @@ export function addTaskToProject(
       await lockTasks(client, [ends.taskId, ...below.ids]);
       const conflict = await lockVersion(client, "task", ends.taskId, version);
       if (conflict) return conflict;
-      expectAll(
-        await client.query(
-          `INSERT INTO task_project (task_id, project_id, workspace_id)
-           SELECT t.id, $2, $3 FROM unnest($1::uuid[]) WITH ORDINALITY AS t (id, number)
-            ORDER BY t.number`,
-          [added, ends.projectId, ends.workspaceId],
-        ),
-        added,
-      );
+      await joinProject(client, ends, added);
       expectAll(
         await client.query(
           "UPDATE task SET updated_at = clock_timestamp() WHERE id = ANY ($1::uuid[])",
           [added],
         ),
         added,
-      );
-      await recordHistories(
-        client,
-        ends.workspaceId,
-        added.map((id) => ({
-          taskId: id,
-          field: "projects",
-          oldValue: null,
-          newValue: ends.projectId,
-        })),
       );
     }
     const task = (await selectTask(client, ends.taskId)) as Task;
@@ -385,56 +466,7 @@ export function removeTaskFromProject(
     const conflict = await lockVersion(client, "task", ends.taskId, version);
     if (conflict) return conflict;
     const affected = await selectDependentTasks(client, below.ids);
-    const { rows: released } = await client.query<{
-      id: string;
-      assignee: string;
-    }>(
-      `SELECT id, assignee_id AS assignee FROM task
-        WHERE id = ANY ($1::uuid[]) AND app.assignee_needs_project(id, $2)`,
-      [removed, ends.projectId],
-    );
-    // All of it before the assignments go, which may be what allows the actor to do it.
-    await recordHistories(
-      client,
-      ends.workspaceId,
-      removed.map((id) => ({
-        taskId: id,
-        field: "projects",
-        oldValue: ends.projectId,
-        newValue: null,
-      })),
-    );
-    await recordHistories(
-      client,
-      ends.workspaceId,
-      released.map(({ id, assignee }) => ({
-        taskId: id,
-        field: "assignee",
-        oldValue: assignee,
-        newValue: null,
-      })),
-    );
-    const changed = await client.query<{ id: string; version: number }>(
-      `UPDATE task SET updated_at = clock_timestamp(),
-                       assignee_id = CASE WHEN id = ANY ($2::uuid[]) THEN NULL ELSE assignee_id END
-        WHERE id = ANY ($1::uuid[]) RETURNING id, version`,
-      [removed, released.map(({ id }) => id)],
-    );
-    expectAll(changed, removed);
-    expectAll(
-      await client.query(
-        "DELETE FROM task_project WHERE task_id = ANY ($1::uuid[]) AND project_id = $2",
-        [removed, ends.projectId],
-      ),
-      removed,
-    );
-    // First for the project they left: who reads a task through another one keeps it.
-    await recordRemovedTasks(
-      client,
-      ends.workspaceId,
-      ends.projectId,
-      changed.rows,
-    );
+    await leaveProject(client, ends, removed);
     await recordTasks(client, removed);
     await recordNeighbours(client, removed);
     return {
@@ -442,4 +474,358 @@ export function removeTaskFromProject(
       subtree: { affected, hidden: below.hidden },
     };
   });
+}
+
+/**
+ * Moving a task back: only these tasks leave, and those in stayed remain where they are besides,
+ * because they were there before the move.
+ */
+export type MoveRevert = { tasks: string[]; stayed: string[] };
+
+export type ProjectMove = {
+  from: string;
+  to: string;
+  scope?: SubtreeScope;
+};
+
+/** An archived one can only be left. */
+export type MoveProject = { id: string; name: string; archived: boolean };
+
+/** The projects of the workspace between which the actor may move tasks. */
+export function listMoveProjects(
+  actor: Actor,
+  workspaceId: string,
+): Promise<MoveProject[]> {
+  return withActingAccount(actor, async (client) => {
+    const { rows } = await client.query<MoveProject>(
+      `SELECT p.id, p.name, p.archived_at IS NOT NULL AS archived
+         FROM project p
+        WHERE p.workspace_id = $1 AND app.may_share_tasks_of(p.id)
+        ORDER BY lower(p.name), p.id`,
+      [workspaceId],
+    );
+    return rows;
+  });
+}
+
+type MoveRefusal =
+  | SharingRefusal
+  | { status: "same_project" }
+  /** The task is not in the project it should leave. */
+  | { status: "not_in_source" };
+
+type MoveEnds = {
+  status: "ok";
+  source: Ends;
+  target: Ends;
+};
+
+/**
+ * Both ends of a move, by the rules of adding to the one and removing from the other. An archived
+ * target is refused also when the task is in it already.
+ */
+async function selectMoveEnds(
+  client: PoolClient,
+  taskId: string,
+  { from, to }: ProjectMove,
+): Promise<MoveEnds | MoveRefusal> {
+  const source = await selectEnds(client, taskId, from);
+  if (source.status !== "ok") return source;
+  if (from.toLowerCase() === to.toLowerCase()) {
+    return { status: "same_project" };
+  }
+  if (!source.assigned) return { status: "not_in_source" };
+  const target = await selectEnds(client, taskId, to);
+  if (target.status !== "ok") return target;
+  if (target.archived) return { status: "archived" };
+  return { status: "ok", source, target };
+}
+
+/** The tasks that leave the source, and of those the ones that join the target. */
+async function selectMoved(
+  client: PoolClient,
+  { source, target }: MoveEnds,
+  scope: SubtreeScope,
+): Promise<
+  | { status: "ok"; leaving: string[]; joining: string[]; hidden: number }
+  | SubtreeRefusal
+> {
+  const below = await selectSubtree(client, source.taskId, scope);
+  if (below.status !== "ok") return below;
+  // Whoever may take tasks out of the source sees all of them, so a hidden one is not in it.
+  const { rows } = await client.query<{
+    id: string;
+    there: boolean;
+    shareable: boolean;
+  }>(
+    `SELECT t.id, app.may_share_task(t.id) AS shareable,
+            EXISTS (SELECT 1 FROM task_project tp
+                     WHERE tp.task_id = t.id AND tp.project_id = $3) AS there
+       FROM task t
+      WHERE t.id = ANY ($1::uuid[])
+        AND EXISTS (SELECT 1 FROM task_project tp
+                     WHERE tp.task_id = t.id AND tp.project_id = $2)
+      ORDER BY t.id <> $4, t.created_at, t.id`,
+    [
+      [source.taskId, ...below.ids],
+      source.projectId,
+      target.projectId,
+      source.taskId,
+    ],
+  );
+  const joining = rows.filter(({ there }) => !there);
+  const refused = joining.filter(({ shareable }) => !shareable);
+  if (refused.length > 0) {
+    return {
+      status: "subtasks_forbidden",
+      tasks: await selectDependentTasks(
+        client,
+        refused.map(({ id }) => id),
+      ),
+      hidden: 0,
+    };
+  }
+  return {
+    status: "ok",
+    leaving: rows.map(({ id }) => id),
+    joining: joining.map(({ id }) => id),
+    hidden: below.hidden,
+  };
+}
+
+export type MovePreview =
+  | {
+      status: "ok";
+      /** Members of the target who would see one of the tasks for the first time. */
+      newReaders: NewReader[];
+      /** Whether a member of the source would no longer see one of the tasks. */
+      losesAccess: boolean;
+      releasesAssignee: boolean;
+      /** Number of tasks below that would move along. */
+      subtasks: number;
+    }
+  | MoveRefusal;
+
+/**
+ * What moveTaskToProject would do, without its check of required fields. Needs the same
+ * permissions and changes nothing.
+ */
+export async function previewProjectMove(
+  actor: Actor,
+  taskId: string,
+  move: ProjectMove,
+): Promise<MovePreview> {
+  const result = await withActingAccount(actor, async (client) => {
+    const ends = await selectMoveEnds(client, taskId, move);
+    if (ends.status !== "ok") return ends;
+    const moved = await selectMoved(client, ends, move.scope ?? "subtree");
+    if (moved.status !== "ok") return moved;
+    const { source, target } = ends;
+    const readers = await client.query<{ id: string }>(
+      `SELECT m.id FROM app.accounts_with_permission($2, 'project.view') AS m (id)
+        WHERE EXISTS (SELECT 1 FROM unnest($1::uuid[]) AS t (id)
+                       WHERE NOT app.reads_task_already(m.id, t.id))`,
+      [moved.joining, target.projectId],
+    );
+    const { rows } = await client.query<{ loses: boolean; releases: boolean }>(
+      `SELECT EXISTS (SELECT 1
+                        FROM app.accounts_with_permission($2, 'project.view') AS m (id),
+                             unnest($1::uuid[]) AS t (id)
+                       WHERE app.lacks_after_move(m.id, t.id, $2, $3, 'project.view')) AS loses,
+              EXISTS (SELECT 1 FROM task x
+                       WHERE x.id = ANY ($1::uuid[]) AND x.assignee_id IS NOT NULL
+                         AND app.lacks_after_move(x.assignee_id, x.id, $2, $3, 'project.edit')) AS releases`,
+      [moved.leaving, source.projectId, target.projectId],
+    );
+    return {
+      status: "ok" as const,
+      ids: readers.rows.map(({ id }) => id),
+      losesAccess: rows[0]!.loses,
+      releasesAssignee: rows[0]!.releases,
+      subtasks: moved.leaving.length - 1,
+    };
+  });
+  if (result.status !== "ok") return result;
+  const { ids, ...preview } = result;
+  const newReaders = await describeNewReaders(actor, move.to, ids);
+  if (!newReaders) return { status: "project_not_found" };
+  return { ...preview, newReaders };
+}
+
+export type MoveToProjectResult =
+  | {
+      status: "moved";
+      task: Task;
+      /** The tasks below that moved along. */
+      subtree: Subtree;
+      released: { taskId: string; assignee: string }[];
+      /** Where the task stood in the source, in the form moveTask takes. */
+      placement: { section: string | null; after: string | null };
+      /** Passed to moveTaskToProject as it is, this moves back what was moved. */
+      undo: ProjectMove & { version: number; revert: MoveRevert };
+    }
+  /** Nothing was moved: fields that the target requires are empty. */
+  | {
+      status: "incomplete";
+      /** Of the task itself; customFields can fill them in the same move. */
+      missing: RequiredField[];
+      /** Tasks below that lack one. */
+      subtasks: DependentTask[];
+    }
+  | InvalidFieldValue
+  | MoveRefusal
+  | VersionConflict;
+
+/**
+ * Moves a task from one project to another in one transaction: it leaves from, is in to
+ * afterwards and keeps its other projects. Where it is in to already it only leaves from. Tasks
+ * below move along as far as they are in from. An assignee who may not edit it then is no longer
+ * assigned.
+ */
+export function moveTaskToProject(
+  actor: Actor,
+  taskId: string,
+  input: ProjectMove & {
+    version: number;
+    /** Values for the task itself, written with the move. */
+    customFields?: Record<string, unknown>;
+    revert?: MoveRevert;
+  },
+): Promise<MoveToProjectResult> {
+  return withActingAccount(actor, async (client) => {
+    const before = await selectMoveEnds(client, taskId, input);
+    if (before.status !== "ok") return before;
+    await lockHierarchy(client, before.source.workspaceId);
+    await lockOrder(client, before.source.projectId);
+    const ends = await selectMoveEnds(client, taskId, input);
+    if (ends.status !== "ok") return ends;
+    const { source, target } = ends;
+    const moved = await selectMoved(client, ends, input.scope ?? "subtree");
+    if (moved.status !== "ok") return moved;
+    const main = source.taskId;
+    const only = input.revert?.tasks.map((id) => id.toLowerCase());
+    const stayed = input.revert?.stayed.map((id) => id.toLowerCase()) ?? [];
+    const chosen = (id: string) => id === main || !only || only.includes(id);
+    const joining = moved.joining.filter(chosen);
+    const leaving = moved.leaving.filter(
+      (id) => chosen(id) && !stayed.includes(id),
+    );
+    const all = [...new Set([...joining, ...leaving, main])];
+    await lockTasks(client, all, true);
+    const conflict = await lockVersion(client, "task", main, input.version);
+    if (conflict) return conflict;
+
+    const old = (await selectTask(client, main)) as Task;
+    const current = await client.query<{ id: string }>(
+      "SELECT project_id AS id FROM task_project WHERE task_id = $1",
+      [main],
+    );
+    const fields = await checkFieldValues(client, {
+      workspaceId: source.workspaceId,
+      projectIds: [...current.rows.map(({ id }) => id), target.projectId],
+      target: "task",
+      taskId: main,
+      values: input.customFields,
+      current: old.customFields,
+    });
+    if (fields.status === "invalid") return fields;
+    // Moving back is no new entry into a project: what lacked a value there before still may.
+    if (!input.revert) {
+      const values = { ...old.customFields };
+      for (const { field, value } of fields.changes) values[field.id] = value;
+      const missing = joining.includes(main)
+        ? await unmetRequirements(
+            client,
+            { projectIds: [target.projectId] },
+            values,
+          )
+        : [];
+      const lacking = await client.query<{ id: string }>(
+        `SELECT DISTINCT t.id
+           FROM unnest($1::uuid[]) AS t (id)
+           JOIN project_field b ON b.project_id = $2 AND b.target = 'task' AND b.required
+           JOIN field_definition f ON f.id = b.definition_id AND NOT f.archived
+          WHERE NOT EXISTS (SELECT 1 FROM field_value v
+                             WHERE v.task_id = t.id AND v.definition_id = b.definition_id)`,
+        [joining.filter((id) => id !== main), target.projectId],
+      );
+      if (missing.length > 0 || lacking.rows.length > 0) {
+        return {
+          status: "incomplete" as const,
+          missing,
+          subtasks: await selectDependentTasks(
+            client,
+            lacking.rows.map(({ id }) => id),
+          ),
+        };
+      }
+    }
+
+    const placement = await selectStanding(client, source.projectId, main);
+    if (joining.length > 0) await joinProject(client, target, joining);
+    // After joining: a field of the target is one of the task only now.
+    await writeFieldValues(
+      client,
+      source.workspaceId,
+      { column: "task_id", id: main },
+      fields.changes,
+    );
+    await recordHistories(
+      client,
+      source.workspaceId,
+      fields.changes.map(({ field, value }) => ({
+        taskId: main,
+        field: `customFields.${field.id}`,
+        oldValue: old.customFields[field.id] ?? null,
+        newValue: value,
+      })),
+    );
+    const released = await leaveProject(client, source, leaving, all);
+    const task = (await selectTask(client, main)) as Task;
+    const affected = await selectDependentTasks(
+      client,
+      all.filter((id) => id !== main),
+    );
+    await recordTasks(client, all);
+    await recordNeighbours(client, all);
+    return {
+      status: "moved" as const,
+      task,
+      subtree: { affected, hidden: moved.hidden },
+      released,
+      placement,
+      undo: {
+        from: target.projectId,
+        to: source.projectId,
+        scope: input.scope ?? "subtree",
+        version: task.version,
+        revert: {
+          tasks: leaving,
+          stayed: leaving.filter((id) => !joining.includes(id)),
+        },
+      },
+    };
+  });
+}
+
+/** The section of the task in the project and the task it stands behind there. */
+async function selectStanding(
+  client: PoolClient,
+  projectId: string,
+  taskId: string,
+): Promise<{ section: string | null; after: string | null }> {
+  const { rows } = await client.query<{
+    section: string | null;
+    after: string | null;
+  }>(
+    `SELECT own.section_id AS section,
+            (SELECT o.task_id FROM task_project o JOIN task t ON t.id = o.task_id
+              WHERE o.project_id = own.project_id
+                AND o.section_id IS NOT DISTINCT FROM own.section_id
+                AND (o.position, o.task_id) < (own.position, own.task_id)
+              ORDER BY o.position DESC, o.task_id DESC LIMIT 1) AS after
+       FROM task_project own WHERE own.project_id = $1 AND own.task_id = $2`,
+    [projectId, taskId],
+  );
+  return rows[0]!;
 }

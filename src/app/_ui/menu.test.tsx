@@ -48,6 +48,32 @@ describe("Menu", () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
+  it("leaves Escape in its search to the input method while it composes", () => {
+    const hide = vi.spyOn(HTMLElement.prototype, "hidePopover");
+    const onClose = vi.fn();
+    const choices = Array.from({ length: 10 }, (_, at) => ({
+      id: `${at}`,
+      label: `Wahl ${at}`,
+    }));
+    render(
+      <Sheet title="Blatt" onClose={onClose}>
+        <Menu
+          label="Aktionen"
+          items={choices}
+          value="0"
+          searchable
+          onSelect={() => {}}
+        />
+      </Sheet>,
+    );
+    const search = screen.getByRole("searchbox");
+    fireEvent.keyDown(search, { key: "Escape", isComposing: true });
+    expect(hide).not.toHaveBeenCalled();
+    fireEvent.keyDown(search, { key: "Escape" });
+    expect(hide).toHaveBeenCalledOnce();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
   it("selects an item and gives the focus back", () => {
     const onSelect = vi.fn();
     render(<Menu label="Aktionen" items={items} onSelect={onSelect} />);

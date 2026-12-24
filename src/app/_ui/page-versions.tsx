@@ -20,7 +20,7 @@ import { RestoreForm, SaveVersionForm } from "./page-version-forms";
 import { PageVersionList } from "./page-version-list";
 import { VersionMeta, versionName, versionTime } from "./page-version-meta";
 import { VERSIONS_PER_PART } from "./page-version-part";
-import { PagePathNav } from "./place-pages";
+import { PAGE_BODY, PageHead } from "./place-pages";
 
 // The versions of a page in projects and teamspaces. The operations check who may see them, and
 // what they refuse is not there.
@@ -55,32 +55,32 @@ export async function PlacePageVersions(where: Where) {
   });
   if (list.status !== "ok") notFound();
   return (
-    <section className="flex min-w-0 flex-col gap-3">
-      <PagePathNav
+    <>
+      <PageHead
         workspaceId={workspaceId}
         place={place}
         pages={[...page.ancestors, page]}
+        title={`Versionen von „${page.title}“`}
       />
-      <h2 className="text-xl font-semibold wrap-anywhere">
-        Versionen von „{page.title}“
-      </h2>
-      {creation.canCreate && (
-        <SaveVersionForm
-          workspaceId={workspaceId}
-          place={{ kind: place.kind, id: place.id }}
-          pageId={page.id}
-        />
-      )}
-      {list.items.length === 0 ? (
-        <p className="text-muted">Noch ist keine Version gesichert.</p>
-      ) : (
-        <PageVersionList
-          pageId={page.id}
-          path={pageVersionsPath(workspaceId, place, page.id)}
-          first={{ items: list.items, next: list.next }}
-        />
-      )}
-    </section>
+      <section className={PAGE_BODY}>
+        {creation.canCreate && (
+          <SaveVersionForm
+            workspaceId={workspaceId}
+            place={{ kind: place.kind, id: place.id }}
+            pageId={page.id}
+          />
+        )}
+        {list.items.length === 0 ? (
+          <p className="text-muted">Noch ist keine Version gesichert.</p>
+        ) : (
+          <PageVersionList
+            pageId={page.id}
+            path={pageVersionsPath(workspaceId, place, page.id)}
+            first={{ items: list.items, next: list.next }}
+          />
+        )}
+      </section>
+    </>
   );
 }
 
@@ -122,91 +122,91 @@ export async function PlacePageVersion({
     return search ? `${path}?${search}` : path;
   };
   return (
-    <article className="flex min-w-0 flex-col gap-3">
-      <PagePathNav
+    <>
+      <PageHead
         workspaceId={workspaceId}
         place={place}
         pages={[...page.ancestors, page]}
+        title={`Version: ${versionName(version)}`}
       />
-      <Link
-        href={pageVersionsPath(workspaceId, place, page.id)}
-        className="min-h-target inline-flex items-center self-start text-sm underline"
-      >
-        Alle Versionen
-      </Link>
-      <h2 className="text-xl font-semibold wrap-anywhere">
-        Version: {versionName(version)}
-      </h2>
-      <p className="text-muted text-sm wrap-anywhere">
-        Titel dieser Version: {version.title}
-      </p>
-      <p className="text-muted text-sm wrap-anywhere">
-        Typ dieser Version: {typeName(version.type)}
-      </p>
-      <VersionMeta version={version} />
-      {creation.canCreate && (
-        <RestoreForm
-          key={number}
-          workspaceId={workspaceId}
-          place={{ kind: place.kind, id: place.id }}
-          pageId={page.id}
-          number={number}
-          revision={page.revision}
-          changes={restoreChanges(version, page, creation.types)}
-        />
-      )}
-      <nav aria-label="Ansicht der Version" className="flex flex-wrap gap-2">
-        {from !== undefined && (
+      <article className={PAGE_BODY}>
+        <Link
+          href={pageVersionsPath(workspaceId, place, page.id)}
+          className="min-h-target inline-flex items-center self-start text-sm underline"
+        >
+          Alle Versionen
+        </Link>
+        <p className="text-muted text-sm wrap-anywhere">
+          Titel dieser Version: {version.title}
+        </p>
+        <p className="text-muted text-sm wrap-anywhere">
+          Typ dieser Version: {typeName(version.type)}
+        </p>
+        <VersionMeta version={version} />
+        {creation.canCreate && (
+          <RestoreForm
+            key={number}
+            workspaceId={workspaceId}
+            place={{ kind: place.kind, id: place.id }}
+            pageId={page.id}
+            number={number}
+            revision={page.revision}
+            changes={restoreChanges(version, page, creation.types)}
+          />
+        )}
+        <nav aria-label="Ansicht der Version" className="flex flex-wrap gap-2">
+          {from !== undefined && (
+            <Link
+              href={compareHref(false)}
+              aria-current={isContent ? undefined : "page"}
+              className={`${buttonClass()} aria-[current=page]:font-semibold aria-[current=page]:underline`}
+            >
+              Änderungen
+            </Link>
+          )}
           <Link
-            href={compareHref(false)}
-            aria-current={isContent ? undefined : "page"}
+            href={`${path}?ansicht=inhalt`}
+            aria-current={isContent ? "page" : undefined}
             className={`${buttonClass()} aria-[current=page]:font-semibold aria-[current=page]:underline`}
           >
-            Änderungen
+            Inhalt
           </Link>
+        </nav>
+        {from === undefined && (
+          <p className="text-muted text-sm">
+            Das ist die erste Version, es gibt keine Vorgängerin.
+          </p>
+        )}
+        {isContent ? (
+          <Content actor={actor} pageId={page.id} number={number} />
+        ) : (
+          <>
+            <Compared
+              actor={actor}
+              pageId={page.id}
+              from={from!}
+              to={number}
+              unchanged={withUnchanged}
+              typeName={typeName}
+            />
+            <Link
+              href={compareHref(!withUnchanged)}
+              className={`${buttonClass()} self-start`}
+            >
+              {withUnchanged
+                ? "Unveränderte Teile ausblenden"
+                : "Unveränderte Teile laden"}
+            </Link>
+          </>
         )}
         <Link
-          href={`${path}?ansicht=inhalt`}
-          aria-current={isContent ? "page" : undefined}
-          className={`${buttonClass()} aria-[current=page]:font-semibold aria-[current=page]:underline`}
+          href={pagePath(workspaceId, place, page.id)}
+          className="min-h-target inline-flex items-center self-start text-sm underline"
         >
-          Inhalt
+          Zur aktuellen Seite
         </Link>
-      </nav>
-      {from === undefined && (
-        <p className="text-muted text-sm">
-          Das ist die erste Version, es gibt keine Vorgängerin.
-        </p>
-      )}
-      {isContent ? (
-        <Content actor={actor} pageId={page.id} number={number} />
-      ) : (
-        <>
-          <Compared
-            actor={actor}
-            pageId={page.id}
-            from={from!}
-            to={number}
-            unchanged={withUnchanged}
-            typeName={typeName}
-          />
-          <Link
-            href={compareHref(!withUnchanged)}
-            className={`${buttonClass()} self-start`}
-          >
-            {withUnchanged
-              ? "Unveränderte Teile ausblenden"
-              : "Unveränderte Teile laden"}
-          </Link>
-        </>
-      )}
-      <Link
-        href={pagePath(workspaceId, place, page.id)}
-        className="min-h-target inline-flex items-center self-start text-sm underline"
-      >
-        Zur aktuellen Seite
-      </Link>
-    </article>
+      </article>
+    </>
   );
 }
 

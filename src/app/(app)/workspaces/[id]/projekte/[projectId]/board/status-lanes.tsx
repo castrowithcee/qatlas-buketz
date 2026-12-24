@@ -1,10 +1,9 @@
 "use client";
 
 import { useEffect, type ReactNode } from "react";
-import { DragArea } from "@/app/_ui/drag";
 import { laneId } from "@/app/_ui/lane";
-import { Menu } from "@/app/_ui/menu";
 import { focusMoved } from "../aufgaben/arrange";
+import { TaskDragArea, TaskMoveMenu } from "../aufgaben/project-move";
 import { useSetStatus, useStatusChange } from "../aufgaben/status-change";
 import type { StatusChoice } from "../aufgaben/status-menu";
 
@@ -42,12 +41,12 @@ export function StatusLanes({
       <p role="status" className="sr-only">
         {pending ? "Wird gespeichert." : state?.ok ? state.message : ""}
       </p>
-      <DragArea
+      <TaskDragArea
         onDrop={({ item, list }) => setStatus(item, versions[item]!, list)}
         className={className}
       >
         {children}
-      </DragArea>
+      </TaskDragArea>
     </>
   );
 }
@@ -66,10 +65,9 @@ export function StatusMoveMenu({
 }) {
   const setStatus = useSetStatus();
   return (
-    <Menu
-      label={`Verschieben: ${title}`}
-      look="quiet"
-      icon="move"
+    <TaskMoveMenu
+      entry={taskId}
+      title={title}
       items={choices.map(({ id, name }) => ({ id, label: `Nach „${name}“` }))}
       onSelect={(status) => setStatus(taskId, version, status)}
     />

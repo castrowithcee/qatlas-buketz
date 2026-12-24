@@ -3,6 +3,8 @@ import {
   KNOWLEDGE_PATH,
   myTasksPath,
   NOTIFICATIONS_PATH,
+  SEARCH_PATH,
+  TRASH_PATH,
   workspaceProjectsPath,
   workspaceTeamspacesPath,
 } from "@/lib/auth/routes";
@@ -14,6 +16,8 @@ export type NavPlace = {
   /** What a change of name or archiving is based on. */
   version: number;
   canManage: boolean;
+  /** Whether it takes content from the account. False for an archived one. */
+  canEdit: boolean;
 };
 
 export type NavWorkspace = {
@@ -28,7 +32,7 @@ export type NavWorkspace = {
   canCreateTeamspace: boolean;
   projects: (NavPlace & { archived: boolean })[];
   /** Those in use, as far as the account may see them. */
-  teamspaces: (NavPlace & { canEdit: boolean })[];
+  teamspaces: NavPlace[];
 };
 
 export type NavCounts = {
@@ -53,6 +57,8 @@ export type NavEntry = {
   count?: keyof NavCounts;
   /** Without a workspace there is nothing to show. */
   needsWorkspace?: boolean;
+  /** From the sidebar it opens the quick search, which also has a key. */
+  quickSearch?: true;
   /** What the sidebar lists below the entry. */
   places?: "projects" | "teamspaces";
 };
@@ -66,6 +72,15 @@ const KNOWLEDGE_PAGES = /^\/workspaces\/[^/]+\/wissen(\/|$)/;
 
 /** In the order of the sidebar. */
 const NAV_ENTRIES: readonly NavEntry[] = [
+  {
+    title: "Suchen",
+    icon: "search",
+    href: () => SEARCH_PATH,
+    owns: (pathname) => within(pathname, SEARCH_PATH),
+    section: "top",
+    bar: 4,
+    quickSearch: true,
+  },
   {
     title: "Hinweise",
     icon: "bell",
@@ -103,6 +118,13 @@ const NAV_ENTRIES: readonly NavEntry[] = [
     section: "places",
     bar: 3,
     places: "teamspaces",
+  },
+  {
+    title: "Papierkorb",
+    icon: "trash",
+    href: () => TRASH_PATH,
+    owns: (pathname) => within(pathname, TRASH_PATH),
+    section: "rest",
   },
 ];
 

@@ -1,7 +1,11 @@
 import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { accountActor } from "@/lib/auth/actor";
-import { getProject, listProjectMembers } from "@/lib/projects";
+import {
+  getProject,
+  getWorkspaceProjects,
+  listProjectMembers,
+} from "@/lib/projects";
 import {
   changeTeamspace,
   findTeamspaceCandidate,
@@ -9,6 +13,7 @@ import {
   getWorkspaceTeamspaces,
   listTeamspaceMembers,
 } from "@/lib/teamspaces";
+import { listTeamspaceUse } from "@/lib/pages";
 import { listScopeOptions } from "@/lib/tokens";
 import { createApiTokenValue } from "@/lib/tokens/token";
 import { baseUrl, compose, psql, psqlSession } from "./stack";
@@ -1014,6 +1019,85 @@ describe("what the pages read", () => {
     });
     for (const n of ["outsider", "instance"] as const) {
       expect(await read(n), n).toBeNull();
+    }
+  });
+
+  it("tells for a project whether it takes content from the account", async () => {
+    const read = async (n: Name) =>
+      (await getWorkspaceProjects(accountActor(ids[n]), ws.own))?.projects.map(
+        ({ id, canEdit }) => [id, canEdit],
+      );
+    expect(await read("manager")).toContainEqual([project, true]);
+    expect(await read("reader")).toContainEqual([project, false]);
+    expect(await read("plain")).toEqual([]);
+    for (const n of ["outsider", "instance"] as const) {
+      expect(await read(n), n).toBeUndefined();
+    }
+    admin(
+      `UPDATE app.project SET archived_at = now() WHERE id = '${project}';`,
+    );
+    try {
+      expect(await read("manager")).toContainEqual([project, false]);
+    } finally {
+      admin(
+        `UPDATE app.project SET archived_at = NULL WHERE id = '${project}';`,
+      );
+    }
+  });
+
+  it("counts the pages and names the last change as far as each may see it", async () => {
+    const pages = [randomUUID(), randomUUID()];
+    const elsewhere = randomUUID();
+    const add = (id: string, space: string, workspace: string, day: number) =>
+      `WITH added AS (
+  INSERT INTO app.page (id, workspace_id, place_id, position, title, type_id)
+    SELECT '${id}', '${workspace}', '${space}', ${day}, 'x', t.id
+      FROM app.page_type t WHERE t.workspace_id = '${workspace}' LIMIT 1
+  RETURNING id, workspace_id, title, type_id)
+INSERT INTO app.page_version (page_id, workspace_id, number, title, type_id, content, created_by, created_at)
+  SELECT id, workspace_id, 1, title, type_id, '', '${ids.manager}', '2026-03-0${day} 12:30Z' FROM added;`;
+    expect(
+      admin(
+        `${add(pages[0]!, main, ws.own, 6)}
+${add(pages[1]!, main, ws.own, 5)}
+${add(elsewhere, abroad, ws.other, 7)}`,
+      ),
+    ).not.toContain("ERROR");
+    const read = (n: Name, workspace: string = ws.own) =>
+      listTeamspaceUse(accountActor(ids[n]), workspace);
+    try {
+      expect(await read("manager")).toEqual([
+        {
+          teamspaceId: main,
+          pages: 2,
+          lastChange: {
+            on: "2026-03-06",
+            at: "2026-03-06T12:30:00.000Z",
+            by: {
+              type: "account",
+              tokenName: null,
+              account: { id: ids.manager, name: "manager" },
+            },
+          },
+        },
+      ]);
+      expect(await read("reader")).toEqual([
+        {
+          teamspaceId: main,
+          pages: 2,
+          lastChange: { on: "2026-03-06", at: null, by: null },
+        },
+      ]);
+      for (const n of without) expect(await read(n), n).toEqual([]);
+      expect(await read("manager", ws.other)).toEqual([]);
+      expect(await read("outsider", ws.other)).toMatchObject([
+        { teamspaceId: abroad, pages: 1 },
+      ]);
+      expect(await read("manager", "keine-id")).toEqual([]);
+    } finally {
+      admin(
+        `DELETE FROM app.page WHERE id IN (${list([...pages, elsewhere])});`,
+      );
     }
   });
 

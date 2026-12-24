@@ -1,10 +1,18 @@
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { DragArea, DragHandle, dropIndex, dropOf } from "./drag";
+import {
+  DragArea,
+  DragHandle,
+  dropIndex,
+  dropOf,
+  dropZone,
+  type Drop,
+} from "./drag";
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
@@ -210,5 +218,222 @@ describe("DragArea", () => {
     fireEvent.pointerMove(window, { ...pointer, clientY: 110 });
     fireEvent.pointerUp(window, { ...pointer, clientY: 110 });
     expect(onDrop).not.toHaveBeenCalled();
+  });
+});
+
+describe("DragArea beyond itself", () => {
+  /** What lies below the pointer is named by the test, each box is 40 pixels high. */
+  function setup(label = (drop: Drop): string | null => `nach ${drop.list}`) {
+    const onDrop = vi.fn();
+    const unfold = vi.fn();
+    render(
+      <>
+        <nav data-testid="nav" style={{ overflowY: "auto" }}>
+          <div
+            data-testid="shop"
+            {...dropZone({ kind: "project", id: "p", name: "Shop" })}
+          >
+            Shop
+          </div>
+          <div {...dropZone({ kind: "teamspace", id: "t", name: "Wissen" })}>
+            <div data-drag-row>
+              <button data-drag-unfold aria-expanded="false" onClick={unfold} />
+              <span data-testid="row">Wissen</span>
+            </div>
+            <ul data-drag-list="t" data-drag-nest>
+              <li data-drag-item="x">
+                <div data-drag-row data-testid="x">
+                  x
+                </div>
+              </li>
+            </ul>
+          </div>
+          <span data-testid="other">Konto</span>
+        </nav>
+        <DragArea onDrop={onDrop} label={label}>
+          <ul data-drag-list="own">
+            <li data-drag-item="a">
+              <DragHandle />
+              <a href="#a">a</a>
+              <span data-drag-menu>
+                <button onClick={() => onDrop("menu")}>Aktionen</button>
+              </span>
+            </li>
+          </ul>
+        </DragArea>
+      </>,
+    );
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue(
+      new DOMRect(0, 100, 200, 40),
+    );
+    const over = (id: string) =>
+      vi
+        .spyOn(document, "elementFromPoint")
+        .mockReturnValue(screen.getByTestId(id));
+    const line = () => document.querySelector("[data-drag-line]");
+    return { onDrop, unfold, over, line };
+  }
+  const handle = () => document.querySelector("[data-drag-handle]")!;
+  const at = { ...pointer, clientY: 120 };
+  function lift(id: string, over: (id: string) => void, move = at) {
+    fireEvent.pointerDown(handle(), { ...pointer, clientY: -20 });
+    over(id);
+    fireEvent.pointerMove(window, move);
+  }
+
+  it("offers a zone as a whole and says there what a drop does", () => {
+    const { onDrop, over, line } = setup();
+    lift("shop", over);
+    expect(line()!.textContent).toBe("nach p");
+    fireEvent.pointerUp(window, at);
+    expect(onDrop).toHaveBeenCalledExactlyOnceWith({
+      item: "a",
+      list: "p",
+      after: null,
+      into: true,
+      zone: { kind: "project", id: "p", name: "Shop" },
+    });
+    expect(line()).toBeNull();
+  });
+
+  it("finds the lists in a zone, and nothing outside of one", () => {
+    const { onDrop, over, line } = setup();
+    lift("x", over);
+    fireEvent.pointerUp(window, at);
+    const zone = { kind: "teamspace", id: "t", name: "Wissen" };
+    expect(onDrop).toHaveBeenLastCalledWith({
+      item: "a",
+      list: "x",
+      after: null,
+      into: true,
+      zone,
+    });
+    lift("x", over, { ...at, clientY: 138 });
+    fireEvent.pointerUp(window, { ...at, clientY: 138 });
+    expect(onDrop).toHaveBeenLastCalledWith({
+      item: "a",
+      list: "t",
+      after: "x",
+      zone,
+    });
+    onDrop.mockClear();
+    lift("other", over);
+    expect(line()).toBeNull();
+    fireEvent.pointerUp(window, at);
+    expect(onDrop).not.toHaveBeenCalled();
+  });
+
+  it("marks and takes nothing that the view refuses", () => {
+    const { onDrop, over, line } = setup(({ zone }) =>
+      zone?.kind === "project" ? null : "",
+    );
+    lift("shop", over);
+    expect(line()).toBeNull();
+    fireEvent.pointerUp(window, at);
+    expect(onDrop).not.toHaveBeenCalled();
+    lift("row", over);
+    expect(line()).not.toBeNull();
+    expect(line()!.textContent).toBe("");
+  });
+
+  it("opens what is folded after a rest, and scrolls what is below the pointer", () => {
+    vi.useFakeTimers();
+    const { unfold, over } = setup();
+    const nav = screen.getByTestId("nav");
+    vi.spyOn(nav, "scrollHeight", "get").mockReturnValue(900);
+    const scrolled = vi.spyOn(nav, "scrollBy");
+    lift("row", over);
+    vi.advanceTimersByTime(400);
+    expect(unfold).not.toHaveBeenCalled();
+    expect(scrolled).toHaveBeenCalled();
+    vi.advanceTimersByTime(600);
+    expect(unfold).toHaveBeenCalled();
+    fireEvent.keyDown(window, { key: "Escape" });
+    const { length } = scrolled.mock.calls;
+    vi.advanceTimersByTime(400);
+    expect(scrolled.mock.calls).toHaveLength(length);
+  });
+
+  describe("with a finger", () => {
+    const touch = { ...at, clientY: 10, pointerType: "touch", isPrimary: true };
+    const link = () => screen.getByRole("link");
+    const isKept = (kind: string) =>
+      !fireEvent(link(), new Event(kind, { bubbles: true, cancelable: true }));
+
+    it("drags once it was held, and neither scrolls nor clicks then", () => {
+      vi.useFakeTimers();
+      const { onDrop, over, line } = setup();
+      fireEvent.pointerDown(link(), touch);
+      expect(isKept("touchmove")).toBe(false);
+      vi.advanceTimersByTime(500);
+      for (const kind of ["touchmove", "contextmenu", "dragstart"]) {
+        expect(isKept(kind), kind).toBe(true);
+      }
+      over("shop");
+      fireEvent.pointerMove(window, { ...touch, clientY: 120 });
+      expect(line()).not.toBeNull();
+      fireEvent.pointerUp(window, { ...touch, clientY: 120 });
+      expect(isKept("touchend")).toBe(true);
+      vi.runAllTimers();
+      expect(onDrop).toHaveBeenCalledOnce();
+      expect(onDrop.mock.calls[0]![0]).toMatchObject({ list: "p" });
+    });
+
+    it("opens the menu when it was held without travel", () => {
+      vi.useFakeTimers();
+      const { onDrop } = setup();
+      fireEvent.pointerDown(link(), touch);
+      vi.advanceTimersByTime(500);
+      fireEvent.pointerMove(window, { ...touch, clientY: 14 });
+      fireEvent.pointerUp(window, { ...touch, clientY: 14 });
+      vi.runAllTimers();
+      expect(onDrop).toHaveBeenCalledExactlyOnceWith("menu");
+    });
+
+    it("is picked up as well where the whole area lies in a dialog", () => {
+      vi.useFakeTimers();
+      const { onDrop } = setup();
+      const dialog = document.createElement("dialog");
+      dialog.open = true;
+      dialog.append(...document.body.childNodes);
+      document.body.append(dialog);
+      fireEvent.pointerDown(link(), touch);
+      vi.advanceTimersByTime(500);
+      fireEvent.pointerUp(window, touch);
+      vi.runAllTimers();
+      expect(onDrop).toHaveBeenCalledExactlyOnceWith("menu");
+      cleanup();
+      dialog.remove();
+    });
+
+    it("leaves tapping and scrolling to the browser", () => {
+      vi.useFakeTimers();
+      const { onDrop, over, line } = setup();
+      over("shop");
+      // A tap.
+      expect(fireEvent.pointerDown(link(), touch)).toBe(true);
+      fireEvent.pointerUp(window, touch);
+      vi.runAllTimers();
+      expect(isKept("touchend")).toBe(false);
+      // A swipe, and one that the browser has taken over.
+      for (const taken of [false, true]) {
+        fireEvent.pointerDown(link(), touch);
+        if (taken) fireEvent.pointerCancel(window, touch);
+        else fireEvent.pointerMove(window, { ...touch, clientY: 30 });
+        vi.advanceTimersByTime(500);
+        fireEvent.pointerMove(window, { ...touch, clientY: 120 });
+        expect(isKept("touchmove")).toBe(false);
+        expect(line()).toBeNull();
+        fireEvent.pointerUp(window, { ...touch, clientY: 120 });
+      }
+      // The browser takes over a finger that was held as well.
+      fireEvent.pointerDown(link(), touch);
+      vi.advanceTimersByTime(500);
+      fireEvent.pointerMove(window, { ...touch, clientY: 120 });
+      fireEvent.pointerCancel(window, touch);
+      fireEvent.pointerUp(window, { ...touch, clientY: 120 });
+      vi.runAllTimers();
+      expect(onDrop).not.toHaveBeenCalled();
+    });
   });
 });

@@ -95,15 +95,12 @@ describe("the responsible group in the pages", () => {
       );
     expect(responsible()).toBe(team);
 
-    const settings = `/workspaces/${ws}/projekte/${project}/einstellungen`;
-    const changed = await send(settings, ['name="responsibleGroupId"'], {
-      responsibleGroupId: "",
-    });
-    expect(changed.html).toContain("Einstellung gespeichert.");
+    const settings = `/workspaces/${ws}/projekte/${project}/einstellungen/personen`;
+    const form = ['data-setting="responsibleGroupId"'];
+    const changed = await send(settings, form, { value: "" });
+    expect(changed.html).toContain("Ohne Gruppe verwalten hier nur");
     expect(responsible()).toBe("");
-    await send(settings, ['name="responsibleGroupId"'], {
-      responsibleGroupId: team,
-    });
+    await send(settings, form, { value: team });
     expect(responsible()).toBe(team);
 
     const group = `/workspaces/${ws}/gruppen/${team}`;

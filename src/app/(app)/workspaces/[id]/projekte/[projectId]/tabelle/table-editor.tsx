@@ -280,11 +280,14 @@ function Unsaved({
 export function EditedRow({
   row: id,
   task,
+  draggable,
   className,
   children,
 }: {
   row: string;
   task: TableTask;
+  /** Whether it can be dragged to another project. */
+  draggable: boolean;
   className: string;
   children: ReactNode;
 }) {
@@ -295,7 +298,9 @@ export function EditedRow({
   );
   return (
     <RowContext value={row}>
-      <tr className={className}>{children}</tr>
+      <tr data-drag-item={draggable ? id : undefined} className={className}>
+        {children}
+      </tr>
     </RowContext>
   );
 }

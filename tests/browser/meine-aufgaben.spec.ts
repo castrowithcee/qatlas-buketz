@@ -221,3 +221,25 @@ test("lets go of a lost project alone and offers what was written in it", async 
   await expect(task(page, `Erste ${run}`)).toBeVisible();
   await expectOpen(page, 1);
 });
+
+test("shows a view that an agent saved", async ({ page, member }) => {
+  const title = `Aufgabe ${member.workspace.name}`;
+  member.addTask(title, { own: true });
+  await member.signIn();
+  const saved = await page.request.post(
+    `/api/v1/workspaces/${member.workspace.id}/my-task-views`,
+    {
+      headers: { Origin: baseUrl, "Idempotency-Key": randomUUID() },
+      data: { name: "Vom Agenten", presentation: "table", options: {} },
+    },
+  );
+  expect(saved.status(), await saved.text()).toBe(201);
+  await page.goto(pathOf(member.workspace));
+  const view = page
+    .getByRole("navigation", { name: "Ansichten" })
+    .getByRole("link", { name: /^Vom Agenten/ });
+  await view.click();
+  await expect(view).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("main").getByRole("table")).toBeVisible();
+  await expect(task(page, title)).toBeVisible();
+});

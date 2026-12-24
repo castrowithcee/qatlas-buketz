@@ -26,6 +26,11 @@ const COLOR_VALUES: Record<Color, string> = {
   pink: "var(--label-pink)",
 };
 
+export const COLOR_OPTIONS = COLORS.map((id) => ({
+  id,
+  name: COLOR_LABELS[id],
+}));
+
 export function ColorSelect({
   value,
   ...select
@@ -41,7 +46,7 @@ export function ColorSelect({
       label="Farbe"
       name="color"
       defaultValue={value}
-      options={COLORS.map((id) => ({ id, name: COLOR_LABELS[id] }))}
+      options={COLOR_OPTIONS}
     />
   );
 }

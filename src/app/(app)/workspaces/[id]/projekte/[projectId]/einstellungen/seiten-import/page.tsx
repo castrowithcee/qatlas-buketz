@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { ImportArea } from "@/app/_ui/page-import/import-area";
-import { projectSettingsPath } from "@/lib/auth/routes";
 import { requireProject } from "../../project";
 
 export const metadata: Metadata = { title: "Seiten importieren – Buketz" };
@@ -17,7 +16,6 @@ export default async function Page({
       actor={actor}
       workspaceId={id}
       place={{ kind: "project", id: projectId }}
-      back={projectSettingsPath(id, projectId)}
     />
   );
 }

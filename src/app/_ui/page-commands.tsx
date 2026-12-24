@@ -14,17 +14,24 @@ import {
 import { NO_ANSWER } from "@/app/(app)/workspaces/[id]/projekte/[projectId]/aufgaben/detail/use-send";
 import { newPagePath, pagePath } from "@/lib/auth/routes";
 import type { PagePlace, PageSteps } from "@/lib/pages";
-import type { Drop } from "./drag";
+import { dropZone, type Drop, type DropZone } from "./drag";
 import { Notice } from "./form";
 import { Menu } from "./menu";
 import { pageAction, type PageAnswer } from "./page-actions";
-import { ParentSheet, PlaceSheet, RenameSheet, TypeSheet } from "./page-sheets";
+import {
+  DropSheet,
+  ParentSheet,
+  PlaceSheet,
+  RenameSheet,
+  TypeSheet,
+} from "./page-sheets";
 import {
   reloadPlace,
-  shownVersion,
   showMoved,
+  shownPage,
   usePageTrees,
 } from "./page-tree-store";
+import { offerUndo } from "./undo";
 
 /** The page as it was shown when its menu was used. */
 export type CommandPage = { id: string; title: string; version: number };
@@ -35,7 +42,17 @@ const SHEETS = {
   type: TypeSheet,
   parent: ParentSheet,
   place: PlaceSheet,
+  drop: DropSheet,
 };
+
+/** A page dropped into another place, which has to be confirmed first. */
+export type AskedDrop = {
+  target: PagePlace & { name: string };
+  parents: string[];
+  fields: Record<string, string>;
+  preview: Extract<PageAnswer, { status: "preview" }>;
+};
+type Done = Extract<PageAnswer, { status: "done" }>;
 
 export type Send = (
   intent: string,
@@ -48,12 +65,14 @@ export type SheetProps = {
   place: PagePlace;
   page: CommandPage;
   parent: Parent | null;
+  /** Of DropSheet. */
+  drop?: AskedDrop;
   send: Send;
   /** Ends the sheet after the change: says so and shows it. */
   onDone: (
-    answer: Extract<PageAnswer, { status: "done" }>,
+    answer: Done,
     /** Where the page lies now, if that changed. */
-    now?: { parents: string[] } | { place: PagePlace },
+    now?: { parents: string[]; place?: PagePlace },
   ) => void;
   onClose: () => void;
 };
@@ -71,14 +90,60 @@ type Commands = {
     after?: string | null,
   ) => void;
   move: (drop: Drop) => void;
+  /** What dropping a page there does; null where it cannot go or lies already. */
+  describeMove: (drop: Drop) => string | null;
   addBelow: (page: CommandPage) => void;
 };
 const Context = createContext<Commands | null>(null);
+
+/** Where a page lies: the place, and the pages above it as far as they are known. */
+type Now = { place: PagePlace; parents: string[] };
+
+/** What takes pages; nothing for a place of another kind. */
+const placeOf = ({
+  kind,
+  id,
+  name,
+}: DropZone): (PagePlace & { name: string }) | null =>
+  kind === "project" || kind === "teamspace" ? { kind, id, name } : null;
+
+/** Without after to the end of the level. */
+const positionFields = (parents: string[], after?: string | null) => ({
+  parentId: parents.at(-1) ?? "",
+  ...(after !== undefined && { after: after ?? "" }),
+});
 
 export function usePageCommands(): Commands {
   const value = useContext(Context);
   if (!value) throw new Error("outside of PageCommands");
   return value;
+}
+
+async function request(
+  workspaceId: string,
+  place: PagePlace,
+  pathname: string,
+  fields: Record<string, string>,
+): Promise<PageAnswer> {
+  const form = new FormData();
+  form.set("workspaceId", workspaceId);
+  form.set(`${place.kind}Id`, place.id);
+  for (const [name, value] of Object.entries(fields)) form.set(name, value);
+  // The page of the address may move along.
+  const ofPlace = pagePath(workspaceId, place, "");
+  if (pathname.startsWith(ofPlace)) {
+    form.set("openPageId", pathname.slice(ofPlace.length));
+  }
+  return new Promise((resolve) =>
+    startTransition(async () =>
+      resolve(
+        await pageAction(null, form).catch(() => ({
+          status: "refused" as const,
+          message: NO_ANSWER,
+        })),
+      ),
+    ),
+  );
 }
 
 /** How long a moved row may take to be there again before the focus stays where it is. */
@@ -91,12 +156,15 @@ const FOCUS_WAIT_MS = 5_000;
 export function PageCommands({
   workspaceId,
   place,
+  name,
   canEdit,
   className,
   children,
 }: {
   workspaceId: string;
   place: PagePlace;
+  /** With it pages of other places can be dropped anywhere in here. */
+  name?: string;
   canEdit: boolean;
   className?: string;
   children: ReactNode;
@@ -108,10 +176,11 @@ export function PageCommands({
     name: keyof typeof SHEETS;
     page: CommandPage;
     parent: Parent | null;
+    drop?: AskedDrop;
   } | null>(null);
   const [message, setMessage] = useState<{
     text: string;
-    look: "hidden" | "info" | "error";
+    look: "hidden" | "error";
   } | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const awaited = useRef<{ id: string; until: number } | null>(null);
@@ -135,62 +204,128 @@ export function PageCommands({
   }, [trees, sheet]);
 
   const send: Send = (intent, page, fields = {}) => {
-    const form = new FormData();
-    const base = {
-      intent,
-      workspaceId,
-      [`${place.kind}Id`]: place.id,
-      pageId: page.id,
-      version: String(page.version),
-    };
-    for (const [name, value] of Object.entries({ ...base, ...fields })) {
-      form.set(name, value);
-    }
-    // The page of the address may move along.
-    const ofPlace = pagePath(workspaceId, place, "");
-    if (pathname.startsWith(ofPlace)) {
-      form.set("openPageId", pathname.slice(ofPlace.length));
-    }
     setMessage(null);
-    return new Promise((resolve) =>
-      startTransition(async () =>
-        resolve(
-          await pageAction(null, form).catch(() => ({
-            status: "refused" as const,
-            message: NO_ANSWER,
-          })),
-        ),
-      ),
-    );
+    const { id: pageId, version } = page;
+    const base = { intent, pageId, version: String(version) };
+    return request(workspaceId, place, pathname, { ...base, ...fields });
   };
+
+  /** Says what was done, with the way back. This may be gone when it is used. */
+  function offerBack({ message, from }: Done, pageId: string, now: Now) {
+    if (!from) return;
+    offerUndo({
+      text: message,
+      undo: async () => {
+        const answer = await request(
+          workspaceId,
+          now.place,
+          window.location.pathname,
+          {
+            intent: "back",
+            pageId,
+            movedTo: now.parents.at(-1) ?? "",
+            targetId: from.place.id,
+            parentId: from.parentId ?? "",
+            after: from.after ?? "",
+          },
+        );
+        reloadPlace(now.place.id);
+        const ok = answer.status === "done";
+        if (ok) {
+          showMoved(from.place, from.parentId ? [from.parentId] : [], pageId);
+          if (answer.href) router.replace(answer.href);
+        }
+        return { ok, message: answer.message };
+      },
+    });
+  }
+
+  /** Shows a page where it lies now. */
+  function follow(answer: Done, pageId: string, now: Now) {
+    awaited.current = { id: pageId, until: Date.now() + FOCUS_WAIT_MS };
+    if (now.place.id !== place.id) reloadPlace(place.id);
+    showMoved(now.place, now.parents, pageId);
+    if (answer.href) router.replace(answer.href);
+  }
 
   const done: SheetProps["onDone"] = (answer, now) => {
+    const { id } = sheet!.page;
     setSheet((open) => (open === sheet ? null : open));
-    const elsewhere = now && "place" in now;
-    setMessage({ text: answer.message, look: elsewhere ? "info" : "hidden" });
-    awaited.current = {
-      id: sheet!.page.id,
-      until: Date.now() + FOCUS_WAIT_MS,
-    };
-    if (now && "parents" in now) {
-      showMoved(place, now.parents, sheet!.page.id);
-    } else reloadPlace(place.id);
-    if (elsewhere) reloadPlace(now.place.id);
-    if (answer.href) router.replace(answer.href);
+    if (now?.place) {
+      const there = { place: now.place, parents: now.parents };
+      follow(answer, id, there);
+      return offerBack(answer, id, there);
+    }
+    setMessage({ text: answer.message, look: "hidden" });
+    if (now) return follow(answer, id, { place, parents: now.parents });
+    awaited.current = { id, until: Date.now() + FOCUS_WAIT_MS };
+    reloadPlace(place.id);
   };
 
-  const moveTo: Commands["moveTo"] = async (page, parents, after) => {
-    const answer = await send("move", page, {
-      parentId: parents.at(-1) ?? "",
-      ...(after !== undefined && { after: after ?? "" }),
-    });
+  function refuse(page: { id: string }, text: string) {
     awaited.current = { id: page.id, until: Date.now() + FOCUS_WAIT_MS };
-    if (answer.status === "done") showMoved(place, parents, page.id);
-    else reloadPlace(place.id);
-    setMessage({
-      text: answer.message,
-      look: answer.status === "done" ? "hidden" : "error",
-    });
+    reloadPlace(place.id);
+    setMessage({ text, look: "error" });
+  }
+
+  const moveTo: Commands["moveTo"] = async (page, parents, after) => {
+    const answer = await send("move", page, positionFields(parents, after));
+    if (answer.status !== "done") return refuse(page, answer.message);
+    follow(answer, page.id, { place, parents });
+    setMessage({ text: answer.message, look: "hidden" });
+  };
+
+  const move: Commands["move"] = async ({ item, list, after, into, zone }) => {
+    const page = shownPage(place.id, item);
+    if (!page) {
+      return refuse(
+        { id: item },
+        "Diese Seite gibt es hier nicht mehr. Nichts wurde verschoben.",
+      );
+    }
+    const target = zone ? placeOf(zone) : null;
+    const now = {
+      place: target ?? place,
+      parents: list === (target ?? place).id ? [] : [list],
+    };
+    const fields = positionFields(now.parents, into ? undefined : after);
+    const elsewhere = target && target.id !== place.id ? target : null;
+    const answer = await (elsewhere
+      ? send("drop", page, { ...fields, targetId: elsewhere.id })
+      : send("move", page, fields));
+    if (answer.status === "done") {
+      follow(answer, item, now);
+      offerBack(answer, item, now);
+    } else if (elsewhere && answer.status === "preview") {
+      const drop = {
+        target: elsewhere,
+        parents: now.parents,
+        fields,
+        preview: answer,
+      };
+      setSheet({ name: "drop", page, parent: null, drop });
+    } else {
+      if (elsewhere) reloadPlace(elsewhere.id);
+      refuse(page, answer.message);
+    }
+  };
+
+  const describeMove: Commands["describeMove"] = (drop) => {
+    const { item, list, into, zone } = drop;
+    const target = zone ? placeOf(zone) : place;
+    if (!target) return null;
+    const under =
+      list === target.id ? null : (shownPage(target.id, list)?.title ?? "");
+    if (zone && target.id !== place.id) {
+      return under === null
+        ? `Nach „${zone.name}“ verschieben`
+        : `Nach „${zone.name}“ unter „${under}“ verschieben`;
+    }
+    // Another position among the same pages, or none.
+    if (shownPage(place.id, item)?.level === list) return into ? null : "";
+    return under === null
+      ? "Auf die oberste Ebene verschieben"
+      : `Unter „${under}“ verschieben`;
   };
 
   const commands: Commands = {
@@ -199,21 +334,19 @@ export function PageCommands({
       setSheet({ name, page, parent });
     },
     moveTo,
-    move: ({ item, list, after, into }) => {
-      const version = shownVersion(place.id, item);
-      if (version === undefined) return;
-      void moveTo(
-        { id: item, version },
-        list === place.id ? [] : [list],
-        into ? undefined : after,
-      );
-    },
+    move,
+    describeMove,
     addBelow: ({ id }) => router.push(newPagePath(workspaceId, place, id)),
   };
 
   const Open = sheet && SHEETS[sheet.name];
   return (
-    <div ref={root} tabIndex={-1} className={className}>
+    <div
+      ref={root}
+      tabIndex={-1}
+      className={className}
+      {...(canEdit && name !== undefined && dropZone({ ...place, name }))}
+    >
       {canEdit && (
         <>
           {/* Carries the action reference, so that every change can also be posted without script. */}
@@ -225,10 +358,8 @@ export function PageCommands({
             {message?.look === "hidden" && message.text}
           </p>
           {message && message.look !== "hidden" && (
-            <div
-              className={`bg-raise rounded-box sticky top-0 z-10 mb-2 ${message.look === "info" ? "border-line border p-3" : ""}`}
-            >
-              <Notice tone={message.look}>{message.text}</Notice>
+            <div className="bg-raise rounded-box sticky top-0 z-10 mb-2">
+              <Notice tone="error">{message.text}</Notice>
             </div>
           )}
         </>
@@ -239,6 +370,7 @@ export function PageCommands({
           place={place}
           page={sheet.page}
           parent={sheet.parent}
+          drop={sheet.drop}
           send={send}
           onDone={done}
           onClose={() => setSheet(null)}
@@ -252,17 +384,19 @@ export function PageCommands({
 export function PageMenu({
   page,
   steps,
-  parent = null,
+  parents,
 }: {
   page: CommandPage;
   steps: PageSteps;
-  parent?: Parent | null;
+  /** The pages it lies under, the top one first. */
+  parents: Parent[];
 }) {
   const { open, moveTo, addBelow } = usePageCommands();
   // A level may hold hundreds of rows, so the items come with the first click.
   const [used, setUsed] = useState(false);
-  const step = (after: string | null | undefined) =>
-    moveTo(page, parent ? [parent.id] : [], after);
+  const parent = parents.at(-1) ?? null;
+  const way = parents.map(({ id }) => id);
+  const step = (after: string | null | undefined) => moveTo(page, way, after);
   const items = [
     {
       id: "rename",
@@ -296,6 +430,20 @@ export function PageMenu({
       icon: "down" as const,
       disabled: steps.down === undefined,
       run: () => step(steps.down),
+    },
+    {
+      id: "in",
+      label: "Einrücken",
+      icon: "indent" as const,
+      disabled: steps.previous === undefined,
+      run: () => moveTo(page, [...way, steps.previous!]),
+    },
+    {
+      id: "out",
+      label: "Ausrücken",
+      icon: "outdent" as const,
+      disabled: parent === null,
+      run: () => moveTo(page, way.slice(0, -1), parent!.id),
     },
     {
       id: "parent",

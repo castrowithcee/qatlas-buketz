@@ -55,8 +55,38 @@ async function selectSource(
   return editable ? { status: "ok", ...source } : { status: "forbidden" };
 }
 
+/** Where a page stands: below another one (null: at the top) and behind another (null: in front). */
+export type PageStanding = { parentId: string | null; after: string | null };
+
+async function selectStanding(
+  client: PoolClient,
+  pageId: string,
+): Promise<PageStanding> {
+  const { rows } = await client.query<PageStanding>(
+    `SELECT p.parent_id AS "parentId",
+            (SELECT o.id FROM page o
+              WHERE o.place_id = p.place_id AND o.parent_id IS NOT DISTINCT FROM p.parent_id
+                AND (o.position, o.id) < (p.position, p.id)
+              ORDER BY o.position DESC, o.id DESC LIMIT 1) AS after
+       FROM page p WHERE p.id = $1`,
+    [pageId],
+  );
+  return rows[0]!;
+}
+
+/** The pages of one level, for positionBehind. */
+const orderOf = (placeId: string, parentId: string | null) =>
+  parentId === null
+    ? {
+        table: "page",
+        ownerColumn: "place_id",
+        ownerId: placeId,
+        condition: "parent_id IS NULL",
+      }
+    : { table: "page", ownerColumn: "parent_id", ownerId: parentId };
+
 export type MovePageResult =
-  | { status: "moved"; page: Page }
+  | { status: "moved"; page: Page; before: PageStanding }
   | AccessRefusal
   | {
       status:
@@ -101,21 +131,13 @@ export function movePage(
       );
       if (above.rows.length > 0) return { status: "cycle" as const };
     }
-    const order =
-      parentId === null
-        ? {
-            table: "page",
-            ownerColumn: "place_id",
-            ownerId: source.placeId,
-            condition: "parent_id IS NULL",
-          }
-        : { table: "page", ownerColumn: "parent_id", ownerId: parentId };
+    const before = await selectStanding(client, id);
     const reparented = parentId !== source.parentId;
     let position: string | null = source.position;
     if (input.after !== undefined) {
       position = await positionBehind(
         client,
-        order,
+        orderOf(source.placeId, parentId),
         id,
         input.after?.toLowerCase() ?? null,
       );
@@ -148,6 +170,7 @@ export function movePage(
     return {
       status: "moved" as const,
       page: (await selectPage(client, id, PAGE_FIELDS)) as Page,
+      before,
     };
   });
 }
@@ -277,32 +300,41 @@ export type PageMovePreview =
     }
   | PlaceMoveRefusal;
 
+export type PlaceMovePreview =
+  | (Extract<PageMovePreview, { status: "ok" }> & {
+      /** Whether somebody who sees the page now would not see it there. */
+      losesAccess: boolean;
+    })
+  | PlaceMoveRefusal;
+
 /** What moving the page to the place would do. Refused like the move, changes nothing. */
 export async function previewPageMove(
   actor: Actor,
   pageId: string,
   target: PagePlace,
-): Promise<PageMovePreview> {
+): Promise<PlaceMovePreview> {
   if (!UUID.test(pageId)) return { status: "not_found" };
   const result = await withActingAccount(actor, async (client) => {
     const transfer = await selectTransfer(client, pageId, target);
     if (transfer.status !== "ok") return transfer;
     if (transfer.archived) return { status: "archived" as const };
     if (transfer.ids.length === 0) {
-      return { status: "ok" as const, pages: transfer.pages, readers: [] };
+      const { pages } = transfer;
+      return { status: "ok" as const, pages, readers: [], losesAccess: false };
     }
+    const { placeId } = transfer.source;
+    const losing = await selectNewReaders(client, placeId, target.id);
     return {
       status: "ok" as const,
       pages: transfer.pages,
-      readers: await selectNewReaders(
-        client,
-        target.id,
-        transfer.source.placeId,
-      ),
+      readers: await selectNewReaders(client, target.id, placeId),
+      losesAccess: losing.length > 0,
     };
   });
   if (result.status !== "ok") return result;
-  return describeNewReaders(actor, target, result.pages, result.readers);
+  const { pages, readers, losesAccess } = result;
+  const preview = await describeNewReaders(actor, target, pages, readers);
+  return preview.status === "ok" ? { ...preview, losesAccess } : preview;
 }
 
 /** Who sees the target but not the other place. */
@@ -344,20 +376,26 @@ export async function describeNewReaders(
 }
 
 export type MovePageToPlaceResult =
-  { status: "moved"; page: Page } | PlaceMoveRefusal | VersionConflict;
+  | { status: "moved"; page: Page; before: PageStanding }
+  | { status: "unknown_parent" | "invalid_after" }
+  | PlaceMoveRefusal
+  | VersionConflict;
 
 /**
- * Moves a page with everything below it and all versions to the end of the top level of another
- * place, all or nothing. Needs project.edit in both places. In its own place nothing changes.
+ * Moves a page with everything below it and all versions to another place, all or nothing: to the
+ * end of its top level, or below the page and behind the one that `to` names, as in movePage.
+ * Needs project.edit in both places. In its own place nothing changes.
  */
 export function movePageToPlace(
   actor: Actor,
   pageId: string,
   target: PagePlace,
   version: number,
+  to: { parentId: string | null; after?: string | null } = { parentId: null },
 ): Promise<MovePageToPlaceResult> {
   if (!UUID.test(pageId)) return Promise.resolve({ status: "not_found" });
   const id = pageId.toLowerCase();
+  const parentId = to.parentId?.toLowerCase() ?? null;
   return withActingAccount(actor, async (client) => {
     await lockTreeOf(client, id);
     const transfer = await selectTransfer(client, id, target);
@@ -365,31 +403,48 @@ export function movePageToPlace(
     const conflict = await lockVersion(client, "page", id, version);
     if (conflict) return conflict;
     const { source, ids } = transfer;
+    const before = await selectStanding(client, id);
     if (ids.length > 0) {
       const open = await client.query<{ open: boolean }>(
         "SELECT app.place_is_open($1) AS open",
         [target.id],
       );
       if (!open.rows[0]!.open) return { status: "archived" as const };
-      const position = await endOfLevel(client, target.id, null);
+      if (parentId !== null && !(await isPageOf(client, target.id, parentId))) {
+        return { status: "unknown_parent" as const };
+      }
+      const position =
+        to.after === undefined
+          ? await endOfLevel(client, target.id, parentId)
+          : await positionBehind(
+              client,
+              orderOf(target.id, parentId),
+              id,
+              to.after?.toLowerCase() ?? null,
+            );
+      if (position === null) return { status: "invalid_after" as const };
       await client.query("SELECT app.detach_trashed_subpages($1)", [ids]);
       // One statement: parent and subpages are compared when all rows have their new place.
       const moved = await client.query<{ id: string; version: number }>(
         `UPDATE page SET place_id = $2,
-                         parent_id = CASE WHEN id = $3 THEN NULL ELSE parent_id END,
+                         parent_id = CASE WHEN id = $3 THEN $5::uuid ELSE parent_id END,
                          position = CASE WHEN id = $3 THEN $4::numeric ELSE position END
           WHERE id = ANY ($1::uuid[])
           RETURNING id, version`,
-        [ids, target.id, id, position],
+        [ids, target.id, id, position, parentId],
       );
       if (moved.rows.length !== ids.length) {
         throw new Error("Not every page of the subtree was moved");
+      }
+      if (parentId !== null) {
+        await recordPage(client, source.workspaceId, target.id, parentId);
       }
       await recordMove(client, source, target.id, moved.rows);
     }
     return {
       status: "moved" as const,
       page: (await selectPage(client, id, PAGE_FIELDS)) as Page,
+      before,
     };
   });
 }

@@ -1,0 +1,69 @@
+import type { PagePlace } from "@/lib/pages";
+import { Button, buttonClass } from "./button";
+import { Select } from "./choice";
+import { Icon } from "./icons";
+import { flatList } from "./property";
+
+const DELIMITERS = [
+  { id: ";", name: "Semikolon" },
+  { id: ",", name: "Komma" },
+  { id: "\t", name: "Tabulator" },
+];
+const row =
+  "flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3 text-sm";
+
+function Kind({ name, holds }: { name: string; holds: string }) {
+  return (
+    <span className="flex min-w-0 flex-1 basis-60 flex-col">
+      <span className="font-semibold">{name}</span>
+      <span className="text-muted text-[0.8125rem]">{holds}</span>
+    </span>
+  );
+}
+
+/** The downloads of a place: plain links to the API, which takes the session cookie. */
+export function PlaceExport({ place }: { place: PagePlace }) {
+  const base = `/api/v1/${place.kind}s/${place.id}/export`;
+  const isProject = place.kind === "project";
+  return (
+    <section className="flex flex-col gap-2.5">
+      <h2 className="text-[0.9375rem] font-semibold">Export</h2>
+      <p className="text-muted text-sm">
+        Enthält nur, was du selbst lesen darfst.
+      </p>
+      <ul className={flatList}>
+        {isProject && (
+          <li>
+            <form action={`${base}/tasks`} method="get" className={row}>
+              <Kind
+                name="Aufgaben"
+                holds="Als CSV für eine Tabellenkalkulation, wieder einlesbar"
+              />
+              <span className="flex flex-wrap items-end gap-2">
+                <Select
+                  label="Trennzeichen"
+                  name="delimiter"
+                  defaultValue=";"
+                  options={DELIMITERS}
+                />
+                <Button type="submit" icon="download">
+                  Aufgaben als CSV
+                </Button>
+              </span>
+            </form>
+          </li>
+        )}
+        <li className={row}>
+          <Kind
+            name={isProject ? "Dokumentation" : "Seiten"}
+            holds="Je Seite eine Markdown-Datei, zusammen als ZIP"
+          />
+          <a href={`${base}/pages`} download className={buttonClass()}>
+            <Icon name="download" />
+            {isProject ? "Dokumentation" : "Seiten"} als Markdown (ZIP)
+          </a>
+        </li>
+      </ul>
+    </section>
+  );
+}

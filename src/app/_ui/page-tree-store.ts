@@ -168,8 +168,8 @@ const reloadShown = (isMeant: (place: PagePlace) => boolean) => {
 };
 
 /**
- * Keeps a level loaded until the returned function is called. `first` is what the server has just
- * rendered of it.
+ * Keeps a level loaded until the returned function is called. `first` is what the server rendered of
+ * it.
  */
 export function showLevel(
   place: PagePlace,
@@ -179,7 +179,8 @@ export function showLevel(
   const loading = loadingOf(place, id);
   loading.shown += 1;
   if (loading.shown === 1) {
-    if (first) setLevel(id, { ...EMPTY, ...first });
+    // What is known already may be longer, and newer than what a layout rendered long ago.
+    if (first && !trees.levels.has(id)) setLevel(id, { ...EMPTY, ...first });
     else reload(id);
   }
   return () => {
@@ -216,12 +217,13 @@ export function reloadPlace(placeId: string) {
   reloadShown(({ id }) => id === placeId);
 }
 
-/** The version of a page as the trees show it. */
-export function shownVersion(placeId: string, pageId: string) {
-  for (const [id, { shown, place }] of loadings) {
+/** A page as the trees show it, and the id of the level it is in. */
+export function shownPage(placeId: string, pageId: string) {
+  for (const [level, { shown, place }] of loadings) {
     if (shown === 0 || place.id !== placeId) continue;
-    const page = trees.levels.get(id)?.items.find((one) => one.id === pageId);
-    if (page) return page.version;
+    const { items } = trees.levels.get(level) ?? EMPTY;
+    const page = items.find(({ id }) => id === pageId);
+    if (page) return { ...page, level };
   }
 }
 
