@@ -97,6 +97,31 @@ export async function recordViewChange(
   });
 }
 
+/** The same for a saved view of a table of a base. */
+export async function recordBaseViewChange(
+  client: Pick<PoolClient, "query">,
+  change: {
+    baseId: string;
+    viewId: string;
+    kind: "upsert" | "delete";
+    version: number | null;
+    onlyFor: string | null;
+  },
+): Promise<void> {
+  await runAtEnd(client, async () => {
+    await client.query(
+      "SELECT app.record_base_view_change($1, $2, $3, $4, $5)",
+      [
+        change.baseId,
+        change.viewId,
+        change.kind,
+        change.version,
+        change.onlyFor,
+      ],
+    );
+  });
+}
+
 /** The same for a saved view of a workspace. Only the acting account gets the entry. */
 export async function recordWorkspaceViewChange(
   client: Pick<PoolClient, "query">,

@@ -13,9 +13,11 @@ import {
   getBase,
   listBaseEntries,
   listBaseFields,
+  readBaseEntries,
   summarizeBaseEntries,
   writeBaseEntries,
   type BaseCondition,
+  type BaseFilter,
 } from "@/lib/bases";
 import type { BaseFieldType } from "@/lib/fields/value";
 import { createApiTokenValue } from "@/lib/tokens/token";
@@ -119,6 +121,7 @@ async function addEntries({ base, table }: Place, all: object[]) {
 }
 
 type Query = Partial<Parameters<typeof listBaseEntries>[3]>;
+type Filter = NonNullable<Query["filter"]>;
 const ask = ({ base, table }: Place, query: Query = {}, who = reader) =>
   listBaseEntries(who, base, table, { limit: 100, after: null, ...query });
 async function list(place: Place, query: Query = {}) {
@@ -275,6 +278,9 @@ DELETE FROM app.auth_user WHERE id IN (${names.map((n) => `'${ids[n]}'`).join(",
 
 /** The places of the entries that match. The count has to say the same. */
 async function matching(...filter: BaseCondition[]) {
+  return matchingAll(filter);
+}
+async function matchingAll(filter: Filter) {
   const { items } = await list(place, { filter });
   expect((await summarize(place, { filter })).count).toBe(items.length);
   return items.map(({ id }) => entries.indexOf(id));
@@ -435,6 +441,198 @@ describe("a filter", () => {
           filter,
         }),
       ).toEqual(refused);
+    }
+  });
+});
+
+describe("a filter with 'and' and 'or'", () => {
+  const any = (...conditions: BaseFilter["conditions"]): BaseFilter => ({
+    match: "any",
+    conditions,
+  });
+  const all = (...conditions: BaseFilter["conditions"]): BaseFilter => ({
+    match: "all",
+    conditions,
+  });
+  const group = (match: "all" | "any", ...conditions: BaseCondition[]) => ({
+    match,
+    conditions,
+  });
+
+  it("takes one of the conditions or groups as enough, or needs all", async () => {
+    const { number, checkbox, single_select: one, name } = field;
+    const [zero, ten] = [when(number, "eq", 0), when(number, "eq", 10)];
+    const isLow = when(one, "eq", low);
+    for (const [filter, found] of [
+      [any(zero, ten), [0, 1]],
+      [all(zero, ten), []],
+      [any(isLow, when(name, "eq", null)), [0, 4, 5]],
+      [any(isLow, when(one, "ne", low)), [0, 1, 2, 3, 4, 5]],
+      // An empty value makes a comparison neither true nor false.
+      [any(when(checkbox, "eq", true), when(number, "lt", 0)), [1, 2]],
+      [any(ten, group("all", isLow, when(checkbox, "eq", false))), [0, 1, 5]],
+      [any(ten, group("all", isLow, when(number, "gt", 0))), [1, 5]],
+      [any(group("all", isLow, zero), group("any", ten, zero)), [0, 1]],
+      [all(isLow, group("any", zero, ten)), [0]],
+      [all(group("any", zero, ten), group("any", ten, isLow)), [0, 1]],
+      [all(when(number, "ne", null), group("all", isLow, zero)), [0]],
+      // A group without conditions counts as left out.
+      [any(), [0, 1, 2, 3, 4, 5]],
+      [all(group("any")), [0, 1, 2, 3, 4, 5]],
+      [any(ten, group("all")), [1]],
+      [any(ten, group("any", zero)), [0, 1]],
+    ] as const) {
+      expect(await matchingAll(filter), JSON.stringify(filter)).toEqual(found);
+    }
+  });
+
+  it("names a wrong condition of a group and counts all of them", async () => {
+    const good = when(field.number, "eq", 0);
+    for (const [filter, message] of [
+      [
+        any(good, group("all", good, when(field.number, "eq", "0"))),
+        "Expected a number.",
+      ],
+      [any(good, group("all", when(randomUUID(), "eq", 0))), "Not a field"],
+      [any(good, group("all", ...Array(50).fill(good))), "At most 50"],
+    ] as const) {
+      expect(await ask(place, { filter }), message).toEqual({
+        status: "invalid",
+        field: "filter",
+        message: expect.stringContaining(message),
+      });
+    }
+  });
+});
+
+describe("a window", () => {
+  const windowOf = async (
+    query: Omit<Parameters<typeof readBaseEntries>[3], "limit" | "offset"> & {
+      limit?: number;
+      offset?: number;
+    },
+    who = reader,
+  ) => {
+    const page = await readBaseEntries(who, place.base, place.table, {
+      limit: 200,
+      offset: 0,
+      ...query,
+    });
+    if (page.status !== "ok") throw new Error(JSON.stringify(page));
+    return page.items.map(({ id }) => entries.indexOf(id));
+  };
+
+  it("starts anywhere in the order and in what the filter finds", async () => {
+    const sort = [{ fieldId: field.number, descending: false }];
+    const whole = [2, 0, 3, 5, 1, 4];
+    for (let offset = 0; offset < 8; offset++) {
+      expect(await windowOf({ offset, limit: 2 })).toEqual(
+        [0, 1, 2, 3, 4, 5].slice(offset, offset + 2),
+      );
+      expect(await windowOf({ sort, offset, limit: 3 })).toEqual(
+        whole.slice(offset, offset + 3),
+      );
+    }
+    const filter = [when(field.number, "gt", 0)];
+    expect(await windowOf({ filter, sort, offset: 1 })).toEqual([5, 1]);
+    expect(
+      await readBaseEntries(reader, place.base, place.table, {
+        fieldIds: [field.number],
+        limit: 1,
+        offset: 1,
+      }),
+    ).toEqual({
+      status: "ok",
+      items: [
+        expect.objectContaining({
+          name: "a_b \\ c",
+          values: { [field.number]: 10 },
+        }),
+      ],
+    });
+  });
+
+  it("has a limit and no place in front of the first entry", async () => {
+    for (const wrong of [{ limit: 201 }, { offset: -1 }, { offset: 0.5 }]) {
+      await expect(windowOf(wrong)).rejects.toThrow(RangeError);
+    }
+  });
+
+  it("is for members of the base alone", async () => {
+    for (const n of ["plain", "stranger", "outsider"] as const) {
+      expect(
+        await readBaseEntries(actor(n), place.base, place.table, {
+          limit: 1,
+          offset: 0,
+          group: { fieldId: randomUUID(), value: 1 },
+        }),
+        n,
+      ).toEqual({ status: "not_found" });
+    }
+  });
+
+  it("of a group has as many entries as the group counts, for every type", async () => {
+    const { number } = field;
+    const filters: Filter[] = [
+      [],
+      {
+        match: "any",
+        conditions: [
+          when(number, "gte", 1),
+          {
+            match: "all",
+            conditions: [
+              when(number, "lt", 1),
+              when(field.created_at, "gte", "2027-01-01"),
+            ],
+          },
+        ],
+      },
+    ];
+    let groups = 0;
+    for (const [type, fieldId] of Object.entries(field)) {
+      if (type === "long_text") continue;
+      const periods = ["date", "created_at", "updated_at"].includes(type)
+        ? ([undefined, "day", "month", "year"] as const)
+        : [undefined];
+      for (const interval of periods) {
+        for (const filter of filters) {
+          const summary = await summarize(place, {
+            filter,
+            groupBy: { fieldId, interval },
+          });
+          const seen = new Set<number>();
+          for (const { value, count } of summary.groups) {
+            const found = await windowOf({
+              filter,
+              group: { fieldId, interval, value },
+            });
+            expect(found.length, `${type} ${interval} ${value}`).toBe(count);
+            found.forEach((n) => seen.add(n));
+            groups++;
+          }
+          expect(seen.size, type).toBe(summary.count);
+        }
+      }
+    }
+    expect(groups).toBeGreaterThan(60);
+  });
+
+  it("refuses a group that there is none of", async () => {
+    for (const [group, part] of [
+      [{ fieldId: field.long_text, value: "a" }, "groupBy"],
+      [{ fieldId: elsewhere.name, value: "a" }, "groupBy"],
+      [{ fieldId: field.number, value: "a" }, "groupBy"],
+      [{ fieldId: field.date, interval: "month", value: "2027" }, "groupBy"],
+      [{ fieldId: field.number, interval: "month", value: 1 }, "interval"],
+    ] as const) {
+      expect(
+        await readBaseEntries(reader, place.base, place.table, {
+          limit: 1,
+          offset: 0,
+          group,
+        }),
+      ).toMatchObject({ status: "invalid", field: part });
     }
   });
 });
@@ -673,7 +871,7 @@ describe("the fields", () => {
 });
 
 describe("a summary", () => {
-  const nothing = { sum: null, average: null, min: null, max: null };
+  const nothing = { filled: 0, sum: null, average: null, min: null, max: null };
 
   it("has number, sum, average, smallest and largest value", async () => {
     const { number, date, created_at: created } = field;
@@ -682,9 +880,10 @@ describe("a summary", () => {
       status: "ok",
       count: 6,
       summary: {
-        [number]: { sum: 7.8, average: 1.56, min: -2.5, max: 10 },
-        [date]: { min: "2027-01-15", max: "2027-02-01" },
+        [number]: { filled: 5, sum: 7.8, average: 1.56, min: -2.5, max: 10 },
+        [date]: { filled: 3, min: "2027-01-15", max: "2027-02-01" },
         [created]: {
+          filled: 6,
           min: "2026-12-31T23:59:59.999Z",
           max: "2028-02-01T12:00:00.000Z",
         },
@@ -699,7 +898,7 @@ describe("a summary", () => {
       }),
     ).toMatchObject({
       count: 1,
-      summary: { [number]: { sum: 0, average: 0, min: 0, max: 0 } },
+      summary: { [number]: { filled: 1, sum: 0, average: 0, min: 0, max: 0 } },
     });
     // Without values, with and without an entry.
     for (const [value, count] of [
@@ -713,9 +912,61 @@ describe("a summary", () => {
         }),
       ).toMatchObject({
         count,
-        summary: { [number]: nothing, [date]: { min: null, max: null } },
+        summary: {
+          [number]: nothing,
+          [date]: { filled: 0, min: null, max: null },
+        },
       });
     }
+  });
+
+  it("tells of every type how many entries have a value", async () => {
+    const filled = async (query: SummaryQuery) => {
+      const fieldIds = [
+        ...[field.name, field.long_text, field.url, field.checkbox],
+        ...[field.single_select, field.multi_select, field.person],
+        ...[field.updated_by, field.created_by],
+      ];
+      const { summary, groups } = await summarize(place, {
+        ...query,
+        fieldIds,
+      });
+      const told = (of: typeof summary) => fieldIds.map((id) => of[id]);
+      return [summary, ...groups.map((group) => group.summary)].map((of) =>
+        told(of).map((one) => {
+          expect(Object.keys(one!)).toEqual(["filled"]);
+          return one!.filled;
+        }),
+      );
+    };
+    expect(await filled({})).toEqual([[5, 1, 1, 3, 4, 3, 2, 2, 6]]);
+    // By option of the select, the group without one last.
+    expect(await filled({ groupBy: { fieldId: field.single_select } })).toEqual(
+      [
+        [5, 1, 1, 3, 4, 3, 2, 2, 6],
+        [2, 1, 0, 2, 2, 1, 2, 1, 2],
+        [1, 0, 1, 1, 1, 1, 0, 1, 1],
+        [1, 0, 0, 0, 1, 1, 0, 0, 1],
+        [1, 0, 0, 0, 0, 0, 0, 0, 2],
+      ],
+    );
+  });
+
+  it("turns the groups around, but for the empty one", async () => {
+    const values = async (fieldId: string, interval?: "month") =>
+      (
+        await summarize(place, {
+          groupBy: { fieldId, interval, descending: true },
+        })
+      ).groups.map(({ value }) => value);
+    expect(await values(field.single_select)).toEqual([high, mid, low, null]);
+    expect(await values(field.number)).toEqual([10, 0.2, 0.1, 0, -2.5, null]);
+    expect(await values(field.date, "month")).toEqual([
+      "2027-02",
+      "2027-01",
+      null,
+    ]);
+    expect(await values(field.person)).toEqual([ids.left, ids.editor, null]);
   });
 
   it("forms groups with their own results, the empty one last", async () => {
@@ -840,8 +1091,6 @@ describe("a summary", () => {
 
   it("refuses what has none", async () => {
     for (const [query, part] of [
-      [{ fieldIds: [field.name] }, "summarize"],
-      [{ fieldIds: [field.checkbox] }, "summarize"],
       [{ fieldIds: [elsewhere.name] }, "summarize"],
       [{ groupBy: { fieldId: field.long_text } }, "groupBy"],
       [{ groupBy: { fieldId: elsewhere.name } }, "groupBy"],
@@ -956,10 +1205,26 @@ describe("access", () => {
       { ...ok, values: "0) OR (true" },
       { field: number },
     ];
-    const refusal = /not a field of the table|does not fit the field/;
-    for (const condition of wrongFilters) {
-      const request = { filter: [condition] };
-      const what = JSON.stringify(condition);
+    const refusal =
+      /not a field of the table|does not fit the field|matches all or any/;
+    const nested = [
+      { match: "any) OR (true", conditions: [ok] },
+      { conditions: [ok] },
+      { match: "any" },
+      { match: "any", conditions: ok },
+      { match: "any", conditions: [ok, { conditions: [ok] }] },
+      { match: "any", conditions: ["conditions"] },
+      ...wrongFilters.flatMap((condition) => [
+        { match: "any", conditions: [ok, condition] },
+        {
+          match: "all",
+          conditions: [ok, { match: "any", conditions: [ok, condition] }],
+        },
+      ]),
+    ];
+    for (const filter of [...wrongFilters.map((one) => [one]), ...nested]) {
+      const request = { filter };
+      const what = JSON.stringify(filter);
       expect(acting("reader", page(place.table, request)), what).toMatch(
         refusal,
       );
@@ -974,6 +1239,7 @@ describe("access", () => {
       [{ sort: [{ field: number, direction: "DESC" }] }, "the direction"],
       [{ sort: [{ field: number }] }, "the direction"],
       [{ limit: "1; DROP" }, "invalid input syntax"],
+      [{ offset: "1; DROP" }, "invalid input syntax"],
       [
         {
           sort: [{ field: number, direction: "asc" }],
@@ -989,10 +1255,10 @@ describe("access", () => {
     }
     for (const [request, reason] of [
       [{ fields: [drop] }, "that has a summary"],
-      [{ fields: [name] }, "that has a summary"],
       [{ fields: [elsewhere.name] }, "that has a summary"],
       [{ group: { field: drop } }, "that forms groups"],
       [{ group: { field: elsewhere.name } }, "that forms groups"],
+      [{ group: { field: number, direction: "desc; DROP" } }, "the direction"],
       [
         { group: { field: field.date, interval: "10); DROP" } },
         "the interval is",
@@ -1013,7 +1279,9 @@ describe("access", () => {
       ).toContain("found 0");
     }
     for (const statement of [
-      `SELECT app.base_filter_sql('${place.table}', '[]', '{}');`,
+      `SELECT app.base_filter_sql('${place.table}', '{}', '{}');`,
+      "SELECT * FROM app.base_filter_conditions('{}');",
+      "SELECT app.base_linked_filled_sql(NULL);",
       `SELECT app.base_matching_sql('e', '${number}', 'number', '', 'eq', '[]', '', '{}');`,
       `SELECT app.base_value_sql('${number}', 'number');`,
       `SELECT app.base_option_order('${field.single_select}');`,
@@ -1133,18 +1401,28 @@ describe("over the API", () => {
       status: 200,
       body: {
         count: 3,
-        summary: { [number]: { sum: 7.5, average: 2.5, min: -2.5, max: 10 } },
+        summary: {
+          [number]: { filled: 3, sum: 7.5, average: 2.5, min: -2.5, max: 10 },
+        },
         groups: [
           {
             value: "2027-01",
             count: 2,
-            summary: { [number]: { sum: 10, average: 5, min: 0, max: 10 } },
+            summary: {
+              [number]: { filled: 2, sum: 10, average: 5, min: 0, max: 10 },
+            },
           },
           {
             value: "2027-02",
             count: 1,
             summary: {
-              [number]: { sum: -2.5, average: -2.5, min: -2.5, max: -2.5 },
+              [number]: {
+                filled: 1,
+                sum: -2.5,
+                average: -2.5,
+                min: -2.5,
+                max: -2.5,
+              },
             },
           },
         ],
@@ -1154,6 +1432,34 @@ describe("over the API", () => {
     expect(
       (await get("entries/summary", { ...query, format: "toon" })).body,
     ).toEqual(result.body);
+  });
+
+  it("takes a filter with 'or' for the list and the summary", async () => {
+    const filter = JSON.stringify({
+      match: "any",
+      conditions: [
+        { fieldId: field.number, comparison: "eq", values: [10] },
+        {
+          match: "all",
+          conditions: [
+            { fieldId: field.checkbox, comparison: "eq", values: [false] },
+            { fieldId: field.number, comparison: "gt", values: [0] },
+          ],
+        },
+      ],
+    });
+    const found = await get("entries", { filter, fields: "id" });
+    expect(found.body.data.map(({ id }: { id: string }) => id)).toEqual([
+      entries[1],
+      entries[5],
+    ]);
+    expect((await get("entries/summary", { filter })).body.count).toBe(2);
+    expect(
+      await get("entries", { filter: filter.replace("any", "none") }),
+    ).toMatchObject({
+      status: 400,
+      body: { error: { field: "filter.match" } },
+    });
   });
 
   it("takes 20 conditions and names the wrong one", async () => {

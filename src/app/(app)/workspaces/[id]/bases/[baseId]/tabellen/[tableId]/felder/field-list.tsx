@@ -3,39 +3,22 @@
 import { useState } from "react";
 import { controlClass, Select } from "@/app/_ui/choice";
 import { DragArea, DragHandle } from "@/app/_ui/drag";
-import { BASE_FIELD_TYPE_LABELS } from "@/app/_ui/field-type-labels";
+import {
+  BASE_FIELD_TYPE_ICONS,
+  BASE_FIELD_TYPE_LABELS,
+} from "@/app/_ui/field-type-labels";
 import { Notice } from "@/app/_ui/form";
-import { Icon, type IconName } from "@/app/_ui/icons";
+import { Icon } from "@/app/_ui/icons";
 import { Menu } from "@/app/_ui/menu";
 import { flatList } from "@/app/_ui/property";
 import { Rename } from "@/app/_ui/rename";
 import { useScript } from "@/app/_ui/sidebar-actions";
 import { ENTRY_NAME_MAX_LENGTH } from "@/lib/catalogs/rules";
-import type { BaseFieldType } from "@/lib/fields/value";
 import { changeBaseFieldAction } from "../../../../field-actions";
 import { useOfferMainAction } from "../../../main-action";
 import { CreateFieldSheet, EditFieldSheet } from "./field-sheets";
 import { typeText } from "./field-text";
 import type { People, ShownField } from "./types";
-
-const TYPE_ICONS: Record<BaseFieldType, IconName> = {
-  text: "text",
-  long_text: "file",
-  number: "hash",
-  date: "calendar",
-  checkbox: "taskDone",
-  single_select: "tag",
-  multi_select: "tasks",
-  person: "account",
-  url: "globe",
-  email: "mail",
-  created_at: "clock",
-  updated_at: "clock",
-  created_by: "account",
-  updated_by: "account",
-  link: "link",
-  lookup: "lookup",
-};
 
 export function FieldList({
   workspaceId,
@@ -150,7 +133,7 @@ export function FieldList({
               >
                 {sortable && <DragHandle />}
                 <Icon
-                  name={TYPE_ICONS[field.type]}
+                  name={BASE_FIELD_TYPE_ICONS[field.type]}
                   className="text-muted size-4 shrink-0"
                 />
                 <div className="flex min-w-0 flex-1 flex-col text-sm">
