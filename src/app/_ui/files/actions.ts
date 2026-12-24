@@ -30,11 +30,12 @@ import {
   FILE_NAME_MAX_LENGTH,
   FOLDER_MAX_DEPTH,
 } from "@/lib/files/rules";
+import { placeOf } from "./subject";
 
 const NAME = z.string().max(1_000);
 const ITEM = z.object({ kind: z.enum(["file", "folder"]), id: z.guid() });
 const PLACE = z.object({
-  kind: z.enum(["project", "teamspace"]),
+  kind: z.enum(["project", "teamspace", "personal"]),
   id: z.guid(),
 });
 const SPOT = PLACE.extend({ folderId: z.guid().nullable() });
@@ -236,11 +237,9 @@ async function remove(
     const result = await deleteFileFolder(actor, item.id);
     switch (result.status) {
       case "deleted": {
-        const { projectId, teamspaceId, parentId } = result.folder;
-        const place = projectId
-          ? { kind: "project" as const, id: projectId }
-          : { kind: "teamspace" as const, id: teamspaceId! };
-        return done({ folder: { place, parentId } }, leaves);
+        const { parentId } = result.folder;
+        const { kind, id } = placeOf({ ...result.folder, placeName: "" });
+        return done({ folder: { place: { kind, id }, parentId } }, leaves);
       }
       case "not_empty":
         return stale(

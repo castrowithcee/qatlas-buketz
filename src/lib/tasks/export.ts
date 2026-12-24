@@ -11,7 +11,11 @@ import {
   type ExportedFieldValues,
   type FieldType,
 } from "@/lib/fields";
-import { linkEntriesSql, type Link } from "@/lib/links/read";
+import {
+  exportedHiddenLinksSql,
+  exportedLinksSql,
+  type Link,
+} from "@/lib/links/read";
 import { ATTACHMENT_TABLES } from "./attachments";
 import { COMMENT_COLUMNS, type Comment } from "./comments";
 import { HISTORY_COLUMNS, HISTORY_FROM, type HistoryEntry } from "./history";
@@ -126,8 +130,8 @@ async function selectRelations(client: PoolClient, taskIds: string[]) {
             (SELECT COALESCE(json_agg(json_build_object(
                       'direction', l.direction, 'origin', l.origin, 'kind', l.kind, 'id', l.id)
                       ORDER BY l.direction, l.origin, l.kind, l.id), '[]'::json)
-               FROM (${linkEntriesSql("'task'", "t.id")}) l) AS links,
-            app.count_hidden_links('task', t.id) AS "hiddenLinks",
+               FROM (${exportedLinksSql("'task'", "t.id")}) l) AS links,
+            ${exportedHiddenLinksSql("'task'", "t.id")} AS "hiddenLinks",
             ${exportedFieldValuesSql("task_id", "t.id")} AS "customFields"
        FROM task t WHERE t.id = ANY ($1::uuid[])`,
     [taskIds],

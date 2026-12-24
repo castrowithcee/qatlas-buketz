@@ -404,13 +404,15 @@ describe("GET /api/v1/workspaces/{workspaceId}/changes", () => {
     expect(two.hasMore).toBe(false);
     expect(await page(`?after=${two.nextCursor}`)).toEqual({
       data: [],
-      nextCursor: two.nextCursor,
+      // No cursor comes twice, so that nobody learns from it that something hidden happened.
+      nextCursor: expect.not.stringContaining(two.nextCursor),
       hasMore: false,
     });
     const toon = await get(`?after=${start.nextCursor}&format=toon`);
-    expect(decode(await toon.text())).toEqual(
-      await page(`?after=${start.nextCursor}`),
-    );
+    expect(decode(await toon.text())).toEqual({
+      ...(await page(`?after=${start.nextCursor}`)),
+      nextCursor: expect.any(String),
+    });
   });
 
   it("moves the cursor past what the account may not see", async () => {

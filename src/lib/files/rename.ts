@@ -36,15 +36,15 @@ export function renameFile(
   return withActingAccount(actor, async (client) => {
     const found = await selectNamed(client, fileId);
     if (!found) return { status: "not_found" as const };
-    const isProject = found.projectId !== null;
-    const placeId = (found.projectId ?? found.teamspaceId)!;
+    const placeId = placeOf(found);
+    const kind =
+      found.projectId !== null
+        ? "project"
+        : found.teamspaceId !== null
+          ? "teamspace"
+          : "personal";
     if (
-      !(await clientHasPlacePermission(
-        client,
-        isProject ? "project" : "teamspace",
-        placeId,
-        "project.edit",
-      ))
+      !(await clientHasPlacePermission(client, kind, placeId, "project.edit"))
     ) {
       return { status: "forbidden" as const };
     }
@@ -61,10 +61,7 @@ export function renameFile(
     const now = await selectNamed(client, fileId);
     // It may have gone to a place that the actor does not see, or to another one that is not locked.
     if (!now) return { status: "not_found" as const };
-    if (
-      now.name !== input.currentName ||
-      (now.projectId ?? now.teamspaceId) !== placeId
-    ) {
+    if (now.name !== input.currentName || placeOf(now) !== placeId) {
       return { status: "name_conflict" as const, currentName: now.name };
     }
     if (name !== now.name) {
@@ -82,11 +79,17 @@ export function renameFile(
   });
 }
 
-type Named = Pick<StoredFileInfo, "projectId" | "teamspaceId" | "name">;
+type Named = Pick<
+  StoredFileInfo,
+  "projectId" | "teamspaceId" | "personalId" | "name"
+>;
+const placeOf = ({ projectId, teamspaceId, personalId }: Named) =>
+  (projectId ?? teamspaceId ?? personalId)!;
 
 const selectNamed = (client: PoolClient, fileId: string) =>
   selectFile(client, fileId, [
     "projectId",
     "teamspaceId",
+    "personalId",
     "name",
   ]) as Promise<Named | null>;

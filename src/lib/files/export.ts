@@ -133,9 +133,12 @@ export async function getFilesForArchive(
   });
 }
 
-export type ExportedFileFolder = Omit<FileFolder, "version" | "path">;
+export type ExportedFileFolder = Omit<
+  FileFolder,
+  "personalId" | "version" | "path"
+>;
 
-/** The folders for the files of a workspace that the actor sees, by id. */
+/** The folders for the files of a workspace that the actor sees, by id, without those of personal areas. */
 export function listFileFoldersForExport(
   actor: Actor,
   workspaceId: string,
@@ -147,7 +150,8 @@ export function listFileFoldersForExport(
       `SELECT d.id, pl.project_id AS "projectId", pl.teamspace_id AS "teamspaceId",
               d.parent_id AS "parentId", d.name
          FROM file_folder d JOIN place pl ON pl.id = d.place_id
-        WHERE d.workspace_id = $1 AND ($2::uuid IS NULL OR d.id > $2::uuid)
+        WHERE d.workspace_id = $1 AND pl.kind <> 'personal'
+          AND ($2::uuid IS NULL OR d.id > $2::uuid)
         ORDER BY d.id
         LIMIT $3`,
       [workspaceId, input.after, input.limit + 1],

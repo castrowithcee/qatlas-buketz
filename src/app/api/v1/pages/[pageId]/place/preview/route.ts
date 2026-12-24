@@ -7,7 +7,7 @@ import { parseQuery } from "@/lib/api/query";
 import { apiRoute } from "@/lib/api/route";
 import { converting } from "@/app/api/v1/pages/content-answer";
 import { filesPreviewAnswer } from "@/app/api/v1/pages/files-answer";
-import { targetPlace } from "@/app/api/v1/pages/place";
+import { namedPlace, readerAnswer } from "@/app/api/v1/pages/place";
 import { throwPlaceMoveRefusal } from "@/app/api/v1/pages/refusal";
 import { previewPageMove } from "@/lib/pages";
 
@@ -22,15 +22,13 @@ export const GET = apiRoute(
       new URL(request.url),
     );
     const result = await converting(
-      previewPageMove(auth.actor, pageId, targetPlace(target)),
+      previewPageMove(auth.actor, pageId, namedPlace(target)!),
     );
     if (result.status !== "ok") return throwPlaceMoveRefusal(result);
     return Response.json({
       pages: result.pages,
-      newReaders: result.newReaders.map(({ roleName, ...reader }) => ({
-        ...reader,
-        role: roleName,
-      })),
+      newReaders: result.newReaders.map(readerAnswer),
+      losingReaders: result.losingReaders.map(readerAnswer),
       files: filesPreviewAnswer(result.files),
     });
   },

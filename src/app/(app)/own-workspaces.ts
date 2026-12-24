@@ -6,6 +6,7 @@ import {
   hasWorkspacePermission,
   type WorkspacePermission,
 } from "@/lib/permissions";
+import { listPersonal } from "@/lib/personal";
 import { getWorkspaceProjects } from "@/lib/projects";
 import { getWorkspaceTeamspaces } from "@/lib/teamspaces";
 import { listOwnWorkspaces } from "@/lib/workspaces";
@@ -41,14 +42,21 @@ export const ownWorkspaces = cache(async () => {
     workspaces.map(async (workspace) => {
       const may = (permission: WorkspacePermission) =>
         actor ? hasWorkspacePermission(actor, workspace.id, permission) : false;
-      const [data, knowledge, bases, canManageSettings, canManageCatalogs] =
-        await Promise.all([
-          workspaceProjects(workspace.id),
-          workspaceTeamspaces(workspace.id),
-          workspaceBases(workspace.id),
-          may("workspace_settings.manage"),
-          may("workspace_catalog.manage"),
-        ]);
+      const [
+        data,
+        knowledge,
+        bases,
+        personal,
+        canManageSettings,
+        canManageCatalogs,
+      ] = await Promise.all([
+        workspaceProjects(workspace.id),
+        workspaceTeamspaces(workspace.id),
+        workspaceBases(workspace.id),
+        actor && listPersonal(actor, workspace.id),
+        may("workspace_settings.manage"),
+        may("workspace_catalog.manage"),
+      ]);
       // Null: the membership ended between the two reads.
       if (!data) return [];
       return [
@@ -59,6 +67,8 @@ export const ownWorkspaces = cache(async () => {
           canCreateBase: bases?.canCreate ?? false,
           canManageSettings,
           canManageCatalogs,
+          hasPersonal:
+            !!personal && (personal.canOpen || personal.areas.length > 0),
           // Only what the browser needs; the frame hands this to a client component.
           projects: data.projects.map(
             ({ id, name, archived, version, canEdit, canManage }) => ({

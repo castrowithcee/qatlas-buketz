@@ -17,3 +17,28 @@ export function NewReaders({ readers }: { readers: NewReader[] }) {
     </>
   );
 }
+
+/** Who could read pages before a move and cannot afterwards. */
+export function LosingReaders({
+  readers,
+}: {
+  readers: Pick<NewReader, "id" | "name" | "roleName" | "external">[];
+}) {
+  if (readers.length === 0) return <p>Niemand verliert dadurch den Zugriff.</p>;
+  return (
+    <>
+      <p>Diese Personen verlieren dadurch den Zugriff:</p>
+      <ul
+        aria-label="Verlieren Zugriff"
+        className="list-disc pl-5 wrap-anywhere"
+      >
+        {readers.map((reader) => (
+          <li key={reader.id}>
+            {reader.name} ({reader.roleName})
+            {reader.external && <strong> Extern</strong>}
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}

@@ -65,6 +65,8 @@ async function checkEnds(
   return { status: "ok", workspaceId: source.workspaceId };
 }
 
+const sourceOf = ({ kind, id }: LinkEnd) => (kind === "page" ? id : null);
+
 const column = (side: "source" | "target", { kind }: LinkEnd) =>
   `${side}_${kind}_id`;
 
@@ -90,7 +92,8 @@ export function addLink(
       ],
     );
     const link = await selectManual(client, from, to);
-    if (added.rowCount) await recordLinkChanges(client, [from, to]);
+    if (added.rowCount)
+      await recordLinkChanges(client, [from, to], sourceOf(from));
     return { status: "ok" as const, link };
   });
 }
@@ -130,7 +133,7 @@ export function removeLink(
       [from.id, to.id],
     );
     if (!removed.rowCount) return { status: "link_not_found" as const };
-    await recordLinkChanges(client, [from, to]);
+    await recordLinkChanges(client, [from, to], sourceOf(from));
     return { status: "removed" as const };
   });
 }

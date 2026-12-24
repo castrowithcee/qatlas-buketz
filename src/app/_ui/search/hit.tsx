@@ -4,6 +4,7 @@ import {
   commentPath,
   filePath,
   pagePath,
+  personalPath,
   projectPath,
   taskPath,
   teamspacePath,
@@ -31,6 +32,7 @@ const KINDS: Record<
   project: { name: "Projekt", icon: "projects", isPlace: true },
   teamspace: { name: "Teamspace", icon: "knowledge", isPlace: true },
   base: { name: "Base", icon: "database", isPlace: true },
+  personal: { name: "Persönlicher Bereich", icon: "lock", isPlace: true },
 };
 
 /** Null for what is in the trash and for what has no page of its own. */
@@ -59,6 +61,8 @@ export function hitPath(hit: ShownHit): string | null {
       return teamspacePath(workspaceId, id);
     case "base":
       return null;
+    case "personal":
+      return personalPath(workspaceId, id);
   }
 }
 

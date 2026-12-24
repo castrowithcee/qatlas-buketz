@@ -45,7 +45,9 @@ const asked = (form: FormData) =>
     workspaceId: field(form, "workspaceId"),
     place: form.has("projectId")
       ? { kind: "project", id: field(form, "projectId") }
-      : { kind: "teamspace", id: field(form, "teamspaceId") },
+      : form.has("personalId")
+        ? { kind: "personal", id: field(form, "personalId") }
+        : { kind: "teamspace", id: field(form, "teamspaceId") },
     pageId: field(form, "pageId"),
   });
 

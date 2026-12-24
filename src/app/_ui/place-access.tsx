@@ -1,12 +1,12 @@
 import type { Actor } from "@/lib/auth/actor";
 import { listGroupCandidates, listPlaceGroups } from "@/lib/groups";
-import type { PlaceKind } from "@/lib/permissions";
+import type { TeamPlaceKind } from "@/lib/permissions";
 import { listPlaceMembers } from "@/lib/places";
 import { AccessList, AddAccess } from "./place-access-list";
 import { groupEntry, memberEntry, responsibleText } from "./place-access-text";
 import { SelectSetting } from "./setting";
 
-type Place = { kind: PlaceKind; id: string };
+type Place = { kind: TeamPlaceKind; id: string };
 
 async function readAccess(actor: Actor, { kind, id }: Place) {
   // Before reading, so that an answer from after it counts as newer.

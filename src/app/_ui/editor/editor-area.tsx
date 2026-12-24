@@ -213,11 +213,12 @@ export function EditorArea({
               editor={ready}
               label={words.toolbar}
               isLast={schema === "page"}
+              onNotice={onNotice}
             />
           ) : (
             <>
               <BlockMenu editor={ready} />
-              <FormatBar editor={ready} />
+              <FormatBar editor={ready} onNotice={onNotice} />
             </>
           )}
         </>

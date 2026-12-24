@@ -1,6 +1,6 @@
 import type { z } from "zod";
 import { tooDeep } from "@/app/api/v1/file-folders/answer";
-import { targetPlace } from "@/app/api/v1/pages/place";
+import { namedPlace } from "@/app/api/v1/pages/place";
 import { fileMoveSchema } from "@/lib/api/endpoints/dateiablage";
 import { errors } from "@/lib/api/errors";
 import { parseBody } from "@/lib/api/input";
@@ -12,9 +12,9 @@ const toRequest = (
 ): MoveFilesRequest => ({
   files: body.files,
   folders: body.folders,
-  target: { ...targetPlace(body), folderId: body.folderId },
+  target: { ...namedPlace(body)!, folderId: body.folderId },
   from: body.from && {
-    placeId: targetPlace(body.from).id,
+    placeId: namedPlace(body.from)!.id,
     folderId: body.from.folderId,
   },
 });

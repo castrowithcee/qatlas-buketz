@@ -47,7 +47,7 @@ const CREATE_MESSAGES: Record<
   invalid_limits:
     "Eine Grenze des Tokens ist keine zulässige Zahl. Gib ganze Zahlen ab 1 an oder lass das Feld leer.",
   invalid_scope:
-    "Die Auswahl enthält einen Workspace, ein Projekt, einen Teamspace oder eine Base, zu denen du nicht mehr gehörst. Lade die Seite neu.",
+    "Die Auswahl enthält einen Workspace, ein Projekt, einen Teamspace, eine Base oder einen persönlichen Bereich, zu denen du nicht mehr gehörst. Lade die Seite neu.",
   limit_reached:
     "Es gibt schon zu viele aktive Tokens. Widerrufe zuerst eines.",
 };
@@ -79,6 +79,8 @@ export async function createTokenAction(
     projectIds: form.getAll("project").map(String),
     teamspaceIds: form.getAll("teamspace").map(String),
     baseIds: form.getAll("base").map(String),
+    personalIds: form.getAll("personal").map(String),
+    excludesPersonal: form.has("excludesPersonal"),
     limits: {
       requests: enteredLimit(form, "requests"),
       changes: enteredLimit(form, "changes"),
@@ -86,6 +88,7 @@ export async function createTokenAction(
     },
   });
   if (result.status !== "created") {
+    const isBoth = form.has("excludesPersonal") && form.has("personal");
     const entered: Record<string, string[]> = {};
     for (const [name, value] of form) {
       if (typeof value !== "string" || value === "" || name.startsWith("$")) {
@@ -95,7 +98,10 @@ export async function createTokenAction(
     }
     return {
       tone: "error",
-      message: CREATE_MESSAGES[result.status],
+      message:
+        result.status === "invalid_scope" && isBoth
+          ? "Du hast einen persönlichen Bereich ausgewählt und zugleich persönliche Bereiche ausgeschlossen. Nimm eines von beiden zurück."
+          : CREATE_MESSAGES[result.status],
       invalid: result.status === "invalid_limits" ? result.limits : undefined,
       entered,
     };
