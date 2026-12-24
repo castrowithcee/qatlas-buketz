@@ -274,20 +274,16 @@ describe("the entries of a table", () => {
     ).toBe("0");
   });
 
-  it("come page by page", async () => {
+  it("begin with the first ones, whatever the address says", async () => {
     admin(`INSERT INTO app.base_entry (workspace_id, base_id, table_id, doc, position)
   SELECT '${ws.own}', '${base.main}', '${table.second}', jsonb_build_object('${field.secondName}', 'Raum ' || n || '.'), 10 + n
     FROM generate_series(1, 60) n;`);
-    const first = await html(page(table.second));
-    expect(first).toContain("Raum 10.");
-    expect(first).not.toContain("Raum 60.");
-    expect(first).toContain("seiten=2");
-    const both = await html(page(table.second, base.main, "?seiten=2"));
-    expect(both).toContain("Raum 10.");
-    expect(both).toContain("Raum 60.");
-    expect(both).not.toContain("seiten=3");
-    for (const odd of ["0", "-1", "x", "1e9"]) {
-      await html(page(table.second, base.main, `?seiten=${odd}`));
+    for (const query of ["", "?seiten=2", "?seiten=x"]) {
+      const seen = await html(page(table.second, base.main, query));
+      expect(seen).toContain("Raum 10.");
+      expect(seen).not.toContain("Raum 60.");
+      // Two of them were there before.
+      expect(seen).toContain("62 Einträge");
     }
   });
 });

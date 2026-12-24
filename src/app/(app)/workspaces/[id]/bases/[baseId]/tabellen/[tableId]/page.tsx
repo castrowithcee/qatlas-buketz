@@ -1,27 +1,25 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { toSearchParams } from "@/app/_ui/display-options";
 import { baseTablePath } from "@/lib/auth/routes";
+import { resolveBaseOptions } from "@/lib/bases";
 import { hasPlacePermission } from "@/lib/permissions";
 import { requireBaseTables } from "../../base";
-import { TableBar } from "../../table-bar";
-import { loadTable } from "./data";
+import { TableBar, TableLink } from "../../table-bar";
+import { loadFields, loadFirst, loadViews } from "./data";
 import { EntryTable } from "./entry-table";
-import { ENTRIES_PER_PAGE, MAX_PAGES } from "./types";
+import { EntryViews } from "./entry-views";
+import { entryViewAction } from "./view-actions";
+import { readAddress, shownDisplay } from "./view-options";
 
 export const metadata: Metadata = { title: "Tabelle – Buketz" };
-
-/** How many pages the address asks for. */
-function pagesOf(asked: string | string[] | undefined): number {
-  const pages = Number(asked);
-  return Number.isInteger(pages) ? Math.min(Math.max(pages, 1), MAX_PAGES) : 1;
-}
 
 export default async function BaseTablePage({
   params,
   searchParams,
 }: {
   params: Promise<{ id: string; baseId: string; tableId: string }>;
-  searchParams: Promise<{ seiten?: string | string[] }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const { id, baseId, tableId } = await params;
   const { actor, base, tables, canManage } = await requireBaseTables(
@@ -30,58 +28,77 @@ export default async function BaseTablePage({
   );
   const table = tables.find((entry) => entry.id === tableId);
   if (!table) notFound();
-  const pages = pagesOf((await searchParams).seiten);
-  const [data, mayEdit] = await Promise.all([
-    loadTable(actor, baseId, tableId, pages),
+  const path = baseTablePath(id, baseId, tableId);
+  const asked = readAddress(toSearchParams(await searchParams));
+  const [fields, resolved, mayEdit] = await Promise.all([
+    loadFields(actor, baseId, tableId),
+    resolveBaseOptions(actor, baseId, tableId, asked.options),
     hasPlacePermission("base", actor, baseId, "project.edit"),
   ]);
-  if (!data) notFound();
-  const { hasMore, ...source } = data;
+  if (!fields || !resolved) notFound();
+  const { options } = resolved;
+  const [items, first] = await Promise.all([
+    loadViews(actor, baseId, tableId, fields, path),
+    loadFirst(actor, baseId, tableId, options, fields),
+  ]);
+  if (!items || !first) notFound();
+
+  // A view that is gone and one the actor does not see are the same.
+  const view = items.find((item) => item.id === asked.view);
+  const place = { workspaceId: id, baseId, tableId };
+  const manages = canManage && !base.archived;
   return (
     <>
       <h2 className="sr-only">{table.name}</h2>
-      {/* What acts on the table stands beside the switcher, its entries below. */}
-      <TableBar
+      <EntryViews
         key={tableId}
-        workspaceId={id}
-        baseId={baseId}
-        tables={tables.map(({ id, name, description, version }) => ({
-          id,
-          name,
-          description,
-          version,
-        }))}
-        current={tableId}
-        view="entries"
-        canManage={canManage && !base.archived}
-      />
-      {table.description !== "" && (
-        <p className="text-muted max-w-2xl text-sm wrap-anywhere whitespace-pre-wrap">
-          {table.description}
-        </p>
-      )}
-      <EntryTable
-        key={`entries-${tableId}`}
-        source={{
-          ...source,
-          place: {
-            accountId: actor.accountId,
-            workspaceId: id,
-            baseId,
-            tableId,
+        path={path}
+        act={entryViewAction.bind(null, place)}
+        fields={fields}
+        people={first.people}
+        options={shownDisplay(
+          {
+            options,
+            view: view?.id,
+            presentation:
+              asked.presentation ??
+              (view?.presentation === "list" ? "list" : "table"),
           },
-          canEdit: mayEdit && !base.archived,
-        }}
-        more={
-          !hasMore
-            ? null
-            : pages < MAX_PAGES
-              ? {
-                  href: `${baseTablePath(id, baseId, tableId)}?seiten=${pages + 1}`,
-                }
-              : { limit: MAX_PAGES * ENTRIES_PER_PAGE }
+          fields,
+        )}
+        items={items}
+        unavailable={asked.view !== undefined && !view}
+        canShare={mayEdit}
+        before={
+          <TableBar
+            workspaceId={id}
+            baseId={baseId}
+            tables={tables.map(({ id, name, description, version }) => ({
+              id,
+              name,
+              description,
+              version,
+            }))}
+            current={tableId}
+            view="entries"
+            canManage={manages}
+          />
         }
-      />
+        beside={<TableLink {...place} to="fields" className="max-md:hidden" />}
+      >
+        {table.description !== "" && (
+          <p className="text-muted max-w-2xl text-sm wrap-anywhere whitespace-pre-wrap">
+            {table.description}
+          </p>
+        )}
+        <EntryTable
+          place={{ accountId: actor.accountId, ...place }}
+          canEdit={mayEdit && !base.archived}
+          fields={fields}
+          first={first}
+          options={options}
+        />
+      </EntryViews>
     </>
   );
 }

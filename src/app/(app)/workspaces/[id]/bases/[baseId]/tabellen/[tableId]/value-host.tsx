@@ -62,8 +62,11 @@ export function ValueHost({
       setLast(next);
     });
   }, []);
+  // The id can hold the text of a group, which no selector takes as it is.
   const find = (id: string) =>
-    host.current?.querySelector<HTMLElement>(`[data-cell="${id}"]`);
+    [
+      ...(host.current?.querySelectorAll<HTMLElement>("[data-cell]") ?? []),
+    ].find((element) => element.dataset.cell === id);
   const unsent = useUnsent(inputsKey(place))
     .map(({ name }) => name)
     .filter((name) => {
@@ -85,16 +88,16 @@ export function ValueHost({
             ))}
           </div>
         )}
-        {last && <Confirmation key={`last ${cellId(last)}`} cell={last} />}
+        {last && <Confirmation key={`last ${last.at}`} cell={last} />}
         {children}
         {cell && canEdit && (
           <CellEditor
-            key={cellId(cell)}
+            key={cell.at}
             cell={cell}
-            anchor={() => find(cellId(cell))}
+            anchor={() => find(cell.at)}
             onClose={(done) => {
-              const id = cellId(cell);
-              setCell((now) => (now && cellId(now) === id ? null : now));
+              const id = cell.at;
+              setCell((now) => (now?.at === id ? null : now));
               if (done) (focus ?? ((id) => find(id)?.focus()))(id);
             }}
           />
@@ -123,13 +126,13 @@ function Confirmation({ cell: { entry, field } }: { cell: OpenCell }) {
 
 /** What was entered and is not saved: with the way back to it, or to copy where that has ended. */
 function UnsavedInput({ name }: { name: string }) {
-  const { place, fields, entries, people, canEdit } = useSource();
+  const { place, fields, find, people, canEdit } = useSource();
   const open = useContext(OpenContext)!;
   const { entryId, fieldId } = readInputName(name);
   const key = inputsKey(place) + name;
   const saved = useSaved<Texts>({ key, value: {}, version: 0, pinned: true });
   if (!saved.unsent || saved.sending) return null;
-  const entry = entries.find(({ id }) => id === entryId);
+  const entry = find(entryId);
   const title =
     entryId === NEW
       ? "Neuer Eintrag"
@@ -151,6 +154,7 @@ function UnsavedInput({ name }: { name: string }) {
               entry: { id: entryId, name: title, version: entry?.version ?? 0 },
               field,
               texts: saved.base[fieldId] ?? [],
+              at: cellId(entryId, fieldId),
             })
           }
         >
@@ -184,12 +188,14 @@ type Shown = {
   field: EntryField;
   /** With the name of the field beside it, instead of in a table. */
   labelled?: boolean;
+  /** See cellId. */
+  within?: string;
 };
 
 /** The value of a field, which opens its input for who may change it. */
 export function ValueCell(shown: Shown) {
   const { canEdit, people } = useSource();
-  const { entry, field, labelled } = shown;
+  const { entry, field, labelled, within } = shown;
   if (canEdit && isEditable(field)) return <EditedValue {...shown} />;
   const value = (
     <EntryValue field={field} entry={entry} people={people} short={!labelled} />
@@ -201,15 +207,15 @@ export function ValueCell(shown: Shown) {
     </div>
   ) : (
     <div
-      data-cell={`${entry.id}:${field.id}`}
-      className="min-h-target flex max-w-64 min-w-20 items-center wrap-break-word"
+      data-cell={cellId(entry.id, field.id, within)}
+      className="min-h-target flex w-full items-center wrap-break-word focus-visible:-outline-offset-2"
     >
       <div className="line-clamp-2 min-w-0">{value}</div>
     </div>
   );
 }
 
-function EditedValue({ entry, field, labelled = false }: Shown) {
+function EditedValue({ entry, field, labelled = false, within }: Shown) {
   const { place, fields, people } = useSource();
   const open = useContext(OpenContext)!;
   const rendered = textsOf(entry.values[field.id]);
@@ -234,7 +240,7 @@ function EditedValue({ entry, field, labelled = false }: Shown) {
   const mark = saved.state && <SaveLook state={saved.state} compact="always" />;
   const button = {
     type: "button",
-    "data-cell": `${entry.id}:${field.id}`,
+    "data-cell": cellId(entry.id, field.id, within),
     title: `${field.name} ändern`,
     "aria-haspopup": "dialog",
     onClick: () =>
@@ -246,6 +252,7 @@ function EditedValue({ entry, field, labelled = false }: Shown) {
         },
         field,
         texts: saved.confirmed[field.id] ?? [],
+        at: cellId(entry.id, field.id, within),
       }),
   } as const;
   // A link cannot stand within a button.
@@ -255,7 +262,7 @@ function EditedValue({ entry, field, labelled = false }: Shown) {
         className={
           labelled
             ? `${propertyRow} grid`
-            : "flex max-w-64 min-w-20 items-center gap-1"
+            : "flex w-full min-w-0 items-center gap-1"
         }
       >
         {labelled && <span className={propertyName}>{field.name}</span>}
@@ -294,7 +301,7 @@ function EditedValue({ entry, field, labelled = false }: Shown) {
   ) : (
     <button
       {...button}
-      className="hover:bg-active rounded-control min-h-target -mx-1 flex w-[calc(100%+0.5rem)] max-w-64 min-w-20 items-center gap-1 px-1 text-left wrap-break-word focus-visible:-outline-offset-2"
+      className="hover:bg-active rounded-control min-h-target -mx-1 flex w-[calc(100%+0.5rem)] shrink-0 items-center gap-1 px-1 text-left wrap-break-word focus-visible:-outline-offset-2"
     >
       <span className="line-clamp-2 min-w-0 flex-1">{content}</span>
       {mark}

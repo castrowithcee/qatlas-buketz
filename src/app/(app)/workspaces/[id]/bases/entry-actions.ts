@@ -1,6 +1,5 @@
 "use server";
 
-import { refresh } from "next/cache";
 import { headers } from "next/headers";
 import { readFieldValue } from "@/app/_ui/field-value";
 import type { SaveAnswer } from "@/app/_ui/use-save";
@@ -92,12 +91,12 @@ async function target(form: FormData) {
 /**
  * Changes one value of an entry. The basis is the value the person saw: while the entry still holds
  * it, changes of its other values are no conflict. The version of that check goes along with the
- * change, so nothing can come in between.
+ * change, so nothing can come in between. The page that shows the entry brings itself up to date.
  */
 export async function saveEntryValueAction(
   _previous: unknown,
   form: FormData,
-): Promise<SaveAnswer<Texts>> {
+): Promise<SaveAnswer<Texts> & { entry?: BaseEntry }> {
   const refused = (message: string, current?: Texts) =>
     ({ status: "refused", message, current }) as const;
   const found = await target(form);
@@ -119,7 +118,6 @@ export async function saveEntryValueAction(
     if (!entry) return refused(GONE);
     const current = textsOf(entry.values[id]);
     if (!sameTexts(current, base) && !sameTexts(current, entered)) {
-      refresh();
       return refused(
         `„${field.name}“ wurde inzwischen geändert. Deine Eingabe ist noch da, aber nicht gespeichert. Wähle, was gelten soll.`,
         { [id]: current },
@@ -131,11 +129,11 @@ export async function saveEntryValueAction(
       values: { [id]: readFieldValue(field.type, entered) },
     });
     if ("entry" in result) {
-      refresh();
       return {
         status: "saved",
         value: { [id]: textsOf(result.entry.values[id]) },
         version: result.entry.version,
+        entry: result.entry,
       };
     }
     if (result.status === "version_conflict") continue;
@@ -185,6 +183,5 @@ export async function createEntryAction(
       fieldId: result.status === "invalid_value" ? result.fieldId : undefined,
     };
   }
-  refresh();
   return { status: "created", entry: result.entry };
 }

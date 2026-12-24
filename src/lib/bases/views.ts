@@ -144,10 +144,10 @@ async function loadSource(
   client: PoolClient,
   baseId: string,
   tableId: string,
-  { filter }: BaseViewOptions,
+  all: BaseViewOptions[],
 ): Promise<BaseViewSource> {
   const { fields } = await loadShape(client, tableId);
-  const people = namedPeople(filter, fields);
+  const people = all.flatMap(({ filter }) => namedPeople(filter, fields));
   // Entries still name accounts that lost the base, so these can still be asked for.
   const { rows: gone } =
     people.length > 0
@@ -172,7 +172,9 @@ async function loadSource(
     optionIds: await loadOptionIds(
       client,
       fields,
-      filterConditions(filter).map(({ fieldId }) => fieldId),
+      all.flatMap(({ filter }) =>
+        filterConditions(filter).map(({ fieldId }) => fieldId),
+      ),
     ),
     gone: new Set(gone.map(({ key }) => key)),
   };
@@ -187,18 +189,27 @@ export type ResolvedBaseOptions = {
  * The options as they apply for the actor now: what the table no longer has is left out and named.
  * Null when the actor does not see the table.
  */
-export function resolveBaseOptions(
+export async function resolveBaseOptions(
   actor: Actor,
   baseId: string,
   tableId: string,
   options: BaseViewOptions,
 ): Promise<ResolvedBaseOptions | null> {
+  const all = await resolveAllBaseOptions(actor, baseId, tableId, [options]);
+  return all && all[0]!;
+}
+
+/** The same for several at once, such as all views of the table. */
+export function resolveAllBaseOptions(
+  actor: Actor,
+  baseId: string,
+  tableId: string,
+  all: BaseViewOptions[],
+): Promise<ResolvedBaseOptions[] | null> {
   return withActingAccount(actor, async (client) => {
     if (!(await seesTable(client, baseId, tableId))) return null;
-    return resolveBaseViewOptions(
-      options,
-      await loadSource(client, baseId, tableId, options),
-    );
+    const source = await loadSource(client, baseId, tableId, all);
+    return all.map((options) => resolveBaseViewOptions(options, source));
   });
 }
 
