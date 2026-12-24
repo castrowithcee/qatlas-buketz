@@ -35,6 +35,7 @@ export const BASE_FIELD_TYPES = [
   "email",
   ...COMPUTED_FIELD_TYPES,
   "link",
+  "file",
 ] as const;
 export type BaseFieldType = (typeof BASE_FIELD_TYPES)[number];
 
@@ -46,7 +47,7 @@ export const hasOptions = (type: BaseFieldType) =>
 
 /**
  * A checked value. Text, date (YYYY-MM-DD), option id and account id are strings, several options
- * and linked objects an array of ids. Null is the empty value, which is neither 0 nor false.
+ * linked objects and files an array of ids. Null is the empty value, which is neither 0 nor false.
  */
 export type FieldValue = string | number | boolean | string[] | null;
 
@@ -66,6 +67,8 @@ export const LONG_TEXT_VALUE_MAX_LENGTH = 100_000;
 export const URL_VALUE_MAX_LENGTH = 2_048;
 export const EMAIL_VALUE_MAX_LENGTH = 254;
 export const MAX_LINKS = 10_000;
+/** Of an entry in one field, and as many that are attached to the entry itself. */
+export const MAX_ENTRY_FILES = 100;
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
@@ -132,23 +135,26 @@ export function checkFieldValue(
         ? valid(id)
         : invalid("Expected the id of an account in this workspace.");
     }
-    // Only the form. What there is to link, the database tells when it writes the links.
-    case "link": {
-      if (
-        !Array.isArray(raw) ||
-        !raw.every((id) => typeof id === "string" && UUID.test(id))
-      ) {
-        return invalid("Expected a list of ids.");
-      }
-      if (raw.length > MAX_LINKS) {
-        return invalid(`At most ${MAX_LINKS} links.`);
-      }
-      const ids = new Set(raw.map((id: string) => id.toLowerCase()));
-      return valid(ids.size === 0 ? null : [...ids]);
-    }
+    // Only the form. What there is to name, the database tells when it writes the ids.
+    case "link":
+      return checkIds(raw, MAX_LINKS, "links");
+    case "file":
+      return checkIds(raw, MAX_ENTRY_FILES, "files");
     default:
       return invalid("This field cannot be written.");
   }
+}
+
+function checkIds(raw: unknown, most: number, what: string): CheckedValue {
+  if (
+    !Array.isArray(raw) ||
+    !raw.every((id) => typeof id === "string" && UUID.test(id))
+  ) {
+    return invalid("Expected a list of ids.");
+  }
+  if (raw.length > most) return invalid(`At most ${most} ${what}.`);
+  const ids = new Set(raw.map((id: string) => id.toLowerCase()));
+  return valid(ids.size === 0 ? null : [...ids]);
 }
 
 function checkText(raw: unknown, maxLength: number): CheckedValue {

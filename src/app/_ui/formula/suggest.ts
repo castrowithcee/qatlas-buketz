@@ -82,7 +82,10 @@ const tableBehind = (field: FormulaField | undefined) =>
     ? (field.link.target?.tableId ?? null)
     : null;
 
-/** Also those that share their name with another one, which the schema does not find by it. */
+/**
+ * Also those that share their name with another one, which the schema does not find by it. Formulas read
+ * no files.
+ */
 const fieldsOf = (
   { schema }: FormulaPlace,
   tableId: string | null,
@@ -90,7 +93,9 @@ const fieldsOf = (
 ) =>
   tableId === null
     ? []
-    : schema.fields(tableId).filter(({ id }) => id !== ownId);
+    : schema
+        .fields(tableId)
+        .filter(({ id, type }) => id !== ownId && type !== "file");
 
 /** The fields of the entry, or of the one that `through` leads to, and those one link further. */
 function fieldChoices(

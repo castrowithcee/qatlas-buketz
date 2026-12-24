@@ -15,7 +15,7 @@ import {
 import type { Actor } from "@/lib/auth/actor";
 import { listMentionable, type MentionPlace } from "@/lib/notifications";
 
-/** The people who can be mentioned in a task or on a page. */
+/** The people who can be mentioned in a task, on a page or at an entry of a base. */
 export async function mentionableResponse(
   request: Request,
   actor: Actor,

@@ -45,6 +45,11 @@ const item: Notification = {
   taskTitle: "Dach",
   pageId: null,
   pageTitle: null,
+  baseEntryId: null,
+  baseEntryName: null,
+  baseTableId: null,
+  baseId: null,
+  baseName: null,
   commentId: null,
   blockId: null,
   deadlines: null,
@@ -160,6 +165,22 @@ describe("the message", () => {
   it("cuts long titles between characters", () => {
     const { body } = pushMessage({ ...item, taskTitle: "🏠".repeat(500) });
     expect(body).toBe(`Dir zugewiesen: „${"🏠".repeat(79)}…“`);
+    const cut = `${"x".repeat(79)}…`;
+    expect(
+      pushMessage({
+        ...item,
+        event: "comment",
+        events: ["comment"],
+        projectId: null,
+        taskId: null,
+        taskTitle: null,
+        baseEntryId: "e",
+        baseEntryName: "x".repeat(500),
+        baseTableId: "t",
+        baseId: "b",
+        baseName: "x".repeat(500),
+      }).body,
+    ).toBe(`Neuer Kommentar: „${cut}“ (Base „${cut}“)`);
   });
 });
 

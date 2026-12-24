@@ -10,7 +10,7 @@ import {
   taskParamsSchema,
 } from "./aufgaben";
 import { teamspaceParamsSchema } from "./projektwissen";
-import { projectParamsSchema } from "./zugriff";
+import { baseParamsSchema, projectParamsSchema } from "./zugriff";
 
 export const historyOnly =
   "null unless the account may see the history in the place, because only then it may see who worked when.";
@@ -25,6 +25,9 @@ export const fileSchema = z.object({
   personalId: z.uuid().nullable().meta({
     description:
       "The personal area the file lies in, null when it lies elsewhere.",
+  }),
+  baseId: z.uuid().nullable().meta({
+    description: "The base the file lies in, null when it lies elsewhere.",
   }),
   folderId: z.uuid().nullable().meta({
     description: "The folder the file lies in, null at the top of its place.",
@@ -131,15 +134,21 @@ export const fileContentQuerySchema = z.strictObject({
 });
 
 export const fileUsageSchema = z.object({
-  kind: z.enum(["board", "page", "task"]),
+  kind: z.enum(["board", "entry", "page", "task"]),
   id: z.uuid(),
-  title: z.string().meta({ description: "For a board its name." }),
-  placeKind: z.enum(["project", "teamspace", "personal"]),
+  title: z.string().meta({
+    description:
+      "For a board its name, for an entry of a base the value of its first field, empty without one.",
+  }),
+  placeKind: z.enum(["project", "teamspace", "personal", "base"]),
   placeId: z.uuid().meta({
     description:
-      "Where the page or board lies; for a task the project of the attachment.",
+      "Where the page, board or entry lies; for a task the project of the attachment.",
   }),
   placeName: z.string(),
+  tableId: z.uuid().nullable().meta({
+    description: "The table of an entry, null for everything else.",
+  }),
 });
 export const FILE_USAGE_FIELDS = Object.keys(fileUsageSchema.shape);
 export const fileUsageListQuerySchema = listQuery(
@@ -178,6 +187,7 @@ export const attachmentCreationSchema = z.strictObject({
 
 const FILES = "/api/v1/projects/{projectId}/files";
 const TEAMSPACE_FILES = "/api/v1/teamspaces/{teamspaceId}/files";
+const BASE_FILES = "/api/v1/bases/{baseId}/files";
 const FILE = "/api/v1/files/{fileId}";
 export const filePageSchema = z.object({
   data: z.array(fileSchema.partial()),
@@ -261,6 +271,37 @@ export const dateienEndpoints: Endpoint[] = [
   },
   {
     method: "GET",
+    path: BASE_FILES,
+    summary: "The files of a base",
+    description:
+      "For everybody who may see the base, without their content, sorted by the start of the name, paged with limit and cursor.",
+    params: baseParamsSchema,
+    query: fileListQuerySchema,
+    responses: { 200: filePageSchema },
+  },
+  {
+    method: "GET",
+    path: `${BASE_FILES}/search`,
+    summary: "Search the files of a base by name",
+    description: `For everybody who may see the base. ${FILE_SEARCH}`,
+    params: baseParamsSchema,
+    query: fileSearchQuerySchema,
+    limit: "search",
+    responses: { 200: filePageSchema },
+  },
+  {
+    method: "POST",
+    path: BASE_FILES,
+    summary: "Upload a file into a base",
+    description: `Needs the permission to edit in the base. The file is no import, and no entry changes. An archived base only lets its files be read: it answers 409 to this and to every other change of a file or folder in it. ${FILE_UPLOAD}`,
+    params: baseParamsSchema,
+    query: placeFileCreationQuerySchema,
+    body: "binary",
+    responses: { 201: fileSchema },
+    errors: [409, 413],
+  },
+  {
+    method: "GET",
     path: FILE,
     summary: "One file without its content",
     description:
@@ -284,7 +325,7 @@ export const dateienEndpoints: Endpoint[] = [
     path: `${FILE}/usages`,
     summary: "Where a file is used",
     description:
-      "For everybody who may see the file: the tasks it is attached to, the pages that show it and the boards that show it or link to it, as far as the account sees them. Sorted by kind and id, paged with limit and cursor. A usage gives no access: of the others only the number is told, in hidden, on the first page, without pages and boards in personal areas. Deleted ones are left out until they are restored. Pages and boards follow a change of their content after a few seconds.",
+      "For everybody who may see the file: the tasks it is attached to, the entries of bases that have it attached or in a field, the pages that show it and the boards that show it or link to it, each once and as far as the account sees them. Sorted by kind and id, paged with limit and cursor. A usage gives no access: of the others only the number is told, in hidden, on the first page, without pages and boards in personal areas. Deleted ones are left out until they are restored. Pages and boards follow a change of their content after a few seconds.",
     params: fileParamsSchema,
     query: fileUsageListQuerySchema,
     responses: {
@@ -304,7 +345,7 @@ export const dateienEndpoints: Endpoint[] = [
     method: "POST",
     path: `${FILE}/versions`,
     summary: "Upload a new version of a file",
-    description: `Needs the permission to edit in its place, an archived teamspace answers 409. The id stays, and so does the name unless another one is given. ${FILE_UPLOAD}`,
+    description: `Needs the permission to edit in its place, an archived teamspace or base answers 409. The id stays, and so does the name unless another one is given. ${FILE_UPLOAD}`,
     params: fileParamsSchema,
     query: fileVersionQuerySchema,
     body: "binary",
@@ -317,7 +358,7 @@ export const dateienEndpoints: Endpoint[] = [
     path: `${FILE}/versions/{number}/restore`,
     summary: "Restore an earlier version of a file",
     description:
-      "Needs the permission to edit in its place, an archived teamspace answers 409. The content of the released version {number} becomes a new version, which is scanned like an upload; the name stays. If-Match names the current version.",
+      "Needs the permission to edit in its place, an archived teamspace or base answers 409. The content of the released version {number} becomes a new version, which is scanned like an upload; the name stays. If-Match names the current version.",
     params: fileRestorationParamsSchema,
     responses: { 201: fileSchema },
     versioned: true,

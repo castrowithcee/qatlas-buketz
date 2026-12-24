@@ -24,6 +24,8 @@ export type BaseDeletionPreview = {
   entryCount: number;
   /** The links between entries that are gone then. */
   linkCount: number;
+  /** The comments on the entries that go. Files that these name stay. */
+  commentCount: number;
   /** The field of the other side, which goes along with a link field. */
   otherSide: DependentField | null;
   /** Link fields that stay and lose these links, as far as the actor sees them. */
@@ -54,6 +56,7 @@ export type PreviewBaseDeletionResult =
 type Effect = {
   entries: number;
   links: number;
+  comments: number;
   fields: string[];
   readers: string[];
   going: string[];
@@ -183,6 +186,7 @@ async function preview(
     restorableUntil: until,
     entryCount: effect.entries,
     linkCount: effect.links,
+    commentCount: effect.comments,
     otherSide: other ? plain(other) : null,
     linkFields,
     hiddenLinkFields: effect.fields.length - linkFields.length,

@@ -1,5 +1,6 @@
-import type { ContentPlaceKind } from "@/lib/permissions";
+import type { PlaceKind } from "@/lib/permissions";
 import { useSyncExternalStore } from "react";
+import { MAX_ENTRY_FILES } from "@/lib/fields/value";
 import type { ScanStatus } from "@/lib/files/shown";
 
 /**
@@ -36,7 +37,7 @@ export type StoredUpload = {
 
 type Settled = (upload: Upload) => void;
 
-export type UploadPlace = { kind: ContentPlaceKind; id: string };
+export type UploadPlace = { kind: PlaceKind; id: string };
 
 export const placeFilesUrl = ({ kind, id }: UploadPlace) =>
   `/api/v1/${kind === "personal" ? "personal-area" : kind}s/${id}/files`;
@@ -123,6 +124,11 @@ function failure(request: XMLHttpRequest, gone: string): Partial<Upload> {
       if (code === "version_conflict") {
         return failed(
           "Inzwischen gibt es eine neuere Version. Sieh sie dir an und lade deine danach erneut hoch.",
+        );
+      }
+      if (field === "file") {
+        return failed(
+          `Hier sind höchstens ${MAX_ENTRY_FILES} Dateien möglich, auch verborgene und solche im Papierkorb zählen.`,
         );
       }
       // Only an archived place; a repetition that is still running answers 409 as well.

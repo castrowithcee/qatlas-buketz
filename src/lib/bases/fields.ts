@@ -40,7 +40,8 @@ import { lockBase, UUID, type Refused } from "./shared";
  * and can be deleted, see trash.ts. A field of type link leads to the entries of a table of the workspace, which
  * may have a field for the other side, or to its tasks, projects or pages. One of type lookup reads
  * a field of the entries that such a field leads to, or counts them, whenever an entry is read. One of
- * type formula is calculated from other fields, see formula-store.ts.
+ * type formula is calculated from other fields, see formula-store.ts. The files in one of type file are
+ * rows of their own like links, see entry-files.ts.
  */
 
 export type NumberFormat =
@@ -55,6 +56,9 @@ export const FIRST_FIELD_TYPES: readonly BaseFieldType[] = [
   "date",
   "single_select",
 ];
+
+/** What its values name can be hidden from whoever writes the entry, so none can be demanded. */
+const namesRows = (type: BaseFieldType) => type === "link" || type === "file";
 
 export type BaseFieldLink = {
   /** What the field links to, always one of them. */
@@ -357,7 +361,7 @@ type Invalid =
   | { status: "invalid_name" | "invalid_description" | "invalid_format" }
   /** A computed field is neither required nor has a default. */
   | { status: "computed_type" }
-  /** The same goes for a link. */
+  /** The same goes for a link and for files. */
   | { status: "link_type" }
   /** Missing for a link, a lookup or a formula, or given for another type. */
   | { status: "invalid_link" | "invalid_lookup" | "no_formula" }
@@ -632,7 +636,7 @@ export const FITS: Record<
   min: isOrdered,
   max: isOrdered,
   // No chain: what a lookup reads never depends on other links.
-  list: (type) => type !== "link" && type !== "lookup",
+  list: (type) => type !== "link" && type !== "lookup" && type !== "file",
 };
 
 /** Finds the fields of a lookup. A target that is hidden is the same as one that does not exist. */
@@ -752,7 +756,7 @@ export async function createBaseField(
   if ((type === "formula") !== (input.formula !== undefined)) {
     return { status: "no_formula" };
   }
-  if (type === "link" && (required || defaultValue !== null)) {
+  if (namesRows(type) && (required || defaultValue !== null)) {
     return { status: "link_type" };
   }
   const toEntries = link?.kind === "entry" ? link : undefined;
@@ -991,7 +995,7 @@ export async function changeBaseField(
       return { status: "no_formula" };
     }
     if (
-      before.link &&
+      namesRows(before.type) &&
       (change.required || (change.defaultValue ?? null) !== null)
     ) {
       return { status: "link_type" };

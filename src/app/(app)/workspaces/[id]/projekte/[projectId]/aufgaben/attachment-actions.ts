@@ -14,10 +14,16 @@ import {
   listFilesPage,
   listFileUsages,
   type FileCursor,
+  type FileUsage,
   type FileUsageCursor,
 } from "@/lib/files";
 import { SHOWS_BOARDS } from "@/app/_ui/shows-boards";
-import { boardPath, pagePath, taskPath } from "@/lib/auth/routes";
+import {
+  baseTablePath,
+  boardPath,
+  pagePath,
+  taskPath,
+} from "@/lib/auth/routes";
 import { createPage, prepareFilePage, type FilePageRefusal } from "@/lib/pages";
 import { ConversionError } from "@/lib/pages/collab";
 import type { NoteCode } from "@/lib/pages/format/read-context";
@@ -117,7 +123,7 @@ export async function projectFilesAction(
 
 export type FileUsages = {
   items: {
-    kind: "board" | "page" | "task";
+    kind: FileUsage["kind"];
     id: string;
     title: string;
     /** Of a page. */
@@ -147,25 +153,30 @@ export async function fileUsagesAction(
   return (
     list && {
       ...list,
-      items: list.items.map(
-        ({ kind, id, title, symbol, placeKind, placeId, placeName }) => ({
-          kind,
-          id,
-          title,
-          symbol,
-          placeName,
-          href:
-            kind === "task"
-              ? taskPath(workspaceId, placeId, id)
-              : kind === "board"
-                ? SHOWS_BOARDS
-                  ? boardPath(workspaceId, { kind: placeKind, id: placeId }, id)
-                  : null
-                : pagePath(workspaceId, { kind: placeKind, id: placeId }, id),
-        }),
-      ),
+      items: list.items.map((usage) => ({
+        kind: usage.kind,
+        id: usage.id,
+        title: usage.title,
+        symbol: usage.symbol,
+        placeName: usage.placeName,
+        href: usagePath(workspaceId, usage),
+      })),
     }
   );
+}
+
+/** An entry has no address of its own yet, so it is the one of its table. */
+function usagePath(
+  workspaceId: string,
+  { kind, id, placeKind, placeId, tableId }: FileUsage,
+): string | null {
+  if (tableId) return baseTablePath(workspaceId, placeId, tableId);
+  if (kind === "task") return taskPath(workspaceId, placeId, id);
+  // Neither of them lies in a base.
+  if (placeKind === "base") return null;
+  const place = { kind: placeKind, id: placeId };
+  if (kind === "page") return pagePath(workspaceId, place, id);
+  return SHOWS_BOARDS ? boardPath(workspaceId, place, id) : null;
 }
 
 export type FilePageAnswer =

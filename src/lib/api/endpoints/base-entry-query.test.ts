@@ -155,6 +155,7 @@ describe("fields", () => {
     };
     expect(picked()).toEqual({
       fields: [
+        "files",
         "formulas",
         "id",
         "links",
@@ -168,11 +169,11 @@ describe("fields", () => {
     expect(picked("links")).toEqual({ fields: ["links", "name"] });
     expect(picked("lookups")).toEqual({ fields: ["lookups", "name"] });
     expect(picked(`id,values.${a}`)).toEqual({
-      fields: ["formulas", "id", "links", "lookups", "name", "values"],
+      fields: ["files", "formulas", "id", "links", "lookups", "name", "values"],
       fieldIds: [a],
     });
     expect(picked(`values,values.${a}`)).toEqual({
-      fields: ["formulas", "links", "lookups", "name", "values"],
+      fields: ["files", "formulas", "links", "lookups", "name", "values"],
     });
     expect(failure(() => list({ fields: "id,secret" })).field).toBe("fields");
   });
