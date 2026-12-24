@@ -1,43 +1,95 @@
 "use client";
 
-import {
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  type FormEvent,
-  type KeyboardEvent,
-} from "react";
-import { SaveMark } from "@/app/_ui/save-state";
+import { useEffect, useLayoutEffect, useRef } from "react";
+import { MenuPopover } from "@/app/_ui/menu";
 import type { Fill } from "../aufgaben/actions";
-import { useTaskValue } from "../aufgaben/detail/use-task-value";
 import { ControlInput, TimeZones } from "../aufgaben/control-input";
+import { isChoice, useInPlace } from "../aufgaben/detail/use-in-place";
+import { useTaskValue } from "../aufgaben/detail/use-task-value";
+import { chosenAfter, menuItems } from "../aufgaben/detail/value-form";
+import type { StatusEntry } from "../aufgaben/detail/value-text";
 import { timeZones } from "../aufgaben/time-zones";
 import type { OpenCell } from "./table-editor";
 
-const INPUT = 'input:not([type="hidden"]), select, textarea';
+/** Where the focus goes once the cell is closed; null: it is already elsewhere. */
+export type Leave = "cell" | "next" | "previous" | null;
 
-/**
- * The input of one cell: over the cell on wide screens, at the bottom edge on a phone. A popover, so
- * that the table around it does not clip it and a click elsewhere closes it. What was entered then
- * stays unsaved; only Escape and "Abbrechen" drop it.
- */
-export function CellEditor({
-  cell: { title, task, control },
-  anchor,
-  onClose,
-  onIncomplete,
-}: {
+type Props = {
   cell: OpenCell;
   /** The cell, as long as the table shows it. */
   anchor: () => HTMLElement | null | undefined;
-  /** `done`: the focus belongs back into the cell. */
-  onClose: (done: boolean) => void;
+  onClose: (leave: Leave) => void;
+};
+
+const nameOf = ({ title, control }: OpenCell) =>
+  `${control.label} von „${title}“`;
+
+/**
+ * The input of one cell in its place: a menu for a choice, an input for everything else. A popover
+ * beside the table and not in it, so that the table does not clip it, and it outlives the row.
+ */
+export function CellEditor({
+  statuses,
+  onIncomplete,
+  ...props
+}: Props & {
+  statuses: StatusEntry[];
   onIncomplete: (fill: Fill) => void;
 }) {
-  const box = useRef<HTMLDivElement>(null);
+  return isChoice(props.cell.control) ? (
+    <CellMenu {...props} statuses={statuses} onIncomplete={onIncomplete} />
+  ) : (
+    <CellInput {...props} />
+  );
+}
+
+function CellMenu({
+  cell,
+  anchor,
+  statuses,
+  onIncomplete,
+  onClose,
+}: Props & {
+  statuses: StatusEntry[];
+  onIncomplete: (fill: Fill) => void;
+}) {
+  const { task, control } = cell;
   const value = useTaskValue(task, control, true, onIncomplete);
-  const byKey = useRef(false);
-  const tabbing = useRef(false);
+  const chosen = value.value[control.name] ?? [];
+  const menu = useRef<HTMLDivElement>(null);
+  const place = useRef({ left: 8, top: 8, bottom: 8 });
+  useLayoutEffect(() => menu.current!.showPopover(), []);
+  return (
+    <MenuPopover
+      ref={menu}
+      label={nameOf(cell)}
+      searchable
+      items={menuItems(control, chosen, statuses)}
+      // A task that left the table leaves its menu where it was.
+      anchor={() =>
+        (place.current = anchor()?.getBoundingClientRect() ?? place.current)
+      }
+      onClose={() => onClose("cell")}
+      onToggle={(isOpen) => {
+        if (!isOpen) onClose(null);
+      }}
+      onSelect={({ id }) => {
+        value.edit({ [control.name]: chosenAfter(control, chosen, id) });
+        value.save();
+      }}
+    />
+  );
+}
+
+function CellInput({ cell, anchor, onClose }: Props) {
+  const { task, control } = cell;
+  const box = useRef<HTMLDivElement>(null);
+  /** Set while the last key was Tab, which then took the focus out of the input. */
+  const tab = useRef<Leave>(null);
+  const isTyped = useRef(false);
+  const input = useInPlace(task, control, undefined, (byKey) =>
+    onClose(byKey ? "cell" : tab.current),
+  );
 
   function place() {
     const rect = anchor()?.getBoundingClientRect();
@@ -46,6 +98,7 @@ export function CellEditor({
     if (!rect) return;
     const within = (at: number, size: number, room: number) =>
       `${Math.max(8, Math.min(at, room - size - 8))}px`;
+    element.style.setProperty("--cell-width", `${rect.width}px`);
     element.style.setProperty(
       "--cell-left",
       within(rect.left, element.offsetWidth, innerWidth),
@@ -55,12 +108,14 @@ export function CellEditor({
       within(rect.top, element.offsetHeight, innerHeight),
     );
   }
-  const focusInput = () =>
-    box.current!.querySelector<HTMLElement>(INPUT)?.focus();
-
   useLayoutEffect(() => {
     box.current!.showPopover();
-    focusInput();
+    const field = box.current!.querySelector<
+      HTMLInputElement | HTMLTextAreaElement
+    >("input, textarea")!;
+    field.focus();
+    if (field instanceof HTMLInputElement) field.select();
+    else field.setSelectionRange(field.value.length, field.value.length);
   }, []);
   useLayoutEffect(place);
   useEffect(() => {
@@ -73,104 +128,62 @@ export function CellEditor({
     };
   });
 
-  const wasSending = useRef(false);
-  const { sending, state } = value;
-  const conflict = value.current !== undefined;
-  useEffect(() => {
-    if (wasSending.current && !sending) {
-      if (state === "confirmed") onClose(true);
-      // Sending took the focus to the buttons; what has to be corrected is the input.
-      else if (!conflict && box.current!.contains(document.activeElement)) {
-        focusInput();
-      }
-    }
-    wasSending.current = sending;
-  });
-
-  function cancel() {
-    value.discard();
-    onClose(true);
-  }
-
-  function onKeyDown(event: KeyboardEvent<HTMLElement>) {
-    tabbing.current = event.key === "Tab";
-    if (event.key === "Escape") {
-      event.preventDefault();
-      event.stopPropagation();
-      // Two values that stand against each other wait for a decision.
-      if (conflict) onClose(true);
-      else cancel();
-      return;
-    }
-    if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
-    const input = event.target as HTMLElement;
-    // A touch keyboard has no other way to start a new line.
-    const lines =
-      input instanceof HTMLTextAreaElement &&
-      !event.shiftKey &&
-      !window.matchMedia("(pointer: coarse)").matches;
-    if (!lines && !(input instanceof HTMLSelectElement)) return;
-    event.preventDefault();
-    input.closest("form")!.requestSubmit();
-  }
-
-  function onSubmit(event: FormEvent) {
-    if (value.unsent) return value.form.onSubmit(event);
-    event.preventDefault();
-    onClose(true);
-  }
-
   return (
     <div
       ref={box}
-      popover="auto"
-      role="dialog"
-      aria-label={`${control.label} von „${title}“`}
-      onKeyDown={onKeyDown}
-      onFocus={() => {
-        tabbing.current = false;
-      }}
-      // Not for a click elsewhere: what changes on closing would move its target away under it.
-      onBlur={({ relatedTarget }) => {
-        if (tabbing.current && !box.current!.contains(relatedTarget)) {
-          onClose(true);
-        }
-      }}
-      onToggle={(event) => {
-        if (event.newState === "closed") onClose(false);
-      }}
-      className="border-control bg-surface text-fg md:rounded-box max-md:rounded-t-sheet fixed inset-auto m-0 max-h-[88dvh] overflow-y-auto border p-3 shadow-lg max-md:inset-x-0 max-md:bottom-0 max-md:w-full max-md:max-w-none max-md:pb-[max(0.75rem,env(safe-area-inset-bottom))] md:top-(--cell-top) md:left-(--cell-left) md:w-80 md:max-w-[calc(100vw-1rem)]"
+      popover="manual"
+      className={`border-control bg-surface text-fg rounded-control fixed inset-auto top-(--cell-top) left-(--cell-left) m-0 w-(--cell-width) max-w-[calc(100vw-1rem)] overflow-visible border p-1 shadow-lg ${control.kind === "text" || control.kind === "moment" ? "min-w-72" : "min-w-40"}`}
     >
       <form
-        onSubmit={onSubmit}
-        onKeyDownCapture={() => {
-          byKey.current = true;
-        }}
+        aria-label={nameOf(cell)}
+        // What is wrong stays readable below the input instead of in a passing bubble.
+        noValidate
+        onSubmit={input.form.onSubmit}
+        onBlur={input.form.onBlur}
         onPointerDownCapture={() => {
-          byKey.current = false;
+          isTyped.current = false;
+          tab.current = null;
         }}
-        className="flex flex-col gap-2"
+        // Tab can also stay within, between the parts of a date.
+        onKeyUp={() => (tab.current = null)}
+        onKeyDown={(event) => {
+          const { key, shiftKey, target } = event;
+          isTyped.current = true;
+          tab.current = key !== "Tab" ? null : shiftKey ? "previous" : "next";
+          // A touch keyboard has no other way to start a new line.
+          const isLine =
+            target instanceof HTMLTextAreaElement &&
+            (shiftKey || window.matchMedia("(pointer: coarse)").matches);
+          if (key === "Enter" && !event.nativeEvent.isComposing && !isLine) {
+            event.preventDefault();
+            event.currentTarget.requestSubmit();
+          } else input.form.onKeyDown(event);
+        }}
+        className="flex flex-col gap-1"
       >
-        <p className="text-muted line-clamp-2 text-sm break-words">{title}</p>
         {control.kind === "moment" && <TimeZones names={timeZones()} />}
         <ControlInput
           control={control}
-          values={value.value}
-          onChange={(name, texts) => {
-            value.edit({ ...value.value, [name]: texts });
-            // The arrows of a select pass every option on the way.
-            if (control.kind === "choice" && !byKey.current) value.save();
-          }}
+          values={input.value}
+          hideLabel
+          onChange={(name, texts) =>
+            input.enter(
+              name,
+              texts,
+              // Typed, a date passes others on the way: the year 2 before 2027.
+              name.endsWith(".date") || control.kind === "day"
+                ? !isTyped.current
+                : false,
+            )
+          }
         />
         {control.kind === "text" && (
-          <p className="text-muted text-sm pointer-coarse:hidden">
+          <p className="text-muted px-1 text-xs pointer-coarse:hidden">
             Umschalt und Eingabe beginnen eine neue Zeile.
           </p>
         )}
-        <div className="min-h-5">
-          <SaveMark state={value.state} />
-        </div>
-        {value.bar({ editor: true, onDiscard: cancel })}
+        {input.bar}
+        <span className="absolute top-2 -right-6">{input.mark}</span>
       </form>
     </div>
   );

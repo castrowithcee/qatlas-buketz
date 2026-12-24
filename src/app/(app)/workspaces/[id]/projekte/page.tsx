@@ -18,6 +18,7 @@ import {
   openProjectView,
   projectViewItems,
 } from "./data";
+import { fieldLinks } from "./field-links";
 import { LiveProjects } from "./live-projects";
 import { ProjectActions } from "./project-actions";
 import { ProjectBoard } from "./project-board";
@@ -87,24 +88,24 @@ export default async function ProjectsPage({
     if (!groups) notFound();
     const list = { workspaceId: id, path, groups, source, options, more };
     content = (
-      <>
-        <ProjectViews
-          path={path}
-          act={projectViewAction.bind(null, id)}
-          source={source}
-          options={options}
-          items={items}
-          unavailable={unavailable}
-          canShare={views.canShare}
-          lanes={
-            board
-              ? groups.map(({ key, name, count }) => ({
-                  key,
-                  name: `${name} (${count})`,
-                }))
-              : undefined
-          }
-        />
+      <ProjectViews
+        path={path}
+        act={projectViewAction.bind(null, id)}
+        source={source}
+        options={options}
+        items={items}
+        unavailable={unavailable}
+        canShare={views.canShare}
+        fieldLinks={board ? undefined : await fieldLinks(actor, id)}
+        lanes={
+          board
+            ? groups.map(({ key, name, count }) => ({
+                key,
+                name: `${name} (${count})`,
+              }))
+            : undefined
+        }
+      >
         <section
           data-wide
           data-projects
@@ -118,7 +119,7 @@ export default async function ProjectsPage({
           )}
           {board ? <ProjectBoard {...list} /> : <ProjectTable {...list} />}
         </section>
-      </>
+      </ProjectViews>
     );
   }
 

@@ -3,6 +3,7 @@
 import {
   createContext,
   useContext,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -10,11 +11,13 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import { Button } from "@/app/_ui/button";
-import { Notice } from "@/app/_ui/form";
-import { SaveLook } from "@/app/_ui/save-state";
+import { rowLook } from "@/app/_ui/data-table";
+import { SaveBar, SaveLook } from "@/app/_ui/save-state";
 import { useSaved } from "@/app/_ui/use-save";
 import type { Fill } from "../aufgaben/actions";
 import { saveKey, type EditedTask } from "../aufgaben/detail/edited-task";
+import { isChoice } from "../aufgaben/detail/use-in-place";
+import { useTaskValue } from "../aufgaben/detail/use-task-value";
 import { FillSheet } from "../aufgaben/fill-sheet";
 import {
   canEditAny,
@@ -32,7 +35,7 @@ import {
 } from "../aufgaben/values";
 import type { ViewSource } from "../aufgaben/view-options";
 import { CellEditor } from "./cell-editor";
-import { Empty, type TableTask } from "./cells";
+import { Empty, PersonName, type TableTask } from "./cells";
 import { useCellKeys } from "./use-cell-keys";
 
 /** One cell as the person saw it when they opened it. */
@@ -99,6 +102,12 @@ export function TableEditor({
     null,
   );
   const [completed, setCompleted] = useState("");
+  const hintId = useId();
+  function askFor(id: string, fill: Fill) {
+    setCell(null);
+    setCompleted("");
+    setFilling({ cell: id, fill });
+  }
   function closeFill() {
     const id = filling!.cell;
     setFilling(null);
@@ -179,45 +188,50 @@ export function TableEditor({
             cell={one}
             isOpen={one.id === openId}
             onOpen={() => editing.open(one)}
+            onFocus={() => keys.focus(one.id)}
+            onIncomplete={(fill) => askFor(one.id, fill)}
           />
         ))}
       </div>
-      <p className="text-muted text-sm">
-        {changeable && "Wähle einen Wert, um ihn zu ändern. "}
-        <span className="max-md:hidden">
-          {changeable
-            ? "Pfeiltasten wechseln die Zelle, Eingabe öffnet und bestätigt, Escape bricht ab."
-            : "Pfeiltasten wechseln die Zelle."}
-        </span>
+      <p id={hintId} className="sr-only">
+        {changeable
+          ? "Pfeiltasten wechseln die Zelle, Eingabe öffnet und speichert, Escape verwirft."
+          : "Pfeiltasten wechseln die Zelle."}
       </p>
-      <div
-        ref={region}
-        role="region"
-        aria-label="Aufgabentabelle"
-        tabIndex={0}
-        className="border-line rounded-box @container relative min-w-0 overflow-x-auto border"
-        {...keys.region}
-      >
-        {children}
-      </div>
+      {/* Before the table, so that there is always something for Tab to go on to. */}
       {cell && (
         <CellEditor
           key={cell.id}
           cell={cell}
+          statuses={source.statuses}
           anchor={() =>
-            region.current?.querySelector(`[data-cell="${cell.id}"]`)
+            region.current?.querySelector<HTMLElement>(
+              `[data-cell="${CSS.escape(cell.id)}"]`,
+            )
           }
-          onIncomplete={(fill) => {
-            setCell(null);
-            setCompleted("");
-            setFilling({ cell: cell.id, fill });
-          }}
-          onClose={(done) => {
-            setCell((now) => (now?.id === cell.id ? null : now));
-            if (done) keys.focus(cell.id);
+          onIncomplete={(fill) => askFor(cell.id, fill)}
+          onClose={(leave) => {
+            // At once, so that the cell can take the focus.
+            flushSync(() =>
+              setCell((now) => (now?.id === cell.id ? null : now)),
+            );
+            if (leave === "cell") keys.focus(cell.id);
+            else if (leave) keys.step(cell.id, leave === "next" ? 1 : -1);
           }}
         />
       )}
+      <div
+        ref={region}
+        role="region"
+        aria-label="Aufgabentabelle"
+        aria-describedby={hintId}
+        tabIndex={0}
+        // It reaches into the margin, where the handles are.
+        className="@container relative min-w-0 focus-visible:-outline-offset-2 md:-ml-6 md:overflow-x-auto"
+        {...keys.region}
+      >
+        {children}
+      </div>
       {filling && (
         <FillSheet
           fill={filling.fill}
@@ -234,43 +248,53 @@ export function TableEditor({
   );
 }
 
-/** What was entered in a cell that is closed and is not saved, wherever its task is now. */
+/**
+ * What was entered in a cell that is closed and is not saved, wherever its task is now, and what can
+ * be done about it.
+ */
 function Unsaved({
   cell: { title, task, control },
   isOpen,
   onOpen,
+  onFocus,
+  onIncomplete,
 }: {
   cell: OpenCell;
   isOpen: boolean;
   onOpen: () => void;
+  /** The buttons go away with what they do; the focus goes to the cell. */
+  onFocus: () => void;
+  onIncomplete: (fill: Fill) => void;
 }) {
-  const saved = useSaved({
-    key: saveKey(task, control.name),
-    value: valuesOfControl(control, task.values),
-    version: task.version,
-    pinned: true,
-  });
+  const value = useTaskValue(task, control, true, onIncomplete);
   const name = `„${control.label}“ von „${title}“`;
   return (
     <>
       <p
         role="status"
         className={
-          saved.notice
+          value.notice
             ? "border-control bg-bg rounded-box border p-2 text-sm break-words"
             : "sr-only"
         }
       >
-        {saved.state === "confirmed" &&
-          `${name}: Vom Server bestätigt. ${saved.notice ?? ""}`}
+        {value.state === "confirmed" &&
+          `${name}: Vom Server bestätigt. ${value.notice ?? ""}`}
       </p>
-      {saved.unsent && !saved.sending && !isOpen && (
-        <div className="border-control bg-bg rounded-box flex flex-col items-start gap-2 border p-2">
-          <Notice tone={saved.state === "failed" ? "error" : "info"}>
-            {`${name}: ${saved.message ?? "Deine Eingabe ist noch nicht gespeichert."}`}
-          </Notice>
-          <Button onClick={onOpen}>Eingabe öffnen</Button>
-        </div>
+      {value.unsent && !value.sending && !isOpen && (
+        <form
+          aria-label={name}
+          onSubmit={value.form.onSubmit}
+          className="border-control bg-bg rounded-box flex flex-col items-start gap-2 border p-2 text-sm"
+        >
+          <p className="font-semibold break-words">{name}</p>
+          <SaveBar {...value.told} trigger={{ current: { focus: onFocus } }} />
+          {value.current === undefined && (
+            <Button look="quiet" onClick={onOpen}>
+              Eingabe öffnen
+            </Button>
+          )}
+        </form>
       )}
     </>
   );
@@ -281,14 +305,12 @@ export function EditedRow({
   row: id,
   task,
   draggable,
-  className,
   children,
 }: {
   row: string;
   task: TableTask;
   /** Whether it can be dragged to another project. */
   draggable: boolean;
-  className: string;
   children: ReactNode;
 }) {
   const { editedRow } = useContext(EditingContext)!;
@@ -298,7 +320,11 @@ export function EditedRow({
   );
   return (
     <RowContext value={row}>
-      <tr data-drag-item={draggable ? id : undefined} className={className}>
+      <tr
+        role="row"
+        data-drag-item={draggable ? id : undefined}
+        className={rowLook}
+      >
         {children}
       </tr>
     </RowContext>
@@ -325,12 +351,19 @@ export function EditedCell({
   const id = `${row}:${column}`;
   // While it is open, only what is on its way: the input itself shows the rest.
   const shown = openId === id && !saved.sending ? saved.confirmed : saved.value;
+  const person =
+    control.name === "assignee" || control.field?.type === "person"
+      ? control.choices?.find((one) => one.id === shown[control.name]?.[0])
+      : undefined;
   return (
     <button
       type="button"
       data-cell={id}
       title={`${control.label} ändern`}
-      aria-haspopup="dialog"
+      {...(isChoice(control) && {
+        "aria-haspopup": "menu",
+        "aria-expanded": openId === id,
+      })}
       onClick={() =>
         open({
           id,
@@ -342,18 +375,22 @@ export function EditedCell({
           },
         })
       }
-      className="hover:bg-active rounded-control min-h-target flex w-full flex-col items-start justify-center text-left"
+      className="hover:bg-active aria-expanded:bg-active rounded-control min-h-target -mx-1.5 flex w-[calc(100%+0.75rem)] items-center gap-1 px-1.5 text-left focus-visible:-outline-offset-2"
     >
-      <span>
+      <span className="min-w-0 break-words">
         {shown === rendered ? (
           children
         ) : isEmpty(control, shown) ? (
           <Empty />
+        ) : person ? (
+          <PersonName {...person} />
         ) : (
           displayValue(control, shown)
         )}
       </span>
-      {saved.state && openId !== id && <SaveLook state={saved.state} compact />}
+      {saved.state && openId !== id && (
+        <SaveLook state={saved.state} compact="always" />
+      )}
     </button>
   );
 }

@@ -1,18 +1,24 @@
+import { Fragment } from "react";
+import { Avatar } from "@/app/_ui/actor";
 import { formatFieldValue } from "@/app/_ui/field-value";
-import { Status } from "@/app/_ui/status";
+import { Icon } from "@/app/_ui/icons";
 import type { Task } from "@/lib/tasks";
 import type { ListTask } from "../aufgaben/list-data";
 import { statusOf } from "../aufgaben/task-facts";
-import { choicesOf, deadlineText, PRIORITY_LABELS } from "../aufgaben/values";
+import {
+  choicesOf,
+  deadlineText,
+  PRIORITY_LABELS,
+  shortDate,
+} from "../aufgaben/values";
 import type { ViewSource } from "../aufgaben/view-options";
 
-/** One component per kind of column, each renders the content of its cell. */
+/** What the cells of the table show of a task. */
 
 export type TableTask = ListTask &
   Pick<Task, "type" | "planned" | "customFields">;
 
-type Props = { task: TableTask; source: ViewSource };
-type Field = ViewSource["fields"][number];
+type Shown = { task: TableTask; source: ViewSource };
 
 /** Set apart from the number 0 and from "Nein". */
 export function Empty() {
@@ -26,77 +32,129 @@ export function Empty() {
   );
 }
 
-const personName = (source: ViewSource, id: string) =>
-  source.people.find((person) => person.id === id)?.name ?? "Unbekannt";
-
-export function ProjectCell({ task }: Props) {
-  return task.projects?.map(({ name }) => name).join(", ") || <Empty />;
+export function PersonName({ id, name }: { id: string; name: string }) {
+  return (
+    <span className="flex max-w-full items-center gap-2">
+      <Avatar name={name} id={id} />
+      <span className="min-w-0 break-words">{name}</span>
+    </span>
+  );
 }
 
-export function StatusCell({ task, source }: Props) {
-  return <Status {...statusOf(task, source)} />;
+const fieldOfColumn = (column: string, { fields }: ViewSource) =>
+  fields.find(({ fieldId }) => column === `feld.${fieldId}`);
+
+/** The value of a task in a column in words; null when it has none. */
+function textOf(column: string, { task, source }: Shown): string | null {
+  const named = (list: { id: string; name: string }[], ids: string[]) =>
+    list.flatMap(({ id, name }) => (ids.includes(id) ? [name] : [])).join(", ");
+  switch (column) {
+    case "projekt":
+      return task.projects?.map(({ name }) => name).join(", ") || null;
+    case "status":
+      return statusOf(task, source).name;
+    case "zustaendig":
+      return task.assignee
+        ? named(source.people, [task.assignee]) || "Unbekannt"
+        : null;
+    case "prioritaet":
+      return task.priority === "none" ? null : PRIORITY_LABELS[task.priority];
+    case "typ":
+      return (task.type && named(source.types, [task.type])) || null;
+    case "etikett":
+      return named(source.labels, task.labels) || null;
+    case "termin":
+      // Only a deadline can be overdue.
+      return task.planned && deadlineText(task.planned, "done").text;
+    case "deadline":
+      return (
+        task.deadline && deadlineText(task.deadline, task.statusCategory).text
+      );
+  }
+  const field = fieldOfColumn(column, source);
+  if (!field) return null;
+  const value = task.customFields[field.fieldId] ?? null;
+  return (
+    formatFieldValue(
+      field.type,
+      value,
+      field.type === "person" ? source.people : choicesOf(field.options, value),
+    ) || null
+  );
 }
 
-export function AssigneeCell({ task, source }: Props) {
-  return task.assignee ? personName(source, task.assignee) : <Empty />;
-}
+const isOverdue = ({ deadline, statusCategory }: TableTask) =>
+  deadline !== null && deadlineText(deadline, statusCategory).overdue;
 
-export function PriorityCell({ task }: Props) {
-  return task.priority === "none" ? <Empty /> : PRIORITY_LABELS[task.priority];
-}
-
-export function TypeCell({ task, source }: Props) {
-  return source.types.find(({ id }) => id === task.type)?.name ?? <Empty />;
-}
-
-export function LabelsCell({ task, source }: Props) {
-  const names = source.labels
-    .filter(({ id }) => task.labels.includes(id))
-    .map(({ name }) => name);
-  return names.length > 0 ? names.join(", ") : <Empty />;
-}
-
-export function PlannedCell({ task }: Props) {
-  // Only a deadline can be overdue.
-  return task.planned ? deadlineText(task.planned, "done").text : <Empty />;
-}
-
-export function DeadlineCell({ task }: Props) {
-  if (!task.deadline) return <Empty />;
-  const { text, overdue } = deadlineText(task.deadline, task.statusCategory);
-  return overdue ? (
-    <span className="text-negative font-medium">{`${text}, überfällig`}</span>
+/** The content of one cell. */
+export function Cell({ column, ...shown }: Shown & { column: string }) {
+  const { task, source } = shown;
+  const text = textOf(column, shown);
+  if (text === null) return <Empty />;
+  const field = fieldOfColumn(column, source);
+  const person =
+    column === "zustaendig"
+      ? task.assignee
+      : field?.type === "person"
+        ? String(task.customFields[field.fieldId])
+        : null;
+  if (person) return <PersonName id={person} name={text} />;
+  if (column === "deadline" && isOverdue(task)) {
+    return (
+      <span
+        title={`${text}, überfällig`}
+        className="text-negative inline-flex items-center gap-1"
+      >
+        <Icon name="clock" className="size-3.5 shrink-0" />
+        <span>
+          {text}
+          <span className="sr-only">, überfällig</span>
+        </span>
+      </span>
+    );
+  }
+  return field?.type === "text" ? (
+    <span className="line-clamp-4 whitespace-pre-wrap">{text}</span>
   ) : (
     text
   );
 }
 
-export function FieldCell({ task, source, field }: Props & { field: Field }) {
-  const value = task.customFields[field.fieldId] ?? null;
-  const text = formatFieldValue(
-    field.type,
-    value,
-    field.type === "person" ? source.people : choicesOf(field.options, value),
+/** What a phone shows below the name instead of the columns: those that have a value, in short. */
+export function Subline({ columns, ...shown }: Shown & { columns: string[] }) {
+  const { task, source } = shown;
+  const parts = columns.flatMap((column) => {
+    const text = textOf(column, shown);
+    if (text === null) return [];
+    const field = fieldOfColumn(column, source);
+    // What does not say by itself what it is brings its name.
+    const isBare = ["number", "checkbox", "date"].includes(field?.type ?? "");
+    const isLate = column === "deadline" && isOverdue(task);
+    return [
+      {
+        column,
+        isLate,
+        text: isLate
+          ? `${shortDate(task.deadline!)} überfällig`
+          : column === "deadline"
+            ? shortDate(task.deadline!)
+            : column === "termin"
+              ? `Termin ${shortDate(task.planned!)}`
+              : isBare
+                ? `${field!.name}: ${text}`
+                : text,
+      },
+    ];
+  });
+  if (parts.length === 0) return null;
+  return (
+    <span className="line-clamp-2">
+      {parts.map(({ column, isLate, text }, index) => (
+        <Fragment key={column}>
+          {index > 0 && ", "}
+          {isLate ? <span className="text-negative">{text}</span> : text}
+        </Fragment>
+      ))}
+    </span>
   );
-  return text || <Empty />;
-}
-
-const BUILT_IN = {
-  projekt: ProjectCell,
-  status: StatusCell,
-  zustaendig: AssigneeCell,
-  prioritaet: PriorityCell,
-  typ: TypeCell,
-  etikett: LabelsCell,
-  termin: PlannedCell,
-  deadline: DeadlineCell,
-};
-
-export function Cell({ column, ...props }: Props & { column: string }) {
-  const BuiltIn = BUILT_IN[column as keyof typeof BUILT_IN];
-  if (BuiltIn) return <BuiltIn {...props} />;
-  const field = props.source.fields.find(
-    ({ fieldId }) => column === `feld.${fieldId}`,
-  );
-  return field ? <FieldCell {...props} field={field} /> : null;
 }

@@ -9,9 +9,11 @@ import {
   useRef,
   useState,
   useTransition,
+  type ReactNode,
 } from "react";
 import { VIEW_NAME_MAX_LENGTH, type Presentation } from "@/lib/views/rules";
 import { Button, buttonClass } from "./button";
+import { DisplayContext, type FieldLinks } from "./display-context";
 import type { DisplayChoices, DisplayOptions } from "./display-options";
 import { Notice } from "./form";
 import { Icon } from "./icons";
@@ -53,7 +55,6 @@ export type ViewWords = {
   shared: string;
   /** Before a view is deleted. */
   kept: string;
-  columnHint: string;
 };
 
 export type ViewBarProps<Options extends DisplayOptions> = {
@@ -67,6 +68,10 @@ export type ViewBarProps<Options extends DisplayOptions> = {
   /** The address named a view that cannot be shown. */
   unavailable: boolean;
   canShare: boolean;
+  /** Where the fields behind the columns of a table can be edited. */
+  fieldLinks?: FieldLinks;
+  /** What the page lists. A table offers in its headings what the bar offers. */
+  children?: ReactNode;
 };
 
 /**
@@ -84,6 +89,8 @@ export function ViewBar<Options extends DisplayOptions>({
   items,
   unavailable,
   canShare,
+  fieldLinks,
+  children,
   fixed,
   words,
 }: ViewBarProps<Options> & {
@@ -226,7 +233,7 @@ export function ViewBar<Options extends DisplayOptions>({
     ].map((one) => ({ ...one, disabled: pending || one.disabled }));
   }
 
-  return (
+  const bar = (
     <div className="flex min-w-0 flex-col gap-2">
       {/* With large text the menus get a line of their own instead of squeezing out the views. */}
       <div className="flex min-w-0 flex-wrap items-center gap-1">
@@ -333,7 +340,7 @@ export function ViewBar<Options extends DisplayOptions>({
           options={options}
           onChange={change}
           lanes={lanes}
-          columnHint={words.columnHint}
+          fieldLinks={fieldLinks}
         />
       </div>
 
@@ -436,6 +443,22 @@ export function ViewBar<Options extends DisplayOptions>({
         </Sheet>
       )}
     </div>
+  );
+  return (
+    <>
+      {bar}
+      <DisplayContext
+        value={{
+          choices,
+          options,
+          // Everything that offers a choice spreads the options it was given.
+          onChange: (next) => change(next as Options),
+          fieldLinks,
+        }}
+      >
+        {children}
+      </DisplayContext>
+    </>
   );
 }
 

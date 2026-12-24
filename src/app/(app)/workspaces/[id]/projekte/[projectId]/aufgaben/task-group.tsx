@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { buttonClass } from "@/app/_ui/button";
+import { GroupTitle } from "@/app/_ui/group-title";
 import type { ListGroup } from "./list-data";
 import type { MoveChoice } from "./move-target";
 import { NewTaskLink, type NewTaskTarget } from "./new-task";
@@ -45,13 +46,7 @@ export function TaskGroup({
 }) {
   const title = (
     <h3 className="flex min-h-9 min-w-0 items-center gap-2 font-semibold">
-      {sign}
-      <span className="min-w-0 break-words">
-        {group.name}{" "}
-        <span className="text-faint ml-0.5 font-normal tabular-nums">
-          {group.count}
-        </span>
-      </span>
+      <GroupTitle sign={sign} name={group.name} count={group.count} />
     </h3>
   );
   const content = (

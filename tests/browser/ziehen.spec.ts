@@ -118,9 +118,7 @@ for (const [name, query] of [
     await expect(first).toHaveCount(0);
 
     await page
-      .getByRole("button", {
-        name: `${name === "Kanban" ? "Aktionen für" : "Verschieben:"} Zweite ${run}`,
-      })
+      .getByRole("button", { name: `Aktionen für Zweite ${run}` })
       .click();
     await page
       .getByRole("menuitem", { name: "In ein anderes Projekt verschieben" })

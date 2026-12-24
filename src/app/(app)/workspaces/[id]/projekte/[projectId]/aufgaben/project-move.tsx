@@ -14,7 +14,6 @@ import { Select } from "@/app/_ui/choice";
 import { DragArea, type Drop } from "@/app/_ui/drag";
 import { Notice } from "@/app/_ui/form";
 import { FormSheet } from "@/app/_ui/form-sheet";
-import { Menu, type MenuItem } from "@/app/_ui/menu";
 import { NewReaders } from "@/app/_ui/new-readers";
 import { offerUndo } from "@/app/_ui/undo";
 import { taskPath } from "@/lib/auth/routes";
@@ -429,47 +428,5 @@ export function TaskDragArea({
     >
       {children}
     </DragArea>
-  );
-}
-
-const TO_PROJECT = "to-project";
-
-/** Every move of a task without dragging it: those of the view, and the one to another project. */
-export function TaskMoveMenu({
-  entry,
-  title,
-  items = [],
-  onSelect,
-}: {
-  /** See entryOf. */
-  entry: string;
-  title: string;
-  items?: MenuItem[];
-  onSelect?: (id: string) => void;
-}) {
-  const projectMove = useContext(Context);
-  const all = projectMove?.canMove(entry)
-    ? [
-        ...items,
-        {
-          id: TO_PROJECT,
-          label: "In ein anderes Projekt verschieben",
-          separated: items.length > 0,
-        },
-      ]
-    : items;
-  if (all.length === 0) return null;
-  return (
-    <span data-drag-menu className="contents">
-      <Menu
-        label={`Verschieben: ${title}`}
-        look="quiet"
-        icon="move"
-        items={all}
-        onSelect={(id) =>
-          id === TO_PROJECT ? projectMove!.open(entry) : onSelect?.(id)
-        }
-      />
-    </span>
   );
 }
