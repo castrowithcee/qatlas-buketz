@@ -1,7 +1,7 @@
 import { createECDH, createPublicKey, randomBytes, verify } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Outcome } from "@/lib/webhooks/send";
-import { pushBrowser } from "../../../../tests/push-browser";
+import { pushBrowser } from "./test-browser";
 import type { Notification } from "../index";
 import { judgeAnswer } from "./answer";
 import { announcePushKey, deliverPush } from "./deliver";

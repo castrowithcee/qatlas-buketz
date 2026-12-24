@@ -2,7 +2,7 @@ import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { NOTIFICATION_EVENTS } from "@/lib/notifications/rules";
 import { createApiTokenValue } from "@/lib/tokens/token";
-import { pushBrowser } from "../push-browser";
+import { pushBrowser } from "@/lib/notifications/push/test-browser";
 import { baseUrl, compose, psql, psqlSession, waitFor } from "./stack";
 
 // What an account is told on its phone, from the event to the push service. The receiver of
