@@ -477,6 +477,8 @@ describe("the entries of a table", () => {
     }
     const unknown = await html(
       page(table.main, base.main, `?eintrag=${entry.other}`),
+      // The navigation of the editor names the other base.
+      "reader",
     );
     expect(unknown).toContain("Diesen Eintrag gibt es hier nicht");
     expect(unknown).not.toContain(secret);

@@ -33,13 +33,24 @@ function addressWith(path: string, search: string, id: string | null): string {
   const query = params.toString();
   return query ? `${path}?${query}` : path;
 }
+const entryNow = () =>
+  new URLSearchParams(window.location.search).get(ENTRY_PARAM);
 const addressNow = (id: string | null) =>
   addressWith(window.location.pathname, window.location.search, id);
 
 export function useEntryAddress(): EntryAddress {
   const path = usePathname();
   const params = useSearchParams();
-  const id = params.get(ENTRY_PARAM);
+  const asked = params.get(ENTRY_PARAM);
+  // The router can miss a change of the history that comes while it loads something, then it still tells of the
+  // entry before. What counts is the address of the window, which it only has once it is done with a page.
+  const [id, setId] = useState(asked);
+  useEffect(() => {
+    const follow = () => setId(entryNow());
+    follow();
+    window.addEventListener("popstate", follow);
+    return () => window.removeEventListener("popstate", follow);
+  }, [asked]);
   const view = addressWith(path, params.toString(), null);
   const [isPage, setPage] = useState(id !== null);
   if (isPage && id === null) setPage(false);
@@ -58,17 +69,19 @@ export function useEntryAddress(): EntryAddress {
     isPage,
     view,
     open(next) {
-      const now = new URLSearchParams(window.location.search).get(ENTRY_PARAM);
+      const now = entryNow();
       if (next === now) return;
       isLeaving.current = false;
       // Another entry takes the place of the open one, so that closing still leads back to the view.
       const how = now === null ? "pushState" : "replaceState";
       window.history[how](null, "", addressNow(next));
+      setId(next);
     },
     close() {
       if (isLeaving.current) return;
       if (isPage || behind.current !== view) {
         window.history.replaceState(null, "", addressNow(null));
+        setId(null);
       } else {
         isLeaving.current = true;
         window.history.back();

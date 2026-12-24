@@ -304,10 +304,12 @@ async function loadOffset(
   fields: Fields,
   entryId: string,
 ): Promise<EntriesAnswer["offset"] | TooSlow> {
-  const entry =
-    group && (await getBaseEntry(actor, baseId, tableId, entryId, reading));
-  if (entry === null) return null;
-  const groups = entry ? groupsOf(entry, group!, fields) : [undefined];
+  let groups: (GroupValue | undefined)[] = [undefined];
+  if (group) {
+    const entry = await getBaseEntry(actor, baseId, tableId, entryId, reading);
+    if (!entry) return null;
+    groups = groupsOf(entry, group, fields);
+  }
   for (const value of groups) {
     const found = await findBaseEntryOffset(actor, baseId, tableId, entryId, {
       filter: filterFor(actor.accountId, filter, fields),
