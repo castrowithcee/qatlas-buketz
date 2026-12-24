@@ -41,7 +41,6 @@ export function workspaceSettings({
     href,
     icon,
   });
-  const catalogs = workspaceCatalogsPath(id);
   return [
     ...(canManageSettings
       ? [entry("Allgemein", workspaceSettingsPath(id), "settings")]
@@ -55,9 +54,18 @@ export function workspaceSettings({
     ...(canManageCatalogs
       ? [
           entry("Felder", workspaceFieldsPath(id), "columns"),
-          entry("Status und Typen", catalogs, "taskDone"),
-          entry("Etiketten", `${catalogs}#labels`, "tag"),
-          entry("Synonyme", `${catalogs}#synonyme`, "knowledge"),
+          entry(
+            "Status und Typen",
+            workspaceCatalogsPath(id, "status"),
+            "taskDone",
+          ),
+          entry("Etiketten", workspaceCatalogsPath(id, "etiketten"), "tag"),
+          entry(
+            "Seitentypen",
+            workspaceCatalogsPath(id, "seitentypen"),
+            "file",
+          ),
+          entry("Synonyme", workspaceCatalogsPath(id, "synonyme"), "knowledge"),
         ]
       : []),
   ];
@@ -88,7 +96,7 @@ export const readableAreas = ({
         },
         {
           title: "Kataloge",
-          href: workspaceCatalogsPath(id),
+          href: workspaceCatalogsPath(id, "status"),
           icon: "tag" as const,
         },
       ]),
@@ -122,23 +130,22 @@ export function settingsFrame(
   }
   for (const workspace of workspaces) {
     const entries = workspaceSettings(workspace);
-    if (entries.some(({ href }) => within(pathname, href.split("#")[0]!))) {
+    const isCatalogs =
+      workspace.canManageCatalogs &&
+      within(pathname, workspaceCatalogsPath(workspace.id));
+    if (isCatalogs || entries.some(({ href }) => within(pathname, href))) {
       return { title: workspace.name, entries };
     }
   }
   return null;
 }
 
-/** The entry around the address: the one with the longest address, an anchor only when open. */
+/** The entry around the address: the one with the longest address. */
 export function currentSetting(
   entries: SettingsEntry[],
   pathname: string,
-  hash: string,
 ): SettingsEntry | undefined {
-  return (
-    entries.find(({ href }) => hash && href === pathname + hash) ??
-    entries
-      .filter(({ href }) => within(pathname, href))
-      .sort((a, b) => b.href.length - a.href.length)[0]
-  );
+  return entries
+    .filter(({ href }) => within(pathname, href))
+    .sort((a, b) => b.href.length - a.href.length)[0];
 }

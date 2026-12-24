@@ -134,6 +134,8 @@ export function DataTable<Row extends { id: string }>({
   icon,
   subline,
   menu,
+  nameTitle = "Name",
+  rowProps,
 }: {
   label: string;
   /** Either the rows or, with headings, their groups. */
@@ -153,6 +155,10 @@ export function DataTable<Row extends { id: string }>({
   /** Shown below the name on a phone only. */
   subline?: (row: Row) => string;
   menu?: (row: Row) => ReactNode;
+  /** Heading of the column of the name. */
+  nameTitle?: string;
+  /** Further attributes of a row, such as `data-drag-item`. */
+  rowProps?: (row: Row) => Record<`data-${string}`, string>;
 }) {
   const width = 1 + columns.length + (menu ? 1 : 0);
   const hidden = (column: Column<Row>) => (column.keep ? "" : "max-md:hidden");
@@ -165,7 +171,7 @@ export function DataTable<Row extends { id: string }>({
       >
         <thead role="rowgroup" className="max-md:sr-only">
           <tr role="row" className="text-faint h-8 text-left text-xs">
-            <Heading title="Name" sort={nameSort} className="px-2" />
+            <Heading title={nameTitle} sort={nameSort} className="px-2" />
             {columns.map((column) => (
               <Heading
                 key={column.key}
@@ -222,6 +228,7 @@ export function DataTable<Row extends { id: string }>({
                 <tr
                   key={row.id}
                   role="row"
+                  {...rowProps?.(row)}
                   className={`${ROW} group group/row text-muted hover:bg-raise max-md:min-h-15 max-md:hover:bg-transparent @max-[16rem]:flex-wrap`}
                 >
                   <th

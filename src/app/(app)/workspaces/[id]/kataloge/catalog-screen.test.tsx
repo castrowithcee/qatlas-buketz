@@ -1,0 +1,229 @@
+// @vitest-environment happy-dom
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import type { CatalogEntry } from "@/lib/catalogs";
+import {
+  changeEntryAction,
+  createEntryAction,
+  deleteSynonymAction,
+} from "./actions";
+import { CatalogScreen } from "./catalog-screen";
+import { ToArea } from "./to-area";
+
+vi.mock("./actions", () => ({
+  createEntryAction: vi.fn(),
+  changeEntryAction: vi.fn(),
+  createSynonymAction: vi.fn(),
+  changeSynonymAction: vi.fn(),
+  deleteSynonymAction: vi.fn(),
+}));
+
+const replace = vi.fn();
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/workspaces/w/kataloge/etiketten",
+  useRouter: () => ({ replace }),
+}));
+
+// happy-dom has no popover API.
+beforeAll(() => {
+  HTMLElement.prototype.showPopover ??= () => {};
+  HTMLElement.prototype.hidePopover ??= () => {};
+});
+
+afterEach(() => {
+  cleanup();
+  vi.resetAllMocks();
+});
+
+const label = (
+  name: string,
+  more: Partial<CatalogEntry> = {},
+): CatalogEntry => ({
+  id: name,
+  name,
+  active: true,
+  version: 1,
+  color: "blue",
+  ...more,
+});
+
+const screenOf = (
+  entries: CatalogEntry[],
+  denied: "forbidden" | null = null,
+) => (
+  <CatalogScreen
+    area="etiketten"
+    workspaceId="w"
+    denied={denied}
+    catalogs={{ labels: entries }}
+    synonyms={[]}
+  />
+);
+
+const sent = (action: (form: FormData) => unknown) =>
+  Object.fromEntries(vi.mocked(action).mock.lastCall![0] as FormData);
+const row = (name: string) =>
+  screen.getByRole("rowheader", { name: new RegExp(name) }).closest("tr")!;
+const item = (name: string, entry: string) =>
+  within(screen.getByRole("menu", { name: `Aktionen für ${entry}` })).getByRole(
+    "menuitem",
+    { name },
+  );
+const field = () => screen.getByRole<HTMLInputElement>("textbox");
+
+function rename(from: string, to: string) {
+  fireEvent.click(screen.getByRole("button", { name: from }));
+  fireEvent.change(field(), { target: { value: to } });
+  fireEvent.keyDown(field(), { key: "Enter" });
+}
+
+describe("CatalogScreen", () => {
+  it("renames in place with the version that was shown", async () => {
+    render(screenOf([label("Shop")]));
+    rename("Shop", "Laden");
+    await waitFor(() => expect(screen.queryByRole("textbox")).toBeNull());
+    expect(sent(changeEntryAction)).toEqual({
+      workspaceId: "w",
+      catalog: "labels",
+      entryId: "Shop",
+      version: "1",
+      name: "Laden",
+    });
+  });
+
+  it("says at both rows that a name is there twice", () => {
+    render(screenOf([label("Shop"), label("shop", { id: "2" })]));
+    expect(screen.getAllByText("Diesen Namen gibt es schon.")).toHaveLength(2);
+  });
+
+  it("keeps the input on a conflict and overwrites only on a second Enter", async () => {
+    vi.mocked(changeEntryAction).mockResolvedValueOnce({
+      message: "Inzwischen geändert.",
+      version: 2,
+    });
+    const view = render(screenOf([label("Shop")]));
+    rename("Shop", "Laden");
+    view.rerender(screenOf([label("Shop", { name: "Handel", version: 2 })]));
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "Inzwischen geändert.",
+    );
+    expect(field().value).toBe("Laden");
+    expect(screen.getByText("Aktueller Name: Handel")).toBeTruthy();
+
+    vi.mocked(changeEntryAction).mockResolvedValueOnce({
+      message: "Inzwischen geändert.",
+      version: 2,
+    });
+    fireEvent.blur(field());
+    await waitFor(() => expect(changeEntryAction).toHaveBeenCalledTimes(2));
+    expect(sent(changeEntryAction).version).toBe("1");
+
+    await screen.findByRole("alert");
+    fireEvent.keyDown(field(), { key: "Enter" });
+    await waitFor(() => expect(changeEntryAction).toHaveBeenCalledTimes(3));
+    expect(sent(changeEntryAction).version).toBe("2");
+  });
+
+  it("adds in a new row that stays for the next one", async () => {
+    render(screenOf([label("Shop")]));
+    fireEvent.click(screen.getByRole("button", { name: "Etikett" }));
+    expect(document.activeElement).toBe(field());
+    fireEvent.change(field(), { target: { value: "shop" } });
+    fireEvent.submit(field().form!);
+    expect(
+      await screen.findByText("„shop“ angelegt. Diesen Namen gibt es schon."),
+    ).toBeTruthy();
+    expect(sent(createEntryAction)).toEqual({
+      workspaceId: "w",
+      catalog: "labels",
+      name: "shop",
+      color: "gray",
+    });
+    expect(field().value).toBe("");
+    fireEvent.keyDown(field(), { key: "Escape" });
+    expect(screen.queryByRole("textbox")).toBeNull();
+  });
+
+  it("moves through the menu and reports a refusal at the row", async () => {
+    vi.mocked(changeEntryAction).mockResolvedValue({ message: "Geht nicht." });
+    render(screenOf([label("A"), label("B"), label("C")]));
+    fireEvent.click(item("Nach oben", "C"));
+    expect(sent(changeEntryAction).after).toBe("A");
+    fireEvent.click(item("Nach oben", "B"));
+    expect(sent(changeEntryAction).after).toBe("");
+    fireEvent.click(item("Nach unten", "A"));
+    expect(sent(changeEntryAction).after).toBe("B");
+    await waitFor(() =>
+      expect(within(row("C")).getByRole("alert").textContent).toBe(
+        "Geht nicht.",
+      ),
+    );
+  });
+
+  it("hides deactivated entries and brings one back", () => {
+    render(screenOf([label("Shop"), label("Alt", { active: false })]));
+    const hide = screen.getByRole("checkbox", {
+      name: "Deaktivierte ausblenden",
+    });
+    fireEvent.click(hide);
+    expect(screen.queryByRole("button", { name: "Alt" })).toBeNull();
+    fireEvent.click(hide);
+    fireEvent.click(item("Reaktivieren", "Alt"));
+    expect(sent(changeEntryAction).active).toBe("true");
+  });
+
+  it("only shows to who may not change", () => {
+    render(screenOf([label("Shop")], "forbidden"));
+    expect(row("Shop")).toBeTruthy();
+    expect(screen.queryByRole("button")).toBeNull();
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(
+      screen.getByRole("navigation", { name: "Bereiche der Kataloge" }),
+    ).toBeTruthy();
+  });
+
+  it("asks before deleting synonyms and reports at the row", async () => {
+    vi.mocked(deleteSynonymAction).mockResolvedValue({
+      message: "Inzwischen geändert.",
+      version: 2,
+    });
+    render(
+      <CatalogScreen
+        area="synonyme"
+        workspaceId="w"
+        denied={null}
+        catalogs={{}}
+        synonyms={[{ id: "s", terms: ["a", "b"], version: 1 }]}
+      />,
+    );
+    fireEvent.click(item("Löschen", "a, b"));
+    expect(deleteSynonymAction).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Endgültig löschen" }));
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Inzwischen geändert.",
+    );
+  });
+});
+
+describe("ToArea", () => {
+  it.each([
+    ["", "status"],
+    ["#task-types", "status#task-types"],
+    ["#labels", "etiketten"],
+    ["#page-types", "seitentypen"],
+    ["#synonyme", "synonyme"],
+  ])("replaces the address with the anchor %s", (hash, target) => {
+    window.location.hash = hash;
+    render(<ToArea workspaceId="w" />);
+    expect(replace).toHaveBeenLastCalledWith(
+      `/workspaces/w/kataloge/${target}`,
+    );
+  });
+});

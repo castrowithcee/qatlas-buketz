@@ -36,6 +36,7 @@ describe("settingsFrame", () => {
       "Felder",
       "Status und Typen",
       "Etiketten",
+      "Seitentypen",
       "Synonyme",
     ]);
   });
@@ -80,19 +81,17 @@ describe("settingsFrame", () => {
     }
   });
 
-  it("marks the area around the address, an anchor only when open", () => {
-    const { entries } = settingsFrame(
-      "/workspaces/w/kataloge",
-      [workspace({ canManageCatalogs: true })],
-      { admin: false },
-    )!;
-    const current = (hash: string) =>
-      currentSetting(entries, "/workspaces/w/kataloge", hash)?.title;
-    expect(current("")).toBe("Status und Typen");
-    expect(current("#synonyme")).toBe("Synonyme");
-    expect(currentSetting(entries, "/workspaces/w/felder", "")?.title).toBe(
-      "Felder",
-    );
+  it("marks the area around the address", () => {
+    const list = [workspace({ canManageCatalogs: true })];
+    const { entries } = settingsFrame("/workspaces/w/kataloge", list, {
+      admin: false,
+    })!;
+    const current = (path: string) => currentSetting(entries, path)?.title;
+    expect(current("/workspaces/w/kataloge/status")).toBe("Status und Typen");
+    expect(current("/workspaces/w/kataloge/synonyme")).toBe("Synonyme");
+    expect(current("/workspaces/w/felder")).toBe("Felder");
+    // The address that leads on keeps the frame, without an area of its own.
+    expect(current("/workspaces/w/kataloge")).toBeUndefined();
   });
 });
 
