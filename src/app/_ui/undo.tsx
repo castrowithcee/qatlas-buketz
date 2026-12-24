@@ -18,14 +18,17 @@ export type UndoOffer = {
   undo: () => Promise<{ ok: boolean; message: string }>;
 };
 
-let offered: UndoOffer | null = null;
+/** Without undo only the message. */
+type Offered = Omit<UndoOffer, "undo"> & Partial<Pick<UndoOffer, "undo">>;
+
+let offered: Offered | null = null;
 const listeners = new Set<() => void>();
 
 /**
  * Shows the message with "Rückgängig", in place of the one before; null takes it away. It belongs to
  * the frame of the app, so whoever offers it may be gone when it is used.
  */
-export function offerUndo(offer: UndoOffer | null) {
+export function offerUndo(offer: Offered | null) {
   offered = offer;
   for (const listener of listeners) listener();
 }
@@ -95,7 +98,7 @@ export function UndoBar({
 export function UndoHost() {
   const offer = useUndoOffer();
   const [answered, setAnswered] = useState<{
-    offer: UndoOffer;
+    offer: Offered;
     ok: boolean;
     message: string;
   }>();
@@ -104,11 +107,13 @@ export function UndoHost() {
   const answer = answered?.offer === offer ? answered : undefined;
 
   function undo() {
-    if (!offer) return;
+    const back = offer?.undo;
+    if (!back) return;
     startTransition(async () => {
-      const result = await offer
-        .undo()
-        .catch(() => ({ ok: false, message: NO_ANSWER }));
+      const result = await back().catch(() => ({
+        ok: false,
+        message: NO_ANSWER,
+      }));
       setAnswered({ offer, ...result });
       // The button that was used is gone or was disabled.
       if (document.activeElement === document.body) close.current?.focus();
@@ -119,7 +124,7 @@ export function UndoHost() {
     <UndoBar
       text={offer && (answer?.message ?? offer.text)}
       failed={answer?.ok === false}
-      onUndo={answer?.ok ? undefined : undo}
+      onUndo={answer?.ok || !offer?.undo ? undefined : undo}
       busy={busy}
       closeRef={close}
       onClose={() => offerUndo(null)}

@@ -8,6 +8,7 @@ export * from "./content-write";
 export * from "./export";
 export * from "./from-file";
 export * from "./move";
+export * from "./move-many";
 export type { PageFilesPreview } from "./copy-files";
 export type { CopyRefusal, PageFiles } from "./move-files";
 export * from "./read";

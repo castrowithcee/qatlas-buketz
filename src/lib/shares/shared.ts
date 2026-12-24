@@ -1,5 +1,7 @@
 import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
+import { withActingAccount } from "@/lib/db";
+import type { VersionConflict } from "@/lib/db/version";
 import {
   clientHasPlacePermission,
   type ContentPlaceKind,
@@ -169,4 +171,36 @@ export async function lockManagedPage(
   return locked.status === "ok" && locked.placeId !== found.placeId
     ? { status: "not_found" }
     : locked;
+}
+
+/** Runs change on a share of a place that the actor manages, after its locks and the version. */
+export function withShare<Result>(
+  table: "page_share" | "public_share",
+  actor: Actor,
+  shareId: string,
+  version: number,
+  change: (client: PoolClient) => Promise<Result>,
+): Promise<Result | { status: "not_found" } | VersionConflict> {
+  if (!UUID.test(shareId)) return Promise.resolve({ status: "not_found" });
+  return withActingAccount<Result | { status: "not_found" } | VersionConflict>(
+    actor,
+    async (client) => {
+      // Row level security shows a share to nobody else, and to no token.
+      const found = await client.query<{ placeId: string }>(
+        `SELECT place_id AS "placeId" FROM ${table} WHERE id = $1`,
+        [shareId],
+      );
+      if (!found.rows[0]) return { status: "not_found" };
+      await lockPlace(client, found.rows[0].placeId);
+      const { rows } = await client.query<{ version: number }>(
+        `SELECT version FROM ${table} WHERE id = $1 FOR UPDATE`,
+        [shareId],
+      );
+      if (!rows[0]) return { status: "not_found" };
+      if (rows[0].version !== version) {
+        return { status: "version_conflict", currentVersion: rows[0].version };
+      }
+      return change(client);
+    },
+  );
 }

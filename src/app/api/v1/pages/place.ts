@@ -21,10 +21,12 @@ import {
   type NewContent,
   type PageField,
   type PagePlace,
+  type PlaceMovePreview,
 } from "@/lib/pages";
 import type { PlaceReader } from "@/lib/places/target";
 import type { EndingShares } from "@/lib/shares";
 import { converting, reportNotes, throwContentRefusal } from "./content-answer";
+import { filesPreviewAnswer } from "./files-answer";
 import { throwPageRefusal } from "./refusal";
 
 /** The list and the creation of the pages of a project, teamspace or personal area. */
@@ -113,4 +115,19 @@ export const endingSharesAnswer = ({ total, shares }: EndingShares) => ({
     role: role.name,
     subpages,
   })),
+});
+
+/** What a move or a restoration of pages would do. */
+export const placePreviewAnswer = (
+  preview: Omit<
+    Extract<PlaceMovePreview, { status: "ok" }>,
+    "status" | "losesAccess"
+  >,
+) => ({
+  pages: preview.pages,
+  newReaders: preview.newReaders.map(readerAnswer),
+  losingReaders: preview.losingReaders.map(readerAnswer),
+  newHistoryReaders: preview.newHistoryReaders.map(readerAnswer),
+  files: filesPreviewAnswer(preview.files),
+  endingShares: endingSharesAnswer(preview.endingShares),
 });

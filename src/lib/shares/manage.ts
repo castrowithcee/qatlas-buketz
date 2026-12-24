@@ -4,7 +4,6 @@ import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
 import type { VersionConflict } from "@/lib/db/version";
 import { clientHasWorkspacePermission } from "@/lib/permissions";
-import { lockPlace } from "@/lib/places";
 import {
   isShareRole,
   lockManagedPage,
@@ -12,6 +11,7 @@ import {
   selectShareRoles,
   selectShares,
   UUID,
+  withShare,
   type ManagedPage,
   type ManageRefusal,
   type PageShare,
@@ -211,6 +211,7 @@ export function changeShare(
   change: { version: number } & Partial<ShareInput>,
 ): Promise<ChangeShareResult> {
   return withShare<ChangeShareResult>(
+    "page_share",
     actor,
     shareId,
     change.version,
@@ -242,39 +243,14 @@ export function endShare(
   shareId: string,
   version: number,
 ): Promise<EndShareResult> {
-  return withShare<EndShareResult>(actor, shareId, version, async (client) => {
-    await client.query("DELETE FROM page_share WHERE id = $1", [shareId]);
-    return { status: "ended" };
-  });
-}
-
-/** Runs change on a share of a place that the actor manages, after its locks and the version. */
-function withShare<Result>(
-  actor: Actor,
-  shareId: string,
-  version: number,
-  change: (client: PoolClient) => Promise<Result>,
-): Promise<Result | { status: "not_found" } | VersionConflict> {
-  if (!UUID.test(shareId)) return Promise.resolve({ status: "not_found" });
-  return withActingAccount<Result | { status: "not_found" } | VersionConflict>(
+  return withShare<EndShareResult>(
+    "page_share",
     actor,
+    shareId,
+    version,
     async (client) => {
-      // Row level security shows a share to nobody else, and to no token.
-      const found = await client.query<{ placeId: string }>(
-        `SELECT place_id AS "placeId" FROM page_share WHERE id = $1`,
-        [shareId],
-      );
-      if (!found.rows[0]) return { status: "not_found" };
-      await lockPlace(client, found.rows[0].placeId);
-      const { rows } = await client.query<{ version: number }>(
-        "SELECT version FROM page_share WHERE id = $1 FOR UPDATE",
-        [shareId],
-      );
-      if (!rows[0]) return { status: "not_found" };
-      if (rows[0].version !== version) {
-        return { status: "version_conflict", currentVersion: rows[0].version };
-      }
-      return change(client);
+      await client.query("DELETE FROM page_share WHERE id = $1", [shareId]);
+      return { status: "ended" };
     },
   );
 }

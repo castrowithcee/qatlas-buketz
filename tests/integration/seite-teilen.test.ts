@@ -575,7 +575,7 @@ describe("a share ends", () => {
     expect(preview.endingShares).toEqual({ total: 3, shares: [] });
     const ending = (n: Name) =>
       withActingAccount(actor(n), (client) =>
-        selectEndingShares(client, page.id, [page.id, below.id]),
+        selectEndingShares(client, [page.id], [page.id, below.id]),
       );
     const shown = await ending("owner");
     expect(shown.total).toBe(3);
