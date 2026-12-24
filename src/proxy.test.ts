@@ -26,6 +26,8 @@ const log = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/log", () => ({ log, errorFields: () => ({}) }));
 const isPublicSearchable = vi.fn();
 vi.mock("@/lib/shares/public-access", () => ({ isPublicSearchable }));
+vi.stubEnv("PUBLIC_URL", "https://app.test");
+vi.stubEnv("BETTER_AUTH_SECRET", "x".repeat(32));
 const { config, proxy } = await import("./proxy");
 const matches = (url: string) =>
   doesProxyMatch({ config, nextConfig: {}, url });
@@ -90,6 +92,9 @@ describe("content security policy of pages", () => {
       /script-src 'self' 'nonce-[\w+/=]+' 'strict-dynamic'/,
     );
     expect(policy).toContain("img-src 'self' data: blob:;");
+    // Nothing of a board is asked of somebody else, and its connection is one of a WebSocket.
+    expect(policy).toContain("font-src 'self' data:;");
+    expect(policy).toContain("connect-src 'self' data: blob: wss://app.test;");
     expect(policy).not.toContain("unsafe");
     expect(await policyOf()).not.toBe(policy);
   });

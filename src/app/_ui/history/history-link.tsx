@@ -13,6 +13,9 @@ import { useOpenAs } from "../open-as";
  */
 const opened = new Map<string, boolean>();
 
+/** For other links after which `HistoryBack` leads back to where they were, not to a fixed address. */
+export const rememberOpened = (href: string) => void opened.set(href, false);
+
 /** To the history, in the head of what it is about. In a narrow head and on a phone only a sign. */
 export function HistoryLink({ href }: { href: string }) {
   return (

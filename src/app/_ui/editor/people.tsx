@@ -14,7 +14,7 @@ export function People({
   presence,
   label = "Auch auf dieser Seite",
 }: {
-  presence: Presence;
+  presence: Pick<Presence, "subscribe" | "getPeople">;
   label?: string;
 }) {
   const people = useSyncExternalStore(presence.subscribe, presence.getPeople);

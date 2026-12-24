@@ -3,7 +3,9 @@
 import Link from "next/link";
 import { useRouter, useSelectedLayoutSegments } from "next/navigation";
 import { useRef, useState } from "react";
+import { NewBoardButton, useNewBoard } from "@/app/_ui/boards/new-board";
 import { buttonClass } from "@/app/_ui/button";
+import { Notice } from "@/app/_ui/form";
 import { Icon } from "@/app/_ui/icons";
 import { Menu } from "@/app/_ui/menu";
 import { PageHeader } from "@/app/_ui/page-header";
@@ -52,6 +54,8 @@ export function PersonalHeader({
   const isOverview = area === undefined;
   const [addsProject, setAddsProject] = useState(false);
   const isFiles = area === "dateien";
+  const isBoards = area === "boards";
+  const board = useNewBoard(workspaceId, place);
 
   function settled(upload?: Upload) {
     if (upload) removeUpload(scope, upload.key);
@@ -63,9 +67,13 @@ export function PersonalHeader({
       <PageHeader
         title={personal.name}
         titleHref={
-          isOverview || (isFiles && below === undefined) ? undefined : home
+          isOverview || ((isFiles || isBoards) && below === undefined)
+            ? undefined
+            : home
         }
-        hasOwnTitle={area === "seiten" || (isFiles && below !== undefined)}
+        hasOwnTitle={
+          area === "seiten" || ((isFiles || isBoards) && below !== undefined)
+        }
         back={
           area === "einstellungen" || area === "export" || area === "uebergeben"
             ? { href: home, label: `Zurück zu ${personal.name}` }
@@ -93,6 +101,11 @@ export function PersonalHeader({
         action={
           isFiles ? (
             <PlaceActionSlot />
+          ) : isBoards ? (
+            below === undefined &&
+            personal.canEdit && (
+              <NewBoardButton workspaceId={workspaceId} place={place} compact />
+            )
           ) : (
             isOverview && (
               <div className="flex flex-wrap items-center justify-end gap-2">
@@ -122,6 +135,7 @@ export function PersonalHeader({
                     look="primary"
                     items={[
                       { id: "page", label: "Seite", icon: "page" },
+                      { id: "board", label: "Board", icon: "layers" },
                       { id: "file", label: "Datei", icon: "upload" },
                       ...(canAddProjects
                         ? [
@@ -136,6 +150,8 @@ export function PersonalHeader({
                     onSelect={(id) => {
                       if (id === "page") {
                         router.push(newPagePath(workspaceId, place));
+                      } else if (id === "board") {
+                        void board.create();
                       } else if (id === "project") {
                         setAddsProject(true);
                       } else input.current!.click();
@@ -150,6 +166,7 @@ export function PersonalHeader({
           )
         }
       />
+      {board.error && <Notice tone="error">{board.error}</Notice>}
       {addsProject && (
         <NewProjectSheet
           workspaceId={workspaceId}

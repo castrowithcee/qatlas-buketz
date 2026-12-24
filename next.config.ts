@@ -1,4 +1,23 @@
+import { cpSync, rmSync } from "node:fs";
 import type { NextConfig } from "next";
+import {
+  PHASE_DEVELOPMENT_SERVER,
+  PHASE_PRODUCTION_BUILD,
+} from "next/constants";
+
+/**
+ * The fonts of boards as files of the app, taken from the installed package. Without them the package asks a server
+ * of somebody else.
+ */
+function copyBoardFonts() {
+  const target = "public/excalidraw/fonts";
+  rmSync(target, { recursive: true, force: true });
+  cpSync("node_modules/@excalidraw/excalidraw/dist/prod/fonts", target, {
+    recursive: true,
+    // GPL-2.0, and shown by nobody: see SHOWN_FONTS of the editor.
+    filter: (file) => !file.endsWith("/Liberation"),
+  });
+}
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
@@ -11,6 +30,13 @@ const nextConfig: NextConfig = {
   },
   // Room for an import file of IMPORT_MAX_BYTES plus the form around it, below the proxy's 10 MB.
   experimental: { serverActions: { bodySizeLimit: "9mb" } },
+  // Their names stay the same for the same content, all but a few.
+  headers: async () => [
+    {
+      source: "/excalidraw/:path*",
+      headers: [{ key: "Cache-Control", value: "public, max-age=604800" }],
+    },
+  ],
   // Former addresses; the query of the request is kept.
   redirects: async () =>
     [
@@ -37,4 +63,9 @@ const nextConfig: NextConfig = {
     })),
 };
 
-export default nextConfig;
+export default function config(phase: string): NextConfig {
+  if (phase === PHASE_PRODUCTION_BUILD || phase === PHASE_DEVELOPMENT_SERVER) {
+    copyBoardFonts();
+  }
+  return nextConfig;
+}

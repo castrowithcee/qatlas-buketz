@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { isAccountOpen } from "@/lib/auth/account-state";
+import { readAuthEnv } from "@/lib/auth/config";
 import {
   classifyPath,
   INVITATION_PREFIX,
@@ -20,10 +21,14 @@ import { isPublicSearchable } from "@/lib/shares/public-access";
 import { isSymbolImagePath } from "@/lib/symbols/rules";
 
 /** What a page of the app may load besides its scripts. */
-const APP_POLICY = [
+const appPolicy = () => [
   // Named, because not every browser lets 'strict-dynamic' start a service worker.
   "worker-src 'self' blob:",
   "img-src 'self' data: blob:",
+  // The editor of boards would ask a server of somebody else for a font it does not get here, and for pictures in what
+  // is pasted. Not every browser counts a WebSocket as 'self'.
+  "font-src 'self' data:",
+  `connect-src 'self' data: blob: ${readAuthEnv().publicUrl.origin.replace(/^http/, "ws")}`,
   "object-src 'none'",
   "base-uri 'self'",
 ];
@@ -49,7 +54,7 @@ const PUBLIC_POLICY = [
  */
 function renderPage(
   request: NextRequest,
-  rules = APP_POLICY,
+  rules = appPolicy(),
   headers = new Headers(request.headers),
 ): NextResponse {
   const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
@@ -183,6 +188,6 @@ export const config = {
   // Uploads, and what may be as large, go past the proxy: for whatever passes it, Next.js holds the body in memory and hands on
   // only the first 10 MB. They authenticate through apiRoute like everything under /api/v1.
   matcher: [
-    "/((?!_next/static/|api/v1/projects/[^/]+/files$|api/v1/teamspaces/[^/]+/files$|api/v1/personal-areas/[^/]+/files$|api/v1/bases/[^/]+/files$|api/v1/bases/[^/]+/tables/[^/]+/entries/[^/]+/files$|api/v1/files/[^/]+/versions$|api/v1/tasks/[^/]+/projects/[^/]+/attachments$|api/v1/page-imports/[^/]+/archive$|api/v1/page-imports/[^/]+/files$|api/v1/base-imports/[^/]+/content$|api/v1/(?:workspaces|projects|teamspaces|bases|pages|boards)/[^/]+/symbol/image$|api/v1/boards/[^/]+/content$).*)",
+    "/((?!_next/static/|excalidraw/fonts/[^/]+/[^/]+\\.woff2$|api/v1/projects/[^/]+/files$|api/v1/teamspaces/[^/]+/files$|api/v1/personal-areas/[^/]+/files$|api/v1/bases/[^/]+/files$|api/v1/bases/[^/]+/tables/[^/]+/entries/[^/]+/files$|api/v1/files/[^/]+/versions$|api/v1/tasks/[^/]+/projects/[^/]+/attachments$|api/v1/page-imports/[^/]+/archive$|api/v1/page-imports/[^/]+/files$|api/v1/base-imports/[^/]+/content$|api/v1/(?:workspaces|projects|teamspaces|bases|pages|boards)/[^/]+/symbol/image$|api/v1/boards/[^/]+/content$).*)",
   ],
 };
