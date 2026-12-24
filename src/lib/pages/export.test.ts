@@ -64,7 +64,11 @@ describe("the content of a page", () => {
       { kind: "base", id: "no-uuid" },
     ];
     openPage.mockResolvedValue(opened("all", targets));
-    selectTitles.mockResolvedValue([{ ...page, title: "S" }]);
+    selectTitles.mockResolvedValue([
+      { ...page, title: "S" },
+      // Deleted for good.
+      { ...targets[1], title: null },
+    ]);
     query.mockResolvedValue({ rows: [{ id: SEEN }] });
     hideTargets.mockResolvedValue(bytes("some"));
     expect(await read()).toEqual({ content: "some", contentUnreadable: false });

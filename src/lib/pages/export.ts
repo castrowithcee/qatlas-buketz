@@ -190,7 +190,10 @@ async function selectVisible(
   placeId: string,
   targets: Target[],
 ): Promise<Target[]> {
-  const visible: Target[] = await selectTitles(client, placeId, targets);
+  // Without a title it was deleted for good.
+  const visible: Target[] = (
+    await selectTitles(client, placeId, targets)
+  ).filter(({ title }) => title !== null);
   // The titles leave out bases, which no output of a page shows.
   const bases = targets.filter(
     ({ kind, id }) => kind === "base" && UUID.test(id),
