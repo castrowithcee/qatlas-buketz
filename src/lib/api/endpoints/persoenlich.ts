@@ -78,7 +78,7 @@ export const persoenlichEndpoints: Endpoint[] = [
     path: "/api/v1/workspaces/{workspaceId}/personal-areas",
     summary: "The personal areas of a workspace that the account sees",
     description:
-      "A personal area holds the pages and files of one member of a workspace. Nobody else sees it without an invitation, owners of the workspace neither. The own one first, once it was opened, then those the account is invited to.",
+      "A personal area holds the pages, files and boards of one member of a workspace. Nobody else sees it without an invitation, owners of the workspace neither. The own one first, once it was opened, then those the account is invited to.",
     params: workspaceParamsSchema,
     responses: {
       200: z.object({

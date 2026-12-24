@@ -93,6 +93,8 @@ const hidden = {
   child: mark("geheimkind"),
   task: mark("geheimaufgabe"),
   comment: mark("geheimkommentar"),
+  board: mark("geheimboard"),
+  drawing: mark("geheimzeichnung"),
   folder: mark("geheimordner"),
   view: mark("geheimansicht"),
   file: mark("geheimdatei"),
@@ -253,6 +255,8 @@ const PARAMETERS: Record<string, (path: string) => string[]> = {
         : common.workspaceView,
   ],
   previewId: () => [common.preview],
+  boardId: () => [around.board!],
+  elementId: () => [around.element!],
   asset: () => ["image", "icon"],
   number: () => ["1", "2"],
   pageId: () => [
@@ -289,6 +293,15 @@ const QUERIES: Record<string, () => string[]> = {
     `projectId=${own.project}`,
   ],
   "/api/v1/pages/{pageId}/restore/preview": () => [
+    `teamspaceId=${team.teamspace}`,
+    `projectId=${own.project}`,
+  ],
+  "/api/v1/boards/{boardId}/versions/compare": () => ["from=1&to=2"],
+  "/api/v1/boards/{boardId}/place/preview": () => [
+    `teamspaceId=${team.teamspace}`,
+    `projectId=${own.project}`,
+  ],
+  "/api/v1/boards/{boardId}/restore/preview": () => [
     `teamspaceId=${team.teamspace}`,
     `projectId=${own.project}`,
   ],
@@ -429,6 +442,18 @@ INSERT INTO app.api_token (id, user_id, name, token_hash, prefix, workspace_ids,
     await upload(`projects/${team.project}`, `${hidden.elsewhere}.txt`, "c")
   ).id;
   await filesScanned(ws.own);
+
+  const board = await ok(
+    call("member", "POST", `/${T}/boards`, { name: hidden.board }),
+    201,
+  );
+  around.board = board.id;
+  const drawn = await ok<{ added: string[] }>(
+    call("member", "POST", `/boards/${board.id}/elements`, {
+      add: [{ type: "rectangle", text: hidden.drawing }],
+    }),
+  );
+  around.element = drawn.added[0]!;
 
   around.parent = (await create(hidden.parent)).id;
   page.alone = (await create(mark("allein"))).id;

@@ -12,6 +12,7 @@ import { uebernahmeHandlers } from "./uebernahme";
 import { basesHandlers } from "./bases";
 import { betriebHandlers } from "./betrieb";
 import { dateienHandlers } from "./dateien";
+import { boardsHandlers } from "./boards";
 import { automatisierungHandlers } from "./automatisierung";
 import { zusammenarbeitHandlers } from "./zusammenarbeit";
 
@@ -29,6 +30,7 @@ export const handlers = collectHandlers([
   uebernahmeHandlers,
   betriebHandlers,
   dateienHandlers,
+  boardsHandlers,
   automatisierungHandlers,
   zusammenarbeitHandlers,
   basesHandlers,
