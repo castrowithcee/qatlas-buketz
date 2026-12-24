@@ -50,11 +50,12 @@ export const ownWorkspaces = cache(async () => {
           canManageCatalogs,
           // Only what the browser needs; the frame hands this to a client component.
           projects: data.projects.map(
-            ({ id, name, archived, version, canManage }) => ({
+            ({ id, name, archived, version, canEdit, canManage }) => ({
               id,
               name,
               archived,
               version,
+              canEdit,
               canManage,
             }),
           ),

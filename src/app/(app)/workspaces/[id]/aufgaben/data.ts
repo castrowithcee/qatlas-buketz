@@ -9,6 +9,7 @@ import {
   countWorkspaceTaskGroups,
   getMyTaskSetup,
   getProjectPeople,
+  listMoveProjects,
   listWorkspaceTasksPage,
   type MyTaskProject,
   type TaskField,
@@ -62,6 +63,7 @@ export const loadMyTasks = cache(async (actor: Actor, workspaceId: string) => {
         { canEdit, members: [], fieldIds },
       ]),
     ),
+    moveProjects: await listMoveProjects(actor, workspaceId),
   };
   return { source, place, projects: setup.projects };
 });

@@ -418,7 +418,8 @@ describe("readers and commenters", () => {
         const html = await page(path, who);
         expect(html).toContain(`lesen-${mark}`);
         for (const control of [
-          "data-drag",
+          "data-drag-item",
+          "data-drag-list",
           "Verschieben",
           "Aufgabe hinzufügen",
           "Status von",

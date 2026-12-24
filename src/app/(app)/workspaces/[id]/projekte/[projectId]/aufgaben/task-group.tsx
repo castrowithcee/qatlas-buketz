@@ -17,6 +17,7 @@ export function TaskGroup({
   source,
   quickAdd,
   heading,
+  project,
   section,
   menu,
   movesOf,
@@ -27,6 +28,8 @@ export function TaskGroup({
   source: ViewSource;
   quickAdd: QuickAddOptions | null;
   heading: boolean;
+  /** The project the group stands for. */
+  project?: string;
   /** The section the group stands for, null for none; undefined when it is no section. */
   section?: string | null;
   /** What can be done with the section itself. */
@@ -51,6 +54,7 @@ export function TaskGroup({
               place={place}
               task={task}
               source={source}
+              project={project}
               moves={movesOf?.(task.id)}
             />
           ))}

@@ -21,3 +21,11 @@ export async function rebuildSearchStep(): Promise<string | null> {
     throw error;
   }
 }
+
+/** Removes some of the words that no object holds any more. Returns whether to go on at once. */
+export async function removeUnusedWords(): Promise<boolean> {
+  const { rows } = await query<{ more: boolean }>(
+    "SELECT app.remove_unused_words() AS more",
+  );
+  return rows[0]!.more;
+}

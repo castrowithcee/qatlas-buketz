@@ -16,6 +16,8 @@ export type NavPlace = {
   /** What a change of name or archiving is based on. */
   version: number;
   canManage: boolean;
+  /** Whether it takes content from the account. False for an archived one. */
+  canEdit: boolean;
 };
 
 export type NavWorkspace = {
@@ -30,7 +32,7 @@ export type NavWorkspace = {
   canCreateTeamspace: boolean;
   projects: (NavPlace & { archived: boolean })[];
   /** Those in use, as far as the account may see them. */
-  teamspaces: (NavPlace & { canEdit: boolean })[];
+  teamspaces: NavPlace[];
 };
 
 export type NavCounts = {

@@ -217,7 +217,7 @@ it("leaves the focus on the message after the last hit", async () => {
 });
 
 it.each([
-  [[], "Niemand bekommt dadurch neu Zugriff."],
+  [[], "Niemand kommt neu dazu."],
   [
     [{ id: "a", name: "Anna", roleName: "Lesen", external: false }],
     "Anna (Lesen)",

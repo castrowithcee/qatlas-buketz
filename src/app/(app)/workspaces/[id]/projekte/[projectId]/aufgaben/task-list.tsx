@@ -4,6 +4,8 @@ import type { ListGroup } from "./list-data";
 import { movable, moveChoices, sectionPlaces } from "./move-target";
 import { statusProjects, type TaskPlace } from "./place";
 import { NewSection, SectionMenu } from "./section-controls";
+import { TaskDragArea } from "./project-move";
+import { ProjectMoves } from "./project-moves";
 import { StatusChangeProvider } from "./status-change";
 import { TaskGroup } from "./task-group";
 import type { QuickAddOptions } from "./values";
@@ -50,6 +52,7 @@ export function TaskList({
         source={source}
         quickAdd={quickAdd}
         heading={options.group !== "keine"}
+        project={options.group === "projekt" ? String(group.value) : undefined}
         section={bySection ? (group.value as string | null) : undefined}
         menu={quickAdd && place && <SectionMenu {...place} />}
         movesOf={
@@ -67,16 +70,22 @@ export function TaskList({
       {groups.every(({ count }) => count === 0) && (
         <NoTasks options={options} narrowed={at.projectId === null} />
       )}
-      <StatusChangeProvider projectId={statusProjects(at, groups)}>
-        {bySection && quickAdd ? (
-          <ArrangeProvider projectId={at.projectId!} versions={versions}>
-            {list}
-            <NewSection />
-          </ArrangeProvider>
-        ) : (
-          list
-        )}
-      </StatusChangeProvider>
+      <ProjectMoves
+        place={at}
+        groups={groups}
+        byProject={options.group === "projekt"}
+      >
+        <StatusChangeProvider projectId={statusProjects(at, groups)}>
+          {bySection && quickAdd ? (
+            <ArrangeProvider projectId={at.projectId!} versions={versions}>
+              {list}
+              <NewSection />
+            </ArrangeProvider>
+          ) : (
+            <TaskDragArea className="flex flex-col gap-2">{list}</TaskDragArea>
+          )}
+        </StatusChangeProvider>
+      </ProjectMoves>
     </section>
   );
 }

@@ -244,9 +244,7 @@ test.describe("on a phone", () => {
       name: "„Verlegt“ wiederherstellen",
     });
     await expect(sheet.getByText(`Kommt nach „${second}“.`)).toBeVisible();
-    await expect(
-      sheet.getByText("Niemand bekommt dadurch neu Zugriff."),
-    ).toBeVisible();
+    await expect(sheet.getByText("Niemand kommt neu dazu.")).toBeVisible();
     await expectToFit(page);
     await sheet.getByRole("button", { name: "Jetzt wiederherstellen" }).tap();
     await expect(

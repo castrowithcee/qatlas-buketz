@@ -15,13 +15,26 @@ const unanswered = (): CompleteAnswer => ({
   message: NO_ANSWER,
 });
 
-/** Asks for the required fields that keep a task from its status, and sets both at once. */
+/**
+ * Asks for the required fields that keep a task from its status, and sets both at once. Something
+ * else that they keep it from brings its own words and action.
+ */
 export function FillSheet({
   fill: first,
+  reason = (title) =>
+    `„${title}“ lässt sich erst erledigen, wenn diese Felder ausgefüllt sind.`,
+  submit = "Speichern und erledigen",
+  complete = completeAction,
   onClose,
   onDone,
 }: {
   fill: Fill;
+  reason?: (title: string) => string;
+  submit?: string;
+  complete?: (
+    previous: CompleteAnswer | null,
+    form: FormData,
+  ) => Promise<CompleteAnswer>;
   onClose: () => void;
   onDone: (notice?: string) => void;
 }) {
@@ -30,7 +43,7 @@ export function FillSheet({
   const [values, setValues] = useState<Values>({});
   const inputs = useRef<HTMLFormElement>(null);
   const send = useSend<CompleteAnswer>(async (previous, form) => {
-    const answer = await completeAction(previous, form);
+    const answer = await complete(previous, form);
     if (answer.status === "saved") onDone(answer.notice);
     else if (answer.fill) setFill(answer.fill);
     return answer;
@@ -49,15 +62,12 @@ export function FillSheet({
         <>
           <Button onClick={onClose}>Abbrechen</Button>
           <Button type="submit" look="primary" form={id} disabled={send.busy}>
-            Speichern und erledigen
+            {submit}
           </Button>
         </>
       }
     >
-      <p className="text-sm break-words">
-        „{fill.title}“ lässt sich erst erledigen, wenn diese Felder ausgefüllt
-        sind.
-      </p>
+      <p className="text-sm break-words">{reason(fill.title)}</p>
       <form {...send.form} id={id} ref={inputs} className="flex flex-col gap-3">
         <Hidden
           fields={{

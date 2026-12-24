@@ -26,6 +26,7 @@ import { settingsFrame } from "./settings-nav";
 import { SettingsSidebar, SettingsTabs } from "./settings-sidebar";
 import { Sidebar } from "./sidebar";
 import { SidebarGrip } from "./sidebar-grip";
+import { UndoHost } from "./undo";
 import { useUnreadCount } from "./unread";
 import { useLazyComponent } from "./use-lazy-component";
 
@@ -267,6 +268,7 @@ export function AppFrame({
           onClose={quickSearch.close}
         />
       )}
+      <UndoHost />
     </div>
   );
 }
