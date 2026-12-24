@@ -145,6 +145,8 @@ describe("the menu of a page", () => {
       "Umbenennen",
       "Unterseite anlegen",
       "Typ ändern",
+      "Beobachten",
+      "Stummschalten",
       "Nach oben",
       "Nach unten",
       "Einrücken",
@@ -176,7 +178,12 @@ describe("the menu of a page", () => {
       openMenu("a")
         .getAllByRole("menuitem")
         .map(({ textContent }) => textContent),
-    ).toEqual(["Teilen", "Als Archiv exportieren"]);
+    ).toEqual([
+      "Beobachten",
+      "Stummschalten",
+      "Teilen",
+      "Als Archiv exportieren",
+    ]);
     await choose("a", "Teilen");
     expect(
       screen.getByRole("dialog", { name: "„Seite a“ teilen" }).textContent,

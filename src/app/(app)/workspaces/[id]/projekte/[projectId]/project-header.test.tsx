@@ -62,6 +62,8 @@ describe("the header of a project", () => {
       "Exportieren",
       "Seiten importieren",
       "Link kopieren",
+      "Beobachten",
+      "Stummschalten",
       "Archivieren",
     ]);
     expect(screen.getByRole("link", { name: "Aufgabe" })).toBeTruthy();
@@ -70,7 +72,13 @@ describe("the header of a project", () => {
 
   it("offers a reader no change and marks an archived project", () => {
     header(false, true, false);
-    expect(items()).toEqual(["Personen", "Exportieren", "Link kopieren"]);
+    expect(items()).toEqual([
+      "Personen",
+      "Exportieren",
+      "Link kopieren",
+      "Beobachten",
+      "Stummschalten",
+    ]);
     expect(screen.queryByRole("link", { name: "Aufgabe" })).toBeNull();
     expect(screen.getByText("Archiviert")).toBeTruthy();
   });

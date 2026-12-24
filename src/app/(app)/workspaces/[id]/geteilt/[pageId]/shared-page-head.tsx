@@ -6,6 +6,7 @@ import { COPY, copyLink } from "@/app/_ui/copy-link";
 import { Notice } from "@/app/_ui/form";
 import { Icon } from "@/app/_ui/icons";
 import { Menu } from "@/app/_ui/menu";
+import { OutlineButtonRoom } from "@/app/_ui/page-outline-button";
 import { PagePath } from "@/app/_ui/page-path";
 import { RenameSheet } from "@/app/_ui/page-sheets";
 import { noteShownPage } from "@/app/_ui/page-tree-store";
@@ -39,7 +40,7 @@ export function SharedPageHead({
   ];
   const above = steps.at(-1)!;
   return (
-    <div className="border-rule @container border-b">
+    <div className="border-rule @container col-span-full row-start-1 border-b">
       <header className="flex min-h-12 items-center gap-1.5 px-1 py-1 md:px-4 @max-[16rem]:flex-wrap">
         <Link
           href={above.href}
@@ -68,6 +69,7 @@ export function SharedPageHead({
             setNotice(await copyLink(sharedPagePath(workspaceId, page.id)));
           }}
         />
+        <OutlineButtonRoom />
       </header>
       {notice && (
         <div className="px-4 pb-2 wrap-anywhere">

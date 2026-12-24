@@ -1,12 +1,17 @@
 import type { Metadata } from "next";
+import { cookies } from "next/headers";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { z } from "zod";
 import { buttonClass } from "@/app/_ui/button";
+import { OUTLINE_PINNED_COOKIE } from "@/app/_ui/device-prefs";
 import { EditablePage } from "@/app/_ui/editable-page";
 import { Icon } from "@/app/_ui/icons";
 import { LastChange } from "@/app/_ui/last-change";
 import { PageBodyView } from "@/app/_ui/page-content";
+import { OutlineButton } from "@/app/_ui/page-outline-button";
+import { OutlineMargin } from "@/app/_ui/page-outline-margin";
+import { OutlineProvider } from "@/app/_ui/page-outline-source";
 import { PAGE_BODY } from "@/app/_ui/place-pages";
 import { flatList } from "@/app/_ui/property";
 import { RefreshOnReturn } from "@/app/_ui/refresh-on-return";
@@ -27,6 +32,7 @@ export const metadata: Metadata = { title: "Geteilte Seite – Buketz" };
 
 const SUBPAGES_PER_PART = 100;
 const AFTER = "unterseiten-nach";
+const NO_HEADINGS: never[] = [];
 
 /** The address for those who see the place of the page themselves, such as whoever shares it. */
 async function ownAddress(actor: Actor, workspaceId: string, pageId: string) {
@@ -65,7 +71,7 @@ export default async function SharedPagePage({
   }
   if (page.workspaceId !== workspaceId) notFound();
   const after = z.guid().safeParse((await searchParams)[AFTER]).data ?? null;
-  const [body, below] = await Promise.all([
+  const [body, below, jar] = await Promise.all([
     getSharedPageBody(actor, page.id),
     page.hasSubpages
       ? listSharedSubpages(actor, page.id, {
@@ -73,71 +79,86 @@ export default async function SharedPagePage({
           after,
         })
       : null,
+    cookies(),
   ]);
   if (!body) notFound();
   const path = sharedPagePath(workspaceId, page.id);
   return (
-    <main className="flex w-full min-w-0 flex-col">
+    <main className="grid w-full min-w-0 grid-cols-[auto_minmax(0,1fr)] grid-rows-[auto_1fr] md:min-h-[calc(100dvh-8.5rem)]">
       <RefreshOnReturn />
-      <SharedPageHead
+      <OutlineProvider
         key={page.id}
-        workspaceId={workspaceId}
-        page={{
-          id: page.id,
-          title: page.title,
-          version: page.version,
-          canEdit: page.canEdit,
-          path: page.path,
-        }}
-      />
-      <article className={PAGE_BODY}>
-        <LastChange on={page.updatedOn} at={null} by={null} />
-        <EditablePage
-          key={page.id}
-          canEdit={page.canEdit}
-          accountId={actor.accountId}
+        headings={body.status === "ok" ? body.headings : NO_HEADINGS}
+      >
+        <SharedPageHead
           workspaceId={workspaceId}
-          place={null}
-          pageId={page.id}
-        >
-          <PageBodyView body={body} />
-        </EditablePage>
-        {below && (below.items.length > 0 || after) && (
-          <section className="mt-4 flex flex-col gap-2">
-            <h2 className="text-sm font-[650]">Unterseiten</h2>
-            <ul aria-label="Unterseiten" className={flatList}>
-              {below.items.map(({ id, title }) => (
-                <li key={id}>
-                  <Link
-                    href={sharedPagePath(workspaceId, id)}
-                    className="hover:bg-hover flex min-h-11 items-center gap-2.5 px-2 py-1 text-sm"
-                  >
-                    <Icon name="page" className="text-muted size-4" />
-                    <span className="min-w-0 wrap-anywhere">{title}</span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-            {(after || below.next) && (
-              <p className="flex flex-wrap gap-2">
-                {after && (
-                  <Link href={path} className={buttonClass()}>
-                    Zum Anfang
-                  </Link>
+          page={{
+            id: page.id,
+            title: page.title,
+            version: page.version,
+            canEdit: page.canEdit,
+            path: page.path,
+          }}
+        />
+        <div className="pointer-events-none z-20 col-span-full row-start-1 row-end-3 flex items-start justify-end pt-0.5 pr-1">
+          <div className="bg-bg rounded-control pointer-events-auto sticky top-[env(safe-area-inset-top)]">
+            <OutlineButton />
+          </div>
+        </div>
+        <div className="col-start-2 row-start-2 flex min-w-0">
+          <article className={PAGE_BODY}>
+            <LastChange on={page.updatedOn} at={null} by={null} />
+            <EditablePage
+              key={page.id}
+              canEdit={page.canEdit}
+              accountId={actor.accountId}
+              workspaceId={workspaceId}
+              place={null}
+              pageId={page.id}
+            >
+              <PageBodyView body={body} hasOutline />
+            </EditablePage>
+            {below && (below.items.length > 0 || after) && (
+              <section className="mt-4 flex flex-col gap-2">
+                <h2 className="text-sm font-[650]">Unterseiten</h2>
+                <ul aria-label="Unterseiten" className={flatList}>
+                  {below.items.map(({ id, title }) => (
+                    <li key={id}>
+                      <Link
+                        href={sharedPagePath(workspaceId, id)}
+                        className="hover:bg-hover flex min-h-11 items-center gap-2.5 px-2 py-1 text-sm"
+                      >
+                        <Icon name="page" className="text-muted size-4" />
+                        <span className="min-w-0 wrap-anywhere">{title}</span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+                {(after || below.next) && (
+                  <p className="flex flex-wrap gap-2">
+                    {after && (
+                      <Link href={path} className={buttonClass()}>
+                        Zum Anfang
+                      </Link>
+                    )}
+                    {below.next && (
+                      <Link
+                        href={`${path}?${AFTER}=${below.next}`}
+                        className={buttonClass()}
+                      >
+                        Weitere Unterseiten
+                      </Link>
+                    )}
+                  </p>
                 )}
-                {below.next && (
-                  <Link
-                    href={`${path}?${AFTER}=${below.next}`}
-                    className={buttonClass()}
-                  >
-                    Weitere Unterseiten
-                  </Link>
-                )}
-              </p>
+              </section>
             )}
-          </section>
-        )}
-      </article>
+          </article>
+          <OutlineMargin
+            isPinned={jar.get(OUTLINE_PINNED_COOKIE)?.value === "1"}
+          />
+        </div>
+      </OutlineProvider>
     </main>
   );
 }

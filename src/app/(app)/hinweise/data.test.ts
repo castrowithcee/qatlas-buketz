@@ -25,16 +25,46 @@ const deadlines = (titles: string[]): Notification => ({
   readAt: null,
 });
 
+describe("the day of a notification", () => {
+  const at = (createdAt: string | null) => ({
+    ...deadlines(["Dach"]),
+    createdOn: "2090-05-09",
+    createdAt,
+  });
+
+  it("follows the zone of the account when the time is known", () => {
+    expect(
+      toItem(at("2090-05-09T23:30:00.000Z"), "Europe/Berlin"),
+    ).toMatchObject({ day: "2090-05-10", clock: "01:30" });
+  });
+
+  it("is the day in UTC, without a time, otherwise", () => {
+    expect(toItem(at(null), "Pacific/Auckland")).toMatchObject({
+      day: "2090-05-09",
+      clock: null,
+      dateTime: "2090-05-09",
+    });
+  });
+});
+
 describe("a notification about deadlines", () => {
   it("opens the single task", () => {
-    expect(toItem(deadlines(["Dach"]))).toMatchObject({
+    expect(toItem(deadlines(["Dach"]), "Europe/Berlin")).toMatchObject({
       text: "Morgen fällig: „Dach“",
       href: "/workspaces/w/projekte/p/aufgaben/t",
     });
   });
 
+  it("unfolds the tasks and has nothing to watch", () => {
+    const item = toItem(deadlines(["A", "B"]), "Europe/Berlin");
+    expect(item.parts).toEqual(["Morgen fällig: „A“", "Morgen fällig: „B“"]);
+    expect(item.watch).toBeNull();
+  });
+
   it("names some of several and opens the own tasks", () => {
-    expect(toItem(deadlines(["A", "B", "C", "D"]))).toMatchObject({
+    expect(
+      toItem(deadlines(["A", "B", "C", "D"]), "Europe/Berlin"),
+    ).toMatchObject({
       text: "Morgen fällig: „A“, „B“, „C“ und 1 weitere (4 Aufgaben)",
       href: "/workspaces/w/aufgaben",
     });
