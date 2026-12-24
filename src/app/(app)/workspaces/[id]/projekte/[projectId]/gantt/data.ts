@@ -7,7 +7,13 @@ import {
   type ScheduleLink,
 } from "@/lib/tasks/schedule";
 import type { ListGroup, ListTask } from "../aufgaben/list-data";
-import { entryOf } from "../aufgaben/place";
+import {
+  entryOf,
+  projectIdOf,
+  projectOf,
+  type TaskPlace,
+} from "../aufgaben/place";
+import type { ScheduleTask } from "../aufgaben/schedule-context";
 import { fit, rangeOf, type Fitted, type Range } from "./scale";
 
 /** What a Gantt chart reads of a task beside LIST_FIELDS. */
@@ -129,4 +135,34 @@ export function chartOf(
     }
   }
   return { range, today, rows, lines, conflicts: conflicts.size };
+}
+
+/** The tasks of the chart as moving and connecting them needs them, by id. Names no other task. */
+export function scheduleTasks(
+  place: TaskPlace,
+  rows: GanttChart["rows"],
+): Record<string, ScheduleTask> {
+  const shown = new Map(Object.values(rows).map(({ task }) => [task.id, task]));
+  return Object.fromEntries(
+    [...shown.values()].map((task) => {
+      const { id, title, version, planned, deadline, milestone } = task;
+      return [
+        id,
+        {
+          id,
+          title,
+          version,
+          planned,
+          deadline,
+          milestone,
+          projectId: projectIdOf(place, task),
+          canEdit: projectOf(place, task).canEdit,
+          waitsFor: task.blockedBy.flatMap((one) =>
+            shown.has(one.id) ? one.id : [],
+          ),
+          isAwaited: task.blocks.length + task.hiddenDependencies.blocks > 0,
+        },
+      ];
+    }),
+  );
 }

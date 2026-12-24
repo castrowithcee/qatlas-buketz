@@ -14,6 +14,7 @@ import {
   type TaskPlace,
 } from "../aufgaben/place";
 import { ProjectMoves } from "../aufgaben/project-moves";
+import { ScheduleProvider } from "../aufgaben/schedule";
 import { StatusChangeProvider } from "../aufgaben/status-change";
 import { TaskMenus } from "../aufgaben/task-menus";
 import type { QuickAddOptions } from "../aufgaben/values";
@@ -23,7 +24,7 @@ import {
   type ViewSource,
 } from "../aufgaben/view-options";
 import { Chart, type ChartBar } from "./chart";
-import { chartOf, type GanttGroup } from "./data";
+import { chartOf, scheduleTasks, type GanttGroup } from "./data";
 import { NAMES, Row } from "./row";
 import type { Scale } from "./scale";
 
@@ -116,6 +117,7 @@ export function Gantt({
                     row={chart.rows[entry]!}
                     source={source}
                     project={project}
+                    range={chart.range}
                     todayAt={chart.today - chart.range.start}
                   />
                 );
@@ -158,30 +160,40 @@ export function Gantt({
       )}
       <ProjectMoves place={place} groups={filled} byProject={byProject}>
         <StatusChangeProvider projectId={statusProjects(place, filled)}>
-          <TaskMenus place={place} source={source}>
-            {quickAdd ? (
-              <NewTaskProvider
-                workspaceId={place.workspaceId}
-                projectId={place.projectId!}
-                options={quickAdd}
-                targets={targets}
-                fallback={fallback}
-                shown={filled.flatMap(({ tasks }) => tasks.map(({ id }) => id))}
-              >
-                <ul className="empty:hidden">
-                  <NewTaskRows group={null} />
-                </ul>
-                {targets.length === 0 && (
-                  <NewTaskLink
-                    target={{ key: "", name: "", presets: fallback }}
-                  />
-                )}
-                {content}
-              </NewTaskProvider>
-            ) : (
-              content
-            )}
-          </TaskMenus>
+          <ScheduleProvider
+            workspaceId={place.workspaceId}
+            tasks={scheduleTasks(place, chart.rows)}
+            rule={options.rule ?? "none"}
+            skipWeekends={options.skipWeekends ?? false}
+            timeZone={timeZone}
+          >
+            <TaskMenus place={place} source={source}>
+              {quickAdd ? (
+                <NewTaskProvider
+                  workspaceId={place.workspaceId}
+                  projectId={place.projectId!}
+                  options={quickAdd}
+                  targets={targets}
+                  fallback={fallback}
+                  shown={filled.flatMap(({ tasks }) =>
+                    tasks.map(({ id }) => id),
+                  )}
+                >
+                  <ul className="empty:hidden">
+                    <NewTaskRows group={null} />
+                  </ul>
+                  {targets.length === 0 && (
+                    <NewTaskLink
+                      target={{ key: "", name: "", presets: fallback }}
+                    />
+                  )}
+                  {content}
+                </NewTaskProvider>
+              ) : (
+                content
+              )}
+            </TaskMenus>
+          </ScheduleProvider>
         </StatusChangeProvider>
       </ProjectMoves>
     </section>

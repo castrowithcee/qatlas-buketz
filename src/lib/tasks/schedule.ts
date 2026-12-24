@@ -65,7 +65,7 @@ export type Reschedule =
 // A week inside of what a TaskDate can hold: neither a time zone nor a skipped weekend leaves it.
 const FIRST_DAY = dayNumber("0001-01-08");
 const LAST_DAY = dayNumber("9999-12-24");
-const inCalendar = (day: number) => day >= FIRST_DAY && day <= LAST_DAY;
+export const inCalendar = (day: number) => day >= FIRST_DAY && day <= LAST_DAY;
 
 const numberOf = (value: TaskDate, timeZone: string) =>
   dayNumber(dayOf(value, timeZone));

@@ -20,6 +20,12 @@ export const SCALE: Record<Scale, { width: number; step: number }> = {
   months: { width: 6, step: 14 },
 };
 
+/** How wide two fingers make a day, in the same pixels. */
+export const DAY_WIDTHS = { min: 4, max: 44 };
+/** The scale whose labels have room beside each other with days of that width. */
+export const scaleFor = (width: number): Scale =>
+  width >= 24 ? "days" : width >= SCALE.weeks.width ? "weeks" : "months";
+
 /** The days a chart shows, from a Monday on. */
 export type Range = { start: number; length: number };
 

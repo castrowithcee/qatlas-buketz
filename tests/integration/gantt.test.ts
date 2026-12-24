@@ -1,7 +1,12 @@
 import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type {
+  LinkAnswer,
+  ScheduleAnswer,
+} from "@/app/(app)/workspaces/[id]/projekte/[projectId]/aufgaben/schedule-actions";
 import { SCHEDULE_MAX_TASKS } from "@/lib/tasks/schedule";
 import { createApiTokenValue } from "@/lib/tokens/token";
+import { callByName } from "./forms";
 import {
   baseUrl,
   compose,
@@ -666,6 +671,236 @@ describe("taking it back", () => {
       setRole("project_editor");
     }
     expect(stored(...tasks)).toEqual(before);
+  });
+});
+
+describe("moving and connecting in the app", () => {
+  /** Calls an action of the chart as its page does. */
+  async function call<Answer>(
+    action: string,
+    task: { id: string },
+    fields: Record<string, string>,
+    who: Name = "editor",
+    project: Project = "a",
+  ): Promise<Answer> {
+    const text = await callByName(
+      action,
+      `/workspaces/${ws.own}/projekte/${projects[project]}?darstellung=gantt`,
+      cookies[who],
+      Object.entries({
+        workspaceId: ws.own,
+        projectId: projects[project],
+        taskId: task.id,
+        ...fields,
+      }),
+    );
+    const answer = text
+      .split("\n")
+      .map(
+        (row) =>
+          /^[0-9a-f]+:(\{"status":"(?:moved|refused|changed)".*\})$/.exec(
+            row,
+          )?.[1],
+      )
+      .find((row) => row !== undefined);
+    expect(answer, text).toBeDefined();
+    return JSON.parse(answer!) as Answer;
+  }
+  const send = (task: { id: string }, change: object | string, who?: Name) =>
+    call<ScheduleAnswer>(
+      "rescheduleAction",
+      task,
+      { change: typeof change === "string" ? change : JSON.stringify(change) },
+      who,
+    );
+  const undoOf = (answer: ScheduleAnswer) => {
+    expect(answer.status, answer.message).toBe("moved");
+    return (answer as { undo: string }).undo;
+  };
+  const change = { version: 1, ...dates(3, 5), rule: "overlap" };
+  const pair = (name: string) =>
+    Promise.all([
+      create(name, 1, 3),
+      create(`${name} zwei`, 4, 5, "b"),
+      create(`${name} drei`, 6, 7),
+    ]).then((tasks) => chain(...tasks));
+
+  it("follows the rule it is told, says what came of it and takes it back", async () => {
+    const tasks = await pair("Balken");
+    const answer = await send(tasks[0]!, change);
+    expect(answer).toMatchObject({
+      status: "moved",
+      version: 2,
+      message: `„${tasks[0]!.title}“: 3. Jan. 2041 bis 5. Jan. 2041. 2 abhängige Aufgaben mitgezogen.`,
+    });
+    expect(stored(...tasks)).toEqual([
+      state(3, 5, 2),
+      state(6, 7, 2),
+      state(8, 9, 2),
+    ]);
+    const back = await send(tasks[0]!, undoOf(answer));
+    expect(back).toMatchObject({ status: "moved", undo: null });
+    expect(back.message).toContain("wieder 1. Jan. 2041 bis 3. Jan. 2041");
+    expect(stored(...tasks)).toEqual([
+      state(1, 3, 3),
+      state(4, 5, 3),
+      state(6, 7, 3),
+    ]);
+    // Another view, another rule: here nothing follows, and the conflict is said.
+    const alone = await send(tasks[0]!, {
+      ...change,
+      version: 3,
+      rule: "none",
+    });
+    expect(alone.message).toContain("1 Konflikt bleibt.");
+    expect(stored(tasks[1]!)).toEqual([state(4, 5, 3)]);
+    // The 4th of 2041 is a Friday.
+    const free = await create("Wochenende", 1, 4);
+    await send(free, { version: 1, deadline: on(5), skipWeekends: true });
+    expect(stored(free)).toEqual([state(1, 7, 2)]);
+  });
+
+  it("overwrites nothing that somebody else changed", async () => {
+    const tasks = await pair("Zugleich");
+    const answer = await send(tasks[0]!, change);
+    await ok(
+      await request("PATCH", `/api/v1/tasks/${tasks[2]!.id}`, "second", {
+        version: 2,
+        deadline: on(30),
+      }),
+    );
+    const before = stored(...tasks);
+    const back = await send(tasks[0]!, undoOf(answer));
+    expect(back.status).toBe("refused");
+    expect(back.message).toContain("seitdem geändert");
+    const late = await send(tasks[0]!, change);
+    expect(late).toMatchObject({
+      status: "refused",
+      current: { version: 2, ...dates(3, 5) },
+    });
+    expect(late.message).toContain("inzwischen geändert");
+    expect(stored(...tasks)).toEqual(before);
+  });
+
+  it("only counts what stays, and names no hidden task", async () => {
+    const first = await create("Anfang", 1, 3);
+    const secret = await create("Verborgen", 4, 5, "hidden");
+    const fixed = await create("Fest", 4, 5, "c");
+    await wait(secret, first);
+    await wait(fixed, first);
+    const answer = await send(first, { ...change, rule: "gap" });
+    expect(answer.message).toContain(
+      "1 abhängige Aufgabe bleibt stehen, weil du sie nicht bearbeiten darfst.",
+    );
+    expect(answer.message).toContain(
+      "1 abhängige Aufgabe ohne Zugriff bleibt stehen.",
+    );
+    expect(JSON.stringify(answer)).not.toContain(secret.title);
+    expect(JSON.stringify(answer)).not.toContain(secret.id);
+    expect(stored(secret, fixed)).toEqual([state(4, 5, 1), state(4, 5, 1)]);
+  });
+
+  it("refuses everybody who may not edit, and what is no change", async () => {
+    const tasks = await pair("Verboten");
+    const undo = undoOf(await send(tasks[0]!, change));
+    const before = stored(...tasks);
+    const next = { ...change, version: 2, ...dates(8, 9) };
+    for (const [who, reason] of [
+      ["reader", "fehlt die Berechtigung"],
+      ["outsider", "gibt es hier nicht mehr"],
+      ["stranger", "gibt es hier nicht mehr"],
+    ] as const) {
+      for (const sent of [next, undo]) {
+        const answer = await send(tasks[0]!, sent, who);
+        expect(answer.status, who).toBe("refused");
+        expect(answer.message, who).toContain(reason);
+      }
+    }
+    // With the same rights, but it was not the own change.
+    expect((await send(tasks[0]!, undo, "second")).status).toBe("refused");
+    for (const wrong of [
+      "x",
+      "{}",
+      { version: 2 },
+      { version: 2, ...dates(9, 8) },
+      { version: 2, ...dates(1, 2), rule: "always" },
+      dates(1, 2),
+    ]) {
+      const answer = await send(tasks[0]!, wrong);
+      expect(answer.status, JSON.stringify(wrong)).toBe("refused");
+    }
+    expect(stored(...tasks)).toEqual(before);
+    expect((await send(tasks[0]!, next, "second")).status).toBe("moved");
+  });
+
+  it("connects what the account may, over projects, without a circle", async () => {
+    const first = await create("Zuerst", 1, 3);
+    const next = await create("Danach", 4, 5, "b");
+    const secret = await create("Fremd", 4, 5, "hidden");
+    const link = (
+      task: Task,
+      blocker: Task,
+      intent: "add" | "remove" = "add",
+      who?: Name,
+      project?: Project,
+    ) =>
+      call<LinkAnswer>(
+        "linkTasksAction",
+        task,
+        { blockerId: blocker.id, intent },
+        who,
+        project,
+      );
+    const linked = () =>
+      psql(
+        "postgres",
+        `SELECT count(*) FROM app.task_dependency
+          WHERE task_id IN ('${first.id}', '${next.id}', '${secret.id}')`,
+      );
+    for (const [who, reason] of [
+      ["reader", "fehlt die Berechtigung"],
+      ["outsider", "gibt es hier nicht mehr"],
+      ["stranger", "gibt es hier nicht mehr"],
+    ] as const) {
+      const answer = await link(first, next, "add", who);
+      expect(answer.status, who).toBe("refused");
+      expect(answer.message, who).toContain(reason);
+    }
+    const hidden = await link(first, secret);
+    expect(hidden.status).toBe("refused");
+    expect(hidden.message).not.toContain(secret.title);
+    expect(linked()).toBe("0");
+
+    expect(await link(next, first, "add", "editor", "b")).toEqual({
+      status: "changed",
+      message: `„${next.title}“ wartet jetzt auf „${first.title}“.`,
+    });
+    // Who comes second did not do it, and is not offered to take it back.
+    const again = await link(next, first, "add", "second", "b");
+    expect(again.status).toBe("refused");
+    expect(again.message).toContain("wartet schon");
+    const circle = await link(first, next);
+    expect(circle.status).toBe("refused");
+    expect(circle.message).toContain("Kreis");
+    expect(linked()).toBe("1");
+    expect(await link(next, first, "remove", "editor", "b")).toMatchObject({
+      status: "changed",
+    });
+    expect(linked()).toBe("0");
+    const gone = await link(next, first, "remove", "editor", "b");
+    expect(gone.status).toBe("refused");
+  });
+
+  it("offers it on the page only to who may edit", async () => {
+    const task = await create("Griffe", 1, 3);
+    const path = `/workspaces/${ws.own}/projekte/${projects.a}?darstellung=gantt`;
+    const part = 'data-gantt-part="link"';
+    expect(await text(path, "editor")).toContain(part);
+    const read = await text(path, "reader");
+    expect(read).toContain(`data-gantt-bar="${task.id}"`);
+    for (const mark of ["data-gantt-part", "Shift+ArrowLeft"]) {
+      expect(read, mark).not.toContain(mark);
+    }
   });
 });
 

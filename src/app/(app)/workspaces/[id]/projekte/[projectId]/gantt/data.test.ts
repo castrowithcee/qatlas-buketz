@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { TaskDate } from "@/lib/tasks/rules";
-import { chartOf, type GanttTask } from "./data";
+import type { TaskPlace } from "../aufgaben/place";
+import { chartOf, scheduleTasks, type GanttTask } from "./data";
 
 const NOW = new Date("2026-12-22T10:00:00Z");
 const BERLIN = "Europe/Berlin";
@@ -103,4 +104,31 @@ describe("the chart of these tasks", () => {
     ]);
     expect(conflicts).toBe(0);
   });
+});
+
+it("tells moving a task what is shown, and of the rest only that something waits", () => {
+  const inside = { projects: [{ id: "p", name: "Projekt" }] };
+  const { rows } = chart([
+    task("a", null, "2027-01-05", {
+      ...inside,
+      blockedBy: others("b", "away"),
+    }),
+    task("b", null, "2027-01-07", {
+      projects: [{ id: "q", name: "Lesend" }],
+      hiddenDependencies: { blockedBy: 0, blocks: 1 },
+    }),
+  ]);
+  const place = {
+    projectId: null,
+    projects: {
+      p: { canEdit: true, members: [] },
+      q: { canEdit: false, members: [] },
+    },
+  } as unknown as TaskPlace;
+  const found = scheduleTasks(place, rows);
+  expect(found).toMatchObject({
+    a: { projectId: "p", canEdit: true, waitsFor: ["b"], isAwaited: false },
+    b: { projectId: "q", canEdit: false, waitsFor: [], isAwaited: true },
+  });
+  expect(JSON.stringify(found)).not.toContain("away");
 });

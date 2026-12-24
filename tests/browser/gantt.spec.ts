@@ -28,6 +28,27 @@ const widthOf = async (element: Locator) =>
 const reachesBeyond = (page: Page) =>
   page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
 
+/** Lets the second task wait for the first, as somebody else would. */
+const connect = (first: string, next: string, workspaceId: string) =>
+  sql(
+    `INSERT INTO app.task_dependency (task_id, blocker_id, workspace_id) VALUES ('${idOf(next)}', '${idOf(first)}', '${workspaceId}');`,
+  );
+const middleOf = async (element: Locator) => {
+  const box = (await element.boundingBox())!;
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+};
+/** Presses the element with the mouse and moves it by whole days of the scale "Wochen". */
+async function pull(page: Page, element: Locator, days: number) {
+  await element.hover();
+  const { x, y } = await middleOf(element);
+  await page.mouse.down();
+  await page.mouse.move(x + (days * 16) / 2, y, { steps: 3 });
+  await page.mouse.move(x + days * 16, y, { steps: 3 });
+}
+const part = (bar: Locator, name: "start" | "end" | "link") =>
+  bar.locator(`[data-gantt-part="${name}"]`);
+const undo = (page: Page) => page.getByRole("button", { name: "Rückgängig" });
+
 test.describe("on a wide screen", () => {
   test.use({ viewport: { width: 1280, height: 900 } });
 
@@ -40,9 +61,7 @@ test.describe("on a wide screen", () => {
     const ids = [first, next].map((title) => member.addTask(title));
     setDates(ids[0]!, "2031-03-03", "2031-03-07");
     setDates(ids[1]!, "2031-03-06", "2031-03-15");
-    sql(
-      `INSERT INTO app.task_dependency (task_id, blocker_id, workspace_id) VALUES ('${idOf(ids[1]!)}', '${idOf(ids[0]!)}', '${member.workspace.id}');`,
-    );
+    connect(ids[0]!, ids[1]!, member.workspace.id);
     await member.signIn();
     await page.goto(member.project.path + CHART);
     await hydrated(chart(page));
@@ -136,6 +155,162 @@ test.describe("on a wide screen", () => {
     );
   });
 
+  test("moves a bar with those that wait for it, and takes that back", async ({
+    page,
+    member,
+  }) => {
+    const run = member.workspace.name;
+    const [first, next] = [`Erste ${run}`, `Zweite ${run}`];
+    const ids = [first, next].map((title) => member.addTask(title));
+    setDates(ids[0]!, "2031-03-03", "2031-03-07");
+    setDates(ids[1]!, "2031-03-08", "2031-03-10");
+    connect(ids[0]!, ids[1]!, member.workspace.id);
+    await member.signIn();
+    await page.goto(
+      `${member.project.path}${CHART}&abhaengige=ueberschneidung`,
+    );
+    const address = page.url();
+    const [bar, waiting] = [barOf(page, first), barOf(page, next)];
+    await hydrated(bar);
+    const label = page.locator("[data-move-label]");
+
+    // Escape leaves everything as it was.
+    await pull(page, bar, 3);
+    await expect(label).toHaveText("6. März 2031 bis 10. März 2031");
+    await page.keyboard.press("Escape");
+    await expect(label).toHaveCount(0);
+    await page.mouse.up();
+    await expect(undo(page)).toHaveCount(0);
+
+    await pull(page, bar, 3);
+    await expect(label).toHaveText("6. März 2031 bis 10. März 2031");
+    await page.mouse.up();
+    await expect(
+      page.getByText(
+        `„${first}“: 6. März 2031 bis 10. März 2031. 1 abhängige Aufgabe mitgezogen.`,
+      ),
+    ).toBeVisible();
+    await expect(bar).toHaveAccessibleName(/06\.03\.2031 bis 10\.03\.2031/);
+    await expect(waiting).toHaveAccessibleName(/11\.03\.2031 bis 13\.03\.2031/);
+    // It was no click.
+    expect(page.url()).toBe(address);
+    await undo(page).click();
+    await expect(bar).toHaveAccessibleName(/03\.03\.2031 bis 07\.03\.2031/);
+    await expect(waiting).toHaveAccessibleName(/08\.03\.2031 bis 10\.03\.2031/);
+
+    // What somebody else changed since stays.
+    await pull(page, part(bar, "end"), 2);
+    await page.mouse.up();
+    await expect(bar).toHaveAccessibleName(/03\.03\.2031 bis 09\.03\.2031/);
+    setDates(ids[0]!, "2031-03-03", "2031-03-20");
+    await undo(page).click();
+    await expect(page.getByText(/wurde seitdem geändert/)).toBeVisible();
+    await expect(bar).toHaveAccessibleName(/03\.03\.2031 bis 20\.03\.2031/);
+  });
+
+  test("moves a bar with the keys, which keep it", async ({ page, member }) => {
+    const title = `Tasten ${member.workspace.name}`;
+    setDates(member.addTask(title), "2031-03-03", "2031-03-07");
+    await member.signIn();
+    await page.goto(member.project.path + CHART);
+    const bar = barOf(page, title);
+    await hydrated(bar);
+    await bar.focus();
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("Shift+ArrowRight");
+    await expect(bar).toHaveAccessibleName(/05\.03\.2031 bis 10\.03\.2031/);
+    await expect(bar).toBeFocused();
+    // Right after the answer the next one builds on it.
+    await page.keyboard.press("ArrowLeft");
+    await expect(bar).toHaveAccessibleName(/04\.03\.2031 bis 09\.03\.2031/);
+    await expect(bar).toBeFocused();
+    await expect(undo(page)).toBeVisible();
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(/\/aufgaben\//);
+  });
+
+  test("connects two tasks from the dot and releases them in the menu", async ({
+    page,
+    member,
+  }) => {
+    const run = member.workspace.name;
+    const [first, next] = [`Erste ${run}`, `Zweite ${run}`];
+    setDates(member.addTask(first), "2031-03-03", "2031-03-07");
+    setDates(member.addTask(next), "2031-03-10", "2031-03-14");
+    await member.signIn();
+    await page.goto(member.project.path + CHART);
+    const bar = barOf(page, first);
+    await hydrated(bar);
+    /** Drags from the dot of one to the name of the other. */
+    const lead = async (from: string, to: string) => {
+      await barOf(page, from).hover();
+      await part(barOf(page, from), "link").hover();
+      await page.mouse.down();
+      const target = await middleOf(nameOf(page, to));
+      await page.mouse.move(target.x + 40, target.y, { steps: 6 });
+      await page.mouse.move(target.x, target.y, { steps: 2 });
+      await expect(
+        page.getByText(`„${to}“ wartet dann auf „${from}“`),
+      ).toBeVisible();
+      await page.mouse.up();
+    };
+    await lead(first, next);
+    await expect(
+      page.getByText(`„${next}“ wartet jetzt auf „${first}“.`),
+    ).toBeVisible();
+    await expect(page.locator("[data-line]")).toHaveCount(1);
+    await lead(next, first);
+    await expect(page.getByText(/Das ergäbe einen Kreis/)).toBeVisible();
+    await expect(page.locator("[data-line]")).toHaveCount(1);
+
+    await nameOf(page, next).hover();
+    await page.getByRole("button", { name: `Aktionen für ${next}` }).click();
+    await page.getByRole("menuitem", { name: "Wartet auf" }).click();
+    const choice = page.getByRole("menuitemcheckbox", { name: first });
+    await expect(choice).toHaveAttribute("aria-checked", "true");
+    await choice.click();
+    await expect(
+      page.getByText(`„${next}“ wartet nicht mehr auf „${first}“.`),
+    ).toBeVisible();
+    await expect(page.locator("[data-line]")).toHaveCount(0);
+    await undo(page).click();
+    await expect(page.locator("[data-line]")).toHaveCount(1);
+  });
+
+  test("asks in the menu for both dates and names the rule", async ({
+    page,
+    member,
+  }) => {
+    const run = member.workspace.name;
+    const [first, next] = [`Erste ${run}`, `Zweite ${run}`];
+    const ids = [first, next].map((title) => member.addTask(title));
+    setDates(ids[0]!, "2031-03-03", "2031-03-07");
+    setDates(ids[1]!, "2031-03-10", "2031-03-12");
+    connect(ids[0]!, ids[1]!, member.workspace.id);
+    await member.signIn();
+    await page.goto(`${member.project.path}${CHART}&abhaengige=abstand`);
+    const name = nameOf(page, first);
+    await hydrated(name);
+    await name.hover();
+    await page.getByRole("button", { name: `Aktionen für ${first}` }).click();
+    await page.getByRole("menuitem", { name: "Termin ändern" }).click();
+    const sheet = page.getByRole("dialog", { name: `Termin von „${first}“` });
+    await expect(
+      sheet.getByText(/immer mit gleichem Abstand verschieben/),
+    ).toBeVisible();
+    await sheet.getByLabel("Beginn: Datum").fill("2031-03-04");
+    await sheet.getByLabel("Deadline: Datum").fill("2031-03-09");
+    await sheet.getByRole("button", { name: "Speichern" }).click();
+    await expect(sheet).toHaveCount(0);
+    await expect(barOf(page, first)).toHaveAccessibleName(
+      /04\.03\.2031 bis 09\.03\.2031/,
+    );
+    await expect(barOf(page, next)).toHaveAccessibleName(
+      /12\.03\.2031 bis 14\.03\.2031/,
+    );
+  });
+
   test("moves a task by its name to a project of the sidebar", async ({
     page,
     member,
@@ -148,12 +323,8 @@ test.describe("on a wide screen", () => {
     await page.goto(member.project.path + CHART);
     const name = nameOf(page, title);
     await hydrated(name);
-    const middle = async (element: Locator) => {
-      const box = (await element.boundingBox())!;
-      return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
-    };
-    const from = await middle(name);
-    const to = await middle(
+    const from = await middleOf(name);
+    const to = await middleOf(
       page
         .getByRole("group", { name: "Seitenleiste" })
         .getByRole("link", { name: `Ziel ${run}`, exact: true }),
@@ -191,6 +362,7 @@ test.describe("on a wide screen", () => {
       ).toBeVisible();
       await expect(chart(page).getByRole("button")).toHaveCount(0);
       await expect(page.locator("[data-drag-item]")).toHaveCount(0);
+      await expect(page.locator("[data-gantt-part]")).toHaveCount(0);
     }
   });
 });
@@ -237,5 +409,70 @@ test.describe("on a phone", () => {
     }
     const names = (await name.boundingBox())!;
     expect(names.x + names.width).toBeLessThan(200);
+  });
+
+  test("moves a held bar, opens it when tapped, and scales with two fingers", async ({
+    page,
+    member,
+    browserName,
+  }) => {
+    // Playwright itself only taps.
+    test.skip(browserName !== "chromium", "needs CDP");
+    const title = `Finger ${member.workspace.name}`;
+    const address = member.addTask(title);
+    setDates(address, "2031-03-03", "2031-03-07");
+    await member.signIn();
+    await page.goto(member.project.path + CHART);
+    const bar = barOf(page, title);
+    await hydrated(bar);
+    await bar.scrollIntoViewIfNeeded();
+    const session = await page.context().newCDPSession(page);
+    const send = (type: string, ...points: { x: number; y: number }[]) =>
+      session.send("Input.dispatchTouchEvent", {
+        type: type as "touchStart",
+        touchPoints: points.map((point, id) => ({ ...point, id })),
+      });
+    // Nine pixels a day.
+    const from = await middleOf(bar);
+    await send("touchStart", from);
+    await expect(bar).toHaveCSS("opacity", "0.5");
+    for (const by of [14, 20, 27]) {
+      await send("touchMove", { x: from.x + by, y: from.y });
+    }
+    await expect(page.locator("[data-move-label]")).toHaveText(
+      "6. März 2031 bis 10. März 2031",
+    );
+    await send("touchEnd");
+    await expect(bar).toHaveAccessibleName(/06\.03\.2031 bis 10\.03\.2031/);
+    await expect(page).not.toHaveURL(/\/aufgaben\//);
+
+    // Held without moving it, the menu opens as in the other views.
+    await send("touchStart", await middleOf(bar));
+    await expect(bar).toHaveCSS("opacity", "0.5");
+    await send("touchEnd");
+    const menu = page.getByRole("menu", { name: `Aktionen für ${title}` });
+    await expect(menu).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(menu).toBeHidden();
+
+    // The day between the fingers stays there.
+    expect(await widthOf(bar)).toBe(5 * 9);
+    const { x, y } = await middleOf(bar);
+    await send("touchStart", { x: x - 20, y });
+    await send("touchStart", { x: x - 20, y }, { x: x + 20, y });
+    for (const apart of [25, 30, 40]) {
+      await send("touchMove", { x: x - apart, y }, { x: x + apart, y });
+    }
+    await send("touchEnd");
+    await expect.poll(() => widthOf(bar)).toBe(2 * 5 * 9);
+    expect(Math.abs((await middleOf(bar)).x - x)).toBeLessThan(3);
+    await page
+      .getByRole("group", { name: "Maßstab" })
+      .getByText("Wochen", { exact: true })
+      .click();
+    await expect.poll(() => widthOf(bar)).toBe(5 * 9);
+
+    await bar.tap();
+    await expect(page).toHaveURL(new RegExp(idOf(address)));
   });
 });

@@ -16,6 +16,7 @@ import type { ViewSource } from "../aufgaben/view-options";
 import { isOverdue } from "../kalender/entry";
 import { Bar } from "./bar";
 import type { GanttRow } from "./data";
+import type { Range } from "./scale";
 
 /** What the names and everything that stands across the chart have in common. */
 export const NAMES = "bg-bg sticky left-0 z-4 pl-4 md:pl-6";
@@ -60,6 +61,7 @@ export function Row({
   row,
   source,
   project,
+  range,
   todayAt,
 }: {
   place: TaskPlace;
@@ -69,6 +71,7 @@ export function Row({
   source: ViewSource & { timeZone: string };
   /** The one of the group, when the groups are projects. */
   project?: string;
+  range: Range;
   /** Today in days from the beginning of the chart. */
   todayAt: number;
 }) {
@@ -91,6 +94,7 @@ export function Row({
       className="group/row flex h-10 w-max min-w-full max-md:h-12 pointer-coarse:h-12"
     >
       <div
+        data-gantt-name
         data-drag-item={hasMore ? entry : undefined}
         data-drag-card={hasMore || undefined}
         className={`${NAMES} border-line group-hover/row:bg-raise flex w-(--name) shrink-0 items-center gap-2 border-r pr-1.5 text-sm max-md:gap-1.5 max-md:text-[0.8125rem] max-md:leading-4`}
@@ -131,7 +135,10 @@ export function Row({
           <Bar
             entry={entry}
             bar={bar}
-            task={task}
+            range={range}
+            id={task.id}
+            title={task.title}
+            isMilestone={task.milestone}
             mark={mark}
             isLate={isOverdue(task, source)}
             href={href}

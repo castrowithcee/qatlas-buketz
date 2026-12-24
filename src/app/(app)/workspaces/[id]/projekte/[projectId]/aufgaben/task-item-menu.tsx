@@ -28,6 +28,7 @@ import { DeleteTask } from "./detail/delete-task";
 import { NO_ANSWER } from "./detail/use-send";
 import type { MoveChoice } from "./move-target";
 import { useProjectMove } from "./project-move";
+import { useSchedule } from "./schedule-context";
 import { useSetStatus } from "./status-change";
 import type { StatusChoice } from "./status-menu";
 import { addSubtaskAction } from "./subtask-actions";
@@ -366,13 +367,15 @@ export function SetDeadline({
   style?: CSSProperties;
 }) {
   const { begin, ask } = useContext(Context)!;
+  const schedule = useSchedule();
   return (
     <button
       type="button"
       aria-label={`Termin setzen: ${task.title}`}
       onClick={() => {
         begin(entry);
-        ask("deadline", task);
+        if (schedule) schedule.ask(task.id);
+        else ask("deadline", task);
       }}
       className={className}
       style={style}
@@ -388,6 +391,7 @@ const LEVELS = {
   status: "Status von",
   assignee: "Zuständig für",
   move: "Verschieben:",
+  waitsFor: "Abhängigkeiten von",
 } as const;
 type Level = keyof typeof LEVELS;
 
@@ -411,6 +415,7 @@ export function TaskItemMenu({
   const setStatus = useSetStatus();
   const move = useMove();
   const projectMove = useProjectMove();
+  const schedule = useSchedule();
   const [level, setLevel] = useState<Level | null>(null);
 
   const places: MenuItem[] = move
@@ -426,6 +431,20 @@ export function TaskItemMenu({
         },
       ]
     : [];
+  const waitsFor = schedule?.tasks[task.id]?.waitsFor ?? [];
+  const blockers: MenuItem[] =
+    schedule && level === "waitsFor"
+      ? Object.values(schedule.tasks)
+          .filter(({ id }) => id !== task.id)
+          .map(({ id, title }) => ({
+            id,
+            label: title,
+            checked: waitsFor.includes(id),
+            toggle: true,
+            group: "Diese Aufgabe wartet auf",
+          }))
+          .sort((a, b) => Number(b.checked) - Number(a.checked))
+      : [];
   const items: MenuItem[] =
     level === "status"
       ? statuses.map(({ id, ...status }) => ({
@@ -444,43 +463,55 @@ export function TaskItemMenu({
           )
         : level === "move"
           ? [...places, ...toProject]
-          : [
-              { id: "status", label: "Status", icon: "taskDone", more: true },
-              {
-                id: "assignee",
-                label: "Zuständig",
-                icon: "account",
-                more: true,
-              },
-              {
-                id: "deadline",
-                label: "Termin ändern",
-                icon: "calendar",
-              },
-              ...(places.length > 0
-                ? [
-                    {
-                      id: "move",
-                      label: "Verschieben",
-                      icon: "move" as const,
-                      more: true,
-                    },
-                  ]
-                : toProject),
-              {
-                id: "subtask",
-                label: "Unteraufgabe anlegen",
-                icon: "tasks",
-              },
-              COPY,
-              {
-                id: "delete",
-                label: "Löschen",
-                icon: "trash",
-                separated: true,
-                danger: true,
-              },
-            ];
+          : level === "waitsFor"
+            ? blockers
+            : [
+                { id: "status", label: "Status", icon: "taskDone", more: true },
+                {
+                  id: "assignee",
+                  label: "Zuständig",
+                  icon: "account",
+                  more: true,
+                },
+                {
+                  id: "deadline",
+                  label: "Termin ändern",
+                  icon: "calendar",
+                },
+                ...(schedule && Object.keys(schedule.tasks).length > 1
+                  ? [
+                      {
+                        id: "waitsFor",
+                        label: "Wartet auf",
+                        icon: "link" as const,
+                        more: true,
+                      },
+                    ]
+                  : []),
+                ...(places.length > 0
+                  ? [
+                      {
+                        id: "move",
+                        label: "Verschieben",
+                        icon: "move" as const,
+                        more: true,
+                      },
+                    ]
+                  : toProject),
+                {
+                  id: "subtask",
+                  label: "Unteraufgabe anlegen",
+                  icon: "tasks",
+                },
+                COPY,
+                {
+                  id: "delete",
+                  label: "Löschen",
+                  icon: "trash",
+                  separated: true,
+                  danger: true,
+                },
+              ];
 
   function select(id: string) {
     if (level === null && id in LEVELS) return setLevel(id as Level);
@@ -493,7 +524,10 @@ export function TaskItemMenu({
     } else if (level === "move") {
       const { section, after } = moves.find((one) => one.id === id)!;
       move!(task.id, { section, after });
-    } else if (id === COPY.id) copy(task);
+    } else if (level === "waitsFor") {
+      schedule!.link(task.id, id, !waitsFor.includes(id));
+    } else if (id === "deadline" && schedule) schedule.ask(task.id);
+    else if (id === COPY.id) copy(task);
     else ask(id as Asked, task);
   }
 

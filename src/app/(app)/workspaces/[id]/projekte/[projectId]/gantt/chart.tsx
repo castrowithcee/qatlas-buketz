@@ -15,18 +15,22 @@ import { Segmented } from "@/app/_ui/choice";
 import { GANTT_SCALE_COOKIE, remember } from "@/app/_ui/device-prefs";
 import { Icon } from "@/app/_ui/icons";
 import { TaskDragArea } from "../aufgaben/project-move";
+import { BarDrag } from "./bar-drag";
 import type { GanttLine } from "./data";
 import { linePath } from "./lines";
 import {
+  DAY_WIDTHS,
   dayAt,
   dayLabels,
   labelled,
   monthLabels,
+  scaleFor,
   xOf,
   type Range,
   type Scale,
   type Span,
 } from "./scale";
+import { usePinch } from "./use-pinch";
 
 const SCALE_NAMES: { id: Scale; label: string }[] = [
   { id: "days", label: "Tage" },
@@ -49,6 +53,10 @@ const WEEKENDS =
   "repeating-linear-gradient(90deg, transparent 0 calc(var(--day) * 5), var(--raise) calc(var(--day) * 5) calc(var(--day) * 7))";
 
 const nothing = () => {};
+
+/** One CSS pixel at the default text size. */
+const textUnit = () =>
+  (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16) / 16;
 
 export type ChartBar = Span & { milestone: boolean };
 type Measured = {
@@ -102,6 +110,9 @@ export function Chart({
   const held = useRef<{ day: number; x: number } | null>(null);
   const lastWidth = useRef(0);
   const [scale, setScale] = useState(stored);
+  /** The width of a day that two fingers chose, in rem. Null: that of the scale. */
+  const [zoom, setZoom] = useState<number | null>(null);
+  const pinched = useRef({ day: 0, width: 0 });
   const [part, setPart] = useState(() => labelled(range, today, today));
   const [measured, setMeasured] = useState<Measured | null>(null);
 
@@ -134,16 +145,44 @@ export function Chart({
     held.current = null;
     settle();
   }
+  const dayBehind = (x: number) =>
+    dayAt(range, box.current!.scrollLeft + x, dayWidth());
   function choose(next: Scale) {
     const x = seenWidth() / 2;
-    const day = dayAt(range, box.current!.scrollLeft + x, dayWidth());
-    held.current = { day, x };
+    held.current = { day: dayBehind(x), x };
+    setZoom(null);
     setScale(next);
     remember(GANTT_SCALE_COOKIE, next);
   }
 
+  const behindNames = (x: number) =>
+    x - corner.current!.getBoundingClientRect().right;
+  usePinch(box, {
+    begin(at) {
+      const x = behindNames(at);
+      pinched.current = { day: dayBehind(x), width: dayWidth() };
+    },
+    move(by, at) {
+      const { min, max } = DAY_WIDTHS;
+      const { day, width } = pinched.current;
+      const wanted = (width * by) / textUnit() / 16;
+      const next = Math.min(max / 16, Math.max(min / 16, wanted));
+      // Without React: at its end the state says the same.
+      box.current!.style.setProperty("--day", `${next}rem`);
+      held.current = { day, x: behindNames(at) };
+      settle();
+    },
+    end() {
+      const width = dayWidth() / textUnit();
+      const next = scaleFor(width);
+      setZoom(width / 16);
+      setScale(next);
+      remember(GANTT_SCALE_COOKIE, next);
+    },
+  });
+
   const onChart = useEffectEvent(settle);
-  useLayoutEffect(() => onChart(), [scale, range.start, range.length]);
+  useLayoutEffect(() => onChart(), [scale, zoom, range.start, range.length]);
 
   const measure = useEffectEvent(() => {
     // The size of the text or the window has changed it.
@@ -156,9 +195,7 @@ export function Chart({
       const { top: from, height } = row.getBoundingClientRect();
       rows[row.dataset.ganttRow!] = { middle: from - top + height / 2, height };
     }
-    const { fontSize } = getComputedStyle(document.documentElement);
-    const unit = (parseFloat(fontSize) || 16) / 16;
-    setMeasured({ day: dayWidth(), unit, rows });
+    setMeasured({ day: dayWidth(), unit: textUnit(), rows });
   });
   // The rows are measured, because what is entered among them has any height.
   useEffect(() => {
@@ -170,15 +207,22 @@ export function Chart({
   return (
     <div className="@container -mx-4 flex min-w-0 flex-col md:-mx-6">
       <div className="flex flex-wrap items-center justify-end gap-2 px-4 pb-2 md:px-6">
-        {conflicts > 0 && (
-          <p
-            title="So oft beginnt eine Aufgabe, bevor eine andere endet, auf die sie wartet."
-            className="text-negative mr-auto flex items-center gap-1.5 text-[0.8125rem] font-[550]"
-          >
-            <Icon name="warning" className="size-3.5" />
-            {conflicts === 1 ? "1 Konflikt" : `${conflicts} Konflikte`}
-          </p>
-        )}
+        <div className="mr-auto flex flex-wrap items-center gap-2 text-[0.8125rem]">
+          {conflicts > 0 && (
+            <p
+              title="So oft beginnt eine Aufgabe, bevor eine andere endet, auf die sie wartet."
+              className="text-negative flex items-center gap-1.5 font-[550]"
+            >
+              <Icon name="warning" className="size-3.5" />
+              {conflicts === 1 ? "1 Konflikt" : `${conflicts} Konflikte`}
+            </p>
+          )}
+          {canEdit && Object.keys(bars).length > 0 && (
+            <p className="text-muted max-md:hidden pointer-coarse:hidden">
+              Balken ziehen verschiebt, der Punkt am Ende verbindet.
+            </p>
+          )}
+        </div>
         <Button look="quiet" className="text-[0.8125rem]" onClick={toToday}>
           Heute
         </Button>
@@ -187,7 +231,7 @@ export function Chart({
           label="Maßstab"
           name="massstab"
           options={SCALE_NAMES}
-          value={scale}
+          value={zoom === null ? scale : null}
           onChange={choose}
         />
       </div>
@@ -208,8 +252,14 @@ export function Chart({
             held.current = { day, x: 0 };
             look();
           }}
-          style={{ "--days": range.length } as CSSProperties}
-          className={`border-line relative isolate max-h-[max(20rem,calc(100dvh-15rem))] scroll-pt-12 overflow-auto overscroll-x-contain border-y [--name:min(9.25rem,45cqi)] focus-visible:-outline-offset-2 max-md:max-h-[max(20rem,calc(100dvh-18rem))] md:[--name:min(16.5rem,45cqi)] ${DAY_WIDTH[scale]}`}
+          style={
+            {
+              "--days": range.length,
+              ...(zoom !== null && { "--day": `${zoom}rem` }),
+            } as CSSProperties
+          }
+          // Two fingers change the scale of the chart and not that of the page.
+          className={`border-line relative isolate max-h-[max(20rem,calc(100dvh-15rem))] touch-pan-x touch-pan-y scroll-pt-12 overflow-auto overscroll-x-contain border-y [--name:min(9.25rem,45cqi)] focus-visible:-outline-offset-2 max-md:max-h-[max(20rem,calc(100dvh-18rem))] md:[--name:min(16.5rem,45cqi)] ${DAY_WIDTH[scale]}`}
         >
           <div
             aria-hidden="true"
@@ -262,7 +312,15 @@ export function Chart({
                 <Lines lines={lines} bars={bars} measured={measured} />
               )}
             </div>
-            {children}
+            <BarDrag
+              box={box}
+              names={corner}
+              dayAtX={(x) =>
+                (x - track.current!.getBoundingClientRect().left) / dayWidth()
+              }
+            >
+              {children}
+            </BarDrag>
           </div>
         </div>
       </TaskDragArea>

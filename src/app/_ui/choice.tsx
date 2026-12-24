@@ -93,7 +93,8 @@ export function Segmented<T extends string>({
   label: string;
   name: string;
   options: { id: T; label: ReactNode }[];
-  value?: T;
+  /** Null: none of them. */
+  value?: T | null;
   defaultValue?: T;
   onChange?: (id: T) => void;
   /** In a bar above some content: its label is only read aloud. */

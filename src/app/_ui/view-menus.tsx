@@ -194,6 +194,9 @@ const RULES: { id: ScheduleRule; name: string; icon: IconName }[] = [
   },
 ];
 
+export const ruleName = (rule: ScheduleRule) =>
+  RULES.find(({ id }) => id === rule)!.name;
+
 /** What a Gantt chart does when a task moves in time. */
 const scheduleItems = ({
   rule = "none",

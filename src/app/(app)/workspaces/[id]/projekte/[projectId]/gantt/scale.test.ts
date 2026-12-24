@@ -7,6 +7,7 @@ import {
   labelled,
   monthLabels,
   rangeOf,
+  scaleFor,
   scaleOf,
   xOf,
 } from "./scale";
@@ -121,4 +122,15 @@ describe("the labels", () => {
     expect(scaleOf(undefined)).toBe("weeks");
     expect(scaleOf("constructor")).toBe("weeks");
   });
+});
+
+it("names the scale that has room for its labels", () => {
+  expect([44, 24, 23, 9, 8.9, 4].map(scaleFor)).toEqual([
+    "days",
+    "days",
+    "weeks",
+    "weeks",
+    "months",
+    "months",
+  ]);
 });
