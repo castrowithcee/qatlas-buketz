@@ -157,6 +157,11 @@ async function findDestination(
   };
 }
 
+type UploadPlace = ContentPlace & {
+  /** Of a new version, whose upload changes the place with the file. */
+  fileId?: string;
+};
+
 /**
  * Registers contents that are about to be written, so that they leave a trace, and returns their
  * storage keys. What becomes of them takes the entry away in its transaction.
@@ -164,7 +169,7 @@ async function findDestination(
 export async function registerContents(
   client: PoolClient,
   actor: Actor,
-  place: ContentPlace,
+  place: UploadPlace,
   count: number,
 ): Promise<string[]> {
   const keys = Array.from({ length: count }, createStorageKey);
@@ -176,13 +181,13 @@ export async function registerContents(
 export async function registerKeys(
   client: PoolClient,
   actor: Actor,
-  place: ContentPlace,
+  place: UploadPlace,
   keys: string[],
 ): Promise<void> {
   await client.query(
     `INSERT INTO file_upload
-       (storage_key, workspace_id, project_id, teamspace_id, personal_id, created_by, created_by_token)
-     SELECT key, $2::uuid, $3::uuid, $4::uuid, $5::uuid, $6::uuid, $7::uuid
+       (storage_key, workspace_id, project_id, teamspace_id, personal_id, created_by, created_by_token, file_id)
+     SELECT key, $2::uuid, $3::uuid, $4::uuid, $5::uuid, $6::uuid, $7::uuid, $8::uuid
        FROM unnest($1::text[]) AS key`,
     [
       keys,
@@ -192,6 +197,7 @@ export async function registerKeys(
       place.personalId,
       actor.accountId,
       actor.tokenId ?? null,
+      place.fileId ?? null,
     ],
   );
 }
@@ -204,7 +210,9 @@ export function beginUpload(
   return withActingAccount(actor, async (client) => {
     const destination = await findDestination(client, target);
     if (destination.status !== "ok") return destination;
-    const [storageKey] = await registerContents(client, actor, destination, 1);
+    const fileId = "fileId" in target ? target.fileId : undefined;
+    const place = { ...destination, fileId };
+    const [storageKey] = await registerContents(client, actor, place, 1);
     return {
       status: "begun" as const,
       upload: { storageKey: storageKey!, target },
@@ -339,17 +347,25 @@ export function releaseUpload(
  * Takes a pending upload back with its content. Harmless for one that was released: it is not
  * pending any more, and then nothing happens.
  */
-export async function discardUpload(
+export const discardUpload = (
   actor: Actor,
   { storageKey }: PendingContent,
+): Promise<void> => discardContents(actor, [storageKey]);
+
+/** The same for several contents. */
+export async function discardContents(
+  actor: Actor,
+  keys: string[],
 ): Promise<void> {
-  const discarded = await withActingAccount(actor, (client) =>
-    client.query("DELETE FROM file_upload WHERE storage_key = $1", [
-      storageKey,
-    ]),
+  const { rows } = await withActingAccount(actor, (client) =>
+    client.query<{ key: string }>(
+      "DELETE FROM file_upload WHERE storage_key = ANY ($1::text[]) RETURNING storage_key AS key",
+      [keys],
+    ),
   );
-  if (discarded.rowCount !== 1) return;
-  await getStorage().delete(storageKey);
-  // Last: until here the entry leads the worker to the content.
-  await query("DELETE FROM file_removal WHERE storage_key = $1", [storageKey]);
+  for (const { key } of rows) {
+    await getStorage().delete(key);
+    // Last: until here the entry leads the worker to the content.
+    await query("DELETE FROM file_removal WHERE storage_key = $1", [key]);
+  }
 }

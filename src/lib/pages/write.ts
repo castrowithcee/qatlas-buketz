@@ -205,8 +205,6 @@ export async function createPage(
       clientHasPlacePermission(client, place.kind, place.id, permission);
     if (!(await may("project.view"))) return { status: "not_found" as const };
     if (!(await may("project.edit"))) return { status: "forbidden" as const };
-    const target = await findHidden(client, place.id, newTargets);
-    if (target) return { status: "unknown_target" as const, target };
     const found = await client.query<{ workspaceId: string; open: boolean }>(
       `SELECT workspace_id AS "workspaceId", app.lock_page_tree(workspace_id),
               app.place_is_open(id) AS open
@@ -214,6 +212,9 @@ export async function createPage(
       [place.id],
     );
     const { workspaceId, open } = found.rows[0]!;
+    // Behind the lock of the tree: who moves pages holds that one while waiting for their files.
+    const target = await findHidden(client, place.id, newTargets);
+    if (target) return { status: "unknown_target" as const, target };
     if (!open) return { status: "archived" as const };
     const parentId = input.parentId ?? null;
     if (parentId !== null && !(await isPageOf(client, place.id, parentId))) {

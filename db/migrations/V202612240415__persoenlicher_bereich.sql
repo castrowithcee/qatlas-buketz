@@ -348,6 +348,10 @@ ALTER POLICY file_upload_insert ON app.file_upload
     app.has_place_permission(COALESCE(project_id, teamspace_id, personal_id), 'project.edit')
     AND created_by = app.acting_account()
     AND created_by_token IS NOT DISTINCT FROM app.acting_token()
+    AND (file_id IS NULL OR EXISTS (
+      SELECT 1 FROM app.file f
+       WHERE f.id = file_upload.file_id
+         AND app.has_place_permission(COALESCE(f.project_id, f.teamspace_id, f.personal_id), 'project.edit')))
   );
 
 -- As before, for a file in a personal area as well.
@@ -524,7 +528,200 @@ AS $$
    WHERE f.only_for IS NULL AND (ids IS NULL OR f.id = ANY (ids))
 $$;
 
+-- Files that move with their pages or are copied, as before, into and out of a personal area as well.
+
+CREATE OR REPLACE FUNCTION app.lock_places(places uuid[]) RETURNS void
+  LANGUAGE plpgsql VOLATILE SECURITY DEFINER
+  SET search_path = pg_catalog, pg_temp
+AS $$
+BEGIN
+  PERFORM 1 FROM app.workspace w
+    WHERE w.id IN (SELECT p.workspace_id FROM app.place p WHERE p.id = ANY (places))
+    ORDER BY w.id FOR KEY SHARE;
+  PERFORM 1 FROM app.project p WHERE p.id = ANY (places) ORDER BY p.id FOR KEY SHARE;
+  PERFORM 1 FROM app.teamspace t WHERE t.id = ANY (places) ORDER BY t.id FOR KEY SHARE;
+  PERFORM 1 FROM app.personal pe WHERE pe.id = ANY (places) ORDER BY pe.id FOR KEY SHARE;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION app.files_shown(pages uuid[], from_place uuid, read_now jsonb) RETURNS SETOF uuid
+  LANGUAGE sql STABLE
+  SET search_path = pg_catalog, pg_temp
+AS $$
+  WITH r AS (
+    SELECT * FROM jsonb_to_recordset(read_now) AS x (page uuid, files uuid[])
+  )
+  SELECT f.id FROM app.file f
+   WHERE COALESCE(f.project_id, f.teamspace_id, f.personal_id) = from_place
+     AND f.id IN (
+       SELECT u.file_id FROM app.page_file_usage u
+        WHERE u.page_id = ANY (pages) AND NOT EXISTS (SELECT 1 FROM r WHERE r.page = u.page_id)
+       UNION
+       SELECT unnest(r.files) FROM r WHERE r.page = ANY (pages))
+$$;
+
+CREATE OR REPLACE FUNCTION app.move_page_files(
+  pages uuid[], from_place uuid, to_place uuid, read_now jsonb, chosen uuid[]
+) RETURNS TABLE (id uuid, name text, moves boolean)
+  LANGUAGE plpgsql VOLATILE SECURITY DEFINER
+  SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+  target app.place;
+  found_files uuid[];
+  moving uuid[];
+BEGIN
+  SELECT p.* INTO target
+    FROM app.place p JOIN app.place q ON q.id = from_place AND q.workspace_id = p.workspace_id
+   WHERE p.id = to_place AND p.kind IN ('project', 'teamspace', 'personal');
+  IF NOT FOUND
+     OR NOT app.has_place_permission(from_place, 'project.edit')
+     OR NOT app.has_place_permission(to_place, 'project.edit')
+     OR EXISTS (SELECT 1 FROM app.page p WHERE p.id = ANY (pages) AND p.place_id <> from_place) THEN
+    RAISE EXCEPTION 'may not move the pages' USING ERRCODE = 'insufficient_privilege';
+  END IF;
+  -- Whoever attaches a file, adds a version or makes something else name it holds its row. What they
+  -- did is seen by the next statement.
+  PERFORM 1 FROM app.file f
+    WHERE f.id IN (SELECT app.files_shown(pages, from_place, read_now))
+    ORDER BY f.id FOR UPDATE;
+  SELECT COALESCE(array_agg(x.file_id), '{}'),
+         COALESCE(array_agg(x.file_id) FILTER (
+           WHERE NOT x.stays AND (chosen IS NULL OR x.file_id = ANY (chosen))), '{}')
+    INTO found_files, moving
+    FROM app.files_of_pages(pages, from_place, read_now) x;
+  UPDATE app.file f
+     SET project_id = CASE WHEN target.kind = 'project' THEN target.id END,
+         teamspace_id = CASE WHEN target.kind = 'teamspace' THEN target.id END,
+         personal_id = CASE WHEN target.kind = 'personal' THEN target.id END
+   WHERE f.id = ANY (moving);
+  UPDATE app.file_upload u
+     SET project_id = CASE WHEN target.kind = 'project' THEN target.id END,
+         teamspace_id = CASE WHEN target.kind = 'teamspace' THEN target.id END,
+         personal_id = CASE WHEN target.kind = 'personal' THEN target.id END
+   WHERE u.file_id = ANY (moving);
+  -- Where it was imported from counts within one place, as for a page.
+  DELETE FROM app.page_import_origin o WHERE o.file_id = ANY (moving);
+  RETURN QUERY
+    SELECT f.id, CASE WHEN app.sees_file(f.id) THEN f.name END, f.id = ANY (moving)
+      FROM app.file f WHERE f.id = ANY (found_files);
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION app.copy_file(
+  source uuid, source_version integer, copy uuid, to_place uuid, content_key text, checksum text
+) RETURNS void
+  LANGUAGE plpgsql VOLATILE SECURITY DEFINER
+  SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+  f app.file;
+  v app.file_version;
+  target app.place;
+BEGIN
+  -- Until the end of the transaction no scan blocks the version, it finds the copy only later.
+  SELECT x.* INTO f FROM app.file x WHERE x.id = source FOR SHARE;
+  SELECT x.* INTO v FROM app.file_version x WHERE x.file_id = source AND x.number = source_version;
+  SELECT p.* INTO target FROM app.place p
+   WHERE p.id = to_place AND p.workspace_id = f.workspace_id AND p.kind IN ('project', 'teamspace', 'personal');
+  IF f.id IS NULL OR v.file_id IS NULL OR target.id IS NULL
+     OR NOT app.sees_file(source)
+     OR NOT app.has_place_permission(to_place, 'project.edit') THEN
+    RAISE EXCEPTION 'may not copy the file' USING ERRCODE = 'insufficient_privilege';
+  END IF;
+  IF f.only_for IS NOT NULL OR f.version <> source_version
+     OR v.scan_state NOT IN ('clean', 'unscanned') OR v.sha256 <> checksum THEN
+    RAISE EXCEPTION 'not the released content of the file' USING ERRCODE = 'check_violation';
+  END IF;
+  INSERT INTO app.file (id, workspace_id, project_id, teamspace_id, personal_id, name, created_by, created_by_token)
+  VALUES (copy, f.workspace_id,
+          CASE WHEN target.kind = 'project' THEN target.id END,
+          CASE WHEN target.kind = 'teamspace' THEN target.id END,
+          CASE WHEN target.kind = 'personal' THEN target.id END,
+          v.name, app.acting_account(), app.acting_token());
+  INSERT INTO app.file_version (file_id, workspace_id, number, name, content_type, size, sha256, storage_key,
+                                created_by, created_by_token, scan_state, scanned_at)
+  VALUES (copy, f.workspace_id, 1, v.name, v.content_type, v.size, v.sha256, content_key,
+          app.acting_account(), app.acting_token(), v.scan_state, v.scanned_at);
+  -- After the version, which tells the trigger that the content stays.
+  DELETE FROM app.file_upload u
+   WHERE u.storage_key = content_key AND u.created_by = app.acting_account()
+     AND u.created_by_token IS NOT DISTINCT FROM app.acting_token();
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'the upload is no longer pending' USING ERRCODE = 'check_violation';
+  END IF;
+  -- Without one the worker reads the copy like every version that has none.
+  INSERT INTO app.file_text (file_id, number, state, content, truncated, reason, section_starts, section_ids)
+    SELECT copy, 1, t.state, t.content, t.truncated, t.reason, t.section_starts, t.section_ids
+      FROM app.file_text t
+     WHERE t.file_id = source AND t.number = source_version AND t.state <> 'pending';
+END;
+$$;
+
 -- What would tell others that a personal area exists.
+
+-- As before, but a page in a hidden personal area holds no file back: that it stays, without any
+-- visible reason, would tell of the page. It may lose the file, like one that is made private.
+CREATE OR REPLACE FUNCTION app.files_of_pages(pages uuid[], from_place uuid, read_now jsonb)
+  RETURNS TABLE (file_id uuid, stays boolean)
+  LANGUAGE plpgsql STABLE
+  SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+  shown CONSTANT uuid[] := ARRAY(SELECT app.files_shown(pages, from_place, read_now));
+  ws CONSTANT uuid := (SELECT p.workspace_id FROM app.place p WHERE p.id = from_place);
+  hidden CONSTANT uuid[] := ARRAY(
+    SELECT pe.id FROM app.personal pe
+     WHERE pe.workspace_id = ws AND pe.id NOT IN (SELECT app.places_with_permission('project.view')));
+  named uuid[];
+BEGIN
+  IF cardinality(shown) = 0 THEN
+    RETURN;
+  END IF;
+  named := ARRAY(
+    SELECT i.id
+      FROM app.page p
+      JOIN app.page_head h ON h.page_id = p.id
+      LEFT JOIN app.page_content c ON c.page_id = p.id
+     CROSS JOIN LATERAL (
+       SELECT encode(g.yjs_update, 'escape') AS body FROM app.page_change g
+        WHERE g.page_id = p.id AND g.revision > COALESCE(c.revision, -1)
+       UNION ALL
+       SELECT encode(s.state, 'escape') FROM app.page_state s
+        WHERE s.page_id = p.id AND s.revision > COALESCE(c.revision, -1)
+       UNION ALL
+       SELECT v.content FROM app.page_version v
+        WHERE v.page_id = p.id AND v.number = p.title_version AND h.state_revision IS NULL
+     ) x
+     CROSS JOIN LATERAL app.ids_in(x.body) AS i (id)
+     WHERE p.workspace_id = ws AND p.id <> ALL (pages) AND p.place_id <> ALL (hidden) AND i.id = ANY (shown)
+       AND (c.revision IS NULL OR c.revision < h.revision)
+    UNION
+    SELECT i.id
+      FROM (SELECT COALESCE(d.text, t.description) AS body
+              FROM app.task t LEFT JOIN app.task_description_head d ON d.task_id = t.id
+             WHERE t.workspace_id = ws
+            UNION ALL
+            SELECT c.body FROM app.task_comment c WHERE c.workspace_id = ws) x
+     CROSS JOIN LATERAL app.ids_in(x.body) AS i (id)
+     WHERE x.body LIKE '%file=%' AND i.id = ANY (shown));
+  RETURN QUERY
+    SELECT s.id,
+           s.id = ANY (named)
+           OR EXISTS (SELECT 1 FROM app.task_attachment a WHERE a.file_id = s.id)
+           OR EXISTS (SELECT 1 FROM app.page_file_usage u JOIN app.page p ON p.id = u.page_id
+                       WHERE u.file_id = s.id AND u.page_id <> ALL (pages) AND p.place_id <> ALL (hidden))
+           OR EXISTS (SELECT 1 FROM app.page_import_origin o
+                        JOIN app.page_import m ON m.place_id = o.place_id AND m.source = o.source
+                        JOIN app.page_import_item t ON t.import_id = m.id AND t.step = 'content'
+                       WHERE o.file_id = s.id)
+           -- The usages of older pages are not complete until this is done.
+           OR EXISTS (SELECT 1 FROM app.job j
+                       WHERE j.type = 'files.usage_backfill' AND j.status IN ('queued', 'running'))
+      FROM unnest(shown) AS s (id);
+END;
+$$;
+
 
 -- A page or file of a personal area that is gone for good was never there for anybody else.
 ALTER TABLE app.purged ADD COLUMN personal_id uuid;

@@ -244,6 +244,29 @@ it.each([
   },
 );
 
+it("copies the files that stay behind when that is chosen", async () => {
+  const sent = actions();
+  const files = {
+    moving: 1,
+    left: [{ id: "f", name: "Plan.pdf" }],
+    leftHidden: 0,
+    copyable: 1,
+    isTooMuchToCopy: false,
+  };
+  sent.preview.mockResolvedValue({ ...preview, files });
+  show([hit("Eins")], sent);
+  await click(
+    (await openTargets("Eins")).getByRole("menuitem", { name: "Katalog" }),
+  );
+  expect(screen.getByText("1 Datei zieht mit.")).toBeDefined();
+  expect(screen.getByText("Plan.pdf")).toBeDefined();
+  await click(
+    screen.getByRole("checkbox", { name: "Für den neuen Ort kopieren" }),
+  );
+  await click(screen.getByRole("button", { name: "Jetzt wiederherstellen" }));
+  expect(sent.restore.mock.calls[0]![0]).toMatchObject({ copyLeft: true });
+});
+
 it("says why it was refused and bases the next try on the new version", async () => {
   const sent = actions();
   sent.restore.mockResolvedValueOnce({
