@@ -367,6 +367,8 @@ test("adds and changes entries by keyboard alone", async ({ page, member }) => {
   await expect(
     page.locator("[data-cell]:focus").filter({ hasText: "Säge" }),
   ).toHaveCount(1);
+  // Its sheet is only for an entry that is out of sight.
+  await expect(page.getByRole("dialog")).toBeHidden();
 
   const again = await openBeside(page, base.path);
   await expect(cell(again, entry, stock)).toHaveText("25");
