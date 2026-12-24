@@ -345,6 +345,8 @@ export type FirstEntries = {
   windows: BaseEntry[][];
   /** Whom the page can name: who sees the base and whom the entries, groups and filter name. */
   people: BasePerson[];
+  /** The one that the address names. Null when the table has none, whatever the reason. */
+  entry?: BaseEntry | null;
 };
 
 /** What the server renders. Null when the actor does not see the table. */
@@ -354,9 +356,15 @@ export async function loadFirst(
   tableId: string,
   options: BaseViewOptions,
   shown: EntryField[],
+  entryId: string | null = null,
 ): Promise<FirstEntries | null | TooSlow> {
   const place = { actor, baseId, tableId, reading: readingFor(options) };
-  const stand = await loadStand(place, options, shown);
+  const [stand, entry] = await Promise.all([
+    loadStand(place, options, shown),
+    entryId === null
+      ? undefined
+      : getBaseEntry(actor, baseId, tableId, entryId),
+  ]);
   if (!stand || stand === "too_slow") return stand;
   const windows = await loadWindows(
     place,
@@ -368,9 +376,10 @@ export async function loadFirst(
   return {
     stand,
     windows,
+    entry,
     people: await listBasePeople(actor, baseId, [
       ...new Set([
-        ...namedIn(shown, options, { windows, stand }),
+        ...namedIn(shown, options, { windows, stand, entry }),
         ...namedPeople(options.filter, shown).map(({ accountId }) => accountId),
         // A new entry names whoever adds it.
         actor.accountId,

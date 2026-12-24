@@ -1,15 +1,19 @@
 import type { Metadata } from "next";
 import { ArchiveSetting } from "@/app/_ui/archive-setting";
 import { DeleteSetting } from "@/app/_ui/delete-place";
-import { SettingRow, TextSetting } from "@/app/_ui/setting";
+import { SelectSetting, SettingRow, TextSetting } from "@/app/_ui/setting";
 import { SymbolSetting } from "@/app/_ui/symbol-button";
 import {
   BASE_DESCRIPTION_MAX_LENGTH,
   BASE_NAME_MAX_LENGTH,
 } from "@/lib/bases/rules";
+import { timeZones } from "../../../projekte/[projectId]/aufgaben/time-zones";
 import { requireBase } from "../base";
 
 export const metadata: Metadata = { title: "Einstellungen – Buketz" };
+
+const TIME_ZONE_HINT =
+  "In dieser Zeitzone rechnen die Formeln der Base mit Tagen und Uhrzeiten.";
 
 export default async function BaseSettingsPage({
   params,
@@ -18,7 +22,7 @@ export default async function BaseSettingsPage({
 }) {
   const { id, baseId } = await params;
   const { actor, base, canManage } = await requireBase(id, baseId);
-  const { name, description, version, archived } = base;
+  const { name, description, timeZone, version, archived } = base;
   if (!canManage) {
     return (
       <section className="flex flex-col gap-3">
@@ -29,6 +33,10 @@ export default async function BaseSettingsPage({
         <SettingRow label="Name">{name}</SettingRow>
         <SettingRow label="Beschreibung">
           <span className="whitespace-pre-wrap">{description || "Keine"}</span>
+        </SettingRow>
+        <SettingRow label="Zeitzone">
+          {timeZone}
+          <p className="text-muted text-[0.8125rem]">{TIME_ZONE_HINT}</p>
         </SettingRow>
       </section>
     );
@@ -57,6 +65,17 @@ export default async function BaseSettingsPage({
           lines={4}
           value={description}
           maxLength={BASE_DESCRIPTION_MAX_LENGTH}
+        />
+        <SelectSetting
+          {...place}
+          setting="timeZone"
+          label="Zeitzone"
+          value={timeZone}
+          options={[...new Set([timeZone, ...timeZones()])].map((zone) => ({
+            id: zone,
+            name: zone,
+          }))}
+          hint={TIME_ZONE_HINT}
         />
         <SettingRow label="Symbol">
           <SymbolSetting kind="base" id={baseId} name={name} />

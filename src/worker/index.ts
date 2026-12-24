@@ -24,7 +24,11 @@ import {
 } from "@/lib/jobs";
 import { errorFields, log } from "@/lib/log";
 import { PLACE_PURGE_JOB } from "@/lib/places/purge";
-import { rebuildSearchStep, removeUnusedWords } from "@/lib/search/rebuild";
+import {
+  indexWaitingEntries,
+  rebuildSearchStep,
+  removeUnusedWords,
+} from "@/lib/search/rebuild";
 import { queueSymbolScans } from "@/lib/symbols/scan";
 import { handlers } from "./handlers";
 import { writeFileSync } from "node:fs";
@@ -154,13 +158,18 @@ async function runJobs(
 }
 
 /**
- * Rebuilds the search index in steps, and between rebuilds clears its words. Not a job: it can take
+ * Indexes entries of bases that wait and rebuilds the search index, both in steps, and then clears its words. Not a job: it can take
  * an hour, and where it is stands in the database.
  */
 async function maintainSearchIndex(): Promise<void> {
   while (!stopping) {
     for (const [name, step] of [
-      ["search rebuild", rebuildSearchStep],
+      [
+        "search rebuild",
+        // What somebody has just written goes before a rebuild, which can take an hour.
+        async () =>
+          (await indexWaitingEntries()) || (await rebuildSearchStep()),
+      ],
       ["removal of unused search words", removeUnusedWords],
     ] as const) {
       try {

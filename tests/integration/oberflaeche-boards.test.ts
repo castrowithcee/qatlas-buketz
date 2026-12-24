@@ -160,15 +160,15 @@ describe("the boards of a workspace", () => {
 
   it("come with the last changed first, or by name", async () => {
     execute(
-      `UPDATE app.board SET name = name WHERE id = '${boards[inProject]}';
-UPDATE app.board SET name = '${inProject} neu' WHERE id = '${boards[inProject]}';`,
+      `UPDATE app.board SET name = name WHERE id = '${boards[inOwn]}';
+UPDATE app.board SET name = '${inOwn} neu' WHERE id = '${boards[inOwn]}';`,
     );
     const order = async (query: string) => {
       const page = await html(`${area}?darstellung=tabelle${query}`);
       return page.indexOf(inProject) < page.indexOf(inOwn);
     };
-    expect(await order("")).toBe(true);
-    expect(await order("&sortierung=name")).toBe(false);
+    expect(await order("")).toBe(false);
+    expect(await order("&sortierung=name")).toBe(true);
   });
 
   it("come in parts", async () => {
