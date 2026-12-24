@@ -21,9 +21,16 @@ export const NOTIFICATION_EVENTS = [
 ] as const;
 export type NotificationEvent = (typeof NOTIFICATION_EVENTS)[number];
 
+/**
+ * What a notification tells of too, but nobody chooses: somebody looks into a personal area or asks to,
+ * and the rules for it get looser. Only for a person, never for a token.
+ */
+export const INSPECTION_EVENTS = ["inspection", "inspection_rule"] as const;
+export type ToldEvent = NotificationEvent | (typeof INSPECTION_EVENTS)[number];
+
 /** Where an account wants to hear of an event. The defaults are in app.notification_default. */
-export type NotificationSetting = {
-  event: NotificationEvent;
+export type NotificationSetting<Event = NotificationEvent> = {
+  event: Event;
   inApp: boolean;
   onPhone: boolean;
 };

@@ -33,7 +33,7 @@ import {
   LINE,
   WaitingLine,
 } from "./entry-rows";
-import { groupText, summaryText } from "./entry-text";
+import { countText, groupText, summaryText } from "./entry-text";
 import type { EntryWindows, Snapshot } from "./entry-windows";
 import {
   linesOf,
@@ -626,6 +626,10 @@ export function EntryLines({
               id: field.id,
               title: field.name,
               hint: field.description || undefined,
+              busy:
+                field.isKept && shown.stand.pendingEntries !== undefined
+                  ? `wird neu berechnet, noch ${countText(shown.stand.pendingEntries)}`
+                  : undefined,
               width: widthOf(field),
             }))}
             menu

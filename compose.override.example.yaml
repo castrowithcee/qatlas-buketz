@@ -34,6 +34,13 @@ services:
     # healthcheck:
     #   disable: true
 
+  worker:
+    environment:
+      SMTP_HOST: mailpit
+      SMTP_PORT: "1025"
+    networks:
+      - mail
+
   # Optional: pages that several people edit at once. They need one address for app and collab, so a
   # reverse proxy in front of both, here Traefik in the external network "proxy". It has to keep
   # connections open that are silent for 60 seconds. PUBLIC_URL in .env is its address then.
