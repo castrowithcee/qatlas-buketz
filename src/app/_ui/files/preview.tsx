@@ -1,12 +1,13 @@
 import { SafeMarkdown } from "@/app/(app)/workspaces/[id]/projekte/[projectId]/aufgaben/markdown";
 import type { FileEntry } from "@/lib/files/entries";
-import { TEXT_PREVIEW_BYTES, type TextPreview } from "@/lib/files/preview";
-import { isMarkdownName } from "@/lib/files/rules";
+import type { TextPreview } from "@/lib/files/preview";
+import { isHtmlName, isMarkdownName } from "@/lib/files/rules";
 import { Icon } from "../icons";
 import { FileContent } from "./content";
 import { hasPreview, iconOf, imageUrl, isImage } from "./content-type";
+import { HtmlPreview } from "./html-preview";
 import { ImageZoom } from "./image-zoom";
-import { fileSize } from "./size";
+import { SourceText } from "./source-text";
 
 const PANEL =
   "bg-raise rounded-content flex min-h-64 min-w-0 flex-col items-center gap-3 p-4 text-center md:min-h-96 md:p-7";
@@ -58,28 +59,14 @@ export function Preview({
             contentPath={contentPath}
           />
         </div>
+      ) : text && !contentPath && isHtmlName({ name, contentType }) ? (
+        <HtmlPreview key={version} id={id} name={name} source={text} />
       ) : text ? (
-        <div className="flex w-full min-w-0 flex-col gap-2 text-left">
-          {text.isCut && (
-            <p role="note" className="text-muted text-sm">
-              {`Gekürzt: Hier steht nur der Anfang (${fileSize(TEXT_PREVIEW_BYTES)}). Lade die Datei herunter, um alles zu sehen.`}
-            </p>
+        <SourceText name={name} source={text}>
+          {isMarkdownName({ name, contentType }) && (
+            <SafeMarkdown>{text.text}</SafeMarkdown>
           )}
-          <div
-            role="region"
-            aria-label={`Inhalt von „${name}“`}
-            tabIndex={0}
-            className="max-h-[65dvh] min-w-0 overflow-auto"
-          >
-            {isMarkdownName({ name, contentType }) ? (
-              <SafeMarkdown>{text.text}</SafeMarkdown>
-            ) : (
-              <pre className="text-sm wrap-anywhere whitespace-pre-wrap">
-                {text.text}
-              </pre>
-            )}
-          </div>
-        </div>
+        </SourceText>
       ) : (
         <>
           <Icon name={iconOf(file)} className="text-muted size-8" />

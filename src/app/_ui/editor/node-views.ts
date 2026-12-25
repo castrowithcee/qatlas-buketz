@@ -6,10 +6,15 @@ import { listLinkAddresses, listTargets } from "@/lib/pages/collab/targets";
 import { pageToHtml } from "@/lib/pages/format/html";
 import { withSymbols } from "../symbol-html";
 import { nodeJson } from "./node-json";
+import type { LiveBlocks } from "./bases/live";
 import type { ShownBoards } from "./boards/shown";
+import { asStep } from "./change";
 import type { FileStates } from "./files/states";
 import type { LinkPreviews } from "./links/previews";
 import type { PageTitles } from "./titles";
+
+const CONTROLS =
+  "a, button, input, select, textarea, dialog, [popover], [contenteditable='true']";
 
 /**
  * What is shown, but not written in: the same checked HTML that a reader gets. The node keeps what stands in it,
@@ -21,8 +26,9 @@ const atomView =
     states?: FileStates,
     previews?: LinkPreviews,
     boards?: ShownBoards,
+    bases?: LiveBlocks,
   ): NodeViewConstructor =>
-  (first, view) => {
+  (first, view, getPos) => {
     const { type } = first;
     const dom: HTMLElement = document.createElement(
       first.isInline ? "span" : "div",
@@ -31,6 +37,14 @@ const atomView =
       // Chromium moves the selection of such a block to the start of the page when text in it can be selected.
       dom.style.userSelect = "none";
       dom.style.setProperty("-webkit-user-select", "none");
+    }
+    /** The entries of a base stand beside the HTML that they hide. */
+    const live =
+      type.name === "base" && bases ? document.createElement("div") : null;
+    const holder = live ? document.createElement("div") : dom;
+    if (live) {
+      live.dataset.liveBase = "";
+      dom.append(holder);
     }
     let shown = first;
     let isGone = false;
@@ -53,8 +67,12 @@ const atomView =
     // A click selects the node and must not leave the text; with Strg or Cmd it opens beside it.
     dom.addEventListener("click", (event) => {
       const link = (event.target as Element).closest("a");
-      // The name in a file block opens the file, the rest of the block selects it. So does the link of a board.
-      if (!link || !view.editable || ["file", "board"].includes(type.name)) {
+      // The name in a file block opens the file, the rest of the block selects it. So does the link of a board or base.
+      if (
+        !link ||
+        !view.editable ||
+        ["file", "board", "base"].includes(type.name)
+      ) {
         return;
       }
       event.preventDefault();
@@ -63,23 +81,50 @@ const atomView =
       }
     });
 
-    function followBoard() {
-      const board: unknown = shown.attrs.board;
-      const id = typeof board === "string" ? board : undefined;
-      if (!boards || id === watched) return;
+    function followObject(kind: "board" | "base", objects?: ShownBoards) {
+      const object: unknown = shown.attrs[kind];
+      const id = typeof object === "string" ? object : undefined;
+      if (!objects || id === watched) return;
       stop?.();
       watched = id;
       stop =
         id === undefined
           ? undefined
-          : boards.watch(id, () => {
-              titles.forget("board", id);
+          : objects.watch(id, () => {
+              titles.forget(kind, id);
               render(true);
             });
     }
 
+    /** Only who sees the base has a place for its entries. */
+    function showLive() {
+      if (!live) return;
+      const { base: baseId, view: viewId } = shown.attrs;
+      const name = baseId && titles.title("base", baseId);
+      if (name) dom.append(live);
+      else live.remove();
+      bases!.set(
+        live,
+        name
+          ? {
+              baseId,
+              viewId: viewId ?? undefined,
+              name,
+              setView(next) {
+                const pos = getPos();
+                if (pos === undefined || !view.editable) return;
+                view.dispatch(
+                  asStep(view.state.tr.setNodeAttribute(pos, "view", next)),
+                );
+              },
+            }
+          : null,
+      );
+    }
+
     function follow() {
-      if (type.name === "board") return followBoard();
+      if (type.name === "board") return followObject("board", boards);
+      if (type.name === "base") return followObject("base", bases);
       const file: unknown = shown.attrs.file;
       const id = typeof file === "string" ? file : undefined;
       if (!states || id === watched) return;
@@ -104,7 +149,7 @@ const atomView =
       const waiting = titles.find(listTargets([json]));
       if (waiting) {
         if (!isStill) {
-          dom.textContent = "…";
+          holder.textContent = "…";
           html = undefined;
         }
         void waiting.then(() => {
@@ -126,6 +171,7 @@ const atomView =
           pictures: titles.picture,
         },
       );
+      showLive();
       shownState = watched === undefined ? undefined : states?.state(watched);
       // A picture that stays the same must not load again.
       if (next === html) return;
@@ -138,7 +184,7 @@ const atomView =
         shown.isInline && content.firstElementChild?.localName === "p"
           ? content.firstElementChild
           : content;
-      dom.replaceChildren(...source.childNodes);
+      holder.replaceChildren(...source.childNodes);
     }
     render();
     return {
@@ -151,13 +197,19 @@ const atomView =
         }
         return true;
       },
-      // The way to a board also works with the keyboard, whose keys would change the text otherwise.
+      // The way to a board also works with the keyboard, whose keys would change the text otherwise. Entries keep
+      // everything to themselves, only the bar above them selects the block.
       stopEvent: ({ target }) =>
-        type.name === "board" &&
         target instanceof Element &&
-        target.closest("a") !== null,
+        (live?.contains(target)
+          ? target.closest("[data-live-bar]") === null ||
+            target.closest(CONTROLS) !== null
+          : type.name === "board" && target.closest("a") !== null),
+      ignoreMutation: ({ target, type }) =>
+        type !== "selection" || (live?.contains(target) ?? false),
       destroy() {
         isGone = true;
+        if (live) bases!.set(live, null);
         stop?.();
         stopPreview?.();
       },
@@ -239,6 +291,7 @@ export const nodeViews = (
   states?: FileStates,
   previews?: LinkPreviews,
   boards?: ShownBoards,
+  bases?: LiveBlocks,
 ) =>
   Extension.create({
     name: "nodeViews",
@@ -254,7 +307,7 @@ export const nodeViews = (
               ...Object.fromEntries(
                 atoms.map(({ name }) => [
                   name,
-                  atomView(titles, states, previews, boards),
+                  atomView(titles, states, previews, boards, bases),
                 ]),
               ),
               taskItem: taskView,

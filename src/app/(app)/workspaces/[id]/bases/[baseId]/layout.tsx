@@ -5,10 +5,12 @@ import {
   baseRelationsPath,
   baseRulesPath,
   baseTablesPath,
+  baseUsagePath,
   filesPath,
 } from "@/lib/auth/routes";
 import { hasPlacePermission } from "@/lib/permissions";
 import { ownBases } from "../../../../own-workspaces";
+import { getPagesShowingBase } from "@/lib/links";
 import { requireBase } from "./base";
 import { BaseHeader } from "./base-header";
 import { LiveBase } from "./live-base";
@@ -30,6 +32,7 @@ export default async function BaseLayout({
     "project.history",
   );
   const areaId = base.personalAreaId;
+  const usage = await getPagesShowingBase(actor, baseId);
 
   return (
     <LiveBase
@@ -76,6 +79,9 @@ export default async function BaseLayout({
                 title: "Dateien",
                 href: filesPath(id, { kind: "base", id: baseId }),
               },
+              ...(usage && usage.entries.length + usage.hidden > 0
+                ? [{ title: "Verwendet in", href: baseUsagePath(id, baseId) }]
+                : []),
             ]}
           />
         }

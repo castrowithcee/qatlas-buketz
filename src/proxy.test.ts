@@ -3,11 +3,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { endpoints } from "@/lib/api/endpoints";
 import {
+  classifyPath,
   guestBoardPath,
   guestImagePath,
   guestImagesPath,
   guestJoinPath,
   guestSessionPath,
+  htmlPagePath,
   publicFilePath,
   publicSharePath,
   publicSymbolPath,
@@ -105,6 +107,49 @@ describe("content security policy of pages", () => {
     expect(policy).toContain("connect-src 'self' data: blob: wss://app.test;");
     expect(policy).not.toContain("unsafe");
     expect(await policyOf()).not.toBe(policy);
+  });
+
+  it("frames nothing but HTML files as pages", async () => {
+    const [, sources] = /frame-src ([^;]+);/.exec(await policyOf())!;
+    expect(sources).toBe("https://app.test/api/html-pages/");
+    expect(`https://app.test${htmlPagePath("f")}`.startsWith(sources!)).toBe(
+      true,
+    );
+    expect(classifyPath(htmlPagePath("f"))).toBe("api");
+  });
+});
+
+describe("what a browser loads before anybody has opened it", () => {
+  const ask = (path: string, headers: Record<string, string>) =>
+    proxy(new NextRequest(new URL(path, "http://app.test"), { headers }));
+
+  it("is refused before a session counts, wherever it leads", async () => {
+    for (const headers of [
+      { "sec-purpose": "prefetch;prerender" },
+      { "sec-purpose": "prefetch" },
+      { purpose: "prefetch" },
+      { "x-moz": "prefetch" },
+    ] as Record<string, string>[]) {
+      for (const path of ["/", "/konto", "/api/none", "/api/v1/me", "/s/x"]) {
+        const refused = await ask(path, headers);
+        expect(refused.status, path).toBe(503);
+        expect(refused.headers.get("cache-control")).toBe("no-store");
+        expect(refused.headers.getSetCookie()).toEqual([]);
+      }
+    }
+    expect(getSession).not.toHaveBeenCalled();
+    expect(countAppRequest).not.toHaveBeenCalled();
+  });
+
+  it("does not concern what Next.js loads ahead and what somebody opens", async () => {
+    for (const headers of [
+      { "next-router-prefetch": "1", rsc: "1" },
+      { "sec-fetch-site": "none", "sec-fetch-mode": "navigate" },
+    ] as Record<string, string>[]) {
+      expect((await ask("/", headers)).headers.get("x-middleware-next")).toBe(
+        "1",
+      );
+    }
   });
 });
 

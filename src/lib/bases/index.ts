@@ -126,6 +126,8 @@ export * from "./handover";
 export * from "./own";
 export * from "./rules";
 export type { BaseEntryRef } from "./shared";
+export * from "./page-base";
+export * from "./page-views";
 export * from "./views";
 export * from "./tables";
 export {

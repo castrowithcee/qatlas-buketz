@@ -38,6 +38,8 @@ export interface HtmlOptions {
   symbols?: (kind: TitleKind, id: string) => PageSymbol | undefined;
   /** Address of the picture of a board the reader may see. Without one only its name is shown. */
   pictures?: (boardId: string) => string | undefined;
+  /** The interface puts the entries of a base into its block, so the block names the base and its view. */
+  live?: boolean;
   /** The stored preview of a foreign address. Without one the address stands there. */
   previews?: (href: string) => LinkCard | undefined;
   /**
@@ -94,6 +96,8 @@ const PREVIEW_URL =
   /^\/api\/v1\/workspaces\/[0-9a-f-]{36}\/link-previews\/[0-9a-f-]{36}\/(image|icon)$/;
 const BOARD_PICTURE_URL =
   /^\/api\/v1\/boards\/[A-Za-z0-9_-]{1,64}\/svg(\?v=\d+-\d+)?$/;
+/** The format takes other ids as well, but no base has one. */
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const SYMBOL_IMAGE_URL = /^\/api\/symbol-images\/[0-9a-f-]{36}$/;
 const SYMBOL_ICON = /^#symbol-[a-z0-9-]{1,60}$/;
 const SYMBOL_COLOR = /^#[0-9a-f]{6}$/;
@@ -158,7 +162,7 @@ const SCHEMA: Schema = {
     code: ["dataLanguage"],
     aside: ["dataBlock", "dataKind"],
     div: ["dataBlock", "dataKind", "dataExternal", width],
-    figure: ["dataBlock", align, width],
+    figure: ["dataBlock", ["dataBase", UUID], ["dataView", UUID], align, width],
   },
   // A prefix, so that no ID can stand for a property of the document.
   clobber: ["id"],
@@ -779,12 +783,24 @@ function pageTree(page: unknown, options: HtmlOptions): Root {
         );
         return [line!, ...scanNote(file), ...rest];
       }
-      case "base":
-        return labelled(
-          "base",
-          "Base",
-          pointer("base", nodeAttr(node, "base"), options),
+      case "base": {
+        const id = nodeAttr(node, "base");
+        const title = pointer("base", id, options);
+        if (!options.live || !id || !options.titles?.("base", id)) {
+          return labelled("base", "Base", title);
+        }
+        return leaf(
+          el(
+            "figure",
+            {
+              dataBlock: "base",
+              dataBase: id,
+              dataView: nodeAttr(node, "view"),
+            },
+            [part("title", [text("Base: "), title])],
+          ),
         );
+      }
       case "board":
         return leaf(
           el("figure", { dataBlock: "board" }, boardCard(node, options)),

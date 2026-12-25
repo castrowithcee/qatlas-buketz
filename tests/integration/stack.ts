@@ -10,6 +10,8 @@ function docker(args: string[], options: { input?: string } = {}): string {
   return execFileSync("docker", args, {
     encoding: "utf8",
     input: options.input,
+    // The list of all server actions of the build alone is more than the usual megabyte.
+    maxBuffer: 32 * 1024 * 1024,
     stdio: [options.input === undefined ? "ignore" : "pipe", "pipe", "pipe"],
   });
 }
