@@ -584,6 +584,25 @@ BEGIN
 END;
 $$;
 
+-- Locks the base or ends that, for whoever may edit in it: the row itself is only changed by who manages the base.
+-- False and nothing is changed while it is restricted.
+CREATE FUNCTION app.protect_base(of_base uuid, wanted text) RETURNS boolean
+  LANGUAGE plpgsql SECURITY DEFINER
+  SET search_path = pg_catalog, pg_temp
+AS $$
+BEGIN
+  IF app.has_place_permission(of_base, 'project.edit') IS NOT TRUE THEN
+    RAISE EXCEPTION 'the base is not editable' USING ERRCODE = 'insufficient_privilege', CONSTRAINT = 'base_protection_right';
+  END IF;
+  PERFORM 1 FROM app.base b WHERE b.id = of_base FOR NO KEY UPDATE;
+  IF (SELECT b.restricted FROM app.base b WHERE b.id = of_base) THEN
+    RETURN false;
+  END IF;
+  UPDATE app.base b SET protection = wanted WHERE b.id = of_base AND b.protection <> wanted;
+  RETURN true;
+END;
+$$;
+
 -- Restricts the base to these, or changes the list, and ends a lock. Those of whom only the number is known stay on
 -- it. False and nothing is changed when one of them is unknown, not seen or not among those who may edit.
 CREATE FUNCTION app.restrict_base(of_base uuid, accounts uuid[], groups uuid[]) RETURNS boolean

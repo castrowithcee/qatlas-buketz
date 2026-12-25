@@ -209,10 +209,15 @@ async function refusal(
   const may = (permission: "project.view" | "project.manage") =>
     clientHasPlacePermission(client, place, placeId, permission);
   if (!(await may("project.view"))) return { status: "not_found" };
-  return (access === "read" || actor.tokenId === undefined) &&
-    (await may("project.manage"))
-    ? null
-    : { status: "forbidden" };
+  if (access === "write" && actor.tokenId !== undefined) {
+    return { status: "forbidden" };
+  }
+  if (!(await may("project.manage"))) return { status: "forbidden" };
+  // Before what the rule names is checked, which would only tell that the rule cannot act.
+  if (access === "write" && place === "base") {
+    await client.query("SELECT app.check_base_writable($1)", [placeId]);
+  }
+  return null;
 }
 
 const selectAutomation = async <R extends OneOf>(

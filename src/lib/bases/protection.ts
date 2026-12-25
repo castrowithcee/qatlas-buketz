@@ -40,19 +40,13 @@ export function protectBase(
       clientHasPlacePermission(client, "base", baseId, permission);
     if (!(await may("project.view"))) return { status: "not_found" as const };
     if (!(await may("project.edit"))) return { status: "forbidden" as const };
-    const { rows } = await client.query<{
-      version: number;
-      restricted: boolean;
-    }>("SELECT version, restricted FROM base WHERE id = $1 FOR NO KEY UPDATE", [
-      baseId,
-    ]);
-    const { version, restricted } = rows[0]!;
-    if (restricted) return { status: "restricted" as const };
-    await client.query(
-      "UPDATE base SET protection = $2 WHERE id = $1 AND protection <> $2",
+    const before = await selectVersion(client, baseId);
+    const { rows } = await client.query<{ done: boolean }>(
+      "SELECT app.protect_base($1, $2) AS done",
       [baseId, protection],
     );
-    return changed(client, baseId, version);
+    if (!rows[0]!.done) return { status: "restricted" as const };
+    return changed(client, baseId, before);
   });
 }
 
