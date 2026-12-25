@@ -16,6 +16,7 @@ import {
   workspacePublicSharesPath,
   workspaceRolesPath,
   workspaceSettingsPath,
+  workspaceUsagePath,
 } from "@/lib/auth/routes";
 import type { IconName } from "./icons";
 import { within, type NavWorkspace } from "./nav-entries";
@@ -45,6 +46,7 @@ export function workspaceSettings({
   canManageCatalogs,
   canRename,
   canInspect,
+  canViewUsage,
 }: NavWorkspace): SettingsEntry[] {
   const entry = (title: string, href: string, icon: IconName) => ({
     title,
@@ -54,6 +56,9 @@ export function workspaceSettings({
   return [
     ...(canManageSettings
       ? [entry("Allgemein", workspaceSettingsPath(id), "settings")]
+      : []),
+    ...(canViewUsage
+      ? [entry("Übersicht", workspaceUsagePath(id), "chartColumn")]
       : []),
     // The right of owners alone, like renaming.
     ...(canRename

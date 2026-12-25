@@ -48,7 +48,8 @@ export function TotpSetup({ next }: { next: string }) {
 
   if (!enrollment) {
     return (
-      <form onSubmit={start} className="flex flex-col gap-4">
+      <form onSubmit={start} className="flex flex-col gap-3">
+        <h2 className="text-base font-semibold">Schritt 1: Bestätigen</h2>
         <p className="text-sm">
           Bestätige mit deinem Passwort, um eine Authenticator-App zu verbinden.
         </p>
@@ -66,7 +67,8 @@ export function TotpSetup({ next }: { next: string }) {
   }
 
   return (
-    <form onSubmit={confirm} className="flex flex-col gap-4">
+    <form onSubmit={confirm} className="flex flex-col gap-3">
+      <h2 className="text-base font-semibold">Schritt 2: App verbinden</h2>
       <p className="text-sm">
         Füge in deiner Authenticator-App ein Konto hinzu, über{" "}
         <a href={enrollment.uri} className="underline">

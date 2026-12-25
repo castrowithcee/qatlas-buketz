@@ -53,9 +53,10 @@ export function LostInputs({
  */
 export function takeOwnTexts(prefix: string): OwnText[] {
   return takeUnsent(prefix).flatMap((input) => {
-    // Below a place the name still holds the task or entry, or that it is a setting.
+    // Below a place the name still holds the task or entry, or that it is a setting. Below an app it holds the page,
+    // the block and the entry.
     const name = input.name.replace(
-      /^(task:[^:]+|table:[^:]+:entry:[^:]+|setting):/,
+      /^(task:[^:]+|table:[^:]+:entry:[^:]+|page:[^:]+:[^:]*:[^:]+|setting):/,
       "",
     );
     const label = labelOf(name);

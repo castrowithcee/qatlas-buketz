@@ -491,6 +491,8 @@ export function openPageSession({
       lose(reason);
       return cleared;
     },
+    isOnlyHere: () =>
+      Boolean(writing || cannotWrite) && state.save !== "confirmed",
     async forget() {
       close();
       found = [];

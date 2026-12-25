@@ -39,6 +39,7 @@ import {
   removeUnusedWords,
 } from "@/lib/search/rebuild";
 import { queueSymbolScans } from "@/lib/symbols/scan";
+import { refreshWorkspaceUsage } from "@/lib/workspaces/usage-refresh";
 import { handlers } from "./handlers";
 import { writeFileSync } from "node:fs";
 
@@ -267,7 +268,7 @@ async function main(): Promise<void> {
   };
   // Other people's servers, a file that takes its whole time limit, a large import, a large place or
   // table to delete, a table that is calculated again or converted, a long history that is taken back, a
-  // large export and a slow mail server hold up nothing else.
+  // large export, a slow mail server and counting a large workspace hold up nothing else.
   await Promise.all([
     runJobs(
       {
@@ -303,6 +304,9 @@ async function main(): Promise<void> {
     watchDates("care for inspections", tendInspections),
     watchDates("notices of areas to be deleted", tendDepartures),
     carryOut("log of inspections", logInspectionEvents),
+    watchDates("usage of workspaces", () =>
+      refreshWorkspaceUsage(() => stopping),
+    ),
     runJobs({ only: PAGE_IMPORT_JOB }, 1),
     runJobs({ only: BASE_IMPORT_JOB }, 1),
     runJobs({ only: PLACE_PURGE_JOB }, 1),

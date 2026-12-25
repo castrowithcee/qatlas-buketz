@@ -18,9 +18,9 @@ import {
   countText,
   DELETED,
   inTrash,
+  kindsOf,
   isFiltered,
   SEARCH_TABS,
-  SHOWN_KINDS,
   searchQuery,
   STATE,
   sumCounts as sum,
@@ -55,11 +55,14 @@ const tabsOf = (trash: boolean | undefined) =>
 function KindTabs({
   tabs,
   tab,
+  trash,
   counts,
   onChange,
 }: {
   tabs: typeof SEARCH_TABS;
   tab: string | null;
+  /** Whether the counts are of what is in the trash. */
+  trash: boolean;
   counts: SearchCounts;
   onChange: (tab: string | null) => void;
 }) {
@@ -69,25 +72,23 @@ function KindTabs({
       aria-label="Art"
       className="flex min-w-0 [scrollbar-width:none] gap-1 overflow-x-auto max-md:-mx-4 max-md:px-4 max-md:py-1 md:-mx-1 md:px-1 md:py-1"
     >
-      {[{ id: null, name: "Alles", kinds: SHOWN_KINDS }, ...tabs].map(
-        ({ id, name, kinds }) => {
-          const count = sum(counts, kinds);
-          return (
-            <button
-              key={name}
-              type="button"
-              aria-pressed={id === tab}
-              onClick={() => onChange(id)}
-              className={`min-h-target aria-pressed:bg-fg aria-pressed:text-bg hover:not-aria-pressed:bg-hover flex shrink-0 items-center gap-1.5 rounded-full px-3 whitespace-nowrap aria-pressed:font-semibold ${count.count > 0 ? "text-muted" : "text-faint"}`}
-            >
-              {name}{" "}
-              <span className="text-xs font-normal tabular-nums">
-                {countText(count)}
-              </span>
-            </button>
-          );
-        },
-      )}
+      {[{ id: null, name: "Alles" }, ...tabs].map(({ id, name }) => {
+        const count = sum(counts, kindsOf(id, trash));
+        return (
+          <button
+            key={name}
+            type="button"
+            aria-pressed={id === tab}
+            onClick={() => onChange(id)}
+            className={`min-h-target aria-pressed:bg-fg aria-pressed:text-bg hover:not-aria-pressed:bg-hover flex shrink-0 items-center gap-1.5 rounded-full px-3 whitespace-nowrap aria-pressed:font-semibold ${count.count > 0 ? "text-muted" : "text-faint"}`}
+          >
+            {name}{" "}
+            <span className="text-xs font-normal tabular-nums">
+              {countText(count)}
+            </span>
+          </button>
+        );
+      })}
     </div>
   );
 }
@@ -250,10 +251,7 @@ export function SearchView({
         ?.click();
   }
 
-  const found = sum(
-    counts,
-    SEARCH_TABS.find(({ id }) => id === loaded.tab)?.kinds ?? SHOWN_KINDS,
-  );
+  const found = sum(counts, kindsOf(loaded.tab, inTrash(loaded)));
   return (
     <div onKeyDown={onKeyDown} className="flex min-w-0 flex-1 flex-col">
       <div
@@ -312,6 +310,7 @@ export function SearchView({
           )}
         </form>
         <KindTabs
+          trash={inTrash(loaded)}
           tabs={tabsOf(loaded.trash)}
           tab={state.tab}
           counts={counts}

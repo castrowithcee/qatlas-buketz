@@ -1,5 +1,6 @@
 import { query } from "@/lib/db";
-import { getStorage } from "@/lib/storage";
+import { log } from "@/lib/log";
+import { getStorage, isStorageKey } from "@/lib/storage";
 
 // As app.file_upload_until: longer than any upload can still be writing.
 const STALE_WRITE_MS = 24 * 60 * 60 * 1000;
@@ -28,7 +29,10 @@ export async function cleanUpFiles(): Promise<void> {
     for (const { key } of due.rows) {
       after = key;
       try {
-        await storage.delete(key);
+        // No driver ever stored anything under such a key, and none will take it later.
+        if (isStorageKey(key)) await storage.delete(key);
+        // Written by hand, the key may be the name of a file.
+        else log("error", "invalid storage key dropped from the removals");
         await query("DELETE FROM file_removal WHERE storage_key = $1", [key]);
       } catch (error) {
         // One content that cannot be deleted must not hold up the others.

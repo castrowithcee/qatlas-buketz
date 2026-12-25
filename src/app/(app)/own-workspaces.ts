@@ -1,6 +1,7 @@
 import { headers } from "next/headers";
 import { cache } from "react";
 import { personalOwner } from "@/app/_ui/personal-text";
+import { listGrantedApps } from "@/lib/apps";
 import { getSessionActor } from "@/lib/auth/access";
 import {
   getWorkspaceBases,
@@ -88,6 +89,7 @@ export const ownWorkspaces = cache(async () => {
         bases,
         personal,
         shared,
+        apps,
         canManageSettings,
         canManageCatalogs,
         canManageGroups,
@@ -105,6 +107,8 @@ export const ownWorkspaces = cache(async () => {
         actor && listPersonal(actor, workspace.id),
         actor &&
           listSharedWithMe(actor, workspace.id, { limit: 1, after: null }),
+        actor &&
+          listGrantedApps(actor, workspace.id, { limit: 1, after: null }),
         may("workspace_settings.manage"),
         may("workspace_catalog.manage"),
         may("groups.manage"),
@@ -150,7 +154,7 @@ export const ownWorkspaces = cache(async () => {
             ...(inPersonal?.own ?? []),
             ...(personalBases?.own ?? []),
           ].map(({ id }) => id),
-          hasShared: !!shared && shared.items.length > 0,
+          hasShared: !!shared?.items.length || !!apps?.items.length,
           // Only what the browser needs; the frame hands this to a client component.
           projects: data.projects.map(
             ({ id, name, archived, version, canEdit, canManage }) => ({

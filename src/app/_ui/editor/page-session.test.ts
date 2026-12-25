@@ -277,6 +277,23 @@ describe("accounts", () => {
     expect(await hasUnsavedPages("anna")).toBe(true);
   });
 
+  it("count as unsaved for signing out, even if the device keeps nothing", async () => {
+    const session = await opened(open());
+    const put = vi
+      .spyOn(IDBObjectStore.prototype, "put")
+      .mockImplementation(() => {
+        throw new DOMException("full", "QuotaExceededError");
+      });
+    service.isStoring = false;
+    write(session, " nur hier");
+    await soon(async () => expect(await hasUnsavedPages("anna")).toBe(true));
+    expect(await hasChanges("anna")).toBe(false);
+    expect(await hasUnsavedPages("bert")).toBe(false);
+    await forgetAccount("anna");
+    expect(await hasUnsavedPages("anna")).toBe(false);
+    put.mockRestore();
+  });
+
   it("leave nothing behind when they sign out", async () => {
     const session = await opened(open());
     service.isStoring = false;
