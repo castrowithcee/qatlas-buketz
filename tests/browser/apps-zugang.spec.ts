@@ -75,7 +75,10 @@ async function openAccess(page: Page, name: string) {
     list,
     async give(entered: string) {
       await who.fill(entered);
-      await who.press("Enter");
+      // Not with Enter: with a group that is suggested, WebKit takes that first.
+      await sheet
+        .getByRole("button", { name: "Einladen", exact: true })
+        .click();
       await expect(who).toHaveValue("");
     },
     async take(name: string) {
