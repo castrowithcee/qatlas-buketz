@@ -1,7 +1,7 @@
 import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
 import { getStorage } from "@/lib/storage";
-import { FILE_WITH_VERSION, versionGuest } from "./shown";
+import { FILE_WITH_VERSION, seesPastSql, versionGuest } from "./shown";
 import {
   beginUpload,
   discardUpload,
@@ -38,18 +38,18 @@ export function listFileVersions(
 ): Promise<FileVersion[]> {
   if (!UUID.test(fileId)) return Promise.resolve([]);
   return withActingAccount(actor, async (client) => {
-    const history = "app.has_place_permission(f.place_id, 'project.history')";
     // shortcut: only the newest 50; page them once files have more.
     const { rows } = await client.query<FileVersion>(
       `SELECT x.number, to_char(x.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS "on",
-              CASE WHEN ${history} THEN
+              CASE WHEN h.sees THEN
                 to_char(x.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') END AS "at",
-              CASE WHEN ${history} THEN (SELECT json_build_object('id', u.id, 'name', u.name)
+              CASE WHEN h.sees THEN (SELECT json_build_object('id', u.id, 'name', u.name)
                 FROM auth_user u WHERE u.id = x.created_by) END AS "by",
-              CASE WHEN ${history} THEN x.created_by_token END AS "byToken",
-              CASE WHEN ${history} THEN ${versionGuest("x")} END AS "byGuest",
+              CASE WHEN h.sees THEN x.created_by_token END AS "byToken",
+              CASE WHEN h.sees THEN ${versionGuest("x")} END AS "byGuest",
               x.number = v.number AS "isCurrent"
          FROM ${FILE_WITH_VERSION} JOIN file_version x ON x.file_id = f.id
+        CROSS JOIN LATERAL (SELECT ${seesPastSql("x.created_at")} AS sees OFFSET 0) h
         WHERE f.id = $1 AND f.deleted_at IS NULL
           AND (x.number = v.number
             OR (x.scan_state IN ('clean', 'unscanned')

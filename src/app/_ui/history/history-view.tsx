@@ -62,6 +62,14 @@ function Choice({
   );
 }
 
+/** Says that some of the history is from another place, and neither who nor when nor how much. */
+export const HiddenPast = () => (
+  <p className="text-muted text-sm">
+    Frühere Fassungen und Verlauf aus der Zeit an einem anderen Ort sind
+    verborgen. Sehen kann sie nur, wer dort das Recht dazu hat.
+  </p>
+);
+
 /**
  * The page with the history of an object, below the head of its place: what was done, filtered and
  * bundled, and beside it two versions. The caller has checked who may see it.
@@ -157,13 +165,7 @@ export function HistoryView({
                 )}
               />
               {above}
-              {hidesPast && (
-                <p className="text-muted text-sm">
-                  Frühere Fassungen und Verlauf aus der Zeit an einem anderen
-                  Ort sind verborgen. Sehen kann sie nur, wer dort das Recht
-                  dazu hat.
-                </p>
-              )}
+              {hidesPast && <HiddenPast />}
               <HistoryList
                 // Another filter is another list.
                 key={filter ?? "all"}
