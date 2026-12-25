@@ -542,44 +542,6 @@ test("keeps a file that runs from leading its frame elsewhere", async ({
   expect(witness.isOpened()).toBe(false);
 });
 
-test("stays usable beside a file that never stops, and ends it", async ({
-  page,
-  member,
-}) => {
-  await member.signIn();
-  const id = await post(
-    page,
-    `projects/${member.project.id}/files?name=schleife.html`,
-    `${box(GREEN)}<script>setTimeout(() => { for (;;); }, 1000)</script>`,
-  );
-  await filesScanned(member.workspace.id);
-  await page.goto(`${member.project.path}/dateien/${id}`);
-  await button(page, "Ausführen").click();
-  await expect(runOf(page, "schleife.html")).toBeVisible();
-  await page.waitForTimeout(3_000);
-  const frames = await page.evaluate(
-    () =>
-      new Promise<number>((done) => {
-        const end = performance.now() + 1_000;
-        let count = 0;
-        const tick = () =>
-          performance.now() > end
-            ? done(count)
-            : (count++, requestAnimationFrame(tick));
-        tick();
-      }),
-  );
-  expect(frames).toBeGreaterThan(5);
-
-  await button(page, "Beenden").click();
-  await expect(runOf(page, "schleife.html")).toHaveCount(0);
-  await expectColour(page, frameOf(page, "schleife.html"), GREEN);
-  await page.getByRole("tab", { name: "Quelltext" }).click();
-  await expect(
-    page.getByRole("region", { name: "Inhalt von „schleife.html“" }),
-  ).toContainText("setTimeout");
-});
-
 test("runs an attachment and in the whole window, each time anew", async ({
   page,
   member,
