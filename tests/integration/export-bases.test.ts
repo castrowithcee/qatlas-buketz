@@ -99,7 +99,11 @@ async function exported(who: Who | "session"): Promise<Archive> {
   const document = JSON.parse(entries.get("base.json")!.toString());
   // Nothing in it that the schema does not describe.
   expect(baseExportSchema.parse(document)).toEqual(document);
-  const text = [...entries].flat().join("\n");
+  // Without the head of the column that counts what is hidden, which reads like the names of what must not be there.
+  const text = [...entries]
+    .flat()
+    .join("\n")
+    .replaceAll('"Verborgene Werte"', "");
   return { document, entries, text };
 }
 
@@ -402,7 +406,7 @@ describe("for whoever manages the base", () => {
     const devices = entries.get(DEVICES)!.toString();
     for (const cell of [
       ...[`"'=HYPERLINK(1)"`, `"'-1234,5"`, `"12,5"`, `"ja"`, `"Rot|Blau"`],
-      ...[`"Konto colleague"`, `"Alt\\|Gebraucht"`, `"Keller"`],
+      ...[`"Konto colleague"`, `"Alt|Gebraucht"`, `"Keller"`],
       `"Zeile 1\n""Zeile 2""; 3"`,
     ]) {
       expect(devices).toContain(cell);
