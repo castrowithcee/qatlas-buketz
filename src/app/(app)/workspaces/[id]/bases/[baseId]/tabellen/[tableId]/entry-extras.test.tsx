@@ -335,7 +335,10 @@ describe("a comment on an entry", () => {
     expect(held.asked.some((one) => one.endsWith("/e0?kommentar=c1"))).toBe(
       true,
     );
-    expect(server.markRead).toHaveBeenCalledExactlyOnceWith("n");
+    // The sheet around the comment has the focus first, and its text as well.
+    await waitFor(() =>
+      expect(server.markRead).toHaveBeenCalledExactlyOnceWith("n"),
+    );
     fireEvent.click(screen.getByRole("button", { name: "Nächster Eintrag" }));
     await screen.findByText("Text d");
     expect(window.location.search).toBe("?eintrag=e1");
