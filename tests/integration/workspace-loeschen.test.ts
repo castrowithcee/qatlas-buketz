@@ -81,7 +81,7 @@ const reads = () => {
     "bases",
     "boards",
     "tasks",
-    "task-counts",
+    "task-counts?groupBy=status",
     "file-entries",
     "fields",
     "groups",
