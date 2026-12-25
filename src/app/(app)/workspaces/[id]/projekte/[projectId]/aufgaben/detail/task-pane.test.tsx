@@ -96,6 +96,17 @@ describe("TaskPane", () => {
     }
   });
 
+  it("opens it also when the task is gone before the way back is told", () => {
+    show(["(__SLOT__)", "(.)aufgaben", one]);
+    fireEvent.click(screen.getByRole("button", { name: "Schließen" }));
+    fireEvent.click(screen.getByText("Zweite"));
+    cleanup();
+    window.dispatchEvent(new Event("popstate"));
+    expect(next.push).toHaveBeenCalledExactlyOnceWith(`/p/aufgaben/${two}`, {
+      scroll: false,
+    });
+  });
+
   it("loads other pages below aufgaben/, and what follows the form, as a whole", () => {
     for (const [task, children] of [
       [["(__SLOT__)", "(.)aufgaben", "neu"], []],

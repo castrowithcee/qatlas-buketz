@@ -28,13 +28,6 @@ export function useTaskWay(
     way.current = "open";
     router[how](address, { scroll: false });
   });
-  const isBack = useEffectEvent(() => {
-    if (way.current !== "leaving") return;
-    way.current = addressOf(new URL(window.location.href)) ? "open" : "left";
-    const next = chosen.current;
-    chosen.current = null;
-    if (next !== null) go(next);
-  });
   const follow = useEffectEvent((event: MouseEvent) => {
     const { button, metaKey, ctrlKey, shiftKey, altKey } = event;
     if (button !== 0 || metaKey || ctrlKey || shiftKey || altKey) return;
@@ -51,19 +44,28 @@ export function useTaskWay(
   useEffect(() => {
     if (!isOpen) return;
     const onClick = (event: MouseEvent) => follow(event);
-    const onBack = () => isBack();
     document.addEventListener("click", onClick, true);
-    window.addEventListener("popstate", onBack);
-    return () => {
-      document.removeEventListener("click", onClick, true);
-      window.removeEventListener("popstate", onBack);
-    };
+    return () => document.removeEventListener("click", onClick, true);
   }, [isOpen]);
 
   return () => {
     chosen.current = null;
     if (way.current !== "open") return;
     way.current = "leaving";
+    // Not in an effect: the task can be gone before its turn comes.
+    window.addEventListener(
+      "popstate",
+      () => {
+        const next = chosen.current;
+        chosen.current = null;
+        const isAtTask = addressOf(new URL(window.location.href)) !== null;
+        way.current = isAtTask || next !== null ? "open" : "left";
+        if (next !== null) {
+          router[isAtTask ? "replace" : "push"](next, { scroll: false });
+        }
+      },
+      { once: true },
+    );
     router.back();
   };
 }
