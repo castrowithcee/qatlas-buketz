@@ -66,6 +66,8 @@ export type PageView = {
   /** The pages it lies under, the top one first. */
   ancestors: { id: string; title: string; symbol: PageSymbol | null }[];
   lastChange: LastChange;
+  /** Whether there is a history for the actor, also where who made the last change stays hidden. */
+  seesHistory: boolean;
 };
 
 /** A page with its way through the tree; null when it is none the actor sees in this place. */
@@ -89,7 +91,8 @@ export function getPageView(
               (SELECT COALESCE(json_agg(json_build_object('id', up.id, 'title', up.title)
                                         ORDER BY up.height DESC), '[]'::json)
                  FROM up WHERE up.height > 0) AS ancestors,
-              ${lastChangeSql("$4")} AS "lastChange"
+              ${lastChangeSql("$4")} AS "lastChange",
+              p.place_id IN (SELECT app.places_with_permission('project.history')) AS "seesHistory"
          FROM page p JOIN page_type t ON t.id = p.type_id
          JOIN place pl ON pl.id = p.place_id
          JOIN page_head h ON h.page_id = p.id

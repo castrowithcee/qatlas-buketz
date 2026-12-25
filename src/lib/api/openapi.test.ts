@@ -89,6 +89,7 @@ describe("lists", () => {
       const success = responses[200];
       const isList =
         path.endsWith("/entries/summary") ||
+        path.endsWith("/chart") ||
         (success instanceof z.ZodObject && "nextCursor" in success.shape);
       expect(query?.shape.format === formatParam, path).toBe(isList);
       if (method !== "GET") continue;

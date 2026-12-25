@@ -271,6 +271,11 @@ describe("TOON", () => {
     const entry = randomUUID();
     const line = randomUUID(); // of the history of the base
     const app = randomUUID();
+    const [appView, appPage, appBlock] = [
+      randomUUID(),
+      "seite0000000",
+      "block0000000",
+    ];
     const group = randomUUID();
     const taskImport = randomUUID();
     const webhook = randomUUID();
@@ -359,8 +364,31 @@ INSERT INTO app.base_app (id, workspace_id, base_id, name, position) VALUES ('${
 INSERT INTO app.base_app_draft (id, workspace_id, base_id, document)
   SELECT id, workspace_id, base_id, '{"version": 1, "pages": []}' FROM app.base_app WHERE id = '${app}';
 INSERT INTO app.base_app_version (app_id, workspace_id, base_id, number, document, views, shown)
-  SELECT id, workspace_id, base_id, n, document, '{}', jsonb_build_object('app', document, 'views', '{}'::jsonb)
-    FROM app.base_app_draft, generate_series(1, 2) n WHERE id = '${app}';
+  SELECT a.id, a.workspace_id, a.base_id, n, v.document, v.views, jsonb_build_object('app', v.document, 'views', v.views)
+    FROM app.base_app a, generate_series(1, 2) n,
+         (VALUES ('${JSON.stringify({
+           version: 1,
+           pages: [
+             {
+               id: appPage,
+               name: "L",
+               kind: "list",
+               tableId: table,
+               blocks: [
+                 {
+                   ...{ id: appBlock, type: "view", viewId: appView },
+                   ...{ x: 0, y: 0, w: 12, h: 1 },
+                 },
+               ],
+             },
+           ],
+         })}'::jsonb, '${JSON.stringify({
+           [appView]: {
+             ...{ tableId: table, name: "V", presentation: "table" },
+             options: { fields: [column], sort: [], summaries: {} },
+           },
+         })}'::jsonb)) v (document, views)
+   WHERE a.id = '${app}';
 INSERT INTO app.base_app_access (id, workspace_id, base_id, app_id, user_id, level) VALUES (gen_random_uuid(), '${data[0]!.id}', '${base}', '${app}', '${ids.u}', 'view');
 INSERT INTO app.base_entry_with_trash (workspace_id, base_id, table_id, position, deleted_at) VALUES ('${data[0]!.id}', '${base}', '${table}', 2, now());
 INSERT INTO app.base_view (workspace_id, base_id, table_id, created_by, name, presentation, options, position) VALUES ('${data[0]!.id}', '${base}', '${table}', '${ids.u}', 'V', 'table', '{}', 1);
@@ -549,7 +577,7 @@ INSERT INTO app.trashed_place (place_id, workspace_id, kind) VALUES ('${deletedP
           item.get &&
           "text/toon" in item.get.responses[200].content &&
           // Of the same kind, but no list.
-          !path.endsWith("/summary"),
+          !/\/(summary|chart)$/.test(path),
       )
       .map(([path]) =>
         path
@@ -574,8 +602,13 @@ INSERT INTO app.trashed_place (place_id, workspace_id, kind) VALUES ('${deletedP
           .replace("{taskId}", task)
           .replace(
             "{pageId}",
-            path.startsWith("/api/v1/shared-pages/") ? sharedPage : parentPage,
+            path.startsWith("/api/v1/shared-pages/")
+              ? sharedPage
+              : path.startsWith("/api/v1/apps/")
+                ? appPage
+                : parentPage,
           )
+          .replace("{blockId}", appBlock)
           .replace("{boardId}", board)
           .replace("{number}", "1")
           .replace("{groupId}", group)

@@ -21,6 +21,7 @@ import { fileSchema } from "./dateien";
 import { fieldSchema, optionSchema, projectFieldSchema } from "./felder";
 import { catalogContracts } from "./kataloge";
 import {
+  hiddenVersionsSchema,
   pageSchema,
   pageVersionSchema,
   teamspaceSchema,
@@ -287,6 +288,9 @@ const exportedPageSchema = pageSchema
       .meta({
         description: `The saved versions, oldest first. One that holds Markdown text has it as blocks too. ${placeHistoryOnly}`,
       }),
+    hiddenVersions: hiddenVersionsSchema.nullable().meta({
+      description: `true when versions are missing here, because they are from another place and the account may not see the history there. ${placeHistoryOnly}`,
+    }),
   });
 
 const boardContentShape = {

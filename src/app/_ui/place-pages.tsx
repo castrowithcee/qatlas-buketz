@@ -359,8 +359,7 @@ export async function PlacePage({
         action={
           <div className="flex items-center gap-1.5 max-md:gap-0">
             <LockMark isLocked={isLocked} setLock={setLock} />
-            {/* The time is only there for who may see the history. */}
-            {page.lastChange.at !== null && (
+            {page.seesHistory && (
               <HistoryLink
                 href={historyPath(pagePath(workspaceId, place, page.id))}
               />
