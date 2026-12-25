@@ -59,6 +59,20 @@
   --label-purple: #9163d6;
   --label-pink: #d2559b;
 
+  /*
+   * Parts of a chart, in this order. Neighbours in it stay apart with every colour vision, others only with the
+   * words beside them. The first one is for a chart of a single row, neutral for what is no value of its own.
+   */
+  --chart-blue: light-dark(#257de0, #338ced);
+  --chart-orange: light-dark(#de5a10, #e76624);
+  --chart-aqua: light-dark(#00987a, #00a888);
+  --chart-yellow: light-dark(#b57c00, #d28e05);
+  --chart-magenta: light-dark(#d9558f, #e24d8b);
+  --chart-green: light-dark(#0a7d1e, #0aac23);
+  --chart-violet: light-dark(#6a4ce2, #9887ef);
+  --chart-red: light-dark(#d23338, #eb6263);
+  --chart-neutral: light-dark(#7f8794, #7d8592);
+
   /* Text and highlight colours a writer picks for the content of pages. */
   --ink-gray: light-dark(#4a515e, #b9bfcc);
   --ink-brown: light-dark(#74462a, #dcb08d);

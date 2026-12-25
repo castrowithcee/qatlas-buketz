@@ -130,7 +130,7 @@ export function sortLevel<Options extends DisplayOptions>(
   };
 }
 
-const INTERVALS: { id: BaseInterval; name: string }[] = [
+export const INTERVALS: { id: BaseInterval; name: string }[] = [
   { id: "day", name: "Tag" },
   { id: "week", name: "Woche" },
   { id: "month", name: "Monat" },

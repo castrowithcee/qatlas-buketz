@@ -62,6 +62,7 @@ describe("the pages of a base", () => {
       "Symbol ändern",
       "Personen einladen",
       "Einstellungen",
+      "In Seite einbetten",
       "Link kopieren",
       "Archivieren",
       "Löschen",
@@ -70,6 +71,7 @@ describe("the pages of a base", () => {
     render(<BaseHeader workspaceId="w" base={base} canManage={false} />);
     expect(items("Aktionen für Base Inventar")).toEqual([
       "Personen",
+      "In Seite einbetten",
       "Link kopieren",
     ]);
   });
@@ -94,6 +96,7 @@ describe("the pages of a base", () => {
     }
     expect(items("Aktionen für Base Inventar")).toEqual([
       "Personen",
+      "In Seite einbetten",
       "Ans Team übergeben",
       "Link kopieren",
     ]);

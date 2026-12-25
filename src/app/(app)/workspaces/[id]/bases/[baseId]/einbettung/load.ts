@@ -14,15 +14,16 @@ import {
 import {
   loadFields,
   loadFirst,
+  loadFirstChart,
   loadViews,
   type FirstEntries,
 } from "../tabellen/[tableId]/data";
 import type { EntryField } from "../tabellen/[tableId]/types";
 import {
+  fitted,
   missingNotes,
   pagePresentation,
   readAddress,
-  withLanes,
   type PagePresentation,
 } from "../tabellen/[tableId]/view-options";
 
@@ -77,7 +78,7 @@ export async function readShown(
     resolved && {
       fields,
       presentation,
-      options: withLanes(resolved.options, fields, presentation),
+      options: fitted(resolved.options, fields, presentation),
     }
   );
 }
@@ -114,20 +115,16 @@ export async function loadEmbedded(
       ? fields && {
           fields,
           presentation,
-          options: withLanes(view.options, fields, presentation),
+          options: fitted(view.options, fields, presentation),
         }
       : await readShown(actor, baseId, table.id, query);
+  const firstOf =
+    shown && ([actor, baseId, table.id, shown.options, shown.fields] as const);
   const first =
-    shown &&
-    (await loadFirst(
-      actor,
-      baseId,
-      table.id,
-      shown.options,
-      shown.fields,
-      null,
-      shown.presentation === "board",
-    ));
+    firstOf &&
+    (shown.presentation === "chart"
+      ? await loadFirstChart(...firstOf)
+      : await loadFirst(...firstOf, null, shown.presentation === "board"));
   // Lost in between.
   if (!first) return null;
   const missing =
