@@ -397,6 +397,17 @@ const USED: [string, string, (id: string) => string, object | null][] = [
     null,
   ],
   [
+    "brought by an import into a base that is not done",
+    "pending",
+    (id) => `WITH started AS (
+        INSERT INTO app.base_import (workspace_id, base_id, created_by, source, format, status)
+          VALUES (${W}, '${base}', '${ids.manager}', '${id}', 'buketz-base', 'executing') RETURNING id)
+      INSERT INTO app.base_import_item (import_id, workspace_id, number, origin_table, origin_id, title, data)
+        SELECT id, ${W}, 1, 't', 'e', 'x', '{}' FROM started;
+      INSERT INTO app.base_import_origin (workspace_id, base_id, source, kind, origin_id, file_id) VALUES (${W}, '${base}', '${id}', 'file', 'f', '${id}');`,
+    null,
+  ],
+  [
     "linked by a project",
     "content",
     (id) =>

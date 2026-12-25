@@ -411,6 +411,12 @@ AS $$
       JOIN app.page_import m ON m.place_id = o.place_id AND m.source = o.source
       JOIN app.page_import_item t ON t.import_id = m.id AND t.step = 'content'
     UNION ALL
+    -- An import into a base makes the files first and lets the entries name them in the end.
+    SELECT o.file_id, 'import', m.id, m.base_id, 'pending', false
+      FROM target f JOIN app.base_import_origin o ON o.file_id = f.id
+      JOIN app.base_import m ON m.base_id = o.base_id AND m.source = o.source AND m.status <> 'executed'
+     WHERE EXISTS (SELECT 1 FROM app.base_import_item t WHERE t.import_id = m.id AND t.step <> 'done')
+    UNION ALL
     -- As long as their session lasts, guests put images on the board and take back that they have removed one.
     SELECT o.file_id, 'board', b.id, b.place_id, 'pending', b.deleted_at IS NOT NULL
       FROM target f JOIN app.board_guest_file o ON o.file_id = f.id AND o.guest_id IS NOT NULL AND NOT o.kept
