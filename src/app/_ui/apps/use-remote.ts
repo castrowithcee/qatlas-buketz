@@ -87,6 +87,7 @@ export function useEntries(
   isNear: boolean,
 ): Remote<FoundEntries> & { more: () => void } {
   const { data, known, round } = useAppScene();
+  const { entries: ask } = data;
   // The same object as long as it says the same: whenever the app is opened anew all of its options are other ones.
   const key = JSON.stringify(wants);
   const asked = useMemo(() => JSON.parse(key) as AskedEntries, [key]);
@@ -101,7 +102,7 @@ export function useEntries(
       for (const entry of from?.items ?? []) items.set(entry.id, entry);
       let next = from?.next ?? null;
       do {
-        const found = await data.entries(
+        const found = await ask(
           blockId,
           {
             ...asked,
@@ -123,7 +124,7 @@ export function useEntries(
       } while (next && items.size < count);
       return { items: [...items.values()], next };
     },
-    [data, known, blockId, asked],
+    [ask, known, blockId, asked],
   );
   const load = useCallback<Load<FoundEntries>>(
     (signal, _now, round) => read(signal, null, round),
