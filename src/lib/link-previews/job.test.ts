@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fetchLinkPreview } from "./job";
 
 const enabled = vi.hoisted(() => ({ value: true }));
+const deleted = vi.hoisted(() => ({ value: false }));
 vi.mock("@/lib/instance-settings", () => ({
   getInstanceSetting: async () => enabled.value,
 }));
@@ -10,7 +11,10 @@ const statements: { text: string; values?: unknown[] }[] = [];
 vi.mock("@/lib/db", () => {
   const query = async (text: string, values?: unknown[]) => {
     statements.push({ text, values });
-    return { rows: [{ url: "https://example.org/" }], rowCount: 1 };
+    return {
+      rows: [{ url: "https://example.org/", deleted: deleted.value }],
+      rowCount: 1,
+    };
   };
   return {
     query,
@@ -29,6 +33,7 @@ describe("fetchLinkPreview", () => {
   beforeEach(() => {
     statements.splice(0);
     enabled.value = true;
+    deleted.value = false;
   });
 
   it("ends the load without asking the fetcher while turned off", async () => {
@@ -36,6 +41,12 @@ describe("fetchLinkPreview", () => {
     // The mocked fetcher would ask for another attempt.
     await fetchLinkPreview({ id }, false);
     expect(given().map(({ values }) => values)).toEqual([[id, "disabled"]]);
+  });
+
+  it("asks for nothing of a deleted workspace", async () => {
+    deleted.value = true;
+    await fetchLinkPreview({ id }, false);
+    expect(given().map(({ values }) => values)).toEqual([[id, "fetch-failed"]]);
   });
 
   it("leaves the preview loading while the job is tried again", async () => {

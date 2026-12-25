@@ -129,9 +129,11 @@ export function listAllBoardTiles(
 ): Promise<WorkspaceBoards | null> {
   if (!UUID.test(workspaceId)) return Promise.resolve(null);
   return withActingAccount(actor, async (client) => {
-    const seen = await client.query("SELECT 1 FROM workspace WHERE id = $1", [
-      workspaceId,
-    ]);
+    // An instance admin sees the row of a deleted one too.
+    const seen = await client.query(
+      "SELECT 1 FROM workspace WHERE id = $1 AND NOT app.is_workspace_deleted(id)",
+      [workspaceId],
+    );
     if (!seen.rowCount) return null;
     const places = await client.query<{ id: string }>(
       "SELECT DISTINCT place_id AS id FROM board WHERE workspace_id = $1",
