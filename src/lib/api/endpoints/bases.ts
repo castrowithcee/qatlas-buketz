@@ -13,6 +13,7 @@ import { orNone } from "../params";
 import { listQuery } from "../query";
 import { appAccessEndpoints } from "./app-access";
 import { appEntryEndpoints } from "./app-entries";
+import { appFormEndpoints } from "./app-forms";
 import { appsEndpoints } from "./apps";
 import { baseAutomationEndpoints } from "./base-automations";
 import { baseButtonEndpoints } from "./base-buttons";
@@ -401,4 +402,5 @@ export const basesEndpoints: Endpoint[] = [
   ...appsEndpoints,
   ...appAccessEndpoints,
   ...appEntryEndpoints,
+  ...appFormEndpoints,
 ];

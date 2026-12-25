@@ -80,6 +80,7 @@ const table = (
     fields: fields.map(([id, type]): EntryField => ({ id, type })),
     optionIds,
     choosable: optionIds,
+    demanded: new Set<string>(),
     gone: new Set<string>(),
   };
 };
@@ -361,6 +362,35 @@ describe("gaps", () => {
     });
     const elsewhere = { ...source, links: new Map([[ordered, WINES]]) };
     expect(findGaps(stored, elsewhere)).toHaveLength(2);
+  });
+
+  it("name what a form cannot ask for, and what its table demands", () => {
+    const elsewhere = { ...source, links: new Map([[customer, CUSTOMERS]]) };
+    for (const [found, reason] of [
+      [findGaps(stored, elsewhere), unfit],
+      [findGaps(stored, withField(ORDERS, ordered, "file")), unfit],
+      [findGaps(stored, withField(ORDERS, ordered)), missing],
+    ] as const) {
+      expect(found).toEqual([
+        { ...at(today, form), part: "field", id: ordered, ...reason },
+      ]);
+    }
+    const demanding = (...ids: string[]) => {
+      const table = { ...source.tables.get(ORDERS)!, demanded: new Set(ids) };
+      const tables = new Map(source.tables).set(ORDERS, table);
+      return { ...source, tables };
+    };
+    expect(findGaps(stored, demanding(number, day))).toEqual([]);
+    const lacking = demanding(number, customer);
+    const gap = {
+      ...{ ...at(today, form), part: "required" as const, id: customer },
+      reason: "missing" as const,
+    };
+    expect(findGaps(stored, lacking)).toEqual([gap]);
+    // It may be stored like that, and it stays where it is.
+    expect(refusedGaps(stored, { version: 1, pages: [] }, lacking)).toEqual([]);
+    const shown = withoutGaps({ app: stored, views }, [gap]);
+    expect(block(shown.app.pages[0]!, "form")).toEqual(form);
   });
 
   it("name an option that a view, a block or a preset asks for", () => {

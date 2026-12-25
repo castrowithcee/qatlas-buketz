@@ -3,6 +3,7 @@
 import { BASE_PROTECTED } from "@/app/_ui/base-locked";
 import { useId, useRef, useState } from "react";
 import { buttonClass } from "@/app/_ui/button";
+import { followRun, NO_ANSWER, NO_RULE } from "@/app/_ui/button-run";
 import { propertyName, propertyRow } from "@/app/_ui/property";
 import { offerUndo } from "@/app/_ui/undo";
 import type { BaseEntry } from "@/lib/bases";
@@ -11,16 +12,9 @@ import { cellId } from "./cell-editor";
 import { useSource } from "./source";
 import type { EntryField } from "./types";
 
-/** How often and how long the status of a press is asked for. */
-const WAIT_MS = 500;
-const ASKS = 20;
-
 const NO_RIGHT = "Zum Drücken musst du diese Base bearbeiten dürfen.";
-const NO_RULE = "Zu diesem Knopf ist gerade keine Regel aktiv.";
-const FAILED = "Die Regel konnte nicht ausgeführt werden.";
 
 const say = (text: string) => offerUndo({ text });
-const wait = () => new Promise((resolve) => setTimeout(resolve, WAIT_MS));
 
 /** The button of an entry: sets off its rule and tells what became of it. */
 export function ButtonCell({
@@ -65,25 +59,9 @@ export function ButtonCell({
                 : BASE_PROTECTED[pressed.status],
         );
       }
-      for (let asked = 0; asked < ASKS; asked++) {
-        await wait();
-        const run = await buttonRunAction(button, pressed.runId);
-        if (!run) return say(FAILED);
-        if (run.status === "waiting") continue;
-        if (run.status !== "done") {
-          return say(
-            run.reason === "entry_unavailable"
-              ? `${FAILED} Den Eintrag gibt es nicht mehr.`
-              : FAILED,
-          );
-        }
-        return say(
-          run.reason === "nothing_to_do" ? "Nichts zu tun" : "Regel ausgeführt",
-        );
-      }
-      say("Die Regel läuft noch.");
+      say(await followRun(() => buttonRunAction(button, pressed.runId)));
     } catch {
-      say("Das hat nicht geklappt. Prüfe die Verbindung.");
+      say(NO_ANSWER);
     } finally {
       running.current = false;
       setBusy(false);

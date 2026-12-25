@@ -1,9 +1,11 @@
 import type { ReactNode } from "react";
 import type { AppEntry, OpenAppBlock } from "@/lib/apps";
 import { BoardView } from "./board-view";
+import { ButtonBlock } from "./button-block";
 import { ChartView } from "./chart-view";
 import { EntriesView } from "./entries-view";
 import { FieldBlock, LinkedBlock } from "./entry-blocks";
+import { FormBlock } from "./form-block";
 import type { BlockOf } from "./types";
 
 function TextBlock({ block: { text, heading } }: { block: BlockOf<"text"> }) {
@@ -43,9 +45,9 @@ const PARTS: Parts = {
   linked: (block, entry) =>
     entry && <LinkedBlock block={block} entry={entry} />,
   view: (block) => <ViewBlock block={block} />,
-  // The place of the form that adds an entry, and of the button that starts a rule.
-  form: () => null,
-  button: () => null,
+  form: (block) => <FormBlock block={block} />,
+  button: (block, entry) =>
+    entry && <ButtonBlock key={entry.id} block={block} entry={entry} />,
 };
 
 /** One block of an app, wherever that is shown. What stands around it, such as a grip, is up to the caller. */

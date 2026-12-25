@@ -163,6 +163,7 @@ function publication(
   side: "before" | "after",
   pages: object[],
   views: Record<string, AppView> = {},
+  links: ReadonlyMap<string, string> = new Map(),
 ): Publication {
   const app = { version: 1, pages } as unknown as Publication["app"];
   const source = {
@@ -174,10 +175,11 @@ function publication(
           optionIds: new Map(),
           gone: new Set<string>(),
           choosable: new Map(),
+          demanded: new Set<string>(),
         },
       ],
     ]),
-    links: new Map(),
+    links,
     rules: new Map(),
     grants: new Set([A, B]),
   };
@@ -240,6 +242,41 @@ const told = (
     readersOf(grants, new Set(seeing), new Set()),
     new Set([A, B, C]),
   );
+
+describe("a form", () => {
+  const form = (...ids: string[]) => {
+    const fields = ids.map((fieldId) => ({ fieldId }));
+    return page("free", [block({ type: "form", tableId: ORDERS, fields })]);
+  };
+  const links = new Map([[CUSTOMER, "customers"]]);
+  const after = publication("after", [form(NAME, CUSTOMER)], {}, links);
+
+  it("lets read the names of all entries that a link in it can be set to", () => {
+    const { uses, windows } = addedBy(exposed(after), exposed(empty));
+    expect(uses.filter(({ way }) => way !== "form")).toEqual([
+      expect.objectContaining({
+        ...{ fieldId: CUSTOMER_NAME, way: "name", write: false },
+        window: expect.objectContaining({ tableId: "customers", own: null }),
+      }),
+    ]);
+    expect(windows).toEqual([
+      expect.objectContaining({ tableId: "customers", reason: "table" }),
+    ]);
+  });
+
+  it("offered none before its version named the entries of the other table", () => {
+    const former = publication("before", [form(NAME, CUSTOMER)], {}, links);
+    const names = { [ORDERS]: NAME };
+    expect(newFields({ ...former, names }, after)).toEqual([CUSTOMER_NAME]);
+    expect(newFields(former, after)).toEqual([]);
+  });
+
+  it("reads nothing through a link that it cannot ask for", () => {
+    const elsewhere = publication("after", [form(NAME, CUSTOMER)]);
+    expect(newFields(empty, elsewhere)).not.toContain(CUSTOMER_NAME);
+    expect(newFields(empty, elsewhere)).not.toContain(CUSTOMER);
+  });
+});
 
 describe("what once stayed untold", () => {
   it("tells what only several grants of one account reach", () => {

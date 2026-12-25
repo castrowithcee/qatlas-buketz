@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { EntryField } from "@/lib/bases/entry";
 import { baseViewOptionsSchema } from "@/lib/bases/view-options";
 import { drawnBlock, drawnView, toAppValue } from "./draft-shape";
-import type { AppView } from "./format";
+import type { AppSource, AppView } from "./format";
 
 const id = (n: number) => `00000000-0000-4000-8000-00000000000${n}`;
 const fields: EntryField[] = [
@@ -74,13 +74,57 @@ describe("a block of a draft", () => {
     drawnBlock(block, id(0), {
       view: () => null,
       field: (_, key) => fields.find((field) => field.id === key),
-      nameOf: () => "",
+      lookOf: () => ({ name: "" }),
+      source: { tables: new Map() } as unknown as AppSource,
       fixed: new Set(fixed),
     })!.block;
 
   it("is not editable in a field that says whose an entry is", () => {
     expect(editable([])).toHaveProperty("editable", true);
     expect(editable([id(2)])).not.toHaveProperty("editable");
+  });
+});
+
+describe("a form of a draft", () => {
+  const form = {
+    id: "abcdefghijkl",
+    ...{ x: 0, y: 0, w: 1, h: 1 },
+    ...{ type: "form" as const, tableId: id(0) },
+    fields: [
+      { fieldId: id(1), label: "Titel" },
+      { fieldId: id(5), required: true },
+    ],
+    presets: [{ fieldId: id(2), value: 4711 }],
+  };
+  const options = [{ id: "a", name: "A", color: "red" }];
+  const drawn = (demanded: string[]) =>
+    drawnBlock(form, undefined, {
+      view: () => null,
+      field: (_, key) => fields.find((field) => field.id === key),
+      lookOf: (key) => ({ name: key, ...(key === id(5) && { options }) }),
+      source: {
+        tables: new Map([[id(0), { demanded: new Set(demanded) }]]),
+      } as unknown as AppSource,
+      fixed: new Set(),
+    })!.block;
+
+  it("tells what its fields take and nothing of its fixed values", () => {
+    const block = drawn([id(1), id(2)]);
+    expect(block).toMatchObject({
+      fields: [
+        { fieldId: id(1), name: "Titel", type: "text", required: true },
+        {
+          ...{ fieldId: id(5), name: id(5), type: "single_select" },
+          ...{ required: true, options },
+        },
+      ],
+    });
+    expect(block).not.toHaveProperty("closed");
+    expect(JSON.stringify(block)).not.toMatch(/4711|preset|tableId/);
+  });
+
+  it("is closed while its table demands what it leaves out", () => {
+    expect(drawn([id(4)])).toHaveProperty("closed", true);
   });
 });
 

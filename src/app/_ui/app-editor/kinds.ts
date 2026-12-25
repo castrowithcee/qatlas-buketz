@@ -10,6 +10,8 @@ import {
   TextSettings,
   ViewSettings,
 } from "./kind-settings";
+import { firstFields } from "./form-defaults";
+import { ButtonSettings, FormSettings } from "./form-settings";
 
 /**
  * The kinds of blocks that the editor offers, in the order of its list. This is the one place that a new kind is added
@@ -176,10 +178,51 @@ export const BLOCK_KINDS: readonly BlockKind[] = [
     ({ isNumber }) => isNumber,
     "In dieser Base ist noch keine Kennzahl als Ansicht geteilt.",
   ),
+  {
+    ...{ id: "form", label: "Formular", icon: "edit" },
+    size: { w: 5, h: 7 },
+    is: ({ type }) => type === "form",
+    nameOf: (block, { tables }) =>
+      block.type === "form"
+        ? (block.title ?? tables.find(({ id }) => id === block.tableId)?.name)
+        : undefined,
+    create(page, options) {
+      const table = tableOf(page, options) ?? options.tables[0];
+      if (!table) return "In dieser Base gibt es noch keine Tabelle.";
+      const fields = firstFields(table);
+      return fields.length > 0
+        ? {
+            type: "form",
+            tableId: table.id,
+            title: "Neuer Eintrag",
+            fields,
+          }
+        : `„${table.name}“ hat kein Feld, das ein Formular abfragen kann.`;
+    },
+    Settings: FormSettings,
+  },
+  {
+    ...{ id: "button", label: "Knopf", icon: "button" },
+    size: { w: 3, h: 1 },
+    onlyOnList: true,
+    is: ({ type }) => type === "button",
+    nameOf: (block) =>
+      block.type === "button" ? shortened(block.label) : undefined,
+    create(page, options) {
+      const table = tableOf(page, options);
+      if (!table) return "Die Tabelle dieser Seite gibt es nicht mehr.";
+      const rule = options.rules.find(({ tableId }) => tableId === table.id);
+      return rule
+        ? { type: "button", ruleId: rule.id, label: rule.label }
+        : `Für „${table.name}“ gibt es noch keine Regel mit Knopf. Regeln legst du in der Base an.`;
+    },
+    Settings: ButtonSettings,
+  },
 ];
 
-const shortened = (text: string) =>
-  text.length > 40 ? `${text.slice(0, 40).trimEnd()} …` : text;
+function shortened(text: string) {
+  return text.length > 40 ? `${text.slice(0, 40).trimEnd()} …` : text;
+}
 
 /** Undefined for one that only the API can add so far. */
 export const kindOf = (block: AppBlock, options: AppEditorOptions) =>
