@@ -2,6 +2,7 @@ import { z } from "zod";
 import { baseFilterSchema } from "@/lib/bases/view-options";
 import { isBlockId } from "@/lib/pages/format/ids";
 import { COLUMNS, firstOverlap, MAX_BLOCK_ROWS, MAX_ROWS } from "./grid";
+import { MAX_SIGN_IN_PICTURE_BYTES } from "./sign-in";
 
 /**
  * How an app is stored: its pages and the blocks on them. Tables, fields, views and rules are named by id, and no
@@ -290,10 +291,59 @@ const pageSchema = z
   });
 export type AppPage = z.output<typeof pageSchema>;
 
+/** Longer than this no heading stays readable on a phone. */
+export const MAX_SIGN_IN_HEADING = 120;
+export const MAX_SIGN_IN_TEXT = 500;
+export const SIGN_IN_LAYOUTS = ["left", "center", "right"] as const;
+export const SIGN_IN_SCENES = ["vineyard", "cellar", "dawn"] as const;
+export type SignInScene = (typeof SIGN_IN_SCENES)[number];
+
+const signInSchema = z
+  .strictObject({
+    layout: z
+      .enum(SIGN_IN_LAYOUTS)
+      .meta({ description: "Where the inputs stand beside the background." }),
+    background: z
+      .discriminatedUnion("kind", [
+        z
+          .strictObject({ kind: z.literal("color") })
+          .meta({ description: "The color of the app." }),
+        z
+          .strictObject({
+            kind: z.literal("scene"),
+            name: z.enum(SIGN_IN_SCENES),
+          })
+          .meta({ description: "A picture that comes with Buketz." }),
+        z.strictObject({ kind: z.literal("file"), fileId: target }).meta({
+          description: `A PNG, JPEG or WebP file of the base with at most ${MAX_SIGN_IN_PICTURE_BYTES} bytes. The version of it that is there when the app is published counts, a later one needs another publication. Once it is gone the color of the app takes its place.`,
+        }),
+      ])
+      .meta({ description: "What is behind the sign-in or beside it." }),
+    showsSymbol: z
+      .boolean()
+      .meta({ description: "Whether the symbol of the app stands above." }),
+    heading: text(MAX_SIGN_IN_HEADING)
+      .optional()
+      .meta({ description: "The name of the app without it." }),
+    text: text(MAX_SIGN_IN_TEXT)
+      .optional()
+      .meta({ description: "Under the heading, plain text." }),
+    note: text(MAX_SIGN_IN_TEXT).optional().meta({
+      description:
+        "Under the inputs, plain text, such as whom to ask for access.",
+    }),
+  })
+  .meta({
+    description:
+      "How the sign-in at the address of the app looks. Everybody who knows the address sees it, unless showsAtSignIn of the app is false. The inputs themselves are always those of Buketz. Without it the symbol and the name of the app stand in the middle of its color.",
+  });
+export type AppSignInPage = z.output<typeof signInSchema>;
+
 export const appSchema = z
   .strictObject({
     version: z.literal(APP_FORMAT_VERSION),
     pages: z.array(pageSchema).max(MAX_PAGES),
+    signIn: signInSchema.optional(),
   })
   .superRefine(({ pages }, context) => {
     const seen = new Set<string>();

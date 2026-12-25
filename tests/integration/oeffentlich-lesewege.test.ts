@@ -829,6 +829,8 @@ const ANSWERED: Record<string, number[]> = {
   // The sign-in in the place of the app, and what a device needs: the same without an app, see apps-adresse.test.ts.
   "/a/[adresse]": [200],
   "/a/[adresse]/[pageId]": [200],
+  // None of the two is an app with a picture.
+  "/a/[adresse]/anmeldebild": [404],
   "/a/[adresse]/manifest.webmanifest": [200],
   "/a/[adresse]/symbol/[art]": [200],
   "/app-anmeldung/[...ziel]": [404],

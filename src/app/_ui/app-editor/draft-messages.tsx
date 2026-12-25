@@ -37,7 +37,10 @@ export function gapTexts(
   options: AppEditorOptions,
 ) {
   const byPlace = Map.groupBy(gaps, ({ pageId, blockId }) => blockId ?? pageId);
-  return pages.flatMap((page) =>
+  const signIn = gapReasons(byPlace.get(null) ?? []).map(
+    (reason) => `Anmeldeseite: ${reason}`,
+  );
+  const inPages = pages.flatMap((page) =>
     [null, ...page.blocks].flatMap((block) =>
       gapReasons(byPlace.get(block?.id ?? page.id) ?? []).map(
         (reason) =>
@@ -45,6 +48,7 @@ export function gapTexts(
       ),
     ),
   );
+  return [...inPages, ...signIn];
 }
 
 function ProblemText({
@@ -81,10 +85,13 @@ function ProblemText({
   }
 }
 
-/** Why the server does not take what is set of this block, or of the page itself without one. */
+/**
+ * Why the server does not take what is set of this block, or of the page itself without one. Without a page it is about
+ * the sign-in.
+ */
 export function problemsAt(
   problem: Problem | null,
-  pageId: string,
+  pageId: string | null,
   blockId: string | null,
 ): string[] {
   if (problem?.kind !== "refused") return [];

@@ -711,6 +711,64 @@ it("asks before it is left with something unsaved", async () => {
   expect(blocks()[0]).toMatch(/Zeile 2/);
 });
 
+describe("the sign-in", () => {
+  const preview = () =>
+    screen.getByRole("region", { name: "Vorschau der Anmeldeseite" });
+  const enter = (label: string, value: string) => {
+    const input = screen.getByLabelText(label);
+    fireEvent.focus(input);
+    fireEvent.change(input, { target: { value } });
+  };
+
+  it("is set up beside its preview and saved with the draft", async () => {
+    await open(free(note("a", 0)));
+    fireEvent.click(screen.getByRole("link", { name: "Anmeldeseite" }));
+    expect(window.location.pathname).toMatch(/\/bearbeiten\/anmeldung$/);
+    expect(preview().textContent).toMatch(/^Lager.*Anmeldung über Buketz$/);
+    // Nothing of a page can be added here.
+    expect(screen.queryByRole("button", { name: /^Text/ })).toBeNull();
+    fireEvent.click(button("Links"));
+    fireEvent.click(button("Weinberg"));
+    enter("Überschrift", "Willkommen");
+    enter("Hinweis am Ende", "Frag Jana");
+    fireEvent.click(screen.getByLabelText("Symbol der App zeigen"));
+    expect(preview().textContent).toMatch(/^Willkommen.*Frag Jana/);
+    expect(button("Links").getAttribute("aria-pressed")).toBe("true");
+    await saved();
+    expect(server.save.mock.calls.at(-1)![0].document.signIn).toEqual({
+      ...{ layout: "left", heading: "Willkommen", note: "Frag Jana" },
+      background: { kind: "scene", name: "vineyard" },
+      showsSymbol: false,
+    });
+    fireEvent.click(button("Rückgängig"));
+    fireEvent.click(button("Rückgängig"));
+    expect(preview().textContent).not.toContain("Frag Jana");
+    expect(window.location.pathname).toMatch(/\/bearbeiten\/anmeldung$/);
+  });
+
+  it("says when strangers do not see it, and shows the color for a picture that is gone", async () => {
+    const id = "50000000-0000-4000-8000-000000000009";
+    const app = {
+      ...{ ...documentOf(free(note("a", 0))) },
+      signIn: {
+        ...{ layout: "center" as const, showsSymbol: true },
+        background: { kind: "file" as const, fileId: id },
+      },
+    };
+    const gap = {
+      ...{ pageId: null, blockId: null, id },
+      ...{ part: "picture" as const, reason: "missing" as const },
+    };
+    await open(free(), {
+      draft: draftOf(app, 1, { gaps: [gap] }),
+      app: { ...editorOf(draftOf(app)).app, signIn: "off" },
+    });
+    fireEvent.click(screen.getByRole("link", { name: "Anmeldeseite" }));
+    expect(preview().querySelector("img")).toBeNull();
+    expect(screen.getByText(/ist abgeschaltet, dass Fremde/)).toBeTruthy();
+  });
+});
+
 it("only shows the draft while the base is archived", async () => {
   await open(free(note("a", 0)), { isArchived: true });
   expect(screen.getByText(/^Die Base ist archiviert\./)).toBeTruthy();
@@ -738,6 +796,7 @@ it("tells that apps are not built on a phone, with the way to the app once there
       color: null,
       isPublished: false,
       publication: "never",
+      signIn: "shown",
     },
   });
   expect(link()).toBeNull();
@@ -783,7 +842,7 @@ const changed = () =>
   editorOf(draftOf(documentOf(free(note("top", 0)))), {
     app: {
       ...{ name: "Lager", icon: null, color: null },
-      ...{ isPublished: false, publication: "never" },
+      ...{ isPublished: false, publication: "never", signIn: "shown" },
     },
   });
 const press1 = (name: string | RegExp) =>

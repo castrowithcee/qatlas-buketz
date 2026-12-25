@@ -457,6 +457,7 @@ describe("the address without a session", () => {
       "/symbol/180",
       "/symbol/192",
       "/symbol/maskable",
+      "/anmeldebild",
     ]) {
       const answer = await visit(`/a/${address}${path}`);
       const head = [...answer.headers]
@@ -482,7 +483,11 @@ describe("the address without a session", () => {
     const { address } = (await getBaseApp(owner, base, app.id))!;
     const nothing = await told(newName());
     for (const asked of [address!, app.id, former]) {
-      expect(await readAppSignIn(asked)).toEqual({ ...LOOK, name: app.name });
+      expect(await readAppSignIn(asked)).toEqual({
+        ...LOOK,
+        name: app.name,
+        page: null,
+      });
       const answer = await visit(`/a/${asked}`);
       expect(answer.status, asked).toBe(200);
       const html = await answer.text();
@@ -793,6 +798,7 @@ describe("the domain of a teamspace", () => {
         `/a/${app.id}`,
         `/a/${app.address}/manifest.webmanifest`,
         `/a/${app.address}/symbol/192`,
+        `/a/${app.address}/anmeldebild`,
         `/app-anmeldung/${app.address}`,
         `/workspaces/${ws.own}/apps/${app.id}`,
       ]) {

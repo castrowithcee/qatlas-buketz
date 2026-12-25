@@ -58,7 +58,7 @@ it("makes the app one of its own for whoever may open it, at the address it has 
 });
 
 it("tells a stranger what the sign-in shows, and not that the address is a former one", async () => {
-  vi.mocked(readAppSignIn).mockResolvedValue(look);
+  vi.mocked(readAppSignIn).mockResolvedValue({ ...look, page: null });
   expect(await manifest("frueher")).toMatchObject({
     name: "Lager",
     start_url: "/a/frueher",

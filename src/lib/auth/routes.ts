@@ -499,7 +499,12 @@ export type AppIcon = "180" | "192" | "512" | "maskable";
 export const appIconPath = (address: string, icon: AppIcon) =>
   `${appAddressPath(address)}/symbol/${icon}`;
 
-const APP_LOOK = /^\/a\/[^/]+\/(?:manifest\.webmanifest|symbol\/[^/]+)$/;
+/** Behind the sign-in there, for everybody who is shown that. */
+export const appSignInPicturePath = (address: string) =>
+  `${appAddressPath(address)}/anmeldebild`;
+
+const APP_LOOK =
+  /^\/a\/[^/]+\/(?:manifest\.webmanifest|anmeldebild|symbol\/[^/]+)$/;
 const APP_PAGE = /^\/a(\/[^/]+(?:\/[^/]+)?)$/;
 const APP_SIGN_IN_PREFIX = "/app-anmeldung";
 /** The route behind the address of an app without a session, null for any other address. Only src/proxy.ts leads there. */

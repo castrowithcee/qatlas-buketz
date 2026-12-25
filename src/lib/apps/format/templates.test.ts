@@ -65,6 +65,7 @@ function check({ page, views }: FilledPage, of: TemplateTable) {
           ),
         ),
         rules: new Map(),
+        pictures: new Map(),
         entries: new Map(),
         grants: new Set(),
         views: new Map(

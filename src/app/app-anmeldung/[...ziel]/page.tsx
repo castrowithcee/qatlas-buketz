@@ -3,10 +3,15 @@ import Link from "next/link";
 import { cache } from "react";
 import { SignInForm } from "@/app/anmelden/sign-in-form";
 import { appDeviceMetadata, AppManifestLink } from "@/app/_ui/apps/device";
-import { LookTile } from "@/app/_ui/symbol";
+import { SignInLayout } from "@/app/_ui/apps/sign-in-layout";
 import { readAppSignIn } from "@/lib/apps";
 import { readAppAddress } from "@/lib/apps/address-rules";
-import { appAddressPath, HOME_PATH, LICENSES_PATH } from "@/lib/auth/routes";
+import {
+  appAddressPath,
+  appSignInPicturePath,
+  HOME_PATH,
+  LICENSES_PATH,
+} from "@/lib/auth/routes";
 import { isBlockId } from "@/lib/pages/format/ids";
 
 type Props = { params: Promise<{ ziel: string[] }> };
@@ -42,35 +47,27 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
 export default async function AppSignInPage(props: Props) {
   const { address, look, to } = await readTarget(props);
   return (
-    <main
-      className="bg-ground grid min-h-dvh place-items-center p-6"
-      style={look?.color ? { backgroundColor: look.color } : undefined}
-    >
+    <main>
       {address && look && <AppManifestLink address={address} />}
-      <div className="bg-surface text-fg flex w-full max-w-[23.75rem] min-w-0 flex-col gap-3.5 rounded-2xl px-5 py-6 shadow-lg md:p-8">
-        {look && (
-          <LookTile
-            kind="base"
-            name={look.name}
-            look={{ icon: look.icon, color: look.color, image: null }}
-            size="large"
-            fallback="appWindow"
-          />
-        )}
-        <h1 className="text-2xl leading-8 font-semibold text-balance wrap-anywhere">
-          {look ? look.name : "Anmelden"}
-        </h1>
+      <SignInLayout
+        look={look}
+        page={look?.page ?? null}
+        picture={address && appSignInPicturePath(address)}
+        className="min-h-dvh"
+        foot={
+          <p className="text-muted flex flex-wrap items-center gap-x-3 text-[0.8125rem]">
+            Anmeldung über Buketz
+            <Link
+              href={LICENSES_PATH}
+              className="min-h-target inline-flex items-center underline"
+            >
+              Quellcode und Lizenzen
+            </Link>
+          </p>
+        }
+      >
         <SignInForm to={to} appAddress={address} />
-        <p className="text-muted flex flex-wrap items-center gap-x-3 text-[0.8125rem]">
-          Anmeldung über Buketz
-          <Link
-            href={LICENSES_PATH}
-            className="min-h-target inline-flex items-center underline"
-          >
-            Quellcode und Lizenzen
-          </Link>
-        </p>
-      </div>
+      </SignInLayout>
     </main>
   );
 }
