@@ -61,11 +61,13 @@ const CLOSED: PageState = {
 /** The page is open as long as somebody listens. */
 function sessionStore(options: Parameters<typeof openPageSession>[0]) {
   let session: PageSession | null = null;
+  /** The same, also once nobody listens any more. */
+  let last: PageSession | null = null;
   return {
     getState: () => session?.getState() ?? CLOSED,
     subscribe(listener: () => void) {
       const opened = openPageSession(options);
-      session = opened;
+      session = last = opened;
       opened.subscribe(listener);
       return () => {
         session = null;
@@ -73,6 +75,7 @@ function sessionStore(options: Parameters<typeof openPageSession>[0]) {
       };
     },
     retry: () => session?.retry(),
+    isSaved: () => last === null || last.getState().save === "confirmed",
   };
 }
 
@@ -100,6 +103,7 @@ export function LiveEditor({
   files,
   fileStates,
   boards,
+  dropsFrom,
   shownBoards,
   bases,
   loadTitles,
@@ -122,6 +126,8 @@ export function LiveEditor({
   files?: FilesConfig;
   fileStates?: FileStates;
   boards?: BoardSource;
+  /** The workspace whose objects can be dropped on a page. */
+  dropsFrom?: string;
   shownBoards?: ShownBoards;
   bases?: BaseSource;
   loadTitles: LoadTitles;
@@ -154,6 +160,13 @@ export function LiveEditor({
     store.getState,
   );
 
+  const drops = useMemo(
+    () =>
+      dropsFrom !== undefined && pageId !== undefined
+        ? { pageId, workspaceId: dropsFrom, isSaved: store.isSaved }
+        : undefined,
+    [dropsFrom, pageId, store],
+  );
   const [cannotShow, setCannotShow] = useState(false);
   const [blocks, setBlocks] = useState(0);
   const [notice, setNotice] = useState("");
@@ -266,6 +279,7 @@ export function LiveEditor({
           files={files}
           fileStates={fileStates}
           boards={boards}
+          drops={drops}
           shownBoards={shownBoards}
           bases={bases}
           // Without a connection writing goes on, but not once it is known that it cannot be stored.

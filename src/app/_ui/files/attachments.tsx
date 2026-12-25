@@ -18,6 +18,8 @@ import { Actor, type ActorRef } from "@/app/_ui/actor";
 import { Button, buttonClass } from "@/app/_ui/button";
 import { FileContent } from "@/app/_ui/files/content";
 import { hasPreview, imageUrl, isImage } from "@/app/_ui/files/content-type";
+import { HtmlPreview } from "@/app/_ui/files/html-preview";
+import { ObjectDrop } from "@/app/_ui/files/object-drop";
 import { fileSize } from "@/app/_ui/files/size";
 import { FileUsages } from "@/app/_ui/files/usages";
 import { Notice } from "@/app/_ui/form";
@@ -34,6 +36,7 @@ import {
   type Upload,
 } from "@/app/_ui/uploads/uploads";
 import { fileContentPath } from "@/lib/auth/routes";
+import { isHtmlName } from "@/lib/files/rules";
 import type { Finding, ScanStatus } from "@/lib/files/shown";
 
 export type AttachmentAnswer =
@@ -63,6 +66,11 @@ const day = new Intl.DateTimeFormat("de-DE", {
   timeZone: "UTC",
 });
 
+/** Nobody gets an HTML file as a page before the virus scan has released it. */
+const isShown = (item: AttachmentItem) =>
+  hasPreview(item.contentType) ||
+  (isHtmlName(item) && item.scanStatus !== "pending");
+
 export const unanswered = (): AttachmentAnswer => ({
   status: "refused",
   message: NO_ANSWER,
@@ -84,6 +92,7 @@ export function Attachments({
   onChanged,
   chooser,
   actionsOf,
+  dropOn,
 }: {
   workspaceId: string;
   /** Of the uploads. */
@@ -111,6 +120,8 @@ export function Attachments({
   chooser: ReactNode;
   /** What else can be done with a file. */
   actionsOf?: (item: AttachmentItem) => ReactNode;
+  /** The name of the object, when files can be dropped anywhere on it and not only here. */
+  dropOn?: string;
 }) {
   const uploads = useUploads(scope);
   const section = useRef<HTMLElement>(null);
@@ -119,7 +130,8 @@ export function Attachments({
   const [previewed, setPreviewed] = useState<string | null>(null);
   // By id, so that a preview closes once a refresh reports the file as blocked.
   const shown = items.find(
-    ({ id, scanStatus }) => id === previewed && scanStatus !== "blocked",
+    (item) =>
+      item.id === previewed && item.scanStatus !== "blocked" && isShown(item),
   );
 
   // An upload can end long after this was rendered.
@@ -166,24 +178,25 @@ export function Attachments({
     return () => document.removeEventListener("paste", onPaste);
   }, [canAttach, upload]);
 
-  const drop = canAttach && {
-    onDragOver(event: DragEvent) {
-      if (!hasFiles(event)) return;
-      event.preventDefault();
-      setOver(true);
-    },
-    onDragLeave(event: DragEvent) {
-      if (!section.current!.contains(event.relatedTarget as Node)) {
+  const drop = canAttach &&
+    dropOn === undefined && {
+      onDragOver(event: DragEvent) {
+        if (!hasFiles(event)) return;
+        event.preventDefault();
+        setOver(true);
+      },
+      onDragLeave(event: DragEvent) {
+        if (!section.current!.contains(event.relatedTarget as Node)) {
+          setOver(false);
+        }
+      },
+      onDrop(event: DragEvent) {
+        if (!hasFiles(event)) return;
+        event.preventDefault();
         setOver(false);
-      }
-    },
-    onDrop(event: DragEvent) {
-      if (!hasFiles(event)) return;
-      event.preventDefault();
-      setOver(false);
-      upload(event.dataTransfer.files);
-    },
-  };
+        upload(event.dataTransfer.files);
+      },
+    };
 
   const open = uploads.filter((entry) => !listed(entry));
 
@@ -194,6 +207,9 @@ export function Attachments({
       {...drop}
       className={`rounded-box ${sectionClass} ${over ? "outline-accent bg-active outline-2 outline-offset-4 outline-dashed" : ""}`}
     >
+      {dropOn !== undefined && (
+        <ObjectDrop name={dropOn} onFiles={canAttach ? upload : undefined} />
+      )}
       <AttachmentsHeading />
       {items.length === 0 && open.length === 0 && !note && (
         <p className="text-muted text-sm">Noch keine Anhänge.</p>
@@ -254,9 +270,17 @@ export function Attachments({
           footer={null}
           onClose={() => setPreviewed(null)}
         >
-          <FileContent
-            file={{ ...shown, id: shown.file, version: shown.fileVersion }}
-          />
+          {isHtmlName(shown) ? (
+            <HtmlPreview
+              key={shown.fileVersion}
+              id={shown.file}
+              name={shown.name}
+            />
+          ) : (
+            <FileContent
+              file={{ ...shown, id: shown.file, version: shown.fileVersion }}
+            />
+          )}
           <a
             href={fileContentPath(shown.file)}
             download
@@ -296,7 +320,7 @@ function Attachment({
   const detach = useSend<AttachmentAnswer>(send, unanswered);
   const blocked = item.scanStatus === "blocked";
   const image = isImage(item.contentType);
-  const preview = hasPreview(item.contentType);
+  const preview = isShown(item);
   const tile = "rounded-control bg-active size-10 shrink-0";
   return (
     <li className="flex flex-col gap-1 py-1.5">

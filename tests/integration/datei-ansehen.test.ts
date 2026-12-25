@@ -127,6 +127,95 @@ beforeAll(async () => {
 afterAll(tearDown);
 
 describe("looking at a file", () => {
+  it("delivers HTML as a page only to a frame of the app, and only who sees the file", async () => {
+    const source = `<!doctype html><link rel="prerender" href="/konto"><p>${run}</p>`;
+    const made = await upload("entwurf.html", source);
+    const framed = {
+      "Sec-Fetch-Dest": "iframe",
+      "Sec-Fetch-Site": "same-origin",
+    };
+    const ask = (
+      kind: "pages" | "sources",
+      who: Name | null,
+      headers: Record<string, string> = framed,
+      id = made.id,
+    ) =>
+      fetch(new URL(`/api/html-${kind}/${id}`, baseUrl), {
+        headers: { ...headers, ...(who && { Cookie: cookies[who] }) },
+        redirect: "manual",
+      });
+
+    for (const who of ["editor", "viewer"] as const) {
+      const shown = await ask("pages", who);
+      expect(shown.status, who).toBe(200);
+      expect(shown.headers.get("content-type")).toBe(
+        "text/html; charset=utf-8",
+      );
+      const policy = shown.headers.get("content-security-policy");
+      expect(policy).toMatch(/^sandbox; default-src 'none';/);
+      expect(policy).toContain(`frame-ancestors ${new URL(baseUrl).origin}`);
+      expect(shown.headers.get("cache-control")).toContain("no-store");
+      expect(shown.headers.get("referrer-policy")).toBe("no-referrer");
+      expect(await shown.text()).toBe(
+        source.replace("<link", "<basefont").replace("/konto", "#/konto"),
+      );
+
+      const direct = await ask("pages", who, {});
+      expect(direct.headers.get("content-type")).toBe(
+        "application/octet-stream",
+      );
+      expect(direct.headers.get("content-disposition")).toMatch(/^attachment/);
+      expect(await direct.text()).toBe(source);
+      expect(await (await ask("sources", who)).json()).toMatchObject({
+        text: source,
+        missing: { scripts: false, loaded: false },
+      });
+    }
+    // Neither who has no right nor who has no session, and no token.
+    for (const kind of ["pages", "sources"] as const) {
+      for (const who of [...strangers, "reader"] as const) {
+        const none = await ask(kind, who);
+        expect(none.status, `${kind} ${who}`).toBe(404);
+        expect(await none.text()).not.toContain(run);
+      }
+      expect((await ask(kind, null)).status).toBe(401);
+      const { token } = tokens.editor;
+      expect(
+        (
+          await ask(kind, null, {
+            ...framed,
+            Authorization: `Bearer ${token}`,
+          })
+        ).status,
+      ).toBe(401);
+      // What a browser loads ahead gets nothing, not even with the session.
+      expect(
+        (
+          await ask(kind, "editor", {
+            ...framed,
+            "Sec-Purpose": "prefetch;prerender",
+          })
+        ).status,
+      ).toBe(503);
+    }
+
+    // The new version stands at the same address.
+    await send(`files/${made.id}/versions`, Buffer.from(`zweite ${run}`), {
+      "If-Match": "1",
+    });
+    expect(await (await ask("pages", "viewer")).text()).toBe(`zweite ${run}`);
+
+    const waiting = file(`wartet ${run}.html`, { onlyFor: "editor" });
+    const blocked = file(`gesperrt ${run}.html`, {
+      onlyFor: "editor",
+      state: "blocked",
+    });
+    expect((await ask("pages", "editor", framed, blocked)).status).toBe(403);
+    for (const id of [waiting, blocked]) {
+      expect((await ask("pages", "viewer", framed, id)).status).toBe(404);
+    }
+  });
+
   it("shows HTML and SVG as their source and never delivers them as such", async () => {
     for (const [name, source] of [
       ["seite.html", html],

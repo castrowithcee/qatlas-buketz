@@ -8,9 +8,9 @@ import {
   baseUsagePath,
   filesPath,
 } from "@/lib/auth/routes";
+import { ownBases } from "../../../../own-workspaces";
 import { getPagesShowingBase } from "@/lib/links";
 import { listPublicBaseUses } from "@/lib/shares/public-bases";
-import { ownBases } from "../../../../own-workspaces";
 import { requireBase } from "./base";
 import { BaseHeader } from "./base-header";
 import { LiveBase } from "./live-base";
@@ -25,9 +25,9 @@ export default async function BaseLayout({
 }) {
   const { id, baseId } = await params;
   const { actor, base, canManage } = await requireBase(id, baseId);
+  const areaId = base.personalAreaId;
   const usage = await getPagesShowingBase(actor, baseId);
   const isPublic = (await listPublicBaseUses(actor, baseId)).length > 0;
-  const areaId = base.personalAreaId;
 
   return (
     <LiveBase

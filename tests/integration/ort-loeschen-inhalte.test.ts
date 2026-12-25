@@ -5,6 +5,7 @@ import {
   call,
   get,
   ids,
+  largeProject,
   newPlace,
   ok,
   pathOf,
@@ -423,18 +424,7 @@ INSERT INTO app.project_field (workspace_id, project_id, definition_id, target, 
   });
 
   it("with 20,000 tasks goes and comes back in seconds", async () => {
-    const large = await place("project", "Groß");
-    const other = await place("project", "Teilt sich tausend");
-    admin(`CREATE TEMP TABLE many AS SELECT gen_random_uuid() AS id, n FROM generate_series(1, 20000) n;
-BEGIN;
-INSERT INTO app.task (id, workspace_id, title, status_id)
-  SELECT m.id, '${ws.own}', 'Aufgabe ' || m.n,
-         (SELECT id FROM app.task_status WHERE workspace_id = '${ws.own}' AND category = 'open' ORDER BY position LIMIT 1)
-    FROM many m;
-INSERT INTO app.task_project (task_id, project_id, workspace_id) SELECT id, '${large}', '${ws.own}' FROM many;
-INSERT INTO app.task_project (task_id, project_id, workspace_id) SELECT id, '${other}', '${ws.own}' FROM many WHERE n <= 1000;
-COMMIT;
-ANALYZE app.task; ANALYZE app.task_project;`);
+    const { large, other } = await largeProject();
     const timed = async (action: () => Promise<Response>, most: number) => {
       const start = Date.now();
       const answer = await ok(await action());

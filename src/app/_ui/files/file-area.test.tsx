@@ -35,6 +35,11 @@ const router = vi.hoisted(() => ({
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
 const fileAction = vi.hoisted(() => vi.fn());
 vi.mock("./actions", () => ({ fileAction }));
+const embedding = vi.hoisted(() => ({
+  embedAction: vi.fn(),
+  takeBackAction: vi.fn(),
+}));
+vi.mock("../embed/actions", () => embedding);
 const startUpload = vi.hoisted(() => vi.fn());
 vi.mock("../uploads/uploads", async (load) => ({
   ...(await load<object>()),
@@ -111,6 +116,9 @@ function show(
           <li key={place.id} data-testid={place.id} {...dropZone(place)}>
             <div data-drag-row>{place.name}</div>
             <span data-testid={`page in ${place.id}`}>Seite</span>
+            <div {...dropZone({ kind: "page", id: "s", name: "Urlaub" })}>
+              <span data-testid={`open page in ${place.id}`}>Urlaub</span>
+            </div>
           </li>
         ))}
         <li data-testid="base">Kunden</li>
@@ -270,9 +278,75 @@ describe("dragging files and folders", () => {
     expect(screen.getByRole("alert").textContent).toBe("Hängt an „Umzug“.");
   });
 
-  it("lets a reader take nothing", () => {
+  it("shows a file on a page, says who does not see it, and takes it back", async () => {
+    show();
+    embedding.embedAction.mockResolvedValue({
+      status: "embedded",
+      name: "Plan.pdf",
+      page: "Urlaub",
+      blocks: ["b", "e"],
+      reach: "some",
+    });
+    embedding.takeBackAction.mockResolvedValue({ status: "taken" });
+    const page = screen.getByTestId("open page in t");
+    // A folder is nothing that a page shows.
+    await drag("Verträge", page)();
+    expect(embedding.embedAction).not.toHaveBeenCalled();
+    offerUndo(null);
+    const drop = drag("Plan", page);
+    expect(label()).toBe("In „Urlaub“ einbetten");
+    asked = [];
+    await drop();
+    const file = { kind: "file", id: "f" };
+    expect(embedding.embedAction).toHaveBeenCalledExactlyOnceWith("s", file);
+    expect(asked).toEqual([]);
+    expect(
+      screen.getByText(
+        "„Plan.pdf“ in „Urlaub“ eingebettet. Nicht alle, die diese Seite sehen, sehen auch die Datei.",
+      ),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Rückgängig" }));
+    await settle();
+    expect(embedding.takeBackAction).toHaveBeenCalledExactlyOnceWith(
+      "s",
+      file,
+      ["b", "e"],
+    );
+    expect(
+      screen.getByText("„Plan.pdf“ ist nicht mehr in „Urlaub“ eingebettet."),
+    ).toBeTruthy();
+  });
+
+  it("says why a page does not take it", async () => {
+    show();
+    embedding.embedAction.mockResolvedValue({
+      status: "refused",
+      message: "Diese Seite darfst du nicht bearbeiten.",
+    });
+    await drag("Plan", screen.getByTestId("open page in p"))();
+    screen.getByText("Diese Seite darfst du nicht bearbeiten.");
+    expect(screen.queryByRole("button", { name: "Rückgängig" })).toBeNull();
+  });
+
+  it("lets a reader take only a file, and only to a page", async () => {
     show(rows, { places: [team] });
-    expect(document.querySelector("[data-drag-item]")).toBeNull();
+    expect(
+      [...document.querySelectorAll("[data-drag-item]")].map((one) =>
+        one.getAttribute("data-drag-item"),
+      ),
+    ).toEqual(["f"]);
+    const toPlace = drag("Plan", screen.getByTestId("t"));
+    expect(label()).toBeUndefined();
+    await toPlace();
+    expect(asked).toEqual([]);
+    embedding.embedAction.mockResolvedValue({
+      status: "refused",
+      message: "",
+    });
+    const toPage = drag("Plan", screen.getByTestId("open page in t"));
+    expect(label()).toBe("In „Urlaub“ einbetten");
+    await toPage();
+    expect(embedding.embedAction).toHaveBeenCalledOnce();
   });
 });
 

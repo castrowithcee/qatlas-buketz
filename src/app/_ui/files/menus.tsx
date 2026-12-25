@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { fileContentPath } from "@/lib/auth/routes";
 import { Button } from "../button";
 import { download } from "../download";
+import { EMBED } from "../embed/words";
 import { Menu, type MenuItem } from "../menu";
 import { RowPulled } from "../swipe-row";
 import { Sign } from "../symbol";
@@ -21,7 +22,7 @@ export function FileMenu({
   isOpen?: boolean;
 }) {
   const router = useRouter();
-  const { canEdit, hrefOf, rename, chooseVersion, askWhere, remove } =
+  const { canEdit, hrefOf, rename, chooseVersion, askWhere, askPage, remove } =
     useFileCommands();
   // A folder may hold hundreds of rows, so the items come with the first click.
   const [used, setUsed] = useState(false);
@@ -77,6 +78,11 @@ export function FileMenu({
             icon: "move" as const,
             run: () => askWhere(subject),
           },
+        ]
+      : []),
+    ...(isFile ? [{ ...EMBED, run: () => askPage(subject) }] : []),
+    ...(mayEdit
+      ? [
           {
             id: "remove",
             label: "Löschen",

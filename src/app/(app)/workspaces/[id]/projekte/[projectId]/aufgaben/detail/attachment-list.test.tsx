@@ -86,6 +86,7 @@ const show = (items: AttachmentItem[], canAttach = true) =>
       <AttachmentList
         accountId="a"
         target={{ workspaceId: "w", projectId: "p", taskId: `t${++task}` }}
+        title="Umzug"
         items={items}
         canAttach={canAttach}
         maxBytes={10}
@@ -127,6 +128,27 @@ describe("AttachmentList", () => {
     ).toBeNull();
     expect(paste(document.body, [file("p.png")]).defaultPrevented).toBe(false);
     expect(FakeRequest.sent).toHaveLength(0);
+  });
+
+  it("opens an HTML file as a page with one click, once it is released", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json({ text: "<p>a</p>", isCut: false })),
+    );
+    const html = { contentType: "application/octet-stream" };
+    show([
+      item({ ...html, name: "entwurf.html", fileVersion: 2 }),
+      item({ ...html, id: "a2", name: "neu.html", scanStatus: "pending" }),
+      item({ ...html, id: "a3", name: "notiz.txt" }),
+    ]);
+    expect(screen.getAllByRole("button", { name: /^Vorschau/ })).toHaveLength(
+      1,
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Vorschau: „entwurf.html“" }),
+    );
+    expect(screen.getByRole("dialog", { name: "entwurf.html" })).toBeTruthy();
+    expect(await screen.findByRole("tab", { name: "Quelltext" })).toBeTruthy();
   });
 
   it("says in words what the virus scan says", () => {
@@ -222,12 +244,54 @@ describe("AttachmentList", () => {
     elsewhere.remove();
   });
 
-  it("uploads dropped files", () => {
-    show([]);
-    fireEvent.drop(screen.getByRole("region", { name: "Anhänge" }), {
-      dataTransfer: { types: ["Files"], files: [file("z.txt")] },
+  const label = () => document.querySelector("[data-drag-label]")?.textContent;
+  /** Whether the page took it, so that the browser does not open the file. */
+  const drag = (kind: "dragOver" | "drop", at: Element, types = ["Files"]) =>
+    !fireEvent[kind](at, {
+      dataTransfer: { types, files: [file("z.txt")] },
     });
+
+  it("uploads what is dropped anywhere on the task", () => {
+    show([]);
+    const task = screen.getByRole("article");
+    expect(drag("dragOver", task)).toBe(true);
+    expect(label()).toBe("An „Umzug“ anhängen");
+    expect(drag("dragOver", document.body)).toBe(true);
+    expect(label()).toBeUndefined();
+    expect(drag("drop", document.body)).toBe(true);
+    expect(drag("drop", task, ["text/plain"])).toBe(false);
+    expect(FakeRequest.sent).toHaveLength(0);
+    drag("dragOver", task);
+    expect(drag("drop", task)).toBe(true);
+    expect(label()).toBeUndefined();
     expect(FakeRequest.sent).toHaveLength(1);
+  });
+
+  it("leaves files to a dialog above it, a field and an editor", () => {
+    show([]);
+    const task = screen.getByRole("article");
+    const editor = task.appendChild(document.createElement("div"));
+    editor.addEventListener("dragover", (event) => event.preventDefault());
+    editor.addEventListener("drop", (event) => event.preventDefault());
+    for (const at of [
+      task.appendChild(document.createElement("dialog")),
+      task.appendChild(document.createElement("textarea")),
+      editor,
+    ]) {
+      expect(drag("dragOver", at)).toBe(true);
+      expect(label()).toBeUndefined();
+      expect(drag("drop", at)).toBe(true);
+    }
+    expect(FakeRequest.sent).toHaveLength(0);
+  });
+
+  it("takes no file from a reader, and keeps the browser from opening it", () => {
+    show([], false);
+    const task = screen.getByRole("article");
+    expect(drag("dragOver", task)).toBe(true);
+    expect(label()).toBeUndefined();
+    expect(drag("drop", task)).toBe(true);
+    expect(FakeRequest.sent).toHaveLength(0);
   });
 
   it("loads where a file is used only when asked", async () => {

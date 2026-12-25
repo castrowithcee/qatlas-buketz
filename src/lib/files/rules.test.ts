@@ -3,6 +3,7 @@ import {
   contentDisposition,
   deliveryHeaders,
   detectContentType,
+  isHtmlName,
   normalizeFileName,
   parseRange,
   textStart,
@@ -175,5 +176,19 @@ describe("textStart", () => {
     expect(textStart(bytes("a\0b"), false)).toBeNull();
     expect(textStart(bytes("\xff\xfe"), true)).toBeNull();
     expect(textStart(bytes("\t\r\n\x1b[0m"), false)).not.toBeNull();
+  });
+});
+
+describe("isHtmlName", () => {
+  const isHtml = (name: string, contentType = UNKNOWN_CONTENT_TYPE) =>
+    isHtmlName({ name, contentType });
+
+  it("goes by the name, but never against the content", () => {
+    expect(isHtml("Seite.HTML")).toBe(true);
+    expect(isHtml("a.htm")).toBe(true);
+    for (const name of ["a.html.txt", "a.xhtml", "a.svg", "html", "a.mhtml"]) {
+      expect(isHtml(name), name).toBe(false);
+    }
+    expect(isHtml("a.html", "application/pdf")).toBe(false);
   });
 });
