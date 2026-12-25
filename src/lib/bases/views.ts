@@ -250,7 +250,7 @@ export type InvalidBaseViewOptions = {
 };
 
 /** New options are taken only when the table offers all of them. */
-async function checkOptions(
+export async function checkViewOptions(
   actor: Actor,
   baseId: string,
   tableId: string,
@@ -273,6 +273,39 @@ async function checkOptions(
   return !parsed.success || resolved.ignored.length > 0
     ? { status: "invalid_options", ignored: resolved.ignored }
     : { status: "ok", options: resolved.options };
+}
+
+/** The options of a view after a change of them or of how it is shown. */
+export async function checkViewChange(
+  actor: Actor,
+  view: Pick<BaseView, "baseId" | "tableId" | "presentation" | "options">,
+  change: { presentation?: BaseViewPresentation; options?: unknown },
+): ReturnType<typeof checkViewOptions> {
+  const { baseId, tableId, options } = view;
+  const presentation = change.presentation ?? view.presentation;
+  if (change.options !== undefined) {
+    return checkViewOptions(
+      actor,
+      baseId,
+      tableId,
+      change.options,
+      presentation,
+    );
+  }
+  if (presentation === "board" && view.presentation !== "board") {
+    const resolved = await resolveBaseOptions(
+      actor,
+      baseId,
+      tableId,
+      options,
+      presentation,
+    );
+    if (!resolved) return { status: "not_found" };
+    // Whatever else the view has lost may stay as it is.
+    const ignored = resolved.ignored.filter(({ key }) => key === "group");
+    if (!resolved.options.group) return { status: "invalid_options", ignored };
+  }
+  return { status: "ok", options };
 }
 
 /** Serializes whatever changes the order of the views of a table. */
@@ -308,7 +341,7 @@ export async function createBaseView(
   tableId: string,
   input: { name: string; presentation: BaseViewPresentation; options: unknown },
 ): Promise<CreateBaseViewResult> {
-  const checked = await checkOptions(
+  const checked = await checkViewOptions(
     actor,
     baseId,
     tableId,
@@ -379,31 +412,8 @@ export async function changeBaseView(
   // Judged before the options, so that a hidden view answers like a missing one.
   const view = await getBaseView(actor, baseId, tableId, viewId);
   if (!view) return { status: "not_found" };
-  const presentation = change.presentation ?? view.presentation;
-  const checked =
-    change.options === undefined
-      ? undefined
-      : await checkOptions(
-          actor,
-          baseId,
-          tableId,
-          change.options,
-          presentation,
-        );
-  if (checked && checked.status !== "ok") return checked;
-  if (!checked && presentation === "board" && view.presentation !== "board") {
-    const resolved = await resolveBaseOptions(
-      actor,
-      baseId,
-      tableId,
-      view.options,
-      presentation,
-    );
-    if (!resolved) return { status: "not_found" };
-    // Whatever else the view has lost may stay as it is.
-    const ignored = resolved.ignored.filter(({ key }) => key === "group");
-    if (!resolved.options.group) return { status: "invalid_options", ignored };
-  }
+  const checked = await checkViewChange(actor, view, change);
+  if (checked.status !== "ok") return checked;
   const name =
     change.name === undefined ? undefined : normalizeViewName(change.name);
   if (name === null) return { status: "invalid_name" };
@@ -447,7 +457,9 @@ export async function changeBaseView(
         before.id,
         name ?? before.name,
         change.presentation ?? before.presentation,
-        JSON.stringify(checked ? checked.options : before.options),
+        JSON.stringify(
+          change.options === undefined ? before.options : checked.options,
+        ),
         position,
         before.shared || share,
       ],

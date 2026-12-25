@@ -6,6 +6,7 @@ import {
   getBase,
   type Base,
   type BaseConversionDenied,
+  type ChangeBasePageViewResult,
   type ChangeBaseFieldOptionResult,
   type ChangeBaseFieldResult,
   type ChangeBaseResult,
@@ -18,6 +19,7 @@ import {
   type ConvertBaseFieldResult,
   type CreateBaseViewResult,
   type FormulaInUse,
+  MAX_PAGE_VIEWS,
   type RemoveBaseViewResult,
   type WriteBaseEntryResult,
 } from "@/lib/bases";
@@ -492,6 +494,25 @@ export function baseViewRefusal(
       return invalidAfter();
     case "version_conflict":
       return errors.versionConflict(result.currentVersion);
+  }
+}
+
+export function basePageViewRefusal(
+  result: Exclude<ChangeBasePageViewResult, { view: unknown }>,
+): ApiError {
+  switch (result.status) {
+    case "forbidden":
+      return errors.forbidden("The account may not edit this page.");
+    case "unknown_table":
+      return errors.notFound("There is no such table in this base.");
+    case "too_many":
+      return errors.conflict(
+        `The page already has ${MAX_PAGE_VIEWS} views of bases.`,
+        undefined,
+        "Let the block name one of the page that it has already, or a saved view of the table.",
+      );
+    default:
+      return baseViewRefusal(result);
   }
 }
 

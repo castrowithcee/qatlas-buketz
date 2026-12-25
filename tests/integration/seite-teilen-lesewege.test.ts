@@ -270,7 +270,9 @@ const PARAMETERS: Record<string, (path: string) => string[]> = {
     path.includes("/page-imports/") ? other.pageImport : other.taskImport,
   ],
   viewId: (path) => [
-    path.includes("/bases/") || path.includes("/projects/")
+    path.includes("/bases/") ||
+    path.includes("/base-views/") ||
+    path.includes("/projects/")
       ? other.view
       : path.includes("/project-views/")
         ? common.projectView
@@ -417,6 +419,8 @@ INSERT INTO app.base_entry_reference (entry_id, workspace_id, target_page_id) VA
 INSERT INTO app.base_comment (id, entry_id, body) VALUES ('${other.entryComment}', '${other.entry}', '${hidden.comment}');
 INSERT INTO app.base_view (id, workspace_id, base_id, table_id, created_by, name, presentation, options, position)
   VALUES ('${other.view}', '${ws.own}', '${T.base}', '${other.table}', '${ids.member}', '${hidden.view}', 'table', '{}', 1);
+INSERT INTO app.base_page_view (id, workspace_id, base_id, table_id, page_id, presentation, options)
+  VALUES ('${other.view}', '${ws.own}', '${T.base}', '${other.table}', '${page.shared}', 'table', '{}');
 INSERT INTO app.saved_view (id, workspace_id, project_id, created_by, name, presentation, options, position)
   VALUES ('${other.view}', '${ws.own}', '${T.project}', '${ids.member}', '${hidden.view}', 'list', '{}', 1);
 INSERT INTO app.workspace_view (id, workspace_id, created_by, kind, name, options, position) VALUES ('${common.workspaceView}', '${ws.own}', '${ids.owner}', 'tasks', 'V', '{}', 1);

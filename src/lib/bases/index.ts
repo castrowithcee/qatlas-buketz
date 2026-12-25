@@ -113,6 +113,7 @@ export * from "./members";
 export * from "./options";
 export * from "./rules";
 export type { BaseEntryRef } from "./shared";
+export * from "./page-views";
 export * from "./views";
 export * from "./tables";
 export {
