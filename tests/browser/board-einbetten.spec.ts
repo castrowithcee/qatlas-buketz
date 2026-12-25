@@ -111,10 +111,14 @@ test("loads a board only near the view, and shows those of a task on a phone", a
     if (request.url().includes(`/boards/${board}/svg`)) loaded++;
   });
   await page.goto(path);
-  await expect(preview(page, "Ablauf")).toBeAttached();
+  // Of the editor, which takes the place of what the server has sent.
+  const inEditor = field(page).getByRole("img", {
+    name: "Vorschau von Ablauf",
+  });
+  await expect(inEditor).toBeAttached();
   await expect(page.getByText("Vom Server bestätigt")).toBeAttached();
   expect(loaded).toBe(0);
-  await preview(page, "Ablauf").scrollIntoViewIfNeeded();
+  await inEditor.scrollIntoViewIfNeeded();
   await expect.poll(() => loaded).toBeGreaterThan(0);
   await fits();
 

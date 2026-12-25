@@ -16,6 +16,38 @@ import type { PageTitles } from "./titles";
 const CONTROLS =
   "a, button, input, select, textarea, dialog, [popover], [contenteditable='true']";
 
+function takeAttributes(dom: Element, next: Element) {
+  for (const { name } of [...dom.attributes]) {
+    if (!next.hasAttribute(name)) dom.removeAttribute(name);
+  }
+  for (const { name, value } of next.attributes) {
+    if (dom.getAttribute(name) !== value) dom.setAttribute(name, value);
+  }
+}
+
+/** Keeps the elements where it can: the way to a board may have the focus while somebody draws on it. */
+function takeContent(
+  dom: Element,
+  next: { childNodes: NodeListOf<ChildNode> },
+) {
+  const old = [...dom.childNodes];
+  const now = [...next.childNodes];
+  if (
+    old.length !== now.length ||
+    old.some(({ nodeName }, index) => nodeName !== now[index]!.nodeName)
+  ) {
+    dom.replaceChildren(...now);
+    return;
+  }
+  old.forEach((it, index) => {
+    const other = now[index]!;
+    if (it instanceof Element) {
+      takeAttributes(it, other as Element);
+      takeContent(it, other);
+    } else if (it.nodeValue !== other.nodeValue) it.nodeValue = other.nodeValue;
+  });
+}
+
 /**
  * What is shown, but not written in: the same checked HTML that a reader gets. The node keeps what stands in it,
  * known or not.
@@ -184,7 +216,7 @@ const atomView =
         shown.isInline && content.firstElementChild?.localName === "p"
           ? content.firstElementChild
           : content;
-      holder.replaceChildren(...source.childNodes);
+      takeContent(holder, source);
     }
     render();
     return {
@@ -235,12 +267,7 @@ const textView: NodeViewConstructor = (first) => {
       if (node.type !== first.type || next.tagName !== dom.tagName) {
         return false;
       }
-      for (const { name } of [...dom.attributes]) {
-        if (!next.hasAttribute(name)) dom.removeAttribute(name);
-      }
-      for (const { name, value } of next.attributes) {
-        if (dom.getAttribute(name) !== value) dom.setAttribute(name, value);
-      }
+      takeAttributes(dom, next);
       return true;
     },
   };

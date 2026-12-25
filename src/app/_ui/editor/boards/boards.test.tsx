@@ -68,10 +68,16 @@ describe("a board on a page", () => {
     expect(load).toHaveBeenCalledTimes(2);
     expect(image()).toBe(first);
 
-    answer = [seen("2-1")];
+    const link = view.dom.querySelector<HTMLElement>("a[data-part=open]")!;
+    link.focus();
+    answer = [{ ...seen("2-1"), title: "Ablauf 2" }];
     shownBoards.changed();
     await wait();
-    expect(image()!.getAttribute("src")).toBe(answer[0]!.picture);
+    expect(image()).toBe(first);
+    expect(first.getAttribute("src")).toBe(answer[0]!.picture);
+    expect(document.activeElement).toBe(link);
+    expect(link.getAttribute("aria-label")).toBe("Öffnen: Ablauf 2");
+    expect(link.parentElement!.textContent).toContain("Ablauf 2");
 
     // The right to see it is gone, or it lies in the trash.
     answer = [];
