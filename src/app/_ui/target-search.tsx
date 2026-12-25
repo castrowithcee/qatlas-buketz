@@ -9,7 +9,8 @@ import { Sign } from "./symbol";
 
 type Hit = Pick<TargetHit<FoundKind>, "id" | "title"> &
   /** Without them a hit is its title alone. */
-  Partial<Pick<TargetHit<FoundKind>, "kind" | "symbol" | "place">> & {
+  Partial<Pick<TargetHit<FoundKind>, "symbol" | "place">> & {
+    kind?: FoundKind | "app";
     restricted?: boolean;
   };
 
@@ -130,7 +131,7 @@ export function TargetSearch<T extends Hit>({
                 <span className="min-w-0">
                   {hit.title}
                   {/* A base is a place itself. */}
-                  {hit.place !== undefined && hit.kind !== "base" && (
+                  {hit.kind !== "base" && hit.place && (
                     <span className="text-muted block text-[0.8125rem]">
                       {hit.place}
                     </span>

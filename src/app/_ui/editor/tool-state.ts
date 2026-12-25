@@ -12,6 +12,7 @@ export type Tool =
   | "image"
   | "board"
   | "base"
+  | "app"
   | "chart"
   | "figure"
   | "newBase"

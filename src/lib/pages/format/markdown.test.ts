@@ -79,6 +79,7 @@ const TITLES: Titles = (kind) =>
     project: "Projekt *A*",
     file: "bericht_final.pdf",
     base: "Kontakte",
+    app: "Lager",
     board: "Entwurf",
     account: "Anna",
   })[kind as string];

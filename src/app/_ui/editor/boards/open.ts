@@ -14,7 +14,7 @@ const ability = (name: string, able: WeakSet<Schema>) =>
   });
 
 const canEmbed = new WeakSet<Schema>();
-/** For editors that can embed a board or base. */
+/** For editors that can embed a board, base or app. */
 export const embedding = ability("embedding", canEmbed);
 
 const canMakeBases = new WeakSet<Schema>();
@@ -23,8 +23,8 @@ export const newBases = ability("newBases", canMakeBases);
 
 const openPicker =
   (
-    tool: "board" | "base" | "chart" | "figure" | "newBase",
-    node: "board" | "base",
+    tool: "board" | "base" | "app" | "chart" | "figure" | "newBase",
+    node: "board" | "base" | "app",
     able: WeakSet<Schema>,
   ): Change =>
   (tr) => {
@@ -37,6 +37,8 @@ const openPicker =
 export const openBoardPicker = openPicker("board", "board", canEmbed);
 /** The same for a base. */
 export const openBasePicker = openPicker("base", "base", canEmbed);
+/** The same for an app. */
+export const openAppPicker = openPicker("app", "app", canEmbed);
 /** The same for a base of which a chart is shown, or a single number. */
 export const openChartPicker = openPicker("chart", "base", canEmbed);
 export const openFigurePicker = openPicker("figure", "base", canEmbed);

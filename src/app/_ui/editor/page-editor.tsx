@@ -14,6 +14,7 @@ import type { UploadPlace } from "../uploads/uploads";
 import type { PageDisplay } from "../editable-page";
 import { OutlineButtonRoom } from "../page-outline-button";
 import { useSetLiveOutline } from "../page-outline-source";
+import { LiveApps, type LiveApp } from "../apps/embed/live-apps";
 import { LiveBases } from "../bases/live-bases";
 import { createBoardAction } from "../board-actions";
 import { followChanges } from "../follow-changes";
@@ -24,6 +25,8 @@ import {
   loadFileStatesAction,
   loadSharedFileStatesAction,
 } from "./files/actions";
+import { findAppsAction } from "./apps/actions";
+import type { AppSource } from "./apps/sheet";
 import { LiveBlocks, type BaseSource } from "./bases/live";
 import type { BoardSource } from "./boards/sheet";
 import { ShownBoards } from "./boards/shown";
@@ -188,6 +191,15 @@ export function PageEditor(props: PageEditorProps) {
     blocks.read,
     blocks.read,
   );
+  const [apps] = useState<AppSource>(() => ({
+    blocks: new LiveBlocks<LiveApp>(),
+    find: (text) => findAppsAction(pageId, text),
+  }));
+  const shownApps = useSyncExternalStore(
+    apps.blocks.subscribe,
+    apps.blocks.read,
+    apps.blocks.read,
+  );
   const { kind, id, maxFileBytes } = place ?? {};
   const files = useMemo(
     () =>
@@ -227,6 +239,7 @@ export function PageEditor(props: PageEditorProps) {
         mentions: mentionsFrom("page", pageId),
         boards: boardsOf(pageId, place),
         bases,
+        apps,
         dropsFrom: workspaceId,
       })}
       action={() => <OutlineButtonRoom />}
@@ -238,13 +251,22 @@ export function PageEditor(props: PageEditorProps) {
     <>
       {editor}
       {!isShared && (
-        <LiveBases
-          workspaceId={workspaceId}
-          pageId={pageId}
-          bases={shownBases}
-          isPageLocked={lock !== null}
-          onChange={() => blocks.changed()}
-        />
+        <>
+          <LiveBases
+            workspaceId={workspaceId}
+            pageId={pageId}
+            bases={shownBases}
+            isPageLocked={lock !== null}
+            onChange={() => blocks.changed()}
+          />
+          <LiveApps
+            workspaceId={workspaceId}
+            accountId={accountId}
+            apps={shownApps}
+            isPageLocked={lock !== null}
+            onChange={() => apps.blocks.changed()}
+          />
+        </>
       )}
     </>
   );

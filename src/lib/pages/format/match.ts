@@ -336,7 +336,9 @@ const hasText = ({ type }: Item) => {
 
 /** What a block without text stands for. One that names the same is the same block, whatever else changed. */
 function targetOf({ type, node }: Item): string | undefined {
-  const { file, base, board, kind, target, href } = node.attrs ?? {};
-  if (!["image", "file", "base", "board", "bookmark"].includes(type)) return;
-  return JSON.stringify([type, file, base, board, kind, target, href]);
+  const { file, base, app, board, kind, target, href } = node.attrs ?? {};
+  if (!["image", "file", "base", "app", "board", "bookmark"].includes(type)) {
+    return;
+  }
+  return JSON.stringify([type, file, base, app, board, kind, target, href]);
 }

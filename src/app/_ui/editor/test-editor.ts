@@ -11,6 +11,7 @@ import type { Change } from "./change";
 import { applyChange } from "./change";
 import { createPageEditor } from "./create-editor";
 import { embedding, newBases } from "./boards/open";
+import type { LiveApp } from "../apps/embed/live-apps";
 import type { LiveBlocks } from "./bases/live";
 import type { ShownBoards } from "./boards/shown";
 import type { FilesConfig } from "./files/plugin";
@@ -94,10 +95,12 @@ export function openEditor(
     canEmbed = true,
     shownBoards,
     liveBlocks,
+    liveApps,
   }: {
     canEmbed?: boolean;
     shownBoards?: ShownBoards;
     liveBlocks?: LiveBlocks;
+    liveApps?: LiveBlocks<LiveApp>;
   } = {},
 ) {
   const schema = maxLength === undefined ? "page" : "text";
@@ -115,6 +118,7 @@ export function openEditor(
     fileStates,
     boards: shownBoards,
     bases: liveBlocks,
+    apps: liveApps,
     extensions: [
       ...pageTools({ schema, titles, files, onNotice }),
       references,

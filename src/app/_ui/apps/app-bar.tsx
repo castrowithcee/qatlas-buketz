@@ -14,6 +14,66 @@ export type AppBarPage = {
   href: string;
 };
 
+const TAB =
+  "text-muted hover:bg-hover hover:text-fg aria-[current]:bg-active aria-[current]:text-fg rounded-control flex min-h-9 items-center gap-2 px-2.5 whitespace-nowrap focus-visible:-outline-offset-2 aria-[current]:font-semibold max-md:min-h-11 pointer-coarse:min-h-11";
+
+/** The way to the pages of an app: to their addresses, or with `onOpen` in place. Nothing for a single one. */
+export function AppPages({
+  pages,
+  current,
+  onOpen,
+  className,
+}: {
+  pages: (Omit<AppBarPage, "href"> & { href?: string })[];
+  /** The id of the page that is shown. */
+  current: string | undefined;
+  onOpen?: (pageId: string) => void;
+  className: string;
+}) {
+  const list = useRef<HTMLUListElement>(null);
+  // Scrolls the list alone; scrollIntoView would move the page as well.
+  useEffect(() => {
+    const box = list.current;
+    const tab = box?.querySelector<HTMLElement>("[aria-current]");
+    if (!box || !tab) return;
+    box.scrollLeft +=
+      tab.getBoundingClientRect().left -
+      box.getBoundingClientRect().left -
+      (box.clientWidth - tab.offsetWidth) / 2;
+  }, [current]);
+  if (pages.length < 2) return null;
+  return (
+    <nav aria-label="Seiten der App" className={className}>
+      <ul
+        ref={list}
+        className="flex min-w-0 [scrollbar-width:none] gap-1 overflow-x-auto"
+      >
+        {pages.map(({ id, name, icon, href }) => {
+          const tab = {
+            "aria-current": id === current ? ("page" as const) : undefined,
+            className: TAB,
+            children: (
+              <>
+                {icon && <LibraryIcon name={icon} />}
+                {name}
+              </>
+            ),
+          };
+          return (
+            <li key={id} className="shrink-0">
+              {href === undefined ? (
+                <button type="button" onClick={() => onOpen?.(id)} {...tab} />
+              ) : (
+                <Link href={href} {...tab} />
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </nav>
+  );
+}
+
 /**
  * The head of an app: the way out, what it is called and the way to its pages, unless there is but one. It stands in
  * place of everything that Buketz has around its own pages.
@@ -39,17 +99,6 @@ export function AppBar({
   /** What there is to do beside its pages, at the end. */
   children?: ReactNode;
 }) {
-  const list = useRef<HTMLUListElement>(null);
-  // Scrolls the list alone; scrollIntoView would move the page as well.
-  useEffect(() => {
-    const box = list.current;
-    const link = box?.querySelector<HTMLElement>("[aria-current]");
-    if (!box || !link) return;
-    box.scrollLeft +=
-      link.getBoundingClientRect().left -
-      box.getBoundingClientRect().left -
-      (box.clientWidth - link.offsetWidth) / 2;
-  }, [current]);
   return (
     <>
       <a
@@ -81,30 +130,11 @@ export function AppBar({
             {name}
           </span>
         </span>
-        {pages.length > 1 && (
-          <nav
-            aria-label="Seiten der App"
-            className="min-w-0 max-md:order-last max-md:w-full md:flex-1"
-          >
-            <ul
-              ref={list}
-              className="flex min-w-0 [scrollbar-width:none] gap-1 overflow-x-auto"
-            >
-              {pages.map(({ id, name, icon, href }) => (
-                <li key={id} className="shrink-0">
-                  <Link
-                    href={href}
-                    aria-current={id === current ? "page" : undefined}
-                    className="text-muted hover:bg-hover hover:text-fg aria-[current]:bg-active aria-[current]:text-fg rounded-control flex min-h-9 items-center gap-2 px-2.5 whitespace-nowrap focus-visible:-outline-offset-2 aria-[current]:font-semibold max-md:min-h-11 pointer-coarse:min-h-11"
-                  >
-                    {icon && <LibraryIcon name={icon} />}
-                    {name}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </nav>
-        )}
+        <AppPages
+          pages={pages}
+          current={current}
+          className="min-w-0 max-md:order-last max-md:w-full md:flex-1"
+        />
         {children && (
           <div className="ml-auto flex shrink-0 items-center gap-2">
             {children}

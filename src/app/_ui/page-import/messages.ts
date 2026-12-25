@@ -173,6 +173,7 @@ const LINK_KINDS = {
   teamspace: "Teamspace",
   board: "Board",
   base: "Base",
+  app: "App",
   account: "Erwähnung",
 } as const;
 const LINK_REASONS = {

@@ -28,7 +28,7 @@ import { MAX_TITLES, type LoadTitles } from "./titles";
 const TARGETS = z
   .array(
     z.object({
-      kind: z.enum([...REFERENCE_KINDS, "base", "board", "account"]),
+      kind: z.enum([...REFERENCE_KINDS, "base", "app", "board", "account"]),
       id: z.string().max(64),
     }),
   )

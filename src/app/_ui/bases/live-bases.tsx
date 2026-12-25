@@ -1,11 +1,17 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { keepFilesOut } from "../editor/files/keep-out";
-import { followChanges, type Change } from "../follow-changes";
 import { Notice } from "../form";
+import {
+  elementKey,
+  placeIn,
+  useBlockChanges,
+  useBlocksInHtml,
+  useCameNear,
+} from "../live-blocks";
 import { useLazyComponent } from "../use-lazy-component";
 import { BaseFrame, BaseName } from "./base-frame";
 
@@ -46,40 +52,21 @@ export function LiveBases({
     for (const { baseId } of bases) known.current.add(baseId.toLowerCase());
     views.current = new Set(bases.map(({ viewId }) => viewId));
   }, [bases]);
-  const [round, setRound] = useState(0);
-  const latest = useRef(onChange);
-  useEffect(() => {
-    latest.current = onChange;
-  });
-  useEffect(() => {
-    let isNamed = false;
-    let isShown = false;
-    // The first one says only that the stream has begun, as the blocks do with what they load.
-    let isFirst = true;
-    const following = followChanges({
-      workspaceId,
-      concerns({ type, id, baseId, kind }: Change) {
-        const isAccess = kind.startsWith("access_");
-        const isOwn =
-          known.current.has(baseId ?? "") &&
-          !ELSEWHERE.includes(type) &&
-          (type !== "base_page_view" || views.current.has(id));
-        isNamed ||= isAccess || (isOwn && ["base", "symbol"].includes(type));
-        isShown ||= isAccess || isOwn;
-        return isAccess || isOwn;
-      },
-      refresh() {
-        following.refreshed();
-        const hasMissed = !isNamed && !isShown && !isFirst;
-        isFirst = false;
-        if (isNamed || hasMissed) latest.current();
-        if (isShown || hasMissed) setRound((count) => count + 1);
-        isNamed = isShown = false;
-      },
-      onConnection: () => {},
-    });
-    return following.stop;
-  }, [workspaceId]);
+  const round = useBlockChanges(
+    workspaceId,
+    ({ type, id, baseId, kind }) => {
+      const isAccess = kind.startsWith("access_");
+      const isOwn =
+        known.current.has(baseId ?? "") &&
+        !ELSEWHERE.includes(type) &&
+        (type !== "base_page_view" || views.current.has(id));
+      return {
+        named: isAccess || (isOwn && ["base", "symbol"].includes(type)),
+        shown: isAccess || isOwn,
+      };
+    },
+    onChange,
+  );
   return bases.map((base) =>
     createPortal(
       <Block
@@ -90,40 +77,9 @@ export function LiveBases({
         round={round}
       />,
       base.element,
-      keyOf(base.element),
+      elementKey(base.element),
     ),
   );
-}
-
-const keys = new WeakMap<HTMLElement, string>();
-let given = 0;
-function keyOf(element: HTMLElement): string {
-  const key = keys.get(element) ?? `base ${++given}`;
-  keys.set(element, key);
-  return key;
-}
-
-/** How far below the window a block begins to load. */
-const AHEAD = "400px 0px";
-
-/** Keeps what is read in its place when a block above it gets the height of its entries. */
-function holdPlace(element: HTMLElement): () => void {
-  if (CSS.supports("overflow-anchor", "auto")) return () => {};
-  let height = element.offsetHeight;
-  const observer = new ResizeObserver(() => {
-    const change = element.offsetHeight - height;
-    height += change;
-    // Later it is somebody who changes it.
-    if (element.querySelector("[aria-busy=false]")) observer.disconnect();
-    if (element.getBoundingClientRect().top >= 0) return;
-    let around = element.parentElement;
-    while (around && !/auto|scroll/.test(getComputedStyle(around).overflowY)) {
-      around = around.parentElement;
-    }
-    (around ?? document.scrollingElement!).scrollTop += change;
-  });
-  observer.observe(element);
-  return () => observer.disconnect();
 }
 
 const loadView = () => import("./base-view").then(({ BaseView }) => BaseView);
@@ -143,19 +99,7 @@ function Block({
   round: number;
 }) {
   const { element, baseId, viewId, name, setView } = base;
-  const [isNear, setNear] = useState(false);
-  useEffect(() => {
-    if (isNear) return;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some(({ isIntersecting }) => isIntersecting)) setNear(true);
-      },
-      { rootMargin: AHEAD },
-    );
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [element, isNear]);
-  useEffect(() => holdPlace(element), [element]);
+  const isNear = useCameNear(element);
   const { Component: View, hasFailed } = useLazyComponent(isNear, loadView);
   return (
     // Not the text of the page, so none of its rules for files apply.
@@ -190,18 +134,11 @@ function Block({
 }
 
 const SELECTOR = "[data-block=base][data-base]";
-/** Until then the editor takes the place of the HTML, unless it cannot. */
-const EDITOR_MS = 4_000;
 
 /** The base that a block of the HTML names, with a place for its entries. */
 function liveIn(block: HTMLElement): LiveBase {
   const { base, view } = block.dataset;
-  let element = block.querySelector<HTMLElement>(":scope > [data-live-base]");
-  if (!element) {
-    element = document.createElement("div");
-    element.dataset.liveBase = "";
-    block.append(element);
-  }
+  const element = placeIn(block, "data-live-base");
   const name = block.querySelector("a")?.textContent ?? "Base";
   return { element, baseId: base!, viewId: view, name };
 }
@@ -221,31 +158,7 @@ export function LiveBasesInHtml({
 }) {
   const router = useRouter();
   const mark = useRef<HTMLSpanElement>(null);
-  const [bases, setBases] = useState<LiveBase[]>([]);
-  const [isLate, setLate] = useState(false);
-  useEffect(() => {
-    if (!isWaiting) return;
-    const timer = setTimeout(() => setLate(true), EDITOR_MS);
-    return () => clearTimeout(timer);
-  }, [isWaiting]);
-  const isDue = !isWaiting || isLate;
-  useEffect(() => {
-    if (!isDue) return;
-    const around = mark.current!.parentElement!;
-    // Another text of the page brings other elements.
-    const observer = new MutationObserver(find);
-    function find() {
-      for (const element of [around, around.querySelector(".page-content")]) {
-        if (element) observer.observe(element, { childList: true });
-      }
-      const found = [...around.querySelectorAll<HTMLElement>(SELECTOR)].map(
-        liveIn,
-      );
-      setBases((now) => (now.length + found.length === 0 ? now : found));
-    }
-    find();
-    return () => observer.disconnect();
-  }, [isDue]);
+  const { blocks, isDue } = useBlocksInHtml(mark, SELECTOR, liveIn, isWaiting);
   const refresh = useCallback(() => {
     // Also one that was hidden so far. Most pages have none.
     const text = mark.current?.parentElement;
@@ -257,7 +170,7 @@ export function LiveBasesInHtml({
       <LiveBases
         workspaceId={workspaceId}
         pageId={pageId}
-        bases={bases}
+        bases={blocks}
         onChange={refresh}
       />
     </>

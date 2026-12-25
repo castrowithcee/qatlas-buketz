@@ -38,7 +38,7 @@ type Places = {
 /** The names of the attributes with which a directive names an object, see read-inline.ts. */
 const NAMING = [
   ...["page", "task", "project", "teamspace", "file"],
-  ...["account", "base", "board"],
+  ...["account", "base", "app", "board"],
 ];
 const isId = (value: unknown): value is string =>
   typeof value === "string" && value.replace(ID, "") === "" && value !== "";

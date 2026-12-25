@@ -86,3 +86,23 @@ it("leaves areas with an own movement, sheets and what is scrolled aside alone",
   lift(wide);
   expect(back).toHaveBeenCalledOnce();
 });
+
+it("uses the way back within an app on a page only there", () => {
+  const within = vi.fn();
+  show(
+    <div data-live-app="">
+      <button type="button" data-edge-back onClick={within}>
+        Alle Weine
+      </button>
+      <p>Eintrag</p>
+    </div>,
+  );
+  swipe(30, 200);
+  lift();
+  expect(back).toHaveBeenCalledOnce();
+  expect(within).not.toHaveBeenCalled();
+  swipe(30, 200, screen.getByText("Eintrag"));
+  lift(screen.getByText("Eintrag"));
+  expect(within).toHaveBeenCalledOnce();
+  expect(back).toHaveBeenCalledOnce();
+});
