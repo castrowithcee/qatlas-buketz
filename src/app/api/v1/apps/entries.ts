@@ -1,0 +1,58 @@
+import {
+  appEntriesQuery,
+  appEntryListQuerySchema,
+} from "@/lib/api/endpoints/app-entries";
+import { errors } from "@/lib/api/errors";
+import {
+  invalidCursor,
+  listResponse,
+  parseQuery,
+  project,
+  selectFields,
+} from "@/lib/api/query";
+import { sealer } from "@/lib/api/seal";
+import { listAppEntries, type AppEntryCursor, type AppPlace } from "@/lib/apps";
+import type { Actor } from "@/lib/auth/actor";
+import type { InvalidQuery } from "@/lib/bases/entry-filter";
+
+/** Sealed: the place in the table would tell how much of it is held back. */
+const { seal, unseal } = sealer("buketz app entries cursor");
+/** So does the number of its digits, which the length of a cursor would tell. JSON.parse skips the spaces. */
+const padded = (text: string) =>
+  text.padEnd(Math.ceil(text.length / 256) * 256);
+
+export const appQueryRefusal = ({ field, message }: InvalidQuery) =>
+  field === "cursor" ? invalidCursor() : errors.invalidRequest(message, field);
+
+/** The page of entries that the request asks for, of a list or of a view. */
+export async function appEntryList(
+  request: Request,
+  actor: Actor,
+  place: AppPlace,
+): Promise<Response> {
+  const { limit, cursor, fields, ...sent } = parseQuery(
+    appEntryListQuerySchema,
+    new URL(request.url),
+  );
+  const query = appEntriesQuery(sent);
+  const bound = JSON.stringify([actor.accountId, place, query]);
+  const opened =
+    cursor === undefined
+      ? null
+      : unseal(Buffer.from(cursor, "base64url"), bound);
+  if (cursor !== undefined && opened === null) throw invalidCursor();
+  const page = await listAppEntries(actor, place, {
+    ...query,
+    limit,
+    after: opened === null ? null : (JSON.parse(opened) as AppEntryCursor),
+  });
+  if (page.status === "not_found") throw errors.notFound();
+  if (page.status === "invalid") throw appQueryRefusal(page);
+  const selected = selectFields(fields, ["id", "name", "values"]);
+  return listResponse(
+    request,
+    page.items.map((entry) => project(entry, selected)),
+    page.next &&
+      seal(padded(JSON.stringify(page.next)), bound).toString("base64url"),
+  );
+}

@@ -1,4 +1,5 @@
 export * from "./access";
+export * from "./entries";
 export type { AppLevel } from "./levels";
 export {
   getBaseApp,

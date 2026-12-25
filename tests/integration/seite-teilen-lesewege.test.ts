@@ -249,6 +249,7 @@ const PARAMETERS: Record<string, (path: string) => string[]> = {
   tableId: () => [other.table],
   entryId: () => [other.entry],
   appId: () => [other.app],
+  blockId: () => ["block0000000"],
   fieldId: (path) =>
     path.includes("/buttons/")
       ? [other.button]
