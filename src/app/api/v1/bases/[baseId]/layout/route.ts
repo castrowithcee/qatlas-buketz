@@ -33,6 +33,9 @@ export const PATCH = apiRoute(
         throw errors.notFound();
       case "forbidden":
         throw errors.forbidden("The account may not manage this base.");
+      case "locked":
+      case "restricted":
+        throw errors.baseProtected(result.status);
       case "archived":
         throw archived();
       case "invalid_position":

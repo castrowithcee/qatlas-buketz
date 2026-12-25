@@ -64,6 +64,9 @@ export const POST = apiRoute(
         throw errors.notFound();
       case "forbidden":
         throw notAllowed();
+      case "locked":
+      case "restricted":
+        throw errors.baseProtected(result.status);
       case "archived":
         throw archived();
     }

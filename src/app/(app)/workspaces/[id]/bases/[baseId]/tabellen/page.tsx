@@ -14,7 +14,7 @@ export default async function BaseTablesPage({
   params: Promise<{ id: string; baseId: string }>;
 }) {
   const { id, baseId } = await params;
-  const { base, canManage } = await requireBase(id, baseId);
+  const { base, canManage, takesChanges } = await requireBase(id, baseId);
   const first = base.tables[0];
   if (first) redirect(baseTablePath(id, baseId, first.id));
   return (
@@ -22,7 +22,7 @@ export default async function BaseTablesPage({
       title="Noch keine Tabellen"
       action={
         canManage &&
-        !base.archived && <CreateTableForm workspaceId={id} baseId={baseId} />
+        takesChanges && <CreateTableForm workspaceId={id} baseId={baseId} />
       }
     >
       Eine Tabelle sammelt Einträge einer Art, etwa Geräte oder Kunden.

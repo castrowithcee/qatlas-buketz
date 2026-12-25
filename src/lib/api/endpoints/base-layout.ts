@@ -1,3 +1,4 @@
+import { BASE_NOT_PROTECTED } from "./base-protection";
 import { z } from "zod";
 import { DIAGRAM_KINDS, DIAGRAM_MAX } from "@/lib/bases/rules";
 import type { Endpoint } from "../contract";
@@ -40,8 +41,7 @@ export const baseLayoutEndpoints: Endpoint[] = [
     method: "PATCH",
     path: LAYOUT,
     summary: "Move cards of the diagram of the relations",
-    description:
-      "For everybody. Needs the right to manage the base. Cards that are not named stay where they are.",
+    description: `For everybody. Needs the right to manage the base. Cards that are not named stay where they are. ${BASE_NOT_PROTECTED}`,
     params: baseParamsSchema,
     body: baseLayoutChangeSchema,
     responses: { 200: baseLayoutSchema },

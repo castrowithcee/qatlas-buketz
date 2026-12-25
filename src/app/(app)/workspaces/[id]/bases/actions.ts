@@ -1,5 +1,6 @@
 "use server";
 
+import { BASE_PROTECTED } from "@/app/_ui/base-locked";
 import { refresh } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -53,6 +54,7 @@ const TABLE_REFUSALS = {
   not_found: "Diese Tabelle gibt es hier nicht.",
   forbidden: FORBIDDEN,
   archived: "Die Base ist archiviert.",
+  ...BASE_PROTECTED,
   invalid_after: "Diese Stelle gibt es nicht mehr. Versuche es erneut.",
   version_conflict:
     "Die Tabelle wurde inzwischen geändert. Prüfe den Stand und versuche es erneut.",

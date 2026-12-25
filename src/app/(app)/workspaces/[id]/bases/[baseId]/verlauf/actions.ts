@@ -1,5 +1,6 @@
 "use server";
 
+import { BASE_PROTECTED } from "@/app/_ui/base-locked";
 import { refresh } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -91,6 +92,7 @@ const REFUSED: Record<string, string> = {
   not_found: "Diese Base gibt es nicht mehr.",
   forbidden: "Dafür fehlt dir die Berechtigung.",
   archived: "Die Base ist archiviert.",
+  ...BASE_PROTECTED,
   no_line: "Diesen Vorgang gibt es nicht mehr.",
   conversion: "Eine Umwandlung lässt sich nicht zurücknehmen.",
   invalid_state: "Die Vorschau ist veraltet. Öffne sie neu.",

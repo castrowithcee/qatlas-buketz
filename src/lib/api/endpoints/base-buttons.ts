@@ -1,3 +1,4 @@
+import { BASE_NOT_PROTECTED } from "./base-protection";
 import { z } from "zod";
 import { BUTTON_RUN_REASONS } from "@/lib/automations/base-rules";
 import { AUTOMATION_RUN_STATUSES } from "@/lib/automations/rules";
@@ -32,7 +33,7 @@ export const baseButtonEndpoints: Endpoint[] = [
     method: "POST",
     path: `${BUTTON}/press`,
     summary: "Press a button of an entry",
-    description: `${RIGHTS} Queues the rule of the button for this entry, which then acts for the account of the rule. While one for the same rule and entry waits, or for five seconds after a press, the answer is that run. A button without a rule, or with one that is switched off, rests or cannot act, answers 409 button_unavailable.`,
+    description: `${RIGHTS} Queues the rule of the button for this entry, which then acts for the account of the rule. While one for the same rule and entry waits, or for five seconds after a press, the answer is that run. A button without a rule, or with one that is switched off, rests or cannot act, answers 409 button_unavailable. ${BASE_NOT_PROTECTED}`,
     params: buttonParamsSchema,
     responses: { 200: pressedSchema },
     errors: [409],

@@ -9,7 +9,7 @@ import {
   queueCalculation,
 } from "@/lib/bases/formula-results";
 import type { FormulaSources } from "@/lib/bases/formula-values";
-import { UUID } from "@/lib/bases/shared";
+import { changingBase, UUID } from "@/lib/bases/shared";
 import { withActingAccount } from "@/lib/db";
 import type { FieldValues } from "@/lib/fields/values";
 import { recordChanges } from "@/lib/sync";
@@ -75,7 +75,7 @@ export function changeAppEntry(
   }
   const { appId, pageId, blockId } = place;
   const where = [appId, pageId, blockId, entryId];
-  return withActingAccount<ChangeAppEntryResult>(actor, async (client) => {
+  const changing = changingBase<ChangeAppEntryResult>(actor, async (client) => {
     const { rows: holds } = await client.query<{ held: Held | Refused }>(
       "SELECT app.hold_app_entry($1, $2, $3, $4) AS held",
       where,
@@ -171,6 +171,12 @@ export function changeAppEntry(
     }
     return { status: "changed", entry: entry ?? null };
   });
+  // Protected just now. From then on the app is only read, see app.app_access.
+  return changing.then((result) =>
+    result.status === "locked" || result.status === "restricted"
+      ? { status: "forbidden" }
+      : result,
+  );
 }
 
 /** What a page or view shows of the entry now, as after a change. */

@@ -3,7 +3,7 @@ import { withActingAccount } from "@/lib/db";
 import type { BaseFieldType } from "@/lib/fields/value";
 import { clientHasPlacePermission } from "@/lib/permissions";
 import { DIAGRAM_KINDS, DIAGRAM_MAX, type DiagramKind } from "./rules";
-import { lockBase, UUID, type Refused } from "./shared";
+import { changingBase, lockWritableBase, UUID, type Refused } from "./shared";
 
 /**
  * The relations between the tables of a base, and where their cards stand. Reading needs project.view in
@@ -109,7 +109,7 @@ export function getBaseDiagram(
       )
     ).rows;
     const { rows } = await client.query<{ open: boolean }>(
-      "SELECT archived_at IS NULL AS open FROM base WHERE id = $1",
+      "SELECT archived_at IS NULL AND app.base_refusal(id) IS NULL AS open FROM base WHERE id = $1",
       [baseId],
     );
 
@@ -196,8 +196,8 @@ export async function arrangeBaseDiagram(
     (kinds.includes(node) || UUID.test(node)) &&
     [x, y].every((n) => Number.isInteger(n) && n >= 0 && n <= DIAGRAM_MAX);
   if (!all.every(valid)) return { status: "invalid_position" };
-  return withActingAccount<ArrangeBaseDiagramResult>(actor, async (client) => {
-    const locked = await lockBase(client, baseId);
+  return changingBase<ArrangeBaseDiagramResult>(actor, async (client) => {
+    const locked = await lockWritableBase(client, baseId);
     if (locked.status !== "ok") return locked;
     const tables = [...new Set(all.map(({ node }) => node))].filter((node) =>
       UUID.test(node),

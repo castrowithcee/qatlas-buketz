@@ -14,7 +14,15 @@ import { lockPlaces } from "@/lib/places/target";
 import { recordChange } from "@/lib/sync";
 import { changeBaseEntry, holdTable } from "./entries";
 import { selectEntryFiles, shownFile, type BaseEntryFile } from "./entry";
-import { findEntry, UUID, type BaseEntryRef, type Refused } from "./shared";
+import {
+  changingBase,
+  findEntry,
+  unlessProtected,
+  UUID,
+  type BaseEntryRef,
+  type Protected,
+  type Refused,
+} from "./shared";
 
 /**
  * Files attached to an entry itself, and uploads for an entry. Whoever sees the base lists them, changing
@@ -114,7 +122,7 @@ export function attachEntryFile(
   ref: BaseEntryRef,
   fileId: string,
 ): Promise<AttachEntryFileResult> {
-  return withActingAccount<AttachEntryFileResult>(actor, async (client) => {
+  return changingBase<AttachEntryFileResult>(actor, async (client) => {
     const held = await holdEntry(client, ref);
     if (held.status !== "ok") return held;
     if (!UUID.test(fileId)) return { status: "file_unknown" };
@@ -142,7 +150,7 @@ export function detachEntryFile(
   ref: BaseEntryRef,
   fileId: string,
 ): Promise<{ status: "detached" } | Refused> {
-  return withActingAccount<{ status: "detached" } | Refused>(
+  return changingBase<{ status: "detached" } | Refused>(
     actor,
     async (client) => {
       const held = await holdEntry(client, ref);
@@ -166,7 +174,7 @@ export type EntryUploadTarget = BaseEntryRef & {
 };
 /** Only the server knows it, it must not reach a client. */
 export type PendingEntryUpload = PendingUpload & { entry: EntryUploadTarget };
-type EntryUploadRefusal = UploadRefusal | { status: "file_limit" };
+type EntryUploadRefusal = UploadRefusal | Protected | { status: "file_limit" };
 
 /** Whether the entry takes one more file there. Of the field it needs only to be one of the table. */
 async function checkRoom(
@@ -209,18 +217,23 @@ export async function beginEntryUpload(
   { status: "begun"; upload: PendingEntryUpload } | EntryUploadRefusal
 > {
   const { baseId, name } = entry;
-  const refusal = await withActingAccount<EntryUploadRefusal | null>(
+  const refusal = await changingBase<EntryUploadRefusal | null>(
     actor,
     async (client) => {
       if (!(await findEntry(client, entry))) return { status: "not_found" };
-      return (await clientHasPlacePermission(
-        client,
-        "base",
-        baseId,
-        "project.edit",
-      ))
-        ? checkRoom(client, entry)
-        : { status: "forbidden" };
+      if (
+        !(await clientHasPlacePermission(
+          client,
+          "base",
+          baseId,
+          "project.edit",
+        ))
+      ) {
+        return { status: "forbidden" };
+      }
+      // Asked before the content arrives. The release asks again behind the lock.
+      await client.query("SELECT app.check_base_writable($1)", [baseId]);
+      return checkRoom(client, entry);
     },
   );
   if (refusal) return refusal;
@@ -241,7 +254,9 @@ export function releaseEntryUpload(
 ): Promise<{ status: "released"; file: BaseEntryFile } | EntryUploadRefusal> {
   const { entry } = upload;
   const { baseId, tableId, entryId, fieldId } = entry;
-  return withSharedTransaction(actor, async (client) => {
+  const release = withSharedTransaction<
+    { status: "released"; file: BaseEntryFile } | EntryUploadRefusal
+  >(actor, async (client) => {
     if (fieldId !== undefined) {
       // The bases at the other ends of links as well, which the change of the entry locks before it.
       await lockPlaces(client, [baseId]);
@@ -282,4 +297,5 @@ export function releaseEntryUpload(
     )!;
     return { status: "released" as const, file };
   });
+  return unlessProtected(release);
 }

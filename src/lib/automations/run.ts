@@ -4,7 +4,7 @@ import { changeBaseEntry, type WriteBaseEntryResult } from "@/lib/bases";
 import { query, withSharedTransaction } from "@/lib/db";
 import { errorFields, log } from "@/lib/log";
 import { changeTask, createTask, type ChangeTaskResult } from "@/lib/tasks";
-import type { BaseAutomationAction } from "./base-rules";
+import type { BaseAutomationAction, BaseFailureReason } from "./base-rules";
 import {
   customFieldId,
   fillTitle,
@@ -21,7 +21,7 @@ import {
 
 /** The action cannot be done, now or later. Rolls back what it may have done. */
 class Refused extends Error {
-  constructor(readonly reason: FailureReason) {
+  constructor(readonly reason: FailureReason | BaseFailureReason) {
     super(reason);
   }
 }
@@ -51,11 +51,14 @@ const refusal = (status: ChangeTaskResult["status"]): Error => {
 };
 
 const ENTRY_REFUSALS: Partial<
-  Record<WriteBaseEntryResult["status"], FailureReason>
+  Record<WriteBaseEntryResult["status"], FailureReason | BaseFailureReason>
 > = {
   not_found: "not_editable",
   forbidden: "not_editable",
   invalid_value: "value_unavailable",
+  locked: "base_locked",
+  // Just now. The next attempt halts the rule.
+  restricted: "not_editable",
 };
 
 /** Sets a field of an entry. True when that changed it. */

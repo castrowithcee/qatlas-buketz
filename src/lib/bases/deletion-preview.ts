@@ -1,6 +1,5 @@
 import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
-import { withActingAccount } from "@/lib/db";
 import { clientHasPlacePermission } from "@/lib/permissions";
 import { restorableUntil } from "@/lib/tasks/sql";
 import { namesEntries, selectBaseField } from "./fields";
@@ -10,7 +9,7 @@ import {
   type DependentField,
 } from "./formula-store";
 import { MAX_WRITTEN_ENTRIES } from "./rules";
-import { UUID, type Refused } from "./shared";
+import { changingBase, UUID, type Refused } from "./shared";
 import { selectShownOn, type ShownOn } from "./shown-on";
 import { getTableIn } from "./tables";
 import { selectOtherSide, type SideRefusal } from "./trash";
@@ -89,6 +88,7 @@ export async function refuse(
     [baseId],
   );
   if (rows[0]!.archived) return { status: "archived" };
+  await client.query("SELECT app.check_base_writable($1)", [baseId]);
   return (await getTableIn(client, baseId, tableId))
     ? null
     : { status: "not_found" };
@@ -99,7 +99,7 @@ export function previewBaseTableDeletion(
   baseId: string,
   tableId: string,
 ): Promise<PreviewBaseDeletionResult> {
-  return withActingAccount<PreviewBaseDeletionResult>(
+  return changingBase<PreviewBaseDeletionResult>(
     actor,
     async (client) =>
       (await refuse(client, baseId, tableId, "project.manage")) ?? {
@@ -115,7 +115,7 @@ export function previewBaseFieldDeletion(
   tableId: string,
   fieldId: string,
 ): Promise<PreviewBaseDeletionResult> {
-  return withActingAccount<PreviewBaseDeletionResult>(actor, async (client) => {
+  return changingBase<PreviewBaseDeletionResult>(actor, async (client) => {
     const refused = await refuse(client, baseId, tableId, "project.manage");
     if (refused) return refused;
     const field = await selectBaseField(client, tableId, fieldId);
@@ -123,6 +123,9 @@ export function previewBaseFieldDeletion(
     const other = await selectOtherSide(client, field.id);
     if (other && !other.manages) return { status: "other_forbidden" };
     if (other && !other.open) return { status: "other_archived" };
+    if (other) {
+      await client.query("SELECT app.check_base_writable($1)", [other.baseId]);
+    }
     if (await namesEntries(client, field)) return { status: "name_field" };
     return preview(client, tableId, field.id, null);
   });
@@ -139,7 +142,7 @@ export function previewBaseEntriesDeletion(
     throw new Error("Too many entries for one call");
   }
   const ids = entryIds.filter((id) => UUID.test(id));
-  return withActingAccount<PreviewBaseDeletionResult>(actor, async (client) => {
+  return changingBase<PreviewBaseDeletionResult>(actor, async (client) => {
     const refused = await refuse(client, baseId, tableId, "project.edit");
     if (refused) return refused;
     const found = await preview(client, tableId, null, ids);

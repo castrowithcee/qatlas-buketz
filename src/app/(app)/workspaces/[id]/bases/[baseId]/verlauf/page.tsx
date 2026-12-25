@@ -26,7 +26,7 @@ export default async function BaseHistoryPage({
   searchParams: Promise<Query>;
 }) {
   const { id, baseId } = await params;
-  const { actor, base, tables } = await requireBaseTables(id, baseId);
+  const { actor, takesChanges, tables } = await requireBaseTables(id, baseId);
   const asked = askedFilter(await searchParams);
   const [lines, choices, undos, mayEdit] = await Promise.all([
     listBaseHistory(actor, baseId, {
@@ -71,7 +71,7 @@ export default async function BaseHistoryPage({
           key={JSON.stringify(asked)}
           workspaceId={id}
           baseId={baseId}
-          canUndo={mayEdit && !base.archived}
+          canUndo={mayEdit && takesChanges}
           first={{ items: lines.items, next: lines.next }}
           filter={asked}
           now={new Date().toISOString()}

@@ -97,6 +97,9 @@ export const POST = apiRoute(
           undefined,
           "Read the status of the import. Wait while it is previewing, otherwise request a preview first.",
         );
+      case "locked":
+      case "restricted":
+        throw errors.baseProtected(result.status);
       case "archived":
         throw archived();
       case "forbidden":

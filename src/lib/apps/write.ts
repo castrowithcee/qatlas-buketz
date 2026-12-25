@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
 import { normalizeBaseDescription, normalizeBaseName } from "@/lib/bases/rules";
-import { lockBase, type Refused } from "@/lib/bases/shared";
+import { lockBase, type LockRefused } from "@/lib/bases/shared";
 import { withActingAccount } from "@/lib/db";
 import { positionBehind } from "@/lib/db/position";
 import { lockVersion, type VersionConflict } from "@/lib/db/version";
@@ -207,7 +207,7 @@ async function addApp(
 }
 
 export type CreateBaseAppResult =
-  { status: "created"; app: BaseApp } | InvalidLook | InvalidApp | Refused;
+  { status: "created"; app: BaseApp } | InvalidLook | InvalidApp | LockRefused;
 
 /** Adds an app behind all others, without pages unless a document is given. It is not published. */
 export async function createBaseApp(
@@ -244,7 +244,9 @@ export async function createBaseApp(
 }
 
 export type DuplicateBaseAppResult =
-  { status: "created"; app: BaseApp } | { status: "invalid_name" } | Refused;
+  | { status: "created"; app: BaseApp }
+  | { status: "invalid_name" }
+  | LockRefused;
 
 /** Adds a copy of the draft directly behind its app, under another name. It is not published. */
 export async function duplicateBaseApp(
@@ -284,7 +286,7 @@ export type ChangeBaseAppResult =
         | "address_taken";
     }
   | InvalidLook
-  | Refused
+  | LockRefused
   | VersionConflict;
 
 /**
@@ -383,7 +385,7 @@ async function lockDraft(
   version: number,
 ): Promise<
   | { status: "ok"; base: Base; id: string; document: AppDocument }
-  | Refused
+  | LockRefused
   | VersionConflict
 > {
   const base = await lockBase(client, baseId, "FOR SHARE");
@@ -399,7 +401,7 @@ async function lockDraft(
 }
 
 export type SaveBaseAppDraftResult =
-  { status: "saved"; draft: BaseAppDraft } | Refused | VersionConflict;
+  { status: "saved"; draft: BaseAppDraft } | LockRefused | VersionConflict;
 
 async function writeDraft(
   client: PoolClient,
@@ -512,7 +514,7 @@ export type PublishBaseAppResult =
     }
   /** The views it names have more than MAX_VIEWS_BYTES of settings. */
   | { status: "views_too_large" }
-  | Refused
+  | LockRefused
   | VersionConflict;
 
 /**
