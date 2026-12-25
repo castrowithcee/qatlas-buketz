@@ -1,48 +1,71 @@
-import { useId, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { AppEditorOptions } from "@/lib/apps";
-import type { AppPage } from "@/lib/apps/format";
+import { fillPage, lacksOf, type AppPage } from "@/lib/apps/format";
 import { Button } from "../button";
-import { Select } from "../choice";
-import { Field } from "../form";
+import { Field, Notice } from "../form";
 import { Sheet } from "../sheet";
-import { newPage } from "./pages";
-
-/** What a new page can begin as. */
-const PAGE_STARTS: {
-  id: string;
-  label: string;
-  description: string;
-  kind: AppPage["kind"];
-}[] = [
-  {
-    id: "list",
-    label: "Liste mit Details",
-    description: "Die Einträge einer Tabelle, daneben die Bausteine dazu.",
-    kind: "list",
-  },
-  {
-    id: "free",
-    label: "Freie Fläche",
-    description: "Beginnt leer und gehört zu keinem einzelnen Eintrag.",
-    kind: "free",
-  },
-];
+import { createAppPageAction } from "./actions";
+import {
+  settledChoice,
+  startChoice,
+  TEMPLATE_FAILURES,
+  TemplateChoice,
+} from "./template-choice";
 
 export function NewPageSheet({
+  baseId,
   tables,
   onClose,
   onAdd,
 }: {
+  baseId: string;
   tables: AppEditorOptions["tables"];
   onClose: () => void;
   onAdd: (page: AppPage) => void;
 }) {
   const form = useId();
   const [name, setName] = useState("");
-  const [isMissing, setMissing] = useState(false);
-  const [startId, setStart] = useState(tables.length > 0 ? "list" : "free");
-  const [tableId, setTable] = useState(tables[0]?.id ?? "");
-  const start = PAGE_STARTS.find(({ id }) => id === startId)!;
+  const [message, setMessage] = useState<string | null>(null);
+  const [isBusy, setBusy] = useState(false);
+  const offered = useMemo(
+    () =>
+      tables.map(({ id, name, fields }) => ({
+        ...{ id, name, lacks: lacksOf(fields) },
+      })),
+    [tables],
+  );
+  const [choice, setChoice] = useState(() => startChoice(offered));
+
+  const isOpen = useRef(false);
+  useEffect(() => {
+    isOpen.current = true;
+    return () => void (isOpen.current = false);
+  }, []);
+
+  async function add() {
+    if (isBusy) return;
+    const called = name.trim();
+    if (called === "") return setMessage("Eine Seite braucht einen Namen.");
+    const { template, tableId } = settledChoice(choice, offered);
+    const table = tables.find(({ id }) => id === tableId) ?? null;
+    const { page, views } = fillPage(template, called, table);
+    if (views.length === 0 || !table) return onAdd(page);
+    setBusy(true);
+    setMessage(null);
+    const answer = await createAppPageAction({
+      ...{ baseId, template, name: called, tableId: table.id },
+    }).catch(() => null);
+    // Closed meanwhile, so the page is not wanted any more.
+    if (!isOpen.current) return;
+    if (answer?.status === "created") return onAdd(answer.page);
+    setBusy(false);
+    setMessage(
+      answer
+        ? TEMPLATE_FAILURES[answer.status]
+        : "Keine Antwort vom Server. Versuche es noch einmal.",
+    );
+  }
+
   return (
     <Sheet
       title="Seite anlegen"
@@ -50,7 +73,13 @@ export function NewPageSheet({
       footer={
         <>
           <Button onClick={onClose}>Abbrechen</Button>
-          <Button type="submit" form={form} look="primary">
+          <Button
+            type="submit"
+            form={form}
+            look="primary"
+            disabled={isBusy}
+            aria-busy={isBusy}
+          >
             Anlegen
           </Button>
         </>
@@ -62,54 +91,31 @@ export function NewPageSheet({
         className="flex flex-col gap-4"
         onSubmit={(event) => {
           event.preventDefault();
-          if (name.trim() === "") return setMissing(true);
-          onAdd(newPage(start.kind, name.trim(), tableId));
+          void add();
         }}
       >
         <Field
           label="Name"
+          placeholder="Zum Beispiel Kunden"
           data-autofocus=""
           maxLength={200}
           autoComplete="off"
           value={name}
-          aria-invalid={isMissing || undefined}
+          aria-invalid={(message !== null && name.trim() === "") || undefined}
           onChange={({ target }) => {
             setName(target.value);
-            setMissing(false);
+            setMessage(null);
           }}
         />
-        {isMissing && (
-          <p role="alert" className="text-negative text-sm">
-            Eine Seite braucht einen Namen.
-          </p>
-        )}
-        <fieldset className="flex flex-col gap-1 text-sm">
-          <legend className="mb-1">Womit beginnt die Seite?</legend>
-          {PAGE_STARTS.map(({ id, label, description, kind }) => (
-            <label key={id} className="min-h-target flex items-center gap-3">
-              <input
-                type="radio"
-                name="start"
-                className="accent-accent size-5 min-h-0 min-w-0 shrink-0"
-                checked={id === startId}
-                disabled={kind === "list" && tables.length === 0}
-                onChange={() => setStart(id)}
-              />
-              <span className="flex min-w-0 flex-col">
-                <span className="font-semibold">{label}</span>
-                <span className="text-muted">{description}</span>
-              </span>
-            </label>
-          ))}
-        </fieldset>
-        {start.kind === "list" && (
-          <Select
-            label="Tabelle"
-            options={tables}
-            value={tableId}
-            onChange={({ target }) => setTable(target.value)}
-          />
-        )}
+        <TemplateChoice
+          legend="Womit beginnt die Seite?"
+          {...{ tables: offered, choice }}
+          onChange={(next) => {
+            setChoice(next);
+            setMessage(null);
+          }}
+        />
+        {message && <Notice tone="error">{message}</Notice>}
       </form>
     </Sheet>
   );
