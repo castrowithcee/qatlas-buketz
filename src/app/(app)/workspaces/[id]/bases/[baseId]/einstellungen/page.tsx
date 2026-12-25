@@ -13,7 +13,7 @@ import { requireBase } from "../base";
 export const metadata: Metadata = { title: "Einstellungen – Buketz" };
 
 const TIME_ZONE_HINT =
-  "In dieser Zeitzone rechnen die Formeln der Base mit Tagen und Uhrzeiten.";
+  "In dieser Zeitzone rechnet die Base mit Tagen und Uhrzeiten: in Formeln, Filtern und Gruppen.";
 
 export default async function BaseSettingsPage({
   params,

@@ -18,6 +18,11 @@ export const EMBEDDABLE = {
     block: ({ id }) => ({ type: "board", attrs: { board: id } }),
     opensWithPage: false,
   },
+  /** Its first table. Another view is chosen on the page. */
+  base: {
+    block: ({ id }) => ({ type: "base", attrs: { base: id } }),
+    opensWithPage: false,
+  },
   file: {
     block: ({ id, contentType }) => ({
       type: INLINE_CONTENT_TYPES.has(contentType ?? "") ? "image" : "file",
@@ -39,7 +44,11 @@ export type EmbedKind = keyof typeof EMBEDDABLE;
 export const EMBED_KINDS = Object.keys(EMBEDDABLE) as EmbedKind[];
 export type EmbedObject = { kind: EmbedKind; id: string };
 /** What a page shows itself, which can also be put at its end from outside. */
-export const SHOWN_KINDS = ["board", "file"] as const satisfies EmbedKind[];
+export const SHOWN_KINDS = [
+  "board",
+  "base",
+  "file",
+] as const satisfies EmbedKind[];
 export type ShownObject = { kind: (typeof SHOWN_KINDS)[number]; id: string };
 
 /** Who of those that see the page also sees what is shown on it, see app.embedding_reach. */

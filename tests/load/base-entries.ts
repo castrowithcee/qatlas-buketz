@@ -17,6 +17,7 @@ import { Client } from "pg";
 import type { Actor } from "@/lib/auth/actor";
 import { listBasesPage } from "@/lib/bases";
 import { writeBaseEntries, type BaseEntryCreation } from "@/lib/bases/entries";
+import { readBaseChart } from "@/lib/bases/entry-chart";
 import type { BaseCondition, BaseFilter } from "@/lib/bases/entry-filter";
 import {
   listBaseEntries,
@@ -24,6 +25,7 @@ import {
   summarizeBaseEntries,
   type BaseEntryCursor,
 } from "@/lib/bases/entry-query";
+import { MAX_CHART_COLORS, MAX_CHART_GROUPS } from "@/lib/bases/rules";
 import {
   closePool,
   runAtEnd,
@@ -376,6 +378,28 @@ const summary =
       : found.count;
   };
 
+/** The groups each with the most that a chart has beside the empty one and the rest. */
+const chart =
+  (
+    [first, second]: Parameters<typeof summarizeBaseEntries>[3]["groupBy"][],
+    summed: string,
+    filter?: BaseCondition[],
+  ) =>
+  async () => {
+    const { count, groups, secondGroups } = ok(
+      await readBaseChart(PART, BASE, TABLE, {
+        value: { summary: "sum", fieldId: summed },
+        groupBy: [
+          ...(first ? [{ ...first, most: MAX_CHART_GROUPS }] : []),
+          ...(second ? [{ ...second, most: MAX_CHART_COLORS }] : []),
+        ],
+        filter,
+      }),
+      "ok",
+    );
+    return `${count} in ${groups.length} by ${secondGroups.length} parts`;
+  };
+
 /** The place of the entry after which the last page by date starts. */
 async function lastPage(admin: Client): Promise<BaseEntryCursor> {
   const { rows } = await admin.query<{
@@ -502,6 +526,37 @@ function reads(last: BaseEntryCursor): Case[] {
       }),
     ],
     ["count filtered", summary({ filter: filters(3, false) })],
+    [
+      "chart by month and single select, filtered, sum",
+      chart(
+        [{ fieldId: field(19), interval: "month" }, { fieldId: field(29) }],
+        field(11),
+        filters(3, false),
+      ),
+    ],
+    [
+      "chart by week and multi select, filtered, sum",
+      chart(
+        [{ fieldId: field(19), interval: "week" }, { fieldId: field(33) }],
+        field(11),
+        filters(3, false),
+      ),
+    ],
+    [
+      "chart by text and person, all entries, sum",
+      chart([{ fieldId: field(1) }, { fieldId: field(36) }], field(11)),
+    ],
+    [
+      "window of the rest of a chart by multi select, sorted by date",
+      from({
+        offset: 0,
+        group: {
+          fieldId: field(33),
+          besides: [1, 2, 3, 4, 5, 6, 7, 8].map((k) => option(33, k)),
+        },
+        sort: sortBy(20),
+      }),
+    ],
   ];
   const groups = [
     ["single select", { fieldId: field(29) }],
@@ -692,6 +747,14 @@ function linkedReads(): Case[] {
         groupBy: { fieldId: LINK.one },
         fieldIds: [LOOKUP.sum, LOOKUP.latest, LOOKUP.hiddenSum],
       }),
+    ],
+    [
+      "linked chart by link over n to m and single select, filtered, looked up sum",
+      chart(
+        [{ fieldId: LINK.many }, { fieldId: field(29) }],
+        LOOKUP.sum,
+        filters(3, false),
+      ),
     ],
     [
       "linked groups by link, sum",

@@ -15,4 +15,5 @@ export const PRESENTATION: Record<
   calendar: { name: "Kalender", icon: "calendarDays" },
   gantt: { name: "Gantt", icon: "gantt" },
   gallery: { name: "Galerie", icon: "layoutGrid" },
+  chart: { name: "Diagramm", icon: "chartColumn" },
 };
