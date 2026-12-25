@@ -947,7 +947,7 @@ it("needs whoever manages the base for its fields, and only edits for the rest",
   expect(
     list(
       `SELECT name || ' ' || shared || ' ' || (created_by = '${ids.colleague}') FROM app.base_view
-        WHERE base_id = '${base}' ORDER BY position`,
+        WHERE base_id = '${base}' ORDER BY position, name`,
     ),
   ).toEqual([
     "Brett true false",
