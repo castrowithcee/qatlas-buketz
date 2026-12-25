@@ -1124,6 +1124,42 @@ describe("with the pages below", () => {
     expect([protectionOf(low), listOf(low)]).toEqual(["none", ""]);
   });
 
+  it("ends copies as well when it counts there again without a move", async () => {
+    const list = { accounts: ["member"] as Name[], subpages: true };
+    const wider = { accounts: ["member", "colleague"] as Name[] };
+    const top = await restricted("Oben", list);
+    const child = (await create("Hin und her", "x", { parentId: top })).id;
+    const low = (await create("Darunter", "x", { parentId: child })).id;
+    const end = (page: string) => unrestrictPage(actor("friend"), page);
+    await ok(put(child, null));
+    await end(top);
+    await ok(put(child, top));
+    expect(protectionOf(child)).toBe("restricted+");
+    // For the page alone it is none for what is below.
+    await restrict(top, wider);
+    expect(protectionOf(child)).toBe("restricted+");
+    await restrict(top, { ...wider, subpages: true });
+    expect([protectionOf(child), listOf(child)]).toEqual(["none", ""]);
+    await ok(append(low, "colleague"));
+
+    // A page in between had a list of its own.
+    const middle = (await create("Mitte", "x", { parentId: top })).id;
+    await restrict(middle, list);
+    await ok(put(child, null));
+    await ok(put(child, middle));
+    expect(protectionOf(child)).toBe("restricted+");
+    await restrict(top, list);
+    expect(protectionOf(child)).toBe("restricted+");
+    await end(middle);
+    expect([protectionOf(child), listOf(child)]).toEqual(["none", ""]);
+    await refused(append(low, "colleague"));
+    // What was decided on for a page itself stays.
+    await restrict(child, wider);
+    await end(top);
+    await restrict(top, list);
+    expect(protectionOf(child)).toBe("restricted");
+  });
+
   it("leaves a lock as it was, which those on the list still end", async () => {
     const top = await restricted("Mit Schloss", {
       accounts: ["member"],
@@ -1539,10 +1575,19 @@ describe("another place", () => {
       to("", covering, child),
       // Out of what covers it first.
       `UPDATE page SET parent_id = NULL WHERE id = '${child}';\n${to("", child)}`,
-      // One after the other, below first.
-      `SET CONSTRAINTS ALL DEFERRED;\n${to("", side)}\n${to("", low)}\n${to("", under)}`,
     ]) {
       expect(acting("member", way), way).toContain("the page is restricted");
+    }
+    // Nor by leaving the page above behind, where nobody asks for it.
+    for (const who of ["member", "colleague"] as const) {
+      const way = `SET CONSTRAINTS ALL DEFERRED;\n${to("", child)}`;
+      expect(
+        acting(
+          who,
+          way.replaceAll(area, who === "member" ? area : team.project),
+        ),
+        who,
+      ).toContain("page_parent_fkey");
     }
     expect([own, under, low, covering, child].map(stateOf)).toEqual(before);
 
@@ -1749,6 +1794,34 @@ COMMIT;\n`);
       expect((await ending).status).toBe("deleted");
       expect(listOf(id)).not.toContain(group);
     }
+  });
+
+  it("is deleted for good while a group on the list ends", async () => {
+    const group = addGroup("Geht auch", ["member"]);
+    admin(`INSERT INTO app.place_group (place_id, workspace_id, kind, group_id, role_id)
+  VALUES ('${team.project}', '${ws.own}', 'project', '${group}', ${role("project_editor")});`);
+    const { id } = await create("Ohne Unterseite");
+    await sharePageWithGroup(actor("friend"), id, group, {
+      roleId: roleId("project_editor"),
+      subpages: false,
+    });
+    await restrict(id, { accounts: ["member"], groups: [group] });
+    await ok(remove(id));
+    admin(
+      `UPDATE app.page SET deleted_at = now() - interval '90 days' WHERE id = '${id}';`,
+    );
+    // The end of the group has recorded that a role is gone, and comes to the lists only then.
+    const commit = await holding(
+      "owner",
+      `SELECT app.lock_group('${group}') \\g /dev/null
+DELETE FROM place_group WHERE group_id = '${group}';
+SELECT 1 FROM account_group WHERE id = '${group}' FOR UPDATE;`,
+    );
+    const purging = purgeTrashedPages();
+    await somebodyWaits();
+    await commit(`DELETE FROM account_group WHERE id = '${group}';`);
+    await purging;
+    expect(sql(`SELECT count(*) FROM app.page WHERE id = '${id}'`)).toBe("0");
   });
 
   it("takes no group along that ends meanwhile", async () => {

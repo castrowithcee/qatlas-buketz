@@ -734,6 +734,7 @@ export async function purgeTrashedPages(): Promise<void> {
   for (const { id, workspaceId } of expired.rows) {
     await withTransaction(async (client) => {
       await client.query("SELECT app.lock_page_tree($1)", [workspaceId]);
+      await lockEditorGroups(client, [id]);
       await client.query("SELECT app.detach_expired_subpages($1)", [id]);
       const gone = await client.query<{ placeId: string; version: number }>(
         `DELETE FROM page WHERE id = $1 AND app.trash_until(workspace_id, deleted_at) <= now()

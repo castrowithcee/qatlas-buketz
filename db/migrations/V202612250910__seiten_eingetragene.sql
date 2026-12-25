@@ -14,6 +14,9 @@ ALTER TABLE app.page
   ADD COLUMN leaves_restriction uuid,
   ADD CONSTRAINT page_restriction_check CHECK (restricted OR (NOT restricted_subpages AND restriction_sources IS NULL));
 CREATE INDEX page_restricted_idx ON app.page (place_id) WHERE restricted;
+-- So that no statement ends with a page elsewhere than its parent, see app.check_page_editor. Nothing puts it off: a
+-- subtree changes its place in one statement.
+ALTER TABLE app.page ALTER CONSTRAINT page_parent_fkey NOT DEFERRABLE;
 
 -- Ends with the page, the membership in the workspace and the group.
 CREATE TABLE app.page_editor (
@@ -293,6 +296,27 @@ BEGIN
 END;
 $$;
 
+-- Ends the copies on these pages and below them that come from the list which counts there now, as far down as it does.
+CREATE FUNCTION app.end_restriction_copies(ws uuid, pages uuid[], above uuid) RETURNS void
+  LANGUAGE plpgsql
+AS $$
+DECLARE
+  ended uuid[] := ARRAY(
+    WITH RECURSIVE below (id, covers, ends) AS (
+      SELECT p.id, p.restricted_subpages, COALESCE(above = ANY (p.restriction_sources), false)
+        FROM app.page p WHERE p.id = ANY (pages) AND above IS NOT NULL
+      UNION ALL
+      SELECT c.id, c.restricted_subpages, COALESCE(above = ANY (c.restriction_sources), false)
+        FROM below b JOIN app.page c ON c.parent_id = b.id WHERE b.ends OR NOT b.covers
+    )
+    SELECT b.id FROM below b WHERE b.ends);
+BEGIN
+  PERFORM app.lock_page_editors(ws, ended);
+  UPDATE app.page SET restricted = false, restricted_subpages = false, restriction_sources = NULL WHERE id = ANY (ended);
+  DELETE FROM app.page_editor WHERE page_id = ANY (ended);
+END;
+$$;
+
 CREATE FUNCTION app.keep_page_restriction() RETURNS trigger
   LANGUAGE plpgsql SECURITY DEFINER
   SET search_path = pg_catalog, pg_temp
@@ -301,13 +325,13 @@ DECLARE
   source uuid := NEW.leaves_restriction;
   above uuid := app.restricting_below(NEW.parent_id);
   sources uuid[];
-  changed uuid[];
+  kept uuid[];
 BEGIN
   IF source IS NOT NULL THEN
     sources := source || (SELECT p.restriction_sources FROM app.page p WHERE p.id = source);
     IF above IS NULL OR above <> ALL (sources) THEN
       -- The page itself. Where it has a list of its own for itself alone, those right below it.
-      changed := ARRAY(
+      kept := ARRAY(
         WITH RECURSIVE below (id, restricted, covers) AS (
           SELECT p.id, p.restricted, p.restricted_subpages FROM app.page p WHERE p.id = NEW.id
           UNION ALL
@@ -318,30 +342,15 @@ BEGIN
         SELECT b.id FROM below b WHERE NOT b.restricted);
       PERFORM app.lock_page_editors(NEW.workspace_id, ARRAY[source]);
       UPDATE app.page SET restricted = true, restricted_subpages = true, restriction_sources = sources
-       WHERE id = ANY (changed);
+       WHERE id = ANY (kept);
       INSERT INTO app.page_editor (page_id, workspace_id, user_id, group_id)
       SELECT k.id, e.workspace_id, e.user_id, e.group_id
-        FROM app.page_editor e CROSS JOIN unnest(changed) AS k (id)
+        FROM app.page_editor e CROSS JOIN unnest(kept) AS k (id)
        WHERE e.page_id = source ORDER BY e.group_id, e.user_id, k.id;
     END IF;
     UPDATE app.page SET leaves_restriction = NULL WHERE id = NEW.id;
   END IF;
-  IF above IS NOT NULL THEN
-    -- As far down as the one above counts.
-    changed := ARRAY(
-      WITH RECURSIVE below (id, covers, ends) AS (
-        SELECT p.id, p.restricted_subpages, COALESCE(above = ANY (p.restriction_sources), false)
-          FROM app.page p WHERE p.id = NEW.id
-        UNION ALL
-        SELECT c.id, c.restricted_subpages, COALESCE(above = ANY (c.restriction_sources), false)
-          FROM below b JOIN app.page c ON c.parent_id = b.id WHERE b.ends OR NOT b.covers
-      )
-      SELECT b.id FROM below b WHERE b.ends);
-    PERFORM app.lock_page_editors(NEW.workspace_id, changed);
-    UPDATE app.page SET restricted = false, restricted_subpages = false, restriction_sources = NULL
-     WHERE id = ANY (changed);
-    DELETE FROM app.page_editor WHERE page_id = ANY (changed);
-  END IF;
+  PERFORM app.end_restriction_copies(NEW.workspace_id, ARRAY[NEW.id], above);
   RETURN NULL;
 END;
 $$;
@@ -467,12 +476,20 @@ CREATE FUNCTION app.lock_page_restriction(page uuid, covers boolean, accounts uu
 AS $$
 DECLARE
   at app.page;
+  covered uuid[];
 BEGIN
   PERFORM app.lock_page_tree(p.workspace_id) FROM app.page p WHERE p.id = page;
   SELECT * INTO at FROM app.page p WHERE p.id = page AND p.deleted_at IS NULL;
-  -- Those on the list as well, see app.lock_page_editors. The list is read behind it.
+  covered := ARRAY(
+    WITH RECURSIVE below (id) AS (
+      SELECT at.id
+      UNION ALL
+      SELECT c.id FROM below b JOIN app.page c ON c.parent_id = b.id WHERE covers OR at.restricted_subpages
+    )
+    SELECT b.id FROM below b);
+  -- Those on the lists as well, see app.lock_page_editors: copies below may end. Lists are read behind it.
   PERFORM 1 FROM app.account_group g
-    WHERE g.id = ANY (groups) OR g.id IN (SELECT e.group_id FROM app.page_editor e WHERE e.page_id = page)
+    WHERE g.id = ANY (groups) OR g.id IN (SELECT e.group_id FROM app.page_editor e WHERE e.page_id = ANY (covered))
     ORDER BY g.id FOR KEY SHARE;
   -- Whoever takes the right to manage away holds it too.
   PERFORM app.lock_place_members(at.place_id);
@@ -480,23 +497,26 @@ BEGIN
     RAISE EXCEPTION 'the page is not managed' USING ERRCODE = 'insufficient_privilege', CONSTRAINT = 'page_restriction_right';
   END IF;
   PERFORM 1 FROM app.workspace_member wm
-    WHERE wm.workspace_id = at.workspace_id
-      AND (wm.user_id = ANY (accounts) OR wm.user_id IN (SELECT e.user_id FROM app.page_editor e WHERE e.page_id = page))
+    WHERE wm.workspace_id = at.workspace_id AND (wm.user_id = ANY (accounts)
+      OR wm.user_id IN (SELECT e.user_id FROM app.page_editor e WHERE e.page_id = ANY (covered)))
     ORDER BY wm.user_id FOR KEY SHARE;
-  PERFORM 1 FROM app.page p
-    WHERE p.id IN (
-      WITH RECURSIVE below (id) AS (
-        SELECT at.id
-        UNION ALL
-        SELECT c.id FROM below b JOIN app.page c ON c.parent_id = b.id WHERE covers OR at.restricted_subpages
-      )
-      SELECT b.id FROM below b)
-    ORDER BY p.id FOR NO KEY UPDATE;
+  PERFORM 1 FROM app.page p WHERE p.id = ANY (covered) ORDER BY p.id FOR NO KEY UPDATE;
 END;
 $$;
 
--- Restricts the page to these, or changes the list, and ends a lock. Those of whom only the number is known stay on it. False and
--- nothing is changed when one of them is unknown, not seen or not among those who may edit.
+-- For what is below a page whose restriction was changed. Then open pages are asked about again, also when only the
+-- list is another one.
+CREATE FUNCTION app.settle_page_restriction(page uuid) RETURNS void
+  LANGUAGE sql
+AS $$
+  SELECT app.end_restriction_copies(p.workspace_id, ARRAY(SELECT c.id FROM app.page c WHERE c.parent_id = p.id),
+           app.restricting_below(p.id))
+    FROM app.page p WHERE p.id = page;
+  SELECT pg_notify('buketz_access', p.workspace_id::text) FROM app.page p WHERE p.id = page
+$$;
+
+-- Restricts the page to these, or changes the list, and ends a lock. Those of whom only the number is known stay on
+-- it. False and nothing is changed when one of them is unknown, not seen or not among those who may edit.
 CREATE FUNCTION app.restrict_page(page uuid, covers boolean, accounts uuid[], groups uuid[]) RETURNS boolean
   LANGUAGE plpgsql SECURITY DEFINER
   SET search_path = pg_catalog, pg_temp
@@ -533,8 +553,7 @@ BEGIN
   UPDATE app.page p
      SET protection = 'none', restricted = true, restricted_subpages = covers, restriction_sources = NULL
    WHERE p.id = page;
-  -- Open pages are asked about again, also when only the list is another one.
-  PERFORM pg_notify('buketz_access', p.workspace_id::text) FROM app.page p WHERE p.id = page;
+  PERFORM app.settle_page_restriction(page);
   RETURN true;
 END;
 $$;
@@ -549,7 +568,7 @@ BEGIN
   DELETE FROM app.page_editor e WHERE e.page_id = page;
   UPDATE app.page p SET protection = 'none', restricted = false, restricted_subpages = false, restriction_sources = NULL
    WHERE p.id = page AND p.restricted;
-  PERFORM pg_notify('buketz_access', p.workspace_id::text) FROM app.page p WHERE p.id = page;
+  PERFORM app.settle_page_restriction(page);
 END;
 $$;
 
