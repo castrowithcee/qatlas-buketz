@@ -276,7 +276,8 @@ export function compareEntry(
   current: CurrentEntry | null,
   /** By the id of the link field, only for those that the entry names. */
   links: ReadonlyMap<string, LinkedEntry[]>,
-  context: ValueContext,
+  /** With the public address of this instance. */
+  context: ValueContext & { instance: URL },
   /** The files that the entry names, by their id in the source. */
   files: ReadonlyMap<string, ResolvedFile> = new Map(),
 ): ComparedEntry {
@@ -379,7 +380,7 @@ export function compareEntry(
   }
   let description: string | undefined;
   if (data.description !== undefined) {
-    const text = descriptionHere(data.description, files);
+    const text = descriptionHere(data.description, files, context.instance);
     if (!isDescription(text)) {
       exceptions.push({
         field: null,

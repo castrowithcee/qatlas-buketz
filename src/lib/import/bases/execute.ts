@@ -9,6 +9,7 @@ import {
 import { UUID } from "@/lib/bases/entry";
 import { withActingAccount } from "@/lib/db";
 import type { VersionConflict } from "@/lib/db/version";
+import { withoutMentions } from "@/lib/notifications/text-mentions";
 import { holdBases, lockPlaces } from "@/lib/places/target";
 import {
   EXECUTION_SHOWN_SQL,
@@ -349,11 +350,9 @@ async function write(
   { client, job, base, table }: Part,
   inputs: Parameters<typeof writeBaseEntries>[3],
 ): Promise<{ results: WrittenBaseEntry[]; touched: Touched }> {
-  const written = await writeBaseEntries(
-    job.actor,
-    base.baseId,
-    table.target!.id,
-    inputs,
+  // Whom the source mentions is no reason to tell anybody.
+  const written = await withoutMentions(client, () =>
+    writeBaseEntries(job.actor, base.baseId, table.target!.id, inputs),
   );
   if (written.status === "archived")
     throw new BaseImportFailure("base_archived");

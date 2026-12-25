@@ -21,6 +21,8 @@ import {
   type TargetField,
 } from "./mapping";
 
+const instance = new URL("https://buketz.test");
+
 const files = [
   { id: "d1", name: "Bild.jpg", address: "https://quelle.test/1" },
   { id: "d2", name: "Plan.pdf" },
@@ -85,7 +87,7 @@ function compare(
       ? { id: "e", description: "", version: 1, values: {}, ...current }
       : null,
     new Map(Object.entries(links)),
-    valueContext(plan, structure),
+    { ...valueContext(plan, structure), instance },
     new Map(
       Object.entries(resolved ?? {}).map(([id, file]) => [
         id,
@@ -294,7 +296,7 @@ describe("the comparison", () => {
         entrySchema.parse({ id: "1", values: { m: ["1"] } }),
         { id: "e", description: "", version: 1, values },
         new Map(),
-        valueContext(plan, { persons: [], files: [] }),
+        { ...valueContext(plan, { persons: [], files: [] }), instance },
       );
     expect(run({ "f-m": ["rot"] })).toMatchObject({
       outcome: "same",

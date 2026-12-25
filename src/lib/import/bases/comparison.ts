@@ -1,4 +1,5 @@
 import type { PoolClient } from "pg";
+import { readAuthEnv } from "@/lib/auth/config";
 import {
   addLinked,
   ENTRY_COLUMNS,
@@ -91,7 +92,10 @@ export async function startBaseComparison(
   const { plan, stored } = start;
   const { structure } = stored;
   const ends = linkEnds(structure.tables);
-  const context = valueContext(plan, structure);
+  const context = {
+    ...valueContext(plan, structure),
+    instance: readAuthEnv().publicUrl,
+  };
   const filesById = new Map(structure.files.map((file) => [file.id, file]));
   const namedFiles = new Set<string>();
 
