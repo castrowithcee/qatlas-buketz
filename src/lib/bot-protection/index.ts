@@ -148,7 +148,7 @@ export async function useBotChallenge(
   const { rowCount } = await client.query(
     `INSERT INTO bot_challenge_use (id, used_by, expires_at) VALUES ($1, $2, $3)
      ON CONFLICT (id) DO NOTHING`,
-    [id, mark, expiresAt],
+    [id, mark, expiresAt.toISOString()],
   );
   if (rowCount) return "first";
   const { rows } = await client.query<{ isSame: boolean }>(
