@@ -18,6 +18,9 @@ export const POST = apiRoute({ access: "any" }, async ({ auth, params }) => {
       throw errors.notFound();
     case "forbidden":
       throw errors.forbidden("The account may not edit in this base.");
+    case "locked":
+    case "restricted":
+      throw errors.baseProtected(result.status);
     case "unavailable":
       throw new ApiError({
         status: 409,

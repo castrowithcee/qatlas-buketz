@@ -261,13 +261,13 @@ export function buildOpenApiDocument(
           "Missing, unknown or revoked token, or no session (code unauthenticated).",
         ),
         Forbidden: errorResponse(
-          "Not allowed (codes forbidden, token_not_allowed, token_read_only, origin_mismatch, group_not_assignable, for a page page_restricted).",
+          "Not allowed (codes forbidden, token_not_allowed, token_read_only, origin_mismatch, group_not_assignable, for a page page_restricted, for a base base_restricted).",
         ),
         NotFound: errorResponse(
           "No such endpoint or resource (code not_found).",
         ),
         Conflict: errorResponse(
-          "The current state does not allow this (codes conflict, version_conflict with currentVersion, for a page page_locked, for its content also revision_expired, block_conflict with blocks and content_would_be_lost with losses, for the content of a board revision_expired and element_conflict with elements, for moving files file_attached with tasks, for the description of a task revision_expired and block_conflict with current, for that of an entry of a base block_conflict with current, for an entry of an app state_conflict with entry).",
+          "The current state does not allow this (codes conflict, version_conflict with currentVersion, for a page page_locked, for a base base_locked, for its content also revision_expired, block_conflict with blocks and content_would_be_lost with losses, for the content of a board revision_expired and element_conflict with elements, for moving files file_attached with tasks, for the description of a task revision_expired and block_conflict with current, for that of an entry of a base block_conflict with current, for an entry of an app state_conflict with entry).",
         ),
         Gone: errorResponse(
           "The cursor is too old to continue without a gap (code cursor_expired).",

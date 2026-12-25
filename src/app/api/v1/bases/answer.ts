@@ -31,6 +31,7 @@ export function toAnswer({
   personalAreaId,
   description,
   archived,
+  protection,
   responsibleGroup,
   timeZone,
   version,
@@ -43,6 +44,7 @@ export function toAnswer({
     personalAreaId,
     description,
     archived,
+    protection,
     responsibleGroup,
     timeZone,
     version,
@@ -76,6 +78,9 @@ export function throwBaseRefusal(
       throw errors.notFound();
     case "forbidden":
       throw errors.forbidden(forbidden);
+    case "locked":
+    case "restricted":
+      throw errors.baseProtected(result.status);
     case "invalid_name":
       throw invalidName();
     case "invalid_description":
@@ -223,6 +228,9 @@ export function throwBaseFieldRefusal(result: FieldRefusal): never {
       throw invalidDescription();
     case "version_conflict":
       throw errors.versionConflict(result.currentVersion);
+    case "locked":
+    case "restricted":
+      throw errors.baseProtected(result.status);
     case "archived":
       throw archived();
     case "invalid_format":
@@ -373,6 +381,9 @@ export function baseEntryRefusal(
       return errors.notFound();
     case "forbidden":
       return errors.forbidden("The account may not edit in this base.");
+    case "locked":
+    case "restricted":
+      return errors.baseProtected(result.status);
     case "archived":
       return archived();
     case "version_conflict":
@@ -409,13 +420,22 @@ export function baseEntryFileRefusal({
   status,
 }: {
   status:
-    "not_found" | "forbidden" | "archived" | "file_unknown" | "file_limit";
+    | "not_found"
+    | "forbidden"
+    | "archived"
+    | "locked"
+    | "restricted"
+    | "file_unknown"
+    | "file_limit";
 }): ApiError {
   switch (status) {
     case "not_found":
       return errors.notFound();
     case "forbidden":
       return errors.forbidden("The account may not edit in this base.");
+    case "locked":
+    case "restricted":
+      return errors.baseProtected(status);
     case "archived":
       return archived();
     case "file_unknown":
@@ -445,6 +465,9 @@ export function throwBaseTableRefusal(result: TableRefusal): never {
       throw invalidDescription();
     case "version_conflict":
       throw errors.versionConflict(result.currentVersion);
+    case "locked":
+    case "restricted":
+      throw errors.baseProtected(result.status);
     case "archived":
       throw archived();
     case "invalid_after":
@@ -469,6 +492,9 @@ export function baseViewRefusal(
       return errors.notFound();
     case "forbidden":
       return errors.forbidden("The account may not change or share this view.");
+    case "locked":
+    case "restricted":
+      return errors.baseProtected(result.status);
     case "author_gone":
       return errors.conflict(
         "The author of the view no longer exists, so it cannot become personal again.",

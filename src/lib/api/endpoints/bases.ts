@@ -1,3 +1,8 @@
+import {
+  BASE_NOT_PROTECTED,
+  baseProtectionEndpoints,
+  baseProtectionField,
+} from "./base-protection";
 import { z } from "zod";
 import {
   BASE_DESCRIPTION_MAX_LENGTH,
@@ -58,6 +63,7 @@ export const baseSchema = z.object({
   }),
   description,
   archived: z.boolean(),
+  protection: baseProtectionField,
   responsibleGroup: responsibleGroupSchema,
   timeZone: z.string().meta({
     description:
@@ -235,8 +241,7 @@ const TABLES = `${BASE}/tables`;
 const TABLE = `${TABLES}/{tableId}`;
 const BY_A_PERSON =
   "Needs the permission to manage the base and a session, a token answers 403 token_not_allowed.";
-const TABLE_RULE =
-  "Needs the permission to manage the base. An archived base answers 409 base_archived.";
+const TABLE_RULE = `Needs the permission to manage the base. An archived base answers 409 base_archived. ${BASE_NOT_PROTECTED}`;
 
 export const basesEndpoints: Endpoint[] = [
   {
@@ -274,7 +279,7 @@ export const basesEndpoints: Endpoint[] = [
     path: BASE,
     summary: "Change a base",
     description:
-      "Renames, describes, archives, brings back or sets the time zone or the responsible group. Needs the permission to manage the base. Without the former responsible group somebody who may manage it has to remain, otherwise 409. Returns it with its new version.",
+      "Renames, describes, archives, brings back or sets the time zone or the responsible group. Needs the permission to manage the base. 403 base_restricted while only others may change it, 409 base_locked for the name, the description and the time zone of a locked one. Without the former responsible group somebody who may manage it has to remain, otherwise 409. Returns it with its new version.",
     params: baseParamsSchema,
     body: baseChangeSchema,
     responses: { 200: baseSchema },
@@ -328,6 +333,7 @@ export const basesEndpoints: Endpoint[] = [
     errors: [409],
   },
   ...placeGroupEndpoints(`${BASE}/groups`, baseParamsSchema, "base"),
+  ...baseProtectionEndpoints(baseSchema),
   {
     method: "GET",
     path: TABLES,
