@@ -301,7 +301,8 @@ describe("a board moved without the right to its history", () => {
     );
     for (const who of ["mover", "reader"] as const) {
       const { data, hiddenVersions } = await versions(id, who);
-      expect(data.map(({ name }) => name)).toEqual(["neue Fassung"]);
+      // An agent keeps a version of its own after a change.
+      expect(data.map(({ name }) => name)).toEqual(["neue Fassung", null]);
       expect(JSON.stringify(data)).not.toContain("Konto keeper");
       expect(hiddenVersions).toBe(true);
       expect(await boardOf(id, who)).toMatchObject({
