@@ -12,8 +12,8 @@ const loadEditor = () =>
   import("./editor/page-editor").then(({ PageEditor }) => PageEditor);
 
 /**
- * The content of a page. Who may edit it writes in it at once, everybody else reads the HTML. While it is locked, the
- * editor only shows it: it hears first when that ends.
+ * The content of a page. Who may edit it writes in it at once, everybody else reads the HTML. While a lock keeps the
+ * account from it, the editor only shows it: it hears first when that ends.
  */
 export function EditablePage({
   canEdit,

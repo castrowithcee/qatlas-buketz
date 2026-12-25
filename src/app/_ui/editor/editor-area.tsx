@@ -10,6 +10,7 @@ import {
   takeDrops,
   type OpenPageTarget,
 } from "../embed/open-page";
+import type { Lock } from "../lock-people";
 import { useMedia } from "../use-media";
 import { AgentMarks } from "./agent-marks";
 import { BlockHandle, BlockMenu } from "./block-handle";
@@ -84,7 +85,7 @@ export function EditorArea({
   shownBoards,
   bases,
   isWritable,
-  isLocked = false,
+  lock = null,
   loadTitles,
   findTargets,
   previews,
@@ -115,8 +116,8 @@ export function EditorArea({
   /** With it a base can be embedded, and shows its entries. Stays the same one. */
   bases?: BaseSource;
   isWritable: boolean;
-  /** Says so to who drops something on it. */
-  isLocked?: boolean;
+  /** Told to who drops something on it. */
+  lock?: Lock | null;
   loadTitles: LoadTitles;
   /** With it a reference can be inserted. */
   findTargets?: FindTargets;
@@ -242,16 +243,16 @@ export function EditorArea({
   ]);
 
   useEffect(() => {
-    if (!ready || !(isWritable || isLocked) || !drops) return;
+    if (!ready || !(isWritable || lock) || !drops) return;
     const { view } = ready;
     return takeDrops({
       ...drops,
-      isLocked,
+      lock,
       locate: (kind, point) => locateDrop(view, kind, point),
       insert: (object, place) => insertDrop(view, object, place),
       takeBack: (object, blocks) => takeBackDrop(view, object, blocks),
     });
-  }, [ready, isWritable, isLocked, drops]);
+  }, [ready, isWritable, lock, drops]);
 
   return (
     <div

@@ -59,6 +59,24 @@ it("says that the page is locked, and offers neither to change nor to unlock it"
   ]);
 });
 
+it("says that only certain people change the page, and lets those among them rename it", () => {
+  const show = (canEdit: boolean) =>
+    render(
+      <SharedPageHead
+        workspaceId="w"
+        page={{ ...page, protection: "restricted", canEdit }}
+      />,
+    );
+  const { unmount } = show(false);
+  screen.getByText("Eingeschränkt");
+  expect(screen.getAllByRole("button")).toHaveLength(1);
+  expect(items()).toHaveLength(1);
+  unmount();
+  show(true);
+  screen.getByText("Eingeschränkt");
+  expect(items()[0]!.textContent).toBe("Umbenennen");
+});
+
 it("renames on the title that was seen, and goes on after a conflict", async () => {
   render(<SharedPageHead workspaceId="w" page={page} />);
   fireEvent.click(items()[0]!);

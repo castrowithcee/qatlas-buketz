@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
   type KeyboardEvent,
+  type ReactNode,
 } from "react";
 import { fieldText } from "@/app/(app)/workspaces/[id]/bases/[baseId]/tabellen/[tableId]/entry-text";
 import type { AppEntry, OpenAppPage } from "@/lib/apps";
@@ -60,13 +61,21 @@ function useSettled(text: string): string {
   return settled;
 }
 
-/** A page of kind list: its entries to search and choose from, and beside them or in their place the chosen one. */
+/** In place of the blocks of a page, for the entry that is shown, null without any. */
+type RenderBlocks = (entry: AppEntry | null) => ReactNode;
+
+/**
+ * A page of kind list: its entries to search and choose from, and beside them or in their place the chosen one. With
+ * `renderBlocks` both are always there, also when there is nothing to choose from: the blocks themselves count then.
+ */
 export function ListPage({
   page,
   choice,
+  renderBlocks,
 }: {
   page: OpenAppPage;
   choice: EntryChoice;
+  renderBlocks?: RenderBlocks;
 }) {
   const [text, setText] = useState("");
   const q = useSettled(text.trim());
@@ -123,6 +132,7 @@ export function ListPage({
   const isGone = entries.state === "gone";
   // Then there is nothing to choose from. The place of the details stays the same element, which is observed.
   const hasNone = isEmpty && !q && text === "" && choice.id === null;
+  const showsBoth = renderBlocks !== undefined;
   return (
     <div className="@container min-w-0">
       {isGone && (
@@ -130,17 +140,17 @@ export function ListPage({
       )}
       <div
         className={
-          isGone
+          isGone && !showsBoth
             ? "hidden"
-            : `flex min-w-0 flex-col ${hasNone ? "" : BESIDE.frame}`
+            : `flex min-w-0 flex-col ${hasNone || isGone ? "" : BESIDE.frame}`
         }
       >
         <div
           ref={list}
           className={
-            hasNone
+            hasNone || isGone
               ? "hidden"
-              : `min-w-0 flex-col gap-2 ${choice.id === null ? "flex" : "hidden"} ${BESIDE.list}`
+              : `min-w-0 flex-col gap-2 ${choice.id === null || showsBoth ? "flex" : "hidden"} ${showsBoth ? "max-h-64 overflow-y-auto @min-[44rem]:overflow-visible" : ""} ${BESIDE.list}`
           }
         >
           {!hasNone && (
@@ -195,13 +205,13 @@ export function ListPage({
         <section
           ref={details}
           aria-label={shown?.entry.name ?? "Eintrag"}
-          className={`min-w-0 flex-col gap-3 @min-[44rem]:flex ${choice.id === null && !hasNone ? "hidden" : "flex"}`}
+          className={`min-w-0 flex-col gap-3 @min-[44rem]:flex ${choice.id === null && !hasNone && !showsBoth ? "hidden" : "flex"}`}
         >
           {hasNone ? (
             <EmptyState title="Noch keine Einträge">
               Sobald es Einträge für dich gibt, erscheinen sie hier.
             </EmptyState>
-          ) : (
+          ) : showsBoth ? null : (
             <Button
               ref={back}
               data-edge-back
@@ -213,9 +223,9 @@ export function ListPage({
               {backText(page.name)}
             </Button>
           )}
-          {!isGone && (
+          {(!isGone || showsBoth) && (
             <Details
-              {...{ page, shownId }}
+              {...{ page, shownId, renderBlocks }}
               isChosen={choice.id !== null}
               onOpen={open}
             />
@@ -377,23 +387,26 @@ const Row = memo(function Row({
 function Details({
   page,
   shownId,
+  renderBlocks,
   isChosen,
   onOpen,
 }: {
   page: OpenAppPage;
   shownId: string | null;
+  renderBlocks: RenderBlocks | undefined;
   isChosen: boolean;
   onOpen: (entryId: string) => void;
 }) {
   const { data, known } = useAppScene();
+  const { entry: ask } = data;
   const load = useCallback<Load<{ hasEntry: boolean }>>(
     async (signal, _now, round) => {
       if (shownId === null) return { hasEntry: false };
-      const entry = await data.entry(shownId, signal);
+      const entry = await ask(shownId, signal);
       if (entry && !signal.aborted) known.note(null, [entry], round);
       return { hasEntry: entry !== null };
     },
-    [data, known, shownId],
+    [ask, known, shownId],
   );
   const { value, state, isOld, run } = useRemote(load, shownId !== null);
   const found = useKnownEntry(null, shownId);
@@ -422,7 +435,7 @@ function Details({
           isGone && id === shownId ? undefined : () => onOpen(id)
         }
       />
-      {isGone ? (
+      {isGone && !renderBlocks ? (
         <EmptyState title="Diesen Eintrag gibt es hier nicht">
           Wähle einen anderen aus der Liste.
         </EmptyState>
@@ -431,7 +444,13 @@ function Details({
           aria-busy={shownId !== null && !entry && state !== "failed"}
           className="min-w-0"
         >
-          <EntryBlocks page={page} entry={entry ?? null} />
+          <div className={`min-w-0 ${BESIDE.card}`}>
+            {renderBlocks ? (
+              renderBlocks(entry ?? null)
+            ) : (
+              <EntryBlocks page={page} entry={entry ?? null} />
+            )}
+          </div>
         </div>
       )}
     </>
@@ -447,10 +466,8 @@ function EntryBlocks({
   entry: AppEntry | null;
 }) {
   return (
-    <div className={`min-w-0 ${BESIDE.card}`}>
-      <AppGrid blocks={page.blocks}>
-        {(block) => <AppBlock block={block} entry={entry} />}
-      </AppGrid>
-    </div>
+    <AppGrid blocks={page.blocks}>
+      {(block) => <AppBlock block={block} entry={entry} />}
+    </AppGrid>
   );
 }

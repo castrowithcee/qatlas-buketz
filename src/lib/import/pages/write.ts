@@ -239,8 +239,9 @@ async function prepared(
         return result.prepared;
       case "not_found":
         return "trashed";
+      case "restricted":
       case "locked":
-        return "locked";
+        return result.status;
       case "forbidden":
       case "revision_expired":
       case "unknown_revision":
@@ -276,7 +277,9 @@ async function writeContent(
     return end([problem("conflict", CONTENT)]);
   }
   const access = await lockWritable(client, pageId);
-  if (access.status === "locked") return end([problem("locked", CONTENT)]);
+  if (access.status === "restricted" || access.status === "locked") {
+    return end([problem(access.status, CONTENT)]);
+  }
   if (access.status !== "ok") return end([problem("trashed", CONTENT)]);
   if ((await lockHead(client, pageId)).revision !== revision) {
     return end([problem("conflict", CONTENT)]);

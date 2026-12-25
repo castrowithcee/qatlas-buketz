@@ -60,6 +60,9 @@ export type AppGap = {
 const hasValue = ({ type }: { type: BaseFieldType }) => !holdsNoValue(type);
 const isWritten = ({ type }: { type: BaseFieldType }) =>
   !isComputed(type) && !holdsNoValue(type);
+/** Whether an app can let it be changed at all: links and files are only read as long as nothing offers what to choose. */
+export const isChangeable = (field: { type: BaseFieldType }) =>
+  isWritten(field) && field.type !== "link" && field.type !== "file";
 const hasType = (type: BaseFieldType) => (field: { type: BaseFieldType }) =>
   field.type === type;
 

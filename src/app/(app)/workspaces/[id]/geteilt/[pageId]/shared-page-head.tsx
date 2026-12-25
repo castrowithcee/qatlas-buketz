@@ -43,7 +43,7 @@ export function SharedPageHead({
     })),
   ];
   const above = steps.at(-1)!;
-  const isLocked = page.protection === "locked";
+  const lock = page.protection === "none" ? null : page.protection;
   return (
     <div className="border-rule @container col-span-full row-start-1 border-b">
       <header className="flex min-h-12 items-center gap-1.5 px-1 py-1 md:px-4 @max-[16rem]:flex-wrap">
@@ -63,7 +63,7 @@ export function SharedPageHead({
           icon="actions"
           className="min-w-[32px]! shrink-0 px-0! pointer-coarse:min-w-[44px]!"
           items={[
-            ...(page.canEdit && !isLocked
+            ...(page.canEdit && lock !== "locked"
               ? [{ id: "rename", label: "Umbenennen", icon: "edit" as const }]
               : []),
             COPY,
@@ -74,9 +74,9 @@ export function SharedPageHead({
             setNotice(await copyLink(sharedPagePath(workspaceId, page.id)));
           }}
         />
-        {isLocked && (
+        {lock && (
           <div className="ml-auto shrink-0">
-            <LockMark isLocked />
+            <LockMark lock={lock} />
           </div>
         )}
         <OutlineButtonRoom />

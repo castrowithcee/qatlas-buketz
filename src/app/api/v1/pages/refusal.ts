@@ -13,13 +13,19 @@ import {
 /** The refusals that creating and changing a page have in common. */
 export function throwPageRefusal(
   refusal:
-    PageRefusal | { status: "not_found" | "forbidden" | "archived" | "locked" },
+    | PageRefusal
+    | {
+        status:
+          "not_found" | "forbidden" | "archived" | "restricted" | "locked";
+      },
 ): never {
   switch (refusal.status) {
     case "not_found":
       throw errors.notFound();
     case "forbidden":
       throw errors.forbidden("The account may not edit in this place.");
+    case "restricted":
+      throw errors.pageRestricted();
     case "locked":
       throw errors.pageLocked();
     case "archived":
@@ -39,6 +45,8 @@ export function throwPlaceMoveRefusal(
   switch (refusal.status) {
     case "place_not_found":
       throw errors.notFound("There is no such place.");
+    case "managers_only":
+      throw errors.pageRestrictedToPlace();
     case "place_forbidden":
       throw errors.forbidden("The account may not edit in the target place.");
     case "too_many_pages":
@@ -74,7 +82,7 @@ export function throwPlaceMoveRefusal(
 }
 
 export function throwDeletionRefusal(refusal: {
-  status: "not_found" | "forbidden" | "too_many_pages";
+  status: "not_found" | "forbidden" | "restricted" | "too_many_pages";
 }): never {
   if (refusal.status === "too_many_pages") {
     throw errors.conflict(
