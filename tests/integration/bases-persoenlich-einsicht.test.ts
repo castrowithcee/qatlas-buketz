@@ -684,9 +684,7 @@ describe("copying what leads to places that the account sees by itself", () => {
     });
     if (copy.status !== "ok") throw new Error(copy.status);
     const text = JSON.stringify(copy.items);
-    for (const word of [...secrets, "101", "707"]) {
-      expect(text).not.toContain(word);
-    }
+    for (const word of secrets) expect(text).not.toContain(word);
     const copied = (await listBaseFields(owner, target, result.id, ALL))!.items;
     const idOf = (name: string) => copied.find((one) => one.name === name)!.id;
     const book = copy.items.find(({ name }) => name === "Oboenschule")!;
@@ -695,9 +693,20 @@ describe("copying what leads to places that the account sees by itself", () => {
     ]) {
       expect(book.values, name).not.toHaveProperty(idOf(name));
     }
-    // What lies in the base itself comes along as before.
-    expect(book.values).toMatchObject({
+    // Nothing but what lies in the base itself, as before.
+    const kinds = await listBaseFieldOptions(
+      owner,
+      target,
+      result.id,
+      idOf("Art"),
+      ALL,
+    );
+    expect(book.values).toEqual({
+      [idOf("Name")]: "Oboenschule",
+      [idOf("Preis")]: 20,
       [idOf("Doppelt")]: 40,
+      [idOf("Leser")]: ids.member,
+      [idOf("Art")]: kinds!.items[1]!.id,
       [idOf("Bild")]: "Umschlag.txt",
       [idOf("Folgt auf")]: "Oboenbuch",
       [idOf("Vorgänger")]: 1,

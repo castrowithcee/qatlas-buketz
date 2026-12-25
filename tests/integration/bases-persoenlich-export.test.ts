@@ -346,11 +346,22 @@ it("gives nobody the bases of another member, and an invited one neither", async
       own.entries.book,
     ),
   ).not.toBeNull();
+  const names = ["Lesestoff", "Nebensache", "Bücher", "Oboenschule"];
+  const ofMember = [own.bases.reading, own.bases.secrets, own.files.own];
   for (const n of ["friend", "owner", "admin", "colleague"] as const) {
     const found = await exported(actor(n));
+    // The one that this account has itself, see above.
+    expect(
+      [...(found?.keys() ?? [])].filter((name) =>
+        /^(bases|files)\//.test(name),
+      ),
+      n,
+    ).toEqual(n === "colleague" ? ["bases/Privatverkauf.json"] : []);
     for (const [name, content] of found ?? []) {
-      expect(name, n).not.toMatch(/^(bases|files)\//);
-      expect(content.toString(), n).not.toContain("Lesestoff");
+      for (const word of [...names, ...ofMember]) {
+        expect(name, n).not.toContain(word);
+        expect(content.toString(), n).not.toContain(word);
+      }
     }
   }
   for (const n of ["outsider", "instance"] as const) {
