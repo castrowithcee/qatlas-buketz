@@ -14,6 +14,8 @@ import { hasFiles } from "../uploads/uploads";
 const QUIET_MS = 500;
 /** Below what stays at the top of the window, with room for the text above the mark. */
 const TOP = 72;
+/** So far the mark goes around an article, whose text begins at its edge. */
+const AROUND = 10;
 
 /**
  * Lets files from the device be dropped anywhere on the open object that this lies in: its sheet, or on
@@ -57,7 +59,14 @@ export function ObjectDrop({
     const from = Math.max(top, TOP);
     const height = Math.min(bottom, window.innerHeight - 8) - from;
     const label = `An „${name}“ anhängen`;
-    setMark({ left, width, top: from, height, label });
+    const by = target.localName === "article" ? AROUND : 0;
+    setMark({
+      left: left - by,
+      width: width + 2 * by,
+      top: from,
+      height,
+      label,
+    });
     timer.current = setTimeout(() => setMark(null), QUIET_MS);
   });
   const dropped = useEffectEvent((event: DragEvent) => {

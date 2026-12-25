@@ -82,7 +82,11 @@ async function dragOver(
   await hydrated(content);
   await target.scrollIntoViewIfNeeded();
   await content.scrollIntoViewIfNeeded();
-  const from = (await content.boundingBox())!;
+  const entry = content.locator("xpath=ancestor::*[@data-drag-item][1]");
+  // A row of the tree is picked up at its handle, anything else anywhere.
+  const handle = entry.locator("[data-drag-handle]").first();
+  const grip = (await handle.count()) > 0 ? handle : content;
+  const from = (await grip.boundingBox())!;
   const to = (await target.boundingBox())!;
   const x = to.x + Math.min(to.width / 2, 60);
   const y = to.y + to.height * part;
@@ -90,9 +94,7 @@ async function dragOver(
   await page.mouse.down();
   await page.mouse.move(x, y + 3, { steps: 8 });
   await page.mouse.move(x, y, { steps: 2 });
-  await expect(
-    content.locator("xpath=ancestor::*[@data-drag-item][1]"),
-  ).toHaveCSS("opacity", "0.5");
+  await expect(entry).toHaveCSS("opacity", "0.5");
 }
 
 test("puts a page from the tree between two blocks and takes it back", async ({
@@ -271,8 +273,11 @@ test("attaches a file from the device dropped anywhere on a task", async ({
   await hydrated(link);
   await link.click();
   const sheet = page.getByRole("dialog", { name: "Aufgabe", exact: true });
+  // While it is sent it is no link yet.
   const attached = (name: string) =>
-    page.getByRole("region", { name: "Anhänge" }).getByText(name).first();
+    page
+      .getByRole("region", { name: "Anhänge" })
+      .getByRole("link", { name, exact: true });
   const drop = async (target: Locator, name: string) => {
     await hydrated(page.getByRole("button", { name: "Datei hochladen" }));
     // The mark goes by itself when nothing follows, so it is asked for again.
