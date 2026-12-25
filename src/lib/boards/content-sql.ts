@@ -215,7 +215,7 @@ export async function insertChange(
   client: PoolClient,
   actor: Actor,
   board: BoardRow,
-  change: { update: Uint8Array; ids: string[] },
+  change: { update: Uint8Array; ids: string[]; newFiles: string[] },
   stateAfter: () => Uint8Array,
 ): Promise<number> {
   const { rows } = await client.query<
@@ -246,6 +246,13 @@ export async function insertChange(
     await insertCheckpoint(client, board, position, stateAfter());
   }
   if (isDue || hasGuestLinks) await rewriteSoon(client, actor, board.id);
+  if (change.newFiles.length > 0) {
+    // If they go again, it is not the doing of a guest who has removed them before.
+    await client.query("SELECT app.board_shows_files($1, $2::uuid[])", [
+      board.id,
+      change.newFiles,
+    ]);
+  }
   // Instead of recordChange, which would lock the changes of the whole workspace each time.
   await followSoon(client, actor, board.id);
   await saveSoon(client, actor, board.id);

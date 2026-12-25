@@ -768,6 +768,15 @@ ${tables.map((table) => `SELECT count(*) FROM ${table} WHERE workspace_id = '${w
     expect(psqlSession("buketz_app", "SELECT * FROM board_guest;")).toContain(
       "permission denied",
     );
+    expect(
+      psqlSession("buketz_app", "SELECT * FROM board_guest_removed_file;"),
+    ).toContain("permission denied");
+    expect(
+      psqlSession(
+        "buketz_app",
+        `SELECT app.note_files_of_guest('${hash.replaceAll(/./g, "0")}', '{}', '{${team.file}}');`,
+      ),
+    ).toContain("may not draw");
     for (const inner of [
       `app.open_board_guest('${hash}')`,
       `app.hold_board_guest('${hash}', false)`,
@@ -1130,6 +1139,115 @@ describe("the images of a guest", () => {
       ...names,
       createdByGuest: "",
     });
+  });
+
+  it("come back when the same guest has removed them, and nobody else's do", async () => {
+    const { board, link, session } = await visited();
+    const ben = await enter(link, "Ben");
+    const [byMember, byBen, byCarl] = [
+      await upload(session),
+      await upload(ben),
+      await upload(await enter(link, "Carl")),
+    ];
+    // As one of a member: this guest has no part in it any more.
+    sql(
+      `DELETE FROM app.board_guest_file WHERE file_id IN ('${byMember}', '${byCarl}')`,
+    );
+    for (const id of [byMember, byBen, byCarl]) usable(id);
+    const drawAsMember = (body: object) =>
+      ok(call("member", "POST", `/boards/${board.id}/elements`, body));
+    const put = (file: string) =>
+      drawAsMember({ add: [{ type: "image", file, width: 9, height: 9 }] });
+    const idOf = async (file: string) =>
+      (await elementsOf(session)).find(
+        (it) => (it.customData as { file?: string })?.file === file,
+      )!.id;
+    const stored = { status: "stored" };
+    const refused = (file: string) => ({ status: "unknown_file", file });
+    await put(byMember);
+    await draw(ben, image("ben", byBen));
+
+    // While the same connection goes on, as with the key for undo.
+    const mine = await open(session);
+    const revisions = () => {
+      mine.at.revision = revisionOf(board);
+    };
+    const first = mine.editor.all();
+    for (const { id } of first) {
+      expect(await store(session, mine, { id, set: null })).toMatchObject(
+        stored,
+      );
+      revisions();
+    }
+    // Neither the other guest, nor one who comes again, nor on another board of the place.
+    expect(await draw(ben, image("x", byMember))).toEqual(refused(byMember));
+    const again = await enter(link);
+    expect(await draw(again, image("x", byBen))).toEqual(refused(byBen));
+    const beside = await visited();
+    expect(await draw(beside.session, image("x", byMember))).toEqual(
+      refused(byMember),
+    );
+    for (const element of first) {
+      expect(
+        await store(session, mine, {
+          id: element.id,
+          set: element,
+          whole: element,
+        }),
+      ).toMatchObject(stored);
+      revisions();
+    }
+    expect((await elementsOf(session)).map(({ id }) => id).toSorted()).toEqual(
+      first.map(({ id }) => id).toSorted(),
+    );
+
+    // What a member has removed stays away, also when the guest had done it before.
+    await drawAsMember({ remove: [await idOf(byMember)] });
+    expect(await draw(session, image("x", byMember))).toEqual(
+      refused(byMember),
+    );
+    await put(byMember);
+    await draw(session, { id: await idOf(byMember), set: null });
+    await put(byMember);
+    await drawAsMember({ remove: [await idOf(byMember)] });
+    expect(await draw(session, image("x", byMember))).toEqual(
+      refused(byMember),
+    );
+
+    // Nor what has never been on this board.
+    expect(await draw(session, image("x", byCarl))).toEqual(refused(byCarl));
+
+    // Another image in the same element.
+    await put(byMember);
+    const changing = await idOf(byMember);
+    const customData = (file: string) => ({
+      id: changing,
+      set: { customData: { file } },
+    });
+    const own = await upload(session);
+    expect(await draw(session, customData(own))).toMatchObject(stored);
+    expect(await draw(session, customData(byMember))).toMatchObject(stored);
+
+    // In the trash by now.
+    await draw(session, { id: changing, set: null });
+    const trash = (at: string) =>
+      admin(`UPDATE app.file SET deleted_at = ${at} WHERE id = '${byMember}';`);
+    trash("now()");
+    expect(await draw(session, image("x", byMember))).toEqual(
+      refused(byMember),
+    );
+    trash("NULL");
+    expect(await draw(session, image("x", byMember))).toMatchObject(stored);
+
+    // Nothing is kept of a session that is over.
+    await draw(session, { id: "x", set: null });
+    const kept = () =>
+      sql(
+        `SELECT count(*) FROM app.board_guest_removed_file WHERE board_id = '${board.id}'`,
+      );
+    expect(kept()).not.toBe("0");
+    sql(`DELETE FROM app.board_guest WHERE link_id = '${link.id}'`);
+    expect(kept()).toBe("0");
   });
 
   it("are images and not too many", async () => {

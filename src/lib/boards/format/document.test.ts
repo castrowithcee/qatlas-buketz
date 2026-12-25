@@ -447,6 +447,29 @@ describe("checking a change before it is stored", () => {
     expect(filesOf(add(image("c", known)))).toEqual([known]);
   });
 
+  it("names the files that the board does not have any more", () => {
+    const [one, two] = [crypto.randomUUID(), crypto.randomUUID()];
+    const image = (id: string, file: string) =>
+      shape(id, "a1", { type: "image", customData: { file } });
+    const copy = new BoardCopy([
+      BoardDocument.create([
+        image("a", one),
+        image("b", one.toUpperCase()),
+        image("c", two),
+      ]).state(),
+    ]);
+    const filesOf = (...patches: Patch[]) => {
+      const result = copy.change(patches);
+      return result.status === "ok" && result.change?.goneFiles;
+    };
+    expect(filesOf(change("a", null))).toEqual([]);
+    expect(filesOf(change("b", { x: 1 }))).toEqual([]);
+    expect(filesOf(change("b", { customData: { file: two } }))).toEqual([one]);
+    expect(filesOf(change("b", null), add(image("a", one)))).toEqual([]);
+    expect(filesOf(change("a", null), change("c", null))).toEqual([one, two]);
+    expect(copy.withoutFiles([one, two])).toEqual([one, two]);
+  });
+
   it("joins after what others stored in between", () => {
     const state = stored();
     const copy = new BoardCopy([state]);
