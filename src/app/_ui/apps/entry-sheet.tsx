@@ -1,31 +1,76 @@
+import { useEffect, useRef } from "react";
+import { Notice } from "../form";
 import { Sheet } from "../sheet";
-import { AppValue } from "./value";
-import { nameOf, type ShownEntry } from "./values";
+import { UndoHost } from "../undo";
+import { leftText, type ChangedPlace } from "./change-value";
+import { useAppScene } from "./data";
+import { LabelledValue } from "./entry-blocks";
+import { useKnownEntry } from "./known";
+import { UnsavedInputs } from "./unsaved";
+import { nameOf, shownEntry } from "./values";
 
-/** All that a view shows of one of its entries, where a line or a card has no room for it. */
+/**
+ * All that a view shows of one of its entries, where a line or a card has no room for it, with inputs for what can be
+ * changed there.
+ */
 export function EntrySheet({
-  blockId,
-  shown,
+  place,
+  entryId,
+  fieldIds,
+  editable,
+  isGone,
   onClose,
 }: {
-  blockId: string;
-  shown: ShownEntry;
+  place: ChangedPlace;
+  /** One that the view has told. */
+  entryId: string;
+  /** The one that names it first. */
+  fieldIds: string[];
+  editable: string[];
+  /** A change has taken it out of the view. */
+  isGone: boolean;
   onClose: () => void;
 }) {
+  const { fields } = useAppScene();
+  const known = useKnownEntry(place.blockId, entryId)!;
+  const [first] = fieldIds;
+  const left = useRef<HTMLDivElement>(null);
+  // What had the focus is gone with the inputs.
+  useEffect(() => {
+    if (isGone) left.current!.focus();
+  }, [isGone]);
   return (
-    <Sheet title={nameOf(shown)} onClose={onClose} footer={null} full>
-      <dl className="flex flex-col gap-3">
-        {shown.fields.slice(1).map((field) => (
-          <div key={field.id} className="min-w-0">
-            <dt className="text-muted text-[0.8125rem] wrap-anywhere">
-              {field.name}
-            </dt>
-            <dd className="min-w-0 wrap-anywhere">
-              <AppValue blockId={blockId} shown={shown} field={field} />
-            </dd>
-          </div>
-        ))}
-      </dl>
+    <Sheet
+      title={nameOf(shownEntry(known.entry, fieldIds, fields))}
+      onClose={onClose}
+      footer={null}
+      full
+    >
+      <UnsavedInputs
+        place={place}
+        shownId={isGone ? null : entryId}
+        editable={editable}
+        onlyId={entryId}
+      />
+      {isGone ? (
+        <div ref={left} tabIndex={-1} className="focus:outline-none">
+          <Notice>{`Deine Änderung ist gespeichert. ${leftText(place)}`}</Notice>
+        </div>
+      ) : (
+        <div className="flex flex-col gap-3">
+          {fieldIds
+            .filter((id) => id !== first || editable.includes(id))
+            .map((id) => (
+              <LabelledValue
+                key={id}
+                isEdited={editable.includes(id)}
+                {...{ place, known, fieldId: id }}
+              />
+            ))}
+        </div>
+      )}
+      {/* The one of the page lies behind the sheet. */}
+      {editable.length > 0 && <UndoHost />}
     </Sheet>
   );
 }

@@ -15,11 +15,14 @@ import { Button } from "../button";
 import { DataTable } from "../data-table";
 import { GroupTitle } from "../group-title";
 import { useNear } from "../use-near";
+import type { ChangedPlace } from "./change-value";
 import { useAppScene, type FoundEntries } from "./data";
+import { useEditable } from "./entry-blocks";
 import { EntrySheet } from "./entry-sheet";
 import { ViewFrame } from "./frame";
 import { sectionsOf, summaryTexts } from "./groups";
 import type { BlockOf } from "./types";
+import { UnsavedInputs } from "./unsaved";
 import { useEntries, useRemote } from "./use-remote";
 import { AppValue, useImageSource } from "./value";
 import { nameOf, shownEntry, shownField, type ShownEntry } from "./values";
@@ -56,15 +59,49 @@ export function useShownEntries(block: View) {
   );
 }
 
-/** The way to all values of an entry, where there is more than its name. */
+/** The way to all values of an entry, and to what was entered there and is not saved. */
 export function useOpenEntry(block: View) {
-  const [opened, setOpened] = useState<ShownEntry | null>(null);
+  const { known } = useAppScene();
+  const [opened, setOpened] = useState<string | null>(null);
+  /** The entries that a change has taken out of the view, as long as they are open. */
+  const [gone, setGone] = useState<string | null>(null);
+  const editable = useEditable(block.editable);
+  const { fields, imageField } = block.options;
+  const place: ChangedPlace = {
+    blockId: block.id,
+    viewName: block.name,
+    onLeft: setGone,
+  };
+  const open = (entryId: string) => {
+    setGone(null);
+    setOpened(entryId);
+  };
   return {
-    open: setOpened,
-    sheet: opened && (
+    place,
+    editable,
+    open: ({ entry }: ShownEntry) => open(entry.id),
+    unsaved: (
+      <UnsavedInputs
+        place={place}
+        shownId={opened}
+        editable={editable}
+        opens={(entryId) =>
+          known.find(block.id, entryId) ? () => open(entryId) : undefined
+        }
+      />
+    ),
+    sheet: opened !== null && (
       <EntrySheet
-        blockId={block.id}
-        shown={opened}
+        {...{ place, editable }}
+        entryId={opened}
+        fieldIds={[
+          ...new Set([
+            ...fields,
+            ...(imageField ? [imageField] : []),
+            ...editable,
+          ]),
+        ]}
+        isGone={gone === opened}
         onClose={() => setOpened(null)}
       />
     ),
@@ -114,7 +151,7 @@ export function EntriesView({
       ),
     [value, options.group, fields, summary.value, toShown],
   );
-  const { open, sheet } = useOpenEntry(block);
+  const { open, sheet, unsaved } = useOpenEntry(block);
   const Look = { table: Table, list: List, gallery: Gallery }[look];
   const hasEntries = (value?.items.length ?? 0) > 0;
   const told = summary.value
@@ -139,6 +176,7 @@ export function EntriesView({
         },
       }}
     >
+      {unsaved}
       {hasEntries ? (
         <Look block={block} sections={sections} onOpen={open} />
       ) : (
@@ -185,7 +223,8 @@ export const MoreButton = ({
   </Button>
 );
 
-const hasMore = ({ fields }: ShownEntry) => fields.length > 1;
+const hasMore = ({ editable = [] }: View, { fields }: ShownEntry) =>
+  fields.length > 1 || editable.length > 0;
 
 function Table({ block, sections, onOpen }: Shows) {
   const { fields } = useAppScene();
@@ -213,7 +252,7 @@ function Table({ block, sections, onOpen }: Shows) {
       }))}
       name={({ shown }) => nameOf(shown)}
       renderName={({ shown }, usual) =>
-        hasMore(shown) ? (
+        hasMore(block, shown) ? (
           <button
             type="button"
             aria-haspopup="dialog"
@@ -250,7 +289,7 @@ function List({ block, sections, onOpen }: Shows) {
               <button
                 type="button"
                 aria-haspopup="dialog"
-                disabled={!hasMore(shown)}
+                disabled={!hasMore(block, shown)}
                 onClick={() => onOpen(shown)}
                 className="enabled:hover:bg-hover rounded-control flex min-h-11 w-full min-w-0 flex-col justify-center px-2 py-1.5 text-left focus-visible:-outline-offset-2"
               >
@@ -307,7 +346,7 @@ export function EntryCard({
     <button
       type="button"
       aria-haspopup="dialog"
-      disabled={!hasMore(shown)}
+      disabled={!hasMore(block, shown)}
       onClick={() => onOpen(shown)}
       className={`${CARD} enabled:hover:border-control w-full text-left focus-visible:-outline-offset-2`}
     >

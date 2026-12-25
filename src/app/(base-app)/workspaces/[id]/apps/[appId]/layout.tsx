@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
 import { CONTENT_ID } from "@/app/_ui/content-id";
+import { EdgeBack } from "@/app/_ui/edge-back";
 import { RefreshOnReturn } from "@/app/_ui/refresh-on-return";
+import { UndoHost } from "@/app/_ui/undo";
 import {
   baseAppPagePath,
   basePath,
@@ -43,9 +45,10 @@ export default async function AppLayout({
         tabIndex={-1}
         className="mx-auto flex w-full max-w-[75.25rem] min-w-0 flex-1 flex-col gap-4 pt-5 pr-[calc(env(safe-area-inset-right)+1rem)] pb-[calc(env(safe-area-inset-bottom)+2rem)] pl-[calc(env(safe-area-inset-left)+1rem)] md:pt-6"
       >
-        {children}
+        <RefreshOnReturn>{children}</RefreshOnReturn>
       </main>
-      <RefreshOnReturn />
+      <UndoHost />
+      <EdgeBack />
     </div>
   );
 }

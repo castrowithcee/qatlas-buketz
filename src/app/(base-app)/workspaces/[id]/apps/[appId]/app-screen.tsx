@@ -13,7 +13,11 @@ export async function appMetadata({ id, appId, pageId }: Address) {
 
 /** One page of the app, and for whoever manages its base what is missing in it. */
 export async function AppScreen({ id, appId, pageId }: Address) {
-  const { app, page, readOrigin } = await requireAppPage(id, appId, pageId);
+  const { app, page, account, readOrigin } = await requireAppPage(
+    id,
+    appId,
+    pageId,
+  );
   const { published } = (await readOrigin()) ?? {};
   return (
     <>
@@ -27,6 +31,7 @@ export async function AppScreen({ id, appId, pageId }: Address) {
           appId={app.id}
           page={page}
           fields={app.fields}
+          account={account}
         />
       ) : (
         <EmptyState title="Noch keine Seiten">

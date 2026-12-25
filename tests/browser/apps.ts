@@ -1,0 +1,277 @@
+import { randomUUID } from "node:crypto";
+import type { Locator, Page } from "@playwright/test";
+import { baseUrl } from "../integration/stack";
+import { expect, type Member, sql } from "./fixtures";
+
+/** What the tests of apps have in common: the store of the design with its app. */
+
+/** Words of the base that nobody who only uses an app may read. */
+export const SECRET = { base: "Geheimlager", table: "Geheimtabelle" };
+
+export async function send<T = { id: string; version: number }>(
+  page: Page,
+  method: "GET" | "POST" | "PATCH" | "PUT" | "DELETE",
+  path: string,
+  data?: object,
+  /** What a deletion is based on. */
+  version?: number,
+) {
+  const answer = await page.request.fetch(`/api/v1/${path}`, {
+    method,
+    headers: {
+      Origin: baseUrl,
+      "Idempotency-Key": randomUUID(),
+      ...(Buffer.isBuffer(data) && {
+        "Content-Type": "application/octet-stream",
+      }),
+      ...(version !== undefined && { "If-Match": `"${version}"` }),
+    },
+    data,
+  });
+  const text = await answer.text();
+  expect(answer.ok(), `${method} ${path}: ${text}`).toBe(true);
+  return (text ? JSON.parse(text) : null) as T;
+}
+
+/** An id for a page or block of an app. */
+export const partId = () => `a${randomUUID().replaceAll("-", "").slice(0, 11)}`;
+export const frame = (x: number, y: number, w: number, h: number) => ({
+  id: partId(),
+  x,
+  y,
+  w,
+  h,
+});
+export const free = (name: string, symbol: string, blocks: object[]) => ({
+  id: partId(),
+  name,
+  symbol,
+  kind: "free",
+  blocks,
+});
+
+const WINES = [
+  ["Riesling vom Kalkstein", "Weingut Sander", 84, 1500, "Riesling"],
+  ["Pinot Gris Réserve", "Domaine Lorrel", 36, 900, "Grauburgunder"],
+  ["Barbera d’Asti", "Cascina Bertoldi", 9, 120, "Barbera"],
+  ["Riesling Spätlese", "Weingut Hallgrub", 92, 4000, "Riesling"],
+  ["Nebbiolo Langhe", "Cascina Bertoldi", 10, 100, null],
+] as const;
+const ORDERS = [
+  ["B-1039", "Bezahlt"],
+  ["B-1040", "Bezahlt"],
+  ["B-1045", "Versendet"],
+  ["B-1048", null],
+] as const;
+
+/** The base of a store that the account manages, with its views and what an app over it is made of. */
+export async function addStore(page: Page, { userId, workspace }: Member) {
+  const ids = <T extends string>(...names: T[]) =>
+    Object.fromEntries(names.map((name) => [name, randomUUID()])) as Record<
+      T,
+      string
+    >;
+  const base = randomUUID();
+  const table = ids("wines", "orders");
+  const field = ids(
+    ...(["name", "maker", "stock", "worth", "grape", "label"] as const),
+    ...(["number", "state"] as const),
+  );
+  const grape = ids("Riesling", "Grauburgunder", "Barbera");
+  const state = ids("Bezahlt", "Versendet");
+  const place = (of: string) => `'${workspace.id}', '${base}', '${of}'`;
+  const options = (of: string, id: string, names: Record<string, string>) =>
+    Object.entries(names)
+      .map(
+        ([name, option], n) =>
+          `('${option}', ${place(of)}, '${id}', '${name}', 'green', ${n + 1})`,
+      )
+      .join(", ");
+  const entry = (of: string, n: number, doc: Record<string, unknown>) =>
+    `(${place(of)}, '${JSON.stringify(doc)}', ${n + 1})`;
+  sql(`INSERT INTO app.base (id, workspace_id, name) VALUES ('${base}', '${workspace.id}', '${SECRET.base}');
+INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id)
+  VALUES ('${base}', '${workspace.id}', 'base', '${userId}', (SELECT id FROM app.role WHERE workspace_id IS NULL AND key = 'project_manager'));
+INSERT INTO app.base_table (id, workspace_id, base_id, name, position) VALUES
+  ('${table.wines}', '${workspace.id}', '${base}', '${SECRET.table}', 1), ('${table.orders}', '${workspace.id}', '${base}', 'Bestellungen', 2);
+INSERT INTO app.base_field (id, workspace_id, base_id, table_id, name, type, position, number_format, currency) VALUES
+  ('${field.name}', ${place(table.wines)}, 'Name', 'text', 1, NULL, NULL),
+  ('${field.maker}', ${place(table.wines)}, 'Weingut', 'text', 2, NULL, NULL),
+  ('${field.stock}', ${place(table.wines)}, 'Bestand', 'number', 3, 'plain', NULL),
+  ('${field.worth}', ${place(table.wines)}, 'Lagerwert', 'number', 4, 'currency', 'EUR'),
+  ('${field.grape}', ${place(table.wines)}, 'Rebsorte', 'single_select', 5, NULL, NULL),
+  ('${field.label}', ${place(table.wines)}, 'Etikett', 'file', 6, NULL, NULL),
+  ('${field.number}', ${place(table.orders)}, 'Nummer', 'text', 1, NULL, NULL),
+  ('${field.state}', ${place(table.orders)}, 'Status', 'single_select', 2, NULL, NULL);
+INSERT INTO app.base_field_option (id, workspace_id, base_id, table_id, field_id, name, color, position) VALUES
+  ${options(table.wines, field.grape, grape)}, ${options(table.orders, field.state, state)};
+INSERT INTO app.base_entry (workspace_id, base_id, table_id, doc, position) VALUES
+  ${[
+    ...WINES.map(([name, maker, stock, worth, of], n) =>
+      entry(table.wines, n, {
+        [field.name]: name,
+        [field.maker]: maker,
+        [field.stock]: stock,
+        [field.worth]: worth,
+        ...(of && { [field.grape]: grape[of] }),
+      }),
+    ),
+    ...ORDERS.map(([number, of], n) =>
+      entry(table.orders, n, {
+        [field.number]: number,
+        ...(of && { [field.state]: state[of] }),
+      }),
+    ),
+  ].join(",\n  ")};`);
+
+  const at = `bases/${base}`;
+  async function addView(
+    of: keyof typeof table,
+    name: string,
+    presentation: string,
+    options: object,
+  ) {
+    const views = `${at}/tables/${table[of]}/views`;
+    const { id, version } = await send(page, "POST", views, {
+      name,
+      presentation,
+      options,
+    });
+    await send(page, "PATCH", `${views}/${id}`, { version, shared: true });
+    return id;
+  }
+  async function addApp(name: string, pages: object[], isPublished = true) {
+    const { id } = await send(page, "POST", `${at}/apps`, {
+      name,
+      icon: "warehouse",
+      color: "#2e7d4f",
+      document: { version: 1, pages },
+    });
+    if (isPublished) {
+      await send(page, "POST", `${at}/apps/${id}/publish`, { version: 1 });
+    }
+    return { id, path: `/workspaces/${workspace.id}/apps/${id}` };
+  }
+  /** With a level for whom to use it. */
+  const giveAccess = (app: { id: string }, accountId: string, level: string) =>
+    send(page, "POST", `${at}/apps/${app.id}/access`, { accountId, level });
+  type Entry = { id: string; version: number; values: Record<string, unknown> };
+  const entriesOf = (of: keyof typeof table) =>
+    `${at}/tables/${table[of]}/entries`;
+  /** As the base has it by now. */
+  async function readEntry(of: keyof typeof table, name: string) {
+    const { data } = await send<{ data: { id: string; name: string }[] }>(
+      page,
+      "GET",
+      entriesOf(of),
+    );
+    const { id } = data.find((entry) => entry.name === name)!;
+    return send<Entry>(page, "GET", `${entriesOf(of)}/${id}`);
+  }
+  /** As somebody does it who edits the base. */
+  async function changeEntry(
+    of: keyof typeof table,
+    name: string,
+    values: Record<string, unknown>,
+  ) {
+    const { id, version } = await readEntry(of, name);
+    await send(page, "PATCH", `${entriesOf(of)}/${id}`, { version, values });
+  }
+  return {
+    ...{ base, at, table, field, addView, addApp },
+    ...{ giveAccess, readEntry, changeEntry },
+  };
+}
+export type Store = Awaited<ReturnType<typeof addStore>>;
+
+/** The app "Lager" of the design. */
+export async function addLager(page: Page, store: Store) {
+  const { table, field, addView, addApp } = store;
+  const low = await addView("wines", "Knappe Weine", "chart", {
+    filter: {
+      conditions: [{ fieldId: field.stock, comparison: "lte", values: [11] }],
+    },
+    chart: { kind: "number", value: { summary: "count" } },
+  });
+  const worth = await addView("wines", "Wert im Lager", "chart", {
+    chart: { kind: "number", value: { summary: "sum", fieldId: field.worth } },
+  });
+  const byGrape = await addView("wines", "Bestand nach Rebsorte", "chart", {
+    group: { fieldId: field.grape },
+    chart: { kind: "bar", value: { summary: "sum", fieldId: field.stock } },
+  });
+  const cards = await addView("wines", "Karten", "gallery", {
+    fields: [field.maker],
+    imageField: field.label,
+  });
+  const list = await addView("wines", "Bestandsliste", "table", {
+    fields: [field.maker, field.stock, field.worth, field.grape],
+    sort: [{ fieldId: field.stock, descending: true }],
+    summaries: { [field.stock]: "sum" },
+  });
+  const board = await addView("orders", "Nach Status", "board", {
+    fields: [],
+    group: { fieldId: field.state },
+  });
+  const pages = [
+    free("Heute", "layout-dashboard", [
+      { ...frame(0, 0, 4, 2), type: "view", viewId: low },
+      { ...frame(4, 0, 4, 2), type: "view", viewId: worth },
+      { ...frame(0, 2, 7, 7), type: "view", viewId: byGrape },
+      {
+        ...frame(7, 2, 5, 7),
+        type: "form",
+        tableId: table.orders,
+        title: "Bestellung erfassen",
+        fields: [{ fieldId: field.number, required: true }],
+      },
+      {
+        ...frame(0, 9, 12, 1),
+        type: "text",
+        text: "Ansprechpartnerin im Lager: Jana",
+      },
+    ]),
+    {
+      id: partId(),
+      name: "Weine",
+      symbol: "wine",
+      kind: "list",
+      tableId: table.wines,
+      subtitleFieldId: field.maker,
+      blocks: [
+        { ...frame(0, 0, 4, 6), type: "field", fieldId: field.label },
+        {
+          ...frame(4, 0, 8, 2),
+          type: "field",
+          fieldId: field.name,
+          large: true,
+        },
+        { ...frame(4, 2, 4, 2), type: "field", fieldId: field.maker },
+        { ...frame(8, 2, 4, 2), type: "field", fieldId: field.worth },
+        {
+          ...frame(4, 4, 4, 2),
+          type: "field",
+          fieldId: field.stock,
+          editable: true,
+        },
+      ],
+    },
+    free("Sortiment", "package", [
+      { ...frame(0, 0, 12, 6), type: "view", viewId: cards },
+      { ...frame(0, 6, 12, 6), type: "view", viewId: list },
+    ]),
+    free("Bestellungen", "square-kanban", [
+      { ...frame(0, 0, 12, 10), type: "view", viewId: board },
+    ]),
+  ];
+  return { ...(await addApp("Lager", pages)), pages };
+}
+
+export const region = (within: Page | Locator, name: string | RegExp) =>
+  within.getByRole("region", { name, exact: true });
+export const pages = (page: Page) =>
+  page.getByRole("navigation", { name: "Seiten der App" });
+export const heading = (page: Page, name: string) =>
+  page.getByRole("heading", { level: 1, name, exact: true });
+export const card = (page: Page, name: string) =>
+  page.locator("[data-card]").filter({ hasText: name });
