@@ -4,9 +4,9 @@ import type { Node, NodeType } from "@tiptap/pm/model";
 import type { Transaction } from "@tiptap/pm/state";
 import { INLINE_CONTENT_TYPES } from "@/lib/files/rules";
 import { isPlain } from "../block-range";
-import { emptyParagraph } from "../convert";
+import { createBlockId } from "@/lib/pages/format/ids";
 
-function findBlock(doc: Node, id: string) {
+export function findBlock(doc: Node, id: string) {
   let found: { pos: number; node: Node } | undefined;
   doc.descendants((node, pos) => {
     if (node.attrs.id === id) found = { pos, node };
@@ -84,11 +84,16 @@ export function insertObject(
   node: Node,
   batch: readonly string[] = [],
 ): void {
-  const { schema } = tr.doc.type;
   const { from, to } = placeFor(tr.doc, pos, node.type, node.attrs.id, batch);
   tr.replaceWith(from, to, node);
-  const $end = tr.doc.resolve(from + node.nodeSize);
-  if ($end.depth === 0 && !$end.nodeAfter) {
-    tr.insert($end.pos, emptyParagraph(schema));
-  }
+  addRoomBehind(tr, from + node.nodeSize);
+}
+
+/** At the end of the page an empty paragraph to write on. Gives its ID where one was needed. */
+export function addRoomBehind(tr: Transaction, pos: number): string | null {
+  const $end = tr.doc.resolve(pos);
+  if ($end.depth > 0 || $end.nodeAfter) return null;
+  const id = createBlockId();
+  tr.insert(pos, tr.doc.type.schema.nodes.paragraph!.create({ id }));
+  return id;
 }
