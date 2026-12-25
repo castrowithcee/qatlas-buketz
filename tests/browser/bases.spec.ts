@@ -165,7 +165,7 @@ test("builds an inventory alone on a phone", async ({ page, member }) => {
       await editor.getByLabel(name, { exact: true }).fill(value);
       // Not by its label, which has the text of a textarea in it from here on.
       const input = editor.locator("input, textarea");
-      // Each step on its own, so that a lost value names the one that lost it.
+      // Each step on its own, so that a lost value names the step that lost it.
       await expect(input).toHaveValue(value);
       await expectNoOverflow(page);
       await expect(input).toHaveValue(value);
@@ -410,4 +410,48 @@ test("opens a base from its row, and the menu of the row", async ({
   await expect(menu).toBeFocused();
   await row.getByRole("link", { name: base.name }).click();
   await expect(page).toHaveURL(new RegExp(`${base.path}$`));
+});
+
+test("keeps what is typed while the page is drawn anew", async ({
+  page,
+  member,
+}) => {
+  // An answer can be handled right after the first listener of an input. It then puts the former value back.
+  await page.addInitScript(() => {
+    const listen = window.addEventListener.bind(window);
+    let isFirst = true;
+    Object.assign(window, { drawn: 0 });
+    window.addEventListener = ((...all: Parameters<typeof listen>) => {
+      listen(...all);
+      if (all[0] !== "input" || !isFirst) return;
+      isFirst = false;
+      listen(
+        "input",
+        ({ target }) => {
+          (window as unknown as { drawn: number }).drawn += 1;
+          (target as HTMLInputElement).value = "1";
+        },
+        true,
+      );
+    }) as typeof listen;
+  });
+  const base = addBase(member, [["Bestand", "number"]]);
+  const stock = base.field("Bestand");
+  const entry = base.addEntry({ Name: "Bohrer", Bestand: 1 });
+  await member.signIn();
+  await page.goto(base.path);
+  const shown = cell(page, entry, stock);
+  await hydrated(shown);
+  await shown.click();
+  const input = editorOf(page, "Bestand").getByRole("spinbutton");
+  await expect(input).toBeFocused();
+  await input.press("ControlOrMeta+a");
+  await page.keyboard.type("12.5");
+  await expect(input).toHaveValue("12.5");
+  expect(
+    await page.evaluate(() => (window as unknown as { drawn: number }).drawn),
+  ).toBeGreaterThan(3);
+  await page.keyboard.press("Enter");
+  await expect(input).toBeHidden();
+  await expect(shown).toContainText("12,5");
 });
