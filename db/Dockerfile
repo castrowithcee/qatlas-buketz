@@ -31,11 +31,17 @@ WORKDIR /flyway
 
 # The notices are written with Node, which the image itself does not have.
 FROM node:22.23.4-alpine AS notices
-COPY scripts/third-party-notices.mjs /notices/
+COPY scripts/third-party-notices.mjs scripts/fetch-checked.mjs /notices/
 COPY scripts/licenses /notices/licenses
 # Two texts that name private addresses of their authors, which do not belong into this repository.
-ADD --checksum=sha256:272d1239bdcef73bb98bac206168ca1040bd4a31296755fadfb7515bcea18df3 https://raw.githubusercontent.com/spdx/license-list-data/v3.29.0/text/curl.txt /notices/licenses/spdx/
-ADD --checksum=sha256:0a56dbabe7d2ff65dea26e8b795fe42c6204a192b974d8e9304fe356ccda9fd1 https://raw.githubusercontent.com/spdx/license-list-data/v3.29.0/text/bzip2-1.0.6.txt /notices/licenses/spdx/
+# Not with ADD, which ends the build at the first disturbed delivery.
+RUN set -e; get() { \
+      node /notices/fetch-checked.mjs "$1" \
+        "https://raw.githubusercontent.com/spdx/license-list-data/v3.29.0/text/$2" \
+        "/notices/licenses/spdx/$2"; \
+    }; \
+    get 272d1239bdcef73bb98bac206168ca1040bd4a31296755fadfb7515bcea18df3 curl.txt; \
+    get 0a56dbabe7d2ff65dea26e8b795fe42c6204a192b974d8e9304fe356ccda9fd1 bzip2-1.0.6.txt
 COPY --from=system /flyway /flyway
 COPY --from=flyway /flyway/licenses /flyway/licenses
 COPY --from=flyway /opt/java/openjdk/release /opt/java/openjdk/NOTICE /opt/java/openjdk/

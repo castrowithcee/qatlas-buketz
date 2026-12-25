@@ -24,12 +24,17 @@ import {
   deleteBaseTable,
   listBaseFields,
   previewBaseConversion,
+  previewBaseTableDeletion,
   restoreBaseTable,
   writeBaseEntries,
 } from "@/lib/bases";
 import type { BaseViewPresentation } from "@/lib/bases/rules";
 import { openPersonal } from "@/lib/personal";
-import { deletePlace, restorePlace } from "@/lib/places/trash";
+import {
+  deletePlace,
+  previewPlaceDeletion,
+  restorePlace,
+} from "@/lib/places/trash";
 import {
   endPublicShare,
   getPublicSettings,
@@ -49,7 +54,9 @@ import {
   acting,
   actor,
   admin,
+  call,
   ids,
+  ok,
   pageRows,
   role,
   setUp,
@@ -897,6 +904,147 @@ describe("what changes later", () => {
 
 const shareOf = (page: string) =>
   sql(`SELECT id FROM app.public_share WHERE page_id = '${page}'`);
+
+describe("the question before a deletion", () => {
+  it("names the pages and counts what ends, without those in personal areas", async () => {
+    const own = randomUUID();
+    admin(`INSERT INTO app.base (id, workspace_id, name) VALUES ('${own}', '${ws.own}', 'Weine');
+INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id) VALUES
+  ('${own}', '${ws.own}', 'base', '${ids.member}', ${role("project_manager")}),
+  ('${own}', '${ws.own}', 'base', '${ids.friend}', ${role("project_manager")}),
+  ('${own}', '${ws.own}', 'base', '${ids.colleague}', ${role("project_editor")});`);
+    const tables: string[] = [];
+    for (const name of ["Flaschen", "Lagen", "Leer"]) {
+      tables.push(
+        done(await createBaseTable(member, own, { name }), "created").table.id,
+      );
+    }
+    const [shown, other, unused] = tables as [string, string, string];
+    const { personal } = done(await openPersonal(member, ws.own), "open");
+    const add = async (place: typeof own, share = false) => {
+      const page = await addPage([{ base: own }], { place, share });
+      admin(`INSERT INTO app.page_base_usage (page_id, workspace_id, base_id)
+  VALUES ('${page.id}', '${ws.own}', '${own}') ON CONFLICT DO NOTHING;`);
+      return page;
+    };
+    const viewOf = async (pageId: string, tableId: string) => {
+      const { view } = done(
+        await createBasePageView(member, pageId, {
+          baseId: own,
+          tableId,
+          presentation: "table",
+          options: {},
+        }),
+        "created",
+      );
+      setContent(pageId, [{ base: own, view: view.id }]);
+      return view.id;
+    };
+    const everybody = await add(team.teamspace, true);
+    await show(targetOf(everybody, await viewOf(everybody.id, shown), own));
+    const second = await add(team.teamspace);
+    await viewOf(second.id, other);
+    // The friend does not see the project. Without a view the first table is shown.
+    const unseen = await add(team.project);
+    await add(personal.id as typeof own);
+
+    const ofTable = async (who: Name, table: string) => {
+      const { shownOn } = done(
+        await previewBaseTableDeletion(actor(who), own, table),
+        "ok",
+      );
+      return { ...shownOn, pages: shownOn!.pages.map(({ id }) => id).sort() };
+    };
+    const ofBase = async (who: Name) => {
+      const { shownOn } = done(
+        await previewPlaceDeletion("base", actor(who), own),
+        "ok",
+      );
+      return { ...shownOn, pages: shownOn!.pages.map(({ id }) => id).sort() };
+    };
+    const both = [everybody.id, unseen.id].sort();
+    expect(await ofTable("member", shown)).toEqual({
+      pageCount: 2,
+      pages: both,
+      hiddenPageCount: 0,
+      publicCount: 1,
+    });
+    const forFriend = {
+      pageCount: 2,
+      pages: [everybody.id],
+      hiddenPageCount: 1,
+      publicCount: 1,
+    };
+    expect(await ofTable("friend", shown)).toEqual(forFriend);
+    expect(await ofTable("friend", other)).toEqual({
+      pageCount: 1,
+      pages: [second.id],
+      hiddenPageCount: 0,
+      publicCount: 0,
+    });
+    const none = {
+      pageCount: 0,
+      pages: [],
+      hiddenPageCount: 0,
+      publicCount: 0,
+    };
+    expect(await ofTable("member", unused)).toEqual(none);
+    expect(await ofBase("friend")).toEqual({
+      ...forFriend,
+      pageCount: 3,
+      pages: [everybody.id, second.id].sort(),
+    });
+    expect(
+      await ok(
+        call("friend", "GET", `/bases/${own}/tables/${shown}/deletion-preview`),
+      ),
+    ).toMatchObject({
+      shownOn: { ...forFriend, pages: [{ id: everybody.id }] },
+    });
+
+    for (const [who, status] of [
+      ["colleague", "forbidden"],
+      ["admin", "not_found"],
+      ["guest", "not_found"],
+      ["outsider", "not_found"],
+    ] as const) {
+      expect(
+        await previewBaseTableDeletion(actor(who), own, shown),
+        who,
+      ).toEqual({ status });
+      expect(await previewPlaceDeletion("base", actor(who), own), who).toEqual({
+        status,
+      });
+      for (const of of ["NULL", `'${shown}'`]) {
+        expect(
+          acting(
+            who,
+            `SELECT count(*) FROM app.base_deletion_pages('${own}', ${of});`,
+          ).trim(),
+          who,
+        ).toBe("0");
+      }
+    }
+    // A table of another base says nothing.
+    expect(
+      acting(
+        "friend",
+        `SELECT count(*) FROM app.base_deletion_pages('${own}', '${table}');`,
+      ).trim(),
+    ).toBe("0");
+
+    const version = () => versionOf("base_table_with_trash", shown);
+    done(await deleteBaseTable(member, own, shown, version()), "deleted");
+    expect((await ofBase("member")).publicCount).toBe(0);
+    done(await restoreBaseTable(member, own, shown, version()), "restored");
+    expect(await ofTable("member", shown)).toEqual({
+      pageCount: 2,
+      pages: both,
+      hiddenPageCount: 0,
+      publicCount: 0,
+    });
+  });
+});
 
 describe("the end", () => {
   let page: Awaited<ReturnType<typeof shownPage>>;

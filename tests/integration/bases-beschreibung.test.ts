@@ -659,7 +659,7 @@ describe("a copy of an entry", () => {
 INSERT INTO app.file (id, workspace_id, base_id, project_id, name) VALUES
   ('${file}', '${ws.own}', '${base}', NULL, 'E.txt'), ('${hidden}', '${ws.own}', NULL, '${project}', 'H.txt');
 INSERT INTO app.file_version (file_id, workspace_id, number, name, content_type, size, sha256, storage_key)
-  SELECT id, workspace_id, 1, name, 'text/plain', 0, repeat('0', 64), left(id::text, 2) || '/00/' || replace(id::text, '-', '')
+  SELECT id, workspace_id, 1, name, 'text/plain', 0, repeat('0', 64), concat_ws('/', left(id::text, 2), substr(id::text, 3, 2), replace(id::text, '-', ''))
     FROM app.file WHERE id IN ('${file}', '${hidden}');
 COMMIT;`);
     const original = await add(table, "a", `Text ${linkTo("task")}`);

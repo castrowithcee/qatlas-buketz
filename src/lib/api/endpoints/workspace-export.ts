@@ -323,6 +323,7 @@ const exportedBoardSchema = boardSchema
       .meta({
         description: `The saved versions, oldest first. ${placeHistoryOnly}`,
       }),
+    hiddenVersions: exportedPageSchema.shape.hiddenVersions,
   });
 
 const exportedFileSchema = fileSchema
@@ -361,15 +362,15 @@ const exportedFileSchema = fileSchema
           .extend({
             number: z.int(),
             createdBy: personSchema.nullable(),
-            createdByAgent: z.boolean(),
+            createdByAgent: z.boolean().nullable(),
             createdByGuest: fileSchema.shape.createdByGuest,
-            createdAt: z.iso.datetime(),
+            createdAt: z.iso.datetime().nullable(),
           }),
       )
       .nullable()
       .meta({
         description:
-          "Every version that the virus scan has released, the current one included, oldest first. null unless the account may edit and see the history in the place.",
+          "Every version that the virus scan has released, the current one included, oldest first. null unless the account may edit and see the history in the place. Who made a version and when is null for one from another place where the account may not see the history.",
       }),
   });
 

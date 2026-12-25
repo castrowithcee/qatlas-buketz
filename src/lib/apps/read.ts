@@ -92,7 +92,7 @@ const toApp = ({
 });
 
 /** What the actor may of the apps of the base; null when it does not see the base. */
-async function reachOf(
+export async function reachOf(
   client: PoolClient,
   baseId: string,
 ): Promise<"uses" | "manages" | null> {

@@ -19,7 +19,7 @@ export async function boardVersions(
   actor: Actor,
   boardId: string,
   after: number | null,
-): Promise<BoardVersionPart | null> {
+): Promise<(BoardVersionPart & { hidden: boolean }) | null> {
   const list = await listBoardVersions(actor, boardId, {
     descending: true,
     limit: VERSIONS_PER_PART,
@@ -29,6 +29,7 @@ export async function boardVersions(
     ? {
         items: list.items.map(versionItem),
         next: list.next === null ? null : String(list.next),
+        hidden: list.hidden,
       }
     : null;
 }

@@ -1,7 +1,14 @@
 import { createECDH, randomBytes, randomUUID } from "node:crypto";
 import type { BrowserContext, Page } from "@playwright/test";
 import { baseUrl, psqlSession } from "../integration/stack";
-import { expect, hydrated, openBeside, sql, test as base } from "./fixtures";
+import {
+  expect,
+  goTo,
+  hydrated,
+  openBeside,
+  sql,
+  test as base,
+} from "./fixtures";
 
 // The headless shell of Chromium knows no notifications, its full build does.
 const test = base.extend<object, { channel: string | undefined }>({
@@ -225,7 +232,7 @@ SELECT '${id}', '${member.userId}', 'assignment', '{assignment}', '${path.split(
     await allow(page);
 
     // Without signing out, as after cookies that are gone.
-    await page.goto("about:blank");
+    await goTo(page, "about:blank");
     await context.clearCookies();
     await colleague.signIn();
     await page.goto(SETTINGS);

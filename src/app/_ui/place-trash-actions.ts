@@ -12,7 +12,7 @@ import {
   workspaceProjectsPath,
   workspaceTeamspacesPath,
 } from "@/lib/auth/routes";
-import { getBase } from "@/lib/bases";
+import { getBase, type ShownOn } from "@/lib/bases";
 import type { TeamPlaceKind } from "@/lib/permissions";
 import {
   deletePlace,
@@ -82,6 +82,7 @@ export type DeletionRefusal = {
 export type DeletionPreview = {
   status: "ok";
   contents: PlaceContents;
+  shownOn: ShownOn | null;
   /** To its boards, which end for good. */
   guestLinks: number;
   /** Null: without an end. */
@@ -119,10 +120,11 @@ export async function previewPlaceDeletionAction(
     parsed.data.id,
   );
   if (result.status !== "ok") return refused(REFUSALS[result.status]);
-  const { status, restorableUntil, ...contents } = result;
+  const { status, restorableUntil, shownOn, ...contents } = result;
   return {
     status,
     contents,
+    shownOn,
     guestLinks: await countGuestLinks(actor, parsed.data.id),
     until: restorableUntil && entryTime(restorableUntil),
   };

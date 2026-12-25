@@ -57,6 +57,22 @@ export const baseRestorationSchema = z.strictObject({ version: versionField });
 const hiddenNumber = z.int().meta({
   description: "How many more there are that the account may not see.",
 });
+export const shownOnSchema = z.object({
+  pageCount: z.int().meta({
+    description:
+      "Pages that show it and no longer do, until it is restored. Those in personal areas are not counted anywhere here.",
+  }),
+  pages: z.array(z.object({ id: z.uuid(), title: z.string() })).meta({
+    description: "The first 10 that the account sees, by title.",
+  }),
+  hiddenPageCount: z.int().meta({
+    description: "How many of pageCount the account may not see.",
+  }),
+  publicCount: z.int().meta({
+    description:
+      "How often it is shown to everybody on a page with a public link. That ends for good and does not come back with a restoration.",
+  }),
+});
 const previewSchema = z.object({
   restorableUntil: restorableUntil.meta({
     description:
@@ -113,6 +129,9 @@ const previewSchema = z.object({
   ruleCount: z.int().meta({
     description:
       "Rules of the base that rest until the table is restored, or that need the field, itself or through a formula, and are halted without it. 0 for entries.",
+  }),
+  shownOn: shownOnSchema.nullable().meta({
+    description: "Of a table where pages show it, otherwise null.",
   }),
 });
 

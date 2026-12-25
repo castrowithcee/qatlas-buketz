@@ -31,7 +31,7 @@ agent already works with it.
 
 ## Documentation
 
-Guides live in [`docs/`](docs/).
+Guides live in [`docs/`](docs/). To run Buketz yourself, start with [self-hosting](docs/self-hosting.md).
 
 ## Status
 

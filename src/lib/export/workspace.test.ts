@@ -336,8 +336,14 @@ const boardText = JSON.stringify({
 vi.mock("@/lib/boards", () => ({
   listBoardsForExport: async () =>
     page(
-      { board: boardOf(45, { projectId: id(3) }), seesHistory: true },
-      { board: boardOf(46, { projectId: id(4) }), seesHistory: false },
+      {
+        board: { ...boardOf(45, { projectId: id(3) }), hiddenVersions: true },
+        seesHistory: true,
+      },
+      {
+        board: { ...boardOf(46, { projectId: id(4) }), hiddenVersions: null },
+        seesHistory: false,
+      },
     ),
   listBoardVersionsForExport: async (_actor: unknown, boardIds: string[]) => {
     expect(boardIds).toEqual([id(45)]);
@@ -645,8 +651,15 @@ describe("the export of a workspace", () => {
           { number: 1, content: null, contentUnreadable: true },
           { number: 2, content: { elements: [] }, contentUnreadable: false },
         ],
+        hiddenVersions: true,
       },
-      { id: id(46), content: null, contentUnreadable: true, versions: null },
+      {
+        id: id(46),
+        content: null,
+        contentUnreadable: true,
+        versions: null,
+        hiddenVersions: null,
+      },
     ]);
   });
 
