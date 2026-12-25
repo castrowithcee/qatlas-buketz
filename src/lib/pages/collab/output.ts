@@ -69,6 +69,8 @@ export interface RenderInput {
   scans?: FileState[];
   /** HTML for a page of the interface, with its headings. */
   embedded?: boolean;
+  /** Its blocks of bases name them, for a page that shows their entries. */
+  live?: boolean;
   /** For whoever sees the page through a share alone: the address of this instance, see `closePage`. */
   closedFor?: string;
   /** For everybody, without an account, see `publishPage`. */
@@ -113,6 +115,7 @@ export function renderPage({
   scans,
   previews,
   embedded,
+  live,
   closedFor,
   publishedFor,
 }: RenderInput): RenderResult {
@@ -159,6 +162,7 @@ export function renderPage({
         : undefined,
       pictures: (id: string) => find("board", id)?.picture,
       previews: (address: string) => cards.get(address),
+      live,
     };
     if (embedded) {
       const { html, headings } = pageToEmbeddedHtml(value, options);

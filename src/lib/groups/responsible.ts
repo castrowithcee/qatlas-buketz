@@ -33,8 +33,8 @@ export const isResponsibleSql = (place: string, group: string) =>
 // A role of the workspace $1 for its places.
 const PLACE_ROLE_SQL =
   "r.level = 'project' AND (r.workspace_id IS NULL OR r.workspace_id = $1)";
-// What whoever creates a place can give there, as its first manager.
-const WITHIN_MANAGER_SQL = `NOT EXISTS (
+/** SQL: whether whoever creates a place can give the role "r" there, as its first manager. */
+export const WITHIN_MANAGER_SQL = `NOT EXISTS (
   SELECT 1 FROM role_permission rp
    WHERE rp.role_id = r.id AND NOT app.role_has_permission(app.manager_role(), rp.permission))`;
 

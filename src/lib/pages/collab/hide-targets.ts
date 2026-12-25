@@ -44,8 +44,10 @@ export function hideIn(value: Page, visible: Target[]): void {
         attrs.file = shown("file", attrs.file);
       } else if (node.type === "base") {
         attrs.base = shown("base", attrs.base);
-        // There are no views of a base yet, so nobody sees one.
-        if (attrs.view !== undefined) attrs.view = HIDDEN_TARGET;
+        // To who sees the base the id of a view tells nothing, also of one that they do not see.
+        if (attrs.view !== undefined && attrs.base === HIDDEN_TARGET) {
+          attrs.view = HIDDEN_TARGET;
+        }
       } else if (node.type === "board") {
         attrs.board = shown("board", attrs.board);
       } else if (

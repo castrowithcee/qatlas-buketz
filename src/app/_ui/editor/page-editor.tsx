@@ -1,12 +1,20 @@
 "use client";
 
 import type { Editor } from "@tiptap/core";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { MAX_BLOCKS } from "@/lib/pages/format/limits";
 import type { UploadPlace } from "../uploads/uploads";
 import type { PageDisplay } from "../editable-page";
 import { OutlineButtonRoom } from "../page-outline-button";
 import { useSetLiveOutline } from "../page-outline-source";
+import { LiveBases } from "../bases/live-bases";
 import { createBoardAction } from "../board-actions";
 import { followChanges } from "../follow-changes";
 import { findTargetsAction } from "../link-actions";
@@ -15,6 +23,7 @@ import {
   loadFileStatesAction,
   loadSharedFileStatesAction,
 } from "./files/actions";
+import { LiveBlocks, type BaseSource } from "./bases/live";
 import type { BoardSource } from "./boards/sheet";
 import { ShownBoards } from "./boards/shown";
 import { FileStates } from "./files/states";
@@ -33,6 +42,8 @@ export type PageEditorProps = {
    * attached then, and neither people nor pages are offered to be named.
    */
   place: (UploadPlace & { maxFileBytes: number }) | null;
+  /** Whether the account may make a base for the page. */
+  canCreateBase?: boolean;
   onDisplay: (display: PageDisplay) => void;
 };
 
@@ -121,7 +132,7 @@ function useLiveOutline(onDisplay: PageEditorProps["onDisplay"]) {
 /** The page to write in. */
 export function PageEditor(props: PageEditorProps) {
   const outline = useLiveOutline(props.onDisplay);
-  const { accountId, workspaceId, place, pageId } = props;
+  const { accountId, workspaceId, place, pageId, canCreateBase } = props;
   const isShared = place === null;
   const [states] = useState(
     () =>
@@ -157,6 +168,22 @@ export function PageEditor(props: PageEditorProps) {
     });
     return following.stop;
   }, [workspaceId, shownBoards, isShared]);
+  const [bases] = useState<BaseSource>(() => ({
+    pageId,
+    blocks: new LiveBlocks(),
+    canCreate: canCreateBase === true,
+    find: (text) =>
+      findTargetsAction(
+        { kind: "page", id: pageId },
+        { text, kinds: ["base"], browse: true },
+      ),
+  }));
+  const { blocks } = bases;
+  const shownBases = useSyncExternalStore(
+    blocks.subscribe,
+    blocks.read,
+    blocks.read,
+  );
   const { kind, id, maxFileBytes } = place ?? {};
   const files = useMemo(
     () =>
@@ -170,7 +197,7 @@ export function PageEditor(props: PageEditorProps) {
         : undefined,
     [accountId, kind, id, pageId, maxFileBytes],
   );
-  return (
+  const editor = (
     <LiveEditor
       accountId={accountId}
       placeId={id ?? null}
@@ -194,11 +221,25 @@ export function PageEditor(props: PageEditorProps) {
         findTargets: findFrom("page", pageId),
         mentions: mentionsFrom("page", pageId),
         boards: boardsOf(pageId, place),
+        bases,
         dropsFrom: workspaceId,
       })}
       action={() => <OutlineButtonRoom />}
       onEdit={outline.read}
       onDisplay={outline.show}
     />
+  );
+  return (
+    <>
+      {editor}
+      {!isShared && (
+        <LiveBases
+          workspaceId={workspaceId}
+          pageId={pageId}
+          bases={shownBases}
+          onChange={() => blocks.changed()}
+        />
+      )}
+    </>
   );
 }

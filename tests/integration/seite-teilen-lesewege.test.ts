@@ -273,7 +273,9 @@ const PARAMETERS: Record<string, (path: string) => string[]> = {
     path.includes("/page-imports/") ? other.pageImport : other.taskImport,
   ],
   viewId: (path) => [
-    path.includes("/bases/") || path.includes("/projects/")
+    path.includes("/bases/") ||
+    path.includes("/base-views/") ||
+    path.includes("/projects/")
       ? other.view
       : path.includes("/project-views/")
         ? common.projectView
@@ -420,6 +422,8 @@ INSERT INTO app.base_entry_reference (entry_id, workspace_id, target_page_id) VA
 INSERT INTO app.base_comment (id, entry_id, body) VALUES ('${other.entryComment}', '${other.entry}', '${hidden.comment}');
 INSERT INTO app.base_view (id, workspace_id, base_id, table_id, created_by, name, presentation, options, position)
   VALUES ('${other.view}', '${ws.own}', '${T.base}', '${other.table}', '${ids.member}', '${hidden.view}', 'table', '{}', 1);
+INSERT INTO app.base_page_view (id, workspace_id, base_id, table_id, page_id, presentation, options)
+  VALUES ('${other.view}', '${ws.own}', '${T.base}', '${other.table}', '${page.shared}', 'table', '{}');
 INSERT INTO app.base_app (id, workspace_id, base_id, name, position) VALUES ('${other.app}', '${ws.own}', '${T.base}', '${hidden.app}', 1);
 INSERT INTO app.base_app_draft (id, workspace_id, base_id, document)
   SELECT id, workspace_id, base_id, '{"version": 1, "pages": []}' FROM app.base_app WHERE id = '${other.app}';

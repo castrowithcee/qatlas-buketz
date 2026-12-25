@@ -631,7 +631,7 @@ export function EntryLines({
       onKeyDown={onKeyDown}
       onFocusCapture={follow}
       onPointerDownCapture={onPointerDown}
-      className="focus-visible:-outline-offset-2 md:flex md:max-h-[var(--room,calc(100dvh-13rem))] md:flex-col"
+      className="focus-visible:-outline-offset-2 md:flex md:max-h-[var(--room,calc(100dvh-13rem))] md:min-h-0 md:flex-col"
     >
       <div
         ref={frame}
