@@ -28,15 +28,17 @@ import { mayManage, recordOrigins, whileExecuting } from "./structure";
 const FOLDERS = 50;
 const FILES = 25;
 
-/** Of the folders by their id in the source, those of an earlier import. */
+/** Of the folders by their id in the source, those of an earlier import, of all or of these. */
 async function selectKnownFolders(
   client: PoolClient,
   { baseId, source }: ImportBase,
+  ids?: readonly string[],
 ): Promise<Map<string, string>> {
   const { rows } = await client.query<{ originId: string; id: string }>(
     `SELECT origin_id AS "originId", folder_id AS id FROM base_import_origin
-      WHERE base_id = $1 AND source = $2 AND kind = 'folder'`,
-    [baseId, source],
+      WHERE base_id = $1 AND source = $2 AND kind = 'folder'
+        AND ($3::text[] IS NULL OR origin_id = ANY ($3::text[]))`,
+    [baseId, source, ids ?? null],
   );
   return new Map(rows.map(({ originId, id }) => [originId, id]));
 }
@@ -76,16 +78,23 @@ async function takeFolders(
   folders: readonly SourceFolder[],
 ): Promise<Map<string, string | null> | null> {
   if (folders.length === 0) return new Map();
-  const known = await whileExecuting(job, selectKnownFolders);
+  const known = await whileExecuting(job, (client, base) =>
+    selectKnownFolders(client, base),
+  );
   if (!known) return null;
   const places = new Map<string, string | null>(known);
   const open = outermostFirst(folders).filter(({ id }) => !known.has(id));
   for (let at = 0; at < open.length; at += FOLDERS) {
     const isCurrent = await whileExecuting(job, async (client, base) => {
       const made: Parameters<typeof recordOrigins>[2][number][] = [];
+      const part = open.slice(at, at + FOLDERS);
       // Another import from this source may have been faster.
-      const now = await selectKnownFolders(client, base);
-      for (const { id, name, parentId } of open.slice(at, at + FOLDERS)) {
+      const now = await selectKnownFolders(
+        client,
+        base,
+        part.map(({ id }) => id),
+      );
+      for (const { id, name, parentId } of part) {
         if (now.has(id)) {
           places.set(id, now.get(id)!);
           continue;
