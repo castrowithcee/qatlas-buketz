@@ -166,3 +166,21 @@ BEGIN
   RETURN app.keep_results_of_entries(t, revision, results);
 END;
 $$;
+
+-- A change through an app holds the membership and the access of the group before it takes the head of the changes. The
+-- end of a role takes that head, so whoever deletes a group waits for these two first.
+CREATE OR REPLACE FUNCTION app.end_group_roles() RETURNS trigger
+  LANGUAGE plpgsql SECURITY DEFINER
+  SET search_path = pg_catalog, pg_temp
+AS $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM app.workspace WHERE id = OLD.workspace_id) THEN
+    PERFORM app.lock_group(OLD.id);
+    PERFORM app.lock_behind_group(OLD.id, NULL);
+    PERFORM 1 FROM app.account_group_member m WHERE m.group_id = OLD.id ORDER BY m.user_id FOR UPDATE;
+    PERFORM 1 FROM app.base_app_access a WHERE a.group_id = OLD.id ORDER BY a.id FOR UPDATE;
+    DELETE FROM app.place_group WHERE group_id = OLD.id;
+  END IF;
+  RETURN OLD;
+END;
+$$;

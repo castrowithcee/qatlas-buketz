@@ -99,9 +99,9 @@ export async function appEntryChange(
   const stored = await runIdempotent(request, auth.actor, change, () =>
     charge(1),
   );
-  if (stored.status !== 204 && stored.status !== 409) return stored;
   const found = await getChangedAppEntry(auth.actor, place, entryId);
   if (found.status === "not_found") throw errors.notFound();
+  if (stored.status !== 204 && stored.status !== 409) return stored;
   const { entry } = found;
   if (stored.status === 204) return Response.json({ entry });
   throw entry ? errors.stateConflict(entry) : errors.notFound();

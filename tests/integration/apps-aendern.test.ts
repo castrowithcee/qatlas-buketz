@@ -138,7 +138,11 @@ function portal({
       },
       {
         ...{ id: page.hidden, name: "Verborgen", kind: "list" },
-        ...{ tableId: orders.id, visibleTo: [], blocks: details },
+        ...{
+          tableId: orders.id,
+          visibleTo: [],
+          blocks: details.map((it) => ({ ...it, id: createBlockId() })),
+        },
       },
       {
         ...{ id: page.views, name: "Ansichten", kind: "free" },
@@ -808,6 +812,69 @@ SELECT 'held ' || (app.hold_app_entry('${app}', '${page.orders}', NULL, '${order
       session.stdin!.end("ROLLBACK;\n");
     }
   });
+
+  it("neither blocks nor is blocked by a group that is deleted meanwhile", async () => {
+    const group = randomUUID();
+    const elsewhere = got(
+      await createBase(owner, ws.own, { name: "Einkauf" }),
+      "created",
+    ).base.id;
+    admin(`INSERT INTO app.account_group (id, workspace_id, name) VALUES ('${group}', '${ws.own}', 'Gruppe ${group}');
+INSERT INTO app.account_group_member (group_id, workspace_id, user_id) VALUES ('${group}', '${ws.own}', '${ids.guest}');
+INSERT INTO app.place_group (place_id, workspace_id, kind, group_id, role_id)
+  VALUES ('${elsewhere}', '${ws.own}', 'base', '${group}', ${role("project_viewer")});`);
+    got(
+      await giveAppAccess(owner, base, app, {
+        ...{ holder: { groupId: group }, level: "edit" },
+      }),
+      "granted",
+    );
+    const changing = psqlConnection("postgres");
+    const deleting = psqlConnection("postgres");
+    let said = "";
+    changing.stdout!.setEncoding("utf8");
+    changing.stdout!.on("data", (chunk: string) => (said += chunk));
+    const hears = (text: string) =>
+      waitFor(
+        async () => said,
+        (heard) => heard.includes(text) || heard.includes("ERROR"),
+        20_000,
+        100,
+      );
+    try {
+      changing.stdin!.write(`BEGIN;
+SELECT set_config('buketz.acting_account', '${ids.guest}', true);
+SELECT 'held ' || (app.hold_app_entry('${app}', '${page.orders}', NULL, '${order.o1}') ? 'fields');\n`);
+      expect(await hears("held true")).toContain("held true");
+      deleting.stdin!.end(
+        `DELETE FROM app.account_group WHERE id = '${group}';\n`,
+      );
+      await waitFor(
+        async () =>
+          sql(
+            `SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND query LIKE '%account_group WHERE id = ''${group}%'`,
+          ),
+        (count) => count === "1",
+        20_000,
+        100,
+      );
+      // Every change takes it at its end.
+      changing.stdin!.write(`SET LOCAL lock_timeout = '2s';
+SELECT 'head ' || count(*) FROM (SELECT 1 FROM app.change_head WHERE workspace_id = '${ws.own}' FOR UPDATE) h;\n`);
+      expect(await hears("head ")).toContain("head 1");
+    } finally {
+      changing.stdin!.end("ROLLBACK;\n");
+    }
+    expect(
+      await waitFor(
+        async () =>
+          sql(`SELECT count(*) FROM app.account_group WHERE id = '${group}'`),
+        (count) => count === "0",
+        20_000,
+        100,
+      ),
+    ).toBe("0");
+  });
 });
 
 describe("the open app", () => {
@@ -911,8 +978,11 @@ describe("over the API", () => {
     const body = {
       ...{ state: await state(order.o1), values: { [field.amount]: 42 } },
     };
+    const wrong = { "Idempotency-Key": randomUUID() };
+    const refused = { ...body, values: { [field.secret]: "x" } };
     await ok(call("guest", "PATCH", path, body, keys[0]));
     await ok(call("guest", "PATCH", path, body, keys[1]), 409);
+    await ok(call("guest", "PATCH", path, refused, wrong), 400);
     expect(
       sql(
         `SELECT string_agg(COALESCE(response_body, ''), '') FROM app.idempotency_key WHERE key IN ('${keys.map((it) => it["Idempotency-Key"]).join("','")}')`,
@@ -926,6 +996,8 @@ describe("over the API", () => {
           return JSON.stringify([response.status, await response.text()]);
         }),
       );
+      const again = await call("guest", "PATCH", path, refused, wrong);
+      answers.push(JSON.stringify([again.status, await again.text()]));
       expect(new Set(answers).size).toBe(1);
       expect(answers[0]).toContain("404");
     } finally {
