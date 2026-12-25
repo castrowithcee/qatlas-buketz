@@ -32,7 +32,8 @@ export async function GET(
 ): Promise<Response> {
   const actor = await getSessionActor(request.headers);
   if (!actor) return refused("unauthorized", 401);
-  const download = await getDownload(actor, (await params).fileId);
+  const { fileId } = await params;
+  const download = await getDownload(actor, fileId);
   if (download.status === "not_found") return refused("not_found", 404);
   if (download.status === "blocked") return refused("file_blocked", 403);
   const { file } = download;
@@ -42,6 +43,7 @@ export async function GET(
       isHtmlName(file) &&
       file.scanStatus !== "pending"
     ) {
+      // Not counted as opened: whoever shows the frame has read the source before.
       return new Response(
         NodeReadableStream.from(
           withoutConnections(await file.open()),
@@ -56,6 +58,7 @@ export async function GET(
       file,
       `"${file.version}"`,
       false,
+      fileId,
     );
     response.headers.set("Cache-Control", NO_STORE["Cache-Control"]);
     return response;

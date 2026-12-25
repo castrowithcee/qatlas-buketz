@@ -143,6 +143,10 @@ export const fileContentQuerySchema = z.strictObject({
     description:
       "inline asks for a preview in the browser. It is granted for PNG, JPEG, GIF and WebP and for MP4, WebM, Ogg, MP3 and WAV audio and video only, everything else stays an attachment. Default: attachment.",
   }),
+  purpose: z.enum(["open", "thumbnail"]).default("open").meta({
+    description:
+      "thumbnail for a small picture in a list, which does not count as opening the file. Default: open.",
+  }),
 });
 
 export const fileUsageSchema = z.object({

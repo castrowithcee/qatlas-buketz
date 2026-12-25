@@ -388,7 +388,9 @@ describe("a view", () => {
       [...container.querySelectorAll("img")].map((one) =>
         one.getAttribute("src"),
       ),
-    ).toEqual(["/datei/aaaaaaaaaaaa/wine-1/f1?disposition=inline#v12"]);
+    ).toEqual([
+      "/datei/aaaaaaaaaaaa/wine-1/f1?disposition=inline&purpose=thumbnail#v12",
+    ]);
   });
 
   it("is a board that loads each column by itself", async () => {
@@ -539,7 +541,7 @@ describe("a page of kind list", () => {
       screen
         .getByRole("img", { name: "Etikett: etikett.png" })
         .getAttribute("src"),
-    ).toBe("/datei/null/wine-1/f1?disposition=inline#v12");
+    ).toBe("/datei/null/wine-1/f1?disposition=inline&purpose=thumbnail#v12");
     expect(
       within(screen.getByRole("list", { name: "Bestellungen" }))
         .getAllByRole("listitem")

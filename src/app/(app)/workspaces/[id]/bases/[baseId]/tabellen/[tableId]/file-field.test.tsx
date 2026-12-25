@@ -93,7 +93,7 @@ it.each<[string, Partial<BaseEntryFile>, boolean]>([
     return;
   }
   expect(image!.getAttribute("src")).toBe(
-    "/api/v1/files/plan/content?disposition=inline#v1",
+    "/api/v1/files/plan/content?disposition=inline&purpose=thumbnail#v1",
   );
   expect(image!.getAttribute("loading")).toBe("lazy");
   expect(image!.alt).toBe("plan");
