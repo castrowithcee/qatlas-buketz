@@ -28,6 +28,8 @@ export type GuestLink = {
   board: { id: string; name: string };
   /** Otherwise a guest only looks at the board, as in an archived place. */
   canDraw: boolean;
+  /** Its guests have drawn as much as GUEST_LIMITS allows and only look from then on. Nothing takes that back. */
+  isUsedUp: boolean;
   /** ISO 8601 in UTC. */
   expiresAt: string;
   /** It lets nobody in any more, unless it is extended within the next days. */
@@ -37,7 +39,7 @@ export type GuestLink = {
 };
 
 const COLUMNS = `l.id, l.version, json_build_object('id', b.id, 'name', b.name) AS board,
-  l.may_draw AS "canDraw",
+  l.may_draw AS "canDraw", l.used_up AS "isUsedUp",
   to_char(l.expires_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "expiresAt",
   l.expires_at <= now() AS "isExpired",
   to_char(l.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS "createdOn"`;
