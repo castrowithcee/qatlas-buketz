@@ -37,6 +37,8 @@ const isPublicSearchable = vi.fn();
 vi.mock("@/lib/shares/public-access", () => ({ isPublicSearchable }));
 vi.stubEnv("PUBLIC_URL", "https://app.test");
 vi.stubEnv("BETTER_AUTH_SECRET", "x".repeat(32));
+// Set where these tests run beside a stack.
+vi.stubEnv("HTML_PREVIEW_URL", "");
 const { config, proxy } = await import("./proxy");
 const matches = (url: string) =>
   doesProxyMatch({ config, nextConfig: {}, url });

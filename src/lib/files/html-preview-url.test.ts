@@ -97,6 +97,7 @@ describe("a request through the second domain", () => {
   it("is known by its host, however that is written", () => {
     vi.stubEnv("PUBLIC_URL", "https://app.test");
     vi.stubEnv("BETTER_AUTH_SECRET", "x".repeat(32));
+    vi.stubEnv("HTML_PREVIEW_URL", "");
     expect(isHost({ host: "html.example" })).toBe(false);
     vi.stubEnv("HTML_PREVIEW_URL", "https://html.example:8443");
     for (const host of [
