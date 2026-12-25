@@ -69,6 +69,8 @@ const PARTS: Record<string, string> = {
   breite: "Spaltenbreiten der Tabelle",
   summen: "Teile der Zusammenfassung",
   bild: "das Bildfeld",
+  wert: "das Feld für den Wert des Diagramms",
+  "zweite-gruppe": "die zweite Gruppe des Diagramms",
 };
 
 /** Names what was left out, never by id: the thing may be gone or hidden from this account. */

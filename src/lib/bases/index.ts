@@ -70,14 +70,28 @@ export type {
   BaseEntryLookup,
   BaseEntryValues,
 } from "./entry";
+export { chartGroup } from "./entry-filter";
 export type {
   BaseCondition,
   BaseFilter,
   BaseFilterGroup,
   BaseGroupValue,
+  GroupedValue,
 } from "./entry-filter";
 export type { BaseEntryFormula } from "./formula-results";
-export * from "./entry-query";
+export * from "./entry-chart";
+export {
+  findBaseEntryOffset,
+  listBaseEntries,
+  readBaseEntries,
+  summarizeBaseEntries,
+  type BaseEntryCursor,
+  type BaseEntryGroup,
+  type BaseFieldSummary,
+  type BaseSort,
+  type ListBaseEntriesResult,
+  type SummarizeBaseEntriesResult,
+} from "./entry-query";
 export * from "./entry-trash";
 export {
   changeBaseField,

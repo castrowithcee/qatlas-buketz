@@ -170,6 +170,10 @@ INSERT INTO app.api_token (user_id, name, token_hash, prefix)
   VALUES ('${ids.reader}', 'lesen ${run}', '${token.hash}', '${token.displayPrefix}');`);
 
   place = await setup();
+  // The times below are told in UTC.
+  expect(
+    await changeBase(manager, place.base, { version: 1, timeZone: "UTC" }),
+  ).toMatchObject({ status: "changed" });
   elsewhere = await setup();
   await addEntries(elsewhere, [{ [elsewhere.name]: "anderswo" }]);
   field.name = place.name;

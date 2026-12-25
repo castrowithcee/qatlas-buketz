@@ -57,7 +57,7 @@ export const MAX_GROUPS = 500;
 /** How many entries readBaseEntries returns. */
 export const MAX_WINDOW_ENTRIES = 200;
 
-export const BASE_INTERVALS = ["day", "month", "year"] as const;
+export const BASE_INTERVALS = ["day", "week", "month", "year"] as const;
 export type BaseInterval = (typeof BASE_INTERVALS)[number];
 
 export const BASE_VIEW_PRESENTATIONS = [
@@ -65,8 +65,16 @@ export const BASE_VIEW_PRESENTATIONS = [
   "list",
   "gallery",
   "board",
+  "chart",
 ] as const;
 export type BaseViewPresentation = (typeof BASE_VIEW_PRESENTATIONS)[number];
+
+export const CHART_KINDS = ["column", "bar", "line", "ring", "number"] as const;
+export type ChartKind = (typeof CHART_KINDS)[number];
+/** How many groups of a chart stand on their own beside the empty one, the others form one rest. */
+export const MAX_CHART_GROUPS = MAX_CONDITION_VALUES;
+/** The same for groups that only their color tells apart: those of a ring and the second ones. */
+export const MAX_CHART_COLORS = 8;
 
 /** Ends of a link in the diagram of the relations that are not a table. */
 export const DIAGRAM_KINDS = ["task", "project", "page", "hidden"] as const;
