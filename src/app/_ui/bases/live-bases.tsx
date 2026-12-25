@@ -28,11 +28,14 @@ export function LiveBases({
   workspaceId,
   pageId,
   bases,
+  isPageLocked = false,
   onChange,
 }: {
   workspaceId: string;
   pageId: string;
   bases: readonly LiveBase[];
+  /** What is chosen in a base is not kept on the page then. */
+  isPageLocked?: boolean;
   /** One of them may have another name by now, be hidden or be there again. */
   onChange: () => void;
 }) {
@@ -83,6 +86,7 @@ export function LiveBases({
         workspaceId={workspaceId}
         pageId={pageId}
         base={base}
+        isPageLocked={isPageLocked}
         round={round}
       />,
       base.element,
@@ -129,11 +133,13 @@ function Block({
   workspaceId,
   pageId,
   base,
+  isPageLocked,
   round,
 }: {
   workspaceId: string;
   pageId: string;
   base: LiveBase;
+  isPageLocked: boolean;
   round: number;
 }) {
   const { element, baseId, viewId, name, setView } = base;
@@ -163,6 +169,7 @@ function Block({
           viewId={viewId}
           name={name}
           setView={setView}
+          isPageLocked={isPageLocked}
           round={round}
         />
       ) : (

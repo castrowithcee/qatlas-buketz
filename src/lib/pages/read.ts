@@ -8,6 +8,7 @@ import {
 import { pageSymbol, pageSymbolSql } from "@/lib/symbols/read";
 import type { PageSymbol } from "@/lib/symbols/rules";
 import type { Claim } from "@/lib/tasks";
+import type { PageProtection } from "./rules";
 
 /**
  * The pages of a place, a project, a teamspace or a personal area, as a tree. Reading needs
@@ -30,6 +31,8 @@ export type Page = {
   parentId: string | null;
   title: string;
   type: string;
+  /** Whether it can be changed, see protection.ts. */
+  protection: PageProtection;
   version: number;
   /** Of the content. It changes without a new version, and the other way round. */
   revision: number;
@@ -120,6 +123,7 @@ const FIELD_SQL: Record<PageField, string> = {
   parentId: "p.parent_id",
   title: "p.title",
   type: "p.type_id",
+  protection: "p.protection",
   version: "p.version",
   revision: "(SELECT h.revision FROM page_head h WHERE h.page_id = p.id)",
   hasChildren: "EXISTS (SELECT 1 FROM page c WHERE c.parent_id = p.id)",

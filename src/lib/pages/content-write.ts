@@ -44,6 +44,7 @@ export type ContentRefusal =
   | { status: "invalid"; field: string; message: string }
   | { status: "too_large" }
   | { status: "not_found" | "forbidden" }
+  | Locked
   /** The base is older than the day for which it is kept. */
   | { status: "revision_expired" }
   /** The page never had the base. */
@@ -107,6 +108,25 @@ export async function checkEditable(
     : { status: "forbidden" };
 }
 
+/** The page is protected against changes. Only who may edit it otherwise learns of it this way. */
+export type Locked = { status: "locked" };
+
+/** Like `check`, and whether the page can be changed now. */
+export async function checkWritable(
+  client: PoolClient,
+  pageId: string,
+  reach = IN_PLACE,
+): Promise<Access | Locked> {
+  const access = await reach.check(client, pageId);
+  if (access.status !== "ok") return access;
+  const { rows } = await client.query<{ isLocked: boolean }>(
+    `SELECT protection = 'locked' AS "isLocked" FROM page WHERE id = $1`,
+    [pageId],
+  );
+  if (!rows[0]) return { status: "not_found" };
+  return rows[0].isLocked ? { status: "locked" } : access;
+}
+
 /** How an actor reaches a page it writes: in its place, or through a share (src/lib/shares/editing.ts). */
 export type Reach = {
   /** Runs fn with what this way shows and lets change. */
@@ -153,7 +173,7 @@ export async function prepareContent(
   if (refusal) return refusal;
   if (!UUID.test(pageId)) return { status: "not_found" };
   const read = async (client: PoolClient) => {
-    const access = await reach.check(client, pageId);
+    const access = await checkWritable(client, pageId, reach);
     if (access.status !== "ok") return access;
     const stored = await selectRevision(client, pageId, revision);
     if (!stored) return { status: "not_found" as const };
@@ -226,6 +246,19 @@ export async function lockEditable(
   return reach.check(client, pageId);
 }
 
+/**
+ * The same before a change that a locked page refuses. Setting the protection waits for the change, or
+ * the change for that: a weaker lock on the row would let both pass.
+ */
+export async function lockWritable(
+  client: PoolClient,
+  pageId: string,
+  reach = IN_PLACE,
+): Promise<Access | Locked> {
+  await client.query("SELECT 1 FROM page WHERE id = $1 FOR SHARE", [pageId]);
+  return checkWritable(client, pageId, reach);
+}
+
 /** The second lock, only after the first one said that the actor may edit. */
 export async function lockHead(
   client: PoolClient,
@@ -270,7 +303,7 @@ export async function storePrepared(
   insert = insertWrite,
   reach = IN_PLACE,
 ): Promise<StoreContentResult> {
-  const access = await lockEditable(client, pageId, reach);
+  const access = await lockWritable(client, pageId, reach);
   if (access.status !== "ok") return access;
   const target = await reach.findHidden(client, access.placeId, newTargets);
   if (target) return { status: "unknown_target" as const, target };

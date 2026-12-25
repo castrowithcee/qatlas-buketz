@@ -3,7 +3,12 @@ import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount, withSharedTransaction } from "@/lib/db";
 import { WITHIN_MANAGER_SQL } from "@/lib/groups";
-import { checkEditable, type Access } from "@/lib/pages/content-write";
+import {
+  checkEditable,
+  checkWritable,
+  type Access,
+  type Locked,
+} from "@/lib/pages/content-write";
 import { clientHasWorkspacePermission } from "@/lib/permissions";
 import { ASSIGNABLE_SQL, EXTERNAL_SQL } from "@/lib/places";
 import { listPageShares } from "@/lib/shares/manage";
@@ -24,16 +29,21 @@ const FIRST_TABLE = "Tabelle 1";
 
 type Creatable =
   | (Extract<Access, { status: "ok" }> & { isPrivate: boolean })
-  | Exclude<Access, { status: "ok" }>;
+  | Exclude<Access, { status: "ok" }>
+  | Locked;
 
-/** Whether the actor may create a base for the page, and where that lies. */
+/**
+ * Whether the actor may create a base for the page, and where that lies. Not for a locked one: it could not
+ * show the base.
+ */
 async function checkPage(
   client: PoolClient,
   actor: Actor,
   pageId: string,
+  check: typeof checkWritable = checkWritable,
 ): Promise<Creatable> {
   if (actor.tokenId !== undefined) return { status: "forbidden" };
-  const page = await checkEditable(client, pageId);
+  const page = await check(client, pageId);
   if (page.status !== "ok") return page;
   const { rows } = await client.query<{ private: boolean }>(
     `SELECT kind = 'personal' OR area_id IS NOT NULL AS private FROM place WHERE id = $1`,
@@ -48,10 +58,14 @@ async function checkPage(
   return isAllowed ? { ...page, isPrivate } : { status: "forbidden" };
 }
 
+/** Also for a locked page, which can be unlocked while somebody has it open. */
 export const canCreatePageBase = async (actor: Actor, pageId: string) =>
   UUID.test(pageId) &&
-  (await withActingAccount(actor, (client) => checkPage(client, actor, pageId)))
-    .status === "ok";
+  (
+    await withActingAccount(actor, (client) =>
+      checkPage(client, actor, pageId, checkEditable),
+    )
+  ).status === "ok";
 
 export type PageBaseReader = {
   kind: "user" | "group";
@@ -194,7 +208,8 @@ function leftOutShares(
 }
 
 export type PreviewPageBaseResult =
-  ({ status: "ok" } & PageBaseReaders) | { status: "not_found" | "forbidden" };
+  | ({ status: "ok" } & PageBaseReaders)
+  | { status: "not_found" | "forbidden" | "locked" };
 
 /** Who would get access to a new base for the page, and who not although they see the page. */
 export async function previewPageBase(
@@ -267,7 +282,14 @@ export async function previewPageBase(
 export type CreatePageBaseResult =
   | { status: "created"; base: Base; tableId: string }
   /** readers_changed: somebody else would get access by now, or with other rights. Nothing was created. */
-  | { status: "not_found" | "forbidden" | "invalid_name" | "readers_changed" };
+  | {
+      status:
+        | "not_found"
+        | "forbidden"
+        | "locked"
+        | "invalid_name"
+        | "readers_changed";
+    };
 
 /**
  * Creates the base with a first table, all or nothing. `seen` is that of the preview, null gives

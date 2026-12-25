@@ -7,7 +7,7 @@ import { withActingAccount } from "@/lib/db";
 import { lockVersion, type VersionConflict } from "@/lib/db/version";
 import { detectContentType, SNIFFED_BYTES } from "@/lib/files/rules";
 import { enqueue } from "@/lib/jobs";
-import { lockEditable } from "@/lib/pages";
+import { lockWritable } from "@/lib/pages";
 import {
   clientHasPlacePermission,
   clientWorkspaceAdministrationDenied,
@@ -30,13 +30,16 @@ import { SYMBOL_SCAN_JOB, type SymbolScanJob } from "./scan";
 /** Choosing symbols. Whoever may rename the object may do it, and is refused for the same reasons. */
 
 export type SymbolRefusal =
-  /** totp_required: only for a workspace. archived: only for a board. */
-  | { status: "not_found" | "forbidden" | "totp_required" | "archived" }
+  /** totp_required: only for a workspace. archived: only for a board. locked: only for a page. */
+  | {
+      status:
+        "not_found" | "forbidden" | "totp_required" | "archived" | "locked";
+    }
   | VersionConflict;
 
 type Access =
   | { status: "ok"; workspaceId: string; placeId: string | null }
-  | { status: "not_found" | "forbidden" | "totp_required" | "archived" };
+  | Exclude<SymbolRefusal, VersionConflict>;
 
 async function checkAccess(
   client: PoolClient,
@@ -44,7 +47,7 @@ async function checkAccess(
   { kind, id }: SymbolTarget,
 ): Promise<Access> {
   if (!UUID.test(id)) return { status: "not_found" };
-  if (kind === "page") return lockEditable(client, id);
+  if (kind === "page") return lockWritable(client, id);
   if (kind === "board") return lockEditableBoard(client, id);
   if (kind === "workspace") {
     const denied = await clientWorkspaceAdministrationDenied(

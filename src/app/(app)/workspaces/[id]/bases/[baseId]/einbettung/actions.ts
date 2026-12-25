@@ -3,6 +3,7 @@
 import { refresh } from "next/cache";
 import { headers } from "next/headers";
 import { z } from "zod";
+import { PAGE_LOCKED } from "@/app/_ui/page-locked";
 import { getSessionActor } from "@/lib/auth/access";
 import {
   changeBasePageView,
@@ -50,6 +51,7 @@ export type PageViewAnswer =
 const REFUSALS = {
   not_found: "Diese Ansicht oder Seite gibt es nicht mehr.",
   forbidden: "Dafür fehlt dir das Recht, die Seite zu bearbeiten.",
+  locked: PAGE_LOCKED,
   unknown_table: "Diese Tabelle gibt es nicht mehr.",
   too_many: "Auf dieser Seite gibt es schon zu viele eigene Ansichten.",
   invalid_options:
@@ -121,6 +123,7 @@ const NEW_BASE_REFUSALS = {
   signed_out: "Du bist abgemeldet. Melde dich in einem neuen Tab wieder an.",
   not_found: "Diese Seite gibt es nicht mehr, oder du siehst sie nicht.",
   forbidden: "Dafür fehlt dir die Berechtigung.",
+  locked: PAGE_LOCKED,
   invalid_name: `Der Name ist leer oder länger als ${BASE_NAME_MAX_LENGTH} Zeichen.`,
 };
 const refusedBase = (status: keyof typeof NEW_BASE_REFUSALS) => ({

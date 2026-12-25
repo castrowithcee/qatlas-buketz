@@ -1,7 +1,15 @@
 import type { Browser, BrowserContextOptions, Page } from "@playwright/test";
 import { baseUrl } from "../integration/stack";
 import { addBoard, canvas, countOf, draw, elementsOf, replace } from "./board";
-import { expect, hydrated, reload, sql, test, type Member } from "./fixtures";
+import {
+  expect,
+  goTo,
+  hydrated,
+  reload,
+  sql,
+  test,
+  type Member,
+} from "./fixtures";
 
 const NAME = "Workshop";
 const ENDED = "Dieser Link öffnet kein Board";
@@ -189,7 +197,7 @@ UPDATE app.auth_user SET two_factor_enabled = true WHERE id = '${userId}';`);
     await join(theirs, address, "Nora");
     await expect(theirs.getByText("Nur ansehen")).toBeVisible();
 
-    await page.goto(`/workspaces/${workspace.id}/einstellungen/freigaben`);
+    await goTo(page, `/workspaces/${workspace.id}/einstellungen/freigaben`);
     const guests = page.getByRole("region", { name: "Boards mit Gästen" });
     await expect(guests.getByRole("listitem")).toContainText(
       `${NAME}Board in ${member.project.name}Ansehen bis`,

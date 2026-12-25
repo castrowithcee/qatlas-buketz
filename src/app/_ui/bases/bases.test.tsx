@@ -193,6 +193,19 @@ describe("a base in its block", () => {
     setView.mockReset();
   });
 
+  it("keeps nothing on the page while that is locked, and asks again after that", async () => {
+    const { rerender } = render(block({ isPageLocked: true }));
+    await sortByStock();
+    await screen.findByText(/Nur in deinem Fenster/);
+    expect(server.change).not.toHaveBeenCalled();
+    expect(
+      screen.queryByRole("menuitem", { name: "Andere Ansicht wählen" }),
+    ).toBeNull();
+    const count = asked.length;
+    rerender(block());
+    await waitFor(() => expect(asked.length).toBe(count + 1));
+  });
+
   it("keeps what is chosen as soon as it is there", async () => {
     server.change.mockResolvedValue({
       status: "done",

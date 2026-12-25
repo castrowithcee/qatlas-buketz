@@ -1,4 +1,5 @@
 import type { LastChange } from "@/lib/pages";
+import type { PageProtection } from "@/lib/pages/rules";
 import type { PageSymbol } from "@/lib/symbols/rules";
 
 /** A part of a level of the page tree, as the server and the API hand it over. */
@@ -11,6 +12,7 @@ export type TreePage = {
   title: string;
   version: number;
   hasChildren: boolean;
+  protection?: PageProtection;
   symbol?: PageSymbol | null;
   lastChange?: LastChange;
 };
@@ -19,6 +21,7 @@ export const TREE_FIELDS = [
   "title",
   "version",
   "hasChildren",
+  "protection",
   "symbol",
   "lastChange",
 ] as const;

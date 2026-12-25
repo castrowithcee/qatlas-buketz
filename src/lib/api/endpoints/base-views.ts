@@ -5,7 +5,7 @@ import { VIEW_NAME_MAX_LENGTH } from "@/lib/views/rules";
 import { versionField, type Endpoint } from "../contract";
 import { listQuery } from "../query";
 import { baseFieldTableParamsSchema } from "./base-fields";
-import { pageParamsSchema } from "./projektwissen";
+import { NOT_LOCKED, pageParamsSchema } from "./projektwissen";
 
 /** Saved views of the tables of a base, part of the area of the bases. */
 
@@ -148,8 +148,7 @@ const VIEWS = "/api/v1/bases/{baseId}/tables/{tableId}/views";
 const VIEW = `${VIEWS}/{viewId}`;
 const PAGE_VIEWS = "/api/v1/pages/{pageId}/base-views";
 const PAGE_VIEW = `${PAGE_VIEWS}/{viewId}`;
-const PAGE_VIEW_RIGHTS =
-  "Needs the permission to edit in the place of the page and to see the base.";
+const PAGE_VIEW_RIGHTS = `Needs the permission to edit in the place of the page and to see the base. ${NOT_LOCKED}`;
 const CHANGE_RIGHTS =
   "A personal view is only its author's, a shared one is changed by its author and by whoever may manage the base.";
 
