@@ -5,10 +5,12 @@ import { headers } from "next/headers";
 import { z } from "zod";
 import { entryTime } from "@/app/(app)/workspaces/[id]/projekte/[projectId]/aufgaben/detail/entry-time";
 import { getSessionActor } from "@/lib/auth/access";
+import type { Actor } from "@/lib/auth/actor";
 import {
   deleteBaseEntries,
   deleteBaseField,
   deleteBaseTable,
+  listBaseFields,
   MAX_WRITTEN_ENTRIES,
   previewBaseEntriesDeletion,
   previewBaseFieldDeletion,
@@ -99,10 +101,28 @@ async function begin(input: BaseTarget) {
   return { actor, target: target.data };
 }
 
-export async function previewBaseDeletionAction(
-  input: BaseTarget,
-): Promise<
-  | { status: "ok"; preview: BaseDeletionPreview; until: string | null }
+/**
+ * Whether a field of the table links into a base that the account does not see. However many links lead
+ * into one in a personal area, they count as one.
+ */
+async function linksToHidden(actor: Actor, baseId: string, tableId: string) {
+  const fields = await listBaseFields(actor, baseId, tableId, {
+    limit: 500,
+    after: null,
+  });
+  return !!fields?.items.some(
+    ({ link }) => link?.kind === "entry" && link.target === null,
+  );
+}
+
+export async function previewBaseDeletionAction(input: BaseTarget): Promise<
+  | {
+      status: "ok";
+      preview: BaseDeletionPreview;
+      until: string | null;
+      /** Its numbers of links, and of entries with one, may be higher in truth. */
+      isLeast: boolean;
+    }
   | BaseRefusal
 > {
   const { actor, target, refused } = await begin(input);
@@ -124,6 +144,8 @@ export async function previewBaseDeletionAction(
     status: "ok",
     preview: result,
     until: result.restorableUntil && entryTime(result.restorableUntil),
+    isLeast:
+      result.linkCount > 0 && (await linksToHidden(actor, baseId, tableId)),
   };
 }
 

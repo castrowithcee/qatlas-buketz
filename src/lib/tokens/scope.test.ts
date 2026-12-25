@@ -9,7 +9,7 @@ const options: ScopeOption[] = [
     name: "A",
     projects: [project("a1"), project("a2", true)],
     teamspaces: [place("t1")],
-    bases: [place("d1")],
+    bases: [project("d1")],
     personal: [{ id: "m1", name: "m1" }],
   },
   {

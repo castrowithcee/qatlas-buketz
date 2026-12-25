@@ -212,11 +212,16 @@ async function makePlan(client: PoolClient, field: Field, to: BaseFieldType) {
   );
   const fields = planned.map((row) => row.field);
   const formulas = retypeField(fields, field.id, { type: to, format });
+  // Neither the preview nor a refusal tells of those in personal areas that the actor does not see.
+  const concealed = new Set(
+    fields.filter((one) => one.concealed).map(({ id }) => id),
+  );
+  const unavailable = formulas.unavailable.filter((id) => !concealed.has(id));
   const state = JSON.stringify([
     to,
     field.version,
     options,
-    formulas.unavailable.sort(),
+    unavailable.sort(),
   ]);
   return {
     status: "ok" as const,
@@ -230,6 +235,7 @@ async function makePlan(client: PoolClient, field: Field, to: BaseFieldType) {
     preset,
     fields,
     formulas,
+    unavailable,
   };
 }
 
@@ -262,10 +268,7 @@ export function previewBaseConversion(
         [plan.losses.map(({ id }) => id)],
       );
       const nameOf = new Map(named.map(({ id, name }) => [id, name]));
-      const { fields, hidden } = await describeInUse(
-        client,
-        plan.formulas.unavailable,
-      );
+      const { fields, hidden } = await describeInUse(client, plan.unavailable);
       const listed = (options: { name: string }[]): BaseConversionOptions => ({
         total: options.length,
         names: options.slice(0, PREVIEW_OPTION_NAMES).map(({ name }) => name),

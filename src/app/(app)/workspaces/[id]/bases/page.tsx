@@ -11,9 +11,10 @@ import {
   newImportedBasePath,
   workspaceBasesPath,
 } from "@/lib/auth/routes";
-import { getWorkspaceBases } from "@/lib/bases";
+import { getWorkspaceBases, listOwnBases } from "@/lib/bases";
+import { personalOwner } from "@/app/_ui/personal-text";
 import { currentActor, ownWorkspaces } from "../../../own-workspaces";
-import { BaseList } from "./base-list";
+import { BaseList, type ListedBase } from "./base-list";
 import { LiveBases } from "./live-bases";
 
 export const metadata: Metadata = { title: "Bases – Buketz" };
@@ -37,22 +38,31 @@ export default async function BasesPage({
   const archived = ansicht === "archiv";
   const actor = await currentActor();
   // Without membership in the workspace the page does not exist for this account.
-  const [data, workspaces] = await Promise.all([
+  const [data, inAreas, workspaces] = await Promise.all([
     actor && getWorkspaceBases(actor, id, { archived, counts: true }),
+    actor && listOwnBases(actor, id, { counts: true }),
     ownWorkspaces(),
   ]);
   const workspace = workspaces.find((own) => own.id === id);
   if (!actor || !data || !workspace) notFound();
+  const bases: ListedBase[] = [
+    ...data.bases,
+    ...[...(inAreas?.own ?? []), ...(inAreas?.shared ?? [])]
+      .filter((base) => base.archived === archived)
+      .map((base) => ({
+        ...base,
+        groups: [],
+        personal: personalOwner(base, actor),
+      })),
+  ];
 
   const path = workspaceBasesPath(id);
   // Only the groups of what is listed, so an unknown one filters nothing.
   const groups = [
-    ...new Map(
-      data.bases.flatMap((base) => base.groups.map((g) => [g.id, g.name])),
-    ),
+    ...new Map(bases.flatMap((base) => base.groups.map((g) => [g.id, g.name]))),
   ].sort(([, a], [, b]) => a.localeCompare(b, "de"));
   const group = groups.find(([groupId]) => groupId === gruppe)?.[0];
-  const shown = data.bases.filter(
+  const shown = bases.filter(
     (base) => !group || base.groups.some((g) => g.id === group),
   );
   const filtered = (groupId?: string) => {

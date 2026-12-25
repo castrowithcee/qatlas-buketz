@@ -144,9 +144,12 @@ export function DeleteBaseSheet({
       <div aria-live="polite" className="flex flex-col gap-2 wrap-anywhere">
         {!preview && !error && <p>Wird geladen…</p>}
         {preview &&
-          deletionLines(preview.preview, target, preview.until).map((line) => (
-            <p key={line}>{line}</p>
-          ))}
+          deletionLines(
+            preview.preview,
+            target,
+            preview.until,
+            preview.isLeast,
+          ).map((line) => <p key={line}>{line}</p>)}
       </div>
     </FormSheet>
   );

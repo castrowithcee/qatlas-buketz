@@ -83,7 +83,7 @@ it("keeps the restrictions of a token after a refusal and names a wrong limit", 
   expect(input("spinbutton", /^Anfragen/).value).toBe("");
 });
 
-it("offers own projects apart from those of the team", () => {
+it("offers own projects and bases apart from those of the team", () => {
   const project = { archived: false, personal: false };
   render(
     <CreateTokenForm
@@ -96,7 +96,10 @@ it("offers own projects apart from those of the team", () => {
             { ...project, id: "t", name: "Zaun" },
           ],
           teamspaces: [],
-          bases: [],
+          bases: [
+            { ...project, id: "x", name: "Lesestoff", personal: true },
+            { ...project, id: "y", name: "Lager" },
+          ],
           personal: [],
         },
       ]}
@@ -108,4 +111,9 @@ it("offers own projects apart from those of the team", () => {
       .getAllByRole("checkbox", { name: /Projekt / })
       .map((box) => box.closest("label")!.textContent),
   ).toEqual(["Projekt Zaun", "Persönliches Projekt Garten"]);
+  expect(
+    screen
+      .getAllByRole("checkbox", { name: /Base / })
+      .map((box) => box.closest("label")!.textContent),
+  ).toEqual(["Base Lager", "Persönliche Base Lesestoff"]);
 });

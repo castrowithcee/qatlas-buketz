@@ -22,6 +22,10 @@ export function nameInArchive(fileName: string): string {
   return safeBaseName(base, "Datei") + extension;
 }
 
+/** Where an archive has the content of a file. */
+export const pathInArchive = (id: string, fileName: string) =>
+  `files/${id}/${nameInArchive(fileName)}`;
+
 type ArchiveInput = {
   actor: Actor;
   /** Complete once the document is written. */
@@ -86,7 +90,7 @@ export async function* archiveEntries(
     const content = closedWith(signal, found.content);
     let read = 0;
     yield {
-      name: `files/${id}/${nameInArchive(name)}`,
+      name: pathInArchive(id, name),
       size,
       stored: true,
       content: (async function* () {

@@ -1,7 +1,6 @@
 import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
-import { readHeldPermissions, type HeldPermissions } from "@/lib/permissions";
 import { inScopeSql } from "@/lib/places/private";
 
 /**
@@ -27,9 +26,9 @@ export async function clientMayExportArea(
   return rows.length === 1;
 }
 
-/** The area itself or a project in it. */
+/** The area itself, a project or a base in it. */
 export type OwnPlace = {
-  kind: "personal" | "project";
+  kind: "personal" | "project" | "base";
   id: string;
   name: string;
   hasPages: boolean;
@@ -42,8 +41,8 @@ export type OwnAreaHead = {
   exportedBy: { id: string; name: string };
 };
 
-const OWN_PLACES = `SELECT pl.kind, pl.id, pl.workspace_id, COALESCE(pr.name, app.personal_name(pl.id)) AS name
-   FROM place pl LEFT JOIN project pr ON pr.id = pl.id
+const OWN_PLACES = `SELECT pl.kind, pl.id, pl.workspace_id, COALESCE(pr.name, b.name, app.personal_name(pl.id)) AS name
+   FROM place pl LEFT JOIN project pr ON pr.id = pl.id LEFT JOIN base b ON b.id = pl.id
   WHERE ${inScopeSql("own", "pl.id")}`;
 
 /** The area first. Null when there is none that the actor may export. */
@@ -66,7 +65,7 @@ export function getOwnAreaForExport(
               EXISTS (SELECT 1 FROM page p WHERE p.place_id = o.id AND p.deleted_at IS NULL) AS "hasPages"
          FROM (${OWN_PLACES}) o
         WHERE o.workspace_id = $1
-        ORDER BY o.kind, lower(o.name), o.id`,
+        ORDER BY o.kind = 'personal' DESC, o.kind DESC, lower(o.name), o.id`,
       [workspaceId],
     );
     return { head: rows[0]!, places: places.rows };
@@ -89,28 +88,5 @@ export function locateOwnPlace(
       [placeId],
     );
     return rows[0] ?? null;
-  });
-}
-
-/**
- * What readHeldPermissions gives, and the same for the own area and its projects: a page there names
- * objects of the team as well.
- */
-export async function readHeldInOwnArea(
-  actor: Actor,
-  workspaceId: string,
-): Promise<HeldPermissions> {
-  const held = await readHeldPermissions(actor, workspaceId);
-  return withActingAccount(actor, async (client) => {
-    for (const permission of Object.keys(held) as (keyof HeldPermissions)[]) {
-      const { rows } = await client.query<{ id: string }>(
-        `SELECT pl.id FROM place pl
-          WHERE pl.workspace_id = $1 AND ${inScopeSql("own", "pl.id")}
-            AND pl.id IN (SELECT app.places_with_permission($2))`,
-        [workspaceId, permission],
-      );
-      held[permission]!.push(...rows.map(({ id }) => id));
-    }
-    return held;
   });
 }

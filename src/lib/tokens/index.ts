@@ -124,7 +124,7 @@ async function selectScopeOptions(
   const result = await client.query<ScopeOption>(
     `SELECT w.id, w.name, ${offeredPlaces("project", PERSONAL_MARK)} AS projects,
             ${offeredPlaces("teamspace")} AS teamspaces,
-            ${offeredPlaces("base")} AS bases,
+            ${offeredPlaces("base", PERSONAL_MARK)} AS bases,
             (SELECT coalesce(json_agg(json_build_object('id', p.id, 'name', app.personal_name(p.id))
                                       ORDER BY (p.owner_id = $1) IS TRUE DESC, lower(app.personal_name(p.id)), p.id), '[]')
                FROM personal p WHERE p.workspace_id = w.id) AS personal
@@ -163,8 +163,8 @@ export type CreateApiTokenInput = {
   /** Personal areas the account sees. */
   personalIds?: string[];
   /**
-   * Leaves out every personal area with its projects, the own one and those the account is invited
-   * to. Not together with personalIds or a project in one.
+   * Leaves out every personal area with its projects and bases, the own one and those the account is
+   * invited to. Not together with personalIds or a project or base in one.
    */
   excludesPersonal?: boolean;
   /** Tighter than those of the instance, which stay the upper bound. */
@@ -217,8 +217,10 @@ export async function createApiToken(
     const excludesPersonal = input.excludesPersonal ?? false;
     const choosesPersonal =
       !!input.personalIds?.length ||
-      options.some(({ projects }) =>
-        projects.some((p) => p.personal && input.projectIds.includes(p.id)),
+      options.some(
+        ({ projects, bases }) =>
+          projects.some((p) => p.personal && input.projectIds.includes(p.id)) ||
+          bases.some((b) => b.personal && input.baseIds.includes(b.id)),
       );
     if (!scope || (excludesPersonal && choosesPersonal)) {
       return { status: "invalid_scope" as const };

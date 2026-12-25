@@ -4,7 +4,7 @@ import { workspaceParamsSchema } from "@/lib/api/endpoints/zugriff";
 import { parseBody, parseInput } from "@/lib/api/input";
 import { apiRoute } from "@/lib/api/route";
 import { previewProjectHandover } from "@/lib/projects";
-import { throwHandoverRefusal } from "../refusal";
+import { throwHandoverRefusal } from "../../handover-refusal";
 
 export const dynamic = "force-dynamic";
 
@@ -27,7 +27,7 @@ export const POST = apiRoute(
       projects,
       choice,
     );
-    if (result.status !== "ok") return throwHandoverRefusal(result);
+    if (result.status !== "ok") return throwHandoverRefusal(result, "projects");
     const { tasks } = result;
     return Response.json({
       projects: result.projects,

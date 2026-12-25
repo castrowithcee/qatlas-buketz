@@ -278,7 +278,7 @@ const summary = z
       }),
       hidden: z.int().optional().meta({
         description:
-          "Of a link or a lookup: number of links of the entries to what the account may not see. The results lack what they lead to. Of a field of type file: number of its files that the account may not see. Of a formula that is not kept: number of entries whose result is not available to the account, which the results lack.",
+          "Of a link or a lookup: number of links of the entries to what the account may not see. 1 for any number of links into a base in a personal area. The results lack what they lead to. Of a field of type file: number of its files that the account may not see. Of a formula that is not kept: number of entries whose result is not available to the account, which the results lack.",
       }),
     }),
   )
@@ -319,7 +319,7 @@ const baseEntrySummarySchema = z.object({
   }),
   hidden: z.int().optional().meta({
     description:
-      "Only with groupBy of a link or a lookup: number of links of the entries to what the account may not see. The groups are formed as if there were none. With that of a formula that is not kept: number of entries whose result is not available to the account, which count as without a value.",
+      "Only with groupBy of a link or a lookup: number of links of the entries to what the account may not see, 1 for any number of links into a base in a personal area. The groups are formed as if there were none. With that of a formula that is not kept: number of entries whose result is not available to the account, which count as without a value.",
   }),
   pendingEntries,
 });

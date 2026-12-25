@@ -4,14 +4,28 @@ import Link from "next/link";
 import { useState } from "react";
 import { Button, buttonClass } from "@/app/_ui/button";
 import { FormSheet } from "@/app/_ui/form-sheet";
-import { PlacePicker } from "@/app/_ui/place-picker";
+import { PlacePicker, type PickedPlace } from "@/app/_ui/place-picker";
 import { Sheet } from "@/app/_ui/sheet";
 import { copyInspectedAction, type CopyAnswer, type CopyKind } from "./actions";
 import { useInspected } from "./guard";
 
 const TITLE = "Ins Team kopieren";
 
-/** Copies one object of the area into a project or teamspace that the account may edit. */
+const NO_PLACE: Partial<Record<CopyKind, string>> = {
+  task: "Es gibt kein Projekt, das du bearbeiten darfst.",
+  base_table: "Es gibt keine Base, die du verwaltest.",
+};
+const takes = (place: PickedPlace, kind: CopyKind) =>
+  place.kind === "base"
+    ? kind === "base_table"
+    : kind === "task"
+      ? place.kind === "project"
+      : kind !== "base_table";
+
+/**
+ * Copies one object of the area into a project or teamspace that the account may edit, a table into a
+ * base that it manages.
+ */
 export function CopyButton({
   object,
 }: {
@@ -19,10 +33,7 @@ export function CopyButton({
 }) {
   const { workspaceId, inspectionId, check, ...inspected } = useInspected();
   const { kind, id, name } = object;
-  // A task only lies in projects.
-  const places = inspected.places.filter(
-    (place) => kind !== "task" || place.kind === "project",
-  );
+  const places = inspected.places.filter((place) => takes(place, kind));
   const [isOpen, setOpen] = useState(false);
   const [error, setError] = useState<string>();
   const [copy, setCopy] = useState<
@@ -32,7 +43,7 @@ export function CopyButton({
   async function send(form: FormData) {
     const place = places.find((one) => one.id === form.get("placeId"));
     setError(undefined);
-    if (place?.kind !== "project" && place?.kind !== "teamspace")
+    if (!place || place.kind === "personal")
       return setError("Wähle einen Ort.");
     const answer = await copyInspectedAction(
       workspaceId,
@@ -85,9 +96,8 @@ export function CopyButton({
             />
           ) : (
             <p>
-              {kind === "task"
-                ? "Es gibt kein Projekt, das du bearbeiten darfst."
-                : "Es gibt kein Projekt und keinen Teamspace, den du bearbeiten darfst."}
+              {NO_PLACE[kind] ??
+                "Es gibt kein Projekt und keinen Teamspace, den du bearbeiten darfst."}
             </p>
           )}
           <p className="text-muted">

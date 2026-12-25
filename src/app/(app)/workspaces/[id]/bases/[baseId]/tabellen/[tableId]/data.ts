@@ -63,7 +63,7 @@ async function readAs(
 }
 
 /** The values of a formula read like those of a field with their type. Null when that is hidden. */
-function resultShownAs({ format, formula }: BaseField): ShownAs | null {
+export function resultShownAs({ format, formula }: BaseField): ShownAs | null {
   const result = withFormat(formula?.result ?? null, format);
   if (!result) return null;
   const item = result.kind === "list" ? result.of : result;

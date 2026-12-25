@@ -79,6 +79,41 @@ export function Section({
   );
 }
 
+/** What an object lies in, from the top down. */
+export function Above({
+  workspaceId,
+  inspectionId,
+  label,
+  objects,
+}: At & {
+  label: string;
+  objects: {
+    kind: "page" | "base" | "base_table";
+    id: string;
+    name: string;
+  }[];
+}) {
+  if (objects.length === 0) return null;
+  return (
+    <nav aria-label={label}>
+      <ol className="text-muted flex flex-wrap gap-x-1.5 text-sm">
+        {objects.map(({ kind, id, name }) => (
+          <li key={id} className="flex min-w-0 items-center gap-1.5">
+            <Link
+              href={inspectionPath(workspaceId, inspectionId, { kind, id })}
+              prefetch={false}
+              className="hover:text-fg min-h-target inline-flex items-center wrap-anywhere"
+            >
+              {name}
+            </Link>
+            <span aria-hidden="true">/</span>
+          </li>
+        ))}
+      </ol>
+    </nav>
+  );
+}
+
 /** Names with their values, without those that are empty. */
 export function Facts({ items }: { items: [string, ReactNode][] }) {
   const filled = items.filter(([, value]) => value);

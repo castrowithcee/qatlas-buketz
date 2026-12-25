@@ -36,7 +36,7 @@ export async function PlaceAccess({
   place: Place;
   version: number;
   responsible: { id: string; name: string } | null;
-  /** A project in a personal area: no groups, one role per person. */
+  /** A project or base in a personal area: no groups, one role per person. */
   peopleOnly?: boolean;
 }) {
   const access = await readAccess(actor, place);

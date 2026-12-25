@@ -4,6 +4,7 @@ import {
   BASE_NAME_MAX_LENGTH,
 } from "@/lib/bases/rules";
 import { versionField, type Endpoint } from "../contract";
+import { orNone } from "../params";
 import { listQuery } from "../query";
 import { appsEndpoints } from "./apps";
 import { baseAutomationEndpoints } from "./base-automations";
@@ -47,6 +48,10 @@ const entryCount = z.int().meta({ description: "Number of its entries." });
 export const baseSchema = z.object({
   id: z.uuid(),
   name: z.string(),
+  personalAreaId: z.uuid().nullable().meta({
+    description:
+      "The personal area the base lies in: only its owner and accounts invited into the base see it, no owner of the workspace. null for a base of the team.",
+  }),
   description,
   archived: z.boolean(),
   responsibleGroup: responsibleGroupSchema,
@@ -75,6 +80,10 @@ export const baseListQuerySchema = listQuery(
     description:
       "Only those where this group has a role. Among those the account sees, so a group that it does not see or that does not exist finds none.",
   }),
+  personalAreaId: orNone.optional().meta({
+    description:
+      "Only bases in this personal area, none for those of the team. Default all.",
+  }),
   archived: z
     .enum(["true", "false"])
     .transform((value) => value === "true")
@@ -85,24 +94,33 @@ export const baseListQuerySchema = listQuery(
     }),
 });
 
-export const baseCreationSchema = z.strictObject({
-  name: baseName,
-  description: baseDescription.default(""),
-  responsibleGroup: z
-    .strictObject({
-      id: z.uuid().meta({
-        description: "A group of the workspace that the account belongs to.",
-      }),
-      roleId: z.uuid().meta({
-        description: "The role all members of the group get in the base.",
-      }),
-    })
-    .optional()
-    .meta({
+export const baseCreationSchema = z
+  .strictObject({
+    name: baseName,
+    description: baseDescription.default(""),
+    personal: z.literal(true).optional().meta({
       description:
-        "The group responsible for the base, whose leads manage it. Needs a session, a token answers 403 token_not_allowed.",
+        "Creates it in the personal area of the calling account, without it for the team. Not together with responsibleGroup, groups have no role there.",
     }),
-});
+    responsibleGroup: z
+      .strictObject({
+        id: z.uuid().meta({
+          description: "A group of the workspace that the account belongs to.",
+        }),
+        roleId: z.uuid().meta({
+          description: "The role all members of the group get in the base.",
+        }),
+      })
+      .optional()
+      .meta({
+        description:
+          "The group responsible for the base, whose leads manage it. Needs a session, a token answers 403 token_not_allowed.",
+      }),
+  })
+  .refine(
+    ({ personal, responsibleGroup }) => !personal || !responsibleGroup,
+    "Send either 'personal' or 'responsibleGroup'.",
+  );
 export const baseChangeSchema = z
   .strictObject({
     version: versionField,
@@ -222,7 +240,7 @@ export const basesEndpoints: Endpoint[] = [
     path: BASES,
     summary: "The bases in a workspace",
     description:
-      "Bases are places for structured data in tables. Only those the account may see, sorted by name, paged with limit and cursor. Without fields only id and name are returned.",
+      "Bases are places for structured data in tables. Only those the account may see, sorted by name, paged with limit and cursor. The bases in the personal area of the account and those it is invited to are among them, personalAreaId tells them apart. Without fields only id and name are returned.",
     params: workspaceParamsSchema,
     query: baseListQuerySchema,
     responses: {
@@ -234,7 +252,7 @@ export const basesEndpoints: Endpoint[] = [
     path: BASES,
     summary: "Create a base",
     description:
-      "Needs the permission to create bases in the workspace. The account becomes its manager, and with responsibleGroup that group gets its role. It starts without tables.",
+      "Needs the permission to create bases in the workspace. The account becomes its manager, and with responsibleGroup that group gets its role. With personal it needs the permission to have a personal area instead, which arises with the first base; 403 also for a token that leaves personal areas out. It starts without tables.",
     params: workspaceParamsSchema,
     body: baseCreationSchema,
     responses: { 201: baseSchema },
