@@ -292,6 +292,8 @@ export type ListedPublicShare = PublicShare & {
   place: { kind: "project" | "teamspace"; id: string; name: string };
   /** Calendar date in UTC. */
   createdOn: string;
+  /** How many bases it shows, each once. */
+  bases: number;
 };
 export type PublicSettings = {
   /** Whether the workspace allows public shares. While it does not, all of them rest. */
@@ -321,7 +323,8 @@ export function getPublicSettings(
     >(
       `SELECT ${COLUMNS},
               json_build_object('kind', pl.kind, 'id', pl.id, 'name', COALESCE(pr.name, ts.name)) AS place,
-              to_char(s.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS "createdOn"
+              to_char(s.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS "createdOn",
+              (SELECT count(DISTINCT b.base_id)::integer FROM public_base b WHERE b.share_id = s.id) AS bases
          FROM ${TABLES}
          JOIN place pl ON pl.id = s.place_id
          LEFT JOIN project pr ON pr.id = s.place_id

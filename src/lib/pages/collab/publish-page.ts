@@ -1,10 +1,17 @@
 /** A page for everybody on the internet, and nothing of what is not public with it. */
 
-import { WITHHELD } from "../format/html";
+import type { PublicBaseContent } from "@/lib/bases/public-format";
+import { publicBudget } from "@/lib/bases/public-budget";
+import { WITHHELD, type PublicBase } from "../format/html";
 import { childPlace, isObject, NODES } from "../format/schema";
 import type { Page } from "../format/types";
-import { closePage } from "./close-page";
-import type { Target } from "./targets";
+import { closePage, leadsInside } from "./close-page";
+import {
+  baseBlockKey,
+  baseBlockOf,
+  type BaseBlock,
+  type Target,
+} from "./targets";
 
 /** In the place of everything that is not public, whatever it is. */
 export const NOT_PUBLIC = "Nicht öffentlich";
@@ -16,6 +23,12 @@ export interface Publication {
   instance: string;
   /** Files of the page that are public as soon as the virus scan releases them. */
   notReleased: string[];
+  /** What blocks with exactly this base and view show. Every other base is hidden. */
+  bases?: (BaseBlock & {
+    name: string;
+    table: string;
+    content: PublicBaseContent;
+  })[];
 }
 
 type Node = Record<string, unknown>;
@@ -57,16 +70,19 @@ const OWN = new Set([
 ]);
 
 /** The kind and ID of what a node stands for, null for one that holds content of its own. */
-function targetOf({ type, attrs }: Node): string | null {
-  const { account, file, base, kind, target } = isObject(attrs) ? attrs : {};
+function targetOf(node: Node): string | null {
+  const { type, attrs } = node;
+  const { account, file, kind, target } = isObject(attrs) ? attrs : {};
   switch (type) {
     case "mention":
       return `account ${account}`;
     case "image":
     case "file":
       return `file ${file}`;
-    case "base":
-      return `base ${base}`;
+    case "base": {
+      const block = baseBlockOf(node);
+      return `shown base ${block && baseBlockKey(block)}`;
+    }
     case "reference":
       return `${kind} ${target}`;
     case "bookmark":
@@ -85,10 +101,15 @@ function targetOf({ type, attrs }: Node): string | null {
 export function publishPage(
   page: Page,
   visible: Target[],
-  { instance, notReleased }: Publication,
+  { instance, notReleased, bases = [] }: Publication,
 ): Page {
-  const shown = new Set(visible.map(({ kind, id }) => `${kind} ${id}`));
+  const shown = new Set([
+    ...visible.map(({ kind, id }) => `${kind} ${id}`),
+    ...bases.map((base) => `shown base ${baseBlockKey(base)}`),
+  ]);
   const waiting = new Set(notReleased.map((id) => `file ${id}`));
+  /** As the blocks that stay name them. */
+  const shownBases: Target[] = [];
 
   function noteOf(node: Node): string | null {
     if (node.type === "text") return null;
@@ -117,6 +138,10 @@ export function publishPage(
         const text = marked(note);
         return isInline ? text : { type: "paragraph", content: [text] };
       }
+      if (node.type === "base") {
+        const { base } = node.attrs as { base: string };
+        shownBases.push({ kind: "base", id: base });
+      }
       return Array.isArray(node.content)
         ? {
             ...node,
@@ -132,5 +157,47 @@ export function publishPage(
     ...page,
     content: publish(page.content ?? [], false),
   } as unknown as Page;
-  return closePage(published, visible, instance, marked(NOT_PUBLIC));
+  return closePage(
+    published,
+    [...visible, ...shownBases],
+    instance,
+    marked(NOT_PUBLIC),
+  );
+}
+
+/**
+ * What a block shows of its base, without the addresses that lead into this instance. To be asked for each block
+ * of the page in its order, because all of them share what a page may show.
+ */
+export function publicBaseIn({
+  instance,
+  bases = [],
+}: Publication): (block: Node) => PublicBase | undefined {
+  const known = new Map(bases.map((base) => [baseBlockKey(base), base]));
+  const fitting = publicBudget();
+  const isInside = (one: object | null) =>
+    one !== null &&
+    "href" in one &&
+    typeof one.href === "string" &&
+    leadsInside(one.href, instance);
+  const hidden = { withheld: NOT_PUBLIC };
+  return (node) => {
+    const block = baseBlockOf(node);
+    const base = block && known.get(baseBlockKey(block));
+    if (!base) return undefined;
+    const content = fitting(base.content);
+    return {
+      name: base.name,
+      table: base.table,
+      content: {
+        ...content,
+        groups: content.groups.map((group) => ({
+          name: isInside(group) ? hidden : group.name,
+          rows: group.rows.map((row) =>
+            row.map((cell) => (isInside(cell) ? hidden : cell)),
+          ),
+        })),
+      },
+    };
+  };
 }

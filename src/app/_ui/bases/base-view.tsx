@@ -25,6 +25,7 @@ import { EmptyState } from "../empty-state";
 import { Notice } from "../form";
 import { rememberOpened } from "../history/history-link";
 import { Menu, type MenuItem } from "../menu";
+import { PublicBases, STAND_LABELS } from "../public-bases";
 import { Sheet } from "../sheet";
 import { FilterChips, ViewMenus } from "../view-menus";
 import { BaseFrame, BaseName } from "./base-frame";
@@ -69,6 +70,7 @@ export function BaseView({
   const [isBusy, setBusy] = useState(false);
   const [isChoosing, setChoosing] = useState(false);
   const [isNesting, setNesting] = useState(false);
+  const [isPublishing, setPublishing] = useState(false);
 
   /** The query of what is shown in place of the view, null for the view. */
   const query = useRef<string | null>(null);
@@ -266,6 +268,23 @@ export function BaseView({
               ]),
         ]
       : []),
+    ...(answer.publicStand
+      ? [
+          {
+            id: "public",
+            icon: "globe" as const,
+            text: "Auf der öffentlichen Seite",
+            label: (
+              <>
+                Auf der öffentlichen Seite
+                <span className="text-muted block text-[0.8125rem]">
+                  {STAND_LABELS[answer.publicStand]}
+                </span>
+              </>
+            ),
+          },
+        ]
+      : []),
   ];
   const lacksLanes =
     display?.presentation === "board" && choices?.lanes.length === 0;
@@ -289,7 +308,14 @@ export function BaseView({
               symbol={base.symbol}
             />
             <span className="text-muted min-w-0 text-[0.8125rem] wrap-anywhere">
-              {[table?.name, table && viewName, base.archived && "archiviert"]
+              {[
+                table?.name,
+                table && viewName,
+                base.archived && "archiviert",
+                answer.publicStand &&
+                  answer.publicStand !== "private" &&
+                  "öffentlich",
+              ]
                 .filter(Boolean)
                 .join(" · ")}
             </span>
@@ -309,6 +335,7 @@ export function BaseView({
                 onSelect={(id) => {
                   if (id === "choose") setChoosing(true);
                   else if (id === "keep") void keep();
+                  else if (id === "public") setPublishing(true);
                   else {
                     go(
                       addressOf({
@@ -395,6 +422,18 @@ export function BaseView({
             onFilter={(conditions) => change({ ...display, conditions })}
             onClose={() => setNesting(false)}
           />
+        )}
+        {isPublishing && (
+          <Sheet
+            title={`„${base.name}“ auf der öffentlichen Seite`}
+            onClose={() => setPublishing(false)}
+          >
+            <PublicBases
+              pageId={pageId}
+              block={{ baseId, viewId }}
+              onChange={() => void load()}
+            />
+          </Sheet>
         )}
         {isChoosing && (
           <Sheet

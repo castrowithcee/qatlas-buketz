@@ -21,7 +21,8 @@ import { loadAppSource } from "./source";
 
 /**
  * Apps over the tables of a base. Whoever sees the base uses those that are published, and learns of nothing else.
- * Building, publishing and everything about a draft or a version needs project.manage in the base.
+ * Building, publishing and everything about a draft or a version needs project.manage in the base. Those who have
+ * access to the app itself get it from use.ts.
  */
 
 export type BaseApp = {
@@ -192,7 +193,8 @@ export function storedApp(document: unknown): AppDocument {
 }
 
 /**
- * The published app as whoever uses it gets it, null when there is none for the actor. Everybody gets it without
+ * The published app as whoever sees its base gets it, null when there is none for the actor. A grant of the app counts
+ * for nothing here, only in openApp. Everybody gets it without
  * fixed values and conditions, which only the server applies, and without what leads nowhere. Who manages the base
  * also gets what is held back from others. The views are only for how it looks: without their conditions nobody may
  * read entries by them.
@@ -220,7 +222,7 @@ export function openBaseApp(
       views: appViewsSchema.parse(rows[0].views),
     };
     const shown = reach === "manages" ? showApp(all, () => true) : all;
-    const source = await loadAppSource(client, baseId, [shown.app], {
+    const source = await loadAppSource(client, baseId, appId, [shown.app], {
       copies: shown.views,
     });
     const { app, views } = withoutGaps(shown, findGaps(shown.app, source));
@@ -283,12 +285,13 @@ export async function selectDraft(
 export const withGaps = async (
   client: PoolClient,
   baseId: string,
+  appId: string,
   draft: Omit<BaseAppDraft, "gaps">,
 ): Promise<BaseAppDraft> => ({
   ...draft,
   gaps: findGaps(
     draft.document,
-    await loadAppSource(client, baseId, [draft.document]),
+    await loadAppSource(client, baseId, appId, [draft.document]),
   ),
 });
 
@@ -304,7 +307,7 @@ export const getBaseAppDraft = (
     return (
       draft && {
         status: "ok" as const,
-        draft: await withGaps(client, baseId, draft),
+        draft: await withGaps(client, baseId, appId, draft),
       }
     );
   });
@@ -386,7 +389,9 @@ export const getBaseAppVersion = (
     const version = await selectAppVersion(client, baseId, appId, number);
     if (!version) return null;
     const { document, views: copies } = version;
-    const source = await loadAppSource(client, baseId, [document], { copies });
+    const source = await loadAppSource(client, baseId, appId, [document], {
+      copies,
+    });
     return {
       status: "ok" as const,
       version: { ...version, gaps: findGaps(document, source) },

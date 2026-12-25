@@ -3,6 +3,10 @@ import { carryOutNextRun, raiseDueAutomations } from "@/lib/automations";
 import { BASE_CONVERSION_JOB } from "@/lib/bases/conversion-job";
 import { FORMULA_JOB } from "@/lib/bases/formula-results";
 import { BASE_UNDO_JOB } from "@/lib/bases/history-undo-job";
+import {
+  endInvalidPublicBases,
+  makeNextPublicBase,
+} from "@/lib/bases/public-job";
 import { BASE_PURGE_JOB } from "@/lib/bases/purge";
 import { closePool } from "@/lib/db";
 import { queueUnreadFiles, READ_JOB, runScanRound } from "@/lib/files";
@@ -294,6 +298,8 @@ async function main(): Promise<void> {
     watchDates("deadline reminders", tellDeadlines),
     watchDates("dates of rules", raiseDueAutomations),
     carryOut("carrying out rules", carryOutNextRun),
+    carryOut("bases on public pages", makeNextPublicBase),
+    watchDates("end of bases on public pages", endInvalidPublicBases),
     watchDates("care for inspections", tendInspections),
     watchDates("notices of areas to be deleted", tendDepartures),
     carryOut("log of inspections", logInspectionEvents),

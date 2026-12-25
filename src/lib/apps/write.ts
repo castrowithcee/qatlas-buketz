@@ -218,7 +218,7 @@ export async function createBaseApp(
     const { document: sent = EMPTY_APP } = input;
     const document = checkDocument(sent, EMPTY_APP);
     if (document.status !== "ok") return document;
-    const source = await loadAppSource(client, baseId, [document.app], {
+    const source = await loadAppSource(client, baseId, null, [document.app], {
       holds: true,
     });
     const gaps = refusedGaps(document.app, EMPTY_APP, source);
@@ -382,6 +382,7 @@ async function writeDraft(
   const draft = await withGaps(
     client,
     baseId,
+    appId,
     (await selectDraft(client, baseId, appId))!,
   );
   if (draft.version !== version) {
@@ -410,6 +411,7 @@ export function saveBaseAppDraft(
       const source = await loadAppSource(
         client,
         baseId,
+        id,
         [stored, checked.app],
         { holds: true },
       );
@@ -443,7 +445,7 @@ export type PublishBaseAppResult =
   | {
       status: "published";
       app: BaseApp;
-      /** False when the draft and its views are as they were published last. */
+      /** False when the draft, its views and the fields that name its entries are as they were published last. */
       isNew: boolean;
       /** What in it leads nowhere, which nobody else gets to see. */
       gaps: AppGap[];
@@ -453,7 +455,10 @@ export type PublishBaseAppResult =
   | Refused
   | VersionConflict;
 
-/** Shows the draft to everybody who may use the app, with a copy of the views it names. */
+/**
+ * Shows the draft to everybody who may use the app, with a copy of the views it names and with the fields whose
+ * values are the names of its entries from then on.
+ */
 export function publishBaseApp(
   actor: Actor,
   baseId: string,
@@ -464,7 +469,7 @@ export function publishBaseApp(
     const locked = await lockDraft(client, baseId, appId, input.version);
     if (locked.status !== "ok") return locked;
     const { base, id, document } = locked;
-    const source = await loadAppSource(client, baseId, [document], {
+    const source = await loadAppSource(client, baseId, id, [document], {
       holds: true,
     });
     const gaps = findGaps(document, source);
@@ -473,17 +478,19 @@ export function publishBaseApp(
 
     const [app, copies] = [document, views].map((it) => JSON.stringify(it));
     const { rows } = await client.query<{ number: number; same: boolean }>(
-      `SELECT v.number, v.document = $2::jsonb AND v.views = $3::jsonb AS same
+      `SELECT v.number, v.document = $2::jsonb AND v.views = $3::jsonb
+                AND v.names = app.app_entry_names($4, $2::jsonb, $3::jsonb) AS same
          FROM base_app_version v WHERE v.app_id = $1 ORDER BY v.number DESC LIMIT 1`,
-      [id, app, copies],
+      [id, app, copies, baseId],
     );
     const last = rows[0];
     if (!last?.same) {
       const before = await selectShown(client, baseId, id);
       await client.query(
         `INSERT INTO base_app_version
-           (app_id, workspace_id, base_id, number, document, views, shown, shown_since)
-         VALUES ($1::uuid, $2::uuid, $3::uuid, $4::integer, $5::jsonb, $6::jsonb, $7::jsonb,
+           (app_id, workspace_id, base_id, number, document, views, names, shown, shown_since)
+         VALUES ($1::uuid, $2::uuid, $3::uuid, $4::integer, $5::jsonb, $6::jsonb,
+                 app.app_entry_names($3::uuid, $5::jsonb, $6::jsonb), $7::jsonb,
                  COALESCE((SELECT v.shown_since FROM base_app_version v
                             WHERE v.app_id = $1::uuid AND v.number = $4::integer - 1 AND v.shown = $7::jsonb), now()))`,
         [

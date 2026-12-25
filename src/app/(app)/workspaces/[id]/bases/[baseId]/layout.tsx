@@ -11,6 +11,7 @@ import {
 import { hasPlacePermission } from "@/lib/permissions";
 import { ownBases } from "../../../../own-workspaces";
 import { getPagesShowingBase } from "@/lib/links";
+import { listPublicBaseUses } from "@/lib/shares/public-bases";
 import { requireBase } from "./base";
 import { BaseHeader } from "./base-header";
 import { LiveBase } from "./live-base";
@@ -33,6 +34,7 @@ export default async function BaseLayout({
   );
   const areaId = base.personalAreaId;
   const usage = await getPagesShowingBase(actor, baseId);
+  const isPublic = (await listPublicBaseUses(actor, baseId)).length > 0;
 
   return (
     <LiveBase
@@ -80,7 +82,13 @@ export default async function BaseLayout({
                 href: filesPath(id, { kind: "base", id: baseId }),
               },
               ...(usage && usage.entries.length + usage.hidden > 0
-                ? [{ title: "Verwendet in", href: baseUsagePath(id, baseId) }]
+                ? [
+                    {
+                      title: "Verwendet in",
+                      href: baseUsagePath(id, baseId),
+                      isPublic,
+                    },
+                  ]
                 : []),
             ]}
           />
