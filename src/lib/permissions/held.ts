@@ -17,16 +17,28 @@ export type HeldPermissions = Partial<
 >;
 
 /** What the actor may read in the projects and teamspaces of a workspace, without those in personal areas. */
-export function readHeldPermissions(
+export const readHeldPermissions = (actor: Actor, workspaceId: string) =>
+  readHeld(
+    actor,
+    workspaceId,
+    "kind IN ('project', 'teamspace') AND area_id IS NULL",
+  );
+
+/** The same in all of its places, whatever they are: an entry of a base names what lies in any of them. */
+export const readHeldEverywhere = (actor: Actor, workspaceId: string) =>
+  readHeld(actor, workspaceId, "true");
+
+function readHeld(
   actor: Actor,
   workspaceId: string,
+  places: string,
 ): Promise<HeldPermissions> {
   return withActingAccount(actor, async (client) => {
     const held: HeldPermissions = {};
     for (const permission of READING) {
       const { rows } = await client.query<{ id: string }>(
         `SELECT id FROM place
-          WHERE workspace_id = $1 AND kind IN ('project', 'teamspace') AND area_id IS NULL
+          WHERE workspace_id = $1 AND ${places}
             AND id IN (SELECT app.places_with_permission($2))`,
         [workspaceId, permission],
       );

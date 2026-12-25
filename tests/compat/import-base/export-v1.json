@@ -1,0 +1,894 @@
+{
+  "format": "buketz-base",
+  "formatVersion": 1,
+  "exportedAt": "2026-12-25T01:37:05.690Z",
+  "exportedBy": {
+    "id": "00000001-0000-4000-8000-000000000000",
+    "name": "Erika Beispiel"
+  },
+  "source": "buketz:00000002-0000-4000-8000-000000000000",
+  "base": {
+    "id": "00000002-0000-4000-8000-000000000000",
+    "name": "Geräte/Halle 1",
+    "description": "Alles, was zu prüfen ist",
+    "archived": false,
+    "timeZone": "Europe/Berlin",
+    "symbol": {
+      "icon": "warehouse",
+      "color": "teal",
+      "showsImage": false,
+      "image": null
+    }
+  },
+  "notIncluded": {
+    "parts": [
+      "trash",
+      "history",
+      "earlier_file_versions",
+      "automation_runs",
+      "webhook_deliveries"
+    ],
+    "trash": {
+      "tables": 1,
+      "fields": 1,
+      "entries": 1,
+      "apps": 1
+    }
+  },
+  "tables": [
+    {
+      "id": "00000003-0000-4000-8000-000000000000",
+      "name": "Räume",
+      "description": "",
+      "fields": [
+        {
+          "id": "00000004-0000-4000-8000-000000000000",
+          "name": "Name",
+          "description": "",
+          "type": "text",
+          "format": null,
+          "required": false,
+          "defaultValue": null
+        },
+        {
+          "id": "00000005-0000-4000-8000-000000000000",
+          "name": "Fläche",
+          "description": "",
+          "type": "number",
+          "format": {
+            "kind": "percent"
+          },
+          "required": false,
+          "defaultValue": null
+        }
+      ],
+      "entries": [
+        {
+          "id": "00000006-0000-4000-8000-000000000000",
+          "description": "",
+          "values": {
+            "00000004-0000-4000-8000-000000000000": "Keller",
+            "00000005-0000-4000-8000-000000000000": 12.5
+          },
+          "createdAt": "2026-12-25T01:37:05.690Z",
+          "createdBy": "00000001-0000-4000-8000-000000000000",
+          "updatedAt": "2026-12-25T01:37:05.690Z",
+          "updatedBy": "00000001-0000-4000-8000-000000000000"
+        }
+      ],
+      "comments": [],
+      "views": []
+    },
+    {
+      "id": "00000007-0000-4000-8000-000000000000",
+      "name": "Geräte: alle",
+      "description": "",
+      "fields": [
+        {
+          "id": "00000008-0000-4000-8000-000000000000",
+          "name": "Name",
+          "description": "",
+          "type": "text",
+          "format": null,
+          "required": false,
+          "defaultValue": null
+        },
+        {
+          "id": "00000009-0000-4000-8000-000000000000",
+          "name": "Raum",
+          "description": "",
+          "type": "link",
+          "format": null,
+          "required": false,
+          "defaultValue": null,
+          "link": {
+            "kind": "entry",
+            "multiple": false,
+            "table": "00000003-0000-4000-8000-000000000000",
+            "otherSide": null
+          }
+        },
+        {
+          "id": "0000000a-0000-4000-8000-000000000000",
+          "name": "Fläche des Raums",
+          "description": "",
+          "type": "lookup",
+          "format": null,
+          "required": false,
+          "defaultValue": null,
+          "lookup": {
+            "link": "00000009-0000-4000-8000-000000000000",
+            "aggregation": "sum",
+            "field": "00000005-0000-4000-8000-000000000000"
+          }
+        },
+        {
+          "id": "0000000b-0000-4000-8000-000000000000",
+          "name": "Regal",
+          "description": "",
+          "type": "link",
+          "format": null,
+          "required": false,
+          "defaultValue": null,
+          "link": {
+            "kind": "entry",
+            "multiple": true,
+            "table": null,
+            "otherSide": null,
+            "outside": {
+              "base": {
+                "id": "0000000c-0000-4000-8000-000000000000",
+                "name": "Lager"
+              },
+              "table": {
+                "id": "0000000d-0000-4000-8000-000000000000",
+                "name": "Regale"
+              }
+            }
+          }
+        },
+        {
+          "id": "0000000e-0000-4000-8000-000000000000",
+          "name": "Art des Regals",
+          "description": "",
+          "type": "lookup",
+          "format": null,
+          "required": false,
+          "defaultValue": null,
+          "lookup": {
+            "link": "0000000b-0000-4000-8000-000000000000",
+            "aggregation": "list",
+            "field": null,
+            "outside": {
+              "base": {
+                "id": "0000000c-0000-4000-8000-000000000000",
+                "name": "Lager"
+              },
+              "table": {
+                "id": "0000000d-0000-4000-8000-000000000000",
+                "name": "Regale"
+              },
+              "field": {
+                "id": "0000000f-0000-4000-8000-000000000000",
+                "name": "Art"
+              }
+            },
+            "type": "text"
+          }
+        },
+        {
+          "id": "00000010-0000-4000-8000-000000000000",
+          "name": "Aufgaben",
+          "description": "",
+          "type": "link",
+          "format": null,
+          "required": false,
+          "defaultValue": null,
+          "link": {
+            "kind": "task",
+            "multiple": true,
+            "table": null,
+            "otherSide": null
+          }
+        },
+        {
+          "id": "00000011-0000-4000-8000-000000000000",
+          "name": "Preis",
+          "description": "",
+          "type": "number",
+          "format": {
+            "kind": "currency",
+            "currency": "EUR"
+          },
+          "required": false,
+          "defaultValue": null
+        },
+        {
+          "id": "00000012-0000-4000-8000-000000000000",
+          "name": "Menge",
+          "description": "",
+          "type": "number",
+          "format": {
+            "kind": "plain"
+          },
+          "required": false,
+          "defaultValue": 1
+        },
+        {
+          "id": "00000013-0000-4000-8000-000000000000",
+          "name": "Gesamt",
+          "description": "",
+          "type": "number",
+          "sourceType": "formula",
+          "formula": "{#00000011-0000-4000-8000-000000000000} * {#00000012-0000-4000-8000-000000000000}",
+          "format": {
+            "kind": "currency",
+            "currency": "EUR"
+          },
+          "required": false,
+          "defaultValue": null
+        },
+        {
+          "id": "00000014-0000-4000-8000-000000000000",
+          "name": "Hinweis",
+          "description": "",
+          "type": "text",
+          "sourceType": "formula",
+          "formula": "{#00000008-0000-4000-8000-000000000000} & \" mit \" & {#00000010-0000-4000-8000-000000000000}",
+          "format": null,
+          "required": false,
+          "defaultValue": null
+        },
+        {
+          "id": "00000015-0000-4000-8000-000000000000",
+          "name": "Fällig heute",
+          "description": "",
+          "type": "date",
+          "sourceType": "formula",
+          "formula": "TODAY()",
+          "format": null,
+          "required": false,
+          "defaultValue": null
+        },
+        {
+          "id": "00000016-0000-4000-8000-000000000000",
+          "name": "Fällig",
+          "description": "",
+          "type": "date",
+          "format": null,
+          "required": false,
+          "defaultValue": null
+        },
+        {
+          "id": "00000017-0000-4000-8000-000000000000",
+          "name": "Geprüft",
+          "description": "",
+          "type": "checkbox",
+          "format": null,
+          "required": false,
+          "defaultValue": null
+        },
+        {
+          "id": "00000018-0000-4000-8000-000000000000",
+          "name": "Zustand",
+          "description": "",
+          "type": "single_select",
+          "format": null,
+          "required": false,
+          "defaultValue": null,
+          "options": [
+            {
+              "id": "00000019-0000-4000-8000-000000000000",
+              "name": "Neu",
+              "color": "blue",
+              "active": true
+            },
+            {
+              "id": "0000001a-0000-4000-8000-000000000000",
+              "name": "Alt|Gebraucht",
+              "color": "blue",
+              "active": true
+            }
+          ]
+        },
+        {
+          "id": "0000001b-0000-4000-8000-000000000000",
+          "name": "Farben",
+          "description": "",
+          "type": "multi_select",
+          "format": null,
+          "required": false,
+          "defaultValue": null,
+          "options": [
+            {
+              "id": "0000001c-0000-4000-8000-000000000000",
+              "name": "Rot",
+              "color": "blue",
+              "active": true
+            },
+            {
+              "id": "0000001d-0000-4000-8000-000000000000",
+              "name": "Blau",
+              "color": "blue",
+              "active": true
+            }
+          ]
+        },
+        {
+          "id": "0000001e-0000-4000-8000-000000000000",
+          "name": "Zuständig",
+          "description": "",
+          "type": "person",
+          "format": null,
+          "required": false,
+          "defaultValue": null
+        },
+        {
+          "id": "0000001f-0000-4000-8000-000000000000",
+          "name": "Notiz",
+          "description": "",
+          "type": "long_text",
+          "format": null,
+          "required": false,
+          "defaultValue": null
+        },
+        {
+          "id": "00000020-0000-4000-8000-000000000000",
+          "name": "Bilder",
+          "description": "",
+          "type": "file",
+          "format": null,
+          "required": false,
+          "defaultValue": null
+        },
+        {
+          "id": "00000021-0000-4000-8000-000000000000",
+          "name": "Angelegt von",
+          "description": "",
+          "type": "created_by",
+          "format": null,
+          "required": false,
+          "defaultValue": null
+        },
+        {
+          "id": "00000022-0000-4000-8000-000000000000",
+          "name": "Prüfen",
+          "description": "",
+          "type": "button",
+          "format": null,
+          "required": false,
+          "defaultValue": null,
+          "label": "Los"
+        }
+      ],
+      "entries": [
+        {
+          "id": "00000023-0000-4000-8000-000000000000",
+          "description": "# Bohrer\n\n:ref[Prüfen]{task=\"00000024-0000-4000-8000-000000000000\"} und :ref[Abholen]{task=\"00000025-0000-4000-8000-000000000000\"}\n\nBleibt: https://example.test/a",
+          "values": {
+            "00000008-0000-4000-8000-000000000000": "=HYPERLINK(1)",
+            "00000009-0000-4000-8000-000000000000": [
+              "00000006-0000-4000-8000-000000000000"
+            ],
+            "0000000a-0000-4000-8000-000000000000": 12.5,
+            "0000000b-0000-4000-8000-000000000000": [
+              {
+                "id": "00000026-0000-4000-8000-000000000000",
+                "name": "Regal 1"
+              }
+            ],
+            "0000000e-0000-4000-8000-000000000000": ["Holz"],
+            "00000010-0000-4000-8000-000000000000": [
+              {
+                "id": "00000024-0000-4000-8000-000000000000",
+                "name": "Prüfen"
+              },
+              {
+                "id": "00000025-0000-4000-8000-000000000000",
+                "name": "Abholen"
+              }
+            ],
+            "00000011-0000-4000-8000-000000000000": -1234.5,
+            "00000012-0000-4000-8000-000000000000": 2,
+            "00000013-0000-4000-8000-000000000000": -2469,
+            "00000014-0000-4000-8000-000000000000": "=HYPERLINK(1) mit Prüfen, Abholen",
+            "00000015-0000-4000-8000-000000000000": "2026-12-25",
+            "00000016-0000-4000-8000-000000000000": "2026-03-04",
+            "00000017-0000-4000-8000-000000000000": true,
+            "00000018-0000-4000-8000-000000000000": "0000001a-0000-4000-8000-000000000000",
+            "0000001b-0000-4000-8000-000000000000": [
+              "0000001c-0000-4000-8000-000000000000",
+              "0000001d-0000-4000-8000-000000000000"
+            ],
+            "0000001e-0000-4000-8000-000000000000": "00000027-0000-4000-8000-000000000000",
+            "0000001f-0000-4000-8000-000000000000": "Zeile 1\n\"Zeile 2\"; 3",
+            "00000020-0000-4000-8000-000000000000": [
+              "00000028-0000-4000-8000-000000000000",
+              "00000029-0000-4000-8000-000000000000"
+            ],
+            "00000021-0000-4000-8000-000000000000": "00000001-0000-4000-8000-000000000000"
+          },
+          "attachments": {
+            "files": [
+              "0000002a-0000-4000-8000-000000000000",
+              "00000029-0000-4000-8000-000000000000",
+              "0000002b-0000-4000-8000-000000000000"
+            ],
+            "hidden": 0,
+            "unavailable": 0
+          },
+          "createdAt": "2026-12-25T01:37:05.690Z",
+          "createdBy": "00000001-0000-4000-8000-000000000000",
+          "updatedAt": "2026-12-25T01:37:05.690Z",
+          "updatedBy": "00000001-0000-4000-8000-000000000000"
+        },
+        {
+          "id": "0000002c-0000-4000-8000-000000000000",
+          "description": ":ref[hidden]{task=\"hidden\"}",
+          "values": {
+            "00000008-0000-4000-8000-000000000000": "Säge",
+            "00000009-0000-4000-8000-000000000000": [],
+            "0000000a-0000-4000-8000-000000000000": null,
+            "0000000b-0000-4000-8000-000000000000": [],
+            "00000010-0000-4000-8000-000000000000": [],
+            "00000011-0000-4000-8000-000000000000": null,
+            "00000012-0000-4000-8000-000000000000": 1,
+            "00000015-0000-4000-8000-000000000000": "2026-12-25",
+            "00000016-0000-4000-8000-000000000000": null,
+            "00000017-0000-4000-8000-000000000000": null,
+            "00000018-0000-4000-8000-000000000000": null,
+            "0000001b-0000-4000-8000-000000000000": null,
+            "0000001e-0000-4000-8000-000000000000": null,
+            "0000001f-0000-4000-8000-000000000000": null,
+            "00000020-0000-4000-8000-000000000000": [],
+            "00000021-0000-4000-8000-000000000000": "00000001-0000-4000-8000-000000000000"
+          },
+          "createdAt": "2026-12-25T01:37:05.690Z",
+          "createdBy": "00000001-0000-4000-8000-000000000000",
+          "updatedAt": "2026-12-25T01:37:05.690Z",
+          "updatedBy": "00000001-0000-4000-8000-000000000000",
+          "hidden": {
+            "0000000b-0000-4000-8000-000000000000": 1,
+            "0000000e-0000-4000-8000-000000000000": 1,
+            "00000010-0000-4000-8000-000000000000": 1,
+            "00000020-0000-4000-8000-000000000000": 1
+          },
+          "formulas": {
+            "00000014-0000-4000-8000-000000000000": {
+              "status": "unavailable"
+            },
+            "00000013-0000-4000-8000-000000000000": {
+              "status": "error",
+              "code": "divided_by_zero",
+              "message": "Durch null geteilt"
+            }
+          },
+          "more": {
+            "0000000a-0000-4000-8000-000000000000": 2
+          },
+          "unavailable": {
+            "00000020-0000-4000-8000-000000000000": 1
+          }
+        }
+      ],
+      "comments": [
+        {
+          "id": "0000002d-0000-4000-8000-000000000000",
+          "entry": "00000023-0000-4000-8000-000000000000",
+          "author": {
+            "type": "agent",
+            "tokenName": "Agent",
+            "account": {
+              "id": "00000001-0000-4000-8000-000000000000",
+              "name": "Erika Beispiel"
+            }
+          },
+          "body": "Siehe :ref[Abholen]{task=\"00000025-0000-4000-8000-000000000000\"}, +1",
+          "createdAt": "2026-12-25T01:37:05.690Z",
+          "editedAt": null,
+          "deletedAt": null
+        },
+        {
+          "id": "0000002e-0000-4000-8000-000000000000",
+          "entry": "00000023-0000-4000-8000-000000000000",
+          "author": {
+            "type": "account",
+            "tokenName": null,
+            "account": {
+              "id": "00000001-0000-4000-8000-000000000000",
+              "name": "Erika Beispiel"
+            }
+          },
+          "body": null,
+          "createdAt": "2026-12-25T01:37:05.690Z",
+          "editedAt": null,
+          "deletedAt": "2026-12-25T01:37:05.690Z"
+        }
+      ],
+      "views": [
+        {
+          "id": "0000002f-0000-4000-8000-000000000000",
+          "name": "Mit Regal",
+          "shared": true,
+          "own": true,
+          "presentation": "gallery",
+          "options": {
+            "sort": [],
+            "group": null,
+            "fields": null,
+            "filter": {
+              "match": "any",
+              "conditions": [
+                {
+                  "values": ["00000025-0000-4000-8000-000000000000"],
+                  "fieldId": "00000010-0000-4000-8000-000000000000",
+                  "comparison": "eq"
+                },
+                {
+                  "values": ["00000024-0000-4000-8000-000000000000"],
+                  "fieldId": "00000010-0000-4000-8000-000000000000",
+                  "comparison": "eq"
+                },
+                {
+                  "values": ["00000027-0000-4000-8000-000000000000"],
+                  "fieldId": "0000001e-0000-4000-8000-000000000000",
+                  "comparison": "eq"
+                }
+              ]
+            },
+            "widths": {},
+            "summaries": {}
+          }
+        },
+        {
+          "id": "00000030-0000-4000-8000-000000000000",
+          "name": "Eigene des Managers",
+          "shared": false,
+          "own": true,
+          "presentation": "table",
+          "options": {
+            "sort": [],
+            "group": null,
+            "fields": null,
+            "filter": {
+              "match": "all",
+              "conditions": []
+            },
+            "widths": {},
+            "summaries": {}
+          }
+        }
+      ]
+    }
+  ],
+  "automations": [
+    {
+      "id": "00000031-0000-4000-8000-000000000000",
+      "active": true,
+      "pauseReason": null,
+      "account": {
+        "id": "00000001-0000-4000-8000-000000000000",
+        "name": "Erika Beispiel"
+      },
+      "createdAt": "2026-12-25T01:37:05.690Z",
+      "trigger": {
+        "type": "entry.created",
+        "tableId": "00000007-0000-4000-8000-000000000000"
+      },
+      "action": {
+        "type": "notify",
+        "accountId": "00000027-0000-4000-8000-000000000000"
+      }
+    },
+    {
+      "id": "00000032-0000-4000-8000-000000000000",
+      "active": true,
+      "pauseReason": null,
+      "account": {
+        "id": "00000001-0000-4000-8000-000000000000",
+        "name": "Erika Beispiel"
+      },
+      "createdAt": "2026-12-25T01:37:05.690Z",
+      "trigger": {
+        "type": "entry.created",
+        "tableId": "00000007-0000-4000-8000-000000000000"
+      },
+      "action": {
+        "type": "create_task",
+        "title": "{Name} prüfen",
+        "projectId": "00000033-0000-4000-8000-000000000000"
+      }
+    }
+  ],
+  "webhooks": [
+    {
+      "id": "00000034-0000-4000-8000-000000000000",
+      "origin": "https://hooks.example.test",
+      "events": ["entry.created"],
+      "tableIds": null,
+      "active": true,
+      "pauseReason": null,
+      "account": {
+        "id": "00000001-0000-4000-8000-000000000000",
+        "name": "Erika Beispiel"
+      },
+      "createdAt": "2026-12-25T01:37:05.690Z"
+    }
+  ],
+  "apps": [
+    {
+      "id": "00000035-0000-4000-8000-000000000000",
+      "name": "Ausgabe",
+      "description": "",
+      "icon": "rocket",
+      "color": "blue",
+      "publishedAt": "2026-12-25T01:37:05.690Z",
+      "published": {
+        "document": {
+          "version": 1,
+          "pages": [
+            {
+              "id": "shgmvnm84a8m",
+              "name": "Start",
+              "blocks": [
+                {
+                  "id": "xvfbrq8agnc2",
+                  "x": 0,
+                  "y": 0,
+                  "w": 6,
+                  "h": 6,
+                  "type": "view",
+                  "viewId": "0000002f-0000-4000-8000-000000000000"
+                },
+                {
+                  "id": "xk559vdaedq1",
+                  "x": 6,
+                  "y": 0,
+                  "w": 6,
+                  "h": 2,
+                  "type": "text",
+                  "text": "Fassung 1"
+                }
+              ],
+              "kind": "free"
+            }
+          ]
+        },
+        "views": {
+          "0000002f-0000-4000-8000-000000000000": {
+            "tableId": "00000007-0000-4000-8000-000000000000",
+            "name": "Mit Regal",
+            "presentation": "gallery",
+            "options": {
+              "filter": {
+                "match": "all",
+                "conditions": []
+              },
+              "sort": [],
+              "group": null,
+              "fields": [
+                "00000009-0000-4000-8000-000000000000",
+                "0000000a-0000-4000-8000-000000000000"
+              ],
+              "widths": {},
+              "summaries": {},
+              "imageField": "00000020-0000-4000-8000-000000000000"
+            }
+          }
+        }
+      },
+      "draft": {
+        "document": {
+          "version": 1,
+          "pages": [
+            {
+              "id": "hesjiinnquhg",
+              "name": "Start",
+              "blocks": [
+                {
+                  "id": "jnyr8fm5ynyh",
+                  "x": 0,
+                  "y": 0,
+                  "w": 6,
+                  "h": 6,
+                  "type": "view",
+                  "viewId": "0000002f-0000-4000-8000-000000000000"
+                },
+                {
+                  "id": "mdjgf5yyzsco",
+                  "x": 6,
+                  "y": 0,
+                  "w": 6,
+                  "h": 2,
+                  "type": "text",
+                  "text": "Nur ein Entwurf"
+                }
+              ],
+              "kind": "free"
+            }
+          ]
+        },
+        "updatedAt": "2026-12-25T01:37:05.690Z"
+      },
+      "versions": [
+        {
+          "number": 1,
+          "publishedAt": "2026-12-25T01:37:05.690Z",
+          "publishedBy": {
+            "type": "account",
+            "tokenName": null,
+            "account": {
+              "id": "00000001-0000-4000-8000-000000000000",
+              "name": "Erika Beispiel"
+            }
+          },
+          "document": {
+            "version": 1,
+            "pages": [
+              {
+                "id": "shgmvnm84a8m",
+                "name": "Start",
+                "blocks": [
+                  {
+                    "id": "xvfbrq8agnc2",
+                    "x": 0,
+                    "y": 0,
+                    "w": 6,
+                    "h": 6,
+                    "type": "view",
+                    "viewId": "0000002f-0000-4000-8000-000000000000"
+                  },
+                  {
+                    "id": "xk559vdaedq1",
+                    "x": 6,
+                    "y": 0,
+                    "w": 6,
+                    "h": 2,
+                    "type": "text",
+                    "text": "Fassung 1"
+                  }
+                ],
+                "kind": "free"
+              }
+            ]
+          },
+          "views": {
+            "0000002f-0000-4000-8000-000000000000": {
+              "tableId": "00000007-0000-4000-8000-000000000000",
+              "name": "Mit Regal",
+              "presentation": "gallery",
+              "options": {
+                "filter": {
+                  "match": "any",
+                  "conditions": [
+                    {
+                      "fieldId": "00000010-0000-4000-8000-000000000000",
+                      "comparison": "eq",
+                      "values": ["00000025-0000-4000-8000-000000000000"]
+                    },
+                    {
+                      "fieldId": "00000010-0000-4000-8000-000000000000",
+                      "comparison": "eq",
+                      "values": ["00000024-0000-4000-8000-000000000000"]
+                    },
+                    {
+                      "fieldId": "0000001e-0000-4000-8000-000000000000",
+                      "comparison": "eq",
+                      "values": ["00000027-0000-4000-8000-000000000000"]
+                    }
+                  ]
+                },
+                "sort": [],
+                "group": null,
+                "fields": [
+                  "00000008-0000-4000-8000-000000000000",
+                  "00000009-0000-4000-8000-000000000000",
+                  "0000000a-0000-4000-8000-000000000000"
+                ],
+                "widths": {},
+                "summaries": {},
+                "imageField": "00000020-0000-4000-8000-000000000000"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "00000036-0000-4000-8000-000000000000",
+      "name": "Unveröffentlicht",
+      "description": "",
+      "icon": null,
+      "color": null,
+      "publishedAt": null,
+      "published": null,
+      "draft": {
+        "document": {
+          "version": 1,
+          "pages": [
+            {
+              "id": "a1bgsqyzwlxl",
+              "name": "Start",
+              "blocks": [
+                {
+                  "id": "guvoiimgxsvb",
+                  "x": 0,
+                  "y": 0,
+                  "w": 6,
+                  "h": 6,
+                  "type": "view",
+                  "viewId": "0000002f-0000-4000-8000-000000000000"
+                },
+                {
+                  "id": "imv95e4r6h7m",
+                  "x": 6,
+                  "y": 0,
+                  "w": 6,
+                  "h": 2,
+                  "type": "text",
+                  "text": "Noch nichts"
+                }
+              ],
+              "kind": "free"
+            }
+          ]
+        },
+        "updatedAt": "2026-12-25T01:37:05.690Z"
+      },
+      "versions": []
+    }
+  ],
+  "persons": [
+    {
+      "id": "00000001-0000-4000-8000-000000000000",
+      "name": "Erika Beispiel"
+    },
+    {
+      "id": "00000027-0000-4000-8000-000000000000",
+      "name": "Max Beispiel"
+    }
+  ],
+  "files": [
+    {
+      "id": "00000029-0000-4000-8000-000000000000",
+      "name": "Abholen.txt",
+      "size": 18,
+      "contentType": "text/plain",
+      "sha256": "abababababababababababababababababababababababababababababababab",
+      "version": 1,
+      "path": "files/00000029-0000-4000-8000-000000000000/Abholen.txt"
+    },
+    {
+      "id": "0000002b-0000-4000-8000-000000000000",
+      "name": "böse.txt",
+      "size": 5,
+      "contentType": "text/plain",
+      "sha256": "abababababababababababababababababababababababababababababababab",
+      "version": 1,
+      "path": "files/0000002b-0000-4000-8000-000000000000/böse.txt"
+    },
+    {
+      "id": "00000028-0000-4000-8000-000000000000",
+      "name": "bild.txt",
+      "size": 4,
+      "contentType": "text/plain",
+      "sha256": "abababababababababababababababababababababababababababababababab",
+      "version": 1,
+      "path": "files/00000028-0000-4000-8000-000000000000/bild.txt"
+    },
+    {
+      "id": "0000002a-0000-4000-8000-000000000000",
+      "name": "anleitung.txt",
+      "size": 9,
+      "contentType": "text/plain",
+      "sha256": "abababababababababababababababababababababababababababababababab",
+      "version": 1,
+      "path": "files/0000002a-0000-4000-8000-000000000000/anleitung.txt"
+    },
+    {
+      "id": "00000037-0000-4000-8000-000000000000",
+      "name": "neu.txt",
+      "path": null
+    }
+  ]
+}

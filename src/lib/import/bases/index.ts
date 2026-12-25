@@ -97,6 +97,8 @@ export type BaseImport = BaseImportState & {
   sourceBase: { name: string; description: string | null } | null;
   /** Properties of the file that this version does not know. */
   ignored: string[] | null;
+  /** Properties of the format that no import takes over. Null as well for an import of an earlier release. */
+  notImported: string[] | null;
   /** Null unless it is a CSV file whose columns are known. */
   csv:
     | (CsvAnalysis & {
@@ -153,6 +155,7 @@ const FIELD_SQL: Record<BaseImportField, string> = {
   sourceBase: `CASE WHEN i.structure IS NOT NULL THEN json_build_object(
     'name', i.structure->'base'->'name', 'description', i.structure->'base'->'description') END`,
   ignored: "i.structure->'ignored'",
+  notImported: "i.structure->'notTaken'",
   csv: `CASE WHEN i.csv ? 'analysis' THEN (i.csv->'analysis') || jsonb_build_object(
     'reading', i.csv->'reading', 'unmappedColumns', i.csv->'unmappedColumns',
     'missingOriginId', i.csv->'missingOriginId',
