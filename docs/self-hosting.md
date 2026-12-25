@@ -389,6 +389,11 @@ For a backup every night, add this line with `crontab -e`:
 
 It deletes no old backups.
 
+The overview (“Übersicht”) under `/admin` shows when the last backup was made, and warns when there is none or when it
+is older than 7 days. If you back up the server in another way, say so under `/admin` in the settings
+(“Einstellungen”): the overview then calls the backup external and does not warn. With files in an S3 bucket it reminds
+you that they are not part of the backup.
+
 ## Update
 
 Read what has changed first, then make a [backup](#back-up). Name the new version and download its files:
@@ -454,14 +459,19 @@ docker compose run --rm restore buketz-0.2.0-20270101T020000Z.dump
 docker compose up -d --wait
 ```
 
-If the command refuses, it names the reason and has written nothing.
+If the command refuses, it names the reason and has written nothing. After a restore, the overview of the instance shows
+the backup that was made before the restored one, or none, until you make the next one.
 
 `BETTER_AUTH_SECRET` in `secrets.env` has to be the one from the time of the backup. With another one, second factors
 and webhooks do not work any more. The other passwords may be new.
 
 ## When something does not work
 
-Look at what is running and at the messages of a service first:
+The overview (“Übersicht”) under `/admin` shows an admin of the instance the state of the database, the file storage,
+the virus scan, mail, background jobs, the other services and the last backup, each with a next step when something is
+wrong. It also shows how much each workspace stores.
+
+If you cannot open it, look at what is running and at the messages of a service:
 
 ```sh
 docker compose ps -a

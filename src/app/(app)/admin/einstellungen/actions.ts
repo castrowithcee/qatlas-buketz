@@ -134,6 +134,49 @@ export async function changeLinkPreviewsAction(
   }
 }
 
+export type ExternalBackupState = {
+  tone: "info" | "error";
+  message: string;
+  /** Kept in the form after a refusal, after a conflict with the version the message showed. */
+  entered?: { external: boolean; version: string | null };
+} | null;
+
+export async function changeExternalBackupAction(
+  _previous: ExternalBackupState,
+  form: FormData,
+): Promise<ExternalBackupState> {
+  const session = await requireInstanceAdmin();
+  const external = form.get("external") !== null;
+  const version = String(form.get("version") ?? "") || null;
+  const entered = { external, version };
+  const result = await changeInstanceSetting(
+    accountActor(session.user.id),
+    "backup.external",
+    external,
+    version,
+  );
+  switch (result.status) {
+    case "changed":
+      refresh();
+      return { tone: "info", message: "Gespeichert." };
+    case "conflict": {
+      const current = await readInstanceSetting("backup.external");
+      return {
+        tone: "error",
+        message: `Die Einstellung wurde inzwischen geändert. Gespeichert ist: ${current.value ? "an" : "aus"}. Erneutes Speichern ersetzt das.`,
+        entered: { external, version: current.version },
+      };
+    }
+    // A boolean is always valid, so only the permission can be missing.
+    default:
+      return {
+        tone: "error",
+        message: "Dafür fehlt dir die Berechtigung.",
+        entered,
+      };
+  }
+}
+
 export type StreamLimitsState = {
   tone: "info" | "error";
   message: string;

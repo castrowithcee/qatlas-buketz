@@ -530,7 +530,7 @@ export function TaskItemMenu({
       const { section, after } = moves.find((one) => one.id === id)!;
       move!(task.id, { section, after });
     } else if (level === "waitsFor") {
-      schedule!.link(task.id, id, !waitsFor.includes(id));
+      schedule!.link?.(task.id, id, !waitsFor.includes(id));
     } else if (id === "deadline" && schedule) schedule.ask(task.id);
     else if (id === COPY.id) copy(task);
     else ask(id as Asked, task);

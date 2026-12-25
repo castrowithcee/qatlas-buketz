@@ -3,9 +3,11 @@ import {
   AbortMultipartUploadCommand,
   CreateMultipartUploadCommand,
   ListMultipartUploadsCommand,
+  ListObjectsV2Command,
   S3Client,
 } from "@aws-sdk/client-s3";
 import { afterAll, describe, expect, it } from "vitest";
+import { checkStorage } from "@/lib/instance-overview/probes";
 import {
   createStorage,
   createStorageKey,
@@ -78,6 +80,29 @@ describe("S3 storage", () => {
     await storage.delete(key);
     expect(await storage.stat(key)).toBeNull();
     await expect(storage.read(key)).rejects.toThrow(StorageNotFoundError);
+  });
+
+  it("checks that it works and leaves nothing", async () => {
+    const stored = async () =>
+      (
+        await client.send(new ListObjectsV2Command({ Bucket: config.bucket }))
+      ).Contents?.map(({ Key }) => Key) ?? [];
+    const before = await stored();
+    expect(await checkStorage(() => storage)).toEqual({ freeBytes: null });
+    expect(await stored()).toEqual(before);
+  });
+
+  it.each([
+    ["storage_refused", { secretAccessKey: "falsch" }],
+    ["storage_refused", { bucket: "fehlt" }],
+    ["storage_no_answer", { endpoint: "http://127.0.0.1:1" }],
+  ])("tells as %s what does not work with %o", async (reason, change) => {
+    const other = createStorage({
+      driver: "s3",
+      maxFileBytes: 1,
+      s3: { ...config, ...change },
+    });
+    expect(await checkStorage(() => other)).toEqual({ reason });
   });
 
   it("leaves nothing behind above the limit", async () => {

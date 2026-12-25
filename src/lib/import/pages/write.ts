@@ -11,6 +11,7 @@ import {
 } from "@/lib/pages";
 import { ConversionError, linkDocuments } from "@/lib/pages/collab";
 import { StorageNotFoundError } from "@/lib/storage";
+import { withContent } from "../archive";
 import {
   problem,
   selectOrigin,
@@ -20,7 +21,6 @@ import {
   type Run,
 } from "./execute";
 import { fillTargets } from "./archive-targets";
-import { withContent } from "./contents";
 import { whileCurrent, type PageImportJob } from "./job";
 import type { LinkedDocument, LinkInput } from "./linked";
 import { readMarkdown } from "./read";

@@ -50,3 +50,6 @@ elif [ "$driver" = s3 ]; then
 fi
 mv "$dump" "/backups/$name.dump"
 echo "backup written: $name.dump ($(stat -c %s "/backups/$name.dump") bytes)"
+# Tells the app when, and is no part of the backup: a schema from before knows nothing of it.
+PGCONNECT_TIMEOUT=10 psql -XqAt -c "SELECT app.record_backup()" > /dev/null ||
+  echo "The backup is complete, but the overview of the instance does not show it, see the message above." >&2

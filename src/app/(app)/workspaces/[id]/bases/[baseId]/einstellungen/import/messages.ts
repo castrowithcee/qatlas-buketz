@@ -36,6 +36,14 @@ export const ERROR_TEXTS: Record<BaseImportError, string> = {
   invalid_csv: "Die CSV-Datei lässt sich so nicht lesen.",
   too_large:
     "Die Datei ist zu groß oder enthält zu viel. Teile sie in mehrere Importe.",
+  archive_password: "Das ZIP-Archiv ist mit einem Passwort geschützt.",
+  archive_damaged: "Das ZIP-Archiv ist beschädigt.",
+  archive_too_large:
+    "Das ZIP-Archiv enthält zu viele Dateien oder ist entpackt zu groß.",
+  archive_unreadable: "Das ZIP-Archiv lässt sich nicht lesen.",
+  archive_entries:
+    "Das ZIP-Archiv enthält andere Dateien, als die Beschreibung der Base nennt.",
+  unsafe_path: "Das ZIP-Archiv enthält einen unzulässigen Pfad.",
   content_missing:
     "Die hochgeladene Datei ist nicht mehr vorhanden. Lade sie neu hoch.",
   base_archived:
@@ -80,6 +88,12 @@ export const EXCEPTION_TEXTS: Record<BaseException, string> = {
   unknown_option: "Diese Option gibt es nicht.",
   unknown_person: "Diese Person nennt die Datei nicht.",
   unknown_file: "Diese Datei nennt die Quelle nicht.",
+  missing_file: "Der Inhalt der Datei fehlt im Archiv.",
+  damaged_file:
+    "Der Inhalt der Datei passt nicht zu den Angaben im Archiv und bleibt draußen.",
+  large_file: "Die Datei ist zu groß.",
+  unavailable_file: "Diese Datei steht gerade nicht zur Verfügung.",
+  too_many_files: "So viele Dateien nimmt ein Eintrag nicht.",
   inactive_option: "Die Option ist nicht mehr aktiv.",
   missing_link: "Ein verknüpfter Eintrag fehlt.",
   too_many_links: "Das Feld nimmt nur eine Verknüpfung.",
@@ -109,6 +123,8 @@ export const PROBLEM_TEXTS: Record<BaseProblemCode, string> = {
   invalid_value: "Der Wert wird nicht angenommen.",
   missing_link: "Ein verknüpfter Eintrag fehlt.",
   link_taken: "Der verknüpfte Eintrag ist schon vergeben.",
+  missing_file: "Eine Datei ließ sich nicht übernehmen.",
+  too_many_files: "So viele Dateien nimmt ein Eintrag nicht.",
   in_trash: "Der Eintrag liegt im Papierkorb und bleibt dort.",
 };
 

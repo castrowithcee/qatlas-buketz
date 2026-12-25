@@ -29,6 +29,8 @@ export const rowOf = (project: OverviewProject): ProjectRow => ({
   // Who may see the sharing setting manages the project.
   canManage: project.sharing !== null,
   statusId: project.statusId,
+  startDate: project.startDate,
+  targetDate: project.targetDate,
 });
 
 const WIDTHS: Record<string, number> = {

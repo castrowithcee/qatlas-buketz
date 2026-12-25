@@ -13,8 +13,10 @@ import { DOMAIN_MAIL_JOB, tendPublicDomains } from "@/lib/shares/domain-job";
 import { queueUnreadFiles, READ_JOB, runScanRound } from "@/lib/files";
 import { BASE_IMPORT_JOB } from "@/lib/import/bases/job";
 import { PERSONAL_EXPORT_JOB } from "@/lib/export/personal-export";
+import { PASSWORD_MAIL_JOB } from "@/lib/accounts/password-mail";
 import { INSPECTION_MAIL_JOB } from "@/lib/inspection/job";
 import { logInspectionEvents, tendInspections } from "@/lib/inspection/worker";
+import { reportServices } from "@/lib/instance-overview/report";
 import { PAGE_IMPORT_JOB } from "@/lib/import/pages/job";
 import { FETCH_JOB } from "@/lib/link-previews/job";
 import { tellDeadlines } from "@/lib/notifications/deadlines";
@@ -40,7 +42,10 @@ import {
   removeUnusedWords,
 } from "@/lib/search/rebuild";
 import { queueSymbolScans } from "@/lib/symbols/scan";
-import { refreshWorkspaceUsage } from "@/lib/workspaces/usage-refresh";
+import {
+  refreshInstanceStorage,
+  refreshWorkspaceUsage,
+} from "@/lib/workspaces/usage-refresh";
 import { handlers } from "./handlers";
 import { writeFileSync } from "node:fs";
 
@@ -56,6 +61,7 @@ const MAX_FETCHES = 2;
 const SCAN_ROUND_INTERVAL_MS = 60_000;
 const UNREAD_ROUND_INTERVAL_MS = 30_000;
 const DATE_ROUND_INTERVAL_MS = 60_000;
+const REPORT_INTERVAL_MS = 15_000;
 // Read by the container healthcheck (compose.yaml): touched after each successful heartbeat.
 const ALIVE_FILE = "/tmp/worker-alive";
 
@@ -215,6 +221,7 @@ async function carryOut(
 async function watchDates(
   name: string,
   look: () => Promise<void>,
+  intervalMs = DATE_ROUND_INTERVAL_MS,
 ): Promise<void> {
   while (!stopping) {
     try {
@@ -222,7 +229,7 @@ async function watchDates(
     } catch (error) {
       log("error", `${name} failed`, errorFields(error));
     }
-    await sleep(DATE_ROUND_INTERVAL_MS);
+    await sleep(intervalMs);
   }
 }
 
@@ -288,6 +295,7 @@ async function main(): Promise<void> {
           BASE_UNDO_JOB,
           INSPECTION_MAIL_JOB,
           DOMAIN_MAIL_JOB,
+          PASSWORD_MAIL_JOB,
         ],
       },
       1,
@@ -312,6 +320,8 @@ async function main(): Promise<void> {
     watchDates("usage of workspaces", () =>
       refreshWorkspaceUsage(() => stopping),
     ),
+    watchDates("storage of the instance", refreshInstanceStorage),
+    watchDates("state of services", reportServices, REPORT_INTERVAL_MS),
     runJobs({ only: PAGE_IMPORT_JOB }, 1),
     runJobs({ only: BASE_IMPORT_JOB }, 1),
     runJobs({ only: PLACE_PURGE_JOB }, 1),
@@ -322,6 +332,7 @@ async function main(): Promise<void> {
     runJobs({ only: BASE_UNDO_JOB }, 1),
     runJobs({ only: INSPECTION_MAIL_JOB }, 1),
     runJobs({ only: DOMAIN_MAIL_JOB }, 1),
+    runJobs({ only: PASSWORD_MAIL_JOB }, 1),
   ]);
 
   clearInterval(heartbeat);
