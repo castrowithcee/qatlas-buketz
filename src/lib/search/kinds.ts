@@ -17,6 +17,7 @@ export const SEARCH_KINDS = [
   "base_table",
   "base_field",
   "base_entry",
+  "base_app",
 ] as const;
 export type SearchKind = (typeof SEARCH_KINDS)[number];
 

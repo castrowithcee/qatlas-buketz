@@ -42,6 +42,7 @@ const KINDS: Record<
   base_table: { name: "Tabelle", icon: "table" },
   base_field: { name: "Feld", icon: "columns" },
   base_entry: { name: "Eintrag", icon: "text" },
+  base_app: { name: "App", icon: "grid" },
 };
 
 /** Null for what is in the trash and for what has no page of its own. */
@@ -77,6 +78,9 @@ export function hitPath(hit: ShownHit): string | null {
       return personalPath(workspaceId, id);
     case "base_entry":
       return parent && baseEntryPath(workspaceId, place.id, parent.id, id);
+    // An app has no page yet.
+    case "base_app":
+      return basePath(workspaceId, place.id);
     // Only found in the trash.
     case "base_table":
     case "base_field":
