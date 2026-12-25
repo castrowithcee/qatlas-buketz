@@ -33,6 +33,7 @@ import {
   type InvalidQuery,
   type TooSlowQuery,
 } from "./entry-filter";
+import { addWithoutAccount } from "./entry-without-account";
 import { seesTable } from "./fields";
 import {
   loadResultSets,
@@ -173,6 +174,8 @@ type EntriesQuery = {
   filter?: Filter;
   sort?: BaseSort[];
   fieldIds?: string[];
+  /** Only entries that somebody added without an account. */
+  withoutAccount?: boolean;
   /** Whether the entries come with their descriptions. */
   descriptions?: boolean;
   limit: number;
@@ -344,6 +347,7 @@ async function preparePage(
         direction: sort[n]!.descending ? "desc" : "asc",
       })),
       ...(after && { after }),
+      ...(query.withoutAccount && { withoutAccount: true }),
       ...(wanted && { fields: [...wanted, fields[0]!.id] }),
       results,
     },
@@ -382,7 +386,10 @@ function readEntries(
       rows.slice(0, query.limit),
     );
     const last = page.at(-1);
-    const entries = page.map((row) => toEntry(row, shape, wanted));
+    const entries = await addWithoutAccount(
+      client,
+      page.map((row) => toEntry(row, shape, wanted)),
+    );
     const linked = await addLinked(
       client,
       tableId,
@@ -418,7 +425,10 @@ export function findBaseEntryOffset(
   baseId: string,
   tableId: string,
   entryId: string,
-  query: Pick<EntriesQuery, "filter" | "sort" | "reading"> & {
+  query: Pick<
+    EntriesQuery,
+    "filter" | "sort" | "reading" | "withoutAccount"
+  > & {
     group?: Group;
   },
 ): Promise<
@@ -537,6 +547,8 @@ export function summarizeBaseEntries(
     };
     /** The fields to summarize, of any type. */
     fieldIds?: string[];
+    /** As in listBaseEntries. */
+    withoutAccount?: boolean;
     reading?: FormulaReading;
   },
 ): Promise<SummarizeBaseEntriesResult> {
@@ -563,8 +575,10 @@ export function summarizeBaseEntries(
       fields: string[];
       group?: object;
       results?: object;
+      withoutAccount?: boolean;
     } = {
       filter: filter.filter,
+      ...(query.withoutAccount && { withoutAccount: true }),
       fields: summarized.map(({ id }) => id),
       ...(groupBy && {
         group: {

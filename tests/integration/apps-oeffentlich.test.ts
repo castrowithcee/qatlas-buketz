@@ -155,7 +155,7 @@ const block = {
   form: createBlockId(),
   button: createBlockId(),
 };
-const PUBLIC_BLOCKS = [block.text, block.all, block.chart];
+const PUBLIC_BLOCKS = [block.text, block.all, block.chart, block.form];
 const entry = {} as Record<"riesling" | "silvaner", string>;
 const file = {} as Record<"shown" | "single" | "blocked", string>;
 let state: string;
@@ -232,7 +232,7 @@ function tasting(more: object[] = []): AppDocument {
           shown(block.chartByPerson, 11, view.chartByPerson),
           {
             ...{ ...frame(12, block.form), type: "form", tableId: wines.id },
-            ...{ title: `Formular ${SECRET}`, thanks: SECRET },
+            ...{ title: "Anmeldung", thanks: "Danke." },
             fields: [{ fieldId: wines.name, required: true }],
           },
           {
@@ -517,6 +517,7 @@ describe("making an app public", () => {
   it("needs a published one", async () => {
     expect(await getPublicAppState(owner, base, app)).toEqual({
       ...{ status: "ok", isPublic: false, refused: "unpublished" },
+      limits: null,
     });
     const unpublished = { status: "unpublished" };
     expect(await previewPublicApp(owner, base, app)).toEqual(unpublished);
@@ -623,6 +624,7 @@ ${insert("owner")}`,
     expect(await previewPublicApp(owner, base, app)).toEqual(already);
     expect(await getPublicAppState(owner, base, app)).toEqual({
       ...{ status: "ok", isPublic: true, refused: null },
+      limits: { dailyEntries: 1000, addressEntries: 20, entriesToday: 0 },
     });
   });
 
@@ -671,7 +673,7 @@ describe("without an account", () => {
       expect(opened, key).not.toHaveProperty(key);
     }
     for (const word of [
-      ...[SECRET, PERSON, "editable", "Knopf", "Formular", "visibleTo"],
+      ...[SECRET, PERSON, "editable", "Knopf", "visibleTo"],
       ...[ws.own, base, rule, wines.id, vineyards.id, ...Object.values(ids)],
       ...KEPT.map((name) => field[name]),
       ...Object.values(view),
@@ -717,7 +719,8 @@ describe("without an account", () => {
     const blocks = Object.values(block).filter(
       (id) => !PUBLIC_BLOCKS.includes(id),
     );
-    for (const id of [...blocks, createBlockId()]) {
+    // A form has no entries to read either.
+    for (const id of [...blocks, block.form, createBlockId()]) {
       const place = { ...at(page.views), blockId: id };
       expect(await list(WITHOUT_ACCOUNT, page.views, id), id).toEqual(
         NOT_FOUND,
@@ -816,13 +819,13 @@ describe("without an account", () => {
         Array(7).fill("0"),
       );
     }
-    // Every function of this kind is asked here.
+    // Every function of this kind is asked here, those of a form in apps-oeffentlich-formular.test.ts.
     expect(
       sql(`SELECT string_agg(p.proname, ',' ORDER BY p.proname) FROM pg_proc p
  WHERE p.pronamespace = 'app'::regnamespace AND p.proname ~ '_public$' AND p.prorettype <> 'trigger'::regtype
    AND has_function_privilege('buketz_app', p.oid, 'EXECUTE')`),
     ).toBe(
-      "app_entries_public,app_entry_file_public,app_formula_sources_public,app_formulas_public,app_view_chart_public,app_view_summary_public,open_app_public",
+      "app_entries_public,app_entry_file_public,app_form_choices_public,app_form_state_public,app_formula_sources_public,app_formulas_public,app_view_chart_public,app_view_summary_public,finish_app_form_public,hold_app_form_public,keep_app_results_public,open_app_public,send_app_form_public",
     );
     // What a formula reads is only given when one that is shown reads it.
     expect(
@@ -897,7 +900,9 @@ describe("a new version of a public app", () => {
       await previewAppPublication(owner, ws.own, app, version),
       "ok",
     ).preview;
-    expect(next.publicly).toEqual({ pages: [], visible: [], entries: [] });
+    expect(next.publicly).toEqual({
+      ...{ pages: [], forms: [], visible: [], entries: [] },
+    });
   });
 
   it("does not come from a token", async () => {
@@ -1073,6 +1078,7 @@ describe("the owner of the workspace", () => {
     expect(rows()).toBe(1);
     expect(await getPublicAppState(owner, base, app)).toEqual({
       ...{ status: "ok", isPublic: true, refused: "switched_off" },
+      limits: { dailyEntries: 1000, addressEntries: 20, entriesToday: 0 },
     });
     expect(await allow(true)).toEqual({
       ...{ status: "confirmation_required", apps: 1 },

@@ -20,6 +20,8 @@ export const IN_NO_WORKSPACE: Record<string, string> = {
   auth_verification: "of an address",
   base_history_change:
     "without foreign keys to be faster, goes with its line and entry",
+  bot_challenge_use:
+    "challenges that were solved, forgotten two hours later, without what for",
   base_webhook_change: "empty again at the end of every transaction",
   file_removal: "contents that the storage still has to delete",
   file_open_count: "one row: since when opened files are counted",

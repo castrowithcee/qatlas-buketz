@@ -35,8 +35,8 @@ export const readPublic = <T>(
   fn: (client: PoolClient) => Promise<T>,
 ): Promise<T> => inOwnPool(fn, true);
 
-/** The same for what a guest of a board writes, the one thing somebody without an account may. */
-export const writeAsGuest = <T>(
+/** The same for what somebody without an account may write: on a board as its guest, and in a form of a public app. */
+export const writePublic = <T>(
   fn: (client: PoolClient) => Promise<T>,
 ): Promise<T> => inOwnPool(fn, false);
 

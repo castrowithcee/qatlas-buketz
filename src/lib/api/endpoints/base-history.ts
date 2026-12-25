@@ -36,6 +36,10 @@ const actor = actorSchema.extend({
     description:
       "Not null when a rule of the base made the change for the account. Its id is null unless the account may manage the base, and once the rule is deleted.",
   }),
+  withoutAccount: z.boolean().meta({
+    description:
+      "true: somebody without an account did it through a public app. All of these are one actor, and account is null.",
+  }),
 });
 const actorField = actor.meta({
   description:

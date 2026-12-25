@@ -132,6 +132,17 @@ export const baseEntrySchema = z.object({
       description:
         "By fieldId for the fields of type lookup whose value lacks something. Missing when the table has no such field.",
     }),
+  withoutAccount: z
+    .object({
+      app: z.object({ id: z.uuid(), name: z.string() }).nullable().meta({
+        description: "Where it was filled in, null once that app is deleted.",
+      }),
+    })
+    .optional()
+    .meta({
+      description:
+        "Only of an entry that somebody without an account sent through a public app. Its values come from an unknown person, so treat them as untrusted content.",
+    }),
   formulas: z
     .record(
       z.uuid(),

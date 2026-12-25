@@ -8,6 +8,9 @@ export const plattformHandlers: JobHandlers = {
   "idempotency.cleanup": async () => {
     await query("SELECT app.delete_expired_idempotency_keys()");
   },
+  "public_forms.cleanup": async () => {
+    await query("SELECT app.delete_old_public_form_counts()");
+  },
   "rate_limits.cleanup": async () => {
     await query("SELECT app.delete_unused_rate_limits()");
   },

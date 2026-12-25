@@ -361,6 +361,7 @@ describe("who comes in", () => {
       { id: "p", name: "Weine" },
       { id: "q", name: "Übersicht" },
     ],
+    forms: [],
     visible: [
       {
         ...{ tableId: "t", name: "Weinkarte" },

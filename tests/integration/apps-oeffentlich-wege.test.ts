@@ -152,7 +152,7 @@ beforeAll(async () => {
           { ...frame(0), type: "text", text: "Willkommen zur Probe" },
           {
             ...{ ...frame(1), type: "form", tableId: wines.id },
-            ...{ title: `Formular ${SECRET}`, thanks: SECRET },
+            ...{ title: "Anmeldung", thanks: "Danke." },
             fields: [{ fieldId: wines.name, required: true }],
           },
         ],
@@ -381,7 +381,7 @@ describe("what a public app loads", () => {
     });
     const html = await (await visit(seen, by("owner"))).text();
     expect(html).toContain("wie sie ohne Konto im Internet steht");
-    expect(html).not.toContain(`Formular ${SECRET}`);
+    expect(html).toContain("Anmeldung");
     const names = async (path: string, init?: RequestInit) =>
       (await (await visit(path, init)).json()).data;
     expect(await names(entries, by("owner"))).toEqual(await names(list()));

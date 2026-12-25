@@ -41,6 +41,7 @@ import {
 } from "./shared";
 
 export * from "./comments";
+export * from "./without-account-trash";
 export {
   CONVERSION_EXAMPLES,
   convertBaseField,

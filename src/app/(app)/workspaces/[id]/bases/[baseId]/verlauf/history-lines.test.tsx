@@ -38,6 +38,7 @@ const line: BaseHistoryLine = {
     account: { id: "a", name: "Anna" },
     tokenId: "t",
     automation: null,
+    withoutAccount: false,
   },
   tables: [{ id: "table", name: "Waren" }],
   startedAt: "2026-07-01T08:00:00.000Z",

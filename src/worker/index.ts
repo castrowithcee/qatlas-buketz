@@ -97,6 +97,7 @@ async function scheduleCleanup(): Promise<void> {
       "jobs.cleanup",
       "idempotency.cleanup",
       "rate_limits.cleanup",
+      "public_forms.cleanup",
       "changes.cleanup",
       "tasks.purge",
       "files.cleanup",

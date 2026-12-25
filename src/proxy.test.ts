@@ -859,10 +859,13 @@ describe("a public app", () => {
     cookie: "buketz.session_token=secret; buketz-theme=dark",
     authorization: "Bearer secret",
   };
-  const ask = (path: string, init: { method?: string } = {}) =>
+  const ask = (
+    path: string,
+    init: { method?: string; headers?: Record<string, string> } = {},
+  ) =>
     proxy(
       new NextRequest(new URL(path, "http://app.test"), {
-        ...{ ...init, headers: HEADERS },
+        ...{ ...init, headers: { ...HEADERS, ...init.headers } },
       }),
     );
   const signOut = () =>
@@ -986,5 +989,30 @@ describe("a public app", () => {
     expect(countPublicRequest).not.toHaveBeenCalled();
     countPublicAppData.mockResolvedValue({ seconds: 3, capacity: 6000 });
     expect((await ask(path)).status).toBe(429);
+  });
+
+  it("takes a form without a session, only from its own pages", async () => {
+    const block = `${publicAppDataPath(ID)}/pages/x/blocks/y`;
+    const send = (path: string, origin?: string, method = "POST") =>
+      ask(path, { method, headers: origin ? { origin } : {} });
+    const own = new URL(process.env.PUBLIC_URL!).origin;
+    const taken = await send(`${block}/submissions`, own);
+    expect(taken.headers.get("x-middleware-next")).toBe("1");
+    expect(taken.headers.get("cache-control")).toBe("no-store");
+    for (const origin of ["https://evil.test", "null", undefined]) {
+      const refused = await send(`${block}/submissions`, origin);
+      expect(refused.status, origin).toBe(403);
+      expect(refused.headers.get("cache-control")).toBe("no-store");
+    }
+    for (const path of [
+      ...[`${block}/challenge`, `${block}/entries`],
+      ...[`${block}/submissions/x`, `${block}/x/submissions`],
+    ]) {
+      expect((await send(path, own)).status, path).toBe(405);
+    }
+    expect((await send(`${block}/submissions`, own, "PUT")).status).toBe(405);
+    expect(getSession).not.toHaveBeenCalled();
+    countPublicAppData.mockResolvedValue({ seconds: 3, capacity: 6000 });
+    expect((await send(`${block}/submissions`, own)).status).toBe(429);
   });
 });

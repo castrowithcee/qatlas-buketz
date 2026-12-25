@@ -63,6 +63,14 @@ export type {
   AppPreviewWay,
   AppPublicNews,
 } from "./preview-parts";
+export {
+  issueFormChallenge,
+  listPublicFormChoices,
+  sendPublicForm,
+  type PublicFormChallengeResult,
+  type PublicFormInput,
+  type SendPublicFormResult,
+} from "./public-forms";
 export * from "./public-state";
 export * from "./publication";
 export {

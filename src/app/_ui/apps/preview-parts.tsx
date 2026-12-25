@@ -73,7 +73,9 @@ export const MORE_ENTRIES: Record<
 };
 
 export const isPublicNews = (news: AppPublicNews) =>
-  news.pages.length > 0 || news.visible.length > 0 || news.entries.length > 0;
+  [news.pages, news.forms, news.visible, news.entries].some(
+    ({ length }) => length > 0,
+  );
 
 /** What everybody gets to read without an account. */
 export function PublicNews({

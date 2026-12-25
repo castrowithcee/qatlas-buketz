@@ -15,6 +15,7 @@ import {
   tellPublicNews,
   type AppPublicNews,
 } from "./preview-parts";
+import { PUBLIC_APP_LIMIT_BOUNDS, type PublicAppLimits } from "./public-limits";
 
 /**
  * Whether everybody opens an app without an account. Everything here needs project.manage in the base and a person,
@@ -26,11 +27,20 @@ import {
 export type PublicAppRefusal =
   "personal_area" | "archived" | "unpublished" | "switched_off";
 
-type State = { isPublic: boolean; refused: PublicAppRefusal | null };
+type State = {
+  isPublic: boolean;
+  refused: PublicAppRefusal | null;
+  /** Of a public app, with how many entries of today count against the limit. */
+  limits: (PublicAppLimits & { entriesToday: number }) | null;
+};
 
 async function selectState(client: PoolClient, appId: string): Promise<State> {
   const { rows } = await client.query<State>(
-    `SELECT EXISTS (SELECT 1 FROM base_app_public p WHERE p.app_id = a.id) AS "isPublic",
+    `SELECT p.app_id IS NOT NULL AS "isPublic",
+            CASE WHEN p.app_id IS NOT NULL THEN json_build_object(
+              'dailyEntries', p.daily_entries, 'addressEntries', p.address_entries, 'entriesToday', COALESCE((
+                SELECT c.entries FROM base_app_entry_count c
+                 WHERE c.app_id = a.id AND c.day = (now() AT TIME ZONE app.zone_or_default(b.time_zone))::date), 0)) END AS limits,
             CASE WHEN NOT app.may_share_with_groups(a.base_id) THEN 'personal_area'
                  WHEN NOT s.public_apps THEN 'switched_off'
                  WHEN b.archived_at IS NOT NULL THEN 'archived'
@@ -39,6 +49,7 @@ async function selectState(client: PoolClient, appId: string): Promise<State> {
        FROM base_app a
        JOIN base b ON b.id = a.base_id
        JOIN workspace_setting s ON s.workspace_id = a.workspace_id
+       LEFT JOIN base_app_public p ON p.app_id = a.id
       WHERE a.id = $1`,
     [appId],
   );
@@ -145,6 +156,41 @@ export function makeAppPublic(
     );
     return { status: "public" };
   });
+}
+
+export type ChangePublicAppLimitsResult =
+  | { status: "changed" }
+  | { status: "not_public" }
+  /** A number outside of PUBLIC_APP_LIMIT_BOUNDS. */
+  | { status: "invalid_limit"; limit: keyof PublicAppLimits }
+  | LockRefused;
+
+/** How much everybody together, and one address, may send. Whoever makes apps public may change that. */
+export function changePublicAppLimits(
+  actor: Actor,
+  baseId: string,
+  appId: string,
+  limits: PublicAppLimits,
+): Promise<ChangePublicAppLimitsResult> {
+  return withActingAccount<ChangePublicAppLimitsResult>(
+    actor,
+    async (client) => {
+      const app = await lockManaged(client, actor, baseId, appId);
+      if (app.status !== "ok") return app;
+      for (const limit of ["dailyEntries", "addressEntries"] as const) {
+        const { min, max } = PUBLIC_APP_LIMIT_BOUNDS[limit];
+        const value = limits[limit];
+        if (!Number.isInteger(value) || value < min || value > max) {
+          return { status: "invalid_limit", limit };
+        }
+      }
+      const { rowCount } = await client.query(
+        "UPDATE base_app_public SET daily_entries = $2, address_entries = $3 WHERE app_id = $1",
+        [app.id, limits.dailyEntries, limits.addressEntries],
+      );
+      return { status: rowCount ? "changed" : "not_public" };
+    },
+  );
 }
 
 /** Only who was invited opens the app from then on. Also in an archived base, and for owners from their list. */

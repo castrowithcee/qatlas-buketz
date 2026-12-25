@@ -93,7 +93,7 @@ beforeEach(() => {
     canInvite: true,
   });
   vi.mocked(getPublicAppState).mockResolvedValue({
-    ...{ status: "ok", isPublic: false, refused: null },
+    ...{ status: "ok", isPublic: false, refused: null, limits: null },
   });
 });
 
@@ -267,7 +267,9 @@ it("needs a session", async () => {
 });
 
 describe("opening an app to everybody", () => {
-  const preview = { pages: [], visible: [], entries: [], token: "t2" };
+  const preview = {
+    ...{ pages: [], forms: [], visible: [], entries: [], token: "t2" },
+  };
   const make = () => makeAppPublicAction({ ...app, token: "t1" });
 
   it("happens only with what was seen", async () => {

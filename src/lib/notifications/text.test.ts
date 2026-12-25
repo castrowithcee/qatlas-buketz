@@ -32,6 +32,7 @@ const item = (
   blockId: null,
   deadlines: null,
   domain: null,
+  publicApp: null,
   inspection: {
     id: "i",
     kind: "opened",
@@ -191,4 +192,16 @@ it("says which domain lost its proof and leads to the teamspace", () => {
   expect(notificationText({ ...lost, event: "domain_ended" })).toContain(
     "nicht mehr ausgeliefert",
   );
+});
+
+it("says which public app soon takes nothing more and leads to the apps of its base", () => {
+  const near: Notification = {
+    ...item({}, null),
+    event: "app_limit",
+    events: ["app_limit"],
+    inspection: null,
+    publicApp: { id: "a", name: "Weinprobe", baseId: "b" },
+  };
+  expect(notificationText(near)).toContain("„Weinprobe“ nimmt heute bald");
+  expect(notificationTarget(near)).toBe("/workspaces/w/bases/b/apps");
 });
