@@ -31,6 +31,8 @@ export const IN_NO_WORKSPACE: Record<string, string> = {
   job: "of the worker; app.purge_workspace_jobs deletes those of the workspace",
   notification_setting: "a choice of the account",
   public_base_change: "a note for the worker, which it takes every second",
+  public_domain_name:
+    "names that were once confirmed, kept for good without whose they were",
   public_base_ended: "a note for the worker, which it takes every minute",
   push_device: "of the account",
   push_key: "of the instance",

@@ -81,6 +81,8 @@ export type Notification = {
   inspection: NotifiedInspection | null;
   /** Only of the deletion of the workspace or its end. restorableUntil: null unless an owner can still take it back. */
   workspace: { name: string; restorableUntil: string | null } | null;
+  /** Only of the domain of a public teamspace. */
+  domain: { hostname: string } | null;
   /** The day of the last event in UTC. */
   createdOn: string;
   /** Its time, null like the actor. */
@@ -146,11 +148,13 @@ export function listNotifications(
               COALESCE(d.events, n.events) AS events, COALESCE(d.tasks, n.count) AS count,
               CASE WHEN n.comment_id IS NOT NULL THEN ${entryActor("c")}
                    WHEN n.inspection_event_id IS NOT NULL AND n.actor_id IS NULL THEN NULL
+                   WHEN n.public_domain_id IS NOT NULL THEN NULL
                    WHEN n.base_comment_id IS NOT NULL THEN ${entryActor("bc")}
                    WHEN n.knows THEN ${entryActor("n", "actor_id")} END AS actor,
               COALESCE(n.workspace_id, t.workspace_id, p.workspace_id, g.workspace_id, b.workspace_id) AS "workspaceId",
               g.id AS "projectId", g.name AS "projectName",
-              CASE WHEN pl.kind = 'teamspace' THEN pl.id END AS "teamspaceId",
+              COALESCE(CASE WHEN pl.kind = 'teamspace' THEN pl.id END, ps.teamspace_id) AS "teamspaceId",
+              CASE WHEN pd.id IS NOT NULL THEN json_build_object('hostname', pd.hostname) END AS domain,
               CASE WHEN pl.kind = 'personal' THEN pl.id END AS "personalId",
               t.id AS "taskId", t.title AS "taskTitle", d.deadlines, n.page_id AS "pageId", p.title AS "pageTitle",
               e.id AS "baseEntryId", app.base_entry_name(f.id, f.type, e.doc, f.conversion_id, e.converted) #>> '{}' AS "baseEntryName",
@@ -192,6 +196,8 @@ export function listNotifications(
          LEFT JOIN task_comment c ON c.id = n.comment_id
          LEFT JOIN inspection_event ie ON ie.id = n.inspection_event_id
          LEFT JOIN inspection i ON i.id = ie.inspection_id
+         LEFT JOIN public_domain pd ON pd.id = n.public_domain_id
+         LEFT JOIN public_share ps ON ps.id = pd.share_id
          LEFT JOIN base_comment bc ON bc.id = n.base_comment_id
          LEFT JOIN base_entry e ON e.id = n.base_entry_id
          LEFT JOIN base b ON b.id = e.base_id

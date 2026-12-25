@@ -637,14 +637,15 @@ ALTER TABLE app.notification
   DROP CONSTRAINT notification_event_check,
   ADD CONSTRAINT notification_event_check CHECK (events <@ ARRAY['mention', 'assignment', 'comment', 'status',
     'new_task', 'page_change', 'deadline_near', 'deadline_overdue', 'automation', 'inspection', 'inspection_rule',
-    'area_deletion', 'workspace_deleted', 'workspace_restored'] AND event = ANY (events)),
+    'area_deletion', 'domain_lost', 'domain_ended', 'workspace_deleted', 'workspace_restored'] AND event = ANY (events)),
   ADD CONSTRAINT notification_workspace_check CHECK (event NOT IN ('workspace_deleted', 'workspace_restored')
     OR workspace_id IS NOT NULL AND deadline_day IS NULL);
 -- Nobody turns it off.
 ALTER TABLE app.notification_setting
   DROP CONSTRAINT notification_setting_choice_check,
   ADD CONSTRAINT notification_setting_choice_check
-    CHECK (event NOT IN ('inspection', 'inspection_rule', 'area_deletion', 'workspace_deleted', 'workspace_restored'));
+    CHECK (event NOT IN ('inspection', 'inspection_rule', 'area_deletion', 'domain_lost', 'domain_ended',
+      'workspace_deleted', 'workspace_restored'));
 
 CREATE OR REPLACE FUNCTION app.notification_default(what text, OUT in_app boolean, OUT on_phone boolean)
   RETURNS record
@@ -762,6 +763,9 @@ BEGIN
    WHERE x.workspace_id = ws AND x.status = 'waiting';
   UPDATE app.webhook_delivery x SET status = 'canceled', payload = NULL
    WHERE x.workspace_id = ws AND x.status = 'pending';
+  -- Nobody heard of a domain whose record went missing meanwhile. The next check tells it and its week starts anew.
+  UPDATE app.public_domain d SET loss_told = false
+   WHERE d.workspace_id = ws AND d.verified_at IS NOT NULL AND d.lost_at IS NOT NULL;
   -- Who published them may have lost the right meanwhile, which app.end_lost_public_bases left aside.
   INSERT INTO app.public_base_ended
     SELECT b.id FROM app.public_base b WHERE b.workspace_id = ws AND NOT app.is_public_base_valid(b)

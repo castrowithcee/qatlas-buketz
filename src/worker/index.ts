@@ -9,6 +9,7 @@ import {
 } from "@/lib/bases/public-job";
 import { BASE_PURGE_JOB } from "@/lib/bases/purge";
 import { closePool } from "@/lib/db";
+import { DOMAIN_MAIL_JOB, tendPublicDomains } from "@/lib/shares/domain-job";
 import { queueUnreadFiles, READ_JOB, runScanRound } from "@/lib/files";
 import { BASE_IMPORT_JOB } from "@/lib/import/bases/job";
 import { PERSONAL_EXPORT_JOB } from "@/lib/export/personal-export";
@@ -296,6 +297,7 @@ async function main(): Promise<void> {
           BASE_CONVERSION_JOB,
           BASE_UNDO_JOB,
           INSPECTION_MAIL_JOB,
+          DOMAIN_MAIL_JOB,
           PASSWORD_MAIL_JOB,
         ],
       },
@@ -315,6 +317,9 @@ async function main(): Promise<void> {
     watchDates("care for inspections", tendInspections),
     watchDates("notices of areas to be deleted", tendDepartures),
     carryOut("log of inspections", logInspectionEvents),
+    watchDates("domains of public teamspaces", () =>
+      tendPublicDomains(() => stopping),
+    ),
     watchDates("usage of workspaces", () =>
       refreshWorkspaceUsage(() => stopping),
     ),
@@ -330,6 +335,7 @@ async function main(): Promise<void> {
     runJobs({ only: BASE_CONVERSION_JOB }, 1),
     runJobs({ only: BASE_UNDO_JOB }, 1),
     runJobs({ only: INSPECTION_MAIL_JOB }, 1),
+    runJobs({ only: DOMAIN_MAIL_JOB }, 1),
     runJobs({ only: PASSWORD_MAIL_JOB }, 1),
   ]);
 

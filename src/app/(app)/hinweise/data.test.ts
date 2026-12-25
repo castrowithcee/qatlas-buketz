@@ -27,6 +27,7 @@ const deadlines = (titles: string[]): Notification => ({
   deadlines: titles.map((title) => ({ taskId: "t", title, kind: "tomorrow" })),
   inspection: null,
   workspace: null,
+  domain: null,
   createdOn: "2090-05-09",
   createdAt: null,
   readAt: null,

@@ -24,6 +24,8 @@ services:
     environment:
       SMTP_HOST: mailpit
       SMTP_PORT: "1025"
+      # The name server of the domain tests. Never set outside CI.
+      DOMAIN_TEST_DNS: dns-stub:53
     depends_on:
       mailpit:
         condition: service_healthy
@@ -38,6 +40,7 @@ services:
       SMTP_HOST: mailpit
       SMTP_PORT: "1025"
       NODE_EXTRA_CA_CERTS: /receiver-cert.pem
+      DOMAIN_TEST_DNS: dns-stub:53
     volumes:
       - ${CI_TLS_PATH:?CI_TLS_PATH missing}/cert.pem:/receiver-cert.pem:ro
     extra_hosts:
@@ -62,6 +65,22 @@ services:
           "/dev/null",
           "http://127.0.0.1:8080/received/health",
         ]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  # The name server of the domain tests, which set its records over HTTP.
+  dns-stub:
+    image: node:22.23.4-alpine
+    command: ["node", "/dns.mjs"]
+    init: true
+    volumes:
+      - ./tests/integration/dns-server.mjs:/dns.mjs:ro
+    ports:
+      - "127.0.0.1:${CI_DNS_PORT:-8092}:80"
+    healthcheck:
+      test:
+        ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:80/health"]
       interval: 5s
       timeout: 5s
       retries: 12

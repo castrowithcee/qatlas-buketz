@@ -211,8 +211,14 @@ describe("a workspace whose time is over", () => {
         agent,
       );
     expect(seenAs()).toMatch(/^1\|/);
+    const servedAt = () =>
+      asRole(
+        `SELECT app.read_public_domain('d-${gone.id}.example.com') IS NOT NULL`,
+      );
+    expect(servedAt()).toBe("t");
     deleteWorkspace(gone.id, "29 days");
     expect(seenAs()).toBe("0|t");
+    expect(servedAt()).toBe("f");
     const empty = (id: string) =>
       Object.entries(rowsOf(id)).flatMap(([table, rows]) =>
         rows > 0 ? [] : [table],

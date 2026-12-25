@@ -228,6 +228,7 @@ UPDATE app.page SET protection = 'locked' WHERE id = '${id("locked page")}';
 INSERT INTO app.page_editor (page_id, workspace_id, user_id) VALUES ('${id("page")}', '${ws}', '${owner}');
 UPDATE app.page SET restricted = true WHERE id = '${id("page")}';
 INSERT INTO app.public_share (id, workspace_id, place_id, token) VALUES ('${id("public share")}', '${ws}', '${id("teamspace")}', '${id("public share")}');
+INSERT INTO app.public_domain (id, workspace_id, share_id, hostname, proof, verified_at, seen_at, checked_at) VALUES ('${id("domain")}', '${ws}', '${id("public share")}', 'd-${ws}.example.com', 'proof-0123456789-abcdefghij', now(), now(), now());
 INSERT INTO app.public_base (id, workspace_id, share_id, place_id, page_id, base_id, table_id, definition, print, created_by) VALUES
   ('${id("public base")}', '${ws}', '${id("public share")}', '${id("teamspace")}', '${id("page")}', '${id("base")}', '${id("table")}', '{}', '', '${owner}');
 INSERT INTO app.automation (id, workspace_id, place_id, account_id, trigger_type, action) VALUES ('${id("automation")}', '${ws}', '${id("project")}', '${member}', 'task.created', '{"type": "notify"}');

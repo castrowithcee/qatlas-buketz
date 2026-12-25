@@ -1,13 +1,16 @@
+import { PASSWORD_MAIL_JOB } from "@/lib/accounts/password-mail";
 import { query } from "@/lib/db";
 import { WORKER_MAX_AGE_SECONDS } from "@/lib/health";
 import { INSPECTION_MAIL_JOB } from "@/lib/inspection/job";
 import { getInstanceSetting } from "@/lib/instance-settings";
 import { FETCH_JOB } from "@/lib/link-previews/job";
 import { PUSH_JOB } from "@/lib/notifications/push/job";
+import { DOMAIN_MAIL_JOB } from "@/lib/shares/domain-job";
 import type { Facts } from "./judge";
 
+const MAIL_JOBS = [INSPECTION_MAIL_JOB, PASSWORD_MAIL_JOB, DOMAIN_MAIL_JOB];
 /** Jobs that fail when another service is away, which has a state of its own. */
-const OTHER_JOBS = [INSPECTION_MAIL_JOB, PUSH_JOB, FETCH_JOB];
+const OTHER_JOBS = [...MAIL_JOBS, PUSH_JOB, FETCH_JOB];
 /** Four rounds of the worker. */
 const REPORT_MAX_AGE_SECONDS = 60;
 
@@ -34,21 +37,23 @@ export async function readFacts(): Promise<Facts> {
                          WHERE status = 'queued' AND run_at <= now() AND type <> ALL ($3::text[])), 0)::float8
                 AS "oldestDueJobSeconds",
               (SELECT count(*) FROM job
-                WHERE status = 'queued' AND type = $4 AND created_at < now() - interval '5 minutes')::float8
+                WHERE status = 'queued' AND type = ANY ($4::text[]) AND created_at < now() - interval '5 minutes'
+                  -- One that was put off waits on purpose.
+                  AND (attempts > 0 OR run_at <= now()))::float8
                 AS "waitingMails",
               f.*,
               (SELECT finished_at FROM instance_backup) AS "backupAt",
               (SELECT COALESCE(json_agg(json_build_object('service', service, 'reachable', reachable, 'at', checked_at)), '[]')
                  FROM service_check WHERE checked_at > now() - make_interval(secs => $2)) AS reports
          FROM (SELECT count(*) FILTER (WHERE type <> ALL ($3::text[]))::float8 AS "failedJobs",
-                      count(*) FILTER (WHERE type = $4)::float8 AS "failedMails",
+                      count(*) FILTER (WHERE type = ANY ($4::text[]))::float8 AS "failedMails",
                       count(*) FILTER (WHERE type = $5)::float8 AS "failedPushes"
                  FROM job WHERE status = 'failed' AND finished_at > now() - interval '7 days') f`,
       [
         WORKER_MAX_AGE_SECONDS,
         REPORT_MAX_AGE_SECONDS,
         OTHER_JOBS,
-        INSPECTION_MAIL_JOB,
+        MAIL_JOBS,
         PUSH_JOB,
       ],
     ),
