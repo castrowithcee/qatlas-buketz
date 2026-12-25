@@ -12,6 +12,7 @@ import { attachEntryFile, detachEntryFile } from "./entry-files";
 import { bringBack, trashEntries } from "./entry-trash";
 import { nameUndo } from "./operation";
 import { MAX_WRITTEN_ENTRIES } from "./rules";
+import type { Protected, Refused } from "./shared";
 
 /**
  * Taking back what a line of the history did, part by part, see history-undo.ts. The database tells what that means
@@ -37,6 +38,8 @@ export type BaseUndoReason =
   | "taken"
   /** The entries at the other end are in an archived base. */
   | "archived"
+  /** They are in a base that is protected against changes. */
+  | "protected"
   /** Such as an option or a member that is gone, or none in a field that is required by now. */
   | "invalid";
 
@@ -110,15 +113,18 @@ export async function planUndo(
   return rows;
 }
 
+/** Why nothing can be taken back in the base, as app.base_undo_refusal tells it. */
+export type UndoRefusal = "forbidden" | "archived" | Protected["status"];
+
 /** The undo cannot go on, because the actor may not write there any more. */
 export class UndoStopped extends Error {
-  constructor(readonly reason: "forbidden" | "archived") {
+  constructor(readonly reason: UndoRefusal) {
     super("The undo cannot go on");
     this.name = "UndoStopped";
   }
 }
-const stopped = (status: "not_found" | "forbidden" | "archived") =>
-  new UndoStopped(status === "archived" ? "archived" : "forbidden");
+const stopped = (status: Refused["status"]) =>
+  new UndoStopped(status === "not_found" ? "forbidden" : status);
 
 /** So many texts of up to 100,000 characters are held at the same time. */
 const DESCRIBED = 50;
@@ -169,6 +175,7 @@ const REASONS: Partial<Record<string, BaseUndoReason>> = {
   [REFUSALS.link_unknown]: "target_missing",
   [REFUSALS.link_taken]: "taken",
   [REFUSALS.link_archived]: "archived",
+  [REFUSALS.link_protected]: "protected",
   [REFUSALS.file_unknown]: "target_missing",
   [REFUSALS.file_limit]: "taken",
 };
@@ -213,8 +220,9 @@ async function writeAttachments(
     const ref = { baseId, tableId, entryId: id };
     for (const file of files.files?.drop ?? []) {
       const { status } = await detachEntryFile(actor, ref, file);
-      if (status === "forbidden" || status === "archived")
+      if (status !== "detached" && status !== "not_found") {
         throw stopped(status);
+      }
       if (status === "not_found") {
         kept.push({ id, field: "files", reason: "no_permission" });
       }
@@ -290,7 +298,7 @@ export async function undoNextPart(
     [undoId],
   );
   const refusal = found[0] ? found[0].refusal : "forbidden";
-  if (refusal !== null) throw stopped(refusal as "forbidden" | "archived");
+  if (refusal !== null) throw stopped(refusal as UndoRefusal);
   const { rows } = await client.query<
     Pick<Part, "baseId" | "linking"> &
       UndoView & {

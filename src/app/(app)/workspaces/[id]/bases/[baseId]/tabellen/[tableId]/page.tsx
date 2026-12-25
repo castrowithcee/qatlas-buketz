@@ -35,10 +35,8 @@ export default async function BaseTablePage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const { id, baseId, tableId } = await params;
-  const { actor, base, tables, canManage } = await requireBaseTables(
-    id,
-    baseId,
-  );
+  const { actor, base, tables, canManage, takesChanges } =
+    await requireBaseTables(id, baseId);
   const table = tables.find((entry) => entry.id === tableId);
   if (!table) notFound();
   const path = baseTablePath(id, baseId, tableId);
@@ -53,7 +51,7 @@ export default async function BaseTablePage({
       hasPlacePermission("base", actor, baseId, "project.history"),
     ]);
   if (!fields || !resolved) notFound();
-  const manages = canManage && !base.archived;
+  const manages = canManage && takesChanges;
   const views = loadViews(actor, baseId, tableId, fields, path);
   // A view that is gone and one the actor does not see are the same.
   const viewOf = (items: Awaited<typeof views>) =>
@@ -128,7 +126,7 @@ export default async function BaseTablePage({
             current={tableId}
             view="entries"
             canManage={manages}
-            canImport={mayEdit && !base.archived}
+            canImport={mayEdit && takesChanges}
           />
         }
         beside={<TableLink {...place} to="fields" className="max-md:hidden" />}
@@ -148,7 +146,7 @@ export default async function BaseTablePage({
           <EntryHistoryRight may={mayReadHistory}>
             <EntryTable
               place={{ accountId: actor.accountId, ...place }}
-              canEdit={mayEdit && !base.archived}
+              canEdit={mayEdit && takesChanges}
               canComment={mayComment && !base.archived}
               fields={fields}
               first={first}

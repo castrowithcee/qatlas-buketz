@@ -30,6 +30,9 @@ function refusal(result: Refusal, permission: "edit" | "manage"): ApiError {
           ? "The account may not edit in this base."
           : "The account may not manage this base.",
       );
+    case "locked":
+    case "restricted":
+      return errors.baseProtected(result.status);
     case "archived":
     case "other_archived":
       return archived();

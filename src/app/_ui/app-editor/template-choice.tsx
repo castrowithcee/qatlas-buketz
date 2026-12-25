@@ -33,6 +33,10 @@ export const TEMPLATE_FAILURES = {
   unfit_table:
     "Der Tabelle fehlt inzwischen ein Feld, das diese Vorlage braucht. Wähle eine andere Vorlage.",
   archived: "Die Base ist archiviert.",
+  locked:
+    "Die Base ist gesperrt, und diese Vorlage braucht darin neue Ansichten. Entsperre die Base zuerst, oder beginne mit „Liste mit Details“.",
+  restricted:
+    "Die Base dürfen nur bestimmte Personen bearbeiten, und diese Vorlage braucht darin neue Ansichten. Beginne mit „Liste mit Details“, oder frag einen Verwalter der Base.",
   forbidden: "Du darfst das in dieser Base nicht mehr.",
   signed_out: "Du bist abgemeldet. Melde dich an und versuche es noch einmal.",
   failed: "Das ließ sich nicht anlegen. Prüfe den Namen.",

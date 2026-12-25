@@ -24,7 +24,7 @@ import {
   type DependentField,
   type Settled,
 } from "./formula-store";
-import { lockBase, UUID, type Refused } from "./shared";
+import { changingBase, lockWritableBase, UUID, type Refused } from "./shared";
 import { getTableIn, type BaseTable } from "./tables";
 
 /**
@@ -258,9 +258,9 @@ export function deleteBaseTable(
   tableId: string,
   version: number,
 ): Promise<DeleteBaseTableResult> {
-  return withActingAccount<DeleteBaseTableResult>(actor, async (client) => {
+  return changingBase<DeleteBaseTableResult>(actor, async (client) => {
     await lockFormulas(client, baseId);
-    const base = await lockBase(client, baseId);
+    const base = await lockWritableBase(client, baseId);
     if (base.status !== "ok") return base;
     const before = await getTableIn(client, baseId, tableId);
     if (!before) return { status: "not_found" };
@@ -367,7 +367,7 @@ export function deleteBaseField(
   fieldId: string,
   version: number,
 ): Promise<DeleteBaseFieldResult> {
-  return withActingAccount<DeleteBaseFieldResult>(actor, async (client) => {
+  return changingBase<DeleteBaseFieldResult>(actor, async (client) => {
     const locked = await lockSides(client, baseId, fieldId);
     // Without a field here nothing is told of another side.
     const before =
@@ -489,9 +489,9 @@ export function restoreBaseTable(
   tableId: string,
   version: number,
 ): Promise<RestoreBaseTableResult> {
-  return withActingAccount<RestoreBaseTableResult>(actor, async (client) => {
+  return changingBase<RestoreBaseTableResult>(actor, async (client) => {
     await lockFormulas(client, baseId);
-    const base = await lockBase(client, baseId);
+    const base = await lockWritableBase(client, baseId);
     if (base.status !== "ok") return base;
     const { workspaceId } = base;
     const found =
@@ -551,7 +551,7 @@ export function restoreBaseField(
   fieldId: string,
   version: number,
 ): Promise<RestoreBaseFieldResult> {
-  return withActingAccount<RestoreBaseFieldResult>(actor, async (client) => {
+  return changingBase<RestoreBaseFieldResult>(actor, async (client) => {
     const locked = await lockSides(client, baseId, fieldId);
     if (
       locked.status === "not_found" ||

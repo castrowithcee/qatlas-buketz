@@ -1,3 +1,4 @@
+import { BASE_PROTECTED } from "./base-locked";
 import type {
   BaseConversionDenied,
   BaseFieldConversion,
@@ -18,6 +19,9 @@ export function conversionRefusalText(
       return "Dafür fehlt dir die Berechtigung.";
     case "archived":
       return "Die Base ist archiviert.";
+    case "locked":
+    case "restricted":
+      return BASE_PROTECTED[result.status];
     case "same_type":
       return "Das Feld hat diesen Typ schon.";
     case "already_converting":

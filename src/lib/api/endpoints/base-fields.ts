@@ -1,3 +1,4 @@
+import { BASE_NOT_PROTECTED } from "./base-protection";
 import { z } from "zod";
 import {
   BASE_DESCRIPTION_MAX_LENGTH,
@@ -574,8 +575,7 @@ const CONVERSION_PAIRS = BASE_FIELD_TYPES.filter(
 )
   .map((from) => `${from} to ${BASE_CONVERSIONS[from].join(", ")}`)
   .join("; ");
-const RULE =
-  "Needs the permission to manage the base. An archived base answers 409 base_archived.";
+const RULE = `Needs the permission to manage the base. An archived base answers 409 base_archived. ${BASE_NOT_PROTECTED}`;
 const fields = () =>
   import("@/app/api/v1/bases/[baseId]/tables/[tableId]/fields/route");
 const field = () =>

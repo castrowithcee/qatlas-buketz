@@ -1,5 +1,6 @@
 "use server";
 
+import { BASE_PROTECTED } from "@/app/_ui/base-locked";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { readFieldValue } from "@/app/_ui/field-value";
@@ -61,6 +62,9 @@ function refusal(
       return `Dafür fehlt dir die Berechtigung. ${KEEP}`;
     case "archived":
       return `Die Base ist archiviert. ${KEEP}`;
+    case "locked":
+    case "restricted":
+      return `${BASE_PROTECTED[result.status]} ${KEEP}`;
     case "invalid_value": {
       const id = result.fieldId.toLowerCase();
       const field = fields.find((one) => one.id === id);

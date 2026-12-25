@@ -1,3 +1,4 @@
+import { BASE_NOT_PROTECTED } from "./base-protection";
 import { z } from "zod";
 import { MAX_ENTRY_FILES } from "@/lib/fields/value";
 import type { Endpoint } from "../contract";
@@ -35,8 +36,7 @@ export const baseEntryUploadQuerySchema = fileCreationQuerySchema.extend({
 
 const ENTRY = "/api/v1/bases/{baseId}/tables/{tableId}/entries/{entryId}";
 const ATTACHMENTS = `${ENTRY}/attachments`;
-const RIGHTS =
-  "Needs the permission to edit in the base. An archived base answers 409 base_archived.";
+const RIGHTS = `Needs the permission to edit in the base. An archived base answers 409 base_archived. ${BASE_NOT_PROTECTED}`;
 const UNCHANGED =
   "The entry and its version stay as they are, the changes of the workspace name it as base_entry_files.";
 const LIMIT = `409 when there are ${MAX_ENTRY_FILES} files already.`;

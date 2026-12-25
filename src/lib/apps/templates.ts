@@ -1,7 +1,7 @@
 import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
 import { loadShape } from "@/lib/bases/entry";
-import { lockBase, UUID, type Refused } from "@/lib/bases/shared";
+import { changingBase, lockBase, UUID, type Refused } from "@/lib/bases/shared";
 import { haveSharedViews } from "@/lib/bases/views";
 import { withActingAccount } from "@/lib/db";
 import type { BaseFieldType } from "@/lib/fields/value";
@@ -74,7 +74,7 @@ async function loadTable(
   };
 }
 
-/** The page with the views it needs, which the base has from then on. The caller holds the base. */
+/** The page with the views it needs, which the base has from then on. The caller holds the base, within changingBase. */
 export async function buildPage(
   client: PoolClient,
   actor: Actor,
@@ -111,7 +111,7 @@ export function createAppPage(
   baseId: string,
   input: AppPageInput,
 ): Promise<CreateAppPageResult> {
-  return withActingAccount<CreateAppPageResult>(actor, async (client) => {
+  return changingBase<CreateAppPageResult>(actor, async (client) => {
     const base = await lockBase(client, baseId, "FOR SHARE");
     if (base.status !== "ok") return base;
     const built = await buildPage(client, actor, baseId, input);

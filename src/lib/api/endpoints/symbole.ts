@@ -1,3 +1,4 @@
+import { BASE_NOT_PROTECTED } from "./base-protection";
 import { z } from "zod";
 import { SYMBOL_IMAGE_MAX_BYTES } from "@/lib/symbols/rules";
 import type { Endpoint } from "../contract";
@@ -82,7 +83,7 @@ const TARGETS = [
     kind: "base",
     path: "/api/v1/bases/{baseId}",
     reads: "For everybody who may see the base.",
-    writes: "Needs the permission to manage the base.",
+    writes: `Needs the permission to manage the base. ${BASE_NOT_PROTECTED}`,
   },
   {
     kind: "page",

@@ -38,6 +38,9 @@ function throwRefusal(
       throw errors.notFound();
     case "forbidden":
       throw errors.forbidden(`The account may not manage this ${kind}.`);
+    case "locked":
+    case "restricted":
+      throw errors.baseProtected(refusal.status);
     case "version_conflict":
       throw errors.versionConflict(refusal.currentVersion);
   }

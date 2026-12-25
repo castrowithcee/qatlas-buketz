@@ -41,6 +41,9 @@ export function throwBaseAppRefusal(result: Refusal): never {
       throw errors.forbidden("The account may not manage this base.");
     case "archived":
       throw archived();
+    case "locked":
+    case "restricted":
+      throw errors.baseProtected(result.status);
     case "version_conflict":
       throw errors.versionConflict(result.currentVersion);
     case "invalid_name":

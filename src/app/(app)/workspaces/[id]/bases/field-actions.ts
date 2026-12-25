@@ -1,5 +1,6 @@
 "use server";
 
+import { BASE_PROTECTED } from "@/app/_ui/base-locked";
 import { refresh } from "next/cache";
 import { z } from "zod";
 import type { FieldFormState } from "@/app/_ui/field-admin";
@@ -50,6 +51,7 @@ const REFUSALS = {
   not_found: "Dieses Feld gibt es hier nicht.",
   forbidden: FORBIDDEN,
   archived: "Die Base ist archiviert.",
+  ...BASE_PROTECTED,
   invalid_name: `Der Name ist leer oder länger als ${ENTRY_NAME_MAX_LENGTH} Zeichen.`,
   invalid_description: `Die Beschreibung ist länger als ${BASE_DESCRIPTION_MAX_LENGTH} Zeichen.`,
   invalid_label: "Die Beschriftung ist leer oder länger als 50 Zeichen.",

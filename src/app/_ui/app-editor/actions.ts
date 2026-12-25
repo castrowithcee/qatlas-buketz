@@ -85,6 +85,8 @@ export type CreatePageAnswer =
         | "unknown_table"
         | "unfit_table"
         | "archived"
+        | "locked"
+        | "restricted"
         | "forbidden"
         | "signed_out"
         | "failed";

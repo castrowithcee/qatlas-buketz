@@ -22,7 +22,14 @@ export async function requireBase(workspaceId: string, baseId: string) {
     baseId,
     "project.manage",
   );
-  return { session, actor, base, canManage };
+  return {
+    session,
+    actor,
+    base,
+    canManage,
+    /** Whether it takes changes from whoever may make them. */
+    takesChanges: !base.archived && base.isOpen,
+  };
 }
 
 /** The base with its tables in their order, with what a change of one is based on. */

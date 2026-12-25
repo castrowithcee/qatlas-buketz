@@ -22,6 +22,8 @@ export type CreateAppAnswer =
         | "unknown_table"
         | "unfit_table"
         | "archived"
+        | "locked"
+        | "restricted"
         | "forbidden"
         | "signed_out"
         | "failed";
@@ -47,6 +49,8 @@ export async function createAppAction(
     case "unknown_table":
     case "unfit_table":
     case "archived":
+    case "locked":
+    case "restricted":
     case "forbidden":
       return { status: result.status };
     case "not_found":

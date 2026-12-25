@@ -1,7 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
-import { withActingAccount } from "@/lib/db";
 import {
   BASE_CONVERSIONS,
   canConvert,
@@ -37,7 +36,7 @@ import {
   type DependentField,
 } from "./formula-store";
 import { MAX_FIELD_OPTIONS } from "./rules";
-import { lockBase, type Refused } from "./shared";
+import { changingBase, lockWritableBase, type Refused } from "./shared";
 import { entryNameSql, recordSettled } from "./trash";
 
 /**
@@ -250,65 +249,62 @@ export function previewBaseConversion(
   fieldId: string,
   to: BaseFieldType,
 ): Promise<PreviewBaseConversionResult> {
-  return withActingAccount<PreviewBaseConversionResult>(
-    actor,
-    async (client) => {
-      const refused = await refuse(client, baseId, tableId, "project.manage");
-      if (refused) return refused;
-      const found = await convertible(client, tableId, fieldId, to);
-      if (found.status !== "ok") return found;
-      const { field } = found;
-      const plan = await makePlan(client, field, to);
-      if (plan.status !== "ok") return plan;
-      const { rows: named } = await client.query<{
-        id: string;
-        name: string | null;
-      }>(
-        `SELECT e.id, ${entryNameSql("e", "e.table_id")} AS name FROM base_entry e WHERE e.id = ANY ($1::uuid[])`,
-        [plan.losses.map(({ id }) => id)],
-      );
-      const nameOf = new Map(named.map(({ id, name }) => [id, name]));
-      const { fields, hidden } = await describeInUse(client, plan.unavailable);
-      const listed = (options: { name: string }[]): BaseConversionOptions => ({
-        total: options.length,
-        names: options.slice(0, PREVIEW_OPTION_NAMES).map(({ name }) => name),
-      });
-      const { preset } = plan;
-      return {
-        status: "ok",
-        preview: {
-          type: to,
-          state: plan.state,
-          values: plan.values,
-          changes: Array.from(plan.changes, ([text, newText]) => ({
-            text: shortened(text),
-            newText: shortened(newText),
-          })),
-          losses: plan.losses.map(({ id, text }) => ({
-            id,
-            name: nameOf.get(id) ?? null,
-            text: shortened(text),
-          })),
-          newOptions: {
-            ...listed(plan.newOptions),
-            trashedOnly: plan.newOptions.filter(
-              ({ name }) => !plan.seen.has(name),
-            ).length,
-          },
-          reactivatedOptions: listed(plan.reactivatedOptions),
-          deactivatedOptions: hasOptions(to)
-            ? 0
-            : plan.options.filter(({ active }) => active).length,
-          defaultValue: preset && {
-            text: shortened(preset.text),
-            newText: preset.newText && shortened(preset.newText),
-          },
-          formulas: { fields, hidden },
-          views: await findAffectedViews(client, field, to, plan),
+  return changingBase<PreviewBaseConversionResult>(actor, async (client) => {
+    const refused = await refuse(client, baseId, tableId, "project.manage");
+    if (refused) return refused;
+    const found = await convertible(client, tableId, fieldId, to);
+    if (found.status !== "ok") return found;
+    const { field } = found;
+    const plan = await makePlan(client, field, to);
+    if (plan.status !== "ok") return plan;
+    const { rows: named } = await client.query<{
+      id: string;
+      name: string | null;
+    }>(
+      `SELECT e.id, ${entryNameSql("e", "e.table_id")} AS name FROM base_entry e WHERE e.id = ANY ($1::uuid[])`,
+      [plan.losses.map(({ id }) => id)],
+    );
+    const nameOf = new Map(named.map(({ id, name }) => [id, name]));
+    const { fields, hidden } = await describeInUse(client, plan.unavailable);
+    const listed = (options: { name: string }[]): BaseConversionOptions => ({
+      total: options.length,
+      names: options.slice(0, PREVIEW_OPTION_NAMES).map(({ name }) => name),
+    });
+    const { preset } = plan;
+    return {
+      status: "ok",
+      preview: {
+        type: to,
+        state: plan.state,
+        values: plan.values,
+        changes: Array.from(plan.changes, ([text, newText]) => ({
+          text: shortened(text),
+          newText: shortened(newText),
+        })),
+        losses: plan.losses.map(({ id, text }) => ({
+          id,
+          name: nameOf.get(id) ?? null,
+          text: shortened(text),
+        })),
+        newOptions: {
+          ...listed(plan.newOptions),
+          trashedOnly: plan.newOptions.filter(
+            ({ name }) => !plan.seen.has(name),
+          ).length,
         },
-      };
-    },
-  );
+        reactivatedOptions: listed(plan.reactivatedOptions),
+        deactivatedOptions: hasOptions(to)
+          ? 0
+          : plan.options.filter(({ active }) => active).length,
+        defaultValue: preset && {
+          text: shortened(preset.text),
+          newText: preset.newText && shortened(preset.newText),
+        },
+        formulas: { fields, hidden },
+        views: await findAffectedViews(client, field, to, plan),
+      },
+    };
+  });
 }
 
 export type ConvertBaseFieldResult =
@@ -332,10 +328,10 @@ export function convertBaseField(
   input: { type: BaseFieldType; state: string; emptied?: number },
 ): Promise<ConvertBaseFieldResult> {
   const { type: to, state, emptied = 0 } = input;
-  return withActingAccount<ConvertBaseFieldResult>(actor, async (client) => {
+  return changingBase<ConvertBaseFieldResult>(actor, async (client) => {
     await lockFormulas(client, baseId);
     // From here on nobody writes entries of the base, so the plan holds.
-    const base = await lockBase(client, baseId);
+    const base = await lockWritableBase(client, baseId);
     if (base.status !== "ok") return base;
     const { workspaceId } = base;
     if (!(await seesTable(client, baseId, tableId))) {

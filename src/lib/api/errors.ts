@@ -257,6 +257,23 @@ export const errors = {
       message: "Nothing was changed. The page is locked against changes.",
       next,
     }),
+  /** The base, or another one that is concerned, is protected against changes. Never tells which one or who may. */
+  baseProtected: (status: "locked" | "restricted") =>
+    status === "locked"
+      ? new ApiError({
+          status: 409,
+          code: "base_locked",
+          message:
+            "Nothing was changed. The base or another one that this concerns is locked against changes.",
+          next: "Leave the base as it is unless the change is wanted all the same. Then unlock it with PUT /api/v1/bases/{baseId}/protection and send the change with a new Idempotency-Key.",
+        })
+      : new ApiError({
+          status: 403,
+          code: "base_restricted",
+          message:
+            "Nothing was changed. Only certain people may change the base or another one that this concerns.",
+          next: "Leave the base as it is, or ask whoever manages it to add the account to those who may change it. GET /api/v1/bases/{baseId}/protection tells more.",
+        }),
   /** Only others may change a page that is concerned. Never tells which one or who. `next`: for shares. */
   pageRestricted: (
     next = "Leave the page as it is, or ask whoever manages its place to add the account to those who may change it. GET /api/v1/pages/{pageId}/protection tells more.",

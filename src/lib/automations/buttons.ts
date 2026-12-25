@@ -18,7 +18,9 @@ export type ButtonRef = {
 export type PressResult =
   | { status: "pressed"; run: { id: string; status: AutomationRunStatus } }
   /** unavailable: no rule, or one that is off, rests or cannot act, without saying which. */
-  | { status: "not_found" | "forbidden" | "unavailable" };
+  | { status: "not_found" | "forbidden" | "unavailable" }
+  /** The base is protected against the actor. */
+  | { status: "locked" | "restricted" };
 
 const idsOf = ({ baseId, tableId, entryId, fieldId }: ButtonRef) => [
   baseId,

@@ -1,5 +1,5 @@
 import type { Actor } from "@/lib/auth/actor";
-import { lockBase, UUID, type Refused } from "@/lib/bases/shared";
+import { lockBase, UUID, type LockRefused } from "@/lib/bases/shared";
 import {
   selectTrashed,
   withTrash,
@@ -16,7 +16,7 @@ import { recordApp, selectShown, toResult } from "./write";
  */
 
 export type DeleteBaseAppResult =
-  { status: "deleted"; app: TrashedBaseObject } | Refused | VersionConflict;
+  { status: "deleted"; app: TrashedBaseObject } | LockRefused | VersionConflict;
 
 /** Whoever uses the app loses it at once. */
 export function deleteBaseApp(
@@ -51,7 +51,7 @@ export function deleteBaseApp(
 export type RestoreBaseAppResult =
   | { status: "restored"; app: BaseApp }
   /** Also for an app that is not in the trash, or no longer. */
-  | Refused
+  | LockRefused
   | VersionConflict;
 
 /** Takes an app out of the trash, published if it was. Another one may stand in its place: then it goes behind that. */

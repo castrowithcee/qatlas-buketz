@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
+import { changingBase, type Protected } from "@/lib/bases/shared";
 import { query, withActingAccount } from "@/lib/db";
 import { lockVersion, type VersionConflict } from "@/lib/db/version";
 import { clientHasPlacePermission } from "@/lib/permissions";
@@ -9,6 +10,7 @@ import type {
   BaseAutomationAction,
   BaseAutomationRunReason,
   BaseAutomationTrigger,
+  BasePauseReason,
 } from "./base-rules";
 import {
   checkAction,
@@ -71,7 +73,7 @@ export type BaseAutomation = Rule & {
   baseId: string;
   trigger: BaseAutomationTrigger;
   action: Exclude<BaseAutomationAction, HidingAction> | HiddenPart;
-  pauseReason: AutomationPauseReason | null;
+  pauseReason: BasePauseReason | null;
 };
 
 /** The action, with null for a project or webhook the actor does not see. */
@@ -193,6 +195,8 @@ const ruleColumns = (kind: Shown<OneOf>) => `a.id, ${kind.columns},
   ${instant("a.created_at")} AS "createdAt", a.version`;
 
 export type AutomationRefusal = { status: "not_found" | "forbidden" };
+type WriteRefusal<R extends OneOf> =
+  AutomationRefusal | (R extends BaseAutomation ? Protected : never);
 
 /** Why the actor may not read or change the rules of the place, null when it may. */
 async function refusal(
@@ -205,10 +209,15 @@ async function refusal(
   const may = (permission: "project.view" | "project.manage") =>
     clientHasPlacePermission(client, place, placeId, permission);
   if (!(await may("project.view"))) return { status: "not_found" };
-  return (access === "read" || actor.tokenId === undefined) &&
-    (await may("project.manage"))
-    ? null
-    : { status: "forbidden" };
+  if (access === "write" && actor.tokenId !== undefined) {
+    return { status: "forbidden" };
+  }
+  if (!(await may("project.manage"))) return { status: "forbidden" };
+  // Before what the rule names is checked, which would only tell that the rule cannot act.
+  if (access === "write" && place === "base") {
+    await client.query("SELECT app.check_base_writable($1)", [placeId]);
+  }
+  return null;
 }
 
 const selectAutomation = async <R extends OneOf>(
@@ -309,13 +318,19 @@ function get<R extends OneOf>(
   });
 }
 
-/** Turns a second rule for a button, which the database refuses, into an answer about the trigger. */
-async function unlessTaken<T>(
+/** Only what belongs to a base is refused because of its protection, see app.check_base_part. */
+const writing = <R extends OneOf, T>(
   actor: Actor,
   work: (client: PoolClient) => Promise<T>,
-): Promise<T | InvalidAutomation> {
+) => changingBase(actor, work) as Promise<T | WriteRefusal<R>>;
+
+/** Turns a second rule for a button, which the database refuses, into an answer about the trigger. */
+async function unlessTaken<R extends OneOf, T>(
+  actor: Actor,
+  work: (client: PoolClient) => Promise<T>,
+): Promise<T | InvalidAutomation | WriteRefusal<R>> {
   try {
-    return await withActingAccount(actor, work);
+    return await writing<R, T>(actor, work);
   } catch (error) {
     const { code, constraint } = error as {
       code?: string;
@@ -328,7 +343,7 @@ async function unlessTaken<T>(
 
 export type CreateAutomationResult<R extends OneOf = Automation> =
   | { status: "created"; automation: R }
-  | AutomationRefusal
+  | WriteRefusal<R>
   | InvalidAutomation
   | { status: "limit_reached" };
 
@@ -339,7 +354,7 @@ function create<R extends OneOf, Trigger, Action>(
   placeId: string,
   input: { trigger: Trigger; action: Action },
 ): Promise<CreateAutomationResult<R>> {
-  return unlessTaken<CreateAutomationResult<R>>(actor, async (client) => {
+  return unlessTaken<R, CreateAutomationResult<R>>(actor, async (client) => {
     const refused = await refusal(client, actor, kind, placeId, "write");
     if (refused) return refused;
     const place = await selectPlace(client, placeId);
@@ -397,7 +412,7 @@ function create<R extends OneOf, Trigger, Action>(
 
 export type ChangeAutomationResult<R extends OneOf = Automation> =
   | { status: "changed"; automation: R }
-  | AutomationRefusal
+  | WriteRefusal<R>
   | InvalidAutomation
   | VersionConflict;
 
@@ -419,7 +434,7 @@ function change<R extends OneOf, Trigger, Action>(
     version: number;
   },
 ): Promise<ChangeAutomationResult<R>> {
-  return unlessTaken<ChangeAutomationResult<R>>(actor, async (client) => {
+  return unlessTaken<R, ChangeAutomationResult<R>>(actor, async (client) => {
     const refused = await refusal(client, actor, kind, placeId, "write");
     if (refused) return refused;
     if (!(await selectAutomation(client, kind, placeId, automationId))) {
@@ -505,18 +520,18 @@ function change<R extends OneOf, Trigger, Action>(
   });
 }
 
-export type RemoveAutomationResult =
-  { status: "removed" } | AutomationRefusal | VersionConflict;
+export type RemoveAutomationResult<R extends OneOf = Automation> =
+  { status: "removed" } | WriteRefusal<R> | VersionConflict;
 
 /** Deletes a rule with its log and everything that still waits. */
-function remove(
-  kind: Shown<OneOf>,
+function remove<R extends OneOf>(
+  kind: Shown<R>,
   actor: Actor,
   placeId: string,
   automationId: string,
   version: number,
-): Promise<RemoveAutomationResult> {
-  return withActingAccount(actor, async (client) => {
+): Promise<RemoveAutomationResult<R>> {
+  return writing<R, RemoveAutomationResult<R>>(actor, async (client) => {
     const refused = await refusal(client, actor, kind, placeId, "write");
     if (refused) return refused;
     if (!(await selectAutomation(client, kind, placeId, automationId))) {

@@ -2,7 +2,12 @@ import { randomUUID } from "node:crypto";
 import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
 import { normalizeBaseDescription, normalizeBaseName } from "@/lib/bases/rules";
-import { lockBase, type Refused } from "@/lib/bases/shared";
+import {
+  changingBase,
+  lockBase,
+  type LockRefused,
+  type Refused,
+} from "@/lib/bases/shared";
 import { withActingAccount } from "@/lib/db";
 import { positionBehind } from "@/lib/db/position";
 import { lockVersion, type VersionConflict } from "@/lib/db/version";
@@ -212,6 +217,7 @@ export type CreateBaseAppResult =
   | InvalidLook
   | InvalidApp
   | AppPageRefusal
+  /** locked, restricted: only for a template with views that the base does not have yet. */
   | Refused;
 
 /**
@@ -228,7 +234,7 @@ export async function createBaseApp(
 ): Promise<CreateBaseAppResult> {
   const checked = checkLook(input);
   if (checked.status !== "ok") return checked;
-  return withActingAccount<CreateBaseAppResult>(actor, async (client) => {
+  return changingBase<CreateBaseAppResult>(actor, async (client) => {
     const base = await lockBase(client, baseId);
     if (base.status !== "ok") return base;
     let { document: sent = EMPTY_APP } = input;
@@ -260,7 +266,9 @@ export async function createBaseApp(
 }
 
 export type DuplicateBaseAppResult =
-  { status: "created"; app: BaseApp } | { status: "invalid_name" } | Refused;
+  | { status: "created"; app: BaseApp }
+  | { status: "invalid_name" }
+  | LockRefused;
 
 /** Adds a copy of the draft directly behind its app, under another name. It is not published. */
 export async function duplicateBaseApp(
@@ -300,7 +308,7 @@ export type ChangeBaseAppResult =
         | "address_taken";
     }
   | InvalidLook
-  | Refused
+  | LockRefused
   | VersionConflict;
 
 /**
@@ -399,7 +407,7 @@ async function lockDraft(
   version: number,
 ): Promise<
   | { status: "ok"; base: Base; id: string; document: AppDocument }
-  | Refused
+  | LockRefused
   | VersionConflict
 > {
   const base = await lockBase(client, baseId, "FOR SHARE");
@@ -415,7 +423,7 @@ async function lockDraft(
 }
 
 export type SaveBaseAppDraftResult =
-  { status: "saved"; draft: BaseAppDraft } | Refused | VersionConflict;
+  { status: "saved"; draft: BaseAppDraft } | LockRefused | VersionConflict;
 
 async function writeDraft(
   client: PoolClient,
@@ -528,7 +536,7 @@ export type PublishBaseAppResult =
     }
   /** The views it names have more than MAX_VIEWS_BYTES of settings. */
   | { status: "views_too_large" }
-  | Refused
+  | LockRefused
   | VersionConflict;
 
 /**

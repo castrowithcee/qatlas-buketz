@@ -11,7 +11,7 @@ import type { ImportJob } from "../job";
 import type { BaseComparison } from "./comparison";
 import { importedName, selectKnownFiles, type KnownFile } from "./files";
 import type { SourceFolder } from "./format";
-import { BaseImportFailure, type ImportBase } from "./job";
+import { throwWhenClosed, type ImportBase } from "./job";
 import type { BasePlan } from "./mapping";
 import { mayManage, recordOrigins, whileExecuting } from "./structure";
 
@@ -105,9 +105,7 @@ async function takeFolders(
           { kind: "base", id: base.baseId },
           { name: importedName(name), parentId: above },
         );
-        if (result.status === "archived") {
-          throw new BaseImportFailure("base_archived");
-        }
+        throwWhenClosed(result);
         // Somebody may have deleted the one above, or moved it.
         if (
           result.status === "too_deep" ||
@@ -321,9 +319,7 @@ async function release(
     return;
   }
   if (!("fileId" in target)) {
-    if (released.status === "archived") {
-      throw new BaseImportFailure("base_archived");
-    }
+    throwWhenClosed(released);
     throw new Error("A file could not be created");
   }
   // Somebody changed it since the preview, or it lies where the actor may not edit: it stays as it is.

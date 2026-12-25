@@ -10,7 +10,7 @@ import { VIEW_NAME_MAX_LENGTH } from "@/lib/views/rules";
 import type { ImportJob } from "../job";
 import type { BaseComparison } from "./comparison";
 import { keyOf, type SourceView } from "./format";
-import { whileCurrent, type ImportBase } from "./job";
+import { throwWhenClosed, whileCurrent, type ImportBase } from "./job";
 import type { TablePlan } from "./mapping";
 import { recordOrigins, whileExecuting } from "./structure";
 import { entriesInViews, translateView } from "./views";
@@ -157,7 +157,12 @@ async function addView(
   const { id, version } = made.view;
   // Whoever may not share keeps it for itself.
   if (view.shared) {
-    await changeBaseView(actor, baseId, tableId, id, { version, shared: true });
+    throwWhenClosed(
+      await changeBaseView(actor, baseId, tableId, id, {
+        version,
+        shared: true,
+      }),
+    );
   }
   return id;
 }

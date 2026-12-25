@@ -7,8 +7,12 @@ import { checkWritable, lockWritable } from "@/lib/pages/content-write";
 import { pageSymbol, pageSymbolSql } from "@/lib/symbols/read";
 import type { PageSymbol } from "@/lib/symbols/rules";
 import { recordChange } from "@/lib/sync";
-import { MAX_PAGE_VIEWS, type BaseViewPresentation } from "./rules";
-import { UUID } from "./shared";
+import {
+  MAX_PAGE_VIEWS,
+  type BaseProtection,
+  type BaseViewPresentation,
+} from "./rules";
+import { PROTECTION, UUID } from "./shared";
 import {
   baseViewOptionsSchema,
   type BaseViewOptions,
@@ -244,6 +248,7 @@ export type ShownBase = {
     name: string;
     symbol: PageSymbol | null;
     archived: boolean;
+    protection: BaseProtection;
   };
   /** Null for a base without a table. */
   table: { id: string; name: string } | null;
@@ -293,8 +298,9 @@ export async function resolveShownBase(
   const found = await withActingAccount(actor, async (client) => {
     const bases = await client.query<ShownBase["base"] & { canEdit: boolean }>(
       `SELECT b.id, b.workspace_id AS "workspaceId", b.name, ${pageSymbolSql("b.id")} AS symbol,
-              b.archived_at IS NOT NULL AS archived,
-              b.archived_at IS NULL AND app.has_place_permission(b.id, 'project.edit') AS "canEdit"
+              b.archived_at IS NOT NULL AS archived, ${PROTECTION} AS protection,
+              b.archived_at IS NULL AND app.base_refusal(b.id) IS NULL
+                AND app.has_place_permission(b.id, 'project.edit') AS "canEdit"
          FROM base b WHERE b.id = $1`,
       [baseId],
     );

@@ -242,7 +242,7 @@ const REFUSALS =
   "400 invalid_app when the document is not in the format, with the page, block and path of each issue in appIssues. 400 invalid_bindings when it binds to something that is not there or does not fit, with page and block in appGaps.";
 
 const TEMPLATE_REFUSALS =
-  "400 unknown_table when the base has no such table, 400 unfit_table when the table lacks a field that the template needs.";
+  "400 unknown_table when the base has no such table, 400 unfit_table when the table lacks a field that the template needs. While the base is protected, a template with views that it does not have yet answers 409 base_locked or 403 base_restricted.";
 
 export const appsEndpoints: Endpoint[] = [
   {

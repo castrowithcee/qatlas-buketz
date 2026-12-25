@@ -1,19 +1,24 @@
 "use server";
 
 import { actor } from "@/app/_ui/field-actions";
-import { getButtonRun, pressButton, type ButtonRef } from "@/lib/automations";
+import {
+  getButtonRun,
+  pressButton,
+  type ButtonRef,
+  type PressResult,
+} from "@/lib/automations";
 
 /** The id of the run that the press queued or joined. */
 export async function pressButtonAction(
   button: ButtonRef,
 ): Promise<
   | { status: "pressed"; runId: string }
-  | { status: "not_found" | "forbidden" | "unavailable" }
+  | Exclude<PressResult, { status: "pressed" }>
 > {
   const result = await pressButton(await actor(), button);
   return result.status === "pressed"
     ? { status: result.status, runId: result.run.id }
-    : { status: result.status };
+    : result;
 }
 
 export async function buttonRunAction(button: ButtonRef, runId: string) {

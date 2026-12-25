@@ -8,7 +8,7 @@ import {
   publishBaseApp,
 } from "@/lib/apps";
 import type { AppPage } from "@/lib/apps/format";
-import { changeBase, getBase, listBaseViews } from "@/lib/bases";
+import { changeBase, getBase, listBaseViews, protectBase } from "@/lib/bases";
 import {
   actor,
   addField,
@@ -215,6 +215,27 @@ it("takes no table of another base, and tells nothing of it", async () => {
     expect(error.code).toBe("unknown_table");
   }
   expect(await viewsOf(other)).toEqual([]);
+});
+
+it("adds nothing to a locked base, but makes what needs no new view", async () => {
+  const table = await newTable(base, "Gesperrt");
+  got(await protectBase(manager, base, "locked"), "changed");
+  const make = (template: string, tableId: string) =>
+    send("POST", `/bases/${base}/apps`, "manager", {
+      name: "Gesperrt",
+      page: { template, name: "Seite", tableId },
+    });
+  const { error } = await answered(
+    await make("dashboard", table.id),
+    409,
+    "locked",
+  );
+  expect(error.code).toBe("base_locked");
+  expect(await viewsOf(table)).toEqual([]);
+  await answered(await make("details", table.id), 201, "details");
+  // The base has its views already.
+  await answered(await make("dashboard", wines.id), 201, "dashboard");
+  got(await protectBase(manager, base, "none"), "changed");
 });
 
 it("is only for those who manage the base while it is not archived", async () => {

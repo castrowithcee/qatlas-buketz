@@ -11,7 +11,7 @@ import { loadOptionIds, loadShape } from "./entry";
 import { filterConditions } from "./entry-filter";
 import { seesTable } from "./fields";
 import type { BaseViewPresentation } from "./rules";
-import { UUID } from "./shared";
+import { changingBase, UUID, type Protected } from "./shared";
 import {
   baseViewOptionsSchema,
   namedPeople,
@@ -395,8 +395,8 @@ export async function createBaseView(
 
 /**
  * The ids of shared views that show just this, in the order given. One that the table has already is taken, the others
- * are added behind all views. Null when the actor may not share any. The caller holds the base and has checked the
- * table and the options.
+ * are added behind all views. Null when the actor may not share any. The caller holds the base, within changingBase, and has
+ * checked the table and the options.
  */
 export async function haveSharedViews(
   client: PoolClient,
@@ -443,6 +443,8 @@ export type ChangeBaseViewResult =
   | { status: "invalid_name" | "invalid_after" | "not_found" | "forbidden" }
   /** Taking the sharing back would leave the view to nobody. */
   | { status: "author_gone" }
+  /** Only of a shared view, or for sharing one. */
+  | Protected
   | InvalidBaseViewOptions
   | VersionConflict;
 
@@ -474,7 +476,7 @@ export async function changeBaseView(
     change.name === undefined ? undefined : normalizeViewName(change.name);
   if (name === null) return { status: "invalid_name" };
 
-  return withActingAccount<ChangeBaseViewResult>(actor, async (client) => {
+  return changingBase<ChangeBaseViewResult>(actor, async (client) => {
     await lockViewOrder(client, tableId);
     const before = await selectView(client, actor, baseId, tableId, viewId);
     if (!before) return { status: "not_found" };
@@ -549,6 +551,8 @@ export async function changeBaseView(
 export type RemoveBaseViewResult =
   | { status: "removed" }
   | { status: "not_found" | "forbidden" }
+  /** Only of a shared view. */
+  | Protected
   | VersionConflict;
 
 export function removeBaseView(
@@ -558,7 +562,7 @@ export function removeBaseView(
   viewId: string,
   version: number,
 ): Promise<RemoveBaseViewResult> {
-  return withActingAccount<RemoveBaseViewResult>(actor, async (client) => {
+  return changingBase<RemoveBaseViewResult>(actor, async (client) => {
     const row = await selectView(client, actor, baseId, tableId, viewId);
     if (!row) return { status: "not_found" };
     if (!row.canChange) return { status: "forbidden" };
