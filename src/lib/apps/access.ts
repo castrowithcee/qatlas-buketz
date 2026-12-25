@@ -80,11 +80,11 @@ async function selectGrant(
   return toGrant(rows[0]!);
 }
 
-type ManagedApp = { status: "ok"; workspaceId: string; id: string };
-type NotManaged = { status: "not_found" | "forbidden" };
+export type ManagedApp = { status: "ok"; workspaceId: string; id: string };
+export type NotManaged = { status: "not_found" | "forbidden" };
 
 /** The app, if the actor may tell and change who uses it. Others hear the same of every app. */
-async function selectManaged(
+export async function selectManaged(
   client: PoolClient,
   actor: Actor,
   baseId: string,
@@ -109,7 +109,7 @@ async function selectManaged(
  * The same until the transaction ends, in a base that is not archived. Whoever also takes the lock of a group takes
  * that one first.
  */
-async function lockManaged(
+export async function lockManaged(
   client: PoolClient,
   actor: Actor,
   baseId: string,

@@ -167,7 +167,7 @@ export function SharingSheet({
   );
 }
 
-/** What became of the last change, above the list and in sight while it scrolls. */
+/** What became of the last change, in sight while what stands below it scrolls. */
 export function SharingNotice({
   sharing: { notice, message },
 }: {

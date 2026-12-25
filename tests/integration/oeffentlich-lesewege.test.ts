@@ -5,11 +5,20 @@ import { basename, dirname } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { endpoints } from "@/lib/api/endpoints";
 import {
+  createBaseApp,
+  makeAppPublic,
+  previewPublicApp,
+  publishBaseApp,
+} from "@/lib/apps";
+import type { AppDocument } from "@/lib/apps/format";
+import {
   guestJoinPath,
   publicFilePath,
   publicSharePath,
   publicSymbolPath,
 } from "@/lib/auth/routes";
+import { createBase } from "@/lib/bases";
+import { createBlockId } from "@/lib/pages/format/ids";
 import {
   changePublicShare,
   createGuestLink,
@@ -18,6 +27,8 @@ import {
   type PublicShare,
   type PublicTarget,
 } from "@/lib/shares";
+import { got } from "./bases-papierkorb-daten";
+import { addEntry, addField, newTable } from "./bases-persoenlich-daten";
 import {
   actor,
   admin,
@@ -75,6 +86,12 @@ const hidden = {
   member: mark("geheimmitglied"),
   colleague: mark("geheimkollege"),
   owner: mark("geheimowner"),
+  appBase: mark("geheimappbase"),
+  appTable: mark("geheimapptabelle"),
+  appField: mark("geheimappfeld"),
+  appPage: mark("geheimappseite"),
+  appPart: mark("geheimappbaustein"),
+  appValue: mark("geheimappwert"),
 };
 const TITLE = mark("oeffentlich");
 const WORD = mark("inhaltswort");
@@ -84,6 +101,12 @@ const STOCK = mark("lager");
 const PLAN = `${mark("plan")}.txt`;
 const PLAN_TEXT = "0123456789";
 const OPEN = { teamspace: randomUUID(), name: mark("hilfe") };
+/** A public app, whose base stays hidden, with a page that everybody gets and one for nobody. */
+const shownApp = {
+  ...{ id: "", entry: "" },
+  ...{ list: createBlockId(), hidden: createBlockId() },
+};
+const VALUE = mark("appwert");
 const NOTE = "Nicht öffentlich";
 const WITHHELD = `<span data-block="withheld">${NOTE}</span>`;
 
@@ -233,6 +256,55 @@ const showBase = (share: string, ...pages: string[]) =>
       )
       .join("\n"),
   );
+async function openApp(): Promise<void> {
+  const owner = actor("owner");
+  const base = got(
+    await createBase(owner, ws.own, { name: hidden.appBase }),
+    "created",
+  ).base.id;
+  const table = await newTable(owner, base, hidden.appTable);
+  const field = await addField(owner, table, {
+    ...{ name: hidden.appField, type: "text" },
+  });
+  shownApp.entry = await addEntry(owner, table, {
+    ...{ [table.name]: VALUE, [field.id]: hidden.appValue },
+  });
+  const frame = (y: number) => ({ id: createBlockId(), x: 0, y, w: 12, h: 1 });
+  const document = {
+    version: 1,
+    pages: [
+      {
+        ...{ id: shownApp.list, name: "Liste", kind: "list" },
+        tableId: table.id,
+        blocks: [
+          { ...frame(0), type: "field", fieldId: table.name },
+          { ...frame(1), type: "field", fieldId: field.id, visibleTo: [] },
+          {
+            ...{ ...frame(2), type: "text", text: hidden.appPart },
+            visibleTo: [],
+          },
+        ],
+      },
+      {
+        ...{ id: shownApp.hidden, name: hidden.appPage, kind: "free" },
+        ...{ visibleTo: [], blocks: [] },
+      },
+    ],
+  } as unknown as AppDocument;
+  const { id } = got(
+    await createBaseApp(owner, base, { name: "Schaufenster", document }),
+    "created",
+  ).app;
+  got(await publishBaseApp(owner, base, id, { version: 1 }), "published");
+  const { token } = got(await previewPublicApp(owner, base, id), "ok").preview;
+  got(await makeAppPublic(owner, base, id, { token }), "public");
+  shownApp.id = id;
+  Object.assign(around, {
+    ...{ appBase: base, appTable: table.id },
+    ...{ appField: field.id, appPage: shownApp.hidden },
+  });
+}
+
 /** Until the worker has nothing more to do with the content of the pages. */
 async function followed(pages: string[]): Promise<void> {
   const list = pages.map((id) => `'${id}'`).join(",");
@@ -432,6 +504,7 @@ UPDATE app.file_version SET created_at = '${MADE}' WHERE workspace_id = '${ws.ow
 INSERT INTO app.public_share (id, workspace_id, place_id, token, searchable) VALUES (gen_random_uuid(), '${ws.other}', '${resting.teamspace}', '${resting.token}', true);
 UPDATE app.workspace_setting SET public_shares = false WHERE workspace_id = '${ws.other}';`);
   shares.resting = publicSharePath(resting.token);
+  await openApp();
   Object.assign(around, { gone: page.gone });
 }, 300_000);
 afterAll(tearDown);
@@ -826,14 +899,19 @@ const ANSWERED: Record<string, number[]> = {
   "/g/[linkId]/sitzung": [404],
   "/g/[linkId]/bilder": [405],
   "/g/[linkId]/bilder/[dateiId]": [404],
-  // The sign-in in the place of the app, and what a device needs: the same without an app, see apps-adresse.test.ts.
+  // A public app or the sign-in in its place, and what a device needs: the same without an app, see
+  // apps-adresse.test.ts. 404 only for a page that a public app does not show.
   "/a/[adresse]": [200],
-  "/a/[adresse]/[pageId]": [200],
+  "/a/[adresse]/[pageId]": [200, 404],
   // None of the two is an app with a picture.
   "/a/[adresse]/anmeldebild": [404],
   "/a/[adresse]/manifest.webmanifest": [200],
   "/a/[adresse]/symbol/[art]": [200],
   "/app-anmeldung/[...ziel]": [404],
+  "/app-oeffentlich/[adresse]": [404],
+  "/app-oeffentlich/[adresse]/[pageId]": [404],
+  // What the pages of a public app load, see apps-oeffentlich-wege.test.ts.
+  "/app-daten/[appId]/[...teile]": [200, 404],
 };
 /** What the session of a guest opens beyond that. */
 const FOR_GUESTS: Record<string, number[]> = {
@@ -894,7 +972,7 @@ describe("without an account", () => {
         return ["get-session"];
       case "adresse":
       case "ziel":
-        return ["lager", randomUUID()];
+        return ["lager", randomUUID(), shownApp.id];
       case "art":
         return ["180", "192", "512", "maskable"];
       case "id":
@@ -908,17 +986,29 @@ describe("without an account", () => {
       case "taskId":
         return [team.task];
       case "pageId":
-        return [page.shared];
+        return route.startsWith("/a/")
+          ? [shownApp.list, shownApp.hidden, page.shared]
+          : [page.shared];
       case "fileId":
         return [file.plan];
       case "bereich":
         return ["synonyme"];
       case "teile":
-        return ["pages/aaaaaaaaaaaa/entries"];
+        return route.startsWith("/app-daten/")
+          ? [shownApp.list, shownApp.hidden].flatMap((id) => [
+              `pages/${id}/entries`,
+              `pages/${id}/entries/${shownApp.entry}`,
+              `pages/${id}/entries?sort=values.${around.appField}`,
+              `pages/${id}/entries?filter=${hidden.appValue}`,
+            ])
+          : ["pages/aaaaaaaaaaaa/entries"];
       case "boardId":
         return [around.board!];
-      // None of these exists here.
       case "appId":
+        return route.startsWith("/app-daten/")
+          ? [shownApp.id, randomUUID()]
+          : [randomUUID()];
+      // None of these exists here.
       case "entryId":
       case "folderId":
       case "groupId":
@@ -988,7 +1078,7 @@ describe("without an account", () => {
           }
           const leaks = leaksBeyond(path, await said(response));
           if (leaks.length > 0) problems.push(`${path}: ${leaks.join(", ")}`);
-          if (/^\/[sg]\//.test(route)) {
+          if (/^\/([sg]|app-daten)\//.test(route)) {
             expect(response.headers.get("cache-control"), path).toBe(
               "no-store",
             );
@@ -999,7 +1089,12 @@ describe("without an account", () => {
       expect(problems).toEqual([]);
       // Otherwise nothing of what a public route says was looked at.
       expect(
-        [...routes].filter((it) => it.startsWith("/s/") && !opened.has(it)),
+        [...routes].filter(
+          (it) =>
+            /^\/(s|a|app-daten)\//.test(it) &&
+            it !== "/a/[adresse]/anmeldebild" &&
+            !opened.has(it),
+        ),
       ).toEqual([]);
       expect(opened.has("/g/[linkId]/sitzung")).toBe(isGuest);
     },
@@ -1131,6 +1226,14 @@ describe("without an account", () => {
    AND has_function_privilege('buketz_app', p.oid, 'EXECUTE')`),
     ).toBe(
       "is_public_searchable,read_public_base,read_public_file,read_public_page,read_public_symbol,read_public_tree",
+    );
+    // The same for what everybody reads of a public app: apps-oeffentlich.test.ts asks all of these.
+    expect(
+      sql(`SELECT string_agg(p.proname, ',' ORDER BY p.proname) FROM pg_proc p
+ WHERE p.pronamespace = 'app'::regnamespace AND p.proname ~ '_public$' AND p.prorettype <> 'trigger'::regtype
+   AND has_function_privilege('buketz_app', p.oid, 'EXECUTE')`),
+    ).toBe(
+      "app_entries_public,app_entry_file_public,app_formula_sources_public,app_formulas_public,app_view_chart_public,app_view_summary_public,open_app_public",
     );
     // The same for the session of a guest of a board: board-gast.test.ts asks all of these.
     expect(

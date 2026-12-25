@@ -11,7 +11,7 @@ import {
   type SourceReads,
 } from "@/lib/bases/formula-sources";
 import type { AppEntry, AppPlace } from "./entries";
-import { readApp } from "./seen-as";
+import { readApp, type AppEyes } from "./reader";
 
 /**
  * Formulas that nothing keeps, for whoever uses an app. The database decides which of them the app shows and gives
@@ -44,7 +44,7 @@ function readsOf(
   client: PoolClient,
   { appId, pageId, blockId }: AppPlace,
   entryIds: string[],
-  personId: string | undefined,
+  eyes: AppEyes,
 ): SourceReads {
   let known: Names | null = null;
   const values = new Map<string, FoundValues[]>();
@@ -69,7 +69,7 @@ function readsOf(
           JSON.stringify(needs),
           MAX_BYTES,
         ],
-        personId,
+        eyes,
       );
       const { rows } = await client.query<{ found: Found }>(
         `SELECT s.found FROM ${call} s (found)`,
@@ -106,14 +106,14 @@ export async function addFormulas(
   place: AppPlace,
   fieldIds: string[],
   entries: AppEntry[],
-  personId: string | undefined,
+  eyes: AppEyes,
 ): Promise<AppEntry[]> {
   if (fieldIds.length === 0 || entries.length === 0) return entries;
   const { call, values } = readApp(
     "app.app_formulas",
     ["$1", "$2", "$3"],
     [place.appId, place.pageId, place.blockId],
-    personId,
+    eyes,
   );
   const { rows } = await client.query<{ reads: Reads | null }>(
     `SELECT ${call} AS reads`,
@@ -125,7 +125,7 @@ export async function addFormulas(
   const ids = entries.map(({ id }) => id);
   const results = await calculateInTime({
     ...reads,
-    reads: readsOf(client, place, ids, personId),
+    reads: readsOf(client, place, ids, eyes),
     wanted: fieldIds,
     roots: { ids },
     now: new Date(),

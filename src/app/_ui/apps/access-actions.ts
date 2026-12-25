@@ -7,16 +7,23 @@ import {
   changeAppAccess,
   changeBaseApp,
   endAppAccess,
+  endPublicApp,
   getAppAccessChoices,
   getBaseApp,
+  getPublicAppState,
   giveAppAccess,
   listAppGrants,
+  makeAppPublic,
   prepareAppGuest,
+  previewPublicApp,
   type AppGrant,
   type AppGrantHolder,
   type ChangeBaseAppResult,
   type GiveAppAccessResult,
+  type MakeAppPublicResult,
   type PrepareAppGuestResult,
+  type PublicAppPreview,
+  type PublicAppRefusal,
 } from "@/lib/apps";
 import {
   APP_ADDRESS_MAX_LENGTH,
@@ -56,6 +63,8 @@ export type AppAccessList = {
   /** Names of the groups without access. */
   groups: string[];
   canInvite: boolean;
+  /** Whether everybody opens the app without an account, and why that cannot be or rests. */
+  opening: { isPublic: boolean; refused: PublicAppRefusal | null };
 };
 export type AppAccessAnswer = SharingAnswer<AppAccessList>;
 
@@ -75,17 +84,19 @@ type App = z.infer<typeof APP>;
 
 async function read(actor: Actor, app: App): Promise<AppAccessList | null> {
   const { baseId, appId, limit } = app;
-  const [base, details, grants, choices] = await Promise.all([
+  const [base, details, grants, choices, opening] = await Promise.all([
     getBase(actor, baseId),
     getBaseApp(actor, baseId, appId),
     listAppGrants(actor, baseId, appId, { limit, after: null }),
     getAppAccessChoices(actor, baseId, appId),
+    getPublicAppState(actor, baseId, appId),
   ]);
   if (
     !base ||
     !details?.management ||
     grants.status !== "ok" ||
-    choices.status !== "ok"
+    choices.status !== "ok" ||
+    opening.status !== "ok"
   )
     return null;
   const { address, management } = details;
@@ -100,6 +111,7 @@ async function read(actor: Actor, app: App): Promise<AppAccessList | null> {
     takesGroups: choices.takesGroups,
     groups: choices.groups.map(({ name }) => name),
     canInvite: choices.canInvite,
+    opening: { isPublic: opening.isPublic, refused: opening.refused },
   };
 }
 
@@ -297,5 +309,66 @@ export async function endAppAccessAction(
     if (status !== "ended") return refused(NOT_CHANGED[status]);
     refresh();
     return done("Zugriff entzogen.");
+  });
+}
+
+const NOT_PUBLIC: Record<
+  Exclude<MakeAppPublicResult["status"], "public" | "changed">,
+  string
+> = {
+  not_found: APP_GONE,
+  forbidden: APP_GONE,
+  personal_area: "Eine App über einer persönlichen Base ist nie öffentlich.",
+  archived: "Die Base ist archiviert. Die App wird nicht öffentlich.",
+  unpublished: "Die App ist noch nicht veröffentlicht.",
+  switched_off:
+    "Der Owner hat öffentliche Apps für diesen Workspace abgeschaltet.",
+  already_public: "Die App ist inzwischen schon öffentlich.",
+};
+type PublicAppAnswer = AppAccessAnswer & { preview?: PublicAppPreview };
+
+/** What everybody would read without an account. Nothing changes. */
+export async function previewPublicAppAction(
+  input: App,
+): Promise<PublicAppAnswer> {
+  let preview: PublicAppPreview | undefined;
+  const said = await answer(APP, input, async (actor, { baseId, appId }) => {
+    const found = await previewPublicApp(actor, baseId, appId);
+    if (found.status !== "ok") return refused(NOT_PUBLIC[found.status]);
+    preview = found.preview;
+    return done("");
+  });
+  return { ...said, preview };
+}
+
+const PUBLISH = APP.extend({ token: z.string().max(100) });
+
+/** Only what was seen: otherwise the answer brings what everybody would read now. */
+export async function makeAppPublicAction(
+  input: z.infer<typeof PUBLISH>,
+): Promise<PublicAppAnswer> {
+  let preview: PublicAppPreview | undefined;
+  const said = await answer(PUBLISH, input, async (actor, seen) => {
+    const { baseId, appId, token } = seen;
+    const made = await makeAppPublic(actor, baseId, appId, { token });
+    if (made.status === "changed") {
+      preview = made.preview;
+      return refused(
+        "Seit der Vorschau hat sich etwas geändert. Die App ist noch nicht öffentlich. Hier ist der neue Stand.",
+      );
+    }
+    if (made.status !== "public") return refused(NOT_PUBLIC[made.status]);
+    refresh();
+    return done("Die App ist jetzt öffentlich.");
+  });
+  return { ...said, preview };
+}
+
+export async function endPublicAppAction(input: App): Promise<AppAccessAnswer> {
+  return answer(APP, input, async (actor, { baseId, appId }) => {
+    const { status } = await endPublicApp(actor, baseId, appId);
+    if (status !== "ended") return refused(APP_GONE);
+    refresh();
+    return done("Die App öffnen nur noch Eingeladene.");
   });
 }

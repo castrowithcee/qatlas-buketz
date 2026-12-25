@@ -4,7 +4,7 @@ import {
   type OfferedTable,
   type TemplateLack,
 } from "@/lib/apps/format";
-import { Select } from "../choice";
+import { RadioRow, Select } from "../choice";
 
 /** What a page begins with. tableId is kept for the empty page, too, in case of another choice. */
 export type TemplateChosen = { template: AppTemplate; tableId?: string };
@@ -85,24 +85,15 @@ export function TemplateChoice({
           const reason = whyNot(one);
           const { label, description } = LABELS[one];
           return (
-            <label key={one} className="min-h-target flex items-center gap-3">
-              <input
-                type="radio"
-                name="template"
-                className="accent-accent size-5 min-h-0 min-w-0 shrink-0"
-                checked={one === template}
-                disabled={reason !== null}
-                onChange={() => onChange({ template: one, tableId })}
-              />
-              <span className="flex min-w-0 flex-col">
-                <span className={`font-semibold ${reason ? "text-muted" : ""}`}>
-                  {label}
-                </span>
-                <span className="text-muted wrap-anywhere">
-                  {reason ?? description}
-                </span>
-              </span>
-            </label>
+            <RadioRow
+              key={one}
+              name="template"
+              label={label}
+              detail={reason ?? description}
+              checked={one === template}
+              disabled={reason !== null}
+              onChange={() => onChange({ template: one, tableId })}
+            />
           );
         })}
       </fieldset>

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  appAddressIn,
   appAddressPath,
   appIconPath,
   appManifestPath,
@@ -19,6 +20,9 @@ import {
   guestLinkPath,
   guestSessionPath,
   isAppSignInRoute,
+  isPublicAppRoute,
+  publicAppDataPath,
+  publicAppRoute,
   isDomainRoute,
   isGuestRoute,
   isPublicContentPath,
@@ -283,6 +287,28 @@ describe("the address of an app", () => {
     expect(isAppSignInRoute("/app-anmeldungen")).toBe(false);
   });
 
+  it("has what everybody gets of it there as well, and what that loads elsewhere", () => {
+    for (const [path, address, route] of [
+      ["/a/lager", "lager", "/app-oeffentlich/lager"],
+      [`/a/lager/${page}`, "lager", `/app-oeffentlich/lager/${page}`],
+      ["/a/%2F%2Fx", "%2F%2Fx", "/app-oeffentlich/%2F%2Fx"],
+      ["/a", null, null],
+      ["/a/lager/x/y", null, null],
+      ["/ab/lager", null, null],
+    ] as const) {
+      expect(appAddressIn(path), path).toBe(address);
+      expect(publicAppRoute(path), path).toBe(route);
+    }
+    expect(isPublicAppRoute("/app-oeffentlich")).toBe(true);
+    expect(isPublicAppRoute("/app-oeffentlich/lager")).toBe(true);
+    expect(isPublicAppRoute("/app-oeffentliches")).toBe(false);
+    const data = `${publicAppDataPath(id)}/pages/${page}/entries`;
+    expect(classifyPath(data)).toBe("public-app-data");
+    for (const path of ["/app-daten", "/x/app-daten/y", "/a/app-daten/x"]) {
+      expect(classifyPath(path), path).toBe("page");
+    }
+  });
+
   it("takes the place of the former one also without a session", () => {
     expect(signInPathFor(baseAppPath("w", id))).toBe(appAddressPath(id));
     expect(signInPathFor(baseAppPagePath("w", id, page))).toBe(
@@ -318,6 +344,9 @@ describe("the address of an app", () => {
       appManifestPath("lager"),
       appIconPath("lager", "192"),
       "/app-anmeldung/lager",
+      "/app-oeffentlich/lager",
+      publicAppDataPath(id),
+      `${publicAppDataPath(id)}/pages/${page}/entries`,
     ]) {
       expect(readDomainPath(path), path).toBeNull();
     }

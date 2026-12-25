@@ -22,6 +22,8 @@ export type ListedBaseApp = Pick<
     /** The first who have access, and how many there are. */
     holders: ShareHolder[];
     holderCount: number;
+    /** Whether everybody opens it without an account. It rests while the workspace allows none. */
+    publicly: "open" | "resting" | null;
   } | null;
 };
 export type ListedBaseAppPage = {
@@ -47,13 +49,18 @@ export async function listBaseAppsWithUse(
       pageCount: number;
       publishedAt?: string | null;
       isDraftNewer?: boolean;
+      publicly?: "open" | "resting" | null;
     }>(
       manages
         ? `SELECT a.id, ${instant("v.created_at")} AS "publishedAt",
                   COALESCE(jsonb_array_length(app.open_app(a.id) -> 'pages'),
                            jsonb_array_length(d.document -> 'pages')) AS "pageCount",
-                  COALESCE(v.document <> d.document, false) AS "isDraftNewer"
+                  COALESCE(v.document <> d.document, false) AS "isDraftNewer",
+                  CASE WHEN p.app_id IS NOT NULL THEN
+                    CASE WHEN s.public_apps THEN 'open' ELSE 'resting' END END AS publicly
              FROM base_app a JOIN base_app_draft d ON d.id = a.id
+             JOIN workspace_setting s ON s.workspace_id = a.workspace_id
+             LEFT JOIN base_app_public p ON p.app_id = a.id
              LEFT JOIN LATERAL (SELECT x.document, x.created_at FROM base_app_version x
                                  WHERE x.app_id = a.id ORDER BY x.number DESC LIMIT 1) v ON true
             WHERE a.id = ANY ($1::uuid[])`
@@ -83,6 +90,7 @@ export async function listBaseAppsWithUse(
                 isDraftNewer: found.isDraftNewer ?? false,
                 holders: access?.holders ?? [],
                 holderCount: access?.count ?? 0,
+                publicly: found.publicly ?? null,
               }
             : null,
         },

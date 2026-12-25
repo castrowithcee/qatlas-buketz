@@ -28,10 +28,11 @@ import {
   listAppEntries,
   readAppChart,
   summarizeAppView,
+  WITHOUT_ACCOUNT,
   type AppEntryCursor,
   type AppPlace,
+  type AppReader,
 } from "@/lib/apps";
-import type { Actor } from "@/lib/auth/actor";
 import type { InvalidQuery } from "@/lib/bases/entry-filter";
 
 /** Sealed: the place in the table would tell how much of it is held back. */
@@ -45,11 +46,12 @@ const appQueryRefusal = ({ field, message }: InvalidQuery) =>
 
 /**
  * The page of entries that the request asks for, of a list or of a view. Like all here that only reads it can also
- * answer as it does a person, for whoever may see the app with the eyes of that one. The API has no way to ask for it.
+ * answer as it does a person, for whoever may see the app with the eyes of that one, or as everybody gets a public app.
+ * The API has no way to ask for either.
  */
 export async function appEntryList(
   request: Request,
-  actor: Actor,
+  reader: AppReader,
   place: AppPlace,
   personId?: string,
 ): Promise<Response> {
@@ -59,7 +61,7 @@ export async function appEntryList(
   );
   const query = appEntriesQuery(sent);
   const bound = JSON.stringify([
-    actor.accountId,
+    reader === WITHOUT_ACCOUNT ? null : reader.accountId,
     place,
     query,
     ...(personId === undefined ? [] : [personId]),
@@ -70,7 +72,7 @@ export async function appEntryList(
       : unseal(Buffer.from(cursor, "base64url"), bound);
   if (cursor !== undefined && opened === null) throw invalidCursor();
   const page = await listAppEntries(
-    actor,
+    reader,
     place,
     {
       ...query,
@@ -92,12 +94,12 @@ export async function appEntryList(
 
 /** One entry of a page of kind list. */
 export async function appEntryContent(
-  actor: Actor,
+  reader: AppReader,
   place: Omit<AppPlace, "blockId">,
   entryId: string,
   personId?: string,
 ): Promise<Response> {
-  const entry = await getAppEntry(actor, place, entryId, personId);
+  const entry = await getAppEntry(reader, place, entryId, personId);
   if (!entry) throw errors.notFound();
   return Response.json(entry);
 }
@@ -107,13 +109,13 @@ type ViewPlace = AppPlace & { blockId: string };
 /** What the view in the block says of its entries in all and by group. */
 export async function appViewSummary(
   request: Request,
-  actor: Actor,
+  reader: AppReader,
   place: ViewPlace,
   personId?: string,
 ): Promise<Response> {
   const query = parseQuery(appViewSummaryQuerySchema, new URL(request.url));
   const { filter, q } = query;
-  const found = await summarizeAppView(actor, place, { filter, q }, personId);
+  const found = await summarizeAppView(reader, place, { filter, q }, personId);
   if (found.status === "not_found") throw errors.notFound();
   if (found.status === "invalid") throw appQueryRefusal(found);
   const { count, summary, groups, moreGroups } = found;
@@ -123,13 +125,13 @@ export async function appViewSummary(
 /** What the chart in the block draws. */
 export async function appViewChart(
   request: Request,
-  actor: Actor,
+  reader: AppReader,
   place: ViewPlace,
   personId?: string,
 ): Promise<Response> {
   const query = parseQuery(appViewSummaryQuerySchema, new URL(request.url));
   const { filter, q } = query;
-  const found = await readAppChart(actor, place, { filter, q }, personId);
+  const found = await readAppChart(reader, place, { filter, q }, personId);
   if (found.status === "not_found") throw errors.notFound();
   if (found.status === "invalid") throw appQueryRefusal(found);
   const { count, amount, groups, secondGroups } = found;
@@ -175,7 +177,7 @@ export async function appEntryChange(
 /** The content of a file of an entry in the place, of a list or of a view. */
 export async function appFileContent(
   request: Request,
-  actor: Actor,
+  reader: AppReader,
   place: AppPlace,
   entryId: string,
   fileId: string,
@@ -185,7 +187,7 @@ export async function appFileContent(
     fileContentQuerySchema,
     new URL(request.url),
   );
-  const file = await getAppFile(actor, place, entryId, fileId, personId);
+  const file = await getAppFile(reader, place, entryId, fileId, personId);
   if (!file) throw errors.notFound();
   return fileContentResponse(
     request,

@@ -73,6 +73,32 @@ export function Check({
   );
 }
 
+/** One of several choices with a line that explains it. The whole of it is the touch target. */
+export function RadioRow({
+  label,
+  detail,
+  ...input
+}: { label: string; detail: ReactNode } & Omit<
+  InputHTMLAttributes<HTMLInputElement>,
+  "type" | "children"
+>) {
+  return (
+    <label className="min-h-target flex items-center gap-3 text-sm">
+      <input
+        type="radio"
+        className="accent-accent size-5 min-h-0 min-w-0 shrink-0"
+        {...input}
+      />
+      <span className="flex min-w-0 flex-col">
+        <span className={`font-semibold ${input.disabled ? "text-muted" : ""}`}>
+          {label}
+        </span>
+        <span className="text-muted wrap-anywhere">{detail}</span>
+      </span>
+    </label>
+  );
+}
+
 /** A checkbox that is a submit button, so that ticking it works without JavaScript. */
 export function CheckButton({
   checked,

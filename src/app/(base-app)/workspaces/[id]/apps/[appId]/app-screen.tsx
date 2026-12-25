@@ -76,7 +76,7 @@ export async function AppScreen({ adresse, pageId }: Address) {
 /** One page of the app as a person gets it, who learns nothing of what is missing. */
 export async function AppAsScreen({ id, appId, personId, pageId }: AddressAs) {
   const found = await requireAppPageAs(id, appId, personId, pageId);
-  const { app, page, person } = found;
+  const { app, page, person, asEverybody } = found;
   return (
     <>
       <Title>{page?.name ?? app.name}</Title>
@@ -93,7 +93,7 @@ export async function AppAsScreen({ id, appId, personId, pageId }: AddressAs) {
         />
       ) : (
         <EmptyState title="Noch keine Seiten">
-          {`Diese App zeigt ${person.name} noch nichts.`}
+          {`Diese App zeigt ${asEverybody ? "ohne Konto" : person.name} noch nichts.`}
         </EmptyState>
       )}
     </>

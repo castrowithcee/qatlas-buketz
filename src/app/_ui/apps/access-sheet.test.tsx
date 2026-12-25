@@ -7,14 +7,17 @@ import {
   screen,
   within,
 } from "@testing-library/react";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppGrant } from "@/lib/apps";
 import {
   changeAppAccessAction,
   changeAppAddressAction,
   endAppAccessAction,
+  endPublicAppAction,
   giveAppAccessAction,
   loadAppAccessAction,
+  makeAppPublicAction,
+  previewPublicAppAction,
   type AppAccessAnswer,
   type AppAccessList,
 } from "./access-actions";
@@ -24,6 +27,9 @@ vi.mock("./access-actions", () => ({
   changeAppAccessAction: vi.fn(),
   changeAppAddressAction: vi.fn(),
   endAppAccessAction: vi.fn(),
+  endPublicAppAction: vi.fn(),
+  makeAppPublicAction: vi.fn(),
+  previewPublicAppAction: vi.fn(),
   giveAppAccessAction: vi.fn(),
   loadAppAccessAction: vi.fn(),
 }));
@@ -77,6 +83,7 @@ const listOf = (
   takesGroups: true,
   groups: ["Vertrieb"],
   canInvite: true,
+  opening: { isPublic: false, refused: null },
   ...more,
 });
 const answer = (
@@ -340,4 +347,117 @@ it("switches off what the sign-in shows, where it can show something", async () 
   cleanup();
   await show(listOf([], { isArchived: true }));
   expect(screen.queryByRole("textbox")).toBeNull();
+});
+
+describe("who comes in", () => {
+  const radio = (name: RegExp) =>
+    screen.getByRole<HTMLInputElement>("radio", { name });
+  const INVITED = /^Nur Eingeladene/;
+  const PUBLIC = /^Öffentlich/;
+  const open = listOf([], { opening: { isPublic: true, refused: null } });
+  const preview = {
+    token: "t1",
+    pages: [
+      { id: "p", name: "Weine" },
+      { id: "q", name: "Übersicht" },
+    ],
+    visible: [
+      {
+        ...{ tableId: "t", name: "Weinkarte" },
+        fields: [
+          {
+            ...{ fieldId: "f", name: "Rebsorte", audience: "all" as const },
+            ...{ ways: [{ kind: "value" as const }], hiddenSources: false },
+          },
+        ],
+      },
+    ],
+    entries: ["a", "b"].map((blockId) => ({
+      ...{ tableId: "t", tableName: "Weinkarte", pageId: "q", blockId },
+      ...{ pageName: "Übersicht", reason: "table" as const },
+      audience: "all" as const,
+    })),
+  };
+  const choose = async (name: RegExp) => {
+    fireEvent.click(radio(name));
+    await settle();
+  };
+  const press = async (name: string) => {
+    fireEvent.click(screen.getByRole("button", { name }));
+    await settle();
+  };
+
+  it("shows everything before the app becomes public, also when that has changed", async () => {
+    await show(listOf([]));
+    expect(radio(INVITED).checked).toBe(true);
+    vi.mocked(previewPublicAppAction).mockResolvedValue({
+      ...answer(listOf([])),
+      preview,
+    });
+    await choose(PUBLIC);
+    const asked = screen.getByRole("group", { name: /^Für alle im Internet/ });
+    expect(asked.textContent).toContain("2 SeitenWeine, Übersicht");
+    expect(asked.textContent).toContain("Rebsorte");
+    // Once for both of the blocks.
+    expect(
+      within(asked).getAllByText("„Weinkarte“ auf der Seite „Übersicht“"),
+    ).toHaveLength(1);
+    expect(asked.textContent).toContain("Formulare erscheinen dort noch nicht");
+    expect(makeAppPublicAction).not.toHaveBeenCalled();
+
+    await press("Abbrechen");
+    expect(radio(INVITED).checked).toBe(true);
+    expect(document.activeElement).toBe(radio(INVITED));
+    await choose(PUBLIC);
+    vi.mocked(makeAppPublicAction).mockResolvedValueOnce({
+      ...answer(listOf([]), "Geändert.", "error"),
+      preview: { ...preview, token: "t2", pages: [] },
+    });
+    await press("Öffentlich machen");
+    expect(screen.getByRole("alert").textContent).toBe("Geändert.");
+    vi.mocked(makeAppPublicAction).mockResolvedValueOnce(
+      answer(open, "Die App ist jetzt öffentlich."),
+    );
+    await press("Öffentlich machen");
+    expect(makeAppPublicAction).toHaveBeenLastCalledWith({
+      ...{ ...target, token: "t2" },
+    });
+    expect(screen.queryByRole("group", { name: /Internet/ })).toBeNull();
+    expect(radio(PUBLIC).checked).toBe(true);
+    expect(screen.getByText(/Ohne Konto wird nur gelesen/)).toBeTruthy();
+  });
+
+  it("asks before only those who were invited come in again", async () => {
+    await show(open);
+    await choose(INVITED);
+    expect(radio(PUBLIC).checked).toBe(true);
+    expect(endPublicAppAction).not.toHaveBeenCalled();
+    vi.mocked(endPublicAppAction).mockResolvedValue(answer(listOf([])));
+    const asked = screen.getByRole("dialog", { name: "Nur noch Eingeladene?" });
+    fireEvent.click(
+      within(asked).getByRole("button", { name: "Zurückstellen" }),
+    );
+    await settle();
+    expect(endPublicAppAction).toHaveBeenCalledWith(target);
+    expect(radio(INVITED).checked).toBe(true);
+  });
+
+  it.each([
+    ["personal_area", /persönlichen Base/],
+    ["archived", /archiviert/],
+    ["unpublished", /Veröffentliche die App zuerst/],
+    ["switched_off", /Der Owner hat öffentliche Apps/],
+  ] as const)("says why it cannot be public: %s", async (refused, said) => {
+    await show(listOf([], { opening: { isPublic: false, refused } }));
+    expect(radio(PUBLIC).disabled).toBe(true);
+    expect(radio(PUBLIC).closest("label")!.textContent).toMatch(said);
+  });
+
+  it("can be ended while it rests", async () => {
+    await show(
+      listOf([], { opening: { isPublic: true, refused: "switched_off" } }),
+    );
+    expect(screen.getByText(/kommen nur Eingeladene hinein/)).toBeTruthy();
+    expect(radio(INVITED).disabled).toBe(false);
+  });
 });

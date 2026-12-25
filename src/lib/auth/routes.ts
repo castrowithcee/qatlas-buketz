@@ -394,12 +394,13 @@ export const isDomainRoute = (pathname: string) =>
   pathname.startsWith(DOMAIN_ROUTE_PREFIX);
 
 /**
- * "public-share" and "guest-board" know neither sessions of the app nor tokens, see src/proxy.ts. "app-look" is there
- * for everybody and looks for a session itself, because that decides what it shows.
+ * "public-share", "public-app-data" and "guest-board" know neither sessions of the app nor tokens, see src/proxy.ts.
+ * "app-look" is there for everybody and looks for a session itself, because that decides what it shows.
  */
 export type PathKind =
   | "public"
   | "public-share"
+  | "public-app-data"
   | "guest-board"
   | "app-look"
   | "page"
@@ -414,6 +415,7 @@ export function classifyPath(pathname: string): PathKind {
   if (PUBLIC_PAGES.has(pathname)) return "public";
   if (pathname.startsWith(INVITATION_PREFIX)) return "public";
   if (pathname.startsWith(PUBLIC_SHARE_PREFIX)) return "public-share";
+  if (pathname.startsWith(PUBLIC_APP_DATA_PREFIX)) return "public-app-data";
   if (pathname.startsWith(GUEST_PREFIX)) return "guest-board";
   if (APP_LOOK.test(pathname)) return "app-look";
   if (pathname === "/api/health") return "public";
@@ -505,7 +507,10 @@ export const appSignInPicturePath = (address: string) =>
 
 const APP_LOOK =
   /^\/a\/[^/]+\/(?:manifest\.webmanifest|anmeldebild|symbol\/[^/]+)$/;
-const APP_PAGE = /^\/a(\/[^/]+(?:\/[^/]+)?)$/;
+const APP_PAGE = /^\/a(\/([^/]+)(?:\/[^/]+)?)$/;
+/** What stands for the app in its address or that of one of its pages, null for any other address. */
+export const appAddressIn = (pathname: string): string | null =>
+  APP_PAGE.exec(pathname)?.[2] ?? null;
 const APP_SIGN_IN_PREFIX = "/app-anmeldung";
 /** The route behind the address of an app without a session, null for any other address. Only src/proxy.ts leads there. */
 export function appSignInRoute(pathname: string): string | null {
@@ -515,6 +520,25 @@ export function appSignInRoute(pathname: string): string | null {
 export const isAppSignInRoute = (pathname: string) =>
   pathname === APP_SIGN_IN_PREFIX ||
   pathname.startsWith(`${APP_SIGN_IN_PREFIX}/`);
+
+/** At the address of an app that everybody opens: asks for its sign-in instead. */
+export const APP_SIGN_IN_PARAM = "anmelden";
+const PUBLIC_APP_PREFIX = "/app-oeffentlich";
+/**
+ * The route behind the address of an app for whoever gets it only as everybody does, null for any other address. Only
+ * src/proxy.ts leads there.
+ */
+export function publicAppRoute(pathname: string): string | null {
+  const below = APP_PAGE.exec(pathname)?.[1];
+  return below ? PUBLIC_APP_PREFIX + below : null;
+}
+export const isPublicAppRoute = (pathname: string) =>
+  pathname === PUBLIC_APP_PREFIX ||
+  pathname.startsWith(`${PUBLIC_APP_PREFIX}/`);
+const PUBLIC_APP_DATA_PREFIX = "/app-daten/";
+/** Below it is what everybody loads of a public app, named as in the API. */
+export const publicAppDataPath = (appId: string) =>
+  `${PUBLIC_APP_DATA_PREFIX}${appId}`;
 
 const FORMER_APP_PAGE =
   /^\/workspaces\/[^/]+\/apps\/([\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12})(?:\/([a-z][a-z\d]{11}))?$/;
@@ -551,6 +575,8 @@ export const baseAppEditorPath = (
   pageId?: string,
 ) =>
   `${baseAppPath(workspaceId, appId)}/bearbeiten${pageId ? `/${pageId}` : ""}`;
+/** In place of a person in the address below: as everybody gets the app without an account. */
+export const WITHOUT_ACCOUNT_ID = "ohne-konto";
 /** The app, or one page of it, with the eyes of a person who has access to it. For whoever manages its base. */
 export const baseAppSeenAsPath = (
   workspaceId: string,

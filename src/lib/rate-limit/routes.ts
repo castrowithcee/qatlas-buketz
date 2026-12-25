@@ -60,6 +60,11 @@ const LIMITED_ROUTES: LimitedRoute[] = [
     by: "proxy",
   },
   {
+    pattern: /^\/app-daten\//,
+    limit: "requests per address, apart from the views of public apps",
+    by: "proxy",
+  },
+  {
     // Reached only through the domain of a teamspace, whose own addresses the proxy counts the same way.
     pattern: /^\/eigene-domain\//,
     limit: "requests per address, as below /s/",
@@ -74,7 +79,8 @@ const LIMITED_ROUTES: LimitedRoute[] = [
   {
     // Pages, Server Actions, which are sent to the path of a page, and all other route handlers.
     pattern: /^\//,
-    limit: "appRequests per account, without a session requests per address",
+    limit:
+      "appRequests per account, without a session requests per address, for a public app its views per address as well",
     by: "proxy",
   },
 ];

@@ -365,7 +365,7 @@ export const appsEndpoints: Endpoint[] = [
     method: "POST",
     path: `${APP}/publish`,
     summary: "Publish the draft of an app",
-    description: `${RULE} Replaces at once what everybody who uses the app gets, with a copy of the views it names. The former version stays and can be brought back. Which field names the entries of a table, the first one, counts as it is now until the next time. The same draft again changes nothing as long as the views and these fields are the same. Publishing is allowed with gaps, others see nothing there. 413 when the views have more than ${MAX_VIEWS_BYTES} bytes of settings.`,
+    description: `${RULE} Replaces at once what everybody who uses the app gets, with a copy of the views it names. The former version stays and can be brought back. Which field names the entries of a table, the first one, counts as it is now until the next time. The same draft again changes nothing as long as the views and these fields are the same. Publishing is allowed with gaps, others see nothing there. 403 for an app that everybody on the internet opens: only a person publishes that one. 413 when the views have more than ${MAX_VIEWS_BYTES} bytes of settings.`,
     params: baseAppParamsSchema,
     body: baseAppDraftVersionSchema,
     responses: {

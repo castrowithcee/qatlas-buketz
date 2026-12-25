@@ -2,15 +2,19 @@ import { useEffect, useRef, useState } from "react";
 import type {
   AppAudience,
   AppEditorOptions,
-  AppPreviewEntries,
   AppPreviewField,
-  AppPreviewTable,
-  AppPreviewWay,
   AppPublicationPreview,
 } from "@/lib/apps";
 import type { AppDocument } from "@/lib/apps/format";
+import {
+  isPublicNews,
+  MORE_ENTRIES,
+  PreviewTables,
+  PublicNews,
+} from "../apps/preview-parts";
 import { Button } from "../button";
 import { Notice } from "../form";
+import { Icon } from "../icons";
 import { Sheet } from "../sheet";
 import { gapTexts } from "./draft-messages";
 import { blockName } from "./kinds";
@@ -202,60 +206,7 @@ function audienceText(audience: AppAudience): string {
     .join(", ");
 }
 
-function wayText(way: AppPreviewWay): string {
-  if (!("through" in way)) {
-    return {
-      value: "Wird angezeigt",
-      name: "Benennt die Einträge",
-      form: "Steht in einem Formular, mit seinen Auswahlmöglichkeiten",
-    }[way.kind];
-  }
-  const { name } = way.through;
-  return {
-    lookup: `Wert über das Nachschlagefeld „${name}“`,
-    formula: `Formel „${name}“ rechnet damit`,
-    link: `„${name}“ nennt den Namen verknüpfter Einträge`,
-  }[way.kind as "lookup" | "formula" | "link"];
-}
-
-const ENTRIES: Record<AppPreviewEntries["reason"], string> = {
-  table: "Einträge einer Tabelle, die bisher nicht gezeigt wurde",
-  own: "nicht mehr nur die eigenen Einträge",
-  list: "einzelne Einträge statt nur Summen und Zahlen",
-  filter: "mehr Einträge, weil ein Filter fehlt oder anders ist",
-};
-
-function Tables({ tables }: { tables: AppPreviewTable[] }) {
-  return tables.map((table) => (
-    <section key={table.tableId} aria-label={table.name}>
-      <h4 className="font-semibold">{table.name}</h4>
-      <ul className="flex flex-col gap-1.5 pt-1">
-        {table.fields.map((field) => (
-          <FieldLine
-            key={`${field.fieldId} ${audienceText(field.audience)}`}
-            field={field}
-          />
-        ))}
-      </ul>
-    </section>
-  ));
-}
-
-function FieldLine({ field }: { field: AppPreviewField }) {
-  const { name, ways, hiddenSources, audience } = field;
-  return (
-    <li className="border-line border-l-2 pl-3">
-      <span className="font-semibold">{name}</span>
-      {` für ${audienceText(audience)}`}
-      <span className="text-muted block">{ways.map(wayText).join(". ")}</span>
-      {hiddenSources && (
-        <span className="text-notice block">
-          Rechnet auch mit Feldern, die du nicht siehst.
-        </span>
-      )}
-    </li>
-  );
-}
+const fieldAudience = ({ audience }: AppPreviewField) => audienceText(audience);
 
 function Preview({
   preview,
@@ -266,7 +217,8 @@ function Preview({
   document: AppDocument;
   options: AppEditorOptions;
 }) {
-  const { visible, writable, entries, gaps, grantCount } = preview;
+  const { visible, writable, entries, publicly, gaps, grantCount } = preview;
+  const isPublicNew = publicly !== null && isPublicNews(publicly);
   const nothingNew =
     visible.length === 0 && entries.length === 0 && !preview.signInChanges;
   const blockOf = (id: string) =>
@@ -282,23 +234,44 @@ function Preview({
       {preview.viewsTooLarge && (
         <Notice tone="error">{REFUSALS.views_too_large}</Notice>
       )}
-      {grantCount === 0 && (
+      {isPublicNew && (
+        <section className="bg-notice-soft rounded-box flex flex-col gap-2 p-4">
+          <h3 className="flex items-center gap-2 text-base font-semibold">
+            <Icon name="globe" />
+            Neu im Internet sichtbar
+          </h3>
+          <p>Das liest dann jeder mit dem Link, auch ohne Konto.</p>
+          <PublicNews news={publicly} />
+        </section>
+      )}
+      {publicly && !isPublicNew && (
+        <p>Die App ist öffentlich. Im Internet wird nichts neu sichtbar.</p>
+      )}
+      {grantCount === 0 && !publicly && (
         <Notice>
           Noch hat niemand Zugang. Sehen kann die App vorerst nur, wer die Base
           sieht.
         </Notice>
       )}
-      {nothingNew && <p>Es wird nichts neu sichtbar.</p>}
+      {nothingNew && (
+        <p>
+          {publicly
+            ? "Für alle mit Zugang wird nichts neu sichtbar."
+            : "Es wird nichts neu sichtbar."}
+        </p>
+      )}
       {visible.length > 0 && (
         <section className="flex flex-col gap-2">
-          <h3 className="text-base font-semibold">Neu sichtbar</h3>
-          <Tables tables={visible} />
+          <h3 className="text-base font-semibold">
+            {publicly ? "Neu sichtbar mit Zugang" : "Neu sichtbar"}
+          </h3>
+          <PreviewTables tables={visible} audienceOf={fieldAudience} />
         </section>
       )}
       {writable.length > 0 && (
         <section className="flex flex-col gap-2">
           <h3 className="text-base font-semibold">Neu änderbar</h3>
-          <Tables tables={writable} />
+          <PreviewTables tables={writable} audienceOf={fieldAudience} />
         </section>
       )}
       {entries.length > 0 && (
@@ -313,7 +286,11 @@ function Preview({
                   className="border-line border-l-2 pl-3"
                 >
                   <span className="font-semibold">{one.tableName}</span>
-                  {`: ${ENTRIES[one.reason]}, auf „${one.pageName}“, ${
+                  {`: ${
+                    one.reason === "table"
+                      ? "Einträge einer Tabelle, die bisher nicht gezeigt wurde"
+                      : MORE_ENTRIES[one.reason]
+                  }, auf „${one.pageName}“, ${
                     block ? blockName(block, options) : "Liste der Seite"
                   }, für ${audienceText(one.audience)}`}
                 </li>

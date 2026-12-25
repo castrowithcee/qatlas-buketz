@@ -22,12 +22,15 @@ export function AppPages({
   pages,
   current,
   onOpen,
+  isPlain = false,
   className,
 }: {
   pages: (Omit<AppBarPage, "href"> & { href?: string })[];
   /** The id of the page that is shown. */
   current: string | undefined;
   onOpen?: (pageId: string) => void;
+  /** Whether each page is loaded as a whole, and only once somebody asks for it. */
+  isPlain?: boolean;
   className: string;
 }) {
   const list = useRef<HTMLUListElement>(null);
@@ -63,6 +66,8 @@ export function AppPages({
             <li key={id} className="shrink-0">
               {href === undefined ? (
                 <button type="button" onClick={() => onOpen?.(id)} {...tab} />
+              ) : isPlain ? (
+                <a href={href} {...tab} />
               ) : (
                 <Link href={href} {...tab} />
               )}
@@ -85,6 +90,7 @@ export function AppBar({
   leaveTo,
   pages,
   current,
+  isPlain,
   children,
 }: {
   name: string;
@@ -96,6 +102,8 @@ export function AppBar({
   pages: AppBarPage[];
   /** The id of the page that is shown. */
   current: string | undefined;
+  /** As in AppPages. */
+  isPlain?: boolean;
   /** What there is to do beside its pages, at the end. */
   children?: ReactNode;
 }) {
@@ -133,6 +141,7 @@ export function AppBar({
         <AppPages
           pages={pages}
           current={current}
+          isPlain={isPlain}
           className="min-w-0 max-md:order-last max-md:w-full md:flex-1"
         />
         {children && (

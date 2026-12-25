@@ -27,6 +27,7 @@ import {
   loadAppAccessAction,
   type AppAccessList,
 } from "./access-actions";
+import { PublicAccess } from "./public-access";
 
 const LEVEL_NAMES: Record<AppLevel, string> = {
   view: "Ansehen",
@@ -100,8 +101,9 @@ function AddressForm({
             Anmeldeseite zeigt Name, Symbol und Gestaltung
           </Check>
           <p id={`${id}-look`} className={SHARE_DETAIL}>
-            Das sehen dann alle, die die Adresse kennen. Ausgeschaltet verrät
-            sie Fremden nicht, dass es die App gibt.
+            {list.opening.isPublic
+              ? "Solange die App öffentlich ist, sehen das ohnehin alle, die die Adresse kennen."
+              : "Das sehen dann alle, die die Adresse kennen. Ausgeschaltet verrät sie Fremden nicht, dass es die App gibt."}
           </p>
         </>
       )}
@@ -143,6 +145,8 @@ export function AppAccessSheet({
     >
       {list && (
         <>
+          <SharingNotice sharing={sharing} />
+          <PublicAccess {...{ target, list, sharing }} />
           {!list.isPublished && (
             <Notice>
               Diese App ist noch nicht veröffentlicht. Der Zugang wirkt erst
@@ -170,7 +174,6 @@ export function AppAccessSheet({
               onAdd={give}
             />
           )}
-          <SharingNotice sharing={sharing} />
           <ul aria-label="Zugang" className={flatList}>
             <li className={SHARE_ROW}>
               <HolderSign icon="database" />

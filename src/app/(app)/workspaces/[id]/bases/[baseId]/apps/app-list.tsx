@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { AppAccessSheet } from "@/app/_ui/apps/access-sheet";
 import { Button } from "@/app/_ui/button";
+import { Icon } from "@/app/_ui/icons";
 import { dayName, timeOf } from "@/app/_ui/history/history-list";
 import { Menu } from "@/app/_ui/menu";
 import { flatList } from "@/app/_ui/property";
@@ -27,6 +28,8 @@ export type ListedApp = {
     /** The names of the first who have access, and how many there are. */
     holders: string[];
     holderCount: number;
+    /** Whether everybody opens it without an account, or would if the workspace allowed it. */
+    publicly: "open" | "resting" | null;
   };
 };
 
@@ -36,10 +39,13 @@ function accessText({ pageCount, managed }: ListedApp): string {
   const { holders, holderCount } = managed;
   const more = holderCount - holders.length;
   const access =
-    holders.length === 0
-      ? "nur, wer die Base sieht"
-      : holders.join(", ") + (more > 0 ? ` und ${more} weitere` : "");
-  return `${pages}, Zugang: ${access}`;
+    managed.publicly === "open"
+      ? "öffentlich"
+      : holders.length === 0
+        ? "nur, wer die Base sieht"
+        : holders.join(", ") + (more > 0 ? ` und ${more} weitere` : "");
+  const resting = managed.publicly === "resting" ? ". Öffentlich ruht" : "";
+  return `${pages}, Zugang: ${access}${resting}`;
 }
 
 function stateText({ publishedAt, managed }: ListedApp, now: string): string {
@@ -96,7 +102,12 @@ export function AppList({
                     name
                   )}
                 </span>
-                <span>{accessText(app)}</span>
+                <span className="flex min-w-0 items-start gap-1.5">
+                  {managed?.publicly === "open" && (
+                    <Icon name="globe" className="mt-0.5 size-3.5 shrink-0" />
+                  )}
+                  <span className="min-w-0">{accessText(app)}</span>
+                </span>
                 <span>{stateText(app, now)}</span>
               </span>
               {managed && (
