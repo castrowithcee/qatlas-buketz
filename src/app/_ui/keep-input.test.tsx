@@ -27,29 +27,80 @@ function Field({ kind: Kind }: { kind: "input" | "textarea" }) {
   );
 }
 
+function Choice() {
+  const [value, setValue] = useState("a");
+  const [, setRound] = useState(0);
+  return (
+    <>
+      <select
+        aria-label="Art"
+        value={value}
+        onChange={({ target }) => setValue(target.value)}
+      >
+        <option>a</option>
+        <option>b</option>
+      </select>
+      <output>{value}</output>
+      <button onClick={() => flushSync(() => setRound((round) => round + 1))}>
+        Neu zeichnen
+      </button>
+    </>
+  );
+}
+
+/** The listeners in their order, with a new drawing between them, where the promises run. */
+function listen() {
+  const register = vi.fn();
+  keepInput({ addEventListener: register } as unknown as Window);
+  const [first, second] = register.mock.calls.map(
+    ([, listener]) => listener as (event: Event) => void,
+  );
+  const steps = [first!, () => screen.getByRole("button").click(), second!];
+  for (const step of steps) window.addEventListener("input", step, true);
+  return () => {
+    for (const step of steps) window.removeEventListener("input", step, true);
+  };
+}
+
 describe("a field that is drawn anew while something is entered", () => {
   it.each(["input", "textarea"] as const)("keeps it in: %s", (kind) => {
-    const register = vi.fn();
-    keepInput({ addEventListener: register } as unknown as Window);
-    const [first, second] = register.mock.calls.map(
-      ([, listener]) => listener as (event: Event) => void,
-    );
-    const steps = [first!, () => screen.getByRole("button").click(), second!];
+    const stop = listen();
     render(<Field kind={kind} />);
     const field = screen.getByLabelText<HTMLInputElement>("Name");
-    for (const step of steps) window.addEventListener("input", step, true);
+    const enter = (text: string, at: number) => {
+      // As the browser does it, past the setter of React.
+      Object.getOwnPropertyDescriptor(
+        Object.getPrototypeOf(field),
+        "value",
+      )!.set!.call(field, text);
+      field.setSelectionRange(at, at);
+      act(() => {
+        field.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+    };
 
-    // As the browser does it, past the setter of React.
-    Object.getOwnPropertyDescriptor(
-      Object.getPrototypeOf(field),
-      "value",
-    )!.set!.call(field, "Regal");
+    enter("Regl", 4);
+    enter("Regal", 4);
+
+    stop();
+    expect(field.value).toBe("Regal");
+    expect(field.selectionStart).toBe(4);
+    expect(screen.getByRole("status").textContent).toBe("Regal");
+    // Whoever draws the field later still gets through.
+    field.value = "";
+    expect(field.value).toBe("");
+  });
+
+  it("keeps the choice of a select", () => {
+    const stop = listen();
+    render(<Choice />);
+    const field = screen.getByLabelText<HTMLSelectElement>("Art");
+    field.value = "b";
     act(() => {
       field.dispatchEvent(new Event("input", { bubbles: true }));
+      field.dispatchEvent(new Event("change", { bubbles: true }));
     });
-
-    for (const step of steps) window.removeEventListener("input", step, true);
-    expect(field.value).toBe("Regal");
-    expect(screen.getByRole("status").textContent).toBe("Regal");
+    stop();
+    expect(screen.getByRole("status").textContent).toBe("b");
   });
 });
