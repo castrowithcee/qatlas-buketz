@@ -2,13 +2,15 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { NO_ANSWER } from "@/app/(app)/workspaces/[id]/projekte/[projectId]/aufgaben/detail/use-send";
-import type { PublicTarget } from "@/lib/shares";
+import type { PublicDomain, PublicTarget } from "@/lib/shares";
 import { Button, buttonClass } from "./button";
-import { SwitchMark } from "./choice";
+import { controlClass, SwitchMark } from "./choice";
+import { ConfirmSheet } from "./confirm-sheet";
 import { copyLink } from "./copy-link";
 import { Notice } from "./form";
 import { Icon } from "./icons";
 import { PublicBases } from "./public-bases";
+import { isServed, PublicDomainSettings } from "./public-domain";
 import {
   endPublicShareAction,
   loadPublicationAction,
@@ -52,6 +54,9 @@ export function PublicShareSection({ target }: { target: PublicTarget }) {
   const [asked, setAsked] = useState<{ pages: number; files: number }>();
   const [message, setMessage] = useState<PublicAnswer>();
   const [busy, setBusy] = useState(false);
+  const [domain, setDomain] = useState<PublicDomain | null>();
+  const [onInstance, setOnInstance] = useState(false);
+  const [ending, setEnding] = useState(false);
   const sending = useRef(false);
   const box = useRef<HTMLElement>(null);
   /** Takes the focus once it is there: what was used is gone. */
@@ -90,6 +95,23 @@ export function PublicShareSection({ target }: { target: PublicTarget }) {
   const share = state?.share;
   if (state?.refused === "personal_area") return null;
   const off = state?.refused === "switched_off";
+  const domainUrl = isServed(domain) ? `https://${domain!.hostname}/` : null;
+  const url = (!off && !onInstance && domainUrl) || share?.url;
+
+  function endShare() {
+    if (!share) return;
+    focus.current = "[data-publish], [data-message]";
+    void run(() =>
+      endPublicShareAction({
+        target,
+        shareId: share.id,
+        version: share.version,
+      }),
+    ).then((answer) => {
+      // The domain goes with the share.
+      if (answer?.state && !answer.state.share) setDomain(undefined);
+    });
+  }
 
   const end = share && (
     <div className={LINE}>
@@ -101,16 +123,7 @@ export function PublicShareSection({ target }: { target: PublicTarget }) {
       <Button
         look="danger"
         aria-busy={busy}
-        onClick={() => {
-          focus.current = "[data-publish], [data-message]";
-          void run(() =>
-            endPublicShareAction({
-              target,
-              shareId: share.id,
-              version: share.version,
-            }),
-          );
-        }}
+        onClick={() => (domain ? setEnding(true) : endShare())}
       >
         Freigabe beenden
       </Button>
@@ -137,27 +150,33 @@ export function PublicShareSection({ target }: { target: PublicTarget }) {
               Der Owner hat öffentliche Freigaben für diesen Workspace
               abgeschaltet.
             </p>
+            {target.kind === "teamspace" && share && (
+              <PublicDomainSettings
+                teamspaceId={target.id}
+                domain={domain}
+                onChange={setDomain}
+                resting
+              />
+            )}
             {end}
           </>
         ) : share ? (
           <>
             <div className={`${BOX} flex-wrap`}>
               <Icon name="globe" />
-              <span className="min-w-0 flex-1 basis-40 break-all">
-                {share.url}
-              </span>
+              <span className="min-w-0 flex-1 basis-40 break-all">{url}</span>
               <Button
                 data-copy
                 aria-label="Öffentlichen Link kopieren"
                 onClick={async () => {
-                  const { tone, text } = await copyLink(share.url);
+                  const { tone, text } = await copyLink(url!);
                   setMessage({ tone, message: text });
                 }}
               >
                 Kopieren
               </Button>
               <a
-                href={share.url}
+                href={url}
                 target="_blank"
                 rel="noreferrer"
                 className={buttonClass()}
@@ -165,6 +184,28 @@ export function PublicShareSection({ target }: { target: PublicTarget }) {
                 Ansehen
               </a>
             </div>
+            {domainUrl && (
+              <label className="flex min-w-0 flex-col gap-1">
+                <span>Adresse</span>
+                <select
+                  value={onInstance ? "instance" : "domain"}
+                  onChange={(event) =>
+                    setOnInstance(event.target.value === "instance")
+                  }
+                  className={controlClass}
+                >
+                  <option value="domain">{domain!.hostname}</option>
+                  <option value="instance">Adresse der Instanz</option>
+                </select>
+              </label>
+            )}
+            {target.kind === "teamspace" && (
+              <PublicDomainSettings
+                teamspaceId={target.id}
+                domain={domain}
+                onChange={setDomain}
+              />
+            )}
             <button
               type="button"
               role="switch"
@@ -265,6 +306,20 @@ export function PublicShareSection({ target }: { target: PublicTarget }) {
         ))}
       {target.kind === "page" && !off && (share ?? state?.inherited) && (
         <PublicBases key={share?.id ?? "inherited"} pageId={target.id} />
+      )}
+      {ending && domain && (
+        <ConfirmSheet
+          title="Freigabe beenden?"
+          confirm="Freigabe beenden"
+          onClose={() => setEnding(false)}
+          onConfirm={() => {
+            setEnding(false);
+            endShare();
+          }}
+        >
+          Der Link ist sofort ungültig. Auch unter {domain.hostname} ist dann
+          nichts mehr zu lesen, und die Domain wird hier entfernt.
+        </ConfirmSheet>
       )}
     </section>
   );

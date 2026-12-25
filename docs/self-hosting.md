@@ -14,6 +14,7 @@ pages as they appear there. It is written for versions after 0.1.1.
 - [Files in an S3 bucket](#files-in-an-s3-bucket)
 - [Notifications on phones](#notifications-on-phones)
 - [Public pages](#public-pages)
+- [Your own domain for a public teamspace](#your-own-domain-for-a-public-teamspace)
 - [Back up](#back-up)
 - [Update](#update)
 - [Restore](#restore)
@@ -296,6 +297,78 @@ account. An owner of a workspace sees everything that is public under “Öffent
 turn it off for the whole workspace. If your proxy asks for a password of its own, visitors of public pages need it
 too.
 
+## Your own domain for a public teamspace
+
+A public teamspace can also be read under a domain of its own, such as `help.example.org`. On that domain there are
+only its public pages: no sign-in, no app and no API.
+
+Whoever manages the teamspace enters the domain in its window “Teilen” and then sets two DNS records at the provider
+of the domain:
+
+- The TXT record that the window shows, with its name (`_buketz.help.example.org`) and value. It proves that the
+  domain is yours. Leave it there: if it goes missing, the domain is served for seven more days and those who manage
+  the teamspace are told.
+- An A or AAAA record with the address of your server, or a CNAME to `buketz.example.com`. It brings visitors to the
+  server.
+
+Then “Jetzt prüfen”, or wait a few minutes. Your reverse proxy has to get the certificate:
+
+- Pass `Host` on unchanged, and send everything on these domains to `app:3000`. `/collab/` is not needed there.
+- Never publish port 3003 of `app`. It is for the proxy in the same network only: `GET /domain?domain=<name>` answers
+  200 for a domain that is confirmed, 404 for every other one and 503 when it cannot tell.
+
+The app answers as usual only under `PUBLIC_URL`, under IP addresses and under names without a dot. Any other name with
+a dot, such as a second name of your own server, gets 404. Let the proxy redirect such a name to `PUBLIC_URL`.
+
+### Caddy
+
+Caddy asks `app` before it gets a certificate, so a new domain needs no change of the proxy. Add the global options at
+the top and the block `https://` below the block of the instance:
+
+```caddyfile
+{
+	on_demand_tls {
+		ask http://app:3003/domain
+	}
+}
+
+buketz.example.com {
+	handle /collab/* {
+		reverse_proxy collab:3001
+	}
+	handle {
+		reverse_proxy app:3000
+	}
+}
+
+https:// {
+	tls {
+		on_demand
+	}
+	reverse_proxy app:3000
+}
+```
+
+Apply it with `docker compose restart caddy`. Keep `ask`: without it anybody could make your server request
+certificates for any name.
+
+### Traefik
+
+Traefik cannot ask before it gets a certificate, so every domain needs a router of its own. Add it after the domain is
+confirmed, with these labels on `app` next to the ones it has, and a name of its own for each domain:
+
+```yaml
+services:
+  app:
+    labels:
+      - traefik.http.routers.buketz-help.rule=Host(`help.example.org`)
+      - traefik.http.routers.buketz-help.entrypoints=websecure
+      - traefik.http.routers.buketz-help.tls.certresolver=letsencrypt
+      - traefik.http.routers.buketz-help.service=buketz
+```
+
+Apply it with `docker compose up -d --wait`. Remove the router when the domain is removed in Buketz.
+
 ## Back up
 
 This writes the database and all files to `backups/`, while Buketz keeps running:
@@ -407,6 +480,10 @@ docker compose logs --tail 50 app
 - **No mail arrives, or `create-admin.js` reports `Mailversand fehlgeschlagen`.** Check `SMTP_*` in `.env` and
   `SMTP_PASSWORD` in `secrets.env`, apply them with `docker compose up -d --wait`, and run the command again. Many
   providers of servers block the ports for mail until you ask for them.
+- **Your own domain shows no page or no certificate.** The window “Teilen” has to say that the domain is connected,
+  the public sharing of the workspace has to be on, and the domain has to point to this server with ports 80 and 443
+  open. Caddy needs `ask` and the block `https://`, Traefik a router for the domain. See
+  [your own domain](#your-own-domain-for-a-public-teamspace) and the log of the proxy.
 - **Signing in or saving fails with an error, although the password is right.** `PUBLIC_URL` is not the address in
   your browser. It has to match exactly, with `https`.
 - **Pages can be read, but the editor does not connect.** The path `/collab/` does not reach the service `collab` on
