@@ -287,14 +287,24 @@ ROLLBACK;`,
   });
 
   it("count images of link previews in steps, by the worker", async () => {
-    const read = async () => (await overview()).storage.previewBytes;
-    const before = await read();
+    // Zero until the worker has calculated it again, whatever stood there.
     admin(`INSERT INTO app.link_preview (workspace_id, url, url_hash, status, pending, image_key, image_size, image_sha256, image_type)
   VALUES ('${ws.own}', 'https://example.org/${run}', encode(sha256('${run}'), 'hex'), 'ready', false, '${createStorageKey()}', ${MB(10)}, repeat('0', 64), 'image/png');
-UPDATE app.instance_storage SET calculated_at = now() - interval '2 hours';`);
+INSERT INTO app.instance_storage (calculated_at, preview_bytes) VALUES (now() - interval '2 hours', 0)
+  ON CONFLICT (only_one) DO UPDATE SET calculated_at = excluded.calculated_at, preview_bytes = 0;`);
+    const stored = Number(
+      sql(
+        "SELECT sum(COALESCE(image_size, 0) + COALESCE(icon_size, 0)) FROM app.link_preview",
+      ),
+    );
     expect(
-      await waitFor(read, (bytes) => bytes !== before, 100_000, 1000),
-    ).toBe(before + MB(10));
+      await waitFor(
+        async () => (await overview()).storage.previewBytes,
+        (bytes) => bytes > 0,
+        100_000,
+        1000,
+      ),
+    ).toBe(Math.round(stored / MB(10)) * MB(10));
   });
 });
 
