@@ -79,7 +79,9 @@ for (const width of [375, 1280]) {
     base.moveAs(colleague.userId, 0, "Hof");
 
     await page.goto(base.path);
-    await page.getByRole("link", { name: "Verlauf", exact: true }).click();
+    const history = page.getByRole("link", { name: "Verlauf", exact: true });
+    await hydrated(history);
+    await history.click();
     await expect(page).toHaveURL(new RegExp(`${base.path}/verlauf$`));
     const lines = page.locator("li[data-line]");
     const mine = lines.filter({ hasText: "hat 2 Einträge geändert: Ort" });
