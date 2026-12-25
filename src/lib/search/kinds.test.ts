@@ -62,6 +62,8 @@ describe("the text of a page", () => {
     "file",
     "base",
     "board",
+    "form",
+    "button",
     "hardBreak",
     "reference",
     "mention",
