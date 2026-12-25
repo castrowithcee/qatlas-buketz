@@ -1,4 +1,8 @@
-import { FIRST_FIELD_TYPES, type NumberFormat } from "@/lib/bases/fields";
+import {
+  FIRST_FIELD_TYPES,
+  type BaseFieldLookup,
+  type NumberFormat,
+} from "@/lib/bases/fields";
 import {
   BASE_DESCRIPTION_MAX_LENGTH,
   normalizeBaseDescription,
@@ -71,6 +75,8 @@ export type TargetField = Target & {
     tableId: string | null;
     otherSideId: string | null;
   } | null;
+  /** Of a lookup, as the actor sees it. */
+  lookup?: BaseFieldLookup | null;
   options: TargetOption[];
 };
 export type TargetTable = Target & { fields: TargetField[] };

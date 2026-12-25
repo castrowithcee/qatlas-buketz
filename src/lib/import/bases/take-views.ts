@@ -135,8 +135,13 @@ async function planViews(
   return planned;
 }
 
-const nameOf = ({ name }: SourceView) =>
-  name.trim().replace(/\s+/g, " ").slice(0, VIEW_NAME_MAX_LENGTH).trim();
+export const nameOf = ({ name }: Pick<SourceView, "name">) =>
+  name
+    .trim()
+    .replace(/\s+/g, " ")
+    .slice(0, VIEW_NAME_MAX_LENGTH)
+    .trim()
+    .toWellFormed();
 
 /** The id of the new view, null when the table does not take it. */
 async function addView(

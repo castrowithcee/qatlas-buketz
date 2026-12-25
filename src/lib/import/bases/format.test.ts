@@ -190,6 +190,39 @@ describe("the format", () => {
     for (const none of [undefined, "x", {}]) expect(read(none)[1]).toBe(false);
   });
 
+  it("keeps nothing that the database cannot hold", () => {
+    const own = file();
+    const view = (id: string, options: object) => ({
+      ...{ id, name: id, shared: true, own: false, presentation: "table" },
+      options,
+    });
+    const deep = Array.from({ length: 50 }).reduce<object>(
+      (inside) => ({ inside }),
+      {},
+    );
+    for (const bad of ["\0", "\ud83d", "a\udc00"]) {
+      own.base.timeZone = bad;
+      own.tables[0]!.fields[0]!.label = bad;
+      Object.assign(own.tables[0]!, {
+        views: [
+          view("good", { filter: { conditions: [{ values: ["🙂"] }] } }),
+          view("value", { filter: { conditions: [{ values: [bad] }] } }),
+          view("key", { widths: { [bad]: 1 } }),
+          view("deep", deep),
+          { ...view("name", {}), name: `a${bad}b` },
+          view(`id${bad}`, {}),
+        ],
+      });
+      const structure = structureSchema.parse({
+        ...own,
+        tables: own.tables.map((table) => ({ ...table, entries: [] })),
+      });
+      expect(structure.base.timeZone).toBeUndefined();
+      expect(structure.tables[0]!.fields[0]!.label).toBeUndefined();
+      expect(structure.tables[0]!.views?.map(({ id }) => id)).toEqual(["good"]);
+    }
+  });
+
   it("limits an import, not what an export holds", () => {
     const large = file();
     const [option] = large.tables[0]!.fields[7]!.options!;

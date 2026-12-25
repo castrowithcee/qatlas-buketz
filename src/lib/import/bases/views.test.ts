@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { VIEW_NAME_MAX_LENGTH } from "@/lib/views/rules";
 import type { SourceField, SourceTable } from "./format";
 import { resolveBaseMapping, type TargetField } from "./mapping";
+import { nameOf } from "./take-views";
 import { entriesInViews, translateView } from "./views";
 
 const uuid = (n: number) =>
@@ -177,6 +179,85 @@ describe("a view of the source", () => {
     });
   });
 
+  describe("with a condition on a lookup", () => {
+    const lookup = (n: number, read: number): SourceField => ({
+      ...{ id: uuid(n), name: `L${n}`, type: "lookup" },
+      lookup: { link: uuid(3), aggregation: "list", field: uuid(read) },
+    });
+    const self = {
+      ...fields[2]!,
+      link: { kind: "entry" as const, multiple: true, table: "own" },
+    };
+    const values = (
+      sources: SourceField[],
+      on: number,
+      value: string,
+      /** What the lookup in the base reads. */
+      reads?: { n: number; type: TargetField["type"] },
+    ) => {
+      const all = [...fields.filter((one) => one !== fields[2]), self];
+      const own = [...all, ...sources];
+      const made = resolveBaseMapping(
+        { tables: [{ ...tables[0]!, fields: own }], folders: [], persons: [] },
+        [],
+        {
+          tables: [
+            {
+              ...{ id: "t1", name: "own" },
+              fields: own.map((one) => ({
+                ...target(one),
+                ...(one.type === "link" && {
+                  link: { multiple: true, tableId: "t1", otherSideId: null },
+                }),
+                ...(one.type === "lookup" &&
+                  reads && {
+                    lookup: {
+                      ...{ linkFieldId: here(3), aggregation: "list" as const },
+                      target: {
+                        ...{ baseId: "b", tableId: "t1", type: reads.type },
+                        fieldId: here(reads.n),
+                      },
+                    },
+                  }),
+              })),
+            },
+          ],
+          persons: [],
+          origins: new Map(),
+        },
+      );
+      const { options } = translateView(
+        {
+          options: {
+            filter: { match: "all", conditions: [condition(on, value)] },
+          },
+        },
+        made.tables.get("own")!,
+        { plan: made, entry: () => undefined },
+      );
+      return options!.filter!.conditions.flatMap((one) =>
+        "values" in one ? one.values : [],
+      );
+    };
+
+    it("ends when lookups read themselves or each other", () => {
+      const type = "text" as const;
+      expect(values([lookup(9, 9)], 9, "x", { n: 9, type })).toEqual([]);
+      const both = [lookup(9, 10), lookup(10, 9)];
+      expect(values(both, 9, "x", { n: 10, type })).toEqual([]);
+    });
+
+    it("takes values only when the lookup here reads the same", () => {
+      const text = { n: 1, type: "text" as const };
+      const option = { n: 4, type: "single_select" as const };
+      expect(values([lookup(9, 1)], 9, "x", text)).toEqual(["x"]);
+      expect(values([lookup(9, 1)], 9, "x", option)).toEqual([]);
+      expect(values([lookup(9, 1)], 9, "x")).toEqual([]);
+      expect(values([lookup(9, 4)], 9, uuid(41), option)).toEqual([here(41)]);
+      expect(values([lookup(9, 4)], 9, uuid(41), text)).toEqual([]);
+    });
+  });
+
   it.each([
     { filter: 7 },
     { filter: { conditions: [7] } },
@@ -195,5 +276,12 @@ describe("a view of the source", () => {
     expect([...entriesInViews([{ view, table: own }], plan)]).toEqual([
       ["other", new Set([uuid(61), FOREIGN])],
     ]);
+  });
+
+  it("has a name that can be stored, also where it is cut", () => {
+    const name = nameOf({ name: `${"a".repeat(VIEW_NAME_MAX_LENGTH - 1)}🙂` });
+    expect(name).toHaveLength(VIEW_NAME_MAX_LENGTH);
+    expect(name.isWellFormed()).toBe(true);
+    expect(nameOf({ name: " Meine \n Ansicht " })).toBe("Meine Ansicht");
   });
 });

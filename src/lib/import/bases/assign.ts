@@ -99,6 +99,7 @@ export async function loadBaseTargets(
           tableId: field.link.target?.tableId ?? null,
           otherSideId: field.link.target?.fieldId ?? null,
         },
+        lookup: field.lookup,
         options: optionsOf.get(field.id) ?? [],
       })),
     });

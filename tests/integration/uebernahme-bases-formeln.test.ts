@@ -157,7 +157,12 @@ const mappingOf = async (id: string) =>
 const itemsOf = async (id: string, step: "preview" | "reconciliation") =>
   new Map(
     (
-      await ok<Listed<Item>>(send("GET", `${path(id)}/${step}?limit=100`))
+      await ok<Listed<Item>>(
+        send(
+          "GET",
+          `${path(id)}/${step}?limit=100&fields=id,outcome,exceptions`,
+        ),
+      )
     ).data.map((item) => [item.id, item]),
   );
 

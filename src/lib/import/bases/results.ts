@@ -26,15 +26,34 @@ type Comparable = {
 const CHANGING = ["created_at", "updated_at", "created_by", "updated_by"];
 
 /** Whether the field has the same here, so that a formula reads the same from the same values. */
-function isSameHere(field: FieldPlan): boolean {
+function isSameHere(
+  field: FieldPlan,
+  calculations: BasePlan["calculations"],
+): boolean {
   const { source, type, target, entry, options } = field;
   if (!target || entry.action === "skip") return false;
   if (source.formula != null) {
-    return type === "formula" && !entry.notices.includes("formula_changed");
+    // Without a format of its own it shows the one that it is calculated with.
+    const formats = [calculations.format(field), source.format ?? null];
+    return (
+      type === "formula" &&
+      !entry.notices.includes("formula_changed") &&
+      formats.some((one) => isDeepStrictEqual(one, target.format ?? null))
+    );
   }
   // Names of persons are those of their accounts.
   if (type !== source.type || type === "person" || CHANGING.includes(type)) {
     return false;
+  }
+  if (type === "lookup") {
+    const [link, read] = calculations.reads(field);
+    const here = target.lookup;
+    return (
+      !!here?.aggregation &&
+      here.aggregation === source.lookup?.aggregation &&
+      here.linkFieldId === link?.target?.id &&
+      (here.target?.fieldId ?? null) === (read?.target?.id ?? null)
+    );
   }
   if (type === "number") {
     const plain = { kind: "plain" };
@@ -67,7 +86,7 @@ export function findComparable(
     let crosses = false;
     // A set also yields what is added on the way.
     for (const field of all) {
-      if (!isSameHere(field)) return null;
+      if (!isSameHere(field, calculations)) return null;
       const loaded = calculations.formula(field);
       if (field.type === "formula") {
         const isSure =

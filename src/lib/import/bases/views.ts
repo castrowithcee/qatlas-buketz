@@ -61,21 +61,33 @@ function valuesOf(tables: BasePlan["tables"], field: FieldPlan): Values {
 
 function lookedUp(
   tables: BasePlan["tables"],
-  { source, entry, type }: FieldPlan,
+  { source, entry, type, target }: FieldPlan,
   kindOf: (name: string | undefined) => Values["of"],
 ): Values {
   const { link, field: id, aggregation, type: outside } = source.lookup!;
   if (!aggregation) return { of: "unknown" };
+  // One that was there already can read something else.
+  const here = target?.lookup;
+  const isPlain =
+    type !== "lookup" ||
+    (!!here?.aggregation && kindOf(here.target?.type) === "plain");
   if (id == null) {
-    return { of: kindOf(outside) === "plain" ? "plain" : "unknown" };
+    return {
+      of: isPlain && kindOf(outside) === "plain" ? "plain" : "unknown",
+    };
   }
   const through = tables.get(entry.table!)?.fields.get(link)?.source;
   const read = tables.get(through?.link?.table ?? "")?.fields.get(id);
-  if (!read) return { of: "unknown" };
+  // No lookup reads another one, and those that read each other would never end.
+  if (!read || read.source.type === "lookup") return { of: "unknown" };
   const values = valuesOf(tables, read);
-  return values.of !== "plain" && type !== "lookup"
-    ? { of: "unknown" }
-    : values;
+  const isSame =
+    values.of === "plain"
+      ? isPlain
+      : type === "lookup" &&
+        !!here?.target &&
+        here.target.fieldId === read.target?.id;
+  return isSame ? values : { of: "unknown" };
 }
 
 const isObject = (value: unknown): value is Record<string, unknown> =>

@@ -55,6 +55,8 @@ export const MAX_TABLE_FIELDS = 200;
 export const MAX_BASE_PERSONS = 5_000;
 /** Those behind them come as text: each is checked against all fields that it can reach. */
 export const MAX_BASE_FORMULAS = 1_000;
+/** Of all of them together. Those behind come as text, too. All are read again for each part of the structure. */
+export const MAX_FORMULA_CHARACTERS = 250_000;
 export const MAX_TABLE_VIEWS = 100;
 export const MAX_BASE_FILES = 50_000;
 export const MAX_BASE_FOLDERS = 5_000;

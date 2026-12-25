@@ -248,7 +248,7 @@ export const baseImportSchema = z.object({
       newOptions: z.int(),
       newViews: z.int().optional().meta({
         description:
-          "Saved views that no import has added yet. Not there for an import of an earlier release.",
+          "Saved views that no import has added yet: each comes only once into a base from the same source, also when another member has imported it. Not there for an import of an earlier release.",
       }),
       files: fileCounts,
       needsManage: z.boolean().meta({

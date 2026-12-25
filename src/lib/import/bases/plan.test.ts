@@ -31,6 +31,8 @@ import {
 } from "./plan";
 import { lateSettings } from "./structure";
 
+const instance = new URL("https://buketz.test");
+
 const target = (
   id: string,
   type: TargetField["type"],
@@ -133,7 +135,10 @@ function compared(
     version: entry?.version ?? null,
     current: entry,
     linked: links,
-    ...compareEntry(table, data, entry, links, valueContext(plan, structure)),
+    ...compareEntry(table, data, entry, links, {
+      ...valueContext(plan, structure),
+      instance,
+    }),
   };
   return { item, table, plan };
 }
@@ -426,7 +431,7 @@ describe("the files of an entry", () => {
         data,
         entry,
         linked,
-        valueContext(plan, structure),
+        { ...valueContext(plan, structure), instance },
         files,
       ),
     };

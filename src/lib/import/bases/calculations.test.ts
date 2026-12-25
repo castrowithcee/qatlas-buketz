@@ -15,7 +15,12 @@ import {
   type TargetTable,
 } from "./mapping";
 import { findComparable } from "./results";
-import { MAX_BASE_FORMULAS } from "./rules";
+import {
+  MAX_BASE_FORMULAS,
+  MAX_BASE_TABLES,
+  MAX_FORMULA_CHARACTERS,
+  MAX_TABLE_FIELDS,
+} from "./rules";
 
 const uuid = (n: number) =>
   `${String(n).padStart(8, "0")}-0000-4000-8000-000000000000`;
@@ -225,7 +230,84 @@ describe("formulas of the source", () => {
     const many = chains(40, MAX_BASE_FORMULAS + 1);
     expect(many(1000 + MAX_BASE_FORMULAS - 1)).toEqual(["formula"]);
     expect(many(1000 + MAX_BASE_FORMULAS)).toEqual(["text", "formula"]);
-    expect(chains(60, 60)(1059)).toEqual(["text", "formula"]);
+    const chain = chains(60, 60);
+    expect(chain(1049)).toEqual(["formula"]);
+    expect(chain(1050)).toEqual(["text", "formula"]);
+    expect(chain(1059)).toEqual(["text", "formula"]);
+  });
+
+  it("have only so many characters together", () => {
+    const long = `${at(2)} + 1${" ".repeat(9000)}`;
+    const fits = Math.floor(MAX_FORMULA_CHARACTERS / long.length);
+    const { tables, calculations } = resolve([
+      things(
+        ...Array.from({ length: fits + 2 }, (_, n) => formula(1000 + n, long)),
+      ),
+    ]);
+    const { fields } = tables.get("things")!;
+    const of = (n: number) => fields.get(uuid(1000 + n))!;
+    expect(of(fits - 1).type).toBe("formula");
+    for (const n of [fits, fits + 1]) {
+      expect(of(n)).toMatchObject({
+        ...{ type: "text", entry: { notices: ["formula"] } },
+        formula: long.replace(at(2), "{F2}"),
+      });
+    }
+    // Whoever asks again gets what was read before.
+    const read = calculations.formula(of(0));
+    expect(read).not.toBeNull();
+    expect(calculations.formula(of(0))).toBe(read);
+    expect(calculations.formula(of(fits))).toBeNull();
+  });
+
+  it("are found in circles at once, in the largest structure too", () => {
+    const start = performance.now();
+    for (const other of [0, 1]) {
+      const { tables } = resolve(
+        Array.from({ length: MAX_BASE_TABLES }, (_, t) => {
+          const n = 1000 * (t + 1);
+          return table(`t${t}`, [
+            field(n),
+            field(n + 1, "link", {
+              link: { kind: "entry", multiple: true, table: `t${t}` },
+            }),
+            // Each reads itself, or two read each other.
+            ...Array.from({ length: MAX_TABLE_FIELDS - 2 }, (_, i) =>
+              t < 5
+                ? formula(n + 2 + i, `COUNT(${at(n + 2 + (i ^ other))})`)
+                : field(n + 2 + i, "lookup", {
+                    lookup: {
+                      ...{ link: uuid(n + 1), aggregation: "list" },
+                      field: uuid(n + 2 + (i ^ other)),
+                    },
+                  }),
+            ),
+          ]);
+        }),
+      );
+      const types = new Set(
+        [...tables.values()].flatMap(({ fields }) =>
+          [...fields.values()].map(({ type }) => type),
+        ),
+      );
+      expect(types).toEqual(new Set(["text", "link"]));
+    }
+    // Takes a fraction of a second. One circle after the other took minutes.
+    expect(performance.now() - start).toBeLessThan(20_000);
+  });
+
+  it("read no lookup through another one", () => {
+    const lookup = (n: number, read: number) =>
+      field(n, "lookup", {
+        lookup: { link: uuid(3), aggregation: "list", field: uuid(read) },
+      });
+    const self = things(lookup(4, 1), lookup(5, 4), formula(6, at(5), "list"));
+    self.fields[2]!.link!.table = "things";
+    expect([4, 5, 6].map(outcome([self]))).toEqual([
+      ["lookup"],
+      ["text", "lookup_as_text"],
+      ["text", "formula"],
+    ]);
   });
 
   it("stay as they are in the base, and tell when that is another one", () => {
@@ -330,5 +412,53 @@ describe("results", () => {
     // What lacks at some entry matters where a formula reads others.
     expect(names(JSON.stringify(["parts", uuid(12)]))).toEqual(["F5"]);
     expect(names(JSON.stringify(["parts"]))).toEqual(["F5"]);
+  });
+
+  it("are not compared where the base shows or reads something else", () => {
+    const sum = (n: number) =>
+      field(n, "lookup", {
+        lookup: { link: uuid(3), aggregation: "sum", field: uuid(12) },
+      });
+    const source = [
+      things(formula(5, `${at(2)} * 2`), sum(4), formula(6, `${at(4)} + 1`)),
+      parts(field(13, "number")),
+    ];
+    const compared = (
+      format: TargetField["format"],
+      lookup: TargetField["lookup"],
+    ) => {
+      const own = there("things", [
+        ...targets[0]!.fields.filter(({ name }) =>
+          ["F1", "F2", "F3"].includes(name),
+        ),
+        target(4, "lookup", { lookup }),
+        target(5, "formula", { formula: `${at(902)} * 2`, format }),
+        target(6, "formula", { formula: `${at(904)} + 1` }),
+      ]);
+      const other = there("parts", [
+        ...targets[1]!.fields,
+        target(13, "number"),
+      ]);
+      const plan = resolve(source, [], [own, other]);
+      return findComparable(plan, true, new Set())
+        .get("things")
+        ?.map((one) => one.field.source.name);
+    };
+    const reads = (n: number, aggregation: "sum" | "min" = "sum") => ({
+      ...{ linkFieldId: uuid(903), aggregation },
+      target: {
+        ...{ baseId: "b", tableId: "parts", fieldId: uuid(n) },
+        type: "number" as const,
+      },
+    });
+    expect(compared(null, reads(912))).toEqual(["F5", "F6"]);
+    expect(compared({ kind: "percent" }, reads(912))).toEqual(["F6"]);
+    expect(compared(null, reads(913))).toEqual(["F5"]);
+    expect(compared(null, reads(912, "min"))).toEqual(["F5"]);
+    // Not known, or not to be seen.
+    expect(compared(null, undefined)).toEqual(["F5"]);
+    expect(compared(null, { ...reads(912), aggregation: null })).toEqual([
+      "F5",
+    ]);
   });
 });

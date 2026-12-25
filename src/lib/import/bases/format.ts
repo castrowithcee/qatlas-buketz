@@ -30,6 +30,7 @@ import {
   MAX_BASE_TABLES,
   MAX_ENTRY_BYTES,
   MAX_FIELD_OPTIONS,
+  MAX_FORMULA_CHARACTERS,
   MAX_STRUCTURE_BYTES,
   MAX_TABLE_FIELDS,
   MAX_TABLE_VIEWS,
@@ -366,7 +367,7 @@ function schemasOf(isImport: boolean) {
       .nullable()
       .optional()
       .meta({
-        description: `The formula as the source writes it, in Buketz with the ids of the fields. type is that of its result then, and the values are the results. Only one of a base of Buketz, as source tells it, is calculated here. Any other one stays text${isImport ? `, and so do those behind the first ${MAX_BASE_FORMULAS}` : ""}.`,
+        description: `The formula as the source writes it, in Buketz with the ids of the fields. type is that of its result then, and the values are the results. Only one of a base of Buketz, as source tells it, is calculated here. Any other one stays text${isImport ? `, and so do those behind the first ${MAX_BASE_FORMULAS} and behind the first ${MAX_FORMULA_CHARACTERS} characters of all of them together` : ""}.`,
       }),
     link: linkSchema
       .nullable()
@@ -456,7 +457,7 @@ function schemasOf(isImport: boolean) {
       .array(viewSchema)
       .optional()
       .meta({
-        description: `The saved views in their order, shared ones and those of the account that made the file. An import adds them for whoever imports, without whatever they name that does not come.${most(`At most ${MAX_TABLE_VIEWS}.`)}`,
+        description: `The saved views in their order, shared ones and those of the account that made the file. An import adds them for whoever imports, without whatever they name that does not come. Each comes only once into a base from the same source, also when another member has imported it.${most(`At most ${MAX_TABLE_VIEWS}.`)}`,
       }),
   });
   const file = z.object({
@@ -702,19 +703,30 @@ export const archivedEntrySchema = described.entry.omit({ formulas: true });
 const fieldSchema = described.field
   .omit({ conversion: true })
   // Nothing about a button refuses a file.
-  .extend({ label: z.string().optional().catch(undefined) });
+  .extend({ label: z.string().refine(storable).optional().catch(undefined) });
 
 const storedViewSchema = viewSchema
   .pick({ id: true, name: true, shared: true, options: true })
   .extend({ presentation: z.enum(BASE_VIEW_PRESENTATIONS) });
 export type SourceView = z.output<typeof storedViewSchema>;
+/** Of a value as it was parsed. No view is nested any deeper. */
+const isStorable = (value: unknown, depth = 20): boolean =>
+  typeof value === "string"
+    ? storable(value)
+    : typeof value !== "object" ||
+      value === null ||
+      (depth > 0 &&
+        Object.entries(value).every(
+          ([key, one]) => storable(key) && isStorable(one, depth - 1),
+        ));
 const viewsIn = (raw: unknown): unknown[] => (Array.isArray(raw) ? raw : []);
 /** One that is not as described stays out, as when nothing was read of any. */
 function readViews(raw: unknown): SourceView[] {
   const views = new Map<string, SourceView>();
   for (const one of viewsIn(raw).slice(0, MAX_TABLE_VIEWS)) {
     const { data } = storedViewSchema.safeParse(one);
-    if (data && !views.has(data.id)) views.set(data.id, data);
+    if (data && isStorable(data.options) && !views.has(data.id))
+      views.set(data.id, data);
   }
   return [...views.values()];
 }
@@ -735,7 +747,9 @@ const restSchema = described.document
     base: described.base
       .pick({ name: true, description: true })
       // Only for what formulas result in.
-      .extend({ timeZone: z.string().optional().catch(undefined) }),
+      .extend({
+        timeZone: z.string().refine(storable).optional().catch(undefined),
+      }),
     files: listOf(
       described.file.omit({ version: true, folderId: true }),
       MAX_BASE_FILES,

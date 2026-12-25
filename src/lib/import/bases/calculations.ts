@@ -8,9 +8,10 @@ import {
   showFormula,
   type Formula,
 } from "@/lib/formulas";
+import { MAX_FORMULA_CHAIN } from "@/lib/formulas/limits";
 import { linksInside } from "./format";
 import type { FieldPlan, TablePlan } from "./mapping";
-import { MAX_BASE_FORMULAS } from "./rules";
+import { MAX_BASE_FORMULAS, MAX_FORMULA_CHARACTERS } from "./rules";
 
 /**
  * The formulas and lookups of a source among the fields that come with it. A formula names fields by the ids of
@@ -21,7 +22,7 @@ import { MAX_BASE_FORMULAS } from "./rules";
 export type Calculations = {
   /** Where a formula or lookup stands in an order in which each one comes after what it reads. */
   place: (field: FieldPlan) => number;
-  /** Of a formula that comes, with other formulas and lookups taken for what they result in. */
+  /** Of a formula that comes, with other formulas and lookups taken for what they result in. Read once. */
   formula: (field: FieldPlan) => Formula | null;
   /** The format chosen for its results, null for the one it is calculated with. */
   format: (field: FieldPlan) => NumberFormat | null;
@@ -96,7 +97,10 @@ export function planCalculations(tables: Tables): {
       if (through?.type !== "link" || !aggregation) return null;
       const linked = through.source.link!.table!;
       const found = read == null ? undefined : fieldIn(linked, read);
-      if (aggregation !== "count" && !found) return null;
+      // No lookup reads another one.
+      if (aggregation !== "count" && (!found || found.type === "lookup")) {
+        return null;
+      }
       planned.lookup = {
         linkFieldId: keys.get(through)!,
         aggregation,
@@ -119,12 +123,20 @@ export function planCalculations(tables: Tables): {
 
   const lost = new Set<FieldPlan>();
   let planned: PlannedField[] = [];
+  /** Behind the limits, never read as formulas. */
+  const unread = new Set<FieldPlan>();
   let formulas = 0;
+  let characters = 0;
   for (const field of keys.keys()) {
     if (field.entry.action === "skip") continue;
-    const isTooMany =
-      field.type === "formula" && ++formulas > MAX_BASE_FORMULAS;
-    const found = isTooMany ? null : describe(field);
+    if (field.type === "formula") {
+      formulas += 1;
+      characters += field.source.formula!.length;
+      const isWithin =
+        formulas <= MAX_BASE_FORMULAS && characters <= MAX_FORMULA_CHARACTERS;
+      if (!isWithin) unread.add(field);
+    }
+    const found = unread.has(field) ? null : describe(field);
     if (found) planned.push(found);
     else lost.add(field);
   }
@@ -149,8 +161,6 @@ export function planCalculations(tables: Tables): {
     uses.set(id, field.formula.uses);
     return true;
   });
-  const { unfit } = resettleFormulas(planned, new Set(uses.keys()));
-  for (const id of unfit) lost.add(byKey.get(id)!);
   const readers = new Map<string, string[]>();
   for (const [reader, read] of uses) {
     for (const id of read) {
@@ -159,6 +169,11 @@ export function planCalculations(tables: Tables): {
       else readers.set(id, [reader]);
     }
   }
+  const tangled = findTangled(uses, readers);
+  for (const id of tangled) lost.add(byKey.get(id)!);
+  planned = planned.filter(({ id }) => !tangled.has(id));
+  const { unfit } = resettleFormulas(planned, new Set(uses.keys()));
+  for (const id of unfit) lost.add(byKey.get(id)!);
   // A set also yields what is added on the way.
   for (const field of lost) {
     for (const reader of readers.get(keys.get(field)!) ?? []) {
@@ -204,12 +219,17 @@ export function planCalculations(tables: Tables): {
   });
   const isIn = (field: FieldPlan) =>
     isCalculated(field) && !lost.has(field) && known.has(keys.get(field)!);
+  const read = new Map<FieldPlan, Formula | null>();
   const calculations: Calculations = {
     place: (field) => placeOf(keys.get(field)!),
     formula(field) {
       if (field.type !== "formula" || !isIn(field)) return null;
-      const loaded = loadFormula(field.source.formula!, placeIn(field));
-      return loaded.ok ? loaded.formula : null;
+      let found = read.get(field);
+      if (found === undefined) {
+        const loaded = loadFormula(field.source.formula!, placeIn(field));
+        read.set(field, (found = loaded.ok ? loaded.formula : null));
+      }
+      return found;
     },
     format(field) {
       const { format = null } = field.source;
@@ -227,12 +247,49 @@ export function planCalculations(tables: Tables): {
             return read ? targetOf(read) : null;
           })
         : null,
-    show: ({ source, entry }) =>
-      showFormula(source.formula!, { schema: all(), tableId: entry.table! }),
+    show(field) {
+      const text = field.source.formula!;
+      return unread.has(field)
+        ? text.replace(FIELD_ID, (id) => {
+            const named = byKey.get(id.slice(2, -1).toLowerCase());
+            return named ? `{${named.source.name}}` : id;
+          })
+        : showFormula(text, { schema: all(), tableId: field.entry.table! });
+    },
     reads: (field) =>
       (uses.get(keys.get(field)!) ?? []).flatMap((id) => byKey.get(id) ?? []),
   };
   return { calculations, lost };
+}
+
+const FIELD_ID = /\{#[0-9a-f-]{36}\}/gi;
+
+/** Those that need each other in a circle, that read one like that, or that stand on too many others in a row. */
+function findTangled(
+  uses: ReadonlyMap<string, string[]>,
+  readers: ReadonlyMap<string, string[]>,
+): Set<string> {
+  /** Of those that the order has not reached yet: what they still wait for, and how many stand below. */
+  const open = new Map(
+    Array.from(uses, ([id, read]) => [
+      id,
+      { left: read.filter((one) => uses.has(one)).length, below: 0 },
+    ]),
+  );
+  const ready = [...uses.keys()].filter((id) => open.get(id)!.left === 0);
+  // An array also yields what is added on the way.
+  for (const id of ready) {
+    const { below } = open.get(id)!;
+    if (below >= MAX_FORMULA_CHAIN) continue;
+    open.delete(id);
+    for (const reader of readers.get(id) ?? []) {
+      const one = open.get(reader)!;
+      one.below = Math.max(one.below, below + 1);
+      one.left -= 1;
+      if (one.left === 0) ready.push(reader);
+    }
+  }
+  return new Set(open.keys());
 }
 
 function once<T>(make: () => T): () => T {
