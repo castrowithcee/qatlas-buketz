@@ -23,6 +23,7 @@ export function BoardColumn({
   count,
   drop,
   above,
+  list,
   children,
   more,
   footer,
@@ -41,6 +42,8 @@ export function BoardColumn({
   };
   /** Between the heading and the cards. */
   above?: ReactNode;
+  /** In place of `children`: a list that scrolls by itself and holds only the cards in sight. */
+  list?: ReactNode;
   /** The cards, each a list item. */
   children?: ReactNode;
   more?: { href: string; label: string; text: string } | null;
@@ -80,7 +83,9 @@ export function BoardColumn({
             </span>
           </h3>
           {above}
-          <ul className="flex min-h-2 flex-col gap-1.5">{children}</ul>
+          {list ?? (
+            <ul className="flex min-h-2 flex-col gap-1.5">{children}</ul>
+          )}
           {more && (
             <Link
               href={more.href}

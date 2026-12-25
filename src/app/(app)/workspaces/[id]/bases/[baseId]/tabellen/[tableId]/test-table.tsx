@@ -11,7 +11,11 @@ import { firstPages, windowOf } from "./lines";
 import { readRequest, type EntriesAnswer, type Stand } from "./request";
 import type { EntryField } from "./types";
 import type { EntryParts } from "./use-entry-parts";
-import { entryDisplay, shownDisplay } from "./view-options";
+import {
+  entryDisplay,
+  shownDisplay,
+  type PagePresentation,
+} from "./view-options";
 
 /** For tests alone: the page of a table with the route that it asks, both from memory. */
 
@@ -147,7 +151,7 @@ export const table = (
     canEdit?: boolean;
     canComment?: boolean;
     options?: Partial<BaseViewOptions>;
-    presentation?: "table" | "list";
+    presentation?: PagePresentation;
     /** Takes what the page chooses for the bar. */
     onChange?: (next: DisplayOptions) => void;
     /** The one that the address names, null when there is none. */
@@ -158,6 +162,7 @@ export const table = (
   const fields = [first, ...others];
   const all = { ...baseViewOptionsSchema.parse({}), ...options };
   const stand = standOf();
+  const byLane = presentation === "board";
   const shown: DisplayOptions = shownDisplay(
     { options: all, presentation },
     fields,
@@ -165,7 +170,7 @@ export const table = (
   return (
     <DisplayContext
       value={{
-        choices: entryDisplay(fields, people),
+        choices: entryDisplay(fields, people, shown),
         options: shown,
         onChange,
       }}
@@ -177,7 +182,8 @@ export const table = (
         fields={fields}
         first={{
           stand,
-          windows: firstPages(stand).map(windowOf).map(windowed),
+          windows: firstPages(stand, byLane).map(windowOf).map(windowed),
+          byLane,
           people,
           entry,
         }}

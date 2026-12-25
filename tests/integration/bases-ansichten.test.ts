@@ -107,12 +107,17 @@ const addField = async ({ base, table }: Place, type: BaseFieldType) =>
 
 let place: Place;
 let other: Place;
-let number: string, person: string, kind: string, option: string;
+let number: string, person: string, kind: string, option: string, files: string;
 
-const create = (who: Name, options: object = {}, at = place) =>
+const create = (
+  who: Name,
+  options: object = {},
+  at = place,
+  presentation: BaseView["presentation"] = "table",
+) =>
   createBaseView(actor(who), at.base, at.table, {
     name: "Ansicht",
-    presentation: "table",
+    presentation,
     options,
   });
 const created = async (...args: Parameters<typeof create>) =>
@@ -196,6 +201,7 @@ INSERT INTO app.api_token (user_id, name, token_hash, prefix) VALUES
   number = await addField(place, "number");
   person = await addField(place, "person");
   kind = await addField(place, "single_select");
+  files = await addField(place, "file");
   option = done(
     await createBaseFieldOption(
       actor("manager"),
@@ -562,6 +568,114 @@ describe("the options", () => {
   });
 });
 
+describe("a gallery and a board", () => {
+  const refused = (key: string, fieldId: string | null) => ({
+    status: "invalid_options",
+    ignored: [{ key, fieldId }],
+  });
+
+  it("keep what belongs to them, and only what the table offers", async () => {
+    const shown = { imageField: files, cardSize: "large", fields: [number] };
+    const gallery = await created("reader", shown, place, "gallery");
+    expect(gallery).toMatchObject({ presentation: "gallery", options: shown });
+    expect(await create("reader", { imageField: kind })).toEqual(
+      refused("imageField", kind),
+    );
+    for (const fieldId of [kind, person]) {
+      const board = { group: { fieldId } };
+      expect(await created("reader", board, place, "board")).toMatchObject({
+        presentation: "board",
+        options: board,
+      });
+    }
+    const board = (options: object) =>
+      create("reader", options, place, "board");
+    expect(await board({})).toEqual(refused("group", null));
+    expect(await board({ group: { fieldId: number } })).toEqual(
+      refused("group", number),
+    );
+    // The same for one that becomes a board.
+    const plain = await created("reader", { group: { fieldId: number } });
+    expect(await change("reader", plain, { presentation: "board" })).toEqual(
+      refused("group", number),
+    );
+    const options = { group: { fieldId: kind } };
+    const turned = await changed("reader", plain, {
+      presentation: "board",
+      options,
+    });
+    expect(await change("reader", turned, { options: {} })).toEqual(
+      refused("group", null),
+    );
+    expect(
+      await changed("reader", turned, { presentation: "gallery" }),
+    ).toMatchObject({ options });
+  });
+
+  it("stay of use without the field they need, and name it", async () => {
+    const at = await newPlace();
+    const [image, by] = [
+      await addField(at, "file"),
+      await addField(at, "single_select"),
+    ];
+    const gallery = await created(
+      "reader",
+      { imageField: image, cardSize: "small" },
+      at,
+      "gallery",
+    );
+    const board = await created(
+      "reader",
+      { group: { fieldId: by } },
+      at,
+      "board",
+    );
+    admin(`DELETE FROM app.base_field WHERE id IN ('${image}', '${by}');`);
+    const found = (await open("reader", gallery))!;
+    expect(found.options.imageField).toBeUndefined();
+    expect(found).toMatchObject({
+      options: { cardSize: "small" },
+      ignored: [{ key: "imageField", fieldId: image }],
+    });
+    expect(await open("reader", board)).toMatchObject({
+      view: { presentation: "board" },
+      options: { group: null },
+      ignored: [{ key: "group", fieldId: by }],
+    });
+    // Renaming needs no repair.
+    expect(await changed("reader", board, { name: "Neu" })).toMatchObject({
+      name: "Neu",
+      presentation: "board",
+    });
+  });
+
+  it("are for nobody but those who see them", async () => {
+    for (const [presentation, options] of [
+      ["gallery", { imageField: files }],
+      ["board", { group: { fieldId: kind } }],
+    ] as const) {
+      const own = await created("editor", options, place, presentation);
+      for (const who of ["second", ...WITHOUT_ACCESS] as const) {
+        expect(await open(who, own), who).toBeNull();
+        expect(await change(who, own, { presentation: "table" }), who).toEqual(
+          NOT_FOUND,
+        );
+      }
+      const shared = await share("editor", own);
+      expect(await open("second", shared)).toMatchObject({ ignored: [] });
+      expect(await change("second", shared, { presentation: "table" })).toEqual(
+        FORBIDDEN,
+      );
+      for (const who of WITHOUT_ACCESS) {
+        expect(await open(who, shared), who).toBeNull();
+        expect(await create(who, options, place, presentation), who).toEqual(
+          NOT_FOUND,
+        );
+      }
+    }
+  });
+});
+
 describe("the database", () => {
   it("keeps the rules without the operations", async () => {
     const personal = await created("editor");
@@ -597,6 +711,13 @@ SELECT 'unshared ' || COALESCE(app.unshare_base_view('${id}')::text, 'none');`;
     ]) {
       expect(refused).toContain("row-level security");
     }
+    expect(
+      acting(
+        "reader",
+        `INSERT INTO app.base_view (workspace_id, base_id, table_id, created_by, name, presentation, options, position)
+  VALUES ('${ws.own}', '${place.base}', '${place.table}', '${ids.reader}', 'x', 'calendar', '{}', 1);`,
+      ),
+    ).toContain("base_view_presentation_check");
     const mine = await created("reader");
     expect(
       acting(
@@ -710,6 +831,32 @@ describe("over the API", () => {
     const now = { "If-Match": String(version + 1) };
     expect((await send("DELETE", `/${id}`, undefined, now)).status).toBe(204);
     expect((await send("GET", `/${id}`)).status).toBe(404);
+  });
+
+  it("saves a board only with its columns, and opens one that lost them", async () => {
+    const at = { name: "Nach Art", presentation: "board" };
+    expect(await send("POST", "", { ...at, options: {} })).toMatchObject({
+      status: 400,
+      body: {
+        error: {
+          field: "options",
+          message:
+            "A board needs a group by a field of the type single_select or person.",
+        },
+      },
+    });
+    const { status, body } = await send("POST", "", {
+      ...at,
+      options: { group: { fieldId: kind }, cardSize: "small" },
+    });
+    expect(status).toBe(201);
+    admin(
+      `UPDATE app.base_view SET options = options - 'group' || '{"group": null}' WHERE id = '${body.id}';`,
+    );
+    expect((await send("GET", `/${body.id}`)).body.resolved).toMatchObject({
+      options: { group: null, cardSize: "small" },
+      ignored: [{ key: "group", fieldId: null }],
+    });
   });
 
   it("does not know the table of somebody else", async () => {

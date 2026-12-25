@@ -426,9 +426,16 @@ describe("the order", () => {
     expect(order(place)).toEqual([a, b, c]);
     const move = (id: string, version: number, after: string | null) =>
       change(place, id, { version, after });
-    expect(await move(c, 1, null)).toMatchObject({ entry: { version: 2 } });
+    // It tells what the entry stood behind, to take the move back.
+    expect(await move(c, 1, null)).toMatchObject({
+      entry: { version: 2 },
+      behind: b,
+    });
     expect(order(place)).toEqual([c, a, b]);
-    expect(await move(c, 2, a)).toMatchObject({ entry: { version: 3 } });
+    expect(await move(c, 2, a)).toMatchObject({
+      entry: { version: 3 },
+      behind: null,
+    });
     expect(order(place)).toEqual([a, c, b]);
     // It stands there already.
     expect(await move(c, 3, a)).toMatchObject({ entry: { version: 3 } });

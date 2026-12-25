@@ -2,8 +2,7 @@
 
 import { useState } from "react";
 import type { ScheduleRule } from "@/lib/tasks/schedule";
-import type { Presentation } from "@/lib/views/rules";
-import type { BaseInterval } from "@/lib/bases/rules";
+import type { BaseInterval, CardSize } from "@/lib/bases/rules";
 import { MAX_SUMMARY_FIELDS } from "@/lib/bases/rules";
 import { FilterChip } from "./chip";
 import { useColumnLevel } from "./column-menu";
@@ -16,6 +15,7 @@ import {
   chosenColumns,
   filterCount,
   shownColumns,
+  type Choice,
   type DisplayChoices,
   type DisplayOptions,
 } from "./display-options";
@@ -23,7 +23,7 @@ import { BACK, filterLevel, setFilter } from "./filter-level";
 import { Icon, type IconName } from "./icons";
 import { laneId } from "./lane";
 import { Menu, type MenuItem } from "./menu";
-import { PRESENTATION } from "./presentations";
+import { PRESENTATION, type AnyPresentation } from "./presentations";
 import { useMedia } from "./use-media";
 import {
   addSort,
@@ -260,6 +260,39 @@ const scheduleItems = ({
   },
 ];
 
+const CARD_SIZE: Record<CardSize, string> = {
+  small: "Klein",
+  medium: "Mittel",
+  large: "Groß",
+};
+
+const imageItems = (images: Choice[], chosen = ""): MenuItem[] =>
+  images.map(({ id, name, icon }) => ({
+    id: `image:${id}`,
+    label: name,
+    icon,
+    checked: chosen === id,
+    keep: true,
+    group: "Bild aus",
+  }));
+/** On a board there is an image only once a field for it is chosen. */
+const NO_IMAGE: Choice = { id: "", name: "Kein Bild", icon: "close" };
+
+/** What the cards of a gallery look like. */
+const cardItems = (
+  { images = [] }: DisplayChoices,
+  { imageField = images[0]?.id, cardSize = "medium" }: DisplayOptions,
+): MenuItem[] => [
+  ...imageItems(images, imageField),
+  ...(Object.keys(CARD_SIZE) as CardSize[]).map((size) => ({
+    id: `size:${size}`,
+    label: CARD_SIZE[size],
+    checked: cardSize === size,
+    keep: true,
+    group: "Kartengröße",
+  })),
+];
+
 /** The options after a choice in one of the items of sorting or display. */
 function chosen<Options extends DisplayOptions>(
   choices: DisplayChoices,
@@ -276,7 +309,7 @@ function chosen<Options extends DisplayOptions>(
     case "direction":
       return { ...options, descending: value === "down" };
     case "view":
-      return { ...options, presentation: value as Presentation };
+      return { ...options, presentation: value as AnyPresentation };
     case "group":
       return { ...options, group: value };
     case "columns":
@@ -285,6 +318,16 @@ function chosen<Options extends DisplayOptions>(
       return { ...options, rule: value as ScheduleRule };
     case "weekends":
       return { ...options, skipWeekends: !options.skipWeekends };
+    case "image": {
+      // A gallery takes the first one without a choice.
+      const isUsual =
+        options.presentation === "gallery" &&
+        options.imageField === undefined &&
+        choices.images?.[0]?.id === value;
+      return isUsual ? options : { ...options, imageField: value || undefined };
+    }
+    case "size":
+      return { ...options, cardSize: value as CardSize };
     case "interval":
       return { ...options, interval: value as BaseInterval };
     case "groups":
@@ -353,11 +396,17 @@ export function ViewMenus<Options extends DisplayOptions>({
       keep: true,
       group: "Darstellung",
     })),
+    ...(presentation === "gallery" ? cardItems(choices, options) : []),
+    ...(presentation === "board" && choices.images?.length
+      ? imageItems([NO_IMAGE, ...choices.images], options.imageField)
+      : []),
     ...(presentation === "board"
-      ? choices.lanes.map(({ id, name }) => ({
-          id: `columns:${id}`,
+      ? choices.lanes.map(({ id, name, icon }) => ({
+          // Where fields are listed the columns are the groups, so that both have the same entries.
+          id: `${isFields ? "group" : "columns"}:${id}`,
           label: name,
-          checked: options.columns === id,
+          icon,
+          checked: (isFields ? options.group : options.columns) === id,
           keep: true,
           group: "Spalten nach",
         }))
@@ -390,15 +439,19 @@ export function ViewMenus<Options extends DisplayOptions>({
             ? [
                 {
                   id: "default",
-                  label: isFields ? "Alle Felder zeigen" : "Standardspalten",
+                  label: !isFields
+                    ? "Standardspalten"
+                    : presentation === "gallery" || presentation === "board"
+                      ? "Übliche Felder zeigen"
+                      : "Alle Felder zeigen",
                   icon: "undo" as const,
                   keep: true,
                   separated: true,
                 },
               ]
             : []),
-          // The headings of a table offer the same, but a phone and a list have none.
-          ...(phone || presentation === "list"
+          // The headings of a table offer the same, but there are none on a phone and elsewhere.
+          ...(phone || presentation !== "table"
             ? [
                 {
                   id: "choose",
