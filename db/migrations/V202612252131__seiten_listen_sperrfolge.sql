@@ -52,9 +52,9 @@ BEGIN
   PERFORM 1 FROM app.workspace_member m WHERE m.user_id = target ORDER BY m.workspace_id FOR UPDATE;
   PERFORM 1 FROM app.place_member m WHERE m.user_id = target ORDER BY m.place_id FOR UPDATE;
   -- They end with the memberships, long after the sequence of a workspace is locked, which the end of a page waits for
-  -- while it holds them.
-  PERFORM 1 FROM app.page_editor e WHERE e.user_id = target ORDER BY e.page_id FOR UPDATE;
+  -- while it holds them. In the order in which a page takes them along.
   PERFORM 1 FROM app.page_share s WHERE s.user_id = target ORDER BY s.page_id FOR UPDATE;
+  PERFORM 1 FROM app.page_editor e WHERE e.user_id = target ORDER BY e.page_id FOR UPDATE;
   PERFORM app.lock_assignee(target);
   PERFORM app.release_area(target, pe.workspace_id, NULL)
      FROM (SELECT p.workspace_id FROM app.personal p WHERE p.owner_id = target ORDER BY p.workspace_id) pe;

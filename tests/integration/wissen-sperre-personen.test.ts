@@ -1653,8 +1653,8 @@ describe("another place", () => {
 });
 
 /** A transaction of the account that has run the statements and waits. */
-async function holding(who: Name, statements: string) {
-  const session = psqlConnection();
+async function holding(who: Name, statements: string, role?: "postgres") {
+  const session = psqlConnection(role);
   let out = "";
   session.stdout!.setEncoding("utf8");
   session.stdout!.on("data", (chunk: string) => (out += chunk));
@@ -1831,43 +1831,43 @@ SELECT 1 FROM account_group WHERE id = '${group}' FOR UPDATE;`,
     },
   );
 
-  it.each(["page_editor", "page_share"])(
-    "is deleted for good while an account in %s is deleted",
-    async (list) => {
+  it.each(["page_editor", "page_share", "page_share, page_editor"])(
+    "is deleted for good while an account is deleted that is in %s",
+    async (named) => {
+      const lists = named.split(", ");
       const account = randomUUID();
       const { id } = await create("Mit Konto");
-      if (list === "page_editor") await restrict(id);
+      await restrict(id);
+      const editor = `INSERT INTO app.page_editor (page_id, workspace_id, user_id) VALUES ('${id}', '${ws.own}', '${account}');`;
+      const shared = `INSERT INTO app.page_share (id, page_id, workspace_id, place_id, user_id, role_id)
+  VALUES (gen_random_uuid(), '${id}', '${ws.own}', '${team.teamspace}', '${account}', ${role("project_editor")});`;
       admin(`INSERT INTO app.auth_user (id, name, email, email_verified)
   VALUES ('${account}', 'Geht', '${account}@buketz.test', true);
 INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES ('${ws.own}', '${account}', ${role("member")});
-${
-  list === "page_editor"
-    ? `INSERT INTO app.page_editor (page_id, workspace_id, user_id) VALUES ('${id}', '${ws.own}', '${account}');`
-    : `INSERT INTO app.page_share (id, page_id, workspace_id, place_id, user_id, role_id)
-  VALUES (gen_random_uuid(), '${id}', '${ws.own}', '${team.teamspace}', '${account}', ${role("project_editor")});`
-}`);
+${lists.map((list) => (list === "page_editor" ? editor : shared)).join("\n")}`);
       try {
         await ok(remove(id));
         admin(
           `UPDATE app.page SET deleted_at = now() - interval '90 days' WHERE id = '${id}';`,
         );
-        // Both wait for the sequence of the workspace, the account first.
+        // Stops both at the list that a page takes along first.
         const commit = await holding(
           "owner",
-          `SELECT app.record_change('${ws.own}', '${team.teamspace}', 'page', '${id}', 'upsert', 1) \\g /dev/null`,
+          `SELECT 1 FROM app.${lists[0]} WHERE page_id = '${id}' AND user_id = '${account}' FOR UPDATE;`,
+          "postgres",
         );
+        const purging = purgeTrashedPages();
+        await somebodyWaits();
         const deleting = holding(
           "instance",
           `SELECT app.delete_account('${account}');`,
         );
-        await somebodyWaits();
-        const purging = purgeTrashedPages();
         await somebodyWaits(2);
         await commit();
+        await purging;
         await (
           await deleting
         )();
-        await purging;
         expect(sql(`SELECT count(*) FROM app.page WHERE id = '${id}'`)).toBe(
           "0",
         );
