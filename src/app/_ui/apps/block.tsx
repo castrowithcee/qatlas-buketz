@@ -1,0 +1,71 @@
+import type { ReactNode } from "react";
+import type { AppEntry, OpenAppBlock } from "@/lib/apps";
+import { BoardView } from "./board-view";
+import { ChartView } from "./chart-view";
+import { EntriesView } from "./entries-view";
+import { FieldBlock, LinkedBlock } from "./entry-blocks";
+import type { BlockOf } from "./types";
+
+function TextBlock({ block: { text, heading } }: { block: BlockOf<"text"> }) {
+  return heading ? (
+    <h2 className="text-lg leading-6 font-semibold wrap-anywhere whitespace-pre-line">
+      {text}
+    </h2>
+  ) : (
+    <p className="text-sm wrap-anywhere whitespace-pre-line">{text}</p>
+  );
+}
+
+function ViewBlock({ block }: { block: BlockOf<"view"> }) {
+  const { presentation, options } = block;
+  if (presentation === "chart") return <ChartView block={block} />;
+  if (presentation === "board") {
+    return options.group ? (
+      <BoardView block={block} fieldId={options.group.fieldId} />
+    ) : (
+      <EntriesView block={block} look="list" />
+    );
+  }
+  return <EntriesView block={block} look={presentation} />;
+}
+
+/** `entry`: the one that is chosen on a page of kind list, null without any. */
+type Parts = {
+  [T in OpenAppBlock["type"]]: (
+    block: BlockOf<T>,
+    entry: AppEntry | null,
+  ) => ReactNode;
+};
+/** What each type of a block shows. Nothing at all leaves its place empty. */
+const PARTS: Parts = {
+  text: (block) => <TextBlock block={block} />,
+  field: (block, entry) => entry && <FieldBlock block={block} entry={entry} />,
+  linked: (block, entry) =>
+    entry && <LinkedBlock block={block} entry={entry} />,
+  view: (block) => <ViewBlock block={block} />,
+  // The place of the form that adds an entry, and of the button that starts a rule.
+  form: () => null,
+  button: () => null,
+};
+
+/** One block of an app, wherever that is shown. What stands around it, such as a grip, is up to the caller. */
+export function AppBlock({
+  block,
+  entry = null,
+}: {
+  block: OpenAppBlock;
+  entry?: AppEntry | null;
+}) {
+  const part = PARTS[block.type] as (
+    block: OpenAppBlock,
+    entry: AppEntry | null,
+  ) => ReactNode;
+  const shown = part(block, entry);
+  // A view has a surface of its own.
+  if (!shown || !block.background || block.type === "view") return shown;
+  return (
+    <div className="border-line rounded-content bg-bg flex flex-1 flex-col border p-4">
+      {shown}
+    </div>
+  );
+}

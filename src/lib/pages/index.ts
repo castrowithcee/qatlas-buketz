@@ -13,6 +13,7 @@ export * from "./move";
 export * from "./move-many";
 export type { PageFilesPreview } from "./copy-files";
 export type { CopyRefusal, PageFiles } from "./move-files";
+export * from "./protection";
 export * from "./read";
 export * from "./rules";
 export * from "./teamspace-use";

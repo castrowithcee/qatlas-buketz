@@ -458,6 +458,154 @@ describe("a connection that ends", () => {
   });
 });
 
+describe("a page that is locked", () => {
+  it("only reads at once and is written again over the same connection", async () => {
+    const session = await opened(open());
+    await saved(session);
+    const { doc } = session.getState();
+    service.lock(true);
+    await soon(() => expect(session.getState().isLocked).toBe(true));
+    expect(session.getState()).toMatchObject({ doc, end: null });
+    expect(rescued()).toBeUndefined();
+
+    service.lock(false);
+    await soon(() => expect(session.getState().isLocked).toBe(false));
+    expect(session.getState().doc).toBe(doc);
+    expect(service.received).toHaveLength(1);
+    write(session, " und weiter");
+    await saved(session);
+    expect(read(service.doc)).toBe("Anfang und weiter");
+  });
+
+  it("is known when it is opened, and is not taken for a right that is gone", async () => {
+    service.scope = "readonly";
+    service.isLocked = true;
+    const session = await opened(open());
+    expect(session.getState()).toMatchObject({ isLocked: true, end: null });
+    expect(read(session.getState().doc!)).toBe("Anfang");
+    service.lock(false);
+    await soon(() => expect(session.getState().isLocked).toBe(false));
+    service.authorize("readonly");
+    await soon(() => expect(session.getState().end).toBe("read_only"));
+  });
+
+  it("says that the right is gone when it went while the page was locked", async () => {
+    const session = await opened(open());
+    service.lock(true);
+    await soon(() => expect(session.getState().isLocked).toBe(true));
+    service.lock(false);
+    service.authorize("readonly");
+    await soon(() => expect(session.getState().end).toBe("read_only"));
+    expect(session.getState().isLocked).toBe(false);
+  });
+
+  it("gives back what was not stored, once, and never writes it", async () => {
+    const session = await opened(open());
+    service.isStoring = false;
+    write(session, " zu spät");
+    await kept(" zu spät");
+    service.isStoring = true;
+    service.lock(true);
+    await soon(() =>
+      expect(rescued()).toEqual({ reason: "locked", text: " zu spät" }),
+    );
+    expect(session.getState()).toMatchObject({ isLocked: true, end: null });
+    await soon(() => expect(read(session.getState().doc!)).toBe("Anfang"));
+    dismissText();
+    expect(rescued()).toBeUndefined();
+    await soon(async () => expect(await hasChanges("anna")).toBe(false));
+
+    service.lock(false);
+    await soon(() => expect(session.getState().isLocked).toBe(false));
+    write(session, " neu");
+    await saved(session);
+    expect(read(service.doc)).toBe("Anfang neu");
+    // Nor does it after a reload.
+    const next = await opened(open());
+    await saved(next);
+    expect(read(service.doc)).toBe("Anfang neu");
+    expect(rescued()).toBeUndefined();
+  });
+
+  it("offers only what is missing when the confirmation of the rest got lost", async () => {
+    const session = await opened(open());
+    service.isStoring = false;
+    write(session, " gespeichert");
+    await soon(() => expect(service.received[0]).toHaveLength(2));
+    Y.applyUpdate(service.doc, service.received[0]![1]!);
+    write(session, " verloren");
+    await kept(" gespeichert verloren");
+    service.lock(true);
+    await soon(() => expect(rescued()?.text).toBe(" verloren"));
+    await soon(() =>
+      expect(read(session.getState().doc!)).toBe("Anfang gespeichert"),
+    );
+  });
+
+  it.each([
+    ["is closed for a change", () => service.close(COLLAB_CLOSE.locked)],
+    [
+      "was locked while there was no connection",
+      () => {
+        service.isReachable = false;
+        service.close(COLLAB_CLOSE.restart);
+        setTimeout(() => (service.isReachable = true), 100);
+      },
+    ],
+  ])("does the same when it %s", async (_, end) => {
+    const session = await opened(open());
+    service.isStoring = false;
+    write(session, " verloren");
+    await kept(" verloren");
+    service.scope = "readonly";
+    service.isLocked = true;
+    end();
+    await soon(() =>
+      expect(rescued()).toEqual({ reason: "locked", text: " verloren" }),
+    );
+    await soon(() => expect(read(session.getState().doc!)).toBe("Anfang"));
+    expect(session.getState()).toMatchObject({ isLocked: true, end: null });
+    expect(await hasChanges("anna")).toBe(false);
+  });
+
+  it("offers what an earlier visit left on the device, unless it was stored", async () => {
+    const doc = new Y.Doc();
+    Y.applyUpdate(doc, Y.encodeStateAsUpdate(service.doc));
+    const typed = (text: string) => {
+      const before = Y.encodeStateVector(doc);
+      textIn(doc).insert(textIn(doc).length, text);
+      return Y.encodeStateAsUpdate(doc, before);
+    };
+    const [stored, lost] = [typed(" da"), typed(" weg")];
+    Y.applyUpdate(service.doc, stored);
+    for (const [id, text, update] of [
+      ["one", " da", stored],
+      ["two", " weg", lost],
+    ] as const) {
+      const record = { id: `${pageId}-${id}`, accountId: "anna", pageId };
+      await writeChange({ ...record, updates: [update], text, round: 1 });
+    }
+    service.scope = "readonly";
+    service.isLocked = true;
+    const session = await opened(open());
+    expect(rescued()).toEqual({ reason: "locked", text: " weg" });
+    expect(read(session.getState().doc!)).toBe("Anfang da");
+    await soon(async () => expect(await hasChanges("anna")).toBe(false));
+  });
+
+  it("gives the text back also when the page was left meanwhile, and then closes", async () => {
+    const session = await opened(open());
+    service.isStoring = false;
+    write(session, " unterwegs");
+    session.release();
+    await kept(" unterwegs");
+    service.lock(true);
+    await soon(() => expect(rescued()?.text).toBe(" unterwegs"));
+    await soon(() => expect(service.sockets.size).toBe(0));
+    expect(await hasChanges("anna")).toBe(false);
+  });
+});
+
 describe("presence", () => {
   it("sets itself again after every connect, or the service would not take it", async () => {
     open();

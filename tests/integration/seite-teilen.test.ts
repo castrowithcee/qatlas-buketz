@@ -439,6 +439,7 @@ describe("what a share opens", () => {
       ["position", "5000"],
       ["deleted_at", "now()"],
       ["type_id", "gen_random_uuid()"],
+      ["protection", "'locked'"],
     ]) {
       expect(
         acting(

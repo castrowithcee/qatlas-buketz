@@ -17,16 +17,18 @@ export const isShown = ({ contentType, scanStatus, size }: BaseEntryFile) =>
 export function Thumbnail({
   file,
   fallback,
+  source = imageUrl(file.id, file.version),
   alt = file.name,
   className = "rounded-control size-8 shrink-0",
 }: {
   file: BaseEntryFile;
   fallback: ReactNode;
+  /** Its address, where it does not come from the base. */
+  source?: string;
   alt?: string;
   /** With its size, which it keeps until it is loaded. */
   className?: string;
 }) {
-  const source = imageUrl(file.id, file.version);
   const [failed, setFailed] = useState<string | null>(null);
   if (!isShown(file) || failed === source) return fallback;
   return (
@@ -55,9 +57,12 @@ const named = (file: BaseEntryFile) => (
 export function FileValue({
   held,
   short,
+  sourceOf,
 }: {
   held: BaseEntryFiles | undefined;
   short: boolean;
+  /** See Thumbnail. */
+  sourceOf?: (file: BaseEntryFile) => string;
 }) {
   const { files = [], hidden = 0, unavailable = 0 } = held ?? {};
   if (files.length + hidden + unavailable === 0) return <Empty />;
@@ -68,7 +73,12 @@ export function FileValue({
       className={`flex min-w-0 items-center gap-1 ${short ? "" : "flex-wrap"}`}
     >
       {shown.map((file) => (
-        <Thumbnail key={file.id} file={file} fallback={named(file)} />
+        <Thumbnail
+          key={file.id}
+          file={file}
+          source={sourceOf?.(file)}
+          fallback={named(file)}
+        />
       ))}
       {more > 0 && (
         <span className="shrink-0 text-xs">

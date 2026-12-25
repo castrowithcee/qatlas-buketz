@@ -250,6 +250,16 @@ export const errors = {
       currentVersion,
       current,
     }),
+  /** The page is protected against changes. `next`: for who cannot end that. */
+  pageLocked: (
+    next = "Leave the page as it is unless the change is wanted all the same. Then unlock it with PUT /api/v1/pages/{pageId}/protection and send the change with a new Idempotency-Key.",
+  ) =>
+    new ApiError({
+      status: 409,
+      code: "page_locked",
+      message: "Nothing was changed. The page is locked against changes.",
+      next,
+    }),
   stateConflict: (entry?: AppEntry) =>
     new ApiError({
       status: 409,

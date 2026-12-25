@@ -9,5 +9,10 @@ export function throwSharedRefusal(refusal: ContentRefusal): never {
       "The page is not shared with the account to be edited.",
     );
   }
+  if (refusal.status === "locked") {
+    throw errors.pageLocked(
+      "Whoever edits the page without a share can unlock it. Ask them if the change is wanted all the same.",
+    );
+  }
   return throwContentRefusal(refusal);
 }

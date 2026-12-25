@@ -260,6 +260,7 @@ const pageOf = (n: number, place: object) => ({
   position: "1.5",
   title: `S${n}`,
   type: id(9),
+  protection: "none",
   links: [
     { direction: "incoming", origin: "description", kind: "task", id: id(20) },
   ],

@@ -18,9 +18,10 @@ import { saveSoon, type PageRow } from "./content-sql";
 import { findHidden } from "./content-titles";
 import {
   NO_CONTENT,
-  checkEditable,
+  checkWritable,
   insertFirstContent,
   type ContentRefusal,
+  type Locked,
   type NewContent,
 } from "./content-write";
 import { PAGE_TITLE_MAX_LENGTH, normalizePageTitle } from "./rules";
@@ -274,6 +275,7 @@ export async function createPage(
 export type ChangePageResult =
   | { status: "changed"; page: Page }
   | { status: "not_found" | "forbidden" }
+  | Locked
   | PageRefusal
   | VersionConflict;
 
@@ -293,7 +295,8 @@ export async function changePage(
   return withActingAccount(actor, async (client) => {
     // Before the row lock, so that the page does not change its place underneath.
     await lockTreeOf(client, pageId);
-    const access = await checkEditable(client, pageId);
+    // That of the tree also keeps the protection as it is.
+    const access = await checkWritable(client, pageId);
     if (access.status !== "ok") return access;
     const { workspaceId, placeId } = access;
     const conflict = await lockVersion(client, "page", pageId, change.version);

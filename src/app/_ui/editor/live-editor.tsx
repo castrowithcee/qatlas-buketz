@@ -55,6 +55,7 @@ const CLOSED: PageState = {
   presence: null,
   save: "confirmed",
   isOffline: false,
+  isLocked: false,
   end: null,
 };
 
@@ -111,6 +112,7 @@ export function LiveEditor({
   previews,
   mentions,
   isPaused = false,
+  isLocked: isShownLocked = false,
   head,
   action,
   onEdit,
@@ -136,6 +138,8 @@ export function LiveEditor({
   mentions?: SearchPeople;
   /** Nothing can be written for now. Afterwards it is tried again by itself. */
   isPaused?: boolean;
+  /** Whether what stands around the text says that it is locked. */
+  isLocked?: boolean;
   /** In front of the state, in the bar that stays in view. */
   head?: ReactNode;
   /** At the end of that bar. `tell` shows a message until the next change. */
@@ -155,10 +159,8 @@ export function LiveEditor({
       }),
     [accountId, placeId, pageId, taskId],
   );
-  const { doc, presence, save, isOffline, end } = useSyncExternalStore(
-    store.subscribe,
-    store.getState,
-  );
+  const state = useSyncExternalStore(store.subscribe, store.getState);
+  const { doc, presence, save, isOffline, end } = state;
 
   const drops = useMemo(
     () =>
@@ -202,6 +204,12 @@ export function LiveEditor({
   useEffect(() => {
     if (isLost) router.refresh();
   }, [isLost, router]);
+  // The service may tell it first, and nobody else tells who has the page through a share.
+  const isOutdated = doc !== null && state.isLocked !== isShownLocked;
+  useEffect(() => {
+    if (isOutdated) router.refresh();
+  }, [isOutdated, router]);
+  const isLocked = state.isLocked || isShownLocked;
 
   const hasOwnText = save === "local" || save === "saving";
   const canRetry =
@@ -210,25 +218,27 @@ export function LiveEditor({
     ["full", "read_only", "signed_out", "gone"].includes(end ?? "");
   return (
     <div className="flex min-w-0 flex-col gap-2">
-      {/* Stays in view on a long page. */}
-      <div
-        className={`bg-bg sticky top-0 z-10 flex min-h-11 items-center gap-2 py-1 ${head ? "flex-wrap" : ""}`}
-      >
-        {head}
-        {!isGone && <SaveLook state={save} />}
-        <div className="ml-auto flex min-w-0 items-center gap-2">
-          {isShown && presence && (
-            <People presence={presence} label={words.people} />
-          )}
-          {action?.(save, setNotice)}
-        </div>
-        {/* Over the text, which would jump otherwise, and gone with the next change. */}
-        {notice && (
-          <div className="absolute inset-x-0 top-full">
-            <Notice tone="error">{notice}</Notice>
+      {/* Stays in view on a long page. Without writing it has nothing to say. */}
+      {!isLocked && (
+        <div
+          className={`bg-bg sticky top-0 z-10 flex min-h-11 items-center gap-2 py-1 ${head ? "flex-wrap" : ""}`}
+        >
+          {head}
+          {!isGone && <SaveLook state={save} />}
+          <div className="ml-auto flex min-w-0 items-center gap-2">
+            {isShown && presence && (
+              <People presence={presence} label={words.people} />
+            )}
+            {action?.(save, setNotice)}
           </div>
-        )}
-      </div>
+          {/* Over the text, which would jump otherwise, and gone with the next change. */}
+          {notice && (
+            <div className="absolute inset-x-0 top-full">
+              <Notice tone="error">{notice}</Notice>
+            </div>
+          )}
+        </div>
+      )}
       <div role="status" className="empty:hidden">
         {end ? (
           <div className="border-control rounded-box flex flex-wrap items-center gap-2 border p-3 text-sm">
@@ -245,6 +255,10 @@ export function LiveEditor({
               </Button>
             )}
           </div>
+        ) : isLocked ? (
+          <p className="sr-only">
+            Diese Seite ist gesperrt. Du kannst sie lesen.
+          </p>
         ) : isOffline && save !== "failed" ? (
           <p className="border-control rounded-box border p-3 text-sm">
             {isShown
@@ -257,13 +271,13 @@ export function LiveEditor({
           </p>
         ) : null}
       </div>
-      {save === "failed" && (
+      {save === "failed" && !isLocked && (
         <Notice tone="error">
           Dein Text ist nur in diesem Fenster und noch nicht gespeichert. Lass
           es offen, bis die Verbindung wieder da ist.
         </Notice>
       )}
-      {isShown && blocks >= MANY_BLOCKS && (
+      {isShown && !isLocked && blocks >= MANY_BLOCKS && (
         <Notice>
           {words.manyBlocks} {blocks.toLocaleString("de-DE")} von höchstens{" "}
           {MAX_BLOCKS.toLocaleString("de-DE")} Bausteinen.
@@ -283,7 +297,8 @@ export function LiveEditor({
           shownBoards={shownBoards}
           bases={bases}
           // Without a connection writing goes on, but not once it is known that it cannot be stored.
-          isWritable={end === null && !isPaused}
+          isWritable={end === null && !isPaused && !isLocked}
+          isLocked={isLocked}
           loadTitles={loadTitles}
           findTargets={findTargets}
           previews={previews}

@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { COPY, copyLink } from "@/app/_ui/copy-link";
 import { Notice } from "@/app/_ui/form";
 import { Icon } from "@/app/_ui/icons";
+import { LockMark } from "@/app/_ui/lock";
 import { Menu } from "@/app/_ui/menu";
 import { OutlineButtonRoom } from "@/app/_ui/page-outline-button";
 import { PagePath } from "@/app/_ui/page-path";
@@ -21,7 +22,10 @@ export function SharedPageHead({
   page,
 }: {
   workspaceId: string;
-  page: Pick<SharedPage, "id" | "title" | "version" | "canEdit" | "path">;
+  page: Pick<
+    SharedPage,
+    "id" | "title" | "version" | "canEdit" | "protection" | "path"
+  >;
 }) {
   /** The page as it was when renaming began. */
   const [renaming, setRenaming] = useState<typeof page | null>(null);
@@ -39,6 +43,7 @@ export function SharedPageHead({
     })),
   ];
   const above = steps.at(-1)!;
+  const isLocked = page.protection === "locked";
   return (
     <div className="border-rule @container col-span-full row-start-1 border-b">
       <header className="flex min-h-12 items-center gap-1.5 px-1 py-1 md:px-4 @max-[16rem]:flex-wrap">
@@ -58,7 +63,7 @@ export function SharedPageHead({
           icon="actions"
           className="min-w-[32px]! shrink-0 px-0! pointer-coarse:min-w-[44px]!"
           items={[
-            ...(page.canEdit
+            ...(page.canEdit && !isLocked
               ? [{ id: "rename", label: "Umbenennen", icon: "edit" as const }]
               : []),
             COPY,
@@ -69,6 +74,11 @@ export function SharedPageHead({
             setNotice(await copyLink(sharedPagePath(workspaceId, page.id)));
           }}
         />
+        {isLocked && (
+          <div className="ml-auto shrink-0">
+            <LockMark isLocked />
+          </div>
+        )}
         <OutlineButtonRoom />
       </header>
       {notice && (

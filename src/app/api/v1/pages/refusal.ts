@@ -12,13 +12,16 @@ import {
 
 /** The refusals that creating and changing a page have in common. */
 export function throwPageRefusal(
-  refusal: PageRefusal | { status: "not_found" | "forbidden" | "archived" },
+  refusal:
+    PageRefusal | { status: "not_found" | "forbidden" | "archived" | "locked" },
 ): never {
   switch (refusal.status) {
     case "not_found":
       throw errors.notFound();
     case "forbidden":
       throw errors.forbidden("The account may not edit in this place.");
+    case "locked":
+      throw errors.pageLocked();
     case "archived":
       throw errors.conflict(
         "An archived place takes no page.",
@@ -55,6 +58,10 @@ export function throwPlaceMoveRefusal(
         "Nothing was changed. One of the pages cannot be changed to show copies, because it is too large or was written by a newer version of the app.",
         "copyLeft",
         "Call without copyLeft.",
+      );
+    case "pages_locked":
+      throw errors.pageLocked(
+        "Call without copyLeft, or unlock every page that shows one of the files with PUT /api/v1/pages/{pageId}/protection.",
       );
     case "copy_failed":
       throw errors.unavailable(

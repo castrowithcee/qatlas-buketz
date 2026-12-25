@@ -9,7 +9,8 @@ export function GroupTitle({
 }: {
   sign?: ReactNode;
   name: string;
-  count: number;
+  /** Undefined where nobody knows. */
+  count?: number;
   /** A long name is cut off, for lines that all have the same height. */
   oneLine?: boolean;
 }) {

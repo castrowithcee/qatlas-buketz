@@ -27,6 +27,7 @@ export function BoardColumn({
   children,
   more,
   footer,
+  fluid = false,
 }: {
   /** From laneId. */
   id: string;
@@ -49,6 +50,8 @@ export function BoardColumn({
   more?: { href: string; label: string; text: string } | null;
   /** Below the cards. */
   footer?: ReactNode;
+  /** As wide as the place it is given, where the columns do not scroll. */
+  fluid?: boolean;
 }) {
   const headingId = `${id}-name`;
   return (
@@ -56,7 +59,7 @@ export function BoardColumn({
       id={id}
       tabIndex={-1}
       aria-labelledby={headingId}
-      className="rounded-box flex w-[min(84vw,20rem)] shrink-0 snap-start flex-col md:w-72"
+      className={`rounded-box flex flex-col ${fluid ? "min-w-0" : "w-[min(84vw,20rem)] shrink-0 snap-start md:w-72"}`}
     >
       <div
         data-drag-list={drop?.list}

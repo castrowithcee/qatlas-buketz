@@ -510,8 +510,8 @@ SELECT row_to_json(f) FROM file_finding f WHERE workspace_id = '${workspace}';`,
     expect(page.status).toBe(200);
     const html = (await page.text()).replaceAll("<!-- -->", "");
     expect(html).toContain(`Schadsoftware: ${THREAT}`);
-    expect(html).toContain(`Workspace: Virenscan ${run}`);
-    expect(html).toContain("Konto: uploader");
+    expect(html).toContain(`>Virenscan ${run}</span>`);
+    expect(html).toContain(">uploader</span>");
     expect(html).toContain("Signaturen vom");
     expect(html).not.toMatch(/Einzeln|Gepackt|Verseucht|Sauber\.txt/);
     expect((await send("admin", "GET", fileUrl(alone))).status).toBe(404);
