@@ -57,7 +57,7 @@ export const baseSchema = z.object({
   responsibleGroup: responsibleGroupSchema,
   timeZone: z.string().meta({
     description:
-      "What times in the formulas of the base read as, for everybody. Name of the IANA time zone database.",
+      "What times in the formulas of the base read as, and where the days of times in filters, groups and charts begin, for everybody. Name of the IANA time zone database.",
   }),
   version: z.int().meta({
     description: "Needed to change the base. Its tables do not count for it.",

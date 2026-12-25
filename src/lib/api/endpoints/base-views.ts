@@ -11,7 +11,7 @@ import { baseFieldTableParamsSchema } from "./base-fields";
 const presentation = z.enum(BASE_VIEW_PRESENTATIONS);
 const options = baseViewOptionsSchema.meta({
   description:
-    'What the view shows, with every field by its id. filter has the form with match of the filter of the entries, in which "ich" as the value of a person means whoever opens the view. sort is an ordered list, group a field with the interval of a date or a time, fields the columns beside the name (null for all, two of them on the cards of a gallery or a board), widths the widths of columns in pixels at the default text size, summaries what the last line tells of a column: count is the number of entries with a value. imageField is the field of the type file whose first image the cards of a gallery or a board show, left out for the first such field in a gallery and for no image on a board, and cardSize the size of the cards of a gallery, left out for medium. A board needs a group by a field of the type single_select or person. Left out parts are the default.',
+    'What the view shows, with every field by its id. filter has the form with match of the filter of the entries, in which "ich" as the value of a person means whoever opens the view. sort is an ordered list, group a field with the interval of a date or a time, fields the columns beside the name (null for all, two of them on the cards of a gallery or a board), widths the widths of columns in pixels at the default text size, summaries what the last line tells of a column: count is the number of entries with a value. imageField is the field of the type file whose first image the cards of a gallery or a board show, left out for the first such field in a gallery and for no image on a board, and cardSize the size of the cards of a gallery, left out for medium. A board needs a group by a field of the type single_select or person. chart is what a view with the presentation chart draws, of the entries that the filter finds: kind is column, bar, line, ring or number, value the number of entries as {"summary": "count"} or the sum or the average of a number as {"summary": "sum", "fieldId": "<fieldId>"}. Its parts are the groups of group, and secondGroup, in the same form, divides those of a column, a bar or a line. A number has neither, a ring only the first. Example: {"group": {"fieldId": "<fieldId>", "interval": "week"}, "chart": {"kind": "column", "value": {"summary": "sum", "fieldId": "<fieldId>"}, "secondGroup": {"fieldId": "<fieldId>"}}}. Without chart it counts the entries as columns, and without group these are by the first field of the type single_select or person, else by month. The summary of the entries tells the numbers. Left out parts are the default.',
 });
 const name = z.string().meta({
   description: `1 to ${VIEW_NAME_MAX_LENGTH} characters after trimming, in one line.`,
@@ -45,6 +45,8 @@ const resolvedBaseViewSchema = baseViewSchema.extend({
             "widths",
             "summaries",
             "imageField",
+            "chartValue",
+            "secondGroup",
           ]),
           fieldId: z.string().nullable(),
           value: z.union([z.string(), z.number(), z.boolean()]).optional(),
@@ -52,7 +54,7 @@ const resolvedBaseViewSchema = baseViewSchema.extend({
       )
       .meta({
         description:
-          "Parts of the view the table no longer offers, by the field they are about, and value for a single value of a condition. They are left out of resolved. A board whose view has no group is named with the key group and null as fieldId.",
+          "Parts of the view the table no longer offers, by the field they are about, and value for a single value of a condition. They are left out of resolved. A board whose view has no group is named with the key group and null as fieldId. chartValue and secondGroup are those of chart, which counts the entries without its value.",
       }),
   }),
 });
