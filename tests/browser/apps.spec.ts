@@ -255,6 +255,8 @@ async function expectNoScrolling(page: Page) {
     await page.evaluate(() => {
       const root = document.documentElement;
       const scrolls = (element: Element) => {
+        // Such as the values of a chart, folded until somebody wants them.
+        if (!element.checkVisibility()) return false;
         const { overflowX, overflowY } = getComputedStyle(element);
         const may = (overflow: string) => /auto|scroll/.test(overflow);
         return (
@@ -474,6 +476,8 @@ test("loads 30 blocks as they come near, three at once, and has no navigation fo
   await page.route(/\/api\/v1\/apps\/.*\/entries/, (route) => route.abort());
   await reload(page);
   const first = blocks.first();
+  // The browser comes back to where the page was scrolled to.
+  await first.scrollIntoViewIfNeeded();
   await expect(first.getByRole("alert")).toContainText(
     "Prüfe deine Verbindung",
   );
