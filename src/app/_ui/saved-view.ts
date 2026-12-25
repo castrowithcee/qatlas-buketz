@@ -1,3 +1,4 @@
+import { BASE_PROTECTED } from "./base-locked";
 import type { IgnoredPart, SavedView } from "@/lib/views";
 import type { FilterGroup } from "./filter";
 import type { AnyPresentation } from "./presentations";
@@ -35,6 +36,8 @@ export type SavedViewAnswer =
   | { ok: false; message: string };
 
 const MESSAGES = {
+  // Only of a base.
+  ...BASE_PROTECTED,
   invalid_name:
     "Der Name fehlt oder ist länger als 100 Zeichen. Korrigiere ihn und sende ihn erneut.",
   invalid:

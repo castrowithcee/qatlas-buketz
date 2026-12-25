@@ -1,5 +1,6 @@
 "use server";
 
+import { BASE_PROTECTED } from "./base-locked";
 import { refresh } from "next/cache";
 import { headers } from "next/headers";
 import { z } from "zod";
@@ -61,6 +62,7 @@ const REFUSALS: Record<string, string> = {
   manage:
     "Tabellen und Felder löscht und holt nur zurück, wer die Base verwaltet.",
   archived: "Die Base ist archiviert.",
+  ...BASE_PROTECTED,
   name_field:
     "Dieses Feld benennt die Einträge. Stelle zuerst ein anderes nach vorn.",
   other_forbidden:

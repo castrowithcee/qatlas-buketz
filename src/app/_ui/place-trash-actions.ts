@@ -1,5 +1,6 @@
 "use server";
 
+import { BASE_PROTECTED } from "./base-locked";
 import { refresh } from "next/cache";
 import { headers } from "next/headers";
 import { z } from "zod";
@@ -157,6 +158,9 @@ export async function deletePlaceAction(
       `Hier wurde inzwischen etwas geändert. Nichts wurde gelöscht. Der Name ist jetzt „${place.name}“. Prüfe die Angaben und bestätige erneut.`,
       { name: place.name, version: result.currentVersion },
     );
+  }
+  if (result.status === "locked" || result.status === "restricted") {
+    return refused(BASE_PROTECTED[result.status]);
   }
   if (result.status !== "deleted") return refused(REFUSALS[result.status]);
   // The address of a place that is left has no page any more, and the client goes first.

@@ -62,7 +62,7 @@ describe("starting the import", () => {
         canManage={canManage}
         needsManage={needsManage}
         different={1}
-        isArchived={false}
+        isClosed={false}
         announcement="Neu angelegt werden 1 Einträge."
         rows={[
           { key: '["t","1"]', title: "A", different: true, children: "A" },

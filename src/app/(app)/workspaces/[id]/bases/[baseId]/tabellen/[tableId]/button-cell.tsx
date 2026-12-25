@@ -1,5 +1,6 @@
 "use client";
 
+import { BASE_PROTECTED } from "@/app/_ui/base-locked";
 import { useId, useRef, useState } from "react";
 import { buttonClass } from "@/app/_ui/button";
 import { propertyName, propertyRow } from "@/app/_ui/property";
@@ -57,9 +58,11 @@ export function ButtonCell({
         return say(
           pressed.status === "unavailable"
             ? NO_RULE
-            : pressed.status === "forbidden"
-              ? NO_RIGHT
-              : "Den Eintrag oder den Knopf gibt es nicht mehr.",
+            : pressed.status === "not_found"
+              ? "Den Eintrag oder den Knopf gibt es nicht mehr."
+              : pressed.status === "forbidden"
+                ? NO_RIGHT
+                : BASE_PROTECTED[pressed.status],
         );
       }
       for (let asked = 0; asked < ASKS; asked++) {

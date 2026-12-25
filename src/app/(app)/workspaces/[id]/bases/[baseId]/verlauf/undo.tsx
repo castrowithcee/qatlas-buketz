@@ -105,9 +105,11 @@ export function UndoStand({ undo }: { undo: BaseUndo }) {
         <Notice tone="error">
           {undo.reason === "archived"
             ? "Abgebrochen, weil die Base archiviert ist."
-            : undo.reason === "forbidden"
-              ? "Abgebrochen, weil die Berechtigung fehlt."
-              : "Das Zurücknehmen ist fehlgeschlagen."}{" "}
+            : undo.reason === "locked" || undo.reason === "restricted"
+              ? "Abgebrochen, weil die Base gesperrt ist."
+              : undo.reason === "forbidden"
+                ? "Abgebrochen, weil die Berechtigung fehlt."
+                : "Das Zurücknehmen ist fehlgeschlagen."}{" "}
           Was schon zurückgenommen ist, bleibt so.
         </Notice>
       )}

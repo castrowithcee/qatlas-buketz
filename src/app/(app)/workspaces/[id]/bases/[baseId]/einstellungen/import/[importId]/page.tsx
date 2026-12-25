@@ -118,6 +118,11 @@ export default async function BaseImportJobPage({
       {base.archived && job.status !== "executed" && (
         <Notice>Diese Base ist archiviert. Sie nimmt gerade nichts auf.</Notice>
       )}
+      {!base.archived && !base.isOpen && job.status !== "executed" && (
+        <Notice>
+          Diese Base ist für dich gesperrt. Sie nimmt gerade nichts auf.
+        </Notice>
+      )}
       {(job.status === "reading" ||
         job.status === "previewing" ||
         job.status === "executing") && <AutoRefresh />}
@@ -166,7 +171,7 @@ export default async function BaseImportJobPage({
           at={at}
           mapping={mapping}
           canManage={canManage}
-          isArchived={base.archived}
+          isClosed={base.archived || !base.isOpen}
           filter={one("filter") ?? "alle"}
           table={one("t") ?? ""}
           after={Number(one("nach")) || null}
@@ -177,7 +182,7 @@ export default async function BaseImportJobPage({
           actor={actor}
           job={job}
           at={at}
-          isArchived={base.archived}
+          isClosed={base.archived || !base.isOpen}
           problemsAfter={Number(one("probleme")) || null}
           exceptionsAfter={Number(one("ausnahmen")) || null}
           absentAfter={one("fehlend")}

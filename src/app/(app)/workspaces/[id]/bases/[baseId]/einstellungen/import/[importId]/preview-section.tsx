@@ -41,7 +41,7 @@ export async function PreviewSection({
   at,
   mapping,
   canManage,
-  isArchived,
+  isClosed,
   filter,
   table,
   after,
@@ -51,7 +51,7 @@ export async function PreviewSection({
   at: JobRef;
   mapping: Mapping;
   canManage: boolean;
-  isArchived: boolean;
+  isClosed: boolean;
   filter: string;
   /** Id in the source, "" for all. */
   table: string;
@@ -247,7 +247,7 @@ export async function PreviewSection({
         canManage={canManage}
         needsManage={summary.needsManage}
         different={summary.different}
-        isArchived={isArchived}
+        isClosed={isClosed}
         announcement={announcement}
         rows={items.map((item) => ({
           key: JSON.stringify([item.table, item.id]),

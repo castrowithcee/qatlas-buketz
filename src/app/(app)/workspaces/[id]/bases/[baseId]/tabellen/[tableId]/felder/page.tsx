@@ -13,12 +13,12 @@ export default async function BaseFieldsPage({
   params: Promise<{ id: string; baseId: string; tableId: string }>;
 }) {
   const { id, baseId, tableId } = await params;
-  const { actor, base, tables, canManage } = await requireBaseTables(
+  const { actor, tables, canManage, takesChanges } = await requireBaseTables(
     id,
     baseId,
   );
   if (!tables.some((table) => table.id === tableId)) notFound();
-  const manages = canManage && !base.archived;
+  const manages = canManage && takesChanges;
   const shown = await loadShownFields(actor, baseId, tableId, manages);
   if (!shown) notFound();
   return (

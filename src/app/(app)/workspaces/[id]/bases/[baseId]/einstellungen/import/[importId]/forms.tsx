@@ -505,7 +505,7 @@ export function ExecuteForm({
   canManage,
   needsManage,
   different,
-  isArchived,
+  isClosed,
   announcement,
   children,
   ...job
@@ -516,7 +516,7 @@ export function ExecuteForm({
   needsManage: boolean;
   /** Entries that differ, in the whole preview. */
   different: number;
-  isArchived: boolean;
+  isClosed: boolean;
   /** What starting does. */
   announcement: string;
   /** Below the list, for paging. */
@@ -593,9 +593,10 @@ export function ExecuteForm({
           </p>
         ))}
       <Answer state={state} path={job.path} />
-      {isArchived ? (
+      {isClosed ? (
         <Notice tone="error">
-          Diese Base ist archiviert. Der Import lässt sich nicht starten.
+          Diese Base ist archiviert oder gesperrt. Der Import lässt sich nicht
+          starten.
         </Notice>
       ) : needsManage && !canManage ? (
         <Notice tone="error">

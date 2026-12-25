@@ -320,6 +320,7 @@ export function BaseView({
                 table?.name,
                 table && viewName,
                 base.archived && "archiviert",
+                base.protection !== "none" && "gesperrt",
                 answer.publicStand &&
                   answer.publicStand !== "private" &&
                   "öffentlich",

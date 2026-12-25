@@ -9,7 +9,7 @@ import { RelationsEditor } from "./relations-editor";
 
 export const metadata: Metadata = { title: "Beziehungen – Buketz" };
 
-/** The link fields of the diagram whose base the account manages and which is not archived. */
+/** The link fields of the diagram whose base the account manages and which takes changes from it. */
 async function editableFields(actor: Actor, diagram: BaseDiagram) {
   const bases = new Set(diagram.tables.map(({ baseId }) => baseId));
   const open = new Set<string>();
@@ -19,7 +19,7 @@ async function editableFields(actor: Actor, diagram: BaseDiagram) {
         hasPlacePermission("base", actor, id, "project.manage"),
         getBase(actor, id),
       ]);
-      if (manages && base && !base.archived) open.add(id);
+      if (manages && base?.isOpen && !base.archived) open.add(id);
     }),
   );
   const tables = new Set(
@@ -36,7 +36,7 @@ export default async function BaseRelationsPage({
   params: Promise<{ id: string; baseId: string }>;
 }) {
   const { id, baseId } = await params;
-  const { actor, base, canManage } = await requireBase(id, baseId);
+  const { actor, canManage, takesChanges } = await requireBase(id, baseId);
   const diagram = await getBaseDiagram(actor, baseId);
   if (!diagram) notFound();
   if (!diagram.tables.length) {
@@ -52,9 +52,7 @@ export default async function BaseRelationsPage({
       baseId={baseId}
       diagram={diagram}
       editable={
-        canManage && !base.archived
-          ? await editableFields(actor, diagram)
-          : null
+        canManage && takesChanges ? await editableFields(actor, diagram) : null
       }
     />
   );

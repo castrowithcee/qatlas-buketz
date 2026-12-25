@@ -1,5 +1,6 @@
 "use server";
 
+import { BASE_PROTECTED } from "@/app/_ui/base-locked";
 import type { ReactNode } from "react";
 import { z } from "zod";
 import type { SaveAnswer } from "@/app/_ui/use-save";
@@ -61,6 +62,9 @@ export async function saveEntryDescriptionAction(
       return refused(`Dafür fehlt dir die Berechtigung. ${KEEP}`);
     case "archived":
       return refused(`Die Base ist archiviert. ${KEEP}`);
+    case "locked":
+    case "restricted":
+      return refused(`${BASE_PROTECTED[result.status]} ${KEEP}`);
     default:
       return refused(GONE);
   }

@@ -85,6 +85,7 @@ const shown = (
     name: "Lager",
     symbol: null,
     archived: false,
+    protection: "none",
   },
   table: { id: "t", name: "Artikel" },
   view: {

@@ -21,14 +21,14 @@ export function RuleScreen({
   workspaceId,
   baseId,
   selfId,
-  archived,
+  takesChanges,
   button,
   data,
 }: {
   workspaceId: string;
   baseId: string;
   selfId: string;
-  archived: boolean;
+  takesChanges: boolean;
   /** The button a new rule was asked for, its window is open from the start. */
   button?: { tableId: string; fieldId: string };
   /** Null without the right to manage the base. */
@@ -57,8 +57,10 @@ export function RuleScreen({
         rule.trigger.type === "entry.button_pressed" ? "button" : "zap"
       }
       selfId={selfId}
-      startOpen={!archived && !!button && !data?.choices.taken[button.fieldId]}
-      head={(create) => !archived && <OfferRule create={create} />}
+      startOpen={
+        takesChanges && !!button && !data?.choices.taken[button.fieldId]
+      }
+      head={(create) => takesChanges && <OfferRule create={create} />}
       window={({ data, ...props }) => (
         <RuleSheet
           workspaceId={workspaceId}
