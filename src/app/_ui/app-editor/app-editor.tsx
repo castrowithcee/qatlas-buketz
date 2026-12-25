@@ -49,6 +49,13 @@ import { PageSettings } from "./page-settings";
 import { addPage, movePage, ownFields, removePage } from "./pages";
 import { PublishSheet } from "./publish-sheet";
 import { createDraftSession } from "./session";
+import {
+  changeSignIn,
+  SIGN_IN_ID,
+  SignInEntry,
+  SignInPreview,
+  SignInSettings,
+} from "./sign-in-page";
 import { useLiveDraft } from "./use-live-draft";
 import { VersionsSheet } from "./versions-sheet";
 
@@ -132,6 +139,7 @@ export function AppEditor({
   const { history, draft, options, app, isArchived: isReadOnly } = state;
   const { pages } = history.document;
   const [pageId, openPage] = usePageAddress(workspaceId, appId);
+  const isSignIn = pageId === SIGN_IN_ID;
   const page =
     pageId === null ? pages[0] : pages.find(({ id }) => id === pageId);
   const contents = useMemo(
@@ -285,7 +293,11 @@ export function AppEditor({
     if (after === before) return;
     setSaid(type === "undo" ? "Rückgängig gemacht." : "Wiederholt.");
     const { pages } = after.document;
-    if (pageId !== null && !pages.some(({ id }) => id === pageId)) {
+    if (
+      pageId !== null &&
+      !isSignIn &&
+      !pages.some(({ id }) => id === pageId)
+    ) {
       openPage(pages[0]?.id ?? null, true);
     }
   }
@@ -396,6 +408,10 @@ export function AppEditor({
   const { past, future } = history;
   const panel =
     "border-line bg-bg w-52 shrink-0 flex-col gap-5 overflow-y-auto overscroll-contain px-3.5 py-4 lg:flex xl:w-60";
+  const previewClass = `mx-auto flex flex-col gap-4 ${DEVICES.find((one) => one.id === device)!.width}`;
+  const signInBackground = history.document.signIn?.background;
+  const signInFileId =
+    signInBackground?.kind === "file" ? signInBackground.fileId : null;
   const toggle = (one: "blocks" | "settings", label: string) => (
     <Button
       look="quiet"
@@ -524,6 +540,11 @@ export function AppEditor({
               onRename={renamePage}
               onRemove={deletePage}
             />
+            <SignInEntry
+              href={baseAppEditorPath(workspaceId, appId, SIGN_IN_ID)}
+              isOpen={isSignIn}
+              onOpen={() => showPage(SIGN_IN_ID)}
+            />
             {page && !isReadOnly && (
               <BlockList
                 {...{ page, options }}
@@ -548,11 +569,24 @@ export function AppEditor({
             }}
             className="bg-ground min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain p-5 outline-none [overflow-anchor:none] xl:p-6"
           >
-            {page ? (
-              <div
-                data-preview={device}
-                className={`mx-auto flex flex-col gap-4 ${DEVICES.find((one) => one.id === device)!.width}`}
-              >
+            {isSignIn ? (
+              <div data-preview={device} className={previewClass}>
+                <h2 className="text-[1.375rem] leading-7 font-semibold">
+                  Anmeldeseite
+                </h2>
+                <SignInPreview
+                  app={app}
+                  page={history.document.signIn}
+                  hasPicture={
+                    !draft.gaps.some(
+                      ({ part, id }) =>
+                        part === "picture" && id === signInFileId,
+                    )
+                  }
+                />
+              </div>
+            ) : page ? (
+              <div data-preview={device} className={previewClass}>
                 <h2 className="text-[1.375rem] leading-7 font-semibold wrap-anywhere">
                   {page.name}
                 </h2>
@@ -600,7 +634,18 @@ export function AppEditor({
             }}
             className={`${panel} border-l outline-none ${side === "settings" ? "flex" : "hidden"}`}
           >
-            {page && selected ? (
+            {isSignIn ? (
+              <SignInSettings
+                {...{ baseId, appId, isReadOnly }}
+                color={app.color}
+                seen={app.signIn}
+                page={history.document.signIn}
+                problems={problemsAt(state.problem, null, null)}
+                onChange={(work, gesture) =>
+                  edit((document) => changeSignIn(document, work), gesture)
+                }
+              />
+            ) : page && selected ? (
               <BlockSettings
                 {...{ page, options, isReadOnly }}
                 ownFields={ownFields(history.document)}
@@ -666,7 +711,11 @@ export function AppEditor({
             setSheet(null);
             setSelectedId(null);
             const { pages } = session.getState().history.document;
-            if (pageId !== null && !pages.some(({ id }) => id === pageId)) {
+            if (
+              pageId !== null &&
+              !isSignIn &&
+              !pages.some(({ id }) => id === pageId)
+            ) {
               openPage(pages[0]?.id ?? null, true);
             }
             setDone(

@@ -501,7 +501,12 @@ export type AppIcon = "180" | "192" | "512" | "maskable";
 export const appIconPath = (address: string, icon: AppIcon) =>
   `${appAddressPath(address)}/symbol/${icon}`;
 
-const APP_LOOK = /^\/a\/[^/]+\/(?:manifest\.webmanifest|symbol\/[^/]+)$/;
+/** Behind the sign-in there, for everybody who is shown that. */
+export const appSignInPicturePath = (address: string) =>
+  `${appAddressPath(address)}/anmeldebild`;
+
+const APP_LOOK =
+  /^\/a\/[^/]+\/(?:manifest\.webmanifest|anmeldebild|symbol\/[^/]+)$/;
 const APP_PAGE = /^\/a(\/([^/]+)(?:\/[^/]+)?)$/;
 /** What stands for the app in its address or that of one of its pages, null for any other address. */
 export const appAddressIn = (pathname: string): string | null =>

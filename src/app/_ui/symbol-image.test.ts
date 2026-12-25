@@ -1,7 +1,12 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SYMBOL_IMAGE_MAX_BYTES } from "@/lib/symbols/rules";
-import { fitSquare, toSymbolImage } from "./symbol-image";
+import {
+  fitScreen,
+  fitSquare,
+  toSignInPicture,
+  toSymbolImage,
+} from "./symbol-image";
 
 describe("the square around an image", () => {
   it("holds all of a wide or high one", () => {
@@ -19,6 +24,27 @@ describe("the square around an image", () => {
     expect(fitSquare(24, 24, false).edge).toBe(24);
     expect(fitSquare(24, 24, true)).toMatchObject({ edge: 256, width: 256 });
     expect(fitSquare(10_000, 1, false).height).toBe(1);
+  });
+});
+
+describe("the picture behind a sign-in", () => {
+  it("fills a screen and no more, and loses the ends of a very long one", () => {
+    expect(fitScreen(6000, 4000, false)).toEqual({
+      ...{ x: 0, y: 0, width: 1920, height: 1280 },
+      canvas: { width: 1920, height: 1280 },
+    });
+    expect(fitScreen(24_000, 1200, false)).toMatchObject({
+      ...{ x: -10_800, width: 24_000 },
+      canvas: { width: 2400, height: 1200 },
+    });
+  });
+
+  it("leaves a small one as it is, a shape gets as large as the screen", () => {
+    expect(fitScreen(1, 1, false).canvas).toEqual({ width: 1, height: 1 });
+    expect(fitScreen(24, 24, true).canvas).toEqual({
+      width: 1920,
+      height: 1920,
+    });
   });
 });
 
@@ -84,5 +110,14 @@ describe("making an image ready", () => {
     const large = file();
     Object.defineProperty(large, "size", { value: 21 * 1024 * 1024 });
     await expect(toSymbolImage(large)).rejects.toThrow("20 MB");
+  });
+
+  it("names the picture of a sign-in after its file, small enough for the server", async () => {
+    sizes = { "image/webp": 1_000_001, "image/jpeg": 1_000_000 };
+    const made = await toSignInPicture(new File(["x"], "Weinberg.im.Mai.png"));
+    expect([made.name, made.type]).toEqual([
+      "Weinberg.im.Mai.jpg",
+      "image/jpeg",
+    ]);
   });
 });

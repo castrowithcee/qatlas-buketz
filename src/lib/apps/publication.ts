@@ -19,6 +19,7 @@ import {
   bytesOf,
   findGaps,
   MAX_VIEWS_BYTES,
+  pictureVersion,
   withoutGaps,
   type AppDocument,
   type AppGap,
@@ -74,6 +75,8 @@ export type AppPublicationPreview = {
   publicly: AppPublicNews | null;
   /** What will be missing from the published app. */
   gaps: AppGap[];
+  /** Whether the sign-in at the address of the app will look different. */
+  signInChanges: boolean;
   viewsTooLarge: boolean;
 };
 
@@ -129,7 +132,6 @@ async function buildPreview(
   document: AppDocument,
   views: AppViews,
 ): Promise<AppPublicationPreview> {
-  const last = await compareWithLast(client, baseId, appId, document, views);
   const { rows: names } = await client.query<{
     names: Record<string, string>;
   }>("SELECT app.app_entry_names($1, $2::jsonb, $3::jsonb) AS names", [
@@ -143,6 +145,15 @@ async function buildPreview(
     after: content,
     before: former,
   });
+  const picture = pictureVersion(document, after.source);
+  const last = await compareWithLast(
+    client,
+    baseId,
+    appId,
+    document,
+    views,
+    picture,
+  );
 
   const grants = await selectAllGrants(client, appId);
   const readers = await loadReaders(client, baseId, appId, grants);
@@ -221,6 +232,10 @@ async function buildPreview(
     ),
     publicly,
     gaps: findGaps(document, after.source),
+    signInChanges:
+      !last?.same &&
+      JSON.stringify([document.signIn, picture]) !==
+        JSON.stringify([before?.app.signIn, former?.picture ?? null]),
     viewsTooLarge: bytesOf(views) > MAX_VIEWS_BYTES,
   };
   const token = createHash("sha256")
@@ -230,6 +245,7 @@ async function buildPreview(
         document,
         views,
         content.names,
+        picture,
         last?.number,
         grants.map(({ id, level }) => [id, level]),
         readers,
@@ -351,6 +367,7 @@ export function getAppPublicationState(
       appId,
       draft.document,
       Object.fromEntries(draft.source.views),
+      pictureVersion(draft.document, draft.source),
     );
     return last ? (last.same ? "unchanged" : "changed") : "never";
   });

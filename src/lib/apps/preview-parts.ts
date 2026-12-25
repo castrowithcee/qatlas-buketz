@@ -207,14 +207,22 @@ export type AppContent = Pick<Publication, "app" | "views" | "names">;
 export async function selectLastContent(
   client: PoolClient,
   appId: string,
-): Promise<(AppContent & { number: number }) | null> {
+): Promise<
+  | (AppContent & {
+      number: number;
+      /** The version of the picture behind the sign-in. */
+      picture: number | null;
+    })
+  | null
+> {
   const { rows } = await client.query<{
     number: number;
     document: unknown;
     views: unknown;
     names: Record<string, string>;
+    picture: number | null;
   }>(
-    `SELECT number, document, views, names FROM base_app_version
+    `SELECT number, document, views, names, sign_in_file_version AS picture FROM base_app_version
       WHERE app_id = $1 ORDER BY number DESC LIMIT 1`,
     [appId],
   );
@@ -224,6 +232,7 @@ export async function selectLastContent(
         app: storedApp(rows[0].document),
         views: appViewsSchema.parse(rows[0].views),
         names: rows[0].names,
+        picture: rows[0].picture,
       }
     : null;
 }

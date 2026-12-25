@@ -21,7 +21,10 @@ vi.mock("@/lib/auth/client", () => ({
 }));
 
 const PAGE = "a1b2c3d4e5f6";
-const look = { name: "Lager", icon: "warehouse", color: "#2e7d4f" };
+const look = {
+  ...{ name: "Lager", icon: "warehouse", color: "#2e7d4f" },
+  page: null,
+};
 const props = (...ziel: string[]) => ({ params: Promise.resolve({ ziel }) });
 const show = async (...ziel: string[]) =>
   render((await AppSignInPage(props(...ziel))) as ReactElement).container
@@ -67,6 +70,26 @@ describe("the sign-in of an app", () => {
     });
   });
 
+  it("shows what was set around the inputs, which stay the same", async () => {
+    vi.mocked(readAppSignIn).mockResolvedValue({
+      ...look,
+      page: {
+        ...{ layout: "left", background: { kind: "file" } },
+        ...{ showsSymbol: false, heading: "Willkommen", note: "Frag Jana" },
+      },
+    });
+    const html = await show("lager");
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Willkommen" }),
+    ).toBeTruthy();
+    expect(html).not.toContain("#warehouse");
+    expect(html).toContain('src="/a/lager/anmeldebild"');
+    expect(html).toContain('data-sign-in-layout="left"');
+    for (const kept of ["Anmeldung über Buketz", "Passwort", "Frag Jana"]) {
+      expect(html).toContain(kept);
+    }
+  });
+
   it("is the same for every address without a look", async () => {
     const plain = async (address: string) => {
       const html = await show(address);
@@ -92,6 +115,13 @@ describe("the sign-in of an app", () => {
       data: {},
       error: null,
     } as never);
+    vi.mocked(readAppSignIn).mockResolvedValue({
+      ...look,
+      page: {
+        ...{ layout: "right", background: { kind: "scene", name: "dawn" } },
+        ...{ showsSymbol: true, heading: "Willkommen" },
+      },
+    });
     await show("Lager", PAGE);
     expect(
       screen
@@ -101,6 +131,7 @@ describe("the sign-in of an app", () => {
     await signIn();
     expect(assign).not.toHaveBeenCalled();
     const code = screen.getByLabelText("Code aus der Authenticator-App");
+    expect(screen.getByRole("heading", { name: "Willkommen" })).toBeTruthy();
     fireEvent.change(code, { target: { value: "123456" } });
     await act(async () => void fireEvent.submit(code.closest("form")!));
     expect(assign).toHaveBeenCalledExactlyOnceWith(`/a/lager/${PAGE}`);

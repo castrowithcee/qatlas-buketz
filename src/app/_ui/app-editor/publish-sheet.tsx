@@ -219,7 +219,8 @@ function Preview({
 }) {
   const { visible, writable, entries, publicly, gaps, grantCount } = preview;
   const isPublicNew = publicly !== null && isPublicNews(publicly);
-  const nothingNew = visible.length === 0 && entries.length === 0;
+  const nothingNew =
+    visible.length === 0 && entries.length === 0 && !preview.signInChanges;
   const blockOf = (id: string) =>
     document.pages.flatMap((page) => page.blocks).find((b) => b.id === id);
   const gapLines = gapTexts(gaps, document, options);
@@ -296,6 +297,15 @@ function Preview({
               );
             })}
           </ul>
+        </section>
+      )}
+      {preview.signInChanges && (
+        <section className="flex flex-col gap-2">
+          <h3 className="text-base font-semibold">Anmeldeseite</h3>
+          <p>
+            Die Anmeldeseite sieht danach anders aus, für alle, die die Adresse
+            der App kennen. Unter „Zugang“ lässt sich das abschalten.
+          </p>
         </section>
       )}
       {gapLines.length > 0 && (

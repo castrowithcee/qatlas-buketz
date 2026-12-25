@@ -903,6 +903,8 @@ const ANSWERED: Record<string, number[]> = {
   // apps-adresse.test.ts. 404 only for a page that a public app does not show.
   "/a/[adresse]": [200],
   "/a/[adresse]/[pageId]": [200, 404],
+  // None of the two is an app with a picture.
+  "/a/[adresse]/anmeldebild": [404],
   "/a/[adresse]/manifest.webmanifest": [200],
   "/a/[adresse]/symbol/[art]": [200],
   "/app-anmeldung/[...ziel]": [404],

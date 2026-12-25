@@ -70,7 +70,11 @@ async function buildPreview(
   baseId: string,
   appId: string,
 ): Promise<PublicAppPreview> {
-  const { number, ...after } = (await selectLastContent(client, appId))!;
+  const {
+    number,
+    picture: _picture,
+    ...after
+  } = (await selectLastContent(client, appId))!;
   const news = await tellPublicNews(client, baseId, appId, {
     after,
     before: null,
