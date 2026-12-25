@@ -42,7 +42,7 @@ export const frameIn = (grid: HTMLElement | null, blockId: string) =>
 const HINT_ID = "app-editor-keys";
 const COLUMN_LINES: CSSProperties = {
   backgroundImage:
-    "linear-gradient(to right, var(--control) 1px, transparent 1px)",
+    "linear-gradient(to right, var(--line) 1px, transparent 1px)",
   backgroundSize: "calc((100% + 0.75rem) / 12) 100%",
 };
 const areaOf = ({ x, y, w, h }: Rect): CSSProperties => ({
@@ -269,7 +269,7 @@ const Frame = memo(function Frame({
           ? { position: "absolute", width, height }
           : ({ ...areaOf({ x, y, w, h }), "--h": h } as CSSProperties)
       }
-      className={`rounded-content relative flex min-w-0 flex-col outline-offset-2 select-none [-webkit-touch-callout:none] ${isReadOnly ? "" : "cursor-grab"} ${isOut ? "bg-bg z-20 opacity-90 shadow-lg" : ""} ${isSelected ? "outline-accent z-10 outline-2" : "hover:outline-control hover:outline hover:outline-dashed"}`}
+      className={`rounded-content in-data-dragging:bg-ground relative flex min-w-0 flex-col outline-offset-2 select-none [-webkit-touch-callout:none] ${isReadOnly ? "" : "cursor-grab"} ${isOut ? "bg-bg! z-20 opacity-90 shadow-lg" : ""} ${isSelected ? "outline-accent z-10 outline-2" : "hover:outline-control hover:outline hover:outline-dashed"}`}
     >
       <BlockContent content={content} entry={entry} />
       {isSelected && !isReadOnly && (

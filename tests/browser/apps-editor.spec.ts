@@ -177,6 +177,112 @@ test("builds a page with the keyboard", async ({ page, member }) => {
   await saved(page);
 });
 
+/** By what somebody does who has a mouse, or nothing but a keyboard. */
+const HANDS = {
+  mouse: (page: Page) => ({
+    press: (target: Locator) => target.click(),
+    tick: (target: Locator) => target.check(),
+    enter: (target: Locator, text: string) => target.fill(text),
+    choose: async (target: Locator, option: string) =>
+      void (await target.selectOption({ label: option })),
+    submit: () =>
+      page.getByRole("button", { name: "Anlegen", exact: true }).click(),
+  }),
+  keyboard: (page: Page) => {
+    const at = async (target: Locator) => {
+      await target.focus();
+      await expect(target).toBeFocused();
+    };
+    return {
+      press: async (target: Locator) => {
+        await at(target);
+        await page.keyboard.press("Enter");
+      },
+      tick: async (target: Locator) => {
+        await at(target);
+        await page.keyboard.press("Space");
+        await expect(target).toBeChecked();
+      },
+      enter: async (target: Locator, text: string) => {
+        await at(target);
+        await page.keyboard.type(text);
+      },
+      // A closed select takes the option that begins with what is typed.
+      choose: async (target: Locator, option: string) => {
+        await at(target);
+        await page.keyboard.type(option);
+        await expect(target.locator("option:checked")).toHaveText(option);
+      },
+      submit: () => page.keyboard.press("Enter"),
+    };
+  },
+};
+
+for (const [hand, using] of Object.entries(HANDS)) {
+  test(`begins the page of the wines in an app without pages, with the ${hand}`, async ({
+    page,
+    member,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 1000 });
+    await member.signIn();
+    const store = await addStore(page, member);
+    const app = await store.addApp("Lager", [], false);
+    await page.goto(`${app.path}/bearbeiten`);
+    const create = added(page, "Seite anlegen");
+    await hydrated(create);
+    const { press, tick, enter, choose, submit } = using(page);
+
+    await press(create);
+    const sheet = page.getByRole("dialog", { name: "Seite anlegen" });
+    await enter(sheet.getByLabel("Name", { exact: true }), "Weine");
+    await expect(
+      sheet.getByRole("radio", { name: /^Liste mit Details/ }),
+    ).toBeChecked();
+    await submit();
+    await expect(sheet).toBeHidden();
+    await expect(page).toHaveURL(/\/bearbeiten\/[a-z0-9]{12}$/);
+    await saved(page);
+    const settings = page.getByRole("complementary", {
+      name: "Einstellungen",
+    });
+    await choose(settings.getByLabel("Zweite Zeile der Liste"), "Weingut");
+    await saved(page);
+    const entry = page.getByRole("button", { name: /^Riesling vom Kalkstein/ });
+    await expect(entry).toContainText("Weingut Sander");
+
+    const addField = added(page, "Feld");
+    const large = settings.getByRole("checkbox", { name: "Groß anzeigen" });
+    const editable = settings.getByRole("checkbox", {
+      name: "In der App bearbeitbar",
+    });
+    await press(addField);
+    await expect(block(page, /^Feld „Name“/)).toBeFocused();
+    await tick(large);
+    await press(addField);
+    await expect(block(page, /^Feld „Weingut“/)).toBeFocused();
+    await press(addField);
+    await expect(block(page, /^Feld „Bestand“/)).toBeFocused();
+    await tick(editable);
+    await saved(page);
+
+    await reload(page);
+    const name = block(page, /^Feld „Name“/);
+    await expect(name).toHaveAccessibleName(/, Spalte 1, Zeile 1, /);
+    await expect(name).toContainText("Riesling vom Kalkstein");
+    await expect(block(page, /^Feld „Weingut“/)).toHaveAccessibleName(
+      /, Spalte 5, Zeile 1, /,
+    );
+    const stock = block(page, /^Feld „Bestand“/);
+    await expect(stock).toHaveAccessibleName(/, Spalte 9, Zeile 1, /);
+    await expect(entry).toContainText("Weingut Sander");
+    await hydrated(entry);
+    await press(stock);
+    await expect(editable).toBeChecked();
+    await press(name);
+    await expect(large).toBeChecked();
+  });
+}
+
 test("is not there for a member who does not manage the base", async ({
   browser,
   page,

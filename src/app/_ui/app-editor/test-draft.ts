@@ -72,7 +72,10 @@ const field = (
   id: string,
   name: string,
   type: AppEditor["options"]["tables"][number]["fields"][number]["type"],
-) => ({ id, name, type, editable: type !== "link", link: null });
+) => ({
+  ...{ id, name, type, editable: type !== "link", link: null },
+  ...{ lookup: null, result: null, reads: null, options: [] },
+});
 export const options: AppEditor["options"] = {
   baseId: "40000000-0000-4000-8000-000000000001",
   tables: [
@@ -88,15 +91,16 @@ export const options: AppEditor["options"] = {
       views: [
         {
           ...{ id: LOW, name: "Knappe Weine" },
-          ...{ presentation: "table", isNumber: false },
+          ...{ presentation: "table", isNumber: false, shows: [NAME, MAKER] },
         },
         {
           ...{ id: COUNT, name: "Wert im Lager" },
-          ...{ presentation: "chart", isNumber: true },
+          ...{ presentation: "chart", isNumber: true, shows: [] },
         },
       ],
     },
   ],
+  people: [{ id: ME, name: "Jana", member: true }],
   grants: [],
 };
 export const editorOf = (

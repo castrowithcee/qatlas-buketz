@@ -35,6 +35,10 @@ export function EditorPage({
   const { id, name, kind } = page;
   const stored = draft.document.pages.find((one) => one.id === id);
   const drawn = draft.pages.find((one) => one.id === id);
+  // The server knows nothing of the page yet, or another table of it.
+  const isWaiting =
+    page.kind === "list" &&
+    !(stored?.kind === "list" && stored.tableId === page.tableId);
 
   // The server reads the stored draft: what a request answers depends on nothing that is not saved yet. The list and
   // the entry are loaded anew when something else is stored of them, and all that stays the same is left alone.
@@ -96,7 +100,14 @@ export function EditorPage({
           <span className="min-w-0 wrap-anywhere">{reason}</span>
         </p>
       ))}
-      {kind === "list" ? (
+      {isWaiting ? (
+        <>
+          <p className="text-muted text-sm">
+            Zeigt ihre Einträge, sobald gespeichert ist.
+          </p>
+          {children(null)}
+        </>
+      ) : kind === "list" ? (
         <ListPage
           page={listed}
           choice={{

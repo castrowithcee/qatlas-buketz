@@ -81,6 +81,25 @@ function ProblemText({
   }
 }
 
+/** Why the server does not take what is set of this block, or of the page itself without one. */
+export function problemsAt(
+  problem: Problem | null,
+  pageId: string,
+  blockId: string | null,
+): string[] {
+  if (problem?.kind !== "refused") return [];
+  const isHere = (one: { pageId: string | null; blockId: string | null }) =>
+    one.pageId === pageId && one.blockId === blockId;
+  return [
+    ...gapReasons(problem.gaps.filter(isHere)),
+    ...(problem.issues.some(isHere)
+      ? [
+          "Das nimmt der Server so nicht an, etwa weil eine Grenze überschritten ist. Nimm die letzte Änderung zurück.",
+        ]
+      : []),
+  ];
+}
+
 /** What stands in the way of saving, and what others have done, with the ways on. */
 export function DraftMessages({
   state,

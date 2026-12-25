@@ -1,4 +1,3 @@
-import { useRef, useState } from "react";
 import type { AppEditorOptions } from "@/lib/apps";
 import {
   COLUMNS,
@@ -9,14 +8,19 @@ import {
   type Rect,
 } from "@/lib/apps/format";
 import { Button } from "../button";
-import { Field } from "../form";
+import { Check } from "../choice";
+import { NumberInput, Problems } from "./inputs";
 import { blockName, kindOf, type BlockSettingsProps } from "./kinds";
+import { withValue } from "./pages";
+import { VisibleTo } from "./visible-to";
 
 /** What is set of the chosen block: that of its kind, its place and size, and the way to remove it. */
 export function BlockSettings({
   block,
   page,
   options,
+  ownFields,
+  problems,
   isReadOnly,
   onChange,
   onPlace,
@@ -25,6 +29,9 @@ export function BlockSettings({
   block: AppBlock;
   page: AppPage;
   options: AppEditorOptions;
+  ownFields: BlockSettingsProps["ownFields"];
+  /** Why the server does not take what is set of it. */
+  problems: string[];
   isReadOnly: boolean;
   onChange: BlockSettingsProps["onChange"];
   onPlace: (blockId: string, place: Rect, gesture: string) => void;
@@ -50,8 +57,32 @@ export function BlockSettings({
         </h2>
         {name && <p className="text-muted text-sm wrap-anywhere">{name}</p>}
       </div>
-      {kind?.Settings && !isReadOnly && (
-        <kind.Settings {...{ block, page, options, onChange }} />
+      <Problems problems={problems} />
+      {!isReadOnly && (
+        <>
+          {kind?.Settings && (
+            <kind.Settings
+              key={id}
+              {...{ block, page, options, ownFields, onChange }}
+            />
+          )}
+          <Check
+            checked={block.background ?? false}
+            onChange={({ target }) =>
+              onChange((one) => withValue(one, "background", target.checked))
+            }
+          >
+            Mit Hintergrund
+          </Check>
+          <VisibleTo
+            key={`visible ${id}`}
+            value={block.visibleTo}
+            grants={options.grants}
+            onChange={(value) =>
+              onChange((one) => withValue(one, "visibleTo", value))
+            }
+          />
+        </>
       )}
       <fieldset disabled={isReadOnly} className="grid grid-cols-2 gap-3">
         <legend className="sr-only">Größe und Lage</legend>
@@ -86,45 +117,5 @@ export function BlockSettings({
         </Button>
       )}
     </>
-  );
-}
-
-let visits = 0;
-
-/** Takes every number that fits at once. Anything else stays as it was entered until the input is left. */
-function NumberInput({
-  label,
-  value,
-  min,
-  max,
-  onChange,
-}: {
-  label: string;
-  value: number;
-  min: number;
-  max: number;
-  /** visit: the same for everything that is entered until the input is left. */
-  onChange: (value: number, visit: number) => void;
-}) {
-  const [text, setText] = useState<string | null>(null);
-  const visit = useRef(0);
-  return (
-    <Field
-      {...{ label, min, max }}
-      type="number"
-      inputMode="numeric"
-      value={text ?? value}
-      onFocus={() => {
-        visit.current = ++visits;
-      }}
-      onChange={({ target }) => {
-        setText(target.value);
-        const entered = target.valueAsNumber;
-        if (Number.isInteger(entered) && entered >= min && entered <= max) {
-          onChange(entered, visit.current);
-        }
-      }}
-      onBlur={() => setText(null)}
-    />
   );
 }

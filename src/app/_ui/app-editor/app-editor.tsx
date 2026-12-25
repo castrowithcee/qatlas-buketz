@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
-  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -12,33 +11,34 @@ import {
   type PointerEvent,
 } from "react";
 import type { AppEditor as Opened } from "@/lib/apps";
-import type { AppBlock, AppDocument, Rect } from "@/lib/apps/format";
+import type { AppBlock, AppDocument, AppPage, Rect } from "@/lib/apps/format";
 import {
   baseAppEditorPath,
   baseAppPath,
   baseAppsPath,
 } from "@/lib/auth/routes";
 import { createBlockId } from "@/lib/pages/format/ids";
-import { knownSymbol } from "@/lib/symbols/library";
 import { Button, buttonClass } from "../button";
 import { ConfirmSheet } from "../confirm-sheet";
 import { CONTENT_ID } from "../content-id";
 import { EmptyState } from "../empty-state";
 import { Icon } from "../icons";
 import { AccessLost, ConnectionBanner } from "../live-place";
-import { LibraryIcon, LookTile } from "../symbol";
+import { LookTile } from "../symbol";
 import { loadAppEditorAction, saveAppDraftAction } from "./actions";
 import { BlockList } from "./block-list";
 import { BlockSettings } from "./block-settings";
 import { contentsOf } from "./contents";
 import { addBlock, changePage, placeBlock, removeBlock } from "./document";
 import { createBlockDrag } from "./drag-block";
-import { DraftMessages, SaveStatus } from "./draft-messages";
+import { DraftMessages, problemsAt, SaveStatus } from "./draft-messages";
 import { EditorGrid, frameIn, placeText } from "./editor-grid";
 import { EditorPage } from "./editor-page";
 import { blockName, type BlockKind } from "./kinds";
 import { dropDraft, leftDraft, showDraft } from "./open-drafts";
+import { PageList } from "./page-list";
 import { PageSettings } from "./page-settings";
+import { addPage, movePage, ownFields, removePage } from "./pages";
 import { createDraftSession } from "./session";
 import { useLiveDraft } from "./use-live-draft";
 
@@ -69,12 +69,13 @@ function usePageAddress(workspaceId: string, appId: string) {
     window.addEventListener("popstate", follow);
     return () => window.removeEventListener("popstate", follow);
   }, [path, start]);
-  function openPage(id: string) {
+  /** replace: the former one is gone, so that "back" must not lead there. */
+  function openPage(id: string | null, replace = false) {
     if (id === pageId) return;
-    window.history.pushState(
+    window.history[replace ? "replaceState" : "pushState"](
       null,
       "",
-      baseAppEditorPath(workspaceId, appId, id),
+      baseAppEditorPath(workspaceId, appId, id ?? undefined),
     );
     setPageId(id);
   }
@@ -128,10 +129,18 @@ export function AppEditor({
     [page, draft, options],
   );
 
+  const stored = draft.document.pages.find(({ id }) => id === page?.id);
+  const storedTable = stored?.kind === "list" ? stored.tableId : undefined;
+
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const selected = page?.blocks.find(({ id }) => id === selectedId);
   const [side, setSide] = useState<Side>("blocks");
   const [said, setSaid] = useState("");
+  /** The page that was just deleted, offered back as long as nothing else has changed. */
+  const [removed, setRemoved] = useState<{
+    name: string;
+    after: AppDocument;
+  } | null>(null);
   const [drag] = useState(createBlockDrag);
   const area = useRef<HTMLElement>(null);
   const grid = useRef<HTMLDivElement>(null);
@@ -239,15 +248,17 @@ export function AppEditor({
     });
   }
 
-  const step = useCallback(
-    (type: "undo" | "redo") => {
-      const before = session.getState().history;
-      session.edit({ type });
-      if (session.getState().history === before) return;
-      setSaid(type === "undo" ? "Rückgängig gemacht." : "Wiederholt.");
-    },
-    [session],
-  );
+  function step(type: "undo" | "redo") {
+    const before = session.getState().history;
+    session.edit({ type });
+    const after = session.getState().history;
+    if (after === before) return;
+    setSaid(type === "undo" ? "Rückgängig gemacht." : "Wiederholt.");
+    const { pages } = after.document;
+    if (pageId !== null && !pages.some(({ id }) => id === pageId)) {
+      openPage(pages[0]?.id ?? null, true);
+    }
+  }
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
       if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
@@ -263,7 +274,54 @@ export function AppEditor({
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [step]);
+  });
+
+  function showPage(id: string) {
+    setSelectedId(null);
+    openPage(id);
+  }
+  function createPage(created: AppPage) {
+    edit((document) => addPage(document, created));
+    showPage(created.id);
+    setSaid(`Seite „${created.name}“ angelegt.`);
+    // Its entries are read from what is stored.
+    session.save();
+  }
+  function shift(id: string, to: number) {
+    const after = edit((document) => movePage(document, id, to));
+    const at = after.pages.findIndex((one) => one.id === id);
+    setSaid(`${after.pages[at]?.name}: Stelle ${at + 1}.`);
+    requestAnimationFrame(() =>
+      window.document
+        .querySelector<HTMLElement>(`[data-page-menu="${id}"] button`)
+        ?.focus(),
+    );
+  }
+  function renamePage(id: string) {
+    showPage(id);
+    setSide("settings");
+    requestAnimationFrame(() =>
+      settings.current
+        ?.querySelector<HTMLInputElement>("[data-page-name]")
+        ?.focus(),
+    );
+  }
+  function deletePage(id: string) {
+    const at = pages.findIndex((one) => one.id === id);
+    const after = edit((document) => removePage(document, id));
+    setRemoved({ name: pages[at]!.name, after });
+    setSelectedId(null);
+    if (page?.id === id) {
+      const next = after.pages[at] ?? after.pages.at(-1);
+      openPage(next?.id ?? null, true);
+    }
+    setSaid(`Seite „${pages[at]!.name}“ gelöscht.`);
+    area.current?.focus();
+  }
+  function changeThePage(change: (page: AppPage) => AppPage, gesture?: string) {
+    if (page)
+      edit((document) => changePage(document, page.id, change), gesture);
+  }
 
   const router = useRouter();
   const leaveTo = baseAppsPath(workspaceId, baseId);
@@ -376,41 +434,38 @@ export function AppEditor({
           onKeep={thenToPage(session.keepMine)}
           onDismiss={thenToPage(session.dismissNews)}
         />
+        {removed?.after === history.document && (
+          <div className="border-line bg-bg flex items-center gap-2 border-b px-4 py-1">
+            <p className="min-w-0 flex-1 text-sm wrap-anywhere">
+              {`Seite „${removed.name}“ gelöscht.`}
+            </p>
+            <Button
+              onClick={() => {
+                setRemoved(null);
+                step("undo");
+                area.current?.focus();
+              }}
+            >
+              Zurückholen
+            </Button>
+          </div>
+        )}
         <div className="flex min-h-0 flex-1">
           <div
             id="app-editor-side-blocks"
             className={`${panel} border-r ${side === "blocks" ? "flex" : "hidden"}`}
           >
-            <nav aria-label="Seiten">
-              <h2 className="mb-2 text-[0.8125rem] font-semibold">Seiten</h2>
-              <ul className="flex flex-col gap-0.5">
-                {pages.map(({ id, name, symbol }) => {
-                  const icon = knownSymbol(symbol ?? null);
-                  return (
-                    <li key={id}>
-                      <Link
-                        href={baseAppEditorPath(workspaceId, appId, id)}
-                        prefetch={false}
-                        aria-current={id === page?.id ? "page" : undefined}
-                        onNavigate={(event) => {
-                          event.preventDefault();
-                          setSelectedId(null);
-                          openPage(id);
-                        }}
-                        className="text-muted hover:bg-hover hover:text-fg aria-[current]:bg-active aria-[current]:text-fg rounded-control flex min-h-9 min-w-0 items-center gap-2 px-2.5 text-sm aria-[current]:font-semibold pointer-coarse:min-h-11"
-                      >
-                        {icon ? (
-                          <LibraryIcon name={icon} />
-                        ) : (
-                          <Icon name="page" />
-                        )}
-                        <span className="min-w-0 wrap-anywhere">{name}</span>
-                      </Link>
-                    </li>
-                  );
-                })}
-              </ul>
-            </nav>
+            <PageList
+              {...{ pages, isReadOnly }}
+              currentId={page?.id}
+              tables={options.tables}
+              pathOf={(id) => baseAppEditorPath(workspaceId, appId, id)}
+              onOpen={showPage}
+              onAdd={createPage}
+              onMove={shift}
+              onRename={renamePage}
+              onRemove={deletePage}
+            />
             {page && !isReadOnly && (
               <BlockList
                 {...{ page, options }}
@@ -441,7 +496,8 @@ export function AppEditor({
                   {page.name}
                 </h2>
                 <EditorPage
-                  key={page.id}
+                  // Another table has other entries, once it is stored.
+                  key={`${page.id} ${storedTable ?? ""}`}
                   {...{ workspaceId, appId, page, draft }}
                 >
                   {(entry) => (
@@ -463,7 +519,9 @@ export function AppEditor({
               </EmptyState>
             ) : (
               <EmptyState title="Noch keine Seiten">
-                Diese App hat noch keine Seite, auf der etwas stehen kann.
+                {isReadOnly
+                  ? "Diese App hat noch keine Seite, auf der etwas stehen kann."
+                  : "Lege unter „Seiten“ die erste Seite an."}
               </EmptyState>
             )}
           </main>
@@ -482,13 +540,26 @@ export function AppEditor({
             {page && selected ? (
               <BlockSettings
                 {...{ page, options, isReadOnly }}
+                ownFields={ownFields(history.document)}
+                problems={problemsAt(state.problem, page.id, selected.id)}
                 block={selected}
                 onChange={(work, gesture) => change(work, selected.id, gesture)}
                 onPlace={put}
                 onRemove={remove}
               />
             ) : (
-              page && <PageSettings page={page} />
+              page && (
+                <PageSettings
+                  {...{ page, options, isReadOnly }}
+                  problems={problemsAt(state.problem, page.id, null)}
+                  onChange={changeThePage}
+                  onTable={(work) => {
+                    changeThePage(work);
+                    session.save();
+                  }}
+                  onRemove={() => deletePage(page.id)}
+                />
+              )
             )}
           </aside>
         </div>

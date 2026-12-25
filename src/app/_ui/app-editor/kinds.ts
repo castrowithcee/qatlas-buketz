@@ -4,6 +4,12 @@ import type { AppBlock, AppPage, Rect } from "@/lib/apps/format";
 import { holdsNoValue } from "@/lib/fields/value";
 import { gapBlockName } from "../apps/gap-notes";
 import type { IconName } from "../icons";
+import {
+  FieldSettings,
+  LinkedSettings,
+  TextSettings,
+  ViewSettings,
+} from "./kind-settings";
 
 /**
  * The kinds of blocks that the editor offers, in the order of its list. This is the one place that a new kind is added
@@ -19,6 +25,8 @@ export type BlockSettingsProps = {
   block: AppBlock;
   page: AppPage;
   options: AppEditorOptions;
+  /** Fields that the app uses anywhere as the way to the own entries. */
+  ownFields: ReadonlySet<string>;
   /** Inputs one after the other with the same gesture are one step back. */
   onChange: (change: (block: AppBlock) => AppBlock, gesture?: string) => void;
 };
@@ -84,6 +92,7 @@ function viewKind(
 ): BlockKind {
   return {
     ...kind,
+    Settings: ViewSettings,
     is(block, options) {
       if (block.type !== "view") return false;
       const view = viewOf(block, options);
@@ -111,6 +120,7 @@ export const BLOCK_KINDS: readonly BlockKind[] = [
     nameOf: (block) =>
       block.type === "text" ? shortened(block.text) : undefined,
     create: () => ({ type: "text", text: "Neuer Text" }),
+    Settings: TextSettings,
   },
   {
     ...{ id: "field", label: "Feld", icon: "columns" },
@@ -127,6 +137,7 @@ export const BLOCK_KINDS: readonly BlockKind[] = [
         ? { type: "field", fieldId: field.id }
         : `„${table.name}“ hat kein Feld, das sich zeigen lässt.`;
     },
+    Settings: FieldSettings,
   },
   {
     ...{ id: "linked", label: "Verknüpfte Einträge", icon: "link" },
@@ -143,6 +154,7 @@ export const BLOCK_KINDS: readonly BlockKind[] = [
         ? { type: "linked", fieldId: field.id }
         : `„${table.name}“ hat kein Feld vom Typ Verknüpfung.`;
     },
+    Settings: LinkedSettings,
   },
   viewKind(
     { id: "view", label: "Ansicht", icon: "table", size: { w: 12, h: 6 } },

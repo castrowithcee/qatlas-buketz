@@ -568,6 +568,19 @@ describe("the draft", () => {
       Object.values(view).sort(),
     );
     expect(options.grants).toHaveLength(2);
+    // What a filter offers: the choices of a field and who sees the base, nothing of the entries.
+    expect(fieldOf(field.state)!.options.map(({ id }) => id)).toEqual([
+      option.open,
+      option.done,
+    ]);
+    expect(fieldOf(field.amount)).toMatchObject({ options: [], reads: null });
+    const people = options.people.map(({ id }) => id);
+    expect(people).toContain(ids.owner);
+    expect(people).toContain(ids.admin);
+    expect(people).not.toContain(ids.outsider);
+    expect(people).not.toContain(ids.guest);
+    const all = table.views.find(({ id }) => id === view.all)!;
+    expect(all.shows).toContain(field.amount);
   });
 });
 

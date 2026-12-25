@@ -478,6 +478,116 @@ it("says what is in the way of saving, by the block that it is about", async () 
   expect(saveState()).toBe("Gespeichert");
 });
 
+describe("settings", () => {
+  const sent = () => server.save.mock.lastCall![0].document.pages;
+  const enter = (label: string, value: string) =>
+    fireEvent.change(screen.getByLabelText(label), { target: { value } });
+
+  it("takes a text that is typed as one step, and who sees the block", async () => {
+    await open(free(note("a", 0)));
+    fireEvent.click(block(/„a“/));
+    act(() => screen.getByLabelText("Text").focus());
+    enter("Text", "Hal");
+    await saved();
+    enter("Text", "Hallo");
+    expect(screen.getByLabelText<HTMLTextAreaElement>("Text").value).toBe(
+      "Hallo",
+    );
+    fireEvent.click(screen.getByLabelText("Nur Verwalter der Base"));
+    await saved();
+    expect(sent()[0].blocks[0]).toMatchObject({
+      text: "Hallo",
+      visibleTo: [],
+    });
+    fireEvent.click(screen.getByLabelText("Alle mit Zugang zur App"));
+    await saved();
+    expect(sent()[0].blocks[0]).not.toHaveProperty("visibleTo");
+    fireEvent.click(button("Rückgängig"));
+    fireEvent.click(button("Rückgängig"));
+    fireEvent.click(button("Rückgängig"));
+    expect(blocks()[0]).toMatch(/„a“/);
+    expect(button("Rückgängig")).toHaveProperty("disabled", true);
+  });
+
+  it("does not take a page without a name, and says why", async () => {
+    await open(free());
+    act(() => screen.getByLabelText("Name").focus());
+    enter("Name", " ");
+    expect(screen.getByRole("alert").textContent).toMatch(
+      /braucht einen Namen/,
+    );
+    await saved();
+    expect(server.save).not.toHaveBeenCalled();
+    expect(screen.getByRole("link", { name: "Heute" })).toBeTruthy();
+  });
+
+  it("names what goes with the former table before it is changed", async () => {
+    const [table] = options.tables;
+    const other = { ...table!, id: LABEL, name: "Kunden", fields: [] };
+    await open(
+      {
+        ...{ id: WINE, name: "Weine", kind: "list", tableId: WINES },
+        blocks: [{ ...frame("f", 0, 0, 4, 2), type: "field", fieldId: MAKER }],
+      },
+      { options: { ...options, tables: [table!, other] } },
+    );
+    enter("Tabelle", LABEL);
+    const sheet = screen.getByRole("dialog", { name: "Tabelle wechseln?" });
+    expect(sheet.textContent).toContain("Feld „Weingut“");
+    fireEvent.click(within(sheet).getByRole("button", { name: "Wechseln" }));
+    await saved();
+    expect(sent()[0]).toMatchObject({ tableId: LABEL, blocks: [] });
+    fireEvent.click(button("Rückgängig"));
+    expect(blocks()).toHaveLength(1);
+  });
+});
+
+describe("managing pages", () => {
+  const names = () =>
+    within(screen.getByRole("navigation", { name: "Seiten" }))
+      .queryAllByRole("link")
+      .map((link) => link.textContent);
+  function add(name: string) {
+    fireEvent.click(button("Seite anlegen"));
+    const sheet = screen.getByRole("dialog", { name: "Seite anlegen" });
+    fireEvent.change(within(sheet).getByLabelText("Name"), {
+      target: { value: name },
+    });
+    fireEvent.click(within(sheet).getByRole("button", { name: "Anlegen" }));
+  }
+  const choose = (page: string, action: string) => {
+    const menu = screen.getByRole("menu", {
+      name: `Aktionen für Seite „${page}“`,
+      hidden: true,
+    });
+    fireEvent.click(
+      within(menu).getByRole("menuitem", { name: action, hidden: true }),
+    );
+  };
+
+  beforeAll(() => {
+    HTMLElement.prototype.hidePopover ??= () => {};
+  });
+
+  it("begins an app without pages, orders them and takes a deletion back", async () => {
+    await open(free(), { draft: draftOf(documentOf()) });
+    add("Weine");
+    expect(window.location.pathname).toMatch(/\/bearbeiten\/\w{12}$/);
+    add("Lager");
+    expect(names()).toEqual(["Weine", "Lager"]);
+    choose("Lager", "Nach oben");
+    expect(names()).toEqual(["Lager", "Weine"]);
+    choose("Lager", "Seite löschen");
+    expect(names()).toEqual(["Weine"]);
+    fireEvent.click(button("Zurückholen"));
+    expect(names()).toEqual(["Lager", "Weine"]);
+    // Undone down to nothing, the address leaves the page that is gone.
+    for (let n = 0; n < 3; n++) fireEvent.click(button("Rückgängig"));
+    expect(names()).toEqual([]);
+    expect(window.location.pathname).toMatch(/\/bearbeiten$/);
+  });
+});
+
 it("asks before it is left with something unsaved", async () => {
   await open(free(note("a", 0)));
   const back = screen.getByRole("link", { name: "Editor verlassen" });

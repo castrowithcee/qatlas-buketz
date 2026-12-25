@@ -42,7 +42,11 @@ export const addBlock = (
   changePage(document, pageId, (page) => {
     const place = at ?? firstFree(page.blocks, block);
     return place && page.blocks.length < MAX_BLOCKS
-      ? withBlocks(page, layDown(page.blocks, { ...block, ...place }))
+      ? withBlocks(
+          page,
+          // The place may be a whole block with an id of its own.
+          layDown(page.blocks, { ...block, x: place.x, y: place.y }),
+        )
       : page;
   });
 
