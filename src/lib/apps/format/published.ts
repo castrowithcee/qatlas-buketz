@@ -45,7 +45,8 @@ const MAX_SHOWN_FIELDS = 500;
 /**
  * Copies of the views that the document names. One that is missing is left out, and is a gap then as well. A copy
  * tells everything that it shows, the name among it. What a view leaves open, such as all fields, would otherwise
- * show later ones without being asked. A gallery without an image field in its copy has no images.
+ * show later ones without being asked. A gallery whose copy has no image field shows none, and a board without a
+ * group has no columns.
  */
 export function copyViews(
   app: AppDocument,
@@ -63,10 +64,11 @@ export function copyViews(
 
 function spellOut(
   { options: stored, presentation }: AppView,
-  [name, ...others]: EntryField[],
+  fields: EntryField[],
 ): BaseViewOptions {
+  const [name, ...others] = fields;
   if (!name) return stored;
-  const options = withLanes(stored, others, presentation);
+  const options = withLanes(stored, fields, presentation);
   const group = options.group?.fieldId;
   const image = cardImageOf(others, { ...options, presentation, group });
   const isCards = presentation === "gallery" || presentation === "board";
@@ -81,13 +83,13 @@ function spellOut(
         (field) => comparedAs(field)?.type,
       )
     : others;
-  const fields = new Set([
+  const shown = new Set([
     name.id,
     ...(options.fields ?? usual.map(({ id }) => id)),
   ]);
   return {
     ...options,
-    fields: [...fields].slice(0, MAX_SHOWN_FIELDS),
+    fields: [...shown].slice(0, MAX_SHOWN_FIELDS),
     ...(image && { imageField: image.id }),
   };
 }

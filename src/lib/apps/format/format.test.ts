@@ -468,6 +468,15 @@ describe("the copies of views", () => {
         fields: [name, wines.subtitleFieldId, stock],
       },
     );
+    // The columns of a board can be those of the first field.
+    const board = new Map(cards).set(low, {
+      ...cards.get(low)!,
+      presentation: "board",
+    });
+    const named = withField(WINES, name, "single_select");
+    expect(copyViews(stored, board, named.tables)[low]!.options.group).toEqual({
+      fieldId: name,
+    });
     const left = without("views", late);
     expect(Object.keys(copyViews(stored, left.views, left.tables))).toEqual([
       low,
