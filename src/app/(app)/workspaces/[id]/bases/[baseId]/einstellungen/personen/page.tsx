@@ -17,6 +17,7 @@ export default async function BaseAccessPage({
       place={{ kind: "base", id: baseId }}
       version={base.version}
       responsible={base.responsibleGroup}
+      peopleOnly={base.personalAreaId !== null}
     />
   );
 }

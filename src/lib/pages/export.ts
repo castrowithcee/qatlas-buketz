@@ -229,7 +229,8 @@ async function selectVisible(
   );
   if (bases.length === 0) return visible;
   const { rows } = await client.query<{ id: string }>(
-    "SELECT id FROM base WHERE id = ANY ($1::uuid[])",
+    `SELECT id FROM base WHERE id = ANY ($1::uuid[])
+        ${scope === "own" ? "" : `AND id NOT IN (${PRIVATE_PLACES})`}`,
     [bases.map(({ id }) => id)],
   );
   const seen = new Set(rows.map(({ id }) => id));

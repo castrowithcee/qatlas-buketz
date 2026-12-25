@@ -70,7 +70,7 @@ export function GuestLinks({
         endGuestLinkAction({ boardId: null, linkId: id, version })
       }
     >
-      {({ board, place, canDraw, expiresAt }) => ({
+      {({ board, place, canDraw, isUsedUp, expiresAt }) => ({
         lines: (
           <>
             <span className="font-semibold wrap-anywhere">{board.name}</span>
@@ -81,6 +81,12 @@ export function GuestLinks({
               {canDraw ? "Mitzeichnen" : "Ansehen"} bis{" "}
               {day.format(new Date(expiresAt))}
             </span>
+            {canDraw && isUsedUp && (
+              <span>
+                Mitzeichnen aufgebraucht, Gäste können nur noch ansehen. Ein
+                neuer Link hilft.
+              </span>
+            )}
           </>
         ),
       })}

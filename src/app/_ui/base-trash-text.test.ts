@@ -79,6 +79,20 @@ describe("deletionLines", () => {
   });
 });
 
+it("does not give the least number of links for the exact one", () => {
+  const field = { kind: "field", fieldId: "f" } as const;
+  const lines = deletionLines(
+    { ...nothing, entryCount: 1, linkCount: 1 },
+    { ...table, ...field },
+    null,
+    true,
+  );
+  expect(lines).toContain(
+    "Mindestens 1 Verknüpfung zwischen Einträgen entfällt.",
+  );
+  expect(lines[0]).toMatch(/^Mindestens 1 Eintrag hat /);
+});
+
 describe("restoreNotes", () => {
   it("is empty when everything is as before", () => {
     expect(
@@ -94,5 +108,10 @@ describe("restoreNotes", () => {
         lostLinks: 1,
       }),
     ).toHaveLength(3);
+  });
+
+  it("gives no number of links that are hidden", () => {
+    const [note] = restoreNotes({ hiddenTakenLinks: 1 });
+    expect(note).toMatch(/^Weitere Verknüpfungen, die du nicht siehst/);
   });
 });

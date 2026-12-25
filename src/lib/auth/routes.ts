@@ -239,6 +239,9 @@ const INSPECTED_SEGMENTS = {
   task: "aufgaben",
   board: "boards",
   file: "dateien",
+  base: "bases",
+  base_table: "tabellen",
+  base_entry: "eintraege",
 } as const;
 
 /** A file of an inspected area. Each load is noted in the log of the inspection. Not for a token. */

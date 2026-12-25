@@ -1,7 +1,12 @@
 import { errors } from "@/lib/api/errors";
-import { HANDOVER_MAX_PROJECTS, type HandoverRefusal } from "@/lib/projects";
+import type { HandoverRefusal } from "@/lib/places/handover";
+import { HANDOVER_MAX_PLACES } from "@/lib/places/handover-rules";
 
-export function throwHandoverRefusal(refusal: HandoverRefusal): never {
+/** what: how the request names what it hands over. */
+export function throwHandoverRefusal(
+  refusal: HandoverRefusal,
+  what: "projects" | "bases",
+): never {
   switch (refusal.status) {
     case "not_found":
       throw errors.notFound();
@@ -9,15 +14,12 @@ export function throwHandoverRefusal(refusal: HandoverRefusal): never {
       throw errors.tokenNotAllowed();
     case "wrong_number":
       throw errors.invalidRequest(
-        `Send 1 to ${HANDOVER_MAX_PROJECTS} projects.`,
-        "projects",
+        `Send 1 to ${HANDOVER_MAX_PLACES} ${what}.`,
+        what,
       );
     case "refused":
       throw errors.itemsRefused(
-        refusal.projects.map(({ reason, ...project }) => ({
-          ...project,
-          code: reason,
-        })),
+        refusal.items.map(({ reason, ...item }) => ({ ...item, code: reason })),
       );
     case "no_manager":
       throw errors.invalidRequest("Send at least one manager.", "managerIds");
@@ -28,15 +30,15 @@ export function throwHandoverRefusal(refusal: HandoverRefusal): never {
       );
     case "own_account_not_allowed":
       throw errors.conflict(
-        "Nothing was changed. The account may not create projects of the team, so it cannot manage these.",
+        `Nothing was changed. The account may not create ${what} of the team, so it cannot manage these.`,
         "managerIds",
         "Name other managers.",
       );
     case "creator_needed":
       throw errors.conflict(
-        "Nothing was changed. Neither the account nor one of the managers may create projects of the team.",
+        `Nothing was changed. Neither the account nor one of the managers may create ${what} of the team.`,
         "managerIds",
-        "Name a manager who may create projects.",
+        `Name a manager who may create ${what}.`,
       );
     case "unknown_group":
       throw errors.invalidRequest(
@@ -45,7 +47,7 @@ export function throwHandoverRefusal(refusal: HandoverRefusal): never {
       );
     case "invalid_role":
       throw errors.invalidRequest(
-        "Not a role for a project of this workspace.",
+        "Not a role for a place of this workspace.",
         "responsibleGroup",
       );
     case "role_not_assignable":

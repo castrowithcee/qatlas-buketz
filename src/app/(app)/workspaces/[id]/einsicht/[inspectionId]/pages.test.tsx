@@ -4,6 +4,9 @@ import { cleanup, render, screen } from "@testing-library/react";
 import type { ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import AreaPage from "./page";
+import BasePage from "./bases/[baseId]/page";
+import EntryPage from "./eintraege/[entryId]/page";
+import TablePage from "./tabellen/[tableId]/page";
 import TaskPage from "./aufgaben/[taskId]/page";
 import BoardPage from "./boards/[boardId]/page";
 import FilePage from "./dateien/[fileId]/page";
@@ -23,6 +26,11 @@ const inspection = vi.hoisted(() => ({
   getInspectedTask: vi.fn(),
   getInspectedBoard: vi.fn(),
   getInspectedFile: vi.fn(),
+  getInspectedBase: vi.fn(),
+  getInspectedTable: vi.fn(),
+  getInspectedEntry: vi.fn(),
+  listInspectedEntries: vi.fn(),
+  listInspectedEntryComments: vi.fn(),
   listInspectedFiles: vi.fn(),
   listInspectedTasks: vi.fn(),
   listInspectedComments: vi.fn(),
@@ -38,6 +46,7 @@ vi.mock("@/app/(app)/own-workspaces", () => ({
   ownWorkspace: async () => ({ id: "w", name: "Hof", canManageMembers: true }),
   workspaceProjects: async () => null,
   workspaceTeamspaces: async () => null,
+  workspaceBases: async () => null,
 }));
 vi.mock("./actions", () => ({}));
 vi.mock("@/app/_ui/inspection/actions", () => ({}));
@@ -59,6 +68,9 @@ const params = Promise.resolve({
   taskId: "t",
   boardId: "b",
   fileId: "f",
+  baseId: "c",
+  tableId: "d",
+  entryId: "e",
 });
 const pages = {
   AreaPage,
@@ -67,6 +79,9 @@ const pages = {
   TaskPage,
   BoardPage,
   FilePage,
+  BasePage,
+  TablePage,
+  EntryPage,
 } as Record<string, (props: { params: typeof params }) => Promise<unknown>>;
 const readers = Object.entries(inspection).filter(([name]) =>
   /Inspected/.test(name),
@@ -152,7 +167,32 @@ describe("the pages of an inspected area", () => {
     };
     const contents = { pages: [], boards: [] };
     inspection.getInspectedArea.mockImplementation(
-      slowly({ id: "a", member: open.member, projects: [], ...contents }),
+      slowly({
+        id: "a",
+        member: open.member,
+        projects: [],
+        bases: [],
+        ...contents,
+      }),
+    );
+    inspection.getInspectedBase.mockImplementation(
+      slowly({ base: { name: "Lesestoff" }, tables: [] }),
+    );
+    inspection.getInspectedTable.mockImplementation(
+      slowly({ base: {}, table: { entryCount: 0 }, fields: [], options: {} }),
+    );
+    inspection.listInspectedEntries.mockImplementation(
+      slowly({ items: [], people: {}, next: null }),
+    );
+    inspection.getInspectedEntry.mockImplementation(
+      slowly({
+        ...{ base: {}, table: {}, fields: [], options: {}, people: {} },
+        entry: { name: null, values: {} },
+        attachments: { files: [], hidden: 0, unavailable: 0 },
+      }),
+    );
+    inspection.listInspectedEntryComments.mockImplementation(
+      slowly({ status: "ok", items: [], next: null }),
     );
     inspection.getInspectedProject.mockImplementation(
       slowly({
@@ -166,8 +206,11 @@ describe("the pages of an inspected area", () => {
     inspection.listInspectedFiles.mockImplementation(
       slowly({ items: [], next: null }),
     );
-    for (const page of [AreaPage, ProjectPage]) await page({ params });
-    expect(inspection.listInspectedFiles).toHaveBeenCalledTimes(2);
+    for (const page of [AreaPage, ProjectPage, BasePage, TablePage, EntryPage])
+      await page({ params });
+    expect(inspection.listInspectedFiles).toHaveBeenCalledTimes(3);
+    expect(inspection.listInspectedEntries).toHaveBeenCalledOnce();
+    expect(inspection.listInspectedEntryComments).toHaveBeenCalledOnce();
   });
 });
 

@@ -1,17 +1,15 @@
 "use client";
 
 import type { Editor } from "@tiptap/core";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import type { TargetHit } from "@/lib/links/targets";
 import { BOARD_NAME_MAX_LENGTH } from "@/lib/boards/rules";
 import { createBlockId } from "@/lib/pages/format/ids";
 import { Button } from "../../button";
-import { Field, Notice } from "../../form";
-import { RESTRICTED_NOTE } from "../../link-targets";
+import { Notice } from "../../form";
 import { Sheet } from "../../sheet";
-import { Sign } from "../../symbol";
+import { TargetSearch } from "../../target-search";
 import { insertObject } from "../files/insert";
-import { isEnter } from "../format-bar";
 import { openTool } from "../tool-state";
 import { leaveTool, useEditorValue } from "../use-editor";
 
@@ -26,9 +24,6 @@ export type BoardSource = {
   >;
 };
 
-const FAILED = "Die Boards konnten nicht geladen werden.";
-const SEARCH_DELAY_MS = 150;
-
 /** Chooses a board or makes a new one for where the cursor stands. */
 export function BoardSheet({
   editor,
@@ -42,39 +37,8 @@ export function BoardSheet({
 }
 
 function Choice({ editor, source }: { editor: Editor; source: BoardSource }) {
-  const [text, setText] = useState("");
-  /** Null: the search failed. */
-  const [found, setFound] = useState<{
-    text: string;
-    hits: TargetHit[] | null;
-  }>();
   const [error, setError] = useState<string>();
   const [isBusy, setIsBusy] = useState(false);
-  const wanted = text.trim();
-  const latest = useRef(source);
-  useEffect(() => {
-    latest.current = source;
-  });
-  useEffect(() => {
-    // An answer to an earlier text is dropped.
-    let isStale = false;
-    const answer = (hits: TargetHit[] | null) => {
-      if (!isStale) setFound({ text: wanted, hits });
-    };
-    const timer = setTimeout(
-      () => {
-        latest.current.find(wanted).then(answer, () => answer(null));
-      },
-      wanted ? SEARCH_DELAY_MS : 0,
-    );
-    return () => {
-      isStale = true;
-      clearTimeout(timer);
-    };
-  }, [wanted]);
-
-  const hits = found?.hits ?? [];
-  const isAnswered = found?.text === wanted;
   const insert = (id: string) =>
     leaveTool(editor, (tr) => {
       const type = tr.doc.type.schema.nodes.board!;
@@ -86,7 +50,7 @@ function Choice({ editor, source }: { editor: Editor; source: BoardSource }) {
       return true;
     });
 
-  async function create() {
+  async function create(wanted: string) {
     if (isBusy) return;
     setIsBusy(true);
     setError(undefined);
@@ -105,82 +69,30 @@ function Choice({ editor, source }: { editor: Editor; source: BoardSource }) {
       onClose={() => leaveTool(editor)}
       footer={null}
     >
-      <div className="flex min-h-[60dvh] flex-col gap-3">
-        <div
-          role="search"
-          onKeyDown={(event) => {
-            const [first] = hits;
-            if (isEnter(event) && wanted && isAnswered && first) {
-              insert(first.id);
-            }
-          }}
-        >
-          <Field
-            label="Board suchen"
-            data-autofocus
-            type="search"
-            autoComplete="off"
-            enterKeyHint="go"
-            maxLength={BOARD_NAME_MAX_LENGTH}
-            onChange={(event) => setText(event.target.value)}
-          />
-        </div>
-        <Button
-          icon="plus"
-          className="self-start wrap-anywhere"
-          disabled={isBusy}
-          onClick={() => void create()}
-        >
-          {wanted
-            ? `Neues Board „${wanted}“ anlegen`
-            : "Neues Board hier anlegen"}
-        </Button>
-        {error && <Notice tone="error">{error}</Notice>}
-        <p
-          role="status"
-          className={
-            isAnswered && hits.length > 0 ? "sr-only" : "text-muted text-sm"
-          }
-        >
-          {!isAnswered
-            ? "Boards werden geladen."
-            : !found.hits
-              ? FAILED
-              : hits.length === 0
-                ? wanted
-                  ? "Kein Board gefunden."
-                  : "Noch keine Boards."
-                : hits.length === 1
-                  ? "1 Board"
-                  : `${hits.length} Boards`}
-        </p>
-        {hits.length > 0 && (
-          <ul aria-label="Boards" className="flex flex-col">
-            {hits.map(({ id, title, symbol, place, restricted }) => (
-              <li key={id}>
-                <Button
-                  look="quiet"
-                  className="text-fg w-full !justify-start text-start wrap-anywhere"
-                  onClick={() => insert(id)}
-                >
-                  <Sign kind="board" id={id} symbol={symbol} />
-                  <span className="min-w-0">
-                    {title}
-                    <span className="text-muted block text-[0.8125rem]">
-                      {place}
-                    </span>
-                    {restricted && (
-                      <span className="text-notice block text-[0.8125rem]">
-                        {RESTRICTED_NOTE}
-                      </span>
-                    )}
-                  </span>
-                </Button>
-              </li>
-            ))}
-          </ul>
+      <TargetSearch
+        one="Board"
+        many="Boards"
+        none={{ found: "Kein Board gefunden.", yet: "Noch keine Boards." }}
+        maxLength={BOARD_NAME_MAX_LENGTH}
+        find={source.find}
+        onChoose={({ id }) => insert(id)}
+      >
+        {(wanted) => (
+          <>
+            <Button
+              icon="plus"
+              className="self-start wrap-anywhere"
+              disabled={isBusy}
+              onClick={() => void create(wanted)}
+            >
+              {wanted
+                ? `Neues Board „${wanted}“ anlegen`
+                : "Neues Board hier anlegen"}
+            </Button>
+            {error && <Notice tone="error">{error}</Notice>}
+          </>
         )}
-      </div>
+      </TargetSearch>
     </Sheet>
   );
 }

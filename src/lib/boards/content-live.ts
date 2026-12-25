@@ -171,6 +171,7 @@ export async function storeLiveBoardChange(
         : (await selectSince(client, boardId, at))!.updates;
     copy.follow(missed);
     if (!change) return { status: "stored", revision, updates: missed };
+    if (missed.length > 0) change.newFiles = copy.filesOf(change.ids);
     const board = { id, workspaceId };
     return {
       status: "stored",

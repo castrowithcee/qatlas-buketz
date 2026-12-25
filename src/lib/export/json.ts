@@ -24,6 +24,14 @@ type ReadPage<T, Cursor> = (
   after: Cursor | null,
 ) => Promise<{ items: T[]; next: Cursor | null } | null>;
 
+/** What the list belongs to is gone, or the account sees it no more. */
+export class ListGone extends Error {
+  constructor() {
+    super("A list of the export cannot be read");
+    this.name = "ListGone";
+  }
+}
+
 /** Every entry of a list that is read page by page. A page that cannot be read ends the export. */
 export async function* allPages<T, Cursor>(
   read: ReadPage<T, Cursor>,
@@ -31,7 +39,7 @@ export async function* allPages<T, Cursor>(
   let after: Cursor | null = null;
   do {
     const page = await read(after);
-    if (!page) throw new Error("A list of the export cannot be read");
+    if (!page) throw new ListGone();
     yield* page.items;
     after = page.next;
   } while (after !== null);

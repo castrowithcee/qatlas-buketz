@@ -4,9 +4,9 @@ import { createContext, useContext, useMemo, type ReactNode } from "react";
 import type { NavWorkspace } from "./nav-entries";
 
 type OwnPlaces = {
-  /** The own personal areas and the projects in them. */
+  /** The own personal areas and the projects and bases in them. */
   own: ReadonlySet<string>;
-  /** Projects in personal areas, also of others. */
+  /** Projects and bases in personal areas, also of others. */
   personal: ReadonlySet<string>;
 };
 
@@ -26,7 +26,7 @@ export function OwnPlacesProvider({
     () => ({
       own: new Set(workspaces.flatMap(({ ownPlaces }) => ownPlaces ?? [])),
       personal: new Set(
-        workspaces.flatMap(({ personalProjects }) => personalProjects ?? []),
+        workspaces.flatMap(({ personalPlaces }) => personalPlaces ?? []),
       ),
     }),
     [workspaces],

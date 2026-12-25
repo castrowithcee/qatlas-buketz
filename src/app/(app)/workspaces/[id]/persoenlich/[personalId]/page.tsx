@@ -9,9 +9,11 @@ import { PlacePages } from "@/app/_ui/place-pages";
 import { encodeCursor } from "@/lib/api/query";
 import { listFilesPage } from "@/lib/files";
 import { personalPath } from "@/lib/auth/routes";
+import { listOwnBases } from "@/lib/bases";
 import { listPersonal } from "@/lib/personal";
 import { ownProjects } from "../../../../own-workspaces";
 import { SharedAreas } from "../shared-areas";
+import { PersonalBases } from "./personal-bases";
 import { PersonalProjects } from "./personal-projects";
 import { requirePersonal } from "./personal";
 import { PersonalFiles, type ListedFile } from "./personal-files";
@@ -28,7 +30,7 @@ export default async function PersonalOverviewPage({
   const { id, personalId } = await params;
   const { actor, personal } = await requirePersonal(id, personalId);
   const owner = personal.owner?.name ?? "Gelöschtes Konto";
-  const [files, found, projects, rules] = await Promise.all([
+  const [files, found, projects, bases, rules] = await Promise.all([
     listFilesPage(
       actor,
       { kind: "personal", id: personalId },
@@ -40,6 +42,7 @@ export default async function PersonalOverviewPage({
     ),
     personal.own ? listPersonal(actor, id) : null,
     personal.own ? ownProjects(id) : null,
+    personal.own ? listOwnBases(actor, id, { counts: true }) : null,
     loadAreaRules(actor, id, personal.own ? null : owner),
   ]);
   const items = (files?.items ?? []) as ListedFile[];
@@ -86,6 +89,13 @@ export default async function PersonalOverviewPage({
         workspaceId={id}
         place={{ kind: "personal", id: personalId }}
       />
+      {bases && (bases.canCreate || bases.own.length > 0) && (
+        <PersonalBases
+          workspaceId={id}
+          bases={bases.own}
+          canCreate={bases.canCreate}
+        />
+      )}
       <section data-wide className="flex flex-col gap-1">
         <h2 className="text-sm font-[650]">Dateien</h2>
         <PersonalFiles
@@ -102,6 +112,7 @@ export default async function PersonalOverviewPage({
           workspaceId={id}
           areas={found.areas}
           projects={projects?.shared ?? []}
+          bases={bases?.shared ?? []}
         />
       )}
       {personal.own && (

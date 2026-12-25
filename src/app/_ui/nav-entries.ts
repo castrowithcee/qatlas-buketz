@@ -1,4 +1,5 @@
 import {
+  basePath,
   filesPath,
   HOME_PATH,
   KNOWLEDGE_PATH,
@@ -15,6 +16,7 @@ import {
   workspaceTeamspacesPath,
 } from "@/lib/auth/routes";
 import type { IconName } from "./icons";
+import type { PersonalOwner } from "./personal-text";
 
 export type NavPlace = {
   id: string;
@@ -59,12 +61,16 @@ export type NavWorkspace = {
   hasPersonal?: boolean;
   /** Whether single pages are shared with the account there. */
   hasShared?: boolean;
-  /** Ids of the projects in personal areas that the account sees; `projects` leaves them out. */
-  personalProjects?: string[];
-  /** Ids of the own personal area and of the projects in it. */
+  /** Ids of the projects and bases in personal areas that the account sees; `projects` leaves them out. */
+  personalPlaces?: string[];
+  /** Ids of the own personal area and of the projects and bases in it. */
   ownPlaces?: string[];
-  /** Those in use, as far as the account may see them. */
-  bases: (NavPlace & { tables: NavTable[] })[];
+  /** Those in use, as far as the account may see them, the ones in personal areas last. */
+  bases: (NavPlace & {
+    tables: NavTable[];
+    /** Whose it is, of one in a personal area alone. */
+    personal?: PersonalOwner;
+  })[];
 };
 
 export type NavCounts = {
@@ -232,15 +238,17 @@ export function currentEntry(
   entry: NavEntry,
   workspaceId: string | null,
   pathname: string,
-  personalProjects: readonly string[] = [],
+  personalPlaces: readonly string[] = [],
 ): "page" | "true" | undefined {
   if (pathname === entry.href(workspaceId)) return "page";
-  // Its address is that of any project, but it belongs to the personal area.
-  const inPersonalProject =
+  // Its address is that of any project or base, but it belongs to the personal area.
+  const inPersonalPlace =
     workspaceId !== null &&
-    personalProjects.some((id) =>
-      within(pathname, projectPath(workspaceId, id)),
+    personalPlaces.some(
+      (id) =>
+        within(pathname, projectPath(workspaceId, id)) ||
+        within(pathname, basePath(workspaceId, id)),
     );
-  if (inPersonalProject) return entry.needsPersonal ? "true" : undefined;
+  if (inPersonalPlace) return entry.needsPersonal ? "true" : undefined;
   return entry.owns(pathname) ? "true" : undefined;
 }

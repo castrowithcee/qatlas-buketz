@@ -156,7 +156,8 @@ export function FileTable({
             </span>
           )}
           rowData={(entry) =>
-            canEdit(entry)
+            // A page can show a file that the account only sees.
+            canEdit(entry) || entry.kind === "file"
               ? {
                   "data-drag-item": entry.id,
                   "data-drag-card": "",

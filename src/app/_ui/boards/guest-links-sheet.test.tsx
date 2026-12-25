@@ -46,6 +46,7 @@ const link = (id: string, change = {}) => ({
   version: 1,
   board: { id: "b", name: "Workshop" },
   canDraw: true,
+  isUsedUp: false,
   expiresAt: "2030-05-04T12:00:00.000Z",
   isExpired: false,
   createdOn: "2030-04-30",
@@ -123,6 +124,25 @@ it("changes a link and asks before it ends one", async () => {
     version: 2,
   });
   screen.getByText("Beendet.");
+});
+
+it("says of a link that is used up that its guests only look", async () => {
+  const used = { isUsedUp: true };
+  await show({
+    links: [
+      link("x", used),
+      link("y", { ...used, canDraw: false }),
+      link("z", { ...used, isExpired: true }),
+      link("w"),
+    ],
+  });
+  const rows = screen
+    .getAllByRole("listitem")
+    .map(({ textContent }) => textContent);
+  expect(rows[0]).toMatch(
+    /^Mitzeichnen aufgebraucht.*nur noch ansehen.*neuen Link/,
+  );
+  for (const row of rows.slice(1)) expect(row).not.toContain("aufgebraucht");
 });
 
 it("says why there can be no link, or no other one", async () => {

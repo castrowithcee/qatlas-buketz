@@ -1,7 +1,12 @@
 import { headers } from "next/headers";
 import { cache } from "react";
+import { personalOwner } from "@/app/_ui/personal-text";
 import { getSessionActor } from "@/lib/auth/access";
-import { getWorkspaceBases } from "@/lib/bases";
+import {
+  getWorkspaceBases,
+  listOwnBases,
+  type WorkspaceBase,
+} from "@/lib/bases";
 import {
   hasWorkspacePermission,
   type WorkspacePermission,
@@ -48,6 +53,28 @@ export const workspaceBases = cache(async (workspaceId: string) => {
   );
 });
 
+/** The bases in personal areas, which workspaceBases leaves out. */
+export const ownBases = cache(async (workspaceId: string) => {
+  const actor = await currentActor();
+  return actor && listOwnBases(actor, workspaceId, { counts: false });
+});
+
+const navBase = ({
+  id,
+  name,
+  canEdit,
+  version,
+  canManage,
+  tables,
+}: Omit<WorkspaceBase, "groups">) => ({
+  id,
+  name,
+  canEdit,
+  version,
+  canManage,
+  tables,
+});
+
 export const ownWorkspaces = cache(async () => {
   const workspaces = await listedWorkspaces();
   const actor = await currentActor();
@@ -69,6 +96,7 @@ export const ownWorkspaces = cache(async () => {
         canRename,
         canInspect,
         inPersonal,
+        personalBases,
         publicMarks,
       ] = await Promise.all([
         workspaceProjects(workspace.id),
@@ -85,13 +113,19 @@ export const ownWorkspaces = cache(async () => {
         may("places.manage"),
         may("personal.inspect"),
         ownProjects(workspace.id),
+        ownBases(workspace.id),
         actor && readPublicMarks(actor, workspace.id),
       ]);
       // Null: the membership ended between the two reads.
       if (!data) return [];
-      const personalProjects = [
+      const basesInAreas = [
+        ...(personalBases?.own ?? []),
+        ...(personalBases?.shared ?? []),
+      ];
+      const personalPlaces = [
         ...(inPersonal?.own ?? []),
         ...(inPersonal?.shared ?? []),
+        ...basesInAreas,
       ].map(({ id }) => id);
       return [
         {
@@ -108,12 +142,13 @@ export const ownWorkspaces = cache(async () => {
           canInspect,
           hasPersonal:
             (!!personal && (personal.canOpen || personal.areas.length > 0)) ||
-            personalProjects.length > 0,
-          personalProjects,
+            personalPlaces.length > 0,
+          personalPlaces,
           publicMarks: publicMarks ?? { teamspaces: [], pages: [] },
           ownPlaces: [
             ...(personal?.areas.filter(({ own }) => own) ?? []),
             ...(inPersonal?.own ?? []),
+            ...(personalBases?.own ?? []),
           ].map(({ id }) => id),
           hasShared: !!shared && shared.items.length > 0,
           // Only what the browser needs; the frame hands this to a client component.
@@ -136,16 +171,15 @@ export const ownWorkspaces = cache(async () => {
               canManage,
             }),
           ),
-          bases: (bases?.bases ?? []).map(
-            ({ id, name, canEdit, version, canManage, tables }) => ({
-              id,
-              name,
-              canEdit,
-              version,
-              canManage,
-              tables,
-            }),
-          ),
+          bases: [
+            ...(bases?.bases ?? []).map(navBase),
+            ...basesInAreas
+              .filter(({ archived }) => !archived)
+              .map((base) => ({
+                ...navBase(base),
+                personal: personalOwner(base, actor),
+              })),
+          ],
         },
       ];
     }),

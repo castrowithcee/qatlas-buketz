@@ -3,20 +3,25 @@
 import { usePathname } from "next/navigation";
 import { DataTable } from "@/app/_ui/data-table";
 import type { NavWorkspace } from "@/app/_ui/nav-entries";
+import { PersonalChip } from "@/app/_ui/personal-head";
+import type { PersonalOwner } from "@/app/_ui/personal-text";
 import { useRowActions } from "@/app/_ui/sidebar-actions";
 import { Sign } from "@/app/_ui/symbol";
 import { basePath } from "@/lib/auth/routes";
 import type { WorkspaceBase } from "@/lib/bases";
+import { BASE_COLUMNS, baseSubline } from "./base-facts";
 
-const counted = (count: number, one: string, many: string) =>
-  `${count.toLocaleString("de-DE")} ${count === 1 ? one : many}`;
+export type ListedBase = WorkspaceBase & {
+  /** Whose it is, of one in a personal area alone. */
+  personal?: PersonalOwner;
+};
 
 export function BaseList({
   workspace,
   bases,
 }: {
   workspace: NavWorkspace;
-  bases: WorkspaceBase[];
+  bases: ListedBase[];
 }) {
   const rows = useRowActions(workspace, usePathname());
   return (
@@ -26,32 +31,21 @@ export function BaseList({
         label="Bases"
         rows={bases}
         name={({ name }) => name}
-        renderName={({ id }, usual) => rows.field("base", id) ?? usual}
+        renderName={({ id, personal }, usual) => {
+          const name = rows.field("base", id) ?? usual;
+          return personal ? (
+            <span className="flex flex-wrap items-center gap-x-2">
+              <span className="min-w-0">{name}</span>
+              <PersonalChip {...personal} />
+            </span>
+          ) : (
+            name
+          );
+        }}
         href={({ id }) => basePath(workspace.id, id)}
         icon={({ id }) => <Sign kind="base" id={id} />}
-        subline={({ tables, entryCount }) =>
-          `${counted(tables.length, "Tabelle", "Tabellen")}, ${counted(entryCount ?? 0, "Eintrag", "Einträge")}`
-        }
-        columns={[
-          {
-            key: "tables",
-            title: "Tabellen",
-            render: ({ tables }) => (
-              <span className="line-clamp-2 wrap-anywhere">
-                {tables.map(({ name }) => name).join(", ")}
-              </span>
-            ),
-          },
-          {
-            key: "entries",
-            title: "Einträge",
-            render: ({ entryCount }) => (
-              <span className="tabular-nums">
-                {(entryCount ?? 0).toLocaleString("de-DE")}
-              </span>
-            ),
-          },
-        ]}
+        subline={baseSubline}
+        columns={BASE_COLUMNS}
         menu={(base) => rows.baseMenu(base, base.archived)}
       />
     </div>

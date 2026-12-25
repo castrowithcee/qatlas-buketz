@@ -205,7 +205,7 @@ export const entrySchema = z.object({
   }),
   hidden: counts.meta({
     description:
-      "By the id of a link or lookup field: how many linked targets the account did not see.",
+      "By the id of a link, lookup or file field: how many linked targets or files the account did not see.",
   }),
   more: counts.meta({
     description:
@@ -215,6 +215,42 @@ export const entrySchema = z.object({
   createdBy: longId("Id of an entry of persons.").nullable().optional(),
   updatedAt: instant("When it was changed last."),
   updatedBy: longId("Id of an entry of persons.").nullable().optional(),
+});
+/** With what only an export has. The import tells that it leaves these out. */
+const exportedEntrySchema = entrySchema.extend({
+  notCalculated: listOf(idField("Id of a field."), MAX_TABLE_FIELDS)
+    .optional()
+    .meta({
+      description:
+        "Ids of the formulas without a value here because calculating them took too long. An empty result is not among them.",
+    }),
+  attachments: listOf(longId("Id of an entry of files."), MAX_BASE_FILES)
+    .optional()
+    .meta({
+      description:
+        "Files attached to the entry itself, in their order. The import leaves them out.",
+    }),
+  hiddenAttachments: z.int().min(0).optional().meta({
+    description: "How many more there are that the account did not see.",
+  }),
+  comments: z
+    .array(
+      z.object({
+        id: longId("Unique among the comments."),
+        author: longId("Id of an entry of persons.").nullable(),
+        agent: nameField(
+          "Name of the token, when an agent wrote it.",
+        ).optional(),
+        createdAt: instant("When it was written."),
+        editedAt: instant("When it was changed last."),
+        body: text.meta({ description: "Markdown." }),
+      }),
+    )
+    .optional()
+    .meta({
+      description:
+        "The comments, the oldest first, without deleted ones. The import leaves them out.",
+    }),
 });
 
 const tableSchema = z.object({
@@ -381,6 +417,16 @@ function checkStructure(
 
 /** The whole file, as it is described and as an export writes it. */
 export const baseFormatSchema = readFormat
+  .extend({
+    tables: listOf(
+      tableSchema.extend({
+        entries: listOf(exportedEntrySchema, MAX_BASE_ENTRIES)
+          .default([])
+          .meta(tableSchema.shape.entries.meta()!),
+      }),
+      MAX_BASE_TABLES,
+    ).meta(readFormat.shape.tables.meta()!),
+  })
   .superRefine((file, ctx) => checkStructure(file, ctx))
   .meta({
     description: `A base in the open format ${BASE_FORMAT}. At most ${MAX_BASE_FILE_BYTES / 1024 / 1024} MiB, of which everything but the entries at most ${MAX_STRUCTURE_BYTES / 1024 / 1024} MiB. A property that is not described here is ignored, and the import tells its name. An entry with files names them by their id, a ZIP holds this as base.json and the files at their path.`,

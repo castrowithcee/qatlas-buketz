@@ -13,6 +13,7 @@ import {
 } from "react";
 import { NO_ANSWER } from "@/app/(app)/workspaces/[id]/projekte/[projectId]/aufgaben/detail/use-send";
 import { fileFolderPath, filePath } from "@/lib/auth/routes";
+import { EmbedSheet } from "../embed/embed-sheet";
 import { Notice } from "../form";
 import { offerUndo } from "../undo";
 import { UploadList } from "../uploads/upload-list";
@@ -54,6 +55,8 @@ type Commands = {
   /** Without what was confirmed it asks when the file is in use. */
   remove: (subject: Subject, seen?: string) => Promise<FileAnswer>;
   askWhere: (subject: Subject) => void;
+  /** Which page is to show a file. */
+  askPage: (subject: Subject) => void;
   /** Without what was confirmed it answers with a preview when that changes who sees them. */
   move: (subjects: Subject[], to: Spot, seen?: string) => Promise<FileAnswer>;
   previewMove: (subjects: Subject[], to: Spot) => Promise<FileAnswer>;
@@ -132,6 +135,7 @@ export function FileCommands({
   const [sheet, setSheet] = useState<
     | { name: "folder"; spot: Spot }
     | { name: "move"; subjects: Subject[] }
+    | { name: "embed"; subject: Subject }
     | { name: "drop"; subject: Subject; to: Spot; asked: Preview }
     | { name: "upload"; files: File[] }
     | { name: "remove"; subject: Subject; asked: Usages }
@@ -358,6 +362,10 @@ export function FileCommands({
       setMessage(null);
       setSheet({ name: "move", subjects: [subject] });
     },
+    askPage: (subject) => {
+      setMessage(null);
+      setSheet({ name: "embed", subject });
+    },
     move,
     previewMove: (subjects, to) =>
       send({
@@ -452,6 +460,13 @@ export function FileCommands({
         )}
         {sheet?.name === "move" && (
           <MoveSheet subjects={sheet.subjects} onClose={() => setSheet(null)} />
+        )}
+        {sheet?.name === "embed" && (
+          <EmbedSheet
+            workspaceId={workspaceId}
+            object={{ ...sheet.subject, kind: "file" }}
+            onClose={() => setSheet(null)}
+          />
         )}
         {sheet?.name === "drop" && (
           <DropSheet {...sheet} onClose={() => setSheet(null)} />

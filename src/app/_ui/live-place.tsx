@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import {
+  createContext,
   useEffect,
   useRef,
   useState,
@@ -51,6 +52,11 @@ export function takeLost(
   void cleared.finally(() => offer([...own, ...rescued()], true));
 }
 
+/** Whether the page is just being read again. A ref, so that nothing is drawn anew for it. */
+export const IsRefreshing = createContext<{ readonly current: boolean }>({
+  current: false,
+});
+
 /**
  * Keeps the pages of a project or teamspace, or a page about the whole workspace, up to date and
  * says when that is not possible.
@@ -76,6 +82,7 @@ export function LivePlace({
   const [connection, setConnection] = useState<Connection>("ok");
   const [texts, setTexts] = useState<OwnText[]>([]);
   const [refreshing, startRefresh] = useTransition();
+  const isRefreshing = useRef(false);
   const follower = useRef<ReturnType<typeof followChanges>>(null);
 
   useEffect(() => {
@@ -84,7 +91,10 @@ export function LivePlace({
       placeId,
       concerns:
         concerns ?? (inPersonalArea ? shownInPersonal : shownIn)(placeId ?? ""),
-      refresh: () => startRefresh(() => router.refresh()),
+      refresh() {
+        isRefreshing.current = true;
+        startRefresh(() => router.refresh());
+      },
       onPages: pagesChanged,
       onConnection(next) {
         setConnection(next);
@@ -104,16 +114,18 @@ export function LivePlace({
   }, [accountId, workspaceId, placeId, inPersonalArea, concerns, router]);
 
   useEffect(() => {
-    if (!refreshing) follower.current?.refreshed();
+    if (refreshing) return;
+    isRefreshing.current = false;
+    follower.current?.refreshed();
   }, [refreshing]);
 
   if (connection === "lost") return <AccessLost texts={texts} />;
   return (
-    <>
+    <IsRefreshing value={isRefreshing}>
       <RescuedTextSheet />
       {children}
       <ConnectionBanner connection={connection} />
-    </>
+    </IsRefreshing>
   );
 }
 
