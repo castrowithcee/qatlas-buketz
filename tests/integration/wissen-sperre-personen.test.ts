@@ -244,6 +244,8 @@ beforeAll(() => {
   admin(
     `INSERT INTO app.base_table_with_trash (id, base_id, workspace_id, name, position)
      VALUES ('${table}', '${team.base}', '${ws.own}', 'Tabelle', 1);
+INSERT INTO app.base_field (workspace_id, base_id, table_id, name, type, position)
+  VALUES ('${ws.own}', '${team.base}', '${table}', 'Name', 'text', 1);
 INSERT INTO app.page_type (id, workspace_id, name, position) VALUES ('${otherType}', '${ws.own}', 'Regel', 2);
 INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id) VALUES
   ('${team.teamspace}', '${ws.own}', 'teamspace', '${ids.friend}', ${role("project_manager")}),
