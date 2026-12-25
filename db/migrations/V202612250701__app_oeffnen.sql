@@ -297,7 +297,9 @@ BEGIN
           view := used.views -> (block ->> 'viewId');
           of_table := view ->> 'tableId';
           inner_fields := tables -> of_table;
-          CONTINUE WHEN inner_fields IS NULL
+          -- Of any other the copy lists fields that it does not show.
+          CONTINUE WHEN (view ->> 'presentation' IN ('table', 'list', 'gallery', 'board')) IS NOT TRUE
+            OR inner_fields IS NULL
             OR block ? 'own' AND app.app_own_holds(used.base_id, of_table::uuid, block -> 'own') IS NOT TRUE
             OR app.app_filter_holds(used.base_id, of_table::uuid, inner_fields, view #> '{options,filter}') IS NOT TRUE
             OR app.app_filter_holds(used.base_id, of_table::uuid, inner_fields, block -> 'filter') IS NOT TRUE;
