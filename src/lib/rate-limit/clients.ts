@@ -16,6 +16,8 @@ export const ADDRESS_REQUESTS = 600;
 export const UNTRUSTED_REQUESTS = 3_000;
 /** What a session asks before and for its connections to open pages. */
 export const SESSION_CHECKS = 300;
+/** Enough to start files again and again. A script can also load its own page anew. */
+export const HTML_RUNS = 60;
 /** Where the container checks itself, see the healthcheck of the app in compose.yaml. */
 const LOOPBACK = "127.0.0.1";
 
@@ -81,6 +83,13 @@ export const countAppRequest = (accountId: string) =>
   count(async () => ({
     key: `app:${accountId}:requests`,
     capacity: (await limitValues()).appRequests,
+  }));
+
+/** Of the account that started the file. Apart from the rest, so that no script in it takes the app from the account. */
+export const countHtmlRun = (accountId: string) =>
+  count(async () => ({
+    key: `html-run:${accountId}:requests`,
+    capacity: HTML_RUNS,
   }));
 
 const ownChecks = memoryLimit(WINDOW_SECONDS);

@@ -1,5 +1,5 @@
 import { createHmac, randomBytes, randomUUID } from "node:crypto";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   call,
   file,
@@ -113,6 +113,7 @@ beforeAll(async () => {
     "printenv",
     "BETTER_AUTH_SECRET",
   ]).trim();
+  vi.stubEnv("BETTER_AUTH_SECRET", key);
   const sessions = names.map((n) => {
     const token = randomBytes(24).toString("hex");
     const signature = createHmac("sha256", key).update(token).digest("base64");
@@ -212,6 +213,177 @@ describe("looking at a file", () => {
     for (const id of [waiting, blocked]) {
       expect((await ask("pages", "viewer", framed, id)).status).toBe(404);
     }
+  });
+
+  describe("with its scripts, on the second domain", () => {
+    const source = `<!doctype html><script>document.title = "${run}"</script>`;
+    const start = (
+      id: string,
+      who: Name | null,
+      headers: Record<string, string> = {},
+    ) =>
+      fetch(new URL(`/api/html-runs/${id}`, baseUrl), {
+        method: "POST",
+        headers: {
+          "Sec-Fetch-Site": "same-origin",
+          ...(who && { Cookie: cookies[who] }),
+          ...headers,
+        },
+        redirect: "manual",
+      });
+    const addressOf = async (id: string, who: Name) =>
+      new URL((await ok<{ url: string }>(start(id, who))).url);
+    const open = (url: URL | string, headers: Record<string, string> = {}) =>
+      fetch(url, {
+        headers: { "Sec-Fetch-Dest": "iframe", ...headers },
+        redirect: "manual",
+      });
+    async function nothing(answer: Promise<Response>, what?: string) {
+      const response = await answer;
+      expect(response.status, what).toBe(404);
+      expect(await response.text(), what).toBe("");
+      expect(response.headers.getSetCookie(), what).toEqual([]);
+    }
+
+    it("delivers it to a frame that has the address, and tells nobody else one", async () => {
+      const made = await upload("skript.html", source);
+      for (const who of ["editor", "viewer"] as const) {
+        const url = await addressOf(made.id, who);
+        expect(url.hostname).not.toBe(new URL(baseUrl).hostname);
+        expect(url.href).not.toContain(ids[who]);
+        const shown = await open(url);
+        expect(shown.status, who).toBe(200);
+        expect(await shown.text()).toBe(source);
+        expect(shown.headers.getSetCookie()).toEqual([]);
+        expect(shown.headers.get("cache-control")).toBe("no-store");
+        expect(shown.headers.get("connection-allowlist")).toBe(
+          "();webrtc=block",
+        );
+        const policy = shown.headers.get("content-security-policy");
+        expect(policy).toMatch(/^sandbox allow-scripts; default-src 'none';/);
+        expect(policy).toContain("connect-src 'none'");
+        expect(policy).toContain(`frame-ancestors ${new URL(baseUrl).origin}`);
+      }
+      for (const who of [...strangers, "reader"] as const) {
+        const none = await start(made.id, who);
+        expect(none.status, who).toBe(404);
+        expect(await none.text(), who).not.toContain("http");
+      }
+      expect((await start(made.id, null)).status).toBe(401);
+      const Authorization = `Bearer ${tokens.editor.token}`;
+      expect((await start(made.id, null, { Authorization })).status).toBe(401);
+      for (const site of ["cross-site", "same-site", "none"]) {
+        const headers = { "Sec-Fetch-Site": site };
+        expect((await start(made.id, "editor", headers)).status).toBe(403);
+      }
+      // Neither what is no HTML nor what the scan has not released.
+      const plain = await upload("text.txt", source);
+      const waiting = file(`läuft nicht ${run}.html`, { onlyFor: "editor" });
+      const blocked = file(`gesperrt ${run}.html`, {
+        onlyFor: "editor",
+        state: "blocked",
+      });
+      for (const id of [plain.id, waiting, blocked, randomUUID(), "x"]) {
+        expect((await start(id, "editor")).status, id).toBe(404);
+      }
+    });
+
+    it("delivers nothing for any other address, host or request", async () => {
+      const { sealHtmlRun } = await import("@/lib/files/html-run");
+      const made = await upload("skript.html", source);
+      const url = await addressOf(made.id, "editor");
+      const sealed = (
+        run: Partial<Parameters<typeof sealHtmlRun>[0]> = {},
+        now?: number,
+      ) =>
+        new URL(
+          `/html/${sealHtmlRun({ accountId: ids.editor, fileId: made.id, version: 1, ...run }, now)}`,
+          url,
+        );
+      // What is sealed here is the same as what the app seals.
+      expect((await open(sealed())).status).toBe(200);
+      await nothing(open(sealed({}, Date.now() - 61_000)), "over");
+      for (const who of [...strangers, "reader"] as const) {
+        await nothing(open(sealed({ accountId: ids[who] })), who);
+      }
+      const blocked = file(`gesperrt ${run}.html`, {
+        onlyFor: "editor",
+        state: "blocked",
+      });
+      await nothing(open(sealed({ fileId: blocked })), "blocked");
+      const at = url.href.length - 30;
+      const letter = url.href[at] === "A" ? "B" : "A";
+      await nothing(
+        open(url.href.slice(0, at) + letter + url.href.slice(at + 1)),
+        "changed",
+      );
+      vi.resetModules();
+      vi.stubEnv("BETTER_AUTH_SECRET", "x".repeat(32));
+      const other = await import("@/lib/files/html-run");
+      const foreign = other.sealHtmlRun({
+        accountId: ids.editor,
+        fileId: made.id,
+        version: 1,
+      });
+      await nothing(open(new URL(`/html/${foreign}`, url)), "other instance");
+
+      for (const path of ["/", "/anmelden", "/konto", "/api/v1/me", "/html/"]) {
+        await nothing(
+          open(new URL(path, url), { Cookie: cookies.editor }),
+          path,
+        );
+      }
+      for (const headers of [
+        { "Sec-Fetch-Dest": "document" },
+        { "Sec-Purpose": "prefetch;prerender" },
+      ] as Record<string, string>[]) {
+        await nothing(open(url, headers), JSON.stringify(headers));
+      }
+      await nothing(fetch(url), "no browser");
+      await nothing(fetch(url, { method: "POST" }), "POST");
+      // The same port under the name of the app, and the app under that of the second domain.
+      const wrongHost = new URL(url);
+      wrongHost.hostname = new URL(baseUrl).hostname;
+      await nothing(open(wrongHost), "wrong host");
+      const wrongPort = new URL(baseUrl);
+      wrongPort.hostname = url.hostname;
+      for (const path of ["/", "/anmelden", "/api/health", url.pathname]) {
+        await nothing(open(new URL(path, wrongPort)), path);
+      }
+      await nothing(
+        fetch(new URL(`/api/v1/projects/${project}/files`, wrongPort), {
+          method: "POST",
+          headers: { Authorization: `Bearer ${tokens.editor.token}` },
+        }),
+        "upload",
+      );
+      expect((await open(url)).status).toBe(200);
+    });
+
+    it("ends with the version, the right and the account", async () => {
+      const made = await upload("skript.html", source);
+      const old = await addressOf(made.id, "writer");
+      await send(`files/${made.id}/versions`, Buffer.from(`zweite ${run}`), {
+        "If-Match": "1",
+      });
+      await nothing(open(old), "version");
+      const url = await addressOf(made.id, "writer");
+      expect(await (await open(url)).text()).toBe(`zweite ${run}`);
+
+      const role = sql(
+        `DELETE FROM app.place_member WHERE place_id = '${project}' AND user_id = '${ids.writer}' RETURNING role_id`,
+      );
+      await nothing(open(url), "right");
+      expect((await start(made.id, "writer")).status).toBe(404);
+      sql(
+        `INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id) VALUES ('${project}', '${ws.own}', 'project', '${ids.writer}', '${role}')`,
+      );
+      expect((await open(url)).status).toBe(200);
+      sql(
+        `UPDATE app.auth_user SET locked_at = now() WHERE id = '${ids.writer}'`,
+      );
+      await nothing(open(url), "account");
+    });
   });
 
   it("shows HTML and SVG as their source and never delivers them as such", async () => {

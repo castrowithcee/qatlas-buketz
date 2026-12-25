@@ -1,6 +1,7 @@
 import { readAuthEnv } from "@/lib/auth/config";
 import { errorFields, type LogFields } from "@/lib/log";
 import { withApiPool } from "@/lib/db";
+import { isHtmlPreviewHost } from "@/lib/files/html-preview-url";
 import { countAddress } from "@/lib/rate-limit/clients";
 import { hasBearerCredential } from "@/lib/tokens";
 import { authenticateRequest, type ApiAuth } from "./auth";
@@ -209,6 +210,10 @@ export function apiRoute<Prepared = undefined>(
     request: Request,
     context?: { params: Promise<RawParams> },
   ) => {
+    // As in src/proxy.ts, which uploads go past.
+    if (isHtmlPreviewHost(request.headers)) {
+      return new Response(null, { status: 404, headers: API_BASE_HEADERS });
+    }
     const startedAt = performance.now();
     const run = () => answer(request, context);
     const { response, fault } = await (hasBearerCredential(request.headers)

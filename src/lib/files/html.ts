@@ -30,6 +30,108 @@ export const htmlPageHeaders = (
   "Connection-Allowlist": "()",
 });
 
+/** All a browser knows, also those that a frame of another origin does not get anyway. */
+const NO_FEATURES = [
+  "accelerometer",
+  "ambient-light-sensor",
+  "attribution-reporting",
+  "autoplay",
+  "bluetooth",
+  "browsing-topics",
+  "camera",
+  "captured-surface-control",
+  "clipboard-read",
+  "clipboard-write",
+  "compute-pressure",
+  "cross-origin-isolated",
+  "deferred-fetch",
+  "deferred-fetch-minimal",
+  "display-capture",
+  "encrypted-media",
+  "focus-without-user-activation",
+  "fullscreen",
+  "gamepad",
+  "geolocation",
+  "gyroscope",
+  "hid",
+  "identity-credentials-get",
+  "idle-detection",
+  "join-ad-interest-group",
+  "keyboard-map",
+  "language-detector",
+  "language-model",
+  "local-fonts",
+  "local-network",
+  "local-network-access",
+  "loopback-network",
+  "magnetometer",
+  "microphone",
+  "midi",
+  "on-device-speech-recognition",
+  "otp-credentials",
+  "payment",
+  "picture-in-picture",
+  "private-state-token-issuance",
+  "private-state-token-redemption",
+  "publickey-credentials-create",
+  "publickey-credentials-get",
+  "rewriter",
+  "run-ad-auction",
+  "screen-wake-lock",
+  "serial",
+  "shared-storage",
+  "shared-storage-select-url",
+  "speaker-selection",
+  "storage-access",
+  "summarizer",
+  "sync-xhr",
+  "translator",
+  "unload",
+  "usb",
+  "web-share",
+  "window-management",
+  "writer",
+  "xr-spatial-tracking",
+]
+  .map((feature) => `${feature}=()`)
+  .join(", ");
+
+/**
+ * The headers of an HTML file that runs with its scripts, for the second domain alone: an origin of
+ * its own, nothing but what stands in the file, and no way out. Only a page of `origin` may frame it.
+ */
+export const htmlRunHeaders = (
+  name: string,
+  origin: string,
+): Record<string, string> => ({
+  "Content-Type": "text/html; charset=utf-8",
+  "Content-Disposition": contentDisposition("inline", name),
+  "Content-Security-Policy": [
+    "sandbox allow-scripts",
+    "default-src 'none'",
+    "script-src 'unsafe-inline' data:",
+    "style-src 'unsafe-inline' data:",
+    // A script can make the content of a blob, but nothing of it runs or loads anything as one of these.
+    "img-src data: blob:",
+    "media-src data: blob:",
+    "font-src data:",
+    "connect-src 'none'",
+    "worker-src 'none'",
+    "base-uri 'none'",
+    "form-action 'none'",
+    `frame-ancestors ${origin}`,
+    "webrtc 'block'",
+  ].join("; "),
+  "X-Content-Type-Options": "nosniff",
+  "Referrer-Policy": "no-referrer",
+  "Cache-Control": "no-store",
+  "X-DNS-Prefetch-Control": "off",
+  // Also for what the policy does not cover, such as connections made ahead. Only Chromium knows it.
+  "Connection-Allowlist": "();webrtc=block",
+  "Permissions-Policy": NO_FEATURES,
+  "Cross-Origin-Resource-Policy": "same-origin",
+});
+
 /**
  * Browsers connect, or load a page ahead with its cookies, for <link> and <meta> whatever the policy
  * says, and <iframe srcdoc> can hold both. A tag needs its name in plain letters, so without them

@@ -74,6 +74,19 @@ beforeEach(() => {
 });
 
 describe("apiRoute", () => {
+  it("answers nothing on the second domain, which uploads reach past the proxy", async () => {
+    vi.stubEnv("HTML_PREVIEW_URL", "https://html.example");
+    const handler = vi.fn(ok);
+    const response = await call(apiRoute({ access: "any" }, handler), {
+      headers: { host: "html.example" },
+    });
+    vi.stubEnv("HTML_PREVIEW_URL", "");
+    expect(response.status).toBe(404);
+    expect(await response.text()).toBe("");
+    expect(authenticateRequest).not.toHaveBeenCalled();
+    expect(handler).not.toHaveBeenCalled();
+  });
+
   it("answers 401 in the error format, without redirect, when nobody is authenticated", async () => {
     authenticateRequest.mockResolvedValue(null);
     const handler = vi.fn(ok);

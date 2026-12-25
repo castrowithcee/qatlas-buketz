@@ -14,8 +14,13 @@ vi.mock("@/lib/auth/session-cookie", () => ({ signedSessionHash }));
 const log = vi.fn();
 vi.mock("@/lib/log", () => ({ log, errorFields: () => ({}) }));
 
-const { countAddress, countAppRequest, countPublicRequest, countSessionCheck } =
-  await import("./clients");
+const {
+  countAddress,
+  countAppRequest,
+  countHtmlRun,
+  countPublicRequest,
+  countSessionCheck,
+} = await import("./clients");
 
 const counted = () =>
   consumeLimits.mock.calls.map(([[counter]]) => {
@@ -36,6 +41,7 @@ afterEach(() => void vi.useRealTimers());
 
 it("counts accounts, sessions and addresses apart", async () => {
   await countAppRequest("anna");
+  await countHtmlRun("anna");
   await countAddress(from("203.0.113.1"));
   await countAddress(from("203.0.113.1, 203.0.113.2"));
   await countPublicRequest(from("203.0.113.1"));
@@ -44,6 +50,7 @@ it("counts accounts, sessions and addresses apart", async () => {
   await countSessionCheck(from("203.0.113.1"));
   expect(counted()).toEqual([
     ["app:anna:requests", DEFAULT_LIMIT_VALUES.appRequests],
+    ["html-run:anna:requests", 60],
     ["address:203.0.113.1:requests", 600],
     ["address:no-trusted-ip:requests", 3000],
     ["public:address:203.0.113.1:requests", 600],

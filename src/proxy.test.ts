@@ -1,5 +1,5 @@
 import { unstable_doesMiddlewareMatch as doesProxyMatch } from "next/experimental/testing/server";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { endpoints } from "@/lib/api/endpoints";
 import {
@@ -108,6 +108,53 @@ describe("content security policy of pages", () => {
       true,
     );
     expect(classifyPath(htmlPagePath("f"))).toBe("api");
+  });
+});
+
+describe("with a second domain for HTML files", () => {
+  beforeEach(() => void vi.stubEnv("HTML_PREVIEW_URL", "https://html.example"));
+  afterEach(() => void vi.stubEnv("HTML_PREVIEW_URL", ""));
+  const ask = (path: string, headers: Record<string, string> = {}) =>
+    proxy(new NextRequest(new URL(path, "http://app:3000"), { headers }));
+
+  it("a page may also frame what runs there, and nothing else of it", async () => {
+    const policy = (await ask("/konto")).headers.get(
+      "content-security-policy",
+    )!;
+    expect(policy).toContain(
+      "frame-src https://app.test/api/html-pages/ https://html.example/html/;",
+    );
+    expect(policy.replace(/frame-src [^;]+/, "")).not.toContain("html.example");
+    expect(
+      (await ask("/s/x")).headers.get("content-security-policy"),
+    ).not.toContain("html.example");
+  });
+
+  it("answers nothing on it, whoever asks", async () => {
+    for (const path of [
+      "/",
+      "/anmelden",
+      "/konto",
+      "/api/v1/me",
+      "/api/html-pages/f",
+      "/s/x",
+      "/sw.js",
+      "/none",
+    ]) {
+      for (const headers of [
+        { host: "html.example" },
+        { host: "HTML.example:443", cookie: "buketz.session_token=x" },
+        { host: "app:3000", "x-forwarded-host": "html.example" },
+      ] as Record<string, string>[]) {
+        const response = await ask(path, headers);
+        expect(response.status, path).toBe(404);
+        expect(await response.text()).toBe("");
+        expect(response.headers.getSetCookie()).toEqual([]);
+      }
+    }
+    expect(getSession).not.toHaveBeenCalled();
+    expect(countAddress).not.toHaveBeenCalled();
+    expect((await ask("/konto", { host: "app.test" })).status).toBe(200);
   });
 });
 

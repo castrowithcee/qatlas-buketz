@@ -18,6 +18,7 @@ export * from "./entries";
 export * from "./export";
 export * from "./folders";
 export * from "./html";
+export * from "./html-run";
 export * from "./move";
 export * from "./moved";
 export * from "./preview";

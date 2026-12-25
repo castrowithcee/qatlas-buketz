@@ -1,5 +1,9 @@
 export async function register(): Promise<void> {
-  if (process.env.NEXT_RUNTIME !== "nodejs") return;
-  const { log } = await import("@/lib/log");
-  log("info", "app started", { service: "app" });
+  // In this form the bundler leaves the rest out of what is no Node.js.
+  if (process.env.NEXT_RUNTIME === "nodejs") {
+    const { log } = await import("@/lib/log");
+    const { startPreview } = await import("@/preview");
+    startPreview();
+    log("info", "app started", { service: "app" });
+  }
 }

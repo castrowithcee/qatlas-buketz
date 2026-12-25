@@ -1,6 +1,7 @@
 import type { Actor } from "@/lib/auth/actor";
 import { StorageNotFoundError } from "@/lib/storage";
 import { findMissing, type HtmlMissing } from "./html";
+import { readHtmlPreviewUrl } from "./html-preview-url";
 import { getDownload } from "./index";
 import {
   isHtmlName,
@@ -17,6 +18,8 @@ export type TextPreview = {
   isCut: boolean;
   /** Of an HTML file. */
   missing?: HtmlMissing;
+  /** Whether it can run with its scripts, see html-run.ts. */
+  canRun?: boolean;
 };
 
 /**
@@ -46,7 +49,10 @@ export async function getTextPreview(
     return {
       text,
       isCut,
-      ...(isHtml && { missing: findMissing(bytes.toString("utf8")) }),
+      ...(isHtml && {
+        missing: findMissing(bytes.toString("utf8")),
+        canRun: readHtmlPreviewUrl() !== null,
+      }),
     };
   } catch (error) {
     // The rest of the page still helps when the content is lost.

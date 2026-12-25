@@ -11,6 +11,11 @@ import {
   SIGN_IN_PATH,
 } from "@/lib/auth/routes";
 import { getAuth } from "@/lib/auth/server";
+import {
+  HTML_RUNS_PREFIX,
+  isHtmlPreviewHost,
+  readHtmlPreviewUrl,
+} from "@/lib/files/html-preview-url";
 import { errorFields, log } from "@/lib/log";
 import {
   countAddress,
@@ -22,6 +27,15 @@ import { limitOf } from "@/lib/rate-limit/routes";
 import { isPublicSearchable } from "@/lib/shares/public-access";
 import { isSymbolImagePath } from "@/lib/symbols/rules";
 
+/** What a frame in a page of the app may show: HTML files as pages, and where there is a second domain those with scripts. */
+const frameSources = () => {
+  const previewUrl = readHtmlPreviewUrl();
+  return [
+    `${readAuthEnv().publicUrl.origin}${HTML_PAGES_PREFIX}`,
+    ...(previewUrl ? [`${previewUrl.origin}${HTML_RUNS_PREFIX}`] : []),
+  ].join(" ");
+};
+
 /** What a page of the app may load besides its scripts. */
 const appPolicy = () => [
   // Named, because not every browser lets 'strict-dynamic' start a service worker.
@@ -32,7 +46,7 @@ const appPolicy = () => [
   "font-src 'self' data:",
   `connect-src 'self' data: blob: ${readAuthEnv().publicUrl.origin.replace(/^http/, "ws")}`,
   // A link in an HTML file must not lead its frame to another page, of the app or elsewhere.
-  `frame-src ${readAuthEnv().publicUrl.origin}${HTML_PAGES_PREFIX}`,
+  `frame-src ${frameSources()}`,
   "object-src 'none'",
   "base-uri 'self'",
 ];
@@ -130,6 +144,13 @@ async function mayBeListed(pathname: string): Promise<boolean> {
  * far as src/lib/rate-limit/routes.ts does not leave that to somebody else.
  */
 export async function proxy(request: NextRequest): Promise<Response> {
+  // The second domain shows nothing of the app, also where the reverse proxy leads it here by mistake.
+  if (isHtmlPreviewHost(request.headers)) {
+    return new Response(null, {
+      status: 404,
+      headers: { "Cache-Control": "no-store" },
+    });
+  }
   // Before a session counts. Whoever opens the address then makes the browser ask again.
   if (isBrowserPrefetch(request.headers)) {
     return new Response(null, {

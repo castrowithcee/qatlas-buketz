@@ -138,6 +138,100 @@ describe("the preview of an HTML file", () => {
   });
 });
 
+describe("an HTML file with its scripts", () => {
+  const runs = () => screen.queryAllByTitle("„seite.html“ mit Skripten");
+  const asked = vi.fn();
+  const scripted = (more: Partial<TextPreview> = {}) =>
+    source({
+      missing: { scripts: true, loaded: false },
+      canRun: true,
+      ...more,
+    });
+  const show = (given = scripted()) =>
+    render(<HtmlPreview id="f" name="seite.html" source={given} />);
+  beforeEach(() => {
+    let started = 0;
+    asked
+      .mockReset()
+      .mockImplementation(async () =>
+        Response.json({ url: `https://html.example/html/${++started}` }),
+      );
+    vi.stubGlobal("fetch", asked);
+  });
+
+  it("is only offered where there is a second domain and a frame is known there", () => {
+    show(scripted({ canRun: false }));
+    expect(screen.queryByRole("button", { name: "Ausführen" })).toBeNull();
+    cleanup();
+    Object.assign(window, { isSecureContext: false });
+    show();
+    expect(screen.queryByRole("button", { name: "Ausführen" })).toBeNull();
+    expect(asked).not.toHaveBeenCalled();
+  });
+
+  it("runs after a click, shut off, until it is ended", async () => {
+    show();
+    expect(runs()).toEqual([]);
+    expect(asked).not.toHaveBeenCalled();
+    expect(screen.getByRole("note").textContent).toContain("„Ausführen“");
+    click("Ausführen");
+    await act(async () => {});
+    expect(asked.mock.calls).toEqual([
+      ["/api/html-runs/f", expect.objectContaining({ method: "POST" })],
+    ]);
+    const [running] = runs();
+    expect(running!.getAttribute("src")).toBe("https://html.example/html/1");
+    expect(running!.getAttribute("sandbox")).toBe("allow-scripts");
+    expect(running!.getAttribute("referrerpolicy")).toBe("no-referrer");
+    expect(running!.hasAttribute("allow")).toBe(false);
+    expect(frame()).toBeNull();
+    expect(screen.getByRole("note").textContent).toContain("nicht in Buketz");
+
+    click("Beenden");
+    expect(runs()).toEqual([]);
+    expect(frame()!.getAttribute("sandbox")).toBe("");
+    // The first address may be over by now.
+    click("Ausführen");
+    await act(async () => {});
+    expect(runs()[0]!.getAttribute("src")).toBe("https://html.example/html/2");
+  });
+
+  it("runs only once at a time, also where it fills the window", async () => {
+    show();
+    click("Vollbild");
+    const full = screen.getByRole("dialog");
+    fireEvent.click(
+      [...full.querySelectorAll("button")].find(
+        ({ textContent }) => textContent === "Ausführen",
+      )!,
+    );
+    await act(async () => {});
+    expect(runs()).toHaveLength(1);
+    expect(full.contains(runs()[0]!)).toBe(true);
+    click("Vollbild beenden");
+    await act(async () => {});
+    expect(runs()).toHaveLength(1);
+    // Whoever turns to the source has it ended.
+    click("Quelltext", "tab");
+    click("Vorschau", "tab");
+    expect(runs()).toEqual([]);
+    expect(frame()).toBeTruthy();
+  });
+
+  it("says so when it cannot run, and can be tried again", async () => {
+    asked.mockResolvedValueOnce(Response.json({}, { status: 404 }));
+    show();
+    click("Ausführen");
+    await act(async () => {});
+    expect(screen.getByRole("alert").textContent).toContain("nicht ausführen");
+    expect(runs()).toEqual([]);
+    click("Beenden");
+    click("Ausführen");
+    await act(async () => {});
+    expect(runs()).toHaveLength(1);
+  });
+});
+
 describe("the page of a file", () => {
   const show = (more: Partial<FileEntry> = {}, contentPath?: string) =>
     render(

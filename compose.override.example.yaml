@@ -62,6 +62,15 @@ services:
   #     - traefik.http.routers.buketz-dev.rule=Host(`buketz-dev.localhost`)
   #     - traefik.http.services.buketz-dev.loadbalancer.server.port=3000
 
+  # Optional: HTML files that run with their scripts, on a second domain that has nothing in common with
+  # the first one. HTML_PREVIEW_URL in .env is its address then. app, in addition to the above, where the
+  # line with ".service=" is needed as soon as a container has two services:
+  #   labels:
+  #     - traefik.http.routers.buketz-dev.service=buketz-dev
+  #     - traefik.http.routers.buketz-dev-html.rule=Host(`buketz-html.localhost`)
+  #     - traefik.http.routers.buketz-dev-html.service=buketz-dev-html
+  #     - traefik.http.services.buketz-dev-html.loadbalancer.server.port=3002
+
 networks:
   mail:
     external: true

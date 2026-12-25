@@ -143,6 +143,9 @@ services:
       DB_USER: buketz_app
       DB_PASSWORD: ${APP_PASSWORD:?APP_PASSWORD missing in secrets.env}
       PUBLIC_URL: ${PUBLIC_URL:?PUBLIC_URL missing in .env}
+      # A second domain, on which HTML files run with their scripts. The reverse proxy passes all of it on
+      # to port 3002 of this service.
+      HTML_PREVIEW_URL: ${HTML_PREVIEW_URL:-}
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?BETTER_AUTH_SECRET missing in secrets.env}
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-}

@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { findMissing, htmlPageHeaders, withoutConnections } from "./html";
+import {
+  findMissing,
+  htmlPageHeaders,
+  htmlRunHeaders,
+  withoutConnections,
+} from "./html";
 
 async function delivered(html: string | Uint8Array, size = Infinity) {
   const bytes = Buffer.from(html);
@@ -67,6 +72,47 @@ rel=preconnect href=//b.test><link/rel=dns-prefetch href=//c.test><meta http-equ
     const page = Buffer.from(await delivered(utf16));
     expect([...page.subarray(0, 3)]).toEqual([0xef, 0xbf, 0xbd]);
     expect(await delivered("+ADw-link+AD4-")).toBe("+ADw-link+AD4-");
+  });
+});
+
+describe("an HTML file that runs", () => {
+  const headers = htmlRunHeaders("a.html", "https://app.test");
+
+  it("gets its own scripts, but neither a way out nor a right beyond that", () => {
+    const policy = headers["Content-Security-Policy"]!;
+    expect(policy.split("; ").sort()).toEqual([
+      "base-uri 'none'",
+      "connect-src 'none'",
+      "default-src 'none'",
+      "font-src data:",
+      "form-action 'none'",
+      "frame-ancestors https://app.test",
+      "img-src data: blob:",
+      "media-src data: blob:",
+      "sandbox allow-scripts",
+      "script-src 'unsafe-inline' data:",
+      "style-src 'unsafe-inline' data:",
+      "webrtc 'block'",
+      "worker-src 'none'",
+    ]);
+    expect(headers).toMatchObject({
+      "Content-Type": "text/html; charset=utf-8",
+      "X-Content-Type-Options": "nosniff",
+      "Referrer-Policy": "no-referrer",
+      "Cache-Control": "no-store",
+      "X-DNS-Prefetch-Control": "off",
+      "Connection-Allowlist": "();webrtc=block",
+      "Cross-Origin-Resource-Policy": "same-origin",
+    });
+  });
+
+  it("gets no feature of the browser", () => {
+    const features = headers["Permissions-Policy"]!.split(", ");
+    expect(features).toEqual(
+      expect.arrayContaining(["camera=()", "fullscreen=()", "autoplay=()"]),
+    );
+    expect(new Set(features).size).toBe(features.length);
+    for (const feature of features) expect(feature).toMatch(/^[a-z-]+=\(\)$/);
   });
 });
 

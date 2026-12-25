@@ -10,6 +10,7 @@ services:
     init: true
     ports:
       - "127.0.0.1:${CI_APP_PORT:-3000}:3000"
+      - "127.0.0.1:${CI_HTML_PREVIEW_PORT:-3002}:3002"
     volumes:
       - ./tests/integration/proxy.mjs:/proxy.mjs:ro
     healthcheck:
