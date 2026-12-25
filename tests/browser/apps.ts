@@ -1,7 +1,7 @@
-import { randomUUID } from "node:crypto";
-import type { Locator, Page } from "@playwright/test";
+import { randomInt, randomUUID } from "node:crypto";
+import type { Browser, Locator, Page } from "@playwright/test";
 import { baseUrl } from "../integration/stack";
-import { expect, type Member, sql } from "./fixtures";
+import { expect, goTo, hydrated, type Member, sql } from "./fixtures";
 
 /** What the tests of apps have in common: the store of the design with its app. */
 
@@ -280,3 +280,42 @@ export const heading = (page: Page, name: string) =>
   page.getByRole("heading", { level: 1, name, exact: true });
 export const card = (page: Page, name: string) =>
   page.locator("[data-card]").filter({ hasText: name });
+
+export const overflow = (page: Page) =>
+  page.evaluate(
+    () =>
+      document.documentElement.scrollWidth -
+      document.documentElement.clientWidth,
+  );
+/** Somebody without an account, with an own budget for the limits per address. */
+export const stranger = (browser: Browser, width: number) =>
+  browser.newContext({
+    baseURL: baseUrl,
+    viewport: { width, height: 760 },
+    extraHTTPHeaders: {
+      "x-forwarded-for": `10.${randomInt(256)}.${randomInt(256)}.${randomInt(1, 255)}`,
+    },
+  });
+/** Whoever manages the base opens the sheet with the access to an app, with the keys. */
+export async function openAccess(
+  page: Page,
+  { workspace }: Member,
+  base: string,
+  app = "Lager",
+) {
+  await goTo(page, `/workspaces/${workspace.id}/bases/${base}/apps`);
+  const button = page.getByRole("button", {
+    name: `Zugang zu ${app}`,
+    exact: true,
+  });
+  await hydrated(button);
+  await button.focus();
+  await page.keyboard.press("Enter");
+  const sheet = page.getByRole("dialog", {
+    name: `Zugang zu „${app}“`,
+    exact: true,
+  });
+  const radio = (name: RegExp) => sheet.getByRole("radio", { name });
+  await expect(radio(/^Nur Eingeladene/)).toBeVisible();
+  return { sheet, radio };
+}

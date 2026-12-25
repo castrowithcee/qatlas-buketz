@@ -894,6 +894,8 @@ describe("a public app", () => {
     const policy = headers.get("content-security-policy")!;
     expect(policy).toContain("default-src 'none'");
     expect(policy).toContain("frame-ancestors 'none'");
+    // For the forms, and not from a blob.
+    expect(policy.split("; ")).toContain("worker-src 'self'");
     expect(findApp).not.toHaveBeenCalled();
   });
 

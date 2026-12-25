@@ -20,17 +20,21 @@ const router = vi.hoisted(() => ({
   replace: vi.fn(),
   push: vi.fn(),
   refresh: vi.fn(),
+  search: "",
 }));
 vi.mock("next/navigation", () => ({
   useRouter: () => router,
-  useSearchParams: () => new URLSearchParams(),
+  useSearchParams: () => new URLSearchParams(router.search),
 }));
 beforeAll(() => {
   HTMLElement.prototype.showPopover = () => {};
   HTMLElement.prototype.hidePopover = () => {};
 });
 beforeEach(() => vi.clearAllMocks());
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  router.search = "";
+});
 
 const name = fieldOf("text", { id: "name", name: "Name" });
 const kind = fieldOf("single_select", { id: "kind", name: "Art" });
@@ -68,6 +72,22 @@ const item = (label: string) =>
   )!;
 const heading = (label: string) =>
   screen.queryByRole("group", { name: label, hidden: true });
+
+it("keeps the choice of entries without an account, and saves it in no view", () => {
+  router.search = "ohne-konto=1&eintrag=e";
+  show([name, kind], "table");
+  const all = screen.getByRole("link", { name: /^Alle Einträge/ });
+  expect(all.getAttribute("href")).toBe("/t?ohne-konto=1");
+  expect(screen.queryByRole("link", { name: "Verwerfen" })).toBeNull();
+  fireEvent.click(heading("Sortieren nach")!.querySelectorAll("button")[1]!);
+  expect(router.replace.mock.lastCall![0]).toMatch(
+    /\?sortierung=.*&ohne-konto=1&eintrag=e$/,
+  );
+  fireEvent.click(item("Liste"));
+  expect(act.mock.lastCall).toMatchObject([
+    { intent: "create", query: expect.not.stringContaining("ohne-konto") },
+  ]);
+});
 
 describe("the display of a board", () => {
   it("offers the fields for its columns, and an image or none", () => {

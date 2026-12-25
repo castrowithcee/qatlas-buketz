@@ -22,12 +22,14 @@ import {
 import {
   changeAppAccessAction,
   changeAppAddressAction,
+  changePublicLimitsAction,
   endAppAccessAction,
   giveAppAccessAction,
   loadAppAccessAction,
   type AppAccessList,
 } from "./access-actions";
 import { PublicAccess } from "./public-access";
+import { PublicLimits } from "./public-limits";
 
 const LEVEL_NAMES: Record<AppLevel, string> = {
   view: "Ansehen",
@@ -147,6 +149,17 @@ export function AppAccessSheet({
         <>
           <SharingNotice sharing={sharing} />
           <PublicAccess {...{ target, list, sharing }} />
+          {list.opening.limits && !list.isArchived && (
+            <PublicLimits
+              limits={list.opening.limits}
+              busy={sharing.busy}
+              onChange={(limits) =>
+                void run(() =>
+                  changePublicLimitsAction({ ...target, ...limits }),
+                )
+              }
+            />
+          )}
           {!list.isPublished && (
             <Notice>
               Diese App ist noch nicht veröffentlicht. Der Zugang wirkt erst

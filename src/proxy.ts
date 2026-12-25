@@ -282,8 +282,10 @@ async function passPublicApp(
   }
   const target = new URL(route, request.url);
   target.search = request.nextUrl.search;
+  // Its forms solve the challenge against bots in a worker, which is a file of the build.
+  const policy = [...PUBLIC_POLICY, "worker-src 'self'"];
   return withPublicAppHeaders(
-    renderPage(request, PUBLIC_POLICY, namelessHeaders(request), target),
+    renderPage(request, policy, namelessHeaders(request), target),
   );
 }
 

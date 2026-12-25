@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { toSearchParams } from "@/app/_ui/display-options";
 import { EmptyState } from "@/app/_ui/empty-state";
 import { baseTablePath, ENTRY_PARAM } from "@/lib/auth/routes";
-import { resolveBaseOptions } from "@/lib/bases";
+import { countEntriesWithoutAccount, resolveBaseOptions } from "@/lib/bases";
 import { maxFileBytes } from "@/lib/files";
 import { hasPlacePermission } from "@/lib/permissions";
 import { requireBaseTables } from "../../base";
@@ -69,12 +69,14 @@ export default async function BaseTablePage({
     fields,
     query.get(ENTRY_PARAM),
   ] as const;
-  const [items, first, managed] = await Promise.all([
+  const isOnly = asked.withoutAccount === true;
+  const [items, first, managed, withoutAccount] = await Promise.all([
     views,
     presentation === "chart"
-      ? loadFirstChart(...firstOf)
-      : loadFirst(...firstOf, presentation === "board"),
+      ? loadFirstChart(...firstOf, isOnly)
+      : loadFirst(...firstOf, presentation === "board", isOnly),
     manages ? loadShownFields(actor, baseId, tableId, true) : null,
+    countEntriesWithoutAccount(actor, baseId, tableId),
   ]);
   if (!items || !first) notFound();
 
@@ -153,6 +155,11 @@ export default async function BaseTablePage({
               options={options}
               maxBytes={maxFileBytes()}
               tableName={table.name}
+              withoutAccount={{
+                isOnly,
+                hasSome:
+                  withoutAccount.status === "ok" && withoutAccount.count > 0,
+              }}
               read={
                 first.entry
                   ? {

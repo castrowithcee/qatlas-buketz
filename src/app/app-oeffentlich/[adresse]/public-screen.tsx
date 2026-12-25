@@ -29,7 +29,8 @@ export async function PublicAppScreen(at: Address) {
           <noscript>
             <p className="bg-notice-soft rounded-box p-3 text-sm">
               Diese App braucht JavaScript. Schalte es im Browser ein und lade
-              die Seite neu, dann erscheinen die Einträge.
+              die Seite neu, dann erscheinen die Einträge und du kannst
+              Formulare absenden.
             </p>
           </noscript>
           <PublicPage

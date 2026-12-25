@@ -200,6 +200,8 @@ type Place = {
   reading: FormulaReading;
   /** The entries behind a part of a chart, in place of a group of the view. */
   within?: BaseGroupValue[];
+  /** See AskedView. */
+  withoutAccount?: boolean;
 };
 /** The formulas that the answer needs for all entries take too long. */
 type TooSlow = "too_slow";
@@ -222,7 +224,7 @@ const readingFor = (
 type Fields = ReturnType<typeof entryField>[];
 
 async function loadWindows(
-  { actor, baseId, tableId, reading, within }: Place,
+  { actor, baseId, tableId, reading, within, withoutAccount }: Place,
   { filter, sort, group }: BaseViewOptions,
   fields: Fields,
   windows: EntryWindow[],
@@ -237,6 +239,7 @@ async function loadWindows(
           offset,
           limit,
           reading,
+          withoutAccount,
           ...(group && value !== undefined && { group: { ...group, value } }),
           ...(within && { group: within }),
         }),
@@ -253,7 +256,7 @@ async function loadWindows(
 }
 
 const summarize = (
-  { actor, baseId, tableId, reading }: Place,
+  { actor, baseId, tableId, reading, withoutAccount }: Place,
   { filter, group }: BaseViewOptions,
   fields: Fields,
   fieldIds: string[] = [],
@@ -263,6 +266,7 @@ const summarize = (
     ...(group && { groupBy: group }),
     fieldIds,
     reading,
+    withoutAccount,
   });
 
 async function loadStand(
@@ -302,7 +306,7 @@ async function loadSummaries(
 }
 
 async function loadChart(
-  { actor, baseId, tableId, reading }: Place,
+  { actor, baseId, tableId, reading, withoutAccount }: Place,
   options: BaseViewOptions,
   fields: Fields,
 ): Promise<{ chart: BaseChart; stand: Stand } | null | TooSlow> {
@@ -310,6 +314,7 @@ async function loadChart(
     ...chartQuery(options),
     filter: filterFor(actor.accountId, options.filter, fields),
     reading,
+    withoutAccount,
   });
   if (found.status === "too_slow") return found.status;
   if (found.status !== "ok") return null;
@@ -385,7 +390,7 @@ function groupsOf(
 }
 
 async function loadOffset(
-  { actor, baseId, tableId, reading, within }: Place,
+  { actor, baseId, tableId, reading, within, withoutAccount }: Place,
   { filter, sort, group }: BaseViewOptions,
   fields: Fields,
   entryId: string,
@@ -406,6 +411,7 @@ async function loadOffset(
       filter: filterFor(actor.accountId, filter, fields),
       sort,
       reading,
+      withoutAccount,
       ...(group && value !== undefined && { group: { ...group, value } }),
       ...(within && { group: within }),
     });
@@ -481,7 +487,8 @@ export async function answerRequest(
     request.summary ? options.summaries : {},
     isChart ? drawn.chart : undefined,
   );
-  const place: Place = { actor, baseId, tableId, reading };
+  const { withoutAccount } = asked;
+  const place: Place = { actor, baseId, tableId, reading, withoutAccount };
   const { entryId } = request;
   const part = (isChart && request.part) || {};
   const needsChart =
@@ -581,8 +588,10 @@ export async function loadFirst(
   shown: EntryField[],
   entryId: string | null = null,
   byLane = false,
+  withoutAccount = false,
 ): Promise<FirstEntries | null | TooSlow> {
-  const place = { actor, baseId, tableId, reading: readingFor(options) };
+  const reading = readingFor(options);
+  const place = { actor, baseId, tableId, reading, withoutAccount };
   const [stand, entry] = await Promise.all([
     loadStand(place, options, shown),
     entryId === null
@@ -612,10 +621,12 @@ export async function loadFirstChart(
   options: BaseViewOptions,
   shown: EntryField[],
   entryId: string | null = null,
+  withoutAccount = false,
 ): Promise<FirstEntries | null | TooSlow> {
   const reading = readingFor(options, {}, options.chart);
+  const place = { actor, baseId, tableId, reading, withoutAccount };
   const [charted, entry] = await Promise.all([
-    loadChart({ actor, baseId, tableId, reading }, options, shown),
+    loadChart(place, options, shown),
     entryId === null
       ? undefined
       : getBaseEntry(actor, baseId, tableId, entryId),

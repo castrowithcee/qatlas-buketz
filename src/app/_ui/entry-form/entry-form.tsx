@@ -1,14 +1,23 @@
 "use client";
 
-import { useId, useRef, useState, type FormEvent } from "react";
+import { useId, useRef, useState, type FormEvent, type Ref } from "react";
+import { flushSync } from "react-dom";
 import type { AppPerson, FormField } from "@/lib/apps";
+import { TRAP_FIELD } from "@/lib/bot-protection/challenge";
+import { waitText } from "@/lib/rate-limit/wait";
 import { Button } from "../button";
 import { FieldInput } from "../field-input";
 import { readFieldValue } from "../field-value";
 import { Notice } from "../form";
 import { unsentBelow, useSave } from "../use-save";
 import { valueReason } from "../value-reason";
-import type { Choices, SendAnswer } from "./answers";
+import type {
+  Choices,
+  FormGuard,
+  FormProof,
+  SendAnswer,
+  SendRefused,
+} from "./answers";
 import { LinkField } from "./link-field";
 
 /**
@@ -17,8 +26,13 @@ import { LinkField } from "./link-field";
  */
 
 type Texts = Record<string, string[]>;
+type Request = {
+  key: string;
+  values: Record<string, unknown>;
+  proof?: FormProof;
+};
 /** A request whose outcome is not known. */
-type Attempt = { key: string; values: Record<string, unknown> } | null;
+type Attempt = Request | null;
 type Message = { tone: "info" | "error"; text: string };
 
 const NO_TEXTS: Texts = {};
@@ -26,16 +40,48 @@ const NO_NAMES: Record<string, string> = {};
 const never = () => Promise.reject(new Error("Sent by the form itself"));
 
 const CLOSED = "Dieses Formular lässt sich gerade nicht absenden.";
+const FULL = "Heute nimmt dieses Formular nichts mehr an.";
 const KEPT = "Deine Eingaben stehen noch hier.";
 const REFUSAL = {
   closed: `${CLOSED} ${KEPT}`,
   refused: `Du darfst dieses Formular nicht absenden. ${KEPT} Kopiere sie, wenn du sie noch brauchst.`,
   gone: `Dieses Formular gibt es hier nicht mehr. ${KEPT} Kopiere sie, wenn du sie noch brauchst.`,
   later: `Gerade wurde nichts angenommen. ${KEPT} Prüfe deine Anmeldung und sende sie später erneut.`,
+  full: `${FULL} ${KEPT} Versuche es morgen noch einmal.`,
+  too_large: `Deine Eingaben sind zusammen zu lang. ${KEPT} Kürze sie und sende sie noch einmal.`,
+  expired: `Das hat gerade nicht geklappt. ${KEPT} Sende sie noch einmal.`,
 };
+const tooMany = (seconds: number) =>
+  `Von deinem Internetanschluss kam gerade sehr viel. ${KEPT} Warte ${waitText(seconds)} und sende sie dann noch einmal.`;
+const OFFLINE = `Es gibt gerade keine Verbindung. ${KEPT} Sende sie noch einmal, sobald du wieder online bist.`;
 const BROKEN = `Die Verbindung ist abgebrochen. ${KEPT} „Erneut senden“ legt nichts doppelt an.`;
+const FIELDS = ":is(input, select, textarea, button)";
+/** Before a wait is told. Those who see the button learn it there. */
+const WAIT_MS = 1_000;
 const EARLIER =
   "Angekommen und gespeichert ist deine erste Eingabe. Was du danach geändert hast, ist nicht gesendet.";
+
+/** Unlike crypto.randomUUID it is there without HTTPS as well. */
+const newKey = () =>
+  Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
+    byte.toString(16).padStart(2, "0"),
+  ).join("");
+
+/** An input that programs fill in and that nobody sees, reaches with the keys or is read. */
+const Trap = ({ ref }: { ref: Ref<HTMLInputElement> }) => (
+  <div aria-hidden="true" className="sr-only">
+    <label>
+      Weitere Angaben
+      <input
+        ref={ref}
+        type="text"
+        name={TRAP_FIELD}
+        tabIndex={-1}
+        autoComplete="off"
+      />
+    </label>
+  </div>
+);
 
 export function EntryForm({
   title,
@@ -44,6 +90,7 @@ export function EntryForm({
   account,
   draftKey,
   send,
+  guard,
   choices,
   closed = false,
   lockedNote,
@@ -56,7 +103,13 @@ export function EntryForm({
   /** Below it what is not sent yet is kept, also across a reload. It begins with the account. */
   draftKey: string;
   /** Without it the form is only shown. The same key with the same values adds at most one entry. */
-  send?: (values: Record<string, unknown>, key: string) => Promise<SendAnswer>;
+  send?: (
+    values: Record<string, unknown>,
+    key: string,
+    proof?: FormProof,
+  ) => Promise<SendAnswer>;
+  /** For whoever has no account. Each request then needs its proof. */
+  guard?: FormGuard;
   choices?: (fieldId: string, q: string) => Promise<Choices | null>;
   /** Nobody can send it right now. */
   closed?: boolean;
@@ -82,9 +135,12 @@ export function EntryForm({
     value: NO_NAMES,
   });
   const box = useRef<HTMLFormElement>(null);
+  const trap = useRef<HTMLInputElement>(null);
+  const hasBegun = useRef(false);
   /** State alone would be too late for the second click of a double one. */
   const running = useRef(false);
   const [isBusy, setBusy] = useState(false);
+  const [isWaiting, setWaiting] = useState(false);
   const [isDone, setDone] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [message, setMessage] = useState<Message | null>(null);
@@ -126,7 +182,7 @@ export function EntryForm({
     if (!first) return;
     box.current
       ?.querySelector<HTMLElement>(
-        `[data-form-field="${first.fieldId}"] :is(input, select, textarea, button)`,
+        `[data-form-field="${first.fieldId}"] ${FIELDS}`,
       )
       ?.focus();
   }
@@ -148,16 +204,55 @@ export function EntryForm({
   }
 
   /** The answer, null without any. */
-  async function answerOf(values: Record<string, unknown>, key: string) {
+  async function answerOf({ values, key, proof }: Request) {
     try {
-      return await send!(values, key);
+      return await send!(values, key, proof);
     } catch {
       return null;
     }
   }
 
+  /** So that nobody waits at the end, or fills in what is not taken today. */
+  function prepare() {
+    if (!guard || hasBegun.current) return;
+    hasBegun.current = true;
+    guard.get().then(
+      ({ status }) => {
+        if (status === "closed" || status === "full") {
+          setMessage({
+            tone: "error",
+            text: status === "full" ? FULL : CLOSED,
+          });
+        }
+      },
+      () => {},
+    );
+  }
+
+  /** Null when there is no answer to what it needs. */
+  async function requestWith(
+    values: Record<string, unknown>,
+  ): Promise<Request | SendRefused | null> {
+    const key = newKey();
+    if (!guard) return { key, values };
+    const timer = setTimeout(() => setWaiting(true), WAIT_MS);
+    try {
+      const found = await guard.get();
+      if (found.status !== "ready") return found;
+      const { proof } = found;
+      return { key, values, proof: { proof, trap: trap.current?.value ?? "" } };
+    } catch {
+      return null;
+    } finally {
+      clearTimeout(timer);
+      setWaiting(false);
+    }
+  }
+
   function succeed(sentTexts: string) {
     attempt.discard();
+    guard?.drop();
+    hasBegun.current = false;
     // Something may have been entered since, while the form was shown again.
     const kept = unsentBelow(`${draftKey}field.all`)[0]?.value ?? NO_TEXTS;
     if (JSON.stringify(kept) === sentTexts) {
@@ -170,9 +265,13 @@ export function EntryForm({
     onSent?.();
   }
 
-  function refuse(answer: Exclude<SendAnswer, { status: "sent" }>) {
+  function refuse(answer: SendRefused) {
     if (answer.status !== "invalid") {
-      setMessage({ tone: "error", text: REFUSAL[answer.status] });
+      const text =
+        answer.status === "later" && answer.seconds
+          ? tooMany(answer.seconds)
+          : REFUSAL[answer.status];
+      setMessage({ tone: "error", text });
       return;
     }
     const field = fields.find(({ fieldId }) => fieldId === answer.fieldId);
@@ -203,40 +302,43 @@ export function EntryForm({
         pending &&
         JSON.stringify(pending.values) !== JSON.stringify(values)
       ) {
-        const earlier = await answerOf(pending.values, pending.key);
-        if (!earlier || earlier.status === "later") {
-          setMessage({
-            tone: "error",
-            text: earlier ? REFUSAL.later : BROKEN,
-          });
-          return;
-        }
+        const earlier = await answerOf(pending);
+        if (!earlier) return setMessage({ tone: "error", text: BROKEN });
+        if (earlier.status === "later") return refuse(earlier);
         attempt.discard();
         pending = null;
         if (earlier.status === "sent") {
+          guard?.drop();
           setMessage({ tone: "info", text: EARLIER });
           onSent?.();
           return;
         }
         // A refusal is stored under its key: that request added nothing and never will.
       }
-      const key = pending?.key ?? crypto.randomUUID();
-      attempt.edit({ key, values });
-      const answer = await answerOf(values, key);
-      if (!answer) {
-        setMessage({ tone: "error", text: BROKEN });
-        return;
+      for (let isFirst = true; ; isFirst = false) {
+        const request: Awaited<ReturnType<typeof requestWith>> =
+          pending ?? (await requestWith(values));
+        if (!request) return setMessage({ tone: "error", text: OFFLINE });
+        if ("status" in request) return refuse(request);
+        attempt.edit(request);
+        const answer = await answerOf(request);
+        if (!answer) return setMessage({ tone: "error", text: BROKEN });
+        if (answer.status === "sent") return succeed(sentTexts);
+        // For now nothing was done, which says nothing about an earlier try with the same key.
+        if (answer.status !== "later" || !pending) attempt.discard();
+        if (answer.status !== "expired") return refuse(answer);
+        guard?.drop();
+        if (!isFirst) return refuse(answer);
+        pending = null;
       }
-      if (answer.status === "sent") return succeed(sentTexts);
-      // For now nothing was done, which says nothing about an earlier try with the same key.
-      if (answer.status !== "later" || !pending) attempt.discard();
-      refuse(answer);
     } finally {
       running.current = false;
       setBusy(false);
     }
   }
 
+  const done =
+    thanks || (guard ? "Danke, wir haben deine Angaben." : "Gesendet.");
   const note = closed ? CLOSED : !send ? lockedNote : undefined;
   const isUnanswered = attempt.value !== null && !isBusy;
   return (
@@ -253,24 +355,44 @@ export function EntryForm({
         </h2>
       )}
       <p role="status" className="sr-only">
-        {isDone ? thanks || "Gesendet." : ""}
+        {isDone
+          ? done
+          : isWaiting
+            ? "Einen Moment bitte, gleich wird gesendet."
+            : ""}
       </p>
       {isDone ? (
         <div className="flex flex-col items-start gap-3">
-          <p className="text-sm wrap-anywhere whitespace-pre-line">
-            {thanks || "Gesendet."}
-          </p>
-          <Button autoFocus onClick={() => setDone(false)}>
-            Weiteren Eintrag erfassen
-          </Button>
+          <p className="text-sm wrap-anywhere whitespace-pre-line">{done}</p>
+          {guard ? (
+            <Button
+              autoFocus
+              onClick={() => {
+                flushSync(() => setDone(false));
+                box
+                  .current!.querySelector<HTMLElement>(
+                    `[data-form-field] ${FIELDS}`,
+                  )
+                  ?.focus();
+              }}
+            >
+              Noch etwas eintragen
+            </Button>
+          ) : (
+            <Button autoFocus onClick={() => setDone(false)}>
+              Weiteren Eintrag erfassen
+            </Button>
+          )}
         </div>
       ) : (
         <form
           ref={box}
           noValidate
           onSubmit={submit}
-          className="flex min-w-0 flex-col gap-3"
+          onFocus={isLocked ? undefined : prepare}
+          className="relative flex min-w-0 flex-col gap-3"
         >
+          {guard && <Trap ref={trap} />}
           <fieldset disabled={isLocked} className="flex min-w-0 flex-col gap-3">
             {fields.map((field) => {
               const { fieldId, type, name, required } = field;
@@ -353,7 +475,9 @@ export function EntryForm({
             )
           )}
           {!isLocked && (
-            <div className="flex flex-wrap gap-2">
+            <div
+              className={`flex flex-wrap gap-2 ${guard ? "noscript:hidden" : ""}`}
+            >
               <Button
                 type="submit"
                 look="primary"
