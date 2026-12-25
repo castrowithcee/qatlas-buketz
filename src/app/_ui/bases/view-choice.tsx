@@ -14,6 +14,26 @@ import { PRESENTATION } from "../presentations";
 
 const NO_ANSWER = "Keine Antwort. Prüfe die Verbindung und versuche es erneut.";
 
+/** What a view of its own for the place begins with. */
+const OWN = {
+  base: {
+    query: "",
+    name: "Eigene Ansicht nur für diese Stelle",
+    note: "Filter, Sortierung und Darstellung gelten nur hier.",
+  },
+  chart: {
+    query: "?darstellung=diagramm",
+    name: "Neues Diagramm nur für diese Stelle",
+    note: "Art, Wert und Gruppe wählst du danach am Diagramm.",
+  },
+  figure: {
+    query: "?darstellung=diagramm&diagramm=kennzahl",
+    name: "Neue Kennzahl nur für diese Stelle",
+    note: "Zeigt zuerst die Anzahl der Einträge. Den Wert wählst du danach.",
+  },
+};
+export type ShownAs = keyof typeof OWN;
+
 /**
  * What of a base stands in a block: a view of its own for this place, or one that is shared in the base. A
  * personal one, which others would not see, is copied into a view for this place.
@@ -21,10 +41,13 @@ const NO_ANSWER = "Keine Antwort. Prüfe die Verbindung und versuche es erneut."
 export function ViewChoice({
   pageId,
   baseId,
+  as = "base",
   onChoose,
 }: {
   pageId: string;
   baseId: string;
+  /** Anything but "base" offers only charts. */
+  as?: ShownAs;
   /** Without a view for a base that has no table yet. */
   onChoose: (viewId?: string) => void;
 }) {
@@ -91,7 +114,10 @@ export function ViewChoice({
       </Button>
     </li>
   );
-  const views = choices?.views ?? [];
+  const own = OWN[as];
+  const views = (choices?.views ?? []).filter(
+    ({ presentation }) => as === "base" || presentation === "chart",
+  );
   return (
     <div ref={list} className="flex flex-col gap-3" aria-busy={isLoading}>
       {!isLoaded && (
@@ -130,9 +156,9 @@ export function ViewChoice({
             : choice(
                 "own",
                 "plus",
-                "Eigene Ansicht nur für diese Stelle",
-                "Filter, Sortierung und Darstellung gelten nur hier.",
-                () => void make(""),
+                own.name,
+                own.note,
+                () => void make(own.query),
               )}
           {views
             .filter(({ shared }) => shared)

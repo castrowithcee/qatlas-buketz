@@ -76,6 +76,8 @@ describe("the slash menu", () => {
   it.each([
     ["board", ["board"]],
     ["base", ["base", "newBase"]],
+    ["diagramm", ["chart", "board"]],
+    ["kennzahl", ["figure"]],
   ])("offers no %s where none can be embedded", (name, blocks) => {
     const offered = (canEmbed: boolean) => {
       const editor = openEditor([p()], undefined, undefined, FILES, undefined, {
