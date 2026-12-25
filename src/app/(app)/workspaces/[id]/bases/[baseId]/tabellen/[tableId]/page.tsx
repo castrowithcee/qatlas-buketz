@@ -10,6 +10,7 @@ import { requireBaseTables } from "../../base";
 import { TableBar, TableLink } from "../../table-bar";
 import { ChartControls } from "./chart-controls";
 import { loadFields, loadFirst, loadFirstChart, loadViews } from "./data";
+import { EntryHistoryRight } from "./entry-history-link";
 import { EntryMarkdown } from "./entry-markdown";
 import { EntryTable } from "./entry-table";
 import { EntryViews } from "./entry-views";
@@ -43,12 +44,14 @@ export default async function BaseTablePage({
   const path = baseTablePath(id, baseId, tableId);
   const query = toSearchParams(await searchParams);
   const asked = readAddress(query);
-  const [fields, resolved, mayEdit, mayComment] = await Promise.all([
-    loadFields(actor, baseId, tableId),
-    resolveBaseOptions(actor, baseId, tableId, asked.options),
-    hasPlacePermission("base", actor, baseId, "project.edit"),
-    hasPlacePermission("base", actor, baseId, "project.comment"),
-  ]);
+  const [fields, resolved, mayEdit, mayComment, mayReadHistory] =
+    await Promise.all([
+      loadFields(actor, baseId, tableId),
+      resolveBaseOptions(actor, baseId, tableId, asked.options),
+      hasPlacePermission("base", actor, baseId, "project.edit"),
+      hasPlacePermission("base", actor, baseId, "project.comment"),
+      hasPlacePermission("base", actor, baseId, "project.history"),
+    ]);
   if (!fields || !resolved) notFound();
   const manages = canManage && !base.archived;
   const views = loadViews(actor, baseId, tableId, fields, path);
@@ -142,31 +145,33 @@ export default async function BaseTablePage({
             Einträge. Verkleinere den Filter oder vereinfache die Formel.
           </EmptyState>
         ) : (
-          <EntryTable
-            place={{ accountId: actor.accountId, ...place }}
-            canEdit={mayEdit && !base.archived}
-            canComment={mayComment && !base.archived}
-            fields={fields}
-            first={first}
-            options={options}
-            maxBytes={maxFileBytes()}
-            tableName={table.name}
-            read={
-              first.entry
-                ? {
-                    revision: first.entry.descriptionRevision!,
-                    content: (
-                      <EntryMarkdown
-                        actor={actor}
-                        workspaceId={id}
-                        entryId={first.entry.id}
-                        text={first.entry.description!}
-                      />
-                    ),
-                  }
-                : null
-            }
-          />
+          <EntryHistoryRight may={mayReadHistory}>
+            <EntryTable
+              place={{ accountId: actor.accountId, ...place }}
+              canEdit={mayEdit && !base.archived}
+              canComment={mayComment && !base.archived}
+              fields={fields}
+              first={first}
+              options={options}
+              maxBytes={maxFileBytes()}
+              tableName={table.name}
+              read={
+                first.entry
+                  ? {
+                      revision: first.entry.descriptionRevision!,
+                      content: (
+                        <EntryMarkdown
+                          actor={actor}
+                          workspaceId={id}
+                          entryId={first.entry.id}
+                          text={first.entry.description!}
+                        />
+                      ),
+                    }
+                  : null
+              }
+            />
+          </EntryHistoryRight>
         )}
       </EntryViews>
     </>

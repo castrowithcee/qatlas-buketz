@@ -14,6 +14,7 @@ import { baseEntryQueryEndpoints } from "./base-entry-query";
 import { baseEntryEndpoints } from "./base-entries";
 import { baseEntryFileEndpoints } from "./base-entry-files";
 import { baseFieldEndpoints } from "./base-fields";
+import { baseHistoryEndpoints } from "./base-history";
 import { baseImportEndpoints } from "./base-imports";
 import { baseLayoutEndpoints } from "./base-layout";
 import { baseTrashEndpoints } from "./base-trash";
@@ -385,6 +386,7 @@ export const basesEndpoints: Endpoint[] = [
   ...baseWebhookEndpoints,
   ...baseButtonEndpoints,
   ...baseTrashEndpoints,
+  ...baseHistoryEndpoints,
   ...baseImportEndpoints,
   ...appsEndpoints,
 ];

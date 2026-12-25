@@ -28,6 +28,7 @@ import {
   type ReadText,
 } from "./entry-description";
 import { EntryExtras } from "./entry-extras";
+import { EntryHistoryLink } from "./entry-history-link";
 import { OpenEntryMenu } from "./entry-menu";
 import { NameHeading } from "./entry-names";
 import { DeletedEntry, LostEntry } from "./entry-stand";
@@ -219,6 +220,7 @@ function EntryDetail({
         <article className="item-wide:grid item-wide:grid-cols-[minmax(0,1fr)_18.5rem] item-wide:grid-rows-[auto_1fr] item-wide:gap-x-11 flex min-w-0 flex-1 flex-col gap-4">
           <header className="flex min-w-0 flex-col gap-2">
             <NameHeading entry={entry} />
+            {!isDeleted && <EntryHistoryLink entryId={entry.id} />}
             {!isDeleted && <OpenEntryMenu entry={entry} />}
           </header>
           {source.fields.length > 1 && (

@@ -57,21 +57,37 @@ async function purge(
     while (await clearValues(id, stopping)) {
       if (stopping()) return;
     }
+    await inBatches("app.purge_base_field_history($2, $1)", stopping, id);
   } else {
-    let more = true;
-    while (more && !stopping()) {
-      const { rows } = await query<{ more: boolean }>(
-        "SELECT app.purge_base_entries($1, $2) AS more",
-        [id, BATCH],
-      );
-      more = rows[0]!.more;
-    }
+    await inBatches("app.purge_base_entries($2, $1)", stopping, id);
   }
   if (kind === "entries" || stopping()) return;
   await withTransaction(async (client) => {
     if (!(await begin(client, kind, id))) return;
     await client.query("SELECT app.end_base_purge($1, $2)", [kind, id]);
   });
+}
+
+/** Deletes the history that is older than its workspace keeps it. For the worker, like purgeBaseTrash. */
+export async function purgeBaseHistory(stopping: () => boolean): Promise<void> {
+  await inBatches("app.purge_base_history($1)", stopping);
+  await query("SELECT app.tend_base_undos()");
+}
+
+/** call: SQL that deletes so many and tells whether there may be more. */
+async function inBatches(
+  call: string,
+  stopping: () => boolean,
+  ...values: string[]
+): Promise<void> {
+  let more = true;
+  while (more && !stopping()) {
+    const { rows } = await query<{ more: boolean }>(`SELECT ${call} AS more`, [
+      BATCH,
+      ...values,
+    ]);
+    more = rows[0]!.more;
+  }
 }
 
 async function begin(
