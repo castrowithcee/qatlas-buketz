@@ -20,6 +20,7 @@ import {
   type LookupAggregation,
 } from "@/lib/bases";
 import type { BaseFieldType } from "@/lib/fields/value";
+import { toLocalTime } from "@/lib/tasks/local-time";
 import { createApiTokenValue } from "@/lib/tokens/token";
 import { baseUrl, psqlSession } from "./stack";
 
@@ -667,7 +668,8 @@ describe("a filter", () => {
     expect(await found(lookup.last, "eq", "2027-03-01")).toBe("AE");
     const made = (await read(target, x)).values[field.created_at] as string;
     expect(await found(lookup.made, "eq", made)).toBe("ABCE");
-    expect(await found(lookup.made, "eq", made.slice(0, 10))).toBe("ABCE");
+    const { date } = toLocalTime(made, "Europe/Berlin");
+    expect(await found(lookup.made, "eq", date)).toBe("ABCE");
     expect(await found(lookup.made, "lt", "2020-01-01")).toBe("");
   });
 
@@ -898,7 +900,7 @@ describe("a summary", () => {
     expect(
       await groups({ groupBy: { fieldId: lookup.made, interval: "year" } }),
     ).toEqual([
-      [made.slice(0, 4), 4],
+      [toLocalTime(made, "Europe/Berlin").date.slice(0, 4), 4],
       [null, 1],
     ]);
     const { summary } = await summarize(source, { fieldIds: [lookup.made] });

@@ -170,6 +170,10 @@ INSERT INTO app.api_token (user_id, name, token_hash, prefix)
   VALUES ('${ids.reader}', 'lesen ${run}', '${token.hash}', '${token.displayPrefix}');`);
 
   place = await setup();
+  // The times below are told in UTC.
+  expect(
+    await changeBase(manager, place.base, { version: 1, timeZone: "UTC" }),
+  ).toMatchObject({ status: "changed" });
   elsewhere = await setup();
   await addEntries(elsewhere, [{ [elsewhere.name]: "anderswo" }]);
   field.name = place.name;
@@ -1316,6 +1320,25 @@ describe("access", () => {
         JSON.stringify(request),
       ).toContain(reason);
     }
+    const group = { field: number, most: 5 };
+    for (const [request, reason] of [
+      [{ measure: "count(*); DROP" }, "the measure is"],
+      [{ measure: "sum", fields: [name], group }, "not a number"],
+      [{ measure: "count", group: { ...group, field: drop } }, "forms groups"],
+      [{ measure: "count", group: { ...group, most: "1; DROP" } }, "syntax"],
+      [
+        { measure: "count", group, second: { ...group, direction: "; DROP" } },
+        "the direction",
+      ],
+    ] as const) {
+      expect(
+        acting(
+          "reader",
+          `SELECT app.base_entry_chart('${place.table}', '${JSON.stringify(request)}');`,
+        ),
+        JSON.stringify(request),
+      ).toContain(reason);
+    }
     // A value is only ever compared.
     for (const values of [["' OR true --"], [{ a: 1 }], [[]]]) {
       expect(
@@ -1329,7 +1352,10 @@ describe("access", () => {
       `SELECT app.base_filter_sql('${place.table}', '{}', '{}');`,
       "SELECT * FROM app.base_filter_conditions('{}');",
       "SELECT app.base_linked_filled_sql(NULL);",
-      `SELECT app.base_matching_sql('e', '${number}', 'number', '', 'eq', '[]', '', '{}');`,
+      `SELECT app.base_matching_sql('e', '${number}', 'number', '', 'eq', '[]', '', 'UTC', '{}');`,
+      `SELECT app.base_group_sql('${place.table}', '{}', '{}', 'o');`,
+      `SELECT app.base_zone('${place.table}');`,
+      `SELECT app.count_hidden_in_groups(NULL, '${place.table}', '{}', '', '', '{}', '{}', NULL);`,
       `SELECT app.base_value_sql('${number}', 'number');`,
       `SELECT app.base_option_order('${field.single_select}');`,
       `SELECT app.base_linked_fields('${place.table}', '{}');`,

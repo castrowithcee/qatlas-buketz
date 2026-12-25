@@ -60,6 +60,7 @@ const PRESENTATIONS: Record<BaseViewPresentation, string> = {
   list: "liste",
   gallery: "galerie",
   board: "kanban",
+  chart: "diagramm",
 };
 /** What the page of a table can show. */
 export const PAGE_PRESENTATIONS = [
@@ -74,6 +75,7 @@ export const pagePresentation = (stored?: string): PagePresentation =>
   PAGE_PRESENTATIONS.find((one) => one === stored) ?? "table";
 const INTERVALS: Record<BaseInterval, string> = {
   day: "tag",
+  week: "woche",
   month: "monat",
   year: "jahr",
 };
@@ -474,6 +476,8 @@ const PARTS: Record<Exclude<IgnoredBasePart["key"], "filter">, string> = {
   widths: "breite",
   summaries: "summen",
   imageField: "bild",
+  chartValue: "wert",
+  secondGroup: "zweite-gruppe",
 };
 const partOf = (
   { key, fieldId }: IgnoredBasePart,
