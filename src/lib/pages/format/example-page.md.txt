@@ -66,3 +66,7 @@ links
 ::unsupported[poll: Morgen]{#block0000042}
 
 ::board[Entwurf]{#block0000044 board="board-1"}
+
+::form[Kontakte]{#block0000045 base="base-1" form="form-1"}
+
+::button[Inventur \[neu\] anstoßen]{#block0000046 base="base-1" field="field-1" entry="entry-1"}

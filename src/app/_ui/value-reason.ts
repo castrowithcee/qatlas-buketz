@@ -19,6 +19,7 @@ const EXPECTED: Partial<Record<BaseFieldType, string>> = {
   file: `Hier sind höchstens ${MAX_ENTRY_FILES} Dateien möglich, auch verborgene und solche im Papierkorb zählen. Wählen kannst du nur Dateien, die du sehen darfst.`,
   single_select: "Diese Option gibt es nicht mehr. Wähle eine andere.",
   multi_select: "Eine dieser Optionen gibt es nicht mehr. Prüfe die Auswahl.",
+  link: "Ein gewählter Eintrag lässt sich hier nicht verknüpfen. Wähle einen anderen.",
   person: "Diese Person gehört nicht mehr zum Workspace. Wähle eine andere.",
 };
 

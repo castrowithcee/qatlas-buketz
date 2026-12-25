@@ -53,13 +53,14 @@ export const shownIn = (placeId: string) => (change: Change) => {
 
 /**
  * What the pages of a base show. Not its entries, their comments and files: whatever shows some of them follows them
- * itself, because it loads only those in sight. Nor its views on pages, which it does not show.
+ * itself, because it loads only those in sight. Nor its views and forms on pages, which it does not show.
  */
 export const shownInBase = (baseId: string) => (change: Change) =>
   change.type !== "base_entry" &&
   change.type !== "base_comment" &&
   change.type !== "base_entry_files" &&
   change.type !== "base_page_view" &&
+  change.type !== "base_page_form" &&
   shownIn(baseId)(change);
 
 /** The places this tab is leaving, each with who has to hear of its loss if the tab stays. */

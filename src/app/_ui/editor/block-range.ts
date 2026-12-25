@@ -97,6 +97,8 @@ const NAMES: Record<string, string> = {
   file: "Datei",
   base: "Base",
   board: "Board",
+  form: "Formular",
+  button: "Knopf",
   bookmark: "Verweis",
 };
 

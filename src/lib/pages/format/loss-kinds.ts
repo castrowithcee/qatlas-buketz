@@ -6,6 +6,8 @@ export const LOSS_KINDS = [
   "file",
   "base",
   "board",
+  "form",
+  "button",
   "bookmark",
   "callout",
   "details",

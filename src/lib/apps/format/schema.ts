@@ -21,6 +21,8 @@ export const MAX_BLOCKS = 200;
 export const MAX_APP_BYTES = 500_000;
 export const MAX_APP_TEXT = 5_000;
 export const MAX_FORM_FIELDS = 100;
+/** Of a form that stands in no app, as JSON in UTF-8. The database has room for its spaces as well. */
+export const MAX_FORM_BYTES = 100_000;
 /** Entries that a link in a form offers at once. Whoever looks for another one types a part of its name. */
 export const MAX_FORM_CHOICES = 50;
 export const MAX_GRANTS = 100;
@@ -83,6 +85,60 @@ const frame = {
   visibleTo: visibleTo.optional(),
 };
 
+const form = {
+  title: label.optional(),
+  fields: z
+    .array(
+      z.strictObject({
+        fieldId: target,
+        label: label
+          .optional()
+          .meta({ description: "Shown instead of the name of the field." }),
+        required: z.boolean().optional(),
+      }),
+    )
+    .min(1)
+    .max(MAX_FORM_FIELDS)
+    .meta({
+      description:
+        "What is filled in, in this order. No computed field, no file, and none of presets. A link only to entries of the same base: whoever may send the form can look for these by their name.",
+    }),
+  presets: z
+    .array(
+      z.union([
+        z.strictObject({
+          fieldId: target,
+          value: z.union([
+            text(MAX_APP_TEXT),
+            z.number(),
+            z.boolean(),
+            z.array(target).max(MAX_FORM_FIELDS),
+          ]),
+        }),
+        z.strictObject({ fieldId: target, computed: z.literal("today") }),
+      ]),
+    )
+    .max(MAX_FORM_FIELDS)
+    .optional()
+    .meta({
+      description:
+        "Values written with every entry, which nobody who uses the app learns of. value is as in the values of an entry, for a select the id of an option that can still be chosen. computed today is for a field of type date. Not for person, link and file.",
+    }),
+  thanks: text(MAX_APP_TEXT)
+    .optional()
+    .meta({ description: "Shown once the form was sent." }),
+};
+type FormFields = {
+  fields: { fieldId: string }[];
+  presets?: { fieldId: string }[];
+};
+/** A field is asked for or preset, and only once. */
+const namesOnce = ({ fields, presets = [] }: FormFields) => {
+  const ids = [...fields, ...presets].map(({ fieldId }) => fieldId);
+  return new Set(ids).size === ids.length;
+};
+const TWICE = { path: ["fields"], message: "A field is named twice." };
+
 const formSchema = z
   .strictObject({
     ...frame,
@@ -90,56 +146,19 @@ const formSchema = z
     tableId: target.meta({
       description: "Where every sent form adds an entry.",
     }),
-    title: label.optional(),
-    fields: z
-      .array(
-        z.strictObject({
-          fieldId: target,
-          label: label
-            .optional()
-            .meta({ description: "Shown instead of the name of the field." }),
-          required: z.boolean().optional(),
-        }),
-      )
-      .min(1)
-      .max(MAX_FORM_FIELDS)
-      .meta({
-        description:
-          "What is filled in, in this order. No computed field, no file, and none of presets. A link only to entries of the same base: whoever may send the form can look for these by their name.",
-      }),
-    presets: z
-      .array(
-        z.union([
-          z.strictObject({
-            fieldId: target,
-            value: z.union([
-              text(MAX_APP_TEXT),
-              z.number(),
-              z.boolean(),
-              z.array(target).max(MAX_FORM_FIELDS),
-            ]),
-          }),
-          z.strictObject({ fieldId: target, computed: z.literal("today") }),
-        ]),
-      )
-      .max(MAX_FORM_FIELDS)
-      .optional()
-      .meta({
-        description:
-          "Values written with every entry, which nobody who uses the app learns of. value is as in the values of an entry, for a select the id of an option that can still be chosen. computed today is for a field of type date. Not for person, link and file.",
-      }),
-    thanks: text(MAX_APP_TEXT)
-      .optional()
-      .meta({ description: "Shown once the form was sent." }),
+    ...form,
   })
-  .refine(
-    ({ fields, presets = [] }) => {
-      const ids = [...fields, ...presets].map(({ fieldId }) => fieldId);
-      return new Set(ids).size === ids.length;
-    },
-    { path: ["fields"], message: "A field is named twice." },
-  )
+  .refine(namesOnce, TWICE)
   .meta({ description: "A form that adds an entry to a table." });
+
+/** The same without its place in an app, for a form elsewhere. */
+export const formSettingsSchema = z
+  .strictObject(form)
+  .refine(namesOnce, TWICE)
+  .refine((settings) => bytesOf(settings) <= MAX_FORM_BYTES, {
+    message: `At most ${MAX_FORM_BYTES} bytes as JSON.`,
+  });
+export type FormSettings = z.output<typeof formSettingsSchema>;
 
 const blockSchema = z.discriminatedUnion("type", [
   z

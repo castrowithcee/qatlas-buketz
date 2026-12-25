@@ -34,6 +34,8 @@ const block = word(
   "file",
   "base",
   "board",
+  "form",
+  "button",
   "bookmark",
   "tasks",
 );
@@ -116,6 +118,10 @@ const ALLOWED: Record<string, Rules> = {
     "data-width": number,
     "data-base": uuid,
     "data-view": uuid,
+    "data-form": uuid,
+    "data-field": uuid,
+    "data-entry": uuid,
+    "data-label": any,
   },
   figcaption: {},
   h1: heading,
@@ -393,6 +399,42 @@ describe("pageToHtml", () => {
     }
   });
 
+  it("names what a form and a button need, but only to who sees the base", () => {
+    const [base, form, field, entry] = [1, 2, 3, 4].map(
+      (n) => `00000000-0000-4000-8000-00000000000${n}`,
+    );
+    const label = "Inventur anstoßen";
+    const page = doc(
+      { type: "form", attrs: { base, form } },
+      { type: "button", attrs: { base, field, entry, label } },
+    );
+    const titles = () => "Lager";
+    const { root } = render(page, { titles, live: true });
+    const [first, second] = root.querySelectorAll<HTMLElement>("figure");
+    expect(first!.textContent).toBe("Formular: Lager");
+    expect({ ...first!.dataset }).toEqual({ block: "form", base, form });
+    expect(second!.textContent).toBe(`Knopf „${label}“: Lager`);
+    expect({ ...second!.dataset }).toEqual({
+      ...{ block: "button", base, field, entry, label },
+    });
+    expect(render(page, { titles }).root.textContent).toBe(
+      `Formular: LagerKnopf „${label}“: Lager`,
+    );
+    for (const options of [
+      { titles },
+      { live: true },
+      { live: true, titles: () => null },
+    ]) {
+      const { html } = render(page, options);
+      for (const id of [base, form, field, entry]) {
+        expect(html).not.toContain(id);
+      }
+    }
+    expect(render(page, { live: true }).root.textContent).toBe(
+      "Formular: Keine BerechtigungKnopf: Keine Berechtigung",
+    );
+  });
+
   it("drops what an attribute could smuggle in", () => {
     const hostile = `"><img src=x onerror=alert(1)>`;
     const attrs = JSON.parse(
@@ -416,6 +458,11 @@ describe("pageToHtml", () => {
       "checked",
       "title",
       "href",
+      "base",
+      "form",
+      "field",
+      "entry",
+      "label",
     ]) {
       attrs[name] = hostile;
     }
@@ -443,6 +490,8 @@ describe("pageToHtml", () => {
       "image",
       "file",
       "base",
+      "form",
+      "button",
       "bookmark",
       "reference",
       "weblink",

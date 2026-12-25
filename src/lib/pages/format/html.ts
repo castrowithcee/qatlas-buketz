@@ -43,7 +43,7 @@ export interface HtmlOptions {
   symbols?: (kind: TitleKind, id: string) => PageSymbol | undefined;
   /** Address of the picture of a board the reader may see. Without one only its name is shown. */
   pictures?: (boardId: string) => string | undefined;
-  /** The interface puts the entries of a base into its block, so the block names the base and its view. */
+  /** The interface puts what a block shows of a base into it, so the block names that. */
   live?: boolean;
   /** What a public page shows of the base of a block. */
   publicBases?: (block: Node) => PublicBase | undefined;
@@ -189,7 +189,17 @@ const SCHEMA: Schema = {
     code: ["dataLanguage"],
     aside: ["dataBlock", "dataKind"],
     div: ["dataBlock", "dataKind", "dataExternal", width],
-    figure: ["dataBlock", ["dataBase", UUID], ["dataView", UUID], align, width],
+    figure: [
+      "dataBlock",
+      ["dataBase", UUID],
+      ["dataView", UUID],
+      ["dataForm", UUID],
+      ["dataField", UUID],
+      ["dataEntry", UUID],
+      "dataLabel",
+      align,
+      width,
+    ],
   },
   // A prefix, so that no ID can stand for a property of the document.
   clobber: ["id"],
@@ -923,6 +933,34 @@ function pageTree(page: unknown, options: HtmlOptions): Root {
               dataView: nodeAttr(node, "view"),
             },
             [part("title", [text("Base: "), title])],
+          ),
+        );
+      }
+      case "form":
+      case "button": {
+        const id = nodeAttr(node, "base");
+        const title = pointer("base", id, options);
+        const isSeen = Boolean(id && options.titles?.("base", id));
+        const dataLabel = isSeen ? nodeAttr(node, "label") : undefined;
+        const name =
+          type === "form"
+            ? "Formular"
+            : dataLabel
+              ? `Knopf „${dataLabel}“`
+              : "Knopf";
+        if (!options.live || !isSeen) return labelled(type, name, title);
+        return leaf(
+          el(
+            "figure",
+            {
+              dataBlock: type,
+              dataBase: id,
+              dataForm: nodeAttr(node, "form"),
+              dataField: nodeAttr(node, "field"),
+              dataEntry: nodeAttr(node, "entry"),
+              dataLabel,
+            },
+            [part("title", [text(`${name}: `), title])],
           ),
         );
       }

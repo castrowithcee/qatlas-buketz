@@ -81,7 +81,18 @@ export type AppEditorOptions = {
   grants: AppGrant[];
 };
 
-async function all<T, C>(
+/** What a form can do with a field of a table of the base. */
+export function formTraits(field: BaseField, baseId: string) {
+  const { type, link, required, defaultValue } = field;
+  const canAsk = isChangeable({ type });
+  return {
+    asked: canAsk || link?.target?.baseId === baseId,
+    preset: canAsk && type !== "person",
+    demanded: required && defaultValue === null,
+  };
+}
+
+export async function all<T, C>(
   page: (after: C | null) => Promise<{ items: T[]; next: C | null } | null>,
 ): Promise<T[]> {
   const items: T[] = [];
@@ -194,10 +205,7 @@ export async function getAppEditorOptions(
                 ...{ id, name, type, lookup, result },
                 ...(await valuesOf(actor, baseId, field)),
                 editable: isChangeable({ type }),
-                asked:
-                  isChangeable({ type }) || link?.target?.baseId === baseId,
-                preset: isChangeable({ type }) && type !== "person",
-                demanded: field.required && field.defaultValue === null,
+                ...formTraits(field, baseId),
                 link: link?.target
                   ? {
                       tableId: link.target.tableId,

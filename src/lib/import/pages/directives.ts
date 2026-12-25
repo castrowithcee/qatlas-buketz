@@ -14,6 +14,8 @@ const WITH_IDS = new Set([
   "file",
   "base",
   "board",
+  "form",
+  "button",
   "unsupported",
 ]);
 /** Each pass only finds what stood inside the attributes of one before. */

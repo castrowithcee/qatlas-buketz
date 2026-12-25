@@ -15,6 +15,8 @@ export type Tool =
   | "chart"
   | "figure"
   | "newBase"
+  | "form"
+  | "button"
   | null;
 
 export const toolKey = new PluginKey<Tool>("tool");

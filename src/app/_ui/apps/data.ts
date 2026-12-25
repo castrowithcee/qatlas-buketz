@@ -10,6 +10,7 @@ import type { BaseFilter } from "@/lib/bases/entry-filter";
 import type { BaseSort } from "@/lib/bases/entry-query";
 import type { ButtonRun } from "@/lib/automations/buttons";
 import type { Choices, SendAnswer } from "../entry-form/answers";
+import type { PressAnswer } from "../rule-button";
 import type { KnownEntries } from "./known";
 
 /**
@@ -39,10 +40,6 @@ export type ChangeAnswer =
   | { status: "invalid" }
   /** The account does not change this here any more, whatever the reason. */
   | { status: "refused" };
-
-export type PressAnswer =
-  | { status: "pressed"; runId: string }
-  | { status: "unavailable" | "forbidden" | "gone" };
 
 export type AppEdit = {
   /** Before the names of inputs that are not saved yet. It begins with the account. */

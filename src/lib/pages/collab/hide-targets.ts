@@ -1,6 +1,6 @@
 /** A page for a reader who must not learn which objects it points to that they do not see. */
 
-import { isObject, NODES } from "../format/schema";
+import { isObject, NODES, showsBase } from "../format/schema";
 import { HIDDEN_TARGET, type Page } from "../format/types";
 import type { TitleKind } from "../format/write-inline";
 import { keyOf, type Target } from "./targets";
@@ -42,11 +42,13 @@ export function hideIn(value: Page, visible: Target[]): void {
         attrs.account = shown("account", attrs.account);
       } else if (node.type === "image" || node.type === "file") {
         attrs.file = shown("file", attrs.file);
-      } else if (node.type === "base") {
+      } else if (showsBase(node.type)) {
         attrs.base = shown("base", attrs.base);
-        // To who sees the base the id of a view tells nothing, also of one that they do not see.
-        if (attrs.view !== undefined && attrs.base === HIDDEN_TARGET) {
-          attrs.view = HIDDEN_TARGET;
+        // To who sees the base these ids tell nothing, also of what they do not see.
+        for (const name of ["view", "form", "field", "entry"]) {
+          if (attrs[name] !== undefined && attrs.base === HIDDEN_TARGET) {
+            attrs[name] = HIDDEN_TARGET;
+          }
         }
       } else if (node.type === "board") {
         attrs.board = shown("board", attrs.board);

@@ -1,7 +1,7 @@
 /** Block format of pages, in the JSON shape of ProseMirror. An attribute with its default value is absent. */
 
-/** Goes up with every new type and attribute. 2 has added `board`. */
-export const FORMAT_VERSION = 2;
+/** Goes up with every new type and attribute. 2 has added `board`, 3 `form` and `button`. */
+export const FORMAT_VERSION = 3;
 
 export const PALETTE = [
   "gray",
@@ -31,6 +31,9 @@ export const REFERENCE_KINDS = [
   "file",
 ] as const;
 export type ReferenceKind = (typeof REFERENCE_KINDS)[number];
+
+/** Characters of what stands on a button. */
+export const MAX_BUTTON_LABEL = 200;
 
 /** The type under which reading Markdown returns an `::unsupported` directive. It is never stored. */
 export const PLACEHOLDER = "unsupported";
@@ -146,6 +149,11 @@ export type Block =
   | Leaf<"file", Id & { file: string }>
   | Leaf<"base", Id & { base: string; view?: string }>
   | Leaf<"board", Id & { board: string }>
+  | Leaf<"form", Id & { base: string; form: string }>
+  | Leaf<
+      "button",
+      Id & { base: string; field: string; entry: string; label: string }
+    >
   | Leaf<
       "bookmark",
       Id &

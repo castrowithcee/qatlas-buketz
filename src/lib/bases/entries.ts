@@ -183,7 +183,7 @@ export async function holdTable(
   return open ? { status: "ok", workspaceId } : { status: "archived" };
 }
 
-async function loadRules(
+export async function loadRules(
   client: PoolClient,
   workspaceId: string,
   tableId: string,

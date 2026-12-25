@@ -22,6 +22,7 @@ import { baseHistoryEndpoints } from "./base-history";
 import { baseImportEndpoints } from "./base-imports";
 import { baseLayoutEndpoints } from "./base-layout";
 import { baseTrashEndpoints } from "./base-trash";
+import { basePageFormEndpoints } from "./base-page-forms";
 import { baseViewEndpoints } from "./base-views";
 import { baseWebhookEndpoints } from "./base-webhooks";
 import {
@@ -385,6 +386,7 @@ export const basesEndpoints: Endpoint[] = [
   ...baseEntryFileEndpoints,
   ...baseCommentEndpoints,
   ...baseViewEndpoints,
+  ...basePageFormEndpoints,
   ...baseLayoutEndpoints,
   ...baseAutomationEndpoints,
   ...baseWebhookEndpoints,

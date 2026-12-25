@@ -78,6 +78,8 @@ export const MAX_CHART_COLORS = 8;
 
 /** Made for places on a page. They stay when their block goes, so many more than anybody needs. */
 export const MAX_PAGE_VIEWS = 500;
+/** The same for forms. */
+export const MAX_PAGE_FORMS = 500;
 
 /** Ends of a link in the diagram of the relations that are not a table. */
 export const DIAGRAM_KINDS = ["task", "project", "page", "hidden"] as const;

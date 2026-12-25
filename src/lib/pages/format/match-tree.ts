@@ -37,6 +37,8 @@ const SHOWS_ID = new Set([
   "file",
   "base",
   "board",
+  "form",
+  "button",
   "bookmark",
   PLACEHOLDER,
 ]);

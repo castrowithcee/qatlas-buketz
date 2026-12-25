@@ -16,6 +16,7 @@ import { AgentMarks } from "./agent-marks";
 import { BlockHandle, BlockMenu } from "./block-handle";
 import type { BaseSource } from "./bases/live";
 import { NewBaseSheet } from "./bases/new-sheet";
+import { PartSheet } from "./bases/part-sheet";
 import { BaseSheet } from "./bases/sheet";
 import { embedding, newBases } from "./boards/open";
 import { BoardSheet, type BoardSource } from "./boards/sheet";
@@ -285,6 +286,7 @@ export function EditorArea({
           <ImageSheet editor={ready} />
           {boards && <BoardSheet editor={ready} source={boards} />}
           {bases && <BaseSheet editor={ready} source={bases} />}
+          {bases && <PartSheet editor={ready} source={bases} />}
           {bases && <NewBaseSheet editor={ready} pageId={bases.pageId} />}
           {findTargets && <ReferenceMenu editor={ready} find={findTargets} />}
           {mentions && (

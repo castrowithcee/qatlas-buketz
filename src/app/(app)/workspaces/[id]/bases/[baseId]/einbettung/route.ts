@@ -1,10 +1,8 @@
 import type { NextRequest } from "next/server";
 import { getSessionActor } from "@/lib/auth/access";
+import { answer } from "./answer";
 import { loadEmbedded } from "./load";
 import { QUERY_PARAM, PAGE_PARAM, SHOWN_VIEW_PARAM } from "./request";
-
-const answer = (body: unknown, status = 200) =>
-  Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
 
 /**
  * What the block of one base on a page shows. Not a Server Action, because those run one after the other and

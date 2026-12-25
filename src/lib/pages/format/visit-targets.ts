@@ -1,4 +1,4 @@
-import { isObject, NODES } from "./schema";
+import { isObject, NODES, showsBase } from "./schema";
 import type { TitleKind } from "./write-inline";
 
 /** A place where a page points to an object. */
@@ -35,12 +35,14 @@ export function visitTargets(
           ? (["account", "account"] as const)
           : node.type === "image" || node.type === "file"
             ? (["file", "file"] as const)
-            : node.type === "base" || node.type === "board"
-              ? ([node.type, node.type] as const)
-              : (node.type === "reference" || node.type === "bookmark") &&
-                  attrs.target !== undefined
-                ? (["target", attrs.kind as TitleKind] as const)
-                : null;
+            : showsBase(node.type)
+              ? (["base", "base"] as const)
+              : node.type === "board"
+                ? (["board", "board"] as const)
+                : (node.type === "reference" || node.type === "bookmark") &&
+                    attrs.target !== undefined
+                  ? (["target", attrs.kind as TitleKind] as const)
+                  : null;
       if (found) {
         const [attribute, kind] = found;
         const id = attrs[attribute] as string;

@@ -2,7 +2,7 @@ import type { TargetHit } from "@/lib/links/targets";
 import type { LiveBase } from "../../bases/live-bases";
 import { ShownBoards } from "../boards/shown";
 
-/** The bases that the text shows, and among them those whose entries stand in it. */
+/** The bases that the text shows, and among them those that stand in it, with their entries or a part of them. */
 export class LiveBlocks extends ShownBoards {
   private readonly blocks = new Map<HTMLElement, LiveBase>();
   private shown: LiveBase[] = [];
@@ -20,6 +20,7 @@ export class LiveBlocks extends ShownBoards {
     const isSame = block
       ? now?.baseId === block.baseId &&
         now.viewId === block.viewId &&
+        JSON.stringify(now.part) === JSON.stringify(block.part) &&
         now.name === block.name
       : !now;
     if (isSame) return;

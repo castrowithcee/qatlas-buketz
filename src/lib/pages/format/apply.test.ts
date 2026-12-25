@@ -285,6 +285,8 @@ describe("the example page with every block", () => {
       loss(41, "bookmark"),
       loss(42, "unsupported"),
       loss(44, "board"),
+      loss(45, "form"),
+      loss(46, "button"),
     ];
     expect(error).toMatchObject({ code: "content_would_be_lost", losses });
     const { page } = succeed({ base, markdown, allowLoss: losses });

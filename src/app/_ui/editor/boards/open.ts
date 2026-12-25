@@ -23,8 +23,8 @@ export const newBases = ability("newBases", canMakeBases);
 
 const openPicker =
   (
-    tool: "board" | "base" | "chart" | "figure" | "newBase",
-    node: "board" | "base",
+    tool: "board" | "base" | "chart" | "figure" | "newBase" | "form" | "button",
+    node: "board" | "base" | "form" | "button",
     able: WeakSet<Schema>,
   ): Change =>
   (tr) => {
@@ -40,5 +40,8 @@ export const openBasePicker = openPicker("base", "base", canEmbed);
 /** The same for a base of which a chart is shown, or a single number. */
 export const openChartPicker = openPicker("chart", "base", canEmbed);
 export const openFigurePicker = openPicker("figure", "base", canEmbed);
+/** The same for a base over which a form or a button is set up. */
+export const openFormPicker = openPicker("form", "form", canEmbed);
+export const openButtonPicker = openPicker("button", "button", canEmbed);
 /** Opens the window for a new one. */
 export const openNewBase = openPicker("newBase", "base", canMakeBases);

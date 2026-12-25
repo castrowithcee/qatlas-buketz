@@ -1,6 +1,7 @@
 import type { AppEntry, AppPerson } from "@/lib/apps";
 import { API_V1_PREFIX } from "@/lib/auth/routes";
-import type { Choices, SendAnswer } from "../entry-form/answers";
+import type { Choices } from "../entry-form/answers";
+import { jsonOf, sendForm } from "../entry-form/send";
 import { inTurn } from "../in-turn";
 import type { AppData, AppEdit, AskedEntries } from "./data";
 import { pageInputsKey } from "./inputs";
@@ -66,38 +67,6 @@ async function send(path: string, body: string): ReturnType<AppEdit["change"]> {
   const entry = answer.error?.entry;
   if (status === 409 && entry) return { status: "conflict", entry };
   return { status: status === 400 ? "invalid" : "refused" };
-}
-
-const jsonOf = async (response: Response) =>
-  (await response.json().catch(() => ({}))) as {
-    id?: string;
-    error?: { code?: string; field?: string };
-  };
-
-async function sendForm(
-  path: string,
-  values: Record<string, unknown>,
-  key: string,
-): Promise<SendAnswer> {
-  const response = await fetch(path, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "Idempotency-Key": key },
-    body: JSON.stringify({ values }),
-  });
-  const { status } = response;
-  if (status === 204) return { status: "sent" };
-  // Neither is stored under the key, and nothing was done.
-  if (status === 401 || status === 429) return { status: "later" };
-  if (status >= 500 || status < 400) {
-    throw new Error(`The app answered ${status}`);
-  }
-  const { error } = await jsonOf(response);
-  if (status === 404) return { status: "gone" };
-  if (error?.code === "form_unavailable") return { status: "closed" };
-  if (status === 400 && error?.field?.startsWith("values.")) {
-    return { status: "invalid", fieldId: error.field.slice("values.".length) };
-  }
-  return { status: "refused" };
 }
 
 async function press(path: string): ReturnType<NonNullable<AppEdit["press"]>> {

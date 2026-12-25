@@ -179,7 +179,7 @@ async function fieldLooks(
 }
 
 /** What forms tell of the fields that they ask for, as app.shown_version does. */
-async function formLooks(
+export async function formLooks(
   client: PoolClient,
   fieldIds: string[],
 ): Promise<Map<string, ReturnType<LookOf>>> {

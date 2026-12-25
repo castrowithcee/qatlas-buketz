@@ -827,7 +827,7 @@ body {
     --embedded: 28rem;
     --embedded-room: 24rem;
   }
-  .page-content [data-block="base"][data-base] {
+  .page-content [data-block][data-base] {
     margin-inline: 0;
   }
   .page-content [data-live-base] {

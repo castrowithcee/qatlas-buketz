@@ -143,6 +143,7 @@ const stateOf = (page: string) =>
             (SELECT count(*) FROM app.page s WHERE s.parent_id = p.id),
             (SELECT concat_ws(',', y.icon, y.color, y.version) FROM app.symbol y WHERE y.id = p.id),
             (SELECT string_agg(concat_ws(',', b.presentation, b.version), ' ') FROM app.base_page_view b WHERE b.page_id = p.id),
+            (SELECT string_agg(concat_ws(',', b.settings, b.version), ' ') FROM app.base_page_form b WHERE b.page_id = p.id),
             (SELECT string_agg(COALESCE(e.user_id, e.group_id)::text, ',' ORDER BY COALESCE(e.user_id, e.group_id))
                FROM app.page_editor e WHERE e.page_id = p.id))
        FROM app.page p JOIN app.page_head h ON h.page_id = p.id WHERE p.id = '${page}'`,
@@ -198,12 +199,15 @@ const protect = (page: string, protection: string, who: Name = "member") =>
   call(who, "PUT", `/pages/${page}/protection`, { protection });
 
 const table = randomUUID();
+const field = randomUUID();
 const viewBody = {
   baseId: team.base,
   tableId: table,
   presentation: "table",
   options: {},
 };
+const settings = { fields: [{ fieldId: field }] };
+const formBody = { baseId: team.base, tableId: table, settings };
 const otherType = randomUUID();
 /** Runs one statement as the runtime role for the account and counts its rows, rolled back. */
 const count = (who: Name, statement: string) =>
@@ -244,8 +248,8 @@ beforeAll(() => {
   admin(
     `INSERT INTO app.base_table_with_trash (id, base_id, workspace_id, name, position)
      VALUES ('${table}', '${team.base}', '${ws.own}', 'Tabelle', 1);
-INSERT INTO app.base_field (workspace_id, base_id, table_id, name, type, position)
-  VALUES ('${ws.own}', '${team.base}', '${table}', 'Name', 'text', 1);
+INSERT INTO app.base_field (id, workspace_id, base_id, table_id, name, type, position)
+  VALUES ('${field}', '${ws.own}', '${team.base}', '${table}', 'Name', 'text', 1);
 INSERT INTO app.page_type (id, workspace_id, name, position) VALUES ('${otherType}', '${ws.own}', 'Regel', 2);
 INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id) VALUES
   ('${team.teamspace}', '${ws.own}', 'teamspace', '${ids.friend}', ${role("project_manager")}),
@@ -419,6 +423,10 @@ describe("a restricted page", () => {
       call("member", "POST", `/pages/${id}/base-views`, viewBody),
       201,
     );
+    const form = await ok<{ id: string; version: number }>(
+      call("member", "POST", `/pages/${id}/base-forms`, formBody),
+      201,
+    );
     await ok(
       call("member", "POST", `/pages/${id}/versions`, { name: "Erste" }),
       201,
@@ -450,6 +458,12 @@ describe("a restricted page", () => {
         call(who, "PATCH", `${at}/base-views/${view.id}`, {
           version: view.version,
           presentation: "list",
+        }),
+      "new form": (who) => call(who, "POST", `${at}/base-forms`, formBody),
+      form: (who) =>
+        call(who, "PATCH", `${at}/base-forms/${form.id}`, {
+          version: form.version,
+          settings: { ...settings, title: "Neu" },
         }),
       lock: (who) => protect(id, "locked", who),
       order: (who) =>
@@ -620,6 +634,7 @@ describe("a restricted page", () => {
     admin(pageRows(ws.own, [{ id: low, place: team.teamspace, title: "Alt" }]));
     admin(`UPDATE app.page SET parent_id = '${child.id}' WHERE id = '${low}';`);
     await ok(call("member", "POST", `/pages/${id}/base-views`, viewBody), 201);
+    await ok(call("member", "POST", `/pages/${id}/base-forms`, formBody), 201);
     await ok(
       call("member", "PATCH", `/pages/${id}/symbol`, {
         version: 0,
@@ -666,6 +681,9 @@ describe("a restricted page", () => {
       `UPDATE base_page_view SET presentation = 'list' WHERE page_id = '${id}';`,
       `INSERT INTO base_page_view (workspace_id, base_id, table_id, page_id, presentation, options)
          VALUES ('${ws.own}', '${team.base}', '${table}', '${id}', 'table', '{}');`,
+      `UPDATE base_page_form SET settings = settings || '{"title": "x"}' WHERE page_id = '${id}';`,
+      `INSERT INTO base_page_form (workspace_id, base_id, table_id, page_id, settings)
+         VALUES ('${ws.own}', '${team.base}', '${table}', '${id}', '${JSON.stringify(settings)}');`,
     ];
     for (const way of ways) {
       expect(acting("colleague", way), way).not.toContain("ERROR");

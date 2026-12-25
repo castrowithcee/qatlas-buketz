@@ -4,6 +4,8 @@ import { Plugin } from "@tiptap/pm/state";
 import type { NodeViewConstructor } from "@tiptap/pm/view";
 import { listLinkAddresses, listTargets } from "@/lib/pages/collab/targets";
 import { pageToHtml } from "@/lib/pages/format/html";
+import { showsBase } from "@/lib/pages/format/schema";
+import type { LivePart } from "../bases/live-bases";
 import { withSymbols } from "../symbol-html";
 import { nodeJson } from "./node-json";
 import type { LiveBlocks } from "./bases/live";
@@ -24,6 +26,18 @@ function takeAttributes(dom: Element, next: Element) {
     if (dom.getAttribute(name) !== value) dom.setAttribute(name, value);
   }
 }
+
+/** What a form or a button stands for, undefined for a base with its entries. */
+function partOf({ type, attrs }: Node): LivePart | undefined {
+  if (type.name === "form") return { type: "form", formId: attrs.form };
+  if (type.name !== "button") return undefined;
+  const { field: fieldId, entry: entryId, label } = attrs;
+  return { type: "button", fieldId, entryId, label };
+}
+const attrsOf = (part: LivePart): Record<string, string> =>
+  part.type === "form"
+    ? { form: part.formId }
+    : { field: part.fieldId, entry: part.entryId, label: part.label };
 
 type Content = { childNodes: NodeListOf<ChildNode> };
 
@@ -76,7 +90,7 @@ const atomView =
     }
     /** The entries of a base stand beside the HTML that they hide. */
     const live =
-      type.name === "base" && bases ? document.createElement("div") : null;
+      showsBase(type.name) && bases ? document.createElement("div") : null;
     const holder = live ? document.createElement("div") : dom;
     if (live) {
       live.dataset.liveBase = "";
@@ -107,7 +121,8 @@ const atomView =
       if (
         !link ||
         !view.editable ||
-        ["file", "board", "base"].includes(type.name)
+        ["file", "board"].includes(type.name) ||
+        showsBase(type.name)
       ) {
         return;
       }
@@ -136,6 +151,15 @@ const atomView =
     function showLive() {
       if (!live) return;
       const { base: baseId, view: viewId } = shown.attrs;
+      const set = (attrs: Record<string, string>) => {
+        const pos = getPos();
+        if (pos === undefined || !view.editable) return;
+        const { tr } = view.state;
+        for (const [key, value] of Object.entries(attrs)) {
+          tr.setNodeAttribute(pos, key, value);
+        }
+        view.dispatch(asStep(tr));
+      };
       const name = baseId && titles.title("base", baseId);
       if (name) dom.append(live);
       else live.remove();
@@ -145,14 +169,10 @@ const atomView =
           ? {
               baseId,
               viewId: viewId ?? undefined,
+              part: partOf(shown),
               name,
-              setView(next) {
-                const pos = getPos();
-                if (pos === undefined || !view.editable) return;
-                view.dispatch(
-                  asStep(view.state.tr.setNodeAttribute(pos, "view", next)),
-                );
-              },
+              setView: (next) => set({ view: next }),
+              setPart: (next) => set(attrsOf(next)),
             }
           : null,
       );
@@ -160,7 +180,7 @@ const atomView =
 
     function follow() {
       if (type.name === "board") return followObject("board", boards);
-      if (type.name === "base") return followObject("base", bases);
+      if (showsBase(type.name)) return followObject("base", bases);
       const file: unknown = shown.attrs.file;
       const id = typeof file === "string" ? file : undefined;
       if (!states || id === watched) return;

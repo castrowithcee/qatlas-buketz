@@ -1,8 +1,24 @@
 import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
-import { baseUrl } from "../integration/stack";
-import { addStore, frame, free, partId, send, type Store } from "./apps";
-import { expect, goTo, hydrated, type Member, sql, test } from "./fixtures";
+import { baseUrl, psql } from "../integration/stack";
+import {
+  addStore,
+  frame,
+  free,
+  partId,
+  SECRET,
+  send,
+  type Store,
+} from "./apps";
+import {
+  expect,
+  goTo,
+  hydrated,
+  type Member,
+  reload,
+  sql,
+  test,
+} from "./fixtures";
 
 const NOTE = "Inventur angestoßen";
 
@@ -186,6 +202,183 @@ test("shows a form without sending to somebody who only views", async ({
     await expect(order.getByRole("textbox", { name: "Nummer" })).toBeDisabled();
     await expect(order.getByText(/den Zugang „Bearbeiten“/)).toBeVisible();
     await expect(order.getByRole("button")).toHaveCount(0);
+  } finally {
+    await context.close();
+  }
+});
+
+/** A page of the project with one paragraph, and the cursor in a line of its own below it. */
+async function openPage(page: Page, { project, workspace }: Member) {
+  const type = psql(
+    "postgres",
+    `SELECT id FROM app.page_type WHERE workspace_id = '${workspace.id}' AND active LIMIT 1`,
+  );
+  const { id } = await send(page, "POST", `projects/${project.id}/pages`, {
+    ...{ title: "Ablauf", type, content: "Anfang." },
+  });
+  const path = `${project.path}/dokumentation/${id}`;
+  await page.goto(path);
+  await text(page).getByText("Anfang.").click();
+  await page.keyboard.press("End");
+  await page.keyboard.press("Enter");
+  return path;
+}
+const text = (page: Page) =>
+  page.getByRole("textbox", { name: "Inhalt der Seite" });
+
+/** From the slash menu to the settings, all with the keyboard. */
+async function choose(page: Page, block: "Formular" | "Knopf") {
+  await page.keyboard.type(`/${block.toLowerCase()}`);
+  await expect(
+    page.getByRole("option", { name: block, exact: true }),
+  ).toBeVisible();
+  await page.keyboard.press("Enter");
+  const sheet = page.getByRole("dialog", { name: `${block} einfügen` });
+  await expect(
+    sheet.getByRole("searchbox", { name: "Base suchen" }),
+  ).toBeFocused();
+  await page.keyboard.type(SECRET.base);
+  await expect(sheet.getByText("1 Base", { exact: true })).toBeAttached();
+  await page.keyboard.press("Enter");
+  return sheet;
+}
+
+const letEdit = (
+  { workspace }: Member,
+  { userId }: { userId: string },
+  store: Store,
+) =>
+  sql(`INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id)
+  VALUES ('${store.base}', '${workspace.id}', 'base', '${userId}', (SELECT id FROM app.role WHERE workspace_id IS NULL AND key = 'project_editor'));`);
+
+test("puts a form into a page, and somebody else sends it once without losing a word", async ({
+  browser,
+  page,
+  member,
+  colleague,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await member.signIn();
+  const store = await addStore(page, member);
+  const path = await openPage(page, member);
+  const sheet = await choose(page, "Formular");
+  const table = sheet.getByRole("combobox", { name: "Tabelle", exact: true });
+  await expect(table).toBeFocused();
+  await table.selectOption({ label: "Bestellungen" });
+  await sheet.getByLabel("Titel", { exact: true }).fill("Neue Bestellung");
+  await sheet.getByRole("checkbox", { name: "Nummer ist Pflicht" }).check();
+  await sheet.getByRole("button", { name: "Einfügen" }).click();
+  await expect(sheet).toBeHidden();
+  const block = (of: Page) =>
+    of.getByRole("group", { name: "Formular: Neue Bestellung" });
+  await expect(block(page)).toBeVisible();
+  await expect(page.getByText("Vom Server bestätigt")).toBeAttached();
+
+  const context = await browser.newContext({ baseURL: baseUrl });
+  try {
+    await colleague.signIn(context);
+    const other = await context.newPage();
+    await other.goto(path);
+    await expect(other.getByText("Formular: Keine Berechtigung")).toBeVisible();
+    await expect(block(other)).toHaveCount(0);
+    expect(await other.content()).not.toContain("Neue Bestellung");
+
+    letEdit(member, colleague, store);
+    await other.setViewportSize({ width: 375, height: 740 });
+    await reload(other);
+    const number = block(other).getByRole("textbox", {
+      name: "Nummer (Pflicht)",
+    });
+    await expect(number).toBeEditable();
+    await expect(text(other)).toHaveAttribute("contenteditable", "true");
+    await number.fill("B-3001");
+    // What is typed there is no text of the page, and a change of the page does not take it away.
+    await text(page).getByText("Anfang.").click();
+    await page.keyboard.press("Home");
+    await page.keyboard.type("Neuer ");
+    await expect(text(other).getByText("Neuer Anfang.")).toBeVisible();
+    await expect(number).toHaveValue("B-3001");
+    await expect(number).toBeFocused();
+    expect(
+      await other.evaluate(
+        () =>
+          document.documentElement.scrollWidth -
+          document.documentElement.clientWidth,
+      ),
+    ).toBe(0);
+
+    // The server takes it, but its answer gets lost.
+    await other.route(
+      "**/submissions",
+      async (route) => {
+        await route.fetch();
+        await route.abort();
+      },
+      { times: 1 },
+    );
+    await block(other).getByRole("button", { name: "Absenden" }).click();
+    const again = block(other).getByRole("button", { name: "Erneut senden" });
+    await expect(again).toBeVisible();
+    await expect(number).toHaveValue("B-3001");
+    await again.click();
+    await expect(
+      block(other).getByRole("button", { name: "Weiteren Eintrag erfassen" }),
+    ).toBeFocused();
+    expect(await ordersOf(page, store, "B-3001")).toHaveLength(1);
+  } finally {
+    await context.close();
+  }
+});
+
+test("puts a button into a page, and somebody else sets off its rule there", async ({
+  browser,
+  page,
+  member,
+  colleague,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await member.signIn();
+  const store = await addStore(page, member);
+  const { note } = addStockTaking(member, store);
+  letEdit(member, colleague, store);
+  const path = await openPage(page, member);
+  const sheet = await choose(page, "Knopf");
+  await expect(
+    sheet.getByRole("combobox", { name: "Löst diese Regel aus" }),
+  ).toBeFocused();
+  await expect(sheet.getByLabel("Beschriftung", { exact: true })).toHaveValue(
+    "Inventur anstoßen",
+  );
+  await sheet.getByRole("button", { name: "Eintrag auswählen" }).click();
+  const entries = page.getByRole("dialog", { name: "Eintrag", exact: true });
+  await entries.getByRole("searchbox").fill("Kalkstein");
+  await expect(entries.getByText("1 Eintrag", { exact: true })).toBeAttached();
+  await page.keyboard.press("Enter");
+  await expect(entries).toBeHidden();
+  await sheet.getByRole("button", { name: "Einfügen", exact: true }).click();
+  await expect(sheet).toBeHidden();
+  await expect(added(page, "Inventur anstoßen")).toBeVisible();
+  await expect(page.getByText("Vom Server bestätigt")).toBeAttached();
+
+  const context = await browser.newContext({
+    baseURL: baseUrl,
+    viewport: { width: 375, height: 740 },
+  });
+  try {
+    await colleague.signIn(context);
+    const other = await context.newPage();
+    await goTo(other, path);
+    const press = added(other, "Inventur anstoßen");
+    await expect(press).toBeVisible();
+    await expect(press).not.toHaveAttribute("aria-disabled", "true");
+    await press.click();
+    await expect(other.getByText("Regel ausgeführt")).toBeVisible();
+    await expect
+      .poll(async () => {
+        const entry = await store.readEntry("wines", "Riesling vom Kalkstein");
+        return entry.values[note];
+      })
+      .toBe(NOTE);
   } finally {
     await context.close();
   }

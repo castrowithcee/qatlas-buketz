@@ -3,6 +3,7 @@ import type { AppEditorOptions } from "@/lib/apps";
 import type { AppBlock, AppPage, Rect } from "@/lib/apps/format";
 import { holdsNoValue } from "@/lib/fields/value";
 import { gapBlockName } from "../apps/gap-notes";
+import { firstFields } from "../entry-form/form-defaults";
 import type { IconName } from "../icons";
 import {
   FieldSettings,
@@ -10,7 +11,6 @@ import {
   TextSettings,
   ViewSettings,
 } from "./kind-settings";
-import { firstFields } from "./form-defaults";
 import { ButtonSettings, FormSettings } from "./form-settings";
 
 /**

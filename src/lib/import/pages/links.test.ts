@@ -144,6 +144,8 @@ describe("rewriteLinks", () => {
     '::image[a]{file="fremd"}',
     '::base{base="fremd"}',
     '::board{board="fremd"}',
+    '::form{base="fremd" form="fremd"}',
+    '::button[a]{base="fremd" field="fremd" entry="fremd"}',
     '::bookmark{page="fremd"}',
     "::unsupported{#abc}",
     'Text\n::file{file="fremd"}',
@@ -157,7 +159,7 @@ describe("rewriteLinks", () => {
   ])("never lets %j name an object", (markdown) => {
     const page = types(rewrite(markdown));
     expect(page).not.toMatch(
-      /"type":"(reference|mention|file|image|base|bookmark|unsupported)"/,
+      /"type":"(reference|mention|file|image|base|form|button|bookmark|unsupported)"/,
     );
   });
 
