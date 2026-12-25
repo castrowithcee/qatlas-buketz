@@ -1,15 +1,19 @@
 import type { Metadata } from "next";
+import { cookies } from "next/headers";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AppPage } from "@/app/_ui/app-page";
+import { GANTT_SCALE_COOKIE } from "@/app/_ui/device-prefs";
 import {
   MORE_PARAM,
   toSearchParams,
   type DisplayOptions,
 } from "@/app/_ui/display-options";
+import { getTimeZone } from "@/lib/accounts/time-zone";
 import { requireSession } from "@/lib/auth/page";
 import { workspaceProjectsPath } from "@/lib/auth/routes";
 import { listNewPlaceGroups } from "@/lib/groups";
+import { listProjectMilestones } from "@/lib/projects";
 import { listProjectViews } from "@/lib/views/projects";
 import { currentActor, workspaceProjects } from "../../../own-workspaces";
 import {
@@ -18,7 +22,9 @@ import {
   openProjectView,
   projectViewItems,
 } from "./data";
+import { scaleOf } from "./[projectId]/gantt/scale";
 import { fieldLinks } from "./field-links";
+import { ProjectGantt } from "./gantt/project-gantt";
 import { LiveProjects } from "./live-projects";
 import { ProjectActions } from "./project-actions";
 import { ProjectBoard } from "./project-board";
@@ -33,9 +39,12 @@ import { ProjectViews } from "./project-views";
 import { projectViewAction } from "./view-actions";
 import { readProjectView, withArchived, withoutFilters } from "./view-options";
 
+/** More of them would only cover the bar of their project. */
+const MILESTONES_PER_PROJECT = 20;
+
 export const metadata: Metadata = { title: "Projekte – Buketz" };
 
-/** The projects of the workspace that the account sees, as a table or a board. */
+/** The projects of the workspace that the account sees, as a table, a board or a Gantt chart. */
 export default async function ProjectsPage({
   params,
   searchParams,
@@ -72,6 +81,7 @@ export default async function ProjectsPage({
     );
     const more = query.getAll(MORE_PARAM);
     const board = options.presentation === "board";
+    const gantt = options.presentation === "gantt";
     const groups = await loadProjectGroups(
       actor,
       id,
@@ -82,11 +92,32 @@ export default async function ProjectsPage({
         empty: board,
         members:
           !board &&
+          !gantt &&
           shownColumns(source, options).some(({ id }) => id === "beteiligt"),
+        datedFirst: gantt,
       },
     );
     if (!groups) notFound();
     const list = { workspaceId: id, path, groups, source, options, more };
+    let shown;
+    if (board) shown = <ProjectBoard {...list} />;
+    else if (gantt) {
+      const timeZone = await getTimeZone(actor);
+      const ids = groups.flatMap(({ projects }) =>
+        projects.map((project) => project.id),
+      );
+      shown = (
+        <ProjectGantt
+          {...list}
+          milestones={await listProjectMilestones(actor, ids, {
+            timeZone,
+            perProject: MILESTONES_PER_PROJECT,
+          })}
+          timeZone={timeZone}
+          scale={scaleOf((await cookies()).get(GANTT_SCALE_COOKIE)?.value)}
+        />
+      );
+    } else shown = <ProjectTable {...list} />;
     content = (
       <ProjectViews
         path={path}
@@ -96,7 +127,7 @@ export default async function ProjectsPage({
         items={items}
         unavailable={unavailable}
         canShare={views.canShare}
-        fieldLinks={board ? undefined : await fieldLinks(actor, id)}
+        fieldLinks={board || gantt ? undefined : await fieldLinks(actor, id)}
         lanes={
           board
             ? groups.map(({ key, name, count }) => ({
@@ -112,12 +143,14 @@ export default async function ProjectsPage({
           tabIndex={-1}
           className="flex min-w-0 flex-col gap-2"
         >
-          <h2 className="sr-only">{board ? "Kanban" : "Tabelle"}</h2>
+          <h2 className="sr-only">
+            {board ? "Kanban" : gantt ? "Gantt" : "Tabelle"}
+          </h2>
           <ProjectMessages />
           {groups.every(({ count }) => count === 0) && (
             <NothingShown path={path} options={options} />
           )}
-          {board ? <ProjectBoard {...list} /> : <ProjectTable {...list} />}
+          {shown}
         </section>
       </ProjectViews>
     );

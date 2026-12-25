@@ -137,7 +137,7 @@ export const taskViewChangeSchema = z
 const projectViewPresentation = z.enum(PROJECT_VIEW_PRESENTATIONS);
 const projectViewOptions = projectViewOptionsSchema.meta({
   description:
-    'Display options of the project overview as in the address of the app: group, sort, descending, columns of the board, filters (parameter to values, "ich" means whoever opens the view), the columns of the table (fields) and the widths of its columns in pixels at the default text size (widths, column to number). Custom fields are named feld.<fieldId>. Left out parts are the default.',
+    'Display options of the project overview as in the address of the app: group, sort, descending, columns of the board, filters (parameter to values, "ich" means whoever opens the view), the columns of the table (fields) and the widths of its columns in pixels at the default text size (widths, column to number). For a Gantt chart, whether Saturday and Sunday are skipped when a project moves (skipWeekends). Custom fields are named feld.<fieldId>. Left out parts are the default.',
 });
 const projectViewSchema = viewSchema.omit({ projectId: true }).extend({
   workspaceId: z.uuid(),

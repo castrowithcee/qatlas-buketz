@@ -1,8 +1,10 @@
+import type { ReactNode } from "react";
+
 /** A few numbers side by side, each with what it counts and one line more. */
 export function Tiles({
   items,
 }: {
-  items: { label: string; value: string; note: string }[];
+  items: { label: string; value: ReactNode; note: ReactNode }[];
 }) {
   return (
     <dl className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,9rem),1fr))] gap-2.5">

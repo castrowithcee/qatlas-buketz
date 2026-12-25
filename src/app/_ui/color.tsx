@@ -14,7 +14,7 @@ const COLOR_LABELS: Record<Color, string> = {
   pink: "Pink",
 };
 
-const COLOR_VALUES: Record<Color, string> = {
+export const COLOR_VALUES: Record<Color, string> = {
   gray: "var(--label-gray)",
   red: "var(--label-red)",
   orange: "var(--label-orange)",

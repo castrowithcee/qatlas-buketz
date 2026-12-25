@@ -1,6 +1,16 @@
 import { randomUUID } from "node:crypto";
 import { createWriteStream } from "node:fs";
-import { mkdir, open, readdir, rename, rm, stat } from "node:fs/promises";
+import {
+  mkdir,
+  open,
+  readdir,
+  readFile,
+  rename,
+  rm,
+  stat,
+  statfs,
+  writeFile,
+} from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { assertStorageKey } from "./key";
@@ -90,6 +100,24 @@ export function filesystemStorage(root: string): Storage {
         }
       }
       return removed;
+    },
+
+    async check() {
+      // Among the unfinished writes, so that removeStale takes what a crash leaves.
+      const directory = join(root, TEMPORARY);
+      await mkdir(directory, { recursive: true });
+      const id = randomUUID();
+      const path = join(directory, id);
+      try {
+        await writeFile(path, id, { flag: "wx", mode: 0o600, flush: true });
+        if ((await readFile(path, "utf8")) !== id) {
+          throw new Error("The storage gives back something else");
+        }
+      } finally {
+        await rm(path, { force: true });
+      }
+      const { bavail, bsize } = await statfs(root);
+      return { freeBytes: bavail * bsize };
     },
   };
 }

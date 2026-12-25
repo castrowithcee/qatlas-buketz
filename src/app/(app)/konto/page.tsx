@@ -6,7 +6,7 @@ import { listOwnSessions } from "@/lib/accounts/sessions";
 import { getTimeZone } from "@/lib/accounts/time-zone";
 import { getInstanceAdminStatus } from "@/lib/auth/instance-admin";
 import { requireSession } from "@/lib/auth/page";
-import { ADMIN_PATH, LICENSES_PATH } from "@/lib/auth/routes";
+import { ADMIN_OVERVIEW_PATH, LICENSES_PATH } from "@/lib/auth/routes";
 import { pushDeviceName } from "@/lib/notifications/push/devices";
 import { AppPage } from "@/app/_ui/app-page";
 import { buttonClass } from "@/app/_ui/button";
@@ -73,7 +73,7 @@ export default async function AccountPage() {
       </section>
       <div className="flex flex-wrap gap-3">
         {admin && (
-          <Link href={ADMIN_PATH} className={buttonClass()}>
+          <Link href={ADMIN_OVERVIEW_PATH} className={buttonClass()}>
             Instanzverwaltung
           </Link>
         )}

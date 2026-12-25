@@ -138,13 +138,10 @@ export const errors = {
       message,
       next: "Send a valid token as 'Authorization: Bearer <token>' or sign in.",
     }),
-  forbidden: (message = "The account may not do this.") =>
-    new ApiError({
-      status: 403,
-      code: "forbidden",
-      message,
-      next: "Ask a workspace admin for the required permission.",
-    }),
+  forbidden: (
+    message = "The account may not do this.",
+    next = "Ask a workspace admin for the required permission.",
+  ) => new ApiError({ status: 403, code: "forbidden", message, next }),
   totpRequired: () =>
     new ApiError({
       status: 403,

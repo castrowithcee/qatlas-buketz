@@ -79,16 +79,20 @@ export const myViewOptionsSchema = optionsSchema(
   scheduleShape,
 );
 /** Of the project overview. */
-export const projectViewOptionsSchema = optionsSchema(["status"], {
-  group: "keine",
-  sort: "name",
-});
+export const projectViewOptionsSchema = optionsSchema(
+  ["status"],
+  {
+    group: "keine",
+    sort: "name",
+  },
+  { skipWeekends: scheduleShape.skipWeekends },
+);
 export type StoredViewOptions =
   z.output<typeof viewOptionsSchema> | z.output<typeof myViewOptionsSchema>;
 export type StoredProjectViewOptions = z.output<
   typeof projectViewOptionsSchema
 >;
 
-export const PROJECT_VIEW_PRESENTATIONS = ["table", "board"] as const;
+export const PROJECT_VIEW_PRESENTATIONS = ["table", "board", "gantt"] as const;
 export type ProjectViewPresentation =
   (typeof PROJECT_VIEW_PRESENTATIONS)[number];
