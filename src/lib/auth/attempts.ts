@@ -115,6 +115,7 @@ async function take(limits: AttemptLimit[]): Promise<void> {
   if (request) request.attempt = attempt;
 }
 
+const isText = (value: unknown) => typeof value === "string";
 const headersOf = (ctx: HookContext) => ctx.headers ?? new Headers();
 const deviceCookie = (ctx: HookContext) =>
   ctx.context.createAuthCookie(DEVICE_COOKIE, {
@@ -146,7 +147,8 @@ export async function takePasswordAttempt(ctx: HookContext): Promise<void> {
     );
   }
   // Whoever is signed in confirms a change of the account with the password.
-  if (typeof (body.currentPassword ?? body.password) !== "string") return;
+  // Either name counts, whichever of them the endpoint reads.
+  if (![body.currentPassword, body.password].some(isText)) return;
   const session = await getSessionFromCtx(ctx);
   if (session) await take([failures("password-account", session.user.id)]);
 }

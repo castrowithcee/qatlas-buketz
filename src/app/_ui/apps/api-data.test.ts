@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { apiAppData } from "./api-data";
+import { apiAppData, readAppData } from "./api-data";
 
 const answers: ((response: Response) => void)[] = [];
 const asked: string[] = [];
@@ -52,6 +52,24 @@ describe("what an app asks the server for", () => {
     const failed = data.chart("block", signal);
     answer({}, 500);
     await expect(failed).rejects.toThrow("500");
+  });
+
+  it("goes to another address in the same way, where nothing can be changed", async () => {
+    const onGone = vi.fn();
+    const other = readAppData("/woanders/pages/page", onGone);
+    expect(other.edit).toBeUndefined();
+    expect(other.fileUrl("block", "e", "f")).toBe(
+      "/woanders/pages/page/blocks/block/entries/e/files/f/content",
+    );
+    const found = other.chart("block", signal);
+    expect(asked).toEqual(["/woanders/pages/page/blocks/block/chart"]);
+    answer({ count: 1 });
+    expect(await found).toEqual({ count: 1 });
+    expect(onGone).not.toHaveBeenCalled();
+    const gone = other.entries(null, { limit: 5 }, signal);
+    answer({}, 404);
+    expect(await gone).toBeNull();
+    expect(onGone).toHaveBeenCalledOnce();
   });
 
   it("is never more than three things at once", async () => {

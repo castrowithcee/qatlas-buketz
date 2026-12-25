@@ -460,7 +460,7 @@ describe("once the account may not change it any more", () => {
     const wines = store(wine(1, { [MAKER]: "Sander" }), wine(2));
     show(list(MAKER), wines.data);
     await screen.findByRole("textbox", { name: "Weingut" });
-    fireEvent.click(await screen.findByRole("button", { name: "Wein 1" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Wein 1/ }));
     const input = screen.getByRole("textbox", { name: "Weingut" });
     await enter(input, "Lorrel");
     wines.drop("wine-1");
@@ -636,5 +636,63 @@ describe("a board", () => {
     expect(
       (await card("Wein 1")).querySelector("[data-drag-handle]"),
     ).toBeNull();
+  });
+});
+
+describe("where nothing can be changed", () => {
+  const note = "Für Jana änderbar";
+  const reading = (some: Partial<AppData> = {}): AppData => ({
+    ...dataOf({
+      entries: async () => ({ items: [structuredClone(only)], next: null }),
+      entry: async () => structuredClone(only),
+    }),
+    ...some,
+  });
+  const only = wine(1, { [PRICE]: 12, [MAKER]: "Sander" });
+  const block = (fieldId: string, editable: boolean): OpenAppBlock => ({
+    ...{ id: `f${fieldId.slice(-11)}`, x: 0, y: 0, w: 6, h: 1 },
+    ...{ type: "field", fieldId, editable },
+  });
+  const show = (blocks: OpenAppBlock[], kind: "list" | "free", data: AppData) =>
+    render(
+      <AppPageBlocks
+        page={pageOf(blocks, { kind })}
+        fields={editFields}
+        data={data}
+        choice={{ id: only.id, open() {}, close() {} }}
+      />,
+    );
+  const inputs = () =>
+    ["textbox", "spinbutton", "combobox", "checkbox"].flatMap((role) =>
+      screen.queryAllByRole(role),
+    );
+
+  it("marks the fields that somebody else could change", async () => {
+    const blocks = [block(PRICE, true), block(MAKER, false)];
+    show(blocks, "list", reading({ editableNote: note }));
+    const price = (await screen.findByText("Preis")).closest("dl")!;
+    expect(within(price).getByText(note)).toBeTruthy();
+    expect(screen.getAllByText(note)).toHaveLength(1);
+    expect(inputs()).toEqual([]);
+  });
+
+  it("says nothing without a note", async () => {
+    show([block(PRICE, true)], "list", reading());
+    await screen.findByText("Preis");
+    expect(screen.queryByText(/änderbar/)).toBeNull();
+    expect(inputs()).toEqual([]);
+  });
+
+  it("marks them in the sheet of an entry, too", async () => {
+    const view = viewOf(
+      "table",
+      { fields: [NAME, PRICE] },
+      { editable: [PRICE] },
+    );
+    show([view], "free", reading({ editableNote: note }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Wein 1/ }));
+    const sheet = screen.getByRole("dialog");
+    expect(within(sheet).getByText(note)).toBeTruthy();
+    expect(inputs()).toEqual([]);
   });
 });

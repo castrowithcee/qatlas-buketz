@@ -1568,6 +1568,7 @@ describe("in the database", () => {
       "buketz.app",
       "buketz.only_private_place",
       "buketz.inspection_access",
+      "buketz.seen_by",
     ]) {
       expect(
         acting(

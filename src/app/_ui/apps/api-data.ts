@@ -9,11 +9,18 @@ const ENTRY_ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 type Page = { data: AppEntry[]; nextCursor: string | null };
 
 /** Null for everything that is not there for the account. */
-const ask = <T>(path: string, signal: AbortSignal): Promise<T | null> =>
+const ask = <T>(
+  path: string,
+  signal: AbortSignal,
+  onGone?: () => void,
+): Promise<T | null> =>
   inTurn(async () => {
     signal.throwIfAborted();
     const response = await fetch(path, { signal });
-    if (response.status === 404) return null;
+    if (response.status === 404) {
+      onGone?.();
+      return null;
+    }
     if (!response.ok) throw new Error(`The app answered ${response.status}`);
     return (await response.json()) as T;
   });
@@ -60,6 +67,37 @@ async function send(path: string, body: string): ReturnType<AppEdit["change"]> {
   return { status: status === 400 ? "invalid" : "refused" };
 }
 
+/** What there is to be read at this address of a page of an app, whose paths go on as in the API. */
+export function readAppData(
+  page: string,
+  /** Something is not there, or not any more. */
+  onGone?: () => void,
+): AppData {
+  const placeOf = (blockId: string | null) =>
+    blockId === null ? page : `${page}/blocks/${blockId}`;
+  return {
+    async entries(blockId, asked, signal) {
+      const found = await ask<Page>(
+        `${placeOf(blockId)}/entries?${queryOf(asked)}`,
+        signal,
+        onGone,
+      );
+      return found && { items: found.data, next: found.nextCursor };
+    },
+    async entry(entryId, signal) {
+      // An address can name anything.
+      if (!ENTRY_ID.test(entryId)) return null;
+      return ask(`${page}/entries/${entryId}`, signal, onGone);
+    },
+    summary: (blockId, signal) =>
+      ask(`${placeOf(blockId)}/entries/summary`, signal, onGone),
+    chart: (blockId, signal) =>
+      ask(`${placeOf(blockId)}/chart`, signal, onGone),
+    fileUrl: (blockId, entryId, fileId) =>
+      `${placeOf(blockId)}/entries/${entryId}/files/${fileId}/content`,
+  };
+}
+
 /** What a published app shows of its entries on one of its pages. The server judges every request anew. */
 export function apiAppData(
   appId: string,
@@ -68,31 +106,16 @@ export function apiAppData(
   account: AppPerson,
 ): AppData {
   const page = `${API_V1_PREFIX}apps/${appId}/pages/${pageId}`;
-  const placeOf = (blockId: string | null) =>
-    blockId === null ? page : `${page}/blocks/${blockId}`;
   return {
-    async entries(blockId, asked, signal) {
-      const found = await ask<Page>(
-        `${placeOf(blockId)}/entries?${queryOf(asked)}`,
-        signal,
-      );
-      return found && { items: found.data, next: found.nextCursor };
-    },
-    async entry(entryId, signal) {
-      // An address can name anything.
-      if (!ENTRY_ID.test(entryId)) return null;
-      return ask(`${page}/entries/${entryId}`, signal);
-    },
-    summary: (blockId, signal) =>
-      ask(`${placeOf(blockId)}/entries/summary`, signal),
-    chart: (blockId, signal) => ask(`${placeOf(blockId)}/chart`, signal),
-    fileUrl: (blockId, entryId, fileId) =>
-      `${placeOf(blockId)}/entries/${entryId}/files/${fileId}/content`,
+    ...readAppData(page),
     edit: {
       inputsKey: pageInputsKey(account.id, appId, pageId),
       account,
       change: (blockId, entryId, change) =>
-        send(`${placeOf(blockId)}/entries/${entryId}`, JSON.stringify(change)),
+        send(
+          `${page}${blockId === null ? "" : `/blocks/${blockId}`}/entries/${entryId}`,
+          JSON.stringify(change),
+        ),
     },
   };
 }

@@ -23,6 +23,12 @@ export {
   type BaseAppVersion,
   type BaseAppVersionContent,
 } from "./read";
+export {
+  listAppPeople,
+  managesAppIn,
+  openAppAs,
+  type AppSeenAs,
+} from "./seen-as";
 export * from "./trash";
 export * from "./use";
 export {
