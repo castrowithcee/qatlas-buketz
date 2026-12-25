@@ -6,8 +6,10 @@ test("answers a refused form with the error page in the frame, and shows the for
 }) => {
   await member.signIn();
   await page.goto("/konto/tokens");
+  const add = page.getByRole("button", { name: "Token", exact: true });
+  await hydrated(add);
+  await add.click();
   const name = page.getByRole("textbox", { name: /^Name/ });
-  await hydrated(name);
   await name.fill(`Agent ${member.workspace.name}`);
   await page.route("**/konto/tokens", (route) =>
     route.request().method() === "POST"
@@ -26,6 +28,7 @@ test("answers a refused form with the error page in the frame, and shows the for
   await expect(page.getByRole("group", { name: "Seitenleiste" })).toBeVisible();
 
   await main.getByRole("button", { name: "Erneut versuchen" }).click();
+  await add.click();
   await expect(name).toBeVisible();
   await expect(main.getByRole("alert")).toHaveCount(0);
 });
