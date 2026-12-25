@@ -123,6 +123,7 @@ const move = (page: string, more: object = {}, who: Name = "member") =>
   });
 
 const table = randomUUID();
+const otherType = randomUUID();
 const viewBody = {
   baseId: team.base,
   tableId: table,
@@ -135,7 +136,9 @@ beforeAll(() => {
   setUp();
   admin(
     `INSERT INTO app.base_table_with_trash (id, base_id, workspace_id, name, position)
-     VALUES ('${table}', '${team.base}', '${ws.own}', 'Tabelle', 1);`,
+     VALUES ('${table}', '${team.base}', '${ws.own}', 'Tabelle', 1);
+     INSERT INTO app.page_type (id, workspace_id, name, position, active)
+     VALUES ('${otherType}', '${ws.own}', 'Regelung', 99, true);`,
   );
 });
 afterAll(tearDown);
@@ -225,9 +228,6 @@ describe("a locked page", () => {
     await ok(append(id));
     await lock(id);
     const before = stateOf(id);
-    const other = sql(
-      `SELECT id FROM app.page_type WHERE workspace_id = '${ws.own}' AND active ORDER BY position OFFSET 1 LIMIT 1`,
-    );
     const number = sql(
       `SELECT number FROM app.page_version WHERE page_id = '${id}' AND reason = 'requested'`,
     );
@@ -236,7 +236,7 @@ describe("a locked page", () => {
     const at = `/pages/${id}`;
     const ways: Record<string, (who: Name) => Promise<Response>> = {
       title: (who) => call(who, "PATCH", at, { version, title: "Anders" }),
-      type: (who) => call(who, "PATCH", at, { version, type: other }),
+      type: (who) => call(who, "PATCH", at, { version, type: otherType }),
       replace: (who) =>
         call(who, "PUT", `${at}/content`, { content: "Neu", revision }),
       insert: (who) => append(id, who),
@@ -354,6 +354,7 @@ describe("a locked page", () => {
     );
     const ways = [
       `UPDATE page SET title = 'x' WHERE id = '${id}';`,
+      `UPDATE page SET type_id = '${otherType}' WHERE id = '${id}';`,
       `UPDATE page SET protection = 'none', title = 'x' WHERE id = '${id}';`,
       `INSERT INTO page_version (page_id, workspace_id, number, title, type_id, created_by)
          SELECT id, workspace_id, app.next_page_version(id), title, type_id, app.acting_account() FROM page WHERE id = '${id}';`,
