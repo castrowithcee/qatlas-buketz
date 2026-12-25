@@ -13,11 +13,8 @@ export default async function AppAsLayout({
   children: ReactNode;
 }) {
   const { id, appId, personId } = await params;
-  const { app, people, person, baseId } = await requireAppAs(
-    id,
-    appId,
-    personId,
-  );
+  const { app, isLimited, people, person, asEverybody, baseId } =
+    await requireAppAs(id, appId, personId);
   const address = { workspaceId: id, appId: app.id };
   return (
     <AppFrame
@@ -27,7 +24,11 @@ export default async function AppAsLayout({
       seenAs={{ ...address, people, personId: person.id }}
       // Without what takes changes back: also that would change something.
       below={
-        <SeenAsNote {...address} name={person.name} isLimited={app.isLimited} />
+        <SeenAsNote
+          {...address}
+          name={asEverybody ? null : person.name}
+          isLimited={isLimited}
+        />
       }
     >
       {children}

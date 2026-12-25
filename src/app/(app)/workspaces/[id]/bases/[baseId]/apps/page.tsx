@@ -91,6 +91,7 @@ export default async function BaseAppsPage({
                   isDraftNewer: management.isDraftNewer,
                   holders: management.holders.map(labelOf),
                   holderCount: management.holderCount,
+                  publicly: management.publicly,
                 },
               }),
             }))}

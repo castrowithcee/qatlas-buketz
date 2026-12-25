@@ -57,6 +57,10 @@ const lager: ListedBaseApp = {
   publishedAt: "2026-12-22T16:20:00.000Z",
   management: null,
 };
+const UNUSED = {
+  ...{ isDraftNewer: false, holders: [], holderCount: 0 },
+  publicly: null,
+};
 const account = (name: string) => ({
   kind: "account" as const,
   id: name,
@@ -127,6 +131,7 @@ it("tells who manages the base about drafts and who has access", async () => {
           },
         ],
         holderCount: 5,
+        publicly: null,
       },
     },
     {
@@ -134,7 +139,7 @@ it("tells who manages the base about drafts and who has access", async () => {
       id: "d",
       name: "Entwurf",
       publishedAt: null,
-      management: { isDraftNewer: false, holders: [], holderCount: 0 },
+      management: UNUSED,
     },
   ]);
   render(await page());
@@ -151,6 +156,22 @@ it("tells who manages the base about drafts and who has access", async () => {
   expect(screen.queryByRole("link", { name: "Entwurf" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Zugang zu Entwurf" }));
   expect(screen.getByText("Fenster für Entwurf")).toBeTruthy();
+});
+
+it("marks who manages the base a public app, and says when it rests", async () => {
+  const management = {
+    ...UNUSED,
+    holders: [account("Miriam")],
+    holderCount: 1,
+  };
+  listed([
+    { ...lager, management: { ...management, publicly: "open" } },
+    { ...lager, id: "r", management: { ...management, publicly: "resting" } },
+  ]);
+  render(await page());
+  const [open, resting] = screen.getAllByRole("listitem");
+  expect(open!.textContent).toContain("3 Seiten, Zugang: öffentlich");
+  expect(resting!.textContent).toContain("Zugang: Miriam. Öffentlich ruht");
 });
 
 it("reaches the apps beyond the first ones, and starts over with a made up address", async () => {
@@ -187,7 +208,7 @@ it("says the same to a reader of a base without apps and of one with drafts alon
 it("offers who manages the base to add an app and to edit one, not in an archived base", async () => {
   const managed = {
     ...lager,
-    management: { isDraftNewer: false, holders: [], holderCount: 0 },
+    management: UNUSED,
   };
   Object.assign(rights, { canManage: true });
   listed([]);

@@ -4,18 +4,24 @@ import { cache } from "react";
 import {
   findApp,
   getAppOrigin,
+  getPublicAppState,
   listAppPeople,
   listOnlyApps,
+  managesAppIn,
   openApp,
   openAppAs,
+  openPublicApp,
+  type AppPerson,
 } from "@/lib/apps";
 import { readAppAddress } from "@/lib/apps/address-rules";
 import { getSessionActor } from "@/lib/auth/access";
+import type { Actor } from "@/lib/auth/actor";
 import { requireSession } from "@/lib/auth/page";
 import {
   appAddressPath,
   baseAppSeenAsPath,
   ENTRY_PARAM,
+  WITHOUT_ACCOUNT_ID,
 } from "@/lib/auth/routes";
 import { getBase } from "@/lib/bases";
 
@@ -26,6 +32,27 @@ const readApp = cache(openApp);
 const readAppAs = cache(openAppAs);
 const readOrigin = cache(getAppOrigin);
 const readPeople = cache(listAppPeople);
+const readPublic = cache(openPublicApp);
+
+const EVERYBODY: AppPerson = { id: WITHOUT_ACCOUNT_ID, name: "Ohne Konto" };
+
+/**
+ * With whose eyes whoever manages the base can see the app: those with access, and without an account as long as
+ * everybody opens it. Asked for with the account, so that many readers without one do not hold up this page.
+ */
+async function readEyes(
+  actor: Actor,
+  baseId: string,
+  appId: string,
+): Promise<AppPerson[]> {
+  const [people, state] = await Promise.all([
+    readPeople(actor, appId),
+    getPublicAppState(actor, baseId, appId),
+  ]);
+  const isOpen =
+    state.status === "ok" && state.isPublic && state.refused !== "switched_off";
+  return isOpen ? [...people, EVERYBODY] : people;
+}
 
 /**
  * The app at the address as the account may use it, with the address that counts now. 404 for everything else, just the
@@ -43,7 +70,7 @@ export async function requireApp(asked: string) {
     address: found.address,
     account: { id: user.id, name: user.name || user.email },
     readOrigin: () => readOrigin(actor, app.id),
-    readPeople: () => readPeople(actor, app.id),
+    readEyes: (baseId: string) => readEyes(actor, baseId, app.id),
     /** Null for whoever has more on the instance than apps. */
     readOnlyApps: () => listOnlyApps(actor),
     /** Of an archived base nothing of its apps can be changed. */
@@ -119,8 +146,8 @@ export async function requireAppPage(asked: string, pageId?: string) {
 }
 
 /**
- * The app with the eyes of a person who has access to it. 404 as above, also when the person has none any more or the
- * account does not manage the base any more.
+ * The app with the eyes of a person who has access to it, or as everybody gets it. 404 as above, also when the person
+ * has none any more, the app is not public any more or the account does not manage the base any more.
  */
 export async function requireAppAs(
   workspaceId: string,
@@ -129,13 +156,30 @@ export async function requireAppAs(
 ) {
   await requireSession();
   const actor = await sessionActor();
-  const app = actor && (await readAppAs(actor, appId, personId));
-  if (!actor || !app || app.workspaceId !== workspaceId) notFound();
-  const people = await readPeople(actor, app.id);
-  const origin = await readOrigin(actor, app.id);
+  if (!actor) notFound();
+  const asEverybody = personId === WITHOUT_ACCOUNT_ID;
+  const seen = asEverybody ? null : await readAppAs(actor, appId, personId);
+  if (
+    asEverybody
+      ? !(await managesAppIn(actor, workspaceId, appId))
+      : seen?.workspaceId !== workspaceId
+  ) {
+    notFound();
+  }
+  const app = seen ?? (await readPublic(appId));
+  const origin = app && (await readOrigin(actor, app.id));
+  if (!origin) notFound();
+  const people = await readEyes(actor, origin.baseId, app.id);
   const person = people.find(({ id }) => id === personId.toLowerCase());
-  if (!person || !origin) notFound();
-  return { app, people, person, baseId: origin.baseId };
+  if (!person) notFound();
+  return {
+    app,
+    isLimited: seen?.isLimited ?? false,
+    people,
+    person,
+    asEverybody,
+    baseId: origin.baseId,
+  };
 }
 
 /** With the page. One that the person does not get leads to the first one, it may be shown to the account alone. */

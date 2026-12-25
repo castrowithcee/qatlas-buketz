@@ -775,6 +775,7 @@ const preview = (more: object = {}) => ({
   ],
   writable: [],
   entries: [],
+  publicly: null,
   gaps: [],
   viewsTooLarge: false,
   ...more,
@@ -841,6 +842,41 @@ describe("publishing", () => {
     expect(said()).toContain("Alle mit Zugang sehen jetzt diese Fassung.");
     expect(document.querySelector("[data-publication]")!.textContent).toBe(
       "Veröffentlicht",
+    );
+  });
+
+  it("says apart from that what everybody gets of a public app", async () => {
+    const { visible } = preview();
+    const news = {
+      pages: [{ id: "p", name: "Übersicht" }],
+      visible,
+      entries: [
+        {
+          ...{ tableId: WINES, tableName: "Weine", pageId: "p" },
+          ...{ pageName: "Übersicht", blockId: "b", reason: "filter" },
+          audience: "all",
+        },
+      ],
+    };
+    const show = async (publicly: object) => {
+      publication.preview.mockResolvedValue({
+        status: "ok",
+        preview: preview({ visible: [], publicly }),
+      });
+      await open(free(note("top", 0)), changed());
+      await press1("Veröffentlichen");
+      return sheet().textContent;
+    };
+    const told = await show(news);
+    expect(told).toContain("Neu im Internet sichtbar");
+    expect(told).toContain("1 SeiteÜbersicht");
+    expect(told).toContain("„Weine“ auf der Seite „Übersicht“: mehr Einträge");
+    expect(told).toContain("Weingut");
+    expect(told).toContain("Für alle mit Zugang wird nichts neu sichtbar.");
+    expect(told).not.toContain("Noch hat niemand Zugang");
+    cleanup();
+    expect(await show({ pages: [], visible: [], entries: [] })).toContain(
+      "Im Internet wird nichts neu sichtbar.",
     );
   });
 

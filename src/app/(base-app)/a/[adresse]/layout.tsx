@@ -23,14 +23,14 @@ export default async function AppLayout({
     address,
     account,
     readOrigin,
-    readPeople,
+    readEyes,
     readOnlyApps,
     isArchived,
   } = await requireApp((await params).adresse);
   const { workspaceId } = app;
   const [origin, onlyApps] = await Promise.all([readOrigin(), readOnlyApps()]);
   // Nobody else learns who has access, or that there is something to choose.
-  const people = origin?.published ? await readPeople() : [];
+  const people = origin?.published ? await readEyes(origin.baseId) : [];
   const canEdit = origin?.published && !(await isArchived(origin.baseId));
   const leaveOnlyApps = onlyApps && onlyApps.length > 1 ? APPS_PATH : null;
   return (

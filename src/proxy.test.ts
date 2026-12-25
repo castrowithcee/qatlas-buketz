@@ -18,6 +18,7 @@ import {
   guestJoinPath,
   guestSessionPath,
   htmlPagePath,
+  publicAppDataPath,
   publicFilePath,
   publicSharePath,
   publicSymbolPath,
@@ -32,13 +33,20 @@ vi.mock("@/lib/auth/account-state", () => ({ isAccountOpen }));
 const countAddress = vi.fn();
 const countAppRequest = vi.fn();
 const countGuestRequest = vi.fn();
+const countPublicAppData = vi.fn();
+const countPublicAppView = vi.fn();
 const countPublicRequest = vi.fn();
 vi.mock("@/lib/rate-limit/clients", () => ({
   countAddress,
   countAppRequest,
   countGuestRequest,
+  countPublicAppData,
+  countPublicAppView,
   countPublicRequest,
 }));
+const findApp = vi.fn();
+const isAppPublic = vi.fn();
+vi.mock("@/lib/apps/use", () => ({ findApp, isAppPublic }));
 const log = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/log", () => ({ log, errorFields: () => ({}) }));
 const isPublicSearchable = vi.fn();
@@ -64,7 +72,11 @@ beforeEach(() => {
   countAddress.mockReset().mockResolvedValue(null);
   countAppRequest.mockReset().mockResolvedValue(null);
   countGuestRequest.mockReset().mockResolvedValue(null);
+  countPublicAppData.mockReset().mockResolvedValue(null);
+  countPublicAppView.mockReset().mockResolvedValue(null);
   countPublicRequest.mockReset().mockResolvedValue(null);
+  findApp.mockReset().mockResolvedValue({ id: "l", address: "lager" });
+  isAppPublic.mockReset().mockResolvedValue(false);
   isPublicSearchable.mockReset().mockResolvedValue(false);
   getDomainLink.mockReset().mockResolvedValue(null);
   isAccountOpen.mockReset().mockResolvedValue(true);
@@ -506,6 +518,8 @@ describe("the domain of a teamspace", () => {
       appManifestPath("lager"),
       appIconPath("lager", "192"),
       "/app-anmeldung/lager",
+      "/app-oeffentlich/lager",
+      `${publicAppDataPath(ID)}/pages/x/entries`,
       domainRoutePath(docs, "/"),
       domainRoutePath(docs, PAGE),
       `/${ID}`,
@@ -835,5 +849,142 @@ describe("the address of an app", () => {
     expect(countAddress).toHaveBeenCalledTimes(2);
     countAddress.mockResolvedValue({ seconds: 3, capacity: 1 });
     expect((await ask(appIconPath("lager", "192"))).status).toBe(429);
+  });
+});
+
+describe("a public app", () => {
+  const ID = "0b0c9a52-6f0e-4f0a-8f5b-3f1c2a7d9e10";
+  const PAGE = "aaaaaaaaaaaa";
+  const HEADERS = {
+    cookie: "buketz.session_token=secret; buketz-theme=dark",
+    authorization: "Bearer secret",
+  };
+  const ask = (path: string, init: { method?: string } = {}) =>
+    proxy(
+      new NextRequest(new URL(path, "http://app.test"), {
+        ...{ ...init, headers: HEADERS },
+      }),
+    );
+  const signOut = () =>
+    getSession.mockResolvedValue({ headers: new Headers(), response: null });
+  const routeOf = ({ headers }: Response) => {
+    const route = headers.get("x-middleware-rewrite");
+    return route && route.replace("http://app.test", "");
+  };
+  beforeEach(() => {
+    isAppPublic.mockImplementation(async (address) => address === "lager");
+  });
+
+  it("stands at its address without a session, and does not know who asks", async () => {
+    signOut();
+    const response = await ask(`/a/lager/${PAGE}?eintrag=x`);
+    const { headers } = response;
+    expect(routeOf(response)).toBe(`/app-oeffentlich/lager/${PAGE}?eintrag=x`);
+    const passed = headers.get("x-middleware-override-headers")!.split(",");
+    expect(passed).not.toContain("cookie");
+    expect(passed).not.toContain("authorization");
+    expect(JSON.stringify([...headers])).not.toContain("secret");
+    expect(headers.getSetCookie()).toEqual([]);
+    expect(headers.get("cache-control")).toBe("no-store");
+    expect(headers.get("referrer-policy")).toBe("no-referrer");
+    expect(headers.get("x-robots-tag")).toBe("noindex, nofollow");
+    const policy = headers.get("content-security-policy")!;
+    expect(policy).toContain("default-src 'none'");
+    expect(policy).toContain("frame-ancestors 'none'");
+    expect(findApp).not.toHaveBeenCalled();
+  });
+
+  it("is the app itself with access, and what everybody gets without", async () => {
+    const own = await ask("/a/lager");
+    expect(routeOf(own)).toBeNull();
+    expect(own.headers.get("x-middleware-next")).toBe("1");
+    expect(isAppPublic).not.toHaveBeenCalled();
+    findApp.mockResolvedValue(null);
+    const stranger = await ask("/a/lager");
+    expect(routeOf(stranger)).toBe("/app-oeffentlich/lager");
+    expect(stranger.headers.getSetCookie()).toEqual([]);
+    // One that is not public is answered by its page, as if there was none.
+    const other = await ask("/a/anderswo");
+    expect(routeOf(other)).toBeNull();
+    expect(other.headers.get("x-middleware-next")).toBe("1");
+  });
+
+  it("still has its sign-in, also for whoever is signed in without access", async () => {
+    const path = `/a/lager/${PAGE}?anmelden`;
+    const signIn = `/app-anmeldung/lager/${PAGE}`;
+    expect(routeOf(await ask(path))).toBeNull();
+    findApp.mockResolvedValue(null);
+    expect(routeOf(await ask(path))).toBe(signIn);
+    expect(routeOf(await ask("/a/anderswo?anmelden"))).toBeNull();
+    signOut();
+    isAppPublic.mockClear();
+    for (const app of ["lager", "anderswo"]) {
+      expect(routeOf(await ask(`/a/${app}?anmelden`))).toBe(
+        `/app-anmeldung/${app}`,
+      );
+    }
+    expect(isAppPublic).not.toHaveBeenCalled();
+  });
+
+  it("is only read, and has no other way to it", async () => {
+    signOut();
+    const sent = await ask("/a/lager", { method: "POST" });
+    expect(sent.headers.get("location")).toBe("http://app.test/anmelden");
+    for (const path of ["/app-oeffentlich", "/app-oeffentlich/lager"]) {
+      expect((await ask(path)).status, path).toBe(404);
+    }
+  });
+
+  it("counts its views for the address, whoever asks", async () => {
+    findApp.mockResolvedValue(null);
+    await ask("/a/lager");
+    signOut();
+    await ask("/a/lager");
+    await ask("/a/anderswo");
+    expect(countPublicAppView).toHaveBeenCalledTimes(2);
+    countPublicAppView.mockResolvedValue({ seconds: 3, capacity: 300 });
+    const refused = await ask("/a/lager");
+    expect(refused.status).toBe(429);
+    expect(refused.headers.get("retry-after")).toBe("3");
+    expect(refused.headers.get("cache-control")).toBe("no-store");
+    // The way to the sign-in stays.
+    expect((await ask("/a/lager?anmelden")).status).toBe(200);
+    expect((await ask("/a/anderswo")).status).toBe(200);
+  });
+
+  it("is not taken for one that does not exist when that cannot be found out", async () => {
+    signOut();
+    isAppPublic.mockRejectedValue(new Error("lager"));
+    for (const path of ["/a/lager", "/a/anderswo"]) {
+      const response = await ask(path);
+      expect(response.status, path).toBe(503);
+      expect(response.headers.get("retry-after")).toBe("5");
+    }
+    expect(log).toHaveBeenCalledWith("error", "app not served", {});
+  });
+
+  it("loads its entries without a session, with a limit of their own", async () => {
+    const path = `${publicAppDataPath(ID)}/pages/${PAGE}/entries`;
+    const response = await ask(path);
+    const { headers } = response;
+    expect(headers.get("x-middleware-next")).toBe("1");
+    const passed = headers.get("x-middleware-override-headers")!.split(",");
+    expect(passed).not.toContain("cookie");
+    expect(passed).not.toContain("authorization");
+    expect(headers.getSetCookie()).toEqual([]);
+    expect(headers.get("cache-control")).toBe("no-store");
+    expect(headers.get("referrer-policy")).toBe("no-referrer");
+    expect(headers.get("x-robots-tag")).toBe("noindex, nofollow");
+    expect(headers.get("cross-origin-resource-policy")).toBe("same-origin");
+    // A file has a policy of its own.
+    expect(headers.has("content-security-policy")).toBe(false);
+    for (const method of ["POST", "PUT", "PATCH", "DELETE", "OPTIONS"]) {
+      expect((await ask(path, { method })).status, method).toBe(405);
+    }
+    expect(getSession).not.toHaveBeenCalled();
+    expect(countPublicAppView).not.toHaveBeenCalled();
+    expect(countPublicRequest).not.toHaveBeenCalled();
+    countPublicAppData.mockResolvedValue({ seconds: 3, capacity: 6000 });
+    expect((await ask(path)).status).toBe(429);
   });
 });

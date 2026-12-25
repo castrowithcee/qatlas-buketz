@@ -115,8 +115,8 @@ describe("the choice in the head of an app", () => {
 });
 
 describe("the note below the app", () => {
-  const show = (isLimited: boolean) => {
-    render(<SeenAsNote {...address} name="Mia Brandt" {...{ isLimited }} />);
+  const show = (isLimited: boolean, name: string | null = "Mia Brandt") => {
+    render(<SeenAsNote {...address} {...{ name, isLimited }} />);
     return screen.getByRole("complementary", { name: "Ansehen als" });
   };
 
@@ -130,6 +130,12 @@ describe("the note below the app", () => {
     expect(
       within(note).getByRole("link", { name: "Beenden" }).getAttribute("href"),
     ).toBe(`${OWN}/q`);
+  });
+
+  it("names nobody for what everybody gets", () => {
+    expect(show(false, null).textContent).toContain(
+      "Du siehst die App, wie sie ohne Konto im Internet steht. Ändern kannst du hier nichts.",
+    );
   });
 
   it("says in general that something can be missing", () => {

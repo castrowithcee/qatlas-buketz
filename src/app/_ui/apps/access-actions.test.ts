@@ -4,11 +4,15 @@ import {
   changeAppAccess,
   changeBaseApp,
   endAppAccess,
+  endPublicApp,
   getAppAccessChoices,
   getBaseApp,
+  getPublicAppState,
   giveAppAccess,
   listAppGrants,
+  makeAppPublic,
   prepareAppGuest,
+  previewPublicApp,
   type AppGrant,
   type BaseApp,
 } from "@/lib/apps";
@@ -18,8 +22,11 @@ import {
   changeAppAccessAction,
   changeAppAddressAction,
   endAppAccessAction,
+  endPublicAppAction,
   giveAppAccessAction,
   loadAppAccessAction,
+  makeAppPublicAction,
+  previewPublicAppAction,
 } from "./access-actions";
 
 vi.mock("next/cache", () => ({ refresh: vi.fn() }));
@@ -31,8 +38,12 @@ vi.mock("@/lib/apps", () => ({
   changeAppAccess: vi.fn(),
   changeBaseApp: vi.fn(),
   endAppAccess: vi.fn(),
+  endPublicApp: vi.fn(),
   getAppAccessChoices: vi.fn(),
   getBaseApp: vi.fn(),
+  getPublicAppState: vi.fn(),
+  makeAppPublic: vi.fn(),
+  previewPublicApp: vi.fn(),
   giveAppAccess: vi.fn(),
   listAppGrants: vi.fn(),
   prepareAppGuest: vi.fn(),
@@ -80,6 +91,9 @@ beforeEach(() => {
       { id: id(7), name: "doppelt" },
     ],
     canInvite: true,
+  });
+  vi.mocked(getPublicAppState).mockResolvedValue({
+    ...{ status: "ok", isPublic: false, refused: null },
   });
 });
 
@@ -226,12 +240,19 @@ it("tells nothing to who does not manage the base, whatever the app", async () =
     vi.mocked(listAppGrants).mockResolvedValue({ status });
     vi.mocked(changeAppAccess).mockResolvedValue({ status });
     vi.mocked(endAppAccess).mockResolvedValue({ status });
+    vi.mocked(getPublicAppState).mockResolvedValue({ status });
+    vi.mocked(previewPublicApp).mockResolvedValue({ status });
+    vi.mocked(makeAppPublic).mockResolvedValue({ status });
+    vi.mocked(endPublicApp).mockResolvedValue({ status });
     const known = { ...app, grantId: id(3), version: 1 };
     answers.push(
       await loadAppAccessAction(app),
       await give(guest),
       await changeAppAccessAction({ ...known, level: "edit" }),
       await endAppAccessAction(known),
+      await previewPublicAppAction(app),
+      await makeAppPublicAction({ ...app, token: "t" }),
+      await endPublicAppAction(app),
     );
   }
   expect(prepareAppGuest).not.toHaveBeenCalled();
@@ -243,6 +264,52 @@ it("needs a session", async () => {
   vi.mocked(getSessionActor).mockResolvedValue(null);
   expect((await loadAppAccessAction(app)).message).toMatch(/angemeldet/);
   expect(listAppGrants).not.toHaveBeenCalled();
+});
+
+describe("opening an app to everybody", () => {
+  const preview = { pages: [], visible: [], entries: [], token: "t2" };
+  const make = () => makeAppPublicAction({ ...app, token: "t1" });
+
+  it("happens only with what was seen", async () => {
+    vi.mocked(previewPublicApp).mockResolvedValue({ status: "ok", preview });
+    expect(await previewPublicAppAction(app)).toMatchObject({
+      ...{ tone: "info", preview, list: { opening: { isPublic: false } } },
+    });
+    vi.mocked(makeAppPublic).mockResolvedValueOnce({
+      ...{ status: "changed", preview },
+    });
+    const changed = await make();
+    expect(changed).toMatchObject({ tone: "error", preview });
+    expect(changed.message).toContain("noch nicht öffentlich");
+    expect(refresh).not.toHaveBeenCalled();
+    vi.mocked(makeAppPublic).mockResolvedValueOnce({ status: "public" });
+    expect((await make()).preview).toBeUndefined();
+    expect(makeAppPublic).toHaveBeenLastCalledWith(
+      ...[{ accountId: "a" }, app.baseId, app.appId, { token: "t1" }],
+    );
+    expect(refresh).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ["personal_area", /persönlichen Base/],
+    ["archived", /archiviert/],
+    ["unpublished", /nicht veröffentlicht/],
+    ["switched_off", /Owner/],
+    ["already_public", /schon öffentlich/],
+  ] as const)("explains %s", async (status, said) => {
+    vi.mocked(previewPublicApp).mockResolvedValue({ status });
+    vi.mocked(makeAppPublic).mockResolvedValue({ status });
+    for (const answer of [await previewPublicAppAction(app), await make()]) {
+      expect(answer.message).toMatch(said);
+      expect(answer.preview).toBeUndefined();
+    }
+  });
+
+  it("ends", async () => {
+    vi.mocked(endPublicApp).mockResolvedValue({ status: "ended" });
+    expect((await endPublicAppAction(app)).tone).toBe("info");
+    expect(refresh).toHaveBeenCalledOnce();
+  });
 });
 
 describe("the address of an app", () => {

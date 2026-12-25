@@ -33,7 +33,7 @@ export function SeenAsMenu({
   pageId,
   ...address
 }: Address & {
-  /** Those who have access to the app. */
+  /** Those who have access to the app, and one without an account while it is public. */
   people: AppPerson[];
   /** Whose eyes it is seen with, null for the own ones. */
   personId: string | null;
@@ -91,8 +91,8 @@ export function SeenAsNote({
   isLimited,
   ...address
 }: Address & {
-  /** Of the person. */
-  name: string;
+  /** Of the person, null for whoever has no account. */
+  name: string | null;
   /** Something can be missing that only the person sees. */
   isLimited: boolean;
 }) {
@@ -109,8 +109,14 @@ export function SeenAsNote({
       <div className="mx-auto flex w-full max-w-[75.25rem] flex-wrap items-center gap-x-4 gap-y-2 pt-2 pr-[calc(env(safe-area-inset-right)+1rem)] pb-[calc(env(safe-area-inset-bottom)+0.5rem)] pl-[calc(env(safe-area-inset-left)+1rem)] text-sm">
         <Icon name="eye" className="size-4 shrink-0 max-md:hidden" />
         <p className="min-w-0 flex-1 basis-48 wrap-anywhere">
-          Du siehst die App mit den Augen von <strong>{name}</strong>. Ändern
-          kannst du hier nichts.
+          {name === null ? (
+            "Du siehst die App, wie sie ohne Konto im Internet steht."
+          ) : (
+            <>
+              Du siehst die App mit den Augen von <strong>{name}</strong>.
+            </>
+          )}{" "}
+          Ändern kannst du hier nichts.
           {isLimited &&
             " Werte aus Bereichen, die du selbst nicht siehst, können fehlen."}
         </p>

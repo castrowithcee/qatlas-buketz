@@ -1,8 +1,12 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { readAppAddress } from "@/lib/apps/address-rules";
+import { findApp, isAppPublic } from "@/lib/apps/use";
 import { isAccountOpen } from "@/lib/auth/account-state";
 import { readAuthEnv } from "@/lib/auth/config";
 import { isBrowserPrefetch } from "@/lib/auth/prefetch";
 import {
+  APP_SIGN_IN_PARAM,
+  appAddressIn,
   appSignInRoute,
   classifyPath,
   domainRoutePath,
@@ -12,7 +16,9 @@ import {
   isAppSignInRoute,
   isDomainRoute,
   isGuestRoute,
+  isPublicAppRoute,
   isPublicContentPath,
+  publicAppRoute,
   readDomainPath,
   readPublicSharePath,
   signInPathFor,
@@ -24,6 +30,8 @@ import {
   countAddress,
   countAppRequest,
   countGuestRequest,
+  countPublicAppData,
+  countPublicAppView,
   countPublicRequest,
 } from "@/lib/rate-limit/clients";
 import { tooManyRequests } from "@/lib/rate-limit/refusal";
@@ -177,8 +185,8 @@ const plainAnswer = (text: string, status: number, headers = {}) =>
     }),
   );
 const nothingHere = () => plainAnswer("Nicht gefunden", 404);
-function notServed(error: unknown): Response {
-  log("error", "domain not served", errorFields(error));
+function notServed(what: "domain" | "app", error: unknown): Response {
+  log("error", `${what} not served`, errorFields(error));
   return plainAnswer("Gerade nicht erreichbar", 503, { "Retry-After": "5" });
 }
 
@@ -222,8 +230,72 @@ async function passDomain(
           }),
     );
   } catch (error) {
-    return notServed(error);
+    return notServed("domain", error);
   }
+}
+
+const isReadOnly = ({ method }: NextRequest) => /^(GET|HEAD)$/.test(method);
+
+/**
+ * What is at the address of an app for whoever does not get the app itself there: its sign-in without a session, and
+ * what everybody gets of a public one. Null for all else, also when the account may open the app. For whoever has no
+ * session an app that is not public looks like none at all, and an error is the same for both.
+ */
+async function readAppRoute(
+  request: NextRequest,
+  accountId: string | null,
+): Promise<{ route: string; isPublic: boolean } | null> {
+  const { pathname, searchParams } = request.nextUrl;
+  const signIn = appSignInRoute(pathname);
+  if (!signIn || !isReadOnly(request)) return null;
+  const toSignIn = { route: signIn, isPublic: false };
+  const asksForSignIn = searchParams.has(APP_SIGN_IN_PARAM);
+  if (accountId === null && asksForSignIn) return toSignIn;
+  const address = readAppAddress(appAddressIn(pathname));
+  const isOpen =
+    address !== null &&
+    !(accountId !== null && (await findApp({ accountId }, address))) &&
+    (await isAppPublic(address));
+  if (!isOpen) return accountId === null ? toSignIn : null;
+  // With another account, for whoever is signed in.
+  return asksForSignIn
+    ? toSignIn
+    : { route: publicAppRoute(pathname)!, isPublic: true };
+}
+
+function withPublicAppHeaders(response: Response): Response {
+  response.headers.set("X-Robots-Tag", "noindex, nofollow");
+  // Nor does a page of somebody else show its images.
+  response.headers.set("Cross-Origin-Resource-Policy", "same-origin");
+  return withPublicHeaders(response);
+}
+
+/** A page of a public app. Like a public page it does not know who asks. */
+async function passPublicApp(
+  request: NextRequest,
+  route: string,
+): Promise<Response> {
+  const refusal = await countPublicAppView(request.headers);
+  if (refusal) {
+    return withPublicAppHeaders(tooManyRequests(request.headers, refusal));
+  }
+  const target = new URL(route, request.url);
+  target.search = request.nextUrl.search;
+  return withPublicAppHeaders(
+    renderPage(request, PUBLIC_POLICY, namelessHeaders(request), target),
+  );
+}
+
+/** What the pages of public apps load. */
+async function passPublicAppData(request: NextRequest): Promise<Response> {
+  const refusal = await countPublicAppData(request.headers);
+  return withPublicAppHeaders(
+    refusal
+      ? tooManyRequests(request.headers, refusal)
+      : isReadOnly(request)
+        ? NextResponse.next({ request: { headers: namelessHeaders(request) } })
+        : new Response(null, { status: 405, headers: { Allow: "GET, HEAD" } }),
+  );
 }
 
 const GUEST_HEADERS = {
@@ -304,11 +376,15 @@ export async function proxy(request: NextRequest): Promise<Response> {
   try {
     domain = await readRequestDomain(request.headers);
   } catch (error) {
-    return notServed(error);
+    return notServed("domain", error);
   }
   if (domain !== null) return passDomain(request, domain);
   const { pathname } = request.nextUrl;
-  if (isDomainRoute(pathname) || isAppSignInRoute(pathname)) {
+  if (
+    isDomainRoute(pathname) ||
+    isAppSignInRoute(pathname) ||
+    isPublicAppRoute(pathname)
+  ) {
     return nothingHere();
   }
   // A file of the build. It passes here only so that the host is looked at.
@@ -336,6 +412,7 @@ export async function proxy(request: NextRequest): Promise<Response> {
   }
 
   if (kind === "public-share") return passPublicShare(request, pathname);
+  if (kind === "public-app-data") return passPublicAppData(request);
   if (kind === "guest-board") return passGuest(request, pathname);
 
   if (kind === "app-look") {
@@ -365,9 +442,26 @@ export async function proxy(request: NextRequest): Promise<Response> {
   const refusal = isSignedIn
     ? await countAppRequest(session.user.id)
     : await countAddress(request.headers);
+  let app: Awaited<ReturnType<typeof readAppRoute>> = null;
+  if (!refusal && kind === "page") {
+    try {
+      app = await readAppRoute(request, isSignedIn ? session.user.id : null);
+    } catch (error) {
+      return notServed("app", error);
+    }
+  }
+  if (app?.isPublic) return passPublicApp(request, app.route);
   let response: Response;
   if (refusal) {
     response = tooManyRequests(request.headers, refusal);
+  } else if (app) {
+    // In place, so that the app is there after the sign-in. Whether there is one, and which, does not count here.
+    response = renderPage(
+      request,
+      appPolicy(),
+      new Headers(request.headers),
+      new URL(app.route, request.url),
+    );
   } else if (isSignedIn) {
     // Next.js sends no header of a handler that is set here already.
     response =
@@ -377,18 +471,9 @@ export async function proxy(request: NextRequest): Promise<Response> {
   } else if (kind === "api") {
     response = NextResponse.json({ error: "unauthorized" }, { status: 401 });
   } else {
-    // In place, so that the app is there after the sign-in. Whether there is one, and which, does not count here.
-    const route = /^(GET|HEAD)$/.test(request.method)
-      ? appSignInRoute(pathname)
-      : null;
-    response = route
-      ? renderPage(
-          request,
-          appPolicy(),
-          new Headers(request.headers),
-          new URL(route, request.url),
-        )
-      : NextResponse.redirect(new URL(signInPathFor(pathname), request.url));
+    response = NextResponse.redirect(
+      new URL(signInPathFor(pathname), request.url),
+    );
   }
   for (const cookie of authHeaders.getSetCookie()) {
     response.headers.append("Set-Cookie", cookie);

@@ -170,6 +170,17 @@ export function openApp(actor: Actor, appId: string): Promise<OpenApp | null> {
   });
 }
 
+/** Whether openPublicApp finds something at the address. */
+export async function isAppPublic(address: string): Promise<boolean> {
+  const { rows } = await readPublic((client) =>
+    client.query<{ isPublic: boolean }>(
+      'SELECT app.open_app_public($1) IS NOT NULL AS "isPublic"',
+      [address],
+    ),
+  );
+  return rows[0]!.isPublic;
+}
+
 /** Nobody changes anything here, and nothing tells of the workspace. */
 export type PublicApp = Omit<OpenApp, "workspaceId" | "canEdit"> & {
   /** The one that counts now, as in findApp. */

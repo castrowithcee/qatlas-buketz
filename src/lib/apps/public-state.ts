@@ -32,9 +32,10 @@ async function selectState(client: PoolClient, appId: string): Promise<State> {
   const { rows } = await client.query<State>(
     `SELECT EXISTS (SELECT 1 FROM base_app_public p WHERE p.app_id = a.id) AS "isPublic",
             CASE WHEN NOT app.may_share_with_groups(a.base_id) THEN 'personal_area'
+                 WHEN NOT s.public_apps THEN 'switched_off'
                  WHEN b.archived_at IS NOT NULL THEN 'archived'
                  WHEN NOT EXISTS (SELECT 1 FROM base_app_version v WHERE v.app_id = a.id) THEN 'unpublished'
-                 WHEN NOT s.public_apps THEN 'switched_off' END AS refused
+            END AS refused
        FROM base_app a
        JOIN base b ON b.id = a.base_id
        JOIN workspace_setting s ON s.workspace_id = a.workspace_id
