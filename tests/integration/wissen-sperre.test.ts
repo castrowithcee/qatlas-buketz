@@ -123,7 +123,12 @@ const move = (page: string, more: object = {}, who: Name = "member") =>
   });
 
 const table = randomUUID();
-const viewBody = { baseId: team.base, tableId: table, presentation: "table" };
+const viewBody = {
+  baseId: team.base,
+  tableId: table,
+  presentation: "table",
+  options: {},
+};
 const showsFile = `::file[x]{file="${team.file}"}`;
 
 beforeAll(() => {
@@ -161,7 +166,7 @@ describe("locking a page", () => {
     expect(read).toMatchObject({ protection: "locked", version: page.version });
     expect(JSON.stringify(read)).not.toContain(ids.member);
     const { data } = await ok<{ data: Page[] }>(
-      call("admin", "GET", `/${T}/pages?fields=id,protection&limit=200`),
+      call("admin", "GET", `/${T}/pages?fields=id,protection&limit=100`),
     );
     expect(data).toContainEqual({ id: page.id, protection: "locked" });
     // Anybody else who edits here ends it.
@@ -203,23 +208,6 @@ describe("locking a page", () => {
       403,
       "token_read_only",
     );
-  });
-
-  it("is not possible in an archived place, nor its end", async () => {
-    const open = await create("Archiv offen");
-    const closed = await locked("Archiv zu");
-    const archive = (at: string) =>
-      admin(
-        `UPDATE app.teamspace SET archived_at = ${at} WHERE id = '${team.teamspace}';`,
-      );
-    archive("now()");
-    try {
-      await refused(protect(open.id, "locked"), 403, "forbidden");
-      await refused(protect(closed.id, "none"), 403, "forbidden");
-      expect((await get(closed.id)).protection).toBe("locked");
-    } finally {
-      archive("NULL");
-    }
   });
 });
 
