@@ -5,7 +5,7 @@ import { getTimeZone } from "@/lib/accounts/time-zone";
 import { getInstanceAdminStatus } from "@/lib/auth/instance-admin";
 import { requireSession } from "@/lib/auth/page";
 import {
-  ADMIN_PATH,
+  ADMIN_OVERVIEW_PATH,
   API_TOKENS_PATH,
   LICENSES_PATH,
   TOTP_SETUP_PATH,
@@ -42,7 +42,7 @@ export default async function AccountPage() {
           API-Tokens
         </Link>
         {admin && (
-          <Link href={ADMIN_PATH} className={buttonClass()}>
+          <Link href={ADMIN_OVERVIEW_PATH} className={buttonClass()}>
             Administration
           </Link>
         )}
