@@ -140,6 +140,7 @@ export async function PlacePageHistory({
       path={historyPath(href)}
       query={query}
       kinds={KINDS}
+      hidesPast={options.hidden}
       tools={<PageTreeButton />}
       above={
         creation.canCreate && (

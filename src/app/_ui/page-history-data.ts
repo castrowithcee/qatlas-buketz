@@ -34,6 +34,10 @@ export async function typeNames(
   return (id) => names.get(id) ?? "Unbekannter Typ";
 }
 
+/** Not the first entry, but what was before belongs to the history of another place. */
+const isCut = ({ isFirst, before }: PageHistoryEntry) =>
+  !isFirst && before === null;
+
 const isRetyped = ({ type, before }: PageHistoryEntry) =>
   before !== null && before.type !== type;
 
@@ -42,10 +46,11 @@ export function pageHistoryItem(
   typeName: TypeName,
   filter: HistoryFilter = null,
 ): HistoryItem {
-  const { number, title, type, before, hasContent, reason } = entry;
+  const { number, title, type, before, hasContent, isFirst, reason } = entry;
   const done: string[] = [];
-  if (before === null) done.push("die Seite angelegt");
+  if (isFirst) done.push("die Seite angelegt");
   else if (hasContent) done.push("die Seite bearbeitet");
+  else if (isCut(entry)) done.push("den Titel oder den Typ geändert");
   if (before && before.title !== title) {
     done.push(`den Titel von „${before.title}“ auf „${title}“ geändert`);
   }
@@ -56,7 +61,7 @@ export function pageHistoryItem(
   }
   return {
     id: String(number),
-    kind: filter ?? (hasContent || before === null ? "content" : "details"),
+    kind: filter ?? (hasContent || isFirst ? "content" : "details"),
     at: entry.createdAt,
     actors: entry.actors,
     text: `hat ${done.join(" und ")}`,
@@ -67,7 +72,7 @@ export function pageHistoryItem(
           ? versionName(entry)
           : `Von Hand gesichert: ${entry.name}`,
     version: hasContent ? number : undefined,
-    alone: before === null || reason === "requested",
+    alone: isFirst || reason === "requested",
   };
 }
 
@@ -105,7 +110,7 @@ export async function versionOptions(
   actor: Actor,
   pageId: string,
   after: number | null,
-): Promise<VersionPart | null> {
+): Promise<(VersionPart & { hidden: boolean }) | null> {
   const list = await listPageVersions(actor, pageId, {
     descending: true,
     limit: VERSIONS_PER_PART,
@@ -115,6 +120,7 @@ export async function versionOptions(
     ? {
         items: list.items.map(versionOption),
         next: list.next === null ? null : String(list.next),
+        hidden: list.hidden,
       }
     : null;
 }

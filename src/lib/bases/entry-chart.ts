@@ -38,28 +38,33 @@ type Amount = {
   /** What is drawn: the count, or the sum or average of the field, null without any value. */
   amount: number | null;
 };
-export type BaseChartPart = Amount & {
-  /** As summarizeBaseEntries tells a group. Null for the entries without a value, and in the rest. */
-  value: GroupedValue;
+export type ChartPart<Value> = Amount & {
+  /** Null for the entries without a value, and in the rest. */
+  value: Value | null;
   /** Of a link alone: the name or title of what value is the id of. */
   name?: string | null;
   /** Of the rest alone: how many groups it has. An entry in several of them counts once. */
   combined?: number;
 };
-export type BaseChart = Amount & {
+export type ChartParts<Value> = {
   /**
    * In the order of their values, behind them the entries without one and then the rest. Empty without a
    * group. split has one amount for each of secondGroups, in their order.
    */
-  groups: (BaseChartPart & { split?: Amount[] })[];
+  groups: (ChartPart<Value> & { split?: Amount[] })[];
   /** What the groups are divided by, each over all entries, in the same order. */
-  secondGroups: BaseChartPart[];
-  /**
-   * What the actor does not see and the numbers lack, as the summaries tell it: of the value, of the groups and of
-   * the second groups. Each only where it can lack something.
-   */
-  hidden: { value?: number; group?: number; secondGroup?: number };
+  secondGroups: ChartPart<Value>[];
 };
+/** A value as summarizeBaseEntries tells that of a group. */
+export type BaseChartPart = ChartPart<NonNullable<GroupedValue>>;
+export type BaseChart = Amount &
+  ChartParts<NonNullable<GroupedValue>> & {
+    /**
+     * What the actor does not see and the numbers lack, as the summaries tell it: of the value, of the groups and of
+     * the second groups. Each only where it can lack something.
+     */
+    hidden: { value?: number; group?: number; secondGroup?: number };
+  };
 export type ReadBaseChartResult =
   | (BaseChart & {
       status: "ok";
@@ -70,18 +75,65 @@ export type ReadBaseChartResult =
   | InvalidQuery
   | TooSlowQuery;
 
-type Drawn = {
+/** As the database tells the parts, null for what the chart is not divided by and without any entries. */
+export type DrawnParts<Value> = {
+  cells?:
+    [part: number, second: number, count: number, amount: number][] | null;
+} & Partial<
+  Record<
+    "group" | "second",
+    (Partial<ChartPart<Value>> & Amount & { part: number })[] | null
+  >
+>;
+type Drawn = DrawnParts<NonNullable<GroupedValue>> & {
   count: number;
   summary: Record<string, BaseFieldSummary>;
   hidden?: { group?: number; second?: number };
-  cells?: [part: number, second: number, count: number, amount: number][];
-} & Partial<
-  Record<"group" | "second", (BaseChartPart & { part: number })[] | null>
->;
+};
 
 /** JSON.parse cannot hold every number of the database. */
-const finite = (amount: number | null) =>
+export const finite = (amount: number | null) =>
   amount !== null && Number.isFinite(amount) ? amount : null;
+
+export function toChartParts<Value>(
+  { cells, group, second }: DrawnParts<Value>,
+  isCount: boolean,
+): ChartParts<Value> {
+  const byPart = new Map(
+    cells?.map(([part, by, count, amount]) => [
+      `${part} ${by}`,
+      { count, amount: finite(amount) },
+    ]),
+  );
+  const toPart = ({
+    value = null,
+    name,
+    combined,
+    count,
+    amount,
+  }: Partial<ChartPart<Value>> & Amount): ChartPart<Value> => ({
+    value,
+    ...(name !== undefined && { name }),
+    ...(combined && { combined }),
+    count,
+    amount: finite(amount),
+  });
+  return {
+    groups: (group ?? []).map((one) => ({
+      ...toPart(one),
+      ...(second && {
+        split: second.map(
+          ({ part }) =>
+            byPart.get(`${one.part} ${part}`) ?? {
+              count: 0,
+              amount: isCount ? 0 : null,
+            },
+        ),
+      }),
+    })),
+    secondGroups: (second ?? []).map(toPart),
+  };
+}
 
 /**
  * The entries that match the filter as a chart, by up to two fields. Of the groups of each only so many stand on
@@ -159,44 +211,12 @@ export function readBaseChart(
     if (!result) return { status: "not_found" };
     const { count, hidden = {} } = result;
     const summary = readSummary(result.summary, summed)[named[0] ?? ""];
-    const cells = new Map(
-      result.cells?.map(([part, by, count, amount]) => [
-        `${part} ${by}`,
-        { count, amount: finite(amount) },
-      ]),
-    );
-    const secondParts = result.second ?? [];
-    const toPart = ({
-      value = null,
-      name,
-      combined,
-      count,
-      amount,
-    }: BaseChartPart): BaseChartPart => ({
-      value,
-      ...(name !== undefined && { name }),
-      ...(combined && { combined }),
-      count,
-      amount: finite(amount),
-    });
     return {
       status: "ok",
       count,
       amount:
         value.summary === "count" ? count : (summary?.[value.summary] ?? null),
-      groups: (result.group ?? []).map((group) => ({
-        ...toPart(group),
-        ...(second && {
-          split: secondParts.map(
-            ({ part }) =>
-              cells.get(`${group.part} ${part}`) ?? {
-                count: 0,
-                amount: value.summary === "count" ? 0 : null,
-              },
-          ),
-        }),
-      })),
-      secondGroups: secondParts.map(toPart),
+      ...toChartParts(result, value.summary === "count"),
       hidden: {
         ...(summary?.hidden !== undefined && { value: summary.hidden }),
         ...(hidden.group !== undefined && { group: hidden.group }),

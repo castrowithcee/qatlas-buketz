@@ -116,6 +116,19 @@ describe("HistoryView", () => {
     expect(screen.getByText("Noch gibt es keine Fassung.")).toBeDefined();
   });
 
+  it("says that something is hidden, and neither who nor when nor how much", () => {
+    show();
+    expect(screen.queryByText(/verborgen/)).toBeNull();
+    cleanup();
+    show({ hidesPast: true, compare: null });
+    expect(screen.getByText(/verborgen/).textContent).toBe(
+      "Frühere Fassungen und Verlauf aus der Zeit an einem anderen Ort sind verborgen. Sehen kann sie nur, wer dort das Recht dazu hat.",
+    );
+    expect(
+      screen.getByText("Noch gibt es keine Fassung, die du sehen kannst."),
+    ).toBeDefined();
+  });
+
   it("only reads the newer one where there is none before", () => {
     const only = { from: undefined, to: 1 };
     expect(viewOf({}, only)).toBe("to");
