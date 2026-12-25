@@ -35,7 +35,7 @@ it("counts days, and hours on the last one", () => {
   expect(after(0.5)).toBe("noch 1 Stunde");
 });
 
-it("asks, takes it back and loads the app anew", async () => {
+it("asks, takes it back and loads the workspace anew", async () => {
   const assign = vi.fn();
   vi.stubGlobal("location", { ...window.location, assign });
   vi.mocked(restoreWorkspaceAction).mockResolvedValue({ status: "restored" });
@@ -47,7 +47,7 @@ it("asks, takes it back and loads the app anew", async () => {
   );
   await click("Zurückholen");
   expect(restoreWorkspaceAction).toHaveBeenCalledWith("w");
-  expect(assign).toHaveBeenCalledWith("/");
+  expect(assign).toHaveBeenCalledWith("/workspaces/w/projekte");
 });
 
 it("keeps saying why when the list loses the workspace", async () => {

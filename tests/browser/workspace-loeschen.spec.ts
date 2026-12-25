@@ -100,6 +100,8 @@ async function restoreFromSwitcher(
       await switcher.focus();
       await page.keyboard.press("Enter");
       await expect(item).toBeVisible();
+      // The menu takes the focus a moment after it is shown.
+      await expect(page.getByRole("menu").locator(":focus")).toHaveCount(1);
       // The deleted ones come last.
       await page.keyboard.press("End");
       await expect(item).toBeFocused();

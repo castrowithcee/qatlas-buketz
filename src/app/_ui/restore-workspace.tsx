@@ -2,10 +2,9 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { HOME_PATH, TOTP_SETUP_PATH } from "@/lib/auth/routes";
+import { TOTP_SETUP_PATH, workspaceProjectsPath } from "@/lib/auth/routes";
 import { Button } from "./button";
 import type { DeletedPlace } from "./deleted-workspaces";
-import { remember, WORKSPACE_COOKIE } from "./device-prefs";
 import { FormSheet } from "./form-sheet";
 import {
   restoreWorkspaceAction,
@@ -34,9 +33,8 @@ function RestoreSheet({
       () => NO_ANSWER,
     );
     if (answer.status === "refused") return setRefusal(answer);
-    remember(WORKSPACE_COOKIE, workspace.id);
     // A full load: the router still holds what was there without it.
-    window.location.assign(HOME_PATH);
+    window.location.assign(workspaceProjectsPath(workspace.id));
   }
 
   return (
