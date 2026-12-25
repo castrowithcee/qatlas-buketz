@@ -174,6 +174,15 @@ export function fileContentPath(fileId: string): string {
   return `${API_V1_PREFIX}files/${fileId}/content`;
 }
 
+/** Below it lies nothing but what a page of the app may show in a frame. */
+export const HTML_PAGES_PREFIX = "/api/html-pages/";
+
+/** An HTML file as a page, for a frame of the app. Anybody else gets a download. */
+export const htmlPagePath = (fileId: string) => `${HTML_PAGES_PREFIX}${fileId}`;
+
+/** What stands in an HTML file, and what of it such a page leaves out. */
+export const htmlSourcePath = (fileId: string) => `/api/html-sources/${fileId}`;
+
 /** What is shared with the account in a workspace, without any place. */
 export function sharedPagesPath(workspaceId: string): string {
   return `/workspaces/${workspaceId}/geteilt`;

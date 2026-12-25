@@ -1,8 +1,10 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { isAccountOpen } from "@/lib/auth/account-state";
 import { readAuthEnv } from "@/lib/auth/config";
+import { isBrowserPrefetch } from "@/lib/auth/prefetch";
 import {
   classifyPath,
+  HTML_PAGES_PREFIX,
   INVITATION_PREFIX,
   isPublicContentPath,
   readPublicSharePath,
@@ -29,6 +31,8 @@ const appPolicy = () => [
   // is pasted. Not every browser counts a WebSocket as 'self'.
   "font-src 'self' data:",
   `connect-src 'self' data: blob: ${readAuthEnv().publicUrl.origin.replace(/^http/, "ws")}`,
+  // A link in an HTML file must not lead its frame to another page, of the app or elsewhere.
+  `frame-src ${readAuthEnv().publicUrl.origin}${HTML_PAGES_PREFIX}`,
   "object-src 'none'",
   "base-uri 'self'",
 ];
@@ -126,6 +130,13 @@ async function mayBeListed(pathname: string): Promise<boolean> {
  * far as src/lib/rate-limit/routes.ts does not leave that to somebody else.
  */
 export async function proxy(request: NextRequest): Promise<Response> {
+  // Before a session counts. Whoever opens the address then makes the browser ask again.
+  if (isBrowserPrefetch(request.headers)) {
+    return new Response(null, {
+      status: 503,
+      headers: { "Cache-Control": "no-store" },
+    });
+  }
   const { pathname } = request.nextUrl;
   const kind = classifyPath(pathname);
   if (kind === "public") {

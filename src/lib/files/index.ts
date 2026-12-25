@@ -17,6 +17,7 @@ export * from "./embedded";
 export * from "./entries";
 export * from "./export";
 export * from "./folders";
+export * from "./html";
 export * from "./move";
 export * from "./moved";
 export * from "./preview";
@@ -221,7 +222,7 @@ export type DownloadableFile = {
 };
 
 export type DownloadResult =
-  | { status: "ok"; file: DownloadableFile }
+  | { status: "ok"; file: DownloadableFile & { scanStatus: ScanStatus } }
   | { status: "not_found" }
   /** Only told to whoever uploaded it, for everybody else the file does not exist. */
   | { status: "blocked"; threat: string };
@@ -235,11 +236,12 @@ export async function getDownload(
   const file = await withActingAccount(actor, async (client) => {
     const result = await client.query<
       Omit<DownloadableFile, "open"> & {
+        scanStatus: ScanStatus;
         storageKey: string;
         threat: string | null;
       }
     >(
-      `SELECT ${columns(["name", "contentType", "version", "size"])}, v.storage_key AS "storageKey", v.threat
+      `SELECT ${columns(["name", "contentType", "version", "size", "scanStatus"])}, v.storage_key AS "storageKey", v.threat
          FROM ${FILE_WITH_VERSION} WHERE f.id = $1`,
       [fileId],
     );
