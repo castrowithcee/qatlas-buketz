@@ -18,7 +18,8 @@ export const USE_NOUNS: Record<FileUse["kind"], string> = {
 const REASONS: Partial<Record<UseReason, string>> = {
   earlier_version: "Wird für eine frühere Fassung gebraucht.",
   trash: "Wird für etwas im Papierkorb gebraucht.",
-  pending: "Wird gerade für einen Import oder von einem Gast eines Boards gebraucht.",
+  pending:
+    "Wird gerade für einen Import oder von einem Gast eines Boards gebraucht.",
 };
 
 /** Where and why something needs a file, as far as the account may know. */
