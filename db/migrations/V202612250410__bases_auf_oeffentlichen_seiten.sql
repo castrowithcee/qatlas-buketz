@@ -316,7 +316,7 @@ BEGIN
   SELECT b.id FROM app.public_base b JOIN app.public_share s ON s.id = b.share_id
    WHERE b.place_id = ANY (places)
      AND (b.page_id = ANY (gone)
-       OR (s.page_id IS NOT NULL AND NOT app.is_page_published(s.place_id, s.page_id, b.page_id)));
+       OR NOT app.is_page_published(s.place_id, s.page_id, b.page_id));
   RETURN NULL;
 END;
 $$;
