@@ -193,3 +193,47 @@ describe("what is left to certain people", () => {
     expect(screen.queryByRole("button")).toBeNull();
   });
 });
+
+it("still knows a change that is under way when the window is opened again", async () => {
+  // happy-dom has no popover API.
+  HTMLElement.prototype.hidePopover ??= () => {};
+  const asked = vi.fn(() => new Promise<never>(() => {}));
+  const [anna, bea] = ["Anna", "Bea"].map((name) => ({
+    ...{ kind: "account" as const, id: name, name },
+  }));
+  render(
+    <LockScope
+      what="diese Sache"
+      name="Plan"
+      lock="restricted"
+      people={{ entered: [anna!], hidden: 0, covers: false, from: null }}
+      me="Anna"
+      isIn
+      mayEdit
+      mayRestrict
+      change={asked}
+      load={async () => ({ candidates: [anna!, bea!] })}
+    >
+      <LockMark lock="restricted" opens />
+    </LockScope>,
+  );
+  const open = () => click("Festlegen, wer bearbeiten darf");
+  await open();
+  await act(
+    async () =>
+      void fireEvent.click(
+        screen.getByRole("menuitemcheckbox", { name: "Bea" }),
+      ),
+  );
+  await click("Fertig");
+  await open();
+  // Otherwise the list would go with Bea on it, and nobody would have been asked.
+  await act(
+    async () =>
+      void fireEvent.click(
+        screen.getByRole("radio", { name: /^Alle mit Bearbeitungsrecht/ }),
+      ),
+  );
+  screen.getByRole("dialog", { name: "Liste aufheben" });
+  expect(asked).toHaveBeenCalledOnce();
+});
