@@ -6,8 +6,17 @@ import { encodeCursor } from "@/lib/api/query";
 import { inspectionPath } from "@/lib/auth/routes";
 import type { StatusCategory } from "@/lib/catalogs";
 import type { FileEntryPage } from "@/lib/files";
-import type { InspectedTasks } from "@/lib/inspection";
+import type { BaseEntry } from "@/lib/bases";
+import { comparedAs } from "@/lib/bases/entry";
+import { entryField } from "@/lib/bases/view-options";
+import type {
+  InspectedEntries,
+  InspectedEntry,
+  InspectedTasks,
+} from "@/lib/inspection";
 import type { Comment } from "@/lib/tasks";
+import { resultShownAs } from "../../bases/[baseId]/tabellen/[tableId]/data";
+import type { InspectedField } from "./values";
 import { deadlineText } from "../../projekte/[projectId]/aufgaben/values";
 
 /** The lists of an inspected area as the browser gets them, one part after the other. */
@@ -15,6 +24,7 @@ import { deadlineText } from "../../projekte/[projectId]/aufgaben/values";
 export const FILES_PER_PART = 100;
 export const TASKS_PER_PART = 100;
 export const COMMENTS_PER_PART = 20;
+export const ENTRIES_PER_PART = 100;
 
 type Part<Item> = { items: Item[]; next: string | null };
 
@@ -76,6 +86,40 @@ export const taskPart = (
   next: next && encodeCursor(next),
 });
 
+/** How the values of the fields read, with what the inspection knows of them. */
+export const inspectedFields = ({
+  fields,
+  options,
+}: Pick<InspectedEntry, "fields" | "options">): InspectedField[] =>
+  fields.map((field) => {
+    const as = comparedAs(entryField(field));
+    return {
+      id: field.id,
+      name: field.name,
+      type: field.type,
+      as: as && {
+        type: as.type,
+        format:
+          (field.type === "formula" ? resultShownAs(field) : field)?.format ??
+          null,
+        options: options[as.fieldId] ?? [],
+      },
+      isList: as?.list ?? false,
+    };
+  });
+
+export type EntryPart = Part<BaseEntry> & Pick<InspectedEntries, "people">;
+
+export const entryPart = ({
+  items,
+  people,
+  next,
+}: InspectedEntries): EntryPart => ({
+  items,
+  people,
+  next: next && encodeCursor(next),
+});
+
 export type CommentItem = Pick<
   Comment,
   "id" | "author" | "body" | "createdAt"
@@ -86,7 +130,10 @@ export type CommentItem = Pick<
 export type CommentPart = Part<CommentItem>;
 
 export function commentPart(
-  { items, next }: Part<Comment>,
+  {
+    items,
+    next,
+  }: Part<Pick<Comment, "id" | "author" | "body" | "createdAt" | "editedAt">>,
   timeZone: string,
 ): CommentPart {
   const time = new Intl.DateTimeFormat("de-DE", {

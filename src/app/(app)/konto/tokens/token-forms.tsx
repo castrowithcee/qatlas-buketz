@@ -118,15 +118,17 @@ export function CreateTokenForm({
                       />
                     </Check>
                   ))}
-                  {workspace.bases.map((base) => (
-                    <Check key={base.id} {...chosen("base", base.id)}>
-                      <Named
-                        kind="base"
-                        id={base.id}
-                        name={`Base ${base.name}${archivedText(base)}`}
-                      />
-                    </Check>
-                  ))}
+                  {workspace.bases
+                    .filter((base) => !base.personal)
+                    .map((base) => (
+                      <Check key={base.id} {...chosen("base", base.id)}>
+                        <Named
+                          kind="base"
+                          id={base.id}
+                          name={`Base ${base.name}${archivedText(base)}`}
+                        />
+                      </Check>
+                    ))}
                   {workspace.personal.map((area) => (
                     <Check key={area.id} {...chosen("personal", area.id)}>
                       {area.name}
@@ -143,6 +145,14 @@ export function CreateTokenForm({
                         {project.archived && " (archiviert)"}
                       </Check>
                     ))}
+                  {workspace.bases
+                    .filter((base) => base.personal)
+                    .map((base) => (
+                      <Check key={base.id} {...chosen("base", base.id)}>
+                        Persönliche Base {base.name}
+                        {archivedText(base)}
+                      </Check>
+                    ))}
                 </div>
               )}
             </div>
@@ -155,8 +165,9 @@ export function CreateTokenForm({
         </Check>
         <p className="text-muted pl-8 text-sm">
           Gilt für deinen eigenen Bereich und die, zu denen du eingeladen bist,
-          samt ihren Projekten, auch für spätere. Zusammen mit der Auswahl eines
-          persönlichen Bereichs oder Projekts geht das nicht.
+          samt ihren Projekten und Bases, auch für spätere. Zusammen mit der
+          Auswahl eines persönlichen Bereichs, Projekts oder einer persönlichen
+          Base geht das nicht.
         </p>
       </div>
       <Disclosure

@@ -23,7 +23,7 @@ export function RulesText({
   );
 }
 
-/** Opens what counts in a personal area or a project in it. */
+/** Opens what counts in a personal area or a place in it. */
 export function AreaRules({
   rules,
   compact = false,

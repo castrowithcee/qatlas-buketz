@@ -19,6 +19,7 @@ import { Button, buttonClass } from "@/app/_ui/button";
 import { FileContent } from "@/app/_ui/files/content";
 import { hasPreview, imageUrl, isImage } from "@/app/_ui/files/content-type";
 import { HtmlPreview } from "@/app/_ui/files/html-preview";
+import { ObjectDrop } from "@/app/_ui/files/object-drop";
 import { fileSize } from "@/app/_ui/files/size";
 import { FileUsages } from "@/app/_ui/files/usages";
 import { Notice } from "@/app/_ui/form";
@@ -91,6 +92,7 @@ export function Attachments({
   onChanged,
   chooser,
   actionsOf,
+  dropOn,
 }: {
   workspaceId: string;
   /** Of the uploads. */
@@ -118,6 +120,8 @@ export function Attachments({
   chooser: ReactNode;
   /** What else can be done with a file. */
   actionsOf?: (item: AttachmentItem) => ReactNode;
+  /** The name of the object, when files can be dropped anywhere on it and not only here. */
+  dropOn?: string;
 }) {
   const uploads = useUploads(scope);
   const section = useRef<HTMLElement>(null);
@@ -174,24 +178,25 @@ export function Attachments({
     return () => document.removeEventListener("paste", onPaste);
   }, [canAttach, upload]);
 
-  const drop = canAttach && {
-    onDragOver(event: DragEvent) {
-      if (!hasFiles(event)) return;
-      event.preventDefault();
-      setOver(true);
-    },
-    onDragLeave(event: DragEvent) {
-      if (!section.current!.contains(event.relatedTarget as Node)) {
+  const drop = canAttach &&
+    dropOn === undefined && {
+      onDragOver(event: DragEvent) {
+        if (!hasFiles(event)) return;
+        event.preventDefault();
+        setOver(true);
+      },
+      onDragLeave(event: DragEvent) {
+        if (!section.current!.contains(event.relatedTarget as Node)) {
+          setOver(false);
+        }
+      },
+      onDrop(event: DragEvent) {
+        if (!hasFiles(event)) return;
+        event.preventDefault();
         setOver(false);
-      }
-    },
-    onDrop(event: DragEvent) {
-      if (!hasFiles(event)) return;
-      event.preventDefault();
-      setOver(false);
-      upload(event.dataTransfer.files);
-    },
-  };
+        upload(event.dataTransfer.files);
+      },
+    };
 
   const open = uploads.filter((entry) => !listed(entry));
 
@@ -202,6 +207,9 @@ export function Attachments({
       {...drop}
       className={`rounded-box ${sectionClass} ${over ? "outline-accent bg-active outline-2 outline-offset-4 outline-dashed" : ""}`}
     >
+      {dropOn !== undefined && (
+        <ObjectDrop name={dropOn} onFiles={canAttach ? upload : undefined} />
+      )}
       <AttachmentsHeading />
       {items.length === 0 && open.length === 0 && !note && (
         <p className="text-muted text-sm">Noch keine Anhänge.</p>

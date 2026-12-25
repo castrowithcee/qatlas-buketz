@@ -13,9 +13,11 @@ import { UUID } from "./entry";
 import type { BaseField, NumberFormat } from "./fields";
 import {
   errorAt,
+  resettleFormulas,
   schemaOf,
   settleFormulas,
   unstoredUse,
+  withoutConcealed,
   type FormulaPlan,
   type PlannedField,
 } from "./formula-plan";
@@ -50,6 +52,12 @@ export type InvalidFormula = {
 
 /** A format is only for numbers, as far as the actor may know that these are some. */
 export type UnfitFormat = { status: "unfit_format" };
+
+/** A plan that takes no account of formulas and lookups in personal areas of others. */
+export type OpenPlan = FormulaPlan & {
+  /** The ids of those that depend on the field, for resettle once the plan is written. */
+  concealed: string[];
+};
 
 /** With the names of the fields, or as it is stored, with their ids. */
 export type FormulaText = string | { stored: string };
@@ -90,7 +98,7 @@ export async function planFormula(
   | InvalidFormula
   | FormulaInUse
   | UnfitFormat
-  | ({ status: "ok" } & FormulaPlan & {
+  | ({ status: "ok" } & OpenPlan & {
         result: FormulaType | null;
         /** As it would be, and all fields that the actor sees, with those that it reads. */
         field: PlannedField;
@@ -135,9 +143,12 @@ export async function planFormula(
     );
   }
 
-  const fields = await loadAll(client, tableId, fieldId);
   // As it is for a field that does not exist yet.
   const id = fieldId ?? NEW_FIELD;
+  const { fields, concealed } = withoutConcealed(
+    await loadAll(client, tableId, fieldId),
+    id,
+  );
   const field: PlannedField = {
     ...(fields.find((field) => field.id === fieldId) ?? {
       name: "",
@@ -161,7 +172,13 @@ export async function planFormula(
   const settled = settleFormulas(fields, { ...field });
   switch (settled.status) {
     case "ok":
-      return { ...settled, result: checked.formula.type, field, visible };
+      return {
+        ...settled,
+        concealed,
+        result: checked.formula.type,
+        field,
+        visible,
+      };
     case "unfit_format":
       return settled;
     case "in_use":
@@ -217,8 +234,11 @@ export async function planDependents(
   client: PoolClient,
   field: Pick<BaseField, "id" | "tableId">,
   change: { format: NumberFormat | null; multiple: boolean | null },
-): Promise<FormulaInUse | UnfitFormat | ({ status: "ok" } & FormulaPlan)> {
-  const fields = await loadAll(client, field.tableId, field.id);
+): Promise<FormulaInUse | UnfitFormat | ({ status: "ok" } & OpenPlan)> {
+  const { fields, concealed } = withoutConcealed(
+    await loadAll(client, field.tableId, field.id),
+    field.id,
+  );
   const before = fields.find(({ id }) => id === field.id)!;
   const settled = settleFormulas(fields, {
     ...before,
@@ -226,9 +246,8 @@ export async function planDependents(
     // Its target only from here, because the actor may not see it.
     link: before.link && { ...before.link, multiple: !!change.multiple },
   });
-  if (settled.status === "ok" || settled.status === "unfit_format") {
-    return settled;
-  }
+  if (settled.status === "ok") return { ...settled, concealed };
+  if (settled.status === "unfit_format") return settled;
   if (settled.status === "in_use") {
     return describeInUse(client, settled.fieldIds);
   }
@@ -273,21 +292,58 @@ export async function isInKeptFormula(
   return rows[0]!.used;
 }
 
+/** A field that has changed along with another one. */
+export type Settled = {
+  id: string;
+  baseId: string;
+  /** Null when nobody is to be told: a personal area is the cause, and the field is not in it. */
+  version: number | null;
+};
+export const SETTLED = `settled_id AS id, place_id AS "baseId", now_version AS version`;
+
 /**
- * Writes the plan for the table and tells which fields have a new version by it, those of other
- * tables included. newId is the one that a new field got meanwhile.
+ * Writes what the formulas with these ids result in now, and marks those formulas and lookups that no
+ * longer fit what they read. Tells which fields have a new version by it, and which of those that do not
+ * fit lie in a personal area of somebody else.
+ */
+export async function resettle(
+  client: PoolClient,
+  tableId: string,
+  ids: string[],
+): Promise<{ settled: Settled[]; unfit: string[]; concealed: Set<string> }> {
+  const { rows } = await client.query<{ field: PlannedField }>(
+    "SELECT f.field FROM app.settled_base_formula_fields($1, $2::uuid[]) f (field)",
+    [tableId, ids],
+  );
+  const fields = rows.map(({ field }) => field);
+  const { writes, unfit } = resettleFormulas(fields, new Set(ids));
+  const settled =
+    writes.length + unfit.length > 0
+      ? await client.query<Settled>(
+          `SELECT ${SETTLED} FROM app.resettle_base_formulas($1, $2::jsonb, $3::uuid[])`,
+          [tableId, JSON.stringify(writes), unfit],
+        )
+      : { rows: [] };
+  return {
+    settled: settled.rows,
+    unfit,
+    concealed: new Set(
+      fields.filter(({ concealed }) => concealed).map(({ id }) => id),
+    ),
+  };
+}
+
+/**
+ * Writes the plan for the table and tells which fields have changed by it, those of other tables
+ * included. newId is the one that a new field got meanwhile.
  */
 export async function writeFormulas(
   client: PoolClient,
   tableId: string,
   { writes, outdates }: FormulaPlan,
   newId?: string,
-): Promise<{ id: string; baseId: string; version: number }[]> {
-  const { rows } = await client.query<{
-    id: string;
-    baseId: string;
-    version: number;
-  }>(
+): Promise<Settled[]> {
+  const { rows } = await client.query<Settled>(
     `SELECT written_id AS id, place_id AS "baseId", now_version AS version
        FROM app.set_base_formulas($1, $2::jsonb)`,
     [

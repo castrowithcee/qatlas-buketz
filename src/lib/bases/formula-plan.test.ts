@@ -7,6 +7,7 @@ import {
   retypeField,
   schemaOf,
   settleFormulas,
+  withoutConcealed,
   type PlannedField,
 } from "./formula-plan";
 
@@ -311,6 +312,48 @@ it("puts an error where the text names the field", () => {
   expect(at(id(TAXED))).toMatchObject({ start: 4, end: 11 });
   expect(at(id(AMOUNT))).toMatchObject({ start: 14, end: 16 });
   expect(at(null)).toMatchObject({ start: 0, end: 16 });
+});
+
+it("sets those apart that a change must not wait for, and only when they depend on it", () => {
+  const own = { tableId: "notes", baseId: "own", concealed: true };
+  const link = field(20, "link", {
+    ...own,
+    link: {
+      kind: "entry",
+      multiple: true,
+      target: { baseId: "shop", tableId: "orders", fieldId: null },
+    },
+  });
+  const sum = formula(21, "SUM(F20.F7)", [20, AGAIN], own, {
+    stored: false,
+    bases: ["own", "shop"],
+  });
+  const over = formula(22, "F21 * 2", [21], own, { stored: false });
+  const apart = formula(23, "1 + 1", [], own);
+  const all = [...fields(), link, sum, over, apart];
+  const change = changed(AGAIN, '"viel"');
+  // Everybody else would be told of what does not fit any more.
+  expect(settleFormulas(all, change).status).not.toBe("ok");
+  const open = withoutConcealed(all, id(AGAIN));
+  expect(open.concealed).toEqual([id(21), id(22)]);
+  expect(open.fields.map((one) => one.id)).toEqual(
+    [...fields(), link, apart].map((one) => one.id),
+  );
+  const settled = settleFormulas(open.fields, change);
+  expect(settled).toMatchObject({ status: "ok", writes: [{ id: id(AGAIN) }] });
+
+  const after = all.map((one) =>
+    one.id === id(AGAIN)
+      ? { ...change, formula: { ...change.formula, result: { kind: "text" } } }
+      : one,
+  ) as PlannedField[];
+  expect(resettleFormulas(after, new Set(open.concealed))).toEqual({
+    writes: [],
+    unfit: [id(21)],
+  });
+  // The own change is held up by what depends on it.
+  const mine = all.map((one) => ({ ...one, concealed: false }));
+  expect(withoutConcealed(mine, id(AGAIN)).concealed).toEqual([]);
 });
 
 describe("resettleFormulas", () => {

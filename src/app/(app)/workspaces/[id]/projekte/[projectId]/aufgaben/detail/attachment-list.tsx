@@ -27,12 +27,15 @@ import { Hidden, useSend } from "./use-send";
 export function AttachmentList({
   accountId,
   target,
+  title,
   items,
   canAttach,
   maxBytes,
 }: {
   accountId: string;
   target: CommentTarget;
+  /** Of the task. */
+  title: string;
   items: AttachmentItem[];
   canAttach: boolean;
   maxBytes: number;
@@ -46,6 +49,7 @@ export function AttachmentList({
       url={`/api/v1/tasks/${taskId}/projects/${projectId}/attachments`}
       gone="Die Aufgabe gibt es hier nicht mehr."
       target={target}
+      dropOn={title}
       detach={detachAttachmentAction}
       items={items}
       hrefOf={(file) =>

@@ -78,7 +78,7 @@ function PlaceGroup({
             entry,
             workspaceId,
             pathname,
-            workspace?.personalProjects,
+            workspace?.personalPlaces,
           )}
           className="min-h-target flex min-w-0 flex-1 items-center px-1 py-1 text-sm font-semibold"
         >
@@ -137,10 +137,10 @@ function EntryLink({
   pathname,
   counts,
   onSearch,
-  personalProjects,
+  personalPlaces,
 }: {
   entry: NavEntry;
-  personalProjects: string[] | undefined;
+  personalPlaces: string[] | undefined;
   workspaceId: string | null;
   pathname: string;
   counts: NavCounts;
@@ -159,12 +159,7 @@ function EntryLink({
         },
       })}
       href={entry.href(workspaceId)}
-      aria-current={currentEntry(
-        entry,
-        workspaceId,
-        pathname,
-        personalProjects,
-      )}
+      aria-current={currentEntry(entry, workspaceId, pathname, personalPlaces)}
       className={`${ROW} text-muted aria-[current]:text-fg`}
     >
       <Icon name={entry.icon} />
@@ -272,7 +267,7 @@ export function Sidebar({
       key={entry.title}
       entry={entry}
       workspaceId={selected?.id ?? null}
-      personalProjects={selected?.personalProjects}
+      personalPlaces={selected?.personalPlaces}
       pathname={pathname}
       counts={counts}
       onSearch={onSearch}

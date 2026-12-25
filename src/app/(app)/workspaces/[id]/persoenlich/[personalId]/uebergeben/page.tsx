@@ -5,7 +5,7 @@ import {
   listPages,
   PAGE_MOVE_MAX_NAMED,
 } from "@/lib/pages";
-import { ownProjects } from "../../../../../own-workspaces";
+import { ownBases, ownProjects } from "../../../../../own-workspaces";
 import { requirePersonal } from "../personal";
 import { BulkHandover } from "./bulk-handover";
 
@@ -22,6 +22,10 @@ export default async function HandoverPage({
   const { actor, personal } = await requirePersonal(id, personalId);
   if (!personal.own) notFound();
   const projects = await ownProjects(id);
+  const bases = await ownBases(id);
+  const handed = (
+    places: { id: string; name: string; version: number }[] = [],
+  ) => places.map(({ id, name, version }) => ({ id, name, version }));
   const pages: { id: string; title: string; version: number }[] = [];
   let after = null;
   do {
@@ -53,11 +57,8 @@ export default async function HandoverPage({
       places={places.filter(
         (place) => place.kind !== "personal" && !inAreas.has(place.id),
       )}
-      projects={(projects?.own ?? []).map(({ id, name, version }) => ({
-        id,
-        name,
-        version,
-      }))}
+      projects={handed(projects?.own)}
+      bases={handed(bases?.own)}
     />
   );
 }

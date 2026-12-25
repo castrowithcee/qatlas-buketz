@@ -395,6 +395,7 @@ describe("creating", () => {
     expect(base).toEqual({
       id: base.id,
       workspaceId: ws.own,
+      personalAreaId: null,
       name: `Neu ${run}`,
       description: "Zeile 1\nZeile 2",
       archived: false,
@@ -462,6 +463,7 @@ describe("reading", () => {
         {
           id: main,
           workspaceId: ws.own,
+          personalAreaId: null,
           name: `Lager ${run}`,
           description: "",
           archived: false,

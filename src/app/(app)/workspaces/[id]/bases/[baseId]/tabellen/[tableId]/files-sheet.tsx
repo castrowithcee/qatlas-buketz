@@ -31,7 +31,7 @@ export const WithheldFiles = ({
 }) => (
   <>
     {hidden > 0 && (
-      <p className="text-muted text-sm">Keine Berechtigung: {files(hidden)}</p>
+      <p className="text-muted text-sm">Weitere Dateien: Keine Berechtigung</p>
     )}
     {unavailable > 0 && (
       <p className="text-muted text-sm">

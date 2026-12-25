@@ -80,18 +80,19 @@ export function ReaderList({
 }
 
 /** Who sees the history and earlier versions of what goes to another place for the first time. */
-export function HistoryReaders({ readers }: { readers: Reader[] }) {
+export function HistoryReaders({
+  readers,
+  what = "Frühere Versionen und Verlauf",
+}: {
+  readers: Reader[];
+  what?: string;
+}) {
   if (readers.length === 0) {
-    return (
-      <p>
-        Frühere Versionen und Verlauf ziehen mit. Niemand sieht sie dadurch
-        erstmals.
-      </p>
-    );
+    return <p>{what} ziehen mit. Niemand sieht sie dadurch erstmals.</p>;
   }
   return (
     <ReaderList
-      intro="Frühere Versionen und Verlauf ziehen mit. Diese Personen sehen sie dadurch erstmals:"
+      intro={`${what} ziehen mit. Diese Personen sehen sie dadurch erstmals:`}
       label="Sehen frühere Versionen erstmals"
       readers={readers}
     />

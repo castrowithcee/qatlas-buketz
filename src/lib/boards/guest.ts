@@ -18,7 +18,7 @@ import {
   BOARD_FORMAT,
   BoardDocument,
   BoardStateError,
-  type BoardCopy,
+  BoardCopy,
   type BoardLook,
   type GuestRules,
 } from "./format";
@@ -242,7 +242,7 @@ export type StoreGuestChangeResult =
   /** As those of storeLiveBoardChange. */
   | { status: "incomplete" | "invalid_change" | "board_too_large" }
   | { status: "outdated_generation" }
-  /** A file that is neither on the board nor uploaded for it in this session. */
+  /** A file that is not on the board and that this session has neither uploaded for it nor removed from it. */
   | { status: "unknown_file"; file: string };
 
 /**
@@ -303,6 +303,15 @@ export async function storeGuestBoardChange(
         : (await selectSince(client, session, at))!.updates;
     copy.follow(missed);
     if (!change) return { status: "stored", revision, updates: missed };
+    const shown =
+      missed.length > 0 ? copy.filesOf(change.ids) : change.newFiles;
+    let gone = copy.withoutFiles(change.goneFiles);
+    if (missed.length > 0 && gone.length > 0) {
+      // Not those that somebody else had removed first.
+      const now = new BoardCopy((await selectBoard(client, session))!.updates);
+      const before = new Set(now.withoutFiles(gone));
+      gone = gone.filter((file) => !before.has(file));
+    }
     if (!board.isSaved) await saveBefore(client, session);
     const isDue =
       board.logBytes + change.update.length >
@@ -319,6 +328,12 @@ export async function storeGuestBoardChange(
         GUEST_LIMITS.clientIds,
       ],
     );
+    if (shown.length > 0 || gone.length > 0) {
+      await client.query(
+        "SELECT app.note_files_of_guest($1, $2::uuid[], $3::uuid[])",
+        [hashOf(session), shown, gone],
+      );
+    }
     // Guests who come later are not to read what was replaced today.
     await rewriteSoon(client, null, boardId);
     await followSoon(client, null, boardId);

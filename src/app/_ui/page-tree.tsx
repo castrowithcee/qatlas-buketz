@@ -6,7 +6,10 @@ import { useEffect, type ReactNode } from "react";
 import { newPagePath, pagePath } from "@/lib/auth/routes";
 import type { PagePlace, PageSteps } from "@/lib/pages";
 import { publicThrough } from "@/lib/shares/public-tree";
-import { DragArea, DragHandle } from "./drag";
+import { DragArea, DragHandle, dropZone, type DropZone } from "./drag";
+import { describeEmbed, embedDropped } from "./embed/embed";
+import { isOnOpenPage } from "./embed/open-page";
+import { embedZone } from "./embed/words";
 import { Icon } from "./icons";
 import { ShortLastChange } from "./last-change";
 import { PageMenu, usePageCommands } from "./page-commands";
@@ -48,6 +51,7 @@ export function TreeRow({
   fold,
   sign,
   draggable = false,
+  zone,
   overview = false,
   detail,
   actions,
@@ -62,6 +66,8 @@ export function TreeRow({
   sign?: ReactNode;
   /** Whether it is an entry of a drag list. */
   draggable?: boolean;
+  /** What the row itself takes, without what lies below it. */
+  zone?: DropZone;
   /** A taller row with a line above. */
   overview?: boolean;
   /** Between the name and the actions. */
@@ -73,6 +79,7 @@ export function TreeRow({
   return (
     <div
       data-drag-row
+      {...(zone && dropZone(zone))}
       className={`group flex items-center ${overview ? "border-rule hover:bg-raise min-h-[2.625rem] border-t pointer-coarse:min-h-[3.125rem]" : "hover:bg-hover has-[[aria-current]]:bg-active rounded-control"}`}
     >
       {draggable && (
@@ -179,6 +186,8 @@ function PageNode({
           )
         }
         draggable={canEdit}
+        // Of other pages it is the list around it that takes them.
+        zone={canEdit ? embedZone(page) : undefined}
         overview={overview}
         detail={
           <>
@@ -271,11 +280,32 @@ function PageLevel({
   );
 }
 
-/** Pages can be dragged to another position, page or place. The menu offers the same. */
-function PageDragArea({ children }: { children: ReactNode }) {
+/**
+ * Pages can be dragged to another position, page or place, which the menu offers as well, and into the
+ * text of the open page, where typing "[[" does the same.
+ */
+function PageDragArea({
+  workspaceId,
+  children,
+}: {
+  workspaceId: string;
+  children: ReactNode;
+}) {
   const { move, describeMove } = usePageCommands();
+  const page = (id: string) => ({ kind: "page" as const, id, workspaceId });
   return (
-    <DragArea onDrop={move} label={describeMove}>
+    <DragArea
+      onDrop={(drop) =>
+        isOnOpenPage(drop)
+          ? void embedDropped(drop, page(drop.item))
+          : move(drop)
+      }
+      label={(drop, point) =>
+        isOnOpenPage(drop)
+          ? describeEmbed(drop, page(drop.item), point)
+          : describeMove(drop)
+      }
+    >
       {children}
     </DragArea>
   );
@@ -299,7 +329,11 @@ export function PageTree({
     if (overview) reloadPlace(place.id);
   }, [overview, place.id]);
   const top = <PageLevel {...tree} parents={[]} first={first} depth={0} />;
-  return tree.canEdit ? <PageDragArea>{top}</PageDragArea> : top;
+  return tree.canEdit ? (
+    <PageDragArea workspaceId={tree.workspaceId}>{top}</PageDragArea>
+  ) : (
+    top
+  );
 }
 
 /** On the view of a page: the trees of its place open down to it. */

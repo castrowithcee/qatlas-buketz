@@ -1072,7 +1072,7 @@ describe("without an account", () => {
  WHERE p.pronamespace = 'app'::regnamespace AND p.proargnames && ARRAY['session', 'sessions'] AND p.proargtypes[0] <> 'uuid[]'::regtype
    AND has_function_privilege('buketz_app', p.oid, 'EXECUTE')`),
     ).toBe(
-      "begin_drawing_as_guest,begin_guest_image,draw_as_guest,join_board_as_guest,live_board_guests,read_board_as_guest,read_board_changes_as_guest,read_board_image_as_guest,refuse_board_guest,release_guest_image,save_board_before_guest",
+      "begin_drawing_as_guest,begin_guest_image,draw_as_guest,join_board_as_guest,live_board_guests,note_files_of_guest,read_board_as_guest,read_board_changes_as_guest,read_board_image_as_guest,refuse_board_guest,release_guest_image,save_board_before_guest",
     );
     // Without an account the tables themselves show nothing of it.
     expect(

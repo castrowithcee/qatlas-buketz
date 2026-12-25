@@ -6,7 +6,7 @@ import {
   render,
   screen,
 } from "@testing-library/react";
-import type { ReactNode } from "react";
+import { startTransition, use, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   leavePlace,
@@ -16,7 +16,7 @@ import {
   RETRY_MS,
   SILENCE_MS,
 } from "./follow-changes";
-import { FollowPages, LivePlace } from "./live-place";
+import { FollowPages, IsRefreshing, LivePlace } from "./live-place";
 import { addOpenPage, offerText } from "./open-pages";
 import { pagesChanged } from "./page-tree-store";
 import { dropUnsent, taskKey, useSave } from "./use-save";
@@ -148,6 +148,27 @@ describe("LivePlace", () => {
     source().send("cursor", {}, "c1");
     await wait(QUIET_MS);
     expect(router.refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("tells what it shows while the page is being read again", async () => {
+    let isRefreshing = { current: false };
+    function Content() {
+      isRefreshing = use(IsRefreshing);
+      return null;
+    }
+    await open("project", <Content />);
+    expect(isRefreshing.current).toBe(false);
+    let end = () => {};
+    router.refresh.mockImplementation(() => {
+      const { promise, resolve } = Promise.withResolvers<void>();
+      end = resolve;
+      startTransition(() => promise);
+    });
+    source().send("change", change(), "c2");
+    await wait(QUIET_MS);
+    expect(isRefreshing.current).toBe(true);
+    await act(async () => end());
+    expect(isRefreshing.current).toBe(false);
   });
 
   it("follows the tasks of the team in a project of a personal area", async () => {

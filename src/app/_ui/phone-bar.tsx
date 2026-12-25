@@ -57,7 +57,7 @@ export function PhoneBar(props: Props) {
                   entry,
                   workspaceId,
                   pathname,
-                  selected?.personalProjects,
+                  selected?.personalPlaces,
                 )}
                 className={ITEM}
               >
@@ -118,7 +118,7 @@ function MoreSheet({
         item,
         workspaceId,
         pathname,
-        selected?.personalProjects,
+        selected?.personalPlaces,
       )}
       onClick={onClose}
       className={`${ROW} relative`}

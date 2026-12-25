@@ -139,6 +139,21 @@ async function submit(name: string) {
   await settle();
 }
 
+it("takes what a page can show on its row where the account may edit it", async () => {
+  await show(page("a"));
+  const zones = () =>
+    [...document.querySelectorAll("[data-drop-kind=page]")].map((row) => [
+      row.getAttribute("data-drop-zone"),
+      row.getAttribute("data-drop-name"),
+    ]);
+  expect(zones()).toEqual([[`${run}a`, "Seite a"]]);
+  cleanup();
+  render(<PageTree workspaceId="w" place={place} canEdit={false} />);
+  await settle();
+  expect(screen.getByRole("link", { name: "Seite a" })).toBeTruthy();
+  expect(zones()).toEqual([]);
+});
+
 describe("the menu of a page", () => {
   it("holds its items only once it is used", async () => {
     await show(page("a"));
@@ -172,7 +187,7 @@ describe("the menu of a page", () => {
         workspaces={[
           {
             ownPlaces: [place.id],
-            personalProjects: ["mine"],
+            personalPlaces: ["mine"],
           } as unknown as NavWorkspace,
         ]}
       >

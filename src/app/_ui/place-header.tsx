@@ -14,7 +14,7 @@ import { Chip } from "./chip";
 import { COPY, copyLink } from "./copy-link";
 import { DeletePlaceSheet } from "./delete-place";
 import { Notice } from "./form";
-import { HandoverProjectSheet } from "./handover";
+import { HANDOVER, HandoverSheet } from "./handover";
 import { Icon } from "./icons";
 import { useOwnPlaces } from "./own-places";
 import { Menu } from "./menu";
@@ -142,7 +142,7 @@ export function PlaceHeader({
       // There is no way back for a project.
       if (kind === "project") setConfirming(true);
       else await archive();
-    } else if (id === "handover") {
+    } else if (id === HANDOVER.id) {
       setHandsOver(true);
     } else if (id === DELETE.id) {
       setDeleting(true);
@@ -154,14 +154,14 @@ export function PlaceHeader({
     } else router.push(id);
   }
 
-  const items = placeItems(kind, workspaceId, place, canManage, canAddPages);
-  if (kind === "project" && isOwn) {
-    items.splice(
-      items.findIndex(({ id }) => id === COPY.id),
-      0,
-      { id: "handover", label: "Ans Team übergeben", icon: "users" },
-    );
-  }
+  const items = placeItems(
+    kind,
+    workspaceId,
+    place,
+    canManage,
+    canAddPages,
+    isOwn,
+  );
 
   // A page has its own way back.
   const isBelow = view === "settings" && kind !== "project";
@@ -275,10 +275,11 @@ export function PlaceHeader({
           onClose={() => setPublishing(false)}
         />
       )}
-      {handsOver && (
-        <HandoverProjectSheet
+      {handsOver && kind !== "teamspace" && (
+        <HandoverSheet
           workspaceId={workspaceId}
-          project={place}
+          kind={kind}
+          place={place}
           onClose={() => setHandsOver(false)}
         />
       )}

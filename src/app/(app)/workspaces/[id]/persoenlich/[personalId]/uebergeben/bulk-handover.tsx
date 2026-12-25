@@ -6,10 +6,10 @@ import { Check } from "@/app/_ui/choice";
 import { Notice } from "@/app/_ui/form";
 import {
   HandoverFields,
-  ProjectsPreviewNote,
+  HandoverPreviewNote,
   RefusalNote,
-  useProjectHandover,
-  type HandedProject,
+  usePlaceHandover,
+  type HandedPlace,
 } from "@/app/_ui/handover";
 import {
   handOverPagesAction,
@@ -30,26 +30,29 @@ const NO_ANSWER: Refused = {
     "Der Server hat nicht geantwortet. Prüfe die Verbindung und deine Anmeldung und versuche es erneut.",
 };
 
-/** Hands over several pages or several projects at once, each all or none. */
+/** Hands over several pages, projects or bases at once, each all or none. */
 export function BulkHandover({
   workspaceId,
   personalId,
   pages,
   places,
   projects,
+  bases,
 }: {
   workspaceId: string;
   personalId: string;
   pages: HandedPage[];
   /** Of the team, which take pages. */
   places: PickedPlace[];
-  projects: HandedProject[];
+  projects: HandedPlace[];
+  bases: HandedPlace[];
 }) {
   return (
     <div className="flex max-w-3xl flex-col gap-8">
       <h2 className="text-lg font-semibold">Mehreres ans Team übergeben</h2>
       <Pages personalId={personalId} pages={pages} places={places} />
-      <Projects workspaceId={workspaceId} projects={projects} />
+      <Places workspaceId={workspaceId} kind="project" places={projects} />
+      <Places workspaceId={workspaceId} kind="base" places={bases} />
     </div>
   );
 }
@@ -251,45 +254,53 @@ function Pages({
   );
 }
 
-function Projects({
+const PLACES = {
+  project: { title: "Projekte", legend: "Projekte mit allen Inhalten" },
+  base: { title: "Bases", legend: "Bases mit allen Inhalten" },
+};
+
+function Places({
   workspaceId,
-  projects,
+  kind,
+  places,
 }: {
   workspaceId: string;
-  projects: HandedProject[];
+  kind: keyof typeof PLACES;
+  places: HandedPlace[];
 }) {
-  const choice = useChosen(projects);
-  const handover = useProjectHandover(workspaceId, choice.chosen);
+  const choice = useChosen(places);
+  const handover = usePlaceHandover(workspaceId, kind, choice.chosen);
   const { preview, refusal } = handover;
+  const { title, legend } = PLACES[kind];
 
-  if (projects.length === 0) {
+  if (places.length === 0) {
     return (
-      <section aria-label="Projekte" className="flex flex-col gap-2">
-        <h3 className="font-semibold">Projekte</h3>
+      <section aria-label={title} className="flex flex-col gap-2">
+        <h3 className="font-semibold">{title}</h3>
         <p className="text-muted text-sm">
-          In deinem Bereich liegen keine Projekte.
+          In deinem Bereich liegen keine {title}.
         </p>
       </section>
     );
   }
   return (
     <Section
-      title="Projekte"
-      submit={preview ? "Projekte übergeben" : "Vorschau für Projekte"}
+      title={title}
+      submit={preview ? `${title} übergeben` : `Vorschau für ${title}`}
       onSend={async () => {
         if (await handover.send()) choice.setAll(false);
       }}
     >
-      {refusal && <RefusalNote refusal={refusal} names={projects} />}
+      {refusal && <RefusalNote refusal={refusal} names={places} />}
       <Choices
-        legend="Projekte mit allen Inhalten"
-        all={projects}
+        legend={legend}
+        all={places}
         name={({ name }) => name}
         choice={choice}
       />
       <HandoverFields handover={handover} />
       <div aria-live="polite">
-        {preview && <ProjectsPreviewNote preview={preview} />}
+        {preview && <HandoverPreviewNote preview={preview} />}
       </div>
     </Section>
   );

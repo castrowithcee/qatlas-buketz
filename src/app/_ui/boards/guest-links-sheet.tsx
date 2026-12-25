@@ -128,12 +128,22 @@ function LinkRow({
   onChange: () => void;
   onEnd: () => void;
 }) {
+  const isUsedUp = link.canDraw && link.isUsedUp && !link.isExpired;
   const which = <span className="sr-only">: Link bis {until(link)}</span>;
   return (
     <li className="flex min-h-12 flex-wrap items-center gap-x-3 gap-y-2 py-2.5">
-      <Icon name={link.canDraw ? "edit" : "eye"} />
+      <Icon name={link.canDraw && !isUsedUp ? "edit" : "eye"} />
       <span className="flex min-w-0 flex-1 basis-40 flex-col">
-        <span className="font-semibold">{kindOf(link)}</span>
+        <span className="font-semibold">
+          {kindOf(link)}
+          {isUsedUp && " aufgebraucht"}
+        </span>
+        {isUsedUp && (
+          <span>
+            Gäste können damit nur noch ansehen. Lege zum Mitzeichnen einen
+            neuen Link an.
+          </span>
+        )}
         <span className={DETAIL}>
           {link.isExpired
             ? `Abgelaufen am ${until(link)}`

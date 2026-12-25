@@ -5,6 +5,7 @@ import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { getSessionActor } from "@/lib/auth/access";
 import { personalPath, SIGN_IN_PATH } from "@/lib/auth/routes";
+import { createOwnBase } from "@/lib/bases";
 import { openPersonal } from "@/lib/personal";
 import { createOwnProject } from "@/lib/projects";
 
@@ -42,4 +43,27 @@ export async function createOwnProjectAction(
   // The frame has to know that the address of the project belongs to the personal area.
   refresh();
   return { id: result.project.id };
+}
+
+const BASE_REFUSALS = {
+  ...CREATE_REFUSALS,
+  forbidden: "Du darfst hier keine eigene Base anlegen.",
+  invalid_description: "Die Beschreibung ist zu lang.",
+} as const;
+
+/** The same for a base. */
+export async function createOwnBaseAction(
+  workspaceId: string,
+  name: string,
+): Promise<{ id: string } | { error: string }> {
+  const actor = await getSessionActor(await headers());
+  if (!actor) redirect(SIGN_IN_PATH);
+  const result = await createOwnBase(actor, String(workspaceId), {
+    name: String(name),
+  });
+  if (result.status !== "created") {
+    return { error: BASE_REFUSALS[result.status] };
+  }
+  refresh();
+  return { id: result.base.id };
 }
