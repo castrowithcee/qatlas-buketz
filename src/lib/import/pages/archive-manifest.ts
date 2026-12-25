@@ -114,13 +114,22 @@ export function checkEntries(
   return isSame ? null : "archive_entries";
 }
 
-/** Foreign text for one line, null when nothing is left of it. */
-const oneLine = (title: string | null) =>
-  title
-    ?.replace(/[\p{Cc}\s]+/gu, " ")
-    .trim()
-    .slice(0, 200)
-    .toWellFormed() || null;
+/**
+ * Foreign text for one line, null when nothing is left of it. Reads what stays instead of replacing the rest:
+ * V8 may run out of stack with a pattern over megabytes of spaces.
+ */
+function oneLine(title: string | null) {
+  let line = "";
+  let end = 0;
+  for (const { 0: part, index } of (title ?? "").matchAll(
+    /[^\p{Cc}\s]{1,200}/gu,
+  )) {
+    line += (line !== "" && index > end ? " " : "") + part;
+    end = index + part.length;
+    if (line.length >= 200) break;
+  }
+  return line.slice(0, 200).toWellFormed() || null;
+}
 
 /** What the contents may point to, by the ids of the archive. */
 export const objectsOf = ({
