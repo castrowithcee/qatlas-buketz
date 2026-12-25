@@ -29,15 +29,30 @@ const STATUS_LABELS: Record<AccountStatus, string> = {
   deleted: "Gelöscht",
 };
 
-const statusOf = (account: AccountRow) =>
-  STATUS_LABELS[account.status] +
-  (account.instanceAdmin ? ", Instanz-Admin" : "");
+const statusOf = ({ status, instanceAdmin }: AccountRow) =>
+  !instanceAdmin
+    ? STATUS_LABELS[status]
+    : status === "active"
+      ? "Instanz-Admin"
+      : `${STATUS_LABELS[status]}, Instanz-Admin`;
+const factorOf = ({ status, secondFactor }: AccountRow) =>
+  status === "deleted"
+    ? ""
+    : secondFactor
+      ? "eingerichtet"
+      : "nicht eingerichtet";
+const signInOf = ({ status, lastSignIn }: AccountRow) =>
+  status === "deleted" ? "" : (lastSignIn ?? "noch nie");
 
-/** Below the name; a deleted account has none of it. */
-const factsOf = (account: AccountRow) =>
+/** What the columns say that a phone has no room for. */
+const sublineOf = (account: AccountRow) =>
   account.status === "deleted"
     ? ""
-    : `Zweitfaktor ${account.secondFactor ? "eingerichtet" : "nicht eingerichtet"} · Letzte Anmeldung: ${account.lastSignIn ?? "noch nie"}`;
+    : [
+        account.email,
+        `Zweitfaktor ${factorOf(account)}`,
+        `Letzte Anmeldung: ${signInOf(account)}`,
+      ].join(" · ");
 
 /** Nobody locks or deletes the own account. */
 function menuOf({ status, secondFactor, own }: AccountRow): MenuItem[] {
@@ -108,21 +123,13 @@ export function AccountTable({ accounts }: { accounts: AccountRow[] }) {
           rowData={(account) => ({ "data-account": account.id })}
           name={(account) => `${account.name}${account.own ? " (du)" : ""}`}
           icon={(account) => <Avatar name={account.name} id={account.id} />}
-          renderName={(account, usual) => (
-            <span className="flex flex-col pb-1">
-              {usual}
-              <span className="text-muted pl-8 text-[0.8125rem] wrap-anywhere">
-                {factsOf(account)}
-              </span>
-            </span>
-          )}
-          subline={(account) => account.email ?? ""}
+          subline={sublineOf}
           columns={[
             {
               key: "email",
               title: "E-Mail",
               render: (account) => (
-                <span className="block min-w-32 break-all">
+                <span className="block min-w-48 break-all">
                   {account.email}
                 </span>
               ),
@@ -136,6 +143,14 @@ export function AccountTable({ accounts }: { accounts: AccountRow[] }) {
                     {account.workspaces.join(", ") || "keine"}
                   </span>
                 ),
+            },
+            { key: "factor", title: "Zweitfaktor", render: factorOf },
+            {
+              key: "signIn",
+              title: "Letzte Anmeldung",
+              render: (account) => (
+                <span className="whitespace-nowrap">{signInOf(account)}</span>
+              ),
             },
             { key: "status", title: "Zustand", keep: true, render: statusOf },
           ]}

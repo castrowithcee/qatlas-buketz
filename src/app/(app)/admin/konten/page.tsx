@@ -50,7 +50,8 @@ export default async function AccountsPage({
         key={`${query.search}|${query.status}`}
         action={ADMIN_ACCOUNTS_PATH}
         role="search"
-        className="flex flex-wrap items-end gap-2"
+        data-wide
+        className="flex max-w-2xl flex-wrap items-end gap-2"
       >
         <div className="min-w-0 flex-1 basis-48">
           <Field

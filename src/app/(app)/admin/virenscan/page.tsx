@@ -83,7 +83,10 @@ export default async function VirusScanPage({
                 key: "time",
                 title: "Zeit",
                 render: (finding) => (
-                  <time dateTime={finding.foundAt.toISOString()}>
+                  <time
+                    dateTime={finding.foundAt.toISOString()}
+                    className="whitespace-nowrap"
+                  >
                     {date.format(finding.foundAt)}
                   </time>
                 ),

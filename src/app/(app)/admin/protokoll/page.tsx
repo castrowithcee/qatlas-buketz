@@ -46,7 +46,8 @@ export default async function AccountLogPage({
         key={`${query.action}|${query.from}|${query.to}`}
         action={ADMIN_LOG_PATH}
         role="search"
-        className="flex flex-wrap items-end gap-2"
+        data-wide
+        className="flex max-w-2xl flex-wrap items-end gap-2"
       >
         <Select
           label="Art"
@@ -97,7 +98,10 @@ export default async function AccountLogPage({
               key: "time",
               title: "Zeit",
               render: (event) => (
-                <time dateTime={event.createdAt.toISOString()}>
+                <time
+                  dateTime={event.createdAt.toISOString()}
+                  className="whitespace-nowrap"
+                >
                   {date.format(event.createdAt)}
                 </time>
               ),
