@@ -37,11 +37,14 @@ export const cellId = (entryId: string, fieldId: string, within = "") =>
 export function CellEditor({
   cell,
   anchor,
+  onUnread,
   onClose,
 }: {
   cell: OpenCell;
   /** The element that shows the value, as long as there is one. */
   anchor: () => HTMLElement | null | undefined;
+  /** It was left with something that the browser cannot read, which nobody has any more. */
+  onUnread: () => void;
   /** `done`: the focus belongs back to the value. */
   onClose: (done: boolean) => void;
 }) {
@@ -130,12 +133,16 @@ export function CellEditor({
     onClose(true);
   }
 
-  /** What the browser cannot read and what stands against another value waits for the person. */
+  /** What is missing and what stands against another value waits for the person. */
   function saveOnLeave() {
+    if (sending || conflict) return;
     const form = box.current!.querySelector("form")!;
-    if (save.unsent && !sending && !conflict && form.checkValidity()) {
-      save.save();
-    }
+    const input = form.querySelector<HTMLInputElement>(INPUT);
+    if (input?.validity.badInput) {
+      // It counts as empty, and must not empty the value.
+      save.discard();
+      onUnread();
+    } else if (save.unsent && form.checkValidity()) save.save();
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLElement>) {

@@ -183,7 +183,8 @@ export function duplicateBoard(
       const update = board.state();
       const ids = [...board.ids()];
       const row = { id, workspaceId };
-      await insertChange(client, actor, row, { update, ids }, () => update);
+      const change = { update, ids, newFiles: [] };
+      await insertChange(client, actor, row, change, () => update);
       if (actor.tokenId !== undefined) {
         await saveVersion(client, id, elementsOf(1, board), "agent");
       }

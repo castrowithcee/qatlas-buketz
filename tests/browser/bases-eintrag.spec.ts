@@ -9,6 +9,7 @@ type Owner = { userId: string; workspace: { id: string; name: string } };
 function addBase(
   { userId, workspace }: Owner,
   entries: { name: string; place: string }[],
+  role = "project_editor",
 ) {
   const [base, table, name, place] = Array.from({ length: 4 }, () =>
     randomUUID(),
@@ -17,7 +18,7 @@ function addBase(
   const at = `'${workspace.id}', '${base}', '${table}'`;
   sql(`INSERT INTO app.base (id, workspace_id, name) VALUES ('${base}', '${workspace.id}', 'Lager ${workspace.name}');
 INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id)
-  VALUES ('${base}', '${workspace.id}', 'base', '${userId}', (SELECT id FROM app.role WHERE workspace_id IS NULL AND key = 'project_editor'));
+  VALUES ('${base}', '${workspace.id}', 'base', '${userId}', (SELECT id FROM app.role WHERE workspace_id IS NULL AND key = '${role}'));
 INSERT INTO app.base_table (id, workspace_id, base_id, name, position)
   VALUES ('${table}', '${workspace.id}', '${base}', 'Geräte', 1);
 INSERT INTO app.base_field (id, workspace_id, base_id, table_id, name, type, position) VALUES
@@ -44,6 +45,17 @@ INSERT INTO app.base_entry (id, workspace_id, base_id, table_id, doc, position) 
             "If-Match": "1",
             "Idempotency-Key": randomUUID(),
           },
+        },
+      );
+      expect(response.status(), await response.text()).toBe(200);
+    },
+    /** The field for the place, as somebody else would. */
+    async renamePlace(page: Page, to: string) {
+      const response = await page.request.patch(
+        `/api/v1/bases/${base}/tables/${table}/fields/${place}`,
+        {
+          headers: { Origin: baseUrl, "Idempotency-Key": randomUUID() },
+          data: { version: 1, name: to },
         },
       );
       expect(response.status(), await response.text()).toBe(200);
@@ -256,6 +268,43 @@ test("takes a file and a comment, which stand elsewhere at once", async ({
   await expect(next.getByText("Noch keine Kommentare.")).toBeVisible();
   await expect(next.getByText("Noch keine Anhänge.")).toBeVisible();
   await expect(next.getByRole("link", name)).toHaveCount(0);
+});
+
+test("goes on beside the table while that is being read again", async ({
+  page,
+  member,
+}) => {
+  const base = addBase(
+    member,
+    [
+      { name: "Bohrer", place: "Halle" },
+      { name: "Säge", place: "Halle" },
+    ],
+    "project_manager",
+  );
+  await member.signIn();
+  await page.goto(base.path);
+  await openByName(page, base.nameCell(page, 0));
+  const entry = entryOf(page, "Bohrer");
+  await expect(entry.getByText("Noch keine Kommentare.")).toBeVisible();
+
+  const held: (() => Promise<void>)[] = [];
+  let isHeld = true;
+  await page.route(/[?&]eintrag=/, async (route) => {
+    const { rsc } = route.request().headers();
+    if (!rsc || !isHeld) return route.continue();
+    held.push(() => route.continue());
+  });
+  await base.renamePlace(page, "Standort");
+  await expect.poll(() => held.length).toBeGreaterThan(0);
+  await button(entry, "Nächster Eintrag").click();
+  const next = entryOf(page, "Säge");
+  await expect(next.getByText("Noch keine Kommentare.")).toBeVisible();
+  isHeld = false;
+  for (const release of held) await release();
+
+  await expect(button(next, /^Standort /)).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`eintrag=${base.ids[1]}$`));
 });
 
 test("keeps an entry that somebody deletes to be read, with what was written", async ({

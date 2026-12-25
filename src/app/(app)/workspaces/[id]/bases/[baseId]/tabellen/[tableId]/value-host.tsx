@@ -86,11 +86,15 @@ export function ValueHost({
   const host = useRef<HTMLDivElement>(null);
   const [cell, setCell] = useState<OpenCell | null>(null);
   const [last, setLast] = useState<OpenCell | null>(null);
+  /** Left with something that no browser tells. */
+  const [unread, setUnread] = useState<OpenCell | null>(null);
   const open = useCallback((next: OpenCell) => {
     // At once, because phones open the keyboard only while the tap is handled.
     flushSync(() => {
       setCell(next);
       setLast(next);
+      // Going on to another value does not take back what was said.
+      setUnread((now) => (now?.at === next.at ? null : now));
     });
   }, []);
   // The id can hold the text of a group, which no selector takes as it is.
@@ -120,11 +124,12 @@ export function ValueHost({
     <OpenContext value={open}>
       <FilesContext value={openFiles}>
         <div ref={host} className="contents">
-          {!isQuiet && unsent.length > 0 && (
+          {!isQuiet && (unsent.length > 0 || (unread && canEdit)) && (
             <div className="sticky top-0 z-10 flex max-h-[40dvh] flex-col gap-2 overflow-y-auto">
               {unsent.map((name) => (
                 <UnsavedInput key={name} name={name} />
               ))}
+              {unread && canEdit && <UnreadInput cell={unread} />}
             </div>
           )}
           {last && <Confirmation key={`last ${last.at}`} cell={last} />}
@@ -134,6 +139,7 @@ export function ValueHost({
               key={cell.at}
               cell={cell}
               anchor={() => find(cell.at)}
+              onUnread={() => setUnread(cell)}
               onClose={(done) => {
                 const id = cell.at;
                 setCell((now) => (now?.at === id ? null : now));
@@ -240,6 +246,32 @@ function UnsavedDescription({ entryId }: { entryId: string }) {
         {`Beschreibung von „${title}“: ${saved.message ?? "Dein Text ist noch nicht gespeichert."}`}
       </Notice>
       <Button onClick={() => open(entryId)}>Eintrag öffnen</Button>
+    </div>
+  );
+}
+
+/** Only that there was something can be said, not what. */
+function UnreadInput({ cell }: { cell: OpenCell }) {
+  const { find } = useSource();
+  const open = useContext(OpenContext)!;
+  const { entry, field, texts } = cell;
+  const now = find(entry.id);
+  return (
+    <div className={unsavedBox}>
+      <Notice tone="error">
+        {`„${field.name}“ von „${entry.name}“: Deine Eingabe war unvollständig oder ungültig. Sie ist nicht gespeichert.`}
+      </Notice>
+      <Button
+        onClick={() =>
+          open({
+            ...cell,
+            entry: { ...entry, version: now?.version ?? entry.version },
+            texts: now ? textsOf(now.values[field.id]) : texts,
+          })
+        }
+      >
+        Eingabe öffnen
+      </Button>
     </div>
   );
 }

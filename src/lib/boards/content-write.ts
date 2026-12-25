@@ -318,7 +318,15 @@ export async function storeWithin<Refusal extends { status: string } = never>(
     const since = await selectSince(client, boardId, prepared.at);
     copy.follow(since!.updates);
     const reached = head.revision + (prepared.change ? 1 : 0);
-    write = { ...prepared, result: result && elementsOf(reached, copy) };
+    const change = prepared.change && {
+      ...prepared.change,
+      newFiles: copy.filesOf(prepared.change.ids),
+    };
+    write = {
+      ...prepared,
+      change,
+      result: result && elementsOf(reached, copy),
+    };
   }
 
   const { change, copy, details, report } = write;
