@@ -87,7 +87,9 @@ export type CopyRefusal = {
     /** The storage failed. */
     | "copy_failed"
     /** One of the pages is too large or of a newer format. */
-    | "pages_unchangeable";
+    | "pages_unchangeable"
+    /** One of the pages is protected against changes. */
+    | "pages_locked";
 };
 
 /** How a caller wants the files to be treated. */

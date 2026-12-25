@@ -12,8 +12,9 @@ import {
   selectSince,
 } from "./content-sql";
 import { THROUGH_SHARE } from "@/lib/shares/editing";
-import { IN_PLACE, lockEditable, lockHead, type Reach } from "./content-write";
+import { IN_PLACE, lockHead, lockWritable, type Reach } from "./content-write";
 import { FORMAT_VERSION } from "./format/types";
+import type { PageProtection } from "./rules";
 
 /**
  * The content of a page that people have open, for the service `collab`. It keeps the current
@@ -52,18 +53,24 @@ export function checkLiveAccess(
       ));
     }
     if (status !== "ok" && !seesPlace) return null;
-    const format = await readOpen(client, pageId, async () => {
-      const { rows } = await client.query<{ format: number }>(
-        `SELECT s.format FROM page_head h
-           JOIN page_state s ON s.page_id = h.page_id AND s.revision = h.state_revision
-          WHERE h.page_id = $1`,
+    const page = await readOpen(client, pageId, async () => {
+      const { rows } = await client.query<{
+        format: number | null;
+        isLocked: boolean;
+      }>(
+        `SELECT s.format, p.protection = 'locked' AS "isLocked"
+           FROM page p JOIN page_head h ON h.page_id = p.id
+           LEFT JOIN page_state s ON s.page_id = h.page_id AND s.revision = h.state_revision
+          WHERE p.id = $1`,
         [pageId],
       );
-      return rows[0]?.format ?? null;
+      return rows[0] ?? null;
     });
+    if (!page) return null;
+    const { format, isLocked } = page;
     // An editor would remove what it does not know.
     if (format !== null && format > FORMAT_VERSION) return "newer_format";
-    return status === "ok" ? "edit" : "view";
+    return status === "ok" && !isLocked ? "edit" : "view";
   });
 }
 
@@ -80,6 +87,8 @@ export type LiveAccess = {
   canEdit: boolean;
   /** Who worked when, and with that the names of who has the page open. */
   canSeeHistory: boolean;
+  /** Only of a page, null when it is gone. With `locked` nobody can edit. */
+  protection?: PageProtection | null;
 };
 
 /**
@@ -91,8 +100,10 @@ export async function checkLiveConnections(
 ): Promise<LiveAccess[]> {
   const { rows } = await queryInTime<LiveAccess>(
     `SELECT signed_in AS "isSignedIn", workspace_id AS "workspaceId",
-            may_view AS "canView", may_edit AS "canEdit", may_history AS "canSeeHistory"
-       FROM app.live_access($1::uuid[], $2::uuid[], $3::uuid[])`,
+            may_view AS "canView", may_edit AND protection IS DISTINCT FROM 'locked' AS "canEdit",
+            may_history AS "canSeeHistory", protection
+       FROM ROWS FROM (app.live_access($1::uuid[], $2::uuid[], $3::uuid[]), app.live_page_protection($3::uuid[]))
+         AS live (signed_in, workspace_id, may_view, may_edit, may_history, protection)`,
     [
       connections.map(({ sessionId }) => sessionId),
       connections.map(({ accountId }) => accountId),
@@ -170,7 +181,7 @@ export type StoreLiveResult =
     }
   /** The change builds on something that is not stored (yet). */
   | { status: "incomplete" }
-  | { status: "not_found" | "forbidden" }
+  | { status: "not_found" | "forbidden" | "locked" }
   | { status: "invalid_change" | "page_too_large" }
   | { status: "unknown_target"; target: Target };
 
@@ -194,7 +205,7 @@ export function storeLiveChange(
     client: PoolClient,
     reach: Reach,
   ): Promise<StoreLiveResult> => {
-    const access = await lockEditable(client, pageId, reach);
+    const access = await lockWritable(client, pageId, reach);
     if (access.status !== "ok") return { status: access.status };
     const head = await lockHead(client, pageId);
     let missed: Uint8Array[] = [];

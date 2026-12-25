@@ -29,7 +29,7 @@ export type OpenPage = {
 /** Own text that will not be stored, and why. */
 export type RescuedText = {
   text: string;
-  reason: "read_only" | "gone" | "refused" | "too_large" | "removed";
+  reason: "read_only" | "gone" | "refused" | "too_large" | "removed" | "locked";
   /** Of the description of a task, not of a page. */
   isTask?: boolean;
 };

@@ -51,6 +51,8 @@ export function throwContentRefusal(refusal: ContentRefusal): never {
       throw errors.notFound();
     case "forbidden":
       throw errors.forbidden("The account may not edit in this place.");
+    case "locked":
+      throw errors.pageLocked();
     case "invalid":
       throw errors.invalidRequest(refusal.message, refusal.field);
     case "too_large":

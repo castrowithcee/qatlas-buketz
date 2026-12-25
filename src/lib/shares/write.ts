@@ -2,9 +2,11 @@ import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
 import type { VersionConflict } from "@/lib/db/version";
 import {
+  checkWritable,
   prepareContent,
   storeContent,
   type ContentRefusal,
+  type Locked,
   type PreparedChange,
   type StoreContentResult,
 } from "@/lib/pages/content-write";
@@ -43,6 +45,7 @@ export const storeSharedContent = (
 export type ChangeSharedPageResult =
   | { status: "changed"; page: SharedPage }
   | { status: "not_found" | "forbidden" }
+  | Locked
   | PageRefusal
   | VersionConflict;
 
@@ -59,7 +62,7 @@ export async function changeSharedPage(
     withSharedPages(client, async () => {
       // In the order of every other change of a title.
       await lockTreeOf(client, pageId);
-      const access = await THROUGH_SHARE.check(client, pageId);
+      const access = await checkWritable(client, pageId, THROUGH_SHARE);
       if (access.status !== "ok") return access;
       const { workspaceId, placeId } = access;
       await client.query("SELECT 1 FROM page WHERE id = $1 FOR UPDATE", [

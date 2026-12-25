@@ -200,7 +200,8 @@ export function DataTable<Row extends { id: string }>({
   name: (row: Row) => string;
   /** What stands in the cell of the name, such as a field while renaming. */
   renderName?: (row: Row, usual: ReactNode) => ReactNode;
-  href?: (row: Row) => string;
+  /** Undefined for a row that leads nowhere. */
+  href?: (row: Row) => string | undefined;
   /** Decorative sign before the name. */
   icon?: (row: Row) => ReactNode;
   /** Shown below the name on a phone only. */
@@ -244,8 +245,9 @@ export function DataTable<Row extends { id: string }>({
                   {name(row)}
                 </RowName>
               );
-              const usual = href ? (
-                <Link href={href(row)} className={nameLook}>
+              const to = href?.(row);
+              const usual = to ? (
+                <Link href={to} className={nameLook}>
                   {content}
                 </Link>
               ) : (

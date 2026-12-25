@@ -3,7 +3,7 @@ import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
 import { lockVersion, type VersionConflict } from "@/lib/db/version";
-import { checkEditable, lockEditable } from "@/lib/pages/content-write";
+import { checkWritable, lockWritable } from "@/lib/pages/content-write";
 import { pageSymbol, pageSymbolSql } from "@/lib/symbols/read";
 import type { PageSymbol } from "@/lib/symbols/rules";
 import { recordChange } from "@/lib/sync";
@@ -84,7 +84,8 @@ export async function resolveBasePageView(
 type Refusal =
   /** Of the page or the view. */
   | { status: "not_found" | "forbidden" }
-  | { status: "unknown_table" | "too_many" }
+  /** locked: the page is protected against changes. */
+  | { status: "locked" | "unknown_table" | "too_many" }
   | InvalidBaseViewOptions;
 
 export type CreateBasePageViewResult =
@@ -95,7 +96,7 @@ async function insertView(
   pageId: string,
   input: Pick<BasePageView, "baseId" | "tableId" | "presentation" | "options">,
 ): Promise<CreateBasePageViewResult> {
-  const page = await lockEditable(client, pageId);
+  const page = await lockWritable(client, pageId);
   if (page.status !== "ok") return page;
   await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [
     `base_page_view:${pageId.toLowerCase()}`,
@@ -140,7 +141,7 @@ const record = (client: PoolClient, workspaceId: string, view: BasePageView) =>
 
 const mayEdit = (actor: Actor, pageId: string) =>
   UUID.test(pageId)
-    ? withActingAccount(actor, (client) => checkEditable(client, pageId))
+    ? withActingAccount(actor, (client) => checkWritable(client, pageId))
     : ({ status: "not_found" } as const);
 
 /** Makes a view for one place on the page, whose block then names it. */
@@ -209,7 +210,7 @@ export async function changeBasePageView(
         ? insertView(client, pageId, { ...view, ...after })
         : { status: "version_conflict", currentVersion: view.version };
     }
-    const locked = await lockEditable(client, pageId);
+    const locked = await lockWritable(client, pageId);
     if (locked.status !== "ok") return locked;
     // Its table was deleted, or the actor lost the base.
     if (!(await selectPageView(client, pageId, view.id))) {
@@ -317,7 +318,7 @@ export async function resolveShownBase(
         ORDER BY position, id LIMIT 1`,
       [baseId, named?.tableId ?? null],
     );
-    const page = UUID.test(pageId) ? await checkEditable(client, pageId) : null;
+    const page = UUID.test(pageId) ? await checkWritable(client, pageId) : null;
     return {
       base: { ...base, symbol: pageSymbol(symbol) },
       table: tables.rows[0] ?? null,
