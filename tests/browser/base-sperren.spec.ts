@@ -71,7 +71,7 @@ const button = (page: Page, name: string) =>
   page.getByRole("button", { name, exact: true });
 const lockIn = (page: Page) => button(page, "Offen, sperren");
 const unlockIn = (page: Page) => button(page, "Gesperrt, entsperren");
-const add = (page: Page) => button(page, "Eintrag");
+const add = (page: Page) => page.getByTitle("Eintrag anlegen");
 
 test("locks a base in every open window at once, and keeps what is being entered", async ({
   page,
@@ -85,7 +85,7 @@ test("locks a base in every open window at once, and keeps what is being entered
     await expect(add(theirs)).toBeVisible();
     await hydrated(add(theirs));
     await wines.cell(theirs).dblclick();
-    const input = theirs.getByRole("textbox", { name: /Bestand/ });
+    const input = theirs.getByRole("spinbutton", { name: /Bestand/ });
     await input.fill("99");
 
     // By keyboard alone, and the focus stays where it was.

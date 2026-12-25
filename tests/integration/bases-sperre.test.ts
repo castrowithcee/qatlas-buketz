@@ -1,4 +1,7 @@
 import { randomUUID } from "node:crypto";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
   afterAll,
   beforeAll,
@@ -75,6 +78,7 @@ import {
   setUp,
   sql,
   tearDown,
+  tokens,
   team,
   ws,
   type Doc,
@@ -93,14 +97,14 @@ const colleague = actor("colleague");
 const LOCKED = { status: "locked" };
 const RESTRICTED = { status: "restricted" };
 
-const join = (base: string, n: Name, key: string) =>
+const joinBase = (base: string, n: Name, key: string) =>
   admin(`INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id)
   VALUES ('${base}', '${ws.own}', 'base', '${ids[n]}', ${role(`project_${key}`)});`);
 async function newBase(name: string) {
   const base = await newTeamBase(member, name);
-  join(base, "colleague", "manager");
-  join(base, "friend", "editor");
-  join(base, "admin", "viewer");
+  joinBase(base, "colleague", "manager");
+  joinBase(base, "friend", "editor");
+  joinBase(base, "admin", "viewer");
   return base;
 }
 const only = (base: string, ...accounts: Name[]) =>
@@ -115,6 +119,8 @@ async function set(base: string, to: BaseProtection) {
     got(await protectBase(member, base, to), "changed");
   }
 }
+const tokenOf = (n: Name) =>
+  sql(`SELECT id FROM app.api_token WHERE token_hash = '${tokens[n].hash}'`);
 const versionOf = (table: string, id: string) =>
   Number(sql(`SELECT version FROM app.${table} WHERE id = '${id}'`));
 const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
@@ -134,8 +140,19 @@ async function refused(
   return error;
 }
 
-beforeAll(setUp);
-afterAll(tearDown);
+const storage = mkdtempSync(join(tmpdir(), "buketz-"));
+beforeAll(() => {
+  // Of the operations that run here. The app has its own.
+  vi.stubEnv("BETTER_AUTH_SECRET", "x".repeat(32));
+  vi.stubEnv("STORAGE_DRIVER", "filesystem");
+  vi.stubEnv("STORAGE_PATH", storage);
+  vi.stubEnv("VIRUS_SCAN", "0");
+  setUp();
+});
+afterAll(() => {
+  tearDown();
+  rmSync(storage, { recursive: true });
+});
 beforeEach(() =>
   sql(`DELETE FROM app.auth_rate_limit WHERE split_part(key, '|', 1) IN
   (SELECT id::text FROM app.api_token WHERE user_id IN (${Object.values(ids)
@@ -314,7 +331,7 @@ function ways(s: Store): Way[] {
     ],
     [
       "restores a table",
-      send("POST", `${B}/tables/${s.lost.id}/restore`, undefined, [
+      send("POST", `${B}/tables/${s.lost.id}/restore`, {}, [
         "base_table_with_trash",
         s.lost.id,
       ]),
@@ -333,7 +350,7 @@ function ways(s: Store): Way[] {
     ],
     [
       "restores a field",
-      send("POST", `${F}/${s.gone}/restore`, undefined, [
+      send("POST", `${F}/${s.gone}/restore`, {}, [
         "base_field_with_trash",
         s.gone,
       ]),
@@ -416,7 +433,7 @@ function ways(s: Store): Way[] {
     ],
     [
       "restores an entry",
-      send("POST", `${E}/${s.trashed}/restore`, undefined, [
+      send("POST", `${E}/${s.trashed}/restore`, {}, [
         "base_entry_with_trash",
         s.trashed,
       ]),
@@ -627,7 +644,7 @@ describe("setting it", () => {
         "token_not_allowed",
       );
     }
-    const token = { ...colleague, tokenId: randomUUID() } as Actor;
+    const token = { ...colleague, tokenId: tokenOf("colleague") };
     expect(
       await restrictBase(token, base, { accounts: [], groups: [] }),
     ).toEqual({ status: "forbidden" });
@@ -726,17 +743,7 @@ INSERT INTO app.place_group (place_id, workspace_id, kind, group_id, role_id) VA
     await ok(archive("colleague", true));
     await ok(archive("colleague", false));
     got(await deletePlace("base", colleague, base, version()), "deleted");
-    got(
-      await restorePlace(
-        "base",
-        colleague,
-        base,
-        Number(
-          sql(`SELECT version FROM app.base_with_trash WHERE id = '${base}'`),
-        ),
-      ),
-      "restored",
-    );
+    got(await restorePlace("base", colleague, base, version()), "restored");
     expect(await getBaseProtection(member, base)).toMatchObject({
       protection: "locked",
     });
@@ -981,22 +988,26 @@ describe("from somewhere else", () => {
       [amount]: 1,
     });
     const pageId = createBlockId();
-    const document = {
-      version: 1,
-      pages: [
-        {
-          ...{ id: pageId, name: "Weine", kind: "list", tableId: table.id },
-          blocks: [
-            {
-              ...{ id: createBlockId(), x: 0, y: 0, w: 12, h: 1 },
-              ...{ type: "field", fieldId: amount, editable: true },
-            },
-          ],
-        },
-      ],
-    } as unknown as AppDocument;
+    const document = (name = "Weine") =>
+      ({
+        version: 1,
+        pages: [
+          {
+            ...{ id: pageId, name, kind: "list", tableId: table.id },
+            blocks: [
+              {
+                ...{ id: createBlockId(), x: 0, y: 0, w: 12, h: 1 },
+                ...{ type: "field", fieldId: amount, editable: true },
+              },
+            ],
+          },
+        ],
+      }) as unknown as AppDocument;
     const app = got(
-      await createBaseApp(member, base, { name: "Portal", document }),
+      await createBaseApp(member, base, {
+        name: "Portal",
+        document: document(),
+      }),
       "created",
     ).app.id;
     got(await publishBaseApp(member, base, app, { version: 1 }), "published");
@@ -1017,7 +1028,7 @@ describe("from somewhere else", () => {
       });
     const guest = actor("guest");
     got(await change(guest, 2), "changed");
-    let version = 2;
+    let version = 1;
     for (const to of ["locked", "restricted"] as const) {
       await set(base, to);
       const before = stateOf(base);
@@ -1027,7 +1038,7 @@ describe("from somewhere else", () => {
       got(
         await saveBaseAppDraft(colleague, base, app, {
           version: version++,
-          document,
+          document: document(to),
         }),
         "saved",
       );
@@ -1170,8 +1181,8 @@ describe("the runtime role", () => {
       `UPDATE base_field SET name = 'x' WHERE id = '${s.amount}';`,
       `UPDATE base_field_option SET name = 'x' WHERE id = '${s.option}';`,
       `UPDATE base_view SET name = 'x' WHERE id = '${s.view}';`,
-      `UPDATE automation SET paused_at = now(), pause_reason = 'manual' WHERE id = '${s.rule.id}';`,
-      `INSERT INTO base_diagram_position (base_id, workspace_id, node, x, y) VALUES ('${s.base}', '${ws.own}', '${s.wines.id}', 1, 1);`,
+      `UPDATE automation SET account_id = '${ids.colleague}', paused_at = now(), pause_reason = 'manual' WHERE id = '${s.rule.id}';`,
+      `INSERT INTO base_diagram_position (base_id, workspace_id, table_id, x, y) VALUES ('${s.base}', '${ws.own}', '${s.wines.id}', 1, 1);`,
     ];
     for (const [to, message] of [
       ["locked", "the base is locked"],
