@@ -2,6 +2,7 @@ import { randomBytes, randomInt, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
+import { addGroupMember, removeGroupMember } from "@/lib/groups";
 import type { Mail } from "@/lib/mail";
 import {
   changeShare,
@@ -552,6 +553,105 @@ describe("a group", () => {
     );
     expect(reached("friend", [page])).toEqual([]);
     expect(sharesOf(page.id)).toBe("0");
+  });
+});
+
+describe("filling a group that pages are shared with", () => {
+  it("takes the management of their places", async () => {
+    const people = [ids.admin, ids.owner].map((id) => `'${id}'`).join(",");
+    admin(`INSERT INTO app.auth_two_factor (secret, backup_codes, user_id, verified)
+  SELECT 's', 'b', id, true FROM app.auth_user WHERE id IN (${people});
+UPDATE app.auth_user SET two_factor_enabled = true WHERE id IN (${people});`);
+    // The admin manages the groups and is in none of these places.
+    const [place, beside] = [{ id: randomUUID() }, { id: randomUUID() }];
+    admin(`INSERT INTO app.project (id, workspace_id, name) VALUES
+  ('${place.id}', '${ws.own}', 'Geheim'), ('${beside.id}', '${ws.own}', 'Daneben');`);
+    const newIn = ({ id }: { id: string }, title: string) =>
+      ok(
+        call("owner", "POST", `/projects/${id}/pages`, newPage(title, "Satz.")),
+        201,
+      );
+    const page = await newIn(place, "Vertraulich");
+    const other = await newIn(beside, "Auch vertraulich");
+    const id = group("friend");
+    const add = (by: Name, n: Name) =>
+      addGroupMember(actor(by), ws.own, id, ids[n]);
+    const shareWithGroup = async ({ id: shared }: Doc) =>
+      expect(
+        await sharePageWithGroup(actor("owner"), shared, id, {
+          roleId: roles[VIEW]!,
+          subpages: false,
+        }),
+      ).toMatchObject({ status: "shared" });
+    const refuses = async () => {
+      for (const n of ["admin", "guest"] as const) {
+        // Exactly this: nothing about the page, its place or how many there are.
+        expect(await add("admin", n)).toEqual({
+          status: "group_not_assignable",
+        });
+        const direct = acting(
+          "admin",
+          `INSERT INTO app.account_group_member (group_id, workspace_id, user_id)
+  VALUES ('${id}', '${ws.own}', '${ids[n]}');`,
+        );
+        expect(direct).toContain("row-level security");
+        expect(direct).not.toContain(place.id);
+        expect(direct).not.toContain(page.id);
+        expect(reached(n, [page, other])).toEqual([]);
+      }
+    };
+
+    // As long as nothing is shared with it.
+    expect(await add("admin", "colleague")).toEqual({ status: "added" });
+    await shareWithGroup(page);
+    await refuses();
+
+    // Both may come back.
+    await ok(
+      call("owner", "DELETE", `/pages/${page.id}`, undefined, {
+        "If-Match": String(versionOf(page.id)),
+      }),
+    );
+    await refuses();
+    await ok(
+      call("owner", "POST", `/pages/${page.id}/restore`, {
+        version: versionOf(page.id),
+      }),
+    );
+    admin(
+      `INSERT INTO app.trashed_place (place_id, workspace_id, kind) VALUES ('${place.id}', '${ws.own}', 'project');`,
+    );
+    await refuses();
+    admin(`DELETE FROM app.trashed_place WHERE place_id = '${place.id}';`);
+
+    // Reading and editing there is not enough, managing is, and that for every page of the group.
+    const become = (key: string, at = place.id) =>
+      admin(`INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id)
+  VALUES ('${at}', '${ws.own}', 'project', '${ids.admin}', ${role(key)})
+  ON CONFLICT (place_id, user_id) DO UPDATE SET role_id = EXCLUDED.role_id;`);
+    become(EDIT);
+    expect(await add("admin", "guest")).toEqual({
+      status: "group_not_assignable",
+    });
+    become("project_manager");
+    expect(await add("admin", "guest")).toEqual({ status: "added" });
+    expect(reached("guest", [page])).toEqual(["Vertraulich"]);
+    await shareWithGroup(other);
+    expect(await add("admin", "member")).toEqual({
+      status: "group_not_assignable",
+    });
+    expect(await add("owner", "member")).toEqual({ status: "added" });
+
+    // Whoever is in it stays, and may be taken out.
+    expect(reached("friend", [page, other])).toEqual([
+      "Vertraulich",
+      "Auch vertraulich",
+    ]);
+    expect(
+      await removeGroupMember(actor("admin"), ws.own, id, ids.member),
+    ).toEqual({ status: "removed" });
+    // The colleague would still have both pages below.
+    admin(`DELETE FROM app.account_group WHERE id = '${id}';`);
   });
 });
 
