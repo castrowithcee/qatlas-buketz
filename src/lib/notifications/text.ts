@@ -11,6 +11,7 @@ import {
   personalAreasPath,
   projectPath,
   taskPath,
+  teamspacePath,
 } from "@/lib/auth/routes";
 import { DEFAULT_TIME_ZONE } from "@/lib/accounts/time-zone-rules";
 import type { NotifiedInspection, Notification } from "./index";
@@ -120,6 +121,12 @@ export function notificationText(
   item: Notification,
   timeZone: string = DEFAULT_TIME_ZONE,
 ): string {
+  if (item.domain) {
+    const { hostname } = item.domain;
+    return item.event === "domain_ended"
+      ? `${hostname} wird nicht mehr ausgeliefert, weil der DNS-Nachweis fehlt`
+      : `Der DNS-Nachweis für ${hostname} fehlt. Die Domain wird noch sieben Tage ausgeliefert`;
+  }
   if (item.inspection) {
     return inspectionText(item.inspection, item.actor !== null, timeZone);
   }
@@ -181,6 +188,7 @@ export function notificationTarget(item: Notification): string {
   if (item.baseEntryId) return entryTarget(item);
   const { workspaceId, projectId, teamspaceId, personalId, taskId, pageId } =
     item;
+  if (item.domain) return teamspacePath(workspaceId, teamspaceId!);
   if (item.inspection) return inspectionTarget(workspaceId, item.inspection);
   if (pageId) {
     const place = projectId
