@@ -110,6 +110,7 @@ export const options: AppEditor["options"] = {
     },
   ],
   rules: [],
+  entries: [],
   people: [{ id: ME, name: "Jana", member: true }],
   grants: [],
 };

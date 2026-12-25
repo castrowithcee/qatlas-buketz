@@ -38,6 +38,8 @@ const SHOWS_ID = new Set([
   "base",
   "app",
   "board",
+  "form",
+  "button",
   "bookmark",
   PLACEHOLDER,
 ]);

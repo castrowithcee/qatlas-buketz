@@ -28,6 +28,19 @@ export {
   type AppFormPlace,
   type SendAppFormResult,
 } from "./forms";
+export { listFormTables, type FormTable } from "./form-tables";
+export {
+  changeBasePageForm,
+  createBasePageForm,
+  resolveBasePageForm,
+  resolveShownForm,
+  sendBasePageForm,
+  type BasePageForm,
+  type ChangeBasePageFormResult,
+  type OpenPageForm,
+  type SendBasePageFormResult,
+  type ShownForm,
+} from "./page-forms";
 export type { AppLevel } from "./levels";
 export {
   listBaseAppsWithUse,

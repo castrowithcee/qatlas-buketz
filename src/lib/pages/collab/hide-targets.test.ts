@@ -49,8 +49,10 @@ describe("the targets that a reader does not see", () => {
       expect(before).toContain(`"${target.id}"`);
       expect(text).not.toContain(`"${target.id}"`);
     }
-    expect(text).not.toContain('"view-1"');
-    expect(text).not.toContain('"start-1"');
+    for (const id of ["view-1", "start-1", "form-1", "field-1", "entry-1"]) {
+      expect(before).toContain(`"${id}"`);
+      expect(text).not.toContain(`"${id}"`);
+    }
     expect(checkPage(page).ok).toBe(true);
   });
 

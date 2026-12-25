@@ -521,6 +521,21 @@ function readLeaf(
       if (!attrs[type]) return asText("invalid_directive");
       return [createBlock(context, depth, type, attrs)];
     }
+    if (type === "form") {
+      const attrs = readAttributes(context, node, type);
+      if (!attrs.base || !attrs.form) return asText("invalid_directive");
+      return [createBlock(context, depth, type, attrs)];
+    }
+    if (type === "button") {
+      const attrs = readAttributes(context, node, type);
+      const text = label();
+      if (text) attrs.label = text;
+      const { attrs: checks, required } = NODES.get(type)!;
+      if (!required!.every((name) => checks![name]!(attrs[name]))) {
+        return asText("invalid_directive");
+      }
+      return [createBlock(context, depth, type, attrs)];
+    }
     if (type === "bookmark") {
       const extra = ["href", ...REFERENCE_KINDS];
       const { id, href, ...kinds } = readAttributes(context, node, type, extra);

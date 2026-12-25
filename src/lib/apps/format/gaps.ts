@@ -31,6 +31,8 @@ export type AppSource = {
   views: ReadonlyMap<string, AppView>;
   /** Those that a button starts for one entry, with their table. */
   rules: ReadonlyMap<string, string>;
+  /** Those that a button names, with their table. */
+  entries: ReadonlyMap<string, string>;
   /** What visibleTo can name. */
   grants: ReadonlySet<string>;
 };
@@ -54,8 +56,9 @@ export type AppGap = {
     | "view"
     | "filter"
     | "rule"
+    | "entry"
     | "grant";
-  /** Of what is missing, for preset and filter of the field. */
+  /** Of what is missing, for preset and filter of the field. Of the block for a button that names no entry. */
   id: string;
   /** unfit: it is there and is not what this place takes, such as a link that became a text. */
   reason: "missing" | "unfit";
@@ -231,13 +234,20 @@ function collectGaps(
         case "linked":
           checkField(tableId, "field", block.fieldId, hasType("link"));
           break;
-        case "button":
-          if (!source.rules.has(block.ruleId))
-            gap("rule", block.ruleId, "missing");
-          // It is about the entry that is chosen, so it needs one of that table.
-          else if (source.rules.get(block.ruleId) !== tableId)
-            gap("rule", block.ruleId, "unfit");
+        case "button": {
+          const { ruleId, entryId } = block;
+          const ofRule = source.rules.get(ruleId);
+          if (!ofRule) gap("rule", ruleId, "missing");
+          if (page.kind === "list") {
+            // It is about the entry that is chosen, so it needs one of that table.
+            if (ofRule && ofRule !== tableId) gap("rule", ruleId, "unfit");
+            break;
+          }
+          const ofEntry = entryId && source.entries.get(entryId);
+          if (!ofEntry) gap("entry", entryId ?? block.id, "missing");
+          else if (ofRule && ofRule !== ofEntry) gap("entry", entryId, "unfit");
           break;
+        }
         case "form":
           checkTable(block.tableId);
           for (const { fieldId } of block.fields)

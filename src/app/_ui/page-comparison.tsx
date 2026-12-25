@@ -30,6 +30,8 @@ const TYPES: Record<string, string> = {
   base: "Base",
   app: "App",
   board: "Board",
+  form: "Formular",
+  button: "Knopf",
   bookmark: "Lesezeichen",
 };
 const ATTRIBUTES: Record<string, string> = {
@@ -48,6 +50,7 @@ const ATTRIBUTES: Record<string, string> = {
   caption: "Bildunterschrift",
   href: "Adresse",
   title: "Titel",
+  label: "Beschriftung",
 };
 const WHAT: Record<Block["differs"][number], string> = {
   type: "Art des Bausteins",

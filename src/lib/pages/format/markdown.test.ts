@@ -440,6 +440,15 @@ describe("reading", () => {
       "attribute_ignored",
     ]);
     expect(codes("::image[a]")).toEqual(["invalid_directive"]);
+    for (const markdown of [
+      '::form[a]{base="b"}',
+      '::form[a]{form="f"}',
+      '::button[a]{base="b" field="f"}',
+      '::button{base="b" field="f" entry="e"}',
+      `::button[${"a".repeat(201)}]{base="b" field="f" entry="e"}`,
+    ]) {
+      expect(codes(markdown), markdown).toEqual(["invalid_directive"]);
+    }
     expect(codes(':ref[a]{page="p" task="t"}')).toEqual(["invalid_directive"]);
     expect(codes(':color[a]{text="#fff"}')).toEqual(["attribute_ignored"]);
     const single = read("::::columns\n:::column\na\n:::\n::::");

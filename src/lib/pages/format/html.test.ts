@@ -35,6 +35,8 @@ const block = word(
   "base",
   "app",
   "board",
+  "form",
+  "button",
   "bookmark",
   "tasks",
 );
@@ -119,6 +121,10 @@ const ALLOWED: Record<string, Rules> = {
     "data-view": uuid,
     "data-app": uuid,
     "data-start": (v) => /^[a-z][a-z0-9]{11}$/.test(v),
+    "data-form": uuid,
+    "data-field": uuid,
+    "data-entry": uuid,
+    "data-label": any,
   },
   figcaption: {},
   h1: heading,
@@ -396,6 +402,42 @@ describe("pageToHtml", () => {
     }
   });
 
+  it("names what a form and a button need, but only to who sees the base", () => {
+    const [base, form, field, entry] = [1, 2, 3, 4].map(
+      (n) => `00000000-0000-4000-8000-00000000000${n}`,
+    );
+    const label = "Inventur anstoßen";
+    const page = doc(
+      { type: "form", attrs: { base, form } },
+      { type: "button", attrs: { base, field, entry, label } },
+    );
+    const titles = () => "Lager";
+    const { root } = render(page, { titles, live: true });
+    const [first, second] = root.querySelectorAll<HTMLElement>("figure");
+    expect(first!.textContent).toBe("Formular: Lager");
+    expect({ ...first!.dataset }).toEqual({ block: "form", base, form });
+    expect(second!.textContent).toBe(`Knopf „${label}“: Lager`);
+    expect({ ...second!.dataset }).toEqual({
+      ...{ block: "button", base, field, entry, label },
+    });
+    expect(render(page, { titles }).root.textContent).toBe(
+      `Formular: LagerKnopf „${label}“: Lager`,
+    );
+    for (const options of [
+      { titles },
+      { live: true },
+      { live: true, titles: () => null },
+    ]) {
+      const { html } = render(page, options);
+      for (const id of [base, form, field, entry]) {
+        expect(html).not.toContain(id);
+      }
+    }
+    expect(render(page, { live: true }).root.textContent).toBe(
+      "Formular: Keine BerechtigungKnopf: Keine Berechtigung",
+    );
+  });
+
   it("names an app only for a page that shows it, and its page only to whoever gets that", () => {
     const app = "0197c0de-0000-7000-8000-000000000003";
     const start = "startseite01";
@@ -449,6 +491,11 @@ describe("pageToHtml", () => {
       "checked",
       "title",
       "href",
+      "base",
+      "form",
+      "field",
+      "entry",
+      "label",
     ]) {
       attrs[name] = hostile;
     }
@@ -476,6 +523,8 @@ describe("pageToHtml", () => {
       "image",
       "file",
       "base",
+      "form",
+      "button",
       "bookmark",
       "reference",
       "weblink",

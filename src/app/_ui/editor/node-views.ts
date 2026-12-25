@@ -4,6 +4,8 @@ import { Plugin } from "@tiptap/pm/state";
 import type { NodeViewConstructor } from "@tiptap/pm/view";
 import { listLinkAddresses, listTargets } from "@/lib/pages/collab/targets";
 import { pageToHtml } from "@/lib/pages/format/html";
+import { showsBase } from "@/lib/pages/format/schema";
+import type { LivePart } from "../bases/live-bases";
 import { withSymbols } from "../symbol-html";
 import { nodeJson } from "./node-json";
 import type { LiveApp } from "../apps/embed/live-apps";
@@ -25,6 +27,18 @@ function takeAttributes(dom: Element, next: Element) {
     if (dom.getAttribute(name) !== value) dom.setAttribute(name, value);
   }
 }
+
+/** What a form or a button stands for, undefined for a base with its entries. */
+function partOf({ type, attrs }: Node): LivePart | undefined {
+  if (type.name === "form") return { type: "form", formId: attrs.form };
+  if (type.name !== "button") return undefined;
+  const { field: fieldId, entry: entryId, label } = attrs;
+  return { type: "button", fieldId, entryId, label };
+}
+const attrsOf = (part: LivePart): Record<string, string> =>
+  part.type === "form"
+    ? { form: part.formId }
+    : { field: part.fieldId, entry: part.entryId, label: part.label };
 
 type Content = { childNodes: NodeListOf<ChildNode> };
 
@@ -77,11 +91,16 @@ const atomView =
       dom.style.setProperty("-webkit-user-select", "none");
     }
     /** What a base or an app shows stands beside the HTML that it hides. */
-    const source = { base: bases, app: apps }[type.name];
+    const kind = showsBase(type.name)
+      ? "base"
+      : type.name === "app"
+        ? "app"
+        : null;
+    const source = kind && { base: bases, app: apps }[kind];
     const live = source ? document.createElement("div") : null;
     const holder = live ? document.createElement("div") : dom;
     if (live) {
-      live.setAttribute(`data-live-${type.name}`, "");
+      live.setAttribute(`data-live-${kind}`, "");
       dom.append(holder);
     }
     let shown = first;
@@ -109,7 +128,8 @@ const atomView =
       if (
         !link ||
         !view.editable ||
-        ["file", "board", "base", "app"].includes(type.name)
+        ["file", "board", "app"].includes(type.name) ||
+        showsBase(type.name)
       ) {
         return;
       }
@@ -137,18 +157,21 @@ const atomView =
             });
     }
 
-    const setterOf = (name: string) => (next: string) => {
+    const set = (attrs: Record<string, string>) => {
       const pos = getPos();
       if (pos === undefined || !view.editable) return;
-      view.dispatch(asStep(view.state.tr.setNodeAttribute(pos, name, next)));
+      const { tr } = view.state;
+      for (const [key, value] of Object.entries(attrs)) {
+        tr.setNodeAttribute(pos, key, value);
+      }
+      view.dispatch(asStep(tr));
     };
 
     /** Only who sees the object has a place for what it shows. */
     function showLive() {
       if (!live) return;
-      const kind = type.name as "base" | "app";
       const { attrs } = shown;
-      const name = attrs[kind] && titles.title(kind, attrs[kind]);
+      const name = attrs[kind!] && titles.title(kind!, attrs[kind!]);
       if (name) dom.append(live);
       else live.remove();
       if (!name) source!.set(live, null);
@@ -156,22 +179,24 @@ const atomView =
         bases!.set(live, {
           baseId: attrs.base,
           viewId: attrs.view ?? undefined,
+          part: partOf(shown),
           name,
-          setView: setterOf("view"),
+          setView: (view) => set({ view }),
+          setPart: (next) => set(attrsOf(next)),
         });
       } else {
         apps!.set(live, {
           appId: attrs.app,
           startId: attrs.start ?? undefined,
           name,
-          setStart: setterOf("start"),
+          setStart: (start) => set({ start }),
         });
       }
     }
 
     function follow() {
       if (type.name === "board") return followObject("board", boards);
-      if (type.name === "base") return followObject("base", bases);
+      if (showsBase(type.name)) return followObject("base", bases);
       if (type.name === "app") return followObject("app", apps);
       const file: unknown = shown.attrs.file;
       const id = typeof file === "string" ? file : undefined;

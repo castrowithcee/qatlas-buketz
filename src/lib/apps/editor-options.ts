@@ -1,5 +1,7 @@
 import type { Actor } from "@/lib/auth/actor";
 import {
+  getBaseEntry,
+  listBaseEntries,
   listBaseFieldOptions,
   listBaseFields,
   listBasePeople,
@@ -65,7 +67,7 @@ export type AppEditorOptions = {
       shows: string[];
     }[];
   }[];
-  /** What a block of type button can start, on a page of its table. */
+  /** What a block of type button can start. */
   rules: {
     id: string;
     /** Of the button in the table. */
@@ -75,13 +77,26 @@ export type AppEditorOptions = {
     /** Whether pressing it does something now. */
     usable: boolean;
   }[];
+  /** Of each table with such a rule the first one, and those that buttons of the draft name, as far as they are there. */
+  entries: { id: string; tableId: string; name: string | null }[];
   /** Whom a filter can name: those who see the base. */
   people: BasePerson[];
   /** What visibleTo can name. */
   grants: AppGrant[];
 };
 
-async function all<T, C>(
+/** What a form can do with a field of a table of the base. */
+export function formTraits(field: BaseField, baseId: string) {
+  const { type, link, required, defaultValue } = field;
+  const canAsk = isChangeable({ type });
+  return {
+    asked: canAsk || link?.target?.baseId === baseId,
+    preset: canAsk && type !== "person",
+    demanded: required && defaultValue === null,
+  };
+}
+
+export async function all<T, C>(
   page: (after: C | null) => Promise<{ items: T[]; next: C | null } | null>,
 ): Promise<T[]> {
   const items: T[] = [];
@@ -150,6 +165,44 @@ const listButtonRules = (
     return rows;
   });
 
+async function listPressedEntries(
+  actor: Actor,
+  baseId: string,
+  appId: string,
+  tableIds: string[],
+): Promise<AppEditorOptions["entries"]> {
+  const named = await withActingAccount(actor, async (client) => {
+    const { rows } = await client.query<{ id: string; tableId: string }>(
+      `SELECT e.id, e.table_id AS "tableId"
+         FROM base_app_draft d
+        CROSS JOIN LATERAL jsonb_path_query(d.document, '$.pages[*].blocks[*] ? (@.type == "button").entryId') n (id)
+         JOIN base_entry e ON e.id = (n.id #>> '{}')::uuid AND e.base_id = $2
+        WHERE d.id = $1`,
+      [appId, baseId],
+    );
+    return new Map(rows.map(({ id, tableId }) => [id, tableId]));
+  });
+  const all = await Promise.all([
+    ...tableIds.map(async (tableId) => {
+      const query = { limit: 1, after: null, fieldIds: [] };
+      const found = await listBaseEntries(actor, baseId, tableId, query);
+      return found.status === "ok" ? found.items[0] : undefined;
+    }),
+    ...[...named].map(([id, tableId]) =>
+      getBaseEntry(actor, baseId, tableId, id),
+    ),
+  ]);
+  return [
+    ...new Map(
+      all.flatMap((entry) => {
+        if (!entry) return [];
+        const { id, tableId, name } = entry;
+        return [[id, { id, tableId, name }] as const];
+      }),
+    ).values(),
+  ];
+}
+
 /** Null when the app is not there for the actor in this workspace. */
 export async function getAppEditorOptions(
   actor: Actor,
@@ -172,6 +225,7 @@ export async function getAppEditorOptions(
   const tables = await all((after: BaseTableCursor | null) =>
     listBaseTables(actor, baseId, { limit: 200, after }),
   );
+  const rules = await listButtonRules(actor, baseId);
   return {
     baseId,
     tables: await Promise.all(
@@ -194,10 +248,7 @@ export async function getAppEditorOptions(
                 ...{ id, name, type, lookup, result },
                 ...(await valuesOf(actor, baseId, field)),
                 editable: isChangeable({ type }),
-                asked:
-                  isChangeable({ type }) || link?.target?.baseId === baseId,
-                preset: isChangeable({ type }) && type !== "person",
-                demanded: field.required && field.defaultValue === null,
+                ...formTraits(field, baseId),
                 link: link?.target
                   ? {
                       tableId: link.target.tableId,
@@ -222,7 +273,10 @@ export async function getAppEditorOptions(
         };
       }),
     ),
-    rules: await listButtonRules(actor, baseId),
+    rules,
+    entries: await listPressedEntries(actor, baseId, appId, [
+      ...new Set(rules.map(({ tableId }) => tableId)),
+    ]),
     people: await listBasePeople(actor, baseId, []),
     grants: await all(async (after: AppGrantCursor | null) => {
       const found = await listAppGrants(actor, baseId, appId, {

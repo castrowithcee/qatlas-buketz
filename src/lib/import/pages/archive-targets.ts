@@ -51,7 +51,7 @@ export function replaceByText(
     delete (node as { attrs?: unknown }).attrs;
     return;
   }
-  const words = [attrs.alt, attrs.caption].filter(
+  const words = [attrs.alt, attrs.caption, attrs.label].filter(
     (value, i, all) => typeof value === "string" && all.indexOf(value) === i,
   );
   node.type = "paragraph";

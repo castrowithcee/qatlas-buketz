@@ -293,6 +293,7 @@ const PARAMETERS: Record<string, (path: string) => string[]> = {
         ? common.projectView
         : common.workspaceView,
   ],
+  formId: () => [other.view],
   previewId: () => [common.preview],
   boardId: () => [around.board!],
   elementId: () => [around.element!],
@@ -455,6 +456,9 @@ INSERT INTO app.base_view (id, workspace_id, base_id, table_id, created_by, name
   VALUES ('${other.view}', '${ws.own}', '${T.base}', '${other.table}', '${ids.member}', '${hidden.view}', 'table', '{}', 1);
 INSERT INTO app.base_page_view (id, workspace_id, base_id, table_id, page_id, presentation, options)
   VALUES ('${other.view}', '${ws.own}', '${T.base}', '${other.table}', '${page.shared}', 'table', '{}');
+INSERT INTO app.base_page_form (id, workspace_id, base_id, table_id, page_id, settings)
+  VALUES ('${other.view}', '${ws.own}', '${T.base}', '${other.table}', '${page.shared}',
+          '{"title": "${hidden.view}", "fields": [{"fieldId": "${other.column}"}]}');
 INSERT INTO app.base_app (id, workspace_id, base_id, name, position) VALUES ('${other.app}', '${ws.own}', '${T.base}', '${hidden.app}', 1);
 INSERT INTO app.base_app_draft (id, workspace_id, base_id, document)
   SELECT id, workspace_id, base_id, '{"version": 1, "pages": []}' FROM app.base_app WHERE id = '${other.app}';

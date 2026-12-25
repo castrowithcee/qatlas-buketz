@@ -33,6 +33,7 @@ import {
   createBaseFieldOption,
   deleteBaseEntry,
   getBaseEntry,
+  restoreBaseEntry,
 } from "@/lib/bases";
 import { createBlockId } from "@/lib/pages/format/ids";
 import { createApiTokenValue } from "@/lib/tokens/token";
@@ -108,10 +109,16 @@ const block = {
   text: createBlockId(),
   button: createBlockId(),
   hiddenButton: createBlockId(),
+  pageButton: createBlockId(),
+  hiddenPageButton: createBlockId(),
 };
 const frame = (id: string, y: number) => ({ id, x: 0, y, w: 12, h: 1 });
 
-function store(fields: object[] = []): AppDocument {
+/** The entry that the button of the free page acts on. The guest sees it nowhere in the app. */
+function store(
+  fields: object[] = [],
+  entryId: string | undefined = order.theirs,
+): AppDocument {
   return {
     version: 1,
     pages: [
@@ -140,6 +147,15 @@ function store(fields: object[] = []): AppDocument {
             ...{ tableId: orders.id, fields: [{ fieldId: orders.name }] },
           },
           { ...frame(block.text, 2), type: "text", text: "Hinweis" },
+          {
+            ...{ ...frame(block.pageButton, 3), type: "button" },
+            ...{ ruleId: rule.press, label: "Inventur", entryId },
+          },
+          {
+            ...{ ...frame(block.hiddenPageButton, 4), type: "button" },
+            ...{ ruleId: rule.press, label: "Verborgen", visibleTo: [] },
+            entryId: order.theirs,
+          },
         ],
       },
       {
@@ -402,6 +418,7 @@ describe("an open form", () => {
       ...[SECRET, "Aus der Tabelle", "today", "Verborgen"],
       ...[field.day, field.state, field.hint, field.usual, option.open],
       ...[orders.id, wines.id, rule.press, field.button, "Riesling"],
+      ...[order.theirs, "Für den Freund", "entryId"],
     ]) {
       expect(opened, secret).not.toContain(secret);
     }
@@ -617,7 +634,7 @@ SELECT app.send_app_form('${app}', '${page.free}', '${block.form}', gen_random_u
       sql(`SELECT COALESCE(string_agg(p.proname, ','), '') FROM pg_proc p
  WHERE p.pronamespace = 'app'::regnamespace AND has_function_privilege('buketz_app', p.oid, 'EXECUTE')
    AND (p.proname IN ('app_block', 'app_form', 'hold_form', 'hold_form_of_app', 'create_entries', 'link_entries_within',
-                      'press_rule', 'app_button_rule')
+                      'press_rule', 'app_button_rule', 'app_page_button')
      OR p.proargtypes::oid[] && ARRAY['app.app_form'::regtype::oid, 'app.base_reach'::regtype::oid])`),
     ).toBe("");
     const written = (values: object, links = {}) =>
@@ -857,6 +874,144 @@ describe("a button", () => {
   });
 });
 
+describe("a button with an entry of its own", () => {
+  const press = (who: Actor, blockId = block.pageButton) =>
+    pressAppButton(who, at(blockId), null);
+  const outcome = (who: Actor, runId: string) =>
+    getAppButtonRun(who, at(block.pageButton), null, runId);
+  const count = () =>
+    sql(
+      `SELECT count(*) FROM app.automation_run WHERE automation_id = '${rule.press}'`,
+    );
+  const theirs = () =>
+    sql(
+      `SELECT COALESCE(doc ->> '${field.note}', '') || ' ' || version FROM app.base_entry WHERE id = '${order.theirs}'`,
+    );
+
+  it("sets off its rule once, for an entry that whoever presses does not see", async () => {
+    const [one, two] = await Promise.all([press(guest), press(guest)]);
+    const { run: first } = got(one!, "pressed");
+    expect(got(two!, "pressed").run.id).toBe(first.id);
+    const done = await waitFor(
+      () => outcome(guest, first.id),
+      (it) => it?.status !== "waiting",
+      60_000,
+      200,
+    );
+    expect(done).toEqual({ id: first.id, status: "done", reason: null });
+    expect(theirs()).toContain("Regel ");
+    for (const who of [friend, owner, actor("outsider")]) {
+      expect(await outcome(who, first.id)).toBeNull();
+    }
+    expect(await outcome(guest, randomUUID())).toBeNull();
+    // The one way is not the other, not even with the right entry.
+    expect(
+      await pressAppButton(guest, at(block.pageButton), order.theirs),
+    ).toEqual(NOT_FOUND);
+    expect(
+      await getAppButtonRun(
+        guest,
+        at(block.pageButton),
+        order.theirs,
+        first.id,
+      ),
+    ).toBeNull();
+    expect(
+      await pressAppButton(guest, at(block.button, page.list), null),
+    ).toEqual(NOT_FOUND);
+    expect(
+      await getAppButtonRun(guest, at(block.button, page.list), null, first.id),
+    ).toBeNull();
+  });
+
+  it("does nothing for anybody else", async () => {
+    const before = count();
+    for (const n of ["colleague", "admin", "owner"] as const) {
+      expect(await press(actor(n)), n).toEqual(FORBIDDEN);
+    }
+    for (const n of ["member", "outsider", "instance"] as const) {
+      expect(await press(actor(n)), n).toEqual(NOT_FOUND);
+    }
+    for (const id of [
+      ...[block.hiddenPageButton, block.form, createBlockId()],
+    ]) {
+      expect(await press(guest, id)).toEqual(NOT_FOUND);
+      expect(await press(actor("colleague"), id)).toEqual(NOT_FOUND);
+    }
+    expect(await press(readOnly())).toEqual(FORBIDDEN);
+    expect(await press(inPlaces())).toEqual(NOT_FOUND);
+    expect(count()).toBe(before);
+  });
+
+  it("is gone with its entry, and back with it", async () => {
+    const [, known] = theirs().split(" ");
+    const gone = got(
+      await deleteBaseEntry(
+        ...([owner, base, orders.id, order.theirs] as const),
+        Number(known),
+      ),
+      "deleted",
+    ).entry;
+    const gap = {
+      ...{ pageId: page.free, blockId: block.pageButton, part: "entry" },
+      ...{ id: order.theirs, reason: "missing" },
+    };
+    try {
+      const before = count();
+      expect(await press(guest)).toEqual(NOT_FOUND);
+      // As for a button that never was.
+      expect(await press(actor("colleague"))).toEqual(NOT_FOUND);
+      expect(count()).toBe(before);
+      expect(await formOf(guest, block.pageButton)).toBeUndefined();
+      const drawn = (await getAppEditorDraft(owner, ws.own, app))!;
+      expect(drawn.gaps).toContainEqual(gap);
+      expect(drawn.pages[0]!.blocks).toEqual(
+        (await openApp(owner, app))!.pages[0]!.blocks,
+      );
+      expect((await getAppOrigin(owner, app))!.published!.gaps).toContainEqual(
+        gap,
+      );
+    } finally {
+      got(
+        await restoreBaseEntry(
+          ...([owner, base, orders.id, order.theirs] as const),
+          gone.version,
+        ),
+        "restored",
+      );
+    }
+    expect(await formOf(guest, block.pageButton)).toEqual({
+      ...{ ...frame(block.pageButton, 3), type: "button", label: "Inventur" },
+    });
+    got(await press(guest), "pressed");
+  });
+
+  it("is not stored without an entry of the table of its rule", async () => {
+    const refused = async (document: AppDocument) =>
+      got(
+        await saveBaseAppDraft(owner, base, app, { version, document }),
+        "invalid_bindings",
+      ).gaps;
+    const at = { pageId: page.free, blockId: block.pageButton, part: "entry" };
+    for (const [entryId, reason] of [
+      [wine.riesling, "unfit"],
+      [randomUUID(), "missing"],
+    ] as const) {
+      expect(await refused(store([], entryId))).toEqual([
+        { ...at, id: entryId, reason },
+      ]);
+    }
+    const none = store();
+    const id = createBlockId();
+    none.pages[0]!.blocks.push({
+      ...{ ...frame(id, 9), type: "button", ruleId: rule.press, label: "Neu" },
+    });
+    expect(await refused(none)).toEqual([
+      { ...at, blockId: id, id, reason: "missing" },
+    ]);
+  });
+});
+
 describe("what ends in the meantime", () => {
   it("ends the way to send: access, its level, version and archive", async () => {
     const before = count();
@@ -1020,11 +1175,34 @@ describe("over the API", () => {
     await ok(call("colleague", "POST", `${BUTTON(order.mine)}/press`), 403);
     await ok(call("guest", "POST", `${BUTTON(order.theirs)}/press`), 404);
   });
+
+  it("presses a button with an entry of its own, and tells nothing of that", async () => {
+    const blocks = (pageId: string) => `/apps/${app}/pages/${pageId}/blocks`;
+    const path = `${blocks(page.free)}/${block.pageButton}`;
+    const pressed = await ok<{ id: string }>(
+      call("guest", "POST", `${path}/press`),
+    );
+    expect(answerOf("{blockId}/press").parse(pressed)).toEqual(pressed);
+    const run = await ok(call("guest", "GET", `${path}/runs/${pressed.id}`));
+    expect(answerOf("{blockId}/runs/{runId}").parse(run)).toEqual(run);
+    expect(JSON.stringify([pressed, run])).not.toContain(order.theirs);
+    await ok(call("colleague", "POST", `${path}/press`), 403);
+    await ok(call("outsider", "POST", `${path}/press`), 404);
+    await ok(call("friend", "GET", `${path}/runs/${pressed.id}`), 404);
+    // Each way is for one kind of page alone.
+    const entry = `${path}/entries/${order.theirs}`;
+    await ok(call("guest", "POST", `${entry}/press`), 404);
+    await ok(call("guest", "GET", `${entry}/runs/${pressed.id}`), 404);
+    const chosen = `${blocks(page.list)}/${block.button}`;
+    await ok(call("guest", "POST", `${chosen}/press`), 404);
+  });
 });
 
 describe("the editor", () => {
   it("offers what a form can ask for and the rules of buttons", async () => {
-    const { tables, rules } = (await getAppEditorOptions(owner, ws.own, app))!;
+    const { tables, rules, entries } = (await getAppEditorOptions(
+      ...([owner, ws.own, app] as const),
+    ))!;
     const all = new Map(
       tables.flatMap(({ fields }) => fields.map((one) => [one.id, one])),
     );
@@ -1040,6 +1218,11 @@ describe("the editor", () => {
         ...{ id: rule.press, label: "Los", usable: true },
         ...{ tableId: orders.id, fieldId: field.button },
       },
+    ]);
+    // The first one of the table, and the one that a button names.
+    expect(entries).toEqual([
+      { id: order.mine, tableId: orders.id, name: "Für den Gast" },
+      { id: order.theirs, tableId: orders.id, name: "Für den Freund" },
     ]);
     await demanding(async () => {
       const again = (await getAppEditorOptions(owner, ws.own, app))!;

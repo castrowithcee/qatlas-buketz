@@ -103,6 +103,8 @@ describe("a public page", () => {
     ["base", { base: HIDDEN, view: HIDDEN }],
     // Seen by nobody without an account, even if somebody passed it on by mistake.
     ["base", { base: SHOWN }],
+    ["form", { base: SHOWN, form: HIDDEN }],
+    ["button", { base: SHOWN, field: HIDDEN, entry: HIDDEN, label: SECRET }],
     ["app", { app: HIDDEN, start: SECRET }],
     // Also one whose name somebody passed on by mistake.
     ["app", { app: SHOWN }],

@@ -98,6 +98,8 @@ const NAMES: Record<string, string> = {
   base: "Base",
   app: "App",
   board: "Board",
+  form: "Formular",
+  button: "Knopf",
   bookmark: "Verweis",
 };
 

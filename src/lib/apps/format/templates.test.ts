@@ -65,6 +65,7 @@ function check({ page, views }: FilledPage, of: TemplateTable) {
           ),
         ),
         rules: new Map(),
+        entries: new Map(),
         grants: new Set(),
         views: new Map(
           views.map(({ id, ...view }) => [id, { ...view, tableId: of.id }]),

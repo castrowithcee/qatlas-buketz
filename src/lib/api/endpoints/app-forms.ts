@@ -6,6 +6,7 @@ import {
   appBlockEntryParamsSchema,
   appBlockParamsSchema,
   appButtonRunParamsSchema,
+  appPageButtonRunParamsSchema,
   wantedText,
 } from "./app-entries";
 import { buttonRunSchema, pressedSchema } from "./base-buttons";
@@ -79,7 +80,7 @@ export const appFormEndpoints: Endpoint[] = [
     method: "POST",
     path: `${PRESS}/press`,
     summary: "Press a button of an app",
-    description: `Of a block of type button, for an entry that the list of its page shows to the account, 404 for any other, whether it exists or not. ${EDIT} Queues the rule of the button for this entry, which then acts for the account of the rule. While one for the same rule and entry waits, or for five seconds after a press, the answer is that run. With a rule that is switched off, rests or cannot act 409 button_unavailable.`,
+    description: `Of a block of type button on a page of kind list, for an entry that this shows to the account, 404 for any other, whether it exists or not. ${EDIT} Queues the rule of the button for this entry, which then acts for the account of the rule. While one for the same rule and entry waits, or for five seconds after a press, the answer is that run. With a rule that is switched off, rests or cannot act 409 button_unavailable.`,
     params: appBlockEntryParamsSchema,
     responses: { 200: pressedSchema },
     errors: [409],
@@ -91,6 +92,24 @@ export const appFormEndpoints: Endpoint[] = [
     description:
       "Only for a run that a press of this account was answered with. Every other one is 404, and so is this one once the account may not edit in the app any more or the list of the page does not show it the entry.",
     params: appButtonRunParamsSchema,
+    responses: { 200: buttonRunSchema },
+  },
+  {
+    method: "POST",
+    path: `${BLOCK}/press`,
+    summary: "Press a button of an app that has its own entry",
+    description: `Of a block of type button on a page of kind free, 404 on one of kind list. ${EDIT} Queues the rule of the button for the entry that the app names for it, which is told nobody. All else is as for a button with a chosen entry, 409 button_unavailable too.`,
+    params: appBlockParamsSchema,
+    responses: { 200: pressedSchema },
+    errors: [409],
+  },
+  {
+    method: "GET",
+    path: `${BLOCK}/runs/{runId}`,
+    summary: "What became of a press of a button with its own entry",
+    description:
+      "Only for a run that a press of this account was answered with. Every other one is 404, and so is this one once the account may not edit in the app any more or the button is not there.",
+    params: appPageButtonRunParamsSchema,
     responses: { 200: buttonRunSchema },
   },
 ];

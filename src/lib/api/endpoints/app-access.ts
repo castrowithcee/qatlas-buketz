@@ -141,6 +141,27 @@ const frame = {
 };
 const { sort, group, widths, summaries, imageField, cardSize, chart } =
   baseViewOptionsSchema.shape;
+/** A field that a form asks for. */
+export const formFieldSchema = z.object({
+  fieldId: z.uuid(),
+  name: z.string(),
+  type,
+  required: z.boolean().optional().meta({
+    description:
+      "true: a form without it is refused. Also when the table demands the field and nothing else fills it.",
+  }),
+  multiple: z.boolean().optional().meta({
+    description:
+      "Only of type link: whether it takes several entries. GET the choices of the field for what they can be.",
+  }),
+  format: numberFormatSchema.optional().meta({
+    description: "How a number is shown. Missing for a plain one.",
+  }),
+  options: z.array(option).optional().meta({
+    description:
+      "Only of a select: the options that can be chosen, in their order.",
+  }),
+});
 const blockSchema = z.discriminatedUnion("type", [
   z.object({
     ...frame,
@@ -184,28 +205,7 @@ const blockSchema = z.discriminatedUnion("type", [
     type: z.literal("form"),
     title: z.string().optional(),
     thanks: z.string().optional(),
-    fields: z.array(
-      z.object({
-        fieldId: z.uuid(),
-        name: z.string(),
-        type,
-        required: z.boolean().optional().meta({
-          description:
-            "true: a form without it is refused. Also when the table demands the field and nothing else fills it.",
-        }),
-        multiple: z.boolean().optional().meta({
-          description:
-            "Only of type link: whether it takes several entries. GET the choices of the field for what they can be.",
-        }),
-        format: numberFormatSchema.optional().meta({
-          description: "How a number is shown. Missing for a plain one.",
-        }),
-        options: z.array(option).optional().meta({
-          description:
-            "Only of a select: the options that can be chosen, in their order.",
-        }),
-      }),
-    ),
+    fields: z.array(formFieldSchema),
     closed: z.boolean().optional().meta({
       description:
         "true: nobody can send it right now, because of how its table is set up. Whoever manages the base sees why.",

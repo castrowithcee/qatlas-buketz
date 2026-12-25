@@ -45,7 +45,7 @@ export interface HtmlOptions {
   pictures?: (boardId: string) => string | undefined;
   /** Of an app the reader may see, the ids of its pages that the reader gets. */
   appPages?: (appId: string) => readonly string[] | undefined;
-  /** The interface shows bases and apps in their blocks, so these name the base and its view or the app and its page. */
+  /** The interface puts what a block shows of a base or an app into it, so the block names that. */
   live?: boolean;
   /** What a public page shows of the base of a block. */
   publicBases?: (block: Node) => PublicBase | undefined;
@@ -199,6 +199,10 @@ const SCHEMA: Schema = {
       ["dataView", UUID],
       ["dataApp", UUID],
       ["dataStart", APP_PAGE],
+      ["dataForm", UUID],
+      ["dataField", UUID],
+      ["dataEntry", UUID],
+      "dataLabel",
       align,
       width,
     ],
@@ -958,6 +962,34 @@ function pageTree(page: unknown, options: HtmlOptions): Root {
                   : undefined,
             },
             [part("title", [text("App: "), title])],
+          ),
+        );
+      }
+      case "form":
+      case "button": {
+        const id = nodeAttr(node, "base");
+        const title = pointer("base", id, options);
+        const isSeen = Boolean(id && options.titles?.("base", id));
+        const dataLabel = isSeen ? nodeAttr(node, "label") : undefined;
+        const name =
+          type === "form"
+            ? "Formular"
+            : dataLabel
+              ? `Knopf „${dataLabel}“`
+              : "Knopf";
+        if (!options.live || !isSeen) return labelled(type, name, title);
+        return leaf(
+          el(
+            "figure",
+            {
+              dataBlock: type,
+              dataBase: id,
+              dataForm: nodeAttr(node, "form"),
+              dataField: nodeAttr(node, "field"),
+              dataEntry: nodeAttr(node, "entry"),
+              dataLabel,
+            },
+            [part("title", [text(`${name}: `), title])],
           ),
         );
       }
