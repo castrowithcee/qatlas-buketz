@@ -132,6 +132,7 @@ function Chosen({
     <AppPageBlocks
       page={shown}
       fields={fields}
+      timeZone="Europe/Berlin"
       data={data}
       choice={{ id, open, close: () => open(null) }}
     />
@@ -142,6 +143,7 @@ function Addressed({ data }: { data: AppData }) {
     <AppPageBlocks
       page={page}
       fields={fields}
+      timeZone="Europe/Berlin"
       data={data}
       choice={useEntryAddress()}
     />

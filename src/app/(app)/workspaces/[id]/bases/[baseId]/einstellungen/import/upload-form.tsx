@@ -14,19 +14,20 @@ import {
   SOURCE_MAX_LENGTH,
   type BaseImportFormat,
 } from "@/lib/import/bases/rules";
+import { MAX_INPUT_BYTES } from "@/lib/reader/protocol";
 import {
   cancelImportAction,
   createImportAction,
   startReadingAction,
 } from "./actions";
-import { baseNameIn, detectFormat, stemOf } from "./detect";
+import { baseNameIn, detectFormat, isZip, stemOf } from "./detect";
 
 const NO_ANSWER =
   "Der Server hat nicht geantwortet. Prüfe die Verbindung und versuche es erneut.";
 /** Larger files are not read in the browser for the name of their base. */
 const NAME_READ_BYTES = 4 * 1024 * 1024;
 
-type Chosen = { file: File; format: BaseImportFormat };
+type Chosen = { file: File; format: BaseImportFormat; isArchive: boolean };
 type Job = { id: string; version: number; key: string };
 
 const size = (bytes: number) =>
@@ -83,27 +84,27 @@ export function UploadForm({
     setProgress(0);
     if (files.length > 1) return setRefusal("Wähle genau eine Datei.");
     const file = files[0]!;
-    if (file.size > MAX_BASE_FILE_BYTES) {
+    const head = await file.slice(0, 1000).text();
+    if (at !== picked.current) return;
+    const isArchive = isZip(file.name, head);
+    const limit = isArchive ? MAX_INPUT_BYTES : MAX_BASE_FILE_BYTES;
+    if (file.size > limit) {
       return setRefusal(
-        `Die Datei ist größer als ${size(MAX_BASE_FILE_BYTES)}. Teile sie in mehrere Importe.`,
+        `Die Datei ist größer als ${size(limit)}. Teile sie in mehrere Importe.`,
       );
     }
-    const format = detectFormat(file.name, await file.slice(0, 1000).text());
-    if (at !== picked.current) return;
-    if (!format) {
-      return setRefusal("ZIP-Archive nimmt der Import noch nicht an.");
-    }
+    const format = detectFormat(file.name, head);
     if (tableId && format !== "csv") {
       return setRefusal(
         "In eine Tabelle lässt sich nur eine CSV-Datei importieren.",
       );
     }
     const named =
-      format === "buketz-base" && file.size <= NAME_READ_BYTES
+      format === "buketz-base" && !isArchive && file.size <= NAME_READ_BYTES
         ? baseNameIn(await file.text())
         : null;
     if (at !== picked.current) return;
-    setChosen({ file, format });
+    setChosen({ file, format, isArchive });
     setSource(stemOf(file.name).slice(0, SOURCE_MAX_LENGTH));
     setName((named ?? stemOf(file.name)).slice(0, BASE_NAME_MAX_LENGTH));
   }
@@ -199,11 +200,11 @@ export function UploadForm({
         <span>
           {tableId
             ? "CSV-Datei"
-            : "CSV-Datei oder Base im Format buketz-base (JSON)"}
+            : "CSV-Datei, Base im Format buketz-base (JSON) oder Archiv einer Base (ZIP)"}
         </span>
         <input
           type="file"
-          accept={tableId ? ".csv,.tsv" : ".json,.csv,.tsv"}
+          accept={tableId ? ".csv,.tsv" : ".zip,.json,.csv,.tsv"}
           disabled={running}
           className={controlClass}
           onChange={(event) => void choose(event.target.files)}
@@ -217,7 +218,12 @@ export function UploadForm({
         <>
           <p className="text-sm wrap-anywhere" role="status">
             Gewählt: {chosen.file.name}, {size(chosen.file.size)},{" "}
-            {chosen.format === "csv" ? "CSV" : "Base im Format buketz-base"}.
+            {chosen.isArchive
+              ? "Archiv einer Base aus Buketz"
+              : chosen.format === "csv"
+                ? "CSV"
+                : "Base im Format buketz-base"}
+            .
           </p>
           {baseId === null && !made && (
             <Field

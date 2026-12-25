@@ -1,6 +1,7 @@
 import type { TeamPlaceKind } from "@/lib/permissions";
 import { Button, buttonClass } from "./button";
 import { Select } from "./choice";
+import { Notice } from "./form";
 import { Icon } from "./icons";
 import { flatList } from "./property";
 
@@ -59,8 +60,11 @@ function PageExports({
 /** The downloads of a place: plain links to the API, which takes the session cookie. */
 export function PlaceExport({
   place,
+  isTooLarge = false,
 }: {
   place: { kind: TeamPlaceKind; id: string };
+  /** The export of a base is larger than what an import takes. */
+  isTooLarge?: boolean;
 }) {
   const base = `/api/v1/${place.kind}s/${place.id}/export`;
   const isProject = place.kind === "project";
@@ -72,6 +76,12 @@ export function PlaceExport({
         {place.kind === "base" &&
           " Von verborgenen Zielen steht darin nur die Anzahl. Papierkorb, Verlauf und Zugriffe der Base sind nicht enthalten."}
       </p>
+      {isTooLarge && (
+        <Notice>
+          Diese Base ist so groß, dass sich ihr Archiv nicht wieder importieren
+          lässt. Der Export enthält trotzdem alles, was du lesen darfst.
+        </Notice>
+      )}
       <ul className={flatList}>
         {isProject && (
           <li>

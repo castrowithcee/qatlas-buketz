@@ -8,13 +8,17 @@ import { AppPageBlocks } from "@/app/_ui/apps/page";
 import type { AppPerson, OpenApp, OpenAppPage } from "@/lib/apps";
 import { appSeenAsDataPath } from "@/lib/auth/routes";
 
-type Shown = { appId: string; page: OpenAppPage; fields: OpenApp["fields"] };
+type Shown = { appId: string; page: OpenAppPage } & Pick<
+  OpenApp,
+  "fields" | "timeZone"
+>;
 
 /** A page of the published app with the entries that the server shows the account. The address names the chosen one. */
 export function OpenedPage({
   appId,
   page,
   fields,
+  timeZone,
   account: { id, name },
 }: Shown & { account: AppPerson }) {
   const data = useMemo(
@@ -23,7 +27,13 @@ export function OpenedPage({
   );
   const address = useEntryAddress();
   return (
-    <AppPageBlocks page={page} fields={fields} data={data} choice={address} />
+    <AppPageBlocks
+      page={page}
+      fields={fields}
+      timeZone={timeZone}
+      data={data}
+      choice={address}
+    />
   );
 }
 
@@ -42,6 +52,7 @@ export function OpenedPageAs({
   appId,
   page,
   fields,
+  timeZone,
   person: { id, name },
 }: Shown & { workspaceId: string; person: AppPerson }) {
   const router = useRouter();
@@ -58,6 +69,12 @@ export function OpenedPageAs({
   }, [workspaceId, appId, page.id, id, name, router]);
   const address = useEntryAddress();
   return (
-    <AppPageBlocks page={page} fields={fields} data={data} choice={address} />
+    <AppPageBlocks
+      page={page}
+      fields={fields}
+      timeZone={timeZone}
+      data={data}
+      choice={address}
+    />
   );
 }

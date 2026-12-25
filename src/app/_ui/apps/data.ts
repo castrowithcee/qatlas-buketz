@@ -84,6 +84,8 @@ export type AppFields = Record<string, OpenAppField>;
 export type AppScene = {
   data: AppData;
   fields: AppFields;
+  /** That of the base, where days begin. */
+  timeZone: string;
   /** Another number lets everything in sight load anew, and the rest once it comes there. */
   round: number;
   known: KnownEntries;

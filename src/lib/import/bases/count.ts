@@ -1,10 +1,16 @@
 import { isComputed } from "@/lib/fields/value";
-import { computedValue, type Difference, type Exception } from "./compare";
+import {
+  computedValue,
+  countExceptions,
+  type Difference,
+  type Exception,
+} from "./compare";
 import type { ComparedBaseItem } from "./comparison";
 import { isEmpty, valuesOf } from "./format";
 import type { BasePlan, TablePlan } from "./mapping";
 import type { BaseMappingAction, BaseReconciledOutcome } from "./rules";
 import type { StructureGap } from "./structure";
+import type { ViewCounts } from "./take-views";
 
 /** What a reconciliation makes of an entry and its comparison. Without database access. */
 
@@ -18,7 +24,12 @@ export type ReconciledBaseEntry = {
 };
 
 /** Nothing is lost by these: the source itself lacks the one, and the other came as text. */
-const HARMLESS: readonly Exception["reason"][] = ["hidden", "outside_link"];
+const HARMLESS: readonly Exception["reason"][] = [
+  "hidden",
+  "outside_link",
+  // What loses something is listed before it, see compareEntry.
+  "more_exceptions",
+];
 
 export function reconcileBaseEntry({
   entryId,
@@ -78,6 +89,12 @@ export type BaseReconciliation = Counted & {
   contents: Both & Record<"different" | "missing", number>;
   /** Those of the archive. */
   folders: Both;
+  views: ViewCounts;
+  /**
+   * Of formulas at entries, as far as nothing but the entries decides about them and what they read has come as
+   * a whole. Their entry has the exception other_result for each that differs.
+   */
+  results: Record<"compared" | "different", number>;
   /** In the order of the source. */
   tables: (Counted & {
     /** Id in the source. */
@@ -105,6 +122,8 @@ export const nothingCounted = (
   structure: [],
   contents: { source: 0, base: 0, different: 0, missing: 0 },
   folders: { source: 0, base: 0 },
+  views: { source: 0, base: 0, incomplete: 0 },
+  results: { compared: 0, different: 0 },
   tables: [...plan.tables.values()].map(({ source, entry, fields }) => ({
     table: source.id,
     name: source.name,
@@ -138,7 +157,7 @@ export function countBaseEntry(
     counted.entries.source += 1;
     if (current) counted.entries.base += 1;
     if (outcome !== "complete") counted.entries[outcome] += 1;
-    counted.exceptions += exceptions.length;
+    counted.exceptions += countExceptions(exceptions);
   }
   const named = valuesOf(data);
   for (const field of table.fields) {

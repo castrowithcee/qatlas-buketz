@@ -9,8 +9,10 @@ import {
   getBaseField,
   type BaseFieldChange,
   type CreateBaseFieldResult,
+  type NewBaseFieldLookup,
   type NumberFormat,
 } from "@/lib/bases";
+import { lockFormulas } from "@/lib/bases/formula-store";
 import { nameOperation } from "@/lib/bases/operation";
 import { hasOptions, isComputed, type FieldValue } from "@/lib/fields/value";
 import { clientHasPlacePermission } from "@/lib/permissions";
@@ -47,6 +49,10 @@ import type { BaseMappingKind, BaseStructureGap } from "./rules";
 
 /** Tables, fields and options per transaction, which holds up everybody who writes in the base. */
 const PART = 100;
+/** Of links, lookups and formulas, which hold up the formulas of the whole workspace. */
+const LINKED_PART = 20;
+/** Their place in the order of what is added. */
+const LINKED = 3;
 
 /** Runs fn like whileCurrent, for a part of the execution that writes to the base. */
 export const whileExecuting = <T>(
@@ -75,7 +81,8 @@ export async function recordOrigins(
   client: PoolClient,
   { workspaceId, baseId, source }: ImportBase,
   objects: readonly (Pick<SourceObject, "table" | "field" | "source"> & {
-    kind: Exclude<BaseMappingKind, "person"> | "entry" | "file" | "folder";
+    kind:
+      Exclude<BaseMappingKind, "person"> | "entry" | "file" | "folder" | "view";
     target: string;
   })[],
 ): Promise<void> {
@@ -83,20 +90,21 @@ export async function recordOrigins(
   await client.query(
     `INSERT INTO base_import_origin AS o
             (workspace_id, base_id, source, kind, origin_table, origin_field, origin_id,
-             table_id, field_id, option_id, entry_id, file_id, folder_id)
+             table_id, field_id, option_id, entry_id, file_id, folder_id, view_id)
      SELECT $1::uuid, $2::uuid, $3::text, r.kind, COALESCE(r."table", ''), COALESCE(r.field, ''), r.source,
             CASE r.kind WHEN 'table' THEN r.target END, CASE r.kind WHEN 'field' THEN r.target END,
             CASE r.kind WHEN 'option' THEN r.target END, CASE r.kind WHEN 'entry' THEN r.target END,
-            CASE r.kind WHEN 'file' THEN r.target END, CASE r.kind WHEN 'folder' THEN r.target END
+            CASE r.kind WHEN 'file' THEN r.target END, CASE r.kind WHEN 'folder' THEN r.target END,
+            CASE r.kind WHEN 'view' THEN r.target END
        FROM jsonb_to_recordset($4::jsonb)
          AS r (kind text, "table" text, field text, source text, target uuid)
      ON CONFLICT (base_id, source, kind, origin_table, origin_field, origin_id) DO UPDATE
        SET table_id = excluded.table_id, field_id = excluded.field_id, option_id = excluded.option_id,
            entry_id = excluded.entry_id, file_id = excluded.file_id, folder_id = excluded.folder_id,
-           imported_at = now()
-     WHERE (o.table_id, o.field_id, o.option_id, o.entry_id, o.file_id, o.folder_id)
+           view_id = excluded.view_id, imported_at = now()
+     WHERE (o.table_id, o.field_id, o.option_id, o.entry_id, o.file_id, o.folder_id, o.view_id)
            IS DISTINCT FROM (excluded.table_id, excluded.field_id, excluded.option_id, excluded.entry_id,
-                             excluded.file_id, excluded.folder_id)`,
+                             excluded.file_id, excluded.folder_id, excluded.view_id)`,
     [
       workspaceId,
       baseId,
@@ -177,7 +185,7 @@ const isToAdd = ({ action, state }: ExecutionObject) =>
 /** Adds the next part of the structure. True when the job ends with that. */
 export const addStructure = (job: ImportJob): Promise<boolean> =>
   work(job, isToAdd, async (part) => {
-    const { client, base, objects } = part;
+    const { client, base, objects, plan } = part;
     await adopt(client, job.importId, objects);
     const open = () => [...objects.values()].filter(isToAdd);
     const refuse = (object: ExecutionObject) => {
@@ -187,16 +195,28 @@ export const addStructure = (job: ImportJob): Promise<boolean> =>
       open().forEach(refuse);
       return true;
     }
-    // A link needs both tables, and a lookup its link and the field it reads.
+    // An option needs its field, a link both tables, a lookup its link and the field it reads, and a formula
+    // all that it names.
     const order = (object: ExecutionObject) => {
-      if (object.kind !== "field") return object.kind === "table" ? 0 : 4;
-      const { type } = fieldOf(part, object);
-      return type === "link" ? 2 : type === "lookup" ? 3 : 1;
+      if (object.kind !== "field") return object.kind === "table" ? 0 : 2;
+      const field = fieldOf(part, object);
+      if (field.type === "link") return LINKED;
+      return field.type === "lookup" || field.type === "formula"
+        ? LINKED + 1 + plan.calculations.place(field)
+        : 1;
     };
-    const next = open()
+    const sorted = open()
       .map((object) => ({ object, order: order(object) }))
-      .sort((a, b) => a.order - b.order)
-      .slice(0, PART);
+      .sort((a, b) => a.order - b.order);
+    const linked = sorted.findIndex(({ order }) => order >= LINKED);
+    const next = sorted.slice(
+      0,
+      linked < 0 ? PART : Math.min(PART, linked + LINKED_PART),
+    );
+    // Before anything here locks the base.
+    if (linked >= 0 && linked < next.length) {
+      await lockFormulas(client, base.baseId);
+    }
     for (const { object } of next) {
       // The other side comes together with a link, and the first field with its table.
       if (isToAdd(object) && !(await ADD[object.kind](part, object))) {
@@ -314,7 +334,7 @@ const ADD: Record<
   },
 
   field: async (part, object) => {
-    const { actor, base } = part;
+    const { actor, base, plan } = part;
     const table = object.table!;
     const tableId = tableTarget(part, table);
     if (!tableId) return false;
@@ -322,7 +342,7 @@ const ADD: Record<
     const create = (
       more: Pick<
         Parameters<typeof createBaseField>[3],
-        "link" | "lookup" | "format"
+        "link" | "lookup" | "format" | "formula" | "label"
       >,
     ): Promise<CreateBaseFieldResult> =>
       createBaseField(actor, base.baseId, tableId, {
@@ -330,26 +350,52 @@ const ADD: Record<
         type: field.type,
         ...more,
       });
-    if (field.type === "link") return addLink(part, object, create);
-    if (field.type !== "lookup") {
-      return keep(object, await create({ format: formatOf(field) }));
-    }
-    const { link, aggregation, field: read } = field.source.lookup!;
-    const linkFieldId = fieldTarget(part, table, link);
-    if (!linkFieldId || !aggregation) return false;
-    if (aggregation === "count") {
-      return keep(
+    /** Something it needs could not be added, or somebody changed it since the preview. */
+    const createText = async () =>
+      keep(
         object,
-        await create({ lookup: { linkFieldId, aggregation } }),
+        await createBaseField(actor, base.baseId, tableId, {
+          ...newTexts(
+            field.source,
+            field.type === "formula" ? plan.calculations.show(field) : null,
+          ),
+          type: "text",
+        }),
       );
+    switch (field.type) {
+      case "link":
+        return addLink(part, object, create);
+      case "button": {
+        const { label } = field.source;
+        return (
+          keep(object, await create({ label })) ||
+          keep(object, await create({}))
+        );
+      }
+      case "formula": {
+        const stored = plan.calculations.translate(
+          field,
+          ({ entry }) => objectOf(part, entry)?.target ?? null,
+        );
+        const isAdded =
+          stored !== null &&
+          keep(
+            object,
+            await create({
+              formula: { stored },
+              format: plan.calculations.format(field),
+            }),
+          );
+        return isAdded || createText();
+      }
+      case "lookup": {
+        const lookup = lookupOf(part, object);
+        const isAdded = lookup && keep(object, await create({ lookup }));
+        return isAdded || createText();
+      }
+      default:
+        return keep(object, await create({ format: formatOf(field) }));
     }
-    const through = fieldOf(part, { ...object, source: link });
-    const fieldId = fieldTarget(part, through.source.link!.table!, read!);
-    if (!fieldId) return false;
-    return keep(
-      object,
-      await create({ lookup: { linkFieldId, aggregation, fieldId } }),
-    );
   },
 
   option: async (part, object) => {
@@ -370,9 +416,23 @@ const ADD: Record<
   },
 };
 
-function textsOf({ source }: FieldPlan) {
-  const { name, description } = newTexts(source);
+function textsOf({ source, formula }: FieldPlan) {
+  const { name, description } = newTexts(source, formula);
   return { name, description };
+}
+
+/** What a lookup reads in the base. Null when it is not there. */
+function lookupOf(
+  part: Part,
+  object: ExecutionObject,
+): NewBaseFieldLookup | null {
+  const { link, aggregation, field } = fieldOf(part, object).source.lookup!;
+  const linkFieldId = fieldTarget(part, object.table!, link);
+  if (!linkFieldId || !aggregation) return null;
+  if (aggregation === "count") return { linkFieldId, aggregation };
+  const through = fieldOf(part, { ...object, source: link });
+  const fieldId = fieldTarget(part, through.source.link!.table!, field!);
+  return fieldId ? { linkFieldId, aggregation, fieldId } : null;
 }
 
 function keep(object: ExecutionObject, result: CreateBaseFieldResult): boolean {

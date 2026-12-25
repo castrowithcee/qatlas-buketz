@@ -229,7 +229,7 @@ function readingOf(
       delimiter: delimiter ?? analysis?.delimiter,
       decimalSeparator,
       slashDates: request.slashDates ?? analysis?.slashDates,
-      listSeparator: request.listSeparator ?? ",",
+      listSeparator: request.listSeparator ?? analysis?.listSeparator ?? ",",
       tableName: request.tableName ?? source,
       columns,
     },

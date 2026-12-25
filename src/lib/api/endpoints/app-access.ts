@@ -197,6 +197,10 @@ const blockSchema = z.discriminatedUnion("type", [
 const openAppSchema = z.object({
   ...lookShape,
   workspaceId: z.uuid(),
+  timeZone: z.string().meta({
+    description:
+      "IANA name of the time zone of the base. Groups by day, week, month and year of a time begin there.",
+  }),
   pages: z.array(
     z.object({
       id: z.string(),
