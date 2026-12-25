@@ -1,10 +1,12 @@
 import type { ReactNode } from "react";
 import { CONTENT_ID } from "@/app/_ui/content-id";
+import { EdgeBack } from "@/app/_ui/edge-back";
 import { RefreshOnReturn } from "@/app/_ui/refresh-on-return";
+import { UndoHost } from "@/app/_ui/undo";
 import {
   baseAppPagePath,
-  basePath,
-  workspaceProjectsPath,
+  baseAppsPath,
+  sharedPagesPath,
 } from "@/lib/auth/routes";
 import { knownSymbol } from "@/lib/symbols/library";
 import { AppHead } from "./app-head";
@@ -27,10 +29,8 @@ export default async function AppLayout({
         name={app.name}
         icon={app.icon}
         color={app.color}
-        // Who only has the app must not learn that there is a base.
-        leaveTo={
-          origin ? basePath(id, origin.baseId) : workspaceProjectsPath(id)
-        }
+        // Who only has the app must not learn that there is a base, and finds the app where it is shared.
+        leaveTo={origin ? baseAppsPath(id, origin.baseId) : sharedPagesPath(id)}
         pages={app.pages.map((page) => ({
           id: page.id,
           name: page.name,
@@ -43,9 +43,10 @@ export default async function AppLayout({
         tabIndex={-1}
         className="mx-auto flex w-full max-w-[75.25rem] min-w-0 flex-1 flex-col gap-4 pt-5 pr-[calc(env(safe-area-inset-right)+1rem)] pb-[calc(env(safe-area-inset-bottom)+2rem)] pl-[calc(env(safe-area-inset-left)+1rem)] md:pt-6"
       >
-        {children}
+        <RefreshOnReturn>{children}</RefreshOnReturn>
       </main>
-      <RefreshOnReturn />
+      <UndoHost />
+      <EdgeBack />
     </div>
   );
 }

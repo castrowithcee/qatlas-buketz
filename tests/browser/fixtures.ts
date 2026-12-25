@@ -297,7 +297,7 @@ export const reload = (page: Page) =>
     await page.reload();
   }).toPass();
 
-/** Signs the account in through the form, with a password set for it. */
+/** Signs the account in through the form, with a password set for it, which it returns. */
 export async function signInByForm(
   page: Page,
   { userId, email }: { userId: string; email: string },
@@ -324,6 +324,7 @@ export async function signInByForm(
   sql(
     `DELETE FROM app.rate_limit_counter WHERE key LIKE '%:${ip}%' OR key = 'sign-in-account:${account}';`,
   );
+  return password;
 }
 
 /** Lets the test take the service `collab` away and give it back, with everything else still there. */

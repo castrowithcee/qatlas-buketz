@@ -71,6 +71,10 @@ export function workspaceSettingsPath(workspaceId: string): string {
 export function workspaceExportPath(workspaceId: string): string {
   return `${workspaceSettingsPath(workspaceId)}/export`;
 }
+/** What the workspace holds, stores and how it is used. */
+export function workspaceUsagePath(workspaceId: string): string {
+  return `${workspaceSettingsPath(workspaceId)}/uebersicht`;
+}
 /** Everything public in the workspace, for its owners. */
 export function workspacePublicSharesPath(workspaceId: string): string {
   return `${workspaceSettingsPath(workspaceId)}/freigaben`;
@@ -386,6 +390,16 @@ export function baseUsagePath(workspaceId: string, baseId: string): string {
 export function baseRulesPath(workspaceId: string, baseId: string): string {
   return `${basePath(workspaceId, baseId)}/regeln`;
 }
+
+/** The apps of the base, for whoever sees the base. */
+export const baseAppsPath = (workspaceId: string, baseId: string) =>
+  `${basePath(workspaceId, baseId)}/apps`;
+/** Leads on to the app itself, or to the list of them while it is not published. */
+export const baseAppEntryPath = (
+  workspaceId: string,
+  baseId: string,
+  appId: string,
+) => `${baseAppsPath(workspaceId, baseId)}/${appId}`;
 
 /** An app for whoever uses it, without a word about its base. It begins with its first page. */
 export const baseAppPath = (workspaceId: string, appId: string) =>

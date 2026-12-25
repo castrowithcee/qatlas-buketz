@@ -10,11 +10,13 @@ import {
   deleteBaseApp,
   duplicateBaseApp,
   endAppAccess,
+  getAppAccessChoices,
   getAppOrigin,
   getBaseApp,
   getBaseAppDraft,
   giveAppAccess,
   listAppGrants,
+  listBaseAppsWithUse,
   listGrantedApps,
   openApp,
   openBaseApp,
@@ -326,6 +328,7 @@ describe("giving access", () => {
   /** Every operation about it, with a grant that is there and one that is not. */
   const attempts = (who: Actor, app: string, grant: string) => ({
     list: listAppGrants(who, base, app, { limit: 10, after: null }),
+    choose: getAppAccessChoices(who, base, app),
     give: giveAppAccess(who, base, app, {
       holder: account("friend"),
       level: "edit",
@@ -442,6 +445,13 @@ INSERT INTO app.base_app_access (id, workspace_id, base_id, app_id, user_id, lev
       null,
     ]);
     expect(all.holder).toMatchObject({ kind: "group", memberCount: 1 });
+    const choices = async (of: string) =>
+      got(await getAppAccessChoices(owner, base, of), "ok");
+    const named = (list: { id: string }[]) => list.map(({ id }) => id);
+    expect(named((await choices(app)).groups)).not.toContain(group);
+    const elsewhereToo = await choices(other);
+    expect(named(elsewhereToo.groups)).toContain(group);
+    expect(elsewhereToo).toMatchObject({ takesGroups: true, canInvite: true });
   });
 
   it("is not given by filling a group without managing the base", async () => {
@@ -480,6 +490,66 @@ UPDATE app.auth_user SET two_factor_enabled = true WHERE id IN (${people});`);
     got(await restoreBaseApp(owner, base, app, 2), "restored");
     expect(await add("owner", "guest")).toEqual({ status: "added" });
     expect(await openApp(guest, app)).not.toBeNull();
+  });
+});
+
+describe("the list of the apps of a base", () => {
+  it("tells of drafts and holders whoever manages it, and nobody else that there are any", async () => {
+    const at = got(
+      await createBase(owner, ws.own, { name: "Liste" }),
+      "created",
+    ).base.id;
+    admin(`INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id)
+  VALUES ('${at}', '${ws.own}', 'base', '${ids.admin}', ${role("project_viewer")});`);
+    const list = async (who: Actor) =>
+      (await listBaseAppsWithUse(who, at, { limit: 10, after: null }))?.items ??
+      null;
+    const document = (...pages: object[]) =>
+      ({ version: 1, pages }) as unknown as AppDocument;
+    const draft = got(
+      await createBaseApp(owner, at, {
+        name: "Entwurf",
+        document: document(page("Seite", [])),
+      }),
+      "created",
+    ).app.id;
+    // A reader hears the same of it as of a base without apps.
+    expect(await list(actor("admin"))).toEqual([]);
+
+    const pages = [page("Offen", []), page(hidden.page, [], [])];
+    const app = await newApp(document(...pages), { at, name: "Lager" });
+    for (const n of ["guest", "friend", "member", "colleague"] as const) {
+      await give(app, account(n), "view", { at });
+    }
+    const before = await list(actor("admin"));
+    expect(before).toEqual([
+      expect.objectContaining({ id: app, pageCount: 1, management: null }),
+    ]);
+    const seen = (await list(owner))!;
+    expect(seen).toHaveLength(2);
+    expect(seen.find(({ id }) => id === draft)).toMatchObject({
+      pageCount: 1,
+      publishedAt: null,
+      management: { isDraftNewer: false, holders: [], holderCount: 0 },
+    });
+    const listed = async () =>
+      (await list(owner))!.find(({ id }) => id === app)!;
+    expect(await listed()).toMatchObject({
+      pageCount: 2,
+      management: { isDraftNewer: false, holderCount: 4 },
+    });
+    expect((await listed()).management!.holders).toHaveLength(3);
+    got(
+      await saveBaseAppDraft(owner, at, app, {
+        version: 1,
+        document: document(...pages, page("Neu", [])),
+      }),
+      "saved",
+    );
+    expect((await listed()).management!.isDraftNewer).toBe(true);
+    expect(await list(actor("admin"))).toEqual(before);
+    // Access to an app opens no way to the list of its base.
+    for (const n of OTHERS) expect(await list(actor(n)), n).toBeNull();
   });
 });
 
@@ -1036,6 +1106,9 @@ describe("an app of a personal area", () => {
     expect(await giving(member, { groupId: group })).toEqual({
       status: "takes_no_groups",
     });
+    expect(got(await getAppAccessChoices(member, at, app), "ok")).toMatchObject(
+      { takesGroups: false, groups: [] },
+    );
     expect(direct("member", at, app, `group_id ${group}`)).toContain(
       "for single people",
     );

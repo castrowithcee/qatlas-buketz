@@ -14,7 +14,7 @@ export function TimeZoneForm({
 }) {
   const [state, action, busy] = useActionState(saveTimeZoneAction, null);
   return (
-    <form action={action} className="flex flex-col items-start gap-2">
+    <form action={action} className="flex flex-col gap-3">
       <Select
         // A reset after the action would fall back to the first default.
         key={timeZone}
@@ -23,8 +23,8 @@ export function TimeZoneForm({
         defaultValue={timeZone}
         options={zones.map((name) => ({ id: name, name }))}
       />
-      <SubmitButton busy={busy}>Zeitzone speichern</SubmitButton>
       {state && <Notice tone={state.tone}>{state.message}</Notice>}
+      <SubmitButton busy={busy}>Zeitzone speichern</SubmitButton>
     </form>
   );
 }

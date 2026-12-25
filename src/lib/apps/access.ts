@@ -6,7 +6,10 @@ import { lockBase, UUID, type Refused } from "@/lib/bases/shared";
 import { withActingAccount } from "@/lib/db";
 import type { VersionConflict } from "@/lib/db/version";
 import { sendMail, type Mail } from "@/lib/mail";
-import { clientHasPlacePermission } from "@/lib/permissions";
+import {
+  clientHasPlacePermission,
+  clientHasWorkspacePermission,
+} from "@/lib/permissions";
 import { EXTERNAL_SQL, lockPlace } from "@/lib/places";
 import type { ShareHolder } from "@/lib/shares";
 import {
@@ -39,7 +42,7 @@ export type AppGrantCursor = { rank: number; name: string; id: string };
 type Row = AppGrant & { rank: number; name: string };
 
 /** People, groups and invitations, each by name. */
-const GRANTS = `SELECT g.id, g.version, g.level,
+const GRANTS = `SELECT g.id, g.app_id AS "appId", g.version, g.level,
          CASE WHEN g.user_id IS NOT NULL THEN 1 WHEN g.group_id IS NOT NULL THEN 2 ELSE 3 END AS rank,
          COALESCE(lower(COALESCE(u.name, gr.name, i.email)), '') AS name,
          CASE
@@ -56,8 +59,7 @@ const GRANTS = `SELECT g.id, g.version, g.level,
     LEFT JOIN auth_user u ON u.id = g.user_id
     LEFT JOIN workspace_member wm ON wm.workspace_id = g.workspace_id AND wm.user_id = g.user_id
     LEFT JOIN account_group gr ON gr.id = g.group_id
-    LEFT JOIN invitation i ON i.id = g.invitation_id
-   WHERE g.app_id = $1`;
+    LEFT JOIN invitation i ON i.id = g.invitation_id`;
 
 const toGrant = ({ id, version, level, holder }: Row): AppGrant => ({
   id,
@@ -71,10 +73,10 @@ async function selectGrant(
   appId: string,
   grantId: string,
 ): Promise<AppGrant> {
-  const { rows } = await client.query<Row>(`${GRANTS} AND g.id = $2`, [
-    appId,
-    grantId,
-  ]);
+  const { rows } = await client.query<Row>(
+    `${GRANTS} WHERE g.app_id = $1 AND g.id = $2`,
+    [appId, grantId],
+  );
   return toGrant(rows[0]!);
 }
 
@@ -137,7 +139,7 @@ export function listAppGrants(
     if (app.status !== "ok") return app;
     // One extra row tells whether another page follows.
     const { rows } = await client.query<Row>(
-      `SELECT * FROM (${GRANTS}) x
+      `SELECT * FROM (${GRANTS} WHERE g.app_id = $1) x
         WHERE $2::integer IS NULL OR (x.rank, x.name, x.id) > ($2::integer, $3::text, $4::uuid)
         ORDER BY x.rank, x.name, x.id LIMIT $5`,
       [
@@ -157,6 +159,81 @@ export function listAppGrants(
         last && rows.length > limit
           ? { rank: last.rank, name: last.name, id: last.id }
           : null,
+    };
+  });
+}
+
+/**
+ * Of each app that anybody has access to the first holders, in the order of its list, and how many there are. None at
+ * all for whoever may not know them.
+ */
+export async function selectFirstHolders(
+  client: PoolClient,
+  appIds: string[],
+  first: number,
+): Promise<{ appId: string; holders: ShareHolder[]; count: number }[]> {
+  const { rows } = await client.query<{
+    appId: string;
+    holders: ShareHolder[];
+    count: number;
+  }>(
+    `SELECT x."appId", json_agg(x.holder ORDER BY x.n) FILTER (WHERE x.n <= $2) AS holders, count(*)::integer AS count
+       FROM (SELECT y.*, row_number() OVER (PARTITION BY y."appId" ORDER BY y.rank, y.name, y.id) AS n
+               FROM (${GRANTS} WHERE g.app_id = ANY ($1::uuid[])) y) x
+      GROUP BY x."appId"`,
+    [appIds, first],
+  );
+  return rows;
+}
+
+async function takesGroups(
+  client: PoolClient,
+  baseId: string,
+): Promise<boolean> {
+  const { rows } = await client.query<{ takes: boolean }>(
+    "SELECT app.may_share_with_groups($1) AS takes",
+    [baseId],
+  );
+  return rows[0]!.takes;
+}
+
+export type AppAccessChoices = {
+  /** False in a personal area, which is for single people. */
+  takesGroups: boolean;
+  /** Those without access, by name. */
+  groups: { id: string; name: string }[];
+  /** Whether the actor may bring an address into the workspace that is not in it. */
+  canInvite: boolean;
+};
+
+/** Whom the actor can give access to the app. */
+export function getAppAccessChoices(
+  actor: Actor,
+  baseId: string,
+  appId: string,
+): Promise<({ status: "ok" } & AppAccessChoices) | NotManaged> {
+  return withActingAccount(actor, async (client) => {
+    const app = await selectManaged(client, actor, baseId, appId);
+    if (app.status !== "ok") return app;
+    const takes = await takesGroups(client, baseId);
+    const { rows: groups } = takes
+      ? await client.query<{ id: string; name: string }>(
+          `SELECT gr.id, gr.name FROM account_group gr
+            WHERE gr.workspace_id = $1
+              AND NOT EXISTS (SELECT 1 FROM base_app_access g WHERE g.app_id = $2 AND g.group_id = gr.id)
+            ORDER BY lower(gr.name), gr.id`,
+          [app.workspaceId, app.id],
+        )
+      : { rows: [] };
+    return {
+      status: "ok" as const,
+      takesGroups: takes,
+      groups,
+      canInvite: await clientHasWorkspacePermission(
+        client,
+        app.workspaceId,
+        "members.manage",
+      ),
     };
   });
 }
@@ -213,11 +290,9 @@ export function giveAppAccess(
     };
 
     if ("groupId" in holder) {
-      const { rows: places } = await client.query<{ takes: boolean }>(
-        "SELECT app.may_share_with_groups($1) AS takes",
-        [baseId],
-      );
-      if (!places[0]!.takes) return { status: "takes_no_groups" };
+      if (!(await takesGroups(client, baseId))) {
+        return { status: "takes_no_groups" };
+      }
       const { rows } = UUID.test(holder.groupId)
         ? await client.query(
             "SELECT 1 FROM account_group WHERE workspace_id = $1 AND id = $2",

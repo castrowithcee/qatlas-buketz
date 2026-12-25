@@ -20,7 +20,10 @@ const itemsOf = (value: Told | Told[] | null | undefined): Told[] =>
 const idOf = (value: Told) =>
   typeof value !== "object" ? value : "id" in value ? value.id : value.name;
 
-/** The field as one whose values are what they read as, with the options that these name. Null for one that is not shown. */
+/**
+ * The field as one whose values are what they read as, with the options that these name and those that can be chosen.
+ * Null for one that is not shown.
+ */
 export function shownField(
   id: string,
   fields: AppFields,
@@ -31,8 +34,13 @@ export function shownField(
   const options = new Map(
     values
       .filter(isOption)
-      .map((option) => [option.id, { ...option, active: true }]),
+      .map((option) => [option.id, { ...option, active: false }]),
   );
+  // In their order, in front of one that is only still there.
+  const offered = (field.options ?? []).map((option) => {
+    options.delete(option.id);
+    return { ...option, active: true };
+  });
   return {
     id,
     name: field.name,
@@ -43,7 +51,7 @@ export function shownField(
         ? "text"
         : field.type),
     format: field.format ?? null,
-    options: [...options.values()] as EntryField["options"],
+    options: [...offered, ...options.values()] as EntryField["options"],
     description: "",
     required: false,
     defaultValue: null,

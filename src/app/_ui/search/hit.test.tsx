@@ -218,12 +218,12 @@ describe("hitPath", () => {
       "/workspaces/w/bases/b/tabellen/t?eintrag=id",
     ],
     [
-      "app of a base, which is the base itself",
+      "app of a base",
       {
         kind: "base_app",
         place: { id: "b", kind: "base", name: "Lager", archived: false },
       },
-      "/workspaces/w/bases/b",
+      "/workspaces/w/bases/b/apps/id",
     ],
   ])("leads to a %s", (_, more, path) => {
     expect(hitPath(hit(more))).toBe(path);
