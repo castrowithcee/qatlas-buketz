@@ -241,7 +241,9 @@ describe("a form of a page", () => {
       ).not.toContain("written");
     }
     const readOnly = newToken("read_only", "true");
-    expect(await make(readOnly.actor)).toEqual({ status: "forbidden" });
+    const at = `/pages/${page}/base-forms`;
+    const body = { baseId: base, tableId: orders.id, settings: settings() };
+    expect(await status(call(readOnly, "POST", at, body))).toBe(403);
     const inBase = newToken(
       "workspace_ids, project_ids",
       `'{}', ARRAY['${base}']::uuid[]`,
@@ -250,9 +252,12 @@ describe("a form of a page", () => {
     expect(await fill(inBase.actor, { [orders.name]: "Nie" })).toEqual(
       NOT_FOUND,
     );
-    expect(await fill(readOnly.actor, { [orders.name]: "Nie" })).toEqual({
-      status: "forbidden",
-    });
+    const sent = { values: { [orders.name]: "Nie" } };
+    expect(
+      await status(
+        call(readOnly, "POST", `${at}/${form.id}/submissions`, sent),
+      ),
+    ).toBe(403);
   });
 
   it("names only what the table offers", async () => {
