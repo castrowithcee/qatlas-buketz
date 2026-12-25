@@ -31,6 +31,7 @@ import { duplicateEntryAction } from "../../../entry-actions";
 import { useOfferMainAction } from "../../main-action";
 import type { FirstEntries } from "./data";
 import { EntryBoard } from "./entry-board";
+import { EntryChart } from "./entry-chart";
 import { EntryLines, type EditedArea, type LinesHandle } from "./entry-lines";
 import { ConversionNotes } from "./felder/conversion-notes";
 import type { ReadText } from "./entry-description";
@@ -50,7 +51,12 @@ import { NewEntry } from "./new-entry";
 import { planCells } from "./paste";
 import { presetsOf } from "./presets";
 import { ReportBox, type Report } from "./report";
-import { requestParams, TOO_SLOW, type EntriesAnswer } from "./request";
+import {
+  requestParams,
+  TOO_SLOW,
+  type AskedPart,
+  type EntriesAnswer,
+} from "./request";
 import { SourceContext, type EntrySource } from "./source";
 import { readTsv } from "./tsv";
 import type { EntryField, TablePlace } from "./types";
@@ -59,6 +65,7 @@ import { useEntryAddress } from "./use-entry-address";
 import { ValueHost } from "./value-host";
 import {
   cardImageOf,
+  chartDataQuery,
   dataQuery,
   summaryQuery,
   toDisplay,
@@ -77,10 +84,10 @@ const PHONE = "(width < 48rem)";
 
 /** Asks the route of the table, with the parameters that its address has for this. */
 const loaderOf =
-  (path: string, data: string): LoadEntries =>
+  (path: string, data: string, part: AskedPart | null): LoadEntries =>
   async (request, signal, query = data) => {
     const params = new URLSearchParams(query);
-    for (const [name, value] of requestParams(request)) {
+    for (const [name, value] of requestParams({ ...request, part })) {
       params.append(name, value);
     }
     const response = await fetch(`${path}/eintraege?${params}`, { signal });
@@ -163,20 +170,23 @@ export function EntryTable({
 }) {
   const display = useDisplay()!;
   const loaded = toDisplay({ options });
-  const data = dataQuery(loaded);
+  const data = first.chart ? chartDataQuery(loaded) : dataQuery(loaded);
   // Another filter, order or grouping is another list, everything else keeps what is loaded.
-  const begin = () => ({
+  const begin = (part: AskedPart | null = null, from = first) => ({
     data,
     first,
+    /** Of a chart, whose list is that of the entries behind it. */
+    part,
     windows: new EntryWindows(
-      first,
+      from,
       loaderOf(
         baseTablePath(place.workspaceId, place.baseId, place.tableId),
         data,
+        part,
       ),
     ),
   });
-  const [list, setList] = useState(begin);
+  const [list, setList] = useState(() => begin());
   /** The keys of the closed groups. */
   const [closed, setClosed] = useState<ReadonlySet<string>>(new Set());
   if (list.data !== data) {
@@ -200,7 +210,7 @@ export function EntryTable({
   }, [first, list, windows]);
   const { summaries = {} } = display.options;
   const summed =
-    Object.keys(summaries).length > 0
+    !first.chart && Object.keys(summaries).length > 0
       ? summaryQuery({ ...loaded, summaries })
       : "";
   useEffect(() => windows.setSummaries(summed), [windows, summed]);
@@ -235,6 +245,9 @@ export function EntryTable({
     cardSize = "medium",
   } = display.options;
   const isBoard = presentation === "board";
+  const isChart = presentation === "chart";
+  /** The bar is ahead: a chart comes without entries, and entries without a chart. */
+  const isSwitching = isChart !== (first.chart !== undefined);
   const address = useEntryAddress();
   const { id } = address;
   const steps = useEntrySteps({
@@ -267,6 +280,13 @@ export function EntryTable({
   function open(entry: BaseEntry, key?: string) {
     steps.begin(entry, key);
     address.open(entry.id);
+  }
+  function showPart(part: AskedPart | null, count: number) {
+    if (part && id !== null) address.close();
+    const { chart, stand } = shown;
+    setList(
+      begin(part, { ...first, chart, windows: [], stand: { ...stand, count } }),
+    );
   }
   const [isWriting, setWriting] = useState(false);
   const writing = useRef(false);
@@ -354,7 +374,7 @@ export function EntryTable({
     flushSync(() =>
       setAdding({
         presets: presetsFor() ?? {},
-        elsewhere: !isOwnOrder || isCovered(),
+        elsewhere: !isOwnOrder || isChart || isCovered(),
       }),
     );
   };
@@ -563,8 +583,8 @@ export function EntryTable({
   const lanes = isBoard
     ? withLanes(options, fields, presentation).group
     : undefined;
-  const lacksLanes = isBoard && !lanes;
-  const isReady = lanes?.fieldId === options.group?.fieldId;
+  const lacksLanes = isBoard && !lanes && !isSwitching;
+  const isReady = !isSwitching && lanes?.fieldId === options.group?.fieldId;
   const laneField =
     lanes && isReady
       ? fields.find(({ id }) => id === lanes.fieldId)
@@ -602,8 +622,10 @@ export function EntryTable({
     const cells = isList ? fields : [fields[0]!, ...columns];
     changeCells({ lines, cells, top: 0, bottom: 0, left: 0, right: 0 }, text);
   });
+  /** Of all that the view has, whatever part of a chart is open. */
+  const count = shown.chart?.count ?? shown.stand.count;
   const takesRows =
-    shown.stand.count === 0 && !isFiltered && canEdit && isOwnOrder && !adding;
+    count === 0 && !isFiltered && canEdit && isOwnOrder && !adding;
   useEffect(() => {
     if (!takesRows) return;
     const listen = (event: ClipboardEvent) => onPaste(event);
@@ -645,7 +667,7 @@ export function EntryTable({
       hasFailed={shown.failed}
     />
   );
-  const isEmpty = shown.stand.count === 0 && !inline;
+  const isEmpty = count === 0 && !inline;
   const entries = (
     <section
       data-wide
@@ -701,10 +723,23 @@ export function EntryTable({
               " Zeilen aus einer Tabellenkalkulation kannst du hier direkt einfügen."}
           </EmptyState>
         )}
-        {lanes && !isReady && (
+        {(isSwitching || (lanes && !isReady)) && (
           <p role="status" className="text-muted text-sm">
-            Spalten werden geladen …
+            {isBoard ? "Spalten werden geladen …" : "Ansicht wird geladen …"}
           </p>
+        )}
+        {isChart && shown.chart && (!isEmpty || list.part) && (
+          <EntryChart
+            chart={shown.chart}
+            options={options}
+            part={list.part}
+            isCovered={id !== null}
+            tableName={tableName}
+            windows={windows}
+            shown={shown}
+            onOpen={open}
+            onPart={showPart}
+          />
         )}
         {laneField && (
           <EntryBoard
@@ -722,40 +757,45 @@ export function EntryTable({
             onMove={move}
           />
         )}
-        {!isBoard && (!isEmpty || (isFiltered && !isList)) && (
-          <EntryLines
-            key={presentation}
-            ref={lines}
-            windows={windows}
-            shown={shown}
-            columns={columns}
-            isList={isList}
-            cards={
-              presentation === "gallery" ? { size: cardSize, image } : undefined
-            }
-            group={options.group}
-            summaryOptions={summaries}
-            closed={closed}
-            onToggle={toggle}
-            onOpen={onOpen}
-            onAdd={addTo}
-            chosen={chosen}
-            onChange={changeChosen}
-            onEdit={changeCells}
-            onNote={(text) => setReport({ text })}
-            footer={
-              isEmpty
-                ? nothingFits
-                : inline
-                  ? newEntry
-                  : canEdit && (
-                      <Button look="quiet" icon="plus" onClick={add}>
-                        Eintrag
-                      </Button>
-                    )
-            }
-          />
-        )}
+        {!isBoard &&
+          !isChart &&
+          !isSwitching &&
+          (!isEmpty || (isFiltered && !isList)) && (
+            <EntryLines
+              key={presentation}
+              ref={lines}
+              windows={windows}
+              shown={shown}
+              columns={columns}
+              isList={isList}
+              cards={
+                presentation === "gallery"
+                  ? { size: cardSize, image }
+                  : undefined
+              }
+              group={options.group}
+              summaryOptions={summaries}
+              closed={closed}
+              onToggle={toggle}
+              onOpen={onOpen}
+              onAdd={addTo}
+              chosen={chosen}
+              onChange={changeChosen}
+              onEdit={changeCells}
+              onNote={(text) => setReport({ text })}
+              footer={
+                isEmpty
+                  ? nothingFits
+                  : inline
+                    ? newEntry
+                    : canEdit && (
+                        <Button look="quiet" icon="plus" onClick={add}>
+                          Eintrag
+                        </Button>
+                      )
+              }
+            />
+          )}
       </ValueHost>
     </section>
   );
