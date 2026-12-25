@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
 import { baseUrl, psql } from "../integration/stack";
 import { expect, goTo, reload, sql, test, type Member } from "./fixtures";
@@ -228,6 +228,85 @@ test("follows a base into the trash and back, and fits on a phone", async ({
   await expect(entry(page, "Bohrer")).toBeVisible({
     timeout: 40_000,
   });
+});
+
+test("shows a base to everybody only after a preview, until it is ended", async ({
+  page,
+  member,
+  browser,
+}) => {
+  await page.setViewportSize({ width: 375, height: 740 });
+  await member.signIn();
+  const base = addBase(member);
+  sql(`UPDATE app.place_member SET role_id = (SELECT id FROM app.role WHERE workspace_id IS NULL AND key = 'project_manager')
+ WHERE place_id = '${member.project.id}' AND user_id = '${member.userId}';`);
+  const path = await addPage(page, member, `::base[x]{base="${base.id}"}`);
+  const token = randomBytes(24).toString("base64url");
+  sql(`INSERT INTO app.public_share (id, workspace_id, place_id, page_id, token)
+VALUES (gen_random_uuid(), '${member.workspace.id}', '${member.project.id}', '${path.split("/").at(-1)}', '${token}');`);
+
+  const context = await browser.newContext({ baseURL: baseUrl });
+  try {
+    const theirs = await context.newPage();
+    const content = theirs.getByRole("article");
+    // The worker takes a moment to follow.
+    const shows = (text: string) =>
+      expect(async () => {
+        await theirs.goto(`/s/${token}`);
+        await expect(content).toContainText(text, { timeout: 1_000 });
+      }).toPass();
+    await shows("Nicht öffentlich");
+    await expect(theirs.locator("body")).not.toContainText("Lager");
+
+    await page.goto(path);
+    await expect(entry(page, "Bohrer")).toBeVisible();
+    await block(page)
+      .getByRole("button", { name: `Base „${base.title}“ auf dieser Seite` })
+      .click();
+    await page
+      .getByRole("menuitem", { name: /^Auf der öffentlichen Seite/ })
+      .click();
+    const sheet = page.getByRole("dialog", {
+      name: `„${base.title}“ auf der öffentlichen Seite`,
+    });
+    await sheet.getByRole("button", { name: /^Öffentlich zeigen/ }).click();
+    await expect(sheet).toContainText("Name (Text), Bestand (Zahl)");
+    await expect(sheet).toContainText("2 Einträge");
+    await expect(sheet).toContainText("Alle Einträge der Tabelle");
+    // The same key again confirms nothing, the question is to be read first.
+    await expect(
+      sheet.getByRole("group", { name: "Für alle im Internet lesbar machen?" }),
+    ).toBeFocused();
+    await page.keyboard.press("Enter");
+    const confirm = sheet.getByRole("button", { name: "Öffentlich zeigen" });
+    await expect(confirm).toBeVisible();
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
+      .toBeLessThanOrEqual(375);
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Tab");
+    await expect(confirm).toBeFocused();
+    await page.keyboard.press("Enter");
+    const end = sheet.getByRole("button", { name: /^Nicht mehr zeigen/ });
+    await expect(end).toBeFocused();
+
+    await shows("Bohrer");
+    await expect(
+      content.getByRole("columnheader", { name: "Bestand" }),
+    ).toBeVisible();
+    await theirs.setViewportSize({ width: 375, height: 740 });
+    await expect
+      .poll(() => theirs.evaluate(() => document.documentElement.scrollWidth))
+      .toBeLessThanOrEqual(375);
+
+    await end.click();
+    await expect(end).toHaveCount(0);
+    await theirs.goto(`/s/${token}`);
+    await expect(content).toContainText("Nicht öffentlich");
+    await expect(content).not.toContainText("Bohrer");
+  } finally {
+    await context.close();
+  }
 });
 
 test("makes a base from the page with the keyboard, after it said who gets access", async ({

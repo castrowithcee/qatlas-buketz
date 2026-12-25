@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
 import { Icon, type IconName } from "./icons";
+import { PublicMark } from "./public-mark";
 
 export type TabItem = {
   title: string;
@@ -12,6 +13,8 @@ export type TabItem = {
   query?: string;
   /** Shows this sign alone, at the right edge; the title stays the accessible name. */
   icon?: IconName;
+  /** A globe behind the title: something there can be read by everybody. */
+  isPublic?: boolean;
 };
 
 /** Links between sibling pages. The entry with the longest address around the current one is marked. */
@@ -57,6 +60,11 @@ export function TabNav({
       className={`text-muted hover:text-fg aria-[current]:border-fg aria-[current]:text-fg min-h-target min-w-target flex items-center justify-center border-b-2 border-transparent py-2 whitespace-nowrap focus-visible:-outline-offset-2 aria-[current]:font-semibold max-md:min-h-11 ${isBelow ? "text-[0.8125rem]" : "max-md:text-sm"}`}
     >
       {item.icon ? <Icon name={item.icon} /> : item.title}
+      {item.isPublic && (
+        <span className="ml-1.5 inline-flex">
+          <PublicMark />
+        </span>
+      )}
     </Link>
   );
   return (

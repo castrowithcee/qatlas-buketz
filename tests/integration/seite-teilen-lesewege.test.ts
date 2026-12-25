@@ -41,14 +41,17 @@ import { getProject, getWorkspaceProjects } from "@/lib/projects";
 import { getSearchChoices, listRestoreTargets, search } from "@/lib/search";
 import {
   endShare,
+  getPagePublicBases,
   getPublication,
   getPublicSettings,
   getSharedDownload,
   getSharedPage,
+  listPublicBaseUses,
   listSharedFiles,
   listSharedSubpages,
   listSharedWithMe,
   previewPublication,
+  previewPublicBase,
   readPublicMarks,
   readSharedFileStates,
   readSharedTitles,
@@ -152,6 +155,7 @@ const other = {
   operation: randomUUID(),
   undo: randomUUID(),
   // The link of a public share, for those who manage the place.
+  publicShare: randomUUID(),
   publicLink: randomBytes(16).toString("hex"),
   taskImport: randomUUID(),
   pageImport: randomUUID(),
@@ -482,7 +486,9 @@ INSERT INTO app.link_preview (id, workspace_id, url, url_hash, status, pending, 
 INSERT INTO app.notification (account_id, event, events, count, page_id, actor_id) VALUES
   ('${ids.guest}', 'page_change', '{page_change}', 2, '${page.shared}', '${ids.colleague}');
 INSERT INTO app.watch (account_id, page_id, state) VALUES ('${ids.colleague}', '${page.shared}', 'watching');
-INSERT INTO app.public_share (id, workspace_id, place_id, page_id, token) VALUES (gen_random_uuid(), '${ws.own}', '${T.teamspace}', '${T.page}', '${other.publicLink}');`);
+INSERT INTO app.public_share (id, workspace_id, place_id, page_id, token) VALUES ('${other.publicShare}', '${ws.own}', '${T.teamspace}', '${T.page}', '${other.publicLink}');
+INSERT INTO app.public_base (workspace_id, share_id, place_id, page_id, base_id, table_id, definition, print, created_by)
+  VALUES ('${ws.own}', '${other.publicShare}', '${T.teamspace}', '${T.page}', '${T.base}', '${other.table}', '{}', '', '${ids.owner}');`);
 }
 
 beforeAll(async () => {
@@ -984,6 +990,16 @@ describe("the operations behind the interface", () => {
       getPublication(who, { kind: "page", id: team.page }),
     "preview of publishing the place": () =>
       previewPublication(who, { kind: "teamspace", id: team.teamspace }),
+    "bases of the page that are public": () =>
+      getPagePublicBases(who, page.shared),
+    "where the base is public": () => listPublicBaseUses(who, team.base),
+    "preview of a public base": () =>
+      previewPublicBase(who, {
+        pageId: page.shared,
+        shareId: other.publicShare,
+        baseId: team.base,
+        viewId: other.view,
+      }),
     "public shares of the workspace": () => getPublicSettings(who, ws.own),
     "shared pages": () => listSharedWithMe(who, ws.own, part),
     "shared page": () => getSharedPage(who, page.shared),

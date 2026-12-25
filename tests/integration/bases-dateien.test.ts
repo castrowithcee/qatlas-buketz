@@ -596,16 +596,39 @@ describe("a base", () => {
     ).toContain("ERROR");
   });
 
-  it("stays out of the export of the workspace with its files", async () => {
-    const document = await ok<Json & { files: { id: string }[] }>(
-      call("editor", "GET", `workspaces/${ws.own}/export`),
+  it("is in the export of the workspace with its files, for who sees it", async () => {
+    type InBase = { id: string; baseId: string | null };
+    type Exported = Json & {
+      bases: { id: string }[];
+      files: InBase[];
+      fileFolders: InBase[];
+      notIncluded: { bases: number };
+    };
+    const exported = (who: Who) =>
+      ok<Exported>(call(who, "GET", `workspaces/${ws.own}/export`));
+    const idsOf = (query: string) =>
+      sql(`SELECT string_agg(id::text, ' ' ORDER BY id) FROM ${query}`).split(
+        " ",
+      );
+    const files = idsOf(
+      `app.file WHERE base_id = '${base}' AND deleted_at IS NULL AND only_for IS NULL`,
     );
-    const text = JSON.stringify(document);
-    const inBase = sql(
-      `SELECT string_agg(id::text, ' ') FROM (SELECT id FROM app.file WHERE base_id = '${base}' UNION SELECT id FROM app.file_folder WHERE place_id = '${base}') x`,
-    ).split(" ");
-    expect(inBase.length).toBeGreaterThan(2);
-    for (const id of inBase) expect(text).not.toContain(id);
+    const folders = idsOf(`app.file_folder WHERE place_id = '${base}'`);
+    expect(files.length + folders.length).toBeGreaterThan(2);
+    const inBase = (all: InBase[]) =>
+      all.flatMap(({ id, baseId }) => (baseId === base ? id : []));
+    const seen = await exported("viewer");
+    expect(seen.bases).toMatchObject([{ id: base }]);
+    expect(seen.notIncluded.bases).toBe(0);
+    expect(inBase(seen.files)).toEqual(files);
+    expect(inBase(seen.fileFolders)).toEqual(folders);
+
+    const without = await exported("plain");
+    expect(without.notIncluded.bases).toBe(1);
+    const text = JSON.stringify(without);
+    for (const id of [base, ...files, ...folders]) {
+      expect(text).not.toContain(id);
+    }
   });
 
   it("only lets its files be read while it is archived", async () => {

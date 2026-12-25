@@ -4,6 +4,7 @@ import {
   WORKSPACE_EXPORT_FORMAT,
   WORKSPACE_EXPORT_FORMAT_VERSION,
 } from "@/lib/export/workspace-format";
+import { baseExportSchema } from "@/lib/import/bases/format";
 import { HIDDEN_TARGET } from "@/lib/pages/format/types";
 import type { Endpoint } from "../contract";
 import { valueField } from "../custom-fields";
@@ -324,6 +325,7 @@ const exportedFileSchema = fileSchema
     id: true,
     projectId: true,
     teamspaceId: true,
+    baseId: true,
     folderId: true,
     name: true,
     contentType: true,
@@ -395,10 +397,29 @@ export const workspaceExportSchema = z.object({
       }),
       bases: hiddenCount.meta({
         description:
-          "All bases of the team, also those that the account sees: this format does not contain bases.",
+          "Bases of the workspace that the account or its token does not see. Those in personal areas are not counted.",
       }),
     })
     .meta({ description: "What is missing, only as numbers." }),
+  bases: z
+    .array(
+      z.object({
+        id: z.uuid(),
+        name: z.string(),
+        path: z.string().optional().meta({
+          description:
+            "Only in an archive: where it has the document of the base. The paths of files in there count from the top of the archive.",
+        }),
+        document: baseExportSchema.optional().meta({
+          description:
+            "Only without an archive around it: the whole base as base.json of its own export. path of its files is where an archive has the content.",
+        }),
+      }),
+    )
+    .meta({
+      description:
+        "Every base of the team that the account sees, archived ones last.",
+    }),
   catalogs: z.object(catalogs).meta({
     description:
       "The catalogs of the workspace, each in its order, inactive entries included.",
@@ -441,18 +462,17 @@ export const workspaceExportSchema = z.object({
     .array(
       fileFolderSchema.omit({
         personalId: true,
-        baseId: true,
         version: true,
         path: true,
       }),
     )
     .meta({
       description:
-        "The folders for the files of the projects and teamspaces, by id.",
+        "The folders for the files of the projects, teamspaces and bases, by id.",
     }),
   files: z.array(exportedFileSchema).meta({
     description:
-      "Every file of the projects and teamspaces, by id, without its content. Without those in the trash. The attachments of the tasks, the blocks of the pages and the elements of the boards tell where it is used.",
+      "Every file of the projects, teamspaces and bases, by id, without its content. Without those in the trash. The attachments of the tasks, the blocks of the pages, the elements of the boards and the entries of the bases tell where it is used.",
   }),
 });
 
@@ -467,7 +487,7 @@ export const workspaceExportEndpoints: Endpoint[] = [
     method: "GET",
     path: EXPORT,
     summary: "Download a workspace as JSON",
-    description: `For every member of the workspace, with a session or a token. Contains what the account may read, a token only the places it reaches: rights to administer the workspace open no project. The document has the format ${WORKSPACE_EXPORT_FORMAT} in version ${WORKSPACE_EXPORT_FORMAT_VERSION}. It holds catalogs, custom fields, projects, teamspaces, tasks with their comments, pages with their blocks, boards with their elements, the symbols of the workspace, its projects, teamspaces, pages and boards, the folders for files, and files without their contents, which only the archive has. The history and the earlier versions of a task, a page, a board or a file are only there for who may see them in its place, for a task in one of its projects. Otherwise they are null and the last change is a date without person and time. Of tasks, projects, fields and linked objects that the account does not see, a task, a page or a board tells the number at most. A text stays as it was written, also where somebody typed an id or an address into it. Personal areas with their projects and bases are not part of it, not even the own ones, and notIncluded does not count them. A link to a page, board or task there counts as hidden, like a task there that blocks another one or is its parent. Bases and what is in the trash are not part of it, notIncluded tells how many bases, hidden projects and hidden teamspaces are missing. Persons appear with id and name only, agents with the name of their token. All of it is one state of the database, changes during the download do not appear. The download is only complete when it ends as valid JSON: ${ENDING} and after an hour. ${PLACES}`,
+    description: `For every member of the workspace, with a session or a token. Contains what the account may read, a token only the places it reaches: rights to administer the workspace open no project. The document has the format ${WORKSPACE_EXPORT_FORMAT} in version ${WORKSPACE_EXPORT_FORMAT_VERSION}. It holds catalogs, custom fields, projects, teamspaces, tasks with their comments, pages with their blocks, boards with their elements, bases as their own export has them, the symbols of the workspace, its projects, teamspaces, pages and boards, the folders for files, and files without their contents, which only the archive has. The history and the earlier versions of a task, a page, a board or a file are only there for who may see them in its place, for a task in one of its projects. Otherwise they are null and the last change is a date without person and time. Of tasks, projects, fields and linked objects that the account does not see, a task, a page or a board tells the number at most. A text stays as it was written, also where somebody typed an id or an address into it. Personal areas with their projects and bases are not part of it, not even the own ones, and notIncluded does not count them. A link to a page, board or task there counts as hidden, like a task there that blocks another one or is its parent, and so does whatever in there an entry of a base leads to. What is in the trash is not part of it. notIncluded tells how many hidden projects, teamspaces and bases are missing. Persons appear with id and name only, agents with the name of their token. All of it is one state of the database, changes during the download do not appear. The download is only complete when it ends as valid JSON: ${ENDING} and after an hour. ${PLACES}`,
     params: workspaceParamsSchema,
     limit: "exports",
     streamed: true,
@@ -478,7 +498,7 @@ export const workspaceExportEndpoints: Endpoint[] = [
     method: "GET",
     path: `${EXPORT}/archive`,
     summary: "Download a workspace with its files as a ZIP",
-    description: `The same document as export.json, followed by its boards and the contents of its files. Each board is the only entry in the folder boards/{id}/, as an .excalidraw file with the content that the document has too. The content of a file is the only entry in the folder files/{id}/, with the id from the list of files, and is the version named there. Its name comes from the file but may differ from it. Contents of files follow, under the conditions of a normal download at that moment. missing.json comes last and names every file without its content and every board as { files: [{ id, version, reason }], boards: [{ id, reason }] }: blocked by the virus scan, replaced by a newer version when the account may not read earlier ones, unavailable when it was deleted or withdrawn meanwhile, or incomplete when the archive has fewer or more bytes of it than it should. A board is only missing as unreadable, when its stored content is broken. Two empty lists mean that all are there. The archive may need ZIP64. The download is only complete when the archive ends with its directory: ${ENDING}, when the document and the boards take an hour and when the files take 12 hours. ${PLACES} Until its document and boards are written an archive also counts as an export as JSON, after that only as an archive, of which a few run at a time.`,
+    description: `The same document as export.json, with the bases before it and followed by its boards and the contents of its files. bases/ has a JSON per base in the open format for one, which the document names with its path instead of holding it, and beside it a folder with a CSV per table, as in the export of a base alone. The files that entries name are among the files of the archive. Each board is the only entry in the folder boards/{id}/, as an .excalidraw file with the content that the document has too. The content of a file is the only entry in the folder files/{id}/, with the id from the list of files, and is the version named there. Its name comes from the file but may differ from it. Contents of files follow, under the conditions of a normal download at that moment. missing.json comes last and names every file without its content and every board as { files: [{ id, version, reason }], boards: [{ id, reason }] }: blocked by the virus scan, replaced by a newer version when the account may not read earlier ones, unavailable when it was deleted or withdrawn meanwhile, or incomplete when the archive has fewer or more bytes of it than it should. A board is only missing as unreadable, when its stored content is broken. Two empty lists mean that all are there. The archive may need ZIP64. The download is only complete when the archive ends with its directory: ${ENDING}, when the bases, the document and the boards take an hour and when the files take 12 hours. ${PLACES} Until its bases, document and boards are written an archive also counts as an export as JSON, after that only as an archive, of which a few run at a time.`,
     params: workspaceParamsSchema,
     limit: "exports",
     responses: { 200: "binary" },

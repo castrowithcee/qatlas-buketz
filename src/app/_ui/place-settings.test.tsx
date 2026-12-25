@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { hasPlacePermission } from "@/lib/permissions";
+import { hasPlacePermission, type TeamPlaceKind } from "@/lib/permissions";
 import { PlaceSettings } from "./place-settings";
 
 vi.mock("@/lib/permissions", () => ({ hasPlacePermission: vi.fn() }));
@@ -10,7 +10,7 @@ vi.mock("next/navigation", () => ({
 }));
 afterEach(cleanup);
 
-async function tabs(kind: "project" | "teamspace", ...held: string[]) {
+async function tabs(kind: TeamPlaceKind, ...held: string[]) {
   vi.mocked(hasPlacePermission).mockImplementation(async (_, __, ___, right) =>
     held.includes(right),
   );
@@ -56,5 +56,13 @@ it("offers a manager everything the kind of place has, and marks the open one", 
     "Personen und Gruppen",
     "Export",
     "Seiten importieren",
+  ]);
+});
+
+it("offers the export of a base to whoever sees it", async () => {
+  expect(await tabs("base")).toEqual([
+    "Allgemein",
+    "Personen und Gruppen",
+    "Export",
   ]);
 });

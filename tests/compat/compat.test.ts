@@ -12,9 +12,14 @@ import { workspaceExportSchema } from "@/lib/api/endpoints/workspace-export";
 import { appViewsSchema, APP_FORMAT_VERSION, readApp } from "@/lib/apps/format";
 import { PAGE_ARCHIVE_FORMAT_VERSION } from "@/lib/export/page-format";
 import { WORKSPACE_EXPORT_FORMAT_VERSION } from "@/lib/export/workspace-format";
+import { cutEntries, parsePart } from "@/lib/import/bases/cut";
 import {
   BASE_FORMAT_VERSION,
+  baseExportSchema,
   baseFormatSchema,
+  collectLeftOut,
+  entrySchema,
+  structureSchema,
 } from "@/lib/import/bases/format";
 import { BUKETZ_CSV_MARKER } from "@/lib/import/buketz-csv";
 import { analyzeCsv, convertCsv, type CsvOptions } from "@/lib/import/columns";
@@ -354,6 +359,42 @@ describe("samples of the formats", () => {
     const same = (file: string) => file === "a/v1";
     expect(altered(published, same, [])).toEqual(["a/v2"]);
     expect(altered(published, same, [{ sample: "a/v2" }])).toEqual([]);
+  });
+});
+
+describe("the file of a base", () => {
+  it("as an export writes it is still read, and known in all its parts", () => {
+    const name = `export-v${BASE_FORMAT_VERSION}.json`;
+    const sample = readFileSync(`${root}/tests/compat/import-base/${name}`);
+    const file = JSON.parse(sample.toString());
+    expect(file.formatVersion).toBe(BASE_FORMAT_VERSION);
+    expect(baseExportSchema.parse(file)).toEqual(file);
+    expect(baseFormatSchema.parse(file)).toEqual(file);
+
+    // The way of the import, which has no use for some of it.
+    const { rest, entries, leftOut } = cutEntries(sample);
+    expect(leftOut).toEqual(["tables.comments", "apps"]);
+    const names = { unknown: new Set<string>(), notTaken: new Set<string>() };
+    const structure = parsePart(rest);
+    collectLeftOut(structure, "", names);
+    structureSchema.parse(structure);
+    for (const { start, end } of entries) {
+      const entry = parsePart(sample.subarray(start, end));
+      collectLeftOut(entry, "entries", names);
+      entrySchema.parse(entry);
+    }
+    expect(entries).toHaveLength(3);
+    expect([...names.unknown]).toEqual([]);
+    expect([...names.notTaken]).toEqual([
+      "base.timeZone",
+      "base.symbol",
+      "fields.label",
+      "tables.views",
+      "automations",
+      "webhooks",
+      "folders",
+      "entries.attachments",
+    ]);
   });
 });
 

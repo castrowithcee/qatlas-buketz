@@ -469,14 +469,16 @@ function readArchive(entries: Map<string, Buffer>) {
   const missing = JSON.parse(entries.get("missing.json")!.toString());
   const contents = new Map<string, Buffer>();
   const boards = new Map<string, unknown>();
+  let bases = 0;
   for (const [name, content] of entries) {
     const [folder, id, ...rest] = name.split("/");
+    if (folder === "bases") bases += 1;
     if (!rest.length) continue;
     expect(rest).toHaveLength(1);
     if (folder === "files") contents.set(id!, content);
     if (folder === "boards") boards.set(id!, JSON.parse(content.toString()));
   }
-  expect(contents.size + boards.size).toBe(entries.size - 2);
+  expect(contents.size + boards.size + bases).toBe(entries.size - 2);
   return { document, missing, contents, boards };
 }
 /** What an account with a role in the open places does not see, whoever sees it. */
@@ -628,15 +630,10 @@ describe("the pages and files", () => {
           updatedBy,
           ...same
         } = found;
-        const {
-          createdByToken,
-          updatedByToken,
-          personalId,
-          baseId,
-          ...expected
-        } = await answer(`files/${found.id}`);
+        const { createdByToken, updatedByToken, personalId, ...expected } =
+          await answer(`files/${found.id}`);
         expect(_versions === null).toBe(who === "reader");
-        expect([personalId, baseId]).toEqual([null, null]);
+        expect(personalId).toBeNull();
         expect({
           ...same,
           createdBy: createdBy?.id ?? null,
@@ -723,7 +720,9 @@ describe("the pages and files", () => {
         { number: 2, createdBy: person("editor"), createdAt: time },
       ],
     });
-    const inOpen = { projectId: project.open, teamspaceId: null };
+    const inOpen = {
+      ...{ projectId: project.open, teamspaceId: null, baseId: null },
+    };
     expect(document.fileFolders).toHaveLength(3);
     expect(document.fileFolders).toEqual(
       expect.arrayContaining([

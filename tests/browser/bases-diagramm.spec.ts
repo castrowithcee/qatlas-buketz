@@ -289,3 +289,56 @@ test("shows a chart on a page, whose entries open in their base", async ({
   await expect(page).toHaveURL(new RegExp(`/tabellen/${wines.table}\\?`));
   await expect(page.getByRole("heading", { name: "Wein 4" })).toBeVisible();
 });
+
+test("makes a chart and a number from the page with the keyboard", async ({
+  page,
+  member,
+}) => {
+  addWines(member);
+  await member.signIn();
+  const response = await page.request.post(
+    `/api/v1/projects/${member.project.id}/pages`,
+    {
+      headers: { Origin: baseUrl, "Idempotency-Key": randomUUID() },
+      data: {
+        title: "Mit Zahlen",
+        type: psql(
+          "postgres",
+          `SELECT id FROM app.page_type WHERE workspace_id = '${member.workspace.id}' AND active LIMIT 1`,
+        ),
+        content: "Anfang.",
+      },
+    },
+  );
+  const { id } = (await response.json()) as { id: string };
+  await page.goto(`${member.project.path}/dokumentation/${id}`);
+  const field = page.getByRole("textbox", { name: "Inhalt der Seite" });
+  const sheet = page.getByRole("dialog");
+  for (const [name, own] of [
+    ["Diagramm", /^Neues Diagramm/],
+    ["Kennzahl", /^Neue Kennzahl/],
+  ] as const) {
+    await field.getByText("Anfang.").click();
+    await page.keyboard.press("End");
+    await page.keyboard.press("Enter");
+    await page.keyboard.type(`/${name.toLowerCase()}`);
+    await expect(page.getByRole("option", { name, exact: true })).toBeVisible();
+    await page.keyboard.press("Enter");
+    await expect(
+      sheet.getByRole("searchbox", { name: "Base suchen" }),
+    ).toBeFocused();
+    await page.keyboard.type("Sortiment");
+    await expect(sheet.getByText("1 Base", { exact: true })).toBeAttached();
+    await page.keyboard.press("Enter");
+    await expect(sheet.getByRole("button", { name: own })).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(sheet).toBeHidden();
+  }
+  const blocks = page.getByRole("group", { name: /^Base: Sortiment/ });
+  await expect(blocks).toHaveCount(2);
+  // The last one was put above the first.
+  await expect(
+    blocks.last().getByRole("button", { name: /^Rot: 6,/ }),
+  ).toBeVisible();
+  await expect(blocks.first().getByText("12", { exact: true })).toBeVisible();
+});

@@ -227,33 +227,20 @@ export function placeItems(
             icon: "users" as const,
           },
         ]),
-    // A base has no export.
-    ...(kind === "base"
-      ? canImport && !place.archived
-        ? [
-            {
-              id: path("/import"),
-              label: "Importieren",
-              icon: "upload" as const,
-            },
-          ]
-        : []
-      : [
+    {
+      id: path("/export"),
+      label: "Exportieren",
+      icon: "download" as const,
+    },
+    ...(canImport && !(kind === "base" && place.archived)
+      ? [
           {
-            id: path("/export"),
-            label: "Exportieren",
-            icon: "download" as const,
+            id: path(kind === "base" ? "/import" : "/seiten-import"),
+            label: kind === "base" ? "Importieren" : "Seiten importieren",
+            icon: "upload" as const,
           },
-          ...(canImport
-            ? [
-                {
-                  id: path("/seiten-import"),
-                  label: "Seiten importieren",
-                  icon: "upload" as const,
-                },
-              ]
-            : []),
-        ]),
+        ]
+      : []),
     ...(kind === "base" ? [EMBED] : []),
     ...(isOwn ? [HANDOVER] : []),
     COPY,
