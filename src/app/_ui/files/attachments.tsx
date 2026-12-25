@@ -17,7 +17,12 @@ import {
 import { Actor, type ActorRef } from "@/app/_ui/actor";
 import { Button, buttonClass } from "@/app/_ui/button";
 import { FileContent } from "@/app/_ui/files/content";
-import { hasPreview, imageUrl, isImage } from "@/app/_ui/files/content-type";
+import {
+  asThumbnail,
+  hasPreview,
+  imageUrl,
+  isImage,
+} from "@/app/_ui/files/content-type";
 import { HtmlPreview } from "@/app/_ui/files/html-preview";
 import { ObjectDrop } from "@/app/_ui/files/object-drop";
 import { fileSize } from "@/app/_ui/files/size";
@@ -328,7 +333,7 @@ function Attachment({
         {image && !blocked && item.size <= THUMBNAIL_MAX_BYTES ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img
-            src={imageUrl(item.file, item.fileVersion)}
+            src={asThumbnail(imageUrl(item.file, item.fileVersion))}
             alt=""
             loading="lazy"
             className={`${tile} object-cover`}

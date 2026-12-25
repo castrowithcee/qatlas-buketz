@@ -77,7 +77,11 @@ class Session {
             ? "23505"
             : out.includes("could not serialize")
               ? "40001"
-              : undefined;
+              : out.includes("deadlock detected")
+                ? "40P01"
+                : out.includes("due to lock timeout")
+                  ? "55P03"
+                  : undefined;
           throw Object.assign(new Error(out.trim()), { code });
         }
         return out;

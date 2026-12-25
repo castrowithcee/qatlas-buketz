@@ -206,7 +206,7 @@ describe("the list beside its details", () => {
       screen
         .getByRole("img", { name: "Etikett: etikett.png" })
         .getAttribute("src"),
-    ).toBe("/datei/null/wine-1/f1?disposition=inline#v12");
+    ).toBe("/datei/null/wine-1/f1?disposition=inline&purpose=thumbnail#v12");
     expect(
       within(screen.getByRole("list", { name: "Bestellungen" }))
         .getAllByRole("listitem")

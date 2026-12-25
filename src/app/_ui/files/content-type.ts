@@ -19,6 +19,10 @@ export const imageUrl = (
   contentPath = fileContentPath(file),
 ) => `${contentPath}?disposition=inline#v${version}`;
 
+/** The same for a small picture in a list, which does not count as opening the file. */
+export const asThumbnail = (source: string) =>
+  source.replace("#", "&purpose=thumbnail#");
+
 export function iconOf({
   kind,
   contentType,
