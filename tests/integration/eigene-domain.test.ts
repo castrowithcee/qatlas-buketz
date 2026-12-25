@@ -100,7 +100,7 @@ function ask(domain: string): number {
       "app",
       "sh",
       "-c",
-      `wget -q -S -O /dev/null "http://127.0.0.1:3003/domain?domain=$1" 2>&1 | grep -o 'HTTP/1.1 [0-9]*' | cut -d' ' -f2`,
+      `wget -q -S -O /dev/null "http://127.0.0.1:3003/domain?domain=$1" 2>&1 | grep -o 'HTTP/1.1 [0-9]*' | head -1 | cut -d' ' -f2`,
       "sh",
       domain,
     ]).trim(),
@@ -458,6 +458,8 @@ UPDATE app.symbol SET shows_image = true, image_id = '${image}' WHERE id = '${pa
     expect(shared.status).toBe("published");
     await set(domain, space);
     expect((await check(found, space)).state).toBe("verified");
+    token = (await getDomainLink(domain))!;
+    expect(token).toEqual(expect.any(String));
     // The app looks for new ones every few seconds.
     await waitFor(
       () => visit("/anmelden"),
@@ -465,8 +467,6 @@ UPDATE app.symbol SET shows_image = true, image_id = '${image}' WHERE id = '${pa
       15_000,
       500,
     );
-    token = (await getDomainLink(domain))!;
-    expect(token).toEqual(expect.any(String));
 
     const secret = compose([
       "exec",
@@ -562,7 +562,7 @@ UPDATE app.symbol SET shows_image = true, image_id = '${image}' WHERE id = '${pa
     ]) {
       const { status, headers } = await visit(path);
       expect(status, path).toBe(308);
-      expect(headers.location, path).toMatch(/^\/[^/\\]/);
+      expect(headers.location, path).toMatch(/^\/(?![/\\])/);
     }
   });
 

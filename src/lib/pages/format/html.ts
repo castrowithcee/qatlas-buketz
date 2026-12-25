@@ -109,8 +109,9 @@ const MAX_NESTING = 4 * MAX_DEPTH;
 
 const FILE_URL =
   /^\/api\/(v1\/(shared-pages\/[0-9a-f-]{36}\/)?|inspections\/[0-9a-f-]{36}\/)files\/[A-Za-z0-9_-]{1,64}\/content$/;
+/** By the link, and on the domain of a teamspace. */
 const PUBLIC_FILE_URL =
-  /^\/s\/[A-Za-z0-9_-]{1,64}\/[0-9a-f-]{36}\/dateien\/[0-9a-f-]{36}$/;
+  /^\/(s\/[A-Za-z0-9_-]{1,64}\/[0-9a-f-]{36}\/dateien|dateien\/[0-9a-f-]{36})\/[0-9a-f-]{36}$/;
 const PREVIEW_URL =
   /^\/api\/v1\/workspaces\/[0-9a-f-]{36}\/link-previews\/[0-9a-f-]{36}\/(image|icon)$/;
 const BOARD_PICTURE_URL =
