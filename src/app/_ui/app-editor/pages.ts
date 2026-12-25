@@ -1,11 +1,13 @@
 import type { AppEditorOptions } from "@/lib/apps";
 import {
+  fillPage,
+  MAX_BLOCKS,
   MAX_PAGES,
+  MAX_ROWS,
   type AppBlock,
   type AppDocument,
   type AppPage,
 } from "@/lib/apps/format";
-import { createBlockId } from "@/lib/pages/format/ids";
 
 /** Changes of the pages of an app and of what its blocks are bound to, in the manner of document.ts. */
 
@@ -24,15 +26,6 @@ export function withValue<T extends object, K extends keyof T>(
   else next[key] = value;
   return next;
 }
-
-export const newPage = (
-  kind: AppPage["kind"],
-  name: string,
-  tableId: string,
-): AppPage => {
-  const page = { id: createBlockId(), name, blocks: [] };
-  return kind === "list" ? { ...page, kind, tableId } : { ...page, kind };
-};
 
 export const addPage = (document: AppDocument, page: AppPage): AppDocument =>
   document.pages.length < MAX_PAGES
@@ -80,6 +73,29 @@ export function changeTable(page: AppPage, tableId: string): AppPage {
   delete next.own;
   delete next.subtitleFieldId;
   return next;
+}
+
+const endOf = (blocks: AppBlock[]) =>
+  Math.max(0, ...blocks.map(({ y, h }) => y + h));
+
+/** changeTable, and filled with fields of the table above what stays. Null when there is no room for them. */
+export function refillPage(page: AppPage, table: Table): AppPage | null {
+  const changed = changeTable(page, table.id);
+  const filled = fillPage("details", page.name, table).page;
+  if (changed.kind !== "list" || filled.kind !== "list") return null;
+  const down =
+    endOf(filled.blocks) - Math.min(...changed.blocks.map(({ y }) => y));
+  const blocks = [
+    ...filled.blocks,
+    ...changed.blocks.map((block) => ({ ...block, y: block.y + down })),
+  ];
+  return blocks.length <= MAX_BLOCKS && endOf(blocks) <= MAX_ROWS
+    ? withValue(
+        { ...changed, blocks },
+        "subtitleFieldId",
+        filled.subtitleFieldId,
+      )
+    : null;
 }
 
 /** Fields that any part of the app uses as the way to the own entries. They are only read everywhere. */

@@ -70,6 +70,12 @@ export {
   openAppAs,
   type AppSeenAs,
 } from "./seen-as";
+export {
+  createAppPage,
+  listTemplateTables,
+  type AppPageInput,
+  type CreateAppPageResult,
+} from "./templates";
 export * from "./trash";
 export * from "./use";
 export {

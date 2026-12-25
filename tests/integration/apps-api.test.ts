@@ -683,8 +683,8 @@ describe("whoever does not manage the base", () => {
       ["POST", "/versions/1/restore", version],
     ];
     const open = ["", "/published"];
-    // With the list and the creation those are all.
-    expect(guarded.length + open.length + 2).toBe(appsEndpoints.length);
+    // With the list, the creation and the pages from templates, which apps-vorlagen.test.ts is about, those are all.
+    expect(guarded.length + open.length + 3).toBe(appsEndpoints.length);
     const messages = new Set<string>();
     for (const id of [seen, hidden, randomUUID()]) {
       for (const [method, path, body, header] of guarded) {
