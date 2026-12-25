@@ -36,7 +36,9 @@ export default async function AccountLogPage({
     timeStyle: "medium",
     timeZone: page.timeZone,
   });
-  const actor = (event: AccountEvent) => event.actor?.name ?? "unbekannt";
+  const actor = (event: AccountEvent) =>
+    event.actor?.name ??
+    (event.action === "workspace_purged" ? "Automatisch" : "unbekannt");
   const subject = ({ target, workspace }: AccountEvent) =>
     workspace ? (workspace.name ?? workspace.id) : target?.name;
   const isFiltered = query.action || query.from || query.to;

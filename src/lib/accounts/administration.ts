@@ -46,12 +46,14 @@ export type AccountEventAction =
   | "second_factor_reset"
   | "deleted"
   | "workspace_deleted"
-  | "workspace_restored";
+  | "workspace_restored"
+  | "workspace_purged";
 
 export type AccountEvent = {
   id: string;
   createdAt: Date;
   action: AccountEventAction;
+  /** Null for a workspace that the worker deleted for good. */
   actor: { id: string; name: string } | null;
   /** Null for a workspace. */
   target: { id: string; name: string } | null;

@@ -12,6 +12,7 @@ export const ACTIONS: Record<AccountEvent["action"], string> = {
   deleted: "Konto gelöscht",
   workspace_deleted: "Workspace gelöscht",
   workspace_restored: "Workspace zurückgeholt",
+  workspace_purged: "Workspace endgültig gelöscht",
 };
 
 export type LogQuery = {
