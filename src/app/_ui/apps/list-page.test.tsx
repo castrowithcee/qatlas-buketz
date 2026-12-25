@@ -65,7 +65,7 @@ beforeEach(() => {
     disconnect() {}
   }
   vi.stubGlobal("IntersectionObserver", Observer);
-  vi.stubGlobal("scrollTo", vi.fn());
+  vi.stubGlobal("scrollBy", vi.fn());
   vi.spyOn(Element.prototype, "getClientRects").mockImplementation(function (
     this: Element,
   ) {
@@ -356,17 +356,20 @@ describe("on a phone", () => {
     const second = await row("Wein 2");
     // Nothing is loaded for details that nobody sees.
     expect(entry).not.toHaveBeenCalled();
-    vi.stubGlobal("scrollY", 640);
+    const top = vi.spyOn(second, "getBoundingClientRect");
+    top.mockReturnValue(new DOMRect(0, 300, 100, 44));
     fireEvent.click(second);
     await details("Wein 2");
     expect(window.location.search).toBe("?eintrag=wine-2");
     const back = screen.getByRole("button", { name: "Alle Weine" });
     expect(document.activeElement).toBe(back);
     expect(back.hasAttribute("data-edge-back")).toBe(true);
+    // The window begins at its top again.
+    top.mockReturnValue(new DOMRect(0, 940, 100, 44));
     fireEvent.click(back);
     act(() => void window.dispatchEvent(new Event("popstate")));
     await waitFor(() => expect(document.activeElement).toBe(second));
-    expect(window.scrollTo).toHaveBeenLastCalledWith(0, 640);
+    expect(window.scrollBy).toHaveBeenLastCalledWith(0, 640);
     expect(window.location.search).toBe("");
     expect(past).toEqual([]);
   });

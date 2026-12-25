@@ -153,8 +153,8 @@ test.describe("on a phone", () => {
     const wine = row(page, "Wein 40$");
     await wine.scrollIntoViewIfNeeded();
     for (const go of leave) {
-      const before = await page.evaluate(() => window.scrollY);
-      expect(before).toBeGreaterThan(500);
+      expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(500);
+      const before = (await wine.boundingBox())!.y;
       await wine.click();
       await expect(region(page, "Wein 40")).toBeVisible();
       await expect(rows(page)).toHaveCount(0);
@@ -164,11 +164,10 @@ test.describe("on a phone", () => {
       await expect(wine).toBeFocused();
       await expect(back).toBeHidden();
       await expect(page).toHaveURL(winesOf(app));
-      // Its rows get their height when they come in sight, so not to the pixel.
-      await expect(wine).toBeInViewport();
-      expect(
-        Math.abs((await page.evaluate(() => window.scrollY)) - before),
-      ).toBeLessThan(200);
+      // Rows get their height when they come in sight, so not to the pixel.
+      await expect
+        .poll(async () => Math.abs((await wine.boundingBox())!.y - before))
+        .toBeLessThan(45);
     }
 
     // The whole list comes as it is scrolled through.

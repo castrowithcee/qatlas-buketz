@@ -88,7 +88,7 @@ export function ListPage({
 
   const list = useRef<HTMLDivElement>(null);
   const back = useRef<HTMLButtonElement>(null);
-  /** How far the window was scrolled when an entry was chosen. */
+  /** How far down in the window the entry was when it was chosen. */
   const left = useRef<number>(null);
   const before = useRef(choice.id);
   useLayoutEffect(() => {
@@ -104,16 +104,18 @@ export function ListPage({
     }
     if (isShown(details.current)) return;
     const row = rowOf(list.current, from);
-    if (left.current !== null) window.scrollTo(0, left.current);
-    // What lies above can have another height by now.
-    row?.scrollIntoView({
-      block: left.current === null ? "center" : "nearest",
-    });
-    row?.focus({ preventScroll: true });
+    if (!row) return;
+    // By the row and not by the window: what lies above can have another height by now.
+    if (left.current === null) row.scrollIntoView({ block: "center" });
+    else window.scrollBy(0, row.getBoundingClientRect().top - left.current);
+    row.focus({ preventScroll: true });
   }, [choice.id]);
 
   function open(entryId: string) {
-    if (choice.id === null) left.current = window.scrollY;
+    if (choice.id === null) {
+      const row = rowOf(list.current, entryId);
+      left.current = row?.getBoundingClientRect().top ?? null;
+    }
     choice.open(entryId);
   }
 
@@ -348,7 +350,9 @@ const Row = memo(function Row({
   const [field] = shown.fields;
   const subtitle = field && fieldText(shown.entry, field, shown.people);
   return (
-    <li className="[contain-intrinsic-size:auto_3.75rem] [content-visibility:auto]">
+    <li
+      className={`[content-visibility:auto] ${subtitle ? "[contain-intrinsic-size:auto_3.5rem]" : "[contain-intrinsic-size:auto_2.75rem]"}`}
+    >
       <button
         type="button"
         data-entry={entry.id}
