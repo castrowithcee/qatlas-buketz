@@ -11,8 +11,10 @@ import {
   openApp,
   previewAppPublication,
   publishAppFromEditor,
+  readAppChart,
   restoreAppEditorVersion,
   saveBaseAppDraft,
+  summarizeAppView,
   type AppAudience,
   type AppPreviewTable,
   type AppPublicationPreview,
@@ -73,14 +75,23 @@ const field = {} as Record<
   | "from"
   | "double"
   | "contact"
-  | "rank",
+  | "rank"
+  | "price"
+  | "weight"
+  | "tare"
+  | "supplier",
   string
 >;
 const view = {} as Record<
-  "open" | "board" | "gallery" | "chart",
+  "open" | "board" | "gallery" | "chart" | "divided" | "total",
   { id: string; version: number }
 >;
-const grant = {} as Record<"guest" | "colleague" | "admin" | "group", string>;
+const grant = {} as Record<
+  "guest" | "colleague" | "admin" | "group" | "pair",
+  string
+>;
+/** By entry and text the field that holds it, to tell which field a new name comes from. */
+const texts = new Map<string, string>();
 const page = {
   orders: createBlockId(),
   free: createBlockId(),
@@ -147,8 +158,8 @@ const waysOf = (tables: AppPreviewTable[], fieldId: string) =>
     fields.filter((one) => one.fieldId === fieldId).flatMap((one) => one.ways),
   );
 const only = (grantId: string) => [[expect.objectContaining({ grantId })]];
-const isFor = (grantId: string) => (audience: AppAudience) =>
-  audience === "all" || audience.some((one) => one.grantId === grantId);
+const isFor = (grantIds: string[]) => (audience: AppAudience) =>
+  audience === "all" || audience.some((one) => grantIds.includes(one.grantId));
 
 type Sight = {
   entries: Set<string>;
@@ -156,6 +167,8 @@ type Sight = {
   names: Set<string>;
   fields: Set<string>;
   editable: Set<string>;
+  /** What charts and summaries come to, with the fields that they are drawn from. */
+  totals: Map<string, string[]>;
 };
 /** Everything that the holder of a grant gets of the published app, over all pages and views. */
 async function sightOf(who: Actor): Promise<Sight> {
@@ -166,6 +179,7 @@ async function sightOf(who: Actor): Promise<Sight> {
     names: new Set(),
     fields: new Set(Object.keys(open.fields)),
     editable: new Set(),
+    totals: new Map(),
   };
   for (const shown of open.pages) {
     const places: (string | null)[] = shown.kind === "list" ? [null] : [];
@@ -174,7 +188,21 @@ async function sightOf(who: Actor): Promise<Sight> {
         sight.editable.add(block.fieldId);
       if (block.type !== "view") continue;
       block.editable?.forEach((id) => sight.editable.add(id));
-      if (block.presentation !== "chart") places.push(block.id);
+      const at = { appId: app, pageId: shown.id, blockId: block.id };
+      const { group, chart, summaries } = block.options;
+      const drawn = [
+        group?.fieldId,
+        chart?.secondGroup?.fieldId,
+        chart && "fieldId" in chart.value ? chart.value.fieldId : undefined,
+        ...Object.keys(summaries),
+      ].flatMap((id) => id ?? []);
+      const isChart = block.presentation === "chart";
+      const total = got(
+        await (isChart ? readAppChart : summarizeAppView)(who, at, {}),
+        "ok",
+      );
+      sight.totals.set(`${block.id} ${JSON.stringify(total)}`, drawn);
+      if (!isChart) places.push(block.id);
     }
     for (const blockId of places) {
       const found = got(
@@ -214,9 +242,9 @@ function expectNothingUntold(
   before: Sight,
   after: Sight,
   told: AppPublicationPreview,
-  grantId: string,
+  grantIds: string[],
 ) {
-  const mine = isFor(grantId);
+  const mine = isFor(grantIds);
   const fieldsIn = (tables: AppPreviewTable[]) =>
     tables.flatMap(({ fields }) =>
       fields.filter(({ audience }) => mine(audience)),
@@ -233,11 +261,20 @@ function expectNothingUntold(
     const [entry, fieldId] = pair.split(" ") as [string, string];
     if (before.entries.has(entry)) expect(known).toContain(fieldId);
   }
+  const naming = visible
+    .filter(({ ways }) => ways.some(({ kind }) => kind === "name"))
+    .map(({ fieldId }) => fieldId);
   for (const pair of added(before.names, after.names)) {
     if (!before.entries.has(pair.split(" ")[0]!)) continue;
-    expect(
-      visible.some(({ ways }) => ways.some(({ kind }) => kind === "name")),
-    ).toBe(true);
+    expect(naming, pair).toContain(texts.get(pair));
+  }
+  // A total is new to somebody who was told neither its fields nor the values that it adds up.
+  const listed = new Set([...before.values].map((pair) => pair.split(" ")[1]!));
+  const moreEntries = told.entries.some(({ audience }) => mine(audience));
+  for (const [total, drawn] of after.totals) {
+    if (before.totals.has(total) || moreEntries) continue;
+    for (const fieldId of drawn)
+      if (!listed.has(fieldId)) expect(known, total).toContain(fieldId);
   }
   for (const fieldId of added(before.fields, after.fields))
     expect(known).toContain(fieldId);
@@ -252,13 +289,13 @@ async function release(): Promise<AppPublicationPreview> {
   expect(told.hasChanges).toBe(true);
   const before = [await sightOf(guest), await sightOf(colleague)] as const;
   got(await publish(told.token), "published");
-  expectNothingUntold(before[0], await sightOf(guest), told, grant.guest);
-  expectNothingUntold(
-    before[1],
-    await sightOf(colleague),
-    told,
+  expectNothingUntold(before[0], await sightOf(guest), told, [
+    grant.guest,
+    grant.pair,
+  ]);
+  expectNothingUntold(before[1], await sightOf(colleague), told, [
     grant.colleague,
-  );
+  ]);
   return told;
 }
 
@@ -323,7 +360,8 @@ beforeAll(async () => {
   await make(customers, "rank", { type: "text" });
   for (const key of ["note", "secret", "hidden", "code"] as const)
     await make(orders, key, { type: "text" });
-  await make(orders, "amount", { type: "number" });
+  for (const key of ["amount", "price", "weight"] as const)
+    await make(orders, key, { type: "number" });
   await make(orders, "state", { type: "single_select" });
   await make(orders, "who", { type: "person" });
   await make(orders, "photo", { type: "file" });
@@ -343,6 +381,22 @@ beforeAll(async () => {
     type: "formula",
     formula: { stored: `{#${field.amount}} * 2` },
   });
+  await make(orders, "tare", {
+    type: "formula",
+    formula: { stored: `{#${field.weight}} * 2` },
+  });
+  const elsewhere = got(
+    await createBase(owner, ws.own, { name: "Einkauf" }),
+    "created",
+  ).base.id;
+  const suppliers = await newTable(owner, elsewhere, "Lieferanten");
+  await make(orders, "supplier", {
+    type: "link",
+    link: { kind: "entry", tableId: suppliers.id, multiple: false },
+  });
+  const supplier = await addEntry(owner, suppliers, {
+    [suppliers.name]: "Weingut Sommer",
+  });
   const option = got(
     await createBaseFieldOption(owner, base, orders.id, field.state, {
       name: "offen",
@@ -356,12 +410,13 @@ beforeAll(async () => {
     [field.contact]: "Frau Ahrens",
     [field.rank]: "A",
   });
+  texts.set(`${hotel} Hotel Seeblick`, customers.name);
   for (const [name, amount, state] of [
     ["Eins", 10, option],
     ["Zwei", 20, option],
     ["Drei", 30, null],
   ] as const) {
-    await addEntry(owner, orders, {
+    const entry = await addEntry(owner, orders, {
       [orders.name]: name,
       [field.amount]: amount,
       [field.note]: `Notiz ${name}`,
@@ -370,8 +425,13 @@ beforeAll(async () => {
       [field.code]: `Nr ${name}`,
       [field.customer]: [hotel],
       [field.who]: ids.guest,
+      [field.price]: amount * 3,
+      [field.weight]: amount + 1,
+      [field.supplier]: [supplier],
       ...(state && { [field.state]: state }),
     });
+    texts.set(`${entry} ${name}`, orders.name);
+    texts.set(`${entry} Nr ${name}`, field.code);
   }
   await addView("open", "table", {
     fields: [field.amount],
@@ -600,6 +660,51 @@ describe("the preview of publishing", () => {
       [expect.objectContaining({ grantId: grant.group, kind: "group" })],
     ]);
     expect(told.grantCount).toBe(4);
+  });
+
+  it("tells what one holder reaches only with both of its grants", async () => {
+    const pair = randomUUID();
+    admin(`INSERT INTO app.account_group (id, workspace_id, name) VALUES ('${pair}', '${ws.own}', 'Keller ${pair}');
+INSERT INTO app.account_group_member (group_id, workspace_id, user_id) VALUES ('${pair}', '${ws.own}', '${ids.guest}');`);
+    grant.pair = await access({ groupId: pair }, "view");
+    const second = createBlockId();
+    document.pages.push({
+      ...{ id: second, name: "Keller", kind: "list", blocks: [] },
+      ...{ tableId: orders.id, visibleTo: [grant.guest] },
+    } as unknown as AppPage);
+    add(second, {
+      ...{ type: "field", fieldId: field.hidden },
+      visibleTo: [grant.pair],
+    });
+    const told = await release();
+    expect(audiencesOf(told.visible, field.hidden)).toEqual([
+      expect.arrayContaining([
+        expect.objectContaining({ grantId: grant.guest }),
+        expect.objectContaining({ grantId: grant.pair }),
+      ]),
+    ]);
+  });
+
+  it("does not count a chart over a base that a reader does not see", async () => {
+    const sum = { summary: "sum", fieldId: field.price };
+    await addView("divided", "chart", {
+      group: { fieldId: field.supplier },
+      chart: { kind: "column", value: sum },
+    });
+    add(page.free, { type: "view", viewId: view.divided.id });
+    await release();
+    await addView("total", "chart", { chart: { kind: "number", value: sum } });
+    add(page.free, { type: "view", viewId: view.total.id });
+    const told = await release();
+    expect(audiencesOf(told.visible, field.price)).toEqual(["all"]);
+  });
+
+  it("tells a source that is shown itself after its formula", async () => {
+    add(page.orders, { type: "field", fieldId: field.tare });
+    await release();
+    add(page.orders, { type: "field", fieldId: field.weight });
+    const told = await release();
+    expect(audiencesOf(told.visible, field.weight)).toEqual(["all"]);
   });
 
   it("does not publish what it has not told of", async () => {

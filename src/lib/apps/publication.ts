@@ -8,13 +8,17 @@ import { drawDraft, loadDraft, type AppEditorDraft } from "./draft";
 import {
   addedBy,
   expand,
+  readableNames,
+  readersOf,
   readsOf,
+  tellAdded,
+  toPublication,
   type EntriesReason,
   type Exposure,
   type Origin,
   type Publication,
+  type Told,
   type Through,
-  type Use,
 } from "./exposure";
 import {
   appViewsSchema,
@@ -114,7 +118,10 @@ type OriginRow = Origin & {
   name: string;
   tableName: string;
   tableId: string;
+  type: string;
   hidden: boolean;
+  /** Whether a reader of the app may not read it, although who manages the base does. */
+  restricted: boolean;
 };
 
 /** Of these fields and of all that they read from, as far as the actor sees it. */
@@ -151,6 +158,8 @@ async function loadOrigins(
       lookupOf: string | null;
       uses: string[] | null;
       bases: string[] | null;
+      type: string;
+      restricted: boolean;
     }>(
       `SELECT f.id, f.name, f.table_id AS "tableId", t.name AS "tableName", f.base_id AS "baseId",
               (SELECT json_build_object('tableId', o.table_id, 'baseId', o.base_id, 'firstFieldId',
@@ -163,13 +172,23 @@ async function loadOrigins(
               k.target_field_id AS "lookupOf",
               (SELECT json_agg(u.used_field_id ORDER BY u.used_field_id)
                  FROM base_formula_use u WHERE u.field_id = f.id) AS uses,
-              m.bases
+              m.bases, f.type,
+              f.lacks
+                OR f.type IN ('link', 'lookup') AND NOT EXISTS (
+                  SELECT 1 FROM base_link l
+                   WHERE COALESCE(f.link_field_id, f.id) IN (l.field_id, l.target_field_id)
+                     AND CASE COALESCE(f.link_field_id, f.id) WHEN l.field_id THEN l.target_base_id
+                              ELSE l.base_id END = $2::uuid)
+                OR EXISTS (SELECT 1 FROM base_field d WHERE d.id = k.target_field_id AND d.lacks)
+                OR EXISTS (SELECT 1 FROM base_formula x
+                            WHERE x.field_id = COALESCE(k.target_field_id, f.id)
+                              AND NOT x.bases <@ ARRAY[$2::uuid]) AS restricted
          FROM base_field f
          JOIN base_table t ON t.id = f.table_id
          LEFT JOIN base_lookup k ON k.field_id = f.id
          LEFT JOIN base_formula m ON m.field_id = f.id
         WHERE f.id = ANY ($1::uuid[])`,
-      [wanted],
+      [wanted, baseId],
     );
     for (const row of rows) {
       const { link } = row;
@@ -181,12 +200,14 @@ async function loadOrigins(
         ...(link && {
           link: {
             tableId: link.tableId,
-            sameBase: link.baseId === row.baseId,
+            sameBase: link.baseId === baseId,
             firstFieldId: link.firstFieldId,
           },
         }),
         ...(row.lookupOf && { lookupOf: row.lookupOf }),
         ...(row.uses && { formulaUses: row.uses }),
+        type: row.type,
+        restricted: row.restricted,
         hidden:
           !!row.bases?.some((id) => !seen.has(id)) ||
           (!!link && !link.firstFieldId),
@@ -209,29 +230,57 @@ async function loadPublication(
   document: AppDocument,
   views: AppViews,
   names: Record<string, string>,
+  side: "before" | "after",
 ): Promise<Publication> {
   const source = await loadAppSource(client, baseId, appId, [document], {
     copies: views,
   });
-  return {
-    app: document,
-    views,
-    names,
-    source,
-    gaps: findGaps(document, source).filter(({ part }) => part !== "grant"),
-  };
+  return toPublication({ app: document, views, names, source }, side);
 }
 
-/** The accounts that see the base without any grant. */
-async function selectSeeing(client: PoolClient, baseId: string) {
+/** The accounts that have the permission in the base without any grant. */
+async function selectHaving(
+  client: PoolClient,
+  baseId: string,
+  permission: "project.view" | "project.edit",
+) {
   const { rows } = await client.query<{ id: string }>(
-    "SELECT app.accounts_with_permission($1, 'project.view') AS id",
-    [baseId],
+    "SELECT app.accounts_with_permission($1, $2) AS id",
+    [baseId, permission],
   );
   return new Set(rows.map(({ id }) => id));
 }
 
-type Found = { audience: AppAudience; use?: Use };
+/**
+ * Everybody who may come to the app by its grants as they are now, members of groups one by one. The actor sees every
+ * group of an app that it manages.
+ */
+async function loadReaders(
+  client: PoolClient,
+  baseId: string,
+  appId: string,
+  grants: AppGrant[],
+) {
+  const { rows } = await client.query<{ grantId: string; account: string }>(
+    `SELECT g.id AS "grantId", COALESCE(g.user_id, m.user_id) AS account
+       FROM base_app_access g LEFT JOIN account_group_member m ON m.group_id = g.group_id
+      WHERE g.app_id = $1 AND COALESCE(g.user_id, m.user_id) IS NOT NULL
+      ORDER BY 2, 1`,
+    [appId],
+  );
+  const accounts = Map.groupBy(rows, ({ grantId }) => grantId);
+  return readersOf(
+    grants.map(({ id, level, holder }) => ({
+      id,
+      level,
+      kind: holder.kind,
+      accounts: accounts.get(id)?.map(({ account }) => account) ?? [],
+    })),
+    await selectHaving(client, baseId, "project.view"),
+    await selectHaving(client, baseId, "project.edit"),
+  );
+}
+
 const keyOfAudience = (audience: AppAudience) =>
   audience === "all" ? "all" : audience.map(({ grantId }) => grantId).join();
 
@@ -259,6 +308,7 @@ async function buildPreview(
     document,
     views,
     names[0]!.names,
+    "after",
   );
   const { rows: stored } = await client.query<{
     document: unknown;
@@ -277,21 +327,16 @@ async function buildPreview(
         storedApp(stored[0].document),
         appViewsSchema.parse(stored[0].views),
         stored[0].names,
+        "before",
       )
     : null;
 
   const grants = await selectAllGrants(client, appId);
-  const seeing = await selectSeeing(client, baseId);
-  // Those that no part names get what everybody gets. A group or an invitation can hold somebody who does not see the
-  // base, so they count.
+  const readers = await loadReaders(client, baseId, appId, grants);
   const named = new Set(
     document.pages.flatMap((page) =>
       [page, ...page.blocks].flatMap(({ visibleTo = [] }) => visibleTo),
     ),
-  );
-  const counted = grants.filter(
-    ({ id, holder }) =>
-      named.has(id) && (holder.kind !== "account" || !seeing.has(holder.id)),
   );
   const origins = await loadOrigins(
     client,
@@ -305,9 +350,18 @@ async function buildPreview(
         : [],
     ),
   );
+  const typeOf = (id: string) => origins.get(id)?.type;
+  const coming = { ...after, names: readableNames(after.names, typeOf) };
+  const former = before && {
+    ...before,
+    names: readableNames(before.names, typeOf),
+    unsure: new Set(
+      [...origins.values()].flatMap((one) => (one.restricted ? one.id : [])),
+    ),
+  };
   const exposed = (
     publication: Publication | null,
-    grantId?: string,
+    grantIds: string[],
   ): Exposure =>
     publication
       ? expand(
@@ -315,58 +369,42 @@ async function buildPreview(
             publication,
             ({ visibleTo }) =>
               visibleTo === undefined ||
-              (grantId !== undefined && visibleTo.includes(grantId)),
+              visibleTo.some((id) => grantIds.includes(id)),
           ),
           origins,
           publication.names,
         )
       : { windows: [], uses: [] };
-
-  const everybody = addedBy(exposed(after), exposed(before));
-  const single = counted.map((grant) => ({
-    grant,
-    added: addedBy(exposed(after, grant.id), exposed(before, grant.id)),
-  }));
-  /** Each of `items` with those who get it anew: all of them, or the holders that do. */
-  const audiences = <T>(
-    all: T[],
-    perGrant: { grant: AppGrant; items: T[] }[],
-    keyOf: (item: T) => string,
-  ) => {
-    const found = new Map<string, { item: T; audience: AppAudience }>(
-      all.map((item) => [keyOf(item), { item, audience: "all" }]),
-    );
-    for (const { grant, items } of perGrant) {
-      const { id: grantId, holder } = grant;
-      const name = holder.kind === "invitation" ? holder.email : holder.name;
-      for (const item of items) {
-        const key = keyOf(item);
-        const known = found.get(key) ?? { item, audience: [] };
-        found.set(key, known);
-        if (
-          known.audience !== "all" &&
-          !known.audience.some((one) => one.grantId === grantId)
-        )
-          known.audience.push({ grantId, kind: holder.kind, name });
-      }
-    }
-    return [...found.values()];
+  const known = new Map<string, ReturnType<typeof addedBy>>();
+  const added = (grantIds: string[]) => {
+    const key = grantIds.join();
+    const found =
+      known.get(key) ??
+      addedBy(exposed(coming, grantIds), exposed(former, grantIds));
+    known.set(key, found);
+    return found;
   };
+  // What is the same as the last version shows nothing new, although before and after are judged differently.
+  const news = last?.same
+    ? { visible: [], writable: [], windows: [] }
+    : tellAdded(added, readers, named);
+  /** In the order of the list of access. */
+  const audienceOf = (grantIds: Told<unknown>["grantIds"]): AppAudience =>
+    grantIds === "all"
+      ? "all"
+      : grants
+          .filter(({ id }) => grantIds.includes(id))
+          .map(({ id, holder }) => ({
+            grantId: id,
+            kind: holder.kind,
+            name: holder.kind === "invitation" ? holder.email : holder.name,
+          }));
 
   const tablesOf = (write: boolean): AppPreviewTable[] => {
-    const uses = audiences(
-      everybody.uses.filter((use) => use.write === write),
-      single
-        .filter(({ grant }) => !write || grant.level === "edit")
-        .map(({ grant, added }) => ({
-          grant,
-          items: added.uses.filter((use) => use.write === write),
-        })),
-      ({ fieldId, way, through }) => JSON.stringify([fieldId, way, through]),
-    );
     const fields = new Map<string, AppPreviewField & { tableId: string }>();
     const tables = new Map<string, string>();
-    for (const { item, audience } of uses as (Found & { item: Use })[]) {
+    for (const { item, grantIds } of write ? news.writable : news.visible) {
+      const audience = audienceOf(grantIds);
       const origin = origins.get(item.fieldId);
       if (!origin) continue;
       tables.set(origin.tableId, origin.tableName);
@@ -421,20 +459,15 @@ async function buildPreview(
     name: string;
   }>("SELECT id, name FROM base_table WHERE base_id = $1", [baseId]);
   const tableName = new Map(tableNames.map(({ id, name }) => [id, name]));
-  const entries = audiences(
-    everybody.windows,
-    single.map(({ grant, added }) => ({ grant, items: added.windows })),
-    ({ tableId, pageId, blockId, reason }) =>
-      JSON.stringify([pageId, blockId, tableId, reason]),
-  )
-    .map(({ item: { tableId, pageId, blockId, reason }, audience }) => ({
+  const entries = news.windows
+    .map(({ item: { tableId, pageId, blockId, reason }, grantIds }) => ({
       tableId,
       tableName: tableName.get(tableId) ?? "",
       pageId,
       pageName: document.pages.find(({ id }) => id === pageId)!.name,
       blockId,
       reason,
-      audience,
+      audience: audienceOf(grantIds),
     }))
     .sort((a, b) =>
       `${a.pageId} ${a.blockId} ${a.reason}`.localeCompare(
@@ -461,6 +494,7 @@ async function buildPreview(
         after.names,
         last?.number,
         grants.map(({ id, level }) => [id, level]),
+        readers,
       ]),
     )
     .digest("hex");

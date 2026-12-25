@@ -1,5 +1,7 @@
 import { drawnBlocks } from "./draft-shape";
+import { chartQuery } from "@/lib/bases/view-options";
 import {
+  findGaps,
   showApp,
   withoutGaps,
   type AppBlock,
@@ -11,16 +13,46 @@ import {
 /**
  * What somebody can read and change through a publication, and what another one adds to that. Without database access.
  * It starts from the same steps that publishing and opening take (showApp, withoutGaps and the drawing of the blocks),
- * and errs towards telling too much.
+ * and errs towards telling too much: what comes is taken generously, what was there before strictly.
  */
 
 export type Publication = PublishedApp & {
   /** By table the field whose values are the names of its entries. */
   names: Record<string, string>;
   source: AppSource;
-  /** Without those about grants, which only hide a part from others. */
   gaps: AppGap[];
+  /** Fields that not every reader reads. A chart that draws one of them does not count. Only for what was before. */
+  unsure?: ReadonlySet<string>;
 };
+
+/**
+ * With what its gaps leave out. Those about grants only hide a part from others. What is coming keeps what the database
+ * may show although a condition or a fixed value does not fit any more, such as a filter on a field that was converted.
+ */
+export function toPublication(
+  parts: Omit<Publication, "gaps" | "unsure">,
+  side: "before" | "after",
+): Publication {
+  const gaps = findGaps(parts.app, parts.source).filter(
+    ({ part }) =>
+      part !== "grant" &&
+      (side === "before" || (part !== "filter" && part !== "preset")),
+  );
+  return { ...parts, gaps };
+}
+
+/** As app.base_name_field: a value of another type does not name an entry. */
+const NAME_TYPES = new Set([
+  ...["text", "long_text", "url", "email"],
+  ...["number", "date", "single_select"],
+]);
+export const readableNames = (
+  names: Record<string, string>,
+  typeOf: (fieldId: string) => string | undefined,
+): Record<string, string> =>
+  Object.fromEntries(
+    Object.entries(names).filter(([, id]) => NAME_TYPES.has(typeOf(id) ?? "")),
+  );
 
 /** Where the value of a field comes from, as the tables are now. */
 export type Origin = {
@@ -38,6 +70,8 @@ export type EntryWindow = {
   filters: string[];
   /** Whether single entries are told, not only what they add up to. */
   lists: boolean;
+  /** Of a chart, what it adds up and by what. */
+  draws?: string;
 };
 
 export type Through = { kind: "lookup" | "formula" | "link"; fieldId: string };
@@ -47,6 +81,8 @@ export type Use = {
   /** form: a form names the field and offers its options, and with write adds entries. No values are read. */
   way: "value" | "name" | "form";
   through: Through | null;
+  /** The shown field that led here, left out for itself. */
+  start?: string;
   write: boolean;
   window: EntryWindow;
 };
@@ -109,7 +145,9 @@ const READS: {
         filter && filter.conditions.length > 0 ? [JSON.stringify(filter)] : [],
       ),
       lists,
+      ...(!lists && { draws: JSON.stringify(chartQuery(view.options)) }),
     };
+    if (!lists && named.some((id) => publication.unsure?.has(id))) return;
     window(read);
     const name = publication.names[view.tableId];
     if (lists && name) tell(name, "name", read);
@@ -175,7 +213,8 @@ export function expand(
     all.push(start);
     if (start.write || start.way === "form") continue;
     const done = new Set<string>();
-    const walk = (fieldId: string) => {
+    // A formula names linked entries by their first field, whether the publication does or not.
+    const walk = (fieldId: string, behindFormula: boolean) => {
       const origin = origins.get(fieldId);
       if (!origin) return;
       const add = (
@@ -183,30 +222,51 @@ export function expand(
         kind: Through["kind"],
         way: Use["way"] = "value",
       ) => {
-        const key = `${next} ${kind} ${fieldId}`;
+        const behind = behindFormula || kind === "formula";
+        const key = `${next} ${kind} ${fieldId} ${behind}`;
         if (done.has(key)) return;
         done.add(key);
-        all.push({ ...start, fieldId: next, way, through: { kind, fieldId } });
-        walk(next);
+        all.push({
+          ...start,
+          fieldId: next,
+          way,
+          through: { kind, fieldId },
+          start: start.fieldId,
+        });
+        walk(next, behind);
       };
       if (origin.lookupOf) add(origin.lookupOf, "lookup");
       const { link } = origin;
       const name =
-        link && (link.sameBase ? names[link.tableId] : link.firstFieldId);
+        link &&
+        (link.sameBase
+          ? (names[link.tableId] ?? (behindFormula && link.firstFieldId))
+          : link.firstFieldId);
       if (name) add(name, "link", "name");
       origin.formulaUses?.forEach((id) => add(id, "formula"));
     };
-    walk(start.fieldId);
+    walk(start.fieldId, false);
   }
   return { windows, uses: all };
 }
 
 /** Whether all entries that `next` reads were read through `before` already. */
-const covers = (before: EntryWindow, next: EntryWindow) =>
+const coversEntries = (before: EntryWindow, next: EntryWindow) =>
   before.tableId === next.tableId &&
   (before.own === null || before.own === next.own) &&
   before.filters.every((filter) => next.filters.includes(filter)) &&
   (before.lists || !next.lists);
+
+/**
+ * Whether `before` told what `next` tells of a field. Listed entries tell every value. A total tells only itself: the
+ * same one of the same entries, as fewer of them or another grouping say more.
+ */
+const coversValues = (before: EntryWindow, next: EntryWindow) =>
+  coversEntries(before, next) &&
+  (before.lists ||
+    (before.draws === next.draws &&
+      before.own === next.own &&
+      next.filters.every((filter) => before.filters.includes(filter))));
 
 export type EntriesReason =
   /** The table was not shown. */
@@ -218,8 +278,8 @@ export type EntriesReason =
   /** A condition is gone or not the same, or there is another way to more entries. */
   | "filter";
 
-const keyOfUse = ({ fieldId, through, write, way }: Use) =>
-  JSON.stringify([write, way === "form", fieldId, through]);
+const keyOfUse = ({ fieldId, through, start, write, way }: Use) =>
+  JSON.stringify([write, way === "form", fieldId, through, start ?? fieldId]);
 
 export function addedBy(after: Exposure, before: Exposure) {
   const known = Map.groupBy(before.uses, keyOfUse);
@@ -228,10 +288,10 @@ export function addedBy(after: Exposure, before: Exposure) {
       (use) =>
         !known
           .get(keyOfUse(use))
-          ?.some(({ window }) => covers(window, use.window)),
+          ?.some(({ window }) => coversValues(window, use.window)),
     ),
     windows: after.windows.flatMap((next) => {
-      if (before.windows.some((one) => covers(one, next))) return [];
+      if (before.windows.some((one) => coversEntries(one, next))) return [];
       const same = before.windows.filter(
         ({ tableId }) => tableId === next.tableId,
       );
@@ -248,5 +308,131 @@ export function addedBy(after: Exposure, before: Exposure) {
               : "filter";
       return [{ ...next, reason }];
     }),
+  };
+}
+
+export type ReaderGrant = {
+  id: string;
+  level: "view" | "edit";
+  kind: "account" | "group" | "invitation";
+  /** The accounts that hold it now. */
+  accounts: string[];
+};
+
+/** Somebody who may come to the app: the holder of one grant, or an account that several grants reach. */
+export type Reader = {
+  grantIds: string[];
+  /** Those of them that let change. */
+  editIds: string[];
+  /** Whether it sees, and whether it changes, the entries of the base without the app. */
+  seesBase: boolean;
+  editsBase: boolean;
+};
+
+/**
+ * One for each grant, and one for each set of grants that an account has at once: app.app_access puts them together,
+ * with the strongest level. A group or an invitation can hold somebody who does not see the base, so it counts.
+ */
+export function readersOf(
+  grants: ReaderGrant[],
+  seeing: ReadonlySet<string>,
+  editing: ReadonlySet<string>,
+): Reader[] {
+  const reader = (held: ReaderGrant[], account?: string): Reader => ({
+    grantIds: held.map(({ id }) => id),
+    editIds: held.flatMap(({ id, level }) => (level === "edit" ? id : [])),
+    seesBase: account !== undefined && seeing.has(account),
+    editsBase: account !== undefined && editing.has(account),
+  });
+  const byAccount = Map.groupBy(
+    grants.flatMap((grant) =>
+      grant.accounts.map((account) => ({ account, grant })),
+    ),
+    ({ account }) => account,
+  );
+  const several = [...byAccount].flatMap(([account, held]) =>
+    held.length > 1
+      ? [
+          reader(
+            held.map(({ grant }) => grant),
+            account,
+          ),
+        ]
+      : [],
+  );
+  const all = [
+    ...grants.map((grant) =>
+      reader([grant], grant.kind === "account" ? grant.accounts[0] : undefined),
+    ),
+    ...several,
+  ];
+  return [...new Map(all.map((one) => [JSON.stringify(one), one])).values()];
+}
+
+/** Something with those who get it anew: all of them, or the holders of these grants. */
+export type Told<T> = { item: T; grantIds: "all" | string[] };
+type Added = ReturnType<typeof addedBy>;
+
+/** `named` are the grants that the coming document names. `added` is asked with no grant for everybody. */
+export function tellAdded(
+  added: (grantIds: string[]) => Added,
+  readers: Reader[],
+  named: ReadonlySet<string>,
+) {
+  const collect = <T>(
+    of: (added: Added) => T[],
+    keyOf: (item: T) => string,
+    counts: (reader: Reader) => boolean,
+    attributed: (reader: Reader) => string[],
+  ): Told<T>[] => {
+    const found = new Map<string, Told<T>>(
+      of(added([])).map((item) => [keyOf(item), { item, grantIds: "all" }]),
+    );
+    // Single grants first: what one of them brings by itself is not told of those that somebody has besides.
+    const alone = new Set<string>();
+    for (const reader of [...readers].sort(
+      (a, b) => a.grantIds.length - b.grantIds.length,
+    )) {
+      // Without a grant that is named it gets what everybody gets.
+      if (!counts(reader) || !reader.grantIds.some((id) => named.has(id)))
+        continue;
+      const isAlone = reader.grantIds.length === 1;
+      for (const item of of(added(reader.grantIds))) {
+        const key = keyOf(item);
+        if (!isAlone && alone.has(key)) continue;
+        if (isAlone) alone.add(key);
+        const known = found.get(key) ?? { item, grantIds: [] };
+        found.set(key, known);
+        if (known.grantIds === "all") continue;
+        known.grantIds = [
+          ...new Set([...known.grantIds, ...attributed(reader)]),
+        ];
+      }
+    }
+    return [...found.values()];
+  };
+  const seen = (reader: Reader) => !reader.seesBase;
+  const namedOf = ({ grantIds }: Reader) =>
+    grantIds.length === 1 ? grantIds : grantIds.filter((id) => named.has(id));
+  const uses = (write: boolean) => (added: Added) =>
+    added.uses.filter((use) => use.write === write);
+  const keyOf = ({ fieldId, way, through }: Use) =>
+    JSON.stringify([fieldId, way, through]);
+  return {
+    visible: collect(uses(false), keyOf, seen, namedOf),
+    writable: collect(
+      uses(true),
+      keyOf,
+      // Seeing the base is not enough: without the grant nothing is changed.
+      ({ editIds, editsBase }) => editIds.length > 0 && !editsBase,
+      (reader) => [...new Set([...namedOf(reader), ...reader.editIds])],
+    ),
+    windows: collect(
+      (added) => added.windows,
+      ({ tableId, pageId, blockId, reason }) =>
+        JSON.stringify([pageId, blockId, tableId, reason]),
+      seen,
+      namedOf,
+    ),
   };
 }
