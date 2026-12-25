@@ -82,7 +82,7 @@ test("adds pages with views, and fills one anew with another table", async ({
   await member.signIn();
   const store = await addStore(page, member);
   const app = await store.addApp("Lager", [], false);
-  await page.goto(`${app.path}/bearbeiten`);
+  await page.goto(`${app.inWorkspace}/bearbeiten`);
   const create = button(page, "Seite anlegen");
   await hydrated(create);
   async function add(name: string, template: RegExp) {
