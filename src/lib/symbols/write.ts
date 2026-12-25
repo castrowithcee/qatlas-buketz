@@ -30,10 +30,15 @@ import { SYMBOL_SCAN_JOB, type SymbolScanJob } from "./scan";
 /** Choosing symbols. Whoever may rename the object may do it, and is refused for the same reasons. */
 
 export type SymbolRefusal =
-  /** totp_required: only for a workspace. archived: only for a board. locked: only for a page. */
+  /** totp_required: only for a workspace. archived: only for a board. restricted, locked: only for a page. */
   | {
       status:
-        "not_found" | "forbidden" | "totp_required" | "archived" | "locked";
+        | "not_found"
+        | "forbidden"
+        | "totp_required"
+        | "archived"
+        | "restricted"
+        | "locked";
     }
   | VersionConflict;
 

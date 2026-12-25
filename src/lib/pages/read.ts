@@ -115,6 +115,13 @@ export const lastChangeSql = (zone: string) => `(
      SELECT ${seesPastSql("l.at")} AS history) x
    WHERE h.page_id = p.id)`;
 
+/**
+ * What a page `p` itself has against changes. Where it is both, whoever may change it only has the lock before
+ * them, and everybody else the restriction.
+ */
+export const PROTECTION = `CASE WHEN p.restricted AND NOT (p.protection = 'locked' AND app.may_change_page(p.id))
+  THEN 'restricted' ELSE p.protection END`;
+
 const FIELD_SQL: Record<PageField, string> = {
   id: "p.id",
   projectId: "CASE WHEN pl.kind = 'project' THEN p.place_id END",
@@ -123,7 +130,7 @@ const FIELD_SQL: Record<PageField, string> = {
   parentId: "p.parent_id",
   title: "p.title",
   type: "p.type_id",
-  protection: "p.protection",
+  protection: PROTECTION,
   version: "p.version",
   revision: "(SELECT h.revision FROM page_head h WHERE h.page_id = p.id)",
   hasChildren: "EXISTS (SELECT 1 FROM page c WHERE c.parent_id = p.id)",

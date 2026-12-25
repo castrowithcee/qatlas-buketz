@@ -321,6 +321,78 @@ export function readPublicSharePath(
   return token ? { token, pageId } : null;
 }
 
+/** The addresses within one public share. */
+export type PublicAddresses = {
+  page: (page: { id: string; title: string }) => string;
+  file: (pageId: string, fileId: string) => string;
+  symbol: (imageId: string) => string;
+};
+
+const MAX_SLUG_LENGTH = 60;
+const UMLAUTS: Record<string, string> = { ä: "ae", ö: "oe", ü: "ue", ß: "ss" };
+/** Empty for a title without any letter or digit that an address keeps readable. */
+const slugOf = (title: string) =>
+  title
+    .toLowerCase()
+    .normalize("NFC")
+    .replace(/[äöüß]/g, (letter) => UMLAUTS[letter]!)
+    .normalize("NFKD")
+    .replace(/\p{M}/gu, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-/, "")
+    .slice(0, MAX_SLUG_LENGTH)
+    .replace(/-$/, "");
+
+/** On the domain of a teamspace. The link, which is a secret, is in none of them. */
+const DOMAIN_ADDRESSES: PublicAddresses = {
+  page: ({ id, title }) => {
+    const slug = slugOf(title);
+    return `/${slug && `${slug}-`}${id.replaceAll("-", "")}`;
+  },
+  file: (pageId, fileId) => `/dateien/${pageId}/${fileId}`,
+  symbol: (imageId) => `/symbole/${imageId}`,
+};
+
+export const publicAddresses = (
+  token: string,
+  onDomain: boolean,
+): PublicAddresses =>
+  onDomain
+    ? DOMAIN_ADDRESSES
+    : {
+        page: ({ id }) => publicSharePath(token, id),
+        file: (pageId, fileId) => publicFilePath(token, pageId, fileId),
+        symbol: (imageId) => publicSymbolPath(token, imageId),
+      };
+
+const DOMAIN_PAGE =
+  /^\/(?:[a-z\d-]{0,200}-)?([\da-f]{8})([\da-f]{4})([\da-f]{4})([\da-f]{4})([\da-f]{12})$/i;
+const DOMAIN_CONTENT = /^\/(?:dateien\/[\da-f-]{36}|symbole)\/[\da-f-]{36}$/i;
+
+export type DomainAddress =
+  /** pageId null: the first page. */
+  | { kind: "page"; pageId: string | null }
+  | { kind: "content" }
+  | { kind: "icon" }
+  | { kind: "robots" };
+
+/** Everything that there is on the domain of a teamspace; null for any other address. */
+export function readDomainPath(pathname: string): DomainAddress | null {
+  if (pathname === HOME_PATH) return { kind: "page", pageId: null };
+  if (pathname === "/robots.txt") return { kind: "robots" };
+  if (pathname === ICON_PATHS.small) return { kind: "icon" };
+  if (DOMAIN_CONTENT.test(pathname)) return { kind: "content" };
+  const id = DOMAIN_PAGE.exec(pathname)?.slice(1).join("-").toLowerCase();
+  return id ? { kind: "page", pageId: id } : null;
+}
+
+const DOMAIN_ROUTE_PREFIX = "/eigene-domain/";
+/** The route behind an address on a domain. Only src/proxy.ts leads there. */
+export const domainRoutePath = (hostname: string, pathname: string) =>
+  `${DOMAIN_ROUTE_PREFIX}${hostname}${pathname === HOME_PATH ? "" : pathname}`;
+export const isDomainRoute = (pathname: string) =>
+  pathname.startsWith(DOMAIN_ROUTE_PREFIX);
+
 /** "public-share" and "guest-board" know neither sessions of the app nor tokens, see src/proxy.ts. */
 export type PathKind =
   "public" | "public-share" | "guest-board" | "page" | "api" | "api-v1";

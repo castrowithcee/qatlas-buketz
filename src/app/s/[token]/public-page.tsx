@@ -1,12 +1,12 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { cache } from "react";
 import { Icon } from "@/app/_ui/icons";
 import { PageBodyView } from "@/app/_ui/page-content";
 import { OutlineButton } from "@/app/_ui/page-outline-button";
 import { OutlineMargin } from "@/app/_ui/page-outline-margin";
 import { OutlineProvider } from "@/app/_ui/page-outline-source";
-import { publicSharePath } from "@/lib/auth/routes";
+import { publicAddresses } from "@/lib/auth/routes";
 import { getPublicSite } from "@/lib/shares/public";
 import { notPublicTitle } from "../answers";
 import { PublicNav } from "./public-nav";
@@ -15,13 +15,19 @@ import { PublicSign } from "./public-sign";
 /** Once per request, for the title and the page. */
 const load = cache(getPublicSite);
 
-type Address = { token: string; pageId: string | null };
+type Address = {
+  token: string;
+  pageId: string | null;
+  /** Where it is asked for on the domain of the teamspace, which must not tell the token. */
+  domainPath?: string;
+};
 
 export async function publicMetadata({
   token,
   pageId,
+  domainPath,
 }: Address): Promise<Metadata> {
-  const site = await load(token, pageId);
+  const site = await load(token, pageId, domainPath !== undefined);
   return { title: site ? (site.page?.title ?? site.name) : notPublicTitle };
 }
 
@@ -29,10 +35,16 @@ export async function publicMetadata({
 const DEEPEST = 6;
 
 /** Without a frame of the app, and with plain links: nothing is fetched before somebody asks. */
-export async function PublicPage({ token, pageId }: Address) {
-  const site = await load(token, pageId);
+export async function PublicPage({ token, pageId, domainPath }: Address) {
+  const onDomain = domainPath !== undefined;
+  const site = await load(token, pageId, onDomain);
   if (!site) notFound();
+  const addresses = publicAddresses(token, onDomain);
   const { name, pages, page } = site;
+  // The title in it has changed, or never was the right one.
+  if (onDomain && pageId && page && addresses.page(page) !== domainPath) {
+    redirect(addresses.page(page));
+  }
   const hasTree = pages.length > 1;
   const headings = page?.body.status === "ok" ? page.body.headings : [];
   const next = page && pages[pages.findIndex(({ id }) => id === page.id) + 1];
@@ -48,7 +60,7 @@ export async function PublicPage({ token, pageId }: Address) {
         <header className="border-line flex items-center gap-2.5 border-b px-4 py-3 pt-[calc(env(safe-area-inset-top)+0.75rem)] md:px-8">
           {/* A teamspace has its name, a shared page stands for itself. */}
           <PublicSign
-            token={token}
+            addresses={addresses}
             symbol={name === null ? pages[0]?.symbol : null}
             icon={name === null ? "page" : "knowledge"}
             className="size-5"
@@ -68,14 +80,14 @@ export async function PublicPage({ token, pageId }: Address) {
                   {pages.map(({ id, title, depth, symbol }) => (
                     <li key={id}>
                       <a
-                        href={publicSharePath(token, id)}
+                        href={addresses.page({ id, title })}
                         aria-current={id === page?.id ? "page" : undefined}
                         style={{
                           paddingInlineStart: `${0.5 + Math.min(depth, DEEPEST) * 0.875}rem`,
                         }}
                         className="text-muted hover:bg-hover hover:text-fg aria-[current]:bg-active aria-[current]:text-fg min-h-target rounded-control flex items-center gap-2 py-1 pr-2 -outline-offset-2 aria-[current]:font-semibold"
                       >
-                        <PublicSign token={token} symbol={symbol} />
+                        <PublicSign addresses={addresses} symbol={symbol} />
                         <span className="min-w-0 wrap-anywhere">{title}</span>
                       </a>
                     </li>
@@ -95,7 +107,7 @@ export async function PublicPage({ token, pageId }: Address) {
                   {next && (
                     <p className="border-line mt-8 border-t pt-4">
                       <a
-                        href={publicSharePath(token, next.id)}
+                        href={addresses.page(next)}
                         className="text-accent min-h-target rounded-control inline-flex max-w-full items-center gap-2 font-semibold"
                       >
                         <span className="min-w-0 wrap-anywhere">

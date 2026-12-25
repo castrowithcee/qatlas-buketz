@@ -84,8 +84,8 @@ export async function resolveBasePageView(
 type Refusal =
   /** Of the page or the view. */
   | { status: "not_found" | "forbidden" }
-  /** locked: the page is protected against changes. */
-  | { status: "locked" | "unknown_table" | "too_many" }
+  /** restricted, locked: the page is protected against changes. */
+  | { status: "restricted" | "locked" | "unknown_table" | "too_many" }
   | InvalidBaseViewOptions;
 
 export type CreateBasePageViewResult =

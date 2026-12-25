@@ -7,6 +7,8 @@ import { DEFAULT_LIMIT_VALUES, NO_TOKEN_LIMITS } from "@/lib/rate-limit/values";
 const ACCOUNT = "0b0c9a52-6f0e-4f0a-8f5b-3f1c2a7d9e10";
 const authenticateRequest = vi.fn();
 vi.mock("./auth", () => ({ authenticateRequest }));
+const listDomainNames = vi.fn(async () => new Set(["docs.kunde.test"]));
+vi.mock("@/lib/shares/domain-serving", () => ({ listDomainNames }));
 vi.stubEnv("PUBLIC_URL", "http://app.test");
 vi.stubEnv("BETTER_AUTH_SECRET", "x".repeat(32));
 // Everything fits and nothing is used up unless a test says so.
@@ -605,4 +607,28 @@ describe("routes under /api/v1", () => {
       expect(source, file).not.toMatch(/export\s+\{/);
     }
   });
+});
+
+it("answers nobody on the domain of a teamspace, whatever they show", async () => {
+  authenticateRequest.mockResolvedValue(session);
+  const handler = vi.fn(ok);
+  const route = apiRoute({ access: "any" }, handler);
+  listDomainNames.mockRejectedValueOnce(new Error("away"));
+  const unclear = await call(route, { headers: { host: "other.test" } });
+  expect(unclear.status).toBe(503);
+  expect(await unclear.text()).toBe("");
+  for (const headers of [
+    { host: "docs.kunde.test" },
+    { host: "app.test", "x-forwarded-host": "docs.kunde.test" },
+  ] as Record<string, string>[]) {
+    const response = await call(route, { headers });
+    expect(response.status).toBe(404);
+    expect(await response.text()).toBe("");
+    expect(response.headers.get("cache-control")).toBe("no-store");
+  }
+  expect(authenticateRequest).not.toHaveBeenCalled();
+  expect(handler).not.toHaveBeenCalled();
+  for (const host of ["app.test", "app:3000", "127.0.0.1", "other.test"]) {
+    expect((await call(route, { headers: { host } })).status).toBe(200);
+  }
 });

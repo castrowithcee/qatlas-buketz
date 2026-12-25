@@ -104,12 +104,14 @@ export async function overwritePage(
   if (await lockVersion(client, "page", objectId, item.version!)) {
     return keep("conflict");
   }
+  const { status } = await checkWritable(client, objectId);
+  if (status === "restricted") return keep(status);
   // Moving is open to a locked page.
   if (
-    item.changes.some(({ field }) => field !== "parent") &&
-    (await checkWritable(client, objectId)).status === "locked"
+    status === "locked" &&
+    item.changes.some(({ field }) => field !== "parent")
   ) {
-    return keep("locked");
+    return keep(status);
   }
   const { revision } = await lockHead(client, objectId);
   const before = (await selectCurrent(client, [objectId])).get(objectId)!;
@@ -149,8 +151,8 @@ export async function overwritePage(
         parentId: parent.id,
       });
       if (status !== "moved") {
-        const code = status === "cycle" ? "cycle" : "parent_missing";
-        problems.push(problem(code, "parent"));
+        const isKnown = status === "cycle" || status === "restricted";
+        problems.push(problem(isKnown ? status : "parent_missing", "parent"));
       }
     }
   }

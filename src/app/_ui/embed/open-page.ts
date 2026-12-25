@@ -1,4 +1,5 @@
 import type { EmbedKind, EmbedObject } from "@/lib/pages/embeddable";
+import type { Lock } from "../lock-people";
 import { dropZone, type Drop, type Offer, type Point } from "../drag";
 import type { DraggedObject } from "./words";
 
@@ -19,7 +20,7 @@ export type OpenPageTarget = {
   pageId: string;
   workspaceId: string;
   /** It takes nothing and says why. */
-  isLocked: boolean;
+  lock: Lock | null;
   /** The place at a point of the window. Null where something of the kind cannot stand. */
   locate: (kind: EmbedKind, point: Point) => Omit<Offer, "label"> | null;
   /**
@@ -67,7 +68,11 @@ export function offerOnOpenPage(
   const target = zone?.kind === KIND ? open.get(zone.id) : undefined;
   if (!target || target.workspaceId !== workspaceId) return null;
   if (kind === "page" && id === target.pageId) return null;
-  if (target.isLocked) return "Diese Seite ist gesperrt";
+  if (target.lock) {
+    return target.lock === "locked"
+      ? "Diese Seite ist gesperrt"
+      : "Diese Seite dürfen nur bestimmte Personen bearbeiten";
+  }
   const found = target.locate(kind, point);
   return (
     found && {

@@ -4,7 +4,7 @@ import { refresh } from "next/cache";
 import { headers } from "next/headers";
 import { z } from "zod";
 import { SIGNED_OUT } from "@/app/(app)/workspaces/[id]/projekte/[projectId]/aufgaben/task-request";
-import { PAGE_LOCKED } from "@/app/_ui/page-locked";
+import { PAGE_LOCKED, PAGE_RESTRICTED } from "@/app/_ui/page-locked";
 import { getSessionActor } from "@/lib/auth/access";
 import type { Actor } from "@/lib/auth/actor";
 import {
@@ -57,6 +57,7 @@ const MESSAGES = {
   not_found: "Das gibt es nicht mehr, oder du siehst es nicht.",
   forbidden: "Dafür fehlt dir die Berechtigung.",
   archived: "Der Ort ist archiviert. Hol ihn zuerst zurück.",
+  restricted: PAGE_RESTRICTED,
   locked: PAGE_LOCKED,
   totp_required: "Richte zuerst die Zwei-Faktor-Anmeldung ein.",
   unknown_icon: "Dieses Symbol gibt es nicht mehr. Wähle ein anderes.",
