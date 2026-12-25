@@ -326,6 +326,8 @@ describe("a base in its block", () => {
     await waitFor(() =>
       expect(container.textContent).toBe("Base: Keine Berechtigung"),
     );
+    // Otherwise the page keeps the room of a base for it, see globals.css.
+    expect(container.querySelector('[aria-busy="false"]')).toBeTruthy();
     base = shown("page");
     rerender(block({ round: 2 }));
     expect(
