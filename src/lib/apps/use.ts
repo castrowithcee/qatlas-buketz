@@ -1,10 +1,12 @@
 import type { Actor } from "@/lib/auth/actor";
+import type { NumberFormat } from "@/lib/bases/fields";
 import { UUID } from "@/lib/bases/shared";
 import type { BaseViewOptions } from "@/lib/bases/view-options";
 import type { BaseViewPresentation } from "@/lib/bases/rules";
 import { withActingAccount } from "@/lib/db";
 import type { BaseFieldType } from "@/lib/fields/value";
 import { knownSymbol } from "@/lib/symbols/library";
+import type { AppOption } from "./entries";
 import type { AppBlock, AppPage } from "./format";
 
 /**
@@ -92,7 +94,7 @@ export type OpenAppBlock = Frame &
     | (Pick<Block<"view">, "type" | "editable"> & {
         name: string;
         presentation: BaseViewPresentation;
-        /** Of the fields that it shows alone. These are in fields, the name of an entry first. */
+        /** Of the fields that it shows alone. These are in fields, the name of an entry first, but not those of a chart. */
         options: Omit<BaseViewOptions, "filter" | "group" | "fields"> & {
           fields: string[];
           group?: BaseViewOptions["group"];
@@ -104,11 +106,21 @@ export type OpenAppPage = Pick<AppPage, "id" | "name" | "symbol" | "kind"> & {
   subtitleFieldId?: string;
   blocks: OpenAppBlock[];
 };
+export type OpenAppField = {
+  name: string;
+  type: BaseFieldType;
+  /** Of a lookup and a formula: what its values read as. Missing when the actor learns nothing of it. */
+  valueType?: BaseFieldType;
+  /** Of numbers that are no plain ones, also those that a lookup or a formula comes to. */
+  format?: NumberFormat;
+  /** Those that can be chosen, only of a field that the actor can change somewhere in the app. */
+  options?: AppOption[];
+};
 export type OpenApp = Look & {
   workspaceId: string;
   pages: OpenAppPage[];
   /** By their id those that pages and blocks show, but not what is only in a form. */
-  fields: Record<string, { name: string; type: BaseFieldType }>;
+  fields: Record<string, OpenAppField>;
 };
 
 /**

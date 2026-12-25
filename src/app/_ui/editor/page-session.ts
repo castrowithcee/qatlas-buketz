@@ -13,6 +13,8 @@ import {
   collabPath,
   collabTaskName,
   collabTaskPath,
+  type CollabMessage,
+  type CollabProtection,
 } from "@/lib/pages/collab-protocol";
 import { createBlockId } from "@/lib/pages/format/ids";
 import { joinChanges } from "./change-parts";
@@ -66,6 +68,8 @@ export type PageState = {
   presence: Presence | null;
   save: SaveState;
   isOffline: boolean;
+  /** Nobody can write in the page until it is unlocked. The connection stays, so that this is known at once. */
+  isLocked: boolean;
   /** No further try is made by itself. */
   end: PageEnd | null;
 };
@@ -90,6 +94,10 @@ const ENDS = new Map<number, PageEnd>([
 type Loss = Extract<PageEnd, "read_only" | "gone">;
 const isLoss = (end: PageEnd | null): end is Loss =>
   end === "read_only" || end === "gone";
+
+/** What of the changes the document does not have. */
+const missingIn = (doc: Y.Doc, updates: Uint8Array[]) =>
+  Y.diffUpdate(Y.mergeUpdates(updates), Y.encodeStateVector(doc));
 
 const lengthOf = (text: string) => text.replaceAll("\n", "").length;
 
@@ -122,6 +130,7 @@ export function openPageSession({
     presence: null,
     save: "confirmed",
     isOffline: false,
+    isLocked: false,
     end: null,
   };
 
@@ -133,6 +142,14 @@ export function openPageSession({
   /** Counts the connections, so that an answer to an earlier one changes nothing. */
   let attempt = 0;
   let isReleased = false;
+  /** What the service has said over this connection. */
+  let canWrite = false;
+  let protection: CollabProtection = "none";
+  /**
+   * Was not confirmed when the page got locked. It is given back as soon as it is known what of it was stored all the
+   * same, and never sent again: it would turn up on the page without a word once that is unlocked.
+   */
+  let refused: { doc: Y.Doc; changes: Uint8Array[] } | null = null;
   let offlineTimer: ReturnType<typeof setTimeout> | undefined;
 
   /** Records from before this page was opened, until this session has taken them over. */
@@ -152,7 +169,7 @@ export function openPageSession({
   function update(change: Partial<PageState> = {}) {
     const next = { ...state, ...change };
     next.save =
-      unconfirmed().length === 0 && found.length === 0
+      unconfirmed().length === 0 && found.length === 0 && !refused
         ? "confirmed"
         : isLive && !next.end
           ? "saving"
@@ -210,6 +227,8 @@ export function openPageSession({
   }
 
   function changed() {
+    // Nobody has typed it: the editor completes what it shows.
+    if (state.isLocked) return;
     update();
     void persist();
   }
@@ -230,7 +249,8 @@ export function openPageSession({
 
   /** Of a page that is no longer shown: closes it as soon as there is nothing left to do. */
   function finish() {
-    if (writing || !(state.end || unconfirmed().length === 0)) return;
+    if (writing || (refused && !state.end)) return;
+    if (!state.end && !state.isLocked && unconfirmed().length > 0) return;
     const { end } = state;
     // Nowhere but here. For a page it was offered when that ended.
     if (cannotWrite && unconfirmed().length > 0 && isLoss(end)) {
@@ -245,10 +265,12 @@ export function openPageSession({
   function giveUp(reason: RescuedText["reason"]) {
     const lost = [
       ...found.map((it) => it.text),
+      refused && unsavedText(refused.doc, refused.changes),
       unsavedText(doc, [...unconfirmed()]),
     ].filter(Boolean);
     close();
     found = [];
+    refused = null;
     if (lost.length > 0) offer(reason, lost.join("\n"));
     return clear();
   }
@@ -264,8 +286,48 @@ export function openPageSession({
 
   function lose(end: Loss) {
     void giveUp(end);
-    update({ doc: null, isOffline: false, end });
+    update({ doc: null, isOffline: false, isLocked: false, end });
     if (isReleased) finish();
+  }
+
+  /** The page is locked or was until now. Goes on in a document without what is not confirmed. */
+  function startOver() {
+    const changes = [...unconfirmed()];
+    if (changes.length > 0) refused = { doc, changes };
+    close();
+    connect();
+  }
+
+  /** Offers what of the own text is not on the page, and forgets it. */
+  function giveBack() {
+    const lost = found
+      .filter(
+        ({ updates }) =>
+          updates.length === 0 ||
+          Y.decodeUpdate(missingIn(doc, updates)).structs.length > 0,
+      )
+      .map((it) => it.text);
+    if (refused) {
+      const missing = missingIn(doc, refused.changes);
+      lost.push(unsavedText(refused.doc, [missing]));
+    }
+    found = [];
+    refused = null;
+    const text = lost.filter(Boolean).join("\n");
+    if (text) offer("locked", text);
+    void clear();
+  }
+
+  function onRights() {
+    const isLocked = !canWrite && protection === "locked";
+    if (isLocked || (canWrite && state.isLocked)) {
+      update({ isLocked });
+      if (unconfirmed().length > 0) startOver();
+    } else if (!canWrite) ended("read_only");
+    else if (state.end === "read_only") {
+      update({ end: null });
+      reconnect();
+    }
   }
 
   function ended(end: PageEnd) {
@@ -283,6 +345,8 @@ export function openPageSession({
 
   function onClose(code: number, reason: string) {
     isLive = false;
+    canWrite = false;
+    protection = "none";
     if (!isFinal(code)) {
       offlineTimer ??= setTimeout(
         () => update({ isOffline: true }),
@@ -292,6 +356,10 @@ export function openPageSession({
     }
     clearTimeout(offlineTimer);
     offlineTimer = undefined;
+    if (reason === COLLAB_CLOSE.locked.reason) {
+      update({ isLocked: true });
+      return startOver();
+    }
     const end = ENDS.get(code);
     if (end) return ended(end);
     // The document holds what will never be stored, so it must not be sent again.
@@ -307,6 +375,10 @@ export function openPageSession({
     isLive = true;
     clearTimeout(offlineTimer);
     offlineTimer = undefined;
+    const isLocked = !canWrite && protection === "locked";
+    if (!canWrite && !isLocked && !isTask) return ended("read_only");
+    if (isLocked && unconfirmed().length > 0) return onRights();
+    if (isLocked || refused) giveBack();
     const before = [...found.map((it) => it.text), text].join("");
     // Each by itself, so that each is sent by itself when they are too large together.
     for (const update of found.flatMap((it) => it.updates)) {
@@ -323,13 +395,15 @@ export function openPageSession({
       // Others removed the blocks it was written in.
       offer("removed", before);
     }
-    update({ doc, presence, isOffline: false });
+    update({ doc, presence, isOffline: false, isLocked });
     void persist();
   }
 
   function connect() {
     doc = new Y.Doc();
     text = "";
+    canWrite = false;
+    protection = "none";
     const mine = ++attempt;
     const ofThis =
       <T extends unknown[]>(handle: (...args: T) => void) =>
@@ -359,6 +433,13 @@ export function openPageSession({
     provider.on("stateless", ({ payload }: { payload: string }) =>
       others.receive(payload),
     );
+    provider.on(
+      "stateless",
+      ofThis(({ payload }: { payload: string }) => {
+        const message = JSON.parse(payload) as CollabMessage;
+        if (message.type === "protection") protection = message.protection;
+      }),
+    );
     provider.on("close", () => others.forgetNames());
     provider.on("authenticated", () => others.announce());
     provider.on(
@@ -371,11 +452,9 @@ export function openPageSession({
     provider.on(
       "authenticated",
       ofThis(({ scope }: { scope: string }) => {
-        if (scope === "readonly") ended("read_only");
-        else if (state.end === "read_only") {
-          update({ end: null });
-          reconnect();
-        }
+        canWrite = scope !== "readonly";
+        // The first answer comes before it is told whether the page is locked, and the page after both.
+        if (isTask || isLive) onRights();
       }),
     );
     provider.attach();
@@ -404,10 +483,18 @@ export function openPageSession({
       lose(reason);
       return cleared;
     },
+    isOnlyHere: () =>
+      Boolean(writing || cannotWrite) && state.save !== "confirmed",
     async forget() {
       close();
       found = [];
-      update({ doc: null, isOffline: false, end: "signed_out" });
+      refused = null;
+      update({
+        doc: null,
+        isOffline: false,
+        isLocked: false,
+        end: "signed_out",
+      });
       await clear();
     },
   });

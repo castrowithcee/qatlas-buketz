@@ -8,6 +8,7 @@ import {
   COPY_MAX_FILES,
   COPY_MAX_PAGES,
   PAGE_MOVE_MAX_PAGES,
+  PAGE_PROTECTIONS,
   PAGE_TITLE_MAX_LENGTH,
   VERSION_REASONS,
 } from "@/lib/pages/rules";
@@ -77,7 +78,7 @@ export const linkPreviewAssetParamsSchema = linkPreviewParamsSchema.extend({
 const LINK_PREVIEWS = "/api/v1/workspaces/{workspaceId}/link-previews";
 
 const historyOnly =
-  "null unless the account may see the history in the place, because only then it may see who worked when.";
+  "null unless the account may see the history in the place, because only then it may see who worked when. Also null for what stays with the history of another place, see PUT /api/v1/pages/{pageId}/place.";
 const pageShape = {
   id: z.uuid(),
   projectId: z.uuid().nullable().meta({
@@ -96,6 +97,10 @@ const pageShape = {
   title: z.string(),
   type: z.uuid().meta({
     description: "Entry of the catalog page-types of the workspace.",
+  }),
+  protection: z.enum(PAGE_PROTECTIONS).meta({
+    description:
+      "Against changes by mistake. locked: title, type, content, symbol and the views of bases made for the page cannot be changed by anybody, an attempt answers 409 page_locked. Other states may be added.",
   }),
   version: z
     .int()
@@ -238,6 +243,10 @@ export const pageChangeSchema = z
     ({ title, type }) => title !== undefined || type !== undefined,
     "Send 'title' or 'type'.",
   );
+
+export const pageProtectionSchema = z.strictObject({
+  protection: pageShape.protection,
+});
 
 const noteSchema = z.object({
   code: z.string().meta({
@@ -398,6 +407,10 @@ const pageVersionShape = {
   createdAt: z.string().meta({ description: "ISO 8601 in UTC." }),
 };
 export const pageVersionSchema = z.object(pageVersionShape);
+export const hiddenVersionsSchema = z.boolean().meta({
+  description:
+    "Whether some of the history is hidden, because it is from another place and the account may not see it there. It tells neither who nor when nor how much.",
+});
 export const PAGE_VERSION_CORE_FIELDS = [
   "number",
   "title",
@@ -615,7 +628,7 @@ export const pagePlacePreviewSchema = z.object({
   }),
   newHistoryReaders: z.array(readerSchema).meta({
     description:
-      "Who sees the history and the earlier versions of the pages for the first time then, as they go along. Empty when nobody does.",
+      "Who sees the history and the earlier versions of the pages for the first time then, as they go along. Empty when nobody does, also because the account may not see them itself where the pages are now: then they stay hidden from whoever may not see them there.",
   }),
   files: z
     .object({
@@ -883,6 +896,9 @@ const PAGE = "/api/v1/pages/{pageId}";
 const PAGE_CONTENT = `${PAGE}/content`;
 const PAGE_VERSIONS = `${PAGE}/versions`;
 const PAGE_PLACE = `${PAGE}/place`;
+const PAGE_PROTECTION = `${PAGE}/protection`;
+/** Of every change that a locked page refuses. */
+export const NOT_LOCKED = `409 page_locked while the page is locked, see PUT ${PAGE_PROTECTION}.`;
 const VERSION_RIGHTS = "Needs the permission to see the history in its place.";
 const TRASH_RULE = "Needs the permission to edit in the place.";
 export function pageTrash(
@@ -905,7 +921,7 @@ export function pageTrash(
     },
   };
 }
-const PLACE_MOVE = `Needs the permission to edit in both places. A target the account does not see, or one of another workspace, answers 404 like none at all. 409 for an archived target and for more than ${PAGE_MOVE_MAX_PAGES} pages at once. Files that nothing else uses move along with all versions and keep their ids, all others stay, and whoever sees only the target does not see those. copyLeft copies them, up to ${COPY_MAX_FILES} files with ${COPY_MAX_BYTES} bytes together on ${COPY_MAX_PAGES} pages, otherwise 409. 503 when there is no time to read the pages, or when the storage fails, and then nothing has changed.`;
+const PLACE_MOVE = `Needs the permission to edit in both places. A target the account does not see, or one of another workspace, answers 404 like none at all. 409 for an archived target and for more than ${PAGE_MOVE_MAX_PAGES} pages at once. Files that nothing else uses move along with all versions and keep their ids, all others stay, and whoever sees only the target does not see those. copyLeft copies them, up to ${COPY_MAX_FILES} files with ${COPY_MAX_BYTES} bytes together on ${COPY_MAX_PAGES} pages, otherwise 409, and 409 page_locked when one of these is locked. A locked page moves all the same and stays locked. 503 when there is no time to read the pages, or when the storage fails, and then nothing has changed. If the account may not see the history in the old place, history and versions from before the move stay hidden, wherever the pages go, from everybody who may not see them in the old place.`;
 
 /** The list and the creation, the same for each kind of place. */
 export function placePages(
@@ -1088,14 +1104,25 @@ export const projektwissenEndpoints: Endpoint[] = [
     method: "PATCH",
     path: PAGE,
     summary: "Change title or type of a page",
-    description:
-      "Needs the permission to edit in its place. What is not sent stays. Every change adds a version, sending what is already there adds none. With a token the step is also saved among the versions of the page, at once or when the page rests.",
+    description: `Needs the permission to edit in its place. What is not sent stays. Every change adds a version, sending what is already there adds none. With a token the step is also saved among the versions of the page, at once or when the page rests. ${NOT_LOCKED}`,
     params: pageParamsSchema,
     body: pageChangeSchema,
     responses: { 200: pageSchema },
     versioned: true,
     batch: async () =>
       (await import("@/app/api/v1/pages/[pageId]/route")).PATCH,
+  },
+  {
+    method: "PUT",
+    path: PAGE_PROTECTION,
+    summary: "Lock or unlock a page",
+    description:
+      "Guards a finished page against changes by mistake, also of the account that locks it. Not a right: needs the permission to edit in its place, and whoever has that also unlocks it. A share is not enough. Subpages are not locked with it. Reading, comments, links, sharing, moving and deleting go on, and so does what boards, bases and tasks shown on the page allow. Needs no version and adds none, and sending what is already set changes nothing. Returns the page without its content.",
+    params: pageParamsSchema,
+    body: pageProtectionSchema,
+    responses: { 200: pageSchema },
+    batch: async () =>
+      (await import("@/app/api/v1/pages/[pageId]/protection/route")).PUT,
   },
   {
     method: "PUT",
@@ -1204,7 +1231,7 @@ export const projektwissenEndpoints: Endpoint[] = [
     method: "PUT",
     path: PAGE_CONTENT,
     summary: "Replace the content of a page",
-    description: `Needs the permission to edit in its place. Read it as Markdown, change that and send the whole back as ${MARKDOWN_MEDIA_TYPE} with If-Match, or as JSON with content and revision. Blocks whose Markdown stays the same keep everything. The revision may be an older one for 24 hours after it was replaced, then 409 revision_expired: changes that others made since are joined with this one, and merged names the blocks both changed. 409 block_conflict changes nothing, because this change would remove, move or convert a block that others changed. 409 content_would_be_lost changes nothing and names in losses what Markdown shows only as a directive and what is missing now: send it again with what may go in allow_loss. New references may only point to objects the account sees. ::board{board="<id>"} on a line of its own shows a board of any place, and only to readers who may see that board. ::base{base="<id>"} does the same with the first table of a base, never with its entries in the content, and view="<id>" with a shared view of it or one made for this page: ::base{base="<id>" view="<id>"}. A view that is not available to the reader shows the first table instead. 413 page_too_large for more than ${MAX_BLOCKS} blocks. A change adds a revision and leaves the version of the page, sending what is already there adds none. With a token the result is also saved among the versions of the page. The answer holds IDs, never content. With section all of this holds for that section only, the rest of the page stays as it is, and a heading in front of the new content keeps the ID of the section.`,
+    description: `Needs the permission to edit in its place. Read it as Markdown, change that and send the whole back as ${MARKDOWN_MEDIA_TYPE} with If-Match, or as JSON with content and revision. Blocks whose Markdown stays the same keep everything. The revision may be an older one for 24 hours after it was replaced, then 409 revision_expired: changes that others made since are joined with this one, and merged names the blocks both changed. 409 block_conflict changes nothing, because this change would remove, move or convert a block that others changed. 409 content_would_be_lost changes nothing and names in losses what Markdown shows only as a directive and what is missing now: send it again with what may go in allow_loss. New references may only point to objects the account sees. ::board{board="<id>"} on a line of its own shows a board of any place, and only to readers who may see that board. ::base{base="<id>"} does the same with the first table of a base, never with its entries in the content, and view="<id>" with a shared view of it or one made for this page: ::base{base="<id>" view="<id>"}. A view that is not available to the reader shows the first table instead. 413 page_too_large for more than ${MAX_BLOCKS} blocks. A change adds a revision and leaves the version of the page, sending what is already there adds none. With a token the result is also saved among the versions of the page. The answer holds IDs, never content. With section all of this holds for that section only, the rest of the page stays as it is, and a heading in front of the new content keeps the ID of the section. ${NOT_LOCKED}`,
     params: pageParamsSchema,
     query: pageContentWriteQuerySchema,
     body: pageContentSchema,
@@ -1217,13 +1244,14 @@ export const projektwissenEndpoints: Endpoint[] = [
     method: "GET",
     path: PAGE_VERSIONS,
     summary: "The saved versions of a page",
-    description: `What the page was, with who changed it. A version is saved when the page rests, at the latest 30 minutes after its first unsaved change, on request, before and after an agent changes it, and before a version is restored. ${VERSION_RIGHTS}`,
+    description: `What the page was, with who changed it. A version is saved when the page rests, at the latest 30 minutes after its first unsaved change, on request, before and after an agent changes it, and before a version is restored. ${VERSION_RIGHTS} Versions that stay with the history of another place are left out, and then hiddenVersions is true.`,
     params: pageParamsSchema,
     query: pageVersionListQuerySchema,
     responses: {
       200: z.object({
         data: z.array(pageVersionSchema.partial()),
         nextCursor,
+        hiddenVersions: hiddenVersionsSchema,
       }),
     },
   },
@@ -1261,7 +1289,7 @@ export const projektwissenEndpoints: Endpoint[] = [
     method: "POST",
     path: `${PAGE_VERSIONS}/{number}/restore`,
     summary: "Restore a version of a page",
-    description: `Brings back content, title and type as a new change, and no version goes away. What it replaces is saved as a version first, unless it is one already. The answer to an older revision is that of PUT ${PAGE_CONTENT}: changes that others made since are joined or refused with 409 block_conflict. A type that is not active any more does not come back, the page keeps its current one. References to objects the account does not see come back as they were and read as not available. ${VERSION_RIGHTS} Also needs the one to edit. The answer holds IDs, never content.`,
+    description: `Brings back content, title and type as a new change, and no version goes away. What it replaces is saved as a version first, unless it is one already. The answer to an older revision is that of PUT ${PAGE_CONTENT}: changes that others made since are joined or refused with 409 block_conflict. A type that is not active any more does not come back, the page keeps its current one. References to objects the account does not see come back as they were and read as not available. ${NOT_LOCKED} ${VERSION_RIGHTS} Also needs the one to edit. The answer holds IDs, never content.`,
     params: pageVersionParamsSchema,
     body: pageVersionRestorationSchema,
     responses: { 200: pageVersionRestoredSchema },
@@ -1272,7 +1300,7 @@ export const projektwissenEndpoints: Endpoint[] = [
     method: "POST",
     path: PAGE_CONTENT,
     summary: "Insert content into a page",
-    description: `Needs the permission to edit in its place. Adds Markdown at position and leaves the rest as it is, sent as ${MARKDOWN_MEDIA_TYPE} with If-Match, or as JSON with content and revision. The revision may be an older one for 24 hours, then 409 revision_expired: changes made since are no conflict unless the block to insert after is gone, which is 409 block_conflict. New references may only point to objects the account sees. 413 page_too_large for more than ${MAX_BLOCKS} blocks. The answer holds IDs, never content.`,
+    description: `Needs the permission to edit in its place. Adds Markdown at position and leaves the rest as it is, sent as ${MARKDOWN_MEDIA_TYPE} with If-Match, or as JSON with content and revision. The revision may be an older one for 24 hours, then 409 revision_expired: changes made since are no conflict unless the block to insert after is gone, which is 409 block_conflict. New references may only point to objects the account sees. 413 page_too_large for more than ${MAX_BLOCKS} blocks. ${NOT_LOCKED} The answer holds IDs, never content.`,
     params: pageParamsSchema,
     query: pageContentInsertQuerySchema,
     body: pageContentInsertSchema,

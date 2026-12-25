@@ -192,6 +192,7 @@ const NOT_A_PAGE: Record<FilePageRefusal["status"], string> = {
   blocked: "Der Virenscan hat die Datei gesperrt.",
   invalid: "Die Datei ist keine Markdown-Datei in UTF-8.",
   too_large: "Die Datei ist größer als 1 MB.",
+  locked: "Die Seite ließ sich nicht anlegen.",
   revision_expired: "Die Seite ließ sich nicht anlegen.",
   unknown_revision: "Die Seite ließ sich nicht anlegen.",
   unknown_target:

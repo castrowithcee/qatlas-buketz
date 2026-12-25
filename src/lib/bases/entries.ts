@@ -133,7 +133,7 @@ type Written = {
 };
 export type WrittenBaseEntry = Written | EntryRefusal;
 
-type Field = {
+export type CheckedField = {
   id: string;
   type: BaseFieldType;
   /** Whether a link field takes several links. */
@@ -144,8 +144,8 @@ type Field = {
   conversionId: string | null;
 };
 /** What the values of a table are checked against, as it is until the end of the transaction. */
-type Rules = {
-  fields: Map<string, Field>;
+export type Rules = {
+  fields: Map<string, CheckedField>;
   /** The options of each field that can be chosen. */
   optionIds: Map<string, Set<string>>;
   /** Those members of the workspace that the new values name. */
@@ -191,7 +191,7 @@ async function loadRules(
   /** Values that were there before, so that an option can be one that nobody chooses any more. */
   returning = false,
 ): Promise<Rules> {
-  const fields = await client.query<Field>(
+  const fields = await client.query<CheckedField>(
     `SELECT id, type, multiple, required, default_value AS "defaultValue", conversion_id AS "conversionId"
        FROM base_field WHERE table_id = $1 ORDER BY position, id`,
     [tableId],
@@ -241,7 +241,7 @@ function withKept(known: ReadonlySet<string>, current: FieldValue) {
 
 const checkValue = (
   rules: Rules,
-  { id, type }: Field,
+  { id, type }: CheckedField,
   raw: unknown,
   current: FieldValue,
 ) =>
@@ -261,7 +261,7 @@ type Checked = { values: FieldValues; links: Lists; files: Lists };
  * Checks the new values of an entry. Without current it is a new one, whose other fields get their
  * defaults as long as these can still be chosen.
  */
-function checkValues(
+export function checkValues(
   rules: Rules,
   raw: NewValues,
   current?: FieldValues,

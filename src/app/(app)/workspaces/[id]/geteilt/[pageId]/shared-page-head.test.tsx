@@ -25,6 +25,7 @@ const page = {
   title: "Preise",
   version: 7,
   canEdit: true,
+  protection: "none" as const,
   path: [{ id: "o", title: "Angebot" }],
 };
 const items = () => {
@@ -42,6 +43,17 @@ it("leads up only through what is shared, and offers a reader the address alone"
     ["Mit mir geteilt", "/workspaces/w/geteilt"],
     ["Angebot", "/workspaces/w/geteilt/o"],
   ]);
+  expect(items().map(({ textContent }) => textContent)).toEqual([
+    "Link kopieren",
+  ]);
+});
+
+it("says that the page is locked, and offers neither to change nor to unlock it", () => {
+  render(
+    <SharedPageHead workspaceId="w" page={{ ...page, protection: "locked" }} />,
+  );
+  screen.getByText("Gesperrt");
+  expect(screen.getAllByRole("button")).toHaveLength(1);
   expect(items().map(({ textContent }) => textContent)).toEqual([
     "Link kopieren",
   ]);

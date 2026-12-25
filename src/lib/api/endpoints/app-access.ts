@@ -6,6 +6,7 @@ import { BASE_FIELD_TYPES } from "@/lib/fields/value";
 import { versionField, type Endpoint } from "../contract";
 import { listQuery } from "../query";
 import { baseAppParamsSchema } from "./apps";
+import { numberFormatSchema } from "./base-fields";
 import { workspaceParamsSchema } from "./zugriff";
 
 /** Access to single apps, for those who give it and for those who use an app. Part of the area of the bases. */
@@ -137,7 +138,7 @@ const frame = {
   h: z.int(),
   background: z.boolean().optional(),
 };
-const { sort, group, widths, summaries, imageField, cardSize } =
+const { sort, group, widths, summaries, imageField, cardSize, chart } =
   baseViewOptionsSchema.shape;
 const blockSchema = z.discriminatedUnion("type", [
   z.object({
@@ -169,10 +170,11 @@ const blockSchema = z.discriminatedUnion("type", [
         summaries: summaries.unwrap(),
         imageField,
         cardSize,
+        chart,
       })
       .meta({
         description:
-          "How the view looks, as far as it is about fields that it shows. The first of fields names the entry.",
+          "How the view looks, as far as it is about fields that it shows. The first of fields names the entry. A chart has none: it shows what it is divided by and the field of its value, which are in the fields of the app.",
       }),
     editable: z.array(z.uuid()).optional(),
   }),
@@ -208,9 +210,34 @@ const openAppSchema = z.object({
       blocks: z.array(blockSchema),
     }),
   ),
-  fields: z.record(z.uuid(), z.object({ name: z.string(), type })).meta({
-    description: "By their id the fields that pages and blocks show.",
-  }),
+  fields: z
+    .record(
+      z.uuid(),
+      z.object({
+        name: z.string(),
+        type,
+        valueType: type.optional().meta({
+          description:
+            "Only of a lookup and a formula: the type that its values read as. Missing when it tells the account nothing.",
+        }),
+        format: numberFormatSchema.optional().meta({
+          description:
+            "How a number is shown, also one that a lookup or a formula comes to. Missing for a plain number and for everything else.",
+        }),
+        options: z
+          .array(
+            z.object({ id: z.uuid(), name: z.string(), color: z.string() }),
+          )
+          .optional()
+          .meta({
+            description:
+              "The options that can be chosen, in their order. Only of a field that the account can change in one of the pages.",
+          }),
+      }),
+    )
+    .meta({
+      description: "By their id the fields that pages and blocks show.",
+    }),
 });
 
 const nextCursor = z.string().nullable().meta({

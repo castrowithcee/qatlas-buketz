@@ -34,9 +34,11 @@ import {
   selectRevision,
   VERSION_COLUMNS,
   VERSION_HAS_CONTENT,
+  versionIsSeen,
 } from "./content-sql";
 import { selectTitles } from "./content-titles";
-import { lastChangeSql, UUID, type LastChange } from "./read";
+import { lastChangeSql, seesPastSql, UUID, type LastChange } from "./read";
+import type { PageProtection } from "./rules";
 import type { PageVersion } from "./versions";
 
 /**
@@ -58,6 +60,7 @@ export type ExportedPage = {
   position: string;
   title: string;
   type: string;
+  protection: PageProtection;
   links: Omit<Link, "title">[];
   /** Number of further ones. */
   hiddenLinks: number;
@@ -71,6 +74,8 @@ export type ExportedPage = {
   createdByAgent: boolean | null;
   updatedBy: Person | null;
   updatedByAgent: boolean | null;
+  /** Whether versions are missing that belong to the history of another place. Null like the versions. */
+  hiddenVersions: boolean | null;
 };
 
 /**
@@ -110,21 +115,23 @@ export function listPagesForExport(
       `SELECT p.id, CASE WHEN pl.kind = 'project' THEN p.place_id END AS "projectId",
               CASE WHEN pl.kind = 'teamspace' THEN p.place_id END AS "teamspaceId",
               ${scope === "own" ? `CASE WHEN pl.kind = 'personal' THEN p.place_id END AS "personalId",` : ""}
-              p.parent_id AS "parentId", p.position::text AS position, p.title, p.type_id AS type,
+              p.parent_id AS "parentId", p.position::text AS position, p.title, p.type_id AS type, p.protection,
               (SELECT COALESCE(json_agg(json_build_object(
                         'direction', e.direction, 'origin', e.origin, 'kind', e.kind, 'id', e.id)
                         ORDER BY e.direction, e.origin, e.kind, e.id), '[]'::json)
                  FROM (${exportedLinksSql("'page'", "p.id", scope)}) e) AS links,
               ${exportedHiddenLinksSql("'page'", "p.id", scope)} AS "hiddenLinks",
               ${utcDate("p.created_at")} AS "createdOn",
-              CASE WHEN x.history THEN ${instant("p.created_at")} END AS "createdAt",
-              CASE WHEN x.history THEN ${personSql("p.created_by")} END AS "createdBy",
-              CASE WHEN x.history THEN p.created_by_token IS NOT NULL END AS "createdByAgent",
+              CASE WHEN x.creation THEN ${instant("p.created_at")} END AS "createdAt",
+              CASE WHEN x.creation THEN ${personSql("p.created_by")} END AS "createdBy",
+              CASE WHEN x.creation THEN p.created_by_token IS NOT NULL END AS "createdByAgent",
               ${lastChangeSql("'UTC'")} AS "lastChange",
+              CASE WHEN x.history THEN app.hides_page_past(p.id) END AS "hiddenVersions",
               x.history AS "seesHistory"
          FROM page p JOIN place pl ON pl.id = p.place_id
         CROSS JOIN LATERAL (
-          SELECT p.place_id IN (SELECT app.places_with_permission('project.history')) AS history) x
+          SELECT p.place_id IN (SELECT app.places_with_permission('project.history')) AS history,
+                 ${seesPastSql("p.created_at")} AS creation) x
         WHERE p.id = ANY ($1::uuid[])
         ORDER BY p.id`,
       [ids],
@@ -360,7 +367,7 @@ export function listPageVersionsForExport(
       input,
       {
         columns: VERSION_COLUMNS,
-        from: `(SELECT * FROM page_version v WHERE ${VERSION_HAS_CONTENT}) v`,
+        from: `(SELECT * FROM page_version v WHERE ${VERSION_HAS_CONTENT} AND ${versionIsSeen("v")}) v`,
         ownerId: "v.page_id",
         key: [["v.number", "integer"]],
       },

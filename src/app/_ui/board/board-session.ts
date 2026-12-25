@@ -469,6 +469,7 @@ export function openBoardSession({
       placeId: member.placeId,
       name,
       lose,
+      isOnlyHere: () => Boolean(writing || cannotWrite) && !isSaved(),
       async forget() {
         giveUp();
         update({

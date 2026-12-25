@@ -140,6 +140,7 @@ export async function PlacePageHistory({
       path={historyPath(href)}
       query={query}
       kinds={KINDS}
+      hidesPast={options.hidden}
       tools={<PageTreeButton />}
       above={
         creation.canCreate && (
@@ -206,7 +207,13 @@ export async function PlacePageHistory({
                   />
                 </>
               )}
-              {creation.canCreate && (
+              {creation.canCreate && page.protection === "locked" && (
+                <p className="text-muted text-sm">
+                  Die Seite ist gesperrt. Entsperre sie, um eine Fassung
+                  wiederherzustellen.
+                </p>
+              )}
+              {creation.canCreate && page.protection === "none" && (
                 <>
                   {from && restore(from, "Ältere Fassung")}
                   {from?.number !== to.number &&

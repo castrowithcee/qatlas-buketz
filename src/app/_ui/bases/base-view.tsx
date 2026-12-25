@@ -1,7 +1,14 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   changePageViewAction,
   createPageViewAction,
@@ -45,6 +52,7 @@ export function BaseView({
   viewId,
   name,
   setView,
+  isPageLocked = false,
   round,
 }: {
   workspaceId: string;
@@ -54,6 +62,7 @@ export function BaseView({
   /** Until more is known. */
   name: string;
   setView?: (viewId: string) => void;
+  isPageLocked?: boolean;
   /** Counts the changes after which all of it is loaded anew. */
   round: number;
 }) {
@@ -102,7 +111,8 @@ export function BaseView({
       setMessage(null);
     }
     void load();
-  }, [load, viewId, round]);
+    // The answer also says whether the view can be changed.
+  }, [load, viewId, round, isPageLocked]);
   useEffect(() => () => loading.current?.abort(), []);
 
   const { base, table, view, shown } = answer ?? {};
@@ -127,11 +137,13 @@ export function BaseView({
   const choices =
     shown && display && entryDisplay(shown.fields, people, display);
 
-  const canPlace = answer?.canChangeView === true && setView !== undefined;
+  const canPlace =
+    answer?.canChangeView === true && setView !== undefined && !isPageLocked;
   /** The view as the last answer or the last change left it, which the next change is based on. */
   const stored = useRef<{ id: string; version: number } | null>(null);
   const isSaving = useRef(false);
-  useEffect(() => {
+  // Before anything can be chosen: without it a choice is shown, but not kept.
+  useLayoutEffect(() => {
     const now = stored.current;
     // An answer can be older than the change that was sent with it.
     if (isSaving.current) return;

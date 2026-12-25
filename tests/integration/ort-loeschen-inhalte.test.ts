@@ -226,6 +226,7 @@ INSERT INTO app.field_value (workspace_id, task_id, definition_id, type, number_
       boards: 1,
       tables: 0,
       entries: 0,
+      shownOn: null,
       restorableUntil: expect.any(String),
     });
     await comesBackAsItWas(

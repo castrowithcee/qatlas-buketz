@@ -260,6 +260,7 @@ const pageOf = (n: number, place: object) => ({
   position: "1.5",
   title: `S${n}`,
   type: id(9),
+  protection: "none",
   links: [
     { direction: "incoming", origin: "description", kind: "task", id: id(20) },
   ],
@@ -284,8 +285,14 @@ const blocksOf = (text: string) => ({
 vi.mock("@/lib/pages", () => ({
   listPagesForExport: async () =>
     page(
-      { page: pageOf(40, { projectId: id(3) }), seesHistory: true },
-      { page: pageOf(41, { teamspaceId: id(5) }), seesHistory: false },
+      {
+        page: { ...pageOf(40, { projectId: id(3) }), hiddenVersions: true },
+        seesHistory: true,
+      },
+      {
+        page: { ...pageOf(41, { teamspaceId: id(5) }), hiddenVersions: null },
+        seesHistory: false,
+      },
     ),
   readPageForExport: async (_actor: unknown, pageId: string) =>
     blocksOf(`Stand ${pageId}`),
@@ -329,8 +336,14 @@ const boardText = JSON.stringify({
 vi.mock("@/lib/boards", () => ({
   listBoardsForExport: async () =>
     page(
-      { board: boardOf(45, { projectId: id(3) }), seesHistory: true },
-      { board: boardOf(46, { projectId: id(4) }), seesHistory: false },
+      {
+        board: { ...boardOf(45, { projectId: id(3) }), hiddenVersions: true },
+        seesHistory: true,
+      },
+      {
+        board: { ...boardOf(46, { projectId: id(4) }), hiddenVersions: null },
+        seesHistory: false,
+      },
     ),
   listBoardVersionsForExport: async (_actor: unknown, boardIds: string[]) => {
     expect(boardIds).toEqual([id(45)]);
@@ -603,8 +616,14 @@ describe("the export of a workspace", () => {
           { number: 2, content: null, contentUnreadable: true },
           { number: 3, content: { content: [{ text: "Version 3" }] } },
         ],
+        hiddenVersions: true,
       },
-      { id: id(41), content: { formatVersion: 1 }, versions: null },
+      {
+        id: id(41),
+        content: { formatVersion: 1 },
+        versions: null,
+        hiddenVersions: null,
+      },
     ]);
     expect(
       files.map(({ id, versions }) => [id, versions?.map((v) => v.number)]),
@@ -632,8 +651,15 @@ describe("the export of a workspace", () => {
           { number: 1, content: null, contentUnreadable: true },
           { number: 2, content: { elements: [] }, contentUnreadable: false },
         ],
+        hiddenVersions: true,
       },
-      { id: id(46), content: null, contentUnreadable: true, versions: null },
+      {
+        id: id(46),
+        content: null,
+        contentUnreadable: true,
+        versions: null,
+        hiddenVersions: null,
+      },
     ]);
   });
 

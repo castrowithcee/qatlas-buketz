@@ -7,6 +7,7 @@ import {
   calculateEntries,
   type EntryResults,
   type FormulaProblem,
+  type FormulaSources,
 } from "./formula-values";
 
 /**
@@ -56,7 +57,27 @@ export async function calculateAndKeep(
   budget = BUDGET_MS,
 ): Promise<{ tableId: string; results: EntryResults[]; isAll: boolean }[]> {
   if (entryIds.length === 0) return [];
-  const all = await selectSources(client, entryIds, true);
+  return calculateSources(
+    await selectSources(client, entryIds, true),
+    (tableId, revision, results) =>
+      client.query(
+        "SELECT app.keep_base_results($1, $2, $3::jsonb) AS written",
+        [tableId, revision, results],
+      ),
+    budget,
+  );
+}
+
+/** The same of sources that are there already. keep gets the results as JSON. */
+export async function calculateSources(
+  all: FormulaSources[],
+  keep: (
+    tableId: string,
+    revision: number,
+    results: string,
+  ) => Promise<unknown>,
+  budget = BUDGET_MS,
+): ReturnType<typeof calculateAndKeep> {
   const until = performance.now() + budget;
   const kept = [];
   for (const sources of all) {
@@ -64,10 +85,7 @@ export async function calculateAndKeep(
     const results = await calculateEntries(sources, until);
     const known = results.filter(({ unavailable }) => !unavailable);
     if (known.length > 0) {
-      await client.query(
-        "SELECT app.keep_base_results($1, $2, $3::jsonb) AS written",
-        [tableId, revision, JSON.stringify(known)],
-      );
+      await keep(tableId, revision, JSON.stringify(known));
     }
     kept.push({ tableId, results, isAll: results.length === entries.length });
   }

@@ -8,6 +8,7 @@ import {
   FILE_GUEST,
   FILE_WITH_VERSION,
   FINDING_SQL,
+  seesPastSql,
   versionGuest,
   type Finding,
   type ScanStatus,
@@ -81,8 +82,10 @@ export type FileField = keyof StoredFileInfo;
 
 const instant = (column: string) =>
   `to_char(${column} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`;
-const forHistory = (value: string) =>
-  `CASE WHEN app.has_place_permission(f.place_id, 'project.history') THEN ${value} END`;
+const ofFirst = (value: string) =>
+  `CASE WHEN ${seesPastSql("f.created_at")} THEN ${value} END`;
+const ofCurrent = (value: string) =>
+  `CASE WHEN ${seesPastSql("v.created_at")} THEN ${value} END`;
 
 const FIELD_SQL: Record<FileField, string> = {
   id: "f.id",
@@ -100,14 +103,14 @@ const FIELD_SQL: Record<FileField, string> = {
   scanStatus: "v.scan_state",
   finding: FINDING_SQL,
   updatedOn: "to_char(v.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD')",
-  createdBy: forHistory("f.created_by"),
-  createdByToken: forHistory("f.created_by_token"),
-  createdByGuest: forHistory(FILE_GUEST),
-  createdAt: forHistory(instant("f.created_at")),
-  updatedBy: forHistory("v.created_by"),
-  updatedByToken: forHistory("v.created_by_token"),
-  updatedByGuest: forHistory(versionGuest("v")),
-  updatedAt: forHistory(instant("v.created_at")),
+  createdBy: ofFirst("f.created_by"),
+  createdByToken: ofFirst("f.created_by_token"),
+  createdByGuest: ofFirst(FILE_GUEST),
+  createdAt: ofFirst(instant("f.created_at")),
+  updatedBy: ofCurrent("v.created_by"),
+  updatedByToken: ofCurrent("v.created_by_token"),
+  updatedByGuest: ofCurrent(versionGuest("v")),
+  updatedAt: ofCurrent(instant("v.created_at")),
 };
 const FIELDS = Object.keys(FIELD_SQL) as FileField[];
 

@@ -793,6 +793,42 @@ UPDATE app.page_head SET covered_revision = 1 WHERE page_id = '${at("hier.md")}'
     ).toBe("Titel drei");
   });
 
+  it("leaves a locked page as it is", async () => {
+    const own = await prepare(
+      source,
+      { ...second, "quelle.md": "# Quelle anders\n\ngesperrt" },
+      { who: "manager" },
+    );
+    const page = at("quelle.md");
+    const state = () =>
+      sql(
+        `SELECT p.title, p.version, h.revision FROM app.page p JOIN app.page_head h ON h.page_id = p.id WHERE p.id = '${page}'`,
+      );
+    const before = state();
+    const protect = async (protection: string) =>
+      ok(
+        await send("PUT", `/pages/${page}/protection`, "manager", {
+          protection,
+        }),
+      );
+    await protect("locked");
+    try {
+      const { number } = (await previewOf(own.id, "manager")).get("quelle.md")!;
+      await execute(own, "manager", [number]);
+      const result = (await resultsOf(own.id, "manager")).get(
+        "page:quelle.md",
+      )!;
+      expect(short(result).slice(0, 3)).toEqual([
+        "unchanged",
+        "different",
+        "locked",
+      ]);
+      expect(state()).toBe(before);
+    } finally {
+      await protect("none");
+    }
+  });
+
   it("goes on with what is new when the permission to overwrite is gone", async () => {
     const own = await prepare(
       source,

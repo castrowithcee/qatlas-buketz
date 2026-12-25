@@ -2,7 +2,7 @@ import { buffer } from "node:stream/consumers";
 import type { PoolClient } from "pg";
 import { withoutMentions } from "@/lib/notifications/text-mentions";
 import {
-  lockEditable,
+  lockWritable,
   lockHead,
   prepareBlocks,
   prepareContent,
@@ -239,6 +239,8 @@ async function prepared(
         return result.prepared;
       case "not_found":
         return "trashed";
+      case "locked":
+        return "locked";
       case "forbidden":
       case "revision_expired":
       case "unknown_revision":
@@ -273,7 +275,8 @@ async function writeContent(
   if (!origin || origin.objectId !== pageId) {
     return end([problem("conflict", CONTENT)]);
   }
-  const access = await lockEditable(client, pageId);
+  const access = await lockWritable(client, pageId);
+  if (access.status === "locked") return end([problem("locked", CONTENT)]);
   if (access.status !== "ok") return end([problem("trashed", CONTENT)]);
   if ((await lockHead(client, pageId)).revision !== revision) {
     return end([problem("conflict", CONTENT)]);

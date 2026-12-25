@@ -660,7 +660,7 @@ const groupEndpoints: Endpoint[] = [
     method: "POST",
     path: GROUP_MEMBERS,
     summary: "Add a member to a group",
-    description: `${BY_A_GROUP_MANAGER} The account takes the rights of every role of the group, so the caller needs them too, and gets every app the group has access to, so the caller manages their bases, otherwise 403 group_not_assignable.`,
+    description: `${BY_A_GROUP_MANAGER} The account takes the rights of every role of the group, so the caller needs them too, and gets every app the group has access to and every page shared with it, so the caller manages their bases and the places of these pages, otherwise 403 group_not_assignable.`,
     params: groupParamsSchema,
     body: groupMemberCreationSchema,
     responses: { 204: null },
@@ -686,6 +686,99 @@ const groupEndpoints: Endpoint[] = [
     errors: [409],
   },
 ];
+
+const bytes = z.int().min(0);
+const calculated = z.iso.datetime();
+const fewPeople = "null when fewer than three people are behind it, or none";
+const inFives = (description: string) =>
+  z
+    .int()
+    .nullable()
+    .meta({
+      description: `${description} In steps of five, at least 5, ${fewPeople}.`,
+    });
+const workspaceUsageSchema = z.object({
+  usage: z
+    .object({
+      calculatedAt: calculated.meta({
+        description: "Of counts and storage, which are renewed every hour.",
+      }),
+      counts: z
+        .object({
+          members: z.int(),
+          guests: z.int(),
+          projects: z.int(),
+          archivedProjects: z.int(),
+          pages: z.int().meta({ description: "Pages in teamspaces." }),
+        })
+        .meta({
+          description:
+            "What belongs to the team, without the trash. Personal areas and what is in them are not counted.",
+        }),
+      storage: z.object({
+        totalBytes: bytes.meta({
+          description: "The sum of all parts that are shown here.",
+        }),
+        places: z
+          .array(
+            z.object({
+              id: z.uuid(),
+              kind: z.enum(["project", "teamspace", "base"]),
+              name: z.string(),
+              bytes,
+            }),
+          )
+          .meta({
+            description:
+              "The places the account sees and that hold something, the largest first. Every version of a file counts.",
+          }),
+        hiddenPlacesBytes: bytes.meta({
+          description:
+            "All other places of the team together. 0 when there are none, or none that holds something.",
+        }),
+        trashBytes: bytes.meta({
+          description: "Deleted files and deleted places of the team.",
+        }),
+        otherBytes: bytes.meta({
+          description: "Of the team, but of no place.",
+        }),
+        personalBytes: bytes.nullable().meta({
+          description: `All personal areas together, with their trash. In steps of 100 MB (104857600 bytes), renewed every week, ${fewPeople}. Then totalBytes does not contain it.`,
+        }),
+      }),
+      activity: z
+        .object({
+          calculatedAt: calculated.meta({
+            description: "Renewed every week.",
+          }),
+          from: z.iso.date().meta({ description: "First day in UTC." }),
+          to: z.iso.date().meta({ description: "Last day in UTC." }),
+          activeMembers: inFives(
+            "Who changed or commented tasks, pages or entries of bases, themselves or through an agent. Below three all of activity except agents is null.",
+          ),
+          completedTasks: inFives(
+            "Tasks that were completed and still are done.",
+          ),
+          editedPages: inFives("Pages that were created or changed."),
+          agentShare: z.int().min(0).max(100).nullable().meta({
+            description:
+              "Percent of the changes that agents made, in steps of ten. null unless three people stand behind those of agents and three behind the others.",
+          }),
+          agents: inFives(
+            "Valid accesses of agents at the time of the calculation.",
+          ),
+        })
+        .meta({
+          description:
+            "The 30 days before the calculation, in places of the team only.",
+        }),
+    })
+    .nullable()
+    .meta({
+      description:
+        "null until a new workspace is calculated for the first time.",
+    }),
+});
 
 export const zugriffEndpoints: Endpoint[] = [
   {
@@ -715,6 +808,15 @@ export const zugriffEndpoints: Endpoint[] = [
     body: workspaceChangeSchema,
     responses: { 200: renamedWorkspaceSchema },
     versioned: true,
+  },
+  {
+    method: "GET",
+    path: "/api/v1/workspaces/{workspaceId}/usage",
+    summary: "What a workspace holds, stores and is used for",
+    description:
+      "Needs the permission to see usage and storage and an account with two-factor authentication. Calculated ahead, calculatedAt tells when. Nothing here tells of a single person.",
+    params: workspaceParamsSchema,
+    responses: { 200: workspaceUsageSchema },
   },
   {
     method: "GET",

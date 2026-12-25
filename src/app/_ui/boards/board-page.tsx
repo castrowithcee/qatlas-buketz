@@ -10,6 +10,7 @@ import {
 } from "@/lib/boards";
 import { listFilePlaces } from "@/lib/files";
 import { maxFileBytes } from "@/lib/files/upload";
+import { hasPlacePermission } from "@/lib/permissions";
 import { listGuestLinks } from "@/lib/shares";
 import { readSymbolsOf } from "@/lib/symbols";
 import { pageCreation } from "../place-pages";
@@ -42,8 +43,6 @@ export async function BoardPage({
       "projectId",
       "teamspaceId",
       "personalId",
-      // Null without the right to see the history.
-      "createdAt",
     ]),
     place && pageCreation(actor, place.kind, place.id),
   ]);
@@ -84,7 +83,8 @@ export async function BoardPage({
   }
   const creation =
     ofPlace ?? (await pageCreation(actor, lies.kind, lies.id)) ?? notFound();
-  const [symbolOf, guests] = await Promise.all([
+  const [hasHistory, symbolOf, guests] = await Promise.all([
+    hasPlacePermission(lies.kind, actor, lies.id, "project.history"),
     readSymbolsOf(actor, [board.id!]),
     creation.canShare ? listGuestLinks(actor, board.id!) : null,
   ]);
@@ -114,7 +114,7 @@ export async function BoardPage({
       canShare={creation.canShare}
       guestLinks={open.length}
       maxFileBytes={maxFileBytes()}
-      hasHistory={board.createdAt !== null}
+      hasHistory={hasHistory}
     />
   );
 }

@@ -12,7 +12,7 @@ import type { Endpoint } from "../contract";
 import { listQuery } from "../query";
 import { actorSchema, entryOrder, versionNumber } from "./aufgaben";
 import { boardParamsSchema, boardSchema } from "./boards";
-import { nextCursor } from "./projektwissen";
+import { hiddenVersionsSchema, nextCursor } from "./projektwissen";
 
 /** What is on a board: its elements, the whole as a file or image, and its versions. */
 
@@ -281,13 +281,14 @@ export const boardInhaltEndpoints: Endpoint[] = [
     method: "GET",
     path: VERSIONS,
     summary: "The saved versions of a board",
-    description: `What the board was, with who changed it. A version is saved when the board rests, at the latest 30 minutes after its first unsaved change, on request, before and after an agent changes it, and before a version or a file replaces it. ${VERSION_RIGHTS}`,
+    description: `What the board was, with who changed it. A version is saved when the board rests, at the latest 30 minutes after its first unsaved change, on request, before and after an agent changes it, and before a version or a file replaces it. ${VERSION_RIGHTS} Versions that stay with the history of another place are left out, and then hiddenVersions is true.`,
     params: boardParamsSchema,
     query: boardVersionListQuerySchema,
     responses: {
       200: z.object({
         data: z.array(boardVersionSchema.partial()),
         nextCursor,
+        hiddenVersions: hiddenVersionsSchema,
       }),
     },
   },

@@ -896,6 +896,7 @@ describe("without an account", () => {
       case "boardId":
         return [around.board!];
       // None of these exists here.
+      case "appId":
       case "entryId":
       case "folderId":
       case "groupId":
@@ -930,7 +931,7 @@ describe("without an account", () => {
           .filter((path) => !path.startsWith("/api/v1/"))
           // Slots and intercepted routes show the page of another address.
           .filter((path) => !/\/@|\/\(\.+\)/.test(path))
-          .map((path) => path.replace(/\/\(\w+\)/g, "") || "/"),
+          .map((path) => path.replace(/\/\([\w-]+\)/g, "") || "/"),
       );
       expect(routes.size).toBeGreaterThan(80);
       // Those that the search for route files has to find.

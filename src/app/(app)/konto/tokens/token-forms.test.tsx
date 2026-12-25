@@ -7,8 +7,9 @@ import {
   screen,
 } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { createApiToken } from "@/lib/tokens";
-import { CreateTokenForm } from "./token-forms";
+import { createApiToken, revokeApiToken } from "@/lib/tokens";
+import { CreateTokenForm, NewTokenButton } from "./token-forms";
+import { TokenTable } from "./token-table";
 
 vi.mock("next/cache", () => ({ refresh: vi.fn() }));
 vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
@@ -17,10 +18,15 @@ vi.mock("@/lib/tokens", () => ({
   revokeApiToken: vi.fn(),
 }));
 
+// happy-dom knows no popovers.
+HTMLElement.prototype.showPopover = () => {};
+HTMLElement.prototype.hidePopover = () => {};
 afterEach(cleanup);
 
 const input = (role: "textbox" | "spinbutton" | "checkbox", name: RegExp) =>
   screen.getByRole<HTMLInputElement>(role, { name, hidden: true });
+const click = (element: HTMLElement) =>
+  act(async () => void fireEvent.click(element));
 const submit = () =>
   act(async () => {
     fireEvent.submit(input("textbox", /^Name/).form!);
@@ -28,7 +34,7 @@ const submit = () =>
 
 it("keeps the restrictions of a token after a refusal and names a wrong limit", async () => {
   render(
-    <CreateTokenForm
+    <NewTokenButton
       workspaces={[
         {
           id: "w",
@@ -42,6 +48,9 @@ it("keeps the restrictions of a token after a refusal and names a wrong limit", 
       most={{ requests: 600, changes: 6000, concurrent: 10 }}
     />,
   );
+  const open = () =>
+    fireEvent.click(screen.getByRole("button", { name: "Token" }));
+  open();
   fireEvent.input(input("textbox", /^Name/), { target: { value: "Agent" } });
   fireEvent.click(input("checkbox", /^Nur lesen/));
   fireEvent.click(input("checkbox", /^Workspace W/));
@@ -73,20 +82,60 @@ it("keeps the restrictions of a token after a refusal and names a wrong limit", 
 
   vi.mocked(createApiToken).mockResolvedValue({
     status: "created",
-    token: "new",
+    token: "bkt_new",
     summary: { name: "Agent" } as never,
   });
   await submit();
-  expect(screen.getByTestId("new-token").textContent).toBe("new");
+  expect(screen.getByTestId("new-token").textContent).toBe("bkt_new");
+  expect(screen.queryByRole("textbox", { hidden: true })).toBeNull();
+  expect(document.activeElement?.textContent).toBe("Token kopieren");
+
+  // It goes with the sheet, and the next one begins empty.
+  fireEvent.click(screen.getByRole("button", { name: "Fertig" }));
+  expect(document.documentElement.outerHTML).not.toContain("bkt_new");
+  open();
+  expect(document.documentElement.outerHTML).not.toContain("bkt_new");
   expect(input("textbox", /^Name/).value).toBe("");
   expect(input("checkbox", /^Nur lesen/).checked).toBe(false);
   expect(input("spinbutton", /^Anfragen/).value).toBe("");
+});
+
+it("asks before it revokes a token, and offers nothing for a revoked one", async () => {
+  const token = {
+    prefix: "bkt_abc…",
+    scope: "Nur lesen: Workspace W",
+    limits: null,
+    created: "1. Jan. 2026",
+    used: "nie",
+  };
+  render(
+    <TokenTable
+      tokens={[
+        { ...token, id: "a", name: "Nachtlauf", revoked: null },
+        { ...token, id: "b", name: "Alt", revoked: "2. Jan. 2026" },
+      ]}
+    />,
+  );
+  expect(screen.queryByRole("button", { name: "Aktionen für Alt" })).toBeNull();
+  await click(screen.getByRole("button", { name: "Aktionen für Nachtlauf" }));
+  await click(
+    screen.getByRole("menuitem", { name: "Widerrufen…", hidden: true }),
+  );
+  expect(revokeApiToken).not.toHaveBeenCalled();
+
+  vi.mocked(revokeApiToken).mockResolvedValue({ status: "revoked" });
+  await click(screen.getByRole("button", { name: "Jetzt widerrufen" }));
+  expect(revokeApiToken).toHaveBeenCalledWith(expect.anything(), "a");
+  expect(screen.getByRole("status").textContent).toBe(
+    "Das Token ist widerrufen.",
+  );
 });
 
 it("offers own projects and bases apart from those of the team", () => {
   const project = { archived: false, personal: false };
   render(
     <CreateTokenForm
+      onDone={() => {}}
       workspaces={[
         {
           id: "w",
@@ -99,6 +148,7 @@ it("offers own projects and bases apart from those of the team", () => {
           bases: [
             { ...project, id: "x", name: "Lesestoff", personal: true },
             { ...project, id: "y", name: "Lager" },
+            { ...project, id: "z", name: "Alt", archived: true },
           ],
           personal: [],
         },
@@ -115,5 +165,9 @@ it("offers own projects and bases apart from those of the team", () => {
     screen
       .getAllByRole("checkbox", { name: /Base / })
       .map((box) => box.closest("label")!.textContent),
-  ).toEqual(["Base Lager", "Persönliche Base Lesestoff"]);
+  ).toEqual([
+    "Base Lager",
+    "Base Alt (archiviert)",
+    "Persönliche Base Lesestoff",
+  ]);
 });

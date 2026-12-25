@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { setFlagsFromString } from "node:v8";
+import { describe, expect, it, vi } from "vitest";
 import { readExcalidraw, withFiles, writeExcalidraw } from "./file";
 import { arrow, bindingTo, shape, text } from "./test-board";
 import { viewOf } from "./view";
@@ -104,6 +105,47 @@ describe("excalidraw file", () => {
     );
     expect(element!.customData).toEqual({ file: FILE });
     expect(element).not.toHaveProperty("fileId");
+  });
+
+  it("reads a large image also in a process that has compiled many patterns", async () => {
+    // V8 does the same by itself after about a megabyte of compiled patterns.
+    setFlagsFromString("--no-regexp-optimization");
+    try {
+      vi.resetModules();
+      const { readExcalidraw } = await import("./file");
+      const bytes = Buffer.alloc(9_000_000, "anders");
+      const read = readExcalidraw(
+        file([{ ...shape("pic", "a0"), type: "image", fileId: "abc" }], {
+          files: {
+            abc: {
+              dataURL: `data:image/png;base64,${bytes.toString("base64")}`,
+            },
+          },
+        }),
+      );
+      if (!read.ok) throw new Error(read.problem);
+      expect(bytes.equals(read.images[0]!.bytes)).toBe(true);
+    } finally {
+      setFlagsFromString("--regexp-optimization");
+    }
+  });
+
+  it.each([
+    "data:image/png;base64,",
+    "data:image/png;base64,==",
+    "data:image/png;base64,AA=A",
+    "data:image/png;base64,AAAA===",
+    "data:image/png;base64,AA AA",
+    "data:text/html;base64,AAAA",
+    `data:image/${"a".repeat(200)};base64,AAAA`,
+  ])("takes nothing else for an embedded image: %s", (dataURL) => {
+    expect(
+      readExcalidraw(
+        file([{ ...shape("pic", "a0"), type: "image", fileId: "abc" }], {
+          files: { abc: { dataURL } },
+        }),
+      ),
+    ).toMatchObject({ ok: false, problem: "invalid_file" });
   });
 
   it("leaves deleted elements out", () => {

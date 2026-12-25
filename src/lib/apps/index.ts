@@ -1,5 +1,14 @@
 export * from "./access";
+export * from "./entries";
+export * from "./entry-change";
+export { getAppFile } from "./files";
 export type { AppLevel } from "./levels";
+export {
+  listBaseAppsWithUse,
+  type ListedBaseApp,
+  type ListedBaseAppPage,
+} from "./overview";
+export { getAppOrigin, type AppOrigin } from "./origin";
 export {
   getBaseApp,
   getBaseAppDraft,

@@ -113,7 +113,24 @@ class Problem extends Error {
   }
 }
 
-const EMBEDDED = /^data:(image\/[a-z0-9.+-]+);base64,([A-Za-z0-9+/]+={0,2})$/i;
+const EMBEDDED = /^data:(image\/[a-z0-9.+-]{1,100});base64,/i;
+
+/**
+ * The bytes of an embedded image, null for anything else. The characters are not matched as a whole: V8 keeps a way
+ * back for each of them once a process has compiled many patterns, and runs out of stack with a few megabytes.
+ */
+function embeddedIn(url: string) {
+  const head = EMBEDDED.exec(url);
+  if (!head) return null;
+  const data = url.slice(head[0].length);
+  const end = data.endsWith("==") ? -2 : data.endsWith("=") ? -1 : undefined;
+  const digits = data.slice(0, end);
+  if (digits === "" || /[^A-Za-z0-9+/]/.test(digits)) return null;
+  return {
+    mimeType: head[1]!.toLowerCase(),
+    bytes: new Uint8Array(Buffer.from(data, "base64")),
+  };
+}
 
 function readAppState(value: unknown): BoardAppState {
   if (value === undefined) return DEFAULT_APP_STATE;
@@ -208,14 +225,9 @@ function readImage(
 ): EmbeddedImage {
   const url = isObject(entry) ? entry.dataURL : undefined;
   // Only embedded bytes: an address would be fetched from somewhere else.
-  const found = typeof url === "string" ? EMBEDDED.exec(url) : null;
-  if (!found) throw new Problem("invalid_file", fileId);
-  return {
-    fileId,
-    mimeType: found[1]!.toLowerCase(),
-    bytes: new Uint8Array(Buffer.from(found[2]!, "base64")),
-    elementIds: [elementId],
-  };
+  const image = typeof url === "string" ? embeddedIn(url) : null;
+  if (!image) throw new Problem("invalid_file", fileId);
+  return { fileId, ...image, elementIds: [elementId] };
 }
 
 /** The image with this file of the storage, or without one. */

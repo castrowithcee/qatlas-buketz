@@ -3,6 +3,7 @@ import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
 import { lastChangeSql } from "@/lib/pages/read";
+import type { PageProtection } from "@/lib/pages/rules";
 import { withSharedPages } from "./access";
 import { UUID } from "./shared";
 
@@ -23,7 +24,9 @@ export type SharedPage = {
   version: number;
   /** Of the last change of title, type or content, as calendar date in UTC. */
   updatedOn: string;
+  /** Whether the share allows it. A protected page is not changed all the same. */
   canEdit: boolean;
+  protection: PageProtection;
   /** The pages above it that a share reaches with their subpages, the top one first. */
   path: { id: string; title: string }[];
   /** Only told where a share reaches them. */
@@ -57,7 +60,7 @@ export function getSharedPage(
          )
          SELECT p.id, p.workspace_id AS "workspaceId", p.title,
                 ${lastChangeSql("'UTC'")} ->> 'on' AS "updatedOn",
-                p.id IN (SELECT app.shared_pages('project.edit')) AS "canEdit",
+                p.id IN (SELECT app.shared_pages('project.edit')) AS "canEdit", p.protection,
                 (SELECT COALESCE(json_agg(json_build_object('id', up.id, 'title', up.title)
                                           ORDER BY up.height DESC), '[]'::json)
                    FROM up WHERE up.height > 0) AS path,

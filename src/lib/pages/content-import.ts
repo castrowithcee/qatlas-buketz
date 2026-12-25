@@ -3,7 +3,7 @@ import { withActingAccount } from "@/lib/db";
 import { prepareRestore, type Source, type Target } from "./collab";
 import { EMPTY_STATE, selectRevision } from "./content-sql";
 import {
-  checkEditable,
+  checkWritable,
   type ContentRefusal,
   type NewContent,
   type PreparedChange,
@@ -27,7 +27,7 @@ export async function prepareBlocks(
 ): Promise<{ status: "prepared"; prepared: PreparedChange } | ContentRefusal> {
   if (!UUID.test(pageId)) return { status: "not_found" };
   const base = await withActingAccount(actor, async (client) => {
-    const access = await checkEditable(client, pageId);
+    const access = await checkWritable(client, pageId);
     if (access.status !== "ok") return access;
     const stored = await selectRevision(client, pageId, revision);
     if (!stored) return { status: "not_found" as const };

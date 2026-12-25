@@ -138,6 +138,12 @@ export const VERSION_COLUMNS = `v.number, v.title, v.type_id AS type, v.reason, 
 /** An entry that only tells of a new title or type is no version. */
 export const VERSION_HAS_CONTENT =
   "(v.content IS NOT NULL OR v.blocks IS NOT NULL)";
+/**
+ * Whether the row is one of the history that the actor may see. Row level security hides the others,
+ * but for the text that a page of Markdown has now.
+ */
+export const versionIsSeen = (v: string) =>
+  `app.sees_page_past(${v}.page_id, COALESCE(${v}.last_change_at, ${v}.created_at))`;
 
 export type PageRow = { id: string; workspaceId: string };
 

@@ -1,0 +1,239 @@
+import { refresh } from "next/cache";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  changeAppAccess,
+  endAppAccess,
+  getAppAccessChoices,
+  getBaseApp,
+  giveAppAccess,
+  listAppGrants,
+  prepareAppGuest,
+  type AppGrant,
+  type BaseApp,
+} from "@/lib/apps";
+import { getSessionActor } from "@/lib/auth/access";
+import { getBase, type Base } from "@/lib/bases";
+import {
+  changeAppAccessAction,
+  endAppAccessAction,
+  giveAppAccessAction,
+  loadAppAccessAction,
+} from "./access-actions";
+
+vi.mock("next/cache", () => ({ refresh: vi.fn() }));
+vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
+vi.mock("@/lib/auth/access", () => ({ getSessionActor: vi.fn() }));
+vi.mock("@/lib/bases", () => ({ getBase: vi.fn() }));
+vi.mock("@/lib/invitations", () => ({ INVITATION_DAYS: 7 }));
+vi.mock("@/lib/apps", () => ({
+  changeAppAccess: vi.fn(),
+  endAppAccess: vi.fn(),
+  getAppAccessChoices: vi.fn(),
+  getBaseApp: vi.fn(),
+  giveAppAccess: vi.fn(),
+  listAppGrants: vi.fn(),
+  prepareAppGuest: vi.fn(),
+}));
+
+const id = (n: number) => `0197a000-0000-7000-8000-00000000000${n}`;
+const app = { baseId: id(1), appId: id(2), limit: 100 };
+const grantOf = (holder: AppGrant["holder"]): AppGrant => ({
+  id: id(3),
+  version: 1,
+  level: "view",
+  holder,
+});
+const guest = "gast@example.test";
+const invitation = (expired = false) =>
+  grantOf({
+    kind: "invitation",
+    email: guest,
+    expiresAt: "2026-01-02T12:00:00.000Z",
+    expired,
+  });
+const give = (who: string) =>
+  giveAppAccessAction({ ...app, who, level: "edit" });
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  vi.mocked(getSessionActor).mockResolvedValue({ accountId: "a" });
+  vi.mocked(getBase).mockResolvedValue({ archived: false } as Base);
+  vi.mocked(getBaseApp).mockResolvedValue({ publishedAt: null } as BaseApp);
+  vi.mocked(listAppGrants).mockResolvedValue({
+    status: "ok",
+    items: [invitation()],
+    next: null,
+  });
+  vi.mocked(getAppAccessChoices).mockResolvedValue({
+    status: "ok",
+    takesGroups: true,
+    groups: [
+      { id: id(5), name: "Lager" },
+      { id: id(6), name: "Doppelt" },
+      { id: id(7), name: "doppelt" },
+    ],
+    canInvite: true,
+  });
+});
+
+describe("giving access to an app", () => {
+  it("finds a group by its name", async () => {
+    vi.mocked(giveAppAccess).mockResolvedValue({
+      status: "granted",
+      grant: grantOf({
+        kind: "group",
+        id: id(5),
+        name: "Lager",
+        memberCount: 1,
+      }),
+    });
+    expect(await give(" lager ")).toMatchObject({
+      tone: "info",
+      message: "Die Gruppe „Lager“ hat jetzt Zugang.",
+      list: { isPublished: false, groups: ["Lager", "Doppelt", "doppelt"] },
+    });
+    expect(giveAppAccess).toHaveBeenCalledWith(
+      { accountId: "a" },
+      app.baseId,
+      app.appId,
+      { holder: { groupId: id(5) }, level: "edit" },
+    );
+    expect(prepareAppGuest).not.toHaveBeenCalled();
+    expect(refresh).toHaveBeenCalledOnce();
+  });
+
+  it("invites an unknown address, and says when no mail was sent", async () => {
+    const prepared = (open: boolean) =>
+      vi.mocked(prepareAppGuest).mockResolvedValue({
+        status: "prepared",
+        guest: {
+          email: guest,
+          previous: { id: id(8), only_shares: true, open },
+        },
+      });
+    vi.mocked(giveAppAccess).mockResolvedValue({
+      status: "granted",
+      grant: invitation(),
+    });
+    prepared(false);
+    expect((await give(guest)).message).toBe(
+      `Einladung an ${guest} verschickt. Der Link gilt 7 Tage.`,
+    );
+    prepared(true);
+    expect((await give(guest)).message).toContain("ist schon eingeladen");
+  });
+
+  it.each([
+    ["totp_required", /Zwei-Faktor-Anmeldung/],
+    ["may_not_invite", /lädt ein Owner oder Admin/],
+    ["not_workspace_member", /gerade angenommen oder zurückgezogen/],
+    ["invalid_email", /gültige E-Mail-Adresse/],
+    ["archived", /Base ist archiviert/],
+    ["mail_failed", /konnte nicht verschickt werden/],
+    ["not_found", /gibt es hier nicht mehr/],
+  ] as const)("explains %s before anything is given", async (status, said) => {
+    vi.mocked(prepareAppGuest).mockResolvedValue({ status });
+    const answer = await give(guest);
+    expect(answer.tone).toBe("error");
+    expect(answer.message).toMatch(said);
+    expect(giveAppAccess).not.toHaveBeenCalled();
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it("says how long to wait after too many invitations", async () => {
+    vi.mocked(prepareAppGuest).mockResolvedValue({
+      status: "limited",
+      retryAfter: 3600,
+    });
+    expect((await give(guest)).message).toMatch(/Einladungen/);
+  });
+
+  it.each([
+    ["already_granted", /besteht schon ein Zugang/],
+    ["not_workspace_member", /Versuche es erneut/],
+    ["archived", /Base ist archiviert/],
+  ] as const)("explains %s", async (status, said) => {
+    vi.mocked(prepareAppGuest).mockResolvedValue({
+      status: "prepared",
+      guest: { accountId: "b" },
+    });
+    vi.mocked(giveAppAccess).mockResolvedValue({ status });
+    const answer = await give(guest);
+    expect(answer).toMatchObject({ tone: "error", list: {} });
+    expect(answer.message).toMatch(said);
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it("takes neither a name for two groups nor one for none", async () => {
+    expect((await give("Doppelt")).message).toMatch(/Mehrere Gruppen/);
+    expect((await give("Fremd")).message).toMatch(/Gruppe mit diesem Namen/);
+    vi.mocked(getAppAccessChoices).mockResolvedValue({
+      status: "ok",
+      takesGroups: false,
+      groups: [],
+      canInvite: true,
+    });
+    // Over a personal base there is no word of groups.
+    expect((await give("Lager")).message).toBe(
+      "Gib eine gültige E-Mail-Adresse an.",
+    );
+    expect(giveAppAccess).not.toHaveBeenCalled();
+  });
+});
+
+describe("a grant that is there", () => {
+  const known = { ...app, grantId: id(3), version: 1 };
+  it("is changed and taken as it was seen", async () => {
+    vi.mocked(changeAppAccess).mockResolvedValueOnce({
+      status: "changed",
+      grant: invitation(),
+    });
+    expect(
+      (await changeAppAccessAction({ ...known, level: "view" })).message,
+    ).toBe("Zugang geändert.");
+    vi.mocked(endAppAccess).mockResolvedValueOnce({ status: "ended" });
+    expect((await endAppAccessAction(known)).message).toBe("Zugriff entzogen.");
+    expect(refresh).toHaveBeenCalledTimes(2);
+
+    const conflict = {
+      status: "version_conflict",
+      currentVersion: 2,
+    } as const;
+    vi.mocked(changeAppAccess).mockResolvedValueOnce(conflict);
+    vi.mocked(endAppAccess).mockResolvedValueOnce(conflict);
+    for (const answer of [
+      await changeAppAccessAction({ ...known, level: "view" }),
+      await endAppAccessAction(known),
+    ]) {
+      expect(answer).toMatchObject({ tone: "error", list: {} });
+      expect(answer.message).toMatch(/inzwischen geändert/);
+    }
+  });
+});
+
+it("tells nothing to who does not manage the base, whatever the app", async () => {
+  vi.mocked(getBaseApp).mockResolvedValue(null);
+  const answers = [];
+  for (const status of ["forbidden", "not_found"] as const) {
+    vi.mocked(getAppAccessChoices).mockResolvedValue({ status });
+    vi.mocked(listAppGrants).mockResolvedValue({ status });
+    vi.mocked(changeAppAccess).mockResolvedValue({ status });
+    vi.mocked(endAppAccess).mockResolvedValue({ status });
+    const known = { ...app, grantId: id(3), version: 1 };
+    answers.push(
+      await loadAppAccessAction(app),
+      await give(guest),
+      await changeAppAccessAction({ ...known, level: "edit" }),
+      await endAppAccessAction(known),
+    );
+  }
+  expect(prepareAppGuest).not.toHaveBeenCalled();
+  expect(new Set(answers.map((it) => JSON.stringify(it))).size).toBe(1);
+  expect(answers[0]!.list).toBeNull();
+});
+
+it("needs a session", async () => {
+  vi.mocked(getSessionActor).mockResolvedValue(null);
+  expect((await loadAppAccessAction(app)).message).toMatch(/angemeldet/);
+  expect(listAppGrants).not.toHaveBeenCalled();
+});

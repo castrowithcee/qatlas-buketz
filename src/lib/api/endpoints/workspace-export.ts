@@ -21,6 +21,7 @@ import { fileSchema } from "./dateien";
 import { fieldSchema, optionSchema, projectFieldSchema } from "./felder";
 import { catalogContracts } from "./kataloge";
 import {
+  hiddenVersionsSchema,
   pageSchema,
   pageVersionSchema,
   teamspaceSchema,
@@ -259,6 +260,7 @@ const exportedPageSchema = pageSchema
     parentId: true,
     title: true,
     type: true,
+    protection: true,
     createdOn: true,
   })
   .extend({
@@ -286,6 +288,9 @@ const exportedPageSchema = pageSchema
       .meta({
         description: `The saved versions, oldest first. One that holds Markdown text has it as blocks too. ${placeHistoryOnly}`,
       }),
+    hiddenVersions: hiddenVersionsSchema.nullable().meta({
+      description: `true when versions are missing here, because they are from another place and the account may not see the history there. ${placeHistoryOnly}`,
+    }),
   });
 
 const boardContentShape = {
@@ -318,6 +323,7 @@ const exportedBoardSchema = boardSchema
       .meta({
         description: `The saved versions, oldest first. ${placeHistoryOnly}`,
       }),
+    hiddenVersions: exportedPageSchema.shape.hiddenVersions,
   });
 
 const exportedFileSchema = fileSchema
@@ -356,15 +362,15 @@ const exportedFileSchema = fileSchema
           .extend({
             number: z.int(),
             createdBy: personSchema.nullable(),
-            createdByAgent: z.boolean(),
+            createdByAgent: z.boolean().nullable(),
             createdByGuest: fileSchema.shape.createdByGuest,
-            createdAt: z.iso.datetime(),
+            createdAt: z.iso.datetime().nullable(),
           }),
       )
       .nullable()
       .meta({
         description:
-          "Every version that the virus scan has released, the current one included, oldest first. null unless the account may edit and see the history in the place.",
+          "Every version that the virus scan has released, the current one included, oldest first. null unless the account may edit and see the history in the place. Who made a version and when is null for one from another place where the account may not see the history.",
       }),
   });
 

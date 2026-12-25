@@ -38,9 +38,12 @@ import { LastChange } from "./last-change";
 import { LiveBasesInHtml } from "./bases/live-bases";
 import { FollowBoards } from "./boards/follow-boards";
 import { LinkSection } from "./link-section";
+import { LockMark, LockNotice } from "./lock";
 import { boardsIn, PageBodyView } from "./page-content";
 import { PageCommands, PageHeadMark, PageMenu } from "./page-commands";
 import { NewPageForm } from "./page-form";
+import { setPageLockAction } from "./page-lock-actions";
+import { LOCK_NOTE, WHO_UNLOCKS } from "./page-locked";
 import { OutlineButton, OutlineButtonRoom } from "./page-outline-button";
 import { OutlineMargin } from "./page-outline-margin";
 import { OutlineProvider } from "./page-outline-source";
@@ -229,7 +232,8 @@ export function PageHead({
       sharesFrom={canShare ? place.name : undefined}
       className="border-rule @container col-span-full row-start-1 border-b"
     >
-      <header className="flex min-h-12 items-center gap-1.5 px-1 py-1 md:px-4 @max-[16rem]:flex-wrap">
+      {/* On a phone the title gets what the buttons leave, and the last of them another line before it is too narrow. */}
+      <header className="flex min-h-12 items-center gap-1.5 py-1 max-md:flex-wrap max-md:gap-x-0 max-md:pr-1 max-md:has-[[data-outline-room]]:pr-[48px] md:px-4 @max-[16rem]:flex-wrap">
         <Link
           href={above.href}
           aria-label={`Zurück zu ${above.name}`}
@@ -241,7 +245,9 @@ export function PageHead({
         <PageTreeButton />
         <PagePath steps={steps} />
         {sign}
-        <h1 className="min-w-16 font-[650] wrap-anywhere">{title}</h1>
+        <h1 className="min-w-16 font-[650] wrap-anywhere max-md:ml-1.5 max-md:flex-1 max-md:basis-20">
+          {title}
+        </h1>
         {pageId && (
           <PageHeadMark
             page={{ id: pageId, title }}
@@ -251,7 +257,10 @@ export function PageHead({
         )}
         {menu}
         {action && <div className="ml-auto shrink-0">{action}</div>}
-        <OutlineButtonRoom />
+        {/* The button floats beside the first line, wherever this would end up. */}
+        <span className="hidden">
+          <OutlineButtonRoom />
+        </span>
       </header>
     </PageCommands>
   );
@@ -301,6 +310,8 @@ export async function PlacePage({
   }
   const { canCreate: canEdit, canShare } = creation;
   const { ancestors } = page;
+  const isLocked = page.protection === "locked";
+  const setLock = canEdit ? setPageLockAction.bind(null, page.id) : undefined;
   const [body, steps, jar, canCreateBase] = await Promise.all([
     getPageBody(actor, page.id),
     canEdit
@@ -339,18 +350,21 @@ export async function PlacePage({
               title: page.title,
               version: page.version,
               hasChildren: page.hasChildren,
+              protection: page.protection,
             }}
             steps={steps}
             parents={ancestors}
           />
         }
-        // The time is only there for who may see the history.
         action={
-          page.lastChange.at !== null && (
-            <HistoryLink
-              href={historyPath(pagePath(workspaceId, place, page.id))}
-            />
-          )
+          <div className="flex items-center gap-1.5 max-md:gap-0">
+            <LockMark isLocked={isLocked} setLock={setLock} />
+            {page.seesHistory && (
+              <HistoryLink
+                href={historyPath(pagePath(workspaceId, place, page.id))}
+              />
+            )}
+          </div>
         }
       />
       {/* At its place in the head, and in view on a long page. */}
@@ -365,9 +379,15 @@ export async function PlacePage({
             <LastChange {...page.lastChange} />
             <p>Typ: {page.typeName}</p>
           </div>
+          {isLocked && (
+            <LockNotice setLock={setLock}>
+              {LOCK_NOTE} {WHO_UNLOCKS}
+            </LockNotice>
+          )}
           <EditablePage
             key={page.id}
             canEdit={canEdit}
+            isLocked={isLocked}
             accountId={actor.accountId}
             workspaceId={workspaceId}
             place={{

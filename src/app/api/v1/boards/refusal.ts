@@ -29,6 +29,8 @@ export function throwBoardRefusal(
         "copyLeft",
         "Call without copyLeft.",
       );
+    // Only of pages.
+    case "pages_locked":
     case "pages_unchangeable":
       throw errors.conflict(
         "Nothing was changed. The board cannot be changed to show copies, because it is too large or its content cannot be read.",

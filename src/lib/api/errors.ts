@@ -1,3 +1,4 @@
+import type { AppEntry } from "@/lib/apps";
 import type { AppGap, AppIssue } from "@/lib/apps/format";
 import type { FormulaError } from "@/lib/formulas";
 
@@ -8,7 +9,8 @@ import type { FormulaError } from "@/lib/formulas";
  * for faults). A version conflict also carries currentVersion, a refused content of a page the blocks
  * or losses it is about, that of a board the elements, a refused move of files the tasks that keep
  * them, a refused list of objects those that refuse, a refused description of a task the one that is
- * there now, a refused formula its errors, and a refused app its issues or gaps by page and block.
+ * there now, a refused formula its errors, a refused app its issues or gaps by page and block, and a refused change
+ * through an app the entry as it is now.
  */
 
 export type ApiErrorStatus =
@@ -26,7 +28,8 @@ export type ApiErrorBody = {
 
 /**
  * A refusal is stored under its Idempotency-Key like every answer, so nothing beyond what the same
- * request gets when it succeeds. Of pages, boards and tasks only IDs, kinds and names of fields, never content.
+ * request gets when it succeeds. Of pages, boards and tasks only IDs, kinds and names of fields, never content, and
+ * entry is only ever added to an answer that is stored without it.
  */
 type ApiErrorDetails = {
   blocks?: string[];
@@ -39,6 +42,7 @@ type ApiErrorDetails = {
   formulaErrors?: FormulaError[];
   appIssues?: AppIssue[];
   appGaps?: AppGap[];
+  entry?: AppEntry;
 };
 
 /** One of several objects that a call names together, and why nothing was done with any of them. */
@@ -101,6 +105,7 @@ export function errorBody(init: ApiErrorInit): ApiErrorBody {
         : { formulaErrors: init.formulaErrors }),
       ...(init.appIssues === undefined ? {} : { appIssues: init.appIssues }),
       ...(init.appGaps === undefined ? {} : { appGaps: init.appGaps }),
+      ...(init.entry === undefined ? {} : { entry: init.entry }),
     },
   };
 }
@@ -244,6 +249,26 @@ export const errors = {
       next: "Reload the resource, reapply the change to its current version and send it with a new Idempotency-Key.",
       currentVersion,
       current,
+    }),
+  /** The page is protected against changes. `next`: for who cannot end that. */
+  pageLocked: (
+    next = "Leave the page as it is unless the change is wanted all the same. Then unlock it with PUT /api/v1/pages/{pageId}/protection and send the change with a new Idempotency-Key.",
+  ) =>
+    new ApiError({
+      status: 409,
+      code: "page_locked",
+      message: "Nothing was changed. The page is locked against changes.",
+      next,
+    }),
+  stateConflict: (entry?: AppEntry) =>
+    new ApiError({
+      status: 409,
+      code: "state_conflict",
+      message:
+        "Nothing was changed. Others changed one of these fields in the meantime.",
+      field: "state",
+      next: "Apply the change to entry and send it with its state and a new Idempotency-Key.",
+      entry,
     }),
   cursorExpired: () =>
     new ApiError({

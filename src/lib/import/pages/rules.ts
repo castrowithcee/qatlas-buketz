@@ -75,6 +75,7 @@ export const PAGE_PROBLEM_CODES = [
   "invalid_title",
   "trashed",
   "conflict",
+  "locked",
   "forbidden",
   "unavailable",
   "stale_preview",

@@ -84,6 +84,7 @@ export function EditorArea({
   shownBoards,
   bases,
   isWritable,
+  isLocked = false,
   loadTitles,
   findTargets,
   previews,
@@ -114,6 +115,8 @@ export function EditorArea({
   /** With it a base can be embedded, and shows its entries. Stays the same one. */
   bases?: BaseSource;
   isWritable: boolean;
+  /** Says so to who drops something on it. */
+  isLocked?: boolean;
   loadTitles: LoadTitles;
   /** With it a reference can be inserted. */
   findTargets?: FindTargets;
@@ -221,6 +224,7 @@ export function EditorArea({
 
   useEffect(() => {
     editor.current?.setEditable(isWritable, false);
+    editor.current?.view.dom.setAttribute("aria-readonly", String(!isWritable));
   }, [
     isWritable,
     doc,
@@ -238,15 +242,16 @@ export function EditorArea({
   ]);
 
   useEffect(() => {
-    if (!ready || !isWritable || !drops) return;
+    if (!ready || !(isWritable || isLocked) || !drops) return;
     const { view } = ready;
     return takeDrops({
       ...drops,
+      isLocked,
       locate: (kind, point) => locateDrop(view, kind, point),
       insert: (object, place) => insertDrop(view, object, place),
       takeBack: (object, blocks) => takeBackDrop(view, object, blocks),
     });
-  }, [ready, isWritable, drops]);
+  }, [ready, isWritable, isLocked, drops]);
 
   return (
     <div
