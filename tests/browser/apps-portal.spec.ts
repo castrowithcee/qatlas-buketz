@@ -211,7 +211,7 @@ for (const width of [1280, 375]) {
 
       // Without the last access there is a word about it, and no way in circles.
       sql(`DELETE FROM app.base_app_access WHERE app_id = '${app.id}';`);
-      await goTo(theirs, "/");
+      await goTo(theirs, "/a");
       await expect(
         theirs.getByRole("heading", {
           name: "Gerade ist nichts für dich freigegeben",

@@ -461,7 +461,10 @@ describe("the address without a session", () => {
       const answer = await visit(`/a/${address}${path}`);
       const head = [...answer.headers]
         .filter(([name]) => name !== "date" && name !== "etag")
-        .map(([name, value]) => [name, value.replace(/nonce-[^']+/g, "")]);
+        .map(([name, value]) => [
+          name,
+          value.replace(/nonce(-[^']+|="[^"]*")/g, ""),
+        ]);
       const body = Buffer.from(await answer.arrayBuffer());
       const isText = /text|json/.test(answer.headers.get("content-type")!);
       parts.push(
@@ -701,7 +704,7 @@ describe("the start of whoever has nothing but apps", () => {
       await endAppAccess(owner, base, other.id, next.id, next.version),
       "ended",
     );
-    expect(await leads("/", cookie)).toBe("/a");
+    expect(await leads("/", cookie)).toMatch(/^\/workspaces\/[^/]+\/projekte$/);
     const none = await visit("/a", cookie);
     expect(none.status).toBe(200);
     expect(await none.text()).toContain("nichts für dich freigegeben");

@@ -33,10 +33,10 @@ beforeEach(() => vi.clearAllMocks());
 it("leads whoever has nothing but apps to the only one, or to the list", async () => {
   expect(await leads([app("lager")])).toBe("to /a/lager");
   expect(await leads([app("lager"), app("portal")])).toBe("to /a");
-  // Also without any, where the list says so.
-  expect(await leads([])).toBe("to /a");
 });
 
 it("leaves everybody else where they were", async () => {
   expect(await leads(null)).toBe("to /workspaces/w/geteilt");
+  // A new guest has nothing yet.
+  expect(await leads([])).toBe("to /workspaces/w/geteilt");
 });

@@ -1,4 +1,6 @@
-import { leadFromWorkspace } from "../opened";
+import { formerAppMetadata, leadFromWorkspace } from "../opened";
+
+export const generateMetadata = formerAppMetadata;
 
 /** The former address, which nobody has to learn anew. */
 export default async function FormerAppPath({
