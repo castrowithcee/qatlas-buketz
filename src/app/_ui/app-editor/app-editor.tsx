@@ -148,8 +148,18 @@ export function AppEditor({
   const [sheet, setSheet] = useState<"access" | "publish" | "versions" | null>(
     null,
   );
-  /** What was just done that nothing else shows. */
-  const [done, setDone] = useState<string | null>(null);
+  /** What was just done that nothing else shows, until something is changed. */
+  const [doneThen, setDoneThen] = useState<{
+    text: string;
+    after: AppDocument;
+  } | null>(null);
+  const done = doneThen?.after === history.document ? doneThen.text : null;
+  const setDone = (text: string | null) =>
+    setDoneThen(
+      text === null
+        ? null
+        : { text, after: session.getState().history.document },
+    );
   const [said, setSaid] = useState("");
   /** The page that was just deleted, offered back as long as nothing else has changed. */
   const [removed, setRemoved] = useState<{

@@ -205,9 +205,9 @@ function audienceText(audience: AppAudience): string {
 function wayText(way: AppPreviewWay): string {
   if (!("through" in way)) {
     return {
-      value: "wird angezeigt",
-      name: "benennt die Einträge",
-      form: "steht in einem Formular, mit seinen Auswahlmöglichkeiten",
+      value: "Wird angezeigt",
+      name: "Benennt die Einträge",
+      form: "Steht in einem Formular, mit seinen Auswahlmöglichkeiten",
     }[way.kind];
   }
   const { name } = way.through;
