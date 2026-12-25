@@ -44,6 +44,10 @@ export function checkContent(
     : "ok";
 }
 
+/** What keeps a page from being changed by mistake. `none`: nothing does. */
+export const PAGE_PROTECTIONS = ["none", "locked"] as const;
+export type PageProtection = (typeof PAGE_PROTECTIONS)[number];
+
 /** Why a version was made. */
 export const SAVE_REASONS = [
   /** The page rested for five minutes, or its first unsaved change was half an hour ago. */

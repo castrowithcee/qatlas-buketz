@@ -18,6 +18,8 @@ export type BlockPlace = {
 export type OpenPageTarget = {
   pageId: string;
   workspaceId: string;
+  /** It takes nothing and says why. */
+  isLocked: boolean;
   /** The place at a point of the window. Null where something of the kind cannot stand. */
   locate: (kind: EmbedKind, point: Point) => Omit<Offer, "label"> | null;
   /**
@@ -61,10 +63,11 @@ export function offerOnOpenPage(
   { zone }: Pick<Drop, "zone">,
   { kind, id, workspaceId }: DraggedObject,
   point: Point,
-): Offer | null {
+): Offer | string | null {
   const target = zone?.kind === KIND ? open.get(zone.id) : undefined;
   if (!target || target.workspaceId !== workspaceId) return null;
   if (kind === "page" && id === target.pageId) return null;
+  if (target.isLocked) return "Diese Seite ist gesperrt";
   const found = target.locate(kind, point);
   return (
     found && {

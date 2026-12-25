@@ -140,6 +140,10 @@ function refusalOf(refusal: Refused): RestoreRefusal {
       return refused(
         "Eine der Seiten lässt sich nicht so ändern, dass sie Kopien zeigt. Nichts wurde wiederhergestellt.",
       );
+    case "pages_locked":
+      return refused(
+        "Eine der Seiten ist gesperrt und kann deshalb keine Kopien zeigen. Nichts wurde wiederhergestellt.",
+      );
     case "copy_failed":
       return refused(
         "Die Dateien ließen sich nicht kopieren. Nichts wurde wiederhergestellt. Versuche es erneut.",

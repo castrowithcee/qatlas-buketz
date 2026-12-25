@@ -16,9 +16,12 @@ const WHY: Record<RescuedText["reason"], string> = {
     "Deine letzten Änderungen sind zu groß für diese Seite. Sie zeigt wieder den gespeicherten Stand.",
   removed:
     "Während du geschrieben hast, haben andere die Stelle entfernt oder verschoben. Ein Teil deines Textes fehlt deshalb auf der Seite.",
+  locked:
+    "Die Seite wurde gesperrt, bevor dein letzter Text gespeichert war. Er kommt auch nach dem Entsperren nicht von selbst zurück.",
 };
 
 const WHY_TASK: typeof WHY = {
+  ...WHY,
   read_only:
     "Du darfst diese Aufgabe nicht mehr bearbeiten. Was du zuletzt in die Beschreibung geschrieben hast, wurde nicht mehr gespeichert.",
   gone: "Du siehst diese Aufgabe nicht mehr. Was du zuletzt in die Beschreibung geschrieben hast, wurde nicht mehr gespeichert.",

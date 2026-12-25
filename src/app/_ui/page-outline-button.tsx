@@ -48,7 +48,11 @@ export function OutlineButtonRoom() {
   const { headings } = useOutline();
   return (
     headings.length > 0 && (
-      <span aria-hidden="true" className="w-[44px] shrink-0 md:hidden" />
+      <span
+        aria-hidden="true"
+        data-outline-room
+        className="w-[44px] shrink-0 md:hidden"
+      />
     )
   );
 }
