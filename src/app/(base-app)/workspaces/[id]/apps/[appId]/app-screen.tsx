@@ -47,6 +47,7 @@ export async function AppScreen({ id, appId, pageId }: Address) {
           appId={app.id}
           page={page}
           fields={app.fields}
+          timeZone={app.timeZone}
           account={account}
         />
       ) : (
@@ -73,6 +74,7 @@ export async function AppAsScreen({ id, appId, personId, pageId }: AddressAs) {
           appId={app.id}
           page={page}
           fields={app.fields}
+          timeZone={app.timeZone}
           person={person}
         />
       ) : (
