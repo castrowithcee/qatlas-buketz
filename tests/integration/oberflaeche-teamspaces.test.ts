@@ -1,6 +1,12 @@
 import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { formOf, postForm, type Entered } from "./forms";
+import {
+  callByName,
+  formOf,
+  postForm,
+  type Entered,
+  type Fields,
+} from "./forms";
 import { baseUrl, compose, psql, psqlSession } from "./stack";
 
 // The teamspace pages with their server actions and the token page, used the way a browser
@@ -326,15 +332,18 @@ INSERT INTO app.place_group (place_id, workspace_id, kind, group_id, role_id)
 });
 
 describe("the token page", () => {
+  const createToken = (fields: Fields, who: Name = "manager") =>
+    callByName("createTokenAction", "/konto/tokens", cookies[who], fields);
+
   it("restricts a token to a teamspace and says so", async () => {
     const tokens = "/konto/tokens";
     const before = await html(tokens);
-    expect(before).toContain(`value="${main}"`);
-    const created = await send(tokens, form(before, 'name="readOnly"'), {
-      name: `Nur ${run}`,
-      teamspace: [main],
-    });
-    expect(created.html).toContain("Kopiere es jetzt");
+    expect(before).toContain(main);
+    const created = await createToken([
+      ["name", `Nur ${run}`],
+      ["teamspace", main],
+    ]);
+    expect(created).toContain("Kopiere es jetzt");
     expect(
       sql(
         `SELECT array_to_string(project_ids, ',') FROM app.api_token WHERE user_id = '${ids.manager}'`,
@@ -351,25 +360,26 @@ describe("the token page", () => {
     // What the account does not see is neither offered nor accepted.
     const own = await html(tokens, "plain");
     expect(own).not.toContain(mainName);
-    const forged = await send(
-      tokens,
-      form(own, 'name="readOnly"'),
-      { name: "x", teamspace: [main] },
+    const forged = await createToken(
+      [
+        ["name", "x"],
+        ["teamspace", main],
+      ],
       "plain",
     );
-    expect(forged.html).toContain("nicht mehr gehörst");
+    expect(forged).toContain("nicht mehr gehörst");
   });
 
   it("restricts a token to a base, which then reaches no other", async () => {
     const tokens = "/konto/tokens";
     const before = (await html(tokens)).replaceAll("<!-- -->", "");
-    expect(before).toContain(`Base ${baseName}`);
-    expect(before).toContain(`Base Archiv ${run} (archiviert)`);
-    const created = await send(tokens, form(before, 'name="readOnly"'), {
-      name: `Base ${run}`,
-      base: [base],
-    });
-    const token = created.html.match(/bkt_[A-Za-z0-9_-]{43}/)?.[0];
+    expect(before).toContain(baseName);
+    expect(before).toContain(`Archiv ${run}`);
+    const created = await createToken([
+      ["name", `Base ${run}`],
+      ["base", base],
+    ]);
+    const token = created.match(/bkt_[A-Za-z0-9_-]{43}/)?.[0];
     expect(token).toBeDefined();
     expect((await html(tokens)).replaceAll("<!-- -->", "")).toContain(
       `Base ${baseName} (Workspace Wissen 1 ${run})`,
@@ -386,13 +396,14 @@ describe("the token page", () => {
 
     const own = await html(tokens, "plain");
     expect(own).not.toContain(base);
-    const forged = await send(
-      tokens,
-      form(own, 'name="readOnly"'),
-      { name: "x", base: [base] },
+    const forged = await createToken(
+      [
+        ["name", "x"],
+        ["base", base],
+      ],
       "plain",
     );
-    expect(forged.html).toContain("nicht mehr gehörst");
-    expect(forged.html).not.toMatch(/bkt_[A-Za-z0-9_-]{43}/);
+    expect(forged).toContain("nicht mehr gehörst");
+    expect(forged).not.toMatch(/bkt_[A-Za-z0-9_-]{43}/);
   });
 });

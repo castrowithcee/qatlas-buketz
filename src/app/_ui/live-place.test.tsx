@@ -498,6 +498,7 @@ describe("LivePlace", () => {
         offerText({ reason: "gone", text: "Mein Text" });
         return new Promise((resolve) => (clear = resolve));
       },
+      isOnlyHere: () => false,
       forget: async () => {},
     });
     await open();

@@ -13,6 +13,7 @@ import { useDraft } from "@/app/_ui/draft";
 import { Field, Notice, SubmitButton } from "@/app/_ui/form";
 import { Icon } from "@/app/_ui/icons";
 import { flatList } from "@/app/_ui/property";
+import { SecretOnce } from "@/app/_ui/secret-once";
 import { Sheet } from "@/app/_ui/sheet";
 import { WEBHOOK_URL_MAX_LENGTH, type PauseReason } from "@/lib/webhooks/rules";
 import {
@@ -140,38 +141,6 @@ function Address({ url, state }: { url: string; state: WebhookFormState }) {
   );
 }
 
-function Secret({ secret }: { secret: string }) {
-  const [copied, setCopied] = useState("");
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(secret);
-      setCopied("Kopiert.");
-    } catch {
-      setCopied("Kopieren ging nicht. Markiere den Text und kopiere ihn.");
-    }
-  }
-  return (
-    <div className="border-control rounded-box flex flex-col items-start gap-2 border p-3">
-      <p className="text-sm">
-        Das ist das Geheimnis, mit dem der Empfänger die Signatur prüft. Kopiere
-        es jetzt. Danach lässt es sich nicht mehr abrufen.
-      </p>
-      <code
-        data-testid="new-secret"
-        className="block max-w-full text-sm break-all select-all"
-      >
-        {secret}
-      </code>
-      <Button onClick={copy} className="text-sm noscript:hidden">
-        Geheimnis kopieren
-      </Button>
-      <p role="status" className="text-sm">
-        {copied}
-      </p>
-    </div>
-  );
-}
-
 export function CreateWebhookForm<
   Input extends WebhookInput,
   View extends WebhookBase,
@@ -190,7 +159,17 @@ export function CreateWebhookForm<
       {state && !state.field && (
         <Notice tone={state.tone}>{state.message}</Notice>
       )}
-      {state?.secret && <Secret key={state.secret} secret={state.secret} />}
+      {state?.secret && (
+        <SecretOnce
+          key={state.secret}
+          secret={state.secret}
+          copy="Geheimnis kopieren"
+          testId="new-secret"
+        >
+          Das ist das Geheimnis, mit dem der Empfänger die Signatur prüft.
+          Kopiere es jetzt. Danach lässt es sich nicht mehr abrufen.
+        </SecretOnce>
+      )}
       <SubmitButton busy={pending}>Webhook anlegen</SubmitButton>
     </form>
   );

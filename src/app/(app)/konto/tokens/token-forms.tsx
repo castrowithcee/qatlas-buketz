@@ -1,15 +1,17 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import type { ScopeOption } from "@/lib/tokens";
 import { Button } from "@/app/_ui/button";
 import { Check } from "@/app/_ui/choice";
 import { useDraft } from "@/app/_ui/draft";
 import { Field, Notice, SubmitButton } from "@/app/_ui/form";
+import { SecretOnce } from "@/app/_ui/secret-once";
 import { Disclosure } from "@/app/_ui/section";
+import { Sheet } from "@/app/_ui/sheet";
 import { Named } from "@/app/_ui/symbol";
 import type { TokenLimits } from "@/lib/rate-limit/values";
-import { createTokenAction, revokeTokenAction } from "./actions";
+import { createTokenAction } from "./actions";
 
 const archivedText = ({ archived }: { archived: boolean }) =>
   archived ? " (archiviert)" : "";
@@ -35,14 +37,35 @@ const EMPTY: Record<string, string[]> = Object.fromEntries(
   ].map((name) => [name, []]),
 );
 
-export function CreateTokenForm({
-  workspaces,
-  most,
-}: {
+type Offered = {
   workspaces: ScopeOption[];
   /** What the instance allows a token. */
   most: Record<keyof TokenLimits, number>;
-}) {
+};
+
+/** The main action of the page. */
+export function NewTokenButton(offered: Offered) {
+  const [open, setOpen] = useState(false);
+  const close = () => setOpen(false);
+  return (
+    <span className="noscript:hidden">
+      <Button look="primary" icon="plus" compact onClick={() => setOpen(true)}>
+        Token
+      </Button>
+      {open && (
+        <Sheet title="Neues Token" footer={null} onClose={close}>
+          <CreateTokenForm {...offered} onDone={close} />
+        </Sheet>
+      )}
+    </span>
+  );
+}
+
+export function CreateTokenForm({
+  workspaces,
+  most,
+  onDone,
+}: Offered & { onDone: () => void }) {
   const [state, action, pending] = useActionState(createTokenAction, null);
   // Whoever corrects one input after a refusal must not lose the restrictions without noticing.
   const { shown, form } = useDraft(EMPTY, {
@@ -55,6 +78,24 @@ export function CreateTokenForm({
     value,
     defaultChecked: shown[name]!.includes(value),
   });
+  if (state?.token) {
+    // Only here, in the response to the creating request: the server keeps no copy, and it goes with the sheet.
+    return (
+      <>
+        <SecretOnce
+          secret={state.token}
+          copy="Token kopieren"
+          testId="new-token"
+          autoFocus
+        >
+          {state.message}
+        </SecretOnce>
+        <Button look="primary" onClick={onDone}>
+          Fertig
+        </Button>
+      </>
+    );
+  }
   return (
     <form {...form} action={action} className="flex flex-col gap-4">
       <Field
@@ -202,29 +243,7 @@ export function CreateTokenForm({
           <Notice tone={state.tone}>{state.message}</Notice>
         </div>
       )}
-      {state?.token && (
-        // Only here, in the response to the creating request: the server keeps no copy.
-        <code
-          data-testid="new-token"
-          className="border-line rounded-box block border p-3 text-sm break-all select-all"
-        >
-          {state.token}
-        </code>
-      )}
       <SubmitButton busy={pending}>Token erzeugen</SubmitButton>
-    </form>
-  );
-}
-
-export function RevokeTokenForm({ tokenId }: { tokenId: string }) {
-  const [state, action, pending] = useActionState(revokeTokenAction, null);
-  return (
-    <form action={action} className="flex flex-col items-end gap-1">
-      <input type="hidden" name="tokenId" value={tokenId} />
-      <Button type="submit" disabled={pending} className="text-sm">
-        Widerrufen
-      </Button>
-      {state && <Notice tone={state.tone}>{state.message}</Notice>}
     </form>
   );
 }
