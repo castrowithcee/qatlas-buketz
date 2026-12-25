@@ -93,6 +93,7 @@ const hidden = {
   base: mark("geheimbase"),
   table: mark("geheimtabelle"),
   entry: mark("geheimeintrag"),
+  app: mark("geheimapp"),
   parent: mark("geheimmutter"),
   sibling: mark("geheimgeschwister"),
   child: mark("geheimkind"),
@@ -134,6 +135,7 @@ const other = {
   entry: randomUUID(),
   comment: randomUUID(),
   entryComment: randomUUID(),
+  app: randomUUID(),
   folder: randomUUID(),
   attachment: randomUUID(),
   area: randomUUID(),
@@ -245,6 +247,7 @@ const PARAMETERS: Record<string, (path: string) => string[]> = {
   baseId: () => [team.base],
   tableId: () => [other.table],
   entryId: () => [other.entry],
+  appId: () => [other.app],
   fieldId: (path) =>
     path.includes("/buttons/")
       ? [other.button]
@@ -421,6 +424,12 @@ INSERT INTO app.base_view (id, workspace_id, base_id, table_id, created_by, name
   VALUES ('${other.view}', '${ws.own}', '${T.base}', '${other.table}', '${ids.member}', '${hidden.view}', 'table', '{}', 1);
 INSERT INTO app.base_page_view (id, workspace_id, base_id, table_id, page_id, presentation, options)
   VALUES ('${other.view}', '${ws.own}', '${T.base}', '${other.table}', '${page.shared}', 'table', '{}');
+INSERT INTO app.base_app (id, workspace_id, base_id, name, position) VALUES ('${other.app}', '${ws.own}', '${T.base}', '${hidden.app}', 1);
+INSERT INTO app.base_app_draft (id, workspace_id, base_id, document)
+  SELECT id, workspace_id, base_id, '{"version": 1, "pages": []}' FROM app.base_app WHERE id = '${other.app}';
+INSERT INTO app.base_app_version (app_id, workspace_id, base_id, number, document, views, shown)
+  SELECT id, workspace_id, base_id, 1, document, '{}', jsonb_build_object('app', document, 'views', '{}'::jsonb)
+    FROM app.base_app_draft WHERE id = '${other.app}';
 INSERT INTO app.saved_view (id, workspace_id, project_id, created_by, name, presentation, options, position)
   VALUES ('${other.view}', '${ws.own}', '${T.project}', '${ids.member}', '${hidden.view}', 'list', '{}', 1);
 INSERT INTO app.workspace_view (id, workspace_id, created_by, kind, name, options, position) VALUES ('${common.workspaceView}', '${ws.own}', '${ids.owner}', 'tasks', 'V', '{}', 1);

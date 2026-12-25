@@ -366,11 +366,20 @@ COMMIT;`);
     await post(`${customers.path}/entries/${customer.id}/attachments`, {
       file: file.id,
     });
+    const app = await post<Item>(`/bases/${base}/apps`, { name: "Kartei" });
+    await ok(
+      await call("POST", `/bases/${base}/apps/${app.id}/publish`, "manager", {
+        version: 1,
+      }),
+    );
     const hook = randomUUID();
     admin(`INSERT INTO app.webhook (id, workspace_id, base_id, account_id, url, events, table_ids, secret)
   VALUES ('${hook}', '${ws.own}', '${base}', '${ids.manager}', 'https://example.com/', '{entry.deleted}', '{${customers.id}}', 's');
 INSERT INTO app.webhook_delivery (webhook_id, workspace_id, event, status) VALUES ('${hook}', '${ws.own}', 'entry.deleted', 'delivered');`);
     const files = await leavesNothing("base", base, [
+      "base_app",
+      "base_app_draft",
+      "base_app_version",
       "base_table_with_trash",
       "base_field_with_trash",
       "base_link_with_trash",

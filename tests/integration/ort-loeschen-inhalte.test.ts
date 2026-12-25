@@ -81,6 +81,9 @@ const TABLES = [
   "base_link",
   "base_lookup",
   "base_entry",
+  "base_app",
+  "base_app_draft",
+  "base_app_version",
 ];
 const rows = () =>
   Object.fromEntries(
@@ -605,6 +608,16 @@ describe("a base", () => {
       [outward.id]: [one.id, two.id],
     });
 
+    const app = await post<Item>(`/bases/${base}/apps`, {
+      name: "Kundenkartei",
+    });
+    await post(`/bases/${base}/apps`, { name: "In Arbeit" });
+    await ok(
+      await call("POST", `/bases/${base}/apps/${app.id}/publish`, "manager", {
+        version: 1,
+      }),
+    );
+
     expect(await ok(await preview("base", base))).toMatchObject({
       tasks: 0,
       pages: 0,
@@ -644,6 +657,8 @@ describe("a base", () => {
       [
         `/bases/${base}/tables?fields=id,name,entryCount,version`,
         `/bases/${base}/members`,
+        `/bases/${base}/apps`,
+        `/bases/${base}/apps/${app.id}/published`,
         ...[customers, contacts].flatMap(({ path }) => [
           `${path}/fields?fields=id,name,type,link,lookup,version`,
           `${path}/entries?limit=100`,
