@@ -242,6 +242,7 @@ describe("a link for guests", () => {
       version: 1,
       board: { id: board.id, name: "Workshop" },
       canDraw: false,
+      isUsedUp: false,
       expiresAt: expect.any(String),
       isExpired: false,
       createdOn: expect.stringMatching(/^\d{4}-\d\d-\d\d$/),
@@ -963,8 +964,18 @@ describe("what a guest leaves behind", () => {
     sql(
       `UPDATE app.board_guest_link SET drawn_bytes = ${GUEST_LIMITS.linkDrawnBytes} WHERE id = '${link.id}'`,
     );
+    const isUsedUp = async () => {
+      const listed = await listGuestLinks(owner, link.board.id);
+      const settings = await getGuestSettings(owner, ws.own);
+      if (listed.status !== "ok" || settings.status !== "ok") throw new Error();
+      return [...listed.links, ...settings.links]
+        .filter(({ id }) => id === link.id)
+        .map((it) => it.isUsedUp);
+    };
+    expect(await isUsedUp()).toEqual([false, false]);
     expect(await draw(ben, shape("c"))).toEqual(only);
     expect(await getGuest(await enter(link))).toMatchObject({ canDraw: false });
+    expect(await isUsedUp()).toEqual([true, true]);
   });
 
   it("is a version only so often within an hour", async () => {
