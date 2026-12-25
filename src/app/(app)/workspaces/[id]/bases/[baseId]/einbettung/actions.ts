@@ -1,13 +1,18 @@
 "use server";
 
+import { refresh } from "next/cache";
 import { headers } from "next/headers";
 import { z } from "zod";
 import { getSessionActor } from "@/lib/auth/access";
 import {
   changeBasePageView,
   createBasePageView,
+  createPageBase,
+  previewPageBase,
   type ChangeBasePageViewResult,
+  type PageBaseReaders,
 } from "@/lib/bases";
+import { BASE_NAME_MAX_LENGTH } from "@/lib/bases/rules";
 import { loadChoices, readShown, type BaseChoices } from "./load";
 
 const actorNow = async () => getSessionActor(await headers());
@@ -104,4 +109,76 @@ export async function changePageViewAction(
       options,
     }),
   );
+}
+
+export type PageBaseAnswer =
+  | { status: "done"; baseId: string; viewId?: string }
+  /** The access is no longer what was confirmed. Nothing was created. */
+  | { status: "changed"; readers: PageBaseReaders }
+  | { status: "refused"; message: string };
+
+const NEW_BASE_REFUSALS = {
+  signed_out: "Du bist abgemeldet. Melde dich in einem neuen Tab wieder an.",
+  not_found: "Diese Seite gibt es nicht mehr, oder du siehst sie nicht.",
+  forbidden: "Dafür fehlt dir die Berechtigung.",
+  invalid_name: `Der Name ist leer oder länger als ${BASE_NAME_MAX_LENGTH} Zeichen.`,
+};
+const refusedBase = (status: keyof typeof NEW_BASE_REFUSALS) => ({
+  status: "refused" as const,
+  message: NEW_BASE_REFUSALS[status],
+});
+
+/** Who would get access to a new base for the page. */
+export async function previewPageBaseAction(
+  pageId: string,
+): Promise<
+  | { status: "ok"; readers: PageBaseReaders }
+  | { status: "refused"; message: string }
+> {
+  const actor = await actorNow();
+  if (!actor) return refusedBase("signed_out");
+  const { status, ...readers } = await previewPageBase(actor, String(pageId));
+  return status === "ok"
+    ? { status, readers: readers as PageBaseReaders }
+    : refusedBase(status);
+}
+
+const NEW_BASE = z.object({
+  pageId: z.uuid(),
+  name: z.string().max(1_000),
+  seen: z.string().max(100).nullable(),
+});
+
+/** Creates a base for the page, with a view for the place where it is going to stand. */
+export async function createPageBaseAction(
+  input: z.infer<typeof NEW_BASE>,
+): Promise<PageBaseAnswer> {
+  const actor = await actorNow();
+  if (!actor) return refusedBase("signed_out");
+  const asked = NEW_BASE.safeParse(input);
+  if (!asked.success) return refusedBase("not_found");
+  const { pageId, name, seen } = asked.data;
+  const result = await createPageBase(actor, pageId, { name, seen });
+  if (result.status === "readers_changed") {
+    const now = await previewPageBaseAction(pageId);
+    return now.status === "ok"
+      ? { status: "changed", readers: now.readers }
+      : now;
+  }
+  if (result.status !== "created") return refusedBase(result.status);
+  const baseId = result.base.id;
+  const made = await createBasePageView(actor, pageId, {
+    baseId,
+    tableId: result.tableId,
+    presentation: "table",
+    options: {},
+  });
+  // The base is in the navigation.
+  refresh();
+  return {
+    status: "done",
+    baseId,
+    // Without one the block shows the table as it is.
+    viewId: made.status === "created" ? made.view.id : undefined,
+  };
 }

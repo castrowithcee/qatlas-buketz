@@ -6,12 +6,17 @@ import {
 } from "@/app/(app)/workspaces/[id]/bases/[baseId]/einbettung/load";
 import type { Actor } from "@/lib/auth/actor";
 import {
+  canCreatePageBase,
   changeBasePageView,
   changeBaseView,
   createBasePageView,
   createBaseTable,
   createBaseView,
+  createPageBase,
+  getBase,
+  getWorkspaceBases,
   listBaseFields,
+  previewPageBase,
   resolveBasePageView,
   resolveShownBase,
   writeBaseEntries,
@@ -20,6 +25,8 @@ import {
 import type { PageArchiveManifest } from "@/lib/export/page-format";
 import { getPagesShowingBase, listLinks } from "@/lib/links";
 import { findLinkTargets } from "@/lib/links/targets";
+import { openPersonal } from "@/lib/personal";
+import { createOwnProject } from "@/lib/projects";
 import { publish } from "@/lib/shares";
 import { listChanges } from "@/lib/sync";
 import {
@@ -30,6 +37,7 @@ import {
   ids,
   newPage,
   ok,
+  pageRows,
   role,
   setUp,
   sql,
@@ -708,5 +716,307 @@ describe("a base that goes away", () => {
     expect(
       sql(`SELECT count(*) FROM app.base_page_view WHERE base_id = '${base}'`),
     ).toBe("0");
+  });
+});
+
+describe("a new base for a page", () => {
+  const project = randomUUID();
+  const newBase = randomUUID();
+  const group = randomUUID();
+  const ownRole = randomUUID();
+  const [locked, lead] = [randomUUID(), randomUUID()];
+  const GROUP = `Team ${run}`;
+  const held = (id: string) =>
+    sql(`SELECT string_agg(name || ':' || role, ', ' ORDER BY name) FROM (
+  SELECT u.name, r.name AS role FROM app.place_member pm JOIN app.auth_user u ON u.id = pm.user_id
+    JOIN app.role r ON r.id = pm.role_id WHERE pm.place_id = '${id}'
+  UNION ALL
+  SELECT g.name || CASE WHEN pg.responsible THEN ' (verantwortlich)' ELSE '' END, r.name FROM app.place_group pg
+    JOIN app.account_group g ON g.id = pg.group_id JOIN app.role r ON r.id = pg.role_id WHERE pg.place_id = '${id}') x`);
+  const count = () =>
+    sql(
+      `SELECT count(*) FROM app.base WHERE workspace_id IN ('${ws.own}', '${ws.other}')`,
+    );
+  const preview = async (who: Name = "member") =>
+    done(await previewPageBase(actor(who), newBase), "ok");
+  const make = async (who: Name = "member", seen?: string | null) =>
+    createPageBase(actor(who), newBase, {
+      name: "Aus der Seite",
+      seen: seen === undefined ? (await preview(who)).seen : seen,
+    });
+  const give = (who: string, key: string) =>
+    admin(
+      `UPDATE app.place_member SET role_id = ${role(key)} WHERE place_id = '${project}' AND user_id = '${who}';`,
+    );
+
+  beforeAll(() => {
+    admin(`INSERT INTO app.auth_user (id, name, email, email_verified) VALUES
+  ('${locked}', 'Konto locked', 'gesperrt-${run}@buketz.test', true), ('${lead}', 'Konto lead', 'leitung-${run}@buketz.test', true);
+INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES
+  ('${ws.own}', '${locked}', ${role("member")}), ('${ws.own}', '${lead}', ${role("member")});
+INSERT INTO app.role (id, workspace_id, level, key, name) VALUES ('${ownRole}', '${ws.own}', 'project', 'pruefer', 'Prüfer');
+INSERT INTO app.role_permission (role_id, permission) VALUES ('${ownRole}', 'project.view'), ('${ownRole}', 'project.comment');
+INSERT INTO app.project (id, workspace_id, name) VALUES ('${project}', '${ws.own}', 'Mit Seite');
+INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id) VALUES
+  ('${project}', '${ws.own}', 'project', '${ids.member}', ${role("project_editor")}),
+  ('${project}', '${ws.own}', 'project', '${ids.colleague}', ${role("project_manager")}),
+  ('${project}', '${ws.own}', 'project', '${ids.admin}', ${role("project_viewer")}),
+  ('${project}', '${ws.own}', 'project', '${ids.guest}', '${ownRole}'),
+  ('${project}', '${ws.own}', 'project', '${locked}', ${role("project_editor")});
+UPDATE app.auth_user SET locked_at = now() WHERE id = '${locked}';
+INSERT INTO app.account_group (id, workspace_id, name) VALUES ('${group}', '${ws.own}', '${GROUP}');
+INSERT INTO app.account_group_member (group_id, workspace_id, user_id, lead) VALUES
+  ('${group}', '${ws.own}', '${ids.guest}', false), ('${group}', '${ws.own}', '${lead}', true);
+INSERT INTO app.place_group (place_id, workspace_id, kind, group_id, role_id, responsible)
+  VALUES ('${project}', '${ws.own}', 'project', '${group}', ${role("project_commenter")}, true);`);
+    admin(
+      pageRows(ws.own, [
+        { id: newBase, place: project, title: "Neu von hier" },
+      ]),
+    );
+    admin(`INSERT INTO app.page_share (id, page_id, place_id, workspace_id, user_id, role_id, subpages, created_by)
+  VALUES ('${randomUUID()}', '${newBase}', '${project}', '${ws.own}', '${ids.friend}', ${role("project_editor")}, false, '${ids.colleague}');`);
+  });
+  afterAll(() =>
+    admin(`DELETE FROM app.base WHERE workspace_id = '${ws.own}' AND name = 'Aus der Seite';
+DELETE FROM app.project WHERE id = '${project}';
+DELETE FROM app.role WHERE id = '${ownRole}';
+DELETE FROM app.auth_user WHERE id IN ('${locked}', '${lead}');`),
+  );
+
+  it("names who gets access before, and gives exactly these the same roles", async () => {
+    const shownReaders = await preview();
+    expect(
+      shownReaders.readers.map(({ name, roleName, external }) => [
+        name,
+        roleName,
+        external,
+      ]),
+    ).toEqual([
+      [GROUP, "Kommentator", false],
+      ["Konto admin", "Leser", false],
+      ["Konto colleague", "Verwalter", false],
+      ["Konto guest", "Prüfer", true],
+    ]);
+    expect(shownReaders).toMatchObject({
+      personCount: 4,
+      externalCount: 1,
+      leftOut: [{ name: "Konto locked", reason: "account" }],
+      hiddenCount: 0,
+    });
+    expect(shownReaders.readers[0]).toMatchObject({
+      members: { count: 2, externalCount: 1 },
+      leadsManage: false,
+    });
+    // Only who manages the place knows whom its pages are shared with.
+    expect((await preview("colleague")).leftOut).toContainEqual({
+      name: "Konto friend",
+      reason: "share",
+    });
+
+    const { base: made, tableId } = done(await make(), "created");
+    expect(held(made.id)).toBe(
+      `Konto admin:Leser, Konto colleague:Verwalter, Konto guest:Prüfer, Konto member:Verwalter, ${GROUP}:Kommentator`,
+    );
+    const fields = await listBaseFields(actor("member"), made.id, tableId, {
+      limit: 5,
+      after: null,
+    });
+    expect(fields!.items).toMatchObject([{ name: "Name", type: "text" }]);
+    const placed = done(
+      await createBasePageView(actor("member"), newBase, {
+        baseId: made.id,
+        tableId,
+        presentation: "table",
+        options: {},
+      }),
+      "created",
+    ).view;
+    expect(await shown("admin", placed.id, newBase, made.id)).toMatchObject({
+      base: { name: "Aus der Seite" },
+      view: { kind: "page" },
+      canEdit: false,
+    });
+    const listed = async (who: Name) =>
+      (
+        await getWorkspaceBases(actor(who), ws.own, {
+          archived: false,
+          counts: false,
+        })
+      )?.bases.some(({ id }) => id === made.id);
+    for (const who of ["member", "admin", "guest", "owner"] as const) {
+      expect(await listed(who), who).toBe(true);
+    }
+    expect(await listed("friend")).toBe(false);
+    for (const who of ["outsider", "instance"] as const) {
+      expect(await listed(who), who).toBeUndefined();
+      expect(await shown(who, placed.id, newBase, made.id), who).toBeNull();
+    }
+
+    // A place of its own from now on.
+    const before = held(made.id);
+    give(ids.admin, "project_manager");
+    expect(held(made.id)).toBe(before);
+    give(ids.admin, "project_viewer");
+  });
+
+  it("gives nobody else access on request", async () => {
+    const { base: made } = done(await make("member", null), "created");
+    expect(held(made.id)).toBe("Konto member:Verwalter");
+  });
+
+  it("leaves a role out that nobody can give there", async () => {
+    admin(
+      `INSERT INTO app.role_permission (role_id, permission) VALUES ('${ownRole}', 'bases.create');`,
+    );
+    try {
+      const { readers, leftOut } = await preview();
+      expect(readers.map(({ name }) => name)).not.toContain("Konto guest");
+      expect(leftOut).toContainEqual({ name: "Konto guest", reason: "role" });
+      const { base: made } = done(await make(), "created");
+      expect(held(made.id)).not.toContain("Prüfer");
+    } finally {
+      admin(
+        `DELETE FROM app.role_permission WHERE role_id = '${ownRole}' AND permission = 'bases.create';`,
+      );
+    }
+  });
+
+  it("is made by nobody who may not edit the page or create bases", async () => {
+    const before = count();
+    const { seen } = await preview();
+    const refused = async (who: Actor, status: string, at = newBase) => {
+      expect(await canCreatePageBase(who, at)).toBe(false);
+      expect(await previewPageBase(who, at)).toEqual({ status });
+      for (const confirmed of [seen, null]) {
+        expect(
+          await createPageBase(who, at, { name: "Nein", seen: confirmed }),
+        ).toEqual({ status });
+      }
+    };
+    await refused(actor("admin"), "forbidden");
+    // The page is shared with it, to edit even, but not its place.
+    await refused(actor("friend"), "not_found");
+    await refused(actor("outsider"), "not_found");
+    await refused(actor("instance"), "not_found");
+    await refused(
+      { accountId: ids.member, tokenId: randomUUID() },
+      "forbidden",
+    );
+    give(ids.guest, "project_editor");
+    await refused(actor("guest"), "forbidden");
+    admin(
+      `UPDATE app.place_member SET role_id = '${ownRole}' WHERE place_id = '${project}' AND user_id = '${ids.guest}';`,
+    );
+    expect(await canCreatePageBase(actor("member"), newBase)).toBe(true);
+    expect(count()).toBe(before);
+  });
+
+  it("lies in the own personal area for a page there or in a project there", async () => {
+    const mine = done(await openPersonal(actor("member"), ws.own), "open")
+      .personal.id;
+    const own = done(
+      await createOwnProject(actor("member"), ws.own, "Eigenes"),
+      "created",
+    ).project.id;
+    admin(`INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id) VALUES
+  ('${own}', '${ws.own}', 'project', '${ids.friend}', ${role("project_editor")});`);
+    for (const [place, roles] of [
+      [mine, null],
+      [own, "Konto friend:Bearbeiter"],
+    ] as const) {
+      const id = randomUUID();
+      admin(pageRows(ws.own, [{ id, place, title: "Privat" }]));
+      const readers = done(await previewPageBase(actor("member"), id), "ok");
+      expect(readers).toMatchObject({ isPrivate: true, leftOut: [] });
+      const { base: made } = done(
+        await createPageBase(actor("member"), id, {
+          name: "Aus der Seite",
+          seen: readers.seen,
+        }),
+        "created",
+      );
+      expect(made.personalAreaId).toBe(mine);
+      expect(held(made.id)).toBe(roles ?? "");
+      expect(await getBase(actor("owner"), made.id)).toBeNull();
+    }
+    // Somebody invited keeps it in the own area, whose owner nobody else can be.
+    const id = randomUUID();
+    admin(pageRows(ws.own, [{ id, place: own, title: "Von der Freundin" }]));
+    const readers = done(await previewPageBase(actor("friend"), id), "ok");
+    expect(readers).toMatchObject({
+      readers: [],
+      leftOut: [{ name: "Konto member", reason: "role" }],
+    });
+    const { base: made } = done(
+      await createPageBase(actor("friend"), id, {
+        name: "Aus der Seite",
+        seen: readers.seen,
+      }),
+      "created",
+    );
+    expect(await getBase(actor("member"), made.id)).toBeNull();
+  });
+
+  it("gives no other access than what was confirmed", async () => {
+    const before = count();
+    const changes: [string, string][] = [
+      [
+        `INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id)
+  VALUES ('${project}', '${ws.own}', 'project', '${ids.friend}', ${role("project_viewer")});`,
+        `DELETE FROM app.place_member WHERE place_id = '${project}' AND user_id = '${ids.friend}';`,
+      ],
+      [
+        `INSERT INTO app.account_group_member (group_id, workspace_id, user_id) VALUES ('${group}', '${ws.own}', '${ids.friend}');`,
+        `DELETE FROM app.account_group_member WHERE group_id = '${group}' AND user_id = '${ids.friend}';`,
+      ],
+      [
+        `INSERT INTO app.role_permission (role_id, permission) VALUES ('${ownRole}', 'project.edit');`,
+        `DELETE FROM app.role_permission WHERE role_id = '${ownRole}' AND permission = 'project.edit';`,
+      ],
+      [
+        `UPDATE app.auth_user SET locked_at = NULL WHERE id = '${locked}';`,
+        `UPDATE app.auth_user SET locked_at = now() WHERE id = '${locked}';`,
+      ],
+    ];
+    const { seen } = await preview();
+    for (const [change, back] of changes) {
+      admin(change);
+      expect(await make("member", seen), change).toEqual({
+        status: "readers_changed",
+      });
+      expect((await preview()).seen).not.toBe(seen);
+      admin(back);
+      expect((await preview()).seen).toBe(seen);
+    }
+    expect(count()).toBe(before);
+  });
+
+  it("keeps the leads of the responsible group where its creator is one of the group", async () => {
+    admin(
+      `INSERT INTO app.account_group_member (group_id, workspace_id, user_id) VALUES ('${group}', '${ws.own}', '${ids.member}');`,
+    );
+    expect((await preview()).readers[0]).toMatchObject({ leadsManage: true });
+    const { base: made } = done(await make(), "created");
+    expect(held(made.id)).toContain(`${GROUP} (verantwortlich):Kommentator`);
+    admin(
+      `DELETE FROM app.account_group_member WHERE group_id = '${group}' AND user_id = '${ids.member}';`,
+    );
+  });
+
+  it("leaves nothing when it fails, and has a name", async () => {
+    const before = count();
+    expect(
+      await createPageBase(actor("member"), newBase, { name: " ", seen: null }),
+    ).toEqual({ status: "invalid_name" });
+    admin(
+      `ALTER TABLE app.base_table_with_trash ADD CONSTRAINT probe CHECK (base_id = '${base}') NOT VALID;`,
+    );
+    try {
+      await expect(make()).rejects.toThrow("probe");
+    } finally {
+      admin("ALTER TABLE app.base_table_with_trash DROP CONSTRAINT probe;");
+    }
+    expect(count()).toBe(before);
   });
 });

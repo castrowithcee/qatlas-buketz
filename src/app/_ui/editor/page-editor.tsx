@@ -42,6 +42,8 @@ export type PageEditorProps = {
    * attached then, and neither people nor pages are offered to be named.
    */
   place: (UploadPlace & { maxFileBytes: number }) | null;
+  /** Whether the account may make a base for the page. */
+  canCreateBase?: boolean;
   onDisplay: (display: PageDisplay) => void;
 };
 
@@ -130,7 +132,7 @@ function useLiveOutline(onDisplay: PageEditorProps["onDisplay"]) {
 /** The page to write in. */
 export function PageEditor(props: PageEditorProps) {
   const outline = useLiveOutline(props.onDisplay);
-  const { accountId, workspaceId, place, pageId } = props;
+  const { accountId, workspaceId, place, pageId, canCreateBase } = props;
   const isShared = place === null;
   const [states] = useState(
     () =>
@@ -169,6 +171,7 @@ export function PageEditor(props: PageEditorProps) {
   const [bases] = useState<BaseSource>(() => ({
     pageId,
     blocks: new LiveBlocks(),
+    canCreate: canCreateBase === true,
     find: (text) =>
       findTargetsAction(
         { kind: "page", id: pageId },

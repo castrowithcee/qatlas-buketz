@@ -10,7 +10,7 @@ import { checkPage } from "@/lib/pages/format/validate";
 import type { Change } from "./change";
 import { applyChange } from "./change";
 import { createPageEditor } from "./create-editor";
-import { embedding } from "./boards/open";
+import { embedding, newBases } from "./boards/open";
 import type { LiveBlocks } from "./bases/live";
 import type { ShownBoards } from "./boards/shown";
 import type { FilesConfig } from "./files/plugin";
@@ -118,7 +118,7 @@ export function openEditor(
     extensions: [
       ...pageTools({ schema, titles, files, onNotice }),
       references,
-      ...(canEmbed ? [embedding] : []),
+      ...(canEmbed ? [embedding, newBases] : []),
       ...(maxLength === undefined ? [] : [textLimit(maxLength)(onRefused)]),
     ],
     onRefused,

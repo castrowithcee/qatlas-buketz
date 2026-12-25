@@ -35,5 +35,7 @@ export type BaseSource = {
   pageId: string;
   blocks: LiveBlocks;
   /** Those that the author sees, without a text what changed last. Null when the page is not seen any more. */
+  /** Whether the author may make one for the page. */
+  canCreate: boolean;
   find: (text: string) => Promise<TargetHit<"base">[] | null>;
 };

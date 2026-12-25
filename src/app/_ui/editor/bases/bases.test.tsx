@@ -9,18 +9,27 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { TargetHit } from "@/lib/links/targets";
 import { RESTRICTED_NOTE } from "../../link-targets";
-import { openBasePicker } from "../boards/open";
+import type { PageBaseReaders } from "@/lib/bases";
+import { openBasePicker, openNewBase } from "../boards/open";
 import { block, closeEditors, openEditor, p } from "../test-editor";
 import type { LoadTitles } from "../titles";
 import { LiveBlocks, type BaseSource } from "./live";
+import { NewBaseSheet } from "./new-sheet";
 import { BaseSheet } from "./sheet";
 
-const server = vi.hoisted(() => ({ create: vi.fn(), choices: vi.fn() }));
+const server = vi.hoisted(() => ({
+  create: vi.fn(),
+  choices: vi.fn(),
+  preview: vi.fn(),
+  createBase: vi.fn(),
+}));
 vi.mock(
   "@/app/(app)/workspaces/[id]/bases/[baseId]/einbettung/actions",
   () => ({
     createPageViewAction: server.create,
     loadBaseChoicesAction: server.choices,
+    previewPageBaseAction: server.preview,
+    createPageBaseAction: server.createBase,
   }),
 );
 
@@ -29,10 +38,14 @@ afterEach(() => {
   cleanup();
   closeEditors();
   vi.useRealTimers();
-  server.create.mockReset();
-  server.choices.mockReset();
+  for (const action of Object.values(server)) action.mockReset();
 });
 const wait = () => act(() => vi.advanceTimersByTimeAsync(500));
+function allowModals() {
+  HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
+    this.open = true;
+  };
+}
 
 describe("a base on a page", () => {
   type Answer = Awaited<ReturnType<LoadTitles>>;
@@ -134,14 +147,11 @@ describe("BaseSheet", () => {
   });
 
   async function open(hits: TargetHit<"base">[]) {
-    HTMLDialogElement.prototype.showModal ??= function (
-      this: HTMLDialogElement,
-    ) {
-      this.open = true;
-    };
+    allowModals();
     const source: BaseSource = {
       pageId: "p",
       blocks: new LiveBlocks(),
+      canCreate: true,
       find: async (text) =>
         hits.filter(({ title }) => title.toLowerCase().includes(text)),
     };
@@ -219,5 +229,147 @@ describe("BaseSheet", () => {
     await wait();
     fireEvent.click(screen.getByRole("button", { name: /^Base einbetten/ }));
     expect(editor.outline()).toBe("base[base=id-Leer]() p()");
+  });
+});
+
+describe("NewBaseSheet", () => {
+  const readers = (seen: string, names: string[]): PageBaseReaders => ({
+    seen,
+    isPrivate: false,
+    readers: [
+      {
+        kind: "group",
+        id: "g",
+        name: "Vertrieb",
+        roleName: "Leser",
+        external: false,
+        members: { count: 3, externalCount: 1 },
+        leadsManage: false,
+      },
+      ...names.map((name) => ({
+        kind: "user" as const,
+        id: name,
+        name,
+        roleName: "Bearbeiter",
+        external: name === "Kunde",
+      })),
+    ],
+    personCount: names.length + 3,
+    externalCount: 1 + names.filter((name) => name === "Kunde").length,
+    leftOut: [{ name: "Gerda", reason: "share" }],
+    hiddenCount: 2,
+  });
+  async function open() {
+    allowModals();
+    const opened = openEditor([p()]);
+    render(<NewBaseSheet editor={opened.editor} pageId="p" />);
+    act(() => void opened.apply(openNewBase));
+    return opened;
+  }
+  const submit = async () => {
+    // As Enter in the name does.
+    fireEvent.submit(
+      screen.getByRole("textbox", { name: "Name" }).closest("form")!,
+    );
+    await wait();
+  };
+  const button = () =>
+    screen.getByRole<HTMLButtonElement>("button", { name: "Base anlegen" });
+
+  it("says who gets access before anything can be made, and embeds the base", async () => {
+    server.preview.mockResolvedValue({
+      status: "ok",
+      readers: readers("s1", ["Kunde", "Mia"]),
+    });
+    server.createBase.mockResolvedValue({
+      status: "done",
+      baseId: "b9",
+      viewId: "v9",
+    });
+    const editor = await open();
+    const name = screen.getByRole<HTMLInputElement>("textbox", {
+      name: "Name",
+    });
+    expect(document.activeElement).toBe(name);
+    expect(name.value).toBe("Neue Base");
+    expect(button().disabled).toBe(true);
+    fireEvent.submit(name.closest("form")!);
+    await wait();
+    expect(server.createBase).not.toHaveBeenCalled();
+
+    expect(
+      screen.getByText(/außer dir 5 Personen, davon 2 extern/),
+    ).toBeTruthy();
+    const rows = screen
+      .getByRole("list", { name: "Zugriff erhalten" })
+      .querySelectorAll("li");
+    expect([...rows].map((row) => row.textContent)).toEqual([
+      expect.stringMatching(
+        /^Vertrieb3 Personen, davon 1 extern.*nicht mit.*Leser$/,
+      ),
+      expect.stringMatching(/Kunde.*Gast, externBearbeiter$/),
+      expect.stringMatching(/Mia.*Bearbeiter$/),
+    ]);
+    const leftOut = screen.getByRole("list", {
+      name: "Keinen Zugriff erhalten",
+    });
+    expect(leftOut.textContent).toContain("Gerda: Nur die Seite ist geteilt");
+    expect(leftOut.textContent).toContain("2 Gruppen, die du nicht siehst");
+
+    fireEvent.change(name, { target: { value: "Inventar" } });
+    await submit();
+    expect(server.createBase).toHaveBeenCalledExactlyOnceWith({
+      pageId: "p",
+      name: "Inventar",
+      seen: "s1",
+    });
+    editor.type("x");
+    expect(editor.outline()).toBe('base[base=b9,view=v9]() p("x")');
+    expect(screen.queryByRole("dialog")).toBeNull();
+    editor.undo();
+    editor.undo();
+    expect(editor.outline()).toBe("p()");
+  });
+
+  it("shows a changed access and waits for another confirmation", async () => {
+    server.preview.mockResolvedValue({
+      status: "ok",
+      readers: readers("s1", []),
+    });
+    server.createBase.mockResolvedValue({
+      status: "changed",
+      readers: readers("s2", ["Neu"]),
+    });
+    const editor = await open();
+    await wait();
+    await submit();
+    expect(screen.getByRole("alert").textContent).toContain(
+      "inzwischen geändert",
+    );
+    expect(screen.getByText("Neu")).toBeTruthy();
+    // Another Enter does not confirm it by accident.
+    expect(document.activeElement).toBe(
+      screen.getByRole("group", { name: "Wer Zugriff erhält" }),
+    );
+    expect(editor.outline()).toBe("p()");
+    await submit();
+    expect(server.createBase.mock.lastCall![0]).toMatchObject({ seen: "s2" });
+  });
+
+  it("gives nobody else access on request, also when the access is unknown", async () => {
+    server.preview.mockRejectedValue(new Error("offline"));
+    server.createBase.mockResolvedValue({
+      status: "refused",
+      message: "Geht nicht.",
+    });
+    const editor = await open();
+    await wait();
+    expect(button().disabled).toBe(true);
+    fireEvent.click(screen.getByRole("radio", { name: "Nur ich" }));
+    expect(screen.queryByRole("list")).toBeNull();
+    await submit();
+    expect(server.createBase.mock.lastCall![0]).toMatchObject({ seen: null });
+    expect(screen.getByRole("alert").textContent).toBe("Geht nicht.");
+    expect(editor.outline()).toBe("p()");
   });
 });

@@ -6,6 +6,7 @@ import { DEFAULT_TIME_ZONE } from "@/app/(app)/workspaces/[id]/projekte/[project
 import { deletionTimes } from "@/app/(app)/workspaces/[id]/projekte/[projectId]/einstellungen/papierkorb/trash-data";
 import { encodeCursor } from "@/lib/api/query";
 import type { Actor } from "@/lib/auth/actor";
+import { canCreatePageBase } from "@/lib/bases";
 import { maxFileBytes } from "@/lib/files/upload";
 import {
   historyPath,
@@ -300,12 +301,13 @@ export async function PlacePage({
   }
   const { canCreate: canEdit, canShare } = creation;
   const { ancestors } = page;
-  const [body, steps, jar] = await Promise.all([
+  const [body, steps, jar, canCreateBase] = await Promise.all([
     getPageBody(actor, page.id),
     canEdit
       ? getPageSteps(actor, place, page.id, ancestors.at(-1)?.id ?? null)
       : null,
     cookies(),
+    canEdit && canCreatePageBase(actor, page.id),
   ]);
   if (!body) notFound();
   return (
@@ -374,6 +376,7 @@ export async function PlacePage({
               maxFileBytes: maxFileBytes(),
             }}
             pageId={page.id}
+            canCreateBase={canCreateBase}
           >
             <div className="min-w-0">
               <PageBodyView body={body} hasOutline />

@@ -4,17 +4,16 @@ import type { Editor } from "@tiptap/core";
 import { useEffect, useState } from "react";
 import type { TargetHit } from "@/lib/links/targets";
 import { BASE_NAME_MAX_LENGTH } from "@/lib/bases/rules";
-import { createBlockId } from "@/lib/pages/format/ids";
 import { ViewChoice } from "../../bases/view-choice";
 import { Button } from "../../button";
 import { Field, Notice } from "../../form";
 import { RESTRICTED_NOTE } from "../../link-targets";
 import { Sheet } from "../../sheet";
 import { Sign } from "../../symbol";
-import { insertObject } from "../files/insert";
 import { isEnter } from "../format-bar";
 import { openTool } from "../tool-state";
 import { leaveTool, useEditorValue } from "../use-editor";
+import { insertBase } from "./insert";
 import type { BaseSource } from "./live";
 
 type Hit = TargetHit<"base">;
@@ -37,20 +36,7 @@ function Choice({ editor, source }: { editor: Editor; source: BaseSource }) {
   const [base, setBase] = useState<Hit | null>(null);
   const insert = (view?: string) => {
     // It was closed while a view was made.
-    if (openTool(editor.state) !== "base") return;
-    leaveTool(editor, (tr) => {
-      const type = tr.doc.type.schema.nodes.base!;
-      insertObject(
-        tr,
-        tr.selection.from,
-        type.create({
-          id: createBlockId(),
-          base: base!.id,
-          view: view ?? null,
-        }),
-      );
-      return true;
-    });
+    if (openTool(editor.state) === "base") insertBase(editor, base!.id, view);
   };
   return (
     <Sheet

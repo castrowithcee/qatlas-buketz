@@ -12,6 +12,7 @@ export type Tool =
   | "image"
   | "board"
   | "base"
+  | "newBase"
   | null;
 
 export const toolKey = new PluginKey<Tool>("tool");

@@ -79,7 +79,9 @@ test("embeds a base with the keyboard, keeps its filter and changes an entry in 
   await page.keyboard.press("End");
   await page.keyboard.press("Enter");
   await page.keyboard.type("/base");
-  await expect(page.getByRole("option", { name: "Base" })).toBeVisible();
+  await expect(
+    page.getByRole("option", { name: "Base", exact: true }),
+  ).toBeVisible();
   await page.keyboard.press("Enter");
   const sheet = page.getByRole("dialog");
   await expect(
@@ -226,4 +228,85 @@ test("follows a base into the trash and back, and fits on a phone", async ({
   await expect(entry(page, "Bohrer")).toBeVisible({
     timeout: 40_000,
   });
+});
+
+test("makes a base from the page with the keyboard, after it said who gets access", async ({
+  page,
+  member,
+  colleague,
+  browser,
+}) => {
+  await page.setViewportSize({ width: 375, height: 740 });
+  await member.signIn();
+  const path = await addPage(page, member, "Anfang.");
+  await page.goto(path);
+  await field(page).getByText("Anfang.").click();
+  await page.keyboard.press("End");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("/neue base");
+  await expect(page.getByRole("option", { name: "Neue Base" })).toBeVisible();
+  await page.keyboard.press("Enter");
+  const sheet = page.getByRole("dialog", { name: "Neue Base" });
+  const name = sheet.getByRole("textbox", { name: "Name" });
+  await expect(name).toBeFocused();
+  await expect(name).toHaveValue("Neue Base");
+  const access = sheet.getByRole("list", { name: "Zugriff erhalten" });
+  await expect(access.getByRole("listitem")).toHaveText([
+    new RegExp(`${colleague.name}.*Bearbeiter`),
+  ]);
+  await expect(sheet.getByText(/außer dir 1 Person\./)).toBeVisible();
+  const title = `Lager neu ${member.workspace.name}`;
+  await page.keyboard.type(title);
+  await expect(name).toHaveValue(title);
+  await page.keyboard.press("Enter");
+  await expect(sheet).toBeHidden();
+  await expect(block(page)).toBeVisible();
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
+    .toBeLessThanOrEqual(375);
+  await expect(page.getByText("Vom Server bestätigt")).toBeAttached();
+
+  const base = psql(
+    "postgres",
+    `SELECT id FROM app.base WHERE workspace_id = '${member.workspace.id}'`,
+  ).trim();
+  const basePath = `/workspaces/${member.workspace.id}/bases/${base}`;
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await goTo(page, `/workspaces/${member.workspace.id}/bases`);
+  await expect(
+    page.getByText(title).filter({ visible: true }).first(),
+  ).toBeVisible();
+
+  // Ready for use at its place.
+  await goTo(page, path);
+  await expect(block(page)).toBeVisible();
+  await block(page).getByRole("button", { name: "Eintrag anlegen" }).click();
+  await expect(
+    block(page).getByRole("textbox", { name: "Name" }),
+  ).toBeFocused();
+  await page.keyboard.type("Erster");
+  await page.keyboard.press("Enter");
+  await expect(row(page, "Erster")).toBeVisible();
+  await expect
+    .poll(() =>
+      psql(
+        "postgres",
+        `SELECT count(*) FROM app.base_entry WHERE base_id = '${base}'`,
+      ).trim(),
+    )
+    .toBe("1");
+
+  const context = await browser.newContext({ baseURL: baseUrl });
+  try {
+    await colleague.signIn(context);
+    const theirs = await context.newPage();
+    await theirs.goto(path);
+    await expect(entry(theirs, "Erster")).toBeVisible();
+    await goTo(theirs, basePath);
+    await expect(
+      theirs.getByText(title).filter({ visible: true }).first(),
+    ).toBeVisible();
+  } finally {
+    await context.close();
+  }
 });

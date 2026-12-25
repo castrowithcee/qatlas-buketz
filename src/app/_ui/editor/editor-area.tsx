@@ -9,8 +9,9 @@ import { useMedia } from "../use-media";
 import { AgentMarks } from "./agent-marks";
 import { BlockHandle, BlockMenu } from "./block-handle";
 import type { BaseSource } from "./bases/live";
+import { NewBaseSheet } from "./bases/new-sheet";
 import { BaseSheet } from "./bases/sheet";
-import { embedding } from "./boards/open";
+import { embedding, newBases } from "./boards/open";
 import { BoardSheet, type BoardSource } from "./boards/sheet";
 import type { ShownBoards } from "./boards/shown";
 import { createPageEditor } from "./create-editor";
@@ -169,6 +170,7 @@ export function EditorArea({
         }),
         ...(canRefer ? [references] : []),
         ...(canEmbed ? [embedding] : []),
+        ...(bases?.canCreate ? [newBases] : []),
         ...(limit ? [limit(refuse)] : []),
         ...(presence ? [remoteCursors(presence)] : []),
       ],
@@ -251,6 +253,7 @@ export function EditorArea({
           <ImageSheet editor={ready} />
           {boards && <BoardSheet editor={ready} source={boards} />}
           {bases && <BaseSheet editor={ready} source={bases} />}
+          {bases && <NewBaseSheet editor={ready} pageId={bases.pageId} />}
           {findTargets && <ReferenceMenu editor={ready} find={findTargets} />}
           {mentions && (
             <MentionMenu
