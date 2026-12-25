@@ -4,8 +4,6 @@
 export const COOKIE_PREFIX = "buketz";
 export const PASSWORD_MIN_LENGTH = 12;
 export const PASSWORD_MAX_LENGTH = 128;
-/** The code of an answer: the password is changed, but other sessions are still open. */
-export const SESSIONS_NOT_ENDED = "SESSIONS_NOT_ENDED";
 
 export type AuthEnv = {
   /** Public address of the instance, origin only (scheme, host, port). */

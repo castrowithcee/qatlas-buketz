@@ -2,11 +2,14 @@ import { describe, expect, it } from "vitest";
 import type { BaseFieldType } from "@/lib/fields/value";
 import {
   compareEntry,
+  countExceptions,
   valueContext,
   type CurrentEntry,
   type LinkedEntry,
 } from "./compare";
+import type { ResolvedFile } from "./files";
 import {
+  archivedEntrySchema,
   entrySchema,
   type SourceField,
   type SourceTable,
@@ -17,6 +20,8 @@ import {
   type BaseDecision,
   type TargetField,
 } from "./mapping";
+
+const instance = new URL("https://buketz.test");
 
 const files = [
   { id: "d1", name: "Bild.jpg", address: "https://quelle.test/1" },
@@ -50,7 +55,10 @@ function compare(
     current,
     links = {},
     decisions = [],
+    resolved,
   }: {
+    /** Of an archive. */
+    resolved?: Record<string, Omit<ResolvedFile, "name">>;
     to?: TargetField[];
     current?: Partial<CurrentEntry>;
     links?: Record<string, LinkedEntry[]>;
@@ -63,7 +71,10 @@ function compare(
     fields: fields.map((field) => ({ ...field, name: field.id })),
     entryCount: 1,
   };
-  const structure = { tables: [table], persons, files };
+  const structure = {
+    ...{ tables: [table], persons, files },
+    ...(resolved && { folders: [] }),
+  };
   const plan = resolveBaseMapping(structure, decisions, {
     tables: to ? [{ id: "t", name: "T", fields: to }] : [],
     persons: [{ id: "u1", name: "Erika" }],
@@ -71,12 +82,18 @@ function compare(
   });
   const compared = compareEntry(
     plan.tables.get("T")!,
-    entrySchema.parse({ id: "1", ...data }),
+    archivedEntrySchema.parse({ id: "1", ...data }),
     current
       ? { id: "e", description: "", version: 1, values: {}, ...current }
       : null,
     new Map(Object.entries(links)),
-    valueContext(plan, structure),
+    { ...valueContext(plan, structure), instance },
+    new Map(
+      Object.entries(resolved ?? {}).map(([id, file]) => [
+        id,
+        { ...file, name: `${id}.txt` },
+      ]),
+    ),
   );
   return { ...compared, values: Object.fromEntries(compared.values) };
 }
@@ -279,7 +296,7 @@ describe("the comparison", () => {
         entrySchema.parse({ id: "1", values: { m: ["1"] } }),
         { id: "e", description: "", version: 1, values },
         new Map(),
-        valueContext(plan, { persons: [], files: [] }),
+        { ...valueContext(plan, { persons: [], files: [] }), instance },
       );
     expect(run({ "f-m": ["rot"] })).toMatchObject({
       outcome: "same",
@@ -377,5 +394,149 @@ describe("links", () => {
       values: {},
       exceptions: [{ reason: "too_many_links", value: 2 }],
     });
+  });
+});
+
+describe("files of an archive", () => {
+  const field = { id: "x", type: "file" };
+  const to = [target("x", "file")];
+  const resolved = {
+    new: { state: "new", fileId: null },
+    same: { state: "same", fileId: "s" },
+    different: { state: "different", fileId: "d" },
+    gone: { state: "missing_file", fileId: null },
+    kept: { state: "damaged_file", fileId: "k" },
+    away: { state: "unavailable_file", fileId: null },
+  } as const;
+  const values = (x: SourceValue, more: object = {}) => ({
+    values: { x },
+    ...more,
+  });
+  const summary = ({
+    values: { x },
+    changes,
+    exceptions,
+  }: ReturnType<typeof compare>) => ({
+    x,
+    changes: changes.map(({ oldValue, newValue }) => [oldValue, newValue]),
+    exceptions: exceptions.map(({ reason, value }) => [reason, value]),
+  });
+
+  it("come to a new entry, without those whose content does not", () => {
+    expect(
+      summary(
+        compare([field], values(["new", "same", "same", "gone", "zz"]), {
+          resolved,
+        }),
+      ),
+    ).toEqual({
+      x: [{ originId: "new" }, "s"],
+      changes: [],
+      exceptions: [
+        ["missing_file", "gone.txt"],
+        ["unknown_file", "zz"],
+      ],
+    });
+    expect(
+      summary(compare([field], values(["gone"]), { resolved })).x,
+    ).toBeUndefined();
+  });
+
+  it("tell of another content without changing the list", () => {
+    expect(
+      summary(
+        compare([field], values(["same", "different"]), {
+          ...{ resolved, to },
+          current: { values: { "f-x": ["s", "d"] } },
+        }),
+      ),
+    ).toEqual({
+      x: ["s", "d"],
+      changes: [
+        [
+          ["s", "d"],
+          ["s", { originId: "different" }],
+        ],
+      ],
+      exceptions: [],
+    });
+  });
+
+  it.each([
+    ["missing", values(["same", "gone"]), ["missing_file"]],
+    ["not seen here", values(["same", "away"]), ["unavailable_file"]],
+    ["hidden", values(["same"], { hidden: { x: 1 } }), ["hidden"]],
+    ["in the trash there", values(["same"], { unavailable: { x: 1 } }), []],
+  ])("never take away what is there for one that is %s", (_, data, reasons) => {
+    const { x, changes, exceptions } = summary(
+      compare([field], data, {
+        ...{ resolved, to },
+        current: { values: { "f-x": ["other", "s"] } },
+      }),
+    );
+    expect(x).toEqual(["s", "other"]);
+    // The order alone makes no difference.
+    expect(changes).toEqual([]);
+    expect(exceptions.map(([reason]) => reason)).toEqual(reasons);
+  });
+
+  it("keep one whose content is damaged now, and lose one that the source dropped", () => {
+    expect(
+      summary(
+        compare([field], values(["kept"]), {
+          ...{ resolved, to },
+          current: { values: { "f-x": ["k", "other"] } },
+        }),
+      ),
+    ).toEqual({
+      x: ["k"],
+      changes: [[["k", "other"], ["k"]]],
+      exceptions: [["damaged_file", "kept.txt"]],
+    });
+  });
+
+  it("are too many for one entry all together", () => {
+    const ids = Array.from({ length: 101 }, (_, i) => `n${i}`);
+    const many = Object.fromEntries(ids.map((id) => [id, resolved.new]));
+    expect(summary(compare([field], values(ids), { resolved: many }))).toEqual({
+      x: undefined,
+      changes: [],
+      exceptions: [["too_many_files", 101]],
+    });
+  });
+
+  it("are attached to the entry itself, which stands beside its description", () => {
+    const attachments = {
+      ...{ files: ["same", "new"], hidden: 2, unavailable: 0 },
+    };
+    const compared = compare(
+      [field],
+      { values: {}, description: "neu", attachments },
+      { resolved, to, current: { attachments: ["other"] } },
+    );
+    expect(compared.attachments).toEqual(["s", { originId: "new" }, "other"]);
+    expect(compared.changes).toMatchObject([
+      { field: null, oldValue: "", newValue: "neu" },
+      { field: null, oldValue: ["other"], newValue: compared.attachments },
+    ]);
+    expect(compared.exceptions).toMatchObject([
+      { field: null, reason: "hidden", value: 2 },
+    ]);
+  });
+});
+
+describe("an entry with very many exceptions", () => {
+  it("lists a hundred and counts the rest", () => {
+    const options = [{ id: "o1", name: "Rot" }];
+    const { exceptions } = compare(
+      [{ id: "x", type: "multi_select", options }],
+      { values: { x: Array.from({ length: 250 }, (_, n) => `un-${n}`) } },
+    );
+    expect(exceptions).toHaveLength(101);
+    expect(exceptions.at(-1)).toMatchObject({
+      reason: "more_exceptions",
+      value: 150,
+    });
+    expect(countExceptions(exceptions)).toBe(250);
   });
 });

@@ -388,8 +388,6 @@ describe("the file of a base", () => {
     expect([...names.notTaken]).toEqual([
       "base.timeZone",
       "base.symbol",
-      "fields.label",
-      "tables.views",
       "automations",
       "webhooks",
       "folders",

@@ -1,8 +1,12 @@
 import { z } from "zod";
-import { LOOKUP_AGGREGATIONS } from "@/lib/bases/rules";
+import {
+  BASE_VIEW_PRESENTATIONS,
+  LOOKUP_AGGREGATIONS,
+} from "@/lib/bases/rules";
 import { COLORS } from "@/lib/catalogs/rules";
 import {
   LONG_TEXT_VALUE_MAX_LENGTH,
+  MAX_ENTRY_FILES,
   MAX_LINKS,
   type BaseFieldType,
 } from "@/lib/fields/value";
@@ -19,13 +23,18 @@ import {
   MAX_BASE_ENTRIES,
   MAX_BASE_FILE_BYTES,
   MAX_BASE_FILES,
+  MAX_BASE_FORMULAS,
+  MAX_BASE_FOLDERS,
   MAX_BASE_LINKS,
   MAX_BASE_PERSONS,
   MAX_BASE_TABLES,
   MAX_ENTRY_BYTES,
   MAX_FIELD_OPTIONS,
+  MAX_FORMULA_CHARACTERS,
   MAX_STRUCTURE_BYTES,
   MAX_TABLE_FIELDS,
+  MAX_TABLE_VIEWS,
+  type BaseFileGap,
 } from "./rules";
 
 /**
@@ -34,7 +43,7 @@ import {
  * not here. Without database access.
  *
  * It is either this JSON alone, or a ZIP with it as base.json beside the contents of the files under
- * files/, as an export makes it. The import does not take a ZIP yet.
+ * files/, as an export makes it (archive.ts).
  *
  * No id in it is one of the instance that reads it. Whatever lies outside of the file is told by its
  * name and with the id that it had, and what the account did not see is only a number.
@@ -163,11 +172,13 @@ const personSchema = z.object({
   name: nameField("As shown."),
 });
 const NOT_IMPORTED = "The import does not take it over.";
+const FROM_ARCHIVE =
+  "Only an import of the ZIP takes it over, not that of base.json alone.";
 const loose = (description: string) =>
   z.record(z.string(), z.unknown()).meta({ description });
 const HIDDEN = `In the place of the id of something that the account did not see stands ${HIDDEN_TARGET}.`;
 
-/** What an export tells of the base beyond what the import takes over, see NOT_TAKEN. */
+/** What an export tells of the base beside its tables. What of it no import takes over is in NOT_TAKEN. */
 const viewSchema = z.object({
   id: longId("Unique among the views."),
   name: nameField("As shown."),
@@ -278,9 +289,9 @@ const folderSchema = z.object({
     .max(FILE_NAME_MAX_LENGTH)
     .refine(storable)
     .meta({ description: "As shown." }),
-  parentId: z.string().nullable().meta({
-    description: "Id of the folder that it lies in, null at the top.",
-  }),
+  parentId: longId(
+    "Id of the folder that it lies in, null at the top.",
+  ).nullable(),
 });
 const conversionSchema = z
   .object({
@@ -352,10 +363,12 @@ function schemasOf(isImport: boolean) {
       .meta({
         description: `Of single_select and multi_select, in their order.${most(`At most ${MAX_FIELD_OPTIONS}.`)}`,
       }),
-    formula: text.nullable().optional().meta({
-      description:
-        "The formula as the source writes it, in Buketz with the ids of the fields. type is that of its result then, and the values are the results.",
-    }),
+    formula: text
+      .nullable()
+      .optional()
+      .meta({
+        description: `The formula as the source writes it, in Buketz with the ids of the fields. type is that of its result then, and the values are the results. Only one of a base of Buketz, as source tells it, is calculated here. Any other one stays text${isImport ? `, and so do those behind the first ${MAX_BASE_FORMULAS} and behind the first ${MAX_FORMULA_CHARACTERS} characters of all of them together` : ""}.`,
+      }),
     link: linkSchema
       .nullable()
       .optional()
@@ -364,12 +377,10 @@ function schemasOf(isImport: boolean) {
       .nullable()
       .optional()
       .meta({ description: "Only of lookup." }),
-    label: z
-      .string()
-      .optional()
-      .meta({
-        description: `What a button says. ${NOT_IMPORTED}`,
-      }),
+    label: z.string().optional().meta({
+      description:
+        "What a button says. The import does not take over the rule that it sets off.",
+    }),
     conversion: conversionSchema.optional(),
   });
   const entry = z.object({
@@ -411,13 +422,13 @@ function schemasOf(isImport: boolean) {
       }),
     attachments: z
       .object({
-        files: z.array(z.string()).meta({ description: "Ids of files." }),
+        files: upTo(longId("Id of a file."), MAX_ENTRY_FILES),
         hidden: z.int().min(0),
         unavailable: z.int().min(0),
       })
       .optional()
       .meta({
-        description: `The files attached to the entry itself, in their order, with how many more the account did not see and how many are in the trash. ${NOT_IMPORTED}`,
+        description: `The files attached to the entry itself, in their order, with how many more the account did not see and how many are in the trash. ${FROM_ARCHIVE}`,
       }),
     createdAt: instant("When it was created."),
     createdBy: longId("Id of an entry of persons.").nullable().optional(),
@@ -446,7 +457,7 @@ function schemasOf(isImport: boolean) {
       .array(viewSchema)
       .optional()
       .meta({
-        description: `The saved views in their order, shared ones and those of the account that made the file. ${NOT_IMPORTED}`,
+        description: `The saved views in their order, shared ones and those of the account that made the file. An import adds them for whoever imports, without whatever they name that does not come. Each comes only once into a base from the same source, also when another member has imported it.${most(`At most ${MAX_TABLE_VIEWS}.`)}`,
       }),
   });
   const file = z.object({
@@ -472,7 +483,7 @@ function schemasOf(isImport: boolean) {
     path: z
       .string()
       .max(500)
-      .regex(/^files\/[^\\]+$/)
+      .regex(/^files\/[^\\]{1,1024}$/)
       .refine(
         (path) =>
           storable(path) &&
@@ -498,13 +509,11 @@ function schemasOf(isImport: boolean) {
     version: z.int().optional().meta({
       description: "Number of the version that all of this is about.",
     }),
-    folderId: z
-      .string()
+    folderId: longId(
+      `Only of a file of the base itself: the id of its folder, null at the top. ${FROM_ARCHIVE}`,
+    )
       .nullable()
-      .optional()
-      .meta({
-        description: `Only of a file of the base itself: the id of its folder, null at the top. ${NOT_IMPORTED}`,
-      }),
+      .optional(),
   });
   const base = z.object({
     name: nameField("As shown."),
@@ -531,7 +540,7 @@ function schemasOf(isImport: boolean) {
       description: "The account whose rights decided about the content.",
     }),
     source: nameField(
-      "Where the base comes from, for example seatable:inventory. The same at every import from there, because the ids only count within it.",
+      "Where the base comes from, for example seatable:inventory. The same at every import from there, because the ids only count within it. buketz: with the id of the base is what an export of Buketz says, and that its formulas are in the language of Buketz.",
     ),
     base,
     notIncluded: notIncludedSchema.optional().meta({
@@ -569,7 +578,7 @@ function schemasOf(isImport: boolean) {
       .array(folderSchema)
       .optional()
       .meta({
-        description: `The folders for the files of the base. ${NOT_IMPORTED}`,
+        description: `The folders for the files of the base. ${FROM_ARCHIVE}`,
       }),
     files: upTo(file, MAX_BASE_FILES)
       .default([])
@@ -588,6 +597,7 @@ function checkStructure(
   file: {
     persons: { id: string }[];
     files: { id: string }[];
+    folders?: { id: string }[];
     tables: Pick<SourceTable, "id" | "fields">[];
   },
   ctx: z.RefinementCtx,
@@ -603,6 +613,7 @@ function checkStructure(
   };
   once(file.persons, ["persons"]);
   once(file.files, ["files"]);
+  once(file.folders ?? [], ["folders"]);
   once(file.tables, ["tables"]);
   const tables = new Map(
     file.tables.map(({ id, fields }) => [
@@ -670,7 +681,7 @@ function checkStructure(
 export const baseFormatSchema = described.document
   .superRefine((file, ctx) => checkStructure(file, ctx))
   .meta({
-    description: `A base in the open format ${BASE_FORMAT}. At most ${MAX_BASE_FILE_BYTES / 1024 / 1024} MiB, of which everything but the entries, comments and apps at most ${MAX_STRUCTURE_BYTES / 1024 / 1024} MiB. A property that is not described here is ignored, and the import tells its name. An entry with files names them by their id, a ZIP holds this as base.json and the files at their path.`,
+    description: `A base in the open format ${BASE_FORMAT}. At most ${MAX_BASE_FILE_BYTES / 1024 / 1024} MiB, of which everything but the entries, comments and apps at most ${MAX_STRUCTURE_BYTES / 1024 / 1024} MiB. A property that is not described here is ignored, and the import tells its name. An entry with files names them by their id, a ZIP holds this as base.json and the files at their path. What it holds below files/ has to be named here, and a file whose content has another size or checksum than files says stays out.`,
   });
 export type BaseFile = z.output<typeof baseFormatSchema>;
 
@@ -687,11 +698,43 @@ export const entrySchema = described.entry.omit({
   formulas: true,
   unavailable: true,
 });
-const fieldSchema = described.field.omit({ label: true, conversion: true });
-const tableSchema = described.table.omit({ comments: true, views: true });
+/** The same of an entry in an archive, which brings its files along. */
+export const archivedEntrySchema = described.entry.omit({ formulas: true });
+const fieldSchema = described.field
+  .omit({ conversion: true })
+  // Nothing about a button refuses a file.
+  .extend({ label: z.string().refine(storable).optional().catch(undefined) });
 
-/** The file without its entries, which are cut out before it is parsed. */
-export const structureSchema = described.document
+const storedViewSchema = viewSchema
+  .pick({ id: true, name: true, shared: true, options: true })
+  .extend({ presentation: z.enum(BASE_VIEW_PRESENTATIONS) });
+export type SourceView = z.output<typeof storedViewSchema>;
+/** Of a value as it was parsed. No view is nested any deeper. */
+const isStorable = (value: unknown, depth = 20): boolean =>
+  typeof value === "string"
+    ? storable(value)
+    : typeof value !== "object" ||
+      value === null ||
+      (depth > 0 &&
+        Object.entries(value).every(
+          ([key, one]) => storable(key) && isStorable(one, depth - 1),
+        ));
+const viewsIn = (raw: unknown): unknown[] => (Array.isArray(raw) ? raw : []);
+/** One that is not as described stays out, as when nothing was read of any. */
+function readViews(raw: unknown): SourceView[] {
+  const views = new Map<string, SourceView>();
+  for (const one of viewsIn(raw).slice(0, MAX_TABLE_VIEWS)) {
+    const { data } = storedViewSchema.safeParse(one);
+    if (data && isStorable(data.options) && !views.has(data.id))
+      views.set(data.id, data);
+  }
+  return [...views.values()];
+}
+const tableSchema = described.table
+  .omit({ comments: true })
+  .extend({ views: z.unknown().transform(readViews).optional() });
+
+const restSchema = described.document
   .omit({
     exportedBy: true,
     notIncluded: true,
@@ -701,7 +744,12 @@ export const structureSchema = described.document
     folders: true,
   })
   .extend({
-    base: described.base.pick({ name: true, description: true }),
+    base: described.base
+      .pick({ name: true, description: true })
+      // Only for what formulas result in.
+      .extend({
+        timeZone: z.string().refine(storable).optional().catch(undefined),
+      }),
     files: listOf(
       described.file.omit({ version: true, folderId: true }),
       MAX_BASE_FILES,
@@ -713,28 +761,54 @@ export const structureSchema = described.document
       }),
       MAX_BASE_TABLES,
     ),
+  });
+/** The file without its entries, which are cut out before it is parsed. */
+export const structureSchema = restSchema.superRefine((file, ctx) =>
+  checkStructure(file, ctx),
+);
+/** The same of the one in an archive. */
+export const archivedStructureSchema = restSchema
+  .extend({
+    files: listOf(
+      described.file.omit({ version: true }),
+      MAX_BASE_FILES,
+    ).default([]),
+    folders: listOf(folderSchema, MAX_BASE_FOLDERS).default([]),
   })
   .superRefine((file, ctx) => checkStructure(file, ctx));
 
-export type SourceEntry = z.output<typeof entrySchema>;
+export type SourceEntry = z.output<typeof archivedEntrySchema>;
 export type SourceValue = z.output<typeof described.value>;
-export type SourceField = z.output<typeof fieldSchema>;
+export type SourceField = z.output<typeof fieldSchema> & {
+  /** Calculated in the source, which is a base of Buketz: its formula is in the language of Buketz. */
+  ownFormula?: true;
+};
 export type SourceOption = z.output<typeof optionSchema>;
 export type SourcePerson = z.output<typeof personSchema>;
-export type SourceFile = z.output<typeof described.file>;
+export type SourceFile = Omit<z.output<typeof described.file>, "version"> & {
+  /** Only of an archive: why it does not bring the content along. */
+  gap?: BaseFileGap;
+};
+export type SourceFolder = z.output<typeof folderSchema>;
 export type SourceTable = {
   id: string;
   name: string;
   description?: string;
   fields: SourceField[];
   entryCount: number;
+  views?: SourceView[];
 };
 /** What is kept of a file beside its entries. */
 export type BaseStructure = {
-  base: { name: string; description?: string };
+  base: { name: string; description?: string; timeZone?: string };
   persons: SourcePerson[];
   files: SourceFile[];
   tables: SourceTable[];
+  /**
+   * Only of an archive: the folders of its files. Without it only the names of files are known, so that they
+   * become text.
+   */
+  folders?: SourceFolder[];
   /** Properties that this version does not know. */
   ignored: string[];
   /** Properties of the format that no import takes over and the file has, such as tables.views. */
@@ -751,7 +825,10 @@ const known: Record<string, z.ZodObject> = {
   lookup: lookupSchema,
   entries: described.entry,
 };
-/** Of these, what the import does not take over. false: only about the file or the entry, nobody misses it. */
+/**
+ * Of these, what the import does not take over. false: only about the file or the entry, nobody misses it.
+ * What an archive changes about it is in FROM_ARCHIVES.
+ */
 const NOT_TAKEN: Record<string, Record<string, boolean>> = {
   "": {
     exportedBy: false,
@@ -762,10 +839,12 @@ const NOT_TAKEN: Record<string, Record<string, boolean>> = {
     folders: true,
   },
   base: { id: false, archived: false, timeZone: true, symbol: true },
-  tables: { comments: true, views: true },
-  fields: { label: true, conversion: false },
+  tables: { comments: true },
+  fields: { conversion: false },
   entries: { attachments: true, formulas: false, unavailable: false },
 };
+/** Of these, what only comes with an archive, as LeftOut names it. */
+export const FROM_ARCHIVES = ["entries.attachments", "folders"] as const;
 const holdsNothing = (value: unknown) =>
   value === null || (Array.isArray(value) && value.length === 0);
 
@@ -804,6 +883,22 @@ export function collectLeftOut(
   }
 }
 
+/** Whether some of the views are not those that readViews has found. */
+export const lacksViews = (
+  raw: unknown,
+  tables: readonly Pick<SourceTable, "views">[],
+): boolean =>
+  viewsIn((raw as { tables?: unknown }).tables).some(
+    (table, i) =>
+      viewsIn((table as { views?: unknown }).views).length >
+      (tables[i]?.views?.length ?? 0),
+  );
+
+/** What an export of Buketz names as the source, see src/lib/export/base.ts. */
+const EXPORTED = /^buketz:[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+export const isExport = ({ source }: { source: string }) =>
+  EXPORTED.test(source);
+
 /** The values of an entry by the id of their field. */
 export const valuesOf = ({ values }: Pick<SourceEntry, "values">) =>
   new Map(Object.entries(values));
@@ -824,7 +919,7 @@ export function checkEntry(
   fields: ReadonlyMap<string, SourceField>,
   entry: SourceEntry,
 ): { path: string[]; message: string } | null {
-  for (const part of ["values", "hidden", "more"] as const) {
+  for (const part of ["values", "hidden", "more", "unavailable"] as const) {
     for (const id of Object.keys(entry[part] ?? {})) {
       if (!fields.has(id)) {
         return { path: [part, id], message: "Not a field of the table." };
@@ -927,4 +1022,5 @@ const KNOWN_TYPES = new Set<string>([
   "created_by",
   "updated_by",
   "file",
+  "button",
 ] satisfies BaseFieldType[]);

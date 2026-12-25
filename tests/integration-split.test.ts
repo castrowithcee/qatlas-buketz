@@ -11,19 +11,19 @@ const files = readdirSync(folder)
 
 describe("the split of the integration tests", () => {
   it("runs every file in exactly one part", () => {
-    const parts = split(files, 6);
-    expect(parts).toHaveLength(6);
+    const parts = split(files, 7);
+    expect(parts).toHaveLength(7);
     expect(parts.flat().toSorted()).toEqual(
       files.map(({ name }) => name).toSorted(),
     );
     // Whatever order the files come in, each job has to find the same.
-    expect(split(files.toReversed(), 6)).toEqual(parts);
+    expect(split(files.toReversed(), 7)).toEqual(parts);
   });
 
   it("gives each part about the same time", () => {
     const known: Record<string, number> = seconds;
     const measured = files.filter(({ name }) => name in known);
-    const times = split(measured, 6).map((names) =>
+    const times = split(measured, 7).map((names) =>
       names.reduce((sum, name) => sum + known[name]!, 0),
     );
     expect(Math.max(...times) / Math.min(...times)).toBeLessThan(1.1);

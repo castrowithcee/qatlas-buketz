@@ -62,7 +62,7 @@ export async function loadBaseTargets(
   }>(
     `SELECT kind, origin_table AS "table", origin_field AS field, origin_id AS source,
             COALESCE(table_id, field_id, option_id) AS id
-       FROM base_import_origin WHERE base_id = $1 AND source = $2 AND kind <> 'entry'`,
+       FROM base_import_origin WHERE base_id = $1 AND source = $2 AND kind IN ('table', 'field', 'option')`,
     [baseId, source],
   );
   const targets: BaseTargets = {
@@ -92,11 +92,14 @@ export async function loadBaseTargets(
         type: field.type,
         required: field.required,
         hasDefault: field.defaultValue !== null,
+        format: field.format,
+        formula: field.formula?.stored ?? null,
         link: field.link && {
           multiple: field.link.multiple,
           tableId: field.link.target?.tableId ?? null,
           otherSideId: field.link.target?.fieldId ?? null,
         },
+        lookup: field.lookup,
         options: optionsOf.get(field.id) ?? [],
       })),
     });
@@ -160,14 +163,14 @@ export async function listBaseMapping(
         const table = plan.tables.get(
           (entry.kind === "table" ? entry.source : entry.table) ?? "",
         );
+        const field =
+          entry.kind === "field" ? table!.fields.get(entry.source)! : null;
         const made =
           entry.action !== "new" || entry.kind === "option"
             ? null
-            : newTexts(
-                entry.kind === "table"
-                  ? table!.source
-                  : table!.fields.get(entry.source)!.source,
-              );
+            : field
+              ? newTexts(field.source, field.formula)
+              : newTexts(table!.source);
         return {
           ...entry,
           newName: made?.name ?? null,

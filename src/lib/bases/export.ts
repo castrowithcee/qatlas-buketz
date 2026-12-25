@@ -69,6 +69,42 @@ export async function getBaseExportHead(
   });
 }
 
+export type BaseExportSize = {
+  entries: number;
+  tables: number;
+  /** Of the base and those that its entries name, as far as the actor sees them. */
+  files: number;
+  bytes: number;
+  largest: number;
+};
+
+/** How much the export of a base holds, without reading a value. Only what the actor sees counts. */
+export async function getBaseExportSize(
+  actor: Actor,
+  baseId: string,
+): Promise<BaseExportSize | null> {
+  if (!UUID.test(baseId)) return null;
+  return withActingAccount(actor, async (client) => {
+    const { rows } = await client.query<BaseExportSize>(
+      `WITH own AS (SELECT id FROM base_table WHERE base_id = $1),
+            named AS (
+              SELECT id FROM file WHERE base_id = $1
+              UNION
+              SELECT r.file_id FROM base_entry_file r JOIN base_entry e ON e.id = r.entry_id
+               WHERE e.table_id IN (SELECT id FROM own))
+       SELECT (SELECT COALESCE(sum(app.base_entry_count(id)), 0)::integer FROM own) AS entries,
+              (SELECT count(*)::integer FROM own) AS tables,
+              count(*)::integer AS files,
+              COALESCE(sum(v.size), 0)::float8 AS bytes,
+              COALESCE(max(v.size), 0)::float8 AS largest
+         FROM file f JOIN file_version v ON v.file_id = f.id AND v.number = f.version
+        WHERE f.id IN (SELECT id FROM named) AND f.deleted_at IS NULL`,
+      [baseId],
+    );
+    return rows[0]!;
+  });
+}
+
 export type ExportedEntry = BaseEntry & {
   description: string;
   createdAt: string;

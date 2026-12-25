@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import { NextRequest } from "next/server";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { GET } from "@/app/(base-app)/workspaces/[id]/apps/[appId]/entwurf/daten/[...teile]/route";
@@ -24,6 +24,7 @@ import {
 } from "@/lib/apps";
 import type { AppDocument } from "@/lib/apps/format";
 import type { Actor } from "@/lib/auth/actor";
+import { appDraftDataPath } from "@/lib/auth/routes";
 import {
   changeBase,
   changeBaseEntry,
@@ -55,7 +56,7 @@ import {
   ws,
   type Name,
 } from "./persoenlicher-bereich-daten";
-import { filesScanned } from "./stack";
+import { baseUrl, compose, filesScanned } from "./stack";
 
 // The stored draft of an app as its editor reads it, compared with the same app once published. The operations run
 // against the runtime role through psql-db.ts. The owner manages the base and is the contact of one customer, so the
@@ -235,8 +236,25 @@ const load = (who: Name | null, path: string, of = app, workspace = ws.own) =>
     },
   );
 
+/** The session of the owner in the running app, which alone has the files. */
+let cookie: string;
+
 beforeAll(async () => {
   setUp();
+  const secret = compose([
+    "exec",
+    "-T",
+    "app",
+    "printenv",
+    "BETTER_AUTH_SECRET",
+  ]).trim();
+  // The route seals its cursors with it.
+  vi.stubEnv("BETTER_AUTH_SECRET", secret);
+  const token = randomBytes(24).toString("hex");
+  const signature = createHmac("sha256", secret).update(token).digest("base64");
+  cookie = `buketz.session_token=${encodeURIComponent(`${token}.${signature}`)}`;
+  admin(`INSERT INTO app.auth_session (id, expires_at, token, updated_at, user_id)
+  VALUES ('${randomUUID()}', now() + interval '1 hour', '${token}', now(), '${ids.owner}');`);
   base = got(await createBase(owner, ws.own, { name: "Vertrieb" }), "created")
     .base.id;
   admin(`INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id) VALUES
@@ -511,7 +529,6 @@ describe("the draft", () => {
       file,
     );
     expect(content).toMatchObject({ name: "schein.txt" });
-    (await content!.open()).destroy();
     expect(
       await getDraftFile(owner, target(page.orders), order.o2, file),
     ).toBeNull();
@@ -642,7 +659,14 @@ describe("whoever does not manage the base", () => {
       }
       expect((await load("owner", path, app, ws.other)).status).toBe(404);
       expect((await load(null, path)).status, path).toBe(401);
-      const answer = await load("owner", path);
+      const answer = path.endsWith("/content")
+        ? await fetch(
+            new URL(`${appDraftDataPath(ws.own, app)}/${path}`, baseUrl),
+            {
+              headers: { Cookie: cookie },
+            },
+          )
+        : await load("owner", path);
       expect(answer.status, path).toBe(200);
       expect(answer.headers.get("cache-control")).toBe("private, no-store");
       await answer.arrayBuffer();

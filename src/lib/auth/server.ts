@@ -4,12 +4,11 @@ import {
   APIError,
   createAuthMiddleware,
   getSessionFromCtx,
-  isAPIError,
 } from "better-auth/api";
-import { symmetricDecrypt } from "better-auth/crypto";
+import { symmetricDecrypt, verifyPassword } from "better-auth/crypto";
 import { twoFactor } from "better-auth/plugins";
 import type { Pool } from "pg";
-import { getPool } from "@/lib/db";
+import { getPool, query } from "@/lib/db";
 import { errorFields, log, type LogLevel } from "@/lib/log";
 import { sendMail, type Mail } from "@/lib/mail";
 import {
@@ -17,13 +16,18 @@ import {
   PASSWORD_MAX_LENGTH,
   PASSWORD_MIN_LENGTH,
   readAuthEnv,
-  SESSIONS_NOT_ENDED,
 } from "./config";
-import { endFormerAccess } from "@/lib/accounts/sessions";
 import { TIME_ZONE_COOKIE } from "@/lib/accounts/time-zone-rules";
-import { isAccountOpen, recordSignIn } from "./account-state";
+import {
+  holdsPassword,
+  isAccountOpen,
+  readPassword,
+  recordSignIn,
+} from "./account-state";
 import {
   keepDevice,
+  notedPassword,
+  notePassword,
   notePasswordReset,
   settleAttempt,
   takeCodeAttempt,
@@ -32,7 +36,7 @@ import {
   type HookContext,
 } from "./attempts";
 import { isInstanceAdmin } from "./instance-admin";
-import { FORGOT_PASSWORD_PATH, NEW_PASSWORD_PATH } from "./routes";
+import { NEW_PASSWORD_PATH } from "./routes";
 import {
   claimTotpStep,
   matchingTotpStep,
@@ -61,42 +65,6 @@ const adminResetMailText: PasswordMailText = (url) => ({
     `${url}\n\n` +
     "Der Link gilt eine Stunde und nur einmal. Danach forderst du auf der Anmeldeseite über „Passwort vergessen“ einen neuen an.",
 });
-
-const passwordChangedMailText = (forgotten: string): Omit<Mail, "to"> => ({
-  subject: "Buketz: Dein Passwort wurde geändert",
-  text:
-    "Das Passwort deines Buketz-Kontos wurde gerade geändert.\n\n" +
-    "Warst du das nicht, lege sofort ein neues Passwort fest und widerrufe unbekannte Tokens in deinem Konto:\n\n" +
-    forgotten,
-});
-
-/**
- * After a password was changed with the former one: every other session ends, and the person learns of it. Here
- * and not in the browser, which can be closed in between.
- */
-async function afterPasswordChange(
-  ctx: HookContext,
-  tell: (email: string) => Promise<void>,
-): Promise<void> {
-  if (ctx.path !== "/change-password" || isAPIError(ctx.context.returned)) {
-    return;
-  }
-  const current = ctx.context.newSession ?? (await getSessionFromCtx(ctx));
-  if (!current) return;
-  const { user, session } = current;
-  tell(user.email).catch((error: unknown) =>
-    log("error", "mail about a password change failed", errorFields(error)),
-  );
-  try {
-    await endFormerAccess(user.id, session.id);
-  } catch (error) {
-    log("error", "sessions not ended", errorFields(error));
-    throw new APIError("INTERNAL_SERVER_ERROR", {
-      message: "The password is changed, but other sessions are still open",
-      code: SESSIONS_NOT_ENDED,
-    });
-  }
-}
 
 export type AuthDeps = {
   database: Pool;
@@ -152,6 +120,19 @@ async function claimTotpCode(ctx: HookContext, userId: string): Promise<void> {
   }
 }
 
+/**
+ * Whether the account still has the password this request started with. Asked after something was created,
+ * so that a new password either finds and ends that or is seen here.
+ */
+async function isUpToDate(accountId: string): Promise<boolean> {
+  const noted = notedPassword();
+  // Without a request it is the app itself.
+  return noted === undefined || (await holdsPassword(accountId, noted));
+}
+
+const refuseSignIn = () =>
+  APIError.from("UNAUTHORIZED", BASE_ERROR_CODES.INVALID_EMAIL_OR_PASSWORD);
+
 export function createAuth(deps: Partial<AuthDeps> = {}) {
   const { publicUrl, secret } = readAuthEnv();
   const deliver = deps.sendMail ?? sendMail;
@@ -189,6 +170,13 @@ export function createAuth(deps: Partial<AuthDeps> = {}) {
         if (!(await isAccountOpen(user.id))) return;
         await deliver({ to: user.email, ...mailText(url) });
       },
+      password: {
+        verify: async (data) => {
+          const isRight = await verifyPassword(data);
+          if (isRight) notePassword(data.hash);
+          return isRight;
+        },
+      },
       onPasswordReset: async ({ user }) => notePasswordReset(user.email),
     },
 
@@ -214,19 +202,53 @@ export function createAuth(deps: Partial<AuthDeps> = {}) {
           // Every way in ends here. The same answer as for a wrong password, after the same work.
           before: async (session) => {
             if (!(await isAccountOpen(session.userId))) {
-              throw APIError.from(
-                "UNAUTHORIZED",
-                BASE_ERROR_CODES.INVALID_EMAIL_OR_PASSWORD,
-              );
+              throw refuseSignIn();
             }
           },
           // With a second factor the password opens a session as well, which Better Auth takes back.
-          after: async (session, ctx) =>
-            recordSignIn(
+          after: async (session, ctx) => {
+            // A change of the password opens its session with the new one.
+            if (
+              ctx?.path !== "/change-password" &&
+              !(await isUpToDate(session.userId))
+            ) {
+              await query("DELETE FROM auth_session WHERE id = $1", [
+                session.id,
+              ]);
+              throw refuseSignIn();
+            }
+            await recordSignIn(
               session.userId,
               ctx?.path === "/sign-in/email",
               ctx?.getCookie(TIME_ZONE_COOKIE),
-            ),
+            );
+          },
+        },
+      },
+      verification: {
+        create: {
+          // The first of the two rows of a sign-in that waits for its second factor names the account.
+          after: async ({ id, value }, ctx) => {
+            if (ctx?.path !== "/sign-in/email" || value === "0") return;
+            if (await isUpToDate(value)) return;
+            await query("DELETE FROM auth_verification WHERE id = $1", [id]);
+            throw refuseSignIn();
+          },
+        },
+      },
+      account: {
+        update: {
+          // The database ends everything but this session, and refuses if the password is another by now.
+          before: async (_, ctx) => {
+            if (ctx?.path !== "/change-password") return;
+            const session = await getSessionFromCtx(ctx);
+            return {
+              data: {
+                changedIn: session?.session.id,
+                formerPassword: notedPassword(),
+              },
+            };
+          },
         },
       },
     },
@@ -253,6 +275,22 @@ export function createAuth(deps: Partial<AuthDeps> = {}) {
         refreshTokenExpiresAt: "refresh_token_expires_at",
         createdAt: "created_at",
         updatedAt: "updated_at",
+      },
+      additionalFields: {
+        changedIn: {
+          type: "string",
+          required: false,
+          input: false,
+          returned: false,
+          fieldName: "changed_in",
+        },
+        formerPassword: {
+          type: "string",
+          required: false,
+          input: false,
+          returned: false,
+          fieldName: "former_password",
+        },
       },
     },
 
@@ -323,23 +361,15 @@ export function createAuth(deps: Partial<AuthDeps> = {}) {
         }
         const accountId = await codeAccount(ctx);
         if (!accountId) return;
+        const session = await getSessionFromCtx(ctx);
+        notePassword(await readPassword(accountId, session?.session.id));
         await takeCodeAttempt(accountId);
         // Last, so that a request rejected above does not use up its code.
         if (ctx.path === "/two-factor/verify-totp") {
           await claimTotpCode(ctx, accountId);
         }
       }),
-      after: createAuthMiddleware(async (ctx) => {
-        await keepDevice(ctx);
-        await afterPasswordChange(ctx, (to) =>
-          deliver({
-            to,
-            ...passwordChangedMailText(
-              new URL(FORGOT_PASSWORD_PATH, publicUrl).href,
-            ),
-          }),
-        );
-      }),
+      after: createAuthMiddleware(keepDevice),
     },
 
     plugins: [
