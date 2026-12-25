@@ -6,6 +6,7 @@ import { z } from "zod";
 import {
   changeAppAccess,
   changeBaseApp,
+  changePublicAppEditLinks,
   changePublicAppLimits,
   endAppAccess,
   endPublicApp,
@@ -20,6 +21,7 @@ import {
   type AppGrant,
   type AppGrantHolder,
   type ChangeBaseAppResult,
+  type ChangePublicAppEditLinksResult,
   type ChangePublicAppLimitsResult,
   type GetPublicAppStateResult,
   type GiveAppAccessResult,
@@ -32,7 +34,10 @@ import {
   APP_ADDRESS_MIN_LENGTH,
 } from "@/lib/apps/address-rules";
 import { APP_LEVELS } from "@/lib/apps/levels";
-import { PUBLIC_APP_LIMIT_BOUNDS } from "@/lib/apps/public-limits";
+import {
+  EDIT_DAYS_BOUNDS,
+  PUBLIC_APP_LIMIT_BOUNDS,
+} from "@/lib/apps/public-limits";
 import { getSessionActor } from "@/lib/auth/access";
 import type { Actor } from "@/lib/auth/actor";
 import { getBase } from "@/lib/bases";
@@ -66,10 +71,13 @@ export type AppAccessList = {
   /** Names of the groups without access. */
   groups: string[];
   canInvite: boolean;
-  /** Whether everybody opens the app without an account, how much they send, and why that cannot be or rests. */
+  /**
+   * Whether everybody opens the app without an account, how much they send and whether they change that again, and why
+   * that cannot be or rests.
+   */
   opening: Pick<
     Extract<GetPublicAppStateResult, { status: "ok" }>,
-    "isPublic" | "refused" | "limits"
+    "isPublic" | "refused" | "limits" | "editLinks"
   >;
 };
 export type AppAccessAnswer = SharingAnswer<AppAccessList>;
@@ -121,6 +129,7 @@ async function read(actor: Actor, app: App): Promise<AppAccessList | null> {
       isPublic: opening.isPublic,
       refused: opening.refused,
       limits: opening.limits,
+      editLinks: opening.editLinks,
     },
   };
 }
@@ -403,6 +412,39 @@ export async function changePublicLimitsAction(
     });
     if (status !== "changed") return refused(NOT_LIMITED[status]);
     return done("Grenzen gespeichert.");
+  });
+}
+
+const EDIT_LINKS = APP.extend({
+  isOn: z.boolean(),
+  days: within(EDIT_DAYS_BOUNDS),
+});
+const NO_EDIT_LINKS: Record<
+  Exclude<ChangePublicAppEditLinksResult["status"], "changed">,
+  string
+> = {
+  not_found: APP_GONE,
+  forbidden: APP_GONE,
+  archived: "Die Base ist archiviert. Das lässt sich nicht ändern.",
+  not_public: "Die App ist nicht mehr öffentlich.",
+  invalid_days: INVALID,
+};
+
+/** Whether whoever sends a form without an account changes that again. */
+export async function changePublicEditLinksAction(
+  input: z.infer<typeof EDIT_LINKS>,
+): Promise<AppAccessAnswer> {
+  return answer(EDIT_LINKS, input, async (actor, change) => {
+    const { baseId, appId, isOn, days } = change;
+    const { status } = await changePublicAppEditLinks(actor, baseId, appId, {
+      ...{ isOn, days },
+    });
+    if (status !== "changed") return refused(NO_EDIT_LINKS[status]);
+    return done(
+      isOn
+        ? `Eigene Angaben lassen sich ${days === 1 ? "einen Tag" : `${days} Tage`} lang ändern.`
+        : "Eigene Angaben lassen sich nicht mehr ändern.",
+    );
   });
 }
 

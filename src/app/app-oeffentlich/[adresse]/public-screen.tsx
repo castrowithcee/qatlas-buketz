@@ -35,7 +35,7 @@ export async function PublicAppScreen(at: Address) {
           </noscript>
           <PublicPage
             key={page.id}
-            appId={app.id}
+            app={{ id: app.id, address: app.address }}
             page={page}
             fields={app.fields}
             timeZone={app.timeZone}

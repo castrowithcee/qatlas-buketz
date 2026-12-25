@@ -12,6 +12,7 @@ import type { AppGrant } from "@/lib/apps";
 import {
   changeAppAccessAction,
   changeAppAddressAction,
+  changePublicEditLinksAction,
   changePublicLimitsAction,
   endAppAccessAction,
   endPublicAppAction,
@@ -27,6 +28,7 @@ import { AppAccessSheet } from "./access-sheet";
 vi.mock("./access-actions", () => ({
   changeAppAccessAction: vi.fn(),
   changeAppAddressAction: vi.fn(),
+  changePublicEditLinksAction: vi.fn(),
   changePublicLimitsAction: vi.fn(),
   endAppAccessAction: vi.fn(),
   endPublicAppAction: vi.fn(),
@@ -85,7 +87,7 @@ const listOf = (
   takesGroups: true,
   groups: ["Vertrieb"],
   canInvite: true,
-  opening: { isPublic: false, refused: null, limits: null },
+  opening: { isPublic: false, refused: null, limits: null, editLinks: null },
   ...more,
 });
 const answer = (
@@ -357,8 +359,9 @@ describe("who comes in", () => {
   const INVITED = /^Nur Eingeladene/;
   const PUBLIC = /^Öffentlich/;
   const limits = { dailyEntries: 1_000, addressEntries: 20, entriesToday: 7 };
+  const editLinks = { isOn: false, days: 14 };
   const open = listOf([], {
-    opening: { isPublic: true, refused: null, limits },
+    opening: { isPublic: true, refused: null, limits, editLinks },
   });
   const preview = {
     token: "t1",
@@ -486,6 +489,48 @@ describe("who comes in", () => {
     expect(screen.queryByRole("spinbutton")).toBeNull();
   });
 
+  it("lets whoever sends something change it again, for so many days", async () => {
+    await show(open);
+    const box = () =>
+      screen.getByRole<HTMLInputElement>("checkbox", {
+        name: /^Wer etwas absendet/,
+      });
+    const days = () =>
+      screen.getByRole<HTMLInputElement>("spinbutton", {
+        name: "Frist in Tagen",
+      });
+    expect(box().checked).toBe(false);
+    expect(
+      screen.queryByRole("spinbutton", { name: "Frist in Tagen" }),
+    ).toBeNull();
+    expect(screen.getByText(/man nur Formulare absenden/)).toBeTruthy();
+    const on = {
+      ...open,
+      opening: { ...open.opening, editLinks: { isOn: true, days: 14 } },
+    };
+    vi.mocked(changePublicEditLinksAction).mockResolvedValue(answer(on));
+    fireEvent.click(box());
+    await settle();
+    expect(changePublicEditLinksAction).toHaveBeenLastCalledWith({
+      ...{ ...target, isOn: true, days: 14 },
+    });
+    expect(box().checked).toBe(true);
+    expect(screen.getByText(/die eigenen Angaben darin noch/)).toBeTruthy();
+    for (const wrong of ["", "0", "91", "1.5"]) {
+      fireEvent.change(days(), { target: { value: wrong } });
+      await press("Frist speichern");
+      expect(days().getAttribute("aria-invalid"), wrong).toBe("true");
+      expect(document.activeElement).toBe(days());
+    }
+    expect(changePublicEditLinksAction).toHaveBeenCalledOnce();
+    fireEvent.change(days(), { target: { value: "30" } });
+    await press("Frist speichern");
+    expect(changePublicEditLinksAction).toHaveBeenLastCalledWith({
+      ...{ ...target, isOn: true, days: 30 },
+    });
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   it("says when nothing more is taken today", async () => {
     await show({
       ...open,
@@ -518,7 +563,9 @@ describe("who comes in", () => {
     ["switched_off", /Der Owner hat öffentliche Apps/],
   ] as const)("says why it cannot be public: %s", async (refused, said) => {
     await show(
-      listOf([], { opening: { isPublic: false, refused, limits: null } }),
+      listOf([], {
+        opening: { isPublic: false, refused, limits: null, editLinks: null },
+      }),
     );
     expect(radio(PUBLIC).disabled).toBe(true);
     expect(radio(PUBLIC).closest("label")!.textContent).toMatch(said);
@@ -527,7 +574,9 @@ describe("who comes in", () => {
   it("can be ended while it rests", async () => {
     await show(
       listOf([], {
-        opening: { isPublic: true, refused: "switched_off", limits },
+        opening: {
+          ...{ isPublic: true, refused: "switched_off", limits, editLinks },
+        },
       }),
     );
     expect(screen.getByText(/kommen nur Eingeladene hinein/)).toBeTruthy();

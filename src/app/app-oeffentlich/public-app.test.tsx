@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { cleanup, render, screen, within } from "@testing-library/react";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { openPublicApp, type PublicApp } from "@/lib/apps";
 import PublicAppLayout from "./[adresse]/layout";
 import NoPublicPage from "./[adresse]/not-found";
@@ -93,4 +93,56 @@ it("answers the same for a page that is not for everybody and one that never was
     screen.getByRole("heading", { name: "Diese Seite ist nicht verfügbar" }),
   ).toBeTruthy();
   expect(screen.getByRole("link", { name: "Anmelden" })).toBeTruthy();
+});
+
+describe("a link to change what was sent", () => {
+  const form = (id: string) => ({
+    ...{ id, x: 0, y: 0, w: 12, h: 1, type: "form" as const },
+    fields: [{ fieldId: "n", name: "Name", type: "text" as const }],
+  });
+  const fetched = vi.fn<typeof fetch>();
+  beforeEach(() => {
+    const [page] = app.pages;
+    vi.mocked(openPublicApp).mockResolvedValue({
+      ...{ ...app, pages: [{ ...page!, blocks: [form("f"), form("g")] }] },
+    });
+    vi.stubGlobal("fetch", fetched.mockReset());
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    window.history.replaceState(null, "", "/");
+  });
+  const arrive = async (hash: string) => {
+    window.history.replaceState(null, "", `/a/lager/p?x=1${hash}`);
+    await show("p");
+  };
+
+  it("opens the form that it belongs to, and is gone from the address", async () => {
+    fetched.mockResolvedValue(
+      Response.json({
+        ...{ values: { n: "Clara" }, state: "s", closed: false },
+        until: "2026-05-15T10:00:00.000Z",
+      }),
+    );
+    await arrive("#angaben=g.geheim");
+    await screen.findByRole("button", { name: "Änderungen speichern" });
+    expect(window.location.href).toMatch(/\/a\/lager\/p\?x=1$/);
+    const [[path, init]] = fetched.mock.calls as [[string, RequestInit]];
+    expect(path).toBe("/app-daten/1/pages/p/blocks/g/own-entry");
+    expect(init.body).toBe('{"secret":"geheim"}');
+    const [other, own] = screen.getAllByRole<HTMLTextAreaElement>("textbox", {
+      name: "Name",
+    });
+    expect([other!.value, own!.value]).toEqual(["", "Clara"]);
+  });
+
+  it("says so when its form is not there any more", async () => {
+    await arrive("#angaben=x.geheim");
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "Dieser Link gilt nicht oder nicht mehr",
+    );
+    expect(window.location.hash).toBe("");
+    expect(fetched).not.toHaveBeenCalled();
+    expect(screen.getAllByRole("button", { name: "Absenden" })).toHaveLength(2);
+  });
 });

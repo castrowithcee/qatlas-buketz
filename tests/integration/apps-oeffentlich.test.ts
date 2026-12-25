@@ -517,7 +517,7 @@ describe("making an app public", () => {
   it("needs a published one", async () => {
     expect(await getPublicAppState(owner, base, app)).toEqual({
       ...{ status: "ok", isPublic: false, refused: "unpublished" },
-      limits: null,
+      ...{ limits: null, editLinks: null },
     });
     const unpublished = { status: "unpublished" };
     expect(await previewPublicApp(owner, base, app)).toEqual(unpublished);
@@ -625,6 +625,7 @@ ${insert("owner")}`,
     expect(await getPublicAppState(owner, base, app)).toEqual({
       ...{ status: "ok", isPublic: true, refused: null },
       limits: { dailyEntries: 1000, addressEntries: 20, entriesToday: 0 },
+      editLinks: { isOn: false, days: 14 },
     });
   });
 
@@ -1079,6 +1080,7 @@ describe("the owner of the workspace", () => {
     expect(await getPublicAppState(owner, base, app)).toEqual({
       ...{ status: "ok", isPublic: true, refused: "switched_off" },
       limits: { dailyEntries: 1000, addressEntries: 20, entriesToday: 0 },
+      editLinks: { isOn: false, days: 14 },
     });
     expect(await allow(true)).toEqual({
       ...{ status: "confirmation_required", apps: 1 },

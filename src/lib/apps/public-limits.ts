@@ -20,5 +20,10 @@ export const PUBLIC_APP_LIMIT_BOUNDS: Record<
 export const SEND_WINDOW_SECONDS = 600;
 /** Attempts in the same time that lead to no entry, or five times addressEntries if that is more. */
 export const MAX_FAILED_SENDS = 100;
+/** Links to change what was sent that open nothing, in the same time and from one address. */
+export const MAX_WRONG_SECRETS = 20;
+/** Whether whoever sends a form gets a link to change that again, and how many days a new one lasts. */
+export type PublicAppEditLinks = { isOn: boolean; days: number };
+export const EDIT_DAYS_BOUNDS = { min: 1, max: 90 };
 /** What a filled in form may come to, with the longest text that one field takes. */
 export const PUBLIC_FORM_MAX_BYTES = 250_000;

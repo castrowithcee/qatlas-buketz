@@ -13,6 +13,7 @@ import type {
   Choices,
   FormGuard,
   FormProof,
+  OwnEntries,
   SendAnswer,
 } from "../entry-form/answers";
 import type { PressAnswer } from "../rule-button";
@@ -91,6 +92,8 @@ export type AppEdit = {
 export type AppForms = Pick<AppEdit, "inputsKey" | "send" | "choices"> & {
   /** Of the form in a block, always the same one. */
   guard: (blockId: string) => FormGuard;
+  /** What was sent with it, for whoever has the link to that. Always the same as well. */
+  own: (blockId: string) => OwnEntries;
 };
 
 /**
@@ -133,6 +136,12 @@ export type AppScene = {
   round: number;
   known: KnownEntries;
 };
+
+/** What the address of a page has brought to change what was sent with a form. Another object each time. */
+export const ArrivedLink = createContext<{
+  blockId: string;
+  secret: string;
+} | null>(null);
 
 const Scene = createContext<AppScene | null>(null);
 export const AppSceneProvider = Scene.Provider;

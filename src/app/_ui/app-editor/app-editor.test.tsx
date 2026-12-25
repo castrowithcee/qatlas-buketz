@@ -921,7 +921,7 @@ describe("publishing", () => {
     const show = async (publicly: object) => {
       publication.preview.mockResolvedValue({
         status: "ok",
-        preview: preview({ visible: [], publicly }),
+        preview: preview({ visible: [], publicly, hasEditLinks: true }),
       });
       await open(free(note("top", 0)), changed());
       await press1("Veröffentlichen");
@@ -931,6 +931,7 @@ describe("publishing", () => {
     expect(told).toContain("Neu im Internet sichtbar");
     expect(told).toContain("1 SeiteÜbersicht");
     expect(told).toContain("Das liest und sendet dann jeder mit dem Link");
+    expect(told).toContain("kann die eigenen Angaben über einen geheimen");
     // On a page that everybody opened before.
     expect(told).toContain("„Weinprobe“ auf der Seite „Heute“");
     expect(told).toContain("„Weine“ auf der Seite „Übersicht“: mehr Einträge");

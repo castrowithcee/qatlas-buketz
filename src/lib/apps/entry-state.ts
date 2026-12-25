@@ -1,6 +1,7 @@
 import { createHmac } from "node:crypto";
 import { readAuthSecret } from "@/lib/auth/config";
 import type { AppPlace, AppValue } from "./entries";
+import type { AppFormChoice } from "./forms";
 
 /**
  * What an entry of an app was like when somebody read it: a mark for each field that the account can change there, made
@@ -11,14 +12,16 @@ import type { AppPlace, AppValue } from "./entries";
 const MARK_LENGTH = 8;
 
 /** What is chosen, whatever it is called. */
-const chosen = (value: AppValue | AppValue[] | undefined): unknown =>
+export const chosen = (value?: ToldValue | AppFormChoice): unknown =>
   Array.isArray(value)
     ? value.map((one) => chosen(one))
     : typeof value === "object"
       ? value.id
       : (value ?? null);
 
-export type ToldValues = Record<string, AppValue | AppValue[]>;
+/** A link is told with the ids of its entries where it can be changed. */
+export type ToldValue = AppValue | (AppValue | AppFormChoice)[];
+export type ToldValues = Record<string, ToldValue>;
 
 function markOf(
   { appId, pageId, blockId }: AppPlace,

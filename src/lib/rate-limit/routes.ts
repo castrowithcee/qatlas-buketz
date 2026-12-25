@@ -62,7 +62,7 @@ const LIMITED_ROUTES: LimitedRoute[] = [
   {
     pattern: /^\/app-daten\//,
     limit:
-      "requests per address, apart from the views of public apps, and what is sent per app, address and day in src/lib/apps/public-forms.ts",
+      "requests per address, apart from the views of public apps, and what is sent per app, address and day in src/lib/apps/public-sending.ts",
     by: "proxy",
   },
   {

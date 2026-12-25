@@ -103,7 +103,11 @@ export function PublicAccess({
           <span className="min-w-0">
             {isResting
               ? `${REFUSED.switched_off} Bis er sie wieder erlaubt, kommen nur Eingeladene hinein.`
-              : "Im Internet sichtbar. Ohne Konto kann man nur Formulare absenden, keine anderen Einträge ändern. Wie das aussieht, zeigt in der App „Ansehen als: Ohne Konto“."}
+              : `Im Internet sichtbar. Ohne Konto kann man ${
+                  opening.editLinks?.isOn
+                    ? "Formulare absenden und die eigenen Angaben darin noch ändern"
+                    : "nur Formulare absenden"
+                }, keine anderen Einträge ändern. Wie das aussieht, zeigt in der App „Ansehen als: Ohne Konto“.`}
           </span>
         </p>
       )}
@@ -124,9 +128,10 @@ export function PublicAccess({
             )}
             <p>
               Ohne Konto kann man nur Formulare absenden, keine anderen Einträge
-              ändern. Personen, Knöpfe, Teile für bestimmte Zugänge und Seiten
-              mit „nur eigene Einträge“ bleiben verborgen. Neue Einträge sind
-              sofort öffentlich.
+              ändern. Ob Absender ihre eigenen Angaben noch ändern können,
+              stellst du danach ein. Personen, Knöpfe, Teile für bestimmte
+              Zugänge und Seiten mit „nur eigene Einträge“ bleiben verborgen.
+              Neue Einträge sind sofort öffentlich.
             </p>
           </div>
           <div className="flex flex-wrap justify-end gap-2">

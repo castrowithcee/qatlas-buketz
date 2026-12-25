@@ -1,6 +1,7 @@
 import type { AppEntry, AppPerson } from "@/lib/apps";
 import {
   API_V1_PREFIX,
+  editLinkPath,
   publicAppDataPath,
   WITHOUT_ACCOUNT_ID,
 } from "@/lib/auth/routes";
@@ -133,13 +134,25 @@ const choicesBelow =
     return (await response.json()) as Choices;
   };
 
-/** What everybody gets of a public app on one of its pages, and its forms. */
-export function publicAppData(appId: string, pageId: string): AppData {
+/** What everybody gets of a public app on one of its pages, and its forms. address is where the app is now. */
+export function publicAppData(
+  { id: appId, address }: { id: string; address: string },
+  pageId: string,
+): AppData {
   const page = `${publicAppDataPath(appId)}/pages/${pageId}`;
   const block = (blockId: string) => `${page}/blocks/${blockId}`;
-  const held = new Map<string, ReturnType<typeof publicForm>>();
+  function newForm(blockId: string) {
+    const { own, ...form } = publicForm(block(blockId));
+    const addressOf = (secret: string) =>
+      new URL(
+        editLinkPath(address, { pageId, blockId }, secret),
+        window.location.origin,
+      ).href;
+    return { ...form, own: { ...own, addressOf } };
+  }
+  const held = new Map<string, ReturnType<typeof newForm>>();
   function formOf(blockId: string) {
-    const form = held.get(blockId) ?? publicForm(block(blockId));
+    const form = held.get(blockId) ?? newForm(blockId);
     held.set(blockId, form);
     return form;
   }
@@ -151,6 +164,7 @@ export function publicAppData(appId: string, pageId: string): AppData {
         formOf(blockId).send(values, key, proof!),
       choices: choicesBelow(block),
       guard: (blockId) => formOf(blockId).guard,
+      own: (blockId) => formOf(blockId).own,
     },
   };
 }

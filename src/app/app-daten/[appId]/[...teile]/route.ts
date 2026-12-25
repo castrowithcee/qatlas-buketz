@@ -32,7 +32,7 @@ export async function GET(
   }
 }
 
-/** The one thing that is sent, see isPublicFormPath. */
+/** What is sent, see isPublicFormPath. */
 export async function POST(
   request: Request,
   { params }: Context,

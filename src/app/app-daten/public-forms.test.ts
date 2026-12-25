@@ -1,7 +1,9 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import {
+  changeOwnEntry,
   issueFormChallenge,
   listPublicFormChoices,
+  readOwnEntry,
   sendPublicForm,
 } from "@/lib/apps";
 import { PUBLIC_FORM_MAX_BYTES } from "@/lib/apps/public-limits";
@@ -13,8 +15,10 @@ vi.stubEnv("PUBLIC_URL", "http://app.test");
 vi.stubEnv("BETTER_AUTH_SECRET", "x".repeat(32));
 vi.mock("@/lib/apps", () => ({
   WITHOUT_ACCOUNT: Symbol("without an account"),
+  changeOwnEntry: vi.fn(),
   issueFormChallenge: vi.fn(),
   listPublicFormChoices: vi.fn(),
+  readOwnEntry: vi.fn(),
   sendPublicForm: vi.fn(),
 }));
 vi.mock("@/lib/log", async (original) => ({
@@ -59,7 +63,9 @@ it("gives a challenge, or says that nothing is taken", async () => {
   const challenge = { kind: "altcha", waitMs: 3 } as never;
   vi.mocked(issueFormChallenge).mockResolvedValue({ status: "ok", challenge });
   expect(await (await ask("challenge")).json()).toEqual(challenge);
-  expect(issueFormChallenge).toHaveBeenCalledWith(place);
+  expect(issueFormChallenge).toHaveBeenLastCalledWith(place, "app-form");
+  await ask("own-entry/challenge");
+  expect(issueFormChallenge).toHaveBeenLastCalledWith(place, "app-own-entry");
   for (const status of ["closed", "full"] as const) {
     vi.mocked(issueFormChallenge).mockResolvedValue({ status });
     const answer = await ask("challenge");
@@ -96,6 +102,64 @@ it("sends a form with the request that it came in", async () => {
     headers: expect.any(Headers),
     ...{ key: "k", body: JSON.stringify(input) },
   });
+});
+
+it("tells the link to change that again, once", async () => {
+  const editLink = { secret: "s", until: "2026-05-15T10:00:00.000Z" };
+  vi.mocked(sendPublicForm).mockResolvedValue({ status: "sent", editLink });
+  const answer = await send();
+  expect(answer.status).toBe(200);
+  expect(await answer.json()).toEqual({ editLink });
+});
+
+it("opens and changes what was sent before", async () => {
+  const entry = { values: { [FIELD]: "a" }, state: "s", until: "u" };
+  const told = { ...entry, closed: false };
+  vi.mocked(readOwnEntry).mockResolvedValue({ status: "ok", entry: told });
+  const secret = "geheim";
+  const read = await send({ secret }, {}, "own-entry");
+  expect([read.status, await read.json()]).toEqual([200, told]);
+  expect(readOwnEntry).toHaveBeenCalledWith(
+    ...[place, secret, expect.any(Headers)],
+  );
+  vi.mocked(readOwnEntry).mockResolvedValue({ status: "not_found" });
+  expect((await send({ secret }, {}, "own-entry")).status).toBe(404);
+
+  const change = { ...input, secret, state: "s" };
+  const headers = { "Idempotency-Key": "k" };
+  const changes = (body: object, with_ = headers as object) =>
+    send(body, with_ as Record<string, string>, "own-entry/changes");
+  vi.mocked(changeOwnEntry).mockResolvedValue({ status: "sent" });
+  expect((await changes(change)).status).toBe(204);
+  expect(changeOwnEntry).toHaveBeenCalledExactlyOnceWith(place, change, {
+    headers: expect.any(Headers),
+    ...{ key: "k", body: JSON.stringify(change) },
+  });
+  vi.mocked(changeOwnEntry).mockResolvedValue({
+    ...{ status: "conflict", entry: told },
+  });
+  const conflict = await changes(change);
+  expect([conflict.status, await conflict.json()]).toEqual([
+    ...[409, { error: "conflict", entry: told }],
+  ]);
+  for (const answer of [
+    await changes(change, {}),
+    await changes(input),
+    await send({ secret, more: 1 }, {}, "own-entry"),
+    await send({ secret: "x".repeat(101) }, {}, "own-entry"),
+  ]) {
+    expect(answer.status).toBe(400);
+  }
+  vi.mocked(changeOwnEntry).mockRejectedValue(new Error(secret));
+  vi.mocked(readOwnEntry).mockRejectedValue(new Error(secret));
+  for (const answer of [
+    await changes(change),
+    await send({ secret }, {}, "own-entry"),
+  ]) {
+    expect(answer.status).toBe(503);
+    expect(await answer.text()).not.toContain(secret);
+  }
+  expect(JSON.stringify(vi.mocked(log).mock.calls)).not.toContain(secret);
 });
 
 it("says what whoever fills it in can do", async () => {

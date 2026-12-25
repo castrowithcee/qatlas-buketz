@@ -207,7 +207,10 @@ describe("what a public app asks the server for", () => {
       asked.push(path);
       return new Promise<Response>((resolve) => answers.push(resolve));
     });
-    const { edit, forms, entries } = publicAppData("app", "page");
+    const { edit, forms, entries } = publicAppData(
+      { id: "app", address: "weinprobe" },
+      "page",
+    );
     expect(edit).toBeUndefined();
     expect(forms!.inputsKey).toBe("ohne-konto:app:app:page:page:");
     const at = "/app-daten/app/pages/page/blocks/form";
@@ -216,6 +219,12 @@ describe("what a public app asks the server for", () => {
     const sent = forms!.send!("form", {}, "k", { proof: "p", trap: "" });
     void forms!.guard("form").get();
     expect(forms!.guard("form")).toBe(forms!.guard("form"));
+    const own = forms!.own("form");
+    expect(forms!.own("form")).toBe(own);
+    vi.stubGlobal("window", { location: new URL("http://app.test/a/x?y#z") });
+    expect(own.addressOf("s")).toBe(
+      "http://app.test/a/weinprobe/page#angaben=form.s",
+    );
     expect(asked).toEqual([
       `${at}/entries?limit=1`,
       `${at}/fields/f/choices?q=ries`,

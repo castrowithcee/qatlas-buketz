@@ -300,7 +300,8 @@ too.
 An app over a base can be public as well. Without an account people then read what it shows and send its forms, nothing
 else. Every form is protected against bots by a task that the browser solves on its own. That runs on your server alone
 and needs no other service. An app takes at most 20 new entries in ten minutes from one address on the internet and
-1,000 a day. Whoever manages the base can change both for each app.
+1,000 a day. Whoever manages the base can change both for each app, and can also let people change what they sent over a
+secret link, for 14 days or whatever else is set up to 90. That is off at first.
 
 These limits need the address of the visitor. If your [reverse proxy](#reverse-proxy) sets `X-Forwarded-For` wrong,
 all visitors count as one, and after 20 entries the forms tell everybody to wait.

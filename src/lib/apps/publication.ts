@@ -73,6 +73,8 @@ export type AppPublicationPreview = {
   entries: AppPreviewEntries[];
   /** What everybody newly reads on the internet, null while the app is not public. */
   publicly: AppPublicNews | null;
+  /** Whether everybody who sends a form can change that again. */
+  hasEditLinks: boolean;
   /** What will be missing from the published app. */
   gaps: AppGap[];
   /** Whether the sign-in at the address of the app will look different. */
@@ -203,8 +205,8 @@ async function buildPreview(
             name: holder.kind === "invitation" ? holder.email : holder.name,
           }));
 
-  const { rows: open } = await client.query(
-    "SELECT 1 FROM base_app_public WHERE app_id = $1",
+  const { rows: open } = await client.query<{ hasEditLinks: boolean }>(
+    'SELECT edit_links AS "hasEditLinks" FROM base_app_public WHERE app_id = $1',
     [appId],
   );
   const publicly =
@@ -231,6 +233,7 @@ async function buildPreview(
       audienceOf,
     ),
     publicly,
+    hasEditLinks: open[0]?.hasEditLinks ?? false,
     gaps: findGaps(document, after.source),
     signInChanges:
       !last?.same &&
