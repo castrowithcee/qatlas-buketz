@@ -12,6 +12,7 @@ export {
   summarizeDraftView,
   type DraftTarget,
 } from "./draft-entries";
+export { getAppEditor, type AppEditor } from "./editor";
 export { getAppEditorOptions, type AppEditorOptions } from "./editor-options";
 export * from "./entries";
 export * from "./entry-change";

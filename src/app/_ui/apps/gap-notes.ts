@@ -15,7 +15,7 @@ export type GapNote = {
   reason: string;
 };
 
-function blockName(block: AppBlock, views: AppViews): string {
+export function gapBlockName(block: AppBlock, views: AppViews): string {
   switch (block.type) {
     case "view": {
       const view = views[block.viewId];
@@ -78,7 +78,12 @@ const REASONS: Record<AppGap["part"], { missing: string; unfit: string }> = {
   },
 };
 
-/** In the order of the pages and of what is read on them, each reason once. */
+/** Each reason once. */
+export const gapReasons = (gaps: readonly AppGap[]) => [
+  ...new Set(gaps.map(({ part, reason }) => REASONS[part][reason])),
+];
+
+/** In the order of the pages and of what is read on them. */
 export function gapNotes({
   app,
   views,
@@ -88,10 +93,9 @@ export function gapNotes({
   return app.pages.flatMap((page) =>
     [null, ...inReadingOrder(page.blocks)].flatMap((block, at) => {
       const found = byPlace.get(block?.id ?? page.id) ?? [];
-      const reasons = found.map(({ part, reason }) => REASONS[part][reason]);
-      return [...new Set(reasons)].map((reason) => ({
+      return gapReasons(found).map((reason) => ({
         page: page.name,
-        block: block && `Baustein ${at}, ${blockName(block, views)}`,
+        block: block && `Baustein ${at}, ${gapBlockName(block, views)}`,
         reason,
       }));
     }),

@@ -411,6 +411,13 @@ export const baseAppPagePath = (
   appId: string,
   pageId: string,
 ) => `${baseAppPath(workspaceId, appId)}/${pageId}`;
+/** Its editor, or that of one page, for whoever manages its base. */
+export const baseAppEditorPath = (
+  workspaceId: string,
+  appId: string,
+  pageId?: string,
+) =>
+  `${baseAppPath(workspaceId, appId)}/bearbeiten${pageId ? `/${pageId}` : ""}`;
 /** The app, or one page of it, with the eyes of a person who has access to it. For whoever manages its base. */
 export const baseAppSeenAsPath = (
   workspaceId: string,

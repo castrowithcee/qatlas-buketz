@@ -36,6 +36,8 @@ export type AppEditorOptions = {
       id: string;
       name: string;
       presentation: BaseViewPresentation;
+      /** A chart that is but one number. */
+      isNumber: boolean;
     }[];
   }[];
   /** What visibleTo can name. */
@@ -105,7 +107,13 @@ export async function getAppEditorOptions(
           })),
           views: views
             .filter(({ shared }) => shared)
-            .map(({ id, name, presentation }) => ({ id, name, presentation })),
+            .map(({ id, name, presentation, options }) => ({
+              id,
+              name,
+              presentation,
+              isNumber:
+                presentation === "chart" && options.chart?.kind === "number",
+            })),
         };
       }),
     ),

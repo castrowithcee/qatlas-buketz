@@ -6,6 +6,7 @@ import { UUID } from "@/lib/bases/shared";
 import { resolveBaseViewOptions } from "@/lib/bases/view-options";
 import { withActingAccount } from "@/lib/db";
 import type { BaseFieldType } from "@/lib/fields/value";
+import { personSql, type EntryActor } from "@/lib/tasks/sql";
 import { drawnBlock, drawnView } from "./draft-shape";
 import type { AppOption } from "./entries";
 import {
@@ -30,6 +31,7 @@ import type { OpenAppBlock, OpenAppField, OpenAppPage } from "./use";
 export type LoadedDraft = {
   baseId: string;
   timeZone: string;
+  changedBy: EntryActor;
   document: AppDocument;
   version: number;
   gaps: AppGap[];
@@ -48,7 +50,7 @@ export async function loadDraft(
   if (actor.tokenId || !UUID.test(workspaceId) || !UUID.test(appId)) {
     return null;
   }
-  const { rows } = await client.query<{ baseId: string; timeZone: string }>(
+  const { rows } = await client.query<Pick<LoadedDraft, "baseId" | "timeZone">>(
     `SELECT a.base_id AS "baseId", b.time_zone AS "timeZone" FROM base_app a JOIN base b ON b.id = a.base_id
       WHERE a.id = $1 AND a.workspace_id = $2 AND a.deleted_at IS NULL`,
     [appId, workspaceId],
@@ -59,6 +61,14 @@ export async function loadDraft(
   }
   const draft = await selectDraft(client, found.baseId, appId);
   if (!draft) return null;
+  const { rows: changes } = await client.query<{ changedBy: EntryActor }>(
+    `SELECT json_build_object(
+       'type', CASE WHEN d.updated_by_token IS NULL THEN 'account' ELSE 'agent' END,
+       'tokenName', (SELECT k.name FROM api_token k WHERE k.id = d.updated_by_token),
+       'account', ${personSql("d.updated_by")}) AS "changedBy"
+       FROM base_app_draft d WHERE d.id = $1`,
+    [appId],
+  );
   const { document, version } = draft;
   const live = await loadAppSource(client, found.baseId, appId, [document]);
   const views = copyViews(document, live.views, live.tables);
@@ -66,6 +76,7 @@ export async function loadDraft(
   const gaps = findGaps(document, source);
   return {
     ...found,
+    changedBy: changes[0]!.changedBy,
     document,
     version,
     gaps,
@@ -153,6 +164,8 @@ export type DraftPlace = Pick<
 
 export type AppEditorDraft = {
   version: number;
+  /** Who stored it last. */
+  changedBy: EntryActor;
   timeZone: string;
   document: AppDocument;
   /** Every page of the draft, with the blocks that can be drawn alone. */
@@ -233,7 +246,7 @@ async function drawDraft(
   client: PoolClient,
   loaded: LoadedDraft,
 ): Promise<AppEditorDraft> {
-  const { document, version, timeZone, gaps, kept } = loaded;
+  const { document, version, changedBy, timeZone, gaps, kept } = loaded;
   const formIds = document.pages.flatMap(({ blocks }) =>
     blocks.flatMap((block) =>
       block.type === "form" ? block.fields.map(({ fieldId }) => fieldId) : [],
@@ -265,6 +278,7 @@ async function drawDraft(
   });
   return {
     version,
+    changedBy,
     timeZone,
     document,
     gaps,

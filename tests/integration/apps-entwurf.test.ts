@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { GET } from "@/app/(base-app)/workspaces/[id]/apps/[appId]/entwurf/daten/[...teile]/route";
 import {
   createBaseApp,
+  getAppEditor,
   getAppEditorDraft,
   getAppEditorOptions,
   getAppEntry,
@@ -576,6 +577,7 @@ describe("whoever does not manage the base", () => {
     const at = { ...target(page.orders), appId, workspaceId };
     const views = { ...inBlock(), appId, workspaceId };
     return [
+      await getAppEditor(who, workspaceId, appId),
       await getAppEditorDraft(who, workspaceId, appId),
       await getAppEditorOptions(who, workspaceId, appId),
       await draft(who, at),
@@ -586,6 +588,7 @@ describe("whoever does not manage the base", () => {
     ];
   };
   const NOTHING = [
+    null,
     null,
     null,
     { status: "not_found" },
@@ -650,7 +653,10 @@ describe("whoever does not manage the base", () => {
   it("but whoever does still reads it in an archived base", async () => {
     const { version } = (await getBase(owner, base))!;
     got(await changeBase(owner, base, { version, archived: true }), "changed");
-    expect(await getAppEditorDraft(owner, ws.own, app)).not.toBeNull();
+    expect(await getAppEditor(owner, ws.own, app)).toMatchObject({
+      app: { name: "Portal", isPublished: true },
+      isArchived: true,
+    });
     expect(await namesOf(page.orders)).toEqual(["Eigen 1", "Eigen 2"]);
   });
 });
