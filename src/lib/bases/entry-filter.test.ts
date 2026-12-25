@@ -2,13 +2,14 @@ import { describe, expect, it } from "vitest";
 import { BASE_FIELD_TYPES, type BaseFieldType } from "@/lib/fields/value";
 import type { EntryField } from "./entry";
 import {
+  chartGroup,
   checkConditions,
   checkFilter,
   groupConditions,
   type BaseCondition,
   type BaseFilter,
 } from "./entry-filter";
-import { BASE_COMPARISONS } from "./rules";
+import { BASE_COMPARISONS, type BaseInterval } from "./rules";
 
 const id = (n: number) =>
   `a0000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -340,7 +341,14 @@ describe("groupConditions", () => {
   const of = (
     type: BaseFieldType | keyof typeof lookups,
     value: string | number | boolean | null,
-    interval?: "day" | "month" | "year",
+    interval?: BaseInterval,
+  ) => partOf(type, { value, interval });
+  const partOf = (
+    type: BaseFieldType | keyof typeof lookups,
+    part: { interval?: BaseInterval } & (
+      | { value: string | number | boolean | null }
+      | { besides: (string | number | boolean)[] }
+    ),
   ) => {
     const field =
       type in lookups
@@ -348,11 +356,7 @@ describe("groupConditions", () => {
         : fieldId(type as BaseFieldType);
     const made = groupConditions(
       fields.find(({ id }) => id === field)!,
-      {
-        fieldId: field,
-        value,
-        interval,
-      },
+      { fieldId: field, ...part },
     );
     // Whatever a group has for a value, the filter takes.
     expect(checkConditions(made, fields, optionIds).status).toBe("ok");
@@ -385,6 +389,57 @@ describe("groupConditions", () => {
     expect(of("latest", "9999", "year")).toEqual([
       ["gte", "9999-01-01"],
       ["lte", "9999-12-31"],
+    ]);
+    expect(of("date", "2026-W53", "week")).toEqual([
+      ["gte", "2026-12-28"],
+      ["lte", "2027-01-03"],
+    ]);
+  });
+
+  it("are none for what is no period", () => {
+    const field = fieldId("date");
+    for (const value of ["2027", "2027-01-15", "2027-W01"]) {
+      for (const part of [{ value }, { besides: [value] }]) {
+        const made = groupConditions(
+          fields.find(({ id }) => id === field)!,
+          {
+            fieldId: field,
+            interval: "month",
+            ...part,
+          },
+        );
+        expect(checkConditions(made, fields, optionIds).status, value).toBe(
+          "invalid",
+        );
+      }
+    }
+  });
+
+  it("are for the rest of a chart what has something else, or is earlier", () => {
+    expect(partOf("text", { besides: ["a", "b"] })).toEqual([
+      ["besides", "a", "b"],
+    ]);
+    expect(partOf("multi_select", { besides: [option] })).toEqual([
+      ["besides", option],
+    ]);
+    expect(
+      partOf("created_at", {
+        interval: "week",
+        besides: ["2027-W01", "2026-W53", "2027-W02"],
+      }),
+    ).toEqual([["lt", "2026-12-28"]]);
+    const parts = [
+      { value: "a" },
+      { value: null },
+      { value: null, combined: 3 },
+    ];
+    const named = parts.map((part) =>
+      chartGroup({ fieldId: "f" }, parts, part),
+    );
+    expect(named).toEqual([
+      { fieldId: "f", value: "a" },
+      { fieldId: "f", value: null },
+      { fieldId: "f", besides: ["a"] },
     ]);
   });
 });

@@ -18,10 +18,14 @@ import {
   BASE_INTERVALS,
   BASE_MATCHES,
   CARD_SIZES,
+  CHART_KINDS,
+  MAX_CHART_COLORS,
+  MAX_CHART_GROUPS,
   MAX_CONDITION_VALUES,
   MAX_CONDITIONS,
   MAX_SORT_FIELDS,
   MAX_SUMMARY_FIELDS,
+  type BaseInterval,
   type BaseViewPresentation,
 } from "./rules";
 
@@ -88,6 +92,23 @@ export const baseFilterSchema = z
     message: `At most ${MAX_CONDITIONS} conditions.`,
   });
 
+const groupSchema = z.strictObject({
+  fieldId,
+  interval: z.enum(BASE_INTERVALS).optional(),
+  descending: z.boolean().optional(),
+});
+/** Its first group is the one of the view. */
+const chartSchema = z.strictObject({
+  kind: z.enum(CHART_KINDS),
+  value: z.union([
+    z.strictObject({ summary: z.literal("count") }),
+    z.strictObject({ summary: z.enum(["sum", "average"]), fieldId }),
+  ]),
+  /** What a column, a bar or a line is divided by. */
+  secondGroup: groupSchema.optional(),
+});
+export type ChartOptions = z.output<typeof chartSchema>;
+
 const once = { message: "A field is named twice." };
 export const baseViewOptionsSchema = z
   .strictObject({
@@ -100,14 +121,7 @@ export const baseViewOptionsSchema = z
         once,
       )
       .default([]),
-    group: z
-      .strictObject({
-        fieldId,
-        interval: z.enum(BASE_INTERVALS).optional(),
-        descending: z.boolean().optional(),
-      })
-      .nullable()
-      .default(null),
+    group: groupSchema.nullable().default(null),
     /**
      * What stands beside the name, null for all in the order of the fields. The cards of a gallery or a board
      * show two of them then.
@@ -131,6 +145,8 @@ export const baseViewOptionsSchema = z
     imageField: fieldId.optional(),
     /** Left out for "medium". */
     cardSize: z.enum(CARD_SIZES).optional(),
+    /** Left out for the number of entries as columns. */
+    chart: chartSchema.optional(),
   })
   .refine(
     (options) => JSON.stringify(options).length <= BASE_VIEW_OPTIONS_MAX_LENGTH,
@@ -184,6 +200,62 @@ export function withLanes(
   const lanes = fields.filter(canBeLanes);
   if (lanes.some(({ id }) => id === options.group?.fieldId)) return options;
   return { ...options, group: lanes[0] ? { fieldId: lanes[0].id } : null };
+}
+
+const COUNTED: ChartOptions = { kind: "column", value: { summary: "count" } };
+/**
+ * The options as a chart shows them. Without a choice it has the number of entries as columns, by the first
+ * field that could be the columns of a board, else by month. A single number needs no group.
+ */
+export function withChart(
+  options: BaseViewOptions,
+  fields: EntryField[],
+  presentation: BaseViewPresentation,
+): BaseViewOptions {
+  if (presentation !== "chart") return options;
+  const { chart = COUNTED, group } = options;
+  if (group || chart.kind === "number") return { ...options, chart };
+  const lanes = fields.find(canBeLanes);
+  const dated = fields.find((field) => canGroupBy(field) && hasPeriods(field));
+  return {
+    ...options,
+    chart,
+    group: lanes
+      ? { fieldId: lanes.id }
+      : dated
+        ? { fieldId: dated.id, interval: "month" }
+        : null,
+  };
+}
+
+export type ChartGroupBy = {
+  fieldId: string;
+  interval?: BaseInterval;
+  descending?: boolean;
+  /** How many of its groups stand on their own. */
+  most: number;
+};
+/** What readBaseChart is asked for by these options, which withChart or a copy of them has filled. */
+export function chartQuery({
+  chart = COUNTED,
+  group,
+}: Pick<BaseViewOptions, "chart" | "group">): {
+  value: ChartOptions["value"];
+  groupBy: ChartGroupBy[];
+} {
+  const { kind, value, secondGroup } = chart;
+  if (!group || kind === "number") return { value, groupBy: [] };
+  if (kind === "ring") {
+    return { value, groupBy: [{ ...group, most: MAX_CHART_COLORS }] };
+  }
+  const second = secondGroup && { ...secondGroup, most: MAX_CHART_COLORS };
+  return {
+    value,
+    groupBy: [
+      { ...group, most: MAX_CHART_GROUPS },
+      ...(second ? [second] : []),
+    ],
+  };
 }
 
 type AnyField = Pick<EntryField, "id" | "type">;
@@ -308,7 +380,9 @@ export type IgnoredBasePart = {
     | "fields"
     | "widths"
     | "summaries"
-    | "imageField";
+    | "imageField"
+    | "chartValue"
+    | "secondGroup";
   /** Null for the group that a board needs and the view does not have. */
   fieldId: string | null;
   /** Of a condition the single value it lacks, of a group its interval, of a summary what it is. */
@@ -322,7 +396,7 @@ type StoredCondition = Extract<StoredPart, { fieldId: string }>;
  * The options as they apply to the table as it is now. What it no longer has is left out and named,
  * and a condition without any value left does not hold back anything. "ich" stays "ich". A link to
  * something hidden or unknown stays as well, because telling would give it away. A board without the
- * group it needs has none, and that is named, too.
+ * group it needs has none, and that is named, too. A chart whose value is gone counts the entries.
  */
 export function resolveBaseViewOptions(
   stored: BaseViewOptions,
@@ -387,7 +461,49 @@ export function resolveBaseViewOptions(
     return values.length > 0 ? [{ ...condition, values }] : [];
   };
 
-  const { filter, sort, group, imageField, cardSize } = stored;
+  const keptGroup = (
+    key: "group" | "secondGroup",
+    group: z.output<typeof groupSchema> | null | undefined,
+    fits: (field: EntryField) => boolean,
+  ): z.output<typeof groupSchema> | null =>
+    group && offers(key, group.fieldId, fits)
+      ? {
+          ...group,
+          interval:
+            group.interval &&
+            offers(
+              key,
+              group.fieldId,
+              (field) => !comparedAs(field) || hasPeriods(field),
+              group.interval,
+            )
+              ? group.interval
+              : undefined,
+        }
+      : null;
+  const keptChart = ({
+    kind,
+    value,
+    secondGroup: second,
+  }: ChartOptions): ChartOptions => {
+    const { summary } = value;
+    const isKept =
+      summary === "count" ||
+      offers(
+        "chartValue",
+        value.fieldId,
+        (field) => summariesFor(field).includes(summary),
+        summary,
+      );
+    const secondGroup = keptGroup("secondGroup", second, canGroupBy);
+    return {
+      kind,
+      value: isKept ? value : COUNTED.value,
+      ...(secondGroup && { secondGroup }),
+    };
+  };
+
+  const { filter, sort, group, imageField, cardSize, chart } = stored;
   const isBoard = presentation === "board";
   if (isBoard && !group) ignored.push({ key: "group", fieldId: null });
   const options: BaseViewOptions = {
@@ -400,22 +516,7 @@ export function resolveBaseViewOptions(
       }),
     },
     sort: sort.filter(({ fieldId }) => offers("sort", fieldId, canSortBy)),
-    group:
-      group && offers("group", group.fieldId, isBoard ? canBeLanes : canGroupBy)
-        ? {
-            ...group,
-            interval:
-              group.interval &&
-              offers(
-                "group",
-                group.fieldId,
-                (field) => !comparedAs(field) || hasPeriods(field),
-                group.interval,
-              )
-                ? group.interval
-                : undefined,
-          }
-        : null,
+    group: keptGroup("group", group, isBoard ? canBeLanes : canGroupBy),
     fields:
       stored.fields?.filter(
         // The name is always there.
@@ -428,6 +529,7 @@ export function resolveBaseViewOptions(
         imageField,
       }),
     ...(cardSize && { cardSize }),
+    ...(chart && { chart: keptChart(chart) }),
   };
   return { options, ignored };
 }

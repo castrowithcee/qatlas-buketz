@@ -8,6 +8,7 @@ import {
   baseUsagePath,
   filesPath,
 } from "@/lib/auth/routes";
+import { hasPlacePermission } from "@/lib/permissions";
 import { ownBases } from "../../../../own-workspaces";
 import { getPagesShowingBase } from "@/lib/links";
 import { listPublicBaseUses } from "@/lib/shares/public-bases";
@@ -25,6 +26,12 @@ export default async function BaseLayout({
 }) {
   const { id, baseId } = await params;
   const { actor, base, canManage } = await requireBase(id, baseId);
+  const seesHistory = await hasPlacePermission(
+    "base",
+    actor,
+    baseId,
+    "project.history",
+  );
   const areaId = base.personalAreaId;
   const usage = await getPagesShowingBase(actor, baseId);
   const isPublic = (await listPublicBaseUses(actor, baseId)).length > 0;
@@ -47,6 +54,7 @@ export default async function BaseLayout({
               archived: base.archived,
             }}
             canManage={canManage}
+            seesHistory={seesHistory}
             personal={
               areaId
                 ? await loadPersonalPlace(

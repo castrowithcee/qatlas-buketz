@@ -151,9 +151,7 @@ describe("what of a view may be public", () => {
     expect(typeof plan(fields, {}, condition("n", ME))).toBe("object");
     expect(plan(fields, {}, condition("gone", "x"))).toBe("unavailable_filter");
     expect(plan(fields, {}, condition("f", "x"))).toBe("unavailable_filter");
-    expect(
-      plan(fields, {}, {}, "chart" as unknown as BaseViewPresentation),
-    ).toBe("unknown_presentation");
+    expect(plan(fields, {}, {}, "chart")).toBe("unknown_presentation");
     expect(
       planned(fields, {}, { ...condition("p", "somebody"), fields: [] }).used,
     ).toEqual([{ name: "Feld p", type: "person", for: ["filter"] }]);

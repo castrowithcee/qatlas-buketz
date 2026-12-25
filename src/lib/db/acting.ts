@@ -7,6 +7,13 @@ export const ACTING_ACCOUNT_SETTING = "buketz.acting_account";
 export const ACTING_TOKEN_SETTING = "buketz.acting_token";
 
 /**
+ * Names the operation that the transaction belongs to and its kind, which others take part in as well, see
+ * app.line_of_base_operation.
+ */
+export const NAME_OPERATION =
+  "SELECT set_config('buketz.operation', $1, true), set_config('buketz.operation_kind', $2, true)";
+
+/**
  * The statements that bind a transaction to the actor, in order, before anything else runs in it.
  * For a read-only token the last one makes the whole transaction read only. PostgreSQL refuses to
  * take that back once a query has run.
@@ -15,14 +22,20 @@ export function actingStatements(
   actor: Actor,
 ): { text: string; values: unknown[] }[] {
   if (!UUID.test(actor.accountId)) throw new Error("Invalid acting account id");
-  const account = {
-    text: "SELECT set_config($1, $2, true)",
-    values: [ACTING_ACCOUNT_SETTING, actor.accountId],
-  };
-  if (actor.tokenId === undefined) return [account];
+  const account = [
+    {
+      text: "SELECT set_config($1, $2, true)",
+      values: [ACTING_ACCOUNT_SETTING, actor.accountId],
+    },
+  ];
+  if (actor.operationId !== undefined) {
+    if (!UUID.test(actor.operationId)) throw new Error("Invalid operation id");
+    account.push({ text: NAME_OPERATION, values: [actor.operationId, "edit"] });
+  }
+  if (actor.tokenId === undefined) return account;
   if (!UUID.test(actor.tokenId)) throw new Error("Invalid acting token id");
   return [
-    account,
+    ...account,
     {
       text: "SELECT set_config($1, $2, true)",
       values: [ACTING_TOKEN_SETTING, actor.tokenId],

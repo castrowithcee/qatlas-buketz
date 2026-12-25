@@ -724,6 +724,8 @@ describe("a view that cannot be shown", () => {
 
 describe("what changes later", () => {
   it("misses nothing that was still open when the base was shown", async () => {
+    // Otherwise the pages before this one have the change noted.
+    admin(`DELETE FROM app.public_base WHERE table_id = '${table}';`);
     const [id = ""] = await write([
       { values: { [field.name]: "Offengeblieben", [field.stock]: 2 } },
     ]);

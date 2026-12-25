@@ -26,7 +26,12 @@ const monthName = new Intl.DateTimeFormat("de-DE", {
   timeZone: "UTC",
 });
 /** Of what a group of days is told as. */
-export const periodText = (value: string, interval: BaseInterval) =>
-  interval === "month"
+export function periodText(value: string, interval: BaseInterval): string {
+  if (interval === "week") {
+    const [year, week] = value.split("-W");
+    return `KW ${Number(week)}, ${year}`;
+  }
+  return interval === "month"
     ? monthName.format(new Date(`${value}-01`))
     : dayText(value);
+}

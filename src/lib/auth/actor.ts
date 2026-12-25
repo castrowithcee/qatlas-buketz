@@ -4,7 +4,12 @@
  * narrows them to the restriction of the token (see src/lib/db/acting.ts). An operation that acts
  * for a request must therefore pass the actor on whole, not only its account.
  */
-export type Actor = Readonly<{ accountId: string; tokenId?: string }>;
+export type Actor = Readonly<{
+  accountId: string;
+  tokenId?: string;
+  /** The operation that everything it does belongs to, over several transactions, see src/lib/bases/operation.ts. */
+  operationId?: string;
+}>;
 
 export function accountActor(accountId: string): Actor {
   return { accountId };

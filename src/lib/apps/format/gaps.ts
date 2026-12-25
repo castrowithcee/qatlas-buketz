@@ -2,6 +2,7 @@ import type { EntryField } from "@/lib/bases/entry";
 import { filterConditions, type BaseFilter } from "@/lib/bases/entry-filter";
 import {
   baseViewOptionsSchema,
+  chartQuery,
   resolveBaseViewOptions,
   type BaseViewSource,
 } from "@/lib/bases/view-options";
@@ -163,6 +164,25 @@ function collectGaps(
         gap("filter", fieldId, reason, value);
       }
     };
+    /** Without one of its fields a chart would tell another number. */
+    const checkChart = (view: AppView) => {
+      const table = source.tables.get(view.tableId);
+      const { group, chart } = view.options;
+      if (!table || view.presentation !== "chart") return;
+      const { ignored } = resolveBaseViewOptions(
+        baseViewOptionsSchema.parse({ group, chart }),
+        table,
+      );
+      const { value, groupBy } = chartQuery(view.options);
+      const drawn = [value, ...groupBy].flatMap((part) =>
+        "fieldId" in part ? part.fieldId : [],
+      );
+      for (const { fieldId } of ignored) {
+        if (fieldId === null || !drawn.includes(fieldId)) continue;
+        const isThere = table.fields.some(({ id }) => id === fieldId);
+        gap("field", fieldId, isThere ? "unfit" : "missing");
+      }
+    };
     const checkGrants = (visibleTo: string[] = []) => {
       for (const id of visibleTo)
         if (!source.grants.has(id)) gap("grant", id, "missing");
@@ -216,6 +236,7 @@ function collectGaps(
           else {
             checkTable(view.tableId);
             checkFilter(view.tableId, view.options.filter);
+            checkChart(view);
           }
           checkFilter(view?.tableId, block.filter);
           checkOwn(view?.tableId, block.own);

@@ -3,7 +3,8 @@ import type { BaseFieldType } from "@/lib/fields/value";
 import { comparedAs } from "./entry";
 import { filterConditions } from "./entry-filter";
 import type { BaseField } from "./fields";
-import { BASE_VIEW_PRESENTATIONS, type BaseViewPresentation } from "./rules";
+import { isPublicPresentation, type PublicPresentation } from "./public-format";
+import type { BaseViewPresentation } from "./rules";
 import {
   canBeLanes,
   cardImageOf,
@@ -36,7 +37,7 @@ const PUBLIC_RESULTS = ["text", "number", "boolean", "date"];
 /** What is held when somebody shows a view, see app.public_base. Fields by id. */
 export type PublicBaseDefinition = {
   tableId: string;
-  presentation: BaseViewPresentation;
+  presentation: PublicPresentation;
   /** Those that are shown, in their order. */
   fields: string[];
   filter: BaseViewOptions["filter"];
@@ -208,7 +209,7 @@ export function planPublicBase(
   /** What the view names and the options lack for that reason. */
   ignored: IgnoredBasePart[] = [],
 ): PublicBasePlan | PublicBaseRefusal {
-  if (!BASE_VIEW_PRESENTATIONS.includes(presentation)) {
+  if (!isPublicPresentation(presentation)) {
     return "unknown_presentation";
   }
   // Without that part it would show other entries than somebody meant it to. A board without a choice has its usual

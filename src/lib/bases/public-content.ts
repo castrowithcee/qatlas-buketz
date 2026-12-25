@@ -6,6 +6,7 @@ import type { BaseEntry, BaseEntryValues } from "./entry";
 import { filterConditions } from "./entry-filter";
 import { listBaseEntries } from "./entry-query";
 import { listBaseFields, type BaseField } from "./fields";
+import { periodOf } from "./periods";
 import { MAX_PUBLIC_CELLS, MAX_PUBLIC_CHARACTERS } from "./public-budget";
 import type { PublicBaseCell, PublicBaseContent } from "./public-format";
 import {
@@ -98,7 +99,6 @@ function cellOf(
     : { text: shorten(text) };
 }
 
-const LENGTH: Record<BaseInterval, number> = { day: 10, month: 7, year: 4 };
 const NO_VALUE = "Ohne Wert";
 
 type Group = { name: string; href?: string };
@@ -117,7 +117,7 @@ function groupsOf(
   return [
     {
       name: isDay
-        ? periodText(String(value).slice(0, LENGTH[interval]), interval)
+        ? periodText(periodOf(String(value).slice(0, 10), interval), interval)
         : cell.text,
       ...("href" in cell && { href: cell.href }),
     },

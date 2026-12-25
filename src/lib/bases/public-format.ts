@@ -1,11 +1,18 @@
 import { z } from "zod";
 import { COLORS } from "@/lib/catalogs/rules";
-import { BASE_VIEW_PRESENTATIONS } from "./rules";
 
 /**
  * What everybody reads of a base on a public page: finished texts, without any id. The worker writes it and the
  * public page takes nothing in another form.
  */
+
+/** Not a chart, whose numbers would tell of entries and fields that nobody confirmed. */
+const PUBLIC_PRESENTATIONS = ["table", "list", "gallery", "board"] as const;
+export type PublicPresentation = (typeof PUBLIC_PRESENTATIONS)[number];
+export const isPublicPresentation = (
+  presentation: string,
+): presentation is PublicPresentation =>
+  (PUBLIC_PRESENTATIONS as readonly string[]).includes(presentation);
 
 const cellSchema = z.union([
   z.strictObject({ text: z.string() }),
@@ -19,7 +26,7 @@ const cellSchema = z.union([
   z.null(),
 ]);
 export const publicBaseContentSchema = z.strictObject({
-  presentation: z.enum(BASE_VIEW_PRESENTATIONS),
+  presentation: z.enum(PUBLIC_PRESENTATIONS),
   columns: z.array(z.string()).min(1),
   groups: z.array(
     z.strictObject({

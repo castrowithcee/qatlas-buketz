@@ -387,6 +387,10 @@ export function baseRulesPath(workspaceId: string, baseId: string): string {
   return `${basePath(workspaceId, baseId)}/regeln`;
 }
 
+/** What was done with the entries of a base. */
+export const baseHistoryPath = (workspaceId: string, baseId: string) =>
+  `${basePath(workspaceId, baseId)}/verlauf`;
+
 export function baseTablePath(
   workspaceId: string,
   baseId: string,
@@ -424,6 +428,15 @@ export function baseCommentPath(
 ): string {
   return `${baseEntryPath(workspaceId, baseId, tableId, entryId)}&${COMMENT_PARAM}=${commentId}`;
 }
+
+/** What happened to one entry. */
+export const baseEntryHistoryPath = (
+  workspaceId: string,
+  baseId: string,
+  tableId: string,
+  entryId: string,
+) =>
+  `${baseTablePath(workspaceId, baseId, tableId)}/eintraege/${entryId}/verlauf`;
 
 export function baseFieldsPath(
   workspaceId: string,
