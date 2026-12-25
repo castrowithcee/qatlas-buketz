@@ -58,7 +58,7 @@ test("builds a form and a button, and uses them with access to edit", async ({
   );
   const settings = page.getByRole("complementary", { name: "Einstellungen" });
 
-  await page.goto(`${app.path}/bearbeiten`);
+  await page.goto(`${app.inWorkspace}/bearbeiten`);
   const form = added(page, "Formular");
   await hydrated(form);
   await expect(added(page, "Knopf")).toHaveCount(0);
@@ -70,7 +70,7 @@ test("builds a form and a button, and uses them with access to edit", async ({
   await settings.getByRole("checkbox", { name: "Nummer ist Pflicht" }).check();
   await saved(page);
 
-  await page.goto(`${app.path}/bearbeiten/${wines}`);
+  await page.goto(`${app.inWorkspace}/bearbeiten/${wines}`);
   const button = added(page, "Knopf");
   await hydrated(button);
   await button.click();
