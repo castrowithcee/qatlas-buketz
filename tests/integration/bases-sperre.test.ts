@@ -17,8 +17,10 @@ import {
   getAppEntry,
   giveAppAccess,
   openApp,
+  pressAppButton,
   publishBaseApp,
   saveBaseAppDraft,
+  sendAppForm,
 } from "@/lib/apps";
 import type { AppDocument } from "@/lib/apps/format";
 import type { Actor } from "@/lib/auth/actor";
@@ -1004,7 +1006,22 @@ describe("from somewhere else", () => {
       [table.name]: "Riesling",
       [amount]: 1,
     });
+    const button = (
+      await addField(member, table, { name: "Knopf", type: "button" })
+    ).id;
+    const rule = got(
+      await createBaseAutomation(member, base, {
+        trigger: {
+          type: "entry.button_pressed",
+          ...{ tableId: table.id, fieldId: button },
+        },
+        action: { type: "set_field", fieldId: amount, value: 7 },
+      }),
+      "created",
+    ).automation.id;
     const pageId = createBlockId();
+    const blockIds = { form: createBlockId(), button: createBlockId() };
+    const frame = (y: number) => ({ x: 0, y, w: 12, h: 1 });
     const document = (name = "Weine") =>
       ({
         version: 1,
@@ -1015,6 +1032,14 @@ describe("from somewhere else", () => {
               {
                 ...{ id: createBlockId(), x: 0, y: 0, w: 12, h: 1 },
                 ...{ type: "field", fieldId: amount, editable: true },
+              },
+              {
+                ...{ id: blockIds.form, ...frame(1), type: "form" },
+                ...{ tableId: table.id, fields: [{ fieldId: table.name }] },
+              },
+              {
+                ...{ id: blockIds.button, ...frame(2), type: "button" },
+                ...{ ruleId: rule, label: "Los" },
               },
             ],
           },
@@ -1043,13 +1068,28 @@ describe("from somewhere else", () => {
         state: (await getAppEntry(who, place, entry))!.state ?? "none",
         values: { [amount]: value },
       });
+    const send = (who: Actor, name: string) =>
+      sendAppForm(
+        who,
+        { appId: app, pageId, blockId: blockIds.form },
+        { [table.name]: name },
+      );
+    const press = (who: Actor) =>
+      pressAppButton(
+        who,
+        { appId: app, pageId, blockId: blockIds.button },
+        entry,
+      );
     const guest = actor("guest");
     got(await change(guest, 2), "changed");
+    got(await send(guest, "Merlot"), "sent");
     let version = 1;
     for (const to of ["locked", "restricted"] as const) {
       await set(base, to);
       const before = stateOf(base);
       expect(await change(guest, 9)).toEqual({ status: "forbidden" });
+      expect(await send(guest, "Zu spät")).toEqual({ status: "forbidden" });
+      expect(await press(guest)).toEqual({ status: "forbidden" });
       expect(await openApp(guest, app)).not.toBeNull();
       expect(stateOf(base)).toEqual(before);
       got(
@@ -1062,6 +1102,8 @@ describe("from somewhere else", () => {
     }
     await set(base, "none");
     got(await change(guest, 3), "changed");
+    got(await send(guest, "Silvaner"), "sent");
+    got(await press(guest), "pressed");
   });
 
   it("neither an undo nor a conversion that was prepared before goes through", async () => {
