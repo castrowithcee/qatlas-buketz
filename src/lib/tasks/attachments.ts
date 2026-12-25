@@ -28,7 +28,7 @@ export type Attachment = {
   attachedBy: EntryActor;
   /** Calendar date in UTC. */
   attachedOn: string;
-  /** Null without project.history in the project of the file. */
+  /** Null without project.history in the project of the file, and in one that keeps its history. */
   attachedAt: string | null;
 };
 export type AttachmentField = keyof Attachment;
@@ -52,6 +52,7 @@ export const ATTACHMENT_COLUMNS: Record<AttachmentField, string> = {
   attachedBy: entryActor("a"),
   attachedOn: "to_char(a.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD')",
   attachedAt: `CASE WHEN app.has_place_permission(a.project_id, 'project.history')
+                         AND app.sees_object_past(a.file_id, a.created_at)
                     THEN ${instant("a.created_at")} END`,
 };
 

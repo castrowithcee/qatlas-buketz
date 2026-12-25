@@ -191,7 +191,7 @@ export const attachmentShape = {
   attachedOn: z.string().meta({ description: "Date in UTC, YYYY-MM-DD." }),
   attachedAt: z.string().nullable().meta({
     description:
-      "ISO 8601 in UTC, null unless the account may edit in the project of the file.",
+      "ISO 8601 in UTC, null unless the account may see the history in the project of the file. Also null for what stays with the history of another place that the file was in.",
   }),
 };
 const projectsShape = {

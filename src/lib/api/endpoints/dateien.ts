@@ -13,7 +13,7 @@ import { teamspaceParamsSchema } from "./projektwissen";
 import { baseParamsSchema, projectParamsSchema } from "./zugriff";
 
 export const historyOnly =
-  "null unless the account may see the history in the place, because only then it may see who worked when.";
+  "null unless the account may see the history in the place, because only then it may see who worked when. Also null for what was done in another place that somebody moved it out of without the permission to see the history there, unless the account may see it in that place too.";
 export const fileSchema = z.object({
   id: z.uuid(),
   projectId: z.uuid().nullable().meta({

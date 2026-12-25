@@ -42,7 +42,8 @@ export function BoardTile({
 }) {
   const [renaming, setRenaming] = useState(false);
   const [said, setSaid] = useState<Said>();
-  const { id, name, version, revision, symbol, lastChange } = board;
+  const { id, name, version, revision, symbol, lastChange, seesHistory } =
+    board;
   const href = boardPath(workspaceId, inArea ? null : place, id);
   return (
     <li
@@ -111,7 +112,7 @@ export function BoardTile({
             canShare={board.canShare}
             inArea={inArea}
             // The time is only there for who may see the history.
-            hasHistory={lastChange.at !== null}
+            hasHistory={seesHistory}
             onRename={() => setRenaming(true)}
             tell={(tone, text) => setSaid({ tone, text })}
           />

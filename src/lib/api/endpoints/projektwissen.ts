@@ -409,7 +409,7 @@ const pageVersionShape = {
 export const pageVersionSchema = z.object(pageVersionShape);
 export const hiddenVersionsSchema = z.boolean().meta({
   description:
-    "Whether history of the page is hidden, because it is from another place and the account may not see it there. It tells neither who nor when nor how much.",
+    "Whether some of the history is hidden, because it is from another place and the account may not see it there. It tells neither who nor when nor how much.",
 });
 export const PAGE_VERSION_CORE_FIELDS = [
   "number",
