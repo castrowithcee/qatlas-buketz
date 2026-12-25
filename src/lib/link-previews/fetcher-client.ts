@@ -5,6 +5,7 @@ import {
   INLINE_CONTENT_TYPES,
   SNIFFED_BYTES,
 } from "@/lib/files/rules";
+import { pingService } from "@/lib/health/ping";
 import {
   FETCHER_PORT,
   ICON_MAX_BYTES,
@@ -17,6 +18,11 @@ import {
 
 const FETCHER_URL = `http://fetcher:${FETCHER_PORT}`;
 const TIMEOUT_MS = 15_000;
+
+/** Whether the service answers at all. */
+export const pingFetcher = (baseUrl = FETCHER_URL): Promise<boolean> =>
+  pingService(baseUrl);
+
 const base64Length = (bytes: number) => Math.ceil(bytes / 3) * 4;
 // Two assets plus the texts, escaped generously.
 const MAX_ANSWER_BYTES =

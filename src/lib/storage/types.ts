@@ -27,6 +27,11 @@ export type Storage = {
   delete(key: string): Promise<void>;
   /** Removes what crashed writes left behind and is older than olderThanMs; returns the count. */
   removeStale(olderThanMs: number): Promise<number>;
+  /**
+   * Writes, reads and deletes something small, and throws when that does not work. freeBytes is what
+   * the volume has left, null when nobody knows.
+   */
+  check(): Promise<{ freeBytes: number | null }>;
 };
 
 export class StorageTooLargeError extends Error {
