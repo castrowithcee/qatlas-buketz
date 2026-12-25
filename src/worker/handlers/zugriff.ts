@@ -1,3 +1,7 @@
+import {
+  mailChangedPassword,
+  PASSWORD_MAIL_JOB,
+} from "@/lib/accounts/password-mail";
 import { INSPECTION_MAIL_JOB } from "@/lib/inspection/job";
 import { mailInspectedMember, purgeInspections } from "@/lib/inspection/worker";
 import { PLACE_PURGE_JOB, purgePlaces } from "@/lib/places/purge";
@@ -10,5 +14,6 @@ export const zugriffHandlers: JobHandlers = {
   [WORKSPACE_PURGE_JOB]: (_payload, _lastAttempt, stopping) =>
     purgeWorkspaces(stopping),
   "inspections.cleanup": purgeInspections,
+  [PASSWORD_MAIL_JOB]: (payload) => mailChangedPassword(payload),
   [INSPECTION_MAIL_JOB]: (payload) => mailInspectedMember(payload),
 };

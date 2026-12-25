@@ -3,6 +3,7 @@ import { MARKDOWN_FILE_MAX_BYTES, normalizeFileName } from "@/lib/files/rules";
 import { analyzeDocuments, ConversionError } from "@/lib/pages/collab";
 import { checkContent, titleFromName } from "@/lib/pages/rules";
 import { MAX_ENTRY_BYTES } from "@/lib/reader/protocol";
+import { listEntries, withContent, type StoredContent } from "../archive";
 import type { AnalyzedDocument, AnalyzeInput, ContentError } from "./analyze";
 import type { ArchivedSymbol } from "./symbol";
 import { readPageArchive } from "./archive";
@@ -11,13 +12,7 @@ import {
   type CollectionPage,
   type CollectionResult,
 } from "./collection";
-import {
-  listEntries,
-  selectContents,
-  unpackEntries,
-  withContent,
-  type StoredContent,
-} from "./contents";
+import { selectContents, unpackEntries } from "./contents";
 import { HAS_ORIGINS_SQL, type SkippedEntries } from "./index";
 import { PageImportFailure, whileCurrent, type PageImportJob } from "./job";
 import {

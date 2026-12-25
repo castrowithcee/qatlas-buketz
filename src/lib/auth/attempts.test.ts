@@ -27,8 +27,21 @@ vi.mock("@/lib/rate-limit/counting", async (original) => ({
 const query = vi.fn();
 vi.mock("@/lib/db", () => ({ getPool: vi.fn(), query }));
 const recordSignIn = vi.fn();
+const passwordOf = (accountId: string) =>
+  tables.auth_account!.find((row) => row.user_id === accountId)!
+    .password as string;
+/** Lets something else happen before the password is looked at again. */
+let meanwhile: (() => void) | undefined;
+const holdsPassword = vi.fn(
+  async (accountId: string, password: string | null) => {
+    meanwhile?.();
+    return passwordOf(accountId) === password;
+  },
+);
 vi.mock("./account-state", () => ({
   isAccountOpen: async () => true,
+  readPassword: async (accountId: string) => passwordOf(accountId),
+  holdsPassword,
   recordSignIn,
 }));
 const log = vi.fn();
@@ -67,6 +80,7 @@ beforeEach(async () => {
   consumeLimits.mockClear();
   query.mockClear();
   mails.length = 0;
+  meanwhile = undefined;
   const password = await hashPassword(KEEPS);
   const now = new Date();
   const stamps = { created_at: now, updated_at: now };
@@ -328,6 +342,40 @@ describe("the second factor", () => {
     expect(left.get("second-factor:anna")).toBe(10);
   });
 
+  it("is no way in once the password has changed", async () => {
+    const isIn = (answer: Response) =>
+      /session_token=[^;]/.test(answer.headers.getSetCookie().join());
+    const right = passwordOf("anna");
+    const change = () => (tables.auth_account![0]!.password = "changed");
+    // Between the password and the wait for the code.
+    holdsPassword.mockResolvedValueOnce(true);
+    meanwhile = change;
+    query.mockClear();
+    const refused = await new Browser().signIn(people.anna);
+    expect(refused.status).toBe(401);
+    expect(isIn(refused)).toBe(false);
+    expect(query.mock.calls).toEqual([
+      [
+        "DELETE FROM auth_verification WHERE id = $1",
+        [tables.auth_verification!.at(-1)!.id],
+      ],
+    ]);
+
+    // While the code is checked.
+    meanwhile = undefined;
+    tables.auth_account![0]!.password = right;
+    const browser = new Browser();
+    await browser.signIn(people.anna);
+    meanwhile = change;
+    const answer = await verify(browser, await code());
+    expect(answer.status).toBe(401);
+    expect(isIn(answer)).toBe(false);
+    expect(query).toHaveBeenLastCalledWith(
+      "DELETE FROM auth_session WHERE id = $1",
+      [tables.auth_session!.at(-1)!.id],
+    );
+  });
+
   it("counts wrong, used and backup codes alike, and says how long to wait", async () => {
     const browser = new Browser();
     await browser.signIn(people.anna);
@@ -429,37 +477,29 @@ describe("a changed password", () => {
   const change = (browser: Browser, currentPassword: string) =>
     browser.post("/change-password", { currentPassword, newPassword: NEXT });
 
-  it("ends the former access of the account and tells the person", async () => {
+  it("tells the database which session stays and which password it replaces", async () => {
     const browser = new Browser();
     await browser.signIn(people.anna);
+    const former = passwordOf("anna");
     expect((await change(browser, "wrong")).status).toBe(400);
-    expect(query).not.toHaveBeenCalled();
-    expect(mails).toEqual([]);
+    expect(tables.auth_account![0]!.former_password).toBeUndefined();
 
     expect((await change(browser, KEEPS)).status).toBe(200);
-    expect(query.mock.calls).toEqual([
-      [
-        expect.stringContaining("DELETE FROM auth_session"),
-        ["anna", tables.auth_session![0]!.id],
-      ],
-    ]);
-    expect(mails).toEqual([
-      expect.objectContaining({
-        to: people.anna,
-        text: expect.stringContaining(`${ORIGIN}/passwort-vergessen`),
-      }),
-    ]);
+    expect(tables.auth_account![0]).toMatchObject({
+      changed_in: tables.auth_session![0]!.id,
+      former_password: former,
+    });
+    expect((await new Browser().signIn(people.anna, NEXT)).status).toBe(200);
   });
 
-  it("tells when the other sessions stay open", async () => {
-    const browser = new Browser();
-    await browser.signIn(people.anna);
-    query.mockRejectedValueOnce(new Error("gone"));
-    const answer = await change(browser, KEEPS);
-    expect(answer.status).toBe(500);
-    expect(await answer.json()).toMatchObject({ code: "SESSIONS_NOT_ENDED" });
-    expect(mails).toHaveLength(1);
-    expect((await new Browser().signIn(people.anna, NEXT)).status).toBe(200);
+  it("leaves no session to a sign-in with the former one", async () => {
+    meanwhile = () => (tables.auth_account![0]!.password = "changed");
+    const answer = await new Browser().signIn(people.anna);
+    expect(answer.status).toBe(401);
+    expect(answer.headers.getSetCookie()).toEqual([]);
+    expect(query.mock.calls).toEqual([
+      ["DELETE FROM auth_session WHERE id = $1", [tables.auth_session![0]!.id]],
+    ]);
   });
 
   it("needs a session, a token is none", async () => {

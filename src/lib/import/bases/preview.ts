@@ -1,3 +1,4 @@
+import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
 import { UUID } from "@/lib/bases/entry";
 import { withActingAccount } from "@/lib/db";
@@ -11,13 +12,14 @@ import {
 import { selectBaseClosed } from "./assign";
 import type { Difference, Exception } from "./compare";
 import { startBaseComparison } from "./comparison";
+import { countFiles, selectKnownFiles, type FileCounts } from "./files";
 import type { SourceValue } from "./format";
 import {
   lockBaseImport,
   selectBaseImportState,
   type BaseImportState,
 } from "./index";
-import { enqueueBaseImport, whileCurrent } from "./job";
+import { enqueueBaseImport, whileCurrent, type ImportBase } from "./job";
 import { toObject } from "./plan";
 import {
   BASE_PREVIEW_OUTCOMES,
@@ -70,6 +72,8 @@ export type BaseImportSummary = Outcomes & {
   newTables: number;
   newFields: number;
   newOptions: number;
+  /** Of the files that come with the entries or belong to the base of the source, each once. */
+  files: FileCounts;
   /** Whether the import adds a table, a field or an option, which only a manager of the base may. */
   needsManage: boolean;
   /** In the order of the source, with the entries by outcome. */
@@ -111,10 +115,10 @@ export type BasePreviewField = keyof BasePreviewItem;
 export async function makeBasePreview(job: ImportJob): Promise<void> {
   const comparison = await startBaseComparison(job);
   if (!comparison) return;
-  const { plan, next } = comparison;
+  const { plan, structure, namedFiles, next } = comparison;
   const created = (kind: string) =>
     plan.entries.filter((e) => e.kind === kind && e.action === "new").length;
-  const summary: BaseImportSummary = {
+  const summary: Omit<BaseImportSummary, "files"> = {
     ...noOutcomes(),
     exceptions: 0,
     newTables: created("table"),
@@ -177,15 +181,43 @@ export async function makeBasePreview(job: ImportJob): Promise<void> {
     }
   }
   summary.tables = [...tables.values()];
-  await whileCurrent(job, (client) =>
-    client.query(
+  await whileCurrent(job, async (client, base) => {
+    const { counts } = await countFiles(client, base, structure, namedFiles);
+    if (structure.folders) await rememberVersions(client, base, job.importId);
+    await client.query(
       "UPDATE base_import SET status = 'previewed', summary = $2, objects = $3 WHERE id = $1",
       [
         job.importId,
-        JSON.stringify(summary),
+        JSON.stringify({
+          ...summary,
+          files: counts,
+        } satisfies BaseImportSummary),
         JSON.stringify(plan.entries.map(toObject)),
       ],
-    ),
+    );
+  });
+}
+
+/** Of the files that an earlier import made, to tell later what somebody changed since then. */
+async function rememberVersions(
+  client: PoolClient,
+  base: ImportBase,
+  importId: string,
+): Promise<void> {
+  const known = await selectKnownFiles(client, base);
+  await client.query(
+    `UPDATE base_import_content c SET overwrite = false, file_version = x.version
+       FROM (SELECT w.storage_key, r.version
+               FROM base_import_content w
+               LEFT JOIN jsonb_to_recordset($2::jsonb) AS r (id text, version integer) ON r.id = w.origin_id
+              WHERE w.import_id = $1 AND w.origin_id IS NOT NULL) x
+      WHERE c.storage_key = x.storage_key`,
+    [
+      importId,
+      JSON.stringify(
+        Array.from(known, ([id, { version }]) => ({ id, version })),
+      ),
+    ],
   );
 }
 
