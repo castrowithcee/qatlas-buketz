@@ -1510,6 +1510,12 @@ describe("groups by the day of a time", () => {
       }),
       "created",
     ).view;
+    got(
+      await changeBaseView(owner, other, table.id, shown.id, {
+        ...{ version: shown.version, shared: true },
+      }),
+      "changed",
+    );
     const [pageId, blockId] = [createBlockId(), createBlockId()];
     const document = {
       version: 1,
