@@ -14,6 +14,7 @@ import type { Difference, Exception } from "./compare";
 import { startBaseComparison } from "./comparison";
 import { countFiles, selectKnownFiles, type FileCounts } from "./files";
 import type { SourceValue } from "./format";
+import { countNewViews } from "./take-views";
 import {
   lockBaseImport,
   selectBaseImportState,
@@ -72,6 +73,8 @@ export type BaseImportSummary = Outcomes & {
   newTables: number;
   newFields: number;
   newOptions: number;
+  /** Not in the previews of earlier releases. */
+  newViews?: number;
   /** Of the files that come with the entries or belong to the base of the source, each once. */
   files: FileCounts;
   /** Whether the import adds a table, a field or an option, which only a manager of the base may. */
@@ -190,6 +193,7 @@ export async function makeBasePreview(job: ImportJob): Promise<void> {
         job.importId,
         JSON.stringify({
           ...summary,
+          newViews: await countNewViews(client, base, comparison),
           files: counts,
         } satisfies BaseImportSummary),
         JSON.stringify(plan.entries.map(toObject)),

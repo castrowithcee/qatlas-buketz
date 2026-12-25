@@ -8,6 +8,7 @@ import {
   collectLeftOut,
   entrySchema,
   keyOf,
+  lacksViews,
   linkEnds,
   structureSchema,
   type BaseFile,
@@ -17,6 +18,7 @@ import {
   MAX_ENTRY_BYTES,
   MAX_FIELD_OPTIONS,
   MAX_STRUCTURE_BYTES,
+  MAX_TABLE_VIEWS,
 } from "./rules";
 
 const sample = readFileSync("tests/compat/import-base/v1.json");
@@ -149,7 +151,8 @@ describe("the format", () => {
       ...more,
       tables: more.tables.map((table) => ({ ...table, entries: [] })),
     });
-    expect(parsed.tables[0]).not.toHaveProperty("views");
+    expect(parsed.tables[0]!.views).toEqual([]);
+    expect(lacksViews(more, parsed.tables)).toBe(true);
     expect(parsed).not.toHaveProperty("automations");
     const names = { unknown: new Set<string>(), notTaken: new Set<string>() };
     collectLeftOut(more, "", names);
@@ -158,11 +161,33 @@ describe("the format", () => {
       "entries.locked",
       "theme",
     ]);
-    expect([...names.notTaken]).toEqual([
-      "entries.attachments",
-      "tables.views",
-      "automations",
-    ]);
+    expect([...names.notTaken]).toEqual(["entries.attachments", "automations"]);
+  });
+
+  it("takes the views that are as described, each once and only so many", () => {
+    const view = (id: string, more: object = {}) => ({
+      ...{ id, name: id, shared: true, own: false, presentation: "chart" },
+      ...{ options: {}, ...more },
+    });
+    const read = (views: unknown) => {
+      const own = file();
+      Object.assign(own.tables[0]!, { views });
+      const { tables } = structureSchema.parse({
+        ...own,
+        tables: own.tables.map((table) => ({ ...table, entries: [] })),
+      });
+      const ids = tables[0]!.views?.map(({ id }) => id);
+      return [ids, lacksViews(own, tables)];
+    };
+    expect(read([view("a"), view("b")])).toEqual([["a", "b"], false]);
+    const wrong = [7, view("a"), view("a"), view("b", { options: 1 })];
+    expect(read(wrong)).toEqual([["a"], true]);
+    expect(read([view("c", { presentation: "map" })])).toEqual([[], true]);
+    const [many, lacks] = read(
+      Array.from({ length: MAX_TABLE_VIEWS + 1 }, (_, n) => view(`v${n}`)),
+    );
+    expect([(many as string[]).length, lacks]).toEqual([MAX_TABLE_VIEWS, true]);
+    for (const none of [undefined, "x", {}]) expect(read(none)[1]).toBe(false);
   });
 
   it("limits an import, not what an export holds", () => {

@@ -53,6 +53,9 @@ export const MAX_BASE_LINKS = 200_000;
 export const MAX_BASE_TABLES = 100;
 export const MAX_TABLE_FIELDS = 200;
 export const MAX_BASE_PERSONS = 5_000;
+/** Those behind them come as text: each is checked against all fields that it can reach. */
+export const MAX_BASE_FORMULAS = 1_000;
+export const MAX_TABLE_VIEWS = 100;
 export const MAX_BASE_FILES = 50_000;
 
 export const BASE_MAPPING_KINDS = [
@@ -77,6 +80,8 @@ export type BaseMappingReason = (typeof BASE_MAPPING_REASONS)[number];
 /** What a table or field of the source loses or becomes. */
 export const BASE_NOTICES = [
   "formula",
+  /** A formula is there already and another one. It stays as it is. */
+  "formula_changed",
   "unknown_type",
   "computed_type",
   "files",
@@ -136,6 +141,8 @@ export const BASE_EXCEPTIONS = [
   "outside_link",
   "hidden",
   "required",
+  /** Only after the execution: a formula results in something else than in the source. */
+  "other_result",
   /** The whole entry: an import neither brings back what somebody deleted nor adds it again. */
   "in_trash",
 ] as const;

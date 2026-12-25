@@ -92,6 +92,8 @@ export async function loadBaseTargets(
         type: field.type,
         required: field.required,
         hasDefault: field.defaultValue !== null,
+        format: field.format,
+        formula: field.formula?.stored ?? null,
         link: field.link && {
           multiple: field.link.multiple,
           tableId: field.link.target?.tableId ?? null,
@@ -160,14 +162,14 @@ export async function listBaseMapping(
         const table = plan.tables.get(
           (entry.kind === "table" ? entry.source : entry.table) ?? "",
         );
+        const field =
+          entry.kind === "field" ? table!.fields.get(entry.source)! : null;
         const made =
           entry.action !== "new" || entry.kind === "option"
             ? null
-            : newTexts(
-                entry.kind === "table"
-                  ? table!.source
-                  : table!.fields.get(entry.source)!.source,
-              );
+            : field
+              ? newTexts(field.source, field.formula)
+              : newTexts(table!.source);
         return {
           ...entry,
           newName: made?.name ?? null,

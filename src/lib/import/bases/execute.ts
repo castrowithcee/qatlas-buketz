@@ -53,11 +53,12 @@ import {
   whileExecuting,
 } from "./structure";
 import { takeFiles } from "./take-files";
+import { takeViews } from "./take-views";
 
 /**
  * The execution of a preview: first the tables, fields and options that are new, then the files of an archive,
  * then the values of all entries, then the files attached to them, then the links between them, then what of
- * the structure had to wait for that, and last the comparison with the source. The work is done in parts with a
+ * the structure had to wait for that, then the saved views, and last the comparison with the source. The work is done in parts with a
  * transaction each, and every entry remembers its next step, so a part that is interrupted or delivered twice
  * neither repeats nor leaves out anything.
  *
@@ -231,6 +232,7 @@ export async function executeBaseImport(job: ImportJob): Promise<void> {
   if (!(await writeStep(job, comparison, "files"))) return;
   if (!(await writeStep(job, comparison, "links"))) return;
   if (await finishStructure(job)) return;
+  if (!(await takeViews(job, comparison))) return;
   await reconcileBaseImport(job);
 }
 

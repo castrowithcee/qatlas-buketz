@@ -59,6 +59,8 @@ export const RETRYABLE: readonly BaseImportError[] = [
 export const NOTICE_TEXTS: Record<BaseNotice, string> = {
   formula:
     "Formel: Die Werte kommen als Text, die Formel steht in der Beschreibung. Buketz rechnet nicht weiter.",
+  formula_changed:
+    "Die Formel ist hier eine andere als in der Quelle. Sie bleibt, wie sie ist.",
   unknown_type: "Unbekannter Feldtyp: Die Werte kommen als Text.",
   computed_type:
     "Die Quelle füllt das Feld selbst. Hier werden die Werte fest übernommen.",
@@ -101,6 +103,8 @@ export const EXCEPTION_TEXTS: Record<BaseException, string> = {
   outside_link: "Verknüpfung nach außerhalb, als Text übernommen.",
   hidden: "In der Quelle nicht sichtbar, nur die Anzahl ist bekannt.",
   required: "Ein Pflichtfeld bleibt leer.",
+  other_result:
+    "Die Formel ergibt hier etwas anderes. In der Quelle steht dieser Wert.",
   in_trash:
     "Der Eintrag liegt im Papierkorb. Er wird weder neu angelegt noch zurückgeholt.",
 };

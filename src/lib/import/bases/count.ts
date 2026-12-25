@@ -5,6 +5,7 @@ import { isEmpty, valuesOf } from "./format";
 import type { BasePlan, TablePlan } from "./mapping";
 import type { BaseMappingAction, BaseReconciledOutcome } from "./rules";
 import type { StructureGap } from "./structure";
+import type { ViewCounts } from "./take-views";
 
 /** What a reconciliation makes of an entry and its comparison. Without database access. */
 
@@ -78,6 +79,12 @@ export type BaseReconciliation = Counted & {
   contents: Both & Record<"different" | "missing", number>;
   /** Those of the archive. */
   folders: Both;
+  views: ViewCounts;
+  /**
+   * Of formulas at entries, as far as nothing but the entries decides about them and what they read has come as
+   * a whole. Their entry has the exception other_result for each that differs.
+   */
+  results: Record<"compared" | "different", number>;
   /** In the order of the source. */
   tables: (Counted & {
     /** Id in the source. */
@@ -105,6 +112,8 @@ export const nothingCounted = (
   structure: [],
   contents: { source: 0, base: 0, different: 0, missing: 0 },
   folders: { source: 0, base: 0 },
+  views: { source: 0, base: 0, incomplete: 0 },
+  results: { compared: 0, different: 0 },
   tables: [...plan.tables.values()].map(({ source, entry, fields }) => ({
     table: source.id,
     name: source.name,
