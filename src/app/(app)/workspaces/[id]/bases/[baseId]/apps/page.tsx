@@ -14,6 +14,7 @@ import { baseAppsPath } from "@/lib/auth/routes";
 import type { ShareHolder } from "@/lib/shares";
 import { requireBase } from "../base";
 import { AppList } from "./app-list";
+import { CreateApp } from "./create-app";
 
 export const metadata: Metadata = { title: "Apps – Buketz" };
 
@@ -48,7 +49,8 @@ export default async function BaseAppsPage({
   searchParams: Promise<{ [AFTER]?: string | string[] }>;
 }) {
   const { id, baseId } = await params;
-  const { actor } = await requireBase(id, baseId);
+  const { actor, base, canManage } = await requireBase(id, baseId);
+  const canBuild = canManage && !base.archived;
   const after = cursorOf((await searchParams)[AFTER]);
   const page = await listBaseAppsWithUse(actor, baseId, {
     limit: APPS_PER_PART,
@@ -60,9 +62,19 @@ export default async function BaseAppsPage({
     <section className="flex min-w-0 flex-col gap-3">
       <h2 className="sr-only">Apps</h2>
       {page.items.length === 0 ? (
-        <EmptyState title="Keine Apps">{PURPOSE}</EmptyState>
+        <EmptyState
+          title="Keine Apps"
+          action={canBuild && <CreateApp workspaceId={id} baseId={baseId} />}
+        >
+          {PURPOSE}
+        </EmptyState>
       ) : (
         <>
+          {canBuild && (
+            <div className="flex justify-end">
+              <CreateApp workspaceId={id} baseId={baseId} />
+            </div>
+          )}
           <p className="text-muted text-sm">{PURPOSE}</p>
           <AppList
             workspaceId={id}
@@ -79,6 +91,7 @@ export default async function BaseAppsPage({
               }),
             }))}
             now={new Date().toISOString()}
+            canBuild={canBuild}
           />
         </>
       )}

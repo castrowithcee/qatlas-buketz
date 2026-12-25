@@ -399,3 +399,112 @@ test.describe("on a tablet", () => {
     await saved(page);
   });
 });
+
+test("goes from the tab of the base to a published app, and back to an earlier version", async ({
+  browser,
+  page,
+  member,
+  colleague,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 1000 });
+  await member.signIn();
+  const store = await addStore(page, member);
+  const tab = `/workspaces/${member.workspace.id}/bases/${store.base}/apps`;
+  await page.goto(tab);
+  const create = added(page, "App");
+  await hydrated(create);
+  await create.click();
+  const form = page.getByRole("dialog", { name: "App anlegen" });
+  await form.getByLabel("Name", { exact: true }).fill("Weinliste");
+  await form.getByRole("button", { name: "Anlegen" }).click();
+  await expect(page).toHaveURL(/\/apps\/[0-9a-f-]{36}\/bearbeiten$/);
+  const editor = new URL(page.url()).pathname;
+  const app = {
+    path: editor.replace(/\/bearbeiten$/, ""),
+    id: editor.split("/").at(-2)!,
+  };
+
+  const createPage = added(page, "Seite anlegen");
+  await hydrated(createPage);
+  await createPage.click();
+  const sheet = page.getByRole("dialog", { name: "Seite anlegen" });
+  await sheet.getByLabel("Name", { exact: true }).fill("Weine");
+  await page.keyboard.press("Enter");
+  await expect(sheet).toBeHidden();
+  await added(page, "Feld").click();
+  await expect(block(page, /^Feld „Name“/)).toBeVisible();
+  await saved(page);
+
+  const pageId = page.url().split("/bearbeiten/")[1]!;
+  await added(page, "Ansehen").click();
+  await expect(page).toHaveURL(`${app.path}/entwurf/${pageId}`);
+  await expect(page.getByText("Entwurf, nur für Verwalter")).toBeVisible();
+  await expect(
+    page.getByRole("region", { name: "Riesling vom Kalkstein" }),
+  ).toBeVisible();
+  await page.getByRole("link", { name: "Zurück zum Editor" }).click();
+  await expect(grid(page)).toBeVisible();
+
+  await store.giveAccess(app, colleague.userId, "view");
+  const context = await browser.newContext({ baseURL: baseUrl });
+  try {
+    await colleague.signIn(context);
+    const guest = await context.newPage();
+    await guest.goto(app.path);
+    await expect(nothingFound(guest)).toBeVisible();
+
+    const publish = added(page, "Veröffentlichen");
+    await hydrated(publish);
+    await publish.click();
+    const preview = page.getByRole("dialog", { name: "Veröffentlichen" });
+    await expect(preview).toContainText("Name für alle mit Zugang");
+    await preview.getByRole("button", { name: "Veröffentlichen" }).click();
+    await expect(preview).toBeHidden();
+    await expect(page.locator("[data-publication]")).toHaveText(
+      "Veröffentlicht",
+    );
+    await goTo(guest, app.path);
+    await expect(
+      guest.getByText("Riesling vom Kalkstein").last(),
+    ).toBeVisible();
+    // Who does not manage the base gets no way into the editor and no draft.
+    await expect(guest.getByRole("link", { name: "Bearbeiten" })).toHaveCount(
+      0,
+    );
+    await goTo(guest, `${app.path}/entwurf`);
+    await expect(nothingFound(guest)).toBeVisible();
+
+    await added(page, "Text").click();
+    await expect(block(page, /^Text/)).toBeVisible();
+    await saved(page);
+    await expect(page.locator("[data-publication]")).toHaveText(
+      "Änderungen nicht veröffentlicht",
+    );
+    await added(page, "Weitere Aktionen").click();
+    await page.getByRole("menuitem", { name: "Frühere Fassungen" }).click();
+    const versions = page.getByRole("dialog");
+    await versions.getByRole("button", { name: /Fassung 1$/ }).click();
+    await versions
+      .getByRole("button", { name: "Als Entwurf zurückholen" })
+      .click();
+    await page
+      .getByRole("button", { name: "Zurückholen", exact: true })
+      .click();
+    await expect(block(page, /^Text/)).toHaveCount(0);
+    await added(page, "Rückgängig").click();
+    await expect(block(page, /^Text/)).toBeVisible();
+  } finally {
+    await context.close();
+  }
+
+  // From the list and from the open app.
+  await goTo(page, tab);
+  const actions = added(page, "Aktionen für Weinliste");
+  await hydrated(actions);
+  await actions.click();
+  await page.getByRole("menuitem", { name: "Bearbeiten" }).click();
+  await expect(grid(page)).toBeVisible();
+  await goTo(page, app.path);
+  await page.getByRole("link", { name: "Bearbeiten" }).click();
+  await expect(grid(page)).toBeVisible();
+});

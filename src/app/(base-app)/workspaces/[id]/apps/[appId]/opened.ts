@@ -4,6 +4,7 @@ import { cache } from "react";
 import { getAppOrigin, listAppPeople, openApp, openAppAs } from "@/lib/apps";
 import { getSessionActor } from "@/lib/auth/access";
 import { requireSession } from "@/lib/auth/page";
+import { getBase } from "@/lib/bases";
 import { baseAppSeenAsPath } from "@/lib/auth/routes";
 
 /** Shared by the layout and the page of one request, so that nothing is read twice. */
@@ -27,6 +28,9 @@ export async function requireApp(workspaceId: string, appId: string) {
     account: { id: user.id, name: user.name },
     readOrigin: () => readOrigin(actor, app.id),
     readPeople: () => readPeople(actor, app.id),
+    /** Of an archived base nothing of its apps can be changed. */
+    isArchived: async (baseId: string) =>
+      (await getBase(actor, baseId))?.archived !== false,
   };
 }
 

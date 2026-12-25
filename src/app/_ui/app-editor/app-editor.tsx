@@ -13,6 +13,7 @@ import {
 import type { AppEditor as Opened } from "@/lib/apps";
 import type { AppBlock, AppDocument, AppPage, Rect } from "@/lib/apps/format";
 import {
+  baseAppDraftPath,
   baseAppEditorPath,
   baseAppPath,
   baseAppsPath,
@@ -23,8 +24,8 @@ import { ConfirmSheet } from "../confirm-sheet";
 import { CONTENT_ID } from "../content-id";
 import { EmptyState } from "../empty-state";
 import { Icon } from "../icons";
+import { AppAccessSheet } from "../apps/access-sheet";
 import { AccessLost, ConnectionBanner } from "../live-place";
-import { LookTile } from "../symbol";
 import { loadAppEditorAction, saveAppDraftAction } from "./actions";
 import { BlockList } from "./block-list";
 import { BlockSettings } from "./block-settings";
@@ -32,6 +33,12 @@ import { contentsOf } from "./contents";
 import { addBlock, changePage, placeBlock, removeBlock } from "./document";
 import { createBlockDrag } from "./drag-block";
 import { DraftMessages, problemsAt, SaveStatus } from "./draft-messages";
+import {
+  DEVICES,
+  EditorHead,
+  publicationText,
+  type Device,
+} from "./editor-head";
 import { EditorGrid, frameIn, placeText } from "./editor-grid";
 import { EditorPage } from "./editor-page";
 import { blockName, type BlockKind } from "./kinds";
@@ -39,8 +46,10 @@ import { dropDraft, leftDraft, showDraft } from "./open-drafts";
 import { PageList } from "./page-list";
 import { PageSettings } from "./page-settings";
 import { addPage, movePage, ownFields, removePage } from "./pages";
+import { PublishSheet } from "./publish-sheet";
 import { createDraftSession } from "./session";
 import { useLiveDraft } from "./use-live-draft";
+import { VersionsSheet } from "./versions-sheet";
 
 const TYPING =
   'input, textarea, select, [contenteditable]:not([contenteditable="false"])';
@@ -135,6 +144,12 @@ export function AppEditor({
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const selected = page?.blocks.find(({ id }) => id === selectedId);
   const [side, setSide] = useState<Side>("blocks");
+  const [device, setDevice] = useState<Device>("desktop");
+  const [sheet, setSheet] = useState<"access" | "publish" | "versions" | null>(
+    null,
+  );
+  /** What was just done that nothing else shows. */
+  const [done, setDone] = useState<string | null>(null);
   const [said, setSaid] = useState("");
   /** The page that was just deleted, offered back as long as nothing else has changed. */
   const [removed, setRemoved] = useState<{
@@ -235,6 +250,8 @@ export function AppEditor({
     });
   }
   function pickNew(event: PointerEvent, kind: BlockKind) {
+    // There a click alone adds it.
+    if (device === "phone") return;
     const binding = page && kind.create(page, options);
     if (!page || !binding || typeof binding === "string") return;
     if (!grid.current) return;
@@ -262,7 +279,7 @@ export function AppEditor({
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
       if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
-      if (event.defaultPrevented) return;
+      if (event.defaultPrevented || sheet !== null) return;
       // There it takes back what was typed.
       if (event.target instanceof Element && event.target.closest(TYPING)) {
         return;
@@ -330,6 +347,30 @@ export function AppEditor({
     if (await session.settle()) router.push(leaveTo);
     else setAsksToLeave(true);
   }
+  async function view() {
+    if (await session.settle()) {
+      router.push(
+        baseAppDraftPath(
+          workspaceId,
+          appId,
+          page && stored ? page.id : undefined,
+        ),
+      );
+    } else {
+      setDone(
+        "Der Entwurf ist noch nicht gespeichert, deshalb zeigt „Ansehen“ ihn noch nicht.",
+      );
+    }
+  }
+  const blockedReason = isReadOnly
+    ? "In einer archivierten Base lässt sich nichts veröffentlichen."
+    : app.publication === "unchanged" && state.isSaved
+      ? "Seit der letzten Veröffentlichung hat sich nichts geändert."
+      : null;
+  function publish() {
+    setDone(blockedReason);
+    if (!blockedReason) setSheet("publish");
+  }
   /** Their buttons go away with what they do. */
   const thenToPage = (work: () => void) => () => {
     work();
@@ -379,54 +420,41 @@ export function AppEditor({
       </div>
 
       <div className="hidden h-dvh flex-col min-[700px]:flex">
-        <header className="border-line bg-bg flex min-w-0 items-center gap-2 border-b pt-[calc(env(safe-area-inset-top)+0.375rem)] pr-[calc(env(safe-area-inset-right)+0.625rem)] pb-1.5 pl-[calc(env(safe-area-inset-left)+0.625rem)]">
-          <Link
-            href={leaveTo}
-            prefetch={false}
-            aria-label="Editor verlassen"
-            title="Editor verlassen"
-            onNavigate={(event) => {
+        <EditorHead
+          app={app}
+          leave={{
+            href: leaveTo,
+            onNavigate(event) {
               if (session.getState().isSaved) return;
               event.preventDefault();
               void leave();
-            }}
-            className="text-muted hover:bg-hover hover:text-fg rounded-control flex size-[32px] min-h-0! min-w-0! shrink-0 items-center justify-center pointer-coarse:size-[44px]"
-          >
-            <Icon name="back" />
-          </Link>
-          <LookTile
-            kind="base"
-            name={app.name}
-            look={{ icon: app.icon, color: app.color, image: null }}
-            fallback="appWindow"
-          />
-          <h1 className="min-w-0 text-base leading-5 font-semibold wrap-anywhere">
-            {app.name}
-          </h1>
-          <Button
-            look="quiet"
-            icon="undo"
-            label="Rückgängig"
-            disabled={past.length === 0 || isReadOnly}
-            onClick={() => step("undo")}
-          />
-          <Button
-            look="quiet"
-            icon="redo"
-            label="Wiederholen"
-            disabled={future.length === 0 || isReadOnly}
-            onClick={() => step("redo")}
-          />
-          <div className="ml-auto flex shrink-0 items-center gap-2">
-            {isReadOnly && state.isSaved ? (
-              <span className="text-muted text-sm">Nur Ansicht</span>
+            },
+          }}
+          canUndo={past.length > 0 && !isReadOnly}
+          canRedo={future.length > 0 && !isReadOnly}
+          onStep={step}
+          device={device}
+          onDevice={setDevice}
+          publication={publicationText(app.publication, state.isSaved)}
+          saveStatus={
+            isReadOnly && state.isSaved ? (
+              <span className="text-muted">Nur Ansicht</span>
             ) : (
               <SaveStatus {...state} />
-            )}
-            {toggle("blocks", "Seiten und Bausteine")}
-            {toggle("settings", "Einstellungen")}
-          </div>
-        </header>
+            )
+          }
+          blockedReason={blockedReason}
+          onPublish={publish}
+          onView={() => void view()}
+          onAccess={() => setSheet("access")}
+          onVersions={() => setSheet("versions")}
+          toggles={
+            <>
+              {toggle("blocks", "Seiten und Bausteine")}
+              {toggle("settings", "Einstellungen")}
+            </>
+          }
+        />
         <DraftMessages
           state={state}
           onRetry={session.save}
@@ -434,6 +462,20 @@ export function AppEditor({
           onKeep={thenToPage(session.keepMine)}
           onDismiss={thenToPage(session.dismissNews)}
         />
+        {done && (
+          <div className="border-line bg-bg flex items-center gap-2 border-b px-4 py-1">
+            <p className="min-w-0 flex-1 text-sm wrap-anywhere">{done}</p>
+            <Button
+              look="quiet"
+              icon="close"
+              label="Meldung schließen"
+              onClick={() => {
+                setDone(null);
+                area.current?.focus();
+              }}
+            />
+          </div>
+        )}
         {removed?.after === history.document && (
           <div className="border-line bg-bg flex items-center gap-2 border-b px-4 py-1">
             <p className="min-w-0 flex-1 text-sm wrap-anywhere">
@@ -491,7 +533,10 @@ export function AppEditor({
             className="bg-ground min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain p-5 outline-none [overflow-anchor:none] xl:p-6"
           >
             {page ? (
-              <div className="mx-auto flex max-w-[75.25rem] flex-col gap-4">
+              <div
+                data-preview={device}
+                className={`mx-auto flex flex-col gap-4 ${DEVICES.find((one) => one.id === device)!.width}`}
+              >
                 <h2 className="text-[1.375rem] leading-7 font-semibold wrap-anywhere">
                   {page.name}
                 </h2>
@@ -504,6 +549,8 @@ export function AppEditor({
                     <EditorGrid
                       {...{ page, contents, entry, selectedId, isReadOnly }}
                       {...{ drag, focusNextRef }}
+                      isStacked={device === "phone"}
+                      onRefused={setSaid}
                       ref={grid}
                       onPick={pickUp}
                       onPlace={put}
@@ -573,8 +620,46 @@ export function AppEditor({
         />
       </div>
       <p role="status" className="sr-only">
-        {[said, state.news].filter(Boolean).join(" ")}
+        {[said, state.news, done].filter(Boolean).join(" ")}
       </p>
+      {sheet === "access" && (
+        <AppAccessSheet
+          workspaceId={workspaceId}
+          baseId={baseId}
+          app={{ id: appId, name: app.name }}
+          onClose={() => setSheet(null)}
+        />
+      )}
+      {sheet === "publish" && (
+        <PublishSheet
+          {...{ workspaceId, appId, session, options }}
+          document={history.document}
+          onClose={() => setSheet(null)}
+          onPublished={() => {
+            setSheet(null);
+            setDone(
+              "Veröffentlicht. Alle mit Zugang sehen jetzt diese Fassung.",
+            );
+          }}
+        />
+      )}
+      {sheet === "versions" && (
+        <VersionsSheet
+          {...{ workspaceId, appId, session, options, isReadOnly }}
+          onClose={() => setSheet(null)}
+          onRestored={(number) => {
+            setSheet(null);
+            setSelectedId(null);
+            const { pages } = session.getState().history.document;
+            if (pageId !== null && !pages.some(({ id }) => id === pageId)) {
+              openPage(pages[0]?.id ?? null, true);
+            }
+            setDone(
+              `Fassung ${number} ist jetzt der Entwurf. Veröffentlicht wurde nichts.`,
+            );
+          }}
+        />
+      )}
       {asksToLeave && (
         <ConfirmSheet
           title="Editor verlassen?"

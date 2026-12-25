@@ -47,6 +47,20 @@ const server = vi.hoisted(() => ({
   load: vi.fn(),
   told: null as null | ((change: object) => void),
 }));
+const publication = vi.hoisted(() => ({
+  preview: vi.fn(),
+  publish: vi.fn(),
+  list: vi.fn(),
+  version: vi.fn(),
+  restore: vi.fn(),
+}));
+vi.mock("./publication-actions", () => ({
+  previewAppPublicationAction: publication.preview,
+  publishAppAction: publication.publish,
+  listAppVersionsAction: publication.list,
+  loadAppVersionAction: publication.version,
+  restoreAppVersionAction: publication.restore,
+}));
 vi.mock("./actions", () => ({
   saveAppDraftAction: server.save,
   loadAppEditorAction: server.load,
@@ -646,4 +660,164 @@ it("shows another page without the server, with a way back in the browser", asyn
   expect(blocks()[0]).toMatch(/„b“/);
   expect(window.location.pathname).toMatch(/\/bearbeiten\/nnnnnnnnnnnn$/);
   expect(past).toBeDefined();
+});
+
+const preview = (more: object = {}) => ({
+  version: 1,
+  token: "t1",
+  hasChanges: true,
+  grantCount: 0,
+  visible: [
+    {
+      tableId: WINES,
+      name: "Weine",
+      fields: [
+        {
+          ...{ fieldId: MAKER, name: "Weingut", audience: "all" },
+          ways: [{ kind: "value" }],
+          hiddenSources: true,
+        },
+      ],
+    },
+  ],
+  writable: [],
+  entries: [],
+  gaps: [],
+  viewsTooLarge: false,
+  ...more,
+});
+const changed = () =>
+  editorOf(draftOf(documentOf(free(note("top", 0)))), {
+    app: {
+      ...{ name: "Lager", icon: null, color: null },
+      ...{ isPublished: false, publication: "never" },
+    },
+  });
+const press1 = (name: string | RegExp) =>
+  act(async () => void fireEvent.click(button(name)));
+const sheet = () => screen.getByRole("dialog");
+const inSheet = (name: string) => within(sheet()).getByRole("button", { name });
+
+describe("publishing", () => {
+  beforeEach(() => {
+    publication.preview.mockReset();
+    publication.publish.mockReset();
+  });
+
+  it("is off with its reason while nothing has changed", async () => {
+    await open(free(note("top", 0)));
+    const off = button("Veröffentlichen");
+    expect(off.getAttribute("aria-disabled")).toBe("true");
+    await press1("Veröffentlichen");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(said()).toContain("nichts geändert");
+  });
+
+  it("shows what becomes visible, a changed preview without publishing, and then publishes once", async () => {
+    publication.preview.mockResolvedValue({
+      status: "ok",
+      preview: preview(),
+    });
+    publication.publish
+      .mockResolvedValueOnce({
+        status: "changed",
+        preview: preview({ token: "t2" }),
+      })
+      .mockResolvedValue({ status: "published" });
+    server.load.mockResolvedValue(undefined);
+    await open(free(note("top", 0)), changed());
+    expect(document.querySelector("[data-publication]")!.textContent).toBe(
+      "Entwurf",
+    );
+    await press1("Veröffentlichen");
+    expect(sheet().textContent).toContain("Weingut für alle mit Zugang");
+    expect(sheet().textContent).toContain("die du nicht siehst");
+    expect(sheet().textContent).toContain("Noch hat niemand Zugang");
+
+    await act(async () => void fireEvent.click(inSheet("Veröffentlichen")));
+    expect(sheet().textContent).toContain("Es wurde nichts veröffentlicht");
+
+    await act(async () => {
+      const publish = inSheet("Veröffentlichen");
+      fireEvent.click(publish);
+      fireEvent.click(publish);
+    });
+    expect(publication.publish).toHaveBeenCalledTimes(2);
+    expect(publication.publish.mock.calls[1]![0].token).toBe("t2");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(said()).toContain("Alle mit Zugang sehen jetzt diese Fassung.");
+    expect(document.querySelector("[data-publication]")!.textContent).toBe(
+      "Veröffentlicht",
+    );
+  });
+
+  it("says when no answer came, and offers the preview again", async () => {
+    publication.preview.mockResolvedValue({
+      status: "ok",
+      preview: preview(),
+    });
+    publication.publish.mockRejectedValue(new Error("offline"));
+    server.load.mockResolvedValue(undefined);
+    await open(free(note("top", 0)), changed());
+    await press1("Veröffentlichen");
+    await act(async () => void fireEvent.click(inSheet("Veröffentlichen")));
+    expect(sheet().textContent).toContain("ist nicht sicher");
+    expect(inSheet("Vorschau neu laden")).toBeTruthy();
+  });
+});
+
+describe("earlier versions", () => {
+  const old = documentOf(free(note("old", 0, "Alt")));
+  beforeEach(() => {
+    const by = { type: "account", tokenName: null, account: { name: "Mia" } };
+    const at = "2026-01-01T10:00:00.000Z";
+    publication.list.mockReset().mockResolvedValue({
+      status: "ok",
+      items: [{ number: 1, publishedAt: at, publishedBy: by }],
+      next: null,
+    });
+    publication.version.mockReset().mockResolvedValue({
+      status: "ok",
+      version: {
+        ...{ number: 1, publishedAt: at, publishedBy: by },
+        ...{ document: old, places: [], gaps: [] },
+      },
+    });
+    publication.restore.mockReset().mockResolvedValue({
+      status: "restored",
+      draft: draftOf(old, 2),
+    });
+    server.load.mockResolvedValue(undefined);
+  });
+  const restore = async () => {
+    await press1("Weitere Aktionen");
+    await act(
+      async () =>
+        void fireEvent.click(
+          screen.getByRole("menuitem", { name: "Frühere Fassungen" }),
+        ),
+    );
+    await press1(/Fassung 1$/);
+    await press1("Als Entwurf zurückholen");
+    await press1("Zurückholen");
+  };
+
+  it("brings one back as a step that undo takes back, without publishing", async () => {
+    await open(free(note("top", 0)));
+    await restore();
+    expect(blocks()).toEqual([expect.stringContaining("Text „Alt“")]);
+    expect(publication.publish).not.toHaveBeenCalled();
+    await press1("Rückgängig");
+    expect(blocks()).toEqual([expect.stringContaining("Text „top“")]);
+  });
+
+  it("does not get past changes that are not saved", async () => {
+    server.save.mockRejectedValue(new Error("offline"));
+    await open(free(note("top", 0)));
+    block(/top/).focus();
+    press("ArrowDown");
+    await restore();
+    expect(publication.restore).not.toHaveBeenCalled();
+    expect(sheet().textContent).toContain("Es wurde nichts zurückgeholt");
+  });
 });
