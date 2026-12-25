@@ -3,6 +3,7 @@ import {
   shownAs,
   type EntryField,
 } from "@/app/(app)/workspaces/[id]/bases/[baseId]/tabellen/[tableId]/types";
+import { WithoutAccountSign } from "@/app/(app)/workspaces/[id]/bases/[baseId]/tabellen/[tableId]/without-account-sign";
 import type { BaseEntry, BasePerson } from "@/lib/bases";
 import type { CardSize } from "@/lib/bases/rules";
 import { ColorDot } from "../color";
@@ -92,9 +93,10 @@ export function CardText({
     <span className="flex w-full min-w-0 flex-col px-3 py-2.5">
       <span
         title={name}
-        className={`text-fg truncate leading-5 font-[550] ${nameClass}`}
+        className={`text-fg flex items-center gap-1.5 leading-5 font-[550] ${nameClass}`}
       >
-        {name}
+        <span className="min-w-0 truncate">{name}</span>
+        <WithoutAccountSign entry={entry} />
       </span>
       {columns.map((field) => (
         <Fact key={field.id} {...{ entry, field, people }} />

@@ -15,6 +15,7 @@ import type { EntryWindows, Snapshot } from "./entry-windows";
 import { PAGE, pageOf } from "./lines";
 import type { AskedPart } from "./request";
 import { useSource } from "./source";
+import { WithoutAccountSign } from "./without-account-sign";
 import type { EntryField } from "./types";
 
 /** What the numbers lack, because the account may not see it. */
@@ -229,8 +230,11 @@ function PartEntries({
                   className="hover:bg-hover rounded-control flex min-h-11 w-full items-center gap-3 px-2 py-1.5 text-left focus-visible:-outline-offset-2"
                 >
                   <span className="min-w-0 flex-1">
-                    <span className="block font-[550] wrap-anywhere">
-                      {entryName(entry, fields, people)}
+                    <span className="flex items-center gap-1.5 font-[550]">
+                      <span className="min-w-0 wrap-anywhere">
+                        {entryName(entry, fields, people)}
+                      </span>
+                      <WithoutAccountSign entry={entry} />
                     </span>
                     {preview && (
                       <span className="text-muted block truncate text-[0.8125rem]">

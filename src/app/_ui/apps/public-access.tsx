@@ -103,7 +103,7 @@ export function PublicAccess({
           <span className="min-w-0">
             {isResting
               ? `${REFUSED.switched_off} Bis er sie wieder erlaubt, kommen nur Eingeladene hinein.`
-              : "Im Internet sichtbar. Ohne Konto wird nur gelesen. Wie das aussieht, zeigt in der App „Ansehen als: Ohne Konto“."}
+              : "Im Internet sichtbar. Ohne Konto kann man nur Formulare absenden, keine anderen Einträge ändern. Wie das aussieht, zeigt in der App „Ansehen als: Ohne Konto“."}
           </span>
         </p>
       )}
@@ -123,10 +123,10 @@ export function PublicAccess({
               <p>Die App zeigt ohne Konto gerade nichts.</p>
             )}
             <p>
-              Ohne Konto wird nur gelesen. Formulare erscheinen dort noch nicht.
-              Personen, Knöpfe, Teile für bestimmte Zugänge und Seiten mit „nur
-              eigene Einträge“ bleiben verborgen. Neue Einträge sind sofort
-              öffentlich.
+              Ohne Konto kann man nur Formulare absenden, keine anderen Einträge
+              ändern. Personen, Knöpfe, Teile für bestimmte Zugänge und Seiten
+              mit „nur eigene Einträge“ bleiben verborgen. Neue Einträge sind
+              sofort öffentlich.
             </p>
           </div>
           <div className="flex flex-wrap justify-end gap-2">

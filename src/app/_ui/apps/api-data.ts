@@ -1,6 +1,11 @@
 import type { AppEntry, AppPerson } from "@/lib/apps";
-import { API_V1_PREFIX } from "@/lib/auth/routes";
+import {
+  API_V1_PREFIX,
+  publicAppDataPath,
+  WITHOUT_ACCOUNT_ID,
+} from "@/lib/auth/routes";
 import type { Choices } from "../entry-form/answers";
+import { publicForm } from "../entry-form/public-form";
 import { jsonOf, sendForm } from "../entry-form/send";
 import { inTurn } from "../in-turn";
 import type { AppData, AppEdit, AskedEntries } from "./data";
@@ -114,6 +119,42 @@ export function readAppData(
   };
 }
 
+/** Null when the form is not there, or takes nothing from the account. */
+const choicesBelow =
+  (blockOf: (blockId: string) => string): NonNullable<AppEdit["choices"]> =>
+  async (blockId, fieldId, q, signal) => {
+    const query = new URLSearchParams(q ? { q } : {});
+    const response = await fetch(
+      `${blockOf(blockId)}/fields/${fieldId}/choices?${query}`,
+      { signal },
+    );
+    if (response.status === 403 || response.status === 404) return null;
+    if (!response.ok) throw new Error(`The app answered ${response.status}`);
+    return (await response.json()) as Choices;
+  };
+
+/** What everybody gets of a public app on one of its pages, and its forms. */
+export function publicAppData(appId: string, pageId: string): AppData {
+  const page = `${publicAppDataPath(appId)}/pages/${pageId}`;
+  const block = (blockId: string) => `${page}/blocks/${blockId}`;
+  const held = new Map<string, ReturnType<typeof publicForm>>();
+  function formOf(blockId: string) {
+    const form = held.get(blockId) ?? publicForm(block(blockId));
+    held.set(blockId, form);
+    return form;
+  }
+  return {
+    ...readAppData(page),
+    forms: {
+      inputsKey: pageInputsKey(WITHOUT_ACCOUNT_ID, appId, pageId),
+      send: (blockId, values, key, proof) =>
+        formOf(blockId).send(values, key, proof!),
+      choices: choicesBelow(block),
+      guard: (blockId) => formOf(blockId).guard,
+    },
+  };
+}
+
 /** What a published app shows of its entries on one of its pages. The server judges every request anew. */
 export function apiAppData(
   appId: string,
@@ -130,16 +171,7 @@ export function apiAppData(
   const acts: Pick<AppEdit, "send" | "choices" | "press" | "run"> = {
     send: (blockId, values, key) =>
       sendForm(`${block(blockId)}/submissions`, values, key),
-    async choices(blockId, fieldId, q, signal) {
-      const query = new URLSearchParams(q ? { q } : {});
-      const response = await fetch(
-        `${block(blockId)}/fields/${fieldId}/choices?${query}`,
-        { signal },
-      );
-      if (response.status === 403 || response.status === 404) return null;
-      if (!response.ok) throw new Error(`The app answered ${response.status}`);
-      return (await response.json()) as Choices;
-    },
+    choices: choicesBelow(block),
     press: (blockId, entryId) => press(`${button(blockId, entryId)}/press`),
     async run(blockId, entryId, runId) {
       const response = await fetch(`${button(blockId, entryId)}/runs/${runId}`);

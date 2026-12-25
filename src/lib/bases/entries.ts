@@ -33,6 +33,7 @@ import {
   type BaseEntry,
   type EntryRow,
 } from "./entry";
+import { addWithoutAccount } from "./entry-without-account";
 import { seesTable } from "./fields";
 import type { FormulaReading } from "./formula-live";
 import { addFormulas, calculateWritten } from "./formula-results";
@@ -63,7 +64,10 @@ export async function selectEntry(
   const shape = await loadShape(client, tableId);
   if (shape.fields.length === 0) return null;
   const [row] = await withoutPending(client, shape, rows);
-  const entries = await addDescriptions(client, [toEntry(row!, shape)]);
+  const entries = await addWithoutAccount(
+    client,
+    await addDescriptions(client, [toEntry(row!, shape)]),
+  );
   const linked = await addLinked(client, tableId, shape, entries);
   return (
     await addFormulas(client, tableId, shape, linked, undefined, reading)

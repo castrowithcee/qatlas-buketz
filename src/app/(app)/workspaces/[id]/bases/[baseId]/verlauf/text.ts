@@ -17,8 +17,12 @@ export const whoActed = ({
   tokenName,
   account,
   automation,
+  withoutAccount,
 }: BaseHistoryActor) =>
-  actorLabel({ type, tokenName, account, byRule: automation !== null });
+  actorLabel({
+    ...{ type, tokenName, account, withoutAccount },
+    byRule: automation !== null,
+  });
 
 export const fieldName = ({ id, name, deleted }: BaseHistoryField) => {
   const shown =

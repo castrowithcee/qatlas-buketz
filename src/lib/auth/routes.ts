@@ -539,6 +539,11 @@ const PUBLIC_APP_DATA_PREFIX = "/app-daten/";
 /** Below it is what everybody loads of a public app, named as in the API. */
 export const publicAppDataPath = (appId: string) =>
   `${PUBLIC_APP_DATA_PREFIX}${appId}`;
+const PUBLIC_FORM =
+  /^\/app-daten\/[^/]+\/pages\/[^/]+\/blocks\/[^/]+\/submissions$/;
+/** The only path there that takes something, a form that somebody without an account has filled in. */
+export const isPublicFormPath = (pathname: string) =>
+  PUBLIC_FORM.test(pathname);
 
 const FORMER_APP_PAGE =
   /^\/workspaces\/[^/]+\/apps\/([\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12})(?:\/([a-z][a-z\d]{11}))?$/;

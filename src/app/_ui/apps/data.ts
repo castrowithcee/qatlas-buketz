@@ -9,7 +9,12 @@ import type {
 import type { BaseFilter } from "@/lib/bases/entry-filter";
 import type { BaseSort } from "@/lib/bases/entry-query";
 import type { ButtonRun } from "@/lib/automations/buttons";
-import type { Choices, SendAnswer } from "../entry-form/answers";
+import type {
+  Choices,
+  FormGuard,
+  FormProof,
+  SendAnswer,
+} from "../entry-form/answers";
 import type { PressAnswer } from "../rule-button";
 import type { KnownEntries } from "./known";
 
@@ -63,6 +68,7 @@ export type AppEdit = {
     blockId: string,
     values: Record<string, unknown>,
     key: string,
+    proof?: FormProof,
   ) => Promise<SendAnswer>;
   /** What a link in a form can be set to. Null when the form is not there for the account. */
   choices?: (
@@ -79,6 +85,12 @@ export type AppEdit = {
     entryId: string | null,
     runId: string,
   ) => Promise<Pick<ButtonRun, "status" | "reason"> | null>;
+};
+
+/** Forms for everybody. Whoever has no account can do nothing else. */
+export type AppForms = Pick<AppEdit, "inputsKey" | "send" | "choices"> & {
+  /** Of the form in a block, always the same one. */
+  guard: (blockId: string) => FormGuard;
 };
 
 /**
@@ -102,6 +114,8 @@ export type AppData = {
   fileUrl: (blockId: string | null, entryId: string, fileId: string) => string;
   /** Without it everything is only read, also what the app marks as editable. */
   edit?: AppEdit;
+  /** In place of edit without an account. */
+  forms?: AppForms;
   /** What is told at the fields that the app marks as editable while there is no edit. */
   editableNote?: string;
   /** Why nothing can be sent or pressed here, while edit cannot. */

@@ -169,8 +169,17 @@ function readFilter(raw: string | null): BaseFilter {
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
+/** Only entries that somebody added without an account. */
+export const WITHOUT_ACCOUNT_PARAM = "ohne-konto";
+const WITHOUT_ACCOUNT = `${WITHOUT_ACCOUNT_PARAM}=1`;
+/** Such a query of an address, or with `isOnly` false the same one. */
+export const onlyWithoutAccount = (query: string, isOnly: boolean) =>
+  isOnly ? `${query}${query ? "&" : "?"}${WITHOUT_ACCOUNT}` : query;
+
 export type AskedView = {
   options: BaseViewOptions;
+  /** No option: no view keeps it, because every place that shows one would have to apply it as well. */
+  withoutAccount?: true;
   presentation?: PagePresentation;
   /** The id of a saved view. */
   view?: string;
@@ -250,6 +259,7 @@ export function readAddress(params: URLSearchParams): AskedView {
   return {
     options: read.success ? read.data : baseViewOptionsSchema.parse({}),
     ...(presentation && { presentation }),
+    ...(params.get(WITHOUT_ACCOUNT_PARAM) === "1" && { withoutAccount: true }),
     ...(UUID.test(view) && { view: view.toLowerCase() }),
   };
 }

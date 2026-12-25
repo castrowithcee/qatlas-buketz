@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   changeAppAccess,
   changeBaseApp,
+  changePublicAppLimits,
   endAppAccess,
   endPublicApp,
   getAppAccessChoices,
@@ -21,6 +22,7 @@ import { getBase, type Base } from "@/lib/bases";
 import {
   changeAppAccessAction,
   changeAppAddressAction,
+  changePublicLimitsAction,
   endAppAccessAction,
   endPublicAppAction,
   giveAppAccessAction,
@@ -37,6 +39,7 @@ vi.mock("@/lib/invitations", () => ({ INVITATION_DAYS: 7 }));
 vi.mock("@/lib/apps", () => ({
   changeAppAccess: vi.fn(),
   changeBaseApp: vi.fn(),
+  changePublicAppLimits: vi.fn(),
   endAppAccess: vi.fn(),
   endPublicApp: vi.fn(),
   getAppAccessChoices: vi.fn(),
@@ -93,7 +96,7 @@ beforeEach(() => {
     canInvite: true,
   });
   vi.mocked(getPublicAppState).mockResolvedValue({
-    ...{ status: "ok", isPublic: false, refused: null },
+    ...{ status: "ok", isPublic: false, refused: null, limits: null },
   });
 });
 
@@ -267,7 +270,9 @@ it("needs a session", async () => {
 });
 
 describe("opening an app to everybody", () => {
-  const preview = { pages: [], visible: [], entries: [], token: "t2" };
+  const preview = {
+    ...{ pages: [], forms: [], visible: [], entries: [], token: "t2" },
+  };
   const make = () => makeAppPublicAction({ ...app, token: "t1" });
 
   it("happens only with what was seen", async () => {
@@ -309,6 +314,34 @@ describe("opening an app to everybody", () => {
     vi.mocked(endPublicApp).mockResolvedValue({ status: "ended" });
     expect((await endPublicAppAction(app)).tone).toBe("info");
     expect(refresh).toHaveBeenCalledOnce();
+  });
+});
+
+describe("the limits of a public app", () => {
+  const limits = { dailyEntries: 50, addressEntries: 200 };
+  const change = (more: object = {}) =>
+    changePublicLimitsAction({ ...app, ...limits, ...more });
+
+  it("changes them within their bounds", async () => {
+    vi.mocked(changePublicAppLimits).mockResolvedValue({ status: "changed" });
+    expect((await change()).tone).toBe("info");
+    expect(changePublicAppLimits).toHaveBeenCalledExactlyOnceWith(
+      ...[{ accountId: "a" }, app.baseId, app.appId, limits],
+    );
+    for (const wrong of [
+      ...[{ dailyEntries: 0 }, { dailyEntries: 10_001 }],
+      ...[{ addressEntries: 1.5 }, { addressEntries: 1_001 }],
+    ]) {
+      expect((await change(wrong)).tone).toBe("error");
+    }
+    expect(changePublicAppLimits).toHaveBeenCalledOnce();
+  });
+
+  it("says when the app is not public any more", async () => {
+    vi.mocked(changePublicAppLimits).mockResolvedValue({
+      status: "not_public",
+    });
+    expect((await change()).message).toMatch(/nicht mehr öffentlich/);
   });
 });
 

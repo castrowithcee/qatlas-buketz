@@ -107,7 +107,7 @@ Compose reads by itself. Choose one of them.
   be read, but not edited in the browser.
 - Pass `Host`, `Origin` and `Cookie` on unchanged.
 - Set `X-Forwarded-For` itself to the address of the visitor, and drop what the visitor sent. Otherwise everybody
-  shares the same limits against guessing passwords.
+  shares the same limits, against guessing passwords and in [public forms](#public-pages).
 - Pass answers on at once instead of collecting them, or changes of others show up late.
 - Keep connections open that are silent for 60 seconds, and allow requests as large as your largest file (100 MiB).
 
@@ -296,6 +296,14 @@ Whoever manages a project or another place can make a page public. Everybody wit
 account. An owner of a workspace sees everything that is public under “Öffentliche Freigaben” in the settings, and can
 turn it off for the whole workspace. If your proxy asks for a password of its own, visitors of public pages need it
 too.
+
+An app over a base can be public as well. Without an account people then read what it shows and send its forms, nothing
+else. Every form is protected against bots by a task that the browser solves on its own. That runs on your server alone
+and needs no other service. An app takes at most 20 new entries in ten minutes from one address on the internet and
+1,000 a day. Whoever manages the base can change both for each app.
+
+These limits need the address of the visitor. If your [reverse proxy](#reverse-proxy) sets `X-Forwarded-For` wrong,
+all visitors count as one, and after 20 entries the forms tell everybody to wait.
 
 ## Your own domain for a public teamspace
 

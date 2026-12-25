@@ -105,6 +105,7 @@ const OPEN = { teamspace: randomUUID(), name: mark("hilfe") };
 const shownApp = {
   ...{ id: "", entry: "" },
   ...{ list: createBlockId(), hidden: createBlockId() },
+  ...{ start: createBlockId(), form: createBlockId() },
 };
 const VALUE = mark("appwert");
 const NOTE = "Nicht öffentlich";
@@ -288,6 +289,16 @@ async function openApp(): Promise<void> {
       {
         ...{ id: shownApp.hidden, name: hidden.appPage, kind: "free" },
         ...{ visibleTo: [], blocks: [] },
+      },
+      {
+        ...{ id: shownApp.start, name: "Anmeldung", kind: "free" },
+        blocks: [
+          {
+            ...{ ...frame(0), id: shownApp.form, type: "form" },
+            ...{ tableId: table.id, fields: [{ fieldId: table.name }] },
+            presets: [{ fieldId: field.id, value: hidden.appValue }],
+          },
+        ],
       },
     ],
   } as unknown as AppDocument;
@@ -995,11 +1006,14 @@ describe("without an account", () => {
         return ["synonyme"];
       case "teile":
         return route.startsWith("/app-daten/")
-          ? [shownApp.list, shownApp.hidden].flatMap((id) => [
+          ? [shownApp.list, shownApp.hidden, shownApp.start].flatMap((id) => [
               `pages/${id}/entries`,
               `pages/${id}/entries/${shownApp.entry}`,
               `pages/${id}/entries?sort=values.${around.appField}`,
               `pages/${id}/entries?filter=${hidden.appValue}`,
+              `pages/${id}/blocks/${shownApp.form}/challenge`,
+              `pages/${id}/blocks/${shownApp.form}/fields/${around.appField}/choices`,
+              `pages/${id}/blocks/${shownApp.form}/submissions`,
             ])
           : ["pages/aaaaaaaaaaaa/entries"];
       case "boardId":
@@ -1227,13 +1241,13 @@ describe("without an account", () => {
     ).toBe(
       "is_public_searchable,read_public_base,read_public_file,read_public_page,read_public_symbol,read_public_tree",
     );
-    // The same for what everybody reads of a public app: apps-oeffentlich.test.ts asks all of these.
+    // The same for a public app: apps-oeffentlich.test.ts and apps-oeffentlich-formular.test.ts ask all of these.
     expect(
       sql(`SELECT string_agg(p.proname, ',' ORDER BY p.proname) FROM pg_proc p
  WHERE p.pronamespace = 'app'::regnamespace AND p.proname ~ '_public$' AND p.prorettype <> 'trigger'::regtype
    AND has_function_privilege('buketz_app', p.oid, 'EXECUTE')`),
     ).toBe(
-      "app_entries_public,app_entry_file_public,app_formula_sources_public,app_formulas_public,app_view_chart_public,app_view_summary_public,open_app_public",
+      "app_entries_public,app_entry_file_public,app_form_choices_public,app_form_state_public,app_formula_sources_public,app_formulas_public,app_view_chart_public,app_view_summary_public,finish_app_form_public,hold_app_form_public,keep_app_results_public,open_app_public,send_app_form_public",
     );
     // The same for the session of a guest of a board: board-gast.test.ts asks all of these.
     expect(

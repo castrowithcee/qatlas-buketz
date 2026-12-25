@@ -6,7 +6,7 @@ import { useEntryAddress } from "@/app/(app)/workspaces/[id]/bases/[baseId]/tabe
 import { apiAppData, readAppData } from "@/app/_ui/apps/api-data";
 import { AppPageBlocks } from "@/app/_ui/apps/page";
 import type { AppPerson, OpenApp, OpenAppPage } from "@/lib/apps";
-import { appSeenAsDataPath } from "@/lib/auth/routes";
+import { appSeenAsDataPath, WITHOUT_ACCOUNT_ID } from "@/lib/auth/routes";
 
 type Shown = { appId: string; page: OpenAppPage } & Pick<
   OpenApp,
@@ -66,7 +66,10 @@ export function OpenedPageAs({
         soon(() => router.refresh()),
       ),
       editableNote: `Für ${name} änderbar`,
-      lockedNote: `In der Ansicht als ${name} wird nur gelesen.`,
+      lockedNote:
+        id === WITHOUT_ACCOUNT_ID
+          ? "Ohne Konto lässt sich dieses Formular absenden. Hier siehst du nur, wie es aussieht."
+          : `In der Ansicht als ${name} wird nur gelesen.`,
     };
   }, [workspaceId, appId, page.id, id, name, router]);
   const address = useEntryAddress();

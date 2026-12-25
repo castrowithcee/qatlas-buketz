@@ -12,6 +12,7 @@ import type { AppGrant } from "@/lib/apps";
 import {
   changeAppAccessAction,
   changeAppAddressAction,
+  changePublicLimitsAction,
   endAppAccessAction,
   endPublicAppAction,
   giveAppAccessAction,
@@ -26,6 +27,7 @@ import { AppAccessSheet } from "./access-sheet";
 vi.mock("./access-actions", () => ({
   changeAppAccessAction: vi.fn(),
   changeAppAddressAction: vi.fn(),
+  changePublicLimitsAction: vi.fn(),
   endAppAccessAction: vi.fn(),
   endPublicAppAction: vi.fn(),
   makeAppPublicAction: vi.fn(),
@@ -83,7 +85,7 @@ const listOf = (
   takesGroups: true,
   groups: ["Vertrieb"],
   canInvite: true,
-  opening: { isPublic: false, refused: null },
+  opening: { isPublic: false, refused: null, limits: null },
   ...more,
 });
 const answer = (
@@ -354,12 +356,19 @@ describe("who comes in", () => {
     screen.getByRole<HTMLInputElement>("radio", { name });
   const INVITED = /^Nur Eingeladene/;
   const PUBLIC = /^Öffentlich/;
-  const open = listOf([], { opening: { isPublic: true, refused: null } });
+  const limits = { dailyEntries: 1_000, addressEntries: 20, entriesToday: 7 };
+  const open = listOf([], {
+    opening: { isPublic: true, refused: null, limits },
+  });
   const preview = {
     token: "t1",
     pages: [
       { id: "p", name: "Weine" },
       { id: "q", name: "Übersicht" },
+    ],
+    forms: [
+      { pageId: "p", blockId: "f", title: "Weinprobe" },
+      { pageId: "q", blockId: "g", title: null },
     ],
     visible: [
       {
@@ -402,7 +411,17 @@ describe("who comes in", () => {
     expect(
       within(asked).getAllByText("„Weinkarte“ auf der Seite „Übersicht“"),
     ).toHaveLength(1);
-    expect(asked.textContent).toContain("Formulare erscheinen dort noch nicht");
+    expect(
+      within(asked)
+        .getAllByRole("listitem")
+        .map((one) => one.textContent),
+    ).toEqual(
+      expect.arrayContaining([
+        "„Weinprobe“ auf der Seite „Weine“",
+        "Formular ohne Titel auf der Seite „Übersicht“",
+      ]),
+    );
+    expect(asked.textContent).toContain("nur Formulare absenden");
     expect(makeAppPublicAction).not.toHaveBeenCalled();
 
     await press("Abbrechen");
@@ -424,7 +443,57 @@ describe("who comes in", () => {
     });
     expect(screen.queryByRole("group", { name: /Internet/ })).toBeNull();
     expect(radio(PUBLIC).checked).toBe(true);
-    expect(screen.getByText(/Ohne Konto wird nur gelesen/)).toBeTruthy();
+    expect(
+      screen.getByText(/^Im Internet sichtbar\. .*nur Formulare absenden/),
+    ).toBeTruthy();
+  });
+
+  it("limits what everybody sends, within bounds", async () => {
+    await show(open);
+    const daily = () =>
+      screen.getByRole<HTMLInputElement>("spinbutton", { name: /pro Tag/ });
+    const address = screen.getByRole<HTMLInputElement>("spinbutton", {
+      name: /je Internetadresse/,
+    });
+    expect([daily().value, address.value]).toEqual(["1000", "20"]);
+    expect(screen.getByText("Heute: 7 von 1.000.")).toBeTruthy();
+    expect(screen.getByText(/ohne fremden Dienst/)).toBeTruthy();
+    fireEvent.change(address, { target: { value: "0" } });
+    await press("Grenzen speichern");
+    expect(document.activeElement).toBe(address);
+    expect(address.getAttribute("aria-invalid")).toBe("true");
+    expect(screen.getByRole("alert").textContent).toBe(
+      "Gib eine ganze Zahl von 1 bis 1.000 ein.",
+    );
+    expect(changePublicLimitsAction).not.toHaveBeenCalled();
+
+    vi.mocked(changePublicLimitsAction).mockResolvedValue(
+      answer(open, "Grenzen gespeichert."),
+    );
+    fireEvent.change(address, { target: { value: "200" } });
+    fireEvent.change(daily(), { target: { value: "50" } });
+    await press("Grenzen speichern");
+    expect(changePublicLimitsAction).toHaveBeenCalledWith({
+      ...{ ...target, dailyEntries: 50, addressEntries: 200 },
+    });
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByText("Grenzen gespeichert.")).toBeTruthy();
+    cleanup();
+    await show({ ...open, isArchived: true });
+    expect(screen.queryByRole("spinbutton")).toBeNull();
+    cleanup();
+    await show(listOf([]));
+    expect(screen.queryByRole("spinbutton")).toBeNull();
+  });
+
+  it("says when nothing more is taken today", async () => {
+    await show({
+      ...open,
+      opening: { ...open.opening, limits: { ...limits, entriesToday: 1_001 } },
+    });
+    expect(screen.getByText(/^Heute: 1\.001 von 1\.000/).textContent).toContain(
+      "Bis morgen",
+    );
   });
 
   it("asks before only those who were invited come in again", async () => {
@@ -448,14 +517,18 @@ describe("who comes in", () => {
     ["unpublished", /Veröffentliche die App zuerst/],
     ["switched_off", /Der Owner hat öffentliche Apps/],
   ] as const)("says why it cannot be public: %s", async (refused, said) => {
-    await show(listOf([], { opening: { isPublic: false, refused } }));
+    await show(
+      listOf([], { opening: { isPublic: false, refused, limits: null } }),
+    );
     expect(radio(PUBLIC).disabled).toBe(true);
     expect(radio(PUBLIC).closest("label")!.textContent).toMatch(said);
   });
 
   it("can be ended while it rests", async () => {
     await show(
-      listOf([], { opening: { isPublic: true, refused: "switched_off" } }),
+      listOf([], {
+        opening: { isPublic: true, refused: "switched_off", limits },
+      }),
     );
     expect(screen.getByText(/kommen nur Eingeladene hinein/)).toBeTruthy();
     expect(radio(INVITED).disabled).toBe(false);

@@ -18,12 +18,16 @@ export const pageInputsKey = (
 ) => `${appInputsKey(accountId, appId)}page:${pageId}:`;
 
 /** Those for the entries of a block, or of the page itself. */
-export const inputsOf = (edit: AppEdit, blockId: string | null) =>
-  `${edit.inputsKey}${blockId ?? ""}:`;
+export const inputsOf = (
+  edit: Pick<AppEdit, "inputsKey">,
+  blockId: string | null,
+) => `${edit.inputsKey}${blockId ?? ""}:`;
 
 /** What a form of a block keeps below it. */
-export const formInputsKey = (edit: AppEdit, blockId: string) =>
-  `${inputsOf(edit, blockId)}form:`;
+export const formInputsKey = (
+  edit: Pick<AppEdit, "inputsKey">,
+  blockId: string,
+) => `${inputsOf(edit, blockId)}form:`;
 
 /** The key of one value below inputsOf. */
 export const inputName = (entryId: string, fieldId: string) =>

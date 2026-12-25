@@ -18,6 +18,8 @@ export type BaseHistoryActor = EntryActor & {
   tokenId: string | null;
   /** The rule that acted for the account. Its id is null for whoever does not manage the base, and once it is deleted. */
   automation: { id: string | null } | null;
+  /** Through a public app. Then there is no account, unlike for one that is deleted. */
+  withoutAccount: boolean;
 };
 
 export type BaseHistoryField = {
@@ -46,7 +48,8 @@ export async function deniedFor(
 }
 
 export const historyActor = (row: string) =>
-  `(${entryActor(row)}::jsonb || jsonb_build_object('tokenId', ${row}.created_by_token, 'automation',
+  `(${entryActor(row)}::jsonb || jsonb_build_object('tokenId', ${row}.created_by_token,
+     'withoutAccount', ${row}.actor = 'without account', 'automation',
      CASE WHEN ${row}.automation_id IS NOT NULL THEN
        (SELECT jsonb_build_object('id', r.id) FROM (SELECT) one LEFT JOIN automation r ON r.id = ${row}.automation_id) END))`;
 

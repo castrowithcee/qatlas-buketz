@@ -9,6 +9,7 @@ import {
   entryDisplay,
   imageFieldOf,
   missingNotes,
+  onlyWithoutAccount,
   pagePresentation,
   readAddress,
   shownDisplay,
@@ -23,6 +24,16 @@ const read = (query: string) => readAddress(new URLSearchParams(query));
 const NONE = baseViewOptionsSchema.parse({});
 
 describe("the address of the entries", () => {
+  it("asks for entries without an account beside the options, where no view keeps it", () => {
+    const query = `?gruppe=${A}`;
+    expect(onlyWithoutAccount(query, false)).toBe(query);
+    const asked = read(onlyWithoutAccount(query, true));
+    expect(asked).toEqual({ ...read(query), withoutAccount: true });
+    expect(entriesQuery(toDisplay(asked))).toBe(query);
+    expect(read(onlyWithoutAccount("", true)).withoutAccount).toBe(true);
+    expect(read("ohne-konto=x")).not.toHaveProperty("withoutAccount");
+  });
+
   it("holds every option and gives back the same ones", () => {
     const asked = {
       options: baseViewOptionsSchema.parse({

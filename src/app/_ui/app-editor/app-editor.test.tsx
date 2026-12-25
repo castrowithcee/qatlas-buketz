@@ -908,6 +908,7 @@ describe("publishing", () => {
     const { visible } = preview();
     const news = {
       pages: [{ id: "p", name: "Übersicht" }],
+      forms: [{ pageId: TODAY, blockId: "f", title: "Weinprobe" }],
       visible,
       entries: [
         {
@@ -929,14 +930,17 @@ describe("publishing", () => {
     const told = await show(news);
     expect(told).toContain("Neu im Internet sichtbar");
     expect(told).toContain("1 SeiteÜbersicht");
+    expect(told).toContain("Das liest und sendet dann jeder mit dem Link");
+    // On a page that everybody opened before.
+    expect(told).toContain("„Weinprobe“ auf der Seite „Heute“");
     expect(told).toContain("„Weine“ auf der Seite „Übersicht“: mehr Einträge");
     expect(told).toContain("Weingut");
     expect(told).toContain("Für alle mit Zugang wird nichts neu sichtbar.");
     expect(told).not.toContain("Noch hat niemand Zugang");
     cleanup();
-    expect(await show({ pages: [], visible: [], entries: [] })).toContain(
-      "Im Internet wird nichts neu sichtbar.",
-    );
+    expect(
+      await show({ pages: [], forms: [], visible: [], entries: [] }),
+    ).toContain("Im Internet wird nichts neu sichtbar.");
   });
 
   it("says when no answer came, and offers the preview again", async () => {

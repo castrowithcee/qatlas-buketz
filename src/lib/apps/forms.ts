@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
 import {
   checkValues,
@@ -35,6 +36,8 @@ export type SendAppFormResult =
   | { status: "unavailable" };
 
 type Refused = { refused: "not_found" | "forbidden" };
+/** full: as many as the app takes on a day without an account. */
+export type PublicRefused = { refused: "not_found" | "closed" | "full" };
 export type FormRules = {
   /** With asked those that the form asks for, and whether it requires them. */
   fields: (CheckedField & { asked: boolean | null })[];
@@ -61,7 +64,8 @@ const NOT_OFFERED =
 export function checkForm(
   { fields, options, accounts, presets }: FormRules,
   values: Record<string, unknown>,
-  accountId: string,
+  /** Null for whoever has none, and who then cannot be named either. */
+  accountId: string | null,
 ):
   | { status: "ok"; values: FieldValues; links: Record<string, string[]> }
   | Extract<SendAppFormResult, { status: "invalid_value" | "unavailable" }> {
@@ -95,7 +99,7 @@ export function checkForm(
     optionIds: new Map(
       Object.entries(options).map(([id, known]) => [id, new Set(known)]),
     ),
-    accountIds: new Set([accountId, ...accounts]),
+    accountIds: new Set([...(accountId ? [accountId] : []), ...accounts]),
   };
   const checked = checkValues(rules, { ...values, ...presets });
   if (checked.status === "invalid_value") {
@@ -114,6 +118,72 @@ export function checkForm(
     : { status: "ok", values: checked.values, links };
 }
 
+type Written = Pick<Sent, "workspaceId" | "baseId" | "changes">;
+
+/**
+ * Writes the entry of a form. The functions of the database judge whether the form is there for whoever sends it, those
+ * for everybody without an account like the others. What is left to the caller is to record the changes.
+ */
+export async function writeForm<Reason extends Refused | PublicRefused>(
+  client: PoolClient,
+  way: "" | "_public",
+  { appId, pageId, blockId }: AppFormPlace,
+  values: Record<string, unknown>,
+  accountId: string | null,
+): Promise<
+  | ({ status: "written" } & Written)
+  | { status: Reason["refused"] }
+  | Extract<SendAppFormResult, { status: "invalid_value" | "unavailable" }>
+> {
+  const where = [appId, pageId, blockId];
+  const linked = Object.values(values)
+    .flat()
+    .filter((id) => typeof id === "string" && UUID.test(id));
+  const { rows: holds } = await client.query<{ held: FormRules | Reason }>(
+    `SELECT app.hold_app_form${way}($1, $2, $3, $4::uuid[]) AS held`,
+    [...where, linked],
+  );
+  const { held } = holds[0]!;
+  if ("refused" in held) return { status: held.refused };
+  const checked = checkForm(held, values, accountId);
+  if (checked.status !== "ok") return checked;
+
+  const { rows } = await client.query<{
+    result: Sent | Reason | { refused: "link"; field: string };
+  }>(
+    `SELECT app.send_app_form${way}($1, $2, $3, $4, $5::jsonb, $6::jsonb) AS result`,
+    [
+      ...where,
+      randomUUID(),
+      JSON.stringify(checked.values),
+      JSON.stringify(checked.links),
+    ],
+  );
+  const { result } = rows[0]!;
+  if ("refused" in result) {
+    return "field" in result
+      ? {
+          status: "invalid_value",
+          fieldId: result.field,
+          message: NOT_OFFERED,
+        }
+      : { status: result.refused };
+  }
+  const { workspaceId, baseId, changes, sources } = result;
+  const calculated = await calculateSources(
+    sources ?? [],
+    (tableId, revision, results) =>
+      client.query(
+        `SELECT app.keep_app_results${way}($1, $2, $3, $4::jsonb) AS written`,
+        [appId, tableId, revision, results],
+      ),
+  );
+  for (const { tableId, isAll } of calculated) {
+    if (!isAll) await queueCalculation(client, tableId, "0 seconds");
+  }
+  return { status: "written", workspaceId, baseId, changes };
+}
+
 /** Adds an entry with the values by field id and with what the form itself says. */
 export function sendAppForm(
   actor: Actor,
@@ -121,64 +191,20 @@ export function sendAppForm(
   values: Record<string, unknown>,
 ): Promise<SendAppFormResult> {
   if (!isAppPlace(place)) return Promise.resolve({ status: "not_found" });
-  const { appId, pageId, blockId } = place;
-  const where = [appId, pageId, blockId];
   return withActingAccount<SendAppFormResult>(actor, async (client) => {
-    const named = Object.values(values).flat();
-    const linked = named.filter(
-      (id) => typeof id === "string" && UUID.test(id),
+    const written = await writeForm<Refused>(
+      ...([client, "", place, values, actor.accountId.toLowerCase()] as const),
     );
-    const { rows: holds } = await client.query<{ held: FormRules | Refused }>(
-      "SELECT app.hold_app_form($1, $2, $3, $4::uuid[]) AS held",
-      [...where, linked],
-    );
-    const { held } = holds[0]!;
-    if ("refused" in held) return { status: held.refused };
-    const checked = checkForm(held, values, actor.accountId.toLowerCase());
-    if (checked.status !== "ok") return checked;
-
-    const { rows } = await client.query<{
-      result: Sent | Refused | { refused: "link"; field: string };
-    }>(
-      "SELECT app.send_app_form($1, $2, $3, $4, $5::jsonb, $6::jsonb) AS result",
-      [
-        ...where,
-        randomUUID(),
-        JSON.stringify(checked.values),
-        JSON.stringify(checked.links),
-      ],
-    );
-    const { result } = rows[0]!;
-    if ("refused" in result) {
-      return result.refused === "link"
-        ? {
-            status: "invalid_value",
-            fieldId: result.field,
-            message: NOT_OFFERED,
-          }
-        : { status: result.refused };
-    }
-    const { workspaceId, baseId, changes, sources } = result;
-    const calculated = await calculateSources(
-      sources ?? [],
-      (tableId, revision, results) =>
-        client.query(
-          "SELECT app.keep_app_results($1, $2, $3, $4::jsonb) AS written",
-          [appId, tableId, revision, results],
-        ),
-    );
-    for (const { tableId, isAll } of calculated) {
-      if (!isAll) await queueCalculation(client, tableId, "0 seconds");
-    }
+    if (written.status !== "written") return written;
     await recordChanges(
       client,
       {
-        workspaceId,
-        projectId: baseId,
+        workspaceId: written.workspaceId,
+        projectId: written.baseId,
         objectType: "base_entry",
         kind: "upsert",
       },
-      changes,
+      written.changes,
     );
     return { status: "sent" };
   });

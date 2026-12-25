@@ -6,6 +6,7 @@ import { z } from "zod";
 import {
   changeAppAccess,
   changeBaseApp,
+  changePublicAppLimits,
   endAppAccess,
   endPublicApp,
   getAppAccessChoices,
@@ -19,17 +20,19 @@ import {
   type AppGrant,
   type AppGrantHolder,
   type ChangeBaseAppResult,
+  type ChangePublicAppLimitsResult,
+  type GetPublicAppStateResult,
   type GiveAppAccessResult,
   type MakeAppPublicResult,
   type PrepareAppGuestResult,
   type PublicAppPreview,
-  type PublicAppRefusal,
 } from "@/lib/apps";
 import {
   APP_ADDRESS_MAX_LENGTH,
   APP_ADDRESS_MIN_LENGTH,
 } from "@/lib/apps/address-rules";
 import { APP_LEVELS } from "@/lib/apps/levels";
+import { PUBLIC_APP_LIMIT_BOUNDS } from "@/lib/apps/public-limits";
 import { getSessionActor } from "@/lib/auth/access";
 import type { Actor } from "@/lib/auth/actor";
 import { getBase } from "@/lib/bases";
@@ -63,8 +66,11 @@ export type AppAccessList = {
   /** Names of the groups without access. */
   groups: string[];
   canInvite: boolean;
-  /** Whether everybody opens the app without an account, and why that cannot be or rests. */
-  opening: { isPublic: boolean; refused: PublicAppRefusal | null };
+  /** Whether everybody opens the app without an account, how much they send, and why that cannot be or rests. */
+  opening: Pick<
+    Extract<GetPublicAppStateResult, { status: "ok" }>,
+    "isPublic" | "refused" | "limits"
+  >;
 };
 export type AppAccessAnswer = SharingAnswer<AppAccessList>;
 
@@ -111,7 +117,11 @@ async function read(actor: Actor, app: App): Promise<AppAccessList | null> {
     takesGroups: choices.takesGroups,
     groups: choices.groups.map(({ name }) => name),
     canInvite: choices.canInvite,
-    opening: { isPublic: opening.isPublic, refused: opening.refused },
+    opening: {
+      isPublic: opening.isPublic,
+      refused: opening.refused,
+      limits: opening.limits,
+    },
   };
 }
 
@@ -362,6 +372,38 @@ export async function makeAppPublicAction(
     return done("Die App ist jetzt öffentlich.");
   });
   return { ...said, preview };
+}
+
+const within = ({ min, max }: { min: number; max: number }) =>
+  z.int().min(min).max(max);
+const LIMITS = APP.extend({
+  dailyEntries: within(PUBLIC_APP_LIMIT_BOUNDS.dailyEntries),
+  addressEntries: within(PUBLIC_APP_LIMIT_BOUNDS.addressEntries),
+});
+const NOT_LIMITED: Record<
+  Exclude<ChangePublicAppLimitsResult["status"], "changed">,
+  string
+> = {
+  not_found: APP_GONE,
+  forbidden: APP_GONE,
+  archived: "Die Base ist archiviert. Die Grenzen lassen sich nicht ändern.",
+  not_public: "Die App ist nicht mehr öffentlich.",
+  invalid_limit: INVALID,
+};
+
+/** How much is taken without an account. */
+export async function changePublicLimitsAction(
+  input: z.infer<typeof LIMITS>,
+): Promise<AppAccessAnswer> {
+  return answer(LIMITS, input, async (actor, change) => {
+    const { baseId, appId, dailyEntries, addressEntries } = change;
+    const { status } = await changePublicAppLimits(actor, baseId, appId, {
+      dailyEntries,
+      addressEntries,
+    });
+    if (status !== "changed") return refused(NOT_LIMITED[status]);
+    return done("Grenzen gespeichert.");
+  });
 }
 
 export async function endPublicAppAction(input: App): Promise<AppAccessAnswer> {

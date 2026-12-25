@@ -163,6 +163,7 @@ describe("fields", () => {
         "name",
         "values",
         "version",
+        "withoutAccount",
       ],
     });
     expect(picked("id")).toEqual({ fields: ["id", "name"], fieldIds: [] });

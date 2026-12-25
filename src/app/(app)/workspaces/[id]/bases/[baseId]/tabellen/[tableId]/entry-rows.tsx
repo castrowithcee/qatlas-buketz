@@ -23,6 +23,7 @@ import type { CardMoves } from "./lanes";
 import { useSource } from "./source";
 import type { EntryField } from "./types";
 import { ValueCell } from "./value-host";
+import { WithoutAccountSign } from "./without-account-sign";
 
 /**
  * The lines of a table and of a list. Each is exactly `--line` high, whatever is in it, because the
@@ -296,6 +297,7 @@ export const EntryRow = memo(function EntryRow({
               >
                 {name}
               </RowName>
+              <WithoutAccountSign entry={entry} />
             </span>
           </button>
           <div className={`${INNER} text-fg font-[550] max-md:hidden`}>
@@ -375,8 +377,9 @@ export const EntryItem = memo(function EntryItem({
         onClick={open}
         className="rounded-control flex h-[calc(var(--line)-1px)] min-w-0 flex-1 items-center gap-4 text-left focus-visible:-outline-offset-2"
       >
-        <span className="text-fg min-w-0 truncate md:max-w-3/5 md:shrink-0">
-          {name}
+        <span className="text-fg flex min-w-0 items-center gap-1.5 md:max-w-3/5 md:shrink-0">
+          <span className="min-w-0 truncate">{name}</span>
+          <WithoutAccountSign entry={entry} />
         </span>
         <span className="text-muted ml-auto min-w-0 truncate text-[0.8125rem] max-md:hidden">
           {entryPreview(entry, [first, ...columns], people)}

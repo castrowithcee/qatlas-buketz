@@ -240,8 +240,12 @@ function Preview({
             <Icon name="globe" />
             Neu im Internet sichtbar
           </h3>
-          <p>Das liest dann jeder mit dem Link, auch ohne Konto.</p>
-          <PublicNews news={publicly} />
+          <p>
+            {publicly.forms.length > 0
+              ? "Das liest und sendet dann jeder mit dem Link, auch ohne Konto."
+              : "Das liest dann jeder mit dem Link, auch ohne Konto."}
+          </p>
+          <PublicNews news={publicly} allPages={document.pages} />
         </section>
       )}
       {publicly && !isPublicNew && (

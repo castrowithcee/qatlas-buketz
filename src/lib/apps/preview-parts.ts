@@ -371,6 +371,8 @@ export async function toEntries(
 export type AppPublicNews = {
   /** The pages that everybody opens now and could not before. */
   pages: { id: string; name: string }[];
+  /** The forms that everybody sends now and could not before. title is null for one without. */
+  forms: { pageId: string; blockId: string; title: string | null }[];
   /** For everybody, like the entries. */
   visible: AppPreviewTable[];
   /** Where more entries are read than before. */
@@ -378,6 +380,7 @@ export type AppPublicNews = {
 };
 export const NO_PUBLIC_NEWS: AppPublicNews = {
   pages: [],
+  forms: [],
   visible: [],
   entries: [],
 };
@@ -424,11 +427,21 @@ export async function tellPublicNews(
   const pagesOf = (one: Publication | null) =>
     one ? withoutGaps(showApp(one), one.gaps).app.pages : [];
   const known = new Set(pagesOf(before).map(({ id }) => id));
+  const formsOf = (one: Publication | null) =>
+    pagesOf(one).flatMap((page) =>
+      page.blocks.flatMap((block) =>
+        block.type === "form"
+          ? { pageId: page.id, blockId: block.id, title: block.title ?? null }
+          : [],
+      ),
+    );
+  const sent = new Set(formsOf(before).map(({ blockId }) => blockId));
   const forAll: AudienceOf = () => "all";
   return {
     pages: pagesOf(after)
       .filter(({ id }) => !known.has(id))
       .map(({ id, name }) => ({ id, name })),
+    forms: formsOf(after).filter(({ blockId }) => !sent.has(blockId)),
     visible: toTables(news.visible, origins, forAll),
     entries: await toEntries(client, baseId, news.windows, after.app, forAll),
   };

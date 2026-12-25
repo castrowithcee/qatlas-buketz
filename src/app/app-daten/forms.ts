@@ -1,0 +1,126 @@
+import { z } from "zod";
+import { notPublic } from "@/app/s/answers";
+import { appChoiceQuerySchema } from "@/lib/api/endpoints/app-forms";
+import { ApiError } from "@/lib/api/errors";
+import { requestedKey } from "@/lib/api/idempotency";
+import { parseQuery } from "@/lib/api/query";
+import {
+  issueFormChallenge,
+  listPublicFormChoices,
+  sendPublicForm,
+  type AppFormPlace,
+  type SendPublicFormResult,
+} from "@/lib/apps";
+import { PUBLIC_FORM_MAX_BYTES } from "@/lib/apps/public-limits";
+import { errorFields, log } from "@/lib/log";
+import { readBody } from "@/lib/request-body";
+
+/**
+ * What the forms of a public app ask for and send, for everybody. The proxy has checked where a form that is sent
+ * comes from. No answer tells more than whoever fills the form in can do about it.
+ */
+
+const refused = (
+  status: number,
+  error: string,
+  more: object = {},
+  headers: Record<string, string> = {},
+) => Response.json({ error, ...more }, { status, headers });
+
+function answer(
+  result: Exclude<SendPublicFormResult, { status: "sent" }>,
+): Response {
+  switch (result.status) {
+    case "not_found":
+      return notPublic();
+    case "closed":
+    case "full":
+    case "expired":
+      return refused(409, result.status);
+    case "invalid_value":
+      return refused(400, "invalid_value", { fieldId: result.fieldId });
+    case "wait":
+      return refused(
+        429,
+        "rate_limited",
+        { retryAfter: result.seconds },
+        { "Retry-After": String(result.seconds) },
+      );
+  }
+}
+
+/** Below a public app the paths of a form in a block. */
+const PARTS =
+  /^pages\/([^/]+)\/blocks\/([^/]+)\/(?:(challenge)|(submissions)|fields\/([^/]+)\/choices)$/;
+function placeOf(appId: string, path: string) {
+  const [, pageId, blockId, challenge, submissions, fieldId] =
+    PARTS.exec(path) ?? [];
+  if (!pageId || !blockId) return null;
+  const place: AppFormPlace = { appId, pageId, blockId };
+  return { place, challenge, submissions, fieldId };
+}
+
+/** What a form asks for at this path, null for every other path. */
+export async function readFormPart(
+  request: Request,
+  appId: string,
+  path: string,
+): Promise<Response | null> {
+  const asked = placeOf(appId, path);
+  if (asked?.challenge) {
+    const result = await issueFormChallenge(asked.place);
+    return result.status === "ok"
+      ? Response.json(result.challenge)
+      : answer(result);
+  }
+  if (!asked?.fieldId) return null;
+  const query = parseQuery(appChoiceQuerySchema, new URL(request.url));
+  const found = await listPublicFormChoices(asked.place, asked.fieldId, query);
+  return found
+    ? Response.json({ data: found.choices, more: found.more })
+    : notPublic();
+}
+
+const bodySchema = z.strictObject({
+  values: z.record(z.string().max(100), z.unknown()),
+  proof: z.string().max(5_000),
+  trap: z.string(),
+});
+function parse(body: string) {
+  try {
+    return bodySchema.safeParse(JSON.parse(body)).data ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** Sends the form at this path. */
+export async function sendFormPart(
+  request: Request,
+  appId: string,
+  path: string,
+): Promise<Response> {
+  const asked = placeOf(appId, path);
+  if (!asked?.submissions) return notPublic();
+  try {
+    const key = requestedKey(request);
+    const bytes = await readBody(request, PUBLIC_FORM_MAX_BYTES);
+    if (!bytes) return refused(413, "too_large");
+    const body = bytes.toString();
+    const input = parse(body);
+    if (!input) return refused(400, "invalid_request");
+    const { headers } = request;
+    const result = await sendPublicForm(asked.place, input, {
+      ...{ headers, key, body },
+    });
+    return result.status === "sent"
+      ? new Response(null, { status: 204 })
+      : answer(result);
+  } catch (error) {
+    if (error instanceof ApiError) return refused(400, "invalid_request");
+    // Caught here so that nothing of what was filled in ends up in the error log of the framework. The browser sends
+    // the same request once more.
+    log("error", "public form not taken", errorFields(error));
+    return refused(503, "later", {}, { "Retry-After": "5" });
+  }
+}

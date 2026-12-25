@@ -1,35 +1,20 @@
-import { randomInt } from "node:crypto";
-import type { Browser, Page } from "@playwright/test";
-import { baseUrl } from "../integration/stack";
-import { addLager, addStore, heading, pages, region, SECRET } from "./apps";
+import type { Page } from "@playwright/test";
 import {
-  expect,
-  goTo,
-  hydrated,
-  reload,
-  sql,
-  test,
-  type Member,
-} from "./fixtures";
+  addLager,
+  addStore,
+  heading,
+  openAccess,
+  overflow,
+  pages,
+  region,
+  SECRET,
+  stranger,
+} from "./apps";
+import { expect, goTo, hydrated, reload, sql, test } from "./fixtures";
 
 const FIRST = "Riesling vom Kalkstein";
 const role = (key: string) =>
   `(SELECT id FROM app.role WHERE workspace_id IS NULL AND key = '${key}')`;
-const overflow = (page: Page) =>
-  page.evaluate(
-    () =>
-      document.documentElement.scrollWidth -
-      document.documentElement.clientWidth,
-  );
-/** Somebody without an account, with an own budget for the limits per address. */
-const stranger = (browser: Browser, width: number) =>
-  browser.newContext({
-    baseURL: baseUrl,
-    viewport: { width, height: 760 },
-    extraHTTPHeaders: {
-      "x-forwarded-for": `10.${randomInt(256)}.${randomInt(256)}.${randomInt(1, 255)}`,
-    },
-  });
 /** It loads once it comes near the window. */
 async function showsChart(page: Page) {
   const chart = region(page, "Bestand nach Rebsorte");
@@ -40,24 +25,6 @@ const signInLink = (page: Page) =>
   page.getByRole("link", { name: "Anmelden", exact: true });
 const signInForm = (page: Page) =>
   page.getByRole("button", { name: "Anmelden", exact: true });
-
-async function openAccess(page: Page, { workspace }: Member, base: string) {
-  await goTo(page, `/workspaces/${workspace.id}/bases/${base}/apps`);
-  const button = page.getByRole("button", {
-    name: "Zugang zu Lager",
-    exact: true,
-  });
-  await hydrated(button);
-  await button.focus();
-  await page.keyboard.press("Enter");
-  const sheet = page.getByRole("dialog", {
-    name: "Zugang zu „Lager“",
-    exact: true,
-  });
-  const radio = (name: RegExp) => sheet.getByRole("radio", { name });
-  await expect(radio(/^Nur Eingeladene/)).toBeVisible();
-  return { sheet, radio };
-}
 
 for (const width of [1280, 375]) {
   test(`opens an app to everybody and takes that back at a width of ${width}`, async ({
@@ -87,7 +54,9 @@ for (const width of [1280, 375]) {
       });
       await expect(asked).toContainText("4 Seiten");
       await expect(asked).toContainText("Weingut");
-      await expect(asked).toContainText("Formulare erscheinen dort noch nicht");
+      await expect(asked).toContainText(
+        "„Bestellung erfassen“ auf der Seite „Heute“",
+      );
       expect(await overflow(page)).toBeLessThanOrEqual(0);
       const confirm = asked.getByRole("button", { name: "Öffentlich machen" });
       await confirm.focus();
@@ -107,7 +76,10 @@ for (const width of [1280, 375]) {
       await expect(heading(theirs, "Heute")).toBeVisible();
       await expect(signInLink(theirs)).toBeVisible();
       await showsChart(theirs);
-      await expect(theirs.getByText("Bestellung erfassen")).toHaveCount(0);
+      const form = region(theirs, "Bestellung erfassen");
+      await expect(
+        form.getByRole("button", { name: "Absenden" }),
+      ).toBeVisible();
       expect(await overflow(theirs)).toBeLessThanOrEqual(0);
       const tab = pages(theirs).getByRole("link", {
         name: "Weine",
@@ -152,7 +124,12 @@ for (const width of [1280, 375]) {
       const note = page.getByRole("complementary", { name: "Ansehen als" });
       await expect(note).toContainText("wie sie ohne Konto im Internet steht");
       await showsChart(page);
-      await expect(page.getByText("Bestellung erfassen")).toHaveCount(0);
+      const shown = region(page, "Bestellung erfassen");
+      await expect(shown).toContainText("Hier siehst du nur, wie es aussieht.");
+      await expect(shown.getByRole("textbox")).toBeDisabled();
+      await expect(shown.getByRole("button", { name: "Absenden" })).toHaveCount(
+        0,
+      );
       expect(await overflow(page)).toBeLessThanOrEqual(0);
 
       const again = await openAccess(page, member, store.base);

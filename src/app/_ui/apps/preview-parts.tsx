@@ -73,14 +73,21 @@ export const MORE_ENTRIES: Record<
 };
 
 export const isPublicNews = (news: AppPublicNews) =>
-  news.pages.length > 0 || news.visible.length > 0 || news.entries.length > 0;
+  [news.pages, news.forms, news.visible, news.entries].some(
+    ({ length }) => length > 0,
+  );
 
-/** What everybody gets to read without an account. */
+/** What everybody gets to read and to send without an account. */
 export function PublicNews({
-  news: { pages, visible, entries },
+  news: { pages, forms, visible, entries },
+  allPages = pages,
 }: {
   news: AppPublicNews;
+  /** Those that the forms can stand on. Missing when all of them are new. */
+  allPages?: { id: string; name: string }[];
 }) {
+  const pageName = (id: string) =>
+    allPages.find((page) => page.id === id)?.name ?? "";
   // Several blocks of a page can show the same entries.
   const windows = new Set(
     entries.map(
@@ -96,6 +103,18 @@ export function PublicNews({
             {pages.length === 1 ? "1 Seite" : `${pages.length} Seiten`}
           </h4>
           <p>{pages.map(({ name }) => name).join(", ")}</p>
+        </section>
+      )}
+      {forms.length > 0 && (
+        <section>
+          <h4 className="font-semibold">Formulare, die jeder absenden kann</h4>
+          <ul className="flex list-disc flex-col gap-1 pl-5">
+            {forms.map(({ blockId, pageId, title }) => (
+              <li key={blockId}>
+                {`${title ? `„${title}“` : "Formular ohne Titel"} auf der Seite „${pageName(pageId)}“`}
+              </li>
+            ))}
+          </ul>
         </section>
       )}
       {windows.size > 0 && (

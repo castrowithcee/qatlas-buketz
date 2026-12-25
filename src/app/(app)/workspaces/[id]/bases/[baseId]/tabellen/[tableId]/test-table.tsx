@@ -160,6 +160,7 @@ export const table = (
     presentation,
     onChange = () => {},
     entry,
+    withoutAccount,
   }: {
     canEdit?: boolean;
     canComment?: boolean;
@@ -169,6 +170,7 @@ export const table = (
     onChange?: (next: DisplayOptions) => void;
     /** The one that the address names, null when there is none. */
     entry?: BaseEntry | null;
+    withoutAccount?: { hasSome: boolean; isOnly: boolean };
   } = {},
 ) => {
   held.entries = entries;
@@ -211,6 +213,7 @@ export const table = (
         options={all}
         maxBytes={1_000_000}
         tableName="Geräte"
+        withoutAccount={withoutAccount}
       />
     </DisplayContext>
   );

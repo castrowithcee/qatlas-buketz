@@ -8,7 +8,7 @@ import {
   scanSoon,
   SNIFFED_BYTES,
 } from "@/lib/files";
-import { readPublic, writeAsGuest } from "@/lib/shares/public-access";
+import { readPublic, writePublic } from "@/lib/shares/public-access";
 import { createStorageKey, getStorage, type ByteRange } from "@/lib/storage";
 import { hashOf } from "./guest";
 import { GUEST_LIMITS } from "./guest-rules";
@@ -45,7 +45,7 @@ export async function storeGuestImage(
   if (!INLINE_CONTENT_TYPES.has(type)) return { status: "unsupported_image" };
   const guest = hashOf(session);
   const storageKey = createStorageKey();
-  const begun = await writeAsGuest((client) =>
+  const begun = await writePublic((client) =>
     client.query<{ status: "begun" | "view_only" | "too_many_images" }>(
       "SELECT status FROM app.begin_guest_image($1, $2, $3, $4, $5, $6)",
       [
@@ -69,7 +69,7 @@ export async function storeGuestImage(
   if (!stored) return { status: "image_too_large" };
   const fileId = randomUUID();
   const extension = type.slice("image/".length).replace("jpeg", "jpg");
-  const isReleased = await writeAsGuest(async (client) => {
+  const isReleased = await writePublic(async (client) => {
     const { rows } = await client.query<{ released: boolean }>(
       "SELECT app.release_guest_image($1, $2, $3, $4, $5, $6, $7) AS released",
       [

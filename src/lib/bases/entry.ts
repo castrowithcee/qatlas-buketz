@@ -84,6 +84,8 @@ export type BaseEntry = {
   description?: string;
   /** Of the description next to it, 0 as long as there never was one. */
   descriptionRevision?: number;
+  /** Only of an entry that somebody added without an account. app: where, null once that is deleted. */
+  withoutAccount?: { app: { id: string; name: string } | null };
   version: number;
 };
 

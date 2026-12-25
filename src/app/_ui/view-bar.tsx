@@ -91,6 +91,8 @@ export type ViewBarProps<Options extends DisplayOptions> = {
    * They stay while the presentation does, and no view stores them.
    */
   carried?: string;
+  /** The same for what concerns the page as a whole. They stay with every presentation and every view. */
+  kept?: string;
   /** What the page lists. A table offers in its headings what the bar offers. */
   children?: ReactNode;
 };
@@ -115,6 +117,7 @@ export function ViewBar<Options extends DisplayOptions>({
   before,
   beside,
   carried = "",
+  kept = "",
   children,
   fixed,
   words,
@@ -159,10 +162,11 @@ export function ViewBar<Options extends DisplayOptions>({
   const changed = here({ view: open.id }) !== open.href;
   /** The columns of a board stand for a field, where the page lists what has fields of its own. */
   const hasFieldLanes = choices.conditions !== undefined;
+  const join = (href: string, more: string) =>
+    more ? `${href}${href.includes("?") ? "&" : "?"}${more}` : href;
+  const keep = (href: string) => join(href, kept);
   const carry = (href: string, shown: AnyPresentation | undefined) =>
-    carried && shown === presentation
-      ? `${href}${href.includes("?") ? "&" : "?"}${carried}`
-      : href;
+    join(keep(href), shown === presentation ? carried : "");
 
   // Scrolls the bar alone; scrollIntoView would move the page as well.
   useEffect(() => {
@@ -211,7 +215,7 @@ export function ViewBar<Options extends DisplayOptions>({
         );
       } else if (result.left && "viewId" in request) {
         if (request.viewId === view?.id) {
-          router.replace(hasFixed ? here({ view: undefined }) : home, {
+          router.replace(keep(hasFixed ? here({ view: undefined }) : home), {
             scroll: false,
           });
         } else router.refresh();
@@ -318,7 +322,7 @@ export function ViewBar<Options extends DisplayOptions>({
               {fixed.map((one) => (
                 <li key={one.name} className={PILL}>
                   <Link
-                    href={one.href}
+                    href={keep(one.href)}
                     scroll={false}
                     aria-current={one === open ? "page" : undefined}
                     className={LINK}
@@ -345,7 +349,7 @@ export function ViewBar<Options extends DisplayOptions>({
                     </span>
                   ) : (
                     <Link
-                      href={item.href}
+                      href={keep(item.href)}
                       scroll={false}
                       aria-current={item === view ? "page" : undefined}
                       title={item.name}

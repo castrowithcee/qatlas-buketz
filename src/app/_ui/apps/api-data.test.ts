@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { apiAppData, readAppData } from "./api-data";
+import { apiAppData, publicAppData, readAppData } from "./api-data";
 
 const answers: ((response: Response) => void)[] = [];
 const asked: string[] = [];
@@ -199,4 +199,35 @@ it("tells what came of a sent form, and fails when nothing did", async () => {
   }
   next = Response.json({}, { status: 500 });
   await expect(send()).rejects.toThrow("500");
+});
+
+describe("what a public app asks the server for", () => {
+  it("knows no account, and sends its forms to the paths for everybody", async () => {
+    vi.stubGlobal("fetch", (path: string) => {
+      asked.push(path);
+      return new Promise<Response>((resolve) => answers.push(resolve));
+    });
+    const { edit, forms, entries } = publicAppData("app", "page");
+    expect(edit).toBeUndefined();
+    expect(forms!.inputsKey).toBe("ohne-konto:app:app:page:page:");
+    const at = "/app-daten/app/pages/page/blocks/form";
+    void entries("form", { limit: 1 }, signal);
+    const names = forms!.choices!("form", "f", "ries");
+    const sent = forms!.send!("form", {}, "k", { proof: "p", trap: "" });
+    void forms!.guard("form").get();
+    expect(forms!.guard("form")).toBe(forms!.guard("form"));
+    expect(asked).toEqual([
+      `${at}/entries?limit=1`,
+      `${at}/fields/f/choices?q=ries`,
+      `${at}/submissions`,
+      `${at}/challenge`,
+    ]);
+    answer({ data: [], nextCursor: null });
+    answer({ data: [{ id: "1", name: "Riesling" }], more: false });
+    answer({}, 404);
+    expect(await names).toEqual({
+      ...{ data: [{ id: "1", name: "Riesling" }], more: false },
+    });
+    expect(await sent).toEqual({ status: "gone" });
+  });
 });

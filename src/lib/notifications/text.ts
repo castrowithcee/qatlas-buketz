@@ -1,4 +1,5 @@
 import {
+  baseAppsPath,
   baseCommentPath,
   baseEntryPath,
   commentPath,
@@ -150,6 +151,9 @@ export function notificationText(
       ? `${hostname} wird nicht mehr ausgeliefert, weil der DNS-Nachweis fehlt`
       : `Der DNS-Nachweis für ${hostname} fehlt. Die Domain wird noch sieben Tage ausgeliefert`;
   }
+  if (item.publicApp) {
+    return `Die öffentliche App „${item.publicApp.name}“ nimmt heute bald keine Einträge mehr an, weil die Tagesgrenze fast erreicht ist`;
+  }
   if (item.inspection) {
     return inspectionText(item.inspection, item.actor !== null, timeZone);
   }
@@ -213,6 +217,7 @@ export function notificationTarget(item: Notification): string {
   const { workspaceId, projectId, teamspaceId, personalId, taskId, pageId } =
     item;
   if (item.domain) return teamspacePath(workspaceId, teamspaceId!);
+  if (item.publicApp) return baseAppsPath(workspaceId, item.publicApp.baseId);
   if (item.inspection) return inspectionTarget(workspaceId, item.inspection);
   // Nothing of a deleted one opens.
   if (item.event === "workspace_deleted") return HOME_PATH;

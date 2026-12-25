@@ -18,6 +18,7 @@ import {
   isGuestRoute,
   isPublicAppRoute,
   isPublicContentPath,
+  isPublicFormPath,
   publicAppRoute,
   readDomainPath,
   readPublicSharePath,
@@ -281,21 +282,37 @@ async function passPublicApp(
   }
   const target = new URL(route, request.url);
   target.search = request.nextUrl.search;
+  // Its forms solve the challenge against bots in a worker, which is a file of the build.
+  const policy = [...PUBLIC_POLICY, "worker-src 'self'"];
   return withPublicAppHeaders(
-    renderPage(request, PUBLIC_POLICY, namelessHeaders(request), target),
+    renderPage(request, policy, namelessHeaders(request), target),
   );
 }
 
-/** What the pages of public apps load. */
+/** What the pages of public apps load, and their forms when they are sent. */
 async function passPublicAppData(request: NextRequest): Promise<Response> {
-  const refusal = await countPublicAppData(request.headers);
-  return withPublicAppHeaders(
-    refusal
-      ? tooManyRequests(request.headers, refusal)
-      : isReadOnly(request)
-        ? NextResponse.next({ request: { headers: namelessHeaders(request) } })
-        : new Response(null, { status: 405, headers: { Allow: "GET, HEAD" } }),
-  );
+  const pass = async () => {
+    const refusal = await countPublicAppData(request.headers);
+    if (refusal) return tooManyRequests(request.headers, refusal);
+    if (!isReadOnly(request)) {
+      const isSent =
+        request.method === "POST" && isPublicFormPath(request.nextUrl.pathname);
+      if (!isSent) {
+        return new Response(null, {
+          status: 405,
+          headers: { Allow: "GET, HEAD" },
+        });
+      }
+      // Only from the app itself, not from a page of somebody else.
+      if (request.headers.get("origin") !== readAuthEnv().publicUrl.origin) {
+        return new Response(null, { status: 403 });
+      }
+    }
+    return NextResponse.next({
+      request: { headers: namelessHeaders(request) },
+    });
+  };
+  return withPublicAppHeaders(await pass());
 }
 
 const GUEST_HEADERS = {
