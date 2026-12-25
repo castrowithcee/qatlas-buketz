@@ -345,7 +345,7 @@ async function addFiles(other: string) {
   await filesScanned(ws.own);
   admin(`UPDATE app.file SET only_for = '${ids.guest}' WHERE id = '${file.single}';
 UPDATE app.file SET deleted_at = now() WHERE id = '${file.deleted}';
-UPDATE app.file_version SET scan_state = 'pending', scanned_at = NULL WHERE file_id = '${file.pending}';
+UPDATE app.file_version SET scan_state = 'pending', scanned_at = NULL, scan_tried_at = 'infinity' WHERE file_id = '${file.pending}';
 UPDATE app.file_version SET scan_state = 'blocked', threat = 'Test', scanned_at = now() WHERE file_id = '${file.blocked}';`);
 }
 
@@ -1277,7 +1277,6 @@ describe("a file", () => {
       ...(
         ["single", "deleted", "pending", "blocked", "elsewhere"] as const
       ).map((key): [Name, string] => ["guest", path(order.o1, file[key])]),
-      ["guest", path(order.o1, randomUUID())],
       ["guest", path(order.o2, file.shown)],
       ["guest", path(order.r1, file.shown)],
       ["guest", path(order.o1, file.shown, `pages/${page.hidden}`)],
@@ -1286,12 +1285,13 @@ describe("a file", () => {
       ["member", path(order.o1, file.shown)],
       ["outsider", path(order.o1, file.shown)],
     ];
-    const answers = new Set<string>();
+    const none = await said(
+      await call("guest", "GET", path(order.o1, randomUUID())),
+    );
+    expect(none).toContain("404");
     for (const [n, one] of paths) {
-      answers.add(await said(await call(n, "GET", one)));
+      expect(await said(await call(n, "GET", one)), `${n} ${one}`).toBe(none);
     }
-    expect(answers.size).toBe(1);
-    expect([...answers][0]).toContain("404");
     // Seeing it in the app opens no other way to it.
     for (const more of ["", "/content", "/usages"]) {
       const direct = `/files/${file.shown}${more}`;
