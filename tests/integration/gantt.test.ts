@@ -363,13 +363,12 @@ describe("a saved view as a Gantt chart", () => {
     });
   }
 
-  it("does not exist for the project overview", async () => {
+  it("has no rule in the project overview, where nothing waits", async () => {
     const path = `/api/v1/workspaces/${ws.own}/project-views`;
     const table = { name: "Tabelle", presentation: "table", options: {} };
     for (const refused of [
-      { ...table, presentation: "gantt" },
-      { ...table, options: { rule: "gap" } },
-      { ...table, options: { skipWeekends: true } },
+      { ...table, presentation: "calendar" },
+      { ...table, presentation: "gantt", options: { rule: "gap" } },
     ]) {
       const response = await request("POST", path, "editor", refused);
       await refusal(response, 400, "invalid_request");

@@ -21,8 +21,6 @@ import { barText } from "./bar-text";
 
 /** Keys that follow each other this closely are one change. */
 const PAUSE_MS = 600;
-const TURNED =
-  "Diese Aufgabe beginnt nach ihrer Deadline oder läge außerhalb des Kalenders. Ändere ihre Termine im Menü unter „Termin ändern“.";
 
 type Point = { x: number; y: number };
 type Box = { left: number; top: number; width: number; height: number };
@@ -96,13 +94,13 @@ export function BarDrag({
           `„${to.title}“ wartet schon auf „${tasks[id]?.title}“.`,
         );
       }
-      return schedule.link(to.id, id, true);
+      return schedule.link?.(to.id, id, true);
     }
     const { seen, dates, bar } = dropped;
     used.current = bar.dataset.ganttBar!;
     bar.focus({ preventScroll: true });
     if (dates) schedule.move(seen, dates);
-    else schedule.refuse(TURNED);
+    else schedule.refuse(schedule.turned);
   }
 
   // Dropped or put back: what was sent is shown by itself.
@@ -271,7 +269,7 @@ export function BarDrag({
     const part = shiftKey ? "end" : "all";
     const step = stepOf(now, part, key === "ArrowRight" ? 1 : -1, options);
     const dates = movedDates(now, part, step, options);
-    if (!dates) return schedule.refuse(TURNED);
+    if (!dates) return schedule.refuse(schedule.turned);
     clearTimeout(typed.current?.timer);
     typed.current = { seen, dates, timer: setTimeout(flush, PAUSE_MS) };
     used.current = bar.dataset.ganttBar!;
