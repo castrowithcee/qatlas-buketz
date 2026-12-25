@@ -109,7 +109,13 @@ export const editorOf = (
 ): AppEditor => ({
   draft,
   options,
-  app: { name: "Lager", icon: null, color: null, isPublished: true },
+  app: {
+    name: "Lager",
+    icon: null,
+    color: null,
+    isPublished: true,
+    publication: "unchanged",
+  },
   isArchived: false,
   ...more,
 });

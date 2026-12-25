@@ -625,7 +625,13 @@ it("tells that apps are not built on a phone, with the way to the app once there
   expect(link()).toBeTruthy();
   cleanup();
   await open(free(), {
-    app: { name: "Lager", icon: null, color: null, isPublished: false },
+    app: {
+      name: "Lager",
+      icon: null,
+      color: null,
+      isPublished: false,
+      publication: "never",
+    },
   });
   expect(link()).toBeNull();
 });

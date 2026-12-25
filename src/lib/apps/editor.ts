@@ -2,13 +2,20 @@ import type { Actor } from "@/lib/auth/actor";
 import { getBase } from "@/lib/bases";
 import { getAppEditorDraft, type AppEditorDraft } from "./draft";
 import { getAppEditorOptions, type AppEditorOptions } from "./editor-options";
+import {
+  getAppPublicationState,
+  type AppPublicationState,
+} from "./publication";
 import { getBaseApp, type BaseApp } from "./read";
 
 /** Everything that the editor of an app opens with. */
 export type AppEditor = {
   draft: AppEditorDraft;
   options: AppEditorOptions;
-  app: Pick<BaseApp, "name" | "icon" | "color"> & { isPublished: boolean };
+  app: Pick<BaseApp, "name" | "icon" | "color"> & {
+    isPublished: boolean;
+    publication: AppPublicationState;
+  };
   /** Of the base: then nothing of the app can be changed. */
   isArchived: boolean;
 };
@@ -23,16 +30,23 @@ export async function getAppEditor(
   const options =
     draft && (await getAppEditorOptions(actor, workspaceId, appId));
   if (!draft || !options) return null;
-  const [app, base] = await Promise.all([
+  const [app, base, publication] = await Promise.all([
     getBaseApp(actor, options.baseId, appId),
     getBase(actor, options.baseId),
+    getAppPublicationState(actor, workspaceId, appId),
   ]);
-  if (!app || !base) return null;
+  if (!app || !base || !publication) return null;
   const { name, icon, color, publishedAt } = app;
   return {
     draft,
     options,
-    app: { name, icon, color, isPublished: publishedAt !== null },
+    app: {
+      name,
+      icon,
+      color,
+      isPublished: publishedAt !== null,
+      publication,
+    },
     isArchived: base.archived,
   };
 }
