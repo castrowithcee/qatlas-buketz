@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "@/lib/auth/config";
-import { INVITATION_ACCEPT_PATH, SIGN_IN_PATH } from "@/lib/auth/routes";
+import { INVITATION_ACCEPT_PATH } from "@/lib/auth/routes";
 import { tooManyAttempts } from "@/lib/rate-limit/wait";
 import { Field, Notice, SubmitButton } from "../../_ui/form";
 
@@ -41,8 +41,9 @@ export function AcceptForm({ token, email }: { token: string; email: string }) {
         body: JSON.stringify({ token, password }),
       });
       if (response.ok) {
+        const { signIn } = (await response.json()) as { signIn: string };
         // Replaces the history entry that holds the token.
-        return window.location.replace(SIGN_IN_PATH);
+        return window.location.replace(signIn);
       }
       const body = (await response.json().catch(() => ({}))) as {
         error?: unknown;

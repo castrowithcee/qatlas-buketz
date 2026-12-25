@@ -805,7 +805,8 @@ ${[
  WHERE p.pronamespace = 'app'::regnamespace AND p.proname ~ '(^app_|_apps?$|_app_)'
    AND has_function_privilege('buketz_app', p.oid, 'EXECUTE')
    AND p.proname IN ('app_access', 'app_tables', 'app_filter_holds', 'app_own_holds', 'app_presets_hold',
-                     'app_knows_person', 'app_view_fields', 'app_view_options', 'shown_app')`),
+                     'app_knows_person', 'app_view_fields', 'app_view_options', 'shown_app',
+                     'app_at_address')`),
     ).toBe("");
   });
 
@@ -1310,7 +1311,11 @@ describe("an address that nobody has here", () => {
         password: randomBytes(18).toString("base64url"),
       }),
     });
-    expect(accepted.ok, await accepted.text()).toBe(true);
+    // Two apps wait, so none of them is where the sign-in leads.
+    expect(await accepted.json()).toEqual({
+      status: "accepted",
+      signIn: "/anmelden",
+    });
     const accountId = sql(
       `SELECT id FROM app.auth_user WHERE email = '${email}'`,
     );

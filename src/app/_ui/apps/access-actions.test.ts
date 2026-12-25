@@ -2,6 +2,7 @@ import { refresh } from "next/cache";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   changeAppAccess,
+  changeBaseApp,
   endAppAccess,
   getAppAccessChoices,
   getBaseApp,
@@ -15,6 +16,7 @@ import { getSessionActor } from "@/lib/auth/access";
 import { getBase, type Base } from "@/lib/bases";
 import {
   changeAppAccessAction,
+  changeAppAddressAction,
   endAppAccessAction,
   giveAppAccessAction,
   loadAppAccessAction,
@@ -27,6 +29,7 @@ vi.mock("@/lib/bases", () => ({ getBase: vi.fn() }));
 vi.mock("@/lib/invitations", () => ({ INVITATION_DAYS: 7 }));
 vi.mock("@/lib/apps", () => ({
   changeAppAccess: vi.fn(),
+  changeBaseApp: vi.fn(),
   endAppAccess: vi.fn(),
   getAppAccessChoices: vi.fn(),
   getBaseApp: vi.fn(),
@@ -58,7 +61,11 @@ beforeEach(() => {
   vi.resetAllMocks();
   vi.mocked(getSessionActor).mockResolvedValue({ accountId: "a" });
   vi.mocked(getBase).mockResolvedValue({ archived: false } as Base);
-  vi.mocked(getBaseApp).mockResolvedValue({ publishedAt: null } as BaseApp);
+  vi.mocked(getBaseApp).mockResolvedValue({
+    publishedAt: null,
+    address: "lager",
+    management: { version: 4, showsAtSignIn: true },
+  } as BaseApp);
   vi.mocked(listAppGrants).mockResolvedValue({
     status: "ok",
     items: [invitation()],
@@ -236,4 +243,47 @@ it("needs a session", async () => {
   vi.mocked(getSessionActor).mockResolvedValue(null);
   expect((await loadAppAccessAction(app)).message).toMatch(/angemeldet/);
   expect(listAppGrants).not.toHaveBeenCalled();
+});
+
+describe("the address of an app", () => {
+  const known = { ...app, version: 4 };
+  const changed = { status: "changed", app: {} as BaseApp } as const;
+
+  it("changes the name and what the sign-in shows apart from each other", async () => {
+    vi.mocked(changeBaseApp).mockResolvedValue(changed);
+    const said = async (change: object) => {
+      const { tone } = await changeAppAddressAction({ ...known, ...change });
+      expect(tone).toBe("info");
+      return vi.mocked(changeBaseApp).mock.lastCall![3];
+    };
+    expect(await said({ address: " Lager " })).toEqual({
+      version: 4,
+      address: "Lager",
+      showsAtSignIn: undefined,
+    });
+    expect(await said({ address: " " })).toMatchObject({ address: null });
+    expect(await said({ showsAtSignIn: false })).toEqual({
+      version: 4,
+      address: undefined,
+      showsAtSignIn: false,
+    });
+    expect(refresh).toHaveBeenCalledTimes(3);
+  });
+
+  it.each([
+    ["invalid_address", /2 bis 50 Zeichen/],
+    ["reserved_address", /braucht Buketz selbst/],
+    ["address_taken", /schon vergeben/],
+    ["archived", /archiviert/],
+    ["not_found", /gibt es hier nicht mehr/],
+  ] as const)("explains %s and shows what counts", async (status, said) => {
+    vi.mocked(changeBaseApp).mockResolvedValue({ status });
+    const answer = await changeAppAddressAction({ ...known, address: "x" });
+    expect(answer).toMatchObject({
+      tone: "error",
+      list: { address: "lager", version: 4 },
+    });
+    expect(answer.message).toMatch(said);
+    expect(refresh).not.toHaveBeenCalled();
+  });
 });

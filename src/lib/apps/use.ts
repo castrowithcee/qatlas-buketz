@@ -126,6 +126,23 @@ export type OpenApp = Look & {
 };
 
 /**
+ * The app at an address, which is a name that it has or had or its id, with the address that counts now. Null just the
+ * same when there is none and when the actor may not open it.
+ */
+export async function findApp(
+  actor: Actor,
+  asked: string,
+): Promise<{ id: string; address: string } | null> {
+  const { rows } = await withActingAccount(actor, (client) =>
+    client.query<{ id: string; address: string }>(
+      "SELECT id, address FROM app.find_app($1)",
+      [asked],
+    ),
+  );
+  return rows[0] ?? null;
+}
+
+/**
  * The published app as the actor may use it. Who has access gets what is held back for that access too, who manages
  * the base everything, and who only sees the base what is there for everybody. Null for all others, and just the
  * same when the app is unknown, deleted, not published or taken away.

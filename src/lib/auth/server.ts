@@ -35,8 +35,10 @@ import {
   takeResetRequest,
   type HookContext,
 } from "./attempts";
+import { readAppAddress } from "@/lib/apps/address-rules";
+import { readAppSignIn } from "@/lib/apps/sign-in";
 import { isInstanceAdmin } from "./instance-admin";
-import { NEW_PASSWORD_PATH } from "./routes";
+import { APP_PARAM, NEW_PASSWORD_PATH, passwordPath } from "./routes";
 import {
   claimTotpStep,
   matchingTotpStep,
@@ -130,6 +132,19 @@ async function isUpToDate(accountId: string): Promise<boolean> {
   return noted === undefined || (await holdsPassword(accountId, noted));
 }
 
+/**
+ * The app whose sign-in somebody comes from who asks for a new password, read from nothing but its address. Only one that
+ * shows itself there: a mail of Buketz carries no word that somebody else made up.
+ */
+async function appToReturnTo(ctx: HookContext): Promise<string | null> {
+  const { redirectTo } = (ctx.body ?? {}) as { redirectTo?: unknown };
+  if (typeof redirectTo !== "string" || !URL.canParse(redirectTo)) return null;
+  const address = readAppAddress(
+    new URL(redirectTo).searchParams.get(APP_PARAM),
+  );
+  return address && (await readAppSignIn(address)) ? address : null;
+}
+
 const refuseSignIn = () =>
   APIError.from("UNAUTHORIZED", BASE_ERROR_CODES.INVALID_EMAIL_OR_PASSWORD);
 
@@ -138,9 +153,13 @@ export function createAuth(deps: Partial<AuthDeps> = {}) {
   const deliver = deps.sendMail ?? sendMail;
   const mailText = deps.passwordMailText ?? resetMailText;
   const deliverInBackground = deps.deliverInBackground ?? true;
-  const requestReset = (email: string): Promise<unknown> =>
+  const requestReset = (email: string, app: string | null): Promise<unknown> =>
     auth.api.requestPasswordReset({
-      body: { email, redirectTo: new URL(NEW_PASSWORD_PATH, publicUrl).href },
+      body: {
+        email,
+        redirectTo: new URL(passwordPath(NEW_PASSWORD_PATH, app), publicUrl)
+          .href,
+      },
     });
 
   const auth = betterAuth({
@@ -347,9 +366,11 @@ export function createAuth(deps: Partial<AuthDeps> = {}) {
           const email = await takeResetRequest(ctx);
           if (!email) return;
           // Whether there is an account is looked up apart from the answer, so its time tells nothing.
-          requestReset(email).catch((error: unknown) =>
-            log("error", "password reset failed", errorFields(error)),
-          );
+          appToReturnTo(ctx)
+            .then((app) => requestReset(email, app))
+            .catch((error: unknown) =>
+              log("error", "password reset failed", errorFields(error)),
+            );
           return ctx.json({
             status: true,
             message:
