@@ -90,19 +90,22 @@ const visit = (path: string, init: RequestInit = {}) =>
   });
 const said = async (response: Response) =>
   [...response.headers].join("\n") + (await response.text());
+/** What a page shows without its scripts, for which it is up to chance how Next.js cuts their data. */
+const shownBy = (html: string) =>
+  (
+    /<main[^]*<\/main>/.exec(html)?.[0] ??
+    html.replace(/<script\b[^>]*>[^]*?<\/script>/g, "")
+  ).replace(/ nonce="[^"]*"/g, "");
 /** The answer without what every one has of its own. */
 async function shapeOf(path: string, init?: RequestInit) {
   const response = await visit(path, init);
   const headers = [...response.headers]
     .filter(([name]) => !["date", "etag", "link"].includes(name))
     .map(([name, value]) => [name, value.replace(/nonce-[^']+/g, "nonce")]);
-  const text = await response.text();
-  // How Next.js cuts the data for its scripts is up to chance.
-  const main = /<main[^]*<\/main>/.exec(text)?.[0] ?? text;
   return JSON.stringify([
     response.status,
     headers,
-    main.replace(/ nonce="[^"]*"/g, ""),
+    shownBy(await response.text()),
   ]).replaceAll(path.split("/")[2]!, "ADRESSE");
 }
 
@@ -250,7 +253,7 @@ describe("the address of a public app", () => {
       const text = await response.text();
       expect(text).toContain("Diese Seite ist nicht verfügbar");
       expect(text).not.toContain(SECRET);
-      answers.push(/<main[^]*<\/main>/.exec(text)![0]);
+      answers.push(shownBy(text));
     }
     expect(answers[0]).toBe(answers[1]);
   });
