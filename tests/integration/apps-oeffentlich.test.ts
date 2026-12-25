@@ -947,7 +947,7 @@ INSERT INTO app.base_app_version (app_id, workspace_id, base_id, number, documen
     try {
       const { opened, said } = await everything();
       expect(opened.pages[1]!.blocks.map(({ id }) => id)).toEqual([
-        ...[block.text, block.all],
+        ...[block.text, block.all, block.form],
       ]);
       expect(said).not.toContain(field.amount);
     } finally {
