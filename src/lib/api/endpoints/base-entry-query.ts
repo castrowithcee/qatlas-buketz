@@ -3,6 +3,8 @@ import type { BaseCondition, BaseFilter } from "@/lib/bases/entry-filter";
 import {
   BASE_COMPARISONS,
   BASE_INTERVALS,
+  MAX_CHART_COLORS,
+  MAX_CHART_GROUPS,
   MAX_CONDITION_VALUES,
   MAX_CONDITIONS,
   MAX_GROUPS,
@@ -10,7 +12,11 @@ import {
   MAX_SUMMARY_FIELDS,
   type BaseComparison,
 } from "@/lib/bases/rules";
-import { baseFilterSchema } from "@/lib/bases/view-options";
+import {
+  baseFilterSchema,
+  baseViewOptionsSchema,
+  chartQuery,
+} from "@/lib/bases/view-options";
 import type { Endpoint } from "../contract";
 import {
   cursorParam,
@@ -104,7 +110,7 @@ const filterParam = jsonParam
       "A lookup is compared like a field of the type of its value. A list only takes eq and ne and matches when it holds one of the values, also of those beyond the first ones. A lookup of something that the account may not see is empty at every entry and takes any comparison.",
       "A formula is compared like a field of the type of its result, a list like that of a lookup. One with an error is empty, and so is one whose result is not available to the account. One of something that the account may not see takes any comparison. A formula whose field does not have formula.kept is calculated for all entries that the other conditions find, in sort, groupBy and summarize as well: 422 calculation_too_long when that takes more than about ten seconds, never a part of the result.",
       "lt, lte, gt and gte take one number, date or time and never match an empty value. contains takes one or several texts and matches a text, long_text, url or email that holds one of them, regardless of case and without wildcards.",
-      "A single_select or multi_select is compared by option id, also of an inactive option, and a multi_select matches when it holds one of them. person, created_by and updated_by are compared by account id, created_at and updated_at with a time as ISO 8601 or a date, which is that whole day in UTC.",
+      "A single_select or multi_select is compared by option id, also of an inactive option, and a multi_select matches when it holds one of them. person, created_by and updated_by are compared by account id, created_at and updated_at with a time as ISO 8601 or a date, which is that whole day in the time zone of the base.",
       'Conditions of which one is enough, and groups of them, take the form of the filter of a saved view instead: {"match": "any", "conditions": [{"fieldId": "<fieldId>", "comparison": "eq", "values": ["<optionId>", null]}, {"match": "all", "conditions": [...]}]}. match is all or any, a group holds conditions alone, values is always a list, and a group without conditions counts as left out. Whoever sends the filter of a view puts the id of the account in place of "ich".',
       "The whole address has to stay below about 8 KB, which holds 20 conditions and more.",
     ].join(" "),
@@ -213,6 +219,29 @@ export const baseEntryOrder = (sort: ReturnType<typeof baseEntrySort>) =>
     .map(({ fieldId, descending }) => `${descending ? "-" : ""}${fieldId}`)
     .join(",");
 
+/** The parts of the options of a view that say what its chart draws. */
+const chartParam = jsonParam
+  .transform((chart, ctx) => {
+    const { group, ...options } = z
+      .record(z.string(), z.unknown())
+      .catch({})
+      .parse(chart);
+    const checked = baseViewOptionsSchema.safeParse({ group, chart: options });
+    if (checked.success) return chartQuery(checked.data);
+    for (const { message, path } of checked.error.issues) {
+      ctx.addIssue({
+        code: "custom",
+        message,
+        path: path[0] === "chart" ? path.slice(1) : path,
+      });
+    }
+    return z.NEVER;
+  })
+  .optional()
+  .meta({
+    description: `What a chart draws, in place of groupBy and summarize: a JSON object with kind, value and secondGroup of the chart of a saved view and the group of that view. Example: {"kind": "column", "value": {"summary": "sum", "fieldId": "<fieldId>"}, "group": {"fieldId": "<fieldId>", "interval": "month"}, "secondGroup": {"fieldId": "<fieldId>"}}. value is {"summary": "count"} for the number of entries. The answer has the numbers in chart.`,
+  });
+
 export const baseEntrySummaryQuerySchema = z
   .strictObject({
     filter: filterParam,
@@ -226,19 +255,27 @@ export const baseEntrySummaryQuerySchema = z
       }),
     interval: z.enum(BASE_INTERVALS).optional().meta({
       description:
-        "The periods to group a date or a time by, in UTC. Default day.",
+        "The periods to group a date or a time by, of a time in the time zone of the base. A week begins on Monday. Default day.",
     }),
     summarize: names(isFieldName, "values.<fieldId>", MAX_SUMMARY_FIELDS)
       .optional()
       .meta({
         description: `Comma separated list of up to ${MAX_SUMMARY_FIELDS} fields as values.<fieldId> whose values to summarize. Those of type number, date, created_at or updated_at, or of a lookup or a formula with such a value, have a smallest and a largest value, all others only the number of entries with a value.`,
       }),
+    chart: chartParam,
     format: formatParam,
   })
   .refine(({ groupBy, interval }) => !interval || groupBy, {
     path: ["interval"],
     message: "Only together with 'groupBy'.",
-  });
+  })
+  .refine(
+    ({ chart, groupBy, summarize }) => !chart || !(groupBy || summarize),
+    {
+      path: ["chart"],
+      message: "Not together with 'groupBy' or 'summarize'.",
+    },
+  );
 
 /** The query of a checked summary. */
 export const baseEntrySummaryQuery = ({
@@ -287,9 +324,63 @@ const summary = z
       "By fieldId, for each field of summarize. Empty values do not count, and without any other the results are null, which differs from 0. A date is YYYY-MM-DD, a time ISO 8601 in UTC.",
   });
 const count = z.int().meta({ description: "Number of matching entries." });
+const groupValue = z
+  .union([z.string(), z.number(), z.boolean()])
+  .nullable()
+  .meta({
+    description:
+      "Text, option id, account id or the id of what a link leads to as string, number or boolean. A period is YYYY-MM-DD, YYYY-Www for a week of ISO 8601, YYYY-MM or YYYY. null: the entries without a value.",
+  });
+const groupName = z.string().nullable().optional().meta({
+  description: "Only for a link: name or title of what value is the id of.",
+});
 const pendingEntries = z.int().optional().meta({
   description:
     "Number of entries of the table, and of those that its lookups read formulas from, whose formulas are still to be calculated again. The values of formulas are right all the same, but filters, orders, groups, summaries and lookups can be behind. Missing without any.",
+});
+
+const amount = z.number().nullable().meta({
+  description:
+    "What the chart draws: the number of entries, or the sum or average of the field, null without any value. It can be 0 or less.",
+});
+const chartPart = z.object({
+  value: groupValue,
+  name: groupName,
+  combined: z.int().optional().meta({
+    description:
+      "Only of the rest, whose value is null: how many groups it has.",
+  }),
+  count,
+  amount,
+});
+const chart = z.object({
+  count,
+  amount,
+  groups: z
+    .array(
+      chartPart.extend({
+        split: z.array(z.object({ count, amount })).optional().meta({
+          description:
+            "Only with secondGroup: the entries of the part in each of secondGroups, in their order.",
+        }),
+      }),
+    )
+    .meta({
+      description: `In the order of the values, behind them the entries without one and then the rest. Up to ${MAX_CHART_GROUPS} groups stand on their own, ${MAX_CHART_COLORS} of a ring: the latest periods, else those with the largest amounts. All others are the rest, whose amount is that of its entries. An entry with several options or links counts in the group of each, but once in the rest. Empty without group and for the kind number.`,
+    }),
+  secondGroups: z.array(chartPart).meta({
+    description: `What secondGroup divides the entries into, over all groups and in the same way, with up to ${MAX_CHART_COLORS} on their own.`,
+  }),
+  hidden: z
+    .object({
+      value: z.int().optional(),
+      group: z.int().optional(),
+      secondGroup: z.int().optional(),
+    })
+    .meta({
+      description:
+        "What the numbers lack because the account may not see it, each like hidden of a summary and of groups: of the field of value, of group and of secondGroup.",
+    }),
 });
 
 const baseEntrySummarySchema = z.object({
@@ -298,14 +389,8 @@ const baseEntrySummarySchema = z.object({
   groups: z
     .array(
       z.object({
-        value: z.union([z.string(), z.number(), z.boolean()]).nullable().meta({
-          description:
-            "Text, option id, account id or the id of what a link leads to as string, number or boolean. A period is YYYY-MM-DD, YYYY-MM or YYYY. null: the entries without a value.",
-        }),
-        name: z.string().nullable().optional().meta({
-          description:
-            "Only for a link: name or title of what value is the id of.",
-        }),
+        value: groupValue,
+        name: groupName,
         count,
         summary,
       }),
@@ -320,6 +405,10 @@ const baseEntrySummarySchema = z.object({
   hidden: z.int().optional().meta({
     description:
       "Only with groupBy of a link or a lookup: number of links of the entries to what the account may not see, 1 for any number of links into a base in a personal area. The groups are formed as if there were none. With that of a formula that is not kept: number of entries whose result is not available to the account, which count as without a value.",
+  }),
+  chart: chart.optional().meta({
+    description:
+      "Only with the parameter chart, then summary and groups are empty.",
   }),
   pendingEntries,
 });
@@ -351,7 +440,7 @@ export const baseEntryQueryEndpoints: Endpoint[] = [
     path: `${ENTRIES}/summary`,
     summary: "Number, groups and summaries of the entries of a table",
     description:
-      "For everybody who may see the base. Counts all entries that the list has with the same filter, in all and per value of a field, with sum, average, smallest and largest value of others.",
+      "For everybody who may see the base. Counts all entries that the list has with the same filter, in all and per value of a field, with sum, average, smallest and largest value of others, or as the numbers of a chart.",
     params: baseFieldTableParamsSchema,
     query: baseEntrySummaryQuerySchema,
     responses: { 200: baseEntrySummarySchema },

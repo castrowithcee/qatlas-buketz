@@ -5,12 +5,14 @@ import { checkFilter } from "./entry-filter";
 import type { BaseViewPresentation } from "./rules";
 import {
   baseViewOptionsSchema,
+  chartQuery,
   comparisonsFor,
   entryField,
   filterFor,
   namedPeople,
   resolveBaseViewOptions,
   summariesFor,
+  withChart,
   type BaseViewSource,
 } from "./view-options";
 
@@ -81,6 +83,13 @@ describe("the options of a view", () => {
       { summaries: { [ids.name]: "median" } },
       { imageField: "Bild" },
       { cardSize: "huge" },
+      { chart: { kind: "column" } },
+      { chart: { kind: "pie", value: { summary: "count" } } },
+      { chart: { kind: "bar", value: { summary: "sum" } } },
+      {
+        chart: { kind: "bar", value: { summary: "max", fieldId: ids.amount } },
+      },
+      { chart: { kind: "bar", value: { summary: "count" }, colour: "red" } },
       { filter: { conditions: [when(ids.amount, "gt", 1, 2)] } },
       { filter: { conditions: [when(ids.amount, "gt", null)] } },
       { filter: { conditions: [when(ids.name, "eq", "\0")] } },
@@ -232,6 +241,91 @@ describe("a board", () => {
     }
     const amount = { group: { fieldId: ids.amount } };
     expect(resolve(amount, "table").ignored).toEqual([]);
+  });
+});
+
+describe("a chart", () => {
+  const chart = {
+    kind: "column",
+    value: { summary: "sum", fieldId: ids.amount },
+    secondGroup: { fieldId: ids.day, interval: "week" },
+  };
+
+  it("stays as it is while the table has everything", () => {
+    const stored = { group: { fieldId: ids.link }, chart };
+    expect(resolve(stored, "chart")).toEqual({
+      options: parse(stored),
+      ignored: [],
+    });
+    expect(resolve({}, "chart").ignored).toEqual([]);
+  });
+
+  it("counts without its value and names what is gone or no longer fits", () => {
+    const { options, ignored } = resolve(
+      {
+        chart: {
+          kind: "line",
+          value: { summary: "average", fieldId: ids.day },
+          secondGroup: { fieldId: ids.names },
+        },
+      },
+      "chart",
+    );
+    expect(options.chart).toEqual({
+      kind: "line",
+      value: { summary: "count" },
+    });
+    expect(ignored).toEqual([
+      { key: "chartValue", fieldId: ids.day, value: "average" },
+      { key: "secondGroup", fieldId: ids.names },
+    ]);
+    const second = { fieldId: ids.kind, interval: "week" };
+    const kept = resolve({ chart: { ...chart, secondGroup: second } }, "table");
+    expect(kept.options.chart!.secondGroup).toEqual({ fieldId: ids.kind });
+    expect(kept.ignored).toEqual([
+      { key: "secondGroup", fieldId: ids.kind, value: "week" },
+    ]);
+  });
+
+  it("counts entries as columns without a choice", () => {
+    const shown = (
+      options: object,
+      offered = fields,
+      presentation: BaseViewPresentation = "chart",
+    ) => withChart(parse(options), offered, presentation);
+    const count = { kind: "column", value: { summary: "count" } };
+    expect(shown({})).toEqual(
+      parse({ chart: count, group: { fieldId: ids.kind } }),
+    );
+    const byDate = fields.filter(
+      ({ type }) => type !== "single_select" && type !== "person",
+    );
+    expect(shown({ chart }, byDate)).toEqual(
+      parse({ chart, group: { fieldId: ids.day, interval: "month" } }),
+    );
+    expect(shown({}, fields.slice(0, 1)).group).toBeNull();
+    const group = { fieldId: ids.link };
+    expect(shown({ group }).group).toEqual(group);
+    const number = { chart: { ...count, kind: "number" } };
+    expect(shown(number)).toEqual(parse(number));
+    expect(shown({}, fields, "board")).toEqual(parse({}));
+  });
+
+  it("asks for the groups that its kind draws", () => {
+    const asked = (kind: string) =>
+      chartQuery(
+        parse({ group: { fieldId: ids.link }, chart: { ...chart, kind } }),
+      ).groupBy.map(({ fieldId, most }) => [fieldId, most]);
+    const link = [ids.link, 50];
+    for (const kind of ["column", "bar", "line"]) {
+      expect(asked(kind), kind).toEqual([link, [ids.day, 8]]);
+    }
+    expect(asked("ring")).toEqual([[ids.link, 8]]);
+    expect(asked("number")).toEqual([]);
+    expect(chartQuery(parse({ chart }))).toEqual({
+      value: chart.value,
+      groupBy: [],
+    });
   });
 });
 
