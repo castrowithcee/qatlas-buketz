@@ -892,7 +892,7 @@ body {
       outline: 2px solid var(--accent);
       outline-offset: 2px;
     }
-    & > p[data-placeholder]::before {
+    &:not([contenteditable="false"]) > p[data-placeholder]::before {
       content: attr(data-placeholder);
       float: left;
       height: 0;

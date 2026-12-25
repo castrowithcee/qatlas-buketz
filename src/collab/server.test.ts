@@ -667,6 +667,28 @@ describe("a right that ends", () => {
     expect(ben.closed).toEqual([]);
   });
 
+  it("says once more that nothing may be edited when the right went while the page was locked", async () => {
+    startWith("Start");
+    const ben = await editing("ben");
+    const told: string[] = [];
+    ben.provider.on("stateless", ({ payload }: { payload: string }) => {
+      const message = JSON.parse(payload) as CollabMessage;
+      if (message.type === "protection") told.push(message.protection);
+    });
+    ben.provider.on("authenticated", ({ scope }: { scope: string }) =>
+      told.push(scope),
+    );
+    stored.isLocked = true;
+    collab.accessChanged("workspace");
+    await soon(() => expect(told).toEqual(["locked", "readonly"]));
+    stored.rights.ben = "view";
+    stored.isLocked = false;
+    collab.accessChanged("workspace");
+    await soon(() =>
+      expect(told).toEqual(["locked", "readonly", "none", "readonly"]),
+    );
+  });
+
   it("does not confirm what comes when the page was just locked", async () => {
     startWith("Start");
     const ben = await editing("ben");

@@ -153,10 +153,12 @@ export class AccessWatch {
     if ("endsAt" in access) peer.endAt(access.endsAt);
     peer.workspaceId = access.workspaceId!;
     // In front of the right that changes with it, so that the browser knows why.
-    if ("protection" in access && access.protection) {
+    const wasTold =
+      "protection" in access &&
+      !!access.protection &&
       tellProtection(peer, access.protection);
-    }
-    peer.setCanEdit(access.canEdit);
+    // Somebody may have lost the right while the page was locked.
+    peer.setCanEdit(access.canEdit, wasTold);
     peer.canSeeHistory = access.canSeeHistory;
     // Told of another change meanwhile, which this answer may not know.
     if (this.due.has(peer)) return;

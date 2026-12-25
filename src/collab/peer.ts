@@ -268,9 +268,12 @@ export class Peer implements WebSocketLike {
     return !this.isEnded;
   }
 
-  /** The browser gets told like after its sign-in, so its provider knows the new scope. */
-  setCanEdit(canEdit: boolean): void {
-    if (this.canEdit === canEdit) return;
+  /**
+   * The browser gets told like after its sign-in, so its provider knows the new scope. `isSure`: also when it stays the
+   * same.
+   */
+  setCanEdit(canEdit: boolean, isSure = false): void {
+    if (this.canEdit === canEdit && !isSure) return;
     this.canEdit = canEdit;
     this.incomplete.length = 0;
     this.send(

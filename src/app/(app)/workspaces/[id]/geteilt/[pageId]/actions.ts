@@ -58,6 +58,8 @@ export async function renameSharedPageAction(
           )
         : refused(GONE);
     }
+    case "locked":
+      return refused("Diese Seite ist gesperrt. Nichts wurde geändert.");
     case "forbidden":
       return refused("Du darfst diese Seite nur noch lesen.");
     default:

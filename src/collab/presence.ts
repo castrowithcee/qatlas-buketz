@@ -48,11 +48,15 @@ export function shareNames(peer: Peer, others: Peer[]): void {
   }
 }
 
-/** A browser starts with `none`. */
-export function tellProtection(peer: Peer, protection: CollabProtection): void {
-  if (peer.protection === protection) return;
+/** A browser starts with `none`. Returns whether it was told something. */
+export function tellProtection(
+  peer: Peer,
+  protection: CollabProtection,
+): boolean {
+  if (peer.protection === protection) return false;
   peer.protection = protection;
   tell(peer, { type: "protection", protection });
+  return true;
 }
 
 export function tellAgentChanges(

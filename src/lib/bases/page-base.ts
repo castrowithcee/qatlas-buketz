@@ -4,6 +4,7 @@ import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount, withSharedTransaction } from "@/lib/db";
 import { WITHIN_MANAGER_SQL } from "@/lib/groups";
 import {
+  checkEditable,
   checkWritable,
   type Access,
   type Locked,
@@ -39,9 +40,10 @@ async function checkPage(
   client: PoolClient,
   actor: Actor,
   pageId: string,
+  check: typeof checkWritable = checkWritable,
 ): Promise<Creatable> {
   if (actor.tokenId !== undefined) return { status: "forbidden" };
-  const page = await checkWritable(client, pageId);
+  const page = await check(client, pageId);
   if (page.status !== "ok") return page;
   const { rows } = await client.query<{ private: boolean }>(
     `SELECT kind = 'personal' OR area_id IS NOT NULL AS private FROM place WHERE id = $1`,
@@ -56,10 +58,14 @@ async function checkPage(
   return isAllowed ? { ...page, isPrivate } : { status: "forbidden" };
 }
 
+/** Also for a locked page, which can be unlocked while somebody has it open. */
 export const canCreatePageBase = async (actor: Actor, pageId: string) =>
   UUID.test(pageId) &&
-  (await withActingAccount(actor, (client) => checkPage(client, actor, pageId)))
-    .status === "ok";
+  (
+    await withActingAccount(actor, (client) =>
+      checkPage(client, actor, pageId, checkEditable),
+    )
+  ).status === "ok";
 
 export type PageBaseReader = {
   kind: "user" | "group";

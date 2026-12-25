@@ -156,8 +156,9 @@ export type CollabMessage =
     }
   /**
    * How the page is protected against changes, whenever that differs from what the browser knows, `none`
-   * at first. It comes in front of the answer that the right to edit is gone or back, and tells that from
-   * a right that somebody lost: `locked` leaves everybody with reading.
+   * at first. The answer whether there is a right to edit always follows once more. It tells a right that is
+   * gone from a page that is locked, which leaves everybody with reading. The answer to the sign-in may come
+   * before it, the page never does.
    */
   | { type: "protection"; protection: CollabProtection };
 

@@ -42,7 +42,9 @@ export type PageEditorProps = {
    * attached then, and neither people nor pages are offered to be named.
    */
   place: (UploadPlace & { maxFileBytes: number }) | null;
-  /** Whether the account may make a base for the page. */
+  /** As the server showed the page. */
+  isLocked?: boolean;
+  /** Whether the account may make a base for the page, when it is not locked. */
   canCreateBase?: boolean;
   onDisplay: (display: PageDisplay) => void;
 };
@@ -133,6 +135,7 @@ function useLiveOutline(onDisplay: PageEditorProps["onDisplay"]) {
 export function PageEditor(props: PageEditorProps) {
   const outline = useLiveOutline(props.onDisplay);
   const { accountId, workspaceId, place, pageId, canCreateBase } = props;
+  const { isLocked = false } = props;
   const isShared = place === null;
   const [states] = useState(
     () =>
@@ -207,6 +210,7 @@ export function PageEditor(props: PageEditorProps) {
       fileStates={states}
       shownBoards={shownBoards}
       words={WORDS}
+      isLocked={isLocked}
       loadTitles={(targets) =>
         isShared
           ? loadSharedTitlesAction(pageId, targets)
@@ -237,6 +241,7 @@ export function PageEditor(props: PageEditorProps) {
           workspaceId={workspaceId}
           pageId={pageId}
           bases={shownBases}
+          isPageLocked={isLocked}
           onChange={() => blocks.changed()}
         />
       )}
