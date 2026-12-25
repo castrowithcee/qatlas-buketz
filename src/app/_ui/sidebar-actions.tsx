@@ -28,6 +28,8 @@ import {
 import { Button } from "./button";
 import { ConfirmSheet } from "./confirm-sheet";
 import { COPY, copyLink } from "./copy-link";
+import { EmbedSheet } from "./embed/embed-sheet";
+import { EMBED } from "./embed/words";
 import { Notice } from "./form";
 import { HANDOVER, HandoverSheet, type HandedPlace } from "./handover";
 import { Icon } from "./icons";
@@ -239,6 +241,7 @@ export function placeItems(
           },
         ]
       : []),
+    ...(kind === "base" ? [EMBED] : []),
     ...(isOwn ? [HANDOVER] : []),
     COPY,
     ...(canManage ? endingItems(place) : []),
@@ -312,6 +315,7 @@ export function useRowActions(
   const { own } = useOwnPlaces();
   /** Of the rows here only bases can lie in the own area. */
   const [handedBase, setHandedBase] = useState<HandedPlace | null>(null);
+  const [embedding, setEmbedding] = useState<NavPlace | null>(null);
   // A new place is renamed once it is open: opening a page would take the focus from the field.
   if (renaming?.at === pathname) setRenaming({ ...renaming, at: undefined });
 
@@ -399,6 +403,7 @@ export function useRowActions(
             openSymbol({ kind, id: place.id, name: place.name });
           } else if (id === PUBLISH.id) setPublishing(place);
           else if (id === HANDOVER.id) setHandedBase(place);
+          else if (id === EMBED.id) setEmbedding(place);
           else if (id === "copy") void copy(path);
           else if (id === "archive") {
             // There is no way back for a project.
@@ -477,6 +482,13 @@ export function useRowActions(
               setConfirming(null);
               void archive("project", confirming);
             }}
+          />
+        )}
+        {embedding && (
+          <EmbedSheet
+            workspaceId={workspace!.id}
+            object={{ kind: "base", id: embedding.id, name: embedding.name }}
+            onClose={() => setEmbedding(null)}
           />
         )}
         {publishing && (

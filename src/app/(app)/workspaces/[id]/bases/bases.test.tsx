@@ -63,6 +63,7 @@ describe("the pages of a base", () => {
       "Personen einladen",
       "Einstellungen",
       "Exportieren",
+      "In Seite einbetten",
       "Link kopieren",
       "Archivieren",
       "Löschen",
@@ -72,6 +73,7 @@ describe("the pages of a base", () => {
     expect(items("Aktionen für Base Inventar")).toEqual([
       "Personen",
       "Exportieren",
+      "In Seite einbetten",
       "Link kopieren",
     ]);
   });
@@ -97,6 +99,7 @@ describe("the pages of a base", () => {
     expect(items("Aktionen für Base Inventar")).toEqual([
       "Personen",
       "Exportieren",
+      "In Seite einbetten",
       "Ans Team übergeben",
       "Link kopieren",
     ]);
