@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 import type { Actor as ActingAccount } from "@/lib/auth/actor";
-import { fileFolderPath, filesPath } from "@/lib/auth/routes";
+import { cleanupPath, fileFolderPath, filesPath } from "@/lib/auth/routes";
 import {
   getFileFolder,
   listFileEntries,
@@ -11,6 +11,7 @@ import {
   type FilePlaceInfo,
 } from "@/lib/files";
 import { maxFileBytes } from "@/lib/files/upload";
+import { hasPlacePermission, hasWorkspacePermission } from "@/lib/permissions";
 import { AppPage } from "../app-page";
 import { EmptyState } from "../empty-state";
 import { PlaceAction } from "../place-action";
@@ -21,6 +22,7 @@ import {
   readList,
   type ListAddress,
 } from "./address";
+import { CleanupEntry } from "./cleanup-entry";
 import { FileCommands, FileMessages } from "./commands";
 import { FileArea } from "./file-area";
 import { FileHead } from "./head";
@@ -185,6 +187,12 @@ export async function FilesPage({
   const canAdd = place
     ? editable.some(({ id }) => id === place.id)
     : editable.length > 0;
+  const canClean = place
+    ? await hasPlacePermission(place.kind, actor, place.id, "project.manage")
+    : await hasWorkspacePermission(actor, workspaceId, "places.manage");
+  const cleanup = canClean && (
+    <CleanupEntry href={cleanupPath(workspaceId, place)} />
+  );
   const content = (
     <>
       <FileMessages />
@@ -203,9 +211,12 @@ export async function FilesPage({
       {place ? (
         <section data-wide className="flex min-w-0 flex-col gap-2">
           <h2 className="sr-only">Dateien</h2>
-          {canAdd && (
+          {(canAdd || canClean) && (
             <PlaceAction>
-              <AddMenu />
+              <div className="flex items-center gap-1.5">
+                {cleanup}
+                {canAdd && <AddMenu />}
+              </div>
             </PlaceAction>
           )}
           {content}
@@ -215,6 +226,7 @@ export async function FilesPage({
           title="Dateien"
           action={
             <div className="flex items-center gap-1.5">
+              {cleanup}
               <PlaceFilter
                 path={filesPath(workspaceId, null)}
                 places={places}

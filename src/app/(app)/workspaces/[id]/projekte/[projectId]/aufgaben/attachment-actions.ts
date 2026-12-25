@@ -18,12 +18,8 @@ import {
   type FileUsageCursor,
 } from "@/lib/files";
 import type { AttachmentAnswer } from "@/app/_ui/files/attachments";
-import {
-  baseEntryPath,
-  boardPath,
-  pagePath,
-  taskPath,
-} from "@/lib/auth/routes";
+import { usagePath } from "@/app/_ui/files/usage-path";
+import { pagePath } from "@/lib/auth/routes";
 import { createPage, prepareFilePage, type FilePageRefusal } from "@/lib/pages";
 import { ConversionError } from "@/lib/pages/collab";
 import type { NoteCode } from "@/lib/pages/format/read-context";
@@ -161,19 +157,6 @@ export async function fileUsagesAction(
       })),
     }
   );
-}
-
-function usagePath(
-  workspaceId: string,
-  { kind, id, placeKind, placeId, tableId }: FileUsage,
-): string | null {
-  if (tableId) return baseEntryPath(workspaceId, placeId, tableId, id);
-  if (kind === "task") return taskPath(workspaceId, placeId, id);
-  // Neither of them lies in a base.
-  if (placeKind === "base") return null;
-  const place = { kind: placeKind, id: placeId };
-  if (kind === "page") return pagePath(workspaceId, place, id);
-  return boardPath(workspaceId, place, id);
 }
 
 export type FilePageAnswer =

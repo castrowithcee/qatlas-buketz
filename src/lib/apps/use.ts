@@ -118,6 +118,8 @@ export type OpenAppField = {
 };
 export type OpenApp = Look & {
   workspaceId: string;
+  /** IANA name of the time zone in which the days of its base begin. */
+  timeZone: string;
   pages: OpenAppPage[];
   /** By their id those that pages and blocks show, but not what is only in a form. */
   fields: Record<string, OpenAppField>;

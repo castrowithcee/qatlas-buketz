@@ -105,14 +105,14 @@ jobs:
         run: .github/scripts/report-failed-step.sh
 
   integration:
-    name: Integration tests (${{ matrix.part }}/6)
+    name: Integration tests (${{ matrix.part }}/7)
     needs: images
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3, 4, 5, 6]
+        part: [1, 2, 3, 4, 5, 6, 7]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -121,7 +121,7 @@ jobs:
 
       - name: Integration tests
         shell: bash .github/scripts/logged-step.sh integration-tests {0}
-        run: npm run test:integration -- --shard=${{ matrix.part }}/6
+        run: npm run test:integration -- --shard=${{ matrix.part }}/7
 
       - name: Report the failure
         if: failure()

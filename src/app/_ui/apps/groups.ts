@@ -2,7 +2,6 @@ import {
   groupText,
   summaryText,
 } from "@/app/(app)/workspaces/[id]/bases/[baseId]/tabellen/[tableId]/entry-text";
-import { DEFAULT_TIME_ZONE } from "@/lib/accounts/time-zone-rules";
 import type {
   AppEntry,
   AppEntryGroup,
@@ -12,6 +11,7 @@ import type {
 import { periodOf } from "@/lib/bases/periods";
 import type { BaseInterval } from "@/lib/bases/rules";
 import type { BaseViewOptions } from "@/lib/bases/view-options";
+import { toLocalTime } from "@/lib/tasks/local-time";
 import type { AppFields } from "./data";
 import { shownField } from "./values";
 
@@ -34,17 +34,15 @@ export function groupName(
   return groupText(field, { value }, interval, []);
 }
 
-const dayOf = new Intl.DateTimeFormat("sv-SE", {
-  timeZone: DEFAULT_TIME_ZONE,
-});
-/**
- * The period of a date or time that an entry has.
- * shortcut: days begin as in the default time zone, tell that of the base once another one is in use.
- */
-function periodIn(value: AppValue, interval: BaseInterval): AppValue {
+/** The period of a date or time that an entry has. */
+function periodIn(
+  value: AppValue,
+  interval: BaseInterval,
+  timeZone: string,
+): AppValue {
   const day = String(value);
   return periodOf(
-    day.includes("T") ? dayOf.format(new Date(day)) : day,
+    day.includes("T") ? toLocalTime(day, timeZone).date : day,
     interval,
   );
 }
@@ -64,6 +62,8 @@ export function sectionsOf(
   group: BaseViewOptions["group"] | undefined,
   fields: AppFields,
   summary: AppViewSummary | null,
+  /** That of the base, where days begin. */
+  timeZone: string,
 ): AppSection[] {
   const field = group && shownField(group.fieldId, fields);
   if (!group || !field) return [{ key: "all", count: null, entries }];
@@ -82,7 +82,7 @@ export function sectionsOf(
       .flat()
       .map((value) =>
         groupName(
-          isPeriod ? periodIn(value, interval) : value,
+          isPeriod ? periodIn(value, interval, timeZone) : value,
           fieldId,
           fields,
           interval,

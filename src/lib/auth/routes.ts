@@ -625,6 +625,9 @@ export function fileFolderPath(
   return folderId ? `${base}/ordner/${folderId}` : base;
 }
 
+export const cleanupPath = (workspaceId: string, place: FilePlace | null) =>
+  `${filesPath(workspaceId, place)}/aufraeumen`;
+
 export function filePath(
   workspaceId: string,
   place: FilePlace | null,
