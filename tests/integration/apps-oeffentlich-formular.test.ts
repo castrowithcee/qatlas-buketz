@@ -110,9 +110,9 @@ const store = (): AppDocument => {
             ...{ title: "Bestellung", thanks: "Danke." },
             fields: [
               { fieldId: orders.name, label: "Titel", required: true },
-              ...(["mail", "amount", "who", "wine", "bottle"] as const).map(
-                (name) => ({ fieldId: field[name] }),
-              ),
+              ...(["mail", "amount", "who", "wine"] as const).map((name) => ({
+                fieldId: field[name],
+              })),
             ],
             presets: [{ fieldId: field.hint, value: SECRET }],
           },
