@@ -55,13 +55,14 @@ const items = (menu: string) =>
 describe("the pages of a base", () => {
   const base = { id: "b", name: "Inventar", version: 1, archived: false };
 
-  it("offers its menu without an export, and a reader no changes", () => {
+  it("offers its menu, and a reader the export but no changes", () => {
     render(<BaseHeader workspaceId="w" base={base} canManage />);
     expect(items("Aktionen für Base Inventar")).toEqual([
       "Umbenennen",
       "Symbol ändern",
       "Personen einladen",
       "Einstellungen",
+      "Exportieren",
       "In Seite einbetten",
       "Link kopieren",
       "Archivieren",
@@ -71,6 +72,7 @@ describe("the pages of a base", () => {
     render(<BaseHeader workspaceId="w" base={base} canManage={false} />);
     expect(items("Aktionen für Base Inventar")).toEqual([
       "Personen",
+      "Exportieren",
       "In Seite einbetten",
       "Link kopieren",
     ]);
@@ -96,6 +98,7 @@ describe("the pages of a base", () => {
     }
     expect(items("Aktionen für Base Inventar")).toEqual([
       "Personen",
+      "Exportieren",
       "In Seite einbetten",
       "Ans Team übergeben",
       "Link kopieren",

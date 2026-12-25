@@ -1,6 +1,7 @@
 import { buffer } from "node:stream/consumers";
 import { beforeEach, expect, it, vi } from "vitest";
 import { fromBuffer, type Entry, type ZipFile } from "yauzl";
+import type { BaseExportContext, ListedBase } from "./base";
 
 const id = (n: number) =>
   `0b0c9a52-6f0e-4f0a-8f5b-${String(n).padStart(12, "0")}`;
@@ -100,6 +101,7 @@ vi.mock("@/lib/projects", () => ({
     customFields: {},
   }),
 }));
+vi.mock("@/lib/bases", () => ({}));
 vi.mock("@/lib/teamspaces", () => ({}));
 vi.mock("@/lib/tasks", () => ({
   listSections: async () => page(),
@@ -173,11 +175,21 @@ vi.mock("./tasks", () => ({ exportTasks }));
 const exportPageArchive = vi.fn();
 vi.mock("./page-archive", () => ({ exportPageArchive }));
 
-const readBaseDocument = vi.fn(async (...args: unknown[]) => ({
-  base: args[1],
-  asOf: args[2],
-}));
-vi.mock("./base", () => ({ readBaseDocument }));
+/** The file of the base is also in the list of files. */
+const baseFiles = vi.fn(async function* (
+  ids: string[],
+  { scope, onFile }: BaseExportContext,
+  listed: ListedBase[],
+) {
+  for (const base of ids) {
+    const path = "bases/Lese-Stoff.json";
+    listed.push({ id: base, name: "Lese/Stoff", path });
+    onFile!({ id: id(40), version: 1, path: `files/${id(40)}/Bild.png` });
+    yield { name: path, data: Buffer.from(JSON.stringify({ base, scope })) };
+    yield { name: "bases/Lese-Stoff/Bücher.csv", data: Buffer.from("x") };
+  }
+});
+vi.mock("./base", () => ({ baseFiles }));
 
 const { exportOwnArea } = await import("./own-area");
 
@@ -230,10 +242,8 @@ it("holds the tasks, the bases, the document, its files and the pages of every p
     ["tasks/Haus-Bau.csv", "\ufeffä"],
     // Another name also where the system ignores case.
     ["tasks/haus-bau (2).csv", "\ufeffä"],
-    [
-      "bases/Lese-Stoff.json",
-      JSON.stringify({ base: BASE, asOf: new Date(0) }),
-    ],
+    ["bases/Lese-Stoff.json", JSON.stringify({ base: BASE, scope: "own" })],
+    ["bases/Lese-Stoff/Bücher.csv", "x"],
     ["export.json", expect.any(String)],
     [`boards/${id(41)}/Beet-Plan.excalidraw`, '{"scope":"own"}'],
     ["missing.json", expect.stringContaining(id(40))],
@@ -246,6 +256,7 @@ it("holds the tasks, the bases, the document, its files and the pages of every p
     "board",
     "board",
     "snapshot given up",
+    // Once, although the base and the list name it.
     "file",
     "pages of personal",
     "pages of project",
@@ -281,8 +292,6 @@ it("leaves the tasks of the team out of the CSV", async () => {
 });
 
 it("ends instead of leaving out a place that is gone meanwhile", async () => {
-  readBaseDocument.mockResolvedValueOnce(null as never);
-  await expect(read()).rejects.toThrow("base cannot be read");
   exportPageArchive.mockResolvedValueOnce({ status: "not_found" });
   await expect(read()).rejects.toThrow("gone");
 });

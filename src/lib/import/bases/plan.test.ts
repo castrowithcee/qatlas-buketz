@@ -93,6 +93,7 @@ function setup(fields: TargetField[] = TARGETS) {
     persons: [],
     files: [],
     ignored: [],
+    notTaken: [],
     tables: [table],
   };
   const to: BaseTargets = {

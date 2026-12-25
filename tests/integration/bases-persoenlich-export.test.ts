@@ -14,6 +14,7 @@ import {
 import { exportOwnArea } from "@/lib/export/own-area";
 import { cutEntries, parsePart } from "@/lib/import/bases/cut";
 import {
+  baseExportSchema,
   baseFormatSchema,
   checkEntry,
   entrySchema,
@@ -177,6 +178,8 @@ describe("the archive", () => {
     const { bases, tables, fields, entries, files } = own;
     const document = json("bases/Lesestoff.json");
     expect(baseFormatSchema.safeParse(document).error).toBeUndefined();
+    // Nothing in it that the schema does not describe.
+    expect(baseExportSchema.parse(document)).toEqual(document);
     expect(document).toMatchObject({
       format: "buketz-base",
       formatVersion: 1,
@@ -197,7 +200,7 @@ describe("the archive", () => {
       {
         type: "number",
         sourceType: "formula",
-        formula: expect.stringContaining("Preis"),
+        formula: `{#${fields.price}} * 2`,
       },
       { type: "person" },
       { type: "file" },
@@ -222,20 +225,25 @@ describe("the archive", () => {
         [fields.toNotes]: [{ id: entries.note, name: "Fagottgeheimnis" }],
         [fields.fromNotes]: ["Fagottgeheimnis"],
         [fields.sequel]: [entries.first],
-        [lost]: null,
+        [lost]: [],
       },
       ...{ createdBy: ids.member, updatedBy: ids.member },
       createdAt: expect.stringMatching(/Z$/),
       updatedAt: expect.stringMatching(/Z$/),
-      attachments: [files.elsewhere],
-      comments: ["Erster Satz", "Zweiter Satz"].map((body) => ({
-        id: expect.any(String),
-        author: ids.member,
-        createdAt: expect.stringMatching(/Z$/),
-        editedAt: null,
-        body,
-      })),
+      attachments: { files: [files.elsewhere], hidden: 0, unavailable: 0 },
     });
+    expect(table.comments).toEqual(
+      ["Erster Satz", "Zweiter Satz"].map((body) => ({
+        id: expect.any(String),
+        entry: entries.book,
+        author: {
+          ...{ type: "account", tokenName: null },
+          account: { id: ids.member, name: "Konto member" },
+        },
+        createdAt: expect.stringMatching(/Z$/),
+        ...{ editedAt: null, deletedAt: null, body },
+      })),
+    );
     expect(hidden).toMatchObject({
       description: "Verborgenes Ziel",
       hidden: { [lost]: 1 },
@@ -262,6 +270,25 @@ describe("the archive", () => {
       expect(found, name).not.toContain("Kundenliste");
       expect(found, name).not.toContain("Papierkorbwort");
     }
+  });
+
+  it("has each table as CSV as well, with names instead of ids", () => {
+    expect(
+      [...archive.keys()].filter((name) => name.startsWith("bases/")),
+    ).toEqual([
+      ...["bases/Lesestoff.json", "bases/Lesestoff/Bücher.csv"],
+      ...["bases/Nebensache.json", "bases/Nebensache/Zettel.csv"],
+    ]);
+    const text = archive.get("bases/Lesestoff/Bücher.csv")!.toString();
+    const row = text.split(`"${own.entries.book}"`)[1]!;
+    for (const cell of [
+      ...[`"Oboenschule"`, `"20"`, `"40"`, `"Konto member"`, `"Oboenbuch"`],
+      ...[`"Umschlag.txt|Foto.txt"`, `"Fagottgeheimnis"`, `"Klarinettenwort"`],
+    ]) {
+      expect(row).toContain(cell);
+    }
+    const notes = archive.get("bases/Nebensache/Zettel.csv")!.toString();
+    expect(notes.trimEnd().split("\r\n")).toHaveLength(MORE + 2);
   });
 
   it("has every entry of a long table once, in its order", () => {

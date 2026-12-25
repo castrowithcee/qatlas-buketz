@@ -193,6 +193,37 @@ export function listBaseTrash(
   });
 }
 
+export type BaseTrashCounts = {
+  tables: number;
+  fields: number;
+  entries: number;
+  /** Null for whoever does not manage the base. */
+  apps: number | null;
+};
+
+/** How many objects listBaseTrash would tell of. Null when the actor may not look into the trash. */
+export function countBaseTrash(
+  actor: Actor,
+  baseId: string,
+): Promise<BaseTrashCounts | null> {
+  return withActingAccount(actor, async (client) => {
+    const may = (permission: "project.edit" | "project.manage") =>
+      clientHasPlacePermission(client, "base", baseId, permission);
+    if (!(await may("project.edit"))) return null;
+    const isManager = await may("project.manage");
+    const count = (kind: BaseTrashKind) =>
+      `(SELECT count(*)::integer FROM ${SOURCES[kind].from} WHERE x.base_id = $1 AND x.deleted_at IS NOT NULL)`;
+    const { rows } = await withTrash(client, () =>
+      client.query<BaseTrashCounts>(
+        `SELECT ${count("table")} AS tables, ${count("field")} AS fields, ${count("entry")} AS entries,
+                CASE WHEN $2::boolean THEN ${count("app")} END AS apps`,
+        [baseId, isManager],
+      ),
+    );
+    return rows[0]!;
+  });
+}
+
 export async function recordSettled(
   client: PoolClient,
   workspaceId: string,

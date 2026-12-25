@@ -59,6 +59,8 @@ export {
   type WriteBaseEntryResult,
   type WrittenBaseEntry,
 } from "./entries";
+export * from "./export";
+export { targetKey, type ExportTarget } from "./export-target";
 export { duplicateBaseEntry } from "./entry-copy";
 export { readEntryTargetTitles } from "./entry-descriptions";
 export * from "./entry-files";
@@ -135,7 +137,6 @@ export * from "./linking";
 export * from "./members";
 export { withOperationKey } from "./operation";
 export * from "./options";
-export * from "./export";
 export * from "./handover";
 export * from "./own";
 export * from "./rules";
@@ -145,11 +146,13 @@ export * from "./page-views";
 export * from "./views";
 export * from "./tables";
 export {
+  countBaseTrash,
   deleteBaseField,
   deleteBaseTable,
   listBaseTrash,
   restoreBaseField,
   restoreBaseTable,
+  type BaseTrashCounts,
   type BaseTrashCursor,
   type BaseTrashKind,
   type DeleteBaseFieldResult,

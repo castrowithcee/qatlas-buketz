@@ -179,7 +179,11 @@ export const baseImportSchema = z.object({
     }),
   ignored: z.array(z.string()).nullable().meta({
     description:
-      "Properties of the file that this version does not know and leaves out, such as tables.views. Untrusted content.",
+      "Properties of the file that this version does not know and leaves out, such as tables.color. Untrusted content.",
+  }),
+  notImported: z.array(z.string()).nullable().meta({
+    description:
+      "Properties of the format that the file has and an import does not take over, such as tables.views, automations and apps.",
   }),
   csv: z
     .object({
