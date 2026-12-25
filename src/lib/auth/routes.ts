@@ -560,9 +560,15 @@ export const appSeenAsDataPath = (
   appId: string,
   personId: string,
 ) => `${baseAppSeenAsPath(workspaceId, appId, personId)}/daten`;
-/** The same for the draft of an app, in its editor. */
+/** The stored draft, or one page of it, as the app will look. For whoever manages its base. */
+export const baseAppDraftPath = (
+  workspaceId: string,
+  appId: string,
+  pageId?: string,
+) => `${baseAppPath(workspaceId, appId)}/entwurf${pageId ? `/${pageId}` : ""}`;
+/** What the pages of the editor and of that view load of the draft. */
 export const appDraftDataPath = (workspaceId: string, appId: string) =>
-  `${baseAppPath(workspaceId, appId)}/entwurf/daten`;
+  `${baseAppDraftPath(workspaceId, appId)}/daten`;
 /** Whether it is data of either of the two, whose files keep their own policy. */
 export const isAppSeenAsData = (pathname: string) =>
   /^\/workspaces\/[^/]+\/apps\/[^/]+\/(ansehen-als\/[^/]+|entwurf)\/daten\/./.test(

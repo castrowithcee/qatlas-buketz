@@ -1,13 +1,15 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { AppAccessSheet } from "@/app/_ui/apps/access-sheet";
 import { Button } from "@/app/_ui/button";
 import { dayName, timeOf } from "@/app/_ui/history/history-list";
+import { Menu } from "@/app/_ui/menu";
 import { flatList } from "@/app/_ui/property";
 import { LookTile } from "@/app/_ui/symbol";
-import { appAddressPath } from "@/lib/auth/routes";
+import { appAddressPath, baseAppEditorPath } from "@/lib/auth/routes";
 
 export type ListedApp = {
   id: string;
@@ -47,15 +49,21 @@ function stateText({ publishedAt, managed }: ListedApp, now: string): string {
 
 /** The apps of a base. The whole row opens one that is published. */
 export function AppList({
+  workspaceId,
   baseId,
   apps,
   now,
+  canBuild = false,
 }: {
+  workspaceId: string;
   baseId: string;
   apps: ListedApp[];
   /** When the server rendered the page, so that both sides speak of the same day. */
   now: string;
+  /** Whether the account may change the apps: it manages the base, which is not archived. */
+  canBuild?: boolean;
 }) {
+  const router = useRouter();
   // Outside of the rows: an app may leave the list while its access is open.
   const [opened, setOpened] = useState<ListedApp | null>(null);
   return (
@@ -100,6 +108,19 @@ export function AppList({
                 >
                   Zugang<span className="sr-only"> zu {name}</span>
                 </Button>
+              )}
+              {managed && canBuild && (
+                // The editor needs more room than a phone has.
+                <div className="relative shrink-0 max-[699px]:hidden">
+                  <Menu
+                    label={`Aktionen für ${name}`}
+                    look="quiet"
+                    items={[{ id: "edit", label: "Bearbeiten", icon: "edit" }]}
+                    onSelect={() =>
+                      router.push(baseAppEditorPath(workspaceId, id))
+                    }
+                  />
+                </div>
               )}
             </li>
           );

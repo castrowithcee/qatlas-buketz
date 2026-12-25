@@ -31,7 +31,7 @@ export function SaveStatus({
 }
 
 /** Where in the document something leads nowhere, in words. */
-function gapTexts(
+export function gapTexts(
   gaps: AppGap[],
   { pages }: AppDocument,
   options: AppEditorOptions,

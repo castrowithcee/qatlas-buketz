@@ -17,6 +17,7 @@ import {
   baseAppSeenAsPath,
   ENTRY_PARAM,
 } from "@/lib/auth/routes";
+import { getBase } from "@/lib/bases";
 
 /** Shared by the layout and the page of one request, so that nothing is read twice. */
 const sessionActor = cache(async () => getSessionActor(await headers()));
@@ -45,6 +46,9 @@ export async function requireApp(asked: string) {
     readPeople: () => readPeople(actor, app.id),
     /** Null for whoever has more on the instance than apps. */
     readOnlyApps: () => listOnlyApps(actor),
+    /** Of an archived base nothing of its apps can be changed. */
+    isArchived: async (baseId: string) =>
+      (await getBase(actor, baseId))?.archived !== false,
   };
 }
 
@@ -76,15 +80,31 @@ export async function leadToAddress(
 }
 
 /** The same from below the workspace, where only the right one has the app. */
+async function requireAppIn(workspaceId: string, appId: string) {
+  const found = await requireApp(appId);
+  if (found.app.workspaceId !== workspaceId) notFound();
+  return found;
+}
+
 export async function leadFromWorkspace(
   workspaceId: string,
   appId: string,
   pageId: string | undefined,
   search: Search,
 ): Promise<never> {
-  const { app, address } = await requireApp(appId);
-  if (app.workspaceId !== workspaceId) notFound();
+  const { address } = await requireAppIn(workspaceId, appId);
   return leadTo(address, pageId, search);
+}
+
+/** Without it an address that leads nowhere would not say so in its title. */
+export async function formerAppMetadata({
+  params,
+}: {
+  params: Promise<{ id: string; appId: string }>;
+}) {
+  const { id, appId } = await params;
+  await requireAppIn(id, appId);
+  return {};
 }
 
 /** With the page, the first one without an id. Null when the app shows the account none at all. */

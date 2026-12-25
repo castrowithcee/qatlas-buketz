@@ -149,7 +149,7 @@ export function ListPage({
         className={
           isGone && !showsBoth
             ? "hidden"
-            : `flex min-w-0 flex-col ${hasNone || isGone ? "" : BESIDE.frame}`
+            : `flex min-w-0 flex-col ${showsBoth ? "gap-4" : ""} ${hasNone || isGone ? "" : BESIDE.frame}`
         }
       >
         <div

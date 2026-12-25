@@ -45,6 +45,8 @@ const COLUMN_LINES: CSSProperties = {
     "linear-gradient(to right, var(--line) 1px, transparent 1px)",
   backgroundSize: "calc((100% + 0.75rem) / 12) 100%",
 };
+const STACKED_HINT =
+  "Auf dem Handy stehen die Bausteine untereinander. Verschieben und Größe ändern geht in der Vorschau für Rechner oder Tablet.";
 const areaOf = ({ x, y, w, h }: Rect): CSSProperties => ({
   gridColumn: `${x + 1} / span ${w}`,
   gridRow: `${y + 1} / span ${h}`,
@@ -60,6 +62,7 @@ export function EditorGrid({
   entry,
   selectedId,
   isReadOnly,
+  isStacked = false,
   drag,
   ref,
   focusNextRef,
@@ -67,6 +70,7 @@ export function EditorGrid({
   onPlace,
   onRemove,
   onSelect,
+  onRefused,
 }: {
   page: AppPage;
   contents: ReadonlyMap<string, Content>;
@@ -74,6 +78,8 @@ export function EditorGrid({
   entry: AppEntry | null;
   selectedId: string | null;
   isReadOnly: boolean;
+  /** As on a phone: below each other, where they are chosen but not moved. */
+  isStacked?: boolean;
   drag: BlockDrag;
   ref: RefObject<HTMLDivElement | null>;
   /** The block that gets the focus once it is there. */
@@ -85,6 +91,8 @@ export function EditorGrid({
   onRemove: (blockId: string) => void;
   /** With goesOn to its settings. */
   onSelect: (blockId: string | null, goesOn: boolean) => void;
+  /** Why a key did nothing, to be said. */
+  onRefused?: (reason: string) => void;
 }) {
   const { blocks } = page;
   const laid = useLaid(drag);
@@ -147,6 +155,7 @@ export function EditorGrid({
     }[key];
     if (!by) return;
     event.preventDefault();
+    if (isStacked) return onRefused?.(STACKED_HINT);
     const [across, down] = by as [number, number];
     const place = shiftKey
       ? sizedTo(block, block.w + across, block.h + down)
@@ -156,7 +165,7 @@ export function EditorGrid({
   }
 
   function onPointerDown(event: PointerEvent<HTMLElement>) {
-    if (isReadOnly || !event.isPrimary) return;
+    if (isReadOnly || isStacked || !event.isPrimary) return;
     const target = event.target as Element;
     const id =
       target.closest<HTMLElement>("[data-block]")?.dataset.block ?? null;
@@ -173,8 +182,15 @@ export function EditorGrid({
       <p id={HINT_ID} className="sr-only">
         {isReadOnly
           ? "Die Eingabetaste zeigt, was eingestellt ist."
-          : "Pfeiltasten verschieben den Baustein, mit Umschalttaste ändern sie seine Größe. Entfernen löscht ihn, die Eingabetaste führt zu seinen Einstellungen."}
+          : isStacked
+            ? `${STACKED_HINT} Entfernen löscht den Baustein, die Eingabetaste führt zu seinen Einstellungen.`
+            : "Pfeiltasten verschieben den Baustein, mit Umschalttaste ändern sie seine Größe. Entfernen löscht ihn, die Eingabetaste führt zu seinen Einstellungen."}
       </p>
+      {isStacked && !isReadOnly && (
+        <p aria-hidden="true" className="text-muted text-sm">
+          {STACKED_HINT}
+        </p>
+      )}
       <div
         ref={ref}
         // The arrow keys are meant for the blocks, not for the cursor of a screen reader.
@@ -190,11 +206,15 @@ export function EditorGrid({
         onBlur={() => {
           focused.current = null;
         }}
-        className="relative grid min-w-0 grid-cols-12 gap-3 outline-none"
-        style={{
-          gridTemplateRows: `repeat(${rows}, minmax(${ROW_REM}rem, auto))`,
-          ...(laid && COLUMN_LINES),
-        }}
+        className={`relative grid min-w-0 gap-3 outline-none ${isStacked ? "grid-cols-1" : "grid-cols-12"}`}
+        style={
+          isStacked
+            ? undefined
+            : {
+                gridTemplateRows: `repeat(${rows}, minmax(${ROW_REM}rem, auto))`,
+                ...(laid && COLUMN_LINES),
+              }
+        }
       >
         {ordered.map((block) => {
           const { x, y, w, h } = laid?.places.get(block.id) ?? block;
@@ -202,7 +222,7 @@ export function EditorGrid({
           return (
             <Frame
               key={block.id}
-              {...{ id: block.id, x, y, w, h, entry, isReadOnly }}
+              {...{ id: block.id, x, y, w, h, entry, isReadOnly, isStacked }}
               content={contents.get(block.id)!}
               isSelected={block.id === selectedId}
               width={isOut ? laid.size!.width : undefined}
@@ -220,7 +240,9 @@ export function EditorGrid({
         )}
         {blocks.length === 0 && !laid && (
           <p
-            style={areaOf({ x: 0, y: 0, w: COLUMNS, h: 2 })}
+            style={
+              isStacked ? undefined : areaOf({ x: 0, y: 0, w: COLUMNS, h: 2 })
+            }
             className="text-muted self-center text-center text-sm"
           >
             Diese Seite ist noch leer. Zieh einen Baustein hierher, oder wähle
@@ -245,6 +267,7 @@ const Frame = memo(function Frame({
   entry,
   isSelected,
   isReadOnly,
+  isStacked,
 }: Rect & {
   id: string;
   width: number | undefined;
@@ -253,6 +276,7 @@ const Frame = memo(function Frame({
   entry: AppEntry | null;
   isSelected: boolean;
   isReadOnly: boolean;
+  isStacked: boolean;
 }) {
   const isOut = width !== undefined;
   return (
@@ -267,12 +291,15 @@ const Frame = memo(function Frame({
       style={
         isOut
           ? { position: "absolute", width, height }
-          : ({ ...areaOf({ x, y, w, h }), "--h": h } as CSSProperties)
+          : ({
+              ...(!isStacked && areaOf({ x, y, w, h })),
+              "--h": h,
+            } as CSSProperties)
       }
-      className={`rounded-content in-data-dragging:bg-ground relative flex min-w-0 flex-col outline-offset-2 select-none [-webkit-touch-callout:none] ${isReadOnly ? "" : "cursor-grab"} ${isOut ? "bg-bg! z-20 opacity-90 shadow-lg" : ""} ${isSelected ? "outline-accent z-10 outline-2" : "hover:outline-control hover:outline hover:outline-dashed"}`}
+      className={`rounded-content in-data-dragging:bg-ground relative flex min-w-0 flex-col outline-offset-2 select-none [-webkit-touch-callout:none] ${isReadOnly || isStacked ? "" : "cursor-grab"} ${isOut ? "bg-bg! z-20 opacity-90 shadow-lg" : ""} ${isSelected ? "outline-accent z-10 outline-2" : "hover:outline-control hover:outline hover:outline-dashed"}`}
     >
       <BlockContent content={content} entry={entry} />
-      {isSelected && !isReadOnly && (
+      {isSelected && !isReadOnly && !isStacked && (
         <>
           <span
             data-grip="move"

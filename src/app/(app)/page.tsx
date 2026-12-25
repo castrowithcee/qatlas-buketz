@@ -17,9 +17,10 @@ export default async function HomePage() {
   await requireSession();
   const actor = await currentActor();
   const onlyApps = actor && (await listOnlyApps(actor));
-  if (onlyApps) {
-    const [app, another] = onlyApps;
-    redirect(app && !another ? appAddressPath(app.address) : APPS_PATH);
+  if (onlyApps?.[0]) {
+    redirect(
+      onlyApps.length === 1 ? appAddressPath(onlyApps[0].address) : APPS_PATH,
+    );
   }
   const [workspaces, jar] = await Promise.all([ownWorkspaces(), cookies()]);
   const { workspaceId } = devicePrefs((name) => jar.get(name)?.value);
