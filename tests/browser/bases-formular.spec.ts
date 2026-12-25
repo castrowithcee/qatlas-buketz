@@ -64,7 +64,7 @@ test("builds a form and a button, and uses them with access to edit", async ({
   await expect(added(page, "Knopf")).toHaveCount(0);
   await form.click();
   await settings
-    .getByLabel("Tabelle", { exact: true })
+    .getByRole("combobox", { name: "Tabelle" })
     .selectOption({ label: "Bestellungen" });
   await settings.getByLabel("Titel", { exact: true }).fill("Neue Bestellung");
   await settings.getByRole("checkbox", { name: "Nummer ist Pflicht" }).check();
