@@ -337,6 +337,10 @@ test("does not exist for anybody without access, whatever the reason", async ({
 
   const seen = async (path: string) => {
     const response = await other.goto(path);
+    // The text can come in after the page has loaded.
+    await expect(
+      other.getByRole("heading", { name: "Nicht gefunden" }),
+    ).toBeVisible();
     return [
       response!.status(),
       await other.title(),
