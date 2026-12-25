@@ -156,7 +156,9 @@ describe("looking at a file", () => {
       expect(policy).toContain(`frame-ancestors ${new URL(baseUrl).origin}`);
       expect(shown.headers.get("cache-control")).toContain("no-store");
       expect(shown.headers.get("referrer-policy")).toBe("no-referrer");
-      expect(await shown.text()).toBe(source.replace("<link", "<basefont"));
+      expect(await shown.text()).toBe(
+        source.replace("<link", "<basefont").replace("/konto", "#/konto"),
+      );
 
       const direct = await ask("pages", who, {});
       expect(direct.headers.get("content-type")).toBe(

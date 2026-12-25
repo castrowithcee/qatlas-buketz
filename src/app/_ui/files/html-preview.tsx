@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type SyntheticEvent } from "react";
+import { useEffect, useId, useState } from "react";
 import { htmlPagePath, htmlSourcePath } from "@/lib/auth/routes";
 import type { TextPreview } from "@/lib/files/preview";
 import { Button } from "../button";
@@ -33,7 +33,7 @@ export function HtmlPreview({
   const isScripted = useScript();
   const [tab, setTab] = useState<Tab>("page");
   const [isFull, setFull] = useState(false);
-  /** Null when there is none to show. */
+  /** Null for what is no text, of which the page would be a jumble as well. */
   const [loaded, setLoaded] = useState<TextPreview | null>();
   const base = useId();
   const panelId = (of: Tab) => `${base}-${of}`;
@@ -50,6 +50,15 @@ export function HtmlPreview({
     return () => abort.abort();
   }, [id, isMissing]);
 
+  if (!source) {
+    return (
+      <Notice>
+        {source === null
+          ? "Die Vorschau ist nicht möglich. Lade die Datei herunter."
+          : "Vorschau wird geladen."}
+      </Notice>
+    );
+  }
   return (
     <div className="flex w-full min-w-0 flex-col gap-3 text-left">
       <div className="flex flex-wrap items-center justify-between gap-2 noscript:hidden">
@@ -73,18 +82,18 @@ export function HtmlPreview({
         hidden={tab !== "page"}
         className="flex min-w-0 flex-col gap-2 noscript:hidden"
       >
-        {source?.missing?.scripts && (
+        {source.missing?.scripts && (
           <p role="note" className="text-muted text-sm">
             Diese Datei enthält Skripte. Hier laufen sie nicht.
           </p>
         )}
-        {source?.missing?.loaded && (
+        {source.missing?.loaded && (
           <p role="note" className="text-muted text-sm">
             Diese Datei lädt Inhalte nach, etwa Bilder, Stile oder andere
             Seiten. Hier erscheinen sie nicht.
           </p>
         )}
-        <div className="flex h-[65dvh] min-h-64 min-w-0 flex-col gap-2">
+        <div className="flex h-[65dvh] min-h-64 min-w-0 flex-col">
           {isScripted && tab === "page" && <PageFrame id={id} name={name} />}
         </div>
       </div>
@@ -97,15 +106,7 @@ export function HtmlPreview({
           tab === "source" ? "min-w-0" : "hidden min-w-0 noscript:block"
         }
       >
-        {source ? (
-          <SourceText name={name} source={source} />
-        ) : (
-          <Notice>
-            {source === null
-              ? "Der Quelltext lässt sich nicht anzeigen. Lade die Datei herunter."
-              : "Quelltext wird geladen."}
-          </Notice>
-        )}
+        <SourceText name={name} source={source} />
       </div>
       {isFull && (
         <FullScreen id={id} name={name} onClose={() => setFull(false)} />
@@ -115,20 +116,6 @@ export function HtmlPreview({
 }
 
 function PageFrame({ id, name }: { id: string; name: string }) {
-  const area = useRef<HTMLDivElement>(null);
-  const loads = useRef(0);
-  const [lost, setLost] = useState(0);
-
-  // The policy of the app stops a link in the file, but some browsers put an error in its place.
-  function onLoad({ currentTarget }: SyntheticEvent) {
-    loads.current += 1;
-    // Only who is in the frame can have followed a link. Anything else must not load for ever.
-    if (loads.current === 1 || document.activeElement !== currentTarget) return;
-    loads.current = 0;
-    setLost(lost + 1);
-    area.current!.focus();
-  }
-
   // Browsers say only there what they load a page for, and the server frames nothing without.
   if (!window.isSecureContext) {
     return (
@@ -137,26 +124,15 @@ function PageFrame({ id, name }: { id: string; name: string }) {
       </Notice>
     );
   }
+  // A file without colours of its own counts on a white page, whatever the theme.
   return (
-    <div
-      ref={area}
-      tabIndex={-1}
-      className="flex min-h-0 w-full flex-1 flex-col gap-2 outline-none"
-    >
-      <p role="status" className="text-muted text-sm empty:hidden">
-        {lost > 0 && "Links aus der Datei öffnen sich hier nicht."}
-      </p>
-      {/* A file without colours of its own counts on a white page, whatever the theme. */}
-      <iframe
-        key={lost}
-        sandbox=""
-        referrerPolicy="no-referrer"
-        src={htmlPagePath(id)}
-        title={`Vorschau von „${name}“`}
-        onLoad={onLoad}
-        className="bg-bg border-line min-h-0 w-full flex-1 border scheme-light outline-offset-[-2px]"
-      />
-    </div>
+    <iframe
+      sandbox=""
+      referrerPolicy="no-referrer"
+      src={htmlPagePath(id)}
+      title={`Vorschau von „${name}“`}
+      className="bg-bg border-line min-h-0 w-full flex-1 border scheme-light outline-offset-[-2px]"
+    />
   );
 }
 

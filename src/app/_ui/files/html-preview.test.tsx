@@ -79,23 +79,6 @@ describe("the preview of an HTML file", () => {
     expect(screen.getByRole("note").textContent).toContain("lädt Inhalte nach");
   });
 
-  it("brings the page back when a link has led away from it", () => {
-    render(<HtmlPreview id="f" name="seite.html" source={source()} />);
-    const first = frame()!;
-    fireEvent.load(first);
-    // Nobody is in the frame, so nothing is loaded again.
-    fireEvent.load(first);
-    expect(frame()).toBe(first);
-    first.tabIndex = 0;
-    first.focus();
-    fireEvent.load(first);
-    expect(frame()).not.toBe(first);
-    expect(screen.getByText(/Links aus der Datei/)).toBeTruthy();
-    const second = frame()!;
-    fireEvent.load(second);
-    expect(frame()).toBe(second);
-  });
-
   it("fills the window and leaves it again", () => {
     render(<HtmlPreview id="f" name="seite.html" source={source()} />);
     click("Vollbild");
@@ -116,10 +99,23 @@ describe("the preview of an HTML file", () => {
     );
     vi.stubGlobal("fetch", answer);
     render(<HtmlPreview id="f" name="seite.html" />);
-    expect(frame()).toBeTruthy();
+    expect(frame()).toBeNull();
     await act(async () => {});
+    expect(frame()).toBeTruthy();
     expect(answer.mock.calls[0]).toContain("/api/html-sources/f");
     expect((await screen.findByRole("note")).textContent).toContain("Skripte");
+  });
+
+  it("is neither page nor source for what is no text", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json({}, { status: 404 })),
+    );
+    render(<HtmlPreview id="f" name="seite.html" />);
+    await act(async () => {});
+    expect(screen.getByText(/Lade die Datei herunter/)).toBeTruthy();
+    expect(frame()).toBeNull();
+    expect(screen.queryByRole("tab")).toBeNull();
   });
 
   it("needs a connection over which the server knows a frame", () => {
