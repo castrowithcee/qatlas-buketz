@@ -61,6 +61,8 @@ const at = {
   link: randomUUID(),
   guest: randomUUID(),
   definition: randomUUID(),
+  formula: randomUUID(),
+  button: randomUUID(),
 };
 const actors: Record<Name | "owner" | "loner", string> = {
   ...ids,
@@ -177,7 +179,8 @@ INSERT INTO app.page_content (page_id, workspace_id, revision, content) VALUES (
 INSERT INTO app.board (id, workspace_id, place_id, name) VALUES ('${at.board}', ${W}, '${project}', 'Skizze');
 INSERT INTO app.base_table_with_trash (id, workspace_id, base_id, name, position) VALUES ('${at.table}', ${W}, '${base}', 'T', 1);
 INSERT INTO app.base_field_with_trash (id, workspace_id, base_id, table_id, name, type, position)
-  VALUES ('${at.field}', ${W}, '${base}', '${at.table}', 'Datei', 'file', 1);
+  VALUES ('${at.field}', ${W}, '${base}', '${at.table}', 'Datei', 'file', 1),
+    ('${at.formula}', ${W}, '${base}', '${at.table}', 'Formel', 'formula', 2), ('${at.button}', ${W}, '${base}', '${at.table}', 'Knopf', 'button', 3);
 INSERT INTO app.base_entry_with_trash (id, workspace_id, base_id, table_id, doc, position) VALUES
   ('${at.entry}', ${W}, '${base}', '${at.table}', '{}', 1), ('${at.goneEntry}', ${W}, '${base}', '${at.table}', '{}', 2);
 UPDATE app.base_entry_with_trash SET deleted_at = now() WHERE id = '${at.goneEntry}';
@@ -291,6 +294,13 @@ const USED: [string, string, (id: string) => string, object | null][] = [
     BOARD,
   ],
   [
+    "written on a board",
+    "content",
+    (id) =>
+      `INSERT INTO app.board_content (board_id, workspace_id, revision, body) VALUES ('${at.board}', ${W}, 0, 'https://b.test/dateien/${id}');`,
+    BOARD,
+  ],
+  [
     "in an earlier version of a board",
     "earlier_version",
     (id) =>
@@ -363,11 +373,19 @@ const USED: [string, string, (id: string) => string, object | null][] = [
     APP,
   ],
   [
-    "in a published version of an app",
-    "earlier_version",
+    "in the published version of an app",
+    "content",
     (id) =>
       `INSERT INTO app.base_app_version (app_id, workspace_id, base_id, number, document, views, shown, shown_since)
          VALUES ('${at.app}', ${W}, '${base}', 1, '{"text": "/dateien/${id}"}', '{}', '{}', now());`,
+    APP,
+  ],
+  [
+    "in a version of an app that was published before",
+    "earlier_version",
+    (id) =>
+      `INSERT INTO app.base_app_version (app_id, workspace_id, base_id, number, document, views, shown, shown_since) VALUES
+         ('${at.app}', ${W}, '${base}', 2, '{"text": "/dateien/${id}"}', '{}', '{}', now()), ('${at.app}', ${W}, '${base}', 3, '{}', '{}', '{}', now());`,
     APP,
   ],
   [
@@ -392,6 +410,37 @@ const USED: [string, string, (id: string) => string, object | null][] = [
     { kind: "base", title: "Kunden" },
   ],
   [
+    "in a formula",
+    "content",
+    (id) =>
+      `INSERT INTO app.base_formula_with_trash (field_id, workspace_id, base_id, table_id, source, stored, bases)
+         VALUES ('${at.formula}', ${W}, '${base}', '${at.table}', '"/dateien/${id}"', true, '{${base}}');`,
+    { kind: "base", title: "Kunden" },
+  ],
+  [
+    "on a button of a table",
+    "content",
+    (id) =>
+      `INSERT INTO app.base_button (field_id, workspace_id, base_id, table_id, label) VALUES ('${at.button}', ${W}, '${base}', '${at.table}', '/dateien/${id}');`,
+    { kind: "base", title: "Kunden" },
+  ],
+  [
+    "in a shared view of a table",
+    "content",
+    (id) =>
+      `INSERT INTO app.base_view (workspace_id, base_id, table_id, shared, name, presentation, options, position)
+         VALUES (${W}, '${base}', '${at.table}', true, 'V', 'table', '{"filter": "/dateien/${id}"}', 1);`,
+    { kind: "base", title: "Kunden" },
+  ],
+  [
+    "in how a page shows a table",
+    "content",
+    (id) =>
+      `INSERT INTO app.base_page_view (workspace_id, base_id, table_id, page_id, presentation, options)
+         VALUES (${W}, '${base}', '${at.table}', '${at.page}', 'table', '{"filter": "/dateien/${id}"}');`,
+    PAGE,
+  ],
+  [
     "set by a rule",
     "content",
     (id) =>
@@ -402,6 +451,16 @@ const USED: [string, string, (id: string) => string, object | null][] = [
 ];
 
 describe("a file that something needs", () => {
+  it("is looked up by its id for every text, however many files there are", () => {
+    const plan = admin(`BEGIN;
+SET LOCAL session_replication_role = replica;
+INSERT INTO app.file (id, workspace_id, project_id, name) SELECT gen_random_uuid(), ${W}, '${project}', 'viele' FROM generate_series(1, 5000);
+EXPLAIN SELECT f.id FROM app.ids_in('x') AS i (id) JOIN app.file f ON f.id = i.id;
+ROLLBACK;`);
+    expect(plan).toContain("Index");
+    expect(plan).not.toContain("Seq Scan on file");
+  });
+
   it.each(USED)(
     "is not unused and stays when it is %s",
     async (_where, reason, use, named) => {
@@ -432,6 +491,36 @@ describe("a file that something needs", () => {
     });
     admin(`DELETE FROM app.field_definition WHERE id = '${field}';`);
     expect(await listed("unused")).toContain(id);
+  });
+
+  it("stays for a link on a board that whoever drew it may not follow", async () => {
+    const id = file("verlinkt");
+    const board = randomUUID();
+    const follow = (revision: number, files: string[]) =>
+      admin(`SELECT count(*) FROM app.follow_board_content('${board}', ${revision}, '',
+        '{${files.map((_, n) => `e${n}`)}}', '{${files.map(() => "file")}}', '{${files}}');`);
+    admin(`INSERT INTO app.board (id, workspace_id, place_id, name) VALUES ('${board}', ${W}, '${project}', 'Links');
+INSERT INTO app.board_change (board_id, workspace_id, revision, yjs_update, elements)
+  VALUES ('${board}', ${W}, 1, convert_to('/dateien/${id}', 'UTF8'), '{e0}');
+UPDATE app.board_head SET revision = 1 WHERE board_id = '${board}';`);
+    follow(1, [id]);
+    expect(
+      sql(
+        `SELECT count(*) FROM app.board_file_usage WHERE board_id = '${board}'`,
+      ),
+    ).toBe("0");
+    expect(await listed("unused")).not.toContain(id);
+    expect(await usesOf(id)).toMatchObject({
+      reasons: ["content"],
+      items: [{ kind: "board", title: "Links" }],
+    });
+    admin(`BEGIN; SELECT app.derive_file_mentions(); COMMIT;`);
+    expect(await listed("unused")).not.toContain(id);
+    admin(`UPDATE app.board_head SET revision = 2 WHERE board_id = '${board}';
+INSERT INTO app.board_change (board_id, workspace_id, revision, yjs_update, elements) VALUES ('${board}', ${W}, 2, '\\x00', '{e0}');`);
+    follow(2, []);
+    expect(await listed("unused")).toContain(id);
+    admin(`DELETE FROM app.board WHERE id = '${board}';`);
   });
 
   it("follows its texts when they change or go", async () => {
@@ -514,8 +603,85 @@ describe("what the account does not see", () => {
   });
 });
 
+describe("what the account may not read in a place that it sees", () => {
+  const NOTHING_NAMED = { reasons: [], items: [], hidden: 0, elsewhere: true };
+
+  it("is not hinted at when it is a value that only a private project knows", async () => {
+    const [free, others, own] = [file("frei"), file("frei"), file("frei")];
+    const value = (owner: string, id: string) => {
+      const [place, field] = [randomUUID(), randomUUID()];
+      return `
+INSERT INTO app.project (id, workspace_id, name) VALUES ('${place}', ${W}, 'Eigenes');
+UPDATE app.place SET area_id = '${owner}' WHERE id = '${place}';
+INSERT INTO app.task_project (task_id, workspace_id, project_id) VALUES ('${at.task}', ${W}, '${place}');
+INSERT INTO app.field_definition (id, workspace_id, name, type, project_id) VALUES ('${field}', ${W}, 'Privat', 'text', '${place}');
+INSERT INTO app.project_field (workspace_id, project_id, definition_id, target, position) VALUES (${W}, '${place}', '${field}', 'task', 1);
+INSERT INTO app.field_value (workspace_id, definition_id, type, task_id, text_value) VALUES (${W}, '${field}', 'text', '${at.task}', '/dateien/${id}');`;
+    };
+    admin(`BEGIN;${value(area, others)}${value(ownArea, own)}COMMIT;`);
+    expect(
+      sql(
+        `SELECT string_agg(app.is_hidden_value(v)::text, ',') FROM app.field_value v WHERE v.text_value IN ('/dateien/${others}', '/dateien/${own}')`,
+      ),
+    ).toBe("true,true");
+    const { items } = await list("unused");
+    const [plain, used] = [free, others].map((id) => ({
+      ...items.find((it) => it.id === id)!,
+      id: "",
+    }));
+    expect(used).toEqual(plain);
+    expect(items.map(({ id }) => id)).not.toContain(own);
+    expect(await usesOf(own)).toMatchObject({
+      reasons: ["content"],
+      items: [TASK],
+    });
+  });
+
+  it("is only told as something elsewhere when it is from before a move", async () => {
+    const [ofPage, ofBoard] = [file("früher"), file("früher")];
+    const [moved, drawn] = [randomUUID(), randomUUID()];
+    admin(`BEGIN;
+${page(moved, hidden, "Umgezogen")}
+INSERT INTO app.page_version (page_id, workspace_id, number, title, type_id, reason, revision, format, blocks)
+  SELECT id, workspace_id, 1000, title, type_id, 'automatic', 1, 1, '{"file": "${ofPage}"}' FROM app.page WHERE id = '${moved}';
+INSERT INTO app.board (id, workspace_id, place_id, name) VALUES ('${drawn}', ${W}, '${hidden}', 'Umgezogen');
+INSERT INTO app.board_version (board_id, workspace_id, number, board_name, background, grid_enabled, reason, revision, format, elements)
+  VALUES ('${drawn}', ${W}, 1000, 'x', '#ffffff', false, 'automatic', 1, 1, '[{"fileId": "${ofBoard}"}]');
+UPDATE app.page SET place_id = '${project}' WHERE id = '${moved}';
+UPDATE app.board SET place_id = '${project}' WHERE id = '${drawn}';
+COMMIT;`);
+    for (const id of [ofPage, ofBoard]) {
+      expect(await usesOf(id)).toMatchObject(NOTHING_NAMED);
+      // Who sees the history of the first place.
+      expect(await usesOf(id, "owner")).toMatchObject({
+        reasons: ["earlier_version"],
+        items: [{ title: "Umgezogen" }],
+        elsewhere: false,
+      });
+    }
+    // A version from after the move.
+    admin(`INSERT INTO app.page_version (page_id, workspace_id, number, title, type_id, reason, revision, format, blocks)
+  SELECT id, workspace_id, 1001, title, type_id, 'automatic', 1, 1, '{"file": "${ofPage}"}' FROM app.page WHERE id = '${moved}';`);
+    expect(await usesOf(ofPage)).toMatchObject({
+      items: [{ title: "Umgezogen", reason: "earlier_version" }],
+      elsewhere: false,
+    });
+  });
+
+  it("is only told as something elsewhere when it is a formula on a base it does not see", async () => {
+    const id = file("Formel");
+    const [other, field] = [randomUUID(), randomUUID()];
+    admin(`INSERT INTO app.base (id, workspace_id, name) VALUES ('${other}', ${W}, 'Fremd');
+INSERT INTO app.base_field_with_trash (id, workspace_id, base_id, table_id, name, type, position)
+  VALUES ('${field}', ${W}, '${base}', '${at.table}', 'Formel 2', 'formula', 4);
+INSERT INTO app.base_formula_with_trash (field_id, workspace_id, base_id, table_id, source, stored, bases)
+  VALUES ('${field}', ${W}, '${base}', '${at.table}', '"${id}"', true, '{${base},${other}}');`);
+    expect(await usesOf(id)).toMatchObject(NOTHING_NAMED);
+  });
+});
+
 describe("the list of what only archived places need", () => {
-  it("takes all uses into account, also those the account does not see", async () => {
+  it("takes all uses into account, but tells nothing of a place the account does not see", async () => {
     const [seen, unseen, mixed, hiddenToo, trash] = Array.from(
       { length: 5 },
       () => file("alt"),
@@ -529,12 +695,21 @@ describe("the list of what only archived places need", () => {
     );
     const { items } = await list("archived");
     const found = new Map(items.map((it) => [it.id, it.uses]));
-    expect([...found.keys()].sort()).toEqual([seen, unseen].sort());
+    expect([...found.keys()]).toEqual([seen]);
     expect(found.get(seen)).toMatchObject({
       reasons: ["content"],
       items: [{ title: "Alt", placeName: "Alt" }],
     });
-    expect(found.get(unseen)).toMatchObject({ items: [], hidden: 1 });
+    // Whether the hidden place is archived makes no difference to anything the account is told.
+    const before = await usesOf(unseen);
+    expect(before).toMatchObject({ items: [], hidden: 1 });
+    const archive = (value: string) =>
+      sql(
+        `UPDATE app.project SET archived_at = ${value} WHERE id = '${oldHidden}'`,
+      );
+    archive("NULL");
+    expect(await usesOf(unseen)).toEqual(before);
+    archive("now()");
   });
 });
 
@@ -571,6 +746,55 @@ COMMIT;
     await held;
     expect(await usesOf(id)).toMatchObject({ reasons: ["comment"] });
     await ended;
+  });
+
+  /** Runs statements of somebody else, and gives their output. */
+  function meanwhile(statements: string) {
+    const writer = psqlConnection("postgres");
+    let out = "";
+    let reached: () => void;
+    const started = new Promise<void>((resolve) => (reached = resolve));
+    writer.stdout!.on("data", (chunk) => {
+      out += String(chunk);
+      if (out.includes("gehalten")) reached();
+    });
+    const ended = new Promise<string>((resolve) =>
+      writer.on("close", () => resolve(out)),
+    );
+    writer.stdin!.end(statements);
+    return { started, ended };
+  }
+  const comments = (id: string) =>
+    `INSERT INTO app.task_comment (task_id, workspace_id, body) VALUES ('${at.task}', ${W}, 'file=${id}');`;
+
+  it("gives way to a transaction that names the files in another order", async () => {
+    const files = [file("eins"), file("zwei")].sort();
+    const { started, ended } = meanwhile(`BEGIN;
+${comments(files[1]!)}
+\\echo gehalten
+SELECT pg_sleep(1.5);
+${comments(files[0]!)}
+COMMIT;
+`);
+    await started;
+    const { deleted, kept } = await clean(files.map((id) => ({ id })));
+    expect(await ended).not.toMatch(/ERROR/);
+    expect(deleted).toEqual([]);
+    expect(kept.map(({ reason }) => reason)).toEqual(["used", "used"]);
+  });
+
+  it("does not fail a text that names a file which goes for good meanwhile", async () => {
+    const [id, stays] = [file("gelöscht"), file("bleibt")];
+    const { started, ended } = meanwhile(`BEGIN;
+DELETE FROM app.file WHERE id = '${id}';
+\\echo gehalten
+SELECT pg_sleep(1);
+COMMIT;
+`);
+    await started;
+    admin(comments(`${id} ${stays}`));
+    expect(await ended).not.toMatch(/ERROR/);
+    expect(await usesOf(stays)).toMatchObject({ reasons: ["comment"] });
   });
 
   it("covers a used file only with the state that was seen", async () => {
@@ -612,7 +836,8 @@ INSERT INTO app.page_import_content (storage_key, import_id, workspace_id, path,
     const { items, total } = await list("old_versions");
     expect(items.find((it) => it.id === id)).toMatchObject({
       version: 4,
-      size: 25,
+      // Not the one that the virus scan still holds back.
+      size: 20,
       oldVersions: 2,
       oldSize: 10,
     });
@@ -808,6 +1033,44 @@ describe("how often a file was opened", () => {
     noteFileOpened(id, daysAgo(6));
     await writeFileOpens();
     expect(await opensOf(id, "loner", archived)).toEqual([1, day(2)]);
+  });
+
+  it("tells the team nothing of the time when the project was a private one", async () => {
+    const place = randomUUID();
+    admin(`BEGIN;
+INSERT INTO app.project (id, workspace_id, name) VALUES ('${place}', ${W}, 'Übergeben');
+UPDATE app.place SET area_id = '${area}' WHERE id = '${place}';
+COMMIT;`);
+    const id = file("privat", { place });
+    sql(
+      `UPDATE app.file_version SET created_at = now() - interval '${QUIET_DAYS + 20} days' WHERE file_id = '${id}'`,
+    );
+    noteFileOpened(id, daysAgo(6));
+    await writeFileOpens();
+    expect(await opensOf(id, "loner", place)).toEqual([1, day(6)]);
+    noteFileOpened(id, daysAgo(5));
+    admin(`BEGIN;
+SELECT set_config('buketz.acting_account', '${loner}', true);
+SELECT app.hand_over_projects('{${place}}', '{${owner}}', NULL, NULL);
+COMMIT;
+UPDATE app.place_handover SET at = now() - interval '4 days' WHERE place_id = '${place}';`);
+    await writeFileOpens();
+    expect(await opensOf(id, "owner", place)).toEqual([0, null]);
+    // It still has not been forgotten.
+    const since = sql("SELECT since FROM app.file_open_count");
+    try {
+      sql(
+        `UPDATE app.file_open_count SET since = current_date - ${QUIET_DAYS + 1}`,
+      );
+      expect(
+        await listed("not_opened", "owner", { kind: "project", id: place }),
+      ).toEqual([]);
+    } finally {
+      sql(`UPDATE app.file_open_count SET since = '${since}'`);
+    }
+    noteFileOpened(id, daysAgo(2));
+    await writeFileOpens();
+    expect(await opensOf(id, "owner", place)).toEqual([1, day(2)]);
   });
 
   it("names those that nobody has opened for long, once that is known", async () => {

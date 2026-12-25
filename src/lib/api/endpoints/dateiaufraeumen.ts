@@ -183,7 +183,7 @@ const list = (
   method: "GET",
   path: `${path}/file-cleanup`,
   summary,
-  description: `${who} What frees the most space comes first: the size of all versions, for old_versions that of the earlier ones. Paged with limit and cursor. Without files that the malware scan has not released or has blocked. ${PERSONAL}`,
+  description: `${who} What frees the most space comes first: the size of all released versions, for old_versions that of the earlier ones. Paged with limit and cursor. Without files that the malware scan has not released or has blocked. ${PERSONAL}`,
   params,
   query: dispensableQuerySchema,
   responses: {
