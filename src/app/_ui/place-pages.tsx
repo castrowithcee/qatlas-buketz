@@ -6,6 +6,7 @@ import { DEFAULT_TIME_ZONE } from "@/app/(app)/workspaces/[id]/projekte/[project
 import { deletionTimes } from "@/app/(app)/workspaces/[id]/projekte/[projectId]/einstellungen/papierkorb/trash-data";
 import { encodeCursor } from "@/lib/api/query";
 import type { Actor } from "@/lib/auth/actor";
+import { canCreatePageBase } from "@/lib/bases";
 import { maxFileBytes } from "@/lib/files/upload";
 import {
   historyPath,
@@ -34,6 +35,7 @@ import { EntrySection } from "./entry-section";
 import { HistoryLink } from "./history/history-link";
 import { Icon } from "./icons";
 import { LastChange } from "./last-change";
+import { LiveBasesInHtml } from "./bases/live-bases";
 import { FollowBoards } from "./boards/follow-boards";
 import { LinkSection } from "./link-section";
 import { boardsIn, PageBodyView } from "./page-content";
@@ -299,12 +301,13 @@ export async function PlacePage({
   }
   const { canCreate: canEdit, canShare } = creation;
   const { ancestors } = page;
-  const [body, steps, jar] = await Promise.all([
+  const [body, steps, jar, canCreateBase] = await Promise.all([
     getPageBody(actor, page.id),
     canEdit
       ? getPageSteps(actor, place, page.id, ancestors.at(-1)?.id ?? null)
       : null,
     cookies(),
+    canEdit && canCreatePageBase(actor, page.id),
   ]);
   if (!body) notFound();
   return (
@@ -373,8 +376,16 @@ export async function PlacePage({
               maxFileBytes: maxFileBytes(),
             }}
             pageId={page.id}
+            canCreateBase={canCreateBase}
           >
-            <PageBodyView body={body} hasOutline />
+            <div className="min-w-0">
+              <PageBodyView body={body} hasOutline />
+              <LiveBasesInHtml
+                workspaceId={workspaceId}
+                pageId={page.id}
+                isWaiting={canEdit}
+              />
+            </div>
             <FollowBoards workspaceId={workspaceId} boards={boardsIn(body)} />
           </EditablePage>
           <LinkSection

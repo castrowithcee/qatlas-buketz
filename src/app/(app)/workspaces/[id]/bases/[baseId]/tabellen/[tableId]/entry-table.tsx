@@ -113,6 +113,14 @@ type Adding = { presets: Texts; group?: Section; elsewhere: boolean };
 
 const NONE: ReadonlySet<string> = new Set();
 
+const NOWHERE = {
+  id: null,
+  isPage: false,
+  view: "",
+  close: () => {},
+  openOver: () => {},
+};
+
 /** What a board says of a table without a field that its columns could stand for. */
 function NoLanes({
   place: { workspaceId, baseId, tableId },
@@ -154,6 +162,7 @@ export function EntryTable({
   maxBytes,
   tableName,
   read = null,
+  onOpenElsewhere,
 }: {
   place: TablePlace;
   canEdit: boolean;
@@ -167,7 +176,13 @@ export function EntryTable({
   tableName: string;
   /** The description of the entry in the address. */
   read?: ReadText | null;
+  /**
+   * For a table within another page, whose address is not its own: leads to an entry. Such a table takes neither
+   * the main action of the page nor what is pasted beside it.
+   */
+  onOpenElsewhere?: (entryId: string) => void;
 }) {
+  const isEmbedded = onOpenElsewhere !== undefined;
   const display = useDisplay()!;
   const loaded = toDisplay({ options });
   const data = first.chart ? chartDataQuery(loaded) : dataQuery(loaded);
@@ -248,7 +263,8 @@ export function EntryTable({
   const isChart = presentation === "chart";
   /** The bar is ahead: a chart comes without entries, and entries without a chart. */
   const isSwitching = isChart !== (first.chart !== undefined);
-  const address = useEntryAddress();
+  const own = useEntryAddress();
+  const address = isEmbedded ? { ...NOWHERE, open: onOpenElsewhere } : own;
   const { id } = address;
   const steps = useEntrySteps({
     id,
@@ -378,7 +394,7 @@ export function EntryTable({
       }),
     );
   };
-  useOfferMainAction(canEdit ? "Eintrag" : null, add);
+  useOfferMainAction(canEdit && !isEmbedded ? "Eintrag" : null, add);
   const addTo = (section: Section) => {
     const presets = canEdit && section.group ? presetsFor(section) : null;
     return presets
@@ -625,7 +641,12 @@ export function EntryTable({
   /** Of all that the view has, whatever part of a chart is open. */
   const count = shown.chart?.count ?? shown.stand.count;
   const takesRows =
-    count === 0 && !isFiltered && canEdit && isOwnOrder && !adding;
+    count === 0 &&
+    !isFiltered &&
+    canEdit &&
+    isOwnOrder &&
+    !adding &&
+    !isEmbedded;
   useEffect(() => {
     if (!takesRows) return;
     const listen = (event: ClipboardEvent) => onPaste(event);
@@ -670,10 +691,10 @@ export function EntryTable({
   const isEmpty = count === 0 && !inline;
   const entries = (
     <section
-      data-wide
+      data-wide={isEmbedded ? undefined : true}
       aria-label="Einträge"
       aria-busy={isWriting}
-      className="flex min-w-0 flex-col gap-2 aria-busy:cursor-progress"
+      className={`flex min-w-0 flex-col gap-2 aria-busy:cursor-progress ${isEmbedded ? "md:min-h-40 md:flex-1" : ""}`}
     >
       <p role="status" className="sr-only">
         {isWriting && "Wird gespeichert …"}

@@ -1,12 +1,23 @@
 import type { Actor } from "@/lib/auth/actor";
 import { StorageNotFoundError } from "@/lib/storage";
+import { findMissing, type HtmlMissing } from "./html";
 import { getDownload } from "./index";
-import { textStart, UNKNOWN_CONTENT_TYPE } from "./rules";
+import {
+  isHtmlName,
+  TEXT_PREVIEW_BYTES,
+  textStart,
+  UNKNOWN_CONTENT_TYPE,
+} from "./rules";
 
-/** In bytes, how much of a text is shown. */
-export const TEXT_PREVIEW_BYTES = 200_000;
+// shortcut: of an HTML file with a script behind this nothing is said; look further once one turns up.
+const HTML_LOOKED_AT_BYTES = 5_000_000;
 
-export type TextPreview = { text: string; isCut: boolean };
+export type TextPreview = {
+  text: string;
+  isCut: boolean;
+  /** Of an HTML file. */
+  missing?: HtmlMissing;
+};
 
 /**
  * The start of the version that the actor would download, read without the rest. Null when it does
@@ -22,13 +33,21 @@ export async function getTextPreview(
   if (contentType !== UNKNOWN_CONTENT_TYPE) return null;
   if (size === 0) return { text: "", isCut: false };
   const isCut = size > TEXT_PREVIEW_BYTES;
+  const isHtml = isHtmlName(download.file);
   try {
     const content = await open({
       start: 0,
-      end: Math.min(size, TEXT_PREVIEW_BYTES) - 1,
+      end:
+        Math.min(size, isHtml ? HTML_LOOKED_AT_BYTES : TEXT_PREVIEW_BYTES) - 1,
     });
-    const text = textStart(Buffer.concat(await content.toArray()), isCut);
-    return text === null ? null : { text, isCut };
+    const bytes = Buffer.concat(await content.toArray());
+    const text = textStart(bytes.subarray(0, TEXT_PREVIEW_BYTES), isCut);
+    if (text === null) return null;
+    return {
+      text,
+      isCut,
+      ...(isHtml && { missing: findMissing(bytes.toString("utf8")) }),
+    };
   } catch (error) {
     // The rest of the page still helps when the content is lost.
     if (error instanceof StorageNotFoundError) return null;
