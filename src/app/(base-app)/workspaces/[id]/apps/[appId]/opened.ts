@@ -1,14 +1,17 @@
 import { headers } from "next/headers";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { cache } from "react";
-import { getAppOrigin, openApp } from "@/lib/apps";
+import { getAppOrigin, listAppPeople, openApp, openAppAs } from "@/lib/apps";
 import { getSessionActor } from "@/lib/auth/access";
 import { requireSession } from "@/lib/auth/page";
+import { baseAppSeenAsPath } from "@/lib/auth/routes";
 
 /** Shared by the layout and the page of one request, so that nothing is read twice. */
 const sessionActor = cache(async () => getSessionActor(await headers()));
 const readApp = cache(openApp);
+const readAppAs = cache(openAppAs);
 const readOrigin = cache(getAppOrigin);
+const readPeople = cache(listAppPeople);
 
 /**
  * The app as the account may use it. 404 for everything else, just the same for one that is unknown, deleted, not
@@ -23,6 +26,7 @@ export async function requireApp(workspaceId: string, appId: string) {
     app,
     account: { id: user.id, name: user.name },
     readOrigin: () => readOrigin(actor, app.id),
+    readPeople: () => readPeople(actor, app.id),
   };
 }
 
@@ -38,5 +42,43 @@ export async function requireAppPage(
     ? pages.find(({ id }) => id === pageId)
     : (pages[0] ?? null);
   if (page === undefined) notFound();
+  return { ...found, page };
+}
+
+/**
+ * The app with the eyes of a person who has access to it. 404 as above, also when the person has none any more or the
+ * account does not manage the base any more.
+ */
+export async function requireAppAs(
+  workspaceId: string,
+  appId: string,
+  personId: string,
+) {
+  await requireSession();
+  const actor = await sessionActor();
+  const app = actor && (await readAppAs(actor, appId, personId));
+  if (!actor || !app || app.workspaceId !== workspaceId) notFound();
+  const people = await readPeople(actor, app.id);
+  const origin = await readOrigin(actor, app.id);
+  const person = people.find(({ id }) => id === personId.toLowerCase());
+  if (!person || !origin) notFound();
+  return { app, people, person, baseId: origin.baseId };
+}
+
+/** With the page. One that the person does not get leads to the first one, it may be shown to the account alone. */
+export async function requireAppPageAs(
+  workspaceId: string,
+  appId: string,
+  personId: string,
+  pageId?: string,
+) {
+  const found = await requireAppAs(workspaceId, appId, personId);
+  const { app, person } = found;
+  const page = pageId
+    ? app.pages.find(({ id }) => id === pageId)
+    : (app.pages[0] ?? null);
+  if (page === undefined) {
+    redirect(baseAppSeenAsPath(workspaceId, app.id, person.id));
+  }
   return { ...found, page };
 }

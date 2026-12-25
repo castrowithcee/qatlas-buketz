@@ -410,6 +410,24 @@ export const baseAppPagePath = (
   appId: string,
   pageId: string,
 ) => `${baseAppPath(workspaceId, appId)}/${pageId}`;
+/** The app, or one page of it, with the eyes of a person who has access to it. For whoever manages its base. */
+export const baseAppSeenAsPath = (
+  workspaceId: string,
+  appId: string,
+  personId: string,
+  pageId?: string,
+) =>
+  `${baseAppPath(workspaceId, appId)}/ansehen-als/${personId}${pageId ? `/${pageId}` : ""}`;
+/** What its pages load. Not a page itself: these answers have headers of their own, also a policy for a file. */
+export const appSeenAsDataPath = (
+  workspaceId: string,
+  appId: string,
+  personId: string,
+) => `${baseAppSeenAsPath(workspaceId, appId, personId)}/daten`;
+export const isAppSeenAsData = (pathname: string) =>
+  /^\/workspaces\/[^/]+\/apps\/[^/]+\/ansehen-als\/[^/]+\/daten\/./.test(
+    pathname,
+  );
 
 /** What was done with the entries of a base. */
 export const baseHistoryPath = (workspaceId: string, baseId: string) =>

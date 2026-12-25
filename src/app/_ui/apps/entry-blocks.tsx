@@ -14,15 +14,20 @@ import { shownEntry, shownField } from "./values";
 
 export const ENTRY_PLACE: ChangedPlace = { blockId: null };
 
-/** Of the fields that the app marks as editable those that there is an input for, as long as something can be changed. */
-export function useEditable(marked: readonly string[] | undefined): string[] {
-  const { data, fields } = useAppScene();
-  return data.edit
-    ? (marked ?? []).filter((id) => {
-        const field = shownField(id, fields);
-        return field && isEditable(field);
-      })
-    : [];
+/** Of the fields that the app marks as editable those that there is an input for. */
+export function useMarked(editable: readonly string[] | undefined): string[] {
+  const { fields } = useAppScene();
+  return (editable ?? []).filter((id) => {
+    const field = shownField(id, fields);
+    return field && isEditable(field);
+  });
+}
+
+/** The same, but none as long as nothing can be changed. */
+export function useEditable(editable: readonly string[] | undefined): string[] {
+  const { data } = useAppScene();
+  const marked = useMarked(editable);
+  return data.edit ? marked : [];
 }
 
 const LABEL = "text-muted text-[0.8125rem] wrap-anywhere";
@@ -32,18 +37,19 @@ export function LabelledValue({
   place,
   known,
   fieldId,
-  isEdited,
+  isMarked,
   large = false,
 }: {
   place: ChangedPlace;
   known: KnownEntry;
   fieldId: string;
-  isEdited: boolean;
+  /** See useMarked. */
+  isMarked: boolean;
   large?: boolean;
 }) {
-  const { fields } = useAppScene();
+  const { data, fields } = useAppScene();
   const { entry } = known;
-  if (isEdited && entry.state) {
+  if (isMarked && data.edit && entry.state) {
     // Nothing that is entered goes on to another entry.
     return <FieldEditor key={entry.id} {...{ place, known, fieldId }} />;
   }
@@ -58,6 +64,12 @@ export function LabelledValue({
       >
         <AppValue blockId={place.blockId} shown={shown} field={field} />
       </dd>
+      {isMarked && !data.edit && data.editableNote && (
+        <dd className="text-muted mt-1 flex min-w-0 items-center gap-1.5 text-xs">
+          <Icon name="edit" className="size-3 shrink-0" />
+          <span className="min-w-0 wrap-anywhere">{data.editableNote}</span>
+        </dd>
+      )}
     </dl>
   );
 }
@@ -73,7 +85,7 @@ export function FieldBlock({
   const { fields } = useAppScene();
   const known = useKnownEntry(null, chosen.id) ?? { entry: chosen, round: 0 };
   const { entry } = known;
-  const isEdited = useEditable(editable ? [fieldId] : []).length > 0;
+  const isMarked = useMarked(editable ? [fieldId] : []).length > 0;
   const sourceOf = useImageSource(null, entry.id);
   const shown = shownEntry(entry, [fieldId], fields);
   const [field] = shown.fields;
@@ -99,7 +111,7 @@ export function FieldBlock({
   return (
     <LabelledValue
       place={ENTRY_PLACE}
-      {...{ known, fieldId, isEdited, large }}
+      {...{ known, fieldId, isMarked, large }}
     />
   );
 }
