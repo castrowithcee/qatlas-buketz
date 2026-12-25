@@ -100,6 +100,10 @@ const csvShape = {
   rows: z.int().meta({ description: "Number of data rows." }),
   decimalSeparator,
   slashDates,
+  listSeparator: z.literal("|").optional().meta({
+    description:
+      "Only of a CSV export of Buketz, which separates the options of a value with | and writes \\| for one in a name.",
+  }),
   columns: z
     .array(
       z.object({
@@ -427,7 +431,8 @@ export const baseReadingSchema = z.strictObject({
       decimalSeparator: decimalSeparator.optional(),
       slashDates: slashDates.optional(),
       listSeparator: z.string().min(1).max(5).optional().meta({
-        description: "Between several options in a value, a comma without it.",
+        description:
+          "Between several options in a value. Without it | for a CSV export of Buketz, else a comma.",
       }),
       tableName: z.string().trim().min(1).max(200).optional().meta({
         description: "Name of a new table, the source without it.",
