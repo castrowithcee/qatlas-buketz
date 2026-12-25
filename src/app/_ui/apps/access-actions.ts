@@ -1,0 +1,242 @@
+"use server";
+
+import { refresh } from "next/cache";
+import { headers } from "next/headers";
+import { z } from "zod";
+import {
+  changeAppAccess,
+  endAppAccess,
+  getAppAccessChoices,
+  getBaseApp,
+  giveAppAccess,
+  listAppGrants,
+  prepareAppGuest,
+  type AppGrant,
+  type AppGrantHolder,
+  type GiveAppAccessResult,
+  type PrepareAppGuestResult,
+} from "@/lib/apps";
+import { APP_LEVELS } from "@/lib/apps/levels";
+import { getSessionActor } from "@/lib/auth/access";
+import type { Actor } from "@/lib/auth/actor";
+import { getBase } from "@/lib/bases";
+import { INVITATION_DAYS } from "@/lib/invitations";
+import { tooManyInvitations } from "@/lib/rate-limit/wait";
+import { holderName } from "../ending-shares";
+import {
+  AMBIGUOUS_GROUP,
+  INVITE_REFUSED,
+  UNKNOWN_GROUP_NAME,
+} from "../invite-text";
+import type { SharingAnswer } from "../share-parts";
+
+// Who has access to an app, for its sheet. The operations check every right themselves.
+
+export type AppAccessList = {
+  grants: AppGrant[];
+  /** Whether there are more than were asked for. */
+  hasMore: boolean;
+  isPublished: boolean;
+  /** Of the base: access can only be taken away. */
+  isArchived: boolean;
+  /** False over a personal base. */
+  takesGroups: boolean;
+  /** Names of the groups without access. */
+  groups: string[];
+  canInvite: boolean;
+};
+export type AppAccessAnswer = SharingAnswer<AppAccessList>;
+
+const APP_GONE =
+  "Diese App gibt es hier nicht mehr, oder du darfst ihren Zugang nicht mehr verwalten.";
+const ARCHIVED =
+  "Die Base ist archiviert. Zugänge lassen sich nur noch entziehen.";
+const INVALID = "Die Anfrage ist unvollständig. Lade die Seite neu.";
+
+const APP = z.object({
+  baseId: z.guid(),
+  appId: z.guid(),
+  /** How much of the list the sheet shows. */
+  limit: z.int().min(1).max(10_000),
+});
+type App = z.infer<typeof APP>;
+
+async function read(actor: Actor, app: App): Promise<AppAccessList | null> {
+  const { baseId, appId, limit } = app;
+  const [base, details, grants, choices] = await Promise.all([
+    getBase(actor, baseId),
+    getBaseApp(actor, baseId, appId),
+    listAppGrants(actor, baseId, appId, { limit, after: null }),
+    getAppAccessChoices(actor, baseId, appId),
+  ]);
+  if (!base || !details || grants.status !== "ok" || choices.status !== "ok")
+    return null;
+  return {
+    grants: grants.items,
+    hasMore: grants.next !== null,
+    isPublished: details.publishedAt !== null,
+    isArchived: base.archived,
+    takesGroups: choices.takesGroups,
+    groups: choices.groups.map(({ name }) => name),
+    canInvite: choices.canInvite,
+  };
+}
+
+/** Runs the work for a signed-in person with a valid input, and answers with the list as it is afterwards. */
+async function answer<Input extends App>(
+  schema: z.ZodType<Input>,
+  input: Input,
+  work: (actor: Actor, input: Input) => Promise<SharingAnswer<never>>,
+): Promise<AppAccessAnswer> {
+  const actor = await getSessionActor(await headers());
+  if (!actor) {
+    return { tone: "error", message: INVITE_REFUSED.unauthenticated };
+  }
+  const parsed = schema.safeParse(input);
+  if (!parsed.success) return { tone: "error", message: INVALID };
+  const { tone, message } = await work(actor, parsed.data);
+  const list = await read(actor, parsed.data);
+  return list
+    ? { tone, message, list }
+    : { tone: "error", message: APP_GONE, list };
+}
+const refused = (message: string) => ({ tone: "error" as const, message });
+const done = (message: string) => ({ tone: "info" as const, message });
+
+export async function loadAppAccessAction(
+  input: App,
+): Promise<AppAccessAnswer> {
+  return answer(APP, input, async () => done(""));
+}
+
+const REFUSED: Record<
+  Exclude<
+    (GiveAppAccessResult | PrepareAppGuestResult)["status"],
+    "granted" | "prepared" | "limited"
+  >,
+  string
+> = {
+  ...INVITE_REFUSED,
+  not_found: APP_GONE,
+  forbidden: APP_GONE,
+  archived: ARCHIVED,
+  already_granted: "Hier besteht schon ein Zugang. Ändere ihn in der Liste.",
+  unknown_group: "Diese Gruppe gibt es nicht mehr.",
+  takes_no_groups:
+    "Über einer persönlichen Base geht das nur mit einzelnen Personen.",
+};
+
+const GIVE = APP.extend({
+  /** An address or the name of a group. */
+  who: z.string().max(500),
+  level: z.enum(APP_LEVELS),
+});
+
+/** Gives access to a group by its name or to a person by the address, who is invited if nobody has it. */
+export async function giveAppAccessAction(
+  input: z.infer<typeof GIVE>,
+): Promise<AppAccessAnswer> {
+  return answer(GIVE, input, async (actor, { baseId, appId, level, ...is }) => {
+    const who = is.who.trim();
+    const choices = await getAppAccessChoices(actor, baseId, appId);
+    if (choices.status !== "ok") return refused(APP_GONE);
+    const [group, another] = choices.groups.filter(
+      ({ name }) => name.toLowerCase() === who.toLowerCase(),
+    );
+    // Names are not unique, and the wrong group must not get access.
+    if (another) return refused(AMBIGUOUS_GROUP);
+    let holder: AppGrantHolder;
+    if (group) {
+      holder = { groupId: group.id };
+    } else if (!who.includes("@")) {
+      return refused(
+        choices.groups.length > 0 ? UNKNOWN_GROUP_NAME : REFUSED.invalid_email,
+      );
+    } else {
+      const prepared = await prepareAppGuest(
+        await headers(),
+        actor,
+        baseId,
+        appId,
+        { email: who },
+      );
+      if (prepared.status === "limited") {
+        return refused(tooManyInvitations(prepared.retryAfter));
+      }
+      if (prepared.status !== "prepared") {
+        return refused(REFUSED[prepared.status]);
+      }
+      holder = { guest: prepared.guest };
+    }
+    const given = await giveAppAccess(actor, baseId, appId, { holder, level });
+    if (given.status !== "granted") return refused(REFUSED[given.status]);
+    refresh();
+    const { grant } = given;
+    const name = holderName(grant);
+    if (grant.holder.kind === "group") {
+      return done(`Die Gruppe „${name}“ hat jetzt Zugang.`);
+    }
+    if (grant.holder.kind === "account") {
+      return done(`${name} hat jetzt Zugang.`);
+    }
+    const wasInvited =
+      "guest" in holder &&
+      "previous" in holder.guest &&
+      holder.guest.previous?.open;
+    return done(
+      wasInvited
+        ? `${name} ist schon eingeladen und hat Zugang, sobald die Einladung angenommen ist.`
+        : `Einladung an ${name} verschickt. Der Link gilt ${INVITATION_DAYS} Tage.`,
+    );
+  });
+}
+
+const GRANT = APP.extend({
+  grantId: z.guid(),
+  version: z.int().positive(),
+});
+const CHANGE = GRANT.extend({ level: z.enum(APP_LEVELS) });
+const NOT_CHANGED = {
+  // Also when the app itself is gone, which the list then tells.
+  not_found: "Diesen Zugang gibt es nicht mehr.",
+  forbidden: APP_GONE,
+  archived: ARCHIVED,
+  version_conflict:
+    "Der Zugang wurde inzwischen geändert. Du siehst den aktuellen Stand. Versuche es bei Bedarf erneut.",
+};
+
+export async function changeAppAccessAction(
+  input: z.infer<typeof CHANGE>,
+): Promise<AppAccessAnswer> {
+  return answer(CHANGE, input, async (actor, change) => {
+    const { baseId, appId, grantId } = change;
+    const { status } = await changeAppAccess(
+      actor,
+      baseId,
+      appId,
+      grantId,
+      change,
+    );
+    if (status !== "changed") return refused(NOT_CHANGED[status]);
+    refresh();
+    return done("Zugang geändert.");
+  });
+}
+
+export async function endAppAccessAction(
+  input: z.infer<typeof GRANT>,
+): Promise<AppAccessAnswer> {
+  return answer(GRANT, input, async (actor, grant) => {
+    const { baseId, appId, grantId, version } = grant;
+    const { status } = await endAppAccess(
+      actor,
+      baseId,
+      appId,
+      grantId,
+      version,
+    );
+    if (status !== "ended") return refused(NOT_CHANGED[status]);
+    refresh();
+    return done("Zugriff entzogen.");
+  });
+}

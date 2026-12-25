@@ -1,10 +1,10 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { apiAppData } from "./api-data";
 
 const answers: ((response: Response) => void)[] = [];
 const asked: string[] = [];
 const { signal } = new AbortController();
-const data = apiAppData("app", "page");
+const data = apiAppData("app", "page", { id: "me", name: "Ich" });
 const answer = (body: object, status = 200) =>
   answers.shift()!(Response.json(body, { status }));
 const settle = () => new Promise((resolve) => setTimeout(resolve));
@@ -75,4 +75,83 @@ describe("what an app asks the server for", () => {
       "fulfilled",
     ]);
   });
+});
+
+describe("a change through an app", () => {
+  const sent: { path: string; init: RequestInit }[] = [];
+  const replies: (() => Promise<Response>)[] = [];
+  const reply = (status: number, body: object) =>
+    replies.push(async () => Response.json(body, { status }));
+  const change = (state = "s", value = 80) =>
+    data.edit!.change(null, "e", { state, values: { f: value } });
+  const keyOf = (n: number) =>
+    (sent[n]!.init.headers as Record<string, string>)["Idempotency-Key"];
+
+  beforeEach(() => {
+    sent.length = 0;
+    replies.length = 0;
+    vi.stubGlobal("fetch", (path: string, init: RequestInit) => {
+      sent.push({ path, init });
+      return replies.shift()!();
+    });
+  });
+
+  it("goes to the page or the block, with the state it is based on", async () => {
+    reply(200, { entry: { id: "e" } });
+    expect(await change()).toEqual({ status: "changed", entry: { id: "e" } });
+    expect(sent[0]!.path).toBe("/api/v1/apps/app/pages/page/entries/e");
+    expect(sent[0]!.init).toMatchObject({
+      method: "PATCH",
+      body: '{"state":"s","values":{"f":80}}',
+    });
+    reply(200, { entry: null });
+    expect(
+      await data.edit!.change("block", "e", { state: "s", values: {} }),
+    ).toEqual({ status: "changed", entry: null });
+    expect(sent[1]!.path).toBe(
+      "/api/v1/apps/app/pages/page/blocks/block/entries/e",
+    );
+  });
+
+  it("has the same key again until there is an answer", async () => {
+    replies.push(async () => {
+      throw new TypeError("Failed to fetch");
+    });
+    await expect(change()).rejects.toThrow();
+    // The answer breaks off on the way.
+    replies.push(async () => new Response('{"entry":'));
+    await expect(change()).rejects.toThrow();
+    reply(503, {});
+    await expect(change()).rejects.toThrow("503");
+    reply(200, { entry: null });
+    await change("s", 81);
+    reply(200, { entry: null });
+    await change();
+    reply(200, { entry: null });
+    await change();
+    const [first, second, third, other, last, next] = [0, 1, 2, 3, 4, 5].map(
+      keyOf,
+    );
+    expect([second, third, last]).toEqual([first, first, first]);
+    expect(other).not.toBe(first);
+    // The same change later on is another one.
+    expect(next).not.toBe(first);
+  });
+
+  it("tells what came of it", async () => {
+    reply(409, { error: { code: "state_conflict", entry: { id: "e" } } });
+    expect(await change()).toEqual({ status: "conflict", entry: { id: "e" } });
+    reply(400, { error: { code: "invalid_request" } });
+    expect(await change()).toEqual({ status: "invalid" });
+    for (const status of [403, 404]) {
+      reply(status, { error: { code: "forbidden" } });
+      expect(await change()).toEqual({ status: "refused" });
+    }
+  });
+});
+
+it("does not ask for an entry that no address of one can name", async () => {
+  asked.length = 0;
+  expect(await data.entry("../../me", signal)).toBeNull();
+  expect(asked).toEqual([]);
 });
