@@ -23,6 +23,10 @@ vi.mock("./public-share-actions", () => ({
   setSearchableAction: vi.fn(),
 }));
 
+vi.mock("./public-bases", () => ({
+  PublicBases: ({ pageId }: { pageId: string }) => <p>Bases von {pageId}</p>,
+}));
+
 afterEach(cleanup);
 
 const closed = { share: null, inherited: null, refused: null };
@@ -76,7 +80,13 @@ describe("the public link in the sheet of a page", () => {
   it("says what makes it public besides, without a button", async () => {
     await show({ inherited: { kind: "teamspace", title: "Hilfe" } });
     screen.getByText("Öffentlich über den Teamspace Hilfe");
+    screen.getByText("Bases von p");
     expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  it("says nothing of bases while the page is not public", async () => {
+    await show({});
+    expect(screen.queryByText("Bases von p")).toBeNull();
   });
 
   it("is left out in a personal area", async () => {

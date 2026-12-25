@@ -368,7 +368,9 @@ export function ViewMenus<Options extends DisplayOptions>({
   const conditions = conditionsOf(props);
   /** The columns of a list are what stands beside its names, and nothing else can move them. */
   const isFields = conditions !== undefined;
-  const hasColumns = presentation === "table" || isFields;
+  /** Its groups are chosen beside it, and nothing else of the display changes what it draws. */
+  const isChart = presentation === "chart";
+  const hasColumns = !isChart && (presentation === "table" || isFields);
   const inner =
     (sorting !== undefined && sortLevel(choices, options, sorting)) ||
     (summary === null && summariesLevel(choices, options)) ||
@@ -411,7 +413,7 @@ export function ViewMenus<Options extends DisplayOptions>({
           group: "Spalten nach",
         }))
       : // The days are the groups of a calendar.
-        (presentation === "calendar" ? [] : choices.groups).map(
+        (presentation === "calendar" || isChart ? [] : choices.groups).map(
           ({ id, name, icon }) => ({
             id: `group:${id}`,
             label: name,
@@ -422,8 +424,8 @@ export function ViewMenus<Options extends DisplayOptions>({
           }),
         )),
     ...(presentation === "gantt" ? scheduleItems(options) : []),
-    ...groupItems(choices, options),
-    ...(phone ? sortItems(choices, options) : []),
+    ...(isChart ? [] : groupItems(choices, options)),
+    ...(phone && !isChart ? sortItems(choices, options) : []),
     ...(hasColumns
       ? [
           ...choices.columns.map(({ id, name, icon }) => ({
@@ -464,7 +466,7 @@ export function ViewMenus<Options extends DisplayOptions>({
             : []),
         ]
       : []),
-    ...(choices.summaries
+    ...(choices.summaries && !isChart
       ? [
           {
             id: "summaries",
@@ -549,7 +551,7 @@ export function ViewMenus<Options extends DisplayOptions>({
           {filterSign}
         </FilterMenu>
       )}
-      {!phone && (
+      {!phone && !isChart && (
         <span className="max-md:hidden">
           <Menu
             label={inner?.label ?? "Sortieren"}

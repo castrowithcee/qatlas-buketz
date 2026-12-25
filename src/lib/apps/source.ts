@@ -46,13 +46,34 @@ const blocksOf = <T extends AppBlock["type"]>(apps: AppDocument[], type: T) =>
     ),
   );
 
+/** Those of the app that the documents name. */
+async function selectGrants(
+  client: PoolClient,
+  appId: string,
+  apps: AppDocument[],
+): Promise<Set<string>> {
+  const named = apps.flatMap(({ pages }) =>
+    pages.flatMap((page) =>
+      [page, ...page.blocks].flatMap(({ visibleTo = [] }) => visibleTo),
+    ),
+  );
+  if (named.length === 0) return new Set();
+  const { rows } = await client.query<{ id: string }>(
+    "SELECT id FROM app.known_app_grants($1, $2::uuid[]) AS g (id)",
+    [appId, [...new Set(named)]],
+  );
+  return new Set(rows.map(({ id }) => id));
+}
+
 /**
  * As the actor sees it. With copies the views are these, else those of the base, which `holds` keeps as they are
- * until the transaction ends. Tables and fields are held by the lock of the base.
+ * until the transaction ends. Tables and fields are held by the lock of the base. An app that is not there yet,
+ * without an id, has no grants.
  */
 export async function loadAppSource(
   client: PoolClient,
   baseId: string,
+  appId: string | null,
   apps: AppDocument[],
   { copies, holds = false }: { copies?: AppViews; holds?: boolean } = {},
 ): Promise<AppSource> {
@@ -136,7 +157,6 @@ export async function loadAppSource(
     links: new Map(links.map(({ id, tableId }) => [id, tableId])),
     views,
     rules: new Map(rules.map(({ rule, tableId }) => [rule, tableId])),
-    // shortcut: there are no grants yet, so nothing can be bound to them. Load them here as soon as there are.
-    grants: new Set(),
+    grants: appId ? await selectGrants(client, appId, apps) : new Set(),
   };
 }

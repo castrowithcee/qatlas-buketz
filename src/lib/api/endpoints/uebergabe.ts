@@ -199,6 +199,10 @@ export const baseHandoverPreviewSchema = z.object({
       description:
         "What leads into another personal place that the account sees and that stays one. Whoever does not see that place only learns that something is hidden.",
     }),
+  endingAppAccess: z.int().meta({
+    description:
+      "How many people, groups and open invitations have access to an app over one of the bases, also to one in the trash. All of it ends.",
+  }),
 });
 
 const ALL_OR_NOTHING =

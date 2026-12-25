@@ -14,7 +14,7 @@ import { checkPage, type Issue } from "../format/validate";
 import { pageToMarkdown } from "../format/write";
 import type { TitleKind } from "../format/write-inline";
 import { closePage } from "./close-page";
-import { publishPage, type Publication } from "./publish-page";
+import { publicBaseIn, publishPage, type Publication } from "./publish-page";
 import { repairIds } from "./repair";
 import {
   failed,
@@ -163,6 +163,7 @@ export function renderPage({
       pictures: (id: string) => find("board", id)?.picture,
       previews: (address: string) => cards.get(address),
       live,
+      publicBases: publishedFor && publicBaseIn(publishedFor),
     };
     if (embedded) {
       const { html, headings } = pageToEmbeddedHtml(value, options);

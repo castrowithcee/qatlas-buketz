@@ -1,6 +1,6 @@
 import { DisplayContext } from "@/app/_ui/display-context";
 import type { DisplayOptions } from "@/app/_ui/display-options";
-import type { BaseEntry, BasePerson } from "@/lib/bases";
+import type { BaseChart, BaseEntry, BasePerson } from "@/lib/bases";
 import {
   baseViewOptionsSchema,
   type BaseViewOptions,
@@ -13,6 +13,7 @@ import type { EntryField } from "./types";
 import type { EntryParts } from "./use-entry-parts";
 import {
   entryDisplay,
+  fitted,
   shownDisplay,
   type PagePresentation,
 } from "./view-options";
@@ -25,6 +26,8 @@ export const held: {
   groups: Stand["groups"];
   within: (entry: BaseEntry, value: unknown) => boolean;
   summary?: EntriesAnswer["summary"];
+  /** Of a view that is one. The entries behind a part are those `within` has in it. */
+  chart?: BaseChart;
   pendingEntries?: number;
   /** The versions of those in the trash that may be restored, by id. */
   trash: Record<string, number>;
@@ -59,6 +62,7 @@ export function resetHeld() {
   held.groups = null;
   held.within = () => true;
   held.summary = undefined;
+  held.chart = undefined;
   held.pendingEntries = undefined;
   held.trash = {};
   held.parts = {};
@@ -78,12 +82,21 @@ export async function answerFetch(address: string) {
       : Response.json({ error: "not_found" }, { status: 404 });
   }
   const params = new URLSearchParams(address.split("?")[1]);
-  const { windows, stand, summary, entryId, offset } = readRequest(params)!;
+  const { windows, stand, summary, entryId, offset, chart, part } =
+    readRequest(params)!;
+  const behind = held.entries.filter(
+    (one) => !part?.group || held.within(one, part.group),
+  );
   const at = held.entries.findIndex(({ id }) => id === entryId);
   const version = held.trash[entryId ?? ""];
   const answer: EntriesAnswer = {
-    windows: windows.map(windowed),
-    ...(stand && { stand: standOf() }),
+    windows: part
+      ? windows.map(({ offset, limit }) => behind.slice(offset, offset + limit))
+      : windows.map(windowed),
+    ...(stand && {
+      stand: part ? { ...standOf(), count: behind.length } : standOf(),
+    }),
+    ...(chart && { chart: held.chart }),
     ...(summary && { summary: held.summary }),
     ...(entryId && {
       entry: held.entries[at] ?? null,
@@ -160,7 +173,11 @@ export const table = (
 ) => {
   held.entries = entries;
   const fields = [first, ...others];
-  const all = { ...baseViewOptionsSchema.parse({}), ...options };
+  const all = fitted(
+    { ...baseViewOptionsSchema.parse({}), ...options },
+    fields,
+    presentation === "chart" ? presentation : "table",
+  );
   const stand = standOf();
   const byLane = presentation === "board";
   const shown: DisplayOptions = shownDisplay(
@@ -182,7 +199,11 @@ export const table = (
         fields={fields}
         first={{
           stand,
-          windows: firstPages(stand, byLane).map(windowOf).map(windowed),
+          windows:
+            presentation === "chart"
+              ? []
+              : firstPages(stand, byLane).map(windowOf).map(windowed),
+          ...(presentation === "chart" && { chart: held.chart }),
           byLane,
           people,
           entry,

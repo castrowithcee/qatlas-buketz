@@ -343,6 +343,7 @@ UPDATE app.workspace_member SET role_id = '${personalOnly}' WHERE workspace_id =
         // In the field and attached.
         files: 2,
       },
+      endingAppAccess: 0,
     });
     expect(namesOf(result.newReaders)).toEqual(["colleague", "owner"]);
     expect(namesOf(result.losingReaders)).toEqual(["member"]);

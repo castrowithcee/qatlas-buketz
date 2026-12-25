@@ -88,6 +88,13 @@ export function PublicShares({
             <span className="text-muted">
               Suchmaschinen: {share.searchable ? "ja" : "nein"}
             </span>
+            {share.bases > 0 && (
+              <span className="text-muted">
+                {share.bases === 1
+                  ? "Zeigt Einträge aus 1 Base"
+                  : `Zeigt Einträge aus ${share.bases} Bases`}
+              </span>
+            )}
           </>
         ),
         action: allowed && (

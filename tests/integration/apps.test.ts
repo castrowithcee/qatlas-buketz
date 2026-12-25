@@ -473,7 +473,7 @@ describe("building an app", () => {
         ]),
       });
     }
-    // Neither grants nor rules are there to be named yet.
+    // An account is no grant.
     const grant = await refused(
       (it) => (it.pages[0]!.visibleTo = [ids.reader]),
     );

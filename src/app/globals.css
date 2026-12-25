@@ -59,6 +59,20 @@
   --label-purple: #9163d6;
   --label-pink: #d2559b;
 
+  /*
+   * Parts of a chart, in this order. Neighbours in it stay apart with every colour vision, others only with the
+   * words beside them. The first one is for a chart of a single row, neutral for what is no value of its own.
+   */
+  --chart-blue: light-dark(#257de0, #338ced);
+  --chart-orange: light-dark(#de5a10, #e76624);
+  --chart-aqua: light-dark(#00987a, #00a888);
+  --chart-yellow: light-dark(#b57c00, #d28e05);
+  --chart-magenta: light-dark(#d9558f, #e24d8b);
+  --chart-green: light-dark(#0a7d1e, #0aac23);
+  --chart-violet: light-dark(#6a4ce2, #9887ef);
+  --chart-red: light-dark(#d23338, #eb6263);
+  --chart-neutral: light-dark(#7f8794, #7d8592);
+
   /* Text and highlight colours a writer picks for the content of pages. */
   --ink-gray: light-dark(#4a515e, #b9bfcc);
   --ink-brown: light-dark(#74462a, #dcb08d);
@@ -845,6 +859,100 @@ body {
     .page-content [data-live-base] {
       display: none;
     }
+  }
+}
+
+/* The entries of a base on a public page, see publicBase in src/lib/pages/format/html.ts. */
+@layer components {
+  .page-content [data-block="base"] {
+    & > [data-part="title"] {
+      font-weight: 600;
+    }
+    & > [data-part="group"] {
+      font-size: 0.875rem;
+      font-weight: 600;
+      margin-block: 1rem 0.25rem;
+    }
+    & > [data-part="more"] {
+      color: var(--muted);
+      font-size: 0.875rem;
+    }
+    /* As wide as the texts need, up to the width of a cell. */
+    & table {
+      width: max-content;
+    }
+    & :is(th, td) {
+      max-width: 20rem;
+      overflow-wrap: anywhere;
+      white-space: pre-line;
+    }
+    & :is([data-block="entries"], [data-block="cards"]) {
+      list-style: none;
+      padding-inline-start: 0;
+    }
+    & [data-block="cards"] {
+      display: grid;
+      gap: 0.75rem;
+      grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr));
+    }
+    & [data-block="cards"] > li {
+      border: 1px solid var(--border);
+      border-radius: var(--radius-box);
+      padding: 0.625rem 0.75rem;
+    }
+    & [data-block="entries"] > li {
+      border-top: 1px solid var(--border);
+      padding-block: 0.5rem;
+    }
+    & li > p {
+      margin-block: 0;
+      white-space: pre-line;
+    }
+    & [data-part="value"] {
+      color: var(--muted);
+      font-size: 0.875rem;
+    }
+  }
+  .page-content [data-option] {
+    display: inline-block;
+    margin-inline-end: 0.625rem;
+
+    &::before {
+      content: "";
+      display: inline-block;
+      width: 0.625rem;
+      height: 0.625rem;
+      margin-inline-end: 0.3em;
+      border-radius: 50%;
+      background: var(--option);
+    }
+  }
+  .page-content [data-option="gray"] {
+    --option: var(--label-gray);
+  }
+  .page-content [data-option="red"] {
+    --option: var(--label-red);
+  }
+  .page-content [data-option="orange"] {
+    --option: var(--label-orange);
+  }
+  .page-content [data-option="yellow"] {
+    --option: var(--label-yellow);
+  }
+  .page-content [data-option="green"] {
+    --option: var(--label-green);
+  }
+  .page-content [data-option="teal"] {
+    --option: var(--label-teal);
+  }
+  .page-content [data-option="blue"] {
+    --option: var(--label-blue);
+  }
+  .page-content [data-option="purple"] {
+    --option: var(--label-purple);
+  }
+  .page-content [data-option="pink"] {
+    --option: var(--label-pink);
   }
 }
 

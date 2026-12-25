@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { headers } from "next/headers";
 import type { SavedViewAnswer, SavedViewRequest } from "@/app/_ui/saved-view";
 import { answerViewRequest } from "@/app/_ui/saved-view-answer";
+import { entryField } from "@/lib/bases/view-options";
 import { getSessionActor } from "@/lib/auth/access";
 import { SIGN_IN_PATH } from "@/lib/auth/routes";
 import {
@@ -14,7 +15,7 @@ import {
   removeBaseView,
   resolveBaseOptions,
 } from "@/lib/bases";
-import { PAGE_PRESENTATIONS, readAddress, withLanes } from "./view-options";
+import { fitted, PAGE_PRESENTATIONS, readAddress } from "./view-options";
 
 /** Like projectViewAction for the views of a table. */
 export async function entryViewAction(
@@ -49,7 +50,7 @@ export async function entryViewAction(
         return (
           resolved &&
           fields &&
-          withLanes(resolved.options, fields.items, presentation)
+          fitted(resolved.options, fields.items.map(entryField), presentation)
         );
       },
       create: (input) => createBaseView(actor, baseId, tableId, input),

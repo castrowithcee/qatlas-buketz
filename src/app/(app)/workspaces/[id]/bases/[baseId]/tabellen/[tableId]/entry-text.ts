@@ -1,12 +1,9 @@
 import { DEFAULT_TIME_ZONE } from "@/app/(app)/workspaces/[id]/projekte/[projectId]/aufgaben/values";
-import type {
-  BaseEntry,
-  BaseEntryValues,
-  BasePerson,
-  NumberFormat,
-} from "@/lib/bases";
+import type { BaseEntry, BaseEntryValues, BasePerson } from "@/lib/bases";
 import type { BaseFieldSummary } from "@/lib/bases";
+import type { NumberFormat } from "@/lib/bases/fields";
 import type { BaseInterval } from "@/lib/bases/rules";
+import { dayText, numberText, periodText } from "@/lib/bases/value-text";
 import type { BaseSummary } from "@/lib/bases/view-options";
 import { isComputed, type BaseFieldType } from "@/lib/fields/value";
 import { shownAs, type EntryField, type ShownAs } from "./types";
@@ -50,18 +47,32 @@ const moment = new Intl.DateTimeFormat("de-DE", {
   timeStyle: "short",
   timeZone: DEFAULT_TIME_ZONE,
 });
-const plain = new Intl.NumberFormat("de-DE", { maximumFractionDigits: 10 });
-const amounts = new Map<string, Intl.NumberFormat>();
+/** With no more digits than can be read at a glance. */
+function shortText(value: number, format: NumberFormat | null): string {
+  const size = Math.abs(value);
+  const isCurrency = format?.kind === "currency";
+  const text = new Intl.NumberFormat("de-DE", {
+    ...(isCurrency && {
+      style: "currency",
+      currency: format.currency,
+      minimumFractionDigits: Number.isInteger(value) || size >= 1000 ? 0 : 2,
+    }),
+    ...(size > 0 && size < 1 && !isCurrency
+      ? { maximumSignificantDigits: 3 }
+      : { maximumFractionDigits: size >= 1e6 ? 1 : size >= 1000 ? 0 : 2 }),
+    ...(size >= 1e6 && { notation: "compact" }),
+  }).format(value);
+  return format?.kind === "percent" ? `${text}\u00a0%` : text;
+}
 
-function numberText(value: number, format: NumberFormat | null): string {
-  if (format?.kind === "percent") return `${plain.format(value)}\u00a0%`;
-  if (format?.kind !== "currency") return plain.format(value);
-  const { currency } = format;
-  const amount =
-    amounts.get(currency) ??
-    new Intl.NumberFormat("de-DE", { style: "currency", currency });
-  amounts.set(currency, amount);
-  return amount.format(value);
+/** A number that was calculated from many entries, null for how many there are. */
+export function amountText(
+  value: number,
+  field: EntryField | null,
+  isShort = false,
+): string {
+  const format = (field && shownAs(field)?.format) ?? null;
+  return isShort ? shortText(value, format) : numberText(value, format);
 }
 
 const NAMED: readonly BaseFieldType[] = ["person", "created_by", "updated_by"];
@@ -73,7 +84,7 @@ function oneText(
 ): string {
   const text = String(value);
   if (type === "number") return numberText(Number(value), format);
-  if (type === "date") return text.split("-").reverse().join(".");
+  if (type === "date") return dayText(text);
   if (type === "checkbox") return value === true ? "Ja" : "Nein";
   if (type === "created_at" || type === "updated_at") {
     return moment.format(new Date(text));
@@ -146,12 +157,6 @@ export function entryPreview(
   return texts.join(", ");
 }
 
-const monthName = new Intl.DateTimeFormat("de-DE", {
-  month: "long",
-  year: "numeric",
-  timeZone: "UTC",
-});
-
 /** What a group of entries is called by its value. */
 export function groupText(
   field: EntryField,
@@ -170,12 +175,7 @@ export function groupText(
     as &&
     ["date", "created_at", "updated_at"].includes(as.type)
   ) {
-    if (interval === "week") {
-      const [year, week] = value.split("-W");
-      return `KW ${Number(week)}, ${year}`;
-    }
-    if (interval === "month") return monthName.format(new Date(`${value}-01`));
-    return value.split("-").reverse().join(".");
+    return periodText(value, interval);
   }
   return (as && valueTexts(as, value, people).join(", ")) || "Unbekannt";
 }
@@ -196,7 +196,7 @@ export function summaryText(
 ): string {
   if (!found) return `${SHORT[summary]} …`;
   if (summary === "count")
-    return `${SHORT.count} ${plain.format(found.filled)}`;
+    return `${SHORT.count} ${numberText(found.filled, null)}`;
   const value = found[summary] ?? null;
   // An average seldom ends by itself.
   const shown =
@@ -222,4 +222,4 @@ export function groupSummary(
 }
 
 export const countText = (count: number) =>
-  `${plain.format(count)} ${count === 1 ? "Eintrag" : "Einträge"}`;
+  `${numberText(count, null)} ${count === 1 ? "Eintrag" : "Einträge"}`;

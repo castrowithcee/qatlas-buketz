@@ -8,17 +8,22 @@ import {
 import type { BaseViewOptions } from "@/lib/bases/view-options";
 import { maxFileBytes } from "@/lib/files";
 import {
+  getPagePublicBases,
+  type PublicBaseStand,
+} from "@/lib/shares/public-bases";
+import {
   loadFields,
   loadFirst,
+  loadFirstChart,
   loadViews,
   type FirstEntries,
 } from "../tabellen/[tableId]/data";
 import type { EntryField } from "../tabellen/[tableId]/types";
 import {
+  fitted,
   missingNotes,
   pagePresentation,
   readAddress,
-  withLanes,
   type PagePresentation,
 } from "../tabellen/[tableId]/view-options";
 
@@ -36,7 +41,23 @@ export type EmbeddedBase = Omit<ShownBase, "view"> & {
     first: FirstEntries | "too_slow";
   } | null;
   maxBytes: number;
+  /** Of the block on a public page, for who manages the page or the base. Missing for everybody else. */
+  publicStand?: PublicBaseStand;
 };
+
+const STANDS = ["withheld", "differs", "public", "private"] as const;
+/** By several links it can be public in several ways. What needs somebody goes first. */
+async function loadStand(
+  actor: Actor,
+  pageId: string,
+  { baseId, viewId }: { baseId: string; viewId?: string },
+) {
+  const found = await getPagePublicBases(actor, pageId, {
+    baseId: baseId.toLowerCase(),
+    viewId: viewId?.toLowerCase() ?? null,
+  });
+  return STANDS.find((one) => found?.some(({ stand }) => stand === one));
+}
 
 /** What a query of the address of the table shows, as far as the table has it. */
 export async function readShown(
@@ -57,7 +78,7 @@ export async function readShown(
     resolved && {
       fields,
       presentation,
-      options: withLanes(resolved.options, fields, presentation),
+      options: fitted(resolved.options, fields, presentation),
     }
   );
 }
@@ -82,6 +103,7 @@ export async function loadEmbedded(
     accountId: actor.accountId,
     view: { kind, id, name, version },
     maxBytes: maxFileBytes(),
+    publicStand: await loadStand(actor, pageId, named),
   };
   if (!table) return { ...answer, shown: null };
   const baseId = found.base.id;
@@ -93,20 +115,16 @@ export async function loadEmbedded(
       ? fields && {
           fields,
           presentation,
-          options: withLanes(view.options, fields, presentation),
+          options: fitted(view.options, fields, presentation),
         }
       : await readShown(actor, baseId, table.id, query);
+  const firstOf =
+    shown && ([actor, baseId, table.id, shown.options, shown.fields] as const);
   const first =
-    shown &&
-    (await loadFirst(
-      actor,
-      baseId,
-      table.id,
-      shown.options,
-      shown.fields,
-      null,
-      shown.presentation === "board",
-    ));
+    firstOf &&
+    (shown.presentation === "chart"
+      ? await loadFirstChart(...firstOf)
+      : await loadFirst(...firstOf, null, shown.presentation === "board"));
   // Lost in between.
   if (!first) return null;
   const missing =

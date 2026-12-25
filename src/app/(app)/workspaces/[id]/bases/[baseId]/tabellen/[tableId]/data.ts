@@ -1,6 +1,7 @@
 import type { SavedViewItem } from "@/app/_ui/saved-view";
 import type { Actor } from "@/lib/auth/actor";
 import {
+  chartGroup,
   findBaseEntryOffset,
   findTrashedBaseEntry,
   getBase,
@@ -11,12 +12,16 @@ import {
   listLackingBaseFields,
   listBasePeople,
   listBaseViews,
+  readBaseChart,
   readBaseEntries,
   resolveAllBaseOptions,
   resolveBaseOptions,
   summarizeBaseEntries,
+  type BaseChart,
+  type BaseChartPart,
   type BaseEntry,
   type BaseField,
+  type BaseGroupValue,
   type BasePerson,
 } from "@/lib/bases";
 import { comparedAs, isMoment, resultAs } from "@/lib/bases/entry";
@@ -24,6 +29,7 @@ import { filterConditions } from "@/lib/bases/entry-filter";
 import { startReading, type FormulaReading } from "@/lib/bases/formula-live";
 import { periodOf } from "@/lib/bases/periods";
 import {
+  chartQuery,
   entryField,
   filterFor,
   namedPeople,
@@ -33,22 +39,26 @@ import { hasOptions, type BaseFieldType } from "@/lib/fields/value";
 import { withFormat } from "@/lib/formulas/types";
 import { toLocalTime } from "@/lib/tasks/local-time";
 import { firstPages, windowOf } from "./lines";
-import type {
-  EntriesAnswer,
-  EntriesRequest,
-  EntryWindow,
-  GroupValue,
-  Stand,
-  Summaries,
+import {
+  groupKey,
+  readValue,
+  REST,
+  type AskedPart,
+  type EntriesAnswer,
+  type EntriesRequest,
+  type EntryWindow,
+  type GroupValue,
+  type Stand,
+  type Summaries,
 } from "./request";
 import type { EntryField, ShownAs } from "./types";
 import {
   entriesQuery,
+  fitted,
   missingNotes,
   pagePresentation,
   readAddress,
   shownDisplay,
-  withLanes,
 } from "./view-options";
 
 async function readAs(
@@ -162,7 +172,7 @@ export async function loadViews(
       ({ id, name, shared, canChange, version, presentation }, at) => {
         const { options: held, ignored } = resolved[at]!;
         const shown = { presentation: pagePresentation(presentation) };
-        const options = withLanes(held, fields, shown.presentation);
+        const options = fitted(held, fields, shown.presentation);
         return {
           id,
           name,
@@ -188,6 +198,8 @@ type Place = {
   baseId: string;
   tableId: string;
   reading: FormulaReading;
+  /** The entries behind a part of a chart, in place of a group of the view. */
+  within?: BaseGroupValue[];
 };
 /** The formulas that the answer needs for all entries take too long. */
 type TooSlow = "too_slow";
@@ -196,8 +208,11 @@ type TooSlow = "too_slow";
 const readingFor = (
   { filter, sort, group }: BaseViewOptions,
   summaries: BaseViewOptions["summaries"] = {},
+  chart?: BaseViewOptions["chart"],
 ) =>
   startReading([
+    ...(chart && chart.value.summary !== "count" ? [chart.value.fieldId] : []),
+    ...(chart?.secondGroup ? [chart.secondGroup.fieldId] : []),
     ...[...filterConditions(filter), ...sort, ...(group ? [group] : [])].map(
       ({ fieldId }) => fieldId,
     ),
@@ -207,7 +222,7 @@ const readingFor = (
 type Fields = ReturnType<typeof entryField>[];
 
 async function loadWindows(
-  { actor, baseId, tableId, reading }: Place,
+  { actor, baseId, tableId, reading, within }: Place,
   { filter, sort, group }: BaseViewOptions,
   fields: Fields,
   windows: EntryWindow[],
@@ -223,6 +238,7 @@ async function loadWindows(
           limit,
           reading,
           ...(group && value !== undefined && { group: { ...group, value } }),
+          ...(within && { group: within }),
         }),
       ),
     );
@@ -285,6 +301,68 @@ async function loadSummaries(
     : null;
 }
 
+async function loadChart(
+  { actor, baseId, tableId, reading }: Place,
+  options: BaseViewOptions,
+  fields: Fields,
+): Promise<{ chart: BaseChart; stand: Stand } | null | TooSlow> {
+  const found = await readBaseChart(actor, baseId, tableId, {
+    ...chartQuery(options),
+    filter: filterFor(actor.accountId, options.filter, fields),
+    reading,
+  });
+  if (found.status === "too_slow") return found.status;
+  if (found.status !== "ok") return null;
+  const { count, amount, groups, secondGroups, hidden, pendingEntries } = found;
+  return {
+    chart: { count, amount, groups, secondGroups, hidden },
+    stand: {
+      count,
+      groups: null,
+      moreGroups: false,
+      ...(pendingEntries && { pendingEntries }),
+    },
+  };
+}
+
+/** What the entries behind a part have in common. The rest is what the chart now does not show on its own. */
+function groupsBehind(
+  options: BaseViewOptions,
+  { group, second }: AskedPart,
+  chart: BaseChart | undefined,
+): BaseGroupValue[] {
+  const [first, by] = chartQuery(options).groupBy;
+  return (
+    [
+      [first, group, chart?.groups],
+      [by, second, chart?.secondGroups],
+    ] as const
+  ).flatMap(([by, key, parts = []]) => {
+    if (!by || key === undefined) return [];
+    const { value } = readValue(key) ?? { value: null };
+    return [
+      chartGroup<Pick<BaseChartPart, "value" | "combined">>(by, parts, {
+        value,
+        combined: key === REST ? 1 : 0,
+      }),
+    ];
+  });
+}
+
+/** How many of them there are. */
+function countBehind(
+  { count, groups, secondGroups }: BaseChart,
+  { group, second }: AskedPart,
+): number {
+  const at = secondGroups.findIndex((part) => groupKey(part) === second);
+  if (group === undefined) {
+    return second === undefined ? count : (secondGroups[at]?.count ?? 0);
+  }
+  const found = groups.find((part) => groupKey(part) === group);
+  const part = second === undefined ? found : found?.split?.[at];
+  return part?.count ?? 0;
+}
+
 /** With several values an entry stands in several groups. The first of them will do. */
 const TRIED_GROUPS = 3;
 
@@ -307,7 +385,7 @@ function groupsOf(
 }
 
 async function loadOffset(
-  { actor, baseId, tableId, reading }: Place,
+  { actor, baseId, tableId, reading, within }: Place,
   { filter, sort, group }: BaseViewOptions,
   fields: Fields,
   entryId: string,
@@ -329,6 +407,7 @@ async function loadOffset(
       sort,
       reading,
       ...(group && value !== undefined && { group: { ...group, value } }),
+      ...(within && { group: within }),
     });
     if (found.status === "too_slow") return found.status;
     if (found.status === "ok" && found.offset !== null) {
@@ -343,8 +422,13 @@ const PEOPLE = ["person", "created_by", "updated_by"];
 /** The accounts that the entries and groups name. */
 function namedIn(
   fields: Fields,
-  { group }: BaseViewOptions,
-  { windows, entry, stand }: Pick<EntriesAnswer, "windows" | "entry" | "stand">,
+  { group, chart: drawn }: BaseViewOptions,
+  {
+    windows,
+    entry,
+    stand,
+    chart,
+  }: Pick<EntriesAnswer, "windows" | "entry" | "stand" | "chart">,
 ): string[] {
   const naming = fields.filter((field) =>
     PEOPLE.includes(comparedAs(field)?.type ?? ""),
@@ -353,11 +437,15 @@ function namedIn(
     ({ values }) =>
       naming.flatMap(({ id }) => (values[id] ?? []) as string | string[]),
   );
-  const groups = naming.some(({ id }) => id === group?.fieldId)
-    ? (stand?.groups ?? []).flatMap(({ value }) =>
-        typeof value === "string" ? [value] : [],
-      )
-    : [];
+  const groups = [
+    { by: group, parts: stand?.groups },
+    { by: group, parts: chart?.groups },
+    { by: drawn?.secondGroup, parts: chart?.secondGroups },
+  ].flatMap(({ by, parts }) =>
+    parts && naming.some(({ id }) => id === by?.fieldId)
+      ? parts.flatMap(({ value }) => (typeof value === "string" ? value : []))
+      : [],
+  );
   return [...new Set([...named, ...groups])];
 }
 
@@ -373,25 +461,50 @@ export async function answerRequest(
   request: EntriesRequest,
 ): Promise<EntriesAnswer | null | TooSlow> {
   const listed = await listFields(actor, baseId, tableId);
+  const asked = readAddress(params);
   const resolved = await resolveBaseOptions(
     actor,
     baseId,
     tableId,
-    readAddress(params).options,
+    asked.options,
   );
   if (!listed || !resolved) return null;
-  const { options } = resolved;
-  const reading = readingFor(options, request.summary ? options.summaries : {});
-  const place = { actor, baseId, tableId, reading };
   const fields = listed.map(entryField);
+  const isChart = asked.presentation === "chart";
+  const drawn = isChart
+    ? fitted(resolved.options, fields, "chart")
+    : resolved.options;
+  // The groups of a chart are its parts, behind which the entries have none.
+  const options = isChart ? { ...drawn, group: null } : drawn;
+  const reading = readingFor(
+    drawn,
+    request.summary ? options.summaries : {},
+    isChart ? drawn.chart : undefined,
+  );
+  const place: Place = { actor, baseId, tableId, reading };
   const { entryId } = request;
+  const part = (isChart && request.part) || {};
+  const needsChart =
+    request.chart ||
+    request.stand ||
+    Object.values(part).some((key) => key === REST);
+  const charted =
+    isChart && needsChart ? await loadChart(place, drawn, fields) : undefined;
+  if (charted === null || charted === "too_slow") return charted;
+  if (Object.keys(part).length > 0) {
+    place.within = groupsBehind(drawn, part, charted?.chart);
+  }
   const readEntry = () =>
     entryId
       ? getBaseEntry(actor, baseId, tableId, entryId, reading)
       : undefined;
   const [windows, stand, summary, found, offset] = await Promise.all([
     loadWindows(place, options, fields, request.windows),
-    request.stand ? loadStand(place, options, fields) : undefined,
+    request.stand
+      ? charted
+        ? { ...charted.stand, count: countBehind(charted.chart, part) }
+        : loadStand(place, options, fields)
+      : undefined,
     request.summary ? loadSummaries(place, options, fields) : undefined,
     readEntry(),
     entryId && request.offset
@@ -413,8 +526,16 @@ export async function answerRequest(
       : undefined;
   // Restored between the two it is in neither. As a lost one it would end what is being written on it.
   const entry = trash === null ? await readEntry() : found;
-  const answer = { windows, stand, summary, entry, trash, offset };
-  const named = namedIn(fields, options, answer);
+  const answer = {
+    windows,
+    stand,
+    summary,
+    entry,
+    trash,
+    offset,
+    ...(request.chart && { chart: charted?.chart }),
+  };
+  const named = namedIn(fields, drawn, answer);
   const people =
     named.length > 0 ? await listBasePeople(actor, baseId, named) : [];
   return { ...answer, people: people.filter(({ id }) => named.includes(id)) };
@@ -430,7 +551,26 @@ export type FirstEntries = {
   people: BasePerson[];
   /** The one that the address names. Null when the table has none, whatever the reason. */
   entry?: BaseEntry | null;
+  /** In place of the windows, where the view is one. */
+  chart?: BaseChart;
 };
+
+/** Whom a page has to name that begins with these entries. */
+const peopleFor = (
+  actor: Actor,
+  baseId: string,
+  options: BaseViewOptions,
+  shown: EntryField[],
+  first: Omit<FirstEntries, "people">,
+) =>
+  listBasePeople(actor, baseId, [
+    ...new Set([
+      ...namedIn(shown, options, first),
+      ...namedPeople(options.filter, shown).map(({ accountId }) => accountId),
+      // A new entry names whoever adds it.
+      actor.accountId,
+    ]),
+  ]);
 
 /** What the server renders. Null when the actor does not see the table. */
 export async function loadFirst(
@@ -457,18 +597,33 @@ export async function loadFirst(
     firstPages(stand, byLane).map(windowOf),
   );
   if (!windows || windows === "too_slow") return windows;
+  const first = { stand, windows, byLane, entry };
   return {
-    stand,
-    windows,
-    byLane,
-    entry,
-    people: await listBasePeople(actor, baseId, [
-      ...new Set([
-        ...namedIn(shown, options, { windows, stand, entry }),
-        ...namedPeople(options.filter, shown).map(({ accountId }) => accountId),
-        // A new entry names whoever adds it.
-        actor.accountId,
-      ]),
-    ]),
+    ...first,
+    people: await peopleFor(actor, baseId, options, shown, first),
+  };
+}
+
+/** The same of a chart, which needs none of its entries. The options are fitted to one. */
+export async function loadFirstChart(
+  actor: Actor,
+  baseId: string,
+  tableId: string,
+  options: BaseViewOptions,
+  shown: EntryField[],
+  entryId: string | null = null,
+): Promise<FirstEntries | null | TooSlow> {
+  const reading = readingFor(options, {}, options.chart);
+  const [charted, entry] = await Promise.all([
+    loadChart({ actor, baseId, tableId, reading }, options, shown),
+    entryId === null
+      ? undefined
+      : getBaseEntry(actor, baseId, tableId, entryId),
+  ]);
+  if (!charted || charted === "too_slow") return charted;
+  const first = { ...charted, windows: [], entry };
+  return {
+    ...first,
+    people: await peopleFor(actor, baseId, options, shown, first),
   };
 }
