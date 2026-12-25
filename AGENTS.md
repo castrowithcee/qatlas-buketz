@@ -9,6 +9,7 @@ Projektmanagement-Werkzeug, in dem Menschen und ihre Agenten Aufgaben und Projek
 - `src/lib/db/`: einzige Datenzugriffsschicht. Fachmodule greifen nur über sie auf die Datenbank zu; Clients nie direkt.
 - `db/migrations/`: Datenbankmigrationen. Neue heißen `V<YYYYMMDDHHMM>__<name>.sql` mit UTC-Zeitpunkt der Erstellung (`date -u +%Y%m%d%H%M`), der Name aus Kleinbuchstaben, Ziffern und `_`. Bestehende werden nie umbenannt. `npm test` weist falsche Namen, doppelte Versionen und neue Migrationen ab, deren Version nicht über allen des letzten Release-Tags liegt, und braucht dafür die Tags (`git fetch --tags`).
 - `src/worker/`: Einstieg des Hintergrund-Workers.
+- `src/preview/`: Server der zweiten Domain (`HTML_PREVIEW_URL`) im App-Prozess, liefert nur HTML-Dateien mit Skripten.
 - `src/collab/`: Einstieg des Dienstes, der Verbindungen zu offenen Seiten, Boards und Aufgabenbeschreibungen hält. Liest und schreibt nur über `src/lib/pages/`, `src/lib/boards/` und `src/lib/tasks/`.
 - `src/reader/`: isolierter Dienst, der Text aus fremden Dateien liest. App und Worker importieren nur seinen Client `src/lib/reader/`, nie eine Lesebibliothek.
 - `src/fetcher/`: isolierter Dienst, der fremde Seiten für Linkvorschauen abruft. Nur der Worker spricht mit ihm, über den Client in `src/lib/link-previews/`.
