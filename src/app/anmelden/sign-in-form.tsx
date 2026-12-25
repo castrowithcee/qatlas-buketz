@@ -4,7 +4,11 @@ import Link from "next/link";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { TIME_ZONE_COOKIE } from "@/lib/accounts/time-zone-rules";
 import { authClient } from "@/lib/auth/client";
-import { FORGOT_PASSWORD_PATH } from "@/lib/auth/routes";
+import {
+  FORGOT_PASSWORD_PATH,
+  HOME_PATH,
+  passwordPath,
+} from "@/lib/auth/routes";
 import { tooManyAttempts } from "@/lib/rate-limit/wait";
 import { Button } from "../_ui/button";
 import { Field, Notice, SubmitButton } from "../_ui/form";
@@ -12,7 +16,11 @@ import { Field, Notice, SubmitButton } from "../_ui/form";
 type Step = "password" | "totp" | "backup";
 
 /** The same for an address with and without an account. */
-function errorText(error: { status: number }, step: Step): ReactNode {
+function errorText(
+  error: { status: number },
+  step: Step,
+  forgotPath: string,
+): ReactNode {
   if (error.status !== 429) {
     return "Die Anmeldung ist fehlgeschlagen. Prüfe deine Eingaben.";
   }
@@ -20,7 +28,7 @@ function errorText(error: { status: number }, step: Step): ReactNode {
   return (
     <>
       {tooManyAttempts(error)} Schneller geht es über{" "}
-      <Link href={FORGOT_PASSWORD_PATH} className="underline">
+      <Link href={forgotPath} className="underline">
         Passwort vergessen
       </Link>
       .
@@ -28,7 +36,16 @@ function errorText(error: { status: number }, step: Step): ReactNode {
   );
 }
 
-export function SignInForm() {
+export function SignInForm({
+  to = HOME_PATH,
+  appAddress = null,
+}: {
+  /** Where it leads, a path that the server has made. */
+  to?: string;
+  /** Of the app whose sign-in it is. */
+  appAddress?: string | null;
+}) {
+  const forgotPath = passwordPath(FORGOT_PASSWORD_PATH, appAddress);
   const [step, setStep] = useState<Step>("password");
   const [error, setError] = useState<ReactNode>();
   const [busy, setBusy] = useState(false);
@@ -47,7 +64,7 @@ export function SignInForm() {
           email: String(form.get("email")),
           password: String(form.get("password")),
         });
-        if (error) return setError(errorText(error, step));
+        if (error) return setError(errorText(error, step, forgotPath));
         if (data && "twoFactorRedirect" in data && data.twoFactorRedirect) {
           return setStep("totp");
         }
@@ -57,11 +74,10 @@ export function SignInForm() {
           step === "totp"
             ? await authClient.twoFactor.verifyTotp({ code })
             : await authClient.twoFactor.verifyBackupCode({ code });
-        if (error) return setError(errorText(error, step));
+        if (error) return setError(errorText(error, step, forgotPath));
       }
       // Full navigation on purpose: nothing from before the sign-in stays in memory.
-      // eslint-disable-next-line @next/next/no-location-assign-relative-destination
-      window.location.assign("/");
+      window.location.assign(to);
     } finally {
       setBusy(false);
     }
@@ -104,7 +120,7 @@ export function SignInForm() {
         {step === "password" ? "Anmelden" : "Bestätigen"}
       </SubmitButton>
       {step === "password" ? (
-        <Link href={FORGOT_PASSWORD_PATH} className="text-sm underline">
+        <Link href={forgotPath} className="text-sm underline">
           Passwort vergessen?
         </Link>
       ) : (

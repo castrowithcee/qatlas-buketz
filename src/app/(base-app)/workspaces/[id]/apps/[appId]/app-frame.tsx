@@ -11,6 +11,7 @@ export function AppFrame({
   app,
   pathOf,
   leaveTo,
+  account,
   seenAs,
   editPath,
   children,
@@ -19,7 +20,8 @@ export function AppFrame({
   app: Pick<OpenApp, "name" | "icon" | "color" | "pages">;
   /** The address of one of its pages. */
   pathOf: (pageId: string) => string;
-  leaveTo: string;
+  leaveTo: string | null;
+  account?: ComponentProps<typeof AppHead>["account"];
   seenAs?: ComponentProps<typeof AppHead>["seenAs"];
   /** To the editor, for whoever may build the app. */
   editPath?: string;
@@ -34,6 +36,7 @@ export function AppFrame({
         icon={app.icon}
         color={app.color}
         leaveTo={leaveTo}
+        account={account}
         pages={app.pages.map(({ id, name, symbol }) => ({
           id,
           name,

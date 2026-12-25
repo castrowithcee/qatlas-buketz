@@ -152,7 +152,9 @@ export function AppFrame({
     // No way back that the link of the settings would load ahead of time.
     inSettings: frame !== null || isInspected,
     isSettings: (path) => settingsFrame(path, workspaces, account) !== null,
-    fallback: selected ? workspaceHome(selected) : HOME_PATH,
+    // Whether somebody with shared things has a place in the workspace at all, only the start page decides.
+    fallback:
+      selected && !selected.hasShared ? workspaceHome(selected) : HOME_PATH,
   });
   const {
     width,
