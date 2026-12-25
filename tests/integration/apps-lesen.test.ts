@@ -6,10 +6,12 @@ import {
   createBaseApp,
   endAppAccess,
   getAppEntry,
+  getAppFile,
   giveAppAccess,
   listAppEntries,
   openApp,
   publishBaseApp,
+  readAppChart,
   saveBaseAppDraft,
   summarizeAppView,
   type AppEntriesQuery,
@@ -20,6 +22,7 @@ import {
 import type { AppDocument } from "@/lib/apps/format";
 import type { Actor } from "@/lib/auth/actor";
 import {
+  changeBaseEntry,
   changeBaseField,
   changeBaseView,
   createBase,
@@ -53,12 +56,14 @@ import {
   ws,
   type Name,
 } from "./persoenlicher-bereich-daten";
+import { filesScanned } from "./stack";
 
 // What an app shows of the entries of its base to whoever uses it. The operations run against the runtime role through
 // psql-db.ts. The guest is the contact of one hotel and the friend that of the other, neither is in the base. The
 // colleague has access to the app and no entry, the owner manages the base, the admin sees it, the member has nothing.
 vi.mock("@/lib/db", async () => import("./psql-db"));
 
+const CONTENT = "Lieferschein der Bestellung";
 const run = randomBytes(4).toString("hex");
 const owner = actor("owner");
 const guest = actor("guest");
@@ -88,12 +93,26 @@ const field = {} as Record<
   | "price"
   | "contact"
   | "remark"
-  | "cost",
+  | "cost"
+  | "label"
+  | "suppliers"
+  | "broken"
+  | "tasks"
+  | "open",
   string
 >;
 const option = {} as Record<"open" | "done" | "lost", string>;
 const view = {} as Record<
-  "all" | "open" | "board" | "chart" | "files" | "year",
+  | "all"
+  | "open"
+  | "board"
+  | "chart"
+  | "files"
+  | "year"
+  | "plain"
+  | "sorted"
+  | "bySupplier"
+  | "byYear",
   string
 >;
 const customer = {} as Record<"own" | "rival", string>;
@@ -114,7 +133,17 @@ const block = {
   files: createBlockId(),
   year: createBlockId(),
   hidden: createBlockId(),
+  ownChart: createBlockId(),
+  bySupplier: createBlockId(),
+  byYear: createBlockId(),
+  tags: createBlockId(),
+  plain: createBlockId(),
 };
+/** At the first order of the hotel, of which the last ones are never shown. */
+const file = {} as Record<
+  "shown" | "single" | "deleted" | "pending" | "blocked" | "elsewhere",
+  string
+>;
 const page = {
   orders: createBlockId(),
   mine: createBlockId(),
@@ -144,6 +173,10 @@ const DETAILS = [
   "who",
   "year",
   "file",
+  "label",
+  "suppliers",
+  "broken",
+  "open",
 ] as const;
 
 function portal(details: readonly (keyof typeof field)[] = DETAILS) {
@@ -199,6 +232,11 @@ function portal(details: readonly (keyof typeof field)[] = DETAILS) {
           shown(view.files, 4, block.files),
           shown(view.year, 5, block.year),
           shown(view.all, 6, block.hidden, { visibleTo: [] }),
+          shown(view.chart, 7, block.ownChart, { own }),
+          shown(view.bySupplier, 8, block.bySupplier),
+          shown(view.byYear, 9, block.byYear),
+          shown(view.sorted, 10, block.tags, { own }),
+          shown(view.plain, 11, block.plain, { own }),
         ],
       },
     ],
@@ -222,6 +260,12 @@ async function names(...asked: Parameters<typeof list>) {
 }
 const summary = (who: Actor, blockId: string, query: AppEntriesQuery = {}) =>
   summarizeAppView(who, { ...at(page.views), blockId }, query);
+const chart = (who: Actor, blockId: string, query: AppEntriesQuery = {}) =>
+  readAppChart(who, { ...at(page.views), blockId }, query);
+const opened = async (who: Actor, blockId: string) =>
+  (await openApp(who, app))!.pages
+    .flatMap(({ blocks }) => blocks)
+    .find(({ id }) => id === blockId);
 const give = async (n: Name, level: AppLevel = "view") =>
   got(
     await giveAppAccess(owner, base, app, {
@@ -264,6 +308,45 @@ async function said(response: Response): Promise<string> {
     ([name]) => !/^(date|ratelimit|x-ratelimit)/i.test(name),
   );
   return JSON.stringify([response.status, head, await response.text()]);
+}
+
+/** Files at the first order of the hotel, those that nobody gets through the app among them. */
+async function addFiles(other: string) {
+  for (const name of [
+    "shown",
+    "single",
+    "deleted",
+    "pending",
+    "blocked",
+    "elsewhere",
+  ] as const) {
+    const place = name === "elsewhere" ? other : base;
+    file[name] = (
+      await ok(
+        call(
+          "owner",
+          "POST",
+          `/bases/${place}/files?name=${name}.txt`,
+          CONTENT,
+        ),
+        201,
+      )
+    ).id;
+  }
+  got(
+    await changeBaseEntry(owner, base, orders.id, order.o1, {
+      version: Number(
+        sql(`SELECT version FROM app.base_entry WHERE id = '${order.o1}'`),
+      ),
+      values: { [field.file]: Object.values(file) },
+    }),
+    "changed",
+  );
+  await filesScanned(ws.own);
+  admin(`UPDATE app.file SET only_for = '${ids.guest}' WHERE id = '${file.single}';
+UPDATE app.file SET deleted_at = now() WHERE id = '${file.deleted}';
+UPDATE app.file_version SET scan_state = 'pending', scanned_at = NULL WHERE file_id = '${file.pending}';
+UPDATE app.file_version SET scan_state = 'blocked', threat = 'Test', scanned_at = now() WHERE file_id = '${file.blocked}';`);
 }
 
 beforeAll(async () => {
@@ -330,6 +413,27 @@ beforeAll(async () => {
       fieldId: field.cost,
     },
   });
+  // Of what lies in the base alone, of another one, with an error that names what is hidden, and of tasks.
+  await add(orders, "label", {
+    type: "formula",
+    formula: { stored: `{#${field.customer}} & " " & {#${field.amount}}` },
+  });
+  await add(orders, "suppliers", {
+    type: "formula",
+    formula: { stored: `COUNT({#${field.supplier}})` },
+  });
+  await add(orders, "broken", {
+    type: "formula",
+    formula: { stored: `VALUE({#${field.secret}}) + YEAR(TODAY())` },
+  });
+  await add(orders, "tasks", {
+    type: "link",
+    link: { kind: "task", multiple: true },
+  });
+  await add(orders, "open", {
+    type: "formula",
+    formula: { stored: `COUNT({#${field.tasks}})` },
+  });
   for (const name of ["open", "done", "lost"] as const) {
     option[name] = got(
       await createBaseFieldOption(owner, base, orders.id, field.state, {
@@ -373,10 +477,11 @@ beforeAll(async () => {
     [field.state]: option.done,
   });
   order.o2 = await addOrder("Eigen 2", 20, customer.own);
+  await addFiles(other);
 
   const addView = async (
     key: keyof typeof view,
-    presentation: "table" | "board" | "chart",
+    presentation: "table" | "gallery" | "board" | "chart",
     options: object,
   ) => {
     const made = got(
@@ -412,7 +517,26 @@ beforeAll(async () => {
     group: { fieldId: field.state },
     summaries: { [field.amount]: "average" },
   });
-  await addView("chart", "chart", { group: { fieldId: field.state } });
+  // It lists more than it draws.
+  const total = { summary: "sum", fieldId: field.amount };
+  await addView("chart", "chart", {
+    fields: [field.secret, field.due],
+    group: { fieldId: field.customer },
+    chart: {
+      ...{ kind: "column", value: total },
+      secondGroup: { fieldId: field.state },
+    },
+  });
+  await addView("bySupplier", "chart", { group: { fieldId: field.supplier } });
+  await addView("byYear", "chart", { group: { fieldId: field.year } });
+  await addView("plain", "table", { fields: [field.amount] });
+  await addView("sorted", "gallery", {
+    fields: [field.customer, field.year],
+    imageField: field.file,
+    sort: [{ fieldId: field.customer, descending: true }],
+    group: { fieldId: field.customer },
+    summaries: { [field.customer]: "count", [field.year]: "sum" },
+  });
   await addView("files", "table", { filter: where(field.file, "eq", null) });
   await addView("year", "table", { filter: where(field.year, "gte", 1) });
 
@@ -527,6 +651,16 @@ describe("the values", () => {
         [field.who]: { id: ids.friend, name: "Konto friend" },
         [field.from]: [{ id: ids.guest, name: "Konto guest" }],
         [field.customer]: [HOTEL],
+        [field.year]: expect.any(Number),
+        [field.label]: `${HOTEL} 10`,
+        [field.file]: [
+          {
+            id: file.shown,
+            name: "shown.txt",
+            contentType: expect.any(String),
+            size: expect.any(Number),
+          },
+        ],
       },
     });
     const listed = got(await list(guest, at(page.orders)), "ok").items[0];
@@ -709,8 +843,9 @@ describe("what the app holds back", () => {
     const places = [
       at(page.hidden),
       at(page.views, block.hidden),
-      at(page.views, block.chart),
       at(page.views, block.files),
+      at(page.views, block.bySupplier),
+      at(page.views, block.byYear),
       at(page.views, block.year),
       at(page.views),
       at(createBlockId()),
@@ -738,6 +873,36 @@ describe("what the app holds back", () => {
     expect(await names(owner, at(page.views, block.hidden))).toHaveLength(4);
     expect(await names(actor("admin"), at(page.hidden))).toEqual(NOT_FOUND);
     expect(await names(actor("admin"), at(page.customers))).toHaveLength(2);
+  });
+});
+
+describe("an id that is none", () => {
+  it("finds nothing, whatever is in it", async () => {
+    for (const id of ["a\0b", "\0", "ü", "x".repeat(5000), "' OR 1=1"]) {
+      for (const place of [
+        at(id),
+        at(page.views, id),
+        { ...at(page.orders), appId: id },
+      ]) {
+        expect(await list(guest, place)).toEqual(NOT_FOUND);
+        expect(await getAppEntry(guest, place, id)).toBeNull();
+        expect(await getAppFile(guest, place, order.o1, id)).toBeNull();
+      }
+      expect(await summary(guest, id)).toEqual(NOT_FOUND);
+      expect(await chart(guest, id)).toEqual(NOT_FOUND);
+    }
+    const pages = `/apps/${app}/pages`;
+    for (const id of ["%00", "a%00b", "%F0%9F%8D%B7"]) {
+      for (const path of [
+        `${pages}/${id}/entries`,
+        `${pages}/${page.views}/blocks/${id}/entries`,
+        `${pages}/${page.views}/blocks/${id}/entries/summary`,
+        `${pages}/${page.views}/blocks/${id}/chart`,
+      ]) {
+        const { status } = await call("guest", "GET", path);
+        expect([400, 404], `${path} ${status}`).toContain(status);
+      }
+    }
   });
 });
 
@@ -872,6 +1037,7 @@ describe("a call", () => {
       `${views}/${block.all}/entries`,
       `${views}/${block.all}/entries/summary`,
       `${views}/${block.board}/entries/summary`,
+      `${views}/${block.chart}/chart`,
     ];
     for (const path of paths) {
       const response = await call("guest", "GET", path);
@@ -907,25 +1073,317 @@ describe("a call", () => {
 });
 
 describe("a board", () => {
-  it("has the options of its field as columns and counts the own ones", async () => {
-    const column = (key: keyof typeof option, count: number, amount = null) =>
+  it("has the options of the own entries as columns, and tells of no other one", async () => {
+    const column = (key: keyof typeof option, count: number) =>
       expect.objectContaining({
         value: { id: option[key], name: `Stand ${key}`, color: "red" },
         count,
-        summary: { [field.amount]: count ? expect.any(Number) : amount },
+        summary: { [field.amount]: expect.any(Number) },
       });
-    expect(await summary(guest, block.board)).toMatchObject({
+    const mine = await summary(guest, block.board);
+    expect(mine).toMatchObject({
       count: 2,
       summary: { [field.amount]: 15 },
-      groups: [column("open", 2), column("done", 0), column("lost", 0)],
+      groups: [column("open", 2)],
     });
+    expect(JSON.stringify(mine)).not.toContain(option.done);
+    expect(JSON.stringify(mine)).not.toContain("Stand lost");
     expect(await summary(friend, block.board)).toMatchObject({
-      groups: [column("open", 1), column("done", 1), column("lost", 0)],
+      groups: [column("open", 1), column("done", 1)],
     });
     expect(
       got(await list(guest, at(page.views, block.board)), "ok").items[0]!
         .values,
     ).toHaveProperty(field.state);
+  });
+});
+
+describe("the own ones by what they are linked with", () => {
+  it("are ordered, grouped and counted", async () => {
+    const place = at(page.views, block.tags);
+    expect(await names(guest, place)).toEqual(["Eigen 1", "Eigen 2"]);
+    expect(await summary(guest, block.tags)).toEqual({
+      ...{ status: "ok", count: 2, summary: { [field.customer]: 2 } },
+      groups: [
+        {
+          ...{ value: { name: HOTEL }, count: 2 },
+          summary: { [field.customer]: 2 },
+        },
+      ],
+      moreGroups: false,
+    });
+    for (const [filter, found] of [
+      [where(field.customer, "eq", customer.own), ["Eigen 1", "Eigen 2"]],
+      [where(field.customer, "eq", customer.rival), []],
+      [where(field.customer, "ne", null), ["Eigen 1", "Eigen 2"]],
+    ] as const) {
+      expect(await names(guest, place, { filter })).toEqual(found);
+    }
+  });
+
+  it("form groups by several options as well", async () => {
+    const tags = await addField(owner, orders, {
+      ...{ name: "Merkmale", type: "multi_select" },
+    });
+    const tag = got(
+      await createBaseFieldOption(owner, base, orders.id, tags.id, {
+        ...{ name: "Eilig", color: "red" },
+      }),
+      "created",
+    ).option.id;
+    const change = (views: string) =>
+      admin(`UPDATE app.base_app_version SET views = ${views}
+ WHERE app_id = '${app}' AND number = (SELECT max(number) FROM app.base_app_version WHERE app_id = '${app}');`);
+    const before = sql(
+      `SELECT views FROM app.base_app_version WHERE app_id = '${app}' ORDER BY number DESC LIMIT 1`,
+    );
+    admin(`UPDATE app.base_entry SET doc = doc || '{"${tags.id}": ["${tag}"]}'
+ WHERE id IN ('${order.o1}', '${order.r1}');`);
+    change(
+      `jsonb_set(jsonb_set(views, '{${view.sorted},options,group}', '{"fieldId": "${tags.id}"}'),
+                 '{${view.sorted},options,fields}', '["${tags.id}"]')`,
+    );
+    try {
+      expect(await summary(guest, block.tags)).toMatchObject({
+        count: 2,
+        groups: [
+          { value: { id: tag, name: "Eilig" }, count: 1 },
+          { value: null, count: 1 },
+        ],
+      });
+    } finally {
+      change(`'${before.replaceAll("'", "''")}'::jsonb`);
+    }
+  });
+});
+
+describe("a formula that nothing keeps", () => {
+  it("is told where all that it reads is there for the account", async () => {
+    const mine = (await getAppEntry(guest, at(page.orders), order.o1))!;
+    expect(mine.values).toMatchObject({
+      [field.label]: `${HOTEL} 10`,
+      [field.year]: expect.any(Number),
+    });
+    // One lies in another base, one reads tasks, and one has an error, which is told to nobody.
+    for (const key of ["suppliers", "open", "broken"] as const) {
+      expect(mine.values, key).not.toHaveProperty(field[key]);
+    }
+    const theirs = (await getAppEntry(friend, at(page.orders), order.r1))!;
+    expect(theirs.values).toMatchObject({
+      [field.label]: `${RIVAL} 15`,
+      [field.suppliers]: 1,
+    });
+    expect(theirs.values).not.toHaveProperty(field.open);
+    const listed = got(await list(guest, at(page.views, block.tags)), "ok");
+    expect(listed.items.map(({ values }) => typeof values[field.year])).toEqual(
+      ["number", "number"],
+    );
+  });
+
+  it("tells nothing of what it is made from, and neither filters nor orders", async () => {
+    const place = at(page.views, block.tags);
+    const answers = [
+      await getAppEntry(guest, at(page.orders), order.o1),
+      await list(guest, place),
+      await list(guest, place, { filter: where(field.year, "eq", 2026) }),
+      await list(guest, place, {
+        sort: [{ fieldId: field.year, descending: false }],
+      }),
+      await summary(guest, block.tags),
+    ];
+    const told = JSON.stringify(answers);
+    for (const hidden of [SECRET, RIVAL, "live", "formula", "Berechnung"]) {
+      expect(told, hidden).not.toContain(hidden);
+    }
+    expect(answers[2]).toMatchObject({ status: "invalid", field: "filter" });
+    expect(answers[3]).toMatchObject({ status: "invalid", field: "sort" });
+    const shown = await opened(guest, block.tags);
+    expect(shown).toMatchObject({
+      options: { summaries: { [field.customer]: "count" } },
+    });
+    // The view whose filter needs one is not there at all.
+    expect(await opened(guest, block.year)).toBeUndefined();
+  });
+
+  it("has only what it reads given to the server, of the own entries", async () => {
+    const needs = (fields: string[], links: string[] = []) =>
+      JSON.stringify([{ via: [], values: fields, links }]);
+    const sources = (n: Name, entries: string[], asked: string) =>
+      acting(
+        n,
+        `SELECT app.app_formula_sources('${app}', '${page.orders}', NULL, '{${entries.join()}}', '${asked}', 100000);`,
+      );
+    const own = sources(
+      "guest",
+      [order.o1, order.r1],
+      needs([field.amount], [field.customer]),
+    );
+    expect(own).toContain(order.o1);
+    expect(own).not.toContain(order.r1);
+    for (const id of [field.due, field.contact, field.remark, field.cost]) {
+      expect(sources("guest", [order.o1], needs([id])), id).toContain(
+        "nothing that the formulas read",
+      );
+    }
+    const fields = acting(
+      "guest",
+      `SELECT app.app_formulas('${app}', '${page.orders}', NULL);`,
+    );
+    for (const id of [field.contact, field.remark, field.supplier]) {
+      expect(fields, id).not.toContain(id);
+    }
+    for (const n of ["member", "outsider"] as const) {
+      expect(sources(n, [order.o1], needs([field.amount])).trim(), n).toBe("");
+    }
+    expect(
+      acting(
+        "guest",
+        `SELECT app.app_formulas('${app}', '${page.hidden}', NULL);`,
+      ).trim(),
+    ).toBe("");
+  });
+});
+
+describe("a file", () => {
+  const path = (entry: string, id: string, place = `pages/${page.orders}`) =>
+    `/apps/${app}/${place}/entries/${entry}/files/${id}/content`;
+
+  it("comes with its content through the entry that shows it", async () => {
+    expect(
+      await getAppFile(guest, at(page.orders), order.o1, file.shown),
+    ).toMatchObject({ name: "shown.txt" });
+    const answer = await call("guest", "GET", path(order.o1, file.shown));
+    expect(answer.status).toBe(200);
+    expect(answer.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(answer.headers.get("content-disposition")).toMatch(/^attachment/);
+    expect(await answer.text()).toBe(CONTENT);
+    const shown = path(order.o1, file.shown);
+    const part = await call("guest", "GET", shown, undefined, {
+      Range: "bytes=1-3",
+    });
+    expect(part.status).toBe(206);
+    expect(await part.text()).toBe(CONTENT.slice(1, 4));
+    // Also in a view, and nowhere where no field shows it.
+    const views = (id: string) => `pages/${page.views}/blocks/${id}`;
+    const inView = path(order.o1, file.shown, views(block.tags));
+    expect((await call("guest", "GET", inView)).status).toBe(200);
+    const elsewhere = path(order.o1, file.shown, views(block.plain));
+    expect((await call("guest", "GET", elsewhere)).status).toBe(404);
+  });
+
+  it("is like none for everybody and everything else", async () => {
+    const paths: [Name, string][] = [
+      ...(
+        ["single", "deleted", "pending", "blocked", "elsewhere"] as const
+      ).map((key): [Name, string] => ["guest", path(order.o1, file[key])]),
+      ["guest", path(order.o1, randomUUID())],
+      ["guest", path(order.o2, file.shown)],
+      ["guest", path(order.r1, file.shown)],
+      ["guest", path(order.o1, file.shown, `pages/${page.hidden}`)],
+      ["guest", path(order.o1, file.shown, `pages/${page.mine}`)],
+      ["friend", path(order.o1, file.shown)],
+      ["member", path(order.o1, file.shown)],
+      ["outsider", path(order.o1, file.shown)],
+    ];
+    const answers = new Set<string>();
+    for (const [n, one] of paths) {
+      answers.add(await said(await call(n, "GET", one)));
+    }
+    expect(answers.size).toBe(1);
+    expect([...answers][0]).toContain("404");
+    // Seeing it in the app opens no other way to it.
+    for (const more of ["", "/content", "/usages", "/versions"]) {
+      const direct = `/files/${file.shown}${more}`;
+      expect((await call("guest", "GET", direct)).status, more).toBe(404);
+    }
+  });
+});
+
+describe("a chart", () => {
+  it("draws the entries that the account sees", async () => {
+    const all = got(await chart(guest, block.chart), "ok");
+    expect(all).toMatchObject({
+      ...{ count: 4, amount: 245 },
+      groups: [
+        { value: { name: RIVAL }, count: 2, amount: 215 },
+        { value: { name: HOTEL }, count: 2, amount: 30 },
+      ],
+    });
+    expect(all.secondGroups.map(({ amount }) => amount)).toEqual([45, 200]);
+    expect(all.groups[0]!.split).toEqual([
+      { count: 1, amount: 15 },
+      { count: 1, amount: 200 },
+    ]);
+    expect(await chart(guest, block.ownChart)).toEqual({
+      ...{ status: "ok", count: 2, amount: 30 },
+      groups: [
+        {
+          ...{ value: { name: HOTEL }, count: 2, amount: 30 },
+          split: [{ count: 2, amount: 30 }],
+        },
+      ],
+      secondGroups: [
+        {
+          value: { id: option.open, name: "Stand open", color: "red" },
+          ...{ count: 2, amount: 30 },
+        },
+      ],
+    });
+    expect(await chart(actor("colleague"), block.ownChart)).toEqual({
+      ...{ status: "ok", count: 0, amount: null },
+      ...{ groups: [], secondGroups: [] },
+    });
+    expect(
+      await chart(guest, block.chart, {
+        filter: where(field.state, "eq", option.done),
+      }),
+    ).toMatchObject({ count: 1, amount: 200 });
+    // Of nothing but what it draws.
+    for (const id of [field.secret, field.due, randomUUID()]) {
+      expect(
+        await chart(guest, block.chart, { filter: where(id, "ne", null) }),
+      ).toMatchObject({
+        message: expect.stringContaining("Not a field that is shown here."),
+      });
+    }
+  });
+
+  it("opens with what it draws alone, and leads to no entries", async () => {
+    const shown = await opened(guest, block.chart);
+    expect(shown).toMatchObject({
+      presentation: "chart",
+      options: {
+        fields: [],
+        group: { fieldId: field.customer },
+        chart: {
+          kind: "column",
+          value: { summary: "sum", fieldId: field.amount },
+          secondGroup: { fieldId: field.state },
+        },
+      },
+    });
+    expect(JSON.stringify(shown)).not.toContain(field.secret);
+    expect(JSON.stringify(shown)).not.toContain(field.due);
+    const place = at(page.views, block.chart);
+    expect(await list(guest, place)).toEqual(NOT_FOUND);
+    expect(await summary(guest, block.chart)).toEqual(NOT_FOUND);
+    expect(await getAppFile(guest, place, order.o1, file.shown)).toBeNull();
+    // Nor does a table have a chart.
+    expect(await chart(guest, block.all)).toEqual(NOT_FOUND);
+  });
+
+  it("is not there when it is divided by what the account does not see", async () => {
+    for (const id of [block.bySupplier, block.byYear]) {
+      expect(await opened(guest, id)).toBeUndefined();
+      expect(await chart(guest, id)).toEqual(NOT_FOUND);
+    }
+    expect(await opened(friend, block.bySupplier)).toBeDefined();
+    expect(await chart(friend, block.bySupplier)).toMatchObject({
+      groups: [{ value: { name: "Großhandel" }, count: 4 }],
+    });
+    for (const n of ["member", "outsider"] as const) {
+      expect(await chart(actor(n), block.chart), n).toEqual(NOT_FOUND);
+    }
   });
 });
 
@@ -1033,7 +1491,7 @@ describe("in a personal area", () => {
 
 describe("in the database", () => {
   it("nobody reaches past it, whatever they call or set", () => {
-    const reach = `ROW('${base}', '{}', 'app.base_entry e')::app.base_reach`;
+    const reach = `ROW('${base}', '{}', NULL)::app.base_reach`;
     for (const call of [
       `app.page_of_entries('${orders.id}', '{"limit": 5}', ${reach})`,
       `app.summary_of_entries('${orders.id}', '{}', ${reach})`,
@@ -1046,7 +1504,15 @@ describe("in the database", () => {
       `app.read_app_entries('${app}', '${ids.friend}', '{}', true, '${page.orders}', NULL, '{"limit": 5}')`,
       `app.summarize_app_view('${app}', '${ids.friend}', '{}', true, '${page.views}', '${block.all}', '{}')`,
       `app.shown_version(NULL, '{}', true, true)`,
-      `app.app_own_sql('[]', '${ids.guest}')`,
+      `app.app_own_entries('${orders.id}', '["${field.who}"]', '${ids.guest}')`,
+      `app.chart_of_entries('${orders.id}', '{"measure": "count"}', ${reach})`,
+      `app.values_for_formulas('${orders.id}', '{${field.secret}}', '{${order.r1}}', '{}', 1000)`,
+      `app.links_for_formulas('${orders.id}', '${field.customer}', '{${order.r1}}', ${reach})`,
+      `app.draw_app_chart('${app}', '${ids.friend}', '{}', true, '${page.views}', '${block.chart}', '{}')`,
+      `app.read_app_file('${app}', '${ids.friend}', '{}', true, '${page.orders}', NULL, '${order.r1}', '${file.shown}')`,
+      `app.app_file('${base}', '${file.shown}')`,
+      `app.read_app_formulas('${app}', '${ids.friend}', '{}', true, '${page.orders}', NULL)`,
+      `app.read_app_formula_sources('${app}', '${ids.friend}', '{}', true, '${page.orders}', NULL, '{${order.r1}}', '[]', 1000)`,
       `app.app_value('1', 'number', NULL)`,
     ]) {
       expect(acting("guest", `SELECT ${call};`), call).toContain(
@@ -1055,7 +1521,7 @@ describe("in the database", () => {
     }
     // Nobody can be somebody of the base by a request or a setting either.
     const request = JSON.stringify({
-      ...{ limit: 5, base_id: base, entries: "app.base_entry e", names: {} },
+      ...{ limit: 5, base_id: base, entries: [order.r1], names: {} },
       reach: { base_id: base },
     });
     for (const setting of [
@@ -1081,7 +1547,7 @@ SELECT 'lookups ' || count(*) FROM app.base_entry_lookups('${orders.id}', '{${or
     expect(
       sql(`SELECT COALESCE(string_agg(p.proname, ','), '') FROM pg_proc p
  WHERE p.pronamespace = 'app'::regnamespace AND has_function_privilege('buketz_app', p.oid, 'EXECUTE')
-   AND p.proargtypes::oid[] && ARRAY['app.base_reach'::regtype::oid, 'app.app_source'::regtype::oid]`),
+   AND p.proargtypes::oid[] && ARRAY['app.base_reach'::regtype::oid, 'app.app_source'::regtype::oid, 'app.base_linked'::regtype::oid]`),
     ).toBe("");
   });
 });

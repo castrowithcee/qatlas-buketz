@@ -570,7 +570,7 @@ INSERT INTO app.trashed_place (place_id, workspace_id, kind) VALUES ('${deletedP
           item.get &&
           "text/toon" in item.get.responses[200].content &&
           // Of the same kind, but no list.
-          !path.endsWith("/summary"),
+          !/\/(summary|chart)$/.test(path),
       )
       .map(([path]) =>
         path

@@ -92,7 +92,7 @@ export type OpenAppBlock = Frame &
     | (Pick<Block<"view">, "type" | "editable"> & {
         name: string;
         presentation: BaseViewPresentation;
-        /** Of the fields that it shows alone. These are in fields, the name of an entry first. */
+        /** Of the fields that it shows alone. These are in fields, the name of an entry first, but not those of a chart. */
         options: Omit<BaseViewOptions, "filter" | "group" | "fields"> & {
           fields: string[];
           group?: BaseViewOptions["group"];

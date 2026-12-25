@@ -259,6 +259,12 @@ function reads(): [string, Run][] {
         [`list with a text, ${told}`, page(who, PAGES[way], null, { q: "77" })],
         [`view, ${told}`, page(who, FREE, BLOCKS[way], {})],
         [
+          `view in the order of the customers, ${told}`,
+          page(who, FREE, BLOCKS[way], {
+            sort: [{ fieldId: field("customer"), descending: false }],
+          }),
+        ],
+        [
           `view by a value of the customer, ${told}`,
           page(who, FREE, BLOCKS[way], {
             filter: {

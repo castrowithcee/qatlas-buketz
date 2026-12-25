@@ -1,5 +1,7 @@
 import { z } from "zod";
 import {
+  MAX_CHART_COLORS,
+  MAX_CHART_GROUPS,
   MAX_CONDITIONS,
   MAX_NAMED_LINKS,
   MAX_LOOKUP_VALUES,
@@ -10,6 +12,7 @@ import { baseFilterSchema } from "@/lib/bases/view-options";
 import type { Endpoint } from "../contract";
 import { formatParam, listQuery } from "../query";
 import { appParamsSchema } from "./app-access";
+import { fileContentQuerySchema } from "./dateien";
 import {
   entryCursorParam,
   entryFilter,
@@ -31,6 +34,13 @@ export const appBlockParamsSchema = appPageParamsSchema.extend({
 });
 export const appEntryParamsSchema = appPageParamsSchema.extend({
   entryId: z.uuid(),
+});
+export const appEntryFileParamsSchema = appEntryParamsSchema.extend({
+  fileId: z.uuid(),
+});
+export const appBlockFileParamsSchema = appBlockParamsSchema.extend({
+  entryId: z.uuid(),
+  fileId: z.uuid(),
 });
 
 /** Always in the form of a saved view, and checked as far as that goes without a table. */
@@ -112,7 +122,17 @@ export const appEntriesQuery = ({
 
 const person = z.object({ id: z.uuid(), name: z.string() });
 const option = person.extend({ color: z.string() });
-const value = z.union([z.string(), z.number(), z.boolean(), option, person]);
+const file = z.object({
+  id: z.uuid(),
+  name: z.string(),
+  contentType: z
+    .string()
+    .meta({ description: "Determined from the content of the file." }),
+  size: z.int().meta({ description: "In bytes." }),
+});
+const single = z.union([z.string(), z.number(), z.boolean(), option, person]);
+// The first one that fits is what an answer is checked by, and a file has all that a person has.
+const value = z.union([file, single]);
 const appEntrySchema = z.object({
   id: z.uuid(),
   name: z.string().nullable().meta({
@@ -120,7 +140,7 @@ const appEntrySchema = z.object({
       "As text, null when it is empty. The app fixes with each version which field it is.",
   }),
   values: z.record(z.uuid(), z.union([value, z.array(value)])).meta({
-    description: `By fieldId for the fields that are shown here: text, number, boolean, a date as YYYY-MM-DD, a time as ISO 8601 in UTC, an option with its name and color, an account with its name, and of a multi_select or the list of a lookup a list of these. A link has the names of up to ${MAX_NAMED_LINKS} of what it leads to, the list of a lookup up to ${MAX_LOOKUP_VALUES} values. A field that is missing here is empty or not available to the account.`,
+    description: `By fieldId for the fields that are shown here: text, number, boolean, a date as YYYY-MM-DD, a time as ISO 8601 in UTC, an option with its name and color, an account with its name, and of a multi_select, the list of a lookup or a formula with several values a list of these. A field of type file has a list of its files, only of those in the place of the base that everybody there sees and the virus scan has released. A link has the names of up to ${MAX_NAMED_LINKS} of what it leads to, the list of a lookup up to ${MAX_LOOKUP_VALUES} values. A field that is missing here is empty or not available to the account, also a formula with an error or one that takes too long.`,
   }),
 });
 const count = z.int().meta({ description: "Number of entries." });
@@ -130,35 +150,71 @@ const summary = z
     description:
       "By fieldId what options.summaries of the view asks for: the number of entries with a value for count, else the sum, the average, the smallest or the largest one, null without any.",
   });
+const groupValue = z
+  .union([single, z.object({ name: z.string().nullable() })])
+  .nullable()
+  .meta({
+    description:
+      "As in values. A link has the name of what it leads to alone. A period is YYYY-MM-DD, YYYY-Www for a week of ISO 8601, YYYY-MM or YYYY. null: the entries without a value.",
+  });
 const viewSummarySchema = z.object({
   count,
   summary,
   groups: z
     .array(
       z.object({
-        value: z
-          .union([value, z.object({ name: z.string().nullable() })])
-          .nullable()
-          .meta({
-            description:
-              "As in values. A link has the name of what it leads to alone. A period is YYYY-MM-DD, YYYY-Www for a week of ISO 8601, YYYY-MM or YYYY. null: the entries without a value, which come last.",
-          }),
+        value: groupValue,
         count,
         summary,
       }),
     )
     .meta({
-      description: `By options.group of the view, empty without one. A board has all options of its field that can be chosen, which are its columns, also without entries. An entry with several options or links counts in the group of each. At most ${MAX_GROUPS}.`,
+      description: `By options.group of the view, empty without one, the entries without a value last. Only groups with entries, so an empty column of a board is not told. An entry with several options or links counts in the group of each. At most ${MAX_GROUPS}.`,
     }),
   moreGroups: z
     .boolean()
     .meta({ description: "true: there are more groups than these." }),
 });
 
+const amount = z.number().nullable().meta({
+  description:
+    "What the chart draws: the number of entries, or the sum or average of the field, null without any value. It can be 0 or less.",
+});
+const chartPart = z.object({
+  value: groupValue,
+  combined: z.int().optional().meta({
+    description:
+      "Only of the rest, whose value is null: how many groups it has.",
+  }),
+  count,
+  amount,
+});
+const appChartSchema = z.object({
+  count,
+  amount,
+  groups: z
+    .array(
+      chartPart.extend({
+        split: z.array(z.object({ count, amount })).optional().meta({
+          description:
+            "Only with chart.secondGroup: the entries of the part in each of secondGroups, in their order.",
+        }),
+      }),
+    )
+    .meta({
+      description: `By options.group of the view, in the order of the values, behind them the entries without one and then the rest. Up to ${MAX_CHART_GROUPS} groups stand on their own, ${MAX_CHART_COLORS} of a ring: the latest periods, else those with the largest amounts. An entry with several options or links counts in the group of each, but once in the rest. Empty without a group and for the kind number.`,
+    }),
+  secondGroups: z.array(chartPart).meta({
+    description: `What chart.secondGroup divides the entries into, over all groups and in the same way, with up to ${MAX_CHART_COLORS} on their own.`,
+  }),
+});
+
 const PAGE = "/api/v1/apps/{appId}/pages/{pageId}/entries";
 const BLOCK = "/api/v1/apps/{appId}/pages/{pageId}/blocks/{blockId}/entries";
 const NONE =
   "404 for everything that shows the account no entries, such as an app without access and a page or block that is unknown or held back, always the same.";
+const CONTENT =
+  "Of a file in the values of the entry, in the version that everybody sees, also in parts with Range and If-Range. 404 for any other file, whether it exists or not, and for an entry that is not there for the account.";
 const LIST =
   "Which entries these are, only the own ones where the app is made so, and which of their fields come with them is up to the published app. Without sort they are in the order of the view or else of the table. A cursor belongs to the account and to this request, with any limit.";
 const listAnswer = {
@@ -193,7 +249,7 @@ export const appEntryEndpoints: Endpoint[] = [
     method: "GET",
     path: BLOCK,
     summary: "Entries of a view in an app",
-    description: `Of a block of type view, with the fields that it shows. ${LIST} ${NONE}`,
+    description: `Of a block of type view, with the fields that it shows. A chart leads to no entries. ${LIST} ${NONE}`,
     params: appBlockParamsSchema,
     query: appEntryListQuerySchema,
     responses: listAnswer,
@@ -206,5 +262,32 @@ export const appEntryEndpoints: Endpoint[] = [
     params: appBlockParamsSchema,
     query: appViewSummaryQuerySchema,
     responses: { 200: viewSummarySchema },
+  },
+  {
+    method: "GET",
+    path: "/api/v1/apps/{appId}/pages/{pageId}/blocks/{blockId}/chart",
+    summary: "Numbers of a chart in an app",
+    description: `Of the entries that a block with the presentation chart shows to the account. What is drawn is set by the view. filter and q take the fields that it draws. ${NONE}`,
+    params: appBlockParamsSchema,
+    query: appViewSummaryQuerySchema,
+    responses: { 200: appChartSchema },
+  },
+  {
+    method: "GET",
+    path: `${PAGE}/{entryId}/files/{fileId}/content`,
+    summary: "Download a file of an entry of a list in an app",
+    description: CONTENT,
+    params: appEntryFileParamsSchema,
+    query: fileContentQuerySchema,
+    responses: { 200: "binary" },
+  },
+  {
+    method: "GET",
+    path: `${BLOCK}/{entryId}/files/{fileId}/content`,
+    summary: "Download a file of an entry of a view in an app",
+    description: CONTENT,
+    params: appBlockFileParamsSchema,
+    query: fileContentQuerySchema,
+    responses: { 200: "binary" },
   },
 ];

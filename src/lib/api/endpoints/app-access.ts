@@ -137,7 +137,7 @@ const frame = {
   h: z.int(),
   background: z.boolean().optional(),
 };
-const { sort, group, widths, summaries, imageField, cardSize } =
+const { sort, group, widths, summaries, imageField, cardSize, chart } =
   baseViewOptionsSchema.shape;
 const blockSchema = z.discriminatedUnion("type", [
   z.object({
@@ -169,10 +169,11 @@ const blockSchema = z.discriminatedUnion("type", [
         summaries: summaries.unwrap(),
         imageField,
         cardSize,
+        chart,
       })
       .meta({
         description:
-          "How the view looks, as far as it is about fields that it shows. The first of fields names the entry.",
+          "How the view looks, as far as it is about fields that it shows. The first of fields names the entry. A chart has none: it shows what it is divided by and the field of its value, which are in the fields of the app.",
       }),
     editable: z.array(z.uuid()).optional(),
   }),

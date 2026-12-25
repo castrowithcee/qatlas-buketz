@@ -1,3 +1,4 @@
+import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
 import {
   invalidQuery,
@@ -6,8 +7,16 @@ import {
   type InvalidQuery,
 } from "@/lib/bases/entry-filter";
 import type { BaseSort } from "@/lib/bases/entry-query";
+import {
+  finite,
+  toChartParts,
+  type ChartParts,
+  type DrawnParts,
+} from "@/lib/bases/entry-chart";
 import { UUID } from "@/lib/bases/shared";
 import { withActingAccount } from "@/lib/db";
+import { isBlockId } from "@/lib/pages/format/ids";
+import { addFormulas } from "./formulas";
 
 /**
  * The entries that an app shows to whoever uses it. The database finds them by the published app alone, see
@@ -24,8 +33,18 @@ export type AppPlace = {
 
 export type AppOption = { id: string; name: string; color: string };
 export type AppPerson = { id: string; name: string };
+/** In the version that everybody sees. Its content comes from getAppFile. */
+export type AppFile = {
+  id: string;
+  name: string;
+  /** Determined from the content. */
+  contentType: string;
+  /** In bytes. */
+  size: number;
+};
 /** A time is ISO 8601 in UTC. A link has the names of what it leads to. */
-export type AppValue = string | number | boolean | AppOption | AppPerson;
+export type AppValue =
+  string | number | boolean | AppOption | AppPerson | AppFile;
 export type AppEntry = {
   id: string;
   /** Null when it is empty. */
@@ -67,7 +86,7 @@ function toInvalid({ refused }: Refused): InvalidQuery {
     refused.reason === "unknown"
       ? "Not a field that is shown here."
       : refused.part === "sort"
-        ? "A list cannot be sorted."
+        ? "The entries cannot be sorted by this field."
         : "The comparison does not fit the field.",
   );
 }
@@ -76,21 +95,51 @@ function toInvalid({ refused }: Refused): InvalidQuery {
 const told = <T>(value: T): T | null =>
   value === Infinity || value === -Infinity ? null : value;
 
-type Found = { entries: AppEntry[]; next: AppEntryCursor | null };
+/** live: the ids of shown formulas whose values are still to be added. */
+type Found = {
+  entries: AppEntry[];
+  next: AppEntryCursor | null;
+  live: string[] | null;
+};
+
+/** Whether there can be such a place at all, before the database is asked. */
+export const isAppPlace = ({ appId, pageId, blockId }: AppPlace) =>
+  UUID.test(appId) &&
+  isBlockId(pageId) &&
+  (blockId === null || isBlockId(blockId));
 
 async function select<T>(
-  actor: Actor,
-  read: "app.app_entries" | "app.app_view_summary",
+  client: PoolClient,
+  read: "app.app_entries" | "app.app_view_summary" | "app.app_view_chart",
   { appId, pageId, blockId }: AppPlace,
   request: object,
 ): Promise<T | null> {
-  if (!UUID.test(appId)) return null;
+  const { rows } = await client.query<{ result: T | null }>(
+    `SELECT ${read}($1, $2, $3, $4::jsonb) AS result`,
+    [appId, pageId, blockId, JSON.stringify(request)],
+  );
+  return rows[0]!.result;
+}
+
+async function selectEntries(
+  actor: Actor,
+  place: AppPlace,
+  request: object,
+): Promise<Omit<Found, "live"> | Refused | null> {
+  if (!isAppPlace(place)) return null;
   return withActingAccount(actor, async (client) => {
-    const { rows } = await client.query<{ result: T | null }>(
-      `SELECT ${read}($1, $2, $3, $4::jsonb) AS result`,
-      [appId, pageId, blockId, JSON.stringify(request)],
+    const found = await select<Found | Refused>(
+      client,
+      "app.app_entries",
+      place,
+      request,
     );
-    return rows[0]!.result;
+    if (!found || "refused" in found) return found;
+    const { entries, next, live } = found;
+    return {
+      entries: await addFormulas(client, place, live ?? [], entries),
+      next,
+    };
   });
 }
 
@@ -120,7 +169,7 @@ export async function listAppEntries(
   | { status: "not_found" }
   | InvalidQuery
 > {
-  const found = await select<Found | Refused>(actor, "app.app_entries", place, {
+  const found = await selectEntries(actor, place, {
     ...query,
     limit,
     ...(after && { after }),
@@ -140,13 +189,13 @@ export async function getAppEntry(
   entryId: string,
 ): Promise<AppEntry | null> {
   if (!UUID.test(entryId)) return null;
-  const found = await select<Found>(
+  const found = await selectEntries(
     actor,
-    "app.app_entries",
     { ...place, blockId: null },
     { entry: entryId, limit: 1 },
   );
-  const entry = found?.entries[0];
+  if (!found || "refused" in found) return null;
+  const entry = found.entries[0];
   return entry ? toEntry(entry) : null;
 }
 
@@ -159,7 +208,7 @@ export type AppEntryGroup = {
   summary: Record<string, Amount>;
 };
 export type AppViewSummary = Omit<AppEntryGroup, "value"> & {
-  /** By the group of the view, those of a board with its empty columns. Empty without one. */
+  /** By the group of the view, without those that no shown entry is in. Empty without one. */
   groups: AppEntryGroup[];
   moreGroups: boolean;
 };
@@ -177,11 +226,14 @@ export async function summarizeAppView(
 ): Promise<
   ({ status: "ok" } & AppViewSummary) | { status: "not_found" } | InvalidQuery
 > {
-  const found = await select<AppViewSummary | Refused>(
-    actor,
-    "app.app_view_summary",
-    place,
-    query,
+  if (!isAppPlace(place)) return { status: "not_found" };
+  const found = await withActingAccount(actor, (client) =>
+    select<AppViewSummary | Refused>(
+      client,
+      "app.app_view_summary",
+      place,
+      query,
+    ),
   );
   if (!found) return { status: "not_found" };
   if ("refused" in found) return toInvalid(found);
@@ -195,5 +247,40 @@ export async function summarizeAppView(
       summary: toSummary(group.summary),
     })),
     moreGroups,
+  };
+}
+
+/** value as in AppEntryGroup, for a link too. */
+export type AppChart = ChartParts<AppValue | { name: string | null }> & {
+  count: number;
+  /** What is drawn, of all entries. Null without any value. */
+  amount: number | null;
+};
+
+/** What the chart in the block draws of the entries that it shows to the actor. */
+export async function readAppChart(
+  actor: Actor,
+  place: AppPlace & { blockId: string },
+  query: Omit<AppEntriesQuery, "sort">,
+): Promise<
+  ({ status: "ok" } & AppChart) | { status: "not_found" } | InvalidQuery
+> {
+  if (!isAppPlace(place)) return { status: "not_found" };
+  type Drawn = DrawnParts<AppValue | { name: string | null }> & {
+    count: number;
+    amount: number | null;
+    isCount: boolean;
+  };
+  const found = await withActingAccount(actor, (client) =>
+    select<Drawn | Refused>(client, "app.app_view_chart", place, query),
+  );
+  if (!found) return { status: "not_found" };
+  if ("refused" in found) return toInvalid(found);
+  const { count, amount, isCount } = found;
+  return {
+    status: "ok",
+    count,
+    amount: finite(amount),
+    ...toChartParts(found, isCount),
   };
 }

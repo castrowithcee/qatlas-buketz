@@ -1,7 +1,9 @@
+import { fileContentResponse } from "@/app/api/v1/files/content-answer";
 import {
   appEntriesQuery,
   appEntryListQuerySchema,
 } from "@/lib/api/endpoints/app-entries";
+import { fileContentQuerySchema } from "@/lib/api/endpoints/dateien";
 import { errors } from "@/lib/api/errors";
 import {
   invalidCursor,
@@ -11,7 +13,12 @@ import {
   selectFields,
 } from "@/lib/api/query";
 import { sealer } from "@/lib/api/seal";
-import { listAppEntries, type AppEntryCursor, type AppPlace } from "@/lib/apps";
+import {
+  getAppFile,
+  listAppEntries,
+  type AppEntryCursor,
+  type AppPlace,
+} from "@/lib/apps";
 import type { Actor } from "@/lib/auth/actor";
 import type { InvalidQuery } from "@/lib/bases/entry-filter";
 
@@ -54,5 +61,27 @@ export async function appEntryList(
     page.items.map((entry) => project(entry, selected)),
     page.next &&
       seal(padded(JSON.stringify(page.next)), bound).toString("base64url"),
+  );
+}
+
+/** The content of a file of an entry in the place, of a list or of a view. */
+export async function appFileContent(
+  request: Request,
+  actor: Actor,
+  place: AppPlace,
+  entryId: string,
+  fileId: string,
+): Promise<Response> {
+  const { disposition } = parseQuery(
+    fileContentQuerySchema,
+    new URL(request.url),
+  );
+  const file = await getAppFile(actor, place, entryId, fileId);
+  if (!file) throw errors.notFound();
+  return fileContentResponse(
+    request,
+    file,
+    `"${file.sha256}"`,
+    disposition === "inline",
   );
 }

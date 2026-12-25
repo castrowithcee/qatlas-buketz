@@ -3,6 +3,101 @@
 -- A call only narrows that down, by fields that are shown. What is refused, held back, deleted, taken away or was never
 -- there has the same answer, which is none.
 
+-- Whether every link that a formula reads leads to entries of these bases, also those of the formulas it reads that are
+-- only calculated when they are read, too. Tasks, projects and pages are seen one by one, so that a result would tell
+-- of those that are not. Internal.
+CREATE FUNCTION app.app_formula_leads(formula uuid, bases uuid[]) RETURNS boolean
+  LANGUAGE sql STABLE
+  SET search_path = pg_catalog, pg_temp
+AS $$
+  WITH RECURSIVE used (id) AS (
+    SELECT u.used_field_id FROM app.base_formula_use u WHERE u.field_id = formula
+    UNION
+    SELECT u.used_field_id
+      FROM used x JOIN app.base_formula m ON m.field_id = x.id AND NOT m.stored
+      JOIN app.base_formula_use u ON u.field_id = m.field_id
+  )
+  SELECT NOT EXISTS (
+    SELECT 1 FROM used x JOIN app.base_field f ON f.id = x.id
+     WHERE f.type IN ('link', 'lookup') AND NOT EXISTS (
+       SELECT 1 FROM app.base_link l
+        WHERE COALESCE(f.link_field_id, f.id) IN (l.field_id, l.target_field_id) AND l.target_kind = 'entry'
+          AND CASE COALESCE(f.link_field_id, f.id) WHEN l.field_id THEN l.target_base_id ELSE l.base_id END = ANY (bases)))
+$$;
+
+-- As before, and compared is null as well for what is told and never compared: files, and formulas that are only
+-- calculated when they are read. Of these the ones whose value can be told are live.
+CREATE OR REPLACE FUNCTION app.app_tables(of_base uuid, tables uuid[]) RETURNS jsonb
+  LANGUAGE sql STABLE
+  SET search_path = pg_catalog, pg_temp
+AS $$
+  WITH seen AS MATERIALIZED (
+    SELECT of_base AS id UNION SELECT app.places_with_permission('project.view')
+  ), links AS (
+    SELECT l.field_id AS id, l.target_base_id AS leads_to FROM app.base_link l WHERE l.table_id = ANY (tables)
+    UNION ALL
+    SELECT l.target_field_id, l.base_id FROM app.base_link l
+     WHERE l.target_table_id = ANY (tables) AND l.target_field_id IS NOT NULL
+  )
+  SELECT COALESCE(jsonb_object_agg(t.id, (
+    SELECT COALESCE(jsonb_object_agg(f.id, jsonb_build_object(
+             'name', f.name, 'type', f.type, 'compared', c.type, 'list', c.list, 'options', c.options, 'live', x.live)), '{}')
+      FROM app.base_field f
+      LEFT JOIN app.base_lookup k ON k.field_id = f.id
+      LEFT JOIN app.base_field d ON d.id = k.target_field_id AND NOT d.lacks
+      LEFT JOIN app.base_formula m ON m.field_id = COALESCE(d.id, f.id) AND m.bases <@ ARRAY(SELECT s.id FROM seen s)
+     CROSS JOIN LATERAL (
+       SELECT f.type IN ('link', 'lookup') AND NOT EXISTS (
+         SELECT 1 FROM links l JOIN seen s ON s.id = l.leads_to WHERE l.id = COALESCE(f.link_field_id, f.id)) AS hidden,
+              COALESCE(d.type, f.type) = 'formula' AS calculated,
+              CASE WHEN f.type = 'formula' AND NOT f.lacks AND m.result IS NOT NULL AND NOT m.stored
+                   THEN app.app_formula_leads(f.id, ARRAY(SELECT s.id FROM seen s)) ELSE false END AS live) x
+     CROSS JOIN LATERAL (
+       SELECT CASE
+                WHEN f.lacks OR x.hidden OR f.type IN ('button', 'file') OR f.type = 'formula' AND NOT m.stored THEN NULL
+                WHEN k.aggregation = 'count' THEN 'number'
+                WHEN x.calculated THEN app.base_formula_type(
+                  CASE m.result ->> 'kind' WHEN 'list' THEN m.result -> 'of' ELSE m.result END)
+                WHEN f.type <> 'lookup' THEN f.type
+                WHEN d.type NOT IN ('link', 'lookup', 'file') THEN d.type END AS type,
+              f.type = 'file' OR k.aggregation IS NOT DISTINCT FROM 'list'
+                OR x.calculated AND m.result ->> 'kind' = 'list' IS TRUE AS list,
+              COALESCE(d.id, f.id) AS options) c
+     WHERE f.table_id = t.id)), '{}')
+    FROM app.base_table t WHERE t.base_id = of_base AND t.id = ANY (tables)
+$$;
+
+-- As before, and also of the tables that charts are divided by links to, and of those that shown formulas read links to.
+CREATE OR REPLACE FUNCTION app.app_entry_names(of_base uuid, document jsonb, views jsonb) RETURNS jsonb
+  LANGUAGE sql STABLE
+  SET search_path = pg_catalog, pg_temp
+AS $$
+  WITH RECURSIVE shown (id) AS (
+    SELECT (f.id #>> '{}')::uuid FROM (
+      SELECT jsonb_path_query(document, '$.pages[*].subtitleFieldId')
+      UNION ALL SELECT jsonb_path_query(document, '$.pages[*].blocks[*] ? (@.type == "field" || @.type == "linked").fieldId')
+      UNION ALL SELECT jsonb_path_query(views, '$.*.options.fields[*]')
+      UNION ALL SELECT jsonb_path_query(views, '$.* ? (@.presentation == "chart").options.group.fieldId')
+      UNION ALL SELECT jsonb_path_query(views, '$.* ? (@.presentation == "chart").options.chart.secondGroup.fieldId')) f (id)
+    UNION
+    SELECT u.used_field_id FROM shown s JOIN app.base_formula_use u ON u.field_id = s.id
+  )
+  SELECT COALESCE(jsonb_object_agg(t.id, n.id), '{}')
+    FROM app.base_table t
+   CROSS JOIN LATERAL (
+     SELECT f.id FROM app.base_field f WHERE f.table_id = t.id ORDER BY f.position, f.id LIMIT 1) n
+   WHERE t.base_id = of_base AND t.id IN (
+     SELECT (x.id #>> '{}')::uuid FROM (
+       SELECT jsonb_path_query(document, '$.pages[*].tableId')
+       UNION ALL SELECT jsonb_path_query(views, '$.*.tableId')) x (id)
+     UNION ALL
+     SELECT l.target_table_id FROM shown s JOIN app.base_link l ON l.field_id = s.id
+     UNION ALL
+     SELECT l.table_id FROM shown s JOIN app.base_link l ON l.target_field_id = s.id)
+$$;
+-- What is published already keeps the names that it has.
+UPDATE app.base_app_version v SET names = app.app_entry_names(v.base_id, v.document, v.views) || v.names;
+
 -- Whether values of the field are not what they will be soon: still to be converted, or a formula that is calculated
 -- again. field is one from app.app_tables. Internal.
 CREATE FUNCTION app.app_field_waits(field jsonb) RETURNS boolean
@@ -66,6 +161,59 @@ AS $$
              ELSE false END IS NOT TRUE))
 $$;
 
+-- Whether somebody with these grants sees the page or block. Internal.
+CREATE FUNCTION app.app_part_seen(part jsonb, grants uuid[], manages boolean) RETURNS boolean
+  LANGUAGE sql IMMUTABLE
+  SET search_path = pg_catalog, pg_temp
+AS $$
+  SELECT part IS NOT NULL AND (manages OR NOT part ? 'visibleTo' OR part -> 'visibleTo' ?| grants::text[])
+$$;
+
+-- The copy of a view as it is shown, null for none that is shown here. A chart shows the fields that it draws alone,
+-- as chartQuery in src/lib/bases/view-options.ts puts them, whatever its copy lists, and without one of them it would
+-- tell another number. Internal.
+CREATE FUNCTION app.app_view(view jsonb, fields jsonb) RETURNS jsonb
+  LANGUAGE plpgsql IMMUTABLE
+  SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+  chart  jsonb := COALESCE(view #> '{options,chart}', '{"kind": "column", "value": {"summary": "count"}}');
+  groups jsonb;
+  second jsonb;
+BEGIN
+  IF view ->> 'presentation' IN ('table', 'list', 'gallery', 'board') THEN
+    RETURN view;
+  END IF;
+  IF (view ->> 'presentation' = 'chart' AND chart #>> '{value,summary}' IN ('count', 'sum', 'average')) IS NOT TRUE THEN
+    RETURN NULL;
+  END IF;
+  IF chart ->> 'kind' <> 'number' AND jsonb_typeof(view #> '{options,group}') = 'object' THEN
+    groups := view #> '{options,group}';
+    IF chart ->> 'kind' <> 'ring' THEN
+      second := chart -> 'secondGroup';
+    END IF;
+  END IF;
+  IF EXISTS (
+    SELECT 1
+      FROM (VALUES (groups, true), (second, true),
+                   (CASE WHEN chart #>> '{value,summary}' <> 'count' THEN chart -> 'value' END, false)) d (drawn, divides)
+     CROSS JOIN LATERAL (SELECT fields -> (d.drawn ->> 'fieldId') AS field) x
+     CROSS JOIN LATERAL (SELECT x.field ->> 'compared' AS type) f
+     WHERE d.drawn IS NOT NULL
+       AND (NOT (x.field -> 'list')::boolean AND CASE WHEN d.divides
+              THEN f.type <> 'long_text'
+                AND (d.drawn ->> 'interval' IS NULL OR f.type IN ('date', 'created_at', 'updated_at'))
+              ELSE f.type = 'number' END) IS NOT TRUE) THEN
+    RETURN NULL;
+  END IF;
+  RETURN view || jsonb_build_object('options', jsonb_build_object(
+    'filter', view #> '{options,filter}', 'group', groups,
+    'fields', to_jsonb(array_remove(
+      ARRAY[groups ->> 'fieldId', second ->> 'fieldId', chart #>> '{value,fieldId}'], NULL)),
+    'chart', jsonb_build_object('kind', chart -> 'kind', 'value', chart -> 'value', 'secondGroup', second)));
+END;
+$$;
+
 -- As app.shown_app, of a version that is given: that one needs all of it, whoever reads entries a page or block alone.
 CREATE FUNCTION app.shown_version(used app.base_app_version, grants uuid[], manages boolean, edits boolean) RETURNS jsonb
   LANGUAGE plpgsql STABLE
@@ -99,7 +247,7 @@ BEGIN
       UNION ALL SELECT jsonb_path_query(used.views, '$.*.tableId')) t (id)));
 
   FOR page IN SELECT p.value FROM jsonb_array_elements(used.document -> 'pages') WITH ORDINALITY p ORDER BY p.ordinality LOOP
-    CONTINUE WHEN NOT (manages OR NOT page ? 'visibleTo' OR page -> 'visibleTo' ?| grants::text[]);
+    CONTINUE WHEN NOT app.app_part_seen(page, grants, manages);
     fields := NULL;
     IF page ->> 'kind' = 'list' THEN
       fields := tables -> (page ->> 'tableId');
@@ -109,7 +257,7 @@ BEGIN
     blocks := '[]';
 
     FOR block IN SELECT b.value FROM jsonb_array_elements(page -> 'blocks') WITH ORDINALITY b ORDER BY b.ordinality LOOP
-      CONTINUE WHEN NOT (manages OR NOT block ? 'visibleTo' OR block -> 'visibleTo' ?| grants::text[]);
+      CONTINUE WHEN NOT app.app_part_seen(block, grants, manages);
       shown := (SELECT jsonb_object_agg(k.name, block -> k.name) FROM unnest(FRAME) k (name) WHERE block ? k.name);
       CASE block ->> 'type'
         WHEN 'text' THEN
@@ -143,17 +291,22 @@ BEGIN
           view := used.views -> (block ->> 'viewId');
           of_table := view ->> 'tableId';
           inner_fields := tables -> of_table;
-          CONTINUE WHEN inner_fields IS NULL
+          view := app.app_view(view, inner_fields);
+          CONTINUE WHEN view IS NULL OR inner_fields IS NULL
             OR block ? 'own' AND app.app_own_holds(used.base_id, of_table::uuid, block -> 'own') IS NOT TRUE
             OR app.app_filter_holds(used.base_id, of_table::uuid, inner_fields, view #> '{options,filter}') IS NOT TRUE
             OR app.app_filter_holds(used.base_id, of_table::uuid, inner_fields, block -> 'filter') IS NOT TRUE;
           listed := app.app_view_fields(view, inner_fields);
           named := named || listed;
           shown := shown || jsonb_build_object('name', view -> 'name', 'presentation', view -> 'presentation',
-            'options', app.app_view_options(view, inner_fields, listed),
+            'options', app.app_view_options(view, inner_fields, listed)
+              -- It leads to no entries.
+              || CASE view ->> 'presentation' WHEN 'chart'
+                   THEN jsonb_build_object('fields', '[]'::jsonb, 'chart', view #> '{options,chart}') ELSE '{}' END,
             'editable', (SELECT jsonb_agg(e.id ORDER BY e.n)
                            FROM jsonb_array_elements_text(block -> 'editable') WITH ORDINALITY e (id, n)
-                          WHERE edits AND e.id = ANY (listed) AND inner_fields -> e.id ->> 'type' <> ALL (READ_ONLY)));
+                          WHERE edits AND view ->> 'presentation' <> 'chart' AND e.id = ANY (listed)
+                            AND inner_fields -> e.id ->> 'type' <> ALL (READ_ONLY)));
         ELSE
           CONTINUE;
       END CASE;
@@ -196,47 +349,58 @@ CREATE TYPE app.app_source AS (
   -- Of a view alone, about the fields in shown.
   options      jsonb,
   presentation text,
+  -- What a chart draws besides the group in options.
+  chart        jsonb,
   -- As app.base_filter_conditions takes them.
   filters      jsonb
 );
 
--- Whether the values of a field are read here: none of files, nor what is only calculated when it is read. field is
--- one from app.app_tables. Internal.
+-- Whether the values of a field are told. field is one from app.app_tables. Internal.
 CREATE FUNCTION app.app_reads(id text, field jsonb) RETURNS boolean
   LANGUAGE sql STABLE
   SET search_path = pg_catalog, pg_temp
 AS $$
   SELECT CASE
-    WHEN field ->> 'compared' IS NOT NULL THEN field ->> 'compared' <> 'file' AND NOT EXISTS (
-      SELECT 1 FROM app.base_formula m WHERE m.field_id = (field ->> 'options')::uuid AND NOT m.stored)
+    WHEN field ->> 'compared' IS NOT NULL OR field ->> 'type' = 'file' OR (field -> 'live')::boolean THEN true
     -- Tasks, projects and pages: what of them is seen, each of these tells for itself.
     WHEN field ->> 'type' = 'link' THEN EXISTS (
       SELECT 1 FROM app.base_link l WHERE l.field_id::text = id AND l.target_kind <> 'entry')
     ELSE false END
 $$;
 
--- SQL of the entries of the table $2 that belong to the account, found by the indexes on documents and links before
--- anything else is looked at. Nobody without an account has any. own as app.app_own_holds has judged it. Internal.
-CREATE FUNCTION app.app_own_sql(own jsonb, account uuid) RETURNS text
-  LANGUAGE sql STABLE
+-- The entries of the table that belong to the account, found by the indexes on documents and links. Nobody without an
+-- account has any, and there are none by a way that app.app_own_holds has not judged to lead to a person. Internal.
+CREATE FUNCTION app.app_own_entries(of_table uuid, own jsonb, account uuid) RETURNS uuid[]
+  LANGUAGE plpgsql STABLE
   SET search_path = pg_catalog, pg_temp
+  -- How many there are differs much from one account to the next.
+  SET plan_cache_mode = force_custom_plan
 AS $$
-  SELECT CASE jsonb_array_length(own)
-    WHEN 1 THEN format(
-      '(SELECT b.* FROM app.base_entry b WHERE b.table_id = $2 AND b.doc @> %L::jsonb OFFSET 0) e',
-      jsonb_build_object(own ->> 0, w.id))
-    WHEN 2 THEN (
-      SELECT format(
-        '(SELECT DISTINCT l.%1$I AS id FROM app.base_entry_link l
-           WHERE l.field_id = %2$L AND l.%3$I = ANY (ARRAY(
-             SELECT b.id FROM app.base_entry b WHERE b.table_id = %4$L AND b.doc @> %5$L::jsonb))) o
-          CROSS JOIN LATERAL (SELECT b.* FROM app.base_entry b WHERE b.id = o.id OFFSET 0) e',
-        CASE WHEN x.outgoing THEN 'entry_id' ELSE 'target_entry_id' END, l.field_id,
-        CASE WHEN x.outgoing THEN 'target_entry_id' ELSE 'entry_id' END,
-        CASE WHEN x.outgoing THEN l.target_table_id ELSE l.table_id END, jsonb_build_object(own ->> 1, w.id))
-        FROM app.base_link l CROSS JOIN LATERAL (SELECT l.field_id::text = own ->> 0 AS outgoing) x
-       WHERE own ->> 0 IN (l.field_id::text, l.target_field_id::text)) END
-    FROM (SELECT COALESCE(account, '00000000-0000-0000-0000-000000000000') AS id) w
+DECLARE
+  l        app.base_link;
+  outgoing boolean;
+  there    uuid;
+  theirs   uuid[];
+BEGIN
+  IF account IS NULL THEN
+    RETURN '{}';
+  END IF;
+  IF jsonb_array_length(own) = 1 THEN
+    RETURN ARRAY(SELECT e.id FROM app.base_entry e
+                  WHERE e.table_id = of_table AND e.doc @> jsonb_build_object(own ->> 0, account));
+  END IF;
+  SELECT x.* INTO l FROM app.base_link x WHERE own ->> 0 IN (x.field_id::text, x.target_field_id::text);
+  outgoing := l.field_id::text = own ->> 0;
+  there := CASE WHEN outgoing THEN l.target_table_id ELSE l.table_id END;
+  theirs := ARRAY(SELECT e.id FROM app.base_entry e
+                   WHERE e.table_id = there AND e.doc @> jsonb_build_object(own ->> 1, account));
+  IF outgoing THEN
+    RETURN ARRAY(SELECT DISTINCT k.entry_id FROM app.base_entry_link k
+                  WHERE k.field_id = l.field_id AND k.target_entry_id = ANY (theirs));
+  END IF;
+  RETURN ARRAY(SELECT DISTINCT k.target_entry_id FROM app.base_entry_link k
+                WHERE k.field_id = l.field_id AND k.entry_id = ANY (theirs));
+END;
 $$;
 
 -- One condition as app.base_filter_sql takes it, for the account that "ich" stands for. Options and accounts are kept
@@ -295,6 +459,10 @@ DECLARE
 BEGIN
   SELECT v.* INTO used FROM app.base_app_version v WHERE v.app_id = of_app ORDER BY v.number DESC LIMIT 1;
   page := jsonb_path_query_first(used.document, '$.pages[*] ? (@.id == $id)', jsonb_build_object('id', of_page));
+  -- Before anything else is read, so that what is held back takes no longer than what is not there.
+  IF NOT app.app_part_seen(page, grants, manages) THEN
+    RETURN NULL;
+  END IF;
   IF of_block IS NULL THEN
     IF (page ->> 'kind' = 'list') IS NOT TRUE THEN
       RETURN NULL;
@@ -306,8 +474,11 @@ BEGIN
   ELSE
     block := jsonb_path_query_first(page, '$.blocks[*] ? (@.type == "view" && @.id == $id)',
                                     jsonb_build_object('id', of_block));
+    IF NOT app.app_part_seen(block, grants, manages) THEN
+      RETURN NULL;
+    END IF;
     view := used.views -> (block ->> 'viewId');
-    IF (view ->> 'presentation' <> 'chart') IS NOT TRUE THEN
+    IF view IS NULL THEN
       RETURN NULL;
     END IF;
     page := page || jsonb_build_object('blocks', jsonb_build_array(block));
@@ -323,11 +494,10 @@ BEGIN
 
   s.table_id := COALESCE(view, page) ->> 'tableId';
   s.fields := app.app_tables(used.base_id, ARRAY[s.table_id]) -> s.table_id::text;
-  s.reach := ROW(used.base_id, used.names, app.app_own_sql(own, account))::app.base_reach;
-  -- Never all of them where it should be the own ones.
-  IF own IS NOT NULL AND (s.reach).entries IS NULL THEN
-    RETURN NULL;
-  END IF;
+  view := app.app_view(view, s.fields);
+  s.reach := ROW(used.base_id, used.names, CASE WHEN own IS NOT NULL THEN
+    -- Never all of them where it should be the own ones.
+    COALESCE(app.app_own_entries(s.table_id, own, account), '{}') END)::app.base_reach;
   named := CASE WHEN view IS NOT NULL THEN app.app_view_fields(view, s.fields)
                 ELSE ARRAY(SELECT page ->> 'subtitleFieldId'
                            UNION ALL
@@ -343,13 +513,9 @@ BEGIN
   IF view IS NOT NULL THEN
     s.presentation := view ->> 'presentation';
     s.options := app.app_view_options(view, s.fields, s.shown);
+    s.chart := CASE s.presentation WHEN 'chart' THEN view #> '{options,chart}' END;
     s.filters := jsonb_build_array(app.app_filter(view #> '{options,filter}', s.fields, account),
                                    app.app_filter(block -> 'filter', s.fields, account));
-    -- Files count as none for whoever does not see them, and would let more through than meant.
-    IF EXISTS (SELECT 1 FROM app.base_filter_conditions(jsonb_build_object('filters', s.filters)) c
-                WHERE NOT app.app_reads(c.entry ->> 'field', s.fields -> (c.entry ->> 'field'))) THEN
-      RETURN NULL;
-    END IF;
   END IF;
   RETURN s;
 END;
@@ -363,8 +529,7 @@ CREATE FUNCTION app.app_refusal(s app.app_source, request jsonb) RETURNS jsonb
 AS $$
   SELECT jsonb_build_object('part', r.part, 'field', r.field, 'reason', r.reason) FROM (
     SELECT 1 AS place, c.n, 'filter' AS part, c.condition ->> 'fieldId' AS field,
-           CASE WHEN (c.condition ->> 'fieldId' = ANY (s.shown)
-                      AND s.fields -> (c.condition ->> 'fieldId') ->> 'compared' IS NOT NULL) IS NOT TRUE THEN 'unknown'
+           CASE WHEN (c.condition ->> 'fieldId' = ANY (s.shown)) IS NOT TRUE THEN 'unknown'
                 WHEN app.app_filter_holds((s.reach).base_id, s.table_id, s.fields, jsonb_build_object(
                        'conditions', jsonb_build_array(c.condition)), false) IS NOT TRUE THEN 'unfit' END AS reason
       FROM (SELECT i.condition, row_number() OVER (ORDER BY p.n, i.n) AS n
@@ -375,9 +540,9 @@ AS $$
     UNION ALL
     SELECT 2, b.n, 'sort', b.by ->> 'fieldId',
            CASE WHEN b.by ->> 'fieldId' = 'name' THEN CASE WHEN s.name_field IS NULL THEN 'unknown' END
-                WHEN (b.by ->> 'fieldId' = ANY (s.shown)
-                      AND s.fields -> (b.by ->> 'fieldId') ->> 'compared' IS NOT NULL) IS NOT TRUE THEN 'unknown'
-                WHEN (s.fields -> (b.by ->> 'fieldId') -> 'list')::boolean THEN 'unfit' END
+                WHEN (b.by ->> 'fieldId' = ANY (s.shown)) IS NOT TRUE THEN 'unknown'
+                WHEN s.fields -> (b.by ->> 'fieldId') ->> 'compared' IS NULL
+                  OR (s.fields -> (b.by ->> 'fieldId') -> 'list')::boolean THEN 'unfit' END
       FROM jsonb_array_elements(request -> 'sort') WITH ORDINALITY b (by, n)) r
    WHERE r.reason IS NOT NULL ORDER BY r.place, r.n LIMIT 1
 $$;
@@ -424,9 +589,23 @@ BEGIN
 END;
 $$;
 
+-- The file in the version that everybody sees who sees the place, none if it lies elsewhere than in the base, is for one
+-- person alone, in the trash or not released by the virus scan. Without a search_path of its own, so that PostgreSQL can
+-- make it part of the statement. Internal.
+CREATE FUNCTION app.app_file(of_base uuid, file uuid)
+  RETURNS TABLE (id uuid, name text, content_type text, size bigint, sha256 text, storage_key text)
+  LANGUAGE sql STABLE
+AS $$
+  SELECT f.id, v.name, v.content_type, v.size, v.sha256, v.storage_key
+    FROM app.file f
+    JOIN app.file_version v ON v.file_id = f.id AND v.number = f.version AND v.scan_state IN ('clean', 'unscanned')
+   WHERE f.id = file AND f.place_id = of_base AND f.only_for IS NULL AND f.deleted_at IS NULL
+$$;
+
 -- What the entries have in the shown fields, by field, and in the one that names them as text. The caller has made sure
 -- that all of them are shown. An empty value is missing, and so are one that is still to be converted or calculated and
--- links to what the account does not see: nothing tells how many. Internal.
+-- links to what the account does not see: nothing tells how many. What a formula comes to that is only calculated when
+-- it is read is missing as well, whoever asks calculates it. Internal.
 CREATE FUNCTION app.app_entry_values(s app.app_source, entries uuid[])
   RETURNS TABLE (entry_id uuid, name text, told jsonb)
   LANGUAGE sql STABLE
@@ -446,7 +625,7 @@ AS $$
              WHEN f.conversion_id IS NULL OR e.converted @> ARRAY[f.conversion_id] THEN e.doc -> f.id::text END,
              f.compared, f.options) AS value
       FROM app.base_entry e JOIN app.base_table t ON t.id = e.table_id CROSS JOIN f
-     WHERE e.id = ANY (entries) AND e.table_id = s.table_id AND f.type NOT IN ('link', 'lookup')
+     WHERE e.id = ANY (entries) AND e.table_id = s.table_id AND f.compared IS NOT NULL AND f.type NOT IN ('link', 'lookup')
     UNION ALL
     SELECT l.entry_id, l.field_id, app.app_value(l.value, f.compared, f.options)
       FROM app.lookups_of_entries(s.table_id, entries, ARRAY(SELECT f.id FROM f WHERE f.type = 'lookup'), 100, s.reach) l
@@ -456,6 +635,12 @@ AS $$
              SELECT jsonb_agg(n.link #>> '{name}' ORDER BY n.n)
                FROM jsonb_array_elements(l.named) WITH ORDINALITY n (link, n) WHERE n.link #>> '{name}' IS NOT NULL)
       FROM app.links_of_entries(s.table_id, entries, ARRAY(SELECT f.id FROM f WHERE f.type = 'link'), 100, s.reach) l
+    UNION ALL
+    SELECT r.entry_id, r.field_id, jsonb_agg(jsonb_build_object(
+             'id', v.id, 'name', v.name, 'contentType', v.content_type, 'size', v.size) ORDER BY r.position, r.file_id)
+      FROM app.base_entry_file r CROSS JOIN LATERAL app.app_file((s.reach).base_id, r.file_id) v
+     WHERE r.entry_id = ANY (entries) AND r.field_id IN (SELECT f.id FROM f WHERE f.type = 'file')
+     GROUP BY r.entry_id, r.field_id
   )
   SELECT e.id, v.name, COALESCE(v.told, '{}')
     FROM unnest(entries) e (id)
@@ -466,10 +651,11 @@ AS $$
         FROM found v WHERE v.value IS NOT NULL GROUP BY v.entry_id) v ON v.entry_id = e.id
 $$;
 
--- A page of the entries: { entries: [{ id, name, values }], next }, with next as after for the page behind it. The
--- request has a limit, and may have filter and sort as a view does, q and after. A sort by "name" goes by the name.
--- With entry in it that one alone, with all that the page tells of it, by the same query for whichever id. A request
--- that asks for what is not there gives { refused }, null stands for nothing to see at all. Internal.
+-- A page of the entries: { entries: [{ id, name, values }], next, live }, with next as after for the page behind it and
+-- the shown formulas in live that are still to be calculated, see app.app_formulas. The request has a limit, and may
+-- have filter and sort as a view does, q and after. A sort by "name" goes by the name. With entry in it that one alone,
+-- with all that the page tells of it, by the same query for whichever id. A request that asks for what is not there
+-- gives { refused }, null stands for nothing to see at all. Internal.
 CREATE FUNCTION app.read_app_entries(
   of_app uuid, account uuid, grants uuid[], manages boolean, of_page text, of_block text, request jsonb
 ) RETURNS jsonb
@@ -484,7 +670,7 @@ DECLARE
   sorted  jsonb;
   found   jsonb;
 BEGIN
-  IF s.table_id IS NULL OR request ? 'entry' AND of_block IS NOT NULL THEN
+  IF s.table_id IS NULL OR s.chart IS NOT NULL OR request ? 'entry' AND of_block IS NOT NULL THEN
     RETURN NULL;
   END IF;
   refused := app.app_refusal(s, request);
@@ -519,7 +705,8 @@ BEGIN
                  CROSS JOIN LATERAL app.app_entry_values(s, h.ids) v
                   JOIN LATERAL unnest(h.ids) WITH ORDINALITY i (id, n) ON i.id = v.entry_id),
     'next', CASE WHEN jsonb_array_length(found) > most
-                 THEN found -> (most - 1) || jsonb_build_object('sort', sorted) END);
+                 THEN found -> (most - 1) || jsonb_build_object('sort', sorted) END,
+    'live', (SELECT jsonb_agg(n.id) FROM unnest(s.shown) n (id) WHERE (s.fields -> n.id -> 'live')::boolean));
 END;
 $$;
 
@@ -535,9 +722,23 @@ AS $$
     FROM jsonb_each_text(s.options -> 'summaries') a (id, kind)
 $$;
 
+-- What the entries of a group have in common, of a part as app.summary_of_entries and app.chart_of_entries tell it. Of
+-- what is linked that is the name alone. Internal.
+CREATE FUNCTION app.app_group_value(part jsonb, field jsonb) RETURNS jsonb
+  LANGUAGE sql STABLE
+  SET search_path = pg_catalog, pg_temp
+AS $$
+  SELECT CASE WHEN part -> 'value' = 'null' THEN 'null'
+              WHEN field ->> 'compared' = 'link' THEN jsonb_build_object('name', part -> 'name')
+              -- A period.
+              WHEN field ->> 'compared' IN ('created_at', 'updated_at') THEN part -> 'value'
+              ELSE app.app_value(part -> 'value', field ->> 'compared', field ->> 'options') END
+$$;
+
 -- How many entries the view in the block shows to the account, what the summaries of the view come to and the same for
 -- each of its groups, the one without a value last: { count, summary, groups: [{ value, count, summary }], moreGroups }.
--- The columns of a board are all options of its field that can be chosen. The rest as in app.read_app_entries. Internal.
+-- An option that no shown entry has is not told, also where it would be an empty column of a board. The rest as in
+-- app.read_app_entries. Internal.
 CREATE FUNCTION app.summarize_app_view(
   of_app uuid, account uuid, grants uuid[], manages boolean, of_page text, of_block text, request jsonb
 ) RETURNS jsonb
@@ -546,16 +747,13 @@ CREATE FUNCTION app.summarize_app_view(
 AS $$
 DECLARE
   MAX_GROUPS CONSTANT integer := 500;
-  s         CONSTANT app.app_source := app.app_source(of_app, account, grants, manages, of_page, of_block, false);
-  grouped   CONSTANT text := s.options #>> '{group,fieldId}';
-  as_type   CONSTANT text := s.fields -> grouped ->> 'compared';
-  options   CONSTANT text := s.fields -> grouped ->> 'options';
-  backwards CONSTANT boolean := COALESCE((s.options #> '{group,descending}')::boolean, false);
-  refused   jsonb;
-  filters   jsonb;
-  result    jsonb;
+  s       CONSTANT app.app_source := app.app_source(of_app, account, grants, manages, of_page, of_block, false);
+  grouped CONSTANT text := s.options #>> '{group,fieldId}';
+  refused jsonb;
+  filters jsonb;
+  result  jsonb;
 BEGIN
-  IF s.table_id IS NULL OR of_block IS NULL THEN
+  IF s.table_id IS NULL OR s.chart IS NOT NULL OR of_block IS NULL THEN
     RETURN NULL;
   END IF;
   refused := app.app_refusal(s, request - 'sort');
@@ -568,35 +766,23 @@ BEGIN
       SELECT COALESCE(jsonb_agg(k.id), '[]') FROM jsonb_object_keys(s.options -> 'summaries') k (id)))
       || CASE WHEN grouped IS NULL THEN '{}' ELSE jsonb_build_object('group', jsonb_build_object(
            'field', grouped, 'interval', s.options #> '{group,interval}',
-           'direction', CASE WHEN backwards THEN 'desc' ELSE 'asc' END, 'limit', MAX_GROUPS + 1)) END, s.reach) END;
+           'direction', CASE WHEN (s.options #> '{group,descending}')::boolean THEN 'desc' ELSE 'asc' END,
+           'limit', MAX_GROUPS + 1)) END, s.reach) END;
   RETURN jsonb_build_object(
     'count', result -> 'count', 'summary', app.app_summary(s, result -> 'summary'),
     'moreGroups', jsonb_array_length(result -> 'groups') > MAX_GROUPS,
     'groups', (
-      WITH formed AS (
-        SELECT g.part -> 'value' AS value, g.part AS part, g.n
-          FROM jsonb_array_elements(result -> 'groups') WITH ORDINALITY g (part, n) WHERE g.n <= MAX_GROUPS
-        UNION ALL
-        SELECT to_jsonb(o.id), '{"count": 0}', NULL FROM app.base_field_option o
-         WHERE s.presentation = 'board' AND as_type = 'single_select' AND o.field_id = options::uuid AND o.active
-           AND NOT result -> 'groups' @> jsonb_build_array(jsonb_build_object('value', o.id)))
       SELECT COALESCE(jsonb_agg(jsonb_build_object(
-               'value', CASE WHEN f.value = 'null' THEN f.value
-                             -- Without the id: what is linked is told by its name alone.
-                             WHEN as_type = 'link' THEN jsonb_build_object('name', f.part -> 'name')
-                             WHEN as_type IN ('created_at', 'updated_at') THEN f.value
-                             ELSE app.app_value(f.value, as_type, options) END,
-               'count', f.part -> 'count', 'summary', app.app_summary(s, f.part -> 'summary'))
-               ORDER BY f.value = 'null',
-                        CASE WHEN backwards THEN -o.position ELSE o.position END, f.n), '[]')
-        FROM formed f
-        LEFT JOIN app.base_field_option o
-          ON s.presentation = 'board' AND o.field_id = options::uuid AND to_jsonb(o.id) = f.value));
+               'value', app.app_group_value(g.part, s.fields -> grouped), 'count', g.part -> 'count',
+               'summary', app.app_summary(s, g.part -> 'summary')) ORDER BY g.part -> 'value' = 'null', g.n), '[]')
+        FROM jsonb_array_elements(result -> 'groups') WITH ORDINALITY g (part, n) WHERE g.n <= MAX_GROUPS));
 END;
 $$;
-REVOKE EXECUTE ON FUNCTION app.app_field_waits(jsonb), app.app_filter_holds(uuid, uuid, jsonb, jsonb, boolean),
+REVOKE EXECUTE ON FUNCTION app.app_formula_leads(uuid, uuid[]), app.app_field_waits(jsonb),
+  app.app_filter_holds(uuid, uuid, jsonb, jsonb, boolean), app.app_part_seen(jsonb, uuid[], boolean),
+  app.app_view(jsonb, jsonb), app.app_file(uuid, uuid), app.app_group_value(jsonb, jsonb),
   app.shown_version(app.base_app_version, uuid[], boolean, boolean), app.app_reads(text, jsonb),
-  app.app_own_sql(jsonb, uuid), app.app_condition(jsonb, jsonb, uuid), app.app_filter(jsonb, jsonb, uuid),
+  app.app_own_entries(uuid, jsonb, uuid), app.app_condition(jsonb, jsonb, uuid), app.app_filter(jsonb, jsonb, uuid),
   app.app_source(uuid, uuid, uuid[], boolean, text, text, boolean), app.app_refusal(app.app_source, jsonb),
   app.app_filters(app.app_source, uuid, jsonb), app.app_value(jsonb, text, text),
   app.app_entry_values(app.app_source, uuid[]), app.app_summary(app.app_source, jsonb),
