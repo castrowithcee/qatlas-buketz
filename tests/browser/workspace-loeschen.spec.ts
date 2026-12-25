@@ -192,6 +192,14 @@ for (const width of [375, 1280]) {
     await expect(page).toHaveURL(
       new RegExp(`/workspaces/${workspace.id}/projekte$`),
     );
+    if (width >= 768) {
+      await expect(
+        page
+          .getByRole("group", { name: "Seitenleiste" })
+          .locator('[aria-haspopup="menu"]')
+          .first(),
+      ).toContainText(workspace.name);
+    }
     await goTo(other, project.path);
     await expect(other.getByRole("link", { name: title })).toBeVisible();
     await context.close();

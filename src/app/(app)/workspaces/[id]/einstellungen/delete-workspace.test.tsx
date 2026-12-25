@@ -10,12 +10,13 @@ import { afterEach, expect, it, vi } from "vitest";
 import { deleteWorkspaceAction } from "./delete-actions";
 import { DeleteWorkspaceSetting } from "./delete-workspace";
 
+const router = vi.hoisted(() => ({ replace: vi.fn(), refresh: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => router }));
 vi.mock("./delete-actions", () => ({ deleteWorkspaceAction: vi.fn() }));
 
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
-  vi.unstubAllGlobals();
 });
 
 const click = (name: string) =>
@@ -77,13 +78,12 @@ it("offers the way to set up the second factor", async () => {
   ).toBe("/konto/zwei-faktor");
 });
 
-it("loads the app anew once it is deleted", async () => {
-  const assign = vi.fn();
-  vi.stubGlobal("location", { ...window.location, assign });
+it("leaves for the next workspace once it is deleted", async () => {
   vi.mocked(deleteWorkspaceAction).mockResolvedValue({ status: "deleted" });
   await ask();
   type(/zur Bestätigung/, "Dach");
   type(/Authenticator/, "123456");
   await click("Workspace löschen");
-  expect(assign).toHaveBeenCalledWith("/");
+  expect(router.replace).toHaveBeenCalledWith("/");
+  expect(router.refresh).toHaveBeenCalled();
 });

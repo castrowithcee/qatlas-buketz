@@ -11,6 +11,8 @@ import { remainingText } from "./deleted-workspaces";
 import { DeletedWorkspaceList } from "./restore-workspace";
 import { restoreWorkspaceAction } from "./restore-workspace-actions";
 
+const router = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => router }));
 vi.mock("./restore-workspace-actions", () => ({
   restoreWorkspaceAction: vi.fn(),
 }));
@@ -18,7 +20,6 @@ vi.mock("./restore-workspace-actions", () => ({
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
-  vi.unstubAllGlobals();
 });
 
 const WORKSPACE = { id: "w", name: "Dach", left: "noch 12 Tage" };
@@ -35,11 +36,12 @@ it("counts days, and hours on the last one", () => {
   expect(after(0.5)).toBe("noch 1 Stunde");
 });
 
-it("asks, takes it back and loads the workspace anew", async () => {
-  const assign = vi.fn();
-  vi.stubGlobal("location", { ...window.location, assign });
+it("asks, takes it back and opens it", async () => {
   vi.mocked(restoreWorkspaceAction).mockResolvedValue({ status: "restored" });
-  render(<DeletedWorkspaceList workspaces={[WORKSPACE]} />);
+  const onRestored = vi.fn();
+  render(
+    <DeletedWorkspaceList workspaces={[WORKSPACE]} onRestored={onRestored} />,
+  );
   expect(screen.getByText("noch 12 Tage")).toBeDefined();
   await click("Zurückholen: Dach");
   expect(screen.getByRole("dialog").textContent).toContain(
@@ -47,7 +49,10 @@ it("asks, takes it back and loads the workspace anew", async () => {
   );
   await click("Zurückholen");
   expect(restoreWorkspaceAction).toHaveBeenCalledWith("w");
-  expect(assign).toHaveBeenCalledWith("/workspaces/w/projekte");
+  expect(router.push).toHaveBeenCalledWith("/workspaces/w/projekte");
+  expect(router.refresh).toHaveBeenCalled();
+  expect(onRestored).toHaveBeenCalled();
+  expect(screen.queryByRole("dialog")).toBeNull();
 });
 
 it("keeps saying why when the list loses the workspace", async () => {

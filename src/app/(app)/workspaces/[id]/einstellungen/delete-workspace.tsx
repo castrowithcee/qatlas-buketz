@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { Button } from "@/app/_ui/button";
 import { Field, Notice } from "@/app/_ui/form";
@@ -30,6 +31,7 @@ function DeleteWorkspaceSheet({
   name: string;
   onClose: () => void;
 }) {
+  const router = useRouter();
   const [entered, setEntered] = useState({ name: "", code: "" });
   const [refusal, setRefusal] = useState<Refusal>();
   const nameBox = useRef<HTMLDivElement>(null);
@@ -43,8 +45,10 @@ function DeleteWorkspaceSheet({
       () => NO_ANSWER,
     );
     if (answer.status === "deleted") {
-      // A full load: the frame and the router still hold the workspace.
-      window.location.assign(HOME_PATH);
+      // Not a full load, which WebKit takes back when the frame refreshes for the loss meanwhile.
+      router.replace(HOME_PATH);
+      // The frame still lists the workspace.
+      router.refresh();
       return;
     }
     setRefusal(answer);

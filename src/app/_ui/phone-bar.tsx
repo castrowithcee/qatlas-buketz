@@ -176,7 +176,7 @@ function MoreSheet({
           </button>
         ))}
         {account.admin && link(ADMIN_PATH, "Workspace anlegen")}
-        <DeletedWorkspaceList workspaces={deleted} />
+        <DeletedWorkspaceList workspaces={deleted} onRestored={onClose} />
       </section>
       {rest.some((item) => !item.count) && (
         <div>{rest.filter((item) => !item.count).map(entry)}</div>

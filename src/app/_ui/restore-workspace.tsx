@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { TOTP_SETUP_PATH, workspaceProjectsPath } from "@/lib/auth/routes";
 import { Button } from "./button";
@@ -20,10 +21,13 @@ const NO_ANSWER: RestoreAnswer = {
 function RestoreSheet({
   workspace,
   onClose,
+  onRestored,
 }: {
   workspace: DeletedPlace;
   onClose: () => void;
+  onRestored: (() => void) | undefined;
 }) {
+  const router = useRouter();
   const [refusal, setRefusal] =
     useState<Extract<RestoreAnswer, { status: "refused" }>>();
 
@@ -33,8 +37,12 @@ function RestoreSheet({
       () => NO_ANSWER,
     );
     if (answer.status === "refused") return setRefusal(answer);
-    // A full load: the router still holds what was there without it.
-    window.location.assign(workspaceProjectsPath(workspace.id));
+    onClose();
+    onRestored?.();
+    // Not a full load, which WebKit takes back when the frame refreshes for the workspace meanwhile.
+    router.push(workspaceProjectsPath(workspace.id));
+    // The frame does not list it yet.
+    router.refresh();
   }
 
   return (
@@ -64,12 +72,16 @@ function RestoreSheet({
 }
 
 /** Holds the question apart from the list, which may lose the workspace while it is open. */
-export function useRestoreWorkspace() {
+export function useRestoreWorkspace(onRestored?: () => void) {
   const [asked, setAsked] = useState<DeletedPlace | null>(null);
   return {
     ask: setAsked,
     sheet: asked && (
-      <RestoreSheet workspace={asked} onClose={() => setAsked(null)} />
+      <RestoreSheet
+        workspace={asked}
+        onClose={() => setAsked(null)}
+        onRestored={onRestored}
+      />
     ),
   };
 }
@@ -77,10 +89,13 @@ export function useRestoreWorkspace() {
 /** The deleted workspaces as rows. Keep it rendered when there are none, see useRestoreWorkspace. */
 export function DeletedWorkspaceList({
   workspaces,
+  onRestored,
 }: {
   workspaces: DeletedPlace[];
+  /** Before the workspace opens. */
+  onRestored?: () => void;
 }) {
-  const { ask, sheet } = useRestoreWorkspace();
+  const { ask, sheet } = useRestoreWorkspace(onRestored);
   return (
     <>
       {workspaces.length > 0 && (
