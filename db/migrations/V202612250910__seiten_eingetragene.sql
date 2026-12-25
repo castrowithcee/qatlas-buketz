@@ -4,12 +4,16 @@
 --
 -- Checked here and not only by the operations. The worker, which acts for no account, goes on.
 
+-- Beside the lock: a page that leaves what covers it can come to both.
 ALTER TABLE app.page
-  DROP CONSTRAINT page_protection_check,
-  ADD CONSTRAINT page_protection_check CHECK (protection IN ('none', 'locked', 'restricted')),
-  ADD COLUMN protection_subpages boolean NOT NULL DEFAULT false,
-  ADD CONSTRAINT page_protection_subpages_check CHECK (protection = 'restricted' OR NOT protection_subpages);
-CREATE INDEX page_restricted_idx ON app.page (place_id) WHERE protection = 'restricted';
+  ADD COLUMN restricted boolean NOT NULL DEFAULT false,
+  ADD COLUMN restricted_subpages boolean NOT NULL DEFAULT false,
+  -- Of a list that is a copy: the page it was taken from, and those which that one had its own from.
+  ADD COLUMN restriction_sources uuid[],
+  -- Only within a statement: whose list still counts for a page that leaves it, until it has a copy.
+  ADD COLUMN leaves_restriction uuid,
+  ADD CONSTRAINT page_restriction_check CHECK (restricted OR (NOT restricted_subpages AND restriction_sources IS NULL));
+CREATE INDEX page_restricted_idx ON app.page (place_id) WHERE restricted;
 
 -- Ends with the page, the membership in the workspace and the group.
 CREATE TABLE app.page_editor (
@@ -34,12 +38,14 @@ CREATE FUNCTION app.restricting_below(page uuid) RETURNS uuid
   LANGUAGE sql STABLE SECURITY DEFINER
   SET search_path = pg_catalog, pg_temp
 AS $$
-  WITH RECURSIVE up (id, parent_id, covers) AS (
-    SELECT p.id, p.parent_id, p.protection_subpages FROM app.page p WHERE p.id = page
+  WITH RECURSIVE up (parent_id, source) AS (
+    SELECT p.parent_id, CASE WHEN p.restricted_subpages THEN p.id ELSE p.leaves_restriction END
+      FROM app.page p WHERE p.id = page
     UNION ALL
-    SELECT p.id, p.parent_id, p.protection_subpages FROM up JOIN app.page p ON p.id = up.parent_id WHERE NOT up.covers
+    SELECT p.parent_id, CASE WHEN p.restricted_subpages THEN p.id ELSE p.leaves_restriction END
+      FROM up JOIN app.page p ON p.id = up.parent_id WHERE up.source IS NULL
   )
-  SELECT up.id FROM up WHERE up.covers
+  SELECT up.source FROM up WHERE up.source IS NOT NULL
 $$;
 
 -- Whose list counts for the page: its own, otherwise the one that covers it. Null while it is open.
@@ -47,7 +53,7 @@ CREATE FUNCTION app.restricting_page(page uuid) RETURNS uuid
   LANGUAGE sql STABLE SECURITY DEFINER
   SET search_path = pg_catalog, pg_temp
 AS $$
-  SELECT CASE WHEN p.protection = 'restricted' THEN p.id ELSE app.restricting_below(p.id) END
+  SELECT CASE WHEN p.restricted THEN p.id ELSE app.restricting_below(p.id) END
     FROM app.page p WHERE p.id = page
 $$;
 
@@ -89,7 +95,7 @@ BEGIN
   -- Nearly every place.
   IF NOT EXISTS (
     SELECT 1 FROM app.page r
-     WHERE r.place_id = (SELECT p.place_id FROM app.page p WHERE p.id = page) AND r.protection = 'restricted'
+     WHERE r.place_id = (SELECT p.place_id FROM app.page p WHERE p.id = page) AND r.restricted
        AND NOT app.is_page_editor(r.id, app.acting_account())
   ) THEN
     RETURN true;
@@ -98,11 +104,11 @@ BEGIN
     WITH RECURSIVE below (id, is_closed, closes) AS (
       SELECT page, false, NOT app.may_add_below_page(page)
       UNION ALL
-      SELECT c.id, CASE WHEN c.protection = 'restricted' THEN o.closed ELSE b.closes END,
-             CASE WHEN c.protection_subpages THEN o.closed ELSE b.closes END
+      SELECT c.id, CASE WHEN c.restricted THEN o.closed ELSE b.closes END,
+             CASE WHEN c.restricted_subpages THEN o.closed ELSE b.closes END
         FROM below b JOIN app.page c ON c.parent_id = b.id AND c.deleted_at IS NULL
        CROSS JOIN LATERAL (
-         SELECT c.protection = 'restricted' AND NOT app.is_page_editor(c.id, app.acting_account()) AS closed) o
+         SELECT c.restricted AND NOT app.is_page_editor(c.id, app.acting_account()) AS closed) o
     )
     SELECT 1 FROM below WHERE is_closed);
 END;
@@ -118,12 +124,14 @@ END;
 $$;
 -- Restricting and ending that goes through app.restrict_page and app.unrestrict_page alone, which check who does it.
 CREATE TRIGGER page_restriction_added BEFORE INSERT ON app.page
-  FOR EACH ROW WHEN (NEW.protection = 'restricted' AND CURRENT_USER = 'buketz_app')
+  FOR EACH ROW WHEN (CURRENT_USER = 'buketz_app' AND (NEW.restricted OR NEW.leaves_restriction IS NOT NULL))
   EXECUTE FUNCTION app.refuse_restricted_page();
-CREATE TRIGGER page_restriction_changed BEFORE UPDATE OF protection, protection_subpages ON app.page
+CREATE TRIGGER page_restriction_changed
+  BEFORE UPDATE OF restricted, restricted_subpages, restriction_sources, leaves_restriction ON app.page
   FOR EACH ROW WHEN (
-    'restricted' IN (OLD.protection, NEW.protection) AND CURRENT_USER = 'buketz_app'
-    AND (OLD.protection, OLD.protection_subpages) IS DISTINCT FROM (NEW.protection, NEW.protection_subpages))
+    CURRENT_USER = 'buketz_app'
+    AND (OLD.restricted, OLD.restricted_subpages, OLD.restriction_sources, OLD.leaves_restriction)
+      IS DISTINCT FROM (NEW.restricted, NEW.restricted_subpages, NEW.restriction_sources, NEW.leaves_restriction))
   EXECUTE FUNCTION app.refuse_restricted_page();
 
 -- For the row of a page. Whoever restricts pages holds the rows of all that it covers, so each of them orders
@@ -134,7 +142,9 @@ CREATE FUNCTION app.check_page_editor() RETURNS trigger
 AS $$
 DECLARE
   returns_only boolean;
-  moves boolean := true;
+  moves boolean;
+  may boolean;
+  above uuid;
 BEGIN
   IF app.acting_account() IS NULL THEN
     RETURN NEW;
@@ -157,25 +167,40 @@ BEGIN
     IF returns_only THEN
       RETURN NEW;
     END IF;
-    moves := (NEW.parent_id, NEW.restore_parent_id, NEW.position, NEW.place_id, NEW.deleted_at, NEW.deleted_with)
-      IS DISTINCT FROM (OLD.parent_id, OLD.restore_parent_id, OLD.position, OLD.place_id, OLD.deleted_at, OLD.deleted_with);
-    IF NOT app.may_change_page(OLD.id) OR (moves AND NOT app.may_move_page(OLD.id)) THEN
+    moves := (NEW.parent_id, NEW.restore_parent_id, NEW.position, NEW.deleted_at, NEW.deleted_with)
+      IS DISTINCT FROM (OLD.parent_id, OLD.restore_parent_id, OLD.position, OLD.deleted_at, OLD.deleted_with);
+    IF NEW.place_id <> OLD.place_id THEN
+      -- A page follows its parent, which the foreign key holds in the same place. Where the list that counts is the
+      -- same for both, the check of the parent says it all. Every other page below is checked by itself.
+      may := (NEW.parent_id = OLD.parent_id AND NOT OLD.restricted AND NOT EXISTS (
+          SELECT 1 FROM app.page p WHERE p.id = OLD.parent_id AND p.restricted AND NOT p.restricted_subpages)) IS TRUE
+        -- Whoever is only on the list would end it where they manage a place themselves.
+        OR (app.may_change_page(OLD.id)
+          AND (app.restricting_page(OLD.id) IS NULL OR app.has_place_permission(OLD.place_id, 'project.manage')));
+    ELSE
+      may := CASE WHEN moves THEN app.may_move_page(OLD.id) ELSE app.may_change_page(OLD.id) END;
+    END IF;
+    IF NOT may THEN
       RAISE EXCEPTION 'the page is restricted' USING ERRCODE = 'insufficient_privilege', CONSTRAINT = 'page_restricted';
     END IF;
-    moves := NEW.parent_id IS DISTINCT FROM OLD.parent_id;
   END IF;
-  IF moves AND NEW.parent_id IS NOT NULL THEN
-    PERFORM 1 FROM app.page p WHERE p.id = NEW.parent_id FOR SHARE;
-    IF NOT app.may_add_below_page(NEW.parent_id) THEN
+  -- Below what it comes now, and to where it returns from the top.
+  FOR above IN
+    SELECT NEW.parent_id WHERE NEW.parent_id IS DISTINCT FROM OLD.parent_id
+    UNION SELECT NEW.restore_parent_id WHERE NEW.restore_parent_id IS DISTINCT FROM OLD.restore_parent_id
+  LOOP
+    PERFORM 1 FROM app.page p WHERE p.id = above FOR SHARE;
+    IF NOT app.may_add_below_page(above) THEN
       RAISE EXCEPTION 'the page is restricted' USING ERRCODE = 'insufficient_privilege', CONSTRAINT = 'page_restricted';
     END IF;
-  END IF;
+  END LOOP;
   RETURN NEW;
 END;
 $$;
 -- Behind page_tree, which takes the lock of the tree, and page_forget_parent.
 CREATE TRIGGER page_tree_editors_added BEFORE INSERT ON app.page
-  FOR EACH ROW WHEN (NEW.parent_id IS NOT NULL) EXECUTE FUNCTION app.check_page_editor();
+  FOR EACH ROW WHEN (NEW.parent_id IS NOT NULL OR NEW.restore_parent_id IS NOT NULL)
+  EXECUTE FUNCTION app.check_page_editor();
 CREATE TRIGGER page_tree_editors_changed BEFORE UPDATE ON app.page
   FOR EACH ROW WHEN (
     (OLD.title, OLD.type_id, OLD.version, OLD.title_version, OLD.titled_at, OLD.parent_id, OLD.restore_parent_id,
@@ -183,8 +208,8 @@ CREATE TRIGGER page_tree_editors_changed BEFORE UPDATE ON app.page
       IS DISTINCT FROM
     (NEW.title, NEW.type_id, NEW.version, NEW.title_version, NEW.titled_at, NEW.parent_id, NEW.restore_parent_id,
      NEW.position, NEW.place_id, NEW.deleted_at, NEW.deleted_with)
-    -- Restricting is checked by its functions.
-    OR (OLD.protection <> NEW.protection AND 'restricted' NOT IN (OLD.protection, NEW.protection)))
+    -- Restricting ends a lock and is checked by its functions.
+    OR (OLD.protection <> NEW.protection AND CURRENT_USER = 'buketz_app'))
   EXECUTE FUNCTION app.check_page_editor();
 
 -- For what belongs to a page, like app.check_page_unlocked. The names come before those of the lock: whoever may
@@ -236,52 +261,127 @@ CREATE TRIGGER symbol_editors AFTER INSERT OR UPDATE ON app.symbol
   FOR EACH ROW WHEN (NEW.page_id IS NOT NULL) EXECUTE FUNCTION app.check_page_part_editor();
 
 -- A page that leaves what covers it takes the restriction along as its own, wherever it goes: whoever is named
--- does not end a restriction, and in the trash somebody else may be the reason.
+-- does not end a restriction, and in the trash somebody else may be the reason. Back below the same source that
+-- copy ends, or it would hold on to a list that has changed there since.
+
+-- The copy is made when the statement ends. What the same statement does meanwhile, in whatever order, finds what
+-- counted before.
+CREATE FUNCTION app.hold_page_restriction() RETURNS trigger
+  LANGUAGE plpgsql SECURITY DEFINER
+  SET search_path = pg_catalog, pg_temp
+AS $$
+BEGIN
+  NEW.leaves_restriction := app.restricting_below(OLD.parent_id);
+  RETURN NEW;
+END;
+$$;
+CREATE TRIGGER page_tree_restriction_held BEFORE UPDATE OF parent_id ON app.page
+  FOR EACH ROW WHEN (OLD.parent_id IS NOT NULL AND OLD.parent_id IS DISTINCT FROM NEW.parent_id)
+  EXECUTE FUNCTION app.hold_page_restriction();
+
+-- Before copying or ending the lists of these pages. Whoever ends a group or a membership holds it, and takes it off
+-- the lists behind other locks.
+CREATE FUNCTION app.lock_page_editors(ws uuid, pages uuid[]) RETURNS void
+  LANGUAGE plpgsql
+AS $$
+BEGIN
+  PERFORM 1 FROM app.account_group g
+    WHERE g.id IN (SELECT e.group_id FROM app.page_editor e WHERE e.page_id = ANY (pages)) ORDER BY g.id FOR KEY SHARE;
+  PERFORM 1 FROM app.workspace_member wm
+    WHERE wm.workspace_id = ws AND wm.user_id IN (SELECT e.user_id FROM app.page_editor e WHERE e.page_id = ANY (pages))
+    ORDER BY wm.user_id FOR KEY SHARE;
+END;
+$$;
+
 CREATE FUNCTION app.keep_page_restriction() RETURNS trigger
   LANGUAGE plpgsql SECURITY DEFINER
   SET search_path = pg_catalog, pg_temp
 AS $$
 DECLARE
-  source uuid := app.restricting_below(OLD.parent_id);
-  kept uuid[];
+  source uuid := NEW.leaves_restriction;
+  above uuid := app.restricting_below(NEW.parent_id);
+  sources uuid[];
+  changed uuid[];
 BEGIN
-  IF source IS NULL OR app.restricting_below(NEW.parent_id) IS NOT NULL THEN
-    RETURN NULL;
+  IF source IS NOT NULL THEN
+    sources := source || (SELECT p.restriction_sources FROM app.page p WHERE p.id = source);
+    IF above IS NULL OR above <> ALL (sources) THEN
+      -- The page itself. Where it has a list of its own for itself alone, those right below it.
+      changed := ARRAY(
+        WITH RECURSIVE below (id, restricted, covers) AS (
+          SELECT p.id, p.restricted, p.restricted_subpages FROM app.page p WHERE p.id = NEW.id
+          UNION ALL
+          SELECT c.id, c.restricted, c.restricted_subpages
+            FROM below b JOIN app.page c ON c.parent_id = b.id
+           WHERE b.restricted AND NOT b.covers
+        )
+        SELECT b.id FROM below b WHERE NOT b.restricted);
+      PERFORM app.lock_page_editors(NEW.workspace_id, ARRAY[source]);
+      UPDATE app.page SET restricted = true, restricted_subpages = true, restriction_sources = sources
+       WHERE id = ANY (changed);
+      INSERT INTO app.page_editor (page_id, workspace_id, user_id, group_id)
+      SELECT k.id, e.workspace_id, e.user_id, e.group_id
+        FROM app.page_editor e CROSS JOIN unnest(changed) AS k (id)
+       WHERE e.page_id = source ORDER BY e.group_id, e.user_id, k.id;
+    END IF;
+    UPDATE app.page SET leaves_restriction = NULL WHERE id = NEW.id;
   END IF;
-  -- The page itself. Where it has a list of its own for itself alone, those right below it.
-  kept := ARRAY(
-    WITH RECURSIVE below (id, protection, covers) AS (
-      SELECT p.id, p.protection, p.protection_subpages FROM app.page p WHERE p.id = NEW.id
-      UNION ALL
-      SELECT c.id, c.protection, c.protection_subpages
-        FROM below b JOIN app.page c ON c.parent_id = b.id
-       WHERE b.protection = 'restricted' AND NOT b.covers
-    )
-    SELECT b.id FROM below b WHERE b.protection <> 'restricted');
-  UPDATE app.page SET protection = 'restricted', protection_subpages = true WHERE id = ANY (kept);
-  INSERT INTO app.page_editor (page_id, workspace_id, user_id, group_id)
-  SELECT k.id, e.workspace_id, e.user_id, e.group_id
-    FROM app.page_editor e CROSS JOIN unnest(kept) AS k (id)
-   WHERE e.page_id = source ORDER BY e.group_id, e.user_id, k.id;
+  IF above IS NOT NULL THEN
+    -- As far down as the one above counts.
+    changed := ARRAY(
+      WITH RECURSIVE below (id, covers, ends) AS (
+        SELECT p.id, p.restricted_subpages, COALESCE(above = ANY (p.restriction_sources), false)
+          FROM app.page p WHERE p.id = NEW.id
+        UNION ALL
+        SELECT c.id, c.restricted_subpages, COALESCE(above = ANY (c.restriction_sources), false)
+          FROM below b JOIN app.page c ON c.parent_id = b.id WHERE b.ends OR NOT b.covers
+      )
+      SELECT b.id FROM below b WHERE b.ends);
+    PERFORM app.lock_page_editors(NEW.workspace_id, changed);
+    UPDATE app.page SET restricted = false, restricted_subpages = false, restriction_sources = NULL
+     WHERE id = ANY (changed);
+    DELETE FROM app.page_editor WHERE page_id = ANY (changed);
+  END IF;
   RETURN NULL;
 END;
 $$;
 CREATE TRIGGER page_keep_restriction AFTER UPDATE OF parent_id ON app.page
-  FOR EACH ROW WHEN (OLD.parent_id IS NOT NULL AND OLD.parent_id IS DISTINCT FROM NEW.parent_id)
+  FOR EACH ROW WHEN (OLD.parent_id IS DISTINCT FROM NEW.parent_id)
   EXECUTE FUNCTION app.keep_page_restriction();
 
--- For whoever moves pages and locks places: groups come before those, and the lists may name some that the pages
--- take along. Between the lock of the tree and those of the places.
+-- For whoever moves these pages with all below them, or brings them back with those that wait for them at the top:
+-- groups come before places, and the lists may name some. Between the lock of the tree and those of the places.
 CREATE FUNCTION app.lock_page_editor_groups(pages uuid[]) RETURNS void
   LANGUAGE sql SECURITY DEFINER
   SET search_path = pg_catalog, pg_temp
 AS $$
+  WITH RECURSIVE below (id) AS (
+    SELECT unnest(pages)
+    UNION
+    SELECT c.id FROM below b JOIN app.page c ON c.parent_id = b.id OR c.restore_parent_id = b.id
+  )
   SELECT 1 FROM app.account_group g
    WHERE g.id IN (SELECT e.group_id FROM app.page_editor e
                    WHERE e.page_id IN (
-                     SELECT app.restricting_page(c.id) FROM unnest(pages) AS c (id)
-                     UNION SELECT app.restricting_below(c.id) FROM unnest(pages) AS c (id)))
+                     SELECT p.id FROM below b JOIN app.page p ON p.id = b.id WHERE p.restricted
+                     UNION SELECT app.restricting_below(m.id) FROM unnest(pages) AS m (id)))
    ORDER BY g.id FOR KEY SHARE
+$$;
+
+-- As before, and whoever fills a group manages the places of the pages that are shared with it or name it as their
+-- editors: neither is a role in the place. Also while the page or its place is in the trash, both may come back.
+CREATE OR REPLACE FUNCTION app.may_fill_group(g uuid) RETURNS boolean
+  LANGUAGE sql VOLATILE SECURITY DEFINER
+  SET search_path = pg_catalog, pg_temp
+AS $$
+  SELECT NOT EXISTS (SELECT 1 FROM app.place_group pg
+                      WHERE pg.group_id = g AND NOT app.may_give_place_role(pg.place_id, pg.role_id))
+     AND NOT EXISTS (SELECT 1 FROM app.base_app_access a
+                      WHERE a.group_id = g AND NOT app.may_give_place_permission(a.base_id, 'project.manage'))
+     AND NOT EXISTS (SELECT 1 FROM app.page_share s
+                      WHERE s.group_id = g AND NOT app.may_give_place_permission(s.place_id, 'project.manage'))
+     AND NOT EXISTS (SELECT 1 FROM app.page_editor e JOIN app.page p ON p.id = e.page_id
+                      WHERE e.group_id = g AND NOT app.may_give_place_permission(p.place_id, 'project.manage'))
 $$;
 
 -- The shares that reach the page, those of the pages above it with their subpages included.
@@ -370,27 +470,32 @@ DECLARE
 BEGIN
   PERFORM app.lock_page_tree(p.workspace_id) FROM app.page p WHERE p.id = page;
   SELECT * INTO at FROM app.page p WHERE p.id = page AND p.deleted_at IS NULL;
-  PERFORM 1 FROM app.account_group g WHERE g.id = ANY (groups) ORDER BY g.id FOR KEY SHARE;
+  -- Those on the list as well, see app.lock_page_editors. The list is read behind it.
+  PERFORM 1 FROM app.account_group g
+    WHERE g.id = ANY (groups) OR g.id IN (SELECT e.group_id FROM app.page_editor e WHERE e.page_id = page)
+    ORDER BY g.id FOR KEY SHARE;
   -- Whoever takes the right to manage away holds it too.
   PERFORM app.lock_place_members(at.place_id);
   IF at.id IS NULL OR app.acting_token() IS NOT NULL OR NOT app.has_place_permission(at.place_id, 'project.manage') THEN
     RAISE EXCEPTION 'the page is not managed' USING ERRCODE = 'insufficient_privilege', CONSTRAINT = 'page_restriction_right';
   END IF;
   PERFORM 1 FROM app.workspace_member wm
-    WHERE wm.workspace_id = at.workspace_id AND wm.user_id = ANY (accounts) ORDER BY wm.user_id FOR KEY SHARE;
+    WHERE wm.workspace_id = at.workspace_id
+      AND (wm.user_id = ANY (accounts) OR wm.user_id IN (SELECT e.user_id FROM app.page_editor e WHERE e.page_id = page))
+    ORDER BY wm.user_id FOR KEY SHARE;
   PERFORM 1 FROM app.page p
     WHERE p.id IN (
       WITH RECURSIVE below (id) AS (
         SELECT at.id
         UNION ALL
-        SELECT c.id FROM below b JOIN app.page c ON c.parent_id = b.id WHERE covers OR at.protection_subpages
+        SELECT c.id FROM below b JOIN app.page c ON c.parent_id = b.id WHERE covers OR at.restricted_subpages
       )
       SELECT b.id FROM below b)
     ORDER BY p.id FOR NO KEY UPDATE;
 END;
 $$;
 
--- Restricts the page to these, or changes the list. Those of whom only the number is known stay on it. False and
+-- Restricts the page to these, or changes the list, and ends a lock. Those of whom only the number is known stay on it. False and
 -- nothing is changed when one of them is unknown, not seen or not among those who may edit.
 CREATE FUNCTION app.restrict_page(page uuid, covers boolean, accounts uuid[], groups uuid[]) RETURNS boolean
   LANGUAGE plpgsql SECURITY DEFINER
@@ -425,14 +530,16 @@ BEGIN
       UNION SELECT NULL, g FROM unnest(groups) g) n
    WHERE p.id = page
   ON CONFLICT DO NOTHING;
-  UPDATE app.page p SET protection = 'restricted', protection_subpages = covers WHERE p.id = page;
+  UPDATE app.page p
+     SET protection = 'none', restricted = true, restricted_subpages = covers, restriction_sources = NULL
+   WHERE p.id = page;
   -- Open pages are asked about again, also when only the list is another one.
   PERFORM pg_notify('buketz_access', p.workspace_id::text) FROM app.page p WHERE p.id = page;
   RETURN true;
 END;
 $$;
 
--- Ends the restriction of the page with its list. One that covers it from above stays.
+-- Ends the restriction of the page with its list, and a lock beside it. One that covers it from above stays.
 CREATE FUNCTION app.unrestrict_page(page uuid) RETURNS void
   LANGUAGE plpgsql SECURITY DEFINER
   SET search_path = pg_catalog, pg_temp
@@ -440,7 +547,8 @@ AS $$
 BEGIN
   PERFORM app.lock_page_restriction(page, false, '{}', '{}');
   DELETE FROM app.page_editor e WHERE e.page_id = page;
-  UPDATE app.page p SET protection = 'none', protection_subpages = false WHERE p.id = page AND p.protection = 'restricted';
+  UPDATE app.page p SET protection = 'none', restricted = false, restricted_subpages = false, restriction_sources = NULL
+   WHERE p.id = page AND p.restricted;
   PERFORM pg_notify('buketz_access', p.workspace_id::text) FROM app.page p WHERE p.id = page;
 END;
 $$;

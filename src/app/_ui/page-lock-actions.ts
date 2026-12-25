@@ -55,17 +55,18 @@ const done = (message: string): Answer => ({ ok: true, message });
 export async function setPageLockAction(
   pageId: string,
   isLocked: boolean,
-): Promise<Answer> {
+): Promise<Answer & { isFinal?: boolean }> {
   const actor = await getSessionActor(await headers());
   if (!actor) return refused(SIGNED_OUT);
   const input = INPUT.safeParse([pageId, isLocked]);
   if (!input.success) return refused(INVALID);
   const [id, isWanted] = input.data;
-  const { status } = await protectPage(actor, id, isWanted ? "locked" : "none");
+  const result = await protectPage(actor, id, isWanted ? "locked" : "none");
   refresh();
-  return status === "changed"
-    ? done(isWanted ? LOCKED : "Entsperrt")
-    : refused(MESSAGES[status]);
+  if (result.status !== "changed") return refused(MESSAGES[result.status]);
+  // Nobody locks a page that has a list of its own.
+  const isFinal = result.page.protection === "restricted";
+  return { ...done(isWanted ? LOCKED : "Entsperrt"), isFinal };
 }
 
 /** Leaves the page to everybody with the right, to nobody for now or to those on a list. */
@@ -91,8 +92,8 @@ export async function changePageLockAction(
       ? done("Gespeichert")
       : refused(MANAGED[status]);
   }
-  const hadList =
-    (await getPageProtection(actor, id))?.protection === "restricted";
+  const restriction = (await getPageProtection(actor, id))?.restriction;
+  const hadList = !!restriction && !restriction.inheritedFrom;
   if (hadList) {
     const { status } = await unrestrictPage(actor, id);
     if (status !== "changed") return refused(MANAGED[status]);

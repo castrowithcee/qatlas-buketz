@@ -21,6 +21,8 @@ import {
 import type { CollabMessage } from "@/lib/pages/collab-protocol";
 import { FRAGMENT } from "@/lib/pages/collab/state";
 import { embedInPage, takeFromPage } from "@/lib/pages/embed";
+import { purgeTrashedPages } from "@/lib/pages/trash";
+import { addGroupMember, deleteGroup } from "@/lib/groups";
 import { sharePageWithAccount, sharePageWithGroup } from "@/lib/shares";
 import { createApiTokenValue } from "@/lib/tokens/token";
 import {
@@ -133,7 +135,7 @@ const sendImage = (page: string, who: Name) =>
 /** All that a restricted page has to keep. */
 const stateOf = (page: string) =>
   sql(
-    `SELECT concat_ws('|', p.title, p.type_id, p.version, p.title_version, p.protection, p.protection_subpages,
+    `SELECT concat_ws('|', p.title, p.type_id, p.version, p.title_version, p.protection, p.restricted, p.restricted_subpages,
             p.place_id, COALESCE(p.parent_id::text, '-'), p.position, p.deleted_at IS NULL, h.revision, h.state_revision,
             (SELECT count(*) FROM app.page_change c WHERE c.page_id = p.id),
             (SELECT max(s.revision) FROM app.page_state s WHERE s.page_id = p.id),
@@ -152,7 +154,9 @@ const listOf = (page: string) =>
   );
 const protectionOf = (page: string) =>
   sql(
-    `SELECT protection || CASE WHEN protection_subpages THEN '+' ELSE '' END FROM app.page WHERE id = '${page}'`,
+    `SELECT concat_ws(' ', CASE WHEN protection <> 'none' OR NOT restricted THEN protection END,
+            CASE WHEN restricted THEN 'restricted' || CASE WHEN restricted_subpages THEN '+' ELSE '' END END)
+       FROM app.page WHERE id = '${page}'`,
   );
 const versionOf = (page: string) =>
   Number(sql(`SELECT version FROM app.page WHERE id = '${page}'`));
@@ -246,6 +250,11 @@ INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id) VA
   ('${team.project}', '${ws.own}', 'project', '${ids.friend}', ${role("project_manager")}),
   ('${team.base}', '${ws.own}', 'base', '${ids.friend}', ${role("project_viewer")});`,
   );
+  // Which managing groups takes.
+  const managers = [ids.admin, ids.owner].map((id) => `'${id}'`).join(",");
+  admin(`INSERT INTO app.auth_two_factor (secret, backup_codes, user_id, verified)
+  SELECT 's', 'b', id, true FROM app.auth_user WHERE id IN (${managers});
+UPDATE app.auth_user SET two_factor_enabled = true WHERE id IN (${managers});`);
 });
 afterAll(tearDown);
 
@@ -502,10 +511,22 @@ describe("a restricted page", () => {
     expect(batch.results.map(({ status }) => status)).toEqual([403]);
     expect([stateOf(id), stateOf(under.id)]).toEqual(before);
 
-    // The one on the list does all of it, except for the restriction.
+    // Another place is up to who manages this one.
+    for (const way of [
+      "place",
+      "place preview",
+      "together to a place",
+      "preview of that",
+    ]) {
+      const { message, next } = await refused(ways[way]!("member"));
+      expect(message, way).toContain("manages its place");
+      expect(next, way).toContain("to move it");
+    }
+    expect([stateOf(id), stateOf(under.id)]).toEqual(before);
+
+    // The one on the list does all else, except for the restriction.
     delete ways.lock;
     delete ways.deletion;
-    delete ways["together to a place"];
     for (const way of [
       "title",
       "insert",
@@ -516,8 +537,6 @@ describe("a restricted page", () => {
       "new page below",
       "page put below",
       "page below",
-      "place preview",
-      "preview of that",
       "deletion preview",
     ]) {
       const response = await ways[way]!("member");
@@ -654,7 +673,9 @@ describe("a restricted page", () => {
       for (const who of ["colleague", "friend"] as const) {
         expect(acting(who, way), way).toContain("the page is restricted");
       }
-      if (!way.includes("protection =")) {
+      if (way.includes("place_id = ")) {
+        expect(acting("member", way), way).toContain("the page is restricted");
+      } else if (!way.includes("protection =")) {
         expect(acting("member", way), way).not.toContain("ERROR");
       }
     }
@@ -666,11 +687,13 @@ describe("a restricted page", () => {
     // The restriction itself has only its functions, also for whoever may use them.
     for (const who of ["member", "colleague", "friend", "owner"] as const) {
       for (const way of [
-        change("protection = 'none', protection_subpages = false"),
-        change("protection_subpages = false"),
-        `UPDATE page SET protection = 'restricted' WHERE id = '${free.id}';`,
-        `INSERT INTO page (id, workspace_id, place_id, position, title, type_id, created_by, protection)
-           VALUES (gen_random_uuid(), '${ws.own}', '${team.teamspace}', 99, 'x', '${otherType}', app.acting_account(), 'restricted');`,
+        change("restricted = false, restricted_subpages = false"),
+        change("restricted_subpages = false"),
+        change(`restriction_sources = '{${free.id}}'`),
+        `UPDATE page SET restricted = true WHERE id = '${free.id}';`,
+        `UPDATE page SET leaves_restriction = '${id}' WHERE id = '${free.id}';`,
+        `INSERT INTO page (id, workspace_id, place_id, position, title, type_id, created_by, restricted)
+           VALUES (gen_random_uuid(), '${ws.own}', '${team.teamspace}', 99, 'x', '${otherType}', app.acting_account(), true);`,
       ]) {
         expect(acting(who, way), way).toContain("the page is restricted");
       }
@@ -736,6 +759,38 @@ describe("the list", () => {
       setRole("colleague", "project_editor");
     }
     await ok(append(id, "colleague"));
+  });
+
+  it("takes nobody in over a group that they could only fill", async () => {
+    const group = addGroup("Benannt", ["colleague"], "project_editor");
+    const { id } = await create("Nur die Gruppe");
+    const add = (who: Name) =>
+      addGroupMember(actor("admin"), ws.own, group, ids[who]);
+    // Whoever manages groups, and edits where this one does.
+    setRole("admin", "project_editor");
+    try {
+      expect(await add("friend")).toEqual({ status: "added" });
+      await restrict(id, { groups: [group] });
+      const refuses = async () => {
+        for (const who of ["admin", "member"] as const) {
+          expect(await add(who)).toEqual({ status: "group_not_assignable" });
+          const direct = acting("admin", join(group, who).replace("app.", ""));
+          expect(direct).toContain("row-level security");
+          expect(direct).not.toContain(id);
+        }
+      };
+      await refuses();
+      await refused(append(id, "admin"));
+      // It may come back with its list.
+      await ok(remove(id, "colleague"));
+      await refuses();
+      await ok(restore(id));
+      setRole("admin", "project_manager");
+      expect(await add("member")).toEqual({ status: "added" });
+    } finally {
+      setRole("admin", "project_viewer");
+      admin(`DELETE FROM app.account_group WHERE id = '${group}';`);
+    }
   });
 
   it("loses whoever leaves the workspace", async () => {
@@ -995,6 +1050,140 @@ describe("with the pages below", () => {
     ]);
   });
 
+  it("comes along to below another list as well, unless the same one counts there", async () => {
+    const top = await restricted("Erste Liste", {
+      accounts: ["member"],
+      subpages: true,
+    });
+    const other = await restricted("Zweite Liste", {
+      accounts: ["member", "colleague"],
+      subpages: true,
+    });
+    const child = (await create("Wechselt", "x", { parentId: top })).id;
+    const inner = (await create("Innen", "x", { parentId: top })).id;
+    await ok(put(child, other));
+    expect([protectionOf(child), listOf(child)]).toEqual([
+      "restricted+",
+      ids.member,
+    ]);
+    await refused(append(child, "colleague"));
+    await ok(put(child, null));
+    expect(listOf(child)).toBe(ids.member);
+    await ok(put(inner, child));
+    await ok(put(child, top));
+    // Below the first list again there is nothing left of a copy, whichever way they came.
+    for (const page of [child, inner]) {
+      expect([protectionOf(page), listOf(page)]).toEqual(["none", ""]);
+    }
+    await ok(put(inner, top));
+    expect(protectionOf(inner)).toBe("none");
+  });
+
+  it("does not go out of date on a page that comes back to it", async () => {
+    const top = await restricted("Quelle", {
+      accounts: ["member"],
+      subpages: true,
+    });
+    const [child, own, changed, apart] = await Promise.all(
+      ["Kopie", "Eigene", "Geändert", "Für sich"].map(
+        async (title) => (await create(title, "x", { parentId: top })).id,
+      ),
+    ).then((found) => found as [string, string, string, string]);
+    const below = (await create("Darunter", "x", { parentId: apart })).id;
+    await restrict(own, { accounts: ["member"], subpages: true });
+    await restrict(apart, { accounts: ["member"] });
+    for (const page of [child, own, changed, apart]) await ok(put(page, null));
+    expect([child, below].map(protectionOf)).toEqual([
+      "restricted+",
+      "restricted+",
+    ]);
+    // Decided on by who manages the place, even if to the same.
+    await restrict(changed, { accounts: ["member"], subpages: true });
+    await restrict(top, { accounts: ["member", "colleague"], subpages: true });
+    for (const page of [child, own, changed, apart]) await ok(put(page, top));
+    expect([child, own, changed, apart, below].map(protectionOf)).toEqual([
+      "none",
+      "restricted+",
+      "restricted+",
+      "restricted",
+      "none",
+    ]);
+    for (const page of [child, below]) {
+      expect(listOf(page)).toBe("");
+      await ok(append(page, "colleague"));
+    }
+    for (const page of [own, changed, apart]) {
+      await refused(append(page, "colleague"));
+    }
+    // Below a page that had it from there itself, and that is under it again since.
+    await ok(put(child, null));
+    const low = (await create("Tief", "x", { parentId: child })).id;
+    await ok(put(low, null));
+    await ok(put(child, top));
+    await ok(put(low, child));
+    expect([protectionOf(low), listOf(low)]).toEqual(["none", ""]);
+  });
+
+  it("leaves a lock as it was, which those on the list still end", async () => {
+    const top = await restricted("Mit Schloss", {
+      accounts: ["member"],
+      subpages: true,
+    });
+    const child = (await create("Gesperrt", "x", { parentId: top })).id;
+    await ok(protect(child, "locked"));
+    await ok(put(child, null));
+    expect([protectionOf(child), listOf(child)]).toEqual([
+      "locked restricted+",
+      ids.member,
+    ]);
+    const states = async () =>
+      Object.fromEntries(
+        await Promise.all(
+          (["member", "colleague", "admin"] as const).map(async (who) => {
+            const seen = (await seenBy(child, who))!;
+            expect(seen.restriction).toMatchObject({ inheritedFrom: null });
+            expect((await get(child, who)).protection).toBe(seen.protection);
+            return [who, [seen.protection, seen.canChange]] as const;
+          }),
+        ),
+      );
+    expect(await states()).toEqual({
+      member: ["locked", false],
+      colleague: ["restricted", false],
+      admin: ["restricted", false],
+    });
+    await refused(append(child), 409, "page_locked");
+    for (const who of ["colleague", "friend"] as const) {
+      await refused(append(child, who));
+      await refused(protect(child, "none", who));
+    }
+    const unlock = `UPDATE page SET protection = 'none' WHERE id = '${child}';`;
+    expect(acting("colleague", unlock)).toContain("the page is restricted");
+    expect(await ok<Page>(protect(child, "none"))).toMatchObject({
+      protection: "restricted",
+    });
+    await ok(append(child));
+    await refused(append(child, "colleague"));
+    await refused(protect(child, "locked"));
+
+    // Under the list again it only has the lock, and both end with what who manages the place does.
+    const lock = async () => {
+      await ok(put(child, top));
+      await ok(protect(child, "locked"));
+      await ok(put(child, null));
+    };
+    await lock();
+    await ok(put(child, top));
+    expect(protectionOf(child)).toBe("locked");
+    await ok(put(child, null));
+    await restrict(child);
+    expect(protectionOf(child)).toBe("restricted");
+    await unrestrictPage(actor("friend"), child);
+    await lock();
+    await unrestrictPage(actor("friend"), child);
+    expect(protectionOf(child)).toBe("none");
+  });
+
   it("nothing above is moved or deleted without the right to all of it", async () => {
     const top = (await create("Ordner")).id;
     const child = (await create("Geheimname", "x", { parentId: top })).id;
@@ -1041,7 +1230,10 @@ describe("with the pages below", () => {
 
 describe("the trash", () => {
   it("gives a page back restricted, to where it was and nowhere else", async () => {
-    const id = await restricted("Weg und zurück");
+    const id = await restricted("Weg und zurück", {
+      accounts: ["member", "friend"],
+    });
+    const list = listOf(id);
     await refused(remove(id, "colleague"));
     await ok(remove(id));
     // While it is there nobody restricts it, nor ends that.
@@ -1073,19 +1265,32 @@ describe("the trash", () => {
     }
     const back = await ok<Page>(restore(id, "colleague"));
     expect(back.protection).toBe("restricted");
-    expect(listOf(id)).toBe(ids.member);
+    expect(listOf(id)).toBe(list);
     await refused(append(id, "colleague"));
 
     await ok(remove(id));
-    await ok(preview("member"));
-    await ok(restore(id, "member", { projectId: team.project }));
-    expect(listOf(id)).toBe(ids.member);
+    // Whoever is on the list alone gets it nowhere else, on no way.
+    for (const send of [
+      () => preview("member"),
+      () => restore(id, "member", { projectId: team.project }),
+    ]) {
+      expect((await refused(send())).message).toContain("manages its place");
+    }
+    expect(
+      acting(
+        "member",
+        `${trash}UPDATE page SET deleted_at = NULL, deleted_with = NULL, place_id = '${team.project}' WHERE id = '${id}';`,
+      ),
+    ).toContain("the page is restricted");
+    await ok(preview("friend"));
+    await ok(restore(id, "friend", { projectId: team.project }));
+    expect(listOf(id)).toBe(list);
     await refused(append(id, "colleague"));
   });
 
   it("loses no restriction of a page above on the way", async () => {
     const top = await restricted("Dach", {
-      accounts: ["member"],
+      accounts: ["member", "friend"],
       subpages: true,
     });
     const names = ["Eins", "Zwei", "Drei"];
@@ -1100,17 +1305,20 @@ describe("the trash", () => {
     expect(back.parentId).toBeNull();
     await refused(append(first, "colleague"));
     await ok(append(first));
+    expect(protectionOf(first)).toBe("restricted+");
     // Whoever may not change them brings back what belongs together all the same.
     const again = await ok<Page>(restore(top, "colleague"));
     expect(again.protection).toBe("restricted");
     expect((await get(first)).parentId).toBe(top);
     expect((await get(third)).parentId).toBe(top);
+    // Its list counts again, and no copy of it stays behind.
+    expect([protectionOf(first), listOf(first)]).toEqual(["none", ""]);
     for (const id of [top, first, third]) {
       await refused(append(id, "colleague"));
     }
 
     // Left behind in the trash when the page above goes elsewhere.
-    await ok(move(top));
+    await ok(move(top, "friend"));
     const left = await ok<Page>(restore(second, "colleague"));
     expect(left).toMatchObject({ parentId: null, protection: "restricted" });
     await refused(append(second, "colleague"));
@@ -1147,18 +1355,99 @@ COMMIT;\n`,
   });
 });
 
+describe("the runtime role", () => {
+  const trash =
+    "SELECT set_config('buketz.page_trash', 'on', true) \\g /dev/null\n";
+  const top = (editors: Editors = { accounts: ["member"], subpages: true }) =>
+    restricted("Geschlossen", editors);
+  const tree = async (parentId: string) => {
+    const mid = (await create("Mitte", "x", { parentId })).id;
+    return [mid, (await create("Unten", "x", { parentId: mid })).id] as const;
+  };
+
+  it("brings no page below a list by where it would return to", async () => {
+    const id = await top();
+    const own = (await create("Von mir")).id;
+    const set = `UPDATE page SET restore_parent_id = '${id}' WHERE id = '${own}';`;
+    const back = `UPDATE page SET parent_id = '${id}', restore_parent_id = NULL WHERE id = '${own}';`;
+    const added = randomUUID();
+    for (const way of [
+      `${set}\n${back}`,
+      `INSERT INTO page (id, workspace_id, place_id, restore_parent_id, position, title, type_id, created_by)
+  VALUES ('${added}', '${ws.own}', '${team.teamspace}', '${id}', 99, 'x', '${otherType}', app.acting_account());`,
+    ]) {
+      expect(acting("colleague", way), way).toContain("the page is restricted");
+      expect(acting("member", way), way).not.toContain("ERROR");
+    }
+  });
+
+  it("finds within a statement what counted before it, in any order", async () => {
+    const id = await top();
+    const [mid, low] = await tree(id);
+    await ok(remove(id));
+    // What anybody may: back to the top until the page above is there again.
+    const back = `deleted_at = NULL, deleted_with = NULL, parent_id = NULL, restore_parent_id = parent_id`;
+    const rename = "title = 'x', deleted_at = NULL, deleted_with = NULL";
+    const change = (what: string, page: string) =>
+      `UPDATE page SET ${what} WHERE id = '${page}' RETURNING 1`;
+    const write = `INSERT INTO page_change (page_id, workspace_id, revision, yjs_update, blocks, created_by)
+  VALUES ('${low}', '${ws.own}', 99, '\\x0000', '{}', app.acting_account()) RETURNING 1`;
+    const both = (a: string, b: string) =>
+      `${trash}WITH a AS (${a}), b AS (${b}) SELECT 1;`;
+    const detach = change(back, mid);
+    for (const other of [
+      change(rename, low),
+      write,
+      change(
+        "parent_id = NULL, deleted_at = NULL, deleted_with = NULL, position = 77",
+        low,
+      ),
+    ]) {
+      for (const way of [both(detach, other), both(other, detach)]) {
+        expect(acting("colleague", way), way).toContain(
+          "the page is restricted",
+        );
+      }
+    }
+    // Both at once are only returned, and neither loses the list.
+    for (const way of [
+      both(detach, change(back, low)),
+      both(change(back, low), detach),
+    ]) {
+      const out = acting(
+        "colleague",
+        `${way}\nSELECT 'open ' || count(*) FROM page WHERE id IN ('${mid}', '${low}') AND NOT restricted;\n${change("title = 'x'", low)};`,
+      );
+      expect(out, way).toContain("open 0");
+      expect(out, way).toContain("the page is restricted");
+    }
+  });
+
+  it("leaves a statement with nothing of its own behind", async () => {
+    const id = await top();
+    const [mid, low] = await tree(id);
+    await ok(put(mid, null));
+    await ok(put(low, id));
+    expect(
+      sql(`SELECT count(*) FROM app.page WHERE leaves_restriction IS NOT NULL`),
+    ).toBe("0");
+  });
+});
+
 describe("another place", () => {
   it("takes the page with its list, which counts for whoever edits there", async () => {
     const { id } = await create("Umzug");
     await share(id, "guest");
-    await restrict(id, { accounts: ["member", "guest", "colleague"] });
+    await restrict(id, {
+      accounts: ["member", "guest", "colleague", "friend"],
+    });
     const low = (await create("Unterseite", "x", { parentId: id })).id;
     setRole("colleague", "project_viewer", team.project);
     try {
-      await refused(move(id, "friend"));
-      await ok(move(id));
+      await refused(move(id));
+      await ok(move(id, "friend"));
       expect(protectionOf(id)).toBe("restricted");
-      expect(listOf(id).split(",")).toHaveLength(3);
+      expect(listOf(id).split(",")).toHaveLength(4);
       expect(await get(low)).toMatchObject({ protection: "none" });
       // The share has ended with the place, and the list is none.
       await refused(appendShared(id, "guest"), 404, "not_found");
@@ -1177,26 +1466,97 @@ describe("another place", () => {
 
   it("does not free a page that only one above restricted", async () => {
     const top = await restricted("Bleibt hier", {
-      accounts: ["member"],
+      accounts: ["member", "friend"],
       subpages: true,
     });
     const child = (await create("Geht", "x", { parentId: top })).id;
     const mate = (await create("Geht mit", "x", { parentId: top })).id;
-    await refused(move(child, "colleague"));
-    await ok(move(child));
-    await ok(
-      call("member", "POST", "/pages/move", {
+    const together = (who: Name) =>
+      call(who, "POST", "/pages/move", {
         pages: [{ id: mate, version: versionOf(mate) }],
         projectId: team.project,
-      }),
-    );
+      });
+    await refused(move(child, "colleague"));
+    await refused(move(child));
+    await refused(together("member"));
+    await ok(move(child, "friend"));
+    await ok(together("friend"));
     for (const id of [child, mate]) {
       expect([protectionOf(id), listOf(id)]).toEqual([
         "restricted+",
-        ids.member,
+        listOf(top),
       ]);
       await refused(append(id, "colleague"));
     }
+  });
+
+  it("gets nobody rid of a list who is only on it", async () => {
+    // In their own place they would manage it.
+    const { id: area } = await ok(
+      call("member", "PUT", `/workspaces/${ws.own}/personal-area`),
+    );
+    const own = await restricted("Zu mir");
+    const under = (await create("Darüber")).id;
+    const low = (await create("Darin", "x", { parentId: under })).id;
+    const side = (await create("Daneben", "x", { parentId: under })).id;
+    await restrict(low);
+    const covering = await restricted("Oberhalb", {
+      accounts: ["member"],
+      subpages: true,
+    });
+    const child = (await create("Unterhalb", "x", { parentId: covering })).id;
+    const before = [own, under, low, covering, child].map(stateOf);
+    const home = { projectId: undefined, personalId: area };
+    for (const id of [own, under, covering, child]) {
+      const pages = [{ id, version: versionOf(id) }];
+      for (const send of [
+        () => move(id, "member", home),
+        () =>
+          call(
+            "member",
+            "GET",
+            `/pages/${id}/place/preview?personalId=${area}`,
+          ),
+        () =>
+          call("member", "POST", "/pages/move", { pages, personalId: area }),
+        () =>
+          call("member", "POST", "/pages/move/preview", {
+            pages: [id],
+            personalId: area,
+          }),
+      ]) {
+        const { message, next } = await refused(send());
+        expect(message).toContain("manages its place");
+        expect(next).not.toMatch(/Zu mir|Darin|Konto/);
+      }
+    }
+    const to = (what: string, ...pages: string[]) =>
+      `UPDATE page SET place_id = '${area}'${what} WHERE id IN (${pages.map((id) => `'${id}'`).join(",")});`;
+    for (const way of [
+      to("", own),
+      to("", under, low, side),
+      to(", parent_id = NULL", child),
+      to("", covering, child),
+      // Out of what covers it first.
+      `UPDATE page SET parent_id = NULL WHERE id = '${child}';\n${to("", child)}`,
+      // One after the other, below first.
+      `SET CONSTRAINTS ALL DEFERRED;\n${to("", side)}\n${to("", low)}\n${to("", under)}`,
+    ]) {
+      expect(acting("member", way), way).toContain("the page is restricted");
+    }
+    expect([own, under, low, covering, child].map(stateOf)).toEqual(before);
+
+    // Who manages the place and is on no list does not either, and with both it goes.
+    await refused(move(under, "friend"));
+    await restrict(low, { accounts: ["friend"] });
+    await ok(move(under, "friend"));
+    expect([protectionOf(low), listOf(low)]).toEqual([
+      "restricted",
+      ids.friend,
+    ]);
+    // Without a restriction in it a page still goes home.
+    const free = (await create("Ganz frei")).id;
+    await ok(move(free, "member", home));
   });
 
   it("goes with its place, whoever is on the list", async () => {
@@ -1263,9 +1623,9 @@ ${statements}
     20,
   );
   expect(out).not.toContain("ERROR");
-  return async () => {
+  return async (last = "") => {
     const closed = new Promise((done) => session.on("close", done));
-    session.stdin!.end("COMMIT;\n");
+    session.stdin!.end(`${last}\nCOMMIT;\n`);
     await closed;
     expect(out).not.toContain("ERROR");
   };
@@ -1363,11 +1723,88 @@ COMMIT;\n`);
     );
   });
 
+  it("waits for whoever ends a group on the list, or is waited for", async () => {
+    for (const statement of [
+      (id: string) =>
+        `SELECT app.restrict_page('${id}', false, '{${ids.member}}', '{}');`,
+      (id: string) => `SELECT app.unrestrict_page('${id}');`,
+    ]) {
+      // A role elsewhere ends first, which is recorded, and a share is enough to be named here.
+      const group = addGroup("Geht gerade", ["member"]);
+      admin(`INSERT INTO app.place_group (place_id, workspace_id, kind, group_id, role_id)
+  VALUES ('${team.project}', '${ws.own}', 'project', '${group}', ${role("project_editor")});`);
+      const { id } = await create("Liste in Arbeit");
+      await sharePageWithGroup(actor("friend"), id, group, {
+        roleId: roleId("project_editor"),
+        subpages: false,
+      });
+      await restrict(id, { groups: [group] });
+      const commit = await holding("friend", statement(id));
+      const ending = deleteGroup(actor("owner"), ws.own, group, 1);
+      await somebodyWaits();
+      // As every change is recorded at the end.
+      await commit(
+        `SELECT app.record_change('${ws.own}', '${team.teamspace}', 'page', '${id}', 'upsert', 1) \\g /dev/null`,
+      );
+      expect((await ending).status).toBe("deleted");
+      expect(listOf(id)).not.toContain(group);
+    }
+  });
+
+  it("takes no group along that ends meanwhile", async () => {
+    const end = (group: string) =>
+      holding("owner", `DELETE FROM account_group WHERE id = '${group}';`);
+    const tree = async () => {
+      const group = addGroup("Endet", ["member"], "project_editor");
+      const top = await restricted("Verlassen", {
+        accounts: ["member"],
+        groups: [group],
+        subpages: true,
+      });
+      const child = (await create("Kind", "x", { parentId: top })).id;
+      return { group, top, child };
+    };
+    const ways = {
+      moved: ({ child }: Record<string, string>) => put(child!, null),
+      restored: ({ child }: Record<string, string>) => restore(child!),
+    };
+    for (const [way, send] of Object.entries(ways)) {
+      const found = await tree();
+      if (way === "restored") {
+        await ok(remove(found.child));
+        await ok(remove(found.top));
+      }
+      const commit = await end(found.group);
+      const answer = send(found);
+      await somebodyWaits();
+      await commit();
+      await ok(answer);
+      expect([protectionOf(found.child), listOf(found.child)], way).toEqual([
+        "restricted+",
+        ids.member,
+      ]);
+    }
+    // The worker too, when it deletes for good what is above.
+    const { group, top, child } = await tree();
+    await ok(remove(child));
+    await ok(remove(top));
+    admin(
+      `UPDATE app.page SET deleted_at = now() - interval '90 days' WHERE id = '${top}';`,
+    );
+    const commit = await end(group);
+    const purging = purgeTrashedPages();
+    await somebodyWaits();
+    await commit();
+    await purging;
+    expect(sql(`SELECT count(*) FROM app.page WHERE id = '${top}'`)).toBe("0");
+    expect(listOf(child)).toBe(ids.member);
+  });
+
   it("ends in no deadlock with whoever ends a group or moves the page", async () => {
     for (let round = 0; round < 3; round++) {
       const group = addGroup(`Runde ${round}`, ["member"], "project_editor");
       const top = await restricted("Gedränge", {
-        accounts: ["member"],
+        accounts: ["member", "friend"],
         groups: [group],
         subpages: true,
       });
@@ -1376,7 +1813,7 @@ COMMIT;\n`);
         admin(`DELETE FROM app.account_group WHERE id = '${group}';`);
       const results = await Promise.all([
         end(),
-        move(child).then(({ status }) => status),
+        move(child, "friend").then(({ status }) => status),
         restrictTo(top, { accounts: ["member", "friend"], subpages: true }),
         ...Array.from({ length: 3 }, () =>
           append(child).then(({ status }) => status),

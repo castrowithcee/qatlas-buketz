@@ -16,7 +16,7 @@ import type { BaseTarget } from "@/app/_ui/base-trash-text";
 import { seenShares } from "@/app/_ui/ending-shares";
 import { seenPublic } from "@/app/_ui/public-change-note";
 import { seenFiles, shownFiles } from "@/app/_ui/moving-files";
-import { PAGES_RESTRICTED } from "@/app/_ui/page-locked";
+import { PAGES_RESTRICTED, PAGES_STAY } from "@/app/_ui/page-locked";
 import type { HitPage } from "@/app/_ui/search/search-results";
 import type { Actor } from "@/lib/auth/actor";
 import {
@@ -130,6 +130,8 @@ function refusalOf(refusal: Refused): RestoreRefusal {
       );
     case "restricted":
       return refused(PAGES_RESTRICTED);
+    case "managers_only":
+      return refused(PAGES_STAY);
     case "too_many_pages":
     case "too_many_subtasks":
       return refused(

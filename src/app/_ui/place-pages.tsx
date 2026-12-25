@@ -51,6 +51,7 @@ import {
   setPageLockAction,
 } from "./page-lock-actions";
 import {
+  EDITORS_UNLOCK,
   LOCK_NOTE,
   lockOf,
   PAGE_BELOW_RESTRICTED,
@@ -394,6 +395,7 @@ export async function PlacePage({
                 protection: page.protection,
                 mayChange: page.mayChange,
                 mayAddBelow: page.mayAddBelow,
+                mayLeave: page.mayLeave,
               }}
               steps={steps}
               parents={ancestors}
@@ -428,7 +430,7 @@ export async function PlacePage({
             </div>
             {lock === "locked" && (
               <LockNotice setLock={setLock}>
-                {LOCK_NOTE} {WHO_UNLOCKS}
+                {LOCK_NOTE} {restriction ? EDITORS_UNLOCK : WHO_UNLOCKS}
               </LockNotice>
             )}
             {lock === "restricted" && (

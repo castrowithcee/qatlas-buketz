@@ -143,16 +143,42 @@ export async function mayAddBelow(
   return rows[0]!.allowed;
 }
 
+/** Of a page below another one that both have the same list, only the upper one is looked at. */
+async function selectRestrictions(client: PoolClient, pageIds: string[]) {
+  const { rows } = await client.query<{
+    mayChange: boolean;
+    mayLeave: boolean;
+  }>(
+    `SELECT COALESCE(bool_and(app.may_change_page(p.id)), true) AS "mayChange",
+            COALESCE(bool_and(app.restricting_page(p.id) IS NULL
+              OR app.has_place_permission(p.place_id, 'project.manage')), true) AS "mayLeave"
+       FROM page p LEFT JOIN page a ON a.id = p.parent_id AND a.id = ANY ($1::uuid[])
+      WHERE p.id = ANY ($1::uuid[])
+        AND (a.id IS NULL OR p.restricted OR (a.restricted AND NOT a.restricted_subpages))`,
+    [pageIds],
+  );
+  return rows[0]!;
+}
+
 /** Whether no restriction of one of the pages keeps the actor from moving or deleting them all. */
 export async function mayChangeAll(
   client: PoolClient,
   pageIds: string[],
 ): Promise<boolean> {
-  const { rows } = await client.query<{ allowed: boolean }>(
-    "SELECT COALESCE(bool_and(app.may_change_page(id)), true) AS allowed FROM unnest($1::uuid[]) AS t (id)",
-    [pageIds],
-  );
-  return rows[0]!.allowed;
+  return (await selectRestrictions(client, pageIds)).mayChange;
+}
+
+/**
+ * Why a restriction of one of the pages keeps the actor from taking them to another place, null when none does.
+ * `managers_only`: it could change them. But where it manages a place itself, it would end the restriction there.
+ */
+export async function refuseLeaving(
+  client: PoolClient,
+  pageIds: string[],
+): Promise<{ status: "restricted" | "managers_only" } | null> {
+  const { mayChange, mayLeave } = await selectRestrictions(client, pageIds);
+  if (!mayChange) return { status: "restricted" };
+  return mayLeave ? null : { status: "managers_only" };
 }
 
 /** Takes the lock of the tree the page is in; does nothing for a page the actor does not see. */

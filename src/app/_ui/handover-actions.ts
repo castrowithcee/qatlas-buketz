@@ -33,7 +33,7 @@ import type { PlaceReader } from "@/lib/places/target";
 import type { EndingShares } from "@/lib/shares";
 import type { PublicChange } from "@/lib/shares/public-moving";
 import { shownFiles, type ShownFiles } from "./moving-files";
-import { PAGES_RESTRICTED } from "./page-locked";
+import { PAGES_RESTRICTED, PAGES_STAY } from "./page-locked";
 
 const SIGNED_OUT = "Deine Anmeldung ist abgelaufen. Melde dich neu an.";
 const CHANGED =
@@ -91,6 +91,7 @@ const PAGE_REFUSALS: Record<
   place_forbidden: "An diesem Ort darfst du nicht bearbeiten.",
   archived: "Dieser Ort ist archiviert und nimmt keine Seiten auf.",
   restricted: PAGES_RESTRICTED,
+  managers_only: PAGES_STAY,
   too_many_pages: "Mit den Unterseiten sind es zu viele Seiten auf einmal.",
   wrong_number: "Wähle mindestens eine Seite und höchstens 100.",
 };

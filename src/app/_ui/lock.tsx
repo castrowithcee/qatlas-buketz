@@ -29,10 +29,10 @@ import { offerUndo } from "./undo";
  * is known only to whoever shows these parts.
  */
 
-/** Sets it, also after the view is gone, and says what came of it. */
+/** Sets it, also after the view is gone, and says what came of it. `isFinal`: it cannot be taken back. */
 export type SetLock = (
   isLocked: boolean,
-) => Promise<{ ok: boolean; message: string }>;
+) => Promise<{ ok: boolean; message: string; isFinal?: boolean }>;
 
 const WindowContext = createContext<(() => void) | null>(null);
 
@@ -77,13 +77,12 @@ function useSetLock(setLock?: SetLock) {
   function set(isLocked: boolean) {
     if (isBusy || !setLock) return;
     startTransition(async () => {
-      const { ok, message } = await setLock(isLocked).catch(() => ({
-        ok: false,
-        message: NO_ANSWER,
-      }));
+      const answer: Awaited<ReturnType<SetLock>> = await setLock(
+        isLocked,
+      ).catch(() => ({ ok: false, message: NO_ANSWER }));
       offerUndo({
-        text: message,
-        ...(ok && { undo: () => setLock(!isLocked) }),
+        text: answer.message,
+        ...(answer.ok && !answer.isFinal && { undo: () => setLock(!isLocked) }),
       });
     });
   }

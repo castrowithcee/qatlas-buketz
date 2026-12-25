@@ -101,7 +101,7 @@ const pageShape = {
   }),
   protection: z.enum(PAGE_PROTECTIONS).meta({
     description:
-      "locked: against changes by mistake. Title, type, content, symbol and the views of bases made for the page cannot be changed by anybody, an attempt answers 409 page_locked. restricted: only the people and groups on its list change it, for all others that answers 403 page_restricted. Only of the page itself: GET /api/v1/pages/{pageId}/protection also tells of a page above that covers it. Other states may be added.",
+      "locked: against changes by mistake. Title, type, content, symbol and the views of bases made for the page cannot be changed by anybody, an attempt answers 409 page_locked. restricted: only the people and groups on its list change it, for all others that answers 403 page_restricted. Where a page is both, those on the list get locked and all others restricted. Only of the page itself: GET /api/v1/pages/{pageId}/protection also tells of a page above that covers it. Other states may be added.",
   }),
   version: z
     .int()
@@ -959,6 +959,9 @@ const NOT_RESTRICTED = `403 page_restricted while only others may change it, see
 export const NOT_LOCKED = `${NOT_RESTRICTED} 409 page_locked while the page is locked, see PUT ${PAGE_PROTECTION}.`;
 const TREE_NOT_RESTRICTED =
   "403 page_restricted, and nothing is changed, while only others may change the page or one below it.";
+/** Of every way to another place. */
+export const RESTRICTED_LEAVES =
+  "A page that is restricted, by itself or by one above, leaves its place only through an account that may change it and manages that place, otherwise 403 page_restricted.";
 /** Of the pages below a parent. */
 const BELOW_NOT_RESTRICTED =
   "403 page_restricted for a parent below which only others may add pages.";
@@ -984,7 +987,7 @@ export function pageTrash(
     },
   };
 }
-const PLACE_MOVE = `Needs the permission to edit in both places. A target the account does not see, or one of another workspace, answers 404 like none at all. 409 for an archived target and for more than ${PAGE_MOVE_MAX_PAGES} pages at once. Files that nothing else uses move along with all versions and keep their ids, all others stay, and whoever sees only the target does not see those. copyLeft copies them, up to ${COPY_MAX_FILES} files with ${COPY_MAX_BYTES} bytes together on ${COPY_MAX_PAGES} pages, otherwise 409, and 409 page_locked when one of these is locked. A locked page moves all the same and stays locked. ${TREE_NOT_RESTRICTED} Restrictions move along with their lists. 503 when there is no time to read the pages, or when the storage fails, and then nothing has changed. If the account may not see the history in the old place, history and versions from before the move stay hidden, wherever the pages go, from everybody who may not see them in the old place.`;
+const PLACE_MOVE = `Needs the permission to edit in both places. A target the account does not see, or one of another workspace, answers 404 like none at all. 409 for an archived target and for more than ${PAGE_MOVE_MAX_PAGES} pages at once. Files that nothing else uses move along with all versions and keep their ids, all others stay, and whoever sees only the target does not see those. copyLeft copies them, up to ${COPY_MAX_FILES} files with ${COPY_MAX_BYTES} bytes together on ${COPY_MAX_PAGES} pages, otherwise 409, and 409 page_locked when one of these is locked. A locked page moves all the same and stays locked. ${TREE_NOT_RESTRICTED} ${RESTRICTED_LEAVES} Restrictions move along with their lists. 503 when there is no time to read the pages, or when the storage fails, and then nothing has changed. If the account may not see the history in the old place, history and versions from before the move stay hidden, wherever the pages go, from everybody who may not see them in the old place.`;
 
 /** The list and the creation, the same for each kind of place. */
 export function placePages(
@@ -1188,7 +1191,7 @@ export const projektwissenEndpoints: Endpoint[] = [
     method: "PUT",
     path: `${PAGE}/editors`,
     summary: "Restrict a page to certain people",
-    description: `Only these accounts and groups change the page from now on: title, type, content, symbol, place, deletion and earlier versions. All others go on to read it, also whoever manages the place. The list gives nobody the right to edit. An empty one leaves the page to nobody. Sending it again replaces the list. ${BY_A_MANAGER} It is not necessary to be on the list. 400 when one of them is unknown, hidden or may not edit. Ends a lock. Returns the page without its content.`,
+    description: `Only these accounts and groups change the page from now on: title, type, content, symbol, place, deletion and earlier versions. All others go on to read it, also whoever manages the place. The list gives nobody the right to edit. An empty one leaves the page to nobody. Sending it again replaces the list. ${BY_A_MANAGER} It is not necessary to be on the list. ${RESTRICTED_LEAVES} 400 when one of them is unknown, hidden or may not edit. Ends a lock. Returns the page without its content.`,
     params: pageParamsSchema,
     body: pageEditorsSchema,
     responses: { 200: pageSchema },
@@ -1197,7 +1200,7 @@ export const projektwissenEndpoints: Endpoint[] = [
     method: "DELETE",
     path: `${PAGE}/editors`,
     summary: "End the restriction of a page",
-    description: `Everybody who may edit in the place changes the page again, unless a page above is restricted with its subpages. The list is gone. ${BY_A_MANAGER} Returns the page without its content.`,
+    description: `Everybody who may edit in the place changes the page again, unless a page above is restricted with its subpages. The list is gone, and a lock with it. ${BY_A_MANAGER} Returns the page without its content.`,
     params: pageParamsSchema,
     responses: { 200: pageSchema },
   },
@@ -1206,7 +1209,7 @@ export const projektwissenEndpoints: Endpoint[] = [
     path: PAGE_PROTECTION,
     summary: "Lock or unlock a page",
     description:
-      "Guards a finished page against changes by mistake, also of the account that locks it. Not a right: needs the permission to edit in its place, and whoever has that also unlocks it. A share is not enough. Subpages are not locked with it. Reading, comments, links, sharing, moving and deleting go on, and so does what boards, bases and tasks shown on the page allow. Needs no version and adds none, and sending what is already set changes nothing. 403 page_restricted while the page is restricted to certain people, also for those, or covered by such a page above and the account is not among them. Returns the page without its content.",
+      "Guards a finished page against changes by mistake, also of the account that locks it. Not a right: needs the permission to edit in its place, and whoever has that also unlocks it. A share is not enough. Subpages are not locked with it. Reading, comments, links, sharing, moving and deleting go on, and so does what boards, bases and tasks shown on the page allow. Needs no version and adds none, and sending what is already set changes nothing. 403 page_restricted while only others may change the page. Also for those on its own list, except to end a lock that it has besides. Returns the page without its content.",
     params: pageParamsSchema,
     body: pageProtectionChangeSchema,
     responses: { 200: pageSchema },
@@ -1217,7 +1220,7 @@ export const projektwissenEndpoints: Endpoint[] = [
     method: "PUT",
     path: `${PAGE}/position`,
     summary: "Move a page inside its place",
-    description: `Changes the parent, the position in the level or both, subpages come along. Needs the permission to edit in the place. It adds no version. 409 when the parent is the page itself or below it. ${TREE_NOT_RESTRICTED} ${BELOW_NOT_RESTRICTED} A page that leaves one whose restriction covers its subpages takes that along as its own. Returns the page without its content.`,
+    description: `Changes the parent, the position in the level or both, subpages come along. Needs the permission to edit in the place. It adds no version. 409 when the parent is the page itself or below it. ${TREE_NOT_RESTRICTED} ${BELOW_NOT_RESTRICTED} A page that leaves one whose restriction covers its subpages takes that along as its own, beside a lock, until it comes back below the same one. Returns the page without its content.`,
     params: pageParamsSchema,
     body: pagePositionSchema,
     responses: { 200: pageSchema },

@@ -45,6 +45,8 @@ export function throwPlaceMoveRefusal(
   switch (refusal.status) {
     case "place_not_found":
       throw errors.notFound("There is no such place.");
+    case "managers_only":
+      throw errors.pageRestrictedToPlace();
     case "place_forbidden":
       throw errors.forbidden("The account may not edit in the target place.");
     case "too_many_pages":

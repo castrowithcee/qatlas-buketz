@@ -3,7 +3,7 @@ import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
 import { selectManagedPage, type ManageRefusal } from "@/lib/shares/shared";
 import { checkEditable, type Locked } from "./content-write";
-import { PAGE_FIELDS, UUID, selectPage, type Page } from "./read";
+import { PAGE_FIELDS, PROTECTION, UUID, selectPage, type Page } from "./read";
 import { PAGE_EDITORS_MAX, type PageProtection } from "./rules";
 import { finish, lockTreeOf } from "./write";
 
@@ -12,7 +12,8 @@ import { finish, lockTreeOf } from "./write";
  * may edit in the place of the page sets and ends it, for everybody and for themselves. A share is not
  * enough for that. A restriction leaves the page to the people and groups on its list. The list gives
  * nobody the right to edit. Whoever manages the place sets it, and has to be on it as well to change the
- * page. The database refuses what a protected page does not allow (app.check_page_unlocked,
+ * page. A page that leaves one whose restriction covers its subpages takes that along as its own, and then
+ * can have both. The database refuses what a protected page does not allow (app.check_page_unlocked,
  * app.check_page_editor), the operations ask checkWritable before.
  */
 
@@ -30,7 +31,8 @@ const changed = async (
 
 /**
  * Locks the page or ends that. Needs no version and counts none. What is set already stays without a
- * trace. `restricted`: nobody does so while the page itself is, and only its editors while one above is.
+ * trace. `restricted`: only the editors do so while the page itself or one above is, and nobody locks a page
+ * that is restricted itself.
  */
 export function protectPage(
   actor: Actor,
@@ -46,7 +48,7 @@ export function protectPage(
     const access = await checkEditable(client, pageId);
     if (access.status !== "ok") return access;
     const { rows } = await client.query<{ allowed: boolean }>(
-      `SELECT protection <> 'restricted' AND app.may_change_page(id) AS allowed
+      `SELECT (NOT restricted OR protection = 'locked') AND app.may_change_page(id) AS allowed
          FROM page WHERE id = $1`,
       [pageId],
     );
@@ -71,7 +73,7 @@ export type PageEditor = {
 };
 
 export type PageProtectionState = {
-  /** Of the page itself. */
+  /** Of the page itself. Where it is locked and restricted, `locked` for its editors alone. */
   protection: PageProtection;
   /** Whether the actor may change the page now. */
   canChange: boolean;
@@ -105,12 +107,12 @@ export function getPageProtection(
       seen: { accounts: string[]; groups: string[]; hidden: number } | null;
     }>(
       // The page that restricts it lies in the same place, so the actor sees it too.
-      `SELECT p.protection,
+      `SELECT ${PROTECTION} AS protection,
               p.protection <> 'locked' AND app.may_change_page(p.id)
                 AND (app.has_place_permission(p.place_id, 'project.edit')
                   OR p.id IN (SELECT app.shared_pages('project.edit'))) AS "canChange",
               CASE WHEN r.id IS NOT NULL THEN json_build_object('id', r.id, 'title', r.title) END AS source,
-              r.protection_subpages AS subpages,
+              r.restricted_subpages AS subpages,
               (SELECT row_to_json(s) FROM app.page_editors_seen(p.id) s) AS seen
          FROM page p LEFT JOIN page r ON r.id = app.restricting_page(p.id)
         WHERE p.id = $1`,
@@ -220,7 +222,10 @@ export function restrictPage(
   });
 }
 
-/** Ends the restriction of the page with its list, not that of a page above. Needs what setting it needs. */
+/**
+ * Ends the restriction of the page with its list and a lock beside it, not that of a page above. Needs what
+ * setting it needs.
+ */
 export function unrestrictPage(
   actor: Actor,
   pageId: string,

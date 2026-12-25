@@ -89,8 +89,11 @@ export function LockWindow({
   const from = people?.from ?? null;
   const ownsList = mayRestrict && !from;
   const [isBusy, startTransition] = useTransition();
+  // A list of its own is what one decides on here, also where a lock comes before it.
+  const hasList = people !== null && !from;
   const [shown, showNow] = useOptimistic({
-    lock,
+    lock: hasList ? ("restricted" as const) : lock,
+    isLockedToo: hasList && lock === "locked",
     entered: people?.entered ?? [],
     hidden: people?.hidden ?? 0,
     covers: people?.covers ?? false,
@@ -136,7 +139,12 @@ export function LockWindow({
     });
   }
   function restrict(next: Partial<typeof shown>) {
-    const all = { ...shown, ...next, lock: "restricted" as const };
+    const all = {
+      ...shown,
+      ...next,
+      lock: "restricted" as const,
+      isLockedToo: false,
+    };
     const ids = (kind: LockPerson["kind"]) =>
       all.entered.filter((it) => it.kind === kind).map(({ id }) => id);
     send(
@@ -174,7 +182,13 @@ export function LockWindow({
     const run = () =>
       send(
         { lock: next },
-        { lock: next, entered: [], hidden: 0, covers: false },
+        {
+          lock: next,
+          isLockedToo: false,
+          entered: [],
+          hidden: 0,
+          covers: false,
+        },
       );
     // Only what can be made again with one click goes without a question.
     if (hidden === 0 && entered.every(isMe)) return run();
@@ -279,6 +293,12 @@ export function LockWindow({
                 . Nur dort lässt sich das ändern.
                 {shown.lock === "locked" &&
                   " Zusätzlich ist hier gegen versehentliche Änderungen gesperrt."}
+              </p>
+            )}
+            {shown.isLockedToo && (
+              <p>
+                Zusätzlich ist hier gegen versehentliche Änderungen gesperrt.
+                {ownsList && " Das endet, sobald du hier etwas änderst."}
               </p>
             )}
             {entered.length + hidden === 0 ? (

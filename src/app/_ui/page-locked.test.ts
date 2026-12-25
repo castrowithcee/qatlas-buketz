@@ -6,7 +6,7 @@ it.each([
   ["locked", true, false, "locked"],
   ["restricted", true, true, "restricted"],
   ["none", false, true, "restricted"],
-  // Below a page that restricts it: whoever is among those there only has to unlock it.
+  // Below a page that restricts it, or restricted itself: whoever is among those only has to unlock it.
   ["locked", true, true, "locked"],
   ["locked", false, true, "restricted"],
 ] as const)(

@@ -44,7 +44,12 @@ import {
 import type { PublicChange } from "@/lib/shares/public-moving";
 import { seenShares } from "./ending-shares";
 import { changesPublic, seenPublic } from "./public-change-note";
-import { PAGE_LOCKED, PAGE_RESTRICTED, PAGES_RESTRICTED } from "./page-locked";
+import {
+  PAGE_LOCKED,
+  PAGE_RESTRICTED,
+  PAGES_RESTRICTED,
+  PAGES_STAY,
+} from "./page-locked";
 import { seenFiles, shownFiles, type ShownFiles } from "./moving-files";
 
 // The page actions of every kind of place. The hidden inputs name the place, and the operations
@@ -343,6 +348,8 @@ function placeRefusal(
       return refused(REFUSED.forbidden);
     case "restricted":
       return refused(PAGES_RESTRICTED);
+    case "managers_only":
+      return refused(PAGES_STAY);
     case "too_many_pages":
       return refused(
         `Mit ihren Unterseiten sind es mehr als ${PAGE_MOVE_MAX_PAGES} Seiten. So viele wechseln nicht auf einmal den Ort. Verschiebe zuerst einzelne Unterseiten.`,

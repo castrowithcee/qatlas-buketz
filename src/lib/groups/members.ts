@@ -134,7 +134,8 @@ export type AddGroupMemberResult =
 /**
  * Adds a member of the workspace, also the actor itself. It takes the rights of every role of the
  * group in the place of that role, and managing the base of every app that the group has access to
- * (app.may_fill_group): managing groups alone opens no content.
+ * and the place of every page that is shared with it or names it as an editor (app.may_fill_group):
+ * managing groups alone opens no content.
  */
 export function addGroupMember(
   actor: Actor,

@@ -537,6 +537,8 @@ function exportItems(
 
 /** What a locked page does not allow. */
 const CHANGES = new Set(["rename", SYMBOL.id, "type"]);
+/** What takes a page to another place. */
+const LEAVING = new Set(["place", "team"]);
 
 /**
  * The menu of a page, in its row and beside its title. Without the right to edit
@@ -555,6 +557,7 @@ export function PageMenu({
     /** See PageView. As long as it is not known, the answer to a change says so. */
     mayChange?: boolean;
     mayAddBelow?: boolean;
+    mayLeave?: boolean;
   };
   /** Null without the right to edit. */
   steps: PageSteps | null;
@@ -685,11 +688,18 @@ export function PageMenu({
         },
       ]
     : [];
-  const { protection, mayChange = true, mayAddBelow = true } = page;
+  const {
+    protection,
+    mayChange = true,
+    mayAddBelow = true,
+    mayLeave = true,
+  } = page;
   const isOffered = (id: string) =>
     id === "add"
       ? mayAddBelow
-      : mayChange && !(protection === "locked" && CHANGES.has(id));
+      : mayChange &&
+        !(protection === "locked" && CHANGES.has(id)) &&
+        (mayLeave || !LEAVING.has(id));
   const items =
     commands && steps
       ? [

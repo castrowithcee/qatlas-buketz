@@ -660,7 +660,7 @@ const groupEndpoints: Endpoint[] = [
     method: "POST",
     path: GROUP_MEMBERS,
     summary: "Add a member to a group",
-    description: `${BY_A_GROUP_MANAGER} The account takes the rights of every role of the group, so the caller needs them too, and gets every app the group has access to, so the caller manages their bases, otherwise 403 group_not_assignable.`,
+    description: `${BY_A_GROUP_MANAGER} The account takes the rights of every role of the group, so the caller needs them too, and gets every app the group has access to and every page that is shared with it or names it as an editor, so the caller manages their bases and the places of these pages, otherwise 403 group_not_assignable.`,
     params: groupParamsSchema,
     body: groupMemberCreationSchema,
     responses: { 204: null },

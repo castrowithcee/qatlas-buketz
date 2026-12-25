@@ -8,6 +8,7 @@ import {
   oneTarget,
   pagePlacePreviewSchema,
   targetShape,
+  RESTRICTED_LEAVES,
 } from "./projektwissen";
 import { workspaceParamsSchema } from "./zugriff";
 
@@ -207,7 +208,7 @@ export const baseHandoverPreviewSchema = z.object({
 
 const ALL_OR_NOTHING =
   "All or nothing: 409 items_refused names in 'refused' which of them cannot take part and why.";
-const PAGES_RULES = `Needs the permission to edit where each of the pages is and in the target, which lies in the same workspace and is not archived. ${ALL_OR_NOTHING} 403 page_restricted while only others may change one of them or a page below. 409 for more than ${PAGE_MOVE_MAX_PAGES} pages with those below.`;
+const PAGES_RULES = `Needs the permission to edit where each of the pages is and in the target, which lies in the same workspace and is not archived. ${ALL_OR_NOTHING} 403 page_restricted while only others may change one of them or a page below. ${RESTRICTED_LEAVES} 409 for more than ${PAGE_MOVE_MAX_PAGES} pages with those below.`;
 const handoverRules = (what: string) =>
   `Only the owner of the personal area may do it, in a session, a token answers 403 token_not_allowed. An account without the permission to create ${what} of the team has to name a manager who has it, otherwise 409, and cannot be a manager itself. ${ALL_OR_NOTHING}`;
 const MOVE = "/api/v1/pages/move";

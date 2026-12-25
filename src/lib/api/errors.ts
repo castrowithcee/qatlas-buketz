@@ -271,6 +271,15 @@ export const errors = {
         "Nothing was changed. Only certain people may change the page or another one that this concerns.",
       next,
     }),
+  /** The same for taking it to another place, which whoever is on its list may not do. */
+  pageRestrictedToPlace: () =>
+    new ApiError({
+      status: 403,
+      code: "page_restricted",
+      message:
+        "Nothing was changed. Only certain people may change the page or one that comes along, and only whoever manages its place takes it to another one.",
+      next: "Leave the page in its place, or ask whoever manages that to move it.",
+    }),
   stateConflict: (entry?: AppEntry) =>
     new ApiError({
       status: 409,

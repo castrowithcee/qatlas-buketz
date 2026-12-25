@@ -74,6 +74,23 @@ it("unlocks from the note, and leaves the focus at the lock", async () => {
   );
 });
 
+it("offers no way back where nobody could lock it again", async () => {
+  const setLock: SetLock = async () => ({
+    ok: true,
+    message: "Entsperrt",
+    isFinal: true,
+  });
+  render(
+    <>
+      <LockMark lock="locked" setLock={setLock} />
+      <UndoHost />
+    </>,
+  );
+  await click("Gesperrt, entsperren");
+  screen.getByText("Entsperrt");
+  expect(screen.queryByRole("button", { name: "Rückgängig" })).toBeNull();
+});
+
 it("shows everybody else only that it is locked", () => {
   const { unmount } = render(<View canSet={false} />);
   expect(document.body.textContent).toBe("");

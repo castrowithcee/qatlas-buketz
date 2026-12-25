@@ -58,7 +58,7 @@ import {
   type PagePlace,
 } from "./read";
 import { PAGE_MOVE_MAX_PAGES } from "./rules";
-import { lockTreeOf, mayChangeAll, recordPage } from "./write";
+import { lockTreeOf, mayChangeAll, recordPage, refuseLeaving } from "./write";
 
 /**
  * The trash for pages. The database hides a deleted page from everybody and everything, only the
@@ -392,7 +392,7 @@ export async function preparePageRestoration(
       if (place.status !== "ok" || place.archived) return null;
       const { placeId: from, deletedWith } = found;
       const pages = await selectDeletedTogether(client, pageId, deletedWith);
-      return (await mayChangeAll(client, pages)) ? { from, pages } : null;
+      return (await refuseLeaving(client, pages)) ? null : { from, pages };
     },
     copyLeft ? target : null,
     known,
@@ -414,8 +414,8 @@ export type RestorePageResult =
 /**
  * Takes a page out of the trash, with the subpages that were deleted together with it. Without a
  * target or with its own place it returns where it was; a page whose parent is still in the trash
- * stands at the top until that one comes back. Another place is like a move there: project.edit in
- * both, and it goes to the end of the top pages. The files that nothing else uses go along then, the
+ * stands at the top until that one comes back. Another place is like a move there, with the same rights,
+ * and it goes to the end of the top pages. The files that nothing else uses go along then, the
  * others only as copies with copyLeft. Throws a ConversionError when there is no time to read the
  * pages.
  */
@@ -459,19 +459,18 @@ function restore(
       const targetId = target?.id.toLowerCase() ?? found.placeId;
       const moves = targetId !== found.placeId;
       const ids = await selectDeletedTogether(client, id, found.deletedWith);
+      await lockEditorGroups(client, [id]);
       if (moves) {
         const place = await checkTarget(client, found.workspaceId, target!);
         if (place.status !== "ok") return place;
-        await lockEditorGroups(client, ids);
         await lockPlaces(client, [found.placeId, targetId]);
         const open = await client.query<{ open: boolean }>(
           "SELECT app.place_is_open($1) AS open",
           [targetId],
         );
         if (!open.rows[0]!.open) return { status: "archived" as const };
-        if (!(await mayChangeAll(client, ids))) {
-          return { status: "restricted" as const };
-        }
+        const refusal = await refuseLeaving(client, ids);
+        if (refusal) return refusal;
       }
       await lockPages(client, ids);
       const conflict = await lockVersion(client, "page", id, version);
@@ -689,9 +688,8 @@ export async function previewPageRestoration(
           if (place.archived) return { status: "archived" as const };
         }
         const ids = await selectDeletedTogether(client, id, found.deletedWith);
-        if (moves && !(await mayChangeAll(client, ids))) {
-          return { status: "restricted" as const };
-        }
+        const refusal = moves ? await refuseLeaving(client, ids) : null;
+        if (refusal) return refusal;
         const files = moves
           ? await previewPageFiles(client, ids, found.placeId, read)
           : NO_FILES_PREVIEW;

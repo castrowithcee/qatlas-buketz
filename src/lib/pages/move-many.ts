@@ -37,7 +37,7 @@ import {
 } from "./move-files";
 import { UUID, type PagePlace } from "./read";
 import { PAGE_MOVE_MAX_NAMED, PAGE_MOVE_MAX_PAGES } from "./rules";
-import { lockTreeOf, mayChangeAll, recordPage } from "./write";
+import { lockTreeOf, recordPage, refuseLeaving } from "./write";
 
 /**
  * Moving several pages to one place, each with everything below it, all or nothing. They come to the
@@ -61,6 +61,8 @@ export type PagesMoveRefusal =
         | "archived"
         /** Only others may change one of the pages or one below them. */
         | "restricted"
+        /** One of these is restricted, and the actor does not manage its place. */
+        | "managers_only"
         /** With those below. */
         | "too_many_pages"
         /** None, or more than PAGE_MOVE_MAX_NAMED. */
@@ -143,14 +145,11 @@ async function selectPlan(
   ) {
     return { status: "too_many_pages" };
   }
-  if (
-    !(await mayChangeAll(
-      client,
-      groups.flatMap(({ ids }) => ids),
-    ))
-  ) {
-    return { status: "restricted" };
-  }
+  const refusal = await refuseLeaving(
+    client,
+    groups.flatMap(({ ids }) => ids),
+  );
+  if (refusal) return refusal;
   return { status: "ok", workspaceId, roots, leaving: groups };
 }
 
@@ -276,8 +275,9 @@ export type MovePagesResult =
   | PagesMoveRefusal;
 
 /**
- * Moves the pages. Needs project.edit where each of them is and in the target. prepared: for a caller that
- * already has a transaction open. Throws a ConversionError when there is no time to read the pages.
+ * Moves the pages. Needs project.edit where each of them is and in the target, and project.manage where a
+ * restricted one is. prepared: for a caller that already has a transaction open. Throws a ConversionError
+ * when there is no time to read the pages.
  */
 export async function movePagesToPlace(
   actor: Actor,
@@ -309,7 +309,10 @@ function move(
     if (ids.length === 0) {
       return { status: "moved", pages: [], total: 0, files: NO_FILES };
     }
-    await lockEditorGroups(client, ids);
+    await lockEditorGroups(
+      client,
+      found.roots.map(({ id }) => id),
+    );
     await lockPlaces(client, [
       ...found.leaving.map(({ placeId }) => placeId),
       target.id,

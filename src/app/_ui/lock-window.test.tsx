@@ -189,6 +189,21 @@ describe("for who manages the place", () => {
     expect(stage(OPEN).checked).toBe(true);
   });
 
+  it("shows the list of what is locked besides, and what a change of it ends", async () => {
+    await show({ lock: "locked", people: list([anna, bea]) });
+    expect(stage(PEOPLE).checked).toBe(true);
+    expect(entered()).toEqual(["AAnna", "BBea"]);
+    screen.getByText(/^Zusätzlich ist hier .* Das endet, sobald/);
+    await click(button("Bea entfernen"));
+    expect(asked).toHaveBeenLastCalledWith({
+      lock: "restricted",
+      accounts: ["a"],
+      groups: [],
+      covers: false,
+    });
+    expect(screen.queryByText(/^Zusätzlich/)).toBeNull();
+  });
+
   it("leaves a list of something above to the place where it is", async () => {
     const from = { where: "dem Ordner", name: "Oben", href: "/oben" };
     const load = vi.fn();
