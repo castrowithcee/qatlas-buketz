@@ -30,15 +30,21 @@ import {
   canBeLanes,
   canGroupBy,
   canSortBy,
+  cardImageOf,
   comparisonsFor,
   hasPeriods,
+  imagesOf,
   summariesFor,
+  usualOnCards,
   type BaseSummary,
   type BaseViewOptions,
+  type CardOptions,
   type IgnoredBasePart,
 } from "@/lib/bases/view-options";
 import { holdsNoValue, type BaseFieldType } from "@/lib/fields/value";
 import { shownAs, type EntryField } from "./types";
+
+export { cardImageOf, imageFieldOf, withLanes } from "@/lib/bases/view-options";
 
 /**
  * The display options of the entries of a table: the one place where they meet the address. Whatever shows
@@ -382,44 +388,6 @@ function conditionField(
   };
 }
 
-const imagesOf = (fields: EntryField[]) =>
-  fields.filter(({ type }) => type === "file");
-/** Whose first image the cards of a gallery show: the chosen field, else the first one with files. */
-export const imageFieldOf = (fields: EntryField[], chosen?: string) => {
-  const images = imagesOf(fields);
-  return images.find(({ id }) => id === chosen) ?? images[0];
-};
-
-type CardOptions = Pick<DisplayOptions, "presentation" | "imageField"> &
-  Partial<Pick<DisplayOptions, "group">>;
-/** What the cards of this presentation show an image of. */
-export const cardImageOf = (
-  fields: EntryField[],
-  { presentation, imageField }: CardOptions,
-) =>
-  presentation === "gallery"
-    ? imageFieldOf(fields, imageField)
-    : presentation === "board"
-      ? imagesOf(fields).find(({ id }) => id === imageField)
-      : undefined;
-
-/**
- * The options as a board shows them: its columns are the groups. Where these are not by a field that can be
- * its columns, it takes the first one that can, and there are no groups without any.
- */
-export function withLanes(
-  options: BaseViewOptions,
-  fields: Pick<EntryField, "id" | "type">[],
-  presentation: BaseViewPresentation,
-): BaseViewOptions {
-  if (presentation !== "board") return options;
-  const lanes = fields.filter(canBeLanes);
-  if (lanes.some(({ id }) => id === options.group?.fieldId)) return options;
-  return { ...options, group: lanes[0] ? { fieldId: lanes[0].id } : null };
-}
-
-/** On a card without a choice, beside the name. */
-const CARD_FIELDS = 2;
 /** What can stand beside the name, and what does without a choice. */
 function columnFields(
   fields: EntryField[],
@@ -441,12 +409,7 @@ function columnFields(
   );
   return {
     offered,
-    usual: offered
-      .filter((field) => {
-        const type = shownAs(field)?.type;
-        return type && !["file", "long_text", "checkbox"].includes(type);
-      })
-      .slice(0, CARD_FIELDS),
+    usual: usualOnCards(offered, (field) => shownAs(field)?.type),
   };
 }
 

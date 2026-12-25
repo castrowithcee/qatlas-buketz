@@ -24,6 +24,51 @@ export const formulaErrorSchema = z.object({
     .optional(),
 });
 
+const appPlace = {
+  pageId: z.string().nullable().meta({ description: "The page it is on." }),
+  blockId: z.string().nullable().meta({
+    description: "The block it is in, null when it is about the page itself.",
+  }),
+};
+export const appIssueSchema = z.object({
+  ...appPlace,
+  path: z.string().meta({
+    description: "Within the document, such as pages.0.blocks.2.w.",
+  }),
+  message: z.string().meta({ description: "For people." }),
+});
+export const appGapSchema = z.object({
+  ...appPlace,
+  part: z
+    .enum([
+      "table",
+      "field",
+      "editable",
+      "preset",
+      "own",
+      "view",
+      "filter",
+      "rule",
+      "grant",
+    ])
+    .meta({
+      description:
+        "What it is about. editable: the field cannot be written, so it is only read. filter: a condition of the block or of its view, without which it would show more, so it stays empty.",
+    }),
+  id: z.string().meta({
+    description:
+      "Id of what is bound, for preset and filter that of the field.",
+  }),
+  reason: z.enum(["missing", "unfit"]).meta({
+    description:
+      "missing: it is not there, or in the trash. unfit: it is there and is not what this place takes, such as a field of another type.",
+  }),
+  value: z
+    .union([z.string(), z.number(), z.boolean()])
+    .optional()
+    .meta({ description: "Of a condition the single value that is missing." }),
+});
+
 export const errorSchema = z.object({
   error: z.object({
     code: z.string().meta({ description: "Stable, machine readable." }),
@@ -101,6 +146,14 @@ export const errorSchema = z.object({
     formulaErrors: z.array(formulaErrorSchema).optional().meta({
       description:
         "What is wrong with a formula in the order of its text, only with code invalid_formula.",
+    }),
+    appIssues: z.array(appIssueSchema).optional().meta({
+      description:
+        "Where the document of an app is not in the format, at most 20, only with code invalid_app.",
+    }),
+    appGaps: z.array(appGapSchema).optional().meta({
+      description:
+        "What the document of an app binds to that is not there or does not fit, only with code invalid_bindings.",
     }),
   }),
 });

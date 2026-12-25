@@ -48,7 +48,7 @@ export const TRASH_KINDS: Partial<
   base_entry: { places: [] },
 };
 
-/** Every kind that is shown belongs to one tab. */
+/** Every kind that is shown belongs to one tab. Apps have no page to open yet, so only the API finds them. */
 export const SEARCH_TABS: {
   id: string;
   name: string;
