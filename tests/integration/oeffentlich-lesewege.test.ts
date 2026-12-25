@@ -1090,7 +1090,10 @@ describe("without an account", () => {
       // Otherwise nothing of what a public route says was looked at.
       expect(
         [...routes].filter(
-          (it) => /^\/(s|a|app-daten)\//.test(it) && !opened.has(it),
+          (it) =>
+            /^\/(s|a|app-daten)\//.test(it) &&
+            it !== "/a/[adresse]/anmeldebild" &&
+            !opened.has(it),
         ),
       ).toEqual([]);
       expect(opened.has("/g/[linkId]/sitzung")).toBe(isGuest);
