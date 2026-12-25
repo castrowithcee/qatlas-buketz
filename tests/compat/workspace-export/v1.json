@@ -15,6 +15,127 @@
     "teamspaces": 0,
     "bases": 2
   },
+  "bases": [
+    {
+      "id": "0b0c9a52-6f0e-4f0a-8f5b-000000000070",
+      "name": "Geräte",
+      "document": {
+        "format": "buketz-base",
+        "formatVersion": 1,
+        "exportedAt": "2026-01-01T00:00:00.000Z",
+        "exportedBy": {
+          "id": "0b0c9a52-6f0e-4f0a-8f5b-000000000001",
+          "name": "Ada"
+        },
+        "source": "buketz:0b0c9a52-6f0e-4f0a-8f5b-000000000070",
+        "base": {
+          "id": "0b0c9a52-6f0e-4f0a-8f5b-000000000070",
+          "name": "Geräte",
+          "description": "",
+          "archived": false,
+          "timeZone": "Europe/Berlin",
+          "symbol": null
+        },
+        "notIncluded": {
+          "parts": [
+            "trash",
+            "history",
+            "earlier_file_versions",
+            "automation_runs",
+            "webhook_deliveries"
+          ],
+          "trash": null
+        },
+        "tables": [
+          {
+            "id": "0b0c9a52-6f0e-4f0a-8f5b-000000000071",
+            "name": "Geräte",
+            "description": "",
+            "fields": [
+              {
+                "id": "0b0c9a52-6f0e-4f0a-8f5b-000000000072",
+                "name": "Name",
+                "description": "",
+                "type": "text",
+                "format": null,
+                "required": false,
+                "defaultValue": null
+              },
+              {
+                "id": "0b0c9a52-6f0e-4f0a-8f5b-000000000073",
+                "name": "Aufgaben",
+                "description": "",
+                "type": "link",
+                "format": null,
+                "required": false,
+                "defaultValue": null,
+                "link": {
+                  "kind": "task",
+                  "multiple": true,
+                  "table": null,
+                  "otherSide": null
+                }
+              }
+            ],
+            "entries": [
+              {
+                "id": "0b0c9a52-6f0e-4f0a-8f5b-000000000074",
+                "description": "",
+                "values": {
+                  "0b0c9a52-6f0e-4f0a-8f5b-000000000072": "Säge",
+                  "0b0c9a52-6f0e-4f0a-8f5b-000000000073": [
+                    {
+                      "id": "0b0c9a52-6f0e-4f0a-8f5b-000000000020",
+                      "name": "A20"
+                    }
+                  ]
+                },
+                "hidden": {
+                  "0b0c9a52-6f0e-4f0a-8f5b-000000000073": 1
+                },
+                "attachments": {
+                  "files": ["0b0c9a52-6f0e-4f0a-8f5b-000000000076"],
+                  "hidden": 0,
+                  "unavailable": 0
+                },
+                "createdAt": "2026-01-01T00:00:00.000Z",
+                "createdBy": "0b0c9a52-6f0e-4f0a-8f5b-000000000001",
+                "updatedAt": "2026-01-01T00:00:00.000Z",
+                "updatedBy": "0b0c9a52-6f0e-4f0a-8f5b-000000000001"
+              }
+            ],
+            "comments": [],
+            "views": []
+          }
+        ],
+        "automations": null,
+        "webhooks": null,
+        "apps": [],
+        "persons": [
+          {
+            "id": "0b0c9a52-6f0e-4f0a-8f5b-000000000001",
+            "name": "Ada"
+          }
+        ],
+        "files": [
+          {
+            "id": "0b0c9a52-6f0e-4f0a-8f5b-000000000076",
+            "name": "Bild.png",
+            "size": 6,
+            "contentType": "image/png",
+            "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+            "version": 1,
+            "path": "files/0b0c9a52-6f0e-4f0a-8f5b-000000000076/Bild.png"
+          }
+        ]
+      }
+    },
+    {
+      "id": "0b0c9a52-6f0e-4f0a-8f5b-000000000077",
+      "name": "Lager",
+      "path": "bases/Lager.json"
+    }
+  ],
   "catalogs": {
     "statuses": [
       {
@@ -609,6 +730,44 @@
       "updatedBy": null,
       "updatedByAgent": null,
       "versions": null
+    },
+    {
+      "id": "0b0c9a52-6f0e-4f0a-8f5b-000000000076",
+      "projectId": null,
+      "teamspaceId": null,
+      "name": "Bild.png",
+      "contentType": "image/png",
+      "size": 6,
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "scanStatus": "clean",
+      "version": 1,
+      "finding": null,
+      "updatedOn": "2026-01-01",
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:00.000Z",
+      "createdBy": {
+        "id": "0b0c9a52-6f0e-4f0a-8f5b-000000000001",
+        "name": "Ada"
+      },
+      "createdByAgent": false,
+      "updatedBy": {
+        "id": "0b0c9a52-6f0e-4f0a-8f5b-000000000001",
+        "name": "Ada"
+      },
+      "updatedByAgent": false,
+      "versions": null,
+      "baseId": "0b0c9a52-6f0e-4f0a-8f5b-000000000070",
+      "folderId": "0b0c9a52-6f0e-4f0a-8f5b-000000000078"
+    }
+  ],
+  "fileFolders": [
+    {
+      "id": "0b0c9a52-6f0e-4f0a-8f5b-000000000078",
+      "projectId": null,
+      "teamspaceId": null,
+      "baseId": "0b0c9a52-6f0e-4f0a-8f5b-000000000070",
+      "parentId": null,
+      "name": "Bilder"
     }
   ]
 }

@@ -4,6 +4,8 @@ import { fromBuffer, type Entry, type ZipFile } from "yauzl";
 import { z } from "zod";
 import { workspaceExportSchema } from "@/lib/api/endpoints/workspace-export";
 import type { HeldPermissions } from "@/lib/permissions";
+import type { BaseExportContext, ListedBase } from "./base";
+import { StreamedList } from "./json";
 
 const id = (n: number) =>
   `0b0c9a52-6f0e-4f0a-8f5b-${String(n).padStart(12, "0")}`;
@@ -50,6 +52,58 @@ const getSymbolForExport = vi.fn(async (_actor: unknown, of: string) =>
 vi.mock("@/lib/symbols/export", () => ({ getSymbolForExport }));
 
 const page = <T>(...items: T[]) => ({ items, next: null });
+
+/** What is hidden while the bases are read and after that, see ofTheTeam. */
+const hidden: string[] = [];
+vi.mock("@/lib/db", () => ({
+  withActingAccount: (_actor: unknown, fn: (client: unknown) => unknown) =>
+    fn({
+      query: async (_text: string, [setting, value]: string[]) => {
+        expect(setting).toBe("buketz.only_private_place");
+        hidden.push(value!);
+      },
+    }),
+}));
+const oneBaseEach = async (
+  _actor: unknown,
+  _workspace: string,
+  { archived }: { archived: boolean; personalAreaId?: string | null },
+): Promise<{ items: { id: string }[]; next: null }> =>
+  page({ id: archived ? id(71) : id(70) });
+const listBasesPage = vi.fn(oneBaseEach);
+vi.mock("@/lib/bases", () => ({ listBasesPage }));
+const baseDocument = (base: string) => ({
+  ...{ format: "buketz-base", formatVersion: 1, source: `buketz:${base}` },
+  ...{ base: { name: "Lager" }, tables: new StreamedList(each()) },
+});
+async function* each<T>(...items: T[]) {
+  yield* items;
+}
+const baseFile = (base: string) =>
+  `files/${base === id(70) ? id(53) : id(51)}/Bild.png`;
+vi.mock("./base", () => ({
+  baseDocuments: async function* (ids: AsyncIterable<string>) {
+    for await (const base of ids) {
+      hidden.push(base);
+      yield { id: base, name: "Lager", document: baseDocument(base) };
+    }
+  },
+  baseFiles: async function* (
+    ids: AsyncIterable<string>,
+    { onFile }: BaseExportContext,
+    listed: ListedBase[],
+  ) {
+    for await (const base of ids) {
+      hidden.push(base);
+      const path = `bases/${base}.json`;
+      listed.push({ id: base, name: "Lager", path });
+      // One of them is in the list of files as well.
+      const [, file] = baseFile(base).split("/");
+      onFile!({ id: file!, version: 2, path: baseFile(base) });
+      yield { name: path, data: Buffer.from(base) };
+    }
+  },
+}));
 const entry = { id: id(9), name: "E", active: true, version: 4 };
 vi.mock("@/lib/catalogs", async () => ({
   ...(await vi.importActual<object>("@/lib/catalogs/rules")),
@@ -318,6 +372,7 @@ const file = (n: number, place: object) => ({
   id: id(n),
   projectId: null,
   teamspaceId: null,
+  baseId: null,
   folderId: null,
   ...place,
   ...content,
@@ -340,6 +395,7 @@ vi.mock("@/lib/files", () => ({
       id: id(60),
       projectId: id(4),
       teamspaceId: null,
+      baseId: null,
       parentId: null,
       name: "Verträge",
     }),
@@ -425,6 +481,7 @@ const start = () => exportWorkspace(ACTOR, WORKSPACE, { authenticated });
 beforeEach(() => {
   lost = [];
   asked = [];
+  hidden.length = 0;
   close.mockClear();
   stillHolds.mockClear();
   authenticated.mockResolvedValue(true);
@@ -466,14 +523,20 @@ describe("the export of a workspace", () => {
           )
         : schema instanceof z.ZodArray
           ? z.array(strict(schema.element as z.ZodType))
-          : schema instanceof z.ZodNullable
-            ? strict(schema.unwrap() as z.ZodType).nullable()
-            : schema;
+          : schema instanceof z.ZodOptional
+            ? strict(schema.unwrap() as z.ZodType).optional()
+            : schema instanceof z.ZodNullable
+              ? strict(schema.unwrap() as z.ZodType).nullable()
+              : schema;
     const document = strict(workspaceExportSchema).parse(
       JSON.parse(text),
     ) as z.infer<typeof workspaceExportSchema>;
     expect(Object.keys(document.catalogs)).toHaveLength(5);
     expect(document.projects.map(({ id }) => id)).toEqual([id(3), id(4)]);
+    expect(document.bases).toMatchObject([
+      { id: id(70), name: "Lager", document: { source: `buketz:${id(70)}` } },
+      { id: id(71), document: { base: { name: "Lager" }, tables: [] } },
+    ]);
     expect(
       document.projects[0]!.fields.map(({ defaultValue }) => defaultValue),
     ).toEqual([person, null, null]);
@@ -494,6 +557,15 @@ describe("the export of a workspace", () => {
       '"version"',
     );
     expect(close).toHaveBeenCalledOnce();
+  });
+
+  it("asks for the bases of the team alone, without what lies in personal areas", async () => {
+    await read();
+    expect(listBasesPage.mock.lastCall).toMatchObject([
+      ...[ACTOR, WORKSPACE, { archived: true, personalAreaId: null }],
+    ]);
+    // Hidden as long as they are read, and not for the lists behind them.
+    expect(hidden).toEqual([WORKSPACE, id(70), id(71), ""]);
   });
 
   it("gives every task its own entries, and null for a history that is not to be seen", async () => {
@@ -673,6 +745,8 @@ describe("the archive of a workspace", () => {
   }
 
   beforeEach(() => {
+    // The first test is about bases in an archive, the others count the files.
+    listBasesPage.mockResolvedValue(page());
     opened = [];
     leave.mockClear();
     keep.mockClear();
@@ -686,22 +760,35 @@ describe("the archive of a workspace", () => {
   });
 
   it("holds the same document, the content of every file and an empty list", async () => {
+    listBasesPage.mockReset();
+    listBasesPage.mockImplementation(oneBaseEach);
     const { text } = await read();
     const { chunks, fileName } = await chunksOf();
     expect(fileName).toBe("Büro-1-Export.zip");
     const found = await unpacked(Buffer.concat(await Array.fromAsync(chunks)));
     const name = "-Plan- neu.PDF";
     expect([...found.keys()]).toEqual([
+      ...[`bases/${id(70)}.json`, `bases/${id(71)}.json`],
       "export.json",
       `boards/${id(45)}/${boardName}.excalidraw`,
+      // Once each, where the document that named it first says.
+      ...[baseFile(id(70)), baseFile(id(71))],
       `files/${id(50)}/${name}`,
-      `files/${id(51)}/${name}`,
       `files/${id(52)}/${name}`,
       "missing.json",
     ]);
-    const asOf = (json: string) => ({ ...JSON.parse(json), asOf: null });
+    const asOf = (json: string) => ({
+      ...JSON.parse(json),
+      ...{ asOf: null, bases: null },
+    });
     expect(asOf(found.get("export.json")!)).toEqual(asOf(text));
-    expect(found.get(`files/${id(51)}/${name}`)).toBe("abcdef");
+    expect(JSON.parse(found.get("export.json")!).bases).toEqual(
+      [id(70), id(71)].map((base) => ({
+        ...{ id: base, name: "Lager", path: `bases/${base}.json` },
+      })),
+    );
+    expect(hidden.slice(-4)).toEqual([WORKSPACE, id(70), id(71), ""]);
+    expect(found.get(baseFile(id(71)))).toBe("abcdef");
     expect(found.get("missing.json")).toBe(
       JSON.stringify({
         files: [],
@@ -713,7 +800,7 @@ describe("the archive of a workspace", () => {
     );
     // The version that the document names, whatever is the current one by now.
     expect(openFileVersion.mock.calls).toEqual(
-      [50, 51, 52].map((n) => [ACTOR, id(n), 2]),
+      [53, 51, 50, 52].map((n) => [ACTOR, id(n), 2]),
     );
     expect(close).toHaveBeenCalledTimes(2);
   });

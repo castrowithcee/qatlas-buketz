@@ -9,6 +9,7 @@ import {
   rewriteGrownBoard,
   storeLiveBoardChange,
 } from "@/lib/boards";
+import { prepareWrite, storeWrite } from "@/lib/boards/content-write";
 import {
   BoardCopy,
   BoardDocument,
@@ -159,6 +160,42 @@ describe("a change of an open board", () => {
       status: "stored",
     });
     expect(revisionOf(board)).toBe("0 1");
+  });
+
+  it("is refused for a file that left the board and was hidden in between", async () => {
+    const board = await newBoard(`/teamspaces/${team.teamspace}`);
+    const image = (id: string) =>
+      shape(id, { type: "image", customData: { file: team.file } });
+    const refused = { status: "unknown_file", file: team.file };
+    await store(board, await open(board), [image("i"), image("j")]);
+    const trash = (at: string) =>
+      admin(
+        `UPDATE app.file SET deleted_at = ${at} WHERE id = '${team.file}';`,
+      );
+    const mine = await open(board);
+    const moving = await open(board);
+    const prepared = await prepareWrite(actor("member"), board.id, {
+      checksFiles: true,
+      make: () => ({ status: "made", patches: [image("k")] }),
+    });
+    if (prepared.status !== "prepared") throw new Error(prepared.status);
+    try {
+      trash("now()");
+      await store(board, await open(board), [{ id: "i", set: null }]);
+      // An element that is still there may change, whatever has become of its file.
+      expect(await store(board, moving, [change("j", { x: 5 })])).toMatchObject(
+        { status: "stored" },
+      );
+      await store(board, await open(board), [{ id: "j", set: null }]);
+      const before = revisionOf(board);
+      expect(await store(board, mine, [image("k")])).toEqual(refused);
+      expect(await storeWrite(actor("member"), board.id, prepared)).toEqual(
+        refused,
+      );
+      expect(revisionOf(board)).toBe(before);
+    } finally {
+      trash("NULL");
+    }
   });
 
   it("ends with the archive of the place and the trash", async () => {

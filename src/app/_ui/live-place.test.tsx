@@ -21,7 +21,7 @@ import { addOpenPage, offerText } from "./open-pages";
 import { pagesChanged } from "./page-tree-store";
 import { dropUnsent, taskKey, useSave } from "./use-save";
 
-const router = { refresh: vi.fn() };
+const router = { refresh: vi.fn(), push: vi.fn() };
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
 vi.mock("./page-tree-store", () => ({
   pagesChanged: vi.fn(),
@@ -106,6 +106,81 @@ afterEach(() => {
   reload.mockReset();
   dropUnsent();
   vi.mocked(pagesChanged).mockReset();
+});
+
+describe("a link in the text of a page", () => {
+  const show = async (href: string, more: object = {}) => {
+    router.push.mockClear();
+    await open(
+      "project",
+      <div className="page-content">
+        <a href={href} {...more}>
+          <span>Ziel</span>
+        </a>
+      </div>,
+    );
+    return screen.getByText("Ziel");
+  };
+
+  beforeEach(() => {
+    // Otherwise happy-dom loads the address before the click arrives at the document.
+    const { happyDOM } = window as unknown as {
+      happyDOM: { settings: { navigation: object } };
+    };
+    Object.assign(happyDOM.settings.navigation, {
+      disableMainFrameNavigation: true,
+      disableFallbackToSetURL: true,
+    });
+  });
+
+  /** Whether the browser would follow it. */
+  const isFollowed = (link: Element, init: object = {}) =>
+    fireEvent.click(link, init);
+
+  it("stays within the app, also while the page is read again", async () => {
+    const link = await show("/workspaces/w/projekte/p/boards/b?x=1");
+    expect(isFollowed(link)).toBe(false);
+    expect(router.push).toHaveBeenCalledExactlyOnceWith(
+      "/workspaces/w/projekte/p/boards/b?x=1",
+    );
+    for (const key of ["ctrlKey", "metaKey", "shiftKey"]) {
+      expect(isFollowed(link, { [key]: true })).toBe(true);
+    }
+    expect(router.push).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not follow it where the text is written, but does beside that text", async () => {
+    router.push.mockClear();
+    await open(
+      "project",
+      <div
+        className="page-content"
+        contentEditable
+        suppressContentEditableWarning
+      >
+        <a {...{ href: "/workspaces/w/projekte/p" }}>Im Text</a>
+        <div contentEditable={false}>
+          <a {...{ href: "/workspaces/w/projekte/p/boards/b" }}>Öffnen</a>
+        </div>
+      </div>,
+    );
+    fireEvent.click(screen.getByText("Im Text"));
+    expect(router.push).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText("Öffnen"));
+    expect(router.push).toHaveBeenCalledExactlyOnceWith(
+      "/workspaces/w/projekte/p/boards/b",
+    );
+  });
+
+  it.each([
+    ["https://elsewhere.test/workspaces/w", {}],
+    ["/api/v1/files/f/content", {}],
+    ["/workspaces/w/projekte/p/dokumentation/d#b1", {}],
+    ["/workspaces/w/projekte/p", { target: "_blank" }],
+  ])("is left to the browser: %s", async (href, more) => {
+    expect(isFollowed(await show(href, more))).toBe(true);
+    expect(router.push).not.toHaveBeenCalled();
+  });
 });
 
 describe("LivePlace", () => {

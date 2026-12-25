@@ -35,12 +35,11 @@ export const checked = (
   normalize: (text: string) => string | null,
   message: string,
 ) =>
-  z.string().transform((text, ctx) => {
-    const result = normalize(text);
-    if (result !== null) return result;
-    ctx.addIssue({ code: "custom", message });
-    return z.NEVER;
-  });
+  z
+    .string()
+    .refine((text) => normalize(text) !== null, { error: message, abort: true })
+    // Not a transform, which no response of the API can be described with.
+    .overwrite((text) => normalize(text) ?? text);
 
 export const nameField = (description: string) =>
   checked((text) => {
