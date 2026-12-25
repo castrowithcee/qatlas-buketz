@@ -2,6 +2,7 @@ import type { PoolClient } from "pg";
 import { query, withTransaction } from "@/lib/db";
 import {
   recordLinkChanges,
+  setPageBaseUsages,
   setPageFileUsages,
   setPageReferences,
 } from "@/lib/links";
@@ -74,6 +75,7 @@ export async function followPageContent(payload: unknown): Promise<void> {
         const { content = [] } = JSON.parse(state.json) as {
           content?: unknown[];
         };
+        await setPageBaseUsages(client, pageId, content);
         await setPageFileUsages(client, pageId, content);
         await recordLinkChanges(
           client,

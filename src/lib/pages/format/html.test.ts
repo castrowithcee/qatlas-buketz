@@ -11,6 +11,8 @@ import { PALETTE } from "./types";
 const color = (v: string) => (PALETTE as readonly string[]).includes(v);
 const side = (v: string) => ["left", "center", "right"].includes(v);
 const number = (v: string) => /^\d{1,5}$/.test(v);
+const uuid = (v: string) =>
+  /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(v);
 const any = () => true;
 const word =
   (...words: string[]) =>
@@ -108,7 +110,13 @@ const ALLOWED: Record<string, Rules> = {
     "data-external": word(""),
     "data-kind": word("page", "task", "project", "teamspace", "file"),
   },
-  figure: { "data-block": block, "data-align": side, "data-width": number },
+  figure: {
+    "data-block": block,
+    "data-align": side,
+    "data-width": number,
+    "data-base": uuid,
+    "data-view": uuid,
+  },
   figcaption: {},
   h1: heading,
   h2: heading,
@@ -360,6 +368,29 @@ describe("pageToHtml", () => {
       expect(root.querySelector("a,img")).toBeNull();
     }
     expect(root.textContent).toContain(SCRIPT);
+  });
+
+  it("names a base and its view for a page that shows its entries, but only to who sees it", () => {
+    const [base, view] = [1, 2].map(
+      (n) => `00000000-0000-4000-8000-00000000000${n}`,
+    );
+    const page = doc({ type: "base", attrs: { base, view } });
+    const titles = () => "Lager";
+    const block = render(page, { titles, live: true }).root.querySelector(
+      "figure[data-block=base]",
+    )!;
+    expect(block.textContent).toBe("Base: Lager");
+    expect(block.getAttribute("data-base")).toBe(base);
+    expect(block.getAttribute("data-view")).toBe(view);
+    for (const options of [
+      { titles },
+      { live: true },
+      { live: true, titles: () => null },
+    ]) {
+      const { html } = render(page, options);
+      expect(html).not.toContain(base);
+      expect(html).not.toContain(view);
+    }
   });
 
   it("drops what an attribute could smuggle in", () => {

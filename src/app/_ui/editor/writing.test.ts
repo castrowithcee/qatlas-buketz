@@ -73,12 +73,19 @@ describe("the slash menu", () => {
     );
   });
 
-  it("offers no board where none can be embedded", () => {
-    const editor = openEditor([p()], undefined, undefined, FILES, undefined, {
-      canEmbed: false,
-    });
-    editor.type("/board");
-    expect(menu(editor)!.blocks).toEqual([]);
+  it.each([
+    ["board", ["board"]],
+    ["base", ["base", "newBase"]],
+  ])("offers no %s where none can be embedded", (name, blocks) => {
+    const offered = (canEmbed: boolean) => {
+      const editor = openEditor([p()], undefined, undefined, FILES, undefined, {
+        canEmbed,
+      });
+      editor.type(`/${name}`);
+      return menu(editor)!.blocks.map(({ id }) => id);
+    };
+    expect(offered(true)).toEqual(blocks);
+    expect(offered(false)).toEqual([]);
   });
 
   it("opens at the beginning of a word only, and not where no block can be", () => {

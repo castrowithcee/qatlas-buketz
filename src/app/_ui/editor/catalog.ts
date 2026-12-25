@@ -2,7 +2,7 @@
 
 import type { IconName } from "../icons";
 import { selectedBlocks, type FindBlocks } from "./block-range";
-import { openBoardPicker } from "./boards/open";
+import { openBasePicker, openBoardPicker, openNewBase } from "./boards/open";
 import type { Change } from "./change";
 import type { Schema } from "@tiptap/pm/model";
 import { convertBlocks, hasBlock, type Target } from "./convert";
@@ -126,6 +126,22 @@ export const CATALOG: CatalogBlock[] = [
     icon: "layers",
     target: { type: "board" },
     insert: openBoardPicker,
+  },
+  {
+    id: "base",
+    label: "Base",
+    words: ["datenbank", "einträge", "eintraege", "einbetten"],
+    icon: "database",
+    target: { type: "base" },
+    insert: openBasePicker,
+  },
+  {
+    id: "newBase",
+    label: "Neue Base",
+    words: ["datenbank", "base anlegen", "einträge", "eintraege"],
+    icon: "database",
+    target: { type: "base" },
+    insert: openNewBase,
   },
   block(
     "callout",

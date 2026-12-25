@@ -221,20 +221,7 @@ async function selectVisible(
   const titled: Target[] = (
     await selectTitles(client, placeId, targets)
   ).filter(({ title }) => title !== null);
-  const visible =
-    scope === "own" ? titled : await withoutPrivate(client, placeId, titled);
-  // The titles leave out bases, which no output of a page shows.
-  const bases = targets.filter(
-    ({ kind, id }) => kind === "base" && UUID.test(id),
-  );
-  if (bases.length === 0) return visible;
-  const { rows } = await client.query<{ id: string }>(
-    `SELECT id FROM base WHERE id = ANY ($1::uuid[])
-        ${scope === "own" ? "" : `AND id NOT IN (${PRIVATE_PLACES})`}`,
-    [bases.map(({ id }) => id)],
-  );
-  const seen = new Set(rows.map(({ id }) => id));
-  return [...visible, ...bases.filter(({ id }) => seen.has(id.toLowerCase()))];
+  return scope === "own" ? titled : withoutPrivate(client, placeId, titled);
 }
 
 /**

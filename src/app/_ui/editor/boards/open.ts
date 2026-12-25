@@ -3,21 +3,39 @@ import type { Schema } from "@tiptap/pm/model";
 import type { Change } from "../change";
 import { toolKey } from "../tool-state";
 
-/** Those of editors that can embed a board. The others do not offer it. */
-const able = new WeakSet<Schema>();
+/** Marks the schemas of the editors that have it. The others do not offer what needs it. */
+const ability = (name: string, able: WeakSet<Schema>) =>
+  Extension.create({
+    name,
+    addProseMirrorPlugins() {
+      able.add(this.editor.schema);
+      return [];
+    },
+  });
 
-export const embedding = Extension.create({
-  name: "embedding",
-  addProseMirrorPlugins() {
-    able.add(this.editor.schema);
-    return [];
-  },
-});
+const canEmbed = new WeakSet<Schema>();
+/** For editors that can embed a board or base. */
+export const embedding = ability("embedding", canEmbed);
 
+const canMakeBases = new WeakSet<Schema>();
+/** For editors whose page can get a new base. */
+export const newBases = ability("newBases", canMakeBases);
+
+const openPicker =
+  (
+    tool: "board" | "base" | "newBase",
+    node: "board" | "base",
+    able: WeakSet<Schema>,
+  ): Change =>
+  (tr) => {
+    const { schema } = tr.doc.type;
+    if (!schema.nodes[node] || !able.has(schema)) return false;
+    tr.setMeta(toolKey, { tool });
+    return true;
+  };
 /** Opens the choice of a board. */
-export const openBoardPicker: Change = (tr) => {
-  const { schema } = tr.doc.type;
-  if (!schema.nodes.board || !able.has(schema)) return false;
-  tr.setMeta(toolKey, { tool: "board" });
-  return true;
-};
+export const openBoardPicker = openPicker("board", "board", canEmbed);
+/** The same for a base. */
+export const openBasePicker = openPicker("base", "base", canEmbed);
+/** Opens the window for a new one. */
+export const openNewBase = openPicker("newBase", "base", canMakeBases);

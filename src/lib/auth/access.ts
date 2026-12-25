@@ -5,6 +5,7 @@ import {
   type WorkspacePermission,
 } from "@/lib/permissions";
 import { getInstanceAdminStatus, hasConfirmedTotp } from "./instance-admin";
+import { isBrowserPrefetch } from "./prefetch";
 import { getAuth } from "./server";
 
 export type Session = NonNullable<
@@ -13,6 +14,8 @@ export type Session = NonNullable<
 
 /** Validates the session cookie against the database; null without a valid session of an open account. */
 export async function getSessionFor(headers: Headers): Promise<Session | null> {
+  // The proxy refuses these too, but some paths of the API go past it.
+  if (isBrowserPrefetch(headers)) return null;
   // Refreshing the expiry is left to the proxy, which can pass the new cookie on.
   const session = await getAuth().api.getSession({
     headers,
