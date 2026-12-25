@@ -108,6 +108,10 @@ test("adds pages with views, and fills one anew with another table", async ({
   await expect(block(page, /^Ansicht „Nach Rebsorte“/)).toContainText(
     "Grauburgunder",
   );
+  await add("Erfassen", /^Formular/);
+  await expect(block(page, /^Formular „Neuer Eintrag“/)).toContainText(
+    "Weingut",
+  );
   await saved(page);
 
   await add("Weine", /^Liste mit Details/);

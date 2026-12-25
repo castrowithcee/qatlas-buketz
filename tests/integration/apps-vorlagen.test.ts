@@ -156,7 +156,7 @@ it("fills a table that has nothing but names, and one with 60 fields", async () 
     });
   }
   for (const { id } of [bare, wide]) {
-    for (const template of ["details", "dashboard", "empty"] as const) {
+    for (const template of ["details", "dashboard", "form", "empty"] as const) {
       const input = { template, name: template, tableId: id };
       const { page } = got(
         await createAppPage(manager, base, input),
@@ -166,6 +166,21 @@ it("fills a table that has nothing but names, and one with 60 fields", async () 
       await works(page);
     }
   }
+  await addField(bare, {
+    name: "Wein",
+    type: "link",
+    link: { kind: "entry", tableId: wines.id, multiple: false },
+  });
+  const form = {
+    template: "form",
+    name: "Erfassen",
+    tableId: bare.id,
+  } as const;
+  const { page } = got(await createAppPage(manager, base, form), "created");
+  expect(page.blocks).toMatchObject([
+    { type: "form", fields: [{ fieldId: bare.name }, {}] },
+  ]);
+  await works(page);
   const lacks = { gallery: "image", board: "lanes" };
   expect(await listTemplateTables(manager, base)).toEqual([
     { id: wines.id, name: "Weine", lacks: {} },

@@ -22,6 +22,7 @@ export const APP_TEMPLATES = [
   "dashboard",
   "gallery",
   "board",
+  "form",
   "empty",
 ] as const;
 export type AppTemplate = (typeof APP_TEMPLATES)[number];
@@ -29,6 +30,10 @@ export type AppTemplate = (typeof APP_TEMPLATES)[number];
 export type TemplateField = EntryField & {
   name: string;
   isPercent?: boolean;
+  /** Whether a form can ask for it. */
+  asked: boolean;
+  /** Whether a form without it cannot be sent. */
+  demanded: boolean;
 };
 /** With its fields in their order, the first one names the entry. */
 export type TemplateTable = { id: string; fields: TemplateField[] };
@@ -143,6 +148,18 @@ function detailBlocks({ fields }: TemplateTable): AppBlock[] {
   return blocks;
 }
 
+/** How many fields a new form asks for, beside those that the table demands. */
+const FIRST_FIELDS = 6;
+
+/** The fields of a new form over the table, in its order. */
+export const firstFields = (
+  fields: Pick<TemplateField, "id" | "asked" | "demanded">[],
+): { fieldId: string }[] =>
+  fields
+    .filter(({ asked }) => asked)
+    .filter(({ demanded }, at) => at < FIRST_FIELDS || demanded)
+    .map(({ id }) => ({ fieldId: id }));
+
 const nameOf = (text: string) =>
   text.length > VIEW_NAME_MAX_LENGTH
     ? `${text.slice(0, VIEW_NAME_MAX_LENGTH - 1).toWellFormed()}…`
@@ -246,6 +263,7 @@ const SYMBOLS: Record<AppTemplate, string> = {
   dashboard: "layout-dashboard",
   gallery: "image",
   board: "square-kanban",
+  form: "clipboard-list",
   empty: "file-text",
 };
 
@@ -270,6 +288,18 @@ export function fillPage(
         ...(subtitle && { subtitleFieldId: subtitle.id }),
         blocks: detailBlocks(table),
       },
+      views: [],
+    };
+  }
+  if (template === "form") {
+    const form: Unplaced = {
+      type: "form",
+      tableId: table.id,
+      title: "Neuer Eintrag",
+      fields: firstFields(table.fields),
+    };
+    return {
+      page: { ...page, kind: "free", blocks: [place(0, 0, 7, 10, form)] },
       views: [],
     };
   }

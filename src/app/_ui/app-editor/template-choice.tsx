@@ -20,6 +20,7 @@ const LABELS: Record<AppTemplate, { label: string; description: string }> = {
   },
   gallery: { label: "Galerie", description: "Karten mit Bild." },
   board: { label: "Kanban", description: "Karten in Spalten." },
+  form: { label: "Formular", description: "Neue Einträge erfassen." },
   empty: { label: "Leere Seite", description: "Frei anordnen." },
 };
 const LACKS: Record<TemplateLack, string> = {

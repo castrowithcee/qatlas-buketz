@@ -8,6 +8,7 @@ import type { BaseFieldType } from "@/lib/fields/value";
 import {
   EMPTY_APP,
   fillPage,
+  isChangeable,
   lacksOf,
   readApp,
   templateLack,
@@ -47,8 +48,15 @@ async function loadTable(
     id: string;
     name: string;
     isPercent: boolean;
+    demanded: boolean;
+    /** Whether it is a link to entries of the base. */
+    leadsHere: boolean;
   }>(
-    `SELECT f.id, f.name, f.number_format IS NOT DISTINCT FROM 'percent' AS "isPercent"
+    `SELECT f.id, f.name, f.number_format IS NOT DISTINCT FROM 'percent' AS "isPercent",
+            f.required AND f.default_value IS NULL AS demanded,
+            EXISTS (SELECT 1 FROM base_link l
+                      JOIN base_table x ON x.id = CASE WHEN l.field_id = f.id THEN l.target_table_id ELSE l.table_id END
+                     WHERE f.id IN (l.field_id, l.target_field_id) AND x.base_id = f.base_id) AS "leadsHere"
        FROM base_field f JOIN base_table t ON t.id = f.table_id WHERE t.id = $1 AND t.base_id = $2`,
     [tableId, baseId],
   );
@@ -59,7 +67,9 @@ async function loadTable(
     id: tableId.toLowerCase(),
     fields: fields.flatMap((field) => {
       const more = named.get(field.id);
-      return more ? [{ ...field, ...more }] : [];
+      if (!more) return [];
+      const { leadsHere, ...rest } = more;
+      return [{ ...field, ...rest, asked: isChangeable(field) || leadsHere }];
     }),
   };
 }

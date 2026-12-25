@@ -7,6 +7,7 @@ import {
   appSchema,
   fillPage,
   findGaps,
+  isChangeable,
   lacksOf,
   withViews,
   type AppPage,
@@ -18,7 +19,11 @@ const uuid = (n: number) =>
   `20000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const table = (...fields: [string, BaseFieldType][]): TemplateTable => ({
   id: uuid(999),
-  fields: fields.map(([name, type], n) => ({ id: uuid(n), name, type })),
+  fields: fields.map(([name, type], n) => ({
+    ...{ id: uuid(n), name, type },
+    asked: isChangeable({ type }) || type === "link",
+    demanded: name === "Pflicht",
+  })),
 });
 const WINES = table(
   ["Name", "text"],
@@ -51,8 +56,14 @@ function check({ page, views }: FilledPage, of: TemplateTable) {
     findGaps(
       { version: 1, pages: [page] },
       {
-        tables: new Map([[of.id, { ...source, choosable: new Map() }]]),
-        links: new Map(),
+        tables: new Map([
+          [of.id, { ...source, choosable: new Map(), demanded: new Set() }],
+        ]),
+        links: new Map(
+          of.fields.flatMap(({ id, type }) =>
+            type === "link" ? [[id, of.id]] : [],
+          ),
+        ),
         rules: new Map(),
         grants: new Set(),
         views: new Map(
@@ -127,6 +138,22 @@ it("makes figures of the numbers, and a board of the choice rather than the pers
   ]);
   expect(fillPage("gallery", "Bilder", WINES).views).toMatchObject([
     { presentation: "gallery", options: { imageField: uuid(9) } },
+  ]);
+});
+
+it("asks in a form for the first fields and for all that the table demands", () => {
+  const people = table(
+    ...["Name", "A", "B", "C", "D", "E", "F"].map(
+      (name): [string, BaseFieldType] => [name, "text"],
+    ),
+    ["Pflicht", "date"],
+    ["Bild", "file"],
+  );
+  expect(fillPage("form", "Anmeldung", people).page.blocks).toMatchObject([
+    {
+      ...{ type: "form", tableId: people.id, title: "Neuer Eintrag" },
+      fields: [0, 1, 2, 3, 4, 5, 7].map((n) => ({ fieldId: uuid(n) })),
+    },
   ]);
 });
 
