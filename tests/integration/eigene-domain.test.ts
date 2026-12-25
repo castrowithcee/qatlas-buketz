@@ -78,6 +78,19 @@ const told = async () =>
     .filter((item) => item.domain)
     .map((item) => item.event)
     .toSorted();
+const mailpitUrl =
+  process.env.BUKETZ_MAILPIT_URL ?? "http://mailpit.localhost:27000";
+/** The mails about the domain. */
+async function mailsTo(name: "owner" | "member"): Promise<number> {
+  const email = sql(
+    `SELECT email FROM app.auth_user WHERE id = '${ids[name]}'`,
+  );
+  const search = `to:"${email}" subject:"${DOMAIN}"`;
+  const response = await fetch(
+    `${mailpitUrl}/api/v1/search?query=${encodeURIComponent(search)}`,
+  );
+  return (await response.json()).messages.length;
+}
 /** As the reverse proxy in the same network asks. The status, as wget tells it. */
 function ask(domain: string): number {
   return Number(
@@ -198,6 +211,15 @@ describe("the proof", () => {
     expect(lost.state).toBe("lost");
     await check(absent);
     expect(await told()).toEqual(["domain_lost"]);
+    // One mail to each who manages, although the loss was found twice.
+    expect(
+      await waitFor(
+        () => mailsTo("owner"),
+        (count) => count > 0,
+        60_000,
+      ),
+    ).toBe(1);
+    expect(await mailsTo("member")).toBe(0);
     expect(await getDomainLink(DOMAIN)).toEqual(expect.any(String));
     expect((await check(found)).state).toBe("verified");
 

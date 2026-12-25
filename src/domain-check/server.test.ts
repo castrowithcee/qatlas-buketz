@@ -57,6 +57,13 @@ describe("the check for the reverse proxy", () => {
     expect(resolve).toHaveBeenCalledTimes(4);
   });
 
+  it("soon asks again for a domain that was served", async () => {
+    const resolve = vi.fn(served).mockResolvedValueOnce("link");
+    const ask = await start(resolve, { servedMs: 0 });
+    expect(await ask("/domain?domain=ended.example")).toBe(200);
+    expect(await ask("/domain?domain=ended.example")).toBe(404);
+  });
+
   it("says 503 when too much is asked, too slow or broken, never 200", async () => {
     const hanging = await start(() => new Promise(() => {}), {
       concurrent: 1,

@@ -20,6 +20,8 @@ const MAX_URL_LENGTH = 600;
 /** Anybody on the internet makes the proxy ask, with any name. */
 const LIMITS = {
   cacheMs: 30_000,
+  /** Short, so that hardly a certificate is fetched for a domain that has just ended. */
+  servedMs: 5_000,
   cacheSize: 10_000,
   concurrent: 4,
   perSecond: 50,
@@ -30,7 +32,7 @@ export function createDomainCheck(
   resolve: (name: string) => Promise<string | null> = getDomainLink,
   limits: Partial<typeof LIMITS> = {},
 ): Server {
-  const { cacheMs, cacheSize, concurrent, perSecond, timeoutMs } = {
+  const { cacheMs, servedMs, cacheSize, concurrent, perSecond, timeoutMs } = {
     ...LIMITS,
     ...limits,
   };
@@ -57,8 +59,10 @@ export function createDomainCheck(
         cache.delete(name);
         // The oldest goes first.
         if (cache.size >= cacheSize) cache.delete(cache.keys().next().value!);
-        cache.set(name, { served: link !== null, until: now + cacheMs });
-        return link !== null;
+        const served = link !== null;
+        const until = now + (served ? servedMs : cacheMs);
+        cache.set(name, { served, until });
+        return served;
       })
       .finally(() => (running -= 1));
     let timer: NodeJS.Timeout | undefined;

@@ -6,7 +6,7 @@ import { lookupProof } from "./domain-proof";
 
 /** What the worker does for domains of public teamspaces. */
 
-/** The mail to those who manage. The database queues it, see app.tell_of_public_domain. */
+/** The mail to one of those who manage. The database queues it, see app.tell_of_public_domain. */
 export const DOMAIN_MAIL_JOB = "domains.mail";
 
 /** Lookups at the same time. */
@@ -74,20 +74,25 @@ export function domainMail(told: Told, ended: boolean, publicUrl: URL): Mail {
 }
 
 /** Nothing without a mail server. A failure is tried again as a job. */
-export async function mailDomainManagers(
+export async function mailDomainManager(
   payload: unknown,
   deliver: (mail: Mail) => Promise<void> = sendMail,
 ): Promise<void> {
   if (!process.env.SMTP_HOST) return;
-  const { domainId, event } = payload as { domainId: string; event: string };
-  const { rows } = await query<Told>(
+  const { domainId, event, accountId } = payload as {
+    domainId: string;
+    event: string;
+    accountId: string;
+  };
+  const {
+    rows: [told],
+  } = await query<Told>(
     `SELECT email, hostname, teamspace_id AS "teamspaceId", teamspace, workspace_id AS "workspaceId", lost_at AS "lostAt"
-       FROM app.public_domain_mail($1)`,
-    [domainId],
+       FROM app.public_domain_mail($1, $2)`,
+    [domainId, accountId],
   );
-  for (const told of rows) {
-    await deliver(
-      domainMail(told, event === "domain_ended", readAuthEnv().publicUrl),
-    );
-  }
+  if (!told) return;
+  await deliver(
+    domainMail(told, event === "domain_ended", readAuthEnv().publicUrl),
+  );
 }

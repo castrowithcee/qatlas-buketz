@@ -123,7 +123,12 @@ export function PublicShareSection({ target }: { target: PublicTarget }) {
       <Button
         look="danger"
         aria-busy={busy}
-        onClick={() => (domain ? setEnding(true) : endShare())}
+        onClick={() =>
+          // Also asks while it is not known whether there is a domain.
+          target.kind === "teamspace" && domain !== null
+            ? setEnding(true)
+            : endShare()
+        }
       >
         Freigabe beenden
       </Button>
@@ -307,7 +312,7 @@ export function PublicShareSection({ target }: { target: PublicTarget }) {
       {target.kind === "page" && !off && (share ?? state?.inherited) && (
         <PublicBases key={share?.id ?? "inherited"} pageId={target.id} />
       )}
-      {ending && domain && (
+      {ending && (
         <ConfirmSheet
           title="Freigabe beenden?"
           confirm="Freigabe beenden"
@@ -317,8 +322,9 @@ export function PublicShareSection({ target }: { target: PublicTarget }) {
             endShare();
           }}
         >
-          Der Link ist sofort ungültig. Auch unter {domain.hostname} ist dann
-          nichts mehr zu lesen, und die Domain wird hier entfernt.
+          {domain
+            ? `Der Link ist sofort ungültig. Auch unter ${domain.hostname} ist dann nichts mehr zu lesen, und die Domain wird hier entfernt.`
+            : "Der Link ist sofort ungültig. Ist eine eigene Domain eingetragen, ist auch dort nichts mehr zu lesen, und sie wird hier entfernt."}
         </ConfirmSheet>
       )}
     </section>

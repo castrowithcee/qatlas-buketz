@@ -92,20 +92,26 @@ ALTER TABLE app.notification_setting
   ADD CONSTRAINT notification_setting_choice_check CHECK (
     event NOT IN ('inspection', 'inspection_rule', 'area_deletion', 'domain_lost', 'domain_ended'));
 
--- In the app, and a job that sends the mail.
+-- In the app, and a job per person that sends the mail: a mail that fails is sent again to that person alone.
 CREATE FUNCTION app.tell_of_public_domain(domain uuid, what text) RETURNS void
   LANGUAGE sql VOLATILE
   SET search_path = pg_catalog, pg_temp
 AS $$
-  INSERT INTO app.notification (account_id, event, events, workspace_id, public_domain_id)
-  SELECT m.user_id, what, ARRAY[what], d.workspace_id, d.id
-    FROM app.public_domain d
-    JOIN app.public_share s ON s.id = d.share_id
-    JOIN app.workspace_member m ON m.workspace_id = d.workspace_id
-    JOIN app.auth_user u ON u.id = m.user_id AND u.deleted_at IS NULL AND u.locked_at IS NULL
-   WHERE d.id = domain AND app.account_has_place_permission(m.user_id, s.place_id, 'project.manage');
+  WITH manager AS (
+    SELECT m.user_id, d.workspace_id
+      FROM app.public_domain d
+      JOIN app.public_share s ON s.id = d.share_id
+      JOIN app.workspace_member m ON m.workspace_id = d.workspace_id
+      JOIN app.auth_user u ON u.id = m.user_id AND u.deleted_at IS NULL AND u.locked_at IS NULL
+     WHERE d.id = domain AND app.account_has_place_permission(m.user_id, s.place_id, 'project.manage')
+  ), told AS (
+    INSERT INTO app.notification (account_id, event, events, workspace_id, public_domain_id)
+    SELECT m.user_id, what, ARRAY[what], m.workspace_id, domain FROM manager m
+  )
   INSERT INTO app.job (type, key, payload)
-  VALUES ('domains.mail', concat(domain, ':', what), jsonb_build_object('domainId', domain, 'event', what))
+  SELECT 'domains.mail', concat(domain, ':', what, ':', m.user_id),
+         jsonb_build_object('domainId', domain, 'event', what, 'accountId', m.user_id)
+    FROM manager m
   ON CONFLICT (type, key) WHERE status = 'queued' AND key IS NOT NULL DO NOTHING
 $$;
 
@@ -188,8 +194,8 @@ BEGIN
 END;
 $$;
 
--- Whom the worker mails, nobody when the record is back.
-CREATE FUNCTION app.public_domain_mail(domain uuid)
+-- What the worker mails to one person, nothing when the record is back or the person no longer manages the place.
+CREATE FUNCTION app.public_domain_mail(domain uuid, account uuid)
   RETURNS TABLE (email text, hostname text, teamspace_id uuid, teamspace text, workspace_id uuid, lost_at timestamptz)
   LANGUAGE plpgsql STABLE SECURITY DEFINER
   SET search_path = pg_catalog, pg_temp
@@ -203,7 +209,7 @@ BEGIN
     JOIN app.teamspace t ON t.id = s.teamspace_id
     JOIN app.workspace_member m ON m.workspace_id = d.workspace_id
     JOIN app.auth_user u ON u.id = m.user_id AND u.deleted_at IS NULL AND u.locked_at IS NULL
-   WHERE d.id = domain AND d.lost_at IS NOT NULL
+   WHERE d.id = domain AND d.lost_at IS NOT NULL AND m.user_id = account
      AND app.account_has_place_permission(m.user_id, s.place_id, 'project.manage');
 END;
 $$;

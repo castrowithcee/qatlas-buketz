@@ -148,6 +148,20 @@ describe("the sheet of a public teamspace with its own domain", () => {
     expect(endPublicShareAction).not.toHaveBeenCalled();
     screen.getByText(/Auch unter hilfe\.firma\.test ist dann/);
   });
+
+  it("asks before the share ends while the domain is not known", async () => {
+    vi.mocked(loadPublicationAction).mockResolvedValue({
+      ...answer,
+      state: { ...closed, share },
+    });
+    vi.mocked(loadDomainAction).mockReturnValue(new Promise(() => {}));
+    await act(async () => {
+      render(<PublicShareSection target={{ kind: "teamspace", id: "t" }} />);
+    });
+    await press("Freigabe beenden");
+    expect(endPublicShareAction).not.toHaveBeenCalled();
+    screen.getByText(/Ist eine eigene Domain eingetragen/);
+  });
 });
 
 describe("the note in a preview", () => {
