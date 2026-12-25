@@ -60,7 +60,12 @@ export const MAX_WINDOW_ENTRIES = 200;
 export const BASE_INTERVALS = ["day", "month", "year"] as const;
 export type BaseInterval = (typeof BASE_INTERVALS)[number];
 
-export const BASE_VIEW_PRESENTATIONS = ["table", "list"] as const;
+export const BASE_VIEW_PRESENTATIONS = [
+  "table",
+  "list",
+  "gallery",
+  "board",
+] as const;
 export type BaseViewPresentation = (typeof BASE_VIEW_PRESENTATIONS)[number];
 
 /** Ends of a link in the diagram of the relations that are not a table. */
@@ -69,3 +74,7 @@ export type DiagramKind = (typeof DIAGRAM_KINDS)[number];
 
 /** Highest coordinate of a card of that diagram, as in the database. */
 export const DIAGRAM_MAX = 20_000;
+
+/** How large the cards of a gallery are. */
+export const CARD_SIZES = ["small", "medium", "large"] as const;
+export type CardSize = (typeof CARD_SIZES)[number];

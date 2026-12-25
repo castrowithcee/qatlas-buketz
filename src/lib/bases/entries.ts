@@ -128,6 +128,8 @@ type Written = {
   status: "created" | "changed";
   id: string;
   version: number;
+  /** Of one that was to be moved: what it stood directly behind before, null for the front. */
+  behind?: string | null;
 };
 export type WrittenBaseEntry = Written | EntryRefusal;
 
@@ -337,20 +339,19 @@ export async function checkNewValue(
     : checked;
 }
 
-/** Whether the entry stands directly behind the other one, null for the front. */
-async function standsBehind(
+/** What the entry stands directly behind, null for the front. */
+async function entryBefore(
   client: PoolClient,
   tableId: string,
   entryId: string,
-  after: string | null,
-): Promise<boolean> {
+): Promise<string | null> {
   const { rows } = await client.query<{ id: string }>(
     `SELECT e.id FROM base_entry e JOIN base_entry moved ON moved.id = $2
       WHERE e.table_id = $1 AND (e.position, e.id) < (moved.position, moved.id)
       ORDER BY e.position DESC, e.id DESC LIMIT 1`,
     [tableId, entryId],
   );
-  return (rows[0]?.id ?? null) === after;
+  return rows[0]?.id ?? null;
 }
 
 type Change = Checked & {
@@ -358,7 +359,8 @@ type Change = Checked & {
   id: string;
   version: number;
   position?: string;
-} & Described;
+} & Pick<Written, "behind"> &
+  Described;
 type Creation = Checked & {
   index: number;
   id: string;
@@ -494,13 +496,15 @@ async function checkChanges(
       continue;
     }
     let position: string | undefined;
+    let behind: string | null | undefined;
     if (input.after !== undefined) {
       const after = input.after?.toLowerCase() ?? null;
       await client.query(
         "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
         [`base_entry_order:${tableId}`],
       );
-      if (!(await standsBehind(client, tableId, entry.id, after))) {
+      behind = await entryBefore(client, tableId, entry.id);
+      if (behind !== after) {
         const free = await positionBehind(
           client,
           { table: "base_entry", ownerColumn: "table_id", ownerId: tableId },
@@ -523,6 +527,7 @@ async function checkChanges(
       files: checked.files,
       description: input.description,
       position,
+      behind,
     });
   }
   return changes;
@@ -561,6 +566,7 @@ const asGiven = (entries: (Change | Creation)[]) =>
   JSON.stringify(
     entries.map((entry) => ({
       ...entry,
+      behind: undefined,
       description: undefined,
       references: undefined,
     })),
@@ -626,8 +632,10 @@ async function changeEntries(
     [tableId, asGiven(changes)],
   );
   const outcomes = new Map(rows.map((entry) => [entry.id, entry]));
-  for (const { index, id } of changes) {
-    results[index] = toResult(outcomes.get(id)!);
+  for (const { index, id, behind } of changes) {
+    const result = toResult(outcomes.get(id)!);
+    results[index] =
+      "id" in result && behind !== undefined ? { ...result, behind } : result;
   }
   return rows;
 }
@@ -836,7 +844,9 @@ export function writeBaseEntries(
 }
 
 export type WriteBaseEntryResult =
-  { status: Written["status"]; entry: BaseEntry } | Refused | EntryRefusal;
+  | (Pick<Written, "status" | "behind"> & { entry: BaseEntry })
+  | Refused
+  | EntryRefusal;
 
 function writeOne(
   actor: Actor,
@@ -850,7 +860,7 @@ function writeOne(
     const written = result.results[0]!;
     if (!("id" in written)) return written;
     const entry = (await selectEntry(client, tableId, written.id))!;
-    return { status: written.status, entry };
+    return { status: written.status, entry, behind: written.behind };
   });
 }
 

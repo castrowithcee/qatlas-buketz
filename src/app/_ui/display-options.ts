@@ -7,11 +7,12 @@ import {
 } from "@/lib/fields/value";
 import type { ScheduleRule } from "@/lib/tasks/schedule";
 import { filterConditions, type BaseFilter } from "@/lib/bases/entry-filter";
-import type { BaseInterval } from "@/lib/bases/rules";
+import type { BaseInterval, CardSize } from "@/lib/bases/rules";
 import type { BaseSummary } from "@/lib/bases/view-options";
-import { COLUMN_WIDTH, type Presentation } from "@/lib/views/rules";
+import { COLUMN_WIDTH } from "@/lib/views/rules";
 import type { ConditionField } from "./conditions";
 import type { IconName } from "./icons";
+import type { AnyPresentation } from "./presentations";
 
 /**
  * How filter, sorting, grouping and columns of a list stand in the address. What there is to choose
@@ -45,7 +46,7 @@ export type DisplayOptions = {
   /** Whether Saturday and Sunday count for nothing there; left out for "no". */
   skipWeekends?: boolean;
   /** Without it the address leaves the presentation to the open saved view. */
-  presentation?: Presentation;
+  presentation?: AnyPresentation;
   /** The open saved view; it travels with the display, which may differ from it. */
   view?: string;
   /** What is sorted by behind `sort`, where the page offers more than one. */
@@ -57,12 +58,16 @@ export type DisplayOptions = {
   groupsDescending?: boolean;
   /** What the last line tells, by column. */
   summaries?: Record<string, BaseSummary>;
+  /** One of `images`, left out for the first of them in a gallery and for none on a board. */
+  imageField?: string;
+  /** Left out for "medium". */
+  cardSize?: CardSize;
 };
 
 /** What a page offers; only what the actor sees. */
 export type DisplayChoices = {
   /** The first is the default. */
-  presentations: readonly Presentation[];
+  presentations: readonly AnyPresentation[];
   filters: FilterGroup[];
   groups: Choice[];
   sorts: Choice[];
@@ -73,7 +78,7 @@ export type DisplayChoices = {
   /** What the table can show beside the name. */
   columns: Choice[];
   defaultColumns: string[];
-  /** What the columns of the board can stand for. */
+  /** What the columns of the board can stand for. With `conditions` they are its groups. */
   lanes: Choice[];
   /** What conditions can be about; there are no `filters` then. */
   conditions?: ConditionField[];
@@ -83,6 +88,8 @@ export type DisplayChoices = {
   periods?: string[];
   /** What the last line can tell, by column. */
   summaries?: Record<string, BaseSummary[]>;
+  /** What the cards of a gallery or a board can take their image from. */
+  images?: Choice[];
 };
 
 export type DisplayField = Pick<
@@ -100,12 +107,13 @@ export const ME = "ich";
 
 const VIEW_PARAM = "ansicht";
 const PRESENTATION_PARAM = "darstellung";
-const PRESENTATION_VALUES: Record<Presentation, string> = {
+const PRESENTATION_VALUES: Record<AnyPresentation, string> = {
   list: "liste",
   board: "kanban",
   table: "tabelle",
   calendar: "kalender",
   gantt: "gantt",
+  gallery: "galerie",
 };
 const RULE_PARAM = "abhaengige";
 const RULE_VALUES: Record<Exclude<ScheduleRule, "none">, string> = {
@@ -359,7 +367,7 @@ export function displayQuery(
     filterKeys,
   }: {
     defaults: DisplayOptions;
-    presentation: Presentation;
+    presentation: AnyPresentation;
     /** Address parameters of the filters, in the order they are written. Fields follow them. */
     filterKeys: string[];
   },
