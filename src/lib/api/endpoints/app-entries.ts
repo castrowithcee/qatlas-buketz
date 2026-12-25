@@ -49,6 +49,9 @@ export const appBlockFileParamsSchema = appBlockEntryParamsSchema.extend({
 export const appButtonRunParamsSchema = appBlockEntryParamsSchema.extend({
   runId: z.uuid(),
 });
+export const appPageButtonRunParamsSchema = appBlockParamsSchema.extend({
+  runId: z.uuid(),
+});
 
 /** Always in the form of a saved view, and checked as far as that goes without a table. */
 const filter = entryFilter

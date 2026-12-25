@@ -134,7 +134,7 @@ describe("a page", () => {
     ]);
   });
 
-  it("shows a form that cannot be sent without an edit, and no button without an entry", () => {
+  it("shows a form that cannot be sent without an edit, and a button that cannot be pressed", () => {
     show(
       pageOf([
         {
@@ -152,8 +152,12 @@ describe("a page", () => {
       screen.getByRole("textbox", { name: "Name" }).closest("fieldset")!
         .disabled,
     ).toBe(true);
-    expect(screen.getByText("Im Editor wird nichts gesendet.")).toBeTruthy();
-    expect(screen.queryByRole("button")).toBeNull();
+    expect(screen.getAllByText("Im Editor wird nichts gesendet.")).toHaveLength(
+      2,
+    );
+    expect(
+      screen.getByRole("button", { name: "Los" }).getAttribute("aria-disabled"),
+    ).toBe("true");
   });
 
   it("shows headings, and lines as they were written", () => {

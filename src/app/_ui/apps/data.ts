@@ -71,11 +71,12 @@ export type AppEdit = {
     q: string,
     signal?: AbortSignal,
   ) => Promise<Choices | null>;
-  press?: (blockId: string, entryId: string) => Promise<PressAnswer>;
-  /** Null once the page does not show the entry any more. */
+  /** Without an entry for a button that has its own, on a page of kind free. */
+  press?: (blockId: string, entryId: string | null) => Promise<PressAnswer>;
+  /** Null once the page does not show the entry or the button any more. */
   run?: (
     blockId: string,
-    entryId: string,
+    entryId: string | null,
     runId: string,
   ) => Promise<Pick<ButtonRun, "status" | "reason"> | null>;
 };

@@ -77,13 +77,30 @@ test("builds a form and a button, and uses them with access to edit", async ({
   await page.goto(`${app.inWorkspace}/bearbeiten`);
   const form = added(page, "Formular");
   await hydrated(form);
-  await expect(added(page, "Knopf")).toHaveCount(0);
   await form.click();
   await settings
     .getByRole("combobox", { name: "Tabelle" })
     .selectOption({ label: "Bestellungen" });
   await settings.getByLabel("Titel", { exact: true }).fill("Neue Bestellung");
   await settings.getByRole("checkbox", { name: "Nummer ist Pflicht" }).check();
+  await saved(page);
+  // Nobody chooses an entry on this page, so the button gets its own.
+  await added(page, "Knopf").click();
+  await expect(
+    settings.getByRole("combobox", { name: "Löst diese Regel aus" }),
+  ).toContainText("Inventur anstoßen (");
+  await saved(page);
+  await settings
+    .getByRole("list", { name: "Eintrag: gewählt" })
+    .getByRole("button")
+    .click();
+  await settings.getByRole("button", { name: "Eintrag auswählen" }).click();
+  const entries = page.getByRole("dialog", { name: "Eintrag", exact: true });
+  await entries.getByRole("searchbox").fill("Nebbiolo Langhe");
+  await expect(entries.getByText("1 Eintrag", { exact: true })).toBeAttached();
+  await page.keyboard.press("Enter");
+  await expect(entries).toBeHidden();
+  await expect(settings.getByText("Nebbiolo Langhe")).toBeVisible();
   await saved(page);
 
   await page.goto(`${app.inWorkspace}/bearbeiten/${wines}`);
@@ -153,18 +170,20 @@ test("builds a form and a button, and uses them with access to edit", async ({
     await expect(order.getByText("Gesendet.").first()).toBeVisible();
     expect(await ordersOf(page, store, "B-2002")).toHaveLength(1);
 
-    await other.setViewportSize({ width: 1280, height: 900 });
-    await goTo(other, `${app.path}/${wines}`);
+    const noteOf = async (name: string) =>
+      (await store.readEntry("wines", name)).values[note];
     const press = added(other, "Inventur anstoßen");
-    await hydrated(press);
+    expect(await other.content()).not.toContain("Nebbiolo Langhe");
     await press.click();
     await expect(other.getByText("Regel ausgeführt")).toBeVisible();
-    await expect
-      .poll(async () => {
-        const entry = await store.readEntry("wines", "Riesling vom Kalkstein");
-        return entry.values[note];
-      })
-      .toBe(NOTE);
+    await expect.poll(() => noteOf("Nebbiolo Langhe")).toBe(NOTE);
+    expect(await noteOf("Riesling vom Kalkstein")).toBeUndefined();
+
+    await other.setViewportSize({ width: 1280, height: 900 });
+    await goTo(other, `${app.path}/${wines}`);
+    await hydrated(press);
+    await press.click();
+    await expect.poll(() => noteOf("Riesling vom Kalkstein")).toBe(NOTE);
   } finally {
     await context.close();
   }

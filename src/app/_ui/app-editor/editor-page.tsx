@@ -30,7 +30,8 @@ export function EditorPage({
   appId: string;
   page: AppPage;
   draft: AppEditorDraft;
-  children: (entry: AppEntry | null) => ReactNode;
+  /** Undefined on a page of kind free. */
+  children: (entry: AppEntry | null | undefined) => ReactNode;
 }) {
   const { id, name, kind } = page;
   const stored = draft.document.pages.find((one) => one.id === id);
@@ -118,7 +119,7 @@ export function EditorPage({
           renderBlocks={children}
         />
       ) : (
-        children(null)
+        children(undefined)
       )}
     </AppSceneProvider>
   );

@@ -74,8 +74,8 @@ export function EditorGrid({
 }: {
   page: AppPage;
   contents: ReadonlyMap<string, Content>;
-  /** The one that a page of kind list shows. */
-  entry: AppEntry | null;
+  /** The one that a page of kind list shows, null without any. Undefined on one of kind free. */
+  entry: AppEntry | null | undefined;
   selectedId: string | null;
   isReadOnly: boolean;
   /** As on a phone: below each other, where they are chosen but not moved. */
@@ -273,7 +273,7 @@ const Frame = memo(function Frame({
   width: number | undefined;
   height: number | undefined;
   content: Content;
-  entry: AppEntry | null;
+  entry: AppEntry | null | undefined;
   isSelected: boolean;
   isReadOnly: boolean;
   isStacked: boolean;
@@ -330,13 +330,13 @@ const BlockContent = memo(
     entry,
   }: {
     content: Content;
-    entry: AppEntry | null;
+    entry: AppEntry | null | undefined;
   }) {
     const isAbout =
       drawn?.type === "field" ||
       drawn?.type === "linked" ||
       drawn?.type === "button";
-    const shown = isAbout && !entry ? null : drawn;
+    const shown = isAbout && entry === null ? null : drawn;
     return (
       <div inert className="flex min-w-0 flex-1 flex-col gap-2">
         {shown && <AppBlock key={key} block={shown} entry={entry} />}

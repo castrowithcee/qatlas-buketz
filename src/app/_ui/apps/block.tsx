@@ -31,11 +31,11 @@ function ViewBlock({ block }: { block: BlockOf<"view"> }) {
   return <EntriesView block={block} look={presentation} />;
 }
 
-/** `entry`: the one that is chosen on a page of kind list, null without any. */
+/** `entry`: the one that is chosen on a page of kind list, null without any. Undefined on one of kind free. */
 type Parts = {
   [T in OpenAppBlock["type"]]: (
     block: BlockOf<T>,
-    entry: AppEntry | null,
+    entry: AppEntry | null | undefined,
   ) => ReactNode;
 };
 /** What each type of a block shows. Nothing at all leaves its place empty. */
@@ -47,20 +47,22 @@ const PARTS: Parts = {
   view: (block) => <ViewBlock block={block} />,
   form: (block) => <FormBlock block={block} />,
   button: (block, entry) =>
-    entry && <ButtonBlock key={entry.id} block={block} entry={entry} />,
+    entry !== null && (
+      <ButtonBlock key={entry?.id} block={block} entry={entry} />
+    ),
 };
 
 /** One block of an app, wherever that is shown. What stands around it, such as a grip, is up to the caller. */
 export function AppBlock({
   block,
-  entry = null,
+  entry,
 }: {
   block: OpenAppBlock;
   entry?: AppEntry | null;
 }) {
   const part = PARTS[block.type] as (
     block: OpenAppBlock,
-    entry: AppEntry | null,
+    entry: AppEntry | null | undefined,
   ) => ReactNode;
   const shown = part(block, entry);
   // A view has a surface of its own.

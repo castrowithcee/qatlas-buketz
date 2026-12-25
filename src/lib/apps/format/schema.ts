@@ -224,6 +224,10 @@ const blockSchema = z.discriminatedUnion("type", [
       ...frame,
       type: z.literal("button"),
       ruleId: target,
+      entryId: target.optional().meta({
+        description:
+          "The entry that it starts the rule for, of the table of the rule. Needed on a page of kind free and only there: on one of kind list it is the entry that is chosen. Nobody who uses the app learns of it.",
+      }),
       label,
     })
     .meta({ description: "Starts a rule of the base." }),
@@ -268,9 +272,12 @@ const pageSchema = z
   .superRefine(({ kind, blocks }, context) => {
     const fail = (message: string, ...path: (string | number)[]) =>
       context.addIssue({ code: "custom", message, path });
-    for (const [index, { type, x, y, w, h }] of blocks.entries()) {
+    for (const [index, block] of blocks.entries()) {
+      const { type, x, y, w, h } = block;
       if (kind === "free" && (type === "field" || type === "linked"))
         fail("Only on a page of kind list.", "blocks", index, "type");
+      if (kind === "list" && type === "button" && block.entryId)
+        fail("Only on a page of kind free.", "blocks", index, "entryId");
       if (x + w > COLUMNS)
         fail("Beyond the last column.", "blocks", index, "w");
       if (y + h > MAX_ROWS) fail("Below the last row.", "blocks", index, "h");

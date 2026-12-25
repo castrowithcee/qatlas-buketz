@@ -4,16 +4,19 @@ import { useAppScene } from "./data";
 import { nextRound } from "./round";
 import type { BlockOf } from "./types";
 
-const GONE = "Diese Seite zeigt den Eintrag nicht mehr.";
+const ENTRY_GONE = "Diese Seite zeigt den Eintrag nicht mehr.";
+const BUTTON_GONE = "Diesen Knopf gibt es nicht mehr.";
 
-/** The button of a block for the chosen entry. */
+/** The button of a block, for the chosen entry on a page of kind list. Elsewhere it has its own, which nobody learns. */
 export function ButtonBlock({
   block: { id, label },
   entry,
 }: {
   block: BlockOf<"button">;
-  entry: AppEntry;
+  entry?: AppEntry;
 }) {
+  const entryId = entry?.id ?? null;
+  const gone = entry ? ENTRY_GONE : BUTTON_GONE;
   const { data } = useAppScene();
   const { press, run } = data.edit ?? {};
   return (
@@ -22,11 +25,11 @@ export function ButtonBlock({
       reason={
         press && run ? null : (data.lockedNote ?? "Hier wird nichts ausgelöst.")
       }
-      gone={GONE}
+      gone={gone}
       // The rule may have taken the entry out of the list.
-      leaves={`Ausgelöst. ${GONE}`}
-      press={() => press!(id, entry.id)}
-      run={(runId) => run!(id, entry.id, runId)}
+      leaves={`Ausgelöst. ${gone}`}
+      press={() => press!(id, entryId)}
+      run={(runId) => run!(id, entryId, runId)}
       onSettled={nextRound}
     />
   );

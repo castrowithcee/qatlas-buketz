@@ -11,7 +11,7 @@ import {
   TextSettings,
   ViewSettings,
 } from "./kind-settings";
-import { ButtonSettings, FormSettings } from "./form-settings";
+import { ButtonSettings, FormSettings, noEntryYet } from "./form-settings";
 
 /**
  * The kinds of blocks that the editor offers, in the order of its list. This is the one place that a new kind is added
@@ -204,11 +204,11 @@ export const BLOCK_KINDS: readonly BlockKind[] = [
   {
     ...{ id: "button", label: "Knopf", icon: "button" },
     size: { w: 3, h: 1 },
-    onlyOnList: true,
     is: ({ type }) => type === "button",
     nameOf: (block) =>
       block.type === "button" ? shortened(block.label) : undefined,
     create(page, options) {
+      if (page.kind === "free") return newPageButton(options);
       const table = tableOf(page, options);
       if (!table) return "Die Tabelle dieser Seite gibt es nicht mehr.";
       const rule = options.rules.find(({ tableId }) => tableId === table.id);
@@ -219,6 +219,23 @@ export const BLOCK_KINDS: readonly BlockKind[] = [
     Settings: ButtonSettings,
   },
 ];
+
+/** Bound to an entry at once: without one the server would not store the draft. */
+function newPageButton({
+  tables,
+  rules,
+  entries,
+}: AppEditorOptions): Binding<AppBlock> | string {
+  const [first] = rules;
+  if (!first) {
+    return "In dieser Base gibt es noch keine Regel mit Knopf. Regeln legst du in der Base an.";
+  }
+  for (const { id: ruleId, label, tableId } of rules) {
+    const entry = entries.find((one) => one.tableId === tableId);
+    if (entry) return { type: "button", ruleId, entryId: entry.id, label };
+  }
+  return noEntryYet(tables.find(({ id }) => id === first.tableId)?.name);
+}
 
 function shortened(text: string) {
   return text.length > 40 ? `${text.slice(0, 40).trimEnd()} …` : text;

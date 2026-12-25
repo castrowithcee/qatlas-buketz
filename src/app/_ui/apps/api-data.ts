@@ -125,6 +125,8 @@ export function apiAppData(
 ): AppData {
   const page = `${API_V1_PREFIX}apps/${appId}/pages/${pageId}`;
   const block = (blockId: string) => `${page}/blocks/${blockId}`;
+  const button = (blockId: string, entryId: string | null) =>
+    `${block(blockId)}${entryId === null ? "" : `/entries/${entryId}`}`;
   const acts: Pick<AppEdit, "send" | "choices" | "press" | "run"> = {
     send: (blockId, values, key) =>
       sendForm(`${block(blockId)}/submissions`, values, key),
@@ -138,12 +140,9 @@ export function apiAppData(
       if (!response.ok) throw new Error(`The app answered ${response.status}`);
       return (await response.json()) as Choices;
     },
-    press: (blockId, entryId) =>
-      press(`${block(blockId)}/entries/${entryId}/press`),
+    press: (blockId, entryId) => press(`${button(blockId, entryId)}/press`),
     async run(blockId, entryId, runId) {
-      const response = await fetch(
-        `${block(blockId)}/entries/${entryId}/runs/${runId}`,
-      );
+      const response = await fetch(`${button(blockId, entryId)}/runs/${runId}`);
       if (response.status === 404) return null;
       if (!response.ok) throw new Error(`The app answered ${response.status}`);
       return await response.json();
