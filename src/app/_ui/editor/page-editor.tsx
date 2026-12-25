@@ -194,6 +194,7 @@ export function PageEditor(props: PageEditorProps) {
         findTargets: findFrom("page", pageId),
         mentions: mentionsFrom("page", pageId),
         boards: boardsOf(pageId, place),
+        dropsFrom: workspaceId,
       })}
       action={() => <OutlineButtonRoom />}
       onEdit={outline.read}
