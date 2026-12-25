@@ -266,30 +266,7 @@ export async function storeGuestBoardChange(
   if (joined.status !== "ok") return { status: joined.status };
   const { change, clients } = joined;
   return writeAsGuest<StoreGuestChangeResult>(async (client) => {
-    const { rows } = await client.query<
-      Position & {
-        boardId: string;
-        canDraw: boolean;
-        unknownFile: string | null;
-        stateBytes: number;
-        logBytes: number;
-        isSaved: boolean;
-      }
-    >(
-      `SELECT board_id AS "boardId", may_draw AS "canDraw", unknown_file AS "unknownFile", revision,
-              generation, state_bytes AS "stateBytes", log_bytes::double precision AS "logBytes",
-              is_saved AS "isSaved"
-         FROM app.begin_drawing_as_guest($1, $2::uuid[], $3, $4, $5, $6)`,
-      [
-        hashOf(session),
-        change?.newFiles ?? [],
-        change?.update.length ?? 0,
-        GUEST_LIMITS.sessionDrawnBytes,
-        GUEST_LIMITS.linkDrawnBytes,
-        GUEST_LIMITS.versionsPerHour,
-      ],
-    );
-    const board = rows[0];
+    const board = await begin(client, session, change, change?.newFiles);
     if (!board) return { status: "ended" };
     if (!board.canDraw) return { status: "view_only" };
     if (board.unknownFile) {
@@ -306,9 +283,14 @@ export async function storeGuestBoardChange(
     const shown =
       missed.length > 0 ? copy.filesOf(change.ids) : change.newFiles;
     let gone = copy.withoutFiles(change.goneFiles);
-    if (missed.length > 0 && gone.length > 0) {
-      // Not those that somebody else had removed first.
+    if (missed.length > 0 && shown.length + gone.length > 0) {
       const now = new BoardCopy((await selectBoard(client, session))!.updates);
+      const added = now.withoutFiles(shown);
+      if (added.some((file) => !change.newFiles.includes(file))) {
+        const { unknownFile } = (await begin(client, session, change, added))!;
+        if (unknownFile) return { status: "unknown_file", file: unknownFile };
+      }
+      // Not those that somebody else had removed first.
       const before = new Set(now.withoutFiles(gone));
       gone = gone.filter((file) => !before.has(file));
     }
@@ -344,6 +326,39 @@ export async function storeGuestBoardChange(
       updates: [...missed, change.update],
     };
   });
+}
+
+type Begun = Position & {
+  boardId: string;
+  canDraw: boolean;
+  unknownFile: string | null;
+  stateBytes: number;
+  logBytes: number;
+  isSaved: boolean;
+};
+
+/** Locks the board and tells whether the guest may store the change and put these files there. */
+async function begin(
+  client: PoolClient,
+  session: string,
+  change: { update: Uint8Array } | null,
+  files: string[] = [],
+): Promise<Begun | undefined> {
+  const { rows } = await client.query<Begun>(
+    `SELECT board_id AS "boardId", may_draw AS "canDraw", unknown_file AS "unknownFile", revision,
+            generation, state_bytes AS "stateBytes", log_bytes::double precision AS "logBytes",
+            is_saved AS "isSaved"
+       FROM app.begin_drawing_as_guest($1, $2::uuid[], $3, $4, $5, $6)`,
+    [
+      hashOf(session),
+      files,
+      change?.update.length ?? 0,
+      GUEST_LIMITS.sessionDrawnBytes,
+      GUEST_LIMITS.linkDrawnBytes,
+      GUEST_LIMITS.versionsPerHour,
+    ],
+  );
+  return rows[0];
 }
 
 /** Read again, because the copy of the caller holds the change already. */
