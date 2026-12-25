@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { baseUrl, psql } from "../integration/stack";
-import { expect, hydrated, reload, sql, test } from "./fixtures";
+import { expect, goTo, hydrated, reload, sql, test } from "./fixtures";
 
 const TITLE = "Übergabe Halle 3";
 
@@ -59,7 +59,7 @@ UPDATE app.auth_user SET two_factor_enabled = true WHERE id = '${colleague.userI
     await removal.getByRole("button", { name: "Entfernen" }).click();
     await expect(owner.getByText("Mitglied entfernt.")).toBeVisible();
 
-    await owner.goto(`/workspaces/${workspace.id}/persoenliche-bereiche`);
+    await goTo(owner, `/workspaces/${workspace.id}/persoenliche-bereiche`);
     const former = owner
       .getByRole("listitem")
       .filter({ hasText: "Ausgeschieden am" });
@@ -84,7 +84,7 @@ UPDATE app.auth_user SET two_factor_enabled = true WHERE id = '${colleague.userI
       ),
     ).toBeLessThanOrEqual(0);
 
-    await owner.goto(`/workspaces/${workspace.id}/mitglieder`);
+    await goTo(owner, `/workspaces/${workspace.id}/mitglieder`);
     const invite = owner.getByRole("button", { name: "Einladen" });
     await hydrated(invite);
     await invite.click();
@@ -95,7 +95,7 @@ UPDATE app.auth_user SET two_factor_enabled = true WHERE id = '${colleague.userI
     await context.close();
 
     await page.setViewportSize({ width, height: 800 });
-    await page.goto(`/workspaces/${workspace.id}/persoenlich/${area.id}`);
+    await goTo(page, `/workspaces/${workspace.id}/persoenlich/${area.id}`);
     await expect(page.getByRole("link", { name: TITLE }).first()).toBeVisible();
 
     // The workspace keeps an owner when the account of the colleague is removed.

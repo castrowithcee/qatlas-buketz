@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { expect, hydrated, sql, test } from "./fixtures";
+import { expect, goTo, hydrated, sql, test } from "./fixtures";
 
 type Owner = { userId: string; workspace: { id: string; name: string } };
 
@@ -51,7 +51,7 @@ test("deletes a field after its preview and restores it with its values, by keyb
     fields.getByRole("listitem").filter({ hasText: "Preis" }),
   ).toHaveCount(0);
 
-  await page.goto("/papierkorb?art=bases");
+  await goTo(page, "/papierkorb?art=bases");
   const restore = page
     .getByRole("list", { name: "Treffer" })
     .getByRole("button", { name: "Wiederherstellen: Preis", exact: true });
@@ -59,7 +59,7 @@ test("deletes a field after its preview and restores it with its values, by keyb
   await restore.press("Enter");
   await expect(main).toContainText("wiederhergestellt");
 
-  await page.goto(base.path);
+  await goTo(page, base.path);
   await expect(
     page.getByRole("table").locator(`[data-cell="${base.value}"]`),
   ).toContainText("42");
