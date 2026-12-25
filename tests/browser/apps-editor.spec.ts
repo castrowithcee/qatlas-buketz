@@ -400,6 +400,28 @@ test.describe("on a tablet", () => {
   });
 });
 
+/** What lies on each other in the head of the editor or beyond the window. */
+const overlapsInHead = (page: Page) =>
+  page
+    .locator("header", {
+      has: page.getByRole("link", { name: "Editor verlassen" }),
+    })
+    .evaluate((head) => {
+      const parts = [
+        ...head.querySelectorAll("a, h1, button, [data-publication]"),
+      ]
+        .map((part) => ({
+          name: part.getAttribute("aria-label") ?? part.textContent ?? "",
+          box: part.getBoundingClientRect(),
+        }))
+        .filter(({ box }) => box.width > 0)
+        .sort((a, b) => a.box.left - b.box.left);
+      return parts.flatMap(({ name, box }, index) => {
+        const next = parts[index + 1]?.box.left ?? window.innerWidth;
+        return box.right > next + 1 ? [name] : [];
+      });
+    });
+
 test("goes from the tab of the base to a published app, and back to an earlier version", async ({
   browser,
   page,
@@ -434,6 +456,27 @@ test("goes from the tab of the base to a published app, and back to an earlier v
   await added(page, "Feld").click();
   await expect(block(page, /^Feld „Name“/)).toBeVisible();
   await saved(page);
+
+  // Nothing of the head lies on something else, also with text of twice the size.
+  for (const [width, size] of [
+    [1280, "100%"],
+    [1024, "100%"],
+    [820, "100%"],
+    [1280, "200%"],
+    [1024, "200%"],
+  ] as const) {
+    await page.setViewportSize({ width, height: 1000 });
+    await page.evaluate((value) => {
+      document.documentElement.style.fontSize = value;
+    }, size);
+    await expect
+      .poll(() => overlapsInHead(page), { message: `${width} at ${size}` })
+      .toEqual([]);
+  }
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = "";
+  });
+  await page.setViewportSize({ width: 1280, height: 1000 });
 
   const pageId = page.url().split("/bearbeiten/")[1]!;
   await added(page, "Ansehen").click();

@@ -1,11 +1,16 @@
 import Link from "next/link";
-import type { ReactNode } from "react";
+import {
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import type { AppPublicationState } from "@/lib/apps";
 import { Button } from "../button";
 import { Icon } from "../icons";
 import { Menu } from "../menu";
 import { LookTile } from "../symbol";
-import { useMedia } from "../use-media";
 
 /** How wide the page is shown in the editor. */
 export const DEVICES = [
@@ -17,7 +22,24 @@ export type Device = (typeof DEVICES)[number]["id"];
 
 const DEVICE_LABEL = "Vorschaugröße";
 /** From this width on the head has room for all of it. */
-const WIDE = "(min-width: 64rem)";
+const WIDE_REM = 64;
+
+/** Whether the head has that room, by the size that the text has: enlarged text needs more of it. */
+function useWide(ref: RefObject<HTMLElement | null>): boolean {
+  const [isWide, setWide] = useState(false);
+  useLayoutEffect(() => {
+    const element = ref.current!;
+    const measure = () => {
+      const rem = getComputedStyle(document.documentElement).fontSize;
+      setWide(element.offsetWidth >= WIDE_REM * parseFloat(rem));
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [ref]);
+  return isWide;
+}
 
 export function publicationText(
   publication: AppPublicationState,
@@ -68,9 +90,13 @@ export function EditorHead({
   onVersions: () => void;
   toggles: ReactNode;
 }) {
-  const isWide = useMedia(WIDE);
+  const head = useRef<HTMLElement>(null);
+  const isWide = useWide(head);
   return (
-    <header className="border-line bg-bg flex min-w-0 items-center gap-2 border-b pt-[calc(env(safe-area-inset-top)+0.375rem)] pr-[calc(env(safe-area-inset-right)+0.625rem)] pb-1.5 pl-[calc(env(safe-area-inset-left)+0.625rem)]">
+    <header
+      ref={head}
+      className="border-line bg-bg flex min-w-0 items-center gap-2 border-b pt-[calc(env(safe-area-inset-top)+0.375rem)] pr-[calc(env(safe-area-inset-right)+0.625rem)] pb-1.5 pl-[calc(env(safe-area-inset-left)+0.625rem)]"
+    >
       <Link
         href={leave.href}
         prefetch={false}
@@ -137,7 +163,7 @@ export function EditorHead({
           onSelect={(id) => onDevice(id as Device)}
         />
       )}
-      <div className="flex max-w-44 min-w-0 shrink flex-col items-end text-right text-xs leading-4">
+      <div className="flex max-w-44 min-w-0 shrink flex-col items-end overflow-hidden text-right text-xs leading-4">
         <span data-publication className="text-muted">
           {publication}
         </span>
@@ -145,10 +171,16 @@ export function EditorHead({
       </div>
       {isWide && (
         <>
-          <Button aria-haspopup="dialog" onClick={onAccess}>
+          <Button
+            aria-haspopup="dialog"
+            onClick={onAccess}
+            className="shrink-0"
+          >
             Zugang
           </Button>
-          <Button onClick={onView}>Ansehen</Button>
+          <Button onClick={onView} className="shrink-0">
+            Ansehen
+          </Button>
         </>
       )}
       <Button
