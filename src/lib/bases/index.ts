@@ -48,6 +48,7 @@ export {
   type BaseDeletionPreview,
   type PreviewBaseDeletionResult,
 } from "./deletion-preview";
+export * from "./diagram";
 export {
   changeBaseEntry,
   createBaseEntry,
@@ -113,6 +114,8 @@ export type {
   BaseHistoryKind,
 } from "./history-shared";
 export * from "./history-undo";
+export * from "./link-editing";
+export * from "./link-choices";
 export * from "./linking";
 export * from "./members";
 export { withOperationKey } from "./operation";

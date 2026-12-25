@@ -11,6 +11,7 @@ export {
   type SharedFiles,
 } from "./files";
 export type { SharedContentFormat } from "./formats";
+export * from "./guest-links";
 export * from "./invite";
 export * from "./manage";
 export {

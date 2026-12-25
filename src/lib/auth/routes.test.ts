@@ -2,6 +2,13 @@ import { describe, expect, it } from "vitest";
 import {
   boardPath,
   classifyPath,
+  guestBoardPath,
+  guestImagePath,
+  guestImagesPath,
+  guestJoinPath,
+  guestLinkPath,
+  guestSessionPath,
+  isGuestRoute,
   isPublicContentPath,
   placeBoardsPath,
   publicFilePath,
@@ -56,6 +63,26 @@ describe("classifyPath", () => {
     }
   });
 
+  it("keeps guests of boards apart as well", () => {
+    for (const path of ["/g/1", "/g/1/beitritt", "/g/1/x/y", "/g/"]) {
+      expect(classifyPath(path), path).toBe("guest-board");
+    }
+    for (const path of ["/g", "/G/1", "/gx/1", "/x/g/1", "/api/g/1"]) {
+      expect(classifyPath(path), path).not.toBe("guest-board");
+    }
+    for (const path of [
+      guestJoinPath("1"),
+      guestSessionPath("1"),
+      guestImagesPath("1"),
+      guestImagePath("1", "2"),
+    ]) {
+      expect(isGuestRoute(path), path).toBe(true);
+    }
+    for (const path of ["/g/1", "/g/1/x", "/g/1/beitritt/x", "/g/1/2/bilder"]) {
+      expect(isGuestRoute(path), path).toBe(false);
+    }
+  });
+
   it("protects everything else, by default", () => {
     expect(classifyPath("/")).toBe("page");
     expect(classifyPath("/admin")).toBe("page");
@@ -87,6 +114,13 @@ describe("boardPath", () => {
     expect(placeBoardsPath("w", null)).toBe("/workspaces/w/boards");
     expect(boardPath("w", null, "b")).toBe("/workspaces/w/boards/b");
   });
+});
+
+it("keeps the secret of a guest link away from the server", () => {
+  const link = new URL(guestLinkPath("1", "geheim"), "https://buketz.test");
+  expect(link.pathname).toBe(guestBoardPath("1"));
+  expect(link.hash).toBe("#geheim");
+  expect(link.search).toBe("");
 });
 
 describe("the addresses of a public share", () => {

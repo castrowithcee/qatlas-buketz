@@ -32,6 +32,7 @@ export async function selectAreasOf(
     `SELECT o.id, COALESCE(pl.area_id, pl.id) AS area
        FROM (SELECT id, place_id FROM page WHERE id = ANY ($1::uuid[])
              UNION ALL SELECT id, place_id FROM file WHERE id = ANY ($1::uuid[])
+             UNION ALL SELECT id, place_id FROM board WHERE id = ANY ($1::uuid[])
              UNION ALL SELECT id, id FROM project WHERE id = ANY ($1::uuid[])
              UNION ALL SELECT task_id, project_id FROM task_project
                         WHERE task_id = ANY ($1::uuid[]) AND grants) o

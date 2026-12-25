@@ -461,6 +461,49 @@ describe("the editor", () => {
     expect(opened).toEqual(["/suche"]);
   });
 
+  it("neither shows nor changes a link that is not for this person", async () => {
+    const link = "/workspaces/w/projekte/p";
+    const notices: string[] = [];
+    const guest = person(
+      shape("a", "a0", { link }),
+      shape("b", "a1", { link: "https://example.org" }),
+    );
+    const editor = await open(guest, {
+      hidesLink: (it) => it.startsWith("/"),
+      canSetLook: false,
+      onNotice: (message) => notices.push(message),
+    });
+    const stored = () => guest.board.get("a")!.link;
+    expect(editor.element("a")!.link).toBeNull();
+    expect(editor.element("b")!.link).toBe("https://example.org");
+
+    await editor.step("a", { x: 40 });
+    expect(guest.board.get("a")).toMatchObject({ x: 40, link });
+    await editor.step("a", { link: "https://example.org/x" });
+    await editor.settle();
+    expect(stored()).toBe(link);
+    expect(editor.element("a")!.link).toBeNull();
+    expect(notices).toHaveLength(1);
+    await editor.step("a", { isDeleted: true });
+    expect(guest.board.get("a")).toBeUndefined();
+    // It comes back without the link, which the service would refuse. Then the element is like any other.
+    await editor.press("z");
+    expect(guest.board.get("a")).toMatchObject({ x: 40, link: null });
+    await editor.step("a", { link: "https://example.org/x" });
+    expect(stored()).toBe("https://example.org/x");
+    // Nor can somebody put one there who would not see it.
+    await editor.step("b", { link: "/suche" });
+    await editor.settle();
+    expect(editor.element("b")!.link).toBeNull();
+    expect(guest.board.get("b")!.link).toBeNull();
+
+    // The background is for others to change.
+    const look = { background: "#ffffff", gridSize: null, gridEnabled: false };
+    await act(async () => editor.editor.showLook(look));
+    await editor.set({ gridModeEnabled: true });
+    expect(editor.api.getAppState().gridModeEnabled).toBe(false);
+  });
+
   it("leaves out help, export, library and files of its own", async () => {
     const editor = await open(person(shape("a", "a0")));
     const dialog = () => editor.api.getAppState().openDialog;

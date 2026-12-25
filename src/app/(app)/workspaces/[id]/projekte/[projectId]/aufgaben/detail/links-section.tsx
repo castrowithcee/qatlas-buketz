@@ -8,9 +8,9 @@ export function LinksSection({ actor, workspaceId, task }: TaskContext) {
       workspaceId={workspaceId}
       kind="task"
       id={task.id}
-      title="Verknüpfte Seiten"
-      only="page"
-      addKinds={["page"]}
+      title="Verknüpfte Inhalte"
+      only={["page", "board"]}
+      addKinds={["page", "board"]}
     />
   );
 }

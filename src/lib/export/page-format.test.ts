@@ -3,6 +3,7 @@ import { sortedJson } from "@/lib/pages/format/canonical";
 import { examplePage } from "@/lib/pages/format/example-page";
 import { listTargets } from "@/lib/pages/collab/targets";
 import { createRandom, randomPage } from "@/lib/pages/format/random-page";
+import { pageToHtml } from "@/lib/pages/format/html";
 import { HIDDEN_TARGET, type Page } from "@/lib/pages/format/types";
 import { checkPage } from "@/lib/pages/format/validate";
 import { htmlDocument } from "./page-archive";
@@ -124,5 +125,33 @@ describe("the HTML document of the archive", () => {
     expect(html).toContain('<a href="/api/v1/files/file-2/content">');
     expect(html).toContain('<p>a href="/api/v1/files/file-1/content"</p>');
     expect(html).toContain("<title>&#60;T&#62;</title>");
+  });
+
+  it("embeds the pictures of boards, and never asks an instance for one", () => {
+    const board = (id: string) => ({
+      type: "board",
+      attrs: { id: `blocka00000${id.at(-1)}`, board: id },
+    });
+    const body = pageToHtml(
+      { type: "doc", content: [board("outside-1"), board("outside-2")] },
+      {
+        titles: (_, id) => `B ${id}`,
+        pictures: (id) =>
+          id === "outside-1" ? `/api/v1/boards/${id}/svg` : undefined,
+      },
+    );
+    const picture = Buffer.from("<svg>x</svg>");
+    const html = htmlDocument(
+      "T",
+      body,
+      [],
+      new Map([["outside-1", picture]]),
+    ).toString();
+    expect(html).toContain(
+      `<img src="data:image/svg+xml;base64,${picture.toString("base64")}"`,
+    );
+    expect(html).toContain("B outside-2");
+    expect(html.match(/<img/g)).toHaveLength(1);
+    expect(html).not.toContain("/api/");
   });
 });

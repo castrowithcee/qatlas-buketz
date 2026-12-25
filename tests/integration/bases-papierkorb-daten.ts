@@ -347,12 +347,7 @@ export async function stateOf(...tables: Table[]): Promise<unknown> {
       fields: await listBaseFields(manager, base, id, all),
       entries: await listBaseEntries(manager, base, id, all),
       views,
-      resolved: await resolveAllBaseOptions(
-        manager,
-        base,
-        id,
-        views.map(({ options }) => options),
-      ),
+      resolved: await resolveAllBaseOptions(manager, base, id, views),
     });
   }
   return withoutVersions(states);

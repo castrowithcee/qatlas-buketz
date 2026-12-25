@@ -4,7 +4,7 @@ import { canonical } from "../format/canonical";
 import { examplePage } from "../format/example-page";
 import { pageToHtml } from "../format/html";
 import { createRandom, randomPage } from "../format/random-page";
-import type { Page, UnknownNode } from "../format/types";
+import { FORMAT_VERSION, type Page, type UnknownNode } from "../format/types";
 import { pageToMarkdown } from "../format/write";
 import {
   comparePages,
@@ -536,13 +536,17 @@ describe("restoring a version", () => {
   it("refuses a version of a newer format, one that is no page and one too large", () => {
     const base = store([paragraph("a", "Text")]);
     const page = (value: object) => ({
-      json: JSON.stringify({ formatVersion: 1, type: "doc", ...value }),
+      json: JSON.stringify({
+        formatVersion: FORMAT_VERSION,
+        type: "doc",
+        ...value,
+      }),
     });
     const refused = (version: StoredPage) => {
       const result = prepareRestore({ base, version });
       return result.ok ? null : result.error;
     };
-    expect(refused(page({ formatVersion: 2 }))).toEqual({
+    expect(refused(page({ formatVersion: FORMAT_VERSION + 1 }))).toEqual({
       code: "newer_format",
     });
     expect(refused(page({ content: [{ type: "heading" }] }))).toMatchObject({

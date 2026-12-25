@@ -2,6 +2,7 @@ import { readAuthEnv } from "@/lib/auth/config";
 import { errorFields, type LogFields } from "@/lib/log";
 import { withApiPool } from "@/lib/db";
 import { countAddress } from "@/lib/rate-limit/clients";
+import { readBody } from "@/lib/request-body";
 import { hasBearerCredential } from "@/lib/tokens";
 import { authenticateRequest, type ApiAuth } from "./auth";
 import type { Endpoint } from "./contract";
@@ -68,23 +69,18 @@ export type ApiRouteOptions<Prepared = undefined> = {
   changes?: (context: ApiContext) => Promise<number>;
 };
 
-/** The request with its body read, of which no more than the limit is ever held in memory. */
+/** The request with its body read. */
 async function readWithin(request: Request, maxBytes: number) {
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  for await (const chunk of (request.body ?? []) as AsyncIterable<Uint8Array>) {
-    size += chunk.byteLength;
-    if (size > maxBytes) {
-      throw errors.tooLarge(
-        `The body is larger than ${maxBytes} bytes.`,
-        "body",
-        "Send less at once.",
-      );
-    }
-    chunks.push(chunk);
+  const body = await readBody(request, maxBytes);
+  if (!body) {
+    throw errors.tooLarge(
+      `The body is larger than ${maxBytes} bytes.`,
+      "body",
+      "Send less at once.",
+    );
   }
   const { url, method, headers } = request;
-  return new Request(url, { method, headers, body: Buffer.concat(chunks) });
+  return new Request(url, { method, headers, body });
 }
 
 const WRITE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);

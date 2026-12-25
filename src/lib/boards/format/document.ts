@@ -111,6 +111,18 @@ export abstract class StoredElements {
     return [...this.elements.values()].map(merged);
   }
 
+  /**
+   * Whether the document still holds a value that a later one covers. Nobody is shown it, but it goes to everybody
+   * who gets the document.
+   */
+  hasCoveredValues(): boolean {
+    for (const entry of this.elements.values()) {
+      const base = entry.get(BASE) as Fields;
+      for (const name of entry.keys()) if (name in base) return true;
+    }
+    return false;
+  }
+
   /** The whole state. */
   state(): Uint8Array {
     return Y.encodeStateAsUpdate(this.doc);

@@ -15,13 +15,13 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const isPublicAddress = (token: string, ...ids: (string | null)[]) =>
   TOKEN.test(token) && ids.every((id) => id === null || UUID.test(id));
 
-/** Throws when the connections for readers are all taken: that is no answer about the share. */
-export const readPublic = <T>(
+const inOwnPool = <T>(
   fn: (client: PoolClient) => Promise<T>,
+  isReadOnly: boolean,
 ): Promise<T> =>
   withPublicPool(() =>
     withTransaction(async (client) => {
-      await client.query("SET TRANSACTION READ ONLY");
+      if (isReadOnly) await client.query("SET TRANSACTION READ ONLY");
       await client.query(
         "SELECT set_config($1, '', true), set_config($2, '', true)",
         [ACTING_ACCOUNT_SETTING, ACTING_TOKEN_SETTING],
@@ -29,6 +29,16 @@ export const readPublic = <T>(
       return fn(client);
     }),
   );
+
+/** Throws when the connections for readers are all taken: that is no answer about the share. */
+export const readPublic = <T>(
+  fn: (client: PoolClient) => Promise<T>,
+): Promise<T> => inOwnPool(fn, true);
+
+/** The same for what a guest of a board writes, the one thing somebody without an account may. */
+export const writeAsGuest = <T>(
+  fn: (client: PoolClient) => Promise<T>,
+): Promise<T> => inOwnPool(fn, false);
 
 /** Whether search engines may list the page. False for everything that is not public. */
 export async function isPublicSearchable(

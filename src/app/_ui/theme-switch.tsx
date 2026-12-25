@@ -23,8 +23,9 @@ function apply(theme: Theme) {
 }
 
 export function applyStoredTheme() {
-  // Public pages read nothing of whoever opens them: they stay with the system.
-  if (classifyPath(location.pathname) === "public-share") return;
+  // Pages for people without an account read nothing of whoever opens them: they stay with the system.
+  if (["public-share", "guest-board"].includes(classifyPath(location.pathname)))
+    return;
   const found = document.cookie
     .split("; ")
     .find((part) => part.startsWith(`${THEME_COOKIE}=`));

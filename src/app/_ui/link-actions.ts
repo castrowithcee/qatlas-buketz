@@ -7,16 +7,18 @@ import { getSessionActor } from "@/lib/auth/access";
 import { addLink, removeLink } from "@/lib/links";
 import { findLinkTargets, type TargetHit } from "@/lib/links/targets";
 
-const KIND = z.enum(["page", "task", "project"]);
+const TARGET = ["page", "task", "project"] as const;
 const SOURCE = z.object({
-  kind: z.enum([...KIND.options, "base_entry"]),
+  kind: z.enum([...TARGET, "base_entry"]),
   id: z.string().max(64),
 });
+const KIND = z.enum([...TARGET, "board"]);
 const INPUT = z.object({
   text: z.string().max(500),
-  kinds: z.array(KIND).max(3),
+  kinds: z.array(KIND).max(4),
+  browse: z.boolean().optional(),
 });
-const END = z.object({ kind: z.enum(["page", "task"]), id: z.uuid() });
+const END = z.object({ kind: z.enum(["page", "task", "board"]), id: z.uuid() });
 
 const SIGNED_OUT =
   "Du bist nicht mehr angemeldet. Melde dich in einem neuen Tab an und versuche es dann erneut.";
@@ -26,7 +28,7 @@ const GONE =
 const sessionActor = async () => getSessionActor(await headers());
 const text = (form: FormData, name: string) => String(form.get(name) ?? "");
 
-/** Targets to name or link from a page, task, project or entry of a base. Null when the source is not seen. */
+/** Targets to name, link or show from a page, task, project or entry of a base. Null when the source is not seen. */
 export async function findTargetsAction(
   source: z.infer<typeof SOURCE>,
   input: z.infer<typeof INPUT>,
@@ -50,7 +52,7 @@ export async function searchTargetsAction(
   const query = text(form, "query");
   const hits = await findTargetsAction(
     {
-      kind: text(form, "fromKind") as z.infer<typeof KIND>,
+      kind: text(form, "fromKind") as z.infer<typeof SOURCE>["kind"],
       id: text(form, "fromId"),
     },
     {

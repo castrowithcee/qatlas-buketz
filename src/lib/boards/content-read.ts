@@ -64,6 +64,16 @@ export async function openBoardVersion(
 export const writeBoardFile = ({ elements, look }: OpenBoard): string =>
   writeExcalidraw(elements, appStateOf(look)).json;
 
+/**
+ * The same to be kept apart from this instance: without links and images, so nothing in it leads or
+ * loads from anywhere.
+ */
+export const drawBoardAlone = ({ elements, look }: OpenBoard): string =>
+  renderSvg(
+    elements.map((element) => ({ ...element, link: null })),
+    { background: look.background },
+  );
+
 /** As an SVG image. An image in it is loaded with the rights of whoever looks at it. */
 export const drawBoard = ({ elements, look }: OpenBoard): string =>
   renderSvg(elements, {

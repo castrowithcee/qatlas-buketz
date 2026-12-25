@@ -143,6 +143,7 @@ describe("rewriteLinks", () => {
     '::file{file="fremd"}',
     '::image[a]{file="fremd"}',
     '::base{base="fremd"}',
+    '::board{board="fremd"}',
     '::bookmark{page="fremd"}',
     "::unsupported{#abc}",
     'Text\n::file{file="fremd"}',

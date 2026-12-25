@@ -1,7 +1,7 @@
 import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
 import { getStorage } from "@/lib/storage";
-import { FILE_WITH_VERSION } from "./shown";
+import { FILE_WITH_VERSION, versionGuest } from "./shown";
 import {
   beginUpload,
   discardUpload,
@@ -25,6 +25,8 @@ export type FileVersion = {
   at: string | null;
   by: { id: string; name: string } | null;
   byToken: string | null;
+  /** See StoredFileInfo.createdByGuest. */
+  byGuest: string | null;
   /** The one that the actor gets. */
   isCurrent: boolean;
 };
@@ -45,6 +47,7 @@ export function listFileVersions(
               CASE WHEN ${history} THEN (SELECT json_build_object('id', u.id, 'name', u.name)
                 FROM auth_user u WHERE u.id = x.created_by) END AS "by",
               CASE WHEN ${history} THEN x.created_by_token END AS "byToken",
+              CASE WHEN ${history} THEN ${versionGuest("x")} END AS "byGuest",
               x.number = v.number AS "isCurrent"
          FROM ${FILE_WITH_VERSION} JOIN file_version x ON x.file_id = f.id
         WHERE f.id = $1 AND f.deleted_at IS NULL

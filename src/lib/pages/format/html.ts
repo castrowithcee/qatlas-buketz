@@ -36,6 +36,8 @@ export interface HtmlOptions {
   places?: (kind: TitleKind, id: string) => string | undefined;
   /** The symbol of a target the reader may see. An icon needs `withSymbols` of the interface. */
   symbols?: (kind: TitleKind, id: string) => PageSymbol | undefined;
+  /** Address of the picture of a board the reader may see. Without one only its name is shown. */
+  pictures?: (boardId: string) => string | undefined;
   /** The stored preview of a foreign address. Without one the address stands there. */
   previews?: (href: string) => LinkCard | undefined;
   /**
@@ -90,6 +92,8 @@ const PUBLIC_FILE_URL =
   /^\/s\/[A-Za-z0-9_-]{1,64}\/[0-9a-f-]{36}\/dateien\/[0-9a-f-]{36}$/;
 const PREVIEW_URL =
   /^\/api\/v1\/workspaces\/[0-9a-f-]{36}\/link-previews\/[0-9a-f-]{36}\/(image|icon)$/;
+const BOARD_PICTURE_URL =
+  /^\/api\/v1\/boards\/[A-Za-z0-9_-]{1,64}\/svg(\?v=\d+-\d+)?$/;
 const SYMBOL_IMAGE_URL = /^\/api\/symbol-images\/[0-9a-f-]{36}$/;
 const SYMBOL_ICON = /^#symbol-[a-z0-9-]{1,60}$/;
 const SYMBOL_COLOR = /^#[0-9a-f]{6}$/;
@@ -129,11 +133,19 @@ const SCHEMA: Schema = {
       "ariaLabel",
       "title",
       "dataKind",
+      "dataPart",
       ["rel", "noopener", "noreferrer"],
       ["target", "_blank"],
     ],
     img: [
-      ["src", FILE_URL, PUBLIC_FILE_URL, PREVIEW_URL, SYMBOL_IMAGE_URL],
+      [
+        "src",
+        FILE_URL,
+        PUBLIC_FILE_URL,
+        PREVIEW_URL,
+        BOARD_PICTURE_URL,
+        SYMBOL_IMAGE_URL,
+      ],
       "alt",
       ["loading", "lazy"],
       "dataPart",
@@ -362,6 +374,50 @@ function ownCard(node: Node, options: HtmlOptions): ElementContent[] {
     ]),
   );
   return result;
+}
+
+/** What stands before the name of a board without a symbol of its own. */
+const BOARD_SYMBOL: PageSymbol = { icon: "layers", color: null, imageId: null };
+
+/** A board of this instance: its name and place, the way to it and its picture. */
+function boardCard(node: Node, options: HtmlOptions): ElementContent[] {
+  const id = nodeAttr(node, "board");
+  const title = id === undefined ? undefined : options.titles?.("board", id);
+  if (id === undefined || typeof title !== "string" || !title.trim()) {
+    const gone = title === null ? DELETED_TITLE : NO_TITLE;
+    return [part("title", [text(`Board: ${gone}`)])];
+  }
+  const symbol = symbolOf("board", id, {
+    ...options,
+    // In place of the sign that the style sheet gives other kinds.
+    symbols:
+      options.symbols &&
+      ((kind, it) => options.symbols!(kind, it) ?? BOARD_SYMBOL),
+  });
+  const place = options.places?.("board", id);
+  const href = options.href?.("board", id);
+  const src = options.pictures?.(id);
+  return [
+    part("title", [...(symbol ? [symbol] : []), text(title)]),
+    ...(place ? [part("site", [text(place)])] : []),
+    ...(isAllowedUrl(href)
+      ? [
+          el("a", { href, ariaLabel: `Öffnen: ${title}`, dataPart: "open" }, [
+            text("Öffnen"),
+          ]),
+        ]
+      : []),
+    ...(src
+      ? [
+          el("img", {
+            src,
+            alt: `Vorschau von ${title}`,
+            loading: "lazy",
+            dataPart: "preview",
+          }),
+        ]
+      : []),
+  ];
 }
 
 /** Each known mark once, from the inside to the outside. */
@@ -728,6 +784,10 @@ function pageTree(page: unknown, options: HtmlOptions): Root {
           "base",
           "Base",
           pointer("base", nodeAttr(node, "base"), options),
+        );
+      case "board":
+        return leaf(
+          el("figure", { dataBlock: "board" }, boardCard(node, options)),
         );
       case "bookmark": {
         const attrs = attrsOf(node);
