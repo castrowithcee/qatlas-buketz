@@ -312,3 +312,29 @@ test("attaches a file from the device dropped anywhere on a task", async ({
   expect(await send(article, "drop", "nein.txt")).toBe(true);
   await expect(attached("nein.txt")).toHaveCount(0);
 });
+
+test("puts a base on a page from its own menu", async ({ page, member }) => {
+  await member.signIn();
+  const { plan } = await addTeam(page, member);
+  const { workspace } = member;
+  const id = await post(page, `/workspaces/${workspace.id}/bases`, {
+    name: "Lager",
+  });
+  await page.goto(`/workspaces/${workspace.id}/bases/${id}`);
+  const menu = page.getByRole("button", { name: "Aktionen für Base Lager" });
+  await hydrated(menu);
+  await menu.click();
+  await page.getByRole("menuitem", { name: "In Seite einbetten" }).click();
+  const sheet = page.getByRole("dialog", {
+    name: "„Lager“ in Seite einbetten",
+  });
+  await sheet.getByRole("button", { name: /^Plan/ }).click();
+  await expect(sheet).toBeHidden();
+  await expect(undo(page)).toBeVisible();
+  expect(await stored(page, plan)()).toContain(`base="${id}"`);
+  await undo(page).click();
+  await expect(
+    page.getByText("„Lager“ ist nicht mehr in „Plan“ eingebettet."),
+  ).toBeVisible();
+  expect(await stored(page, plan)()).not.toContain("::base");
+});
