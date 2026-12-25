@@ -100,7 +100,7 @@ test("locks a base in every open window at once, and keeps what is being entered
     await expect(
       theirs.getByText(/Deine Eingabe ist nicht gespeichert/),
     ).toBeVisible();
-    await expect(theirs.getByText("99")).toBeVisible();
+    await expect(theirs.getByText("99", { exact: true })).toBeVisible();
     await expect(wines.cell(page)).toContainText("13");
 
     await button(theirs, "Entsperren").click();

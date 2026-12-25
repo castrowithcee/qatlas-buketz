@@ -61,6 +61,7 @@
   "bases-persoenlich-lebenslauf.test.ts": 39,
   "bases-persoenlich-verknuepfungen.test.ts": 129,
   "bases-persoenlich.test.ts": 49,
+  "bases-sperre.test.ts": 100,
   "bases-umwandlung.test.ts": 67,
   "bases-verknuepfungen-objekte.test.ts": 49,
   "bases-verknuepfungen.test.ts": 86,
