@@ -1,6 +1,6 @@
 import { Chip } from "@/app/_ui/chip";
 import { DataTable } from "@/app/_ui/data-table";
-import { ProjectHandoverHost, ProjectHandoverMenu } from "@/app/_ui/handover";
+import { HandoverHost, HandoverMenu } from "@/app/_ui/handover";
 import { Disclosure } from "@/app/_ui/section";
 import { projectPath } from "@/lib/auth/routes";
 import type { OwnProject } from "@/lib/projects";
@@ -10,7 +10,7 @@ import {
   projectSubline,
   TargetDate,
 } from "../../projekte/project-facts";
-import { NewProjectButton } from "./new-project";
+import { NewPlaceButton } from "./new-place";
 
 /** The projects in the own area, archived ones folded away. */
 export function PersonalProjects({
@@ -58,18 +58,20 @@ export function PersonalProjects({
       icon={(project) => <ProjectSign project={project} />}
       subline={projectSubline}
       menu={({ id, name, version }) => (
-        <ProjectHandoverMenu project={{ id, name, version }} />
+        <HandoverMenu kind="project" place={{ id, name, version }} />
       )}
     />
   );
   return (
-    <ProjectHandoverHost workspaceId={workspaceId}>
+    <HandoverHost workspaceId={workspaceId} kind="project">
       <section data-wide className="flex flex-col gap-1">
         <div className="flex min-h-9 items-center justify-between gap-2">
           <h2 className="text-sm font-[650]">
             Projekte <span className="text-muted">{active.length}</span>
           </h2>
-          {canCreate && <NewProjectButton workspaceId={workspaceId} />}
+          {canCreate && (
+            <NewPlaceButton workspaceId={workspaceId} kind="project" />
+          )}
         </div>
         {active.length > 0 ? (
           table("Eigene Projekte", active)
@@ -85,6 +87,6 @@ export function PersonalProjects({
           </Disclosure>
         )}
       </section>
-    </ProjectHandoverHost>
+    </HandoverHost>
   );
 }

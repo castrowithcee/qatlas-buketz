@@ -504,7 +504,7 @@ describe("a project", () => {
     // It does not go back.
     expect(await handOver([project], choice, "member")).toMatchObject({
       status: "refused",
-      projects: [{ id: project, reason: "forbidden" }],
+      items: [{ id: project, reason: "forbidden" }],
     });
   }, 120_000);
 
@@ -546,7 +546,7 @@ describe("a project", () => {
     ] as const) {
       const refused = {
         status: "refused",
-        projects: [{ id: project, reason }],
+        items: [{ id: project, reason }],
       };
       expect(await handOver([project], choice, n), n).toEqual(refused);
       expect(
@@ -638,7 +638,7 @@ SELECT app.may_hand_over('${project}')`),
       await handOver([...projects, foreign], to("member"), "member"),
     ).toEqual({
       status: "refused",
-      projects: [{ id: foreign, reason: "not_found" }],
+      items: [{ id: foreign, reason: "not_found" }],
     });
     expect(
       await handOverProjects(
@@ -649,7 +649,7 @@ SELECT app.may_hand_over('${project}')`),
       ),
     ).toEqual({
       status: "refused",
-      projects: [
+      items: [
         { id: projects[1], reason: "version_conflict", currentVersion: 1 },
       ],
     });

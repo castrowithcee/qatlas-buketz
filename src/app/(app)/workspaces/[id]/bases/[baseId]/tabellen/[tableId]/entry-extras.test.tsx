@@ -203,7 +203,9 @@ describe("the files and comments of an entry", () => {
     answer();
     expect(await screen.findByText("Text a")).toBeTruthy();
     expect(screen.getByRole("link", { name: "rechnung.pdf" })).toBeTruthy();
-    expect(screen.getByText("Keine Berechtigung: 2 Dateien")).toBeTruthy();
+    expect(
+      screen.getByText("Weitere Dateien: Keine Berechtigung"),
+    ).toBeTruthy();
   });
 
   it("wait for the description above them, and stay when that is loaded anew", async () => {

@@ -42,7 +42,7 @@ export function AddAccess({
   place: Place;
   /** Names of the groups that can still be added. */
   groups: string[];
-  /** A project in a personal area takes no groups. */
+  /** A project or base in a personal area takes no groups. */
   peopleOnly?: boolean;
 }) {
   const [state, action, pending] = useActionState(addAccessAction, null);

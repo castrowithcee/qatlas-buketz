@@ -139,7 +139,9 @@ describe("the way into an area", () => {
       "lib/inspection/access.ts",
     ]);
     const access = readFileSync("src/lib/inspection/access.ts", "utf8");
-    expect(access.match(/set_config\(/g)).toHaveLength(2);
+    // Two of them open what the log names, the third only takes rights away.
+    expect(access.match(/set_config\(/g)).toHaveLength(3);
+    expect(access.match(/\[INSPECTION_ACCESS_SETTING,/g)).toHaveLength(1);
     expect(access).not.toMatch(/export const INSPECTION_ACCESS_SETTING/);
   });
 

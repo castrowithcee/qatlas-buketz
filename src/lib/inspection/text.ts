@@ -55,6 +55,9 @@ function objectText(
     task: named("die Aufgabe", "eine Aufgabe"),
     board: named("das Board", "ein Board"),
     file: named("die Datei", "eine Datei"),
+    base: named("die Base", "eine Base"),
+    base_table: named("die Tabelle", "eine Tabelle"),
+    base_entry: named("den Eintrag", "einen Eintrag"),
   };
   return kind === "area" ? `die Übersicht ${from}` : `${names[kind]} ${from}`;
 }
@@ -292,6 +295,13 @@ const OMISSIONS: Record<CopyOmission, string> = {
   assignee: "die Zuständigkeit",
   milestone: "die Markierung als Meilenstein",
   relations: "Verknüpfungen mit anderen Aufgaben",
+  people: "Personen, die nicht mehr zum Workspace gehören",
+  values: "einzelne Werte, die in kein Feld passen",
+  defaults: "Pflichtfelder und Standardwerte",
+  links_as_text: "Verknüpfungen, ihre Namen stehen als Text da",
+  results:
+    "Formeln und Werte aus Verknüpfungen, ihre Ergebnisse stehen fest da",
+  calculations: "Ergebnisse von Formeln, deren Berechnung zu lange dauert",
 };
 
 /** Null when all of it came along. */

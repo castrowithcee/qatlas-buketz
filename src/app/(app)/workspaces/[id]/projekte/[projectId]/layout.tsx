@@ -1,14 +1,9 @@
 import { PlacePage } from "@/app/_ui/app-page";
-import { loadAreaRules } from "@/app/_ui/inspection/area-rules-data";
 import { LivePlace } from "@/app/_ui/live-place";
+import { loadPersonalPlace } from "@/app/_ui/personal-place";
 import { pageCreation } from "@/app/_ui/place-pages";
 import { TabNav } from "@/app/_ui/tab-nav";
-import {
-  personalPath,
-  projectPath,
-  workspacePersonalPath,
-} from "@/lib/auth/routes";
-import { getPersonal } from "@/lib/personal";
+import { projectPath } from "@/lib/auth/routes";
 import { ownProjects } from "../../../../own-workspaces";
 import { PROJECT_AREAS } from "./areas";
 import { TaskPane } from "./aufgaben/detail/task-pane";
@@ -35,25 +30,14 @@ export default async function ProjectLayout({
     pageCreation(actor, "project", projectId),
   ]);
   const areaId = project.personalAreaId;
-  let personal;
-  if (areaId) {
-    const [listed, area] = await Promise.all([
-      ownProjects(id),
-      getPersonal(actor, areaId),
-    ]);
-    const owner = [...(listed?.own ?? []), ...(listed?.shared ?? [])].find(
-      (one) => one.id === projectId.toLowerCase(),
-    )?.owner;
-    const own = owner?.id === actor.accountId;
-    const ownerName = owner?.name ?? "Gelöschtes Konto";
-    personal = {
-      // Whoever is invited into the project alone does not see the area.
-      href: area ? personalPath(id, areaId) : workspacePersonalPath(id),
-      own,
-      ownerName,
-      rules: await loadAreaRules(actor, id, own ? null : ownerName),
-    };
-  }
+  const personal = areaId
+    ? await loadPersonalPlace(
+        actor,
+        id,
+        { id: projectId, areaId },
+        await ownProjects(id),
+      )
+    : undefined;
 
   return (
     <LivePlace

@@ -24,6 +24,7 @@ import {
   lockFormulas,
   planDependents,
   planFormula,
+  resettle,
   showFormulas,
   writeFormulas,
   type FormulaInUse,
@@ -1156,6 +1157,10 @@ export async function changeBaseField(
       );
     }
     const written = plan ? await writeFormulas(client, tableId, plan) : [];
+    if (plan?.concealed.length) {
+      const { settled } = await resettle(client, tableId, plan.concealed);
+      written.push(...settled);
+    }
     const field = await toFieldWithFormula(
       client,
       (await selectBaseField(client, tableId, before.id))!,
@@ -1163,9 +1168,9 @@ export async function changeBaseField(
     if (field.version !== before.version) {
       await recordField(client, base.workspaceId, baseId, field);
     }
-    for (const other of written) {
-      if (other.id === before.id) continue;
-      await recordField(client, base.workspaceId, other.baseId, other);
+    for (const { id, baseId, version } of written) {
+      if (id === before.id || version === null) continue;
+      await recordField(client, base.workspaceId, baseId, { id, version });
     }
     return { status: "changed", field };
   });

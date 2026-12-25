@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { PAGE_MOVE_MAX_NAMED, PAGE_MOVE_MAX_PAGES } from "@/lib/pages/rules";
-import { HANDOVER_MAX_PROJECTS } from "@/lib/projects/handover-rules";
+import { HANDOVER_MAX_PLACES } from "@/lib/places/handover-rules";
 import type { Endpoint } from "../contract";
 import {
   movedPageSchema,
@@ -11,7 +11,7 @@ import {
 } from "./projektwissen";
 import { workspaceParamsSchema } from "./zugriff";
 
-/** Several pages or own projects that go to another place together, all or nothing. */
+/** Several pages, own projects or own bases that go to another place together, all or nothing. */
 
 const named = z.array(
   z.strictObject({
@@ -46,35 +46,41 @@ export const pagesMovedSchema = z.object({
 });
 
 const projects = <T extends z.ZodArray>(list: T) =>
-  list.min(1).max(HANDOVER_MAX_PROJECTS).meta({
+  list.min(1).max(HANDOVER_MAX_PLACES).meta({
     description: "Projects in the personal area of the account.",
   });
-const choiceShape = {
-  managerIds: z.array(z.uuid()).min(1).max(100).meta({
-    description:
-      "Accounts of the workspace that manage each of the projects from then on.",
-  }),
+const bases = <T extends z.ZodArray>(list: T) =>
+  list.min(1).max(HANDOVER_MAX_PLACES).meta({
+    description: "Bases in the personal area of the account.",
+  });
+const choiceShape = (what: "projects" | "bases") => ({
+  managerIds: z
+    .array(z.uuid())
+    .min(1)
+    .max(100)
+    .meta({
+      description: `Accounts of the workspace that manage each of the ${what} from then on.`,
+    }),
   responsibleGroup: z
     .strictObject({
       id: z.uuid().meta({ description: "A group the account is a member of." }),
       roleId: z.uuid().meta({
-        description: "The role that all its members get in the projects.",
+        description: `The role that all its members get in the ${what}.`,
       }),
     })
     .nullable()
     .default(null)
     .meta({
-      description:
-        "The group responsible for the projects: whoever leads it manages them. null for none.",
+      description: `The group responsible for the ${what}: whoever leads it manages them. null for none.`,
     }),
-};
+});
 export const projectHandoverSchema = z.strictObject({
   projects: projects(named),
-  ...choiceShape,
+  ...choiceShape("projects"),
 });
 export const projectHandoverPreviewRequestSchema = z.strictObject({
   projects: projects(ids),
-  ...choiceShape,
+  ...choiceShape("projects"),
 });
 export const projectHandedOverSchema = z.object({
   projects: z.array(
@@ -136,12 +142,73 @@ export const projectHandoverPreviewSchema = z.object({
     .meta({ description: "What changes for tasks in several projects." }),
 });
 
+export const baseHandoverSchema = z.strictObject({
+  bases: bases(named),
+  ...choiceShape("bases"),
+});
+export const baseHandoverPreviewRequestSchema = z.strictObject({
+  bases: bases(ids),
+  ...choiceShape("bases"),
+});
+export const baseHandedOverSchema = z.object({
+  bases: projectHandedOverSchema.shape.projects,
+});
+export const baseHandoverPreviewSchema = z.object({
+  bases: z.array(
+    z.object({
+      id: z.uuid(),
+      name: z.string(),
+      tables: z.int(),
+      entries: z.int(),
+      files: z.int(),
+    }),
+  ),
+  newReaders: readers(
+    "Who sees one of the bases for the first time then, the owners of the workspace among them.",
+  ),
+  losingReaders: readers(
+    "Who does not see one of the bases any more: the calling account, unless it is one of the managers, in the group or an owner of the workspace.",
+  ),
+  newHistoryReaders: readers(
+    "Who sees the earlier versions of the files in one of the bases for the first time then. Empty when nobody does.",
+  ),
+  staysPrivate: z
+    .object({
+      fields: z
+        .array(
+          z.object({
+            id: z.uuid(),
+            name: z.string(),
+            baseId: z.uuid(),
+            tableId: z.uuid(),
+            tableName: z.string(),
+          }),
+        )
+        .meta({
+          description:
+            "Fields that link into a base there or read from one. They have no value for whoever does not see it.",
+        }),
+      links: z
+        .int()
+        .meta({ description: "Number of links of entries that lead there." }),
+      files: z.int().meta({
+        description: "Number of files at entries that lie there.",
+      }),
+    })
+    .meta({
+      description:
+        "What leads into another personal place that the account sees and that stays one. Whoever does not see that place only learns that something is hidden.",
+    }),
+});
+
 const ALL_OR_NOTHING =
   "All or nothing: 409 items_refused names in 'refused' which of them cannot take part and why.";
 const PAGES_RULES = `Needs the permission to edit where each of the pages is and in the target, which lies in the same workspace and is not archived. ${ALL_OR_NOTHING} 409 for more than ${PAGE_MOVE_MAX_PAGES} pages with those below.`;
-const HANDOVER_RULES = `Only the owner of the personal area may do it, in a session, a token answers 403 token_not_allowed. An account without the permission to create projects of the team has to name a manager who has it, otherwise 409, and cannot be a manager itself. ${ALL_OR_NOTHING}`;
+const handoverRules = (what: string) =>
+  `Only the owner of the personal area may do it, in a session, a token answers 403 token_not_allowed. An account without the permission to create ${what} of the team has to name a manager who has it, otherwise 409, and cannot be a manager itself. ${ALL_OR_NOTHING}`;
 const MOVE = "/api/v1/pages/move";
 const HANDOVERS = "/api/v1/workspaces/{workspaceId}/project-handovers";
+const BASE_HANDOVERS = "/api/v1/workspaces/{workspaceId}/base-handovers";
 
 export const uebergabeEndpoints: Endpoint[] = [
   {
@@ -166,7 +233,7 @@ export const uebergabeEndpoints: Endpoint[] = [
     method: "POST",
     path: `${HANDOVERS}/preview`,
     summary: "What handing over own projects to the team would do",
-    description: `What goes along, who gets access and who loses it. Changes nothing and is refused like the handover. ${HANDOVER_RULES}`,
+    description: `What goes along, who gets access and who loses it. Changes nothing and is refused like the handover. ${handoverRules("projects")}`,
     params: workspaceParamsSchema,
     body: projectHandoverPreviewRequestSchema,
     responses: { 200: projectHandoverPreviewSchema },
@@ -176,10 +243,30 @@ export const uebergabeEndpoints: Endpoint[] = [
     method: "POST",
     path: HANDOVERS,
     summary: "Hand over own projects to the team",
-    description: `Makes projects of a personal area projects of the team, for good. Id, contents, versions, history, files, comments and members with their roles stay. The owners of the workspace see them from then on. Shares of single pages end. ${HANDOVER_RULES}`,
+    description: `Makes projects of a personal area projects of the team, for good. Id, contents, versions, history, files, comments and members with their roles stay. The owners of the workspace see them from then on. Shares of single pages end. ${handoverRules("projects")}`,
     params: workspaceParamsSchema,
     body: projectHandoverSchema,
     responses: { 200: projectHandedOverSchema },
+    errors: [409],
+  },
+  {
+    method: "POST",
+    path: `${BASE_HANDOVERS}/preview`,
+    summary: "What handing over own bases to the team would do",
+    description: `What goes along, who gets access, who loses it, and what stays hidden from others. Changes nothing and is refused like the handover. ${handoverRules("bases")}`,
+    params: workspaceParamsSchema,
+    body: baseHandoverPreviewRequestSchema,
+    responses: { 200: baseHandoverPreviewSchema },
+    errors: [409],
+  },
+  {
+    method: "POST",
+    path: BASE_HANDOVERS,
+    summary: "Hand over own bases to the team",
+    description: `Makes bases of a personal area bases of the team, for good. Id, tables, entries, links, formulas, comments, files, versions and members with their roles stay. The owners of the workspace see them from then on. ${handoverRules("bases")}`,
+    params: workspaceParamsSchema,
+    body: baseHandoverSchema,
+    responses: { 200: baseHandedOverSchema },
     errors: [409],
   },
 ];

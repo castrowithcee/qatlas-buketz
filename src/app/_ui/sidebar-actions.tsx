@@ -29,10 +29,12 @@ import { Button } from "./button";
 import { ConfirmSheet } from "./confirm-sheet";
 import { COPY, copyLink } from "./copy-link";
 import { Notice } from "./form";
+import { HANDOVER, HandoverSheet, type HandedPlace } from "./handover";
 import { Icon } from "./icons";
 import { Menu, type MenuItem } from "./menu";
 import type { NavPlace, NavWorkspace } from "./nav-entries";
 import { DeletePlaceSheet, type DeletablePlace } from "./delete-place";
+import { useOwnPlaces } from "./own-places";
 import { TeamspaceShareSheet } from "./public-share-section";
 import { Rename } from "./rename";
 import { readableAreas, workspaceSettings } from "./settings-nav";
@@ -193,6 +195,8 @@ export function placeItems(
   place: { id: string; archived: boolean },
   canManage: boolean,
   canImport: boolean,
+  /** Whether it lies in the own personal area. */
+  isOwn: boolean,
 ): MenuItem[] {
   const path = (page?: string) =>
     placeSettingsPath(workspaceId, { kind, id: place.id }, page);
@@ -248,6 +252,7 @@ export function placeItems(
               ]
             : []),
         ]),
+    ...(isOwn ? [HANDOVER] : []),
     COPY,
     ...(canManage ? endingItems(place) : []),
   ];
@@ -317,6 +322,9 @@ export function useRowActions(
   const [confirming, setConfirming] = useState<NavPlace | null>(null);
   const [deleting, setDeleting] = useState<DeletablePlace | null>(null);
   const [publishing, setPublishing] = useState<NavPlace | null>(null);
+  const { own } = useOwnPlaces();
+  /** Of the rows here only bases can lie in the own area. */
+  const [handedBase, setHandedBase] = useState<HandedPlace | null>(null);
   // A new place is renamed once it is open: opening a page would take the focus from the field.
   if (renaming?.at === pathname) setRenaming({ ...renaming, at: undefined });
 
@@ -394,6 +402,7 @@ export function useRowActions(
           { id: place.id, archived },
           place.canManage,
           place.canEdit,
+          own.has(place.id),
         )}
         onSelect={(id) => {
           if (id === "rename") {
@@ -402,6 +411,7 @@ export function useRowActions(
           } else if (id === SYMBOL.id) {
             openSymbol({ kind, id: place.id, name: place.name });
           } else if (id === PUBLISH.id) setPublishing(place);
+          else if (id === HANDOVER.id) setHandedBase(place);
           else if (id === "copy") void copy(path);
           else if (id === "archive") {
             // There is no way back for a project.
@@ -486,6 +496,14 @@ export function useRowActions(
           <TeamspaceShareSheet
             teamspace={publishing}
             onClose={() => setPublishing(null)}
+          />
+        )}
+        {handedBase && workspace && (
+          <HandoverSheet
+            workspaceId={workspace.id}
+            kind="base"
+            place={handedBase}
+            onClose={() => setHandedBase(null)}
           />
         )}
         {deleting && (

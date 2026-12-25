@@ -470,6 +470,7 @@ describe("reading", () => {
       workspaceId: ws.own,
       member: { id: ids.member, name: "Konto member" },
       projects: [{ id: at.project, name: "Zitherbau" }],
+      bases: [],
       pages: expect.arrayContaining([
         { id: page.shown, parentId: null, title: "Zitherprobe" },
         { id: page.below, parentId: page.shown, title: "Notenblatt" },
