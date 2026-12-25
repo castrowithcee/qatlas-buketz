@@ -118,6 +118,8 @@ export function showApp(
     return { ...shown, blocks: page.blocks.filter(isSeen).map(showBlock) };
   });
   const shown = { ...app, pages };
+  // Strangers get it by the address alone, and only while the managers of the app want that.
+  delete shown.signIn;
   const { filter } = baseViewOptionsSchema.parse({});
   return {
     app: shown,

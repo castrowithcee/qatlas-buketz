@@ -17,6 +17,7 @@ import {
   EMPTY_APP,
   findGaps,
   MAX_VIEWS_BYTES,
+  pictureVersion,
   readApp,
   refusedGaps,
   showApp,
@@ -479,7 +480,8 @@ export function restoreBaseAppVersion(
 
 /**
  * The last publication, and whether publishing this document with these copies would give the same: the names of the
- * entries are taken from the tables as they are now. Null while there is none.
+ * entries are taken from the tables as they are now, and so is the picture behind the sign-in. One that is gone gives
+ * nothing new to publish. Null while there is none.
  */
 export async function compareWithLast(
   client: PoolClient,
@@ -487,12 +489,14 @@ export async function compareWithLast(
   appId: string,
   document: AppDocument,
   views: AppViews,
+  picture: number | null,
 ): Promise<{ number: number; same: boolean } | null> {
   const { rows } = await client.query<{ number: number; same: boolean }>(
     `SELECT v.number, v.document = $2::jsonb AND v.views = $3::jsonb
-              AND v.names = app.app_entry_names($4, $2::jsonb, $3::jsonb) AS same
+              AND v.names = app.app_entry_names($4, $2::jsonb, $3::jsonb)
+              AND ($5::integer IS NULL OR v.sign_in_file_version IS NOT DISTINCT FROM $5::integer) AS same
        FROM base_app_version v WHERE v.app_id = $1 ORDER BY v.number DESC LIMIT 1`,
-    [appId, JSON.stringify(document), JSON.stringify(views), baseId],
+    [appId, JSON.stringify(document), JSON.stringify(views), baseId, picture],
   );
   return rows[0] ?? null;
 }
@@ -548,16 +552,26 @@ export function publishBaseApp<Stopped = never>(
       if (stopped) return stopped;
 
       const [app, copies] = [document, views].map((it) => JSON.stringify(it));
-      const last = await compareWithLast(client, baseId, id, document, views);
+      const picture = pictureVersion(document, source);
+      const last = await compareWithLast(
+        client,
+        baseId,
+        id,
+        document,
+        views,
+        picture,
+      );
       if (!last?.same) {
         const before = await selectShown(client, baseId, id);
         await client.query(
           `INSERT INTO base_app_version
-           (app_id, workspace_id, base_id, number, document, views, names, shown, shown_since)
+           (app_id, workspace_id, base_id, number, document, views, names, shown, shown_since,
+            sign_in_file_version)
          VALUES ($1::uuid, $2::uuid, $3::uuid, $4::integer, $5::jsonb, $6::jsonb,
                  app.app_entry_names($3::uuid, $5::jsonb, $6::jsonb), $7::jsonb,
                  COALESCE((SELECT v.shown_since FROM base_app_version v
-                            WHERE v.app_id = $1::uuid AND v.number = $4::integer - 1 AND v.shown = $7::jsonb), now()))`,
+                            WHERE v.app_id = $1::uuid AND v.number = $4::integer - 1 AND v.shown = $7::jsonb), now()),
+                 $8::integer)`,
           [
             id,
             base.workspaceId,
@@ -566,6 +580,7 @@ export function publishBaseApp<Stopped = never>(
             app,
             copies,
             JSON.stringify(showApp({ app: document, views })),
+            picture,
           ],
         );
         await recordApp(client, base, id, before);

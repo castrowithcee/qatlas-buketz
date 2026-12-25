@@ -5,7 +5,9 @@ import {
 } from "@/lib/bases/view-options";
 import { loadViewSource } from "@/lib/bases/views";
 import {
+  MAX_SIGN_IN_PICTURE_BYTES,
   namedViews,
+  SIGN_IN_PICTURE_TYPES,
   type AppBlock,
   type AppDocument,
   type AppSource,
@@ -63,6 +65,28 @@ async function selectGrants(
     [appId, [...new Set(named)]],
   );
   return new Set(rows.map(({ id }) => id));
+}
+
+/**
+ * The files of the base that the sign-in can show. One that still waits for the virus scan is there for whoever has
+ * sent it, and shown to others once it is released.
+ */
+async function selectPictures(
+  client: PoolClient,
+  baseId: string,
+  apps: AppDocument[],
+): Promise<Map<string, number>> {
+  const named = apps.flatMap(({ signIn }) =>
+    signIn?.background.kind === "file" ? [signIn.background.fileId] : [],
+  );
+  if (named.length === 0) return new Map();
+  const { rows } = await client.query<{ id: string; version: number }>(
+    `SELECT f.id, f.version FROM file f JOIN file_version v ON v.file_id = f.id AND v.number = f.version
+      WHERE f.id = ANY ($2::uuid[]) AND f.place_id = $1 AND f.deleted_at IS NULL AND v.scan_state <> 'blocked'
+        AND v.content_type = ANY ($3::text[]) AND v.size <= $4`,
+    [baseId, named, SIGN_IN_PICTURE_TYPES, MAX_SIGN_IN_PICTURE_BYTES],
+  );
+  return new Map(rows.map(({ id, version }) => [id, version]));
 }
 
 /**
@@ -173,5 +197,6 @@ export async function loadAppSource(
     views,
     rules: new Map(rules.map(({ rule, tableId }) => [rule, tableId])),
     grants: appId ? await selectGrants(client, appId, apps) : new Set(),
+    pictures: await selectPictures(client, baseId, apps),
   };
 }

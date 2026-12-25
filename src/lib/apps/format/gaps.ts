@@ -33,11 +33,14 @@ export type AppSource = {
   rules: ReadonlyMap<string, string>;
   /** What visibleTo can name. */
   grants: ReadonlySet<string>;
+  /** The files that the sign-in can show, with the version that counts now. */
+  pictures: ReadonlyMap<string, number>;
 };
 
 /** A binding that leads nowhere. Only for those who manage the base: others just do not see what it is about. */
 export type AppGap = {
-  pageId: string;
+  /** Null when it is about the sign-in. */
+  pageId: string | null;
   /** Null when it is about the page itself. */
   blockId: string | null;
   /**
@@ -54,7 +57,8 @@ export type AppGap = {
     | "view"
     | "filter"
     | "rule"
-    | "grant";
+    | "grant"
+    | "picture";
   /** Of what is missing, for preset and filter of the field. */
   id: string;
   /** unfit: it is there and is not what this place takes, such as a link that became a text. */
@@ -62,6 +66,17 @@ export type AppGap = {
   /** Of a condition the single value that is missing. */
   value?: string | number | boolean;
 };
+
+/** The version of the file behind the sign-in, null for none that can be shown. */
+export function pictureVersion(
+  { signIn }: AppDocument,
+  { pictures }: Pick<AppSource, "pictures">,
+): number | null {
+  const background = signIn?.background;
+  return background?.kind === "file"
+    ? (pictures.get(background.fileId) ?? null)
+    : null;
+}
 
 const hasValue = ({ type }: { type: BaseFieldType }) => !holdsNoValue(type);
 const isWritten = ({ type }: { type: BaseFieldType }) =>
@@ -276,6 +291,15 @@ function collectGaps(
         }
       }
     }
+  }
+  const background = app.signIn?.background;
+  if (background?.kind === "file" && !source.pictures.has(background.fileId)) {
+    const { fileId: id } = background;
+    const found: AppGap = {
+      ...{ pageId: null, blockId: null },
+      ...{ part: "picture", id, reason: "missing" },
+    };
+    gaps.set(keyOf(found), found);
   }
   return [...gaps.values()];
 }

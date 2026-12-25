@@ -282,7 +282,7 @@ const name = () =>
   screen.getByRole<HTMLInputElement>("textbox", { name: "Kurzname" });
 const shows = () =>
   screen.queryByRole<HTMLInputElement>("checkbox", {
-    name: "Anmeldeseite zeigt Name, Symbol und Farbe",
+    name: "Anmeldeseite zeigt Name, Symbol und Gestaltung",
   });
 
 it("changes the address, and keeps what was entered when that is refused", async () => {

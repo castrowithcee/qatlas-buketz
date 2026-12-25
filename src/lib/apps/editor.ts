@@ -15,6 +15,8 @@ export type AppEditor = {
   app: Pick<BaseApp, "name" | "icon" | "color"> & {
     isPublished: boolean;
     publication: AppPublicationState;
+    /** What strangers see at its address: this one, or only the usual one, switched off or over a personal base. */
+    signIn: "shown" | "off" | "personal";
   };
   /** Of the base: then nothing of the app can be changed. */
   isArchived: boolean;
@@ -36,7 +38,7 @@ export async function getAppEditor(
     getAppPublicationState(actor, workspaceId, appId),
   ]);
   if (!app || !base || !publication) return null;
-  const { name, icon, color, publishedAt } = app;
+  const { name, icon, color, publishedAt, management } = app;
   return {
     draft,
     options,
@@ -46,6 +48,11 @@ export async function getAppEditor(
       color,
       isPublished: publishedAt !== null,
       publication,
+      signIn: base.personalAreaId
+        ? "personal"
+        : management?.showsAtSignIn
+          ? "shown"
+          : "off",
     },
     isArchived: base.archived,
   };

@@ -183,7 +183,15 @@
           }
         ]
       }
-    ]
+    ],
+    "signIn": {
+      "layout": "left",
+      "background": { "kind": "scene", "name": "vineyard" },
+      "showsSymbol": true,
+      "heading": "Willkommen im Kundenportal",
+      "text": "Hier siehst du deine Bestellungen.",
+      "note": "Noch kein Zugang? Ruf uns im Laden an."
+    }
   },
   "views": {
     "95a8e414-ab83-4dbf-a4d5-499ba3a5545e": {

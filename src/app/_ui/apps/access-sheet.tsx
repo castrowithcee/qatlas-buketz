@@ -97,7 +97,7 @@ function AddressForm({
               onChange({ showsAtSignIn: target.checked })
             }
           >
-            Anmeldeseite zeigt Name, Symbol und Farbe
+            Anmeldeseite zeigt Name, Symbol und Gestaltung
           </Check>
           <p id={`${id}-look`} className={SHARE_DETAIL}>
             Das sehen dann alle, die die Adresse kennen. Ausgeschaltet verrät

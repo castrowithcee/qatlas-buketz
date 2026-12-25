@@ -125,6 +125,7 @@ export const editorOf = (
     color: null,
     isPublished: true,
     publication: "unchanged",
+    signIn: "shown",
   },
   isArchived: false,
   ...more,

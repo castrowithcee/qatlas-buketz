@@ -3,6 +3,7 @@ import {
   appAddressPath,
   appIconPath,
   appManifestPath,
+  appSignInPicturePath,
   appSignInRoute,
   baseAppEditorPath,
   baseAppPagePath,
@@ -243,6 +244,7 @@ describe("the address of an app", () => {
   it("shows what a device needs of it to everybody, and nothing else", () => {
     for (const path of [
       appManifestPath("lager"),
+      appSignInPicturePath("lager"),
       appIconPath("lager", "192"),
       appIconPath(id, "maskable"),
     ]) {

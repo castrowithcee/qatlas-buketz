@@ -121,6 +121,7 @@ const source: AppSource = {
   views: new Map(Object.entries(views)),
   rules: new Map([[block(wines, "button").ruleId, WINES]]),
   grants: new Set([grant]),
+  pictures: new Map(),
 };
 /** The base with one field of the table gone, or of another type. */
 const withField = (
@@ -271,7 +272,8 @@ describe("versions", () => {
   it("lead from step to step to the latest and leave the stored one alone", () => {
     const old = { version: 0, sides: sample.app.pages };
     const before = structuredClone(old);
-    const steps: Steps = { 0: ({ sides }) => ({ pages: sides }) };
+    const { signIn } = stored;
+    const steps: Steps = { 0: ({ sides }) => ({ pages: sides, signIn }) };
     expect(readApp(old, steps)).toEqual({ ok: true, app: stored });
     expect(old).toEqual(before);
     const seen: number[] = [];
@@ -343,6 +345,23 @@ describe("gaps", () => {
       { ...at(mine, null), part: "grant", id: grant, ...missing },
       { ...at(mine, mine.blocks[1]!), part: "grant", id: grant, ...missing },
     ]);
+  });
+
+  it("name the picture of the sign-in, which is on no page", () => {
+    const signIn = {
+      ...stored.signIn!,
+      background: { kind: "file" as const, fileId: grant },
+    };
+    const app = { ...stored, signIn };
+    const gap = {
+      ...{ pageId: null, blockId: null, part: "picture", id: grant },
+      ...missing,
+    };
+    expect(findGaps(app, source)).toEqual([gap]);
+    expect(refusedGaps(app, stored, source)).toEqual([gap]);
+    expect(refusedGaps(app, app, source)).toEqual([]);
+    const pictures = new Map([[grant, 3]]);
+    expect(findGaps(app, { ...source, pictures })).toEqual([]);
   });
 
   it("name a field that has another type by now", () => {
@@ -564,6 +583,7 @@ describe("what others see", () => {
       "presets",
       "comparison",
       "Aus der App",
+      "signIn",
       grant,
       late,
       open,

@@ -63,7 +63,7 @@ const appShape = {
       }),
       showsAtSignIn: z.boolean().meta({
         description:
-          "Whether the sign-in at its address shows name, icon and color to everybody who opens it. false: it looks like that of an address without an app. Never for an app that is not published or in a personal area.",
+          "Whether the sign-in at its address shows name, icon and color, and what signIn of the published document sets, to everybody who opens it. false: it looks like that of an address without an app. Never for an app that is not published or in a personal area.",
       }),
       draftVersion: z.int().meta({
         description:
@@ -100,9 +100,9 @@ const document = appSchema.meta({
 /** Described once, because it is long. What is sent the operation judges itself, to tell page and block. */
 const unjudged = z.unknown();
 const DESCRIBED = "In the form that PUT of the draft describes.";
-const shownDocument = z
-  .record(z.string(), z.unknown())
-  .meta({ description: `The pages and blocks. ${DESCRIBED}` });
+const shownDocument = z.record(z.string(), z.unknown()).meta({
+  description: `The pages and blocks, and signIn for whoever manages the base. ${DESCRIBED}`,
+});
 const gaps = z.array(appGapSchema).meta({
   description:
     "What in it leads nowhere by now, such as a field that was deleted. Others see nothing in its place, and it works again once it is restored. Empty when everything works.",
@@ -211,8 +211,9 @@ const RULE =
 const READ_RULE = "Needs the permission to manage the base.";
 const BUILDING = [
   "To build one: create the tables, their fields and views first. A view has to be shared, a personal one is refused. Then create the app with its document, or save the draft later, and publish it.",
-  "A document is {version: 1, pages}. A page of kind free is a surface about no single entry. One of kind list shows the entries of tableId with their details: blocks of the types field and linked are only there, about the entry that is chosen. Pages and blocks carry an id that the caller makes up. Blocks lie on 12 columns by x, y, w and h in whole numbers, must not lie on each other and may leave rows empty. On a narrow screen they stand below each other, by y and then x.",
+  "A document is {version: 1, pages, signIn}, signIn may be left out. A page of kind free is a surface about no single entry. One of kind list shows the entries of tableId with their details: blocks of the types field and linked are only there, about the entry that is chosen. Pages and blocks carry an id that the caller makes up. Blocks lie on 12 columns by x, y, w and h in whole numbers, must not lie on each other and may leave rows empty. On a narrow screen they stand below each other, by y and then x.",
   "What an app shows or lets others change is always named: without editable a field is only read, and a field that is added to a table later is in no app by itself.",
+  "signIn is how the sign-in at the address of the app looks: its arrangement, background and texts. A picture of its own is a file that was uploaded to the base before.",
   "Everything that is bound has to be in the same base. A block of type button needs a page of kind list and a rule that a button field of its table sets off: it starts it for the entry that is chosen. Only a person makes rules, in the app. visibleTo takes ids of grants that this app has, which only a person gives, so a new app and a copy have none.",
 ].join(" ");
 const REFUSALS =

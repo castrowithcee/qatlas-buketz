@@ -9,7 +9,8 @@ import {
 /** What of an app nobody who uses it learns: where something is missing, in words for whoever manages its base. */
 
 export type GapNote = {
-  page: string;
+  /** Null for the sign-in. */
+  page: string | null;
   /** Null when it is about the page itself. */
   block: string | null;
   reason: string;
@@ -81,6 +82,11 @@ const REASONS: Record<AppGap["part"], { missing: string; unfit: string }> = {
     missing: "Ein Zugang, für den das sichtbar ist, gibt es nicht mehr.",
     unfit: "Ein Zugang, für den das sichtbar ist, passt nicht.",
   },
+  picture: {
+    missing:
+      "Das Bild gibt es nicht mehr in den Dateien der Base. An seiner Stelle steht die Farbe der App.",
+    unfit: "Die Datei lässt sich nicht als Bild verwenden.",
+  },
 };
 
 /** Each reason once. */
@@ -95,7 +101,10 @@ export function gapNotes({
   gaps,
 }: NonNullable<AppOrigin["published"]>): GapNote[] {
   const byPlace = Map.groupBy(gaps, ({ pageId, blockId }) => blockId ?? pageId);
-  return app.pages.flatMap((page) =>
+  const signIn = gapReasons(byPlace.get(null) ?? []).map((reason) => ({
+    ...{ page: null, block: null, reason },
+  }));
+  const pages = app.pages.flatMap((page) =>
     [null, ...inReadingOrder(page.blocks)].flatMap((block, at) => {
       const found = byPlace.get(block?.id ?? page.id) ?? [];
       return gapReasons(found).map((reason) => ({
@@ -105,4 +114,5 @@ export function gapNotes({
       }));
     }),
   );
+  return [...pages, ...signIn];
 }
