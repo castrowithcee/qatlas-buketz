@@ -65,7 +65,7 @@ const adminResetMailText: PasswordMailText = (url) => ({
 const passwordChangedMailText = (forgotten: string): Omit<Mail, "to"> => ({
   subject: "Buketz: Dein Passwort wurde geändert",
   text:
-    "Das Passwort deines Buketz-Kontos wurde gerade geändert, und alle anderen Sitzungen sind beendet.\n\n" +
+    "Das Passwort deines Buketz-Kontos wurde gerade geändert.\n\n" +
     "Warst du das nicht, lege sofort ein neues Passwort fest und widerrufe unbekannte Tokens in deinem Konto:\n\n" +
     forgotten,
 });

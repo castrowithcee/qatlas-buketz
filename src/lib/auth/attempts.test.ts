@@ -422,6 +422,7 @@ describe("a changed password", () => {
     const answer = await change(browser, KEEPS);
     expect(answer.status).toBe(500);
     expect(await answer.json()).toMatchObject({ code: "SESSIONS_NOT_ENDED" });
+    expect(mails).toHaveLength(1);
     expect((await new Browser().signIn(people.anna, NEXT)).status).toBe(200);
   });
 
