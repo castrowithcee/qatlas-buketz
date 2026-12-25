@@ -66,3 +66,5 @@ links
 ::unsupported[poll: Morgen]{#block0000042}
 
 ::board[Entwurf]{#block0000044 board="board-1"}
+
+::app[Lager]{#block0000045 app="app-1" start="start-1"}

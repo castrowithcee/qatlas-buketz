@@ -20,6 +20,7 @@ const NAMES: Record<TargetPlace["kind"], string> = {
   teamspace: "Teamspace",
   file: "Datei",
   base: "Base",
+  app: "App",
   board: "Board",
   account: "Erwähnung",
 };

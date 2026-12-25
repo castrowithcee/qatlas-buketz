@@ -536,6 +536,9 @@ export const baseAppPagePath = (
   appId: string,
   pageId: string,
 ) => `${baseAppPath(workspaceId, appId)}/${pageId}`;
+/** What a block on a page shows of it, see einbettung/route.ts. */
+export const baseAppEmbeddedPath = (workspaceId: string, appId: string) =>
+  `${baseAppPath(workspaceId, appId)}/einbettung`;
 /** Its editor, or that of one page, for whoever manages its base. */
 export const baseAppEditorPath = (
   workspaceId: string,

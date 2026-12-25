@@ -222,6 +222,7 @@ export function examplePage(): Page {
         content: [paragraph("Morgen")],
       },
       { type: "board", attrs: { id: id(), board: "board-1" } },
+      { type: "app", attrs: { id: id(), app: "app-1", start: "start-1" } },
     ],
   };
 }

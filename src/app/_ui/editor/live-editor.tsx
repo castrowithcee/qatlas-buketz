@@ -19,6 +19,7 @@ import type { PageDisplay } from "../editable-page";
 import { Notice } from "../form";
 import type { Lock } from "../lock-people";
 import { SaveLook, type SaveState } from "../save-state";
+import type { AppSource } from "./apps/sheet";
 import type { BaseSource } from "./bases/live";
 import type { BoardSource } from "./boards/sheet";
 import type { ShownBoards } from "./boards/shown";
@@ -108,6 +109,7 @@ export function LiveEditor({
   dropsFrom,
   shownBoards,
   bases,
+  apps,
   loadTitles,
   findTargets,
   previews,
@@ -133,6 +135,7 @@ export function LiveEditor({
   dropsFrom?: string;
   shownBoards?: ShownBoards;
   bases?: BaseSource;
+  apps?: AppSource;
   loadTitles: LoadTitles;
   findTargets?: FindTargets;
   previews?: PreviewSource;
@@ -300,6 +303,7 @@ export function LiveEditor({
           drops={drops}
           shownBoards={shownBoards}
           bases={bases}
+          apps={apps}
           // Without a connection writing goes on, but not once it is known that it cannot be stored.
           isWritable={end === null && !isPaused && !lock}
           lock={lock}

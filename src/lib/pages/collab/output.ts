@@ -62,6 +62,8 @@ export interface RenderInput {
     picture?: string;
     /** Shown in embedded HTML. */
     symbol?: PageSymbol;
+    /** Of an app the ids of its pages that the reader gets. */
+    pages?: readonly string[];
   })[];
   /** Stored previews the reader may see, for HTML. */
   previews?: (LinkCard & { href: string })[];
@@ -69,7 +71,7 @@ export interface RenderInput {
   scans?: FileState[];
   /** HTML for a page of the interface, with its headings. */
   embedded?: boolean;
-  /** Its blocks of bases name them, for a page that shows their entries. */
+  /** Its blocks of bases and apps name them, for a page that shows what is in them. */
   live?: boolean;
   /** For whoever sees the page through a share alone: the address of this instance, see `closePage`. */
   closedFor?: string;
@@ -161,6 +163,7 @@ export function renderPage({
         ? (kind: TitleKind, id: string) => find(kind, id)?.symbol
         : undefined,
       pictures: (id: string) => find("board", id)?.picture,
+      appPages: (id: string) => find("app", id)?.pages,
       previews: (address: string) => cards.get(address),
       live,
       publicBases: publishedFor && publicBaseIn(publishedFor),

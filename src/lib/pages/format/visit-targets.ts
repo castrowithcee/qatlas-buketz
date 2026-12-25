@@ -5,7 +5,7 @@ import type { TitleKind } from "./write-inline";
 export interface TargetPlace {
   node: Record<string, unknown> & { attrs: Record<string, unknown> };
   /** Of the node, holds the id. */
-  attribute: "account" | "file" | "base" | "board" | "target";
+  attribute: "account" | "file" | "base" | "app" | "board" | "target";
   kind: TitleKind;
   /** Also of an object that is hidden (`HIDDEN_TARGET`). */
   id: string;
@@ -35,7 +35,9 @@ export function visitTargets(
           ? (["account", "account"] as const)
           : node.type === "image" || node.type === "file"
             ? (["file", "file"] as const)
-            : node.type === "base" || node.type === "board"
+            : node.type === "base" ||
+                node.type === "app" ||
+                node.type === "board"
               ? ([node.type, node.type] as const)
               : (node.type === "reference" || node.type === "bookmark") &&
                   attrs.target !== undefined

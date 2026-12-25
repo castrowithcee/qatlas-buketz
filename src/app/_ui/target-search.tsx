@@ -7,10 +7,9 @@ import { Field } from "./form";
 import { RESTRICTED_NOTE } from "./link-targets";
 import { Sign } from "./symbol";
 
-type Hit = Pick<
-  TargetHit<FoundKind>,
-  "kind" | "id" | "title" | "symbol" | "place"
-> & {
+type Hit = Pick<TargetHit<FoundKind>, "id" | "title" | "symbol"> & {
+  kind: FoundKind | "app";
+  place?: string;
   restricted?: boolean;
 };
 
@@ -127,7 +126,7 @@ export function TargetSearch<T extends Hit>({
                 <span className="min-w-0">
                   {hit.title}
                   {/* A base is a place itself. */}
-                  {hit.kind !== "base" && (
+                  {hit.kind !== "base" && hit.place && (
                     <span className="text-muted block text-[0.8125rem]">
                       {hit.place}
                     </span>

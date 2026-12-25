@@ -84,6 +84,7 @@ describe("the slash menu", () => {
   it.each([
     ["board", ["board"]],
     ["base", ["base", "newBase"]],
+    ["portal", ["app"]],
     ["diagramm", ["chart", "board"]],
     ["kennzahl", ["figure"]],
   ])("offers no %s where none can be embedded", (name, blocks) => {
