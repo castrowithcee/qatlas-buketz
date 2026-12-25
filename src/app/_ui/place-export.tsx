@@ -1,4 +1,4 @@
-import type { PagePlace } from "@/lib/pages";
+import type { TeamPlaceKind } from "@/lib/permissions";
 import { Button, buttonClass } from "./button";
 import { Select } from "./choice";
 import { Icon } from "./icons";
@@ -21,8 +21,47 @@ function Kind({ name, holds }: { name: string; holds: string }) {
   );
 }
 
+function PageExports({
+  base,
+  isProject,
+}: {
+  base: string;
+  isProject: boolean;
+}) {
+  return (
+    <>
+      <li className={row}>
+        <Kind
+          name={isProject ? "Dokumentation" : "Seiten"}
+          holds="Je Seite eine Markdown-Datei, zusammen als ZIP"
+        />
+        <a href={`${base}/pages`} download className={buttonClass()}>
+          <Icon name="download" />
+          {isProject ? "Dokumentation" : "Seiten"} als Markdown (ZIP)
+        </a>
+      </li>
+      {!isProject && (
+        <li className={row}>
+          <Kind
+            name="Seitenarchiv"
+            holds="Alle Seiten mit ihren Dateien, verlustfrei wieder importierbar"
+          />
+          <a href={`${base}/archive`} download className={buttonClass()}>
+            <Icon name="download" />
+            Seiten als Archiv (ZIP)
+          </a>
+        </li>
+      )}
+    </>
+  );
+}
+
 /** The downloads of a place: plain links to the API, which takes the session cookie. */
-export function PlaceExport({ place }: { place: PagePlace }) {
+export function PlaceExport({
+  place,
+}: {
+  place: { kind: TeamPlaceKind; id: string };
+}) {
   const base = `/api/v1/${place.kind}s/${place.id}/export`;
   const isProject = place.kind === "project";
   return (
@@ -30,6 +69,8 @@ export function PlaceExport({ place }: { place: PagePlace }) {
       <h2 className="text-[0.9375rem] font-semibold">Export</h2>
       <p className="text-muted text-sm">
         Enthält nur, was du selbst lesen darfst.
+        {place.kind === "base" &&
+          " Von verborgenen Zielen steht darin nur die Anzahl. Papierkorb und Verlauf der Base sind nicht enthalten."}
       </p>
       <ul className={flatList}>
         {isProject && (
@@ -53,27 +94,19 @@ export function PlaceExport({ place }: { place: PagePlace }) {
             </form>
           </li>
         )}
-        <li className={row}>
-          <Kind
-            name={isProject ? "Dokumentation" : "Seiten"}
-            holds="Je Seite eine Markdown-Datei, zusammen als ZIP"
-          />
-          <a href={`${base}/pages`} download className={buttonClass()}>
-            <Icon name="download" />
-            {isProject ? "Dokumentation" : "Seiten"} als Markdown (ZIP)
-          </a>
-        </li>
-        {!isProject && (
+        {place.kind === "base" ? (
           <li className={row}>
             <Kind
-              name="Seitenarchiv"
-              holds="Alle Seiten mit ihren Dateien, verlustfrei wieder importierbar"
+              name="Alles"
+              holds="Tabellen mit Feldern, Einträgen, Kommentaren und Ansichten, Regeln, Apps und Dateien als ZIP, dazu je Tabelle eine CSV"
             />
             <a href={`${base}/archive`} download className={buttonClass()}>
               <Icon name="download" />
-              Seiten als Archiv (ZIP)
+              Base als Archiv (ZIP)
             </a>
           </li>
+        ) : (
+          <PageExports base={base} isProject={isProject} />
         )}
       </ul>
     </section>
