@@ -2,6 +2,7 @@ import {
   baseCommentPath,
   baseEntryPath,
   commentPath,
+  HOME_PATH,
   inspectionPath,
   LAST_COMMENT,
   myTasksPath,
@@ -11,6 +12,7 @@ import {
   personalAreasPath,
   projectPath,
   taskPath,
+  workspaceProjectsPath,
   teamspacePath,
 } from "@/lib/auth/routes";
 import { DEFAULT_TIME_ZONE } from "@/lib/accounts/time-zone-rules";
@@ -68,16 +70,37 @@ const RULE_TEXTS: Record<InspectionRule, (value: string) => string> = {
     `Das Protokoll der Zugriffe auf persönliche Bereiche bleibt nur noch ${months} Monate erhalten`,
 };
 
+const dayOf = (at: string, timeZone: string) =>
+  new Intl.DateTimeFormat("de-DE", { dateStyle: "medium", timeZone }).format(
+    new Date(at),
+  );
+
+/** Follows the name of who acted. */
+function workspaceText(
+  { event, actor }: Notification,
+  { name, restorableUntil }: NonNullable<Notification["workspace"]>,
+  timeZone: string,
+): string {
+  if (event === "workspace_restored") {
+    return actor
+      ? `hat den Workspace „${name}“ zurückgeholt`
+      : `Der Workspace „${name}“ wurde zurückgeholt`;
+  }
+  const deleted = actor
+    ? `hat den Workspace „${name}“ gelöscht`
+    : `Der Workspace „${name}“ wurde gelöscht`;
+  return restorableUntil
+    ? `${deleted}. Bis zum ${dayOf(restorableUntil, timeZone)} kann ihn jeder Owner zurückholen`
+    : deleted;
+}
+
 /** Follows the name of who acted, if there is one. */
 function inspectionText(
   item: NotifiedInspection,
   named: boolean,
   timeZone: string,
 ): string {
-  const day = (at: string) =>
-    new Intl.DateTimeFormat("de-DE", { dateStyle: "medium", timeZone }).format(
-      new Date(at),
-    );
+  const day = (at: string) => dayOf(at, timeZone);
   if (item.kind === "deletion_announced") {
     return `Der persönliche Bereich von ${item.memberName} wird am ${day(item.appliesAt!)} endgültig gelöscht`;
   }
@@ -130,6 +153,7 @@ export function notificationText(
   if (item.inspection) {
     return inspectionText(item.inspection, item.actor !== null, timeZone);
   }
+  if (item.workspace) return workspaceText(item, item.workspace, timeZone);
   const title = titleOf(item);
   if (item.event === "mention") {
     return item.actor
@@ -190,6 +214,9 @@ export function notificationTarget(item: Notification): string {
     item;
   if (item.domain) return teamspacePath(workspaceId, teamspaceId!);
   if (item.inspection) return inspectionTarget(workspaceId, item.inspection);
+  // Nothing of a deleted one opens.
+  if (item.event === "workspace_deleted") return HOME_PATH;
+  if (item.workspace) return workspaceProjectsPath(workspaceId);
   if (pageId) {
     const place = projectId
       ? ({ kind: "project", id: projectId } as const)

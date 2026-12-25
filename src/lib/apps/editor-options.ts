@@ -38,6 +38,12 @@ export type AppEditorOptions = {
       type: BaseFieldType;
       /** Whether an app can let it be changed at all. One that the draft uses in own is only read nevertheless. */
       editable: boolean;
+      /** Whether a form can ask for it. */
+      asked: boolean;
+      /** Whether a form can write a fixed value into it, of a date also the day it is sent. */
+      preset: boolean;
+      /** Whether every entry has to fill it and nothing else does: a form without it cannot be sent. */
+      demanded: boolean;
       /** Of a link to entries the table it leads to. sameBase allows it as the way to the own entries. */
       link: { tableId: string; sameBase: boolean } | null;
       /** As a filter compares it, see EntryField. */
@@ -58,6 +64,16 @@ export type AppEditorOptions = {
       /** The fields that it shows. */
       shows: string[];
     }[];
+  }[];
+  /** What a block of type button can start, on a page of its table. */
+  rules: {
+    id: string;
+    /** Of the button in the table. */
+    label: string;
+    tableId: string;
+    fieldId: string;
+    /** Whether pressing it does something now. */
+    usable: boolean;
   }[];
   /** Whom a filter can name: those who see the base. */
   people: BasePerson[];
@@ -117,6 +133,23 @@ async function valuesOf(actor: Actor, baseId: string, field: BaseField) {
   };
 }
 
+const listButtonRules = (
+  actor: Actor,
+  baseId: string,
+): Promise<AppEditorOptions["rules"]> =>
+  withActingAccount(actor, async (client) => {
+    const { rows } = await client.query<AppEditorOptions["rules"][number]>(
+      `SELECT r.id, b.label, f.table_id AS "tableId", f.id AS "fieldId", app.is_base_button_usable(f.id) AS usable
+         FROM automation r
+         JOIN base_field f ON f.id::text = r.trigger_field AND f.table_id = r.table_id AND f.type = 'button'
+         JOIN base_button b ON b.field_id = f.id
+        WHERE r.place_id = $1 AND r.trigger_type = 'entry.button_pressed'
+        ORDER BY f.table_id, f.position, f.id`,
+      [baseId],
+    );
+    return rows;
+  });
+
 /** Null when the app is not there for the actor in this workspace. */
 export async function getAppEditorOptions(
   actor: Actor,
@@ -161,6 +194,10 @@ export async function getAppEditorOptions(
                 ...{ id, name, type, lookup, result },
                 ...(await valuesOf(actor, baseId, field)),
                 editable: isChangeable({ type }),
+                asked:
+                  isChangeable({ type }) || link?.target?.baseId === baseId,
+                preset: isChangeable({ type }) && type !== "person",
+                demanded: field.required && field.defaultValue === null,
                 link: link?.target
                   ? {
                       tableId: link.target.tableId,
@@ -185,6 +222,7 @@ export async function getAppEditorOptions(
         };
       }),
     ),
+    rules: await listButtonRules(actor, baseId),
     people: await listBasePeople(actor, baseId, []),
     grants: await all(async (after: AppGrantCursor | null) => {
       const found = await listAppGrants(actor, baseId, appId, {

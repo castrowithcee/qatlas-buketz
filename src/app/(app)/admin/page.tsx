@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
+import { getTimeZone } from "@/lib/accounts/time-zone";
+import { accountActor } from "@/lib/auth/actor";
 import { requireInstanceAdmin } from "@/lib/auth/page";
 import { listAllWorkspaces } from "@/lib/workspaces";
 import { AppPage } from "@/app/_ui/app-page";
@@ -10,9 +12,17 @@ import { NewWorkspaceButton } from "./workspace-form";
 export const metadata: Metadata = { title: "Workspaces – Buketz" };
 
 export default async function AdminPage() {
-  await requireInstanceAdmin();
+  const { user } = await requireInstanceAdmin();
   const overview = await listAllWorkspaces(await headers());
   const workspaces = overview.status === "ok" ? overview.workspaces : [];
+  const date = new Intl.DateTimeFormat("de-DE", {
+    dateStyle: "medium",
+    timeZone: await getTimeZone(accountActor(user.id)),
+  });
+  const state = ({ deletion }: (typeof workspaces)[number]) =>
+    deletion
+      ? `Gelöscht, endgültig am ${date.format(new Date(deletion.until))}`
+      : "Aktiv";
   const owners = ({ owners }: (typeof workspaces)[number]) =>
     owners.map((owner) => owner.email).join(", ");
   return (
@@ -26,7 +36,11 @@ export default async function AdminPage() {
           rows={workspaces}
           name={(workspace) => workspace.name}
           icon={(workspace) => <Sign kind="workspace" id={workspace.id} />}
-          subline={(workspace) => `Owner: ${owners(workspace)}`}
+          subline={(workspace) =>
+            workspace.deletion
+              ? `${state(workspace)}. Owner: ${owners(workspace)}`
+              : `Owner: ${owners(workspace)}`
+          }
           columns={[
             {
               key: "owner",
@@ -37,6 +51,7 @@ export default async function AdminPage() {
                 </span>
               ),
             },
+            { key: "state", title: "Zustand", render: state },
           ]}
         />
       )}

@@ -8,6 +8,8 @@ import type {
 } from "@/lib/apps";
 import type { BaseFilter } from "@/lib/bases/entry-filter";
 import type { BaseSort } from "@/lib/bases/entry-query";
+import type { ButtonRun } from "@/lib/automations/buttons";
+import type { Choices, SendAnswer } from "../entry-form/answers";
 import type { KnownEntries } from "./known";
 
 /**
@@ -38,6 +40,10 @@ export type ChangeAnswer =
   /** The account does not change this here any more, whatever the reason. */
   | { status: "refused" };
 
+export type PressAnswer =
+  | { status: "pressed"; runId: string }
+  | { status: "unavailable" | "forbidden" | "gone" };
+
 export type AppEdit = {
   /** Before the names of inputs that are not saved yet. It begins with the account. */
   inputsKey: string;
@@ -52,6 +58,29 @@ export type AppEdit = {
     entryId: string,
     change: EntryChange,
   ) => Promise<ChangeAnswer>;
+  /**
+   * Adds an entry with a form. Without it the account only reads. It fails when there is no answer: the same key with
+   * the same values then adds at most one entry.
+   */
+  send?: (
+    blockId: string,
+    values: Record<string, unknown>,
+    key: string,
+  ) => Promise<SendAnswer>;
+  /** What a link in a form can be set to. Null when the form is not there for the account. */
+  choices?: (
+    blockId: string,
+    fieldId: string,
+    q: string,
+    signal?: AbortSignal,
+  ) => Promise<Choices | null>;
+  press?: (blockId: string, entryId: string) => Promise<PressAnswer>;
+  /** Null once the page does not show the entry any more. */
+  run?: (
+    blockId: string,
+    entryId: string,
+    runId: string,
+  ) => Promise<Pick<ButtonRun, "status" | "reason"> | null>;
 };
 
 /**
@@ -77,6 +106,8 @@ export type AppData = {
   edit?: AppEdit;
   /** What is told at the fields that the app marks as editable while there is no edit. */
   editableNote?: string;
+  /** Why nothing can be sent or pressed here, while edit cannot. */
+  lockedNote?: string;
 };
 
 export type AppFields = Record<string, OpenAppField>;

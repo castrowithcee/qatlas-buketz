@@ -1,12 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter, useSelectedLayoutSegments } from "next/navigation";
+import { useSelectedLayoutSegments } from "next/navigation";
 import { useEffect, type ReactNode } from "react";
 import { ItemSheet } from "@/app/_ui/item-view";
 import { Sign } from "@/app/_ui/symbol";
 import type { Color } from "@/lib/catalogs/rules";
 import { isTaskId } from "./task-id";
+import { useTaskWay } from "./use-task-way";
 
 /** The project of the open task, in its head. */
 export function PaneHead({
@@ -50,7 +51,6 @@ export function TaskPane({
   color: Color | null;
   children: ReactNode;
 }) {
-  const router = useRouter();
   // Next puts a marker for the slot itself in front.
   const [area, taskId] = useSelectedLayoutSegments("task").slice(-2);
   const [behind, behindTask, below] = useSelectedLayoutSegments();
@@ -67,34 +67,20 @@ export function TaskPane({
     if (whole) window.location.reload();
   }, [whole]);
 
-  // Another task takes the place of the open one, so that closing still leads back to the view.
-  useEffect(() => {
-    if (!open) return;
-    function onClick(event: MouseEvent) {
-      const { button, metaKey, ctrlKey, shiftKey, altKey } = event;
-      if (button !== 0 || metaKey || ctrlKey || shiftKey || altKey) return;
-      const link = (event.target as Element).closest<HTMLAnchorElement>(
-        "a[href]",
-      );
-      if (!link || link.target) return;
-      const { pathname } = new URL(link.href);
-      const prefix = `${projectHref}/aufgaben/`;
-      if (!pathname.startsWith(prefix)) return;
-      if (!isTaskId(pathname.slice(prefix.length))) return;
-      // next/link leaves a prevented click alone.
-      event.preventDefault();
-      router.replace(pathname, { scroll: false });
-    }
-    document.addEventListener("click", onClick, true);
-    return () => document.removeEventListener("click", onClick, true);
-  }, [open, projectHref, router]);
+  const close = useTaskWay(({ pathname }) => {
+    const prefix = `${projectHref}/aufgaben/`;
+    return pathname.startsWith(prefix) &&
+      isTaskId(pathname.slice(prefix.length))
+      ? pathname
+      : null;
+  }, open);
 
   if (!open) return null;
   return (
     <ItemSheet
       title="Aufgabe"
       head={<PaneHead href={projectHref} id={id} name={name} color={color} />}
-      onClose={() => router.back()}
+      onClose={close}
     >
       {children}
     </ItemSheet>

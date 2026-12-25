@@ -138,6 +138,41 @@ describe("an entry", () => {
     await settle();
   });
 
+  it.each(["e0", "e1"])(
+    "opens %s that is chosen before the way back from e1 is done",
+    async (id) => {
+      // As in a browser: the address changes some time after going back.
+      const back = vi
+        .spyOn(History.prototype, "back")
+        .mockImplementation(() => {});
+      render(table([], some(2)));
+      fireEvent.click(cell("e1:name"));
+      fireEvent.click(
+        within(dialog("Titel e1")).getByRole("button", { name: "Schließen" }),
+      );
+      fireEvent.click(cell(`${id}:name`));
+      expect(back).toHaveBeenCalledOnce();
+      act(() => {
+        goTo(past.pop()!);
+        window.dispatchEvent(new Event("popstate"));
+      });
+      await opensDialog(`Titel ${id}`);
+      expect(window.location.search).toBe(`?filter=x&eintrag=${id}`);
+      // The view stays behind it.
+      expect(past).toEqual(["/tabelle?filter=x"]);
+      back.mockRestore();
+      fireEvent.click(
+        within(dialog(`Titel ${id}`)).getByRole("button", {
+          name: "Schließen",
+        }),
+      );
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(window.location.search).toBe("?filter=x");
+      expect(past).toEqual([]);
+      await settle();
+    },
+  );
+
   it("has its name changed from the table with F2 or the button beside it", () => {
     render(table([], some(1)));
     const box = () =>

@@ -22,9 +22,11 @@ export type AppSource = {
     BaseViewSource & {
       /** By the field that has them, the options that can still be chosen. */
       choosable: ReadonlyMap<string, ReadonlySet<string>>;
+      /** The fields that every entry has to fill and that have no default. Only of tables that forms add to. */
+      demanded: ReadonlySet<string>;
     }
   >;
-  /** Where the link fields to a table of the same base lead to. */
+  /** Where the link fields to a table of the same base lead to, of those in own and in forms. */
   links: ReadonlyMap<string, string>;
   views: ReadonlyMap<string, AppView>;
   /** Those that a button starts for one entry, with their table. */
@@ -38,12 +40,16 @@ export type AppGap = {
   pageId: string;
   /** Null when it is about the page itself. */
   blockId: string | null;
-  /** editable: the field cannot be written, so it is only read. filter: without the condition there would be more. */
+  /**
+   * editable: the field cannot be written, so it is only read. filter: without the condition there would be more.
+   * required: the table demands a field that the form neither asks for nor presets, so nobody can send it.
+   */
   part:
     | "table"
     | "field"
     | "editable"
     | "preset"
+    | "required"
     | "own"
     | "view"
     | "filter"
@@ -66,9 +72,8 @@ export const isChangeable = (field: { type: BaseFieldType }) =>
 const hasType = (type: BaseFieldType) => (field: { type: BaseFieldType }) =>
   field.type === type;
 
-type Preset = NonNullable<
-  Extract<AppBlock, { type: "form" }>["presets"]
->[number];
+type FormBlock = Extract<AppBlock, { type: "form" }>;
+type Preset = NonNullable<FormBlock["presets"]>[number];
 /** No accounts, which would stay in every version when they are deleted, and no values of entries. */
 function takesPreset(
   { id, type }: EntryField,
@@ -81,6 +86,16 @@ function takesPreset(
     optionIds: choosable.get(id) ?? new Set(),
     accountIds: new Set(),
   }).ok;
+}
+
+/** The fields that the table demands and that the form leaves out. */
+export function notAsked(
+  { tableId, fields, presets = [] }: FormBlock,
+  { tables }: AppSource,
+): string[] {
+  const named = new Set([...fields, ...presets].map(({ fieldId }) => fieldId));
+  const demanded = tables.get(tableId)?.demanded ?? [];
+  return [...demanded].filter((id) => !named.has(id));
 }
 
 /**
@@ -226,7 +241,14 @@ function collectGaps(
         case "form":
           checkTable(block.tableId);
           for (const { fieldId } of block.fields)
-            checkField(block.tableId, "field", fieldId, isWritten);
+            checkField(
+              block.tableId,
+              "field",
+              fieldId,
+              (field) =>
+                isChangeable(field) ||
+                (field.type === "link" && source.links.has(field.id)),
+            );
           for (const preset of block.presets ?? [])
             checkField(block.tableId, "preset", preset.fieldId, (field) =>
               takesPreset(
@@ -235,6 +257,9 @@ function collectGaps(
                 source.tables.get(block.tableId)!.choosable,
               ),
             );
+          for (const id of notAsked(block, source)) {
+            gap("required", id, "missing");
+          }
           break;
         case "view": {
           const view = source.views.get(block.viewId);
@@ -260,7 +285,8 @@ const keyOf = ({ pageId, blockId, part, id, reason, value }: AppGap) =>
 
 /**
  * What stands in the way of storing `next`: a binding may only lead nowhere when the same block or page of `stored`
- * has it already. So nobody has to repair a page before changing another one.
+ * has it already. So nobody has to repair a page before changing another one. A form may be stored before it asks for
+ * everything that its table demands.
  */
 export function refusedGaps(
   next: AppDocument,
@@ -269,6 +295,6 @@ export function refusedGaps(
 ): AppGap[] {
   const known = new Set(collectGaps(stored, source, true).map(keyOf));
   return collectGaps(next, source, true).filter(
-    (gap) => !known.has(keyOf(gap)),
+    (gap) => gap.part !== "required" && !known.has(keyOf(gap)),
   );
 }

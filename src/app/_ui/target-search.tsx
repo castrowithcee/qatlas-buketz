@@ -7,11 +7,12 @@ import { Field } from "./form";
 import { RESTRICTED_NOTE } from "./link-targets";
 import { Sign } from "./symbol";
 
-type Hit = Pick<TargetHit<FoundKind>, "id" | "title" | "symbol"> & {
-  kind: FoundKind | "app";
-  place?: string;
-  restricted?: boolean;
-};
+type Hit = Pick<TargetHit<FoundKind>, "id" | "title"> &
+  /** Without them a hit is its title alone. */
+  Partial<Pick<TargetHit<FoundKind>, "symbol" | "place">> & {
+    kind?: FoundKind | "app";
+    restricted?: boolean;
+  };
 
 const SEARCH_DELAY_MS = 150;
 
@@ -120,8 +121,12 @@ export function TargetSearch<T extends Hit>({
                 className="text-fg w-full !justify-start text-start wrap-anywhere"
                 onClick={() => onChoose(hit)}
               >
-                {hit.kind !== "task" && (
-                  <Sign kind={hit.kind} id={hit.id} symbol={hit.symbol} />
+                {hit.kind && hit.kind !== "task" && (
+                  <Sign
+                    kind={hit.kind}
+                    id={hit.id}
+                    symbol={hit.symbol ?? null}
+                  />
                 )}
                 <span className="min-w-0">
                   {hit.title}

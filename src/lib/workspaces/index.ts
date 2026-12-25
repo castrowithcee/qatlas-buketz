@@ -7,8 +7,10 @@ import { normalizeEmail } from "@/lib/auth/email";
 import { accountActor, type Actor } from "@/lib/auth/actor";
 import type { PoolClient } from "pg";
 import { withActingAccount } from "@/lib/db";
+import { instant } from "@/lib/tasks/sql";
 import { normalizeWorkspaceName } from "./name";
 
+export * from "./deletion";
 export * from "./export";
 
 /**
@@ -24,6 +26,8 @@ export type OwnWorkspace = WorkspaceSummary & { canManageMembers: boolean };
 export type ListedWorkspace = OwnWorkspace & { version: number };
 export type WorkspaceOverview = WorkspaceSummary & {
   owners: { name: string; email: string }[];
+  /** Null unless it is deleted. until: how long an owner can take it back. */
+  deletion: { at: string; until: string } | null;
 };
 
 export type CreateWorkspaceResult =
@@ -91,6 +95,7 @@ async function selectOwnWorkspaces(
        FROM workspace w
       WHERE EXISTS (SELECT 1 FROM workspace_member m
                      WHERE m.workspace_id = w.id AND m.user_id = $1)
+        AND NOT app.is_workspace_deleted(w.id)
         AND ($2::text IS NULL OR (lower(w.name), w.id) > ($2::text, $3::uuid))
       ORDER BY lower(w.name), w.id
       LIMIT $4`,
@@ -163,7 +168,10 @@ export function listWorkspacesPage(
 export type ListAllWorkspacesResult =
   { status: "ok"; workspaces: WorkspaceOverview[] } | { status: Denied };
 
-/** Administration list for the instance admin: name and owners of every workspace, nothing else. */
+/**
+ * Administration list for the instance admin: name and owners of every workspace and whether it is
+ * deleted, nothing else.
+ */
 export async function listAllWorkspaces(
   headers: Headers,
 ): Promise<ListAllWorkspacesResult> {
@@ -176,7 +184,10 @@ export async function listAllWorkspaces(
       const result = await client.query<WorkspaceOverview>(
         `SELECT w.id, w.name,
               COALESCE(json_agg(json_build_object('name', u.name, 'email', u.email)
-                                ORDER BY u.email) FILTER (WHERE u.id IS NOT NULL), '[]') AS owners
+                                ORDER BY u.email) FILTER (WHERE u.id IS NOT NULL), '[]') AS owners,
+              (SELECT json_build_object('at', ${instant("d.deleted_at")},
+                                        'until', ${instant("app.workspace_deletion_until(d.deleted_at)")})
+                 FROM deleted_workspace d WHERE d.workspace_id = w.id) AS deletion
          FROM workspace w
          LEFT JOIN (workspace_member m
                     JOIN role r ON r.id = m.role_id AND r.workspace_id IS NULL AND r.key = 'owner')

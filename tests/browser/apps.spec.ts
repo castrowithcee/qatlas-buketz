@@ -84,8 +84,7 @@ test("shows a store with its numbers, charts, cards and columns", async ({
   await expect(chart).toContainText("Riesling");
   await expect(chart).toContainText("176");
   await expect(chart).toContainText("Ohne Angabe");
-  // The form has a place and no word yet, in the page as in what the server sends.
-  await expect(page.getByText("Bestellung erfassen")).toHaveCount(0);
+  await expect(region(page, "Bestellung erfassen")).toBeVisible();
   const boxes = await page.locator("[data-block]:visible").evaluateAll((all) =>
     all.map((one) => {
       const { left, top, width } = one.getBoundingClientRect();
