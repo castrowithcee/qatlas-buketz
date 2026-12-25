@@ -1,6 +1,6 @@
 -- Deletes a workspace for 30 days, in which an owner can take it back. Only the mark below tells of it,
 -- nothing in the workspace is touched: memberships, shares, tokens, webhooks and links stay as they are and
--- count again with the mark gone.
+-- count again with the mark gone. Only the time of single objects in the trash goes on.
 --
 -- What everything rests on, from the bottom up:
 --   app.account_places_with_trash  no account has a right in a place of it

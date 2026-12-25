@@ -18,6 +18,7 @@ import {
   MOVING,
   namedIn,
   rowsOf,
+  tablesElsewhere,
   unsortedTables,
 } from "./workspace-reste";
 import { filledWorkspace } from "./workspace-voll-daten";
@@ -192,6 +193,7 @@ describe("a workspace whose time is over", () => {
       unsortedTables(),
       "Each of these tables is new or has changed. If it belongs to a workspace, by its workspace_id or a foreign key, add a row to tests/integration/workspace-voll-daten.ts. Otherwise name it with the reason in IN_NO_WORKSPACE of tests/integration/workspace-reste.ts.",
     ).toEqual([]);
+    expect(tablesElsewhere()).toBe("");
   });
 
   it("ends without a trace, also after a crash of the worker, and nothing beside it changes", async () => {

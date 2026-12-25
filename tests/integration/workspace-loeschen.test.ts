@@ -252,7 +252,7 @@ describe("deleting a workspace", () => {
     });
     const secondFactor = (on: boolean) =>
       admin(
-        `UPDATE app.auth_user SET two_factor_enabled = ${on} WHERE id = '${ids.owner}';`,
+        `UPDATE app.auth_two_factor SET verified = ${on} WHERE user_id = '${ids.owner}';`,
       );
     secondFactor(false);
     expect(await remove("owner")).toEqual({ status: "totp_required" });
@@ -309,6 +309,7 @@ describe("a deleted workspace", () => {
     }
     for (const path of visits()) {
       expect(before[`member visits ${path}`], path).toBe(200);
+      expect(before[`owner visits ${path}`], path).toBe(200);
       expect(before[`outsider visits ${path}`], path).toBe(404);
     }
     for (const path of reads()) {

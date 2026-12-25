@@ -123,6 +123,8 @@ function belonging(all: Table[], workspace: string): Map<string, string> {
   );
 }
 
+// Below x.* and not x, because a table may have a column of that name.
+
 function read<T>(text: string): T {
   const out = psqlSession("postgres", text);
   if (/ERROR|FATAL/.test(out)) throw new Error(out);
@@ -137,6 +139,14 @@ const perTable = <T>(
     `${before}SELECT json_object_agg(name, value) FROM (${entries
       .map(([name, value]) => `SELECT '${name}' AS name, (${value}) AS value`)
       .join("\nUNION ALL ")}) v;`,
+  );
+
+/** Tables outside of app, which nothing here looks at. The history of the migrations is in public. */
+export const tablesElsewhere = (): string =>
+  psql(
+    "postgres",
+    `SELECT COALESCE(string_agg(c.oid::regclass::text, ', '), '') FROM pg_class c JOIN pg_namespace s ON s.oid = c.relnamespace
+      WHERE c.relkind IN ('r', 'p') AND s.nspname !~ '^(app|public|information_schema|pg_.*)$'`,
   );
 
 /** The tables that are neither in a workspace nor named above, and those named there that are in one or gone. */
@@ -183,7 +193,7 @@ export function namedIn(names: string[]): Record<string, number> {
     tables().map(({ name }) => [
       name,
       `SELECT count(*) FROM app.${name} x WHERE EXISTS (
-         SELECT 1 FROM regexp_matches(x::text, '[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}|[0-9a-f]{2}/[0-9a-f]{2}/[0-9a-f]{32}', 'g') m (id)
+         SELECT 1 FROM regexp_matches((x.*)::text, '[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}|[0-9a-f]{2}/[0-9a-f]{2}/[0-9a-f]{32}', 'g') m (id)
            JOIN named n ON n.id = m.id[1])`,
     ]),
     `CREATE TEMP TABLE named (id text PRIMARY KEY);
@@ -205,6 +215,24 @@ const RESTLESS = [
   "rate_limit_place",
 ];
 
+/** What the worker writes again and again although nothing changes, by table. */
+const MADE_AGAIN: Record<string, string[]> = {
+  public_base: [
+    "due_at",
+    "claim",
+    "claimed_until",
+    "read_at",
+    "settled",
+    "fence",
+  ],
+};
+
+/** What names its workspace by no foreign key, so that belonging() cannot find it. */
+const LOOSE: Record<string, (workspace: string) => string> = {
+  base_history_change: (workspace) =>
+    `x.table_id IN (SELECT t.id FROM app.base_table_with_trash t WHERE t.workspace_id = '${workspace}')`,
+};
+
 /** What comes with the installation, for all workspaces. */
 const BUILT_IN: Record<string, string> = {
   role: "x.workspace_id IS NULL",
@@ -214,7 +242,7 @@ const BUILT_IN: Record<string, string> = {
 
 /**
  * A checksum per table of everything that must stay when the workspace gone is deleted: the rows of the one beside it,
- * those that name one of the people, and what is there for all.
+ * those that name one of the people, and the roles that are there for all.
  */
 export function checksums(
   gone: string,
@@ -229,8 +257,8 @@ export function checksums(
       .map(({ name }) => [
         name,
         `SELECT count(*) || ' ' || COALESCE(md5(string_agg(r.one, '' ORDER BY r.one)), '')
-           FROM (SELECT md5(to_jsonb(x)::text) AS one FROM app.${name} x
-                  WHERE (x::text ~ '${people.join("|")}' OR ${staying.get(name) ?? "false"} OR ${BUILT_IN[name] ?? "false"})
+           FROM (SELECT md5((to_jsonb(x.*) - '{${(MADE_AGAIN[name] ?? []).join(",")}}'::text[])::text) AS one FROM app.${name} x
+                  WHERE ((x.*)::text ~ '${people.join("|")}' OR ${staying.get(name) ?? LOOSE[name]?.(beside) ?? "false"} OR ${BUILT_IN[name] ?? "false"})
                     AND NOT COALESCE(${going.get(name) ?? "false"}, false)) r`,
       ]),
   );

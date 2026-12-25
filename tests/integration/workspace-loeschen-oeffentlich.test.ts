@@ -1,4 +1,4 @@
-import { createHash, randomBytes, randomInt } from "node:crypto";
+import { createHash, randomBytes, randomInt, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   guestJoinPath,
@@ -94,6 +94,47 @@ describe("without a membership in the place", () => {
         `SELECT count(*) FROM app.public_share WHERE id = '${result.share.id}'`,
       ),
     ).toBe("1");
+  });
+
+  it("a base on a public page stays, unless who showed it lost the right meanwhile", async () => {
+    const page = await ok(
+      call(
+        "member",
+        "POST",
+        `/teamspaces/${team.teamspace}/pages`,
+        newPage("Mit Base", "Eine Base."),
+      ),
+      201,
+    );
+    const result = await publish(
+      owner,
+      { kind: "page", id: page.id },
+      { searchable: true },
+    );
+    if (result.status !== "published") throw new Error(result.status);
+    const [table, shown] = [randomUUID(), randomUUID()];
+    admin(`INSERT INTO app.base_table_with_trash (id, workspace_id, base_id, name, position) VALUES ('${table}', '${ws.own}', '${team.base}', 'Bestand', 99);
+INSERT INTO app.public_base (id, workspace_id, share_id, place_id, page_id, base_id, table_id, definition, print, created_by)
+  VALUES ('${shown}', '${ws.own}', '${result.share.id}', '${team.teamspace}', '${page.id}', '${team.base}', '${table}', '{}', '', '${ids.owner}');`);
+    const isShown = () =>
+      sql(
+        `SELECT count(*) FROM app.public_base b WHERE b.id = '${shown}' AND app.is_public_base_valid(b)`,
+      );
+    expect(await throughDeletion(async () => isShown())).toEqual([
+      "1",
+      "0",
+      "1",
+    ]);
+    const lock = (at: string) =>
+      admin(
+        `UPDATE app.auth_user SET locked_at = ${at} WHERE id = '${ids.owner}';`,
+      );
+    try {
+      await whileDeleted(async () => lock("now()"));
+    } finally {
+      lock("NULL");
+    }
+    expect(isShown()).toBe("0");
   });
 
   it("a guest is out, and in again with the same session", async () => {
