@@ -1,5 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { publicFilePath, publicSharePath } from "@/lib/auth/routes";
+import {
+  publicAddresses,
+  publicFilePath,
+  publicSharePath,
+} from "@/lib/auth/routes";
 
 const asked: [string, unknown[] | undefined][] = [];
 let answers: Record<string, unknown[]> = {};
@@ -99,6 +103,18 @@ describe("a public page", () => {
     );
     expect(body.html).toContain("Diese Datei ist gerade nicht verfügbar");
     expect(body.html).not.toMatch(new RegExp(`${id(3)}|${id(5)}`));
+  });
+
+  it("has addresses without the link on a domain", async () => {
+    const site = await getPublicSite(TOKEN, id(1), true);
+    const { body } = site!.page!;
+    if (body.status !== "ok") throw new Error(body.status);
+    const { page, file } = publicAddresses(TOKEN, true);
+    expect(body.html).toContain(
+      `<a href="${page({ id: id(2), title: "Bruch" })}">Bruch</a>`,
+    );
+    expect(body.html).toContain(`<a href="${file(id(1), id(4))}">plan.txt</a>`);
+    expect(JSON.stringify(site)).not.toContain(TOKEN);
   });
 
   it("asks for the base of each block by the link, and takes nothing in another form", async () => {

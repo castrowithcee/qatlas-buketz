@@ -2,18 +2,22 @@ import { describe, expect, it } from "vitest";
 import {
   boardPath,
   classifyPath,
+  domainRoutePath,
   guestBoardPath,
   guestImagePath,
   guestImagesPath,
   guestJoinPath,
   guestLinkPath,
   guestSessionPath,
+  isDomainRoute,
   isGuestRoute,
   isPublicContentPath,
   placeBoardsPath,
+  publicAddresses,
   publicFilePath,
   publicSharePath,
   publicSymbolPath,
+  readDomainPath,
   readPublicSharePath,
 } from "@/lib/auth/routes";
 
@@ -143,5 +147,80 @@ describe("the addresses of a public share", () => {
     for (const path of ["/s/abc", "/s/abc/1", "/s/abc/symbole", "/s/a/b/c/d"]) {
       expect(isPublicContentPath(path), path).toBe(false);
     }
+  });
+});
+
+describe("the addresses of a public share", () => {
+  const TOKEN = "t".repeat(32);
+  const id = "0b0c9a52-6f0e-4f0a-8f5b-3f1c2a7d9e10";
+  const hex = "0b0c9a526f0e4f0a8f5b3f1c2a7d9e10";
+  const onDomain = publicAddresses(TOKEN, true);
+
+  it("are those of the link on the instance", () => {
+    const addresses = publicAddresses(TOKEN, false);
+    expect(addresses.page({ id, title: "Hilfe" })).toBe(
+      publicSharePath(TOKEN, id),
+    );
+    expect(addresses.file(id, "f")).toBe(publicFilePath(TOKEN, id, "f"));
+    expect(addresses.symbol("b")).toBe(publicSymbolPath(TOKEN, "b"));
+  });
+
+  it("are read by people on a domain and do not tell the link", () => {
+    for (const [title, slug] of [
+      ["Erste Hilfe", "erste-hilfe-"],
+      ["  Öfen & Größe: Übersicht! ", "oefen-groesse-uebersicht-"],
+      ["O\u0308l", "oel-"],
+      ["Café Noël", "cafe-noel-"],
+      ["a/../b?c#d%2F//e", "a-b-c-d-2f-e-"],
+      [`${"a".repeat(59)} b`, `${"a".repeat(59)}-`],
+      ["日本", ""],
+      ["", ""],
+    ] as const) {
+      const path = onDomain.page({ id, title });
+      expect(path, title).toBe(`/${slug}${hex}`);
+      expect(readDomainPath(path), title).toEqual({ kind: "page", pageId: id });
+    }
+    for (const path of [onDomain.file(id, id), onDomain.symbol(id)]) {
+      expect(readDomainPath(path)).toEqual({ kind: "content" });
+      expect(path).not.toContain(TOKEN);
+    }
+  });
+
+  it("are all that there is on a domain", () => {
+    expect(readDomainPath("/")).toEqual({ kind: "page", pageId: null });
+    // An old title and another spelling still tell the page.
+    expect(readDomainPath(`/Alter-Titel-${hex.toUpperCase()}`)).toEqual({
+      kind: "page",
+      pageId: id,
+    });
+    for (const path of [
+      "",
+      `/${id}`,
+      `/${hex}0`,
+      `/${hex}/`,
+      `/x/${hex}`,
+      `/a.b-${hex}`,
+      `/a%2f${hex}`,
+      `/${hex}\n`,
+      `/dateien/${id}`,
+      `/dateien/${id}/${id}/x`,
+      `/symbole/${id}/`,
+      `/symbole/../${id}`,
+      "/robots.txt/",
+      "/icon/512",
+      publicSharePath(TOKEN),
+      domainRoutePath("docs.test", "/"),
+    ]) {
+      expect(readDomainPath(path), path).toBeNull();
+    }
+  });
+
+  it("have a route behind them that is none of the instance", () => {
+    expect(domainRoutePath("docs.test", "/")).toBe("/eigene-domain/docs.test");
+    expect(domainRoutePath("docs.test", `/${hex}`)).toBe(
+      `/eigene-domain/docs.test/${hex}`,
+    );
+    expect(isDomainRoute(domainRoutePath("docs.test", "/"))).toBe(true);
+    expect(isDomainRoute("/s/eigene-domain/x")).toBe(false);
   });
 });

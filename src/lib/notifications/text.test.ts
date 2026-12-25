@@ -31,6 +31,7 @@ const item = (
   commentId: null,
   blockId: null,
   deadlines: null,
+  domain: null,
   inspection: {
     id: "i",
     kind: "opened",
@@ -136,4 +137,20 @@ describe("a notification about an inspection", () => {
   it("keeps the reason off a locked screen", () => {
     expect(pushMessage(item({})).body).not.toContain("Vertretung");
   });
+});
+
+it("says which domain lost its proof and leads to the teamspace", () => {
+  const lost: Notification = {
+    ...item({}, null),
+    event: "domain_lost",
+    events: ["domain_lost"],
+    teamspaceId: "t",
+    inspection: null,
+    domain: { hostname: "docs.example.com" },
+  };
+  expect(notificationText(lost)).toContain("docs.example.com fehlt");
+  expect(notificationTarget(lost)).toBe("/workspaces/w/wissen/t");
+  expect(notificationText({ ...lost, event: "domain_ended" })).toContain(
+    "nicht mehr ausgeliefert",
+  );
 });
