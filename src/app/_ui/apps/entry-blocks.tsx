@@ -1,24 +1,79 @@
-import type { AppEntry } from "@/lib/apps";
+import { isEditable } from "@/app/(app)/workspaces/[id]/bases/[baseId]/tabellen/[tableId]/entry-text";
 import { Thumbnail } from "@/app/(app)/workspaces/[id]/bases/[baseId]/tabellen/[tableId]/file-value";
+import type { AppEntry } from "@/lib/apps";
 import { Icon } from "../icons";
+import type { ChangedPlace } from "./change-value";
 import { useAppScene } from "./data";
+import { FieldEditor } from "./field-editor";
+import { useKnownEntry, type KnownEntry } from "./known";
 import type { BlockOf } from "./types";
 import { AppValue, soleImage, useImageSource } from "./value";
-import { shownEntry } from "./values";
+import { shownEntry, shownField } from "./values";
 
 /** The blocks of a page of kind list that are about the entry which is chosen there. */
 
+export const ENTRY_PLACE: ChangedPlace = { blockId: null };
+
+/** Of the fields that the app marks as editable those that there is an input for, as long as something can be changed. */
+export function useEditable(marked: readonly string[] | undefined): string[] {
+  const { data, fields } = useAppScene();
+  return data.edit
+    ? (marked ?? []).filter((id) => {
+        const field = shownField(id, fields);
+        return field && isEditable(field);
+      })
+    : [];
+}
+
 const LABEL = "text-muted text-[0.8125rem] wrap-anywhere";
 
-/** One field with its name, and an image as large as there is room. */
+/** The value of a field with its name, or its input. */
+export function LabelledValue({
+  place,
+  known,
+  fieldId,
+  isEdited,
+  large = false,
+}: {
+  place: ChangedPlace;
+  known: KnownEntry;
+  fieldId: string;
+  isEdited: boolean;
+  large?: boolean;
+}) {
+  const { fields } = useAppScene();
+  const { entry } = known;
+  if (isEdited && entry.state) {
+    // Nothing that is entered goes on to another entry.
+    return <FieldEditor key={entry.id} {...{ place, known, fieldId }} />;
+  }
+  const shown = shownEntry(entry, [fieldId], fields);
+  const [field] = shown.fields;
+  if (!field) return null;
+  return (
+    <dl className="min-w-0">
+      <dt className={LABEL}>{field.name}</dt>
+      <dd
+        className={`mt-0.5 min-w-0 wrap-anywhere ${large ? "text-2xl leading-8 font-semibold" : "text-base font-medium"}`}
+      >
+        <AppValue blockId={place.blockId} shown={shown} field={field} />
+      </dd>
+    </dl>
+  );
+}
+
+/** One field, and an image as large as there is room. */
 export function FieldBlock({
-  block: { fieldId, large },
-  entry,
+  block: { fieldId, large, editable },
+  entry: chosen,
 }: {
   block: BlockOf<"field">;
   entry: AppEntry;
 }) {
   const { fields } = useAppScene();
+  const known = useKnownEntry(null, chosen.id) ?? { entry: chosen, round: 0 };
+  const { entry } = known;
+  const isEdited = useEditable(editable ? [fieldId] : []).length > 0;
   const sourceOf = useImageSource(null, entry.id);
   const shown = shownEntry(entry, [fieldId], fields);
   const [field] = shown.fields;
@@ -42,14 +97,10 @@ export function FieldBlock({
     );
   }
   return (
-    <dl className="min-w-0">
-      <dt className={LABEL}>{field.name}</dt>
-      <dd
-        className={`mt-0.5 min-w-0 wrap-anywhere ${large ? "text-2xl leading-8 font-semibold" : "text-base font-medium"}`}
-      >
-        <AppValue blockId={null} shown={shown} field={field} />
-      </dd>
-    </dl>
+    <LabelledValue
+      place={ENTRY_PLACE}
+      {...{ known, fieldId, isEdited, large }}
+    />
   );
 }
 

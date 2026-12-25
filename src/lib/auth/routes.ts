@@ -392,6 +392,16 @@ export function baseRulesPath(workspaceId: string, baseId: string): string {
   return `${basePath(workspaceId, baseId)}/regeln`;
 }
 
+/** The apps of the base, for whoever sees the base. */
+export const baseAppsPath = (workspaceId: string, baseId: string) =>
+  `${basePath(workspaceId, baseId)}/apps`;
+/** Leads on to the app itself, or to the list of them while it is not published. */
+export const baseAppEntryPath = (
+  workspaceId: string,
+  baseId: string,
+  appId: string,
+) => `${baseAppsPath(workspaceId, baseId)}/${appId}`;
+
 /** An app for whoever uses it, without a word about its base. It begins with its first page. */
 export const baseAppPath = (workspaceId: string, appId: string) =>
   `/workspaces/${workspaceId}/apps/${appId}`;

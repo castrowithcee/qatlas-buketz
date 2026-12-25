@@ -1,7 +1,9 @@
 import { PlacePage } from "@/app/_ui/app-page";
 import { loadPersonalPlace } from "@/app/_ui/personal-place";
 import { TabNav } from "@/app/_ui/tab-nav";
+import { listBaseApps } from "@/lib/apps";
 import {
+  baseAppsPath,
   baseRelationsPath,
   baseRulesPath,
   baseTablesPath,
@@ -34,6 +36,7 @@ export default async function BaseLayout({
   );
   const areaId = base.personalAreaId;
   const usage = await getPagesShowingBase(actor, baseId);
+  const apps = await listBaseApps(actor, baseId, { limit: 1, after: null });
   const isPublic = (await listPublicBaseUses(actor, baseId)).length > 0;
 
   return (
@@ -74,6 +77,9 @@ export default async function BaseLayout({
             items={[
               { title: "Tabellen", href: baseTablesPath(id, baseId) },
               { title: "Beziehungen", href: baseRelationsPath(id, baseId) },
+              ...(apps?.items.length
+                ? [{ title: "Apps", href: baseAppsPath(id, baseId) }]
+                : []),
               ...(canManage
                 ? [{ title: "Regeln", href: baseRulesPath(id, baseId) }]
                 : []),

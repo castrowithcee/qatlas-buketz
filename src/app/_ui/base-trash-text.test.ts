@@ -17,6 +17,7 @@ const nothing: BaseDeletionPreview = {
   hiddenViews: 0,
   appCount: 0,
   ruleCount: 0,
+  shownOn: null,
 };
 const table = {
   kind: "table",
@@ -34,6 +35,31 @@ const field = {
 };
 
 describe("deletionLines", () => {
+  it("names the pages that show a table and what is over for good", () => {
+    const page = (n: number) => ({ id: `p${n}`, title: `Seite ${n}` });
+    const linesOf = (shownOn: BaseDeletionPreview["shownOn"]) =>
+      deletionLines({ ...nothing, shownOn }, table, null).slice(0, -1);
+    expect(
+      linesOf({
+        pageCount: 5,
+        pages: [page(1), page(2)],
+        hiddenPageCount: 2,
+        publicCount: 1,
+      }),
+    ).toEqual([
+      "5 Seiten zeigen die Tabelle dann nicht mehr: „Seite 1“, „Seite 2“, 1 weitere und 2 weitere, die du nicht siehst. Nach dem Wiederherstellen erscheint sie dort wieder.",
+      "1 öffentliche Freigabe auf einer Seite endet dadurch. Sie kommt auch mit dem Wiederherstellen nicht zurück.",
+    ]);
+    expect(
+      linesOf({ pageCount: 1, pages: [], hiddenPageCount: 1, publicCount: 0 }),
+    ).toEqual([
+      "1 Seite, die du nicht siehst, zeigt die Tabelle dann nicht mehr. Nach dem Wiederherstellen erscheint sie dort wieder.",
+    ]);
+    expect(
+      linesOf({ pageCount: 0, pages: [], hiddenPageCount: 0, publicCount: 0 }),
+    ).toEqual([]);
+  });
+
   it("says only until when it comes back when nothing else changes", () => {
     expect(deletionLines(nothing, table, "1. Mai")).toEqual([
       "Bis 1. Mai lässt sich alles aus dem Papierkorb zurückholen.",

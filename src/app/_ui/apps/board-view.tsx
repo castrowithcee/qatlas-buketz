@@ -1,8 +1,12 @@
 import { useCallback, useRef } from "react";
+import { NO_ANSWER } from "@/app/(app)/workspaces/[id]/projekte/[projectId]/aufgaben/detail/use-send";
 import type { AppEntryGroup, AppViewSummary } from "@/lib/apps";
 import { ColorDot } from "../color";
+import { DragArea, DragHandle, type Drop } from "../drag";
 import { BoardColumn, laneId } from "../lane";
+import { offerUndo } from "../undo";
 import { useNear } from "../use-near";
+import { changeValue, textsIn } from "./change-value";
 import { useAppScene } from "./data";
 import {
   EntryCard,
@@ -39,7 +43,8 @@ export function BoardView({
   /** Whose values the columns are. */
   fieldId: string;
 }) {
-  const { data } = useAppScene();
+  const scene = useAppScene();
+  const { data, known } = scene;
   const frame = useRef<HTMLElement>(null);
   const isNear = useNear(frame);
   const { id } = block;
@@ -48,21 +53,45 @@ export function BoardView({
     [data, id],
   );
   const summary = useRemote<AppViewSummary>(load, isNear);
-  const { open, sheet } = useOpenEntry(block);
+  const { place, editable, open, sheet, unsaved } = useOpenEntry(block);
   const groups = summary.value?.groups ?? [];
+  // The sheet of an entry offers the same.
+  const isMovable = editable.includes(fieldId);
+
+  async function move({ item, list }: Drop) {
+    const entry = known.find(id, item)?.entry;
+    if (!entry) return;
+    const answer = await changeValue(
+      scene,
+      place,
+      item,
+      fieldId,
+      list === "" ? [] : [list],
+      textsIn(entry, fieldId, scene),
+    ).catch(() => ({ status: "refused", message: NO_ANSWER }) as const);
+    if (answer.status !== "refused") return;
+    const isLate = "current" in answer && answer.current !== undefined;
+    offerUndo({
+      text: `Nicht verschoben. ${isLate ? "Der Eintrag wurde inzwischen geändert. Prüfe den Stand und versuche es erneut." : answer.message === NO_ANSWER ? NO_ANSWER : "Das ist hier nicht möglich."}`,
+    });
+  }
+
   return (
     <ViewFrame block={block} ref={frame} remote={summary}>
+      {unsaved}
       {groups.length === 0 && <NoEntries />}
-      {/* Without room for all of them beside each other they go on below. */}
-      <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,15rem),1fr))] items-start gap-2.5">
-        {groups.map((group) => (
-          <Lane
-            key={JSON.stringify(valueOf(group))}
-            {...{ block, fieldId, group, isNear }}
-            onOpen={open}
-          />
-        ))}
-      </div>
+      <DragArea onDrop={(drop) => void move(drop)}>
+        {/* Without room for all of them beside each other they go on below. */}
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,15rem),1fr))] items-start gap-2.5">
+          {groups.map((group) => (
+            <Lane
+              key={JSON.stringify(valueOf(group))}
+              {...{ block, fieldId, group, isNear, isMovable }}
+              onOpen={open}
+            />
+          ))}
+        </div>
+      </DragArea>
       {sheet}
     </ViewFrame>
   );
@@ -73,12 +102,15 @@ function Lane({
   fieldId,
   group,
   isNear,
+  isMovable,
   onOpen,
 }: {
   block: View;
   fieldId: string;
   group: AppEntryGroup;
   isNear: boolean;
+  /** Cards go from one column to another. */
+  isMovable: boolean;
   onOpen: (shown: ShownEntry) => void;
 }) {
   const { fields } = useAppScene();
@@ -109,6 +141,7 @@ function Lane({
       sign={color && <ColorDot color={color} />}
       name={name}
       count={group.count}
+      drop={isMovable ? { list: String(value ?? ""), whole: true } : undefined}
       above={
         told.length > 0 && (
           <p className="text-muted px-2 text-xs wrap-anywhere">
@@ -136,8 +169,15 @@ function Lane({
       fluid
     >
       {entries.value?.items.map((entry) => (
-        <li key={entry.id} className="min-w-0 [--image:7rem]">
+        <li
+          key={entry.id}
+          data-drag-item={isMovable ? entry.id : undefined}
+          className="group/card relative min-w-0 [--image:7rem]"
+        >
           <EntryCard block={block} shown={toShown(entry)} onOpen={onOpen} />
+          {isMovable && (
+            <DragHandle className="bg-bg rounded-control absolute end-1 top-1 w-7 opacity-0 group-hover/card:opacity-100" />
+          )}
         </li>
       ))}
     </BoardColumn>

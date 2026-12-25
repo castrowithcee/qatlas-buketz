@@ -11,7 +11,8 @@ import { instant, utcDate } from "@/lib/tasks/sql";
 
 /**
  * The boards of a place, a project, a teamspace or a personal area. Reading needs project.view,
- * writing project.edit. Who worked when needs project.history.
+ * writing project.edit. Who worked when needs project.history, for what is from another place also that
+ * of app.sees_object_past.
  */
 
 export const UUID =
@@ -50,8 +51,17 @@ export type Board = {
 export type ListedBoard = Board & { symbol: PageSymbol | null };
 export type BoardField = keyof ListedBoard;
 
-const forHistory = (value: string) =>
-  `CASE WHEN b.place_id IN (SELECT app.places_with_permission('project.history')) THEN ${value} END`;
+/** Whether the actor may see the history of the place that the board `b` is in. */
+export const SEES_HISTORY =
+  "b.place_id IN (SELECT app.places_with_permission('project.history'))";
+/**
+ * Whether the actor may know who did something to the board `b` at that time, and when: with that
+ * right, unless it happened in another place that keeps it.
+ */
+export const seesPastSql = (at: string) =>
+  `(${SEES_HISTORY} AND app.sees_object_past(b.id, ${at}))`;
+const forPast = (at: string, value: string) =>
+  `CASE WHEN ${seesPastSql(at)} THEN ${value} END`;
 
 const FIELD_SQL: Record<BoardField, string> = {
   id: "b.id",
@@ -66,12 +76,12 @@ const FIELD_SQL: Record<BoardField, string> = {
   version: "b.version",
   updatedOn: utcDate("b.updated_at"),
   createdOn: utcDate("b.created_at"),
-  createdBy: forHistory("b.created_by"),
-  createdByToken: forHistory("b.created_by_token"),
-  createdAt: forHistory(instant("b.created_at")),
-  updatedBy: forHistory("b.updated_by"),
-  updatedByToken: forHistory("b.updated_by_token"),
-  updatedAt: forHistory(instant("b.updated_at")),
+  createdBy: forPast("b.created_at", "b.created_by"),
+  createdByToken: forPast("b.created_at", "b.created_by_token"),
+  createdAt: forPast("b.created_at", instant("b.created_at")),
+  updatedBy: forPast("b.updated_at", "b.updated_by"),
+  updatedByToken: forPast("b.updated_at", "b.updated_by_token"),
+  updatedAt: forPast("b.updated_at", instant("b.updated_at")),
   symbol: pageSymbolSql("b.id"),
 };
 const FIELDS = (Object.keys(FIELD_SQL) as BoardField[]).filter(

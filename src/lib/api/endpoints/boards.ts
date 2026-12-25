@@ -21,7 +21,7 @@ import {
 import { projectParamsSchema, workspaceParamsSchema } from "./zugriff";
 
 const historyOnly =
-  "null unless the account may see the history in the place, because only then it may see who worked when.";
+  "null unless the account may see the history in the place, because only then it may see who worked when. Also null for what stays with the history of another place, see PUT /api/v1/boards/{boardId}/place.";
 const boardShape = {
   id: z.uuid(),
   projectId: z.uuid().nullable().meta({
@@ -207,7 +207,7 @@ export const boardRestorationSchema = z
 const BOARD = "/api/v1/boards/{boardId}";
 const EDIT =
   "Needs the permission to edit in the place. 409 in an archived place, whose boards can only be read.";
-const MOVE = `Needs the permission to edit in both places. A target the account does not see, or one of another workspace, answers 404 like none at all. 409 when one of them is archived. Files that nothing else uses move along with all versions and keep their ids, all others stay, and whoever sees only the target does not see those. copyLeft copies them, up to ${COPY_MAX_FILES} files with ${COPY_MAX_BYTES} bytes together, otherwise 409. 503 when somebody keeps changing the board, or when the storage fails, and then nothing has changed.`;
+const MOVE = `Needs the permission to edit in both places. A target the account does not see, or one of another workspace, answers 404 like none at all. 409 when one of them is archived. Files that nothing else uses move along with all versions and keep their ids, all others stay, and whoever sees only the target does not see those. copyLeft copies them, up to ${COPY_MAX_FILES} files with ${COPY_MAX_BYTES} bytes together, otherwise 409. 503 when somebody keeps changing the board, or when the storage fails, and then nothing has changed. If the account may not see the history in the old place, history and versions from before the move stay hidden, wherever the board goes, from everybody who may not see them in the old place. The same goes for who added the files that move along, and when.`;
 
 const placeBoards = (
   place: "project" | "teamspace" | "personal area",

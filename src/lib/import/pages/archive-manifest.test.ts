@@ -1,7 +1,7 @@
 import { setFlagsFromString } from "node:v8";
 import { describe, expect, it, vi } from "vitest";
 import type { PageArchiveManifest } from "@/lib/export/page-format";
-import { checkEntries, readManifest } from "./archive-manifest";
+import { checkEntries, objectsOf, readManifest } from "./archive-manifest";
 
 const uuid = (n: number) =>
   `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -83,6 +83,38 @@ describe("the manifest of an archive of pages", () => {
     } finally {
       setFlagsFromString("--regexp-optimization");
     }
+  });
+
+  it("gives a title of millions of spaces also in a process that has compiled many patterns", async () => {
+    setFlagsFromString("--no-regexp-optimization");
+    try {
+      vi.resetModules();
+      const { objectsOf } = await import("./archive-manifest");
+      const gap = " ".repeat(8_000_000);
+      const titles = [`${gap}a${gap}b${gap}`, gap, "a".repeat(8_000_000)];
+      const pages = titles.map((title, n) => ({ ...page(n + 1), title }));
+      expect(
+        [...objectsOf(manifest({ pages }) as PageArchiveManifest).values()].map(
+          ({ title }) => title,
+        ),
+      ).toEqual(["a b", null, "a".repeat(200), "Plan 1.txt"]);
+    } finally {
+      setFlagsFromString("--regexp-optimization");
+    }
+  });
+
+  it.each([
+    ["\u0000 Weine\t\r\n 2024\u0085", "Weine 2024"],
+    ["\n\u0007 ", null],
+    [`${"a".repeat(199)}  b`, `${"a".repeat(199)} `],
+    [`${"a".repeat(250)} b`, "a".repeat(200)],
+    [`${"😀".repeat(150)} b`, "😀".repeat(100)],
+    [`a${"😀".repeat(150)}`, `a${"😀".repeat(99)}\ufffd`],
+  ])("gives a title for one line of %j", (title, line) => {
+    const objects = objectsOf(
+      manifest({ pages: [{ ...page(1), title }] }) as PageArchiveManifest,
+    );
+    expect(objects.get("page-1")!.title).toBe(line);
   });
 
   it("says that it is newer, whatever else it holds", () => {

@@ -7,6 +7,7 @@ import { listFilePlaces } from "@/lib/files";
 import { buttonClass } from "../button";
 import { HistoryBack } from "../history/history-link";
 import { HistoryPanes } from "../history/history-panes";
+import { HiddenPast } from "../history/history-view";
 import { numberOf, type Query } from "../history/items";
 import { Icon } from "../icons";
 import { pageCreation } from "../place-pages";
@@ -126,11 +127,13 @@ export async function BoardHistory({
                   <SaveBoardVersionForm boardId={board.id!} />
                 </Disclosure>
               )}
+              {first.hidden && <HiddenPast />}
               <BoardVersionList
                 boardId={board.id!}
                 path={path}
                 svg={`${api}/versions`}
                 first={first}
+                hidesPast={first.hidden}
                 now={current}
                 chosen={shown?.number ?? null}
               />

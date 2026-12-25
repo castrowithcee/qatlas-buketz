@@ -82,6 +82,7 @@ export function BoardVersionList({
   path,
   svg,
   first,
+  hidesPast,
   now,
   chosen,
 }: {
@@ -91,6 +92,8 @@ export function BoardVersionList({
   /** The address of the pictures, without the part for one version. */
   svg: string;
   first: BoardVersionPart;
+  /** Whether some of them are from another place, where the reader may not see them. */
+  hidesPast: boolean;
   /** The current content, when no version holds it: the address of its picture. */
   now: string | null;
   /** The number that is shown, null for the current content. */
@@ -100,7 +103,11 @@ export function BoardVersionList({
   return (
     <div className="flex flex-col gap-3">
       {list.items.length === 0 && (
-        <p className="text-muted">Noch gibt es keine Fassung.</p>
+        <p className="text-muted">
+          {hidesPast
+            ? "Noch gibt es keine Fassung, die du sehen kannst."
+            : "Noch gibt es keine Fassung."}
+        </p>
       )}
       <ol aria-label="Fassungen">
         {now !== null && (

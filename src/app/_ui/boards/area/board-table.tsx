@@ -115,7 +115,7 @@ export function BoardTable({
                 canEdit={board.canEdit}
                 canShare={board.canShare}
                 inArea
-                hasHistory={board.lastChange.at !== null}
+                hasHistory={board.seesHistory}
                 onRename={() => setRenaming(board.id)}
                 tell={(tone, text) => setSaid({ tone, text })}
               />

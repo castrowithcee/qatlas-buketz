@@ -28,7 +28,6 @@ import type { AppData } from "./data";
 import { AppPageBlocks } from "./page";
 import {
   dataOf,
-  FILLED,
   fields,
   KIND,
   LABEL,
@@ -83,10 +82,12 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+/** The pages here are not about a chosen entry, see list-page.test.tsx. */
+const nothing = { id: null, open() {}, close() {} };
 const show = (page: OpenAppPage, data: Partial<AppData> = {}) => {
   const all = dataOf(data);
   const shown = (page: OpenAppPage) => (
-    <AppPageBlocks page={page} fields={fields} data={all} />
+    <AppPageBlocks page={page} fields={fields} data={all} choice={nothing} />
   );
   const { rerender, container } = render(shown(page));
   return { container, again: (page: OpenAppPage) => rerender(shown(page)) };
@@ -202,7 +203,7 @@ describe("loading", () => {
     await comeBack();
     expect(await screen.findByText("Neu")).toBeTruthy();
     expect(screen.getAllByRole("listitem")).toHaveLength(100);
-    expect(entries).toHaveBeenCalledTimes(4);
+    expect(entries).toHaveBeenCalledTimes(3);
     fireEvent.click(
       screen.getByRole("button", { name: "Weitere Einträge zeigen" }),
     );
@@ -496,61 +497,5 @@ describe("a view", () => {
     const rows = (await within(view).findByRole("table", { hidden: true }))
       .textContent;
     expect(rows).toMatch(/Hotel4.*Hotel2.*Ohne Angabe1/);
-  });
-});
-
-describe("a page of kind list", () => {
-  const list = pageOf(
-    [
-      { ...place("name", 0), type: "field", fieldId: NAME, large: true },
-      { ...place("bild", 0, 4), type: "field", fieldId: LABEL },
-      { ...place("datum", 2), type: "field", fieldId: FILLED },
-      { ...place("preis", 4), type: "field", fieldId: PRICE },
-      { ...place("bestellt", 6), type: "linked", fieldId: ORDERS },
-    ],
-    { kind: "list" },
-  );
-
-  it("shows the values of an entry, whatever they are", async () => {
-    const entries = found(wine(1));
-    show(list, {
-      entries,
-      entry: async () =>
-        wine(1, {
-          [FILLED]: "2026-08-14",
-          [LABEL]: [
-            {
-              id: "f1",
-              name: "etikett.png",
-              contentType: "image/png",
-              size: 12,
-            },
-          ],
-          [ORDERS]: ["B-1039", "B-1043"],
-        }),
-    });
-    const values = await screen.findAllByRole("definition");
-    expect(values.map(({ textContent }) => textContent)).toEqual([
-      "Wein 1",
-      "14.08.2026",
-      "–Ohne Wert",
-    ]);
-    expect(
-      screen
-        .getByRole("img", { name: "Etikett: etikett.png" })
-        .getAttribute("src"),
-    ).toBe("/datei/null/wine-1/f1?disposition=inline#v12");
-    expect(
-      within(screen.getByRole("list", { name: "Bestellungen" }))
-        .getAllByRole("listitem")
-        .map(({ textContent }) => textContent),
-    ).toEqual(["B-1039", "B-1043"]);
-    expect(entries).toHaveBeenCalledWith(null, { limit: 1 }, expect.anything());
-  });
-
-  it("says so without any entry", async () => {
-    show(list, { entries: found() });
-    expect(await screen.findByText("Noch keine Einträge")).toBeTruthy();
-    expect(screen.queryByRole("definition")).toBeNull();
   });
 });
