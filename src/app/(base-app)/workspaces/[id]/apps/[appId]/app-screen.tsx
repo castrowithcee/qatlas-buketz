@@ -49,6 +49,7 @@ export async function AppScreen({ id, appId, pageId }: Address) {
           fields={app.fields}
           timeZone={app.timeZone}
           account={account}
+          canEdit={app.canEdit}
         />
       ) : (
         <EmptyState title="Noch keine Seiten">

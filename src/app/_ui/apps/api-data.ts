@@ -1,5 +1,6 @@
 import type { AppEntry, AppPerson } from "@/lib/apps";
 import { API_V1_PREFIX } from "@/lib/auth/routes";
+import type { Choices, SendAnswer } from "../entry-form/answers";
 import { inTurn } from "../in-turn";
 import type { AppData, AppEdit, AskedEntries } from "./data";
 import { pageInputsKey } from "./inputs";
@@ -67,6 +68,52 @@ async function send(path: string, body: string): ReturnType<AppEdit["change"]> {
   return { status: status === 400 ? "invalid" : "refused" };
 }
 
+const jsonOf = async (response: Response) =>
+  (await response.json().catch(() => ({}))) as {
+    id?: string;
+    error?: { code?: string; field?: string };
+  };
+
+async function sendForm(
+  path: string,
+  values: Record<string, unknown>,
+  key: string,
+): Promise<SendAnswer> {
+  const response = await fetch(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "Idempotency-Key": key },
+    body: JSON.stringify({ values }),
+  });
+  const { status } = response;
+  if (status === 204) return { status: "sent" };
+  // Neither is stored under the key, and nothing was done.
+  if (status === 401 || status === 429) return { status: "later" };
+  if (status >= 500 || status < 400) {
+    throw new Error(`The app answered ${status}`);
+  }
+  const { error } = await jsonOf(response);
+  if (status === 404) return { status: "gone" };
+  if (error?.code === "form_unavailable") return { status: "closed" };
+  if (status === 400 && error?.field?.startsWith("values.")) {
+    return { status: "invalid", fieldId: error.field.slice("values.".length) };
+  }
+  return { status: "refused" };
+}
+
+async function press(path: string): ReturnType<NonNullable<AppEdit["press"]>> {
+  const response = await fetch(path, {
+    method: "POST",
+    headers: { "Idempotency-Key": crypto.randomUUID() },
+  });
+  const { status } = response;
+  if (status === 404) return { status: "gone" };
+  if (status === 403) return { status: "forbidden" };
+  const { id, error } = await jsonOf(response);
+  if (error?.code === "button_unavailable") return { status: "unavailable" };
+  if (status !== 200 || !id) throw new Error(`The app answered ${status}`);
+  return { status: "pressed", runId: id };
+}
+
 /** What there is to be read at this address of a page of an app, whose paths go on as in the API. */
 export function readAppData(
   page: string,
@@ -104,11 +151,42 @@ export function apiAppData(
   pageId: string,
   /** Whoever is signed in. */
   account: AppPerson,
+  /** Whether the access of the account is that to edit. */
+  canEdit = true,
 ): AppData {
   const page = `${API_V1_PREFIX}apps/${appId}/pages/${pageId}`;
+  const block = (blockId: string) => `${page}/blocks/${blockId}`;
+  const acts: Pick<AppEdit, "send" | "choices" | "press" | "run"> = {
+    send: (blockId, values, key) =>
+      sendForm(`${block(blockId)}/submissions`, values, key),
+    async choices(blockId, fieldId, q, signal) {
+      const query = new URLSearchParams(q ? { q } : {});
+      const response = await fetch(
+        `${block(blockId)}/fields/${fieldId}/choices?${query}`,
+        { signal },
+      );
+      if (response.status === 403 || response.status === 404) return null;
+      if (!response.ok) throw new Error(`The app answered ${response.status}`);
+      return (await response.json()) as Choices;
+    },
+    press: (blockId, entryId) =>
+      press(`${block(blockId)}/entries/${entryId}/press`),
+    async run(blockId, entryId, runId) {
+      const response = await fetch(
+        `${block(blockId)}/entries/${entryId}/runs/${runId}`,
+      );
+      if (response.status === 404) return null;
+      if (!response.ok) throw new Error(`The app answered ${response.status}`);
+      return await response.json();
+    },
+  };
   return {
     ...readAppData(page),
+    ...(!canEdit && {
+      lockedNote: "Dafür brauchst du den Zugang „Bearbeiten“.",
+    }),
     edit: {
+      ...(canEdit && acts),
       inputsKey: pageInputsKey(account.id, appId, pageId),
       account,
       change: (blockId, entryId, change) =>

@@ -19,6 +19,7 @@ export function FieldInput({
   options = [],
   people = [],
   required,
+  errorId,
   empty = EMPTY,
   rows = 2,
   maxLength,
@@ -36,6 +37,8 @@ export function FieldInput({
   /** Person. */
   people?: { id: string; name: string }[];
   required?: boolean;
+  /** Of the element that says why the value is not taken. */
+  errorId?: string;
   /** Label of the option that stands for no value. */
   empty?: string;
   /** Text. */
@@ -57,9 +60,13 @@ export function FieldInput({
       }
     : { defaultValue: text };
 
+  const invalid = errorId
+    ? { "aria-invalid": true, "aria-describedby": errorId }
+    : {};
+
   if (type === "multi_select") {
     return (
-      <fieldset className="flex min-w-0 flex-col text-sm">
+      <fieldset className="flex min-w-0 flex-col text-sm" {...invalid}>
         <legend className={hideLabel ? "sr-only" : "max-w-full wrap-anywhere"}>
           {label}
         </legend>
@@ -98,6 +105,7 @@ export function FieldInput({
         hideLabel={hideLabel}
         name={name}
         required={required}
+        {...invalid}
         {...bound}
         empty={empty}
         options={
@@ -120,6 +128,7 @@ export function FieldInput({
         <textarea
           name={name}
           required={required}
+          {...invalid}
           rows={rows}
           maxLength={maxLength}
           {...bound}
@@ -129,6 +138,7 @@ export function FieldInput({
         <input
           name={name}
           required={required}
+          {...invalid}
           type={type}
           step={type === "number" ? "any" : undefined}
           {...bound}

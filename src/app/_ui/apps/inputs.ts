@@ -13,6 +13,10 @@ export const pageInputsKey = (
 export const inputsOf = (edit: AppEdit, blockId: string | null) =>
   `${edit.inputsKey}${blockId ?? ""}:`;
 
+/** What a form of a block keeps below it. */
+export const formInputsKey = (edit: AppEdit, blockId: string) =>
+  `${inputsOf(edit, blockId)}form:`;
+
 /** The key of one value below inputsOf. */
 export const inputName = (entryId: string, fieldId: string) =>
   `${entryId}:field.${fieldId}`;
