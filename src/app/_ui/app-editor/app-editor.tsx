@@ -316,6 +316,8 @@ export function AppEditor({
     setSaid(`Seite „${created.name}“ angelegt.`);
     // Its entries are read from what is stored.
     session.save();
+    // A template can come with views that the editor does not know yet.
+    if (created.blocks.some(({ type }) => type === "view")) session.load();
   }
   function shift(id: string, to: number) {
     const after = edit((document) => movePage(document, id, to));
@@ -513,6 +515,7 @@ export function AppEditor({
             <PageList
               {...{ pages, isReadOnly }}
               currentId={page?.id}
+              baseId={baseId}
               tables={options.tables}
               pathOf={(id) => baseAppEditorPath(workspaceId, appId, id)}
               onOpen={showPage}

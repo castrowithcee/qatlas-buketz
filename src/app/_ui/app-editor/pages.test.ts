@@ -1,14 +1,20 @@
 import { describe, expect, it } from "vitest";
-import { MAX_PAGES, type AppBlock, type AppPage } from "@/lib/apps/format";
+import {
+  fillPage,
+  MAX_BLOCKS,
+  MAX_PAGES,
+  type AppBlock,
+  type AppPage,
+} from "@/lib/apps/format";
 import { MAKER, NAME, ORDERS, PRICE } from "../apps/test-app";
 import { addBlock } from "./document";
 import {
   addPage,
   changeTable,
   movePage,
-  newPage,
   ownFields,
   ownPaths,
+  refillPage,
   removePage,
   switchView,
   tableLosses,
@@ -43,15 +49,30 @@ it("keeps the id of a new block, also when the place is a whole block", () => {
 });
 
 it("adds, orders and removes pages, and no more than there may be", () => {
-  const one = addPage(documentOf(free()), newPage("list", "Weine", WINES));
+  const { page } = fillPage("details", "Weine", wines!);
+  const one = addPage(documentOf(free()), page);
   const [first, second] = one.pages;
-  expect(second).toMatchObject({ kind: "list", tableId: WINES, blocks: [] });
-  expect(newPage("free", "Leer", WINES)).not.toHaveProperty("tableId");
+  expect(second).toMatchObject({ kind: "list", tableId: WINES });
   expect(movePage(one, second!.id, 0).pages).toEqual([second, first]);
   expect(movePage(one, first!.id, -1)).toBe(one);
   expect(removePage(one, first!.id).pages).toEqual([second]);
   const full = documentOf(...Array.from({ length: MAX_PAGES }, () => free()));
   expect(addPage(full, free())).toBe(full);
+});
+
+it("fills a page with fields of its new table above what stays", () => {
+  const other = { ...wines!, id: LOW };
+  const page = refillPage(list, other)!;
+  expect(page).toMatchObject({
+    ...{ id: WINE, name: "Weine", tableId: LOW, subtitleFieldId: MAKER },
+  });
+  expect(page).not.toHaveProperty("own");
+  const [last, ...filled] = page.blocks.toReversed();
+  expect(filled.length).toBeGreaterThan(2);
+  const end = Math.max(...filled.map(({ y, h }) => y + h));
+  expect(last).toEqual({ ...list.blocks[2], y: end });
+  const full = Array.from({ length: MAX_BLOCKS }, (_, y) => note(`n${y}`, y));
+  expect(refillPage({ ...list, blocks: full }, other)).toBeNull();
 });
 
 it("drops what is bound to the former table of a page", () => {

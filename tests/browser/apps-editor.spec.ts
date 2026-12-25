@@ -245,36 +245,34 @@ for (const [hand, using] of Object.entries(HANDS)) {
     const settings = page.getByRole("complementary", {
       name: "Einstellungen",
     });
-    await choose(settings.getByLabel("Zweite Zeile der Liste"), "Weingut");
-    await saved(page);
+    // Filled with the fields of the table.
     const entry = page.getByRole("button", { name: /^Riesling vom Kalkstein/ });
     await expect(entry).toContainText("Weingut Sander");
+    const name = block(page, /^Feld „Name“/);
+    await expect(name).toContainText("Riesling vom Kalkstein");
+    await expect(block(page, /^Feld „Weingut“/)).toContainText(
+      "Weingut Sander",
+    );
+    await choose(settings.getByLabel("Zweite Zeile der Liste"), "Rebsorte");
+    await saved(page);
+    await expect(entry).not.toContainText("Weingut Sander");
+    const other = page.getByRole("button", { name: /^Pinot Gris/ });
+    await expect(other).toContainText("Grauburgunder");
 
-    const addField = added(page, "Feld");
     const large = settings.getByRole("checkbox", { name: "Groß anzeigen" });
     const editable = settings.getByRole("checkbox", {
       name: "In der App bearbeitbar",
     });
-    await press(addField);
-    await expect(block(page, /^Feld „Name“/)).toBeFocused();
-    await tick(large);
-    await press(addField);
-    await expect(block(page, /^Feld „Weingut“/)).toBeFocused();
-    await press(addField);
-    await expect(block(page, /^Feld „Bestand“/)).toBeFocused();
+    const stock = block(page, /^Feld „Bestand“/);
+    await press(stock);
+    await expect(editable).not.toBeChecked();
     await tick(editable);
     await saved(page);
 
     await reload(page);
-    const name = block(page, /^Feld „Name“/);
-    await expect(name).toHaveAccessibleName(/, Spalte 1, Zeile 1, /);
-    await expect(name).toContainText("Riesling vom Kalkstein");
-    await expect(block(page, /^Feld „Weingut“/)).toHaveAccessibleName(
-      /, Spalte 5, Zeile 1, /,
-    );
-    const stock = block(page, /^Feld „Bestand“/);
-    await expect(stock).toHaveAccessibleName(/, Spalte 9, Zeile 1, /);
-    await expect(entry).toContainText("Weingut Sander");
+    await expect(name).toHaveAccessibleName(/, Spalte 5, Zeile 1, 8 breit/);
+    await expect(stock).toHaveAccessibleName(/, Spalte 9, Zeile 3, /);
+    await expect(other).toContainText("Grauburgunder");
     await hydrated(entry);
     await press(stock);
     await expect(editable).toBeChecked();
@@ -453,7 +451,6 @@ test("goes from the tab of the base to a published app, and back to an earlier v
   await sheet.getByLabel("Name", { exact: true }).fill("Weine");
   await page.keyboard.press("Enter");
   await expect(sheet).toBeHidden();
-  await added(page, "Feld").click();
   await expect(block(page, /^Feld „Name“/)).toBeVisible();
   await saved(page);
 

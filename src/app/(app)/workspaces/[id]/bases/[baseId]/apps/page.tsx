@@ -9,7 +9,11 @@ import {
   encodeCursor,
   positionCursorSchema,
 } from "@/lib/api/query";
-import { listBaseAppsWithUse, type BaseAppCursor } from "@/lib/apps";
+import {
+  listBaseAppsWithUse,
+  listTemplateTables,
+  type BaseAppCursor,
+} from "@/lib/apps";
 import { baseAppsPath } from "@/lib/auth/routes";
 import type { ShareHolder } from "@/lib/shares";
 import { requireBase } from "../base";
@@ -58,23 +62,23 @@ export default async function BaseAppsPage({
   });
   if (!page) notFound();
   const path = baseAppsPath(id, baseId);
+  const create = canBuild && (
+    <CreateApp
+      workspaceId={id}
+      baseId={baseId}
+      tables={await listTemplateTables(actor, baseId)}
+    />
+  );
   return (
     <section className="flex min-w-0 flex-col gap-3">
       <h2 className="sr-only">Apps</h2>
       {page.items.length === 0 ? (
-        <EmptyState
-          title="Keine Apps"
-          action={canBuild && <CreateApp workspaceId={id} baseId={baseId} />}
-        >
+        <EmptyState title="Keine Apps" action={create}>
           {PURPOSE}
         </EmptyState>
       ) : (
         <>
-          {canBuild && (
-            <div className="flex justify-end">
-              <CreateApp workspaceId={id} baseId={baseId} />
-            </div>
-          )}
+          {create && <div className="flex justify-end">{create}</div>}
           <p className="text-muted text-sm">{PURPOSE}</p>
           <AppList
             workspaceId={id}
