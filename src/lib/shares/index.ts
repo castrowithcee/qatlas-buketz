@@ -24,6 +24,7 @@ export {
   type SharedSubpage,
   type SharedSubpages,
 } from "./page";
+export * from "./public-apps";
 export * from "./public-bases";
 export {
   publicThrough,

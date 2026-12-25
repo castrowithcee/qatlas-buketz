@@ -536,6 +536,8 @@ export type PublishBaseAppResult =
     }
   /** The views it names have more than MAX_VIEWS_BYTES of settings. */
   | { status: "views_too_large" }
+  /** Everybody on the internet would see what is new, so a token does not publish a public app. */
+  | { status: "is_public" }
   | LockRefused
   | VersionConflict;
 
@@ -558,6 +560,11 @@ export function publishBaseApp<Stopped = never>(
       const locked = await lockDraft(client, baseId, appId, input.version);
       if (locked.status !== "ok") return locked;
       const { base, id, document } = locked;
+      const { rows } = await client.query<{ may: boolean }>(
+        "SELECT app.may_publish_app($1) AS may",
+        [id],
+      );
+      if (!rows[0]!.may) return { status: "is_public" };
       const source = await loadAppSource(client, baseId, id, [document], {
         holds: true,
       });

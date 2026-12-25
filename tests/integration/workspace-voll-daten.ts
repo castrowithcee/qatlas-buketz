@@ -217,6 +217,7 @@ INSERT INTO app.base_app (id, workspace_id, base_id, name, position) VALUES ('${
 INSERT INTO app.base_app_address (address, app_id, workspace_id, base_id) VALUES ('app-${ws}', '${id("app")}', ${inBase});
 INSERT INTO app.base_app_draft (id, workspace_id, base_id, document) VALUES ('${id("app")}', ${inBase}, '{}');
 INSERT INTO app.base_app_version (app_id, workspace_id, base_id, number, document, views, shown) VALUES ('${id("app")}', ${inBase}, 1, '{}', '{}', '[]');
+INSERT INTO app.base_app_public (app_id, workspace_id, base_id, created_by) VALUES ('${id("app")}', ${inBase}, '${owner}');
 INSERT INTO app.base_app_access (id, workspace_id, base_id, app_id, user_id, level) VALUES ('${id("app access")}', ${inBase}, '${id("app")}', '${owner}', 'view');
 INSERT INTO app.base_import (id, workspace_id, base_id, created_by, source, format) VALUES ('${id("base import")}', ${inBase}, '${member}', 'alt', 'csv');
 INSERT INTO app.base_import_content (storage_key, import_id, workspace_id, size, sha256) VALUES ('${key("base import")}', '${id("base import")}', '${ws}', 1, ${sha});

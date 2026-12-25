@@ -1130,6 +1130,14 @@ describe("without an account", () => {
     ).toBe(
       "is_public_searchable,read_public_base,read_public_file,read_public_page,read_public_symbol,read_public_tree",
     );
+    // The same for what everybody reads of a public app: apps-oeffentlich.test.ts asks all of these.
+    expect(
+      sql(`SELECT string_agg(p.proname, ',' ORDER BY p.proname) FROM pg_proc p
+ WHERE p.pronamespace = 'app'::regnamespace AND p.proname ~ '_public$' AND p.prorettype <> 'trigger'::regtype
+   AND has_function_privilege('buketz_app', p.oid, 'EXECUTE')`),
+    ).toBe(
+      "app_entries_public,app_entry_file_public,app_formula_sources_public,app_formulas_public,app_view_chart_public,app_view_summary_public,open_app_public",
+    );
     // The same for the session of a guest of a board: board-gast.test.ts asks all of these.
     expect(
       sql(`SELECT string_agg(p.proname, ',' ORDER BY p.proname) FROM pg_proc p

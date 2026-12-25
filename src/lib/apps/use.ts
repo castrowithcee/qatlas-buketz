@@ -5,7 +5,9 @@ import type { BaseViewOptions } from "@/lib/bases/view-options";
 import type { BaseViewPresentation } from "@/lib/bases/rules";
 import { withActingAccount } from "@/lib/db";
 import type { BaseFieldType } from "@/lib/fields/value";
+import { readPublic } from "@/lib/shares/public-access";
 import { knownSymbol } from "@/lib/symbols/library";
+import { readAppAddress } from "./address-rules";
 import type { AppOption } from "./entries";
 import type { AppBlock, AppPage } from "./format";
 
@@ -166,4 +168,27 @@ export function openApp(actor: Actor, appId: string): Promise<OpenApp | null> {
     const app = rows[0]!.app;
     return app && { ...app, icon: knownSymbol(app.icon) };
   });
+}
+
+/** Nobody changes anything here, and nothing tells of the workspace. */
+export type PublicApp = Omit<OpenApp, "workspaceId" | "canEdit"> & {
+  /** The one that counts now, as in findApp. */
+  address: string;
+};
+
+/**
+ * The app at an address as everybody gets it without an account. Null for every address that shows nobody anything,
+ * whatever the reason. Its entries come from the functions that take WITHOUT_ACCOUNT.
+ */
+export async function openPublicApp(asked: string): Promise<PublicApp | null> {
+  const address = readAppAddress(asked);
+  if (!address) return null;
+  const { rows } = await readPublic((client) =>
+    client.query<{ app: PublicApp | null }>(
+      "SELECT app.open_app_public($1) AS app",
+      [address],
+    ),
+  );
+  const app = rows[0]!.app;
+  return app && { ...app, icon: knownSymbol(app.icon) };
 }

@@ -39,6 +39,11 @@ export function throwBaseAppRefusal(result: Refusal): never {
       throw errors.notFound();
     case "forbidden":
       throw errors.forbidden("The account may not manage this base.");
+    case "is_public":
+      throw errors.forbidden(
+        "Everybody on the internet opens this app, so no token publishes it.",
+        "Ask a person who manages the base to publish it in the editor.",
+      );
     case "archived":
       throw archived();
     case "locked":

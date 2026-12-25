@@ -11,20 +11,6 @@ import type { OpenApp } from "./use";
  * What changes something takes no person.
  */
 
-/** A call of a function that reads an app as the actor, or its other form that answers as it does that person. */
-export const readApp = (
-  read: `app.${string}`,
-  args: string[],
-  values: unknown[],
-  personId: string | undefined,
-) =>
-  personId === undefined
-    ? { call: `${read}(${args.join()})`, values }
-    : {
-        call: `${read}_as(${[...args, `$${values.length + 1}`].join()})`,
-        values: [...values, personId],
-      };
-
 /** Whose eyes the actor may choose, by name. None for whoever may not, and when there is no such app. */
 export function listAppPeople(
   actor: Actor,

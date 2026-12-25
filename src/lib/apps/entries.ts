@@ -1,5 +1,4 @@
 import type { PoolClient } from "pg";
-import type { Actor } from "@/lib/auth/actor";
 import {
   invalidQuery,
   namedInvalid,
@@ -14,17 +13,23 @@ import {
   type DrawnParts,
 } from "@/lib/bases/entry-chart";
 import { UUID } from "@/lib/bases/shared";
-import { withActingAccount } from "@/lib/db";
 import { isBlockId } from "@/lib/pages/format/ids";
 import { stateOf } from "./entry-state";
 import { addFormulas } from "./formulas";
-import { readApp } from "./seen-as";
+import {
+  readApp,
+  WITHOUT_ACCOUNT,
+  withReader,
+  type AppEyes,
+  type AppReader,
+} from "./reader";
 
 /**
  * The entries that an app shows to whoever uses it. The database finds them by the published app alone, see
  * app.app_entries: which of them, which of their fields and in which order. What is asked for here only narrows that
  * down, and only by fields that are shown. Nothing here adds to its answers. With a personId they are those that this
- * person gets, for whoever may see the app that way, see seen-as.ts.
+ * person gets, for whoever may see the app that way, see seen-as.ts, and WITHOUT_ACCOUNT gets what a public app shows
+ * to everybody.
  */
 
 /** Null without a block: the entries of a page of kind list, else those of the view in the block. */
@@ -96,6 +101,12 @@ function toInvalid({ refused }: Refused): InvalidQuery {
   );
 }
 
+/** Without an account nobody is told what is wrong. */
+const refuse = (reader: AppReader, found: Refused) =>
+  reader === WITHOUT_ACCOUNT
+    ? { status: "not_found" as const }
+    : toInvalid(found);
+
 /** Null for a number beyond what JSON.parse can hold. */
 const told = <T>(value: T): T | null =>
   value === Infinity || value === -Infinity ? null : value;
@@ -119,13 +130,13 @@ async function select<T>(
   read: "app.app_entries" | "app.app_view_summary" | "app.app_view_chart",
   { appId, pageId, blockId }: AppPlace,
   request: object,
-  personId: string | undefined,
+  eyes: AppEyes,
 ): Promise<T | null> {
   const { call, values } = readApp(
     read,
     ["$1", "$2", "$3", "$4::jsonb"],
     [appId, pageId, blockId, JSON.stringify(request)],
-    personId,
+    eyes,
   );
   const { rows } = await client.query<{ result: T | null }>(
     `SELECT ${call} AS result`,
@@ -138,14 +149,14 @@ async function selectEntries(
   client: PoolClient,
   place: AppPlace,
   request: object,
-  personId?: string,
+  eyes?: AppEyes,
 ): Promise<Pick<Found, "entries" | "next"> | Refused | null> {
   const found = await select<Found | Refused>(
     client,
     "app.app_entries",
     place,
     request,
-    personId,
+    eyes,
   );
   if (!found || "refused" in found) return found;
   const { entries, next, live, editable } = found;
@@ -154,7 +165,7 @@ async function selectEntries(
     place,
     live ?? [],
     entries,
-    personId,
+    eyes,
   );
   return {
     entries: editable
@@ -180,7 +191,7 @@ const toEntry = ({ values, ...entry }: AppEntry): AppEntry => ({
  * it needs, always the same.
  */
 export async function listAppEntries(
-  actor: Actor,
+  reader: AppReader,
   place: AppPlace,
   {
     limit,
@@ -194,16 +205,16 @@ export async function listAppEntries(
   | InvalidQuery
 > {
   if (!isAppPlace(place)) return { status: "not_found" };
-  const found = await withActingAccount(actor, (client) =>
+  const found = await withReader(reader, personId, (client, eyes) =>
     selectEntries(
       client,
       place,
       { ...query, limit, ...(after && { after }) },
-      personId,
+      eyes,
     ),
   );
   if (!found) return { status: "not_found" };
-  if ("refused" in found) return toInvalid(found);
+  if ("refused" in found) return refuse(reader, found);
   return { status: "ok", items: found.entries.map(toEntry), next: found.next };
 }
 
@@ -215,14 +226,14 @@ export async function selectAppEntry(
   client: PoolClient,
   place: AppPlace,
   entryId: string,
-  personId?: string,
+  eyes?: AppEyes,
 ): Promise<AppEntry | null | undefined> {
   if (!isAppPlace(place) || !UUID.test(entryId)) return undefined;
   const found = await selectEntries(
     client,
     place,
     { entry: entryId, limit: 1 },
-    personId,
+    eyes,
   );
   if (!found || "refused" in found) return undefined;
   const entry = found.entries[0];
@@ -234,13 +245,13 @@ export async function selectAppEntry(
  * whether there is such an entry or not.
  */
 export async function getAppEntry(
-  actor: Actor,
+  reader: AppReader,
   place: Omit<AppPlace, "blockId">,
   entryId: string,
   personId?: string,
 ): Promise<AppEntry | null> {
-  const entry = await withActingAccount(actor, (client) =>
-    selectAppEntry(client, { ...place, blockId: null }, entryId, personId),
+  const entry = await withReader(reader, personId, (client, eyes) =>
+    selectAppEntry(client, { ...place, blockId: null }, entryId, eyes),
   );
   return entry ?? null;
 }
@@ -266,7 +277,7 @@ const toSummary = (summary: Record<string, Amount>) =>
 
 /** How many entries the view in the block shows to the actor, and what it says of them in all and by group. */
 export async function summarizeAppView(
-  actor: Actor,
+  reader: AppReader,
   place: AppPlace & { blockId: string },
   query: Omit<AppEntriesQuery, "sort">,
   personId?: string,
@@ -274,17 +285,17 @@ export async function summarizeAppView(
   ({ status: "ok" } & AppViewSummary) | { status: "not_found" } | InvalidQuery
 > {
   if (!isAppPlace(place)) return { status: "not_found" };
-  const found = await withActingAccount(actor, (client) =>
+  const found = await withReader(reader, personId, (client, eyes) =>
     select<AppViewSummary | Refused>(
       client,
       "app.app_view_summary",
       place,
       query,
-      personId,
+      eyes,
     ),
   );
   if (!found) return { status: "not_found" };
-  if ("refused" in found) return toInvalid(found);
+  if ("refused" in found) return refuse(reader, found);
   const { count, summary, groups, moreGroups } = found;
   return {
     status: "ok",
@@ -307,7 +318,7 @@ export type AppChart = ChartParts<AppValue | { name: string | null }> & {
 
 /** What the chart in the block draws of the entries that it shows to the actor. */
 export async function readAppChart(
-  actor: Actor,
+  reader: AppReader,
   place: AppPlace & { blockId: string },
   query: Omit<AppEntriesQuery, "sort">,
   personId?: string,
@@ -320,17 +331,11 @@ export async function readAppChart(
     amount: number | null;
     isCount: boolean;
   };
-  const found = await withActingAccount(actor, (client) =>
-    select<Drawn | Refused>(
-      client,
-      "app.app_view_chart",
-      place,
-      query,
-      personId,
-    ),
+  const found = await withReader(reader, personId, (client, eyes) =>
+    select<Drawn | Refused>(client, "app.app_view_chart", place, query, eyes),
   );
   if (!found) return { status: "not_found" };
-  if ("refused" in found) return toInvalid(found);
+  if ("refused" in found) return refuse(reader, found);
   const { count, amount, isCount } = found;
   return {
     status: "ok",
