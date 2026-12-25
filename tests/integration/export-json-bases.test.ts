@@ -265,7 +265,7 @@ it("depends on the right in every base of the team, and on none in a personal ar
   expect(others).toEqual([]);
 });
 
-it("tells of links to tasks in an own project only that there are some", async () => {
+it("tells of links to tasks in an own project only how many there are", async () => {
   const project = got(
     await createOwnProject(member, ws.own, "Eigenes Vorhaben"),
     "created",
@@ -294,7 +294,7 @@ it("tells of links to tasks in an own project only that there are some", async (
   const plan = document.bases.find(({ id }) => id === base)!.document!;
   const found = plan.tables[0]!.entries.find(({ id }) => id === entry)!;
   expect(found.values).toEqual({ [table.name]: "Probe" });
-  expect(found.hidden).toEqual({ [link.id]: 1 });
+  expect(found.hidden).toEqual({ [link.id]: 2 });
   for (const word of [...tasks, project, "Fluegelhorn", "Basstuba"]) {
     expect(text).not.toContain(word);
   }

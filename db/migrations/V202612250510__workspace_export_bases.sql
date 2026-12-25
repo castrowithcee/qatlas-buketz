@@ -14,7 +14,7 @@ AS $$
 $$;
 
 -- As before, but with buketz.only_private_place a place in another personal area is concealed also from whoever
--- sees it by its own rights, so that links into it are told as to everybody: at most 1 for each entry.
+-- sees it by its own rights, so that links into it are told as to everybody else.
 CREATE OR REPLACE FUNCTION app.is_concealed(p uuid) RETURNS boolean
   LANGUAGE sql STABLE AS $$
   SELECT app.is_private_place(p) AND (NOT app.has_place_permission_with_trash(p, 'project.view')
