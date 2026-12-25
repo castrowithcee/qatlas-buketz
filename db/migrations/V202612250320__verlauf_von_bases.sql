@@ -168,6 +168,8 @@ BEGIN
    WHERE l.id = (SELECT x.id FROM app.base_history_line x
                   WHERE x.table_id = t AND x.actor = app.base_history_actor() AND x.kind = 'edit'
                   ORDER BY x.seq DESC LIMIT 1)
+     -- What comes after a line was taken back is not taken back.
+     AND NOT EXISTS (SELECT 1 FROM app.base_history_line u WHERE u.undoes = l.id)
      AND EXISTS (SELECT 1 FROM app.base_history_part p
                   WHERE p.line_id = l.id AND p.ended_at > clock_timestamp() - interval '10 minutes')
      FOR KEY SHARE;
@@ -765,7 +767,7 @@ BEGIN
 END;
 $$;
 
--- As before (V202612242002), and tells the history of files attached to the entry itself, under files.
+-- As before (V202612242301), and tells the history of files attached to the entry itself, under files.
 CREATE OR REPLACE FUNCTION app.tell_base_entry_lists() RETURNS trigger
   LANGUAGE plpgsql SECURITY DEFINER
   SET search_path = pg_catalog, pg_temp
@@ -789,10 +791,11 @@ BEGIN
       SELECT jsonb_agg(jsonb_build_array(e.table_id, e.entry_id, e.field_id, e.target_id))
         FROM changed c
         JOIN app.base_link_with_trash k ON k.field_id = c.field_id
-       CROSS JOIN LATERAL (VALUES (k.table_id, c.entry_id, c.field_id, c.target_id),
-                                  (k.target_table_id, c.target_entry_id, k.target_field_id, c.entry_id))
-             e (table_id, entry_id, field_id, target_id)
-       WHERE NOT c.entry_gone AND NOT c.target_gone AND e.field_id IS NOT NULL);
+       CROSS JOIN LATERAL (VALUES (k.table_id, c.entry_id, c.field_id, c.target_id, c.base_id, c.target_base_id),
+                                  (k.target_table_id, c.target_entry_id, k.target_field_id, c.entry_id, c.target_base_id, c.base_id))
+             e (table_id, entry_id, field_id, target_id, base_id, other_base_id)
+       WHERE NOT c.entry_gone AND NOT c.target_gone AND e.field_id IS NOT NULL
+         AND NOT app.is_private_elsewhere(e.other_base_id, e.base_id));
   END IF;
   followed := ARRAY(SELECT d.table_id FROM (SELECT DISTINCT (x.one ->> 0)::uuid AS table_id
                                               FROM jsonb_array_elements(listed) x (one)) d

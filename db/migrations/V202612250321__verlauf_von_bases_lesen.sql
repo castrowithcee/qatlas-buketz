@@ -27,11 +27,13 @@ AS $$
     SELECT 'description', to_jsonb(d.text) FROM app.base_entry_description d WHERE d.entry_id = entry AND d.text <> ''
   ), listed AS (
     SELECT l.field_id::text AS key, to_jsonb(l.target_id) AS id, 1 AS step
-      FROM app.base_entry_link_with_trash l WHERE l.entry_id = entry
+      FROM app.base_entry_link_with_trash l
+     WHERE l.entry_id = entry AND NOT app.is_private_elsewhere(l.target_base_id, l.base_id)
     UNION ALL
     SELECT k.target_field_id::text, to_jsonb(l.entry_id), 1
       FROM app.base_entry_link_with_trash l JOIN app.base_link_with_trash k ON k.field_id = l.field_id
      WHERE l.target_entry_id = entry AND k.target_field_id IS NOT NULL
+       AND NOT app.is_private_elsewhere(l.base_id, l.target_base_id)
     UNION ALL
     SELECT COALESCE(r.field_id::text, 'files'), to_jsonb(r.file_id), 1 FROM app.base_entry_file r WHERE r.entry_id = entry
     UNION ALL

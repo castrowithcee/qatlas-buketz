@@ -387,6 +387,11 @@ describe("a line with all kinds of changes", () => {
     await undo(base, { lineId: line.id });
     expect((await readEntry(table, b)).name).toBe("b");
     expect((await readEntry(table, c)).name).toBe("c");
+    // What comes now is not on a line that was taken back.
+    await set(editor, table, a, { [name]: "a3" });
+    const [next] = await lines(base);
+    expect(next).toMatchObject({ kind: "edit", undoneBy: [], operations: 1 });
+    expect(next!.id).not.toBe(line.id);
     for (const wrong of ["", "x", state.slice(3)]) {
       expect(
         await undoBaseHistory(editor, base, { lineId: line.id, state: wrong }),
