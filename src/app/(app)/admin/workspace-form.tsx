@@ -1,7 +1,9 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
+import { Button } from "@/app/_ui/button";
 import { Field, Notice, SubmitButton } from "@/app/_ui/form";
+import { Sheet } from "@/app/_ui/sheet";
 import { createWorkspaceAction } from "./actions";
 
 export function WorkspaceForm() {
@@ -25,5 +27,26 @@ export function WorkspaceForm() {
       {state && <Notice tone={state.tone}>{state.message}</Notice>}
       <SubmitButton busy={pending}>Workspace anlegen</SubmitButton>
     </form>
+  );
+}
+
+/** The main action of the page. */
+export function NewWorkspaceButton() {
+  const [open, setOpen] = useState(false);
+  return (
+    <span className="noscript:hidden">
+      <Button look="primary" icon="plus" compact onClick={() => setOpen(true)}>
+        Workspace
+      </Button>
+      {open && (
+        <Sheet
+          title="Workspace anlegen"
+          footer={null}
+          onClose={() => setOpen(false)}
+        >
+          <WorkspaceForm />
+        </Sheet>
+      )}
+    </span>
   );
 }

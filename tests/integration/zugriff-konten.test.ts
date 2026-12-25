@@ -847,6 +847,15 @@ describe("the administration of accounts", () => {
     expect(paged).toEqual(whole);
   });
 
+  it("refuses to lock or delete the account one acts with", async () => {
+    const own = { status: "own_account" };
+    expect(await lockAccount(as(boss), boss.id)).toEqual(own);
+    expect(await deleteAccount(as(boss), boss.id.toUpperCase())).toEqual(own);
+    expect(
+      await listAccountEvents(as(boss), { limit: 1, before: null }),
+    ).toMatchObject({ status: "ok", timeZone: "Europe/Berlin" });
+  });
+
   it("is closed to everybody else", async () => {
     const target = person("ziel");
     const weak = person("ohnefaktor");

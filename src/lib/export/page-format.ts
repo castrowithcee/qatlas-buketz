@@ -94,7 +94,8 @@ export const pageArchiveManifestSchema = z.object({
       /** null when the content is missing, then missing says why. */
       path: z
         .string()
-        .regex(/^files\/file-[1-9]\d{0,6}\/[^/\\]+$/)
+        // Bounded: V8 may run out of stack with a few megabytes of name. The import takes no longer path.
+        .regex(/^files\/file-[1-9]\d{0,6}\/[^/\\]{1,1024}$/)
         .nullable(),
       missing: z.enum(PAGE_ARCHIVE_MISSING).nullable(),
     }),
