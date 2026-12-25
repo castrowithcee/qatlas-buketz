@@ -70,6 +70,8 @@ export type DisplayOptions = {
 export type DisplayChoices = {
   /** The first is the default. */
   presentations: readonly AnyPresentation[];
+  /** Whether what a Gantt chart shows can wait for each other, so that moving one needs a rule. */
+  hasRule?: boolean;
   filters: FilterGroup[];
   groups: Choice[];
   sorts: Choice[];
@@ -350,7 +352,7 @@ export function readDisplay(
     fields: readColumns(params, choices),
     ...(widths && { widths }),
     ...(choices.presentations.includes("gantt") && {
-      ...(rule && { rule }),
+      ...(rule && choices.hasRule && { rule }),
       ...(params.get(WEEKENDS_PARAM) === WITHOUT_WEEKENDS && {
         skipWeekends: true,
       }),
