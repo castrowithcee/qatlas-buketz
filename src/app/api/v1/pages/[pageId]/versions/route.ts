@@ -46,6 +46,7 @@ export const GET = apiRoute(
       request,
       result.items.map((version) => project(version, selected)),
       result.next ? encodeCursor({ order, number: result.next }) : null,
+      { hiddenVersions: result.hidden },
     );
   },
 );

@@ -2,7 +2,14 @@ import type { PoolClient } from "pg";
 import type { EntryField } from "./entry";
 import type { CheckedCondition, CheckedFilter } from "./entry-filter";
 import type { PlannedField } from "./formula-plan";
-import { EntrySources, Pace, TooSlow, type Roots } from "./formula-sources";
+import {
+  EntrySources,
+  Pace,
+  readsOf,
+  TooSlow,
+  type Roots,
+  type SourceReads,
+} from "./formula-sources";
 import {
   calculateEntry,
   loadFormulas,
@@ -99,33 +106,49 @@ function withRead(fields: PlannedField[], wanted: string[]): PlannedField[] {
 
 type LiveCalculation = {
   tableId: string;
+  /** Of all tables that the formulas reach. */
   fields: PlannedField[];
+  /** As EntrySources takes it. */
+  names?: Record<string, string | null>;
+  timeZone: string;
+  reads: SourceReads;
   /** The ids of the fields. */
   wanted: string[];
   roots: Roots;
   now: Date;
 };
 
+/** What a calculation takes for whoever sees the base. Null when the table was deleted since the caller saw it. */
+async function databaseOf(client: PoolClient, tableId: string) {
+  const { rows } = await client.query<{ timeZone: string }>(
+    `SELECT b.time_zone AS "timeZone" FROM base_table t JOIN base b ON b.id = t.base_id WHERE t.id = $1`,
+    [tableId],
+  );
+  return rows[0] && { timeZone: rows[0].timeZone, reads: readsOf(client) };
+}
+
 /**
  * The results of the formulas and of those they read, by entry. The entries that it does not reach in
  * calculationMs or with MAX_CHARACTERS are missing, but never the first one. Throws TooSlow when until is over.
  */
 async function calculateLive(
-  client: PoolClient,
-  { tableId, fields, wanted, roots, now }: LiveCalculation,
+  {
+    tableId,
+    fields,
+    names,
+    timeZone,
+    reads,
+    wanted,
+    roots,
+    now,
+  }: LiveCalculation,
   until: number,
   calculationMs = Infinity,
 ): Promise<{ isAll: boolean; results: Map<string, EntryResults> }> {
   const pace = new Pace(until);
-  const { rows } = await client.query<{ timeZone: string }>(
-    `SELECT b.time_zone AS "timeZone" FROM base_table t JOIN base b ON b.id = t.base_id WHERE t.id = $1`,
-    [tableId],
-  );
-  // The table was deleted since the caller saw it.
-  if (!rows[0]) return { isAll: true, results: new Map() };
-  const at = { now, timeZone: rows[0].timeZone };
+  const at = { now, timeZone };
   const formulas = loadFormulas({ fields, tableId }, withRead(fields, wanted));
-  const sources = new EntrySources(client, fields, pace);
+  const sources = new EntrySources(reads, fields, pace, names);
   const ids = await sources.load(tableId, formulas, roots);
   const end = performance.now() + calculationMs;
   const results = new Map<string, EntryResults>();
@@ -154,15 +177,21 @@ export async function calculateForEntries(
   if (wanted.length === 0) return new Map();
   const id = tableId.toLowerCase();
   const fields = await once(reachable, id, () => loadReachable(client, id));
-  const roots = { ids: entryIds };
+  const database = await databaseOf(client, id);
+  if (!database) return new Map();
+  return calculateInTime({
+    ...{ ...database, tableId: id, fields, wanted, now },
+    roots: { ids: entryIds },
+  });
+}
+
+/** The results by entry that an answer gets of its formulas, of none when reading alone takes too long. */
+export async function calculateInTime(
+  calculation: LiveCalculation,
+): Promise<Map<string, EntryResults>> {
   try {
-    const { results } = await calculateLive(
-      client,
-      { tableId: id, fields, wanted, roots, now },
-      performance.now() + READ_MS,
-      ENTRIES_MS,
-    );
-    return results;
+    const until = performance.now() + READ_MS;
+    return (await calculateLive(calculation, until, ENTRIES_MS)).results;
   } catch (error) {
     if (error instanceof TooSlow) return new Map();
     throw error;
@@ -217,9 +246,10 @@ async function calculateSets(
   const fields = await once(reachable, tableId, () =>
     loadReachable(client, tableId),
   );
+  const database = await databaseOf(client, tableId);
+  if (!database) return Object.fromEntries(wanted.map((id) => [id, {}]));
   const { results, isAll } = await calculateLive(
-    client,
-    { tableId, fields, wanted, roots, now },
+    { ...database, tableId, fields, wanted, roots, now },
     until,
   );
   if (!isAll) throw new TooSlow();

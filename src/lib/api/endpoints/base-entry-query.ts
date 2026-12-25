@@ -31,13 +31,13 @@ import { baseFieldTableParamsSchema } from "./base-fields";
 /** Lists and summaries of the entries of a table of a base, part of the area of the bases. */
 
 const FIELD_NAME = /^values\.(.*)$/s;
-const isFieldName = (name: string) =>
+export const isFieldName = (name: string) =>
   z.uuid().safeParse(FIELD_NAME.exec(name)?.[1]).success;
 /** The ids that names such as values.<fieldId> stand for. */
-const fieldIds = (names: string[]) =>
+export const fieldIds = (names: string[]) =>
   names.flatMap((name) => FIELD_NAME.exec(name)?.[1]?.toLowerCase() ?? []);
 
-const names = (
+export const names = (
   fits: (name: string) => boolean,
   expected: string,
   most = Infinity,
@@ -85,8 +85,8 @@ const conditionMap = z
  * In the query string like the filters of every other list, so that a token that may only read can
  * use it. The fields and values themselves are checked against the table.
  */
-const filterParam = jsonParam
-  .transform((filter, ctx): BaseCondition[] | BaseFilter => {
+export const entryFilter = jsonParam.transform(
+  (filter, ctx): BaseCondition[] | BaseFilter => {
     const nested =
       typeof filter === "object" &&
       filter !== null &&
@@ -99,29 +99,29 @@ const filterParam = jsonParam
       ctx.addIssue({ code: "custom", message, path });
     }
     return z.NEVER;
-  })
-  .optional()
-  .meta({
-    description: [
-      `Only entries that meet every condition, at most ${MAX_CONDITIONS} in all: a JSON object of fieldId to a value, a list of values, any of which may match, or an object of comparisons. Example: {"<fieldId>": ["<optionId>", null], "<fieldId>": {"gte": 10, "lt": 20}}.`,
-      `eq, the same as a value or a list alone, and ne take one or up to ${MAX_CONDITION_VALUES} values, ne matches entries with none of them. null is the empty value, which differs from 0 and false: {"ne": null} matches entries with any value, {"ne": 5} also those without one.`,
-      "A link is compared by the id of what it leads to, with eq and ne, and matches when it leads to one of them. What the account may not see is the same as no link at all, and an id of it finds nothing like one that does not exist.",
-      "A field of type file takes only null, with eq for entries without a file and ne for those with one. Files that the account may not see and those in the trash do not count.",
-      "A lookup is compared like a field of the type of its value. A list only takes eq and ne and matches when it holds one of the values, also of those beyond the first ones. A lookup of something that the account may not see is empty at every entry and takes any comparison.",
-      "A formula is compared like a field of the type of its result, a list like that of a lookup. One with an error is empty, and so is one whose result is not available to the account. One of something that the account may not see takes any comparison. A formula whose field does not have formula.kept is calculated for all entries that the other conditions find, in sort, groupBy and summarize as well: 422 calculation_too_long when that takes more than about ten seconds, never a part of the result.",
-      "lt, lte, gt and gte take one number, date or time and never match an empty value. contains takes one or several texts and matches a text, long_text, url or email that holds one of them, regardless of case and without wildcards.",
-      "A single_select or multi_select is compared by option id, also of an inactive option, and a multi_select matches when it holds one of them. person, created_by and updated_by are compared by account id, created_at and updated_at with a time as ISO 8601 or a date, which is that whole day in the time zone of the base.",
-      'Conditions of which one is enough, and groups of them, take the form of the filter of a saved view instead: {"match": "any", "conditions": [{"fieldId": "<fieldId>", "comparison": "eq", "values": ["<optionId>", null]}, {"match": "all", "conditions": [...]}]}. match is all or any, a group holds conditions alone, values is always a list, and a group without conditions counts as left out. Whoever sends the filter of a view puts the id of the account in place of "ich".',
-      "The whole address has to stay below about 8 KB, which holds 20 conditions and more.",
-    ].join(" "),
-  });
+  },
+);
+const filterParam = entryFilter.optional().meta({
+  description: [
+    `Only entries that meet every condition, at most ${MAX_CONDITIONS} in all: a JSON object of fieldId to a value, a list of values, any of which may match, or an object of comparisons. Example: {"<fieldId>": ["<optionId>", null], "<fieldId>": {"gte": 10, "lt": 20}}.`,
+    `eq, the same as a value or a list alone, and ne take one or up to ${MAX_CONDITION_VALUES} values, ne matches entries with none of them. null is the empty value, which differs from 0 and false: {"ne": null} matches entries with any value, {"ne": 5} also those without one.`,
+    "A link is compared by the id of what it leads to, with eq and ne, and matches when it leads to one of them. What the account may not see is the same as no link at all, and an id of it finds nothing like one that does not exist.",
+    "A field of type file takes only null, with eq for entries without a file and ne for those with one. Files that the account may not see and those in the trash do not count.",
+    "A lookup is compared like a field of the type of its value. A list only takes eq and ne and matches when it holds one of the values, also of those beyond the first ones. A lookup of something that the account may not see is empty at every entry and takes any comparison.",
+    "A formula is compared like a field of the type of its result, a list like that of a lookup. One with an error is empty, and so is one whose result is not available to the account. One of something that the account may not see takes any comparison. A formula whose field does not have formula.kept is calculated for all entries that the other conditions find, in sort, groupBy and summarize as well: 422 calculation_too_long when that takes more than about ten seconds, never a part of the result.",
+    "lt, lte, gt and gte take one number, date or time and never match an empty value. contains takes one or several texts and matches a text, long_text, url or email that holds one of them, regardless of case and without wildcards.",
+    "A single_select or multi_select is compared by option id, also of an inactive option, and a multi_select matches when it holds one of them. person, created_by and updated_by are compared by account id, created_at and updated_at with a time as ISO 8601 or a date, which is that whole day in the time zone of the base.",
+    'Conditions of which one is enough, and groups of them, take the form of the filter of a saved view instead: {"match": "any", "conditions": [{"fieldId": "<fieldId>", "comparison": "eq", "values": ["<optionId>", null]}, {"match": "all", "conditions": [...]}]}. match is all or any, a group holds conditions alone, values is always a list, and a group without conditions counts as left out. Whoever sends the filter of a view puts the id of the account in place of "ich".',
+    "The whole address has to stay below about 8 KB, which holds 20 conditions and more.",
+  ].join(" "),
+});
 
 const sortParam = names(isFieldName, "values.<fieldId>", MAX_SORT_FIELDS)
   .optional()
   .meta({
     description: `Comma separated list of up to ${MAX_SORT_FIELDS} fields as values.<fieldId>, the first one counts most. Entries that are equal, and all without this parameter, stand in the order of the table. Empty values come last in both directions. Options follow their order, a multi_select the first of its options, accounts their name, texts their first 100 characters regardless of case. A link follows the name of the first thing it leads to that the account may see, a lookup its value, but a list and a field of type file have no order.`,
   });
-const orderParam = z
+export const orderParam = z
   .string()
   .regex(/^(asc|desc)(,(asc|desc))*$/, "Expected asc or desc.")
   .optional()
@@ -142,20 +142,30 @@ export const BASE_ENTRY_CORE_FIELDS = [
 ] as const;
 const ENTRY_FIELDS = Object.keys(baseEntrySchema.shape);
 
-// Holds texts of several fields, unlike those of other lists.
-const MAX_CURSOR_LENGTH = 8192;
+/** Holds texts of several fields, unlike those of other lists. */
+export const entryCursorParam = z
+  .string()
+  .min(1)
+  .max(8192)
+  .optional()
+  .meta(cursorParam.meta()!);
+
+/** Whether each direction is about a field of sort. */
+export const ordersWhatIsSorted = ({
+  sort,
+  order,
+}: {
+  sort?: string;
+  order?: string;
+}) => (order?.split(",").length ?? 0) <= (sort?.split(",").length ?? 0);
+export const TOO_MANY_DIRECTIONS = "More directions than fields in 'sort'.";
 
 export const baseEntryListQuerySchema = listQuery(
   ENTRY_FIELDS,
   BASE_ENTRY_CORE_FIELDS,
 )
   .extend({
-    cursor: z
-      .string()
-      .min(1)
-      .max(MAX_CURSOR_LENGTH)
-      .optional()
-      .meta(cursorParam.meta()!),
+    cursor: entryCursorParam,
     fields: names(
       (name) => ENTRY_FIELDS.includes(name) || isFieldName(name),
       `${ENTRY_FIELDS.join(", ")} or values.<fieldId>`,
@@ -168,11 +178,10 @@ export const baseEntryListQuerySchema = listQuery(
     sort: sortParam,
     order: orderParam,
   })
-  .refine(
-    ({ sort, order }) =>
-      (order?.split(",").length ?? 0) <= (sort?.split(",").length ?? 0),
-    { path: ["order"], message: "More directions than fields in 'sort'." },
-  );
+  .refine(ordersWhatIsSorted, {
+    path: ["order"],
+    message: TOO_MANY_DIRECTIONS,
+  });
 
 /** What a checked sort and order name. */
 export function baseEntrySort(sort = "", order = "") {
