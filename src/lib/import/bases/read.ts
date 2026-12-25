@@ -1,18 +1,29 @@
 import { randomUUID } from "node:crypto";
-import { getStorage } from "@/lib/storage";
 import { CsvError, decodeCsv } from "../csv";
 import type { SkippedRow } from "../columns";
+import { withContent, type StoredContent } from "../archive";
 import type { ImportJob } from "../job";
+import {
+  isArchive,
+  openArchive,
+  unpackFiles,
+  type OpenedArchive,
+} from "./archive";
 import { textOf } from "./compare";
 import { analyzeBaseCsv, readBaseCsv } from "./csv";
 import { BaseFileError, cutEntries, parsePart } from "./cut";
 import {
+  archivedEntrySchema,
+  archivedStructureSchema,
   BASE_FORMAT,
   BASE_FORMAT_VERSION,
   checkEntry,
   collectLeftOut,
   entrySchema,
+  FROM_ARCHIVES,
+  isExport,
   keyOf,
+  lacksViews,
   linkEnds,
   structureSchema,
   valuesOf,
@@ -42,8 +53,7 @@ const TITLE_MAX_LENGTH = 200;
 type Upload = {
   format: BaseImportFormat;
   csv: StoredCsv | null;
-  storageKey: string;
-};
+} & StoredContent;
 
 const pathOf = (path: readonly PropertyKey[]) =>
   path.join(".").replaceAll("\0", "").slice(0, 300).toWellFormed();
@@ -52,18 +62,21 @@ const pathOf = (path: readonly PropertyKey[]) =>
 export async function readBaseUpload(job: ImportJob): Promise<void> {
   const upload = await whileCurrent(job, async (client) => {
     const { rows } = await client.query<Upload>(
-      `SELECT i.format, i.csv, c.storage_key AS "storageKey"
-         FROM base_import i JOIN base_import_content c ON c.import_id = i.id WHERE i.id = $1`,
+      `SELECT i.format, i.csv, c.storage_key AS "storageKey", c.size::float8 AS size, c.sha256
+         FROM base_import i
+         JOIN base_import_content c ON c.import_id = i.id AND c.origin_id IS NULL WHERE i.id = $1`,
       [job.importId],
     );
     return rows[0] ?? null;
   });
   if (!upload) return;
-  const bytes = await load(upload.storageKey);
   try {
-    if (upload.format === "csv")
-      await readCsvUpload(job, upload.csv ?? {}, bytes);
-    else await readJsonUpload(job, bytes);
+    if (upload.format === "csv") {
+      await readCsvUpload(job, upload.csv ?? {}, await load(upload));
+    } else if (await isArchive(upload)) {
+      const opened = await openArchive(upload);
+      await readJsonUpload(job, opened.document, { ...opened, upload });
+    } else await readJsonUpload(job, await load(upload));
   } catch (error) {
     if (error instanceof CsvError) {
       throw new BaseImportFailure("invalid_csv", {
@@ -81,21 +94,17 @@ export async function readBaseUpload(job: ImportJob): Promise<void> {
   }
 }
 
-async function load(storageKey: string): Promise<Buffer> {
-  const content = await getStorage().read(storageKey);
-  const chunks: Buffer[] = [];
-  let size = 0;
-  try {
+const load = (upload: StoredContent): Promise<Buffer> =>
+  withContent(upload, async (content) => {
+    const chunks: Buffer[] = [];
+    let size = 0;
     for await (const chunk of content) {
       size += (chunk as Buffer).length;
       if (size > MAX_BASE_FILE_BYTES) throw new BaseImportFailure("too_large");
       chunks.push(chunk as Buffer);
     }
-  } finally {
-    content.destroy();
-  }
-  return Buffer.concat(chunks);
-}
+    return Buffer.concat(chunks);
+  });
 
 async function readCsvUpload(
   job: ImportJob,
@@ -143,7 +152,12 @@ async function readCsvUpload(
   });
 }
 
-async function readJsonUpload(job: ImportJob, bytes: Buffer): Promise<void> {
+async function readJsonUpload(
+  job: ImportJob,
+  bytes: Buffer,
+  /** Where it comes from, with the contents of its files. */
+  archive?: OpenedArchive & { upload: StoredContent },
+): Promise<void> {
   const cut = cutEntries(bytes);
   const raw = parsePart(cut.rest);
   // First, because everything else may look different in another version.
@@ -160,7 +174,9 @@ async function readJsonUpload(job: ImportJob, bytes: Buffer): Promise<void> {
   ) {
     throw new BaseImportFailure("format_newer");
   }
-  const parsed = structureSchema.safeParse(raw);
+  const parsed = (
+    archive ? archivedStructureSchema : structureSchema
+  ).safeParse(raw);
   if (!parsed.success) {
     const { path, message } = parsed.error.issues[0]!;
     throw new BaseImportFailure("invalid_format", {
@@ -169,22 +185,32 @@ async function readJsonUpload(job: ImportJob, bytes: Buffer): Promise<void> {
     });
   }
   const { base, persons, files, tables, source } = parsed.data;
+  // Only of an archive.
+  const { folders }: Pick<BaseStructure, "base" | "folders"> = parsed.data;
   const leftOut = {
-    unknown: new Set<string>(),
+    unknown: new Set<string>(archive?.ignored),
     notTaken: new Set(cut.leftOut),
   };
   collectLeftOut(raw, "", leftOut);
+  if (lacksViews(raw, tables)) leftOut.notTaken.add("tables.views");
+  const isOwn = isExport(parsed.data);
   const structure: BaseStructure = {
     base,
     persons,
     files,
-    tables: tables.map(({ id, name, description, fields }) => ({
+    tables: tables.map(({ id, name, description, fields, views }) => ({
       id,
       name,
       description,
-      fields,
+      fields: fields.map((field) =>
+        isOwn && field.sourceType === "formula"
+          ? { ...field, ownFormula: true as const }
+          : field,
+      ),
       entryCount: 0,
+      ...(views?.length && { views }),
     })),
+    ...(folders && { folders }),
     ignored: [],
     notTaken: [],
   };
@@ -202,7 +228,9 @@ async function readJsonUpload(job: ImportJob, bytes: Buffer): Promise<void> {
           path: pathOf([...path, ...more]),
           message,
         });
-      const read = entrySchema.safeParse(part);
+      const read = (archive ? archivedEntrySchema : entrySchema).safeParse(
+        part,
+      );
       if (!read.success) {
         const issue = read.error.issues[0]!;
         throw refuse(issue.message, issue.path);
@@ -217,7 +245,14 @@ async function readJsonUpload(job: ImportJob, bytes: Buffer): Promise<void> {
       yield { table, entry };
     }
   };
-  await store(job, structure, entries(), () => {
+  await store(job, structure, entries(), async () => {
+    if (archive) {
+      // Last, because whatever is wrong about the rest refuses it before.
+      const unpacked = await unpackFiles(job, archive.upload, archive, files);
+      if (!unpacked) return null;
+      structure.files = unpacked;
+      for (const part of FROM_ARCHIVES) leftOut.notTaken.delete(part);
+    }
     structure.ignored = [...leftOut.unknown];
     structure.notTaken = [...leftOut.notTaken];
     return { source };
@@ -268,12 +303,15 @@ function* linksOf(
   }
 }
 
+type Finished = { source?: string; csv?: StoredCsv };
+
 /** Stores the entries in parts, then what finish adds about the file as a whole. */
 async function store(
   job: ImportJob,
   structure: BaseStructure,
   entries: Iterable<{ table: number; entry: SourceEntry }>,
-  finish: () => { source?: string; csv?: StoredCsv },
+  /** Null when the import no longer waits for this job. */
+  finish: () => Finished | Promise<Finished | null>,
 ): Promise<void> {
   const ends = linkEnds(structure.tables);
   const names = {
@@ -327,12 +365,14 @@ async function store(
     }
   }
   if (!(await flush())) return;
-  const { source, csv } = finish();
+  const finished = await finish();
+  if (!finished) return;
+  const { source, csv } = finished;
   await whileCurrent(job, async (client) => {
     const isKept = csv !== undefined;
     if (!isKept) {
       await client.query(
-        "DELETE FROM base_import_content WHERE import_id = $1",
+        "DELETE FROM base_import_content WHERE import_id = $1 AND origin_id IS NULL",
         [job.importId],
       );
     }

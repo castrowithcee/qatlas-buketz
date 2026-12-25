@@ -176,7 +176,15 @@ Every item of a `file` or `image` cell is one entry of `files`, in the order of 
 `{ "id": "{row _id}.{column key}.{index from 0}", "name", "size", "address" }`. An item is an object (`name`,
 `size`, `url`) or a URL string; its name is then the last part of the path, percent-decoded. `address` is the URL
 resolved against `https://{server}`; leave it out when that is no `http(s)` address, and `size` when there is none.
-The contents do not come: Buketz keeps the name and the address as text, and the address needs a SeaTable login.
+A file of JSON alone brings no contents: Buketz keeps the name and the address as text, and the address needs a
+SeaTable login.
+
+**With the contents.** When the user wants them and you can download them, upload a ZIP instead of the JSON file,
+with the document as `base.json` and each content at `files/…`. Then `base.json` has `"folders": []` at its top,
+which says that the archive brings files, and each entry of `files` has its `path` in the ZIP, its `size` and its
+`sha256` (hexadecimal, lowercase) of exactly these bytes. A file that an entry names has no `folderId`. Put
+nothing else below `files/`, and leave `path` out for a content you could not download. At most 100 MiB for the
+ZIP, 10,000 entries in it and 64 MiB per file. The schema of the request body (see above) is what counts.
 
 ### Links
 
@@ -220,7 +228,8 @@ lookup itself and keeps the values only if it cannot (notice `lookup_as_text`).
 
 One file holds at most 64 MiB (all but the entries 8 MiB, one entry 1 MiB), 100 tables, 200 fields per table,
 1,000 options per field, 50,000 entries, 200,000 links (a link named by both sides counts twice), 5,000 persons and
-50,000 files. Tables, fields and options beyond that cannot be split: tell the user.
+50,000 files. Tables, fields and options beyond that cannot be split: tell the user. A ZIP has its own limits,
+see Files.
 
 Entries can: make several files with the same `source`, each with **all** tables and fields and a part of the
 entries, its persons and its files. Put linked entries into the same or an earlier file where you can, and import
@@ -261,9 +270,10 @@ read `preview?outcome=different` first and ask the user. Entries that left the s
 
 ## 6. Report
 
-Tell the user what did not come: views, comments, the contents of files and images, permissions, automations,
-scripts and buttons, the settings of numbers, ratings and auto numbers, the calculation of formulas (their results
-come, the formula is in the description), the link formulas that became text, persons without an account, percent
+Tell the user what did not come: views and comments (this guide does not read them), the contents of files and
+images that are not in the ZIP, permissions, automations, scripts and buttons, the settings of numbers, ratings and
+auto numbers, the calculation of formulas (a formula of SeaTable stays text with a note: its results come, the
+formula is in the description), the link formulas that became text, persons without an account, percent
 and count checks you could not make, and every cut or unexpected value.
 
 ## Example

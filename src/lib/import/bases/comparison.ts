@@ -1,8 +1,10 @@
 import type { PoolClient } from "pg";
+import { readAuthEnv } from "@/lib/auth/config";
 import {
   addLinked,
   ENTRY_COLUMNS,
   loadShape,
+  selectEntryFiles,
   toEntry,
   withoutPending,
   type EntryRow,
@@ -18,10 +20,13 @@ import {
   type LinkedEntry,
   type ValueContext,
 } from "./compare";
+import { filesInDescription } from "./descriptions";
+import { resolveFiles } from "./files";
 import {
   keyOf,
   linkEnds,
   valuesOf,
+  type BaseStructure,
   type LinkEnd,
   type SourceEntry,
 } from "./format";
@@ -51,6 +56,9 @@ type UploadedItem = Pick<ComparedBaseItem, "number" | "table" | "data">;
 export type BaseComparison = {
   plan: BasePlan;
   context: ValueContext;
+  structure: BaseStructure;
+  /** Ids of the files that the entries compared so far name where files can come. */
+  namedFiles: ReadonlySet<string>;
   /** Compares entries of one table, a few hundred at most. */
   compare: (
     client: PoolClient,
@@ -84,7 +92,12 @@ export async function startBaseComparison(
   const { plan, stored } = start;
   const { structure } = stored;
   const ends = linkEnds(structure.tables);
-  const context = valueContext(plan, structure);
+  const context = {
+    ...valueContext(plan, structure),
+    instance: readAuthEnv().publicUrl,
+  };
+  const filesById = new Map(structure.files.map((file) => [file.id, file]));
+  const namedFiles = new Set<string>();
 
   const compare: BaseComparison["compare"] = async (client, base, items) => {
     if (items.length === 0) return [];
@@ -98,7 +111,31 @@ export async function startBaseComparison(
       table,
       items.map(({ data }) => data.id),
     );
-    const current = await selectCurrent(client, table, [...known.values()]);
+    const current = await selectCurrent(
+      client,
+      table,
+      [...known.values()],
+      items.some(({ data }) => data.attachments),
+    );
+    const named =
+      filesById.size === 0
+        ? []
+        : [...new Set(items.flatMap(({ data }) => filesOf(table, data)))];
+    for (const id of named) namedFiles.add(id);
+    const described =
+      filesById.size === 0
+        ? []
+        : items.flatMap(({ data }) =>
+            filesInDescription(data.description ?? ""),
+          );
+    const files = await resolveFiles(
+      client,
+      base,
+      structure,
+      [...new Set([...named, ...described])].flatMap(
+        (id) => filesById.get(id) ?? [],
+      ),
+    );
     const links = await selectLinked(client, base, job.importId, {
       plan,
       table,
@@ -116,10 +153,10 @@ export async function startBaseComparison(
         };
       }
       const entry = current.get(known.get(data.id) ?? "") ?? null;
-      const named = new Map<string, LinkedEntry[]>();
+      const linked = new Map<string, LinkedEntry[]>();
       for (const id of valuesOf(data).keys()) {
-        const linked = links.get(keyOf(id, data.id));
-        if (linked) named.set(id, linked);
+        const found = links.get(keyOf(id, data.id));
+        if (found) linked.set(id, found);
       }
       return {
         number,
@@ -127,8 +164,8 @@ export async function startBaseComparison(
         data,
         version: entry?.version ?? null,
         current: entry,
-        linked: named,
-        ...compareEntry(table, data, entry, named, context),
+        linked,
+        ...compareEntry(table, data, entry, linked, context, files),
       };
     });
   };
@@ -140,8 +177,21 @@ export async function startBaseComparison(
     );
     return compare(client, base, ofOneTable(rows));
   };
-  return { plan, context, compare, next };
+  return { plan, context, structure, namedFiles, compare, next };
 }
+
+/** The ids of the files that an entry names in the fields that take files, and of those attached to it. */
+export const filesOf = ({ fields }: TablePlan, data: SourceEntry): string[] => {
+  const named = valuesOf(data);
+  const ids = [...fields.values()].flatMap(({ source, entry, type }) =>
+    type === "file" && entry.action !== "skip"
+      ? [named.get(source.id)].flat()
+      : [],
+  );
+  return [...ids, ...(data.attachments?.files ?? [])].filter(
+    (id) => typeof id === "string",
+  );
+};
 
 /** The first ones, as far as they belong to the same table. */
 export const ofOneTable = <T extends { table: string }>(items: T[]): T[] =>
@@ -221,6 +271,7 @@ async function selectCurrent(
   client: PoolClient,
   { target, fields }: TablePlan,
   ids: string[],
+  withAttachments: boolean,
 ): Promise<Map<string, CurrentEntry>> {
   if (!target || ids.length === 0) return new Map();
   const { rows } = await client.query<EntryRow>(
@@ -230,9 +281,9 @@ async function selectCurrent(
   );
   const shape = await loadShape(client, target.id);
   // The values of lookups are nothing to compare.
-  const links = new Set(
+  const lists = new Set(
     [...fields.values()].flatMap(({ type, target: field }) =>
-      type === "link" && field ? field.id : [],
+      (type === "link" || type === "file") && field ? field.id : [],
     ),
   );
   const entries = await addLinked(
@@ -242,10 +293,23 @@ async function selectCurrent(
     (await withoutPending(client, shape, rows)).map((row) =>
       toEntry(row, shape),
     ),
-    links,
+    lists,
   );
   const described = await addDescriptions(client, entries);
-  return new Map(described.map((entry) => [entry.id, entry]));
+  if (!withAttachments) {
+    return new Map(described.map((entry) => [entry.id, entry]));
+  }
+  const attached = new Map(
+    (await selectEntryFiles(client, target.id, ids, null)).map(
+      ({ entryId, files }) => [entryId, files.map(({ id }) => id)],
+    ),
+  );
+  return new Map(
+    described.map((entry) => [
+      entry.id,
+      { ...entry, attachments: attached.get(entry.id) ?? [] },
+    ]),
+  );
 }
 
 /**

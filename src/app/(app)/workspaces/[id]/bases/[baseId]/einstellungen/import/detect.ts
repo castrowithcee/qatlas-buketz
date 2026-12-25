@@ -5,12 +5,12 @@ import type { BaseImportFormat } from "@/lib/import/bases/rules";
 export const stemOf = (name: string) =>
   name.replace(/\.[^.]*$/, "").trim() || name.trim();
 
-/** By the ending, else by the first character. Null for a ZIP, which the import does not take. */
-export function detectFormat(
-  name: string,
-  head: string,
-): BaseImportFormat | null {
-  if (/\.zip$/i.test(name) || head.startsWith("PK\u0003\u0004")) return null;
+export const isZip = (name: string, head: string) =>
+  /\.zip$/i.test(name) || head.startsWith("PK\u0003\u0004");
+
+/** By the ending, else by the first character. A ZIP is the archive of a base. */
+export function detectFormat(name: string, head: string): BaseImportFormat {
+  if (isZip(name, head)) return "buketz-base";
   if (/\.json$/i.test(name)) return "buketz-base";
   if (/\.(csv|tsv)$/i.test(name)) return "csv";
   return head

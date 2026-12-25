@@ -122,9 +122,15 @@ describe("the upload of a base file", () => {
     );
   });
 
-  it("refuses a ZIP", async () => {
+  it("takes a ZIP as the archive of a base", async () => {
     render(<UploadForm workspaceId="w" />);
-    await choose("a.zip", "PK\u0003\u0004");
-    expect(screen.getByRole("alert").textContent).toContain("ZIP");
+    await choose("lager.zip", "PK\u0003\u0004");
+    expect(screen.getByRole("status").textContent).toContain(
+      "Archiv einer Base aus Buketz",
+    );
+    await submit();
+    expect(createImportAction).toHaveBeenCalledWith(
+      expect.objectContaining({ format: "buketz-base", name: "lager" }),
+    );
   });
 });
