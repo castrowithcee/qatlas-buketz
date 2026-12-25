@@ -179,9 +179,12 @@ function shownIn(
 
 const named = ({ name, type }: BaseField): Named => ({ name, type });
 
+const PERSON_TYPES: readonly string[] = ["person", "created_by", "updated_by"];
+
 /**
  * Whether what the field holds comes from elsewhere, also over formulas. Without the right to see that, or once it
- * is in the trash, it looks empty to the publisher, and a filter by it would let in entries it was to keep out.
+ * is in the trash, it looks empty to the publisher, and a filter by it would let in entries it was to keep out. A
+ * formula reads the name of a person, which that person changes, while a filter by the field itself knows the account.
  */
 function readsElsewhere(id: string, fields: BaseField[], uses: FormulaUses) {
   const known = new Map(fields.map((field) => [field.id, field]));
@@ -189,6 +192,7 @@ function readsElsewhere(id: string, fields: BaseField[], uses: FormulaUses) {
     const { type } = known.get(each)!;
     return (
       ["link", "lookup", "file"].includes(type) ||
+      (each !== id && PERSON_TYPES.includes(type)) ||
       // What a formula reads of another table.
       (uses.get(each) ?? []).some((used) => !known.has(used))
     );
@@ -233,9 +237,7 @@ export function planPublicBase(
     return "linked_filter";
   }
   const isPerson = (id: string) =>
-    ["person", "created_by", "updated_by"].includes(
-      comparedAs(entryField(known.get(id)!))!.type,
-    );
+    PERSON_TYPES.includes(comparedAs(entryField(known.get(id)!))!.type);
   if (
     conditions.some(
       ({ fieldId, values }) => values.includes(ME) && isPerson(fieldId),

@@ -648,7 +648,17 @@ describe("a view that cannot be shown", () => {
       }),
       "created",
     ).field.id;
+    // Whoever has the account changes the name in it.
+    const person = done(
+      await createBaseField(member, base, table, {
+        name: "Name der Person",
+        type: "formula",
+        formula: "{Zuständig}",
+      }),
+      "created",
+    ).field.id;
     for (const options of [
+      only(person, "x"),
       only(field.link, null),
       only(field.link, randomUUID(), "ne"),
       only(field.lookup, "x", "ne"),

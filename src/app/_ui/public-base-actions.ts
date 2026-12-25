@@ -44,7 +44,7 @@ const REFUSED: Record<
   unavailable_filter:
     "Filter, Sortierung oder Gruppen der Ansicht nennen etwas, das es nicht mehr gibt. Ohne diesen Teil würden andere Einträge öffentlich als gedacht. Ändere die Ansicht vorher.",
   linked_filter:
-    "Filter oder Sortierung der Ansicht nutzen eine Verknüpfung, Dateien oder ein Feld, das davon abhängt. Verlierst du dort den Zugriff, würden andere Einträge öffentlich als gedacht. Ändere die Ansicht vorher.",
+    "Filter oder Sortierung der Ansicht nutzen eine Verknüpfung, Dateien oder eine Formel mit Verknüpfungen, Dateien oder Personen. Ändert sich dort etwas, würden andere Einträge öffentlich als gedacht. Ändere die Ansicht vorher.",
   unknown_presentation: "Diese Darstellung lässt sich nicht öffentlich zeigen.",
 };
 

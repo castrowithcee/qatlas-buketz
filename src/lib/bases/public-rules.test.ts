@@ -197,15 +197,32 @@ describe("a filter or an order by what lies elsewhere", () => {
     formula("over"),
     formula("other"),
     formula("fine"),
+    field("p", "person"),
+    field("c", "created_by"),
+    formula("named"),
+    formula("overNamed"),
+    formula("author"),
   ];
   const uses = {
+    named: ["p"],
+    overNamed: ["named"],
+    author: ["c"],
     f: ["u"],
     over: ["f"],
     other: ["elsewhere"],
     fine: ["n"],
   };
   it("is refused, also over formulas", () => {
-    for (const id of ["l", "u", "f", "over", "other"]) {
+    for (const id of [
+      "l",
+      "u",
+      "f",
+      "over",
+      "other",
+      "named",
+      "overNamed",
+      "author",
+    ]) {
       expect(plan(fields, uses, condition(id, "x")), id).toBe("linked_filter");
       expect(
         plan(fields, uses, { sort: [{ fieldId: id, descending: false }] }),

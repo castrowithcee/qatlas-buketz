@@ -282,15 +282,6 @@ BEGIN
       INSERT INTO app.public_base_ended
       SELECT b.id FROM app.public_base b
        WHERE b.page_id = NEW.page_id AND NOT app.page_shows_base(NEW.content, b.base_id, b.view_id);
-    WHEN 'page' THEN
-      IF NEW.place_id <> OLD.place_id OR NEW.deleted_at IS NOT NULL THEN
-        INSERT INTO app.public_base_ended SELECT b.id FROM app.public_base b WHERE b.page_id = NEW.id;
-      END IF;
-      -- It may have left the shared page above it, with everything below.
-      INSERT INTO app.public_base_ended
-      SELECT b.id FROM app.public_base b JOIN app.public_share s ON s.id = b.share_id
-       WHERE b.place_id = OLD.place_id AND s.page_id IS NOT NULL
-         AND NOT app.is_page_published(s.place_id, s.page_id, b.page_id);
   END CASE;
   RETURN NULL;
 END;
@@ -302,10 +293,35 @@ CREATE TRIGGER base_table_public_bases AFTER UPDATE OF deleted_at ON app.base_ta
   EXECUTE FUNCTION app.end_public_bases();
 CREATE TRIGGER page_content_public_bases AFTER UPDATE ON app.page_content
   FOR EACH ROW WHEN (OLD.content IS DISTINCT FROM NEW.content) EXECUTE FUNCTION app.end_public_bases();
-CREATE TRIGGER page_public_bases AFTER UPDATE OF place_id, deleted_at, parent_id ON app.page
-  FOR EACH ROW WHEN (OLD.place_id <> NEW.place_id OR OLD.parent_id IS DISTINCT FROM NEW.parent_id
-                     OR (OLD.deleted_at IS NULL AND NEW.deleted_at IS NOT NULL))
-  EXECUTE FUNCTION app.end_public_bases();
+
+-- Pages that move or go to the trash, thousands of them at once. Those below may have left a shared page above them.
+CREATE FUNCTION app.end_moved_public_bases() RETURNS trigger
+  LANGUAGE plpgsql SECURITY DEFINER
+  SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+  gone uuid[];
+  places uuid[];
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM app.public_base) THEN
+    RETURN NULL;
+  END IF;
+  SELECT array_agg(n.id) FILTER (WHERE n.place_id <> o.place_id OR n.deleted_at IS NOT NULL),
+         array_agg(DISTINCT o.place_id)
+    INTO gone, places
+    FROM before o JOIN changed n ON n.id = o.id
+   WHERE n.place_id <> o.place_id OR n.parent_id IS DISTINCT FROM o.parent_id
+      OR (o.deleted_at IS NULL AND n.deleted_at IS NOT NULL);
+  INSERT INTO app.public_base_ended
+  SELECT b.id FROM app.public_base b JOIN app.public_share s ON s.id = b.share_id
+   WHERE b.place_id = ANY (places)
+     AND (b.page_id = ANY (gone)
+       OR (s.page_id IS NOT NULL AND NOT app.is_page_published(s.place_id, s.page_id, b.page_id)));
+  RETURN NULL;
+END;
+$$;
+CREATE TRIGGER page_public_bases AFTER UPDATE ON app.page REFERENCING OLD TABLE AS before NEW TABLE AS changed
+  FOR EACH STATEMENT EXECUTE FUNCTION app.end_moved_public_bases();
 
 -- In the same transaction in which somebody loses the right to show them, so that they do not come back with it.
 CREATE FUNCTION app.end_lost_public_bases() RETURNS trigger
@@ -340,7 +356,9 @@ END;
 $$;
 CREATE TRIGGER auth_user_public_bases AFTER UPDATE OF locked_at, deleted_at ON app.auth_user
   FOR EACH STATEMENT EXECUTE FUNCTION app.end_lost_public_bases();
-CREATE TRIGGER role_permission_public_bases AFTER DELETE ON app.role_permission REFERENCING OLD TABLE AS changed
+CREATE TRIGGER role_permission_public_bases_changed AFTER UPDATE ON app.role_permission REFERENCING OLD TABLE AS changed
+  FOR EACH STATEMENT EXECUTE FUNCTION app.end_lost_public_bases();
+CREATE TRIGGER role_permission_public_bases_removed AFTER DELETE ON app.role_permission REFERENCING OLD TABLE AS changed
   FOR EACH STATEMENT EXECUTE FUNCTION app.end_lost_public_bases();
 CREATE TRIGGER workspace_member_public_bases_changed AFTER UPDATE ON app.workspace_member
   REFERENCING OLD TABLE AS changed FOR EACH STATEMENT EXECUTE FUNCTION app.end_lost_public_bases();
