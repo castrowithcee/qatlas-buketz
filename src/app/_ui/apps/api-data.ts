@@ -151,7 +151,8 @@ export function apiAppData(
   return {
     ...readAppData(page),
     ...(!canEdit && {
-      lockedNote: "Dafür brauchst du den Zugang „Bearbeiten“.",
+      lockedNote:
+        "Hier kannst du gerade nichts absenden oder auslösen. Nötig ist der Zugang „Bearbeiten“.",
     }),
     edit: {
       ...(canEdit && acts),

@@ -219,7 +219,7 @@ test("shows a form without sending to somebody who only views", async ({
     await other.goto(app.path);
     const order = other.getByRole("region", { name: "Neue Bestellung" });
     await expect(order.getByRole("textbox", { name: "Nummer" })).toBeDisabled();
-    await expect(order.getByText(/den Zugang „Bearbeiten“/)).toBeVisible();
+    await expect(order.getByText(/der Zugang „Bearbeiten“/)).toBeVisible();
     await expect(order.getByRole("button")).toHaveCount(0);
   } finally {
     await context.close();
