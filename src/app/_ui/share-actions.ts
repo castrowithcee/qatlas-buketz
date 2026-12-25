@@ -19,6 +19,12 @@ import {
   type InvitePersonResult,
   type ListPageSharesResult,
 } from "@/lib/shares";
+import {
+  AMBIGUOUS_GROUP,
+  INVITE_REFUSED,
+  UNKNOWN_GROUP_NAME,
+} from "./invite-text";
+import type { SharingAnswer } from "./share-parts";
 
 // The shares of a page, for its sheet. Nothing here refreshes: no view shows them.
 
@@ -29,12 +35,7 @@ export type ShareList = Omit<
   /** Names of the groups that have no share of the page yet. */
   groups: string[];
 };
-export type ShareAnswer = {
-  tone: "info" | "error";
-  message: string;
-  /** As it is now. Null: the account may not share the page, or not any more. Missing: unknown. */
-  list?: ShareList | null;
-};
+export type ShareAnswer = SharingAnswer<ShareList>;
 
 const PAGE_GONE =
   "Diese Seite gibt es hier nicht mehr, oder du darfst sie nicht mehr teilen.";
@@ -82,29 +83,13 @@ const REFUSED: Record<
 > = {
   not_found: PAGE_GONE,
   forbidden: PAGE_GONE,
-  unauthenticated: SIGNED_OUT,
-  invalid_role: "Diese Rolle gibt es hier nicht. Wähle eine andere.",
   already_shared:
     "Hier ist die Seite schon freigegeben. Ändere die Freigabe in der Liste.",
   own_account: "Das bist du selbst. Du siehst die Seite an ihrem Ort.",
-  not_workspace_member:
-    "Die Einladung wurde gerade angenommen oder zurückgezogen. Versuche es erneut.",
   unknown_group: "Diese Gruppe gibt es nicht mehr.",
   takes_no_groups:
     "Ein persönlicher Bereich lässt sich nur mit einzelnen Personen teilen.",
-  invalid_email: "Gib eine gültige E-Mail-Adresse an.",
-  may_not_invite:
-    "Zu dieser Adresse gibt es im Workspace niemanden. Neue Personen lädt ein Owner oder Admin des Workspace ein.",
-  totp_required:
-    "Wer Personen in den Workspace einlädt, braucht die Zwei-Faktor-Anmeldung. Richte sie zuerst in deinem Konto ein.",
-  role_not_assignable: "Du darfst hier niemanden als Gast einladen.",
-  owner_only:
-    "Für diese Adresse ist eine Rolle mit Verwaltungsrechten offen, die dir fehlen. Die Einladung eines Owners ändert nur ein Owner.",
-  already_member: "Die Person ist gerade dazugekommen. Versuche es erneut.",
-  account_exists:
-    "Zu dieser Adresse gibt es bereits ein Konto. Versuche es erneut.",
-  mail_failed:
-    "Die Einladung konnte nicht verschickt werden. Versuche es später erneut oder bitte die Verwaltung der Instanz, den Mailversand zu prüfen.",
+  ...INVITE_REFUSED,
 };
 
 const INPUT = z.object({
@@ -134,12 +119,7 @@ export async function sharePageAction(
     ({ name }) => name.toLowerCase() === who.toLowerCase(),
   );
   // Names are not unique, and the wrong group must not get access.
-  if (another) {
-    return say(
-      "error",
-      "Mehrere Gruppen heißen so. Gib der gemeinten zuerst einen eigenen Namen.",
-    );
-  }
+  if (another) return say("error", AMBIGUOUS_GROUP);
   if (group) {
     const result = await sharePageWithGroup(actor, pageId, group.id, {
       roleId,
@@ -155,9 +135,7 @@ export async function sharePageAction(
   if (!who.includes("@")) {
     return say(
       "error",
-      candidates.length > 0
-        ? "Eine Gruppe mit diesem Namen lässt sich hier nicht hinzufügen. Eine Person gibst du mit ihrer E-Mail-Adresse an."
-        : REFUSED.invalid_email,
+      candidates.length > 0 ? UNKNOWN_GROUP_NAME : REFUSED.invalid_email,
     );
   }
 
