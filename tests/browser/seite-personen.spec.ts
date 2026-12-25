@@ -207,6 +207,49 @@ test("leaves a page to those who are entered, in every open window at once", asy
   await expect(button(page, "Offen, sperren")).toBeVisible();
 });
 
+test("asks before a list goes that was only just changed", async ({
+  page,
+  member,
+  colleague,
+  addPage,
+}) => {
+  const { path, restrict } = await addPage();
+  await restrict({ accounts: [member.userId] });
+  await open(page, path);
+  await hydrated(restrictedLock(page));
+  await restrictedLock(page).click();
+  const sheet = windowOf(page);
+  const add = sheet.getByRole("button", {
+    name: "Person oder Gruppe hinzufügen",
+  });
+  await expect(add).toBeVisible();
+
+  // The page goes on showing the list as it was until the answer is there.
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => (answer = resolve));
+  await page.route(`**${path}`, async (route) => {
+    if (route.request().method() === "POST") await held;
+    await route.continue();
+  });
+  await add.click();
+  await page
+    .getByRole("menuitemcheckbox", { name: colleague.name, exact: true })
+    .click();
+  await sheet.getByRole("button", { name: "Fertig" }).click();
+  await expect(sheet).toHaveCount(0);
+  await restrictedLock(page).click();
+  await expect(
+    sheet.getByRole("list", { name: "Dürfen bearbeiten" }),
+  ).toContainText(colleague.name);
+  await sheet
+    .getByRole("radio", { name: /^Alle mit Bearbeitungsrecht/ })
+    .click();
+  await expect(
+    page.getByRole("dialog", { name: "Liste aufheben" }),
+  ).toBeVisible();
+  answer();
+});
+
 test("covers the pages below it, which lead to where the list is", async ({
   page,
   browser,
