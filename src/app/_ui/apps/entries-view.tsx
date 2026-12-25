@@ -17,7 +17,7 @@ import { GroupTitle } from "../group-title";
 import { useNear } from "../use-near";
 import type { ChangedPlace } from "./change-value";
 import { useAppScene, type FoundEntries } from "./data";
-import { useEditable } from "./entry-blocks";
+import { useEditable, useMarked } from "./entry-blocks";
 import { EntrySheet } from "./entry-sheet";
 import { ViewFrame } from "./frame";
 import { sectionsOf, summaryTexts } from "./groups";
@@ -65,6 +65,7 @@ export function useOpenEntry(block: View) {
   const [opened, setOpened] = useState<string | null>(null);
   /** The entries that a change has taken out of the view, as long as they are open. */
   const [gone, setGone] = useState<string | null>(null);
+  const marked = useMarked(block.editable);
   const editable = useEditable(block.editable);
   const { fields, imageField } = block.options;
   const place: ChangedPlace = {
@@ -92,13 +93,13 @@ export function useOpenEntry(block: View) {
     ),
     sheet: opened !== null && (
       <EntrySheet
-        {...{ place, editable }}
+        {...{ place, marked, editable }}
         entryId={opened}
         fieldIds={[
           ...new Set([
             ...fields,
             ...(imageField ? [imageField] : []),
-            ...editable,
+            ...marked,
           ]),
         ]}
         isGone={gone === opened}

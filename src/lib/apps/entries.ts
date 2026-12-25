@@ -18,11 +18,13 @@ import { withActingAccount } from "@/lib/db";
 import { isBlockId } from "@/lib/pages/format/ids";
 import { stateOf } from "./entry-state";
 import { addFormulas } from "./formulas";
+import { readApp } from "./seen-as";
 
 /**
  * The entries that an app shows to whoever uses it. The database finds them by the published app alone, see
  * app.app_entries: which of them, which of their fields and in which order. What is asked for here only narrows that
- * down, and only by fields that are shown. Nothing here adds to its answers.
+ * down, and only by fields that are shown. Nothing here adds to its answers. With a personId they are those that this
+ * person gets, for whoever may see the app that way, see seen-as.ts.
  */
 
 /** Null without a block: the entries of a page of kind list, else those of the view in the block. */
@@ -117,10 +119,17 @@ async function select<T>(
   read: "app.app_entries" | "app.app_view_summary" | "app.app_view_chart",
   { appId, pageId, blockId }: AppPlace,
   request: object,
+  personId: string | undefined,
 ): Promise<T | null> {
-  const { rows } = await client.query<{ result: T | null }>(
-    `SELECT ${read}($1, $2, $3, $4::jsonb) AS result`,
+  const { call, values } = readApp(
+    read,
+    ["$1", "$2", "$3", "$4::jsonb"],
     [appId, pageId, blockId, JSON.stringify(request)],
+    personId,
+  );
+  const { rows } = await client.query<{ result: T | null }>(
+    `SELECT ${call} AS result`,
+    values,
   );
   return rows[0]!.result;
 }
@@ -129,16 +138,24 @@ async function selectEntries(
   client: PoolClient,
   place: AppPlace,
   request: object,
+  personId?: string,
 ): Promise<Pick<Found, "entries" | "next"> | Refused | null> {
   const found = await select<Found | Refused>(
     client,
     "app.app_entries",
     place,
     request,
+    personId,
   );
   if (!found || "refused" in found) return found;
   const { entries, next, live, editable } = found;
-  const calculated = await addFormulas(client, place, live ?? [], entries);
+  const calculated = await addFormulas(
+    client,
+    place,
+    live ?? [],
+    entries,
+    personId,
+  );
   return {
     entries: editable
       ? calculated.map((entry) => ({
@@ -170,6 +187,7 @@ export async function listAppEntries(
     after,
     ...query
   }: AppEntriesQuery & { limit: number; after: AppEntryCursor | null },
+  personId?: string,
 ): Promise<
   | { status: "ok"; items: AppEntry[]; next: AppEntryCursor | null }
   | { status: "not_found" }
@@ -177,7 +195,12 @@ export async function listAppEntries(
 > {
   if (!isAppPlace(place)) return { status: "not_found" };
   const found = await withActingAccount(actor, (client) =>
-    selectEntries(client, place, { ...query, limit, ...(after && { after }) }),
+    selectEntries(
+      client,
+      place,
+      { ...query, limit, ...(after && { after }) },
+      personId,
+    ),
   );
   if (!found) return { status: "not_found" };
   if ("refused" in found) return toInvalid(found);
@@ -192,12 +215,15 @@ export async function selectAppEntry(
   client: PoolClient,
   place: AppPlace,
   entryId: string,
+  personId?: string,
 ): Promise<AppEntry | null | undefined> {
   if (!isAppPlace(place) || !UUID.test(entryId)) return undefined;
-  const found = await selectEntries(client, place, {
-    entry: entryId,
-    limit: 1,
-  });
+  const found = await selectEntries(
+    client,
+    place,
+    { entry: entryId, limit: 1 },
+    personId,
+  );
   if (!found || "refused" in found) return undefined;
   const entry = found.entries[0];
   return entry ? toEntry(entry) : null;
@@ -211,9 +237,10 @@ export async function getAppEntry(
   actor: Actor,
   place: Omit<AppPlace, "blockId">,
   entryId: string,
+  personId?: string,
 ): Promise<AppEntry | null> {
   const entry = await withActingAccount(actor, (client) =>
-    selectAppEntry(client, { ...place, blockId: null }, entryId),
+    selectAppEntry(client, { ...place, blockId: null }, entryId, personId),
   );
   return entry ?? null;
 }
@@ -242,6 +269,7 @@ export async function summarizeAppView(
   actor: Actor,
   place: AppPlace & { blockId: string },
   query: Omit<AppEntriesQuery, "sort">,
+  personId?: string,
 ): Promise<
   ({ status: "ok" } & AppViewSummary) | { status: "not_found" } | InvalidQuery
 > {
@@ -252,6 +280,7 @@ export async function summarizeAppView(
       "app.app_view_summary",
       place,
       query,
+      personId,
     ),
   );
   if (!found) return { status: "not_found" };
@@ -281,6 +310,7 @@ export async function readAppChart(
   actor: Actor,
   place: AppPlace & { blockId: string },
   query: Omit<AppEntriesQuery, "sort">,
+  personId?: string,
 ): Promise<
   ({ status: "ok" } & AppChart) | { status: "not_found" } | InvalidQuery
 > {
@@ -291,7 +321,13 @@ export async function readAppChart(
     isCount: boolean;
   };
   const found = await withActingAccount(actor, (client) =>
-    select<Drawn | Refused>(client, "app.app_view_chart", place, query),
+    select<Drawn | Refused>(
+      client,
+      "app.app_view_chart",
+      place,
+      query,
+      personId,
+    ),
   );
   if (!found) return { status: "not_found" };
   if ("refused" in found) return toInvalid(found);

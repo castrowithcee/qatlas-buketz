@@ -14,6 +14,7 @@ import { BASE_IMPORT_JOB } from "@/lib/import/bases/job";
 import { PERSONAL_EXPORT_JOB } from "@/lib/export/personal-export";
 import { INSPECTION_MAIL_JOB } from "@/lib/inspection/job";
 import { logInspectionEvents, tendInspections } from "@/lib/inspection/worker";
+import { reportServices } from "@/lib/instance-overview/report";
 import { PAGE_IMPORT_JOB } from "@/lib/import/pages/job";
 import { FETCH_JOB } from "@/lib/link-previews/job";
 import { tellDeadlines } from "@/lib/notifications/deadlines";
@@ -40,7 +41,10 @@ import {
 } from "@/lib/search/rebuild";
 import { queueSymbolScans } from "@/lib/symbols/scan";
 import { WORKSPACE_PURGE_JOB } from "@/lib/workspaces/purge";
-import { refreshWorkspaceUsage } from "@/lib/workspaces/usage-refresh";
+import {
+  refreshInstanceStorage,
+  refreshWorkspaceUsage,
+} from "@/lib/workspaces/usage-refresh";
 import { handlers } from "./handlers";
 import { writeFileSync } from "node:fs";
 
@@ -56,6 +60,7 @@ const MAX_FETCHES = 2;
 const SCAN_ROUND_INTERVAL_MS = 60_000;
 const UNREAD_ROUND_INTERVAL_MS = 30_000;
 const DATE_ROUND_INTERVAL_MS = 60_000;
+const REPORT_INTERVAL_MS = 15_000;
 // Read by the container healthcheck (compose.yaml): touched after each successful heartbeat.
 const ALIVE_FILE = "/tmp/worker-alive";
 
@@ -216,6 +221,7 @@ async function carryOut(
 async function watchDates(
   name: string,
   look: () => Promise<void>,
+  intervalMs = DATE_ROUND_INTERVAL_MS,
 ): Promise<void> {
   while (!stopping) {
     try {
@@ -223,7 +229,7 @@ async function watchDates(
     } catch (error) {
       log("error", `${name} failed`, errorFields(error));
     }
-    await sleep(DATE_ROUND_INTERVAL_MS);
+    await sleep(intervalMs);
   }
 }
 
@@ -310,6 +316,8 @@ async function main(): Promise<void> {
     watchDates("usage of workspaces", () =>
       refreshWorkspaceUsage(() => stopping),
     ),
+    watchDates("storage of the instance", refreshInstanceStorage),
+    watchDates("state of services", reportServices, REPORT_INTERVAL_MS),
     runJobs({ only: PAGE_IMPORT_JOB }, 1),
     runJobs({ only: BASE_IMPORT_JOB }, 1),
     runJobs({ only: PLACE_PURGE_JOB }, 1),

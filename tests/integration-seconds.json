@@ -6,6 +6,7 @@
   "api-v1-lists.test.ts": 32,
   "api-v1.test.ts": 2,
   "apps-aendern.test.ts": 39,
+  "apps-ansehen-als.test.ts": 240,
   "apps-api.test.ts": 12,
   "apps-lesen.test.ts": 65,
   "apps-papierkorb.test.ts": 29,

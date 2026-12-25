@@ -4,7 +4,7 @@ import { createContext, useContext, useSyncExternalStore } from "react";
 import type { ScheduleDates, ScheduleOptions } from "@/lib/tasks/schedule";
 import type { Moves } from "./schedule-moves";
 
-/** A task of a Gantt chart as far as moving and connecting it needs. */
+/** A task of a Gantt chart, or a project of that of the overview, as far as moving and connecting it needs. */
 export type ScheduleTask = ScheduleDates & {
   id: string;
   title: string;
@@ -33,10 +33,12 @@ export type Schedule = {
   look: (id: string) => Seen;
   /** Gives a task other dates than were seen, and shows them right away. */
   move: (seen: Seen, dates: ScheduleDates) => void;
-  /** Lets a task wait for another one, or no longer. */
-  link: (taskId: string, blockerId: string, isAdded: boolean) => void;
+  /** Lets a task wait for another one, or no longer. Null where nothing waits, as between projects. */
+  link: ((taskId: string, blockerId: string, isAdded: boolean) => void) | null;
   /** Asks for the dates in a sheet. */
   ask: (id: string) => void;
+  /** Said when a bar can lie nowhere else. */
+  turned: string;
   /** Says why something is not done. */
   refuse: (text: string) => void;
 };

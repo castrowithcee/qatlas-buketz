@@ -1,4 +1,5 @@
 import { createHmac, randomBytes, randomUUID } from "node:crypto";
+import { hashPassword } from "better-auth/crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { callByName, callWithValues } from "./forms";
 import { baseUrl, compose, psql, psqlSession } from "./stack";
@@ -66,7 +67,8 @@ INSERT INTO app.auth_session (id, expires_at, token, updated_at, user_id, user_a
 afterAll(() => {
   psqlSession(
     "postgres",
-    `DELETE FROM app.auth_user WHERE id IN ('${anna.id}', '${ben.id}');`,
+    `DELETE FROM app.auth_verification WHERE value = '${ben.id}';
+DELETE FROM app.auth_user WHERE id IN ('${anna.id}', '${ben.id}');`,
   );
 });
 
@@ -107,5 +109,46 @@ describe("the profile", () => {
     await end();
     expect(sessionsOf(anna)).toBe(current);
     expect(sessionsOf(ben)).toBe(sorted(ben.sessions));
+  });
+
+  it("ends all former access with a new password, however many sessions there are", async () => {
+    const former = randomBytes(18).toString("base64url");
+    const out = psqlSession(
+      "postgres",
+      `INSERT INTO app.auth_account (id, account_id, provider_id, user_id, password, updated_at)
+  VALUES (gen_random_uuid(), '${anna.id}', 'credential', '${anna.id}', '${await hashPassword(former)}', now());
+INSERT INTO app.auth_session (id, expires_at, token, updated_at, user_id)
+  SELECT gen_random_uuid(), now() + interval '1 hour', gen_random_uuid(), now(), '${anna.id}' FROM generate_series(1, 150);
+INSERT INTO app.auth_verification (id, identifier, value, expires_at)
+  SELECT gen_random_uuid(), gen_random_uuid(), id, now() + interval '1 hour' FROM unnest(ARRAY['${anna.id}', '${ben.id}']) id;`,
+    );
+    expect(out).not.toContain("ERROR");
+    const change = (currentPassword: string, headers: HeadersInit) =>
+      fetch(new URL("/api/auth/change-password", baseUrl), {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Origin: new URL(baseUrl).origin,
+          ...headers,
+        },
+        body: JSON.stringify({
+          currentPassword,
+          newPassword: randomBytes(18).toString("base64url"),
+        }),
+      });
+    const count = () => sessionsOf(anna).split(",").length;
+    const before = count();
+    expect((await change("wrong", { Cookie: cookie })).status).toBe(400);
+    expect(count()).toBe(before);
+
+    expect((await change(former, { Cookie: cookie })).status).toBe(200);
+    expect(sessionsOf(anna)).toBe(anna.sessions[0]);
+    expect(sessionsOf(ben)).toBe(sorted(ben.sessions));
+    expect(
+      psql(
+        "postgres",
+        `SELECT string_agg(value, ',') FROM app.auth_verification WHERE value IN ('${anna.id}', '${ben.id}')`,
+      ),
+    ).toBe(ben.id);
   });
 });
