@@ -21,6 +21,8 @@ export const MAX_BLOCKS = 200;
 export const MAX_APP_BYTES = 500_000;
 export const MAX_APP_TEXT = 5_000;
 export const MAX_FORM_FIELDS = 100;
+/** Entries that a link in a form offers at once. Whoever looks for another one types a part of its name. */
+export const MAX_FORM_CHOICES = 50;
 export const MAX_GRANTS = 100;
 const MAX_EDITABLE_FIELDS = 500;
 
@@ -103,7 +105,7 @@ const formSchema = z
       .max(MAX_FORM_FIELDS)
       .meta({
         description:
-          "What is filled in, in this order. No computed field, and none of presets.",
+          "What is filled in, in this order. No computed field, no file, and none of presets. A link only to entries of the same base: whoever may send the form can look for these by their name.",
       }),
     presets: z
       .array(

@@ -94,9 +94,12 @@ export async function loadAppSource(
       WHERE f.id = ANY ($2::uuid[]) AND t.base_id = $1`,
     [
       baseId,
-      [...lists, ...shown].flatMap(({ own }) =>
-        own?.length === 2 ? [own[0]] : [],
-      ),
+      [
+        ...[...lists, ...shown].flatMap(({ own }) =>
+          own?.length === 2 ? [own[0]] : [],
+        ),
+        ...forms.flatMap(({ fields }) => fields.map(({ fieldId }) => fieldId)),
+      ],
     ],
   );
   const named = [
@@ -116,6 +119,14 @@ export async function loadAppSource(
         presets.map(({ fieldId }) => fieldId),
       ),
     ],
+  );
+  const { rows: demanded } = await client.query<{
+    id: string;
+    tableId: string;
+  }>(
+    `SELECT id, table_id AS "tableId" FROM base_field
+      WHERE base_id = $1 AND table_id = ANY ($2::uuid[]) AND required AND default_value IS NULL ORDER BY position, id`,
+    [baseId, [...new Set(forms.map(({ tableId }) => tableId))]],
   );
   const { rows: rules } = blocksOf(apps, "button").length
     ? await client.query<{ rule: string; tableId: string }>(
@@ -150,7 +161,11 @@ export async function loadAppSource(
     const all: BaseViewOptions[] =
       filtered.get(id)?.map(({ options }) => options) ?? [];
     const table = await loadViewSource(client, baseId, id, all);
-    loaded.push([id, { ...table, choosable }]);
+    const required = demanded.filter(({ tableId }) => tableId === id);
+    loaded.push([
+      id,
+      { ...table, choosable, demanded: new Set(required.map(({ id }) => id)) },
+    ]);
   }
   return {
     tables: new Map(loaded),

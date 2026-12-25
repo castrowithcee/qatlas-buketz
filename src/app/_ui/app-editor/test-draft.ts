@@ -74,6 +74,7 @@ const field = (
   type: AppEditor["options"]["tables"][number]["fields"][number]["type"],
 ) => ({
   ...{ id, name, type, editable: type !== "link", link: null },
+  ...{ asked: type !== "link", preset: type !== "person", demanded: false },
   ...{ lookup: null, result: null, reads: null, options: [] },
 });
 export const options: AppEditor["options"] = {
@@ -100,6 +101,7 @@ export const options: AppEditor["options"] = {
       ],
     },
   ],
+  rules: [],
   people: [{ id: ME, name: "Jana", member: true }],
   grants: [],
 };
