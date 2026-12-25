@@ -1,61 +1,19 @@
-import type { Readable } from "node:stream";
 import { registerContents } from "@/lib/files";
-import { listArchive, readArchiveEntries } from "@/lib/reader/client";
+import { MAX_ENTRY_BYTES } from "@/lib/reader/protocol";
 import {
-  MAX_ENTRIES_PER_REQUEST,
-  MAX_ENTRY_BYTES,
-  type UnreadableReason,
-} from "@/lib/reader/protocol";
-import { getStorage } from "@/lib/storage";
-import { normalizePath, type SourceEntry } from "./collection";
-import { PageImportFailure, whileCurrent, type PageImportJob } from "./job";
-import type { PageImportError } from "./rules";
+  readEntries,
+  writeContents,
+  type ArchiveEntry,
+  type StoredContent,
+} from "../archive";
+import { normalizePath } from "./collection";
+import { whileCurrent, type PageImportJob } from "./job";
 import { selectUploadPlace } from "./upload";
 
-/**
- * The contents of an import in the storage, and how those of an archive get there. Only the reader
- * service opens an archive.
- */
+/** The contents of an import in the storage, and how those of an archive get there. */
 
-/** Bytes per request to the reader. They are held in memory here. */
-const BATCH_BYTES = 32 * 1024 * 1024;
-const WRITES = 8;
-
-export type StoredContent = {
-  storageKey: string;
-  size: number;
-  sha256: string;
-};
 /** By path, null for the archive. */
 export type StoredContents = Map<string | null, StoredContent>;
-
-const archiveError = (reason: UnreadableReason): PageImportError => {
-  switch (reason) {
-    case "password":
-      return "archive_password";
-    case "damaged":
-      return "archive_damaged";
-    case "too-large":
-      return "archive_too_large";
-    default:
-      return "archive_unreadable";
-  }
-};
-
-/** Opens a content for work and closes it whatever happens. */
-export async function withContent<T>(
-  { storageKey }: StoredContent,
-  work: (content: Readable) => Promise<T>,
-): Promise<T> {
-  const content = await getStorage().read(storageKey);
-  // Whoever reads the stream learns of an error too.
-  content.on("error", () => {});
-  try {
-    return await work(content);
-  } finally {
-    content.destroy();
-  }
-}
 
 /** Null when the import no longer waits for this job. */
 export const selectContents = (
@@ -71,52 +29,6 @@ export const selectContents = (
     );
     return new Map(rows.map(({ path, ...content }) => [path, content]));
   });
-
-export type ArchiveEntry = SourceEntry & { index: number; encrypted: boolean };
-
-export async function listEntries(
-  archive: StoredContent,
-): Promise<ArchiveEntry[]> {
-  const listed = await withContent(archive, (content) => listArchive(content));
-  if (listed.status === "unreadable") {
-    throw new PageImportFailure(archiveError(listed.reason));
-  }
-  return listed.entries.map((entry, index) => ({ ...entry, index }));
-}
-
-/**
- * The contents of entries, in batches that fit into the memory. Reads each batch when it is asked
- * for it.
- */
-export async function* readEntries<T extends ArchiveEntry>(
-  archive: StoredContent,
-  entries: readonly T[],
-): AsyncGenerator<{ entry: T; content: Uint8Array }[]> {
-  if (entries.some(({ encrypted }) => encrypted)) {
-    throw new PageImportFailure("archive_password");
-  }
-  for (let at = 0; at < entries.length;) {
-    let end = at;
-    for (
-      let bytes = 0;
-      end < entries.length &&
-      end - at < MAX_ENTRIES_PER_REQUEST &&
-      (end === at || bytes + entries[end]!.size <= BATCH_BYTES);
-      end++
-    ) {
-      bytes += entries[end]!.size;
-    }
-    const batch = entries.slice(at, end);
-    const read = await withContent(archive, (content) =>
-      readArchiveEntries(content, batch),
-    );
-    if (read.status === "unreadable") {
-      throw new PageImportFailure(archiveError(read.reason));
-    }
-    yield batch.map((entry, i) => ({ entry, content: read.contents[i]! }));
-    at = end;
-  }
-}
 
 /**
  * Puts the entries of these paths into the storage as contents of the import, those that are there
@@ -164,23 +76,11 @@ export async function storeContents(
     ),
   );
   if (!keys) return false;
-  const stored: (StoredContent & { path: string })[] = [];
-  for (let at = 0; at < added.length; at += WRITES) {
-    const written = added
-      .slice(at, at + WRITES)
-      .map(async ({ path, content }, i) => {
-        const storageKey = keys[at + i]!;
-        const file = await getStorage().write(
-          storageKey,
-          (async function* () {
-            yield content;
-          })(),
-          content.length,
-        );
-        return { path, storageKey, ...file };
-      });
-    stored.push(...(await Promise.all(written)));
-  }
+  const written = await writeContents(
+    keys,
+    added.map(({ content }) => content),
+  );
+  const stored = written.map((file, i) => ({ path: added[i]!.path, ...file }));
   const isCurrent = await whileCurrent(job, async (client) => {
     await client.query(
       `INSERT INTO page_import_content (storage_key, import_id, workspace_id, path, size, sha256)

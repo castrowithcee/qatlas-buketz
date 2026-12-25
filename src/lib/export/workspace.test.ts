@@ -906,7 +906,7 @@ describe("the archive of a workspace", () => {
 
 describe("the name of a file in the archive", () => {
   it("is safe and keeps the extension, however long the name is", async () => {
-    const { nameInArchive } = await import("./archive");
+    const { nameInArchive } = await import("./names");
     expect(nameInArchive("Plan.tar.gz")).toBe("Plan.tar.gz");
     expect(nameInArchive("con.txt")).toBe("_con.txt");
     expect(nameInArchive(".env")).toBe("Datei.env");
