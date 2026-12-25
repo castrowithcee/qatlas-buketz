@@ -1,4 +1,18 @@
 export * from "./access";
+export {
+  getAppEditorDraft,
+  type AppEditorDraft,
+  type DraftPlace,
+} from "./draft";
+export {
+  getDraftEntry,
+  getDraftFile,
+  listDraftEntries,
+  readDraftChart,
+  summarizeDraftView,
+  type DraftTarget,
+} from "./draft-entries";
+export { getAppEditorOptions, type AppEditorOptions } from "./editor-options";
 export * from "./entries";
 export * from "./entry-change";
 export { getAppFile } from "./files";
