@@ -108,6 +108,7 @@ export type {
 export * from "./formulas";
 export * from "./history";
 export * from "./history-changes";
+export * from "./history-choices";
 export type {
   BaseHistoryActor,
   BaseHistoryField,

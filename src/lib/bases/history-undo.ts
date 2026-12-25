@@ -330,3 +330,33 @@ export function getBaseUndo(
     },
   );
 }
+
+/**
+ * The undos of a base that the worker still runs, and those of one day that it ran, the latest first. So that whoever
+ * comes back to the history learns how they went. Small ones are done with their request and are not among them.
+ */
+export function listBaseUndos(
+  actor: Actor,
+  baseId: string,
+): Promise<{ status: "ok"; items: BaseUndo[] } | Refused> {
+  return withActingAccount<{ status: "ok"; items: BaseUndo[] } | Refused>(
+    actor,
+    async (client) => {
+      const denied = await deniedFor(client, baseId);
+      if (denied) return denied;
+      const { rows } = await client.query<{ id: string }>(
+        `SELECT u.id FROM base_undo u
+          CROSS JOIN LATERAL app.base_undo_progress(u.id, 0) p
+          WHERE u.base_id = $1
+            AND (u.status = 'running' OR p.total > $2 AND u.created_at > now() - interval '1 day')
+          ORDER BY u.created_at DESC LIMIT 5`,
+        [baseId, MAX_WRITTEN_ENTRIES],
+      );
+      const items: BaseUndo[] = [];
+      for (const { id } of rows) {
+        items.push((await selectUndo(client, baseId, id))!);
+      }
+      return { status: "ok", items };
+    },
+  );
+}

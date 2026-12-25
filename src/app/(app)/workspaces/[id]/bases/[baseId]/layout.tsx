@@ -6,6 +6,7 @@ import {
   baseTablesPath,
   filesPath,
 } from "@/lib/auth/routes";
+import { hasPlacePermission } from "@/lib/permissions";
 import { requireBase } from "./base";
 import { BaseHeader } from "./base-header";
 import { LiveBase } from "./live-base";
@@ -20,6 +21,12 @@ export default async function BaseLayout({
 }) {
   const { id, baseId } = await params;
   const { actor, base, canManage } = await requireBase(id, baseId);
+  const seesHistory = await hasPlacePermission(
+    "base",
+    actor,
+    baseId,
+    "project.history",
+  );
 
   return (
     <LiveBase
@@ -39,6 +46,7 @@ export default async function BaseLayout({
               archived: base.archived,
             }}
             canManage={canManage}
+            seesHistory={seesHistory}
           />
         }
         tabs={
