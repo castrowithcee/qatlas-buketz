@@ -15,6 +15,7 @@ import { isPageOf, UUID } from "@/lib/pages/read";
 import { StorageNotFoundError } from "@/lib/storage";
 import { addSymbol } from "@/lib/symbols";
 import { muteWebhooks } from "@/lib/webhooks";
+import { withContent, type StoredContent } from "../archive";
 import { EXECUTION_SHOWN_SQL } from "../job";
 import { nextPart, PART } from "../plan";
 import type { PreviewOutcome } from "../rules";
@@ -26,7 +27,6 @@ import {
   type WrittenPage,
 } from "./compare";
 import { selectCurrent } from "./comparison";
-import { withContent, type StoredContent } from "./contents";
 import {
   selectPageImportState,
   lockPageImport,

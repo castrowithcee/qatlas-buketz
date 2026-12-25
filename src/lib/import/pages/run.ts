@@ -1,4 +1,5 @@
 import { StorageNotFoundError } from "@/lib/storage";
+import { ArchiveFailure } from "../archive";
 import { executePages } from "./execute";
 import { PageImportFailure, whileCurrent, type PageImportJob } from "./job";
 import { makePagePreview } from "./preview";
@@ -33,7 +34,7 @@ export async function runPageImport(
   } catch (error) {
     // Another try would end the same way.
     const code =
-      error instanceof PageImportFailure
+      error instanceof PageImportFailure || error instanceof ArchiveFailure
         ? error.code
         : error instanceof StorageNotFoundError
           ? "content_missing"

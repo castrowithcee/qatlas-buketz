@@ -1,20 +1,24 @@
+import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
 import { UUID } from "@/lib/bases/entry";
 import { withActingAccount } from "@/lib/db";
+import { getStorage } from "@/lib/storage";
 import {
   listItems,
   type ImportJob,
   type ItemPage,
   type ItemQuery,
 } from "../job";
-import { startBaseComparison } from "./comparison";
+import { startBaseComparison, type BaseComparison } from "./comparison";
 import {
   countBaseEntry,
   nothingCounted,
   reconcileBaseEntry,
+  type BaseReconciliation,
   type ReconciledBaseEntry,
 } from "./count";
-import { selectBaseMapping, whileCurrent } from "./job";
+import { countFiles, selectKnownFiles } from "./files";
+import { selectBaseMapping, whileCurrent, type ImportBase } from "./job";
 import type { BaseReconciledOutcome } from "./rules";
 import { selectStructureGaps } from "./structure";
 
@@ -63,6 +67,7 @@ export async function reconcileBaseImport(job: ImportJob): Promise<void> {
     if (last === 0) break;
     done = last;
   }
+  if (!(await reconcileFiles(job, comparison, total))) return;
   await whileCurrent(job, async (client, { baseId, source }) => {
     const { rows } = await client.query<{ table: string; count: number }>(
       `SELECT o.origin_table AS "table", count(*)::integer AS count FROM ${ABSENT_SQL}
@@ -87,6 +92,56 @@ export async function reconcileBaseImport(job: ImportJob): Promise<void> {
       [importId, JSON.stringify(total)],
     );
   });
+}
+
+const STATS = 8;
+
+/** Adds the files of an archive. False when the import no longer waits for this job. */
+async function reconcileFiles(
+  job: ImportJob,
+  { structure, namedFiles }: BaseComparison,
+  { contents, folders }: BaseReconciliation,
+): Promise<boolean> {
+  if (!structure.folders) return true;
+  const found = await whileCurrent(job, async (client, base) => ({
+    ...(await countFiles(client, base, structure, namedFiles)),
+    known: await selectKnownFiles(client, base),
+    folders: await countFolders(client, base, structure.folders!),
+  }));
+  if (!found) return false;
+  folders.source = structure.folders.length;
+  folders.base = found.folders;
+  const { resolved, known } = found;
+  const there = [...resolved].filter(([, { fileId }]) => fileId !== null);
+  contents.source = resolved.size;
+  contents.base = there.length;
+  contents.missing = resolved.size - there.length;
+  for (let at = 0; at < there.length; at += STATS) {
+    const whole = await Promise.all(
+      there.slice(at, at + STATS).map(async ([id, { state }]) => {
+        if (state !== "same") return false;
+        const { storageKey, size } = known.get(id)!;
+        return (await getStorage().stat(storageKey!))?.size === size;
+      }),
+    );
+    contents.different += whole.filter((isWhole) => !isWhole).length;
+  }
+  return true;
+}
+
+/** Those of the source that are in the base. */
+async function countFolders(
+  client: PoolClient,
+  { baseId, source }: ImportBase,
+  folders: readonly { id: string }[],
+): Promise<number> {
+  const { rows } = await client.query<{ count: number }>(
+    `SELECT count(*)::integer AS count
+       FROM base_import_origin o JOIN file_folder d ON d.id = o.folder_id AND d.place_id = o.base_id
+      WHERE o.base_id = $1 AND o.source = $2 AND o.kind = 'folder' AND o.origin_id = ANY ($3::text[])`,
+    [baseId, source, folders.map(({ id }) => id)],
+  );
+  return rows[0]!.count;
 }
 
 export type BaseReconciledItem = {

@@ -10,6 +10,7 @@ import {
 import {
   BASE_EXCEPTIONS,
   BASE_EXECUTION_RESULTS,
+  BASE_FILE_STATES,
   BASE_IMPORT_ERRORS,
   BASE_IMPORT_FORMATS,
   BASE_IMPORT_STATUSES,
@@ -26,6 +27,7 @@ import {
   SOURCE_MAX_LENGTH,
 } from "@/lib/import/bases/rules";
 import { CSV_DELIMITERS, CSV_MAX_COLUMNS } from "@/lib/import/csv";
+import { MAX_ARCHIVE_ENTRIES, MAX_INPUT_BYTES } from "@/lib/reader/protocol";
 import { versionField, type Endpoint } from "../contract";
 import { listQuery } from "../query";
 import { numberFormatSchema } from "./base-fields";
@@ -45,7 +47,7 @@ const stateShape = {
   }),
   errorCode: z.enum(BASE_IMPORT_ERRORS).nullable().meta({
     description:
-      "Why it failed, null otherwise. invalid_json, invalid_format, invalid_csv, too_large: see error. format_newer: the file has a newer version of the format. content_missing: it is not in the storage any more. base_archived: bring the base back. internal: request the same step again. A file that is wrong goes into a new import, a CSV file can also be read again with other settings.",
+      "Why it failed, null otherwise. invalid_json, invalid_format, invalid_csv, too_large: see error. format_newer: the file has a newer version of the format. archive_password, archive_damaged, archive_unreadable: the ZIP cannot be opened. archive_too_large: it has too many entries or unpacks to too much. archive_entries: it has a path twice, or files/ does not hold what base.json names. unsafe_path: a path is absolute, too long, leads upwards or holds what no path should, or an entry is a link. content_missing: it is not in the storage any more. base_archived: bring the base back. internal: request the same step again. A file that is wrong goes into a new import, a CSV file can also be read again with other settings.",
   }),
   tableCount: z.int().nullable().meta({
     description: "Tables in the file, null until it was read.",
@@ -144,6 +146,12 @@ const countedShape = {
     "Links that the entries name, at each end that does.",
     "Links of the entries in the fields that the source names for them.",
   ),
+  files: both(
+    "Files that the entries name, in a field that takes files or attached to the entry, at each of them.",
+    "Files of the entries there that the account sees.",
+  )
+    .optional()
+    .meta({ description: "Not there for an import of an earlier release." }),
   exceptions: z.int().meta({
     description: "What did not come as the source says it, as in the preview.",
   }),
@@ -152,6 +160,19 @@ const countedShape = {
       "Entries of earlier imports from the same source that this one does not name. Nothing happens to them.",
   }),
 };
+
+const FILE_STATES =
+  "new: comes with the import. same: is there with the content that the source tells. different: is there with another content, which only overwriting replaces. missing_file: the archive has no content for it, or the import is no archive. damaged_file: its content has another size or checksum than the archive says. large_file: it is larger than this instance takes. unavailable_file: an earlier import made it, but the account does not see it now.";
+const fileCounts = z
+  .object(
+    Object.fromEntries(
+      BASE_FILE_STATES.map((state) => [state, z.int()]),
+    ) as Record<(typeof BASE_FILE_STATES)[number], z.ZodInt>,
+  )
+  .optional()
+  .meta({
+    description: `The files that the entries name where files can come, and all that belong to the base of the source, each once, by their state in /api/v1/base-imports/{importId}/files. Not there for an import of an earlier release. ${FILE_STATES}`,
+  });
 
 export const baseImportSchema = z.object({
   ...stateShape,
@@ -183,7 +204,7 @@ export const baseImportSchema = z.object({
   }),
   notImported: z.array(z.string()).nullable().meta({
     description:
-      "Properties of the format that the file has and an import does not take over, such as tables.views, automations and apps.",
+      "Properties of the format that the file has and an import does not take over, such as tables.views, automations and apps. Without an archive also entries.attachments and folders.",
   }),
   csv: z
     .object({
@@ -220,6 +241,7 @@ export const baseImportSchema = z.object({
       newTables: z.int(),
       newFields: z.int(),
       newOptions: z.int(),
+      files: fileCounts,
       needsManage: z.boolean().meta({
         description:
           "Whether the import adds tables, fields or options, which needs the permission to manage the base.",
@@ -279,6 +301,21 @@ export const baseImportSchema = z.object({
           description:
             "Tables, fields and options that the import was to add and that are not in the base as they should be. That happens when the permission to manage the base ends meanwhile, or for a default without a counterpart.",
         }),
+      contents: both(
+        "Files of an archive that come with it, each once.",
+        "Those of them that the account sees in the base, or wherever they were moved.",
+      )
+        .extend({ different: z.int(), missing: z.int() })
+        .optional()
+        .meta({
+          description:
+            "The files themselves, whatever names them. different: there, but not with the size and checksum of the source. missing: not there for the account, see the state of the file. Not there for an import of an earlier release.",
+        }),
+      folders: both("Folders in the archive.", "Those of them in the base.")
+        .optional()
+        .meta({
+          description: "Not there for an import of an earlier release.",
+        }),
       tables: z.array(
         z.object({
           table: untrusted("Id in the source."),
@@ -294,7 +331,7 @@ export const baseImportSchema = z.object({
               fieldId: z.uuid().nullable(),
               source: z.int().meta({
                 description:
-                  "Entries with a value in the source, of a link field its links.",
+                  "Entries with a value in the source, of a link field its links and of one with files these.",
               }),
               base: z.int().nullable().meta({
                 description:
@@ -415,7 +452,7 @@ const targetField = z.uuid().nullable().meta({
 });
 const typeField = z.enum(BASE_FIELD_TYPES).nullable().meta({
   description:
-    "Of a new field, null otherwise. A text takes any value, everything else has to fit the type in the source. Never file: of files only the names come, as text.",
+    "Of a new field, null otherwise. A text takes any value, everything else has to fit the type in the source. file only from an archive and for a field with files.",
 });
 const mappingItemShape = {
   ...objectShape,
@@ -429,7 +466,7 @@ const mappingItemShape = {
   }),
   notices: z.array(z.enum(BASE_NOTICES)).meta({
     description:
-      "formula: the results come as values and the formula into the description. unknown_type: the type is not known here, the values come as text. computed_type: Buketz fills such a field itself, so the values of the source come as a date or text. files: the names of the files come as text, with their address if there is one. outside_link: it leads out of the file, so the names of what it links to come as text. lookup_as_text: what it reads does not come, the values come as text. target_left_out: it links to a table that is left out and is left out as well. other_side_apart: the field and the one on the other side do not belong together in the base, each shows the links on its own. text_shortened: name or description is too long. name_field_added: no field of the table can name an entry, so one is added in front.",
+      "formula: the results come as values and the formula into the description. unknown_type: the type is not known here, the values come as text. computed_type: Buketz fills such a field itself, so the values of the source come as a date or text. files: the names of the files come as text, with their address if there is one, because the import is no archive or the field takes text. outside_link: it leads out of the file, so the names of what it links to come as text. lookup_as_text: what it reads does not come, the values come as text. target_left_out: it links to a table that is left out and is left out as well. other_side_apart: the field and the one on the other side do not belong together in the base, each shows the links on its own. text_shortened: name or description is too long. name_field_added: no field of the table can name an entry, so one is added in front.",
   }),
   newName: z.string().nullable().meta({
     description: "What a new table or field is called. Untrusted content.",
@@ -490,16 +527,16 @@ const previewItemShape = {
       z.object({
         field: z.string().nullable().meta({
           description:
-            "Id of the field in the source, null for the description. Untrusted content.",
+            "Id of the field in the source, null for the description, a text, and for the files attached to the entry, a list. Untrusted content.",
         }),
         fieldId: z.uuid().nullable().meta({
           description:
-            "The field in the base, null for the description and for a field that comes with the import.",
+            "The field in the base, null for the description, attached files and a field that comes with the import.",
         }),
         oldValue: z.unknown().meta({ description: "In the base." }),
         newValue: z.unknown().meta({
           description:
-            "From the source, as the API carries it. An option or entry that only comes with the import stands as { originId } in the place of an id. Untrusted content.",
+            "From the source, as the API carries it. An option, entry or file that only comes with the import stands as { originId } in the place of an id, and so does a file whose content differs. Untrusted content.",
         }),
       }),
     )
@@ -512,11 +549,11 @@ const previewItemShape = {
       z.object({
         field: z.string().nullable().meta({
           description:
-            "Id of the field in the source, null for the description or a field that the source does not have. Untrusted content.",
+            "Id of the field in the source, null for the description, the files attached to the entry or a field that the source does not have. Untrusted content.",
         }),
         reason: z.enum(BASE_EXCEPTIONS).meta({
           description:
-            "invalid_value: it does not fit the type, see message. not_mapped: the option or person has no counterpart. unknown_option, unknown_person, unknown_file: the file does not hold it. inactive_option: the option is out of use in the base. missing_link: the linked entry is neither in the file nor imported before. too_many_links: the field takes one. link_taken: several entries name an entry that takes only one. outside_link: number of targets out of the file, whose names come as text. hidden: number of links that the source did not show to whoever exported it. required: the base requires a value of the field. in_trash: somebody deleted the entry that an earlier import made of it. It is neither added again nor restored.",
+            "invalid_value: it does not fit the type, see message. not_mapped: the option or person has no counterpart. unknown_option, unknown_person, unknown_file: the file does not hold it. missing_file, damaged_file, large_file, unavailable_file: the content of a file does not come, see the states of the files. Whatever the entry in the base has stays then. too_many_files: an entry takes no more, so none of the list comes. inactive_option: the option is out of use in the base. missing_link: the linked entry is neither in the file nor imported before. too_many_links: the field takes one. link_taken: several entries name an entry that takes only one. outside_link: number of targets out of the file, whose names come as text. hidden: number of links or files that the source did not show to whoever exported it. required: the base requires a value of the field. in_trash: somebody deleted the entry that an earlier import made of it. It is neither added again nor restored.",
         }),
         message: z.string().nullable(),
         value: z.union([z.string(), z.number(), z.boolean()]).nullable().meta({
@@ -578,7 +615,7 @@ const executionItemShape = {
       z.object({
         code: z.enum(BASE_PROBLEM_CODES).meta({
           description:
-            "forbidden: the account no longer manages the base and may not overwrite. conflict: somebody changed the entry or its links since the preview, and that stays. stale_preview: the entry is no longer what the preview saw, make a new import. not_created: its table, or the field or option of the value, could not be added, see structure in the reconciliation. required: the base requires a value of the field that message names. invalid_value: the base does not take the value any more, see message. missing_link: the entries in references are not in the base. link_taken: they take one link and have another one. in_trash: somebody deleted the entry that an earlier import made of it, and that stays.",
+            "forbidden: the account no longer manages the base and may not overwrite. conflict: somebody changed the entry or its links since the preview, and that stays. stale_preview: the entry is no longer what the preview saw, make a new import. not_created: its table, or the field or option of the value, could not be added, see structure in the reconciliation. required: the base requires a value of the field that message names. invalid_value: the base does not take the value any more, see message. missing_link: the entries in references are not in the base. link_taken: they take one link and have another one. missing_file: the files in references did not become files of the base. too_many_files: the entry takes no more. in_trash: somebody deleted the entry that an earlier import made of it, and that stays.",
         }),
         field: z.string().nullable().meta({
           description:
@@ -587,7 +624,7 @@ const executionItemShape = {
         message: z.string().nullable(),
         references: z.array(z.string()).meta({
           description:
-            "Ids in the source of the linked entries that cause it. Untrusted content.",
+            "Ids in the source of the linked entries or files that cause it. Untrusted content.",
         }),
       }),
     )
@@ -679,6 +716,24 @@ export const basePreviewListQuerySchema = listQuery(
   }),
 });
 
+const importFileShape = {
+  number: z.int().meta({ description: "From 1, in the order of the source." }),
+  id: untrusted("Id in the source."),
+  name: untrusted("In the source."),
+  size: z.int().nullable().meta({
+    description: "In bytes, null when the source does not tell.",
+  }),
+  state: z.enum(BASE_FILE_STATES).meta({ description: FILE_STATES }),
+  fileId: z.uuid().nullable().meta({
+    description: "The file here, null when there is none for the account.",
+  }),
+};
+export const BASE_IMPORT_FILE_FIELDS = Object.keys(importFileShape);
+export const baseImportFileListQuerySchema = listQuery(
+  BASE_IMPORT_FILE_FIELDS,
+  BASE_IMPORT_FILE_FIELDS,
+).extend({ state: z.enum(BASE_FILE_STATES).optional() });
+
 const nextCursor = z.string().nullable().meta({
   description: "Cursor of the next page, null on the last page.",
 });
@@ -739,7 +794,7 @@ export const baseImportEndpoints: Endpoint[] = [
     method: "POST",
     path: `${IMPORT}/content`,
     summary: "Upload the file of an import into a base",
-    description: `The body is the file itself, neither a form nor encoded; its Content-Type is ignored. For an import of the format ${BASE_FORMAT} it is the JSON described here, in version ${BASE_FORMAT_VERSION}, and for csv the bytes of a CSV file in UTF-8, with or without byte order mark. At most ${MAX_BASE_FILE_BYTES / MB} MiB and the size limit of the instance for a file, else 413, and at most ${MAX_BASE_ENTRIES} entries. The file is only checked when it is read. Another one takes the place of the one before, 409 once the reading was requested. A repetition with the same Idempotency-Key has to send it again and gets the first answer. ${ownOnly}`,
+    description: `The body is the file itself, neither a form nor encoded; its Content-Type is ignored. For an import of the format ${BASE_FORMAT} it is the JSON described here, in version ${BASE_FORMAT_VERSION}, or a ZIP with it as base.json and the contents of files below files/, as the export of a base makes it. Only a ZIP brings files and folders along. For csv it is the bytes of a CSV file in UTF-8, with or without byte order mark. At most ${MAX_BASE_FILE_BYTES / MB} MiB, a ZIP ${MAX_INPUT_BYTES / MB} MiB with ${MAX_ARCHIVE_ENTRIES} entries, and the size limit of the instance for a file, else 413, and at most ${MAX_BASE_ENTRIES} entries. The file is only checked when it is read. Another one takes the place of the one before, 409 once the reading was requested. A repetition with the same Idempotency-Key has to send it again and gets the first answer. ${ownOnly}`,
     params: baseImportParamsSchema,
     body: "binary",
     jsonFile: baseFormatSchema,
@@ -825,9 +880,9 @@ export const baseImportEndpoints: Endpoint[] = [
     path: `${IMPORT}/execution`,
     summary: "Execute the preview of an import into a base",
     description: [
-      "Needs a complete preview, and its version. The base is written in the background with the rights that whoever requests it here has at that time: first new tables, fields and options, then the entries, then the links between them, and last what a new field requires, its default and its place. New entries come without defaults. An entry that is there already keeps everything it has, also where the source differs, unless overwrite names it. What cannot be written is kept as a problem of its entry and does not stop the others. The status and execution of the import tell how far it is, its reconciliation what arrived.",
+      "Needs a complete preview, and its version. The base is written in the background with the rights that whoever requests it here has at that time: first new tables, fields and options, then the files and folders of an archive, then the entries, then the files attached to them, then the links between them, and last what a new field requires, its default and its place. New entries come without defaults. An entry that is there already keeps everything it has, also where the source differs, unless overwrite names it. What cannot be written is kept as a problem of its entry and does not stop the others. The status and execution of the import tell how far it is, its reconciliation what arrived.",
       "Adding tables, fields or options needs the permission to manage the base, 403 when the summary says needsManage and it is not there. When it ends meanwhile, new entries still come as far as their tables and fields are there.",
-      "overwrite needs the permission to manage the base as well, 403 without it. Such an entry gets exactly the changes that the preview shows, emptied values and links it loses included. When anybody changed it since the preview, or the permission is gone by then, it stays as it is. An entry that is not in the import, or has not the outcome different, answers 400 and starts nothing.",
+      "overwrite needs the permission to manage the base as well, 403 without it. Such an entry gets exactly the changes that the preview shows, emptied values and links it loses included. A file that such an entry names and whose content differs gets that of the source as a new version, and with different so does every other file of the import. What the source does not bring along takes no file away. When anybody changed it since the preview, or the permission is gone by then, it stays as it is. An entry that is not in the import, or has not the outcome different, answers 400 and starts nothing.",
       "Request it again with the current version and without overwrite when it failed or makes no progress: it goes on where it stopped with the entries chosen first, and does nothing twice. Naming overwrite then answers 409. To choose others, begin a new import from the same source, which finds everything again that is there.",
       ownOnly,
     ].join("\n\n"),
@@ -862,6 +917,21 @@ export const baseImportEndpoints: Endpoint[] = [
     responses: {
       200: z.object({
         data: z.array(z.object(reconciledItemShape).partial()),
+        ...pageShape,
+      }),
+    },
+    errors: [409],
+  },
+  {
+    method: "GET",
+    path: `${IMPORT}/files`,
+    summary: "The files of an import into a base",
+    description: `Every file that the source lists, in its order, with where it stands now: before the execution what would come, after it what came. 409 until it was read. ${ownOnly}`,
+    params: baseImportParamsSchema,
+    query: baseImportFileListQuerySchema,
+    responses: {
+      200: z.object({
+        data: z.array(z.object(importFileShape).partial()),
         ...pageShape,
       }),
     },

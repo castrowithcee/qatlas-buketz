@@ -75,7 +75,7 @@ export async function recordOrigins(
   client: PoolClient,
   { workspaceId, baseId, source }: ImportBase,
   objects: readonly (Pick<SourceObject, "table" | "field" | "source"> & {
-    kind: Exclude<BaseMappingKind, "person"> | "entry";
+    kind: Exclude<BaseMappingKind, "person"> | "entry" | "file" | "folder";
     target: string;
   })[],
 ): Promise<void> {
@@ -83,17 +83,20 @@ export async function recordOrigins(
   await client.query(
     `INSERT INTO base_import_origin AS o
             (workspace_id, base_id, source, kind, origin_table, origin_field, origin_id,
-             table_id, field_id, option_id, entry_id)
+             table_id, field_id, option_id, entry_id, file_id, folder_id)
      SELECT $1::uuid, $2::uuid, $3::text, r.kind, COALESCE(r."table", ''), COALESCE(r.field, ''), r.source,
             CASE r.kind WHEN 'table' THEN r.target END, CASE r.kind WHEN 'field' THEN r.target END,
-            CASE r.kind WHEN 'option' THEN r.target END, CASE r.kind WHEN 'entry' THEN r.target END
+            CASE r.kind WHEN 'option' THEN r.target END, CASE r.kind WHEN 'entry' THEN r.target END,
+            CASE r.kind WHEN 'file' THEN r.target END, CASE r.kind WHEN 'folder' THEN r.target END
        FROM jsonb_to_recordset($4::jsonb)
          AS r (kind text, "table" text, field text, source text, target uuid)
      ON CONFLICT (base_id, source, kind, origin_table, origin_field, origin_id) DO UPDATE
        SET table_id = excluded.table_id, field_id = excluded.field_id, option_id = excluded.option_id,
-           entry_id = excluded.entry_id, imported_at = now()
-     WHERE (o.table_id, o.field_id, o.option_id, o.entry_id)
-           IS DISTINCT FROM (excluded.table_id, excluded.field_id, excluded.option_id, excluded.entry_id)`,
+           entry_id = excluded.entry_id, file_id = excluded.file_id, folder_id = excluded.folder_id,
+           imported_at = now()
+     WHERE (o.table_id, o.field_id, o.option_id, o.entry_id, o.file_id, o.folder_id)
+           IS DISTINCT FROM (excluded.table_id, excluded.field_id, excluded.option_id, excluded.entry_id,
+                             excluded.file_id, excluded.folder_id)`,
     [
       workspaceId,
       baseId,
@@ -219,7 +222,7 @@ async function adopt(
             COALESCE(o.table_id, o.field_id, o.option_id) AS target
        FROM base_import i
        JOIN base_import_origin o ON o.base_id = i.base_id AND o.source = i.source
-      WHERE i.id = $1 AND o.kind <> 'entry' AND o.imported_at > i.previewed_at`,
+      WHERE i.id = $1 AND o.kind IN ('table', 'field', 'option') AND o.imported_at > i.previewed_at`,
     [importId],
   );
   for (const { target, ...found } of rows) {
@@ -448,7 +451,7 @@ export function lateSettings(
       ? { active: false }
       : {};
   }
-  if (type === "link" || isComputed(type)) return {};
+  if (type === "link" || type === "file" || isComputed(type)) return {};
   const settings: LateSettings = {};
   if (source.required) settings.required = true;
   if (source.defaultValue != null) {

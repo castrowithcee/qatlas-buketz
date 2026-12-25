@@ -3,6 +3,7 @@ import { LOOKUP_AGGREGATIONS } from "@/lib/bases/rules";
 import { COLORS } from "@/lib/catalogs/rules";
 import {
   LONG_TEXT_VALUE_MAX_LENGTH,
+  MAX_ENTRY_FILES,
   MAX_LINKS,
   type BaseFieldType,
 } from "@/lib/fields/value";
@@ -19,6 +20,7 @@ import {
   MAX_BASE_ENTRIES,
   MAX_BASE_FILE_BYTES,
   MAX_BASE_FILES,
+  MAX_BASE_FOLDERS,
   MAX_BASE_LINKS,
   MAX_BASE_PERSONS,
   MAX_BASE_TABLES,
@@ -26,6 +28,7 @@ import {
   MAX_FIELD_OPTIONS,
   MAX_STRUCTURE_BYTES,
   MAX_TABLE_FIELDS,
+  type BaseFileGap,
 } from "./rules";
 
 /**
@@ -34,7 +37,7 @@ import {
  * not here. Without database access.
  *
  * It is either this JSON alone, or a ZIP with it as base.json beside the contents of the files under
- * files/, as an export makes it. The import does not take a ZIP yet.
+ * files/, as an export makes it (archive.ts).
  *
  * No id in it is one of the instance that reads it. Whatever lies outside of the file is told by its
  * name and with the id that it had, and what the account did not see is only a number.
@@ -163,6 +166,8 @@ const personSchema = z.object({
   name: nameField("As shown."),
 });
 const NOT_IMPORTED = "The import does not take it over.";
+const FROM_ARCHIVE =
+  "Only an import of the ZIP takes it over, not that of base.json alone.";
 const loose = (description: string) =>
   z.record(z.string(), z.unknown()).meta({ description });
 const HIDDEN = `In the place of the id of something that the account did not see stands ${HIDDEN_TARGET}.`;
@@ -278,9 +283,9 @@ const folderSchema = z.object({
     .max(FILE_NAME_MAX_LENGTH)
     .refine(storable)
     .meta({ description: "As shown." }),
-  parentId: z.string().nullable().meta({
-    description: "Id of the folder that it lies in, null at the top.",
-  }),
+  parentId: longId(
+    "Id of the folder that it lies in, null at the top.",
+  ).nullable(),
 });
 const conversionSchema = z
   .object({
@@ -411,13 +416,13 @@ function schemasOf(isImport: boolean) {
       }),
     attachments: z
       .object({
-        files: z.array(z.string()).meta({ description: "Ids of files." }),
+        files: upTo(longId("Id of a file."), MAX_ENTRY_FILES),
         hidden: z.int().min(0),
         unavailable: z.int().min(0),
       })
       .optional()
       .meta({
-        description: `The files attached to the entry itself, in their order, with how many more the account did not see and how many are in the trash. ${NOT_IMPORTED}`,
+        description: `The files attached to the entry itself, in their order, with how many more the account did not see and how many are in the trash. ${FROM_ARCHIVE}`,
       }),
     createdAt: instant("When it was created."),
     createdBy: longId("Id of an entry of persons.").nullable().optional(),
@@ -472,7 +477,7 @@ function schemasOf(isImport: boolean) {
     path: z
       .string()
       .max(500)
-      .regex(/^files\/[^\\]+$/)
+      .regex(/^files\/[^\\]{1,1024}$/)
       .refine(
         (path) =>
           storable(path) &&
@@ -498,13 +503,11 @@ function schemasOf(isImport: boolean) {
     version: z.int().optional().meta({
       description: "Number of the version that all of this is about.",
     }),
-    folderId: z
-      .string()
+    folderId: longId(
+      `Only of a file of the base itself: the id of its folder, null at the top. ${FROM_ARCHIVE}`,
+    )
       .nullable()
-      .optional()
-      .meta({
-        description: `Only of a file of the base itself: the id of its folder, null at the top. ${NOT_IMPORTED}`,
-      }),
+      .optional(),
   });
   const base = z.object({
     name: nameField("As shown."),
@@ -569,7 +572,7 @@ function schemasOf(isImport: boolean) {
       .array(folderSchema)
       .optional()
       .meta({
-        description: `The folders for the files of the base. ${NOT_IMPORTED}`,
+        description: `The folders for the files of the base. ${FROM_ARCHIVE}`,
       }),
     files: upTo(file, MAX_BASE_FILES)
       .default([])
@@ -588,6 +591,7 @@ function checkStructure(
   file: {
     persons: { id: string }[];
     files: { id: string }[];
+    folders?: { id: string }[];
     tables: Pick<SourceTable, "id" | "fields">[];
   },
   ctx: z.RefinementCtx,
@@ -603,6 +607,7 @@ function checkStructure(
   };
   once(file.persons, ["persons"]);
   once(file.files, ["files"]);
+  once(file.folders ?? [], ["folders"]);
   once(file.tables, ["tables"]);
   const tables = new Map(
     file.tables.map(({ id, fields }) => [
@@ -670,7 +675,7 @@ function checkStructure(
 export const baseFormatSchema = described.document
   .superRefine((file, ctx) => checkStructure(file, ctx))
   .meta({
-    description: `A base in the open format ${BASE_FORMAT}. At most ${MAX_BASE_FILE_BYTES / 1024 / 1024} MiB, of which everything but the entries, comments and apps at most ${MAX_STRUCTURE_BYTES / 1024 / 1024} MiB. A property that is not described here is ignored, and the import tells its name. An entry with files names them by their id, a ZIP holds this as base.json and the files at their path.`,
+    description: `A base in the open format ${BASE_FORMAT}. At most ${MAX_BASE_FILE_BYTES / 1024 / 1024} MiB, of which everything but the entries, comments and apps at most ${MAX_STRUCTURE_BYTES / 1024 / 1024} MiB. A property that is not described here is ignored, and the import tells its name. An entry with files names them by their id, a ZIP holds this as base.json and the files at their path. What it holds below files/ has to be named here, and a file whose content has another size or checksum than files says stays out.`,
   });
 export type BaseFile = z.output<typeof baseFormatSchema>;
 
@@ -687,11 +692,12 @@ export const entrySchema = described.entry.omit({
   formulas: true,
   unavailable: true,
 });
+/** The same of an entry in an archive, which brings its files along. */
+export const archivedEntrySchema = described.entry.omit({ formulas: true });
 const fieldSchema = described.field.omit({ label: true, conversion: true });
 const tableSchema = described.table.omit({ comments: true, views: true });
 
-/** The file without its entries, which are cut out before it is parsed. */
-export const structureSchema = described.document
+const restSchema = described.document
   .omit({
     exportedBy: true,
     notIncluded: true,
@@ -713,15 +719,32 @@ export const structureSchema = described.document
       }),
       MAX_BASE_TABLES,
     ),
+  });
+/** The file without its entries, which are cut out before it is parsed. */
+export const structureSchema = restSchema.superRefine((file, ctx) =>
+  checkStructure(file, ctx),
+);
+/** The same of the one in an archive. */
+export const archivedStructureSchema = restSchema
+  .extend({
+    files: listOf(
+      described.file.omit({ version: true }),
+      MAX_BASE_FILES,
+    ).default([]),
+    folders: listOf(folderSchema, MAX_BASE_FOLDERS).default([]),
   })
   .superRefine((file, ctx) => checkStructure(file, ctx));
 
-export type SourceEntry = z.output<typeof entrySchema>;
+export type SourceEntry = z.output<typeof archivedEntrySchema>;
 export type SourceValue = z.output<typeof described.value>;
 export type SourceField = z.output<typeof fieldSchema>;
 export type SourceOption = z.output<typeof optionSchema>;
 export type SourcePerson = z.output<typeof personSchema>;
-export type SourceFile = z.output<typeof described.file>;
+export type SourceFile = Omit<z.output<typeof described.file>, "version"> & {
+  /** Only of an archive: why it does not bring the content along. */
+  gap?: BaseFileGap;
+};
+export type SourceFolder = z.output<typeof folderSchema>;
 export type SourceTable = {
   id: string;
   name: string;
@@ -735,6 +758,11 @@ export type BaseStructure = {
   persons: SourcePerson[];
   files: SourceFile[];
   tables: SourceTable[];
+  /**
+   * Only of an archive: the folders of its files. Without it only the names of files are known, so that they
+   * become text.
+   */
+  folders?: SourceFolder[];
   /** Properties that this version does not know. */
   ignored: string[];
   /** Properties of the format that no import takes over and the file has, such as tables.views. */
@@ -751,7 +779,10 @@ const known: Record<string, z.ZodObject> = {
   lookup: lookupSchema,
   entries: described.entry,
 };
-/** Of these, what the import does not take over. false: only about the file or the entry, nobody misses it. */
+/**
+ * Of these, what the import does not take over. false: only about the file or the entry, nobody misses it.
+ * What an archive changes about it is in FROM_ARCHIVES.
+ */
 const NOT_TAKEN: Record<string, Record<string, boolean>> = {
   "": {
     exportedBy: false,
@@ -766,6 +797,8 @@ const NOT_TAKEN: Record<string, Record<string, boolean>> = {
   fields: { label: true, conversion: false },
   entries: { attachments: true, formulas: false, unavailable: false },
 };
+/** Of these, what only comes with an archive, as LeftOut names it. */
+export const FROM_ARCHIVES = ["entries.attachments", "folders"] as const;
 const holdsNothing = (value: unknown) =>
   value === null || (Array.isArray(value) && value.length === 0);
 
@@ -824,7 +857,7 @@ export function checkEntry(
   fields: ReadonlyMap<string, SourceField>,
   entry: SourceEntry,
 ): { path: string[]; message: string } | null {
-  for (const part of ["values", "hidden", "more"] as const) {
+  for (const part of ["values", "hidden", "more", "unavailable"] as const) {
     for (const id of Object.keys(entry[part] ?? {})) {
       if (!fields.has(id)) {
         return { path: [part, id], message: "Not a field of the table." };

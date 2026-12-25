@@ -9,6 +9,7 @@ import {
   releaseBaseUpload,
   type BaseUploadRefusal,
 } from "@/lib/import/bases";
+import { MAX_INPUT_BYTES } from "@/lib/reader/protocol";
 
 export const dynamic = "force-dynamic";
 
@@ -24,7 +25,7 @@ function throwRefusal({ status }: BaseUploadRefusal): never {
       );
     case "too_large":
       throw errors.tooLarge(
-        `The file is larger than ${MAX_BASE_FILE_BYTES} bytes.`,
+        `The file is larger than ${MAX_BASE_FILE_BYTES} bytes, or as a ZIP than ${MAX_INPUT_BYTES} bytes.`,
         "body",
         "Split it into several imports, for example one per table.",
       );
@@ -45,7 +46,7 @@ export const POST = apiRoute(
         );
         // Saves the transfer where the length is known.
         const length = Number(context.request.headers.get("content-length"));
-        if (length > MAX_BASE_FILE_BYTES) throwRefusal({ status: "too_large" });
+        if (length > MAX_INPUT_BYTES) throwRefusal({ status: "too_large" });
         return importId;
       },
       begin: async (importId) => {
