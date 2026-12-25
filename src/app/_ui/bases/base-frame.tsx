@@ -5,8 +5,8 @@ import { rememberOpened } from "../history/history-link";
 import { Sign, type ObjectSymbol } from "../symbol";
 
 /**
- * Around a base on a page. Its height is the same with and without its entries, so that nothing below moves
- * while they load; they scroll within it.
+ * Around a base on a page. It is as high as its entries, which scroll within it from a certain height on. That
+ * is also its height while they load.
  */
 export function BaseFrame({
   name,
@@ -28,18 +28,18 @@ export function BaseFrame({
       aria-label={`Base: ${name}`}
       aria-busy={isBusy}
       // In the editor no text of a block can be selected, but in a field it has to be.
-      className="border-line rounded-content bg-bg text-fg flex h-(--embedded) flex-col overflow-hidden border text-sm font-normal [&_:is(input,textarea)]:select-text"
+      className={`border-line rounded-content bg-bg text-fg flex flex-col overflow-hidden border text-sm font-normal [&_:is(input,textarea)]:select-text ${isBusy ? "h-(--embedded)" : "max-h-(--embedded)"}`}
     >
       <div
         data-live-bar
-        className="flex min-h-11 min-w-0 flex-wrap items-center gap-x-2 py-1 pr-1.5 pl-3"
+        className="flex min-h-11 min-w-0 shrink-0 flex-wrap items-center gap-x-2 py-1 pr-1.5 pl-3"
       >
         {bar}
       </div>
       <div
         // Otherwise a click beside the entries would put the focus into the text around the block.
         tabIndex={-1}
-        className={`border-line flex min-h-0 flex-1 flex-col gap-2 overflow-auto border-t px-3 py-2 ${hasMargin ? "md:pl-8" : ""}`}
+        className={`border-line flex min-h-0 flex-1 flex-col gap-2 overflow-auto border-t px-3 py-2 [--phone-bar:calc(0px_-_env(safe-area-inset-bottom))] max-md:pb-0 ${hasMargin ? "md:pl-8" : ""}`}
       >
         {children}
       </div>

@@ -8,6 +8,9 @@ const field = (page: Page) =>
 const block = (page: Page) => page.getByRole("group", { name: /^Base: Lager/ });
 const row = (page: Page, name: string) =>
   block(page).getByRole("rowheader").filter({ hasText: name });
+/** In a row or, on a phone, on a card. */
+const entry = (page: Page, name: string) =>
+  block(page).getByText(name).filter({ visible: true }).first();
 
 /** A base that the account manages, with one table, a name, a number and two entries. */
 function addBase({ userId, workspace }: Member) {
@@ -155,6 +158,17 @@ test("embeds a base with the keyboard, keeps its filter and changes an entry in 
     await context.close();
   }
 
+  // The worker derives it from the text.
+  await expect
+    .poll(
+      () =>
+        psql(
+          "postgres",
+          `SELECT count(*) FROM app.page_base_usage WHERE base_id = '${base.id}'`,
+        ).trim(),
+      { timeout: 40_000 },
+    )
+    .toBe("1");
   await goTo(page, `${base.path}/verwendung`);
   await expect(page.getByRole("link", { name: "Mit Base" })).toBeVisible();
 });
@@ -179,12 +193,8 @@ test("follows a base into the trash and back, and fits on a phone", async ({
   await expect(block(page)).toBeAttached();
   await expect(page.getByText("Vom Server bestätigt")).toBeAttached();
   expect(loaded).toBe(0);
-  const height = () =>
-    block(page).evaluate((it) => it.getBoundingClientRect().height);
-  const before = await height();
   await block(page).scrollIntoViewIfNeeded();
-  await expect(block(page).getByText("Bohrer")).toBeVisible();
-  expect(await height()).toBe(before);
+  await expect(entry(page, "Bohrer")).toBeVisible();
   await expect
     .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
     .toBeLessThanOrEqual(375);
@@ -213,7 +223,7 @@ test("follows a base into the trash and back, and fits on a phone", async ({
   });
   await expect(block(page)).toHaveCount(0);
   await change("post", "/restore");
-  await expect(block(page).getByText("Bohrer")).toBeVisible({
+  await expect(entry(page, "Bohrer")).toBeVisible({
     timeout: 40_000,
   });
 });

@@ -828,9 +828,10 @@ body {
     :not(svg, svg *, [data-markdown] *) {
     all: revert-layer;
   }
-  /* As high as it will be, so that nothing below moves once the entries come. */
+  /* The room of a base that is still to come. */
   @media screen and (scripting: enabled) {
-    .page-content [data-block="base"][data-base] {
+    .page-content
+      [data-block="base"][data-base]:not(:has([aria-busy="false"])) {
       min-height: var(--embedded);
     }
   }

@@ -102,9 +102,29 @@ function keyOf(element: HTMLElement): string {
 /** How far below the window a block begins to load. */
 const AHEAD = "400px 0px";
 
+/** Keeps what is read in its place when a block above it gets the height of its entries. */
+function holdPlace(element: HTMLElement): () => void {
+  if (CSS.supports("overflow-anchor", "auto")) return () => {};
+  let height = element.offsetHeight;
+  const observer = new ResizeObserver(() => {
+    const change = element.offsetHeight - height;
+    height += change;
+    // Later it is somebody who changes it.
+    if (element.querySelector("[aria-busy=false]")) observer.disconnect();
+    if (element.getBoundingClientRect().top >= 0) return;
+    let around = element.parentElement;
+    while (around && !/auto|scroll/.test(getComputedStyle(around).overflowY)) {
+      around = around.parentElement;
+    }
+    (around ?? document.scrollingElement!).scrollTop += change;
+  });
+  observer.observe(element);
+  return () => observer.disconnect();
+}
+
 const loadView = () => import("./base-view").then(({ BaseView }) => BaseView);
 
-/** Nothing of a block is loaded before it comes near. Its place is as high as it will be. */
+/** Nothing of a block is loaded before it comes near. */
 function Block({
   workspaceId,
   pageId,
@@ -129,6 +149,7 @@ function Block({
     observer.observe(element);
     return () => observer.disconnect();
   }, [element, isNear]);
+  useEffect(() => holdPlace(element), [element]);
   const { Component: View, hasFailed } = useLazyComponent(isNear, loadView);
   return (
     // Not the text of the page, so none of its rules for files apply.
