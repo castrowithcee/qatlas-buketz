@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { BaseFieldType } from "@/lib/fields/value";
 import {
   compareEntry,
+  countExceptions,
   valueContext,
   type CurrentEntry,
   type LinkedEntry,
@@ -519,5 +520,21 @@ describe("files of an archive", () => {
     expect(compared.exceptions).toMatchObject([
       { field: null, reason: "hidden", value: 2 },
     ]);
+  });
+});
+
+describe("an entry with very many exceptions", () => {
+  it("lists a hundred and counts the rest", () => {
+    const options = [{ id: "o1", name: "Rot" }];
+    const { exceptions } = compare(
+      [{ id: "x", type: "multi_select", options }],
+      { values: { x: Array.from({ length: 250 }, (_, n) => `un-${n}`) } },
+    );
+    expect(exceptions).toHaveLength(101);
+    expect(exceptions.at(-1)).toMatchObject({
+      reason: "more_exceptions",
+      value: 150,
+    });
+    expect(countExceptions(exceptions)).toBe(250);
   });
 });

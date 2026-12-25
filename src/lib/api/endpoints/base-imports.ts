@@ -24,6 +24,7 @@ import {
   BASE_STRUCTURE_GAPS,
   MAX_BASE_ENTRIES,
   MAX_BASE_FILE_BYTES,
+  MAX_ENTRY_EXCEPTIONS,
   SOURCE_MAX_LENGTH,
 } from "@/lib/import/bases/rules";
 import { CSV_DELIMITERS, CSV_MAX_COLUMNS } from "@/lib/import/csv";
@@ -578,8 +579,7 @@ const previewItemShape = {
             "Id of the field in the source, null for the description, the files attached to the entry or a field that the source does not have. Untrusted content.",
         }),
         reason: z.enum(BASE_EXCEPTIONS).meta({
-          description:
-            "invalid_value: it does not fit the type, see message. not_mapped: the option or person has no counterpart. unknown_option, unknown_person, unknown_file: the file does not hold it. missing_file, damaged_file, large_file, unavailable_file: the content of a file does not come, see the states of the files. Whatever the entry in the base has stays then. too_many_files: an entry takes no more, so none of the list comes. inactive_option: the option is out of use in the base. missing_link: the linked entry is neither in the file nor imported before. too_many_links: the field takes one. link_taken: several entries name an entry that takes only one. outside_link: number of targets out of the file, whose names come as text. hidden: number of links or files that the source did not show to whoever exported it. required: the base requires a value of the field. other_result: only in the reconciliation, a formula results in something else than value, which the source says. Nothing overwrites that. in_trash: somebody deleted the entry that an earlier import made of it. It is neither added again nor restored.",
+          description: `invalid_value: it does not fit the type, see message. not_mapped: the option or person has no counterpart. unknown_option, unknown_person, unknown_file: the file does not hold it. missing_file, damaged_file, large_file, unavailable_file: the content of a file does not come, see the states of the files. Whatever the entry in the base has stays then. too_many_files: an entry takes no more, so none of the list comes. inactive_option: the option is out of use in the base. missing_link: the linked entry is neither in the file nor imported before. too_many_links: the field takes one. link_taken: several entries name an entry that takes only one. outside_link: number of targets out of the file, whose names come as text. hidden: number of links or files that the source did not show to whoever exported it. required: the base requires a value of the field. other_result: only in the reconciliation, a formula results in something else than value, which the source says. Nothing overwrites that. in_trash: somebody deleted the entry that an earlier import made of it. It is neither added again nor restored. more_exceptions: an entry lists at most ${MAX_ENTRY_EXCEPTIONS}, value says how many more there are.`,
         }),
         message: z.string().nullable(),
         value: z.union([z.string(), z.number(), z.boolean()]).nullable().meta({

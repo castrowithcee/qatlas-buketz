@@ -1,5 +1,10 @@
 import { isComputed } from "@/lib/fields/value";
-import { computedValue, type Difference, type Exception } from "./compare";
+import {
+  computedValue,
+  countExceptions,
+  type Difference,
+  type Exception,
+} from "./compare";
 import type { ComparedBaseItem } from "./comparison";
 import { isEmpty, valuesOf } from "./format";
 import type { BasePlan, TablePlan } from "./mapping";
@@ -19,7 +24,12 @@ export type ReconciledBaseEntry = {
 };
 
 /** Nothing is lost by these: the source itself lacks the one, and the other came as text. */
-const HARMLESS: readonly Exception["reason"][] = ["hidden", "outside_link"];
+const HARMLESS: readonly Exception["reason"][] = [
+  "hidden",
+  "outside_link",
+  // What loses something is listed before it, see compareEntry.
+  "more_exceptions",
+];
 
 export function reconcileBaseEntry({
   entryId,
@@ -147,7 +157,7 @@ export function countBaseEntry(
     counted.entries.source += 1;
     if (current) counted.entries.base += 1;
     if (outcome !== "complete") counted.entries[outcome] += 1;
-    counted.exceptions += exceptions.length;
+    counted.exceptions += countExceptions(exceptions);
   }
   const named = valuesOf(data);
   for (const field of table.fields) {

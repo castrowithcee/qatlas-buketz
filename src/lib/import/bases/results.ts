@@ -113,7 +113,8 @@ async function selectLacking(
     `SELECT DISTINCT i.origin_table AS "table", x.field
        FROM base_import_item i CROSS JOIN LATERAL (
          SELECT e.one ->> 'field' FROM jsonb_array_elements(i.result -> 'exceptions') e (one)
-          WHERE e.one ->> 'field' IS NOT NULL
+          -- With some left out any field may lack something, so the whole entry counts.
+          WHERE e.one ->> 'field' IS NOT NULL OR e.one ->> 'reason' = 'more_exceptions'
          UNION ALL
          SELECT c.one ->> 'field' FROM jsonb_array_elements(i.result -> 'changes') c (one)
           WHERE i.executed = 'unchanged' AND c.one ->> 'field' IS NOT NULL
@@ -191,11 +192,12 @@ export async function startResults(
         [...exceptions, ...changes].map(({ field }) => field),
       );
       const named = valuesOf(data);
+      const isCut = exceptions.some((e) => e.reason === "more_exceptions");
       for (const { field, own } of formulas) {
         const { source, target } = field;
         const raw = named.get(source.id);
         if (raw === undefined) continue;
-        if (own && [...own].some((id) => lacking.has(id))) continue;
+        if (own && (isCut || [...own].some((id) => lacking.has(id)))) continue;
         const problem = told[target!.id];
         // Only that it has no value for the moment, or that it takes too long.
         if (

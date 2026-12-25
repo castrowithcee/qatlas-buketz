@@ -107,6 +107,19 @@ export const EXCEPTION_TEXTS: Record<BaseException, string> = {
     "Die Formel ergibt hier etwas anderes. In der Quelle steht dieser Wert.",
   in_trash:
     "Der Eintrag liegt im Papierkorb. Er wird weder neu angelegt noch zurückgeholt.",
+  more_exceptions: "Weitere Ausnahmen dieses Eintrags sind nicht aufgeführt.",
+};
+
+/** What the format knows and no import takes over, by its name in the file. */
+export const NOT_IMPORTED_TEXTS: Record<string, string> = {
+  automations: "Regeln",
+  webhooks: "Webhooks",
+  apps: "Apps",
+  "tables.comments": "Kommentare",
+  "base.timeZone": "Zeitzone der Base",
+  "base.symbol": "Symbol der Base",
+  "entries.attachments": "An Einträge angehängte Dateien",
+  folders: "Ordner der Dateien",
 };
 
 export const RESULT_LABELS: Record<BaseExecutionResult, string> = {
@@ -153,21 +166,22 @@ const VALUE_MAX = 300;
 export function valueText(
   value: unknown,
   names: ReadonlyMap<string, string>,
+  /** What an id without a name stands for. */
+  unnamed = "verknüpfter Eintrag",
 ): string {
   if (value === null || value === undefined || value === "") return "leer";
   if (typeof value === "boolean") return value ? "Ja" : "Nein";
   if (Array.isArray(value)) {
     return value.length === 0
       ? "leer"
-      : value.map((one) => valueText(one, names)).join(", ");
+      : value.map((one) => valueText(one, names, unnamed)).join(", ");
   }
   if (typeof value === "object") {
     const { originId } = value as { originId: string };
     return names.get(originId) ?? originId;
   }
   const text = String(value);
-  const named =
-    names.get(text) ?? (UUID.test(text) ? "verknüpfter Eintrag" : text);
+  const named = names.get(text) ?? (UUID.test(text) ? unnamed : text);
   return named.length > VALUE_MAX
     ? `${named.slice(0, VALUE_MAX).toWellFormed()}…`
     : named;

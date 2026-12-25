@@ -58,6 +58,8 @@ export const MAX_BASE_FORMULAS = 1_000;
 export const MAX_TABLE_VIEWS = 100;
 export const MAX_BASE_FILES = 50_000;
 export const MAX_BASE_FOLDERS = 5_000;
+/** Listed for one entry. A value of a list can make one each, which adds up to more than a result can hold. */
+export const MAX_ENTRY_EXCEPTIONS = 100;
 
 export const BASE_MAPPING_KINDS = [
   "table",
@@ -146,6 +148,8 @@ export const BASE_EXCEPTIONS = [
   "other_result",
   /** The whole entry: an import neither brings back what somebody deleted nor adds it again. */
   "in_trash",
+  /** Behind MAX_ENTRY_EXCEPTIONS, value: how many are not listed. */
+  "more_exceptions",
 ] as const;
 export type BaseException = (typeof BASE_EXCEPTIONS)[number];
 

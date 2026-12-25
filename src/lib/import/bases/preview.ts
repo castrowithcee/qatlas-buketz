@@ -10,7 +10,7 @@ import {
   type ItemQuery,
 } from "../job";
 import { selectBaseClosed } from "./assign";
-import type { Difference, Exception } from "./compare";
+import { countExceptions, type Difference, type Exception } from "./compare";
 import { startBaseComparison } from "./comparison";
 import { countFiles, selectKnownFiles, type FileCounts } from "./files";
 import type { SourceValue } from "./format";
@@ -179,7 +179,7 @@ export async function makeBasePreview(job: ImportJob): Promise<void> {
     for (const { table, outcome, exceptions } of items) {
       for (const total of [summary, tables.get(table)!]) {
         total[outcome] += 1;
-        total.exceptions += exceptions.length;
+        total.exceptions += countExceptions(exceptions);
       }
     }
   }
