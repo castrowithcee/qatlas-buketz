@@ -1,10 +1,7 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { requireInstanceAdmin } from "@/lib/auth/page";
-import { ADMIN_PATH } from "@/lib/auth/routes";
 import { readInstanceSetting } from "@/lib/instance-settings";
 import { AppPage } from "@/app/_ui/app-page";
-import { buttonClass } from "@/app/_ui/button";
 import { TrashDaysForm } from "@/app/_ui/trash-days-form";
 import { MAX_TRASH_DAYS, YEAR_TRASH_DAYS } from "@/lib/workspaces/trash-days";
 import { changeTrashLimitAction } from "./actions";
@@ -25,9 +22,6 @@ export default async function InstanceSettingsPage() {
   const limits = await readInstanceSetting("api.limits");
   return (
     <AppPage title="Einstellungen">
-      <Link href={ADMIN_PATH} className={`${buttonClass("quiet")} self-start`}>
-        Zur Administration
-      </Link>
       <section className="flex flex-col gap-3">
         <h2 className="text-base font-semibold">Papierkorb</h2>
         <p className="text-muted text-sm">

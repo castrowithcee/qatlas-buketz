@@ -19,13 +19,19 @@ export type AccountState = {
 } | null;
 
 const REFUSALS: Record<
-  Denied | "not_found" | "already_locked" | "not_locked" | "account_locked",
+  | Denied
+  | "own_account"
+  | "not_found"
+  | "already_locked"
+  | "not_locked"
+  | "account_locked",
   string
 > = {
   unauthenticated: "Deine Sitzung ist abgelaufen. Bitte melde dich neu an.",
   forbidden: "Dafür fehlt dir die Berechtigung.",
   totp_required: "Richte zuerst die Zwei-Faktor-Anmeldung ein.",
   token_not_allowed: "Das geht nur mit einer Sitzung, nicht mit einem Token.",
+  own_account: "Das eigene Konto lässt sich weder sperren noch löschen.",
   not_found: "Dieses Konto gibt es nicht mehr. Lade die Seite neu.",
   already_locked: "Das Konto ist schon gesperrt. Lade die Seite neu.",
   not_locked: "Das Konto ist nicht gesperrt. Lade die Seite neu.",

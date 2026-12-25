@@ -1,6 +1,7 @@
 import { createHash, createHmac, randomBytes } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { addressCounterKeys } from "@/lib/auth/attempts";
+import { idOf } from "./forms";
 import { baseUrl, compose, psql, waitFor } from "./stack";
 
 // Needs a stack without instance admin whose PUBLIC_URL equals BUKETZ_TEST_URL, and Mailpit
@@ -189,52 +190,25 @@ async function invitationToken(to: string, count: number): Promise<string> {
 const sha256 = (value: string) =>
   createHash("sha256").update(value).digest("hex");
 
-type ActionForm = [name: string, value: string][];
-
-/**
- * The hidden fields of the invitation form on the admin page, i.e. the server action
- * reference that a browser without JavaScript submits.
- */
-async function inviteForm(jar: Jar): Promise<ActionForm> {
-  const response = await request("/admin", { jar });
-  expect(response.status).toBe(200);
-  const html = await response.text();
-  const form = html
-    .match(/<form[^>]*>[\s\S]*?<\/form>/g)
-    ?.find((candidate) => candidate.includes('name="email"'));
-  expect(form).toBeDefined();
-  const attribute = (input: string, name: string) =>
-    (input.match(new RegExp(`\\s${name}="([^"]*)"`))?.[1] ?? "")
-      .replace(/&quot;/g, '"')
-      .replace(/&#x27;/g, "'")
-      .replace(/&lt;/g, "<")
-      .replace(/&gt;/g, ">")
-      .replace(/&amp;/g, "&");
-  const fields = (form!.match(/<input[^>]*type="hidden"[^>]*>/g) ?? []).map(
-    (input): [string, string] => [
-      attribute(input, "name"),
-      attribute(input, "value"),
-    ],
-  );
-  expect(fields.length).toBeGreaterThan(0);
-  return fields;
-}
-
-/** Submits the invitation form like a browser without JavaScript. */
+/** Calls the invitation action like the scripts of the accounts page do. */
 function invite(
-  form: ActionForm,
   address: string,
   jar: Jar,
   from: string = origin,
 ): Promise<Response> {
   const body = new FormData();
-  for (const [name, value] of form) body.append(name, value);
-  body.append("email", address);
-  body.append("name", "Test Person");
+  body.append("_1_email", address);
+  body.append("_1_name", "Test Person");
+  body.append("0", '[null,"$K1"]');
   const cookie = jar.header();
-  return fetch(new URL("/admin", baseUrl), {
+  return fetch(new URL("/admin/konten", baseUrl), {
     method: "POST",
-    headers: { Origin: from, ...(cookie ? { Cookie: cookie } : {}) },
+    headers: {
+      Origin: from,
+      "Next-Action": idOf("inviteAccount"),
+      Accept: "text/x-component",
+      ...(cookie ? { Cookie: cookie } : {}),
+    },
     body,
     redirect: "manual",
   });
@@ -479,7 +453,7 @@ describe("sign-in", () => {
     expect(replayed.status).toBe(401);
     const admin = await request("/admin", { jar });
     expect(admin.status).toBe(200);
-    expect(await admin.text()).toContain("Administration");
+    expect(await admin.text()).toContain("Instanzverwaltung");
     expect(await sessionUser(other)).toBeNull();
 
     const disable = await post(
@@ -568,8 +542,7 @@ describe("sign-in", () => {
     const inviteeJar = new Jar();
 
     it("lets an instance admin invite by mail, storing only a hash of the token", async () => {
-      const form = await inviteForm(adminJar);
-      const response = await invite(form, invited, adminJar);
+      const response = await invite(invited, adminJar);
       expect(response.status).toBe(200);
       expect(await response.text()).toContain(`Einladung an ${invited}`);
       expect(openInvitations(invited)).toBe("1");
@@ -592,7 +565,9 @@ describe("sign-in", () => {
       // No account before the invitation is accepted.
       expect(accounts(invited)).toBe("0");
 
-      const admin = await (await request("/admin", { jar: adminJar })).text();
+      const admin = await (
+        await request("/admin/konten", { jar: adminJar })
+      ).text();
       expect(admin).toContain(invited);
       expect(admin).not.toContain(token);
 
@@ -649,23 +624,24 @@ describe("sign-in", () => {
       const home = await request("/", { jar: inviteeJar });
       expect(home.status).toBe(200);
       const account = await request("/konto", { jar: inviteeJar });
-      expect(await account.text()).not.toContain("Administration");
+      expect(await account.text()).not.toContain("Instanzverwaltung");
       expect(accounts(invited)).toBe("1");
     });
 
     it("rejects inviting without an instance admin session with confirmed TOTP", async () => {
-      const form = await inviteForm(adminJar);
       const refused = inviteeAddress("refused");
 
       // Signed out: the proxy stops the request before the action runs.
-      const anonymous = await invite(form, refused, new Jar());
+      const anonymous = await invite(refused, new Jar());
       expect(anonymous.status).toBe(307);
       expect(location(anonymous).pathname).toBe("/anmelden");
       // Not an instance admin.
-      expect((await invite(form, refused, inviteeJar)).status).toBe(404);
+      expect(await (await invite(refused, inviteeJar)).text()).not.toContain(
+        `Einladung an ${refused}`,
+      );
       // Foreign origin: Next.js refuses the action.
       expect(
-        (await invite(form, refused, adminJar, foreignOrigin)).status,
+        (await invite(refused, adminJar, foreignOrigin)).status,
       ).toBeGreaterThanOrEqual(400);
 
       // Instance admin whose second factor is no longer confirmed.
@@ -673,8 +649,8 @@ describe("sign-in", () => {
                           WHERE user_id = (SELECT id FROM auth_user WHERE email = '${email}')`;
       psql("buketz_app", adminTotp.replace("%s", "false"));
       try {
-        const response = await invite(form, refused, adminJar);
-        expect(response.status).toBeGreaterThanOrEqual(300);
+        const response = await invite(refused, adminJar);
+        expect(await response.text()).not.toContain(`Einladung an ${refused}`);
       } finally {
         psql("buketz_app", adminTotp.replace("%s", "true"));
       }
@@ -682,7 +658,7 @@ describe("sign-in", () => {
       expect((await request("/admin", { jar: adminJar })).status).toBe(200);
 
       // The admin is told that the account exists; no second account and no mail.
-      const existing = await invite(form, invited, adminJar);
+      const existing = await invite(invited, adminJar);
       expect(await existing.text()).toContain("bereits ein Konto");
       expect(openInvitations(invited)).toBe("0");
       expect(accounts(invited)).toBe("1");
@@ -690,11 +666,10 @@ describe("sign-in", () => {
     });
 
     it("replaces an open invitation and rejects replaced, expired and unknown links", async () => {
-      const form = await inviteForm(adminJar);
       const address = inviteeAddress("expired");
-      expect((await invite(form, address, adminJar)).status).toBe(200);
+      expect((await invite(address, adminJar)).status).toBe(200);
       const first = await invitationToken(address, 1);
-      const second = await invite(form, address, adminJar);
+      const second = await invite(address, adminJar);
       expect(await second.text()).toContain("frühere Einladung");
       const current = await invitationToken(address, 2);
       expect(openInvitations(address)).toBe("1");
@@ -732,8 +707,7 @@ describe("sign-in", () => {
         "buketz_app",
         `INSERT INTO auth_user (name, email, email_verified) VALUES ('Ohne Passwort', '${address}', false)`,
       );
-      const form = await inviteForm(adminJar);
-      const response = await invite(form, address, adminJar);
+      const response = await invite(address, adminJar);
       expect(await response.text()).toContain(`Einladung an ${address}`);
       const invitation = await invitationToken(address, 1);
       expect((await accept(invitation, inviteePassword)).status).toBe(200);

@@ -10,6 +10,7 @@ import { muteBaseHistory } from "@/lib/bases/operation";
 import { withActingAccount } from "@/lib/db";
 import { hasBearerCredential } from "@/lib/tokens";
 import type { LastHolder } from "./refusal";
+import { getTimeZone } from "./time-zone";
 
 /**
  * Accounts across the whole instance. Every operation takes the request headers and is for an
@@ -38,15 +39,13 @@ export type AccountSummary = {
 /** Sort key of the last entry of a page: lower-cased name, then id. */
 export type AccountPageCursor = { name: string; id: string };
 
+export type AccountEventAction =
+  "locked" | "unlocked" | "password_reset" | "second_factor_reset" | "deleted";
+
 export type AccountEvent = {
   id: string;
   createdAt: Date;
-  action:
-    | "locked"
-    | "unlocked"
-    | "password_reset"
-    | "second_factor_reset"
-    | "deleted";
+  action: AccountEventAction;
   actor: { id: string; name: string } | null;
   target: { id: string; name: string } | null;
 };
@@ -143,12 +142,26 @@ export async function listAccounts(
   });
 }
 
-/** One page of the log, newest first. before is the id of the last entry of the page before. */
+/**
+ * One page of the log, newest first. before is the id of the last entry of the page before. from
+ * and to are days (YYYY-MM-DD), both included, in the time zone of the acting account.
+ */
 export async function listAccountEvents(
   headers: Headers,
-  input: { limit: number; before: string | null },
+  input: {
+    limit: number;
+    before: string | null;
+    action?: AccountEventAction | null;
+    from?: string | null;
+    to?: string | null;
+  },
 ): Promise<
-  | { status: "ok"; items: AccountEvent[]; next: string | null }
+  | {
+      status: "ok";
+      items: AccountEvent[];
+      next: string | null;
+      timeZone: string;
+    }
   | { status: Denied }
 > {
   const admin = await administrator(headers);
@@ -156,35 +169,58 @@ export async function listAccountEvents(
   const limit = pageSize(input.limit);
   const account = (column: string) =>
     `(SELECT json_build_object('id', u.id, 'name', u.name) FROM auth_user u WHERE u.id = e.${column})`;
+  const timeZone = await getTimeZone(admin.actor);
   return withActingAccount(admin.actor, async (client) => {
     const result = await client.query<AccountEvent>(
       `SELECT e.id::text AS id, e.created_at AS "createdAt", e.action,
               ${account("actor_id")} AS actor, ${account("target_id")} AS target
          FROM account_event e
-        WHERE $1::bigint IS NULL OR e.id < $1::bigint
+        WHERE ($1::bigint IS NULL OR e.id < $1::bigint)
+          AND ($3::text IS NULL OR e.action = $3::text)
+          AND ($4::date IS NULL OR e.created_at >= $4::date::timestamp AT TIME ZONE $6)
+          AND ($5::date IS NULL OR e.created_at < ($5::date + 1)::timestamp AT TIME ZONE $6)
         ORDER BY e.id DESC
         LIMIT $2`,
-      [input.before, limit + 1],
+      [
+        input.before,
+        limit + 1,
+        input.action ?? null,
+        input.from ?? null,
+        input.to ?? null,
+        timeZone,
+      ],
     );
     const { items, last } = pageOf(result.rows, limit);
-    return { status: "ok" as const, items, next: last?.id ?? null };
+    return {
+      status: "ok" as const,
+      items,
+      next: last?.id ?? null,
+      timeZone,
+    };
   });
 }
 
 type Refused = Denied | "not_found";
+/** Nobody locks or deletes the account they act with. */
+type Own = "own_account";
+
+const isOwn = (accountId: string, actor: Actor) =>
+  accountId.toLowerCase() === actor.accountId;
 
 /** Runs one of the functions of the database that act on an account, with what belongs to it. */
 async function act<Result extends { status: string }>(
   headers: Headers,
   accountId: string,
-  run: (client: PoolClient) => Promise<Result>,
+  run: (client: PoolClient, actor: Actor) => Promise<Result>,
 ): Promise<Result | { status: Refused }> {
   const admin = await administrator(headers);
   if (!admin.ok) return { status: admin.reason };
   if (!UUID.test(accountId)) return { status: "not_found" };
   for (let attempt = 1; ; attempt++) {
     try {
-      return await withActingAccount(admin.actor, run);
+      return await withActingAccount(admin.actor, (client) =>
+        run(client, admin.actor),
+      );
     } catch (error) {
       const code = (error as { code?: string }).code;
       if (attempt === MAX_ATTEMPTS || !code || !RETRYABLE.has(code)) {
@@ -207,7 +243,7 @@ async function call<Result>(
 }
 
 export type LockAccountResult =
-  | { status: "locked" | "already_locked" | Refused }
+  | { status: "locked" | "already_locked" | Refused | Own }
   | ({ status: "last_holder" } & LastHolder);
 
 /** Ends every session, token and claim of the account and lets it in nowhere. */
@@ -215,8 +251,10 @@ export function lockAccount(
   headers: Headers,
   accountId: string,
 ): Promise<LockAccountResult> {
-  return act<LockAccountResult>(headers, accountId, (client) =>
-    call(client, "app.lock_account($1)", [accountId]),
+  return act<LockAccountResult>(headers, accountId, async (client, actor) =>
+    isOwn(accountId, actor)
+      ? { status: "own_account" }
+      : call(client, "app.lock_account($1)", [accountId]),
   );
 }
 
@@ -282,7 +320,8 @@ export function resetSecondFactor(
 }
 
 export type DeleteAccountResult =
-  { status: "deleted" | Refused } | ({ status: "last_holder" } & LastHolder);
+  | { status: "deleted" | Refused | Own }
+  | ({ status: "last_holder" } & LastHolder);
 
 /**
  * Removes the person for good: every access, membership and field value, name and address. What
@@ -292,7 +331,8 @@ export function deleteAccount(
   headers: Headers,
   accountId: string,
 ): Promise<DeleteAccountResult> {
-  return act<DeleteAccountResult>(headers, accountId, async (client) => {
+  return act<DeleteAccountResult>(headers, accountId, async (client, actor) => {
+    if (isOwn(accountId, actor)) return { status: "own_account" };
     const account = await client.query<{ email: string }>(
       "SELECT email FROM auth_user WHERE id = $1",
       [accountId],
