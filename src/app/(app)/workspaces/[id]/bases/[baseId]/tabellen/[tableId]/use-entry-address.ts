@@ -1,5 +1,6 @@
-import { usePathname, useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { use, useEffect, useRef, useState } from "react";
+import { IsRefreshing } from "@/app/_ui/live-place";
 import {
   COMMENT_PARAM,
   ENTRY_PARAM,
@@ -59,6 +60,19 @@ export function useEntryAddress(): EntryAddress {
   const behind = useRef<string>(null);
   /** Going back takes a moment, and a second time would leave the view. */
   const isLeaving = useRef(false);
+
+  const router = useRouter();
+  const isRefreshing = use(IsRefreshing);
+  /**
+   * After every change of the history. Next.js does not learn the new query from that. It takes the answer to a
+   * refresh for that of another page then, and the second time in a row it loads the whole page anew, which a
+   * change during the refresh leads to.
+   */
+  function tellRouter() {
+    if (!isRefreshing.current) return;
+    const { pathname, search } = window.location;
+    router.replace(pathname + search, { scroll: false });
+  }
   useEffect(() => {
     isLeaving.current = false;
     if (id === null) behind.current = view;
@@ -75,12 +89,14 @@ export function useEntryAddress(): EntryAddress {
       // Another entry takes the place of the open one, so that closing still leads back to the view.
       const how = now === null ? "pushState" : "replaceState";
       window.history[how](null, "", addressNow(next));
+      tellRouter();
       setId(next);
     },
     close() {
       if (isLeaving.current) return;
       if (isPage || behind.current !== view) {
         window.history.replaceState(null, "", addressNow(null));
+        tellRouter();
         setId(null);
       } else {
         isLeaving.current = true;
@@ -91,6 +107,7 @@ export function useEntryAddress(): EntryAddress {
       const item = addressNow(id);
       window.history.replaceState(null, "", addressNow(null));
       window.history.pushState(null, "", item);
+      tellRouter();
       behind.current = view;
       setPage(false);
     },
