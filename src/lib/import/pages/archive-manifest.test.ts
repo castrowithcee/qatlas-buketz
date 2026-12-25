@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { setFlagsFromString } from "node:v8";
+import { describe, expect, it, vi } from "vitest";
 import type { PageArchiveManifest } from "@/lib/export/page-format";
 import { checkEntries, readManifest } from "./archive-manifest";
 
@@ -65,6 +66,23 @@ describe("the manifest of an archive of pages", () => {
     ["the export of a workspace", read(manifest({ format: "buketz-export" }))],
   ])("is left to the other formats when it is %s", (_, result) => {
     expect(result).toEqual({ status: "foreign" });
+  });
+
+  it("is refused with a very long path also in a process that has compiled many patterns", async () => {
+    // V8 does the same by itself after about a megabyte of compiled patterns.
+    setFlagsFromString("--no-regexp-optimization");
+    try {
+      vi.resetModules();
+      const { readManifest } = await import("./archive-manifest");
+      const path = `files/file-1/${"a".repeat(8_000_000)}`;
+      const bytes = JSON.stringify(manifest({ files: [{ ...file(1), path }] }));
+      expect(readManifest(new TextEncoder().encode(bytes))).toEqual({
+        status: "refused",
+        error: "archive_invalid",
+      });
+    } finally {
+      setFlagsFromString("--regexp-optimization");
+    }
   });
 
   it("says that it is newer, whatever else it holds", () => {

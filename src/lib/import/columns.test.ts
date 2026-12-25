@@ -1,5 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { setFlagsFromString } from "node:v8";
+import { describe, expect, it, vi } from "vitest";
 import { csvImportSchema } from "@/lib/api/endpoints/uebernahme";
+import { BUKETZ_CSV_MARKER } from "./buketz-csv";
 import { analyzeCsv, convertCsv, type CsvColumn } from "./columns";
 
 const file = Buffer.from("x").toString("base64");
@@ -38,6 +40,68 @@ describe("analyzing", () => {
 });
 
 describe("translating rows", () => {
+  it("refuses very long numbers and dates also in a process that has compiled many patterns", async () => {
+    // V8 does the same by itself after about a megabyte of compiled patterns.
+    setFlagsFromString("--no-regexp-optimization");
+    try {
+      vi.resetModules();
+      const { convertCsv } = await import("./columns");
+      const digits = "9".repeat(8_000_000);
+      const cells = (header: string, number: string, date: string) =>
+        convertCsv(
+          `T;${header};N;D\nA;1;${number};${date}\nB;2;1;`,
+          csvImportSchema.parse({
+            file,
+            source: "tabelle",
+            delimiter: ";",
+            columns: [
+              title,
+              id,
+              { column: 3, to: "customField", type: "number" },
+              { column: 4, to: "planned" },
+            ],
+          }),
+          () => "neu",
+        ).csv.skipped.map(({ column, reason }) => [column, reason]);
+      const number = expect.stringMatching(/^Not a number/);
+      const date = expect.stringMatching(/^Not a date/);
+      expect(cells("ID", digits, "2026-01-01")).toEqual([[3, number]]);
+      expect(cells("ID", `${digits}x`, "2026-01-01")).toEqual([[3, number]]);
+      expect(cells("ID", `0.${digits}`, "2026-01-01")).toEqual([]);
+      for (const text of [
+        `2026-01-01T10:00:00.${digits}Z`,
+        `2026-01-01T10:00:00Z ${digits}`,
+      ]) {
+        expect(cells("ID", "1", text)).toEqual([[4, date]]);
+        expect(cells(BUKETZ_CSV_MARKER, "1", text)).toEqual([[4, date]]);
+      }
+    } finally {
+      setFlagsFromString("--regexp-optimization");
+    }
+  });
+
+  it.each([
+    ["1", 1],
+    ["+1,5", 1.5],
+    ["-0,25", -0.25],
+    [",5", null],
+    ["1,", null],
+    ["1,2,3", null],
+    ["1.5", null],
+    ["+-1", null],
+    ["1e3", null],
+    ["-", null],
+  ])("takes %s as the number %s", (text, value) => {
+    const { file } = convert(
+      `T;ID;N\nA;1;${text}\nB;2;`,
+      [title, id, { column: 3, to: "customField", type: "number" }],
+      { decimalSeparator: ",", delimiter: ";" },
+    );
+    expect(file.tasks.find(({ id }) => id === "1")?.customFields ?? []).toEqual(
+      value === null ? [] : [{ name: "N", value }],
+    );
+  });
+
   it("fills every property and keeps 0, empty and false apart", () => {
     const columns: CsvColumn[] = [
       title,
