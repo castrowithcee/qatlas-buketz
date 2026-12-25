@@ -87,7 +87,13 @@ const nothing = { id: null, open() {}, close() {} };
 const show = (page: OpenAppPage, data: Partial<AppData> = {}) => {
   const all = dataOf(data);
   const shown = (page: OpenAppPage) => (
-    <AppPageBlocks page={page} fields={fields} data={all} choice={nothing} />
+    <AppPageBlocks
+      page={page}
+      fields={fields}
+      timeZone="Europe/Berlin"
+      data={all}
+      choice={nothing}
+    />
   );
   const { rerender, container } = render(shown(page));
   return { container, again: (page: OpenAppPage) => rerender(shown(page)) };

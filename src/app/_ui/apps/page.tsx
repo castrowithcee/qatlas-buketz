@@ -13,11 +13,14 @@ import { useRound } from "./round";
 export function AppPageBlocks({
   page,
   fields,
+  timeZone,
   data,
   choice,
 }: {
   page: OpenAppPage;
   fields: AppFields;
+  /** That of the base, where days begin. */
+  timeZone: string;
   /** The same object as long as it is about the same page. */
   data: AppData;
   /** The entry that a page of kind list shows. */
@@ -26,8 +29,8 @@ export function AppPageBlocks({
   const round = useRound();
   const [known] = useState(() => new KnownEntries());
   const scene = useMemo(
-    () => ({ data, fields, round, known }),
-    [data, fields, round, known],
+    () => ({ data, fields, timeZone, round, known }),
+    [data, fields, timeZone, round, known],
   );
   return (
     <AppSceneProvider value={scene}>

@@ -118,7 +118,7 @@ export function EntriesView({
   /** Another one than that of the view for a board that has lost its columns. */
   look: keyof typeof PART;
 }) {
-  const { data, fields } = useAppScene();
+  const { data, fields, timeZone } = useAppScene();
   const frame = useRef<HTMLElement>(null);
   const isNear = useNear(frame);
   const { id, options } = block;
@@ -144,13 +144,17 @@ export function EntriesView({
   const { value } = entries;
   const sections = useMemo(
     () =>
-      sectionsOf(value?.items ?? [], options.group, fields, summary.value).map(
-        ({ entries, ...section }): ShownSection => ({
-          ...section,
-          rows: entries.map(toShown),
-        }),
-      ),
-    [value, options.group, fields, summary.value, toShown],
+      sectionsOf(
+        value?.items ?? [],
+        options.group,
+        fields,
+        summary.value,
+        timeZone,
+      ).map(({ entries, ...section }): ShownSection => ({
+        ...section,
+        rows: entries.map(toShown),
+      })),
+    [value, options.group, fields, summary.value, timeZone, toShown],
   );
   const { open, sheet, unsaved } = useOpenEntry(block);
   const Look = { table: Table, list: List, gallery: Gallery }[look];
