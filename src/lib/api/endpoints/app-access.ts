@@ -13,7 +13,7 @@ import { workspaceParamsSchema } from "./zugriff";
 
 const level = z.enum(APP_LEVELS).meta({
   description:
-    "view: sees what the app shows. edit: may also change the fields that the app marks as editable.",
+    "view: sees what the app shows. edit: may also change the fields that the app marks as editable, send its forms and press its buttons.",
 });
 const grantBase = {
   id: z
@@ -130,6 +130,7 @@ export const grantedAppCursorSchema = z.object({
 export const appParamsSchema = z.object({ appId: z.uuid() });
 
 const type = z.enum(BASE_FIELD_TYPES);
+const option = z.object({ id: z.uuid(), name: z.string(), color: z.string() });
 const frame = {
   id: z.string(),
   x: z.int(),
@@ -188,9 +189,27 @@ const blockSchema = z.discriminatedUnion("type", [
         fieldId: z.uuid(),
         name: z.string(),
         type,
-        required: z.boolean().optional(),
+        required: z.boolean().optional().meta({
+          description:
+            "true: a form without it is refused. Also when the table demands the field and nothing else fills it.",
+        }),
+        multiple: z.boolean().optional().meta({
+          description:
+            "Only of type link: whether it takes several entries. GET the choices of the field for what they can be.",
+        }),
+        format: numberFormatSchema.optional().meta({
+          description: "How a number is shown. Missing for a plain one.",
+        }),
+        options: z.array(option).optional().meta({
+          description:
+            "Only of a select: the options that can be chosen, in their order.",
+        }),
       }),
     ),
+    closed: z.boolean().optional().meta({
+      description:
+        "true: nobody can send it right now, because of how its table is set up. Whoever manages the base sees why.",
+    }),
   }),
   z.object({ ...frame, type: z.literal("button"), label: z.string() }),
 ]);
@@ -228,15 +247,10 @@ const openAppSchema = z.object({
           description:
             "How a number is shown, also one that a lookup or a formula comes to. Missing for a plain number and for everything else.",
         }),
-        options: z
-          .array(
-            z.object({ id: z.uuid(), name: z.string(), color: z.string() }),
-          )
-          .optional()
-          .meta({
-            description:
-              "The options that can be chosen, in their order. Only of a field that the account can change in one of the pages.",
-          }),
+        options: z.array(option).optional().meta({
+          description:
+            "The options that can be chosen, in their order. Only of a field that the account can change in one of the pages.",
+        }),
       }),
     )
     .meta({

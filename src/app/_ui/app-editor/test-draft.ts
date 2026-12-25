@@ -47,7 +47,15 @@ export function draftOf(
         if (block.type === "field" || block.type === "linked") {
           return [{ ...place, type: block.type, fieldId: block.fieldId }];
         }
-        if (block.type !== "view") return [];
+        if (block.type === "button") {
+          return [{ ...place, type: "button", label: block.label }];
+        }
+        if (block.type === "form") {
+          const fields = block.fields.map(({ fieldId }) => ({
+            ...{ fieldId, name: "Weingut", type: "text" as const },
+          }));
+          return [{ ...place, type: "form", title: block.title, fields }];
+        }
         return [
           {
             ...place,
@@ -74,6 +82,7 @@ const field = (
   type: AppEditor["options"]["tables"][number]["fields"][number]["type"],
 ) => ({
   ...{ id, name, type, editable: type !== "link", link: null },
+  ...{ asked: type !== "link", preset: type !== "person", demanded: false },
   ...{ lookup: null, result: null, reads: null, options: [] },
 });
 export const options: AppEditor["options"] = {
@@ -100,6 +109,7 @@ export const options: AppEditor["options"] = {
       ],
     },
   ],
+  rules: [],
   people: [{ id: ME, name: "Jana", member: true }],
   grants: [],
 };

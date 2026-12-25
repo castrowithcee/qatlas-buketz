@@ -52,6 +52,11 @@ const REASONS: Record<AppGap["part"], { missing: string; unfit: string }> = {
     missing: "Das Feld einer festen Vorgabe gibt es nicht mehr.",
     unfit: "Eine feste Vorgabe passt nicht mehr zu ihrem Feld.",
   },
+  required: {
+    missing:
+      "Dem Formular fehlt ein Pflichtfeld der Tabelle. Es lässt sich nicht absenden.",
+    unfit: "Ein Pflichtfeld der Tabelle passt nicht in das Formular.",
+  },
   own: {
     missing:
       "Das Feld, das die eigenen Einträge bestimmt, gibt es nicht mehr. Ohne es wird nichts gezeigt.",
