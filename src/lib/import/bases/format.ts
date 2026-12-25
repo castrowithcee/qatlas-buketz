@@ -175,9 +175,9 @@ const viewSchema = z.object({
     description: "false: only of the account that made the file.",
   }),
   own: z.boolean().meta({ description: "Whether that account created it." }),
-  presentation: nameField("table, list, gallery or board."),
+  presentation: nameField("table, list, gallery, board or chart."),
   options: loose(
-    `filter, sort, group, fields, widths, summaries, imageField and cardSize, in the form of the views in the API, with fields and options by their id. ${HIDDEN}`,
+    `filter, sort, group, fields, widths, summaries, imageField, cardSize and chart, in the form of the views in the API, with fields and options by their id. ${HIDDEN}`,
   ),
 });
 const commentSchema = z.object({
