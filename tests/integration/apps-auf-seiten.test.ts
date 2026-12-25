@@ -306,9 +306,10 @@ describe("an app on a page", () => {
     for (const who of WITHOUT_PAGE) {
       expect(await found(who, ""), who).toBeUndefined();
     }
-    admin(
-      `DELETE FROM app.workspace_member WHERE workspace_id = '${ws.other}' AND user_id = '${ids.member}';`,
-    );
+    // A base keeps somebody who manages it.
+    admin(`INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id) VALUES
+  ('${elsewhere}', '${ws.other}', 'base', '${ids.outsider}', ${role("project_manager")});
+DELETE FROM app.workspace_member WHERE workspace_id = '${ws.other}' AND user_id = '${ids.member}';`);
   });
 
   it("keeps a page of the app that the reader does not get, and does not tell of it", async () => {
