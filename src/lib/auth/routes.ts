@@ -71,6 +71,10 @@ export function workspaceSettingsPath(workspaceId: string): string {
 export function workspaceExportPath(workspaceId: string): string {
   return `${workspaceSettingsPath(workspaceId)}/export`;
 }
+/** What the workspace holds, stores and how it is used. */
+export function workspaceUsagePath(workspaceId: string): string {
+  return `${workspaceSettingsPath(workspaceId)}/uebersicht`;
+}
 /** Everything public in the workspace, for its owners. */
 export function workspacePublicSharesPath(workspaceId: string): string {
   return `${workspaceSettingsPath(workspaceId)}/freigaben`;

@@ -35,9 +35,11 @@ describe("settingsFrame", () => {
       canManageSettings: true,
       canManageCatalogs: true,
       canRename: true,
+      canViewUsage: true,
     });
     expect(titles("/workspaces/w/felder", [managed])).toEqual([
       "Allgemein",
+      "Übersicht",
       "Öffentliche Freigaben",
       "Mitglieder",
       "Gruppen",
@@ -50,6 +52,22 @@ describe("settingsFrame", () => {
       "Synonyme",
       "Export",
     ]);
+  });
+
+  it("lists the overview only with the right to see usage", () => {
+    const path = "/workspaces/w/einstellungen/uebersicht";
+    const viewer = [workspace({ canViewUsage: true })];
+    expect(titles(path, viewer)).toEqual(["Übersicht", "Export"]);
+    const { entries } = settingsFrame(
+      path,
+      [workspace({ canViewUsage: true, canManageSettings: true })],
+      { admin: false },
+    )!;
+    expect(currentSetting(entries, path)?.title).toBe("Übersicht");
+    const manager = workspace({ canManageSettings: true });
+    expect(titles("/workspaces/w/einstellungen", [manager])).not.toContain(
+      "Übersicht",
+    );
   });
 
   it("lists members and groups each by their own right", () => {
