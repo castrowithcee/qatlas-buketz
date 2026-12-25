@@ -33,6 +33,7 @@ const block = word(
   "image",
   "file",
   "base",
+  "app",
   "board",
   "form",
   "button",
@@ -118,6 +119,8 @@ const ALLOWED: Record<string, Rules> = {
     "data-width": number,
     "data-base": uuid,
     "data-view": uuid,
+    "data-app": uuid,
+    "data-start": (v) => /^[a-z][a-z0-9]{11}$/.test(v),
     "data-form": uuid,
     "data-field": uuid,
     "data-entry": uuid,
@@ -432,6 +435,36 @@ describe("pageToHtml", () => {
     }
     expect(render(page, { live: true }).root.textContent).toBe(
       "Formular: Keine BerechtigungKnopf: Keine Berechtigung",
+    );
+  });
+
+  it("names an app only for a page that shows it, and its page only to whoever gets that", () => {
+    const app = "0197c0de-0000-7000-8000-000000000003";
+    const start = "startseite01";
+    const page = doc({ type: "app", attrs: { app, start } });
+    const options = { titles: () => "Lager", live: true };
+    const shown = (pages?: string[]) =>
+      render(page, { ...options, appPages: () => pages }).root.querySelector(
+        "figure[data-block=app]",
+      )!;
+    expect(shown([start]).textContent).toBe("App: Lager");
+    expect(shown([start]).getAttribute("data-app")).toBe(app);
+    expect(shown([start]).getAttribute("data-start")).toBe(start);
+    for (const pages of [undefined, [], ["startseite02"]]) {
+      expect(shown(pages).outerHTML).not.toContain(start);
+    }
+    for (const how of [
+      { ...options, live: false },
+      { live: true },
+      { live: true, titles: () => null },
+    ]) {
+      const { html } = render(page, { ...how, appPages: () => [start] });
+      expect(html).not.toContain(app);
+      expect(html).not.toContain(start);
+    }
+    expect(render(page).root.textContent).toBe("App: Keine Berechtigung");
+    expect(render(page, { titles: () => null }).root.textContent).toBe(
+      "App: Gelöscht",
     );
   });
 

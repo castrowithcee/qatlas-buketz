@@ -105,6 +105,9 @@ describe("a public page", () => {
     ["base", { base: SHOWN }],
     ["form", { base: SHOWN, form: HIDDEN }],
     ["button", { base: SHOWN, field: HIDDEN, entry: HIDDEN, label: SECRET }],
+    ["app", { app: HIDDEN, start: SECRET }],
+    // Also one whose name somebody passed on by mistake.
+    ["app", { app: SHOWN }],
     ["bookmark", { kind: "page", target: HIDDEN, title: SECRET }],
     ["bookmark", { kind: "task", target: SHOWN }],
     ["bookmark", { target: HIDDEN }],

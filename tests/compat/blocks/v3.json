@@ -579,21 +579,11 @@
       }
     },
     {
-      "type": "form",
+      "type": "app",
       "attrs": {
-        "id": "block0000043",
-        "base": "base-1",
-        "form": "form-1"
-      }
-    },
-    {
-      "type": "button",
-      "attrs": {
-        "id": "block0000044",
-        "base": "base-1",
-        "field": "field-1",
-        "entry": "entry-1",
-        "label": "Inventur anstoßen"
+        "id": "block0000045",
+        "app": "app-1",
+        "start": "start-1"
       }
     }
   ]

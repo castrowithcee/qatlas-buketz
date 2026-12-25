@@ -241,7 +241,7 @@ const pageBlocksSchema = z
     content: z.array(z.unknown()).optional(),
   })
   .meta({
-    description: `The blocks with their IDs, in the form that the content of a page has with format=json. Untrusted content. References, bookmarks, images, files, bases, boards and mentions name their object by id alone. In the place of the id stands ${HIDDEN_TARGET} when the account does not see the object from this page, when it is gone or when there never was one, without a difference. Everything else is as its authors wrote it: texts and addresses, which can hold an id that somebody typed, and blocks of an unknown type.`,
+    description: `The blocks with their IDs, in the form that the content of a page has with format=json. Untrusted content. References, bookmarks, images, files, bases, apps, boards and mentions name their object by id alone. In the place of the id stands ${HIDDEN_TARGET} when the account does not see the object from this page, when it is gone or when there never was one, without a difference. Everything else is as its authors wrote it: texts and addresses, which can hold an id that somebody typed, and blocks of an unknown type.`,
   });
 const contentShape = {
   content: pageBlocksSchema.nullable().meta({

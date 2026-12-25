@@ -61,6 +61,7 @@ describe("the text of a page", () => {
     "horizontalRule",
     "file",
     "base",
+    "app",
     "board",
     "form",
     "button",

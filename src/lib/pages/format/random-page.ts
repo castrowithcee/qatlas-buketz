@@ -340,6 +340,14 @@ export function randomPage(
         ...maybe(0.5, () => ({ view: target() })),
       },
     }),
+    () => ({
+      type: "app",
+      attrs: {
+        ...id(),
+        app: target(),
+        ...maybe(0.5, () => ({ start: target() })),
+      },
+    }),
     () => ({ type: "board", attrs: { ...id(), board: target() } }),
     () => ({
       type: "form",

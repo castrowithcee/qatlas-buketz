@@ -7,11 +7,12 @@ import { API_V1_PREFIX } from "@/lib/auth/routes";
 
 /**
  * What this tab still holds for an app that got lost while something was entered there. Looked up by the inputs, since an
- * address does not tell which app it was.
+ * address does not tell which app it was. It looks again with every `round`, but not at 0.
  */
-export function LostAppInputs({ accountId }: { accountId: string }) {
+export function useLostAppInputs(accountId: string, round: number) {
   const [texts, setTexts] = useState<OwnText[]>([]);
   useEffect(() => {
+    if (round === 0) return;
     let isLeft = false;
     for (const appId of appsWithInputs(accountId)) {
       // Only a page of it may be missing, or the workspace in the address be another one.
@@ -28,6 +29,10 @@ export function LostAppInputs({ accountId }: { accountId: string }) {
     return () => {
       isLeft = true;
     };
-  }, [accountId]);
-  return <OfferedTexts texts={texts} />;
+  }, [accountId, round]);
+  return texts;
 }
+
+export const LostAppInputs = ({ accountId }: { accountId: string }) => (
+  <OfferedTexts texts={useLostAppInputs(accountId, 1)} />
+);

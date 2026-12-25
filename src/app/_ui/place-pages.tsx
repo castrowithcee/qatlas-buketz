@@ -37,6 +37,7 @@ import { Notice } from "./form";
 import { HistoryLink } from "./history/history-link";
 import { Icon } from "./icons";
 import { LastChange } from "./last-change";
+import { LiveAppsInHtml } from "./apps/embed/live-apps";
 import { LiveBasesInHtml } from "./bases/live-bases";
 import { FollowBoards } from "./boards/follow-boards";
 import { LinkSection } from "./link-section";
@@ -459,6 +460,11 @@ export async function PlacePage({
                 <LiveBasesInHtml
                   workspaceId={workspaceId}
                   pageId={page.id}
+                  isWaiting={canEdit}
+                />
+                <LiveAppsInHtml
+                  workspaceId={workspaceId}
+                  accountId={actor.accountId}
                   isWaiting={canEdit}
                 />
               </div>

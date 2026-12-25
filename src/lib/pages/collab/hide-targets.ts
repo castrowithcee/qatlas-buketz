@@ -3,13 +3,13 @@
 import { isObject, NODES, showsBase } from "../format/schema";
 import { HIDDEN_TARGET, type Page } from "../format/types";
 import type { TitleKind } from "../format/write-inline";
-import { keyOf, type Target } from "./targets";
+import { keyOf, type VisibleTarget } from "./targets";
 
 export interface HideTargetsInput {
   /** From `openPage`. */
   page: Uint8Array;
   /** The objects that the reader sees. Every other target is hidden, whatever the reason. */
-  visible: Target[];
+  visible: VisibleTarget[];
 }
 
 /**
@@ -26,8 +26,8 @@ export function hideTargets({
 }
 
 /** The same in the page itself. */
-export function hideIn(value: Page, visible: Target[]): void {
-  const known = new Set(visible.map(keyOf));
+export function hideIn(value: Page, visible: VisibleTarget[]): void {
+  const known = new Map(visible.map((it) => [keyOf(it), it]));
   const shown = (kind: unknown, id: unknown) =>
     known.has(keyOf({ kind: kind as TitleKind, id: id as string }))
       ? id
@@ -49,6 +49,16 @@ export function hideIn(value: Page, visible: Target[]): void {
           if (attrs[name] !== undefined && attrs.base === HIDDEN_TARGET) {
             attrs[name] = HIDDEN_TARGET;
           }
+        }
+      } else if (node.type === "app") {
+        const seen = known.get(keyOf({ kind: "app", id: attrs.app as string }));
+        attrs.app = shown("app", attrs.app);
+        // Whoever uses an app must not learn of a page of it that is not for them.
+        if (
+          attrs.start !== undefined &&
+          !seen?.pages?.includes(attrs.start as string)
+        ) {
+          attrs.start = HIDDEN_TARGET;
         }
       } else if (node.type === "board") {
         attrs.board = shown("board", attrs.board);

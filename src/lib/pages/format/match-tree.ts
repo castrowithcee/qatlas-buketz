@@ -36,6 +36,7 @@ const SHOWS_ID = new Set([
   "image",
   "file",
   "base",
+  "app",
   "board",
   "form",
   "button",

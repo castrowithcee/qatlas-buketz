@@ -48,6 +48,9 @@ const BESIDE = {
   card: "@min-[44rem]:border-line @min-[44rem]:rounded-content @min-[44rem]:bg-bg @min-[44rem]:border @min-[44rem]:p-3.5 @min-[60rem]:p-5",
 };
 
+/** Where an app stands on a page, its list must not go on forever above what comes below it. Elsewhere it is not set. */
+const BOUNDED = "max-h-(--app-list)";
+
 const isShown = (element: Element | null) =>
   element !== null && element.getClientRects().length > 0;
 
@@ -116,7 +119,11 @@ export function ListPage({
     if (!row) return;
     // By the row and not by the window: what lies above can have another height by now.
     if (left.current === null) row.scrollIntoView({ block: "center" });
-    else window.scrollBy(0, row.getBoundingClientRect().top - left.current);
+    else {
+      // A list that scrolls by itself has forgotten how far.
+      row.scrollIntoView({ block: "nearest" });
+      window.scrollBy(0, row.getBoundingClientRect().top - left.current);
+    }
     row.focus({ preventScroll: true });
   }, [choice.id]);
 
@@ -150,7 +157,7 @@ export function ListPage({
           className={
             hasNone || isGone
               ? "hidden"
-              : `min-w-0 flex-col gap-2 ${choice.id === null || showsBoth ? "flex" : "hidden"} ${showsBoth ? "max-h-64 overflow-y-auto @min-[44rem]:overflow-visible" : ""} ${BESIDE.list}`
+              : `min-w-0 flex-col gap-2 ${choice.id === null || showsBoth ? "flex" : "hidden"} ${showsBoth ? "max-h-64 overflow-y-auto @min-[44rem]:overflow-visible" : BOUNDED} ${BESIDE.list}`
           }
         >
           {!hasNone && (
@@ -310,7 +317,7 @@ function EntryList({
     <div
       aria-busy={isBusy}
       // Its own scrolling beside the entry, so that the one stays where it is while the other is read.
-      className="flex min-h-0 min-w-0 flex-col gap-2 @min-[44rem]:overflow-y-auto"
+      className="flex min-h-0 min-w-0 flex-col gap-2 overflow-y-auto"
       onKeyDown={onKeyDown}
       onFocus={({ target }) => setFocused(target.dataset.entry ?? null)}
       onClick={({ target }) => {

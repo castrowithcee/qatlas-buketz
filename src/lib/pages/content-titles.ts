@@ -1,6 +1,7 @@
 import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
 import {
+  appAddressPath,
   basePath,
   boardPath,
   boardPicturePath,
@@ -19,8 +20,8 @@ import { markdownToPage } from "./format/read";
 import { UUID, type PagePlace } from "./read";
 
 /**
- * Row level security shows only what the actor may see. A kind without a statement has no objects
- * yet, so none of them can be seen.
+ * Row level security shows only what the actor may see. $2 is the place of the page. A kind without a
+ * statement has no objects yet, so none of them can be seen.
  */
 const TITLE_SQL: Partial<Record<Target["kind"], string>> = {
   page: `SELECT p.id, p.title, ${pageSymbolSql("p.id")} AS symbol, p.workspace_id AS workspace, p.place_id AS "placeId",
@@ -57,11 +58,14 @@ const TITLE_SQL: Partial<Record<Target["kind"], string>> = {
       p.kind AS "placeKind"
     FROM file f JOIN place p ON p.id = f.place_id
     WHERE f.id = ANY ($1::uuid[])`,
+  // Accounts have no row level security. Who sees a place sees the names of who else does.
+  account: `SELECT id, name AS title FROM auth_user
+    WHERE id = ANY ($1::uuid[]) AND id IN (SELECT app.accounts_with_permission($2, 'project.view'))`,
+  // Whoever may open it sees nothing of its base. Only from pages of its own workspace.
+  app: `SELECT a.id, a.name AS title, a.address, a.pages,
+      json_build_object('icon', a.icon, 'color', a.color, 'imageId', NULL) AS symbol
+    FROM app.apps_on_page($2, $1::uuid[]) a`,
 };
-/** Accounts have no row level security. Who sees a place sees the names of who else does. */
-const ACCOUNT_SQL = `SELECT id, name AS title FROM auth_user
-  WHERE id = ANY ($1::uuid[]) AND id IN (SELECT app.accounts_with_permission($2, 'project.view'))`;
-
 /** Accounts are never noted as deleted for good. */
 const PURGEABLE: Target["kind"][] = [
   "page",
@@ -70,6 +74,7 @@ const PURGEABLE: Target["kind"][] = [
   "teamspace",
   "file",
   "base",
+  "app",
   "board",
 ];
 
@@ -82,10 +87,12 @@ export type TargetTitle = Target & {
   status?: string;
   place?: string;
   href?: string;
-  /** Of a page, project, teamspace, base or board that has one. */
+  /** Of a page, project, teamspace, base, app or board that has one. */
   symbol?: PageSymbol;
   /** Of a board: the address of its picture as it is now, which asks for the right to see it again. */
   picture?: string;
+  /** Of an app: the ids of its pages that the actor gets. */
+  pages?: string[];
 };
 
 type TitleRow = {
@@ -99,6 +106,9 @@ type TitleRow = {
   place?: string | null;
   /** Of a board and its content. */
   state?: string;
+  /** Of an app, as in app.apps_on_page. */
+  address?: string;
+  pages?: string[];
 };
 
 function hrefOf(
@@ -107,6 +117,7 @@ function hrefOf(
   from: string,
 ): string | undefined {
   const { id, workspace, placeId, placeKind } = row;
+  if (kind === "app") return appAddressPath(row.address!);
   if (!workspace) return undefined;
   if (kind === "project") return projectPath(workspace, id);
   if (kind === "teamspace") return teamspacePath(workspace, id);
@@ -137,11 +148,11 @@ export async function selectTitles(
   const result: TargetTitle[] = [];
   for (const [kind, ofKind] of Map.groupBy(targets, ({ kind }) => kind)) {
     const ids = ofKind.map(({ id }) => id).filter((id) => UUID.test(id));
-    const statement = kind === "account" ? ACCOUNT_SQL : TITLE_SQL[kind];
+    const statement = TITLE_SQL[kind];
     if (!statement || ids.length === 0) continue;
     const { rows } = await client.query<TitleRow>(
       statement,
-      kind === "account" ? [ids, placeId] : [ids],
+      statement.includes("$2") ? [ids, placeId] : [ids],
     );
     const titles = new Map(rows.map((row) => [row.id, row]));
     for (const target of ofKind) {
@@ -158,6 +169,7 @@ export async function selectTitles(
         ...(href && { href }),
         ...(symbol && { symbol }),
         ...(row.state && { picture: boardPicturePath(row.id, row.state) }),
+        ...(row.pages && { pages: row.pages }),
       });
     }
     if (!PURGEABLE.includes(kind)) continue;

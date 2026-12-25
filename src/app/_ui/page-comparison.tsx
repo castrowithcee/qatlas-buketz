@@ -28,6 +28,7 @@ const TYPES: Record<string, string> = {
   image: "Bild",
   file: "Datei",
   base: "Base",
+  app: "App",
   board: "Board",
   form: "Formular",
   button: "Knopf",

@@ -7,6 +7,8 @@ export interface Target {
   kind: TitleKind;
   id: string;
 }
+/** One that a reader sees. `pages`: of an app the ids of its pages that the reader gets. */
+export type VisibleTarget = Target & { pages?: readonly string[] };
 
 /** The attribute with which a node shows a file, null for every other node. */
 export function fileAttribute({
@@ -38,8 +40,8 @@ export function listTargets(content: unknown[]): Target[] {
         ? ["account", attrs.account]
         : showsBase(node.type)
           ? ["base", attrs.base]
-          : node.type === "board"
-            ? ["board", attrs.board]
+          : node.type === "app" || node.type === "board"
+            ? [node.type, attrs[node.type]]
             : node.type === "file" || node.type === "image"
               ? ["file", attrs.file]
               : isKind(attrs.kind)

@@ -5,6 +5,7 @@ export const LOSS_KINDS = [
   "image",
   "file",
   "base",
+  "app",
   "board",
   "form",
   "button",

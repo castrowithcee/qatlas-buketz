@@ -3,6 +3,7 @@
 import type { IconName } from "../icons";
 import { selectedBlocks, type FindBlocks } from "./block-range";
 import {
+  openAppPicker,
   openBasePicker,
   openBoardPicker,
   openChartPicker,
@@ -142,6 +143,14 @@ export const CATALOG: CatalogBlock[] = [
     icon: "database",
     target: { type: "base" },
     insert: openBasePicker,
+  },
+  {
+    id: "app",
+    label: "App",
+    words: ["portal", "anwendung", "einbetten"],
+    icon: "appWindow",
+    target: { type: "app" },
+    insert: openAppPicker,
   },
   {
     id: "newBase",

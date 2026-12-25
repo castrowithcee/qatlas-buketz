@@ -180,6 +180,14 @@ export const NODES = new Map<string, NodeSpec>(
       required: ["base"],
       pageOnly: true,
     },
+    app: {
+      group: "block",
+      id: true,
+      content: "none",
+      attrs: { app: target, start: target },
+      required: ["app"],
+      pageOnly: true,
+    },
     board: {
       group: "block",
       id: true,

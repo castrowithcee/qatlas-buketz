@@ -1,7 +1,7 @@
 /** Block format of pages, in the JSON shape of ProseMirror. An attribute with its default value is absent. */
 
-/** Goes up with every new type and attribute. 2 has added `board`, 3 `form` and `button`. */
-export const FORMAT_VERSION = 3;
+/** Goes up with every new type and attribute. 2 has added `board`, 3 `app`, 4 `form` and `button`. */
+export const FORMAT_VERSION = 4;
 
 export const PALETTE = [
   "gray",
@@ -148,6 +148,8 @@ export type Block =
     >
   | Leaf<"file", Id & { file: string }>
   | Leaf<"base", Id & { base: string; view?: string }>
+  /** `start`: the page of the app that is shown first. */
+  | Leaf<"app", Id & { app: string; start?: string }>
   | Leaf<"board", Id & { board: string }>
   | Leaf<"form", Id & { base: string; form: string }>
   | Leaf<

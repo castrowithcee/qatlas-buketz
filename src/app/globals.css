@@ -821,42 +821,44 @@ body {
   }
 }
 
-/* The entries of a base within a page. They are parts of the app and look like it, not like the text around. */
+/* The entries of a base and an app within a page. They are parts of the app and look like it, not like the text around. */
 @layer components {
   .page-content {
     --embedded: 28rem;
     --embedded-room: 24rem;
   }
-  .page-content [data-block][data-base] {
+  .page-content [data-block]:is([data-base], [data-app]) {
     margin-inline: 0;
   }
-  .page-content [data-live-base] {
+  .page-content :is([data-live-base], [data-live-app]) {
     line-height: 1.25rem;
     overflow-wrap: normal;
   }
-  .ProseMirror [data-live-base] {
+  .ProseMirror :is([data-live-base], [data-live-app]) {
     margin-block: 0.75rem;
   }
   .page-content
-    [data-live-base][data-live-base]
+    :is([data-live-base], [data-live-app]):is([data-live-base], [data-live-app])
     :not(svg, svg *, [data-markdown] *) {
     all: revert-layer;
   }
-  /* The room of a base that is still to come. */
+  /* The room of one that is still to come. */
   @media screen and (scripting: enabled) {
     .page-content
-      [data-block="base"][data-base]:not(:has([aria-busy="false"])) {
+      [data-block]:is([data-base], [data-app]):not(:has([aria-busy="false"])) {
       min-height: var(--embedded);
     }
   }
   @media screen {
-    .page-content :has(> [data-live-base]) > :not([data-live-base]) {
+    .page-content
+      :has(> :is([data-live-base], [data-live-app]))
+      > :not(:is([data-live-base], [data-live-app])) {
       display: none;
     }
   }
   /* On paper there is only the name. */
   @media print {
-    .page-content [data-live-base] {
+    .page-content :is([data-live-base], [data-live-app]) {
       display: none;
     }
   }

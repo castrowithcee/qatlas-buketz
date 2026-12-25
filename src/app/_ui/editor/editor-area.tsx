@@ -14,6 +14,7 @@ import type { Lock } from "../lock-people";
 import { useMedia } from "../use-media";
 import { AgentMarks } from "./agent-marks";
 import { BlockHandle, BlockMenu } from "./block-handle";
+import { AppSheet, type AppSource } from "./apps/sheet";
 import type { BaseSource } from "./bases/live";
 import { NewBaseSheet } from "./bases/new-sheet";
 import { PartSheet } from "./bases/part-sheet";
@@ -85,6 +86,7 @@ export function EditorArea({
   drops,
   shownBoards,
   bases,
+  apps,
   isWritable,
   lock = null,
   loadTitles,
@@ -116,6 +118,8 @@ export function EditorArea({
   shownBoards?: ShownBoards;
   /** With it a base can be embedded, and shows its entries. Stays the same one. */
   bases?: BaseSource;
+  /** The same for an app. */
+  apps?: AppSource;
   isWritable: boolean;
   /** Told to who drops something on it. */
   lock?: Lock | null;
@@ -146,7 +150,7 @@ export function EditorArea({
 
   const load = useEffectEvent(loadTitles);
   const canRefer = findTargets !== undefined;
-  const canEmbed = boards !== undefined || bases !== undefined;
+  const canEmbed = [boards, bases, apps].some(Boolean);
   const loadPreviews = useEffectEvent(
     async (addresses: string[]) => (await previews?.load(addresses)) ?? [],
   );
@@ -179,6 +183,7 @@ export function EditorArea({
       previews: linkPreviews,
       boards: shownBoards,
       bases: bases?.blocks,
+      apps: apps?.blocks,
       extensions: [
         ...pageTools({
           schema,
@@ -220,6 +225,7 @@ export function EditorArea({
     fileStates,
     shownBoards,
     bases,
+    apps,
     canRefer,
     canEmbed,
   ]);
@@ -239,6 +245,7 @@ export function EditorArea({
     fileStates,
     shownBoards,
     bases,
+    apps,
     canRefer,
     canEmbed,
   ]);
@@ -287,6 +294,7 @@ export function EditorArea({
           {boards && <BoardSheet editor={ready} source={boards} />}
           {bases && <BaseSheet editor={ready} source={bases} />}
           {bases && <PartSheet editor={ready} source={bases} />}
+          {apps && <AppSheet editor={ready} source={apps} />}
           {bases && <NewBaseSheet editor={ready} pageId={bases.pageId} />}
           {findTargets && <ReferenceMenu editor={ready} find={findTargets} />}
           {mentions && (

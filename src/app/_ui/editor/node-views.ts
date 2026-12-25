@@ -8,6 +8,7 @@ import { showsBase } from "@/lib/pages/format/schema";
 import type { LivePart } from "../bases/live-bases";
 import { withSymbols } from "../symbol-html";
 import { nodeJson } from "./node-json";
+import type { LiveApp } from "../apps/embed/live-apps";
 import type { LiveBlocks } from "./bases/live";
 import type { ShownBoards } from "./boards/shown";
 import { asStep } from "./change";
@@ -77,6 +78,7 @@ const atomView =
     previews?: LinkPreviews,
     boards?: ShownBoards,
     bases?: LiveBlocks,
+    apps?: LiveBlocks<LiveApp>,
   ): NodeViewConstructor =>
   (first, view, getPos) => {
     const { type } = first;
@@ -88,12 +90,17 @@ const atomView =
       dom.style.userSelect = "none";
       dom.style.setProperty("-webkit-user-select", "none");
     }
-    /** The entries of a base stand beside the HTML that they hide. */
-    const live =
-      showsBase(type.name) && bases ? document.createElement("div") : null;
+    /** What a base or an app shows stands beside the HTML that it hides. */
+    const kind = showsBase(type.name)
+      ? "base"
+      : type.name === "app"
+        ? "app"
+        : null;
+    const source = kind && { base: bases, app: apps }[kind];
+    const live = source ? document.createElement("div") : null;
     const holder = live ? document.createElement("div") : dom;
     if (live) {
-      live.dataset.liveBase = "";
+      live.setAttribute(`data-live-${kind}`, "");
       dom.append(holder);
     }
     let shown = first;
@@ -117,11 +124,11 @@ const atomView =
     // A click selects the node and must not leave the text; with Strg or Cmd it opens beside it.
     dom.addEventListener("click", (event) => {
       const link = (event.target as Element).closest("a");
-      // The name in a file block opens the file, the rest of the block selects it. So does the link of a board or base.
+      // The name in a file block opens the file, the rest of the block selects it. So does the link of a board, base or app.
       if (
         !link ||
         !view.editable ||
-        ["file", "board"].includes(type.name) ||
+        ["file", "board", "app"].includes(type.name) ||
         showsBase(type.name)
       ) {
         return;
@@ -132,7 +139,10 @@ const atomView =
       }
     });
 
-    function followObject(kind: "board" | "base", objects?: ShownBoards) {
+    function followObject(
+      kind: "board" | "base" | "app",
+      objects?: ShownBoards,
+    ) {
       const object: unknown = shown.attrs[kind];
       const id = typeof object === "string" ? object : undefined;
       if (!objects || id === watched) return;
@@ -147,40 +157,47 @@ const atomView =
             });
     }
 
-    /** Only who sees the base has a place for its entries. */
+    const set = (attrs: Record<string, string>) => {
+      const pos = getPos();
+      if (pos === undefined || !view.editable) return;
+      const { tr } = view.state;
+      for (const [key, value] of Object.entries(attrs)) {
+        tr.setNodeAttribute(pos, key, value);
+      }
+      view.dispatch(asStep(tr));
+    };
+
+    /** Only who sees the object has a place for what it shows. */
     function showLive() {
       if (!live) return;
-      const { base: baseId, view: viewId } = shown.attrs;
-      const set = (attrs: Record<string, string>) => {
-        const pos = getPos();
-        if (pos === undefined || !view.editable) return;
-        const { tr } = view.state;
-        for (const [key, value] of Object.entries(attrs)) {
-          tr.setNodeAttribute(pos, key, value);
-        }
-        view.dispatch(asStep(tr));
-      };
-      const name = baseId && titles.title("base", baseId);
+      const { attrs } = shown;
+      const name = attrs[kind!] && titles.title(kind!, attrs[kind!]);
       if (name) dom.append(live);
       else live.remove();
-      bases!.set(
-        live,
-        name
-          ? {
-              baseId,
-              viewId: viewId ?? undefined,
-              part: partOf(shown),
-              name,
-              setView: (next) => set({ view: next }),
-              setPart: (next) => set(attrsOf(next)),
-            }
-          : null,
-      );
+      if (!name) source!.set(live, null);
+      else if (kind === "base") {
+        bases!.set(live, {
+          baseId: attrs.base,
+          viewId: attrs.view ?? undefined,
+          part: partOf(shown),
+          name,
+          setView: (view) => set({ view }),
+          setPart: (next) => set(attrsOf(next)),
+        });
+      } else {
+        apps!.set(live, {
+          appId: attrs.app,
+          startId: attrs.start ?? undefined,
+          name,
+          setStart: (start) => set({ start }),
+        });
+      }
     }
 
     function follow() {
       if (type.name === "board") return followObject("board", boards);
       if (showsBase(type.name)) return followObject("base", bases);
+      if (type.name === "app") return followObject("app", apps);
       const file: unknown = shown.attrs.file;
       const id = typeof file === "string" ? file : undefined;
       if (!states || id === watched) return;
@@ -265,7 +282,7 @@ const atomView =
         type !== "selection" || (live?.contains(target) ?? false),
       destroy() {
         isGone = true;
-        if (live) bases!.set(live, null);
+        if (live) source!.set(live, null);
         stop?.();
         stopPreview?.();
       },
@@ -343,6 +360,7 @@ export const nodeViews = (
   previews?: LinkPreviews,
   boards?: ShownBoards,
   bases?: LiveBlocks,
+  apps?: LiveBlocks<LiveApp>,
 ) =>
   Extension.create({
     name: "nodeViews",
@@ -358,7 +376,7 @@ export const nodeViews = (
               ...Object.fromEntries(
                 atoms.map(({ name }) => [
                   name,
-                  atomView(titles, states, previews, boards, bases),
+                  atomView(titles, states, previews, boards, bases, apps),
                 ]),
               ),
               taskItem: taskView,

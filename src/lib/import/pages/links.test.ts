@@ -143,6 +143,7 @@ describe("rewriteLinks", () => {
     '::file{file="fremd"}',
     '::image[a]{file="fremd"}',
     '::base{base="fremd"}',
+    '::app{app="fremd" start="fremd"}',
     '::board{board="fremd"}',
     '::form{base="fremd" form="fremd"}',
     '::button[a]{base="fremd" field="fremd" entry="fremd"}',

@@ -2,10 +2,12 @@ import type { TargetHit } from "@/lib/links/targets";
 import type { LiveBase } from "../../bases/live-bases";
 import { ShownBoards } from "../boards/shown";
 
-/** The bases that the text shows, and among them those that stand in it, with their entries or a part of them. */
-export class LiveBlocks extends ShownBoards {
-  private readonly blocks = new Map<HTMLElement, LiveBase>();
-  private shown: LiveBase[] = [];
+/** The bases or apps that the text shows, and among them those that stand in it, with all or a part of what they show. */
+export class LiveBlocks<
+  T extends { element: HTMLElement } = LiveBase,
+> extends ShownBoards {
+  private readonly blocks = new Map<HTMLElement, T>();
+  private shown: T[] = [];
   private readonly listeners = new Set<() => void>();
 
   readonly read = () => this.shown;
@@ -15,16 +17,19 @@ export class LiveBlocks extends ShownBoards {
   };
 
   /** Null: nothing stands in that element any more. */
-  set(element: HTMLElement, block: Omit<LiveBase, "element"> | null) {
-    const now = this.blocks.get(element);
+  set(element: HTMLElement, block: Omit<T, "element"> | null) {
+    const now = this.blocks.get(element) as Record<string, unknown> | undefined;
     const isSame = block
-      ? now?.baseId === block.baseId &&
-        now.viewId === block.viewId &&
-        JSON.stringify(now.part) === JSON.stringify(block.part) &&
-        now.name === block.name
+      ? now !== undefined &&
+        // What changes the block does the same every time, but is made anew.
+        Object.entries(block).every(
+          ([key, value]) =>
+            typeof value === "function" ||
+            JSON.stringify(now[key]) === JSON.stringify(value),
+        )
       : !now;
     if (isSame) return;
-    if (block) this.blocks.set(element, { ...block, element });
+    if (block) this.blocks.set(element, { ...block, element } as T);
     else this.blocks.delete(element);
     this.shown = [...this.blocks.values()];
     for (const listener of this.listeners) listener();
