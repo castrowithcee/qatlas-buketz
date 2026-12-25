@@ -8,6 +8,8 @@ import {
   type ReactNode,
 } from "react";
 import { DragArea, DropMark, rowOf, type Drop } from "../drag";
+import { embedDropped } from "../embed/embed";
+import { describeEmbed } from "../embed/words";
 import { hasFiles } from "../uploads/uploads";
 import { useFileCommands } from "./commands";
 import { describeMove, describeUpload, spotOf } from "./drops";
@@ -40,7 +42,8 @@ function findTarget(area: Element, shown: Element): Marked | null {
 
 /**
  * Around the list of files. Its entries are dragged into its folders, up the path and to places in
- * the sidebar, and files from the device are dropped on it and on the same targets.
+ * the sidebar, a file also to a page that is to show it. Files from the device are dropped on the list
+ * and on the same targets but pages.
  */
 export function FileArea({
   entries,
@@ -52,7 +55,8 @@ export function FileArea({
   canAdd: boolean;
   children: ReactNode;
 }) {
-  const { home, places, drop, upload, askUpload, say } = useFileCommands();
+  const { home, places, canEdit, drop, upload, askUpload, say } =
+    useFileCommands();
   const around = { entries, home, places };
   const area = useRef<HTMLDivElement>(null);
   const [mark, setMark] =
@@ -142,6 +146,11 @@ export function FileArea({
       <DragArea
         label={(at) => {
           const subject = subjectOf(at.item);
+          if (subject?.kind === "file") {
+            const onPage = describeEmbed(at);
+            if (onPage) return onPage;
+          }
+          if (subject && !canEdit(subject)) return null;
           // One that went away while it is dragged is still taken: the drop says so.
           const spot = spotOf(at, around);
           return subject
@@ -152,6 +161,7 @@ export function FileArea({
         onDrop={(at) => {
           const spot = spotOf(at, around);
           if (spot) void drop(subjectOf(at.item), spot);
+          else void embedDropped(at, { kind: "file", id: at.item });
         }}
       >
         {children}

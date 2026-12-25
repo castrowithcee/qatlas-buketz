@@ -6,7 +6,8 @@ import { useEffect, type ReactNode } from "react";
 import { newPagePath, pagePath } from "@/lib/auth/routes";
 import type { PagePlace, PageSteps } from "@/lib/pages";
 import { publicThrough } from "@/lib/shares/public-tree";
-import { DragArea, DragHandle } from "./drag";
+import { DragArea, DragHandle, dropZone, type DropZone } from "./drag";
+import { embedZone } from "./embed/words";
 import { Icon } from "./icons";
 import { ShortLastChange } from "./last-change";
 import { PageMenu, usePageCommands } from "./page-commands";
@@ -48,6 +49,7 @@ export function TreeRow({
   fold,
   sign,
   draggable = false,
+  zone,
   overview = false,
   detail,
   actions,
@@ -62,6 +64,8 @@ export function TreeRow({
   sign?: ReactNode;
   /** Whether it is an entry of a drag list. */
   draggable?: boolean;
+  /** What the row itself takes, without what lies below it. */
+  zone?: DropZone;
   /** A taller row with a line above. */
   overview?: boolean;
   /** Between the name and the actions. */
@@ -73,6 +77,7 @@ export function TreeRow({
   return (
     <div
       data-drag-row
+      {...(zone && dropZone(zone))}
       className={`group flex items-center ${overview ? "border-rule hover:bg-raise min-h-[2.625rem] border-t pointer-coarse:min-h-[3.125rem]" : "hover:bg-hover has-[[aria-current]]:bg-active rounded-control"}`}
     >
       {draggable && (
@@ -179,6 +184,8 @@ function PageNode({
           )
         }
         draggable={canEdit}
+        // Of other pages it is the list around it that takes them.
+        zone={canEdit ? embedZone(page) : undefined}
         overview={overview}
         detail={
           <>

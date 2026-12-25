@@ -26,8 +26,9 @@ import { takeTouch } from "./touch";
  * `data-drag-row`, and with `data-drag-nest` on the lists an entry can be dropped into another one.
  *
  * With `label` an area reaches beyond itself. Everything marked with `dropZone`, anywhere in the
- * window, is then offered to it, as are the lists in there. `data-drag-unfold` marks the button that
- * opens the row it is in: resting there does so.
+ * window, is then offered to it, as are the lists in there. Of zones in each other it is the innermost
+ * that `label` takes. `data-drag-unfold` marks the button that opens the row it is in: resting there
+ * does so.
  */
 
 /** Something outside of the area that may take the entry, such as a row of the sidebar. */
@@ -189,15 +190,14 @@ function locate(
   return null;
 }
 
-/** The same for a point that shows something outside of the area. */
+/** The same for a point that shows something outside of the area, in one zone around it. */
 function locateOutside(
+  element: HTMLElement,
   shown: Element,
   item: string,
   x: number,
   y: number,
 ): Found<Drop> | null {
-  const element = shown.closest<HTMLElement>("[data-drop-zone]");
-  if (!element) return null;
   const { dropZone: id, dropKind: kind, dropName: name } = element.dataset;
   const zone = { kind: kind!, id: id!, name: name! };
   if (element.contains(shown.closest("[data-drag-list]"))) {
@@ -508,16 +508,24 @@ export function DragArea({
   }, [heldRef]);
 
   function find(item: string, x: number, y: number): Found<Drop> | null {
+    const labelled = (found: Found<Drop> | null) => {
+      const text = found && label ? label(found.drop) : null;
+      return text === null
+        ? null
+        : { ...found!, mark: { ...found!.mark, label: text } };
+    };
     const shown = label ? document.elementFromPoint(x, y) : null;
-    const found =
-      shown && !area.current!.contains(shown)
-        ? locateOutside(shown, item, x, y)
-        : locate(area.current!, item, x, y);
-    if (!found || !label) return found;
-    const text = label(found.drop);
-    return text === null
-      ? null
-      : { ...found, mark: { ...found.mark, label: text } };
+    if (!shown || area.current!.contains(shown)) {
+      const found = locate(area.current!, item, x, y);
+      return label ? labelled(found) : found;
+    }
+    const zoneAt = (at: Element | null | undefined) =>
+      at?.closest<HTMLElement>("[data-drop-zone]");
+    for (let zone = zoneAt(shown); zone; zone = zoneAt(zone.parentElement)) {
+      const found = labelled(locateOutside(zone, shown, item, x, y));
+      if (found) return found;
+    }
+    return null;
   }
 
   function press(event: ReactPointerEvent) {

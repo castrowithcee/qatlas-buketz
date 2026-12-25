@@ -13,6 +13,7 @@ import { placeLabel } from "../place-names";
 import { Named, Sign } from "../symbol";
 import { SaidLine, type Said } from "../watch";
 import type { ListedBoard } from "./area/board-table";
+import { BoardDragArea, draggableBoard } from "./board-drag";
 import { BoardMenu } from "./board-menu";
 
 // Shown in lists of boards. Nothing of the drawing surface or of its shared document belongs here.
@@ -44,7 +45,10 @@ export function BoardTile({
   const { id, name, version, revision, symbol, lastChange } = board;
   const href = boardPath(workspaceId, inArea ? null : place, id);
   return (
-    <li className="border-line hover:border-control rounded-content relative flex min-w-0 flex-col overflow-hidden border">
+    <li
+      {...draggableBoard(id)}
+      className="border-line hover:border-control rounded-content relative flex min-w-0 flex-col overflow-hidden border"
+    >
       {/* The address changes with the board, so that no old picture stays. */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
@@ -98,7 +102,7 @@ export function BoardTile({
           {said && <SaidLine {...said} />}
         </div>
         {/* Above the link, which covers the tile. */}
-        <span className="relative flex shrink-0">
+        <span data-drag-menu className="relative flex shrink-0">
           <BoardMenu
             workspaceId={workspaceId}
             place={place}
@@ -122,11 +126,13 @@ export function BoardTiles({
   ...where
 }: Omit<Parameters<typeof BoardTile>[0], "board"> & { boards: Tile[] }) {
   return (
-    <ul aria-label="Boards" className={BOARD_GRID}>
-      {boards.map((board) => (
-        <BoardTile key={board.id} {...where} board={board} />
-      ))}
-    </ul>
+    <BoardDragArea>
+      <ul aria-label="Boards" className={BOARD_GRID}>
+        {boards.map((board) => (
+          <BoardTile key={board.id} {...where} board={board} />
+        ))}
+      </ul>
+    </BoardDragArea>
   );
 }
 
@@ -139,18 +145,20 @@ export function AreaBoardTiles({
   boards: ListedBoard[];
 }) {
   return (
-    <ul aria-label="Boards" className={BOARD_GRID}>
-      {boards.map((board) => (
-        <BoardTile
-          key={board.id}
-          workspaceId={workspaceId}
-          place={{ kind: board.place.kind, id: board.place.id }}
-          placeName={board.place.name}
-          board={board}
-          canEdit={board.canEdit}
-          inArea
-        />
-      ))}
-    </ul>
+    <BoardDragArea>
+      <ul aria-label="Boards" className={BOARD_GRID}>
+        {boards.map((board) => (
+          <BoardTile
+            key={board.id}
+            workspaceId={workspaceId}
+            place={{ kind: board.place.kind, id: board.place.id }}
+            placeName={board.place.name}
+            board={board}
+            canEdit={board.canEdit}
+            inArea
+          />
+        ))}
+      </ul>
+    </BoardDragArea>
   );
 }
