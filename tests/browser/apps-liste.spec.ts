@@ -151,7 +151,11 @@ test.describe("on a phone", () => {
           .then(() => lift(back)),
     ];
     const wine = row(page, "Wein 40$");
-    await wine.scrollIntoViewIfNeeded();
+    // Not with scrollIntoViewIfNeeded: WebKit stays where it is for a row whose content it skips.
+    await expect(async () => {
+      await wine.evaluate((row) => row.scrollIntoView({ block: "center" }));
+      expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(500);
+    }).toPass();
     for (const go of leave) {
       expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(500);
       const before = (await wine.boundingBox())!.y;
