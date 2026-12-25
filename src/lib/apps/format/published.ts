@@ -63,7 +63,8 @@ export function copyViews(
   );
 }
 
-function spellOut(
+/** The view with what it leaves open written out, `fields` of its table in their order. */
+export function spellOut(
   { options: stored, presentation }: AppView,
   fields: EntryField[],
 ): BaseViewOptions {

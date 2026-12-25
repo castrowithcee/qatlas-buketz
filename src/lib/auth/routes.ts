@@ -483,6 +483,13 @@ export const baseAppPagePath = (
   appId: string,
   pageId: string,
 ) => `${baseAppPath(workspaceId, appId)}/${pageId}`;
+/** Its editor, or that of one page, for whoever manages its base. */
+export const baseAppEditorPath = (
+  workspaceId: string,
+  appId: string,
+  pageId?: string,
+) =>
+  `${baseAppPath(workspaceId, appId)}/bearbeiten${pageId ? `/${pageId}` : ""}`;
 /** The app, or one page of it, with the eyes of a person who has access to it. For whoever manages its base. */
 export const baseAppSeenAsPath = (
   workspaceId: string,
@@ -497,8 +504,12 @@ export const appSeenAsDataPath = (
   appId: string,
   personId: string,
 ) => `${baseAppSeenAsPath(workspaceId, appId, personId)}/daten`;
+/** The same for the draft of an app, in its editor. */
+export const appDraftDataPath = (workspaceId: string, appId: string) =>
+  `${baseAppPath(workspaceId, appId)}/entwurf/daten`;
+/** Whether it is data of either of the two, whose files keep their own policy. */
 export const isAppSeenAsData = (pathname: string) =>
-  /^\/workspaces\/[^/]+\/apps\/[^/]+\/ansehen-als\/[^/]+\/daten\/./.test(
+  /^\/workspaces\/[^/]+\/apps\/[^/]+\/(ansehen-als\/[^/]+|entwurf)\/daten\/./.test(
     pathname,
   );
 
@@ -696,6 +707,9 @@ export function fileFolderPath(
   const base = filesPath(workspaceId, place);
   return folderId ? `${base}/ordner/${folderId}` : base;
 }
+
+export const cleanupPath = (workspaceId: string, place: FilePlace | null) =>
+  `${filesPath(workspaceId, place)}/aufraeumen`;
 
 export function filePath(
   workspaceId: string,

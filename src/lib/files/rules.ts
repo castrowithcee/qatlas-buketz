@@ -14,6 +14,31 @@ export const FILE_MOVE_MAX_TOTAL = 2_000;
 /** Up to here a list counts what is in a folder, so that a full one does not slow it down. */
 export const FOLDER_COUNTED_ENTRIES = 100;
 
+/** The lists of files that may not be needed any more, see dispensable.ts. */
+export const DISPENSABLE_LISTS = [
+  "unused",
+  "archived",
+  "not_opened",
+  "old_versions",
+] as const;
+export type DispensableList = (typeof DISPENSABLE_LISTS)[number];
+/** After which a file that nobody has opened counts as forgotten. */
+export const QUIET_DAYS = 180;
+
+/**
+ * Why something needs a file: it shows, holds or links to it, a comment on it does, an earlier version
+ * that can be brought back does, an import or a guest of a board is about to, or something in the trash
+ * does.
+ */
+export const USE_REASONS = [
+  "content",
+  "comment",
+  "earlier_version",
+  "pending",
+  "trash",
+] as const;
+export type UseReason = (typeof USE_REASONS)[number];
+
 /** The trimmed name, null when it cannot be one. It is only shown, never part of a path. */
 export function normalizeFileName(input: string): string | null {
   const name = input.trim().normalize("NFC");

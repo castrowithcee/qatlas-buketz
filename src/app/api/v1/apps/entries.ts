@@ -181,7 +181,7 @@ export async function appFileContent(
   fileId: string,
   personId?: string,
 ): Promise<Response> {
-  const { disposition } = parseQuery(
+  const { disposition, purpose } = parseQuery(
     fileContentQuerySchema,
     new URL(request.url),
   );
@@ -192,5 +192,6 @@ export async function appFileContent(
     file,
     `"${file.sha256}"`,
     disposition === "inline",
+    purpose === "open" ? fileId : undefined,
   );
 }

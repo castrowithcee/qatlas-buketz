@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { endpoints } from "@/lib/api/endpoints";
 import {
+  appDraftDataPath,
   appSeenAsDataPath,
   baseAppSeenAsPath,
   classifyPath,
@@ -161,6 +162,13 @@ describe("what the pages of an app load with the eyes of a person", () => {
         path,
       ).toBe(true);
     }
+  });
+
+  it("is the same for the data of a draft", async () => {
+    const draft = `${appDraftDataPath("w", "a")}/pages/x/entries/e/files/f/content`;
+    const { headers } = await ask(draft);
+    expect(headers.has("content-security-policy")).toBe(false);
+    expect(headers.get("cache-control")).toBe("private, no-store");
   });
 
   it("takes a session like every page", async () => {

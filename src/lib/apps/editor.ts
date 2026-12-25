@@ -1,0 +1,38 @@
+import type { Actor } from "@/lib/auth/actor";
+import { getBase } from "@/lib/bases";
+import { getAppEditorDraft, type AppEditorDraft } from "./draft";
+import { getAppEditorOptions, type AppEditorOptions } from "./editor-options";
+import { getBaseApp, type BaseApp } from "./read";
+
+/** Everything that the editor of an app opens with. */
+export type AppEditor = {
+  draft: AppEditorDraft;
+  options: AppEditorOptions;
+  app: Pick<BaseApp, "name" | "icon" | "color"> & { isPublished: boolean };
+  /** Of the base: then nothing of the app can be changed. */
+  isArchived: boolean;
+};
+
+/** Null when the app is not there for the actor in this workspace, also when it may only use it, and for a token. */
+export async function getAppEditor(
+  actor: Actor,
+  workspaceId: string,
+  appId: string,
+): Promise<AppEditor | null> {
+  const draft = await getAppEditorDraft(actor, workspaceId, appId);
+  const options =
+    draft && (await getAppEditorOptions(actor, workspaceId, appId));
+  if (!draft || !options) return null;
+  const [app, base] = await Promise.all([
+    getBaseApp(actor, options.baseId, appId),
+    getBase(actor, options.baseId),
+  ]);
+  if (!app || !base) return null;
+  const { name, icon, color, publishedAt } = app;
+  return {
+    draft,
+    options,
+    app: { name, icon, color, isPublished: publishedAt !== null },
+    isArchived: base.archived,
+  };
+}
