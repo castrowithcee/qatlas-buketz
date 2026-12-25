@@ -12,6 +12,7 @@ import {
   COLLAB_CLOSE,
   COLLAB_MESSAGE_MAX_BYTES,
   type CollabClose,
+  type CollabProtection,
 } from "@/lib/pages/collab-protocol";
 
 type Listener = (event: object) => void;
@@ -29,7 +30,7 @@ export class TestService {
   clocks: number[] = [];
   scope: "readonly" | "read-write" = "read-write";
   /** Told to who may only read because of it. */
-  isLocked = false;
+  protection: CollabProtection = "none";
   isReachable = true;
   /** Whether changes are stored and confirmed. */
   isStoring = true;
@@ -51,11 +52,15 @@ export class TestService {
 
   /** The page is locked, or can be written in again. */
   lock(isLocked: boolean) {
-    this.isLocked = isLocked;
+    this.protect(isLocked ? "locked" : "none", !isLocked);
+  }
+
+  protect(protection: CollabProtection, canWrite: boolean) {
+    this.protection = protection;
     for (const socket of this.sockets) {
-      socket.answer((it) => it.writeStateless(protection(isLocked)));
+      socket.answer((it) => it.writeStateless(told(protection)));
     }
-    this.authorize(isLocked ? "readonly" : "read-write");
+    this.authorize(canWrite ? "read-write" : "readonly");
   }
 
   /** The right to edit is gone or back. */
@@ -67,11 +72,8 @@ export class TestService {
   }
 }
 
-const protection = (isLocked: boolean) =>
-  JSON.stringify({
-    type: "protection",
-    protection: isLocked ? "locked" : "none",
-  });
+const told = (protection: CollabProtection) =>
+  JSON.stringify({ type: "protection", protection });
 
 class FakeSocket {
   readyState = 0;
@@ -138,8 +140,9 @@ class FakeSocket {
       const { refusal } = service;
       if (refusal) return void setTimeout(() => this.end(refusal));
       this.answer((it) => it.writeAuthenticated(service.scope === "readonly"));
-      if (service.isLocked) {
-        this.answer((it) => it.writeStateless(protection(true)));
+      const { protection } = service;
+      if (protection !== "none") {
+        this.answer((it) => it.writeStateless(told(protection)));
       }
       const { generation } = service;
       if (generation !== null) {

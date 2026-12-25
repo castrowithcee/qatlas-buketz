@@ -16,6 +16,7 @@ export * from "./invite";
 export * from "./manage";
 export {
   getSharedPage,
+  hasEditShare,
   listSharedSubpages,
   type SharedPage,
   type SharedSubpage,

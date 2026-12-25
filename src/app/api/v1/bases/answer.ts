@@ -505,6 +505,8 @@ export function basePageViewRefusal(
   switch (result.status) {
     case "forbidden":
       return errors.forbidden("The account may not edit this page.");
+    case "restricted":
+      return errors.pageRestricted();
     case "locked":
       return errors.pageLocked();
     case "unknown_table":

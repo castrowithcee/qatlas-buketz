@@ -101,6 +101,7 @@ export type EmbedRefusal = {
     | "page_not_found"
     | "forbidden"
     /** The page is protected against changes. */
+    | "restricted"
     | "locked"
     | "not_found"
     | "other_workspace"
@@ -116,8 +117,9 @@ function refuse(
       return { status: "page_not_found" };
     case "forbidden":
       return { status: "forbidden" };
+    case "restricted":
     case "locked":
-      return { status: "locked" };
+      return { status: result.status };
     case "unknown_target":
       return { status: "not_found" };
     case "refused":

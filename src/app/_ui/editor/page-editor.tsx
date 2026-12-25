@@ -18,6 +18,7 @@ import { LiveBases } from "../bases/live-bases";
 import { createBoardAction } from "../board-actions";
 import { followChanges } from "../follow-changes";
 import { findTargetsAction } from "../link-actions";
+import type { Lock } from "../lock-people";
 import { loadSharedTitlesAction, loadTitlesAction } from "./actions";
 import {
   loadFileStatesAction,
@@ -43,7 +44,7 @@ export type PageEditorProps = {
    */
   place: (UploadPlace & { maxFileBytes: number }) | null;
   /** As the server showed the page. */
-  isLocked?: boolean;
+  lock?: Lock | null;
   /** Whether the account may make a base for the page, when it is not locked. */
   canCreateBase?: boolean;
   onDisplay: (display: PageDisplay) => void;
@@ -135,7 +136,7 @@ function useLiveOutline(onDisplay: PageEditorProps["onDisplay"]) {
 export function PageEditor(props: PageEditorProps) {
   const outline = useLiveOutline(props.onDisplay);
   const { accountId, workspaceId, place, pageId, canCreateBase } = props;
-  const { isLocked = false } = props;
+  const { lock = null } = props;
   const isShared = place === null;
   const [states] = useState(
     () =>
@@ -210,7 +211,7 @@ export function PageEditor(props: PageEditorProps) {
       fileStates={states}
       shownBoards={shownBoards}
       words={WORDS}
-      isLocked={isLocked}
+      lock={lock}
       loadTitles={(targets) =>
         isShared
           ? loadSharedTitlesAction(pageId, targets)
@@ -241,7 +242,7 @@ export function PageEditor(props: PageEditorProps) {
           workspaceId={workspaceId}
           pageId={pageId}
           bases={shownBases}
-          isPageLocked={isLocked}
+          isPageLocked={lock !== null}
           onChange={() => blocks.changed()}
         />
       )}

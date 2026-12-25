@@ -37,7 +37,13 @@ import {
   versionIsSeen,
 } from "./content-sql";
 import { selectTitles } from "./content-titles";
-import { lastChangeSql, seesPastSql, UUID, type LastChange } from "./read";
+import {
+  lastChangeSql,
+  PROTECTION,
+  seesPastSql,
+  UUID,
+  type LastChange,
+} from "./read";
 import type { PageProtection } from "./rules";
 import type { PageVersion } from "./versions";
 
@@ -115,7 +121,7 @@ export function listPagesForExport(
       `SELECT p.id, CASE WHEN pl.kind = 'project' THEN p.place_id END AS "projectId",
               CASE WHEN pl.kind = 'teamspace' THEN p.place_id END AS "teamspaceId",
               ${scope === "own" ? `CASE WHEN pl.kind = 'personal' THEN p.place_id END AS "personalId",` : ""}
-              p.parent_id AS "parentId", p.position::text AS position, p.title, p.type_id AS type, p.protection,
+              p.parent_id AS "parentId", p.position::text AS position, p.title, p.type_id AS type, ${PROTECTION} AS protection,
               (SELECT COALESCE(json_agg(json_build_object(
                         'direction', e.direction, 'origin', e.origin, 'kind', e.kind, 'id', e.id)
                         ORDER BY e.direction, e.origin, e.kind, e.id), '[]'::json)

@@ -241,6 +241,70 @@ describe("the menu of a page", () => {
     expect(left).toContain("Löschen");
   });
 
+  it("offers nothing that would change a page only others may change", async () => {
+    const labels = (mayAddBelow: boolean) => {
+      render(
+        <PageCommands
+          workspaceId="w"
+          place={place}
+          canEdit
+          sharesFrom="Handbuch"
+        >
+          <PageMenu
+            place={place}
+            page={{
+              ...page("a"),
+              hasChildren: false,
+              protection: "restricted",
+              mayChange: false,
+              mayAddBelow,
+            }}
+            steps={{}}
+            parents={[]}
+          />
+        </PageCommands>,
+      );
+      const shown = openMenu("a")
+        .getAllByRole("menuitem")
+        .map(({ textContent }) => textContent);
+      cleanup();
+      return shown;
+    };
+    const left = [
+      "Beobachten",
+      "Stummschalten",
+      "Teilen",
+      "Als Archiv exportieren",
+    ];
+    expect(labels(false)).toEqual(left);
+    expect(labels(true)).toEqual(["Unterseite anlegen", ...left]);
+  });
+
+  it("offers no other place for a restricted page to who does not manage this one", () => {
+    const labels = (mayLeave: boolean) => {
+      render(
+        <PageCommands workspaceId="w" place={place} canEdit>
+          <PageMenu
+            place={place}
+            page={{ ...page("a"), hasChildren: false, mayLeave }}
+            steps={{}}
+            parents={[]}
+          />
+        </PageCommands>,
+      );
+      const shown = openMenu("a")
+        .getAllByRole("menuitem")
+        .map(({ textContent }) => textContent);
+      cleanup();
+      return shown;
+    };
+    const all = labels(true);
+    expect(all).toContain("An anderen Ort verschieben");
+    expect(labels(false)).toEqual(
+      all.filter((it) => it !== "An anderen Ort verschieben"),
+    );
+  });
+
   it("offers sharing to who manages the place, also where nothing can be edited", async () => {
     render(
       <PageCommands

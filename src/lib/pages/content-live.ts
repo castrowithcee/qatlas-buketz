@@ -12,7 +12,13 @@ import {
   selectSince,
 } from "./content-sql";
 import { THROUGH_SHARE } from "@/lib/shares/editing";
-import { IN_PLACE, lockHead, lockWritable, type Reach } from "./content-write";
+import {
+  IN_PLACE,
+  lockHead,
+  lockWritable,
+  type Locked,
+  type Reach,
+} from "./content-write";
 import { FORMAT_VERSION } from "./format/types";
 import type { PageProtection } from "./rules";
 
@@ -58,7 +64,7 @@ export function checkLiveAccess(
         format: number | null;
         isLocked: boolean;
       }>(
-        `SELECT s.format, p.protection = 'locked' AS "isLocked"
+        `SELECT s.format, p.protection = 'locked' OR NOT app.may_change_page(p.id) AS "isLocked"
            FROM page p JOIN page_head h ON h.page_id = p.id
            LEFT JOIN page_state s ON s.page_id = h.page_id AND s.revision = h.state_revision
           WHERE p.id = $1`,
@@ -87,7 +93,10 @@ export type LiveAccess = {
   canEdit: boolean;
   /** Who worked when, and with that the names of who has the page open. */
   canSeeHistory: boolean;
-  /** Only of a page, null when it is gone. With `locked` nobody can edit. */
+  /**
+   * Only of a page, null when it is gone. With `locked` nobody can edit, with `restricted` some, here also
+   * because of a page above.
+   */
   protection?: PageProtection | null;
 };
 
@@ -100,10 +109,14 @@ export async function checkLiveConnections(
 ): Promise<LiveAccess[]> {
   const { rows } = await queryInTime<LiveAccess>(
     `SELECT signed_in AS "isSignedIn", workspace_id AS "workspaceId",
-            may_view AS "canView", may_edit AND protection IS DISTINCT FROM 'locked' AS "canEdit",
-            may_history AS "canSeeHistory", protection
-       FROM ROWS FROM (app.live_access($1::uuid[], $2::uuid[], $3::uuid[]), app.live_page_protection($3::uuid[]))
-         AS live (signed_in, workspace_id, may_view, may_edit, may_history, protection)`,
+            may_view AS "canView",
+            may_edit AND protection IS DISTINCT FROM 'locked' AND NOT excluded AS "canEdit",
+            may_history AS "canSeeHistory",
+            CASE WHEN restricted AND (excluded OR protection <> 'locked') THEN 'restricted' ELSE protection END
+              AS protection
+       FROM ROWS FROM (app.live_access($1::uuid[], $2::uuid[], $3::uuid[]), app.live_page_protection($3::uuid[]),
+                       app.live_page_restriction($2::uuid[], $3::uuid[]))
+         AS live (signed_in, workspace_id, may_view, may_edit, may_history, protection, restricted, excluded)`,
     [
       connections.map(({ sessionId }) => sessionId),
       connections.map(({ accountId }) => accountId),
@@ -181,7 +194,7 @@ export type StoreLiveResult =
     }
   /** The change builds on something that is not stored (yet). */
   | { status: "incomplete" }
-  | { status: "not_found" | "forbidden" | "locked" }
+  | { status: "not_found" | "forbidden" | Locked["status"] }
   | { status: "invalid_change" | "page_too_large" }
   | { status: "unknown_target"; target: Target };
 
