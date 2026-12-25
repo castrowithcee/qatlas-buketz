@@ -109,6 +109,18 @@ describe("content security policy of pages", () => {
     expect(await policyOf()).not.toBe(policy);
   });
 
+  it("lets a page stand in a frame of the app alone", async () => {
+    for (const path of ["/anmelden", "/konto"]) {
+      const { headers } = await proxy(
+        new NextRequest(new URL(path, "http://app.test")),
+      );
+      expect(
+        headers.get("content-security-policy")!.split("; "),
+        path,
+      ).toContain("frame-ancestors 'self'");
+    }
+  });
+
   it("frames nothing but HTML files as pages", async () => {
     const [, sources] = /frame-src ([^;]+);/.exec(await policyOf())!;
     expect(sources).toBe("https://app.test/api/html-pages/");
