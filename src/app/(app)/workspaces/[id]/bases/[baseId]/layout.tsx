@@ -124,7 +124,8 @@ export default async function BaseLayout({
                 items={[
                   { title: "Tabellen", href: baseTablesPath(id, baseId) },
                   { title: "Beziehungen", href: baseRelationsPath(id, baseId) },
-                  ...(apps?.items.length
+                  // Whoever can add one gets there also while there is none.
+                  ...(apps?.items.length || (canManage && !base.archived)
                     ? [{ title: "Apps", href: baseAppsPath(id, baseId) }]
                     : []),
                   ...(canManage

@@ -4,11 +4,19 @@ import {
   canGroupBy,
   canSortBy,
   hasPeriods,
+  resolveBaseViewOptions,
   type BaseViewOptions,
   type ChartOptions,
 } from "@/lib/bases/view-options";
 import { holdsNoValue } from "@/lib/fields/value";
-import { isChangeable, type AppBlock, type AppView } from "./format";
+import {
+  isChangeable,
+  type AppBlock,
+  type AppDocument,
+  type AppSource,
+  type AppView,
+  type PublishedApp,
+} from "./format";
 import type { AppValue } from "./entries";
 import type { OpenAppBlock } from "./use";
 
@@ -258,4 +266,74 @@ export function toAppValue(
   return typeof value === "number" && !Number.isFinite(value)
     ? undefined
     : (value as AppValue);
+}
+
+/** A document with the copies of its views and what publishing it would leave out. */
+export type Drawable = {
+  document: AppDocument;
+  kept: PublishedApp;
+  source: AppSource;
+};
+
+/** What a view in a block draws, null when it cannot be drawn. */
+export function viewOf(
+  { kept, source }: Drawable,
+  { viewId }: Extract<AppBlock, { type: "view" }>,
+) {
+  const view = kept.views[viewId];
+  const table = view && source.tables.get(view.tableId);
+  if (!view || !table) return null;
+  const { options } = resolveBaseViewOptions(
+    view.options,
+    table,
+    view.presentation,
+  );
+  const drawn = drawnView(view, options, table.fields);
+  return (
+    drawn && {
+      ...drawn,
+      name: view.name,
+      presentation: view.presentation,
+      tableId: view.tableId,
+      filter: options.filter,
+    }
+  );
+}
+
+/** Fields that say whose an entry is, anywhere in the app. */
+const ownFields = ({ pages }: AppDocument) =>
+  new Set(
+    pages.flatMap((page) =>
+      [...(page.kind === "list" ? [page] : []), ...page.blocks].flatMap(
+        (part) => ("own" in part ? (part.own ?? []) : []),
+      ),
+    ),
+  );
+
+export function drawnBlocks(
+  loaded: Drawable,
+  page: AppDocument["pages"][number],
+  nameOf: (id: string) => string = () => "",
+) {
+  const { kept, source } = loaded;
+  const left = kept.app.pages.find(({ id }) => id === page.id);
+  const tableId = page.kind === "list" ? page.tableId : undefined;
+  return (left?.blocks ?? []).flatMap((block) => {
+    // The table of a view is that of its view, of a field the one of the page.
+    const table =
+      block.type === "view"
+        ? kept.views[block.viewId]?.tableId
+        : block.type === "form"
+          ? block.tableId
+          : tableId;
+    const find = (of: string | undefined, id: string) =>
+      source.tables.get(of ?? table!)?.fields.find((field) => field.id === id);
+    const drawn = drawnBlock(block, tableId, {
+      view: (one) => viewOf(loaded, one),
+      field: find,
+      nameOf,
+      fixed: ownFields(loaded.document),
+    });
+    return drawn ? [drawn] : [];
+  });
 }

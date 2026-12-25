@@ -24,6 +24,8 @@ export {
   type ListedBaseAppPage,
 } from "./overview";
 export { getAppOrigin, type AppOrigin } from "./origin";
+export type { EntriesReason } from "./exposure";
+export * from "./publication";
 export {
   getBaseApp,
   getBaseAppDraft,

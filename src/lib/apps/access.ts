@@ -124,6 +124,18 @@ async function lockManaged(
   return app ? found : { status: "not_found" };
 }
 
+/** Every grant of the app in the order of its list. The caller has checked that the actor manages it. */
+export async function selectAllGrants(
+  client: PoolClient,
+  appId: string,
+): Promise<AppGrant[]> {
+  const { rows } = await client.query<Row>(
+    `SELECT * FROM (${GRANTS} WHERE g.app_id = $1) x ORDER BY x.rank, x.name, x.id`,
+    [appId],
+  );
+  return rows.map(toGrant);
+}
+
 /** The grants of an app, open invitations among them. */
 export function listAppGrants(
   actor: Actor,

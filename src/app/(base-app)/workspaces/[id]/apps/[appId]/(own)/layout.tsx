@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { UndoHost } from "@/app/_ui/undo";
 import {
+  baseAppEditorPath,
   baseAppPagePath,
   baseAppsPath,
   sharedPagesPath,
@@ -17,10 +18,14 @@ export default async function AppLayout({
   children: ReactNode;
 }) {
   const { id, appId } = await params;
-  const { app, readOrigin, readPeople } = await requireApp(id, appId);
+  const { app, readOrigin, readPeople, isArchived } = await requireApp(
+    id,
+    appId,
+  );
   const origin = await readOrigin();
   // Nobody else learns who has access, or that there is something to choose.
   const people = origin?.published ? await readPeople() : [];
+  const canEdit = origin?.published && !(await isArchived(origin.baseId));
   return (
     <AppFrame
       app={app}
@@ -32,6 +37,7 @@ export default async function AppLayout({
           ? { workspaceId: id, appId: app.id, people, personId: null }
           : undefined
       }
+      editPath={canEdit ? baseAppEditorPath(id, app.id) : undefined}
       below={<UndoHost />}
     >
       {children}
