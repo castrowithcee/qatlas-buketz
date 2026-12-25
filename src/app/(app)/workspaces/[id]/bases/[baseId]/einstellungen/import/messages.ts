@@ -48,12 +48,17 @@ export const ERROR_TEXTS: Record<BaseImportError, string> = {
     "Die hochgeladene Datei ist nicht mehr vorhanden. Lade sie neu hoch.",
   base_archived:
     "Die Base ist archiviert. Hole sie zurück und versuche es erneut.",
+  base_locked: "Die Base ist gesperrt. Entsperre sie und versuche es erneut.",
+  base_restricted:
+    "Die Base dürfen nur bestimmte Personen bearbeiten. Frag einen Verwalter der Base und versuche es dann erneut.",
   internal: "Auf dem Server ist ein Fehler aufgetreten. Versuche es erneut.",
 };
 /** A failure that the same request can get past. */
 export const RETRYABLE: readonly BaseImportError[] = [
   "internal",
   "base_archived",
+  "base_locked",
+  "base_restricted",
 ];
 
 export const NOTICE_TEXTS: Record<BaseNotice, string> = {

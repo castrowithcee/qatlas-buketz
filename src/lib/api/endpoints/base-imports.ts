@@ -1,3 +1,4 @@
+import { BASE_NOT_PROTECTED } from "./base-protection";
 import { z } from "zod";
 import { SLASH_DATES } from "@/lib/bases/cell-text";
 import { BASE_FIELD_TYPES } from "@/lib/fields/value";
@@ -48,7 +49,7 @@ const stateShape = {
   }),
   errorCode: z.enum(BASE_IMPORT_ERRORS).nullable().meta({
     description:
-      "Why it failed, null otherwise. invalid_json, invalid_format, invalid_csv, too_large: see error. format_newer: the file has a newer version of the format. archive_password, archive_damaged, archive_unreadable: the ZIP cannot be opened. archive_too_large: it has too many entries or unpacks to too much. archive_entries: it has a path twice, or files/ does not hold what base.json names. unsafe_path: a path is absolute, too long, leads upwards or holds what no path should, or an entry is a link. content_missing: it is not in the storage any more. base_archived: bring the base back. internal: request the same step again. A file that is wrong goes into a new import, a CSV file can also be read again with other settings.",
+      "Why it failed, null otherwise. invalid_json, invalid_format, invalid_csv, too_large: see error. format_newer: the file has a newer version of the format. archive_password, archive_damaged, archive_unreadable: the ZIP cannot be opened. archive_too_large: it has too many entries or unpacks to too much. archive_entries: it has a path twice, or files/ does not hold what base.json names. unsafe_path: a path is absolute, too long, leads upwards or holds what no path should, or an entry is a link. content_missing: it is not in the storage any more. base_archived: bring the base back. base_locked: unlock it. base_restricted: the account may not change the base. internal: request the same step again. A file that is wrong goes into a new import, a CSV file can also be read again with other settings.",
   }),
   tableCount: z.int().nullable().meta({
     description: "Tables in the file, null until it was read.",
@@ -793,7 +794,7 @@ export const baseImportEndpoints: Endpoint[] = [
     method: "POST",
     path: IMPORTS,
     summary: "Begin an import into a base",
-    description: `Needs the permission to edit in the base, which has to be there: create a new one first. Changes nothing in it. Then upload the file, request the reading, set the mapping if needed, and request the preview. An import from a source that was imported into this base before starts with the mapping of that import. An archived base answers 409 base_archived.`,
+    description: `Needs the permission to edit in the base, which has to be there: create a new one first. Changes nothing in it. Then upload the file, request the reading, set the mapping if needed, and request the preview. An import from a source that was imported into this base before starts with the mapping of that import. An archived base answers 409 base_archived. ${BASE_NOT_PROTECTED}`,
     params: baseParams,
     body: baseImportCreationSchema,
     responses: { 201: baseImportStateSchema },
@@ -910,6 +911,7 @@ export const baseImportEndpoints: Endpoint[] = [
       "Adding tables, fields or options needs the permission to manage the base, 403 when the summary says needsManage and it is not there. When it ends meanwhile, new entries still come as far as their tables and fields are there.",
       "overwrite needs the permission to manage the base as well, 403 without it. Such an entry gets exactly the changes that the preview shows, emptied values and links it loses included. A file that such an entry names and whose content differs gets that of the source as a new version, and with different so does every other file of the import. What the source does not bring along takes no file away. When anybody changed it since the preview, or the permission is gone by then, it stays as it is. An entry that is not in the import, or has not the outcome different, answers 400 and starts nothing.",
       "Request it again with the current version and without overwrite when it failed or makes no progress: it goes on where it stopped with the entries chosen first, and does nothing twice. Naming overwrite then answers 409. To choose others, begin a new import from the same source, which finds everything again that is there.",
+      BASE_NOT_PROTECTED,
       ownOnly,
     ].join("\n\n"),
     params: baseImportParamsSchema,

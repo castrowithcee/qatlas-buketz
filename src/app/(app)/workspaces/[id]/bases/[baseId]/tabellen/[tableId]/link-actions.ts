@@ -1,5 +1,6 @@
 "use server";
 
+import { BASE_PROTECTED } from "@/app/_ui/base-locked";
 import { headers } from "next/headers";
 import { z } from "zod";
 import { getSessionActor } from "@/lib/auth/access";
@@ -107,6 +108,9 @@ export async function createLinkTargetAction(
       return refused(FORBIDDEN);
     case "archived":
       return refused(ARCHIVED);
+    case "locked":
+    case "restricted":
+      return refused(BASE_PROTECTED[result.status]);
     case "invalid_value":
       return refused(
         "Dieser Name passt nicht zum ersten Feld der Zieltabelle.",
@@ -154,10 +158,18 @@ export async function saveLinksAction(
         return refused(FORBIDDEN);
       case "archived":
         return refused(ARCHIVED);
+      case "locked":
+      case "restricted":
+        return refused(BASE_PROTECTED[result.status]);
       case "invalid_value": {
         if (result.message === REFUSALS.link_archived) {
           return refused(
             "Die verknüpften Einträge liegen in einer archivierten Base.",
+          );
+        }
+        if (result.message === REFUSALS.link_protected) {
+          return refused(
+            "Die verknüpften Einträge liegen in einer gesperrten Base.",
           );
         }
         if (result.message !== REFUSALS.link_taken) return refused(UNKNOWN);

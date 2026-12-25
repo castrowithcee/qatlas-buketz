@@ -1,3 +1,4 @@
+import { BASE_NOT_PROTECTED } from "./base-protection";
 import { z } from "zod";
 import {
   MAX_LOOKUP_VALUES,
@@ -284,8 +285,7 @@ export const baseEntryParamsSchema = baseFieldTableParamsSchema.extend({
 });
 
 const ENTRIES = "/api/v1/bases/{baseId}/tables/{tableId}/entries";
-const RULE =
-  "Needs the permission to edit in the base. An archived base answers 409 base_archived.";
+const RULE = `Needs the permission to edit in the base. An archived base answers 409 base_archived. ${BASE_NOT_PROTECTED}`;
 const MERGE =
   "The version may be an older one: what others changed since then stays, and 409 version_conflict comes only when one of the same fields or the order changed after it. A change that changes nothing keeps the version.";
 const DESCRIPTION =

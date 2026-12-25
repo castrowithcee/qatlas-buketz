@@ -1,3 +1,4 @@
+import { BASE_NOT_PROTECTED } from "./base-protection";
 import { z } from "zod";
 import { MAX_NAMED_LINKS, MAX_WRITTEN_ENTRIES } from "@/lib/bases/rules";
 import { BASE_FIELD_TYPES } from "@/lib/fields/value";
@@ -278,11 +279,12 @@ const countShape = {
             "target_missing",
             "taken",
             "archived",
+            "protected",
             "invalid",
           ])
           .meta({
             description:
-              "changed: somebody changed it since. deleted: the entry was moved to the trash since. gone: it was deleted for good. field_deleted: the field is in the trash. converted: the field has another type since. no_permission: about a link or file that the account may not see. target_missing: what was linked or attached is deleted. taken: a field at one of the ends takes one link and has another one, or there are as many files as there can be. archived: the linked entries are in an archived base. invalid: the field does not take the value any more, such as an option or member that is gone.",
+              "changed: somebody changed it since. deleted: the entry was moved to the trash since. gone: it was deleted for good. field_deleted: the field is in the trash. converted: the field has another type since. no_permission: about a link or file that the account may not see. target_missing: what was linked or attached is deleted. taken: a field at one of the ends takes one link and has another one, or there are as many files as there can be. archived: the linked entries are in an archived base. protected: they are in a base that is locked or restricted. invalid: the field does not take the value any more, such as an option or member that is gone.",
           }),
       }),
     )
@@ -300,9 +302,9 @@ const undoSchema = z.object({
   operationId: z.uuid().nullable(),
   status: z.enum(["running", "done", "stopped", "failed"]).meta({
     description:
-      "running: the worker is at it. stopped: whoever began it may not edit there any more, reason tells why. What was done stays in both other cases, and another undo goes on with the rest.",
+      "running: the worker is at it. stopped: whoever began it may not edit there any more, or the base is archived, locked or restricted, reason tells why. What was done stays in both other cases, and another undo goes on with the rest.",
   }),
-  reason: z.enum(["forbidden", "archived"]).nullable(),
+  reason: z.enum(["forbidden", "archived", "locked", "restricted"]).nullable(),
   done: z.int().meta({
     description:
       "How many entries of total it is through with. The other numbers are those until now.",
@@ -330,8 +332,7 @@ const KEPT =
   "The workspace sets how long the history is kept, 365 days unless changed. It goes with an entry, a field or a table that is deleted for good, and a table in the trash does not show it.";
 const JOINED =
   "An operation is one request, POST /api/v1/batch included, or several that a client joins with the header Operation-Key, or a whole import, conversion or undo.";
-const UNDO =
-  "Needs the permission to see the history and to edit in the base, and a token that may write. An archived base answers 409 base_archived, a conversion 409 not_undoable: a field that got another type keeps it, and so do its values.";
+const UNDO = `Needs the permission to see the history and to edit in the base, and a token that may write. An archived base answers 409 base_archived. ${BASE_NOT_PROTECTED} A conversion answers 409 not_undoable: a field that got another type keeps it, and so do its values.`;
 
 export const baseHistoryEndpoints: Endpoint[] = [
   {

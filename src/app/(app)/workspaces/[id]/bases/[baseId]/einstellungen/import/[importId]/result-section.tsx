@@ -31,7 +31,7 @@ export async function ResultSection({
   actor,
   job,
   at,
-  isArchived,
+  isClosed,
   problemsAfter,
   exceptionsAfter,
   absentAfter,
@@ -39,7 +39,7 @@ export async function ResultSection({
   actor: Actor;
   job: BaseImport;
   at: JobRef;
-  isArchived: boolean;
+  isClosed: boolean;
   problemsAfter: number | null;
   exceptionsAfter: number | null;
   absentAfter: string | null;
@@ -76,7 +76,7 @@ export async function ResultSection({
                 Der Import wurde unterbrochen. Was schon übernommen ist, bleibt.
                 Setze ihn fort.
               </Notice>
-              {!isArchived && <ResumeForm {...at} />}
+              {!isClosed && <ResumeForm {...at} />}
             </>
           ) : (
             <details>

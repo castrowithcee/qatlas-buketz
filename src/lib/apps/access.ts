@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
 import { normalizeEmail } from "@/lib/auth/email";
-import { lockBase, UUID, type Refused } from "@/lib/bases/shared";
+import { lockBase, UUID, type LockRefused } from "@/lib/bases/shared";
 import { withActingAccount } from "@/lib/db";
 import type { VersionConflict } from "@/lib/db/version";
 import { sendMail, type Mail } from "@/lib/mail";
@@ -114,7 +114,7 @@ async function lockManaged(
   actor: Actor,
   baseId: string,
   appId: string,
-): Promise<ManagedApp | Refused> {
+): Promise<ManagedApp | LockRefused> {
   const found = await selectManaged(client, actor, baseId, appId);
   if (found.status !== "ok") return found;
   await lockPlace(client, baseId);
@@ -259,7 +259,7 @@ export type AppGrantHolder =
 export type GiveAppAccessResult =
   /** Waiting for an invitation when the holder is one. */
   | { status: "granted"; grant: AppGrant }
-  | Refused
+  | LockRefused
   | {
       status:
         | "already_granted"
@@ -349,7 +349,7 @@ export function giveAppAccess(
 
 export type PrepareAppGuestResult =
   | { status: "prepared"; guest: PreparedGuest }
-  | Refused
+  | LockRefused
   | Exclude<BringGuestResult, { status: "member" | "invited" }>;
 
 /**
@@ -420,7 +420,7 @@ async function withGrant<Result>(
 }
 
 export type ChangeAppAccessResult =
-  { status: "changed"; grant: AppGrant } | Refused | VersionConflict;
+  { status: "changed"; grant: AppGrant } | LockRefused | VersionConflict;
 
 export function changeAppAccess(
   actor: Actor,

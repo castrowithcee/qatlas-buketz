@@ -9,6 +9,15 @@ export {
   normalizeTeamspaceName as normalizeBaseName,
 } from "@/lib/teamspaces/rules";
 
+/**
+ * How a base is protected against changes. locked: against mistakes, everybody who edits in it ends that.
+ * restricted: only those on its list change it.
+ */
+export const BASE_PROTECTIONS = ["none", "locked", "restricted"] as const;
+export type BaseProtection = (typeof BASE_PROTECTIONS)[number];
+/** Accounts and groups together. */
+export { PAGE_EDITORS_MAX as BASE_EDITORS_MAX } from "@/lib/pages/rules";
+
 /** How many entries of a table one call may write. */
 export const MAX_WRITTEN_ENTRIES = 1000;
 

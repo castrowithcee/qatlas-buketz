@@ -1,3 +1,4 @@
+import { BASE_NOT_PROTECTED } from "./base-protection";
 import { z } from "zod";
 import { MAX_WRITTEN_ENTRIES } from "@/lib/bases/rules";
 import { errorSchema, versionField, type Endpoint } from "../contract";
@@ -224,12 +225,9 @@ const FIELD = `${TABLE}/fields/{fieldId}`;
 const ENTRIES = `${TABLE}/entries`;
 const ENTRY = `${ENTRIES}/{entryId}`;
 const RULE = {
-  table:
-    "Needs the permission to manage the base. An archived base answers 409 base_archived.",
-  field:
-    "Needs the permission to manage the base, of a link field with another side also the base of that. An archived one answers 409 base_archived.",
-  entry:
-    "Needs the permission to edit in the base. An archived base answers 409 base_archived.",
+  table: `Needs the permission to manage the base. An archived base answers 409 base_archived. ${BASE_NOT_PROTECTED}`,
+  field: `Needs the permission to manage the base, of a link field with another side also the base of that. An archived one answers 409 base_archived. ${BASE_NOT_PROTECTED}`,
+  entry: `Needs the permission to edit in the base. An archived base answers 409 base_archived. ${BASE_NOT_PROTECTED}`,
 };
 const TRASH =
   "Needs the version in If-Match. Until restorableUntil it can be restored, meanwhile only the trash shows it.";

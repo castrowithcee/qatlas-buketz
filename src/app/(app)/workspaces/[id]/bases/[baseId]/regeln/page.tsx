@@ -14,7 +14,10 @@ export default async function BaseRulesPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const { id, baseId } = await params;
-  const { session, actor, base, tables } = await requireBaseTables(id, baseId);
+  const { session, actor, takesChanges, tables } = await requireBaseTables(
+    id,
+    baseId,
+  );
   const data = await loadRules(actor, id, baseId, tables);
   if (data === "not_found") notFound();
   const { tabelle, knopf } = await searchParams;
@@ -23,7 +26,7 @@ export default async function BaseRulesPage({
       workspaceId={id}
       baseId={baseId}
       selfId={session.user.id}
-      archived={base.archived}
+      takesChanges={takesChanges}
       button={
         typeof tabelle === "string" && typeof knopf === "string"
           ? { tableId: tabelle, fieldId: knopf }
