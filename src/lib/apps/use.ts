@@ -1,0 +1,129 @@
+import type { Actor } from "@/lib/auth/actor";
+import { UUID } from "@/lib/bases/shared";
+import type { BaseViewOptions } from "@/lib/bases/view-options";
+import type { BaseViewPresentation } from "@/lib/bases/rules";
+import { withActingAccount } from "@/lib/db";
+import type { BaseFieldType } from "@/lib/fields/value";
+import { knownSymbol } from "@/lib/symbols/library";
+import type { AppBlock, AppPage } from "./format";
+
+/**
+ * Apps for whoever uses them, without a word about their base. The database judges the access anew on every call and
+ * tells no more than it opens, see app.open_app. Nothing here adds to that or takes away from it.
+ */
+
+type Look = {
+  id: string;
+  name: string;
+  /** A name of the library of symbols. */
+  icon: string | null;
+  /** #rrggbb. */
+  color: string | null;
+  /** Whether the actor may change the fields that are marked as editable. */
+  canEdit: boolean;
+};
+export type GrantedApp = Look;
+
+/** Sort key of the last app of a page: lower-cased name, then id. */
+export type GrantedAppCursor = { name: string; id: string };
+
+/**
+ * The apps of a workspace that the actor has access to, of its own or through a group, by name. Not those that it
+ * only finds in a base. Null when the workspace does not exist for the actor, empty for a token restricted to places.
+ */
+export function listGrantedApps(
+  actor: Actor,
+  workspaceId: string,
+  { limit, after }: { limit: number; after: GrantedAppCursor | null },
+): Promise<{ items: GrantedApp[]; next: GrantedAppCursor | null } | null> {
+  if (!UUID.test(workspaceId)) return Promise.resolve(null);
+  return withActingAccount(actor, async (client) => {
+    const member = await client.query<{ member: boolean }>(
+      "SELECT app.is_workspace_member($1) AS member",
+      [workspaceId],
+    );
+    if (!member.rows[0]!.member) return null;
+    // One extra row tells whether another page follows.
+    const { rows } = await client.query<Look & { sortName: string }>(
+      `SELECT a.id, a.name, a.icon, a.color, a.can_edit AS "canEdit", lower(a.name) AS "sortName"
+         FROM app.granted_apps($1) a
+        WHERE $2::text IS NULL OR (lower(a.name), a.id) > ($2::text, $3::uuid)
+        ORDER BY lower(a.name), a.id LIMIT $4`,
+      [workspaceId, after?.name ?? null, after?.id ?? null, limit + 1],
+    );
+    const page = rows.slice(0, limit);
+    const last = page.at(-1);
+    return {
+      items: page.map(({ id, name, icon, color, canEdit }) => ({
+        id,
+        name,
+        icon: knownSymbol(icon),
+        color,
+        canEdit,
+      })),
+      next:
+        last && rows.length > limit
+          ? { name: last.sortName, id: last.id }
+          : null,
+    };
+  });
+}
+
+type Block<T extends AppBlock["type"]> = Extract<AppBlock, { type: T }>;
+type FormField = {
+  fieldId: string;
+  /** The label of the form, or the name of the field without one. */
+  name: string;
+  type: BaseFieldType;
+  required?: boolean;
+};
+type Frame = Pick<AppBlock, "id" | "x" | "y" | "w" | "h" | "background">;
+/** As in the document of the app, without all that only the server applies or knows. */
+export type OpenAppBlock = Frame &
+  (
+    | Pick<Block<"text">, "type" | "text" | "heading">
+    /** editable only when the actor may. */
+    | Pick<Block<"field">, "type" | "fieldId" | "large" | "editable">
+    | Pick<Block<"linked">, "type" | "fieldId">
+    | (Pick<Block<"form">, "type" | "title" | "thanks"> & {
+        fields: FormField[];
+      })
+    | Pick<Block<"button">, "type" | "label">
+    | (Pick<Block<"view">, "type" | "editable"> & {
+        name: string;
+        presentation: BaseViewPresentation;
+        /** Of the fields that it shows alone. These are in fields, the name of an entry first. */
+        options: Omit<BaseViewOptions, "filter" | "group" | "fields"> & {
+          fields: string[];
+          group?: BaseViewOptions["group"];
+        };
+      })
+  );
+export type OpenAppPage = Pick<AppPage, "id" | "name" | "symbol" | "kind"> & {
+  /** Of a list. */
+  subtitleFieldId?: string;
+  blocks: OpenAppBlock[];
+};
+export type OpenApp = Look & {
+  workspaceId: string;
+  pages: OpenAppPage[];
+  /** By their id those that pages and blocks show, but not what is only in a form. */
+  fields: Record<string, { name: string; type: BaseFieldType }>;
+};
+
+/**
+ * The published app as the actor may use it. Who has access gets what is held back for that access too, who manages
+ * the base everything, and who only sees the base what is there for everybody. Null for all others, and just the
+ * same when the app is unknown, deleted, not published or taken away.
+ */
+export function openApp(actor: Actor, appId: string): Promise<OpenApp | null> {
+  if (!UUID.test(appId)) return Promise.resolve(null);
+  return withActingAccount(actor, async (client) => {
+    const { rows } = await client.query<{ app: OpenApp | null }>(
+      "SELECT app.open_app($1) AS app",
+      [appId],
+    );
+    const app = rows[0]!.app;
+    return app && { ...app, icon: knownSymbol(app.icon) };
+  });
+}

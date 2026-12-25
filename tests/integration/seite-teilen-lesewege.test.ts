@@ -136,6 +136,7 @@ const other = {
   comment: randomUUID(),
   entryComment: randomUUID(),
   app: randomUUID(),
+  grant: randomUUID(),
   folder: randomUUID(),
   attachment: randomUUID(),
   area: randomUUID(),
@@ -426,6 +427,8 @@ INSERT INTO app.base_app_draft (id, workspace_id, base_id, document)
 INSERT INTO app.base_app_version (app_id, workspace_id, base_id, number, document, views, shown)
   SELECT id, workspace_id, base_id, 1, document, '{}', jsonb_build_object('app', document, 'views', '{}'::jsonb)
     FROM app.base_app_draft WHERE id = '${other.app}';
+INSERT INTO app.base_app_access (id, workspace_id, base_id, app_id, user_id, level)
+  VALUES ('${other.grant}', '${ws.own}', '${T.base}', '${other.app}', '${ids.colleague}', 'edit');
 INSERT INTO app.saved_view (id, workspace_id, project_id, created_by, name, presentation, options, position)
   VALUES ('${other.view}', '${ws.own}', '${T.project}', '${ids.member}', '${hidden.view}', 'list', '{}', 1);
 INSERT INTO app.workspace_view (id, workspace_id, created_by, kind, name, options, position) VALUES ('${common.workspaceView}', '${ws.own}', '${ids.owner}', 'tasks', 'V', '{}', 1);

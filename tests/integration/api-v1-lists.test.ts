@@ -354,6 +354,7 @@ INSERT INTO app.base_app_draft (id, workspace_id, base_id, document)
 INSERT INTO app.base_app_version (app_id, workspace_id, base_id, number, document, views, shown)
   SELECT id, workspace_id, base_id, n, document, '{}', jsonb_build_object('app', document, 'views', '{}'::jsonb)
     FROM app.base_app_draft, generate_series(1, 2) n WHERE id = '${app}';
+INSERT INTO app.base_app_access (id, workspace_id, base_id, app_id, user_id, level) VALUES (gen_random_uuid(), '${data[0]!.id}', '${base}', '${app}', '${ids.u}', 'view');
 INSERT INTO app.base_entry_with_trash (workspace_id, base_id, table_id, position, deleted_at) VALUES ('${data[0]!.id}', '${base}', '${table}', 2, now());
 INSERT INTO app.base_view (workspace_id, base_id, table_id, created_by, name, presentation, options, position) VALUES ('${data[0]!.id}', '${base}', '${table}', '${ids.u}', 'V', 'table', '{}', 1);
 WITH kinds (kind, target) AS (VALUES ('task', '${task}'::uuid), ('project', '${projects[0]}'), ('page', '${parentPage}')),
@@ -598,9 +599,9 @@ INSERT INTO app.trashed_place (place_id, workspace_id, kind) VALUES ('${deletedP
     expect(lists).toContain(`/api/v1/workspaces/${data[0]!.id}/tasks`);
     for (const path of lists) {
       forgetRequests();
-      // Webhooks and deleted places are only for a person.
+      // Webhooks, access to apps and deleted places are only for a person.
       const who: Record<string, string> =
-        path.includes("/webhooks") || path.endsWith("/trash/places")
+        /\/webhooks|\/access$|\/trash\/places$/.test(path)
           ? { Cookie: cookies.u }
           : bearer(tok.u.token);
       // Versions and the pages of an import are told apart by their number, mapped values by their name.
