@@ -20,7 +20,14 @@ const path = () => window.location.pathname;
 export const useSearchParams = () =>
   new URLSearchParams(useSyncExternalStore(subscribe, search, search));
 export const usePathname = () => useSyncExternalStore(subscribe, path, path);
-export const useRouter = () => ({ push() {}, replace() {}, refresh() {} });
+/** What the router was asked for in place of the address. */
+export const replaced: string[] = [];
+const router = {
+  push() {},
+  replace: (address: string) => void replaced.push(address),
+  refresh() {},
+};
+export const useRouter = () => router;
 
 const { pushState, replaceState } = History.prototype;
 /** What going back leads to, the last one last. */
@@ -45,5 +52,6 @@ export function goTo(address: string) {
 }
 export function resetAddress() {
   past.length = 0;
+  replaced.length = 0;
   goTo("/");
 }

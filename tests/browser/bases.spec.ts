@@ -145,7 +145,7 @@ test("builds an inventory alone on a phone", async ({ page, member }) => {
     ["Bohrer", "Halle 3", "12.5", "Werkzeug", "Halle 3, 12,50 €, Werkzeug"],
     ["Regal", "Keller", "80", "Möbel", "Keller, 80,00 €, Möbel"],
   ] as const;
-  for (const [item, place, price, kind] of items) {
+  for (const [item, place, price, kind, line] of items) {
     const add = main.getByTitle("Eintrag anlegen");
     await hydrated(add);
     await add.click();
@@ -155,16 +155,23 @@ test("builds an inventory alone on a phone", async ({ page, member }) => {
     await button(main, "Anlegen").click();
     const entry = page.getByRole("dialog", { name: item, exact: true });
     await expect(entry).toBeVisible();
-    for (const [name, value] of [
-      ["Ort", place],
-      ["Preis", price],
+    for (const [name, value, text] of [
+      ["Ort", place, place],
+      ["Preis", price, line.split(", ")[1]!],
     ] as const) {
-      await button(entry, new RegExp(`^${name} `)).click();
+      const shown = button(entry, new RegExp(`^${name} `));
+      await shown.click();
       const editor = editorOf(page, name);
       await editor.getByLabel(name, { exact: true }).fill(value);
+      // Not by its label, which has the text of a textarea in it from here on.
+      const input = editor.locator("input, textarea");
+      // Each step on its own, so that a lost value names the one that lost it.
+      await expect(input).toHaveValue(value);
       await expectNoOverflow(page);
+      await expect(input).toHaveValue(value);
       await button(editor, "Speichern").click();
       await expect(editor).toBeHidden();
+      await expect(shown).toContainText(text.replaceAll(" €", "\u00a0€"));
     }
     await button(entry, /^Art /).click();
     const editor = editorOf(page, "Art");
