@@ -70,7 +70,7 @@ export function PlaceExport({
       <p className="text-muted text-sm">
         Enthält nur, was du selbst lesen darfst.
         {place.kind === "base" &&
-          " Von verborgenen Zielen steht darin nur die Anzahl. Papierkorb und Verlauf der Base sind nicht enthalten."}
+          " Von verborgenen Zielen steht darin nur die Anzahl. Papierkorb, Verlauf und Zugriffe der Base sind nicht enthalten."}
       </p>
       <ul className={flatList}>
         {isProject && (

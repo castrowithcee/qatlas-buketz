@@ -17,7 +17,7 @@ const id = (n: number) =>
 const ACTOR = { accountId: id(1) };
 const [BASE, BOOKS, ELSEWHERE] = [id(2), id(3), id(4)] as const;
 const [ADA, BEN] = [id(1), id(5)] as const;
-const [OWN_FILE, OTHER_FILE] = [id(6), id(7)] as const;
+const [OWN_FILE, OTHER_FILE, LOOSE_FILE] = [id(6), id(7), id(70)] as const;
 const AT = "2031-02-03T04:05:06.000Z";
 
 let fields: BaseField[] = [];
@@ -149,11 +149,17 @@ vi.mock("@/lib/bases", () => ({
     new Map(ids.filter((one) => one === ADA).map((one) => [one, "Ada"])),
   findSeenTargets: async () => new Set(),
 }));
+/** The files and folders of the base itself. */
+let ofBase: { id: string; name: string; folderId: string | null }[] = [];
+let folders: { id: string; name: string; parentId: string | null }[] = [];
 vi.mock("@/lib/files", () => ({
+  listFilesForExport: async () => page(...ofBase.map((file) => ({ file }))),
+  listFileFoldersForExport: async () => page(...folders),
   getFilesForArchive: async (_a: unknown, ids: string[], scope?: string) =>
     [
       { id: OWN_FILE, name: "Um/schlag.txt" },
       { id: OTHER_FILE, name: "x.txt" },
+      { id: LOOSE_FILE, name: "lose.txt" },
     ].flatMap((one) =>
       ids.includes(one.id) && (scope !== "own" || one.id === OWN_FILE)
         ? {
@@ -180,6 +186,8 @@ const read = async () => JSON.parse((await written()).toString());
 beforeEach(() => {
   fields = [field(10, "text")];
   entries = [];
+  ofBase = [];
+  folders = [];
   for (const base of Object.keys(names)) delete names[base];
   names[BASE] = "Lesestoff";
   onFile.mockClear();
@@ -314,6 +322,47 @@ it("writes what the import reads, with what only an export has", async () => {
     const parsed = entrySchema.parse(parsePart(bytes.subarray(start, end)));
     expect(checkEntry(known, parsed)).toBeNull();
   }
+});
+
+it("has the files of the base that no entry names, and their folders", async () => {
+  const [outer, inner] = [id(60), id(61)];
+  folders = [
+    { id: outer, name: "Ablage", parentId: null },
+    { id: inner, name: "Belege", parentId: outer },
+  ];
+  ofBase = [
+    { id: LOOSE_FILE, name: "lose.txt", folderId: inner },
+    { id: OWN_FILE, name: "Um/schlag.txt", folderId: null },
+  ];
+  entries = [
+    entry(20, {
+      attachments: {
+        files: [file(OWN_FILE, "Um/schlag.txt")],
+        ...{ hidden: 0, unavailable: 0 },
+      },
+    }),
+  ];
+  const document = await read();
+  expect(baseFormatSchema.safeParse(document).error).toBeUndefined();
+  expect(document.folders).toEqual(folders);
+  expect(document.files).toMatchObject([
+    { id: OWN_FILE, folderId: null, path: `files/${OWN_FILE}/Um-schlag.txt` },
+    {
+      ...{ id: LOOSE_FILE, folderId: inner },
+      path: `files/${LOOSE_FILE}/lose.txt`,
+    },
+  ]);
+});
+
+it("tells how far the conversion of a field is", async () => {
+  const conversion = {
+    ...{ from: "text" as const, status: "running" as const },
+    ...{ total: 3, done: 1 },
+  };
+  fields = [field(10, "number", { conversion })];
+  const document = await read();
+  expect(baseFormatSchema.safeParse(document).error).toBeUndefined();
+  expect(document.tables[0].fields[0]).toMatchObject({ conversion });
 });
 
 it("tells what lies in another base by its name, and of what is hidden the number", async () => {

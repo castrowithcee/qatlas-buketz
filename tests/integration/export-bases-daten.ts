@@ -49,6 +49,7 @@ export const names = [
   "loser", // the base
   "revoked", // its token
   "mover", // the open project, which has nothing to do with the base
+  "demoted", // the right to manage it
 ] as const;
 export type Name = (typeof names)[number];
 export const ids = Object.fromEntries(
@@ -225,6 +226,7 @@ ${member(place.open, "project", "reader", "project_viewer")}`);
         member(place.large, "base", n, "project_viewer"),
       ),
       member(place.open, "project", "mover", "project_viewer"),
+      member(place.large, "base", "demoted", "project_manager"),
     ].join("\n"),
   );
   const row = (n: Who) => {

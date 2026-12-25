@@ -52,6 +52,9 @@ type Archive = {
   /** Of everything in the archive, for what must not be there. */
   text: string;
 };
+/** A file of the base that no entry names, in a folder in a folder. */
+let loose = "";
+const folder = { outer: "", inner: "" };
 /** The manager in person, everybody else has a token. */
 let cookie = "";
 const headersOf = (who: Who | "session"): Record<string, string> =>
@@ -112,6 +115,26 @@ beforeAll(async () => {
     await filesScanned(ws.own);
     return made.id;
   }, EICAR);
+  const newFolder = async (name: string, parentId: string | null) =>
+    (
+      await call<{ id: string }>(
+        ...(["manager", "POST", `bases/${place.base}/file-folders`] as const),
+        201,
+        JSON.stringify({ name, parentId }),
+        { "Content-Type": "application/json" },
+      )
+    ).id;
+  folder.outer = await newFolder("Ablage", null);
+  folder.inner = await newFolder("Belege", folder.outer);
+  loose = (
+    await call<{ id: string }>(
+      ...(["manager", "POST"] as const),
+      `bases/${place.base}/files?name=lose.txt&folder=${folder.inner}`,
+      201,
+      "Lose",
+    )
+  ).id;
+  await filesScanned(ws.own);
   const secret = compose([
     ...["exec", "-T", "app", "printenv", "BETTER_AUTH_SECRET"],
   ]).trim();
@@ -322,12 +345,35 @@ describe("for whoever manages the base", () => {
     }
   });
 
+  it("has all files of the base and their folders", () => {
+    const { folders, files } = own.document;
+    const ofBase = files.filter((one) => one.folderId !== undefined);
+    expect(ofBase).toHaveLength(
+      Number(
+        sql(`SELECT count(*) FROM app.file WHERE base_id = '${place.base}'`),
+      ),
+    );
+    expect(ofBase.find((one) => one.id === loose)!.folderId).toBe(folder.inner);
+    // Of another base, named by an entry.
+    expect(files.find((one) => one.id === file.secret)).not.toHaveProperty(
+      "folderId",
+    );
+    expect(folders).toHaveLength(2);
+    expect(folders).toEqual(
+      expect.arrayContaining([
+        { id: folder.outer, name: "Ablage", parentId: null },
+        { id: folder.inner, name: "Belege", parentId: folder.outer },
+      ]),
+    );
+  });
+
   it("has the contents of the files, and tells which are missing", () => {
     const { document, entries } = own;
     for (const [one, content] of [
       [file.manual, "Anleitung"],
       [file.photo, "Bild"],
       [file.secret, `${SECRET}er Inhalt`],
+      [loose, "Lose"],
     ] as const) {
       const { path } = document.files.find((found) => found.id === one)!;
       expect(entries.get(path!)!.toString()).toBe(content);
@@ -389,6 +435,7 @@ describe("for whoever manages the base", () => {
       notImported: expect.arrayContaining([
         ...["apps", "automations", "webhooks", "tables.views"],
         ...["tables.comments", "entries.attachments", "base.timeZone"],
+        "folders",
       ]),
     });
   });
@@ -412,6 +459,9 @@ describe("for others", () => {
       apps: [{ id: id.app, draft: null, versions: null }],
     });
     expect(tableOf(read, id.rooms).entries).toHaveLength(MANY + 1);
+    expect(document.folders).toHaveLength(2);
+    const { path } = document.files.find((one) => one.id === loose)!;
+    expect(entries.get(path!)!.toString()).toBe("Lose");
 
     expect(fieldOf(read, id.store).link).toEqual({
       ...{ kind: "entry", multiple: true, table: null, otherSide: null },
@@ -601,6 +651,12 @@ UPDATE app.base_entry_with_trash SET doc = jsonb_build_object('${id.largeName}',
       ...(["mover", "a place that entries may link to"] as const),
       () =>
         `DELETE FROM app.place_member WHERE place_id = '${place.open}' AND user_id = '${ids.mover}'`,
+    ],
+    [
+      ...(["demoted", "the right to manage it"] as const),
+      () =>
+        `UPDATE app.place_member SET role_id = (SELECT id FROM app.role WHERE workspace_id IS NULL AND key = 'project_editor')
+          WHERE place_id = '${place.large}' AND user_id = '${ids.demoted}'`,
     ],
   ])("breaks off when %s loses %s", async (who, _what, change) => {
     const download = await begin(who);

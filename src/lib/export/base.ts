@@ -35,7 +35,11 @@ import {
 import { startReading, type FormulaReading } from "@/lib/bases/formula-live";
 import type { EntryCursor } from "@/lib/db/entries";
 import { hasOptions } from "@/lib/fields/value";
-import { getFilesForArchive } from "@/lib/files";
+import {
+  getFilesForArchive,
+  listFileFoldersForExport,
+  listFilesForExport,
+} from "@/lib/files";
 import {
   BASE_FORMAT,
   BASE_FORMAT_VERSION,
@@ -75,23 +79,25 @@ import {
 } from "./held-delivery";
 import { allPages, blocks, gathered, jsonText, StreamedList } from "./json";
 import { safeBaseName, uniqueNames } from "./names";
+import { FIRST_ENTRY_PAGE, nextEntryPage } from "./page-size";
 import { exportedSymbol } from "./workspace-lists";
 import { zip, type ZipEntry } from "./zip";
 
 /**
  * The export of a base: its document in the format of src/lib/import/bases/format.ts, a CSV per table and the contents of
- * the files that its entries name. Everything is read page by page through the operations of the areas that own the data,
+ * its files and of those that its entries name. Everything is read page by page through the operations of the areas that own
+ * the data,
  * whose access checks apply. The document and the CSV files need the snapshot, the contents do not.
  */
 
 const PAGE = 100;
-const ENTRY_PAGE = 500;
 const ID_PAGE = 1000;
 /** Of a table, for the formulas that a page of entries has no time for. */
 const CALCULATION_MS = 30_000;
 
 type BaseHead = {
   id: string;
+  workspaceId: string;
   name: string;
   /** What the document says before its lists. */
   document: object;
@@ -109,12 +115,13 @@ export async function readBaseHead(
 ): Promise<BaseHead | null> {
   const head = await getBaseExportHead(actor, baseId);
   if (!head) return null;
-  const { base, exportedBy, asOf, seesHistory } = head;
+  const { base, workspaceId, exportedBy, asOf, seesHistory } = head;
   const automations = await listBaseAutomations(actor, base.id);
   const webhooks = await listBaseWebhooks(actor, base.id);
   const trash: BaseTrashCounts | null = await countBaseTrash(actor, base.id);
   return {
     id: base.id,
+    workspaceId,
     name: base.name,
     seesHistory,
     asOf,
@@ -134,6 +141,8 @@ export async function readBaseHead(
           "earlier_file_versions",
           "automation_runs",
           "webhook_deliveries",
+          "diagram_layout",
+          "access",
         ],
         trash,
       },
@@ -239,14 +248,19 @@ async function* entryPages(
 ) {
   const { actor, baseId, formulas, enterPlaces } = reading;
   const budget = { ms: CALCULATION_MS };
+  let limit = FIRST_ENTRY_PAGE;
   for await (const page of allPages(
     async (after: ExportedEntryCursor | null) => {
       const found = await listBaseEntriesForExport(actor, baseId, tableId, {
-        limit: ENTRY_PAGE,
+        limit,
         after,
         reading: formulas,
         budget,
       });
+      if (found && found.items.length > 0) {
+        const chars = JSON.stringify(found.items).length;
+        limit = nextEntryPage(chars, found.items.length);
+      }
       return found && { items: [found.items], next: found.next };
     },
   )) {
@@ -545,10 +559,35 @@ async function* persons(reading: Reading, { named, mentioned }: Collected) {
   }
 }
 
-async function* files(
-  { actor, scope, onFile }: Reading,
-  { files: named }: Collected,
+async function* folders(
+  { actor, baseId, enterPlaces }: Reading,
+  workspaceId: string,
 ) {
+  await enterPlaces([baseId]);
+  for await (const { id, name, parentId } of allPages((after: string | null) =>
+    listFileFoldersForExport(actor, workspaceId, {
+      ...{ limit: PAGE, after, baseId },
+    }),
+  )) {
+    yield { id, name, parentId };
+  }
+}
+
+/** All files of the base and the others that its entries name, each once. */
+async function* files(
+  { actor, baseId, scope, enterPlaces, onFile }: Reading,
+  { files: named }: Collected,
+  workspaceId: string,
+) {
+  await enterPlaces([baseId]);
+  /** Of the files of the base itself. */
+  const folderOf = new Map<string, string | null>();
+  for await (const { file } of allPages((after: string | null) =>
+    listFilesForExport(actor, workspaceId, { limit: PAGE, after, baseId }),
+  )) {
+    named.set(file.id, file.name);
+    folderOf.set(file.id, file.folderId);
+  }
   const ids = [...named.keys()].sort();
   for (let at = 0; at < ids.length; at += PAGE) {
     const some = ids.slice(at, at + PAGE);
@@ -562,16 +601,17 @@ async function* files(
           )
         : released;
     for (const id of some) {
+      const folder = folderOf.has(id) && { folderId: folderOf.get(id)! };
       const file = released.get(id);
       // Only its uploader sees one that the virus scan has not released yet.
       if (!file) {
-        yield { id, name: named.get(id)!, path: null };
+        yield { id, name: named.get(id)!, path: null, ...folder };
         continue;
       }
       const { name, size, contentType, sha256, version } = file;
       const path = inScope.has(id) ? pathInArchive(id, name) : null;
       if (path !== null) onFile?.({ id, version, path });
-      yield { id, name, size, contentType, sha256, version, path };
+      yield { id, name, size, contentType, sha256, version, path, ...folder };
     }
   }
 }
@@ -595,7 +635,8 @@ export function baseDocument(head: BaseHead, context: BaseExportContext) {
     webhooks: head.webhooks?.map(exportedWebhook) ?? null,
     apps: new StreamedList(apps(reading, collected)),
     persons: new StreamedList(persons(reading, collected)),
-    files: new StreamedList(files(reading, collected)),
+    folders: new StreamedList(folders(reading, head.workspaceId)),
+    files: new StreamedList(files(reading, collected, head.workspaceId)),
   };
 }
 
@@ -711,8 +752,8 @@ export async function readSingleTable(
 }
 
 /**
- * A base as a ZIP: base.json, tables/ with a CSV per table, files/ with the newest released version of the files at its
- * entries, and missing.json with those that are not to be had. Whoever sees the base exports what it reads there. The
+ * A base as a ZIP: base.json, tables/ with a CSV per table, files/ with the newest released version of its files and of
+ * those at its entries, and missing.json with those that are not to be had. Whoever sees the base exports what it reads there. The
  * download breaks off like the export of a workspace.
  */
 export async function exportBase(

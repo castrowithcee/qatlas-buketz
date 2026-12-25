@@ -68,11 +68,12 @@ const CONTENT_COLUMNS = `v.name, v.content_type AS "contentType", v.size::double
  * The files of a workspace that the actor sees, by id, without those of personal areas and what is in them, or
  * with own only those of the own one, its projects and bases. seesVersions: whether it
  * may also know of the earlier versions, which needs the right to edit and the one to see the history.
+ * baseId: only those of this base, whatever the kind of its area.
  */
 export function listFilesForExport(
   actor: Actor,
   workspaceId: string,
-  input: { limit: number; after: string | null },
+  input: { limit: number; after: string | null; baseId?: string },
   scope: ExportScope = "team",
 ): Promise<{
   items: { file: ExportedFile; seesVersions: boolean }[];
@@ -82,11 +83,15 @@ export function listFilesForExport(
     // One extra row tells whether another page follows.
     const listed = await client.query<{ id: string }>(
       `SELECT f.id FROM file f
-        WHERE f.workspace_id = $1 AND ${inScopeSql(scope, "f.place_id")}
+        WHERE f.workspace_id = $1
+          AND ${input.baseId ? "f.base_id = $4" : inScopeSql(scope, "f.place_id")}
           AND ($2::uuid IS NULL OR f.id > $2::uuid)
         ORDER BY f.id
         LIMIT $3`,
-      [workspaceId, input.after, input.limit + 1],
+      [
+        ...[workspaceId, input.after, input.limit + 1],
+        ...(input.baseId ? [input.baseId] : []),
+      ],
     );
     const ids = listed.rows.slice(0, input.limit).map(({ id }) => id);
     if (ids.length === 0) return { items: [], next: null };
@@ -152,11 +157,11 @@ export type ExportedFileFolder = Omit<
 > &
   Pick<ExportedFile, "personalId">;
 
-/** The folders for these files, by id: of the same places. */
+/** The folders for these files, by id: of the same places. baseId: as there. */
 export function listFileFoldersForExport(
   actor: Actor,
   workspaceId: string,
-  input: { limit: number; after: string | null },
+  input: { limit: number; after: string | null; baseId?: string },
   scope: ExportScope = "team",
 ): Promise<{ items: ExportedFileFolder[]; next: string | null }> {
   return withActingAccount(actor, async (client) => {
@@ -166,11 +171,15 @@ export function listFileFoldersForExport(
               ${scope === "own" ? `pl.personal_id AS "personalId",` : ""}
               d.parent_id AS "parentId", d.name
          FROM file_folder d JOIN place pl ON pl.id = d.place_id
-        WHERE d.workspace_id = $1 AND ${inScopeSql(scope, "pl.id")}
+        WHERE d.workspace_id = $1
+          AND ${input.baseId ? "pl.base_id = $4" : inScopeSql(scope, "pl.id")}
           AND ($2::uuid IS NULL OR d.id > $2::uuid)
         ORDER BY d.id
         LIMIT $3`,
-      [workspaceId, input.after, input.limit + 1],
+      [
+        ...[workspaceId, input.after, input.limit + 1],
+        ...(input.baseId ? [input.baseId] : []),
+      ],
     );
     const items = rows.slice(0, input.limit);
     return {

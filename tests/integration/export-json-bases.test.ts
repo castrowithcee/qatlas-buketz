@@ -146,7 +146,8 @@ function hidesPersonalAreas(document: Document) {
   });
   const entry = table!.entries.find(({ id }) => id === own.entries.order)!;
   expect(entry.values).toEqual({ [own.tables.orders.name]: "Auftrag 1" });
-  expect(entry.hidden![toBooks]).toBeGreaterThan(0);
+  // Two links lead there, also for whoever would see how many in an own area.
+  expect(entry.hidden![toBooks]).toBe(1);
 }
 
 describe("as JSON", () => {

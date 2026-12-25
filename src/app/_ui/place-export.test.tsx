@@ -10,7 +10,9 @@ it("offers a base as a single archive and tells what is not in it", () => {
   const [link, ...others] = screen.getAllByRole("link");
   expect(others).toEqual([]);
   expect(link!.getAttribute("href")).toBe("/api/v1/bases/b/export/archive");
-  expect(screen.getByText(/Papierkorb und Verlauf der Base/)).toBeTruthy();
+  expect(
+    screen.getByText(/Papierkorb, Verlauf und Zugriffe der Base/),
+  ).toBeTruthy();
 });
 
 it("offers the pages of a teamspace as Markdown and as an archive", () => {

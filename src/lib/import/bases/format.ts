@@ -270,11 +270,33 @@ const appSchema = z.object({
         "Every published version as it was published, the last one first. null unless the account manages the base.",
     }),
 });
+const folderSchema = z.object({
+  id: longId("Unique among the folders."),
+  name: z
+    .string()
+    .min(1)
+    .max(FILE_NAME_MAX_LENGTH)
+    .refine(storable)
+    .meta({ description: "As shown." }),
+  parentId: z.string().nullable().meta({
+    description: "Id of the folder that it lies in, null at the top.",
+  }),
+});
+const conversionSchema = z
+  .object({
+    from: nameField("The former type."),
+    status: z.enum(["running", "blocked"]),
+    total: z.int().min(0),
+    done: z.int().min(0),
+  })
+  .meta({
+    description: `Only while the values, or those that a lookup reads, are converted to type: how far it is, as the API of the base tells it. Entries whose value still has the former type have none. ${NOT_IMPORTED}`,
+  });
 const trashed = z.int().min(0);
 const notIncludedSchema = z.object({
   parts: z.array(z.string()).meta({
     description:
-      "What the base has and the file never does: trash, history, earlier_file_versions, automation_runs, webhook_deliveries.",
+      "What the base has and the file never does: trash, history, earlier_file_versions, automation_runs, webhook_deliveries, diagram_layout (the arrangement of the diagram of relations), access (members, groups and roles).",
   }),
   trash: z
     .object({
@@ -348,6 +370,7 @@ function schemasOf(isImport: boolean) {
       .meta({
         description: `What a button says. ${NOT_IMPORTED}`,
       }),
+    conversion: conversionSchema.optional(),
   });
   const entry = z.object({
     id: longId(
@@ -475,6 +498,13 @@ function schemasOf(isImport: boolean) {
     version: z.int().optional().meta({
       description: "Number of the version that all of this is about.",
     }),
+    folderId: z
+      .string()
+      .nullable()
+      .optional()
+      .meta({
+        description: `Only of a file of the base itself: the id of its folder, null at the top. ${NOT_IMPORTED}`,
+      }),
   });
   const base = z.object({
     name: nameField("As shown."),
@@ -535,10 +565,16 @@ function schemasOf(isImport: boolean) {
       .meta({
         description: `Whom the entries name.${most(`At most ${MAX_BASE_PERSONS}.`)}`,
       }),
+    folders: z
+      .array(folderSchema)
+      .optional()
+      .meta({
+        description: `The folders for the files of the base. ${NOT_IMPORTED}`,
+      }),
     files: upTo(file, MAX_BASE_FILES)
       .default([])
       .meta({
-        description: `Those that the entries name.${most(`At most ${MAX_BASE_FILES}.`)}`,
+        description: `Those that the entries name, in an export also all others of the base.${most(`At most ${MAX_BASE_FILES}.`)}`,
       }),
   });
   return { value, field, entry, table, file, base, document };
@@ -651,7 +687,7 @@ export const entrySchema = described.entry.omit({
   formulas: true,
   unavailable: true,
 });
-const fieldSchema = described.field.omit({ label: true });
+const fieldSchema = described.field.omit({ label: true, conversion: true });
 const tableSchema = described.table.omit({ comments: true, views: true });
 
 /** The file without its entries, which are cut out before it is parsed. */
@@ -662,11 +698,12 @@ export const structureSchema = described.document
     automations: true,
     webhooks: true,
     apps: true,
+    folders: true,
   })
   .extend({
     base: described.base.pick({ name: true, description: true }),
     files: listOf(
-      described.file.omit({ version: true }),
+      described.file.omit({ version: true, folderId: true }),
       MAX_BASE_FILES,
     ).default([]),
     tables: listOf(
@@ -722,10 +759,11 @@ const NOT_TAKEN: Record<string, Record<string, boolean>> = {
     automations: true,
     webhooks: true,
     apps: true,
+    folders: true,
   },
   base: { id: false, archived: false, timeZone: true, symbol: true },
   tables: { comments: true, views: true },
-  fields: { label: true },
+  fields: { label: true, conversion: false },
   entries: { attachments: true, formulas: false, unavailable: false },
 };
 const holdsNothing = (value: unknown) =>

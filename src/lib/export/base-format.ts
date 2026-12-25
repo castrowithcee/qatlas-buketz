@@ -136,6 +136,7 @@ function exportedField(
     format: field.format ?? resultFormat(formula?.result ?? null),
     required: field.required,
     defaultValue: field.defaultValue,
+    ...(field.conversion && { conversion: field.conversion }),
     ...(hasOptions(type) && {
       options: options.map(({ id, name, color, active }) => ({
         id,

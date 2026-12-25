@@ -392,6 +392,7 @@ describe("the file of a base", () => {
       "tables.views",
       "automations",
       "webhooks",
+      "folders",
       "entries.attachments",
     ]);
   });
