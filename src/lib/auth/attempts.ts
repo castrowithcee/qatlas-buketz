@@ -72,6 +72,8 @@ type Current = {
   attempt?: Attempt;
   /** Whose password was set with the link of a mail. */
   resetEmail?: string;
+  /** The hash of the password the request relies on, null while it relies on none. */
+  password: string | null;
 };
 const current = new AsyncLocalStorage<Current>();
 
@@ -79,7 +81,7 @@ const current = new AsyncLocalStorage<Current>();
 export function settleAttempt(
   handle: () => Promise<Response>,
 ): Promise<Response> {
-  const request: Current = {};
+  const request: Current = { password: null };
   return current.run(request, async () => {
     let failed = false;
     try {
@@ -179,6 +181,14 @@ export function notePasswordReset(email: string): void {
   const request = current.getStore();
   if (request) request.resetEmail = email;
 }
+
+export function notePassword(hash: string | null): void {
+  const request = current.getStore();
+  if (request) request.password = hash;
+}
+
+/** Undefined without a request. */
+export const notedPassword = () => current.getStore()?.password;
 
 /** After a completed sign-in, or a new password set with the link of a mail. */
 export async function keepDevice(ctx: HookContext): Promise<void> {

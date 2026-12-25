@@ -1,7 +1,7 @@
 import { buffer } from "node:stream/consumers";
 import type { PageArchiveManifest } from "@/lib/export/page-format";
 import { StorageNotFoundError } from "@/lib/storage";
-import { withContent, type StoredContent } from "./contents";
+import { withContent, type StoredContent } from "../archive";
 
 /** The symbols in an archive of pages. A page that is there already keeps the one it has. */
 
