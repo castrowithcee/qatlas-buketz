@@ -4,6 +4,7 @@ import Ajv2020 from "ajv/dist/2020";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createApiTokenValue } from "@/lib/tokens/token";
 import { changeCursorAt } from "./change-cursor";
+import { idOf } from "./forms";
 import { baseUrl, compose, psql, psqlSession } from "./stack";
 
 // The list pattern, GET /api/v1/workspaces, the OpenAPI description, the limit and the token page
@@ -810,43 +811,37 @@ describe("token page", () => {
       ),
     );
 
-  function attribute(input: string, name: string): string {
-    return (input.match(new RegExp(`\\s${name}="([^"]*)"`))?.[1] ?? "")
-      .replace(/&quot;/g, '"')
-      .replace(/&#x27;/g, "'")
-      .replace(/&lt;/g, "<")
-      .replace(/&gt;/g, ">")
-      .replace(/&amp;/g, "&");
-  }
-
-  /** The hidden inputs of the form that contains the marker, as a browser without JavaScript sends them. */
-  function hidden(html: string, marker: string): [string, string][] {
-    const form = html
-      .match(/<form[^>]*>[\s\S]*?<\/form>/g)
-      ?.find((candidate) => candidate.includes(marker));
-    expect(form, marker).toBeDefined();
-    return (form!.match(/<input[^>]*type="hidden"[^>]*>/g) ?? []).map(
-      (input): [string, string] => [
-        attribute(input, "name"),
-        attribute(input, "value"),
-      ],
-    );
-  }
-
-  function submit(
-    fields: [string, string][],
-    extra: [string, string][],
+  /** Calls an action of the page like its scripts do. */
+  async function callPage(
+    name: string,
+    body: FormData | string,
     headers: Record<string, string>,
-  ): Promise<Response> {
-    const body = new FormData();
-    for (const [key, value] of [...fields, ...extra]) body.append(key, value);
-    return fetch(new URL("/konto/tokens", baseUrl), {
+  ): Promise<string> {
+    const response = await fetch(new URL("/konto/tokens", baseUrl), {
       method: "POST",
-      headers: { Origin: origin, ...headers },
+      headers: {
+        Origin: origin,
+        "Next-Action": idOf(name),
+        Accept: "text/x-component",
+        ...(typeof body === "string"
+          ? { "Content-Type": "text/plain;charset=UTF-8" }
+          : {}),
+        ...headers,
+      },
       body,
       redirect: "manual",
     });
+    expect(response.status).toBe(200);
+    return response.text();
   }
+  function create(name: string, headers: Record<string, string>) {
+    const body = new FormData();
+    body.append("_1_name", name);
+    body.append("0", '[null,"$K1"]');
+    return callPage("createTokenAction", body, headers);
+  }
+  const revoke = (tokenId: string, headers: Record<string, string>) =>
+    callPage("revokeTokenAction", JSON.stringify([tokenId]), headers);
 
   const pageHtml = async () =>
     (await get("/konto/tokens", { Cookie: cookies.ui })).text();
@@ -859,14 +854,9 @@ describe("token page", () => {
   });
 
   it("refuses to create or revoke a token with a token, even with a cookie", async () => {
-    const html = await pageHtml();
+    const both = { Cookie: cookies.ui, ...bearer(tok.ui.token) };
     const before = tokenCount();
-    const create = await submit(
-      hidden(html, 'name="name"'),
-      [["name", "by token"]],
-      { Cookie: cookies.ui, ...bearer(tok.ui.token) },
-    );
-    const text = await create.text();
+    const text = await create("by token", both);
     expect(text).not.toMatch(/bkt_[A-Za-z0-9_-]{43}/);
     expect(text).toContain("nicht mit einem Token");
     expect(tokenCount()).toBe(before);
@@ -875,28 +865,15 @@ describe("token page", () => {
       "postgres",
       `SELECT id FROM app.api_token WHERE token_hash = '${tok.ui.hash}'`,
     );
-    const revoke = await submit(hidden(html, `value="${tokenId}"`), [], {
-      Cookie: cookies.ui,
-      ...bearer(tok.ui.token),
-    });
-    expect(await revoke.text()).toContain("nicht mit einem Token");
+    expect(await revoke(tokenId, both)).toContain("nicht mit einem Token");
     expect((await get("/api/v1/me", bearer(tok.ui.token))).status).toBe(200);
   });
 
   it("creates a token, shows it once, works with it and revokes it", async () => {
-    const html = await pageHtml();
-    const created = await submit(
-      hidden(html, 'name="name"'),
-      [["name", `Agent ${run}`]],
-      { Cookie: cookies.ui },
-    );
-    expect(created.status).toBe(200);
-    // The same value occurs in the markup and in the framework payload of the response.
-    const shown = new Set(
-      (await created.text()).match(/bkt_[A-Za-z0-9_-]{43}/g),
-    );
-    expect(shown.size).toBe(1);
-    const token = [...shown][0]!;
+    const created = await create(`Agent ${run}`, { Cookie: cookies.ui });
+    const shown = created.match(/bkt_[A-Za-z0-9_-]{43}/g);
+    expect(shown).toHaveLength(1);
+    const token = shown![0]!;
 
     const me = await get("/api/v1/me", bearer(token));
     expect(me.status).toBe(200);
@@ -925,10 +902,9 @@ describe("token page", () => {
       "postgres",
       `SELECT id FROM app.api_token WHERE user_id = '${ids.ui}' AND name = 'Agent ${run}'`,
     );
-    const revoked = await submit(hidden(listed, `value="${tokenId}"`), [], {
-      Cookie: cookies.ui,
-    });
-    expect(await revoked.text()).toContain("widerrufen");
+    expect(await revoke(tokenId, { Cookie: cookies.ui })).toContain(
+      "Das Token ist widerrufen.",
+    );
     const after = await get("/api/v1/me", bearer(token));
     expect(after.status).toBe(401);
     expect((await after.json()).error.code).toBe("unauthenticated");
