@@ -4,6 +4,7 @@ import type { PlannedField } from "@/lib/bases/formula-plan";
 import {
   MAX_BYTES,
   uuids,
+  TooSlow,
   type AskedNeed,
   type FoundLinks,
   type FoundValues,
@@ -43,7 +44,7 @@ function readsOf(
   { appId, pageId, blockId }: AppPlace,
   entryIds: string[],
 ): SourceReads {
-  let known: Names = { options: {}, accounts: {} };
+  let known: Names | null = null;
   const values = new Map<string, FoundValues[]>();
   const links = new Map<string, FoundLinks[]>();
   const keyOf = ({ via }: AskedNeed, fieldId = "") =>
@@ -78,14 +79,16 @@ function readsOf(
           });
         }
       }
+      // Another version since the formulas were asked for: without the rest there would be wrong results.
+      if (!known) throw new TooSlow();
     },
     values: async (_tableId, need) => values.get(keyOf(need)) ?? [],
     links: async (_tableId, need, fieldId) =>
       links.get(keyOf(need, fieldId)) ?? [],
     // Whoever only has the app gets these when the worker has kept them.
     waiting: async () => [],
-    options: async () => known.options,
-    accounts: async () => known.accounts,
+    options: async () => known?.options ?? {},
+    accounts: async () => known?.accounts ?? {},
   };
 }
 

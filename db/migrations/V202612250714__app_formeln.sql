@@ -75,7 +75,8 @@ $$;
 -- { via, values, links } with fields of the table where it ends. All of them have to be among what the formulas read.
 -- The answers name the place of the need, from 0 on: { need, entry } as app.base_formula_values tells it, with most
 -- for each need, { need, field, link } as app.base_formula_links does, and at last { options, accounts } with the names
--- of those that the values can name. Internal.
+-- of those that the values can name. Without that one the rest counts for nothing: something was asked for that the
+-- formulas do not read, or no longer. Internal.
 CREATE FUNCTION app.read_app_formula_sources(
   of_app uuid, account uuid, grants uuid[], manages boolean, of_page text, of_block text, entries uuid[], needs jsonb,
   most bigint
@@ -124,7 +125,7 @@ BEGIN
     IF (n.via || n.fields || n.links <@ used AND (of_table IS NULL OR NOT EXISTS (
           SELECT 1 FROM unnest(n.fields || n.links) f (id)
            WHERE NOT EXISTS (SELECT 1 FROM app.base_field b WHERE b.id = f.id AND b.table_id = of_table)))) IS NOT TRUE THEN
-      RAISE EXCEPTION 'nothing that the formulas read' USING ERRCODE = 'check_violation';
+      RETURN;
     END IF;
     reached := reached || jsonb_build_object(n.via::text, jsonb_build_object('table', of_table, 'ids', to_jsonb(ids)));
     CONTINUE WHEN ids = '{}';

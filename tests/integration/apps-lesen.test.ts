@@ -1221,11 +1221,10 @@ describe("a formula that nothing keeps", () => {
       needs([field.amount], [field.customer]),
     );
     expect(own).toContain(order.o1);
+    expect(own).toContain('"accounts"');
     expect(own).not.toContain(order.r1);
     for (const id of [field.due, field.contact, field.remark, field.cost]) {
-      expect(sources("guest", [order.o1], needs([id])), id).toContain(
-        "nothing that the formulas read",
-      );
+      expect(sources("guest", [order.o1], needs([id])).trim(), id).toBe("");
     }
     const fields = acting(
       "guest",
