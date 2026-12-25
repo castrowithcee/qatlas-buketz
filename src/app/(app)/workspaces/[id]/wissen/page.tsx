@@ -5,7 +5,9 @@ import { AppPage } from "@/app/_ui/app-page";
 import { buttonClass } from "@/app/_ui/button";
 import { EmptyState } from "@/app/_ui/empty-state";
 import { Icon } from "@/app/_ui/icons";
+import { SharedAppList } from "@/app/_ui/shared-app-list";
 import { SharedPageList } from "@/app/_ui/shared-page-list";
+import { listGrantedApps } from "@/lib/apps";
 import { requireSession } from "@/lib/auth/page";
 import {
   newTeamspacePath,
@@ -38,7 +40,7 @@ export default async function TeamspacesPage({
   const archived = (await searchParams).ansicht === "archiv";
   const actor = await currentActor();
   // Without membership in the workspace the page does not exist for this account.
-  const [data, used, workspaces, shared] = await Promise.all([
+  const [data, used, workspaces, shared, apps] = await Promise.all([
     actor && archived
       ? getWorkspaceTeamspaces(actor, id, { archived })
       : workspaceTeamspaces(id),
@@ -46,6 +48,9 @@ export default async function TeamspacesPage({
     ownWorkspaces(),
     actor && !archived
       ? listSharedWithMe(actor, id, { limit: SHARED_SHOWN, after: null })
+      : null,
+    actor && !archived
+      ? listGrantedApps(actor, id, { limit: SHARED_SHOWN, after: null })
       : null,
   ]);
   const workspace = workspaces.find((own) => own.id === id);
@@ -63,8 +68,8 @@ export default async function TeamspacesPage({
     </Link>
   );
   const useOf = new Map(used.map((use) => [use.teamspaceId, use]));
-  const hasShared = !!shared && shared.items.length > 0;
-  // Who has nothing but shared pages here is not told to wait for a teamspace.
+  const hasShared = !!shared?.items.length || !!apps?.items.length;
+  // Who has nothing but shared pages and apps here is not told to wait for a teamspace.
   const hasOnlyShared =
     hasShared && data.teamspaces.length === 0 && !data.canCreate;
   return (
@@ -119,13 +124,18 @@ export default async function TeamspacesPage({
       {hasShared && (
         <section className="flex min-w-0 flex-col gap-2">
           <h2 className="text-base font-semibold">Mit mir geteilt</h2>
-          <SharedPageList workspaceId={id} pages={shared.items} />
-          {shared.next && (
+          {!!apps?.items.length && (
+            <SharedAppList workspaceId={id} apps={apps.items} />
+          )}
+          {!!shared?.items.length && (
+            <SharedPageList workspaceId={id} pages={shared.items} />
+          )}
+          {(shared?.next || apps?.next) && (
             <Link
               href={sharedPagesPath(id)}
               className="text-muted hover:text-fg min-h-target inline-flex items-center self-start text-sm underline"
             >
-              Alle geteilten Seiten
+              Alles, was mit mir geteilt ist
             </Link>
           )}
         </section>

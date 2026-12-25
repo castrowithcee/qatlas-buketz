@@ -158,9 +158,9 @@ test("shows a store with its numbers, charts, cards and columns", async ({
     page.getByRole("img", { name: "Etikett: etikett.png" }),
   ).toBeVisible();
 
-  // Whoever sees the base goes back to it.
+  // Whoever sees the base goes back to its apps.
   await page.getByRole("link", { name: "App verlassen" }).click();
-  await expect(page).toHaveURL(new RegExp(`/bases/${store.base}`));
+  await expect(page).toHaveURL(new RegExp(`/bases/${store.base}/apps$`));
 });
 
 test("is of use on a phone, where nothing but the page scrolls", async ({
@@ -314,7 +314,7 @@ test("tells what is missing to whoever manages the base, and nobody else that it
   // Not to the base, which does not exist for the colleague.
   await expect(
     other.getByRole("link", { name: "App verlassen" }),
-  ).toHaveAttribute("href", `/workspaces/${member.workspace.id}/projekte`);
+  ).toHaveAttribute("href", `/workspaces/${member.workspace.id}/geteilt`);
   await context.close();
 });
 

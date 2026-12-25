@@ -5,8 +5,8 @@ import { RefreshOnReturn } from "@/app/_ui/refresh-on-return";
 import { UndoHost } from "@/app/_ui/undo";
 import {
   baseAppPagePath,
-  basePath,
-  workspaceProjectsPath,
+  baseAppsPath,
+  sharedPagesPath,
 } from "@/lib/auth/routes";
 import { knownSymbol } from "@/lib/symbols/library";
 import { AppHead } from "./app-head";
@@ -29,10 +29,8 @@ export default async function AppLayout({
         name={app.name}
         icon={app.icon}
         color={app.color}
-        // Who only has the app must not learn that there is a base.
-        leaveTo={
-          origin ? basePath(id, origin.baseId) : workspaceProjectsPath(id)
-        }
+        // Who only has the app must not learn that there is a base, and finds the app where it is shared.
+        leaveTo={origin ? baseAppsPath(id, origin.baseId) : sharedPagesPath(id)}
         pages={app.pages.map((page) => ({
           id: page.id,
           name: page.name,
