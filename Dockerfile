@@ -1,5 +1,5 @@
 # One image for app, worker, collab, reader and fetcher: all but the app override the command.
-FROM node:22.23.4-alpine AS base
+FROM node:22.24.0-alpine AS base
 WORKDIR /app
 
 FROM base AS deps
