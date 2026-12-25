@@ -4,6 +4,11 @@ import { NextRequest } from "next/server";
 import { endpoints } from "@/lib/api/endpoints";
 import {
   classifyPath,
+  guestBoardPath,
+  guestImagePath,
+  guestImagesPath,
+  guestJoinPath,
+  guestSessionPath,
   htmlPagePath,
   publicFilePath,
   publicSharePath,
@@ -18,10 +23,12 @@ const isAccountOpen = vi.fn();
 vi.mock("@/lib/auth/account-state", () => ({ isAccountOpen }));
 const countAddress = vi.fn();
 const countAppRequest = vi.fn();
+const countGuestRequest = vi.fn();
 const countPublicRequest = vi.fn();
 vi.mock("@/lib/rate-limit/clients", () => ({
   countAddress,
   countAppRequest,
+  countGuestRequest,
   countPublicRequest,
 }));
 const log = vi.hoisted(() => vi.fn());
@@ -39,6 +46,7 @@ const example = (path: string) =>
 beforeEach(() => {
   countAddress.mockReset().mockResolvedValue(null);
   countAppRequest.mockReset().mockResolvedValue(null);
+  countGuestRequest.mockReset().mockResolvedValue(null);
   countPublicRequest.mockReset().mockResolvedValue(null);
   isPublicSearchable.mockReset().mockResolvedValue(false);
   isAccountOpen.mockReset().mockResolvedValue(true);
@@ -317,6 +325,100 @@ describe("what is public to everybody with the link", () => {
     countPublicRequest.mockResolvedValue({ seconds: 3, capacity: 600 });
     for (const path of [PAGES[0]!, CONTENT[1]!]) {
       expect((await ask(path)).status).toBe(429);
+    }
+  });
+});
+
+describe("what is for guests of a board", () => {
+  const LINK = "0b0c9a52-6f0e-4f0a-8f5b-3f1c2a7d9e10";
+  const PAGE = guestBoardPath(LINK);
+  const ROUTES = [
+    guestJoinPath(LINK),
+    guestSessionPath(LINK),
+    guestImagesPath(LINK),
+    guestImagePath(LINK, LINK),
+  ];
+  const ask = (path: string, method = "GET", more = {}) =>
+    proxy(
+      new NextRequest(new URL(path, "http://app.test"), {
+        method,
+        headers: {
+          cookie:
+            "buketz.session_token=secret; buketz-gast=guest; __Secure-buketz.session_token=secret; buketz-theme=dark",
+          authorization: "Bearer secret",
+          origin: "https://app.test",
+          ...more,
+        },
+      }),
+    );
+
+  it("knows only the cookie of the guest, never who is signed in", async () => {
+    for (const path of [PAGE, ...ROUTES, `${PAGE}/x`]) {
+      const { headers } = await ask(path);
+      expect(headers.get("x-middleware-next"), path).toBe("1");
+      expect(headers.get("x-middleware-request-cookie")).toBe(
+        "buketz-gast=guest",
+      );
+      const passed = headers.get("x-middleware-override-headers")!.split(",");
+      expect(passed).not.toContain("authorization");
+      expect(headers.getSetCookie()).toEqual([]);
+      expect(headers.get("cache-control")).toBe("no-store");
+      expect(headers.get("referrer-policy")).toBe("no-referrer");
+      expect(headers.get("x-content-type-options")).toBe("nosniff");
+      expect(headers.get("x-robots-tag")).toBe("noindex, nofollow");
+    }
+    const { headers } = await ask(PAGE, "GET", { cookie: "buketz=1" });
+    expect(
+      headers.get("x-middleware-override-headers")!.split(","),
+    ).not.toContain("cookie");
+    expect(getSession).not.toHaveBeenCalled();
+    expect(countGuestRequest).toHaveBeenCalledTimes(7);
+    for (const other of [countPublicRequest, countAddress, countAppRequest]) {
+      expect(other).not.toHaveBeenCalled();
+    }
+  });
+
+  it("has what the editor needs, and nothing of the rest of the app", async () => {
+    const policy = (await ask(PAGE)).headers.get("content-security-policy")!;
+    for (const rule of [
+      "default-src 'none'",
+      "frame-ancestors 'none'",
+      "form-action 'none'",
+      "worker-src 'self' blob:",
+      "img-src 'self' data: blob:",
+      "font-src 'self' data:",
+      "connect-src https://app.test/g/ https://app.test/excalidraw/ wss://app.test/collab/ data: blob:",
+    ]) {
+      expect(policy.split("; ")).toContain(rule);
+    }
+    expect(policy).toMatch(/script-src 'self' 'nonce-[^']+' 'strict-dynamic';/);
+    expect(policy).not.toContain("unsafe-eval");
+  });
+
+  it("is written only from here, and never at the page", async () => {
+    for (const path of ROUTES) {
+      for (const method of ["POST", "DELETE"]) {
+        const passed = await ask(path, method);
+        expect(passed.headers.get("x-middleware-next"), path).toBe("1");
+        for (const origin of ["https://other.test", "null", ""]) {
+          expect((await ask(path, method, { origin })).status).toBe(403);
+        }
+      }
+      expect((await ask(path, "PUT")).status).toBe(405);
+    }
+    for (const method of ["POST", "DELETE", "OPTIONS"]) {
+      const refused = await ask(PAGE, method, { "next-action": "id" });
+      expect(refused.status, method).toBe(405);
+      expect(refused.headers.get("cache-control")).toBe("no-store");
+    }
+  });
+
+  it("has a limit of its own", async () => {
+    countGuestRequest.mockResolvedValue({ seconds: 3, capacity: 1_200 });
+    for (const path of [PAGE, ...ROUTES]) {
+      const refused = await ask(path);
+      expect(refused.status).toBe(429);
+      expect(refused.headers.get("x-robots-tag")).toBe("noindex, nofollow");
     }
   });
 });

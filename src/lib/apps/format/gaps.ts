@@ -1,0 +1,247 @@
+import type { EntryField } from "@/lib/bases/entry";
+import { filterConditions, type BaseFilter } from "@/lib/bases/entry-filter";
+import {
+  baseViewOptionsSchema,
+  resolveBaseViewOptions,
+  type BaseViewSource,
+} from "@/lib/bases/view-options";
+import {
+  checkFieldValue,
+  holdsNoValue,
+  isComputed,
+  type BaseFieldType,
+} from "@/lib/fields/value";
+import type { AppView } from "./published";
+import type { AppBlock, AppDocument } from "./schema";
+
+/** What the base offers now, without what is in the trash. */
+export type AppSource = {
+  tables: ReadonlyMap<
+    string,
+    BaseViewSource & {
+      /** By the field that has them, the options that can still be chosen. */
+      choosable: ReadonlyMap<string, ReadonlySet<string>>;
+    }
+  >;
+  /** Where the link fields to a table of the same base lead to. */
+  links: ReadonlyMap<string, string>;
+  views: ReadonlyMap<string, AppView>;
+  /** Those that a button starts for one entry, with their table. */
+  rules: ReadonlyMap<string, string>;
+  /** What visibleTo can name. */
+  grants: ReadonlySet<string>;
+};
+
+/** A binding that leads nowhere. Only for those who manage the base: others just do not see what it is about. */
+export type AppGap = {
+  pageId: string;
+  /** Null when it is about the page itself. */
+  blockId: string | null;
+  /** editable: the field cannot be written, so it is only read. filter: without the condition there would be more. */
+  part:
+    | "table"
+    | "field"
+    | "editable"
+    | "preset"
+    | "own"
+    | "view"
+    | "filter"
+    | "rule"
+    | "grant";
+  /** Of what is missing, for preset and filter of the field. */
+  id: string;
+  /** unfit: it is there and is not what this place takes, such as a link that became a text. */
+  reason: "missing" | "unfit";
+  /** Of a condition the single value that is missing. */
+  value?: string | number | boolean;
+};
+
+const hasValue = ({ type }: { type: BaseFieldType }) => !holdsNoValue(type);
+const isWritten = ({ type }: { type: BaseFieldType }) =>
+  !isComputed(type) && !holdsNoValue(type);
+const hasType = (type: BaseFieldType) => (field: { type: BaseFieldType }) =>
+  field.type === type;
+
+type Preset = NonNullable<
+  Extract<AppBlock, { type: "form" }>["presets"]
+>[number];
+/** No accounts, which would stay in every version when they are deleted, and no values of entries. */
+function takesPreset(
+  { id, type }: EntryField,
+  preset: Preset,
+  choosable: ReadonlyMap<string, ReadonlySet<string>>,
+) {
+  if ("computed" in preset) return type === "date";
+  if (type === "link" || type === "file") return false;
+  return checkFieldValue(type, preset.value, {
+    optionIds: choosable.get(id) ?? new Set(),
+    accountIds: new Set(),
+  }).ok;
+}
+
+/** What leads nowhere. Of what is missing it names the table or view alone and not everything that hangs on it. */
+export const findGaps = (app: AppDocument, source: AppSource): AppGap[] =>
+  collectGaps(app, source, false);
+
+function collectGaps(
+  app: AppDocument,
+  source: AppSource,
+  /** Also what cannot be judged, because its table or view is missing. */
+  strict: boolean,
+): AppGap[] {
+  const gaps = new Map<string, AppGap>();
+  for (const page of app.pages) {
+    let blockId: string | null = null;
+    const gap = (
+      part: AppGap["part"],
+      id: string,
+      reason: AppGap["reason"],
+      value?: AppGap["value"],
+    ) => {
+      const found: AppGap = { pageId: page.id, blockId, part, id, reason };
+      if (value !== undefined) found.value = value;
+      gaps.set(keyOf(found), found);
+    };
+    const checkField = (
+      tableId: string | undefined,
+      part: AppGap["part"],
+      id: string,
+      fits: (field: EntryField) => boolean = () => true,
+    ) => {
+      const table = tableId === undefined ? null : source.tables.get(tableId);
+      if (!table) {
+        if (strict) gap(part, id, "missing");
+        return false;
+      }
+      const field = table.fields.find((one) => one.id === id);
+      if (!field) gap(part, id, "missing");
+      else if (!fits(field)) gap(part, id, "unfit");
+      else return true;
+      return false;
+    };
+    const checkTable = (id: string) => {
+      if (!source.tables.has(id)) gap("table", id, "missing");
+    };
+    const checkOwn = (
+      tableId: string | undefined,
+      [first, second]: string[] = [],
+    ) => {
+      if (!first) return;
+      if (!second) {
+        checkField(tableId, "own", first, hasType("person"));
+        return;
+      }
+      const isLink = checkField(
+        tableId,
+        "own",
+        first,
+        (field) => field.type === "link" && source.links.has(field.id),
+      );
+      checkField(
+        isLink ? source.links.get(first) : undefined,
+        "own",
+        second,
+        hasType("person"),
+      );
+    };
+    const checkFilter = (tableId: string | undefined, filter?: BaseFilter) => {
+      if (!filter) return;
+      const table = tableId === undefined ? null : source.tables.get(tableId);
+      if (!table) {
+        for (const { fieldId } of strict ? filterConditions(filter) : [])
+          gap("filter", fieldId, "missing");
+        return;
+      }
+      const { ignored } = resolveBaseViewOptions(
+        baseViewOptionsSchema.parse({ filter }),
+        table,
+      );
+      for (const { fieldId, value } of ignored) {
+        if (fieldId === null) continue;
+        const isThere = table.fields.some(({ id }) => id === fieldId);
+        const reason = isThere && value === undefined ? "unfit" : "missing";
+        gap("filter", fieldId, reason, value);
+      }
+    };
+    const checkGrants = (visibleTo: string[] = []) => {
+      for (const id of visibleTo)
+        if (!source.grants.has(id)) gap("grant", id, "missing");
+    };
+
+    checkGrants(page.visibleTo);
+    const tableId = page.kind === "list" ? page.tableId : undefined;
+    if (page.kind === "list") {
+      checkTable(page.tableId);
+      checkOwn(page.tableId, page.own);
+      if (page.subtitleFieldId)
+        checkField(page.tableId, "field", page.subtitleFieldId, hasValue);
+    }
+    for (const block of page.blocks) {
+      blockId = block.id;
+      checkGrants(block.visibleTo);
+      switch (block.type) {
+        case "field":
+          if (
+            checkField(tableId, "field", block.fieldId, hasValue) &&
+            block.editable
+          )
+            checkField(tableId, "editable", block.fieldId, isWritten);
+          break;
+        case "linked":
+          checkField(tableId, "field", block.fieldId, hasType("link"));
+          break;
+        case "button":
+          if (!source.rules.has(block.ruleId))
+            gap("rule", block.ruleId, "missing");
+          // It is about the entry that is chosen, so it needs one of that table.
+          else if (source.rules.get(block.ruleId) !== tableId)
+            gap("rule", block.ruleId, "unfit");
+          break;
+        case "form":
+          checkTable(block.tableId);
+          for (const { fieldId } of block.fields)
+            checkField(block.tableId, "field", fieldId, isWritten);
+          for (const preset of block.presets ?? [])
+            checkField(block.tableId, "preset", preset.fieldId, (field) =>
+              takesPreset(
+                field,
+                preset,
+                source.tables.get(block.tableId)!.choosable,
+              ),
+            );
+          break;
+        case "view": {
+          const view = source.views.get(block.viewId);
+          if (!view) gap("view", block.viewId, "missing");
+          else {
+            checkTable(view.tableId);
+            checkFilter(view.tableId, view.options.filter);
+          }
+          checkFilter(view?.tableId, block.filter);
+          checkOwn(view?.tableId, block.own);
+          for (const id of block.editable ?? [])
+            checkField(view?.tableId, "editable", id, isWritten);
+        }
+      }
+    }
+  }
+  return [...gaps.values()];
+}
+
+const keyOf = ({ pageId, blockId, part, id, reason, value }: AppGap) =>
+  JSON.stringify([blockId ?? pageId, part, id, reason, value]);
+
+/**
+ * What stands in the way of storing `next`: a binding may only lead nowhere when the same block or page of `stored`
+ * has it already. So nobody has to repair a page before changing another one.
+ */
+export function refusedGaps(
+  next: AppDocument,
+  stored: AppDocument,
+  source: AppSource,
+): AppGap[] {
+  const known = new Set(collectGaps(stored, source, true).map(keyOf));
+  return collectGaps(next, source, true).filter(
+    (gap) => !known.has(keyOf(gap)),
+  );
+}

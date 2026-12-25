@@ -1,7 +1,8 @@
 import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
-import { entryActor, instant, type EntryActor } from "@/lib/tasks/sql";
+import { instant } from "@/lib/tasks/sql";
+import { boardActorSql, type BoardActor } from "./actors";
 import { lookSql, selectRevision } from "./content-sql";
 import { lockEditable, prepareWrite, type WriteInput } from "./content-write";
 import {
@@ -35,11 +36,11 @@ export type BoardVersion = {
   /** Of the content. */
   revision: number;
   /** Everybody with a change since the version before, in the order they began. */
-  actors: EntryActor[];
+  actors: BoardActor[];
   createdAt: string;
 };
 export const VERSION_COLUMNS = `v.number, v.board_name AS "boardName", v.reason, v.name, v.revision,
-  (SELECT COALESCE(json_agg(${entryActor("a", "account_id")} ORDER BY a.position), '[]'::json)
+  (SELECT COALESCE(json_agg(${boardActorSql("a")} ORDER BY a.position), '[]'::json)
      FROM board_version_actor a WHERE a.board_id = v.board_id AND a.number = v.number) AS actors,
   ${instant("v.created_at")} AS "createdAt"`;
 

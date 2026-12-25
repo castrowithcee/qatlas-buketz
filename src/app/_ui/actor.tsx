@@ -62,7 +62,7 @@ export function Actor({
   return (
     <span className="inline-flex max-w-full items-center gap-2">
       <Avatar
-        name={actor.account?.name ?? "?"}
+        name={actor.guestName || (actor.account?.name ?? "?")}
         id={actor.account?.id}
         agent={actor.type === "agent"}
       />

@@ -2,6 +2,7 @@
 
 import * as Y from "yjs";
 import { withTimeLimit } from "@/lib/pages/collab/time-limit";
+import { GUEST_LIMITS } from "../guest-rules";
 import {
   BASE,
   BoardStateError,
@@ -21,6 +22,7 @@ import {
   type Fields,
   type Patch,
 } from "./element";
+import { readGuestChange } from "./guest-change";
 import { MAX_ELEMENTS, MAX_STATE_BYTES } from "./limits";
 
 export type JoinResult =
@@ -41,6 +43,20 @@ export type JoinResult =
   /** It builds on something the board does not have (yet). */
   | { status: "incomplete" }
   | { status: "invalid_change" | "board_too_large" };
+
+/** What counts for changes of a guest besides the rules for everybody. */
+export type GuestRules = {
+  /** Whether the guest may draw under this client ID of Yjs, which nobody else has. */
+  mayUse: (client: number) => boolean;
+  /** Whether a guest may not put this link there. */
+  isRefused: (link: string) => boolean;
+};
+export type GuestJoinResult =
+  | (Extract<JoinResult, { status: "ok" }> & {
+      /** The client IDs under which something new came. */
+      clients: number[];
+    })
+  | Exclude<JoinResult, { status: "ok" }>;
 
 /** Yjs can be made to take minutes for a small message. */
 const TIME_LIMIT_MS = 3_000;
@@ -78,9 +94,13 @@ function elementBefore(
 
 /**
  * A change is tried out on a copy before it is stored. Any result but "ok" leaves the copy
- * unusable.
+ * unusable, unless it is still intact.
  */
 export class BoardCopy extends StoredElements {
+  /** Whether it is what it was at the last call of `begin`. */
+  isIntact = true;
+  /** How long it took to try out changes from outside since then. */
+  busyMs = 0;
   private readonly updates: Uint8Array[] = [];
   /** Of the state, never less than it has. To measure it every time would take too long. */
   private bytes: number;
@@ -107,6 +127,41 @@ export class BoardCopy extends StoredElements {
       // Whatever it is, only the bytes of the author can have caused it.
       return { status: "invalid_change" };
     }
+  }
+
+  /**
+   * The same for a guest, whose changes are read before any of them is applied. A guest never has something that is
+   * missing here but what the guest has drawn, so only that can be incomplete.
+   */
+  joinAsGuest(
+    changes: readonly Uint8Array[],
+    rules: GuestRules,
+  ): GuestJoinResult {
+    const since = performance.now();
+    try {
+      return withTimeLimit(GUEST_LIMITS.changeMs, () => {
+        const read = readGuestChange(this.doc, changes, rules.mayUse);
+        if (read.status !== "ok") return { status: read.status };
+        const joined = this.attempt(
+          () => changes.forEach((change) => Y.applyUpdate(this.doc, change)),
+          bytesOf(changes),
+          rules,
+        );
+        if (joined.status === "ok") return { ...joined, clients: read.clients };
+        return joined.status === "incomplete"
+          ? { status: "invalid_change" }
+          : joined;
+      });
+    } catch {
+      return { status: "invalid_change" };
+    } finally {
+      this.busyMs += performance.now() - since;
+    }
+  }
+
+  begin(): void {
+    this.isIntact = true;
+    this.busyMs = 0;
   }
 
   change(patches: readonly Patch[]): JoinResult {
@@ -139,7 +194,12 @@ export class BoardCopy extends StoredElements {
   }
 
   /** Without the size of what comes in, that of what comes out counts. */
-  private attempt(work: () => void, size?: number): JoinResult {
+  private attempt(
+    work: () => void,
+    size?: number,
+    guest?: GuestRules,
+  ): JoinResult {
+    this.isIntact = false;
     const { doc, elements } = this;
     const countBefore = elements.size;
     const bytesBefore = this.bytes;
@@ -174,7 +234,7 @@ export class BoardCopy extends StoredElements {
       for (const id of ids) {
         if (
           !isElementId(id) ||
-          (elements.has(id) && !this.check(id, transaction))
+          (elements.has(id) && !this.check(id, transaction, guest))
         ) {
           status = "invalid_change";
           return;
@@ -227,14 +287,25 @@ export class BoardCopy extends StoredElements {
   }
 
   /** Whether an element that changed is valid. What a check would leave out is removed from it. */
-  private check(id: string, transaction: Y.Transaction): boolean {
+  private check(
+    id: string,
+    transaction: Y.Transaction,
+    guest?: GuestRules,
+  ): boolean {
     const entry: unknown = this.elements.get(id);
     if (!isEntry(entry, id)) return false;
     const element = merged(entry);
-    const parsed = parseElement(element, () =>
-      elementBefore(entry, transaction),
-    );
+    const before = () => elementBefore(entry, transaction);
+    const parsed = parseElement(element, before);
     if (!parsed.ok || parsed.element.id !== id) return false;
+    const { link } = parsed.element;
+    if (
+      typeof link === "string" &&
+      guest?.isRefused(link) &&
+      before()?.link !== link
+    ) {
+      return false;
+    }
     for (const name of Object.keys(element)) {
       const next = parsed.element[name];
       if (!isSame(element[name], next)) entry.set(name, next);

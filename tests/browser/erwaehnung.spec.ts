@@ -1,4 +1,4 @@
-import { expect, hydrated, test } from "./fixtures";
+import { expect, goTo, hydrated, test } from "./fixtures";
 
 test("mentions a person who follows the bell to the comment", async ({
   page,
@@ -53,7 +53,7 @@ test("mentions a person who follows the bell to the comment", async ({
   colleague.addComments(title, 21);
 
   // An open page that loses its session leaves for the sign-in and would abort the next navigation.
-  await page.goto("about:blank");
+  await goTo(page, "about:blank");
   await page.context().clearCookies();
   await colleague.signIn();
   await page.goto("/");

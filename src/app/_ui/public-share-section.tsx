@@ -5,7 +5,6 @@ import { NO_ANSWER } from "@/app/(app)/workspaces/[id]/projekte/[projectId]/aufg
 import type { PublicTarget } from "@/lib/shares";
 import { Button, buttonClass } from "./button";
 import { SwitchMark } from "./choice";
-import { CONTENT_ID } from "./content-id";
 import { copyLink } from "./copy-link";
 import { Notice } from "./form";
 import { Icon } from "./icons";
@@ -18,6 +17,7 @@ import {
   type PublicAnswer,
 } from "./public-share-actions";
 import { Sheet } from "./sheet";
+import { useFocusAfter } from "./use-focus-after";
 
 const BOX = "bg-raise rounded-box flex min-w-0 items-center gap-2 p-3";
 const LINE = "flex min-h-11 flex-wrap items-center justify-between gap-3";
@@ -83,15 +83,8 @@ export function PublicShareSection({ target }: { target: PublicTarget }) {
   }
   const load = useRef(() => run(() => loadPublicationAction(target)));
   useEffect(() => void load.current(), []);
-  // Ending takes the globe away that may have opened the sheet, and the focus with it.
-  useEffect(
-    () => () =>
-      void setTimeout(() => {
-        if (document.activeElement !== document.body) return;
-        document.getElementById(CONTENT_ID)?.focus({ preventScroll: true });
-      }),
-    [],
-  );
+  // Ending takes the globe away that may have opened the sheet.
+  useFocusAfter();
 
   const share = state?.share;
   if (state?.refused === "personal_area") return null;

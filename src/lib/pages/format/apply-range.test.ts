@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { applyMarkdown, type PageRange } from "./apply";
 import { examplePage } from "./example-page";
-import type { Page, UnknownNode } from "./types";
+import { FORMAT_VERSION, type Page, type UnknownNode } from "./types";
 import { pageToMarkdown } from "./write";
 
 const contentAt = (page: Page, path: PageRange["path"]) =>
@@ -143,7 +143,7 @@ describe("refused input", () => {
   });
 
   it("does not write to a page that is not valid or newer", () => {
-    const newer = { ...base, formatVersion: 2 };
+    const newer = { ...base, formatVersion: FORMAT_VERSION + 1 };
     expect(applyMarkdown({ base: newer, markdown: "a" })).toEqual({
       ok: false,
       error: { code: "newer_format" },

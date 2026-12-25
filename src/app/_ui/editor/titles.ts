@@ -3,17 +3,18 @@ import { keyOf } from "@/lib/pages/collab/targets";
 import type { TitleKind } from "@/lib/pages/format/write-inline";
 import type { PageSymbol } from "@/lib/symbols/rules";
 
-export type LoadTitles = (targets: Target[]) => Promise<
-  (Target & {
-    title: string | null;
-    status?: string;
-    place?: string;
-    href?: string;
-    symbol?: PageSymbol;
-    /** Of a file: the address of its content for this reader, if it is not the usual one. */
-    content?: string;
-  })[]
->;
+type FoundTitle = Target & {
+  title: string | null;
+  status?: string;
+  place?: string;
+  href?: string;
+  symbol?: PageSymbol;
+  /** Of a file: the address of its content for this reader, if it is not the usual one. */
+  content?: string;
+  /** Of a board: the address of its picture as it is now. */
+  picture?: string;
+};
+export type LoadTitles = (targets: Target[]) => Promise<FoundTitle[]>;
 
 const WAIT_MS = 50;
 /** After these waits a failed request is made again. */
@@ -23,36 +24,26 @@ export const MAX_TITLES = 500;
 
 /** Titles of the objects a page points to, as far as the reader may see them. Each is asked for once. */
 export class PageTitles {
-  /** Undefined: not available. Null: deleted for good. */
-  private readonly known = new Map<string, string | null | undefined>();
-  private readonly statuses = new Map<string, string>();
-  private readonly places = new Map<string, string>();
-  private readonly hrefs = new Map<string, string>();
-  private readonly symbols = new Map<string, PageSymbol>();
-  private readonly contents = new Map<string, string>();
+  /** Undefined: not available. */
+  private readonly known = new Map<string, FoundTitle | undefined>();
   private waiting = new Map<string, Target>();
   private round: Promise<void> | null = null;
 
   constructor(private readonly load: LoadTitles) {}
 
-  readonly title = (kind: TitleKind, id: string) =>
+  private readonly of = (kind: TitleKind, id: string) =>
     this.known.get(keyOf({ kind, id }));
 
-  readonly status = (id: string) =>
-    this.statuses.get(keyOf({ kind: "task", id }));
+  /** Null: deleted for good. */
+  readonly title = (kind: TitleKind, id: string) => this.of(kind, id)?.title;
+  readonly status = (id: string) => this.of("task", id)?.status;
+  readonly place = (kind: TitleKind, id: string) => this.of(kind, id)?.place;
+  readonly href = (kind: TitleKind, id: string) => this.of(kind, id)?.href;
+  readonly symbol = (kind: TitleKind, id: string) => this.of(kind, id)?.symbol;
+  readonly fileUrl = (id: string) => this.of("file", id)?.content;
+  readonly picture = (id: string) => this.of("board", id)?.picture;
 
-  readonly place = (kind: TitleKind, id: string) =>
-    this.places.get(keyOf({ kind, id }));
-
-  readonly href = (kind: TitleKind, id: string) =>
-    this.hrefs.get(keyOf({ kind, id }));
-
-  readonly symbol = (kind: TitleKind, id: string) =>
-    this.symbols.get(keyOf({ kind, id }));
-  readonly fileUrl = (id: string) =>
-    this.contents.get(keyOf({ kind: "file", id }));
-
-  /** Asks anew with the next `find`, such as for a file that may have been released meanwhile. */
+  /** Asks anew with the next `find`, such as for a file that may have been released meanwhile or a board that has changed. */
   readonly forget = (kind: TitleKind, id: string) =>
     void this.known.delete(keyOf({ kind, id }));
 
@@ -87,14 +78,7 @@ export class PageTitles {
       // Without an answer they read as not available, until the page is opened again.
       const found = await this.tryLoad(part).catch(() => []);
       for (const target of part) this.known.set(keyOf(target), undefined);
-      for (const it of found) {
-        this.known.set(keyOf(it), it.title);
-        if (it.status) this.statuses.set(keyOf(it), it.status);
-        if (it.place) this.places.set(keyOf(it), it.place);
-        if (it.href) this.hrefs.set(keyOf(it), it.href);
-        if (it.symbol) this.symbols.set(keyOf(it), it.symbol);
-        if (it.content) this.contents.set(keyOf(it), it.content);
-      }
+      for (const it of found) this.known.set(keyOf(it), it);
     }
   }
 }

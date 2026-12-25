@@ -100,14 +100,17 @@
 }
 
 /* A board is drawn for a light background. In the dark its picture looks like the board itself, see excalidraw-theme.css. */
-.board-picture {
+.board-picture,
+.page-content img[data-part="preview"] {
   background: #fff;
 }
-:root[data-theme="dark"] .board-picture {
+:root[data-theme="dark"]
+  :is(.board-picture, .page-content img[data-part="preview"]) {
   filter: invert(91%) hue-rotate(180deg);
 }
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .board-picture {
+  :root:not([data-theme="light"])
+    :is(.board-picture, .page-content img[data-part="preview"]) {
     filter: invert(91%) hue-rotate(180deg);
   }
 }
@@ -678,6 +681,61 @@ body {
       > :is([data-part="description"], [data-part="site"]) {
       color: var(--muted);
       font-size: 0.8125em;
+    }
+    /* A board: one line with its name and the way to it, and its picture below. */
+    & [data-block="board"] {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      column-gap: 0.5rem;
+      margin-inline: 0;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-content);
+      overflow: hidden;
+      font-size: 0.875rem;
+      overflow-wrap: anywhere;
+    }
+    & [data-block="board"] > p {
+      min-width: 0;
+      margin: 0.5rem 0 0.5rem 0.75rem;
+    }
+    & [data-block="board"] > [data-part="title"] {
+      font-weight: 600;
+    }
+    & [data-block="board"] > [data-part="site"] {
+      margin-inline-start: 0;
+      color: var(--muted);
+      font-size: 0.8125rem;
+    }
+    /* Looks like Button. */
+    & [data-block="board"] > a[data-part="open"] {
+      display: inline-flex;
+      align-items: center;
+      min-height: var(--spacing-target);
+      margin: 0.375rem 0.375rem 0.375rem auto;
+      padding-inline: 0.75rem;
+      border: 1px solid var(--control);
+      border-radius: var(--radius-control);
+      background: var(--bg);
+      color: var(--fg);
+      font-weight: 550;
+      text-decoration: none;
+      cursor: pointer;
+      &:hover {
+        background: var(--raise);
+      }
+    }
+    /* Its height is fixed, so that what lies below does not move and is only loaded when it is near. */
+    & [data-block="board"] > img[data-part="preview"] {
+      flex: none;
+      width: 100%;
+      height: 15.625rem;
+      max-width: none;
+      margin: 0;
+      padding: 0.75rem;
+      border-top: 1px solid var(--border);
+      border-radius: 0;
+      object-fit: contain;
     }
     & [data-status] {
       color: var(--muted);

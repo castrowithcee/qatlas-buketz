@@ -23,6 +23,8 @@ export const BOARD_SAVE_REASONS = [
   "before_agent",
   /** What an agent has written. */
   "agent",
+  /** The board when a guest was about to draw for the first time. */
+  "before_guest",
   "before_restore",
   "before_replace",
 ] as const;

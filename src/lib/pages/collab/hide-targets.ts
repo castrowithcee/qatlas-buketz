@@ -46,6 +46,8 @@ export function hideIn(value: Page, visible: Target[]): void {
         attrs.base = shown("base", attrs.base);
         // There are no views of a base yet, so nobody sees one.
         if (attrs.view !== undefined) attrs.view = HIDDEN_TARGET;
+      } else if (node.type === "board") {
+        attrs.board = shown("board", attrs.board);
       } else if (
         (node.type === "reference" || node.type === "bookmark") &&
         attrs.target !== undefined

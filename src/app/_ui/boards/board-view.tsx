@@ -20,6 +20,7 @@ import { SaveLook } from "../save-state";
 import { SymbolButton } from "../symbol-button";
 import { SaidLine, type Said } from "../watch";
 import { BoardMenu } from "./board-menu";
+import { GuestLinksMark, GuestLinksSheet } from "./guest-links-sheet";
 import { unnamedBoards } from "./new-board";
 
 // The phone gives the surface all between the head of the place and its bar of areas.
@@ -35,6 +36,8 @@ export function BoardView({
   place,
   board,
   canEdit,
+  canShare,
+  guestLinks,
   maxFileBytes,
   inArea = false,
   hasHistory,
@@ -51,6 +54,10 @@ export function BoardView({
   };
   /** Whether the account may edit in the place, which is not archived. */
   canEdit: boolean;
+  /** Whether the account manages the place. */
+  canShare: boolean;
+  /** Those that let guests in now, 0 for whoever does not manage the place. */
+  guestLinks: number;
   maxFileBytes: number;
   /** Opened among the boards of the workspace, which the way back leads to. */
   inArea?: boolean;
@@ -65,6 +72,7 @@ export function BoardView({
   useEffect(() => void unnamedBoards.delete(id), [id]);
   const [isFull, setFull] = useState(false);
   const leaveFull = useCallback(() => setFull(false), []);
+  const [sharing, setSharing] = useState(false);
   const [said, setSaid] = useState<Said>();
   const storeLook = useCallback(
     (change: Partial<BoardLook>) => {
@@ -135,11 +143,15 @@ export function BoardView({
             {name}
           </h1>
         )}
+        {guestLinks > 0 && (
+          <GuestLinksMark count={guestLinks} onOpen={() => setSharing(true)} />
+        )}
         <BoardMenu
           workspaceId={workspaceId}
           place={place}
           board={board}
           canEdit={canEdit}
+          canShare={canShare}
           isOpen
           inArea={inArea}
           hasHistory={hasHistory}
@@ -150,6 +162,18 @@ export function BoardView({
           {open.document && <SaveLook state={open.save} compact />}
           {open.presence && (
             <People presence={open.presence} label="Auch auf diesem Board" />
+          )}
+          {canShare && (
+            // A phone has it in the menu, where the head has no room.
+            <Button
+              look="quiet"
+              icon="share"
+              className="max-md:hidden"
+              aria-haspopup="dialog"
+              onClick={() => setSharing(true)}
+            >
+              Teilen
+            </Button>
           )}
           {hasHistory && (
             <HistoryLink
@@ -175,6 +199,13 @@ export function BoardView({
           </div>
         )}
       </header>
+      {sharing && (
+        <GuestLinksSheet
+          board={board}
+          isReadOnly={!canEdit}
+          onClose={() => setSharing(false)}
+        />
+      )}
       <div className="min-h-0 flex-1">
         <BoardCanvas
           key={id}

@@ -34,13 +34,14 @@ import { mergePatches, splitPatches, stillMissing } from "./patches";
  * A board that is open: its document, the connection to the service, and what the service has not confirmed. That is in
  * memory and on the device until it is confirmed. The service may put the board into a new document, where nothing of
  * the old one counts any more. So each change is also kept as the fields it sets, which are set again there.
+ * Of a guest nothing is ever on the device: only the tab holds it.
  */
 
 /** Shorter interruptions are not shown. */
 export const OFFLINE_AFTER_MS = 3_000;
 
 export type BoardEnd =
-  /** The board or the right to see it is gone. Nothing of it is left on the device. */
+  /** The board or the right to see it is gone, for a guest also the link. Nothing of it is left on the device. */
   | "gone"
   | "signed_out"
   /** Too many have it open. */
@@ -77,6 +78,8 @@ export type BoardSession = {
   retry: () => void;
   /** The loss was read. */
   dismissLoss: () => void;
+  /** It turned out elsewhere that the board can no longer be seen. Nothing of it is kept. */
+  forget: () => void;
   /** The board is no longer shown. What is not confirmed yet still gets sent. */
   release: () => void;
 };
@@ -88,20 +91,27 @@ const ENDS = new Map<number, BoardEnd>([
   [COLLAB_CLOSE.pageFormat.code, "newer_board"],
 ]);
 
-export function openBoardSession({
-  accountId,
-  boardId,
-  placeId,
-  whoAmI,
-  origin = window.location.origin,
-  WebSocketPolyfill,
-}: {
+/** The account that has a board open. */
+export type BoardMember = {
   accountId: string;
-  boardId: string;
   /** Where the board lies, so that it is forgotten together with the place. */
   placeId: string;
   /** The account that a new connection would belong to. */
   whoAmI: () => Promise<string | null>;
+};
+
+export function openBoardSession({
+  boardId,
+  member,
+  path = collabBoardPath(boardId),
+  origin = window.location.origin,
+  WebSocketPolyfill,
+}: {
+  boardId: string;
+  /** Null for a guest, whose `path` is another one. */
+  member: BoardMember | null;
+  /** Of the connection. */
+  path?: string;
   origin?: string;
   WebSocketPolyfill?: unknown;
 }): BoardSession {
@@ -145,7 +155,7 @@ export function openBoardSession({
   let isWritten = true;
   /** What was given up is gone from the device, too. */
   let cleared: Promise<void> = Promise.resolve();
-  let cannotWrite = false;
+  let cannotWrite = !member;
 
   const unconfirmed = () => provider?.unconfirmed ?? [];
   const isSaved = () =>
@@ -154,9 +164,11 @@ export function openBoardSession({
 
   function update(change: Partial<BoardState> = {}) {
     const next = { ...state, canEdit, ...change };
+    // Of a guest nothing is on the device, which a short interruption is no reason to warn of.
+    const isOnItsWay = isLive || (!member && !next.isOffline);
     next.save = isSaved()
       ? "confirmed"
-      : isLive && !next.end
+      : isOnItsWay && !next.end
         ? "saving"
         : cannotWrite
           ? "failed"
@@ -171,8 +183,12 @@ export function openBoardSession({
 
   /** Brings the record on the device to what is not confirmed now. One after the other, the last one counts. */
   function persist(): Promise<void> {
+    if (!member) {
+      if (isReleased) finish();
+      return Promise.resolve();
+    }
     isWritten = false;
-    writing ??= write().then(() => {
+    writing ??= write(member).then(() => {
       writing = null;
       if (!isWritten && provider) return persist();
       update();
@@ -181,7 +197,7 @@ export function openBoardSession({
     return writing;
   }
 
-  async function write() {
+  async function write({ accountId }: BoardMember) {
     isWritten = true;
     // Closed: what is on the device stays as it is.
     if (!provider) return;
@@ -252,7 +268,7 @@ export function openBoardSession({
     provider = null;
     socket = null;
     if (isReleased) {
-      removeOpenPage();
+      removeOpenPage?.();
       window.removeEventListener("beforeunload", warn);
     }
   }
@@ -271,7 +287,9 @@ export function openBoardSession({
     carried = [];
     cleared = (async () => {
       await writing;
-      await removePageChanges(accountId, name).catch(() => {});
+      if (member) {
+        await removePageChanges(member.accountId, name).catch(() => {});
+      }
     })();
     return hasLost;
   }
@@ -318,7 +336,12 @@ export function openBoardSession({
       connect();
       return changed();
     }
-    if (code === COLLAB_CLOSE.notFound.code) return void lose();
+    if (
+      code === COLLAB_CLOSE.notFound.code ||
+      code === COLLAB_CLOSE.guestEnded.code
+    ) {
+      return void lose();
+    }
     if (code === COLLAB_CLOSE.forbidden.code) return startAnew("read_only");
     const end = ENDS.get(code);
     if (end) return ended(end);
@@ -387,7 +410,7 @@ export function openBoardSession({
         // Not while the provider is still busy with what happened.
         queueMicrotask(() => mine === attempt && handle(...args));
       };
-    const own = (socket = new PageSocket(origin, collabBoardPath(boardId), {
+    const own = (socket = new PageSocket(origin, path, {
       WebSocketPolyfill,
     }));
     const signedOut = ofThis(() => ended("signed_out"));
@@ -396,8 +419,9 @@ export function openBoardSession({
       token: () => collabBoardToken(BOARD_FORMAT, generation),
       // Somebody else may have signed in since. Nothing drawn here may be stored in their name.
       async mayConnect() {
-        const account = await whoAmI().catch(() => undefined);
-        if (account === accountId) return true;
+        if (!member) return true;
+        const account = await member.whoAmI().catch(() => undefined);
+        if (account === member.accountId) return true;
         if (account === undefined) own.webSocket?.close();
         else {
           own.disconnect();
@@ -438,28 +462,32 @@ export function openBoardSession({
     if (!isSaved() && (writing || cannotWrite)) event.preventDefault();
   }
   window.addEventListener("beforeunload", warn);
-  const removeOpenPage = addOpenPage({
-    accountId,
-    placeId,
-    name,
-    lose,
-    async forget() {
-      giveUp();
-      update({
-        document: null,
-        presence: null,
-        isOffline: false,
-        end: "signed_out",
-      });
-      await cleared;
-    },
-  });
+  const removeOpenPage =
+    member &&
+    addOpenPage({
+      accountId: member.accountId,
+      placeId: member.placeId,
+      name,
+      lose,
+      async forget() {
+        giveUp();
+        update({
+          document: null,
+          presence: null,
+          isOffline: false,
+          end: "signed_out",
+        });
+        await cleared;
+      },
+    });
 
   async function start() {
     const mine = ++attempt;
     await cleared;
     // Without storage there is nothing from before.
-    const changes = await readChanges(accountId, name).catch(() => []);
+    const changes = member
+      ? await readChanges(member.accountId, name).catch(() => [])
+      : [];
     if (mine !== attempt) return;
     found = changes;
     update();
@@ -491,6 +519,7 @@ export function openBoardSession({
       }
     },
     dismissLoss: () => update({ loss: null }),
+    forget: () => void lose(),
     release() {
       collect();
       isReleased = true;

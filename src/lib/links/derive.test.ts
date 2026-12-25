@@ -134,6 +134,26 @@ it("takes the address of a board out of links, weblinks and bookmarks", () => {
   ]);
 });
 
+it("takes the boards that a page shows", () => {
+  expect(
+    listBlockReferences(
+      [
+        { type: "board", attrs: { id: "a", board: id(1).toUpperCase() } },
+        {
+          type: "blockquote",
+          attrs: { id: "b" },
+          content: [{ type: "board", attrs: { id: "c", board: id(1) } }],
+        },
+        { type: "board", attrs: { id: "d", board: 5 } },
+      ],
+      instance,
+    ),
+  ).toEqual([
+    { block: "a", kind: "board", id: id(1) },
+    { block: "c", kind: "board", id: id(1) },
+  ]);
+});
+
 describe("the files of a page", () => {
   it("names each block that shows one, and nothing else", () => {
     expect(

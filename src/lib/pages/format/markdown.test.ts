@@ -12,7 +12,13 @@ import {
 } from "./limits";
 import { markdownToPage } from "./read";
 import { roundTrip } from "./round-trip";
-import type { Inline, Mark, Page, UnknownNode } from "./types";
+import {
+  FORMAT_VERSION,
+  type Inline,
+  type Mark,
+  type Page,
+  type UnknownNode,
+} from "./types";
 import { checkPage, type SchemaName } from "./validate";
 import { pageToMarkdown } from "./write";
 import type { Titles } from "./write-inline";
@@ -50,7 +56,11 @@ const paragraph = (...content: (Inline | string)[]): UnknownNode => ({
 });
 /** Writes blocks after giving each an ID. */
 const write = (content: UnknownNode[], titles?: Titles) => {
-  const page = assignBlockIds({ formatVersion: 1, type: "doc", content });
+  const page = assignBlockIds({
+    formatVersion: FORMAT_VERSION,
+    type: "doc",
+    content,
+  });
   const result = checkPage(page);
   if (!result.ok) throw new Error(JSON.stringify(result.issues));
   return pageToMarkdown(result.page, titles).trimEnd();
@@ -69,6 +79,7 @@ const TITLES: Titles = (kind) =>
     project: "Projekt *A*",
     file: "bericht_final.pdf",
     base: "Kontakte",
+    board: "Entwurf",
     account: "Anna",
   })[kind as string];
 
@@ -164,7 +175,10 @@ describe("spelling", () => {
       "- ::blank\n\n* [ ]\n* [x]\n\n  x",
     );
     expect(write([])).toBe("");
-    expect(read("").page).toEqual({ formatVersion: 1, type: "doc" });
+    expect(read("").page).toEqual({
+      formatVersion: FORMAT_VERSION,
+      type: "doc",
+    });
   });
 
   it("nests lists and tells neighbours apart", () => {
@@ -567,7 +581,9 @@ describe("limits", () => {
 /** What the check of a page accepts, Markdown must bring back. */
 describe("pages at a limit", () => {
   const check = (content: UnknownNode[]) =>
-    checkPage(assignBlockIds({ formatVersion: 1, type: "doc", content }));
+    checkPage(
+      assignBlockIds({ formatVersion: FORMAT_VERSION, type: "doc", content }),
+    );
   const comesBack = (content: UnknownNode[], titles?: Titles) => {
     const result = check(content);
     if (!result.ok) throw new Error(JSON.stringify(result.issues));

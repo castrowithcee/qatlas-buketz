@@ -3,6 +3,7 @@ import type { Locator, Page } from "@playwright/test";
 import { psql } from "../integration/stack";
 import {
   expect,
+  goTo,
   hydrated,
   openBeside,
   reload,
@@ -207,7 +208,7 @@ test("drags a card to another column and within its own, and takes it back", asy
   await expectIn(page, "Ohne Art", ["Wein 2"]);
 
   // A sorting has the say about the order, only the column can be changed.
-  await page.goto(`${table.board}&sortierung=${table.price}:ab`);
+  await goTo(page, `${table.board}&sortierung=${table.price}:ab`);
   await expectIn(page, "Rot", ["Wein 3", "Wein 1"]);
   await dragOver(page, "Wein 3", card(page, "Wein 1"), { x: 40, y: 30 });
   await expect(page.locator("[data-drag-line]")).toHaveCount(0);

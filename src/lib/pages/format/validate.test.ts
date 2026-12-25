@@ -8,6 +8,7 @@ import {
 } from "./limits";
 import { MARKS, NODES } from "./schema";
 import { checkPage } from "./validate";
+import { FORMAT_VERSION } from "./types";
 
 let count = 0;
 const id = () => `test${String(++count).padStart(8, "0")}`;
@@ -18,7 +19,7 @@ const node = (type: string, content?: unknown[], attrs: object = {}) => ({
 });
 const paragraph = (...content: unknown[]) => node("paragraph", content);
 const doc = (...content: unknown[]) => ({
-  formatVersion: 1,
+  formatVersion: FORMAT_VERSION,
   type: "doc",
   content,
 });
@@ -162,7 +163,7 @@ describe("page check", () => {
     expect(page).toEqual(copy);
     const newer = {
       ...doc(node("paragraph", [], { indent: 2 })),
-      formatVersion: 2,
+      formatVersion: FORMAT_VERSION + 1,
     };
     expect(codes(newer)).toEqual([]);
   });

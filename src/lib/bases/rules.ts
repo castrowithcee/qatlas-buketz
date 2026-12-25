@@ -68,6 +68,13 @@ export const BASE_VIEW_PRESENTATIONS = [
 ] as const;
 export type BaseViewPresentation = (typeof BASE_VIEW_PRESENTATIONS)[number];
 
+/** Ends of a link in the diagram of the relations that are not a table. */
+export const DIAGRAM_KINDS = ["task", "project", "page", "hidden"] as const;
+export type DiagramKind = (typeof DIAGRAM_KINDS)[number];
+
+/** Highest coordinate of a card of that diagram, as in the database. */
+export const DIAGRAM_MAX = 20_000;
+
 /** How large the cards of a gallery are. */
 export const CARD_SIZES = ["small", "medium", "large"] as const;
 export type CardSize = (typeof CARD_SIZES)[number];

@@ -21,6 +21,7 @@ import {
   type PlaceContents,
 } from "@/lib/places";
 import { getProject } from "@/lib/projects";
+import { countGuestLinks } from "@/lib/shares";
 import { getTeamspace } from "@/lib/teamspaces";
 
 const placeSchema = z.object({
@@ -77,6 +78,8 @@ export type DeletionRefusal = {
 export type DeletionPreview = {
   status: "ok";
   contents: PlaceContents;
+  /** To its boards, which end for good. */
+  guestLinks: number;
   /** Null: without an end. */
   until: string | null;
 };
@@ -116,6 +119,7 @@ export async function previewPlaceDeletionAction(
   return {
     status,
     contents,
+    guestLinks: await countGuestLinks(actor, parsed.data.id),
     until: restorableUntil && entryTime(restorableUntil),
   };
 }

@@ -13,7 +13,11 @@ import { createTypes, FRAGMENT, readState } from "@/lib/pages/collab/state";
 import { canonical } from "@/lib/pages/format/canonical";
 import { examplePage } from "@/lib/pages/format/example-page";
 import { createRandom, randomPage } from "@/lib/pages/format/random-page";
-import type { Page, UnknownNode } from "@/lib/pages/format/types";
+import {
+  FORMAT_VERSION,
+  type Page,
+  type UnknownNode,
+} from "@/lib/pages/format/types";
 import { checkPage } from "@/lib/pages/format/validate";
 import { withNewIds } from "./block-ids";
 import { createPageEditor } from "./create-editor";
@@ -52,7 +56,7 @@ function edit(doc: Y.Doc, titles: Record<string, string> = {}) {
   return { editor, element, onRefused, onUnknown };
 }
 
-const pageOf = (doc: Y.Doc) => readState(doc, 1).page;
+const pageOf = (doc: Y.Doc) => readState(doc, FORMAT_VERSION).page;
 const contentOf = (doc: Y.Doc) => pageOf(doc).content as UnknownNode[];
 const text = (value: string, marks?: object[]) => ({
   type: "text",

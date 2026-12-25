@@ -4,7 +4,7 @@ import { listTargets } from "@/lib/pages/collab/targets";
 import { canonical, sortedJson } from "@/lib/pages/format/canonical";
 import { examplePage } from "@/lib/pages/format/example-page";
 import { createRandom, randomPage } from "@/lib/pages/format/random-page";
-import type { Page } from "@/lib/pages/format/types";
+import { FORMAT_VERSION, type Page } from "@/lib/pages/format/types";
 import { checkPage } from "@/lib/pages/format/validate";
 import { readArchivePages, type ArchiveObject } from "./archive-page";
 import { fillTargets } from "./archive-targets";
@@ -27,7 +27,7 @@ const textOf = (json: string) => {
   return texts;
 };
 const doc = (...content: unknown[]) => ({
-  formatVersion: 1,
+  formatVersion: FORMAT_VERSION,
   type: "doc",
   content,
 });
@@ -113,6 +113,7 @@ describe("a page of an archive", () => {
       ["outside-1", { kind: "task", title: "Aufgabe A", origin: null }],
       ["outside-2", { kind: "account", title: "Ada", origin: null }],
       ["outside-3", { kind: "base", title: null, origin: null }],
+      ["outside-4", { kind: "board", title: "Ablauf", origin: null }],
       ["page-1", { kind: "page", title: "Seite A", origin: uuid(1) }],
     ]);
     const { json, error, links } = read(
@@ -140,6 +141,7 @@ describe("a page of an archive", () => {
           type: "bookmark",
           attrs: { id: "blocka000005", kind: "page", target: UUID },
         },
+        { type: "board", attrs: { id: "blocka000006", board: "outside-4" } },
       ),
       objects,
     );
@@ -154,9 +156,10 @@ describe("a page of an archive", () => {
       "(Datei nicht übernommen) Unterschrift",
       "(Datei nicht übernommen)",
       "(Seite nicht übernommen)",
+      "Ablauf (Board nicht übernommen)",
     ]);
-    expect(links).toMatchObject({ targets: [], openCount: 10, hidden: 1 });
-    expect(links!.open).toHaveLength(9);
+    expect(links).toMatchObject({ targets: [], openCount: 11, hidden: 1 });
+    expect(links!.open).toHaveLength(10);
     expect(links!.open[0]).toEqual({
       line: 1,
       text: "Aufgabe A",
@@ -220,7 +223,11 @@ describe("a page of an archive", () => {
   it.each([
     ["no JSON", "{", "invalid_content"],
     ["no page", { a: 1 }, "invalid_content"],
-    ["a newer format", { formatVersion: 2, type: "x" }, "newer_format"],
+    [
+      "a newer format",
+      { formatVersion: FORMAT_VERSION + 1, type: "x" },
+      "newer_format",
+    ],
     [
       "a block that breaks the rules",
       doc({ type: "image", attrs: { id: "blocka000001" } }),

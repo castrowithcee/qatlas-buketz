@@ -6,15 +6,18 @@ import {
   classifyPath,
   HTML_PAGES_PREFIX,
   INVITATION_PREFIX,
+  isGuestRoute,
   isPublicContentPath,
   readPublicSharePath,
   SIGN_IN_PATH,
 } from "@/lib/auth/routes";
 import { getAuth } from "@/lib/auth/server";
+import { guestCookieOnly } from "@/lib/boards/guest-cookie";
 import { errorFields, log } from "@/lib/log";
 import {
   countAddress,
   countAppRequest,
+  countGuestRequest,
   countPublicRequest,
 } from "@/lib/rate-limit/clients";
 import { tooManyRequests } from "@/lib/rate-limit/refusal";
@@ -50,6 +53,25 @@ const PUBLIC_POLICY = [
   "form-action 'none'",
   "frame-ancestors 'none'",
 ];
+/**
+ * The page of a guest of a board: what the editor needs, but of this app only what is for guests. A
+ * session of the app in the same browser is of no use to a script here.
+ */
+const guestPolicy = () => {
+  const { origin } = readAuthEnv().publicUrl;
+  return [
+    "default-src 'none'",
+    "style-src 'self' 'unsafe-inline'",
+    "worker-src 'self' blob:",
+    "img-src 'self' data: blob:",
+    "font-src 'self' data:",
+    `connect-src ${origin}/g/ ${origin}/excalidraw/ ${origin.replace(/^http/, "ws")}/collab/ data: blob:`,
+    "manifest-src 'self'",
+    "base-uri 'none'",
+    "form-action 'none'",
+    "frame-ancestors 'none'",
+  ];
+};
 
 /**
  * Passes a request for a page on, with the content security policy of the document. Only scripts of
@@ -112,6 +134,59 @@ async function passPublicShare(
   return response;
 }
 
+const GUEST_HEADERS = {
+  "Cache-Control": "no-store",
+  "Referrer-Policy": "no-referrer",
+  "X-Content-Type-Options": "nosniff",
+  "X-Robots-Tag": "noindex, nofollow",
+  "Cross-Origin-Resource-Policy": "same-origin",
+};
+function withGuestHeaders(response: Response): Response {
+  for (const [name, value] of Object.entries(GUEST_HEADERS)) {
+    response.headers.set(name, value);
+  }
+  return response;
+}
+
+/**
+ * What is for guests of a board. Whoever is signed in is a guest there like everybody else: of what
+ * tells who asks, only the cookie of the guest goes on. No answer here depends on whether there is
+ * such a link.
+ */
+async function passGuest(
+  request: NextRequest,
+  pathname: string,
+): Promise<Response> {
+  const { method } = request;
+  const isRead = method === "GET" || method === "HEAD";
+  const refuse = (status: number, headers = {}) =>
+    withGuestHeaders(new Response(null, { status, headers }));
+  const refusal = await countGuestRequest(request.headers);
+  if (refusal) {
+    return withGuestHeaders(tooManyRequests(request.headers, refusal));
+  }
+  // Not even a Server Action, which is sent to the address of a page.
+  if (!isRead && !(isGuestRoute(pathname) && /^(POST|DELETE)$/.test(method))) {
+    return refuse(405, { Allow: "GET, HEAD" });
+  }
+  if (
+    !isRead &&
+    request.headers.get("origin") !== readAuthEnv().publicUrl.origin
+  ) {
+    return refuse(403);
+  }
+  const headers = new Headers(request.headers);
+  const cookie = guestCookieOnly(headers);
+  headers.delete("authorization");
+  headers.delete("cookie");
+  if (cookie) headers.set("cookie", cookie);
+  return withGuestHeaders(
+    isGuestRoute(pathname)
+      ? NextResponse.next({ request: { headers } })
+      : renderPage(request, guestPolicy(), headers),
+  );
+}
+
 async function mayBeListed(pathname: string): Promise<boolean> {
   const address = readPublicSharePath(pathname);
   if (!address) return false;
@@ -154,6 +229,7 @@ export async function proxy(request: NextRequest): Promise<Response> {
   }
 
   if (kind === "public-share") return passPublicShare(request, pathname);
+  if (kind === "guest-board") return passGuest(request, pathname);
 
   if (kind === "api-v1") {
     // Not a gate: a Bearer token is no cookie. Every handler there authenticates through

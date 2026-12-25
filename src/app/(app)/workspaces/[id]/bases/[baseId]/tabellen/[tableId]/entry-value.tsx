@@ -40,11 +40,15 @@ export function Chips({
   unavailable?: number;
   short: boolean;
 }) {
-  const shown = short ? names.slice(0, LIMIT.chips) : names;
+  // Two lines fit, the second one is for the number of the others.
+  const most = names.length + more > LIMIT.chips ? 2 : LIMIT.chips;
+  const shown = short ? names.slice(0, most) : names;
   const rest = names.length - shown.length + more;
   if (shown.length === 0 && hidden === 0 && unavailable === 0) return <Empty />;
   return (
-    <span className="flex flex-wrap items-center gap-1">
+    <span
+      className={`flex flex-wrap items-center gap-1 ${short ? "max-h-[calc(var(--line)-1px)] overflow-hidden" : ""}`}
+    >
       {shown.map((name, index) => {
         const color = colors?.[index]?.color;
         return (

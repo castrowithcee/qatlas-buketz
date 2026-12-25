@@ -11,7 +11,14 @@ const element = (set: object) => ({ ...shape("a", "a0"), ...set });
 describe("parseElement", () => {
   it("keeps unknown fields and types and drops what only an editor needs", () => {
     const result = parseElement(
-      element({ type: "hologram", rays: [1], version: 3, boundElements: [] }),
+      element({
+        type: "hologram",
+        rays: [1],
+        version: 3,
+        boundElements: [],
+        fileId: "0f0e0d0c-0b0a-4908-8706-050403020100",
+        status: "saved",
+      }),
     );
     expect(result).toEqual({
       ok: true,
