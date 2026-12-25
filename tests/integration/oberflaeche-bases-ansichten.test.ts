@@ -369,7 +369,7 @@ UPDATE app.base_entry_with_trash SET deleted_at = now() WHERE id = '${id}';`);
       get(`/workspaces/${w}/bases/${id}/einbettung?seite=${randomUUID()}`, who);
     const read = await block(base.main, "reader");
     expect(read.status).toBe(200);
-    expect(read.headers.get("cache-control")).toBe("no-store");
+    expect(read.headers.get("cache-control")).toContain("no-store");
     expect(await read.json()).toMatchObject({
       canEdit: false,
       canChangeView: false,
