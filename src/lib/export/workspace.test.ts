@@ -230,8 +230,14 @@ const blocksOf = (text: string) => ({
 vi.mock("@/lib/pages", () => ({
   listPagesForExport: async () =>
     page(
-      { page: pageOf(40, { projectId: id(3) }), seesHistory: true },
-      { page: pageOf(41, { teamspaceId: id(5) }), seesHistory: false },
+      {
+        page: { ...pageOf(40, { projectId: id(3) }), hiddenVersions: true },
+        seesHistory: true,
+      },
+      {
+        page: { ...pageOf(41, { teamspaceId: id(5) }), hiddenVersions: null },
+        seesHistory: false,
+      },
     ),
   readPageForExport: async (_actor: unknown, pageId: string) =>
     blocksOf(`Stand ${pageId}`),
@@ -531,8 +537,14 @@ describe("the export of a workspace", () => {
           { number: 2, content: null, contentUnreadable: true },
           { number: 3, content: { content: [{ text: "Version 3" }] } },
         ],
+        hiddenVersions: true,
       },
-      { id: id(41), content: { formatVersion: 1 }, versions: null },
+      {
+        id: id(41),
+        content: { formatVersion: 1 },
+        versions: null,
+        hiddenVersions: null,
+      },
     ]);
     expect(
       files.map(({ id, versions }) => [id, versions?.map((v) => v.number)]),
