@@ -5,6 +5,7 @@ import type { BaseViewPresentation } from "@/lib/bases/rules";
 import { withActingAccount } from "@/lib/db";
 import type { BaseFieldType } from "@/lib/fields/value";
 import { knownSymbol } from "@/lib/symbols/library";
+import type { AppOption } from "./entries";
 import type { AppBlock, AppPage } from "./format";
 
 /**
@@ -108,7 +109,15 @@ export type OpenApp = Look & {
   workspaceId: string;
   pages: OpenAppPage[];
   /** By their id those that pages and blocks show, but not what is only in a form. */
-  fields: Record<string, { name: string; type: BaseFieldType }>;
+  fields: Record<
+    string,
+    {
+      name: string;
+      type: BaseFieldType;
+      /** Those that can be chosen, only of a field that the actor can change somewhere in the app. */
+      options?: AppOption[];
+    }
+  >;
 };
 
 /**

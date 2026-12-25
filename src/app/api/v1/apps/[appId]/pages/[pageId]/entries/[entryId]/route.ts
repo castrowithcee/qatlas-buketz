@@ -1,3 +1,4 @@
+import { appEntryChange } from "@/app/api/v1/apps/entries";
 import { appEntryParamsSchema } from "@/lib/api/endpoints/app-entries";
 import { errors } from "@/lib/api/errors";
 import { parseInput } from "@/lib/api/input";
@@ -16,3 +17,15 @@ export const GET = apiRoute({ access: "any" }, async ({ auth, params }) => {
   if (!entry) throw errors.notFound();
   return Response.json(entry);
 });
+
+export const PATCH = apiRoute(
+  { access: "any", idempotent: "operations" },
+  ({ params, ...called }) => {
+    const { entryId, ...place } = parseInput(
+      appEntryParamsSchema,
+      params,
+      "parameter",
+    );
+    return appEntryChange(called, { ...place, blockId: null }, entryId);
+  },
+);

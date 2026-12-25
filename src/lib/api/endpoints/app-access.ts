@@ -209,9 +209,26 @@ const openAppSchema = z.object({
       blocks: z.array(blockSchema),
     }),
   ),
-  fields: z.record(z.uuid(), z.object({ name: z.string(), type })).meta({
-    description: "By their id the fields that pages and blocks show.",
-  }),
+  fields: z
+    .record(
+      z.uuid(),
+      z.object({
+        name: z.string(),
+        type,
+        options: z
+          .array(
+            z.object({ id: z.uuid(), name: z.string(), color: z.string() }),
+          )
+          .optional()
+          .meta({
+            description:
+              "The options that can be chosen, in their order. Only of a field that the account can change in one of the pages.",
+          }),
+      }),
+    )
+    .meta({
+      description: "By their id the fields that pages and blocks show.",
+    }),
 });
 
 const nextCursor = z.string().nullable().meta({

@@ -10,6 +10,7 @@ import {
 } from "@/lib/bases/rules";
 import { baseFilterSchema } from "@/lib/bases/view-options";
 import type { Endpoint } from "../contract";
+import { valueField } from "../custom-fields";
 import { formatParam, listQuery } from "../query";
 import { appParamsSchema } from "./app-access";
 import { fileContentQuerySchema } from "./dateien";
@@ -38,8 +39,10 @@ export const appEntryParamsSchema = appPageParamsSchema.extend({
 export const appEntryFileParamsSchema = appEntryParamsSchema.extend({
   fileId: z.uuid(),
 });
-export const appBlockFileParamsSchema = appBlockParamsSchema.extend({
+export const appBlockEntryParamsSchema = appBlockParamsSchema.extend({
   entryId: z.uuid(),
+});
+export const appBlockFileParamsSchema = appBlockEntryParamsSchema.extend({
   fileId: z.uuid(),
 });
 
@@ -86,8 +89,11 @@ const sort = names(
     description: `Comma separated list of up to ${MAX_SORT_FIELDS} fields that are shown here, as name or values.<fieldId>, in place of the order of the view. Values are ordered as in the list of the entries of a table.`,
   });
 
-const ENTRY_FIELDS = ["id", "name", "values"] as const;
-export const appEntryListQuerySchema = listQuery(ENTRY_FIELDS, ENTRY_FIELDS)
+export const APP_ENTRY_FIELDS = ["id", "name", "values", "state"] as const;
+export const appEntryListQuerySchema = listQuery(
+  APP_ENTRY_FIELDS,
+  APP_ENTRY_FIELDS,
+)
   .extend({ cursor: entryCursorParam, filter, q, sort, order: orderParam })
   .refine(ordersWhatIsSorted, {
     path: ["order"],
@@ -142,6 +148,30 @@ const appEntrySchema = z.object({
   values: z.record(z.uuid(), z.union([value, z.array(value)])).meta({
     description: `By fieldId for the fields that are shown here: text, number, boolean, a date as YYYY-MM-DD, a time as ISO 8601 in UTC, an option with its name and color, an account with its name, and of a multi_select, the list of a lookup or a formula with several values a list of these. A field of type file has a list of its files, only of those in the place of the base that everybody there sees and the virus scan has released. A link has the names of up to ${MAX_NAMED_LINKS} of what it leads to, the list of a lookup up to ${MAX_LOOKUP_VALUES} values. A field that is missing here is empty or not available to the account, also a formula with an error or one that takes too long.`,
   }),
+  state: z.string().optional().meta({
+    description:
+      "Send it with a change of the entry in the same page or block. It stands for the values of the fields that the account can change there and is missing when there are none. Of a page only with a single entry.",
+  }),
+});
+export const appEntryChangeSchema = z.strictObject({
+  state: z
+    .string()
+    .min(1)
+    .max(10_000)
+    .meta({ description: "That of the entry which the change is based on." }),
+  values: z
+    .record(z.uuid(), valueField)
+    .refine((values) => Object.keys(values).length > 0, "Name a field.")
+    .meta({
+      description:
+        "New values by fieldId: text, date as YYYY-MM-DD, option id or account id as string, number, boolean, or a list of option ids. null empties a field, which differs from 0 and false, and is refused for a required one. Fields that are not named stay as they are.",
+    }),
+});
+const changedEntrySchema = z.object({
+  entry: appEntrySchema.nullable().meta({
+    description:
+      "As it is now. null: the page or view does not show it any more, as after a change that takes it out of the filter.",
+  }),
 });
 const count = z.int().meta({ description: "Number of entries." });
 const summary = z
@@ -169,7 +199,7 @@ const viewSummarySchema = z.object({
       }),
     )
     .meta({
-      description: `By options.group of the view, empty without one, the entries without a value last. Only groups with entries, so an empty column of a board is not told. An entry with several options or links counts in the group of each. At most ${MAX_GROUPS}.`,
+      description: `By options.group of the view, empty without one, the entries without a value last. Only groups with entries, but for a board whose columns are by a field that the account can change there: it has the one without a value and all options that can be chosen, in their order. An entry with several options or links counts in the group of each. At most ${MAX_GROUPS}.`,
     }),
   moreGroups: z
     .boolean()
@@ -217,6 +247,8 @@ const CONTENT =
   "Of a file in the values of the entry, in the version that everybody sees, also in parts with Range and If-Range. 404 for any other file, whether it exists or not, and for an entry that is not there for the account.";
 const LIST =
   "Which entries these are, only the own ones where the app is made so, and which of their fields come with them is up to the published app. Without sort they are in the order of the view or else of the table. A cursor belongs to the account and to this request, with any limit.";
+const CHANGE =
+  "Needs access to edit in the app, 403 without it, in an archived base too. Only fields that the open app marks as editable can be changed, any other is refused like one that does not exist. A person can only be set to the own account or to one that an entry shown here already has in the field. When others changed one of the same fields since the entry was read, nothing is changed and 409 state_conflict carries the entry as it is now, a change of other fields does not matter. A repeated request is answered with the entry as it is by then.";
 const listAnswer = {
   200: z.object({
     data: z.array(appEntrySchema.partial()),
@@ -246,6 +278,16 @@ export const appEntryEndpoints: Endpoint[] = [
     responses: { 200: appEntrySchema },
   },
   {
+    method: "PATCH",
+    path: `${PAGE}/{entryId}`,
+    summary: "Change an entry of a list in an app",
+    description: `In the blocks of type field with editable. ${CHANGE} 404 for an entry that is not in the list for the account, whether it exists or not.`,
+    params: appEntryParamsSchema,
+    body: appEntryChangeSchema,
+    responses: { 200: changedEntrySchema },
+    errors: [409],
+  },
+  {
     method: "GET",
     path: BLOCK,
     summary: "Entries of a view in an app",
@@ -262,6 +304,16 @@ export const appEntryEndpoints: Endpoint[] = [
     params: appBlockParamsSchema,
     query: appViewSummaryQuerySchema,
     responses: { 200: viewSummarySchema },
+  },
+  {
+    method: "PATCH",
+    path: `${BLOCK}/{entryId}`,
+    summary: "Change an entry of a view in an app",
+    description: `In the fields that the block names in editable. ${CHANGE} 404 for an entry that the block does not show to the account, whether it exists or not.`,
+    params: appBlockEntryParamsSchema,
+    body: appEntryChangeSchema,
+    responses: { 200: changedEntrySchema },
+    errors: [409],
   },
   {
     method: "GET",

@@ -1,10 +1,14 @@
 import { fileContentResponse } from "@/app/api/v1/files/content-answer";
 import {
+  APP_ENTRY_FIELDS,
   appEntriesQuery,
+  appEntryChangeSchema,
   appEntryListQuerySchema,
 } from "@/lib/api/endpoints/app-entries";
 import { fileContentQuerySchema } from "@/lib/api/endpoints/dateien";
 import { errors } from "@/lib/api/errors";
+import { runIdempotent } from "@/lib/api/idempotency";
+import { parseBody } from "@/lib/api/input";
 import {
   invalidCursor,
   listResponse,
@@ -12,9 +16,12 @@ import {
   project,
   selectFields,
 } from "@/lib/api/query";
+import type { ApiContext } from "@/lib/api/route";
 import { sealer } from "@/lib/api/seal";
 import {
+  changeAppEntry,
   getAppFile,
+  getChangedAppEntry,
   listAppEntries,
   type AppEntryCursor,
   type AppPlace,
@@ -55,13 +62,49 @@ export async function appEntryList(
   });
   if (page.status === "not_found") throw errors.notFound();
   if (page.status === "invalid") throw appQueryRefusal(page);
-  const selected = selectFields(fields, ["id", "name", "values"]);
+  const selected = selectFields(fields, APP_ENTRY_FIELDS);
   return listResponse(
     request,
     page.items.map((entry) => project(entry, selected)),
     page.next &&
       seal(padded(JSON.stringify(page.next)), bound).toString("base64url"),
   );
+}
+
+/**
+ * Changes an entry in the place. The answer that is stored for a repetition names nothing of the entry: the access may
+ * be gone by then, so what the app shows is read anew for each answer.
+ */
+export async function appEntryChange(
+  { request, auth, charge }: Omit<ApiContext, "params">,
+  place: AppPlace,
+  entryId: string,
+): Promise<Response> {
+  const change = async () => {
+    const body = await parseBody(appEntryChangeSchema, request);
+    const result = await changeAppEntry(auth.actor, place, entryId, body);
+    switch (result.status) {
+      case "changed":
+        return new Response(null, { status: 204 });
+      case "not_found":
+        throw errors.notFound();
+      case "forbidden":
+        throw errors.forbidden("The account only reads in this app.");
+      case "invalid_value":
+        throw errors.invalidRequest(result.message, `values.${result.fieldId}`);
+      case "conflict":
+        throw errors.stateConflict();
+    }
+  };
+  const stored = await runIdempotent(request, auth.actor, change, () =>
+    charge(1),
+  );
+  if (stored.status !== 204 && stored.status !== 409) return stored;
+  const found = await getChangedAppEntry(auth.actor, place, entryId);
+  if (found.status === "not_found") throw errors.notFound();
+  const { entry } = found;
+  if (stored.status === 204) return Response.json({ entry });
+  throw entry ? errors.stateConflict(entry) : errors.notFound();
 }
 
 /** The content of a file of an entry in the place, of a list or of a view. */

@@ -16,6 +16,7 @@ import {
 import { UUID } from "@/lib/bases/shared";
 import { withActingAccount } from "@/lib/db";
 import { isBlockId } from "@/lib/pages/format/ids";
+import { stateOf } from "./entry-state";
 import { addFormulas } from "./formulas";
 
 /**
@@ -51,6 +52,8 @@ export type AppEntry = {
   name: string | null;
   /** By field id those that are shown, without the empty ones and those that the actor may not see. */
   values: Record<string, AppValue | AppValue[]>;
+  /** What a change is based on. Only for those who may change something of it here. */
+  state?: string;
 };
 
 /** For the server alone: it tells of the order of the table, so whoever hands it out has to seal it. */
@@ -95,11 +98,12 @@ function toInvalid({ refused }: Refused): InvalidQuery {
 const told = <T>(value: T): T | null =>
   value === Infinity || value === -Infinity ? null : value;
 
-/** live: the ids of shown formulas whose values are still to be added. */
+/** live: the ids of shown formulas whose values are still to be added. editable: those that the actor can change. */
 type Found = {
   entries: AppEntry[];
   next: AppEntryCursor | null;
   live: string[] | null;
+  editable?: string[] | null;
 };
 
 /** Whether there can be such a place at all, before the database is asked. */
@@ -122,30 +126,32 @@ async function select<T>(
 }
 
 async function selectEntries(
-  actor: Actor,
+  client: PoolClient,
   place: AppPlace,
   request: object,
-): Promise<Omit<Found, "live"> | Refused | null> {
-  if (!isAppPlace(place)) return null;
-  return withActingAccount(actor, async (client) => {
-    const found = await select<Found | Refused>(
-      client,
-      "app.app_entries",
-      place,
-      request,
-    );
-    if (!found || "refused" in found) return found;
-    const { entries, next, live } = found;
-    return {
-      entries: await addFormulas(client, place, live ?? [], entries),
-      next,
-    };
-  });
+): Promise<Pick<Found, "entries" | "next"> | Refused | null> {
+  const found = await select<Found | Refused>(
+    client,
+    "app.app_entries",
+    place,
+    request,
+  );
+  if (!found || "refused" in found) return found;
+  const { entries, next, live, editable } = found;
+  const calculated = await addFormulas(client, place, live ?? [], entries);
+  return {
+    entries: editable
+      ? calculated.map((entry) => ({
+          ...entry,
+          state: stateOf(place, entry.id, editable, entry.values),
+        }))
+      : calculated,
+    next,
+  };
 }
 
-const toEntry = ({ id, name, values }: AppEntry): AppEntry => ({
-  id,
-  name,
+const toEntry = ({ values, ...entry }: AppEntry): AppEntry => ({
+  ...entry,
   values: Object.fromEntries(
     Object.entries(values).filter(([, value]) => told(value) !== null),
   ),
@@ -169,14 +175,32 @@ export async function listAppEntries(
   | { status: "not_found" }
   | InvalidQuery
 > {
-  const found = await selectEntries(actor, place, {
-    ...query,
-    limit,
-    ...(after && { after }),
-  });
+  if (!isAppPlace(place)) return { status: "not_found" };
+  const found = await withActingAccount(actor, (client) =>
+    selectEntries(client, place, { ...query, limit, ...(after && { after }) }),
+  );
   if (!found) return { status: "not_found" };
   if ("refused" in found) return toInvalid(found);
   return { status: "ok", items: found.entries.map(toEntry), next: found.next };
+}
+
+/**
+ * One entry of the page or the view, as selected by a transaction. Undefined when there is nothing to see at all, null
+ * for every other id, whether there is such an entry or not.
+ */
+export async function selectAppEntry(
+  client: PoolClient,
+  place: AppPlace,
+  entryId: string,
+): Promise<AppEntry | null | undefined> {
+  if (!isAppPlace(place) || !UUID.test(entryId)) return undefined;
+  const found = await selectEntries(client, place, {
+    entry: entryId,
+    limit: 1,
+  });
+  if (!found || "refused" in found) return undefined;
+  const entry = found.entries[0];
+  return entry ? toEntry(entry) : null;
 }
 
 /**
@@ -188,15 +212,10 @@ export async function getAppEntry(
   place: Omit<AppPlace, "blockId">,
   entryId: string,
 ): Promise<AppEntry | null> {
-  if (!UUID.test(entryId)) return null;
-  const found = await selectEntries(
-    actor,
-    { ...place, blockId: null },
-    { entry: entryId, limit: 1 },
+  const entry = await withActingAccount(actor, (client) =>
+    selectAppEntry(client, { ...place, blockId: null }, entryId),
   );
-  if (!found || "refused" in found) return null;
-  const entry = found.entries[0];
-  return entry ? toEntry(entry) : null;
+  return entry ?? null;
 }
 
 type Amount = number | string | null;
