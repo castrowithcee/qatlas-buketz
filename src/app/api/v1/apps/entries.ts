@@ -4,12 +4,14 @@ import {
   appEntriesQuery,
   appEntryChangeSchema,
   appEntryListQuerySchema,
+  appViewSummaryQuerySchema,
 } from "@/lib/api/endpoints/app-entries";
 import { fileContentQuerySchema } from "@/lib/api/endpoints/dateien";
 import { errors } from "@/lib/api/errors";
 import { runIdempotent } from "@/lib/api/idempotency";
 import { parseBody } from "@/lib/api/input";
 import {
+  formattedResponse,
   invalidCursor,
   listResponse,
   parseQuery,
@@ -20,9 +22,12 @@ import type { ApiContext } from "@/lib/api/route";
 import { sealer } from "@/lib/api/seal";
 import {
   changeAppEntry,
+  getAppEntry,
   getAppFile,
   getChangedAppEntry,
   listAppEntries,
+  readAppChart,
+  summarizeAppView,
   type AppEntryCursor,
   type AppPlace,
 } from "@/lib/apps";
@@ -35,31 +40,45 @@ const { seal, unseal } = sealer("buketz app entries cursor");
 const padded = (text: string) =>
   text.padEnd(Math.ceil(text.length / 256) * 256);
 
-export const appQueryRefusal = ({ field, message }: InvalidQuery) =>
+const appQueryRefusal = ({ field, message }: InvalidQuery) =>
   field === "cursor" ? invalidCursor() : errors.invalidRequest(message, field);
 
-/** The page of entries that the request asks for, of a list or of a view. */
+/**
+ * The page of entries that the request asks for, of a list or of a view. Like all here that only reads it can also
+ * answer as it does a person, for whoever may see the app with the eyes of that one. The API has no way to ask for it.
+ */
 export async function appEntryList(
   request: Request,
   actor: Actor,
   place: AppPlace,
+  personId?: string,
 ): Promise<Response> {
   const { limit, cursor, fields, ...sent } = parseQuery(
     appEntryListQuerySchema,
     new URL(request.url),
   );
   const query = appEntriesQuery(sent);
-  const bound = JSON.stringify([actor.accountId, place, query]);
+  const bound = JSON.stringify([
+    actor.accountId,
+    place,
+    query,
+    ...(personId === undefined ? [] : [personId]),
+  ]);
   const opened =
     cursor === undefined
       ? null
       : unseal(Buffer.from(cursor, "base64url"), bound);
   if (cursor !== undefined && opened === null) throw invalidCursor();
-  const page = await listAppEntries(actor, place, {
-    ...query,
-    limit,
-    after: opened === null ? null : (JSON.parse(opened) as AppEntryCursor),
-  });
+  const page = await listAppEntries(
+    actor,
+    place,
+    {
+      ...query,
+      limit,
+      after: opened === null ? null : (JSON.parse(opened) as AppEntryCursor),
+    },
+    personId,
+  );
   if (page.status === "not_found") throw errors.notFound();
   if (page.status === "invalid") throw appQueryRefusal(page);
   const selected = selectFields(fields, APP_ENTRY_FIELDS);
@@ -69,6 +88,52 @@ export async function appEntryList(
     page.next &&
       seal(padded(JSON.stringify(page.next)), bound).toString("base64url"),
   );
+}
+
+/** One entry of a page of kind list. */
+export async function appEntryContent(
+  actor: Actor,
+  place: Omit<AppPlace, "blockId">,
+  entryId: string,
+  personId?: string,
+): Promise<Response> {
+  const entry = await getAppEntry(actor, place, entryId, personId);
+  if (!entry) throw errors.notFound();
+  return Response.json(entry);
+}
+
+type ViewPlace = AppPlace & { blockId: string };
+
+/** What the view in the block says of its entries in all and by group. */
+export async function appViewSummary(
+  request: Request,
+  actor: Actor,
+  place: ViewPlace,
+  personId?: string,
+): Promise<Response> {
+  const query = parseQuery(appViewSummaryQuerySchema, new URL(request.url));
+  const { filter, q } = query;
+  const found = await summarizeAppView(actor, place, { filter, q }, personId);
+  if (found.status === "not_found") throw errors.notFound();
+  if (found.status === "invalid") throw appQueryRefusal(found);
+  const { count, summary, groups, moreGroups } = found;
+  return formattedResponse(request, { count, summary, groups, moreGroups });
+}
+
+/** What the chart in the block draws. */
+export async function appViewChart(
+  request: Request,
+  actor: Actor,
+  place: ViewPlace,
+  personId?: string,
+): Promise<Response> {
+  const query = parseQuery(appViewSummaryQuerySchema, new URL(request.url));
+  const { filter, q } = query;
+  const found = await readAppChart(actor, place, { filter, q }, personId);
+  if (found.status === "not_found") throw errors.notFound();
+  if (found.status === "invalid") throw appQueryRefusal(found);
+  const { count, amount, groups, secondGroups } = found;
+  return formattedResponse(request, { count, amount, groups, secondGroups });
 }
 
 /**
@@ -114,12 +179,13 @@ export async function appFileContent(
   place: AppPlace,
   entryId: string,
   fileId: string,
+  personId?: string,
 ): Promise<Response> {
   const { disposition } = parseQuery(
     fileContentQuerySchema,
     new URL(request.url),
   );
-  const file = await getAppFile(actor, place, entryId, fileId);
+  const file = await getAppFile(actor, place, entryId, fileId, personId);
   if (!file) throw errors.notFound();
   return fileContentResponse(
     request,

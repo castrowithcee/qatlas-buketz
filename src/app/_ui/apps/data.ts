@@ -75,6 +75,8 @@ export type AppData = {
   fileUrl: (blockId: string | null, entryId: string, fileId: string) => string;
   /** Without it everything is only read, also what the app marks as editable. */
   edit?: AppEdit;
+  /** What is told at the fields that the app marks as editable while there is no edit. */
+  editableNote?: string;
 };
 
 export type AppFields = Record<string, OpenAppField>;

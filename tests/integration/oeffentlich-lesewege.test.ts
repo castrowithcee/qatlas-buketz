@@ -893,6 +893,8 @@ describe("without an account", () => {
         return [file.plan];
       case "bereich":
         return ["synonyme"];
+      case "teile":
+        return ["pages/aaaaaaaaaaaa/entries"];
       case "boardId":
         return [around.board!];
       // None of these exists here.
@@ -904,6 +906,7 @@ describe("without an account", () => {
       case "inspectionId":
       case "notificationId":
       case "personalId":
+      case "personId":
       case "roleId":
       case "tableId":
         return [randomUUID()];
