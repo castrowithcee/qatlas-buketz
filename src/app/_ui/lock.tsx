@@ -21,7 +21,7 @@ import {
   type Lock,
   type LockPeople,
 } from "./lock-people";
-import { LockWindow, type LockWindowProps } from "./lock-window";
+import { LockWindow, useLockChange, type LockWindowProps } from "./lock-window";
 import { offerUndo } from "./undo";
 
 /**
@@ -45,13 +45,19 @@ export function LockScope({
   ...shown
 }: LockWindowProps & { children: ReactNode }) {
   const [isOpen, setOpen] = useState(false);
-  const open = useCallback(() => setOpen(true), []);
+  const state = useLockChange(shown);
+  const { setAnswer } = state;
+  const open = useCallback(() => {
+    setAnswer(undefined);
+    setOpen(true);
+  }, [setAnswer]);
   return (
     <WindowContext value={open}>
       {children}
       {isOpen && (
         <LockWindow
           {...shown}
+          state={state}
           onClose={() => {
             setOpen(false);
             focusLock();

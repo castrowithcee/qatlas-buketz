@@ -69,37 +69,67 @@ const STAGES = [
   },
 ] as const;
 
+type LockState = {
+  lock: Lock | null;
+  isLockedToo: boolean;
+  entered: LockPerson[];
+  hidden: number;
+  covers: boolean;
+};
+
+/**
+ * What holds as far as this account knows, with its last change ahead of the answer. Outlives the window: opened
+ * again while that is still under way, it would show and decide by the list as it was before.
+ */
+export function useLockChange({ lock, people, change }: LockWindowProps) {
+  const [isBusy, startTransition] = useTransition();
+  // A list of its own is what one decides on here, also where a lock comes before it.
+  const hasList = people !== null && !people.from;
+  const [shown, showNow] = useOptimistic<LockState>({
+    lock: hasList ? "restricted" : lock,
+    isLockedToo: hasList && lock === "locked",
+    entered: people?.entered ?? [],
+    hidden: people?.hidden ?? 0,
+    covers: people?.covers ?? false,
+  });
+  const [answer, setAnswer] = useState<{ ok: boolean; message: string }>();
+  function send(to: LockChange, next: LockState) {
+    startTransition(async () => {
+      showNow(next);
+      setAnswer(undefined);
+      const answer = await change(to).catch(() => ({
+        ok: false,
+        message: NO_ANSWER,
+      }));
+      startTransition(() => setAnswer(answer));
+    });
+  }
+  return { isBusy, shown, answer, setAnswer, send };
+}
+
 type Asked = { title: string; text: string; confirm: string; run: () => void };
 
 /** Who may change something, in three stages. What that is, is known only to whoever opens it. */
 export function LockWindow({
   what,
   name,
-  lock,
   people,
   me,
   isIn,
   mayEdit,
   mayRestrict,
   coversLabel,
-  change,
   load,
+  state,
   onClose,
-}: LockWindowProps & { onClose: () => void }) {
+}: LockWindowProps & {
+  state: ReturnType<typeof useLockChange>;
+  onClose: () => void;
+}) {
   const from = people?.from ?? null;
   const ownsList = mayRestrict && !from;
-  const [isBusy, startTransition] = useTransition();
-  // A list of its own is what one decides on here, also where a lock comes before it.
-  const hasList = people !== null && !from;
-  const [shown, showNow] = useOptimistic({
-    lock: hasList ? ("restricted" as const) : lock,
-    isLockedToo: hasList && lock === "locked",
-    entered: people?.entered ?? [],
-    hidden: people?.hidden ?? 0,
-    covers: people?.covers ?? false,
-  });
+  const { isBusy, shown, answer, setAnswer, send } = state;
   const { entered, hidden, covers } = shown;
-  const [answer, setAnswer] = useState<{ ok: boolean; message: string }>();
   const [candidates, setCandidates] = useState<LockPerson[]>();
   const [asked, setAsked] = useState<Asked | null>(null);
   const list = useRef<HTMLDivElement>(null);
@@ -119,7 +149,7 @@ export function LockWindow({
     return () => {
       isStale = true;
     };
-  }, [ownsList]);
+  }, [ownsList, setAnswer]);
 
   // A row that is gone took its button along, and with that the focus.
   const count = entered.length;
@@ -127,17 +157,6 @@ export function LockWindow({
     if (document.activeElement === document.body) list.current?.focus();
   }, [count]);
 
-  function send(to: LockChange, next: typeof shown) {
-    startTransition(async () => {
-      showNow(next);
-      setAnswer(undefined);
-      const answer = await change(to).catch(() => ({
-        ok: false,
-        message: NO_ANSWER,
-      }));
-      startTransition(() => setAnswer(answer));
-    });
-  }
   function restrict(next: Partial<typeof shown>) {
     const all = {
       ...shown,
