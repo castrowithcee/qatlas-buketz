@@ -6,6 +6,7 @@ import {
   isComputed,
   MAX_ENTRY_FILES,
 } from "@/lib/fields/value";
+import { descriptionHere } from "./descriptions";
 import type { ResolvedFile } from "./files";
 import {
   isEmpty,
@@ -351,7 +352,7 @@ export function compareEntry(
   }
   let description: string | undefined;
   if (data.description !== undefined) {
-    const text = data.description;
+    const text = descriptionHere(data.description, files);
     if (!isDescription(text)) {
       exceptions.push({
         field: null,

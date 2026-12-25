@@ -19,6 +19,7 @@ import {
   type LinkedEntry,
   type ValueContext,
 } from "./compare";
+import { filesInDescription } from "./descriptions";
 import { resolveFiles } from "./files";
 import {
   keyOf,
@@ -117,11 +118,19 @@ export async function startBaseComparison(
         ? []
         : [...new Set(items.flatMap(({ data }) => filesOf(table, data)))];
     for (const id of named) namedFiles.add(id);
+    const described =
+      filesById.size === 0
+        ? []
+        : items.flatMap(({ data }) =>
+            filesInDescription(data.description ?? ""),
+          );
     const files = await resolveFiles(
       client,
       base,
       structure,
-      named.flatMap((id) => filesById.get(id) ?? []),
+      [...new Set([...named, ...described])].flatMap(
+        (id) => filesById.get(id) ?? [],
+      ),
     );
     const links = await selectLinked(client, base, job.importId, {
       plan,
