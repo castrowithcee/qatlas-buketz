@@ -20,10 +20,11 @@ import {
   vi,
 } from "vitest";
 import type { Change } from "@/app/_ui/follow-changes";
+import { IsRefreshing } from "@/app/_ui/live-place";
 import { dropUnsent } from "@/app/_ui/use-save";
 import type { BaseEntry } from "@/lib/bases";
 import type { BaseViewOptions } from "@/lib/bases/view-options";
-import { goTo, past, resetAddress } from "./test-address";
+import { goTo, past, replaced, resetAddress } from "./test-address";
 import {
   answerFetch,
   entryOf,
@@ -209,6 +210,21 @@ describe("an entry", () => {
     );
     expect(window.location.search).toBe("");
     await settle();
+  });
+
+  it("tells the router of the address while the page is being read again", async () => {
+    const isRefreshing = { current: false };
+    render(
+      <IsRefreshing value={isRefreshing}>{table([], some(3))}</IsRefreshing>,
+    );
+    fireEvent.click(cell("e0:name"));
+    next();
+    await opensDialog("Titel e1");
+    expect(replaced).toEqual([]);
+    isRefreshing.current = true;
+    next();
+    await opensDialog("Titel e2");
+    expect(replaced).toEqual(["/tabelle?filter=x&eintrag=e2"]);
   });
 
   it("is told not to be there, whatever the reason", async () => {
