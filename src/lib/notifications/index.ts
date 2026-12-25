@@ -8,6 +8,7 @@ import {
   utcDate,
   type EntryActor,
 } from "@/lib/tasks/sql";
+import { seesPastSql } from "@/lib/pages/read";
 import type { InspectionEventKind } from "@/lib/inspection/log";
 import type { InspectionRule } from "@/lib/inspection/rules";
 import {
@@ -109,7 +110,7 @@ const historyIn = (place: string) =>
   `(${place} IN (SELECT app.places_with_permission('project.history'))) IS TRUE`;
 /**
  * Whether the actor may know who acted last on the notification n and at what time: like everywhere
- * only with the history, also of a mention in a description or on a page. Comments show it to
+ * only with the history, for a page that of the time, also of a mention in a description or on a page. Comments show it to
  * everybody who sees the task or the entry. About a project a comment tells nothing, because its task may have
  * become hidden since. A deadline tells of nobody.
  */
@@ -119,7 +120,7 @@ const KNOWS = `CASE
   WHEN n.base_entry_id IS NOT NULL THEN n.base_comment_id IS NOT NULL OR n.event = 'comment' OR EXISTS (
     SELECT 1 FROM base_entry be WHERE be.id = n.base_entry_id AND ${historyIn("be.base_id")})
   WHEN n.page_id IS NOT NULL THEN EXISTS (
-    SELECT 1 FROM page p WHERE p.id = n.page_id AND ${historyIn("p.place_id")})
+    SELECT 1 FROM page p WHERE p.id = n.page_id AND ${seesPastSql("n.created_at")})
   WHEN n.workspace_id IS NOT NULL THEN true
   ELSE ${historyIn("n.project_id")} END`;
 /** What n is sorted by. The order and the cursor must not tell a time that is not shown. */

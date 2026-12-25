@@ -2,10 +2,12 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { EmptyState } from "@/app/_ui/empty-state";
+import { PublicBaseUses } from "@/app/_ui/public-bases";
 import { placeLabel } from "@/app/_ui/place-names";
 import { Sign } from "@/app/_ui/symbol";
 import { pagePath } from "@/lib/auth/routes";
 import { getPagesShowingBase } from "@/lib/links";
+import { listPublicBaseUses } from "@/lib/shares/public-bases";
 import { requireBase } from "../base";
 
 export const metadata: Metadata = { title: "Verwendet in – Buketz" };
@@ -21,6 +23,7 @@ export default async function BaseUsagePage({
   const usage = await getPagesShowingBase(actor, baseId);
   if (!usage) notFound();
   const { entries, hidden, more } = usage;
+  const uses = await listPublicBaseUses(actor, baseId);
   return (
     <section className="flex flex-col gap-3">
       <h2 className="text-[0.9375rem] font-semibold">Verwendet in</h2>
@@ -55,6 +58,7 @@ export default async function BaseUsagePage({
             : `${hidden} Seiten siehst du nicht.`}
         </p>
       )}
+      {uses.length > 0 && <PublicBaseUses uses={uses} />}
     </section>
   );
 }

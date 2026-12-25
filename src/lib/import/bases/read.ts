@@ -10,7 +10,7 @@ import {
   BASE_FORMAT,
   BASE_FORMAT_VERSION,
   checkEntry,
-  collectUnknown,
+  collectLeftOut,
   entrySchema,
   keyOf,
   linkEnds,
@@ -169,8 +169,11 @@ async function readJsonUpload(job: ImportJob, bytes: Buffer): Promise<void> {
     });
   }
   const { base, persons, files, tables, source } = parsed.data;
-  const ignored = new Set<string>();
-  collectUnknown(raw, "", ignored);
+  const leftOut = {
+    unknown: new Set<string>(),
+    notTaken: new Set(cut.leftOut),
+  };
+  collectLeftOut(raw, "", leftOut);
   const structure: BaseStructure = {
     base,
     persons,
@@ -183,6 +186,7 @@ async function readJsonUpload(job: ImportJob, bytes: Buffer): Promise<void> {
       entryCount: 0,
     })),
     ignored: [],
+    notTaken: [],
   };
   const fields = tables.map(
     (table) => new Map(table.fields.map((field) => [field.id, field])),
@@ -209,12 +213,13 @@ async function readJsonUpload(job: ImportJob, bytes: Buffer): Promise<void> {
       if (seen[table]!.has(entry.id))
         throw refuse("It is there twice.", ["id"]);
       seen[table]!.add(entry.id);
-      collectUnknown(part, "entries", ignored);
+      collectLeftOut(part, "entries", leftOut);
       yield { table, entry };
     }
   };
   await store(job, structure, entries(), () => {
-    structure.ignored = [...ignored];
+    structure.ignored = [...leftOut.unknown];
+    structure.notTaken = [...leftOut.notTaken];
     return { source };
   });
 }

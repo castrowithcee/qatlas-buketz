@@ -2,7 +2,13 @@
 
 import type { IconName } from "../icons";
 import { selectedBlocks, type FindBlocks } from "./block-range";
-import { openBasePicker, openBoardPicker, openNewBase } from "./boards/open";
+import {
+  openBasePicker,
+  openBoardPicker,
+  openChartPicker,
+  openFigurePicker,
+  openNewBase,
+} from "./boards/open";
 import type { Change } from "./change";
 import type { Schema } from "@tiptap/pm/model";
 import { convertBlocks, hasBlock, type Target } from "./convert";
@@ -142,6 +148,22 @@ export const CATALOG: CatalogBlock[] = [
     icon: "database",
     target: { type: "base" },
     insert: openNewBase,
+  },
+  {
+    id: "chart",
+    label: "Diagramm",
+    words: ["chart", "säulen", "saeulen", "balken", "kurve", "ring"],
+    icon: "chartColumn",
+    target: { type: "base" },
+    insert: openChartPicker,
+  },
+  {
+    id: "figure",
+    label: "Kennzahl",
+    words: ["zahl", "summe", "anzahl", "durchschnitt", "kpi"],
+    icon: "hash",
+    target: { type: "base" },
+    insert: openFigurePicker,
   },
   block(
     "callout",

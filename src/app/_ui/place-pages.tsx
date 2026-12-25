@@ -344,9 +344,8 @@ export async function PlacePage({
             parents={ancestors}
           />
         }
-        // The time is only there for who may see the history.
         action={
-          page.lastChange.at !== null && (
+          page.seesHistory && (
             <HistoryLink
               href={historyPath(pagePath(workspaceId, place, page.id))}
             />

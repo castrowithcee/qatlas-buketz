@@ -8,6 +8,7 @@ import { SwitchMark } from "./choice";
 import { copyLink } from "./copy-link";
 import { Notice } from "./form";
 import { Icon } from "./icons";
+import { PublicBases } from "./public-bases";
 import {
   endPublicShareAction,
   loadPublicationAction,
@@ -211,8 +212,9 @@ export function PublicShareSection({ target }: { target: PublicTarget }) {
               <li>{reads(target, asked)}</li>
               <li>Kommentare, Namen und Verlauf bleiben verborgen.</li>
               <li>
-                Verweise auf Inhalte, die nicht öffentlich sind, zeigen nur
-                „Nicht öffentlich“.
+                Bases und Verweise auf Inhalte, die nicht öffentlich sind,
+                zeigen nur „Nicht öffentlich“. Bases gibst du danach einzeln
+                frei.
               </li>
             </ul>
             <div className="flex flex-wrap justify-end gap-2">
@@ -261,6 +263,9 @@ export function PublicShareSection({ target }: { target: PublicTarget }) {
             </Button>
           </div>
         ))}
+      {target.kind === "page" && !off && (share ?? state?.inherited) && (
+        <PublicBases key={share?.id ?? "inherited"} pageId={target.id} />
+      )}
     </section>
   );
 }

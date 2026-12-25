@@ -6,7 +6,12 @@ import {
   selectSince,
   type Position,
 } from "./content-sql";
-import { findHiddenFile, lockEditable, lockHead } from "./content-write";
+import {
+  findHiddenFile,
+  findHiddenReturn,
+  lockEditable,
+  lockHead,
+} from "./content-write";
 import { BOARD_FORMAT, type BoardCopy } from "./format";
 import { selectSource, type BoardRefusal } from "./write";
 
@@ -171,7 +176,17 @@ export async function storeLiveBoardChange(
         : (await selectSince(client, boardId, at))!.updates;
     copy.follow(missed);
     if (!change) return { status: "stored", revision, updates: missed };
-    if (missed.length > 0) change.newFiles = copy.filesOf(change.ids);
+    if (missed.length > 0) {
+      const back = await findHiddenReturn(
+        client,
+        boardId,
+        placeId,
+        copy,
+        change,
+      );
+      if (back) return { status: "unknown_file", file: back };
+      change.newFiles = copy.filesOf(change.ids);
+    }
     const board = { id, workspaceId };
     return {
       status: "stored",

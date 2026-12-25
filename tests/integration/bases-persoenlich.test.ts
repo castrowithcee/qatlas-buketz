@@ -538,10 +538,12 @@ describe("for everybody who is not invited", () => {
     expect(await removeBaseMember(member, base, ids.colleague)).toMatchObject({
       status: "removed",
     });
-    const exported = await ok<{ notIncluded: { bases: number } }>(
-      call("member", "GET", `/workspaces/${ws.own}/export`),
-    );
-    expect(exported.notIncluded.bases).toBe(1);
+    const exported = await ok<{
+      bases: { id: string }[];
+      notIncluded: { bases: number };
+    }>(call("member", "GET", `/workspaces/${ws.own}/export`));
+    expect(exported.notIncluded.bases).toBe(0);
+    expect(exported.bases.map(({ id }) => id)).toEqual([team.base]);
     expect(JSON.stringify(exported)).not.toContain(MARK);
   });
 });
