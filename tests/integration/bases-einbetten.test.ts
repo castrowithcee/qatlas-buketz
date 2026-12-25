@@ -283,6 +283,7 @@ describe("what a block shows", () => {
         name: NAME,
         symbol: null,
         archived: false,
+        protection: "none",
       },
       table: { id: table, name: TABLE },
       view: expect.objectContaining({
