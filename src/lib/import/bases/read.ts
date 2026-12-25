@@ -21,7 +21,9 @@ import {
   collectLeftOut,
   entrySchema,
   FROM_ARCHIVES,
+  isExport,
   keyOf,
+  lacksViews,
   linkEnds,
   structureSchema,
   valuesOf,
@@ -190,16 +192,23 @@ async function readJsonUpload(
     notTaken: new Set(cut.leftOut),
   };
   collectLeftOut(raw, "", leftOut);
+  if (lacksViews(raw, tables)) leftOut.notTaken.add("tables.views");
+  const isOwn = isExport(parsed.data);
   const structure: BaseStructure = {
     base,
     persons,
     files,
-    tables: tables.map(({ id, name, description, fields }) => ({
+    tables: tables.map(({ id, name, description, fields, views }) => ({
       id,
       name,
       description,
-      fields,
+      fields: fields.map((field) =>
+        isOwn && field.sourceType === "formula"
+          ? { ...field, ownFormula: true as const }
+          : field,
+      ),
       entryCount: 0,
+      ...(views?.length && { views }),
     })),
     ...(folders && { folders }),
     ignored: [],

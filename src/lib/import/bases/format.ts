@@ -1,5 +1,8 @@
 import { z } from "zod";
-import { LOOKUP_AGGREGATIONS } from "@/lib/bases/rules";
+import {
+  BASE_VIEW_PRESENTATIONS,
+  LOOKUP_AGGREGATIONS,
+} from "@/lib/bases/rules";
 import { COLORS } from "@/lib/catalogs/rules";
 import {
   LONG_TEXT_VALUE_MAX_LENGTH,
@@ -20,14 +23,17 @@ import {
   MAX_BASE_ENTRIES,
   MAX_BASE_FILE_BYTES,
   MAX_BASE_FILES,
+  MAX_BASE_FORMULAS,
   MAX_BASE_FOLDERS,
   MAX_BASE_LINKS,
   MAX_BASE_PERSONS,
   MAX_BASE_TABLES,
   MAX_ENTRY_BYTES,
   MAX_FIELD_OPTIONS,
+  MAX_FORMULA_CHARACTERS,
   MAX_STRUCTURE_BYTES,
   MAX_TABLE_FIELDS,
+  MAX_TABLE_VIEWS,
   type BaseFileGap,
 } from "./rules";
 
@@ -172,7 +178,7 @@ const loose = (description: string) =>
   z.record(z.string(), z.unknown()).meta({ description });
 const HIDDEN = `In the place of the id of something that the account did not see stands ${HIDDEN_TARGET}.`;
 
-/** What an export tells of the base beyond what the import takes over, see NOT_TAKEN. */
+/** What an export tells of the base beside its tables. What of it no import takes over is in NOT_TAKEN. */
 const viewSchema = z.object({
   id: longId("Unique among the views."),
   name: nameField("As shown."),
@@ -357,10 +363,12 @@ function schemasOf(isImport: boolean) {
       .meta({
         description: `Of single_select and multi_select, in their order.${most(`At most ${MAX_FIELD_OPTIONS}.`)}`,
       }),
-    formula: text.nullable().optional().meta({
-      description:
-        "The formula as the source writes it, in Buketz with the ids of the fields. type is that of its result then, and the values are the results.",
-    }),
+    formula: text
+      .nullable()
+      .optional()
+      .meta({
+        description: `The formula as the source writes it, in Buketz with the ids of the fields. type is that of its result then, and the values are the results. Only one of a base of Buketz, as source tells it, is calculated here. Any other one stays text${isImport ? `, and so do those behind the first ${MAX_BASE_FORMULAS} and behind the first ${MAX_FORMULA_CHARACTERS} characters of all of them together` : ""}.`,
+      }),
     link: linkSchema
       .nullable()
       .optional()
@@ -369,12 +377,10 @@ function schemasOf(isImport: boolean) {
       .nullable()
       .optional()
       .meta({ description: "Only of lookup." }),
-    label: z
-      .string()
-      .optional()
-      .meta({
-        description: `What a button says. ${NOT_IMPORTED}`,
-      }),
+    label: z.string().optional().meta({
+      description:
+        "What a button says. The import does not take over the rule that it sets off.",
+    }),
     conversion: conversionSchema.optional(),
   });
   const entry = z.object({
@@ -451,7 +457,7 @@ function schemasOf(isImport: boolean) {
       .array(viewSchema)
       .optional()
       .meta({
-        description: `The saved views in their order, shared ones and those of the account that made the file. ${NOT_IMPORTED}`,
+        description: `The saved views in their order, shared ones and those of the account that made the file. An import adds them for whoever imports, without whatever they name that does not come. Each comes only once into a base from the same source, also when another member has imported it.${most(`At most ${MAX_TABLE_VIEWS}.`)}`,
       }),
   });
   const file = z.object({
@@ -534,7 +540,7 @@ function schemasOf(isImport: boolean) {
       description: "The account whose rights decided about the content.",
     }),
     source: nameField(
-      "Where the base comes from, for example seatable:inventory. The same at every import from there, because the ids only count within it.",
+      "Where the base comes from, for example seatable:inventory. The same at every import from there, because the ids only count within it. buketz: with the id of the base is what an export of Buketz says, and that its formulas are in the language of Buketz.",
     ),
     base,
     notIncluded: notIncludedSchema.optional().meta({
@@ -694,8 +700,39 @@ export const entrySchema = described.entry.omit({
 });
 /** The same of an entry in an archive, which brings its files along. */
 export const archivedEntrySchema = described.entry.omit({ formulas: true });
-const fieldSchema = described.field.omit({ label: true, conversion: true });
-const tableSchema = described.table.omit({ comments: true, views: true });
+const fieldSchema = described.field
+  .omit({ conversion: true })
+  // Nothing about a button refuses a file.
+  .extend({ label: z.string().refine(storable).optional().catch(undefined) });
+
+const storedViewSchema = viewSchema
+  .pick({ id: true, name: true, shared: true, options: true })
+  .extend({ presentation: z.enum(BASE_VIEW_PRESENTATIONS) });
+export type SourceView = z.output<typeof storedViewSchema>;
+/** Of a value as it was parsed. No view is nested any deeper. */
+const isStorable = (value: unknown, depth = 20): boolean =>
+  typeof value === "string"
+    ? storable(value)
+    : typeof value !== "object" ||
+      value === null ||
+      (depth > 0 &&
+        Object.entries(value).every(
+          ([key, one]) => storable(key) && isStorable(one, depth - 1),
+        ));
+const viewsIn = (raw: unknown): unknown[] => (Array.isArray(raw) ? raw : []);
+/** One that is not as described stays out, as when nothing was read of any. */
+function readViews(raw: unknown): SourceView[] {
+  const views = new Map<string, SourceView>();
+  for (const one of viewsIn(raw).slice(0, MAX_TABLE_VIEWS)) {
+    const { data } = storedViewSchema.safeParse(one);
+    if (data && isStorable(data.options) && !views.has(data.id))
+      views.set(data.id, data);
+  }
+  return [...views.values()];
+}
+const tableSchema = described.table
+  .omit({ comments: true })
+  .extend({ views: z.unknown().transform(readViews).optional() });
 
 const restSchema = described.document
   .omit({
@@ -707,7 +744,12 @@ const restSchema = described.document
     folders: true,
   })
   .extend({
-    base: described.base.pick({ name: true, description: true }),
+    base: described.base
+      .pick({ name: true, description: true })
+      // Only for what formulas result in.
+      .extend({
+        timeZone: z.string().refine(storable).optional().catch(undefined),
+      }),
     files: listOf(
       described.file.omit({ version: true, folderId: true }),
       MAX_BASE_FILES,
@@ -737,7 +779,10 @@ export const archivedStructureSchema = restSchema
 
 export type SourceEntry = z.output<typeof archivedEntrySchema>;
 export type SourceValue = z.output<typeof described.value>;
-export type SourceField = z.output<typeof fieldSchema>;
+export type SourceField = z.output<typeof fieldSchema> & {
+  /** Calculated in the source, which is a base of Buketz: its formula is in the language of Buketz. */
+  ownFormula?: true;
+};
 export type SourceOption = z.output<typeof optionSchema>;
 export type SourcePerson = z.output<typeof personSchema>;
 export type SourceFile = Omit<z.output<typeof described.file>, "version"> & {
@@ -751,10 +796,11 @@ export type SourceTable = {
   description?: string;
   fields: SourceField[];
   entryCount: number;
+  views?: SourceView[];
 };
 /** What is kept of a file beside its entries. */
 export type BaseStructure = {
-  base: { name: string; description?: string };
+  base: { name: string; description?: string; timeZone?: string };
   persons: SourcePerson[];
   files: SourceFile[];
   tables: SourceTable[];
@@ -793,8 +839,8 @@ const NOT_TAKEN: Record<string, Record<string, boolean>> = {
     folders: true,
   },
   base: { id: false, archived: false, timeZone: true, symbol: true },
-  tables: { comments: true, views: true },
-  fields: { label: true, conversion: false },
+  tables: { comments: true },
+  fields: { conversion: false },
   entries: { attachments: true, formulas: false, unavailable: false },
 };
 /** Of these, what only comes with an archive, as LeftOut names it. */
@@ -836,6 +882,22 @@ export function collectLeftOut(
     }
   }
 }
+
+/** Whether some of the views are not those that readViews has found. */
+export const lacksViews = (
+  raw: unknown,
+  tables: readonly Pick<SourceTable, "views">[],
+): boolean =>
+  viewsIn((raw as { tables?: unknown }).tables).some(
+    (table, i) =>
+      viewsIn((table as { views?: unknown }).views).length >
+      (tables[i]?.views?.length ?? 0),
+  );
+
+/** What an export of Buketz names as the source, see src/lib/export/base.ts. */
+const EXPORTED = /^buketz:[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+export const isExport = ({ source }: { source: string }) =>
+  EXPORTED.test(source);
 
 /** The values of an entry by the id of their field. */
 export const valuesOf = ({ values }: Pick<SourceEntry, "values">) =>
@@ -960,4 +1022,5 @@ const KNOWN_TYPES = new Set<string>([
   "created_by",
   "updated_by",
   "file",
+  "button",
 ] satisfies BaseFieldType[]);

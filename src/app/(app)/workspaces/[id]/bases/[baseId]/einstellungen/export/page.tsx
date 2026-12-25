@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { PlaceExport } from "@/app/_ui/place-export";
+import { exceedsImportLimits } from "@/lib/export/base-limits";
 import { requireBase } from "../../base";
 
 export const metadata: Metadata = { title: "Export – Buketz" };
@@ -10,6 +11,11 @@ export default async function BaseExportPage({
   params: Promise<{ id: string; baseId: string }>;
 }) {
   const { id, baseId } = await params;
-  await requireBase(id, baseId);
-  return <PlaceExport place={{ kind: "base", id: baseId }} />;
+  const { actor } = await requireBase(id, baseId);
+  return (
+    <PlaceExport
+      place={{ kind: "base", id: baseId }}
+      isTooLarge={await exceedsImportLimits(actor, baseId)}
+    />
+  );
 }
