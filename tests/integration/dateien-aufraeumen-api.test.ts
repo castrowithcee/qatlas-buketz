@@ -167,12 +167,17 @@ describe("a deletion", () => {
       call("POST", `pages/${page.id}/versions`, "manager", { name: "Bild" }),
       201,
     );
-    await ok(
-      call("PUT", `pages/${page.id}/content`, "manager", "Nachher", {
-        "Content-Type": "text/markdown",
-        "If-Match": '"1"',
-      }),
-    );
+    const without = (allowed?: object[]) =>
+      call(
+        "PUT",
+        `pages/${page.id}/content`,
+        "manager",
+        { content: "Nachher", allow_loss: allowed },
+        { "If-Match": '"1"' },
+      );
+    // The content only loses the image when that is said.
+    const { error } = await ok<{ error: { losses: object[] } }>(without(), 409);
+    await ok(without(error.losses));
     const settled = await waitFor(
       kept,
       (it) => it?.uses?.reasons.join() === "earlier_version",

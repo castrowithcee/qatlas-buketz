@@ -418,6 +418,10 @@ WITH added AS (
 INSERT INTO app.file_version (file_id, workspace_id, number, name, content_type, size, sha256, storage_key)
   SELECT id, workspace_id, 1, name, 'application/octet-stream', 0, repeat('0', 64), '11/11/' || repeat('1', 32) FROM added;
 WITH added AS (
+  INSERT INTO app.file (workspace_id, project_id, name) VALUES ('${data[0]!.id}', '${projects[0]}', 'F.txt') RETURNING id, workspace_id, name)
+INSERT INTO app.file_version (file_id, workspace_id, number, name, content_type, size, sha256, storage_key)
+  SELECT id, workspace_id, 1, name, 'application/octet-stream', 0, repeat('0', 64), '88/88/' || repeat('8', 32) FROM added;
+WITH added AS (
   INSERT INTO app.file (workspace_id, personal_id, name) VALUES ('${data[0]!.id}', '${personal}', 'C.txt') RETURNING id, workspace_id, name)
 INSERT INTO app.file_version (file_id, workspace_id, number, name, content_type, size, sha256, storage_key)
   SELECT id, workspace_id, 1, name, 'application/octet-stream', 0, repeat('0', 64), '55/55/' || repeat('5', 32) FROM added;
@@ -669,7 +673,9 @@ INSERT INTO app.trashed_place (place_id, workspace_id, kind) VALUES ('${deletedP
             ? `${list}&type=number`
             : path.endsWith("/files/search")
               ? `${list}&name=.`
-              : list;
+              : path.endsWith("/file-cleanup")
+                ? `${list}&list=unused`
+                : list;
         const json = await page(`${path}?${query}`, undefined, who);
         expect(json.data, path).not.toHaveLength(0);
         const byFormat = await get(`${path}?${query}&format=toon`, who);
