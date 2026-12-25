@@ -84,7 +84,7 @@ const REASONS: Record<AppGap["part"], { missing: string; unfit: string }> = {
   },
   picture: {
     missing:
-      "Das Bild gibt es nicht mehr in den Dateien der Base. An seiner Stelle steht die Farbe der App.",
+      "Das Bild fehlt in den Dateien der Base oder passt nicht mehr. An seiner Stelle steht die Farbe der App.",
     unfit: "Die Datei lässt sich nicht als Bild verwenden.",
   },
 };

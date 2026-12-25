@@ -115,6 +115,13 @@ describe("the sign-in of an app", () => {
       data: {},
       error: null,
     } as never);
+    vi.mocked(readAppSignIn).mockResolvedValue({
+      ...look,
+      page: {
+        ...{ layout: "right", background: { kind: "scene", name: "dawn" } },
+        ...{ showsSymbol: true, heading: "Willkommen" },
+      },
+    });
     await show("Lager", PAGE);
     expect(
       screen
@@ -124,6 +131,7 @@ describe("the sign-in of an app", () => {
     await signIn();
     expect(assign).not.toHaveBeenCalled();
     const code = screen.getByLabelText("Code aus der Authenticator-App");
+    expect(screen.getByRole("heading", { name: "Willkommen" })).toBeTruthy();
     fireEvent.change(code, { target: { value: "123456" } });
     await act(async () => void fireEvent.submit(code.closest("form")!));
     expect(assign).toHaveBeenCalledExactlyOnceWith(`/a/lager/${PAGE}`);

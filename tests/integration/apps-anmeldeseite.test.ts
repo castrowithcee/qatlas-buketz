@@ -200,7 +200,16 @@ describe("the sign-in of an app", () => {
     await filesScanned(ws.own);
     expect(await picture(app.address)).toBe(PNG.toString("base64"));
     expect(await getAppPublicationState(owner, ws.own, app.id)).toBe("changed");
+    // Nor does tidying up take the version away that strangers still see.
+    const tidyUp = () =>
+      acting(
+        "owner",
+        `SELECT 'listed ' || count(*) FROM app.list_dispensable_files(NULL, '${base}', 'old_versions', 1, NULL, NULL, 100) l WHERE l.id = '${fileId}';
+SELECT 'gone ' || versions FROM app.delete_old_file_versions('${fileId}', 99);`,
+      );
+    expect(tidyUp()).toContain("listed 0\ngone 0");
     await publish(app.id);
+    expect(tidyUp()).toContain("listed 1\ngone 1");
     expect(await picture(app.address)).toBe(OTHER_PNG.toString("base64"));
 
     const deleted = `UPDATE app.file SET deleted_at =`;

@@ -1,7 +1,7 @@
 import { randomBytes, randomInt } from "node:crypto";
 import type { Page } from "@playwright/test";
 import { filesScanned } from "../integration/stack";
-import { addStore, free } from "./apps";
+import { addStore, free, send } from "./apps";
 import { expect, goTo, hydrated, test } from "./fixtures";
 
 const HEADING = "Willkommen im Kundenportal";
@@ -105,6 +105,26 @@ test("the sign-in of an app is set up in the editor and shown to strangers once 
       await isPictureThere(theirs);
       expect(await overflow(theirs)).toBeLessThanOrEqual(0);
     }
+
+    // The longest heading there can be, on a phone, over a picture on every side.
+    const heading = "Weinhandlungsbestellungen ".repeat(5).slice(0, 120).trim();
+    const { id } = await send(page, "POST", `${store.at}/apps`, {
+      name: "Lang",
+      document: {
+        ...{ version: 1, pages: [] },
+        signIn: {
+          ...{ layout: "center", showsSymbol: true, heading },
+          background: { kind: "scene", name: "cellar" },
+        },
+      },
+    });
+    await send(page, "POST", `${store.at}/apps/${id}/publish`, { version: 1 });
+    await goTo(theirs, `/a/${id}`);
+    await expect(
+      theirs.getByRole("heading", { level: 1, name: heading }),
+    ).toBeVisible();
+    expect(await overflow(theirs)).toBeLessThanOrEqual(0);
+    await goTo(theirs, app.path);
 
     // The inputs are the usual ones: a wrong password says so, and the texts stay.
     const submit = button(theirs, "Anmelden");
