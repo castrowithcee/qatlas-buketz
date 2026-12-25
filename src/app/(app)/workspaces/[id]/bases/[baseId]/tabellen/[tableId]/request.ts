@@ -1,4 +1,5 @@
 import type {
+  BaseChart,
   BaseEntry,
   BaseEntryGroup,
   BaseFieldSummary,
@@ -15,6 +16,19 @@ export type EntryWindow = {
   /** Of the group, undefined without groups. */
   value?: GroupValue;
 };
+/** What stands behind a part of a chart, each as groupKey names it: of one group, of a second one or of both. */
+export type AskedPart = { group?: string; second?: string };
+/** What the rest of the groups is named by. No value reads like that. */
+export const REST = "rest";
+/** Tells the groups of a chart apart, in its address as well. */
+export const groupKey = ({
+  value,
+  combined,
+}: {
+  value: GroupValue;
+  combined?: number;
+}) => (combined ? REST : JSON.stringify(value));
+
 export type EntriesRequest = {
   windows: EntryWindow[];
   /** How many entries and groups there are. */
@@ -25,6 +39,10 @@ export type EntriesRequest = {
   entryId: string | null;
   /** Where that one stands, which can take long. */
   offset: boolean;
+  /** The numbers of the chart that the address names. */
+  chart: boolean;
+  /** Only the entries behind this part of the chart. */
+  part: AskedPart | null;
 };
 
 /** How many entries there are, in all and in each group. */
@@ -54,6 +72,7 @@ export type EntriesAnswer = {
   trash?: { version: number } | null;
   /** Where the entry stands, null when the view does not have it. */
   offset?: Pick<EntryWindow, "offset" | "value"> | null;
+  chart?: BaseChart;
   /** Whom these entries and groups name. */
   people: BasePerson[];
 };
@@ -70,6 +89,8 @@ const STAND = "stand";
 const SUMMARY = "zusammenfassung";
 const ENTRY = "eintrag";
 const OFFSET = "stelle";
+const CHART = "zahlen";
+const PART = { group: "teil", second: "zweiter-teil" };
 
 /** The parameters for a request, to put behind those of the address. */
 export function requestParams({
@@ -78,6 +99,8 @@ export function requestParams({
   summary,
   entryId,
   offset,
+  chart,
+  part,
 }: Partial<EntriesRequest>): [string, string][] {
   return [
     ...windows.map(({ offset, limit, value }): [string, string] => [
@@ -90,7 +113,25 @@ export function requestParams({
     ...(summary ? [[SUMMARY, "1"] as [string, string]] : []),
     ...(entryId ? [[ENTRY, entryId] as [string, string]] : []),
     ...(offset ? [[OFFSET, "1"] as [string, string]] : []),
+    ...(chart ? [[CHART, "1"] as [string, string]] : []),
+    ...(["group", "second"] as const).flatMap((of): [string, string][] => {
+      const key = part?.[of];
+      return key === undefined ? [] : [[PART[of], key]];
+    }),
   ];
+}
+
+/** Null for what is no value of a group. */
+export function readValue(text: string): { value: GroupValue } | null {
+  try {
+    const read: unknown = JSON.parse(text);
+    return read === null ||
+      ["string", "number", "boolean"].includes(typeof read)
+      ? { value: read as GroupValue }
+      : null;
+  } catch {
+    return null;
+  }
 }
 
 function readWindow(raw: string): EntryWindow | null {
@@ -106,15 +147,8 @@ function readWindow(raw: string): EntryWindow | null {
     return null;
   }
   if (value === undefined) return window;
-  try {
-    const read: unknown = JSON.parse(value);
-    return read === null ||
-      ["string", "number", "boolean"].includes(typeof read)
-      ? { ...window, value: read as GroupValue }
-      : null;
-  } catch {
-    return null;
-  }
+  const read = readValue(value);
+  return read && { ...window, ...read };
 }
 
 /** Null when a part of it is not valid, or it asks for nothing or too much. */
@@ -123,16 +157,28 @@ export function readRequest(params: URLSearchParams): EntriesRequest | null {
   if (raw.length > MAX_WINDOWS) return null;
   const windows = raw.map(readWindow);
   if (!windows.every((window) => window !== null)) return null;
+  const [group, second] = [params.get(PART.group), params.get(PART.second)];
+  const keys = [group, second].filter((key) => key !== null);
+  if (!keys.every((key) => key === REST || readValue(key))) return null;
   const request = {
     windows,
     stand: params.has(STAND),
     summary: params.has(SUMMARY),
     entryId: params.get(ENTRY),
     offset: params.has(OFFSET),
+    chart: params.has(CHART),
+    part:
+      keys.length > 0
+        ? {
+            ...(group !== null && { group }),
+            ...(second !== null && { second }),
+          }
+        : null,
   };
   return windows.length > 0 ||
     request.stand ||
     request.summary ||
+    request.chart ||
     request.entryId !== null
     ? request
     : null;
