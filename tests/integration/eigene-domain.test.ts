@@ -458,6 +458,13 @@ UPDATE app.symbol SET shows_image = true, image_id = '${image}' WHERE id = '${pa
     expect(shared.status).toBe("published");
     await set(domain, space);
     expect((await check(found, space)).state).toBe("verified");
+    // The app looks for new ones every few seconds.
+    await waitFor(
+      () => visit("/anmelden"),
+      ({ status }) => status === 404,
+      15_000,
+      500,
+    );
     token = (await getDomainLink(domain))!;
     expect(token).toEqual(expect.any(String));
 

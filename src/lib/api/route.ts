@@ -209,7 +209,7 @@ export function apiRoute<Prepared = undefined>(
   ) => {
     // As in src/proxy.ts, which uploads go past.
     const refused = await readRequestDomain(request.headers).then(
-      (domain) => domain && 404,
+      (domain) => domain !== null && 404,
       (error: unknown) => {
         log("error", "domain not checked", errorFields(error));
         return 503;

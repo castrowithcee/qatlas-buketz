@@ -1,20 +1,14 @@
 import { readAuthEnv } from "@/lib/auth/config";
+import { queryInTime } from "@/lib/db";
 import { isInstanceDomain, normalizeDomainName } from "./domain-name";
 import { readPublic } from "./public-access";
 
-/** A name that was confirmed as the domain of a teamspace once, with its link while it is served. */
-export type ServedDomain = { name: string; link: string | null };
-
-/** Null for a name that never was such a domain. Throws like readPublic. */
-export async function findDomain(name: string): Promise<ServedDomain | null> {
-  const { rows } = await readPublic((client) =>
-    client.query<{ known: boolean; link: string | null }>(
-      "SELECT app.is_public_domain_name($1) AS known, app.read_public_domain($1) AS link",
-      [name],
-    ),
+/** Every name that was confirmed as the domain of a teamspace once. Waits for no visitor. */
+export async function listDomainNames(): Promise<Set<string>> {
+  const { rows } = await queryInTime<{ name: string }>(
+    "SELECT name FROM app.public_domain_names() AS name",
   );
-  const { known, link } = rows[0]!;
-  return known ? { name, link } : null;
+  return new Set(rows.map(({ name }) => name));
 }
 
 /**

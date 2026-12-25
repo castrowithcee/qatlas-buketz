@@ -26,8 +26,10 @@ import {
 } from "@/lib/rate-limit/clients";
 import { tooManyRequests } from "@/lib/rate-limit/refusal";
 import { limitOf } from "@/lib/rate-limit/routes";
-import { readRequestDomain } from "@/lib/shares/domain-request";
-import type { ServedDomain } from "@/lib/shares/domain-serving";
+import {
+  getKnownDomainLink,
+  readRequestDomain,
+} from "@/lib/shares/domain-request";
 import { isPublicSearchable } from "@/lib/shares/public-access";
 import { isSymbolImagePath } from "@/lib/symbols/rules";
 
@@ -184,7 +186,7 @@ function notServed(error: unknown): Response {
  */
 async function passDomain(
   request: NextRequest,
-  { name, link: token }: ServedDomain,
+  domain: string,
 ): Promise<Response> {
   const { pathname } = request.nextUrl;
   const asked = /^(GET|HEAD)$/.test(request.method)
@@ -193,8 +195,9 @@ async function passDomain(
   if (!asked) return nothingHere();
   const refusal = await countPublicRequest(request.headers);
   if (refusal) return tooManyRequests(request.headers, refusal);
-  if (!token) return nothingHere();
   try {
+    const token = await getKnownDomainLink(domain);
+    if (!token) return nothingHere();
     if (asked.kind === "robots") {
       const isListed = await isPublicSearchable(token, null);
       return withPublicHeaders(
@@ -207,7 +210,7 @@ async function passDomain(
     if (asked.kind === "icon") {
       return withPublicHeaders(NextResponse.next({ request: { headers } }));
     }
-    const route = new URL(domainRoutePath(name, pathname), request.url);
+    const route = new URL(domainRoutePath(domain, pathname), request.url);
     return withPublicHeaders(
       asked.kind === "content"
         ? NextResponse.rewrite(route, { request: { headers } })
@@ -295,13 +298,13 @@ const BOARD_FONT = /^\/excalidraw\/fonts\/[^/]+\/[^/]+\.woff2$/;
  * far as src/lib/rate-limit/routes.ts does not leave that to somebody else.
  */
 export async function proxy(request: NextRequest): Promise<Response> {
-  let domain: ServedDomain | null;
+  let domain: string | null;
   try {
     domain = await readRequestDomain(request.headers);
   } catch (error) {
     return notServed(error);
   }
-  if (domain) return passDomain(request, domain);
+  if (domain !== null) return passDomain(request, domain);
   const { pathname } = request.nextUrl;
   if (isDomainRoute(pathname)) return nothingHere();
   // A file of the build. It passes here only so that the host is looked at.

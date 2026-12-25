@@ -32,7 +32,7 @@ GRANT INSERT (id, workspace_id, share_id, hostname, proof) ON app.public_domain 
 
 -- Every name that was ever confirmed, for good and without whose it was. Such a name never shows the app, also not
 -- after its end. An entry without a proof is not noted, or anybody could shut a name that the instance answers under.
--- For the functions below alone.
+-- Written by app.note_public_domain and read by the function below, by nobody else.
 CREATE TABLE app.public_domain_name (
   hostname     text        NOT NULL PRIMARY KEY,
   confirmed_at timestamptz NOT NULL DEFAULT now()
@@ -40,11 +40,11 @@ CREATE TABLE app.public_domain_name (
 REVOKE ALL ON app.public_domain_name FROM buketz_app;
 ALTER TABLE app.public_domain_name ENABLE ROW LEVEL SECURITY;
 
-CREATE FUNCTION app.is_public_domain_name(host text) RETURNS boolean
+CREATE FUNCTION app.public_domain_names() RETURNS SETOF text
   LANGUAGE sql STABLE SECURITY DEFINER
   SET search_path = pg_catalog, pg_temp
 AS $$
-  SELECT EXISTS (SELECT 1 FROM app.public_domain_name n WHERE n.hostname = host)
+  SELECT n.hostname FROM app.public_domain_name n
 $$;
 
 -- As the share itself: only a person who manages the place. The subquery is subject to its policies.

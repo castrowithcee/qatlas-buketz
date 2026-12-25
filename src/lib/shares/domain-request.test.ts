@@ -1,25 +1,35 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const findDomain = vi.fn();
-vi.mock("./domain-serving", () => ({ findDomain }));
+const getDomainLink = vi.fn();
+const listDomainNames = vi.fn();
+vi.mock("./domain-serving", () => ({ getDomainLink, listDomainNames }));
+const log = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/log", () => ({ log, errorFields: () => ({}) }));
 vi.stubEnv("PUBLIC_URL", "https://buketz.example.org:8443");
 vi.stubEnv("BETTER_AUTH_SECRET", "x".repeat(32));
-const { readRequestDomain } = await import("./domain-request");
 
-const of = (host?: string, forwarded?: string) =>
-  readRequestDomain(
-    new Headers({
-      ...(host !== undefined && { host }),
-      ...(forwarded !== undefined && { "x-forwarded-host": forwarded }),
-    }),
-  );
-const served = async (name: string) => ({ name, link: `link of ${name}` });
+let request: typeof import("./domain-request");
+beforeEach(async () => {
+  vi.resetModules();
+  vi.useFakeTimers({ toFake: ["performance"] });
+  getDomainLink.mockReset().mockResolvedValue(null);
+  listDomainNames
+    .mockReset()
+    .mockResolvedValue(new Set(["docs.kunde.test", "xn--gre-6ka8i.test"]));
+  request = await import("./domain-request");
+});
+afterEach(() => void vi.useRealTimers());
 
 describe("the domain that a request asks for", () => {
-  beforeEach(() => void findDomain.mockReset());
+  const of = (host?: string, forwarded?: string) =>
+    request.readRequestDomain(
+      new Headers({
+        ...(host !== undefined && { host }),
+        ...(forwarded !== undefined && { "x-forwarded-host": forwarded }),
+      }),
+    );
 
   it("is never the instance, a name from inside or what is no name", async () => {
-    findDomain.mockImplementation(served);
     for (const host of [
       undefined,
       "",
@@ -33,86 +43,92 @@ describe("the domain that a request asks for", () => {
       "203.0.113.7",
       "[2001:db8::1]:3000",
       "my_app.internal",
-      "*.test",
-      "a.test/x",
-      ["buketz.example.org", "a.test"].join("@"),
-      "a.test:x",
-      "a b.test",
+      "*.kunde.test",
+      "docs.kunde.test/x",
+      ["buketz.example.org", "docs.kunde.test"].join("@"),
+      "docs.kunde.test:x",
+      "a docs.kunde.test",
     ]) {
       expect(await of(host), host).toBeNull();
       expect(await of("app:3000", host), host).toBeNull();
     }
-    expect(findDomain).not.toHaveBeenCalled();
+    expect(listDomainNames).not.toHaveBeenCalled();
   });
 
   it("is one that was confirmed, however it is written and in either header", async () => {
-    findDomain.mockImplementation(async (name) =>
-      name === "app.internal.test" ? null : served(name),
-    );
-    for (const [host, name] of [
+    const many = Array.from({ length: 50 }, (_, i) => `fremd${i}.test`);
+    for (const [host, domain] of [
       ["Docs.Kunde.test.:8080", "docs.kunde.test"],
       // A browser sends Punycode, and headers take nothing beyond Latin-1.
       ["größe.test", "xn--gre-6ka8i.test"],
     ] as const) {
-      const domain = await served(name);
-      expect(await of(host), host).toEqual(domain);
-      expect(await of("buketz.example.org", host), host).toEqual(domain);
-      expect(await of(host, "buketz.example.org"), host).toEqual(domain);
-      expect(await of("app.internal.test", host), host).toEqual(domain);
-      expect(await of(host, `app, ${host}`), host).toEqual(domain);
+      expect(await of(host), host).toBe(domain);
+      expect(await of("buketz.example.org", host), host).toBe(domain);
+      expect(await of(host, "buketz.example.org"), host).toBe(domain);
+      expect(await of("buketz.internal.test", host), host).toBe(domain);
+      expect(await of("app", [...many, host].join(", ")), host).toBe(domain);
     }
+    expect(await of("docs.kunde.test", "größe.test")).toBe("");
   });
 
-  it("is none for a name that never was one, and serves nothing for two", async () => {
-    findDomain.mockImplementation(async (name) =>
-      name.startsWith("fremd") ? null : served(name),
-    );
+  it("is none for a name that never was one, at no cost", async () => {
+    for (let i = 0; i < 100; i++) {
+      expect(await of(`fremd${i}.test`, `a${i}.test, b${i}.test`)).toBeNull();
+    }
+    expect(listDomainNames).toHaveBeenCalledTimes(1);
+  });
+
+  it("knows a new one after a few seconds", async () => {
+    expect(await of("neu.test")).toBeNull();
+    listDomainNames.mockResolvedValue(new Set(["neu.test"]));
+    vi.advanceTimersByTime(5_001);
+    expect(await Promise.all([of("neu.test"), of("neu.test")])).toEqual([
+      "neu.test",
+      "neu.test",
+    ]);
+    expect(listDomainNames).toHaveBeenCalledTimes(2);
+  });
+
+  it("goes by what was known last when there is no answer", async () => {
+    listDomainNames.mockRejectedValueOnce(new Error("away"));
+    await expect(of("docs.kunde.test")).rejects.toThrow("away");
+    expect(await of("docs.kunde.test")).toBe("docs.kunde.test");
+    listDomainNames.mockRejectedValue(new Error("away"));
+    vi.advanceTimersByTime(5_001);
+    expect(await of("docs.kunde.test")).toBe("docs.kunde.test");
     expect(await of("fremd.test")).toBeNull();
-    expect(await of("fremd.test", "fremd2.test")).toBeNull();
-    expect((await of("a.test", "b.test"))!.link).toBeNull();
-  });
-
-  it("asks for a few names at most", async () => {
-    findDomain.mockResolvedValue(null);
-    const many = Array.from({ length: 50 }, (_, i) => `viele${i}.test`);
-    expect(await of("erste.test", many.join(","))).toBeNull();
-    expect(findDomain).toHaveBeenCalledTimes(4);
-    expect(findDomain).toHaveBeenCalledWith("erste.test");
+    expect(listDomainNames).toHaveBeenCalledTimes(3);
   });
 });
 
-describe("what is known of a name", () => {
-  beforeEach(() => {
-    vi.useFakeTimers({ toFake: ["performance"] });
-    findDomain.mockReset().mockResolvedValue(null);
-  });
-  afterEach(() => void vi.useRealTimers());
+describe("the link of a domain", () => {
+  const link = (domain: string) => request.getKnownDomainLink(domain);
 
   it("is asked for once in a few seconds", async () => {
-    expect(await Promise.all([of("c.test"), of("c.test")])).toEqual([
+    expect(await Promise.all([link("a.test"), link("a.test")])).toEqual([
       null,
       null,
     ]);
-    expect(findDomain).toHaveBeenCalledTimes(1);
-    findDomain.mockImplementation(served);
+    expect(getDomainLink).toHaveBeenCalledTimes(1);
+    getDomainLink.mockResolvedValue("link");
     vi.advanceTimersByTime(5_001);
-    expect(await of("c.test")).toEqual(await served("c.test"));
+    expect(await link("a.test")).toBe("link");
   });
 
   it("is asked for again after an error", async () => {
-    findDomain.mockRejectedValueOnce(new Error("away"));
-    await expect(of("d.test")).rejects.toThrow("away");
-    findDomain.mockImplementation(served);
-    expect(await of("d.test")).toEqual(await served("d.test"));
+    getDomainLink.mockRejectedValueOnce(new Error("away"));
+    await expect(link("b.test")).rejects.toThrow("away");
+    getDomainLink.mockResolvedValue("link");
+    expect(await link("b.test")).toBe("link");
   });
 
   it("does not fill the memory", async () => {
-    await of("first.test");
-    for (let i = 0; i < 1_000; i++) await of(`n${i}.test`);
-    findDomain.mockClear();
-    await of("n999.test");
-    expect(findDomain).not.toHaveBeenCalled();
-    await of("first.test");
-    expect(findDomain).toHaveBeenCalledTimes(1);
+    await link("first.test");
+    for (let i = 0; i < 1_000; i++) await link(`${i}.test`);
+    getDomainLink.mockClear();
+    await link("999.test");
+    expect(getDomainLink).not.toHaveBeenCalled();
+    await link("first.test");
+    expect(getDomainLink).toHaveBeenCalledTimes(1);
   });
 });
