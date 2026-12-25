@@ -1,5 +1,9 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import {
+  loadChoices,
+  loadEmbedded,
+} from "@/app/(app)/workspaces/[id]/bases/[baseId]/einbettung/load";
 import type { Actor } from "@/lib/auth/actor";
 import {
   changeBasePageView,
@@ -300,6 +304,49 @@ describe("what a block shows", () => {
     expect(JSON.stringify(await shown("friend", view.id))).not.toContain(
       page.id,
     );
+  });
+
+  it("comes with the entries for who sees the base, and with nothing for all others", async () => {
+    const load = (who: Name, query: string | null = null) =>
+      loadEmbedded(
+        actor(who),
+        page.id,
+        { baseId: base, viewId: view.id },
+        query,
+      );
+    for (const [who, canEdit] of [
+      ["member", true],
+      ["friend", false],
+    ] as const) {
+      const found = await load(who);
+      expect(found, who).toMatchObject({
+        canEdit,
+        canChangeView: canEdit,
+        shown: { options: sorted(), missing: [], presentation: "table" },
+      });
+      expect(JSON.stringify(found!.shown!.first), who).toContain(ENTRY);
+      expect((await loadChoices(actor(who), base))!.tables).toMatchObject([
+        { id: table, name: TABLE },
+        { id: second },
+      ]);
+    }
+    // In place of what the view holds, without a change of it.
+    const other = await load(
+      "friend",
+      `?darstellung=liste&filter=${encodeURIComponent(JSON.stringify(["all", [field, "eq", "x"]]))}`,
+    );
+    expect(other!.shown).toMatchObject({
+      presentation: "list",
+      options: { sort: [] },
+      first: { stand: { count: 0 } },
+    });
+    expect((await load("friend"))!.shown!.options).toMatchObject(sorted());
+
+    for (const who of ["colleague", "admin", "guest", "outsider"] as const) {
+      expect(await load(who), who).toBeNull();
+      expect(await load(who, ""), who).toBeNull();
+      expect(await loadChoices(actor(who), base), who).toBeNull();
+    }
   });
 
   it("is a saved view, or the first table where the reader does not see it", async () => {

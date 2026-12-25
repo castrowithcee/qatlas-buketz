@@ -165,7 +165,9 @@ export const getPageBody = (
   actor: Actor,
   pageId: string,
 ): Promise<PageBody | null> =>
-  toPageBody(readPageContent(actor, pageId, "html", { embedded: true }));
+  toPageBody(
+    readPageContent(actor, pageId, "html", { embedded: true, live: true }),
+  );
 
 /** From embedded HTML. */
 export async function toPageBody(

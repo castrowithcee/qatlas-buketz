@@ -807,6 +807,46 @@ body {
   }
 }
 
+/* The entries of a base within a page. They are parts of the app and look like it, not like the text around. */
+@layer components {
+  .page-content {
+    --embedded: 28rem;
+    --embedded-room: 24rem;
+  }
+  .page-content [data-block="base"][data-base] {
+    margin-inline: 0;
+  }
+  .page-content [data-live-base] {
+    line-height: 1.25rem;
+    overflow-wrap: normal;
+  }
+  .ProseMirror [data-live-base] {
+    margin-block: 0.75rem;
+  }
+  .page-content
+    [data-live-base][data-live-base]
+    :not(svg, svg *, [data-markdown] *) {
+    all: revert-layer;
+  }
+  /* As high as it will be, so that nothing below moves once the entries come. */
+  @media screen and (scripting: enabled) {
+    .page-content [data-block="base"][data-base] {
+      min-height: var(--embedded);
+    }
+  }
+  @media screen {
+    .page-content :has(> [data-live-base]) > :not([data-live-base]) {
+      display: none;
+    }
+  }
+  /* On paper there is only the name. */
+  @media print {
+    .page-content [data-live-base] {
+      display: none;
+    }
+  }
+}
+
 /* What an editor needs to show and to change text as it is. */
 @layer components {
   .ProseMirror {

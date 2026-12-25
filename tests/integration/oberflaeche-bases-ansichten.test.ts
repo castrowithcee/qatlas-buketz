@@ -364,6 +364,28 @@ UPDATE app.base_entry_with_trash SET deleted_at = now() WHERE id = '${id}';`);
     }
     // Not signed in the proxy answers.
     expect((await ask(every)).status).toBe(307);
+    // The same for the block of a page, which gives no access either.
+    const block = (id: string, who?: Name, w = ws.own) =>
+      get(`/workspaces/${w}/bases/${id}/einbettung?seite=${randomUUID()}`, who);
+    const read = await block(base.main, "reader");
+    expect(read.status).toBe(200);
+    expect(read.headers.get("cache-control")).toBe("no-store");
+    expect(await read.json()).toMatchObject({
+      canEdit: false,
+      canChangeView: false,
+      shown: { first: { stand: { count: COUNT } } },
+    });
+    expect((await block(base.main)).status).toBe(307);
+    for (const [who, id, w] of [
+      ...OUTSIDE.map((who) => [who, base.main, ws.own] as const),
+      ["reader", base.other, ws.own],
+      ["editor", base.main, ws.other],
+      ["editor", "x", ws.own],
+    ] as const) {
+      const response = await block(id, who, w);
+      expect(response.status, `${who} ${id}`).toBe(404);
+      expect(await response.json()).toEqual({ error: "not_found" });
+    }
     for (const [who, page] of [
       ["reader", pageOf(table.other, base.other)],
       ["second", pageOf(table.other, base.other)],

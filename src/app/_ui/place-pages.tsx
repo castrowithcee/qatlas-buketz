@@ -34,6 +34,7 @@ import { EntrySection } from "./entry-section";
 import { HistoryLink } from "./history/history-link";
 import { Icon } from "./icons";
 import { LastChange } from "./last-change";
+import { LiveBasesInHtml } from "./bases/live-bases";
 import { FollowBoards } from "./boards/follow-boards";
 import { LinkSection } from "./link-section";
 import { boardsIn, PageBodyView } from "./page-content";
@@ -374,7 +375,14 @@ export async function PlacePage({
             }}
             pageId={page.id}
           >
-            <PageBodyView body={body} hasOutline />
+            <div className="min-w-0">
+              <PageBodyView body={body} hasOutline />
+              <LiveBasesInHtml
+                workspaceId={workspaceId}
+                pageId={page.id}
+                isWaiting={canEdit}
+              />
+            </div>
             <FollowBoards workspaceId={workspaceId} boards={boardsIn(body)} />
           </EditablePage>
           <LinkSection

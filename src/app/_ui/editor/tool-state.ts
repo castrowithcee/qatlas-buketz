@@ -4,7 +4,15 @@ import { Plugin, PluginKey, type EditorState } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
 
 export type Tool =
-  "link" | "block" | "insert" | "format" | "files" | "image" | "board" | null;
+  | "link"
+  | "block"
+  | "insert"
+  | "format"
+  | "files"
+  | "image"
+  | "board"
+  | "base"
+  | null;
 
 export const toolKey = new PluginKey<Tool>("tool");
 
