@@ -60,7 +60,7 @@ for (const width of [1280, 375]) {
     await choose(page, colleague.name);
 
     // The same page, with an address of its own.
-    const theirs = `${app.path}/ansehen-als/${colleague.userId}`;
+    const theirs = `${app.inWorkspace}/ansehen-als/${colleague.userId}`;
     await expect(page).toHaveURL(`${theirs}/${wines!.id}`);
     await expect(chooser(page)).toHaveText(new RegExp(`${colleague.name}$`));
     await expect(note(page)).toContainText(
@@ -183,7 +183,9 @@ INSERT INTO app.workspace_member (workspace_id, user_id, role_id)
 
     // Nothing of the first one stays for the other, who only reads.
     await choose(page, third);
-    await expect(page).toHaveURL(`${app.path}/ansehen-als/${thirdId}/${wines}`);
+    await expect(page).toHaveURL(
+      `${app.inWorkspace}/ansehen-als/${thirdId}/${wines}`,
+    );
     await expect(note(page)).toContainText(third);
     await expect(note(page)).not.toContainText(colleague.name);
     await row(page, FIRST).click();
@@ -211,7 +213,7 @@ test("ends with the access of the person, and shows the way back", async ({
   const store = await addStore(page, member);
   const app = await addLager(page, store);
   const grant = await store.giveAccess(app, colleague.userId, "view");
-  const theirs = `${app.path}/ansehen-als/${colleague.userId}`;
+  const theirs = `${app.inWorkspace}/ansehen-als/${colleague.userId}`;
   await page.goto(theirs);
   await expect(heading(page, "Heute")).toBeVisible();
   await expect(region(page, "Wert im Lager")).toContainText("6.620");
@@ -257,7 +259,7 @@ INSERT INTO app.workspace_member (workspace_id, user_id, role_id)
     await expect(chooser(other)).toHaveCount(0);
     const html = await (await context.request.get(app.path)).text();
     for (const word of ["Ansehen als", third]) expect(html).not.toContain(word);
-    await goTo(other, `${app.path}/ansehen-als/${thirdId}`);
+    await goTo(other, `${app.inWorkspace}/ansehen-als/${thirdId}`);
     await expect(
       other.getByRole("heading", { name: "Nicht gefunden" }),
     ).toBeVisible();

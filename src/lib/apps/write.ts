@@ -9,6 +9,7 @@ import { lockVersion, type VersionConflict } from "@/lib/db/version";
 import { isSymbolName } from "@/lib/symbols/library";
 import { normalizeSymbolColor } from "@/lib/symbols/rules";
 import { recordChange } from "@/lib/sync";
+import { checkAppAddress } from "./address-rules";
 import {
   bytesOf,
   copyViews,
@@ -49,7 +50,7 @@ export async function selectShown(
   appId: string,
 ): Promise<string | null> {
   const { rows } = await client.query<{ shown: string }>(
-    `SELECT row(a.name, a.description, a.icon, a.color, a.position, a.shown_since)::text AS shown
+    `SELECT row(a.name, a.description, a.icon, a.color, a.position, a.shown_since, a.address)::text AS shown
        FROM published_base_app a WHERE a.base_id = $1 AND a.id = $2`,
     [baseId, appId],
   );
@@ -175,12 +176,13 @@ async function addApp(
   { name, description, icon, color }: Look,
   document: AppDocument,
   behind: string | null,
+  showsAtSignIn = true,
 ): Promise<BaseApp> {
   const { workspaceId, baseId } = base;
   const id = randomUUID();
   await client.query(
-    `INSERT INTO base_app (id, workspace_id, base_id, name, description, icon, color, position)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+    `INSERT INTO base_app (id, workspace_id, base_id, name, description, icon, color, position, shows_at_sign_in)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
     [
       id,
       workspaceId,
@@ -190,6 +192,7 @@ async function addApp(
       icon,
       color,
       await positionIn(client, baseId, id, behind),
+      showsAtSignIn,
     ],
   );
   await client.query(
@@ -262,6 +265,7 @@ export async function duplicateBaseApp(
       { ...original, name },
       draft.document,
       original.id,
+      original.management.showsAtSignIn,
     );
     return { status: "created", app };
   });
@@ -269,13 +273,22 @@ export async function duplicateBaseApp(
 
 export type ChangeBaseAppResult =
   | { status: "changed"; app: BaseApp }
-  /** invalid_after: the app itself or none of this base. */
-  | { status: "invalid_after" }
+  /** invalid_after: the app itself or none of this base. address_taken: by any other app of the instance. */
+  | {
+      status:
+        | "invalid_after"
+        | "invalid_address"
+        | "reserved_address"
+        | "address_taken";
+    }
   | InvalidLook
   | Refused
   | VersionConflict;
 
-/** Changes what the app is called and looks like, and moves it. It counts at once, also for a published one. */
+/**
+ * Changes what the app is called and looks like, its address and its place. It counts at once, also for a published one.
+ * A former name in the address goes on leading to the app, and no other app gets it.
+ */
 export async function changeBaseApp(
   actor: Actor,
   baseId: string,
@@ -285,10 +298,19 @@ export async function changeBaseApp(
     version: number;
     /** The app to stand directly behind, null for the front. */
     after?: string | null;
+    /** The name in its address, null for none. */
+    address?: string | null;
+    showsAtSignIn?: boolean;
   },
 ): Promise<ChangeBaseAppResult> {
   const checked = checkLook(change);
   if (checked.status !== "ok") return checked;
+  let { address } = change;
+  if (typeof address === "string") {
+    const chosen = checkAppAddress(address);
+    if (chosen.status !== "ok") return chosen;
+    address = chosen.address;
+  }
   return withActingAccount<ChangeBaseAppResult>(actor, async (client) => {
     const base = await lockBase(client, baseId);
     if (base.status !== "ok") return base;
@@ -311,12 +333,20 @@ export async function changeBaseApp(
       );
       if (position === null) return { status: "invalid_after" };
     }
+    if (address && address !== before.address) {
+      const { rows } = await client.query<{ held: boolean }>(
+        "SELECT app.hold_app_address($1, $2) AS held",
+        [before.id, address],
+      );
+      if (!rows[0]!.held) return { status: "address_taken" };
+    }
     const shown = await selectShown(client, baseId, before.id);
     const { look } = checked;
     await client.query(
       `UPDATE base_app SET name = COALESCE($2::text, name), description = COALESCE($3::text, description),
               icon = CASE WHEN $4::boolean THEN $5::text ELSE icon END,
-              color = CASE WHEN $6::boolean THEN $7::text ELSE color END, position = $8::numeric
+              color = CASE WHEN $6::boolean THEN $7::text ELSE color END, position = $8::numeric,
+              address = $9::text, shows_at_sign_in = $10::boolean
         WHERE id = $1`,
       [
         before.id,
@@ -327,6 +357,8 @@ export async function changeBaseApp(
         look.color !== undefined,
         look.color ?? null,
         position,
+        address === undefined ? before.address : address,
+        change.showsAtSignIn ?? before.management.showsAtSignIn,
       ],
     );
     const app = (await selectApp(client, baseId, before.id))!;

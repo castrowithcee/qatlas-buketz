@@ -4,15 +4,23 @@ import { redirect } from "next/navigation";
 import { AppPage } from "@/app/_ui/app-page";
 import { devicePrefs, lastWorkspace } from "@/app/_ui/device-prefs";
 import { EmptyState } from "@/app/_ui/empty-state";
+import { listOnlyApps } from "@/lib/apps";
 import { requireSession } from "@/lib/auth/page";
+import { appAddressPath, APPS_PATH } from "@/lib/auth/routes";
 import { workspaceHome } from "@/app/_ui/nav-entries";
-import { ownWorkspaces } from "./own-workspaces";
+import { currentActor, ownWorkspaces } from "./own-workspaces";
 
 export const metadata: Metadata = { title: "Projekte – Buketz" };
 
-/** Leads to the workspace the frame would choose. */
+/** Leads to the workspace the frame would choose, and whoever has nothing but apps to these. */
 export default async function HomePage() {
   await requireSession();
+  const actor = await currentActor();
+  const onlyApps = actor && (await listOnlyApps(actor));
+  if (onlyApps) {
+    const [app, another] = onlyApps;
+    redirect(app && !another ? appAddressPath(app.address) : APPS_PATH);
+  }
   const [workspaces, jar] = await Promise.all([ownWorkspaces(), cookies()]);
   const { workspaceId } = devicePrefs((name) => jar.get(name)?.value);
   const workspace = lastWorkspace(workspaces, workspaceId);

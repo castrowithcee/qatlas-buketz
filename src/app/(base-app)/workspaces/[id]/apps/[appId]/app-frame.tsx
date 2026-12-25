@@ -11,6 +11,7 @@ export function AppFrame({
   app,
   pathOf,
   leaveTo,
+  account,
   seenAs,
   children,
   below,
@@ -18,7 +19,8 @@ export function AppFrame({
   app: OpenApp;
   /** The address of one of its pages. */
   pathOf: (pageId: string) => string;
-  leaveTo: string;
+  leaveTo: string | null;
+  account?: ComponentProps<typeof AppHead>["account"];
   seenAs?: ComponentProps<typeof AppHead>["seenAs"];
   children: ReactNode;
   /** Behind the page. */
@@ -31,6 +33,7 @@ export function AppFrame({
         icon={app.icon}
         color={app.color}
         leaveTo={leaveTo}
+        account={account}
         pages={app.pages.map(({ id, name, symbol }) => ({
           id,
           name,

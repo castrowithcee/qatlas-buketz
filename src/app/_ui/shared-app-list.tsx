@@ -1,23 +1,23 @@
 import Link from "next/link";
-import { baseAppPath } from "@/lib/auth/routes";
+import { appAddressPath } from "@/lib/auth/routes";
 import type { GrantedApp } from "@/lib/apps";
 import { flatList } from "./property";
 import { LookTile } from "./symbol";
 
-/** Apps that the account has access to, with all it may know of them. */
+/** Apps that the account has access to, with all it may know of them. Without its address an app is found by its id. */
 export function SharedAppList({
-  workspaceId,
+  label = "Mit mir geteilte Apps",
   apps,
 }: {
-  workspaceId: string;
-  apps: GrantedApp[];
+  label?: string;
+  apps: (GrantedApp & { address?: string })[];
 }) {
   return (
-    <ul aria-label="Mit mir geteilte Apps" className={flatList}>
-      {apps.map(({ id, name, icon, color, canEdit }) => (
+    <ul aria-label={label} className={flatList}>
+      {apps.map(({ id, name, icon, color, canEdit, address = id }) => (
         <li key={id}>
           <Link
-            href={baseAppPath(workspaceId, id)}
+            href={appAddressPath(address)}
             className="hover:bg-hover flex min-h-12 items-center gap-2.5 px-2 py-1 text-sm"
           >
             <LookTile

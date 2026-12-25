@@ -40,6 +40,7 @@ const lager: ListedBaseApp = {
   name: "Lager",
   icon: "warehouse",
   color: "#2e7d4f",
+  address: "lager",
   pageCount: 3,
   publishedAt: "2026-12-22T16:20:00.000Z",
   management: null,
@@ -73,7 +74,10 @@ afterEach(() => {
 });
 
 it("lists for a reader what can be opened, and hands over nothing else", async () => {
-  listed([lager, { ...lager, id: "p", name: "Portal", pageCount: 1 }]);
+  listed([
+    lager,
+    { ...lager, id: "p", address: null, name: "Portal", pageCount: 1 },
+  ]);
   const shown = await page();
   render(shown);
   const [first, second] = screen.getAllByRole("listitem");
@@ -82,7 +86,7 @@ it("lists for a reader what can be opened, and hands over nothing else", async (
   );
   expect(second!.textContent).toContain("1 Seite");
   expect(screen.getByRole("link", { name: "Lager" }).getAttribute("href")).toBe(
-    "/workspaces/w/apps/l",
+    "/a/lager",
   );
   expect(screen.queryByRole("button")).toBeNull();
   // What reaches the browser beside the text, too.
@@ -170,12 +174,7 @@ it("says the same to a reader of a base without apps and of one with drafts alon
 
 it("shows a name that is code as text", () => {
   const markup = renderToStaticMarkup(
-    <AppList
-      workspaceId="w"
-      baseId="b"
-      apps={[{ ...lager, name: "<img src=x>" }]}
-      now={NOW}
-    />,
+    <AppList baseId="b" apps={[{ ...lager, name: "<img src=x>" }]} now={NOW} />,
   );
   expect(markup).not.toContain("<img");
 });
@@ -187,8 +186,10 @@ it("leads on to an app, or to the list while it is not published", async () => {
     });
   const found = (app: Partial<BaseApp> | null) =>
     vi.mocked(getBaseApp).mockResolvedValue(app as BaseApp | null);
-  found({ id: "l", publishedAt: NOW });
-  await expect(open()).rejects.toThrow("/workspaces/w/apps/l");
+  found({ id: "l", address: null, publishedAt: NOW });
+  await expect(open()).rejects.toThrow("/a/l");
+  found({ id: "l", address: "lager", publishedAt: NOW });
+  await expect(open()).rejects.toThrow("/a/lager");
   found({ id: "l", publishedAt: null });
   await expect(open()).rejects.toThrow("/workspaces/w/bases/b/apps");
   found(null);

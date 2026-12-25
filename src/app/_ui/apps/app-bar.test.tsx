@@ -8,13 +8,13 @@ const pages = [
   { id: "a", name: "Heute", icon: "wine", href: "/a" },
   { id: "b", name: "Weine", icon: null, href: "/b" },
 ];
-const show = (shown: typeof pages) =>
+const show = (shown: typeof pages, leaveTo: string | null = "/raus") =>
   render(
     <AppBar
       name="Lager"
       icon={null}
       color="#2f5fd0"
-      leaveTo="/raus"
+      leaveTo={leaveTo}
       pages={shown}
       current="b"
     />,
@@ -45,5 +45,11 @@ describe("the head of an app", () => {
     show(pages.slice(1));
     expect(screen.queryByRole("navigation")).toBeNull();
     expect(screen.getByText("Lager")).toBeTruthy();
+  });
+
+  it("has no way out for whoever has nothing but this app", () => {
+    show(pages, null);
+    expect(screen.queryByRole("link", { name: "App verlassen" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Heute" })).toBeTruthy();
   });
 });

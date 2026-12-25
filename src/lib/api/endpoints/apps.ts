@@ -1,5 +1,9 @@
 import { z } from "zod";
 import {
+  APP_ADDRESS_MAX_LENGTH,
+  APP_ADDRESS_MIN_LENGTH,
+} from "@/lib/apps/address-rules";
+import {
   appSchema,
   appViewsSchema,
   MAX_APP_BYTES,
@@ -43,6 +47,10 @@ const appShape = {
     .nullable()
     .meta({ description: "Name of an icon of Lucide, null without one." }),
   color: z.string().nullable(),
+  address: z.string().nullable().meta({
+    description:
+      "The name in its address, which is /a/{address} on this instance. null while there is none, then its id stands there.",
+  }),
   publishedAt: z.string().nullable().meta({
     description:
       "Since when it is what others see of it now, ISO 8601 in UTC. null while it is not published.",
@@ -51,7 +59,11 @@ const appShape = {
     .object({
       version: z.int().meta({
         description:
-          "Of name, description, icon, color and place. Needed to change or delete the app.",
+          "Of name, description, icon, color, address, showsAtSignIn and place. Needed to change or delete the app.",
+      }),
+      showsAtSignIn: z.boolean().meta({
+        description:
+          "Whether the sign-in at its address shows name, icon and color to everybody who opens it. false: it looks like that of an address without an app. Never for an app that is not published or in a personal area.",
       }),
       draftVersion: z.int().meta({
         description:
@@ -115,6 +127,17 @@ export const baseAppChangeSchema = z
     after: z.uuid().nullable().optional().meta({
       description:
         "Another app of this base to stand directly behind, null for the front.",
+    }),
+    address: z
+      .string()
+      .nullable()
+      .optional()
+      .meta({
+        description: `The name in its address /a/{address}, null for none. ${APP_ADDRESS_MIN_LENGTH} to ${APP_ADDRESS_MAX_LENGTH} characters: a to z, 0 to 9 and single hyphens between them, capitals become small. No other app of the instance may have or have had it. Former names go on leading to the app.`,
+      }),
+    showsAtSignIn: z.boolean().optional().meta({
+      description:
+        "false: the sign-in at its address tells nobody that there is an app. true from the start.",
     }),
   })
   .refine(
@@ -229,8 +252,8 @@ export const appsEndpoints: Endpoint[] = [
   {
     method: "PATCH",
     path: APP,
-    summary: "Change what an app is called, its look or its place",
-    description: `${RULE} It counts at once, also for a published app, and not for the version of the draft. 400 invalid_after when after names the app itself or none of this base. Returns it with its new version.`,
+    summary: "Change what an app is called, its look, its address or its place",
+    description: `${RULE} It counts at once, also for a published app, and not for the version of the draft. 400 invalid_after when after names the app itself or none of this base. 409 address_taken when another app has or had the name. Returns it with its new version.`,
     params: baseAppParamsSchema,
     body: baseAppChangeSchema,
     responses: { 200: baseAppSchema },

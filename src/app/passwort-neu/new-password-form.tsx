@@ -4,11 +4,23 @@ import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { authClient } from "@/lib/auth/client";
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "@/lib/auth/config";
-import { FORGOT_PASSWORD_PATH, SIGN_IN_PATH } from "@/lib/auth/routes";
+import {
+  appAddressPath,
+  FORGOT_PASSWORD_PATH,
+  passwordPath,
+  SIGN_IN_PATH,
+} from "@/lib/auth/routes";
 import { tooManyAttempts } from "@/lib/rate-limit/wait";
 import { Field, Notice, SubmitButton } from "../_ui/form";
 
-export function NewPasswordForm({ token }: { token?: string }) {
+export function NewPasswordForm({
+  token,
+  app,
+}: {
+  token?: string;
+  /** The address of the app whose sign-in the way began at. */
+  app: string | null;
+}) {
   const [state, setState] = useState<"idle" | "busy" | "done">("idle");
   const [error, setError] = useState<string>();
 
@@ -18,7 +30,10 @@ export function NewPasswordForm({ token }: { token?: string }) {
         <Notice tone="error">
           Der Link ist ungültig oder abgelaufen. Fordere einen neuen an.
         </Notice>
-        <Link href={FORGOT_PASSWORD_PATH} className="text-sm underline">
+        <Link
+          href={passwordPath(FORGOT_PASSWORD_PATH, app)}
+          className="text-sm underline"
+        >
           Neuen Link anfordern
         </Link>
       </div>
@@ -29,7 +44,10 @@ export function NewPasswordForm({ token }: { token?: string }) {
     return (
       <div className="flex flex-col gap-4">
         <Notice>Dein neues Passwort ist gespeichert.</Notice>
-        <Link href={SIGN_IN_PATH} className="text-sm underline">
+        <Link
+          href={app ? appAddressPath(app) : SIGN_IN_PATH}
+          className="text-sm underline"
+        >
           Zur Anmeldung
         </Link>
       </div>

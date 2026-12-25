@@ -65,7 +65,6 @@ export default async function BaseAppsPage({
         <>
           <p className="text-muted text-sm">{PURPOSE}</p>
           <AppList
-            workspaceId={id}
             baseId={baseId}
             // Only what the browser needs.
             apps={page.items.map(({ management, ...app }) => ({

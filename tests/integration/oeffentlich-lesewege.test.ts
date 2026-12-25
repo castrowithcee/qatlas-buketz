@@ -826,6 +826,12 @@ const ANSWERED: Record<string, number[]> = {
   "/g/[linkId]/sitzung": [404],
   "/g/[linkId]/bilder": [405],
   "/g/[linkId]/bilder/[dateiId]": [404],
+  // The sign-in in the place of the app, and what a device needs: the same without an app, see apps-adresse.test.ts.
+  "/a/[adresse]": [200],
+  "/a/[adresse]/[pageId]": [200],
+  "/a/[adresse]/manifest.webmanifest": [200],
+  "/a/[adresse]/symbol/[art]": [200],
+  "/app-anmeldung/[...ziel]": [404],
 };
 /** What the session of a guest opens beyond that. */
 const FOR_GUESTS: Record<string, number[]> = {
@@ -884,6 +890,11 @@ describe("without an account", () => {
         return ["192", "512", "maskable"];
       case "all":
         return ["get-session"];
+      case "adresse":
+      case "ziel":
+        return ["lager", randomUUID()];
+      case "art":
+        return ["180", "192", "512", "maskable"];
       case "id":
         return [ws.own];
       case "projectId":
@@ -964,7 +975,10 @@ describe("without an account", () => {
           const isKept =
             status === 401 ||
             (status === 307 &&
-              response.headers.get("location")?.endsWith("/anmelden"));
+              // The former address of an app leads to its sign-in.
+              /\/(anmelden|a\/[0-9a-f-]{36}(\/[^/]+)?)$/.test(
+                response.headers.get("location") ?? "",
+              ));
           const answers =
             (isGuest ? FOR_GUESTS[route] : undefined) ?? ANSWERED[route];
           if (!(answers?.includes(status) ?? isKept)) {

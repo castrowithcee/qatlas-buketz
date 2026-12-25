@@ -28,6 +28,10 @@ const nextConfig: NextConfig = {
   outputFileTracingExcludes: {
     "**": ["node_modules/sharp/**", "node_modules/@img/**"],
   },
+  // Read by src/lib/symbols/shape.ts, which nothing in the code imports.
+  outputFileTracingIncludes: {
+    "/a/*/symbol/*": ["src/lib/symbols/symbols.svg"],
+  },
   // Room for an import file of IMPORT_MAX_BYTES plus the form around it, below the proxy's 10 MB.
   experimental: { serverActions: { bodySizeLimit: "9mb" } },
   headers: async () => [

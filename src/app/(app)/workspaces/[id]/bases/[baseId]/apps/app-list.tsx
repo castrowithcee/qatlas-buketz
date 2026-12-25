@@ -7,13 +7,15 @@ import { Button } from "@/app/_ui/button";
 import { dayName, timeOf } from "@/app/_ui/history/history-list";
 import { flatList } from "@/app/_ui/property";
 import { LookTile } from "@/app/_ui/symbol";
-import { baseAppPath } from "@/lib/auth/routes";
+import { appAddressPath } from "@/lib/auth/routes";
 
 export type ListedApp = {
   id: string;
   name: string;
   icon: string | null;
   color: string | null;
+  /** The name in its address, null while its id stands there. */
+  address: string | null;
   pageCount: number;
   /** Null of one that is not published, which only whoever manages the base finds here. */
   publishedAt: string | null;
@@ -45,12 +47,10 @@ function stateText({ publishedAt, managed }: ListedApp, now: string): string {
 
 /** The apps of a base. The whole row opens one that is published. */
 export function AppList({
-  workspaceId,
   baseId,
   apps,
   now,
 }: {
-  workspaceId: string;
   baseId: string;
   apps: ListedApp[];
   /** When the server rendered the page, so that both sides speak of the same day. */
@@ -62,7 +62,7 @@ export function AppList({
     <>
       <ul aria-label="Apps" className={flatList}>
         {apps.map((app) => {
-          const { id, name, icon, color, publishedAt, managed } = app;
+          const { id, name, icon, color, address, publishedAt, managed } = app;
           return (
             <li
               key={id}
@@ -79,7 +79,7 @@ export function AppList({
                 <span className="text-fg text-sm leading-5 font-semibold">
                   {publishedAt ? (
                     <Link
-                      href={baseAppPath(workspaceId, id)}
+                      href={appAddressPath(address ?? id)}
                       className="outline-none after:absolute after:inset-0"
                     >
                       {name}
@@ -107,7 +107,6 @@ export function AppList({
       </ul>
       {opened && (
         <AppAccessSheet
-          workspaceId={workspaceId}
           baseId={baseId}
           app={opened}
           onClose={() => setOpened(null)}

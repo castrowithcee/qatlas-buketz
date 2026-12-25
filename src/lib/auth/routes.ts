@@ -393,9 +393,18 @@ export const domainRoutePath = (hostname: string, pathname: string) =>
 export const isDomainRoute = (pathname: string) =>
   pathname.startsWith(DOMAIN_ROUTE_PREFIX);
 
-/** "public-share" and "guest-board" know neither sessions of the app nor tokens, see src/proxy.ts. */
+/**
+ * "public-share" and "guest-board" know neither sessions of the app nor tokens, see src/proxy.ts. "app-look" is there
+ * for everybody and looks for a session itself, because that decides what it shows.
+ */
 export type PathKind =
-  "public" | "public-share" | "guest-board" | "page" | "api" | "api-v1";
+  | "public"
+  | "public-share"
+  | "guest-board"
+  | "app-look"
+  | "page"
+  | "api"
+  | "api-v1";
 
 /**
  * Deny by default: a new route is protected unless it is added here. Static build assets
@@ -406,6 +415,7 @@ export function classifyPath(pathname: string): PathKind {
   if (pathname.startsWith(INVITATION_PREFIX)) return "public";
   if (pathname.startsWith(PUBLIC_SHARE_PREFIX)) return "public-share";
   if (pathname.startsWith(GUEST_PREFIX)) return "guest-board";
+  if (APP_LOOK.test(pathname)) return "app-look";
   if (pathname === "/api/health") return "public";
   if (pathname === "/api/auth" || pathname.startsWith("/api/auth/")) {
     return "public";
@@ -474,7 +484,50 @@ export const baseAppEntryPath = (
   appId: string,
 ) => `${baseAppsPath(workspaceId, baseId)}/${appId}`;
 
-/** An app for whoever uses it, without a word about its base. It begins with its first page. */
+/** The apps of whoever has nothing else, and below it every app at an address of its own. */
+export const APPS_PATH = "/a";
+/**
+ * An app for whoever uses it, without a word about its base, or one page of it. `address` is the name that was chosen
+ * for it or its id. Without a session the sign-in of the app is in the same place.
+ */
+export const appAddressPath = (address: string, pageId?: string | null) =>
+  `${APPS_PATH}/${address}${pageId ? `/${pageId}` : ""}`;
+/** What a device needs to put the app on its home screen. */
+export const appManifestPath = (address: string) =>
+  `${appAddressPath(address)}/manifest.webmanifest`;
+export type AppIcon = "180" | "192" | "512" | "maskable";
+export const appIconPath = (address: string, icon: AppIcon) =>
+  `${appAddressPath(address)}/symbol/${icon}`;
+
+const APP_LOOK = /^\/a\/[^/]+\/(?:manifest\.webmanifest|symbol\/[^/]+)$/;
+const APP_PAGE = /^\/a(\/[^/]+(?:\/[^/]+)?)$/;
+const APP_SIGN_IN_PREFIX = "/app-anmeldung";
+/** The route behind the address of an app without a session, null for any other address. Only src/proxy.ts leads there. */
+export function appSignInRoute(pathname: string): string | null {
+  const below = APP_PAGE.exec(pathname)?.[1];
+  return below ? APP_SIGN_IN_PREFIX + below : null;
+}
+export const isAppSignInRoute = (pathname: string) =>
+  pathname === APP_SIGN_IN_PREFIX ||
+  pathname.startsWith(`${APP_SIGN_IN_PREFIX}/`);
+
+const FORMER_APP_PAGE =
+  /^\/workspaces\/[^/]+\/apps\/([\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12})(?:\/([a-z][a-z\d]{11}))?$/;
+/** Where somebody without a session is sent who asks for a page. That of an app by its former address has its own sign-in. */
+export function signInPathFor(pathname: string): string {
+  const [, appId, pageId] = FORMER_APP_PAGE.exec(pathname) ?? [];
+  return appId ? appAddressPath(appId, pageId) : SIGN_IN_PATH;
+}
+
+/** The parameter of the pages about a password that names the app to come back to. */
+export const APP_PARAM = "app";
+/** One of these pages, on the way that began at the sign-in of an app. */
+export const passwordPath = (
+  page: typeof FORGOT_PASSWORD_PATH | typeof NEW_PASSWORD_PATH,
+  address: string | null,
+) => (address ? `${page}?${APP_PARAM}=${address}` : page);
+
+/** The former address of an app, which leads on to the one it has now. */
 export const baseAppPath = (workspaceId: string, appId: string) =>
   `/workspaces/${workspaceId}/apps/${appId}`;
 /** One page of it, by the id that it has in the app. */

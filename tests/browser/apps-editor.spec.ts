@@ -56,7 +56,7 @@ test("builds a page with the mouse, and leaves the published app alone", async (
     fields: [store.field.maker, store.field.stock],
   });
   const app = await addNotes(store, "Ansprechpartnerin: Jana");
-  await page.goto(`${app.path}/bearbeiten`);
+  await page.goto(`${app.inWorkspace}/bearbeiten`);
   const entry = added(page, "Ansicht");
   await hydrated(entry);
 
@@ -142,7 +142,7 @@ test("builds a page with the keyboard", async ({ page, member }) => {
     ],
     false,
   );
-  await page.goto(`${app.path}/bearbeiten/${wines}`);
+  await page.goto(`${app.inWorkspace}/bearbeiten/${wines}`);
   const entry = added(page, "Feld");
   await hydrated(entry);
   await entry.focus();
@@ -227,7 +227,7 @@ for (const [hand, using] of Object.entries(HANDS)) {
     await member.signIn();
     const store = await addStore(page, member);
     const app = await store.addApp("Lager", [], false);
-    await page.goto(`${app.path}/bearbeiten`);
+    await page.goto(`${app.inWorkspace}/bearbeiten`);
     const create = added(page, "Seite anlegen");
     await hydrated(create);
     const { press, tick, enter, choose, submit } = using(page);
@@ -299,8 +299,8 @@ test("is not there for a member who does not manage the base", async ({
     const other = await context.newPage();
     await other.goto(app.path);
     await expect(other.getByText("Hinweis")).toBeVisible();
-    const invented = app.path.replace(app.id, randomUUID());
-    for (const path of [app.path, invented]) {
+    const invented = app.inWorkspace.replace(app.id, randomUUID());
+    for (const path of [app.inWorkspace, invented]) {
       await other.goto(`${path}/bearbeiten`);
       await expect(nothingFound(other)).toBeVisible();
       await expect(grid(other)).toHaveCount(0);
@@ -372,7 +372,7 @@ test.describe("on a tablet", () => {
       store,
       ...Array.from({ length: 40 }, (_, n) => `Zeile ${n + 1}`),
     );
-    await page.goto(`${app.path}/bearbeiten`);
+    await page.goto(`${app.inWorkspace}/bearbeiten`);
     const first = block(page, /^Text „Zeile 1“/);
     await hydrated(first);
     const main = page.getByRole("main");

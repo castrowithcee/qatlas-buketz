@@ -1,10 +1,13 @@
-import { appMetadata, AppScreen } from "../app-screen";
+import { leadFromWorkspace } from "../opened";
 
-type Props = { params: Promise<{ id: string; appId: string }> };
-
-export const generateMetadata = async ({ params }: Props) =>
-  appMetadata(await params);
-
-export default async function FirstAppPage({ params }: Props) {
-  return <AppScreen {...await params} />;
+/** The former address, which nobody has to learn anew. */
+export default async function FormerAppPath({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string; appId: string }>;
+  searchParams: Promise<{ eintrag?: string | string[] }>;
+}) {
+  const { id, appId } = await params;
+  return leadFromWorkspace(id, appId, undefined, searchParams);
 }
