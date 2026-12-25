@@ -246,7 +246,7 @@ export const BoardLane = memo(function BoardLane({
         <div
           ref={frame}
           data-drag-scroll
-          className="max-h-[calc(var(--room,90dvh)-11rem)] min-h-2 overflow-x-hidden overflow-y-auto [overflow-anchor:none]"
+          className="max-h-[calc(var(--embedded-room,var(--room,90dvh))-11rem)] min-h-2 overflow-x-hidden overflow-y-auto [overflow-anchor:none]"
         >
           <ul
             ref={body}

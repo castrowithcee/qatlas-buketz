@@ -1,4 +1,5 @@
 import { getSessionActor } from "@/lib/auth/access";
+import { isBrowserPrefetch } from "@/lib/auth/prefetch";
 import { NOTIFICATIONS_PATH } from "@/lib/auth/routes";
 import { getNotification, markNotificationRead } from "@/lib/notifications";
 import {
@@ -8,12 +9,8 @@ import {
 
 export const dynamic = "force-dynamic";
 
-/** What browsers and Next.js say when they load something that nobody has opened yet. */
 const isPrefetch = (headers: Headers) =>
-  headers.has("next-router-prefetch") ||
-  ["sec-purpose", "purpose", "x-moz"].some((name) =>
-    headers.get(name)?.includes("prefetch"),
-  );
+  headers.has("next-router-prefetch") || isBrowserPrefetch(headers);
 
 /** Opened from a phone: marks the notification as read and leads to what it is about. */
 export async function GET(

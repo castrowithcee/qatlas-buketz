@@ -1,6 +1,7 @@
 import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
 import {
+  basePath,
   boardPath,
   boardPicturePath,
   filePath,
@@ -42,6 +43,8 @@ const TITLE_SQL: Partial<Record<Target["kind"], string>> = {
   teamspace: `SELECT id, name AS title, ${pageSymbolSql("teamspace.id")} AS symbol,
       workspace_id AS workspace FROM teamspace
     WHERE id = ANY ($1::uuid[])`,
+  base: `SELECT id, name AS title, ${pageSymbolSql("base.id")} AS symbol, workspace_id AS workspace
+    FROM base WHERE id = ANY ($1::uuid[])`,
   board: `SELECT b.id, b.name AS title, ${pageSymbolSql("b.id")} AS symbol, b.workspace_id AS workspace,
       b.place_id AS "placeId", pl.kind AS "placeKind",
       COALESCE(pr.name, ts.name, app.personal_name(b.place_id)) AS place,
@@ -66,6 +69,7 @@ const PURGEABLE: Target["kind"][] = [
   "project",
   "teamspace",
   "file",
+  "base",
   "board",
 ];
 
@@ -78,7 +82,7 @@ export type TargetTitle = Target & {
   status?: string;
   place?: string;
   href?: string;
-  /** Of a page, project, teamspace or board that has one. */
+  /** Of a page, project, teamspace, base or board that has one. */
   symbol?: PageSymbol;
   /** Of a board: the address of its picture as it is now, which asks for the right to see it again. */
   picture?: string;
@@ -106,6 +110,7 @@ function hrefOf(
   if (!workspace) return undefined;
   if (kind === "project") return projectPath(workspace, id);
   if (kind === "teamspace") return teamspacePath(workspace, id);
+  if (kind === "base") return basePath(workspace, id);
   if (!placeId) return undefined;
   // From its own place a file opens there, from elsewhere among all files.
   if (kind === "file") {

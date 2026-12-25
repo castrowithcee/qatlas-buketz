@@ -48,18 +48,12 @@ describe("the targets that a reader does not see", () => {
       expect(before).toContain(`"${target.id}"`);
       expect(text).not.toContain(`"${target.id}"`);
     }
+    expect(text).not.toContain('"view-1"');
     expect(checkPage(page).ok).toBe(true);
   });
 
   it("are the only thing that changes", () => {
-    // The view of a base is an object that nobody sees yet.
-    const expected = JSON.stringify(examplePage()).replace(
-      /"view":"[^"]*"/g,
-      `"view":"${HIDDEN_TARGET}"`,
-    );
-    expect(hidden(examplePage(), (all) => all).page).toEqual(
-      JSON.parse(expected),
-    );
+    expect(hidden(examplePage(), (all) => all).page).toEqual(examplePage());
 
     const page = doc(
       node("paragraph", { id: id(1) }, [

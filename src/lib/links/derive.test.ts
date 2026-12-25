@@ -4,6 +4,7 @@ import {
   headingAbove,
   listBlockFiles,
   listBlockReferences,
+  listShownBases,
 } from "./derive";
 
 const instance = new URL("http://buketz.localhost:27000");
@@ -179,6 +180,21 @@ describe("the files of a page", () => {
       { block: "c", id: id(2) },
       { block: "d", id: id(4) },
     ]);
+  });
+});
+
+describe("the bases of a page", () => {
+  it("names each one that a block shows once, and nothing else", () => {
+    const base = (attrs: object) => ({ type: "base", attrs });
+    expect(
+      listShownBases([
+        base({ id: "a", base: id(1).toUpperCase(), view: id(2) }),
+        { type: "callout", content: [base({ base: id(1) })] },
+        base({ base: "hidden" }),
+        { type: "later", content: [base({ base: id(3) })] },
+        { type: "board", attrs: { board: id(4) } },
+      ]),
+    ).toEqual([id(1)]);
   });
 });
 

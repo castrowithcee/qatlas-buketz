@@ -120,7 +120,7 @@ class Client {
       return [{ revision: db.changes.length, isDue: false }];
     }
     if (
-      /^(UPDATE page_head|INSERT INTO job|SELECT p\.id, p\.title|SELECT t\.id, t\.title|SELECT id, name AS title FROM auth_user|SELECT id FROM purged)/.test(
+      /^(UPDATE page_head|INSERT INTO job|SELECT p\.id, p\.title|SELECT t\.id, t\.title|SELECT id, name AS title FROM auth_user|SELECT id, name AS title, .* FROM base WHERE|SELECT id FROM purged)/.test(
         sql,
       )
     ) {

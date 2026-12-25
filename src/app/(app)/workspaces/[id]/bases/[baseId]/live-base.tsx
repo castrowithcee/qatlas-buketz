@@ -6,7 +6,8 @@ import { LivePlace } from "@/app/_ui/live-place";
 
 /**
  * Keeps the pages of a base up to date. Not for its entries, their comments and files: whatever shows some of
- * them follows them itself, because it loads only those in sight.
+ * them follows them itself, because it loads only those in sight. Nor for its views on pages, which it does
+ * not show.
  */
 export function LiveBase({
   accountId,
@@ -24,6 +25,7 @@ export function LiveBase({
       change.type !== "base_entry" &&
       change.type !== "base_comment" &&
       change.type !== "base_entry_files" &&
+      change.type !== "base_page_view" &&
       shownIn(baseId)(change),
     [baseId],
   );
