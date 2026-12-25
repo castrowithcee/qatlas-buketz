@@ -215,7 +215,12 @@ export async function insertChange(
   client: PoolClient,
   actor: Actor,
   board: BoardRow,
-  change: { update: Uint8Array; ids: string[]; newFiles: string[] },
+  change: {
+    update: Uint8Array;
+    ids: string[];
+    /** All that it can have brought back, others may have removed one meanwhile. */
+    newFiles: string[];
+  },
   stateAfter: () => Uint8Array,
 ): Promise<number> {
   const { rows } = await client.query<

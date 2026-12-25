@@ -18,7 +18,7 @@ import {
   BOARD_FORMAT,
   BoardDocument,
   BoardStateError,
-  type BoardCopy,
+  BoardCopy,
   type BoardLook,
   type GuestRules,
 } from "./format";
@@ -303,6 +303,15 @@ export async function storeGuestBoardChange(
         : (await selectSince(client, session, at))!.updates;
     copy.follow(missed);
     if (!change) return { status: "stored", revision, updates: missed };
+    const shown =
+      missed.length > 0 ? copy.filesOf(change.ids) : change.newFiles;
+    let gone = copy.withoutFiles(change.goneFiles);
+    if (missed.length > 0 && gone.length > 0) {
+      // Not those that somebody else had removed first.
+      const now = new BoardCopy((await selectBoard(client, session))!.updates);
+      const before = new Set(now.withoutFiles(gone));
+      gone = gone.filter((file) => !before.has(file));
+    }
     if (!board.isSaved) await saveBefore(client, session);
     const isDue =
       board.logBytes + change.update.length >
@@ -319,12 +328,10 @@ export async function storeGuestBoardChange(
         GUEST_LIMITS.clientIds,
       ],
     );
-    // Others may have put one elsewhere on the board meanwhile.
-    const gone = copy.withoutFiles(change.goneFiles);
-    if (change.newFiles.length > 0 || gone.length > 0) {
+    if (shown.length > 0 || gone.length > 0) {
       await client.query(
         "SELECT app.note_files_of_guest($1, $2::uuid[], $3::uuid[])",
-        [hashOf(session), change.newFiles, gone],
+        [hashOf(session), shown, gone],
       );
     }
     // Guests who come later are not to read what was replaced today.

@@ -1214,6 +1214,30 @@ describe("the images of a guest", () => {
       refused(byMember),
     );
 
+    // Also when the guest removed it later but did not know yet.
+    await put(byMember);
+    const late = await open(session);
+    const same = await idOf(byMember);
+    await drawAsMember({ remove: [same] });
+    expect(await store(session, late, { id: same, set: null })).toMatchObject(
+      stored,
+    );
+    expect(await draw(session, image("x", byMember))).toEqual(
+      refused(byMember),
+    );
+    // While something else that was missed changes nothing.
+    await put(byMember);
+    const behind = await open(session);
+    await drawAsMember({
+      add: [{ type: "rectangle", x: 1, y: 1, width: 9, height: 9 }],
+    });
+    await store(session, behind, { id: await idOf(byMember), set: null });
+    expect(await draw(session, image("back", byMember))).toMatchObject(stored);
+    await drawAsMember({ remove: ["back"] });
+    expect(await draw(session, image("x", byMember))).toEqual(
+      refused(byMember),
+    );
+
     // Nor what has never been on this board.
     expect(await draw(session, image("x", byCarl))).toEqual(refused(byCarl));
 

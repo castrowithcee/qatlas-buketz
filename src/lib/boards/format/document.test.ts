@@ -468,6 +468,8 @@ describe("checking a change before it is stored", () => {
     expect(filesOf(change("b", null), add(image("a", one)))).toEqual([]);
     expect(filesOf(change("a", null), change("c", null))).toEqual([one, two]);
     expect(copy.withoutFiles([one, two])).toEqual([one, two]);
+    copy.change([add(image("d", one)), add(image("e", one))]);
+    expect(copy.filesOf(["d", "e", "x"])).toEqual([one]);
   });
 
   it("joins after what others stored in between", () => {

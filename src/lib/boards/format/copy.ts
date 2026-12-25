@@ -36,9 +36,9 @@ export type JoinResult =
         update: Uint8Array;
         /** Of the elements it adds, changes or removes. */
         ids: string[];
-        /** Files that no element named before. */
+        /** Files that no element named before, as far as the copy knew then. */
         newFiles: string[];
-        /** Files that no element names any more. */
+        /** Files that no element names any more, as far as the copy knew then. */
         goneFiles: string[];
       } | null;
     }
@@ -279,6 +279,12 @@ export class BoardCopy extends StoredElements {
       for (const file of this.files.values()) missing.delete(file);
     }
     return [...missing];
+  }
+
+  /** What these elements name. */
+  filesOf(ids: Iterable<string>): string[] {
+    const files = [...ids].flatMap((id) => this.files.get(id) ?? []);
+    return [...new Set(files)];
   }
 
   private followFiles(ids: Iterable<string>) {
