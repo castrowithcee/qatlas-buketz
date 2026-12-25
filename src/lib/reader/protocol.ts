@@ -67,6 +67,8 @@ export const listOutcomeSchema = z.discriminatedUnion("status", [
           size: z.number().int().nonnegative(),
           directory: z.boolean(),
           encrypted: z.boolean(),
+          // Only of a symbolic link: its content is a path.
+          link: z.literal(true).optional(),
         }),
       )
       .max(MAX_ARCHIVE_ENTRIES),

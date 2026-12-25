@@ -25,6 +25,13 @@ export function safeBaseName(title: string, fallback: string): string {
   return RESERVED.test(name) ? `_${name}` : name;
 }
 
+/** A name that every system takes, with the extension of the file. */
+export function nameInArchive(fileName: string): string {
+  const extension = /\.[a-z0-9]{1,10}$/i.exec(fileName)?.[0] ?? "";
+  const base = fileName.slice(0, fileName.length - extension.length);
+  return safeBaseName(base, "Datei") + extension;
+}
+
 /** Appends a number until the name is new, also to a system that ignores case. */
 export function uniqueNames() {
   const taken = new Set<string>();

@@ -202,6 +202,20 @@ describe("archives", () => {
     ).toEqual(unreadable("damaged"));
   });
 
+  it("tells of a symbolic link", async () => {
+    const archive = zip({ a: "/etc/passwd", b: "x" });
+    // The mode is in the upper half of the attributes in the directory at the end.
+    archive.writeUInt32LE(
+      (0o120777 << 16) >>> 0,
+      archive.indexOf("PK\x01\x02", 0, "latin1") + 38,
+    );
+    const listed = await listArchive(archive, options());
+    expect(listed).toMatchObject({ entries: [{ link: true }, {}] });
+    expect(listed.status === "entries" && listed.entries[1]).not.toHaveProperty(
+      "link",
+    );
+  });
+
   it("does not open what is encrypted or no archive", async () => {
     const archive = zip({ a: "geheim" }, { encrypted: true });
     expect(await listArchive(archive, options())).toMatchObject({

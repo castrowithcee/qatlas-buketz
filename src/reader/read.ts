@@ -100,11 +100,12 @@ export async function listEntries(
   }
   return {
     status: "entries",
-    entries: entries.map(({ path, size, directory, encrypted }) => ({
+    entries: entries.map(({ path, size, directory, encrypted, link }) => ({
       path,
       size,
       directory,
       encrypted,
+      ...(link && { link }),
     })),
   };
 }

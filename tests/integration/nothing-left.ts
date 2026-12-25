@@ -43,7 +43,8 @@ BEGIN
 END $$;
 INSERT INTO held SELECT v.storage_key FROM app.file_version v WHERE v.file_id::text IN (SELECT id FROM held)
   UNION SELECT u.storage_key FROM app.file_upload u WHERE COALESCE(u.project_id, u.teamspace_id, u.base_id, u.personal_id) IN (${ids})
-  UNION SELECT c.storage_key FROM app.page_import_content c WHERE c.import_id::text IN (SELECT id FROM held);
+  UNION SELECT c.storage_key FROM app.page_import_content c WHERE c.import_id::text IN (SELECT id FROM held)
+  UNION SELECT c.storage_key FROM app.base_import_content c WHERE c.import_id::text IN (SELECT id FROM held);
 SELECT string_agg(id, ' ') FROM held;`).split(" ");
 };
 

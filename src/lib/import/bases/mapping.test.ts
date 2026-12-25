@@ -139,6 +139,31 @@ describe("tables and fields", () => {
     }
   });
 
+  it("take files from an archive, and keep doing so when the names come alone", () => {
+    const own = [table("Kunden", [field("Name"), field("Bild", "file")])];
+    const plan = (to: BaseTargets, folders?: []) =>
+      resolveBaseMapping({ tables: own, persons: [], folders }, [], to)
+        .entries[2];
+    const there: TargetTable = {
+      id: "t",
+      name: "Kunden",
+      fields: [target("Name"), target("Bild", "file")],
+    };
+    expect(plan(targets(), [])).toMatchObject({
+      ...{ action: "new", type: "file", notices: [] },
+    });
+    expect(plan(targets([there]), [])).toMatchObject({
+      ...{ action: "existing", target: "Bild" },
+    });
+    const origins: [string, string][] = [
+      [originKey("table", null, null, "Kunden"), "t"],
+      [originKey("field", "Kunden", null, "Bild"), "Bild"],
+    ];
+    expect(plan(targets([there], origins))).toMatchObject({
+      ...{ action: "existing", target: "Bild", notices: [] },
+    });
+  });
+
   it("take no field of the same name with another type", () => {
     const to = targets([
       { id: "t", name: "Kunden", fields: [target("Name"), target("Alter")] },
