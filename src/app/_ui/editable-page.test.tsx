@@ -363,13 +363,14 @@ describe("SignOutButton", () => {
     render(<SignOutButton accountId="anna" />);
     await act(() => new Promise((resolve) => setTimeout(resolve, 200)));
     fireEvent.click(screen.getByRole("button", { name: "Abmelden" }));
-    await soon(() =>
-      expect(screen.getByText(/Trotzdem abmelden/)).toBeTruthy(),
+    // The text of the dialog is there before an effect opens it, and only then it has roles.
+    const confirm = await screen.findByRole(
+      "button",
+      { name: "Abmelden und Text löschen" },
+      { timeout: 15_000 },
     );
     expect(auth.signOut).not.toHaveBeenCalled();
-    fireEvent.click(
-      screen.getByRole("button", { name: "Abmelden und Text löschen" }),
-    );
+    fireEvent.click(confirm);
     await soon(() => expect(assign).toHaveBeenCalled());
     expect(document.body.textContent).not.toContain("Privat");
 
