@@ -15,7 +15,7 @@ import { trashDaysSchema, type TrashDays } from "./trash-days";
  * the limit of the instance (instance setting "trash.max_days"), see app.trash_until.
  */
 
-async function deniedFor(
+export async function deniedFor(
   client: Pick<PoolClient, "query">,
   actor: Actor,
   workspaceId: string,
@@ -39,8 +39,10 @@ export type WorkspaceTrash = {
 };
 
 /** Anything else, from a form for example, counts as none. */
-const whole = (value: unknown) => z.int32().safeParse(value).data ?? null;
-const orUnlimited = (days: number | null): TrashDays => days ?? "unlimited";
+export const whole = (value: unknown) =>
+  z.int32().safeParse(value).data ?? null;
+export const orUnlimited = (days: number | null): TrashDays =>
+  days ?? "unlimited";
 
 export function getWorkspaceTrash(
   actor: Actor,

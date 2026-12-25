@@ -15,6 +15,7 @@ import { baseEntryQueryEndpoints } from "./base-entry-query";
 import { baseEntryEndpoints } from "./base-entries";
 import { baseEntryFileEndpoints } from "./base-entry-files";
 import { baseFieldEndpoints } from "./base-fields";
+import { baseHistoryEndpoints } from "./base-history";
 import { baseImportEndpoints } from "./base-imports";
 import { baseLayoutEndpoints } from "./base-layout";
 import { baseTrashEndpoints } from "./base-trash";
@@ -58,7 +59,7 @@ export const baseSchema = z.object({
   responsibleGroup: responsibleGroupSchema,
   timeZone: z.string().meta({
     description:
-      "What times in the formulas of the base read as, for everybody. Name of the IANA time zone database.",
+      "What times in the formulas of the base read as, and where the days of times in filters, groups and charts begin, for everybody. Name of the IANA time zone database.",
   }),
   version: z.int().meta({
     description: "Needed to change the base. Its tables do not count for it.",
@@ -386,6 +387,7 @@ export const basesEndpoints: Endpoint[] = [
   ...baseWebhookEndpoints,
   ...baseButtonEndpoints,
   ...baseTrashEndpoints,
+  ...baseHistoryEndpoints,
   ...baseImportEndpoints,
   ...appsEndpoints,
   ...appAccessEndpoints,

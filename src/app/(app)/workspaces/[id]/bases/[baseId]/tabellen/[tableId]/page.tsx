@@ -8,7 +8,9 @@ import { maxFileBytes } from "@/lib/files";
 import { hasPlacePermission } from "@/lib/permissions";
 import { requireBaseTables } from "../../base";
 import { TableBar, TableLink } from "../../table-bar";
-import { loadFields, loadFirst, loadViews } from "./data";
+import { ChartControls } from "./chart-controls";
+import { loadFields, loadFirst, loadFirstChart, loadViews } from "./data";
+import { EntryHistoryRight } from "./entry-history-link";
 import { EntryMarkdown } from "./entry-markdown";
 import { EntryTable } from "./entry-table";
 import { EntryViews } from "./entry-views";
@@ -17,10 +19,10 @@ import { entryViewAction } from "./view-actions";
 import { lanesOf } from "./lanes";
 import { sectionsOf } from "./lines";
 import {
+  fitted,
   pagePresentation,
   readAddress,
   shownDisplay,
-  withLanes,
 } from "./view-options";
 
 export const metadata: Metadata = { title: "Tabelle – Buketz" };
@@ -42,12 +44,14 @@ export default async function BaseTablePage({
   const path = baseTablePath(id, baseId, tableId);
   const query = toSearchParams(await searchParams);
   const asked = readAddress(query);
-  const [fields, resolved, mayEdit, mayComment] = await Promise.all([
-    loadFields(actor, baseId, tableId),
-    resolveBaseOptions(actor, baseId, tableId, asked.options),
-    hasPlacePermission("base", actor, baseId, "project.edit"),
-    hasPlacePermission("base", actor, baseId, "project.comment"),
-  ]);
+  const [fields, resolved, mayEdit, mayComment, mayReadHistory] =
+    await Promise.all([
+      loadFields(actor, baseId, tableId),
+      resolveBaseOptions(actor, baseId, tableId, asked.options),
+      hasPlacePermission("base", actor, baseId, "project.edit"),
+      hasPlacePermission("base", actor, baseId, "project.comment"),
+      hasPlacePermission("base", actor, baseId, "project.history"),
+    ]);
   if (!fields || !resolved) notFound();
   const manages = canManage && !base.archived;
   const views = loadViews(actor, baseId, tableId, fields, path);
@@ -58,18 +62,20 @@ export default async function BaseTablePage({
   const presentation =
     asked.presentation ??
     pagePresentation(asked.view && viewOf(await views)?.presentation);
-  const options = withLanes(resolved.options, fields, presentation);
+  const options = fitted(resolved.options, fields, presentation);
+  const firstOf = [
+    actor,
+    baseId,
+    tableId,
+    options,
+    fields,
+    query.get(ENTRY_PARAM),
+  ] as const;
   const [items, first, managed] = await Promise.all([
     views,
-    loadFirst(
-      actor,
-      baseId,
-      tableId,
-      options,
-      fields,
-      query.get(ENTRY_PARAM),
-      presentation === "board",
-    ),
+    presentation === "chart"
+      ? loadFirstChart(...firstOf)
+      : loadFirst(...firstOf, presentation === "board"),
     manages ? loadShownFields(actor, baseId, tableId, true) : null,
   ]);
   if (!items || !first) notFound();
@@ -132,37 +138,40 @@ export default async function BaseTablePage({
             {table.description}
           </p>
         )}
+        <ChartControls />
         {first === "too_slow" ? (
           <EmptyState title="Die Berechnung dauert zu lange">
             Filter, Sortierung oder Gruppen brauchen eine Formel für zu viele
             Einträge. Verkleinere den Filter oder vereinfache die Formel.
           </EmptyState>
         ) : (
-          <EntryTable
-            place={{ accountId: actor.accountId, ...place }}
-            canEdit={mayEdit && !base.archived}
-            canComment={mayComment && !base.archived}
-            fields={fields}
-            first={first}
-            options={options}
-            maxBytes={maxFileBytes()}
-            tableName={table.name}
-            read={
-              first.entry
-                ? {
-                    revision: first.entry.descriptionRevision!,
-                    content: (
-                      <EntryMarkdown
-                        actor={actor}
-                        workspaceId={id}
-                        entryId={first.entry.id}
-                        text={first.entry.description!}
-                      />
-                    ),
-                  }
-                : null
-            }
-          />
+          <EntryHistoryRight may={mayReadHistory}>
+            <EntryTable
+              place={{ accountId: actor.accountId, ...place }}
+              canEdit={mayEdit && !base.archived}
+              canComment={mayComment && !base.archived}
+              fields={fields}
+              first={first}
+              options={options}
+              maxBytes={maxFileBytes()}
+              tableName={table.name}
+              read={
+                first.entry
+                  ? {
+                      revision: first.entry.descriptionRevision!,
+                      content: (
+                        <EntryMarkdown
+                          actor={actor}
+                          workspaceId={id}
+                          entryId={first.entry.id}
+                          text={first.entry.description!}
+                        />
+                      ),
+                    }
+                  : null
+              }
+            />
+          </EntryHistoryRight>
         )}
       </EntryViews>
     </>

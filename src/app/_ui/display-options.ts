@@ -8,7 +8,7 @@ import {
 import type { ScheduleRule } from "@/lib/tasks/schedule";
 import { filterConditions, type BaseFilter } from "@/lib/bases/entry-filter";
 import type { BaseInterval, CardSize } from "@/lib/bases/rules";
-import type { BaseSummary } from "@/lib/bases/view-options";
+import type { BaseSummary, ChartOptions } from "@/lib/bases/view-options";
 import { COLUMN_WIDTH } from "@/lib/views/rules";
 import type { ConditionField } from "./conditions";
 import type { IconName } from "./icons";
@@ -62,6 +62,8 @@ export type DisplayOptions = {
   imageField?: string;
   /** Left out for "medium". */
   cardSize?: CardSize;
+  /** Left out for the number of entries as columns. Its groups are those of the view. */
+  chart?: ChartOptions;
 };
 
 /** What a page offers; only what the actor sees. */
@@ -114,6 +116,7 @@ const PRESENTATION_VALUES: Record<AnyPresentation, string> = {
   calendar: "kalender",
   gantt: "gantt",
   gallery: "galerie",
+  chart: "diagramm",
 };
 const RULE_PARAM = "abhaengige";
 const RULE_VALUES: Record<Exclude<ScheduleRule, "none">, string> = {

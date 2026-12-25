@@ -64,6 +64,34 @@ function numberText(value: number, format: NumberFormat | null): string {
   return amount.format(value);
 }
 
+/** With no more digits than can be read at a glance. */
+function shortText(value: number, format: NumberFormat | null): string {
+  const size = Math.abs(value);
+  const isCurrency = format?.kind === "currency";
+  const text = new Intl.NumberFormat("de-DE", {
+    ...(isCurrency && {
+      style: "currency",
+      currency: format.currency,
+      minimumFractionDigits: Number.isInteger(value) || size >= 1000 ? 0 : 2,
+    }),
+    ...(size > 0 && size < 1 && !isCurrency
+      ? { maximumSignificantDigits: 3 }
+      : { maximumFractionDigits: size >= 1e6 ? 1 : size >= 1000 ? 0 : 2 }),
+    ...(size >= 1e6 && { notation: "compact" }),
+  }).format(value);
+  return format?.kind === "percent" ? `${text}\u00a0%` : text;
+}
+
+/** A number that was calculated from many entries, null for how many there are. */
+export function amountText(
+  value: number,
+  field: EntryField | null,
+  isShort = false,
+): string {
+  const format = (field && shownAs(field)?.format) ?? null;
+  return isShort ? shortText(value, format) : numberText(value, format);
+}
+
 const NAMED: readonly BaseFieldType[] = ["person", "created_by", "updated_by"];
 
 function oneText(
@@ -170,6 +198,10 @@ export function groupText(
     as &&
     ["date", "created_at", "updated_at"].includes(as.type)
   ) {
+    if (interval === "week") {
+      const [year, week] = value.split("-W");
+      return `KW ${Number(week)}, ${year}`;
+    }
     if (interval === "month") return monthName.format(new Date(`${value}-01`));
     return value.split("-").reverse().join(".");
   }

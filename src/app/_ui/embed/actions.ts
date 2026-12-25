@@ -32,6 +32,7 @@ const TEXT = z.string().max(500);
 
 const GONE: Record<EmbedObject["kind"], string> = {
   board: "Dieses Board gibt es nicht mehr, oder du siehst es nicht.",
+  base: "Diese Base gibt es nicht mehr, oder du siehst sie nicht.",
   file: "Diese Datei gibt es nicht mehr, oder du siehst sie nicht.",
   page: "Diese Seite gibt es nicht mehr, oder du siehst sie nicht.",
 };
@@ -66,7 +67,7 @@ async function asActor<T>(
   }
 }
 
-/** Puts the board or file at the end of the page. */
+/** Puts the board, base or file at the end of the page. */
 export async function embedAction(
   pageId: string,
   object: ShownObject,

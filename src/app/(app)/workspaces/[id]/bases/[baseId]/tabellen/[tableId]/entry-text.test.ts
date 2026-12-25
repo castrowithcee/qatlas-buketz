@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { BaseEntry } from "@/lib/bases";
-import { entryName, entryPreview, readTexts, valueTexts } from "./entry-text";
+import {
+  entryName,
+  entryPreview,
+  groupText,
+  readTexts,
+  valueTexts,
+} from "./entry-text";
 import type { EntryField, ShownAs } from "./types";
 
 const people = [{ id: "p", name: "Anna", member: true }];
@@ -75,6 +81,20 @@ describe("a value as text", () => {
     expect(entryPreview(entry, fields, people)).toBe(
       "5,00\u00a0€, Sander, a.png, b.png, 3",
     );
+  });
+
+  it("names the groups of a date by their period", () => {
+    const field = { ...as("date"), id: "tag", name: "Tag" } as EntryField;
+    for (const [value, interval, text] of [
+      ["2027-01-03", "day", "03.01.2027"],
+      ["2026-W53", "week", "KW 53, 2026"],
+      ["2027-W01", "week", "KW 1, 2027"],
+      ["2027-01", "month", "Januar 2027"],
+      ["2027", "year", "2027"],
+      [null, "week", "Ohne Wert"],
+    ] as const) {
+      expect(groupText(field, { value }, interval, [])).toBe(text);
+    }
   });
 
   it("reads only texts from what was sent", () => {
