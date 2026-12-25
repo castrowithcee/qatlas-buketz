@@ -8,6 +8,7 @@ import {
   MENTIONS_JOB,
   tellTextMentions,
 } from "@/lib/notifications/text-mentions";
+import { DOMAIN_MAIL_JOB, mailDomainManagers } from "@/lib/shares/domain-job";
 import type { JobHandlers } from "../registry";
 
 export const zusammenarbeitHandlers: JobHandlers = {
@@ -15,4 +16,5 @@ export const zusammenarbeitHandlers: JobHandlers = {
   "notifications.deliver": deliverNotification,
   [PUSH_JOB]: deliverPush,
   [MENTIONS_JOB]: tellTextMentions,
+  [DOMAIN_MAIL_JOB]: (payload) => mailDomainManagers(payload),
 };

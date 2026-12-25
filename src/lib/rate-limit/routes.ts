@@ -81,4 +81,6 @@ export const SERVICES = {
   collab: "public below /collab/",
   reader: "internal",
   fetcher: "internal",
+  // Limits itself: lookups at the same time and per second, in memory.
+  "domain-check": "internal",
 } as const;

@@ -73,7 +73,7 @@ type ManagedTarget = {
 };
 
 /** What is to be published, if the actor may do that: a person who manages the place. */
-async function selectManagedTarget(
+export async function selectManagedTarget(
   client: PoolClient,
   actor: Actor,
   { kind, id }: PublicTarget,

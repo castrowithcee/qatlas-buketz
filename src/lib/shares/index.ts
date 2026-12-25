@@ -1,6 +1,8 @@
 export * from "./access";
 export * from "./candidates";
 export * from "./content";
+export { getDomainLink } from "./domain-serving";
+export * from "./domains";
 export type { EndingShares } from "./ending";
 export {
   getSharedDownload,
