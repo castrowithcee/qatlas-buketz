@@ -1,7 +1,8 @@
 import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
 import { getBaseEntry } from "./entries";
-import { UUID } from "./shared";
+import type { BaseProtection } from "./rules";
+import { PROTECTION, UUID } from "./shared";
 
 /**
  * Buttons of a base on a page. A block names the field of the button and the entry that it is about, and pressing it is
@@ -10,7 +11,12 @@ import { UUID } from "./shared";
 
 /** What a block with a button shows whoever reads the page. */
 export type ShownButton = {
-  base: { id: string; workspaceId: string; name: string };
+  base: {
+    id: string;
+    workspaceId: string;
+    name: string;
+    protection: BaseProtection;
+  };
   /** Null when the field is gone or no button. */
   tableId: string | null;
   /** Null when it is gone. */
@@ -31,8 +37,9 @@ export async function resolveShownButton(
     const bases = await client.query<
       ShownButton["base"] & { canPress: boolean }
     >(
-      `SELECT b.id, b.workspace_id AS "workspaceId", b.name,
-              b.archived_at IS NULL AND app.has_place_permission(b.id, 'project.edit') AS "canPress"
+      `SELECT b.id, b.workspace_id AS "workspaceId", b.name, ${PROTECTION} AS protection,
+              b.archived_at IS NULL AND app.base_refusal(b.id) IS NULL
+                AND app.has_place_permission(b.id, 'project.edit') AS "canPress"
          FROM base b WHERE b.id = $1`,
       [baseId],
     );

@@ -45,7 +45,10 @@ vi.mock(
   () => ({ pressButtonAction: server.press, buttonRunAction: server.run }),
 );
 
-const base = { id: "b", workspaceId: "w", name: "Lager" };
+const base = {
+  ...{ id: "b", workspaceId: "w", name: "Lager" },
+  protection: "none" as const,
+};
 const shown: EmbeddedForm = {
   ...{ base, table: { id: "t", name: "Bestellungen" }, version: 1, gaps: [] },
   form: {
@@ -167,6 +170,10 @@ it("presses the button of the base for its entry", async () => {
 
 it.each<[Partial<ShownButton>, RegExp]>([
   [{ canPress: false }, /bearbeiten dürfen/],
+  [
+    { canPress: false, base: { ...base, protection: "locked" } },
+    /Base ist gesperrt/,
+  ],
   [{ usable: false }, /keine Regel aktiv/],
   [{ entry: null }, /gibt es nicht mehr/],
   [{ tableId: null, entry: null }, /gibt es nicht mehr/],

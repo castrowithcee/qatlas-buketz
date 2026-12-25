@@ -4,6 +4,7 @@ import { useCallback, useState } from "react";
 import { fetchForm } from "@/app/(app)/workspaces/[id]/bases/[baseId]/einbettung/request";
 import { searchLinksAction } from "@/app/(app)/workspaces/[id]/bases/[baseId]/tabellen/[tableId]/link-actions";
 import { API_V1_PREFIX } from "@/lib/auth/routes";
+import { BASE_AT_REST, baseLockOf } from "../base-locked";
 import { gapReasons } from "../apps/gap-notes";
 import { EntryForm } from "../entry-form/entry-form";
 import { sendForm } from "../entry-form/send";
@@ -49,6 +50,7 @@ export function FormView({
   }
   const { base, form, table, accountId, canSend = false } = answer ?? {};
   const canSetUp = answer?.canChange === true && !isPageLocked && onChange;
+  const lock = base && baseLockOf(base);
   const path = `${API_V1_PREFIX}pages/${pageId}/base-forms/${formId}/submissions`;
   const missing = canSetUp ? gapReasons(answer.gaps) : [];
   return (
@@ -92,7 +94,7 @@ export function FormView({
               ? { data: found.hits, more: found.more }
               : null;
           }}
-          lockedNote={LOCKED}
+          lockedNote={lock ? BASE_AT_REST[lock] : LOCKED}
         />
       )}
       {isSettingUp && base && (

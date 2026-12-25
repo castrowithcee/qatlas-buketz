@@ -468,6 +468,25 @@ describe("on other pages", () => {
     }
   });
 
+  it("takes nothing while the base is locked, and says so", async () => {
+    const protect = (protection: string) =>
+      ok(call("member", "PUT", `/bases/${base}/protection`, { protection }));
+    const path = `/pages/${page}/base-forms/${form.id}/submissions`;
+    const body = { values: { [orders.name]: "Gesperrt" } };
+    await protect("locked");
+    try {
+      expect(await show(guest)).toMatchObject({
+        ...{ base: { protection: "locked" }, canSend: false },
+      });
+      expect(await fill(guest, body.values)).toEqual({ status: "locked" });
+      expect(await status(call("guest", "POST", path, body))).toBe(409);
+      expect(stored("Gesperrt")).toEqual([]);
+    } finally {
+      await protect("none");
+    }
+    expect(await show(guest)).toMatchObject({ canSend: true });
+  });
+
   it("is told where the base is used and what a deletion of its table touches", async () => {
     const other = await addPage("Nur Knopf", buttonBlock());
     const used = await waitFor(

@@ -26,7 +26,9 @@ export async function sendForm(
   }
   const { error } = await jsonOf(response);
   if (status === 404) return { status: "gone" };
-  if (error?.code === "form_unavailable") return { status: "closed" };
+  if (error?.code === "form_unavailable" || error?.code === "base_locked") {
+    return { status: "closed" };
+  }
   if (status === 400 && error?.field?.startsWith("values.")) {
     return { status: "invalid", fieldId: error.field.slice("values.".length) };
   }

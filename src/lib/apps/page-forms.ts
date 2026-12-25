@@ -7,8 +7,13 @@ import {
   writeEntries,
   type WriteBaseEntryResult,
 } from "@/lib/bases/entries";
-import { MAX_PAGE_FORMS } from "@/lib/bases/rules";
-import { UUID } from "@/lib/bases/shared";
+import { MAX_PAGE_FORMS, type BaseProtection } from "@/lib/bases/rules";
+import {
+  changingBase,
+  PROTECTION,
+  UUID,
+  type Refused,
+} from "@/lib/bases/shared";
 import { withActingAccount } from "@/lib/db";
 import { lockVersion, type VersionConflict } from "@/lib/db/version";
 import {
@@ -313,7 +318,12 @@ export async function changeBasePageForm(
 
 /** What a block with a form shows whoever reads the page. */
 export type ShownForm = {
-  base: { id: string; workspaceId: string; name: string };
+  base: {
+    id: string;
+    workspaceId: string;
+    name: string;
+    protection: BaseProtection;
+  };
   /** Null for a form or table that is gone, and for one of which nothing is left. */
   form: OpenPageForm | null;
   table: { id: string; name: string } | null;
@@ -335,8 +345,9 @@ export async function resolveShownForm(
   if (!UUID.test(baseId)) return null;
   return withActingAccount(actor, async (client) => {
     const bases = await client.query<ShownForm["base"] & { canSend: boolean }>(
-      `SELECT b.id, b.workspace_id AS "workspaceId", b.name,
-              b.archived_at IS NULL AND app.has_place_permission(b.id, 'project.edit') AS "canSend"
+      `SELECT b.id, b.workspace_id AS "workspaceId", b.name, ${PROTECTION} AS protection,
+              b.archived_at IS NULL AND app.base_refusal(b.id) IS NULL
+                AND app.has_place_permission(b.id, 'project.edit') AS "canSend"
          FROM base b WHERE b.id = $1`,
       [baseId],
     );
@@ -365,7 +376,7 @@ export async function resolveShownForm(
 
 export type SendBasePageFormResult =
   | { status: "sent" }
-  | { status: "not_found" | "forbidden" | "archived" }
+  | Refused
   /** Of a field that was sent, or of one that the form asks for. */
   | Extract<WriteBaseEntryResult, { status: "invalid_value" }>
   /** The table takes no entry of this form, whatever is filled in. */
@@ -379,7 +390,7 @@ export function sendBasePageForm(
   values: Record<string, unknown>,
 ): Promise<SendBasePageFormResult> {
   if (!UUID.test(pageId)) return Promise.resolve({ status: "not_found" });
-  return withActingAccount<SendBasePageFormResult>(actor, async (client) => {
+  return changingBase<SendBasePageFormResult>(actor, async (client) => {
     if (!(await seesPage(client, pageId))) return { status: "not_found" };
     const found = await selectForm(client, pageId, formId);
     if (!found) return { status: "not_found" };

@@ -6,6 +6,7 @@ import {
   buttonRunAction,
   pressButtonAction,
 } from "@/app/(app)/workspaces/[id]/bases/[baseId]/tabellen/[tableId]/button-actions";
+import { BASE_AT_REST, baseLockOf } from "../base-locked";
 import { NO_RULE } from "../button-run";
 import { RuleButton } from "../rule-button";
 import { ButtonSheet, type NamedButton } from "./button-sheet";
@@ -48,6 +49,7 @@ export function ButtonView({
     return <p data-live-bar>Knopf: Keine Berechtigung</p>;
   }
   const { base, tableId, entry } = answer ?? {};
+  const lock = base && baseLockOf(base);
   const pressed = tableId ? { baseId, tableId, entryId, fieldId } : null;
   const reason = !answer
     ? problem
@@ -56,7 +58,9 @@ export function ButtonView({
     : !pressed || !entry
       ? GONE
       : !answer.canPress
-        ? NO_RIGHT
+        ? lock
+          ? BASE_AT_REST[lock]
+          : NO_RIGHT
         : !answer.usable
           ? NO_RULE
           : null;
@@ -80,11 +84,15 @@ export function ButtonView({
         gone={GONE}
         press={async () => {
           const answer = await pressButtonAction(pressed!);
-          return answer.status === "pressed"
-            ? answer
-            : {
-                status: answer.status === "not_found" ? "gone" : answer.status,
-              };
+          if (answer.status === "pressed") return answer;
+          const { status } = answer;
+          if (status === "not_found") return { status: "gone" };
+          if (status === "locked" || status === "restricted") {
+            // Protected just now, which the block then says.
+            reload();
+            return { status: "forbidden" };
+          }
+          return { status };
         }}
         run={(runId) => buttonRunAction(pressed!, runId)}
         onSettled={reload}

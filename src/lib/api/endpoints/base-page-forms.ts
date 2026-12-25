@@ -3,6 +3,7 @@ import { formSettingsSchema } from "@/lib/apps/format";
 import { MAX_PAGE_FORMS } from "@/lib/bases/rules";
 import { appGapSchema, versionField, type Endpoint } from "../contract";
 import { formFieldSchema } from "./app-access";
+import { BASE_NOT_PROTECTED } from "./base-protection";
 import { appFormSchema } from "./app-forms";
 import { NOT_LOCKED, pageParamsSchema } from "./projektwissen";
 
@@ -99,8 +100,7 @@ export const basePageFormEndpoints: Endpoint[] = [
     method: "POST",
     path: `${PAGE_FORM}/submissions`,
     summary: "Send a form of a page",
-    description:
-      "Adds an entry to the table of the form. Needs to see the page and the permission to edit in the base, 409 base_archived for an archived one. Values are checked as in the table, and a person can only be the own account. Any field that the form does not ask for is refused, also one that it presets. 409 form_unavailable when the table takes no entry of this form, whatever is filled in. A repeated request adds nothing more.",
+    description: `Adds an entry to the table of the form. Needs to see the page and the permission to edit in the base, 409 base_archived for an archived one. ${BASE_NOT_PROTECTED} Values are checked as in the table, and a person can only be the own account. Any field that the form does not ask for is refused, also one that it presets. 409 form_unavailable when the table takes no entry of this form, whatever is filled in. A repeated request adds nothing more.`,
     params: basePageFormParamsSchema,
     body: appFormSchema,
     responses: { 204: null },
