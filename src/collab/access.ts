@@ -2,6 +2,7 @@ import { errorFields, log } from "@/lib/log";
 import type { LiveAccess } from "@/lib/pages";
 import { COLLAB_CLOSE } from "@/lib/pages/collab-protocol";
 import type { Address, OpenConnection } from "./documents";
+import type { Guest, GuestLiveAccess } from "./guests";
 import type { Peer } from "./peer";
 
 /** Connections per query. One query runs at a time, however many have to be asked about. */
@@ -32,18 +33,22 @@ export class AccessWatch {
   constructor(
     private readonly check: (
       connections: OpenConnection[],
-    ) => Promise<LiveAccess[]>,
+    ) => Promise<(LiveAccess | GuestLiveAccess)[]>,
     /** Told after what a connection may do was applied to it and it goes on. */
     private readonly onApplied: (peer: Peer) => void,
   ) {}
 
-  get count(): number {
-    return this.peers.size;
-  }
-  countOf({ name }: Address): number {
+  /** Of accounts, for one document or all. */
+  countMembers(of?: Address): number {
     let count = 0;
-    for (const peer of this.peers) if (peer.address.name === name) count++;
+    for (const { guest, address } of this.peers) {
+      if (!guest && (!of || address.name === of.name)) count++;
+    }
     return count;
+  }
+  /** One for each connection. */
+  guests(): Guest[] {
+    return [...this.peers].flatMap(({ guest }) => guest ?? []);
   }
   forEach(work: (peer: Peer) => void): void {
     this.peers.forEach(work);
@@ -60,12 +65,12 @@ export class AccessWatch {
     this.due.delete(peer);
   }
 
-  /** The access of an account or in a workspace may have changed, or without an ID any. */
+  /** The access of an account, of a guest or in a workspace may have changed, or without an ID any. */
   changed(id?: string): void {
     for (const peer of this.peers) {
       if (
         id === undefined ||
-        id === peer.account!.actor.accountId ||
+        id === peer.who ||
         id === (peer.workspaceId ?? id)
       ) {
         this.suspect(peer);
@@ -120,15 +125,9 @@ export class AccessWatch {
   private async askAbout(peers: Peer[]): Promise<boolean> {
     const askedAt = Date.now();
     this.askedAt = askedAt;
-    let answers: LiveAccess[];
+    let answers: (LiveAccess | GuestLiveAccess)[];
     try {
-      answers = await this.check(
-        peers.map(({ account, address }) => ({
-          accountId: account!.actor.accountId,
-          sessionId: account!.sessionId,
-          address,
-        })),
-      );
+      answers = await this.check(peers.map((peer) => peer.asOpen));
     } catch (error) {
       if (!this.hasFailed) {
         log("error", "access not checked", errorFields(error));
@@ -143,9 +142,14 @@ export class AccessWatch {
     return true;
   }
 
-  private apply(peer: Peer, access: LiveAccess) {
+  private apply(peer: Peer, access: LiveAccess | GuestLiveAccess) {
     if (!access.isSignedIn) return peer.end(COLLAB_CLOSE.unauthenticated);
-    if (!access.canView) return peer.end(COLLAB_CLOSE.notFound);
+    if (!access.canView) {
+      return peer.end(
+        peer.guest ? COLLAB_CLOSE.guestEnded : COLLAB_CLOSE.notFound,
+      );
+    }
+    if ("endsAt" in access) peer.endAt(access.endsAt);
     peer.workspaceId = access.workspaceId!;
     peer.setCanEdit(access.canEdit);
     peer.canSeeHistory = access.canSeeHistory;

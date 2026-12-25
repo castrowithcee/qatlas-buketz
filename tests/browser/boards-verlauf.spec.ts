@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { buffer } from "node:stream/consumers";
 import type { Page } from "@playwright/test";
 import { baseUrl } from "../integration/stack";
-import { expect, hydrated, test, type Member } from "./fixtures";
+import { expect, goTo, hydrated, type Member, test } from "./fixtures";
 
 type Element = Record<string, unknown> & { id: string };
 
@@ -98,7 +98,7 @@ test("shows the versions of a board and restores one into an open board", async 
     open.getByRole("region", { name: "Zeichenfläche Kästen" }),
   ).toBeVisible();
 
-  await page.goto(`${member.project.path}/boards/${id}`);
+  await goTo(page, `${member.project.path}/boards/${id}`);
   await page.getByRole("link", { name: "Verlauf", exact: true }).click();
   await expect(page).toHaveURL(/\/verlauf$/);
   await isLoaded(page, /^Fassung vom /);

@@ -295,7 +295,8 @@ describe("what a connection took off the page itself", () => {
     return Object.assign(page, {
       connect(account: string, connection: string) {
         const actor = accountActor(account);
-        connections.push({ context: { peer: { account: { actor } } } });
+        const peer = { who: actor.accountId, reader: actor };
+        connections.push({ context: { peer } });
         const doc = new Y.Doc();
         const follow = () =>
           Y.applyUpdate(doc, Y.encodeStateAsUpdate(document), "service");

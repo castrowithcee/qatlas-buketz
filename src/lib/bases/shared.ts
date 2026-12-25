@@ -29,11 +29,13 @@ export type Refused = { status: "not_found" | "forbidden" | "archived" };
 /**
  * Locks the base for a change of its tables or fields, or tells why there is none. The lock orders these
  * changes, because a position is judged by other rows, and keeps the base from being archived
- * meanwhile. Adding rows that refer to the base does not wait for it.
+ * meanwhile. Adding rows that refer to the base does not wait for it. FOR SHARE only keeps others from such
+ * a change: whoever writes entries goes on.
  */
 export async function lockBase(
   client: PoolClient,
   baseId: string,
+  strength: "FOR NO KEY UPDATE" | "FOR SHARE" = "FOR NO KEY UPDATE",
 ): Promise<Refused | { status: "ok"; workspaceId: string }> {
   const may = (permission: "project.view" | "project.manage") =>
     clientHasPlacePermission(client, "base", baseId, permission);
@@ -44,7 +46,7 @@ export async function lockBase(
     archived: boolean;
   }>(
     `SELECT workspace_id AS "workspaceId", archived_at IS NOT NULL AS archived
-       FROM base WHERE id = $1 FOR NO KEY UPDATE`,
+       FROM base WHERE id = $1 ${strength}`,
     [baseId],
   );
   const { workspaceId, archived } = rows[0]!;

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { choosePlace, expect, hydrated, sql, test } from "./fixtures";
+import { choosePlace, expect, goTo, hydrated, sql, test } from "./fixtures";
 
 test("opens the own area, writes a page, invites and takes a team page in", async ({
   page,
@@ -46,7 +46,7 @@ INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id)
   await expect(editor).toContainText("Nur für mich");
 
   // A team page moves in, and who loses it is named.
-  await page.goto(`/workspaces/${workspace}/wissen/${teamspace}/seiten/neu`);
+  await goTo(page, `/workspaces/${workspace}/wissen/${teamspace}/seiten/neu`);
   await hydrated(title);
   await title.fill("Teamseite");
   await title.press("Enter");
@@ -67,10 +67,7 @@ INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id)
   await sheet.getByRole("button", { name: "Jetzt verschieben" }).click();
   await expect(page).toHaveURL(new RegExp(`${area}/seiten/.+`));
 
-  // WebKit may still be finishing the navigation of the move, which ends another one.
-  await expect(async () => {
-    await page.goto(`${area}/einstellungen/personen`);
-  }).toPass();
+  await goTo(page, `${area}/einstellungen/personen`);
   const who = page.getByLabel("Person hinzufügen", { exact: true });
   await hydrated(who);
   await who.fill(colleague.email);

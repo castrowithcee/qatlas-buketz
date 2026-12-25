@@ -1,3 +1,4 @@
+import type { AppGap, AppIssue } from "@/lib/apps/format";
 import type { FormulaError } from "@/lib/formulas";
 
 /**
@@ -7,7 +8,7 @@ import type { FormulaError } from "@/lib/formulas";
  * for faults). A version conflict also carries currentVersion, a refused content of a page the blocks
  * or losses it is about, that of a board the elements, a refused move of files the tasks that keep
  * them, a refused list of objects those that refuse, a refused description of a task the one that is
- * there now, and a refused formula its errors.
+ * there now, a refused formula its errors, and a refused app its issues or gaps by page and block.
  */
 
 export type ApiErrorStatus =
@@ -36,6 +37,8 @@ type ApiErrorDetails = {
   current?: { description: string; descriptionRevision: number };
   limit?: { name: LimitName; value: number; retryAfter: number };
   formulaErrors?: FormulaError[];
+  appIssues?: AppIssue[];
+  appGaps?: AppGap[];
 };
 
 /** One of several objects that a call names together, and why nothing was done with any of them. */
@@ -96,6 +99,8 @@ export function errorBody(init: ApiErrorInit): ApiErrorBody {
       ...(init.formulaErrors === undefined
         ? {}
         : { formulaErrors: init.formulaErrors }),
+      ...(init.appIssues === undefined ? {} : { appIssues: init.appIssues }),
+      ...(init.appGaps === undefined ? {} : { appGaps: init.appGaps }),
     },
   };
 }

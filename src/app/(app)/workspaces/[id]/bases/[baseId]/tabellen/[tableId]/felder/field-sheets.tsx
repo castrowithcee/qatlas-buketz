@@ -28,11 +28,10 @@ import {
 import { ConvertSection } from "./convert-section";
 import { typeText } from "./field-text";
 import { FormulaSheet, type FieldText } from "./formula-sheet";
+import { CreateLinkSheet, EditLinkSheet } from "./link-sheet";
+import { CreateLookupSheet } from "./lookup-sheet";
 import type { People, Place, ShownField } from "./types";
 
-const CREATABLE = BASE_FIELD_TYPES.filter(
-  (type) => type !== "link" && type !== "lookup",
-);
 const takesValue = (type: BaseFieldType) =>
   !isComputed(type) && type !== "link" && type !== "file" && type !== "button";
 
@@ -171,6 +170,7 @@ export function CreateFieldSheet({
 }) {
   const [type, setType] = useState<BaseFieldType>("text");
   const [error, setError] = useState<string>();
+  const [switched, setSwitched] = useState(false);
   // Kept here, because a formula has a window of its own.
   const [text, setText] = useState<FieldText>({ name: "", description: "" });
   const typeSelect = (
@@ -178,8 +178,13 @@ export function CreateFieldSheet({
       label="Typ"
       name="type"
       value={type}
-      onChange={(event) => setType(event.target.value as BaseFieldType)}
-      options={CREATABLE.map((id) => ({
+      onChange={(event) => {
+        setSwitched(true);
+        setType(event.target.value as BaseFieldType);
+      }}
+      // Some types have a window of their own, which would otherwise lose the focus of the choice.
+      data-autofocus={switched ? "" : undefined}
+      options={BASE_FIELD_TYPES.map((id) => ({
         id,
         name: BASE_FIELD_TYPE_LABELS[id],
       }))}
@@ -195,6 +200,36 @@ export function CreateFieldSheet({
         typeSelect={typeSelect}
         onClose={onClose}
         onSaved={(fieldId) => onCreated(fieldId, false)}
+      />
+    );
+  }
+  if (type === "link") {
+    return (
+      <CreateLinkSheet
+        place={place}
+        title="Feld anlegen"
+        after={after}
+        text={text}
+        onText={setText}
+        head={() => typeSelect}
+        focusName={!switched}
+        onClose={onClose}
+        onCreated={(fieldId) => onCreated(fieldId, false)}
+      />
+    );
+  }
+  if (type === "lookup") {
+    return (
+      <CreateLookupSheet
+        place={place}
+        after={after}
+        text={text}
+        onText={setText}
+        typeSelect={typeSelect}
+        focusName={!switched}
+        onLink={() => setType("link")}
+        onClose={onClose}
+        onCreated={(fieldId) => onCreated(fieldId, false)}
       />
     );
   }
@@ -224,7 +259,7 @@ export function CreateFieldSheet({
         maxLength={ENTRY_NAME_MAX_LENGTH}
         value={text.name}
         onChange={(event) => setText({ ...text, name: event.target.value })}
-        data-autofocus
+        data-autofocus={switched ? undefined : ""}
       />
       {typeSelect}
       <p className="text-muted">
@@ -280,6 +315,17 @@ type EditProps = {
 export function EditFieldSheet(props: EditProps) {
   // Decided once, so that nothing entered is lost when the field changes.
   const [hasEditor] = useState(!!props.field.formula);
+  if (props.field.type === "link") {
+    return (
+      <EditLinkSheet
+        place={props.place}
+        fieldId={props.field.id}
+        title={`Feld ${props.field.name}`}
+        focusDescription={props.part === "description"}
+        onClose={props.onClose}
+      />
+    );
+  }
   return hasEditor ? (
     <EditFormulaSheet {...props} />
   ) : (

@@ -285,7 +285,13 @@ export async function openBeside(page: Page, path: string) {
   return other;
 }
 
-/** After a change: WebKit takes back a reload that meets the refresh of the view, so it is tried again. */
+/** After a change: WebKit takes back a navigation that meets the refresh of the view, so it is tried again. */
+export const goTo = (page: Page, path: string) =>
+  expect(async () => {
+    await page.goto(path);
+  }).toPass();
+
+/** The same for a reload. */
 export const reload = (page: Page) =>
   expect(async () => {
     await page.reload();

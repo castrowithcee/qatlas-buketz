@@ -32,7 +32,8 @@ const LIMITED_ROUTES: LimitedRoute[] = [
   },
   {
     pattern: /^\/collab\//,
-    limit: "connections per session or address, in memory",
+    limit:
+      "connections per session or address, of guests per address, in memory",
     by: "collab",
   },
   {
@@ -56,6 +57,12 @@ const LIMITED_ROUTES: LimitedRoute[] = [
   {
     pattern: /^\/s\//,
     limit: "requests per address, apart from those of the app",
+    by: "proxy",
+  },
+  {
+    pattern: /^\/g\//,
+    limit:
+      "requests of guests per address, apart from both, and attempts to come in",
     by: "proxy",
   },
   {

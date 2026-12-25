@@ -9,7 +9,12 @@ import {
 
 export type Person = {
   clientId: number;
-  /** Without the right to the history "Person" and a number, which stays with the connection. */
+  /** Whoever shows a guest says so beside the name, which can be that of a member. */
+  kind: "account" | "agent" | "guest";
+  /**
+   * Without the right to the history "Person" and a number, which stays with the connection. Empty for a guest whose
+   * name is not known.
+   */
   name: string;
   /** A CSS value. */
   color: string;
@@ -38,10 +43,13 @@ export function createPresence<Change extends { type: "agent" } = AgentChange>(
       if (clientId === awareness.clientID || !user?.key) return;
       let number = numbers.get(user.key);
       if (!number) numbers.set(user.key, (number = numbers.size + 1));
+      const kind = user.kind === "guest" ? "guest" : "account";
+      const unnamed = kind === "guest" ? "" : `Person ${number}`;
       const known = (COLLAB_COLORS as readonly string[]).includes(user.color);
       result.push({
         clientId,
-        name: names.get(user.key) ?? `Person ${number}`,
+        kind,
+        name: names.get(user.key) ?? unnamed,
         color: `var(--ink-${known ? user.color : "gray"})`,
         cursor: cursor ?? null,
       });

@@ -129,10 +129,10 @@ describe("AttachmentList", () => {
     expect(FakeRequest.sent).toHaveLength(0);
   });
 
-  it("opens an HTML file as a page with one click, once it is released", () => {
+  it("opens an HTML file as a page with one click, once it is released", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn(async () => Response.json(null)),
+      vi.fn(async () => Response.json({ text: "<p>a</p>", isCut: false })),
     );
     const html = { contentType: "application/octet-stream" };
     show([
@@ -147,7 +147,7 @@ describe("AttachmentList", () => {
       screen.getByRole("button", { name: "Vorschau: „entwurf.html“" }),
     );
     expect(screen.getByRole("dialog", { name: "entwurf.html" })).toBeTruthy();
-    expect(screen.getByRole("tab", { name: "Quelltext" })).toBeTruthy();
+    expect(await screen.findByRole("tab", { name: "Quelltext" })).toBeTruthy();
   });
 
   it("says in words what the virus scan says", () => {

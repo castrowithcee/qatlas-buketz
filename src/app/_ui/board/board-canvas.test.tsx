@@ -6,7 +6,7 @@ import type { Patch } from "@/lib/boards/format/element";
 import { add, shape } from "@/lib/boards/format/test-board";
 import { BoardCanvas, MANY_ELEMENTS } from "./board-canvas";
 import type { BoardEditor, BoardSurfaceProps } from "./board-editor";
-import type { OpenBoard } from "./use-board";
+import type { OpenBoard } from "./open-board";
 
 const router = { push: vi.fn(), refresh: vi.fn() };
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
@@ -150,6 +150,42 @@ it("warns of a large board until it was read", async () => {
     screen.getByRole("button", { name: "Schließen" }).click(),
   );
   expect(says(/höchstens 10\.000/)).toBeNull();
+});
+
+it("keeps a guest out of the app", async () => {
+  const opened = vi.spyOn(window, "open").mockReturnValue(null);
+  opened.mockClear();
+  const images = { resolve: async () => null };
+  const canvas = (open: OpenBoard) => (
+    <BoardCanvas
+      board={open}
+      name="Shopweg"
+      look={look}
+      target={null}
+      guest={{ images }}
+    />
+  );
+  const open = board({ isOffline: true });
+  const view = render(canvas(open));
+  await screen.findByTestId("surface");
+  await act(async () => {});
+  expect(surface).toMatchObject({ images, canSetLook: false });
+  expect(says(/Lass das Fenster offen/)).not.toBeNull();
+  expect(says(/auf diesem Gerät/)).toBeNull();
+  for (const link of ["/suche", `${location.origin}/workspaces/w`]) {
+    expect(surface.hidesLink!(link)).toBe(true);
+    surface.onOpenLink(link);
+  }
+  expect(opened).not.toHaveBeenCalled();
+  surface.onOpenLink("https://example.org/x");
+  expect(opened.mock.calls[0]!.slice(1)).toEqual([
+    "_blank",
+    "noopener,noreferrer",
+  ]);
+  const less = { ...open, canEdit: false };
+  await act(async () => view.rerender(canvas(less)));
+  expect(router.push).not.toHaveBeenCalled();
+  expect(router.refresh).not.toHaveBeenCalled();
 });
 
 it("opens a link in the app or in a window of its own", async () => {

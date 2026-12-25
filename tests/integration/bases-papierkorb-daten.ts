@@ -69,7 +69,7 @@ COMMIT;`,
   );
 
 export function send(
-  method: "GET" | "POST" | "PATCH" | "DELETE",
+  method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE",
   path: string,
   who: Name = "manager",
   body?: object,
@@ -351,7 +351,7 @@ export async function stateOf(...tables: Table[]): Promise<unknown> {
   return withoutVersions(states);
 }
 
-type Kind = TrashedBaseObject["kind"];
+type Kind = Exclude<TrashedBaseObject["kind"], "app">;
 /** The time that its workspace keeps it is over. */
 export const expire = (kind: Kind, ...objects: string[]) =>
   admin(

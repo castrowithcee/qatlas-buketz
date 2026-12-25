@@ -28,6 +28,7 @@ import { SESSION_CHECKS } from "@/lib/rate-limit/clients";
 import { createCollab, type Collab } from "./server";
 import { PageProvider, PageSocket } from "@/app/_ui/editor/page-provider";
 import { openClient, type TestClient } from "./test-client";
+import { FORMAT_VERSION } from "@/lib/pages/format/types";
 
 /**
  * The service with real connections. Only sign-in and database are stand-ins: a list of changes per
@@ -185,7 +186,7 @@ async function openRaw(at = url, account = "") {
     socket.send(encoding.toUint8Array(encoder));
   };
   // Of the protocol: sign in, with format 1.
-  const signIn = () => send([2, 0, 1, "1".charCodeAt(0)]);
+  const signIn = () => send([2, 0, 1, String(FORMAT_VERSION).charCodeAt(0)]);
   return { socket, closed, received, send, signIn };
 }
 function startWith(text: string) {
@@ -423,9 +424,26 @@ it("ends a connection that sends something else than a page, and only that", asy
 });
 
 it.each([
-  ["nobody signed in", "", "1", COLLAB_CLOSE.unauthenticated],
-  ["nobody who sees the page", "outsider", "1", COLLAB_CLOSE.notFound],
+  [
+    "nobody signed in",
+    "",
+    String(FORMAT_VERSION),
+    COLLAB_CLOSE.unauthenticated,
+  ],
+  [
+    "nobody who sees the page",
+    "outsider",
+    String(FORMAT_VERSION),
+    COLLAB_CLOSE.notFound,
+  ],
   ["another format", "anna", "0", COLLAB_CLOSE.format],
+  // Its editor would lose what is new.
+  [
+    "an editor of the format before",
+    "anna",
+    String(FORMAT_VERSION - 1),
+    COLLAB_CLOSE.format,
+  ],
   ["an API token", "anna", "bkz_0123456789", COLLAB_CLOSE.format],
 ])("does not let in %s", async (_, account, token, close) => {
   startWith("Start");
@@ -777,7 +795,7 @@ describe("limits", () => {
       const raw = await openRaw(url, "anna");
       raw.signIn();
       await soon(() => expect(raw.received.length).toBeGreaterThan(0));
-      raw.send([2, 0, 1, "1".charCodeAt(0)], address);
+      raw.send([2, 0, 1, String(FORMAT_VERSION).charCodeAt(0)], address);
       await soon(() => expect(raw.closed).toEqual([4404]));
     }
   });
@@ -823,7 +841,7 @@ it("survives any message", async () => {
       socket.send(encoding.toUint8Array(encoder));
     };
     // Signs in with format 1, but for a few.
-    if (run % 6 > 0) send(2, 0, 1, "1".charCodeAt(0));
+    if (run % 6 > 0) send(2, 0, 1, String(FORMAT_VERSION).charCodeAt(0));
     for (let n = 0; n < 5; n++) {
       const length = Math.floor(random() * 30);
       const rest = Array.from({ length }, () => Math.floor(random() * 256));

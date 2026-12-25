@@ -12,6 +12,7 @@ import {
   collabBoardName,
   collabBoardPath,
   collabBoardToken,
+  collabGuestPath,
   collabPath,
   collabTaskName,
   collabTaskPath,
@@ -44,6 +45,7 @@ export function openBoardClient(
   boardId: string,
   headers: Record<string, string>,
   token?: string,
+  path = collabBoardPath(boardId),
 ) {
   const messages: CollabBoardMessage[] = [];
   /** Of the document this client has. */
@@ -51,7 +53,7 @@ export function openBoardClient(
     messages.findLast((it) => it.type === "generation")?.generation;
   const client = open(
     base,
-    collabBoardPath(boardId),
+    path,
     collabBoardName(boardId),
     headers,
     () => token ?? collabBoardToken(BOARD_FORMAT, generation()),
@@ -69,6 +71,24 @@ export function openBoardClient(
     edit: (...patches: Patch[]) => elements.edit(patches),
   });
 }
+
+/** A guest who came through this link. The headers have to hold the cookie for that. */
+export function openGuestClient(
+  base: string,
+  { boardId, linkId }: { boardId: string; linkId: string },
+  headers: Record<string, string>,
+  token?: string,
+) {
+  const path = collabGuestPath(boardId, linkId);
+  const client = openBoardClient(base, boardId, headers, token, path);
+  /** Every byte that came, one character for each. */
+  const received: string[] = [];
+  client.socket.on("message", ({ data }: { data: ArrayBuffer }) =>
+    received.push(Buffer.from(data).toString("latin1")),
+  );
+  return Object.assign(client, { received: () => received.join("\n") });
+}
+export type GuestClient = ReturnType<typeof openGuestClient>;
 
 /**
  * After an interruption the provider alone expects a single confirmation, however many messages it

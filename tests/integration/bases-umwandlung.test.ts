@@ -32,6 +32,7 @@ import {
   convertPart,
   convertValues,
 } from "@/lib/bases/conversion-job";
+import { calculatePart } from "@/lib/bases/formula-job";
 import type { BaseFieldType } from "@/lib/fields/value";
 import { createApiTokenValue } from "@/lib/tokens/token";
 import { withTransaction } from "./psql-db";
@@ -57,6 +58,9 @@ const ids = Object.fromEntries(names.map((n) => [n, randomUUID()])) as Record<
   string
 >;
 const ws = { own: randomUUID(), other: randomUUID() };
+/** Deleted by their tests, unless one fails. */
+const doomedOnes: string[] = [];
+const doomedFields: string[] = [];
 const tokens = {
   manager: createApiTokenValue(),
   editor: createApiTokenValue(),
@@ -97,8 +101,9 @@ INSERT INTO app.api_token (user_id, name, token_hash, prefix) VALUES
 
 afterAll(() =>
   admin(`DELETE FROM app.job WHERE type = '${BASE_CONVERSION_JOB}' AND status = 'queued'
-   AND key IN (SELECT id::text FROM app.base_field_with_trash WHERE workspace_id = '${ws.own}');
-DELETE FROM app.workspace WHERE id IN ('${ws.own}', '${ws.other}');
+   AND (key = ANY ('{${doomedFields.join(",")}}')
+        OR key IN (SELECT id::text FROM app.base_field_with_trash WHERE workspace_id = '${ws.own}'));
+DELETE FROM app.workspace WHERE id IN (${[ws.own, ws.other, ...doomedOnes].map((id) => `'${id}'`).join(",")});
 DELETE FROM app.auth_user WHERE id IN (${names.map((n) => `'${ids[n]}'`).join(",")});`),
 );
 
@@ -115,9 +120,10 @@ type Place = { base: string; table: string; name: string };
 async function newPlace(
   name: string,
   roles: Partial<Record<Name, string>> = { editor: "project_editor" },
+  workspace = ws.own,
 ): Promise<Place> {
-  const base = ok(await createBase(manager, ws.own, { name }), "created").base
-    .id;
+  const base = ok(await createBase(manager, workspace, { name }), "created")
+    .base.id;
   for (const [n, key] of Object.entries(roles)) {
     admin(`INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id)
   VALUES ('${base}', '${ws.own}', 'base', '${ids[n as Name]}', ${role(key)});`);
@@ -1064,6 +1070,109 @@ describe("formulas", () => {
       result: null,
       kept: false,
     });
+  });
+});
+
+// What the worker does runs in here, so that it overlaps with the deletion for sure.
+describe("a workspace that is deleted meanwhile", () => {
+  async function doomed() {
+    const workspace = randomUUID();
+    doomedOnes.push(workspace);
+    admin(`INSERT INTO app.workspace (id, name) VALUES ('${workspace}', 'Conversion 3 ${run}');
+INSERT INTO app.workspace_member (workspace_id, user_id, role_id)
+  VALUES ('${workspace}', '${ids.manager}', ${role("admin")});`);
+    const place = await newPlace("Deletion", {}, workspace);
+    const field = await add(place, { name: "Menge", type: "text" });
+    doomedFields.push(field);
+    await write(place, [{ [place.name]: "a", [field]: "10" }]);
+    return { workspace, place, field };
+  }
+
+  /** Lets the worker begin after the deletion has locked the workspace, and the deletion go on then. */
+  async function meets<T>(
+    workspace: string,
+    about: string,
+    work: (client: Parameters<typeof calculatePart>[0]) => Promise<T>,
+  ): Promise<T> {
+    const deletion = psqlConnection("postgres");
+    let out = "";
+    deletion.stdout!.on("data", (chunk: Buffer) => (out += chunk.toString()));
+    const says = (word: string) =>
+      waitFor(
+        async () => out,
+        (text) => text.includes(word),
+        30_000,
+        50,
+      );
+    try {
+      deletion.stdin!.write(
+        `BEGIN;\nSELECT 1 FROM app.workspace WHERE id = '${workspace}' FOR UPDATE;\n\\echo locked\n`,
+      );
+      expect(await says("locked")).toContain("locked");
+      const worked = withTransaction((client) => work(client as never));
+      // Judged below, also when the deletion fails first.
+      worked.catch(() => {});
+      const waiting = await waitFor(
+        async () =>
+          sql(`SELECT count(*) FROM pg_stat_activity
+                WHERE wait_event_type = 'Lock' AND query LIKE '%${about}%' AND pid <> pg_backend_pid()`),
+        (count) => count === "1",
+        20_000,
+        100,
+      );
+      expect(waiting, "workers that wait for the deletion").toBe("1");
+      deletion.stdin!.write(
+        `DELETE FROM app.workspace WHERE id = '${workspace}';\nCOMMIT;\n\\echo over\n`,
+      );
+      expect(await says("over")).not.toContain("ERROR");
+      return await worked;
+    } finally {
+      const closed = new Promise((resolve) => deletion.once("close", resolve));
+      deletion.stdin!.end();
+      await closed;
+    }
+  }
+
+  it("ends the conversion of a field", async () => {
+    const { workspace, place, field } = await doomed();
+    await apart(field, () => start(place, field, "number"));
+    expect(
+      await meets(workspace, field, (client) => convertPart(client, field)),
+    ).toBe("over");
+  });
+
+  it("ends the last step of a conversion", async () => {
+    const { workspace, place, field } = await doomed();
+    await apart(field, () => start(place, field, "number"));
+    expect(await part(field)).toMatchObject({ converted: 1 });
+    const { rows } = await meets(workspace, field, (client) =>
+      client.query("SELECT app.end_base_conversion($1, false) AS over", [
+        field,
+      ]),
+    );
+    expect(rows).toEqual([{ over: true }]);
+  });
+
+  it("ends the calculation of a table", async () => {
+    const { workspace, place } = await doomed();
+    const formula = await calculate(place, "Länge", "LEN({Menge})");
+    await calculated(place);
+    // As before the calculation, without a job, so that the worker of the stack leaves it alone.
+    admin(`SET session_replication_role = replica;
+UPDATE app.base_entry_with_trash SET doc = doc - '${formula}', formula_revision = 0 WHERE table_id = '${place.table}';
+DELETE FROM app.search_word WHERE workspace_id = '${workspace}';`);
+    expect(
+      await meets(workspace, place.table, (client) =>
+        calculatePart(client, place.table),
+      ),
+    ).toEqual({ calculated: 0, last: null });
+  });
+
+  it("ends what tells how far a calculation is", async () => {
+    const { workspace, place } = await doomed();
+    await meets(workspace, place.table, (client) =>
+      client.query("SELECT app.tell_base_calculation($1)", [place.table]),
+    );
   });
 });
 

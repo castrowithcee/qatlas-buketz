@@ -104,6 +104,7 @@ export function BoardTile({
             place={place}
             board={board}
             canEdit={canEdit}
+            canShare={board.canShare}
             inArea={inArea}
             // The time is only there for who may see the history.
             hasHistory={lastChange.at !== null}

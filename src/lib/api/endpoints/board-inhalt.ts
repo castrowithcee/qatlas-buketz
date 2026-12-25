@@ -114,6 +114,19 @@ export const replacedSchema = z.object({
   name: z.string(),
 });
 
+const boardActorSchema = actorSchema
+  .extend({
+    type: z.enum(["agent", "account", "guest"]),
+    guestName: z.string().optional().meta({
+      description:
+        "Only of a guest: the name they gave themselves. It proves nothing.",
+    }),
+  })
+  .meta({
+    description:
+      "Who acted. With type agent it was an agent with a token of the account, not the person. Show tokenName first then. A guest had the link to the board and no account. Never show guestName without saying that.",
+  });
+
 const versionShape = {
   number: z.int().meta({
     description:
@@ -122,7 +135,7 @@ const versionShape = {
   boardName: z.string(),
   reason: z.enum(BOARD_SAVE_REASONS).meta({
     description:
-      "Why it was made. automatic: the board rested for five minutes, or its first unsaved change was 30 minutes ago. requested: somebody asked for it. before_agent: what others had changed when an agent was about to write. agent: what the agent has written. before_restore and before_replace: what a restored version or a file was about to replace.",
+      "Why it was made. automatic: the board rested for five minutes, or its first unsaved change was 30 minutes ago. requested: somebody asked for it. before_agent: what others had changed when an agent was about to write. agent: what the agent has written. before_guest: the board when somebody without an account was about to draw for the first time. before_restore and before_replace: what a restored version or a file was about to replace.",
   }),
   name: z.string().nullable().meta({
     description: "The name of a requested version, null for all others.",
@@ -130,7 +143,7 @@ const versionShape = {
   revision: z
     .int()
     .meta({ description: "The revision of the content it holds." }),
-  actors: z.array(actorSchema).meta({
+  actors: z.array(boardActorSchema).meta({
     description:
       "Everybody who changed something since the version before. Empty when nothing had changed.",
   }),

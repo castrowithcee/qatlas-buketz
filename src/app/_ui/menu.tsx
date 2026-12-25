@@ -267,6 +267,10 @@ export function MenuPopover({
         }
         if (event.target instanceof HTMLInputElement) {
           // The keys belong to the field; only the search hands on to the items.
+          // Enter in the search must not send a form around the menu.
+          if (event.target.type === "search" && event.key === "Enter") {
+            event.preventDefault();
+          }
           if (event.target.type !== "search" || event.key !== "ArrowDown") {
             return;
           }

@@ -169,6 +169,7 @@ const LINK_KINDS = {
   task: "Aufgabe",
   project: "Projekt",
   teamspace: "Teamspace",
+  board: "Board",
   base: "Base",
   account: "Erwähnung",
 } as const;

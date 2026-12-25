@@ -7,12 +7,16 @@ import type { UploadPlace } from "../uploads/uploads";
 import type { PageDisplay } from "../editable-page";
 import { OutlineButtonRoom } from "../page-outline-button";
 import { useSetLiveOutline } from "../page-outline-source";
+import { createBoardAction } from "../board-actions";
 import { followChanges } from "../follow-changes";
+import { findTargetsAction } from "../link-actions";
 import { loadSharedTitlesAction, loadTitlesAction } from "./actions";
 import {
   loadFileStatesAction,
   loadSharedFileStatesAction,
 } from "./files/actions";
+import type { BoardSource } from "./boards/sheet";
+import { ShownBoards } from "./boards/shown";
 import { FileStates } from "./files/states";
 import { previewsFrom } from "./links/source";
 import { LiveEditor, type LiveWords } from "./live-editor";
@@ -55,6 +59,22 @@ const WORDS: LiveWords = {
     "Diese Seite enthält Bausteine, die sich hier nicht bearbeiten lassen. Du kannst sie lesen.",
   manyBlocks: "Diese Seite hat",
 };
+
+/** The boards that a page can show, and new ones in its place. */
+function boardsOf(
+  pageId: string,
+  { kind, id }: UploadPlace,
+): BoardSource | undefined {
+  if (kind === "base") return undefined;
+  return {
+    find: (text) =>
+      findTargetsAction(
+        { kind: "page", id: pageId },
+        { text, kinds: ["board"], browse: true },
+      ),
+    create: (name) => createBoardAction({ kind, id }, name),
+  };
+}
 
 const NO_OUTLINE = { headings: [], focus: () => false };
 
@@ -122,6 +142,21 @@ export function PageEditor(props: PageEditorProps) {
     });
     return following.stop;
   }, [workspaceId, states, isShared]);
+  const [shownBoards] = useState(() => new ShownBoards());
+  useEffect(() => {
+    if (isShared) return;
+    const following = followChanges({
+      workspaceId,
+      concerns: ({ type, id, kind }) =>
+        (type === "board" && shownBoards.has(id)) || kind.startsWith("access_"),
+      refresh() {
+        shownBoards.changed();
+        following.refreshed();
+      },
+      onConnection: () => {},
+    });
+    return following.stop;
+  }, [workspaceId, shownBoards, isShared]);
   const { kind, id, maxFileBytes } = place ?? {};
   const files = useMemo(
     () =>
@@ -143,6 +178,7 @@ export function PageEditor(props: PageEditorProps) {
       schema="page"
       files={files}
       fileStates={states}
+      shownBoards={shownBoards}
       words={WORDS}
       loadTitles={(targets) =>
         isShared
@@ -157,6 +193,7 @@ export function PageEditor(props: PageEditorProps) {
       {...(!isShared && {
         findTargets: findFrom("page", pageId),
         mentions: mentionsFrom("page", pageId),
+        boards: boardsOf(pageId, place),
       })}
       action={() => <OutlineButtonRoom />}
       onEdit={outline.read}

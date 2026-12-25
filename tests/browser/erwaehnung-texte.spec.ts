@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { devices, type Page } from "@playwright/test";
 import { baseUrl, psql, psqlSession, waitFor } from "../integration/stack";
-import { expect, hydrated, test } from "./fixtures";
+import { expect, goTo, hydrated, test } from "./fixtures";
 
 type Member = {
   userId: string;
@@ -69,7 +69,7 @@ UPDATE app.job SET run_at = now() WHERE type = 'notifications.mentions' AND key 
 
 /** Opens the notification of who is signed in now. */
 async function follow(page: Page, title: string) {
-  await page.goto("/hinweise");
+  await goTo(page, "/hinweise");
   const entry = page
     .getByRole("list", { name: "Hinweise" })
     .getByRole("link", { name: new RegExp(title) });
@@ -171,7 +171,7 @@ test("mentions somebody in a description, and leads there", async ({
   await saved(page);
   await rest(id);
 
-  await page.goto("about:blank");
+  await goTo(page, "about:blank");
   await page.context().clearCookies();
   await colleague.signIn();
   await follow(page, title);

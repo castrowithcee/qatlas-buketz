@@ -261,6 +261,24 @@ describe("loading and rewriting", () => {
     expect(shown(fresh)).toBe(shown(board));
     expect(fresh.state().length).toBeLessThan(board.state().length / 2);
   });
+
+  it("holds what was replaced until it is written anew", () => {
+    const holds = (board: BoardDocument, value: string) =>
+      Buffer.from(board.state()).toString("latin1").includes(value);
+    const board = BoardDocument.create([text("a", "a0", { text: "Entwurf" })]);
+    board.edit([change("a", { note: "Zusatz" })]);
+    expect(board.hasCoveredValues()).toBe(false);
+    board.edit([change("a", { text: "Zweiter" })]);
+    board.edit([change("a", { text: "Fertig" })]);
+    // Only the first value stays.
+    expect(holds(board, "Zweiter")).toBe(false);
+    expect(holds(board, "Entwurf")).toBe(true);
+    expect(board.hasCoveredValues()).toBe(true);
+    const fresh = board.rewrite();
+    expect(holds(fresh, "Entwurf")).toBe(false);
+    expect(fresh.hasCoveredValues()).toBe(false);
+    expect(shown(fresh)).toBe(shown(board));
+  });
 });
 
 describe("checking a change before it is stored", () => {
@@ -303,6 +321,22 @@ describe("checking a change before it is stored", () => {
     if (result.status !== "ok") throw new Error(result.status);
     const board = BoardDocument.load([state, result.change!.update]);
     expect(board.get("a")!.link).toBeNull();
+  });
+
+  it("leaves out the fields that name a file to an editor", () => {
+    const state = stored();
+    const fileId = crypto.randomUUID();
+    const copy = new BoardCopy([state]);
+    const result = copy.join(
+      sent(state, (doc) => {
+        entry(doc, "a").set("fileId", fileId);
+        insert(doc, "b", shape("b", "a1", { type: "image", fileId }));
+      }),
+    );
+    expect(result).toMatchObject({ status: "ok", change: { newFiles: [] } });
+    for (const id of ["a", "b"]) {
+      expect(copy.get(id)).not.toHaveProperty("fileId");
+    }
   });
 
   it.each<[string, (doc: Y.Doc) => void]>([

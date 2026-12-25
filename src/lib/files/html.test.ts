@@ -57,12 +57,71 @@ rel=preconnect href=//b.test><link/rel=dns-prefetch href=//c.test><meta http-equ
   });
 
   it("keeps everything else as it stands there", async () => {
-    const html = `<head><title>&lt;link></title><style>a{color:red}</style></head><link-card>x</link-card><a href="https://a.test">1 < 2</a><`;
+    const html = `<head><title>&lt;link></title><style>a{color:red}</style></head><link-card>x</link-card><a href="#ziel" hreflang=de>1 < 2</a><settings></settings><`;
     for (const size of [1, 5, Infinity]) {
       expect(await delivered(html, size)).toBe(html);
     }
     expect(await delivered("")).toBe("");
   });
+
+  it("leads nowhere else with a link, however it is written or cut in two", async () => {
+    for (const [html, page] of [
+      ['<a href="https://a.test">', '<a href="#https://a.test">'],
+      ["<A HREF=//a.test>", "<A HREF=#//a.test>"],
+      [`<a\nhref\t=\r\n' //a.test'>`, `<a\nhref\t=\r\n'# //a.test'>`],
+      [
+        '<a class="x"href="&#104;ttp://a.test">',
+        '<a class="x"href="#&#104;ttp://a.test">',
+      ],
+      ['<a href="&#35;x">', '<a href="#&#35;x">'],
+      [
+        '<svg><a xlink:href="//a.test"></a></svg>',
+        '<svg><a xlink:href="#//a.test"></a></svg>',
+      ],
+      ["<area href=\v//a.test>", "<area href=#\v//a.test>"],
+      ["<a h\0ref=//a.test>", "<a href=#//a.test>"],
+      ["<li\0nk rel=x>", "<basefont rel=x>"],
+      ['<a href="data-x">', '<a href="#data-x">'],
+      ['<a href="">', '<a href="#">'],
+      ["<base target=_blank>", "<basefont target=_blank>"],
+      [
+        '<a><animate attributeName="&#104;ref" to="//a.test"></animate><SET to="//a.test"/><animateColor /></a>',
+        '<a><x-animate attributeName="&#104;ref" to="//a.test"></x-animate><x-SET to="//a.test"/><x-animateColor /></a>',
+      ],
+    ] as const) {
+      for (const size of [1, 2, 3, 5, 8, 13, Infinity]) {
+        expect(await delivered(html, size), `${size}`).toBe(page);
+      }
+    }
+    for (const html of [
+      '<a href="#ziel">',
+      "<a href='#ziel'>",
+      "<a href = #ziel>",
+      '<a href= "#">',
+      '<image href="data:image/png;base64,AA">',
+      "<image xlink:href=DATA:image/png;base64,AA>",
+    ]) {
+      for (const size of [1, 4, 9, Infinity]) {
+        expect(await delivered(html, size), `${size}`).toBe(html);
+      }
+    }
+  });
+
+  it("takes no longer and holds no more for a text that was made to be slow", async () => {
+    const SPACE = " ".repeat(5_000_000);
+    const start = performance.now();
+    for (const [html, page] of [
+      [`<a href${SPACE}=${SPACE}"//a.test">`, /^<a href *= *"#\/\/a.test">$/],
+      [`<a href=${SPACE}#x>`, /^<a href= *#x>$/],
+    ] as const) {
+      expect(await delivered(html, 1_000)).toMatch(page);
+      expect(await delivered(html, 65_536)).toMatch(page);
+    }
+    for (const text of ["href", "href ", "href=", 'href="', "<", "<set", "h"]) {
+      await delivered(text.repeat(5_000_000 / text.length), 65_536);
+    }
+    expect(performance.now() - start).toBeLessThan(20_000);
+  }, 60_000);
 
   it("cannot choose another encoding, in which other bytes are tags", async () => {
     const utf16 = Buffer.concat([
@@ -124,11 +183,16 @@ describe("what is missing of an HTML file", () => {
       "<script>1</script>",
       '<SCRIPT\nsrc="a.js"></SCRIPT>',
       '<p>a</p><button class="a" onclick="b()">b</button>',
+      '<img alt=">" onerror=a()>',
+      "<svg/onload=a()>",
+      '<a href=" javascript:a()">a</a>',
+      '<script type="module">1</script>',
     ]) {
       expect(findMissing(html), html).toEqual({ scripts: true, loaded: false });
     }
     for (const html of [
       '<script type="application/ld+json">{}</script>',
+      '<p title="a onclick=b() <script>">on</p><title><script></title>',
       "<!-- <script>1</script> -->",
       "<p>on = off, &lt;script></p><scripted-x></scripted-x>",
     ]) {
@@ -144,6 +208,15 @@ describe("what is missing of an HTML file", () => {
       '<style>@import "a.css";</style>',
       "<div style=\"background:url('//a.test/b.png')\"></div>",
       '<iframe srcdoc="x"></iframe>',
+      '<img alt=">" src=bild.png>',
+      '<img srcset="bild.png 2x">',
+      '<svg><image href="bild.png"/></svg>',
+      '<svg><image xlink:href="//a.test/b.png"/></svg>',
+      '<object data="a.pdf"></object>',
+      '<input type="image" src="a.png">',
+      '<table background="a.png"></table>',
+      "<style>a{background:url( 'bild.png' )}</style>",
+      '<p style="background:url(bild.png)"></p>',
     ]) {
       expect(findMissing(html).loaded, html).toBe(true);
     }
@@ -153,6 +226,9 @@ describe("what is missing of an HTML file", () => {
       '<style>a{fill:url(#b);background:url("data:image/png;base64,AA")}</style>',
       '<link rel="canonical" href="https://a.test"><svg xmlns="http://www.w3.org/2000/svg"></svg>',
       "<!-- <img src=a.png> -->",
+      '<p style="background:url(&quot;data:image/png;base64,AA&quot;)">url(a.png)</p>',
+      '<svg><use href="#a"/><image href="data:image/png;base64,AA"/></svg>',
+      '<p title="<img src=a.png>">src=a.png</p>',
     ]) {
       expect(findMissing(html), html).toEqual(NOTHING);
     }
@@ -162,25 +238,30 @@ describe("what is missing of an HTML file", () => {
   });
 
   it("takes no longer for a text that was made to be slow", () => {
-    const LONG = 1_000_000;
+    const LONG = 5_000_000;
     const start = performance.now();
     for (const text of [
       "<!--",
       "<script",
-      "<script ",
+      "<style ",
       "<a on",
-      " ona",
+      " a=",
       "<img ",
-      " src",
+      ' src="',
+      "='",
+      "<a b='\" ",
       "url(",
       "@import ",
-      "<link ",
       "<iframe",
+      "/",
     ]) {
-      findMissing(text.repeat(LONG / text.length));
+      const many = text.repeat(LONG / text.length);
+      findMissing(many);
+      findMissing(`<img ${many}`);
+      findMissing(`<style>${many}`);
       findMissing(`<img${text}${" ".repeat(LONG)}`);
-      findMissing(`<a ${text}=${" ".repeat(LONG)}`);
+      findMissing(`<style>${text}${" ".repeat(LONG)}`);
     }
-    expect(performance.now() - start).toBeLessThan(10_000);
-  });
+    expect(performance.now() - start).toBeLessThan(30_000);
+  }, 60_000);
 });

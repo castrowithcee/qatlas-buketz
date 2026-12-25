@@ -27,3 +27,14 @@ export const FINDING_SQL = `(
      WHERE b.file_id = f.id AND b.scan_state = 'blocked'
        AND b.created_by = app.acting_account() AND b.number >= v.number
      ORDER BY b.number DESC LIMIT 1)`;
+
+/**
+ * What the guest of a board who uploaded the file f called themselves, empty once the board is gone
+ * for good, and null for a file of anybody else.
+ */
+export const FILE_GUEST = `CASE WHEN f.by_guest THEN COALESCE(
+    (SELECT o.guest_name FROM board_guest_file o WHERE o.file_id = f.id), '') END`;
+/** The same for one of its versions: a guest only uploads the first one. */
+export const versionGuest = (version: string) =>
+  `CASE WHEN ${version}.number = 1 THEN
+    (SELECT ${FILE_GUEST} FROM file f WHERE f.id = ${version}.file_id) END`;

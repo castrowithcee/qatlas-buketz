@@ -10,7 +10,7 @@ import { canonical } from "../format/canonical";
 import { examplePage } from "../format/example-page";
 import { createRandom, randomPage } from "../format/random-page";
 import { MARKS, NODES } from "../format/schema";
-import type { Page, UnknownNode } from "../format/types";
+import { FORMAT_VERSION, type Page, type UnknownNode } from "../format/types";
 import {
   createTypes,
   FRAGMENT,
@@ -118,7 +118,7 @@ function dump(type: unknown): unknown {
 }
 
 const OVERLAPPING: Page = {
-  formatVersion: 1,
+  formatVersion: FORMAT_VERSION,
   type: "doc",
   content: [
     {
@@ -152,7 +152,7 @@ describe("blocks and Yjs", () => {
       OVERLAPPING,
       ...randomPages(200, 1),
     ]) {
-      expect(readState(toDoc(page), 1).page).toEqual(page);
+      expect(readState(toDoc(page), FORMAT_VERSION).page).toEqual(page);
     }
   });
 
@@ -171,7 +171,7 @@ describe("blocks and Yjs", () => {
       prosemirrorToYXmlFragment(node, fragment);
 
       expect(dump(own.getXmlFragment(FRAGMENT))).toEqual(dump(fragment));
-      expect(readState(editor, 1).page).toEqual(page);
+      expect(readState(editor, FORMAT_VERSION).page).toEqual(page);
       // An editor that opens the page finds nothing to correct in it.
       let changes = 0;
       own.on("update", () => changes++);
@@ -199,7 +199,7 @@ describe("blocks and Yjs", () => {
     unknown.setAttribute("start", 1);
     unknown.setAttribute("color", null);
     doc.getXmlFragment(FRAGMENT).insert(0, [item, list, unknown] as never);
-    expect(readState(doc, 1).page.content).toEqual([
+    expect(readState(doc, FORMAT_VERSION).page.content).toEqual([
       { type: "taskItem", attrs: { id: "aaaaaaaaaaaa" } },
       { type: "orderedList" },
       { type: "poll", attrs: { start: 1, color: null } },

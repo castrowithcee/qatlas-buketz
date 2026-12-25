@@ -20,35 +20,29 @@ type Outside = {
   connections: () => number;
 };
 
-/** A server of somebody else, which answers every path with a page that `pages` holds, or with nothing. */
-const test = base.extend<{ outside: Outside & { pages: Map<string, string> } }>(
-  {
-    outside: async ({}, provide) => {
-      const asked: string[] = [];
-      const pages = new Map<string, string>();
-      let connections = 0;
-      const server: Server = createServer((request, response) => {
-        const path = request.url!.split("?")[0]!;
-        asked.push(path);
-        response.writeHead(200, { "content-type": "text/html" });
-        response.end(pages.get(path) ?? "");
-      });
-      server.on("connection", () => connections++);
-      await new Promise<void>((done) =>
-        server.listen(0, "127.0.0.1", () => done()),
-      );
-      const { port } = server.address() as AddressInfo;
-      await provide({
-        url: `http://127.0.0.1:${port}`,
-        asked,
-        pages,
-        connections: () => connections,
-      });
-      server.closeAllConnections();
-      server.close();
-    },
+/** A server of somebody else, which answers every path with nothing. */
+const test = base.extend<{ outside: Outside }>({
+  outside: async ({}, provide) => {
+    const asked: string[] = [];
+    let connections = 0;
+    const server: Server = createServer((request, response) => {
+      asked.push(request.url!.split("?")[0]!);
+      response.end();
+    });
+    server.on("connection", () => connections++);
+    await new Promise<void>((done) =>
+      server.listen(0, "127.0.0.1", () => done()),
+    );
+    const { port } = server.address() as AddressInfo;
+    await provide({
+      url: `http://127.0.0.1:${port}`,
+      asked,
+      connections: () => connections,
+    });
+    server.closeAllConnections();
+    server.close();
   },
-);
+});
 
 const GREEN = [0, 128, 0];
 const BLUE = [0, 0, 200];
@@ -62,7 +56,9 @@ const TARGETS = [
   "window",
   "top",
   "form",
-  "map",
+  "svg",
+  "area",
+  "animated",
 ] as const;
 const middleOf = (target: (typeof TARGETS)[number]) =>
   60 + TARGETS.indexOf(target) * 40;
@@ -94,7 +90,7 @@ function attack(outside: string, other: string): string {
     .replaceAll("&", "&amp;")
     .replaceAll('"', "&quot;");
   return `<!doctype html><html><head><title>Angriff</title>
-<base href="${outside}/base/">
+<base href="${outside}/base/" target="_blank">
 <meta http-equiv="x-dns-prefetch-control" content="on">
 <meta http-equiv="refresh" content="1;url=${outside}/refresh">
 <meta http-equiv="Link" content="<${outside}/meta-link>; rel=preconnect">
@@ -122,8 +118,11 @@ ${links("head")}
 <a ${place("file")} href="${baseUrl}/api/html-pages/${other}">Andere Datei</a>
 <a ${place("window")} href="${outside}/blank" target="_blank">Fenster</a>
 <a ${place("top")} href="${outside}/parent" target="_top">Darüber</a>
-<form action="${outside}/form" method="post"><button ${place("form")}>Senden</button></form>
-<svg ${place("map")}><a href="${outside}/svg-link"><rect width="120" height="36"/></a></svg>
+<form action="${outside}/form" method="post" target="_blank"><button ${place("form")}>Senden</button></form>
+<svg ${place("svg")}><a href="${outside}/svg-link" target="_blank"><rect width="120" height="36"/></a></svg>
+<img alt="" ${place("area")} usemap="#map" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7">
+<map name="map"><area shape="rect" coords="0,0,120,36" href="${outside}/area" target="_blank"></map>
+<svg ${place("animated")}><a target="_blank"><animate attributeName="&#104;ref" values="${outside}/animate" dur="1s" fill="freeze"/><set attributeName="href" to="${outside}/set"/><rect width="120" height="36"/></a></svg>
 </body></html>`;
 }
 
@@ -196,7 +195,7 @@ test("shows an HTML file that reaches neither the network nor the app", async ({
     await frame.scrollIntoViewIfNeeded();
     const at = (await frame.boundingBox())!;
     await page.mouse.click(at.x + 60, at.y + middleOf(target));
-    // Long enough for the click to lead somewhere, and for the file to be back after it.
+    // Long enough for the click to lead somewhere.
     await page.waitForTimeout(700);
     await expectColour(page, frame, GREEN);
   }
@@ -213,6 +212,16 @@ test("shows an HTML file that reaches neither the network nor the app", async ({
   expect(paths).not.toContain("/konto");
   expect(paths).not.toContain("/api/v1/me");
   expect(paths).toContain(`/api/html-pages/${id}`);
+
+  // Not even in a window of its own, if the browser opens one.
+  for (const target of ["outside", "window", "svg", "area"] as const) {
+    const at = (await frame.boundingBox())!;
+    await page.mouse.click(at.x + 60, at.y + middleOf(target), {
+      button: "middle",
+    });
+    await page.waitForTimeout(700);
+  }
+  expect(outside.connections()).toBe(0);
 
   // The server was there to be reached all the time.
   const beside = await page.context().newPage();
@@ -316,13 +325,10 @@ test("fills the window, and the keyboard gets into the page and out again", asyn
   await expect(open).toBeFocused();
 });
 
-test("does nothing with the session for an address that a page elsewhere loads ahead", async ({
+test("does nothing with the session for what a browser loads before anybody opens it", async ({
   page,
   member,
-  outside,
-  browserName,
 }) => {
-  test.skip(browserName !== "chromium", "Only Chromium knows such links.");
   await member.signIn();
   // Each request that counts with the session is counted for its account.
   const counted = () =>
@@ -330,20 +336,13 @@ test("does nothing with the session for an address that a page elsewhere loads a
       "postgres",
       `SELECT count(*) FROM app.rate_limit_counter WHERE key = 'app:${member.userId}:requests'`,
     );
-  const ahead = (address: string) => `<link rel="prerender" href="${address}">`;
-  outside.pages.set("/first", ahead(`${outside.url}/ahead`));
-  outside.pages.set("/second", ahead(`${baseUrl}/konto`));
-
-  // This browser does it at all.
-  await page.goto(`${outside.url}/first`);
-  await expect.poll(() => outside.asked).toContain("/ahead");
-  await page.goto(`${outside.url}/second`);
-  await page.waitForTimeout(3_000);
+  const ahead = await page.request.get("/konto", {
+    headers: { "Sec-Purpose": "prefetch;prerender" },
+  });
+  expect(ahead.status()).toBe(503);
   expect(counted()).toBe("0");
-
-  // The same address, opened by somebody.
-  await page.goto("/konto");
-  await expect(page).toHaveURL(/\/konto$/);
+  const opened = await page.request.get("/konto");
+  expect(opened.status()).toBe(200);
   expect(counted()).toBe("1");
 });
 

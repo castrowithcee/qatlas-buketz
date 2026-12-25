@@ -134,15 +134,21 @@ export const htmlRunHeaders = (
 
 /**
  * Browsers connect, or load a page ahead with its cookies, for <link> and <meta> whatever the policy
- * says, and <iframe srcdoc> can hold both. A tag needs its name in plain letters, so without them
- * there is none. The names taken instead are parsed the same way, but do nothing.
+ * says, and <iframe srcdoc> can hold both. Some connect to where a link leads before the sandbox
+ * stops the click, so every link stays in the file, and nothing may animate it to lead elsewhere.
+ * Tags and attributes need their names in plain letters, so without them there are none. The names
+ * taken instead are parsed the same way, but do nothing.
  */
-const withoutTags = (html: string) =>
+const withoutWays = (html: string) =>
   html
-    .replace(/<(?:link|meta)(?=[\s/>])/gi, "<basefont")
-    .replace(/<(\/?)iframe(?=[\s/>])/gi, "<$1noembed");
-/** The longest of these tags with the character after it. */
-const TAG_LENGTH = "</iframe>".length;
+    .replace(/<(?:link|meta|base)(?=[\s/>])/gi, "<basefont")
+    .replace(/<(\/?)iframe(?=[\s/>])/gi, "<$1noembed")
+    .replace(/<(\/?)(animate(?:color)?|set)(?=[\s/>])/gi, "<$1x-$2")
+    // The lookahead takes the quote for good, otherwise the # could land in front of it.
+    .replace(/href(?=([\t\n\f\r ]*=[\t\n\f\r ]*["']?))\1(?!#|data:)/gi, "$&#");
+/** What at the end of a part may go on in the next one as something of the above. */
+const OPEN_END =
+  /(?:<[^<]{0,13}|hr?e?|href[\t\n\f\r ]*(?:=[\t\n\f\r ]*["']?(?:da?t?a?)?)?)$/i;
 
 /** The content of an HTML file as UTF-8, without what makes a browser connect to somewhere. */
 export async function* withoutConnections(
@@ -150,47 +156,85 @@ export async function* withoutConnections(
 ): AsyncGenerator<Uint8Array> {
   const decoder = new TextDecoder();
   const encoder = new TextEncoder();
+  // Browsers do not agree on where they leave a NUL out, which could join a name.
+  const read = (chunk?: Uint8Array) =>
+    decoder.decode(chunk, { stream: chunk !== undefined }).replaceAll("\0", "");
   let rest = "";
   for await (const chunk of content) {
-    rest += decoder.decode(chunk, { stream: true });
-    // A tag that is cut in two waits for the rest of its name.
-    const last = rest.lastIndexOf("<");
-    const end =
-      last >= 0 && rest.length - last < TAG_LENGTH ? last : rest.length;
-    yield encoder.encode(withoutTags(rest.slice(0, end)));
+    rest += read(chunk);
+    const end = OPEN_END.exec(rest)?.index ?? rest.length;
+    yield encoder.encode(withoutWays(rest.slice(0, end)));
     rest = rest.slice(end);
+    // Only spaces around the = of an attribute get that long, and one says the same.
+    if (rest.length > 100) rest = rest.replace(/[\t\n\f\r ]+/g, " ");
   }
-  yield encoder.encode(withoutTags(rest + decoder.decode()));
+  yield encoder.encode(withoutWays(rest + read()));
 }
 
 /** What of the file is missing where it is shown without scripts and without the network. */
 export type HtmlMissing = { scripts: boolean; loaded: boolean };
 
-/** The text without everything between the marks, in one pass whatever stands in it. */
-function without(text: string, open: string, close: string): string {
-  let left = "";
-  let at = 0;
-  for (;;) {
-    const start = text.indexOf(open, at);
-    if (start < 0) return left + text.slice(at);
-    left += text.slice(at, start);
-    const end = text.indexOf(close, start + open.length);
-    if (end < 0) return left;
-    at = end + close.length;
-  }
-}
-
-// None of them may go over the same characters twice: the text is hostile and long.
-const SCRIPT =
-  /<script(?=[\s/>])(?![^<>]*\stype\s*=\s*["']?application\/(?:ld\+)?json)|<[a-z][^<>]*\son[a-z]+\s*=/;
-const LOADED =
-  /<iframe[\s/>]|<link\s[^<>]*\bstylesheet\b|<(?:img|frame|video|audio|source|embed|track)\s(?:[^<>]*\s)?(?:src|poster)\s*=\s*["']?(?!data:|["'#\s>])|@import\s+(?:url|["'])|url\(\s*["']?(?:https?:)?\/\//;
+// The text is hostile and long, so none of them may go over the same characters twice.
+const TAG = /<(?:!--|([a-z][^\s/>]*))/g;
+const ATTRIBUTE =
+  /[\s/]*([^\s/>=]+)(?:\s*=\s*(?:"([^"]*)"?|'([^']*)'?|([^\s>"'][^\s>]*)?))?/y;
+/** What stands in them is no tag. */
+const RAW = /^(?:script|style|textarea|title)$/;
+/** An element and its attribute that names something to load. */
+const LOADING =
+  /^(?:(?:img|input|frame|video|audio|source|embed|track) src|(?:img|source) srcset|video poster|object data|(?:image|use|feimage) (?:xlink:)?href|\S+ background)$/;
+const CSS_LOADING =
+  /@import\s*(?:url|["'])|url\((?=(\s*(?:["']|&quot;|&#39;)?))\1(?!data:|[#)"'&\s])/;
 
 /** Only what is certain by a look at the text. A mere link is nothing that is loaded. */
 export function findMissing(html: string): HtmlMissing {
-  const text = without(html.toLowerCase(), "<!--", "-->");
-  return {
-    scripts: SCRIPT.test(text),
-    loaded: LOADED.test(without(text, "<script", "</script")),
+  const text = html.toLowerCase();
+  const missing = { scripts: false, loaded: false };
+  let at = 0;
+  const upTo = (mark: string) => {
+    const end = text.indexOf(mark, at);
+    return end < 0 ? text.length : end;
   };
+  for (;;) {
+    TAG.lastIndex = at;
+    const tag = TAG.exec(text);
+    if (!tag) return missing;
+    at = TAG.lastIndex;
+    const name = tag[1];
+    if (!name) {
+      at = upTo("-->");
+      continue;
+    }
+    let runs = name === "script";
+    if (name === "iframe") missing.loaded = true;
+    for (;;) {
+      ATTRIBUTE.lastIndex = at;
+      const found = ATTRIBUTE.exec(text);
+      if (!found) break;
+      at = ATTRIBUTE.lastIndex;
+      const attribute = found[1]!;
+      const value = (found[2] ?? found[3] ?? found[4] ?? "").trim();
+      if (!value) continue;
+      if (/^on[a-z]/.test(attribute) || value.startsWith("javascript:")) {
+        missing.scripts = true;
+      }
+      if (name === "script" && attribute === "type") {
+        runs = value === "module" || /(?:java|ecma)script/.test(value);
+      }
+      if (
+        (LOADING.test(`${name} ${attribute}`) && !/^(?:#|data:)/.test(value)) ||
+        (name === "link" && attribute === "rel" && /stylesheet/.test(value)) ||
+        (attribute === "style" && CSS_LOADING.test(value))
+      ) {
+        missing.loaded = true;
+      }
+    }
+    if (runs) missing.scripts = true;
+    if (!RAW.test(name)) continue;
+    const start = at;
+    at = upTo(`</${name}`);
+    if (name === "style" && CSS_LOADING.test(text.slice(start, at))) {
+      missing.loaded = true;
+    }
+  }
 }

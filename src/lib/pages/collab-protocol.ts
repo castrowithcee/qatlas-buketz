@@ -21,6 +21,13 @@ export const collabBoardPath = (boardId: string) => `/collab/boards/${boardId}`;
 export const collabBoardName = (boardId: string) => `boards/${boardId}`;
 
 /**
+ * The same for a guest who came through this link. Only the cookie of the guest counts here, never a
+ * session of the app, and it counts nowhere else.
+ */
+export const collabGuestPath = (boardId: string, linkId: string) =>
+  `${collabBoardPath(boardId)}/gast/${linkId}`;
+
+/**
  * What a browser signs in to a board with: the format it knows and, unless its document is still
  * empty, the generation of that. The service tells the generation in front of the content. When the
  * board has another one, or gets it, the connection ends with `generation`: nothing of the document
@@ -58,6 +65,11 @@ export const COLLAB_CLOSE = {
   /** This page or the service has as many connections as it takes. The page is read without one. */
   full: { code: 4429, reason: "full" },
   unauthenticated: { code: 4401, reason: "unauthenticated" },
+  /**
+   * For guests of a board, whatever the reason: the link or the session is over, rests or never was.
+   * Nothing of the board may stay with the guest.
+   */
+  guestEnded: { code: 4411, reason: "ended" },
   /** The right to edit is gone. A new connection only reads. */
   forbidden: { code: 4403, reason: "forbidden" },
   /** The place of the board is only read since. A new connection only reads. */
@@ -85,8 +97,11 @@ export type CollabClose = (typeof COLLAB_CLOSE)[keyof typeof COLLAB_CLOSE];
  * service writes the rest and drops everything else a browser sends.
  */
 export type CollabPresence = {
-  /** `key` is random for each connection, `color` one of COLLAB_COLORS. */
-  user: { key: string; color: string; kind: "account" };
+  /**
+   * `key` is random for each connection, `color` one of COLLAB_COLORS. The name of a guest never
+   * stands without saying that it is one: it proves nothing.
+   */
+  user: { key: string; color: string; kind: "account" | "guest" };
   /** Yjs relative positions in the fragment of the page. Only of who may edit. */
   cursor: { anchor: unknown; head: unknown } | null;
 };
@@ -121,8 +136,8 @@ export const COLLAB_PRESENCE_PER_SECOND = 40;
 /** What the service tells a browser, as the payload of a stateless message in JSON. */
 export type CollabMessage =
   /**
-   * Names of others by their key, only for who may see the history. With `replace` whatever was
-   * known before is to be forgotten.
+   * Names of others by their key, only for who may see the history and for guests. With `replace`
+   * whatever was known before is to be forgotten.
    */
   | { type: "names"; replace: boolean; names: Record<string, string> }
   /**

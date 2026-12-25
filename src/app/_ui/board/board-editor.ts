@@ -8,7 +8,8 @@ export type BoardPoint = { x: number; y: number };
 /** Somebody else on the board, or an agent that has just changed something on it. */
 export type BoardFigure = {
   key: string;
-  kind: "account" | "agent";
+  kind: "account" | "agent" | "guest";
+  /** As it is written beside the pointer. That of a guest says that it is one. */
   name: string;
   /** Name of a text colour of pages (`--ink-*`). */
   color: string;
@@ -52,6 +53,8 @@ export interface BoardEditor {
 export type BoardImages = {
   /** Where to load it from, null when it cannot be shown. */
   resolve: (fileId: string) => Promise<string | null>;
+  /** The same for one that is pasted and may not be of this board, without waiting for it. */
+  resolveNow?: (fileId: string) => Promise<string | null>;
   /**
    * Stores a pasted or dropped one and gives the ID of its file. Fails with a message for the person. Left out, no
    * image can be added.
@@ -69,6 +72,13 @@ export type BoardSurfaceProps = {
   colorScheme: "light" | "dark";
   /** Stays the same one. */
   images: BoardImages;
+  /**
+   * Whether an address is not for this person. The surface shows an element without it, and nothing done here changes
+   * what the board holds. Stays the same one.
+   */
+  hidesLink?: (link: string) => boolean;
+  /** False where background and grid are only for others to change. */
+  canSetLook?: boolean;
   /** Follows a link of an element. Only called with an address that a board may hold. */
   onOpenLink: (url: string) => void;
   /** Says why something was not taken. */

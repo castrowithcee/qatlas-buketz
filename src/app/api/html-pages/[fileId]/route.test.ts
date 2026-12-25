@@ -52,7 +52,9 @@ describe("an HTML file as a page", () => {
     expect(response.headers.get("content-security-policy")).toMatch(
       /^sandbox; default-src 'none';.*frame-ancestors https:\/\/app\.test$/,
     );
-    expect(await response.text()).toBe(HTML.replace("<link", "<basefont"));
+    expect(await response.text()).toBe(
+      "<!doctype html><basefont rel=prerender href=#/konto><p>Hallo</p>",
+    );
     expect(getDownload).toHaveBeenCalledWith({ accountId: "a" }, "f");
   });
 

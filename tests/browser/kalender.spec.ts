@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import { expect, hydrated, reload, sql, test } from "./fixtures";
+import { expect, goTo, hydrated, reload, sql, test } from "./fixtures";
 
 // A month far ahead, so that nothing depends on the clock: "heute" is never in it.
 const MONTH = "monat=2031-03";
@@ -202,7 +202,7 @@ test.describe("on a wide screen", () => {
     await expect(page.getByRole("link", { name: "Verwerfen" })).toHaveCount(0);
 
     // What is stored is the calendar and not its month.
-    await page.goto((await open.getAttribute("href"))!);
+    await goTo(page, (await open.getAttribute("href"))!);
     await expect(
       page.getByRole("heading", { name: "Kalender", exact: true }),
     ).toBeAttached();

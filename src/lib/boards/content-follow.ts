@@ -1,5 +1,4 @@
 import type { PoolClient } from "pg";
-import type { Actor } from "@/lib/auth/actor";
 import { readAuthEnv } from "@/lib/auth/config";
 import { query, withActingAccount, withTransaction } from "@/lib/db";
 import { recordLinkChanges, type ChangedEnd } from "@/lib/links/store";
@@ -8,22 +7,26 @@ import {
   REWRITE_REST,
   rewriteSoon,
   selectRevision,
+  type Writer,
 } from "./content-sql";
 import { lockEditable, lockHead } from "./content-write";
 import { namedBy, wordsOf } from "./derive";
-import { BoardDocument } from "./format";
+import { BOARD_FORMAT, BoardDocument } from "./format";
 import { elementsOf, saveVersion } from "./version-save";
 import { selectSource } from "./write";
 
 /** What the worker does with the content of boards after it was written. */
 
-function parseJob(payload: unknown): { boardId: string; actor: Actor } {
+function parseJob(payload: unknown): { boardId: string; writer: Writer } {
   const { boardId, accountId, tokenId } = payload as {
     boardId: string;
-    accountId: string;
+    accountId: string | null;
     tokenId: string | null;
   };
-  return { boardId, actor: { accountId, tokenId: tokenId ?? undefined } };
+  const writer = accountId
+    ? { accountId, tokenId: tokenId ?? undefined }
+    : null;
+  return { boardId, writer };
 }
 
 /**
@@ -75,24 +78,32 @@ export async function followBoardContent(payload: unknown): Promise<void> {
 }
 
 /** The current content as who wrote last. Null when that one may not edit it any more. */
-const readAsWriter = (actor: Actor, boardId: string) =>
-  withActingAccount(actor, async (client) =>
-    (await selectSource(client, boardId)).status === "ok"
-      ? selectRevision(client, boardId)
-      : null,
-  );
+const readAsWriter = (writer: Writer, boardId: string) =>
+  writer
+    ? withActingAccount(writer, async (client) =>
+        (await selectSource(client, boardId)).status === "ok"
+          ? selectRevision(client, boardId)
+          : null,
+      )
+    : following(boardId, (client) => selectRevision(client, boardId));
 
 /**
  * Saves a version of a board that rests or has been changed for a while, acting as who wrote last. A
  * writer who may not edit it any more leaves it for the next change.
  */
 export async function saveRestingBoard(payload: unknown): Promise<void> {
-  const { boardId, actor } = parseJob(payload);
-  const stored = await readAsWriter(actor, boardId);
+  const { boardId, writer } = parseJob(payload);
+  const stored = await readAsWriter(writer, boardId);
   if (!stored) return;
   const { revision, updates } = stored;
   const saved = elementsOf(revision, BoardDocument.load(updates));
-  await withActingAccount(actor, async (client) => {
+  if (!writer) {
+    await following(boardId, (client) =>
+      saveVersion(client, boardId, saved, "automatic"),
+    );
+    return;
+  }
+  await withActingAccount(writer, async (client) => {
     const access = await lockEditable(client, boardId);
     if (access.status !== "ok") return;
     await saveVersion(client, boardId, saved, "automatic");
@@ -106,17 +117,37 @@ const SPARE_BYTES = 128 * 1024;
  * Writes the document of a board anew when it has grown well beyond what is in it and nobody has
  * changed it for a while. An open document holds on to every step ever made. Whoever still has the
  * old one learns by its generation that its changes do not fit any more.
+ *
+ * With links for guests a value that was replaced is reason enough. Then no account has to be able to
+ * edit the board any more.
  */
 export async function rewriteGrownBoard(payload: unknown): Promise<void> {
-  const { boardId, actor } = parseJob(payload);
-  const stored = await readAsWriter(actor, boardId);
+  const { boardId, writer: lastWriter } = parseJob(payload);
+  const links = await query<{ exist: boolean }>(
+    "SELECT app.has_board_guest_links($1) AS exist",
+    [boardId],
+  );
+  const hasGuestLinks = links.rows[0]!.exist;
+  const writer = hasGuestLinks ? null : lastWriter;
+  const stored = await readAsWriter(writer, boardId);
   if (!stored) return;
   const { revision, generation, updates } = stored;
   const board = BoardDocument.load(updates);
   const fresh = board.rewrite().state();
   const spare = Math.max(SPARE_BYTES, fresh.length / 2);
-  if (board.state().length - fresh.length <= spare) return;
-  await withActingAccount(actor, async (client) => {
+  const isGrown = board.state().length - fresh.length > spare;
+  if (!isGrown && !(hasGuestLinks && board.hasCoveredValues())) return;
+  if (!writer) {
+    await withTransaction(async (client) => {
+      const { rows } = await client.query<{ done: boolean }>(
+        "SELECT app.rewrite_board($1, $2, $3, $4, $5, $6) AS done",
+        [boardId, revision, generation, REWRITE_REST, BOARD_FORMAT, fresh],
+      );
+      if (!rows[0]!.done) await rewriteSoon(client, writer, boardId);
+    });
+    return;
+  }
+  await withActingAccount(writer, async (client) => {
     const access = await lockEditable(client, boardId);
     if (access.status !== "ok") return;
     const head = await lockHead(client, boardId);
@@ -127,7 +158,7 @@ export async function rewriteGrownBoard(payload: unknown): Promise<void> {
     );
     if (head.generation !== generation) return;
     if (head.revision !== revision || !rows[0]!.rests) {
-      return rewriteSoon(client, actor, boardId);
+      return rewriteSoon(client, writer, boardId);
     }
     await insertCheckpoint(
       client,
@@ -136,6 +167,26 @@ export async function rewriteGrownBoard(payload: unknown): Promise<void> {
       fresh,
     );
   });
+}
+
+/**
+ * The same at once, for who lets guests in, within the transaction that does: nobody who comes through
+ * the link gets to read what was replaced before. Whoever has the board open goes on in the new
+ * document. Takes the lock of the head, so only after the one of the link.
+ */
+export async function rewriteForGuests(
+  client: PoolClient,
+  boardId: string,
+): Promise<void> {
+  await client.query("SELECT app.hold_board_for_guests($1)", [boardId]);
+  const stored = await selectRevision(client, boardId);
+  const { revision, generation, updates } = stored!;
+  const board = BoardDocument.load(updates);
+  if (!board.hasCoveredValues()) return;
+  await client.query(
+    "SELECT app.rewrite_board_for_guests($1, $2, $3, $4, $5)",
+    [boardId, revision, generation, BOARD_FORMAT, board.rewrite().state()],
+  );
 }
 
 const DELETE_BATCH = 1_000;

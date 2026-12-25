@@ -73,6 +73,14 @@ describe("the slash menu", () => {
     );
   });
 
+  it("offers no board where none can be embedded", () => {
+    const editor = openEditor([p()], undefined, undefined, FILES, undefined, {
+      canEmbed: false,
+    });
+    editor.type("/board");
+    expect(menu(editor)!.blocks).toEqual([]);
+  });
+
   it("opens at the beginning of a word only, and not where no block can be", () => {
     const opens = (content: object, at: string) => {
       const editor = openEditor([content]);

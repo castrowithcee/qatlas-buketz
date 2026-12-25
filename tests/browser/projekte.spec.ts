@@ -1,5 +1,13 @@
 import type { Locator, Page } from "@playwright/test";
-import { expect, hydrated, reload, signInByForm, sql, test } from "./fixtures";
+import {
+  expect,
+  goTo,
+  hydrated,
+  reload,
+  signInByForm,
+  sql,
+  test,
+} from "./fixtures";
 
 const overview = (workspace: { id: string }) =>
   `/workspaces/${workspace.id}/projekte`;
@@ -198,7 +206,7 @@ test("shares a view in which a guest finds only their own projects", async ({
   await expect(link).toHaveAccessibleName(/geteilt im Workspace/);
 
   // An open page that loses its session leaves for the sign-in and would abort the next navigation.
-  await page.goto("about:blank");
+  await goTo(page, "about:blank");
   await page.context().clearCookies();
   await colleague.signIn();
   await page.goto(overview(member.workspace));
