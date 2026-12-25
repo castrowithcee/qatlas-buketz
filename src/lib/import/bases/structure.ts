@@ -22,7 +22,7 @@ import { loadBaseTargets } from "./assign";
 import { mapValue, valueContext, type ValueContext } from "./compare";
 import { keyOf, otherSides } from "./format";
 import {
-  BaseImportFailure,
+  throwWhenClosed,
   enqueueBaseImport,
   selectBaseMapping,
   whileCurrent,
@@ -286,8 +286,7 @@ function isDone<T extends { status: string }, S extends T["status"]>(
   result: T,
   status: S,
 ): result is Extract<T, { status: S }> {
-  if (result.status === "archived")
-    throw new BaseImportFailure("base_archived");
+  throwWhenClosed(result);
   // Both were asked for in this transaction.
   if (result.status === "not_found" || result.status === "forbidden") {
     throw new Error("The base can no longer be changed");

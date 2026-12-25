@@ -27,14 +27,24 @@ export const POST = apiRoute(
       },
       begin: async (target) => {
         const begun = await beginEntryUpload(actor, target);
-        if (begun.status === "file_limit" || begun.status === "archived") {
+        if (
+          begun.status === "file_limit" ||
+          begun.status === "archived" ||
+          begun.status === "locked" ||
+          begun.status === "restricted"
+        ) {
           throw baseEntryFileRefusal(begun);
         }
         return begun;
       },
       release: async (upload, content) => {
         const result = await releaseEntryUpload(actor, upload, content);
-        if (result.status === "file_limit" || result.status === "archived") {
+        if (
+          result.status === "file_limit" ||
+          result.status === "archived" ||
+          result.status === "locked" ||
+          result.status === "restricted"
+        ) {
           throw baseEntryFileRefusal(result);
         }
         return result.status === "released"

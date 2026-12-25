@@ -15,11 +15,12 @@ import {
   planUndo,
   undoNextPart,
   type BaseUndoReason,
+  type UndoRefusal,
   type UndoView,
 } from "./history-undo-part";
 import { nameUndo } from "./operation";
 import { MAX_WRITTEN_ENTRIES } from "./rules";
-import { UUID, type Refused } from "./shared";
+import { unlessProtected, UUID, type Refused } from "./shared";
 
 /**
  * Taking a line of the history of a base back, or one operation on it. Needs project.history and project.edit in the
@@ -72,7 +73,7 @@ export type BaseUndo = Counts & {
   /** stopped: whoever began it may not write there any more. What is done stays. */
   status: "running" | "done" | "stopped" | "failed";
   /** Of a stopped one. */
-  reason: "forbidden" | "archived" | null;
+  reason: UndoRefusal | null;
   /** How many entries it is through with. The other numbers are those until now. */
   done: number;
   /** Its own line in the history of the base, null as long as it has changed nothing. */
@@ -103,7 +104,7 @@ async function findUndoable(
     return { status: "no_line" };
   }
   const { rows } = await client.query<{
-    refusal: "forbidden" | "archived" | null;
+    refusal: UndoRefusal | null;
     workspaceId: string;
     kind: string | null;
     upTo: string | null;
@@ -285,29 +286,33 @@ export function undoBaseHistory(
   baseId: string,
   { state, ...target }: BaseUndoTarget & { state: string },
 ): Promise<UndoBaseHistoryResult> {
-  return withSharedTransaction<UndoBaseHistoryResult>(actor, async (client) => {
-    const found = await findUndoable(client, baseId, target);
-    if (found.status !== "ok") return found;
-    const read = readState(state);
-    if (!read) return { status: "invalid_state" };
-    const [upTo, unfinished, known] = read;
-    const { view } = found;
-    const { rows } = await client.query<{ id: string; total: number | null }>(
-      "SELECT id, total FROM app.begin_base_undo($1, $2, $3::bigint, $4::xid8[], $5)",
-      [view.lineId, view.operationId, upTo, unfinished, known],
-    );
-    const { id, total } = rows[0]!;
-    if (total !== null) {
-      if (total > MAX_WRITTEN_ENTRIES) {
-        await enqueueUndo(client, actor, id);
-      } else {
-        await nameUndo(client, id, view);
-        await client.query("SELECT app.hold_base_undo($1, NULL)", [id]);
-        while (await undoNextPart(client, actor, id));
+  const undo = withSharedTransaction<UndoBaseHistoryResult>(
+    actor,
+    async (client) => {
+      const found = await findUndoable(client, baseId, target);
+      if (found.status !== "ok") return found;
+      const read = readState(state);
+      if (!read) return { status: "invalid_state" };
+      const [upTo, unfinished, known] = read;
+      const { view } = found;
+      const { rows } = await client.query<{ id: string; total: number | null }>(
+        "SELECT id, total FROM app.begin_base_undo($1, $2, $3::bigint, $4::xid8[], $5)",
+        [view.lineId, view.operationId, upTo, unfinished, known],
+      );
+      const { id, total } = rows[0]!;
+      if (total !== null) {
+        if (total > MAX_WRITTEN_ENTRIES) {
+          await enqueueUndo(client, actor, id);
+        } else {
+          await nameUndo(client, id, view);
+          await client.query("SELECT app.hold_base_undo($1, NULL)", [id]);
+          while (await undoNextPart(client, actor, id));
+        }
       }
-    }
-    return { status: "ok", undo: (await selectUndo(client, baseId, id))! };
-  });
+      return { status: "ok", undo: (await selectUndo(client, baseId, id))! };
+    },
+  );
+  return unlessProtected(undo);
 }
 
 /** An undo and how far it is, for who may see the history of the base. It can be asked for during 30 days. */

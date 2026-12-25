@@ -41,13 +41,17 @@ export default async function BaseImportPage({
       <Steps current="Datei" />
       {base.archived ? (
         <Notice>Diese Base ist archiviert und nimmt nichts auf.</Notice>
-      ) : (
+      ) : base.isOpen ? (
         <UploadForm
           key={table?.id ?? ""}
           workspaceId={id}
           baseId={baseId}
           tableId={table?.id}
         />
+      ) : (
+        <Notice>
+          Diese Base ist für dich gesperrt und nimmt gerade nichts auf.
+        </Notice>
       )}
       <section className="flex flex-col gap-2">
         <h3 className="text-base font-semibold">Meine Importe</h3>

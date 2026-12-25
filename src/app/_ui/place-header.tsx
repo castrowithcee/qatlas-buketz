@@ -21,6 +21,7 @@ import { Icon } from "./icons";
 import { useOwnPlaces } from "./own-places";
 import { Menu } from "./menu";
 import { PageHeader } from "./page-header";
+import { useLockWindow } from "./lock";
 import { PlaceActionSlot } from "./place-action";
 import { PublicMark, usePublicMarks } from "./public-mark";
 import { TeamspaceShareSheet } from "./public-share-section";
@@ -65,6 +66,12 @@ function usePlaceView(
   return kind === "project" ? "tasks" : "pages";
 }
 
+const LOCK = {
+  id: "lock",
+  label: "Wer darf bearbeiten?",
+  icon: "lock" as const,
+};
+
 /**
  * Name of a place with its menu and the main action, for its layout. The server
  * decides what is allowed.
@@ -96,6 +103,7 @@ export function PlaceHeader({
   const pathname = usePathname();
   const script = useScript();
   const openSymbol = useSymbolWindow();
+  const openLock = useLockWindow();
   const isOwn = useOwnPlaces().own.has(place.id);
   const [handsOver, setHandsOver] = useState(false);
   const [embedding, setEmbedding] = useState(false);
@@ -141,6 +149,8 @@ export function PlaceHeader({
       setRenaming({ name: place.name, version: place.version });
     } else if (id === SYMBOL.id) {
       openSymbol({ kind, id: place.id, name: place.name });
+    } else if (id === LOCK.id) {
+      openLock?.();
     } else if (id === ARCHIVE.id) {
       // There is no way back for a project.
       if (kind === "project") setConfirming(true);
@@ -219,7 +229,10 @@ export function PlaceHeader({
                 <Menu
                   label={`Aktionen für ${KIND_NAMES[kind]} ${place.name}`}
                   look="quiet"
-                  items={withWatch(items, watch.items)}
+                  items={withWatch(items, [
+                    ...watch.items,
+                    ...(openLock ? [LOCK] : []),
+                  ])}
                   onSelect={(id) => void select(id)}
                   onToggle={watch.load}
                 />

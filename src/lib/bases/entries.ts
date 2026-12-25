@@ -37,7 +37,7 @@ import { seesTable } from "./fields";
 import type { FormulaReading } from "./formula-live";
 import { addFormulas, calculateWritten } from "./formula-results";
 import { MAX_WRITTEN_ENTRIES } from "./rules";
-import { UUID, type Refused } from "./shared";
+import { changingBase, UUID, type Refused } from "./shared";
 
 /**
  * Single entries of a table and writing them. Reading needs project.view in the base, writing
@@ -432,6 +432,8 @@ export const REFUSALS = {
     "One of the entries is linked with another one already and takes only one. Remove that link first.",
   link_archived:
     "The linked entries are in an archived base and cannot change.",
+  link_protected:
+    "The linked entries are in a base that is protected against changes.",
   file_unknown: "Expected only ids of files that the account can see.",
   file_limit: `At most ${MAX_ENTRY_FILES} files, with those that the account cannot see or that are in the trash.`,
 };
@@ -881,7 +883,7 @@ export function writeBaseEntries(
   if (inputs.length > MAX_WRITTEN_ENTRIES) {
     throw new Error("Too many entries for one call");
   }
-  return withActingAccount(actor, (client) =>
+  return changingBase(actor, (client) =>
     writeEntries(client, baseId, tableId, inputs),
   );
 }
@@ -897,7 +899,7 @@ function writeOne(
   tableId: string,
   input: BaseEntryCreation | (BaseEntryChange & Move),
 ): Promise<WriteBaseEntryResult> {
-  return withActingAccount<WriteBaseEntryResult>(actor, async (client) => {
+  return changingBase<WriteBaseEntryResult>(actor, async (client) => {
     const result = await writeEntries(client, baseId, tableId, [input]);
     if (result.status !== "written") return result;
     const written = result.results[0]!;

@@ -1,3 +1,4 @@
+import { BASE_PROTECTED } from "@/app/_ui/base-locked";
 import { headers } from "next/headers";
 import { z } from "zod";
 import { getSessionActor } from "@/lib/auth/access";
@@ -15,6 +16,9 @@ export const GONE = `${NO_ENTRY} ${KEEP}`;
 /** Why something was not done for which nobody had entered anything. */
 export function whyNot(status: string): string {
   if (status === "forbidden") return "Dafür fehlt dir die Berechtigung.";
+  if (status === "locked" || status === "restricted") {
+    return BASE_PROTECTED[status];
+  }
   return status === "archived" ? "Die Base ist archiviert." : NO_ENTRY;
 }
 

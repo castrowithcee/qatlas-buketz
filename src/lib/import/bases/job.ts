@@ -31,6 +31,17 @@ export class BaseImportFailure extends Error {
   }
 }
 
+const CLOSED: Partial<Record<string, BaseImportError>> = {
+  archived: "base_archived",
+  locked: "base_locked",
+  restricted: "base_restricted",
+};
+/** Ends the work when an operation was refused because the base takes no changes now. */
+export function throwWhenClosed({ status }: { status: string }): void {
+  const code = CLOSED[status];
+  if (code) throw new BaseImportFailure(code);
+}
+
 export async function enqueueBaseImport(
   client: PoolClient,
   actor: Actor,

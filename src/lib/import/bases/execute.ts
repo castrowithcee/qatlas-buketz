@@ -7,6 +7,7 @@ import {
   type WrittenBaseEntry,
 } from "@/lib/bases";
 import { UUID } from "@/lib/bases/entry";
+import type { Protected } from "@/lib/bases/shared";
 import { withActingAccount } from "@/lib/db";
 import type { VersionConflict } from "@/lib/db/version";
 import { withoutMentions } from "@/lib/notifications/text-mentions";
@@ -30,7 +31,12 @@ import {
   selectBaseImportState,
   type BaseImportState,
 } from "./index";
-import { BaseImportFailure, enqueueBaseImport, type ImportBase } from "./job";
+import {
+  BaseImportFailure,
+  enqueueBaseImport,
+  throwWhenClosed,
+  type ImportBase,
+} from "./job";
 import type { TablePlan } from "./mapping";
 import {
   changedEntry,
@@ -79,6 +85,7 @@ export type RequestBaseExecutionResult =
         | "not_found"
         | "not_previewed"
         | "archived"
+        | Protected["status"]
         /** Overwriting needs project.manage, and so does adding to the structure. */
         | "forbidden"
         | "needs_manage"
@@ -114,6 +121,7 @@ export async function requestBaseExecution(
           isPreviewed: boolean;
           isStarted: boolean;
           isArchived: boolean;
+          refusal: Protected["status"] | null;
           needsManage: boolean;
           objects: ExecutionObject[] | null;
         }
@@ -122,6 +130,7 @@ export async function requestBaseExecution(
               i.status = 'previewed' AS "isPreviewed",
               i.status <> 'executed' AND ${EXECUTION_SHOWN_SQL} AS "isStarted",
               (SELECT b.archived_at IS NOT NULL FROM base b WHERE b.id = i.base_id) AS "isArchived",
+              app.base_refusal(i.base_id) AS refusal,
               COALESCE((i.summary->>'needsManage')::boolean, false) AS "needsManage", i.objects
          FROM base_import i WHERE i.id = $1`,
         [importId],
@@ -130,6 +139,7 @@ export async function requestBaseExecution(
         isPreviewed,
         isStarted,
         isArchived,
+        refusal,
         needsManage,
         objects,
         ...base
@@ -139,6 +149,7 @@ export async function requestBaseExecution(
       if (overwrite && isStarted) return { status: "already_chosen" };
       if (!isPreviewed && !isStarted) return { status: "not_previewed" };
       if (isArchived) return { status: "archived" };
+      if (refusal) return { status: refusal };
       if (!isStarted) {
         if (needsManage && !isManager) return { status: "needs_manage" };
         const wrong =
@@ -354,8 +365,7 @@ async function write(
   const written = await withoutMentions(client, () =>
     writeBaseEntries(job.actor, base.baseId, table.target!.id, inputs),
   );
-  if (written.status === "archived")
-    throw new BaseImportFailure("base_archived");
+  throwWhenClosed(written);
   // The import was visible in this transaction, so the base was as well.
   if (written.status !== "written") throw new Error("Nothing can be written");
   // Without a link nothing new touches another entry.
