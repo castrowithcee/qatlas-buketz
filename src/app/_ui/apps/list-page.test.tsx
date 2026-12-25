@@ -293,8 +293,9 @@ describe("the list beside its details", () => {
       />,
     );
     await details("Knappe Weine");
+    const list = await screen.findByRole("list", { name: "Weine" });
+    await waitFor(() => expect(of).toHaveBeenCalled());
     const before = of.mock.calls.length;
-    const list = screen.getByRole("list", { name: "Weine" });
     fireEvent.click(within(list).getByRole("button", { name: /^Wein 2/ }));
     await details("Wein 2");
     expect(of).toHaveBeenCalledTimes(before);

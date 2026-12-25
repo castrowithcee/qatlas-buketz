@@ -1,0 +1,420 @@
+# Running Buketz on your own server
+
+This guide takes you from an empty Linux server to a running instance, and through updates, backups and restoring
+one. You need no copy of the repository, only a few files of a release.
+
+Buketz is in active development and not yet stable. The interface is in German, so this guide names buttons and
+pages as they appear there. It is written for versions after 0.1.1.
+
+- [What you need](#what-you-need)
+- [Install](#install)
+- [Reverse proxy](#reverse-proxy)
+- [First start and first admin](#first-start-and-first-admin)
+- [Small servers: without the virus scan](#small-servers-without-the-virus-scan)
+- [Files in an S3 bucket](#files-in-an-s3-bucket)
+- [Notifications on phones](#notifications-on-phones)
+- [Public pages](#public-pages)
+- [Back up](#back-up)
+- [Update](#update)
+- [Restore](#restore)
+- [When something does not work](#when-something-does-not-work)
+
+## What you need
+
+- **A Linux server** with an x86-64 processor. Plan 8 GB of memory, or 4 GB
+  [without the virus scan](#small-servers-without-the-virus-scan).
+- **Docker** with Compose 2.24 or newer (`docker compose version`), and `curl` and `openssl`.
+- **A domain name** that points to the server, and the ports 80 and 443 open to the internet. This guide uses
+  `buketz.example.com`: put in your own wherever it appears.
+- **A mail account** that may send over SMTP. Without it nobody can sign in, because even the first password is set
+  over a link in a mail.
+
+The server has to reach the internet itself: for images, for signatures of the virus scan, for previews of links
+(ports 80 and 443) and for notifications on phones (port 443). App and worker both send mail, so both have to reach
+the mail server.
+
+## Install
+
+Look up the newest version among the [tags](https://github.com/castrowithcee/qatlas-buketz/tags). There is no
+`latest`: you always name the version you run. Put it in here without the leading `v`:
+
+```sh
+version=0.2.0
+```
+
+Create a directory and download the files of this version:
+
+```sh
+mkdir -p ~/buketz/scripts ~/buketz/backups
+cd ~/buketz
+files="https://raw.githubusercontent.com/castrowithcee/qatlas-buketz/v$version"
+curl -fsSL --retry 3 -o compose.yaml "$files/compose.yaml"
+curl -fsSL --retry 3 -o .env.example "$files/.env.example"
+curl -fsSL --retry 3 -o secrets.env.example "$files/secrets.env.example"
+curl -fsSL --retry 3 -o scripts/create-secrets.sh "$files/scripts/create-secrets.sh"
+```
+
+Create the configuration and random passwords:
+
+```sh
+cp .env.example .env
+sh scripts/create-secrets.sh
+```
+
+`.env` holds the settings, `secrets.env` everything secret. Keep a copy of both in a safe place outside of the server,
+together with `compose.override.yaml`, which comes next: a backup without its `secrets.env` cannot be used in full.
+
+Open `.env` in an editor and set these values. The others work as they are, the comments there explain them.
+
+```ini
+BUKETZ_VERSION=0.2.0
+PUBLIC_URL=https://buketz.example.com
+SMTP_HOST=mail.example.com
+SMTP_PORT=587
+SMTP_SECURE=false
+SMTP_USER=buketz@example.com
+MAIL_FROM=Buketz <buketz@example.com>
+```
+
+- `PUBLIC_URL` is exactly the address people open in their browser, without a path. Signing in, links in mails and
+  pages that several people edit at once depend on it.
+- Port 587 goes with `SMTP_SECURE=false`, the connection is encrypted nevertheless if the server offers it. Port 465
+  goes with `SMTP_SECURE=true`.
+
+The password of the mail account goes into `secrets.env`, after `SMTP_PASSWORD=`. Put it in single quotes if it has a
+`$`, a `#` or a space in it.
+
+If the server has less than 8 GB of memory, [turn off the virus scan](#small-servers-without-the-virus-scan) now.
+
+## Reverse proxy
+
+`compose.yaml` opens no port. A reverse proxy in front of Buketz takes care of the certificate for https and passes
+the requests on:
+
+| Path         | Goes to  | Port |
+| ------------ | -------- | ---- |
+| `/collab/*`  | `collab` | 3001 |
+| all the rest | `app`    | 3000 |
+
+Both examples below do all of that. They go into the file `compose.override.yaml` in the same directory, which
+Compose reads by itself. Choose one of them.
+
+<details>
+<summary>What a proxy you set up yourself has to do</summary>
+
+- Leave the paths as they are, also below `/collab/`, and allow the upgrade to a WebSocket there. Without it pages can
+  be read, but not edited in the browser.
+- Pass `Host`, `Origin` and `Cookie` on unchanged.
+- Set `X-Forwarded-For` itself to the address of the visitor, and drop what the visitor sent. Otherwise everybody
+  shares the same limits against guessing passwords.
+- Pass answers on at once instead of collecting them, or changes of others show up late.
+- Keep connections open that are silent for 60 seconds, and allow requests as large as your largest file (100 MiB).
+
+</details>
+
+### Caddy
+
+`compose.override.yaml`:
+
+```yaml
+services:
+  caddy:
+    image: caddy:2.11.9-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+
+volumes:
+  caddy-data:
+```
+
+`Caddyfile`, next to it:
+
+```caddyfile
+buketz.example.com {
+	handle /collab/* {
+		reverse_proxy collab:3001
+	}
+	handle {
+		reverse_proxy app:3000
+	}
+}
+```
+
+### Traefik
+
+`compose.override.yaml`, with your own address for messages about the certificate:
+
+```yaml
+services:
+  traefik:
+    image: traefik:v3.8.3
+    restart: unless-stopped
+    command:
+      - --providers.docker=true
+      - --providers.docker.exposedbydefault=false
+      - --providers.docker.network=buketz_default
+      - --entrypoints.web.address=:80
+      - --entrypoints.web.http.redirections.entrypoint.to=websecure
+      - --entrypoints.websecure.address=:443
+      # Time for a large file over a slow connection. The default is one minute.
+      - --entrypoints.websecure.transport.respondingtimeouts.readtimeout=30m
+      - --certificatesresolvers.letsencrypt.acme.tlschallenge=true
+      - --certificatesresolvers.letsencrypt.acme.email=admin@example.com
+      - --certificatesresolvers.letsencrypt.acme.storage=/letsencrypt/acme.json
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - letsencrypt:/letsencrypt
+
+  app:
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.buketz.rule=Host(`buketz.example.com`)
+      - traefik.http.routers.buketz.entrypoints=websecure
+      - traefik.http.routers.buketz.tls.certresolver=letsencrypt
+      - traefik.http.services.buketz.loadbalancer.server.port=3000
+
+  collab:
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.buketz-collab.rule=Host(`buketz.example.com`) && PathPrefix(`/collab/`)
+      - traefik.http.routers.buketz-collab.entrypoints=websecure
+      - traefik.http.routers.buketz-collab.tls.certresolver=letsencrypt
+      - traefik.http.services.buketz-collab.loadbalancer.server.port=3001
+
+volumes:
+  letsencrypt:
+```
+
+If a Traefik runs on the server already, leave out the service `traefik` and its volume, and use the names of your
+entry point and certificate resolver. Put `app` and `collab` into its network as well and name that network on both
+with the label `traefik.docker.network`. They have to stay in the networks they are in, for `app` that is `default`
+and `scan`, for `collab` it is `default`.
+
+## First start and first admin
+
+Compose reads `secrets.env` only when it is told to. Do this in every new shell before you use a command of this
+guide:
+
+```sh
+cd ~/buketz
+export COMPOSE_ENV_FILES=.env,secrets.env
+```
+
+Start Buketz. The first start downloads the images and can take several minutes:
+
+```sh
+docker compose up -d --wait
+```
+
+It is ready when the command ends without an error. The proxy may need another minute for the certificate. Then check
+it from outside, and look for `"status":"ok"` and your version in the answer:
+
+```sh
+curl https://buketz.example.com/api/health
+```
+
+Create your own account, the first admin of the instance:
+
+```sh
+docker compose exec app node create-admin.js --email you@example.com --name "Your Name"
+```
+
+1. Open the link in the mail you get and choose a password. The link holds for one hour. Run the same command again for
+   a new one.
+2. Sign in at `https://buketz.example.com`.
+3. Open `https://buketz.example.com/admin`. Buketz asks you to set up a second factor first: enter your password
+   (“Weiter”), add the key to an authenticator app, keep the backup codes in a safe place, and confirm with a code from
+   the app (“Bestätigen”). Without it nobody can administer the instance.
+4. Still under `/admin`, create a workspace (“Workspace”) and enter your own address as its first owner. It then
+   appears in the sidebar of the app, ready for projects, tasks and pages.
+
+Everybody else joins by invitation. An owner invites people into the workspace, an admin of the instance invites
+accounts and creates workspaces. An admin of the instance does not see what is in a workspace without being a
+member of it.
+
+## Small servers: without the virus scan
+
+ClamAV checks every uploaded file before others see it. It needs 3 to 4 GB of memory. To run without it, set this in
+`.env`:
+
+```ini
+VIRUS_SCAN=0
+```
+
+Then apply it:
+
+```sh
+docker compose up -d --wait
+```
+
+New files are visible to others at once then, **without being checked**, and marked as unchecked. If you turn the scan
+on again later, they are checked afterwards.
+
+After the first start with the scan it takes a few minutes until the signatures are there. Until then only the person
+who uploaded a file sees it.
+
+## Files in an S3 bucket
+
+Files are kept in a Docker volume on the server. To keep them in a bucket of a storage provider instead, set this in
+`.env` before the first file is uploaded:
+
+```ini
+STORAGE_DRIVER=s3
+STORAGE_S3_ENDPOINT=https://s3.example.com
+STORAGE_S3_REGION=eu-central-1
+STORAGE_S3_BUCKET=buketz
+```
+
+The keys go into `secrets.env`, as `STORAGE_S3_ACCESS_KEY_ID` and `STORAGE_S3_SECRET_ACCESS_KEY`. Leave the endpoint
+empty for AWS. The region has to be the one the provider names. The bucket has to exist, and nobody but Buketz should
+have access to it. Apply it with `docker compose up -d --wait`.
+
+Buketz does not move files that are already there when you change this. Its backup does not contain the files of a
+bucket either: back them up at the storage provider.
+
+## Notifications on phones
+
+`secrets.env` holds a key for them, `VAPID_PRIVATE_KEY`, which `create-secrets.sh` has created. They need https. Each
+person turns them on for each device in the settings of the notifications (“Hinweise”). On an iPhone or iPad, Buketz has
+to be added to the home screen first.
+
+Without the key everything else works, and notifications show in the app only. Do not change it: that ends the
+notifications on every device until people turn them on again.
+
+## Public pages
+
+Whoever manages a project or another place can make a page public. Everybody with its link can then read it without an
+account. An owner of a workspace sees everything that is public under “Öffentliche Freigaben” in the settings, and can
+turn it off for the whole workspace. If your proxy asks for a password of its own, visitors of public pages need it
+too.
+
+## Back up
+
+This writes the database and all files to `backups/`, while Buketz keeps running:
+
+```sh
+docker compose run --rm backup
+```
+
+You get two files with the same name, one ending in `.dump` and, as soon as there are uploaded files, one ending in
+`.files.tar`. Keep both together, do not rename them, and copy them to another machine. They belong to `root`, so
+copying them takes `sudo`. They hold everything your people have written.
+
+For a backup every night, add this line with `crontab -e`:
+
+```crontab
+0 3 * * * cd ~/buketz && COMPOSE_ENV_FILES=.env,secrets.env docker compose run --rm backup
+```
+
+It deletes no old backups.
+
+## Update
+
+Read what has changed first, then make a [backup](#back-up). Name the new version and download its files:
+
+```sh
+version=0.2.1
+files="https://raw.githubusercontent.com/castrowithcee/qatlas-buketz/v$version"
+curl -fsSL --retry 3 -o compose.yaml "$files/compose.yaml"
+curl -fsSL --retry 3 -o .env.example "$files/.env.example"
+curl -fsSL --retry 3 -o secrets.env.example "$files/secrets.env.example"
+```
+
+Your own changes are in other files, so nothing of yours is lost. See whether there are settings you do not have yet:
+
+```sh
+for file in .env secrets.env; do
+  grep -o '^[A-Z_0-9]*=' "$file.example" | while read -r name; do
+    grep -q "^$name" "$file" || echo "$file: $name is new"
+  done
+done
+```
+
+Copy each of them over with its comment, which says whether it needs a value. Then set `BUKETZ_VERSION` in `.env` to
+the new version and start it:
+
+```sh
+docker compose up -d --wait
+```
+
+Before the new version starts, it changes the database by itself where needed. Your data stays, and you may skip
+versions. Buketz is not reachable for a moment, and pages that are open connect again on their own.
+
+There is no way back with the changed database: an older version does not start on it reliably. To go back,
+[restore](#restore) the backup you made before, with `compose.yaml` and `BUKETZ_VERSION` of the version it was made
+with.
+
+## Restore
+
+A backup goes into an empty instance of the same version or a newer one. Nothing is ever overwritten.
+
+**On a new server**, [install](#install) Buketz up to the reverse proxy, but do not start it. Name the version your
+old server had, or a newer one. Instead of creating new secrets, take `.env`, `secrets.env` and
+`compose.override.yaml` from the old server, with the `Caddyfile` if you use Caddy, and check that `BUKETZ_VERSION` in
+`.env` is the version you downloaded. Copy both files of the backup into `backups/`.
+
+**On the same server**, stop Buketz and delete its data first. This cannot be undone, so make sure that the
+backup is there:
+
+```sh
+cd ~/buketz
+export COMPOSE_ENV_FILES=.env,secrets.env
+docker compose down
+docker volume rm buketz_db-data buketz_files
+```
+
+Then start only the database, restore, and start the rest. Put in the name of your backup:
+
+```sh
+cd ~/buketz
+export COMPOSE_ENV_FILES=.env,secrets.env
+docker compose up -d --wait db
+docker compose run --rm restore buketz-0.2.0-20270101T020000Z.dump
+docker compose up -d --wait
+```
+
+If the command refuses, it names the reason and has written nothing.
+
+`BETTER_AUTH_SECRET` in `secrets.env` has to be the one from the time of the backup. With another one, second factors
+and webhooks do not work any more. The other passwords may be new.
+
+## When something does not work
+
+Look at what is running and at the messages of a service first:
+
+```sh
+docker compose ps -a
+docker compose logs --tail 50 app
+```
+
+- **`POSTGRES_PASSWORD missing in secrets.env`, although it is there.** Compose does not read the file. Run
+  `export COMPOSE_ENV_FILES=.env,secrets.env` in this shell.
+- **`lstat …/db: no such file or directory` on start.** The image of this version could not be downloaded, so Compose
+  tries to build it. Check `BUKETZ_VERSION` in `.env` and the connection of the server.
+- **`failed to bind host port` on start.** Another program uses the port 80 or 443, mostly a web server of the system.
+  Stop it (`sudo ss -ltnp` shows it), or let it pass the requests on as the [reverse proxy](#reverse-proxy).
+- **The browser warns about the certificate.** The proxy got none. The domain has to point to this server, and the
+  ports 80 and 443 have to be reachable from the internet. Look at `docker compose logs caddy` or
+  `docker compose logs traefik`.
+- **No mail arrives, or `create-admin.js` reports `Mailversand fehlgeschlagen`.** Check `SMTP_*` in `.env` and
+  `SMTP_PASSWORD` in `secrets.env`, apply them with `docker compose up -d --wait`, and run the command again. Many
+  providers of servers block the ports for mail until you ask for them.
+- **Signing in or saving fails with an error, although the password is right.** `PUBLIC_URL` is not the address in
+  your browser. It has to match exactly, with `https`.
+- **Pages can be read, but the editor does not connect.** The path `/collab/` does not reach the service `collab` on
+  port 3001, or the proxy does not allow WebSockets there.
+- **Files stay hidden from others.** The virus scan has no signatures yet, or not enough memory. See
+  `docker compose logs clamav`, or [turn it off](#small-servers-without-the-virus-scan).
+- **`/api/health` answers with 503.** The database or the worker does not run. See `docker compose logs db` and
+  `docker compose logs worker`.
+- **The service `migrate` ends with an error, and nothing else starts.** See `docker compose logs migrate` for the
+  reason and [report it](https://github.com/castrowithcee/qatlas-buketz/issues). To go on working, [restore](#restore)
+  your last backup with the version you had.
