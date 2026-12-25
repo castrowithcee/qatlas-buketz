@@ -115,13 +115,9 @@ export async function createTokenAction(
 }
 
 export async function revokeTokenAction(
-  _previous: RevokeTokenState,
-  form: FormData,
+  tokenId: string,
 ): Promise<RevokeTokenState> {
-  const result = await revokeApiToken(
-    await headers(),
-    String(form.get("tokenId") ?? ""),
-  );
+  const result = await revokeApiToken(await headers(), tokenId);
   if (result.status === "revoked") {
     refresh();
     return { tone: "info", message: "Das Token ist widerrufen." };

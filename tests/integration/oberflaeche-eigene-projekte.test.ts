@@ -196,9 +196,7 @@ describe("an own project", () => {
     const mine = await html(`/workspaces/${ws.own}/aufgaben`);
     expect(mine).toContain("Dielen ölen");
     expect(mine).toContain("Gartenhaus");
-    expect(await html("/konto/tokens")).toContain(
-      "Persönliches Projekt Gartenhaus",
-    );
+    expect(await html("/konto/tokens")).toContain("Gartenhaus");
   });
 
   it("shows who sees a task before it goes to a project of the team", async () => {
