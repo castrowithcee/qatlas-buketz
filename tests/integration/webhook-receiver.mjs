@@ -1,17 +1,24 @@
 // The server the webhook tests send to (compose.ci.yaml), over https also the push service of the tests.
 // The first part of the path says how it answers: /ok/<key>, /fail/<key> with 500, /gone/<key> with 410
-// and /redirect/<key> to /ok/<key>. GET /received/<key> returns what arrived under any of them.
+// and /redirect/<key> to /ok/<key>. /later/<key> hangs up on the first request and takes the others.
+// GET /received/<key> returns what arrived under any of them.
 import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { createServer as createTlsServer } from "node:https";
 
-const STATUS = { ok: 200, fail: 500, gone: 410, redirect: 302 };
+const STATUS = { ok: 200, later: 200, fail: 500, gone: 410, redirect: 302 };
 const received = new Map();
+const hungUp = new Set();
 
 async function answer(request, response) {
   const [, kind, key] = request.url.split(/[/?]/);
   if (kind === "received") {
     response.end(JSON.stringify(received.get(key) ?? []));
+    return;
+  }
+  if (kind === "later" && !hungUp.has(key)) {
+    hungUp.add(key);
+    request.socket.destroy();
     return;
   }
   const chunks = [];
