@@ -15,6 +15,13 @@ it("offers a base as a single archive and tells what is not in it", () => {
   ).toBeTruthy();
 });
 
+it("tells before the download that a large base cannot be imported again", () => {
+  render(<PlaceExport place={{ kind: "base", id: "b" }} isTooLarge />);
+  expect(screen.getByRole("status").textContent).toContain(
+    "nicht wieder importieren",
+  );
+});
+
 it("offers the pages of a teamspace as Markdown and as an archive", () => {
   render(<PlaceExport place={{ kind: "teamspace", id: "t" }} />);
   expect(

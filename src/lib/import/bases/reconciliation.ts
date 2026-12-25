@@ -10,6 +10,7 @@ import {
   type ItemQuery,
 } from "../job";
 import { startBaseComparison, type BaseComparison } from "./comparison";
+import { startResults } from "./results";
 import {
   countBaseEntry,
   nothingCounted,
@@ -21,6 +22,7 @@ import { countFiles, selectKnownFiles } from "./files";
 import { selectBaseMapping, whileCurrent, type ImportBase } from "./job";
 import type { BaseReconciledOutcome } from "./rules";
 import { selectStructureGaps } from "./structure";
+import { countViews } from "./take-views";
 
 /**
  * The end of an execution: reads everything that was to be imported from the base once more and
@@ -46,12 +48,21 @@ export async function reconcileBaseImport(job: ImportJob): Promise<void> {
   if (!comparison) return;
   const { plan, context, next } = comparison;
   const total = nothingCounted(plan);
+  const compareResults = await startResults(job, comparison);
+  if (!compareResults) return;
   for (let done = 0; ;) {
     const last = await whileCurrent(job, async (client, base) => {
       const items = await next(client, base, done);
       if (items.length === 0) return 0;
+      const others = await compareResults(client, items);
+      total.results.compared += others.compared;
       const results = items.map((item) => {
-        const comparison = reconcileBaseEntry(item);
+        const other = others.different.get(item.number) ?? [];
+        total.results.different += other.length;
+        const comparison = reconcileBaseEntry({
+          ...item,
+          exceptions: [...item.exceptions, ...other],
+        });
         countBaseEntry(total, plan.tables.get(item.table)!, item, comparison);
         return { number: item.number, comparison };
       });
@@ -68,7 +79,8 @@ export async function reconcileBaseImport(job: ImportJob): Promise<void> {
     done = last;
   }
   if (!(await reconcileFiles(job, comparison, total))) return;
-  await whileCurrent(job, async (client, { baseId, source }) => {
+  await whileCurrent(job, async (client, base) => {
+    const { baseId, source } = base;
     const { rows } = await client.query<{ table: string; count: number }>(
       `SELECT o.origin_table AS "table", count(*)::integer AS count FROM ${ABSENT_SQL}
         GROUP BY o.origin_table`,
@@ -79,6 +91,7 @@ export async function reconcileBaseImport(job: ImportJob): Promise<void> {
       const own = total.tables.find((one) => one.table === table);
       if (own) own.absentEntries = count;
     }
+    total.views = await countViews(client, job.actor, base, comparison);
     const { decisions } = (await selectBaseMapping(client, importId))!;
     total.structure = await selectStructureGaps(
       client,

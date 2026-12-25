@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { BaseFieldType } from "@/lib/fields/value";
 import {
   compareEntry,
+  countExceptions,
   valueContext,
   type CurrentEntry,
   type LinkedEntry,
@@ -19,6 +20,8 @@ import {
   type BaseDecision,
   type TargetField,
 } from "./mapping";
+
+const instance = new URL("https://buketz.test");
 
 const files = [
   { id: "d1", name: "Bild.jpg", address: "https://quelle.test/1" },
@@ -84,7 +87,7 @@ function compare(
       ? { id: "e", description: "", version: 1, values: {}, ...current }
       : null,
     new Map(Object.entries(links)),
-    valueContext(plan, structure),
+    { ...valueContext(plan, structure), instance },
     new Map(
       Object.entries(resolved ?? {}).map(([id, file]) => [
         id,
@@ -293,7 +296,7 @@ describe("the comparison", () => {
         entrySchema.parse({ id: "1", values: { m: ["1"] } }),
         { id: "e", description: "", version: 1, values },
         new Map(),
-        valueContext(plan, { persons: [], files: [] }),
+        { ...valueContext(plan, { persons: [], files: [] }), instance },
       );
     expect(run({ "f-m": ["rot"] })).toMatchObject({
       outcome: "same",
@@ -519,5 +522,21 @@ describe("files of an archive", () => {
     expect(compared.exceptions).toMatchObject([
       { field: null, reason: "hidden", value: 2 },
     ]);
+  });
+});
+
+describe("an entry with very many exceptions", () => {
+  it("lists a hundred and counts the rest", () => {
+    const options = [{ id: "o1", name: "Rot" }];
+    const { exceptions } = compare(
+      [{ id: "x", type: "multi_select", options }],
+      { values: { x: Array.from({ length: 250 }, (_, n) => `un-${n}`) } },
+    );
+    expect(exceptions).toHaveLength(101);
+    expect(exceptions.at(-1)).toMatchObject({
+      reason: "more_exceptions",
+      value: 150,
+    });
+    expect(countExceptions(exceptions)).toBe(250);
   });
 });

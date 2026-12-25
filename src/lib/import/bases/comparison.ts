@@ -1,4 +1,5 @@
 import type { PoolClient } from "pg";
+import { readAuthEnv } from "@/lib/auth/config";
 import {
   addLinked,
   ENTRY_COLUMNS,
@@ -19,6 +20,7 @@ import {
   type LinkedEntry,
   type ValueContext,
 } from "./compare";
+import { filesInDescription } from "./descriptions";
 import { resolveFiles } from "./files";
 import {
   keyOf,
@@ -90,7 +92,10 @@ export async function startBaseComparison(
   const { plan, stored } = start;
   const { structure } = stored;
   const ends = linkEnds(structure.tables);
-  const context = valueContext(plan, structure);
+  const context = {
+    ...valueContext(plan, structure),
+    instance: readAuthEnv().publicUrl,
+  };
   const filesById = new Map(structure.files.map((file) => [file.id, file]));
   const namedFiles = new Set<string>();
 
@@ -117,11 +122,19 @@ export async function startBaseComparison(
         ? []
         : [...new Set(items.flatMap(({ data }) => filesOf(table, data)))];
     for (const id of named) namedFiles.add(id);
+    const described =
+      filesById.size === 0
+        ? []
+        : items.flatMap(({ data }) =>
+            filesInDescription(data.description ?? ""),
+          );
     const files = await resolveFiles(
       client,
       base,
       structure,
-      named.flatMap((id) => filesById.get(id) ?? []),
+      [...new Set([...named, ...described])].flatMap(
+        (id) => filesById.get(id) ?? [],
+      ),
     );
     const links = await selectLinked(client, base, job.importId, {
       plan,

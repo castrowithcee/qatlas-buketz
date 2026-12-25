@@ -24,6 +24,7 @@ import {
   BASE_STRUCTURE_GAPS,
   MAX_BASE_ENTRIES,
   MAX_BASE_FILE_BYTES,
+  MAX_ENTRY_EXCEPTIONS,
   SOURCE_MAX_LENGTH,
 } from "@/lib/import/bases/rules";
 import { CSV_DELIMITERS, CSV_MAX_COLUMNS } from "@/lib/import/csv";
@@ -100,6 +101,10 @@ const csvShape = {
   rows: z.int().meta({ description: "Number of data rows." }),
   decimalSeparator,
   slashDates,
+  listSeparator: z.literal("|").optional().meta({
+    description:
+      "Only of a CSV export of Buketz, which separates the options of a value with | and writes \\| for one in a name.",
+  }),
   columns: z
     .array(
       z.object({
@@ -204,7 +209,7 @@ export const baseImportSchema = z.object({
   }),
   notImported: z.array(z.string()).nullable().meta({
     description:
-      "Properties of the format that the file has and an import does not take over, such as tables.views, automations and apps. Without an archive also entries.attachments and folders.",
+      "Properties of the format that the file has and an import does not take over, such as tables.comments, automations and apps. tables.views when some of them are not as described or too many. Without an archive also entries.attachments and folders.",
   }),
   csv: z
     .object({
@@ -241,6 +246,10 @@ export const baseImportSchema = z.object({
       newTables: z.int(),
       newFields: z.int(),
       newOptions: z.int(),
+      newViews: z.int().optional().meta({
+        description:
+          "Saved views that no import has added yet: each comes only once into a base from the same source, also when another member has imported it. Not there for an import of an earlier release.",
+      }),
       files: fileCounts,
       needsManage: z.boolean().meta({
         description:
@@ -315,6 +324,23 @@ export const baseImportSchema = z.object({
         .optional()
         .meta({
           description: "Not there for an import of an earlier release.",
+        }),
+      views: both(
+        "Saved views of the tables that come.",
+        "Those of them that the account sees in the base.",
+      )
+        .extend({ incomplete: z.int() })
+        .optional()
+        .meta({
+          description:
+            "incomplete: those that name something without a counterpart in the base, which is left out of them, or that no table takes. Not there for an import of an earlier release.",
+        }),
+      results: z
+        .object({ compared: z.int(), different: z.int() })
+        .optional()
+        .meta({
+          description:
+            "Results of formulas at the entries. Only those are compared for which the source says one, and that nothing decides about but entries that came as a whole: no time, person or other time zone. Each that differs is an exception other_result of its entry. Not there for an import of an earlier release.",
         }),
       tables: z.array(
         z.object({
@@ -406,7 +432,8 @@ export const baseReadingSchema = z.strictObject({
       decimalSeparator: decimalSeparator.optional(),
       slashDates: slashDates.optional(),
       listSeparator: z.string().min(1).max(5).optional().meta({
-        description: "Between several options in a value, a comma without it.",
+        description:
+          "Between several options in a value. Without it | for a CSV export of Buketz, else a comma.",
       }),
       tableName: z.string().trim().min(1).max(200).optional().meta({
         description: "Name of a new table, the source without it.",
@@ -452,7 +479,7 @@ const targetField = z.uuid().nullable().meta({
 });
 const typeField = z.enum(BASE_FIELD_TYPES).nullable().meta({
   description:
-    "Of a new field, null otherwise. A text takes any value, everything else has to fit the type in the source. file only from an archive and for a field with files.",
+    "Of a new field, null otherwise. A text takes any value, everything else has to fit the type in the source. file only from an archive and for a field with files, formula only for one of a base of Buketz, button only for a button.",
 });
 const mappingItemShape = {
   ...objectShape,
@@ -466,7 +493,7 @@ const mappingItemShape = {
   }),
   notices: z.array(z.enum(BASE_NOTICES)).meta({
     description:
-      "formula: the results come as values and the formula into the description. unknown_type: the type is not known here, the values come as text. computed_type: Buketz fills such a field itself, so the values of the source come as a date or text. files: the names of the files come as text, with their address if there is one, because the import is no archive or the field takes text. outside_link: it leads out of the file, so the names of what it links to come as text. lookup_as_text: what it reads does not come, the values come as text. target_left_out: it links to a table that is left out and is left out as well. other_side_apart: the field and the one on the other side do not belong together in the base, each shows the links on its own. text_shortened: name or description is too long. name_field_added: no field of the table can name an entry, so one is added in front.",
+      "formula: it is not calculated here, because it is in another language or names something that does not come. The results come as values and the formula into the description. formula_changed: the formula of the field in the base is another one than in the source, and stays. unknown_type: the type is not known here, the values come as text. computed_type: Buketz fills such a field itself, so the values of the source come as a date or text. files: the names of the files come as text, with their address if there is one, because the import is no archive or the field takes text. outside_link: it leads out of the file, so the names of what it links to come as text. lookup_as_text: what it reads does not come, the values come as text. target_left_out: it links to a table that is left out and is left out as well. other_side_apart: the field and the one on the other side do not belong together in the base, each shows the links on its own. text_shortened: name or description is too long. name_field_added: no field of the table can name an entry, so one is added in front.",
   }),
   newName: z.string().nullable().meta({
     description: "What a new table or field is called. Untrusted content.",
@@ -552,8 +579,7 @@ const previewItemShape = {
             "Id of the field in the source, null for the description, the files attached to the entry or a field that the source does not have. Untrusted content.",
         }),
         reason: z.enum(BASE_EXCEPTIONS).meta({
-          description:
-            "invalid_value: it does not fit the type, see message. not_mapped: the option or person has no counterpart. unknown_option, unknown_person, unknown_file: the file does not hold it. missing_file, damaged_file, large_file, unavailable_file: the content of a file does not come, see the states of the files. Whatever the entry in the base has stays then. too_many_files: an entry takes no more, so none of the list comes. inactive_option: the option is out of use in the base. missing_link: the linked entry is neither in the file nor imported before. too_many_links: the field takes one. link_taken: several entries name an entry that takes only one. outside_link: number of targets out of the file, whose names come as text. hidden: number of links or files that the source did not show to whoever exported it. required: the base requires a value of the field. in_trash: somebody deleted the entry that an earlier import made of it. It is neither added again nor restored.",
+          description: `invalid_value: it does not fit the type, see message. not_mapped: the option or person has no counterpart. unknown_option, unknown_person, unknown_file: the file does not hold it. missing_file, damaged_file, large_file, unavailable_file: the content of a file does not come, see the states of the files. Whatever the entry in the base has stays then. too_many_files: an entry takes no more, so none of the list comes. inactive_option: the option is out of use in the base. missing_link: the linked entry is neither in the file nor imported before. too_many_links: the field takes one. link_taken: several entries name an entry that takes only one. outside_link: number of targets out of the file, whose names come as text. hidden: number of links or files that the source did not show to whoever exported it. required: the base requires a value of the field. other_result: only in the reconciliation, a formula results in something else than value, which the source says. Nothing overwrites that. in_trash: somebody deleted the entry that an earlier import made of it. It is neither added again nor restored. more_exceptions: an entry lists at most ${MAX_ENTRY_EXCEPTIONS}, value says how many more there are.`,
         }),
         message: z.string().nullable(),
         value: z.union([z.string(), z.number(), z.boolean()]).nullable().meta({
@@ -880,7 +906,7 @@ export const baseImportEndpoints: Endpoint[] = [
     path: `${IMPORT}/execution`,
     summary: "Execute the preview of an import into a base",
     description: [
-      "Needs a complete preview, and its version. The base is written in the background with the rights that whoever requests it here has at that time: first new tables, fields and options, then the files and folders of an archive, then the entries, then the files attached to them, then the links between them, and last what a new field requires, its default and its place. New entries come without defaults. An entry that is there already keeps everything it has, also where the source differs, unless overwrite names it. What cannot be written is kept as a problem of its entry and does not stop the others. The status and execution of the import tell how far it is, its reconciliation what arrived.",
+      "Needs a complete preview, and its version. The base is written in the background with the rights that whoever requests it here has at that time: first new tables, fields and options, then the files and folders of an archive, then the entries, then the files attached to them, then the links between them, then what a new field requires, its default and its place, and last the saved views, for whoever imports and shared if they were. New entries come without defaults. An entry that is there already keeps everything it has, also where the source differs, unless overwrite names it. What cannot be written is kept as a problem of its entry and does not stop the others. The status and execution of the import tell how far it is, its reconciliation what arrived.",
       "Adding tables, fields or options needs the permission to manage the base, 403 when the summary says needsManage and it is not there. When it ends meanwhile, new entries still come as far as their tables and fields are there.",
       "overwrite needs the permission to manage the base as well, 403 without it. Such an entry gets exactly the changes that the preview shows, emptied values and links it loses included. A file that such an entry names and whose content differs gets that of the source as a new version, and with different so does every other file of the import. What the source does not bring along takes no file away. When anybody changed it since the preview, or the permission is gone by then, it stays as it is. An entry that is not in the import, or has not the outcome different, answers 400 and starts nothing.",
       "Request it again with the current version and without overwrite when it failed or makes no progress: it goes on where it stopped with the entries chosen first, and does nothing twice. Naming overwrite then answers 409. To choose others, begin a new import from the same source, which finds everything again that is there.",

@@ -159,9 +159,40 @@ function Comparison({
   at: JobRef;
   reconciliation: BaseReconciliation;
 }) {
+  // Imports of earlier releases have none of these, and a source without any is not listed.
+  const { contents, folders, views, results, files } = reconciliation;
+  const whole = [
+    ["Dateien", contents],
+    ["Dateien an Einträgen", files],
+    ["Ordner", folders],
+    ["Ansichten", views],
+  ] as const;
+  const wholeRows = whole.flatMap(([label, both]) =>
+    both?.source ? [[label, both.source, both.base] as const] : [],
+  );
   return (
     <div className="flex min-w-0 flex-col gap-3">
       <h4 className="text-sm font-semibold">Abgleich</h4>
+      {wholeRows.length > 0 && (
+        <Both caption="Abgleich der Base" rows={wholeRows} />
+      )}
+      {!!contents?.source && (
+        <p className="text-sm">
+          Dateien {RECONCILED_LABELS.different}: {contents.different}.{" "}
+          {RECONCILED_LABELS.missing}: {contents.missing}.
+        </p>
+      )}
+      {!!views?.incomplete && (
+        <p className="text-sm">
+          Ansichten, denen etwas fehlt: {views.incomplete}.
+        </p>
+      )}
+      {!!results?.compared && (
+        <p className="text-sm">
+          Formelergebnisse verglichen: {results.compared}, davon abweichend:{" "}
+          {results.different}.
+        </p>
+      )}
       {reconciliation.tables
         .filter((table) => table.action !== "skip")
         .map((table) => (
@@ -184,6 +215,9 @@ function Comparison({
                 ["Einträge", table.entries.source, table.entries.base],
                 ["Werte", table.values.source, table.values.base],
                 ["Verknüpfungen", table.links.source, table.links.base],
+                ...(table.files?.source
+                  ? [["Dateien", table.files.source, table.files.base] as const]
+                  : []),
               ]}
             />
             <p className="text-sm">

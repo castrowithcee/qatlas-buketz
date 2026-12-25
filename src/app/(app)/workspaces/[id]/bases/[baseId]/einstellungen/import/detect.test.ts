@@ -9,9 +9,9 @@ describe("detectFormat", () => {
     expect(detectFormat("a.txt", "Name;Ort")).toBe("csv");
   });
 
-  it("takes no ZIP", () => {
-    expect(detectFormat("a.zip", "")).toBeNull();
-    expect(detectFormat("a", "PK\u0003\u0004")).toBeNull();
+  it("takes a ZIP as the archive of a base", () => {
+    expect(detectFormat("a.zip", "")).toBe("buketz-base");
+    expect(detectFormat("a", "PK\u0003\u0004")).toBe("buketz-base");
   });
 });
 
