@@ -113,7 +113,7 @@ export const pageArchiveManifestSchema = z.object({
         "board",
         "account",
       ]),
-      /** null when the app shows none, such as for a base. */
+      /** null for what is gone for good. */
       title: z.string().nullable(),
     }),
   ),
@@ -135,7 +135,7 @@ export function rewriteTargets(
   visitTargets(page.content ?? [], ({ node, attribute, kind, id }) => {
     if (id === HIDDEN_TARGET) hidden++;
     else node.attrs[attribute] = replace(kind, id);
-    // There are no views of a base yet, so there is none to name.
+    // An archive holds no base, and so none of the views.
     if (node.type === "base" && node.attrs.view !== undefined) {
       node.attrs.view = HIDDEN_TARGET;
     }

@@ -2,7 +2,7 @@ import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
 import { search } from "@/lib/search";
 import type { PageSymbol } from "@/lib/symbols/rules";
-import type { LinkKind, LinkTarget, TargetKind } from "./address";
+import type { LinkKind, TargetKind } from "./address";
 import { seesObject, UUID } from "./read";
 
 /**
@@ -10,11 +10,14 @@ import { seesObject, UUID } from "./read";
  * index of this module, because the search needs the tasks, which need that.
  */
 
-export type TargetHit = LinkTarget & {
+/** Also a base, which a page shows without a link to it. */
+export type FoundKind = TargetKind | "base";
+export type TargetHit<K extends FoundKind = TargetKind> = {
+  kind: K;
+  id: string;
   title: string;
-  /** Of a page or project. */
   symbol: PageSymbol | null;
-  /** Name of the project or teamspace. */
+  /** Name of the project or teamspace, of a base its own. */
   place: string;
   /** Somebody who sees the source does not see this one. A link gives no access. */
   restricted: boolean;
@@ -40,19 +43,19 @@ const PLACES_SQL = (kinds: string, ids: string) =>
       UNION ALL SELECT project_id FROM task_project WHERE o.kind = 'task' AND task_id = o.id AND grants
       UNION ALL SELECT place_id FROM board WHERE o.kind = 'board' AND board.id = o.id
       UNION ALL SELECT base_id FROM base_entry WHERE o.kind = 'base_entry' AND base_entry.id = o.id
-      UNION ALL SELECT o.id WHERE o.kind IN ('project', 'teamspace')) l`;
+      UNION ALL SELECT o.id WHERE o.kind IN ('project', 'teamspace', 'base')) l`;
 
 /** Null when the actor does not see the source. */
-export async function findLinkTargets(
+export async function findLinkTargets<K extends FoundKind>(
   actor: Actor,
   source: { kind: LinkKind; id: string },
   input: {
     text: string;
-    kinds: TargetKind[];
+    kinds: K[];
     /** Without a text what changed last, instead of nothing. */
     browse?: boolean;
   },
-): Promise<TargetHit[] | null> {
+): Promise<TargetHit<K>[] | null> {
   if (!UUID.test(source.id)) return null;
   const workspaceId = await withActingAccount(actor, async (client) => {
     if (!(await seesObject(client, source.kind, source.id))) return null;
@@ -107,7 +110,7 @@ export async function findLinkTargets(
     return new Set(rows.map(({ id }) => id));
   });
   return hits.map((hit) => ({
-    kind: hit.kind as TargetKind,
+    kind: hit.kind as K,
     id: hit.id,
     title: hit.title,
     symbol: hit.symbol,

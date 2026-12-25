@@ -378,6 +378,11 @@ export function baseRelationsPath(workspaceId: string, baseId: string): string {
   return `${basePath(workspaceId, baseId)}/beziehungen`;
 }
 
+/** The pages that show the base. */
+export function baseUsagePath(workspaceId: string, baseId: string): string {
+  return `${basePath(workspaceId, baseId)}/verwendung`;
+}
+
 export function baseRulesPath(workspaceId: string, baseId: string): string {
   return `${basePath(workspaceId, baseId)}/regeln`;
 }

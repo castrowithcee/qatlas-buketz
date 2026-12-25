@@ -4,6 +4,7 @@ import { selectPreviewCards } from "@/lib/link-previews";
 import {
   openPage,
   renderPage,
+  type RenderInput,
   type Source,
   type StoredPage,
   type Target,
@@ -34,7 +35,10 @@ export async function readPageContent(
   actor: Actor,
   pageId: string,
   format: ContentFormat,
-  { embedded = false, section }: { embedded?: boolean; section?: string } = {},
+  {
+    section,
+    ...how
+  }: Pick<RenderInput, "embedded" | "live"> & { section?: string } = {},
 ): Promise<{
   revision: number;
   body: Uint8Array<ArrayBuffer>;
@@ -44,7 +48,7 @@ export async function readPageContent(
   const opened = await openCurrent(actor, pageId, section);
   if (!opened) return null;
   const { revision } = opened;
-  return { revision, ...(await render(actor, opened, format, embedded)) };
+  return { revision, ...(await render(actor, opened, format, how)) };
 }
 
 /** The content of a version of a page in the place, in the format and as the actor may see it. */
@@ -57,14 +61,14 @@ export async function convertContent(
 ): Promise<{ body: Uint8Array<ArrayBuffer>; headings?: Heading[] }> {
   const opened = await openPage(source);
   if (!opened.ok) throw new Error("The stored page cannot be read");
-  return render(actor, { ...opened, placeId }, format, embedded);
+  return render(actor, { ...opened, placeId }, format, { embedded });
 }
 
 async function render(
   actor: Actor,
   opened: Opened,
   format: ContentFormat,
-  embedded: boolean,
+  how: Pick<RenderInput, "embedded" | "live">,
 ) {
   const { page } = opened;
   if (format === "json") return { body: page };
@@ -77,7 +81,7 @@ async function render(
     titles,
     scans,
     previews,
-    embedded,
+    ...how,
   });
   if (!rendered.ok) throw new Error("The stored page is not valid");
   return { body: rendered.text, headings: rendered.headings };

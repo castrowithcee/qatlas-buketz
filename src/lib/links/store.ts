@@ -6,6 +6,7 @@ import {
   findDescriptionLinks,
   listBlockFiles,
   listBlockReferences,
+  listShownBases,
 } from "./derive";
 
 /** Keeps the derived links in step with the texts and tells the changes about both ends. */
@@ -102,5 +103,17 @@ export async function setPageFileUsages(
     pageId,
     found.map(({ block }) => block),
     found.map(({ id }) => id),
+  ]);
+}
+
+/** Derives which bases a page shows. */
+export async function setPageBaseUsages(
+  client: Client,
+  pageId: string,
+  content: unknown[],
+): Promise<void> {
+  await client.query("SELECT app.set_page_base_usages($1, $2)", [
+    pageId,
+    listShownBases(content),
   ]);
 }
