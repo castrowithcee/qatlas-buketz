@@ -317,8 +317,8 @@ Then “Jetzt prüfen”, or wait a few minutes. Your reverse proxy has to get t
 - Never publish port 3003 of `app`. It is for the proxy in the same network only: `GET /domain?domain=<name>` answers
   200 for a domain that is confirmed, 404 for every other one and 503 when it cannot tell.
 
-The app answers as usual only under `PUBLIC_URL`, under IP addresses and under names without a dot. Any other name with
-a dot, such as a second name of your own server, gets 404. Let the proxy redirect such a name to `PUBLIC_URL`.
+Buketz remembers every domain that was once confirmed. After the domain is removed or its proof has expired, that name
+gets 404 for good and never shows the app. Every other name that leads to the server is as before.
 
 ### Caddy
 

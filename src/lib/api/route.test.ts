@@ -7,6 +7,10 @@ import { DEFAULT_LIMIT_VALUES, NO_TOKEN_LIMITS } from "@/lib/rate-limit/values";
 const ACCOUNT = "0b0c9a52-6f0e-4f0a-8f5b-3f1c2a7d9e10";
 const authenticateRequest = vi.fn();
 vi.mock("./auth", () => ({ authenticateRequest }));
+const findDomain = vi.fn(async (name: string) =>
+  name === "docs.kunde.test" ? { name, link: null } : null,
+);
+vi.mock("@/lib/shares/domain-serving", () => ({ findDomain }));
 vi.stubEnv("PUBLIC_URL", "http://app.test");
 vi.stubEnv("BETTER_AUTH_SECRET", "x".repeat(32));
 // Everything fits and nothing is used up unless a test says so.
@@ -622,7 +626,11 @@ it("answers nobody on the domain of a teamspace, whatever they show", async () =
   }
   expect(authenticateRequest).not.toHaveBeenCalled();
   expect(handler).not.toHaveBeenCalled();
-  for (const host of ["app.test", "app:3000", "127.0.0.1"]) {
+  for (const host of ["app.test", "app:3000", "127.0.0.1", "other.test"]) {
     expect((await call(route, { headers: { host } })).status).toBe(200);
   }
+  findDomain.mockRejectedValueOnce(new Error("away"));
+  const unclear = await call(route, { headers: { host: "unclear.test" } });
+  expect(unclear.status).toBe(503);
+  expect(await unclear.text()).toBe("");
 });

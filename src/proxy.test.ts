@@ -38,8 +38,8 @@ const log = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/log", () => ({ log, errorFields: () => ({}) }));
 const isPublicSearchable = vi.fn();
 vi.mock("@/lib/shares/public-access", () => ({ isPublicSearchable }));
-const getDomainLink = vi.fn();
-vi.mock("@/lib/shares/domain-serving", () => ({ getDomainLink }));
+const findDomain = vi.fn();
+vi.mock("@/lib/shares/domain-serving", () => ({ findDomain }));
 vi.stubEnv("PUBLIC_URL", "https://app.test");
 vi.stubEnv("BETTER_AUTH_SECRET", "x".repeat(32));
 const { config, proxy } = await import("./proxy");
@@ -54,7 +54,7 @@ beforeEach(() => {
   countGuestRequest.mockReset().mockResolvedValue(null);
   countPublicRequest.mockReset().mockResolvedValue(null);
   isPublicSearchable.mockReset().mockResolvedValue(false);
-  getDomainLink.mockReset().mockResolvedValue(null);
+  findDomain.mockReset().mockResolvedValue(null);
   isAccountOpen.mockReset().mockResolvedValue(true);
   getSession.mockReset().mockResolvedValue({
     headers: new Headers({ "set-cookie": "refreshed=1" }),
@@ -385,11 +385,15 @@ describe("the domain of a teamspace", () => {
   const ALLOWED = ["/", PAGE, FILE, IMAGE, "/robots.txt", "/icon/192"];
   /** Another one in each test: what is known of a domain holds for some seconds. */
   let docs = "";
+  let ended = "";
   let count = 0;
   beforeEach(() => {
     docs = `docs${(count += 1)}.kunde.test`;
-    getDomainLink.mockImplementation(async (host) =>
-      host === docs ? TOKEN : null,
+    ended = `ended${count}.kunde.test`;
+    findDomain.mockImplementation(async (name) =>
+      name === docs || name === ended
+        ? { name, link: name === docs ? TOKEN : null }
+        : null,
     );
   });
   // As in the container, where Next.js does not make the address from the host.
@@ -448,7 +452,7 @@ describe("the domain of a teamspace", () => {
     expect(countAppRequest).not.toHaveBeenCalled();
     expect(countAddress).not.toHaveBeenCalled();
     // Asked for once, however many requests come.
-    expect(getDomainLink).toHaveBeenCalledTimes(1);
+    expect(findDomain).toHaveBeenCalledTimes(1);
   });
 
   it("has nothing else, not even its own link", async () => {
@@ -491,7 +495,6 @@ describe("the domain of a teamspace", () => {
       expect(matches(path), path).toBe(true);
       await nothing(await ask(path), path);
     }
-    expect(getDomainLink).not.toHaveBeenCalled();
   });
 
   it("is only read, also at the address of a page", async () => {
@@ -528,24 +531,42 @@ describe("the domain of a teamspace", () => {
     }
   });
 
-  it("answers the same for every name that is none", async () => {
+  it("has nothing at all after its end, never the sign-in", async () => {
     for (const headers of [
-      { host: "fremd.test" },
-      { host: "www.app.test" },
-      { host: "app.test.fremd.test" },
-      { host: ["app.test", "fremd.test"].join("@") },
-      { host: "app.test/fremd.test" },
-      { host: "app.test:x" },
-      { host: "docs_1.kunde.test" },
-      { host: docs, "x-forwarded-host": "fremd.test" },
-      { host: "app.test", "x-forwarded-host": "fremd.test" },
-      { host: "localhost", "x-forwarded-host": "fremd.test" },
+      { host: ended },
+      { host: "app.test", "x-forwarded-host": ended },
+      { host: ended, "x-forwarded-host": "fremd.test" },
+      { host: docs, "x-forwarded-host": ended },
     ] as Record<string, string>[]) {
       for (const path of [...ALLOWED, "/anmelden", "/api/v1/me", "/konto"]) {
         await nothing(await ask(path, headers), JSON.stringify(headers));
       }
     }
     expect(getSession).not.toHaveBeenCalled();
+  });
+
+  it("changes nothing under a name that never was one", async () => {
+    for (const headers of [
+      { host: "fremd.test" },
+      { host: "www.app.test" },
+      { host: "my_app.internal", "x-forwarded-host": "app.test" },
+      { host: "buketz.internal.test", "x-forwarded-host": "app.test" },
+    ] as Record<string, string>[]) {
+      const what = JSON.stringify(headers);
+      for (const path of [
+        "/anmelden",
+        "/konto",
+        "/api/health",
+        "/api/v1/me",
+        publicSharePath(TOKEN),
+        guestBoardPath(ID),
+      ]) {
+        const { status, headers: sent } = await ask(path, headers);
+        expect(status, `${what} ${path}`).toBe(200);
+        expect(sent.get("x-middleware-next"), `${what} ${path}`).toBe("1");
+      }
+      await nothing(await ask(domainRoutePath(docs, "/"), headers), what);
+    }
   });
 
   it("leaves the instance and what comes from inside as they are", async () => {
@@ -565,7 +586,7 @@ describe("the domain of a teamspace", () => {
       const font = await ask("/excalidraw/fonts/Nunito/a.woff2", { host });
       expect(font.headers.get("x-middleware-next"), host).toBe("1");
     }
-    expect(getDomainLink).not.toHaveBeenCalled();
+    expect(findDomain).not.toHaveBeenCalled();
     expect(countAppRequest).toHaveBeenCalledTimes(6);
   });
 
@@ -583,7 +604,7 @@ describe("the domain of a teamspace", () => {
   });
 
   it("is unavailable when that cannot be told, and not without limit", async () => {
-    getDomainLink.mockRejectedValue(new Error(`${TOKEN} away`));
+    findDomain.mockRejectedValue(new Error(`${TOKEN} away`));
     for (const path of ["/", PAGE, FILE, "/robots.txt"]) {
       const response = await ask(path);
       expect(response.status, path).toBe(503);
@@ -594,9 +615,8 @@ describe("the domain of a teamspace", () => {
       new RegExp(`${TOKEN}|${docs}`),
     );
     countPublicRequest.mockResolvedValue({ seconds: 3, capacity: 600 });
-    getDomainLink.mockClear();
-    expect((await ask("/", { host: "viele.test" })).status).toBe(429);
-    expect(getDomainLink).not.toHaveBeenCalled();
+    findDomain.mockResolvedValue({ name: docs, link: TOKEN });
+    expect((await ask("/")).status).toBe(429);
   });
 });
 

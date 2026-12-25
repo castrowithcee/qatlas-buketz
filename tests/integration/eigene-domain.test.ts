@@ -691,21 +691,10 @@ UPDATE app.symbol SET shows_image = true, image_id = '${image}' WHERE id = '${pa
       { Host: `${domain.toUpperCase()}.:8443` },
       { Host: "app:3000", "X-Forwarded-Host": domain },
       { Host: instance, "X-Forwarded-Host": domain },
+      { Host: domain, "X-Forwarded-Host": name("unbekannt") },
     ] as Record<string, string>[]) {
       expect((await visit("/", headers)).text).toContain("Kundenwissen");
       expect((await visit("/anmelden", headers)).text).toBe(NOTHING);
-    }
-    for (const headers of [
-      { Host: name("unbekannt") },
-      { Host: `${domain}@fremd.test` },
-      { Host: instance, "X-Forwarded-Host": name("unbekannt") },
-      { Host: domain, "X-Forwarded-Host": name("unbekannt") },
-    ] as Record<string, string>[]) {
-      for (const path of ["/", homePath(), "/robots.txt", "/anmelden"]) {
-        const { status, text } = await visit(path, headers);
-        expect(status, `${headers.Host} ${path}`).toBe(404);
-        expect(text).toBe(NOTHING);
-      }
     }
     const link = await visit(publicSharePath(token), { Host: instance });
     expect(link.status).toBe(200);
@@ -714,6 +703,33 @@ UPDATE app.symbol SET shows_image = true, image_id = '${image}' WHERE id = '${pa
     expect(
       (await visit(`/eigene-domain/${domain}`, { Host: instance })).status,
     ).toBe(404);
+  });
+
+  it("changes nothing under a name that never was confirmed", async () => {
+    const entered = name("eingetragen");
+    await set(entered, second);
+    for (const headers of [
+      { Host: name("unbekannt") },
+      { Host: name("unbekannt"), "X-Forwarded-Host": new URL(baseUrl).host },
+      // Whoever enters a name without a proof takes it from nobody.
+      { Host: entered },
+    ] as Record<string, string>[]) {
+      for (const path of ["/anmelden", publicSharePath(token), "/api/health"]) {
+        expect((await visit(path, headers)).status, path).toBe(200);
+      }
+      const bearer = { Authorization: `Bearer ${tokens.owner.token}` };
+      const me = await visit("/api/v1/me", { ...headers, ...bearer });
+      expect(me.status).toBe(200);
+      const image = await visit(`/api/v1/pages/${page.home}/symbol/image`, {
+        ...headers,
+        ...bearer,
+      });
+      expect(image.text).not.toBe("");
+      expect((await visit(`/eigene-domain/${domain}`, headers)).status).toBe(
+        404,
+      );
+    }
+    expect(ask(entered)).toBe(404);
   });
 
   it("is not found once the share ends", async () => {
@@ -732,6 +748,9 @@ UPDATE app.symbol SET shows_image = true, image_id = '${image}' WHERE id = '${pa
       500,
     );
     expect(last.text).toBe(NOTHING);
-    expect((await visit("/")).text).toBe(NOTHING);
+    // For good: not even the sign-in of the instance is there now.
+    for (const path of ["/", "/anmelden", "/api/health"]) {
+      expect((await visit(path)).text, path).toBe(NOTHING);
+    }
   });
 });

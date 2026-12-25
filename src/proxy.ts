@@ -26,10 +26,8 @@ import {
 } from "@/lib/rate-limit/clients";
 import { tooManyRequests } from "@/lib/rate-limit/refusal";
 import { limitOf } from "@/lib/rate-limit/routes";
-import {
-  getKnownDomainLink,
-  readForeignHost,
-} from "@/lib/shares/domain-request";
+import { readRequestDomain } from "@/lib/shares/domain-request";
+import type { ServedDomain } from "@/lib/shares/domain-serving";
 import { isPublicSearchable } from "@/lib/shares/public-access";
 import { isSymbolImagePath } from "@/lib/symbols/rules";
 
@@ -175,14 +173,18 @@ const plainAnswer = (text: string, status: number, headers = {}) =>
     }),
   );
 const nothingHere = () => plainAnswer("Nicht gefunden", 404);
+function notServed(error: unknown): Response {
+  log("error", "domain not served", errorFields(error));
+  return plainAnswer("Gerade nicht erreichbar", 503, { "Retry-After": "5" });
+}
 
 /**
- * What came in under another name than the one of the instance. There is nothing but the public pages
- * of the one teamspace that the name belongs to, and only at the addresses that readDomainPath knows.
+ * What came in under a domain that is or was the one of a teamspace. There is nothing but the public
+ * pages of that teamspace, only while it is served, and only at the addresses that readDomainPath knows.
  */
 async function passDomain(
   request: NextRequest,
-  domain: string,
+  { name, link: token }: ServedDomain,
 ): Promise<Response> {
   const { pathname } = request.nextUrl;
   const asked = /^(GET|HEAD)$/.test(request.method)
@@ -191,9 +193,8 @@ async function passDomain(
   if (!asked) return nothingHere();
   const refusal = await countPublicRequest(request.headers);
   if (refusal) return tooManyRequests(request.headers, refusal);
+  if (!token) return nothingHere();
   try {
-    const token = await getKnownDomainLink(domain);
-    if (!token) return nothingHere();
     if (asked.kind === "robots") {
       const isListed = await isPublicSearchable(token, null);
       return withPublicHeaders(
@@ -206,7 +207,7 @@ async function passDomain(
     if (asked.kind === "icon") {
       return withPublicHeaders(NextResponse.next({ request: { headers } }));
     }
-    const route = new URL(domainRoutePath(domain, pathname), request.url);
+    const route = new URL(domainRoutePath(name, pathname), request.url);
     return withPublicHeaders(
       asked.kind === "content"
         ? NextResponse.rewrite(route, { request: { headers } })
@@ -216,8 +217,7 @@ async function passDomain(
           }),
     );
   } catch (error) {
-    log("error", "domain not served", errorFields(error));
-    return plainAnswer("Gerade nicht erreichbar", 503, { "Retry-After": "5" });
+    return notServed(error);
   }
 }
 
@@ -295,8 +295,13 @@ const BOARD_FONT = /^\/excalidraw\/fonts\/[^/]+\/[^/]+\.woff2$/;
  * far as src/lib/rate-limit/routes.ts does not leave that to somebody else.
  */
 export async function proxy(request: NextRequest): Promise<Response> {
-  const domain = readForeignHost(request.headers);
-  if (domain !== null) return passDomain(request, domain);
+  let domain: ServedDomain | null;
+  try {
+    domain = await readRequestDomain(request.headers);
+  } catch (error) {
+    return notServed(error);
+  }
+  if (domain) return passDomain(request, domain);
   const { pathname } = request.nextUrl;
   if (isDomainRoute(pathname)) return nothingHere();
   // A file of the build. It passes here only so that the host is looked at.

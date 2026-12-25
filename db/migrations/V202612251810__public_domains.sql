@@ -30,6 +30,23 @@ CREATE INDEX public_domain_workspace_id_idx ON app.public_domain (workspace_id);
 REVOKE INSERT, UPDATE ON app.public_domain FROM buketz_app;
 GRANT INSERT (id, workspace_id, share_id, hostname, proof) ON app.public_domain TO buketz_app;
 
+-- Every name that was ever confirmed, for good and without whose it was. Such a name never shows the app, also not
+-- after its end. An entry without a proof is not noted, or anybody could shut a name that the instance answers under.
+-- For the functions below alone.
+CREATE TABLE app.public_domain_name (
+  hostname     text        NOT NULL PRIMARY KEY,
+  confirmed_at timestamptz NOT NULL DEFAULT now()
+);
+REVOKE ALL ON app.public_domain_name FROM buketz_app;
+ALTER TABLE app.public_domain_name ENABLE ROW LEVEL SECURITY;
+
+CREATE FUNCTION app.is_public_domain_name(host text) RETURNS boolean
+  LANGUAGE sql STABLE SECURITY DEFINER
+  SET search_path = pg_catalog, pg_temp
+AS $$
+  SELECT EXISTS (SELECT 1 FROM app.public_domain_name n WHERE n.hostname = host)
+$$;
+
 -- As the share itself: only a person who manages the place. The subquery is subject to its policies.
 ALTER TABLE app.public_domain ENABLE ROW LEVEL SECURITY;
 CREATE POLICY public_domain_select ON app.public_domain FOR SELECT
@@ -158,6 +175,7 @@ BEGIN
       UPDATE app.public_domain d
          SET verified_at = COALESCE(d.verified_at, now()), seen_at = now(), lost_at = NULL, loss_told = false
        WHERE d.id = domain;
+      INSERT INTO app.public_domain_name (hostname) VALUES (host) ON CONFLICT (hostname) DO NOTHING;
     EXCEPTION WHEN unique_violation THEN
       -- Another share holds it.
       NULL;

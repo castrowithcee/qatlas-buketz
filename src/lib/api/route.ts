@@ -1,9 +1,9 @@
 import { readAuthEnv } from "@/lib/auth/config";
-import { errorFields, type LogFields } from "@/lib/log";
+import { errorFields, log, type LogFields } from "@/lib/log";
 import { withApiPool } from "@/lib/db";
 import { countAddress } from "@/lib/rate-limit/clients";
 import { readBody } from "@/lib/request-body";
-import { readForeignHost } from "@/lib/shares/domain-request";
+import { readRequestDomain } from "@/lib/shares/domain-request";
 import { hasBearerCredential } from "@/lib/tokens";
 import { authenticateRequest, type ApiAuth } from "./auth";
 import type { Endpoint } from "./contract";
@@ -208,8 +208,15 @@ export function apiRoute<Prepared = undefined>(
     context?: { params: Promise<RawParams> },
   ) => {
     // As in src/proxy.ts, which uploads go past.
-    if (readForeignHost(request.headers) !== null) {
-      return new Response(null, { status: 404, headers: API_BASE_HEADERS });
+    const refused = await readRequestDomain(request.headers).then(
+      (domain) => domain && 404,
+      (error: unknown) => {
+        log("error", "domain not checked", errorFields(error));
+        return 503;
+      },
+    );
+    if (refused) {
+      return new Response(null, { status: refused, headers: API_BASE_HEADERS });
     }
     const startedAt = performance.now();
     const run = () => answer(request, context);
