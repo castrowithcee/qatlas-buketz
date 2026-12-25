@@ -26,6 +26,7 @@ import {
   previewBaseEntriesDeletion,
   previewBaseFieldDeletion,
   previewBaseTableDeletion,
+  readBaseChart,
   restoreBaseEntry,
   restoreBaseField,
   restoreBaseTable,
@@ -106,6 +107,13 @@ async function seen(n: Name) {
       summarizeBaseEntries(...at, {
         groupBy: { fieldId },
         fieldIds: [fieldId],
+      }),
+      readBaseChart(...at, {
+        value: { summary: "sum", fieldId: amount },
+        groupBy: [
+          { fieldId, most: 1 },
+          { fieldId: plain, most: 1 },
+        ],
       }),
       listBaseEntries(...at, { ...ALL, sort: [{ fieldId, descending: true }] }),
       listBaseEntries(...at, {
@@ -315,6 +323,21 @@ describe("a link into a personal area", () => {
           groups: [{ value: null, count: 3 }],
           hidden: 1,
           summary: { [field]: { filled: 0, hidden: 1 } },
+        });
+        expect(
+          await readBaseChart(...at, {
+            value: { summary: "sum", fieldId: sum },
+            groupBy: [
+              { fieldId: field, most: 5 },
+              { fieldId: both, most: 5 },
+            ],
+          }),
+          n,
+        ).toMatchObject({
+          count: 3,
+          amount: null,
+          groups: [{ value: null, count: 3, split: [{ count: 3 }] }],
+          hidden: { value: 1, group: 1, secondGroup: 1 },
         });
       }
     }

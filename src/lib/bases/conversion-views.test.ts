@@ -99,6 +99,15 @@ describe("what a view leaves out afterwards", () => {
     ).toEqual([["sort", twice]]);
   });
 
+  it("is the value and the second group of a chart", () => {
+    const value = { summary: "sum", fieldId: amount };
+    const secondGroup = { fieldId: twice };
+    expect(lacks({ chart: { kind: "bar", value, secondGroup } })).toEqual([
+      ["chartValue", amount],
+      ["secondGroup", twice],
+    ]);
+  });
+
   it("is the group of a board, which a list keeps", () => {
     const kind = { ...fields[0]!, id: id(98), type: "single_select" as const };
     const options = baseViewOptionsSchema.parse({

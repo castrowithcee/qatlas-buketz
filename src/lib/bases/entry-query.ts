@@ -85,9 +85,9 @@ export type ListBaseEntriesResult =
   | InvalidQuery
   | TooSlowQuery;
 
-type Filter = BaseCondition[] | BaseFilter;
+export type Filter = BaseCondition[] | BaseFilter;
 
-async function countPending(
+export async function countPending(
   client: PoolClient,
   tableId: string,
   { fields }: Pick<EntryShape, "fields">,
@@ -107,7 +107,7 @@ async function countPending(
 }
 
 /** Checks the filter against the fields and all of their options. */
-async function loadFilter(
+export async function loadFilter(
   client: PoolClient,
   fields: EntryField[],
   filter: Filter = [],
@@ -121,7 +121,7 @@ async function loadFilter(
 }
 
 /** The fields with these ids, each of them once. A list has no order. */
-function pickFields(
+export function pickFields(
   fields: EntryField[],
   ids: string[],
   part: "sort" | "fields" | "groupBy" | "summarize",
@@ -180,8 +180,13 @@ type EntriesQuery = {
   reading?: FormulaReading;
 };
 
+/** Several of them hold what is in each. */
+type Group = BaseGroupValue | BaseGroupValue[];
+
 /** What a query that needs too much of the formulas answers instead. */
-async function inTime<T>(read: () => Promise<T>): Promise<T | TooSlowQuery> {
+export async function inTime<T>(
+  read: () => Promise<T>,
+): Promise<T | TooSlowQuery> {
   try {
     return await read();
   } catch (error) {
@@ -191,7 +196,7 @@ async function inTime<T>(read: () => Promise<T>): Promise<T | TooSlowQuery> {
 }
 
 /** The ids of the fields that the conditions name. */
-const fieldsIn = (filter: CheckedFilter) =>
+export const fieldsIn = (filter: CheckedFilter) =>
   (Array.isArray(filter) ? filter : filter.conditions).flatMap((part) =>
     "conditions" in part
       ? part.conditions.map(({ field }) => field)
@@ -212,14 +217,15 @@ export const listBaseEntries = (
 
 /**
  * The same from any place on: up to MAX_WINDOW_ENTRIES entries behind the first `offset` ones, of
- * all or of one group of summarizeBaseEntries. Entries that others add or remove meanwhile move the
- * places, so whoever needs all entries follows the cursor of listBaseEntries instead.
+ * all, of one group of summarizeBaseEntries or of a part of readBaseChart, see chartGroup. Entries
+ * that others add or remove meanwhile move the places, so whoever needs all entries follows the
+ * cursor of listBaseEntries instead.
  */
 export async function readBaseEntries(
   actor: Actor,
   baseId: string,
   tableId: string,
-  query: EntriesQuery & { offset: number; group?: BaseGroupValue },
+  query: EntriesQuery & { offset: number; group?: Group },
 ): Promise<
   | { status: "ok"; items: BaseEntry[] }
   | Exclude<ListBaseEntriesResult, { status: "ok" }>
@@ -239,7 +245,7 @@ export async function readBaseEntries(
 }
 
 /** Refuses a group that summarizeBaseEntries would not form. */
-function checkGroup(
+export function checkGroup(
   fields: EntryField[],
   { fieldId, interval }: Pick<BaseGroupValue, "fieldId" | "interval">,
 ): InvalidQuery | EntryField {
@@ -257,7 +263,7 @@ function checkGroup(
 
 type PageQuery = Omit<EntriesQuery, "limit" | "descriptions"> & {
   after: BaseEntryCursor | null;
-  group?: BaseGroupValue;
+  group?: Group;
 };
 
 /** Checks what a page is asked for and turns it into the request of app.base_entry_page. */
@@ -291,19 +297,19 @@ async function preparePage(
   if (shown && "status" in shown) return shown;
   const filter = await loadFilter(client, fields, query.filter);
   if (filter.status !== "ok") return filter;
-  let within: CheckedCondition[] | undefined;
-  if (query.group) {
-    const field = checkGroup(fields, query.group);
+  const within: CheckedCondition[] = [];
+  for (const group of [query.group ?? []].flat()) {
+    const field = checkGroup(fields, group);
     if ("status" in field) return field;
     const checked = checkConditions(
-      groupConditions(field, query.group),
+      groupConditions(field, group),
       fields,
       await loadOptionIds(client, fields, [field.id]),
     );
     if (checked.status !== "ok") {
       return invalidQuery("groupBy", checked.message);
     }
-    within = checked.conditions;
+    within.push(...checked.conditions);
   }
   if (after && !fitsOrder(after, order)) {
     return invalidQuery("cursor", "The cursor is not valid.");
@@ -319,7 +325,7 @@ async function preparePage(
     fields,
     [
       ...fieldsIn(filter.filter),
-      ...fieldsIn(within ?? []),
+      ...fieldsIn(within),
       ...order.map(({ id }) => id),
     ],
     filter.filter,
@@ -413,7 +419,7 @@ export function findBaseEntryOffset(
   tableId: string,
   entryId: string,
   query: Pick<EntriesQuery, "filter" | "sort" | "reading"> & {
-    group?: BaseGroupValue;
+    group?: Group;
   },
 ): Promise<
   | { status: "ok"; offset: number | null }
@@ -491,7 +497,7 @@ export type SummarizeBaseEntriesResult =
   | TooSlowQuery;
 
 /** Times as the API tells them, and null for a number beyond what JSON.parse can hold. */
-function readSummary(
+export function readSummary(
   summary: Summary["summary"],
   fields: EntryField[],
 ): Summary["summary"] {

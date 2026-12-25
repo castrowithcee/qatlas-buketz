@@ -5,6 +5,7 @@ import {
   baseViewOptionsSchema,
   cardImageOf,
   usualOnCards,
+  withChart,
   withLanes,
   type BaseViewOptions,
 } from "@/lib/bases/view-options";
@@ -45,8 +46,8 @@ const MAX_SHOWN_FIELDS = 500;
 /**
  * Copies of the views that the document names. One that is missing is left out, and is a gap then as well. A copy
  * tells everything that it shows, the name among it. What a view leaves open, such as all fields, would otherwise
- * show later ones without being asked. A gallery whose copy has no image field shows none, and a board without a
- * group has no columns.
+ * show later ones without being asked. A gallery whose copy has no image field shows none, a board without a group
+ * has no columns, and a chart without one only what all entries come to.
  */
 export function copyViews(
   app: AppDocument,
@@ -68,7 +69,11 @@ function spellOut(
 ): BaseViewOptions {
   const [name, ...others] = fields;
   if (!name) return stored;
-  const options = withLanes(stored, fields, presentation);
+  const options = withChart(
+    withLanes(stored, fields, presentation),
+    fields,
+    presentation,
+  );
   const group = options.group?.fieldId;
   const image = cardImageOf(others, { ...options, presentation, group });
   const isCards = presentation === "gallery" || presentation === "board";

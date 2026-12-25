@@ -114,6 +114,7 @@ const PRESENTATION_VALUES: Record<AnyPresentation, string> = {
   calendar: "kalender",
   gantt: "gantt",
   gallery: "galerie",
+  chart: "diagramm",
 };
 const RULE_PARAM = "abhaengige";
 const RULE_VALUES: Record<Exclude<ScheduleRule, "none">, string> = {
