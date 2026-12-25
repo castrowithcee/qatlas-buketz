@@ -128,7 +128,9 @@ describe("cleanup", () => {
     show();
     expect(screen.queryByRole("button", { name: /löschen/ })).toBeNull();
     expect(screen.getByText(PERSONAL)).toBeTruthy();
-    expect(screen.getByText("nie angesehen")).toBeTruthy();
+    expect(
+      screen.getByText("keine Aufrufe seit dem 01.12.2026 bekannt"),
+    ).toBeTruthy();
   });
 
   it.each([

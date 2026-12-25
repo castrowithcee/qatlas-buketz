@@ -245,6 +245,19 @@ BEGIN
 END;
 $$;
 
+-- These come from no text that would take them along.
+CREATE FUNCTION app.forget_board_links() RETURNS trigger
+  LANGUAGE plpgsql SECURITY DEFINER
+  SET search_path = pg_catalog, pg_temp
+AS $$
+BEGIN
+  DELETE FROM app.file_mention m USING gone g WHERE m.source = 'board_link' AND m.object_id = g.id;
+  RETURN NULL;
+END;
+$$;
+CREATE TRIGGER board_links_removed AFTER DELETE ON app.board REFERENCING OLD TABLE AS gone
+  FOR EACH STATEMENT EXECUTE FUNCTION app.forget_board_links();
+
 -- What uses these files, wherever it lies and whoever sees it, more than once where several reasons apply:
 --   content          it shows, holds or links to the file now
 --   comment          a comment on it names the file
@@ -420,4 +433,4 @@ AS $$
 $$;
 
 REVOKE EXECUTE ON FUNCTION app.file_mention_sources(), app.note_file_mentions(), app.derive_file_mentions(),
-  app.file_uses(uuid[]) FROM PUBLIC;
+  app.forget_board_links(), app.file_uses(uuid[]) FROM PUBLIC;

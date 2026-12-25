@@ -341,7 +341,7 @@ async function lockManaged(
 /** Shorter than PostgreSQL waits before it looks for a deadlock and then ends one of the two, perhaps the other one. */
 const LOCK_WAIT = "200ms";
 const MAX_ATTEMPTS = 10;
-/** Waited too long for a lock, and deadlock: the transaction did nothing and may run again. */
+/** Waited too long for a lock, and deadlock: the attempt did nothing and may run again. */
 const RETRYABLE = new Set(["55P03", "40P01"]);
 
 /**
@@ -357,21 +357,28 @@ async function tidyUp<T>(
     locked: { held: string[]; kept: KeptFile[] },
   ) => Promise<T>,
 ): Promise<T> {
-  for (let attempt = 1; ; attempt++) {
-    try {
-      return await withActingAccount(actor, async (client) =>
-        change(client, await lockManaged(client, ids)),
-      );
-    } catch (error) {
-      const code = (error as { code?: string }).code;
-      if (attempt === MAX_ATTEMPTS || !code || !RETRYABLE.has(code)) {
-        throw error;
+  // Back to a savepoint, not to the start: a call of the API goes on in the transaction of its request.
+  return withActingAccount(actor, async (client) => {
+    for (let attempt = 1; ; attempt++) {
+      await client.query("SAVEPOINT tidy_up");
+      try {
+        const result = await change(client, await lockManaged(client, ids));
+        await client.query("RELEASE SAVEPOINT tidy_up");
+        return result;
+      } catch (error) {
+        const code = (error as { code?: string }).code;
+        if (attempt === MAX_ATTEMPTS || !code || !RETRYABLE.has(code)) {
+          throw error;
+        }
       }
+      await client.query("ROLLBACK TO SAVEPOINT tidy_up");
+      for (const id of ids) {
+        await lockFiles(client, [id]);
+        await client.query("ROLLBACK TO SAVEPOINT tidy_up");
+      }
+      await client.query("RELEASE SAVEPOINT tidy_up");
     }
-    for (const id of ids) {
-      await withActingAccount(actor, (client) => lockFiles(client, [id]));
-    }
-  }
+  });
 }
 
 /** Each once, in the form of the database. Null when the request cannot be right. */

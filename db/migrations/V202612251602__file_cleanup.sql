@@ -145,8 +145,12 @@ BEGIN
                           WHERE v.file_id = f.id AND (v.created_at AT TIME ZONE 'UTC')::date >= quiet_since)
          AND NOT EXISTS (SELECT 1 FROM app.object_departure d
                           WHERE d.object_id = f.id AND (d.left_at AT TIME ZONE 'UTC')::date >= quiet_since)
+         -- Like a move, and what was opened before it stays untold, see app.tell_file_opens.
+         AND NOT EXISTS (SELECT 1 FROM app.place_handover h
+                          WHERE h.place_id = f.place_id AND (h.at AT TIME ZONE 'UTC')::date >= quiet_since)
          -- As everywhere, today counts from tomorrow on.
          AND NOT EXISTS (SELECT 1 FROM app.file_open o
+                           JOIN app.place pl ON pl.id = o.place_id AND (pl.area_id IS NOT NULL) = o.in_area
                           WHERE o.file_id = f.id AND quiet_since <= CASE
                             WHEN o.day < (now() AT TIME ZONE 'UTC')::date THEN o.day ELSE o.last_day END));
   ELSIF which <> 'old_versions' THEN

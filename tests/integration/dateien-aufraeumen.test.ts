@@ -31,6 +31,7 @@ const {
   trashDispensableFiles,
   writeFileOpens,
 } = await import("@/lib/files");
+const { withSharedTransaction } = await import("./psql-db");
 // Besides the accounts of dateiablage-daten.ts.
 const owner = randomUUID();
 const loner = randomUUID(); // has a personal area
@@ -520,7 +521,11 @@ UPDATE app.board_head SET revision = 1 WHERE board_id = '${board}';`);
 INSERT INTO app.board_change (board_id, workspace_id, revision, yjs_update, elements) VALUES ('${board}', ${W}, 2, '\\x00', '{e0}');`);
     follow(2, []);
     expect(await listed("unused")).toContain(id);
+    follow(2, [id]);
     admin(`DELETE FROM app.board WHERE id = '${board}';`);
+    expect(
+      sql(`SELECT count(*) FROM app.file_mention WHERE file_id = '${id}'`),
+    ).toBe("0");
   });
 
   it("follows its texts when they change or go", async () => {
@@ -767,21 +772,33 @@ COMMIT;
   const comments = (id: string) =>
     `INSERT INTO app.task_comment (task_id, workspace_id, body) VALUES ('${at.task}', ${W}, 'file=${id}');`;
 
-  it("gives way to a transaction that names the files in another order", async () => {
-    const files = [file("eins"), file("zwei")].sort();
-    const { started, ended } = meanwhile(`BEGIN;
+  // The second as a call of the API, which has one transaction for all of its request.
+  it.each([
+    ["alone", <T>(work: () => Promise<T>) => work()],
+    [
+      "within a request",
+      <T>(work: () => Promise<T>) => withSharedTransaction(as("manager"), work),
+    ],
+  ])(
+    "gives way %s to who names the files in another order",
+    async (_, call) => {
+      const files = [file("eins"), file("zwei")].sort();
+      const { started, ended } = meanwhile(`BEGIN;
 ${comments(files[1]!)}
 \\echo gehalten
 SELECT pg_sleep(1.5);
 ${comments(files[0]!)}
 COMMIT;
 `);
-    await started;
-    const { deleted, kept } = await clean(files.map((id) => ({ id })));
-    expect(await ended).not.toMatch(/ERROR/);
-    expect(deleted).toEqual([]);
-    expect(kept.map(({ reason }) => reason)).toEqual(["used", "used"]);
-  });
+      await started;
+      const { deleted, kept } = await call(() =>
+        clean(files.map((id) => ({ id }))),
+      );
+      expect(await ended).not.toMatch(/ERROR/);
+      expect(deleted).toEqual([]);
+      expect(kept.map(({ reason }) => reason)).toEqual(["used", "used"]);
+    },
+  );
 
   it("does not fail a text that names a file which goes for good meanwhile", async () => {
     const [id, stays] = [file("gelöscht"), file("bleibt")];
@@ -1062,9 +1079,17 @@ UPDATE app.place_handover SET at = now() - interval '4 days' WHERE place_id = '$
       sql(
         `UPDATE app.file_open_count SET since = current_date - ${QUIET_DAYS + 1}`,
       );
-      expect(
-        await listed("not_opened", "owner", { kind: "project", id: place }),
-      ).toEqual([]);
+      const quiet = () =>
+        listed("not_opened", "owner", { kind: "project", id: place });
+      expect(await quiet()).toEqual([]);
+      // What somebody opened before does not show in the list later either.
+      const handedOver = (days: number) =>
+        admin(
+          `UPDATE app.place_handover SET at = now() - interval '${days} days' WHERE place_id = '${place}'`,
+        );
+      handedOver(QUIET_DAYS + 5);
+      expect(await quiet()).toEqual([id]);
+      handedOver(4);
     } finally {
       sql(`UPDATE app.file_open_count SET since = '${since}'`);
     }

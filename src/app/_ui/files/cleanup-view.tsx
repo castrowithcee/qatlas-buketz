@@ -58,8 +58,8 @@ const day = (date: string) =>
     timeZone: "UTC",
   });
 
-function opened({ opens, lastOpenedOn }: CleanupRow) {
-  if (opens === 0) return "nie angesehen";
+function opened({ opens, lastOpenedOn }: CleanupRow, since: string) {
+  if (opens === 0) return `keine Aufrufe seit dem ${day(since)} bekannt`;
   const often = `${opens.toLocaleString("de-DE")} Mal angesehen`;
   return lastOpenedOn ? `${often}, zuletzt am ${day(lastOpenedOn)}` : often;
 }
@@ -330,7 +330,7 @@ export function CleanupView({
                         {row.name}
                       </Link>
                       {withPlace && <p>{row.placeName}</p>}
-                      <p>{opened(row)}</p>
+                      <p>{opened(row, opensSince)}</p>
                       {isVersions && (
                         <p>{`${versions(row.oldVersions)}, ${fileSize(row.oldSize)}`}</p>
                       )}
