@@ -245,6 +245,12 @@ function Preview({
               ? "Das liest und sendet dann jeder mit dem Link, auch ohne Konto."
               : "Das liest dann jeder mit dem Link, auch ohne Konto."}
           </p>
+          {publicly.forms.length > 0 && preview.hasEditLinks && (
+            <p>
+              Wer etwas absendet, kann die eigenen Angaben über einen geheimen
+              Link noch ändern.
+            </p>
+          )}
           <PublicNews news={publicly} allPages={document.pages} />
         </section>
       )}

@@ -5,10 +5,14 @@ import { ApiError } from "@/lib/api/errors";
 import { requestedKey } from "@/lib/api/idempotency";
 import { parseQuery } from "@/lib/api/query";
 import {
+  changeOwnEntry,
   issueFormChallenge,
   listPublicFormChoices,
+  readOwnEntry,
   sendPublicForm,
   type AppFormPlace,
+  type ChangeOwnEntryResult,
+  type ReadOwnEntryResult,
   type SendPublicFormResult,
 } from "@/lib/apps";
 import { PUBLIC_FORM_MAX_BYTES } from "@/lib/apps/public-limits";
@@ -28,7 +32,10 @@ const refused = (
 ) => Response.json({ error, ...more }, { status, headers });
 
 function answer(
-  result: Exclude<SendPublicFormResult, { status: "sent" }>,
+  result: Exclude<
+    SendPublicFormResult | ChangeOwnEntryResult | ReadOwnEntryResult,
+    { status: "sent" | "ok" }
+  >,
 ): Response {
   switch (result.status) {
     case "not_found":
@@ -37,6 +44,8 @@ function answer(
     case "full":
     case "expired":
       return refused(409, result.status);
+    case "conflict":
+      return refused(409, "conflict", { entry: result.entry });
     case "invalid_value":
       return refused(400, "invalid_value", { fieldId: result.fieldId });
     case "wait":
@@ -51,13 +60,12 @@ function answer(
 
 /** Below a public app the paths of a form in a block. */
 const PARTS =
-  /^pages\/([^/]+)\/blocks\/([^/]+)\/(?:(challenge)|(submissions)|fields\/([^/]+)\/choices)$/;
+  /^pages\/([^/]+)\/blocks\/([^/]+)\/(challenge|submissions|own-entry(?:\/(?:challenge|changes))?|fields\/([^/]+)\/choices)$/;
 function placeOf(appId: string, path: string) {
-  const [, pageId, blockId, challenge, submissions, fieldId] =
-    PARTS.exec(path) ?? [];
+  const [, pageId, blockId, part, fieldId] = PARTS.exec(path) ?? [];
   if (!pageId || !blockId) return null;
   const place: AppFormPlace = { appId, pageId, blockId };
-  return { place, challenge, submissions, fieldId };
+  return { place, part, fieldId };
 }
 
 /** What a form asks for at this path, null for every other path. */
@@ -67,8 +75,11 @@ export async function readFormPart(
   path: string,
 ): Promise<Response | null> {
   const asked = placeOf(appId, path);
-  if (asked?.challenge) {
-    const result = await issueFormChallenge(asked.place);
+  if (asked?.part === "challenge" || asked?.part === "own-entry/challenge") {
+    const result = await issueFormChallenge(
+      asked.place,
+      asked.part === "challenge" ? "app-form" : "app-own-entry",
+    );
     return result.status === "ok"
       ? Response.json(result.challenge)
       : answer(result);
@@ -81,38 +92,62 @@ export async function readFormPart(
     : notPublic();
 }
 
-const bodySchema = z.strictObject({
+const sendingSchema = z.strictObject({
   values: z.record(z.string().max(100), z.unknown()),
   proof: z.string().max(5_000),
   trap: z.string(),
 });
-function parse(body: string) {
+const secretSchema = z.strictObject({ secret: z.string().max(100) });
+const changeSchema = z.strictObject({
+  ...sendingSchema.shape,
+  ...secretSchema.shape,
+  state: z.string(),
+});
+function parse<T>(schema: z.ZodType<T>, body: string): T | null {
   try {
-    return bodySchema.safeParse(JSON.parse(body)).data ?? null;
+    return schema.safeParse(JSON.parse(body)).data ?? null;
   } catch {
     return null;
   }
 }
 
-/** Sends the form at this path. */
+const TAKES = new Set(["submissions", "own-entry", "own-entry/changes"]);
+/** Sends the form at this path, or opens and changes what was sent with it before. */
 export async function sendFormPart(
   request: Request,
   appId: string,
   path: string,
 ): Promise<Response> {
-  const asked = placeOf(appId, path);
-  if (!asked?.submissions) return notPublic();
+  const { place, part } = placeOf(appId, path) ?? {};
+  if (!place || !TAKES.has(part!)) return notPublic();
+  const { headers } = request;
   try {
-    const key = requestedKey(request);
+    // Before the body, which nobody needs without it.
+    const key = part === "own-entry" ? "" : requestedKey(request);
     const bytes = await readBody(request, PUBLIC_FORM_MAX_BYTES);
     if (!bytes) return refused(413, "too_large");
     const body = bytes.toString();
-    const input = parse(body);
+    const sent = { headers, key, body };
+    if (part === "own-entry") {
+      const input = parse(secretSchema, body);
+      if (!input) return refused(400, "invalid_request");
+      const result = await readOwnEntry(place, input.secret, headers);
+      return result.status === "ok"
+        ? Response.json(result.entry)
+        : answer(result);
+    }
+    if (part === "submissions") {
+      const input = parse(sendingSchema, body);
+      if (!input) return refused(400, "invalid_request");
+      const result = await sendPublicForm(place, input, sent);
+      if (result.status !== "sent") return answer(result);
+      return result.editLink
+        ? Response.json({ editLink: result.editLink })
+        : new Response(null, { status: 204 });
+    }
+    const input = parse(changeSchema, body);
     if (!input) return refused(400, "invalid_request");
-    const { headers } = request;
-    const result = await sendPublicForm(asked.place, input, {
-      ...{ headers, key, body },
-    });
+    const result = await changeOwnEntry(place, input, sent);
     return result.status === "sent"
       ? new Response(null, { status: 204 })
       : answer(result);

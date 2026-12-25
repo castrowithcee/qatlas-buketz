@@ -21,7 +21,10 @@ import {
   guestSessionPath,
   isAppSignInRoute,
   isPublicAppRoute,
+  editLinkPath,
+  isPublicFormPath,
   publicAppDataPath,
+  readEditLink,
   publicAppRoute,
   isDomainRoute,
   isGuestRoute,
@@ -306,6 +309,43 @@ describe("the address of an app", () => {
     expect(classifyPath(data)).toBe("public-app-data");
     for (const path of ["/app-daten", "/x/app-daten/y", "/a/app-daten/x"]) {
       expect(classifyPath(path), path).toBe("page");
+    }
+  });
+
+  it("has a link to change what was sent, whose secret no server gets", () => {
+    const place = { pageId: page, blockId: "bbbbbbbbbbbb" };
+    const link = new URL(
+      editLinkPath("lager", place, "a-b_c"),
+      "http://a.test",
+    );
+    expect(link.pathname + link.search).toBe(`/a/lager/${page}`);
+    expect(readEditLink(link.hash)).toEqual({
+      ...{ blockId: "bbbbbbbbbbbb", secret: "a-b_c" },
+    });
+    // What is missing is told to whoever has opened it, and not passed over.
+    expect(readEditLink("#angaben=bbb")).toEqual({
+      blockId: "bbb",
+      secret: "",
+    });
+    for (const other of ["", "#", "#block-x", "#angaben"]) {
+      expect(readEditLink(other), other).toBeNull();
+    }
+    const at = `${publicAppDataPath(id)}/pages/p/blocks/b`;
+    for (const [part, isTaken] of [
+      ...([
+        ["submissions", true] as const,
+        ["own-entry", true] as const,
+      ] as const),
+      ...([
+        ["own-entry/changes", true],
+        ["own-entry/challenge", false],
+      ] as const),
+      ...([
+        ["own-entry/x", false],
+        ["challenge", false],
+      ] as const),
+    ]) {
+      expect(isPublicFormPath(`${at}/${part}`), part).toBe(isTaken);
     }
   });
 

@@ -218,6 +218,7 @@ INSERT INTO app.base_app_address (address, app_id, workspace_id, base_id) VALUES
 INSERT INTO app.base_app_draft (id, workspace_id, base_id, document) VALUES ('${id("app")}', ${inBase}, '{}');
 INSERT INTO app.base_app_version (app_id, workspace_id, base_id, number, document, views, shown) VALUES ('${id("app")}', ${inBase}, 1, '{}', '{}', '[]');
 INSERT INTO app.base_app_public (app_id, workspace_id, base_id, created_by) VALUES ('${id("app")}', ${inBase}, '${owner}');
+INSERT INTO app.base_app_edit_link (secret_hash, app_id, page_id, block_id, entry_id, expires_at) VALUES (encode(sha256('${id("app")}'), 'hex'), '${id("app")}', 'p', 'b', '${id("entry")}', now() + interval '9 days');
 INSERT INTO app.base_app_entry_count (app_id, workspace_id, base_id, day, entries) VALUES ('${id("app")}', ${inBase}, '2099-01-01', 1);
 INSERT INTO app.base_entry_without_account (entry_id, workspace_id, base_id, table_id, app_id) VALUES ('${id("entry")}', ${inBase}, '${id("table")}', '${id("app")}');
 INSERT INTO app.base_app_access (id, workspace_id, base_id, app_id, user_id, level) VALUES ('${id("app access")}', ${inBase}, '${id("app")}', '${owner}', 'view');

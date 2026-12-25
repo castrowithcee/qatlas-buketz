@@ -46,12 +46,15 @@ export type FormRules = {
   accounts: string[];
   presets: FieldValues;
 };
-type Sent = {
+/** What a function of the database has written for a form. */
+export type Sent = {
   workspaceId: string;
   baseId: string;
   changes: { id: string; version: number }[];
   sources: FormulaSources[] | null;
 };
+/** Of a link that leads to an entry which cannot be chosen. */
+export type LinkRefused = { refused: "link"; field: string };
 
 /** The same for a fixed value, any other field of the table and one that does not exist. */
 const NOT_ASKED = "Not a field of this form.";
@@ -118,7 +121,35 @@ export function checkForm(
     : { status: "ok", values: checked.values, links };
 }
 
-type Written = Pick<Sent, "workspaceId" | "baseId" | "changes">;
+type Written = Pick<Sent, "workspaceId" | "baseId" | "changes"> & {
+  entryId: string;
+};
+
+/** The entries that the values of a form name in its links. */
+export const linkedBy = (values: Record<string, unknown>): string[] =>
+  Object.values(values)
+    .flat()
+    .filter((id): id is string => typeof id === "string" && UUID.test(id));
+
+/** Calculates the stored formulas of what was just written through the app. */
+export async function keepAppResults(
+  client: PoolClient,
+  way: "" | "_public",
+  appId: string,
+  sources: FormulaSources[] | null,
+): Promise<void> {
+  const calculated = await calculateSources(
+    sources ?? [],
+    (tableId, revision, results) =>
+      client.query(
+        `SELECT app.keep_app_results${way}($1, $2, $3, $4::jsonb) AS written`,
+        [appId, tableId, revision, results],
+      ),
+  );
+  for (const { tableId, isAll } of calculated) {
+    if (!isAll) await queueCalculation(client, tableId, "0 seconds");
+  }
+}
 
 /**
  * Writes the entry of a form. The functions of the database judge whether the form is there for whoever sends it, those
@@ -136,25 +167,23 @@ export async function writeForm<Reason extends Refused | PublicRefused>(
   | Extract<SendAppFormResult, { status: "invalid_value" | "unavailable" }>
 > {
   const where = [appId, pageId, blockId];
-  const linked = Object.values(values)
-    .flat()
-    .filter((id) => typeof id === "string" && UUID.test(id));
   const { rows: holds } = await client.query<{ held: FormRules | Reason }>(
     `SELECT app.hold_app_form${way}($1, $2, $3, $4::uuid[]) AS held`,
-    [...where, linked],
+    [...where, linkedBy(values)],
   );
   const { held } = holds[0]!;
   if ("refused" in held) return { status: held.refused };
   const checked = checkForm(held, values, accountId);
   if (checked.status !== "ok") return checked;
 
+  const entryId = randomUUID();
   const { rows } = await client.query<{
-    result: Sent | Reason | { refused: "link"; field: string };
+    result: Sent | Reason | LinkRefused;
   }>(
     `SELECT app.send_app_form${way}($1, $2, $3, $4, $5::jsonb, $6::jsonb) AS result`,
     [
       ...where,
-      randomUUID(),
+      entryId,
       JSON.stringify(checked.values),
       JSON.stringify(checked.links),
     ],
@@ -170,18 +199,8 @@ export async function writeForm<Reason extends Refused | PublicRefused>(
       : { status: result.refused };
   }
   const { workspaceId, baseId, changes, sources } = result;
-  const calculated = await calculateSources(
-    sources ?? [],
-    (tableId, revision, results) =>
-      client.query(
-        `SELECT app.keep_app_results${way}($1, $2, $3, $4::jsonb) AS written`,
-        [appId, tableId, revision, results],
-      ),
-  );
-  for (const { tableId, isAll } of calculated) {
-    if (!isAll) await queueCalculation(client, tableId, "0 seconds");
-  }
-  return { status: "written", workspaceId, baseId, changes };
+  await keepAppResults(client, way, appId, sources);
+  return { status: "written", workspaceId, baseId, changes, entryId };
 }
 
 /** Adds an entry with the values by field id and with what the form itself says. */

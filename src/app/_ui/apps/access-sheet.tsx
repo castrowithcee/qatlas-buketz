@@ -22,6 +22,7 @@ import {
 import {
   changeAppAccessAction,
   changeAppAddressAction,
+  changePublicEditLinksAction,
   changePublicLimitsAction,
   endAppAccessAction,
   giveAppAccessAction,
@@ -29,6 +30,7 @@ import {
   type AppAccessList,
 } from "./access-actions";
 import { PublicAccess } from "./public-access";
+import { PublicEditLinks } from "./public-edit-links";
 import { PublicLimits } from "./public-limits";
 
 const LEVEL_NAMES: Record<AppLevel, string> = {
@@ -149,6 +151,17 @@ export function AppAccessSheet({
         <>
           <SharingNotice sharing={sharing} />
           <PublicAccess {...{ target, list, sharing }} />
+          {list.opening.editLinks && !list.isArchived && (
+            <PublicEditLinks
+              editLinks={list.opening.editLinks}
+              busy={sharing.busy}
+              onChange={(editLinks) =>
+                void run(() =>
+                  changePublicEditLinksAction({ ...target, ...editLinks }),
+                )
+              }
+            />
+          )}
           {list.opening.limits && !list.isArchived && (
             <PublicLimits
               limits={list.opening.limits}

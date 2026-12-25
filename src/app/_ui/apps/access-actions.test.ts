@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   changeAppAccess,
   changeBaseApp,
+  changePublicAppEditLinks,
   changePublicAppLimits,
   endAppAccess,
   endPublicApp,
@@ -22,6 +23,7 @@ import { getBase, type Base } from "@/lib/bases";
 import {
   changeAppAccessAction,
   changeAppAddressAction,
+  changePublicEditLinksAction,
   changePublicLimitsAction,
   endAppAccessAction,
   endPublicAppAction,
@@ -39,6 +41,7 @@ vi.mock("@/lib/invitations", () => ({ INVITATION_DAYS: 7 }));
 vi.mock("@/lib/apps", () => ({
   changeAppAccess: vi.fn(),
   changeBaseApp: vi.fn(),
+  changePublicAppEditLinks: vi.fn(),
   changePublicAppLimits: vi.fn(),
   endAppAccess: vi.fn(),
   endPublicApp: vi.fn(),
@@ -97,6 +100,7 @@ beforeEach(() => {
   });
   vi.mocked(getPublicAppState).mockResolvedValue({
     ...{ status: "ok", isPublic: false, refused: null, limits: null },
+    editLinks: null,
   });
 });
 
@@ -314,6 +318,35 @@ describe("opening an app to everybody", () => {
     vi.mocked(endPublicApp).mockResolvedValue({ status: "ended" });
     expect((await endPublicAppAction(app)).tone).toBe("info");
     expect(refresh).toHaveBeenCalledOnce();
+  });
+});
+
+describe("links to change what was sent", () => {
+  const change = (more: object = {}) =>
+    changePublicEditLinksAction({ ...app, isOn: true, days: 30, ...more });
+
+  it("are given for a number of days", async () => {
+    vi.mocked(changePublicAppEditLinks).mockResolvedValue({
+      status: "changed",
+    });
+    expect((await change()).message).toContain("30 Tage");
+    expect(changePublicAppEditLinks).toHaveBeenCalledExactlyOnceWith(
+      ...[{ accountId: "a" }, app.baseId, app.appId, { isOn: true, days: 30 }],
+    );
+    for (const wrong of [{ days: 0 }, { days: 91 }, { days: 1.5 }]) {
+      expect((await change(wrong)).tone).toBe("error");
+    }
+    expect(changePublicAppEditLinks).toHaveBeenCalledOnce();
+    expect((await change({ isOn: false })).tone).toBe("info");
+  });
+
+  it.each([
+    ["not_public", /nicht mehr öffentlich/],
+    ["archived", /archiviert/],
+    ["forbidden", /nicht mehr verwalten/],
+  ] as const)("say why not: %s", async (status, said) => {
+    vi.mocked(changePublicAppEditLinks).mockResolvedValue({ status });
+    expect((await change()).message).toMatch(said);
   });
 });
 

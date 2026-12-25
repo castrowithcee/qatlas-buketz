@@ -4,10 +4,6 @@ import {
   type CheckedField,
   type Rules,
 } from "@/lib/bases/entries";
-import {
-  calculateSources,
-  queueCalculation,
-} from "@/lib/bases/formula-results";
 import type { FormulaSources } from "@/lib/bases/formula-values";
 import { changingBase, UUID } from "@/lib/bases/shared";
 import { withActingAccount } from "@/lib/db";
@@ -20,6 +16,7 @@ import {
   type AppPlace,
 } from "./entries";
 import { isStateOf, type ToldValues } from "./entry-state";
+import { keepAppResults } from "./forms";
 
 /**
  * Changing entries through an app. The database decides whether the account may, at which entries and in which fields,
@@ -145,17 +142,7 @@ export function changeAppEntry(
         : { status: result.refused };
     }
     const { workspaceId, baseId, version, written, sources } = result;
-    const calculated = await calculateSources(
-      sources ?? [],
-      (tableId, revision, results) =>
-        client.query(
-          "SELECT app.keep_app_results($1, $2, $3, $4::jsonb) AS written",
-          [appId, tableId, revision, results],
-        ),
-    );
-    for (const { tableId, isAll } of calculated) {
-      if (!isAll) await queueCalculation(client, tableId, "0 seconds");
-    }
+    await keepAppResults(client, "", appId, sources);
     const entry = await selectAppEntry(client, place, entryId);
     if (written) {
       await recordChanges(

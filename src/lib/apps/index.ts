@@ -71,6 +71,15 @@ export {
   type PublicFormInput,
   type SendPublicFormResult,
 } from "./public-forms";
+export type { EditLink } from "./edit-link";
+export {
+  changeOwnEntry,
+  readOwnEntry,
+  type ChangeOwnEntryResult,
+  type OwnEntry,
+  type OwnEntryChange,
+  type ReadOwnEntryResult,
+} from "./public-own-entry";
 export * from "./public-state";
 export * from "./publication";
 export {

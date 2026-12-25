@@ -998,17 +998,21 @@ describe("a public app", () => {
     const send = (path: string, origin?: string, method = "POST") =>
       ask(path, { method, headers: origin ? { origin } : {} });
     const own = new URL(process.env.PUBLIC_URL!).origin;
-    const taken = await send(`${block}/submissions`, own);
-    expect(taken.headers.get("x-middleware-next")).toBe("1");
-    expect(taken.headers.get("cache-control")).toBe("no-store");
-    for (const origin of ["https://evil.test", "null", undefined]) {
-      const refused = await send(`${block}/submissions`, origin);
-      expect(refused.status, origin).toBe(403);
-      expect(refused.headers.get("cache-control")).toBe("no-store");
+    for (const path of ["submissions", "own-entry", "own-entry/changes"]) {
+      const taken = await send(`${block}/${path}`, own);
+      expect(taken.headers.get("x-middleware-next")).toBe("1");
+      expect(taken.headers.get("cache-control")).toBe("no-store");
+      expect(taken.headers.get("referrer-policy")).toBe("no-referrer");
+      for (const origin of ["https://evil.test", "null", undefined]) {
+        const refused = await send(`${block}/${path}`, origin);
+        expect(refused.status, origin).toBe(403);
+        expect(refused.headers.get("cache-control")).toBe("no-store");
+      }
     }
     for (const path of [
       ...[`${block}/challenge`, `${block}/entries`],
       ...[`${block}/submissions/x`, `${block}/x/submissions`],
+      `${block}/own-entry/challenge`,
     ]) {
       expect((await send(path, own)).status, path).toBe(405);
     }

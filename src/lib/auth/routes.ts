@@ -540,10 +540,31 @@ const PUBLIC_APP_DATA_PREFIX = "/app-daten/";
 export const publicAppDataPath = (appId: string) =>
   `${PUBLIC_APP_DATA_PREFIX}${appId}`;
 const PUBLIC_FORM =
-  /^\/app-daten\/[^/]+\/pages\/[^/]+\/blocks\/[^/]+\/submissions$/;
-/** The only path there that takes something, a form that somebody without an account has filled in. */
+  /^\/app-daten\/[^/]+\/pages\/[^/]+\/blocks\/[^/]+\/(?:submissions|own-entry(?:\/changes)?)$/;
+/**
+ * The only paths there that take something: a form that somebody without an account has filled in, and the secret that
+ * opens what they sent before.
+ */
 export const isPublicFormPath = (pathname: string) =>
   PUBLIC_FORM.test(pathname);
+
+const EDIT_LINK = /^#angaben=([^.]*)\.?(.*)$/;
+/**
+ * The link to change what was sent with the form in this block. The secret follows the #, so it reaches no server and no
+ * log.
+ */
+export const editLinkPath = (
+  address: string,
+  { pageId, blockId }: { pageId: string; blockId: string },
+  secret: string,
+) => `${appAddressPath(address, pageId)}#angaben=${blockId}.${secret}`;
+/** What such a link says after its #, also one of which a part is missing. Null for anything else. */
+export function readEditLink(
+  hash: string,
+): { blockId: string; secret: string } | null {
+  const [, blockId, secret] = EDIT_LINK.exec(hash) ?? [];
+  return blockId === undefined ? null : { blockId, secret: secret! };
+}
 
 const FORMER_APP_PAGE =
   /^\/workspaces\/[^/]+\/apps\/([\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12})(?:\/([a-z][a-z\d]{11}))?$/;

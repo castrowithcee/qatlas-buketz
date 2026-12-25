@@ -15,7 +15,12 @@ import {
   tellPublicNews,
   type AppPublicNews,
 } from "./preview-parts";
-import { PUBLIC_APP_LIMIT_BOUNDS, type PublicAppLimits } from "./public-limits";
+import {
+  EDIT_DAYS_BOUNDS,
+  PUBLIC_APP_LIMIT_BOUNDS,
+  type PublicAppEditLinks,
+  type PublicAppLimits,
+} from "./public-limits";
 
 /**
  * Whether everybody opens an app without an account. Everything here needs project.manage in the base and a person,
@@ -32,6 +37,8 @@ type State = {
   refused: PublicAppRefusal | null;
   /** Of a public app, with how many entries of today count against the limit. */
   limits: (PublicAppLimits & { entriesToday: number }) | null;
+  /** Of a public app. */
+  editLinks: PublicAppEditLinks | null;
 };
 
 async function selectState(client: PoolClient, appId: string): Promise<State> {
@@ -41,6 +48,7 @@ async function selectState(client: PoolClient, appId: string): Promise<State> {
               'dailyEntries', p.daily_entries, 'addressEntries', p.address_entries, 'entriesToday', COALESCE((
                 SELECT c.entries FROM base_app_entry_count c
                  WHERE c.app_id = a.id AND c.day = (now() AT TIME ZONE app.zone_or_default(b.time_zone))::date), 0)) END AS limits,
+            CASE WHEN p.app_id IS NOT NULL THEN json_build_object('isOn', p.edit_links, 'days', p.edit_days) END AS "editLinks",
             CASE WHEN NOT app.may_share_with_groups(a.base_id) THEN 'personal_area'
                  WHEN NOT s.public_apps THEN 'switched_off'
                  WHEN b.archived_at IS NOT NULL THEN 'archived'
@@ -187,6 +195,40 @@ export function changePublicAppLimits(
       const { rowCount } = await client.query(
         "UPDATE base_app_public SET daily_entries = $2, address_entries = $3 WHERE app_id = $1",
         [app.id, limits.dailyEntries, limits.addressEntries],
+      );
+      return { status: rowCount ? "changed" : "not_public" };
+    },
+  );
+}
+
+export type ChangePublicAppEditLinksResult =
+  | { status: "changed" }
+  /** invalid_days: outside of EDIT_DAYS_BOUNDS. */
+  | { status: "not_public" | "invalid_days" }
+  | LockRefused;
+
+/**
+ * Whether whoever sends a form gets a link to change that again, and how long a new one lasts. Off, those that there are
+ * open nothing until it is on again.
+ */
+export function changePublicAppEditLinks(
+  actor: Actor,
+  baseId: string,
+  appId: string,
+  { isOn, days }: PublicAppEditLinks,
+): Promise<ChangePublicAppEditLinksResult> {
+  return withActingAccount<ChangePublicAppEditLinksResult>(
+    actor,
+    async (client) => {
+      const app = await lockManaged(client, actor, baseId, appId);
+      if (app.status !== "ok") return app;
+      const { min, max } = EDIT_DAYS_BOUNDS;
+      if (!Number.isInteger(days) || days < min || days > max) {
+        return { status: "invalid_days" };
+      }
+      const { rowCount } = await client.query(
+        "UPDATE base_app_public SET edit_links = $2, edit_days = $3 WHERE app_id = $1",
+        [app.id, isOn, days],
       );
       return { status: rowCount ? "changed" : "not_public" };
     },
