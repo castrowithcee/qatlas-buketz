@@ -20,8 +20,8 @@ export type RowGroup<Row> = {
   key: string;
   /** Heading over the rows. */
   title?: string;
-  /** With a heading, how many there are. */
-  count?: number;
+  /** With a heading, how many there are, as many as rows without it. Null: nobody knows. */
+  count?: number | null;
   rows: Row[];
   /** Below the rows, such as the way to further ones. */
   footer?: ReactNode;
@@ -230,7 +230,11 @@ export function DataTable<Row extends { id: string }>({
               <WideRow heading columns={width}>
                 <GroupTitle
                   name={group.title}
-                  count={group.count ?? group.rows.length}
+                  count={
+                    group.count === null
+                      ? undefined
+                      : (group.count ?? group.rows.length)
+                  }
                 />
               </WideRow>
             )}

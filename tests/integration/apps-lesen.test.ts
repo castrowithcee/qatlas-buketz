@@ -670,6 +670,43 @@ describe("the values", () => {
     });
   });
 
+  it("come with how they read, as far as the account learns anything of them", async () => {
+    const show = (format: string, currency: string) =>
+      admin(
+        `UPDATE app.base_field SET number_format = '${format}', currency = ${currency} WHERE id IN ('${field.amount}', '${field.cost}');`,
+      );
+    const euro = { format: { kind: "currency", currency: "EUR" } };
+    show("currency", "'EUR'");
+    try {
+      const { fields } = (await openApp(guest, app))!;
+      expect(fields).toMatchObject({
+        [field.amount]: { name: "Feld amount", type: "number", ...euro },
+        [field.double]: { type: "formula", valueType: "number" },
+        [field.year]: { type: "formula", valueType: "number" },
+        [field.label]: { type: "formula", valueType: "text" },
+        [field.from]: { type: "lookup", valueType: "person" },
+        [field.due]: { type: "date" },
+      });
+      expect(fields[field.due]).toEqual({ name: "Feld due", type: "date" });
+      // It reads another base, which only the friend sees.
+      expect(fields[field.price]).toEqual({
+        name: "Feld price",
+        type: "lookup",
+      });
+      const theirs = (await openApp(friend, app))!.fields;
+      expect(theirs[field.price]).toEqual({
+        ...{ name: "Feld price", type: "lookup", valueType: "number" },
+        ...euro,
+      });
+    } finally {
+      show("plain", "NULL");
+    }
+    expect((await openApp(guest, app))!.fields[field.amount]).toEqual({
+      name: "Feld amount",
+      type: "number",
+    });
+  });
+
   it("from another base are for those who see that", async () => {
     const theirs = (await getAppEntry(friend, at(page.orders), order.r1))!;
     expect(theirs.values).toMatchObject({

@@ -3,6 +3,7 @@ export * from "./entries";
 export * from "./entry-change";
 export { getAppFile } from "./files";
 export type { AppLevel } from "./levels";
+export { getAppOrigin, type AppOrigin } from "./origin";
 export {
   getBaseApp,
   getBaseAppDraft,

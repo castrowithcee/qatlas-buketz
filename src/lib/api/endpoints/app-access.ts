@@ -6,6 +6,7 @@ import { BASE_FIELD_TYPES } from "@/lib/fields/value";
 import { versionField, type Endpoint } from "../contract";
 import { listQuery } from "../query";
 import { baseAppParamsSchema } from "./apps";
+import { numberFormatSchema } from "./base-fields";
 import { workspaceParamsSchema } from "./zugriff";
 
 /** Access to single apps, for those who give it and for those who use an app. Part of the area of the bases. */
@@ -215,6 +216,14 @@ const openAppSchema = z.object({
       z.object({
         name: z.string(),
         type,
+        valueType: type.optional().meta({
+          description:
+            "Only of a lookup and a formula: the type that its values read as. Missing when it tells the account nothing.",
+        }),
+        format: numberFormatSchema.optional().meta({
+          description:
+            "How a number is shown, also one that a lookup or a formula comes to. Missing for a plain number and for everything else.",
+        }),
         options: z
           .array(
             z.object({ id: z.uuid(), name: z.string(), color: z.string() }),
