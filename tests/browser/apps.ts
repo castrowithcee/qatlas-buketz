@@ -150,7 +150,12 @@ INSERT INTO app.base_entry (workspace_id, base_id, table_id, doc, position) VALU
     if (isPublished) {
       await send(page, "POST", `${at}/apps/${id}/publish`, { version: 1 });
     }
-    return { id, path: `/workspaces/${workspace.id}/apps/${id}` };
+    return {
+      id,
+      path: `/a/${id}`,
+      /** The former address. The editor and the eyes of others are still below it. */
+      inWorkspace: `/workspaces/${workspace.id}/apps/${id}`,
+    };
   }
   /** With a level for whom to use it. */
   const giveAccess = (app: { id: string }, accountId: string, level: string) =>

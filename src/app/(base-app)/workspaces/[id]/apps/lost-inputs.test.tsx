@@ -11,9 +11,6 @@ import { pageInputsKey } from "@/app/_ui/apps/inputs";
 import { dropUnsent, useSave } from "@/app/_ui/use-save";
 import { LostAppInputs } from "./lost-inputs";
 
-vi.mock("next/navigation", () => ({
-  usePathname: () => "/workspaces/w/apps/a/page",
-}));
 afterEach(() => {
   cleanup();
   dropUnsent();

@@ -3,11 +3,22 @@
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { authClient } from "@/lib/auth/client";
-import { NEW_PASSWORD_PATH, SIGN_IN_PATH } from "@/lib/auth/routes";
+import {
+  appAddressPath,
+  NEW_PASSWORD_PATH,
+  passwordPath,
+  SIGN_IN_PATH,
+} from "@/lib/auth/routes";
 import { waitOf } from "@/lib/rate-limit/wait";
 import { Field, Notice, SubmitButton } from "../_ui/form";
 
-export function ForgotPasswordForm() {
+export function ForgotPasswordForm({
+  app,
+}: {
+  /** The address of the app whose sign-in led here. */
+  app: string | null;
+}) {
+  const signInPath = app ? appAddressPath(app) : SIGN_IN_PATH;
   const [state, setState] = useState<"idle" | "busy" | "sent">("idle");
   const [wait, setWait] = useState<string>();
 
@@ -18,7 +29,10 @@ export function ForgotPasswordForm() {
     setWait(undefined);
     const { error } = await authClient.requestPasswordReset({
       email: String(form.get("email")),
-      redirectTo: new URL(NEW_PASSWORD_PATH, window.location.origin).href,
+      redirectTo: new URL(
+        passwordPath(NEW_PASSWORD_PATH, app),
+        window.location.origin,
+      ).href,
     });
     if (error?.status === 429) {
       setState("idle");
@@ -34,7 +48,7 @@ export function ForgotPasswordForm() {
           Wenn es zu dieser Adresse ein Konto gibt, kommt gleich eine Mail mit
           einem Link. Er gilt eine Stunde.
         </Notice>
-        <Link href={SIGN_IN_PATH} className="text-sm underline">
+        <Link href={signInPath} className="text-sm underline">
           Zur Anmeldung
         </Link>
       </div>
@@ -56,7 +70,7 @@ export function ForgotPasswordForm() {
         </Notice>
       )}
       <SubmitButton busy={state === "busy"}>Link anfordern</SubmitButton>
-      <Link href={SIGN_IN_PATH} className="text-sm underline">
+      <Link href={signInPath} className="text-sm underline">
         Zur Anmeldung
       </Link>
     </form>

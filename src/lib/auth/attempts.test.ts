@@ -47,6 +47,11 @@ vi.mock("./account-state", () => ({
 const log = vi.fn();
 vi.mock("@/lib/log", () => ({ log, errorFields: () => ({}) }));
 
+vi.mock("@/lib/apps/sign-in", () => ({
+  readAppSignIn: async (address: string) =>
+    address === "lager" ? { name: "Lager", icon: null, color: null } : null,
+}));
+
 const usedSteps = new Set<number>();
 vi.mock("./totp-replay", async (original) => ({
   ...(await original<typeof import("./totp-replay")>()),
@@ -543,6 +548,39 @@ describe("the mail for a new password", () => {
     expect(mails.every(({ to }) => to === people.anna)).toBe(true);
     expect(mails[0]!.text).not.toContain("elsewhere");
     expect(left.get("reset-address:203.0.113.1")).toBe(90);
+  });
+
+  it("leads back to the app it was asked for at, and says no word that somebody made up", async () => {
+    const answers = [];
+    for (const [redirectTo, callback] of [
+      [`${ORIGIN}/passwort-neu?app=lager`, "/passwort-neu?app=lager"],
+      // Only the name of the app counts, never where the address leads.
+      ["https://elsewhere.test/x?app=Lager", "/passwort-neu?app=lager"],
+      [`${ORIGIN}/passwort-neu?app=ruf-0190-an`, "/passwort-neu"],
+      [`${ORIGIN}/passwort-neu?app=%2F%2Felsewhere.test`, "/passwort-neu"],
+      ["//elsewhere.test?app=lager", "/passwort-neu"],
+    ] as const) {
+      mails.length = 0;
+      const answer = await new Browser("203.0.113.9").post(
+        "/request-password-reset",
+        { email: people.anna, redirectTo },
+      );
+      answers.push([answer.status, await answer.text()]);
+      await vi.waitFor(() => expect(mails).toHaveLength(1));
+      const link = new URL(/http\S+/.exec(mails[0]!.text)![0]);
+      expect(link.origin).toBe(ORIGIN);
+      expect(link.searchParams.get("callbackURL"), redirectTo).toBe(
+        ORIGIN + callback,
+      );
+      const opened = await auth.handler(new Request(link));
+      const page = new URL(opened.headers.get("location")!);
+      expect(page.origin + page.pathname).toBe(`${ORIGIN}/passwort-neu`);
+      expect(page.searchParams.get("app")).toBe(
+        callback.endsWith("lager") ? "lager" : null,
+      );
+      expect(page.searchParams.get("token")).toBeTruthy();
+    }
+    expect(new Set(answers.map(String)).size).toBe(1);
   });
 
   it("is refused for what is no address, and not counted for the app itself", async () => {

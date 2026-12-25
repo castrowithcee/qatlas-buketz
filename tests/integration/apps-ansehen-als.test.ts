@@ -23,7 +23,7 @@ import {
 } from "@/lib/apps";
 import type { AppDocument } from "@/lib/apps/format";
 import type { Actor } from "@/lib/auth/actor";
-import { baseAppPath, baseAppSeenAsPath } from "@/lib/auth/routes";
+import { appAddressPath, baseAppSeenAsPath } from "@/lib/auth/routes";
 import {
   changeBaseEntry,
   changeBaseView,
@@ -936,7 +936,7 @@ describe("whoever may not look", () => {
   it("finds no name and no choice in the page, and those who manage the base do", async () => {
     const read = async (path: string, who: Name) =>
       (await visit(path, who)).text();
-    const own = baseAppPath(ws.own, app);
+    const own = appAddressPath(app);
     const names = ["guest", "admin", "member"].map((n) => `Konto ${n}`);
     const managed = await read(own, "owner");
     expect(managed).toContain("Ansehen als");

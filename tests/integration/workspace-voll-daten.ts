@@ -213,6 +213,7 @@ INSERT INTO app.base_view (id, workspace_id, base_id, table_id, name, presentati
 INSERT INTO app.base_page_view (workspace_id, base_id, table_id, page_id, presentation, options) VALUES (${inTable}, '${id("locked page")}', 'table', '{}');
 INSERT INTO app.base_diagram_position (workspace_id, base_id, table_id, x, y) VALUES (${inTable}, 1, 1);
 INSERT INTO app.base_app (id, workspace_id, base_id, name, position) VALUES ('${id("app")}', ${inBase}, 'App', 1);
+INSERT INTO app.base_app_address (address, app_id, workspace_id, base_id) VALUES ('app-${ws}', '${id("app")}', ${inBase});
 INSERT INTO app.base_app_draft (id, workspace_id, base_id, document) VALUES ('${id("app")}', ${inBase}, '{}');
 INSERT INTO app.base_app_version (app_id, workspace_id, base_id, number, document, views, shown) VALUES ('${id("app")}', ${inBase}, 1, '{}', '{}', '[]');
 INSERT INTO app.base_app_access (id, workspace_id, base_id, app_id, user_id, level) VALUES ('${id("app access")}', ${inBase}, '${id("app")}', '${owner}', 'view');

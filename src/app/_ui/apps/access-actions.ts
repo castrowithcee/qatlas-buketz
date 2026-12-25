@@ -5,6 +5,7 @@ import { headers } from "next/headers";
 import { z } from "zod";
 import {
   changeAppAccess,
+  changeBaseApp,
   endAppAccess,
   getAppAccessChoices,
   getBaseApp,
@@ -13,9 +14,14 @@ import {
   prepareAppGuest,
   type AppGrant,
   type AppGrantHolder,
+  type ChangeBaseAppResult,
   type GiveAppAccessResult,
   type PrepareAppGuestResult,
 } from "@/lib/apps";
+import {
+  APP_ADDRESS_MAX_LENGTH,
+  APP_ADDRESS_MIN_LENGTH,
+} from "@/lib/apps/address-rules";
 import { APP_LEVELS } from "@/lib/apps/levels";
 import { getSessionActor } from "@/lib/auth/access";
 import type { Actor } from "@/lib/auth/actor";
@@ -33,6 +39,12 @@ import type { SharingAnswer } from "../share-parts";
 // Who has access to an app, for its sheet. The operations check every right themselves.
 
 export type AppAccessList = {
+  /** The name in its address, null while its id stands there. */
+  address: string | null;
+  /** Whether the sign-in there shows name, icon and color to everybody. */
+  showsAtSignIn: boolean;
+  /** Of the app, which a change of these two is based on. */
+  version: number;
   grants: AppGrant[];
   /** Whether there are more than were asked for. */
   hasMore: boolean;
@@ -69,9 +81,18 @@ async function read(actor: Actor, app: App): Promise<AppAccessList | null> {
     listAppGrants(actor, baseId, appId, { limit, after: null }),
     getAppAccessChoices(actor, baseId, appId),
   ]);
-  if (!base || !details || grants.status !== "ok" || choices.status !== "ok")
+  if (
+    !base ||
+    !details?.management ||
+    grants.status !== "ok" ||
+    choices.status !== "ok"
+  )
     return null;
+  const { address, management } = details;
   return {
+    address,
+    showsAtSignIn: management.showsAtSignIn,
+    version: management.version,
     grants: grants.items,
     hasMore: grants.next !== null,
     isPublished: details.publishedAt !== null,
@@ -187,6 +208,44 @@ export async function giveAppAccessAction(
       wasInvited
         ? `${name} ist schon eingeladen und hat Zugang, sobald die Einladung angenommen ist.`
         : `Einladung an ${name} verschickt. Der Link gilt ${INVITATION_DAYS} Tage.`,
+    );
+  });
+}
+
+const ADDRESS = APP.extend({
+  version: z.int().positive(),
+  /** Empty for none. Missing, like the other one, when it stays. */
+  address: z.string().max(200).optional(),
+  showsAtSignIn: z.boolean().optional(),
+});
+const ADDRESS_REFUSED: Partial<Record<ChangeBaseAppResult["status"], string>> =
+  {
+    invalid_address: `Ein Kurzname hat ${APP_ADDRESS_MIN_LENGTH} bis ${APP_ADDRESS_MAX_LENGTH} Zeichen: a bis z, Ziffern und einzelne Bindestriche dazwischen.`,
+    reserved_address:
+      "Diesen Kurznamen braucht Buketz selbst. Wähle einen anderen.",
+    address_taken:
+      "Dieser Kurzname ist schon vergeben oder war es einmal. Wähle einen anderen.",
+    archived: "Die Base ist archiviert. Die Adresse lässt sich nicht ändern.",
+    version_conflict:
+      "Die App wurde inzwischen geändert. Du siehst den aktuellen Stand. Versuche es bei Bedarf erneut.",
+  };
+
+/** Changes under which name the app is reached, or what its sign-in shows there. */
+export async function changeAppAddressAction(
+  input: z.infer<typeof ADDRESS>,
+): Promise<AppAccessAnswer> {
+  return answer(ADDRESS, input, async (actor, change) => {
+    const { baseId, appId, version, address, showsAtSignIn } = change;
+    const { status } = await changeBaseApp(actor, baseId, appId, {
+      version,
+      address: address === undefined ? undefined : address.trim() || null,
+      showsAtSignIn,
+    });
+    if (status !== "changed")
+      return refused(ADDRESS_REFUSED[status] ?? APP_GONE);
+    refresh();
+    return done(
+      address === undefined ? "Anmeldeseite geändert." : "Adresse gespeichert.",
     );
   });
 }

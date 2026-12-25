@@ -31,12 +31,12 @@ export function AppBar({
   icon: string | null;
   /** #rrggbb */
   color: string | null;
-  /** Somewhere that the account may see. */
-  leaveTo: string;
+  /** Somewhere that the account may see, null for whoever has nothing but this app. */
+  leaveTo: string | null;
   pages: AppBarPage[];
   /** The id of the page that is shown. */
   current: string | undefined;
-  /** What whoever manages the app can do with it, at the end. */
+  /** What there is to do beside its pages, at the end. */
   children?: ReactNode;
 }) {
   const list = useRef<HTMLUListElement>(null);
@@ -59,15 +59,17 @@ export function AppBar({
         Zum Inhalt springen
       </a>
       <header className="border-line bg-bg flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 border-b pt-[calc(env(safe-area-inset-top)+0.375rem)] pr-[calc(env(safe-area-inset-right)+0.625rem)] pb-1.5 pl-[calc(env(safe-area-inset-left)+0.625rem)] md:min-h-14 md:flex-nowrap">
-        <Link
-          href={leaveTo}
-          prefetch={false}
-          aria-label="App verlassen"
-          title="App verlassen"
-          className="text-muted hover:bg-hover hover:text-fg rounded-control flex size-[32px] min-h-0! min-w-0! shrink-0 items-center justify-center max-md:size-[44px] pointer-coarse:size-[44px]"
-        >
-          <Icon name="back" />
-        </Link>
+        {leaveTo !== null && (
+          <Link
+            href={leaveTo}
+            prefetch={false}
+            aria-label="App verlassen"
+            title="App verlassen"
+            className="text-muted hover:bg-hover hover:text-fg rounded-control flex size-[32px] min-h-0! min-w-0! shrink-0 items-center justify-center max-md:size-[44px] pointer-coarse:size-[44px]"
+          >
+            <Icon name="back" />
+          </Link>
+        )}
         <span className="flex min-w-0 items-center gap-2 max-md:flex-1 md:max-w-[40%]">
           <LookTile
             kind="base"
