@@ -12,6 +12,7 @@ import { closePool } from "@/lib/db";
 import { queueUnreadFiles, READ_JOB, runScanRound } from "@/lib/files";
 import { BASE_IMPORT_JOB } from "@/lib/import/bases/job";
 import { PERSONAL_EXPORT_JOB } from "@/lib/export/personal-export";
+import { PASSWORD_MAIL_JOB } from "@/lib/accounts/password-mail";
 import { INSPECTION_MAIL_JOB } from "@/lib/inspection/job";
 import { logInspectionEvents, tendInspections } from "@/lib/inspection/worker";
 import { PAGE_IMPORT_JOB } from "@/lib/import/pages/job";
@@ -286,6 +287,7 @@ async function main(): Promise<void> {
           BASE_CONVERSION_JOB,
           BASE_UNDO_JOB,
           INSPECTION_MAIL_JOB,
+          PASSWORD_MAIL_JOB,
         ],
       },
       1,
@@ -316,6 +318,7 @@ async function main(): Promise<void> {
     runJobs({ only: BASE_CONVERSION_JOB }, 1),
     runJobs({ only: BASE_UNDO_JOB }, 1),
     runJobs({ only: INSPECTION_MAIL_JOB }, 1),
+    runJobs({ only: PASSWORD_MAIL_JOB }, 1),
   ]);
 
   clearInterval(heartbeat);

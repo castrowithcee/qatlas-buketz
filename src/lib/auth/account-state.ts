@@ -14,6 +14,34 @@ export async function isAccountOpen(accountId: string): Promise<boolean> {
   return result.rows[0]!.open;
 }
 
+/** The hash of the password, null without one or if the session given has ended. */
+export async function readPassword(
+  accountId: string,
+  sessionId?: string,
+): Promise<string | null> {
+  const { rows } = await query<{ password: string | null }>(
+    `SELECT password FROM auth_account
+      WHERE user_id = $1 AND provider_id = 'credential'
+        AND ($2::uuid IS NULL OR EXISTS (SELECT 1 FROM auth_session WHERE id = $2 AND user_id = $1))`,
+    [accountId, sessionId ?? null],
+  );
+  return rows[0]?.password ?? null;
+}
+
+/** Waits for a change of the password that is under way. */
+export async function holdsPassword(
+  accountId: string,
+  password: string | null,
+): Promise<boolean> {
+  const { rowCount } = await query(
+    `SELECT 1 FROM auth_account
+      WHERE user_id = $1 AND provider_id = 'credential' AND password = $2
+        FOR SHARE`,
+    [accountId, password],
+  );
+  return rowCount === 1;
+}
+
 /**
  * pending: the password was right, but the account still owes its second factor. timeZone is what the
  * browser says, taken over while the person has not chosen one.

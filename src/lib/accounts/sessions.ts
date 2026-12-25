@@ -43,18 +43,3 @@ export async function endOtherSessions(
     [session.userId, session.id, sessionId ?? null],
   );
 }
-
-/**
- * After a new password: ends every session but this one, with the links to reset the password and the sign-ins
- * that still wait for their second factor. The functions of Better Auth end 100 sessions at most.
- */
-export async function endFormerAccess(
-  accountId: string,
-  sessionId: string,
-): Promise<void> {
-  await query(
-    `WITH ended AS (DELETE FROM auth_session WHERE user_id = $1::uuid AND id <> $2)
-     DELETE FROM auth_verification WHERE value = $1::uuid::text`,
-    [accountId, sessionId],
-  );
-}
