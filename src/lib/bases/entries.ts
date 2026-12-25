@@ -188,6 +188,8 @@ async function loadRules(
   workspaceId: string,
   tableId: string,
   inputs: { values?: NewValues }[],
+  /** Values that were there before, so that an option can be one that nobody chooses any more. */
+  returning = false,
 ): Promise<Rules> {
   const fields = await client.query<Field>(
     `SELECT id, type, multiple, required, default_value AS "defaultValue", conversion_id AS "conversionId"
@@ -196,8 +198,11 @@ async function loadRules(
   );
   const options = await client.query<{ fieldId: string; ids: string[] }>(
     `SELECT field_id AS "fieldId", json_agg(id) AS ids FROM base_field_option
-      WHERE field_id = ANY ($1::uuid[]) AND active GROUP BY field_id`,
-    [fields.rows.filter(({ type }) => hasOptions(type)).map(({ id }) => id)],
+      WHERE field_id = ANY ($1::uuid[]) AND (active OR $2::boolean) GROUP BY field_id`,
+    [
+      fields.rows.filter(({ type }) => hasOptions(type)).map(({ id }) => id),
+      returning,
+    ],
   );
   const people = fields.rows.filter(({ type }) => type === "person");
   const peopleIds = new Set(people.map(({ id }) => id));
@@ -337,6 +342,36 @@ export async function checkNewValue(
   return checked.ok && checked.value === null && field.required
     ? { ok: false, message: "The field is required." }
     : checked;
+}
+
+/** Which of the former values of entries cannot be set again, by the place of the entry the ids of the fields. */
+export async function refuseReturning(
+  client: PoolClient,
+  workspaceId: string,
+  tableId: string,
+  entries: FieldValues[],
+): Promise<string[][]> {
+  if (entries.every((values) => Object.keys(values).length === 0)) {
+    return entries.map(() => []);
+  }
+  const rules = await loadRules(
+    client,
+    workspaceId,
+    tableId,
+    entries.map((values) => ({ values })),
+    true,
+  );
+  return entries.map((values) =>
+    Object.entries(values).flatMap(([id, value]) => {
+      const field = rules.fields.get(id);
+      const isValid =
+        field &&
+        (value === null
+          ? !field.required
+          : checkValue(rules, field, value, null).ok);
+      return isValid ? [] : id;
+    }),
+  );
 }
 
 /** What the entry stands directly behind, null for the front. */
@@ -702,13 +737,21 @@ export async function writeEntries(
   baseId: string,
   tableId: string,
   inputs: (BaseEntryCreation | (BaseEntryChange & Move))[],
+  /** See loadRules. */
+  returning = false,
 ): Promise<WriteResult> {
   const table = await holdTable(client, baseId, tableId);
   if (table.status !== "ok") return table;
   if (inputs.length === 0)
     return { status: "written", results: [], touched: [] };
   const { workspaceId } = table;
-  const rules = await loadRules(client, workspaceId, tableId, inputs);
+  const rules = await loadRules(
+    client,
+    workspaceId,
+    tableId,
+    inputs,
+    returning,
+  );
   const results: WrittenBaseEntry[] = [];
   const created: Creation[] = [];
   const changes: { index: number; input: BaseEntryChange & Move }[] = [];

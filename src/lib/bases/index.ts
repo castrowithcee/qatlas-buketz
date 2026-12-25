@@ -106,10 +106,20 @@ export type {
   InvalidFormula,
 } from "./formula-store";
 export * from "./formulas";
+export * from "./history";
+export * from "./history-changes";
+export * from "./history-choices";
+export type {
+  BaseHistoryActor,
+  BaseHistoryField,
+  BaseHistoryKind,
+} from "./history-shared";
+export * from "./history-undo";
 export * from "./link-editing";
 export * from "./link-choices";
 export * from "./linking";
 export * from "./members";
+export { withOperationKey } from "./operation";
 export * from "./options";
 export * from "./export";
 export * from "./handover";
