@@ -58,6 +58,29 @@ export const IsRefreshing = createContext<{ readonly current: boolean }>({
 });
 
 /**
+ * Where a plain click on a link in the text of a page leads within the app, null for any other one. Links with a
+ * hash stay with the browser, which goes to the part of the page.
+ */
+function contentAddress(event: MouseEvent): string | null {
+  const { target, button, ctrlKey, metaKey, shiftKey, altKey } = event;
+  if (event.defaultPrevented || button !== 0) return null;
+  if (ctrlKey || metaKey || shiftKey || altKey) return null;
+  if (!(target instanceof Element) || !target.closest(".page-content")) {
+    return null;
+  }
+  const link = target.closest<HTMLAnchorElement>("a[href]");
+  if (!link || (link.target && link.target !== "_self") || link.download) {
+    return null;
+  }
+  const { origin, pathname, search, hash } = new URL(link.href);
+  return origin === window.location.origin &&
+    pathname.startsWith("/workspaces/") &&
+    hash === ""
+    ? pathname + search
+    : null;
+}
+
+/**
  * Keeps the pages of a project or teamspace, or a page about the whole workspace, up to date and
  * says when that is not possible.
  */
@@ -112,6 +135,18 @@ export function LivePlace({
     follower.current = following;
     return following.stop;
   }, [accountId, workspaceId, placeId, inPersonalArea, concerns, router]);
+
+  // Safari ends a refresh as soon as it leaves for another page, and Next.js then loads this one anew instead.
+  useEffect(() => {
+    function onClick(event: MouseEvent) {
+      const address = contentAddress(event);
+      if (address === null) return;
+      event.preventDefault();
+      router.push(address);
+    }
+    document.addEventListener("click", onClick);
+    return () => document.removeEventListener("click", onClick);
+  }, [router]);
 
   useEffect(() => {
     if (refreshing) return;

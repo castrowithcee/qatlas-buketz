@@ -82,8 +82,8 @@ test("embeds boards from the slash menu, and what they show follows them", async
   await expect.poll(address, { timeout: 40_000 }).not.toBe(before);
 
   await reload(page);
-  const open = page.getByRole("link", { name: "Öffnen: Ablauf" });
-  await expect(preview(page, "Ablauf")).toBeVisible();
+  // Of the editor, which takes the place of what the server has sent.
+  const open = field(page).getByRole("link", { name: "Öffnen: Ablauf" });
   await open.focus();
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(new RegExp(`/boards/${board}`));
