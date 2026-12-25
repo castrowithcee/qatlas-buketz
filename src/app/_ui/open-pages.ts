@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import type { Lock } from "./lock-people";
 import {
   hasChanges,
   readChanges,
@@ -29,7 +30,7 @@ export type OpenPage = {
 /** Own text that will not be stored, and why. */
 export type RescuedText = {
   text: string;
-  reason: "read_only" | "gone" | "refused" | "too_large" | "removed" | "locked";
+  reason: "read_only" | "gone" | "refused" | "too_large" | "removed" | Lock;
   /** Of the description of a task, not of a page. */
   isTask?: boolean;
 };

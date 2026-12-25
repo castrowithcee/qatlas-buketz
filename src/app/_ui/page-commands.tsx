@@ -20,6 +20,7 @@ import { CONTENT_ID } from "./content-id";
 import { download } from "./download";
 import { dropZone, type Drop, type DropZone } from "./drag";
 import { Notice } from "./form";
+import { useLockWindow } from "./lock";
 import { Menu } from "./menu";
 import { useOwnPlaces } from "./own-places";
 import { pageAction, type PageAnswer } from "./page-actions";
@@ -548,7 +549,13 @@ export function PageMenu({
   parents,
 }: {
   place: PagePlace;
-  page: CommandPage & { hasChildren: boolean; protection?: PageProtection };
+  page: CommandPage & {
+    hasChildren: boolean;
+    protection?: PageProtection;
+    /** See PageView. As long as it is not known, the answer to a change says so. */
+    mayChange?: boolean;
+    mayAddBelow?: boolean;
+  };
   /** Null without the right to edit. */
   steps: PageSteps | null;
   /** The pages it lies under, the top one first. */
@@ -556,6 +563,7 @@ export function PageMenu({
 }) {
   const commands = useContext(Context);
   const share = useContext(ShareContext);
+  const openLock = useLockWindow();
   // Without the right to edit there is no other place for it.
   const [said, setSaid] = useState<Said | null>(null);
   const watch = useWatch(
@@ -667,23 +675,40 @@ export function PageMenu({
         },
       ]
     : [];
-  const isLocked = page.protection === "locked";
+  const lockItems = openLock
+    ? [
+        {
+          id: "lock",
+          label: "Wer darf bearbeiten?",
+          icon: "lock" as const,
+          run: openLock,
+        },
+      ]
+    : [];
+  const { protection, mayChange = true, mayAddBelow = true } = page;
+  const isOffered = (id: string) =>
+    id === "add"
+      ? mayAddBelow
+      : mayChange && !(protection === "locked" && CHANGES.has(id));
   const items =
     commands && steps
       ? [
-          ...editItems(commands, steps).filter(
-            ({ id }) => !isLocked || !CHANGES.has(id),
-          ),
+          ...editItems(commands, steps).filter(({ id }) => isOffered(id)),
+          ...lockItems,
           ...shareItems,
           ...exportItems(page, place),
-          {
-            id: "remove",
-            label: "Löschen",
-            icon: "trash" as const,
-            separated: true,
-            danger: true,
-            run: () => commands.remove(page, parent),
-          },
+          ...(mayChange
+            ? [
+                {
+                  id: "remove",
+                  label: "Löschen",
+                  icon: "trash" as const,
+                  separated: true,
+                  danger: true,
+                  run: () => commands.remove(page, parent),
+                },
+              ]
+            : []),
         ]
       : [...shareItems, ...exportItems(page, place)];
   if (items.length === 0) return null;

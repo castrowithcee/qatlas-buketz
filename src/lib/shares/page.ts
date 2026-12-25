@@ -78,6 +78,15 @@ export function getSharedPage(
   );
 }
 
+/** Whether a share allows to edit the page, also while a restriction keeps the actor from it. */
+export const hasEditShare = (actor: Actor, pageId: string): Promise<boolean> =>
+  withActingAccount(actor, (client) =>
+    withSharedPages(
+      client,
+      async () => (await selectSharedPlace(client, pageId))?.canEdit === true,
+    ),
+  );
+
 export type SharedSubpage = { id: string; title: string; hasSubpages: boolean };
 export type SharedSubpages = {
   items: SharedSubpage[];

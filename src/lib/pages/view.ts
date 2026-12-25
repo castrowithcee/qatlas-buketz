@@ -58,6 +58,10 @@ export type PageView = {
   type: string;
   typeName: string;
   protection: PageProtection;
+  /** Whether no restriction, also of a page above, keeps the actor from changing it. Says nothing of its rights. */
+  mayChange: boolean;
+  /** The same for a new page below it. */
+  mayAddBelow: boolean;
   version: number;
   /** Of the content. */
   revision: number;
@@ -86,6 +90,7 @@ export function getPageView(
          SELECT p.id, p.parent_id, p.title, up.height + 1 FROM page p JOIN up ON p.id = up.parent_id
        )
        SELECT p.id, p.title, p.type_id AS type, t.name AS "typeName", p.protection, p.version,
+              app.may_change_page(p.id) AS "mayChange", app.may_add_below_page(p.id) AS "mayAddBelow",
               h.revision,
               EXISTS (SELECT 1 FROM page c WHERE c.parent_id = p.id AND c.deleted_at IS NULL) AS "hasChildren",
               (SELECT COALESCE(json_agg(json_build_object('id', up.id, 'title', up.title)

@@ -18,6 +18,8 @@ const WHY: Record<RescuedText["reason"], string> = {
     "Während du geschrieben hast, haben andere die Stelle entfernt oder verschoben. Ein Teil deines Textes fehlt deshalb auf der Seite.",
   locked:
     "Die Seite wurde gesperrt, bevor dein letzter Text gespeichert war. Er kommt auch nach dem Entsperren nicht von selbst zurück.",
+  restricted:
+    "Die Seite dürfen jetzt nur noch bestimmte Personen bearbeiten. Dein letzter Text war noch nicht gespeichert. Er kommt auch nicht von selbst zurück, wenn du sie wieder bearbeiten darfst.",
 };
 
 const WHY_TASK: typeof WHY = {

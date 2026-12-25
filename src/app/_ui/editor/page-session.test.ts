@@ -464,12 +464,12 @@ describe("a page that is locked", () => {
     await saved(session);
     const { doc } = session.getState();
     service.lock(true);
-    await soon(() => expect(session.getState().isLocked).toBe(true));
+    await soon(() => expect(session.getState().lock).toBe("locked"));
     expect(session.getState()).toMatchObject({ doc, end: null });
     expect(rescued()).toBeUndefined();
 
     service.lock(false);
-    await soon(() => expect(session.getState().isLocked).toBe(false));
+    await soon(() => expect(session.getState().lock).toBeNull());
     expect(session.getState().doc).toBe(doc);
     expect(service.received).toHaveLength(1);
     write(session, " und weiter");
@@ -479,12 +479,12 @@ describe("a page that is locked", () => {
 
   it("is known when it is opened, and is not taken for a right that is gone", async () => {
     service.scope = "readonly";
-    service.isLocked = true;
+    service.protection = "locked";
     const session = await opened(open());
-    expect(session.getState()).toMatchObject({ isLocked: true, end: null });
+    expect(session.getState()).toMatchObject({ lock: "locked", end: null });
     expect(read(session.getState().doc!)).toBe("Anfang");
     service.lock(false);
-    await soon(() => expect(session.getState().isLocked).toBe(false));
+    await soon(() => expect(session.getState().lock).toBeNull());
     service.authorize("readonly");
     await soon(() => expect(session.getState().end).toBe("read_only"));
   });
@@ -492,11 +492,11 @@ describe("a page that is locked", () => {
   it("says that the right is gone when it went while the page was locked", async () => {
     const session = await opened(open());
     service.lock(true);
-    await soon(() => expect(session.getState().isLocked).toBe(true));
+    await soon(() => expect(session.getState().lock).toBe("locked"));
     service.lock(false);
     service.authorize("readonly");
     await soon(() => expect(session.getState().end).toBe("read_only"));
-    expect(session.getState().isLocked).toBe(false);
+    expect(session.getState().lock).toBeNull();
   });
 
   it("gives back what was not stored, once, and never writes it", async () => {
@@ -509,14 +509,14 @@ describe("a page that is locked", () => {
     await soon(() =>
       expect(rescued()).toEqual({ reason: "locked", text: " zu spät" }),
     );
-    expect(session.getState()).toMatchObject({ isLocked: true, end: null });
+    expect(session.getState()).toMatchObject({ lock: "locked", end: null });
     await soon(() => expect(read(session.getState().doc!)).toBe("Anfang"));
     dismissText();
     expect(rescued()).toBeUndefined();
     await soon(async () => expect(await hasChanges("anna")).toBe(false));
 
     service.lock(false);
-    await soon(() => expect(session.getState().isLocked).toBe(false));
+    await soon(() => expect(session.getState().lock).toBeNull());
     write(session, " neu");
     await saved(session);
     expect(read(service.doc)).toBe("Anfang neu");
@@ -558,13 +558,13 @@ describe("a page that is locked", () => {
     write(session, " verloren");
     await kept(" verloren");
     service.scope = "readonly";
-    service.isLocked = true;
+    service.protection = "locked";
     end();
     await soon(() =>
       expect(rescued()).toEqual({ reason: "locked", text: " verloren" }),
     );
     await soon(() => expect(read(session.getState().doc!)).toBe("Anfang"));
-    expect(session.getState()).toMatchObject({ isLocked: true, end: null });
+    expect(session.getState()).toMatchObject({ lock: "locked", end: null });
     expect(await hasChanges("anna")).toBe(false);
   });
 
@@ -586,7 +586,7 @@ describe("a page that is locked", () => {
       await writeChange({ ...record, updates: [update], text, round: 1 });
     }
     service.scope = "readonly";
-    service.isLocked = true;
+    service.protection = "locked";
     const session = await opened(open());
     expect(rescued()).toEqual({ reason: "locked", text: " weg" });
     expect(read(session.getState().doc!)).toBe("Anfang da");
@@ -604,6 +604,71 @@ describe("a page that is locked", () => {
     await soon(() => expect(service.sockets.size).toBe(0));
     expect(await hasChanges("anna")).toBe(false);
   });
+});
+
+describe("a page that only others may change", () => {
+  it("only reads at once with that reason, and is written again once the account is among them", async () => {
+    const session = await opened(open());
+    await saved(session);
+    service.protect("restricted", false);
+    await soon(() => expect(session.getState().lock).toBe("restricted"));
+    expect(session.getState().end).toBeNull();
+
+    // The page stays restricted, only the right is another one.
+    service.authorize("read-write");
+    await soon(() => expect(session.getState().lock).toBeNull());
+    expect(service.received).toHaveLength(1);
+    write(session, " und weiter");
+    await saved(session);
+    expect(read(service.doc)).toBe("Anfang und weiter");
+  });
+
+  it("goes on for who is among them", async () => {
+    const session = await opened(open());
+    service.protect("restricted", true);
+    write(session, " weiter");
+    await saved(session);
+    expect(session.getState()).toMatchObject({ lock: null, end: null });
+    expect(read(service.doc)).toBe("Anfang weiter");
+  });
+
+  it("tells one reason from the other when it changes", async () => {
+    const session = await opened(open());
+    service.protect("locked", false);
+    await soon(() => expect(session.getState().lock).toBe("locked"));
+    service.protect("restricted", false);
+    await soon(() => expect(session.getState().lock).toBe("restricted"));
+  });
+
+  it.each([
+    ["is told so", () => service.protect("restricted", false)],
+    [
+      "is closed for a change",
+      () => {
+        service.scope = "readonly";
+        service.protection = "restricted";
+        service.close(COLLAB_CLOSE.restricted);
+      },
+    ],
+  ])(
+    "gives back what was not stored with that reason when it %s",
+    async (_, end) => {
+      const session = await opened(open());
+      service.isStoring = false;
+      write(session, " zu spät");
+      await kept(" zu spät");
+      end();
+      await soon(() =>
+        expect(rescued()).toEqual({ reason: "restricted", text: " zu spät" }),
+      );
+      expect(session.getState()).toMatchObject({
+        lock: "restricted",
+        end: null,
+      });
+      await soon(() => expect(read(session.getState().doc!)).toBe("Anfang"));
+      expect(await hasChanges("anna")).toBe(false);
+    },
+  );
 });
 
 describe("presence", () => {
