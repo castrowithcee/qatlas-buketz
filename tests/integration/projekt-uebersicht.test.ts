@@ -10,8 +10,10 @@ import {
 } from "vitest";
 import type { Actor } from "@/lib/auth/actor";
 import {
+  changeProject,
   countProjectGroups,
   listProjectGroups,
+  listProjectMilestones,
   listProjectsPage,
   type ProjectGrouping,
   type ProjectOrder,
@@ -466,6 +468,104 @@ describe("the groups of the project overview", () => {
       ),
     ).toEqual({ [ids.editor]: [1, 1], [ids.guest]: [1, 1], null: [2, 2] });
   });
+
+  it("puts projects without a target date last for a chart, in both directions", async () => {
+    for (const descending of [false, true]) {
+      const found = await listProjectGroups({ accountId: ids.owner }, ws.own, {
+        groupBy: null,
+        descending,
+        perGroup: 50,
+        rows: 100,
+        datedFirst: true,
+      });
+      if (found.status !== "ok") throw new Error(found.status);
+      const dated = ["Alpha", "bravo", "delta"];
+      expect(found.groups[0]!.items.map(({ name }) => name)).toEqual([
+        ...(descending ? dated.reverse() : dated),
+        "Charlie",
+      ]);
+    }
+  });
+});
+
+describe("a chart of the projects", () => {
+  const shown = [project.alpha, project.bravo, project.foreign];
+  const milestonesFor = async (who: Name, timeZone = "Europe/Berlin") =>
+    (
+      await listProjectMilestones({ accountId: ids[who] }, shown, {
+        timeZone,
+        perProject: 2,
+      })
+    ).map(({ title, day }) => [title, day]);
+
+  it("shows the milestones an account sees, in its own days", async () => {
+    const add = (title: string, place: Title, more: string) => {
+      const id = randomUUID();
+      return `BEGIN;
+INSERT INTO app.task_project (task_id, project_id, workspace_id) VALUES ('${id}', '${project[place]}', '${ws.own}');
+INSERT INTO app.task (id, workspace_id, title, status_id, milestone, deadline_date, deadline_at, deadline_time_zone, deleted_at)
+  SELECT '${id}', '${ws.own}', '${title}', id, ${more} FROM app.task_status
+   WHERE workspace_id = '${ws.own}' AND category = 'open' ORDER BY position LIMIT 1;
+COMMIT;`;
+    };
+    const out = psqlSession(
+      "postgres",
+      [
+        add("Spät", "alpha", "true, '2031-05-01', NULL, NULL, NULL"),
+        add("Früh", "alpha", "true, '2031-03-01', NULL, NULL, NULL"),
+        add("Dritter", "alpha", "true, '2031-06-01', NULL, NULL, NULL"),
+        add("Keiner", "alpha", "false, '2031-03-01', NULL, NULL, NULL"),
+        add("Gelöscht", "alpha", "true, '2031-01-01', NULL, NULL, now()"),
+        add(
+          "Nachts",
+          "bravo",
+          "true, NULL, '2031-04-01T22:30:00Z', 'Europe/Berlin', NULL",
+        ),
+      ].join("\n"),
+    );
+    expect(out).not.toContain("ERROR");
+    const alpha = [
+      ["Früh", "2031-03-01"],
+      ["Spät", "2031-05-01"],
+    ];
+    const bravo = ["Nachts", "2031-04-02"];
+    const all = expect.arrayContaining([...alpha, bravo]);
+    expect(await milestonesFor("editor")).toEqual(all);
+    expect(await milestonesFor("editor")).toHaveLength(3);
+    // A member of bravo alone.
+    expect(await milestonesFor("guest")).toEqual([bravo]);
+    expect(await milestonesFor("guest", "UTC")).toEqual([
+      ["Nachts", "2031-04-01"],
+    ]);
+    expect(await milestonesFor("outsider")).toEqual([]);
+  });
+
+  it("is moved only by who manages the project, and never ends before it begins", async () => {
+    const id = project.bravo;
+    const change = (who: Name, version: number, period: object) =>
+      changeProject({ accountId: ids[who] }, id, { version, ...period });
+    const version = Number(
+      psql("postgres", `SELECT version FROM app.project WHERE id = '${id}'`),
+    );
+    const period = { startDate: "2031-03-03", targetDate: "2031-03-07" };
+    for (const [who, status] of [
+      ["editor", "forbidden"],
+      ["guest", "forbidden"],
+      ["outsider", "not_found"],
+    ] as const) {
+      expect(await change(who, version, period)).toEqual({ status });
+    }
+    expect(
+      await change("owner", version, { ...period, targetDate: "2031-03-01" }),
+    ).toEqual({ status: "invalid_period" });
+    expect(await change("owner", version, period)).toMatchObject({
+      status: "changed",
+      project: period,
+    });
+    expect((await change("owner", version, period)).status).toBe(
+      "version_conflict",
+    );
+  });
 });
 
 describe("the views of the project overview", () => {
@@ -747,15 +847,20 @@ ${join}`
     const view = await answer<ProjectView>(
       await send("POST", VIEWS(), "editor", {
         name: "API",
-        presentation: "board",
-        options: { sort: "zieltermin" },
+        presentation: "gantt",
+        options: { sort: "zieltermin", skipWeekends: true },
       }),
       201,
     );
     const one = `${VIEWS()}/${view.id}`;
     expect(await answer(await send("GET", one, "editor"))).toMatchObject({
       workspaceId: ws.own,
-      resolved: { query: expect.stringContaining("?"), ignored: [] },
+      presentation: "gantt",
+      resolved: {
+        options: { skipWeekends: true },
+        query: expect.stringContaining("wochenenden=ohne"),
+        ignored: [],
+      },
     });
     expect(await answer(await send("GET", VIEWS(), "editor"))).toEqual({
       data: [{ id: view.id, name: "API", shared: false, version: 1 }],
