@@ -10,6 +10,8 @@ export function keepInput(window: Window) {
   window.addEventListener(
     "input",
     ({ target }) => {
+      // Drawing can bring about another input, before the second listener of this one.
+      release?.();
       release = hold(target);
     },
     true,
@@ -28,7 +30,8 @@ function hold(field: EventTarget | null): (() => void) | null {
   if (field instanceof HTMLSelectElement) {
     const { value } = field;
     return () => {
-      if (field.value !== value) field.value = value;
+      const isThere = [...field.options].some((one) => one.value === value);
+      if (field.value !== value && isThere) field.value = value;
     };
   }
   if (!(

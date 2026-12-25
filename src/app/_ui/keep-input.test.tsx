@@ -91,6 +91,20 @@ describe("a field that is drawn anew while something is entered", () => {
     expect(field.value).toBe("");
   });
 
+  it("holds no field for good when another input comes in between", () => {
+    const register = vi.fn();
+    keepInput({ addEventListener: register } as unknown as Window);
+    const [first] = register.mock.calls.map(
+      ([, listener]) => listener as (event: { target: Element }) => void,
+    );
+    render(<Field kind="input" />);
+    const field = screen.getByLabelText<HTMLInputElement>("Name");
+    first!({ target: field });
+    first!({ target: document.body });
+    field.value = "later";
+    expect(field.value).toBe("later");
+  });
+
   it("keeps the choice of a select", () => {
     const stop = listen();
     render(<Choice />);
