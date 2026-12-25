@@ -108,8 +108,11 @@ export async function checkEditable(
     : { status: "forbidden" };
 }
 
-/** The page is protected against changes. Only who may edit it otherwise learns of it this way. */
-export type Locked = { status: "locked" };
+/**
+ * The page is protected against changes: restricted to others, or locked for everybody. Only who may edit
+ * it otherwise learns of it this way.
+ */
+export type Locked = { status: "restricted" | "locked" };
 
 /** Like `check`, and whether the page can be changed now. */
 export async function checkWritable(
@@ -119,11 +122,16 @@ export async function checkWritable(
 ): Promise<Access | Locked> {
   const access = await reach.check(client, pageId);
   if (access.status !== "ok") return access;
-  const { rows } = await client.query<{ isLocked: boolean }>(
-    `SELECT protection = 'locked' AS "isLocked" FROM page WHERE id = $1`,
+  const { rows } = await client.query<{
+    mayChange: boolean;
+    isLocked: boolean;
+  }>(
+    `SELECT app.may_change_page(id) AS "mayChange", protection = 'locked' AS "isLocked"
+       FROM page WHERE id = $1`,
     [pageId],
   );
   if (!rows[0]) return { status: "not_found" };
+  if (!rows[0].mayChange) return { status: "restricted" };
   return rows[0].isLocked ? { status: "locked" } : access;
 }
 

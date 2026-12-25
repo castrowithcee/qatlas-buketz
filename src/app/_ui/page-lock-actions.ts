@@ -6,12 +6,14 @@ import { z } from "zod";
 import { SIGNED_OUT } from "@/app/(app)/workspaces/[id]/projekte/[projectId]/aufgaben/task-request";
 import { getSessionActor } from "@/lib/auth/access";
 import { protectPage } from "@/lib/pages";
+import { PAGE_RESTRICTED } from "./page-locked";
 
 const INPUT = z.tuple([z.guid(), z.boolean()]);
 
 const MESSAGES = {
   not_found: "Diese Seite gibt es nicht mehr, oder du siehst sie nicht.",
   forbidden: "Dafür fehlt dir die Berechtigung.",
+  restricted: PAGE_RESTRICTED,
 };
 const refused = (message: string) => ({ ok: false, message });
 

@@ -130,6 +130,31 @@ export async function updateTitle(
   if (next.content === null) await saveSoon(client, id.toLowerCase());
 }
 
+/** Whether no restriction keeps the actor from putting pages below this one, null for the top level. */
+export async function mayAddBelow(
+  client: PoolClient,
+  parentId: string | null,
+): Promise<boolean> {
+  if (parentId === null) return true;
+  const { rows } = await client.query<{ allowed: boolean }>(
+    "SELECT app.may_add_below_page($1) AS allowed",
+    [parentId],
+  );
+  return rows[0]!.allowed;
+}
+
+/** Whether no restriction of one of the pages keeps the actor from moving or deleting them all. */
+export async function mayChangeAll(
+  client: PoolClient,
+  pageIds: string[],
+): Promise<boolean> {
+  const { rows } = await client.query<{ allowed: boolean }>(
+    "SELECT COALESCE(bool_and(app.may_change_page(id)), true) AS allowed FROM unnest($1::uuid[]) AS t (id)",
+    [pageIds],
+  );
+  return rows[0]!.allowed;
+}
+
 /** Takes the lock of the tree the page is in; does nothing for a page the actor does not see. */
 export async function lockTreeOf(
   client: PoolClient,
@@ -183,7 +208,8 @@ export async function finish(
 
 export type CreatePageResult =
   | { status: "created"; page: Page }
-  | { status: "not_found" | "forbidden" | "archived" }
+  /** restricted: only others may add pages below the parent. */
+  | { status: "not_found" | "forbidden" | "archived" | "restricted" }
   | PageRefusal
   | Extract<ContentRefusal, { status: "unknown_target" }>;
 
@@ -225,6 +251,9 @@ export async function createPage(
         field: "parentId",
         message: "Not a page of this place.",
       };
+    }
+    if (!(await mayAddBelow(client, parentId))) {
+      return { status: "restricted" as const };
     }
     if (!(await isActiveType(client, workspaceId, input.type))) {
       return INVALID_TYPE;

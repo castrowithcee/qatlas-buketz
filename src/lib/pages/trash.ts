@@ -28,6 +28,7 @@ import { checkEditable } from "./content-write";
 import { followSoon } from "./content-sql";
 import {
   endOfLevel,
+  lockEditorGroups,
   lockPages,
   type PageMovePreview,
   type PlaceMoveRefusal,
@@ -57,7 +58,7 @@ import {
   type PagePlace,
 } from "./read";
 import { PAGE_MOVE_MAX_PAGES } from "./rules";
-import { lockTreeOf, recordPage } from "./write";
+import { lockTreeOf, mayChangeAll, recordPage } from "./write";
 
 /**
  * The trash for pages. The database hides a deleted page from everybody and everything, only the
@@ -187,7 +188,8 @@ export function getTrashedPage(
 }
 
 type DeletionRefusal = {
-  status: "not_found" | "forbidden" | "too_many_pages";
+  /** restricted: only others may change the page or one below it. */
+  status: "not_found" | "forbidden" | "restricted" | "too_many_pages";
 };
 
 /** The page and everything below it that is not in the trash already. */
@@ -210,7 +212,9 @@ async function selectDeletion(
     [pageId, PAGE_MOVE_MAX_PAGES + 1],
   );
   if (rows.length > PAGE_MOVE_MAX_PAGES) return { status: "too_many_pages" };
-  return { ...access, ids: rows.map(({ id }) => id) };
+  const ids = rows.map(({ id }) => id);
+  if (!(await mayChangeAll(client, ids))) return { status: "restricted" };
+  return { ...access, ids };
 }
 
 /** What deleting the page would take along. Refused like the deletion, changes nothing. */
@@ -388,7 +392,7 @@ export async function preparePageRestoration(
       if (place.status !== "ok" || place.archived) return null;
       const { placeId: from, deletedWith } = found;
       const pages = await selectDeletedTogether(client, pageId, deletedWith);
-      return { from, pages };
+      return (await mayChangeAll(client, pages)) ? { from, pages } : null;
     },
     copyLeft ? target : null,
     known,
@@ -454,17 +458,21 @@ function restore(
       if (!found) return { status: "not_found" as const };
       const targetId = target?.id.toLowerCase() ?? found.placeId;
       const moves = targetId !== found.placeId;
+      const ids = await selectDeletedTogether(client, id, found.deletedWith);
       if (moves) {
         const place = await checkTarget(client, found.workspaceId, target!);
         if (place.status !== "ok") return place;
+        await lockEditorGroups(client, ids);
         await lockPlaces(client, [found.placeId, targetId]);
         const open = await client.query<{ open: boolean }>(
           "SELECT app.place_is_open($1) AS open",
           [targetId],
         );
         if (!open.rows[0]!.open) return { status: "archived" as const };
+        if (!(await mayChangeAll(client, ids))) {
+          return { status: "restricted" as const };
+        }
       }
-      const ids = await selectDeletedTogether(client, id, found.deletedWith);
       await lockPages(client, ids);
       const conflict = await lockVersion(client, "page", id, version);
       if (conflict) return conflict;
@@ -521,8 +529,12 @@ function restore(
     if (restored.status !== "ok") return restored;
     const { workspaceId, placeId, parentId, ids, detached, files } = restored;
     const reattached = await reattach(client, ids);
-    // A detached page keeps its position for the way back.
-    if (!detached && !reattached.includes(id)) {
+    // A detached page keeps its position for the way back, and one that is restricted to others all the same.
+    if (
+      !detached &&
+      !reattached.includes(id) &&
+      (await mayChangeAll(client, [id]))
+    ) {
       await separate(client, placeId, parentId, id);
     }
     if (copyLeft && files.left.length > 0) {
@@ -677,6 +689,9 @@ export async function previewPageRestoration(
           if (place.archived) return { status: "archived" as const };
         }
         const ids = await selectDeletedTogether(client, id, found.deletedWith);
+        if (moves && !(await mayChangeAll(client, ids))) {
+          return { status: "restricted" as const };
+        }
         const files = moves
           ? await previewPageFiles(client, ids, found.placeId, read)
           : NO_FILES_PREVIEW;

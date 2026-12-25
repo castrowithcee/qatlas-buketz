@@ -17,6 +17,7 @@ import {
 import { PAGES, previewPageFiles } from "./copy-files";
 import {
   endOfLevel,
+  lockEditorGroups,
   lockPages,
   recordMove,
   selectSource,
@@ -36,7 +37,7 @@ import {
 } from "./move-files";
 import { UUID, type PagePlace } from "./read";
 import { PAGE_MOVE_MAX_NAMED, PAGE_MOVE_MAX_PAGES } from "./rules";
-import { lockTreeOf, recordPage } from "./write";
+import { lockTreeOf, mayChangeAll, recordPage } from "./write";
 
 /**
  * Moving several pages to one place, each with everything below it, all or nothing. They come to the
@@ -58,6 +59,8 @@ export type PagesMoveRefusal =
         | "place_not_found"
         | "place_forbidden"
         | "archived"
+        /** Only others may change one of the pages or one below them. */
+        | "restricted"
         /** With those below. */
         | "too_many_pages"
         /** None, or more than PAGE_MOVE_MAX_NAMED. */
@@ -139,6 +142,14 @@ async function selectPlan(
     groups.reduce((sum, { ids }) => sum + ids.length, 0) > PAGE_MOVE_MAX_PAGES
   ) {
     return { status: "too_many_pages" };
+  }
+  if (
+    !(await mayChangeAll(
+      client,
+      groups.flatMap(({ ids }) => ids),
+    ))
+  ) {
+    return { status: "restricted" };
   }
   return { status: "ok", workspaceId, roots, leaving: groups };
 }
@@ -298,6 +309,7 @@ function move(
     if (ids.length === 0) {
       return { status: "moved", pages: [], total: 0, files: NO_FILES };
     }
+    await lockEditorGroups(client, ids);
     await lockPlaces(client, [
       ...found.leaving.map(({ placeId }) => placeId),
       target.id,

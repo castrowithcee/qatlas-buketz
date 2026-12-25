@@ -793,10 +793,10 @@ UPDATE app.page_head SET covered_revision = 1 WHERE page_id = '${at("hier.md")}'
     ).toBe("Titel drei");
   });
 
-  it("leaves a locked page as it is", async () => {
+  it.each(["locked", "restricted"])("leaves a %s page as it is", async (by) => {
     const own = await prepare(
       source,
-      { ...second, "quelle.md": "# Quelle anders\n\ngesperrt" },
+      { ...second, "quelle.md": `# Quelle anders\n\n${by}` },
       { who: "manager" },
     );
     const page = at("quelle.md");
@@ -805,27 +805,37 @@ UPDATE app.page_head SET covered_revision = 1 WHERE page_id = '${at("hier.md")}'
         `SELECT p.title, p.version, h.revision FROM app.page p JOIN app.page_head h ON h.page_id = p.id WHERE p.id = '${page}'`,
       );
     const before = state();
-    const protect = async (protection: string) =>
-      ok(
+    const lock = async (protection: string) =>
+      void (await ok(
         await send("PUT", `/pages/${page}/protection`, "manager", {
           protection,
         }),
-      );
-    await protect("locked");
+      ));
+    // Whoever manages the place does so without being on the list.
+    const restriction = async (call: string) =>
+      session(`BEGIN;
+SELECT set_config('buketz.acting_account', '${ids.manager}', true);
+SELECT ${call};
+COMMIT;`);
+    const [protect, free] =
+      by === "locked"
+        ? [() => lock("locked"), () => lock("none")]
+        : [
+            () =>
+              restriction(`app.restrict_page('${page}', false, '{}', '{}')`),
+            () => restriction(`app.unrestrict_page('${page}')`),
+          ];
+    await protect();
     try {
       const { number } = (await previewOf(own.id, "manager")).get("quelle.md")!;
       await execute(own, "manager", [number]);
       const result = (await resultsOf(own.id, "manager")).get(
         "page:quelle.md",
       )!;
-      expect(short(result).slice(0, 3)).toEqual([
-        "unchanged",
-        "different",
-        "locked",
-      ]);
+      expect(short(result).slice(0, 3)).toEqual(["unchanged", "different", by]);
       expect(state()).toBe(before);
     } finally {
-      await protect("none");
+      await free();
     }
   });
 

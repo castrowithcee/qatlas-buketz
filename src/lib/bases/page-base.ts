@@ -209,7 +209,7 @@ function leftOutShares(
 
 export type PreviewPageBaseResult =
   | ({ status: "ok" } & PageBaseReaders)
-  | { status: "not_found" | "forbidden" | "locked" };
+  | { status: "not_found" | "forbidden" | "restricted" | "locked" };
 
 /** Who would get access to a new base for the page, and who not although they see the page. */
 export async function previewPageBase(
@@ -286,6 +286,7 @@ export type CreatePageBaseResult =
       status:
         | "not_found"
         | "forbidden"
+        | "restricted"
         | "locked"
         | "invalid_name"
         | "readers_changed";

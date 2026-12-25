@@ -255,6 +255,17 @@ export const errors = {
       message: "Nothing was changed. The page is locked against changes.",
       next,
     }),
+  /** Only others may change a page that is concerned. Never tells which one or who. `next`: for shares. */
+  pageRestricted: (
+    next = "Leave the page as it is, or ask whoever manages its place to add the account to those who may change it. GET /api/v1/pages/{pageId}/protection tells more.",
+  ) =>
+    new ApiError({
+      status: 403,
+      code: "page_restricted",
+      message:
+        "Nothing was changed. Only certain people may change the page or another one that this concerns.",
+      next,
+    }),
   cursorExpired: () =>
     new ApiError({
       status: 410,

@@ -544,6 +544,7 @@ async function addPage(
       created.field === "type" ? "invalid_type" : "invalid_title",
     );
   }
+  if (created.status === "restricted") return rejected(number, "restricted");
   if (created.status !== "created") {
     throw new Error("The page could not be created");
   }

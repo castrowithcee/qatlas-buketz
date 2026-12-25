@@ -8,6 +8,7 @@ import {
   COPY_MAX_FILES,
   COPY_MAX_PAGES,
   PAGE_MOVE_MAX_PAGES,
+  PAGE_EDITORS_MAX,
   PAGE_PROTECTIONS,
   PAGE_TITLE_MAX_LENGTH,
   VERSION_REASONS,
@@ -100,7 +101,7 @@ const pageShape = {
   }),
   protection: z.enum(PAGE_PROTECTIONS).meta({
     description:
-      "Against changes by mistake. locked: title, type, content, symbol and the views of bases made for the page cannot be changed by anybody, an attempt answers 409 page_locked. Other states may be added.",
+      "locked: against changes by mistake. Title, type, content, symbol and the views of bases made for the page cannot be changed by anybody, an attempt answers 409 page_locked. restricted: only the people and groups on its list change it, for all others that answers 403 page_restricted. Only of the page itself: GET /api/v1/pages/{pageId}/protection also tells of a page above that covers it. Other states may be added.",
   }),
   version: z
     .int()
@@ -244,8 +245,62 @@ export const pageChangeSchema = z
     "Send 'title' or 'type'.",
   );
 
-export const pageProtectionSchema = z.strictObject({
+export const pageProtectionChangeSchema = z.strictObject({
+  protection: z.enum(["none", "locked"]),
+});
+const pageProtectionSchema = z.object({
   protection: pageShape.protection,
+  canChange: z.boolean().meta({
+    description:
+      "Whether the account may change title and content of the page now, with this token.",
+  }),
+  restriction: z
+    .object({
+      inheritedFrom: z
+        .object({ id: z.uuid(), title: z.string() })
+        .nullable()
+        .meta({
+          description:
+            "The page above whose list counts here, null when the page has its own.",
+        }),
+      subpages: z.boolean().meta({
+        description: "Whether it is for the pages below as well.",
+      }),
+      editors: z
+        .array(
+          z.object({
+            kind: z.enum(["account", "group"]),
+            id: z.uuid(),
+            name: z.string(),
+          }),
+        )
+        .nullable()
+        .meta({
+          description:
+            "Who is on the list, as far as the account sees them among the members and groups of the place anyway. The list gives nobody the right to edit. null for a token that is restricted to some places.",
+        }),
+      hiddenEditors: z.int().nullable().meta({
+        description: "How many are on the list besides, null like editors.",
+      }),
+    })
+    .nullable()
+    .meta({ description: "null while everybody with the right may edit." }),
+});
+const editorIds = (what: string) =>
+  z
+    .array(z.uuid())
+    .max(PAGE_EDITORS_MAX)
+    .default([])
+    .meta({
+      description: `The ${what} that may change the page from now on, among those who may edit in its place or through a share. Whoever is left out loses it, those the account only knows the number of stay.`,
+    });
+export const pageEditorsSchema = z.strictObject({
+  accounts: editorIds("accounts"),
+  groups: editorIds("groups"),
+  subpages: z.boolean().default(false).meta({
+    description:
+      "Also for all pages below, those to come included. One with a list of its own keeps that.",
+  }),
 });
 
 const noteSchema = z.object({
@@ -893,8 +948,16 @@ const PAGE_CONTENT = `${PAGE}/content`;
 const PAGE_VERSIONS = `${PAGE}/versions`;
 const PAGE_PLACE = `${PAGE}/place`;
 const PAGE_PROTECTION = `${PAGE}/protection`;
-/** Of every change that a locked page refuses. */
-export const NOT_LOCKED = `409 page_locked while the page is locked, see PUT ${PAGE_PROTECTION}.`;
+const BY_A_MANAGER =
+  "Needs the permission to manage the place of the page and a session, a token answers 403 token_not_allowed.";
+const NOT_RESTRICTED = `403 page_restricted while only others may change it, see GET ${PAGE_PROTECTION}.`;
+/** Of every change that a protected page refuses. */
+export const NOT_LOCKED = `${NOT_RESTRICTED} 409 page_locked while the page is locked, see PUT ${PAGE_PROTECTION}.`;
+const TREE_NOT_RESTRICTED =
+  "403 page_restricted, and nothing is changed, while only others may change the page or one below it.";
+/** Of the pages below a parent. */
+const BELOW_NOT_RESTRICTED =
+  "403 page_restricted for a parent below which only others may add pages.";
 const VERSION_RIGHTS = "Needs the permission to see the history in its place.";
 const TRASH_RULE = "Needs the permission to edit in the place.";
 export function pageTrash(
@@ -917,7 +980,7 @@ export function pageTrash(
     },
   };
 }
-const PLACE_MOVE = `Needs the permission to edit in both places. A target the account does not see, or one of another workspace, answers 404 like none at all. 409 for an archived target and for more than ${PAGE_MOVE_MAX_PAGES} pages at once. Files that nothing else uses move along with all versions and keep their ids, all others stay, and whoever sees only the target does not see those. copyLeft copies them, up to ${COPY_MAX_FILES} files with ${COPY_MAX_BYTES} bytes together on ${COPY_MAX_PAGES} pages, otherwise 409, and 409 page_locked when one of these is locked. A locked page moves all the same and stays locked. 503 when there is no time to read the pages, or when the storage fails, and then nothing has changed.`;
+const PLACE_MOVE = `Needs the permission to edit in both places. A target the account does not see, or one of another workspace, answers 404 like none at all. 409 for an archived target and for more than ${PAGE_MOVE_MAX_PAGES} pages at once. Files that nothing else uses move along with all versions and keep their ids, all others stay, and whoever sees only the target does not see those. copyLeft copies them, up to ${COPY_MAX_FILES} files with ${COPY_MAX_BYTES} bytes together on ${COPY_MAX_PAGES} pages, otherwise 409, and 409 page_locked when one of these is locked. A locked page moves all the same and stays locked. ${TREE_NOT_RESTRICTED} Restrictions move along with their lists. 503 when there is no time to read the pages, or when the storage fails, and then nothing has changed.`;
 
 /** The list and the creation, the same for each kind of place. */
 export function placePages(
@@ -945,7 +1008,7 @@ export function placePages(
       method: "POST",
       path,
       summary: `Create a page in a ${place}`,
-      description: `Needs the permission to edit in the ${place}. An archived one takes no page and answers 409. The content is Markdown and may only point to objects the account sees. Returns the page without its content.`,
+      description: `Needs the permission to edit in the ${place}. An archived one takes no page and answers 409. ${BELOW_NOT_RESTRICTED} The content is Markdown and may only point to objects the account sees. Returns the page without its content.`,
       params,
       body: pageCreationSchema,
       responses: { 201: pageCreatedSchema },
@@ -1109,13 +1172,39 @@ export const projektwissenEndpoints: Endpoint[] = [
       (await import("@/app/api/v1/pages/[pageId]/route")).PATCH,
   },
   {
+    method: "GET",
+    path: PAGE_PROTECTION,
+    summary: "How a page is protected",
+    description:
+      "Whether the account may change the page and who may, for everybody who may see its place.",
+    params: pageParamsSchema,
+    responses: { 200: pageProtectionSchema },
+  },
+  {
+    method: "PUT",
+    path: `${PAGE}/editors`,
+    summary: "Restrict a page to certain people",
+    description: `Only these accounts and groups change the page from now on: title, type, content, symbol, place, deletion and earlier versions. All others go on to read it, also whoever manages the place. The list gives nobody the right to edit. An empty one leaves the page to nobody. Sending it again replaces the list. ${BY_A_MANAGER} It is not necessary to be on the list. 400 when one of them is unknown, hidden or may not edit. Ends a lock. Returns the page without its content.`,
+    params: pageParamsSchema,
+    body: pageEditorsSchema,
+    responses: { 200: pageSchema },
+  },
+  {
+    method: "DELETE",
+    path: `${PAGE}/editors`,
+    summary: "End the restriction of a page",
+    description: `Everybody who may edit in the place changes the page again, unless a page above is restricted with its subpages. The list is gone. ${BY_A_MANAGER} Returns the page without its content.`,
+    params: pageParamsSchema,
+    responses: { 200: pageSchema },
+  },
+  {
     method: "PUT",
     path: PAGE_PROTECTION,
     summary: "Lock or unlock a page",
     description:
-      "Guards a finished page against changes by mistake, also of the account that locks it. Not a right: needs the permission to edit in its place, and whoever has that also unlocks it. A share is not enough. Subpages are not locked with it. Reading, comments, links, sharing, moving and deleting go on, and so does what boards, bases and tasks shown on the page allow. Needs no version and adds none, and sending what is already set changes nothing. Returns the page without its content.",
+      "Guards a finished page against changes by mistake, also of the account that locks it. Not a right: needs the permission to edit in its place, and whoever has that also unlocks it. A share is not enough. Subpages are not locked with it. Reading, comments, links, sharing, moving and deleting go on, and so does what boards, bases and tasks shown on the page allow. Needs no version and adds none, and sending what is already set changes nothing. 403 page_restricted while the page is restricted to certain people, also for those, or covered by such a page above and the account is not among them. Returns the page without its content.",
     params: pageParamsSchema,
-    body: pageProtectionSchema,
+    body: pageProtectionChangeSchema,
     responses: { 200: pageSchema },
     batch: async () =>
       (await import("@/app/api/v1/pages/[pageId]/protection/route")).PUT,
@@ -1124,8 +1213,7 @@ export const projektwissenEndpoints: Endpoint[] = [
     method: "PUT",
     path: `${PAGE}/position`,
     summary: "Move a page inside its place",
-    description:
-      "Changes the parent, the position in the level or both, subpages come along. Needs the permission to edit in the place. It adds no version. 409 when the parent is the page itself or below it. Returns the page without its content.",
+    description: `Changes the parent, the position in the level or both, subpages come along. Needs the permission to edit in the place. It adds no version. 409 when the parent is the page itself or below it. ${TREE_NOT_RESTRICTED} ${BELOW_NOT_RESTRICTED} A page that leaves one whose restriction covers its subpages takes that along as its own. Returns the page without its content.`,
     params: pageParamsSchema,
     body: pagePositionSchema,
     responses: { 200: pageSchema },
@@ -1160,7 +1248,7 @@ export const projektwissenEndpoints: Endpoint[] = [
     method: "DELETE",
     path: PAGE,
     summary: "Move a page to the trash",
-    description: `Deletes the page with all its subpages. ${TRASH_RULE} Needs the version in If-Match. Until restorableUntil they can be restored, meanwhile only the trash of the place shows them. 409 for more than ${PAGE_MOVE_MAX_PAGES} pages at once.`,
+    description: `Deletes the page with all its subpages. ${TRASH_RULE} Needs the version in If-Match. Until restorableUntil they can be restored, meanwhile only the trash of the place shows them. 409 for more than ${PAGE_MOVE_MAX_PAGES} pages at once. ${TREE_NOT_RESTRICTED}`,
     params: pageParamsSchema,
     responses: { 200: pageDeletedSchema },
     versioned: true,
@@ -1178,7 +1266,7 @@ export const projektwissenEndpoints: Endpoint[] = [
     method: "POST",
     path: `${PAGE}/restore`,
     summary: "Restore a page from the trash",
-    description: `Brings the page back with its content and versions, and with it the subpages that were deleted together with it. What had been deleted before stays in the trash. Without projectId, teamspaceId and personalId it returns where it was; a page whose parent is still in the trash stands at the top until that one is restored. With another place: ${PLACE_MOVE} 404 for a page that is not in the trash of a place the account may edit in.`,
+    description: `Brings the page back with its content and versions, and with it the subpages that were deleted together with it. What had been deleted before stays in the trash. Without projectId, teamspaceId and personalId it returns where it was; a page whose parent is still in the trash stands at the top until that one is restored. That way it is open to everybody who may edit in the place, and a restriction stays. With another place: ${PLACE_MOVE} 404 for a page that is not in the trash of a place the account may edit in.`,
     params: pageParamsSchema,
     body: pageRestorationSchema,
     responses: { 200: movedPageSchema },

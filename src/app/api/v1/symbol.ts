@@ -57,6 +57,8 @@ function answer(
       throw errors.forbidden(
         `The account may not choose the symbol of this ${kind}.`,
       );
+    case "restricted":
+      throw errors.pageRestricted();
     case "locked":
       throw errors.pageLocked();
     case "archived":
