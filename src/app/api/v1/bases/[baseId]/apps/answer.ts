@@ -2,6 +2,7 @@ import { ApiError, errors } from "@/lib/api/errors";
 import { archived } from "@/app/api/v1/bases/answer";
 import type {
   ChangeBaseAppResult,
+  CreateAppPageResult,
   CreateBaseAppResult,
   DeleteBaseAppResult,
   DuplicateBaseAppResult,
@@ -14,6 +15,7 @@ import { MAX_VIEWS_BYTES } from "@/lib/apps/format";
 
 type Refusal = Exclude<
   | ChangeBaseAppResult
+  | CreateAppPageResult
   | CreateBaseAppResult
   | DeleteBaseAppResult
   | DuplicateBaseAppResult
@@ -82,6 +84,22 @@ export function throwBaseAppRefusal(result: Refusal): never {
         field: "document",
         next: "Correct what appGaps names by page and block and send it again.",
         appGaps: result.gaps,
+      });
+    case "unknown_table":
+      throw new ApiError({
+        status: 400,
+        code: "unknown_table",
+        message: "The base has no such table.",
+        field: "tableId",
+        next: "Name a table of this base. Only the template empty needs none.",
+      });
+    case "unfit_table":
+      throw new ApiError({
+        status: 400,
+        code: "unfit_table",
+        message: `The table has no field of type ${result.lack === "image" ? "file" : "single_select or person"} besides its first one, which this template needs.`,
+        field: "template",
+        next: "Add such a field to the table, or choose another template.",
       });
     case "views_too_large":
       throw errors.tooLarge(

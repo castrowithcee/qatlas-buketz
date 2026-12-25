@@ -1,5 +1,6 @@
 import { z } from "zod";
 import {
+  APP_TEMPLATES,
   appSchema,
   appViewsSchema,
   MAX_APP_BYTES,
@@ -96,15 +97,37 @@ const gaps = z.array(appGapSchema).meta({
     "What in it leads nowhere by now, such as a field that was deleted. Others see nothing in its place, and it works again once it is restored. Empty when everything works.",
 });
 
-export const baseAppCreationSchema = z.strictObject({
-  name: look.name,
-  description: look.description.optional(),
-  icon: look.icon.optional(),
-  color: look.color.optional(),
-  document: unjudged.optional().meta({
-    description: `The first draft, an app without pages when left out. ${DESCRIBED}`,
+export const baseAppPageCreationSchema = z.strictObject({
+  template: z.enum(APP_TEMPLATES).meta({
+    description:
+      "details: the entries as a list, with the image, the name and a few fields of the chosen one. dashboard: figures, a chart and a list. gallery: cards with an image, needs a field of type file. board: cards in columns, needs a field of type single_select or person. empty: nothing yet.",
+  }),
+  name: z.string().max(200).regex(/\S/).meta({
+    description: "Of the page, 1 to 200 characters.",
+  }),
+  tableId: z.uuid().optional().meta({
+    description:
+      "The table whose fields fill the page. Needed for every template but empty.",
   }),
 });
+export const baseAppCreationSchema = z
+  .strictObject({
+    name: look.name,
+    description: look.description.optional(),
+    icon: look.icon.optional(),
+    color: look.color.optional(),
+    document: unjudged.optional().meta({
+      description: `The first draft, an app without pages when left out. ${DESCRIBED}`,
+    }),
+    page: baseAppPageCreationSchema.optional().meta({
+      description:
+        "Instead of document: a first page from a template, as POST of app-pages makes it.",
+    }),
+  })
+  .refine(({ document, page }) => document === undefined || !page, {
+    path: ["page"],
+    message: "Send either 'document' or 'page'.",
+  });
 export const baseAppChangeSchema = z
   .strictObject({
     version: versionField,
@@ -195,6 +218,9 @@ const BUILDING = [
 const REFUSALS =
   "400 invalid_app when the document is not in the format, with the page, block and path of each issue in appIssues. 400 invalid_bindings when it binds to something that is not there or does not fit, with page and block in appGaps.";
 
+const TEMPLATE_REFUSALS =
+  "400 unknown_table when the base has no such table, 400 unfit_table when the table lacks a field that the template needs.";
+
 export const appsEndpoints: Endpoint[] = [
   {
     method: "GET",
@@ -211,10 +237,27 @@ export const appsEndpoints: Endpoint[] = [
     method: "POST",
     path: APPS,
     summary: "Create an app",
-    description: `${RULE} It stands behind all others, without pages unless a document is sent, and is not published. ${BUILDING} ${REFUSALS}`,
+    description: `${RULE} It stands behind all others, without pages unless a document or a page from a template is sent, and is not published. ${BUILDING} ${REFUSALS} ${TEMPLATE_REFUSALS}`,
     params: baseParamsSchema,
     body: baseAppCreationSchema,
     responses: { 201: baseAppSchema },
+    errors: [409],
+  },
+  {
+    method: "POST",
+    path: "/api/v1/bases/{baseId}/app-pages",
+    summary: "Make a page of an app from a template",
+    description: `${RULE} Returns a page that is filled with the fields of the table and lets nobody change anything. It is stored in no app: add it to pages of the document and save the draft. Where the template shows views, the base gets them as shared ones, unless it has the same already. ${TEMPLATE_REFUSALS}`,
+    params: baseParamsSchema,
+    body: baseAppPageCreationSchema,
+    responses: {
+      201: z.object({
+        page: z.record(z.string(), z.unknown()).meta({
+          description:
+            "The page with its blocks, as pages of a document takes it.",
+        }),
+      }),
+    },
     errors: [409],
   },
   {
