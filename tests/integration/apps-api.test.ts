@@ -355,8 +355,14 @@ describe("an agent", () => {
         pages: [page("P", { blocks: [button], ...more })],
       },
     });
-    // It is about an entry of its table.
-    for (const where of [{}, { kind: "list", tableId: other.id }]) {
+    // It is about an entry of its table: the one that is chosen there, or its own.
+    for (const [where, gap] of [
+      [{}, { part: "entry", reason: "missing" }],
+      [
+        { kind: "list", tableId: other.id },
+        { part: "rule", reason: "unfit" },
+      ],
+    ] as const) {
       expect(
         await refused(
           400,
@@ -367,7 +373,7 @@ describe("an agent", () => {
           sent(where),
         ),
       ).toMatchObject({
-        appGaps: [{ blockId: button.id, part: "rule", reason: "unfit" }],
+        appGaps: [{ blockId: button.id, ...gap }],
       });
     }
     const app = await ask(
