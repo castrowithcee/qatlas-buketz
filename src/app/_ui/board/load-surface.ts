@@ -53,9 +53,16 @@ export type BoardFileContent = {
   files?: Record<string, { dataURL?: unknown } | undefined>;
 };
 
-/** Draws such a content as a PNG, which needs the same package. `side` limits the longer one. */
+/**
+ * Draws such a content as a PNG, which needs the same package. `side` limits the longer one, `addressOf` tells where an
+ * image is when it is not in the storage of the app.
+ */
 export async function loadPicture(): Promise<
-  (content: BoardFileContent, side?: number) => Promise<Blob>
+  (
+    content: BoardFileContent,
+    side?: number,
+    addressOf?: (fileId: string) => string | null,
+  ) => Promise<Blob>
 > {
   prepare();
   return (await import("./excalidraw-adapter")).drawPicture;

@@ -339,6 +339,8 @@ const exportedFileSchema = fileSchema
         "Number of the version that all of this is about, the one the account can download.",
     }),
     ...placeShape,
+    createdByGuest: fileSchema.shape.createdByGuest,
+    updatedByGuest: fileSchema.shape.updatedByGuest,
     versions: z
       .array(
         fileSchema
@@ -353,6 +355,7 @@ const exportedFileSchema = fileSchema
             number: z.int(),
             createdBy: personSchema.nullable(),
             createdByAgent: z.boolean(),
+            createdByGuest: fileSchema.shape.createdByGuest,
             createdAt: z.iso.datetime(),
           }),
       )

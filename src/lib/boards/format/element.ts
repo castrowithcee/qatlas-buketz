@@ -24,7 +24,10 @@ export type Patch = {
   whole?: BoardElement;
 };
 
-/** Tell editors which of two states is newer, or are derived from other elements. */
+/**
+ * Tell editors which of two states is newer, or are derived from other elements. The last two only say something to
+ * the editor that shows an image. Kept, a file written from the board would name another one than fileOf finds.
+ */
 export const EDITOR_FIELDS: ReadonlySet<string> = new Set([
   "version",
   "versionNonce",
@@ -32,6 +35,8 @@ export const EDITOR_FIELDS: ReadonlySet<string> = new Set([
   "isDeleted",
   "lastCommittedPoint",
   "boundElements",
+  "fileId",
+  "status",
 ]);
 
 export const withoutEditorFields = (fields: Fields): Fields =>

@@ -90,6 +90,7 @@ vi.mock("@/lib/boards", () => {
           tokenName: "Nachtlauf",
           accountName: "Name anna",
         })),
+    readGuestClients: async () => [],
     readLiveBoard: async (_actor: Who, id: string) => {
       db.reads++;
       return all(db.boards[id]!);

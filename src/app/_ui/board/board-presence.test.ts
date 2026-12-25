@@ -51,6 +51,29 @@ it("shows people where they are, without telling the header of each move", () =>
   ]);
 });
 
+it("says of a guest that it is one, whatever the name", () => {
+  const join = (id: number, key: string, kind: string) => {
+    const user = { key, color: "green", kind };
+    awareness.getStates().set(id, { user, pointer: null, selection: [] });
+    const changed = { added: [id], updated: [], removed: [] };
+    awareness.emit("change", [changed, "test"]);
+  };
+  join(1, "a", "account");
+  join(2, "b", "guest");
+  join(3, "c", "guest");
+  receive({ type: "names", replace: false, names: { a: "Anna", b: "Anna" } });
+  expect(presence.getPeople().map(({ kind, name }) => [kind, name])).toEqual([
+    ["account", "Anna"],
+    ["guest", "Anna"],
+    ["guest", ""],
+  ]);
+  expect(presence.getFigures().map(({ name }) => name)).toEqual([
+    "Anna",
+    "Gast ‚Anna‘",
+    "Gast",
+  ]);
+});
+
 it("counts an agent as there for a while after it has written", () => {
   const write = (elements: string[]) =>
     receive({ type: "agent", elements, by: null });

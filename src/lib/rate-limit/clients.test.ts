@@ -14,8 +14,14 @@ vi.mock("@/lib/auth/session-cookie", () => ({ signedSessionHash }));
 const log = vi.fn();
 vi.mock("@/lib/log", () => ({ log, errorFields: () => ({}) }));
 
-const { countAddress, countAppRequest, countPublicRequest, countSessionCheck } =
-  await import("./clients");
+const {
+  countAddress,
+  countAppRequest,
+  countGuestRequest,
+  countPublicRequest,
+  countSessionCheck,
+  guestConnectLimit,
+} = await import("./clients");
 
 const counted = () =>
   consumeLimits.mock.calls.map(([[counter]]) => {
@@ -39,6 +45,8 @@ it("counts accounts, sessions and addresses apart", async () => {
   await countAddress(from("203.0.113.1"));
   await countAddress(from("203.0.113.1, 203.0.113.2"));
   await countPublicRequest(from("203.0.113.1"));
+  await countGuestRequest(from("203.0.113.1"));
+  await countGuestRequest(from());
   await countSessionCheck(from("203.0.113.1"));
   signedSessionHash.mockReturnValue("hash");
   await countSessionCheck(from("203.0.113.1"));
@@ -47,9 +55,16 @@ it("counts accounts, sessions and addresses apart", async () => {
     ["address:203.0.113.1:requests", 600],
     ["address:no-trusted-ip:requests", 3000],
     ["public:address:203.0.113.1:requests", 600],
+    ["guest:address:203.0.113.1:requests", 1200],
+    ["guest:address:no-trusted-ip:requests", 6000],
     ["address:203.0.113.1:requests", 600],
     ["session:hash:checks", 300],
   ]);
+  // Not even who is signed in has places of its own there.
+  expect(guestConnectLimit(from("203.0.113.1"))).toEqual({
+    key: "guest:address:203.0.113.1:requests",
+    capacity: 300,
+  });
 });
 
 it("refuses without the database until enough fits again", async () => {

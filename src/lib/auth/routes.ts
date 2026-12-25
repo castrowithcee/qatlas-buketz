@@ -262,6 +262,34 @@ export function publicSymbolPath(token: string, imageId: string): string {
   return `${publicSharePath(token)}/symbole/${imageId}`;
 }
 
+const GUEST_PREFIX = "/g/";
+
+/** Where people without an account come to a board. Its answer is the same for every ID. */
+export const guestBoardPath = (linkId: string): string =>
+  `${GUEST_PREFIX}${linkId}`;
+
+/** The link to pass on. What follows the # reaches no server and no log. */
+export const guestLinkPath = (linkId: string, secret: string): string =>
+  `${guestBoardPath(linkId)}#${secret}`;
+
+/** Where a guest comes in, with the secret in the body. */
+export const guestJoinPath = (linkId: string): string =>
+  `${guestBoardPath(linkId)}/beitritt`;
+/** What the guest may see now. Deleted, the browser forgets who the guest was. */
+export const guestSessionPath = (linkId: string): string =>
+  `${guestBoardPath(linkId)}/sitzung`;
+/** Takes the images of a guest. */
+export const guestImagesPath = (linkId: string): string =>
+  `${guestBoardPath(linkId)}/bilder`;
+/** An image that the board shows. */
+export const guestImagePath = (linkId: string, fileId: string): string =>
+  `${guestImagesPath(linkId)}/${fileId}`;
+
+const GUEST_ROUTE = /^\/g\/[^/]+\/(?:beitritt|sitzung|bilder(?:\/[^/]+)?)$/;
+/** Whether an address below the prefix is one of these instead of a page. */
+export const isGuestRoute = (pathname: string): boolean =>
+  GUEST_ROUTE.test(pathname);
+
 const PUBLIC_CONTENT = /^\/s\/[^/]+\/(?:symbole\/[^/]+|[^/]+\/dateien\/[^/]+)$/;
 /** Whether an address below the prefix is that of a file or image instead of a page. */
 export const isPublicContentPath = (pathname: string): boolean =>
@@ -276,8 +304,9 @@ export function readPublicSharePath(
   return token ? { token, pageId } : null;
 }
 
-/** "public-share" knows neither sessions nor tokens, see src/proxy.ts. */
-export type PathKind = "public" | "public-share" | "page" | "api" | "api-v1";
+/** "public-share" and "guest-board" know neither sessions of the app nor tokens, see src/proxy.ts. */
+export type PathKind =
+  "public" | "public-share" | "guest-board" | "page" | "api" | "api-v1";
 
 /**
  * Deny by default: a new route is protected unless it is added here. Static build assets
@@ -287,6 +316,7 @@ export function classifyPath(pathname: string): PathKind {
   if (PUBLIC_PAGES.has(pathname)) return "public";
   if (pathname.startsWith(INVITATION_PREFIX)) return "public";
   if (pathname.startsWith(PUBLIC_SHARE_PREFIX)) return "public-share";
+  if (pathname.startsWith(GUEST_PREFIX)) return "guest-board";
   if (pathname === "/api/health") return "public";
   if (pathname === "/api/auth" || pathname.startsWith("/api/auth/")) {
     return "public";

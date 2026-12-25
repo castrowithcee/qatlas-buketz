@@ -125,6 +125,12 @@ const task = (n: number, projects: string[]) => ({
   createdBy: null,
   createdByAgent: null,
 });
+const guest = {
+  type: "guest",
+  tokenName: null,
+  account: null,
+  guestName: "Anna",
+};
 const by = { type: "agent", tokenName: "Bot", account: person };
 const at = "2026-01-01T00:00:00.000Z";
 /** Two entries per page, so that pages end within an owner. */
@@ -279,7 +285,7 @@ vi.mock("@/lib/boards", () => ({
         owner: id(45),
         entry: {
           ...{ number, boardName: "Skizze", reason: "automatic", name: null },
-          ...{ revision: number, actors: [], createdAt: at },
+          ...{ revision: number, actors: [guest], createdAt: at },
         },
       })),
     );
@@ -321,8 +327,10 @@ const file = (n: number, place: object) => ({
   updatedAt: null,
   createdBy: null,
   createdByAgent: null,
+  createdByGuest: null,
   updatedBy: null,
   updatedByAgent: null,
+  updatedByGuest: null,
 });
 const openFileVersion = vi.fn();
 vi.mock("@/lib/files", () => ({
@@ -356,6 +364,7 @@ vi.mock("@/lib/files", () => ({
     number,
     createdBy: person,
     createdByAgent: false,
+    createdByGuest: "Anna",
     createdAt: at,
   })),
   openFileVersion,
