@@ -340,6 +340,41 @@ describe("what was entered", () => {
     expect(screen.queryByText("Eingabe öffnen")).toBeNull();
   });
 
+  it.each([
+    ["of a value", 5, "5"],
+    ["of none", undefined, "–Ohne Wert"],
+  ])(
+    "is told to be lost when the browser cannot read it, in place %s",
+    (_name, held, text) => {
+      render(
+        table(
+          [number, fieldOf("text")],
+          [entryOf("e", held ? { number: held } : {})],
+        ),
+      );
+      fireEvent.click(cell("e:number"));
+      // As a browser tells "12,5x": without a value.
+      fireEvent.change(input(), { target: { value: "12" } });
+      fireEvent.change(input(), { target: { value: "" } });
+      Object.defineProperty(input(), "validity", {
+        value: { badInput: true },
+      });
+      leave();
+      // The click that closes it can open another value.
+      fireEvent.click(cell("e:text"));
+      fireEvent.keyDown(input(), { key: "Escape" });
+      expect(editor()).toBeNull();
+      expect(screen.getByRole("alert").textContent).toBe(
+        "„F-number“ von „Titel e“: Deine Eingabe war unvollständig oder ungültig. Sie ist nicht gespeichert.",
+      );
+      expect(server.save).not.toHaveBeenCalled();
+      expect(cell("e:number").textContent).toBe(text);
+      fireEvent.click(screen.getByText("Eingabe öffnen"));
+      expect(input().value).toBe(held ? String(held) : "");
+      expect(screen.queryByRole("alert")).toBeNull();
+    },
+  );
+
   it("is based on the value seen on opening, and stands against that of others", async () => {
     open();
     const box = input();
@@ -443,6 +478,119 @@ describe("the sheet of an entry", () => {
     expect(cell("e:n38", sheet).textContent).toContain("2");
     await changeElsewhere([entryOf("e", { n38: 2, n1: 9 }, { version: 3 })]);
     expect(cell("e:n1", sheet).textContent).toContain("9");
+  });
+});
+
+/** Values entered one after the other on a phone, with a server that takes its time. */
+describe("values that follow each other in the sheet", () => {
+  const place = fieldOf("text", { id: "place", name: "Ort" });
+  const sheet = () => screen.getByRole("dialog", { name: "Titel e" });
+  const enter = (id: string, value: string) => {
+    fireEvent.click(cell(`e:${id}`, sheet()));
+    fireEvent.change(input(), { target: { value } });
+  };
+  /** Holds back what the page loads. The answer is what the server had when it was asked. */
+  function holdLoads() {
+    const waiting: (() => void)[] = [];
+    vi.stubGlobal("fetch", async (address: string) => {
+      const answer = await answerFetch(address);
+      await new Promise<void>((resolve) => waiting.push(resolve));
+      return answer;
+    });
+    return () =>
+      act(async () => {
+        for (const release of waiting.splice(0)) release();
+        await new Promise((resolve) => setTimeout(resolve));
+      });
+  }
+  /** Stores like the server, once the returned function is called. */
+  function holdSave() {
+    let release!: () => void;
+    const begun = new Promise<void>((resolve) => (release = resolve));
+    server.save.mockImplementationOnce(async (_previous, form: FormData) => {
+      const id = String(form.get("fieldId"));
+      const [text] = JSON.parse(String(form.get("value")))[id];
+      await begun;
+      const now = held.entries[0]!;
+      const value = id === "number" ? Number(text) : text;
+      const entry = entryOf(
+        "e",
+        { ...now.values, [id]: value },
+        { version: now.version + 1 },
+      );
+      held.entries = [entry];
+      return { ...saved(id, [text], entry.version), entry };
+    });
+    return () =>
+      act(async () => {
+        release();
+        await new Promise((resolve) => setTimeout(resolve));
+      });
+  }
+  const show = () => {
+    render(table([place, fieldOf("number")], [entryOf("e")]));
+    fireEvent.click(cell("e:name"));
+  };
+
+  it("are all kept when the page still loads for the one before", async () => {
+    show();
+    const load = holdLoads();
+    enter("place", "Keller");
+    const storePlace = holdSave();
+    submit();
+    await storePlace();
+    expect(editor()).toBeNull();
+
+    fireEvent.click(cell("e:number", sheet()));
+    const box = input();
+    await load();
+    expect(input()).toBe(box);
+    expect(document.activeElement).toBe(box);
+    fireEvent.change(box, { target: { value: "80" } });
+    await changeElsewhere(held.entries);
+    await load();
+    expect(input()).toBe(box);
+    expect(box.value).toBe("80");
+    const storeNumber = holdSave();
+    submit();
+    expect(sent()).toMatchObject({
+      value: { number: ["80"] },
+      base: { number: [] },
+    });
+    await storeNumber();
+    await load();
+    expect(editor()).toBeNull();
+    expect(cell("e:place", sheet()).textContent).toContain("Keller");
+    expect(cell("e:number", sheet()).textContent).toContain("80");
+    expect(sessionStorage.length).toBe(0);
+  });
+
+  it("are not taken back by a load that began before they were saved", async () => {
+    show();
+    const load = holdLoads();
+    enter("number", "80");
+    const store = holdSave();
+    submit();
+    await changeElsewhere(held.entries);
+    await store();
+    await load();
+    await load();
+    expect(editor()).toBeNull();
+    expect(cell("e:number", sheet()).textContent).toContain("80");
+  });
+
+  it("stay beside what somebody else changes in the same entry meanwhile", async () => {
+    show();
+    enter("number", "80");
+    const store = holdSave();
+    submit();
+    await changeElsewhere([entryOf("e", { place: "Halle" }, { version: 2 })]);
+    expect(editor()).toBeTruthy();
+    await store();
+    expect(editor()).toBeNull();
+    expect(cell("e:place", sheet()).textContent).toContain("Halle");
+    expect(cell("e:number", sheet()).textContent).toContain("80");
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 });
 
