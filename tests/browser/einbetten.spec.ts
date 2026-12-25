@@ -1,7 +1,15 @@
 import { randomUUID } from "node:crypto";
 import type { Locator, Page } from "@playwright/test";
 import { baseUrl, filesScanned, psql } from "../integration/stack";
-import { expect, hydrated, reload, sql, test, type Member } from "./fixtures";
+import {
+  expect,
+  goTo,
+  hydrated,
+  reload,
+  sql,
+  test,
+  type Member,
+} from "./fixtures";
 
 const field = (page: Page) =>
   page.getByRole("textbox", { name: "Inhalt der Seite" });
@@ -170,7 +178,7 @@ test("shows a board and a file on the page whose row they are dropped on", async
   ).toBeVisible();
   expect(await stored(page, plan)()).not.toContain("::board");
 
-  await page.goto(`${project.path}/dateien`);
+  await goTo(page, `${project.path}/dateien`);
   const file = main.getByRole("link", { name: "notiz.txt" });
   await dragOver(page, file, await inTree(page, "Plan"));
   await expect(label(page)).toHaveText("In „Plan“ einbetten");
