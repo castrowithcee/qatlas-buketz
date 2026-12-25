@@ -86,7 +86,7 @@ export function ProjectLinks({
   );
 }
 
-/** The way to the pages that are shared with the account, in line with the teamspaces below. */
+/** The way to the pages and apps that are shared with the account, in line with the teamspaces below. */
 function SharedPagesLink({
   workspaceId,
   pathname,
@@ -109,7 +109,7 @@ function SharedPagesLink({
   );
 }
 
-/** The teamspaces of a workspace, each with its pages to fold out, after what is shared by page. */
+/** The teamspaces of a workspace, each with its pages to fold out, after what is shared alone. */
 export function TeamspaceLinks({
   workspace,
   pathname,

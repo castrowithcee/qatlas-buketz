@@ -1,7 +1,10 @@
-import type { AppEntry } from "@/lib/apps";
+import type { AppEntry, AppPerson } from "@/lib/apps";
 import { API_V1_PREFIX } from "@/lib/auth/routes";
 import { inTurn } from "../in-turn";
-import type { AppData, AskedEntries } from "./data";
+import type { AppData, AppEdit, AskedEntries } from "./data";
+import { pageInputsKey } from "./inputs";
+
+const ENTRY_ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 type Page = { data: AppEntry[]; nextCursor: string | null };
 
@@ -30,8 +33,40 @@ function queryOf({ limit, cursor, filter, sort = [], q }: AskedEntries) {
   return query;
 }
 
+/** The keys of changes that had no answer yet: the server does nothing twice for the same one. */
+const keys = new Map<string, string>();
+
+async function send(path: string, body: string): ReturnType<AppEdit["change"]> {
+  const request = `${path} ${body}`;
+  const key = keys.get(request) ?? crypto.randomUUID();
+  keys.set(request, key);
+  const response = await fetch(path, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json", "Idempotency-Key": key },
+    body,
+  });
+  const { status } = response;
+  if (![200, 400, 403, 404, 409].includes(status)) {
+    throw new Error(`The app answered ${status}`);
+  }
+  const answer = (await response.json()) as {
+    entry?: AppEntry | null;
+    error?: { entry?: AppEntry };
+  };
+  keys.delete(request);
+  if (status === 200) return { status: "changed", entry: answer.entry ?? null };
+  const entry = answer.error?.entry;
+  if (status === 409 && entry) return { status: "conflict", entry };
+  return { status: status === 400 ? "invalid" : "refused" };
+}
+
 /** What a published app shows of its entries on one of its pages. The server judges every request anew. */
-export function apiAppData(appId: string, pageId: string): AppData {
+export function apiAppData(
+  appId: string,
+  pageId: string,
+  /** Whoever is signed in. */
+  account: AppPerson,
+): AppData {
   const page = `${API_V1_PREFIX}apps/${appId}/pages/${pageId}`;
   const placeOf = (blockId: string | null) =>
     blockId === null ? page : `${page}/blocks/${blockId}`;
@@ -43,11 +78,21 @@ export function apiAppData(appId: string, pageId: string): AppData {
       );
       return found && { items: found.data, next: found.nextCursor };
     },
-    entry: (entryId, signal) => ask(`${page}/entries/${entryId}`, signal),
+    async entry(entryId, signal) {
+      // An address can name anything.
+      if (!ENTRY_ID.test(entryId)) return null;
+      return ask(`${page}/entries/${entryId}`, signal);
+    },
     summary: (blockId, signal) =>
       ask(`${placeOf(blockId)}/entries/summary`, signal),
     chart: (blockId, signal) => ask(`${placeOf(blockId)}/chart`, signal),
     fileUrl: (blockId, entryId, fileId) =>
       `${placeOf(blockId)}/entries/${entryId}/files/${fileId}/content`,
+    edit: {
+      inputsKey: pageInputsKey(account.id, appId, pageId),
+      account,
+      change: (blockId, entryId, change) =>
+        send(`${placeOf(blockId)}/entries/${entryId}`, JSON.stringify(change)),
+    },
   };
 }

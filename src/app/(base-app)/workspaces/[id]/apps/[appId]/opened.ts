@@ -15,11 +15,15 @@ const readOrigin = cache(getAppOrigin);
  * published, without access or in another workspace than the address says.
  */
 export async function requireApp(workspaceId: string, appId: string) {
-  await requireSession();
+  const { user } = await requireSession();
   const actor = await sessionActor();
   const app = actor && (await readApp(actor, appId));
   if (!actor || !app || app.workspaceId !== workspaceId) notFound();
-  return { app, readOrigin: () => readOrigin(actor, app.id) };
+  return {
+    app,
+    account: { id: user.id, name: user.name },
+    readOrigin: () => readOrigin(actor, app.id),
+  };
 }
 
 /** With the page, the first one without an id. Null when the app shows the account none at all. */
