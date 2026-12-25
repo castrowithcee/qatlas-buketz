@@ -83,6 +83,10 @@ rel=preconnect href=//b.test><link/rel=dns-prefetch href=//c.test><meta http-equ
         '<a><animate attributeName="&#104;ref" to="//a.test"></animate><SET to="//a.test"/><animateColor /></a>',
         '<a><x-animate attributeName="&#104;ref" to="//a.test"></x-animate><x-SET to="//a.test"/><x-animateColor /></a>',
       ],
+      [
+        '<a href="data:text/html,a"><a href=data:imagex>',
+        '<a href="#data:text/html,a"><a href=#data:imagex>',
+      ],
     ] as const) {
       for (const size of [1, 2, 3, 5, 8, 13, Infinity]) {
         expect(await delivered(html, size), `${size}`).toBe(page);

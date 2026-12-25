@@ -43,10 +43,13 @@ const withoutWays = (html: string) =>
     .replace(/<(\/?)iframe(?=[\s/>])/gi, "<$1noembed")
     .replace(/<(\/?)(animate(?:color)?|set)(?=[\s/>])/gi, "<$1x-$2")
     // The lookahead takes the quote for good, otherwise the # could land in front of it.
-    .replace(/href(?=([\t\n\f\r ]*=[\t\n\f\r ]*["']?))\1(?!#|data:)/gi, "$&#");
+    .replace(
+      /href(?=([\t\n\f\r ]*=[\t\n\f\r ]*["']?))\1(?!#|data:image\/)/gi,
+      "$&#",
+    );
 /** What at the end of a part may go on in the next one as something of the above. */
 const OPEN_END =
-  /(?:<[^<]{0,13}|hr?e?|href[\t\n\f\r ]*(?:=[\t\n\f\r ]*["']?(?:da?t?a?)?)?)$/i;
+  /(?:<[^<]{0,13}|hr?e?|href[\t\n\f\r ]*(?:=[\t\n\f\r ]*["']?[a-z:]{0,10})?)$/i;
 
 /** The content of an HTML file as UTF-8, without what makes a browser connect to somewhere. */
 export async function* withoutConnections(
