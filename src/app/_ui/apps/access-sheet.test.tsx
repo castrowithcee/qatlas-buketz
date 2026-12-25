@@ -11,6 +11,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { AppGrant } from "@/lib/apps";
 import {
   changeAppAccessAction,
+  changeAppAddressAction,
   endAppAccessAction,
   giveAppAccessAction,
   loadAppAccessAction,
@@ -21,6 +22,7 @@ import { AppAccessSheet } from "./access-sheet";
 
 vi.mock("./access-actions", () => ({
   changeAppAccessAction: vi.fn(),
+  changeAppAddressAction: vi.fn(),
   endAppAccessAction: vi.fn(),
   giveAppAccessAction: vi.fn(),
   loadAppAccessAction: vi.fn(),
@@ -65,6 +67,9 @@ const listOf = (
   grants: AppGrant[],
   more: Partial<AppAccessList> = {},
 ): AppAccessList => ({
+  address: "bestand",
+  showsAtSignIn: true,
+  version: 7,
   grants,
   hasMore: false,
   isPublished: true,
@@ -87,7 +92,6 @@ async function show(list: AppAccessList | null) {
   );
   render(
     <AppAccessSheet
-      workspaceId="w"
       baseId="b"
       app={{ id: "app", name: "Bestand" }}
       onClose={() => {}}
@@ -272,4 +276,68 @@ it("shows nothing but why to who may not manage it any more", async () => {
   expect(screen.getByRole("alert").textContent).toBe("Weg.");
   expect(screen.queryByRole("list")).toBeNull();
   expect(screen.queryByRole("button", { name: "Einladen" })).toBeNull();
+});
+
+const name = () =>
+  screen.getByRole<HTMLInputElement>("textbox", { name: "Kurzname" });
+const shows = () =>
+  screen.queryByRole<HTMLInputElement>("checkbox", {
+    name: "Anmeldeseite zeigt Name, Symbol und Farbe",
+  });
+
+it("changes the address, and keeps what was entered when that is refused", async () => {
+  await show(listOf([]));
+  expect(name().value).toBe("bestand");
+  const save = async (entered: string) => {
+    fireEvent.change(name(), { target: { value: entered } });
+    fireEvent.submit(name().closest("form")!);
+    await settle();
+  };
+  vi.mocked(changeAppAddressAction).mockResolvedValueOnce(
+    answer(listOf([]), "Vergeben.", "error"),
+  );
+  await save("lager");
+  expect(screen.getByRole("alert").textContent).toBe("Vergeben.");
+  expect(name().value).toBe("lager");
+  vi.mocked(changeAppAddressAction).mockResolvedValueOnce(
+    answer(listOf([], { address: "keller", version: 8 }), "Gespeichert."),
+  );
+  await save("Keller");
+  expect(changeAppAddressAction).toHaveBeenLastCalledWith({
+    ...target,
+    version: 7,
+    address: "Keller",
+  });
+  expect(name().value).toBe("keller");
+  expect(changeAppAddressAction).toHaveBeenCalledTimes(2);
+
+  const write = vi.fn();
+  vi.stubGlobal("navigator", { clipboard: { writeText: write } });
+  fireEvent.click(screen.getByRole("button", { name: "Link kopieren" }));
+  await settle();
+  vi.unstubAllGlobals();
+  expect(write).toHaveBeenCalledWith(expect.stringMatching(/\/a\/keller$/));
+});
+
+it("switches off what the sign-in shows, where it can show something", async () => {
+  await show(listOf([]));
+  expect(shows()!.checked).toBe(true);
+  vi.mocked(changeAppAddressAction).mockResolvedValue(
+    answer(listOf([], { showsAtSignIn: false })),
+  );
+  fireEvent.click(shows()!);
+  await settle();
+  expect(changeAppAddressAction).toHaveBeenCalledWith({
+    ...target,
+    version: 7,
+    showsAtSignIn: false,
+  });
+  expect(shows()!.checked).toBe(false);
+  cleanup();
+  await show(listOf([], { takesGroups: false }));
+  expect(name()).toBeTruthy();
+  expect(shows()).toBeNull();
+  cleanup();
+  await show(listOf([], { isArchived: true }));
+  expect(screen.queryByRole("textbox")).toBeNull();
 });

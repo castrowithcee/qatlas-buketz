@@ -3,17 +3,19 @@ import { isAccountOpen } from "@/lib/auth/account-state";
 import { readAuthEnv } from "@/lib/auth/config";
 import { isBrowserPrefetch } from "@/lib/auth/prefetch";
 import {
+  appSignInRoute,
   classifyPath,
   domainRoutePath,
   HTML_PAGES_PREFIX,
   INVITATION_PREFIX,
   isAppSeenAsData,
+  isAppSignInRoute,
   isDomainRoute,
   isGuestRoute,
   isPublicContentPath,
   readDomainPath,
   readPublicSharePath,
-  SIGN_IN_PATH,
+  signInPathFor,
 } from "@/lib/auth/routes";
 import { getAuth } from "@/lib/auth/server";
 import { guestCookieOnly } from "@/lib/boards/guest-cookie";
@@ -306,7 +308,9 @@ export async function proxy(request: NextRequest): Promise<Response> {
   }
   if (domain !== null) return passDomain(request, domain);
   const { pathname } = request.nextUrl;
-  if (isDomainRoute(pathname)) return nothingHere();
+  if (isDomainRoute(pathname) || isAppSignInRoute(pathname)) {
+    return nothingHere();
+  }
   // A file of the build. It passes here only so that the host is looked at.
   if (BOARD_FONT.test(pathname)) return NextResponse.next();
   // Before a session counts. Whoever opens the address then makes the browser ask again.
@@ -333,6 +337,14 @@ export async function proxy(request: NextRequest): Promise<Response> {
 
   if (kind === "public-share") return passPublicShare(request, pathname);
   if (kind === "guest-board") return passGuest(request, pathname);
+
+  if (kind === "app-look") {
+    const refusal = await countAddress(request.headers);
+    if (refusal) return tooManyRequests(request.headers, refusal);
+    const response = NextResponse.next();
+    response.headers.set("Cache-Control", "private, no-store");
+    return response;
+  }
 
   if (kind === "api-v1") {
     // Not a gate: a Bearer token is no cookie. Every handler there authenticates through
@@ -365,7 +377,18 @@ export async function proxy(request: NextRequest): Promise<Response> {
   } else if (kind === "api") {
     response = NextResponse.json({ error: "unauthorized" }, { status: 401 });
   } else {
-    response = NextResponse.redirect(new URL(SIGN_IN_PATH, request.url));
+    // In place, so that the app is there after the sign-in. Whether there is one, and which, does not count here.
+    const route = /^(GET|HEAD)$/.test(request.method)
+      ? appSignInRoute(pathname)
+      : null;
+    response = route
+      ? renderPage(
+          request,
+          appPolicy(),
+          new Headers(request.headers),
+          new URL(route, request.url),
+        )
+      : NextResponse.redirect(new URL(signInPathFor(pathname), request.url));
   }
   for (const cookie of authHeaders.getSetCookie()) {
     response.headers.append("Set-Cookie", cookie);
