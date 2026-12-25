@@ -395,7 +395,9 @@ describe("a view", () => {
       [...container.querySelectorAll("img")].map((one) =>
         one.getAttribute("src"),
       ),
-    ).toEqual(["/datei/aaaaaaaaaaaa/wine-1/f1?disposition=inline#v12"]);
+    ).toEqual([
+      "/datei/aaaaaaaaaaaa/wine-1/f1?disposition=inline&purpose=thumbnail#v12",
+    ]);
   });
 
   it("is a board that loads each column by itself", async () => {

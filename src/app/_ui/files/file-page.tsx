@@ -8,6 +8,7 @@ import {
   getFileFolder,
   getTextPreview,
   listFileVersions,
+  noteFileOpened,
 } from "@/lib/files";
 import { Actor } from "../actor";
 import { buttonClass } from "../button";
@@ -49,6 +50,8 @@ export async function FilePage({
     listFileVersions(actor, file.id),
     isReadable ? getTextPreview(actor, file.id) : null,
   ]);
+  // Every other preview loads the content, which counts by itself.
+  if (isReadable) noteFileOpened(file.id);
   const adder = adderOf(file);
   return (
     <Frame

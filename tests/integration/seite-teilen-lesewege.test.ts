@@ -310,6 +310,9 @@ const PARAMETERS: Record<string, (path: string) => string[]> = {
 };
 const HIT_FIELDS =
   "kind,id,title,titleMatches,parent,path,pageType,workspace,place,excerpt,section,contentState,updatedOn,updatedAt,person,deletion";
+const CLEANUPS = ["unused", "archived", "not_opened", "old_versions"].map(
+  (list) => `list=${list}`,
+);
 /** What some operations have to be asked with. The others are asked without anything. */
 const QUERIES: Record<string, () => string[]> = {
   "/api/v1/workspaces/{workspaceId}/project-counts": () => ["groupBy=status"],
@@ -351,6 +354,11 @@ const QUERIES: Record<string, () => string[]> = {
   "/api/v1/teamspaces/{teamspaceId}/files/search": () => ["name=e"],
   "/api/v1/personal-areas/{personalId}/files/search": () => ["name=e"],
   "/api/v1/bases/{baseId}/files/search": () => ["name=e"],
+  "/api/v1/workspaces/{workspaceId}/file-cleanup": () => CLEANUPS,
+  "/api/v1/projects/{projectId}/file-cleanup": () => CLEANUPS,
+  "/api/v1/teamspaces/{teamspaceId}/file-cleanup": () => CLEANUPS,
+  "/api/v1/bases/{baseId}/file-cleanup": () => CLEANUPS,
+  "/api/v1/personal-areas/{personalId}/file-cleanup": () => CLEANUPS,
   "/api/v1/pages/{pageId}/content": () => ["format=json", "format=html"],
   "/api/v1/shared-pages/{pageId}/content": () => [
     "format=markdown",

@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { imageUrl, isImage } from "@/app/_ui/files/content-type";
+import { asThumbnail, imageUrl, isImage } from "@/app/_ui/files/content-type";
 import { Icon } from "@/app/_ui/icons";
 import type { BaseEntryFile, BaseEntryFiles } from "@/lib/bases/entry";
 import { Chips, Empty } from "./entry-value";
@@ -35,7 +35,7 @@ export function Thumbnail({
     // next/image would fetch it again on the server, without the session.
     // eslint-disable-next-line @next/next/no-img-element
     <img
-      src={source}
+      src={asThumbnail(source)}
       alt={alt}
       width={32}
       height={32}
