@@ -9,10 +9,7 @@ import {
   createProjectView,
   removeProjectView,
 } from "@/lib/views/projects";
-import {
-  PROJECT_VIEW_PRESENTATIONS,
-  type ProjectViewPresentation,
-} from "@/lib/views/rules";
+import { PROJECT_VIEW_PRESENTATIONS } from "@/lib/views/rules";
 import { currentActor } from "../../../own-workspaces";
 import { loadProjectSource } from "./data";
 import { readProjectView } from "./view-options";
@@ -24,8 +21,6 @@ export async function projectViewAction(
 ): Promise<SavedViewAnswer> {
   const actor = await currentActor();
   if (!actor) redirect(SIGN_IN_PATH);
-  // Only one of the presentations below reaches the operations.
-  type Shown = { presentation: ProjectViewPresentation };
   return answerViewRequest(
     {
       place: "den Workspace",
@@ -39,15 +34,9 @@ export async function projectViewAction(
         delete options.presentation;
         return options;
       },
-      create: (input) =>
-        createProjectView(actor, workspaceId, input as typeof input & Shown),
+      create: (input) => createProjectView(actor, workspaceId, input),
       change: (viewId, change) =>
-        changeProjectView(
-          actor,
-          workspaceId,
-          viewId,
-          change as typeof change & Partial<Shown>,
-        ),
+        changeProjectView(actor, workspaceId, viewId, change),
       remove: (viewId, version) =>
         removeProjectView(actor, workspaceId, viewId, version),
     },

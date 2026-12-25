@@ -194,8 +194,11 @@ export async function resolveBaseOptions(
   baseId: string,
   tableId: string,
   options: BaseViewOptions,
+  presentation?: BaseViewPresentation,
 ): Promise<ResolvedBaseOptions | null> {
-  const all = await resolveAllBaseOptions(actor, baseId, tableId, [options]);
+  const all = await resolveAllBaseOptions(actor, baseId, tableId, [
+    { options, presentation },
+  ]);
   return all && all[0]!;
 }
 
@@ -204,12 +207,19 @@ export function resolveAllBaseOptions(
   actor: Actor,
   baseId: string,
   tableId: string,
-  all: BaseViewOptions[],
+  all: (Pick<BaseView, "options"> & Partial<Pick<BaseView, "presentation">>)[],
 ): Promise<ResolvedBaseOptions[] | null> {
   return withActingAccount(actor, async (client) => {
     if (!(await seesTable(client, baseId, tableId))) return null;
-    const source = await loadViewSource(client, baseId, tableId, all);
-    return all.map((options) => resolveBaseViewOptions(options, source));
+    const source = await loadViewSource(
+      client,
+      baseId,
+      tableId,
+      all.map(({ options }) => options),
+    );
+    return all.map(({ options, presentation }) =>
+      resolveBaseViewOptions(options, source, presentation),
+    );
   });
 }
 
@@ -222,7 +232,14 @@ export async function resolveBaseView(
 ): Promise<({ view: BaseView } & ResolvedBaseOptions) | null> {
   const view = await getBaseView(actor, baseId, tableId, viewId);
   const resolved =
-    view && (await resolveBaseOptions(actor, baseId, tableId, view.options));
+    view &&
+    (await resolveBaseOptions(
+      actor,
+      baseId,
+      tableId,
+      view.options,
+      view.presentation,
+    ));
   return resolved && { view, ...resolved };
 }
 
@@ -238,6 +255,7 @@ async function checkOptions(
   baseId: string,
   tableId: string,
   input: unknown,
+  presentation: BaseViewPresentation,
 ): Promise<
   | { status: "ok"; options: BaseViewOptions }
   | InvalidBaseViewOptions
@@ -249,6 +267,7 @@ async function checkOptions(
     baseId,
     tableId,
     parsed.success ? parsed.data : baseViewOptionsSchema.parse({}),
+    parsed.success ? presentation : undefined,
   );
   if (!resolved) return { status: "not_found" };
   return !parsed.success || resolved.ignored.length > 0
@@ -289,7 +308,13 @@ export async function createBaseView(
   tableId: string,
   input: { name: string; presentation: BaseViewPresentation; options: unknown },
 ): Promise<CreateBaseViewResult> {
-  const checked = await checkOptions(actor, baseId, tableId, input.options);
+  const checked = await checkOptions(
+    actor,
+    baseId,
+    tableId,
+    input.options,
+    input.presentation,
+  );
   if (checked.status === "not_found") return checked;
   const name = normalizeViewName(input.name);
   if (name === null) return { status: "invalid_name" };
@@ -352,14 +377,33 @@ export async function changeBaseView(
   },
 ): Promise<ChangeBaseViewResult> {
   // Judged before the options, so that a hidden view answers like a missing one.
-  if (!(await getBaseView(actor, baseId, tableId, viewId))) {
-    return { status: "not_found" };
-  }
+  const view = await getBaseView(actor, baseId, tableId, viewId);
+  if (!view) return { status: "not_found" };
+  const presentation = change.presentation ?? view.presentation;
   const checked =
     change.options === undefined
       ? undefined
-      : await checkOptions(actor, baseId, tableId, change.options);
+      : await checkOptions(
+          actor,
+          baseId,
+          tableId,
+          change.options,
+          presentation,
+        );
   if (checked && checked.status !== "ok") return checked;
+  if (!checked && presentation === "board" && view.presentation !== "board") {
+    const resolved = await resolveBaseOptions(
+      actor,
+      baseId,
+      tableId,
+      view.options,
+      presentation,
+    );
+    if (!resolved) return { status: "not_found" };
+    // Whatever else the view has lost may stay as it is.
+    const ignored = resolved.ignored.filter(({ key }) => key === "group");
+    if (!resolved.options.group) return { status: "invalid_options", ignored };
+  }
   const name =
     change.name === undefined ? undefined : normalizeViewName(change.name);
   if (name === null) return { status: "invalid_name" };

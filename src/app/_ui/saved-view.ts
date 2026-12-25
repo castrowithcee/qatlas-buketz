@@ -1,12 +1,13 @@
 import type { IgnoredPart, SavedView } from "@/lib/views";
-import type { Presentation } from "@/lib/views/rules";
 import type { FilterGroup } from "./filter";
+import type { AnyPresentation } from "./presentations";
 
 /** What the row of saved views needs to know about one. Without server code. */
 export type SavedViewItem = Pick<
   SavedView,
-  "id" | "name" | "shared" | "canChange" | "version" | "presentation"
+  "id" | "name" | "shared" | "canChange" | "version"
 > & {
+  presentation: AnyPresentation;
   /** The address that shows the view as it is stored. */
   href: string;
   /** What opening it left out, in words. */
@@ -17,13 +18,13 @@ export type SavedViewRequest =
   | {
       intent: "create";
       name: string;
-      presentation: Presentation;
+      presentation: AnyPresentation;
       /** The display options as the address writes them. */
       query: string;
     }
   | ({ viewId: string; version: number } & (
       | { intent: "rename"; name: string }
-      | { intent: "save"; presentation: Presentation; query: string }
+      | { intent: "save"; presentation: AnyPresentation; query: string }
       | { intent: "move"; after: string | null }
       | { intent: "share" | "unshare" | "remove" }
     ));
@@ -62,10 +63,12 @@ export const refusal = (status: ViewRefusal, place: string) => ({
 
 const PARTS: Record<string, string> = {
   gruppe: "die Gruppierung",
+  spalten: "das Feld für die Spalten",
   sortierung: "die Sortierung",
   felder: "Spalten der Tabelle",
   breite: "Spaltenbreiten der Tabelle",
   summen: "Teile der Zusammenfassung",
+  bild: "das Bildfeld",
 };
 
 /** Names what was left out, never by id: the thing may be gone or hidden from this account. */

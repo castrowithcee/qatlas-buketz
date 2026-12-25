@@ -1,7 +1,14 @@
 import { z } from "zod";
-import type { EntryField } from "@/lib/bases/entry";
+import { comparedAs, type EntryField } from "@/lib/bases/entry";
 import { BASE_VIEW_PRESENTATIONS } from "@/lib/bases/rules";
-import { baseViewOptionsSchema } from "@/lib/bases/view-options";
+import {
+  baseViewOptionsSchema,
+  cardImageOf,
+  usualOnCards,
+  withLanes,
+  type BaseViewOptions,
+} from "@/lib/bases/view-options";
+import { holdsNoValue } from "@/lib/fields/value";
 import type { AppGap } from "./gaps";
 import type { AppBlock, AppDocument, AppPage } from "./schema";
 
@@ -37,7 +44,8 @@ const MAX_SHOWN_FIELDS = 500;
 
 /**
  * Copies of the views that the document names. One that is missing is left out, and is a gap then as well. A copy
- * always tells its fields, the name among them: a view with all fields would show later ones without being asked.
+ * tells everything that it shows, the name among it. What a view leaves open, such as all fields, would otherwise
+ * show later ones without being asked. A gallery without an image field in its copy has no images.
  */
 export function copyViews(
   app: AppDocument,
@@ -47,16 +55,41 @@ export function copyViews(
   return Object.fromEntries(
     namedViews(app).flatMap((id) => {
       const view = views.get(id);
-      if (!view) return [];
-      const all = (tables.get(view.tableId)?.fields ?? []).map(({ id }) => id);
-      const chosen = new Set([
-        ...all.slice(0, 1),
-        ...(view.options.fields ?? all),
-      ]);
-      const fields = [...chosen].slice(0, MAX_SHOWN_FIELDS);
-      return [[id, { ...view, options: { ...view.options, fields } }]];
+      const { fields = [] } = (view && tables.get(view.tableId)) ?? {};
+      return view ? [[id, { ...view, options: spellOut(view, fields) }]] : [];
     }),
   );
+}
+
+function spellOut(
+  { options: stored, presentation }: AppView,
+  [name, ...others]: EntryField[],
+): BaseViewOptions {
+  if (!name) return stored;
+  const options = withLanes(stored, others, presentation);
+  const group = options.group?.fieldId;
+  const image = cardImageOf(others, { ...options, presentation, group });
+  const isCards = presentation === "gallery" || presentation === "board";
+  const usual = isCards
+    ? usualOnCards(
+        others.filter(
+          (field) =>
+            field !== image &&
+            !holdsNoValue(field.type) &&
+            !(presentation === "board" && field.id === group),
+        ),
+        (field) => comparedAs(field)?.type,
+      )
+    : others;
+  const fields = new Set([
+    name.id,
+    ...(options.fields ?? usual.map(({ id }) => id)),
+  ]);
+  return {
+    ...options,
+    fields: [...fields].slice(0, MAX_SHOWN_FIELDS),
+    ...(image && { imageField: image.id }),
+  };
 }
 
 type Limited = { visibleTo?: string[] };

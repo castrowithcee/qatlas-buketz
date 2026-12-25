@@ -14,7 +14,14 @@ import { EntryTable } from "./entry-table";
 import { EntryViews } from "./entry-views";
 import { loadShownFields } from "./felder/shown-fields";
 import { entryViewAction } from "./view-actions";
-import { readAddress, shownDisplay } from "./view-options";
+import { lanesOf } from "./lanes";
+import { sectionsOf } from "./lines";
+import {
+  pagePresentation,
+  readAddress,
+  shownDisplay,
+  withLanes,
+} from "./view-options";
 
 export const metadata: Metadata = { title: "Tabelle – Buketz" };
 
@@ -42,17 +49,35 @@ export default async function BaseTablePage({
     hasPlacePermission("base", actor, baseId, "project.comment"),
   ]);
   if (!fields || !resolved) notFound();
-  const { options } = resolved;
   const manages = canManage && !base.archived;
+  const views = loadViews(actor, baseId, tableId, fields, path);
+  // A view that is gone and one the actor does not see are the same.
+  const viewOf = (items: Awaited<typeof views>) =>
+    items?.find((item) => item.id === asked.view);
+  // Only an address without a presentation has to wait for that of its view.
+  const presentation =
+    asked.presentation ??
+    pagePresentation(asked.view && viewOf(await views)?.presentation);
+  const options = withLanes(resolved.options, fields, presentation);
   const [items, first, managed] = await Promise.all([
-    loadViews(actor, baseId, tableId, fields, path),
-    loadFirst(actor, baseId, tableId, options, fields, query.get(ENTRY_PARAM)),
+    views,
+    loadFirst(
+      actor,
+      baseId,
+      tableId,
+      options,
+      fields,
+      query.get(ENTRY_PARAM),
+      presentation === "board",
+    ),
     manages ? loadShownFields(actor, baseId, tableId, true) : null,
   ]);
   if (!items || !first) notFound();
 
-  // A view that is gone and one the actor does not see are the same.
-  const view = items.find((item) => item.id === asked.view);
+  const view = viewOf(items);
+  const { group } = options;
+  const laneField =
+    presentation === "board" && fields.find(({ id }) => id === group?.fieldId);
   const place = { workspaceId: id, baseId, tableId };
   return (
     <>
@@ -65,15 +90,22 @@ export default async function BaseTablePage({
         people={first === "too_slow" ? [] : first.people}
         managed={managed && { place, ...managed }}
         options={shownDisplay(
-          {
-            options,
-            view: view?.id,
-            presentation:
-              asked.presentation ??
-              (view?.presentation === "list" ? "list" : "table"),
-          },
+          { options, view: view?.id, presentation },
           fields,
         )}
+        lanes={
+          laneField && first !== "too_slow"
+            ? lanesOf(
+                laneField,
+                sectionsOf(first.stand),
+                first.people,
+                group?.descending,
+              ).map(({ key, name, section }) => ({
+                key,
+                name: `${name} (${section.count})`,
+              }))
+            : undefined
+        }
         items={items}
         unavailable={asked.view !== undefined && !view}
         canShare={mayEdit}

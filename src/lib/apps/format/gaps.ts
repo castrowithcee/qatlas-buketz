@@ -157,6 +157,7 @@ function collectGaps(
         table,
       );
       for (const { fieldId, value } of ignored) {
+        if (fieldId === null) continue;
         const isThere = table.fields.some(({ id }) => id === fieldId);
         const reason = isThere && value === undefined ? "unfit" : "missing";
         gap("filter", fieldId, reason, value);

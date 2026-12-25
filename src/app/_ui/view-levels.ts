@@ -157,7 +157,10 @@ export function groupItems(
       label: id === "up" ? "Aufsteigend" : "Absteigend",
       checked: Boolean(options.groupsDescending) === (id === "down"),
       keep: true,
-      group: "Reihenfolge der Gruppen",
+      group:
+        options.presentation === "board"
+          ? "Reihenfolge der Spalten"
+          : "Reihenfolge der Gruppen",
     })),
   ];
 }

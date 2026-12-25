@@ -3,6 +3,7 @@ import type { BaseFieldType } from "@/lib/fields/value";
 import { loadOptionIds, loadShape, type EntryField } from "./entry";
 import { filterConditions } from "./entry-filter";
 import type { PlannedField, retypeField } from "./formula-plan";
+import type { BaseViewPresentation } from "./rules";
 import {
   resolveBaseViewOptions,
   type BaseViewOptions,
@@ -57,13 +58,14 @@ export function newlyIgnored(
   options: BaseViewOptions,
   before: Parameters<typeof resolveBaseViewOptions>[1],
   after: Parameters<typeof resolveBaseViewOptions>[1],
+  presentation?: BaseViewPresentation,
 ): AffectedView["parts"] {
   const known = new Set(
-    resolveBaseViewOptions(options, before).ignored.map((part) =>
+    resolveBaseViewOptions(options, before, presentation).ignored.map((part) =>
       JSON.stringify(part),
     ),
   );
-  return resolveBaseViewOptions(options, after).ignored.filter(
+  return resolveBaseViewOptions(options, after, presentation).ignored.filter(
     (part): part is AffectedView["parts"][number] =>
       part.key !== "fields" &&
       part.key !== "widths" &&
@@ -93,8 +95,9 @@ export async function findAffectedViews(
     id: string;
     tableId: string;
     options: BaseViewOptions;
+    presentation: BaseViewPresentation;
   }>(
-    `SELECT id, table_id AS "tableId", options FROM app.base_views_naming($1, $2::uuid[])`,
+    `SELECT id, table_id AS "tableId", options, presentation FROM app.base_views_naming($1, $2::uuid[])`,
     [field.tableId, naming],
   );
   const parts = new Map<string, AffectedView["parts"]>();
@@ -111,8 +114,8 @@ export async function findAffectedViews(
     });
     const before = await source(fields);
     const after = await source(later);
-    for (const { id, options } of views) {
-      const lacking = newlyIgnored(options, before, after);
+    for (const { id, options, presentation } of views) {
+      const lacking = newlyIgnored(options, before, after, presentation);
       if (lacking.length > 0) parts.set(id, lacking);
     }
   }

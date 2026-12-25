@@ -228,6 +228,7 @@ export function openBaseApp(
       const { options } = resolveBaseViewOptions(
         view.options,
         source.tables.get(view.tableId)!,
+        view.presentation,
       );
       return [id, { ...view, options }] as const;
     });

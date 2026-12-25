@@ -457,6 +457,17 @@ describe("the copies of views", () => {
     expect(copies[low]!.options.fields).toEqual(
       source.tables.get(WINES)!.fields.map(({ id }) => id),
     );
+    // A gallery takes the first files as its image and two short values beside the name.
+    const cards = new Map(source.views).set(low, {
+      ...all.get(low)!,
+      presentation: "gallery",
+    });
+    expect(copyViews(stored, cards, source.tables)[low]!.options).toMatchObject(
+      {
+        imageField: block(wines, "field").fieldId,
+        fields: [name, wines.subtitleFieldId, stock],
+      },
+    );
     const left = without("views", late);
     expect(Object.keys(copyViews(stored, left.views, left.tables))).toEqual([
       low,
