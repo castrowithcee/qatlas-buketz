@@ -1,13 +1,16 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import type { TargetHit } from "@/lib/links/targets";
+import type { FoundKind, TargetHit } from "@/lib/links/targets";
 import { Button } from "./button";
 import { Field } from "./form";
 import { RESTRICTED_NOTE } from "./link-targets";
 import { Sign } from "./symbol";
 
-type Hit = Pick<TargetHit, "kind" | "id" | "title" | "symbol" | "place"> & {
+type Hit = Pick<
+  TargetHit<FoundKind>,
+  "kind" | "id" | "title" | "symbol" | "place"
+> & {
   restricted?: boolean;
 };
 
@@ -92,6 +95,7 @@ export function TargetSearch<T extends Hit>({
         <Field
           label={`${one} suchen`}
           data-autofocus
+          autoFocus
           type="search"
           autoComplete="off"
           enterKeyHint="go"
@@ -122,9 +126,12 @@ export function TargetSearch<T extends Hit>({
                 )}
                 <span className="min-w-0">
                   {hit.title}
-                  <span className="text-muted block text-[0.8125rem]">
-                    {hit.place}
-                  </span>
+                  {/* A base is a place itself. */}
+                  {hit.kind !== "base" && (
+                    <span className="text-muted block text-[0.8125rem]">
+                      {hit.place}
+                    </span>
+                  )}
                   {hit.restricted && (
                     <span className="text-notice block text-[0.8125rem]">
                       {RESTRICTED_NOTE}

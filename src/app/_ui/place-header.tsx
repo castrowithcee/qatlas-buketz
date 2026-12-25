@@ -13,6 +13,8 @@ import { buttonClass } from "./button";
 import { Chip } from "./chip";
 import { COPY, copyLink } from "./copy-link";
 import { DeletePlaceSheet } from "./delete-place";
+import { EmbedSheet } from "./embed/embed-sheet";
+import { EMBED } from "./embed/words";
 import { Notice } from "./form";
 import { HANDOVER, HandoverSheet } from "./handover";
 import { Icon } from "./icons";
@@ -96,6 +98,7 @@ export function PlaceHeader({
   const openSymbol = useSymbolWindow();
   const isOwn = useOwnPlaces().own.has(place.id);
   const [handsOver, setHandsOver] = useState(false);
+  const [embedding, setEmbedding] = useState(false);
   const view = usePlaceView(kind);
   /** As it was when renaming began, so that a change of others is noticed. */
   const [renaming, setRenaming] = useState<{
@@ -144,6 +147,8 @@ export function PlaceHeader({
       else await archive();
     } else if (id === HANDOVER.id) {
       setHandsOver(true);
+    } else if (id === EMBED.id) {
+      setEmbedding(true);
     } else if (id === DELETE.id) {
       setDeleting(true);
     } else if (id === PUBLISH.id) {
@@ -273,6 +278,13 @@ export function PlaceHeader({
         <TeamspaceShareSheet
           teamspace={place}
           onClose={() => setPublishing(false)}
+        />
+      )}
+      {embedding && (
+        <EmbedSheet
+          workspaceId={workspaceId}
+          object={{ kind: "base", id: place.id, name: place.name }}
+          onClose={() => setEmbedding(false)}
         />
       )}
       {handsOver && kind !== "teamspace" && (
