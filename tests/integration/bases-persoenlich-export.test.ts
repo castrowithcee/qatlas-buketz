@@ -38,6 +38,7 @@ import {
   tearDown,
   ws,
 } from "./persoenlicher-bereich-daten";
+import { driverDates } from "./psql-db";
 import { unpacked } from "./unpacked";
 
 // The bases in the export of the own personal area, in the open format that the import reads. Everything
@@ -82,6 +83,7 @@ beforeAll(async () => {
   vi.stubEnv("STORAGE_DRIVER", "filesystem");
   vi.stubEnv("STORAGE_PATH", storage);
   vi.stubEnv("VIRUS_SCAN", "0");
+  driverDates.on = true;
   setUp();
   own = await setUpBases();
   const { bases, tables, entries, files } = own;

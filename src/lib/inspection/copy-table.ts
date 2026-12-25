@@ -134,6 +134,9 @@ async function readTable(actor: Actor, client: PoolClient, tableId: string) {
     values: Record<string, SourceValue>;
   }[] = [];
   let characters = 0;
+  const isLookup = new Set(
+    fields.flatMap(({ id, lookup }) => (lookup ? id : [])),
+  );
   const isFile = new Set(
     fields.flatMap(({ id, type }) => (type === "file" ? id : [])),
   );
@@ -147,6 +150,9 @@ async function readTable(actor: Actor, client: PoolClient, tableId: string) {
     characters += JSON.stringify(values).length + description.length;
     if (characters > MAX_CHARACTERS) throw new Refused("too_large");
     if (createdBy) named.people.add(createdBy);
+    // A number or a list of only a part would look like all of it.
+    for (const id of Object.keys(hidden))
+      if (isLookup.has(id)) delete values[id];
     if (hasComments) omitted.add("comments");
     if (attachments.files.length + attachments.hidden > 0) {
       omitted.add("attachments");

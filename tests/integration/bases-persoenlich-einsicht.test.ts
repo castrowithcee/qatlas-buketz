@@ -389,6 +389,7 @@ describe("reading", () => {
     const start = Number(sql(seq));
     const entry = await addEntry(member, books, {
       [books.name]: "Celestaband",
+      [own.fields.price]: 5,
     });
     await listInspectedEntries(owner, inspection, books.id, ALL);
     sql("SELECT app.index_waiting_entries()");
@@ -615,6 +616,11 @@ describe("copying what leads to places that the account sees by itself", () => {
       type: "lookup",
       lookup: { linkFieldId: fields.toNotes, aggregation: "count" },
     });
+    await addField(member, books, {
+      name: "Vorgänger",
+      type: "lookup",
+      lookup: { linkFieldId: fields.sequel, aggregation: "count" },
+    });
     const direct = await addField(member, books, {
       name: "Direkt",
       type: "formula",
@@ -694,6 +700,7 @@ describe("copying what leads to places that the account sees by itself", () => {
       [idOf("Doppelt")]: 40,
       [idOf("Bild")]: "Umschlag.txt",
       [idOf("Folgt auf")]: "Oboenbuch",
+      [idOf("Vorgänger")]: 1,
     });
     // Only the copy did without the rights.
     expect(await getBase(owner, bases.secrets)).not.toBeNull();
