@@ -10,6 +10,7 @@ import type { MenuItem } from "../menu";
 
 const WORDS: Record<EmbedKind, { subject: string; object: string }> = {
   board: { subject: "das Board", object: "es" },
+  base: { subject: "die Base", object: "sie" },
   file: { subject: "die Datei", object: "sie" },
   page: { subject: "das Ziel", object: "es" },
 };

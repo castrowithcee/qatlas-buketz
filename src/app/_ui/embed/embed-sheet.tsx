@@ -9,7 +9,7 @@ import { TargetSearch } from "../target-search";
 import { findPagesAction } from "./actions";
 import { embed } from "./embed";
 
-/** Chooses the page that shows a board or a file, among those that the account may edit. */
+/** Chooses the page that shows a board, a base or a file, among those that the account may edit. */
 export function EmbedSheet({
   workspaceId,
   object,
