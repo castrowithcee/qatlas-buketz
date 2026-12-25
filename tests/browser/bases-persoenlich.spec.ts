@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
 import { baseUrl } from "../integration/stack";
-import { expect, hydrated, reload, sql, test } from "./fixtures";
+import { expect, goTo, hydrated, reload, sql, test } from "./fixtures";
 
 const BOOK = "Oboenschule";
 
@@ -131,7 +131,7 @@ test("keeps an own base from the owner until invited, and hands it over", async 
     list.getByRole("row").filter({ hasText: "Lesestoff" }),
   ).toContainText("Persönlich von Browser");
 
-  await page.goto(`${overview}/${own}/tabellen/${ownTable}`);
+  await goTo(page, `${overview}/${own}/tabellen/${ownTable}`);
   const menu = page.getByRole("main").getByRole("button", {
     name: "Aktionen für Base Lesestoff",
   });

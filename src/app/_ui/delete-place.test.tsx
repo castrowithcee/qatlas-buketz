@@ -46,6 +46,7 @@ beforeEach(() => {
   vi.mocked(previewPlaceDeletionAction).mockResolvedValue({
     status: "ok",
     contents: { ...EMPTY, tasks: 1200, tasksElsewhere: 1, pages: 1 },
+    shownOn: null,
     guestLinks: 0,
     until: "23.01.27, 10:00",
   });
@@ -102,6 +103,12 @@ it("says what goes, what stays and until when it can come back", async () => {
   vi.mocked(previewPlaceDeletionAction).mockResolvedValue({
     status: "ok",
     contents: { ...EMPTY, tables: 2, entries: 1 },
+    shownOn: {
+      pageCount: 1,
+      pages: [{ id: "s", title: "Lagerplan" }],
+      hiddenPageCount: 0,
+      publicCount: 2,
+    },
     guestLinks: 1,
     until: null,
   });
@@ -109,6 +116,10 @@ it("says what goes, what stays and until when it can come back", async () => {
   expect(dialog().textContent).toContain(
     "Die Base enthält 2 Tabellen und 1 Eintrag.",
   );
+  expect(dialog().textContent).toContain(
+    "1 Seite zeigt die Base dann nicht mehr: „Lagerplan“.",
+  );
+  expect(dialog().textContent).toContain("2 öffentliche Freigaben");
   expect(dialog().textContent).toContain("ohne Frist");
   expect(dialog().textContent).toContain("1 Link für Gäste endet");
   expect(dialog().textContent).not.toContain("Archivieren");

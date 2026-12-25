@@ -257,6 +257,20 @@ it("takes nothing onto itself, from another workspace or where one only reads", 
   expect(stored()).toEqual(["Eins", "Zwei"]);
 });
 
+it("says that the page is locked, and puts nothing there", async () => {
+  await open();
+  act(() => service.lock(true));
+  await soon(() =>
+    expect(field().getAttribute("contenteditable")).toBe("false"),
+  );
+  const drop = drag("board");
+  expect(label()).toBe("Diese Seite ist gesperrt");
+  drop();
+  await soon(() => screen.getByText(/Entsperre sie zuerst/));
+  expect(actions.checkEmbeddingAction).not.toHaveBeenCalled();
+  expect(stored()).toEqual(["Eins", "Zwei"]);
+});
+
 it("says so when the place is gone, and when it is refused", async () => {
   await open();
   const drop = drag("board");

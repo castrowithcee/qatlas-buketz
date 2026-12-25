@@ -13,6 +13,7 @@ import type { FileFolder } from "./folders";
 import {
   FILE_GUEST,
   FILE_WITH_VERSION,
+  seesPastSql,
   versionGuest,
   FINDING_SQL,
   type Finding,
@@ -101,18 +102,19 @@ export function listFilesForExport(
     >(
       `SELECT f.id, f.project_id AS "projectId", f.teamspace_id AS "teamspaceId", f.base_id AS "baseId", ${scope === "own" ? `f.personal_id AS "personalId",` : ""} f.folder_id AS "folderId", ${CONTENT_COLUMNS},
               v.number AS version, ${FINDING_SQL} AS finding, ${utcDate("v.created_at")} AS "updatedOn",
-              CASE WHEN x.history THEN ${instant("f.created_at")} END AS "createdAt",
-              CASE WHEN x.history THEN ${instant("v.created_at")} END AS "updatedAt",
-              CASE WHEN x.history THEN ${personSql("f.created_by")} END AS "createdBy",
-              CASE WHEN x.history THEN f.created_by_token IS NOT NULL END AS "createdByAgent",
-              CASE WHEN x.history THEN ${FILE_GUEST} END AS "createdByGuest",
-              CASE WHEN x.history THEN ${personSql("v.created_by")} END AS "updatedBy",
-              CASE WHEN x.history THEN v.created_by_token IS NOT NULL END AS "updatedByAgent",
-              CASE WHEN x.history THEN ${versionGuest("v")} END AS "updatedByGuest",
-              x.history AND f.place_id IN (SELECT app.places_with_permission('project.edit')) AS "seesVersions"
+              CASE WHEN x.first THEN ${instant("f.created_at")} END AS "createdAt",
+              CASE WHEN x.current THEN ${instant("v.created_at")} END AS "updatedAt",
+              CASE WHEN x.first THEN ${personSql("f.created_by")} END AS "createdBy",
+              CASE WHEN x.first THEN f.created_by_token IS NOT NULL END AS "createdByAgent",
+              CASE WHEN x.first THEN ${FILE_GUEST} END AS "createdByGuest",
+              CASE WHEN x.current THEN ${personSql("v.created_by")} END AS "updatedBy",
+              CASE WHEN x.current THEN v.created_by_token IS NOT NULL END AS "updatedByAgent",
+              CASE WHEN x.current THEN ${versionGuest("v")} END AS "updatedByGuest",
+              f.place_id IN (SELECT app.places_with_permission('project.history'))
+                AND f.place_id IN (SELECT app.places_with_permission('project.edit')) AS "seesVersions"
          FROM ${FILE_WITH_VERSION}
         CROSS JOIN LATERAL (
-          SELECT f.place_id IN (SELECT app.places_with_permission('project.history')) AS history) x
+          SELECT ${seesPastSql("f.created_at")} AS first, ${seesPastSql("v.created_at")} AS current OFFSET 0) x
         WHERE f.id = ANY ($1::uuid[])
         ORDER BY f.id`,
       [ids],
@@ -191,10 +193,11 @@ export function listFileFoldersForExport(
 
 export type ExportedFileVersion = Content & {
   number: number;
+  // Null for a version that belongs to the history of another place, where the actor may not see it.
   createdBy: Person | null;
-  createdByAgent: boolean;
+  createdByAgent: boolean | null;
   createdByGuest: string | null;
-  createdAt: string;
+  createdAt: string | null;
 };
 
 /**
@@ -212,10 +215,14 @@ export function listFileVersionsForExport(
       fileIds,
       input,
       {
-        columns: `v.number, ${CONTENT_COLUMNS}, ${personSql("v.created_by")} AS "createdBy",
-          v.created_by_token IS NOT NULL AS "createdByAgent", ${versionGuest("v")} AS "createdByGuest",
-          ${instant("v.created_at")} AS "createdAt"`,
-        from: "(SELECT * FROM file_version WHERE scan_state IN ('clean', 'unscanned')) v",
+        columns: `v.number, ${CONTENT_COLUMNS}, CASE WHEN v.sees THEN ${personSql("v.created_by")} END AS "createdBy",
+          CASE WHEN v.sees THEN v.created_by_token IS NOT NULL END AS "createdByAgent",
+          CASE WHEN v.sees THEN ${versionGuest("v")} END AS "createdByGuest",
+          CASE WHEN v.sees THEN ${instant("v.created_at")} END AS "createdAt"`,
+        from: `(SELECT x.*, h.sees
+                  FROM file_version x
+                 CROSS JOIN LATERAL (SELECT app.sees_object_past(x.file_id, x.created_at) AS sees OFFSET 0) h
+                 WHERE x.scan_state IN ('clean', 'unscanned')) v`,
         ownerId: "v.file_id",
         key: [["v.number", "integer"]],
       },

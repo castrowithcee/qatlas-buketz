@@ -11,6 +11,7 @@ import {
 } from "./formula-store";
 import { MAX_WRITTEN_ENTRIES } from "./rules";
 import { UUID, type Refused } from "./shared";
+import { selectShownOn, type ShownOn } from "./shown-on";
 import { getTableIn } from "./tables";
 import { selectOtherSide, type SideRefusal } from "./trash";
 
@@ -49,6 +50,8 @@ export type BaseDeletionPreview = {
   appCount: number;
   /** Rules that rest with the table, or that name the field or a formula that reads it. */
   ruleCount: number;
+  /** Only of a table. */
+  shownOn: ShownOn | null;
 };
 export type PreviewBaseDeletionResult =
   | BaseDeletionPreview
@@ -99,8 +102,10 @@ export function previewBaseTableDeletion(
   return withActingAccount<PreviewBaseDeletionResult>(
     actor,
     async (client) =>
-      (await refuse(client, baseId, tableId, "project.manage")) ??
-      preview(client, tableId, null, null),
+      (await refuse(client, baseId, tableId, "project.manage")) ?? {
+        ...(await preview(client, tableId, null, null)),
+        shownOn: await selectShownOn(client, baseId, tableId),
+      },
   );
 }
 
@@ -202,5 +207,6 @@ async function preview(
     hiddenViews: effect.views.length - views.length,
     appCount: effect.apps,
     ruleCount: effect.rules,
+    shownOn: null,
   };
 }

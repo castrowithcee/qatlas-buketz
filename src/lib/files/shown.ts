@@ -12,6 +12,13 @@ export const FILE_WITH_VERSION = `file f CROSS JOIN LATERAL (
      ORDER BY x.number DESC LIMIT 1) v`;
 
 /**
+ * Whether the acting account may know who did something to the file `f` at that time, and when: with
+ * the right to the history of its place, unless it happened in another one that keeps it.
+ */
+export const seesPastSql = (at: string) =>
+  `(f.place_id IN (SELECT app.places_with_permission('project.history')) AND app.sees_object_past(f.id, ${at}))`;
+
+/**
  * State of the virus scan. unscanned is usable, but not known to be clean: the scanner could not
  * look inside, has not seen it yet or is turned off.
  */

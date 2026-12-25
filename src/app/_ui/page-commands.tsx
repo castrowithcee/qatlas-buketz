@@ -14,6 +14,7 @@ import {
 import { NO_ANSWER } from "@/app/(app)/workspaces/[id]/projekte/[projectId]/aufgaben/detail/use-send";
 import { newPagePath, pagePath } from "@/lib/auth/routes";
 import type { PagePlace, PageSteps } from "@/lib/pages";
+import type { PageProtection } from "@/lib/pages/rules";
 import { publicThrough } from "@/lib/shares/public-tree";
 import { CONTENT_ID } from "./content-id";
 import { download } from "./download";
@@ -533,6 +534,9 @@ function exportItems(
   ];
 }
 
+/** What a locked page does not allow. */
+const CHANGES = new Set(["rename", SYMBOL.id, "type"]);
+
 /**
  * The menu of a page, in its row and beside its title. Without the right to edit
  * it only holds the export, and sharing for who manages the place.
@@ -544,7 +548,7 @@ export function PageMenu({
   parents,
 }: {
   place: PagePlace;
-  page: CommandPage & { hasChildren: boolean };
+  page: CommandPage & { hasChildren: boolean; protection?: PageProtection };
   /** Null without the right to edit. */
   steps: PageSteps | null;
   /** The pages it lies under, the top one first. */
@@ -663,10 +667,13 @@ export function PageMenu({
         },
       ]
     : [];
+  const isLocked = page.protection === "locked";
   const items =
     commands && steps
       ? [
-          ...editItems(commands, steps),
+          ...editItems(commands, steps).filter(
+            ({ id }) => !isLocked || !CHANGES.has(id),
+          ),
           ...shareItems,
           ...exportItems(page, place),
           {

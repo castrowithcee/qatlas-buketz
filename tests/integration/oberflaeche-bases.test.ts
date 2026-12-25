@@ -1,5 +1,6 @@
 import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createStorageKey } from "@/lib/storage";
 import {
   callByName,
   callWithValues,
@@ -341,7 +342,7 @@ describe("the files of a base", () => {
 INSERT INTO app.file_folder (id, workspace_id, place_id, name) VALUES ('${folder}', '${ws.own}', '${main}', 'Belege ${run}');
 INSERT INTO app.file (id, workspace_id, base_id, folder_id, name) VALUES ('${file}', '${ws.own}', '${main}', '${folder}', 'Rechnung ${run}.pdf');
 INSERT INTO app.file_version (file_id, workspace_id, number, name, content_type, size, sha256, storage_key)
-  VALUES ('${file}', '${ws.own}', 1, 'Rechnung ${run}.pdf', 'application/pdf', 0, repeat('0', 64), '${file}');
+  VALUES ('${file}', '${ws.own}', 1, 'Rechnung ${run}.pdf', 'application/pdf', 0, repeat('0', 64), '${createStorageKey()}');
 COMMIT;`,
     );
     expect(out).not.toContain("ERROR");

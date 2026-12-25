@@ -25,6 +25,7 @@ import {
   writeExcalidraw,
   type BoardElement,
 } from "./format";
+import { SEES_HISTORY, seesPastSql } from "./read";
 import { VERSION_COLUMNS, type BoardVersion } from "./versions";
 
 /**
@@ -55,6 +56,8 @@ export type ExportedBoard = {
   createdByAgent: boolean | null;
   updatedBy: Person | null;
   updatedByAgent: boolean | null;
+  /** Whether versions are missing that belong to the history of another place. Null like the versions. */
+  hiddenVersions: boolean | null;
 };
 
 /**
@@ -86,16 +89,18 @@ export function listBoardsForExport(
                  FROM (${exportedLinksSql("'board'", "b.id", scope)}) e) AS links,
               ${exportedHiddenLinksSql("'board'", "b.id", scope)} AS "hiddenLinks",
               ${utcDate("b.created_at")} AS "createdOn", ${utcDate("b.updated_at")} AS "updatedOn",
-              CASE WHEN x.history THEN ${instant("b.created_at")} END AS "createdAt",
-              CASE WHEN x.history THEN ${instant("b.updated_at")} END AS "updatedAt",
-              CASE WHEN x.history THEN ${personSql("b.created_by")} END AS "createdBy",
-              CASE WHEN x.history THEN b.created_by_token IS NOT NULL END AS "createdByAgent",
-              CASE WHEN x.history THEN ${personSql("b.updated_by")} END AS "updatedBy",
-              CASE WHEN x.history THEN b.updated_by_token IS NOT NULL END AS "updatedByAgent",
+              CASE WHEN x.creation THEN ${instant("b.created_at")} END AS "createdAt",
+              CASE WHEN x.change THEN ${instant("b.updated_at")} END AS "updatedAt",
+              CASE WHEN x.creation THEN ${personSql("b.created_by")} END AS "createdBy",
+              CASE WHEN x.creation THEN b.created_by_token IS NOT NULL END AS "createdByAgent",
+              CASE WHEN x.change THEN ${personSql("b.updated_by")} END AS "updatedBy",
+              CASE WHEN x.change THEN b.updated_by_token IS NOT NULL END AS "updatedByAgent",
+              CASE WHEN x.history THEN app.hides_board_past(b.id) END AS "hiddenVersions",
               x.history AS "seesHistory"
          FROM board b JOIN place pl ON pl.id = b.place_id
         CROSS JOIN LATERAL (
-          SELECT b.place_id IN (SELECT app.places_with_permission('project.history')) AS history) x
+          SELECT ${SEES_HISTORY} AS history, ${seesPastSql("b.created_at")} AS creation,
+                 ${seesPastSql("b.updated_at")} AS change OFFSET 0) x
         WHERE b.workspace_id = $1 AND b.deleted_at IS NULL
           AND ${inScopeSql(scope, "b.place_id")}
           AND ($2::uuid IS NULL OR b.id > $2::uuid)
