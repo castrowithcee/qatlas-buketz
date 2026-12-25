@@ -4,11 +4,14 @@ import { readAuthEnv } from "@/lib/auth/config";
 import { isBrowserPrefetch } from "@/lib/auth/prefetch";
 import {
   classifyPath,
+  domainRoutePath,
   HTML_PAGES_PREFIX,
   INVITATION_PREFIX,
   isAppSeenAsData,
+  isDomainRoute,
   isGuestRoute,
   isPublicContentPath,
+  readDomainPath,
   readPublicSharePath,
   SIGN_IN_PATH,
 } from "@/lib/auth/routes";
@@ -23,6 +26,10 @@ import {
 } from "@/lib/rate-limit/clients";
 import { tooManyRequests } from "@/lib/rate-limit/refusal";
 import { limitOf } from "@/lib/rate-limit/routes";
+import {
+  getKnownDomainLink,
+  readForeignHost,
+} from "@/lib/shares/domain-request";
 import { isPublicSearchable } from "@/lib/shares/public-access";
 import { isSymbolImagePath } from "@/lib/symbols/rules";
 
@@ -84,6 +91,7 @@ function renderPage(
   request: NextRequest,
   rules = appPolicy(),
   headers = new Headers(request.headers),
+  route?: URL,
 ): NextResponse {
   const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
   // React needs eval for its error overlay in development only.
@@ -93,8 +101,35 @@ function renderPage(
     ...rules,
   ].join("; ");
   headers.set("Content-Security-Policy", policy);
-  const response = NextResponse.next({ request: { headers } });
+  const init = { request: { headers } };
+  const response = route
+    ? NextResponse.rewrite(route, init)
+    : NextResponse.next(init);
   response.headers.set("Content-Security-Policy", policy);
+  return response;
+}
+
+/** Without what could tell who asks. */
+function namelessHeaders(request: NextRequest): Headers {
+  const headers = new Headers(request.headers);
+  headers.delete("cookie");
+  headers.delete("authorization");
+  return headers;
+}
+function withPublicHeaders<T extends Response>(response: T): T {
+  response.headers.set("Cache-Control", "no-store");
+  response.headers.set("Referrer-Policy", "no-referrer");
+  response.headers.set("X-Content-Type-Options", "nosniff");
+  return response;
+}
+/** A page cannot set it itself. Also on every address that is not public, so that all of those are the same. */
+async function withRobots(
+  response: NextResponse,
+  address: { token: string; pageId: string | null } | null,
+): Promise<NextResponse> {
+  if (!(address && (await mayBeListed(address.token, address.pageId)))) {
+    response.headers.set("X-Robots-Tag", "noindex, nofollow");
+  }
   return response;
 }
 
@@ -115,25 +150,75 @@ async function passPublicShare(
       headers: { Allow: "GET, HEAD", "Cache-Control": "no-store" },
     });
   }
-  const headers = new Headers(request.headers);
-  headers.delete("cookie");
-  headers.delete("authorization");
-  let response: NextResponse;
-  if (isPublicContentPath(pathname)) {
-    // Its handler sets the rest, which depends on what it finds.
-    response = NextResponse.next({ request: { headers } });
-  } else {
-    response = renderPage(request, PUBLIC_POLICY, headers);
-    // A page cannot set it itself. Also on every address that is not public, so that all of those
-    // are the same.
-    if (!(await mayBeListed(pathname))) {
-      response.headers.set("X-Robots-Tag", "noindex, nofollow");
+  const headers = namelessHeaders(request);
+  return withPublicHeaders(
+    isPublicContentPath(pathname)
+      ? // Its handler sets the rest, which depends on what it finds.
+        NextResponse.next({ request: { headers } })
+      : await withRobots(
+          renderPage(request, PUBLIC_POLICY, headers),
+          readPublicSharePath(pathname),
+        ),
+  );
+}
+
+/** Says nothing of what there is elsewhere, and is the same for every reason. */
+const plainAnswer = (text: string, status: number, headers = {}) =>
+  withPublicHeaders(
+    new Response(`${text}\n`, {
+      status,
+      headers: {
+        "Content-Type": "text/plain; charset=utf-8",
+        "X-Robots-Tag": "noindex, nofollow",
+        ...headers,
+      },
+    }),
+  );
+const nothingHere = () => plainAnswer("Nicht gefunden", 404);
+
+/**
+ * What came in under another name than the one of the instance. There is nothing but the public pages
+ * of the one teamspace that the name belongs to, and only at the addresses that readDomainPath knows.
+ */
+async function passDomain(
+  request: NextRequest,
+  domain: string,
+): Promise<Response> {
+  const { pathname } = request.nextUrl;
+  const asked = /^(GET|HEAD)$/.test(request.method)
+    ? readDomainPath(pathname)
+    : null;
+  if (!asked) return nothingHere();
+  const refusal = await countPublicRequest(request.headers);
+  if (refusal) return tooManyRequests(request.headers, refusal);
+  try {
+    const token = await getKnownDomainLink(domain);
+    if (!token) return nothingHere();
+    if (asked.kind === "robots") {
+      const isListed = await isPublicSearchable(token, null);
+      return withPublicHeaders(
+        new Response(`User-agent: *\nDisallow:${isListed ? "" : " /"}\n`, {
+          headers: { "Content-Type": "text/plain; charset=utf-8" },
+        }),
+      );
     }
+    const headers = namelessHeaders(request);
+    if (asked.kind === "icon") {
+      return withPublicHeaders(NextResponse.next({ request: { headers } }));
+    }
+    const route = new URL(domainRoutePath(domain, pathname), request.url);
+    return withPublicHeaders(
+      asked.kind === "content"
+        ? NextResponse.rewrite(route, { request: { headers } })
+        : await withRobots(renderPage(request, PUBLIC_POLICY, headers, route), {
+            token,
+            pageId: asked.pageId,
+          }),
+    );
+  } catch (error) {
+    log("error", "domain not served", errorFields(error));
+    return plainAnswer("Gerade nicht erreichbar", 503, { "Retry-After": "5" });
   }
-  response.headers.set("Cache-Control", "no-store");
-  response.headers.set("Referrer-Policy", "no-referrer");
-  response.headers.set("X-Content-Type-Options", "nosniff");
-  return response;
 }
 
 const GUEST_HEADERS = {
@@ -189,16 +274,19 @@ async function passGuest(
   );
 }
 
-async function mayBeListed(pathname: string): Promise<boolean> {
-  const address = readPublicSharePath(pathname);
-  if (!address) return false;
+async function mayBeListed(
+  token: string,
+  pageId: string | null,
+): Promise<boolean> {
   try {
-    return await isPublicSearchable(address.token, address.pageId);
+    return await isPublicSearchable(token, pageId);
   } catch (error) {
     log("warn", "public share not checked", errorFields(error));
     return false;
   }
 }
+
+const BOARD_FONT = /^\/excalidraw\/fonts\/[^/]+\/[^/]+\.woff2$/;
 
 /**
  * First gate for every route except /api/v1, whose handlers authenticate themselves: a session
@@ -207,6 +295,12 @@ async function mayBeListed(pathname: string): Promise<boolean> {
  * far as src/lib/rate-limit/routes.ts does not leave that to somebody else.
  */
 export async function proxy(request: NextRequest): Promise<Response> {
+  const domain = readForeignHost(request.headers);
+  if (domain !== null) return passDomain(request, domain);
+  const { pathname } = request.nextUrl;
+  if (isDomainRoute(pathname)) return nothingHere();
+  // A file of the build. It passes here only so that the host is looked at.
+  if (BOARD_FONT.test(pathname)) return NextResponse.next();
   // Before a session counts. Whoever opens the address then makes the browser ask again.
   if (isBrowserPrefetch(request.headers)) {
     return new Response(null, {
@@ -214,7 +308,6 @@ export async function proxy(request: NextRequest): Promise<Response> {
       headers: { "Cache-Control": "no-store" },
     });
   }
-  const { pathname } = request.nextUrl;
   const kind = classifyPath(pathname);
   if (kind === "public") {
     if (limitOf(pathname).by === "proxy") {
@@ -281,6 +374,6 @@ export const config = {
   // Uploads, and what may be as large, go past the proxy: for whatever passes it, Next.js holds the body in memory and hands on
   // only the first 10 MB. They authenticate through apiRoute like everything under /api/v1.
   matcher: [
-    "/((?!_next/static/|excalidraw/fonts/[^/]+/[^/]+\\.woff2$|api/v1/projects/[^/]+/files$|api/v1/teamspaces/[^/]+/files$|api/v1/personal-areas/[^/]+/files$|api/v1/bases/[^/]+/files$|api/v1/bases/[^/]+/tables/[^/]+/entries/[^/]+/files$|api/v1/files/[^/]+/versions$|api/v1/tasks/[^/]+/projects/[^/]+/attachments$|api/v1/page-imports/[^/]+/archive$|api/v1/page-imports/[^/]+/files$|api/v1/base-imports/[^/]+/content$|api/v1/(?:workspaces|projects|teamspaces|bases|pages|boards)/[^/]+/symbol/image$|api/v1/boards/[^/]+/content$).*)",
+    "/((?!_next/static/|api/v1/projects/[^/]+/files$|api/v1/teamspaces/[^/]+/files$|api/v1/personal-areas/[^/]+/files$|api/v1/bases/[^/]+/files$|api/v1/bases/[^/]+/tables/[^/]+/entries/[^/]+/files$|api/v1/files/[^/]+/versions$|api/v1/tasks/[^/]+/projects/[^/]+/attachments$|api/v1/page-imports/[^/]+/archive$|api/v1/page-imports/[^/]+/files$|api/v1/base-imports/[^/]+/content$|api/v1/(?:workspaces|projects|teamspaces|bases|pages|boards)/[^/]+/symbol/image$|api/v1/boards/[^/]+/content$).*)",
   ],
 };

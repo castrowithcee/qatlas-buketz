@@ -1,6 +1,6 @@
 import type { PoolClient } from "pg";
 import { readAuthEnv } from "@/lib/auth/config";
-import { publicFilePath, publicSharePath } from "@/lib/auth/routes";
+import { publicAddresses, type PublicAddresses } from "@/lib/auth/routes";
 import { MAX_PUBLIC_CHARACTERS } from "@/lib/bases/public-budget";
 import {
   publicBaseContentSchema,
@@ -26,7 +26,7 @@ export type PublicTreePage = InOrder<{
   /** Null for the shared page itself and for the top pages of a teamspace. */
   parentId: string | null;
   title: string;
-  /** See publicSymbolPath for the image. */
+  /** See PublicAddresses for the image. */
   symbol: PageSymbol | null;
 }>;
 export type PublicSite = {
@@ -94,10 +94,14 @@ async function readBases(
   });
 }
 
-/** A page of the share with the tree around it, without an ID the first one. */
+/**
+ * A page of the share with the tree around it, without an ID the first one. onDomain: what it links
+ * to has its address on the domain of the teamspace.
+ */
 export async function getPublicSite(
   token: string,
   pageId: string | null,
+  onDomain = false,
 ): Promise<PublicSite | null> {
   if (!isPublicAddress(token, pageId)) return null;
   const found = await readPublic(async (client) => {
@@ -135,14 +139,16 @@ export async function getPublicSite(
   const { name, pages, page } = found;
   if (!page) return { name, pages, page };
   const { id, title } = page;
-  const body = await toPageBody(render(token, page, pages));
+  const body = await toPageBody(
+    render(publicAddresses(token, onDomain), page, pages),
+  );
   return { name, pages, page: { id, title, body: body! } };
 }
 
 const IDS = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;
 
 async function render(
-  token: string,
+  addresses: PublicAddresses,
   { id, content, files, bases }: PageRow & { id: string; bases: ShownBase[] },
   pages: PublicTreePage[],
 ) {
@@ -160,7 +166,7 @@ async function render(
           kind: "page" as const,
           id: page.id,
           title: page.title,
-          href: publicSharePath(token, page.id),
+          href: addresses.page(page),
         })),
       ...files.flatMap(({ id: file, name }) =>
         name === null
@@ -169,7 +175,7 @@ async function render(
               kind: "file" as const,
               id: file,
               title: name,
-              content: publicFilePath(token, id, file),
+              content: addresses.file(id, file),
             },
       ),
     ],

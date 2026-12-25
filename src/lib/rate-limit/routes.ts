@@ -60,6 +60,12 @@ const LIMITED_ROUTES: LimitedRoute[] = [
     by: "proxy",
   },
   {
+    // Reached only through the domain of a teamspace, whose own addresses the proxy counts the same way.
+    pattern: /^\/eigene-domain\//,
+    limit: "requests per address, as below /s/",
+    by: "proxy",
+  },
+  {
     pattern: /^\/g\//,
     limit:
       "requests of guests per address, apart from both, and attempts to come in",

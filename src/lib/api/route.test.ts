@@ -606,3 +606,23 @@ describe("routes under /api/v1", () => {
     }
   });
 });
+
+it("answers nobody on the domain of a teamspace, whatever they show", async () => {
+  authenticateRequest.mockResolvedValue(session);
+  const handler = vi.fn(ok);
+  const route = apiRoute({ access: "any" }, handler);
+  for (const headers of [
+    { host: "docs.kunde.test" },
+    { host: "app.test", "x-forwarded-host": "docs.kunde.test" },
+  ] as Record<string, string>[]) {
+    const response = await call(route, { headers });
+    expect(response.status).toBe(404);
+    expect(await response.text()).toBe("");
+    expect(response.headers.get("cache-control")).toBe("no-store");
+  }
+  expect(authenticateRequest).not.toHaveBeenCalled();
+  expect(handler).not.toHaveBeenCalled();
+  for (const host of ["app.test", "app:3000", "127.0.0.1"]) {
+    expect((await call(route, { headers: { host } })).status).toBe(200);
+  }
+});

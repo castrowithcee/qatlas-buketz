@@ -1,9 +1,18 @@
-import { randomBytes, randomUUID } from "node:crypto";
+import { createHmac, randomBytes, randomInt, randomUUID } from "node:crypto";
+import { request } from "node:http";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Actor } from "@/lib/auth/actor";
+import {
+  guestBoardPath,
+  publicAddresses,
+  publicFilePath,
+  publicSharePath,
+} from "@/lib/auth/routes";
 import { listNotifications } from "@/lib/notifications";
+import { collabPath } from "@/lib/pages/collab-protocol";
 import {
   allowPublicShares,
+  changePublicShare,
   checkPublicDomain,
   endPublicShare,
   getDomainLink,
@@ -16,17 +25,21 @@ import {
 import {
   actor,
   admin,
+  call,
   ids,
+  newPage,
+  ok,
   setUp,
   sql,
   tearDown,
   team,
+  tokens,
   ws,
 } from "./persoenlicher-bereich-daten";
-import { baseUrl, compose, waitFor } from "./stack";
+import { baseUrl, compose, filesScanned, waitFor } from "./stack";
 
 // The domain of a public teamspace: who may manage it, how it is proven and lost, and what the check
-// for the reverse proxy says. The operations run against the runtime role through psql-db.ts with a
+// for the reverse proxy says, and what the app answers on it. The operations run against the runtime role through psql-db.ts with a
 // lookup of their own, the worker asks the name server of the stack. The owner of the workspace
 // manages the teamspace, member and colleague edit there.
 vi.mock("@/lib/db", async () => import("./psql-db"));
@@ -297,5 +310,406 @@ describe("the check for the reverse proxy", () => {
         ),
       ),
     ).toBe(0);
+  });
+});
+
+describe("the app on the domain", () => {
+  const space = randomUUID();
+  const image = randomUUID();
+  const domain = name("wissen");
+  const HOME = `Öffentlicher Start ${run}`;
+  const TEXT = `Inhalt der Datei ${run}`;
+  const onDomain = publicAddresses("", true);
+  const page = { home: "", child: "" };
+  let file = "";
+  let token = "";
+  let cookie = "";
+  type Answer = {
+    status: number;
+    headers: Record<string, string | string[] | undefined>;
+    text: string;
+  };
+  /** Over node:http, because fetch sets Host itself. Each one from another address, as visitors come. */
+  const visit = (
+    path: string,
+    headers: Record<string, string> = {},
+    method = "GET",
+  ) =>
+    new Promise<Answer>((resolve, reject) => {
+      const { hostname, port } = new URL(baseUrl);
+      const sent = request({
+        hostname,
+        port,
+        path,
+        method,
+        headers: {
+          Host: domain,
+          "X-Forwarded-For": `10.${randomInt(100, 200)}.${randomInt(256)}.${randomInt(256)}`,
+          ...headers,
+        },
+      });
+      sent.on("error", reject);
+      sent.on("upgrade", (_, socket) => {
+        socket.destroy();
+        resolve({ status: 101, headers: {}, text: "" });
+      });
+      sent.on("response", (response) => {
+        const parts: Buffer[] = [];
+        response.on("data", (part: Buffer) => parts.push(part));
+        response.on("error", reject);
+        response.on("end", () => {
+          const text = Buffer.concat(parts).toString("utf8");
+          // Nowhere on the domain, whatever is asked for.
+          const said = JSON.stringify(response.headers) + text;
+          if ((headers.Host ?? domain) === domain) {
+            expect(said.includes(token), `${method} ${path}`).toBe(false);
+            expect(response.headers["set-cookie"], path).toBeUndefined();
+          }
+          resolve({
+            status: response.statusCode!,
+            headers: response.headers,
+            text,
+          });
+        });
+      });
+      sent.end();
+    });
+  const homePath = () => onDomain.page({ id: page.home, title: HOME });
+  const childPath = () => onDomain.page({ id: page.child, title: "Zweite" });
+  const filePath = () => onDomain.file(page.home, file);
+  const NOTHING = "Nicht gefunden\n";
+
+  beforeAll(async () => {
+    admin(`INSERT INTO app.teamspace (id, workspace_id, name) VALUES ('${space}', '${ws.own}', 'Kundenwissen');
+INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id)
+  SELECT '${space}', '${ws.own}', 'teamspace', m.user_id, m.role_id FROM app.place_member m WHERE m.place_id = '${team.teamspace}';`);
+    file = (
+      await ok(
+        call(
+          "member",
+          "POST",
+          `/teamspaces/${space}/files?name=plan-${run}.txt`,
+          TEXT,
+        ),
+        201,
+      )
+    ).id;
+    await filesScanned(ws.own);
+    const create = (title: string, content: string, parentId?: string) =>
+      ok(
+        call("member", "POST", `/teamspaces/${space}/pages`, {
+          ...newPage(title, content),
+          parentId,
+        }),
+        201,
+      );
+    page.home = (await create(HOME, "")).id;
+    page.child = (await create("Zweite", "Weiter unten", page.home)).id;
+    const etag = (
+      await call("member", "GET", `/pages/${page.home}/content`)
+    ).headers.get("etag")!;
+    const content = `Siehe :ref[x]{page="${page.child}"} und :ref[x]{file="${file}"}\n\n::image[Lageplan]{file="${file}"}`;
+    await ok(
+      call(
+        "member",
+        "PUT",
+        `/pages/${page.home}/content`,
+        { content },
+        { "If-Match": etag },
+      ),
+    );
+    const waiting = await waitFor(
+      async () =>
+        sql(
+          `SELECT count(*) FROM app.job WHERE type = 'page_content' AND key IN ('${page.home}', '${page.child}') AND status IN ('queued', 'running')`,
+        ),
+      (count) => count === "0",
+      90_000,
+      200,
+    );
+    expect(waiting).toBe("0");
+    admin(`INSERT INTO app.symbol (page_id, workspace_id) VALUES ('${page.child}', '${ws.own}');
+INSERT INTO app.symbol_image (id, symbol_id, content_type, size, sha256, content, scan_state) VALUES
+  ('${image}', '${page.child}', 'image/png', 1, repeat('0', 64), 'P', 'clean');
+UPDATE app.symbol SET shows_image = true, image_id = '${image}' WHERE id = '${page.child}';`);
+    const shared = await publish(owner, { kind: "teamspace", id: space });
+    expect(shared.status).toBe("published");
+    await set(domain, space);
+    expect((await check(found, space)).state).toBe("verified");
+    token = (await getDomainLink(domain))!;
+    expect(token).toEqual(expect.any(String));
+
+    const secret = compose([
+      "exec",
+      "-T",
+      "app",
+      "printenv",
+      "BETTER_AUTH_SECRET",
+    ]).trim();
+    const session = randomBytes(24).toString("hex");
+    const signature = createHmac("sha256", secret)
+      .update(session)
+      .digest("base64");
+    cookie = `buketz.session_token=${encodeURIComponent(`${session}.${signature}`)}`;
+    admin(
+      `INSERT INTO app.auth_session (id, expires_at, token, updated_at, user_id) VALUES ('${randomUUID()}', now() + interval '1 hour', '${session}', now(), '${ids.owner}');`,
+    );
+  }, 200_000);
+
+  it("shows the pages at addresses that can be read", async () => {
+    for (const path of ["/", homePath()]) {
+      const { status, headers, text } = await visit(path);
+      expect(status, path).toBe(200);
+      expect(text).toContain("Kundenwissen");
+      expect(text).toContain(`<title>${HOME}</title>`);
+      expect(text).toContain(`<a href="${childPath()}">Zweite</a>`);
+      expect(text).toContain(`<a href="${filePath()}">plan-${run}.txt</a>`);
+      expect(text).toContain(`<img src="${filePath()}" alt="Lageplan"`);
+      expect(text).toContain(`src="${onDomain.symbol(image)}"`);
+      // Nothing that leads to the app.
+      expect(text).not.toMatch(/manifest\.webmanifest|apple-icon|"\/s\//);
+      expect(text).not.toMatch(/<(meta|link)[^>]*Buketz/i);
+      expect(headers["cache-control"]).toBe("no-store");
+      expect(headers["referrer-policy"]).toBe("no-referrer");
+      expect(headers["x-content-type-options"]).toBe("nosniff");
+      expect(headers["content-security-policy"]).toContain(
+        "frame-ancestors 'none'",
+      );
+      // What the page needs of the build.
+      const script = /src="(\/_next\/static\/[^"]+\.js[^"]*)"/.exec(text)![1]!;
+      expect((await visit(script)).status).toBe(200);
+    }
+    expect(homePath()).toContain(`/oeffentlicher-start-${run}-`);
+    const child = await visit(childPath());
+    expect(child.status).toBe(200);
+    expect(child.text).toContain("Weiter unten");
+    expect((await visit("/", {}, "HEAD")).status).toBe(200);
+    expect((await visit("/icon/192")).headers["content-type"]).toBe(
+      "image/png",
+    );
+  });
+
+  it("gives its data without the link as well", async () => {
+    let path = homePath();
+    let data = await visit(path, { RSC: "1" });
+    for (let i = 0; i < 3 && data.status === 307; i++) {
+      path = String(data.headers.location);
+      expect(path.startsWith(homePath())).toBe(true);
+      data = await visit(path, { RSC: "1" });
+    }
+    expect(data.status).toBe(200);
+    expect(data.headers["content-type"]).toContain("text/x-component");
+    expect(data.text).toContain("Kundenwissen");
+  });
+
+  it("gives files and images", async () => {
+    const plan = await visit(filePath());
+    expect(plan.status).toBe(200);
+    expect(plan.text).toBe(TEXT);
+    expect(plan.headers["content-disposition"]).toContain(`plan-${run}.txt`);
+    expect(plan.headers["cache-control"]).toBe("no-store");
+    expect((await visit(filePath(), { Range: "bytes=0-5" })).text).toBe(
+      "Inhalt",
+    );
+    const symbol = await visit(onDomain.symbol(image));
+    expect(symbol.status).toBe(200);
+    expect(symbol.headers["content-type"]).toBe("image/png");
+  });
+
+  it("sends an old title on, on the same domain", async () => {
+    const id = page.home.replaceAll("-", "");
+    for (const path of [`/${id}`, `/alter-titel-${id}`, `/X-${id}`]) {
+      const { status, headers } = await visit(path);
+      expect(status, path).toBe(307);
+      expect(headers.location, path).toBe(homePath());
+    }
+    // Next.js itself, in front of everything.
+    for (const path of [
+      `${homePath()}/`,
+      `/${homePath()}`,
+      "/konto/",
+      "//fremd.test/%2e%2e",
+      "/\\fremd.test",
+    ]) {
+      const { status, headers } = await visit(path);
+      expect(status, path).toBe(308);
+      expect(headers.location, path).toMatch(/^\/[^/\\]/);
+    }
+  });
+
+  it("knows only what belongs to its own teamspace", async () => {
+    const other = randomUUID();
+    for (const path of [
+      onDomain.page({ id: team.page, title: "x" }),
+      onDomain.page({ id: other, title: "x" }),
+      onDomain.file(page.child, file),
+      onDomain.file(page.home, team.file),
+      onDomain.symbol(other),
+    ]) {
+      const { status, headers } = await visit(path);
+      expect(status, path).toBe(404);
+      expect(headers["x-robots-tag"], path).toBe("noindex, nofollow");
+      expect(headers["cache-control"], path).toBe("no-store");
+    }
+  });
+
+  it("says to search engines what the share says", async () => {
+    const paths = ["/", homePath(), filePath(), onDomain.symbol(image)];
+    for (const path of paths) {
+      expect((await visit(path)).headers["x-robots-tag"], path).toBe(
+        "noindex, nofollow",
+      );
+    }
+    expect((await visit("/robots.txt")).text).toContain("Disallow: /\n");
+    const [id, version] = sql(
+      `SELECT id, version FROM app.public_share WHERE teamspace_id = '${space}'`,
+    ).split("|");
+    const changed = await changePublicShare(owner, id!, {
+      version: Number(version),
+      searchable: true,
+    });
+    expect(changed.status).toBe("changed");
+    for (const path of paths) {
+      expect((await visit(path)).headers["x-robots-tag"], path).toBeUndefined();
+    }
+    expect((await visit("/robots.txt")).text).toBe(
+      "User-agent: *\nDisallow:\n",
+    );
+  });
+
+  it("has nothing else, whoever asks", async () => {
+    const upload = `/api/v1/teamspaces/${space}/files?name=fremd.txt`;
+    const known: Record<string, string>[] = [
+      {},
+      { Cookie: cookie },
+      { Authorization: `Bearer ${tokens.owner.token}` },
+    ];
+    // Both are good ones, elsewhere.
+    const instance = new URL(baseUrl).host;
+    for (const headers of known.slice(1)) {
+      const { status } = await visit("/api/v1/me", {
+        Host: instance,
+        ...headers,
+      });
+      expect(status).toBe(200);
+    }
+    for (const headers of known) {
+      for (const path of [
+        "/anmelden",
+        "/konto",
+        "/admin",
+        "/lizenzen",
+        "/einladung/x",
+        publicSharePath("u".repeat(32)),
+        guestBoardPath(randomUUID()),
+        `/workspaces/${ws.own}/wissen`,
+        `/eigene-domain/${domain}`,
+        "/api/health",
+        "/api/auth/get-session",
+        "/api/v1/me",
+        `/api/v1/pages/${page.home}`,
+        `/api/v1/files/${file}/content`,
+        "/sw.js",
+        "/manifest.webmanifest",
+        "/favicon.ico",
+        "/icon/512",
+      ]) {
+        const { status, text } = await visit(path, headers);
+        expect(status, path).toBe(404);
+        expect(text, path).toBe(NOTHING);
+      }
+      // Past the proxy of the app.
+      for (const [method, path] of [
+        ["POST", upload],
+        ["GET", `/api/v1/pages/${page.home}/symbol/image`],
+        ["GET", `/api/v1/boards/${randomUUID()}/content`],
+      ] as const) {
+        const { status, text } = await visit(
+          path,
+          { "Idempotency-Key": randomUUID(), ...headers },
+          method,
+        );
+        expect(status, path).toBe(404);
+        expect(text, path).toBe("");
+      }
+      for (const method of ["POST", "PUT", "DELETE", "OPTIONS"]) {
+        const sent = { ...headers, "Next-Action": "a".repeat(42) };
+        expect((await visit("/", sent, method)).status, method).toBe(404);
+      }
+    }
+    // Its own link, which the answer must not repeat either.
+    for (const path of [
+      publicSharePath(token),
+      publicFilePath(token, page.home, file),
+    ]) {
+      expect((await visit(path)).text).toBe(NOTHING);
+    }
+    expect(
+      sql(
+        `SELECT count(*) FROM app.file WHERE name = 'fremd.txt' AND workspace_id = '${ws.own}'`,
+      ),
+    ).toBe("0");
+  });
+
+  it("opens no connection to pages", async () => {
+    const { status } = await visit(collabPath(page.home), {
+      Connection: "Upgrade",
+      Upgrade: "websocket",
+      "Sec-WebSocket-Version": "13",
+      "Sec-WebSocket-Key": randomBytes(16).toString("base64"),
+      Origin: `https://${domain}`,
+      Cookie: cookie,
+    });
+    expect([403, 404]).toContain(status);
+  });
+
+  it("is chosen by the host alone, and the instance stays as it is", async () => {
+    const instance = new URL(baseUrl).host;
+    for (const headers of [
+      { Host: `${domain.toUpperCase()}.:8443` },
+      { Host: "app:3000", "X-Forwarded-Host": domain },
+      { Host: instance, "X-Forwarded-Host": domain },
+    ] as Record<string, string>[]) {
+      expect((await visit("/", headers)).text).toContain("Kundenwissen");
+      expect((await visit("/anmelden", headers)).text).toBe(NOTHING);
+    }
+    for (const headers of [
+      { Host: name("unbekannt") },
+      { Host: `${domain}@fremd.test` },
+      { Host: instance, "X-Forwarded-Host": name("unbekannt") },
+      { Host: domain, "X-Forwarded-Host": name("unbekannt") },
+    ] as Record<string, string>[]) {
+      for (const path of ["/", homePath(), "/robots.txt", "/anmelden"]) {
+        const { status, text } = await visit(path, headers);
+        expect(status, `${headers.Host} ${path}`).toBe(404);
+        expect(text).toBe(NOTHING);
+      }
+    }
+    const link = await visit(publicSharePath(token), { Host: instance });
+    expect(link.status).toBe(200);
+    expect(link.text).toContain(`href="${publicSharePath(token, page.child)}"`);
+    expect((await visit("/anmelden", { Host: instance })).status).toBe(200);
+    expect(
+      (await visit(`/eigene-domain/${domain}`, { Host: instance })).status,
+    ).toBe(404);
+  });
+
+  it("is not found once the share ends", async () => {
+    const [id, version] = sql(
+      `SELECT id, version FROM app.public_share WHERE teamspace_id = '${space}'`,
+    ).split("|");
+    expect((await visit("/")).status).toBe(200);
+    await endPublicShare(owner, id!, Number(version));
+    for (const path of ["/", childPath(), filePath(), onDomain.symbol(image)]) {
+      expect((await visit(path)).status, path).toBe(404);
+    }
+    const last = await waitFor(
+      () => visit("/robots.txt"),
+      ({ status }) => status === 404,
+      15_000,
+      500,
+    );
+    expect(last.text).toBe(NOTHING);
+    expect((await visit("/")).text).toBe(NOTHING);
   });
 });

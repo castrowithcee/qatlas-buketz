@@ -1,17 +1,17 @@
 import { Icon, type IconName } from "@/app/_ui/icons";
 import { LibraryIcon, Picture } from "@/app/_ui/symbol";
-import { publicSymbolPath } from "@/lib/auth/routes";
+import type { PublicAddresses } from "@/lib/auth/routes";
 import { signColor } from "@/lib/symbols/color";
 import type { PageSymbol } from "@/lib/symbols/rules";
 
 /** Like `Sign`, with the address of the image that everybody with the link may load. */
 export function PublicSign({
-  token,
+  addresses,
   symbol,
   icon = "page",
   className = "size-4",
 }: {
-  token: string;
+  addresses: PublicAddresses;
   symbol?: PageSymbol | null;
   /** Without a symbol of its own. */
   icon?: IconName;
@@ -20,7 +20,7 @@ export function PublicSign({
   if (symbol?.imageId) {
     return (
       <Picture
-        src={publicSymbolPath(token, symbol.imageId)}
+        src={addresses.symbol(symbol.imageId)}
         className={`rounded-[0.25rem] ${className}`}
       />
     );

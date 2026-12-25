@@ -815,6 +815,11 @@ const ANSWERED: Record<string, number[]> = {
   "/s/[token]/[seite]": [200, 404],
   "/s/[token]/[seite]/dateien/[dateiId]": [200, 404],
   "/s/[token]/symbole/[bildId]": [200, 404],
+  // Only for what comes in through the domain, see eigene-domain.test.ts.
+  "/eigene-domain/[host]": [404],
+  "/eigene-domain/[host]/[seite]": [404],
+  "/eigene-domain/[host]/dateien/[seite]/[dateiId]": [404],
+  "/eigene-domain/[host]/symbole/[bildId]": [404],
   // The same for every link. The rest is for who has come in through it, see board-gast-verbindung.test.ts.
   "/g/[linkId]": [200],
   "/g/[linkId]/beitritt": [405],
@@ -855,6 +860,8 @@ describe("without an account", () => {
         return route.startsWith("/s/")
           ? [...Object.values(shares).map(token), "u".repeat(32)]
           : ["u".repeat(32)];
+      case "host":
+        return ["docs.kunde.test", new URL(baseUrl).hostname];
       case "linkId":
         return [guest.linkId, randomUUID()];
       case "seite":

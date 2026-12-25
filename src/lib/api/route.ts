@@ -3,6 +3,7 @@ import { errorFields, type LogFields } from "@/lib/log";
 import { withApiPool } from "@/lib/db";
 import { countAddress } from "@/lib/rate-limit/clients";
 import { readBody } from "@/lib/request-body";
+import { readForeignHost } from "@/lib/shares/domain-request";
 import { hasBearerCredential } from "@/lib/tokens";
 import { authenticateRequest, type ApiAuth } from "./auth";
 import type { Endpoint } from "./contract";
@@ -206,6 +207,10 @@ export function apiRoute<Prepared = undefined>(
     request: Request,
     context?: { params: Promise<RawParams> },
   ) => {
+    // As in src/proxy.ts, which uploads go past.
+    if (readForeignHost(request.headers) !== null) {
+      return new Response(null, { status: 404, headers: API_BASE_HEADERS });
+    }
     const startedAt = performance.now();
     const run = () => answer(request, context);
     const { response, fault } = await (hasBearerCredential(request.headers)

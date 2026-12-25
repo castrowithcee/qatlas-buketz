@@ -6,6 +6,7 @@ import {
   appSeenAsDataPath,
   baseAppSeenAsPath,
   classifyPath,
+  domainRoutePath,
   guestBoardPath,
   guestImagePath,
   guestImagesPath,
@@ -37,6 +38,8 @@ const log = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/log", () => ({ log, errorFields: () => ({}) }));
 const isPublicSearchable = vi.fn();
 vi.mock("@/lib/shares/public-access", () => ({ isPublicSearchable }));
+const getDomainLink = vi.fn();
+vi.mock("@/lib/shares/domain-serving", () => ({ getDomainLink }));
 vi.stubEnv("PUBLIC_URL", "https://app.test");
 vi.stubEnv("BETTER_AUTH_SECRET", "x".repeat(32));
 const { config, proxy } = await import("./proxy");
@@ -51,6 +54,7 @@ beforeEach(() => {
   countGuestRequest.mockReset().mockResolvedValue(null);
   countPublicRequest.mockReset().mockResolvedValue(null);
   isPublicSearchable.mockReset().mockResolvedValue(false);
+  getDomainLink.mockReset().mockResolvedValue(null);
   isAccountOpen.mockReset().mockResolvedValue(true);
   getSession.mockReset().mockResolvedValue({
     headers: new Headers({ "set-cookie": "refreshed=1" }),
@@ -369,6 +373,230 @@ describe("what is public to everybody with the link", () => {
     for (const path of [PAGES[0]!, CONTENT[1]!]) {
       expect((await ask(path)).status).toBe(429);
     }
+  });
+});
+
+describe("the domain of a teamspace", () => {
+  const TOKEN = "t".repeat(32);
+  const ID = "0b0c9a52-6f0e-4f0a-8f5b-3f1c2a7d9e10";
+  const PAGE = `/erste-hilfe-${ID.replaceAll("-", "")}`;
+  const FILE = `/dateien/${ID}/${ID}`;
+  const IMAGE = `/symbole/${ID}`;
+  const ALLOWED = ["/", PAGE, FILE, IMAGE, "/robots.txt", "/icon/192"];
+  /** Another one in each test: what is known of a domain holds for some seconds. */
+  let docs = "";
+  let count = 0;
+  beforeEach(() => {
+    docs = `docs${(count += 1)}.kunde.test`;
+    getDomainLink.mockImplementation(async (host) =>
+      host === docs ? TOKEN : null,
+    );
+  });
+  // As in the container, where Next.js does not make the address from the host.
+  const ask = (
+    path: string,
+    headers: Record<string, string> = { host: docs },
+    method = "GET",
+  ) =>
+    proxy(
+      new NextRequest(new URL(path, "http://0.0.0.0:3000"), {
+        method,
+        headers: {
+          cookie: "buketz.session_token=secret",
+          authorization: "Bearer secret",
+          ...headers,
+        },
+      }),
+    );
+  const all = async (response: Response) =>
+    JSON.stringify([...response.headers]) + (await response.clone().text());
+  const nothing = async (response: Response, what: string) => {
+    expect(response.status, what).toBe(404);
+    expect(await response.text(), what).toBe("Nicht gefunden\n");
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    for (const name of ["location", "set-cookie", "x-middleware-next"]) {
+      expect(response.headers.has(name), what).toBe(false);
+    }
+    expect(response.headers.has("x-middleware-rewrite"), what).toBe(false);
+  };
+
+  it("leads to its public pages without a word about the link or who asks", async () => {
+    for (const path of ALLOWED) {
+      const response = await ask(path);
+      const { headers } = response;
+      expect(response.status, path).toBe(200);
+      expect(headers.get("cache-control"), path).toBe("no-store");
+      expect(headers.get("referrer-policy")).toBe("no-referrer");
+      expect(headers.get("x-content-type-options")).toBe("nosniff");
+      expect(headers.getSetCookie()).toEqual([]);
+      expect(await all(response), path).not.toContain(TOKEN);
+      expect(await all(response), path).not.toContain("secret");
+    }
+    for (const path of ["/", PAGE, FILE, IMAGE]) {
+      const { headers } = await ask(path);
+      expect(new URL(headers.get("x-middleware-rewrite")!).href).toBe(
+        `http://0.0.0.0:3000${domainRoutePath(docs, path)}`,
+      );
+      const passed = headers.get("x-middleware-override-headers")!.split(",");
+      expect(passed).not.toContain("cookie");
+      expect(passed).not.toContain("authorization");
+    }
+    const policy = (await ask(PAGE)).headers.get("content-security-policy")!;
+    expect(policy).toContain("default-src 'none'");
+    expect(policy).toContain("frame-ancestors 'none'");
+    expect(getSession).not.toHaveBeenCalled();
+    expect(countAppRequest).not.toHaveBeenCalled();
+    expect(countAddress).not.toHaveBeenCalled();
+    // Asked for once, however many requests come.
+    expect(getDomainLink).toHaveBeenCalledTimes(1);
+  });
+
+  it("has nothing else, not even its own link", async () => {
+    for (const path of [
+      "/anmelden",
+      "/passwort-vergessen",
+      "/konto",
+      "/admin",
+      "/lizenzen",
+      "/einladung/x",
+      "/s/x",
+      publicSharePath(TOKEN),
+      publicSharePath(TOKEN, ID),
+      publicFilePath(TOKEN, ID, ID),
+      guestBoardPath(ID),
+      guestJoinPath(ID),
+      "/api",
+      "/api/health",
+      "/api/none",
+      "/api/auth/get-session",
+      "/api/v1/me",
+      "/collab/pages/x",
+      "/sw.js",
+      "/manifest.webmanifest",
+      "/favicon.ico",
+      "/apple-icon",
+      "/icon/512",
+      "/_next/image",
+      "/_next/data/x",
+      "/excalidraw/fonts/Nunito/a.woff2",
+      domainRoutePath(docs, "/"),
+      domainRoutePath(docs, PAGE),
+      `/${ID}`,
+      "/hilfe",
+      `${PAGE}/x`,
+      `/x${PAGE}`,
+      `/%2e%2e%2fkonto${PAGE.slice(1)}`,
+      "/dateien/x/y",
+    ]) {
+      expect(matches(path), path).toBe(true);
+      await nothing(await ask(path), path);
+    }
+    expect(getDomainLink).not.toHaveBeenCalled();
+  });
+
+  it("is only read, also at the address of a page", async () => {
+    expect((await ask("/", { host: docs }, "HEAD")).status).toBe(200);
+    for (const method of ["POST", "PUT", "PATCH", "DELETE", "OPTIONS"]) {
+      for (const path of ALLOWED) {
+        const headers = { host: docs, "next-action": "id" };
+        await nothing(await ask(path, headers, method), `${method} ${path}`);
+      }
+    }
+  });
+
+  it("is told by either header, however it is written", async () => {
+    const upper = docs.toUpperCase();
+    for (const headers of [
+      { host: `${upper}:8443` },
+      { host: `${docs}.` },
+      { host: "app:3000", "x-forwarded-host": docs },
+      { host: "127.0.0.1", "x-forwarded-host": upper },
+      { host: docs, "x-forwarded-host": docs },
+      // One of the two is wrong. It shows less than the app.
+      { host: "app.test", "x-forwarded-host": docs },
+      { host: docs, "x-forwarded-host": "app.test" },
+      { host: "app.test", "x-forwarded-host": `app.test, ${docs}` },
+    ] as Record<string, string>[]) {
+      const what = JSON.stringify(headers);
+      const rewrite = (await ask("/", headers)).headers.get(
+        "x-middleware-rewrite",
+      );
+      expect(rewrite, what).toMatch(
+        new RegExp(`${domainRoutePath(docs, "/")}$`),
+      );
+      await nothing(await ask("/anmelden", headers), what);
+    }
+  });
+
+  it("answers the same for every name that is none", async () => {
+    for (const headers of [
+      { host: "fremd.test" },
+      { host: "www.app.test" },
+      { host: "app.test.fremd.test" },
+      { host: ["app.test", "fremd.test"].join("@") },
+      { host: "app.test/fremd.test" },
+      { host: "app.test:x" },
+      { host: "docs_1.kunde.test" },
+      { host: docs, "x-forwarded-host": "fremd.test" },
+      { host: "app.test", "x-forwarded-host": "fremd.test" },
+      { host: "localhost", "x-forwarded-host": "fremd.test" },
+    ] as Record<string, string>[]) {
+      for (const path of [...ALLOWED, "/anmelden", "/api/v1/me", "/konto"]) {
+        await nothing(await ask(path, headers), JSON.stringify(headers));
+      }
+    }
+    expect(getSession).not.toHaveBeenCalled();
+  });
+
+  it("leaves the instance and what comes from inside as they are", async () => {
+    for (const host of [
+      "app.test",
+      "APP.test.:443",
+      "app:3000",
+      "localhost:3000",
+      "127.0.0.1:3000",
+      "[::1]:3000",
+    ]) {
+      const page = await ask("/konto", { host, "x-forwarded-host": host });
+      expect(page.headers.get("x-middleware-next"), host).toBe("1");
+      for (const path of ["/", PAGE]) {
+        await nothing(await ask(domainRoutePath(docs, path), { host }), host);
+      }
+      const font = await ask("/excalidraw/fonts/Nunito/a.woff2", { host });
+      expect(font.headers.get("x-middleware-next"), host).toBe("1");
+    }
+    expect(getDomainLink).not.toHaveBeenCalled();
+    expect(countAppRequest).toHaveBeenCalledTimes(6);
+  });
+
+  it("says to search engines what the share says", async () => {
+    const robots = async (path: string) =>
+      (await ask(path)).headers.get("x-robots-tag");
+    const file = async () => (await ask("/robots.txt")).text();
+    expect(await robots(PAGE)).toBe("noindex, nofollow");
+    expect(isPublicSearchable).toHaveBeenCalledWith(TOKEN, ID);
+    expect(await file()).toBe("User-agent: *\nDisallow: /\n");
+    isPublicSearchable.mockResolvedValue(true);
+    expect(await robots("/")).toBeNull();
+    expect(await robots(PAGE)).toBeNull();
+    expect(await file()).toBe("User-agent: *\nDisallow:\n");
+  });
+
+  it("is unavailable when that cannot be told, and not without limit", async () => {
+    getDomainLink.mockRejectedValue(new Error(`${TOKEN} away`));
+    for (const path of ["/", PAGE, FILE, "/robots.txt"]) {
+      const response = await ask(path);
+      expect(response.status, path).toBe(503);
+      expect(response.headers.get("cache-control")).toBe("no-store");
+      expect(await all(response)).not.toContain(TOKEN);
+    }
+    expect(JSON.stringify(log.mock.calls)).not.toMatch(
+      new RegExp(`${TOKEN}|${docs}`),
+    );
+    countPublicRequest.mockResolvedValue({ seconds: 3, capacity: 600 });
+    getDomainLink.mockClear();
+    expect((await ask("/", { host: "viele.test" })).status).toBe(429);
+    expect(getDomainLink).not.toHaveBeenCalled();
   });
 });
 
