@@ -461,7 +461,7 @@ INSERT INTO app.page_import_origin (workspace_id, place_id, source, kind, path, 
   VALUES ('${data[0]!.id}', '${projects[0]}', 'J', 'page', 'weg.md', '${parentPage}', 'Weg');
 INSERT INTO app.base_import (id, workspace_id, base_id, created_by, created_by_token, source, format, status, structure, entry_count, link_count, csv)
   SELECT '${baseImport}', '${data[0]!.id}', '${base}', user_id, id, 'I', 'csv', 'previewed',
-         '{"base": {"name": "B"}, "persons": [], "files": [], "ignored": [], "tables": [{"id": "csv", "name": "T, U", "entryCount": 1, "fields": [{"id": "N", "name": "N", "type": "text"}]}]}',
+         '{"base": {"name": "B"}, "persons": [], "files": [{"id": "D, E", "name": "D.txt"}], "ignored": [], "tables": [{"id": "csv", "name": "T, U", "entryCount": 1, "fields": [{"id": "N", "name": "N", "type": "text"}]}]}',
          1, 0, '{"skipped": [{"line": 2, "column": null, "name": null, "reason": "r"}, {"line": 3, "column": 1, "name": "T", "reason": "r"}, {"line": 4, "column": 1, "name": "T", "reason": "r"}]}'
     FROM app.api_token WHERE token_hash = '${tok.u.hash}';
 INSERT INTO app.base_import_item (import_id, workspace_id, number, origin_table, origin_id, title, data, outcome, result)

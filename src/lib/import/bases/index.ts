@@ -41,6 +41,11 @@ export {
   type BaseOverwrite,
   type RequestBaseExecutionResult,
 } from "./execute";
+export {
+  listBaseImportFiles,
+  type BaseImportFile,
+  type BaseImportFilePage,
+} from "./files";
 export { BASE_IMPORT_JOB } from "./job";
 export type {
   BaseDecision,
@@ -63,7 +68,7 @@ export type { StructureGap } from "./structure";
 export * from "./upload";
 
 /**
- * Imports of tables with their entries and links into a base. An import belongs to the actor that
+ * Imports of tables with their entries, links and files into a base. An import belongs to the actor that
  * made it, the account in person or one of its tokens, and is only reached with project.edit in its
  * base. To everybody else it does not exist, and because nobody else sees an import, it is not
  * recorded as a change of the workspace either.
@@ -324,7 +329,7 @@ export async function discardBaseImport(
   return withActingAccount(actor, async (client) => {
     const refused = await lockBaseImport(client, importId, version);
     if (refused) return refused;
-    // A trigger puts the content on the list of what the worker removes from the storage.
+    // A trigger puts the contents on the list of what the worker removes from the storage.
     await client.query("DELETE FROM base_import WHERE id = $1", [importId]);
     return { status: "discarded" as const };
   });

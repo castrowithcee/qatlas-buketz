@@ -7,7 +7,9 @@ import {
 } from "./compare";
 import type { ComparedBaseItem } from "./comparison";
 import { countBaseEntry, nothingCounted, reconcileBaseEntry } from "./count";
+import type { ResolvedFile } from "./files";
 import {
+  archivedEntrySchema,
   entrySchema,
   type BaseStructure,
   type SourceField,
@@ -174,6 +176,7 @@ describe("a new entry", () => {
     expect(newEntry(table, item)).toEqual({
       values: { "f-name": "Bohrer", "f-state": null, "f-sum": "3" },
       description: undefined,
+      hasAttachments: false,
       hasLinks: true,
       problems: [],
     });
@@ -195,6 +198,7 @@ describe("a new entry", () => {
     expect(newEntry(table, item)).toEqual({
       values: { "f-name": "Bohrer" },
       description: undefined,
+      hasAttachments: false,
       hasLinks: false,
       problems: [
         problem("not_created", "state"),
@@ -253,6 +257,7 @@ describe("the links of an entry", () => {
     expect(changedEntry(table, item)).toEqual({
       values: { "f-name": "Neu", "f-parts": ["e-2"], "f-owner": [] },
       description: undefined,
+      hasAttachments: false,
       hasLinks: true,
       problems: [],
     });
@@ -376,6 +381,87 @@ describe("the reconciliation", () => {
     expect(lost.total).toMatchObject({
       values: { source: 2, base: 1 },
       exceptions: 1,
+    });
+  });
+});
+
+describe("the files of an entry", () => {
+  const table: SourceTable = {
+    ...{ id: "T", name: "T", entryCount: 1 },
+    fields: [{ id: "pics", name: "pics", type: "file" }],
+  };
+  const structure: BaseStructure = {
+    ...{ base: { name: "B" }, persons: [], files: [], folders: [] },
+    ...{ ignored: [], notTaken: [], tables: [table] },
+  };
+  const plan = resolveBaseMapping(structure, [], {
+    tables: [{ id: "t", name: "T", fields: [target("pics", "file")] }],
+    ...{ persons: [], origins: new Map() },
+  });
+  const files = new Map<string, ResolvedFile>([
+    ["1", { state: "same", name: "1", fileId: "f1" }],
+    ["2", { state: "new", name: "2", fileId: null }],
+    ["3", { state: "different", name: "3", fileId: "f3" }],
+  ]);
+  const item = (
+    pics: string[],
+    attached: string[],
+    current: Pick<CurrentEntry, "values" | "attachments"> | null,
+  ): ComparedBaseItem => {
+    const data = archivedEntrySchema.parse({
+      ...{ id: "1", values: { pics } },
+      attachments: { files: attached, hidden: 0, unavailable: 0 },
+    });
+    const entry = current && {
+      id: "e",
+      description: "",
+      version: 1,
+      ...current,
+    };
+    const linked = new Map<string, LinkedEntry[]>();
+    return {
+      ...{ number: 1, table: "T", data, version: 1, current: entry, linked },
+      ...compareEntry(
+        plan.tables.get("T")!,
+        data,
+        entry,
+        linked,
+        valueContext(plan, structure),
+        files,
+      ),
+    };
+  };
+  const at = plan.tables.get("T")!;
+
+  it("that could not be created are told and the others come", () => {
+    expect(newEntry(at, item(["1", "2"], ["2"], null))).toMatchObject({
+      values: { "f-pics": ["f1"] },
+      hasAttachments: true,
+      problems: [problem("missing_file", "pics", { references: ["2"] })],
+    });
+  });
+
+  it("keep their list when only the content of one changes", () => {
+    const own = item(["1", "3"], [], {
+      ...{ values: { "f-pics": ["f1", "f3"] }, attachments: [] },
+    });
+    expect(own.outcome).toBe("different");
+    expect(changedEntry(at, own)).toMatchObject({
+      ...{ values: { "f-pics": ["f1", "f3"] }, problems: [] },
+      hasAttachments: false,
+    });
+  });
+
+  it("count at every place that names them", () => {
+    const own = item(["1", "3"], ["1", "2"], {
+      ...{ values: { "f-pics": ["f1"] }, attachments: ["f1"] },
+    });
+    const total = nothingCounted(plan);
+    countBaseEntry(total, at, own, reconcileBaseEntry(own));
+    expect(total).toMatchObject({
+      files: { source: 4, base: 2 },
+      values: { source: 0, base: 0 },
+      tables: [{ fields: [{ source: 2, base: 1 }] }],
     });
   });
 });

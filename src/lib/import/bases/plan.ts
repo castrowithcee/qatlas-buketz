@@ -83,7 +83,7 @@ export function fieldMoves(
 
 type Values = Record<string, unknown>;
 
-/** The value without options that could not be added, and whether there were any. */
+/** The value without options and files that could not be added, and whether there were any. */
 function known(value: MappedValue): { value: unknown; isWhole: boolean } {
   if (Array.isArray(value)) {
     const ids = value.filter((id) => typeof id === "string");
@@ -104,23 +104,39 @@ function put(
 ): void {
   const { value, isWhole } = known(mapped);
   if (!isWhole || (!field.target && value !== null)) {
-    problems.push(problem("not_created", field.source.id));
+    problems.push(
+      field.target && field.type === "file"
+        ? missingFiles(field.source.id, mapped as MappedId[])
+        : problem("not_created", field.source.id),
+    );
   }
   if (field.target && (isWhole || value !== null)) {
     values[field.target.id] = value;
   }
 }
 
+/** Files of the archive that did not become one of the base. */
+export const missingFiles = (field: string | null, files: MappedId[]) =>
+  problem("missing_file", field, {
+    references: files.flatMap((id) =>
+      typeof id === "string" ? [] : id.originId,
+    ),
+  });
+
 const isEmptyList = (value: MappedValue) =>
   Array.isArray(value) && value.length === 0;
 
-/** What a new entry starts with. Its links follow when the entries at both ends are there. */
+/**
+ * What a new entry starts with. Its links follow when the entries at both ends are there, and the files
+ * attached to it before them.
+ */
 export function newEntry(
   { fields, target }: TablePlan,
-  { values: mapped, description }: ComparedBaseItem,
+  { values: mapped, description, attachments }: ComparedBaseItem,
 ): {
   values: Values;
   description?: string;
+  hasAttachments: boolean;
   hasLinks: boolean;
   problems: BaseProblem[];
 } {
@@ -134,16 +150,18 @@ export function newEntry(
   let hasLinks = false;
   for (const [id, value] of mapped) {
     const field = fields.get(id)!;
+    if (field.type === "file" && isEmptyList(value)) continue;
     if (field.type !== "link") put(values, problems, field, value);
     else if (!isEmptyList(value)) {
       if (field.target) hasLinks = true;
       else problems.push(problem("not_created", id));
     }
   }
-  return { values, description, hasLinks, problems };
+  const hasAttachments = Boolean(attachments?.length);
+  return { values, description, hasAttachments, hasLinks, problems };
 }
 
-const idsOf = (value: unknown): string[] =>
+export const idsOf = (value: unknown): string[] =>
   (Array.isArray(value) ? value : []).filter((id) => typeof id === "string");
 
 /**
@@ -152,19 +170,24 @@ const idsOf = (value: unknown): string[] =>
  */
 export function changedEntry(
   { fields }: TablePlan,
-  { changes }: Pick<ComparedBaseItem, "changes">,
+  { changes, values: mapped }: Pick<ComparedBaseItem, "changes" | "values">,
 ): ReturnType<typeof newEntry> {
   const values: Values = {};
   const problems: BaseProblem[] = [];
   let description: string | undefined;
+  let hasAttachments = false;
   let hasLinks = false;
   for (const { field: id, oldValue, newValue } of changes) {
     if (id === null) {
-      description = newValue as string;
+      if (Array.isArray(newValue)) hasAttachments = true;
+      else description = newValue as string;
       continue;
     }
     const field = fields.get(id)!;
-    if (field.type !== "link") {
+    if (field.type === "file") {
+      // The change also tells of a file that only has another content.
+      put(values, problems, field, mapped.get(id)!);
+    } else if (field.type !== "link") {
       put(values, problems, field, newValue);
     } else if (!field.target) {
       problems.push(problem("not_created", id));
@@ -176,7 +199,7 @@ export function changedEntry(
       if (kept.length < wanted.size) hasLinks = true;
     }
   }
-  return { values, description, hasLinks, problems };
+  return { values, description, hasAttachments, hasLinks, problems };
 }
 
 /** The lists of links to write, by the id of the field in the base. */

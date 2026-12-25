@@ -8,8 +8,10 @@ import {
   type PendingContent,
   type ReceivedContent,
 } from "@/lib/files";
+import { MAX_INPUT_BYTES } from "@/lib/reader/protocol";
 import type { CsvDelimiter } from "../csv";
 import { EXECUTION_SHOWN_SQL } from "../job";
+import { isArchive } from "./archive";
 import type { BaseCsvOptions } from "./csv";
 import {
   lockBaseImport,
@@ -21,7 +23,7 @@ import { enqueueBaseImport } from "./job";
 import { MAX_BASE_FILE_BYTES, type BaseImportFormat } from "./rules";
 
 /**
- * What goes into an import: one file. The app only puts its content into the storage, in the steps
+ * What goes into an import: one file, an archive or not. The app only puts its content into the storage, in the steps
  * of every upload (src/lib/files/upload.ts). The worker reads it.
  */
 
@@ -81,13 +83,18 @@ export async function beginBaseUpload(
  * Gives the pending content to the import, in place of an earlier one. Everything is checked again, it
  * may have changed while the content arrived.
  */
-export function releaseBaseUpload(
+export async function releaseBaseUpload(
   actor: Actor,
   { storageKey, importId }: PendingBaseUpload,
   { size, sha256 }: ReceivedContent,
 ): Promise<{ status: "released"; bytes: number } | BaseUploadRefusal> {
+  if (
+    size > MAX_INPUT_BYTES ||
+    (size > MAX_BASE_FILE_BYTES && !(await isArchive({ storageKey, size })))
+  ) {
+    return { status: "too_large" };
+  }
   return withActingAccount(actor, async (client) => {
-    if (size > MAX_BASE_FILE_BYTES) return { status: "too_large" as const };
     // One upload after the other.
     await client.query(
       "SELECT 1 FROM base_import WHERE id = $1 FOR NO KEY UPDATE",

@@ -1,4 +1,6 @@
 /** Without database access. */
+import { ARCHIVE_ERRORS } from "../archive-rules";
+
 export { MAX_FIELD_OPTIONS } from "@/lib/bases/rules";
 
 export const BASE_IMPORT_FORMATS = ["buketz-base", "csv"] as const;
@@ -24,6 +26,10 @@ export const BASE_IMPORT_ERRORS = [
   "format_newer",
   "invalid_csv",
   "too_large",
+  /** Those of a ZIP. */
+  ...ARCHIVE_ERRORS,
+  "archive_entries",
+  "unsafe_path",
   "content_missing",
   "base_archived",
   "internal",
@@ -93,6 +99,27 @@ export const BASE_PREVIEW_OUTCOMES = [
 ] as const;
 export type BasePreviewOutcome = (typeof BASE_PREVIEW_OUTCOMES)[number];
 
+/**
+ * Why an archive does not bring the content of a file along. missing_file: it has none. damaged_file: it has
+ * another one than it says. large_file: it is larger than what this instance takes.
+ */
+export const BASE_FILE_GAPS = [
+  "missing_file",
+  "damaged_file",
+  "large_file",
+] as const;
+export type BaseFileGap = (typeof BASE_FILE_GAPS)[number];
+/** unavailable_file: an earlier import made it, but the account does not see it now. Why is not told. */
+const BASE_FILE_LOSSES = [...BASE_FILE_GAPS, "unavailable_file"] as const;
+/** Where a file of the source stands. different: the content in the base is another one. */
+export const BASE_FILE_STATES = [
+  "new",
+  "same",
+  "different",
+  ...BASE_FILE_LOSSES,
+] as const;
+export type BaseFileState = (typeof BASE_FILE_STATES)[number];
+
 /** Why a value of an entry, or the entry itself, does not come. */
 export const BASE_EXCEPTIONS = [
   "invalid_value",
@@ -100,6 +127,8 @@ export const BASE_EXCEPTIONS = [
   "unknown_option",
   "unknown_person",
   "unknown_file",
+  ...BASE_FILE_LOSSES,
+  "too_many_files",
   "inactive_option",
   "missing_link",
   "too_many_links",
@@ -132,6 +161,8 @@ export const BASE_PROBLEM_CODES = [
   "invalid_value",
   "missing_link",
   "link_taken",
+  "missing_file",
+  "too_many_files",
   "in_trash",
 ] as const;
 export type BaseProblemCode = (typeof BASE_PROBLEM_CODES)[number];

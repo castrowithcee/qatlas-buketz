@@ -62,7 +62,7 @@ export async function loadBaseTargets(
   }>(
     `SELECT kind, origin_table AS "table", origin_field AS field, origin_id AS source,
             COALESCE(table_id, field_id, option_id) AS id
-       FROM base_import_origin WHERE base_id = $1 AND source = $2 AND kind <> 'entry'`,
+       FROM base_import_origin WHERE base_id = $1 AND source = $2 AND kind IN ('table', 'field', 'option')`,
     [baseId, source],
   );
   const targets: BaseTargets = {
