@@ -3,15 +3,16 @@ import { projectHandoverSchema } from "@/lib/api/endpoints/uebergabe";
 import { workspaceParamsSchema } from "@/lib/api/endpoints/zugriff";
 import { parseBody, parseInput } from "@/lib/api/input";
 import { apiRoute } from "@/lib/api/route";
-import { HANDOVER_MAX_PROJECTS, handOverProjects } from "@/lib/projects";
-import { throwHandoverRefusal } from "./refusal";
+import { HANDOVER_MAX_PLACES } from "@/lib/places/handover-rules";
+import { handOverProjects } from "@/lib/projects";
+import { throwHandoverRefusal } from "../handover-refusal";
 
 export const dynamic = "force-dynamic";
 
 export const POST = apiRoute(
   {
     access: "session",
-    changes: countNamed("projects", HANDOVER_MAX_PROJECTS),
+    changes: countNamed("projects", HANDOVER_MAX_PLACES),
   },
   async ({ request, auth, params }) => {
     const { workspaceId } = parseInput(
@@ -29,7 +30,8 @@ export const POST = apiRoute(
       projects,
       choice,
     );
-    if (result.status !== "handed_over") return throwHandoverRefusal(result);
+    if (result.status !== "handed_over")
+      return throwHandoverRefusal(result, "projects");
     return Response.json({ projects: result.projects });
   },
 );

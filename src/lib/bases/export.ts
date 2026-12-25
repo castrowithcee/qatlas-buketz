@@ -82,6 +82,7 @@ export type ExportedEntry = BaseEntry & {
     unavailable: number;
   };
 };
+export type CalculationBudget = { ms: number };
 /** Where a page of entries ended. */
 export type ExportedEntryCursor = { position: string; id: string };
 
@@ -118,7 +119,7 @@ async function selectPage(
 
 /**
  * The entries of a table in its order with all that belongs to them, and every link with the name of its target.
- * reading: the same for all pages, so that they agree on the time. Null when the actor does not see the table.
+ * Null when the actor does not see the table.
  */
 export function listBaseEntriesForExport(
   actor: Actor,
@@ -127,7 +128,10 @@ export function listBaseEntriesForExport(
   input: {
     limit: number;
     after: ExportedEntryCursor | null;
+    /** The same for all pages, so that they agree on the time. */
     reading: FormulaReading;
+    /** What is left for all pages to calculate again what one call does not reach. Goes down with each of them. */
+    budget: CalculationBudget;
   },
 ): Promise<{
   items: ExportedEntry[];
@@ -150,13 +154,7 @@ export function listBaseEntriesForExport(
       undefined,
       2 ** 31 - 1,
     );
-    const entries = await addAllFormulas(
-      client,
-      tableId,
-      shape,
-      linked,
-      input.reading,
-    );
+    const entries = await addAllFormulas(client, tableId, shape, linked, input);
     const attached = new Map(
       (
         await selectEntryFiles(
@@ -193,36 +191,51 @@ export function listBaseEntriesForExport(
   });
 }
 
-/** Whether a formula may only lack its value because the call has spent its time on others. */
-const isCutShort = ({ formulas = {} }: BaseEntry) =>
+/** Whether a formula lacks its value only because calculating takes too long. */
+export const isCutShort = ({ formulas = {} }: Pick<BaseEntry, "formulas">) =>
   Object.values(formulas).some(
     (told) =>
       told.status === "not_calculated" ||
       (told.status === "error" && told.message === TOO_LONG.message),
   );
 
-/** Asks again for the entries that one call does not reach, as long as that gets any further. */
+/**
+ * Asks again for the entries that one call does not reach: together as long as that gets any further, then one by
+ * one, which gives each of them the time of a whole call.
+ */
 async function addAllFormulas(
   client: PoolClient,
   tableId: string,
   shape: EntryShape,
   entries: BaseEntry[],
-  reading: FormulaReading,
+  { reading, budget }: { reading: FormulaReading; budget: CalculationBudget },
 ): Promise<BaseEntry[]> {
   const found = new Map<string, BaseEntry>();
-  let left = entries;
-  for (let before = Infinity; left.length > 0 && left.length < before;) {
-    before = left.length;
+  const calculate = async (some: BaseEntry[]) => {
     const told = await addFormulas(
       client,
       tableId,
       shape,
-      left,
+      some,
       undefined,
       reading,
     );
     for (const entry of told) found.set(entry.id, entry);
-    left = left.filter(({ id }) => isCutShort(found.get(id)!));
+    return some.filter(({ id }) => isCutShort(found.get(id)!));
+  };
+  let left = await calculate(entries);
+  let isStuck = false;
+  while (left.length > 0 && budget.ms > 0) {
+    const start = performance.now();
+    if (isStuck) {
+      await calculate(left.slice(0, 1));
+      left = left.slice(1);
+    } else {
+      const still = await calculate(left);
+      isStuck = still.length === left.length;
+      left = still;
+    }
+    budget.ms -= performance.now() - start;
   }
   return entries.map(({ id }) => found.get(id)!);
 }
@@ -277,28 +290,23 @@ export function listBaseCommentsForExport(
 type Named = { id: string; name: string };
 
 /**
- * The names of accounts: of all of `named`, which has to come from entries that the actor reads, and of those of
- * `mentioned` that see the base. Whatever else a view or a rule holds stays without one.
+ * The names of accounts by their id, as far as they are there. The ids have to come from entries that the actor
+ * reads. With seeing, a base, they can come from anywhere: only accounts that see it are named.
  */
-export function namePeopleForExport(
+export function getAccountNames(
   actor: Actor,
-  baseId: string,
-  named: string[],
-  mentioned: string[] = [],
-): Promise<Named[]> {
-  const [known, asked] = [named, mentioned].map((ids) =>
-    ids.filter((id) => UUID.test(id)),
-  );
-  if (known!.length + asked!.length === 0) return Promise.resolve([]);
+  accountIds: string[],
+  seeing?: string,
+): Promise<Map<string, string>> {
+  const ids = accountIds.filter((id) => UUID.test(id));
+  if (ids.length === 0) return Promise.resolve(new Map());
   return withActingAccount(actor, async (client) => {
     const { rows } = await client.query<Named>(
-      `SELECT u.id, u.name FROM auth_user u WHERE u.id = ANY ($1::uuid[])
-        UNION
-       SELECT u.id, u.name FROM auth_user u
-        WHERE u.id = ANY ($2::uuid[]) AND u.id IN (SELECT app.accounts_with_permission($3, 'project.view'))`,
-      [known, asked, baseId],
+      `SELECT id, name FROM auth_user WHERE id = ANY ($1::uuid[])
+        ${seeing ? "AND id IN (SELECT app.accounts_with_permission($2, 'project.view'))" : ""}`,
+      seeing ? [ids, seeing] : [ids],
     );
-    return rows;
+    return new Map(rows.map(({ id, name }) => [id, name]));
   });
 }
 

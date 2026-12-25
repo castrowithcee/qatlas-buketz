@@ -27,7 +27,7 @@ export default async function InspectedAreaPage({
       { limit: FILES_PER_PART, after: null },
     ));
   if (!files) return <IsOver />;
-  const { member, pages, projects, boards } = area;
+  const { member, pages, projects, boards, bases } = area;
 
   return (
     <AppPage
@@ -36,8 +36,8 @@ export default async function InspectedAreaPage({
       back={{ href: home.href, label: home.back }}
     >
       <p className="text-muted text-sm">
-        Nur zum Lesen. Was das Team braucht, kopierst du in ein Projekt oder
-        einen Teamspace.
+        Nur zum Lesen. Was das Team braucht, kopierst du in ein Projekt, einen
+        Teamspace oder eine Base.
       </p>
       <Section title="Seiten" isWide>
         <PageTree pages={pages} />
@@ -50,6 +50,11 @@ export default async function InspectedAreaPage({
       {boards.length > 0 && (
         <Section title="Boards" isWide>
           <NamedList kind="board" items={boards} label="Boards" />
+        </Section>
+      )}
+      {bases.length > 0 && (
+        <Section title="Eigene Bases" isWide>
+          <NamedList kind="base" items={bases} label="Eigene Bases" />
         </Section>
       )}
       <Section title="Dateien" isWide>

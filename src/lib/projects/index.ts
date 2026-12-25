@@ -46,7 +46,6 @@ import type { ProjectSharing } from "./sharing";
 export * from "./details";
 export * from "./export";
 export * from "./handover";
-export { HANDOVER_MAX_PROJECTS } from "./handover-rules";
 export * from "./history-access";
 export * from "./members";
 export * from "./overview";

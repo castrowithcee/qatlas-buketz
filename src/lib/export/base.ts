@@ -12,6 +12,7 @@ import { listBaseAutomations, type BaseAutomation } from "@/lib/automations";
 import {
   countBaseTrash,
   findSeenTargets,
+  getAccountNames,
   getBaseExportHead,
   listBaseCommentsForExport,
   listBaseEntriesForExport,
@@ -20,8 +21,8 @@ import {
   listBaseFields,
   listBaseTables,
   listBaseViews,
-  namePeopleForExport,
   nameTablesForExport,
+  type BaseField,
   type BaseFieldCursor,
   type BaseFieldOptionCursor,
   type BaseTable,
@@ -35,8 +36,13 @@ import { startReading, type FormulaReading } from "@/lib/bases/formula-live";
 import type { EntryCursor } from "@/lib/db/entries";
 import { hasOptions } from "@/lib/fields/value";
 import { getFilesForArchive } from "@/lib/files";
-import { BASE_FORMAT, BASE_FORMAT_VERSION } from "@/lib/import/bases/format";
-import { readHeldEverywhere } from "@/lib/permissions";
+import {
+  BASE_FORMAT,
+  BASE_FORMAT_VERSION,
+  type SourceField,
+} from "@/lib/import/bases/format";
+import { readAllHeldPermissions } from "@/lib/permissions";
+import type { ExportScope } from "@/lib/places/private";
 import { listBaseWebhooks, type BaseWebhook } from "@/lib/webhooks";
 import {
   fileEntries,
@@ -49,7 +55,8 @@ import {
   csvHeader,
   csvRow,
   exportedEntry,
-  exportedField,
+  exportedFields,
+  exportedName,
   toColumn,
   type Column,
 } from "./base-format";
@@ -80,8 +87,10 @@ import { zip, type ZipEntry } from "./zip";
 const PAGE = 100;
 const ENTRY_PAGE = 500;
 const ID_PAGE = 1000;
+/** Of a table, for the formulas that a page of entries has no time for. */
+const CALCULATION_MS = 30_000;
 
-export type BaseHead = {
+type BaseHead = {
   id: string;
   name: string;
   /** What the document says before its lists. */
@@ -115,7 +124,7 @@ export async function readBaseHead(
       format: BASE_FORMAT,
       formatVersion: BASE_FORMAT_VERSION,
       exportedAt: asOf,
-      exportedBy,
+      exportedBy: personOf(exportedBy),
       source: `buketz:${base.id}`,
       base: { ...base, symbol: await exportedSymbol(actor, base.id) },
       notIncluded: {
@@ -132,8 +141,15 @@ export async function readBaseHead(
   };
 }
 
+const personOf = ({ id, name }: { id: string; name: string }) => ({
+  id,
+  name: exportedName(name),
+});
+
 export type BaseExportContext = {
   actor: Actor;
+  /** own: about the own personal area, whose archive only has the contents of the files in it. */
+  scope?: ExportScope;
   /**
    * Throws unless the actor still has access to all of the places. Awaited before what belongs to the base is
    * written: the snapshot itself never notices that a right has ended.
@@ -145,16 +161,24 @@ export type BaseExportContext = {
 
 /** What the lists of one base have in common. */
 type Reading = BaseExportContext & {
-  head: BaseHead;
+  baseId: string;
+  /** The base again when all of it is in the file, null for a table by itself. */
+  within: string | null;
+  seesHistory: boolean;
   /** Of the accounts named so far. As many as there are at most, however large the base is. */
   people: Map<string, string>;
   formulas: FormulaReading;
 };
-const startBase = (head: BaseHead, context: BaseExportContext): Reading => ({
+const startBase = (
+  { id, seesHistory, asOf }: BaseHead,
+  context: BaseExportContext,
+): Reading => ({
   ...context,
-  head,
+  baseId: id,
+  within: id,
+  seesHistory,
   people: new Map(),
-  formulas: startReading([], head.asOf),
+  formulas: startReading([], asOf),
 });
 
 /** What the lists of the document leave for the ones behind them. */
@@ -169,14 +193,14 @@ type Collected = {
   conditions: Map<string, ConditionKind>;
 };
 
-const tablesOf = ({ actor, head }: Reading) =>
+const tablesOf = ({ actor, baseId }: Reading) =>
   allPages((after: BaseTableCursor | null) =>
-    listBaseTables(actor, head.id, { limit: PAGE, after }),
+    listBaseTables(actor, baseId, { limit: PAGE, after }),
   );
 
 /** All fields of a table with their options. A table has some hundred at most. */
 async function columnsOf(
-  { actor, head }: Reading,
+  { actor, baseId, within }: Reading,
   tableId: string,
 ): Promise<Column[]> {
   const options = (at: { baseId: string; tableId: string; fieldId: string }) =>
@@ -190,15 +214,15 @@ async function columnsOf(
     );
   const columns: Column[] = [];
   for await (const field of allPages((after: BaseFieldCursor | null) =>
-    listBaseFields(actor, head.id, tableId, { limit: PAGE, after }),
+    listBaseFields(actor, baseId, tableId, { limit: PAGE, after }),
   )) {
     const read = field.lookup?.target;
     columns.push(
       toColumn(
         field,
-        head.id,
+        within,
         hasOptions(field.type)
-          ? await options({ baseId: head.id, tableId, fieldId: field.id })
+          ? await options({ baseId: baseId, tableId, fieldId: field.id })
           : [],
         read && hasOptions(read.type) ? await options(read) : [],
       ),
@@ -207,45 +231,46 @@ async function columnsOf(
   return columns;
 }
 
-/** The entries of a table, page by page, once the names of the accounts in them are known. */
+/** The entries of a table as they are, page by page, once the names of the accounts in them are known. */
 async function* entryPages(
   reading: Reading,
   tableId: string,
   columns: Column[],
 ) {
-  const { actor, head, people, formulas, enterPlaces } = reading;
+  const { actor, baseId, formulas, enterPlaces } = reading;
+  const budget = { ms: CALCULATION_MS };
   for await (const page of allPages(
     async (after: ExportedEntryCursor | null) => {
-      const found = await listBaseEntriesForExport(actor, head.id, tableId, {
+      const found = await listBaseEntriesForExport(actor, baseId, tableId, {
         limit: ENTRY_PAGE,
         after,
         reading: formulas,
+        budget,
       });
       return found && { items: [found.items], next: found.next };
     },
   )) {
-    await enterPlaces([head.id]);
+    await enterPlaces([baseId]);
     await learnNames(
       reading,
       page.flatMap((entry) => accountsIn(entry, columns)),
     );
-    yield {
-      entries: await withSeenTexts(reading, page, "description"),
-      people,
-    };
+    yield page;
   }
 }
 
+/** An account that is not there any more has a name as well, because the entries name it. */
 async function learnNames(
-  { actor, head, people }: Reading,
-  accounts: string[],
+  { actor, people }: Reading,
+  accounts: Iterable<string>,
 ): Promise<void> {
-  const unknown = new Set(accounts.filter((id) => !people.has(id)));
-  if (unknown.size === 0) return;
-  for (const { id, name } of await namePeopleForExport(actor, head.id, [
-    ...unknown,
-  ])) {
-    people.set(id, name);
+  const unknown = [...new Set(accounts)].filter((id) => !people.has(id));
+  for (let at = 0; at < unknown.length; at += ID_PAGE) {
+    const some = unknown.slice(at, at + ID_PAGE);
+    const names = await getAccountNames(actor, some);
+    for (const id of some) {
+      people.set(id, exportedName(names.get(id) ?? "Gelöschtes Konto"));
+    }
   }
 }
 
@@ -253,13 +278,13 @@ async function learnNames(
 async function withSeenTexts<
   K extends string,
   T extends Record<K, string | null>,
->({ actor, head }: Reading, objects: T[], key: K): Promise<T[]> {
+>({ actor, baseId }: Reading, objects: T[], key: K): Promise<T[]> {
   const instance = readAuthEnv().publicUrl;
   const targets = objects.flatMap((object) =>
     textTargets(object[key] ?? "", instance),
   );
   if (targets.length === 0) return objects;
-  const seen = await findSeenTargets(actor, head.id, targets);
+  const seen = await findSeenTargets(actor, baseId, targets);
   return objects.map((object) => {
     const text: string | null = object[key];
     return text === null
@@ -270,7 +295,7 @@ async function withSeenTexts<
 
 /** The same in the conditions of a view or an app, in place. Notes the accounts in it as well. */
 async function hideUnseen(
-  { actor, head }: Reading,
+  { actor, baseId }: Reading,
   collected: Collected,
   value: unknown,
 ): Promise<void> {
@@ -280,7 +305,7 @@ async function hideUnseen(
   hideInConditions(
     value,
     conditions,
-    await findSeenTargets(actor, head.id, targets),
+    await findSeenTargets(actor, baseId, targets),
   );
 }
 
@@ -300,13 +325,26 @@ async function* tables(reading: Reading, collected: Collected) {
 }
 
 async function fields(
-  { actor, head }: Reading,
+  reading: Reading,
   { conditions, mentioned }: Collected,
   columns: Column[],
 ) {
+  for (const { field } of columns) {
+    const { id, type, defaultValue } = field;
+    const kind = conditionKind(field);
+    if (kind) conditions.set(id, kind);
+    if (type === "person" && defaultValue) mentioned.add(String(defaultValue));
+  }
+  return sourceFields(reading, columns);
+}
+
+async function sourceFields(
+  { actor, within }: Reading,
+  columns: Column[],
+): Promise<SourceField[]> {
   const outside = columns.flatMap(({ field: { link, lookup } }) =>
     [link?.target, lookup?.target].filter(
-      (target) => target && target.baseId !== head.id,
+      (target) => target && target.baseId !== within,
     ),
   );
   const names = await nameTablesForExport(
@@ -314,13 +352,7 @@ async function fields(
     outside.map((target) => target!.tableId),
     outside.flatMap((target) => target!.fieldId ?? []),
   );
-  return columns.map((column) => {
-    const { id, type, defaultValue } = column.field;
-    const kind = conditionKind(column.field);
-    if (kind) conditions.set(id, kind);
-    if (type === "person" && defaultValue) mentioned.add(String(defaultValue));
-    return exportedField(column, head.id, names);
-  });
+  return exportedFields(columns, within, names);
 }
 
 async function* entries(
@@ -329,9 +361,9 @@ async function* entries(
   table: BaseTable,
   columns: Column[],
 ) {
-  const { seesHistory } = reading.head;
+  const { seesHistory, people } = reading;
   for await (const page of entryPages(reading, table.id, columns)) {
-    for (const entry of page.entries) {
+    for (const entry of await withSeenTexts(reading, page, "description")) {
       const lists = [entry.attachments, ...Object.values(entry.files ?? {})];
       for (const { files: some } of lists) {
         for (const { id, name } of some) files.set(id, name);
@@ -341,16 +373,16 @@ async function* entries(
         if (entry.createdBy) named.add(entry.createdBy);
         if (entry.updatedBy) named.add(entry.updatedBy);
       }
-      yield exportedEntry(entry, columns, page.people, seesHistory);
+      yield exportedEntry(entry, columns, people, seesHistory);
     }
   }
 }
 
 async function* comments(reading: Reading, table: BaseTable) {
-  const { actor, head, enterPlaces } = reading;
+  const { actor, baseId, enterPlaces } = reading;
   for await (const ids of allPages(
     async (after: ExportedEntryCursor | null) => {
-      const found = await listBaseEntryIdsForExport(actor, head.id, table.id, {
+      const found = await listBaseEntryIdsForExport(actor, baseId, table.id, {
         limit: ID_PAGE,
         after,
       });
@@ -365,7 +397,7 @@ async function* comments(reading: Reading, table: BaseTable) {
       return { items: [items.map(({ entry }) => entry)], next };
     })) {
       if (page.length === 0) continue;
-      await enterPlaces([head.id]);
+      await enterPlaces([baseId]);
       yield* await withSeenTexts(reading, page, "body");
     }
   }
@@ -376,9 +408,9 @@ async function* views(
   collected: Collected,
   table: BaseTable,
 ) {
-  const { actor, head } = reading;
+  const { actor, baseId } = reading;
   for await (const view of allPages((after: BaseViewCursor | null) =>
-    listBaseViews(actor, head.id, table.id, { limit: PAGE, after }),
+    listBaseViews(actor, baseId, table.id, { limit: PAGE, after }),
   )) {
     const { id, name, shared, own, presentation, options } = view;
     await hideUnseen(reading, collected, options);
@@ -411,7 +443,7 @@ const exportedRule = ({
   id,
   active,
   pauseReason,
-  account,
+  account: account && personOf(account),
   createdAt,
   trigger,
   action,
@@ -433,21 +465,19 @@ const exportedWebhook = ({
   tableIds,
   active,
   pauseReason,
-  account,
+  account: account && personOf(account),
   createdAt,
 });
 
 async function* apps(reading: Reading, collected: Collected) {
-  const { actor, head, enterPlaces } = reading;
+  const { actor, baseId, enterPlaces } = reading;
   for await (const app of allPages(
     (after: { position: string; id: string } | null) =>
-      listBaseApps(actor, head.id, { limit: PAGE, after }),
+      listBaseApps(actor, baseId, { limit: PAGE, after }),
   )) {
-    await enterPlaces([head.id]);
+    await enterPlaces([baseId]);
     const { id, name, description, icon, color, publishedAt } = app;
-    const published = publishedAt
-      ? await openBaseApp(actor, head.id, id)
-      : null;
+    const published = publishedAt ? await openBaseApp(actor, baseId, id) : null;
     if (publishedAt && !published) {
       throw new Error("A published app cannot be read");
     }
@@ -468,9 +498,12 @@ async function* apps(reading: Reading, collected: Collected) {
   }
 }
 
-async function draftOf({ actor, head }: Reading, { id, management }: BaseApp) {
+async function draftOf(
+  { actor, baseId }: Reading,
+  { id, management }: BaseApp,
+) {
   if (!management) return null;
-  const found = await getBaseAppDraft(actor, head.id, id);
+  const found = await getBaseAppDraft(actor, baseId, id);
   if (found.status !== "ok") throw new Error("A draft cannot be read");
   const { document, updatedAt } = found.draft;
   return { document, updatedAt };
@@ -482,15 +515,15 @@ async function* appVersions(
   collected: Collected,
   appId: string,
 ) {
-  const { actor, head } = reading;
+  const { actor, baseId } = reading;
   for await (const { number } of allPages(async (after: number | null) => {
-    const page = await listBaseAppVersions(actor, head.id, appId, {
+    const page = await listBaseAppVersions(actor, baseId, appId, {
       limit: PAGE,
       after,
     });
     return page.status === "ok" ? page : null;
   })) {
-    const found = await getBaseAppVersion(actor, head.id, appId, number);
+    const found = await getBaseAppVersion(actor, baseId, appId, number);
     if (found.status !== "ok") throw new Error("A version cannot be read");
     const { publishedAt, publishedBy, document, views } = found.version;
     const contents = { document, views };
@@ -499,40 +532,35 @@ async function* appVersions(
   }
 }
 
-async function* persons(
-  { actor, head, people }: Reading,
-  { named, mentioned }: Collected,
-) {
-  const ofEntries = [...named].filter((id) => !people.has(id));
+async function* persons(reading: Reading, { named, mentioned }: Collected) {
+  const { actor, baseId, people } = reading;
+  await learnNames(reading, named);
+  for (const id of named) yield { id, name: people.get(id)! };
   const others = [...mentioned].filter((id) => !named.has(id));
-  for (const [ids, isMentioned] of [
-    [ofEntries, false],
-    [others, true],
-  ] as const) {
-    for (let at = 0; at < ids.length; at += ID_PAGE) {
-      const some = ids.slice(at, at + ID_PAGE);
-      const found = isMentioned
-        ? await namePeopleForExport(actor, head.id, [], some)
-        : await namePeopleForExport(actor, head.id, some);
-      for (const { id, name } of found) {
-        people.set(id, name);
-        named.add(id);
-      }
+  for (let at = 0; at < others.length; at += ID_PAGE) {
+    const some = others.slice(at, at + ID_PAGE);
+    for (const [id, name] of await getAccountNames(actor, some, baseId)) {
+      yield { id, name: exportedName(name) };
     }
-  }
-  for (const id of named) {
-    const name = people.get(id);
-    if (name !== undefined) yield { id, name };
   }
 }
 
-async function* files({ actor, onFile }: Reading, { files: named }: Collected) {
+async function* files(
+  { actor, scope, onFile }: Reading,
+  { files: named }: Collected,
+) {
   const ids = [...named.keys()].sort();
   for (let at = 0; at < ids.length; at += PAGE) {
     const some = ids.slice(at, at + PAGE);
     const released = new Map(
       (await getFilesForArchive(actor, some)).map((file) => [file.id, file]),
     );
+    const inScope =
+      scope === "own"
+        ? new Set(
+            (await getFilesForArchive(actor, some, scope)).map(({ id }) => id),
+          )
+        : released;
     for (const id of some) {
       const file = released.get(id);
       // Only its uploader sees one that the virus scan has not released yet.
@@ -541,8 +569,8 @@ async function* files({ actor, onFile }: Reading, { files: named }: Collected) {
         continue;
       }
       const { name, size, contentType, sha256, version } = file;
-      const path = pathInArchive(id, name);
-      onFile?.({ id, version, path });
+      const path = inScope.has(id) ? pathInArchive(id, name) : null;
+      if (path !== null) onFile?.({ id, version, path });
       yield { id, name, size, contentType, sha256, version, path };
     }
   }
@@ -572,7 +600,7 @@ export function baseDocument(head: BaseHead, context: BaseExportContext) {
 }
 
 /** The CSV of every table below the folder. */
-export async function* baseTableFiles(
+async function* baseTableFiles(
   head: BaseHead,
   context: BaseExportContext,
   folder: string,
@@ -591,8 +619,95 @@ async function* csvText(reading: Reading, tableId: string) {
   const columns = await columnsOf(reading, tableId);
   yield csvHeader(columns);
   for await (const page of entryPages(reading, tableId, columns)) {
-    for (const entry of page.entries) yield csvRow(entry, columns, page.people);
+    for (const entry of await withSeenTexts(reading, page, "description")) {
+      yield csvRow(entry, columns, reading.people);
+    }
   }
+}
+
+export type ListedBase = { id: string; name: string; path: string };
+
+/**
+ * Bases in an archive that has more, below bases/: the document of each and beside it a folder with the CSV of its
+ * tables. listed gets where each document is.
+ */
+export async function* baseFiles(
+  baseIds: AsyncIterable<string> | Iterable<string>,
+  context: BaseExportContext,
+  listed: ListedBase[],
+): AsyncGenerator<ZipEntry> {
+  // For files and folders together, because a base can have the name of the file of another one.
+  const newName = uniqueNames();
+  for await (const id of baseIds) {
+    const head = await readListedBase(id, context);
+    const file = newName(safeBaseName(head.name, "Base"), ".json");
+    const folder = newName(file.slice(0, -".json".length), "");
+    const path = `bases/${file}`;
+    listed.push({ id, name: head.name, path });
+    yield {
+      name: path,
+      content: blocks(jsonText(baseDocument(head, context))),
+    };
+    yield* baseTableFiles(head, context, `bases/${folder}`);
+  }
+}
+
+/** The same as entries of a list, for a document without files beside it. */
+export async function* baseDocuments(
+  baseIds: AsyncIterable<string>,
+  context: BaseExportContext,
+) {
+  for await (const id of baseIds) {
+    const head = await readListedBase(id, context);
+    yield { id, name: head.name, document: baseDocument(head, context) };
+  }
+}
+
+async function readListedBase(
+  id: string,
+  { actor, enterPlaces }: BaseExportContext,
+): Promise<BaseHead> {
+  await enterPlaces([id]);
+  const head = await readBaseHead(actor, id);
+  if (!head) throw new Error("A listed base cannot be read");
+  return head;
+}
+
+/**
+ * A table without the rest of its base, for whoever makes something else of it: what its fields lead to is told by
+ * name, also within the base, and texts are as they were written. people has the names of all accounts in the
+ * entries that were read so far.
+ */
+export async function readSingleTable(
+  actor: Actor,
+  { id, baseId }: Pick<BaseTable, "id" | "baseId">,
+) {
+  const reading: Reading = {
+    ...{ actor, baseId, within: null, seesHistory: true },
+    ...{ people: new Map(), formulas: startReading() },
+    enterPlaces: async () => {},
+  };
+  const columns = await columnsOf(reading, id);
+  const sources = await sourceFields(reading, columns);
+  return {
+    fields: columns.map(
+      ({ field }, i): { field: BaseField; source: SourceField } => ({
+        field,
+        source: sources[i]!,
+      }),
+    ),
+    people: reading.people,
+    entries: (async function* () {
+      for await (const page of entryPages(reading, id, columns)) {
+        for (const entry of page) {
+          yield {
+            entry,
+            source: exportedEntry(entry, columns, reading.people, true),
+          };
+        }
+      }
+    })(),
+  };
 }
 
 /**
@@ -614,7 +729,7 @@ export async function exportBase(
       ...options,
       archive: true,
       needed: { "project.view": [found.base.id] },
-      readHeld: readHeldEverywhere,
+      readHeld: readAllHeldPermissions,
     },
     () => readBaseHead(actor, baseId),
     (head, context) => ({

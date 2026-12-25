@@ -6,7 +6,8 @@ import {
   csvHeader,
   csvRow,
   exportedEntry,
-  exportedField,
+  exportedFields,
+  exportedName,
   toColumn,
   type Column,
 } from "./base-format";
@@ -70,7 +71,13 @@ const entry = (more: Partial<ExportedEntry>): ExportedEntry => ({
 const people = new Map([["p1", "Ada"]]);
 
 describe("a field", () => {
-  const written = (one: Column) => exportedField(one, BASE, names);
+  // With the field that lookups read through.
+  const written = (one: Column, within: string | null = BASE) =>
+    exportedFields(
+      [one, column("innen", "link", link("entry", null))],
+      within,
+      names,
+    )[0]!;
 
   it("has its options and settings, and none of what only the app needs", () => {
     expect(
@@ -132,6 +139,40 @@ describe("a field", () => {
     expect(
       written(column("f", "lookup", lookup(OTHER, "text", null))).lookup,
     ).toEqual({ link: "innen", aggregation: null, field: null });
+  });
+
+  it("names all that it leads to when its table is alone in the file", () => {
+    const at = { baseId: BASE, tableId: "t2", fieldId: "f2" };
+    const field = column("a", "link", link("entry", at)).field;
+    const alone = toColumn(field, null, []);
+    expect(written(alone, null).link).toMatchObject({
+      ...{ table: null, otherSide: null },
+      outside: { table: { id: "t2", name: "Plätze" } },
+    });
+    expect(
+      exportedEntry(
+        entry({
+          values: { a: ["x"] },
+          links: { a: { targets: [{ id: "x", name: "Ziel" }], hidden: 0 } },
+        }),
+        [alone],
+        people,
+        true,
+      ).values,
+    ).toEqual({ a: [{ id: "x", name: "Ziel" }] });
+    expect(
+      written(column("d", "lookup", lookup(BASE, "text")), null).lookup,
+    ).toMatchObject({ field: null, type: "text", outside: {} });
+  });
+
+  it("is no lookup any more when its link is in the trash", () => {
+    const [field] = exportedFields(
+      [column("w", "lookup", lookup(OTHER, "text", null))],
+      BASE,
+      names,
+    );
+    expect(field).toMatchObject({ type: "text", sourceType: "lookup" });
+    expect(field).not.toHaveProperty("lookup");
   });
 
   it("has a formula as it is stored with the type of its results", () => {
@@ -231,6 +272,25 @@ describe("an entry", () => {
     expect(accountsIn(full, columns)).toEqual(["p1", "p1"]);
   });
 
+  it("does not call empty what is only hidden or in the trash", () => {
+    const nothing = { files: [], hidden: 0, unavailable: 0 };
+    const { values, hidden, unavailable } = exportedEntry(
+      entry({
+        links: { innen: { targets: [], hidden: 1 } },
+        files: { dateien: { ...nothing, unavailable: 2 } },
+      }),
+      columns,
+      people,
+      true,
+    );
+    expect(values).not.toHaveProperty("innen");
+    expect(values).not.toHaveProperty("dateien");
+    expect(values).toMatchObject({ aufgabe: [], leer: null });
+    expect({ hidden, unavailable }).toEqual({
+      ...{ hidden: { innen: 1 }, unavailable: { dateien: 2 } },
+    });
+  });
+
   it("reads in the CSV with names, safe from a spreadsheet and back again", () => {
     const text = csvHeader(columns) + csvRow(full, columns, people);
     expect(text).toContain(`"'=1+1"`);
@@ -266,4 +326,11 @@ describe("an entry", () => {
     expect(row).toBe(`"e1";"'-1234,5";"nein";"Eins\\|Zwei|Drei";""\r\n`);
     expect(csvHeader(some)).not.toContain("Verborgene");
   });
+});
+
+it("the name of an account fits the format, which has a limit for it", () => {
+  expect(exportedName(` ${"ä".repeat(300)}`)).toBe("ä".repeat(200));
+  expect(exportedName(`${"a".repeat(199)}😀`)).toHaveLength(200);
+  expect(exportedName(`${"a".repeat(199)}😀`).isWellFormed()).toBe(true);
+  expect(exportedName("  ")).toBe("Ohne Namen");
 });

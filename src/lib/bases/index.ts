@@ -113,6 +113,8 @@ export * from "./link-choices";
 export * from "./linking";
 export * from "./members";
 export * from "./options";
+export * from "./handover";
+export * from "./own";
 export * from "./rules";
 export type { BaseEntryRef } from "./shared";
 export * from "./views";
@@ -145,6 +147,8 @@ export {
 export type Base = {
   id: string;
   workspaceId: string;
+  /** The personal area it lies in, null for a base of the team. */
+  personalAreaId: string | null;
   name: string;
   /** Plain text, empty when there is none. */
   description: string;
@@ -161,6 +165,7 @@ export type Base = {
 };
 
 const COLUMNS = `b.id, b.workspace_id AS "workspaceId", b.name, b.description,
+       (SELECT pl.area_id FROM place pl WHERE pl.id = b.id) AS "personalAreaId",
        b.archived_at IS NOT NULL AS archived, b.time_zone AS "timeZone", b.version,
        ${responsibleGroupSql("b.id")} AS "responsibleGroup",
        (SELECT s.name FROM (${strongestRoleSql("b.id", "app.acting_account()")}) s) AS "roleName",
@@ -168,7 +173,7 @@ const COLUMNS = `b.id, b.workspace_id AS "workspaceId", b.name, b.description,
                                  ORDER BY bt.position, bt.id), '[]'::json)
           FROM base_table bt WHERE bt.base_id = b.id) AS tables`;
 
-async function selectBase(
+export async function selectBase(
   client: PoolClient,
   id: string,
 ): Promise<Base | null> {
@@ -185,7 +190,7 @@ export function getBase(actor: Actor, baseId: string): Promise<Base | null> {
   return withActingAccount(actor, (client) => selectBase(client, baseId));
 }
 
-async function isMember(
+export async function isMember(
   client: PoolClient,
   workspaceId: string,
 ): Promise<boolean> {
@@ -206,8 +211,8 @@ export type BasePage = {
 
 /**
  * One page of the bases of a workspace that the actor sees, sorted by lower(name), id: those in use,
- * or the archived ones, or of those the ones where a group has a role. Null when the workspace does
- * not exist for the actor.
+ * or the archived ones, or of those the ones where a group has a role or those in one personal area,
+ * null for the ones of the team. Null when the workspace does not exist for the actor.
  */
 export function listBasesPage(
   actor: Actor,
@@ -217,6 +222,7 @@ export function listBasesPage(
     limit: number;
     after: BasePageCursor | null;
     groupId?: string;
+    personalAreaId?: string | null;
   },
 ): Promise<BasePage | null> {
   if (!UUID.test(workspaceId)) return Promise.resolve(null);
@@ -230,6 +236,7 @@ export function listBasesPage(
           AND ($3::text IS NULL OR (lower(b.name), b.id) > ($3::text, $4::uuid))
           AND ($6::uuid IS NULL OR EXISTS (
                 SELECT 1 FROM place_group pg WHERE pg.place_id = b.id AND pg.group_id = $6::uuid))
+          AND ($7::boolean OR (SELECT pl.area_id FROM place pl WHERE pl.id = b.id) IS NOT DISTINCT FROM $8::uuid)
         ORDER BY lower(b.name), b.id
         LIMIT $5`,
       [
@@ -239,6 +246,8 @@ export function listBasesPage(
         input.after?.id ?? null,
         input.limit + 1,
         input.groupId ?? null,
+        input.personalAreaId === undefined,
+        input.personalAreaId ?? null,
       ],
     );
     const page = rows
@@ -273,9 +282,21 @@ export type WorkspaceBase = {
 };
 export type WorkspaceBases = { bases: WorkspaceBase[]; canCreate: boolean };
 
+/** What a WorkspaceBase has, of the base "b". $1 tells whether to count the entries. */
+export const WORKSPACE_BASE_COLUMNS = `b.id, b.name, b.version, b.archived_at IS NOT NULL AS archived,
+              b.archived_at IS NULL AND b.id IN (SELECT app.places_with_permission('project.edit')) AS "canEdit",
+              b.id IN (SELECT app.places_with_permission('project.manage')) AS "canManage",
+              (SELECT COALESCE(json_agg(json_build_object('id', bt.id, 'name', bt.name,
+                                        'description', bt.description, 'version', bt.version)
+                                        ORDER BY bt.position, bt.id), '[]'::json)
+                 FROM base_table bt WHERE bt.base_id = b.id) AS tables,
+              CASE WHEN $1::boolean THEN
+                (SELECT COALESCE(sum(${ENTRY_COUNT_SQL}), 0)::integer
+                   FROM base_table bt WHERE bt.base_id = b.id) END AS "entryCount"`;
+
 /**
- * All bases of a workspace that the actor sees, those in use or the archived ones, and whether it
- * may create one. Entries are counted on request only, because that reads them all. Null when the
+ * All bases of the team in a workspace that the actor sees, those in use or the archived ones, and
+ * whether it may create one. listOwnBases gives those in personal areas. Entries are counted on request only, because that reads them all. Null when the
  * workspace does not exist for the actor.
  */
 export function getWorkspaceBases(
@@ -287,24 +308,16 @@ export function getWorkspaceBases(
   return withActingAccount(actor, async (client) => {
     if (!(await isMember(client, workspaceId))) return null;
     const { rows } = await client.query<WorkspaceBase>(
-      `SELECT b.id, b.name, b.version, b.archived_at IS NOT NULL AS archived,
-              b.archived_at IS NULL AND b.id IN (SELECT app.places_with_permission('project.edit')) AS "canEdit",
-              b.id IN (SELECT app.places_with_permission('project.manage')) AS "canManage",
-              (SELECT COALESCE(json_agg(json_build_object('id', bt.id, 'name', bt.name,
-                                        'description', bt.description, 'version', bt.version)
-                                        ORDER BY bt.position, bt.id), '[]'::json)
-                 FROM base_table bt WHERE bt.base_id = b.id) AS tables,
-              CASE WHEN $3::boolean THEN
-                (SELECT COALESCE(sum(${ENTRY_COUNT_SQL}), 0)::integer
-                   FROM base_table bt WHERE bt.base_id = b.id) END AS "entryCount",
+      `SELECT ${WORKSPACE_BASE_COLUMNS},
               (SELECT COALESCE(json_agg(json_build_object('id', g.id, 'name', g.name)
                                         ORDER BY lower(g.name), g.id), '[]'::json)
                  FROM place_group pg JOIN account_group g ON g.id = pg.group_id
                 WHERE pg.place_id = b.id) AS groups
          FROM base b
-        WHERE b.workspace_id = $1 AND (b.archived_at IS NOT NULL) = $2::boolean
+        WHERE b.workspace_id = $2 AND (b.archived_at IS NOT NULL) = $3::boolean
+          AND b.id NOT IN (SELECT pl.id FROM place pl WHERE pl.area_id IS NOT NULL)
         ORDER BY lower(b.name), b.id`,
-      [workspaceId, archived, counts],
+      [counts, workspaceId, archived],
     );
     return {
       bases: rows,
@@ -317,9 +330,9 @@ export function getWorkspaceBases(
   });
 }
 
-function recordBase(
+export function recordBase(
   client: PoolClient,
-  { id, workspaceId, version }: Base,
+  { id, workspaceId, version }: Pick<Base, "id" | "workspaceId" | "version">,
 ): Promise<void> {
   return recordChange(client, {
     workspaceId,

@@ -16,16 +16,19 @@ export type HeldPermissions = Partial<
   Record<(typeof READING)[number], string[]>
 >;
 
-/** What the actor may read in the projects and teamspaces of a workspace, without those in personal areas. */
+/** What the actor may read in the projects, teamspaces and bases of the team in a workspace. */
 export const readHeldPermissions = (actor: Actor, workspaceId: string) =>
   readHeld(
     actor,
     workspaceId,
-    "kind IN ('project', 'teamspace') AND area_id IS NULL",
+    "kind IN ('project', 'teamspace', 'base') AND area_id IS NULL",
   );
 
-/** The same in all of its places, whatever they are: an entry of a base names what lies in any of them. */
-export const readHeldEverywhere = (actor: Actor, workspaceId: string) =>
+/**
+ * The same in every place that the actor sees, personal areas included, its own and others: an entry of a base
+ * names what lies in any of them.
+ */
+export const readAllHeldPermissions = (actor: Actor, workspaceId: string) =>
   readHeld(actor, workspaceId, "true");
 
 function readHeld(

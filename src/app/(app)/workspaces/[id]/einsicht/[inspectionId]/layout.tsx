@@ -3,6 +3,7 @@ import { InspectionHead } from "./head";
 import { getTimeZone } from "@/lib/accounts/time-zone";
 import { untilText } from "@/lib/inspection/text";
 import {
+  workspaceBases,
   workspaceProjects,
   workspaceTeamspaces,
 } from "../../../../own-workspaces";
@@ -20,9 +21,10 @@ export default async function InspectionLayout({
   const { id, inspectionId } = await params;
   const { actor, inspection, home } = await requireInspection(id, inspectionId);
   if (!inspection) return <NotOpen home={home} />;
-  const [projects, teamspaces, timeZone] = await Promise.all([
+  const [projects, teamspaces, bases, timeZone] = await Promise.all([
     workspaceProjects(id),
     workspaceTeamspaces(id),
+    workspaceBases(id),
     getTimeZone(actor),
   ]);
   const { member, endsAt } = inspection;
@@ -38,6 +40,9 @@ export default async function InspectionLayout({
         ...(teamspaces?.teamspaces ?? [])
           .filter(({ canEdit }) => canEdit)
           .map(({ id, name }) => ({ id, name, kind: "teamspace" as const })),
+        ...(bases?.bases ?? [])
+          .filter(({ canManage }) => canManage)
+          .map(({ id, name }) => ({ id, name, kind: "base" as const })),
       ]}
       endsAt={endsAt}
       answer={randomUUID()}

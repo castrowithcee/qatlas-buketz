@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import { fileAction } from "@/app/_ui/files/actions";
 import {
   findManagerAction,
-  handOverProjectsAction,
+  handOverPlacesAction,
   handoverSetupAction,
-  previewProjectsHandoverAction,
+  previewPlacesHandoverAction,
 } from "@/app/_ui/handover-actions";
 import { pageAction } from "@/app/_ui/page-actions";
 import {
@@ -51,9 +51,9 @@ void [
   deleteTaskAction,
   fileAction,
   findManagerAction,
-  handOverProjectsAction,
+  handOverPlacesAction,
   handoverSetupAction,
-  previewProjectsHandoverAction,
+  previewPlacesHandoverAction,
   linkTasksAction,
   moveDeadlineAction,
   moveToProjectAction,

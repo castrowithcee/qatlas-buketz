@@ -59,7 +59,7 @@ export async function PlaceSettings({
   actor: Actor;
   workspaceId: string;
   place: { kind: TeamPlaceKind; id: string };
-  /** A project in a personal area has no groups. */
+  /** A project or base in a personal area has no groups. */
   peopleOnly?: boolean;
   children: ReactNode;
 }) {

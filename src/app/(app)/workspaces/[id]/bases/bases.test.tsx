@@ -7,6 +7,8 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
+import type { NavWorkspace } from "@/app/_ui/nav-entries";
+import { OwnPlacesProvider } from "@/app/_ui/own-places";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { BaseHeader } from "./[baseId]/base-header";
 import { useOfferMainAction } from "./[baseId]/main-action";
@@ -68,6 +70,31 @@ describe("the pages of a base", () => {
     render(<BaseHeader workspaceId="w" base={base} canManage={false} />);
     expect(items("Aktionen für Base Inventar")).toEqual([
       "Personen",
+      "Link kopieren",
+    ]);
+  });
+
+  it("leads back into the personal area from a base in one, which its owner can hand over", () => {
+    render(
+      <OwnPlacesProvider
+        workspaces={[{ ownPlaces: ["b"] } as unknown as NavWorkspace]}
+      >
+        <BaseHeader
+          workspaceId="w"
+          base={base}
+          canManage={false}
+          personal={{ href: "/area", own: true, ownerName: "Mia", rules: null }}
+        />
+      </OwnPlacesProvider>,
+    );
+    for (const name of ["Persönlich", "Zurück zum persönlichen Bereich"]) {
+      expect(screen.getByRole("link", { name }).getAttribute("href")).toBe(
+        "/area",
+      );
+    }
+    expect(items("Aktionen für Base Inventar")).toEqual([
+      "Personen",
+      "Ans Team übergeben",
       "Link kopieren",
     ]);
   });

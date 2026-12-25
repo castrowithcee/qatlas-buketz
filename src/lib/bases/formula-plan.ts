@@ -45,6 +45,8 @@ export type PlannedField = FormulaField & {
   version: number;
   /** Null for every other type and for a formula whose text the reader may not see. */
   formula: StoredFormula | null;
+  /** In a personal area that the actor does not see. Only among all fields, whoever sees them. */
+  concealed?: boolean;
 };
 
 export function schemaOf(fields: PlannedField[]): FormulaSchema {
@@ -302,8 +304,33 @@ export function resettleFormulas(
   return { writes, unfit: [...unfit] };
 }
 
-/** What each formula and lookup reads, and an order in which every one comes after that. */
-function orderReads(fields: PlannedField[]) {
+/**
+ * Parts the fields from the formulas and lookups in personal areas of others that depend on this one. They
+ * must not hold up a change that is made elsewhere, nor may its refusal tell of them. Nothing else reads
+ * them, because what is read over a link depends on nothing but its own entry.
+ */
+export function withoutConcealed(
+  fields: PlannedField[],
+  changedId: string,
+): { fields: PlannedField[]; concealed: string[] } {
+  const reads = readsOf(fields);
+  const dependent = new Set([changedId]);
+  for (let before = 0; before !== dependent.size;) {
+    before = dependent.size;
+    for (const [id, ids] of reads) {
+      if (ids.some((one) => dependent.has(one))) dependent.add(id);
+    }
+  }
+  const isAside = ({ id, concealed }: PlannedField) =>
+    !!concealed && id !== changedId && dependent.has(id);
+  return {
+    fields: fields.filter((field) => !isAside(field)),
+    concealed: fields.filter(isAside).map(({ id }) => id),
+  };
+}
+
+/** What each formula and lookup reads. */
+function readsOf(fields: PlannedField[]): Map<string, string[]> {
   const reads = new Map<string, string[]>();
   for (const { id, formula, lookup } of fields) {
     if (formula) reads.set(id, formula.uses);
@@ -312,6 +339,12 @@ function orderReads(fields: PlannedField[]) {
       reads.set(id, [linkFieldId, ...(target ? [target.fieldId] : [])]);
     }
   }
+  return reads;
+}
+
+/** With an order in which every one comes after what it reads. */
+function orderReads(fields: PlannedField[]) {
+  const reads = readsOf(fields);
   const order = orderCalculations(
     Array.from(reads, ([fieldId, ids]) => ({ fieldId, reads: ids })),
   );

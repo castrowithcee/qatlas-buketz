@@ -1,6 +1,7 @@
 import { buffer } from "node:stream/consumers";
 import { beforeEach, expect, it, vi } from "vitest";
 import { fromBuffer, type Entry, type ZipFile } from "yauzl";
+import type { BaseExportContext, ListedBase } from "./base";
 
 const id = (n: number) =>
   `0b0c9a52-6f0e-4f0a-8f5b-${String(n).padStart(12, "0")}`;
@@ -8,6 +9,7 @@ const ACTOR = { accountId: id(1) };
 const WORKSPACE = id(2);
 const AREA = id(3);
 const PROJECT = id(4);
+const BASE = id(6);
 const STATUS = { now: id(10), before: id(11), unused: id(12) };
 const FIELD = { used: id(20), own: id(21), foreign: id(22) };
 
@@ -33,7 +35,9 @@ vi.mock("@/lib/db/snapshot", () => ({
 }));
 vi.mock("@/lib/permissions", () => ({
   stillHolds: async () => true,
-  readHeldPermissions: async () => ({}),
+  readAllHeldPermissions: async () => ({
+    "project.view": places.map((p) => p.id),
+  }),
 }));
 
 const place = (n: string, kind: string, name: string, hasPages = true) => ({
@@ -46,9 +50,9 @@ const places = [
   place(AREA, "personal", "Persönlicher Bereich"),
   place(PROJECT, "project", "Haus/Bau"),
   place(id(5), "project", "haus-bau", false),
+  place(BASE, "base", "Lese/Stoff", false),
 ];
 vi.mock("@/lib/personal/export", () => ({
-  readHeldInOwnArea: async () => ({ "project.view": [AREA, PROJECT, id(5)] }),
   getOwnAreaForExport: async () => ({
     head: {
       asOf: new Date(0),
@@ -97,6 +101,7 @@ vi.mock("@/lib/projects", () => ({
     customFields: {},
   }),
 }));
+vi.mock("@/lib/bases", () => ({}));
 vi.mock("@/lib/teamspaces", () => ({}));
 vi.mock("@/lib/tasks", () => ({
   listSections: async () => page(),
@@ -170,6 +175,22 @@ vi.mock("./tasks", () => ({ exportTasks }));
 const exportPageArchive = vi.fn();
 vi.mock("./page-archive", () => ({ exportPageArchive }));
 
+/** The file of the base is also in the list of files. */
+const baseFiles = vi.fn(async function* (
+  ids: string[],
+  { scope, onFile }: BaseExportContext,
+  listed: ListedBase[],
+) {
+  for (const base of ids) {
+    const path = "bases/Lese-Stoff.json";
+    listed.push({ id: base, name: "Lese/Stoff", path });
+    onFile!({ id: id(40), version: 1, path: `files/${id(40)}/Bild.png` });
+    yield { name: path, data: Buffer.from(JSON.stringify({ base, scope })) };
+    yield { name: "bases/Lese-Stoff/Bücher.csv", data: Buffer.from("x") };
+  }
+});
+vi.mock("./base", () => ({ baseFiles }));
+
 const { exportOwnArea } = await import("./own-area");
 
 async function read(): Promise<Map<string, string>> {
@@ -215,12 +236,14 @@ beforeEach(() => {
   });
 });
 
-it("holds the tasks, the document, its files and the pages of every place that has some", async () => {
+it("holds the tasks, the bases, the document, its files and the pages of every place that has some", async () => {
   const found = await read();
   expect([...found]).toMatchObject([
     ["tasks/Haus-Bau.csv", "\ufeffä"],
     // Another name also where the system ignores case.
     ["tasks/haus-bau (2).csv", "\ufeffä"],
+    ["bases/Lese-Stoff.json", JSON.stringify({ base: BASE, scope: "own" })],
+    ["bases/Lese-Stoff/Bücher.csv", "x"],
     ["export.json", expect.any(String)],
     [`boards/${id(41)}/Beet-Plan.excalidraw`, '{"scope":"own"}'],
     ["missing.json", expect.stringContaining(id(40))],
@@ -233,6 +256,7 @@ it("holds the tasks, the document, its files and the pages of every place that h
     "board",
     "board",
     "snapshot given up",
+    // Once, although the base and the list name it.
     "file",
     "pages of personal",
     "pages of project",
@@ -247,6 +271,7 @@ it("is about the own area alone, and names what it needs of the workspace", asyn
     format: "buketz-workspace",
     personalArea: { id: AREA },
     notIncluded: { projects: 0, teamspaces: 0, bases: 0 },
+    bases: [{ id: BASE, name: "Lese/Stoff", path: "bases/Lese-Stoff.json" }],
     teamspaces: [],
     taskReferences: [{ id: id(31), projects: [{ id: PROJECT }] }],
   });

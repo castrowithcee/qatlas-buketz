@@ -422,12 +422,12 @@ describe("for others", () => {
     const drill = drillOf(read);
     expect(drill).not.toHaveProperty("createdAt");
     expect(drill.values).toMatchObject({
-      [id.store]: [],
       [id.tasks]: [{ id: id.openTask, name: "Prüfen" }],
       [id.files]: [file.photo],
       [id.total]: -2469,
     });
     // Not empty, but nothing that could be told.
+    expect(drill.values).not.toHaveProperty(id.store);
     expect(drill.values).not.toHaveProperty(id.stored);
     expect(drill.values).not.toHaveProperty(id.told);
     expect(drill).toMatchObject({

@@ -24,6 +24,14 @@ type ReadPage<T, Cursor> = (
   after: Cursor | null,
 ) => Promise<{ items: T[]; next: Cursor | null } | null>;
 
+/** What the list belongs to is gone, or the account sees it no more. */
+export class ListGone extends Error {
+  constructor() {
+    super("A list of the export cannot be read");
+    this.name = "ListGone";
+  }
+}
+
 /** Every entry of a list that is read page by page. A page that cannot be read ends the export. */
 export async function* allPages<T, Cursor>(
   read: ReadPage<T, Cursor>,
@@ -31,7 +39,7 @@ export async function* allPages<T, Cursor>(
   let after: Cursor | null = null;
   do {
     const page = await read(after);
-    if (!page) throw new Error("A list of the export cannot be read");
+    if (!page) throw new ListGone();
     yield* page.items;
     after = page.next;
   } while (after !== null);
@@ -59,13 +67,15 @@ const holdsPart = (value: unknown): value is object =>
   value !== null &&
   !Array.isArray(value) &&
   Object.values(value).some(
-    (entry) => entry instanceof StreamedList || entry instanceof RawJson,
+    (entry) =>
+      entry instanceof StreamedList ||
+      entry instanceof RawJson ||
+      holdsPart(entry),
   );
 
 /**
- * The JSON text of a value in pieces. A StreamedList or RawJson is found as a property of the
- * value, of an object that is such a property, and of the entries of a list. Anywhere else it is an
- * error.
+ * The JSON text of a value in pieces. A StreamedList or RawJson is found as a property of the value, of
+ * the objects in it and of the entries of a StreamedList. Inside of an array it is an error.
  */
 export async function* jsonText(value: unknown): AsyncGenerator<string> {
   if (!holdsPart(value)) {

@@ -1,4 +1,5 @@
 import type { Actor } from "@/lib/auth/actor";
+import { listBasesPage, type BasePageCursor } from "@/lib/bases";
 import {
   listBoardsForExport,
   listBoardVersionsForExport,
@@ -39,6 +40,7 @@ import {
   type HistoryEntry,
 } from "@/lib/tasks";
 import { listTeamspacesPage } from "@/lib/teamspaces";
+import type { FileVersion } from "./archive";
 import { allPages, entriesByOwner, RawJson, StreamedList } from "./json";
 
 /**
@@ -58,7 +60,7 @@ export type ExportContext = {
    */
   enterPlaces: (placeIds: string[]) => Promise<void>;
   /** Learns of every version of a file that the list of files names as the current one. */
-  onFile?: (fileId: string, version: number) => void;
+  onFile?: (file: FileVersion) => void;
   /** Learns of every board of the list of boards. */
   onBoard?: (board: ListedBoard) => void;
 };
@@ -475,7 +477,7 @@ async function* files(context: ExportContext) {
       ),
     );
     for (const { file, seesVersions } of page) {
-      onFile?.(file.id, file.version);
+      onFile?.({ id: file.id, version: file.version });
       yield {
         ...file,
         versions: seesVersions ? new StreamedList(versions(file.id)) : null,
@@ -489,17 +491,35 @@ const placesOf = (
     projectId: string | null;
     teamspaceId: string | null;
     personalId?: string | null;
+    baseId?: string | null;
   }[],
 ) => [
   ...new Set(
     items.map(
-      ({ projectId, teamspaceId, personalId }) =>
-        (projectId ?? teamspaceId ?? personalId)!,
+      ({ projectId, teamspaceId, personalId, baseId }) =>
+        (projectId ?? teamspaceId ?? personalId ?? baseId)!,
     ),
   ),
 ];
 
-/** The lists of the document in the order in which they are written, after its head. */
+/** Of the bases of the team that the actor sees, archived ones last. */
+export async function* baseIds({
+  actor,
+  workspaceId,
+}: Pick<ExportContext, "actor" | "workspaceId">) {
+  for (const archived of [false, true]) {
+    for await (const { id } of allPages((after: BasePageCursor | null) =>
+      listBasesPage(actor, workspaceId, {
+        ...{ archived, limit: PAGE, after },
+        personalAreaId: null,
+      }),
+    )) {
+      yield id;
+    }
+  }
+}
+
+/** The lists of the document in the order in which they are written, after its head and the bases. */
 export function workspaceLists(context: ExportContext) {
   const named: Named = new Set();
   return {

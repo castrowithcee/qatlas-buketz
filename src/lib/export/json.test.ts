@@ -62,6 +62,15 @@ describe("the JSON text", () => {
     );
   });
 
+  it("finds a part at any depth of the objects in an entry", async () => {
+    const list = new StreamedList(
+      each({ id: 1, document: { a: { b: new StreamedList(each(2, 3)) } } }),
+    );
+    expect(await textOf({ list })).toBe(
+      '{"list":[{"id":1,"document":{"a":{"b":[2,3]}}}]}',
+    );
+  });
+
   it("never leaves out a part that it cannot write", async () => {
     const list = new StreamedList(each(1));
     const raw = new RawJson("1");

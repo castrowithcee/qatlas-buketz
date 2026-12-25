@@ -17,6 +17,12 @@ import { csvLine } from "./tasks-csv";
 
 type Named = { id: string; name: string };
 
+const UNNAMED = "Ohne Namen";
+const NAME_MAX_LENGTH = 200;
+/** The name of an account, which knows no such limit as the format has. */
+export const exportedName = (name: string) =>
+  name.trim().slice(0, NAME_MAX_LENGTH).trim().toWellFormed() || UNNAMED;
+
 /** A field with what it takes to write its values. */
 export type Column = {
   field: BaseField;
@@ -26,7 +32,7 @@ export type Column = {
   optionNames: ReadonlyMap<string, string>;
   /** What the values of a lookup are ids of, null for values that read as they are. */
   reads: "option" | "person" | null;
-  /** Whether a link leads to entries of the same base, all of which are in the file. */
+  /** Whether a link leads to entries that are in the file. */
   isInside: boolean;
 };
 
@@ -38,7 +44,8 @@ const PERSONS: readonly BaseFieldType[] = [
 
 export function toColumn(
   field: BaseField,
-  baseId: string,
+  /** The base whose tables are all in the file, null for a table by itself. */
+  within: string | null,
   options: BaseFieldOption[],
   /** Of the field that a lookup reads, when that has some. */
   readOptions: BaseFieldOption[] = [],
@@ -57,7 +64,7 @@ export function toColumn(
         : PERSONS.includes(read)
           ? "person"
           : null,
-    isInside: field.link?.target?.baseId === baseId,
+    isInside: within !== null && field.link?.target?.baseId === within,
   };
 }
 
@@ -78,15 +85,29 @@ const resultFormat = (result: FormulaType | null) => {
   return item?.kind === "number" ? item.format : null;
 };
 
-/** What fields lead to outside of the base, by name. */
+/** What fields lead to outside of the file, by name. */
 export type Names = {
   tables: ReadonlyMap<string, NamedTable>;
   fields: ReadonlyMap<string, Named>;
 };
 
-export function exportedField(
+/** The fields of a table, all of them: each column is judged by the others. */
+export const exportedFields = (
+  columns: Column[],
+  within: string | null,
+  names: Names,
+): SourceField[] =>
+  columns.map((column) => {
+    const { lookup, ...field } = exportedField(column, within, names);
+    // Its link is in the trash. Without one the format knows no lookup.
+    return lookup && !columns.some(({ field: { id } }) => id === lookup.link)
+      ? { ...field, type: "text", sourceType: "lookup" }
+      : { ...field, ...(lookup && { lookup }) };
+  });
+
+function exportedField(
   { field, options, isInside }: Column,
-  baseId: string,
+  within: string | null,
   names: Names,
 ): SourceField {
   const { type, link, lookup, formula, label } = field;
@@ -94,7 +115,7 @@ export function exportedField(
     target: { baseId: string; tableId: string; fieldId: string | null } | null,
   ) => {
     const table =
-      target && target.baseId !== baseId && names.tables.get(target.tableId);
+      target && target.baseId !== within && names.tables.get(target.tableId);
     if (!table) return {};
     const other = target.fieldId && names.fields.get(target.fieldId);
     return {
@@ -136,9 +157,9 @@ export function exportedField(
       lookup: {
         link: lookup.linkFieldId,
         aggregation: lookup.aggregation,
-        field: target?.baseId === baseId ? target.fieldId : null,
+        field: target && target.baseId === within ? target.fieldId : null,
         ...outside(target),
-        ...(target && target.baseId !== baseId && { type: target.type }),
+        ...(target && target.baseId !== within && { type: target.type }),
       },
     }),
     ...(label !== null && { label }),
@@ -159,6 +180,12 @@ export const accountsIn = (entry: ExportedEntry, columns: Column[]) =>
       : [];
   });
 
+/** For a link or file field without a value: whether there is something that the reader does not get. */
+const lacksAll = ({ links, files }: ExportedEntry, id: string) =>
+  Boolean(
+    links?.[id]?.hidden || files?.[id]?.hidden || files?.[id]?.unavailable,
+  );
+
 /** The value as the format has it, undefined when nothing can be said about it. */
 function exportedValue(
   entry: ExportedEntry,
@@ -167,10 +194,13 @@ function exportedValue(
 ): SourceValue | undefined {
   const { id, type, conversion, lookup } = column.field;
   const value = entry.values[id];
-  if (type === "file") return (value as string[] | undefined) ?? [];
-  if (type === "link") {
-    if (column.isInside) return (value as string[] | undefined) ?? [];
-    return entry.links?.[id]?.targets ?? [];
+  if (type === "file" || type === "link") {
+    const ids = (value as string[] | undefined) ?? [];
+    // An empty list says that there is nothing, and whoever imports it would empty the field.
+    if (ids.length === 0 && lacksAll(entry, id)) return undefined;
+    return type === "file" || column.isInside
+      ? ids
+      : (entry.links?.[id]?.targets ?? []);
   }
   if (value === undefined) {
     const isUnknown =
@@ -248,7 +278,6 @@ export function exportedEntry(
 }
 
 const DELIMITER = ";";
-const UNNAMED = "Ohne Namen";
 /** A button has no value. */
 const isShown = ({ field }: Column) => field.type !== "button";
 const canHide = ({ field }: Column) =>

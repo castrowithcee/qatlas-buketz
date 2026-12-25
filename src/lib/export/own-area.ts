@@ -1,12 +1,10 @@
 import type { Actor } from "@/lib/auth/actor";
 import { outsideSnapshot, type SnapshotLimit } from "@/lib/db/snapshot";
-import {
-  getOwnAreaForExport,
-  readHeldInOwnArea,
-  type OwnPlace,
-} from "@/lib/personal/export";
+import { getOwnAreaForExport, type OwnPlace } from "@/lib/personal/export";
+import { readAllHeldPermissions } from "@/lib/permissions";
 import { listTaskReferencesForExport } from "@/lib/tasks";
-import { archiveEntries } from "./archive";
+import { archiveEntries, collectFiles } from "./archive";
+import { baseFiles, type ListedBase } from "./base";
 import {
   heldDelivery,
   type HeldContext,
@@ -30,11 +28,12 @@ import { zip, type ZipEntry } from "./zip";
 const REFERENCES_PAGE = 1000;
 
 /**
- * The personal area of the actor with its projects as a ZIP: the document of the export of a
+ * The personal area of the actor with its projects and bases as a ZIP: the document of the export of a
  * workspace about these places alone, with the contents of their files, the tasks of each project as
- * CSV and the pages of each place as an archive of their own, which the imports of Buketz read.
+ * CSV, each base in the open format for one and as CSV files and the pages of each place as an archive of their own, all
+ * of which the imports of Buketz read.
  *
- * Document and tasks are one state of the database. Each archive of pages is another one, because
+ * Document, tasks and bases are one state of the database. Each archive of pages is another one, because
  * the first is given up before the files, which can take hours. Rights are looked up as for the
  * export of a workspace. limit: held until the end.
  */
@@ -53,7 +52,7 @@ export function exportOwnArea(
       authenticated,
       archive: true,
       limits: [limit],
-      readHeld: readHeldInOwnArea,
+      readHeld: readAllHeldPermissions,
     },
     async () => {
       const area = await getOwnAreaForExport(actor, workspaceId);
@@ -67,7 +66,7 @@ export function exportOwnArea(
             ...area.head.workspace,
             symbol: await exportedSymbol(actor, workspaceId),
           },
-          // Of what the export is about nothing is hidden, and there are no bases in an area.
+          // Of what the export is about nothing is hidden.
           notIncluded: { projects: 0, teamspaces: 0, bases: 0 },
           personalArea: {
             id: own.id,
@@ -119,17 +118,25 @@ async function* entries(
   }
 
   // Few bytes each.
-  const files: { id: string; version: number }[] = [];
+  const { files, onFile } = collectFiles();
+  const bases: ListedBase[] = [];
+  yield* baseFiles(
+    places.flatMap(({ kind, id }) => (kind === "base" ? id : [])),
+    { actor, scope: "own", enterPlaces, onFile },
+    bases,
+  );
+
   const boards: ListedBoard[] = [];
   const document = {
     format: WORKSPACE_EXPORT_FORMAT,
     formatVersion: WORKSPACE_EXPORT_FORMAT_VERSION,
     ...head,
+    bases,
     ...ownAreaLists({
       actor,
       workspaceId,
       enterPlaces,
-      onFile: (id, version) => files.push({ id, version }),
+      onFile,
       onBoard: (board) => boards.push(board),
     }),
   };
@@ -146,12 +153,12 @@ async function* entries(
 
   const zipName = uniqueNames();
   for (const { kind, id, name, hasPages } of places) {
-    if (!hasPages) continue;
+    if (kind === "base" || !hasPages) continue;
     const pages = await outsideSnapshot(() =>
       exportPageArchive(
         actor,
         { kind, placeId: id },
-        { authenticated, signal, limits: [], readHeld: readHeldInOwnArea },
+        { authenticated, signal, limits: [], readHeld: readAllHeldPermissions },
       ),
     );
     // Deleted since the document was written: the next try is without it.

@@ -41,21 +41,24 @@ export function deletionLines(
   preview: BaseDeletionPreview,
   { kind, baseId }: BaseTarget,
   until: string | null,
+  /** The numbers of entries and links in the field are the least there can be, see isLeast in the action. */
+  isLeast = false,
 ): string[] {
   const lines: string[] = [];
+  const least = isLeast ? "Mindestens " : "";
   const { entryCount, linkCount, commentCount, otherSide } = preview;
   if (entryCount > 0) {
     lines.push(
       kind === "table"
         ? `${count(entryCount, "Eintrag geht", "Einträge gehen")} mit.`
         : kind === "field"
-          ? `${count(entryCount, "Eintrag hat", "Einträge haben")} darin einen Wert oder eine Verknüpfung.`
+          ? `${least}${count(entryCount, "Eintrag hat", "Einträge haben")} darin einen Wert oder eine Verknüpfung.`
           : `${count(entryCount, "Eintrag wird", "Einträge werden")} gelöscht.`,
     );
   }
   if (linkCount > 0) {
     lines.push(
-      `${count(linkCount, "Verknüpfung zwischen Einträgen entfällt", "Verknüpfungen zwischen Einträgen entfallen")}.`,
+      `${least}${count(linkCount, "Verknüpfung zwischen Einträgen entfällt", "Verknüpfungen zwischen Einträgen entfallen")}.`,
     );
   }
   if (commentCount > 0) {
@@ -149,7 +152,8 @@ export function restoreNotes({
   }
   if (hiddenTakenLinks > 0) {
     notes.push(
-      `${count(hiddenTakenLinks, "weitere Verknüpfung kam", "weitere Verknüpfungen kamen")} nicht zurück, weil die Felder inzwischen andere Ziele haben.`,
+      // Without the number: all into one base in a personal area count as one.
+      "Weitere Verknüpfungen, die du nicht siehst, kamen nicht zurück, weil die Felder inzwischen andere Ziele haben.",
     );
   }
   if (waitingLinks > 0) {

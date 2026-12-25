@@ -36,6 +36,19 @@ const withBytes = (_key: string, value: unknown) =>
     ? Buffer.from(value.slice(2), "hex")
     : value;
 
+/** Off as most tests compare the text that PostgreSQL writes. On: a time is a Date, as the driver gives it. */
+export const driverDates = { on: false };
+const withDates = (row: Record<string, unknown>) =>
+  Object.fromEntries(
+    Object.entries(row).map(([key, value]) => [
+      key,
+      typeof value === "string" &&
+      /^\d{4}-\d\d-\d\dT[\d:.]+[+-]\d\d:\d\d$/.test(value)
+        ? new Date(value)
+        : value,
+    ]),
+  );
+
 class Session {
   private proc: ChildProcess = psqlConnection();
   private buffer = "";
@@ -91,7 +104,11 @@ class Session {
       const out = await this.run(
         writes ? `WITH t AS (${sql}) ${rowsOf} t;` : `${rowsOf} (${sql}) t;`,
       );
-      const rows = JSON.parse(out.trim(), withBytes) as unknown[];
+      const found = JSON.parse(out.trim(), withBytes) as Record<
+        string,
+        unknown
+      >[];
+      const rows = driverDates.on ? found.map(withDates) : found;
       return { rows, rowCount: rows.length };
     }
     const out = await this.run(`${sql};\n\\echo :ROW_COUNT`);

@@ -362,7 +362,7 @@ function schemasOf(isImport: boolean) {
     }),
     hidden: counts.meta({
       description:
-        "By the id of a link, lookup or file field: how many linked targets the account did not see.",
+        "By the id of a link, lookup or file field: how many linked targets or files the account did not see. A field without any that it saw has no value then.",
     }),
     more: counts.meta({
       description:
@@ -460,7 +460,7 @@ function schemasOf(isImport: boolean) {
       .optional()
       .meta({
         description:
-          "In the ZIP, below files/. An archive of Buketz names in missing.json what it could not add there. null for a file without a released version.",
+          "In the ZIP, below files/. An archive of Buketz names in missing.json what it could not add there. null for a file without a released version, and in the export of a personal area for one of another place.",
       }),
     address: z
       .string()

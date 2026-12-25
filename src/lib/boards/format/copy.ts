@@ -36,8 +36,10 @@ export type JoinResult =
         update: Uint8Array;
         /** Of the elements it adds, changes or removes. */
         ids: string[];
-        /** Files that no element named before. */
+        /** Files that no element named before, as far as the copy knew then. */
         newFiles: string[];
+        /** Files that no element names any more, as far as the copy knew then. */
+        goneFiles: string[];
       } | null;
     }
   /** It builds on something the board does not have (yet). */
@@ -265,17 +267,35 @@ export class BoardCopy extends StoredElements {
             ? this.updates[0]!
             : Y.mergeUpdates(this.updates),
         ids: [...ids],
-        newFiles: this.followFiles(ids),
+        ...this.followFiles(ids),
       },
     };
   }
 
-  private followFiles(ids: Iterable<string>): string[] {
+  /** Those of the files that no element names. */
+  withoutFiles(files: Iterable<string>): string[] {
+    const missing = new Set(files);
+    if (missing.size > 0) {
+      for (const file of this.files.values()) missing.delete(file);
+    }
+    return [...missing];
+  }
+
+  /** What these elements name. */
+  filesOf(ids: Iterable<string>): string[] {
+    const files = [...ids].flatMap((id) => this.files.get(id) ?? []);
+    return [...new Set(files)];
+  }
+
+  private followFiles(ids: Iterable<string>) {
     const known = new Set(this.files.values());
     const added = new Set<string>();
+    const left = new Set<string>();
     for (const id of ids) {
       const entry = this.elements.get(id);
       const file = entry && fileIn(entry);
+      const before = this.files.get(id);
+      if (before && before !== file) left.add(before);
       if (!file) {
         this.files.delete(id);
         continue;
@@ -283,7 +303,10 @@ export class BoardCopy extends StoredElements {
       if (!known.has(file)) added.add(file);
       this.files.set(id, file);
     }
-    return [...added];
+    return {
+      newFiles: [...added],
+      goneFiles: this.withoutFiles(left),
+    };
   }
 
   /** Whether an element that changed is valid. What a check would leave out is removed from it. */
