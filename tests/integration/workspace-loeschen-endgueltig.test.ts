@@ -89,6 +89,8 @@ function deleteWorkspace(id: string, ago: string): void {
   ).toBe("deleted");
   deletedAgo(id, ago);
 }
+/** For the worker in time. Much later it gives the owners another week. */
+const JUST_OVER = "30 days 1 minute";
 const deletedAgo = (id: string, ago: string) =>
   admin(
     `UPDATE app.deleted_workspace SET deleted_at = now() - interval '${ago}' WHERE workspace_id = '${id}';`,
@@ -176,8 +178,8 @@ afterAll(() => {
   const workspaces = [gone.id, beside.id, ...small];
   // The way that takes everything along.
   for (const id of workspaces.filter(exists)) {
-    admin(`INSERT INTO app.deleted_workspace (workspace_id, deleted_at) VALUES ('${id}', 'epoch')
-  ON CONFLICT (workspace_id) DO UPDATE SET deleted_at = 'epoch';`);
+    admin(`INSERT INTO app.deleted_workspace (workspace_id, deleted_at) VALUES ('${id}', now() - interval '${JUST_OVER}')
+  ON CONFLICT (workspace_id) DO UPDATE SET deleted_at = now() - interval '${JUST_OVER}';`);
     purge(id);
   }
   admin(`DELETE FROM app.account_event WHERE workspace_id IN (${list(workspaces)});
@@ -201,7 +203,14 @@ describe("a workspace whose time is over", () => {
     expect(Object.values(stored)).not.toContain(null);
 
     expect(await status(`/tasks/${gone.ids.task}`)).toBe(200);
+    const seenAs = () =>
+      asRole(
+        `SELECT count(*), app.open_app_as('${gone.ids.app}', '${people.owner}') IS NULL FROM app.app_people('${gone.ids.app}')`,
+        agent,
+      );
+    expect(seenAs()).toMatch(/^1\|/);
     deleteWorkspace(gone.id, "29 days");
+    expect(seenAs()).toBe("0|t");
     const empty = (id: string) =>
       Object.entries(rowsOf(id)).flatMap(([table, rows]) =>
         rows > 0 ? [] : [table],
@@ -239,7 +248,7 @@ describe("a workspace whose time is over", () => {
         sql(`SELECT count(*) FROM app.task WHERE workspace_id = '${gone.id}'`),
       );
     const all = tasksLeft();
-    deletedAgo(gone.id, "30 days 1 minute");
+    deletedAgo(gone.id, JUST_OVER);
     enqueue("workspaces.purge");
     await waitFor(async () => tasksLeft() < all, Boolean, 60_000, 50);
     await killWorker();
@@ -344,6 +353,10 @@ describe("a workspace whose time is over", () => {
     const { id, project } = smallWorkspace();
     deleteWorkspace(id, "31 days");
     admin(`DELETE FROM app.workspace_member WHERE workspace_id = '${id}';`);
+    // One more week at the most, whoever is there to use it.
+    expect(step(id)).toBe("f");
+    expect(exists(id)).toBe(true);
+    deletedAgo(id, JUST_OVER);
     purge(id);
     expect(exists(id)).toBe(false);
     expect(Object.keys(namedIn([id, project]))).toEqual(Object.keys(MAY_STAY));
@@ -371,6 +384,40 @@ describe("the end of the time", () => {
     deletedAgo(id, "1 day");
     expect(bringBack(id)).toBe("expired");
     expect(step(id)).toBe("t");
+  });
+
+  it("comes a week later with a new notice when the worker is late, but goes on where it has begun", () => {
+    const { id } = smallWorkspace();
+    const notices = () =>
+      sql(
+        `SELECT string_agg(id || ' ' || (actor_id IS NULL), ',') FROM app.notification WHERE workspace_id = '${id}' AND event = 'workspace_deleted' AND account_id = '${people.owner}'`,
+      );
+    deleteWorkspace(id, "30 days 7 hours");
+    const old = notices();
+    expect(old).toMatch(/^\S+ false$/);
+    expect(bringBack(id)).toBe("expired");
+    expect(step(id)).toBe("f");
+    expect(
+      sql(
+        `SELECT app.workspace_deletion_until(deleted_at) - now() BETWEEN interval '6 days 23 hours' AND interval '7 days', purge_started_at IS NULL FROM app.deleted_workspace WHERE workspace_id = '${id}'`,
+      ),
+    ).toBe("t|t");
+    expect(notices()).toMatch(/^\S+ true$/);
+    expect(notices().split(" ")[0]).not.toBe(old.split(" ")[0]);
+    // Not again and again.
+    const told = notices();
+    expect(step(id)).toBe("f");
+    expect(notices()).toBe(told);
+    expect(bringBack(id)).toBe("restored");
+
+    deleteWorkspace(id, "31 days");
+    expect(step(id)).toBe("f");
+    deletedAgo(id, JUST_OVER);
+    expect(step(id)).toBe("t");
+    deletedAgo(id, "60 days");
+    expect(step(id)).toBe("t");
+    purge(id);
+    expect(exists(id)).toBe(false);
   });
 
   it("has one winner when taking it back and deleting it meet", async () => {

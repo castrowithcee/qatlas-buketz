@@ -24,7 +24,9 @@ export const IN_NO_WORKSPACE: Record<string, string> = {
   file_removal: "contents that the storage still has to delete",
   idempotency_key: "of the account, forgotten a day after the request",
   instance_admin: "of the account",
+  instance_backup: "of the instance",
   instance_setting: "of the instance",
+  instance_storage: "a sum of the instance",
   job: "of the worker; app.purge_workspace_jobs deletes those of the workspace",
   notification_setting: "a choice of the account",
   public_base_change: "a note for the worker, which it takes every second",
@@ -36,6 +38,7 @@ export const IN_NO_WORKSPACE: Record<string, string> = {
   search_kind: "the same for all",
   search_rebuild: "where the worker is",
   search_waiting_entry: "a note for the worker, goes with its entry",
+  service_check: "of the instance",
   worker_heartbeat: "of the worker",
 };
 
