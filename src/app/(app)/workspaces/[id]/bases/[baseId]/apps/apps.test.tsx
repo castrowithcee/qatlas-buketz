@@ -17,10 +17,17 @@ vi.mock("@/lib/apps", () => ({
   getBaseApp: vi.fn(),
   listBaseAppsWithUse: vi.fn(),
 }));
+const rights = vi.hoisted(() => ({ canManage: false, archived: false }));
 vi.mock("../base", () => ({
-  requireBase: async () => ({ actor: { accountId: "a" } }),
+  requireBase: async () => ({
+    actor: { accountId: "a" },
+    base: { archived: rights.archived },
+    canManage: rights.canManage,
+  }),
 }));
+vi.mock("./actions", () => ({ createAppAction: vi.fn() }));
 vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn() }),
   notFound: () => {
     throw new Error("404");
   },
@@ -166,6 +173,29 @@ it("says the same to a reader of a base without apps and of one with drafts alon
   render(await page());
   expect(screen.getByRole("heading", { name: "Keine Apps" })).toBeTruthy();
   expect(screen.queryByRole("list")).toBeNull();
+});
+
+it("offers who manages the base to add an app and to edit one, not in an archived base", async () => {
+  const managed = {
+    ...lager,
+    management: { isDraftNewer: false, holders: [], holderCount: 0 },
+  };
+  Object.assign(rights, { canManage: true });
+  listed([]);
+  render(await page());
+  expect(screen.getByRole("button", { name: "App" })).toBeTruthy();
+  cleanup();
+  listed([managed]);
+  render(await page());
+  expect(
+    screen.getByRole("button", { name: `Aktionen für ${lager.name}` }),
+  ).toBeTruthy();
+  cleanup();
+  rights.archived = true;
+  render(await page());
+  expect(screen.queryByRole("button", { name: "App" })).toBeNull();
+  expect(screen.queryByRole("button", { name: /^Aktionen/ })).toBeNull();
+  Object.assign(rights, { canManage: false, archived: false });
 });
 
 it("shows a name that is code as text", () => {

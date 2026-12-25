@@ -44,8 +44,14 @@ import { withActingAccount } from "@/lib/db";
 import { isBlockId } from "@/lib/pages/format/ids";
 import type { SharedDownload } from "@/lib/shares/files";
 import { getStorage } from "@/lib/storage";
-import { drawnBlocks, loadDraft, viewOf, type LoadedDraft } from "./draft";
-import { isComparable, toAppValue, type Names } from "./draft-shape";
+import { loadDraft, type LoadedDraft } from "./draft";
+import {
+  drawnBlocks,
+  isComparable,
+  toAppValue,
+  viewOf,
+  type Names,
+} from "./draft-shape";
 import type {
   AppChart,
   AppEntriesQuery,

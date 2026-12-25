@@ -8,6 +8,7 @@ import { positionBehind } from "@/lib/db/position";
 import { lockVersion, type VersionConflict } from "@/lib/db/version";
 import { isSymbolName } from "@/lib/symbols/library";
 import { normalizeSymbolColor } from "@/lib/symbols/rules";
+import { lockPlace } from "@/lib/places";
 import { recordChange } from "@/lib/sync";
 import {
   bytesOf,
@@ -21,6 +22,7 @@ import {
   type AppDocument,
   type AppGap,
   type AppIssue,
+  type AppViews,
 } from "./format";
 import {
   selectApp,
@@ -441,6 +443,32 @@ export function restoreBaseAppVersion(
   });
 }
 
+/**
+ * The last publication, and whether publishing this document with these copies would give the same: the names of the
+ * entries are taken from the tables as they are now. Null while there is none.
+ */
+export async function compareWithLast(
+  client: PoolClient,
+  baseId: string,
+  appId: string,
+  document: AppDocument,
+  views: AppViews,
+): Promise<{ number: number; same: boolean } | null> {
+  const { rows } = await client.query<{ number: number; same: boolean }>(
+    `SELECT v.number, v.document = $2::jsonb AND v.views = $3::jsonb
+              AND v.names = app.app_entry_names($4, $2::jsonb, $3::jsonb) AS same
+       FROM base_app_version v WHERE v.app_id = $1 ORDER BY v.number DESC LIMIT 1`,
+    [appId, JSON.stringify(document), JSON.stringify(views), baseId],
+  );
+  return rows[0] ?? null;
+}
+
+/** What is looked at again under the locks of publishing. Something other than null stops it and is the result. */
+export type PublishCheck<R> = (
+  client: PoolClient,
+  publication: { appId: string; document: AppDocument; views: AppViews },
+) => Promise<R | null>;
+
 export type PublishBaseAppResult =
   | {
       status: "published";
@@ -459,58 +487,62 @@ export type PublishBaseAppResult =
  * Shows the draft to everybody who may use the app, with a copy of the views it names and with the fields whose
  * values are the names of its entries from then on.
  */
-export function publishBaseApp(
+export function publishBaseApp<Stopped = never>(
   actor: Actor,
   baseId: string,
   appId: string,
   input: { /** Of the draft. */ version: number },
-): Promise<PublishBaseAppResult> {
-  return withActingAccount<PublishBaseAppResult>(actor, async (client) => {
-    const locked = await lockDraft(client, baseId, appId, input.version);
-    if (locked.status !== "ok") return locked;
-    const { base, id, document } = locked;
-    const source = await loadAppSource(client, baseId, id, [document], {
-      holds: true,
-    });
-    const gaps = findGaps(document, source);
-    const views = copyViews(document, source.views, source.tables);
-    if (bytesOf(views) > MAX_VIEWS_BYTES) return { status: "views_too_large" };
+  check?: PublishCheck<Stopped>,
+): Promise<PublishBaseAppResult | Stopped> {
+  return withActingAccount<PublishBaseAppResult | Stopped>(
+    actor,
+    async (client) => {
+      // Access is changed under this lock, so none is given between the check and the publication.
+      if (check) await lockPlace(client, baseId);
+      const locked = await lockDraft(client, baseId, appId, input.version);
+      if (locked.status !== "ok") return locked;
+      const { base, id, document } = locked;
+      const source = await loadAppSource(client, baseId, id, [document], {
+        holds: true,
+      });
+      const gaps = findGaps(document, source);
+      const views = copyViews(document, source.views, source.tables);
+      if (bytesOf(views) > MAX_VIEWS_BYTES)
+        return { status: "views_too_large" };
 
-    const [app, copies] = [document, views].map((it) => JSON.stringify(it));
-    const { rows } = await client.query<{ number: number; same: boolean }>(
-      `SELECT v.number, v.document = $2::jsonb AND v.views = $3::jsonb
-                AND v.names = app.app_entry_names($4, $2::jsonb, $3::jsonb) AS same
-         FROM base_app_version v WHERE v.app_id = $1 ORDER BY v.number DESC LIMIT 1`,
-      [id, app, copies, baseId],
-    );
-    const last = rows[0];
-    if (!last?.same) {
-      const before = await selectShown(client, baseId, id);
-      await client.query(
-        `INSERT INTO base_app_version
+      const stopped = await check?.(client, { appId: id, document, views });
+      if (stopped) return stopped;
+
+      const [app, copies] = [document, views].map((it) => JSON.stringify(it));
+      const last = await compareWithLast(client, baseId, id, document, views);
+      if (!last?.same) {
+        const before = await selectShown(client, baseId, id);
+        await client.query(
+          `INSERT INTO base_app_version
            (app_id, workspace_id, base_id, number, document, views, names, shown, shown_since)
          VALUES ($1::uuid, $2::uuid, $3::uuid, $4::integer, $5::jsonb, $6::jsonb,
                  app.app_entry_names($3::uuid, $5::jsonb, $6::jsonb), $7::jsonb,
                  COALESCE((SELECT v.shown_since FROM base_app_version v
                             WHERE v.app_id = $1::uuid AND v.number = $4::integer - 1 AND v.shown = $7::jsonb), now()))`,
-        [
-          id,
-          base.workspaceId,
-          baseId,
-          (last?.number ?? 0) + 1,
-          app,
-          copies,
-          JSON.stringify(showApp({ app: document, views })),
-        ],
-      );
-      await recordApp(client, base, id, before);
-    }
-    const published = (await selectApp(client, baseId, id))!;
-    return {
-      status: "published",
-      app: toResult(published),
-      isNew: !last?.same,
-      gaps,
-    };
-  });
+          [
+            id,
+            base.workspaceId,
+            baseId,
+            (last?.number ?? 0) + 1,
+            app,
+            copies,
+            JSON.stringify(showApp({ app: document, views })),
+          ],
+        );
+        await recordApp(client, base, id, before);
+      }
+      const published = (await selectApp(client, baseId, id))!;
+      return {
+        status: "published",
+        app: toResult(published),
+        isNew: !last?.same,
+        gaps,
+      };
+    },
+  );
 }
