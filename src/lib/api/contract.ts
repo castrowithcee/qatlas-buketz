@@ -155,6 +155,18 @@ export const errorSchema = z.object({
       description:
         "What the document of an app binds to that is not there or does not fit, only with code invalid_bindings.",
     }),
+    entry: z
+      .object({
+        id: z.uuid(),
+        name: z.string().nullable(),
+        values: z.record(z.uuid(), z.unknown()),
+        state: z.string().optional(),
+      })
+      .optional()
+      .meta({
+        description:
+          "The entry as the page or view of the app shows it now, only with code state_conflict.",
+      }),
   }),
 });
 
