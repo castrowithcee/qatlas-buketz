@@ -174,6 +174,11 @@ async function store() {
   const state = await field({ name: "Stand", type: "single_select" });
   const files = await field({ name: "Dateien", type: "file" });
   const button = await field({ name: "Prüfen", type: "button" });
+  const twice = await field({
+    name: "Doppelt",
+    type: "formula",
+    formula: { stored: `{#${amount}} * 2` },
+  });
   const next = await field({
     name: "Danach",
     type: "link",
@@ -256,7 +261,19 @@ async function store() {
       "created",
     ).automation;
   return {
-    ...{ base, wines, old, lost, amount, spare, gone, state, files, button },
+    ...{
+      base,
+      wines,
+      old,
+      lost,
+      amount,
+      spare,
+      gone,
+      state,
+      files,
+      button,
+      twice,
+    },
     ...{ next, option, riesling, merlot, last, more, trashed, bulk },
     view: await view(member, "Alle", true),
     extra: await view(member, "Übrig", true),
@@ -1181,6 +1198,9 @@ describe("the runtime role", () => {
       `UPDATE base_field SET name = 'x' WHERE id = '${s.amount}';`,
       `UPDATE base_field_option SET name = 'x' WHERE id = '${s.option}';`,
       `UPDATE base_view SET name = 'x' WHERE id = '${s.view}';`,
+      `SELECT * FROM app.trash_base_field('${s.spare}');`,
+      `SELECT * FROM app.trash_base_table('${s.old.id}');`,
+      `SELECT * FROM app.set_base_formulas('${s.wines.id}', '[{"id": "${s.twice}", "version": 1, "source": "2", "result": {"type": "number"}, "stored": true, "bases": [], "uses": []}]');`,
       `UPDATE automation SET account_id = '${ids.colleague}', paused_at = now(), pause_reason = 'manual' WHERE id = '${s.rule.id}';`,
       `INSERT INTO base_diagram_position (base_id, workspace_id, table_id, x, y) VALUES ('${s.base}', '${ws.own}', '${s.wines.id}', 1, 1);`,
     ];

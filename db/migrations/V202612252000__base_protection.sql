@@ -162,9 +162,16 @@ CREATE TRIGGER trashed_place_base_protected AFTER INSERT ON app.trashed_place
 CREATE TRIGGER base_table_protected_deletion AFTER UPDATE OF deleted_at ON app.base_table_with_trash
   FOR EACH ROW WHEN (app.acting_account() IS NOT NULL AND OLD.deleted_at IS DISTINCT FROM NEW.deleted_at)
   EXECUTE FUNCTION app.check_base_part();
-CREATE TRIGGER base_field_protected_deletion AFTER UPDATE OF deleted_at, type ON app.base_field_with_trash
+CREATE TRIGGER base_field_protected_deletion AFTER UPDATE OF deleted_at, deleted_with, type ON app.base_field_with_trash
   FOR EACH ROW WHEN (
-    app.acting_account() IS NOT NULL AND (OLD.deleted_at, OLD.type) IS DISTINCT FROM (NEW.deleted_at, NEW.type))
+    app.acting_account() IS NOT NULL
+    AND (OLD.deleted_at, OLD.deleted_with, OLD.type) IS DISTINCT FROM (NEW.deleted_at, NEW.deleted_with, NEW.type))
+  EXECUTE FUNCTION app.check_base_part();
+-- What a formula says. Its results follow from it, also in a protected base.
+CREATE TRIGGER base_formula_protected_added AFTER INSERT ON app.base_formula_with_trash
+  FOR EACH ROW WHEN (app.acting_account() IS NOT NULL) EXECUTE FUNCTION app.check_base_part();
+CREATE TRIGGER base_formula_protected AFTER UPDATE OF source ON app.base_formula_with_trash
+  FOR EACH ROW WHEN (app.acting_account() IS NOT NULL AND OLD.source IS DISTINCT FROM NEW.source)
   EXECUTE FUNCTION app.check_base_part();
 
 -- As before, and nothing is written in a protected base. Every way to write entries comes through here.
