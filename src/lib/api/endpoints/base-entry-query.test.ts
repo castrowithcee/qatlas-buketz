@@ -180,14 +180,49 @@ describe("fields", () => {
 });
 
 describe("summary", () => {
+  const summary = (query: Record<string, string>) =>
+    parseQuery(baseEntrySummaryQuerySchema, url(query));
+
+  it("takes the chart of a saved view with its group", () => {
+    const chart = (parts: unknown) => summary({ chart: JSON.stringify(parts) });
+    const value = { summary: "sum", fieldId: b };
+    const group = { fieldId: a, interval: "week" };
+    const secondGroup = { fieldId: b };
+    expect(chart({ kind: "column", value, group, secondGroup })).toEqual({
+      chart: {
+        value,
+        groupBy: [
+          { ...group, most: 50 },
+          { ...secondGroup, most: 8 },
+        ],
+      },
+    });
+    for (const [parts, field] of [
+      [{ value, group }, "chart.kind"],
+      [{ kind: "column", value: { summary: "sum" }, group }, "chart.value"],
+      [{ kind: "column", value, group: { fieldId: "x" } }, "chart.group"],
+      [{ kind: "column", value, colour: "red" }, "chart"],
+      [[], "chart"],
+      ["column", "chart"],
+    ] as const) {
+      expect(
+        failure(() => chart(parts)).field,
+        JSON.stringify(parts),
+      ).toContain(field);
+    }
+    const count = { kind: "number", value: { summary: "count" } };
+    for (const other of ["groupBy", "summarize"]) {
+      const both = { chart: JSON.stringify(count), [other]: `values.${a}` };
+      expect(failure(() => summary(both)).field, other).toBe("chart");
+    }
+  });
+
   it("knows an interval only with a field to group by", () => {
-    const summary = (query: Record<string, string>) =>
-      parseQuery(baseEntrySummaryQuerySchema, url(query));
     expect(failure(() => summary({ interval: "month" })).field).toBe(
       "interval",
     );
     expect(
-      failure(() => summary({ groupBy: `values.${a}`, interval: "week" }))
+      failure(() => summary({ groupBy: `values.${a}`, interval: "quarter" }))
         .field,
     ).toBe("interval");
     expect(failure(() => summary({ groupBy: a })).field).toBe("groupBy");

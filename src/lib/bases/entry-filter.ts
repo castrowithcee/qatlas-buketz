@@ -13,6 +13,7 @@ import {
   type ComparedAs,
   type EntryField,
 } from "./entry";
+import { daysOf } from "./periods";
 import {
   BASE_COMPARISONS,
   MAX_CONDITION_VALUES,
@@ -45,9 +46,13 @@ export type BaseFilter = {
   match: BaseMatch;
   conditions: (BaseCondition | BaseFilterGroup)[];
 };
+/** besides: it has a value that is none of these. Only for the rest of the groups of a chart. */
+type GroupCondition = Omit<BaseCondition, "comparison"> & {
+  comparison: BaseComparison | "besides";
+};
 export type CheckedCondition = {
   field: string;
-  op: BaseComparison;
+  op: GroupCondition["comparison"];
   values: FieldValue[];
 };
 export type CheckedFilter =
@@ -80,7 +85,8 @@ export type InvalidQuery = {
     | "cursor"
     | "groupBy"
     | "interval"
-    | "summarize";
+    | "summarize"
+    | "chart";
   message: string;
 };
 /** The formulas that the query needs for all entries take longer than one call may. */
@@ -189,7 +195,7 @@ export function checkConditionValue(
  * the field that has them. Of a lookup or a formula of something hidden nothing tells what a value should be.
  */
 export function checkConditions(
-  conditions: BaseCondition[],
+  conditions: GroupCondition[],
   fields: EntryField[],
   optionIds: ReadonlyMap<string, ReadonlySet<string>>,
 ): InvalidQuery | { status: "ok"; conditions: CheckedCondition[] } {
@@ -205,7 +211,8 @@ export function checkConditions(
     if (holdsNoValue(field.type)) return invalid("A button holds no value.");
     const as = comparedAs(field);
     const takesNull = comparison === "eq" || comparison === "ne";
-    if (as && !comparisonsOf(as).includes(comparison)) {
+    const isBesides = comparison === "besides";
+    if (as && !isBesides && !comparisonsOf(as).includes(comparison)) {
       return invalid(
         as.list
           ? `A list has no '${comparison}'.`
@@ -213,7 +220,9 @@ export function checkConditions(
       );
     }
     const most =
-      takesNull || comparison === "contains" ? MAX_CONDITION_VALUES : 1;
+      takesNull || isBesides || comparison === "contains"
+        ? MAX_CONDITION_VALUES
+        : 1;
     if (raw.length === 0 || raw.length > most) {
       return invalid(
         most === 1
@@ -226,7 +235,7 @@ export function checkConditions(
       const value: CheckedValue = as
         ? checkConditionValue(
             as.type,
-            comparison,
+            isBesides ? "eq" : comparison,
             entry,
             optionIds.get(as.fieldId) ?? new Set(),
           )
@@ -269,37 +278,54 @@ export function checkFilter(
   };
 }
 
-/** A group of entries as summarizeBaseEntries forms and tells it. */
+/** What summarizeBaseEntries and readBaseChart tell a group by, null for the entries without a value. */
+export type GroupedValue = string | number | boolean | null;
+/** A group of entries as summarizeBaseEntries or readBaseChart forms and tells it. */
 export type BaseGroupValue = {
   fieldId: string;
   /** Of a date or a time, a day without it. */
   interval?: BaseInterval;
-  value: string | number | boolean | null;
-};
+} & (
+  | { value: GroupedValue }
+  /** The rest of a chart, by the values that stand on their own, of which chartGroup makes it. */
+  | { besides: Exclude<GroupedValue, null>[] }
+);
+
+/** The group of the entries behind a part of readBaseChart, by all parts that it is one of. */
+export const chartGroup = <
+  Part extends { value: GroupedValue; combined?: number },
+>(
+  { fieldId, interval }: Pick<BaseGroupValue, "fieldId" | "interval">,
+  parts: Part[],
+  { value, combined }: Part,
+): BaseGroupValue => ({
+  fieldId,
+  interval,
+  ...(combined
+    ? { besides: parts.flatMap((part) => part.value ?? []) }
+    : { value }),
+});
 
 /** The conditions that exactly the entries of the group meet. */
 export function groupConditions(
   field: EntryField,
-  { fieldId, interval = "day", value }: BaseGroupValue,
-): BaseCondition[] {
+  { fieldId, interval = "day", ...group }: BaseGroupValue,
+): GroupCondition[] {
   const type = comparedAs(field)?.type;
-  if (
-    interval === "day" ||
-    typeof value !== "string" ||
-    !type ||
-    (type !== "date" && !isMoment(type))
-  ) {
+  const isPeriod = type && (type === "date" || isMoment(type));
+  if ("besides" in group) {
+    const { besides } = group;
+    if (!isPeriod) return [{ fieldId, comparison: "besides", values: besides }];
+    // Only earlier ones do not stand on their own.
+    const oldest = besides.map(String).sort()[0] ?? "";
+    const first = daysOf(oldest, interval)?.[0] ?? "";
+    return [{ fieldId, comparison: "lt", values: [first] }];
+  }
+  const { value } = group;
+  if (interval === "day" || typeof value !== "string" || !isPeriod) {
     return [{ fieldId, comparison: "eq", values: [value] }];
   }
-  const [first, last] =
-    interval === "year"
-      ? [`${value}-01-01`, `${value}-12-31`]
-      : [
-          `${value}-01`,
-          ["31", "30", "29", "28"]
-            .map((day) => `${value}-${day}`)
-            .find(isCalendarDate),
-        ];
+  const [first, last] = daysOf(value, interval) ?? ["", ""];
   return [
     { fieldId, comparison: "gte", values: [first] },
     { fieldId, comparison: "lte", values: [last] },

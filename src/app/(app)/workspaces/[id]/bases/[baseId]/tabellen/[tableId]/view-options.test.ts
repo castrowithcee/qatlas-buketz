@@ -94,7 +94,7 @@ describe("the address of the entries", () => {
           ["sortierung", `${A}:ab`],
           ["sortierung", A],
           ["sortierung", "name"],
-          ["gruppe", `${B}:woche`],
+          ["gruppe", `${B}:quartal`],
           ["breite", `${A}:5`],
           ["breite", `${B}:200`],
           ["summen", `${A}:quatsch`],
@@ -333,6 +333,8 @@ it("names what a view lacks without its id", () => {
       { key: "sort", fieldId: "gone" },
       { key: "summaries", fieldId: "gone", value: "sum" },
       { key: "imageField", fieldId: "gone" },
+      { key: "chartValue", fieldId: "gone", value: "sum" },
+      { key: "secondGroup", fieldId: "gone" },
     ],
     [fieldOf("number", { name: "Preis" })],
   );
@@ -342,6 +344,8 @@ it("names what a view lacks without its id", () => {
     "die Sortierung",
     "Teile der Zusammenfassung",
     "das Bildfeld",
+    "das Feld für den Wert des Diagramms",
+    "die zweite Gruppe des Diagramms",
   ]);
   const group = [{ key: "group" as const, fieldId: "gone" }];
   expect(missingNotes(group, [], "table")).toEqual(["die Gruppierung"]);

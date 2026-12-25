@@ -5,6 +5,7 @@ import {
 } from "@/lib/rate-limit/values";
 import { errorSchema, type Endpoint } from "./contract";
 import { endpoints } from "./endpoints";
+import { OPERATION_HEADER } from "./operation-key";
 import {
   DEFAULT_LIMIT,
   MAX_LIMIT,
@@ -65,6 +66,14 @@ const IDEMPOTENCY_PARAMETER: Json = {
   required: true,
   description:
     "Unique per intended change, the same when the request is repeated.",
+  schema: { type: "string", minLength: 1, maxLength: 200 },
+};
+const OPERATION_PARAMETER: Json = {
+  name: OPERATION_HEADER,
+  in: "header",
+  required: false,
+  description:
+    "A key of your own that joins this request with others of the same account and token to one operation in the history of a base, so that they are shown and can be taken back together. Without it the request is an operation of its own, whatever it holds. Unlike the Idempotency-Key it is the same for all of them.",
   schema: { type: "string", minLength: 1, maxLength: 200 },
 };
 const ifMatchParameter = (field: "version" | "revision"): Json => ({
@@ -154,6 +163,7 @@ function operation(endpoint: Endpoint): Json {
     ...(endpoint.method === "GET" || endpoint.storesNothing
       ? []
       : [IDEMPOTENCY_PARAMETER]),
+    ...(endpoint.operationKey ? [OPERATION_PARAMETER] : []),
     ...(endpoint.versioned
       ? [
           body === "binary"
@@ -226,6 +236,7 @@ export function buildOpenApiDocument(
         "Writes: every POST, PUT, PATCH and DELETE needs an Idempotency-Key header, except one that says it changes nothing. Repeating the same request with the same key within 24 hours returns the stored answer, refusals included, without executing again. Only a 5xx, a 429 or an authentication error is not stored, repeat those with the same key. The same key with another request answers 422 idempotency_key_reused.",
         "Versions: changeable resources carry an integer version. Changing or deleting one requires the version it is based on, as 'version' in the body or as If-Match. If it is outdated, the API changes nothing and answers 409 version_conflict with currentVersion. The content of a page or board and the description of a task have a revision of their own and join changes instead, and that of an entry of a base has one of its own as well, see their endpoints.",
         "Batch: POST /api/v1/batch carries several writes at once, each with its own result. The operations that can be part of it say so.",
+        "History of bases: writes of entries that belong together can carry the same Operation-Key, then they are one operation in the history of the base. See its endpoints.",
         "Every error has the shape of the Error schema. Every response carries Cache-Control: no-store.",
       ].join("\n\n"),
     },

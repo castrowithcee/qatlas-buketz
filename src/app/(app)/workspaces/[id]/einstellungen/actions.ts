@@ -10,6 +10,10 @@ import {
   getWorkspaceTrash,
   type ChangeWorkspaceTrashResult,
 } from "@/lib/workspaces/trash";
+import {
+  changeWorkspaceHistory,
+  getWorkspaceHistory,
+} from "@/lib/workspaces/history-days";
 import { MAX_TRASH_DAYS } from "@/lib/workspaces/trash-days";
 import {
   confirmedFor,
@@ -79,6 +83,58 @@ export async function changeWorkspaceTrashAction(
       return {
         tone: "error",
         message: `Die Dauer wurde inzwischen geändert. Gespeichert ist: ${daysLabel(current.days)}. Erneutes Speichern ersetzt das.`,
+        entered: { ...entered, version: String(result.currentVersion) },
+      };
+    }
+    default:
+      return { tone: "error", message: DENIED[result.status], entered };
+  }
+}
+
+const historyLoss = (entries: number) =>
+  entries === 0
+    ? "Die Aufbewahrung wird kürzer. Jetzt wird dadurch nichts gelöscht. Bitte bestätige die Verkürzung."
+    : `${entries === 1 ? "1 Änderung im Verlauf ist damit abgelaufen und wird" : `${entries.toLocaleString("de-DE")} Änderungen im Verlauf sind damit abgelaufen und werden`} endgültig gelöscht. Das lässt sich nicht rückgängig machen.`;
+
+export async function changeWorkspaceHistoryAction(
+  workspaceId: string,
+  _previous: TrashFormState,
+  form: FormData,
+): Promise<TrashFormState> {
+  const actor = await getSessionActor(await headers());
+  if (!actor) redirect(SIGN_IN_PATH);
+  const { days, ...entered } = enteredDays(form);
+  const result = await changeWorkspaceHistory(actor, workspaceId, {
+    days,
+    version: Number(entered.version),
+    confirmed: confirmedFor(form, days),
+  });
+  switch (result.status) {
+    case "changed":
+      refresh();
+      return { tone: "info", message: "Gespeichert." };
+    case "invalid":
+      return {
+        tone: "error",
+        message: `Gib mindestens 1 und höchstens ${MAX_TRASH_DAYS} Tage an.`,
+        invalid: true,
+        entered,
+      };
+    case "confirmation_required":
+      return {
+        tone: "error",
+        message: historyLoss(result.entries),
+        confirm: { entries: result.entries, days: String(days) },
+        entered,
+      };
+    case "version_conflict": {
+      const current = await getWorkspaceHistory(actor, workspaceId);
+      if (current.status !== "ok") {
+        return { tone: "error", message: DENIED[current.status], entered };
+      }
+      return {
+        tone: "error",
+        message: `Die Einstellungen wurden inzwischen geändert. Gespeichert ist: ${daysLabel(current.days)}. Erneutes Speichern ersetzt das.`,
         entered: { ...entered, version: String(result.currentVersion) },
       };
     }

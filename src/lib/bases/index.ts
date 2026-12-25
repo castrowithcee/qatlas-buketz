@@ -72,14 +72,28 @@ export type {
   BaseEntryLookup,
   BaseEntryValues,
 } from "./entry";
+export { chartGroup } from "./entry-filter";
 export type {
   BaseCondition,
   BaseFilter,
   BaseFilterGroup,
   BaseGroupValue,
+  GroupedValue,
 } from "./entry-filter";
 export type { BaseEntryFormula } from "./formula-results";
-export * from "./entry-query";
+export * from "./entry-chart";
+export {
+  findBaseEntryOffset,
+  listBaseEntries,
+  readBaseEntries,
+  summarizeBaseEntries,
+  type BaseEntryCursor,
+  type BaseEntryGroup,
+  type BaseFieldSummary,
+  type BaseSort,
+  type ListBaseEntriesResult,
+  type SummarizeBaseEntriesResult,
+} from "./entry-query";
 export * from "./entry-trash";
 export {
   changeBaseField,
@@ -108,10 +122,20 @@ export type {
   InvalidFormula,
 } from "./formula-store";
 export * from "./formulas";
+export * from "./history";
+export * from "./history-changes";
+export * from "./history-choices";
+export type {
+  BaseHistoryActor,
+  BaseHistoryField,
+  BaseHistoryKind,
+} from "./history-shared";
+export * from "./history-undo";
 export * from "./link-editing";
 export * from "./link-choices";
 export * from "./linking";
 export * from "./members";
+export { withOperationKey } from "./operation";
 export * from "./options";
 export * from "./handover";
 export * from "./own";
