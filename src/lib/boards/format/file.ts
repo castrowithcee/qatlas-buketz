@@ -46,7 +46,8 @@ export function writeExcalidraw(
     return {
       boundElements: null,
       ...complete(element),
-      ...(fileId && { fileId }),
+      // Also in place of one that an element may have as a field of its own.
+      fileId,
       version: 1,
       versionNonce: 0,
       updated: 1,

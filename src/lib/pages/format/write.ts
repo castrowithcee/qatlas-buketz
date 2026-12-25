@@ -181,6 +181,11 @@ function writeBlock(input: Block | UnknownNode, titles?: Titles): Flow {
       const attributes = writeAttributes({ id, base, view });
       return raw(`::base[${title}]${attributes}`);
     }
+    case "board": {
+      const { id, board } = node.attrs;
+      const title = writeTitle(titles?.("board", board));
+      return raw(`::board[${title}]${writeAttributes({ id, board })}`);
+    }
     case "bookmark": {
       const { attrs } = node;
       if ("href" in attrs) {

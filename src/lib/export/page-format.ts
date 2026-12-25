@@ -110,6 +110,7 @@ export const pageArchiveManifestSchema = z.object({
         "teamspace",
         "file",
         "base",
+        "board",
         "account",
       ]),
       /** null when the app shows none, such as for a base. */

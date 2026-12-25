@@ -28,6 +28,7 @@ const TYPES: Record<string, string> = {
   image: "Bild",
   file: "Datei",
   base: "Base",
+  board: "Board",
   bookmark: "Lesezeichen",
 };
 const ATTRIBUTES: Record<string, string> = {

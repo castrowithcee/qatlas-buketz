@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { boardNameOf, fileNameOf, readFile, refusalOf } from "./board-file";
+import { fileNameOf } from "../download";
+import { boardNameOf, readFile, refusalOf } from "./board-file";
 
 vi.mock("../board/load-surface", () => ({}));
 

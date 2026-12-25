@@ -2,6 +2,21 @@ import type { PageBody } from "@/lib/pages";
 import { Outline } from "./page-outline";
 import { withSymbols } from "./symbol-html";
 
+/** The ids of the boards whose pictures a page shows, each once. */
+export const boardsIn = (body: PageBody): string =>
+  body.status === "ok"
+    ? [
+        ...new Set(
+          Array.from(
+            body.html.matchAll(
+              / src="\/api\/v1\/boards\/([0-9a-f-]{36})\/svg/g,
+            ),
+            ([, id]) => id,
+          ),
+        ),
+      ].join(" ")
+    : "";
+
 /** What a page says: the headings to jump to and the content. */
 export function PageBodyView({
   body,

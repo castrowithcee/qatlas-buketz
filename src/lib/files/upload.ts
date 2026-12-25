@@ -391,19 +391,26 @@ export function releaseUpload(
     if (released.rowCount !== 1) {
       throw new Error("The upload is no longer pending");
     }
-    if (isScanEnabled()) {
-      const job: ScanJob = { fileId, version: number };
-      await enqueue("files.scan", job, { client });
-    } else {
-      await client.query("SELECT app.release_unscanned_file($1, $2)", [
-        fileId,
-        number,
-      ]);
-    }
+    await scanSoon(client, { fileId, version: number });
     const file = (await selectFile(client, fileId)) as StoredFileInfo;
     await recordFileChange(client, { fileId, version: number });
     return { status: "released" as const, file };
   });
+}
+
+/** Has the worker scan a new version, or releases it at once when the scan is turned off. */
+export async function scanSoon(
+  client: PoolClient,
+  job: ScanJob,
+): Promise<void> {
+  if (isScanEnabled()) {
+    await enqueue("files.scan", job, { client });
+  } else {
+    await client.query("SELECT app.release_unscanned_file($1, $2)", [
+      job.fileId,
+      job.version,
+    ]);
+  }
 }
 
 /**

@@ -7,7 +7,7 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { publicSharePath } from "@/lib/auth/routes";
+import { guestBoardPath, publicSharePath } from "@/lib/auth/routes";
 import RootLayout, { generateViewport } from "../layout";
 import { THEME_COOKIE } from "./theme";
 import { THEME_CHANNEL, ThemeSwitch, ThemeSync } from "./theme-switch";
@@ -95,11 +95,14 @@ describe("colour scheme", () => {
     otherTab.close();
   });
 
-  it("leaves a public page with the system, without reading the cookie", async () => {
+  it.each([
+    ["a public page", publicSharePath("t".repeat(32))],
+    ["the board of a guest", guestBoardPath("x")],
+  ])("leaves %s with the system, without reading the cookie", (_, path) => {
     document.cookie = `${THEME_COOKIE}=dark; Path=/`;
     delete root.dataset.theme;
     const read = vi.spyOn(document, "cookie", "get");
-    history.replaceState(null, "", publicSharePath("t".repeat(32)));
+    history.replaceState(null, "", path);
     render(<ThemeSync />);
     dispatchEvent(new Event("pageshow"));
     expect(read).not.toHaveBeenCalled();

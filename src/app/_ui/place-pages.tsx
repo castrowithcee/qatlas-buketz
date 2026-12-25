@@ -30,11 +30,13 @@ import { DeletedPage } from "./deleted-page";
 import { OUTLINE_PINNED_COOKIE } from "./device-prefs";
 import { EditablePage } from "./editable-page";
 import { EmptyState } from "./empty-state";
+import { EntrySection } from "./entry-section";
 import { HistoryLink } from "./history/history-link";
 import { Icon } from "./icons";
 import { LastChange } from "./last-change";
+import { FollowBoards } from "./boards/follow-boards";
 import { LinkSection } from "./link-section";
-import { PageBodyView } from "./page-content";
+import { boardsIn, PageBodyView } from "./page-content";
 import { PageCommands, PageHeadMark, PageMenu } from "./page-commands";
 import { NewPageForm } from "./page-form";
 import { OutlineButton, OutlineButtonRoom } from "./page-outline-button";
@@ -373,6 +375,7 @@ export async function PlacePage({
             pageId={page.id}
           >
             <PageBodyView body={body} hasOutline />
+            <FollowBoards workspaceId={workspaceId} boards={boardsIn(body)} />
           </EditablePage>
           <LinkSection
             actor={actor}
@@ -381,6 +384,12 @@ export async function PlacePage({
             id={page.id}
             title="Verknüpfungen"
             addKinds={["task", "page"]}
+          />
+          <EntrySection
+            actor={actor}
+            workspaceId={workspaceId}
+            kind="page"
+            id={page.id}
           />
         </article>
         <OutlineMargin

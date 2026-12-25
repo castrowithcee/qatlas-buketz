@@ -8,6 +8,7 @@ vi.mock("next/navigation", () => ({
   usePathname: () => "/",
 }));
 vi.mock("../board-actions", () => ({}));
+vi.mock("../guest-link-actions", () => ({}));
 
 // happy-dom has no popover API.
 beforeAll(() => {
@@ -28,6 +29,7 @@ it("shows each board with its picture and leads to it in its place", () => {
           version: 2,
           revision: 7,
           symbol: null,
+          canShare: false,
           lastChange: {
             on: "2026-03-01",
             at: null,

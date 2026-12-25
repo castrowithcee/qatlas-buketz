@@ -1,4 +1,5 @@
 import { signedSessionHash } from "@/lib/auth/session-cookie";
+import { GUEST_LIMITS } from "@/lib/boards/guest-rules";
 import { errorFields, log } from "@/lib/log";
 import { clientIp, NO_TRUSTED_IP } from ".";
 import { consumeLimits, limitValues, secondsUntil } from "./counting";
@@ -26,12 +27,21 @@ const ANSWER_MS = 2_000;
 export type Refusal = { seconds: number; capacity: number };
 type Limit = { key: string; capacity: number };
 
-function addressLimit(headers: Headers): Limit {
+function addressLimit(headers: Headers, requests = ADDRESS_REQUESTS): Limit {
   const ip = clientIp(headers);
   return {
     key: `address:${ip}:requests`,
-    capacity: ip === NO_TRUSTED_IP ? UNTRUSTED_REQUESTS : ADDRESS_REQUESTS,
+    capacity:
+      ip === NO_TRUSTED_IP
+        ? (requests * UNTRUSTED_REQUESTS) / ADDRESS_REQUESTS
+        : requests,
   };
+}
+
+/** For connections of guests of boards. A session of the app changes nothing about it. */
+export function guestConnectLimit(headers: Headers): Limit {
+  const { key, capacity } = addressLimit(headers, GUEST_LIMITS.addressConnects);
+  return { key: `guest:${key}`, capacity };
 }
 
 /** Per session, but only of a cookie that this app has signed. Otherwise per address. */
@@ -103,6 +113,16 @@ export const countPublicRequest = (headers: Headers) =>
   count(async () => {
     const { key, capacity } = addressLimit(headers);
     return { key: `public:${key}`, capacity };
+  });
+
+/** For guests of boards, apart from both, see GUEST_LIMITS. */
+export const countGuestRequest = (headers: Headers) =>
+  count(async () => {
+    const { key, capacity } = addressLimit(
+      headers,
+      GUEST_LIMITS.addressRequests,
+    );
+    return { key: `guest:${key}`, capacity };
   });
 
 export const countSessionCheck = (headers: Headers) =>

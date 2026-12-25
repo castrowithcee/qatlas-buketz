@@ -18,6 +18,8 @@ import { Button } from "../button";
 import type { PageDisplay } from "../editable-page";
 import { Notice } from "../form";
 import { SaveLook, type SaveState } from "../save-state";
+import type { BoardSource } from "./boards/sheet";
+import type { ShownBoards } from "./boards/shown";
 import { EditorArea, type AreaWords } from "./editor-area";
 import type { FilesConfig } from "./files/plugin";
 import type { FileStates } from "./files/states";
@@ -96,6 +98,8 @@ export function LiveEditor({
   limit,
   files,
   fileStates,
+  boards,
+  shownBoards,
   loadTitles,
   findTargets,
   previews,
@@ -115,6 +119,8 @@ export function LiveEditor({
   limit?: (onRefused: (code: Refusal) => void) => Extension;
   files?: FilesConfig;
   fileStates?: FileStates;
+  boards?: BoardSource;
+  shownBoards?: ShownBoards;
   loadTitles: LoadTitles;
   findTargets?: FindTargets;
   previews?: PreviewSource;
@@ -256,6 +262,8 @@ export function LiveEditor({
           limit={limit}
           files={files}
           fileStates={fileStates}
+          boards={boards}
+          shownBoards={shownBoards}
           // Without a connection writing goes on, but not once it is known that it cannot be stored.
           isWritable={end === null && !isPaused}
           loadTitles={loadTitles}

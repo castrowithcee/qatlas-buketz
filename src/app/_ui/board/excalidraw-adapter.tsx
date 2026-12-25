@@ -97,10 +97,8 @@ const toElements = (elements: readonly ExcalidrawElement[]) =>
 function asStored(element: SceneElement): BoardElement {
   const fields = withoutEditorFields(element) as BoardElement;
   if (element.type === "image") {
-    // Both only say something to this editor. The board names the file in its own field.
-    const { fileId } = fields;
-    delete fields.fileId;
-    delete fields.status;
+    // The board names the file in its own field.
+    const { fileId } = element;
     if (isFileId(fileId) && fileOf(fields) !== fileId) {
       fields.customData = { ...(fields.customData as object), file: fileId };
     }
@@ -130,6 +128,7 @@ function asShown(element: BoardElement, version: number): SceneElement {
 function imageOf(
   element: Fields,
   files: BoardFileContent["files"],
+  addressOf: (fileId: string) => string | null,
 ): { id: string; url: string } | null {
   const named = typeof element.fileId === "string" ? element.fileId : null;
   const own = named ? files?.[named]?.dataURL : undefined;
@@ -137,13 +136,17 @@ function imageOf(
     return { id: named, url: own };
   }
   const id = fileOf(element) ?? (isFileId(named) ? named : null);
-  return id ? { id, url: `${fileContentPath(id)}?disposition=inline` } : null;
+  const url = id && addressOf(id);
+  return url ? { id, url } : null;
 }
 
 /** A content as a PNG, with the fonts of the editor and its images. */
 export async function drawPicture(
   content: BoardFileContent,
   side?: number,
+  /** Of a file of the storage, null for one that cannot be shown. */
+  addressOf: (fileId: string) => string | null = (id) =>
+    `${fileContentPath(id)}?disposition=inline`,
 ): Promise<Blob> {
   const images: Record<string, BinaryFileData> = {};
   const elements = (content.elements as (Fields | null)[]).flatMap(
@@ -155,7 +158,7 @@ export async function drawPicture(
       const shown: Fields = { ...element, index: null };
       if (shown.fontFamily === LIBERATION_SANS) shown.fontFamily = HELVETICA;
       if (element.type === "image") {
-        const image = imageOf(element, content.files);
+        const image = imageOf(element, content.files, addressOf);
         shown.fileId = image?.id ?? null;
         shown.status = "saved";
         if (image) {
@@ -221,6 +224,8 @@ class Listeners<Args extends unknown[]> {
   }
 }
 
+const NOT_LINKED = "An diesem Element lässt sich dieser Link nicht setzen.";
+
 type Known = { version: number; versionNonce: number; fields: BoardElement };
 
 export class ExcalidrawEditor implements BoardEditor {
@@ -230,6 +235,8 @@ export class ExcalidrawEditor implements BoardEditor {
   private readonly late = new Set<string>();
   /** The file of each image that was added here. A step that is done again can have forgotten it. */
   private readonly files = new Map<string, string>();
+  /** The link of each element that is shown without it. One that is deleted comes back without its link. */
+  private readonly hidden = new Map<string, string>();
   private look: BoardLook | null = null;
   private pointer: BoardPoint | null = null;
   private selected: AppState["selectedElementIds"] = {};
@@ -243,6 +250,10 @@ export class ExcalidrawEditor implements BoardEditor {
   constructor(
     readonly api: ExcalidrawImperativeAPI,
     private readonly images: BoardImages,
+    private readonly options: Pick<
+      BoardSurfaceProps,
+      "hidesLink" | "canSetLook" | "onNotice"
+    > = { onNotice: () => {} },
   ) {}
 
   onEdit(listener: () => void) {
@@ -278,6 +289,7 @@ export class ExcalidrawEditor implements BoardEditor {
 
   takeEdits(): Patch[] {
     const patches: Patch[] = [];
+    const notLinked: string[] = [];
     const drawn = this.api.getAppState().newElement?.id;
     for (const element of this.scene()) {
       const { id, version, versionNonce } = element;
@@ -294,14 +306,42 @@ export class ExcalidrawEditor implements BoardEditor {
       if (!known && this.isUnfinished(element)) continue;
       if (id === drawn && known && !hasGrown(known.fields, element)) continue;
       const fields = asStored(element);
-      if (!known) patches.push({ id, set: fields, whole: fields });
-      else {
+      if (!known) this.hidden.delete(id);
+      const hidden = this.hidden.get(id);
+      const { link } = fields;
+      if (link && (hidden || this.hides(link))) {
+        fields.link = null;
+        notLinked.push(id);
+      }
+      if (!known) {
+        patches.push({ id, set: fields, whole: fields });
+      } else {
         const set = changedFields(known.fields, fields);
         if (Object.keys(set).length > 0) patches.push({ id, set });
       }
       this.known.set(id, { version, versionNonce, fields });
     }
+    if (notLinked.length > 0) {
+      this.options.onNotice(NOT_LINKED);
+      // Not while the caller still handles what it gets here.
+      queueMicrotask(() => this.freeListeners.tell(notLinked));
+    }
     return patches;
+  }
+
+  private hides(link: unknown): link is string {
+    return typeof link === "string" && !!this.options.hidesLink?.(link);
+  }
+
+  /** The element as this person may see it. */
+  private open(element: BoardElement): BoardElement {
+    const { id, link } = element;
+    if (!this.hides(link)) {
+      this.hidden.delete(id);
+      return element;
+    }
+    this.hidden.set(id, link);
+    return { ...element, link: null };
   }
 
   show(elements: ReadonlyMap<string, BoardElement | undefined>) {
@@ -315,7 +355,8 @@ export class ExcalidrawEditor implements BoardEditor {
       if (busy.has(id)) this.late.add(id);
       else if (!element) gone.add(id);
       else if (TYPES.has(element.type)) {
-        next.set(id, asShown(element, (current.get(id)?.version ?? 0) + 1));
+        const shown = this.open(element);
+        next.set(id, asShown(shown, (current.get(id)?.version ?? 0) + 1));
       }
     }
     // Fills in what is missing. Has to get them in order, or it gives them new indexes.
@@ -503,6 +544,7 @@ export class ExcalidrawEditor implements BoardEditor {
       change.gridEnabled = gridModeEnabled;
     }
     if (Object.keys(change).length === 0) return;
+    if (this.options.canSetLook === false) return this.showLook(this.look);
     this.look = { ...this.look, ...change };
     this.lookListeners.tell(change);
   }
@@ -570,7 +612,7 @@ export async function storePasted(
     const file = files[fileId];
     // Bytes, or a file of this app. Never an address that somebody has put there.
     const url = isFileId(fileId)
-      ? await images.resolve(fileId)
+      ? await (images.resolveNow ?? images.resolve)(fileId)
       : file?.dataURL.startsWith("data:image/")
         ? file.dataURL
         : null;
@@ -629,14 +671,16 @@ export function ExcalidrawSurface({
   autoFocus,
   colorScheme,
   images,
+  hidesLink,
+  canSetLook = true,
   onOpenLink,
   onNotice,
 }: BoardSurfaceProps) {
   const api = useRef<ExcalidrawImperativeAPI>(null);
   const editor = useRef<ExcalidrawEditor>(null);
-  const latest = useRef({ onReady, images });
+  const latest = useRef({ onReady, images, hidesLink, canSetLook, onNotice });
   useEffect(() => {
-    latest.current = { onReady, images };
+    latest.current = { onReady, images, hidesLink, canSetLook, onNotice };
   });
   const canStore = isWritable && images.store !== undefined;
 
@@ -644,8 +688,8 @@ export function ExcalidrawSurface({
   const changed = useCallback(() => {
     if (!api.current) return;
     if (editor.current) return editor.current.changed();
-    const { onReady, images } = latest.current;
-    editor.current = new ExcalidrawEditor(api.current, images);
+    const { onReady, images, ...options } = latest.current;
+    editor.current = new ExcalidrawEditor(api.current, images, options);
     onReady(editor.current);
   }, []);
 
@@ -731,7 +775,7 @@ export function ExcalidrawSurface({
         }}
         onLinkOpen={({ link }, event) => {
           event.preventDefault();
-          if (isAllowedUrl(link)) onOpenLink(link);
+          if (isAllowedUrl(link) && !hidesLink?.(link)) onOpenLink(link);
         }}
         UIOptions={{
           tools: { image: canStore },
@@ -747,7 +791,9 @@ export function ExcalidrawSurface({
       >
         <MainMenu>
           <MainMenu.DefaultItems.SearchMenu />
-          {isWritable && <MainMenu.DefaultItems.ChangeCanvasBackground />}
+          {isWritable && canSetLook && (
+            <MainMenu.DefaultItems.ChangeCanvasBackground />
+          )}
         </MainMenu>
       </Excalidraw>
     </div>

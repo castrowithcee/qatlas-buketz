@@ -2,6 +2,7 @@ import {
   BOARD_CONTENT_JOB,
   BOARD_REWRITE_JOB,
   BOARD_VERSION_JOB,
+  cleanUpBoardGuests,
   deleteCoveredBoardHistory,
   followBoardContent,
   purgeTrashedBoards,
@@ -16,4 +17,5 @@ export const boardsHandlers: JobHandlers = {
   [BOARD_REWRITE_JOB]: rewriteGrownBoard,
   "board_history.cleanup": deleteCoveredBoardHistory,
   "boards.purge": purgeTrashedBoards,
+  "board_guests.cleanup": cleanUpBoardGuests,
 };

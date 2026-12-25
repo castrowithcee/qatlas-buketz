@@ -10,6 +10,7 @@ import {
 } from "@/lib/boards";
 import { listFilePlaces } from "@/lib/files";
 import { maxFileBytes } from "@/lib/files/upload";
+import { listGuestLinks } from "@/lib/shares";
 import { readSymbolsOf } from "@/lib/symbols";
 import { pageCreation } from "../place-pages";
 import { BoardView } from "./board-view";
@@ -83,7 +84,14 @@ export async function BoardPage({
   }
   const creation =
     ofPlace ?? (await pageCreation(actor, lies.kind, lies.id)) ?? notFound();
-  const symbolOf = await readSymbolsOf(actor, [board.id!]);
+  const [symbolOf, guests] = await Promise.all([
+    readSymbolsOf(actor, [board.id!]),
+    creation.canShare ? listGuestLinks(actor, board.id!) : null,
+  ]);
+  const open =
+    guests?.status === "ok" && !guests.refused
+      ? guests.links.filter(({ isExpired }) => !isExpired)
+      : [];
   return (
     <BoardView
       key={board.id}
@@ -103,6 +111,8 @@ export async function BoardPage({
         },
       }}
       canEdit={creation.canCreate}
+      canShare={creation.canShare}
+      guestLinks={open.length}
       maxFileBytes={maxFileBytes()}
       hasHistory={board.createdAt !== null}
     />

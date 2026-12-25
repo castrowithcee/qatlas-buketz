@@ -1,7 +1,7 @@
 import { DEFAULT_TIME_ZONE } from "@/app/(app)/workspaces/[id]/projekte/[projectId]/aufgaben/values";
 import type { BoardSaveReason } from "@/lib/boards/rules";
 import type { PageVersion } from "@/lib/pages";
-import { Actor } from "./actor";
+import { Actor, type ShownActor } from "./actor";
 
 /** What a version is, who made it and when. */
 
@@ -12,7 +12,8 @@ const moment = new Intl.DateTimeFormat("de-DE", {
 });
 
 /** Of a page or of a board. */
-type Version = Pick<PageVersion, "name" | "actors" | "createdAt"> & {
+type Version = Pick<PageVersion, "name" | "createdAt"> & {
+  actors: ShownActor[];
   reason: PageVersion["reason"] | BoardSaveReason;
 };
 
@@ -22,6 +23,7 @@ const REASONS: Record<Version["reason"], string> = {
   requested: "Von Hand gesichert",
   before_agent: "Stand vor der Änderung eines Agenten",
   agent: "Änderung eines Agenten",
+  before_guest: "Stand vor dem ersten Beitrag eines Gastes",
   before_restore: "Stand vor einer Wiederherstellung",
   before_conversion: "Stand vor einer Umstellung",
   before_replace: "Stand vor dem Einlesen einer Datei",

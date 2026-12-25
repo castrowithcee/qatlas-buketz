@@ -4,6 +4,7 @@ import { withActingAccount } from "@/lib/db";
 import type { FilePlace } from "./index";
 import { FOLDER_COUNTED_ENTRIES } from "./rules";
 import {
+  FILE_GUEST,
   FILE_WITH_VERSION,
   FINDING_SQL,
   type Finding,
@@ -45,6 +46,8 @@ export type FileEntry = {
   // Who worked when is only shown with project.history, null without it.
   addedBy: { id: string; name: string } | null;
   addedByToken: string | null;
+  /** See StoredFileInfo.createdByGuest. */
+  addedByGuest: string | null;
   addedAt: string | null;
 };
 
@@ -81,11 +84,12 @@ const PLACES = `places AS MATERIALIZED (
      AND ($2::uuid[] IS NULL OR pl.id = ANY ($2::uuid[])))`;
 
 /** SQL for who added x and when, a file or folder, with its place p. */
-const added = (x: string) => `
+const added = (x: "f" | "d") => `
   to_char(${x}.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS "addedOn",
   CASE WHEN p.history THEN (SELECT json_build_object('id', u.id, 'name', u.name)
                               FROM auth_user u WHERE u.id = ${x}.created_by) END AS "addedBy",
   CASE WHEN p.history THEN ${x}.created_by_token END AS "addedByToken",
+  ${x === "f" ? `CASE WHEN p.history THEN ${FILE_GUEST} END` : "NULL"} AS "addedByGuest",
   CASE WHEN p.history THEN
     to_char(${x}.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') END AS "addedAt"`;
 

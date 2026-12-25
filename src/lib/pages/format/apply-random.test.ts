@@ -25,6 +25,7 @@ const REPORTED = [
   "image",
   "file",
   "base",
+  "board",
   "bookmark",
   "callout",
   "details",
@@ -173,6 +174,7 @@ function run(kind: string, random: Random): string[] | null {
   if (placesIn(changed).length < 2) return null;
   const place = pick()!;
   const block = contentOf(place.parent)[place.index]!;
+  const before = describeBlock(block);
   const allowed = CHANGES[kind]!(place, pick);
   if (!allowed) return null;
 
@@ -194,6 +196,8 @@ function run(kind: string, random: Random): string[] | null {
   }
   if (!checkPage(result.page).ok) return ["invalid"];
   const repeated = repeatedBlocks(base as unknown as UnknownNode);
+  // One of several equal ones was edited, and nothing tells which.
+  if (repeated.has(before)) repeated.add(describeBlock(block));
   const found = differences(
     canonical(changed),
     result.page as unknown as UnknownNode,

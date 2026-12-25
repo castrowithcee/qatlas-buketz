@@ -4,6 +4,8 @@ import { withActingAccount } from "@/lib/db";
 import type { VersionConflict } from "@/lib/db/version";
 import {
   clientHasPlacePermission,
+  clientWorkspaceAdministrationDenied,
+  type AdministrationDenied,
   type ContentPlaceKind,
 } from "@/lib/permissions";
 import { EXTERNAL_SQL, lockPlace } from "@/lib/places";
@@ -175,7 +177,7 @@ export async function lockManagedPage(
 
 /** Runs change on a share of a place that the actor manages, after its locks and the version. */
 export function withShare<Result>(
-  table: "page_share" | "public_share",
+  table: "page_share" | "public_share" | "board_guest_link",
   actor: Actor,
   shareId: string,
   version: number,
@@ -203,4 +205,19 @@ export function withShare<Result>(
       return change(client);
     },
   );
+}
+
+/** Like every administration of the workspace with a confirmed TOTP, here for owners alone. */
+export async function ownerDenied(
+  client: PoolClient,
+  actor: Actor,
+  workspaceId: string,
+): Promise<AdministrationDenied | null> {
+  const denied = await clientWorkspaceAdministrationDenied(
+    client,
+    actor,
+    workspaceId,
+    "places.manage",
+  );
+  return denied ?? (actor.tokenId === undefined ? null : "forbidden");
 }

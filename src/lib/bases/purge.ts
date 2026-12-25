@@ -6,6 +6,8 @@ export const BASE_PURGE_JOB = "bases.purge";
 
 /** Entries per transaction. Others wait for its locks, so it has to stay well below a second. */
 const BATCH = 500;
+/** Apps per transaction, each with all of its versions. */
+const APP_BATCH = 10;
 
 type Expired = {
   kind: "table" | "field" | "entries";
@@ -14,7 +16,7 @@ type Expired = {
 };
 
 /**
- * Deletes for good the tables, fields and entries that have been in the trash for as long as their
+ * Deletes for good the tables, fields, entries and apps that have been in the trash for as long as their
  * workspace keeps it, also those of a deleted base. For the worker: it acts for no account. It can stop
  * after every batch and goes on where it was.
  */
@@ -31,6 +33,14 @@ export async function purgeBaseTrash(stopping: () => boolean): Promise<void> {
       // One that cannot be deleted must not hold up the others.
       failure ??= error;
     }
+  }
+  let more = true;
+  while (more && !stopping()) {
+    const { rows } = await query<{ more: boolean }>(
+      "SELECT app.purge_base_apps($1) AS more",
+      [APP_BATCH],
+    );
+    more = rows[0]!.more;
   }
   if (failure) throw failure;
 }

@@ -80,7 +80,7 @@ it("asks only about who is named", async () => {
   expect(ben.socket.send).not.toHaveBeenCalled();
   await pass(1);
   expect(ben.socket.send).toHaveBeenCalled();
-  expect(check.mock.calls.flat(2).map((it) => it.accountId)).toEqual(["ben"]);
+  expect(check.mock.calls.flat(2)).toMatchObject([{ accountId: "ben" }]);
   watch.changed("other");
   await pass(1);
   expect(check).toHaveBeenCalledOnce();
@@ -129,6 +129,39 @@ it.each([
   for (const { socket } of [anna, ben]) {
     expect(socket.close).toHaveBeenCalledExactlyOnceWith(code, reason);
   }
+});
+
+it("ends a guest by the clock, whatever the database last said or says", async () => {
+  const { peer, socket } = join("anna");
+  peer.account = undefined;
+  peer.guest = {
+    id: "g",
+    session: "s",
+    name: "Gast",
+    linkId: "l",
+    boardId: "b",
+    workspaceId: "w",
+    ip: "",
+  };
+  const until = (ms: number) => [{ ...everything, endsAt: Date.now() + ms }];
+  check.mockResolvedValue(until(20_000));
+  await pass(1);
+  expect(check).toHaveBeenLastCalledWith([
+    expect.objectContaining({ guestSession: "s" }),
+  ]);
+  // Told of another end meanwhile.
+  check.mockResolvedValue(until(10_000));
+  watch.changed("w");
+  await pass(1);
+  check.mockImplementation(() => new Promise(() => {}));
+  await pass(9_990);
+  peer.send(bytes);
+  expect(socket.send).toHaveBeenCalledOnce();
+  await pass(10);
+  peer.send(bytes);
+  expect(socket.send).toHaveBeenCalledOnce();
+  const { code, reason } = COLLAB_CLOSE.guestEnded;
+  expect(socket.close).toHaveBeenCalledExactlyOnceWith(code, reason);
 });
 
 it("goes on when the database is back in time", async () => {

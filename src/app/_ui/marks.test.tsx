@@ -20,6 +20,13 @@ describe("marks", () => {
     ).toBe("Gelöschtes Konto");
   });
 
+  it("never takes a guest for a member, whatever they call themselves", () => {
+    const guest = (guestName: string) =>
+      actorLabel({ type: "guest", tokenName: null, guestName });
+    expect(guest(account.name)).toBe("Gast ‚Anna Berg‘");
+    expect(guest("")).toBe("Gast");
+  });
+
   it("tells person and agent apart without colour", () => {
     const person = bare(
       <Actor actor={{ type: "account", tokenName: null, account }} />,

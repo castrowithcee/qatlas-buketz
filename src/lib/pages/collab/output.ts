@@ -58,6 +58,8 @@ export interface RenderInput {
     status?: string;
     /** Name of the project or teamspace, shown on a card. */
     place?: string;
+    /** Of a board: the address of its picture, shown in HTML. */
+    picture?: string;
     /** Shown in embedded HTML. */
     symbol?: PageSymbol;
   })[];
@@ -155,6 +157,7 @@ export function renderPage({
       symbols: embedded
         ? (kind: TitleKind, id: string) => find(kind, id)?.symbol
         : undefined,
+      pictures: (id: string) => find("board", id)?.picture,
       previews: (address: string) => cards.get(address),
     };
     if (embedded) {

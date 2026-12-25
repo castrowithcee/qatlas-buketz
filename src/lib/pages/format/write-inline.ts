@@ -5,7 +5,7 @@ import { canonicalInline, markKey } from "./canonical";
 import { MAX_INLINE_LITERAL, MAX_PARAGRAPH_SYNTAX } from "./limits";
 import type { Inline, Mark, ReferenceKind } from "./types";
 
-export type TitleKind = ReferenceKind | "base" | "account";
+export type TitleKind = ReferenceKind | "base" | "board" | "account";
 /** The title of an object, as the reader may see it. Null once it is deleted for good. */
 export type Titles = (kind: TitleKind, id: string) => string | null | undefined;
 

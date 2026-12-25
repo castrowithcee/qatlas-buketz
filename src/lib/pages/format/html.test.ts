@@ -20,6 +20,8 @@ const address = (v: string) =>
   /^(https?:\/\/|mailto:|tel:|\/(?!\/))/i.test(v) && !/[\s\\]/.test(v);
 const FILE = /^\/api\/v1\/files\/[A-Za-z0-9_-]{1,64}\/content$/;
 
+const BOARD = /^\/api\/v1\/boards\/[A-Za-z0-9_-]{1,64}\/svg(\?v=\d+-\d+)?$/;
+
 type Rules = Record<string, (value: string) => boolean>;
 const block = word(
   "unknown",
@@ -29,6 +31,7 @@ const block = word(
   "image",
   "file",
   "base",
+  "board",
   "bookmark",
   "tasks",
 );
@@ -73,13 +76,14 @@ const ALLOWED: Record<string, Rules> = {
     rel: word("noopener noreferrer"),
     target: word("_blank"),
     "data-kind": word("web"),
-    "aria-label": (v) => v.startsWith("Datei öffnen: "),
+    "data-part": word("open"),
+    "aria-label": (v) => /^(Datei öffnen|Öffnen): /.test(v),
   },
   img: {
-    src: (v) => FILE.test(v),
+    src: (v) => FILE.test(v) || BOARD.test(v),
     alt: any,
     loading: word("lazy"),
-    "data-part": word("icon", "image"),
+    "data-part": word("icon", "image", "preview"),
   },
   ul: { "data-block": block },
   ol: { start: (v) => /^\d{1,9}$/.test(v) },
@@ -220,6 +224,7 @@ describe("pageToHtml", () => {
       "a[href='/o/file/file-3']",
       "figure a[href='/o/file/file-2'] img",
       "a[href='/o/base/base-1']",
+      "figure[data-block='board'] a[href='/o/board/board-1']",
       "a[href='/o/account/account-1']",
       "a[href='https://example.org/a?b=1'][rel='noopener noreferrer']",
       "div[data-block='unknown']",
@@ -250,6 +255,48 @@ describe("pageToHtml", () => {
     }
   });
 
+  it("shows a board with its place and its picture, which only comes from this instance", () => {
+    const page = doc({
+      type: "board",
+      attrs: { id: "aaaaaaaaaaaa", board: "board-1" },
+    });
+    const shown = (picture: string) =>
+      render(page, {
+        titles,
+        places: () => "Relaunch",
+        href: () => "/w/boards/board-1",
+        pictures: () => picture,
+      }).root;
+    const picture = "/api/v1/boards/board-1/svg?v=4-1";
+    const card = shown(picture).querySelector("figure")!;
+    expect(card.textContent).toBe("Titel board board-1RelaunchÖffnen");
+    const image = card.querySelector("img")!;
+    expect(image.getAttribute("src")).toBe(picture);
+    expect(image.getAttribute("loading")).toBe("lazy");
+    expect(image.getAttribute("alt")).toBe("Vorschau von Titel board board-1");
+    for (const address of [
+      "https://example.org/a.svg",
+      `https://example.org${picture}`,
+      "data:image/svg+xml,<svg/>",
+    ]) {
+      const src = shown(address).querySelector("img")!.getAttribute("src");
+      expect(src, address).toBeFalsy();
+    }
+    // Without its name nothing else is told either.
+    const hidden = (title: null | undefined) =>
+      render(page, {
+        titles: () => title,
+        places: () => "Relaunch",
+        href: () => "/w/boards/board-1",
+        pictures: () => picture,
+      }).html;
+    expect(hidden(undefined)).toBe(
+      '<figure data-block="board"><p data-part="title">Board: Keine Berechtigung</p></figure>',
+    );
+    expect(hidden(null)).toContain("Board: Gelöscht");
+    expect(hidden(null)).not.toContain("board-1");
+  });
+
   it("tells nothing about targets without a title", () => {
     const { html, root } = render(examplePage(), {
       href: (kind, id) => `/o/${kind}/${id}`,
@@ -260,6 +307,7 @@ describe("pageToHtml", () => {
       "task-1",
       "file-",
       "base-1",
+      "board-1",
       "account-1",
       "page-2",
     ]) {

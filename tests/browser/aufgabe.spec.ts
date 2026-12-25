@@ -290,7 +290,7 @@ test("keeps what stands below the description in its place while its editor open
   });
   await page.goto(path);
   await asked;
-  const below = page.getByRole("heading", { name: "Verknüpfte Seiten" });
+  const below = page.getByRole("heading", { name: "Verknüpfte Inhalte" });
   const before = await below.boundingBox();
   const editor = page.getByRole("textbox", {
     name: "Beschreibung",

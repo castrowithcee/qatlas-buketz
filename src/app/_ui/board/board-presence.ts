@@ -39,6 +39,7 @@ export function createBoardPresence(awareness: Awareness) {
       ...presence.getPeople(),
       ...[...agents.values()].map(({ clientId, name }) => ({
         clientId,
+        kind: "agent" as const,
         name,
         color: "var(--accent)",
         cursor: null,
@@ -94,14 +95,17 @@ export function createBoardPresence(awareness: Awareness) {
     getFigures(): BoardFigure[] {
       const states = awareness.getStates();
       return [
-        ...presence.others().map(({ clientId, name, color }) => {
+        ...presence.others().map(({ clientId, kind, name, color }) => {
           const { pointer, selection } = states.get(
             clientId,
           ) as CollabBoardPresence;
           return {
             key: String(clientId),
-            kind: "account" as const,
-            name,
+            kind,
+            name:
+              kind === "guest"
+                ? actorLabel({ type: kind, tokenName: null, guestName: name })
+                : name,
             color: /--ink-(\w+)/.exec(color)![1]!,
             pointer: pointer ?? null,
             selection: selection ?? [],

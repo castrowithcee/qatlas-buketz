@@ -2,9 +2,12 @@ import type { EntryActor } from "./sql";
 
 /** An actor as far as it is shown. `account` is left out where the viewer may not know who it was. */
 export type ShownActor = {
-  type: EntryActor["type"];
+  /** guest: somebody without an account, who may draw on a board. */
+  type: EntryActor["type"] | "guest";
   tokenName: string | null;
   account?: { id?: string; name: string } | null;
+  /** Empty once nobody knows it any more. */
+  guestName?: string;
   /** Whether a rule of a project did it for the account. */
   byRule?: boolean;
 };
@@ -13,8 +16,11 @@ export function actorLabel({
   type,
   tokenName,
   account,
+  guestName,
   byRule,
 }: ShownActor): string {
+  // The word comes first, so that no name can pass for that of a member.
+  if (type === "guest") return guestName ? `Gast ‚${guestName}‘` : "Gast";
   if (type === "agent") {
     // The name of another account's token is not always known.
     const name = tokenName === null ? "" : ` ‚${tokenName}‘`;

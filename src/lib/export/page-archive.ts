@@ -1,4 +1,6 @@
 import type { Actor } from "@/lib/auth/actor";
+import { drawBoardAlone, openBoard } from "@/lib/boards";
+import { BoardStateError } from "@/lib/boards/format";
 import { outsideSnapshot } from "@/lib/db/snapshot";
 import { getFilesForArchive, openFileVersion } from "@/lib/files";
 import {
@@ -9,7 +11,7 @@ import {
   renderForExport,
   type PlacePage,
 } from "@/lib/pages";
-import { listTargets } from "@/lib/pages/collab/targets";
+import { listTargets, type Target } from "@/lib/pages/collab/targets";
 import { sortedJson } from "@/lib/pages/format/canonical";
 import { HIDDEN_TARGET, type Page } from "@/lib/pages/format/types";
 import type { TitleKind } from "@/lib/pages/format/write-inline";
@@ -210,8 +212,18 @@ async function* entries(
     /** What the rendering of this page shows of its targets, by their ids in the archive. */
     const shown = new Map<
       string,
-      { kind: TitleKind; id: string; title: string | null; href?: string }
+      {
+        kind: TitleKind;
+        id: string;
+        title: string | null;
+        href?: string;
+        picture?: string;
+      }
     >();
+    const drawn = await drawBoards(actor, targets, titles);
+    /** What the HTML embeds of these, by their ids in the archive. */
+    const pictures = new Map<string, Buffer>();
+    let pictureBytes = 0;
     const scans: { id: string; state: Listed["scanStatus"] }[] = [];
     const name = (kind: TitleKind, target: string): string => {
       const key = target.toLowerCase();
@@ -260,11 +272,19 @@ async function* entries(
         }
         result = entry.id;
       }
+      const picture = kind === "board" ? drawn.get(key) : undefined;
+      if (picture) {
+        // Once for every block that shows the board.
+        pictureBytes += picture.length;
+        if (pictureBytes <= MAX_PICTURES_BYTES) pictures.set(result, picture);
+        else pictures.delete(result);
+      }
       shown.set(`${kind} ${result}`, {
         kind,
         id: result,
         title,
         ...(href && { href }),
+        ...(pictures.has(result) && { picture: `${BOARD_HREF}${result}/svg` }),
       });
       return result;
     };
@@ -297,6 +317,7 @@ async function* entries(
         page.title,
         Buffer.from(html.text).toString(),
         manifest.files,
+        pictures,
       ),
     };
   }
@@ -336,15 +357,52 @@ async function* entries(
 }
 
 const PAGE_HREF = "/buketz-archive/";
+const BOARD_HREF = "/api/v1/boards/";
+/** Of one board, and of all that the HTML of a page embeds. Beyond that it only names them. */
+const MAX_PICTURE_BYTES = 2_000_000;
+const MAX_PICTURES_BYTES = 16_000_000;
+
+/** The boards among the targets that have a title, as images by their id in lower case. */
+async function drawBoards(
+  actor: Actor,
+  targets: Target[],
+  titles: ReadonlyMap<string, string | null>,
+): Promise<Map<string, Buffer>> {
+  const drawn = new Map<string, Buffer>();
+  let bytes = 0;
+  for (const { kind, id } of targets) {
+    const key = id.toLowerCase();
+    if (kind !== "board" || !titles.get(`board ${key}`)) continue;
+    let picture: Buffer;
+    try {
+      const board = await openBoard(actor, id);
+      if (!board) continue;
+      picture = Buffer.from(drawBoardAlone(board));
+    } catch (error) {
+      // A damaged board must not keep the page from being exported.
+      if (!(error instanceof BoardStateError)) throw error;
+      continue;
+    }
+    if (picture.length > MAX_PICTURE_BYTES) continue;
+    bytes += picture.length;
+    if (bytes > MAX_PICTURES_BYTES) break;
+    drawn.set(key, picture);
+  }
+  return drawn;
+}
 
 const escaped = (text: string) =>
   text.replace(/[&<>"]/g, (char) => `&#${char.charCodeAt(0)};`);
 
-/** The HTML of a page as a document, with its links to pages and files pointing into the archive. */
+/**
+ * The HTML of a page as a document, with its links to pages and files pointing into the archive and the
+ * pictures of boards in it. As an image nothing in them runs.
+ */
 export function htmlDocument(
   title: string,
   body: string,
   files: readonly ArchivedFile[],
+  pictures: ReadonlyMap<string, Buffer> = new Map(),
 ): Buffer {
   const paths = new Map(
     files.flatMap(({ id, path }) => (path ? [[id, path]] : [])),
@@ -363,7 +421,16 @@ export function htmlDocument(
       return `${tag}="../../${to}"`;
     },
   );
+  const drawn = linked.replace(
+    new RegExp(`(<img src)="${BOARD_HREF}(outside-\\d+)/svg"`, "g"),
+    (all, tag: string, id: string) => {
+      const picture = pictures.get(id);
+      return picture
+        ? `${tag}="data:image/svg+xml;base64,${picture.toString("base64")}"`
+        : all;
+    },
+  );
   return Buffer.from(
-    `<!doctype html>\n<meta charset="utf-8">\n<title>${escaped(title)}</title>\n<h1>${escaped(title)}</h1>\n${linked}\n`,
+    `<!doctype html>\n<meta charset="utf-8">\n<title>${escaped(title)}</title>\n<h1>${escaped(title)}</h1>\n${drawn}\n`,
   );
 }

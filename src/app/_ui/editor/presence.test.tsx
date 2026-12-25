@@ -8,6 +8,7 @@ import {
   ySyncPluginKey,
 } from "@tiptap/y-tiptap";
 import { AgentMarks, MARK_MS } from "./agent-marks";
+import { People } from "./people";
 import { createPresence } from "./presence";
 import { remoteCursorsPlugin } from "./remote-cursors";
 import { closeEditors, openEditor, p } from "./test-editor";
@@ -41,6 +42,23 @@ describe("presence", () => {
     expect(names()).toEqual(["Anna", "Person 2"]);
     tell(true, {});
     expect(names()).toEqual(["Person 1", "Person 2"]);
+    awareness.destroy();
+  });
+
+  it("sets a guest apart from a member of the same name", () => {
+    const awareness = new Awareness(new Y.Doc());
+    const presence = createPresence(awareness);
+    join(awareness, 1, user("a"));
+    join(awareness, 2, { user: { ...user("b").user, kind: "guest" } });
+    presence.receive(
+      JSON.stringify({ type: "names", replace: true, names: { b: "Anna" } }),
+    );
+    render(<People presence={presence} />);
+    expect(screen.getAllByRole("listitem").map((it) => it.textContent)).toEqual(
+      ["Person 1", "GastAnna"],
+    );
+    screen.getByText("Gast");
+    screen.getByText("Anna");
     awareness.destroy();
   });
 
