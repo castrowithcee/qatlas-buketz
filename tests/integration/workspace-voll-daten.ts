@@ -225,6 +225,8 @@ INSERT INTO app.base_import_source (workspace_id, base_id, source) VALUES (${inB
 
   const around = `
 UPDATE app.page SET protection = 'locked' WHERE id = '${id("locked page")}';
+INSERT INTO app.page_editor (page_id, workspace_id, user_id) VALUES ('${id("page")}', '${ws}', '${owner}');
+UPDATE app.page SET restricted = true WHERE id = '${id("page")}';
 INSERT INTO app.public_share (id, workspace_id, place_id, token) VALUES ('${id("public share")}', '${ws}', '${id("teamspace")}', '${id("public share")}');
 INSERT INTO app.public_base (id, workspace_id, share_id, place_id, page_id, base_id, table_id, definition, print, created_by) VALUES
   ('${id("public base")}', '${ws}', '${id("public share")}', '${id("teamspace")}', '${id("page")}', '${id("base")}', '${id("table")}', '{}', '', '${owner}');
