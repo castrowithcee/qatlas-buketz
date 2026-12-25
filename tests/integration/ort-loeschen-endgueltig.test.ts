@@ -373,6 +373,8 @@ COMMIT;`);
         version: 1,
       }),
     );
+    admin(`INSERT INTO app.base_app_access (id, workspace_id, base_id, app_id, user_id, level)
+  VALUES (gen_random_uuid(), '${ws.own}', '${base}', '${app.id}', '${ids.member}', 'edit');`);
     const hook = randomUUID();
     admin(`INSERT INTO app.webhook (id, workspace_id, base_id, account_id, url, events, table_ids, secret)
   VALUES ('${hook}', '${ws.own}', '${base}', '${ids.manager}', 'https://example.com/', '{entry.deleted}', '{${customers.id}}', 's');
@@ -381,6 +383,7 @@ INSERT INTO app.webhook_delivery (webhook_id, workspace_id, event, status) VALUE
       "base_app",
       "base_app_draft",
       "base_app_version",
+      "base_app_access",
       "base_table_with_trash",
       "base_field_with_trash",
       "base_link_with_trash",

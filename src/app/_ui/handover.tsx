@@ -383,6 +383,19 @@ function BasesMoving({ bases }: Pick<BasesPreview, "bases">) {
   ));
 }
 
+function EndingAppAccessNote({
+  endingAppAccess: total,
+}: Pick<BasesPreview, "endingAppAccess">) {
+  if (total === 0) return null;
+  return (
+    <p>
+      {total === 1
+        ? "1 Zugang zu einer App endet dadurch."
+        : `${total} Zugänge zu Apps enden dadurch.`}
+    </p>
+  );
+}
+
 /** What leads from the bases into something that stays personal. */
 function StaysPrivateNote({
   bases,
@@ -455,7 +468,10 @@ export function HandoverPreviewNote({ preview }: { preview: PlacesPreview }) {
         what={kind === "base" ? "Frühere Versionen der Dateien" : undefined}
       />
       {"bases" in preview ? (
-        <StaysPrivateNote {...preview} />
+        <>
+          <EndingAppAccessNote {...preview} />
+          <StaysPrivateNote {...preview} />
+        </>
       ) : (
         <>
           <EndingSharesNote {...preview.endingShares} />

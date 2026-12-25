@@ -80,7 +80,10 @@ function takesPreset(
   }).ok;
 }
 
-/** What leads nowhere. Of what is missing it names the table or view alone and not everything that hangs on it. */
+/**
+ * What leads nowhere. Of what is missing it names the table or view alone and not everything that hangs on it. For
+ * those without a right in the base app.shown_app judges the same.
+ */
 export const findGaps = (app: AppDocument, source: AppSource): AppGap[] =>
   collectGaps(app, source, false);
 

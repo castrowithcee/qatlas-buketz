@@ -8,6 +8,8 @@ import {
   within,
 } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
+import { HandoverPreviewNote } from "@/app/_ui/handover";
+import type { BasesPreview } from "@/app/_ui/handover-actions";
 import { BulkHandover } from "./bulk-handover";
 
 vi.mock("next/navigation", () => ({
@@ -219,6 +221,7 @@ it("previews bases with what stays personal, and hands them over", async () => {
       links: 1,
       files: 0,
     },
+    endingAppAccess: 2,
     losesOwnAccess: false,
   });
   await press("Bases", "Vorschau für Bases");
@@ -233,6 +236,7 @@ it("previews bases with what stays personal, and hands them over", async () => {
   expect(text).toContain("1 Tabelle, 5 Einträge und 0 Dateien");
   expect(text).toContain("Zettel (Tabelle Bücher)");
   expect(text).toContain("führt 1 Verknüpfung dorthin");
+  expect(text).toContain("2 Zugänge zu Apps enden dadurch.");
   expect(text).toContain("Eine Base kommt nicht in deinen Bereich zurück.");
   expect(text).toContain("Frühere Versionen der Dateien ziehen mit.");
 
@@ -249,4 +253,24 @@ it("previews bases with what stays personal, and hands them over", async () => {
     "s",
   );
   expect(bases.queryByRole("region", { name: "Vorschau" })).toBeNull();
+});
+
+it.each([
+  [0, null],
+  [1, "1 Zugang zu einer App endet dadurch."],
+])("tells of %i ending accesses to apps", (endingAppAccess, said) => {
+  const preview: BasesPreview = {
+    status: "preview",
+    seen: "s",
+    bases: [{ id: "b", name: "Lesestoff", tables: 1, entries: 5, files: 0 }],
+    newReaders: [],
+    losingReaders: [],
+    newHistoryReaders: [],
+    staysPrivate: { fields: [], links: 0, files: 0 },
+    endingAppAccess,
+    losesOwnAccess: false,
+  };
+  render(<HandoverPreviewNote preview={preview} />);
+  if (said) screen.getByText(said);
+  else expect(screen.queryByText(/App/)).toBeNull();
 });
