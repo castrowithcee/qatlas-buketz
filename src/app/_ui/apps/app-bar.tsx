@@ -1,0 +1,114 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useRef, type ReactNode } from "react";
+import { CONTENT_ID } from "../content-id";
+import { Icon } from "../icons";
+import { LibraryIcon, LookTile } from "../symbol";
+
+export type AppBarPage = {
+  id: string;
+  name: string;
+  /** Of the library, null without one. */
+  icon: string | null;
+  href: string;
+};
+
+/**
+ * The head of an app: the way out, what it is called and the way to its pages, unless there is but one. It stands in
+ * place of everything that Buketz has around its own pages.
+ */
+export function AppBar({
+  name,
+  icon,
+  color,
+  leaveTo,
+  pages,
+  current,
+  children,
+}: {
+  name: string;
+  icon: string | null;
+  /** #rrggbb */
+  color: string | null;
+  /** Somewhere that the account may see. */
+  leaveTo: string;
+  pages: AppBarPage[];
+  /** The id of the page that is shown. */
+  current: string | undefined;
+  /** What whoever manages the app can do with it, at the end. */
+  children?: ReactNode;
+}) {
+  const list = useRef<HTMLUListElement>(null);
+  // Scrolls the list alone; scrollIntoView would move the page as well.
+  useEffect(() => {
+    const box = list.current;
+    const link = box?.querySelector<HTMLElement>("[aria-current]");
+    if (!box || !link) return;
+    box.scrollLeft +=
+      link.getBoundingClientRect().left -
+      box.getBoundingClientRect().left -
+      (box.clientWidth - link.offsetWidth) / 2;
+  }, [current]);
+  return (
+    <>
+      <a
+        href={`#${CONTENT_ID}`}
+        className="bg-surface text-fg border-control rounded-control min-h-target fixed -top-40 left-2 z-20 inline-flex items-center border px-4 underline focus:top-[calc(env(safe-area-inset-top)+0.5rem)]"
+      >
+        Zum Inhalt springen
+      </a>
+      <header className="border-line bg-bg flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 border-b pt-[calc(env(safe-area-inset-top)+0.375rem)] pr-[calc(env(safe-area-inset-right)+0.625rem)] pb-1.5 pl-[calc(env(safe-area-inset-left)+0.625rem)] md:min-h-14 md:flex-nowrap">
+        <Link
+          href={leaveTo}
+          prefetch={false}
+          aria-label="App verlassen"
+          title="App verlassen"
+          className="text-muted hover:bg-hover hover:text-fg rounded-control flex size-[32px] min-h-0! min-w-0! shrink-0 items-center justify-center max-md:size-[44px] pointer-coarse:size-[44px]"
+        >
+          <Icon name="back" />
+        </Link>
+        <span className="flex min-w-0 items-center gap-2 max-md:flex-1 md:max-w-[40%]">
+          <LookTile
+            kind="base"
+            name={name}
+            look={{ icon, color, image: null }}
+            fallback="appWindow"
+          />
+          <span className="min-w-0 text-base leading-5 font-semibold wrap-anywhere">
+            {name}
+          </span>
+        </span>
+        {pages.length > 1 && (
+          <nav
+            aria-label="Seiten der App"
+            className="min-w-0 max-md:order-last max-md:w-full md:flex-1"
+          >
+            <ul
+              ref={list}
+              className="flex min-w-0 [scrollbar-width:none] gap-1 overflow-x-auto"
+            >
+              {pages.map(({ id, name, icon, href }) => (
+                <li key={id} className="shrink-0">
+                  <Link
+                    href={href}
+                    aria-current={id === current ? "page" : undefined}
+                    className="text-muted hover:bg-hover hover:text-fg aria-[current]:bg-active aria-[current]:text-fg rounded-control flex min-h-9 items-center gap-2 px-2.5 whitespace-nowrap focus-visible:-outline-offset-2 aria-[current]:font-semibold max-md:min-h-11 pointer-coarse:min-h-11"
+                  >
+                    {icon && <LibraryIcon name={icon} />}
+                    {name}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        )}
+        {children && (
+          <div className="ml-auto flex shrink-0 items-center gap-2">
+            {children}
+          </div>
+        )}
+      </header>
+    </>
+  );
+}

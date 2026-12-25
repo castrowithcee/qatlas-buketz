@@ -1,0 +1,99 @@
+import type { AppOrigin } from "@/lib/apps";
+import {
+  inReadingOrder,
+  type AppBlock,
+  type AppGap,
+  type AppViews,
+} from "@/lib/apps/format";
+
+/** What of an app nobody who uses it learns: where something is missing, in words for whoever manages its base. */
+
+export type GapNote = {
+  page: string;
+  /** Null when it is about the page itself. */
+  block: string | null;
+  reason: string;
+};
+
+function blockName(block: AppBlock, views: AppViews): string {
+  switch (block.type) {
+    case "view": {
+      const view = views[block.viewId];
+      return view ? `Ansicht „${view.name}“` : "Ansicht";
+    }
+    case "form":
+      return block.title ? `Formular „${block.title}“` : "Formular";
+    case "button":
+      return `Knopf „${block.label}“`;
+    case "field":
+      return "Feld";
+    case "linked":
+      return "Verknüpfte Einträge";
+    case "text":
+      return "Text";
+  }
+}
+
+/** Of a part that is missing, and of one that is there and does not fit any more. */
+const REASONS: Record<AppGap["part"], { missing: string; unfit: string }> = {
+  table: {
+    missing: "Die Tabelle gibt es nicht mehr.",
+    unfit: "Die Tabelle passt nicht.",
+  },
+  field: {
+    missing: "Ein Feld gibt es nicht mehr.",
+    unfit: "Der Typ eines Felds passt hier nicht mehr.",
+  },
+  editable: {
+    missing: "Ein Feld zum Ändern gibt es nicht mehr.",
+    unfit: "Ein Feld lässt sich nicht mehr ändern und ist nur lesbar.",
+  },
+  preset: {
+    missing: "Das Feld einer festen Vorgabe gibt es nicht mehr.",
+    unfit: "Eine feste Vorgabe passt nicht mehr zu ihrem Feld.",
+  },
+  own: {
+    missing:
+      "Das Feld, das die eigenen Einträge bestimmt, gibt es nicht mehr. Ohne es wird nichts gezeigt.",
+    unfit:
+      "Das Feld, das die eigenen Einträge bestimmt, führt zu keiner Person mehr. Ohne es wird nichts gezeigt.",
+  },
+  view: {
+    missing: "Die Ansicht gibt es nicht mehr.",
+    unfit: "Die Ansicht passt nicht.",
+  },
+  filter: {
+    missing:
+      "Ein Feld oder Wert, nach dem gefiltert wird, gibt es nicht mehr. Ohne ihn wird nichts gezeigt.",
+    unfit:
+      "Ein Filter passt nicht mehr zu seinem Feld. Ohne ihn wird nichts gezeigt.",
+  },
+  rule: {
+    missing: "Die Regel gibt es nicht mehr.",
+    unfit: "Die Regel gehört zu einer anderen Tabelle.",
+  },
+  grant: {
+    missing: "Ein Zugang, für den das sichtbar ist, gibt es nicht mehr.",
+    unfit: "Ein Zugang, für den das sichtbar ist, passt nicht.",
+  },
+};
+
+/** In the order of the pages and of what is read on them, each reason once. */
+export function gapNotes({
+  app,
+  views,
+  gaps,
+}: NonNullable<AppOrigin["published"]>): GapNote[] {
+  const byPlace = Map.groupBy(gaps, ({ pageId, blockId }) => blockId ?? pageId);
+  return app.pages.flatMap((page) =>
+    [null, ...inReadingOrder(page.blocks)].flatMap((block, at) => {
+      const found = byPlace.get(block?.id ?? page.id) ?? [];
+      const reasons = found.map(({ part, reason }) => REASONS[part][reason]);
+      return [...new Set(reasons)].map((reason) => ({
+        page: page.name,
+        block: block && `Baustein ${at}, ${blockName(block, views)}`,
+        reason,
+      }));
+    }),
+  );
+}

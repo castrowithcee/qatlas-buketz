@@ -10,6 +10,7 @@ import {
   deleteBaseApp,
   duplicateBaseApp,
   endAppAccess,
+  getAppOrigin,
   getBaseApp,
   getBaseAppDraft,
   giveAppAccess,
@@ -609,6 +610,61 @@ describe("whoever only has access to the app", () => {
       "Übersicht",
       "Bestellungen",
     ]);
+  });
+
+  it("does not learn where it comes from and what is missing in it", async () => {
+    const app = await newApp();
+    const nobody = async () => {
+      for (const n of OTHERS) {
+        expect(await getAppOrigin(actor(n), app), n).toBeNull();
+      }
+    };
+    await nobody();
+    await give(app, account("guest"));
+    await give(app, account("friend"), "edit");
+    await nobody();
+    const seen = { baseId: base, published: null };
+    expect(await getAppOrigin(actor("admin"), app)).toEqual(seen);
+    const { version } = (await getBaseField(
+      owner,
+      base,
+      orders.id,
+      field.amount,
+    ))!;
+    const gone = got(
+      await deleteBaseField(owner, base, orders.id, field.amount, version),
+      "deleted",
+    ).field;
+    try {
+      await nobody();
+      expect(await getAppOrigin(actor("admin"), app)).toEqual(seen);
+      const { published } = (await getAppOrigin(owner, app))!;
+      expect(published!.app.pages).toHaveLength(3);
+      expect(published!.gaps).toContainEqual({
+        pageId: published!.app.pages[1]!.id,
+        blockId: published!.app.pages[1]!.blocks[0]!.id,
+        ...{ part: "field", id: field.amount, reason: "missing" },
+      });
+    } finally {
+      got(
+        await restoreBaseField(
+          owner,
+          base,
+          orders.id,
+          field.amount,
+          gone.version,
+        ),
+        "restored",
+      );
+    }
+    // What is not published is the same as what is not there.
+    const draft = got(
+      await createBaseApp(owner, base, { name: "Entwurf", document: portal() }),
+      "created",
+    ).app.id;
+    for (const id of [draft, randomUUID(), "keine"]) {
+      expect(await getAppOrigin(owner, id), id).toBeNull();
+    }
   });
 
   it("finds nothing of the base on any other way", async () => {
