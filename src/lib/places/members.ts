@@ -73,15 +73,15 @@ export type ListPlaceMembersResult =
 
 /**
  * Which roles a member can get: nobody but its owner manages a personal area and its projects, and no
- * own role of the workspace, whose permissions others can change, applies there.
+ * own role of the workspace, whose permissions others can change, applies there. Of the role "r" and the place "pl".
  */
-const ASSIGNABLE = `r.level = 'project' AND (r.workspace_id IS NULL OR r.workspace_id = pl.workspace_id)
+export const ASSIGNABLE_SQL = `r.level = 'project' AND (r.workspace_id IS NULL OR r.workspace_id = pl.workspace_id)
           AND ((pl.kind <> 'personal' AND pl.area_id IS NULL)
             OR (r.workspace_id IS NULL AND NOT app.role_has_permission(r.id, 'project.manage')))`;
 
 const ROLES_SQL = `SELECT ${OFFERED_ROLE_COLUMNS}
      FROM role r JOIN place pl ON pl.id = $1
-    WHERE ${ASSIGNABLE}
+    WHERE ${ASSIGNABLE_SQL}
     ORDER BY ${OFFERED_ROLE_ORDER}`;
 
 const MEMBER_COLUMNS = `u.id AS "userId", u.name, s.id AS "roleId", s.name AS "roleName",
@@ -346,7 +346,7 @@ export function addPlaceMember(
     );
     const workspaceId = place.rows[0]!.workspaceId;
     const role = await client.query(
-      `SELECT 1 FROM role r JOIN place pl ON pl.id = $2 WHERE r.id = $1 AND ${ASSIGNABLE}`,
+      `SELECT 1 FROM role r JOIN place pl ON pl.id = $2 WHERE r.id = $1 AND ${ASSIGNABLE_SQL}`,
       [input.roleId, placeId],
     );
     if (role.rowCount === 0) return { status: "invalid_role" as const };
@@ -432,7 +432,7 @@ async function changeMember(
       if (!UUID.test(roleId)) return { status: "invalid_role" as const };
       const role = await client.query(
         `SELECT 1 FROM role r JOIN place pl ON pl.id = $2
-          WHERE r.id = $1 AND ${ASSIGNABLE}`,
+          WHERE r.id = $1 AND ${ASSIGNABLE_SQL}`,
         [roleId, placeId],
       );
       if (role.rowCount === 0) {

@@ -224,3 +224,27 @@ export function tearDown(): void {
   admin(`DELETE FROM app.workspace WHERE id IN ('${ws.own}', '${ws.other}');
 DELETE FROM app.auth_user WHERE id IN (${accounts});`);
 }
+
+/** A project with 20,000 tasks, a thousand of which are in another one as well. */
+export async function largeProject() {
+  const large = await place("project", "Groß");
+  const other = await place("project", "Teilt sich tausend");
+  // The first thousand alone, and then ANALYZE: after another large project was deleted, the statistics know next to
+  // no task, and the checks of every further one would read all that are new.
+  const tasks = (
+    which: string,
+  ) => `INSERT INTO app.task (id, workspace_id, title, status_id)
+  SELECT m.id, '${ws.own}', 'Aufgabe ' || m.n,
+         (SELECT id FROM app.task_status WHERE workspace_id = '${ws.own}' AND category = 'open' ORDER BY position LIMIT 1)
+    FROM many m WHERE ${which};`;
+  admin(`CREATE TEMP TABLE many AS SELECT gen_random_uuid() AS id, n FROM generate_series(1, 20000) n;
+BEGIN;
+${tasks("n <= 1000")}
+ANALYZE app.task;
+${tasks("n > 1000")}
+INSERT INTO app.task_project (task_id, project_id, workspace_id) SELECT id, '${large}', '${ws.own}' FROM many;
+INSERT INTO app.task_project (task_id, project_id, workspace_id) SELECT id, '${other}', '${ws.own}' FROM many WHERE n <= 1000;
+COMMIT;
+ANALYZE app.task; ANALYZE app.task_project;`);
+  return { large, other };
+}

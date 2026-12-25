@@ -42,9 +42,22 @@ export const isMarkdownName = ({
   contentType: string;
 }) => contentType === UNKNOWN_CONTENT_TYPE && MARKDOWN_NAME.test(name);
 
+/** HTML is not detected either. Everything but its name says only that it is some text. */
+export const isHtmlName = ({
+  name,
+  contentType,
+}: {
+  name: string;
+  contentType: string;
+}) => contentType === UNKNOWN_CONTENT_TYPE && /\.html?$/i.test(name);
+
 /** The name without its Markdown extension. */
 export const withoutMarkdownExtension = (name: string) =>
   name.replace(MARKDOWN_NAME, "");
+
+/** In bytes, how much of a text is shown. */
+export const TEXT_PREVIEW_BYTES = 200_000;
+
 /** How many bytes from the start detectContentType wants to see. */
 export const SNIFFED_BYTES = 4096;
 

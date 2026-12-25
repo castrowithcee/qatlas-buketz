@@ -1,5 +1,5 @@
 import type { Nodes } from "mdast";
-import { fileAttribute } from "@/lib/pages/collab/targets";
+import { fileAttribute, listTargets } from "@/lib/pages/collab/targets";
 import { parseMarkdown } from "@/lib/pages/format/parser";
 import { LimitError } from "@/lib/pages/format/parser-limits";
 import { NODES, isObject } from "@/lib/pages/format/schema";
@@ -128,6 +128,15 @@ export function listBlockFiles(content: unknown[]): BlockFile[] {
   for (const node of content) visit(node, "");
   return [...found.values()];
 }
+
+/** The bases that a page shows, each once. */
+export const listShownBases = (content: unknown[]): string[] => [
+  ...new Set(
+    listTargets(content).flatMap(({ kind, id }) =>
+      kind === "base" && UUID.test(id) ? [id.toLowerCase()] : [],
+    ),
+  ),
+];
 
 /** The id of the heading above a block, or of the block itself, for a link to that place. */
 export function headingAbove(content: unknown[], block: string): string | null {

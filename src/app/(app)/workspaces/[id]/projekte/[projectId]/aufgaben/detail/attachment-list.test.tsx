@@ -130,6 +130,27 @@ describe("AttachmentList", () => {
     expect(FakeRequest.sent).toHaveLength(0);
   });
 
+  it("opens an HTML file as a page with one click, once it is released", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json({ text: "<p>a</p>", isCut: false })),
+    );
+    const html = { contentType: "application/octet-stream" };
+    show([
+      item({ ...html, name: "entwurf.html", fileVersion: 2 }),
+      item({ ...html, id: "a2", name: "neu.html", scanStatus: "pending" }),
+      item({ ...html, id: "a3", name: "notiz.txt" }),
+    ]);
+    expect(screen.getAllByRole("button", { name: /^Vorschau/ })).toHaveLength(
+      1,
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Vorschau: „entwurf.html“" }),
+    );
+    expect(screen.getByRole("dialog", { name: "entwurf.html" })).toBeTruthy();
+    expect(await screen.findByRole("tab", { name: "Quelltext" })).toBeTruthy();
+  });
+
   it("says in words what the virus scan says", () => {
     const finding = { version: 2, name: "neu.png", threat: "Test.Virus" };
     show([
