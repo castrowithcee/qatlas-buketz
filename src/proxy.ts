@@ -38,6 +38,7 @@ const appPolicy = () => [
   `frame-src ${readAuthEnv().publicUrl.origin}${HTML_PAGES_PREFIX}`,
   "object-src 'none'",
   "base-uri 'self'",
+  "frame-ancestors 'self'",
 ];
 /** The same for a public page: nothing from elsewhere, and it stands in no other page. */
 const PUBLIC_POLICY = [

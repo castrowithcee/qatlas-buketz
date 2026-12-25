@@ -14,6 +14,7 @@ import {
   selectRevision,
   VERSION_COLUMNS,
   VERSION_HAS_CONTENT,
+  versionIsSeen,
 } from "./content-sql";
 import { selectTitles } from "./content-titles";
 import { checkEditable, lockEditable } from "./content-write";
@@ -67,7 +68,14 @@ export async function checkHistory(
 }
 
 export type ListPageVersionsResult =
-  { status: "ok"; items: PageVersion[]; next: number | null } | Refused;
+  | {
+      status: "ok";
+      items: PageVersion[];
+      next: number | null;
+      /** Whether some of the history of the page belongs to another place, where the actor may not see it. */
+      hidden: boolean;
+    }
+  | Refused;
 
 /** The versions of a page, oldest first or backwards. after is the number of a version. */
 export function listPageVersions(
@@ -84,17 +92,22 @@ export function listPageVersions(
       : [">", "ASC"];
     const { rows } = await client.query<PageVersion>(
       `SELECT ${VERSION_COLUMNS} FROM page_version v
-        WHERE v.page_id = $1 AND ${VERSION_HAS_CONTENT}
+        WHERE v.page_id = $1 AND ${VERSION_HAS_CONTENT} AND ${versionIsSeen("v")}
           AND ($2::integer IS NULL OR v.number ${compare} $2)
         ORDER BY v.number ${direction}
         LIMIT $3`,
       [pageId, input.after, input.limit + 1],
     );
     const items = rows.slice(0, input.limit);
+    const hides = await client.query<{ hidden: boolean }>(
+      "SELECT app.hides_page_past($1) AS hidden",
+      [pageId],
+    );
     return {
       status: "ok" as const,
       items,
       next: rows.length > input.limit ? items.at(-1)!.number : null,
+      hidden: hides.rows[0]!.hidden,
     };
   });
 }
@@ -102,7 +115,9 @@ export function listPageVersions(
 /** A version, or an entry without content, which only tells of a new page, title or type. */
 export type PageHistoryEntry = PageVersion & {
   hasContent: boolean;
-  /** Title and type of the entry before, null for the first one. */
+  /** Whether the page began with it. */
+  isFirst: boolean;
+  /** Title and type of the entry before, null for the first one and when the actor may not see that. */
   before: { title: string; type: string } | null;
 };
 
@@ -125,22 +140,23 @@ export function listPageHistory(
 ): Promise<ListPageHistoryResult> {
   if (!UUID.test(pageId)) return Promise.resolve({ status: "not_found" });
   const about = {
-    content: `(${VERSION_HAS_CONTENT} OR b.number IS NULL)`,
-    details: "(b.title <> v.title OR b.type_id <> v.type_id)",
+    content: `(${VERSION_HAS_CONTENT} OR e.number IS NULL)`,
+    // An entry without content is about them, also where the one before is hidden.
+    details: `(b.title <> v.title OR b.type_id <> v.type_id
+               OR NOT ${VERSION_HAS_CONTENT} AND e.number IS NOT NULL AND b.number IS NULL)`,
   };
   return withActingAccount(actor, async (client) => {
     const access = await checkHistory(client, pageId);
     if (access.status !== "ok") return access;
     const { rows } = await client.query<PageHistoryEntry>(
       `SELECT ${VERSION_COLUMNS}, ${VERSION_HAS_CONTENT} AS "hasContent",
+              e.number IS NULL AS "isFirst",
               CASE WHEN b.number IS NOT NULL
                    THEN json_build_object('title', b.title, 'type', b.type_id) END AS before
          FROM page_version v
-         LEFT JOIN LATERAL (
-           SELECT o.number, o.title, o.type_id FROM page_version o
-            WHERE o.page_id = v.page_id AND o.number < v.number
-            ORDER BY o.number DESC LIMIT 1) b ON true
-        WHERE v.page_id = $1 AND ($2::integer IS NULL OR v.number < $2)
+        CROSS JOIN LATERAL (SELECT app.page_entry_before(v.page_id, v.number) AS number) e
+         LEFT JOIN page_version b ON b.page_id = v.page_id AND b.number = e.number AND ${versionIsSeen("b")}
+        WHERE v.page_id = $1 AND ${versionIsSeen("v")} AND ($2::integer IS NULL OR v.number < $2)
           AND ${input.about ? about[input.about] : "true"}
         ORDER BY v.number DESC
         LIMIT $3`,
@@ -177,7 +193,8 @@ export async function selectVersion(
     `SELECT v.page_id AS id, v.title, v.type_id AS type, v.content AS markdown,
             v.blocks::text AS json
        FROM page_version v
-      WHERE v.page_id = $1 AND v.number = $2 AND ${VERSION_HAS_CONTENT}`,
+      WHERE v.page_id = $1 AND v.number = $2 AND ${VERSION_HAS_CONTENT}
+        AND ${versionIsSeen("v")}`,
     [pageId, number],
   );
   if (!rows[0]) return null;

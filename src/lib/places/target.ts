@@ -80,15 +80,23 @@ export async function compareReaders(
 }
 
 /**
- * Who would start to see the history and the earlier versions of what goes from one place to the other,
- * whether they see it now or not.
+ * Who would start to see the history and the earlier versions of pages that go from one place to the
+ * other, whether they see them now or not. Nobody when the actor may not see the history where they are:
+ * it stays with that place then.
  */
-export const selectNewHistoryReaders = (
+export async function selectNewHistoryReaders(
   client: PoolClient,
   fromId: string,
   toId: string,
-): Promise<PlaceReader[]> =>
-  selectReadersOfOne(client, toId, fromId, "project.history");
+): Promise<PlaceReader[]> {
+  const { rows } = await client.query<{ goesAlong: boolean }>(
+    `SELECT app.has_place_permission($1, 'project.history') AS "goesAlong"`,
+    [fromId],
+  );
+  return rows[0]!.goesAlong
+    ? selectReadersOfOne(client, toId, fromId, "project.history")
+    : [];
+}
 
 /** Who has the permission in the place but not in the other one. The actor has to see both. */
 async function selectReadersOfOne(
