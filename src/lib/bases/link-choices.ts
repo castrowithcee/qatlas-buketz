@@ -274,10 +274,43 @@ export async function searchLinkChoices(
     };
   }
   const to = await targetFields(actor, field.link);
-  if (!to) return null;
-  const name = to.fields[0]!;
+  const found = to && (await findByName(actor, to, text));
+  if (!found) return null;
+  const reason = await cannotCreate(actor, to.baseId, to.fields);
+  return {
+    ...found,
+    create: reason ? { allowed: false, reason } : { allowed: true },
+  };
+}
+
+/** Entries of a table by the text in their name, for whoever sees the base. Null when the actor does not. */
+export async function searchEntriesByName(
+  actor: Actor,
+  baseId: string,
+  tableId: string,
+  query: string,
+): Promise<Pick<LinkChoices, "hits" | "more"> | null> {
+  const page = await listBaseFields(actor, baseId, tableId, {
+    limit: 1,
+    after: null,
+  });
+  return page?.items[0]
+    ? findByName(actor, { baseId, tableId, fields: page.items }, query.trim())
+    : null;
+}
+
+async function findByName(
+  actor: Actor,
+  {
+    baseId,
+    tableId,
+    fields,
+  }: NonNullable<Awaited<ReturnType<typeof targetFields>>>,
+  text: string,
+): Promise<Pick<LinkChoices, "hits" | "more"> | null> {
+  const name = fields[0]!;
   const read = (filter: BaseCondition[], limit: number) =>
-    listBaseEntries(actor, to.baseId, to.tableId, {
+    listBaseEntries(actor, baseId, tableId, {
       filter,
       fieldIds: [name.id],
       limit,
@@ -285,7 +318,7 @@ export async function searchLinkChoices(
     });
   let condition: BaseCondition | null = null;
   if (text) {
-    condition = await nameCondition(actor, to.baseId, to.tableId, name, text);
+    condition = await nameCondition(actor, baseId, tableId, name, text);
   }
   const page =
     text && !condition
@@ -310,12 +343,7 @@ export async function searchLinkChoices(
       ].slice(0, MAX_LINK_CHOICES);
     }
   }
-  const reason = await cannotCreate(actor, to.baseId, to.fields);
-  return {
-    hits,
-    more: Boolean(page?.next),
-    create: reason ? { allowed: false, reason } : { allowed: true },
-  };
+  return { hits, more: Boolean(page?.next) };
 }
 
 /**

@@ -78,6 +78,12 @@ const REASONS: Record<AppGap["part"], { missing: string; unfit: string }> = {
     missing: "Die Regel gibt es nicht mehr.",
     unfit: "Die Regel gehört zu einer anderen Tabelle.",
   },
+  entry: {
+    missing:
+      "Der Eintrag, auf den der Knopf wirkt, fehlt oder liegt im Papierkorb. Ohne ihn erscheint der Knopf nicht.",
+    unfit:
+      "Der Eintrag, auf den der Knopf wirkt, gehört nicht zur Tabelle der Regel. So erscheint der Knopf nicht.",
+  },
   grant: {
     missing: "Ein Zugang, für den das sichtbar ist, gibt es nicht mehr.",
     unfit: "Ein Zugang, für den das sichtbar ist, passt nicht.",

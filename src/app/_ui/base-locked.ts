@@ -8,6 +8,12 @@ export const BASE_PROTECTED = {
     "Die Base dürfen nur bestimmte Personen bearbeiten. Nichts wurde geändert. Frag einen Verwalter der Base.",
 } as const;
 
+/** Why a form or a button of a base does nothing for whoever may otherwise edit it. */
+export const BASE_AT_REST = {
+  locked: "Die Base ist gesperrt.",
+  restricted: "Die Base dürfen nur bestimmte Personen bearbeiten.",
+} as const;
+
 /** What to say of a base in front of whoever sees it. */
 export const baseLockOf = ({
   protection,

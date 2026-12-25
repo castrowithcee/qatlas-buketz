@@ -50,6 +50,8 @@ const block = <T extends AppBlock["type"]>(
   )[at]!;
 
 const form = block(today, "form");
+/** On a page without a chosen entry, so it has its own. */
+const press = block(today, "button");
 const [WINES, ORDERS] = [wines.tableId, form.tableId];
 const CUSTOMERS = "501a3472-07de-4d91-8694-35e2842ac221";
 const [name, stock] = [1, 2].map((at) => block(wines, "field", at).fieldId) as [
@@ -119,7 +121,11 @@ const source: AppSource = {
     [ordered, WINES],
   ]),
   views: new Map(Object.entries(views)),
-  rules: new Map([[block(wines, "button").ruleId, WINES]]),
+  rules: new Map([
+    [block(wines, "button").ruleId, WINES],
+    [press.ruleId, WINES],
+  ]),
+  entries: new Map([[press.entryId!, WINES]]),
   grants: new Set([grant]),
   pictures: new Map(),
 };
@@ -136,7 +142,10 @@ const withField = (
   const tables = new Map(source.tables).set(tableId, { ...before, fields });
   return { ...source, tables };
 };
-const without = (kind: "tables" | "views", id: string): AppSource => {
+const without = (
+  kind: "tables" | "views" | "rules" | "entries",
+  id: string,
+): AppSource => {
   const left = new Map<string, unknown>(source[kind]);
   left.delete(id);
   return { ...source, [kind]: left };
@@ -197,6 +206,13 @@ describe("what is stored", () => {
       wines.blocks[1]!,
       ([first, second]) =>
         first!.blocks.push({ ...second!.blocks.splice(1, 1)[0]!, y: 40 }),
+    ],
+    [
+      "a button with an entry of its own on a page that has a chosen one",
+      "Only on a page of kind free",
+      wines,
+      block(wines, "button"),
+      ([, second]) => (block(second!, "button").entryId = press.entryId),
     ],
     [
       "what the format does not know",
@@ -334,10 +350,10 @@ describe("gaps", () => {
     ]);
     const button = block(wines, "button");
     const about = { ...at(wines, button), part: "rule", id: button.ruleId };
-    expect(findGaps(stored, { ...source, rules: new Map() })).toEqual([
+    expect(findGaps(stored, without("rules", button.ruleId))).toEqual([
       { ...about, ...missing },
     ]);
-    const rules = new Map([[button.ruleId, ORDERS]]);
+    const rules = new Map(source.rules).set(button.ruleId, ORDERS);
     expect(findGaps(stored, { ...source, rules })).toEqual([
       { ...about, ...unfit },
     ]);
@@ -381,6 +397,39 @@ describe("gaps", () => {
     });
     const elsewhere = { ...source, links: new Map([[ordered, WINES]]) };
     expect(findGaps(stored, elsewhere)).toHaveLength(2);
+  });
+
+  it("name the entry of a button that has none of its rule", () => {
+    const about = { ...at(today, press), part: "entry", id: press.entryId };
+    expect(findGaps(stored, without("entries", press.entryId!))).toEqual([
+      { ...about, ...missing },
+    ]);
+    const entries = new Map([[press.entryId!, ORDERS]]);
+    expect(findGaps(stored, { ...source, entries })).toEqual([
+      { ...about, ...unfit },
+    ]);
+    // One rule less says it all.
+    expect(findGaps(stored, without("rules", press.ruleId))).toEqual([
+      { ...at(today, press), part: "rule", id: press.ruleId, ...missing },
+    ]);
+  });
+
+  it("let a stored button without an entry stay, and take no new one", () => {
+    const none = edit(([page]) => delete block(page, "button").entryId);
+    const gap = {
+      ...at(today, press),
+      ...{ part: "entry" as const, id: press.id, ...missing },
+    };
+    expect(readApp(none).ok).toBe(true);
+    expect(findGaps(none, source)).toEqual([gap]);
+    expect(refusedGaps(none, none, source)).toEqual([]);
+    expect(refusedGaps(none, stored, source)).toEqual([gap]);
+    expect(
+      block(
+        withoutGaps({ app: none, views }, [gap as AppGap]).app.pages[0]!,
+        "button",
+      ),
+    ).toBeUndefined();
   });
 
   it("name what a form cannot ask for, and what its table demands", () => {
@@ -589,6 +638,7 @@ describe("what others see", () => {
       open,
       mine.id,
       state,
+      press.entryId!,
     ]) {
       expect(text).not.toContain(hidden);
     }
@@ -600,10 +650,10 @@ describe("what others see", () => {
   it("is held back also with an empty list, from all but those who see everything", () => {
     const limited = edit(([page]) => (page.blocks[0]!.visibleTo = []));
     const some = showApp({ app: limited, views });
-    expect(some.app.pages[0]!.blocks).toHaveLength(2);
+    expect(some.app.pages[0]!.blocks).toHaveLength(3);
     const every = showApp({ app: limited, views }, () => true);
     expect(every.app.pages).toHaveLength(3);
-    expect(every.app.pages[0]!.blocks).toHaveLength(3);
+    expect(every.app.pages[0]!.blocks).toHaveLength(4);
     expect(JSON.stringify(every)).not.toMatch(/visibleTo|presets|comparison/);
   });
 

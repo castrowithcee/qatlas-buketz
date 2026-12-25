@@ -66,6 +66,17 @@
               }
             ],
             "thanks": "Die Bestellung ist eingetragen."
+          },
+          {
+            "id": "k2c8v5n1rqzt",
+            "type": "button",
+            "x": 0,
+            "y": 9,
+            "w": 3,
+            "h": 1,
+            "ruleId": "c1b6a0f4-6d0f-4c0b-8a57-1f0f2f6f9d34",
+            "entryId": "5c0f7a52-83d4-4b0e-9a55-0d3c1f6a7be1",
+            "label": "Inventur starten"
           }
         ]
       },

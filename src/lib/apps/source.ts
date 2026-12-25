@@ -152,10 +152,18 @@ export async function loadAppSource(
       WHERE base_id = $1 AND table_id = ANY ($2::uuid[]) AND required AND default_value IS NULL ORDER BY position, id`,
     [baseId, [...new Set(forms.map(({ tableId }) => tableId))]],
   );
-  const { rows: rules } = blocksOf(apps, "button").length
+  const buttons = blocksOf(apps, "button");
+  const { rows: rules } = buttons.length
     ? await client.query<{ rule: string; tableId: string }>(
         `SELECT rule, of_table AS "tableId" FROM base_button_rules($1)`,
         [baseId],
+      )
+    : { rows: [] };
+  const pressed = buttons.flatMap(({ entryId }) => entryId ?? []);
+  const { rows: entries } = pressed.length
+    ? await client.query<{ id: string; tableId: string }>(
+        `SELECT id, table_id AS "tableId" FROM base_entry WHERE base_id = $1 AND id = ANY ($2::uuid[])`,
+        [baseId, pressed],
       )
     : { rows: [] };
   const choosable = new Map(options.map(({ id, ids }) => [id, new Set(ids)]));
@@ -196,6 +204,7 @@ export async function loadAppSource(
     links: new Map(links.map(({ id, tableId }) => [id, tableId])),
     views,
     rules: new Map(rules.map(({ rule, tableId }) => [rule, tableId])),
+    entries: new Map(entries.map(({ id, tableId }) => [id, tableId])),
     grants: appId ? await selectGrants(client, appId, apps) : new Set(),
     pictures: await selectPictures(client, baseId, apps),
   };

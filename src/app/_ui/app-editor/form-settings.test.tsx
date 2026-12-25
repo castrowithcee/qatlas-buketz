@@ -1,12 +1,23 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
 import { useEffect, useState } from "react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AppBlock, AppPage } from "@/lib/apps/format";
 import { NAME, ORDERS } from "../apps/test-app";
 import { BLOCK_KINDS } from "./kinds";
 import { options, WINES } from "./test-draft";
 
+const found = vi.hoisted(() => ({ entries: vi.fn() }));
+vi.mock(
+  "@/app/(app)/workspaces/[id]/bases/[baseId]/einbettung/part-actions",
+  () => ({ findEntriesAction: found.entries }),
+);
 afterEach(cleanup);
 
 const page: AppPage = {
@@ -19,6 +30,15 @@ const rule = {
   ...{ id: "r1", label: "Inventur anstoßen", tableId: WINES },
   ...{ fieldId: "f", usable: false },
 };
+
+const today: AppPage = {
+  ...{ id: "hhhhhhhhhhhh", name: "Heute", kind: "free", blocks: [] },
+};
+const MAKERS = "20000000-0000-4000-8000-000000000002";
+const entries = [
+  { id: "e1", tableId: WINES, name: "Riesling" },
+  { id: "e2", tableId: MAKERS, name: "Sander" },
+];
 
 describe("a new form and button", () => {
   it("asks for the first fields and for all that the table demands", () => {
@@ -39,20 +59,38 @@ describe("a new form and button", () => {
 
   it("takes the first rule of the table of the page, or says why there is none", () => {
     expect(kind("button").create(page, options)).toContain("Regeln legst du");
+    expect(kind("button").create(page, { ...options, rules: [rule] })).toEqual({
+      type: "button",
+      ruleId: "r1",
+      label: "Inventur anstoßen",
+    });
+  });
+
+  it("binds a button to an entry where none is chosen, or says why it cannot", () => {
+    const create = (more: Partial<typeof options>) =>
+      kind("button").create(today, { ...options, ...more });
+    expect(create({})).toContain("noch keine Regel mit Knopf");
+    expect(create({ rules: [rule] })).toBe(
+      "„Weine“ hat noch keinen Eintrag, auf den ein Knopf wirken kann.",
+    );
     expect(
-      kind("button").create(page, { ...options, rules: [rule] }),
-    ).toMatchObject({ ruleId: "r1", label: "Inventur anstoßen" });
+      create({ rules: [{ ...rule, id: "r0", tableId: "t" }, rule], entries }),
+    ).toEqual({
+      ...{ type: "button", ruleId: "r1", entryId: "e1" },
+      label: "Inventur anstoßen",
+    });
   });
 });
 
 let latest: AppBlock;
 function Settings({
   start,
-  tables = options.tables,
+  of = page,
+  ...more
 }: {
   start: AppBlock;
-  tables?: typeof options.tables;
-}) {
+  of?: AppPage;
+} & Partial<typeof options>) {
   const [block, setBlock] = useState(start);
   useEffect(() => {
     latest = block;
@@ -60,8 +98,8 @@ function Settings({
   const Shown = kind(block.type).Settings!;
   return (
     <Shown
-      {...{ block, page }}
-      options={{ ...options, tables, rules: [rule] }}
+      {...{ block, page: of }}
+      options={{ ...options, rules: [rule], ...more }}
       ownFields={new Set()}
       onChange={(change) => setBlock(change)}
     />
@@ -142,5 +180,59 @@ describe("the settings of a form", () => {
     expect(screen.getByRole("status").textContent).toContain(
       "läuft gerade nicht",
     );
+  });
+});
+
+describe("the settings of a button without a chosen entry", () => {
+  const button: AppBlock = {
+    ...frame,
+    ...{ type: "button", ruleId: "r1", entryId: "e1", label: rule.label },
+  };
+  const rules = [
+    rule,
+    { ...rule, id: "r2", label: "Melden", tableId: MAKERS },
+    { ...rule, id: "r3", label: "Leeren", tableId: "none" },
+  ];
+  const tables = [table, { ...table, id: MAKERS, name: "Weingüter" }];
+  const show = () =>
+    render(
+      <Settings start={button} of={today} {...{ rules, entries, tables }} />,
+    );
+  const select = () =>
+    screen.getByRole("combobox", { name: "Löst diese Regel aus" });
+
+  it("takes an entry of the table of another rule along, and none without one", () => {
+    show();
+    expect(
+      within(select())
+        .getAllByRole("option")
+        .map(({ textContent }) => textContent)
+        .slice(0, 2),
+    ).toEqual(["Inventur anstoßen (Weine)", "Melden (Weingüter)"]);
+    fireEvent.change(select(), { target: { value: "r2" } });
+    expect(latest).toMatchObject({ ruleId: "r2", entryId: "e2" });
+    expect(latest).toMatchObject({ label: "Melden" });
+    expect(screen.getByText("Sander")).toBeTruthy();
+    fireEvent.change(select(), { target: { value: "r3" } });
+    expect(latest).toMatchObject({ ruleId: "r2", entryId: "e2" });
+    expect(screen.getByText(/hat noch keinen Eintrag/)).toBeTruthy();
+  });
+
+  it("keeps its entry until another one is found by its name", async () => {
+    found.entries.mockResolvedValue({
+      hits: [{ id: "e9", name: "Silvaner" }],
+      more: false,
+    });
+    show();
+    fireEvent.click(screen.getByRole("button", { name: "Riesling entfernen" }));
+    expect(latest).toMatchObject({ entryId: "e1" });
+    expect(screen.getByText(/bleibt es bei „Riesling“/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Eintrag auswählen" }));
+    fireEvent.click(await screen.findByText("Silvaner"));
+    expect(latest).toMatchObject({ entryId: "e9" });
+    expect(found.entries).toHaveBeenCalledWith(options.baseId, WINES, "");
+    expect(
+      screen.getByRole("button", { name: "Silvaner entfernen" }),
+    ).toBeTruthy();
   });
 });

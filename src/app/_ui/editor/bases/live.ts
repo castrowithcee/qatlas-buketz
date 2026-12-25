@@ -2,7 +2,7 @@ import type { TargetHit } from "@/lib/links/targets";
 import type { LiveBase } from "../../bases/live-bases";
 import { ShownBoards } from "../boards/shown";
 
-/** The bases or apps that the text shows, and among them those that stand in it with all they show. */
+/** The bases or apps that the text shows, and among them those that stand in it, with all or a part of what they show. */
 export class LiveBlocks<
   T extends { element: HTMLElement } = LiveBase,
 > extends ShownBoards {
@@ -23,7 +23,9 @@ export class LiveBlocks<
       ? now !== undefined &&
         // What changes the block does the same every time, but is made anew.
         Object.entries(block).every(
-          ([key, value]) => typeof value === "function" || now[key] === value,
+          ([key, value]) =>
+            typeof value === "function" ||
+            JSON.stringify(now[key]) === JSON.stringify(value),
         )
       : !now;
     if (isSame) return;

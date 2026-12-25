@@ -350,6 +350,20 @@ export function randomPage(
     }),
     () => ({ type: "board", attrs: { ...id(), board: target() } }),
     () => ({
+      type: "form",
+      attrs: { ...id(), base: target(), form: target() },
+    }),
+    () => ({
+      type: "button",
+      attrs: {
+        ...id(),
+        base: target(),
+        field: target(),
+        entry: target(),
+        label: `Knopf${string()}`,
+      },
+    }),
+    () => ({
       type: "bookmark",
       attrs: { ...id(), kind: pick(REFERENCE_KINDS), target: target() },
     }),

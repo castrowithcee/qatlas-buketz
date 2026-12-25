@@ -181,6 +181,7 @@ function publication(
     ]),
     links,
     rules: new Map(),
+    entries: new Map(),
     grants: new Set([A, B]),
   };
   const copies = copyViews(app, new Map(Object.entries(views)), source.tables);

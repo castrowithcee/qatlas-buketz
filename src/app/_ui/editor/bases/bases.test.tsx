@@ -13,14 +13,17 @@ import type { PageBaseReaders } from "@/lib/bases";
 import { readAddress } from "@/app/(app)/workspaces/[id]/bases/[baseId]/tabellen/[tableId]/view-options";
 import {
   openBasePicker,
+  openButtonPicker,
   openChartPicker,
   openFigurePicker,
+  openFormPicker,
   openNewBase,
 } from "../boards/open";
 import { block, closeEditors, openEditor, p } from "../test-editor";
 import type { LoadTitles } from "../titles";
 import { LiveBlocks, type BaseSource } from "./live";
 import { NewBaseSheet } from "./new-sheet";
+import { PartSheet } from "./part-sheet";
 import { BaseSheet } from "./sheet";
 
 const server = vi.hoisted(() => ({
@@ -28,7 +31,20 @@ const server = vi.hoisted(() => ({
   choices: vi.fn(),
   preview: vi.fn(),
   createBase: vi.fn(),
+  formSetup: vi.fn(),
+  saveForm: vi.fn(),
+  buttons: vi.fn(),
+  entries: vi.fn(),
 }));
+vi.mock(
+  "@/app/(app)/workspaces/[id]/bases/[baseId]/einbettung/part-actions",
+  () => ({
+    loadFormSetupAction: server.formSetup,
+    savePageFormAction: server.saveForm,
+    loadButtonsAction: server.buttons,
+    findEntriesAction: server.entries,
+  }),
+);
 vi.mock(
   "@/app/(app)/workspaces/[id]/bases/[baseId]/einbettung/actions",
   () => ({
@@ -110,6 +126,53 @@ describe("a base on a page", () => {
     undo();
     expect(outline()).toBe('base[base=b1,view=v1]() p("Text")');
     expect(bases.read()[0]!.viewId).toBe("v1");
+  });
+
+  it("has places for a form and a button, whose settings change in one step", async () => {
+    const button = { base: "b1", field: "f1", entry: "e1", label: "Los" };
+    const bases = new LiveBlocks();
+    const { outline, undo, view } = openEditor(
+      [
+        block("form", "a", { base: "b1", form: "v1" }),
+        block("button", "b", button),
+        p("Text"),
+      ],
+      async () => seen,
+      ...[undefined, undefined, undefined],
+      { liveBlocks: bases },
+    );
+    await wait();
+    const parts = () => bases.read().map(({ part }) => part);
+    const pressed = { type: "button", fieldId: "f1", entryId: "e1" };
+    expect(parts()).toEqual([
+      { type: "form", formId: "v1" },
+      { ...pressed, label: "Los" },
+    ]);
+    const [form, second] = bases.read().map(({ element }) => element);
+    const before = outline();
+
+    act(() =>
+      bases.read()[1]!.setPart!({
+        ...{ type: "button", fieldId: "f2", entryId: "e2" },
+        label: "Weiter",
+      }),
+    );
+    expect(outline()).toContain("entry=e2");
+    expect(parts()[1]).toMatchObject({ fieldId: "f2", label: "Weiter" });
+    // The same places, so that nothing that was entered or has the focus is lost.
+    expect(bases.read().map(({ element }) => element)).toEqual([form, second]);
+    undo();
+    expect(outline()).toBe(before);
+
+    form!.innerHTML = "<input>";
+    const input = form!.querySelector("input")!;
+    for (const key of ["Backspace", "Enter", "x"]) {
+      expect(fireEvent.keyDown(input, { key })).toBe(true);
+    }
+    // Somebody else writes above it.
+    act(() => view.dispatch(view.state.tr.insertText("Neu ", 3)));
+    expect(form!.contains(input)).toBe(true);
+    expect(view.dom.contains(form!)).toBe(true);
   });
 
   it("keeps keys, the clipboard and dragging among its entries apart from the text", async () => {
@@ -270,6 +333,94 @@ describe("BaseSheet", () => {
     await wait();
     fireEvent.click(screen.getByRole("button", { name: /^Base einbetten/ }));
     expect(editor.outline()).toBe("base[base=id-Leer]() p()");
+  });
+});
+
+describe("PartSheet", () => {
+  const field = (id: string, name: string) => ({
+    ...{ id, name, type: "text" as const, options: [] },
+    ...{ asked: true, preset: true, demanded: id === "f1" },
+  });
+  const tables = [
+    { id: "t1", name: "Weine", fields: [field("f1", "Name")] },
+    { id: "t2", name: "Bestellungen", fields: [field("f2", "Nummer")] },
+  ];
+  async function open(picker: typeof openFormPicker) {
+    allowModals();
+    const hit: TargetHit<"base"> = {
+      ...{ kind: "base", id: "b1", title: "Lager", place: "" },
+      ...{ symbol: null, archived: false, restricted: true },
+    };
+    const source: BaseSource = {
+      ...{ pageId: "p", blocks: new LiveBlocks(), canCreate: true },
+      find: async () => [hit],
+    };
+    const opened = openEditor([p()]);
+    render(<PartSheet editor={opened.editor} source={source} />);
+    act(() => void opened.apply(picker));
+    await wait();
+    fireEvent.click(screen.getByRole("button", { name: /Lager/ }));
+    await wait();
+    expect(screen.getByText(RESTRICTED_NOTE)).toBeTruthy();
+    return opened;
+  }
+  const press = async (name: string) => {
+    fireEvent.click(screen.getByRole("button", { name }));
+    await wait();
+  };
+
+  it("sets up a form for the place and puts it into the page", async () => {
+    server.formSetup.mockResolvedValue({ tables, stored: null });
+    server.saveForm.mockResolvedValueOnce({ status: "refused", message: "Nö" });
+    server.saveForm.mockResolvedValueOnce({ status: "done", formId: "n1" });
+    const editor = await open(openFormPicker);
+    const table = screen.getByRole("combobox", { name: "Tabelle" });
+    expect(document.activeElement).toBe(table);
+    fireEvent.change(table, { target: { value: "t2" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "Titel" }), {
+      target: { value: "Neue Bestellung" },
+    });
+    await press("Einfügen");
+    expect(screen.getByText("Nö")).toBeTruthy();
+    expect(editor.outline()).toBe("p()");
+    await press("Einfügen");
+    expect(server.saveForm).toHaveBeenLastCalledWith({
+      ...{ pageId: "p", baseId: "b1", tableId: "t2" },
+      settings: { title: "Neue Bestellung", fields: [{ fieldId: "f2" }] },
+    });
+    expect(editor.outline()).toBe("form[base=b1,form=n1]() p()");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    editor.undo();
+    expect(editor.outline()).toBe("p()");
+  });
+
+  it("says why there is no button, and takes one for an entry found by its name", async () => {
+    server.buttons.mockResolvedValueOnce([]);
+    await open(openButtonPicker);
+    expect(screen.getByText(/noch keine Regel mit Knopf/)).toBeTruthy();
+    cleanup();
+
+    const button = { tableId: "t1", tableName: "Weine", usable: true };
+    server.buttons.mockResolvedValue([
+      { ...button, fieldId: "f7", label: "Alt", usable: false },
+      { ...button, fieldId: "f8", label: "Inventur anstoßen" },
+    ]);
+    server.entries.mockResolvedValue({
+      hits: [{ id: "e1", name: "Riesling" }],
+      more: false,
+    });
+    const editor = await open(openButtonPicker);
+    const insert = screen.getByRole<HTMLButtonElement>("button", {
+      name: "Einfügen",
+    });
+    expect(insert.disabled).toBe(true);
+    await press("Eintrag auswählen");
+    await press("Riesling");
+    expect(server.entries).toHaveBeenLastCalledWith("b1", "t1", "");
+    await press("Einfügen");
+    expect(editor.outline()).toBe(
+      "button[base=b1,field=f8,entry=e1,label=Inventur anstoßen]() p()",
+    );
   });
 });
 

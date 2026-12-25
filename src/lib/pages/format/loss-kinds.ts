@@ -7,6 +7,8 @@ export const LOSS_KINDS = [
   "base",
   "app",
   "board",
+  "form",
+  "button",
   "bookmark",
   "callout",
   "details",

@@ -211,6 +211,7 @@ INSERT INTO app.base_undo (id, workspace_id, base_id, line_id, up_to, unfinished
 INSERT INTO app.base_undo_entry (undo_id, n, entry_id, table_id, is_new, has_links) VALUES ('${id("undo")}', 1, '${id("entry")}', '${id("table")}', false, false);
 INSERT INTO app.base_view (id, workspace_id, base_id, table_id, name, presentation, options, position) VALUES ('${id("base view")}', ${inTable}, 'Alle', 'table', '{}', 1);
 INSERT INTO app.base_page_view (workspace_id, base_id, table_id, page_id, presentation, options) VALUES (${inTable}, '${id("locked page")}', 'table', '{}');
+INSERT INTO app.base_page_form (workspace_id, base_id, table_id, page_id, settings) VALUES (${inTable}, '${id("locked page")}', '{"fields": []}');
 INSERT INTO app.base_diagram_position (workspace_id, base_id, table_id, x, y) VALUES (${inTable}, 1, 1);
 INSERT INTO app.base_app (id, workspace_id, base_id, name, position) VALUES ('${id("app")}', ${inBase}, 'App', 1);
 INSERT INTO app.base_app_address (address, app_id, workspace_id, base_id) VALUES ('app-${ws}', '${id("app")}', ${inBase});

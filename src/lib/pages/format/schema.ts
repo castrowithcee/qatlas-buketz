@@ -1,5 +1,10 @@
 import { isAllowedUrl } from "./url";
-import { CALLOUT_KINDS, PALETTE, REFERENCE_KINDS } from "./types";
+import {
+  CALLOUT_KINDS,
+  MAX_BUTTON_LABEL,
+  PALETTE,
+  REFERENCE_KINDS,
+} from "./types";
 
 type Check = (value: unknown) => boolean;
 
@@ -43,6 +48,10 @@ const color = oneOf(PALETTE);
 /** ID of an object of the app. */
 const target = matches(/^[A-Za-z0-9_-]{1,64}$/);
 const line = matches(/^\P{Cc}+$/u);
+const buttonLabel: Check = (value) =>
+  line(value) &&
+  (value as string).trim() !== "" &&
+  (value as string).length <= MAX_BUTTON_LABEL;
 const icon = matches(/^[^\s\p{Cc}]{1,32}$/u);
 const language = matches(/^[^\s\p{Cc}`]{1,64}$/u);
 const referenceKind = oneOf(REFERENCE_KINDS);
@@ -187,6 +196,23 @@ export const NODES = new Map<string, NodeSpec>(
       required: ["board"],
       pageOnly: true,
     },
+    form: {
+      group: "block",
+      id: true,
+      content: "none",
+      attrs: { base: target, form: target },
+      required: ["base", "form"],
+      pageOnly: true,
+    },
+    // About one entry, whose field starts the rule.
+    button: {
+      group: "block",
+      id: true,
+      content: "none",
+      attrs: { base: target, field: target, entry: target, label: buttonLabel },
+      required: ["base", "field", "entry", "label"],
+      pageOnly: true,
+    },
     bookmark: {
       group: "block",
       id: true,
@@ -216,6 +242,10 @@ export const NODES = new Map<string, NodeSpec>(
     },
   }),
 );
+
+/** The blocks that stand for something of a base. Whoever does not see the base learns nothing of them. */
+export const showsBase = (type: unknown) =>
+  type === "base" || type === "form" || type === "button";
 
 export const MARKS = new Map<
   string,

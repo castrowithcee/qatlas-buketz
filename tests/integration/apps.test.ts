@@ -489,7 +489,9 @@ describe("building an app", () => {
         label: "Los",
       }),
     );
-    expect(rule.saved).toMatchObject({ gaps: [{ part: "rule" }] });
+    expect(rule.saved).toMatchObject({
+      gaps: [{ part: "rule" }, { part: "entry" }],
+    });
     expect(await draftOf(app)).toMatchObject({
       document: EMPTY_APP,
       version: 1,

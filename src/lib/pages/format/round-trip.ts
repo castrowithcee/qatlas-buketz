@@ -18,6 +18,8 @@ const WITH_ID = [
   "base",
   "app",
   "board",
+  "form",
+  "button",
   "bookmark",
 ];
 

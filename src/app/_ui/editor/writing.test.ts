@@ -87,6 +87,8 @@ describe("the slash menu", () => {
     ["portal", ["app"]],
     ["diagramm", ["chart", "board"]],
     ["kennzahl", ["figure"]],
+    ["formular", ["form"]],
+    ["knopf", ["button"]],
   ])("offers no %s where none can be embedded", (name, blocks) => {
     const offered = (canEmbed: boolean) => {
       const editor = openEditor([p()], undefined, undefined, FILES, undefined, {

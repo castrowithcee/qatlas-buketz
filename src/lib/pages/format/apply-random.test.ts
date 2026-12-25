@@ -26,6 +26,8 @@ const REPORTED = [
   "file",
   "base",
   "board",
+  "form",
+  "button",
   "bookmark",
   "callout",
   "details",

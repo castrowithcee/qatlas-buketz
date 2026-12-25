@@ -1,6 +1,6 @@
 /** The objects a page points to. */
 
-import { isObject, NODES } from "../format/schema";
+import { isObject, NODES, showsBase } from "../format/schema";
 import type { TitleKind } from "../format/write-inline";
 
 export interface Target {
@@ -38,13 +38,15 @@ export function listTargets(content: unknown[]): Target[] {
     const [kind, id] =
       node.type === "mention"
         ? ["account", attrs.account]
-        : node.type === "base" || node.type === "app" || node.type === "board"
-          ? [node.type, attrs[node.type]]
-          : node.type === "file" || node.type === "image"
-            ? ["file", attrs.file]
-            : isKind(attrs.kind)
-              ? [attrs.kind, attrs.target]
-              : [];
+        : showsBase(node.type)
+          ? ["base", attrs.base]
+          : node.type === "app" || node.type === "board"
+            ? [node.type, attrs[node.type]]
+            : node.type === "file" || node.type === "image"
+              ? ["file", attrs.file]
+              : isKind(attrs.kind)
+                ? [attrs.kind, attrs.target]
+                : [];
     if (isId(id)) {
       const target = { kind, id } as Target;
       result.set(keyOf(target), target);

@@ -106,7 +106,7 @@ const isForEverybody = ({ visibleTo }: Limited) => visibleTo === undefined;
 
 /**
  * What somebody who uses the app learns of it. Pages and blocks that are held back are gone without a trace, and so
- * are fixed values of forms and conditions: only the server applies them.
+ * are fixed values of forms, conditions and the entries of buttons: only the server applies them.
  */
 export function showApp(
   { app, views }: PublishedApp,
@@ -141,6 +141,7 @@ function showBlock(block: AppBlock): AppBlock {
   const shown = { ...block };
   delete shown.visibleTo;
   if (shown.type === "form") delete shown.presets;
+  if (shown.type === "button") delete shown.entryId;
   if (shown.type === "view") delete shown.filter;
   return shown;
 }
