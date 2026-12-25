@@ -420,7 +420,7 @@ INSERT INTO app.file_version (file_id, workspace_id, number, name, content_type,
 WITH added AS (
   INSERT INTO app.file (workspace_id, project_id, name) VALUES ('${data[0]!.id}', '${projects[0]}', 'F.txt') RETURNING id, workspace_id, name)
 INSERT INTO app.file_version (file_id, workspace_id, number, name, content_type, size, sha256, storage_key)
-  SELECT id, workspace_id, 1, name, 'application/octet-stream', 0, repeat('0', 64), '88/88/' || repeat('8', 32) FROM added;
+  SELECT id, workspace_id, 1, name, 'application/octet-stream', 0, repeat('0', 64), 'aa/aa/' || repeat('a', 32) FROM added;
 WITH added AS (
   INSERT INTO app.file (workspace_id, personal_id, name) VALUES ('${data[0]!.id}', '${personal}', 'C.txt') RETURNING id, workspace_id, name)
 INSERT INTO app.file_version (file_id, workspace_id, number, name, content_type, size, sha256, storage_key)
@@ -560,7 +560,9 @@ INSERT INTO app.page_share (id, page_id, place_id, workspace_id, user_id, role_i
 INSERT INTO app.teamspace (id, workspace_id, name) VALUES ('${deletedPlace}', '${data[0]!.id}', 'X, ${run}');
 INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id)
   SELECT '${deletedPlace}', '${data[0]!.id}', 'teamspace', '${ids.u}', id FROM app.role WHERE workspace_id IS NULL AND key = 'project_manager';
-INSERT INTO app.trashed_place (place_id, workspace_id, kind) VALUES ('${deletedPlace}', '${data[0]!.id}', 'teamspace');`,
+INSERT INTO app.trashed_place (place_id, workspace_id, kind) VALUES ('${deletedPlace}', '${data[0]!.id}', 'teamspace');
+INSERT INTO app.workspace_member (workspace_id, user_id, role_id)
+  SELECT '${data[0]!.id}', '${ids.other}', id FROM app.role WHERE workspace_id IS NULL AND key = 'owner';`,
     );
     expect(out).not.toContain("ERROR");
     const drawn = await fetch(
@@ -649,7 +651,12 @@ INSERT INTO app.trashed_place (place_id, workspace_id, kind) VALUES ('${deletedP
       const who: Record<string, string> =
         /\/webhooks|\/access$|\/trash\/places$/.test(path)
           ? { Cookie: cookies.u }
-          : bearer(tok.u.token);
+          : // The files of all places that may go are only for an owner.
+            bearer(
+              /\/workspaces\/[^/]+\/file-cleanup$/.test(path)
+                ? tok.other.token
+                : tok.u.token,
+            );
       // Versions and the pages of an import are told apart by their number, mapped values by their name.
       const key =
         /\/versions$|\/(page|base)-imports\/.+\/(preview|execution)$/.test(path)
