@@ -17,6 +17,7 @@ import {
   changeWorkspaceTrashAction,
   renameWorkspaceAction,
 } from "./actions";
+import { DeleteWorkspaceSetting } from "./delete-workspace";
 import { RenameForm } from "./rename-form";
 
 export const metadata: Metadata = { title: "Allgemein – Buketz" };
@@ -99,6 +100,12 @@ export default async function WorkspaceSettingsPage({
             max={MAX_TRASH_DAYS}
             unlimited
           />
+        </section>
+      )}
+      {identity.status === "ok" && (
+        <section className="flex flex-col gap-3">
+          <h2 className="text-base font-semibold">Workspace löschen</h2>
+          <DeleteWorkspaceSetting id={id} name={identity.name} />
         </section>
       )}
     </AppPage>

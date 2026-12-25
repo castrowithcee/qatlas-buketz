@@ -10,6 +10,7 @@ export function FormSheet({
   title,
   submit,
   look = "primary",
+  ready = true,
   error,
   onSend,
   onClose,
@@ -20,6 +21,8 @@ export function FormSheet({
   submit: string | null;
   /** Of the button that sends. */
   look?: "primary" | "danger";
+  /** False: something is still missing to send it. */
+  ready?: boolean;
   error: string | undefined;
   onSend: (form: FormData) => Promise<void>;
   onClose: () => void;
@@ -43,7 +46,13 @@ export function FormSheet({
           <Button onClick={onClose}>Abbrechen</Button>
           {submit && (
             // Not disabled while it waits: that would lose the focus.
-            <Button type="submit" form={id} look={look} aria-busy={busy}>
+            <Button
+              type="submit"
+              form={id}
+              look={look}
+              aria-busy={busy}
+              disabled={!ready}
+            >
               {busy ? "Wird gesendet…" : submit}
             </Button>
           )}

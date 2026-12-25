@@ -42,6 +42,7 @@ import {
   removeUnusedWords,
 } from "@/lib/search/rebuild";
 import { queueSymbolScans } from "@/lib/symbols/scan";
+import { WORKSPACE_PURGE_JOB } from "@/lib/workspaces/purge";
 import {
   refreshInstanceStorage,
   refreshWorkspaceUsage,
@@ -112,6 +113,7 @@ async function scheduleCleanup(): Promise<void> {
       "board_guests.cleanup",
       PLACE_PURGE_JOB,
       BASE_PURGE_JOB,
+      WORKSPACE_PURGE_JOB,
       "notifications.cleanup",
       "link-previews.cleanup",
       "inspections.cleanup",
@@ -274,8 +276,8 @@ async function main(): Promise<void> {
     nextUnreadRound = 0;
     return true;
   };
-  // Other people's servers, a file that takes its whole time limit, a large import, a large place or
-  // table to delete, a table that is calculated again or converted, a long history that is taken back, a
+  // Other people's servers, a file that takes its whole time limit, a large import, a large place,
+  // table or workspace to delete, a table that is calculated again or converted, a long history that is taken back, a
   // large export, a slow mail server and counting a large workspace hold up nothing else.
   await Promise.all([
     runJobs(
@@ -289,6 +291,7 @@ async function main(): Promise<void> {
           BASE_IMPORT_JOB,
           PLACE_PURGE_JOB,
           BASE_PURGE_JOB,
+          WORKSPACE_PURGE_JOB,
           PERSONAL_EXPORT_JOB,
           FORMULA_JOB,
           BASE_CONVERSION_JOB,
@@ -326,6 +329,7 @@ async function main(): Promise<void> {
     runJobs({ only: BASE_IMPORT_JOB }, 1),
     runJobs({ only: PLACE_PURGE_JOB }, 1),
     runJobs({ only: BASE_PURGE_JOB }, 1),
+    runJobs({ only: WORKSPACE_PURGE_JOB }, 1),
     runJobs({ only: PERSONAL_EXPORT_JOB }, 1),
     runJobs({ only: FORMULA_JOB }, 1),
     runJobs({ only: BASE_CONVERSION_JOB }, 1),

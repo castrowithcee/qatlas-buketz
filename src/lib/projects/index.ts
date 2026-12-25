@@ -487,7 +487,8 @@ export function getWorkspaceProjects(
     const workspace = await client.query<{ name: string }>(
       `SELECT w.name FROM workspace w
         WHERE w.id = $1 AND EXISTS (SELECT 1 FROM workspace_member m
-                                     WHERE m.workspace_id = w.id AND m.user_id = $2)`,
+                                     WHERE m.workspace_id = w.id AND m.user_id = $2)
+          AND NOT app.is_workspace_deleted(w.id)`,
       [workspaceId, actor.accountId],
     );
     if (!workspace.rows[0]) return null;

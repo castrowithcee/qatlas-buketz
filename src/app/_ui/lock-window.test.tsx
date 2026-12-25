@@ -10,7 +10,11 @@ import {
 import { useState } from "react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Lock, LockChange, LockPeople, LockPerson } from "./lock-people";
-import { LockWindow, type LockWindowProps } from "./lock-window";
+import { LockWindow, useLockChange, type LockWindowProps } from "./lock-window";
+
+const Window = (shown: LockWindowProps & { onClose: () => void }) => (
+  <LockWindow {...shown} state={useLockChange(shown)} />
+);
 
 beforeAll(() => {
   // happy-dom has no popover API.
@@ -44,7 +48,7 @@ function View({
     people: LockPeople | null;
   }>({ lock: before, people: peopleBefore });
   return (
-    <LockWindow
+    <Window
       what="diese Sache"
       name="Plan"
       lock={lock}

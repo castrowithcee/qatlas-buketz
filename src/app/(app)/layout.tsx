@@ -10,7 +10,11 @@ import { getOpenAs } from "@/lib/accounts/open-as";
 import { getInstanceAdminStatus } from "@/lib/auth/instance-admin";
 import { requireSession } from "@/lib/auth/page";
 import { listPlaceSymbols } from "@/lib/symbols";
-import { currentActor, ownWorkspaces } from "./own-workspaces";
+import {
+  currentActor,
+  deletedWorkspaces,
+  ownWorkspaces,
+} from "./own-workspaces";
 
 // Taking a change back is offered on every page. An action that the page does not know would
 // be answered with the page that does, in place of the shown one.
@@ -24,13 +28,15 @@ export default async function AppLayout({
 }) {
   const { user } = await requireSession();
   const actor = await currentActor();
-  const [workspaces, symbols, { admin }, openAs, jar] = await Promise.all([
-    ownWorkspaces(),
-    actor ? listPlaceSymbols(actor) : {},
-    getInstanceAdminStatus(user.id),
-    getOpenAs({ accountId: user.id }),
-    cookies(),
-  ]);
+  const [workspaces, deleted, symbols, { admin }, openAs, jar] =
+    await Promise.all([
+      ownWorkspaces(),
+      deletedWorkspaces(),
+      actor ? listPlaceSymbols(actor) : {},
+      getInstanceAdminStatus(user.id),
+      getOpenAs({ accountId: user.id }),
+      cookies(),
+    ]);
   return (
     <PublicMarksProvider
       marks={{
@@ -42,6 +48,7 @@ export default async function AppLayout({
         account={{ id: user.id, name: user.name || user.email, admin }}
         prefs={devicePrefs((name) => jar.get(name)?.value)}
         symbols={symbols}
+        deleted={deleted}
         workspaces={workspaces.map(
           ({
             id,
