@@ -17,6 +17,9 @@ CREATE INDEX file_mention_file_id_idx ON app.file_mention (file_id);
 REVOKE ALL ON app.file_mention FROM buketz_app;
 ALTER TABLE app.file_mention ENABLE ROW LEVEL SECURITY;
 
+-- By default the planner expects a thousand ids in every text and then reads all files instead of looking up a few.
+ALTER FUNCTION app.ids_in(text) ROWS 10;
+
 -- Where such texts stand, as expressions for a row r. rewritten: whether the text of a row can change. Any id of a
 -- file counts, in whatever form a text names it. Of the values of an entry only an address does: they hold many ids, and
 -- app.base_entry_file has those of its files. Of its changes the ids of the fields are left out.
@@ -32,7 +35,7 @@ AS $$
     ('task_comment', 'task_comment', 'r.task_id', 'r.id::text', 'r.workspace_id', true, 'r.body'),
     ('field_value', 'field_value', 'COALESCE(r.task_id, r.project_id)', 'r.id::text', 'r.workspace_id', true, 'r.text_value'),
     ('entry', 'base_entry_with_trash', 'r.id', '''''', 'r.workspace_id', true,
-     'CASE WHEN r.doc::text ~ ''/(files|dateien)/'' THEN r.doc::text END'),
+     'CASE WHEN r.doc::text ~ ''/(files|dateien|html-pages)/'' THEN r.doc::text END'),
     ('entry_text', 'base_entry_description', 'r.entry_id', '''''', 'r.workspace_id', true, 'r.text'),
     ('entry_comment', 'base_comment', 'r.entry_id', 'r.id::text', 'r.workspace_id', true, 'r.body'),
     ('entry_change', 'base_history_change', 'r.entry_id', 'r.operation_id::text',
@@ -41,6 +44,8 @@ AS $$
     ('page', 'page_content', 'r.page_id', '''''', 'r.workspace_id', true, 'r.content::text'),
     ('page_version', 'page_version', 'r.page_id', 'r.number::text', 'r.workspace_id', false,
      'COALESCE(r.content, r.blocks::text)'),
+    -- What stands on it. The files that its elements show or link to are in app.board_file_usage.
+    ('board', 'board_content', 'r.board_id', '''''', 'r.workspace_id', true, 'r.body'),
     ('board_version', 'board_version', 'r.board_id', 'r.number::text', 'r.workspace_id', false, 'r.elements::text'),
     ('app', 'base_app_draft', 'r.id', '''''', 'r.workspace_id', true, 'r.document::text'),
     ('app_version', 'base_app_version', 'r.app_id', 'r.number::text', 'r.workspace_id', false, 'r.document::text')
@@ -57,6 +62,7 @@ DECLARE
   objects uuid[];
   parts text[];
   files uuid[];
+  held uuid[];
 BEGIN
   SELECT * INTO s FROM app.file_mention_sources() x WHERE x.source = TG_ARGV[0];
   -- One row alone: most updates leave the text as it is, which the condition of the trigger tells.
@@ -82,10 +88,11 @@ BEGIN
   END IF;
   -- The index of the search locks the workspace later in the same statement, which goes before the files.
   PERFORM 1 FROM app.workspace w WHERE w.id = ANY (workspaces) ORDER BY w.id FOR KEY SHARE;
-  -- In the order in which everybody else locks files.
+  -- In the order in which everybody else locks files. One that has just gone for good must not fail the text.
+  held := ARRAY(SELECT f.id FROM app.file f WHERE f.id = ANY (files) ORDER BY f.id FOR KEY SHARE);
   INSERT INTO app.file_mention (source, object_id, part, file_id)
     SELECT s.source, n.object_id, n.part, n.file_id
-      FROM unnest(objects, parts, files) AS n (object_id, part, file_id) ORDER BY n.file_id
+      FROM unnest(objects, parts, files) AS n (object_id, part, file_id) WHERE n.file_id = ANY (held)
     ON CONFLICT DO NOTHING;
   RETURN NULL;
 END;
@@ -131,9 +138,112 @@ BEGIN
                       ON CONFLICT DO NOTHING',
                    s.source, s.object_id, s.part, s.held_in, s.body, s.workspace_id, s.body);
   END LOOP;
+  -- Which links a board has only the worker can read. Until it follows the board again, every id in the last state and
+  -- the changes since counts.
+  INSERT INTO app.file_mention (source, object_id, part, file_id)
+    SELECT 'board_link', h.board_id, '', f.id
+      FROM app.board_head h
+     CROSS JOIN LATERAL (
+       SELECT encode(b.state, 'escape') AS body FROM app.board_state b
+        WHERE b.board_id = h.board_id AND b.revision = h.state_revision
+       UNION ALL
+       SELECT encode(g.yjs_update, 'escape') FROM app.board_change g
+        WHERE g.board_id = h.board_id AND g.revision > COALESCE(h.state_revision, -1)
+     ) x
+     CROSS JOIN LATERAL app.ids_in(x.body) AS i (id)
+      JOIN app.file f ON f.id = i.id AND f.workspace_id = h.workspace_id
+     WHERE NOT EXISTS (SELECT 1 FROM app.board_file_usage u WHERE u.board_id = h.board_id AND u.file_id = f.id)
+    ON CONFLICT DO NOTHING;
 END;
 $$;
 SELECT app.derive_file_mentions();
+
+CREATE OR REPLACE FUNCTION app.follow_board_content(
+  of_board uuid, of_revision integer, words text, elements text[], kinds text[], targets uuid[]
+) RETURNS TABLE (end_kind text, end_id uuid)
+  LANGUAGE plpgsql VOLATILE SECURITY DEFINER
+  SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+  ws uuid;
+  wanted jsonb;
+  files jsonb;
+BEGIN
+  IF app.acting_account() IS NOT NULL THEN
+    RAISE EXCEPTION 'only the worker follows a board' USING ERRCODE = 'insufficient_privilege';
+  END IF;
+  -- From the outside in, like the deletion of a workspace.
+  PERFORM app.lock_places(ARRAY(SELECT b.place_id FROM app.board b WHERE b.id = of_board));
+  -- Before the row in the search, which whoever changes the board takes after this one.
+  SELECT b.workspace_id INTO ws FROM app.board b
+   WHERE b.id = of_board AND b.deleted_at IS NULL FOR KEY SHARE;
+  IF NOT FOUND THEN
+    RETURN;
+  END IF;
+  INSERT INTO app.board_content AS c (board_id, workspace_id, revision, body)
+    VALUES (of_board, ws, of_revision, words)
+  ON CONFLICT (board_id) DO UPDATE SET revision = excluded.revision, body = excluded.body
+    WHERE c.revision <= excluded.revision;
+  IF NOT FOUND THEN
+    RETURN;
+  END IF;
+
+  SELECT COALESCE(jsonb_agg(jsonb_build_object('element', x.element, 'file', x.target, 'shows', x.shows)), '[]')
+    INTO files
+    FROM (SELECT e.element, e.target, bool_or(e.kind = 'image') AS shows
+            FROM unnest(elements, kinds, targets) AS e (element, kind, target)
+            JOIN app.file f ON f.id = e.target AND f.workspace_id = ws
+           WHERE e.kind IN ('image', 'file') GROUP BY e.element, e.target) x
+   WHERE CASE WHEN x.shows OR EXISTS (SELECT 1 FROM app.board_file_usage u
+                 WHERE u.board_id = of_board AND u.file_id = x.target
+                   AND (u.element_id = x.element OR NOT app.is_drawn_by_guest(of_board, x.element))) THEN true
+              ELSE app.author_sees(of_board, x.element, 'file', x.target) END;
+  DELETE FROM app.board_file_usage u WHERE u.board_id = of_board;
+  INSERT INTO app.board_file_usage (board_id, workspace_id, element_id, file_id, shows)
+    SELECT of_board, ws, f.element, f.file, f.shows
+      FROM jsonb_to_recordset(files) AS f (element text, file uuid, shows boolean);
+  -- Links that whoever drew them may not follow are no usage above, but the file must not go while they are there.
+  DELETE FROM app.file_mention m WHERE m.source = 'board_link' AND m.object_id = of_board;
+  INSERT INTO app.file_mention (source, object_id, part, file_id)
+    SELECT 'board_link', of_board, '', f.id FROM app.file f
+     WHERE f.id = ANY (targets) AND f.workspace_id = ws
+       AND NOT EXISTS (SELECT 1 FROM app.board_file_usage u WHERE u.board_id = of_board AND u.file_id = f.id)
+     ORDER BY f.id FOR KEY SHARE;
+
+  SELECT COALESCE(jsonb_agg(DISTINCT jsonb_build_object('element', e.element, 'kind', e.kind, 'target', e.target)), '[]')
+    INTO wanted
+    FROM unnest(elements, kinds, targets) AS e (element, kind, target)
+   WHERE CASE e.kind
+           WHEN 'page' THEN EXISTS (SELECT 1 FROM app.page x WHERE x.id = e.target AND x.workspace_id = ws)
+           WHEN 'task' THEN EXISTS (SELECT 1 FROM app.task x WHERE x.id = e.target AND x.workspace_id = ws)
+           WHEN 'project' THEN EXISTS (SELECT 1 FROM app.project x WHERE x.id = e.target AND x.workspace_id = ws)
+           WHEN 'teamspace' THEN EXISTS (SELECT 1 FROM app.teamspace x WHERE x.id = e.target AND x.workspace_id = ws)
+           WHEN 'board' THEN e.target <> of_board
+             AND EXISTS (SELECT 1 FROM app.board x WHERE x.id = e.target AND x.workspace_id = ws)
+           ELSE false END
+     AND CASE WHEN EXISTS (SELECT 1 FROM app.board_reference r WHERE r.board_id = of_board
+                 AND COALESCE(r.target_page_id, r.target_task_id, r.target_project_id, r.target_teamspace_id,
+                              r.target_board_id) = e.target
+                 AND (r.element_id = e.element OR NOT app.is_drawn_by_guest(of_board, e.element))) THEN true
+              ELSE app.author_sees(of_board, e.element, e.kind, e.target) END;
+  RETURN QUERY
+    WITH old AS (
+      SELECT DISTINCT l.target_kind, l.target_id FROM app.link_end l
+       WHERE l.origin = 'text' AND l.source_kind = 'board' AND l.source_id = of_board
+    ), new AS (
+      SELECT DISTINCT w.kind, w.target FROM jsonb_to_recordset(wanted) AS w (kind text, target uuid)
+    )
+    (SELECT * FROM old EXCEPT SELECT * FROM new)
+    UNION ALL (SELECT * FROM new EXCEPT SELECT * FROM old);
+  DELETE FROM app.board_reference r WHERE r.board_id = of_board;
+  INSERT INTO app.board_reference (board_id, workspace_id, element_id, target_page_id, target_task_id,
+                                   target_project_id, target_teamspace_id, target_board_id)
+    SELECT of_board, ws, w.element, CASE WHEN w.kind = 'page' THEN w.target END,
+           CASE WHEN w.kind = 'task' THEN w.target END, CASE WHEN w.kind = 'project' THEN w.target END,
+           CASE WHEN w.kind = 'teamspace' THEN w.target END, CASE WHEN w.kind = 'board' THEN w.target END
+      FROM jsonb_to_recordset(wanted) AS w (element text, kind text, target uuid);
+END;
+$$;
 
 -- What uses these files, wherever it lies and whoever sees it, more than once where several reasons apply:
 --   content          it shows, holds or links to the file now
@@ -141,9 +251,10 @@ SELECT app.derive_file_mentions();
 --   earlier_version  an earlier state of it does, which can be brought back
 --   pending          an import or a guest of a board is about to use it
 --   trash            as one of the above, but it or its place is in the trash
--- place_id is null for a task without a project. Internal: names what the acting account may not see.
+-- place_id is null for a task without a project. A value of a task that only private projects know lies in these. also:
+-- further places that a reader has to see. Internal: names what the acting account may not see.
 CREATE FUNCTION app.file_uses(files uuid[])
-  RETURNS TABLE (file_id uuid, kind text, object_id uuid, place_id uuid, reason text)
+  RETURNS TABLE (file_id uuid, kind text, object_id uuid, place_id uuid, reason text, also uuid[])
   LANGUAGE sql STABLE
 AS $$
   WITH target AS MATERIALIZED (
@@ -193,7 +304,17 @@ AS $$
            CASE m.source WHEN 'task_comment' THEN 'comment' WHEN 'task_version' THEN 'earlier_version' ELSE 'content' END,
            t.deleted_at IS NOT NULL
       FROM named m JOIN app.task t ON t.id = m.object_id LEFT JOIN app.task_project tp ON tp.task_id = t.id
-     WHERE m.source IN ('task', 'task_text', 'task_version', 'task_comment', 'field_value')
+     WHERE m.source IN ('task', 'task_text', 'task_version', 'task_comment')
+    UNION ALL
+    SELECT m.file_id, 'task', t.id, tp.project_id, 'content', t.deleted_at IS NOT NULL
+      FROM target f JOIN app.file_mention m ON m.file_id = f.id AND m.source = 'field_value'
+      JOIN app.field_value v ON v.id = m.part::uuid
+      JOIN app.task t ON t.id = v.task_id
+      LEFT JOIN LATERAL (
+        SELECT x.project_id FROM app.task_project x WHERE v.private_in IS NULL AND x.task_id = t.id
+        UNION ALL
+        SELECT pl.id FROM app.place pl WHERE pl.id = ANY (v.private_in)) tp ON true
+     WHERE v.private_in IS NULL OR tp.project_id IS NOT NULL
     UNION ALL
     SELECT m.file_id, 'entry', e.id, e.base_id,
            CASE m.source WHEN 'entry_comment' THEN 'comment' WHEN 'entry_change' THEN 'earlier_version' ELSE 'content' END,
@@ -207,14 +328,21 @@ AS $$
       FROM named m JOIN app.page p ON p.id = m.object_id
      WHERE m.source IN ('page', 'page_version')
     UNION ALL
-    SELECT m.file_id, 'board', b.id, b.place_id, 'earlier_version', b.deleted_at IS NOT NULL
+    SELECT m.file_id, 'board', b.id, b.place_id,
+           CASE m.source WHEN 'board_version' THEN 'earlier_version' ELSE 'content' END, b.deleted_at IS NOT NULL
       FROM named m JOIN app.board b ON b.id = m.object_id
-     WHERE m.source = 'board_version'
+     WHERE m.source IN ('board', 'board_link', 'board_version')
     UNION ALL
-    SELECT m.file_id, 'app', a.id, a.base_id, CASE m.source WHEN 'app' THEN 'content' ELSE 'earlier_version' END,
-           a.deleted_at IS NOT NULL
+    SELECT m.file_id, 'app', a.id, a.base_id, 'content', a.deleted_at IS NOT NULL
       FROM named m JOIN app.base_app a ON a.id = m.object_id
-     WHERE m.source IN ('app', 'app_version')
+     WHERE m.source = 'app'
+    UNION ALL
+    -- The last version is the one that is published.
+    SELECT m.file_id, 'app', a.id, a.base_id,
+           CASE WHEN m.part = (SELECT max(v.number)::text FROM app.base_app_version v WHERE v.app_id = a.id)
+                THEN 'content' ELSE 'earlier_version' END, a.deleted_at IS NOT NULL
+      FROM target f JOIN app.file_mention m ON m.file_id = f.id AND m.source = 'app_version'
+      JOIN app.base_app a ON a.id = m.object_id
     UNION ALL
     SELECT m.file_id, 'project', p.id, p.id, 'content', false
       FROM named m JOIN app.project p ON p.id = m.object_id
@@ -243,6 +371,11 @@ AS $$
         SELECT 'base', d.base_id, d.base_id, d.workspace_id, concat(d.description, d.default_value)
           FROM app.base_field_with_trash d
         UNION ALL
+        SELECT 'base', n.base_id, n.base_id, n.workspace_id, n.label FROM app.base_button n
+        UNION ALL
+        -- Not a view that somebody has for themselves.
+        SELECT 'base', v.base_id, v.base_id, v.workspace_id, v.options::text FROM app.base_view v WHERE v.shared
+        UNION ALL
         SELECT 'app', a.id, a.base_id, a.workspace_id, a.description FROM app.base_app a
         UNION ALL
         SELECT pl.kind, pl.id, pl.id, r.workspace_id, r.action::text
@@ -251,6 +384,13 @@ AS $$
      CROSS JOIN LATERAL app.ids_in(x.body) AS i (id)
       JOIN target f ON f.id = i.id AND f.workspace_id = x.workspace_id
      WHERE x.workspace_id IN (SELECT t.workspace_id FROM target t)
+    UNION ALL
+    -- How a page shows a table of a base is a matter of the page, which may be a private one.
+    SELECT f.id, 'page', p.id, p.place_id, 'content', p.deleted_at IS NOT NULL
+      FROM app.base_page_view v JOIN app.page p ON p.id = v.page_id
+     CROSS JOIN LATERAL app.ids_in(v.options::text) AS i (id)
+      JOIN target f ON f.id = i.id AND f.workspace_id = v.workspace_id
+     WHERE v.workspace_id IN (SELECT t.workspace_id FROM target t)
     UNION ALL
     -- As in app.files_of_pages.
     SELECT DISTINCT o.file_id, 'import', m.id, m.place_id, 'pending', false
@@ -267,8 +407,16 @@ AS $$
       FROM app.board_guest_removed_file o JOIN target f ON f.id = o.file_id JOIN app.board b ON b.id = o.board_id
   )
   SELECT u.file_id, u.kind, u.object_id, u.place_id,
-         CASE WHEN u.deleted OR x.place_id IS NOT NULL THEN 'trash' ELSE u.reason END
-    FROM used u LEFT JOIN app.trashed_place x ON x.place_id = u.place_id
+         CASE WHEN u.deleted OR x.place_id IS NOT NULL THEN 'trash' ELSE u.reason END, u.also
+    FROM (
+      SELECT *, NULL::uuid[] AS also FROM used
+      UNION ALL
+      -- Whoever does not see all bases that a formula reads does not see the formula.
+      SELECT f.id, 'base', m.base_id, m.base_id, 'content', false, m.bases
+        FROM app.base_formula_with_trash m CROSS JOIN LATERAL app.ids_in(m.source) AS i (id)
+        JOIN target f ON f.id = i.id AND f.workspace_id = m.workspace_id
+       WHERE m.workspace_id IN (SELECT t.workspace_id FROM target t)
+    ) u LEFT JOIN app.trashed_place x ON x.place_id = u.place_id
 $$;
 
 REVOKE EXECUTE ON FUNCTION app.file_mention_sources(), app.note_file_mentions(), app.derive_file_mentions(),

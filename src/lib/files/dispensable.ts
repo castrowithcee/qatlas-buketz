@@ -72,7 +72,7 @@ export type DispensableFile = {
   placeId: string;
   placeName: string;
   folderId: string | null;
-  /** Of all versions together, in bytes. */
+  /** Of all released versions together, in bytes. */
   size: number;
   /** Earlier versions that can be deleted, and their size. */
   oldVersions: number;
@@ -314,10 +314,12 @@ async function lockManaged(
   const before = [...(await select()).values()].filter((it) => it.isManaged);
   const locked = placesOf(before);
   await lockAround(client, before, locked);
+  await client.query(`SET LOCAL lock_timeout = '${LOCK_WAIT}'`);
   await lockFiles(
     client,
     before.map(({ id }) => id),
   );
+  await client.query("SET LOCAL lock_timeout TO DEFAULT");
   const now = await select();
   const kept = ids.flatMap((id): KeptFile[] => {
     const item = now.get(id);
@@ -334,6 +336,42 @@ async function lockManaged(
   });
   const out = new Set(kept.map(({ id }) => id));
   return { held: ids.filter((id) => !out.has(id)), kept };
+}
+
+/** Shorter than PostgreSQL waits before it looks for a deadlock and then ends one of the two, perhaps the other one. */
+const LOCK_WAIT = "200ms";
+const MAX_ATTEMPTS = 10;
+/** Waited too long for a lock, and deadlock: the transaction did nothing and may run again. */
+const RETRYABLE = new Set(["55P03", "40P01"]);
+
+/**
+ * Tidying up can wait, whoever writes cannot: one transaction may name several files in any order, and
+ * holds each from then on. So nobody here waits for one file for long while holding others. When that
+ * takes too long, everything is let go, and starts over once each file was free.
+ */
+async function tidyUp<T>(
+  actor: Actor,
+  ids: string[],
+  change: (
+    client: PoolClient,
+    locked: { held: string[]; kept: KeptFile[] },
+  ) => Promise<T>,
+): Promise<T> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await withActingAccount(actor, async (client) =>
+        change(client, await lockManaged(client, ids)),
+      );
+    } catch (error) {
+      const code = (error as { code?: string }).code;
+      if (attempt === MAX_ATTEMPTS || !code || !RETRYABLE.has(code)) {
+        throw error;
+      }
+    }
+    for (const id of ids) {
+      await withActingAccount(actor, (client) => lockFiles(client, [id]));
+    }
+  }
 }
 
 /** Each once, in the form of the database. Null when the request cannot be right. */
@@ -360,11 +398,8 @@ export async function trashDispensableFiles(
 > {
   const wanted = checkFiles(files);
   if (!wanted) return { status: "invalid" };
-  return withActingAccount(actor, async (client) => {
-    const { held, kept } = await lockManaged(
-      client,
-      wanted.map(({ id }) => id),
-    );
+  const ids = wanted.map(({ id }) => id);
+  return tidyUp(actor, ids, async (client, { held, kept }) => {
     // A statement of its own after the locks, so that it knows whatever these have waited for.
     const uses = await selectUses(client, held);
     const known = new Map(wanted.map((it) => [it.id, it.usesState ?? null]));
@@ -403,11 +438,8 @@ export async function deleteOldFileVersions(
 > {
   const wanted = checkFiles(files);
   if (!wanted) return { status: "invalid" };
-  return withActingAccount(actor, async (client) => {
-    const { held, kept } = await lockManaged(
-      client,
-      wanted.map(({ id }) => id),
-    );
+  const ids = wanted.map(({ id }) => id);
+  return tidyUp(actor, ids, async (client, { held, kept }) => {
     const deleted: DeletedVersions[] = [];
     for (const { id, version } of wanted) {
       if (!held.includes(id)) continue;

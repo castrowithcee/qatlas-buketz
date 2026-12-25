@@ -23,14 +23,79 @@ AS $$
   SELECT b.id FROM app.base b WHERE b.workspace_id = ANY (workspaces) AND b.archived_at IS NOT NULL
 $$;
 
-REVOKE EXECUTE ON FUNCTION app.concealed_places(uuid[]), app.archived_places(uuid[]) FROM PUBLIC;
+-- Whether the acting account sees one of the earlier versions of a page or board that name the file, although some of
+-- them are from another place.
+CREATE FUNCTION app.sees_earlier_mention(object uuid, file uuid) RETURNS boolean
+  LANGUAGE sql STABLE
+AS $$
+  SELECT EXISTS (
+    SELECT 1 FROM app.file_mention m JOIN app.page_version v ON v.page_id = m.object_id AND v.number::text = m.part
+     WHERE m.source = 'page_version' AND m.object_id = object AND m.file_id = file
+       AND app.sees_page_past(v.page_id, COALESCE(v.last_change_at, v.created_at))
+    UNION ALL
+    SELECT 1 FROM app.file_mention m JOIN app.board_version v ON v.board_id = m.object_id AND v.number::text = m.part
+     WHERE m.source = 'board_version' AND m.object_id = object AND m.file_id = file
+       AND app.sees_object_past(v.board_id, COALESCE(v.last_change_at, v.created_at)))
+$$;
+
+-- What uses these files, without what lies in private places that the acting account does not know. told: whether it may
+-- learn of that use, by the rights that show it the text itself. Internal.
+CREATE FUNCTION app.known_file_uses(files uuid[])
+  RETURNS TABLE (file_id uuid, kind text, object_id uuid, place_id uuid, reason text, told boolean, is_archived boolean)
+  LANGUAGE plpgsql STABLE
+  SET search_path = pg_catalog, pg_temp
+  SET plan_cache_mode = force_custom_plan
+AS $$
+#variable_conflict use_column
+DECLARE
+  workspaces CONSTANT uuid[] := ARRAY(SELECT DISTINCT f.workspace_id FROM app.file f WHERE f.id = ANY (files));
+  concealed CONSTANT uuid[] := ARRAY(SELECT app.concealed_places(workspaces));
+  archived CONSTANT uuid[] := ARRAY(SELECT app.archived_places(workspaces));
+  viewed CONSTANT uuid[] := ARRAY(SELECT app.places_with_permission('project.view'));
+  edited CONSTANT uuid[] := ARRAY(SELECT app.places_with_permission('project.edit'));
+  managed CONSTANT uuid[] := ARRAY(SELECT app.places_with_permission('project.manage'));
+  with_history CONSTANT uuid[] := ARRAY(SELECT app.places_with_permission('project.history'));
+  -- Pages and boards with a past that not everybody with the right to their history sees.
+  guarded CONSTANT uuid[] := ARRAY(
+    SELECT d.page_id FROM app.page_departure d WHERE d.guarded AND d.workspace_id = ANY (workspaces)
+    UNION
+    SELECT d.board_id FROM app.object_departure d
+     WHERE d.guarded AND d.workspace_id = ANY (workspaces) AND d.board_id IS NOT NULL);
+BEGIN
+  RETURN QUERY
+    WITH used AS MATERIALIZED (
+      SELECT DISTINCT u.file_id, u.kind, u.object_id, u.place_id, u.reason, u.also <@ viewed AS sees_also
+        FROM app.file_uses(files) u
+       WHERE (u.place_id = ANY (concealed)) IS NOT TRUE
+    )
+    SELECT u.file_id, u.kind, u.object_id, u.place_id, u.reason,
+           COALESCE(u.place_id = ANY (viewed) AND u.sees_also IS NOT FALSE AND CASE
+             WHEN u.kind = 'app' THEN u.place_id = ANY (managed)
+             WHEN u.reason IN ('trash', 'pending') THEN u.place_id = ANY (edited)
+             WHEN u.reason = 'earlier_version' THEN u.place_id = ANY (with_history)
+               AND (u.object_id <> ALL (guarded) OR app.sees_earlier_mention(u.object_id, u.file_id))
+             ELSE true END
+             -- A private project gives no right to a task of the team.
+             AND (u.kind <> 'task' OR EXISTS (
+               SELECT 1 FROM app.task_project tp
+                WHERE tp.task_id = u.object_id AND tp.grants
+                  AND tp.project_id = ANY (CASE u.reason WHEN 'earlier_version' THEN with_history ELSE viewed END))), false),
+           COALESCE(u.place_id = ANY (archived), false)
+      FROM used u;
+END;
+$$;
+
+REVOKE EXECUTE ON FUNCTION app.concealed_places(uuid[]), app.archived_places(uuid[]),
+  app.sees_earlier_mention(uuid, uuid), app.known_file_uses(uuid[]) FROM PUBLIC;
 
 -- The released files of one place, or of all in a workspace that belong to the team, by which:
 --   unused        nothing needs them
---   archived      something does, but only in archived places
+--   archived      something does, but only in archived places, and the account may learn of all of it: whether a place that
+--                 it does not see is archived, it must not find out here
 --   not_opened    neither opened nor uploaded nor moved within the last quiet_days
 --   old_versions  they have earlier versions that may go, see app.delete_old_file_versions
--- Those that free the most come first: freed is the size of all versions, of old_versions only that of the earlier ones.
+-- Those that free the most come first: freed is the size of all released versions, of old_versions only that of the
+-- earlier ones.
 -- total_files and total_freed count all of the list and are only told without after_id. Nothing for whoever may not
 -- manage the place, or as an owner the workspace.
 CREATE FUNCTION app.list_dispensable_files(
@@ -45,7 +110,6 @@ AS $$
 #variable_conflict use_column
 DECLARE
   places uuid[];
-  workspaces uuid[];
   files uuid[];
   quiet_since CONSTANT date := (now() AT TIME ZONE 'UTC')::date - quiet_days;
 BEGIN
@@ -61,19 +125,18 @@ BEGIN
      WHERE f.place_id = ANY (places) AND f.deleted_at IS NULL AND f.only_for IS NULL
        AND v.scan_state IN ('clean', 'unscanned'));
 
-  IF which IN ('unused', 'archived') THEN
-    workspaces := ARRAY(SELECT DISTINCT pl.workspace_id FROM app.place pl WHERE pl.id = ANY (places));
+  IF which = 'unused' THEN
     files := (
       WITH known AS MATERIALIZED (
-        SELECT ARRAY(SELECT app.concealed_places(workspaces)) AS concealed,
-               ARRAY(SELECT app.archived_places(workspaces)) AS archived
-      ), used AS (
-        SELECT u.file_id, bool_and(u.reason <> 'trash' AND COALESCE(u.place_id = ANY (k.archived), false)) AS at_rest
-          FROM app.file_uses(files) u CROSS JOIN known k
-         WHERE (u.place_id = ANY (k.concealed)) IS NOT TRUE
-         GROUP BY u.file_id)
-      SELECT array_agg(n.id) FROM unnest(files) AS n (id) LEFT JOIN used u ON u.file_id = n.id
-       WHERE CASE which WHEN 'unused' THEN u.file_id IS NULL ELSE u.at_rest END);
+        SELECT ARRAY(SELECT app.concealed_places(
+                 ARRAY(SELECT DISTINCT pl.workspace_id FROM app.place pl WHERE pl.id = ANY (places)))) AS concealed)
+      SELECT array_agg(n.id) FROM unnest(files) AS n (id)
+       WHERE n.id NOT IN (SELECT u.file_id FROM app.file_uses(files) u CROSS JOIN known k
+                           WHERE (u.place_id = ANY (k.concealed)) IS NOT TRUE));
+  ELSIF which = 'archived' THEN
+    files := ARRAY(
+      SELECT u.file_id FROM app.known_file_uses(files) u
+       GROUP BY u.file_id HAVING bool_and(u.told AND u.is_archived AND u.reason <> 'trash'));
   ELSIF which = 'not_opened' THEN
     files := ARRAY(
       SELECT f.id FROM app.file f
@@ -95,9 +158,8 @@ BEGIN
       SELECT v.file_id AS id, sum(v.size)::bigint AS bytes, (count(*) FILTER (WHERE v.is_old))::integer AS old_versions,
              COALESCE(sum(v.size) FILTER (WHERE v.is_old), 0)::bigint AS old_bytes
         FROM (
-          SELECT x.file_id, x.size, x.number < f.version AND x.scan_state IN ('clean', 'unscanned')
-                   AND c.storage_key IS NULL AS is_old
-            FROM app.file f JOIN app.file_version x ON x.file_id = f.id
+          SELECT x.file_id, x.size, x.number < f.version AND c.storage_key IS NULL AS is_old
+            FROM app.file f JOIN app.file_version x ON x.file_id = f.id AND x.scan_state IN ('clean', 'unscanned')
             LEFT JOIN app.page_import_content c ON c.storage_key = x.storage_key
            WHERE f.id = ANY (files)) v
        GROUP BY v.file_id
@@ -116,10 +178,10 @@ $$;
 
 -- What keeps these files, as far as the acting account manages their places. Named are objects in places that it sees,
 -- for an earlier version only with the right to the history, at most `most` of each file, and `more` counts the rest.
--- hidden counts others that use the file now, by the rule of app.count_hidden_usages. elsewhere stands for all that is
--- neither named nor counted, such as something in the trash of a place that the account does not see.
+-- hidden counts others in places it does not see that use the file now, by the rule of app.count_hidden_usages.
+-- elsewhere stands for all that is neither named nor counted, such as something in the trash of such a place.
 -- state is null for a file that nothing uses. Otherwise it names exactly what is told here, so that whoever deletes the
--- file can say what they knew. at_rest: all of it lies in archived places.
+-- file can say what they knew. at_rest: all of it is told and lies in archived places.
 CREATE FUNCTION app.tell_file_uses(files uuid[], most integer)
   RETURNS TABLE (file_id uuid, state text, at_rest boolean, reasons text[], hidden integer, elsewhere boolean,
                  objects jsonb, more integer)
@@ -133,24 +195,11 @@ DECLARE
     SELECT f.id FROM app.file f
      WHERE f.id = ANY (files) AND f.deleted_at IS NULL AND f.only_for IS NULL
        AND f.place_id IN (SELECT app.places_with_permission('project.manage')));
-  workspaces CONSTANT uuid[] := ARRAY(SELECT DISTINCT f.workspace_id FROM app.file f WHERE f.id = ANY (mine));
-  concealed CONSTANT uuid[] := ARRAY(SELECT app.concealed_places(workspaces));
-  archived CONSTANT uuid[] := ARRAY(SELECT app.archived_places(workspaces));
   viewed CONSTANT uuid[] := ARRAY(SELECT app.places_with_permission('project.view'));
-  edited CONSTANT uuid[] := ARRAY(SELECT app.places_with_permission('project.edit'));
-  managed CONSTANT uuid[] := ARRAY(SELECT app.places_with_permission('project.manage'));
-  with_history CONSTANT uuid[] := ARRAY(SELECT app.places_with_permission('project.history'));
 BEGIN
   RETURN QUERY
     WITH used AS MATERIALIZED (
-      SELECT DISTINCT u.file_id, u.kind, u.object_id, u.place_id, u.reason,
-             COALESCE(u.place_id = ANY (viewed) AND CASE
-               WHEN u.kind = 'app' THEN u.place_id = ANY (managed)
-               WHEN u.reason IN ('trash', 'pending') THEN u.place_id = ANY (edited)
-               WHEN u.reason = 'earlier_version' THEN u.place_id = ANY (with_history)
-               ELSE true END, false) AS told
-        FROM app.file_uses(mine) u
-       WHERE (u.place_id = ANY (concealed)) IS NOT TRUE
+      SELECT * FROM app.known_file_uses(mine)
     ), objects AS (
       -- A task in several projects once, with the place that comes first.
       SELECT DISTINCT ON (u.file_id, u.kind, u.object_id) u.*
@@ -169,15 +218,15 @@ BEGIN
     ), untold AS (
       -- Nothing about other places of an object that is told already.
       SELECT u.file_id, count(DISTINCT (u.kind, u.object_id)) FILTER (WHERE x.counts) AS hidden,
-             COALESCE(bool_or(NOT x.counts), false) AS elsewhere
+             COALESCE(bool_or(x.counts IS NOT TRUE), false) AS elsewhere
         FROM used u
-       CROSS JOIN LATERAL (SELECT u.reason IN ('content', 'comment') AND u.place_id IS NOT NULL
+       CROSS JOIN LATERAL (SELECT u.reason IN ('content', 'comment') AND u.place_id <> ALL (viewed)
                              AND NOT app.is_private_place(u.place_id) AS counts) x
        WHERE NOT u.told AND NOT EXISTS (
          SELECT 1 FROM used t WHERE t.told AND t.file_id = u.file_id AND t.kind = u.kind AND t.object_id = u.object_id)
        GROUP BY u.file_id
     ), summed AS (
-      SELECT u.file_id, bool_and(u.reason <> 'trash' AND COALESCE(u.place_id = ANY (archived), false)) AS at_rest,
+      SELECT u.file_id, bool_and(u.told AND u.is_archived AND u.reason <> 'trash') AS at_rest,
              array_agg(DISTINCT u.reason ORDER BY u.reason) FILTER (WHERE u.told) AS reasons,
              string_agg(DISTINCT concat_ws(' ', u.kind, u.object_id, u.reason), ',') FILTER (WHERE u.told) AS told
         FROM used u GROUP BY u.file_id
@@ -195,7 +244,8 @@ END;
 $$;
 
 -- How often the files were opened and on which day last, as far as the acting account manages their places. Not today,
--- and of the time in another place only what the account may know about the past of the file.
+-- of the time in another place only what the account may know about the past of the file, and nothing of the time when a
+-- place still belonged to a personal area.
 CREATE FUNCTION app.tell_file_opens(files uuid[]) RETURNS TABLE (file_id uuid, opens bigint, last_day date)
   LANGUAGE sql STABLE SECURITY DEFINER
   SET search_path = pg_catalog, pg_temp
@@ -203,6 +253,7 @@ AS $$
   SELECT f.id, sum(o.opens + CASE WHEN o.day < t.today THEN o.day_opens ELSE 0 END)::bigint,
          max(CASE WHEN o.day < t.today THEN o.day ELSE o.last_day END)
     FROM app.file f JOIN app.file_open o ON o.file_id = f.id
+    JOIN app.place pl ON pl.id = o.place_id AND (pl.area_id IS NOT NULL) = o.in_area
    CROSS JOIN (SELECT (now() AT TIME ZONE 'UTC')::date AS today) t
    WHERE f.id = ANY (files) AND f.deleted_at IS NULL AND f.only_for IS NULL
      AND f.place_id IN (SELECT app.places_with_permission('project.manage'))
