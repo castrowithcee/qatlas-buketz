@@ -175,14 +175,22 @@ const listedIds = async (who: Who) =>
 const ownJobs = `(type = 'notifications.deliver' AND payload ->> 'accountId' IN (${accounts}))
    OR (type = 'notifications.push' AND payload ->> 'notificationId' IN
         (SELECT id::text FROM app.notification WHERE account_id IN (${accounts})))`;
-/** Waits until the worker has told of everything that is due. */
-async function settle() {
+/**
+ * Waits until the worker has told of everything. A single attempt may fail for reasons of its own, and
+ * the next one comes at least ten seconds later, so it is brought forward. "due" leaves it waiting.
+ */
+async function settle(what: "all" | "due" = "all") {
   const left = await waitFor(
     async () =>
-      sql(
-        `SELECT count(*) FROM app.job WHERE (${ownJobs})
-            AND (status = 'running' OR (status = 'queued' AND run_at <= now()))`,
-      ),
+      what === "all"
+        ? sql(
+            `UPDATE app.job SET run_at = now() WHERE (${ownJobs}) AND status = 'queued' AND run_at > now();
+             SELECT count(*) FROM app.job WHERE (${ownJobs}) AND status IN ('running', 'queued')`,
+          )
+        : sql(
+            `SELECT count(*) FROM app.job WHERE (${ownJobs})
+                AND (status = 'running' OR (status = 'queued' AND run_at <= now()))`,
+          ),
     (count) => count === "0",
     60_000,
     100,
@@ -792,11 +800,24 @@ describe("a push service", () => {
     expect(await listedIds("ben")).toEqual([id]);
   });
 
+  it("that fails once gets the message with the next attempt", async () => {
+    const phone = await phoneOf("ben", "later");
+    await choose("ben", "assignment", { inApp: false });
+    const id = tell("ben", "assignment", addTask());
+    await settle("due");
+    expect(waiting(id)).toBe("1");
+    expect(await phone.received()).toEqual([]);
+
+    await settle();
+    expect(await phone.messages()).toMatchObject([{ id }]);
+    expect(await listedIds("ben")).toEqual([]);
+  });
+
   it("with a fault is asked again, and in the end the app shows it", async () => {
     const phone = await phoneOf("ben", "fail");
     await choose("ben", "assignment", { inApp: false });
     const id = tell("ben", "assignment", addTask());
-    await settle();
+    await settle("due");
     expect(waiting(id)).toBe("1");
     expect(await listedIds("ben")).toEqual([]);
 
@@ -817,7 +838,7 @@ describe("a push service", () => {
     const moved = await phoneOf("rita", "redirect");
     const id = tell("ben", "assignment", addTask());
     tell("rita", "assignment", addTask());
-    await settle();
+    await settle("due");
     expect(waiting(id)).toBe("1");
     // Once at the first address, and not where it leads.
     expect(await moved.received()).toHaveLength(1);

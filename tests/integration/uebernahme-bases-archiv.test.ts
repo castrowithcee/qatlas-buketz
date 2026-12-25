@@ -7,6 +7,7 @@ import {
   filesScanned,
   killWorker,
   psql,
+  psqlConnection,
   psqlSession,
   startWorker,
   waitFor,
@@ -506,7 +507,8 @@ describe("an archive", () => {
 
   it("goes on with the files after a crash, without a gap or a double", async () => {
     const base = newBase();
-    const count = 800;
+    // Taken in blocks of 25, by their id.
+    const count = 100;
     const id = (n: number) => `f${n}`;
     const own = await prepare(
       base,
@@ -521,6 +523,17 @@ describe("an archive", () => {
       ),
     );
     expect(own.summary!.files).toMatchObject({ new: count });
+    // Holds the worker up in the last block, so that it dies in the middle however fast it is.
+    const holder = psqlConnection("postgres");
+    const isHeld = new Promise((resolve) =>
+      holder.stdout!.on("data", (text) => {
+        if (String(text).includes("held")) resolve(true);
+      }),
+    );
+    holder.stdin!.write(
+      `BEGIN; SELECT 'held' FROM app.base_import_content WHERE import_id = '${own.id}' AND origin_id = '${id(99)}' FOR UPDATE;\n`,
+    );
+    await isHeld;
     await ok(
       send(
         "POST",
@@ -541,6 +554,9 @@ describe("an archive", () => {
     await killWorker();
     let open = 0;
     try {
+      const isReleased = new Promise((resolve) => holder.on("close", resolve));
+      holder.stdin!.end("ROLLBACK;\n");
+      await isReleased;
       open = Number(waiting(own.id));
       sql(
         `UPDATE app.job SET locked_at = now() - interval '1 hour' WHERE type = 'base-imports.run' AND status = 'running'`,
