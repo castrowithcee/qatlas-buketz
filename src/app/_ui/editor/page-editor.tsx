@@ -222,6 +222,7 @@ export function PageEditor(props: PageEditorProps) {
         mentions: mentionsFrom("page", pageId),
         boards: boardsOf(pageId, place),
         bases,
+        dropsFrom: workspaceId,
       })}
       action={() => <OutlineButtonRoom />}
       onEdit={outline.read}

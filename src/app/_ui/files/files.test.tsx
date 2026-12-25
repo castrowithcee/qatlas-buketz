@@ -237,7 +237,11 @@ describe("the table", () => {
 
   it("offers a reader no change, and nobody a blocked file", () => {
     show([entry({}), folder()], { places: [team] });
-    expect(labels(FILE)).toEqual(["Öffnen", "Herunterladen"]);
+    expect(labels(FILE)).toEqual([
+      "Öffnen",
+      "Herunterladen",
+      "In Seite einbetten",
+    ]);
     expect(labels("Aktionen für Ordner Verträge")).toEqual(["Öffnen"]);
     cleanup();
     show([entry({ scanStatus: "blocked" }), folder()]);
@@ -246,6 +250,7 @@ describe("the table", () => {
       "Umbenennen",
       "Neue Version hochladen",
       "Verschieben",
+      "In Seite einbetten",
       "Löschen",
     ]);
     expect(labels("Aktionen für Ordner Verträge")).toEqual([

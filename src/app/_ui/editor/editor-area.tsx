@@ -5,6 +5,11 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type * as Y from "yjs";
 import { MAX_BLOCKS } from "@/lib/pages/format/limits";
 import type { SchemaName } from "@/lib/pages/format/validate";
+import {
+  openPageZone,
+  takeDrops,
+  type OpenPageTarget,
+} from "../embed/open-page";
 import { useMedia } from "../use-media";
 import { AgentMarks } from "./agent-marks";
 import { BlockHandle, BlockMenu } from "./block-handle";
@@ -15,6 +20,7 @@ import { embedding, newBases } from "./boards/open";
 import { BoardSheet, type BoardSource } from "./boards/sheet";
 import type { ShownBoards } from "./boards/shown";
 import { createPageEditor } from "./create-editor";
+import { insertDrop, locateDrop, takeBackDrop } from "./drops";
 import type { FilesConfig } from "./files/plugin";
 import { ImageSheet } from "./files/image-sheet";
 import { FilesSheet } from "./files/sheet";
@@ -45,6 +51,11 @@ const REFUSED: Partial<Record<Refusal, string>> = {
 };
 const NOT_POSSIBLE = "Das geht an dieser Stelle nicht.";
 
+export type DropsConfig = Pick<
+  OpenPageTarget,
+  "pageId" | "workspaceId" | "isSaved"
+>;
+
 /** What the text is called where it is shown. Stays the same one. */
 export type AreaWords = {
   /** For a screen reader. */
@@ -69,6 +80,7 @@ export function EditorArea({
   files,
   fileStates,
   boards,
+  drops,
   shownBoards,
   bases,
   isWritable,
@@ -95,6 +107,8 @@ export function EditorArea({
   fileStates?: FileStates;
   /** With it a board can be embedded. */
   boards?: BoardSource;
+  /** With it the frame of the app can put something between the blocks. Stays the same one. */
+  drops?: DropsConfig;
   /** Hears of the boards that the text shows. Stays the same one. */
   shownBoards?: ShownBoards;
   /** With it a base can be embedded, and shows its entries. Stays the same one. */
@@ -223,9 +237,21 @@ export function EditorArea({
     canEmbed,
   ]);
 
+  useEffect(() => {
+    if (!ready || !isWritable || !drops) return;
+    const { view } = ready;
+    return takeDrops({
+      ...drops,
+      locate: (kind, point) => locateDrop(view, kind, point),
+      insert: (object, place) => insertDrop(view, object, place),
+      takeBack: (object, blocks) => takeBackDrop(view, object, blocks),
+    });
+  }, [ready, isWritable, drops]);
+
   return (
     <div
       ref={area}
+      {...(drops && openPageZone(drops.pageId))}
       className="relative"
       {...keepFilesOut}
       onKeyDown={(event) => {

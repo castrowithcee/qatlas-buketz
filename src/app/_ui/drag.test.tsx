@@ -344,6 +344,9 @@ describe("DragArea beyond itself", () => {
             Shop
           </div>
           <div {...dropZone({ kind: "teamspace", id: "t", name: "Wissen" })}>
+            <p {...dropZone({ kind: "page", id: "s", name: "Urlaub" })}>
+              <span data-testid="page">Seite</span>
+            </p>
             <div data-drag-row>
               <button data-drag-unfold aria-expanded="false" onClick={unfold} />
               <span data-testid="row">Wissen</span>
@@ -442,6 +445,27 @@ describe("DragArea beyond itself", () => {
     lift("row", over);
     expect(line()).not.toBeNull();
     expect(line()!.textContent).toBe("");
+  });
+
+  it("asks for the innermost zone that is taken", () => {
+    const { onDrop, over, line } = setup(({ zone }) =>
+      zone?.kind === "page" ? null : `nach ${zone?.id}`,
+    );
+    lift("page", over);
+    expect(line()!.textContent).toBe("nach t");
+    cleanup();
+    const inner = setup(({ zone }) => zone!.name);
+    lift("page", inner.over);
+    expect(inner.line()!.textContent).toBe("Urlaub");
+    fireEvent.pointerUp(window, at);
+    expect(inner.onDrop).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        list: "s",
+        into: true,
+        zone: { kind: "page", id: "s", name: "Urlaub" },
+      }),
+    );
+    expect(onDrop).not.toHaveBeenCalled();
   });
 
   it("opens what is folded after a rest, and scrolls what is below the pointer", () => {
