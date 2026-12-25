@@ -125,6 +125,8 @@ export type Endpoint = {
   largeBody?: true;
   /** What a binary body holds when the file is JSON. The route does not check it. */
   jsonFile?: z.ZodType;
+  /** Changes entries of bases: takes an Operation-Key, see operation-key.ts. */
+  operationKey?: true;
   /** A write method that changes nothing: it takes no Idempotency-Key, nothing is stored. */
   storesNothing?: true;
   /** The request may also come without a body. */

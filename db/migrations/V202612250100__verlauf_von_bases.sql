@@ -76,6 +76,10 @@ CREATE TABLE app.base_history_change (
   line_id      uuid        NOT NULL,
   table_id     uuid        NOT NULL,
   seq          bigint      NOT NULL DEFAULT nextval('app.base_history_seq'),
+  -- seq when it was new, and the transaction that wrote it last. By both, taking a line back knows what is on it only
+  -- since its preview, see app.is_base_undo_part.
+  first_seq    bigint      NOT NULL DEFAULT currval('app.base_history_seq'),
+  transaction  xid8        NOT NULL DEFAULT pg_current_xact_id(),
   -- discarded: created and then deleted.
   kind         text        NOT NULL CHECK (kind IN ('created', 'changed', 'deleted', 'restored', 'discarded')),
   -- Whether it is the one by which the line counts the entry.
@@ -126,12 +130,14 @@ CREATE POLICY base_history_conversion_select ON app.base_history_conversion FOR 
 
 -- ------------------------------------------------------------------------------------- finding the line
 
--- Somebody acts, or the worker does for whoever began a conversion.
+-- Somebody acts, or the worker does for whoever began a conversion. Off is what ends with an account: whoever deletes
+-- that did nothing in the bases, and may not even see them.
 CREATE FUNCTION app.is_base_history_kept() RETURNS boolean
   LANGUAGE sql STABLE
   SET search_path = pg_catalog, pg_temp
 AS $$
-  SELECT app.acting_account() IS NOT NULL OR COALESCE(current_setting('buketz.operation_kind', true) = 'conversion', false)
+  SELECT (app.acting_account() IS NOT NULL OR COALESCE(current_setting('buketz.operation_kind', true) = 'conversion', false))
+     AND current_setting('buketz.entry_history', true) IS DISTINCT FROM 'off'
 $$;
 
 -- A person, each of its tokens and each of its rules are different actors.
@@ -380,7 +386,7 @@ BEGIN
     IF changes[1].before || changes[1].after ? 'description' THEN
       WITH further AS (
         UPDATE app.base_history_change h
-           SET after = c.after, seq = nextval('app.base_history_seq'), changed_at = c.happened_at
+           SET after = c.after, seq = nextval('app.base_history_seq'), transaction = pg_current_xact_id(), changed_at = c.happened_at
           FROM unnest(changes) c
          WHERE h.entry_id = c.entry_id AND h.line_id = line.id AND h.kind = 'changed'
            AND h.before - 'description' = '{}' AND h.after - 'description' = '{}'
@@ -415,7 +421,7 @@ BEGIN
          AND (own.kind = 'created' AND c.kind = 'changed') IS NOT TRUE
       ON CONFLICT (entry_id, operation_id) DO UPDATE
         SET kind = excluded.kind, counted = excluded.counted, before = excluded.before, after = excluded.after,
-            seq = excluded.seq, changed_at = excluded.changed_at
+            seq = excluded.seq, transaction = excluded.transaction, changed_at = excluded.changed_at
       RETURNING new.table_id, new.before || new.after AS vals, old.entry_id IS NULL AS is_added,
                 CASE WHEN new.counted THEN new.kind END AS kind, CASE WHEN old.counted THEN old.kind END AS former
     )

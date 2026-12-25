@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { errorFields, type LogFields } from "@/lib/log";
 import { endpoints } from "./endpoints";
 import { logApiError, routePattern } from "./error-log";
@@ -152,20 +152,31 @@ async function runUnit(
   }
 }
 
-export async function runBatch(context: ApiContext): Promise<Response> {
-  const { request, auth } = context;
+export async function runBatch(called: ApiContext): Promise<Response> {
+  const { request, auth } = called;
   // Binds the key to this batch, so that another one with the same key is refused as a whole.
   const accepted = await runIdempotent(
     request,
     auth.actor,
     async () => {
       await parseBody(batchSchema, request.clone());
-      return new Response(null, { status: 204 });
+      return Response.json({ operationId: randomUUID() });
     },
     // Changes nothing yet.
     async () => {},
   );
-  if (accepted.status !== 204) return accepted;
+  // 204 is what a batch got here that was accepted before it had an operation.
+  if (!accepted.ok) return accepted;
+  const { operationId } =
+    accepted.status === 204
+      ? { operationId: randomUUID() }
+      : ((await accepted.json()) as { operationId: string });
+  // Every unit has a transaction of its own, and in the history of a base they are one operation, also when the batch
+  // is repeated.
+  const context: ApiContext = {
+    ...called,
+    auth: { ...auth, actor: { operationId, ...auth.actor } },
+  };
   const { operations } = await parseBody(batchSchema, request);
   const prefix = `batch:${sha256(requestedKey(request))}`;
   const units = operations.map((entry, index) => ({

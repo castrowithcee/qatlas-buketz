@@ -20,6 +20,8 @@ import {
   type BaseHistoryFilter,
   type BaseHistoryLine,
 } from "@/lib/bases";
+import { muteBaseHistory } from "@/lib/bases/operation";
+import { withActingAccount } from "@/lib/db";
 import type { BaseFieldType } from "@/lib/fields/value";
 import { createApiTokenValue } from "@/lib/tokens/token";
 import {
@@ -45,97 +47,33 @@ import {
   remove,
   restore,
   send,
-  setUp,
   sql,
   tearDown,
   ws,
   type Table,
 } from "./bases-papierkorb-daten";
+import {
+  agent,
+  changesOn,
+  editor,
+  historyOf,
+  lines,
+  PAGE,
+  place,
+  set,
+  setUpHistory,
+  tokens,
+  valuesOf,
+} from "./bases-verlauf-daten";
 import { psql, waitFor } from "./stack";
 
 // The history of the entries of a base. The operations run against the runtime role through psql-db.ts, the worker is the
 // one of the stack.
 vi.mock("@/lib/db", async () => import("./psql-db"));
 
-const editor = actor("editor");
-/** Two tokens of the editor, and one of the later admin. */
-const tokens = {
-  stock: randomUUID(),
-  prices: randomUUID(),
-  boss: randomUUID(),
-};
-const agent = (name: "stock" | "prices"): Actor => ({
-  ...editor,
-  tokenId: tokens[name],
-});
-const PAGE = { limit: 100, after: null };
-
-beforeAll(() => {
-  setUp();
-  const rows = Object.entries(tokens).map(([name, id]) => {
-    const { hash, displayPrefix } = createApiTokenValue();
-    return `('${id}', '${name === "boss" ? ids.half : ids.editor}', 'Agent ${name}', '${hash}', '${displayPrefix}')`;
-  });
-  admin(
-    `INSERT INTO app.api_token (id, user_id, name, token_hash, prefix) VALUES ${rows.join(",")};`,
-  );
-});
+beforeAll(setUpHistory);
 afterAll(tearDown);
 
-const place = async (name: string) =>
-  newTable(
-    await newBase(name, { editor: "editor", reader: "viewer" }),
-    "Waren",
-  );
-const lines = async (
-  base: string,
-  filter: BaseHistoryFilter = {},
-  who = editor,
-) => got(await listBaseHistory(who, base, { ...filter, ...PAGE }), "ok").items;
-const changesOn = async (
-  base: string,
-  line: Pick<BaseHistoryLine, "id">,
-  who = editor,
-) => got(await listBaseHistoryChanges(who, base, line.id, PAGE), "ok").items;
-const historyOf = async ({ base, id }: Table, entryId: string, who = editor) =>
-  got(
-    await listBaseEntryHistory(
-      who,
-      { baseId: base, tableId: id, entryId },
-      PAGE,
-    ),
-    "ok",
-  ).items;
-/** Changes values as they are now. */
-async function set(
-  who: Actor,
-  table: Table,
-  entry: string,
-  values: Record<string, unknown>,
-) {
-  const { version } = await readEntry(table, entry);
-  return got(
-    await changeBaseEntry(who, table.base, table.id, entry, {
-      version,
-      values,
-    }),
-    "changed",
-  ).entry;
-}
-/** By field [before, after], for lists the ids that went and those that came with how many are not told. */
-const valuesOf = ({ changes }: BaseHistoryChange) =>
-  Object.fromEntries(
-    changes.map((one) => [
-      one.field.id,
-      "added" in one
-        ? [one.removed, one.added].map(({ items, hidden, unavailable }) => [
-            ...items.map(({ id }) => id),
-            ...Array<string>(hidden).fill("hidden"),
-            ...Array<string>(unavailable).fill("unavailable"),
-          ])
-        : [one.before?.value ?? null, one.after?.value ?? null],
-    ]),
-  );
 /** Everything that one page after the other has. */
 async function allOf<T>(
   read: (after: string | null) => Promise<{ items: T[]; next: string | null }>,
@@ -259,9 +197,9 @@ describe("the lines", () => {
     expect(
       mine.map(({ actor: who, changed }) => [who.tokenName, changed]).sort(),
     ).toEqual([
+      [null, 2],
       ["Agent prices", 2],
       ["Agent stock", 2],
-      [null, 2],
     ]);
 
     // Each filter alone. A person is only what somebody did in person.
@@ -695,15 +633,30 @@ COMMIT;`);
     await set({ ...actor("gone"), tokenId: token }, table, entry, {
       [name]: "b",
     });
+    await set(editor, table, entry, { [who]: null });
+    const other = await addEntry(table, { [name]: "c", [who]: ids.gone });
+    const before = await lines(base, {}, manager);
     admin(`INSERT INTO app.instance_admin (user_id) VALUES ('${ids.outsider}');
 INSERT INTO app.auth_two_factor (secret, backup_codes, user_id, verified) VALUES ('s', 'b', '${ids.outsider}', true);
 UPDATE app.auth_user SET two_factor_enabled = true WHERE id = '${ids.outsider}';`);
+    // As deleteAccount does it.
+    const { rows } = await withActingAccount(
+      actor("outsider"),
+      async (client) => {
+        await muteBaseHistory(client);
+        return client.query<{ status: string }>(
+          "SELECT app.delete_account($1) ->> 'status' AS status",
+          [ids.gone],
+        );
+      },
+    );
+    expect(rows).toEqual([{ status: "deleted" }]);
+    // The value is gone, but not by somebody who does not even see the base.
+    expect((await readEntry(table, other)).values).toEqual({ [name]: "c" });
+    expect(await historyOf(table, other)).toHaveLength(1);
     expect(
-      acting(
-        "outsider",
-        `SELECT app.delete_account('${ids.gone}') ->> 'status';`,
-      ),
-    ).toMatch(/^deleted$/m);
+      (await lines(base, {}, manager)).map((line) => [line.id, numbers(line)]),
+    ).toEqual(before.map((line) => [line.id, numbers(line)]));
     const all = await historyOf(table, entry);
     expect(all.map(valuesOf)).toEqual([
       { [who]: [ids.gone, null] },

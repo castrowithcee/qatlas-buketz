@@ -74,6 +74,7 @@ export function send(
   who: Name = "manager",
   body?: object,
   version?: number,
+  headers: Record<string, string> = {},
 ): Promise<Response> {
   return fetch(new URL(`/api/v1${path}`, baseUrl), {
     method,
@@ -82,6 +83,7 @@ export function send(
       ...(method === "GET" ? {} : { "Idempotency-Key": randomUUID() }),
       ...(body ? { "Content-Type": "application/json" } : {}),
       ...(version === undefined ? {} : { "If-Match": `"${version}"` }),
+      ...headers,
     },
     body: body && JSON.stringify(body),
   });

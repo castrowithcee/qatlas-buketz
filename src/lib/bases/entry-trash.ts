@@ -94,7 +94,7 @@ export function deleteBaseEntries(
   );
 }
 
-async function trashEntries(
+export async function trashEntries(
   client: PoolClient,
   baseId: string,
   tableId: string,
@@ -218,7 +218,7 @@ export function restoreBaseEntries(
   );
 }
 
-async function bringBack(
+export async function bringBack(
   client: PoolClient,
   baseId: string,
   tableId: string,

@@ -59,8 +59,10 @@ async function purge(
 }
 
 /** Deletes the history that is older than its workspace keeps it. For the worker, like purgeBaseTrash. */
-export const purgeBaseHistory = (stopping: () => boolean): Promise<void> =>
-  inBatches("app.purge_base_history($1)", stopping);
+export async function purgeBaseHistory(stopping: () => boolean): Promise<void> {
+  await inBatches("app.purge_base_history($1)", stopping);
+  await query("SELECT app.tend_base_undos()");
+}
 
 /** call: SQL that deletes so many and tells whether there may be more. */
 async function inBatches(

@@ -179,7 +179,8 @@ export async function withTransaction<T>(
  * Like withActingAccount, but every withActingAccount of the same actor inside fn joins this
  * transaction instead of opening its own. This is how a caller commits whole domain operations
  * together with something of its own. The operations in fn must run one after the other. What goes
- * through withActingAccount and query() takes part, withTransaction() does not.
+ * through withActingAccount and query() takes part, withTransaction() does not. Its operation is that of
+ * this actor, and one that names another is refused.
  */
 export function withSharedTransaction<T>(
   actor: Actor,
@@ -234,6 +235,13 @@ export function withActingAccount<T>(
       shared.actor.tokenId !== actor.tokenId
     ) {
       throw new Error("The shared transaction belongs to another actor");
+    }
+    // It has its name since its beginning.
+    if (
+      actor.operationId !== undefined &&
+      shared.actor.operationId !== actor.operationId
+    ) {
+      throw new Error("The shared transaction belongs to another operation");
     }
     return fn(shared.client);
   }

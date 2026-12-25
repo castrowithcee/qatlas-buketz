@@ -1,5 +1,6 @@
 "use server";
 
+import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { readFieldValue } from "@/app/_ui/field-value";
 import type { SaveAnswer } from "@/app/_ui/use-save";
@@ -112,7 +113,9 @@ export async function saveEntryValueAction(
     ({ status: "refused", message, current }) as const;
   const found = await target(form);
   if (typeof found === "string") return refused(found);
-  const { who, baseId, tableId } = found;
+  const { baseId, tableId } = found;
+  // One operation in the history, whatever rounds it takes.
+  const who = { ...found.who, operationId: randomUUID() };
   const entryId = text(form, "entryId");
   const field = await getBaseField(
     who,

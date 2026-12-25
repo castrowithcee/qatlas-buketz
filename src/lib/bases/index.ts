@@ -106,6 +106,13 @@ export type {
 } from "./formula-store";
 export * from "./formulas";
 export * from "./history";
+export * from "./history-changes";
+export type {
+  BaseHistoryActor,
+  BaseHistoryField,
+  BaseHistoryKind,
+} from "./history-shared";
+export * from "./history-undo";
 export * from "./linking";
 export * from "./members";
 export { withOperationKey } from "./operation";

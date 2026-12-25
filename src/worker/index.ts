@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { carryOutNextRun, raiseDueAutomations } from "@/lib/automations";
 import { BASE_CONVERSION_JOB } from "@/lib/bases/conversion-job";
 import { FORMULA_JOB } from "@/lib/bases/formula-results";
+import { BASE_UNDO_JOB } from "@/lib/bases/history-undo-job";
 import { BASE_PURGE_JOB } from "@/lib/bases/purge";
 import { closePool } from "@/lib/db";
 import { queueUnreadFiles, READ_JOB, runScanRound } from "@/lib/files";
@@ -260,8 +261,8 @@ async function main(): Promise<void> {
     return true;
   };
   // Other people's servers, a file that takes its whole time limit, a large import, a large place or
-  // table to delete, a table that is calculated again or converted, a large export and a slow mail
-  // server hold up nothing else.
+  // table to delete, a table that is calculated again or converted, a long history that is taken back, a
+  // large export and a slow mail server hold up nothing else.
   await Promise.all([
     runJobs(
       {
@@ -277,6 +278,7 @@ async function main(): Promise<void> {
           PERSONAL_EXPORT_JOB,
           FORMULA_JOB,
           BASE_CONVERSION_JOB,
+          BASE_UNDO_JOB,
           INSPECTION_MAIL_JOB,
         ],
       },
@@ -301,6 +303,7 @@ async function main(): Promise<void> {
     runJobs({ only: PERSONAL_EXPORT_JOB }, 1),
     runJobs({ only: FORMULA_JOB }, 1),
     runJobs({ only: BASE_CONVERSION_JOB }, 1),
+    runJobs({ only: BASE_UNDO_JOB }, 1),
     runJobs({ only: INSPECTION_MAIL_JOB }, 1),
   ]);
 
