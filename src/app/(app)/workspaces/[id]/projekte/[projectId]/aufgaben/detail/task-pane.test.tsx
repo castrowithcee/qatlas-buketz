@@ -11,9 +11,14 @@ const next = vi.hoisted(() => ({
   children: [] as string[],
   back: vi.fn(),
   replace: vi.fn(),
+  push: vi.fn(),
 }));
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ back: next.back, replace: next.replace }),
+  useRouter: () => ({
+    back: next.back,
+    replace: next.replace,
+    push: next.push,
+  }),
   useSelectedLayoutSegments: (slot?: string) =>
     slot === "task" ? next.task : next.children,
 }));
@@ -29,7 +34,7 @@ const reload = vi.fn();
 function show(task: string[], children: string[] = []) {
   next.task = task;
   next.children = children;
-  vi.stubGlobal("location", { ...window.location, reload });
+  vi.stubGlobal("location", { href: "http://localhost/p", reload });
   render(
     <>
       <a href={`/p/aufgaben/${two}`}>Zweite</a>
@@ -66,6 +71,38 @@ describe("TaskPane", () => {
     show(["(__SLOT__)", "(.)aufgaben", one]);
     fireEvent.click(screen.getByText("Zweite"));
     expect(next.replace).toHaveBeenCalledWith(`/p/aufgaben/${two}`, {
+      scroll: false,
+    });
+  });
+
+  it("opens another one that is chosen before the way back is done", () => {
+    for (const isDone of [false, true]) {
+      show(["(__SLOT__)", "(.)aufgaben", one]);
+      fireEvent.click(screen.getByRole("button", { name: "Schließen" }));
+      const choose = () => fireEvent.click(screen.getByText("Zweite"));
+      if (!isDone) choose();
+      expect(next.push).not.toHaveBeenCalled();
+      window.dispatchEvent(new Event("popstate"));
+      // The task still shows until the view is there.
+      if (isDone) choose();
+      expect(next.push).toHaveBeenCalledExactlyOnceWith(`/p/aufgaben/${two}`, {
+        scroll: false,
+      });
+      expect(next.replace).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole("button", { name: "Schließen" }));
+      expect(next.back).toHaveBeenCalledTimes(2);
+      cleanup();
+      vi.clearAllMocks();
+    }
+  });
+
+  it("opens it also when the task is gone before the way back is told", () => {
+    show(["(__SLOT__)", "(.)aufgaben", one]);
+    fireEvent.click(screen.getByRole("button", { name: "Schließen" }));
+    fireEvent.click(screen.getByText("Zweite"));
+    cleanup();
+    window.dispatchEvent(new Event("popstate"));
+    expect(next.push).toHaveBeenCalledExactlyOnceWith(`/p/aufgaben/${two}`, {
       scroll: false,
     });
   });

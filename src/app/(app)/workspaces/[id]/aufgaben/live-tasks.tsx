@@ -37,6 +37,7 @@ import { projectPath } from "@/lib/auth/routes";
 import type { MyTaskProject } from "@/lib/tasks/mine";
 import { PaneHead } from "../projekte/[projectId]/aufgaben/detail/task-pane";
 import { isTaskId } from "../projekte/[projectId]/aufgaben/detail/task-id";
+import { useTaskWay } from "../projekte/[projectId]/aufgaben/detail/use-task-way";
 import { UndoNotice } from "../projekte/[projectId]/einstellungen/papierkorb/undo-notice";
 
 /** What list, board and table of several projects show. The stream does not say whose task it is. */
@@ -85,26 +86,12 @@ function TaskSheet({
   project: PaneProject | undefined;
   children: ReactNode;
 }) {
-  const router = useRouter();
-  // Another task takes the place of the open one, so that closing still leads back to the view.
-  useEffect(() => {
-    function onClick(event: MouseEvent) {
-      const { button, metaKey, ctrlKey, shiftKey, altKey } = event;
-      if (button !== 0 || metaKey || ctrlKey || shiftKey || altKey) return;
-      const link = (event.target as Element).closest<HTMLAnchorElement>(
-        "a[href]",
-      );
-      if (!link || link.target) return;
-      const { pathname, search } = new URL(link.href);
-      const [, inWorkspace, taskId] = TASK_ADDRESS.exec(pathname) ?? [];
-      if (!isTaskId(taskId ?? "") || (only && only !== inWorkspace)) return;
-      // next/link leaves a prevented click alone.
-      event.preventDefault();
-      router.replace(pathname + search, { scroll: false });
-    }
-    document.addEventListener("click", onClick, true);
-    return () => document.removeEventListener("click", onClick, true);
-  }, [only, router]);
+  const close = useTaskWay(({ pathname, search }) => {
+    const [, inWorkspace, taskId] = TASK_ADDRESS.exec(pathname) ?? [];
+    return isTaskId(taskId ?? "") && (!only || only === inWorkspace)
+      ? pathname + search
+      : null;
+  });
   return (
     <ItemSheet
       title="Aufgabe"
@@ -118,7 +105,7 @@ function TaskSheet({
           />
         )
       }
-      onClose={() => router.back()}
+      onClose={close}
     >
       {children}
     </ItemSheet>
