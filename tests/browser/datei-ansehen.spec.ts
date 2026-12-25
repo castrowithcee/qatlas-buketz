@@ -108,6 +108,11 @@ test("opens a file in its project and closes back into the folder", async ({
     ["logo.svg", '<svg onload="alert(1)"/>'],
   ] as const) {
     await open(name);
+    if (name === "seite.html") {
+      const tab = page.getByRole("tab", { name: "Quelltext" });
+      await hydrated(tab);
+      await tab.click();
+    }
     await expect(
       page.getByRole("region", { name: `Inhalt von „${name}“` }),
     ).toHaveText(source);
