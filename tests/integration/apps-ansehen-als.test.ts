@@ -583,6 +583,8 @@ INSERT INTO app.account_group_member (group_id, workspace_id, user_id) VALUES ('
     "printenv",
     "BETTER_AUTH_SECRET",
   ]).trim();
+  // The operations that run here mark the state of an entry with it.
+  vi.stubEnv("BETTER_AUTH_SECRET", secret);
   for (const n of ["owner", "friend"] as const) {
     const token = randomBytes(24).toString("hex");
     const signature = createHmac("sha256", secret)
@@ -1068,7 +1070,7 @@ describe("nothing is changed", () => {
     expect(stand()).toBe(before);
     // What takes a person in the database is there to be read alone.
     expect(
-      sql(`SELECT string_agg(p.proname || ' ' || p.provolatile, ',' ORDER BY p.proname) FROM pg_proc p
+      sql(`SELECT string_agg(p.proname || ' ' || p.provolatile::text, ',' ORDER BY p.proname) FROM pg_proc p
  WHERE p.pronamespace = 'app'::regnamespace AND 'person' = ANY (p.proargnames)
    AND has_function_privilege('buketz_app', p.oid, 'EXECUTE')`),
     ).toBe(
@@ -1106,7 +1108,7 @@ UPDATE app.base_entry SET position = position WHERE id = '${order.o1}';`,
         n,
         `SELECT set_config('buketz.seen_by', '${by}', true) \\g /dev/null
 SELECT count(*) FROM app.places_with_permission('project.view') p WHERE p IN ('${base}', '${other}');
-SELECT app.has_place_permission('${base}', 'project.view'), app.has_place_permission_with_trash('${other}', 'project.view');`,
+SELECT app.has_place_permission('${base}', 'project.view'), app.has_place_permission('${other}', 'project.view');`,
       ).trim();
     expect(places("owner", "")).toBe("2\nt|t");
     expect(places("owner", ids.colleague)).toBe("1\nt|f");
