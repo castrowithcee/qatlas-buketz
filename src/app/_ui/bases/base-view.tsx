@@ -1,7 +1,14 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   changePageViewAction,
   createPageViewAction,
@@ -131,7 +138,8 @@ export function BaseView({
   /** The view as the last answer or the last change left it, which the next change is based on. */
   const stored = useRef<{ id: string; version: number } | null>(null);
   const isSaving = useRef(false);
-  useEffect(() => {
+  // Before anything can be chosen: without it a choice is shown, but not kept.
+  useLayoutEffect(() => {
     const now = stored.current;
     // An answer can be older than the change that was sent with it.
     if (isSaving.current) return;

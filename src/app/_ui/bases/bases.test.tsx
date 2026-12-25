@@ -193,6 +193,28 @@ describe("a base in its block", () => {
     setView.mockReset();
   });
 
+  it("keeps what is chosen as soon as it is there", async () => {
+    server.change.mockResolvedValue({
+      status: "done",
+      view: { id: "v", version: 2 },
+    });
+    render(block());
+    // Right after it is drawn, before anything that React does later.
+    await new Promise<void>((resolve) => {
+      const seen = new MutationObserver(() => {
+        const sort = [
+          ...document.querySelectorAll('[aria-label="Sortieren"] button'),
+        ].find((it) => it.textContent === stock.name);
+        if (!sort) return;
+        seen.disconnect();
+        fireEvent.click(sort);
+        resolve();
+      });
+      seen.observe(document.body, { childList: true, subtree: true });
+    });
+    await waitFor(() => expect(server.change).toHaveBeenCalledTimes(1));
+  });
+
   it("keeps what is chosen while something is being kept, too", async () => {
     const answers: ((answer: object) => void)[] = [];
     server.change.mockImplementation(
