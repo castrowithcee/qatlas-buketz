@@ -37,6 +37,8 @@ type Source = {
 const SOURCE_SQL: Record<EmbedKind, string> = {
   board: `SELECT b.id, b.name, b.place_id AS "placeId", b.workspace_id AS "workspaceId", NULL AS "contentType"
     FROM board b WHERE b.id = $1 AND b.deleted_at IS NULL`,
+  base: `SELECT b.id, b.name, b.id AS "placeId", b.workspace_id AS "workspaceId", NULL AS "contentType"
+    FROM base b WHERE b.id = $1`,
   file: `SELECT f.id, f.name, f.place_id AS "placeId", f.workspace_id AS "workspaceId", v.content_type AS "contentType"
     FROM file f LEFT JOIN file_version v ON v.file_id = f.id AND v.number = f.version WHERE f.id = $1`,
   page: `SELECT p.id, p.title AS name, p.place_id AS "placeId", p.workspace_id AS "workspaceId", NULL AS "contentType"
