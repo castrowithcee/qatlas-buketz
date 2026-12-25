@@ -4,6 +4,7 @@ import {
   APIError,
   createAuthMiddleware,
   getSessionFromCtx,
+  isAPIError,
 } from "better-auth/api";
 import { symmetricDecrypt } from "better-auth/crypto";
 import { twoFactor } from "better-auth/plugins";
@@ -16,7 +17,9 @@ import {
   PASSWORD_MAX_LENGTH,
   PASSWORD_MIN_LENGTH,
   readAuthEnv,
+  SESSIONS_NOT_ENDED,
 } from "./config";
+import { endFormerAccess } from "@/lib/accounts/sessions";
 import { TIME_ZONE_COOKIE } from "@/lib/accounts/time-zone-rules";
 import { isAccountOpen, recordSignIn } from "./account-state";
 import {
@@ -29,7 +32,7 @@ import {
   type HookContext,
 } from "./attempts";
 import { isInstanceAdmin } from "./instance-admin";
-import { NEW_PASSWORD_PATH } from "./routes";
+import { FORGOT_PASSWORD_PATH, NEW_PASSWORD_PATH } from "./routes";
 import {
   claimTotpStep,
   matchingTotpStep,
@@ -58,6 +61,42 @@ const adminResetMailText: PasswordMailText = (url) => ({
     `${url}\n\n` +
     "Der Link gilt eine Stunde und nur einmal. Danach forderst du auf der Anmeldeseite über „Passwort vergessen“ einen neuen an.",
 });
+
+const passwordChangedMailText = (forgotten: string): Omit<Mail, "to"> => ({
+  subject: "Buketz: Dein Passwort wurde geändert",
+  text:
+    "Das Passwort deines Buketz-Kontos wurde gerade geändert, und alle anderen Sitzungen sind beendet.\n\n" +
+    "Warst du das nicht, lege sofort ein neues Passwort fest und widerrufe unbekannte Tokens in deinem Konto:\n\n" +
+    forgotten,
+});
+
+/**
+ * After a password was changed with the former one: every other session ends, and the person learns of it. Here
+ * and not in the browser, which can be closed in between.
+ */
+async function afterPasswordChange(
+  ctx: HookContext,
+  tell: (email: string) => Promise<void>,
+): Promise<void> {
+  if (ctx.path !== "/change-password" || isAPIError(ctx.context.returned)) {
+    return;
+  }
+  const current = ctx.context.newSession ?? (await getSessionFromCtx(ctx));
+  if (!current) return;
+  const { user, session } = current;
+  tell(user.email).catch((error: unknown) =>
+    log("error", "mail about a password change failed", errorFields(error)),
+  );
+  try {
+    await endFormerAccess(user.id, session.id);
+  } catch (error) {
+    log("error", "sessions not ended", errorFields(error));
+    throw new APIError("INTERNAL_SERVER_ERROR", {
+      message: "The password is changed, but other sessions are still open",
+      code: SESSIONS_NOT_ENDED,
+    });
+  }
+}
 
 export type AuthDeps = {
   database: Pool;
@@ -290,7 +329,17 @@ export function createAuth(deps: Partial<AuthDeps> = {}) {
           await claimTotpCode(ctx, accountId);
         }
       }),
-      after: createAuthMiddleware(keepDevice),
+      after: createAuthMiddleware(async (ctx) => {
+        await keepDevice(ctx);
+        await afterPasswordChange(ctx, (to) =>
+          deliver({
+            to,
+            ...passwordChangedMailText(
+              new URL(FORGOT_PASSWORD_PATH, publicUrl).href,
+            ),
+          }),
+        );
+      }),
     },
 
     plugins: [
