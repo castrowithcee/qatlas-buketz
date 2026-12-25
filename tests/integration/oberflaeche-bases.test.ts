@@ -367,6 +367,24 @@ COMMIT;`,
     expect(await html(all, "reader")).toContain(`Belege ${run}`);
     expect(await html(all, "plain")).not.toContain(`Belege ${run}`);
   });
+
+  it("tell before the export that it is too large to be imported again", async () => {
+    const path = page(main, "/einstellungen/export");
+    const notice = "nicht wieder importieren";
+    expect(await html(path, "reader")).not.toContain(notice);
+    const large = randomUUID();
+    const out = psqlSession(
+      "postgres",
+      `BEGIN;
+INSERT INTO app.file (id, workspace_id, base_id, name) VALUES ('${large}', '${ws.own}', '${main}', 'Film ${run}.mp4');
+INSERT INTO app.file_version (file_id, workspace_id, number, name, content_type, size, sha256, storage_key)
+  VALUES ('${large}', '${ws.own}', 1, 'Film ${run}.mp4', 'video/mp4', 70000000, repeat('0', 64), '${createStorageKey()}');
+COMMIT;`,
+    );
+    expect(out).not.toContain("ERROR");
+    expect(await html(path, "reader")).toContain(notice);
+    sql(`DELETE FROM app.file WHERE id = '${large}'`);
+  });
 });
 
 describe("access to bases", () => {
@@ -438,6 +456,7 @@ describe("access to bases", () => {
         fieldsPage(),
         page(main, "/einstellungen"),
         page(main, "/einstellungen/personen"),
+        page(main, "/einstellungen/export"),
         page(randomUUID()),
         page(main, "", ws.other),
       ]) {

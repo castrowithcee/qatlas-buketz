@@ -6,6 +6,7 @@ import {
   isComputed,
   MAX_ENTRY_FILES,
 } from "@/lib/fields/value";
+import { descriptionHere } from "./descriptions";
 import type { ResolvedFile } from "./files";
 import {
   isEmpty,
@@ -16,7 +17,11 @@ import {
 } from "./format";
 import type { BaseStructure } from "./format";
 import type { BasePlan, FieldPlan, TablePlan } from "./mapping";
-import type { BaseException, BasePreviewOutcome } from "./rules";
+import {
+  MAX_ENTRY_EXCEPTIONS,
+  type BaseException,
+  type BasePreviewOutcome,
+} from "./rules";
 
 /**
  * What an entry of the source is in the base and how it differs from the entry that is there. What
@@ -242,13 +247,37 @@ const same = (a: unknown, b: unknown) => {
 const countOf = (counts: Record<string, number> | undefined, id: string) =>
   counts && Object.hasOwn(counts, id) ? counts[id]! : 0;
 
+/** Those that lose something stay first, so that the ones left out never hide that something is lost. */
+function capExceptions(all: Exception[]): Exception[] {
+  if (all.length <= MAX_ENTRY_EXCEPTIONS) return all;
+  const isHarmless = ({ reason }: Exception) =>
+    reason === "hidden" || reason === "outside_link";
+  return [...all.filter((one) => !isHarmless(one)), ...all.filter(isHarmless)]
+    .slice(0, MAX_ENTRY_EXCEPTIONS)
+    .concat({
+      field: null,
+      reason: "more_exceptions",
+      message: null,
+      value: all.length - MAX_ENTRY_EXCEPTIONS,
+    });
+}
+
+/** Including those that are only counted. */
+export const countExceptions = (exceptions: readonly Exception[]) =>
+  exceptions.reduce(
+    (sum, { reason, value }) =>
+      sum + (reason === "more_exceptions" ? Number(value) : 1),
+    0,
+  );
+
 export function compareEntry(
   { source, target, fields }: TablePlan,
   data: SourceEntry,
   current: CurrentEntry | null,
   /** By the id of the link field, only for those that the entry names. */
   links: ReadonlyMap<string, LinkedEntry[]>,
-  context: ValueContext,
+  /** With the public address of this instance. */
+  context: ValueContext & { instance: URL },
   /** The files that the entry names, by their id in the source. */
   files: ReadonlyMap<string, ResolvedFile> = new Map(),
 ): ComparedEntry {
@@ -351,7 +380,7 @@ export function compareEntry(
   }
   let description: string | undefined;
   if (data.description !== undefined) {
-    const text = data.description;
+    const text = descriptionHere(data.description, files, context.instance);
     if (!isDescription(text)) {
       exceptions.push({
         field: null,
@@ -399,7 +428,11 @@ export function compareEntry(
     attachments,
   };
   if (current) {
-    return { ...rest, outcome: changes.length > 0 ? "different" : "same" };
+    return {
+      ...rest,
+      exceptions: capExceptions(exceptions),
+      outcome: changes.length > 0 ? "different" : "same",
+    };
   }
   const given = new Set(
     [...values].flatMap(([id, value]) =>
@@ -418,7 +451,11 @@ export function compareEntry(
       value: shorten(name),
     });
   }
-  return { ...rest, outcome: lacking.length > 0 ? "invalid" : "new" };
+  return {
+    ...rest,
+    exceptions: capExceptions(exceptions),
+    outcome: lacking.length > 0 ? "invalid" : "new",
+  };
 }
 
 /** What the entry tells about itself where the source has a field for it but no value. */

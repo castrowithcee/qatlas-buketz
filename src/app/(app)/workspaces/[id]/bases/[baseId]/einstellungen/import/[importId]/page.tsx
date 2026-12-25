@@ -372,7 +372,7 @@ function Columns({
         delimiter: csv.delimiter,
         decimalSeparator: reading?.decimalSeparator ?? csv.decimalSeparator,
         slashDates: reading?.slashDates ?? csv.slashDates,
-        listSeparator: reading?.listSeparator ?? ",",
+        listSeparator: reading?.listSeparator ?? csv.listSeparator ?? ",",
         tableName: reading?.tableName ?? (job.source ?? "").slice(0, 100),
         rows: csv.rows,
       }}

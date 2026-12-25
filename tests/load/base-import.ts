@@ -475,6 +475,9 @@ async function main(): Promise<void> {
     DB_NAME: app.pathname.slice(1),
     DB_USER: app.username,
     DB_PASSWORD: decodeURIComponent(app.password),
+    // Only to tell the addresses of the instance from others, nothing is signed.
+    PUBLIC_URL: "http://measure.test",
+    BETTER_AUTH_SECRET: "x".repeat(32),
     STORAGE_DRIVER: "filesystem",
     STORAGE_PATH: storage,
   });
