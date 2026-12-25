@@ -3,8 +3,8 @@ import { outsideSnapshot, type SnapshotLimit } from "@/lib/db/snapshot";
 import { getOwnAreaForExport, type OwnPlace } from "@/lib/personal/export";
 import { readAllHeldPermissions } from "@/lib/permissions";
 import { listTaskReferencesForExport } from "@/lib/tasks";
-import { archiveEntries } from "./archive";
-import { readBaseDocument } from "./base";
+import { archiveEntries, collectFiles } from "./archive";
+import { baseFiles, type ListedBase } from "./base";
 import {
   heldDelivery,
   type HeldContext,
@@ -30,7 +30,7 @@ const REFERENCES_PAGE = 1000;
 /**
  * The personal area of the actor with its projects and bases as a ZIP: the document of the export of a
  * workspace about these places alone, with the contents of their files, the tasks of each project as
- * CSV, each base in the open format for one and the pages of each place as an archive of their own, all
+ * CSV, each base in the open format for one and as CSV files and the pages of each place as an archive of their own, all
  * of which the imports of Buketz read.
  *
  * Document, tasks and bases are one state of the database. Each archive of pages is another one, because
@@ -90,7 +90,7 @@ async function* entries(
   actor: Actor,
   workspaceId: string,
   places: OwnPlace[],
-  head: { asOf: Date },
+  head: object,
   authenticated: () => Promise<boolean>,
   { demand, check, documentDone, signal }: HeldContext,
 ): AsyncGenerator<ZipEntry> {
@@ -117,20 +117,15 @@ async function* entries(
     };
   }
 
-  const jsonName = uniqueNames();
-  const bases: { id: string; name: string; path: string }[] = [];
-  for (const { kind, id, name } of places) {
-    if (kind !== "base") continue;
-    await enterPlaces([id]);
-    const base = await readBaseDocument(actor, id, head.asOf);
-    if (!base) throw new Error("A listed base cannot be read");
-    const path = `bases/${jsonName(safeBaseName(name, "Base"), ".json")}`;
-    bases.push({ id, name, path });
-    yield { name: path, content: blocks(jsonText(base)) };
-  }
-
   // Few bytes each.
-  const files: { id: string; version: number }[] = [];
+  const { files, onFile } = collectFiles();
+  const bases: ListedBase[] = [];
+  yield* baseFiles(
+    places.flatMap(({ kind, id }) => (kind === "base" ? id : [])),
+    { actor, scope: "own", enterPlaces, onFile },
+    bases,
+  );
+
   const boards: ListedBoard[] = [];
   const document = {
     format: WORKSPACE_EXPORT_FORMAT,
@@ -141,7 +136,7 @@ async function* entries(
       actor,
       workspaceId,
       enterPlaces,
-      onFile: (id, version) => files.push({ id, version }),
+      onFile,
       onBoard: (board) => boards.push(board),
     }),
   };

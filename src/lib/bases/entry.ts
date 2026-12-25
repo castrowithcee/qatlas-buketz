@@ -311,13 +311,17 @@ export function toEntry(
   };
 }
 
-/** Adds the links and files of the entries of a table and what is read through links, of the wanted fields or of all. */
+/**
+ * Adds the links and files of the entries of a table and what is read through links, of the wanted fields or of all.
+ * names: how many links of a field come with a name.
+ */
 export async function addLinked(
   client: PoolClient,
   tableId: string,
   shape: EntryShape,
   entries: BaseEntry[],
   wanted?: ReadonlySet<string>,
+  names = MAX_NAMED_LINKS,
 ): Promise<BaseEntry[]> {
   return addLookups(
     client,
@@ -329,6 +333,7 @@ export async function addLinked(
       shape,
       await addFiles(client, tableId, shape, entries, wanted),
       wanted,
+      names,
     ),
     wanted,
   );
@@ -464,7 +469,8 @@ async function addLinks(
   tableId: string,
   { fields }: EntryShape,
   entries: BaseEntry[],
-  wanted?: ReadonlySet<string>,
+  wanted: ReadonlySet<string> | undefined,
+  names: number,
 ): Promise<BaseEntry[]> {
   const linkIds = fields
     .filter(({ id, type }) => type === "link" && (!wanted || wanted.has(id)))
@@ -479,7 +485,7 @@ async function addLinks(
   }>(
     `SELECT entry_id AS "entryId", field_id AS "fieldId", targets AS ids, named, hidden
        FROM app.base_entry_links($1, $2::uuid[], $3::uuid[], $4::integer)`,
-    [tableId, entries.map(({ id }) => id), linkIds, MAX_NAMED_LINKS],
+    [tableId, entries.map(({ id }) => id), linkIds, names],
   );
   const linked = new Map(
     entries.map((entry) => [

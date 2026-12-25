@@ -148,24 +148,48 @@ const ATTRIBUTE = new RegExp(
   "i",
 );
 
-/** What a piece found by NAMED leads to: nothing that anybody can keep, or no object at all. */
-function targetIn(piece: string, instance: URL): Target | "unknown" | null {
-  const named = piece.startsWith(":") && ATTRIBUTE.exec(piece);
+/** What a piece of a text names: an object by its id, or an address, null for neither. */
+export type NamedPiece = {
+  text: string;
+  target: Target | null;
+  address: string | null;
+};
+function readPiece(text: string): NamedPiece {
+  const named = text.startsWith(":") && ATTRIBUTE.exec(text);
   if (named) {
+    const kind = named[1]!.toLowerCase() as Target["kind"];
     return {
-      kind: named[1]!.toLowerCase() as Target["kind"],
-      id: named[2]!.toLowerCase(),
+      text,
+      target: { kind, id: named[2]!.toLowerCase() },
+      address: null,
     };
   }
-  const address = new RegExp(ADDRESS, "i").exec(piece)?.[0];
-  if (address === undefined) return null;
-  return (
-    parseOwnAddress(address.replace(/[.,;:!?*_~]+$/, ""), instance) ?? "unknown"
-  );
+  const address = new RegExp(ADDRESS, "i").exec(text)?.[0];
+  return {
+    text,
+    target: null,
+    address: address?.replace(/[.,;:!?*_~]+$/, "") ?? null,
+  };
 }
 
+/** The references, mentions and addresses in a Markdown text, in their order. */
+export const namedPieces = (text: string): NamedPiece[] =>
+  [...text.matchAll(NAMED)].map(([piece]) => readPiece(piece));
+export const replacePieces = (
+  text: string,
+  replace: (piece: NamedPiece) => string,
+): string => text.replace(NAMED, (piece) => replace(readPiece(piece)));
+
+/** What a piece leads to: nothing that anybody can keep, or no object at all. */
+const targetIn = (
+  { target, address }: NamedPiece,
+  instance: URL,
+): Target | "unknown" | null =>
+  target ??
+  (address === null ? null : (parseOwnAddress(address, instance) ?? "unknown"));
+
 export function descriptionTargets(text: string, instance: URL): Target[] {
-  return [...text.matchAll(NAMED)].flatMap(([piece]) => {
+  return namedPieces(text).flatMap((piece) => {
     const target = targetIn(piece, instance);
     return target === null || target === "unknown" ? [] : [target];
   });
@@ -177,10 +201,10 @@ export function descriptionForCopy(
   { instance, keeps }: Omit<CopyContext, "files">,
 ): Copied<{ description: string }> {
   const omitted = new Set<CopyOmission>();
-  const description = text.replace(NAMED, (piece) => {
+  const description = replacePieces(text, (piece) => {
     const target = targetIn(piece, instance);
     if (target === null || (target !== "unknown" && keeps(target))) {
-      return piece;
+      return piece.text;
     }
     const isMention = target !== "unknown" && target.kind === "account";
     omitted.add(isMention ? "mentions" : "links");
