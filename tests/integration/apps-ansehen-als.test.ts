@@ -389,8 +389,7 @@ beforeAll(async () => {
   admin(`INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id) VALUES
   ('${base}', '${ws.own}', 'base', '${ids.colleague}', ${role("project_manager")}),
   ('${base}', '${ws.own}', 'base', '${ids.member}', ${role("project_manager")}),
-  ('${other}', '${ws.own}', 'base', '${ids.friend}', ${role("project_viewer")}),
-  ('${team.project}', '${ws.own}', 'project', '${ids.owner}', ${role("project_viewer")});`);
+  ('${other}', '${ws.own}', 'base', '${ids.friend}', ${role("project_viewer")});`);
   customers = await newTable(owner, base, "Kunden");
   orders = await newTable(owner, base, "Bestellungen");
   elsewhere = await newTable(owner, other, "Lieferanten");
@@ -626,7 +625,7 @@ describe("with the eyes of a person", () => {
     expect(names("admin", "own list 0")).toEqual([]);
     expect(names("guest", "block mine list 0")).toEqual(["Fremd 1"]);
     expect(names("friend", "block mine list 0")).toEqual(["Eigen 1"]);
-    expect(names("member", "all list 2")).toEqual(["Eigen 2"]);
+    expect(names("member", "block gallery list 2")).toEqual(["Eigen 2"]);
     expect(theirs.guest["ofGroup list 0"]).toEqual(NOT_FOUND);
     expect(names("admin", "ofGroup list 0")).toHaveLength(3);
     expect(theirs.admin["hidden list 0"]).toEqual(NOT_FOUND);
@@ -727,39 +726,45 @@ describe("with the eyes of a person", () => {
   }, 300_000);
 
   it("the same goes for a task whose project whoever looks does not see", async () => {
-    const at = `place_id = '${team.project}' AND user_id = '${ids.owner}'`;
+    const at = `place_id = '${team.project}' AND user_id = '${ids.colleague}'`;
     const place = { appId: app, pageId: page.all };
-    const read = () => getAppEntry(owner, place, order.o1, ids.member);
+    const read = () => getAppEntry(narrow, place, order.o1, ids.member);
     expect((await read())!.values).toMatchObject({
       [field.tasks]: ["Aufgabe"],
     });
     admin(`DELETE FROM app.place_member WHERE ${at};`);
     try {
-      const { values } = (await read())!;
-      expect(values).not.toHaveProperty([field.tasks]);
-      expect((await openAppAs(owner, app, ids.member))!.isLimited).toBe(true);
+      expect((await read())!.values).not.toHaveProperty([field.tasks]);
     } finally {
       admin(`INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id)
-  VALUES ('${team.project}', '${ws.own}', 'project', '${ids.owner}', ${role("project_viewer")});`);
+  VALUES ('${team.project}', '${ws.own}', 'project', '${ids.colleague}', ${role("project_editor")});`);
     }
   });
 
   it("one hidden place of a task is enough to say that something can be missing", async () => {
     const limited = async () =>
-      (await openAppAs(owner, app, ids.member))!.isLimited;
+      (await openAppAs(narrow, app, ids.member))!.isLimited;
     const project = randomUUID();
-    admin(`INSERT INTO app.project (id, workspace_id, name) VALUES ('${project}', '${ws.own}', 'Nebenprojekt');
-INSERT INTO app.task_project (task_id, project_id, workspace_id) VALUES ('${team.task}', '${project}', '${ws.own}');`);
+    const see = (
+      place: string,
+      kind: "base" | "project",
+    ) => `INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id)
+  VALUES ('${place}', '${ws.own}', '${kind}', '${ids.colleague}', ${role("project_viewer")});`;
+    // With the other base nothing else is hidden from the colleague.
+    admin(see(other, "base"));
     try {
+      expect(await limited()).toBe(false);
+      admin(`INSERT INTO app.project (id, workspace_id, name) VALUES ('${project}', '${ws.own}', 'Nebenprojekt');
+INSERT INTO app.task_project (task_id, project_id, workspace_id) VALUES ('${team.task}', '${project}', '${ws.own}');`);
       expect(await limited()).toBe(true);
-      admin(`INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id)
-  VALUES ('${project}', '${ws.own}', 'project', '${ids.owner}', ${role("project_viewer")});`);
+      admin(see(project, "project"));
       expect(await limited()).toBe(false);
     } finally {
       admin(`DELETE FROM app.task_project WHERE project_id = '${project}';
-DELETE FROM app.project WHERE id = '${project}';`);
+DELETE FROM app.project WHERE id = '${project}';
+DELETE FROM app.place_member WHERE place_id = '${other}' AND user_id = '${ids.colleague}';`);
     }
-    expect(await limited()).toBe(false);
+    expect(await limited()).toBe(true);
   });
 
   it("the page loads what the API gives the person", async () => {
@@ -776,7 +781,7 @@ DELETE FROM app.project WHERE id = '${project}';`);
       for (const path of [
         all,
         `${all}?limit=1`,
-        `${all}?filter=${mine}`,
+        `${views}/${block.gallery}/entries?filter=${mine}`,
         `${all}/${order.o1}`,
         `${views}/${block.table}/entries?q=eigen`,
         `${views}/${block.table}/entries/summary`,
