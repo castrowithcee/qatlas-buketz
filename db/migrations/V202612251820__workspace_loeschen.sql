@@ -72,12 +72,13 @@ AS $$
         WHERE m.permission = 'project.manage' AND rp.permission = perm)
 $$;
 
+-- Without a join: the planner takes it into the query that asks only this way.
 CREATE OR REPLACE FUNCTION app.is_place_trashed(p uuid) RETURNS boolean
   LANGUAGE sql STABLE
 AS $$
   SELECT EXISTS (SELECT 1 FROM app.trashed_place x WHERE x.place_id = p)
-      OR EXISTS (SELECT 1 FROM app.place pl JOIN app.deleted_workspace d ON d.workspace_id = pl.workspace_id
-                  WHERE pl.id = p)
+      OR EXISTS (SELECT 1 FROM app.deleted_workspace d
+                  WHERE d.workspace_id = (SELECT pl.workspace_id FROM app.place pl WHERE pl.id = p))
 $$;
 
 CREATE OR REPLACE FUNCTION app.is_workspace_member(ws uuid) RETURNS boolean
