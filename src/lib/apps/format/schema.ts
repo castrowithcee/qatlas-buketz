@@ -10,6 +10,8 @@ import { COLUMNS, firstOverlap, MAX_BLOCK_ROWS, MAX_ROWS } from "./grid";
  * The descriptions are for the API, whose callers build apps by them alone.
  *
  * A new optional part keeps the version. A part that means something else needs the next one, with a step in read.ts.
+ * The database reads documents of this version itself for those who only use the app, in app.shown_app: it leaves out
+ * parts that it does not know and shows nothing of another version.
  */
 
 export const APP_FORMAT_VERSION = 1;

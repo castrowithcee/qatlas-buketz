@@ -34,6 +34,7 @@ export const POST = apiRoute(
       losingReaders: result.losingReaders.map(readerAnswer),
       newHistoryReaders: result.newHistoryReaders.map(readerAnswer),
       staysPrivate: result.staysPrivate,
+      endingAppAccess: result.endingAppAccess,
     });
   },
 );

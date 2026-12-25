@@ -190,7 +190,7 @@ const BUILDING = [
   "To build one: create the tables, their fields and views first. A view has to be shared, a personal one is refused. Then create the app with its document, or save the draft later, and publish it.",
   "A document is {version: 1, pages}. A page of kind free is a surface about no single entry. One of kind list shows the entries of tableId with their details: blocks of the types field and linked are only there, about the entry that is chosen. Pages and blocks carry an id that the caller makes up. Blocks lie on 12 columns by x, y, w and h in whole numbers, must not lie on each other and may leave rows empty. On a narrow screen they stand below each other, by y and then x.",
   "What an app shows or lets others change is always named: without editable a field is only read, and a field that is added to a table later is in no app by itself.",
-  "Everything that is bound has to be in the same base. A block of type button needs a page of kind list and a rule that a button field of its table sets off: it starts it for the entry that is chosen. Only a person makes rules, in the app. There are no grants to be bound yet, so visibleTo only takes an empty list.",
+  "Everything that is bound has to be in the same base. A block of type button needs a page of kind list and a rule that a button field of its table sets off: it starts it for the entry that is chosen. Only a person makes rules, in the app. visibleTo takes ids of grants that this app has, which only a person gives, so a new app and a copy have none.",
 ].join(" ");
 const REFUSALS =
   "400 invalid_app when the document is not in the format, with the page, block and path of each issue in appIssues. 400 invalid_bindings when it binds to something that is not there or does not fit, with page and block in appGaps.";
@@ -298,7 +298,7 @@ export const appsEndpoints: Endpoint[] = [
     method: "POST",
     path: `${APP}/publish`,
     summary: "Publish the draft of an app",
-    description: `${RULE} Replaces at once what everybody who sees the base gets, with a copy of the views it names. The former version stays and can be brought back. The same draft with the same views again changes nothing. Publishing is allowed with gaps, others see nothing there. 413 when the views have more than ${MAX_VIEWS_BYTES} bytes of settings.`,
+    description: `${RULE} Replaces at once what everybody who uses the app gets, with a copy of the views it names. The former version stays and can be brought back. Which field names the entries of a table, the first one, counts as it is now until the next time. The same draft again changes nothing as long as the views and these fields are the same. Publishing is allowed with gaps, others see nothing there. 413 when the views have more than ${MAX_VIEWS_BYTES} bytes of settings.`,
     params: baseAppParamsSchema,
     body: baseAppDraftVersionSchema,
     responses: {
@@ -306,7 +306,7 @@ export const appsEndpoints: Endpoint[] = [
         number: z.int().meta({ description: "Of the version in use." }),
         isNew: z.boolean().meta({
           description:
-            "false when draft and views are as they were published last.",
+            "false when the draft, its views and the first fields of its tables are as they were published last.",
         }),
         gaps,
       }),
@@ -319,7 +319,7 @@ export const appsEndpoints: Endpoint[] = [
     path: `${APP}/published`,
     summary: "The content of an app as whoever uses it gets it",
     description:
-      "For everybody who may see the base, 404 while it is not published. Without visibleTo, presets and conditions, which only the server applies, and without what leads nowhere. Pages and blocks with visibleTo are only there for whoever may manage the base. The entries themselves are not in it.",
+      "For everybody who may see the base, 404 while it is not published. Without visibleTo, presets and conditions, which only the server applies, and without what leads nowhere. Pages and blocks with visibleTo are only there for whoever may manage the base, a grant of the app counts for GET /api/v1/apps/{appId} alone. The entries themselves are not in it.",
     params: baseAppParamsSchema,
     responses: { 200: z.object({ document: shownDocument, views }) },
   },

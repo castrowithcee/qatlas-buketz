@@ -56,3 +56,19 @@ export function daysOf(
     ? [first, last]
     : null;
 }
+
+/** All periods from the first to the last one, null where that would be more than `most`. */
+export function periodsBetween(
+  first: string,
+  last: string,
+  interval: BaseInterval,
+  most: number,
+): string[] | null {
+  const periods = [first];
+  while (periods.at(-1) !== last) {
+    const days = daysOf(periods.at(-1)!, interval);
+    if (!days || periods.length >= most) return null;
+    periods.push(periodOf(dayOf(at(days[1]) + DAY), interval));
+  }
+  return periods;
+}

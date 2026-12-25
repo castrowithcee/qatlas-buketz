@@ -85,6 +85,7 @@ const TABLES = [
   "base_app",
   "base_app_draft",
   "base_app_version",
+  "base_app_access",
 ];
 const rows = () =>
   Object.fromEntries(
@@ -607,6 +608,8 @@ describe("a base", () => {
         version: 1,
       }),
     );
+    admin(`INSERT INTO app.base_app_access (id, workspace_id, base_id, app_id, user_id, level)
+  VALUES (gen_random_uuid(), '${ws.own}', '${base}', '${app.id}', '${ids.member}', 'edit');`);
 
     expect(await ok(await preview("base", base))).toMatchObject({
       tasks: 0,
@@ -649,6 +652,7 @@ describe("a base", () => {
         `/bases/${base}/members`,
         `/bases/${base}/apps`,
         `/bases/${base}/apps/${app.id}/published`,
+        `/apps/${app.id}`,
         ...[customers, contacts].flatMap(({ path }) => [
           `${path}/fields?fields=id,name,type,link,lookup,version`,
           `${path}/entries?limit=100`,

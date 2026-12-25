@@ -6,6 +6,7 @@ import {
 import { versionField, type Endpoint } from "../contract";
 import { orNone } from "../params";
 import { listQuery } from "../query";
+import { appAccessEndpoints } from "./app-access";
 import { appsEndpoints } from "./apps";
 import { baseAutomationEndpoints } from "./base-automations";
 import { baseButtonEndpoints } from "./base-buttons";
@@ -391,4 +392,5 @@ export const basesEndpoints: Endpoint[] = [
   ...baseImportEndpoints,
   ...baseExportEndpoints,
   ...appsEndpoints,
+  ...appAccessEndpoints,
 ];

@@ -1,3 +1,5 @@
+export * from "./access";
+export type { AppLevel } from "./levels";
 export {
   getBaseApp,
   getBaseAppDraft,
@@ -13,6 +15,7 @@ export {
   type BaseAppVersionContent,
 } from "./read";
 export * from "./trash";
+export * from "./use";
 export {
   changeBaseApp,
   createBaseApp,
