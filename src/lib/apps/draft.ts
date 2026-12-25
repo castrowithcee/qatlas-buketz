@@ -3,11 +3,10 @@ import type { Actor } from "@/lib/auth/actor";
 import { comparedAs } from "@/lib/bases/entry";
 import type { NumberFormat } from "@/lib/bases/fields";
 import { UUID } from "@/lib/bases/shared";
-import { resolveBaseViewOptions } from "@/lib/bases/view-options";
 import { withActingAccount } from "@/lib/db";
 import type { BaseFieldType } from "@/lib/fields/value";
 import { personSql, type EntryActor } from "@/lib/tasks/sql";
-import { drawnBlock, drawnView } from "./draft-shape";
+import { drawnBlocks } from "./draft-shape";
 import type { AppOption } from "./entries";
 import {
   copyViews,
@@ -87,69 +86,6 @@ export async function loadDraft(
     ),
     source,
   };
-}
-
-/** What a view in a block of the draft draws, null when it cannot be drawn. */
-export function viewOf(
-  { kept, source }: LoadedDraft,
-  { viewId }: Extract<AppBlock, { type: "view" }>,
-) {
-  const view = kept.views[viewId];
-  const table = view && source.tables.get(view.tableId);
-  if (!view || !table) return null;
-  const { options } = resolveBaseViewOptions(
-    view.options,
-    table,
-    view.presentation,
-  );
-  const drawn = drawnView(view, options, table.fields);
-  return (
-    drawn && {
-      ...drawn,
-      name: view.name,
-      presentation: view.presentation,
-      tableId: view.tableId,
-      filter: options.filter,
-    }
-  );
-}
-
-/** Fields that say whose an entry is, anywhere in the app. */
-const ownFields = ({ pages }: AppDocument) =>
-  new Set(
-    pages.flatMap((page) =>
-      [...(page.kind === "list" ? [page] : []), ...page.blocks].flatMap(
-        (part) => ("own" in part ? (part.own ?? []) : []),
-      ),
-    ),
-  );
-
-export function drawnBlocks(
-  loaded: LoadedDraft,
-  page: AppDocument["pages"][number],
-  nameOf: (id: string) => string = () => "",
-) {
-  const { kept, source } = loaded;
-  const left = kept.app.pages.find(({ id }) => id === page.id);
-  const tableId = page.kind === "list" ? page.tableId : undefined;
-  return (left?.blocks ?? []).flatMap((block) => {
-    // The table of a view is that of its view, of a field the one of the page.
-    const table =
-      block.type === "view"
-        ? kept.views[block.viewId]?.tableId
-        : block.type === "form"
-          ? block.tableId
-          : tableId;
-    const find = (of: string | undefined, id: string) =>
-      source.tables.get(of ?? table!)?.fields.find((field) => field.id === id);
-    const drawn = drawnBlock(block, tableId, {
-      view: (one) => viewOf(loaded, one),
-      field: find,
-      nameOf,
-      fixed: ownFields(loaded.document),
-    });
-    return drawn ? [drawn] : [];
-  });
 }
 
 /** Where a block of the draft is, also one that is not drawn. */
@@ -242,7 +178,7 @@ async function fieldLooks(
   );
 }
 
-async function drawDraft(
+export async function drawDraft(
   client: PoolClient,
   loaded: LoadedDraft,
 ): Promise<AppEditorDraft> {
