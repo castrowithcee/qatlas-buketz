@@ -1,6 +1,8 @@
 import {
   AbortMultipartUploadCommand,
   CompleteMultipartUploadCommand,
+  DeleteObjectCommand,
+  GetObjectCommand,
   ListMultipartUploadsCommand,
   PutObjectCommand,
   S3Client,
@@ -44,6 +46,23 @@ async function* megabytes(count: number) {
 }
 
 describe("s3 storage", () => {
+  it("checks with one object that it always deletes", async () => {
+    const checked = storage();
+    // Nothing comes back.
+    await expect(checked.check()).rejects.toThrow("something else");
+    answer = () => ({
+      Body: { transformToString: async () => sent[0]!.input.Key },
+    });
+    expect(await checked.check()).toEqual({ freeBytes: null });
+    const once = [
+      PutObjectCommand.name,
+      GetObjectCommand.name,
+      DeleteObjectCommand.name,
+    ];
+    expect(sent.map(({ name }) => name)).toEqual([...once, ...once]);
+    expect(new Set(sent.map(({ input }) => input.Key)).size).toBe(1);
+  });
+
   it("uses the storage key as object key", async () => {
     const key = createStorageKey();
     const stored = await storage().write(key, megabytes(1), 2 * 1024 * 1024);

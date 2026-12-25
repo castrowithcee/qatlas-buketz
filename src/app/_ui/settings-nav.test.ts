@@ -123,6 +123,7 @@ describe("settingsFrame", () => {
 
   it("gives an instance admin without membership the instance alone", () => {
     expect(titles("/admin/konten", [], true)).toEqual([
+      "Übersicht",
       "Workspaces",
       "Konten",
       "Protokoll",
@@ -130,6 +131,13 @@ describe("settingsFrame", () => {
       "Virenscan",
     ]);
     expect(titles("/workspaces/w/mitglieder", [], true)).toBeNull();
+    const { entries } = settingsFrame("/admin/uebersicht", [], {
+      admin: true,
+    })!;
+    expect(currentSetting(entries, "/admin/uebersicht")?.title).toBe(
+      "Übersicht",
+    );
+    expect(currentSetting(entries, "/admin")?.title).toBe("Workspaces");
     expect(titles("/admin", [], false)).toBeNull();
   });
 

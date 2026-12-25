@@ -24,7 +24,13 @@ INSERT INTO app.auth_user (id, name, email, email_verified) VALUES ('${id}', '${
       await page.setViewportSize({ width, height: 800 });
       await member.signIn();
 
-      for (const path of ["", "/protokoll", "/einstellungen", "/virenscan"]) {
+      for (const path of [
+        "",
+        "/uebersicht",
+        "/protokoll",
+        "/einstellungen",
+        "/virenscan",
+      ]) {
         await page.goto(`/admin${path}`);
         await noOverflow();
       }

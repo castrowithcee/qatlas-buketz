@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import type { CSSProperties } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { Icon } from "@/app/_ui/icons";
 import type { StatusMark } from "@/app/_ui/status";
 import { barOf } from "@/lib/tasks/schedule";
@@ -34,12 +34,15 @@ export function Bar({
   range,
   id,
   title,
-  isMilestone,
+  isMilestone = false,
   mark,
+  color,
+  share,
   isLate,
   href,
   facts,
   date,
+  children,
 }: {
   /** See entryOf. */
   entry: string;
@@ -47,16 +50,23 @@ export function Bar({
   range: Range;
   id: string;
   title: string;
-  isMilestone: boolean;
+  isMilestone?: boolean;
+  /** Tells the color where `color` is none. */
   mark: StatusMark;
+  /** Any CSS color. */
+  color?: string;
+  /** How much of it is done, from 0 to 1. */
+  share?: number;
   isLate: boolean;
   href: string;
   /** All the bar shows, in words. */
   facts: string;
   /** Its last day. */
   date: string;
+  /** Behind the date. */
+  children?: ReactNode;
 }) {
-  const { tasks, options } = useSchedule()!;
+  const { tasks, options, link } = useSchedule()!;
   const canEdit = tasks[id]!.canEdit;
   const moved = useMovedDates(id);
   const movedBar =
@@ -64,7 +74,7 @@ export function Bar({
   const { at, length, isCutBefore, isCutAfter } = movedBar
     ? fit(movedBar, range)
     : own;
-  const tone = isLate ? LATE : TONE[mark];
+  const tone = color ? "" : isLate ? LATE : TONE[mark];
   // Behind the edge there is no room for the date.
   const beside: CSSProperties = isCutAfter
     ? { right: `calc(100% - ${days(at)} + 0.5rem)` }
@@ -98,8 +108,23 @@ export function Bar({
               ? `size-[0.8125rem] rotate-45 rounded-[0.125rem] ${isLate ? "bg-(--tone)" : "bg-fg border-fg"}`
               : `h-[1.375rem] bg-[color-mix(in_oklab,var(--tone)_30%,var(--bg))] ${isCutBefore ? "rounded-l-none border-l-0" : "rounded-l-[0.375rem]"} ${isCutAfter ? "rounded-r-none border-r-0" : "rounded-r-[0.375rem]"}`
           }`}
-          style={isMilestone ? undefined : { width: days(length) }}
-        />
+          style={
+            isMilestone
+              ? undefined
+              : ({
+                  width: days(length),
+                  ...(color && { "--tone": color }),
+                } as CSSProperties)
+          }
+        >
+          {share !== undefined && share > 0 && (
+            <span
+              data-gantt-share
+              className="block h-full bg-[color-mix(in_oklab,var(--tone)_65%,var(--bg))]"
+              style={{ width: `${share * 100}%` }}
+            />
+          )}
+        </span>
         <span className="sr-only">
           {title}, {facts}
         </span>
@@ -111,12 +136,14 @@ export function Bar({
             {!isCutAfter && (
               <>
                 <span data-gantt-part="end" className={`${END} -right-1`} />
-                <span
-                  data-gantt-part="link"
-                  className="absolute top-1/2 left-full flex size-3.5 -translate-y-1/2 cursor-crosshair items-center justify-end opacity-0 group-hover/bar:opacity-100 group-focus-visible/bar:opacity-100 pointer-coarse:hidden"
-                >
-                  <span className="border-accent bg-bg size-3 rounded-full border-2" />
-                </span>
+                {link && (
+                  <span
+                    data-gantt-part="link"
+                    className="absolute top-1/2 left-full flex size-3.5 -translate-y-1/2 cursor-crosshair items-center justify-end opacity-0 group-hover/bar:opacity-100 group-focus-visible/bar:opacity-100 pointer-coarse:hidden"
+                  >
+                    <span className="border-accent bg-bg size-3 rounded-full border-2" />
+                  </span>
+                )}
               </>
             )}
           </>
@@ -132,6 +159,7 @@ export function Bar({
           ? shortDate(moved.deadline, new Date(), options.timeZone)
           : date}
         {isCutAfter && <Icon name="forward" className="size-3" />}
+        {children}
       </span>
     </>
   );

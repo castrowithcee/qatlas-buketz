@@ -21,3 +21,8 @@ export async function refreshWorkspaceUsage(
     }
   }
 }
+
+/** What is stored and belongs to no workspace. Also only when it is due. */
+export async function refreshInstanceStorage(): Promise<void> {
+  await query("SELECT app.refresh_instance_storage()");
+}
