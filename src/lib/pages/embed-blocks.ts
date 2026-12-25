@@ -2,7 +2,10 @@ import { keyOf, listTargets, type Target } from "./collab/targets";
 import { createBlockId } from "./format/ids";
 import type { Page, UnknownNode } from "./format/types";
 
-/** Puts a block at the end of a page and takes it off again, on the page as JSON. */
+/**
+ * Puts a block at the end of a page and takes it off again, on the page as JSON. Without server code, so
+ * that the editor can use it, too.
+ */
 
 const contentOf = (node: { content?: unknown }) =>
   (node.content ?? []) as UnknownNode[];
@@ -41,23 +44,39 @@ export function putAtEnd(
 }
 
 /**
- * Without what putAtEnd added, wherever others have moved it. Null when the block is gone or stands for
- * something else by now. The paragraph behind it only goes while it is the empty end of the page.
+ * Whether a block still is what was put there for the object: `gone` when it stands for something else,
+ * `kept` when somebody has written beside a reference, which must not be lost.
+ */
+export function standsFor(
+  node: UnknownNode,
+  target: Target,
+): "alone" | "kept" | "gone" {
+  const names = listTargets([node]).some((it) => keyOf(it) === keyOf(target));
+  if (!names) return "gone";
+  const content = contentOf(node);
+  const isAlone =
+    content.length === 0 ||
+    (content.length === 1 && content[0]!.type === "reference");
+  return isAlone ? "alone" : "kept";
+}
+
+/**
+ * Without what was added for the object, wherever others have moved it, or why it stays. `end`, the
+ * paragraph behind it, only goes while it is the empty end of the page.
  */
 export function takeOut(
   page: Page,
   [id, end]: string[],
   target: Target,
-): Page | null {
+): Page | "kept" | "gone" {
   let isFound = false;
+  let state: ReturnType<typeof standsFor> = "gone";
   const without = (nodes: UnknownNode[]): UnknownNode[] =>
     nodes.flatMap((node) => {
       if (isFound) return [node];
       if (node.attrs?.id === id) {
-        const targets = listTargets([node]);
-        isFound =
-          contentOf(node).length === 0 &&
-          targets.some((it) => keyOf(it) === keyOf(target));
+        state = standsFor(node, target);
+        isFound = state === "alone";
         return isFound ? [] : [node];
       }
       const rest = without(contentOf(node));
@@ -68,7 +87,7 @@ export function takeOut(
       ];
     });
   const content = without(contentOf(page));
-  if (!isFound) return null;
+  if (!isFound) return state as "kept" | "gone";
   const last = content.at(-1);
   if (end !== undefined && last?.attrs?.id === end && isEmptyParagraph(last)) {
     content.pop();

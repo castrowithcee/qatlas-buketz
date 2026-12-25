@@ -7,6 +7,8 @@ import { newPagePath, pagePath } from "@/lib/auth/routes";
 import type { PagePlace, PageSteps } from "@/lib/pages";
 import { publicThrough } from "@/lib/shares/public-tree";
 import { DragArea, DragHandle, dropZone, type DropZone } from "./drag";
+import { describeEmbed, embedDropped } from "./embed/embed";
+import { isOnOpenPage } from "./embed/open-page";
 import { embedZone } from "./embed/words";
 import { Icon } from "./icons";
 import { ShortLastChange } from "./last-change";
@@ -278,11 +280,32 @@ function PageLevel({
   );
 }
 
-/** Pages can be dragged to another position, page or place. The menu offers the same. */
-function PageDragArea({ children }: { children: ReactNode }) {
+/**
+ * Pages can be dragged to another position, page or place, which the menu offers as well, and into the
+ * text of the open page, where typing "[[" does the same.
+ */
+function PageDragArea({
+  workspaceId,
+  children,
+}: {
+  workspaceId: string;
+  children: ReactNode;
+}) {
   const { move, describeMove } = usePageCommands();
+  const page = (id: string) => ({ kind: "page" as const, id, workspaceId });
   return (
-    <DragArea onDrop={move} label={describeMove}>
+    <DragArea
+      onDrop={(drop) =>
+        isOnOpenPage(drop)
+          ? void embedDropped(drop, page(drop.item))
+          : move(drop)
+      }
+      label={(drop, point) =>
+        isOnOpenPage(drop)
+          ? describeEmbed(drop, page(drop.item), point)
+          : describeMove(drop)
+      }
+    >
       {children}
     </DragArea>
   );
@@ -306,7 +329,11 @@ export function PageTree({
     if (overview) reloadPlace(place.id);
   }, [overview, place.id]);
   const top = <PageLevel {...tree} parents={[]} first={first} depth={0} />;
-  return tree.canEdit ? <PageDragArea>{top}</PageDragArea> : top;
+  return tree.canEdit ? (
+    <PageDragArea workspaceId={tree.workspaceId}>{top}</PageDragArea>
+  ) : (
+    top
+  );
 }
 
 /** On the view of a page: the trees of its place open down to it. */

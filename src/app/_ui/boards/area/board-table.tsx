@@ -41,7 +41,7 @@ export function BoardTable({
   return (
     <div className="flex w-full min-w-0 flex-col gap-2">
       {said && <SaidLine {...said} />}
-      <BoardDragArea>
+      <BoardDragArea workspaceId={workspaceId}>
         <DataTable
           label="Boards"
           rows={boards}

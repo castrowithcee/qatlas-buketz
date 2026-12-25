@@ -3,12 +3,14 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type * as Y from "yjs";
 import { openClient, type TestClient } from "@/collab/test-client";
 import {
+  checkEmbedding,
+  EMBEDDABLE,
   embedInPage,
-  readEmbeddingReach,
   takeFromPage,
+  type EmbedObject,
   type ShownObject,
 } from "@/lib/pages";
-import { FRAGMENT } from "@/lib/pages/collab/state";
+import { createTypes, FRAGMENT } from "@/lib/pages/collab/state";
 import { findPagesToEdit } from "@/lib/pages/embed-targets";
 import { publish } from "@/lib/shares";
 import setupConverter from "../build-page-converter";
@@ -20,7 +22,6 @@ import {
   ids,
   newPage,
   ok,
-  pageRows,
   role,
   setUp,
   sql,
@@ -78,13 +79,41 @@ const write = async (
     }),
   );
 };
+/** The page as the colleague has it open to write. */
+function openEditor(page: string) {
+  const session = randomBytes(24).toString("hex");
+  admin(`INSERT INTO app.auth_session (id, expires_at, token, updated_at, user_id)
+  VALUES ('${randomUUID()}', now() + interval '1 hour', '${session}', now(), '${ids.colleague}');`);
+  const secret = compose([
+    "exec",
+    "-T",
+    "app",
+    "printenv",
+    "BETTER_AUTH_SECRET",
+  ]).trim();
+  const signature = createHmac("sha256", secret)
+    .update(session)
+    .digest("base64");
+  const client = openClient(baseUrl, page, {
+    Origin: new URL(baseUrl).origin,
+    Cookie: `buketz.session_token=${encodeURIComponent(`${session}.${signature}`)}`,
+  });
+  const until = (is: (client: TestClient) => boolean) =>
+    waitFor(async () => is(client), Boolean, 30_000, 50).then((done) =>
+      expect(done).toBe(true),
+    );
+  return { client, until };
+}
 async function embed(page: string, object: ShownObject, who: Name = "member") {
   const result = await embedInPage(actor(who), page, object);
   if (result.status !== "embedded") throw new Error(result.status);
   return result;
 }
-const reach = (page: string, object: ShownObject, who: Name = "member") =>
-  readEmbeddingReach(actor(who), page, object);
+/** Null for who may not embed it. */
+async function reach(page: string, object: EmbedObject, who: Name = "member") {
+  const ready = await checkEmbedding(actor(who), page, object);
+  return ready.status === "ready" ? ready.reach : null;
+}
 
 beforeAll(async () => {
   setupConverter();
@@ -96,11 +125,13 @@ INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES ('${ws.
 INSERT INTO app.teamspace (id, workspace_id, name) VALUES ('${abroad.teamspace}', '${ws.other}', 'Fremd');
 INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id) VALUES
   ('${abroad.teamspace}', '${ws.other}', 'teamspace', '${ids.member}', ${role("project_editor")});`);
-  admin(
-    pageRows(ws.other, [
-      { id: abroad.page, place: abroad.teamspace, title: "Fremde Seite" },
-    ]),
-  );
+  admin(`WITH added AS (
+  INSERT INTO app.page (id, workspace_id, place_id, position, title, type_id)
+    SELECT '${abroad.page}', '${ws.other}', '${abroad.teamspace}', 1, 'Fremde Seite', t.id
+      FROM app.page_type t WHERE t.workspace_id = '${ws.other}' AND t.active LIMIT 1
+  RETURNING id, workspace_id, title, type_id)
+INSERT INTO app.page_version (page_id, workspace_id, number, title, type_id, content)
+  SELECT id, workspace_id, 1, title, type_id, '' FROM added;`);
   area = (
     await ok(call("member", "PUT", `/workspaces/${ws.own}/personal-area`))
   ).id;
@@ -158,27 +189,7 @@ describe("putting something at the end of a page", () => {
 
   it("reaches an open editor at once, and leaves what is written there", async () => {
     const page = await create();
-    const session = randomBytes(24).toString("hex");
-    admin(`INSERT INTO app.auth_session (id, expires_at, token, updated_at, user_id)
-  VALUES ('${randomUUID()}', now() + interval '1 hour', '${session}', now(), '${ids.colleague}');`);
-    const secret = compose([
-      "exec",
-      "-T",
-      "app",
-      "printenv",
-      "BETTER_AUTH_SECRET",
-    ]).trim();
-    const signature = createHmac("sha256", secret)
-      .update(session)
-      .digest("base64");
-    const client = openClient(baseUrl, page, {
-      Origin: new URL(baseUrl).origin,
-      Cookie: `buketz.session_token=${encodeURIComponent(`${session}.${signature}`)}`,
-    });
-    const until = (is: (client: TestClient) => boolean) =>
-      waitFor(async () => is(client), Boolean, 30_000, 50).then((done) =>
-        expect(done).toBe(true),
-      );
+    const { client, until } = openEditor(page);
     const names = ({ provider }: TestClient) =>
       provider.document
         .getXmlFragment(FRAGMENT)
@@ -292,6 +303,36 @@ describe("taking it back", () => {
     }
     expect(await contentOf(page)).toEqual(before);
   });
+
+  it("takes the line of a reference only while nothing else stands in it", async () => {
+    const page = await create();
+    const named = { kind: "page" as const, id: team.page };
+    const line = "zeilezeile12";
+    const take = () => takeFromPage(actor("member"), page, named, [line]);
+    const { client, until } = openEditor(page);
+    try {
+      await until((it) => it.isSaved());
+      const fragment = client.provider.document.getXmlFragment(FRAGMENT);
+      const block = { ...EMBEDDABLE.page.block(named), attrs: { id: line } };
+      fragment.push(createTypes([block]));
+      const written = fragment.get(fragment.length - 1) as Y.XmlElement;
+      written.insert(0, createTypes([{ type: "text", text: "Siehe " }]));
+      await until((it) => it.isSaved());
+      expect(await take()).toEqual({ status: "kept" });
+      expect((await contentOf(page)).text).toContain("Siehe ");
+      written.delete(0, 1);
+      await until((it) => it.isSaved());
+      expect(
+        await takeFromPage(actor("outsider"), page, named, [line]),
+      ).toEqual({ status: "page_not_found" });
+      expect(await take()).toEqual({ status: "taken" });
+      await until(() => fragment.length === 1);
+      expect(await take()).toEqual({ status: "gone" });
+      expect((await contentOf(page)).text.trim()).toBe("Davor");
+    } finally {
+      client.destroy();
+    }
+  });
 });
 
 describe("whether everybody who sees the page sees it too", () => {
@@ -370,6 +411,36 @@ describe("whether everybody who sees the page sees it too", () => {
     expect(await reach(own.id, boards.own)).toBe("all");
   });
 
+  it("is known of a page that is named, with its own shares", async () => {
+    const page = await create();
+    const inHidden = (
+      await ok(
+        call(
+          "member",
+          "POST",
+          `/teamspaces/${hiddenPlace}/pages`,
+          newPage(`${SECRET}seite`),
+        ),
+        201,
+      )
+    ).id;
+    const named = (id: string): EmbedObject => ({ kind: "page", id });
+    expect(await reach(page, named(inHidden))).toBe("some");
+    expect(await reach(page, named(team.page))).toBe("all");
+    const named2 = await create();
+    share(page, "guest");
+    expect(await reach(page, named(named2))).toBe("some");
+    share(named2, "guest");
+    expect(await reach(page, named(named2))).toBe("all");
+    expect(
+      await checkEmbedding(actor("colleague"), page, named(inHidden)),
+    ).toEqual({ status: "not_found" });
+    expect(
+      await checkEmbedding(actor("colleague"), page, named(randomUUID())),
+    ).toEqual({ status: "not_found" });
+    expect(await reach(page, named(abroad.page))).toBeNull();
+  });
+
   it("is told to nobody who may not embed it", async () => {
     const page = await create();
     expect(await reach(page, boards.hidden, "colleague")).toBeNull();
@@ -386,7 +457,7 @@ describe("whether everybody who sees the page sees it too", () => {
         expect(
           acting(
             who,
-            `SELECT app.embedding_reach('${page}', '${place}', false) IS NULL;`,
+            `SELECT app.embedding_reach('${page}', '${place}', false, NULL) IS NULL;`,
           ),
         ).toMatch(/^t$/m);
       }
@@ -395,7 +466,7 @@ describe("whether everybody who sees the page sees it too", () => {
       expect(
         acting(
           "colleague",
-          `SELECT app.embedding_reach('${page}', '${place}', false) IS NULL;`,
+          `SELECT app.embedding_reach('${page}', '${place}', false, NULL) IS NULL;`,
         ),
       ).toMatch(/^t$/m);
     }

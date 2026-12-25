@@ -49,7 +49,14 @@ export type Drop = {
   into?: true;
   /** Outside of the area. As a whole it is a drop into the list with its id. */
   zone?: DropZone;
+  /** Where in the zone, as its Offer said. */
+  place?: unknown;
 };
+
+/** Of the window. */
+export type Point = { x: number; y: number };
+/** What a zone with places of its own takes, and the mark that shows where. */
+export type Offer = { label: string; mark: Mark; place: unknown };
 
 /** How many of the entries, given by their vertical middle, stand before the pointer. */
 export const dropIndex = (middles: number[], y: number) =>
@@ -90,7 +97,7 @@ const WOBBLE = 10;
 const UNFOLD_MS = 700;
 
 /** A line between two entries, or with a height the outline of a whole list. */
-type Mark = {
+export type Mark = {
   left: number;
   top: number;
   width: number;
@@ -455,22 +462,23 @@ export function DragArea({
   onDrop: (drop: Drop) => void;
   /**
    * What the drop does, shown at its target before. Null: it is not taken, and nothing is marked.
-   * With an empty text there is only the mark.
+   * With an empty text there is only the mark. An Offer says itself where it lands.
    */
-  label?: (drop: Drop) => string | null;
+  label?: (drop: Drop, point: Point) => string | Offer | null;
   children: ReactNode;
   className?: string;
 }) {
   const area = useRef<HTMLDivElement>(null);
   const { mark, start, heldRef } = useDrag<Drop>(
     area,
-    ({ item, list, after, into, zone }) =>
+    ({ item, list, after, into, zone, place }) =>
       onDrop({
         item,
         list,
         after,
         ...(into && { into }),
         ...(zone && { zone }),
+        ...(place !== undefined && { place }),
       }),
     label !== undefined,
   );
@@ -508,11 +516,16 @@ export function DragArea({
   }, [heldRef]);
 
   function find(item: string, x: number, y: number): Found<Drop> | null {
-    const labelled = (found: Found<Drop> | null) => {
-      const text = found && label ? label(found.drop) : null;
-      return text === null
-        ? null
-        : { ...found!, mark: { ...found!.mark, label: text } };
+    const labelled = (found: Found<Drop> | null): Found<Drop> | null => {
+      const said = found && label ? label(found.drop, { x, y }) : null;
+      if (said === null) return null;
+      const { drop, mark } = found!;
+      return typeof said === "string"
+        ? { drop, mark: { ...mark, label: said } }
+        : {
+            drop: { ...drop, place: said.place },
+            mark: { ...said.mark, label: said.label },
+          };
     };
     const shown = label ? document.elementFromPoint(x, y) : null;
     if (!shown || area.current!.contains(shown)) {

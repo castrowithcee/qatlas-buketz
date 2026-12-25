@@ -36,10 +36,11 @@ export const EMBEDDABLE = {
 } satisfies Record<string, Embeddable>;
 
 export type EmbedKind = keyof typeof EMBEDDABLE;
+export const EMBED_KINDS = Object.keys(EMBEDDABLE) as EmbedKind[];
+export type EmbedObject = { kind: EmbedKind; id: string };
 /** What a page shows itself, which can also be put at its end from outside. */
 export const SHOWN_KINDS = ["board", "file"] as const satisfies EmbedKind[];
-export type ShownKind = (typeof SHOWN_KINDS)[number];
-export type ShownObject = { kind: ShownKind; id: string };
+export type ShownObject = { kind: (typeof SHOWN_KINDS)[number]; id: string };
 
 /** Who of those that see the page also sees what is shown on it, see app.embedding_reach. */
 export type EmbeddingReach = "all" | "some" | "personal";

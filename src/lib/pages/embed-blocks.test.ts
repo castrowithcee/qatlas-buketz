@@ -19,6 +19,11 @@ const p = (name: string, text?: string): UnknownNode => ({
   ...(text !== undefined && { content: [{ type: "text", text }] }),
 });
 const pageWith = (...content: UnknownNode[]) => pageOf(store(content));
+const taken = (...args: Parameters<typeof takeOut>) => {
+  const page = takeOut(...args);
+  if (typeof page === "string") throw new Error(page);
+  return page;
+};
 const typesOf = (page: Page) => (page.content ?? []).map(({ type }) => type);
 const embed = (page: Page) =>
   putAtEnd(page, EMBEDDABLE.board.block({ id: BOARD }));
@@ -102,16 +107,12 @@ describe("taking it off again", () => {
         { ...end, content: [{ type: "text", text: "Weiter" }] },
       ],
     } as Page;
-    expect(takeOut(written, blocks, target)!.content).toEqual([
+    expect(taken(written, blocks, target).content).toEqual([
       text,
       written.content![2],
     ]);
     const more = { ...page, content: [text, board, end, p("more")] } as Page;
-    expect(takeOut(more, blocks, target)!.content).toEqual([
-      text,
-      end,
-      p("more"),
-    ]);
+    expect(taken(more, blocks, target).content).toEqual([text, end, p("more")]);
   });
 
   it("finds it where others have moved it, and leaves nothing invalid", () => {
@@ -123,7 +124,7 @@ describe("taking it off again", () => {
       content: [board],
     };
     const moved = { ...page, content: [note, text, end] } as Page;
-    const result = takeOut(moved, blocks, target)!;
+    const result = taken(moved, blocks, target);
     expect(checkPage(result)).toMatchObject({ ok: true });
     expect(JSON.stringify(result)).not.toContain(BOARD);
     expect(result.content![0]).toMatchObject({
@@ -134,12 +135,27 @@ describe("taking it off again", () => {
 
   it("takes nothing when it is gone or its ID stands for something else", () => {
     const { page, blocks } = embed(pageWith(p("text", "Davor")));
-    expect(takeOut(page, [id("text")], target)).toBeNull();
-    expect(takeOut(page, blocks, { ...target, id: OTHER })).toBeNull();
-    expect(takeOut(pageWith(p("text")), blocks, target)).toBeNull();
+    expect(takeOut(page, [id("text")], target)).toBe("gone");
+    expect(takeOut(page, blocks, { ...target, id: OTHER })).toBe("gone");
+    expect(takeOut(pageWith(p("text")), blocks, target)).toBe("gone");
     // Around another one like it.
     const twice = embed(page);
-    const result = takeOut(twice.page, twice.blocks, target)!;
-    expect(result).toEqual(page);
+    expect(takeOut(twice.page, twice.blocks, target)).toEqual(page);
+  });
+
+  it("keeps the line of a reference once something stands beside it", () => {
+    const { page, blocks } = putAtEnd(
+      pageWith(p("text", "Davor")),
+      EMBEDDABLE.page.block({ id: OTHER }),
+    );
+    const other = { kind: "page" as const, id: OTHER };
+    expect(taken(page, blocks, other)).toEqual(pageWith(p("text", "Davor")));
+    const [text, line, end] = page.content as UnknownNode[];
+    const content = [...line!.content!, { type: "text", text: " ansehen" }];
+    const written = { ...page, content: [text, { ...line, content }, end] };
+    expect(takeOut(written as Page, blocks, other)).toBe("kept");
+    const without = { ...line, content: content.slice(1) };
+    const alone = { ...page, content: [text, without, end] };
+    expect(takeOut(alone as Page, blocks, other)).toBe("gone");
   });
 });

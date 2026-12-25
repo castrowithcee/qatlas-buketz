@@ -14,7 +14,8 @@ import { putAtEnd, takeOut } from "./embed-blocks";
 import {
   EMBEDDABLE,
   type EmbeddingReach,
-  type ShownKind,
+  type EmbedKind,
+  type EmbedObject,
   type ShownObject,
 } from "./embeddable";
 import type { Page } from "./format/types";
@@ -33,15 +34,17 @@ type Source = {
   contentType: string | null;
 };
 /** Row level security leaves only what the actor sees. */
-const SOURCE_SQL: Record<ShownKind, string> = {
+const SOURCE_SQL: Record<EmbedKind, string> = {
   board: `SELECT b.id, b.name, b.place_id AS "placeId", b.workspace_id AS "workspaceId", NULL AS "contentType"
     FROM board b WHERE b.id = $1 AND b.deleted_at IS NULL`,
   file: `SELECT f.id, f.name, f.place_id AS "placeId", f.workspace_id AS "workspaceId", v.content_type AS "contentType"
     FROM file f LEFT JOIN file_version v ON v.file_id = f.id AND v.number = f.version WHERE f.id = $1`,
+  page: `SELECT p.id, p.title AS name, p.place_id AS "placeId", p.workspace_id AS "workspaceId", NULL AS "contentType"
+    FROM page p WHERE p.id = $1`,
 };
 async function selectSource(
   client: PoolClient,
-  { kind, id }: ShownObject,
+  { kind, id }: EmbedObject,
 ): Promise<Source | undefined> {
   if (!UUID.test(id)) return undefined;
   const { rows } = await client.query<Source>(SOURCE_SQL[kind], [id]);
@@ -119,15 +122,57 @@ function refuse(
   return { status: "not_possible" };
 }
 
-export type EmbedResult =
-  | {
-      status: "embedded";
-      name: string;
+export type ReadyToEmbed = {
+  status: "ready";
+  id: string;
+  name: string;
+  /** Of a file. */
+  contentType: string | null;
+  /** The title of the page. */
+  page: string;
+  /** Without a name or a number. */
+  reach: EmbeddingReach;
+};
+
+/** What a page would show, and whether everybody who sees the page sees that, too. */
+export async function checkEmbedding(
+  actor: Actor,
+  pageId: string,
+  object: EmbedObject,
+): Promise<ReadyToEmbed | EmbedRefusal> {
+  if (!UUID.test(pageId)) return { status: "page_not_found" };
+  return withActingAccount(actor, async (client) => {
+    const access = await checkEditable(client, pageId);
+    if (access.status !== "ok") return refuse(access);
+    const source = await selectSource(client, object);
+    if (!source) return { status: "not_found" };
+    if (source.workspaceId !== access.workspaceId) {
+      return { status: "other_workspace" };
+    }
+    const { rows } = await client.query<{
       page: string;
+      reach: EmbeddingReach;
+    }>(
+      `SELECT p.title AS page, app.embedding_reach(p.id, $2, $3, $4) AS reach
+         FROM page p WHERE p.id = $1`,
+      [
+        pageId,
+        source.placeId,
+        EMBEDDABLE[object.kind].opensWithPage,
+        object.kind === "page" ? source.id : null,
+      ],
+    );
+    const { id, name, contentType } = source;
+    return { status: "ready", id, name, contentType, ...rows[0]! };
+  });
+}
+
+export type EmbedResult =
+  | (Pick<ReadyToEmbed, "name" | "page" | "reach"> & {
+      status: "embedded";
       /** The IDs of what is new on the page, for takeFromPage. */
       blocks: string[];
-      reach: EmbeddingReach | null;
-    }
+    })
   | EmbedRefusal;
 
 /** Shows the object at the end of the page. Throws a ConversionError when there is no time for that. */
@@ -136,77 +181,41 @@ export async function embedInPage(
   pageId: string,
   object: ShownObject,
 ): Promise<EmbedResult> {
-  if (!UUID.test(pageId)) return { status: "page_not_found" };
-  const read = await withActingAccount(actor, async (client) => {
-    const access = await checkEditable(client, pageId);
-    if (access.status !== "ok") return refuse(access);
-    const source = await selectSource(client, object);
-    if (!source) return { status: "not_found" as const };
-    if (source.workspaceId !== access.workspaceId) {
-      return { status: "other_workspace" as const };
-    }
-    const { rows } = await client.query<{ title: string }>(
-      "SELECT title FROM page WHERE id = $1",
-      [pageId],
-    );
-    return { status: "ok" as const, source, title: rows[0]!.title };
-  });
-  if (read.status !== "ok") return read;
-  const { source, title } = read;
+  const ready = await checkEmbedding(actor, pageId, object);
+  if (ready.status !== "ready") return ready;
+  const { id, name, page, reach } = ready;
   const { kind } = object;
   let blocks: string[] = [];
-  const result = await editPage(
-    actor,
-    pageId,
-    [{ kind, id: source.id }],
-    (page) => {
-      const next = putAtEnd(page, EMBEDDABLE[kind].block(source));
-      blocks = next.blocks;
-      return next.page;
-    },
-  );
-  if (result.status === "unchanged") throw new Error("Nothing was embedded");
-  if (result.status !== "stored") return refuse(result);
-  const reach = await readEmbeddingReach(actor, pageId, object);
-  return { status: "embedded", name: source.name, page: title, blocks, reach };
-}
-
-/**
- * Whether everybody who sees the page also sees the object on it, without a name or a number. Null for
- * who may not edit the page or does not see the object.
- */
-export function readEmbeddingReach(
-  actor: Actor,
-  pageId: string,
-  object: ShownObject,
-): Promise<EmbeddingReach | null> {
-  if (!UUID.test(pageId)) return Promise.resolve(null);
-  return withActingAccount(actor, async (client) => {
-    const source = await selectSource(client, object);
-    if (!source) return null;
-    const { rows } = await client.query<{ reach: EmbeddingReach | null }>(
-      "SELECT app.embedding_reach($1, $2, $3) AS reach",
-      [pageId, source.placeId, EMBEDDABLE[object.kind].opensWithPage],
-    );
-    return rows[0]!.reach;
+  const result = await editPage(actor, pageId, [{ kind, id }], (current) => {
+    const next = putAtEnd(current, EMBEDDABLE[kind].block(ready));
+    blocks = next.blocks;
+    return next.page;
   });
+  if (result.status === "unchanged") throw new Error("Nothing was embedded");
+  return result.status === "stored"
+    ? { status: "embedded", name, page, blocks, reach }
+    : refuse(result);
 }
 
 /**
- * Takes back what embedInPage put there, wherever it stands by now, and nothing else. `gone`: somebody
- * has done so already. Seeing the object is not needed for it.
+ * Takes back what was put there for the object, wherever it stands by now, and nothing else. `gone`:
+ * somebody has done so already. `kept`: somebody has written beside it. Seeing the object is not needed.
  */
 export async function takeFromPage(
   actor: Actor,
   pageId: string,
-  { kind, id }: ShownObject,
+  { kind, id }: EmbedObject,
   blocks: string[],
-): Promise<{ status: "taken" } | { status: "gone" } | EmbedRefusal> {
+): Promise<{ status: "taken" | "gone" | "kept" } | EmbedRefusal> {
   if (!UUID.test(pageId)) return { status: "page_not_found" };
   const target = { kind, id: id.toLowerCase() };
-  const result = await editPage(actor, pageId, [], (page) =>
-    takeOut(page, blocks, target),
-  );
-  if (result.status === "unchanged") return { status: "gone" };
+  let left: "gone" | "kept" = "gone";
+  const result = await editPage(actor, pageId, [], (page) => {
+    const next = takeOut(page, blocks, target);
+    if (typeof next !== "string") return next;
+    left = next;
+    return null;
+  });
+  if (result.status === "unchanged") return { status: left };
   return result.status === "stored" ? { status: "taken" } : refuse(result);
 }

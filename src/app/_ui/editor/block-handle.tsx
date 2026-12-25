@@ -1,7 +1,6 @@
 "use client";
 
 import type { Editor } from "@tiptap/core";
-import { NodeSelection, Selection } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
 import {
   useEffect,
@@ -15,7 +14,8 @@ import { Icon } from "../icons";
 import { focusMenu, MenuPopover, type MenuItem } from "../menu";
 import { moveBlocks } from "./block-commands";
 import { blockMenu, type MenuEntry } from "./block-menu";
-import { blocksAround, isItem, nodesOf, selectedBlocks } from "./block-range";
+import { placeBetween, selectionAt } from "./block-places";
+import { isItem, nodesOf, selectedBlocks } from "./block-range";
 import { applyChange, canChange, type Change } from "./change";
 import { EntryLabel } from "./entry-label";
 import { openTool, setTool } from "./tool-state";
@@ -119,22 +119,6 @@ function OpenBlockMenu({ editor }: { editor: Editor }) {
 
 /** Height of the first line, which the handle stands beside. */
 const LINE = 28;
-/** So near to the edge of a block it is the block itself that is meant, not one inside of it. */
-const EDGE = 6;
-
-/** The selection that the block at this height would have. */
-function selectionAt(view: EditorView, x: number, y: number): Selection | null {
-  const { left, right } = view.dom.getBoundingClientRect();
-  const inside = Math.max(left + 2, Math.min(x, right - 2));
-  const place = view.posAtCoords({ left: inside, top: y });
-  if (!place) return null;
-  const { doc } = view.state;
-  const node = place.inside >= 0 ? doc.nodeAt(place.inside) : null;
-  return node?.isBlock && node.isAtom
-    ? NodeSelection.create(doc, place.inside)
-    : Selection.near(doc.resolve(place.pos));
-}
-
 /** Where the selected blocks would land when they are dropped here. */
 function locateDrop(
   view: EditorView,
@@ -143,30 +127,18 @@ function locateDrop(
 ): Found<number> | null {
   const { state } = view;
   const own = selectedBlocks(state);
-  const selection = selectionAt(view, x, y);
-  const chain: Found<number>[] = [];
-  if (!own || !selection) return null;
-  let target = selectedBlocks({ doc: state.doc, selection });
-  for (; target; target = blocksAround(target)) {
-    const { start, end } = target;
-    if (start >= own.start && end <= own.end) return null;
-    const dom = view.nodeDOM(start);
-    if (!(dom instanceof HTMLElement)) continue;
-    const { left, top, bottom, width } = dom.getBoundingClientRect();
-    const isBefore = y < (top + bottom) / 2;
-    const drop = isBefore ? start : end;
-    const canDrop =
-      canChange(state, (tr) => moveBlocks(tr, selectedBlocks(tr)!, drop)) ||
-      drop === own.start ||
-      drop === own.end;
-    if (!canDrop) continue;
-    const found = { drop, mark: { left, top: isBefore ? top : bottom, width } };
-    const isAtEdge = y < top + EDGE || y > bottom - EDGE;
-    if (chain.length === 0 || isAtEdge) chain.push(found);
-  }
-  const found = chain.at(-1);
-  const isSame = found?.drop === own.start || found?.drop === own.end;
-  return found && !isSame ? found : null;
+  if (!own) return null;
+  const found = placeBetween(
+    view,
+    { x, y },
+    (pos) =>
+      canChange(state, (tr) => moveBlocks(tr, selectedBlocks(tr)!, pos)) ||
+      pos === own.start ||
+      pos === own.end,
+    ({ start, end }) => start >= own.start && end <= own.end,
+  );
+  const isSame = found?.pos === own.start || found?.pos === own.end;
+  return found && !isSame ? { drop: found.pos, mark: found.mark } : null;
 }
 
 /**

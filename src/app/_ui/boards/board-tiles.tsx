@@ -126,7 +126,7 @@ export function BoardTiles({
   ...where
 }: Omit<Parameters<typeof BoardTile>[0], "board"> & { boards: Tile[] }) {
   return (
-    <BoardDragArea>
+    <BoardDragArea workspaceId={where.workspaceId}>
       <ul aria-label="Boards" className={BOARD_GRID}>
         {boards.map((board) => (
           <BoardTile key={board.id} {...where} board={board} />
@@ -145,7 +145,7 @@ export function AreaBoardTiles({
   boards: ListedBoard[];
 }) {
   return (
-    <BoardDragArea>
+    <BoardDragArea workspaceId={workspaceId}>
       <ul aria-label="Boards" className={BOARD_GRID}>
         {boards.map((board) => (
           <BoardTile

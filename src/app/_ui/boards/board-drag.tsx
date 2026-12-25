@@ -2,8 +2,7 @@
 
 import type { ReactNode } from "react";
 import { DragArea } from "../drag";
-import { embedDropped } from "../embed/embed";
-import { describeEmbed } from "../embed/words";
+import { describeEmbed, embedDropped } from "../embed/embed";
 
 /** Of an entry that shows a board: it is picked up anywhere, and a click on it stays a click. */
 export const draggableBoard = (id: string) => ({
@@ -12,12 +11,19 @@ export const draggableBoard = (id: string) => ({
 });
 
 /** Around a list of boards, which are dragged from there to a page. */
-export function BoardDragArea({ children }: { children: ReactNode }) {
+export function BoardDragArea({
+  workspaceId,
+  children,
+}: {
+  workspaceId: string;
+  children: ReactNode;
+}) {
+  const board = (id: string) => ({ kind: "board" as const, id, workspaceId });
   return (
     <DragArea
-      label={describeEmbed}
+      label={(drop, point) => describeEmbed(drop, board(drop.item), point)}
       onDrop={(drop) => {
-        void embedDropped(drop, { kind: "board", id: drop.item });
+        void embedDropped(drop, board(drop.item));
       }}
       className="min-w-0"
     >

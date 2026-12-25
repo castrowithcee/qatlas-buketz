@@ -5,29 +5,35 @@ import { currentActor } from "@/app/(app)/own-workspaces";
 import { SIGNED_OUT } from "@/app/(app)/workspaces/[id]/projekte/[projectId]/aufgaben/task-request";
 import type { Actor } from "@/lib/auth/actor";
 import {
+  checkEmbedding,
+  EMBED_KINDS,
   embedInPage,
   SHOWN_KINDS,
   takeFromPage,
+  type EmbedObject,
   type EmbedRefusal,
   type EmbedResult,
+  type ReadyToEmbed,
   type ShownObject,
 } from "@/lib/pages";
 import { ConversionError } from "@/lib/pages/collab";
 import { findPagesToEdit, type EmbedPage } from "@/lib/pages/embed-targets";
 
-// Shows a board or a file on a page. The operations check every right themselves.
+// Shows something on a page. The operations check every right themselves.
 
 type Refused = { status: "refused"; message: string };
 
-const OBJECT = z.object({ kind: z.enum(SHOWN_KINDS), id: z.guid() });
+const SHOWN = z.object({ kind: z.enum(SHOWN_KINDS), id: z.guid() });
+const OBJECT = z.object({ kind: z.enum(EMBED_KINDS), id: z.guid() });
 const PAGE = z.guid();
 /** Of the block and of the paragraph behind it. */
 const BLOCKS = z.array(z.string().max(64)).min(1).max(2);
 const TEXT = z.string().max(500);
 
-const GONE: Record<ShownObject["kind"], string> = {
+const GONE: Record<EmbedObject["kind"], string> = {
   board: "Dieses Board gibt es nicht mehr, oder du siehst es nicht.",
   file: "Diese Datei gibt es nicht mehr, oder du siehst sie nicht.",
+  page: "Diese Seite gibt es nicht mehr, oder du siehst sie nicht.",
 };
 const MESSAGES: Record<
   Exclude<EmbedRefusal["status"], "not_found"> | "busy" | "invalid",
@@ -44,7 +50,7 @@ const MESSAGES: Record<
 };
 
 const refused = (message: string): Refused => ({ status: "refused", message });
-const refuse = ({ status }: EmbedRefusal, { kind }: ShownObject) =>
+const refuse = ({ status }: EmbedRefusal, { kind }: EmbedObject) =>
   refused(status === "not_found" ? GONE[kind] : MESSAGES[status]);
 
 async function asActor<T>(
@@ -66,7 +72,7 @@ export async function embedAction(
   object: ShownObject,
 ): Promise<Extract<EmbedResult, { status: "embedded" }> | Refused> {
   const page = PAGE.safeParse(pageId);
-  const what = OBJECT.safeParse(object);
+  const what = SHOWN.safeParse(object);
   if (!page.success || !what.success) return refused(MESSAGES.invalid);
   return asActor(async (actor) => {
     const result = await embedInPage(actor, page.data, what.data);
@@ -74,12 +80,26 @@ export async function embedAction(
   });
 }
 
-/** Takes back what embedAction put there. */
+/** What the editor of the page has to know before it puts the object between two blocks. */
+export async function checkEmbeddingAction(
+  pageId: string,
+  object: EmbedObject,
+): Promise<ReadyToEmbed | Refused> {
+  const page = PAGE.safeParse(pageId);
+  const what = OBJECT.safeParse(object);
+  if (!page.success || !what.success) return refused(MESSAGES.invalid);
+  return asActor(async (actor) => {
+    const result = await checkEmbedding(actor, page.data, what.data);
+    return result.status === "ready" ? result : refuse(result, what.data);
+  });
+}
+
+/** Takes back what embedAction or the editor put there. */
 export async function takeBackAction(
   pageId: string,
-  object: ShownObject,
+  object: EmbedObject,
   blocks: string[],
-): Promise<{ status: "taken" | "gone" } | Refused> {
+): Promise<{ status: "taken" | "gone" | "kept" } | Refused> {
   const page = PAGE.safeParse(pageId);
   const what = OBJECT.safeParse(object);
   const which = BLOCKS.safeParse(blocks);
@@ -88,9 +108,14 @@ export async function takeBackAction(
   }
   return asActor(async (actor) => {
     const result = await takeFromPage(actor, page.data, what.data, which.data);
-    return result.status === "taken" || result.status === "gone"
-      ? result
-      : refuse(result, what.data);
+    switch (result.status) {
+      case "taken":
+      case "gone":
+      case "kept":
+        return { status: result.status };
+      default:
+        return refuse(result, what.data);
+    }
   });
 }
 

@@ -1,12 +1,5 @@
 import { expect, it } from "vitest";
-import { describeEmbed, embedZone, reachNote } from "./words";
-
-it("offers a page and nothing else", () => {
-  const zone = embedZone({ id: "p", title: "Urlaub" });
-  expect(describeEmbed({ zone })).toBe("In „Urlaub“ einbetten");
-  expect(describeEmbed({ zone: { ...zone, kind: "teamspace" } })).toBeNull();
-  expect(describeEmbed({})).toBeNull();
-});
+import { reachNote } from "./words";
 
 it("tells who does not see it, but nothing where everybody does", () => {
   expect(reachNote("file", "all")).toBe("");

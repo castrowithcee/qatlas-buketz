@@ -8,8 +8,7 @@ import {
   type ReactNode,
 } from "react";
 import { DragArea, DropMark, rowOf, type Drop } from "../drag";
-import { embedDropped } from "../embed/embed";
-import { describeEmbed } from "../embed/words";
+import { describeEmbed, embedDropped } from "../embed/embed";
 import { hasFiles } from "../uploads/uploads";
 import { useFileCommands } from "./commands";
 import { describeMove, describeUpload, spotOf } from "./drops";
@@ -55,7 +54,7 @@ export function FileArea({
   canAdd: boolean;
   children: ReactNode;
 }) {
-  const { home, places, canEdit, drop, upload, askUpload, say } =
+  const { workspaceId, home, places, canEdit, drop, upload, askUpload, say } =
     useFileCommands();
   const around = { entries, home, places };
   const area = useRef<HTMLDivElement>(null);
@@ -144,10 +143,12 @@ export function FileArea({
       className={`min-w-0 ${canAdd ? "min-h-[50dvh]" : ""}`}
     >
       <DragArea
-        label={(at) => {
+        label={(at, point) => {
           const subject = subjectOf(at.item);
           if (subject?.kind === "file") {
-            const onPage = describeEmbed(at);
+            const { id } = subject;
+            const file = { kind: "file" as const, id, workspaceId };
+            const onPage = describeEmbed(at, file, point);
             if (onPage) return onPage;
           }
           if (subject && !canEdit(subject)) return null;
