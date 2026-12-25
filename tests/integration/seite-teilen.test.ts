@@ -563,16 +563,10 @@ describe("filling a group that pages are shared with", () => {
   SELECT 's', 'b', id, true FROM app.auth_user WHERE id IN (${people});
 UPDATE app.auth_user SET two_factor_enabled = true WHERE id IN (${people});`);
     // The admin manages the groups and is in none of these places.
-    const newPlace = (name: string) =>
-      ok(
-        call("owner", "POST", `/workspaces/${ws.own}/projects`, { name }),
-        201,
-      );
-    const [place, beside] = [
-      await newPlace("Geheim"),
-      await newPlace("Daneben"),
-    ];
-    const newIn = ({ id }: Doc, title: string) =>
+    const [place, beside] = [{ id: randomUUID() }, { id: randomUUID() }];
+    admin(`INSERT INTO app.project (id, workspace_id, name) VALUES
+  ('${place.id}', '${ws.own}', 'Geheim'), ('${beside.id}', '${ws.own}', 'Daneben');`);
+    const newIn = ({ id }: { id: string }, title: string) =>
       ok(
         call("owner", "POST", `/projects/${id}/pages`, newPage(title, "Satz.")),
         201,
