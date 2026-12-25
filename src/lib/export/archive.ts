@@ -4,16 +4,24 @@ import { readBoardForExport } from "@/lib/boards";
 import { outsideSnapshot } from "@/lib/db/snapshot";
 import { openFileVersion, type MissingContent } from "@/lib/files";
 import type { ExportScope } from "@/lib/places/private";
-import { gathered } from "./json";
 import { safeBaseName } from "./names";
 import type { ListedBoard } from "./workspace-lists";
-import { zip, type ZipEntry } from "./zip";
+import type { ZipEntry } from "./zip";
 
-type FileVersion = { id: string; version: number };
-type MissingFile = FileVersion & {
+export type FileVersion = {
+  id: string;
+  version: number;
+  /** In the archive, when a document names it. Otherwise it follows from the name that the file has by then. */
+  path?: string;
+};
+export type MissingFile = Pick<FileVersion, "id" | "version"> & {
   /** incomplete: the archive has the content, but not as many bytes as it should have. */
   reason: MissingContent | "incomplete";
 };
+
+/** Where the content of a file is: the only entry of its folder. */
+export const pathInArchive = (id: string, fileName: string) =>
+  `files/${id}/${nameInArchive(fileName)}`;
 
 /** A name that every system takes, with the extension of the file. */
 export function nameInArchive(fileName: string): string {
@@ -22,14 +30,23 @@ export function nameInArchive(fileName: string): string {
   return safeBaseName(base, "Datei") + extension;
 }
 
-/** Where an archive has the content of a file. */
-export const pathInArchive = (id: string, fileName: string) =>
-  `files/${id}/${nameInArchive(fileName)}`;
+/** The files that the documents of an archive name. A file that several of them name is there once. */
+export function collectFiles() {
+  const files = new Map<string, FileVersion>();
+  return {
+    files,
+    onFile: (file: FileVersion) => {
+      const key = `${file.id} ${file.version}`;
+      // The first one may tell a path.
+      if (!files.has(key)) files.set(key, file);
+    },
+  };
+}
 
 type ArchiveInput = {
   actor: Actor;
-  /** Complete once the document is written. */
-  files: readonly FileVersion[];
+  /** Those of collectFiles, complete once the document is written. */
+  files: ReadonlyMap<string, FileVersion>;
   /** Likewise. */
   boards: readonly ListedBoard[];
   scope?: ExportScope;
@@ -44,16 +61,10 @@ type ArchiveInput = {
 };
 
 /**
- * A ZIP with the document of an export as export.json, each of its boards under boards/ID/, the content
- * of each of its files under files/ID/ and what of them is missing in missing.json. Nothing is read
- * before it is asked for.
+ * The document of an export as export.json, each of its boards under boards/ID/, the content of each of
+ * its files under files/ID/ and what of them is missing in missing.json. Nothing is read before it is
+ * asked for.
  */
-export const workspaceArchive = (
-  document: AsyncIterable<Buffer>,
-  input: ArchiveInput,
-): AsyncGenerator<Buffer> => gathered(zip(archiveEntries(document, input)));
-
-/** The same as entries, for an archive that has more. */
 export async function* archiveEntries(
   document: AsyncIterable<Buffer>,
   input: ArchiveInput,
@@ -77,8 +88,26 @@ export async function* archiveEntries(
   }
   await documentDone();
   const missing: MissingFile[] = [];
-  for (const { id, version } of files) {
+  yield* fileEntries(files.values(), missing, { actor, check, signal });
+  const text = JSON.stringify({ files: missing, boards: unreadable });
+  yield { name: "missing.json", data: Buffer.from(text) };
+}
+
+/** The contents of these files, once the snapshot is given up. missing gets those that are not to be had. */
+export async function* fileEntries(
+  files: Iterable<FileVersion>,
+  missing: MissingFile[],
+  { actor, check, signal }: Pick<ArchiveInput, "actor" | "check" | "signal">,
+): AsyncGenerator<ZipEntry> {
+  const written = new Set<string>();
+  for (const { id, version, path } of files) {
     await check();
+    // A list names the own upload that the virus scan has not released yet, a base the version before it. There
+    // is one content in a folder.
+    if (written.has(id)) {
+      missing.push({ id, version, reason: "unavailable" });
+      continue;
+    }
     const found = await outsideSnapshot(() =>
       openFileVersion(actor, id, version),
     );
@@ -86,11 +115,12 @@ export async function* archiveEntries(
       missing.push({ id, version, reason: found.status });
       continue;
     }
+    written.add(id);
     const { name, size } = found;
     const content = closedWith(signal, found.content);
     let read = 0;
     yield {
-      name: pathInArchive(id, name),
+      name: path ?? pathInArchive(id, name),
       size,
       stored: true,
       content: (async function* () {
@@ -102,8 +132,6 @@ export async function* archiveEntries(
     };
     if (read !== size) missing.push({ id, version, reason: "incomplete" });
   }
-  const text = JSON.stringify({ files: missing, boards: unreadable });
-  yield { name: "missing.json", data: Buffer.from(text) };
 }
 
 /** Also while nobody reads the content, or while a read of it hangs. */

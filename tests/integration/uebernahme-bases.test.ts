@@ -89,6 +89,7 @@ type Import = {
   linkCount: number | null;
   version: number;
   ignored: string[] | null;
+  notImported: string[] | null;
   csv: {
     delimiter: string;
     decimalSeparator: string;
@@ -200,7 +201,8 @@ const file = () => ({
     {
       id: "g",
       name: "Geräte",
-      views: [],
+      views: [{ id: "v" }],
+      width: 3,
       fields: [
         { id: "n", name: "Bezeichnung", type: "text" },
         { id: "p", name: "Preis", type: "number" },
@@ -413,7 +415,8 @@ describe("a file in the open format", () => {
       entryCount: 6,
       // a1 is only named from the other end.
       linkCount: 5,
-      ignored: ["tables.views"],
+      ignored: ["tables.width"],
+      notImported: ["tables.views"],
       summary: null,
     });
     expect(

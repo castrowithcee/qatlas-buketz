@@ -39,13 +39,16 @@ export type BaseComment = {
   version: number;
 };
 
+/** Of the base_comment "c". */
+export const BASE_COMMENT_COLUMNS = `c.id, c.entry_id AS entry, ${entryActor("c")} AS author,
+  CASE WHEN c.deleted_at IS NULL THEN c.body END AS body,
+  ${instant("c.created_at")} AS "createdAt", ${instant("c.edited_at")} AS "editedAt",
+  ${instant("c.deleted_at")} AS "deletedAt", c.version`;
+
 const KIND: CommentKind<BaseComment> = {
   table: "base_comment",
   objectColumn: "entry_id",
-  columns: `c.id, c.entry_id AS entry, ${entryActor("c")} AS author,
-  CASE WHEN c.deleted_at IS NULL THEN c.body END AS body,
-  ${instant("c.created_at")} AS "createdAt", ${instant("c.edited_at")} AS "editedAt",
-  ${instant("c.deleted_at")} AS "deletedAt", c.version`,
+  columns: BASE_COMMENT_COLUMNS,
   may: (permission) => `app.has_place_permission(c.base_id, '${permission}')`,
   async record(client, { id, version }) {
     const { rows } = await client.query<{

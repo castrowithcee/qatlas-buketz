@@ -2,9 +2,10 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { cutEntries, parsePart } from "./cut";
 import {
+  baseExportSchema,
   baseFormatSchema,
   checkEntry,
-  collectUnknown,
+  collectLeftOut,
   entrySchema,
   keyOf,
   linkEnds,
@@ -14,6 +15,7 @@ import {
 import {
   MAX_BASE_ENTRIES,
   MAX_ENTRY_BYTES,
+  MAX_FIELD_OPTIONS,
   MAX_STRUCTURE_BYTES,
 } from "./rules";
 
@@ -72,6 +74,19 @@ describe("the entries of a file", () => {
     expect(rest).toEqual(all);
   });
 
+  it("come without the lists that no import takes, however long these are", () => {
+    const long = `[{"entries":[1],"a":"]${"x".repeat(MAX_STRUCTURE_BYTES)}"}]`;
+    const text = `{"apps":${long},"tables":[{"comments":${long},"entries":[{"id":"1"}]},{"comments":[ ]}],"base":{"apps":[1]}}`;
+    const { rest, entries, leftOut } = cutEntries(Buffer.from(text));
+    expect(entries).toHaveLength(1);
+    expect(leftOut).toEqual(["apps", "tables.comments"]);
+    expect(parsePart(rest)).toEqual({
+      apps: [],
+      tables: [{ comments: [], entries: [] }, { comments: [] }],
+      base: { apps: [1] },
+    });
+  });
+
   it.each([
     ["a list that never ends", '{"tables":[{"entries":[{}'],
     ["a missing comma", '{"tables":[{"entries":[{}{}]}]}'],
@@ -122,15 +137,43 @@ describe("the format", () => {
     Object.assign(more.tables[0]!.fields[0]!, { width: 3 });
     Object.assign(more.tables[0]!.entries[0]!, { locked: true });
     more.theme = "dark";
-    expect(baseFormatSchema.parse(more)).toEqual(file());
-    const names = new Set<string>();
-    collectUnknown(more, "", names);
-    expect([...names]).toEqual([
+    Object.assign(more.tables[0]!.entries[0]!, { attachments: 7 });
+    more.apps = [];
+    more.webhooks = null as never;
+    more.automations = "any" as never;
+    // Whatever is in what no import takes, nothing of it refuses the file.
+    for (const { entries } of more.tables) {
+      for (const entry of entries) entrySchema.parse(entry);
+    }
+    const parsed = structureSchema.parse({
+      ...more,
+      tables: more.tables.map((table) => ({ ...table, entries: [] })),
+    });
+    expect(parsed.tables[0]).not.toHaveProperty("views");
+    expect(parsed).not.toHaveProperty("automations");
+    const names = { unknown: new Set<string>(), notTaken: new Set<string>() };
+    collectLeftOut(more, "", names);
+    expect([...names.unknown]).toEqual([
       "fields.width",
       "entries.locked",
-      "tables.views",
       "theme",
     ]);
+    expect([...names.notTaken]).toEqual([
+      "entries.attachments",
+      "tables.views",
+      "automations",
+    ]);
+  });
+
+  it("limits an import, not what an export holds", () => {
+    const large = file();
+    const [option] = large.tables[0]!.fields[7]!.options!;
+    large.tables[0]!.fields[7]!.options = Array.from(
+      { length: MAX_FIELD_OPTIONS + 1 },
+      (_, n) => ({ ...option!, id: `z${n}` }),
+    );
+    expect(baseFormatSchema.safeParse(large).success).toBe(false);
+    expect(baseExportSchema.safeParse(large).success).toBe(true);
   });
 
   it.each<[string, (file: BaseFile) => void, string]>([

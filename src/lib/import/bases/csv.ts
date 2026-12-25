@@ -484,6 +484,7 @@ export function readBaseCsv(
         },
       ],
       ignored: [],
+      notTaken: [],
     },
     unmappedColumns: header.filter(
       (_, index) => !columns.some(({ column }) => column === index + 1),

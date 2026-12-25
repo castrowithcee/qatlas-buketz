@@ -38,7 +38,8 @@ export function ExportView({
         Enthalten sind deine Seiten, Boards, eigenen Projekte und Bases,
         Aufgaben, Dateien und der Verlauf, auch die Beiträge Eingeladener.
         Aufgaben des Teams erscheinen nur als Verweis. Nicht enthalten sind der
-        Papierkorb, gespeicherte Ansichten und ältere Dateiversionen.
+        Papierkorb, der Verlauf von Bases, gespeicherte Ansichten von Aufgaben
+        und ältere Dateiversionen.
       </p>
       <p className="text-muted text-sm">
         Ein fertiger Export ist 24 Stunden abrufbar.

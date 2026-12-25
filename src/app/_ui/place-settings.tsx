@@ -26,7 +26,7 @@ const PLACE_SETTINGS: readonly PlaceSetting[] = [
     only: ["project", "base"],
     needs: "manage",
   },
-  { title: "Export", page: "/export", only: ["project", "teamspace"] },
+  { title: "Export", page: "/export" },
   {
     title: "Aufgaben importieren",
     page: "/import",

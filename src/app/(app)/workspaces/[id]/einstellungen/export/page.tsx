@@ -24,9 +24,10 @@ export default async function WorkspaceExportPage({
       <section className="flex flex-col items-start gap-3">
         <p className="text-muted text-sm">
           Enthalten ist alles, was du selbst lesen darfst. Nicht enthalten sind
-          der Papierkorb, Bases und Projekte oder Teamspaces, auf die du keinen
-          Zugriff hast. Wie viele Bases, Projekte und Teamspaces fehlen, steht
-          im Export. Je Konto läuft nur ein Export gleichzeitig.
+          der Papierkorb, der Verlauf von Bases, persönliche Bereiche und
+          Projekte, Teamspaces oder Bases, auf die du keinen Zugriff hast. Wie
+          viele Projekte, Teamspaces und Bases dir verborgen sind, steht im
+          Export. Je Konto läuft nur ein Export gleichzeitig.
         </p>
         {/* Plain links to the API, which takes the session cookie. */}
         <a href={base} download className={buttonClass()}>
