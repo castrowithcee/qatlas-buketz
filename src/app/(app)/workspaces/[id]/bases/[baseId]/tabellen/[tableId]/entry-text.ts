@@ -170,6 +170,10 @@ export function groupText(
     as &&
     ["date", "created_at", "updated_at"].includes(as.type)
   ) {
+    if (interval === "week") {
+      const [year, week] = value.split("-W");
+      return `KW ${Number(week)}, ${year}`;
+    }
     if (interval === "month") return monthName.format(new Date(`${value}-01`));
     return value.split("-").reverse().join(".");
   }

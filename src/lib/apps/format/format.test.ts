@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { EntryField } from "@/lib/bases/entry";
+import { baseViewOptionsSchema } from "@/lib/bases/view-options";
 import type { BaseFieldType } from "@/lib/fields/value";
 import { createBlockId } from "@/lib/pages/format/ids";
 import {
@@ -24,6 +25,7 @@ import {
   type AppGap,
   type AppPage,
   type AppSource,
+  type AppView,
   type Steps,
 } from "./index";
 
@@ -389,6 +391,31 @@ describe("gaps", () => {
     ]);
   });
 
+  it("name a field that a chart draws, because it would tell another number", () => {
+    const drawing = (kind: "column" | "number", source: AppSource) => {
+      const chart: AppView = {
+        ...views[low]!,
+        presentation: "chart",
+        options: baseViewOptionsSchema.parse({
+          group: { fieldId: wines.subtitleFieldId },
+          chart: { kind, value: { summary: "sum", fieldId: stock } },
+        }),
+      };
+      const shown = new Map(source.views).set(low, chart);
+      return findGaps(stored, { ...source, views: shown })
+        .filter(({ blockId }) => blockId === block(today, "view").id)
+        .map(({ part, id, reason }) => [part, id, reason]);
+    };
+    expect(drawing("column", source)).toEqual([]);
+    const text = withField(WINES, stock, "text");
+    expect(drawing("column", text)).toContainEqual(["field", stock, "unfit"]);
+    const group = wines.subtitleFieldId!;
+    const gone = withField(WINES, group);
+    expect(drawing("column", gone)).toEqual([["field", group, "missing"]]);
+    // A single number has no groups.
+    expect(drawing("number", gone)).toEqual([]);
+  });
+
   it("name presets that are no fixed value of their field", () => {
     const preset = (fieldId: string, value: string | string[]) =>
       findGaps(
@@ -476,6 +503,16 @@ describe("the copies of views", () => {
     const named = withField(WINES, name, "single_select");
     expect(copyViews(stored, board, named.tables)[low]!.options.group).toEqual({
       fieldId: name,
+    });
+    // A chart keeps the field that it takes without a choice.
+    const chart = new Map(board).set(low, {
+      ...board.get(low)!,
+      presentation: "chart",
+    });
+    expect(copyViews(stored, chart, named.tables)[low]!.options).toMatchObject({
+      group: { fieldId: name },
+      chart: { kind: "column", value: { summary: "count" } },
+      fields: source.tables.get(WINES)!.fields.map(({ id }) => id),
     });
     const left = without("views", late);
     expect(Object.keys(copyViews(stored, left.views, left.tables))).toEqual([

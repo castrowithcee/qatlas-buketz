@@ -24,6 +24,7 @@ import {
   type BaseEntry,
   type BaseField,
 } from "@/lib/bases";
+import { toLocalTime } from "@/lib/tasks/local-time";
 import { createApiTokenValue } from "@/lib/tokens/token";
 import {
   baseUrl,
@@ -476,7 +477,7 @@ describe("a formula of each type", () => {
   it("is found by its values, and one with an error or without a value as empty", async () => {
     const { goods, formulas, wares, time } = await filled();
     const find = finder(goods, wares);
-    const today = time.slice(0, 10);
+    const today = toLocalTime(time, "Europe/Berlin").date;
     const { text, number, day, moment, yes, list, moments } = formulas;
     for (const [expected, ...condition] of [
       [[1], text, "eq", "Nr. 2"],
@@ -632,7 +633,7 @@ describe("a formula of each type", () => {
     });
     const find = finder(orders, bought);
     const hidden = finder(orders, bought, actor("half"));
-    const today = time.slice(0, 10);
+    const today = toLocalTime(time, "Europe/Berlin").date;
     for (const [expected, ...condition] of [
       [[0], lookups.text, "eq", "Nr. 1"],
       [[1, 2], lookups.text, "ne", "Nr. 1"],

@@ -3,6 +3,7 @@ import type { Actor } from "@/lib/auth/actor";
 import {
   findBaseEntryOffset,
   findTrashedBaseEntry,
+  getBase,
   getBaseEntry,
   getBaseField,
   listBaseFieldOptions,
@@ -21,14 +22,16 @@ import {
 import { comparedAs, isMoment, resultAs } from "@/lib/bases/entry";
 import { filterConditions } from "@/lib/bases/entry-filter";
 import { startReading, type FormulaReading } from "@/lib/bases/formula-live";
+import { periodOf } from "@/lib/bases/periods";
 import {
   entryField,
   filterFor,
   namedPeople,
   type BaseViewOptions,
 } from "@/lib/bases/view-options";
-import { hasOptions } from "@/lib/fields/value";
+import { hasOptions, type BaseFieldType } from "@/lib/fields/value";
 import { withFormat } from "@/lib/formulas/types";
+import { toLocalTime } from "@/lib/tasks/local-time";
 import { firstPages, windowOf } from "./lines";
 import type {
   EntriesAnswer,
@@ -289,20 +292,18 @@ const TRIED_GROUPS = 3;
 function groupsOf(
   { values }: BaseEntry,
   { fieldId, interval = "day" }: NonNullable<BaseViewOptions["group"]>,
-  fields: Fields,
+  type: BaseFieldType | undefined,
+  timeZone: string,
 ): GroupValue[] {
-  const field = fields.find(({ id }) => id === fieldId);
-  const type = field && comparedAs(field)?.type;
-  const isTime = type === "date" || (type !== undefined && isMoment(type));
-  const length = { day: 10, month: 7, year: 4 }[interval];
+  const groupOf = (value: string | number | boolean) => {
+    if (typeof value !== "string" || !type) return value;
+    if (type === "date") return periodOf(value, interval);
+    return isMoment(type)
+      ? periodOf(toLocalTime(value, timeZone).date, interval)
+      : value;
+  };
   const held = [values[fieldId] ?? []].flat();
-  return held.length === 0
-    ? [null]
-    : held
-        .slice(0, TRIED_GROUPS)
-        .map((value) =>
-          isTime && typeof value === "string" ? value.slice(0, length) : value,
-        );
+  return held.length === 0 ? [null] : held.slice(0, TRIED_GROUPS).map(groupOf);
 }
 
 async function loadOffset(
@@ -313,9 +314,14 @@ async function loadOffset(
 ): Promise<EntriesAnswer["offset"] | TooSlow> {
   let groups: (GroupValue | undefined)[] = [undefined];
   if (group) {
-    const entry = await getBaseEntry(actor, baseId, tableId, entryId, reading);
-    if (!entry) return null;
-    groups = groupsOf(entry, group, fields);
+    const [entry, base] = await Promise.all([
+      getBaseEntry(actor, baseId, tableId, entryId, reading),
+      getBase(actor, baseId),
+    ]);
+    if (!entry || !base) return null;
+    const field = fields.find(({ id }) => id === group.fieldId);
+    const type = field && comparedAs(field)?.type;
+    groups = groupsOf(entry, group, type, base.timeZone);
   }
   for (const value of groups) {
     const found = await findBaseEntryOffset(actor, baseId, tableId, entryId, {
