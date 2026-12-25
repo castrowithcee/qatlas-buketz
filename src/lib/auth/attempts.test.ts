@@ -24,7 +24,8 @@ vi.mock("@/lib/rate-limit/counting", async (original) => ({
   ...(await original<typeof import("@/lib/rate-limit/counting")>()),
   consumeLimits,
 }));
-vi.mock("@/lib/db", () => ({ getPool: vi.fn(), query: vi.fn() }));
+const query = vi.fn();
+vi.mock("@/lib/db", () => ({ getPool: vi.fn(), query }));
 const recordSignIn = vi.fn();
 vi.mock("./account-state", () => ({
   isAccountOpen: async () => true,
@@ -63,6 +64,7 @@ beforeEach(async () => {
   left.clear();
   log.mockClear();
   consumeLimits.mockClear();
+  query.mockClear();
   mails.length = 0;
   const password = await hashPassword(KEEPS);
   const now = new Date();
@@ -369,6 +371,75 @@ it("counts wrong passwords of whoever is signed in", async () => {
   left.clear();
   expect((await enable(KEEPS)).status).toBe(200);
   expect(left.get("password-account:anna")).toBe(10);
+});
+
+it("counts a password whatever else the request holds", async () => {
+  const browser = new Browser();
+  await browser.signIn(people.anna);
+  for (const [path, body] of [
+    ["/two-factor/enable", { password: "wrong", currentPassword: 1 }],
+    [
+      "/change-password",
+      { currentPassword: "wrong", newPassword: NEXT, password: 1 },
+    ],
+  ] as const) {
+    left.clear();
+    expect((await browser.post(path, body)).status).toBe(400);
+    expect(left.get("password-account:anna")).toBe(9);
+  }
+});
+
+describe("a changed password", () => {
+  const change = (browser: Browser, currentPassword: string) =>
+    browser.post("/change-password", { currentPassword, newPassword: NEXT });
+
+  it("ends the former access of the account and tells the person", async () => {
+    const browser = new Browser();
+    await browser.signIn(people.anna);
+    expect((await change(browser, "wrong")).status).toBe(400);
+    expect(query).not.toHaveBeenCalled();
+    expect(mails).toEqual([]);
+
+    expect((await change(browser, KEEPS)).status).toBe(200);
+    expect(query.mock.calls).toEqual([
+      [
+        expect.stringContaining("DELETE FROM auth_session"),
+        ["anna", tables.auth_session![0]!.id],
+      ],
+    ]);
+    expect(mails).toEqual([
+      expect.objectContaining({
+        to: people.anna,
+        text: expect.stringContaining(`${ORIGIN}/passwort-vergessen`),
+      }),
+    ]);
+  });
+
+  it("tells when the other sessions stay open", async () => {
+    const browser = new Browser();
+    await browser.signIn(people.anna);
+    query.mockRejectedValueOnce(new Error("gone"));
+    const answer = await change(browser, KEEPS);
+    expect(answer.status).toBe(500);
+    expect(await answer.json()).toMatchObject({ code: "SESSIONS_NOT_ENDED" });
+    expect(mails).toHaveLength(1);
+    expect((await new Browser().signIn(people.anna, NEXT)).status).toBe(200);
+  });
+
+  it("needs a session, a token is none", async () => {
+    const answer = await auth.handler(
+      new Request(`${ORIGIN}/api/auth/change-password`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Origin: ORIGIN,
+          Authorization: `Bearer bkt_${"a".repeat(43)}`,
+        },
+        body: JSON.stringify({ currentPassword: KEEPS, newPassword: NEXT }),
+      }),
+    );
+    expect(answer.status).toBe(401);
+  });
 });
 
 describe("the mail for a new password", () => {

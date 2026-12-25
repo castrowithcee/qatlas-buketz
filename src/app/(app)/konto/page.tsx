@@ -45,7 +45,8 @@ export default async function AccountPage() {
       <section className="flex flex-col gap-3">
         <h2 className="text-base font-semibold">Passwort</h2>
         <p className="text-muted text-sm">
-          Ein neues Passwort beendet alle anderen Sitzungen.
+          Ein neues Passwort beendet alle anderen Sitzungen. Deine Tokens gelten
+          weiter, bis du sie widerrufst.
         </p>
         <PasswordButton />
       </section>
