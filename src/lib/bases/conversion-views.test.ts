@@ -99,6 +99,22 @@ describe("what a view leaves out afterwards", () => {
     ).toEqual([["sort", twice]]);
   });
 
+  it("is the group of a board, which a list keeps", () => {
+    const kind = { ...fields[0]!, id: id(98), type: "single_select" as const };
+    const options = baseViewOptionsSchema.parse({
+      group: { fieldId: kind.id },
+    });
+    const lacking = (presentation: "board" | "list") =>
+      newlyIgnored(
+        options,
+        source([kind]),
+        source([{ ...kind, type: "text" }]),
+        presentation,
+      );
+    expect(lacking("board")).toEqual([{ key: "group", fieldId: kind.id }]);
+    expect(lacking("list")).toEqual([]);
+  });
+
   it("is nothing when all still fits", () => {
     expect(lacks({ sort: [{ fieldId: amount, descending: false }] })).toEqual(
       [],

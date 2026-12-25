@@ -70,6 +70,15 @@ function valueReason(type: BaseFieldType, texts: string[] = []): string {
   return expected ?? "Dieser Wert passt nicht.";
 }
 
+/** What was entered as the operations take it. They refuse what is no field of the table. */
+const readValues = (fields: Pick<BaseField, "id" | "type">[], entered: Texts) =>
+  Object.fromEntries(
+    Object.entries(entered).map(([id, texts]) => {
+      const type = fields.find((field) => field.id === id)?.type;
+      return [id, type ? readFieldValue(type, texts) : null];
+    }),
+  );
+
 /** Why nothing was written, for the person who entered the value. */
 function refusal(
   result: Exclude<WriteBaseEntryResult, { entry: BaseEntry }>,
@@ -179,13 +188,7 @@ export async function createEntryAction(
   if (!page) return { status: "refused", message: GONE };
   const entered = readTexts(form, "values");
   const result = await createBaseEntry(who, baseId, tableId, {
-    values: Object.fromEntries(
-      Object.entries(entered).map(([id, texts]) => {
-        const type = page.items.find((field) => field.id === id)?.type;
-        // The operation refuses what is no field of this table.
-        return [id, type ? readFieldValue(type, texts) : null];
-      }),
-    ),
+    values: readValues(page.items, entered),
   });
   if (!("entry" in result)) {
     return {
@@ -195,6 +198,63 @@ export async function createEntryAction(
     };
   }
   return { status: "created", entry: result.entry };
+}
+
+const moveSchema = z.object({
+  version: z.number().int(),
+  values: z.record(z.string().toLowerCase(), z.array(z.string())),
+  after: z.string().nullable().optional(),
+});
+/** Values that come with the new place, by field id, and what the entry then stands directly behind. */
+export type EntryMove = z.infer<typeof moveSchema>;
+export type EntryMoved =
+  | {
+      status: "moved";
+      entry: BaseEntry;
+      /** What it stood behind before, null for the front. Undefined without `after`. */
+      behind?: string | null;
+    }
+  | { status: "refused"; message: string };
+
+/** Changes values of an entry and its place in the table in one step: either all of it or nothing. */
+export async function moveEntryAction(
+  entry: EntryTarget,
+  move: EntryMove,
+): Promise<EntryMoved> {
+  const refused = (message: string) =>
+    ({ status: "refused", message }) as const;
+  const at = entrySchema.safeParse(entry);
+  const asked = moveSchema.safeParse(move);
+  if (!at.success || !asked.success) return refused(NO_ENTRY);
+  const found = await targetAt(at.data);
+  if (typeof found === "string") return refused(found);
+  const { who, baseId, tableId } = found;
+  const page = await listBaseFields(who, baseId, tableId, {
+    limit: 500,
+    after: null,
+  });
+  if (!page) return refused(NO_ENTRY);
+  const { version, values, after } = asked.data;
+  const result = await changeBaseEntry(who, baseId, tableId, at.data.entryId, {
+    version,
+    values: readValues(page.items, values),
+    after,
+  });
+  if ("entry" in result) {
+    return { status: "moved", entry: result.entry, behind: result.behind };
+  }
+  switch (result.status) {
+    case "version_conflict":
+      return refused(CHANGED);
+    case "invalid_after":
+      return refused(
+        "Die Stelle gibt es nicht mehr. Prüfe den Stand und versuche es erneut.",
+      );
+    case "invalid_value":
+      return refused(refusal(result, page.items, values));
+    default:
+      return refused(whyNot(result.status));
+  }
 }
 
 /** Adds a copy of an entry behind it. */

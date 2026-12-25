@@ -42,8 +42,10 @@ import type { EntryField, ShownAs } from "./types";
 import {
   entriesQuery,
   missingNotes,
+  pagePresentation,
   readAddress,
   shownDisplay,
+  withLanes,
 } from "./view-options";
 
 async function readAs(
@@ -146,26 +148,29 @@ export async function loadViews(
       actor,
       baseId,
       tableId,
-      page.items.map(({ options }) => options),
+      page.items.map(({ options, presentation }) => ({
+        options,
+        presentation: pagePresentation(presentation),
+      })),
     ));
   return (
     resolved &&
     page.items.map(
       ({ id, name, shared, canChange, version, presentation }, at) => {
-        const { options, ignored } = resolved[at]!;
+        const { options: held, ignored } = resolved[at]!;
+        const shown = { presentation: pagePresentation(presentation) };
+        const options = withLanes(held, fields, shown.presentation);
         return {
           id,
           name,
           shared,
           canChange,
           version,
-          presentation,
+          ...shown,
           href:
             path +
-            entriesQuery(
-              shownDisplay({ options, presentation, view: id }, fields),
-            ),
-          ignored: missingNotes(ignored, fields),
+            entriesQuery(shownDisplay({ options, ...shown, view: id }, fields)),
+          ignored: missingNotes(ignored, fields, shown.presentation),
         };
       },
     )
@@ -374,13 +379,15 @@ export async function answerRequest(
   const place = { actor, baseId, tableId, reading };
   const fields = listed.map(entryField);
   const { entryId } = request;
-  const [windows, stand, summary, entry, offset] = await Promise.all([
+  const readEntry = () =>
+    entryId
+      ? getBaseEntry(actor, baseId, tableId, entryId, reading)
+      : undefined;
+  const [windows, stand, summary, found, offset] = await Promise.all([
     loadWindows(place, options, fields, request.windows),
     request.stand ? loadStand(place, options, fields) : undefined,
     request.summary ? loadSummaries(place, options, fields) : undefined,
-    entryId
-      ? getBaseEntry(actor, baseId, tableId, entryId, reading)
-      : undefined,
+    readEntry(),
     entryId && request.offset
       ? loadOffset(place, options, fields, entryId)
       : undefined,
@@ -395,9 +402,11 @@ export async function answerRequest(
   }
   if (!windows || stand === null || summary === null) return null;
   const trash =
-    entryId && entry === null
+    entryId && found === null
       ? await findTrashedBaseEntry(actor, baseId, tableId, entryId)
       : undefined;
+  // Restored between the two it is in neither. As a lost one it would end what is being written on it.
+  const entry = trash === null ? await readEntry() : found;
   const answer = { windows, stand, summary, entry, trash, offset };
   const named = namedIn(fields, options, answer);
   const people =
@@ -409,6 +418,8 @@ export type FirstEntries = {
   stand: Stand;
   /** Of firstPages, in their order. */
   windows: BaseEntry[][];
+  /** As in firstPages. */
+  byLane?: boolean;
   /** Whom the page can name: who sees the base and whom the entries, groups and filter name. */
   people: BasePerson[];
   /** The one that the address names. Null when the table has none, whatever the reason. */
@@ -423,6 +434,7 @@ export async function loadFirst(
   options: BaseViewOptions,
   shown: EntryField[],
   entryId: string | null = null,
+  byLane = false,
 ): Promise<FirstEntries | null | TooSlow> {
   const place = { actor, baseId, tableId, reading: readingFor(options) };
   const [stand, entry] = await Promise.all([
@@ -436,12 +448,13 @@ export async function loadFirst(
     place,
     options,
     shown,
-    firstPages(stand).map(windowOf),
+    firstPages(stand, byLane).map(windowOf),
   );
   if (!windows || windows === "too_slow") return windows;
   return {
     stand,
     windows,
+    byLane,
     entry,
     people: await listBasePeople(actor, baseId, [
       ...new Set([

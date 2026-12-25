@@ -131,14 +131,18 @@ export class EntryWindows {
   private more: Page[] = [];
 
   constructor(
-    { stand, windows }: Pick<FirstEntries, "stand" | "windows">,
+    {
+      stand,
+      windows,
+      byLane,
+    }: Pick<FirstEntries, "stand" | "windows" | "byLane">,
     private load: LoadEntries,
   ) {
     this.state = {
       stand,
       sections: sectionsOf(stand),
       pages: new Map(
-        firstPages(stand).map((page, at) => [
+        firstPages(stand, byLane).map((page, at) => [
           page.key,
           { page, entries: windows[at] ?? [], round: 0 },
         ]),
