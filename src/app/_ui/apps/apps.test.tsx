@@ -134,22 +134,26 @@ describe("a page", () => {
     ]);
   });
 
-  it("leaves the places of forms and buttons empty without a word", () => {
-    const { container } = show(
+  it("shows a form that cannot be sent without an edit, and no button without an entry", () => {
+    show(
       pageOf([
         {
           ...place("form", 0),
           type: "form",
           title: "Bestellen",
-          background: true,
           fields: [{ fieldId: NAME, name: "Name", type: "text" }],
         },
         { ...place("knopf", 2), type: "button", label: "Los" },
       ]),
+      { lockedNote: "Im Editor wird nichts gesendet." },
     );
-    const places = [...container.querySelectorAll("[data-block]")];
-    expect(places).toHaveLength(2);
-    for (const one of places) expect(one.childNodes).toHaveLength(0);
+    expect(screen.getByRole("heading", { name: "Bestellen" })).toBeTruthy();
+    expect(
+      screen.getByRole("textbox", { name: "Name" }).closest("fieldset")!
+        .disabled,
+    ).toBe(true);
+    expect(screen.getByText("Im Editor wird nichts gesendet.")).toBeTruthy();
+    expect(screen.queryByRole("button")).toBeNull();
   });
 
   it("shows headings, and lines as they were written", () => {

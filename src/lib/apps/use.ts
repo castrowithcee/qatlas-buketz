@@ -21,7 +21,7 @@ type Look = {
   icon: string | null;
   /** #rrggbb. */
   color: string | null;
-  /** Whether the actor may change the fields that are marked as editable. */
+  /** Whether the actor may change the fields that are marked as editable, send forms and press buttons. */
   canEdit: boolean;
 };
 export type GrantedApp = Look;
@@ -72,12 +72,19 @@ export function listGrantedApps(
 }
 
 type Block<T extends AppBlock["type"]> = Extract<AppBlock, { type: T }>;
-type FormField = {
+export type FormField = {
   fieldId: string;
   /** The label of the form, or the name of the field without one. */
   name: string;
   type: BaseFieldType;
+  /** By the form, or by the table when nothing else fills the field. */
   required?: boolean;
+  /** Only of a link: whether it takes several entries. */
+  multiple?: boolean;
+  /** Of a number that is no plain one. */
+  format?: NumberFormat;
+  /** Of a select those that can be chosen. */
+  options?: AppOption[];
 };
 type Frame = Pick<AppBlock, "id" | "x" | "y" | "w" | "h" | "background">;
 /** As in the document of the app, without all that only the server applies or knows. */
@@ -89,6 +96,8 @@ export type OpenAppBlock = Frame &
     | Pick<Block<"linked">, "type" | "fieldId">
     | (Pick<Block<"form">, "type" | "title" | "thanks"> & {
         fields: FormField[];
+        /** Nobody can send it right now, because its table demands something that the form does not ask for. */
+        closed?: boolean;
       })
     | Pick<Block<"button">, "type" | "label">
     | (Pick<Block<"view">, "type" | "editable"> & {

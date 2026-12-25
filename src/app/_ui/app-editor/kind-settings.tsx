@@ -19,7 +19,7 @@ type Table = AppEditorOptions["tables"][number];
 type ViewBlock = Extract<AppBlock, { type: "view" }>;
 
 /** Changes the block if it still is of this type. */
-function changeOf<T extends AppBlock["type"]>(
+export function changeOf<T extends AppBlock["type"]>(
   onChange: BlockSettingsProps["onChange"],
   type: T,
 ) {
@@ -64,7 +64,7 @@ export function TextSettings({ block, onChange }: BlockSettingsProps) {
   );
 }
 
-const pageTable = ({ page, options }: BlockSettingsProps) =>
+export const pageTable = ({ page, options }: BlockSettingsProps) =>
   page.kind === "list"
     ? options.tables.find(({ id }) => id === page.tableId)
     : undefined;

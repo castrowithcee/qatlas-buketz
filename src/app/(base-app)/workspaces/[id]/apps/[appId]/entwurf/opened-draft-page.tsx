@@ -24,6 +24,7 @@ export function OpenedDraftPage({
         appId,
         page.id,
         "In der App änderbar. Im Entwurf wird nur gelesen.",
+        "Im Entwurf wird nichts gesendet oder ausgelöst.",
       ),
     [workspaceId, appId, page.id],
   );

@@ -20,10 +20,11 @@ export function OpenedPage({
   fields,
   timeZone,
   account: { id, name },
-}: Shown & { account: AppPerson }) {
+  canEdit,
+}: Shown & { account: AppPerson; canEdit: boolean }) {
   const data = useMemo(
-    () => apiAppData(appId, page.id, { id, name }),
-    [appId, page.id, id, name],
+    () => apiAppData(appId, page.id, { id, name }, canEdit),
+    [appId, page.id, id, name, canEdit],
   );
   const address = useEntryAddress();
   return (
@@ -65,6 +66,7 @@ export function OpenedPageAs({
         soon(() => router.refresh()),
       ),
       editableNote: `Für ${name} änderbar`,
+      lockedNote: `In der Ansicht als ${name} wird nur gelesen.`,
     };
   }, [workspaceId, appId, page.id, id, name, router]);
   const address = useEntryAddress();
