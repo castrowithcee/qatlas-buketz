@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
+import type { BaseFilter } from "@/lib/bases/entry-filter";
 import { summarizeBaseEntries } from "@/lib/bases/entry-query";
 import { resolveShownBase } from "@/lib/bases/page-views";
 import { loadPublicSource } from "@/lib/bases/public-content";
@@ -39,6 +40,8 @@ export type PublicLinkTarget = {
   /** The page or teamspace that the link was made for. */
   kind: "page" | "teamspace";
   title: string;
+  /** Whether search engines may list its pages. */
+  searchable: boolean;
 };
 
 export type PagePublicBase = BaseBlock & {
@@ -97,7 +100,7 @@ async function selectLinks(
        SELECT p.parent_id, a.depth + 1 FROM above a JOIN page p ON p.id = a.id WHERE p.parent_id IS NOT NULL
      )
      SELECT s.id, CASE WHEN s.page_id IS NULL THEN 'teamspace' ELSE 'page' END AS kind,
-            COALESCE(p.title, t.name) AS title
+            COALESCE(p.title, t.name) AS title, s.searchable
        FROM public_share s
        LEFT JOIN above a ON a.id = s.page_id
        LEFT JOIN page p ON p.id = s.page_id
@@ -180,6 +183,7 @@ async function planBlock(
     source.uses,
     withLanes(view.options, source.fields, view.presentation),
     view.presentation,
+    view.ignored,
   );
   if (typeof plan === "string") return { status: plan };
   return {
@@ -311,6 +315,9 @@ export type PublicBasePreview = {
   /** Null for one that is made for this place, and without any. */
   view: string | null;
   presentation: BaseViewPresentation;
+  /** Of the table, which alone decides which entries there are. */
+  filter: BaseFilter;
+  tableId: string;
   /** Null when counting takes too long. */
   entries: number | null;
   /** Whether it is public already, as the view was then. */
@@ -373,6 +380,7 @@ async function prepare(
     page: page.title,
     link,
     ...{ base, table, view, presentation, isRenewal: grant !== undefined },
+    ...{ filter: definition.filter, tableId: definition.tableId },
     ...told,
   };
   const count = await summarizeBaseEntries(

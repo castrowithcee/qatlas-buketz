@@ -6,7 +6,7 @@ import type { FormulaType } from "@/lib/formulas/types";
 import type { BaseField } from "./fields";
 import { planPublicBase, stillPublic } from "./public-rules";
 import type { BaseViewPresentation } from "./rules";
-import { baseViewOptionsSchema } from "./view-options";
+import { baseViewOptionsSchema, type IgnoredBasePart } from "./view-options";
 
 const field = (
   id: string,
@@ -44,12 +44,14 @@ const plan = (
   uses: Record<string, string[]> = {},
   options: Partial<typeof usual> = {},
   presentation: BaseViewPresentation = "table",
+  ignored: IgnoredBasePart[] = [],
 ) =>
   planPublicBase(
     { tableId: "t", fields },
     new Map(Object.entries(uses)),
     { ...usual, ...options },
     presentation,
+    ignored,
   );
 function planned(...given: Parameters<typeof plan>) {
   const found = plan(...given);
@@ -155,6 +157,77 @@ describe("what of a view may be public", () => {
     expect(
       planned(fields, {}, { ...condition("p", "somebody"), fields: [] }).used,
     ).toEqual([{ name: "Feld p", type: "person", for: ["filter"] }]);
+  });
+});
+
+describe("a view that has lost a part", () => {
+  const fields = [field("n"), field("s", "single_select")];
+  it.each<[IgnoredBasePart, boolean]>([
+    [{ key: "filter", fieldId: "gone" }, false],
+    // One value of several: somebody who is gone, an option.
+    [{ key: "filter", fieldId: "n", value: "x" }, false],
+    [{ key: "sort", fieldId: "gone" }, false],
+    [{ key: "group", fieldId: "gone" }, false],
+    // Of a board nobody chose columns for, and what decides nothing.
+    [{ key: "group", fieldId: null }, true],
+    [{ key: "fields", fieldId: "gone" }, true],
+    [{ key: "widths", fieldId: "gone" }, true],
+  ])("without %o can be shown: %s", (part, isShown) => {
+    const found = plan(fields, {}, {}, "board", [part]);
+    expect(found === "unavailable_filter").toBe(!isShown);
+  });
+});
+
+describe("a filter or an order by what lies elsewhere", () => {
+  const link = field("l", "link", {
+    link: { kind: "page", multiple: true, target: null },
+  } as Partial<BaseField>);
+  const lookup = field("u", "lookup", {
+    lookup: {
+      linkFieldId: "l",
+      aggregation: "count",
+      target: null,
+    },
+  } as Partial<BaseField>);
+  const fields = [
+    field("n"),
+    link,
+    lookup,
+    formula("f"),
+    formula("over"),
+    formula("other"),
+    formula("fine"),
+  ];
+  const uses = {
+    f: ["u"],
+    over: ["f"],
+    other: ["elsewhere"],
+    fine: ["n"],
+  };
+  it("is refused, also over formulas", () => {
+    for (const id of ["l", "u", "f", "over", "other"]) {
+      expect(plan(fields, uses, condition(id, "x")), id).toBe("linked_filter");
+      expect(
+        plan(fields, uses, { sort: [{ fieldId: id, descending: false }] }),
+        id,
+      ).toBe("linked_filter");
+    }
+    expect(typeof plan(fields, uses, condition("fine", "x"))).toBe("object");
+  });
+
+  it("holds back what was confirmed", () => {
+    const { definition } = planned(fields, uses, condition("n", "x"));
+    const changed = {
+      ...definition,
+      filter: condition("l", "x").filter,
+      prints: {
+        ...definition.prints,
+        l: JSON.stringify(["link", "page", null, null]),
+      },
+    };
+    const known = new Map(Object.entries(uses));
+    expect(stillPublic(definition, fields, known)).not.toBeNull();
+    expect(stillPublic(changed, fields, known)).toBeNull();
   });
 });
 

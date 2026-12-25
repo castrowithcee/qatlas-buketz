@@ -1,12 +1,13 @@
 import type { PoolClient } from "pg";
 import { readAuthEnv } from "@/lib/auth/config";
 import { publicFilePath, publicSharePath } from "@/lib/auth/routes";
+import { MAX_PUBLIC_CHARACTERS } from "@/lib/bases/public-budget";
 import {
   publicBaseContentSchema,
   type PublicBaseContent,
 } from "@/lib/bases/public-format";
 import { renderPublicPage } from "@/lib/pages/collab";
-import { listBaseBlocks, type BaseBlock } from "@/lib/pages/collab/targets";
+import type { BaseBlock } from "@/lib/pages/collab/targets";
 import { toPageBody, type PageBody } from "@/lib/pages/view";
 import { getStorage } from "@/lib/storage";
 import { knownSymbol } from "@/lib/symbols/library";
@@ -64,30 +65,29 @@ type ShownBase = BaseBlock & {
   content: PublicBaseContent;
 };
 
-/** The bases that blocks of the page show to everybody, one row at most for each block. */
+/** Of a block behind all that the page may show. */
+const ONLY_MORE: PublicBaseContent = {
+  presentation: "list",
+  columns: [""],
+  groups: [],
+  more: true,
+};
+
+/** The bases that blocks of the page show to everybody, in the order of the page. */
 async function readBases(
   client: PoolClient,
   token: string,
   pageId: string,
-  { content }: PageRow,
 ): Promise<ShownBase[]> {
-  const page = JSON.parse(content ?? "{}") as { content?: unknown[] };
-  const blocks = listBaseBlocks(page.content ?? []);
-  if (blocks.length === 0) return [];
   const { rows } = await client.query<
-    BaseBlock & { name: string; table: string; content: string }
+    BaseBlock & { name: string; table: string; content: string | null }
   >(
-    `SELECT n.base AS "baseId", n.view AS "viewId", b.name, b.table_name AS "table", b.content
-       FROM unnest($3::uuid[], $4::uuid[]) AS n (base, view)
-      CROSS JOIN LATERAL app.read_public_base($1, $2, n.base, n.view) b`,
-    [
-      token,
-      pageId,
-      blocks.map(({ baseId }) => baseId),
-      blocks.map(({ viewId }) => viewId),
-    ],
+    `SELECT base_id AS "baseId", view_id AS "viewId", name, table_name AS "table", content
+       FROM app.read_public_base($1, $2, $3)`,
+    [token, pageId, MAX_PUBLIC_CHARACTERS],
   );
   return rows.flatMap(({ content, ...base }) => {
+    if (content === null) return { ...base, content: ONLY_MORE };
     // Whatever has another form, such as one of a later version, stays hidden.
     const read = publicBaseContentSchema.safeParse(JSON.parse(content));
     return read.success ? { ...base, content: read.data } : [];
@@ -126,7 +126,9 @@ export async function getPublicSite(
     );
     const page = read.rows[0];
     if (!page) return null;
-    const bases = await readBases(client, token, id, page);
+    const bases = page.content?.includes('"base"')
+      ? await readBases(client, token, id)
+      : [];
     return { name: tree.name, pages, page: { id, ...page, bases } };
   });
   if (!found) return null;

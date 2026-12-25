@@ -33,8 +33,15 @@ CREATE TABLE app.public_base (
   -- Null until it is made, and as long as it cannot be told what may be shown.
   content       jsonb       CHECK (jsonb_typeof(content) = 'object' AND octet_length(content::text) <= 4000000),
   withheld      boolean     GENERATED ALWAYS AS (content IS NULL AND read_at IS NOT NULL) STORED,
+  -- What a page reads at most is counted before anything is read.
+  size          integer     GENERATED ALWAYS AS (octet_length(content::text)) STORED,
+  -- Transactions that began before the grant could be seen did not note their changes. Until all of them are over,
+  -- the content is not final: `fence` is the first one that began later.
+  settled       boolean     NOT NULL DEFAULT false,
+  fence         xid8,
   UNIQUE NULLS NOT DISTINCT (share_id, page_id, base_id, view_id),
-  FOREIGN KEY (page_id, place_id, workspace_id) REFERENCES app.page (id, place_id, workspace_id) ON DELETE CASCADE,
+  -- Without its place: a page that moves ends this with a mark, which comes after the statement.
+  FOREIGN KEY (page_id) REFERENCES app.page (id) ON DELETE CASCADE,
   FOREIGN KEY (base_id, workspace_id) REFERENCES app.base (id, workspace_id) ON DELETE CASCADE,
   FOREIGN KEY (table_id, base_id, workspace_id)
     REFERENCES app.base_table_with_trash (id, base_id, workspace_id) ON DELETE CASCADE
@@ -51,14 +58,27 @@ REVOKE ALL ON app.public_base FROM buketz_app;
 GRANT SELECT (id, workspace_id, share_id, place_id, page_id, base_id, table_id, view_id, print, version, withheld),
       DELETE ON app.public_base TO buketz_app;
 
+-- Those that are over for good, until the worker removes them. What ends them only adds a row here and locks
+-- nothing: it happens while places, memberships or accounts are changed, whose order of locks knows no public page.
+CREATE TABLE app.public_base_ended (id uuid NOT NULL);
+CREATE INDEX public_base_ended_id_idx ON app.public_base_ended (id);
+REVOKE ALL ON app.public_base_ended FROM buketz_app;
+ALTER TABLE app.public_base_ended ENABLE ROW LEVEL SECURITY;
+CREATE FUNCTION app.ended_public_bases() RETURNS SETOF uuid
+  LANGUAGE sql STABLE SECURITY DEFINER
+  SET search_path = pg_catalog, pg_temp
+AS $$ SELECT e.id FROM app.public_base_ended e $$;
+
 -- For a person who manages the place of the page or the base. Either of them may end it.
 ALTER TABLE app.public_base ENABLE ROW LEVEL SECURITY;
 CREATE POLICY public_base_select ON app.public_base FOR SELECT
   USING ((SELECT app.acting_token()) IS NULL
+         AND id NOT IN (SELECT app.ended_public_bases())
          AND (place_id IN (SELECT app.places_with_permission('project.manage'))
            OR base_id IN (SELECT app.places_with_permission('project.manage'))));
 CREATE POLICY public_base_delete ON app.public_base FOR DELETE
   USING (app.acting_token() IS NULL
+         AND id NOT IN (SELECT app.ended_public_bases())
          AND (app.has_place_permission(place_id, 'project.manage')
            OR app.has_place_permission(base_id, 'project.manage')));
 
@@ -69,58 +89,106 @@ ALTER TABLE app.public_base_change ENABLE ROW LEVEL SECURITY;
 
 -- ---------------------------------------------------------------------------------------- what is shown
 
--- Whether the stored content of a page has a block with exactly this base and view.
+-- The blocks with a base in the stored content of a page, by their first place in it.
+CREATE FUNCTION app.bases_on_page(content jsonb) RETURNS TABLE (base text, view text, at bigint)
+  LANGUAGE sql IMMUTABLE
+  SET search_path = pg_catalog, pg_temp
+AS $$
+  SELECT lower(b.block #>> '{attrs,base}'), lower(b.block #>> '{attrs,view}'), min(b.at)
+    FROM jsonb_path_query(content, 'strict $.** ? (@.type == "base")') WITH ORDINALITY b (block, at)
+   GROUP BY 1, 2
+$$;
 CREATE FUNCTION app.page_shows_base(content jsonb, base uuid, view uuid) RETURNS boolean
   LANGUAGE sql IMMUTABLE
   SET search_path = pg_catalog, pg_temp
 AS $$
-  SELECT EXISTS (
-    SELECT 1 FROM jsonb_path_query(content, 'strict $.** ? (@.type == "base")') b (block)
-     WHERE lower(b.block #>> '{attrs,base}') = base::text
-       AND lower(b.block #>> '{attrs,view}') IS NOT DISTINCT FROM view::text)
+  SELECT EXISTS (SELECT 1 FROM app.bases_on_page(content) b
+                  WHERE b.base = $2::text AND b.view IS NOT DISTINCT FROM $3::text)
 $$;
 
+-- Whether the account can still show a table of a base in this place.
+CREATE FUNCTION app.may_show_base(account uuid, place uuid, base uuid, of_table uuid) RETURNS boolean
+  LANGUAGE sql STABLE
+  SET search_path = pg_catalog, pg_temp
+AS $$
+  SELECT EXISTS (SELECT 1 FROM app.auth_user u
+                  WHERE u.id = account AND u.locked_at IS NULL AND u.deleted_at IS NULL)
+     AND EXISTS (SELECT 1 FROM app.base_table_with_trash t
+                  WHERE t.id = of_table AND t.base_id = base AND t.deleted_at IS NULL)
+     AND NOT app.is_private_place(place) AND NOT app.is_private_place(base)
+     AND NOT app.is_place_trashed(place) AND NOT app.is_place_trashed(base)
+     AND app.account_has_place_permission(account, place, 'project.manage')
+     AND app.account_has_place_permission(account, base, 'project.manage')
+$$;
 -- Whether all of it still holds, apart from the block, the link itself and the switch of the workspace.
 CREATE FUNCTION app.is_public_base_valid(of app.public_base) RETURNS boolean
   LANGUAGE sql STABLE
   SET search_path = pg_catalog, pg_temp
 AS $$
-  SELECT EXISTS (
-    SELECT 1
-      FROM app.public_share s
-      JOIN app.base_table_with_trash t ON t.id = (of).table_id AND t.base_id = (of).base_id AND t.deleted_at IS NULL
-      JOIN app.auth_user u ON u.id = (of).created_by AND u.locked_at IS NULL AND u.deleted_at IS NULL
-     WHERE s.id = (of).share_id AND s.place_id = (of).place_id
-       AND app.is_page_published(s.place_id, s.page_id, (of).page_id)
-       AND NOT app.is_private_place(s.place_id) AND NOT app.is_private_place((of).base_id)
-       AND NOT app.is_place_trashed(s.place_id) AND NOT app.is_place_trashed((of).base_id)
-       AND app.account_has_place_permission(u.id, s.place_id, 'project.manage')
-       AND app.account_has_place_permission(u.id, (of).base_id, 'project.manage'))
+  SELECT NOT EXISTS (SELECT 1 FROM app.public_base_ended e WHERE e.id = (of).id)
+     AND EXISTS (SELECT 1 FROM app.public_share s
+                  WHERE s.id = (of).share_id AND s.place_id = (of).place_id
+                    AND app.is_page_published(s.place_id, s.page_id, (of).page_id))
+     AND app.may_show_base((of).created_by, (of).place_id, (of).base_id, (of).table_id)
 $$;
-REVOKE EXECUTE ON FUNCTION app.page_shows_base(jsonb, uuid, uuid), app.is_public_base_valid(app.public_base)
-  FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION app.bases_on_page(jsonb), app.page_shows_base(jsonb, uuid, uuid),
+  app.may_show_base(uuid, uuid, uuid, uuid), app.is_public_base_valid(app.public_base) FROM PUBLIC;
 
--- What a block of a public page shows of its base. Like the other functions app.read_public_*: it takes the link
--- itself, checks it in full every time and does not ask who is acting. No row for everything that is not public,
--- whatever the reason.
-CREATE FUNCTION app.read_public_base(link text, page uuid, base uuid, view uuid)
-  RETURNS TABLE (name text, table_name text, content text)
+-- What the blocks of a public page show of their bases. Like the other functions app.read_public_*: it takes the
+-- link itself, checks it in full every time and does not ask who is acting. No row for every block that is not
+-- public, whatever the reason. most: no further content once this many characters have been read.
+CREATE FUNCTION app.read_public_base(link text, page uuid, most integer)
+  RETURNS TABLE (base_id uuid, view_id uuid, name text, table_name text, content text)
   LANGUAGE sql STABLE SECURITY DEFINER
   SET search_path = pg_catalog, pg_temp
 AS $$
-  SELECT x.name, t.name, b.content::text
-    FROM app.public_share s
-    JOIN app.public_base b ON b.share_id = s.id AND b.page_id = page AND b.base_id = base
-                          AND b.view_id IS NOT DISTINCT FROM view
-    JOIN app.base x ON x.id = b.base_id
-    JOIN app.base_table_with_trash t ON t.id = b.table_id
-    JOIN app.page_content c ON c.page_id = b.page_id
-   WHERE s.token = link AND b.content IS NOT NULL
-     AND EXISTS (SELECT 1 FROM app.open_public_share(link))
-     AND app.is_public_base_valid(b) AND app.page_shows_base(c.content, base, view)
+  WITH opened AS MATERIALIZED (
+    SELECT s.id, s.place_id FROM app.public_share s
+     WHERE s.token = link AND EXISTS (SELECT 1 FROM app.open_public_share(link))
+       AND app.is_page_published(s.place_id, s.page_id, page)
+  ), block AS MATERIALIZED (
+    SELECT b.base, b.view, b.at FROM app.page_content c CROSS JOIN LATERAL app.bases_on_page(c.content) b
+     WHERE c.page_id = page AND EXISTS (SELECT 1 FROM opened)
+  ), granted AS MATERIALIZED (
+    SELECT g.id, g.base_id, g.view_id, g.table_id, g.place_id, g.created_by, g.size, b.at
+      FROM opened s
+      JOIN app.public_base g ON g.share_id = s.id AND g.page_id = page AND g.place_id = s.place_id
+      -- The first two find the blocks at once, the last one is exact.
+      JOIN block b ON b.base = g.base_id::text AND COALESCE(b.view, '') = COALESCE(g.view_id::text, '')
+                  AND b.view IS NOT DISTINCT FROM g.view_id::text
+     WHERE g.size IS NOT NULL AND NOT EXISTS (SELECT 1 FROM app.public_base_ended e WHERE e.id = g.id)
+  -- Once for all blocks of a table: OFFSET 0 keeps the check behind the DISTINCT.
+  ), allowed AS MATERIALIZED (
+    SELECT o.table_id, o.created_by
+      FROM (SELECT DISTINCT g.table_id, g.created_by, g.place_id, g.base_id FROM granted g OFFSET 0) o
+     WHERE app.may_show_base(o.created_by, o.place_id, o.base_id, o.table_id)
+  ), shown AS (
+    SELECT g.*, sum(g.size) OVER (ORDER BY g.at) - g.size AS before
+      FROM granted g JOIN allowed a ON a.table_id = g.table_id AND a.created_by = g.created_by
+  )
+  SELECT n.base_id, n.view_id, x.name, t.name,
+         CASE WHEN n.before < most THEN (SELECT p.content::text FROM app.public_base p WHERE p.id = n.id) END
+    FROM shown n
+    JOIN app.base x ON x.id = n.base_id
+    JOIN app.base_table_with_trash t ON t.id = n.table_id
+   ORDER BY n.at
 $$;
 
 -- ------------------------------------------------------------------------------------- showing it
+
+-- The page and those above it, from below.
+CREATE FUNCTION app.pages_above(page uuid) RETURNS uuid[]
+  LANGUAGE sql STABLE
+  SET search_path = pg_catalog, pg_temp
+AS $$
+  WITH RECURSIVE up (id, parent_id, depth) AS (
+    SELECT p.id, p.parent_id, 0 FROM app.page p WHERE p.id = page
+    UNION ALL
+    SELECT p.id, p.parent_id, u.depth + 1 FROM up u JOIN app.page p ON p.id = u.parent_id
+  )
+  SELECT COALESCE(array_agg(u.id ORDER BY u.depth), '{}') FROM up u
+$$;
+REVOKE EXECUTE ON FUNCTION app.pages_above(uuid) FROM PUBLIC;
 
 -- Shows a base in a block, or again after its view has changed. expected is the version that is there, null for
 -- none. False when something of it no longer fits, whatever it is: src/lib/shares/public-bases.ts has told why before.
@@ -132,7 +200,7 @@ AS $$
 DECLARE
   place CONSTANT uuid := (SELECT s.place_id FROM app.public_share s WHERE s.id = share);
   ws uuid;
-  is_done boolean;
+  way uuid[];
 BEGIN
   IF app.acting_account() IS NULL OR app.acting_token() IS NOT NULL THEN
     RAISE EXCEPTION 'only a person publishes a base'
@@ -141,27 +209,45 @@ BEGIN
   IF place IS NULL THEN
     RETURN false;
   END IF;
-  -- Whoever deletes one of the places or takes the right there waits, as in app.check_public_share.
+  -- Whoever deletes one of the places, takes the right there or locks the account waits, as in
+  -- app.check_public_share. Places, memberships, accounts, pages, share: in the order of everybody else.
   PERFORM app.lock_place_members(p.id) FROM (SELECT unnest(ARRAY[place, base]) AS id ORDER BY 1) p;
   PERFORM app.lock_places(ARRAY[place, base]);
+  PERFORM 1 FROM app.workspace_member m JOIN app.place p ON p.id = place AND p.workspace_id = m.workspace_id
+    WHERE m.user_id = app.acting_account() FOR SHARE OF m;
+  PERFORM app.lock_assignee(app.acting_account());
+  PERFORM 1 FROM app.auth_user u WHERE u.id = app.acting_account() FOR SHARE;
   PERFORM 1 FROM app.base_table_with_trash t WHERE t.id = of_table FOR SHARE;
-  SELECT p.workspace_id INTO ws FROM app.page p WHERE p.id = page AND p.place_id = place FOR SHARE;
+  -- With all pages above it, so that none of them leaves the share meanwhile. One that did while this waited has
+  -- another way up now.
+  way := app.pages_above(page);
+  PERFORM 1 FROM app.page p WHERE p.id = ANY (way) ORDER BY p.id FOR SHARE;
+  IF app.pages_above(page) <> way THEN
+    RETURN false;
+  END IF;
+  SELECT p.workspace_id INTO ws FROM app.page p WHERE p.id = page AND p.place_id = place;
   -- So that the block does not go meanwhile.
   PERFORM 1 FROM app.page_content c WHERE c.page_id = page FOR SHARE;
   PERFORM 1 FROM app.public_share s WHERE s.id = share FOR KEY SHARE;
   IF NOT FOUND OR ws IS NULL
      OR NOT app.has_place_permission(place, 'project.manage') OR NOT app.has_place_permission(base, 'project.manage')
      OR NOT EXISTS (SELECT 1 FROM app.base b WHERE b.id = base AND b.workspace_id = ws)
-     OR NOT EXISTS (SELECT 1 FROM app.base_table_with_trash t WHERE t.id = of_table AND t.base_id = base)
+     OR NOT app.may_show_base(app.acting_account(), place, base, of_table)
      OR NOT EXISTS (SELECT 1 FROM app.workspace_setting s WHERE s.workspace_id = ws AND s.public_shares)
      OR (view IS NOT NULL AND NOT EXISTS (
            SELECT 1 FROM app.base_view v WHERE v.id = view AND v.table_id = of_table
             UNION ALL SELECT 1 FROM app.base_page_view v WHERE v.id = view AND v.table_id = of_table))
      OR NOT EXISTS (SELECT 1 FROM app.page_content c WHERE c.page_id = page AND app.page_shows_base(c.content, base, view))
+     OR NOT EXISTS (SELECT 1 FROM app.public_share s
+                     WHERE s.id = share AND app.is_page_published(s.place_id, s.page_id, page))
   THEN
     RETURN false;
   END IF;
   IF expected IS NULL THEN
+    -- One that is over and not removed yet.
+    DELETE FROM app.public_base b
+     WHERE b.share_id = share AND b.page_id = page AND b.base_id = base AND b.view_id IS NOT DISTINCT FROM view
+       AND b.id IN (SELECT e.id FROM app.public_base_ended e);
     INSERT INTO app.public_base (workspace_id, share_id, place_id, page_id, base_id, table_id, view_id,
                                  definition, print, created_by)
     VALUES (ws, share, place, page, base, of_table, view, shown, shown_print, app.acting_account())
@@ -170,18 +256,11 @@ BEGIN
     UPDATE app.public_base b
        SET table_id = of_table, definition = shown, print = shown_print, version = b.version + 1,
            created_by = app.acting_account(), due_at = now(), claim = NULL, claimed_until = NULL, read_at = NULL,
-           content = NULL
+           content = NULL, settled = false, fence = NULL
      WHERE b.share_id = share AND b.page_id = page AND b.base_id = base AND b.view_id IS NOT DISTINCT FROM view
-       AND b.version = expected;
+       AND b.version = expected AND b.id NOT IN (SELECT e.id FROM app.public_base_ended e);
   END IF;
-  is_done := FOUND;
-  IF is_done AND NOT (SELECT app.is_public_base_valid(b) FROM app.public_base b
-                       WHERE b.share_id = share AND b.page_id = page AND b.base_id = base
-                         AND b.view_id IS NOT DISTINCT FROM view) THEN
-    RAISE EXCEPTION 'nothing in a personal area is published, nor what is deleted or not part of the share'
-      USING ERRCODE = 'check_violation', CONSTRAINT = 'public_base_target';
-  END IF;
-  RETURN is_done;
+  RETURN FOUND;
 END;
 $$;
 
@@ -195,23 +274,25 @@ AS $$
 BEGIN
   CASE TG_TABLE_NAME
     WHEN 'trashed_place' THEN
-      DELETE FROM app.public_base b WHERE b.base_id = COALESCE(NEW.place_id, OLD.place_id);
+      INSERT INTO app.public_base_ended
+      SELECT b.id FROM app.public_base b WHERE b.base_id = COALESCE(NEW.place_id, OLD.place_id);
     WHEN 'base_table_with_trash' THEN
-      DELETE FROM app.public_base b WHERE b.table_id = NEW.id;
+      INSERT INTO app.public_base_ended SELECT b.id FROM app.public_base b WHERE b.table_id = NEW.id;
     WHEN 'page_content' THEN
-      DELETE FROM app.public_base b
+      INSERT INTO app.public_base_ended
+      SELECT b.id FROM app.public_base b
        WHERE b.page_id = NEW.page_id AND NOT app.page_shows_base(NEW.content, b.base_id, b.view_id);
     WHEN 'page' THEN
       IF NEW.place_id <> OLD.place_id OR NEW.deleted_at IS NOT NULL THEN
-        DELETE FROM app.public_base b WHERE b.page_id = NEW.id;
-      ELSE
-        -- It may have left the shared page above it, with everything below.
-        DELETE FROM app.public_base b USING app.public_share s
-         WHERE b.place_id = NEW.place_id AND s.id = b.share_id AND s.page_id IS NOT NULL
-           AND NOT app.is_page_published(s.place_id, s.page_id, b.page_id);
+        INSERT INTO app.public_base_ended SELECT b.id FROM app.public_base b WHERE b.page_id = NEW.id;
       END IF;
+      -- It may have left the shared page above it, with everything below.
+      INSERT INTO app.public_base_ended
+      SELECT b.id FROM app.public_base b JOIN app.public_share s ON s.id = b.share_id
+       WHERE b.place_id = OLD.place_id AND s.page_id IS NOT NULL
+         AND NOT app.is_page_published(s.place_id, s.page_id, b.page_id);
   END CASE;
-  RETURN NEW;
+  RETURN NULL;
 END;
 $$;
 CREATE TRIGGER trashed_place_public_bases AFTER INSERT OR DELETE ON app.trashed_place
@@ -221,16 +302,64 @@ CREATE TRIGGER base_table_public_bases AFTER UPDATE OF deleted_at ON app.base_ta
   EXECUTE FUNCTION app.end_public_bases();
 CREATE TRIGGER page_content_public_bases AFTER UPDATE ON app.page_content
   FOR EACH ROW WHEN (OLD.content IS DISTINCT FROM NEW.content) EXECUTE FUNCTION app.end_public_bases();
--- BEFORE, because the foreign key looks at the end of the statement.
-CREATE TRIGGER page_end_public_bases BEFORE UPDATE OF place_id, deleted_at ON app.page
-  FOR EACH ROW WHEN (OLD.place_id <> NEW.place_id OR (OLD.deleted_at IS NULL AND NEW.deleted_at IS NOT NULL))
-  EXECUTE FUNCTION app.end_public_bases();
-CREATE TRIGGER page_leaves_public_bases AFTER UPDATE OF parent_id ON app.page
-  FOR EACH ROW WHEN (OLD.place_id = NEW.place_id AND OLD.parent_id IS DISTINCT FROM NEW.parent_id)
+CREATE TRIGGER page_public_bases AFTER UPDATE OF place_id, deleted_at, parent_id ON app.page
+  FOR EACH ROW WHEN (OLD.place_id <> NEW.place_id OR OLD.parent_id IS DISTINCT FROM NEW.parent_id
+                     OR (OLD.deleted_at IS NULL AND NEW.deleted_at IS NOT NULL))
   EXECUTE FUNCTION app.end_public_bases();
 
--- What no trigger sees: the publisher lost a role or a group, or the account was locked. app.read_public_base has
--- given nothing since then already.
+-- In the same transaction in which somebody loses the right to show them, so that they do not come back with it.
+CREATE FUNCTION app.end_lost_public_bases() RETURNS trigger
+  LANGUAGE plpgsql SECURITY DEFINER
+  SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+  affected uuid[];
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM app.public_base) THEN
+    RETURN NULL;
+  END IF;
+  CASE TG_TABLE_NAME
+    WHEN 'auth_user' THEN
+      affected := ARRAY(SELECT b.id FROM app.public_base b JOIN app.auth_user u ON u.id = b.created_by
+                         WHERE u.locked_at IS NOT NULL OR u.deleted_at IS NOT NULL);
+    WHEN 'role_permission' THEN
+      affected := ARRAY(SELECT b.id FROM app.public_base b
+                         WHERE b.workspace_id IN (SELECT r.workspace_id FROM app.role r JOIN changed c ON c.role_id = r.id)
+                            OR EXISTS (SELECT 1 FROM app.role r JOIN changed c ON c.role_id = r.id
+                                        WHERE r.workspace_id IS NULL));
+    WHEN 'place_group' THEN
+      affected := ARRAY(SELECT b.id FROM app.public_base b JOIN changed c ON c.place_id IN (b.place_id, b.base_id));
+    ELSE
+      affected := ARRAY(SELECT b.id FROM app.public_base b
+                         WHERE b.created_by IN (SELECT c.user_id FROM changed c));
+  END CASE;
+  INSERT INTO app.public_base_ended
+  SELECT b.id FROM app.public_base b WHERE b.id = ANY (affected) AND NOT app.is_public_base_valid(b);
+  RETURN NULL;
+END;
+$$;
+CREATE TRIGGER auth_user_public_bases AFTER UPDATE OF locked_at, deleted_at ON app.auth_user
+  FOR EACH STATEMENT EXECUTE FUNCTION app.end_lost_public_bases();
+CREATE TRIGGER role_permission_public_bases AFTER DELETE ON app.role_permission REFERENCING OLD TABLE AS changed
+  FOR EACH STATEMENT EXECUTE FUNCTION app.end_lost_public_bases();
+CREATE TRIGGER workspace_member_public_bases_changed AFTER UPDATE ON app.workspace_member
+  REFERENCING OLD TABLE AS changed FOR EACH STATEMENT EXECUTE FUNCTION app.end_lost_public_bases();
+CREATE TRIGGER workspace_member_public_bases_removed AFTER DELETE ON app.workspace_member
+  REFERENCING OLD TABLE AS changed FOR EACH STATEMENT EXECUTE FUNCTION app.end_lost_public_bases();
+CREATE TRIGGER place_member_public_bases_changed AFTER UPDATE ON app.place_member
+  REFERENCING OLD TABLE AS changed FOR EACH STATEMENT EXECUTE FUNCTION app.end_lost_public_bases();
+CREATE TRIGGER place_member_public_bases_removed AFTER DELETE ON app.place_member
+  REFERENCING OLD TABLE AS changed FOR EACH STATEMENT EXECUTE FUNCTION app.end_lost_public_bases();
+CREATE TRIGGER place_group_public_bases_changed AFTER UPDATE ON app.place_group
+  REFERENCING OLD TABLE AS changed FOR EACH STATEMENT EXECUTE FUNCTION app.end_lost_public_bases();
+CREATE TRIGGER place_group_public_bases_removed AFTER DELETE ON app.place_group
+  REFERENCING OLD TABLE AS changed FOR EACH STATEMENT EXECUTE FUNCTION app.end_lost_public_bases();
+CREATE TRIGGER account_group_member_public_bases_changed AFTER UPDATE ON app.account_group_member
+  REFERENCING OLD TABLE AS changed FOR EACH STATEMENT EXECUTE FUNCTION app.end_lost_public_bases();
+CREATE TRIGGER account_group_member_public_bases_removed AFTER DELETE ON app.account_group_member
+  REFERENCING OLD TABLE AS changed FOR EACH STATEMENT EXECUTE FUNCTION app.end_lost_public_bases();
+
+-- Removes what is over, with whatever no trigger has seen. What somebody else holds comes next time.
 CREATE FUNCTION app.end_invalid_public_bases() RETURNS void
   LANGUAGE plpgsql VOLATILE SECURITY DEFINER
   SET search_path = pg_catalog, pg_temp
@@ -239,7 +368,9 @@ BEGIN
   IF app.acting_account() IS NOT NULL THEN
     RAISE EXCEPTION 'only the worker ends them' USING ERRCODE = 'insufficient_privilege';
   END IF;
-  DELETE FROM app.public_base b WHERE NOT app.is_public_base_valid(b);
+  DELETE FROM app.public_base b
+   WHERE b.id IN (SELECT n.id FROM app.public_base n WHERE NOT app.is_public_base_valid(n) FOR UPDATE SKIP LOCKED);
+  DELETE FROM app.public_base_ended e WHERE NOT EXISTS (SELECT 1 FROM app.public_base b WHERE b.id = e.id);
 END;
 $$;
 
@@ -288,7 +419,11 @@ BEGIN
    WHERE b.table_id IN (SELECT n.table_id FROM noted n);
   RETURN QUERY
   UPDATE app.public_base b
-     SET due_at = NULL, claim = gen_random_uuid(), claimed_until = now() + interval '1 minute'
+     SET due_at = NULL, claim = gen_random_uuid(), claimed_until = now() + interval '1 minute',
+         settled = b.settled OR COALESCE(b.fence <= pg_snapshot_xmin(pg_current_snapshot()), false),
+         -- One from beyond comes from a backup of another cluster.
+         fence = CASE WHEN b.fence <= pg_snapshot_xmax(pg_current_snapshot()) THEN b.fence
+                      ELSE pg_snapshot_xmax(pg_current_snapshot()) END
    WHERE b.id = (SELECT n.id FROM app.public_base n
                   WHERE CASE WHEN n.claim IS NULL THEN n.due_at ELSE n.claimed_until END <= now()
                     AND app.is_public_base_valid(n)
@@ -297,7 +432,8 @@ BEGIN
 END;
 $$;
 
--- again: when it has to be made again although nothing changes, null for never.
+-- again: when it has to be made again although nothing changes, null for no particular time. Every one is made again
+-- each hour, in case a change did not come through.
 CREATE FUNCTION app.keep_public_base(of uuid, of_claim uuid, made jsonb, again interval) RETURNS void
   LANGUAGE plpgsql VOLATILE SECURITY DEFINER
   SET search_path = pg_catalog, pg_temp
@@ -308,7 +444,9 @@ BEGIN
   END IF;
   -- Without the claim it was shown anew meanwhile, or another worker has taken it over.
   UPDATE app.public_base b
-     SET content = made, read_at = now(), due_at = LEAST(b.due_at, now() + again), claim = NULL, claimed_until = NULL
+     SET content = made, read_at = now(), claim = NULL, claimed_until = NULL,
+         due_at = LEAST(b.due_at, now() + again,
+                        now() + CASE WHEN b.settled THEN interval '1 hour' ELSE interval '20 seconds' END)
    WHERE b.id = of AND b.claim = of_claim;
 END;
 $$;

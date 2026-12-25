@@ -7,12 +7,13 @@ import {
   screen,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { PagePublicBase, PublicBasePreview } from "@/lib/shares";
+import type { PagePublicBase } from "@/lib/shares";
 import {
   endPublicBaseAction,
   loadPageBasesAction,
   previewPublicBaseAction,
   publishBaseAction,
+  type ShownPreview,
 } from "./public-base-actions";
 import { PublicBases, PublicBaseUses } from "./public-bases";
 
@@ -29,7 +30,7 @@ afterEach(cleanup);
 const item = (more: Partial<PagePublicBase> = {}): PagePublicBase => ({
   baseId: "b",
   viewId: null,
-  link: { id: "s", kind: "page", title: "Hilfe" },
+  link: { id: "s", kind: "page", title: "Hilfe", searchable: false },
   name: "Lager",
   table: "Geräte",
   stand: "private",
@@ -37,11 +38,12 @@ const item = (more: Partial<PagePublicBase> = {}): PagePublicBase => ({
   canPublish: true,
   ...more,
 });
-const preview: PublicBasePreview = {
+const preview: ShownPreview = {
   seen: "1",
   page: "Hilfe",
-  link: { id: "s", kind: "page", title: "Hilfe" },
+  link: { id: "s", kind: "page", title: "Hilfe", searchable: true },
   base: "Lager",
+  filter: "Preis unter 10 und Name ist nicht leer",
   table: "Geräte",
   view: null,
   presentation: "table",
@@ -93,7 +95,15 @@ describe("the bases of a public page", () => {
     screen.getByText("Darunter sind E-Mail-Adressen.");
     const confirm = () =>
       screen.getByRole("button", { name: "Öffentlich zeigen" });
-    expect(document.activeElement).toBe(confirm());
+    screen.getByText("Preis unter 10 und Name ist nicht leer");
+    screen.getByText("Dürfen die Seite mit diesen Einträgen aufnehmen");
+    // To be read first: another press of the same key confirms nothing.
+    expect(document.activeElement).toBe(
+      screen.getByRole("group", {
+        name: "Für alle im Internet lesbar machen?",
+      }),
+    );
+    expect(document.activeElement?.contains(confirm())).toBe(true);
 
     vi.mocked(publishBaseAction).mockResolvedValueOnce({
       status: "preview",

@@ -6,6 +6,7 @@ import type { BaseEntry, BaseEntryValues } from "./entry";
 import { filterConditions } from "./entry-filter";
 import { listBaseEntries } from "./entry-query";
 import { listBaseFields, type BaseField } from "./fields";
+import { MAX_PUBLIC_CELLS, MAX_PUBLIC_CHARACTERS } from "./public-budget";
 import type { PublicBaseCell, PublicBaseContent } from "./public-format";
 import {
   stillPublic,
@@ -19,8 +20,6 @@ import { dayText, numberText, periodText } from "./value-text";
 
 export const MAX_PUBLIC_ENTRIES = 500;
 const MAX_TEXT = 2_000;
-/** Of all texts together, because a page can show many. Entries that no longer fit are left out like any others. */
-const MAX_CHARACTERS = 400_000;
 
 type Option = { id: string; fieldId: string; name: string; color: Color };
 
@@ -102,22 +101,26 @@ function cellOf(
 const LENGTH: Record<BaseInterval, number> = { day: 10, month: 7, year: 4 };
 const NO_VALUE = "Ohne Wert";
 
-/** The names of the groups that an entry stands in. */
+type Group = { name: string; href?: string };
+/** The groups that an entry stands in. */
 function groupsOf(
   { values }: BaseEntry,
   field: BaseField,
   interval: BaseInterval,
   options: Map<string, Option>,
-): string[] {
+): Group[] {
   const value = values[field.id];
   const cell = cellOf(field, value, options);
-  if (!cell) return [NO_VALUE];
-  if ("options" in cell) return cell.options.map(({ name }) => name);
+  if (!cell) return [{ name: NO_VALUE }];
+  if ("options" in cell) return cell.options.map(({ name }) => ({ name }));
   const isDay = field.type === "date" || field.formula?.result?.kind === "date";
   return [
-    isDay
-      ? periodText(String(value).slice(0, LENGTH[interval]), interval)
-      : cell.text,
+    {
+      name: isDay
+        ? periodText(String(value).slice(0, LENGTH[interval]), interval)
+        : cell.text,
+      ...("href" in cell && { href: cell.href }),
+    },
   ];
 }
 
@@ -186,31 +189,33 @@ export async function makePublicContent(
     ).map((option) => [option.id, option]),
   );
 
-  const groups = new Map<string | null, PublicBaseCell[][]>();
+  const groups = new Map<string | null, PublicBaseContent["groups"][number]>();
   if (groupField) {
     // In the order of the options, which the entries do not follow when they have several.
     const own = [...options.values()].filter(
       ({ fieldId }) => fieldId === groupField.id,
     );
     if (group?.descending) own.reverse();
-    for (const { name } of own) groups.set(name, []);
+    for (const { name } of own) groups.set(name, { name, rows: [] });
   }
-  let left = MAX_CHARACTERS;
+  let left = MAX_PUBLIC_CHARACTERS;
+  let cells = MAX_PUBLIC_CELLS;
   let shown = 0;
   for (const entry of page.items) {
     const row = fields.map((field) =>
       cellOf(field, entry.values[field.id], options),
     );
-    const names = groupField
+    const own: (Group | { name: null })[] = groupField
       ? groupsOf(entry, groupField, group?.interval ?? "day", options)
-      : [null];
-    left -= JSON.stringify(row).length * names.length;
-    if (left < 0) break;
+      : [{ name: null }];
+    left -= JSON.stringify(row).length * own.length;
+    cells -= row.length * own.length;
+    if (left < 0 || cells < 0) break;
     shown++;
-    for (const name of new Set(names)) {
-      const rows = groups.get(name);
-      if (rows) rows.push(row);
-      else groups.set(name, [row]);
+    for (const one of new Map(own.map((it) => [it.name, it])).values()) {
+      const known = groups.get(one.name);
+      if (known) known.rows.push(row);
+      else groups.set(one.name, { ...one, rows: [row] });
     }
   }
   const isTimed = source.fields.some(
@@ -224,9 +229,7 @@ export async function makePublicContent(
     content: {
       presentation,
       columns: fields.map(({ name }) => name),
-      groups: [...groups]
-        .filter(([, rows]) => rows.length > 0)
-        .map(([name, rows]) => ({ name, rows })),
+      groups: [...groups.values()].filter(({ rows }) => rows.length > 0),
       more: page.next !== null || shown < page.items.length,
     },
     again: isTimed ? REGULARLY : null,

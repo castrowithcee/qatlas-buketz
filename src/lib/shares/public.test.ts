@@ -134,14 +134,16 @@ describe("a public page", () => {
     };
     answers["app.read_public_base"] = [answer(shown)];
     const html = await htmlOf();
-    expect(asked.at(-1)![1]).toEqual([
-      TOKEN,
-      id(1),
-      [id(6), id(6)],
-      [id(7), null],
-    ]);
+    expect(asked.at(-1)![1]).toEqual([TOKEN, id(1), 400_000]);
     expect(html).toContain("Bohrer");
     expect(html.match(/Nicht öffentlich/g)).toHaveLength(2);
+
+    // Behind all that a page shows, only that there is more.
+    answers["app.read_public_base"] = [{ ...answer(shown), content: null }];
+    const last = await htmlOf();
+    expect(last).toContain("Lager · Artikel");
+    expect(last).toContain("Es gibt weitere Einträge");
+    expect(last).not.toContain("Bohrer");
 
     for (const other of [
       { ...shown, presentation: "chart" },

@@ -1,4 +1,5 @@
 import { randomBytes, randomInt, randomUUID } from "node:crypto";
+import { setTimeout } from "node:timers/promises";
 import {
   afterAll,
   beforeAll,
@@ -19,6 +20,7 @@ import {
   createBaseTable,
   createOwnBase,
   deleteBaseEntry,
+  deleteBaseField,
   deleteBaseTable,
   listBaseFields,
   previewBaseConversion,
@@ -57,7 +59,7 @@ import {
   ws,
   type Name,
 } from "./persoenlicher-bereich-daten";
-import { baseUrl, waitFor } from "./stack";
+import { baseUrl, psqlConnection, waitFor } from "./stack";
 
 // Bases on public pages: who may show one, what everybody reads then and how it ends. The operations run
 // against the runtime role through psql-db.ts, the entries come from the worker, and what is public is read
@@ -182,6 +184,29 @@ const idsOfBase = () => [
   ...Object.values(option),
   ...Object.values(entry),
 ];
+/** A transaction of its own beside the others. */
+function openSession() {
+  const psql = psqlConnection("postgres");
+  let said = "";
+  psql.stdout!.setEncoding("utf8").on("data", (text: string) => {
+    said += text;
+  });
+  return {
+    async run(statements: string): Promise<string> {
+      const end = `@@${randomUUID()}`;
+      const from = said.length;
+      psql.stdin!.write(`${statements}\n\\echo ${end}\n`);
+      await waitFor(
+        async () => said,
+        (text) => text.includes(end),
+        30_000,
+        50,
+      );
+      return said.slice(from);
+    },
+    end: () => psql.stdin!.end(),
+  };
+}
 /** Until the worker has followed. */
 async function untilShown(
   path: string,
@@ -213,8 +238,13 @@ async function show(target: PublicBaseTarget, who: Actor = member) {
   const { seen } = await previewOf(target, who);
   done(await publishBase(who, target, seen), "published");
 }
+/** Without those that are over: the worker only removes their rows later. */
 const grants = (condition: string) =>
-  Number(sql(`SELECT count(*) FROM app.public_base WHERE ${condition}`));
+  Number(
+    sql(
+      `SELECT count(*) FROM app.public_base WHERE ${condition} AND id NOT IN (SELECT id FROM app.public_base_ended)`,
+    ),
+  );
 /** Of the first block. */
 const standOf = async (page: string, who: Actor = member) =>
   (await getPagePublicBases(who, page))?.[0]?.stand;
@@ -409,7 +439,9 @@ describe("a base on a public page", () => {
       group: null,
       hiddenGroup: null,
       used: [],
+      filter: { conditions: [] },
     });
+    expect(preview.link.searchable).toBe(false);
     // Of all fields, because the default view shows all.
     expect(preview.fields.map(({ name }) => name)).toEqual([
       "Name",
@@ -570,6 +602,16 @@ describe("a base on a public page", () => {
     ).toEqual(["Offen", "Fertig"]);
     expect(html).toContain('<ul data-block="cards">');
     expect(html).not.toContain("Zuständig");
+    // An address of this instance is no more told by a heading than by a cell.
+    const { path } = await shownPage({
+      fields: columns("web"),
+      group: { fieldId: field.web },
+    });
+    const byAddress = await untilShown(path, has("Säge"));
+    expect(byAddress).toContain(`<p data-part="group">${WEB}</p>`);
+    expect(byAddress.match(new RegExp(NOTE, "g"))).toHaveLength(2);
+    expect(byAddress).not.toContain(ws.own);
+
     // Columns by a person do not appear, and neither does whom they are for.
     const people = await shownPage(
       { fields: columns("stock"), group: { fieldId: field.person } },
@@ -581,7 +623,120 @@ describe("a base on a public page", () => {
   });
 });
 
+describe("a view that cannot be shown", () => {
+  const refusalOf = async (
+    options: object,
+    change?: (view: string) => void,
+  ) => {
+    const page = await addPage([]);
+    const view = await newView(page.id, options);
+    setContent(page.id, [{ view }]);
+    change?.(view);
+    const { status } = await previewPublicBase(member, targetOf(page, view));
+    return status;
+  };
+  const only = (fieldId: string, value: unknown, comparison = "eq") => ({
+    filter: { conditions: [{ fieldId, comparison, values: [value] }] },
+  });
+
+  it("filters or sorts by what lies elsewhere", async () => {
+    const made = done(
+      await createBaseField(member, base, table, {
+        name: "Aus der Verknüpfung",
+        type: "formula",
+        formula: "{Name des Lieferanten}",
+      }),
+      "created",
+    ).field.id;
+    for (const options of [
+      only(field.link, null),
+      only(field.link, randomUUID(), "ne"),
+      only(field.lookup, "x", "ne"),
+      only(field.file, null),
+      only(made, "x"),
+    ]) {
+      expect(await refusalOf(options), JSON.stringify(options)).toBe(
+        "linked_filter",
+      );
+    }
+  });
+
+  it("has lost a part of its filter or its order", async () => {
+    // A person who is gone: the condition alone would leave the view.
+    const name = (part: string) => (view: string) =>
+      admin(
+        `UPDATE app.base_page_view SET options = options || '${part}' WHERE id = '${view}';`,
+      );
+    const gone = randomUUID();
+    expect(
+      await refusalOf({}, name(JSON.stringify(only(field.person, gone, "ne")))),
+    ).toBe("unavailable_filter");
+    expect(
+      await refusalOf(
+        {},
+        name(JSON.stringify({ sort: [{ fieldId: gone, descending: false }] })),
+      ),
+    ).toBe("unavailable_filter");
+
+    // While it is public, too: renewing it must not show what the filter kept out.
+    const rule = done(
+      await createBaseField(member, base, table, {
+        name: "Intern",
+        type: "text",
+      }),
+      "created",
+    ).field;
+    await change(entry.drill, { [rule.id]: "ja" });
+    const page = await shownPage({
+      fields: columns("stock"),
+      ...only(rule.id, "ja", "ne"),
+    });
+    expect(await untilShown(page.path, has("Säge"))).not.toContain("Bohrer");
+    done(
+      await deleteBaseField(
+        member,
+        base,
+        table,
+        rule.id,
+        versionOf("base_field", rule.id),
+      ),
+      "deleted",
+    );
+    await untilShown(page.path, (html) => !html.includes("Säge"));
+    expect(await standOf(page.id)).toBe("withheld");
+    const target = targetOf(page, page.view);
+    const refused = { status: "unavailable_filter" };
+    expect(await previewPublicBase(member, target)).toEqual(refused);
+    expect(await publishBase(member, target, "")).toEqual(refused);
+    expect(await shownOn(page.path)).not.toContain("Bohrer");
+  });
+});
+
 describe("what changes later", () => {
+  it("misses nothing that was still open when the base was shown", async () => {
+    const [id = ""] = await write([
+      { values: { [field.name]: "Offengeblieben", [field.stock]: 2 } },
+    ]);
+    const other = openSession();
+    await other.run(
+      `BEGIN; UPDATE app.base_entry_with_trash SET deleted_at = now() WHERE id = '${id}';`,
+    );
+    const { path } = await shownPage({ fields: columns("stock") });
+    await untilShown(path, has("Offengeblieben"));
+    expect(sql("SELECT count(*) FROM app.public_base_change")).toBe("0");
+    await other.run("COMMIT;");
+    other.end();
+    // Nothing else tells of it.
+    expect(sql("SELECT count(*) FROM app.public_base_change")).toBe("0");
+    await waitFor(
+      () => shownOn(path),
+      (html) => !html.includes("Offengeblieben"),
+      60_000,
+      500,
+    );
+    expect(await shownOn(path)).not.toContain("Offengeblieben");
+  });
+
   it("follows the entries, and those that go are gone", async () => {
     const { path } = await shownPage({
       fields: columns("stock"),
@@ -737,11 +892,11 @@ describe("the end", () => {
     page = await shownPage({ fields: columns("stock") });
     await untilShown(page.path, has("Säge"));
   });
-  const expectHidden = async (isOver = true) => {
+  const expectHidden = async () => {
     const html = await shownOn(page.path);
     expect(html).toContain(NOTE);
     expect(html).not.toContain("Säge");
-    if (isOver) expect(grants(`page_id = '${page.id}'`)).toBe(0);
+    expect(grants(`page_id = '${page.id}'`)).toBe(0);
   };
 
   it("comes at once from who manages the page or the base", async () => {
@@ -834,44 +989,215 @@ UPDATE app.page SET deleted_at = NULL WHERE id = '${page.id}';`,
     expect(grants(`page_id = '${page.id}'`)).toBe(0);
   });
 
-  it.each([
+  it("comes for a base that is being shown while a page above it moves away", async () => {
+    const top = await addPage([]);
+    const middle = await addPage([], { share: false });
+    const below = await addPage([{ view: page.view }], { share: false });
+    const move = (id: string, parent: string | null) =>
+      `UPDATE app.page SET parent_id = ${parent && `'${parent}'`} WHERE id = '${id}';`;
+    admin(move(middle.id, top.id) + move(below.id, middle.id));
+    const target = targetOf({ id: below.id, share: top.share }, page.view);
+    const { seen } = await previewOf(target);
+    const other = openSession();
+    await other.run(`BEGIN; ${move(middle.id, null)}`);
+    const asked = publishBase(member, target, seen);
+    await setTimeout(1_000);
+    await other.run("COMMIT;");
+    expect(await asked).toEqual({ status: "changed" });
+    admin(move(middle.id, top.id));
+    expect(grants(`page_id = '${below.id}'`)).toBe(0);
+
+    // The other way round the move finds it.
+    await show(target);
+    admin(move(middle.id, null) + move(middle.id, top.id));
+    expect(grants(`page_id = '${below.id}'`)).toBe(0);
+    other.end();
+  });
+
+  it("does not hold up somebody who ends the link while the page is deleted", async () => {
+    const other = openSession();
+    await other.run(
+      `BEGIN; SELECT 1 FROM app.public_share WHERE id = '${page.share.id}' FOR UPDATE;`,
+    );
+    const deleting = openSession();
+    const deleted = deleting.run(
+      `UPDATE app.page SET deleted_at = now() WHERE id = '${page.id}';`,
+    );
+    await setTimeout(500);
+    const ended = await other.run(
+      `DELETE FROM app.public_share WHERE id = '${page.share.id}'; COMMIT;`,
+    );
+    expect(ended + (await deleted)).not.toMatch(/ERROR/);
+    expect(grants(`page_id = '${page.id}'`)).toBe(0);
+    other.end();
+    deleting.end();
+  });
+});
+
+describe("a publisher who loses the right", () => {
+  const group = randomUUID();
+  const custom = randomUUID();
+  const memberOf = (place: string, who: string) =>
+    `place_id = '${place}' AND user_id = '${who}'`;
+  const setRole = (place: string, key: string, who = ids.member) =>
+    `UPDATE app.place_member SET role_id = ${role(key)} WHERE ${memberOf(place, who)};`;
+  const addMember = (place: string, kind: string, who: string) =>
+    `INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id) VALUES ('${place}', '${ws.own}', '${kind}', '${who}', ${role("project_manager")});`;
+  const lock = (value: string, columns = ["locked_at"]) =>
+    `UPDATE app.auth_user SET ${columns.map((it) => `${it} = ${value}`).join(", ")} WHERE id = '${ids.member}';`;
+  // The right at the base comes from a group, in place of the membership.
+  const byGroup = `INSERT INTO app.account_group (id, workspace_id, name) VALUES ('${group}', '${ws.own}', '${mark("gruppe")}');
+INSERT INTO app.account_group_member (group_id, workspace_id, user_id) VALUES ('${group}', '${ws.own}', '${ids.member}');
+INSERT INTO app.place_group (place_id, workspace_id, kind, group_id, role_id) VALUES ('${base}', '${ws.own}', 'base', '${group}', ${role("project_manager")});
+DELETE FROM app.place_member WHERE ${memberOf(base, ids.member)};`;
+  const withoutGroup = `${addMember(base, "base", ids.member)}
+DELETE FROM app.account_group WHERE id = '${group}';`;
+  const inGroup = `INSERT INTO app.account_group_member (group_id, workspace_id, user_id) VALUES ('${group}', '${ws.own}', '${ids.member}');`;
+  const groupRole = (key: string) =>
+    `UPDATE app.place_group SET role_id = ${role(key)} WHERE group_id = '${group}';`;
+  const permission = "'project.manage'";
+  const workspaceRole = (who: string, key: string) =>
+    `UPDATE app.workspace_member SET role_id = ${role(key)} WHERE workspace_id = '${ws.own}' AND user_id = '${who}';`;
+
+  it.each<
     [
-      "the right at the base",
-      `UPDATE app.place_member SET role_id = ${role("project_editor")} WHERE place_id = '${base}' AND user_id = '${ids.member}';`,
-      `UPDATE app.place_member SET role_id = ${role("project_manager")} WHERE place_id = '${base}' AND user_id = '${ids.member}';`,
+      string,
+      {
+        who?: Name;
+        before?: string;
+        lose: string;
+        regain: string;
+        after?: string;
+      },
+    ]
+  >([
+    [
+      "by another role at the base",
+      {
+        lose: setRole(base, "project_editor"),
+        regain: setRole(base, "project_manager"),
+      },
     ],
     [
-      "the right at the page",
-      `UPDATE app.place_member SET role_id = ${role("project_editor")} WHERE place_id = '${team.teamspace}' AND user_id = '${ids.member}';`,
-      `UPDATE app.place_member SET role_id = ${role("project_manager")} WHERE place_id = '${team.teamspace}' AND user_id = '${ids.member}';`,
+      "by another role at the page",
+      {
+        lose: setRole(team.teamspace, "project_editor"),
+        regain: setRole(team.teamspace, "project_manager"),
+      },
     ],
     [
-      "an open account",
-      `UPDATE app.auth_user SET locked_at = now() WHERE id = '${ids.member}';`,
-      `UPDATE app.auth_user SET locked_at = NULL WHERE id = '${ids.member}';`,
+      "without the membership",
+      {
+        lose: `DELETE FROM app.place_member WHERE ${memberOf(base, ids.member)};`,
+        regain: addMember(base, "base", ids.member),
+      },
     ],
     [
-      "the account",
-      `UPDATE app.auth_user SET locked_at = now(), deleted_at = now() WHERE id = '${ids.member}';`,
-      `UPDATE app.auth_user SET deleted_at = NULL, locked_at = NULL WHERE id = '${ids.member}';`,
+      "out of the group",
+      {
+        before: byGroup,
+        lose: `DELETE FROM app.account_group_member WHERE group_id = '${group}';`,
+        regain: inGroup,
+        after: withoutGroup,
+      },
     ],
-  ])("comes when the publisher loses %s", async (what, lose, regain) => {
-    admin(lose);
-    try {
-      // At once, before the worker ends it.
-      await expectHidden(false);
-      // The worker looks once a minute, so only one of them waits for it.
-      if (what !== "the account") return;
-      await waitFor(
-        async () => grants(`page_id = '${page.id}'`),
-        (count) => count === 0,
-        90_000,
-        500,
-      );
-    } finally {
-      admin(regain);
-    }
-    await expectHidden();
+    [
+      "by another role of the group",
+      {
+        before: byGroup,
+        lose: groupRole("project_editor"),
+        regain: groupRole("project_manager"),
+        after: withoutGroup,
+      },
+    ],
+    [
+      "by a role that loses it",
+      {
+        before: `INSERT INTO app.role (id, workspace_id, key, name, level) VALUES ('${custom}', '${ws.own}', 'eigene_${run}', 'Eigene', 'project');
+INSERT INTO app.role_permission (role_id, permission) SELECT '${custom}', p.permission FROM app.role_permission p WHERE p.role_id = ${role("project_manager")};
+UPDATE app.place_member SET role_id = '${custom}' WHERE ${memberOf(base, ids.member)};`,
+        lose: `DELETE FROM app.role_permission WHERE role_id = '${custom}' AND permission = ${permission};`,
+        regain: `INSERT INTO app.role_permission (role_id, permission) VALUES ('${custom}', ${permission});`,
+        after: setRole(base, "project_manager"),
+      },
+    ],
+    [
+      "as an owner of the workspace",
+      {
+        who: "owner",
+        before: workspaceRole(ids.admin, "owner"),
+        lose: workspaceRole(ids.owner, "member"),
+        regain: workspaceRole(ids.owner, "owner"),
+        after: workspaceRole(ids.admin, "admin"),
+      },
+    ],
+    [
+      "out of the workspace",
+      {
+        who: "friend",
+        before: setRole(team.teamspace, "project_manager", ids.friend),
+        lose: `DELETE FROM app.workspace_member WHERE workspace_id = '${ws.own}' AND user_id = '${ids.friend}';`,
+        regain: `INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES ('${ws.own}', '${ids.friend}', ${role("member")});
+${addMember(base, "base", ids.friend)}
+${addMember(team.teamspace, "teamspace", ids.friend)}`,
+        after: setRole(team.teamspace, "project_viewer", ids.friend),
+      },
+    ],
+    ["with a locked account", { lose: lock("now()"), regain: lock("NULL") }],
+    [
+      "with the account",
+      {
+        lose: lock("now()", ["locked_at", "deleted_at"]),
+        regain: lock("NULL", ["locked_at", "deleted_at"]),
+      },
+    ],
+  ])(
+    "ends it at once and for good: %s",
+    async (_, { who = "member", before, lose, regain, after }) => {
+      const page = await addPage([]);
+      const view = await newView(page.id, { fields: columns("stock") });
+      setContent(page.id, [{ view }]);
+      const shown = { ...page, view };
+      if (before) admin(before);
+      try {
+        await show(targetOf(page, view), actor(who));
+        await untilShown(page.share.path, has("Säge"));
+        expect(ask(shown)).toBe("1");
+        // In one go, so that no worker comes in between.
+        const [without, regained] = admin(
+          `${lose}
+SELECT count(*) FROM app.read_public_base('${page.share.path.slice("/s/".length)}', '${page.id}', 1000000);
+${regain}
+SELECT count(*) FROM app.read_public_base('${page.share.path.slice("/s/".length)}', '${page.id}', 1000000);`,
+        ).split("\n");
+        expect([without, regained]).toEqual(["0", "0"]);
+        expect(grants(`page_id = '${page.id}'`)).toBe(0);
+        expect(await shownOn(page.share.path)).toContain(NOTE);
+        expect(await standOf(page.id, actor(who))).toBe("private");
+        // Somebody has to show it again, also while the row of the former one is still there.
+        await show(targetOf(page, view), actor(who));
+        await untilShown(page.share.path, has("Säge"));
+      } finally {
+        if (after) admin(after);
+      }
+    },
+  );
+
+  it("shows nothing when the account is locked in the same moment", async () => {
+    const page = await addPage([]);
+    const view = await newView(page.id, { fields: columns("stock") });
+    setContent(page.id, [{ view }]);
+    const { seen } = await previewOf(targetOf(page, view));
+    const other = openSession();
+    await other.run(`BEGIN; ${lock("now()")}`);
+    const asked = publishBase(member, targetOf(page, view), seen);
+    await setTimeout(1_000);
+    await other.run("COMMIT;");
+    other.end();
+    const answer = await asked;
+    admin(lock("NULL"));
+    expect(answer).toEqual({ status: "changed" });
+    expect(grants(`page_id = '${page.id}'`)).toBe(0);
   });
 });
 
@@ -881,7 +1207,7 @@ const ask = (
   link = share.path.slice("/s/".length),
 ) =>
   sql(
-    `SET ROLE buketz_app; SELECT count(*) FROM app.read_public_base('${link}', '${id}', '${base}', '${view}')`,
+    `SET ROLE buketz_app; SELECT count(*) FROM app.read_public_base('${link}', '${id}', 1000000) WHERE base_id = '${base}' AND view_id = '${view}'`,
   )
     .split("\n")
     .at(-1);
@@ -966,6 +1292,7 @@ SELECT app.publish_base('${page.share.id}', '${page.id}', '${base}', '${table}',
       "SELECT definition FROM app.public_base;",
       "SELECT content FROM app.public_base;",
       "SELECT * FROM app.public_base_change;",
+      "SELECT * FROM app.public_base_ended;",
       "UPDATE app.public_base SET print = 'x';",
       "INSERT INTO app.public_base (print) VALUES ('x');",
     ]) {
@@ -1004,7 +1331,7 @@ SELECT app.publish_base('${page.share.id}', '${page.id}', '${base}', '${table}',
         "member",
         `SELECT app.publish_base('${page.share.id}', '${page.id}', '${own}', '${of}', NULL, '{}', 'x', NULL);`,
       ),
-    ).toContain("nothing in a personal area is published");
+    ).toBe("f");
     expect(await getPagePublicBases(member, page.id)).toMatchObject([
       { stand: "private", canPublish: false },
     ]);

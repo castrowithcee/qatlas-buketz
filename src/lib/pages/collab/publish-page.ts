@@ -1,5 +1,7 @@
 /** A page for everybody on the internet, and nothing of what is not public with it. */
 
+import type { PublicBaseContent } from "@/lib/bases/public-format";
+import { publicBudget } from "@/lib/bases/public-budget";
 import { WITHHELD, type PublicBase } from "../format/html";
 import { childPlace, isObject, NODES } from "../format/schema";
 import type { Page } from "../format/types";
@@ -22,7 +24,11 @@ export interface Publication {
   /** Files of the page that are public as soon as the virus scan releases them. */
   notReleased: string[];
   /** What blocks with exactly this base and view show. Every other base is hidden. */
-  bases?: (BaseBlock & PublicBase)[];
+  bases?: (BaseBlock & {
+    name: string;
+    table: string;
+    content: PublicBaseContent;
+  })[];
 }
 
 type Node = Record<string, unknown>;
@@ -159,35 +165,39 @@ export function publishPage(
   );
 }
 
-/** What a block shows of its base, without the addresses that lead into this instance. */
+/**
+ * What a block shows of its base, without the addresses that lead into this instance. To be asked for each block
+ * of the page in its order, because all of them share what a page may show.
+ */
 export function publicBaseIn({
   instance,
   bases = [],
 }: Publication): (block: Node) => PublicBase | undefined {
-  const known = new Map(
-    bases.map(({ name, table, content, ...block }) => [
-      baseBlockKey(block),
-      {
-        name,
-        table,
-        content: {
-          ...content,
-          groups: content.groups.map((group) => ({
-            ...group,
-            rows: group.rows.map((row) =>
-              row.map((cell) =>
-                cell && "href" in cell && leadsInside(cell.href, instance)
-                  ? { withheld: NOT_PUBLIC }
-                  : cell,
-              ),
-            ),
-          })),
-        },
-      },
-    ]),
-  );
+  const known = new Map(bases.map((base) => [baseBlockKey(base), base]));
+  const fitting = publicBudget();
+  const isInside = (one: object | null) =>
+    one !== null &&
+    "href" in one &&
+    typeof one.href === "string" &&
+    leadsInside(one.href, instance);
+  const hidden = { withheld: NOT_PUBLIC };
   return (node) => {
     const block = baseBlockOf(node);
-    return block ? known.get(baseBlockKey(block)) : undefined;
+    const base = block && known.get(baseBlockKey(block));
+    if (!base) return undefined;
+    const content = fitting(base.content);
+    return {
+      name: base.name,
+      table: base.table,
+      content: {
+        ...content,
+        groups: content.groups.map((group) => ({
+          name: isInside(group) ? hidden : group.name,
+          rows: group.rows.map((row) =>
+            row.map((cell) => (isInside(cell) ? hidden : cell)),
+          ),
+        })),
+      },
+    };
   };
 }

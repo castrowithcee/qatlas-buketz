@@ -4,7 +4,6 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { NO_ANSWER } from "@/app/(app)/workspaces/[id]/projekte/[projectId]/aufgaben/detail/use-send";
 import type {
   PagePublicBase,
-  PublicBasePreview,
   PublicBaseStand,
   PublicBaseUse,
 } from "@/lib/shares";
@@ -20,6 +19,7 @@ import {
   previewPublicBaseAction,
   publishBaseAction,
   type PublicBaseAnswer,
+  type ShownPreview,
 } from "./public-base-actions";
 
 export const STAND_LABELS: Record<PublicBaseStand, string> = {
@@ -32,7 +32,7 @@ const EXPLAINED: Partial<Record<PublicBaseStand, string>> = {
   differs:
     "Öffentlich bleibt, was bestätigt wurde. Erneuere die Freigabe, damit die Ansicht gilt, wie sie jetzt ist.",
   withheld:
-    "Die Einträge werden vorbereitet, oder ein Feld des Filters ist nicht mehr dasselbe. Bleibt es dabei, erneuere die Freigabe.",
+    "Die Einträge werden vorbereitet, oder ein Feld, nach dem die Ansicht filtert oder sortiert, ist nicht mehr dasselbe. Bleibt es dabei, bringe zuerst die Ansicht in Ordnung und erneuere dann die Freigabe.",
 };
 
 const ROW =
@@ -66,7 +66,7 @@ export function PublicBases({
 }) {
   const id = useId();
   const [items, setItems] = useState<PagePublicBase[] | null>();
-  const [asked, setAsked] = useState<{ key: string } & PublicBasePreview>();
+  const [asked, setAsked] = useState<{ key: string } & ShownPreview>();
   const [message, setMessage] = useState<string>();
   const [isBusy, setBusy] = useState(false);
   const box = useRef<HTMLElement>(null);
@@ -105,7 +105,8 @@ export function PublicBases({
     if (answer.status === "preview") {
       setAsked({ key: keyOf(item), ...answer.preview });
       setMessage(answer.note);
-      focus.current = "[data-confirm]";
+      // Not on the button: another press of the same key would confirm what nobody has read.
+      focus.current = "[data-question]";
     } else {
       await load();
       onChange?.();
@@ -241,7 +242,7 @@ function Question({
   onCancel,
   onConfirm,
 }: {
-  asked: PublicBasePreview;
+  asked: ShownPreview;
   isBusy: boolean;
   onCancel: () => void;
   onConfirm: () => void;
@@ -255,6 +256,7 @@ function Question({
     ],
     ["Base", asked.base],
     ["Tabelle", `${asked.table}, als ${PRESENTATION[asked.presentation].name}`],
+    ["Auswahl", asked.filter || "Alle Einträge der Tabelle, ohne Filter"],
     ["Öffentliche Felder", list(fields.map(typed))],
     ...(group ? [["Gruppen", typed(group)] as [string, string]] : []),
     [
@@ -262,6 +264,12 @@ function Question({
       entries === null
         ? "Anzahl gerade nicht bekannt"
         : `${counted(entries)}, höchstens 500 werden gezeigt`,
+    ],
+    [
+      "Suchmaschinen",
+      link.searchable
+        ? "Dürfen die Seite mit diesen Einträgen aufnehmen"
+        : "Sind gebeten, die Seite nicht aufzunehmen",
     ],
   ];
   const points = [
@@ -294,6 +302,9 @@ function Question({
     <div
       role="group"
       aria-labelledby={id}
+      aria-describedby={`${id}-points`}
+      data-question
+      tabIndex={-1}
       className="bg-notice-soft rounded-box flex w-full min-w-0 flex-col gap-3 p-4"
     >
       <p id={id} className="font-semibold">
@@ -319,13 +330,7 @@ function Question({
       </ul>
       <div className="flex flex-wrap justify-end gap-2">
         <Button onClick={onCancel}>Abbrechen</Button>
-        <Button
-          data-confirm
-          look="primary"
-          aria-describedby={`${id}-points`}
-          aria-busy={isBusy}
-          onClick={onConfirm}
-        >
+        <Button look="primary" aria-busy={isBusy} onClick={onConfirm}>
           {asked.isRenewal ? "Freigabe erneuern" : "Öffentlich zeigen"}
         </Button>
       </div>

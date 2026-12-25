@@ -10,6 +10,7 @@ import {
   entryField,
   usualOnCards,
   type BaseViewOptions,
+  type IgnoredBasePart,
 } from "./view-options";
 
 /**
@@ -64,8 +65,10 @@ export type PublicBasePlan = {
 export type PublicBaseRefusal =
   /** The view holds something that is different for everybody who reads it. */
   | "own_filter"
-  /** It compares with something that is not available. */
+  /** Its filter, order or groups name something that is gone or not available. */
   | "unavailable_filter"
+  /** They depend on what lies elsewhere, see readsElsewhere. */
+  | "linked_filter"
   /** Shows entries in a way that a public page does not know. */
   | "unknown_presentation";
 
@@ -176,15 +179,45 @@ function shownIn(
 
 const named = ({ name, type }: BaseField): Named => ({ name, type });
 
+/**
+ * Whether what the field holds comes from elsewhere, also over formulas. Without the right to see that, or once it
+ * is in the trash, it looks empty to the publisher, and a filter by it would let in entries it was to keep out.
+ */
+function readsElsewhere(id: string, fields: BaseField[], uses: FormulaUses) {
+  const known = new Map(fields.map((field) => [field.id, field]));
+  return Object.keys(printsOf([id], fields, uses)).some((each) => {
+    const { type } = known.get(each)!;
+    return (
+      ["link", "lookup", "file"].includes(type) ||
+      // What a formula reads of another table.
+      (uses.get(each) ?? []).some((used) => !known.has(used))
+    );
+  });
+}
+
 /** What showing this view would make public, or why it cannot be shown. */
 export function planPublicBase(
   { tableId, fields }: { tableId: string; fields: BaseField[] },
   uses: FormulaUses,
   options: BaseViewOptions,
   presentation: BaseViewPresentation,
+  /** What the view names and the options lack for that reason. */
+  ignored: IgnoredBasePart[] = [],
 ): PublicBasePlan | PublicBaseRefusal {
   if (!BASE_VIEW_PRESENTATIONS.includes(presentation)) {
     return "unknown_presentation";
+  }
+  // Without that part it would show other entries than somebody meant it to. A board without a choice has its usual
+  // columns.
+  if (
+    ignored.some(
+      ({ key, fieldId }) =>
+        key === "filter" ||
+        key === "sort" ||
+        (key === "group" && fieldId !== null),
+    )
+  ) {
+    return "unavailable_filter";
   }
   const conditions = filterConditions(options.filter);
   const known = new Map(fields.map((field) => [field.id, field]));
@@ -195,6 +228,9 @@ export function planPublicBase(
   const using = usedIds.flatMap((id) => known.get(id) ?? []);
   if (using.length < usedIds.length || !using.every(isComparable)) {
     return "unavailable_filter";
+  }
+  if (usedIds.some((id) => readsElsewhere(id, fields, uses))) {
+    return "linked_filter";
   }
   const isPerson = (id: string) =>
     ["person", "created_by", "updated_by"].includes(
@@ -283,7 +319,14 @@ export function stillPublic(
     );
   };
   const deciding = [...filterConditions(filter), ...sort];
-  if (!deciding.every(({ fieldId }) => isSame(fieldId))) return null;
+  if (
+    !deciding.every(
+      ({ fieldId }) =>
+        isSame(fieldId) && !readsElsewhere(fieldId, fields, uses),
+    )
+  ) {
+    return null;
+  }
   const known = new Map(fields.map((field) => [field.id, field]));
   const wanted = [...new Set([...ids, ...(group ? [group.fieldId] : [])])];
   const kept = publicAmong(

@@ -280,6 +280,51 @@ describe("a public page", () => {
       expect(html([node("base", { ...attrs, title: SECRET })])).toBe(NOTE);
     });
 
+    it("hides an address of the instance in a heading like in a cell", () => {
+      const [base] = bases;
+      const at = (href: string) => ({ name: href, href, rows: [[null]] });
+      const shown = html([block({ base: SHOWN, view: VIEW })], [
+        {
+          ...base!,
+          content: {
+            ...base!.content,
+            columns: ["Name"],
+            groups: [
+              at(`${INSTANCE}/workspaces/${HIDDEN}`),
+              at("https://example.org/a"),
+            ],
+          },
+        },
+      ] as unknown as typeof bases);
+      expect(shown).toContain(
+        `<p data-part="group">${withheld("Nicht öffentlich")}</p>`,
+      );
+      expect(shown).toContain('<p data-part="group">https://example.org/a</p>');
+      expect(shown).not.toContain(HIDDEN);
+    });
+
+    it("shows of hundreds of blocks together no more than fits", () => {
+      const [base] = bases;
+      const row = Array.from({ length: 20 }, () => ({ text: "1" }));
+      const content = {
+        presentation: "table" as const,
+        columns: row.map((_, at) => `S${at}`),
+        groups: [{ name: null, rows: Array.from({ length: 400 }, () => row) }],
+        more: false,
+      };
+      // Also the same one again and again.
+      const shown = html(
+        Array.from({ length: 500 }, () => block({ base: SHOWN, view: VIEW })),
+        [{ ...base!, content }] as unknown as typeof bases,
+      );
+      const cells = shown.match(/<t[dh]/g)!.length;
+      expect(cells).toBeGreaterThan(10_000);
+      expect(cells).toBeLessThanOrEqual(20_000);
+      expect(shown.match(/data-part="title"/g)).toHaveLength(500);
+      expect(shown.match(/data-part="more"/g)!.length).toBeGreaterThan(490);
+      expect(shown.length).toBeLessThan(1_000_000);
+    });
+
     it("hides every base without a confirmation, also by another node", () => {
       expect(html([block({ base: SHOWN, view: VIEW })], [])).toBe(NOTE);
       expect(

@@ -71,7 +71,7 @@ export type PublicBase = {
   table: string;
   content: Omit<PublicBaseContent, "groups"> & {
     groups: {
-      name: string | null;
+      name: string | null | { withheld: string };
       rows: (PublicBaseCell | { withheld: string })[][];
     }[];
   };
@@ -519,11 +519,19 @@ function publicBase({ name, table, content }: PublicBase): ElementContent[] {
     );
   return [
     el("p", { dataPart: "title" }, [text(`${name} · ${table}`)]),
-    ...(groups.length === 0 ? [el("p", {}, [text("Keine Einträge.")])] : []),
+    ...(groups.length === 0 && !more
+      ? [el("p", {}, [text("Keine Einträge.")])]
+      : []),
     ...groups.flatMap(({ name: group, rows }) => [
       ...(group === null
         ? []
-        : [el("p", { dataPart: "group" }, [text(group)])]),
+        : [
+            el(
+              "p",
+              { dataPart: "group" },
+              cellContent(typeof group === "string" ? { text: group } : group),
+            ),
+          ]),
       presentation === "table" ? asTable(rows) : asItems(rows),
     ]),
     ...(more

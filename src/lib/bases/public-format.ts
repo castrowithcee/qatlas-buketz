@@ -25,6 +25,8 @@ export const publicBaseContentSchema = z.strictObject({
     z.strictObject({
       /** Null for the one group of a view without any. */
       name: z.string().nullable(),
+      /** Of a group by an address, which is hidden like in a cell when it leads into the instance. */
+      href: z.string().optional(),
       rows: z.array(z.array(cellSchema)),
     }),
   ),

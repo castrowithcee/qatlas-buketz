@@ -1026,7 +1026,7 @@ describe("without an account", () => {
       `SELECT count(*) FROM app.read_public_file(${link}, '${of.page}', '${of.file}')`,
       `SELECT count(*) FROM app.read_public_symbol(${link}, '${of.symbol}')`,
       `SELECT count(*) FROM (SELECT app.is_public_searchable(${link}, '${of.page}') s) x WHERE s`,
-      `SELECT count(*) FROM app.read_public_base(${link}, '${of.base}', '${around.publicBase}', NULL)`,
+      `SELECT count(*) FROM app.read_public_base(${link}, '${of.base}', 1000)`,
     ];
     const ofShared = {
       page: page.shared,

@@ -13,21 +13,16 @@ import { FilterChip } from "./chip";
 import { Select } from "./choice";
 import { ConditionMenu, type ConditionsProps } from "./condition-menu";
 import {
-  conditionText,
+  groupText,
   MATCH_WORDS,
   setCondition,
   setMatch,
   withoutPart,
-  type ConditionField,
+  wordsOf,
   type ConditionPlace,
 } from "./conditions";
 import { Icon } from "./icons";
 import { Sheet } from "./sheet";
-
-const wordsOf = (fields: ConditionField[], condition: BaseCondition) => {
-  const field = fields.find(({ id }) => id === condition.fieldId);
-  return field && { field, text: conditionText(field, condition) };
-};
 
 /** A set condition: its field and what it asks for. A click changes it. */
 function ConditionChip({
@@ -51,13 +46,6 @@ function ConditionChip({
     </FilterChip>
   );
 }
-
-/** A group in one line, such as "Art Buch oder Preis bis 11". */
-const groupText = (fields: ConditionField[], group: BaseFilterGroup) =>
-  group.conditions
-    .flatMap((condition) => wordsOf(fields, condition) ?? [])
-    .map(({ field, text }) => `${field.name} ${text}`)
-    .join(` ${MATCH_WORDS[group.match]} `);
 
 const NEW = { group: null, at: null };
 

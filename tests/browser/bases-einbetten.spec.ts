@@ -238,6 +238,8 @@ test("shows a base to everybody only after a preview, until it is ended", async 
   await page.setViewportSize({ width: 375, height: 740 });
   await member.signIn();
   const base = addBase(member);
+  sql(`UPDATE app.place_member SET role_id = (SELECT id FROM app.role WHERE workspace_id IS NULL AND key = 'project_manager')
+ WHERE place_id = '${member.project.id}' AND user_id = '${member.userId}';`);
   const path = await addPage(page, member, `::base[x]{base="${base.id}"}`);
   const token = randomBytes(24).toString("base64url");
   sql(`INSERT INTO app.public_share (id, workspace_id, place_id, page_id, token)
@@ -270,11 +272,20 @@ VALUES (gen_random_uuid(), '${member.workspace.id}', '${member.project.id}', '${
     await sheet.getByRole("button", { name: /^Öffentlich zeigen/ }).click();
     await expect(sheet).toContainText("Name (Text), Bestand (Zahl)");
     await expect(sheet).toContainText("2 Einträge");
+    await expect(sheet).toContainText("Alle Einträge der Tabelle");
+    // The same key again confirms nothing, the question is to be read first.
+    await expect(
+      sheet.getByRole("group", { name: "Für alle im Internet lesbar machen?" }),
+    ).toBeFocused();
+    await page.keyboard.press("Enter");
     const confirm = sheet.getByRole("button", { name: "Öffentlich zeigen" });
-    await expect(confirm).toBeFocused();
+    await expect(confirm).toBeVisible();
     await expect
       .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
       .toBeLessThanOrEqual(375);
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Tab");
+    await expect(confirm).toBeFocused();
     await page.keyboard.press("Enter");
     const end = sheet.getByRole("button", { name: /^Nicht mehr zeigen/ });
     await expect(end).toBeFocused();
