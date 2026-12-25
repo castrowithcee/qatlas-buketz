@@ -1,6 +1,12 @@
+import type { PoolClient } from "pg";
 import { readAuthEnv } from "@/lib/auth/config";
 import { publicFilePath, publicSharePath } from "@/lib/auth/routes";
+import {
+  publicBaseContentSchema,
+  type PublicBaseContent,
+} from "@/lib/bases/public-format";
 import { renderPublicPage } from "@/lib/pages/collab";
+import { listBaseBlocks, type BaseBlock } from "@/lib/pages/collab/targets";
 import { toPageBody, type PageBody } from "@/lib/pages/view";
 import { getStorage } from "@/lib/storage";
 import { knownSymbol } from "@/lib/symbols/library";
@@ -52,6 +58,41 @@ type PageRow = {
     state: "clean" | "unscanned" | null;
   }[];
 };
+type ShownBase = BaseBlock & {
+  name: string;
+  table: string;
+  content: PublicBaseContent;
+};
+
+/** The bases that blocks of the page show to everybody, one row at most for each block. */
+async function readBases(
+  client: PoolClient,
+  token: string,
+  pageId: string,
+  { content }: PageRow,
+): Promise<ShownBase[]> {
+  const page = JSON.parse(content ?? "{}") as { content?: unknown[] };
+  const blocks = listBaseBlocks(page.content ?? []);
+  if (blocks.length === 0) return [];
+  const { rows } = await client.query<
+    BaseBlock & { name: string; table: string; content: string }
+  >(
+    `SELECT n.base AS "baseId", n.view AS "viewId", b.name, b.table_name AS "table", b.content
+       FROM unnest($3::uuid[], $4::uuid[]) AS n (base, view)
+      CROSS JOIN LATERAL app.read_public_base($1, $2, n.base, n.view) b`,
+    [
+      token,
+      pageId,
+      blocks.map(({ baseId }) => baseId),
+      blocks.map(({ viewId }) => viewId),
+    ],
+  );
+  return rows.flatMap(({ content, ...base }) => {
+    // Whatever has another form, such as one of a later version, stays hidden.
+    const read = publicBaseContentSchema.safeParse(JSON.parse(content));
+    return read.success ? { ...base, content: read.data } : [];
+  });
+}
 
 /** A page of the share with the tree around it, without an ID the first one. */
 export async function getPublicSite(
@@ -84,7 +125,9 @@ export async function getPublicSite(
       [token, id],
     );
     const page = read.rows[0];
-    return page ? { name: tree.name, pages, page: { id, ...page } } : null;
+    if (!page) return null;
+    const bases = await readBases(client, token, id, page);
+    return { name: tree.name, pages, page: { id, ...page, bases } };
   });
   if (!found) return null;
   const { name, pages, page } = found;
@@ -98,7 +141,7 @@ const IDS = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;
 
 async function render(
   token: string,
-  { id, content, files }: PageRow & { id: string },
+  { id, content, files, bases }: PageRow & { id: string; bases: ShownBase[] },
   pages: PublicTreePage[],
 ) {
   // An empty page may have no stored content.
@@ -136,6 +179,7 @@ async function render(
       notReleased: files
         .filter(({ name }) => name === null)
         .map((file) => file.id),
+      bases,
     },
   });
   if (!rendered.ok) throw new Error("The stored page is not valid");

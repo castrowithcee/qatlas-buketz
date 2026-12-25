@@ -848,6 +848,100 @@ body {
   }
 }
 
+/* The entries of a base on a public page, see publicBase in src/lib/pages/format/html.ts. */
+@layer components {
+  .page-content [data-block="base"] {
+    & > [data-part="title"] {
+      font-weight: 600;
+    }
+    & > [data-part="group"] {
+      font-size: 0.875rem;
+      font-weight: 600;
+      margin-block: 1rem 0.25rem;
+    }
+    & > [data-part="more"] {
+      color: var(--muted);
+      font-size: 0.875rem;
+    }
+    /* As wide as the texts need, up to the width of a cell. */
+    & table {
+      width: max-content;
+    }
+    & :is(th, td) {
+      max-width: 20rem;
+      overflow-wrap: anywhere;
+      white-space: pre-line;
+    }
+    & :is([data-block="entries"], [data-block="cards"]) {
+      list-style: none;
+      padding-inline-start: 0;
+    }
+    & [data-block="cards"] {
+      display: grid;
+      gap: 0.75rem;
+      grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr));
+    }
+    & [data-block="cards"] > li {
+      border: 1px solid var(--border);
+      border-radius: var(--radius-box);
+      padding: 0.625rem 0.75rem;
+    }
+    & [data-block="entries"] > li {
+      border-top: 1px solid var(--border);
+      padding-block: 0.5rem;
+    }
+    & li > p {
+      margin-block: 0;
+      white-space: pre-line;
+    }
+    & [data-part="value"] {
+      color: var(--muted);
+      font-size: 0.875rem;
+    }
+  }
+  .page-content [data-option] {
+    display: inline-block;
+    margin-inline-end: 0.625rem;
+
+    &::before {
+      content: "";
+      display: inline-block;
+      width: 0.625rem;
+      height: 0.625rem;
+      margin-inline-end: 0.3em;
+      border-radius: 50%;
+      background: var(--option);
+    }
+  }
+  .page-content [data-option="gray"] {
+    --option: var(--label-gray);
+  }
+  .page-content [data-option="red"] {
+    --option: var(--label-red);
+  }
+  .page-content [data-option="orange"] {
+    --option: var(--label-orange);
+  }
+  .page-content [data-option="yellow"] {
+    --option: var(--label-yellow);
+  }
+  .page-content [data-option="green"] {
+    --option: var(--label-green);
+  }
+  .page-content [data-option="teal"] {
+    --option: var(--label-teal);
+  }
+  .page-content [data-option="blue"] {
+    --option: var(--label-blue);
+  }
+  .page-content [data-option="purple"] {
+    --option: var(--label-purple);
+  }
+  .page-content [data-option="pink"] {
+    --option: var(--label-pink);
+  }
+}
+
 /* What an editor needs to show and to change text as it is. */
 @layer components {
   .ProseMirror {

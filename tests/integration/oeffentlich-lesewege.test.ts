@@ -80,6 +80,7 @@ const TITLE = mark("oeffentlich");
 const WORD = mark("inhaltswort");
 const CHILD = mark("unterseite");
 const LATER = mark("spaeter");
+const STOCK = mark("lager");
 const PLAN = `${mark("plan")}.txt`;
 const PLAN_TEXT = "0123456789";
 const OPEN = { teamspace: randomUUID(), name: mark("hilfe") };
@@ -97,6 +98,8 @@ const around: Record<string, string> = {
   colleague: ids.colleague,
   owner: ids.owner,
   foreignSymbol: randomUUID(),
+  publicBase: randomUUID(),
+  publicTable: randomUUID(),
 };
 const page = {} as Record<
   "shared" | "child" | "later" | "former" | "hostile" | "top" | "gone",
@@ -216,6 +219,19 @@ async function open(target: PublicTarget): Promise<PublicShare> {
 const allow = (is: boolean) =>
   admin(
     `UPDATE app.workspace_setting SET public_shares = ${is} WHERE workspace_id = '${ws.own}';`,
+  );
+/** Shows the base everywhere by the link, as if the worker had made its entries. */
+const showBase = (share: string, ...pages: string[]) =>
+  admin(
+    pages
+      .map(
+        (id) => `INSERT INTO app.public_base
+  (workspace_id, share_id, place_id, page_id, base_id, table_id, definition, print, created_by, due_at, read_at, content)
+ VALUES ('${ws.own}', (SELECT id FROM app.public_share WHERE token = '${share}'), '${team.teamspace}', '${id}', '${around.publicBase}',
+  '${around.publicTable}', '{}', '', '${ids.owner}', NULL, now(),
+  '{"presentation":"table","columns":["Name"],"groups":[{"name":null,"rows":[[{"text":"${STOCK}"}]]}],"more":false}');`,
+      )
+      .join("\n"),
   );
 /** Until the worker has nothing more to do with the content of the pages. */
 async function followed(pages: string[]): Promise<void> {
@@ -362,7 +378,12 @@ UPDATE app.symbol SET shows_image = true, image_id = '${symbol}' WHERE id = '${p
 UPDATE app.symbol SET shows_image = true, image_id = '${formerSymbol}' WHERE id = '${page.former}';
 UPDATE app.symbol SET shows_image = true, image_id = '${around.foreignSymbol}' WHERE id = '${team.page}';`);
 
+  admin(`INSERT INTO app.base (id, workspace_id, name) VALUES ('${around.publicBase}', '${ws.own}', 'Bestand');
+INSERT INTO app.base_table (id, base_id, workspace_id, name, position) VALUES ('${around.publicTable}', '${around.publicBase}', '${ws.own}', 'T', 1);
+UPDATE app.page_content SET content = jsonb_set(content, '{content}', content -> 'content' || '[{"type":"base","attrs":{"base":"${around.publicBase}"}}]')
+ WHERE page_id IN ('${page.child}', '${page.former}');`);
   shares.page = (await open({ kind: "page", id: page.shared })).path;
+  showBase(token(shares.page), page.child, page.former);
   shares.space = (await open({ kind: "teamspace", id: OPEN.teamspace })).path;
   const ended = await open({ kind: "page", id: page.former });
   await endPublicShare(actor("owner"), ended.id, ended.version);
@@ -455,6 +476,9 @@ describe("a public page", () => {
         WORD,
       );
     }
+    expect(
+      await bodyOf(publicSharePath(token(shares.page), page.child)),
+    ).toContain(`<td>${STOCK}</td>`);
     const space = await bodyOf(shares.space);
     expect(space).toContain(OPEN.name);
     expect(space).toContain("Willkommen");
@@ -995,24 +1019,31 @@ describe("without an account", () => {
   });
 
   it("the functions behind the public pages give nothing for another link", async () => {
-    type Of = { page: string; file: string; symbol: string };
+    type Of = { page: string; file: string; symbol: string; base: string };
     const calls = (link: string, of: Of) => [
       `SELECT count(*) FROM (SELECT app.read_public_tree(${link}) t) x WHERE t IS NOT NULL`,
       `SELECT count(*) FROM app.read_public_page(${link}, '${of.page}')`,
       `SELECT count(*) FROM app.read_public_file(${link}, '${of.page}', '${of.file}')`,
       `SELECT count(*) FROM app.read_public_symbol(${link}, '${of.symbol}')`,
       `SELECT count(*) FROM (SELECT app.is_public_searchable(${link}, '${of.page}') s) x WHERE s`,
+      `SELECT count(*) FROM app.read_public_base(${link}, '${of.base}', '${around.publicBase}', NULL)`,
     ];
-    const ofShared = { page: page.shared, file: file.plan, symbol };
+    const ofShared = {
+      page: page.shared,
+      file: file.plan,
+      symbol,
+      base: page.child,
+    };
     const ofFormer = {
       page: page.former,
       file: file.plan,
       symbol: formerSymbol,
+      base: page.former,
     };
     const ask = (link: string, of: Of = ofShared) =>
       psqlSession("buketz_app", `${calls(link, of).join(";\n")};`).split("\n");
-    const everything = ["1", "1", "1", "1", "1"];
-    const nothing = ["0", "0", "0", "0", "0"];
+    const everything = ["1", "1", "1", "1", "1", "1"];
+    const nothing = ["0", "0", "0", "0", "0", "0"];
     const right = token(shares.page);
     admin(
       `UPDATE app.public_share SET searchable = true WHERE page_id = '${page.shared}';`,
@@ -1029,6 +1060,7 @@ describe("without an account", () => {
     admin(
       `UPDATE app.public_share SET searchable = true WHERE id = '${ending}';`,
     );
+    showBase(token(path), page.former);
     expect(ask(`'${token(path)}'`, ofFormer)).toEqual(everything);
     // The change of searchable counted as well.
     await endPublicShare(actor("owner"), ending, version + 1);
@@ -1057,14 +1089,21 @@ describe("without an account", () => {
     ]) {
       expect(ask(link), link).toEqual(nothing);
     }
-    expect(ask(`'${token(shares.space)}'`)).toEqual(["1", "0", "0", "0", "0"]);
+    expect(ask(`'${token(shares.space)}'`)).toEqual([
+      "1",
+      "0",
+      "0",
+      "0",
+      "0",
+      "0",
+    ]);
     // A function that takes a link has to be asked here, or must not be called by the app.
     expect(
       sql(`SELECT string_agg(p.proname, ',' ORDER BY p.proname) FROM pg_proc p
  WHERE p.pronamespace = 'app'::regnamespace AND 'link' = ANY (p.proargnames) AND p.proargtypes[0] = 'text'::regtype
    AND has_function_privilege('buketz_app', p.oid, 'EXECUTE')`),
     ).toBe(
-      "is_public_searchable,read_public_file,read_public_page,read_public_symbol,read_public_tree",
+      "is_public_searchable,read_public_base,read_public_file,read_public_page,read_public_symbol,read_public_tree",
     );
     // The same for the session of a guest of a board: board-gast.test.ts asks all of these.
     expect(
@@ -1080,9 +1119,10 @@ describe("without an account", () => {
         "buketz_app",
         `SELECT (SELECT count(*) FROM app.public_share), (SELECT count(*) FROM app.page WHERE id = '${page.shared}'),
   (SELECT count(*) FROM app.page_content WHERE page_id = '${page.shared}'), (SELECT count(*) FROM app.file WHERE id = '${file.plan}'),
-  (SELECT count(*) FROM app.symbol WHERE workspace_id = '${ws.own}'), (SELECT count(*) FROM app.public_marks('${ws.own}'));`,
+  (SELECT count(*) FROM app.symbol WHERE workspace_id = '${ws.own}'), (SELECT count(*) FROM app.public_marks('${ws.own}')),
+  (SELECT count(*) FROM app.public_base);`,
       ),
-    ).toBe("0|0|0|0|0|0");
+    ).toBe("0|0|0|0|0|0|0");
   });
 
   it("an error is no answer about the share, holds up nobody else and names no link in the log", async () => {

@@ -9,6 +9,7 @@ import {
   filesPath,
 } from "@/lib/auth/routes";
 import { getPagesShowingBase } from "@/lib/links";
+import { listPublicBaseUses } from "@/lib/shares/public-bases";
 import { ownBases } from "../../../../own-workspaces";
 import { requireBase } from "./base";
 import { BaseHeader } from "./base-header";
@@ -25,6 +26,7 @@ export default async function BaseLayout({
   const { id, baseId } = await params;
   const { actor, base, canManage } = await requireBase(id, baseId);
   const usage = await getPagesShowingBase(actor, baseId);
+  const isPublic = (await listPublicBaseUses(actor, baseId)).length > 0;
   const areaId = base.personalAreaId;
 
   return (
@@ -72,7 +74,13 @@ export default async function BaseLayout({
                 href: filesPath(id, { kind: "base", id: baseId }),
               },
               ...(usage && usage.entries.length + usage.hidden > 0
-                ? [{ title: "Verwendet in", href: baseUsagePath(id, baseId) }]
+                ? [
+                    {
+                      title: "Verwendet in",
+                      href: baseUsagePath(id, baseId),
+                      isPublic,
+                    },
+                  ]
                 : []),
             ]}
           />

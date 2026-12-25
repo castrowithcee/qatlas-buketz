@@ -101,6 +101,60 @@ describe("a public page", () => {
     expect(body.html).not.toMatch(new RegExp(`${id(3)}|${id(5)}`));
   });
 
+  it("asks for the base of each block by the link, and takes nothing in another form", async () => {
+    const block = (base: string, view?: string) => ({
+      type: "base",
+      attrs: { base, ...(view && { view }) },
+    });
+    answers["app.read_public_page"] = [
+      {
+        title: "Hilfe",
+        content: JSON.stringify({
+          formatVersion: 1,
+          type: "doc",
+          content: [block(id(6), id(7)), block(id(6)), block("kein-uuid")],
+        }),
+        files: [],
+      },
+    ];
+    const shown = {
+      presentation: "table",
+      columns: ["Name"],
+      groups: [{ name: null, rows: [[{ text: "Bohrer" }]] }],
+      more: false,
+    };
+    const answer = (content: object) => ({
+      ...{ baseId: id(6), viewId: id(7), name: "Lager", table: "Artikel" },
+      content: JSON.stringify(content),
+    });
+    const htmlOf = async () => {
+      const { body } = (await getPublicSite(TOKEN, null))!.page!;
+      if (body.status !== "ok") throw new Error(body.status);
+      return body.html;
+    };
+    answers["app.read_public_base"] = [answer(shown)];
+    const html = await htmlOf();
+    expect(asked.at(-1)![1]).toEqual([
+      TOKEN,
+      id(1),
+      [id(6), id(6)],
+      [id(7), null],
+    ]);
+    expect(html).toContain("Bohrer");
+    expect(html.match(/Nicht öffentlich/g)).toHaveLength(2);
+
+    for (const other of [
+      { ...shown, presentation: "chart" },
+      { ...shown, entryId: id(8) },
+      { ...shown, groups: [{ name: null, rows: [[{ person: "Anna" }]] }] },
+    ]) {
+      answers["app.read_public_base"] = [answer(other)];
+      const hidden = await htmlOf();
+      expect(hidden.match(/Nicht öffentlich/g)).toHaveLength(3);
+      expect(hidden).not.toMatch(/Lager|Anna|Bohrer/);
+    }
+  });
+
   it("is none where the share does not reach, and may be empty", async () => {
     answers["app.read_public_page"] = [];
     expect(await getPublicSite(TOKEN, id(3))).toBeNull();

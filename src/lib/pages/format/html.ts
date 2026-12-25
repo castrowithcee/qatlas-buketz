@@ -7,6 +7,11 @@
 import type { Element, ElementContent, Properties, Root } from "hast";
 import { sanitize, type Schema } from "hast-util-sanitize";
 import { toHtml } from "hast-util-to-html";
+import type {
+  PublicBaseCell,
+  PublicBaseContent,
+} from "../../bases/public-format";
+import { COLORS } from "../../catalogs/rules";
 import type { ScanStatus } from "../../files/shown";
 import { symbolImagePath, type PageSymbol } from "../../symbols/rules";
 import { isBlockId } from "./ids";
@@ -40,6 +45,8 @@ export interface HtmlOptions {
   pictures?: (boardId: string) => string | undefined;
   /** The interface puts the entries of a base into its block, so the block names the base and its view. */
   live?: boolean;
+  /** What a public page shows of the base of a block. */
+  publicBases?: (block: Node) => PublicBase | undefined;
   /** The stored preview of a foreign address. Without one the address stands there. */
   previews?: (href: string) => LinkCard | undefined;
   /**
@@ -56,6 +63,18 @@ export type LinkCard = {
   siteName: string | null;
   image: string | null;
   icon: string | null;
+};
+
+/** A base on a public page. `withheld`: what stands in the place of a value. */
+export type PublicBase = {
+  name: string;
+  table: string;
+  content: Omit<PublicBaseContent, "groups"> & {
+    groups: {
+      name: string | null;
+      rows: (PublicBaseCell | { withheld: string })[][];
+    }[];
+  };
 };
 
 type Node = Record<string, unknown>;
@@ -129,7 +148,14 @@ const SCHEMA: Schema = {
     ...Object.fromEntries(HEADINGS.map((tag) => [tag, ["id", ...styled]])),
     p: ["id", ...styled, "dataPart"],
     tr: ["id"],
-    span: ["dataBlock", "dataKind", "dataStatus", "dataSymbol", ...colors],
+    span: [
+      "dataBlock",
+      "dataKind",
+      "dataStatus",
+      "dataSymbol",
+      ["dataOption", ...COLORS],
+      ...colors,
+    ],
     svg: ["dataPart", "viewBox", "ariaHidden", ["dataColor", SYMBOL_COLOR]],
     use: [["href", SYMBOL_ICON]],
     a: [
@@ -157,7 +183,7 @@ const SCHEMA: Schema = {
     ul: ["dataBlock"],
     ol: ["start"],
     li: [["dataChecked", "true", "false"]],
-    th: [align, width],
+    th: [align, width, ["scope", "col"]],
     td: [align, width],
     code: ["dataLanguage"],
     aside: ["dataBlock", "dataKind"],
@@ -419,6 +445,92 @@ function boardCard(node: Node, options: HtmlOptions): ElementContent[] {
             loading: "lazy",
             dataPart: "preview",
           }),
+        ]
+      : []),
+  ];
+}
+
+type Cell = PublicBase["content"]["groups"][number]["rows"][number][number];
+
+const isAddress = (href: string) =>
+  /^https?:\/\//i.test(href) && URL.canParse(href);
+
+function cellContent(cell: Cell): ElementContent[] {
+  if (!cell) return [];
+  if ("withheld" in cell) {
+    return [el("span", { dataBlock: WITHHELD }, [text(cell.withheld)])];
+  }
+  if ("options" in cell) {
+    return cell.options.map(({ name, color }) =>
+      el("span", { dataOption: color }, [text(name)]),
+    );
+  }
+  return [
+    "href" in cell && isAddress(cell.href)
+      ? link(cell.href, [text(cell.text)])
+      : text(cell.text),
+  ];
+}
+
+/** The entries of a base on a public page, as a table, a list or cards, each with its groups. */
+function publicBase({ name, table, content }: PublicBase): ElementContent[] {
+  const { presentation, columns, groups, more } = content;
+  const [title, ...beside] = columns;
+  const asTable = (rows: Cell[][]) =>
+    el("table", {}, [
+      el("tbody", {}, [
+        el(
+          "tr",
+          {},
+          columns.map((column) => el("th", { scope: "col" }, [text(column)])),
+        ),
+        ...rows.map((row) =>
+          el(
+            "tr",
+            {},
+            row.map((cell) => el("td", {}, cellContent(cell))),
+          ),
+        ),
+      ]),
+    ]);
+  const asItems = (rows: Cell[][]) =>
+    el(
+      "ul",
+      { dataBlock: presentation === "list" ? "entries" : "cards" },
+      rows.map(([first, ...values]) =>
+        el("li", {}, [
+          el("p", { dataPart: "entry" }, [
+            el(
+              "strong",
+              {},
+              first ? cellContent(first) : [text(`${title}: ohne Wert`)],
+            ),
+          ]),
+          ...values.flatMap((cell, at) =>
+            cell
+              ? el("p", { dataPart: "value" }, [
+                  text(`${beside[at]}: `),
+                  ...cellContent(cell),
+                ])
+              : [],
+          ),
+        ]),
+      ),
+    );
+  return [
+    el("p", { dataPart: "title" }, [text(`${name} · ${table}`)]),
+    ...(groups.length === 0 ? [el("p", {}, [text("Keine Einträge.")])] : []),
+    ...groups.flatMap(({ name: group, rows }) => [
+      ...(group === null
+        ? []
+        : [el("p", { dataPart: "group" }, [text(group)])]),
+      presentation === "table" ? asTable(rows) : asItems(rows),
+    ]),
+    ...(more
+      ? [
+          el("p", { dataPart: "more" }, [
+            text("Es gibt weitere Einträge, die hier nicht stehen."),
+          ]),
         ]
       : []),
   ];
@@ -784,6 +896,10 @@ function pageTree(page: unknown, options: HtmlOptions): Root {
         return [line!, ...scanNote(file), ...rest];
       }
       case "base": {
+        const published = options.publicBases?.(node);
+        if (published) {
+          return [el("figure", { dataBlock: "base" }, publicBase(published))];
+        }
         const id = nodeAttr(node, "base");
         const title = pointer("base", id, options);
         if (!options.live || !id || !options.titles?.("base", id)) {
