@@ -414,6 +414,16 @@ export const baseAppSeenAsPath = (
   pageId?: string,
 ) =>
   `${baseAppPath(workspaceId, appId)}/ansehen-als/${personId}${pageId ? `/${pageId}` : ""}`;
+/** What its pages load. Not a page itself: these answers have headers of their own, also a policy for a file. */
+export const appSeenAsDataPath = (
+  workspaceId: string,
+  appId: string,
+  personId: string,
+) => `${baseAppSeenAsPath(workspaceId, appId, personId)}/daten`;
+export const isAppSeenAsData = (pathname: string) =>
+  /^\/workspaces\/[^/]+\/apps\/[^/]+\/ansehen-als\/[^/]+\/daten\/./.test(
+    pathname,
+  );
 
 /** What was done with the entries of a base. */
 export const baseHistoryPath = (workspaceId: string, baseId: string) =>

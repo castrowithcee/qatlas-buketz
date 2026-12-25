@@ -6,7 +6,7 @@ import { useEntryAddress } from "@/app/(app)/workspaces/[id]/bases/[baseId]/tabe
 import { apiAppData, readAppData } from "@/app/_ui/apps/api-data";
 import { AppPageBlocks } from "@/app/_ui/apps/page";
 import type { AppPerson, OpenApp, OpenAppPage } from "@/lib/apps";
-import { baseAppSeenAsPath } from "@/lib/auth/routes";
+import { appSeenAsDataPath } from "@/lib/auth/routes";
 
 type Shown = { appId: string; page: OpenAppPage; fields: OpenApp["fields"] };
 
@@ -46,7 +46,7 @@ export function OpenedPageAs({
 }: Shown & { workspaceId: string; person: AppPerson }) {
   const router = useRouter();
   const data = useMemo(() => {
-    const path = `${baseAppSeenAsPath(workspaceId, appId, id)}/daten/pages/${page.id}`;
+    const path = `${appSeenAsDataPath(workspaceId, appId, id)}/pages/${page.id}`;
     return {
       // It can be over by then, which only the page itself can tell.
       ...readAppData(

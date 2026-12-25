@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Locator, Page } from "@playwright/test";
-import { baseUrl } from "../integration/stack";
+import { baseUrl, filesScanned } from "../integration/stack";
 import { addLager, addStore, heading, pages, region, send } from "./apps";
 import { expect, goTo, hydrated, reload, sql, test } from "./fixtures";
 
@@ -12,6 +12,10 @@ const chooser = (page: Page) =>
 const note = (page: Page) =>
   page.getByRole("complementary", { name: "Ansehen als" });
 const stop = (page: Page) => note(page).getByRole("link", { name: "Beenden" });
+const row = (page: Page, name: string) =>
+  page
+    .getByRole("list", { name: "Weine", exact: true })
+    .getByRole("button", { name: new RegExp(`^${name}`) });
 const inputs = (within: Page | Locator) =>
   within.locator(
     "main :is(input:not([type=search]), textarea, select, [contenteditable=true])",
@@ -114,6 +118,89 @@ for (const width of [1280, 375]) {
     expect((await store.readEntry("wines", FIRST)).version).toBe(entry.version);
   });
 }
+
+test("goes from one person to another, and leaves what was done before alone", async ({
+  page,
+  member,
+  colleague,
+}) => {
+  await member.signIn();
+  const store = await addStore(page, member);
+  const image = await (await page.request.get("/icon/192")).body();
+  const file = await send(
+    page,
+    "POST",
+    `${store.at}/files?name=etikett.png`,
+    image,
+  );
+  await filesScanned(member.workspace.id);
+  await store.changeEntry("wines", FIRST, { [store.field.label]: [file.id] });
+  const app = await addLager(page, store);
+  const wines = app.pages[1]!.id;
+  const third = `Dritte ${randomUUID().slice(0, 8)}`;
+  const thirdId = randomUUID();
+  sql(`INSERT INTO app.auth_user (id, name, email, email_verified) VALUES ('${thirdId}', '${third}', '${thirdId}@buketz.test', true);
+INSERT INTO app.workspace_member (workspace_id, user_id, role_id)
+  VALUES ('${member.workspace.id}', '${thirdId}', (SELECT id FROM app.role WHERE workspace_id IS NULL AND key = 'member'));`);
+  try {
+    await store.giveAccess(app, member.userId, "edit");
+    await store.giveAccess(app, colleague.userId, "edit");
+    await store.giveAccess(app, thirdId, "view");
+    const entry = await store.readEntry("wines", FIRST);
+    await page.goto(`${app.path}/${wines}?eintrag=${entry.id}`);
+    const details = region(page, FIRST);
+    const stock = details.getByRole("spinbutton", { name: "Bestand" });
+    await expect(stock).toHaveValue("84");
+    await hydrated(stock);
+    await stock.fill("80");
+    await stock.press("Enter");
+    const undo = page.getByRole("button", { name: "Rückgängig" });
+    await expect(undo).toBeVisible();
+    const changed = await store.readEntry("wines", FIRST);
+    expect(changed.values[store.field.stock]).toBe(80);
+
+    // The change can still be taken back, but not from here.
+    await choose(page, colleague.name);
+    await expect(note(page)).toContainText(colleague.name);
+    await expect(undo).toHaveCount(0);
+    await row(page, FIRST).click();
+    const mark = details.getByText(`Für ${colleague.name} änderbar`);
+    await expect(mark).toBeVisible();
+    await expect(details).toContainText("80");
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect(inputs(page)).toHaveCount(0);
+
+    // A file has the policy of its own answer and not that of a page.
+    const label = details.getByRole("img", { name: "Etikett: etikett.png" });
+    await expect(label).toBeVisible();
+    const source = await label.getAttribute("src");
+    expect(source).toContain(`/ansehen-als/${colleague.userId}/daten/`);
+    const answer = await page.request.get(source!);
+    expect(answer.status()).toBe(200);
+    expect(answer.headers()["content-security-policy"]).toBe(
+      "default-src 'none'; frame-ancestors 'none'; sandbox",
+    );
+
+    // Nothing of the first one stays for the other, who only reads.
+    await choose(page, third);
+    await expect(page).toHaveURL(`${app.path}/ansehen-als/${thirdId}/${wines}`);
+    await expect(note(page)).toContainText(third);
+    await expect(note(page)).not.toContainText(colleague.name);
+    await row(page, FIRST).click();
+    await expect(details).toContainText("80");
+    await expect(page.getByText(/änderbar$/)).toHaveCount(0);
+    const next = await details
+      .getByRole("img", { name: "Etikett: etikett.png" })
+      .getAttribute("src");
+    expect(next).toContain(`/ansehen-als/${thirdId}/daten/`);
+
+    expect((await store.readEntry("wines", FIRST)).version).toBe(
+      changed.version,
+    );
+  } finally {
+    sql(`DELETE FROM app.auth_user WHERE id = '${thirdId}';`);
+  }
+});
 
 test("ends with the access of the person, and shows the way back", async ({
   page,

@@ -113,8 +113,9 @@ BEGIN
 END;
 $$;
 
--- Whether something that these grants show in the app, or its conditions, leads to where the acting account sees
--- nothing. It is asked as whoever looks and not as the person, so that it tells nothing of what that one sees. Internal.
+-- Whether something that these grants show in the app, or its conditions, leads to a place where the acting account sees
+-- nothing. It is asked as whoever looks and not as the person, so that it tells nothing of what that one sees. So it can
+-- be true where nothing is missing: of what is linked in several places one that is hidden is enough. Internal.
 CREATE FUNCTION app.app_leads_beyond(of_app uuid, grants uuid[], manages boolean) RETURNS boolean
   LANGUAGE sql STABLE
   SET search_path = pg_catalog, pg_temp
@@ -143,16 +144,29 @@ AS $$
       UNION ALL SELECT f.link_field_id FROM app.base_field f WHERE f.id = r.id
       UNION ALL SELECT k.target_field_id FROM app.base_lookup k WHERE k.field_id = r.id) y (id)
      WHERE y.id IS NOT NULL
+  ), known AS MATERIALIZED (
+    SELECT v.id FROM app.places_with_permission('project.view') v (id)
+    UNION
+    -- What is deleted leads nowhere, but nobody learns that of a place that is concealed from them.
+    SELECT x.place_id FROM used u JOIN app.trashed_place x ON x.workspace_id = u.workspace_id
+     WHERE NOT app.is_concealed(x.place_id)
   )
   SELECT EXISTS (
     SELECT 1 FROM reads r JOIN app.base_link l ON r.id IN (l.field_id, l.target_field_id)
-     WHERE CASE WHEN l.target_kind = 'entry'
-       THEN NOT app.has_place_permission(
-              CASE r.id WHEN l.field_id THEN l.target_base_id ELSE l.base_id END, 'project.view')
-       ELSE EXISTS (
-         SELECT 1 FROM app.base_link_targets(l.workspace_id, l.target_kind, ARRAY(
-                         SELECT DISTINCT t.target_id FROM app.base_entry_link t WHERE t.field_id = l.field_id)) g
-          WHERE NOT g.visible) END)
+     WHERE l.target_kind = 'entry'
+       AND CASE r.id WHEN l.field_id THEN l.target_base_id ELSE l.base_id END NOT IN (SELECT k.id FROM known k))
+  -- As app.base_link_targets tells them: of a page its place counts and not with whom it is shared, of a task only what
+  -- gives a right to it, which a personal project beside one of the team does not.
+  OR EXISTS (
+    SELECT 1 FROM reads r JOIN app.base_entry_link t ON t.field_id = r.id
+     WHERE t.target_project_id NOT IN (SELECT k.id FROM known k))
+  OR EXISTS (
+    SELECT 1 FROM reads r JOIN app.base_entry_link t ON t.field_id = r.id JOIN app.page p ON p.id = t.target_page_id
+     WHERE p.place_id NOT IN (SELECT k.id FROM known k))
+  OR EXISTS (
+    SELECT 1 FROM reads r JOIN app.base_entry_link t ON t.field_id = r.id
+      JOIN app.task_project tp ON tp.task_id = t.target_task_id AND tp.grants
+     WHERE tp.project_id NOT IN (SELECT k.id FROM known k))
 $$;
 REVOKE EXECUTE ON FUNCTION app.see_app_as(uuid, uuid), app.see_as_oneself(),
   app.app_leads_beyond(uuid, uuid[], boolean) FROM PUBLIC;

@@ -6,6 +6,7 @@ import {
   classifyPath,
   HTML_PAGES_PREFIX,
   INVITATION_PREFIX,
+  isAppSeenAsData,
   isGuestRoute,
   isPublicContentPath,
   readPublicSharePath,
@@ -255,7 +256,11 @@ export async function proxy(request: NextRequest): Promise<Response> {
   if (refusal) {
     response = tooManyRequests(request.headers, refusal);
   } else if (isSignedIn) {
-    response = kind === "page" ? renderPage(request) : NextResponse.next();
+    // Next.js sends no header of a handler that is set here already.
+    response =
+      kind === "page" && !isAppSeenAsData(pathname)
+        ? renderPage(request)
+        : NextResponse.next();
   } else if (kind === "api") {
     response = NextResponse.json({ error: "unauthorized" }, { status: 401 });
   } else {

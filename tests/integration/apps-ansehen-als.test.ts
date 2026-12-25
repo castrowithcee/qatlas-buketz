@@ -121,7 +121,14 @@ const field = {} as Record<
 >;
 const option = {} as Record<"open" | "done" | "lost", string>;
 const view = {} as Record<
-  "table" | "mine" | "board" | "chart" | "bySupplier" | "gallery",
+  | "table"
+  | "mine"
+  | "board"
+  | "chart"
+  | "bySupplier"
+  | "gallery"
+  | "without"
+  | "either",
   string
 >;
 let app: string;
@@ -145,6 +152,8 @@ const block = {
   chart: createBlockId(),
   bySupplier: createBlockId(),
   gallery: createBlockId(),
+  without: createBlockId(),
+  either: createBlockId(),
   ofGroup: createBlockId(),
 };
 type BlockName = keyof typeof block;
@@ -199,6 +208,8 @@ function portal(ofGroup: string[]) {
           shown("bySupplier", view.bySupplier, 5),
           shown("gallery", view.gallery, 6),
           shown("ofGroup", view.table, 7, { visibleTo: ofGroup }),
+          shown("without", view.without, 8),
+          shown("either", view.either, 9),
         ],
       },
       list(page.ofGroup, "Gruppe", { visibleTo: ofGroup }),
@@ -216,13 +227,23 @@ const where = (
     match: "all",
     conditions: [{ fieldId, comparison, values }],
   }) as BaseFilter;
+/** Without a supplier, which lies in the other base, or with a small amount. */
+const either = (): BaseFilter => ({
+  match: "any",
+  conditions: [
+    { fieldId: field.supplier, comparison: "eq", values: [null] },
+    { fieldId: field.amount, comparison: "lte", values: [10] },
+  ],
+});
 const QUERIES = (): AppEntriesQuery[] => [
   {},
   { q: "eigen" },
   { filter: where(field.who, "eq", "ich") },
   { sort: [{ fieldId: field.amount, descending: true }] },
-  // Nobody but whoever sees the other base may ask for this one, and nobody at all for the last.
+  // Nobody but whoever sees the other base may ask for these, and only the managers for the last.
   { sort: [{ fieldId: field.price, descending: false }] },
+  { filter: where(field.supplier, "eq", null) },
+  { filter: either() },
   { filter: where(field.secret, "contains", SECRET) },
 ];
 
@@ -529,6 +550,11 @@ beforeAll(async () => {
     ...{ fields: [field.who], imageField: field.file },
   });
 
+  await addView("without", "table", {
+    filter: where(field.supplier, "eq", null),
+  });
+  await addView("either", "table", { filter: either() });
+
   app = got(
     await createBaseApp(owner, base, { name: "Portal", document: portal([]) }),
     "created",
@@ -672,23 +698,66 @@ describe("with the eyes of a person", () => {
     }
   }, 300_000);
 
+  it("whoever sees less gets what the person would get without the right in between", async () => {
+    // All that the friend sees and the colleague does not.
+    const right = `place_id = '${other}' AND user_id = '${ids.friend}'`;
+    let fewer: Record<string, unknown>;
+    admin(`DELETE FROM app.place_member WHERE ${right};`);
+    try {
+      fewer = await everything(actor("friend"));
+    } finally {
+      admin(`INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id)
+  VALUES ('${other}', '${ws.own}', 'base', '${ids.friend}', ${role("project_viewer")});`);
+    }
+    expect(withoutState(await everything(narrow, ids.friend))).toEqual(
+      withoutState(fewer),
+    );
+    // A condition on what is hidden finds nothing at all, neither when it asks for none nor beside another one.
+    for (const name of ["without", "either"]) {
+      expect(fewer[`block ${name} list 0`], name).toEqual(NOT_FOUND);
+      expect(theirs.friend[`block ${name} list 0`], name).toMatchObject({
+        status: "ok",
+      });
+    }
+    expect(theirs.friend["block either list 0"]).toMatchObject({
+      items: [{ name: "Eigen 1" }],
+    });
+  }, 300_000);
+
   it("the same goes for a task whose project whoever looks does not see", async () => {
     const at = `place_id = '${team.project}' AND user_id = '${ids.owner}'`;
     const place = { appId: app, pageId: page.all };
     const read = () => getAppEntry(owner, place, order.o1, ids.member);
     expect((await read())!.values).toMatchObject({
-      ...{ [field.tasks]: ["Aufgabe"], [field.open]: 1 },
+      [field.tasks]: ["Aufgabe"],
     });
     admin(`DELETE FROM app.place_member WHERE ${at};`);
     try {
       const { values } = (await read())!;
       expect(values).not.toHaveProperty([field.tasks]);
-      expect(values).not.toHaveProperty([field.open]);
       expect((await openAppAs(owner, app, ids.member))!.isLimited).toBe(true);
     } finally {
       admin(`INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id)
   VALUES ('${team.project}', '${ws.own}', 'project', '${ids.owner}', ${role("project_viewer")});`);
     }
+  });
+
+  it("one hidden place of a task is enough to say that something can be missing", async () => {
+    const limited = async () =>
+      (await openAppAs(owner, app, ids.member))!.isLimited;
+    const project = randomUUID();
+    admin(`INSERT INTO app.project (id, workspace_id, name) VALUES ('${project}', '${ws.own}', 'Nebenprojekt');
+INSERT INTO app.task_project (task_id, project_id, workspace_id) VALUES ('${team.task}', '${project}', '${ws.own}');`);
+    try {
+      expect(await limited()).toBe(true);
+      admin(`INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id)
+  VALUES ('${project}', '${ws.own}', 'project', '${ids.owner}', ${role("project_viewer")});`);
+      expect(await limited()).toBe(false);
+    } finally {
+      admin(`DELETE FROM app.task_project WHERE project_id = '${project}';
+DELETE FROM app.project WHERE id = '${project}';`);
+    }
+    expect(await limited()).toBe(false);
   });
 
   it("the page loads what the API gives the person", async () => {
@@ -787,6 +856,28 @@ describe("whoever may not look", () => {
     );
   }, 300_000);
 
+  it("gets nothing of an app in the trash, on its own or with its base", async () => {
+    const deleted = (at: string) =>
+      admin(`UPDATE app.base_app SET deleted_at = ${at} WHERE id = '${app}';`);
+    deleted("now()");
+    try {
+      expect(await answers(owner, app, ids.guest)).toEqual(NOTHING);
+      expect(await listAppPeople(owner, app)).toEqual([]);
+    } finally {
+      deleted("NULL");
+    }
+    admin(
+      `INSERT INTO app.trashed_place (place_id, workspace_id, kind) VALUES ('${base}', '${ws.own}', 'base');`,
+    );
+    try {
+      expect(await answers(owner, app, ids.guest)).toEqual(NOTHING);
+      expect(await listAppPeople(owner, app)).toEqual([]);
+    } finally {
+      admin(`DELETE FROM app.trashed_place WHERE place_id = '${base}';`);
+    }
+    expect(await sees(owner, app, "guest")).toBe(true);
+  });
+
   it("hears nothing else from the address of the page either", async () => {
     const path = `pages/${page.all}/entries`;
     const said = async (response: Response) => [
@@ -813,6 +904,18 @@ describe("whoever may not look", () => {
       expect(await said(await asked)).toEqual(missing);
     }
     expect((await load(null, path)).status).toBe(401);
+    // A file keeps the strict policy of its own, whatever a page may load.
+    const inFile = `pages/${page.own}/entries/${order.o1}/files/${file}/content`;
+    const content = await visit(
+      `${baseAppSeenAsPath(ws.own, app, ids.guest)}/daten/${inFile}`,
+      "owner",
+    );
+    expect(content.status).toBe(200);
+    expect(await content.text()).toBe(CONTENT);
+    expect(content.headers.get("content-security-policy")).toBe(
+      "default-src 'none'; frame-ancestors 'none'; sandbox",
+    );
+    expect(content.headers.get("cache-control")).toBe("private, no-store");
     // The running app knows no token there, and nothing of the choice in the API.
     const address = `${baseAppSeenAsPath(ws.own, app, ids.guest)}/daten/${path}`;
     const withToken = await visit(address, undefined, {
