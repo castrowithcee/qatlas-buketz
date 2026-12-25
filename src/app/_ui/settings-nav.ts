@@ -2,6 +2,7 @@ import {
   ACCOUNT_PATH,
   ADMIN_ACCOUNTS_PATH,
   ADMIN_LOG_PATH,
+  ADMIN_OVERVIEW_PATH,
   ADMIN_PATH,
   ADMIN_SCAN_PATH,
   ADMIN_SETTINGS_PATH,
@@ -130,6 +131,7 @@ export const readableAreas = ({
 ];
 
 const INSTANCE: SettingsEntry[] = [
+  { title: "Übersicht", href: ADMIN_OVERVIEW_PATH, icon: "chartColumn" },
   { title: "Workspaces", href: ADMIN_PATH, icon: "building" },
   { title: "Konten", href: ADMIN_ACCOUNTS_PATH, icon: "users" },
   { title: "Protokoll", href: ADMIN_LOG_PATH, icon: "history" },

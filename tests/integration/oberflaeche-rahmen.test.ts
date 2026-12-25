@@ -225,9 +225,9 @@ describe("the app frame", () => {
   });
 
   it("offers the administration on /konto to instance admins only", async () => {
-    expect(await page("/konto", "ia")).toContain('href="/admin"');
+    expect(await page("/konto", "ia")).toContain('href="/admin/uebersicht"');
     for (const who of ["manager", "nowhere"] as const) {
-      expect(await page("/konto", who), who).not.toContain('href="/admin"');
+      expect(await page("/konto", who), who).not.toContain('href="/admin');
     }
   });
 });

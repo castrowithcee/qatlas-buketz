@@ -1,4 +1,4 @@
-import { appMetadata, AppScreen } from "./app-screen";
+import { appMetadata, AppScreen } from "../app-screen";
 
 type Props = { params: Promise<{ id: string; appId: string }> };
 

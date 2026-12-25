@@ -6,7 +6,11 @@ import { Button } from "@/app/_ui/button";
 import { Field, Notice } from "@/app/_ui/form";
 import { FormSheet } from "@/app/_ui/form-sheet";
 import { authClient } from "@/lib/auth/client";
-import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "@/lib/auth/config";
+import {
+  PASSWORD_MAX_LENGTH,
+  PASSWORD_MIN_LENGTH,
+  SESSIONS_NOT_ENDED,
+} from "@/lib/auth/config";
 import { tooManyAttempts } from "@/lib/rate-limit/wait";
 
 export function PasswordButton() {
@@ -25,7 +29,8 @@ export function PasswordButton() {
       currentPassword: String(form.get("current")),
       newPassword,
     });
-    if (changed.error) {
+    const isOpen = changed.error?.code === SESSIONS_NOT_ENDED;
+    if (changed.error && !isOpen) {
       const { status, code } = changed.error;
       return setError(
         status === 429
@@ -35,12 +40,9 @@ export function PasswordButton() {
             : "Das Passwort wurde nicht geändert. Versuche es erneut.",
       );
     }
-    // In a request of its own: the change itself can only end all sessions and open a new one, and this device
-    // would lose its notifications.
-    const ended = await authClient.revokeOtherSessions();
     setOpen(false);
     setDone(
-      ended.error
+      isOpen
         ? {
             tone: "error",
             text: "Dein Passwort ist geändert. Die anderen Sitzungen laufen noch, beende sie unter „Sitzungen“.",

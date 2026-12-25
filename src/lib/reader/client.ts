@@ -1,4 +1,5 @@
 /** Client of the reader service (src/reader). The service handles hostile files, so its answer is not trusted. */
+import { pingService } from "@/lib/health/ping";
 import {
   cleanText,
   DEFAULT_READER_URL,
@@ -34,18 +35,8 @@ const baseOf = (baseUrl?: string) =>
   baseUrl ?? (process.env.READER_URL || DEFAULT_READER_URL);
 
 /** Whether the service answers at all. */
-export async function pingReader(baseUrl?: string): Promise<boolean> {
-  try {
-    const response = await fetch(new URL("/health", baseOf(baseUrl)), {
-      redirect: "error",
-      signal: AbortSignal.timeout(5_000),
-    });
-    await response.body?.cancel();
-    return response.ok;
-  } catch {
-    return false;
-  }
-}
+export const pingReader = (baseUrl?: string): Promise<boolean> =>
+  pingService(baseOf(baseUrl));
 
 type Content =
   Uint8Array | AsyncIterable<Uint8Array> | ReadableStream<Uint8Array>;

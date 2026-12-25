@@ -84,6 +84,16 @@ function NewProjectName() {
   );
 }
 
+/** Above a chart. */
+export function NewProjectField() {
+  if (!useProjects().isAdding) return null;
+  return (
+    <div className="max-w-md">
+      <NewProjectName />
+    </div>
+  );
+}
+
 /** Before the rows of the table. */
 export function NewProjectRow({ columns }: { columns: number }) {
   if (!useProjects().isAdding) return null;
@@ -209,6 +219,7 @@ export function ProjectName({
 }
 
 const STATUS = "status:";
+const PERIOD = "period";
 
 /** What can be done with a project. Its status is also the way to another column without dragging. */
 export function ProjectMenu({ project }: { project: ProjectRow }) {
@@ -219,6 +230,7 @@ export function ProjectMenu({ project }: { project: ProjectRow }) {
     statuses,
     setRenaming,
     setStatus,
+    askPeriod,
     askArchive,
     askDelete,
     tell,
@@ -256,6 +268,11 @@ export function ProjectMenu({ project }: { project: ProjectRow }) {
                 icon: "columns" as const,
                 more: true,
               },
+              {
+                id: PERIOD,
+                label: "Zeitraum ändern",
+                icon: "calendar" as const,
+              },
             ]
           : []),
         COPY,
@@ -274,6 +291,7 @@ export function ProjectMenu({ project }: { project: ProjectRow }) {
       if (next !== statusId) setStatus(project, next);
     } else if (chosen === RENAME.id) setRenaming(project);
     else if (chosen === SYMBOL.id) openSymbol({ kind: "project", id, name });
+    else if (chosen === PERIOD) askPeriod(project);
     else if (chosen === ARCHIVE.id) askArchive(project);
     else if (chosen === DELETE.id) askDelete(project);
     else if (chosen === COPY.id) {

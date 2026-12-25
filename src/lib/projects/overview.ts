@@ -461,6 +461,8 @@ export function listProjectGroups(
     rows: number;
     /** Further projects by group, keyed by String(value). */
     more?: Record<string, number>;
+    /** Puts those without a target date behind all others of their group, however these are sorted. */
+    datedFirst?: boolean;
     /** Whether to tell who the members are. */
     members?: boolean;
   },
@@ -468,6 +470,7 @@ export function listProjectGroups(
   return withActingAccount<ListProjectGroupsResult>(actor, async (client) => {
     if (!(await start(client, workspaceId))) return { status: "not_found" };
     const { descending = false, filter = {}, sort = "name", groupBy } = input;
+    const undated = input.datedFirst ? "p.target_date IS NULL" : "false";
     const values: unknown[] = [];
     const parameter: Parameter = (value) => `$${values.push(value)}`;
     const matching = await matchingSql(
@@ -508,8 +511,8 @@ export function listProjectGroups(
                  FROM (SELECT k.id, k.value, k.done, k.total,
                               count(*) OVER (PARTITION BY k.value)::integer AS count,
                               row_number() OVER (PARTITION BY k.value
-                                ORDER BY k.key ${direction} NULLS LAST, k.id ${direction}) AS n
-                         FROM (SELECT p.id, ${group} AS value, ${order.key} AS key,
+                                ORDER BY k.undated, k.key ${direction} NULLS LAST, k.id ${direction}) AS n
+                         FROM (SELECT p.id, ${group} AS value, ${order.key} AS key, ${undated} AS undated,
                                       ${countAll ? "COALESCE(progress.done, 0)" : "0"} AS done,
                                       ${countAll ? "COALESCE(progress.total, 0)" : "0"} AS total
                                  ${matching.sql(workspace, countAll ? progressJoin(workspace) : "")}) k) r) s
@@ -549,5 +552,37 @@ export function listProjectGroups(
       });
     }
     return { status: "ok", groups: [...groups.values()] };
+  });
+}
+
+export type ProjectMilestone = {
+  projectId: string;
+  title: string;
+  /** YYYY-MM-DD, in the time zone asked for. */
+  day: string;
+};
+
+/** The milestones of these projects that the actor sees and that have a deadline, at most so many of each. */
+export function listProjectMilestones(
+  actor: Actor,
+  projectIds: string[],
+  { timeZone, perProject }: { timeZone: string; perProject: number },
+): Promise<ProjectMilestone[]> {
+  return withActingAccount(actor, async (client) => {
+    const { rows } = await client.query<ProjectMilestone>(
+      `SELECT m."projectId", m.title, m.day::text AS day
+         FROM (SELECT x.*, row_number() OVER (PARTITION BY x."projectId" ORDER BY x.day, x.id) AS n
+                 FROM (SELECT tp.project_id AS "projectId", t.id, t.title,
+                              COALESCE(t.deadline_date, (t.deadline_at AT TIME ZONE $2)::date) AS day
+                         FROM task_project tp
+                         JOIN task t ON t.id = tp.task_id
+                        WHERE tp.project_id = ANY ($1::uuid[]) AND t.milestone
+                          AND t.deleted_at IS NULL) x
+                WHERE x.day IS NOT NULL) m
+        WHERE m.n <= $3
+        ORDER BY m."projectId", m.day, m.id`,
+      [projectIds, timeZone, perProject],
+    );
+    return rows;
   });
 }

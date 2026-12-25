@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { endpoints } from "@/lib/api/endpoints";
 import {
+  appSeenAsDataPath,
+  baseAppSeenAsPath,
   classifyPath,
   guestBoardPath,
   guestImagePath,
@@ -128,6 +130,35 @@ describe("content security policy of pages", () => {
       true,
     );
     expect(classifyPath(htmlPagePath("f"))).toBe("api");
+  });
+});
+
+describe("what the pages of an app load with the eyes of a person", () => {
+  const page = baseAppSeenAsPath("w", "a", "p");
+  const data = `${appSeenAsDataPath("w", "a", "p")}/pages/x/entries/e/files/f/content`;
+  const ask = (path: string) =>
+    proxy(new NextRequest(new URL(path, "http://app.test")));
+
+  it("keeps the policy of its own answer, which no page beside it has", async () => {
+    const { headers } = await ask(data);
+    expect(headers.get("x-middleware-next")).toBe("1");
+    expect(headers.has("content-security-policy")).toBe(false);
+    expect(headers.get("cache-control")).toBe("private, no-store");
+    for (const path of [page, `${page}/x`, `${page}/daten`, "/daten/x"]) {
+      expect(
+        (await ask(path)).headers.has("content-security-policy"),
+        path,
+      ).toBe(true);
+    }
+  });
+
+  it("takes a session like every page", async () => {
+    getSession.mockResolvedValue({ headers: new Headers(), response: null });
+    const response = await ask(data);
+    expect(response.status).toBe(307);
+    expect(response.headers.get("location")).toBe("http://app.test/anmelden");
+    expect(response.headers.has("x-middleware-next")).toBe(false);
+    expect(countAppRequest).not.toHaveBeenCalled();
   });
 });
 
