@@ -605,7 +605,9 @@ test("runs an attachment and in the whole window, each time anew", async ({
   await button(sheet, "Ausführen").click();
   await count(sheet).click();
   await expect(count(sheet)).toHaveText("1");
-  await expect(sheet.getByText(/landen nicht in Buketz/)).toBeVisible();
+  await expect(
+    sheet.getByText(/laufen von einer eigenen Adresse/),
+  ).toBeVisible();
   await button(sheet, "Beenden").click();
   await expect(runOf(page, "bedienen.html")).toHaveCount(0);
 

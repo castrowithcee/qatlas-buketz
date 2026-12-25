@@ -104,7 +104,7 @@ export function HtmlPreview({
         {source.missing?.scripts && !isRunning && (
           <p role="note" className="text-muted text-sm">
             Diese Datei enthält Skripte. Hier laufen sie nicht
-            {canRun ? ", erst mit „Ausführen“." : "."}
+            {canRun ? `, erst mit „Ausführen“. ${RUN_REACH}` : "."}
           </p>
         )}
         {source.missing?.loaded && (
@@ -139,6 +139,10 @@ export function HtmlPreview({
     </div>
   );
 }
+
+/** Neither a policy nor a header keeps scripts in these browsers from WebRTC and from connecting ahead. */
+const RUN_REACH =
+  "Auf Buketz haben sie dort keinen Zugriff. In Firefox, in Safari und in jedem Browser auf iPhone und iPad können sie aber ins Internet senden, was in der Datei steht oder du in sie eingibst.";
 
 /** A file without colours of its own counts on a white page, whatever the theme. */
 const FRAME =
@@ -189,8 +193,7 @@ function RunFrame({ id, name }: { id: string; name: string }) {
   return (
     <div className="flex min-h-0 w-full flex-1 flex-col gap-2">
       <p role="note" className="text-muted text-sm">
-        Die Skripte dieser Datei laufen von einer eigenen Adresse. Eingaben in
-        die Datei landen nicht in Buketz.
+        Die Skripte dieser Datei laufen von einer eigenen Adresse. {RUN_REACH}
       </p>
       {address && (
         // Nothing is sent to it, and nothing it sends is listened to.

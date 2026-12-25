@@ -181,7 +181,9 @@ describe("an HTML file with its scripts", () => {
     expect(running!.getAttribute("referrerpolicy")).toBe("no-referrer");
     expect(running!.hasAttribute("allow")).toBe(false);
     expect(frame()).toBeNull();
-    expect(screen.getByRole("note").textContent).toContain("nicht in Buketz");
+    expect(screen.getByRole("note").textContent).toContain(
+      "In Firefox, in Safari",
+    );
 
     click("Beenden");
     expect(runs()).toEqual([]);
