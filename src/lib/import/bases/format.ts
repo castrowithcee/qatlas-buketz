@@ -296,7 +296,7 @@ const trashed = z.int().min(0);
 const notIncludedSchema = z.object({
   parts: z.array(z.string()).meta({
     description:
-      "What the base has and the file never does: trash, history, earlier_file_versions, automation_runs, webhook_deliveries, diagram_layout (the arrangement of the diagram of relations), access (members, groups and roles).",
+      "What the base has and the file never does: trash, history, earlier_file_versions, automation_runs, webhook_deliveries, diagram_layout (the arrangement of the diagram of relations), access (members, groups and roles, and who has access to an app).",
   }),
   trash: z
     .object({
