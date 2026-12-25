@@ -123,6 +123,8 @@ const [ORDERS, NAME, AMOUNT, WHO, CUSTOMER, FORMULA, LOOKUP, URL_FIELD] = [
 const [CUSTOMER_NAME, CONTACT, CITY, CITY_NAME, A, B] = [
   20, 21, 30, 31, 90, 91,
 ].map(uuid) as [string, string, string, string, string, string];
+/** The grant of somebody else. */
+const C = uuid(92);
 const field = (id: string, type: string, more = {}) =>
   ({ id, type, ...more }) as unknown as EntryField;
 const fields = [
@@ -236,7 +238,7 @@ const told = (
   tellAdded(
     (ids) => addedBy(exposed(after, ids), exposed(empty, ids)),
     readersOf(grants, new Set(seeing), new Set()),
-    new Set([A, B]),
+    new Set([A, B, C]),
   );
 
 describe("what once stayed untold", () => {
@@ -256,6 +258,17 @@ describe("what once stayed untold", () => {
         ),
       ),
     ).not.toContain(AMOUNT);
+
+    // Somebody else who gets it with one grant does not stand for them.
+    const twice = publication("after", [
+      page("list", [one(AMOUNT, { visibleTo: [B] })], { visibleTo: [A] }),
+      page("list", [one(AMOUNT)], { visibleTo: [C] }),
+    ]);
+    const [amount] = told(twice, [
+      ...grants,
+      grant(C, "view", ["r"]),
+    ]).visible.filter(({ item }) => item.fieldId === AMOUNT);
+    expect([...amount!.grantIds].sort()).toEqual([A, B, C].sort());
 
     // Seen by the one grant, changed by the level of the other.
     const editable = publication("after", [

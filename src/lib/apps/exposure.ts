@@ -389,7 +389,7 @@ export function tellAdded(
       of(added([])).map((item) => [keyOf(item), { item, grantIds: "all" }]),
     );
     // Single grants first: what one of them brings by itself is not told of those that somebody has besides.
-    const alone = new Set<string>();
+    const alone = new Map<string, Set<string>>();
     for (const reader of [...readers].sort(
       (a, b) => a.grantIds.length - b.grantIds.length,
     )) {
@@ -399,8 +399,9 @@ export function tellAdded(
       const isAlone = reader.grantIds.length === 1;
       for (const item of of(added(reader.grantIds))) {
         const key = keyOf(item);
-        if (!isAlone && alone.has(key)) continue;
-        if (isAlone) alone.add(key);
+        const by = alone.get(key) ?? new Set();
+        if (isAlone) alone.set(key, by.add(reader.grantIds[0]!));
+        else if (reader.grantIds.some((id) => by.has(id))) continue;
         const known = found.get(key) ?? { item, grantIds: [] };
         found.set(key, known);
         if (known.grantIds === "all") continue;

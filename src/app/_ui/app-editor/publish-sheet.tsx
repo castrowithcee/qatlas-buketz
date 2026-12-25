@@ -325,8 +325,8 @@ function Preview({
         <section className="flex flex-col gap-2">
           <h3 className="text-base font-semibold">Lücken</h3>
           <p>
-            Diese Teile fehlen in der veröffentlichten App. Ein fehlender Teil
-            wird von selbst sichtbar, sobald das Feld oder die Ansicht
+            Diese Teile können in der veröffentlichten App fehlen. Ein fehlender
+            Teil wird von selbst sichtbar, sobald das Feld oder die Ansicht
             wiederhergestellt ist.
           </p>
           <ul className="flex list-disc flex-col gap-1 pl-5">
