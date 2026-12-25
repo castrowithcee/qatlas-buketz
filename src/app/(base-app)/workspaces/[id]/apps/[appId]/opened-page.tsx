@@ -1,10 +1,14 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useMemo } from "react";
 import { useEntryAddress } from "@/app/(app)/workspaces/[id]/bases/[baseId]/tabellen/[tableId]/use-entry-address";
-import { apiAppData } from "@/app/_ui/apps/api-data";
+import { apiAppData, readAppData } from "@/app/_ui/apps/api-data";
 import { AppPageBlocks } from "@/app/_ui/apps/page";
 import type { AppPerson, OpenApp, OpenAppPage } from "@/lib/apps";
+import { baseAppSeenAsPath } from "@/lib/auth/routes";
+
+type Shown = { appId: string; page: OpenAppPage; fields: OpenApp["fields"] };
 
 /** A page of the published app with the entries that the server shows the account. The address names the chosen one. */
 export function OpenedPage({
@@ -12,16 +16,46 @@ export function OpenedPage({
   page,
   fields,
   account: { id, name },
-}: {
-  appId: string;
-  page: OpenAppPage;
-  fields: OpenApp["fields"];
-  account: AppPerson;
-}) {
+}: Shown & { account: AppPerson }) {
   const data = useMemo(
     () => apiAppData(appId, page.id, { id, name }),
     [appId, page.id, id, name],
   );
+  const address = useEntryAddress();
+  return (
+    <AppPageBlocks page={page} fields={fields} data={data} choice={address} />
+  );
+}
+
+/** Once for several calls in a row. */
+function soon(work: () => void) {
+  let timer: ReturnType<typeof setTimeout>;
+  return () => {
+    clearTimeout(timer);
+    timer = setTimeout(work, 300);
+  };
+}
+
+/** The same with the entries that a person gets, only to be read. */
+export function OpenedPageAs({
+  workspaceId,
+  appId,
+  page,
+  fields,
+  person: { id, name },
+}: Shown & { workspaceId: string; person: AppPerson }) {
+  const router = useRouter();
+  const data = useMemo(() => {
+    const path = `${baseAppSeenAsPath(workspaceId, appId, id)}/daten/pages/${page.id}`;
+    return {
+      // It can be over by then, which only the page itself can tell.
+      ...readAppData(
+        path,
+        soon(() => router.refresh()),
+      ),
+      editableNote: `Für ${name} änderbar`,
+    };
+  }, [workspaceId, appId, page.id, id, name, router]);
   const address = useEntryAddress();
   return (
     <AppPageBlocks page={page} fields={fields} data={data} choice={address} />

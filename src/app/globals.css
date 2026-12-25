@@ -218,8 +218,8 @@ body {
     }
   }
 
-  /* A bar pinned at the bottom of the content must not hide a focused element either. */
-  html:has(main [data-pinned]) {
+  /* A bar pinned at the bottom of the content, or below it, must not hide a focused element either. */
+  html:has(main [data-pinned], main ~ [data-pinned]) {
     scroll-padding-bottom: var(--pinned-bar, 5rem);
   }
   @media (max-width: 47.99rem) {

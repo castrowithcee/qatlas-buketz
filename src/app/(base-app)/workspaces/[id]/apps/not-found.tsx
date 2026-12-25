@@ -4,6 +4,7 @@ import { Shell } from "@/app/_ui/form";
 import { NotFoundText, notFoundTitle } from "@/app/_ui/not-found";
 import { getSessionActor } from "@/lib/auth/access";
 import { LostAppInputs } from "./lost-inputs";
+import { SeenAsEnded } from "./seen-as-ended";
 
 export const metadata: Metadata = { title: `${notFoundTitle} – Buketz` };
 
@@ -13,6 +14,7 @@ export default async function AppNotFound() {
   return (
     <Shell title={notFoundTitle}>
       {actor && <LostAppInputs accountId={actor.accountId} />}
+      <SeenAsEnded />
       <NotFoundText />
     </Shell>
   );

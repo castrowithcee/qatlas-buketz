@@ -17,6 +17,7 @@ export function EntrySheet({
   place,
   entryId,
   fieldIds,
+  marked,
   editable,
   isGone,
   onClose,
@@ -26,6 +27,8 @@ export function EntrySheet({
   entryId: string;
   /** The one that names it first. */
   fieldIds: string[];
+  /** See useMarked, and those that can be changed now. */
+  marked: string[];
   editable: string[];
   /** A change has taken it out of the view. */
   isGone: boolean;
@@ -59,11 +62,11 @@ export function EntrySheet({
       ) : (
         <div className="flex flex-col gap-3">
           {fieldIds
-            .filter((id) => id !== first || editable.includes(id))
+            .filter((id) => id !== first || marked.includes(id))
             .map((id) => (
               <LabelledValue
                 key={id}
-                isEdited={editable.includes(id)}
+                isMarked={marked.includes(id)}
                 {...{ place, known, fieldId: id }}
               />
             ))}
