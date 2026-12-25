@@ -79,6 +79,8 @@ export type Notification = {
   deadlines: { taskId: string; title: string; kind: DeadlineKind }[] | null;
   /** Only of an inspection of a personal area, of the rules for it or of the deletion of one. */
   inspection: NotifiedInspection | null;
+  /** Only of the deletion of the workspace or its end. restorableUntil: null unless an owner can still take it back. */
+  workspace: { name: string; restorableUntil: string | null } | null;
   /** Only of the domain of a public teamspace. */
   domain: { hostname: string } | null;
   /** The day of the last event in UTC. */
@@ -166,6 +168,9 @@ export function listNotifications(
                 'openedAt', ${instant("i.opened_at")}, 'endsAt', ${instant("i.ends_at")},
                 'closedAt', ${instant("i.closed_at")}, 'rule', ie.rule, 'value', ie.new_value,
                 'appliesAt', ${instant("ie.applies_at")}) END AS inspection,
+              CASE WHEN n.event IN ('workspace_deleted', 'workspace_restored') THEN json_build_object(
+                'name', COALESCE(dw.name, w.name),
+                'restorableUntil', CASE WHEN dw.restorable THEN ${instant("dw.deleted_until")} END) END AS workspace,
               CASE WHEN n.knows THEN ${instant("n.created_at")} END AS "createdAt",
               ${instant("n.read_at")} AS "readAt", ${micros("n.shown_at")}::text AS at
          FROM (SELECT * FROM (
@@ -186,6 +191,8 @@ export function listNotifications(
             WHERE nt.notification_id = n.id
            HAVING count(*) > 0) d ON n.workspace_id IS NOT NULL
          LEFT JOIN task t ON t.id = COALESCE(n.task_id, CASE WHEN d.tasks = 1 THEN d.first_task END)
+         LEFT JOIN workspace w ON w.id = n.workspace_id
+         LEFT JOIN app.own_deleted_workspaces() dw ON dw.id = n.workspace_id
          LEFT JOIN task_comment c ON c.id = n.comment_id
          LEFT JOIN inspection_event ie ON ie.id = n.inspection_event_id
          LEFT JOIN inspection i ON i.id = ie.inspection_id
