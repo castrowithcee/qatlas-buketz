@@ -152,7 +152,7 @@ export const CATALOG: CatalogBlock[] = [
   {
     id: "chart",
     label: "Diagramm",
-    words: ["chart", "säulen", "saeulen", "balken", "linie", "ring"],
+    words: ["chart", "säulen", "saeulen", "balken", "kurve", "ring"],
     icon: "chartColumn",
     target: { type: "base" },
     insert: openChartPicker,
@@ -161,7 +161,7 @@ export const CATALOG: CatalogBlock[] = [
     id: "figure",
     label: "Kennzahl",
     words: ["zahl", "summe", "anzahl", "durchschnitt", "kpi"],
-    icon: "numbers",
+    icon: "hash",
     target: { type: "base" },
     insert: openFigurePicker,
   },

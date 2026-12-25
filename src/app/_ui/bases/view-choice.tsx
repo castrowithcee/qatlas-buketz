@@ -150,7 +150,9 @@ export function ViewChoice({
                 "none",
                 "database",
                 "Base einbetten",
-                "Sie hat noch keine Tabelle. Die erste erscheint hier von selbst.",
+                as === "base"
+                  ? "Sie hat noch keine Tabelle. Die erste erscheint hier von selbst."
+                  : "Sie hat noch keine Tabelle. Die erste erscheint hier, als Diagramm zeigst du sie dann unter „Anzeige“.",
                 () => onChoose(),
               )
             : choice(

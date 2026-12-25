@@ -64,6 +64,14 @@ describe("the slash menu", () => {
     }
   });
 
+  it("keeps the line for its word beside the charts", () => {
+    const editor = openEditor([p()], undefined, undefined, FILES, undefined, {
+      canEmbed: true,
+    });
+    editor.type("/linie");
+    expect(menu(editor)!.blocks[0]!.id).toBe("horizontalRule");
+  });
+
   it("offers no file where none can be attached", () => {
     const editor = openEditor([p()]);
     editor.type("/");
