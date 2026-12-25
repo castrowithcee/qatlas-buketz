@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
+import { MAX_ENTRY_FILES } from "@/lib/fields/value";
 import type { ArchiveEntry } from "../archive";
 import { placeFiles, sortEntries } from "./archive";
-import type { SourceFile } from "./format";
+import {
+  archivedEntrySchema,
+  archivedStructureSchema,
+  type SourceFile,
+} from "./format";
 import { MAX_BASE_FILE_BYTES } from "./rules";
 import { outermostFirst } from "./take-files";
 
@@ -141,4 +146,32 @@ it("puts every folder behind the one above it, and those of a circle at the top"
     ["y", null],
     ["x", "y"],
   ]);
+});
+
+describe("what an archive tells of its files", () => {
+  const document = {
+    ...{ format: "buketz-base", formatVersion: 1, source: "s" },
+    ...{ base: { name: "B" }, tables: [], files: [], folders: [] },
+  };
+  const folder = { id: "a", name: "A", parentId: null };
+
+  it("names every folder once, and all of them so that they can be stored", () => {
+    const parse = (folders: object[]) =>
+      archivedStructureSchema.safeParse({ ...document, folders }).success;
+    expect(parse([folder, { ...folder, id: "b", parentId: "a" }])).toBe(true);
+    expect(parse([folder, folder])).toBe(false);
+    expect(parse([{ ...folder, parentId: "\0" }])).toBe(false);
+  });
+
+  it("attaches no more files to an entry than one takes", () => {
+    const parse = (files: string[]) =>
+      archivedEntrySchema.safeParse({
+        ...{ id: "e", values: {} },
+        attachments: { files, hidden: 0, unavailable: 0 },
+      }).success;
+    const many = Array.from({ length: MAX_ENTRY_FILES + 1 }, (_, n) => `${n}`);
+    expect(parse(many.slice(1))).toBe(true);
+    expect(parse(many)).toBe(false);
+    expect(parse(["\0"])).toBe(false);
+  });
 });

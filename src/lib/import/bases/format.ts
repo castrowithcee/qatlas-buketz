@@ -6,6 +6,7 @@ import {
 import { COLORS } from "@/lib/catalogs/rules";
 import {
   LONG_TEXT_VALUE_MAX_LENGTH,
+  MAX_ENTRY_FILES,
   MAX_LINKS,
   type BaseFieldType,
 } from "@/lib/fields/value";
@@ -23,6 +24,7 @@ import {
   MAX_BASE_FILE_BYTES,
   MAX_BASE_FILES,
   MAX_BASE_FORMULAS,
+  MAX_BASE_FOLDERS,
   MAX_BASE_LINKS,
   MAX_BASE_PERSONS,
   MAX_BASE_TABLES,
@@ -286,9 +288,9 @@ const folderSchema = z.object({
     .max(FILE_NAME_MAX_LENGTH)
     .refine(storable)
     .meta({ description: "As shown." }),
-  parentId: z.string().nullable().meta({
-    description: "Id of the folder that it lies in, null at the top.",
-  }),
+  parentId: longId(
+    "Id of the folder that it lies in, null at the top.",
+  ).nullable(),
 });
 const conversionSchema = z
   .object({
@@ -419,7 +421,7 @@ function schemasOf(isImport: boolean) {
       }),
     attachments: z
       .object({
-        files: z.array(z.string()).meta({ description: "Ids of files." }),
+        files: upTo(longId("Id of a file."), MAX_ENTRY_FILES),
         hidden: z.int().min(0),
         unavailable: z.int().min(0),
       })
@@ -506,13 +508,11 @@ function schemasOf(isImport: boolean) {
     version: z.int().optional().meta({
       description: "Number of the version that all of this is about.",
     }),
-    folderId: z
-      .string()
+    folderId: longId(
+      `Only of a file of the base itself: the id of its folder, null at the top. ${FROM_ARCHIVE}`,
+    )
       .nullable()
-      .optional()
-      .meta({
-        description: `Only of a file of the base itself: the id of its folder, null at the top. ${FROM_ARCHIVE}`,
-      }),
+      .optional(),
   });
   const base = z.object({
     name: nameField("As shown."),
@@ -596,6 +596,7 @@ function checkStructure(
   file: {
     persons: { id: string }[];
     files: { id: string }[];
+    folders?: { id: string }[];
     tables: Pick<SourceTable, "id" | "fields">[];
   },
   ctx: z.RefinementCtx,
@@ -611,6 +612,7 @@ function checkStructure(
   };
   once(file.persons, ["persons"]);
   once(file.files, ["files"]);
+  once(file.folders ?? [], ["folders"]);
   once(file.tables, ["tables"]);
   const tables = new Map(
     file.tables.map(({ id, fields }) => [
@@ -757,7 +759,7 @@ export const archivedStructureSchema = restSchema
       described.file.omit({ version: true }),
       MAX_BASE_FILES,
     ).default([]),
-    folders: listOf(folderSchema, MAX_BASE_FILES).default([]),
+    folders: listOf(folderSchema, MAX_BASE_FOLDERS).default([]),
   })
   .superRefine((file, ctx) => checkStructure(file, ctx));
 

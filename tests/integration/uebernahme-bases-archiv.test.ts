@@ -164,7 +164,13 @@ const filesOf = async (id: string, query = "", who?: Name) =>
 const itemsOf = async (id: string, step = "preview", who?: Name) =>
   new Map(
     (
-      await ok<Listed<Item>>(send("GET", `${path(id)}/${step}?limit=100`, who))
+      await ok<Listed<Item>>(
+        send(
+          "GET",
+          `${path(id)}/${step}?limit=100&fields=id,outcome,exceptions`,
+          who,
+        ),
+      )
     ).data.map((item) => [item.id, item]),
   );
 
@@ -605,17 +611,25 @@ describe("who imports", () => {
     const own = await prepare(base, archive);
     await execute(own);
     await filesScanned(ws.own);
-    for (const who of ["manager", "colleague"] as const) {
+    const file = sql(`SELECT id FROM app.file WHERE base_id = '${base}'`);
+    // Whoever brought it along sees that it is blocked, nobody else that it is there.
+    const hidden = [
+      { field: "photos", reason: "unavailable_file", value: "virus.txt" },
+    ];
+    for (const [who, state, fileId, exceptions] of [
+      ["manager", "same", file, []],
+      ["colleague", "unavailable_file", null, hidden],
+    ] as const) {
       const before = stateOf(base);
       const again = await prepare(base, archive, who);
-      expect([...(await filesOf(again.id, "", who)).values()]).toMatchObject([
-        { state: "unavailable_file", fileId: null },
-      ]);
+      expect(
+        [...(await filesOf(again.id, "", who)).values()],
+        who,
+      ).toMatchObject([{ state, fileId }]);
       expect(
         (await itemsOf(again.id, "preview", who)).get("Bohrer")!.exceptions,
-      ).toMatchObject([
-        { field: "photos", reason: "unavailable_file", value: "virus.txt" },
-      ]);
+        who,
+      ).toMatchObject(exceptions);
       await execute(again, undefined, who);
       expect(stateOf(base)).toBe(before);
     }

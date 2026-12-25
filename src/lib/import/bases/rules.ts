@@ -57,6 +57,7 @@ export const MAX_BASE_PERSONS = 5_000;
 export const MAX_BASE_FORMULAS = 1_000;
 export const MAX_TABLE_VIEWS = 100;
 export const MAX_BASE_FILES = 50_000;
+export const MAX_BASE_FOLDERS = 5_000;
 
 export const BASE_MAPPING_KINDS = [
   "table",

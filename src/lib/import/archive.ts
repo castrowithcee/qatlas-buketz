@@ -1,5 +1,10 @@
 import type { Readable } from "node:stream";
-import { listArchive, readArchiveEntries } from "@/lib/reader/client";
+import { setTimeout as sleep } from "node:timers/promises";
+import {
+  listArchive,
+  readArchiveEntries,
+  ReaderUnavailableError,
+} from "@/lib/reader/client";
 import {
   MAX_ENTRIES_PER_REQUEST,
   type UnreadableReason,
@@ -16,6 +21,9 @@ import type { SourceEntry } from "./pages/collection";
 /** Bytes per request to the reader. They are held in memory here. */
 const BATCH_BYTES = 32 * 1024 * 1024;
 const WRITES = 8;
+/** How often and how long to wait for the reader, which others keep busy with files of up to a minute. */
+const TRIES = 60;
+const PAUSE_MS = 2_000;
 
 export type StoredContent = {
   storageKey: string;
@@ -59,6 +67,24 @@ export async function withContent<T>(
   }
 }
 
+/** Sends an archive to the reader, again as long as all its places are taken. */
+export async function askReader<T>(
+  archive: StoredContent,
+  ask: (content: Readable) => Promise<T>,
+  pauseMs = PAUSE_MS,
+): Promise<T> {
+  for (let tries = 1; ; tries++) {
+    try {
+      return await withContent(archive, ask);
+    } catch (error) {
+      const isBusy =
+        error instanceof ReaderUnavailableError && error.status === 503;
+      if (!isBusy || tries === TRIES) throw error;
+      await sleep(pauseMs);
+    }
+  }
+}
+
 export type ArchiveEntry = SourceEntry & {
   index: number;
   encrypted: boolean;
@@ -69,7 +95,7 @@ export type ArchiveEntry = SourceEntry & {
 export async function listEntries(
   archive: StoredContent,
 ): Promise<ArchiveEntry[]> {
-  const listed = await withContent(archive, (content) => listArchive(content));
+  const listed = await askReader(archive, (content) => listArchive(content));
   if (listed.status === "unreadable") throw failureOf(listed.reason);
   return listed.entries.map((entry, index) => ({ ...entry, index }));
 }
@@ -97,7 +123,7 @@ export async function* readEntries<T extends ArchiveEntry>(
       bytes += entries[end]!.size;
     }
     const batch = entries.slice(at, end);
-    const read = await withContent(archive, (content) =>
+    const read = await askReader(archive, (content) =>
       readArchiveEntries(content, batch),
     );
     if (read.status === "unreadable") throw failureOf(read.reason);
