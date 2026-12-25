@@ -94,8 +94,8 @@ describe("what is shared with me", () => {
         .getAllByRole("link")
         .map((link) => [link.getAttribute("href"), link.textContent]),
     ).toEqual([
-      ["/workspaces/w/apps/p", "PortalBearbeiten"],
-      ["/workspaces/w/apps/l", "LagerAnsehen"],
+      ["/a/p", "PortalBearbeiten"],
+      ["/a/l", "LagerAnsehen"],
     ]);
     expect(
       screen.getByRole("link", { name: /Angebot/ }).getAttribute("href"),

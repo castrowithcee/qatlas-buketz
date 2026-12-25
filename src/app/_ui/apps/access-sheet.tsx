@@ -1,10 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState, type FormEvent } from "react";
 import type { AppGrant, AppLevel } from "@/lib/apps";
 import { APP_LEVELS } from "@/lib/apps/levels";
-import { baseAppPath } from "@/lib/auth/routes";
+import { appAddressPath, APPS_PATH } from "@/lib/auth/routes";
 import { Button } from "../button";
+import { Check, controlClass } from "../choice";
 import { holderName } from "../ending-shares";
 import { Notice } from "../form";
 import { flatList } from "../property";
@@ -20,6 +21,7 @@ import {
 } from "../share-parts";
 import {
   changeAppAccessAction,
+  changeAppAddressAction,
   endAppAccessAction,
   giveAppAccessAction,
   loadAppAccessAction,
@@ -33,14 +35,86 @@ const LEVEL_NAMES: Record<AppLevel, string> = {
 const LEVELS = APP_LEVELS.map((id) => ({ id, name: LEVEL_NAMES[id] }));
 const LIMIT = 100;
 
+/** Under which address the app is reached, and what somebody without a session finds there. */
+function AddressForm({
+  list,
+  busy,
+  onChange,
+}: {
+  list: AppAccessList;
+  busy: boolean;
+  onChange: (change: { address?: string; showsAtSignIn?: boolean }) => void;
+}) {
+  const id = useId();
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const entered = new FormData(event.currentTarget).get("address");
+    onChange({ address: String(entered) });
+  }
+  return (
+    <section
+      aria-labelledby={`${id}-title`}
+      className="flex flex-col gap-2 text-sm"
+    >
+      <h3 id={`${id}-title`} className="font-semibold">
+        Adresse
+      </h3>
+      <form onSubmit={submit} className="flex flex-wrap items-center gap-2">
+        <label className="flex min-w-0 flex-1 basis-48 items-center gap-1.5">
+          <span className="sr-only">Kurzname</span>
+          <span aria-hidden="true" className="text-muted">
+            {APPS_PATH}/
+          </span>
+          <input
+            // What is stored now, also after somebody else changed it.
+            key={list.address}
+            name="address"
+            defaultValue={list.address ?? ""}
+            placeholder="Kurzname"
+            aria-describedby={`${id}-hint`}
+            autoComplete="off"
+            autoCapitalize="none"
+            spellCheck={false}
+            className={controlClass}
+          />
+        </label>
+        <Button type="submit" aria-busy={busy}>
+          Speichern
+        </Button>
+      </form>
+      <p id={`${id}-hint`} className={SHARE_DETAIL}>
+        Hier öffnen und melden sich alle in der App an. Der Kurzname gilt für
+        die ganze Instanz. Ohne ihn steht dort die ID der App. Frühere Kurznamen
+        leiten weiter.
+      </p>
+      {/* The sign-in tells nobody of an app in a personal area. */}
+      {list.takesGroups && (
+        <>
+          <Check
+            checked={list.showsAtSignIn}
+            aria-describedby={`${id}-look`}
+            onChange={({ target }) =>
+              onChange({ showsAtSignIn: target.checked })
+            }
+          >
+            Anmeldeseite zeigt Name, Symbol und Farbe
+          </Check>
+          <p id={`${id}-look`} className={SHARE_DETAIL}>
+            Das sehen dann alle, die die Adresse kennen. Ausgeschaltet verrät
+            sie Fremden nicht, dass es die App gibt.
+          </p>
+        </>
+      )}
+    </section>
+  );
+}
+
 /** Who uses an app without a right in its base, and giving that to more people and groups. */
 export function AppAccessSheet({
-  workspaceId,
   baseId,
   app,
   onClose,
 }: {
-  workspaceId: string;
   baseId: string;
   app: { id: string; name: string };
   onClose: () => void;
@@ -63,7 +137,7 @@ export function AppAccessSheet({
   return (
     <SharingSheet
       title={`Zugang zu „${app.name}“`}
-      path={list?.isPublished ? baseAppPath(workspaceId, app.id) : null}
+      path={list?.isPublished ? appAddressPath(list.address ?? app.id) : null}
       sharing={sharing}
       onClose={onClose}
     >
@@ -158,6 +232,21 @@ export function AppAccessSheet({
             >
               Weitere anzeigen
             </Button>
+          )}
+          {!list.isArchived && (
+            <AddressForm
+              list={list}
+              busy={sharing.busy}
+              onChange={(change) =>
+                void run(() =>
+                  changeAppAddressAction({
+                    ...target,
+                    version: list.version,
+                    ...change,
+                  }),
+                )
+              }
+            />
           )}
         </>
       )}

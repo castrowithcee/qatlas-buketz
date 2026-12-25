@@ -637,7 +637,6 @@ export function AppEditor({
       </p>
       {sheet === "access" && (
         <AppAccessSheet
-          workspaceId={workspaceId}
           baseId={baseId}
           app={{ id: appId, name: app.name }}
           onClose={() => setSheet(null)}

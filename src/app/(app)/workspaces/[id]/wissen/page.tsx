@@ -124,9 +124,7 @@ export default async function TeamspacesPage({
       {hasShared && (
         <section className="flex min-w-0 flex-col gap-2">
           <h2 className="text-base font-semibold">Mit mir geteilt</h2>
-          {!!apps?.items.length && (
-            <SharedAppList workspaceId={id} apps={apps.items} />
-          )}
+          {!!apps?.items.length && <SharedAppList apps={apps.items} />}
           {!!shared?.items.length && (
             <SharedPageList workspaceId={id} pages={shared.items} />
           )}

@@ -1,5 +1,6 @@
 import { readAuthEnv } from "@/lib/auth/config";
 import { linkLimit } from "@/lib/auth/attempts";
+import { appAddressPath, SIGN_IN_PATH } from "@/lib/auth/routes";
 import { acceptInvitation } from "@/lib/invitations";
 import { errorFields, log } from "@/lib/log";
 import { takeAttempt } from "@/lib/rate-limit/attempts";
@@ -55,12 +56,16 @@ export async function POST(request: Request): Promise<Response> {
       result = await acceptInvitation(token, password);
     } finally {
       // Only a link that does not work counts.
-      if (result !== "invalid") await attempt.giveBack();
+      if (result?.status !== "invalid") await attempt.giveBack();
     }
-    if (result === "accepted") return reply(200, { status: "accepted" });
-    return reply(400, {
-      error: result === "weak_password" ? "weak_password" : "invalid",
-    });
+    if (result.status === "accepted") {
+      const { status, app } = result;
+      return reply(200, {
+        status,
+        signIn: app ? appAddressPath(app) : SIGN_IN_PATH,
+      });
+    }
+    return reply(400, { error: result.status });
   } catch (error) {
     // Caught here so that nothing from the request ends up in a framework error log.
     log("error", "invitation accept failed", errorFields(error));

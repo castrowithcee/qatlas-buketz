@@ -354,8 +354,9 @@ test("does not exist for anybody without access, whatever the reason", async ({
     for (const path of [
       app.path,
       `${app.path}/${app.pages[1]!.id}`,
+      app.inWorkspace,
       draft.path,
-      app.path.replace(member.workspace.id, elsewhere.id),
+      app.inWorkspace.replace(member.workspace.id, elsewhere.id),
     ]) {
       expect(await seen(path), path).toEqual(nothing);
     }
@@ -385,7 +386,7 @@ test("does not exist for anybody without access, whatever the reason", async ({
   // Neither under another address nor with a page that is none.
   const nothing = await seen(unknown);
   for (const path of [
-    app.path.replace(member.workspace.id, elsewhere.id),
+    app.inWorkspace.replace(member.workspace.id, elsewhere.id),
     `${app.path}/${partId()}`,
     draft.path,
   ]) {

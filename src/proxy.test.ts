@@ -3,8 +3,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { endpoints } from "@/lib/api/endpoints";
 import {
+  appAddressPath,
   appDraftDataPath,
+  appIconPath,
+  appManifestPath,
   appSeenAsDataPath,
+  baseAppPagePath,
   baseAppSeenAsPath,
   classifyPath,
   domainRoutePath,
@@ -496,6 +500,12 @@ describe("the domain of a teamspace", () => {
       "/_next/image",
       "/_next/data/x",
       "/excalidraw/fonts/Nunito/a.woff2",
+      "/a",
+      appAddressPath("lager"),
+      appAddressPath(ID),
+      appManifestPath("lager"),
+      appIconPath("lager", "192"),
+      "/app-anmeldung/lager",
       domainRoutePath(docs, "/"),
       domainRoutePath(docs, PAGE),
       `/${ID}`,
@@ -725,5 +735,105 @@ describe("what is for guests of a board", () => {
       expect(refused.status).toBe(429);
       expect(refused.headers.get("x-robots-tag")).toBe("noindex, nofollow");
     }
+  });
+});
+
+describe("the address of an app", () => {
+  const ID = "0b0c9a52-6f0e-4f0a-8f5b-3f1c2a7d9e10";
+  const PAGE = "a1b2c3d4e5f6";
+  const ask = (path: string, init?: { method: string }) =>
+    proxy(new NextRequest(new URL(path, "http://app.test"), init));
+  const signOut = () =>
+    getSession.mockResolvedValue({ headers: new Headers(), response: null });
+
+  it("opens the app with a session, and its sign-in in the same place without one", async () => {
+    const path = appAddressPath("lager", PAGE);
+    const opened = await ask(path);
+    expect(opened.headers.get("x-middleware-next")).toBe("1");
+    expect(opened.headers.has("x-middleware-rewrite")).toBe(false);
+    signOut();
+    const { status, headers } = await ask(path);
+    expect(status).toBe(200);
+    expect(headers.has("location")).toBe(false);
+    expect(headers.get("x-middleware-rewrite")).toBe(
+      `http://app.test/app-anmeldung/lager/${PAGE}`,
+    );
+    expect(headers.get("cache-control")).toBe("private, no-store");
+    expect(headers.get("content-security-policy")).toContain(
+      "frame-ancestors 'self'",
+    );
+    expect(countAddress).toHaveBeenCalledOnce();
+  });
+
+  it("answers the same way for every address, whatever it says", async () => {
+    signOut();
+    const said = async (path: string) => {
+      const { status, headers } = await ask(path);
+      return JSON.stringify([status, ...headers])
+        .replace(/nonce-[\w+/=]+/g, "nonce")
+        .replaceAll(path.slice(3), "…");
+    };
+    const first = await said("/a/lager");
+    for (const path of [
+      "/a/gibt-es-nicht",
+      `/a/${ID}`,
+      "/a/%2F%2Fevil.test",
+      "/a/%5Cevil.test",
+      "/a/javascript:alert(1)",
+    ]) {
+      expect(await said(path), path).toBe(first);
+    }
+    // Never to another host, however the path is written.
+    for (const path of ["/a//evil.test", "/a/x//evil.test", "/a/x/y/z"]) {
+      const { headers } = await ask(path);
+      const leads =
+        headers.get("location") ?? headers.get("x-middleware-rewrite");
+      expect(new URL(leads!).host, path).toBe("app.test");
+    }
+  });
+
+  it("has no other way to its sign-in", async () => {
+    for (const isSignedIn of [true, false]) {
+      if (!isSignedIn) signOut();
+      for (const path of ["/app-anmeldung", "/app-anmeldung/lager"]) {
+        const answer = await ask(path);
+        expect(answer.status, path).toBe(404);
+        expect(answer.headers.has("x-middleware-next")).toBe(false);
+      }
+    }
+  });
+
+  it("is where the former one leads without a session, on the same host", async () => {
+    signOut();
+    const leads = async (path: string, init?: { method: string }) => {
+      const { headers } = await ask(path, init);
+      return headers.get("location");
+    };
+    expect(await leads(baseAppPagePath("w", ID, PAGE))).toBe(
+      `http://app.test${appAddressPath(ID, PAGE)}`,
+    );
+    expect(await leads("/workspaces/w/apps//evil.test")).toBe(
+      "http://app.test/anmelden",
+    );
+    // A Server Action has nothing to show there.
+    expect(await leads(appAddressPath("lager"), { method: "POST" })).toBe(
+      "http://app.test/anmelden",
+    );
+  });
+
+  it("lets everybody ask for what a device needs, who asks included, and keeps none of it", async () => {
+    signOut();
+    for (const path of [
+      appManifestPath("lager"),
+      appIconPath("lager", "192"),
+    ]) {
+      const { headers } = await ask(path);
+      expect(headers.get("x-middleware-next"), path).toBe("1");
+      expect(headers.get("cache-control"), path).toBe("private, no-store");
+    }
+    expect(getSession).not.toHaveBeenCalled();
+    expect(countAddress).toHaveBeenCalledTimes(2);
+    countAddress.mockResolvedValue({ seconds: 3, capacity: 1 });
+    expect((await ask(appIconPath("lager", "192"))).status).toBe(429);
   });
 });

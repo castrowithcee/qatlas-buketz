@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
+  appAddressPath,
+  appIconPath,
+  appManifestPath,
+  appSignInRoute,
+  baseAppEditorPath,
+  baseAppPagePath,
+  baseAppPath,
+  baseAppSeenAsPath,
   boardPath,
   classifyPath,
   domainRoutePath,
@@ -9,9 +17,11 @@ import {
   guestJoinPath,
   guestLinkPath,
   guestSessionPath,
+  isAppSignInRoute,
   isDomainRoute,
   isGuestRoute,
   isPublicContentPath,
+  passwordPath,
   placeBoardsPath,
   publicAddresses,
   publicFilePath,
@@ -19,6 +29,7 @@ import {
   publicSymbolPath,
   readDomainPath,
   readPublicSharePath,
+  signInPathFor,
 } from "@/lib/auth/routes";
 
 describe("classifyPath", () => {
@@ -222,5 +233,91 @@ describe("the addresses of a public share", () => {
     );
     expect(isDomainRoute(domainRoutePath("docs.test", "/"))).toBe(true);
     expect(isDomainRoute("/s/eigene-domain/x")).toBe(false);
+  });
+});
+
+describe("the address of an app", () => {
+  const id = "0b0c9a52-6f0e-4f0a-8f5b-3f1c2a7d9e10";
+  const page = "a1b2c3d4e5f6";
+
+  it("shows what a device needs of it to everybody, and nothing else", () => {
+    for (const path of [
+      appManifestPath("lager"),
+      appIconPath("lager", "192"),
+      appIconPath(id, "maskable"),
+    ]) {
+      expect(classifyPath(path), path).toBe("app-look");
+      expect(appSignInRoute(path), path).not.toBe(path);
+    }
+    for (const path of [
+      "/a",
+      appAddressPath("lager"),
+      appAddressPath("lager", page),
+      "/a/lager/symbol",
+      "/a/lager/symbol/192/x",
+      "/a/lager/x/manifest.webmanifest",
+      "/a/manifest.webmanifest",
+      "/x/a/lager/manifest.webmanifest",
+    ]) {
+      expect(classifyPath(path), path).toBe("page");
+    }
+  });
+
+  it("has its sign-in in the same place, whatever stands there", () => {
+    for (const [path, route] of [
+      ["/a/lager", "/app-anmeldung/lager"],
+      [`/a/lager/${page}`, `/app-anmeldung/lager/${page}`],
+      ["/a/%2F%2Fevil.test", "/app-anmeldung/%2F%2Fevil.test"],
+      ["/a", null],
+      ["/a/", null],
+      ["/a/lager/x/y", null],
+      ["/ab/lager", null],
+      ["/workspaces/w/a/lager", null],
+    ] as const) {
+      expect(appSignInRoute(path), path).toBe(route);
+    }
+    expect(isAppSignInRoute("/app-anmeldung")).toBe(true);
+    expect(isAppSignInRoute("/app-anmeldung/lager")).toBe(true);
+    expect(isAppSignInRoute("/app-anmeldungen")).toBe(false);
+  });
+
+  it("takes the place of the former one also without a session", () => {
+    expect(signInPathFor(baseAppPath("w", id))).toBe(appAddressPath(id));
+    expect(signInPathFor(baseAppPagePath("w", id, page))).toBe(
+      appAddressPath(id, page),
+    );
+    for (const path of [
+      "/",
+      "/konto",
+      baseAppEditorPath("w", id),
+      baseAppSeenAsPath("w", id, id),
+      baseAppPath("w", "//evil.test"),
+      baseAppPagePath("w", id, "//evil.test"),
+      `${baseAppPath("w", id)}/entwurf`,
+    ]) {
+      expect(signInPathFor(path), path).toBe("/anmelden");
+    }
+  });
+
+  it("goes along on the way to a new password", () => {
+    expect(passwordPath("/passwort-neu", "lager")).toBe(
+      "/passwort-neu?app=lager",
+    );
+    expect(passwordPath("/passwort-vergessen", null)).toBe(
+      "/passwort-vergessen",
+    );
+  });
+
+  it("does not exist on the domain of a teamspace", () => {
+    for (const path of [
+      "/a",
+      appAddressPath("lager"),
+      appAddressPath(id, page),
+      appManifestPath("lager"),
+      appIconPath("lager", "192"),
+      "/app-anmeldung/lager",
+    ]) {
+      expect(readDomainPath(path), path).toBeNull();
+    }
   });
 });

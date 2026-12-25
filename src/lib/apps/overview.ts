@@ -7,7 +7,10 @@ import { listBaseApps, type BaseApp, type BaseAppCursor } from "./read";
 
 /** The apps of a base with what its list says of each. */
 
-export type ListedBaseApp = Pick<BaseApp, "id" | "name" | "icon" | "color"> & {
+export type ListedBaseApp = Pick<
+  BaseApp,
+  "id" | "name" | "icon" | "color" | "address"
+> & {
   /** Of the pages that the actor gets to see in it, of an app that is not published those of the draft. */
   pageCount: number;
   /** For whoever manages the base the time of the last publication, for others when they last noticed one. */
@@ -72,6 +75,7 @@ export async function listBaseAppsWithUse(
           name: app.name,
           icon: app.icon,
           color: app.color,
+          address: app.address,
           pageCount: found.pageCount,
           publishedAt: manages ? (found.publishedAt ?? null) : app.publishedAt,
           management: manages
