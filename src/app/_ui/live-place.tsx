@@ -69,9 +69,16 @@ function contentAddress(event: MouseEvent): string | null {
     return null;
   }
   const link = target.closest<HTMLAnchorElement>("a[href]");
-  if (!link || (link.target && link.target !== "_self") || link.download) {
+  if (
+    !link ||
+    (link.target && link.target !== "_self") ||
+    link.hasAttribute("download")
+  ) {
     return null;
   }
+  // There a click only sets the cursor.
+  const area = link.closest("[contenteditable]");
+  if (area && area.getAttribute("contenteditable") !== "false") return null;
   const { origin, pathname, search, hash } = new URL(link.href);
   return origin === window.location.origin &&
     pathname.startsWith("/workspaces/") &&

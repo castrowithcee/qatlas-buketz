@@ -149,6 +149,29 @@ describe("a link in the text of a page", () => {
     expect(router.push).toHaveBeenCalledTimes(1);
   });
 
+  it("does not follow it where the text is written, but does beside that text", async () => {
+    router.push.mockClear();
+    await open(
+      "project",
+      <div
+        className="page-content"
+        contentEditable
+        suppressContentEditableWarning
+      >
+        <a {...{ href: "/workspaces/w/projekte/p" }}>Im Text</a>
+        <div contentEditable={false}>
+          <a {...{ href: "/workspaces/w/projekte/p/boards/b" }}>Öffnen</a>
+        </div>
+      </div>,
+    );
+    fireEvent.click(screen.getByText("Im Text"));
+    expect(router.push).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText("Öffnen"));
+    expect(router.push).toHaveBeenCalledExactlyOnceWith(
+      "/workspaces/w/projekte/p/boards/b",
+    );
+  });
+
   it.each([
     ["https://elsewhere.test/workspaces/w", {}],
     ["/api/v1/files/f/content", {}],
