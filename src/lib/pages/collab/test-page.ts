@@ -1,7 +1,7 @@
 /** Test helper: stored pages and what stands in them. */
 
 import * as Y from "yjs";
-import type { Page, UnknownNode } from "../format/types";
+import { FORMAT_VERSION, type Page, type UnknownNode } from "../format/types";
 import type { MergeResult } from "./merge";
 import { prepareWrite, type PrepareInput, type PrepareResult } from "./prepare";
 import type { Source } from "./source";
@@ -10,18 +10,20 @@ import { createTypes, FRAGMENT, loadDoc, readState } from "./state";
 export function store(content: UnknownNode[] | Page["content"]): Source {
   const doc = new Y.Doc();
   doc.getXmlFragment(FRAGMENT).insert(0, createTypes(content ?? []));
-  return { format: 1, updates: [Y.encodeStateAsUpdate(doc)] };
+  return { format: FORMAT_VERSION, updates: [Y.encodeStateAsUpdate(doc)] };
 }
 
 /** The next revision. */
 export const after = (source: Source, ...updates: Uint8Array[]): Source => ({
-  format: 1,
+  format: FORMAT_VERSION,
   updates: [...(source as { updates: Uint8Array[] }).updates, ...updates],
 });
 
 export function pageOf(source: Source): Page {
-  return readState(loadDoc((source as { updates: Uint8Array[] }).updates), 1)
-    .page;
+  return readState(
+    loadDoc((source as { updates: Uint8Array[] }).updates),
+    FORMAT_VERSION,
+  ).page;
 }
 
 export type Prepared = Extract<PrepareResult, { ok: true }>;

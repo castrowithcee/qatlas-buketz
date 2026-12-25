@@ -2,6 +2,7 @@
 
 import type { IconName } from "../icons";
 import { selectedBlocks, type FindBlocks } from "./block-range";
+import { openBoardPicker } from "./boards/open";
 import type { Change } from "./change";
 import type { Schema } from "@tiptap/pm/model";
 import { convertBlocks, hasBlock, type Target } from "./convert";
@@ -117,6 +118,14 @@ export const CATALOG: CatalogBlock[] = [
     icon: "file",
     target: { type: "file" },
     insert: openFilePicker,
+  },
+  {
+    id: "board",
+    label: "Board",
+    words: ["zeichnung", "skizze", "diagramm", "whiteboard", "einbetten"],
+    icon: "layers",
+    target: { type: "board" },
+    insert: openBoardPicker,
   },
   block(
     "callout",

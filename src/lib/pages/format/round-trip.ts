@@ -16,6 +16,7 @@ const WITH_ID = [
   "image",
   "file",
   "base",
+  "board",
   "bookmark",
 ];
 

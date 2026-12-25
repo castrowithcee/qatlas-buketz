@@ -11,7 +11,7 @@ const linkShape = {
   }),
   origin: z.enum(["manual", "text", "description"]).meta({
     description:
-      "manual: made by hand. text: a reference or bookmark in the text of a page, the address of a board there, or an address of this instance as the link of an element on a board. description: an address of this instance in the description of a task or of an entry of a base.",
+      "manual: made by hand. text: a reference or bookmark in the text of a page, a board that it shows or whose address stands there, or an address of this instance as the link of an element on a board. description: an address of this instance in the description of a task or of an entry of a base.",
   }),
   kind: z
     .enum(["page", "task", "project", "board", "teamspace", "base_entry"])

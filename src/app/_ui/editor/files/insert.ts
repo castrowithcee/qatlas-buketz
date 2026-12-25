@@ -73,12 +73,22 @@ export function insertFile(
   const type =
     schema.nodes[INLINE_CONTENT_TYPES.has(file.contentType) ? "image" : "file"];
   if (!type) return false;
-  const node = type.create({ id, file: file.id });
-  const { from, to } = placeFor(tr.doc, pos, type, id, batch);
+  insertObject(tr, pos, type.create({ id, file: file.id }), batch);
+  return true;
+}
+
+/** Puts a block without content of its own at the position, with a place to write on behind it. */
+export function insertObject(
+  tr: Transaction,
+  pos: number,
+  node: Node,
+  batch: readonly string[] = [],
+): void {
+  const { schema } = tr.doc.type;
+  const { from, to } = placeFor(tr.doc, pos, node.type, node.attrs.id, batch);
   tr.replaceWith(from, to, node);
   const $end = tr.doc.resolve(from + node.nodeSize);
   if ($end.depth === 0 && !$end.nodeAfter) {
     tr.insert($end.pos, emptyParagraph(schema));
   }
-  return true;
 }

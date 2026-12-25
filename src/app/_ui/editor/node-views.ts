@@ -6,6 +6,7 @@ import { listLinkAddresses, listTargets } from "@/lib/pages/collab/targets";
 import { pageToHtml } from "@/lib/pages/format/html";
 import { withSymbols } from "../symbol-html";
 import { nodeJson } from "./node-json";
+import type { ShownBoards } from "./boards/shown";
 import type { FileStates } from "./files/states";
 import type { LinkPreviews } from "./links/previews";
 import type { PageTitles } from "./titles";
@@ -19,6 +20,7 @@ const atomView =
     titles: PageTitles,
     states?: FileStates,
     previews?: LinkPreviews,
+    boards?: ShownBoards,
   ): NodeViewConstructor =>
   (first, view) => {
     const { type } = first;
@@ -35,6 +37,7 @@ const atomView =
     let watched: string | undefined;
     let shownState: string | undefined;
     let stop: (() => void) | undefined;
+    let html: string | undefined;
 
     let address: string | undefined;
     let stopPreview: (() => void) | undefined;
@@ -50,15 +53,33 @@ const atomView =
     // A click selects the node and must not leave the text; with Strg or Cmd it opens beside it.
     dom.addEventListener("click", (event) => {
       const link = (event.target as Element).closest("a");
-      // The name in a file block opens the file, the rest of the block selects it.
-      if (!link || !view.editable || type.name === "file") return;
+      // The name in a file block opens the file, the rest of the block selects it. So does the link of a board.
+      if (!link || !view.editable || ["file", "board"].includes(type.name)) {
+        return;
+      }
       event.preventDefault();
       if (event.ctrlKey || event.metaKey) {
         window.open(link.href, "_blank", "noopener,noreferrer");
       }
     });
 
+    function followBoard() {
+      const board: unknown = shown.attrs.board;
+      const id = typeof board === "string" ? board : undefined;
+      if (!boards || id === watched) return;
+      stop?.();
+      watched = id;
+      stop =
+        id === undefined
+          ? undefined
+          : boards.watch(id, () => {
+              titles.forget("board", id);
+              render(true);
+            });
+    }
+
     function follow() {
+      if (type.name === "board") return followBoard();
       const file: unknown = shown.attrs.file;
       const id = typeof file === "string" ? file : undefined;
       if (!states || id === watched) return;
@@ -75,19 +96,23 @@ const atomView =
             });
     }
 
-    function render() {
+    /** `isStill`: what is shown stays until the answer is there. */
+    function render(isStill = false) {
       follow();
       const json = nodeJson(shown);
       followPreview(listLinkAddresses([json])[0]);
       const waiting = titles.find(listTargets([json]));
       if (waiting) {
-        dom.textContent = "…";
+        if (!isStill) {
+          dom.textContent = "…";
+          html = undefined;
+        }
         void waiting.then(() => {
           if (!isGone) render();
         });
         return;
       }
-      const html = pageToHtml(
+      const next = pageToHtml(
         { type: "doc", content: [json] },
         {
           symbols: titles.symbol,
@@ -98,11 +123,15 @@ const atomView =
           href: titles.href,
           fileUrl: titles.fileUrl,
           previews: previews?.card,
+          pictures: titles.picture,
         },
       );
       shownState = watched === undefined ? undefined : states?.state(watched);
+      // A picture that stays the same must not load again.
+      if (next === html) return;
+      html = next;
       const { content } = Object.assign(document.createElement("template"), {
-        innerHTML: withSymbols(html),
+        innerHTML: withSymbols(next),
       });
       // An object among text comes in a paragraph.
       const source =
@@ -122,6 +151,11 @@ const atomView =
         }
         return true;
       },
+      // The way to a board also works with the keyboard, whose keys would change the text otherwise.
+      stopEvent: ({ target }) =>
+        type.name === "board" &&
+        target instanceof Element &&
+        target.closest("a") !== null,
       destroy() {
         isGone = true;
         stop?.();
@@ -204,6 +238,7 @@ export const nodeViews = (
   titles: PageTitles,
   states?: FileStates,
   previews?: LinkPreviews,
+  boards?: ShownBoards,
 ) =>
   Extension.create({
     name: "nodeViews",
@@ -219,7 +254,7 @@ export const nodeViews = (
               ...Object.fromEntries(
                 atoms.map(({ name }) => [
                   name,
-                  atomView(titles, states, previews),
+                  atomView(titles, states, previews, boards),
                 ]),
               ),
               taskItem: taskView,

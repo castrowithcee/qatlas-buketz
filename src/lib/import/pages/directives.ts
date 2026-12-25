@@ -13,6 +13,7 @@ const WITH_IDS = new Set([
   "image",
   "file",
   "base",
+  "board",
   "unsupported",
 ]);
 /** Each pass only finds what stood inside the attributes of one before. */

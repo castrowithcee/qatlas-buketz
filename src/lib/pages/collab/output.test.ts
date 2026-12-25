@@ -3,7 +3,7 @@ import * as Y from "yjs";
 import { canonical } from "../format/canonical";
 import { examplePage } from "../format/example-page";
 import { createRandom, randomPage } from "../format/random-page";
-import type { UnknownNode } from "../format/types";
+import { FORMAT_VERSION, type UnknownNode } from "../format/types";
 import { checkPage } from "../format/validate";
 import { pageToMarkdown } from "../format/write";
 import { mergeWrite } from "./merge";
@@ -203,7 +203,10 @@ describe("a page in format 0", () => {
       expect(checkPage(page).ok).toBe(true);
       expect(textOf(page)).toMatch(/Umfrage|roh.*Text/);
     }
-    expect(open(legacy("")).page).toEqual({ formatVersion: 1, type: "doc" });
+    expect(open(legacy("")).page).toEqual({
+      formatVersion: FORMAT_VERSION,
+      type: "doc",
+    });
   });
 
   it("is one code block if the text is beyond a limit", () => {

@@ -64,3 +64,5 @@ links
 ::bookmark[Seite]{#block0000041 href="/w/seite"}
 
 ::unsupported[poll: Morgen]{#block0000042}
+
+::board[Entwurf]{#block0000044 board="board-1"}

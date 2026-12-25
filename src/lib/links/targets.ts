@@ -46,7 +46,12 @@ const PLACES_SQL = (kinds: string, ids: string) =>
 export async function findLinkTargets(
   actor: Actor,
   source: { kind: LinkKind; id: string },
-  input: { text: string; kinds: TargetKind[] },
+  input: {
+    text: string;
+    kinds: TargetKind[];
+    /** Without a text what changed last, instead of nothing. */
+    browse?: boolean;
+  },
 ): Promise<TargetHit[] | null> {
   if (!UUID.test(source.id)) return null;
   const workspaceId = await withActingAccount(actor, async (client) => {
@@ -58,7 +63,8 @@ export async function findLinkTargets(
     return rows[0]?.id ?? null;
   });
   if (!workspaceId) return null;
-  if (!input.text.trim() || input.kinds.length === 0) return [];
+  if (!input.text.trim() && !input.browse) return [];
+  if (input.kinds.length === 0) return [];
   const found = await search(actor, {
     text: input.text,
     filter: {

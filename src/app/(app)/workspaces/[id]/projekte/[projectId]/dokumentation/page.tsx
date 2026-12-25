@@ -31,7 +31,7 @@ export default async function ProjectDocumentationPage({
           kind="project"
           id={projectId}
           title="Seiten, die dieses Projekt nennen"
-          only="page"
+          only={["page"]}
         />
       </div>
     </>

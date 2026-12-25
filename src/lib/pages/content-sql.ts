@@ -187,11 +187,14 @@ export async function insertChange(
     ],
   );
   const { rows } = await client.query<{ revision: number; isDue: boolean }>(
+    // An older format says that an app without the newer types may edit the page, which would lose them.
     `SELECT h.revision,
             (SELECT count(*) >= $2 OR sum(octet_length(c.yjs_update)) >= $3 FROM page_change c
-              WHERE c.page_id = h.page_id AND c.revision > h.state_revision) AS "isDue"
+              WHERE c.page_id = h.page_id AND c.revision > h.state_revision)
+            OR (SELECT s.format < $4 FROM page_state s
+                 WHERE s.page_id = h.page_id AND s.revision = h.state_revision) AS "isDue"
        FROM page_head h WHERE h.page_id = $1`,
-    [page.id, CHECKPOINT_CHANGES, CHECKPOINT_BYTES],
+    [page.id, CHECKPOINT_CHANGES, CHECKPOINT_BYTES, FORMAT_VERSION],
   );
   const { revision, isDue } = rows[0]!;
   if (isDue) await insertCheckpoint(client, page, revision, change.state);
