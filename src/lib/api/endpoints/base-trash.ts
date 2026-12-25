@@ -64,10 +64,11 @@ const previewSchema = z.object({
   }),
   entryCount: z.int().meta({
     description:
-      "Entries that go, or that have a value or a link in the field.",
+      "Entries that go, or that have a value or a link in the field. All those with links into a base in a personal area that the account does not see count as one.",
   }),
   linkCount: z.int().meta({
-    description: "Links between entries that are gone then.",
+    description:
+      "Links between entries that are gone then. All links into bases in personal areas that the account does not see count as one.",
   }),
   commentCount: z.int().meta({
     description:
@@ -151,7 +152,10 @@ const restoredEntryShape = {
       description:
         "Links that did not come back, because a field at one of the ends takes one link and has another one by now, which stays.",
     }),
-  hiddenTakenLinks: hiddenNumber,
+  hiddenTakenLinks: hiddenNumber.meta({
+    description:
+      "How many more there are that the account may not see. All of one field into a base in a personal area count as one.",
+  }),
   waitingLinks: z.int().meta({
     description:
       "Links whose other entry is in the trash. They come back with that one.",

@@ -1,4 +1,5 @@
 import { PlacePage } from "@/app/_ui/app-page";
+import { loadPersonalPlace } from "@/app/_ui/personal-place";
 import { TabNav } from "@/app/_ui/tab-nav";
 import {
   baseRelationsPath,
@@ -7,6 +8,7 @@ import {
   filesPath,
 } from "@/lib/auth/routes";
 import { hasPlacePermission } from "@/lib/permissions";
+import { ownBases } from "../../../../own-workspaces";
 import { requireBase } from "./base";
 import { BaseHeader } from "./base-header";
 import { LiveBase } from "./live-base";
@@ -27,6 +29,7 @@ export default async function BaseLayout({
     baseId,
     "project.history",
   );
+  const areaId = base.personalAreaId;
 
   return (
     <LiveBase
@@ -47,6 +50,16 @@ export default async function BaseLayout({
             }}
             canManage={canManage}
             seesHistory={seesHistory}
+            personal={
+              areaId
+                ? await loadPersonalPlace(
+                    actor,
+                    id,
+                    { id: baseId, areaId },
+                    await ownBases(id),
+                  )
+                : undefined
+            }
           />
         }
         tabs={

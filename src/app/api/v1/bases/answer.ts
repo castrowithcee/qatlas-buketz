@@ -26,6 +26,7 @@ import { MAX_ENTRY_FILES } from "@/lib/fields/value";
 export function toAnswer({
   id,
   name,
+  personalAreaId,
   description,
   archived,
   responsibleGroup,
@@ -37,6 +38,7 @@ export function toAnswer({
   return {
     id,
     name,
+    personalAreaId,
     description,
     archived,
     responsibleGroup,

@@ -1,5 +1,5 @@
 /**
- * SQL for what lies in a personal area, itself or in one of its projects, as far as the account sees
+ * SQL for what lies in a personal area, itself or in a project or base in it, as far as the account sees
  * it. An export of the workspace leaves all of it out, also for those who see it.
  */
 export const PRIVATE_PLACES =
@@ -13,7 +13,7 @@ export const isPrivateTaskSql = (id: string) =>
 /** What an export is about: the places of the team, or the own personal area with its projects. */
 export type ExportScope = "team" | "own";
 
-/** The personal areas that the acting account owns and the projects in them, as far as it sees them. */
+/** The personal areas that the acting account owns, with what is in them, as far as it sees them. */
 const OWN_PLACES = `SELECT pl.id FROM place pl JOIN personal pe ON pe.id = COALESCE(pl.area_id, pl.personal_id)
   WHERE pe.owner_id = app.acting_account()`;
 

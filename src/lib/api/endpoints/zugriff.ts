@@ -64,7 +64,7 @@ export const meSchema = accountSchema.extend({
             .array(z.object({ id: z.uuid(), name: reachableName }))
             .meta({
               description:
-                "Reachable with everything in them that the account sees, personal areas and their projects included unless excludesPersonal is true.",
+                "Reachable with everything in them that the account sees, personal areas with their projects and bases included unless excludesPersonal is true.",
             }),
           projects: scopedPlaces.meta({
             description:
@@ -80,7 +80,7 @@ export const meSchema = accountSchema.extend({
           }),
           personal: scopedPlaces.meta({
             description:
-              "Single personal areas, each with its pages, files and boards alone; projects in one are named under projects. Their workspace is reachable only with these and the other single places.",
+              "Single personal areas, each with its pages, files and boards alone; projects and bases in one are named under these. Their workspace is reachable only with these and the other single places.",
           }),
         })
         .nullable()
@@ -90,7 +90,7 @@ export const meSchema = accountSchema.extend({
         }),
       excludesPersonal: z.boolean().meta({
         description:
-          "Whether the token leaves out every personal area and the projects in it.",
+          "Whether the token leaves out every personal area and the projects and bases in it.",
       }),
     })
     .nullable()

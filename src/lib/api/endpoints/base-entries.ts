@@ -88,7 +88,7 @@ export const baseEntrySchema = z.object({
           }),
         hidden: z.int().meta({
           description:
-            "Number of further links to what the account may not see. What is in the trash is neither shown nor counted until it is restored, only pages in personal areas the account does not see count on.",
+            "Number of further links to what the account may not see. What is in the trash is neither shown nor counted until it is restored, only pages in personal areas the account does not see count on. 1 for any number of links into a base in a personal area that it does not see.",
         }),
       }),
     )
@@ -119,7 +119,7 @@ export const baseEntrySchema = z.object({
       z.object({
         hidden: z.int().meta({
           description:
-            "Number of linked entries, tasks, projects or pages that the account may not see. They do not count in the value.",
+            "Number of linked entries, tasks, projects or pages that the account may not see. They do not count in the value. 1 for any number of entries of a base in a personal area.",
         }),
         more: z.int().meta({
           description: `Number of further values of a list, which holds the first ones, at most ${MAX_LOOKUP_VALUES} and about 100,000 characters.`,

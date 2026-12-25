@@ -44,5 +44,9 @@ export const INSPECTED_KINDS = [
   "task",
   "board",
   "file",
+  "base",
+  /** With its entries. */
+  "base_table",
+  "base_entry",
 ] as const;
 export type InspectedKind = (typeof INSPECTED_KINDS)[number];

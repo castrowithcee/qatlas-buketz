@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import { Actor, actorLabel } from "@/app/_ui/actor";
 import { Notice } from "@/app/_ui/form";
-import { Icon, type IconName } from "@/app/_ui/icons";
+import { Icon } from "@/app/_ui/icons";
 import { OlderButton } from "@/app/_ui/older-button";
 import { TreeRow } from "@/app/_ui/page-tree";
 import { INDENTED, INDENTED_LEVELS } from "@/app/_ui/page-tree-part";
@@ -17,6 +17,7 @@ import {
   inspectedCommentsAction,
   inspectedFilesAction,
   inspectedTasksAction,
+  type CommentedObject,
 } from "./actions";
 import { CopyButton } from "./copy";
 import { useInspected } from "./guard";
@@ -26,6 +27,12 @@ import type { CommentPart, FileItem, FilePart, TaskPart } from "./parts";
 
 const ROW =
   "border-rule hover:bg-raise flex min-h-[2.625rem] items-center gap-2 border-t pointer-coarse:min-h-[3.125rem]";
+const ICONS = {
+  board: "layers",
+  project: "projects",
+  base: "database",
+  base_table: "table",
+} as const;
 const NAME =
   "min-h-target flex min-w-0 flex-1 items-center gap-2 py-1 text-left text-sm font-[550]";
 
@@ -90,18 +97,17 @@ export function PageTree({ pages }: { pages: InspectedPage[] }) {
   );
 }
 
-/** Boards or projects by name. */
+/** Boards, projects, bases or tables by name. */
 export function NamedList({
   kind,
   items,
   label,
 }: {
-  kind: "board" | "project";
+  kind: keyof typeof ICONS;
   items: { id: string; name: string }[];
   label: string;
 }) {
   const { workspaceId, inspectionId } = useInspected();
-  const icon: IconName = kind === "board" ? "layers" : "projects";
   return (
     <ul aria-label={label}>
       {items.map(({ id, name }) => (
@@ -111,10 +117,12 @@ export function NamedList({
             prefetch={false}
             className={NAME}
           >
-            <Icon name={icon} className="text-muted size-4 shrink-0" />
+            <Icon name={ICONS[kind]} className="text-muted size-4 shrink-0" />
             <span className="min-w-0 wrap-anywhere">{name}</span>
           </Link>
-          {kind === "board" && <CopyButton object={{ kind, id, name }} />}
+          {(kind === "board" || kind === "base_table") && (
+            <CopyButton object={{ kind, id, name }} />
+          )}
         </li>
       ))}
     </ul>
@@ -296,18 +304,18 @@ export function TaskList({
 }
 
 export function CommentList({
-  taskId,
+  of,
   first,
   mentions,
 }: {
-  taskId: string;
+  of: CommentedObject;
   first: CommentPart;
   /** Names by the id of the account. */
   mentions: Record<string, string>;
 }) {
   const { inspectionId } = useInspected();
   const list = useOlder(first, (after) =>
-    inspectedCommentsAction(inspectionId, taskId, after),
+    inspectedCommentsAction(inspectionId, of, after),
   );
   return (
     <>

@@ -4,8 +4,10 @@ import { instant, personSql } from "@/lib/tasks/sql";
 
 export * from "./access";
 export * from "./copy";
+export * from "./copy-table";
 export * from "./log";
 export * from "./read";
+export * from "./read-bases";
 export * from "./rules";
 export * from "./settings";
 

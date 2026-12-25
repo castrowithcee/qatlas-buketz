@@ -172,7 +172,7 @@ describe("the menu of a page", () => {
         workspaces={[
           {
             ownPlaces: [place.id],
-            personalProjects: ["mine"],
+            personalPlaces: ["mine"],
           } as unknown as NavWorkspace,
         ]}
       >

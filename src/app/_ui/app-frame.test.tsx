@@ -522,6 +522,43 @@ describe("AppFrame", () => {
     expect(currentOf(nav.getByRole("link", { name: "Geräte" }))).toBe("page");
   });
 
+  it("tells a base in a personal area from one of the team, and offers to hand over the own one", () => {
+    const [werk] = workspaces;
+    const base = (id: string, name: string, personal?: object) => ({
+      ...{ id, name, ...managed, tables: [] },
+      ...personal,
+    });
+    const list = [
+      {
+        ...werk!,
+        personalPlaces: ["o", "s"],
+        ownPlaces: ["o"],
+        bases: [
+          base("t", "Inventar"),
+          base("o", "Lesestoff", { personal: { own: true, ownerName: "Mia" } }),
+          base("s", "Rezepte", { personal: { own: false, ownerName: "Anna" } }),
+        ],
+      },
+    ];
+    const nav = show("/workspaces/w/bases/o", { list });
+    const rows = within(
+      nav.getByRole("list", { name: "Bases in Werk" }),
+    ).getAllByRole("listitem");
+    expect(
+      rows.map((row) => [
+        row.querySelector("[title^=Persönlich]")?.textContent,
+        within(row).queryByRole("menuitem", {
+          name: "Ans Team übergeben",
+          hidden: true,
+        }) !== null,
+      ]),
+    ).toEqual([
+      [undefined, false],
+      ["Persönlich", true],
+      ["Persönlich von Anna", false],
+    ]);
+  });
+
   it("lists an archived project only while it is open", () => {
     expect(show("/").queryByRole("link", { name: /Alt/ })).toBeNull();
     cleanup();
