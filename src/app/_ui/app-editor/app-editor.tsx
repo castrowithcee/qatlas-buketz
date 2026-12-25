@@ -10,6 +10,7 @@ import {
   useSyncExternalStore,
   type PointerEvent,
 } from "react";
+import { flushSync } from "react-dom";
 import type { AppEditor as Opened } from "@/lib/apps";
 import type { AppBlock, AppDocument, AppPage, Rect } from "@/lib/apps/format";
 import {
@@ -240,11 +241,13 @@ export function AppEditor({
     );
   }
   function select(blockId: string | null, goesOn: boolean) {
-    setSelectedId(blockId);
-    if (!goesOn) return;
-    setSide("settings");
-    // It may only be shown by now.
-    requestAnimationFrame(() => settings.current?.focus());
+    if (!goesOn) return setSelectedId(blockId);
+    // At once and not later, when the focus may be somewhere else already. It is only shown with this.
+    flushSync(() => {
+      setSelectedId(blockId);
+      setSide("settings");
+    });
+    settings.current?.focus();
   }
 
   function pickUp(event: PointerEvent, blockId: string, how: "move" | "size") {
