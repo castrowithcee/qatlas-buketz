@@ -1,6 +1,6 @@
 import { createHmac, randomBytes, randomInt, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { formOf, postForm, type Entered } from "./forms";
+import { callByName, type Entered } from "./forms";
 import { baseUrl, compose, psql, psqlSession, waitFor } from "./stack";
 
 // The account pages of the administration with their server actions, used the way a browser
@@ -78,34 +78,33 @@ async function page(path: string, cookie = boss.cookie): Promise<string> {
 function row(html: string, account: Person): string {
   return (
     html.match(
-      new RegExp(`<li data-account="${account.id}"[\\s\\S]*?</li>`),
+      new RegExp(`<tr data-account="${account.id}"[\\s\\S]*?</tr>`),
     )?.[0] ?? ""
   );
 }
 const listOf = (search: string, extra = "") =>
   page(`${ACCOUNTS}?suche=${encodeURIComponent(search)}${extra}`);
 
-/** Submits an action of the row of an account, taken from the page as the admin sees it. */
-async function submit(
+/** Calls the action of the menu of an account, like the scripts of the page do. */
+function submit(
   account: Person,
   intent: string,
   entered: Entered = {},
   cookie = boss.cookie,
-  status?: string,
-): Promise<{ status: number; html: string }> {
-  const query = `${ACCOUNTS}?suche=${account.name}${status ? `&status=${status}` : ""}`;
-  const form = formOf(row(await page(query), account), `value="${intent}"`);
-  const response = await postForm(query, cookie, form, entered);
-  return {
-    status: response.status,
-    html: (await response.text()).replaceAll("<!-- -->", ""),
-  };
+): Promise<string> {
+  return callByName("accountAction", ACCOUNTS, cookie, [
+    ["accountId", account.id],
+    ["intent", intent],
+    ...Object.entries(entered).map(([name, value]): [string, string] => [
+      name,
+      String(value),
+    ]),
+  ]);
 }
 async function done(account: Person, intent: string, entered: Entered = {}) {
-  const { status, html } = await submit(account, intent, entered);
-  expect(status).toBe(200);
-  expect(html).not.toContain('role="alert"');
-  return html;
+  const answer = await submit(account, intent, entered);
+  expect(answer).not.toContain('"tone":"error"');
+  return answer;
 }
 
 const state = (account: Person) =>
@@ -260,13 +259,7 @@ describe("access", () => {
   it("refuses the actions to them", async () => {
     for (const cookie of ["", plain.cookie, chief.cookie, noTotp.cookie]) {
       for (const intent of ["lock", "delete", "password"]) {
-        const { status } = await submit(
-          anna,
-          intent,
-          { irreversible: "on" },
-          cookie,
-        );
-        expect(status).not.toBe(200);
+        await submit(anna, intent, { irreversible: "on" }, cookie);
       }
     }
     expect(state(anna)).toBe("false|false");
@@ -283,7 +276,7 @@ describe("the account list", () => {
     const html = await listOf(anna.name);
     const own = row(html, anna);
     expect(own).toContain(anna.email);
-    expect(own).toContain("aktiv");
+    expect(own).toContain("Aktiv");
     expect(own).toContain(workspaceName);
     expect(own).toContain("noch nie");
     expect(html).not.toContain(projectName);
@@ -320,41 +313,45 @@ describe("the account list", () => {
 
 describe("actions", () => {
   it("locks and unlocks", async () => {
-    let html = await done(anna, "lock");
-    expect(html).toContain("Das Konto ist gesperrt.");
-    expect(row(html, anna)).toContain('value="unlock"');
+    expect(await done(anna, "lock")).toContain("Das Konto ist gesperrt.");
+    expect(row(await listOf(anna.name), anna)).toContain("Gesperrt");
     expect(state(anna)).toBe("true|false");
     expect(row(await listOf(anna.name, "&status=gesperrt"), anna)).not.toBe("");
-    html = await done(anna, "unlock");
-    expect(html).toContain("Das Konto ist entsperrt.");
+    expect(await done(anna, "unlock")).toContain("Das Konto ist entsperrt.");
     expect(state(anna)).toBe("false|false");
   });
 
   it("refuses to lock or delete the last holder and names the next step", async () => {
     for (const intent of ["lock", "delete"]) {
-      const { status, html } = await submit(chief, intent, {
-        irreversible: "on",
-      });
-      expect(status).toBe(200);
-      expect(row(html, chief)).toContain(
+      const answer = await submit(chief, intent, { irreversible: "on" });
+      expect(answer).toContain(
         "Dort muss zuerst ein anderes Mitglied Admin werden.",
       );
-      expect(row(html, chief)).toContain(
+      expect(answer).toContain(
         "einem Projekt, einem Teamspace oder einer Base",
       );
-      expect(html).not.toContain(projectName);
+      expect(answer).not.toContain(projectName);
     }
     expect(state(chief)).toBe("false|false");
   });
 
+  it("keeps the own account from locking and deleting", async () => {
+    for (const intent of ["lock", "delete"]) {
+      expect(await submit(boss, intent, { irreversible: "on" })).toContain(
+        "Das eigene Konto lässt sich weder sperren noch löschen.",
+      );
+    }
+    expect(state(boss)).toBe("false|false");
+  });
+
   it("deletes only with the confirmation and keeps the message", async () => {
     const gone = person("gone");
-    const { html: unconfirmed } = await submit(gone, "delete");
-    expect(unconfirmed).toContain("Bestätige");
+    expect(await submit(gone, "delete")).toContain("Bestätige");
     expect(state(gone)).toBe("false|false");
 
-    const html = await done(gone, "delete", { irreversible: "on" });
-    expect(html).toContain("Das Konto ist gelöscht.");
+    expect(await done(gone, "delete", { irreversible: "on" })).toContain(
+      "Das Konto ist gelöscht.",
+    );
     expect(state(gone)).toBe("true|true");
     expect(
       scalar(`SELECT name FROM app.auth_user WHERE id = '${gone.id}'`),
@@ -371,8 +368,9 @@ describe("actions", () => {
     await setPassword(await latestMailLink(deputy.email, 1), oldPassword);
     expect((await signIn(deputy, oldPassword)).status).toBe(200);
 
-    const html = await done(deputy, "password");
-    expect(html).toContain("Die Mail mit dem Link ist unterwegs.");
+    expect(await done(deputy, "password")).toContain(
+      "Die Mail mit dem Link ist unterwegs.",
+    );
     await setPassword(await latestMailLink(deputy.email, 2), newPassword);
     expect((await signIn(deputy, oldPassword)).status).toBe(401);
     const signedIn = await signIn(deputy, newPassword);
@@ -430,9 +428,9 @@ describe("the log", () => {
     expect(html).toContain("Konto gelöscht");
     expect(html).toContain("Passwort zurückgesetzt");
     expect(html).toContain("Zweitfaktor zurückgesetzt");
-    expect(html).toContain(`Ausgeführt von: ${boss.name}`);
-    expect(html).toContain(`Betroffenes Konto: ${anna.name}`);
-    expect(html).toContain("Betroffenes Konto: Gelöschtes Konto");
+    expect(html).toContain(`>${boss.name}</span>`);
+    expect(html).toContain(`Konto gesperrt: ${anna.name}`);
+    expect(html).toContain("Konto gelöscht: Gelöschtes Konto");
 
     sql(`INSERT INTO app.account_event (actor_id, target_id, action)
   SELECT '${boss.id}', '${anna.id}', 'locked' FROM generate_series(1, 51);`);
@@ -442,6 +440,25 @@ describe("the log", () => {
     expect(await page(older!)).toContain("Zu den neuesten Einträgen");
     for (const value of ["0", "abc", "9999999999999999999999"]) {
       expect(await page(`${LOG}?vor=${value}`), value).toContain(anna.name);
+    }
+  });
+
+  it("filters by kind and by days in the time zone of the account", async () => {
+    // Already the 16th in Europe/Berlin.
+    sql(`INSERT INTO app.account_event (actor_id, target_id, action, created_at)
+  VALUES ('${boss.id}', '${anna.id}', 'unlocked', '2020-03-15T23:30:00Z');`);
+    const entry = `Konto entsperrt: ${anna.name}`;
+    const on = (day: string, extra = "") =>
+      page(`${LOG}?von=${day}&bis=${day}${extra}`);
+    expect(await on("2020-03-16")).toContain(entry);
+    expect(await on("2020-03-15")).toContain("Keine passenden Einträge.");
+    expect(await on("2020-03-16", "&art=locked")).not.toContain(entry);
+
+    const locked = await page(`${LOG}?art=locked`);
+    expect(locked).not.toContain(entry);
+    expect(locked).toMatch(/href="\/admin\/protokoll\?art=locked&amp;vor=\d+"/);
+    for (const value of ["art=toString", "von=2020-02-30", "bis=%00"]) {
+      expect(await page(`${LOG}?${value}`), value).toContain(anna.name);
     }
   });
 });

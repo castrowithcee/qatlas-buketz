@@ -3,7 +3,7 @@ import { headers } from "next/headers";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireInstanceAdmin } from "@/lib/auth/page";
-import { ADMIN_PATH, ADMIN_SCAN_PATH } from "@/lib/auth/routes";
+import { ADMIN_SCAN_PATH } from "@/lib/auth/routes";
 import {
   getScanOverview,
   listFileFindings,
@@ -11,6 +11,7 @@ import {
 } from "@/lib/files/findings";
 import { AppPage } from "@/app/_ui/app-page";
 import { buttonClass } from "@/app/_ui/button";
+import { DataTable } from "@/app/_ui/data-table";
 import { Notice } from "@/app/_ui/form";
 import { signatureAge } from "./signature-age";
 
@@ -41,10 +42,6 @@ export default async function VirusScanPage({
 
   return (
     <AppPage title="Virenscan">
-      <Link href={ADMIN_PATH} className={`${buttonClass("quiet")} self-start`}>
-        Zur Administration
-      </Link>
-
       <section className="flex flex-col gap-2">
         <h2 className="text-base font-semibold">Zustand</h2>
         <ScanState overview={overview} />
@@ -55,27 +52,44 @@ export default async function VirusScanPage({
         {page.items.length === 0 ? (
           <p className="text-muted text-sm">Keine Funde.</p>
         ) : (
-          <ul className="divide-line border-line rounded-box divide-y border">
-            {page.items.map((finding) => (
-              <li key={finding.id} className="flex flex-col gap-1 p-3 text-sm">
-                <time
-                  dateTime={finding.foundAt.toISOString()}
-                  className="text-muted"
-                >
-                  {date.format(finding.foundAt)}
-                </time>
-                <span className="font-semibold break-all">
-                  Schadsoftware: {finding.threat}
-                </span>
-                <span className="break-words">
-                  Workspace: {finding.workspace ?? "gelöschter Workspace"}
-                </span>
-                <span className="break-words">
-                  Konto: {finding.account ?? "unbekannt"}
-                </span>
-              </li>
-            ))}
-          </ul>
+          <DataTable
+            label="Funde"
+            head={{ title: "Fund" }}
+            rows={page.items}
+            name={(finding) => `Schadsoftware: ${finding.threat}`}
+            subline={(finding) =>
+              `${date.format(finding.foundAt)} · ${workspaceOf(finding)} · ${accountOf(finding)}`
+            }
+            columns={[
+              {
+                key: "workspace",
+                title: "Workspace",
+                render: (finding) => (
+                  <span className="block wrap-anywhere">
+                    {workspaceOf(finding)}
+                  </span>
+                ),
+              },
+              {
+                key: "account",
+                title: "Konto",
+                render: (finding) => (
+                  <span className="block wrap-anywhere">
+                    {accountOf(finding)}
+                  </span>
+                ),
+              },
+              {
+                key: "time",
+                title: "Zeit",
+                render: (finding) => (
+                  <time dateTime={finding.foundAt.toISOString()}>
+                    {date.format(finding.foundAt)}
+                  </time>
+                ),
+              },
+            ]}
+          />
         )}
         {(before || page.next) && (
           <nav aria-label="Seiten" className="flex flex-wrap gap-2">
@@ -98,6 +112,11 @@ export default async function VirusScanPage({
     </AppPage>
   );
 }
+
+type Finding = { workspace: string | null; account: string | null };
+const workspaceOf = ({ workspace }: Finding) =>
+  workspace ?? "gelöschter Workspace";
+const accountOf = ({ account }: Finding) => account ?? "unbekannt";
 
 function ScanState({ overview }: { overview: ScanOverview }) {
   if (!overview.enabled) {
