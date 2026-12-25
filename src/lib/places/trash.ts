@@ -1,5 +1,6 @@
 import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
+import { changingBase, type Protected } from "@/lib/bases/shared";
 import { selectShownOn, type ShownOn } from "@/lib/bases/shown-on";
 import { runAtEnd, withActingAccount } from "@/lib/db";
 import { lockVersion, type VersionConflict } from "@/lib/db/version";
@@ -166,6 +167,8 @@ export function previewPlaceDeletion(
 export type DeletePlaceResult =
   | { status: "deleted"; place: TrashedPlace }
   | DeletionRefusal
+  /** Only of a base that is restricted, by whoever is not on its list. */
+  | Protected
   | VersionConflict;
 
 /**
@@ -179,7 +182,7 @@ export function deletePlace(
   version: number,
 ): Promise<DeletePlaceResult> {
   if (!UUID.test(placeId)) return Promise.resolve({ status: "not_found" });
-  return withActingAccount<DeletePlaceResult>(actor, async (client) => {
+  return changingBase<DeletePlaceResult>(actor, async (client) => {
     await lockPlace(client, placeId);
     // After the lock: a deletion that committed meanwhile is seen here.
     const refused = await refuseDeletion(client, kind, actor, placeId);

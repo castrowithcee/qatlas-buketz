@@ -27,8 +27,18 @@ import {
 } from "@/lib/places";
 import { recordChange } from "@/lib/sync";
 import { outdateFormulas } from "./formula-store";
-import { normalizeBaseDescription, normalizeBaseName } from "./rules";
-import { ENTRY_COUNT_SQL, UUID } from "./shared";
+import {
+  normalizeBaseDescription,
+  normalizeBaseName,
+  type BaseProtection,
+} from "./rules";
+import {
+  changingBase,
+  ENTRY_COUNT_SQL,
+  PROTECTION,
+  UUID,
+  type Protected,
+} from "./shared";
 
 export * from "./comments";
 export {
@@ -140,8 +150,9 @@ export { withOperationKey } from "./operation";
 export * from "./options";
 export * from "./handover";
 export * from "./own";
+export * from "./protection";
 export * from "./rules";
-export type { BaseEntryRef } from "./shared";
+export type { BaseEntryRef, Protected } from "./shared";
 export * from "./page-base";
 export * from "./page-views";
 export * from "./views";
@@ -180,6 +191,10 @@ export type Base = {
   /** Plain text, empty when there is none. */
   description: string;
   archived: boolean;
+  /** Restricted: only those on its list change it, see protection.ts. */
+  protection: BaseProtection;
+  /** False while the protection keeps the actor from changing it. Says nothing of its rights. */
+  isOpen: boolean;
   /** One of the groups with a role in it, whose leads manage it. */
   responsibleGroup: ResponsibleGroup | null;
   /** What times in its formulas read as, whoever looks at them. */
@@ -193,7 +208,8 @@ export type Base = {
 
 const COLUMNS = `b.id, b.workspace_id AS "workspaceId", b.name, b.description,
        (SELECT pl.area_id FROM place pl WHERE pl.id = b.id) AS "personalAreaId",
-       b.archived_at IS NOT NULL AS archived, b.time_zone AS "timeZone", b.version,
+       b.archived_at IS NOT NULL AS archived, ${PROTECTION} AS protection,
+       app.base_refusal(b.id) IS NULL AS "isOpen", b.time_zone AS "timeZone", b.version,
        ${responsibleGroupSql("b.id")} AS "responsibleGroup",
        (SELECT s.name FROM (${strongestRoleSql("b.id", "app.acting_account()")}) s) AS "roleName",
        (SELECT COALESCE(json_agg(json_build_object('id', bt.id, 'name', bt.name, 'entryCount', ${ENTRY_COUNT_SQL})
@@ -297,7 +313,7 @@ export type WorkspaceBase = {
   name: string;
   version: number;
   archived: boolean;
-  /** Never in an archived one. */
+  /** Never in an archived one, nor in one whose protection keeps the actor from changing it. */
   canEdit: boolean;
   canManage: boolean;
   /** In their order. */
@@ -311,7 +327,8 @@ export type WorkspaceBases = { bases: WorkspaceBase[]; canCreate: boolean };
 
 /** What a WorkspaceBase has, of the base "b". $1 tells whether to count the entries. */
 export const WORKSPACE_BASE_COLUMNS = `b.id, b.name, b.version, b.archived_at IS NOT NULL AS archived,
-              b.archived_at IS NULL AND b.id IN (SELECT app.places_with_permission('project.edit')) AS "canEdit",
+              b.archived_at IS NULL AND app.base_refusal(b.id) IS NULL
+                AND b.id IN (SELECT app.places_with_permission('project.edit')) AS "canEdit",
               b.id IN (SELECT app.places_with_permission('project.manage')) AS "canManage",
               (SELECT COALESCE(json_agg(json_build_object('id', bt.id, 'name', bt.name,
                                         'description', bt.description, 'version', bt.version)
@@ -460,6 +477,7 @@ export type ChangeBaseResult =
         /** Without the leads of the former group nobody else would manage it. */
         | "last_manager";
     }
+  | Protected
   | VersionConflict;
 
 /**
@@ -481,7 +499,7 @@ export async function changeBase(
   if (description === null) return { status: "invalid_description" };
   if (!UUID.test(baseId)) return { status: "not_found" };
   const { responsibleGroupId, timeZone } = change;
-  return withActingAccount<ChangeBaseResult>(actor, async (client) => {
+  return changingBase<ChangeBaseResult>(actor, async (client) => {
     const may = (permission: "project.view" | "project.manage") =>
       clientHasPlacePermission(client, "base", baseId, permission);
     if (!(await may("project.view"))) return { status: "not_found" };

@@ -33,7 +33,7 @@ import {
   type UnfitFormat,
 } from "./formula-store";
 import { normalizeBaseDescription, type LookupAggregation } from "./rules";
-import { lockBase, UUID, type Refused } from "./shared";
+import { changingBase, lockWritableBase, UUID, type Refused } from "./shared";
 
 /**
  * The fields of a table, in the order its managers gave them. The first one is the name of an
@@ -731,10 +731,14 @@ export async function lockBothBases(
   | { status: "other_forbidden" | "other_archived" }
   | { status: "ok"; workspaceId: string }
 > {
-  if (otherId === null || otherId === baseId) return lockBase(client, baseId);
-  const locked = new Map<string, Awaited<ReturnType<typeof lockBase>>>();
+  if (otherId === null || otherId === baseId)
+    return lockWritableBase(client, baseId);
+  const locked = new Map<
+    string,
+    Awaited<ReturnType<typeof lockWritableBase>>
+  >();
   for (const id of [baseId, otherId].sort()) {
-    locked.set(id, await lockBase(client, id));
+    locked.set(id, await lockWritableBase(client, id));
   }
   const own = locked.get(baseId)!;
   const other = locked.get(otherId)!;
@@ -819,7 +823,7 @@ export async function createBaseField(
   const otherSide = toEntries?.otherSide;
   const otherName = otherSide ? normalizeEntryName(otherSide.name) : null;
   if (otherSide && otherName === null) return { status: "invalid_other_name" };
-  return withActingAccount<CreateBaseFieldResult>(actor, async (client) => {
+  return changingBase<CreateBaseFieldResult>(actor, async (client) => {
     // Also for a link, whose table nobody deletes meanwhile.
     if (input.formula !== undefined || input.lookup || link) {
       await lockFormulas(client, baseId);
@@ -1031,9 +1035,9 @@ export async function changeBaseField(
   const { formula } = change;
   const affects =
     formula !== undefined || change.format !== undefined || !!change.link;
-  return withActingAccount<ChangeBaseFieldResult>(actor, async (client) => {
+  return changingBase<ChangeBaseFieldResult>(actor, async (client) => {
     if (affects) await lockFormulas(client, baseId);
-    const base = await lockBase(client, baseId);
+    const base = await lockWritableBase(client, baseId);
     if (base.status !== "ok") return base;
     const before = (await seesTable(client, baseId, tableId))
       ? await selectBaseField(client, tableId, fieldId)

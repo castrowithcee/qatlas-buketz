@@ -32,6 +32,8 @@ export const BASE_IMPORT_ERRORS = [
   "unsafe_path",
   "content_missing",
   "base_archived",
+  "base_locked",
+  "base_restricted",
   "internal",
 ] as const;
 export type BaseImportError = (typeof BASE_IMPORT_ERRORS)[number];

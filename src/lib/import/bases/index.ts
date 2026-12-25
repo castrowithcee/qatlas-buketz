@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
 import { UUID } from "@/lib/bases/entry";
+import type { Protected } from "@/lib/bases/shared";
 import { query, withActingAccount } from "@/lib/db";
 import { lockVersion, type VersionConflict } from "@/lib/db/version";
 import { clientHasPlacePermission } from "@/lib/permissions";
@@ -223,7 +224,8 @@ async function baseRefusal(
 export type CreateBaseImportResult =
   | { status: "created"; import: BaseImportState }
   | BaseRefusal
-  | { status: "archived" };
+  | { status: "archived" }
+  | Protected;
 
 /** An import that takes its content next. A file in the format of Buketz names its source itself. */
 export function createBaseImport(
@@ -238,7 +240,7 @@ export function createBaseImport(
     const created = await client.query(
       `INSERT INTO base_import (id, workspace_id, base_id, created_by, created_by_token, format, source)
        SELECT $1::uuid, b.workspace_id, b.id, $3::uuid, $4::uuid, $5::text, $6::text
-         FROM base b WHERE b.id = $2::uuid AND b.archived_at IS NULL`,
+         FROM base b WHERE b.id = $2::uuid AND b.archived_at IS NULL AND app.base_refusal(b.id) IS NULL`,
       [
         id,
         baseId,
@@ -248,7 +250,13 @@ export function createBaseImport(
         input.format === "csv" ? input.source : null,
       ],
     );
-    if (!created.rowCount) return { status: "archived" as const };
+    if (!created.rowCount) {
+      const { rows } = await client.query<{ refusal: Protected["status"] }>(
+        `SELECT app.base_refusal(id) AS refusal FROM base WHERE id = $1 AND archived_at IS NULL`,
+        [baseId],
+      );
+      return { status: rows[0]?.refusal ?? ("archived" as const) };
+    }
     return {
       status: "created" as const,
       import: await selectBaseImportState(client, id),

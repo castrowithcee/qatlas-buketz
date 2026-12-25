@@ -20,7 +20,7 @@ export type LinkTargetTable = {
   /** Null for a table of the base that asked. */
   baseName: string | null;
   /** Whether the other side of a link can be a field of this table, or why not. */
-  otherSide: "ok" | "forbidden" | "archived";
+  otherSide: "ok" | "forbidden" | "archived" | "protected";
 };
 
 /**
@@ -46,8 +46,9 @@ export function listBaseLinkTargets(
     const { rows } = await client.query<LinkTargetTable & { open: boolean }>(
       `SELECT t.id, t.name, t.base_id AS "baseId", CASE WHEN t.base_id <> $1 THEN b.name END AS "baseName",
               CASE WHEN b.id NOT IN (SELECT app.places_with_permission('project.manage')) THEN 'forbidden'
-                   WHEN b.archived_at IS NOT NULL THEN 'archived' ELSE 'ok' END AS "otherSide",
-              (SELECT archived_at IS NULL FROM base WHERE id = $1) AS open
+                   WHEN b.archived_at IS NOT NULL THEN 'archived'
+                   WHEN app.base_refusal(b.id) IS NOT NULL THEN 'protected' ELSE 'ok' END AS "otherSide",
+              (SELECT archived_at IS NULL AND app.base_refusal(id) IS NULL FROM base WHERE id = $1) AS open
          FROM base_table t JOIN base b ON b.id = t.base_id
         WHERE b.workspace_id = (SELECT workspace_id FROM base WHERE id = $1)
         ORDER BY t.base_id <> $1, lower(b.name), b.id, t.position, t.id`,
