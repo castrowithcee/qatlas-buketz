@@ -1,4 +1,4 @@
-import { randomBytes, randomInt } from "node:crypto";
+import { randomBytes, randomInt, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   changeBaseApp,
@@ -20,13 +20,13 @@ import {
   acting,
   actor,
   admin,
-  call,
   ids,
   ok,
   role,
   setUp,
   sql,
   tearDown,
+  tokens,
   ws,
   type Name,
 } from "./persoenlicher-bereich-daten";
@@ -86,16 +86,34 @@ const publish = async (id: string) =>
     }),
     "published",
   );
+/** Not as JSON, which is what the calls of the other tests are. */
+async function send(
+  by: Name,
+  path: string,
+  content: Buffer,
+  headers: Record<string, string> = {},
+) {
+  const answer = await ok(
+    fetch(new URL(`/api/v1${path}`, baseUrl), {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${tokens[by].token}`,
+        "Idempotency-Key": randomUUID(),
+        ...headers,
+      },
+      body: new Uint8Array(content),
+    }),
+    201,
+  );
+  await filesScanned(ws.own);
+  return answer;
+}
 async function upload(
   content: Buffer = PNG,
   { name = "bild.png", at = base, by = "admin" as Name } = {},
 ) {
-  const { id } = await ok(
-    call(by, "POST", `/bases/${at}/files?name=${name}`, content as never),
-    201,
-  );
-  await filesScanned(ws.own);
-  return id;
+  const path = `/bases/${at}/files?name=${name}`;
+  return (await send(by, path, content)).id;
 }
 const visit = (path: string) =>
   fetch(new URL(path, baseUrl), {
@@ -191,13 +209,9 @@ describe("the sign-in of an app", () => {
     }
 
     // Whoever only edits the base replaces the file, which strangers see after the next publication.
-    await ok(
-      call("admin", "POST", `/files/${fileId}/versions`, OTHER_PNG as never, {
-        "If-Match": "1",
-      }),
-      201,
-    );
-    await filesScanned(ws.own);
+    await send("admin", `/files/${fileId}/versions`, OTHER_PNG, {
+      "If-Match": "1",
+    });
     expect(await picture(app.address)).toBe(PNG.toString("base64"));
     expect(await getAppPublicationState(owner, ws.own, app.id)).toBe("changed");
     // Nor does tidying up take the version away that strangers still see.
