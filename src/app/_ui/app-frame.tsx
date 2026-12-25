@@ -8,6 +8,7 @@ import type { NavAccount } from "./account-menu";
 import { useAppReturn } from "./app-return";
 import { Button } from "./button";
 import { CONTENT_ID } from "./content-id";
+import type { DeletedPlace } from "./deleted-workspaces";
 import { EdgeBack } from "./edge-back";
 import {
   lastWorkspace,
@@ -121,6 +122,7 @@ export function AppFrame({
   account,
   prefs,
   symbols,
+  deleted = [],
   children,
 }: {
   workspaces: NavWorkspace[];
@@ -128,6 +130,8 @@ export function AppFrame({
   prefs: DevicePrefs;
   /** Of all places that the account sees. */
   symbols: ShownSymbols;
+  /** Workspaces the account can take back. */
+  deleted?: DeletedPlace[];
   children: ReactNode;
 }) {
   const pathname = usePathname();
@@ -165,6 +169,7 @@ export function AppFrame({
   } = useSidebar(prefs);
   const shared = {
     workspaces,
+    deleted,
     selected,
     account,
     pathname,

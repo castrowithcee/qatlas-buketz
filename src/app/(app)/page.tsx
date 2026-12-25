@@ -4,9 +4,10 @@ import { redirect } from "next/navigation";
 import { AppPage } from "@/app/_ui/app-page";
 import { devicePrefs, lastWorkspace } from "@/app/_ui/device-prefs";
 import { EmptyState } from "@/app/_ui/empty-state";
+import { DeletedWorkspaceList } from "@/app/_ui/restore-workspace";
 import { requireSession } from "@/lib/auth/page";
 import { workspaceHome } from "@/app/_ui/nav-entries";
-import { ownWorkspaces } from "./own-workspaces";
+import { deletedWorkspaces, ownWorkspaces } from "./own-workspaces";
 
 export const metadata: Metadata = { title: "Projekte – Buketz" };
 
@@ -23,6 +24,7 @@ export default async function HomePage() {
         Du bist noch in keinem Workspace. Ein Admin eines Workspace kann dich
         hinzufügen.
       </EmptyState>
+      <DeletedWorkspaceList workspaces={await deletedWorkspaces()} />
     </AppPage>
   );
 }
