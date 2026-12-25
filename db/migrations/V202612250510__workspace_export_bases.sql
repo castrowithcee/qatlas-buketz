@@ -20,3 +20,12 @@ CREATE OR REPLACE FUNCTION app.is_concealed(p uuid) RETURNS boolean
   SELECT app.is_private_place(p) AND (NOT app.has_place_permission_with_trash(p, 'project.view')
     OR COALESCE(p::text <> NULLIF(current_setting('buketz.only_private_place', true), ''), false))
 $$;
+
+-- As before, but such a place does not make a task visible either.
+CREATE OR REPLACE FUNCTION app.is_concealed_task(t uuid) RETURNS boolean
+  LANGUAGE sql STABLE AS $$
+  SELECT app.is_private_task(t) AND NOT EXISTS (
+    SELECT 1 FROM app.task_project tp
+     WHERE tp.task_id = t AND app.has_place_permission_with_trash(tp.project_id, 'project.view')
+       AND NOT app.is_concealed(tp.project_id))
+$$;

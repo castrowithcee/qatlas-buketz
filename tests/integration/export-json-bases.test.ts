@@ -15,9 +15,11 @@ import { workspaceExportSchema } from "@/lib/api/endpoints/workspace-export";
 import { attachEntryFile, changeBase, getBase } from "@/lib/bases";
 import { baseExportSchema } from "@/lib/import/bases/format";
 import { readHeldPermissions } from "@/lib/permissions";
+import { createOwnProject } from "@/lib/projects/own";
 import { got } from "./bases-papierkorb-daten";
 import {
   addEntry,
+  addField,
   member,
   newOwnBase,
   newTable,
@@ -261,4 +263,39 @@ it("depends on the right in every base of the team, and on none in a personal ar
     ws.own,
   );
   expect(others).toEqual([]);
+});
+
+it("tells of links to tasks in an own project only that there are some", async () => {
+  const project = got(
+    await createOwnProject(member, ws.own, "Eigenes Vorhaben"),
+    "created",
+  ).project.id;
+  const task = async (title: string) =>
+    (
+      await ok(
+        call("member", "POST", `/projects/${project}/tasks`, { title }),
+        201,
+      )
+    ).id;
+  const tasks = [await task("Fluegelhorn"), await task("Basstuba")];
+  const base = await newTeamBase(member, "Zeitplan");
+  const table = await newTable(member, base, "Termine");
+  const link = await addField(member, table, {
+    name: "Aufgaben",
+    type: "link",
+    link: { kind: "task", multiple: true },
+  });
+  const entry = await addEntry(member, table, {
+    [table.name]: "Probe",
+    [link.id]: tasks,
+  });
+
+  const { document, text } = await exported("member");
+  const plan = document.bases.find(({ id }) => id === base)!.document!;
+  const found = plan.tables[0]!.entries.find(({ id }) => id === entry)!;
+  expect(found.values).toEqual({ [table.name]: "Probe" });
+  expect(found.hidden).toEqual({ [link.id]: 1 });
+  for (const word of [...tasks, project, "Fluegelhorn", "Basstuba"]) {
+    expect(text).not.toContain(word);
+  }
 });

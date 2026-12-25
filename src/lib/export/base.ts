@@ -79,7 +79,6 @@ import {
 } from "./held-delivery";
 import { allPages, blocks, gathered, jsonText, StreamedList } from "./json";
 import { safeBaseName, uniqueNames } from "./names";
-import { FIRST_ENTRY_PAGE, nextEntryPage } from "./page-size";
 import { exportedSymbol } from "./workspace-lists";
 import { zip, type ZipEntry } from "./zip";
 
@@ -91,6 +90,8 @@ import { zip, type ZipEntry } from "./zip";
  */
 
 const PAGE = 100;
+/** As many as the API gives at once: each of them can hold some megabytes of text. */
+const ENTRY_PAGE = 100;
 const ID_PAGE = 1000;
 /** Of a table, for the formulas that a page of entries has no time for. */
 const CALCULATION_MS = 30_000;
@@ -248,19 +249,14 @@ async function* entryPages(
 ) {
   const { actor, baseId, formulas, enterPlaces } = reading;
   const budget = { ms: CALCULATION_MS };
-  let limit = FIRST_ENTRY_PAGE;
   for await (const page of allPages(
     async (after: ExportedEntryCursor | null) => {
       const found = await listBaseEntriesForExport(actor, baseId, tableId, {
-        limit,
+        limit: ENTRY_PAGE,
         after,
         reading: formulas,
         budget,
       });
-      if (found && found.items.length > 0) {
-        const chars = JSON.stringify(found.items).length;
-        limit = nextEntryPage(chars, found.items.length);
-      }
       return found && { items: [found.items], next: found.next };
     },
   )) {
