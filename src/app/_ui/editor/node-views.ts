@@ -25,27 +25,31 @@ function takeAttributes(dom: Element, next: Element) {
   }
 }
 
-/** Keeps the elements where it can: the way to a board may have the focus while somebody draws on it. */
-function takeContent(
-  dom: Element,
-  next: { childNodes: NodeListOf<ChildNode> },
-) {
-  const old = [...dom.childNodes];
-  const now = [...next.childNodes];
-  if (
-    old.length !== now.length ||
-    old.some(({ nodeName }, index) => nodeName !== now[index]!.nodeName)
-  ) {
-    dom.replaceChildren(...now);
-    return;
-  }
-  old.forEach((it, index) => {
-    const other = now[index]!;
-    if (it instanceof Element) {
-      takeAttributes(it, other as Element);
-      takeContent(it, other);
-    } else if (it.nodeValue !== other.nodeValue) it.nodeValue = other.nodeValue;
+type Content = { childNodes: NodeListOf<ChildNode> };
+
+const isAlike = ({ childNodes: a }: Content, { childNodes: b }: Content) =>
+  a.length === b.length &&
+  [...a].every(
+    (it, index): boolean =>
+      it.nodeName === b[index]!.nodeName && isAlike(it, b[index]!),
+  );
+
+function takeValues(dom: Content, next: Content) {
+  dom.childNodes.forEach((it, index) => {
+    const other = next.childNodes[index]!;
+    if (it instanceof Element) takeAttributes(it, other as Element);
+    else if (it.nodeValue !== other.nodeValue) it.nodeValue = other.nodeValue;
+    takeValues(it, other);
   });
+}
+
+/**
+ * Keeps the elements when only their values change: the way to a board may have the focus while somebody draws on it.
+ * With another structure all of them are new. In part, Safari leaves what stands beside a growing card where it was.
+ */
+function takeContent(dom: Element, next: Content) {
+  if (isAlike(dom, next)) takeValues(dom, next);
+  else dom.replaceChildren(...next.childNodes);
 }
 
 /**
