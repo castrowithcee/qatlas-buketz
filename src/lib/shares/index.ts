@@ -21,6 +21,7 @@ export {
   type SharedSubpage,
   type SharedSubpages,
 } from "./page";
+export * from "./public-bases";
 export {
   publicThrough,
   type PublicMarks,

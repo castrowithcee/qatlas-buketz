@@ -46,6 +46,10 @@ vi.mock(
   }),
 );
 vi.mock("@/app/(app)/workspaces/[id]/bases/entry-actions", () => ({}));
+const publicBases = vi.hoisted(() => ({ load: vi.fn() }));
+vi.mock("@/app/_ui/public-base-actions", () => ({
+  loadPageBasesAction: publicBases.load,
+}));
 const router = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn() }));
 vi.mock("next/navigation", () => ({
   useRouter: () => router,
@@ -258,6 +262,25 @@ describe("a base in its block", () => {
     await sortByStock();
     expect(await screen.findByText("Nein.")).toBeTruthy();
     expect(screen.getByText(/Nur in deinem Fenster/)).toBeTruthy();
+  });
+
+  it("says in its menu whether everybody reads it, to who may know", async () => {
+    const { rerender } = render(block());
+    const menu = () =>
+      screen.getByRole("button", { name: "Base „Lager“ auf dieser Seite" });
+    await screen.findByRole("rowheader", { name: /Titel e1/ });
+    fireEvent.click(menu());
+    expect(screen.queryByText("Auf der öffentlichen Seite")).toBeNull();
+    fireEvent.click(menu());
+    base = shown("page", { publicStand: "differs" });
+    rerender(block({ round: 1 }));
+    expect(
+      await screen.findByText("Artikel · Eigene Ansicht · öffentlich"),
+    ).toBeTruthy();
+    fireEvent.click(menu());
+    publicBases.load.mockResolvedValue([]);
+    fireEvent.click(screen.getByText("Öffentlich, weicht von der Ansicht ab"));
+    await waitFor(() => expect(publicBases.load).toHaveBeenCalledWith("p"));
   });
 
   it("goes with the right to see it and comes back with it", async () => {

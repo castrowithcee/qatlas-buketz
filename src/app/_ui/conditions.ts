@@ -2,6 +2,7 @@ import {
   isFilterGroup,
   type BaseCondition,
   type BaseFilter,
+  type BaseFilterGroup,
 } from "@/lib/bases/entry-filter";
 import {
   MAX_CONDITION_VALUES,
@@ -147,6 +148,31 @@ export function conditionText(field: ConditionField, condition: BaseCondition) {
     ? names
     : `${word} ${names}`;
 }
+
+export const wordsOf = (fields: ConditionField[], condition: BaseCondition) => {
+  const field = fields.find(({ id }) => id === condition.fieldId);
+  return field && { field, text: conditionText(field, condition) };
+};
+
+/** A group in one line, such as "Art Buch oder Preis bis 11". */
+export const groupText = (fields: ConditionField[], group: BaseFilterGroup) =>
+  group.conditions
+    .flatMap((condition) => wordsOf(fields, condition) ?? [])
+    .map(({ field, text }) => `${field.name} ${text}`)
+    .join(` ${MATCH_WORDS[group.match]} `);
+
+/** All of it in one line, empty without any condition. */
+export const filterText = (
+  fields: ConditionField[],
+  { match, conditions }: BaseFilter,
+) =>
+  conditions
+    .map((part) =>
+      isFilterGroup(part)
+        ? `(${groupText(fields, part)})`
+        : groupText(fields, { match, conditions: [part] }),
+    )
+    .join(` ${MATCH_WORDS[match]} `);
 
 const listOf = (filter: BaseFilter, group: number | null) => {
   if (group === null) return filter.conditions;

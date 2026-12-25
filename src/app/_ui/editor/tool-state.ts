@@ -12,6 +12,8 @@ export type Tool =
   | "image"
   | "board"
   | "base"
+  | "chart"
+  | "figure"
   | "newBase"
   | null;
 

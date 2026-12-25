@@ -10,7 +10,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { TargetHit } from "@/lib/links/targets";
 import { RESTRICTED_NOTE } from "../../link-targets";
 import type { PageBaseReaders } from "@/lib/bases";
-import { openBasePicker, openNewBase } from "../boards/open";
+import { readAddress } from "@/app/(app)/workspaces/[id]/bases/[baseId]/tabellen/[tableId]/view-options";
+import {
+  openBasePicker,
+  openChartPicker,
+  openFigurePicker,
+  openNewBase,
+} from "../boards/open";
 import { block, closeEditors, openEditor, p } from "../test-editor";
 import type { LoadTitles } from "../titles";
 import { LiveBlocks, type BaseSource } from "./live";
@@ -146,7 +152,7 @@ describe("BaseSheet", () => {
     query: `?ansicht=${name}`,
   });
 
-  async function open(hits: TargetHit<"base">[]) {
+  async function open(hits: TargetHit<"base">[], picker = openBasePicker) {
     allowModals();
     const source: BaseSource = {
       pageId: "p",
@@ -157,7 +163,7 @@ describe("BaseSheet", () => {
     };
     const opened = openEditor([p()]);
     render(<BaseSheet editor={opened.editor} source={source} />);
-    act(() => void opened.apply(openBasePicker));
+    act(() => void opened.apply(picker));
     await wait();
     return opened;
   }
@@ -221,6 +227,41 @@ describe("BaseSheet", () => {
     fireEvent.click(screen.getByRole("button", { name: /^Knapp/ }));
     expect(editor.outline()).toBe("base[base=id-Lager,view=view-Knapp]() p()");
   });
+
+  it.each([
+    [openChartPicker, /^Neues Diagramm/, undefined],
+    [openFigurePicker, /^Neue Kennzahl/, "number"],
+  ] as const)(
+    "makes a chart for the place, or takes one of the base",
+    async (picker, name, kind) => {
+      server.choices.mockResolvedValue({
+        tables: [table],
+        tableId: "t1",
+        views: [
+          view("Knapp", true),
+          { ...view("Umsatz", true), presentation: "chart" },
+        ],
+      });
+      server.create.mockResolvedValue({
+        status: "done",
+        view: { id: "own", version: 1 },
+      });
+      const editor = await open([hit("Lager")], picker);
+      fireEvent.click(screen.getByRole("button", { name: /Lager/ }));
+      await wait();
+      expect(screen.getByRole("button", { name: /^Umsatz/ })).toBeTruthy();
+      expect(screen.queryByRole("button", { name: /^Knapp/ })).toBeNull();
+      const own = screen.getByRole("button", { name });
+      expect(document.activeElement).toBe(own);
+      fireEvent.click(own);
+      await wait();
+      const { query } = server.create.mock.lastCall![0] as { query: string };
+      const asked = readAddress(new URLSearchParams(query));
+      expect(asked.presentation).toBe("chart");
+      expect(asked.options.chart?.kind).toBe(kind);
+      expect(editor.outline()).toBe("base[base=id-Lager,view=own]() p()");
+    },
+  );
 
   it("embeds a base that has no table yet", async () => {
     server.choices.mockResolvedValue({ tables: [], tableId: null, views: [] });
