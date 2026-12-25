@@ -11,6 +11,7 @@ import {
   type CreateBaseFieldResult,
   type NumberFormat,
 } from "@/lib/bases";
+import { nameOperation } from "@/lib/bases/operation";
 import { hasOptions, isComputed, type FieldValue } from "@/lib/fields/value";
 import { clientHasPlacePermission } from "@/lib/permissions";
 import { muteWebhooks } from "@/lib/webhooks";
@@ -54,6 +55,7 @@ export const whileExecuting = <T>(
 ): Promise<T | null> =>
   whileCurrent(job, async (client, base) => {
     await muteWebhooks(client);
+    await nameOperation(client, "import", job.importId);
     // Two imports from the same source would otherwise add the same at the same time.
     await client.query(
       "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",

@@ -6,6 +6,7 @@ import {
   sendPasswordResetByAdmin,
   unusablePasswordHash,
 } from "@/lib/auth/server";
+import { muteBaseHistory } from "@/lib/bases/operation";
 import { withActingAccount } from "@/lib/db";
 import { hasBearerCredential } from "@/lib/tokens";
 import type { LastHolder } from "./refusal";
@@ -296,6 +297,8 @@ export function deleteAccount(
       "SELECT email FROM auth_user WHERE id = $1",
       [accountId],
     );
+    // It empties values in bases that whoever deletes the account may not see.
+    await muteBaseHistory(client);
     const result = await call<DeleteAccountResult>(
       client,
       "app.delete_account($1)",

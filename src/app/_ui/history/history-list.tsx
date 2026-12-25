@@ -37,11 +37,11 @@ const inYear = headingFormat();
 const withYear = headingFormat("numeric");
 
 /** As YYYY-MM-DD. */
-const dayOf = (at: string) => dayFormat.format(new Date(at));
-const timeOf = (at: string | null) =>
+export const dayOf = (at: string) => dayFormat.format(new Date(at));
+export const timeOf = (at: string | null) =>
   at === null ? "Zeitpunkt unbekannt" : timeFormat.format(new Date(at));
 
-function dayName(at: string | null, now: string): string {
+export function dayName(at: string | null, now: string): string {
   if (at === null) return "Früher";
   const day = dayOf(at);
   const today = dayOf(now);
