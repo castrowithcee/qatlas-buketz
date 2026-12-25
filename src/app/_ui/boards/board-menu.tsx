@@ -17,6 +17,8 @@ import {
 } from "../board-actions";
 import { COPY, copyLink } from "../copy-link";
 import { ConfirmSheet } from "../confirm-sheet";
+import { EmbedSheet } from "../embed/embed-sheet";
+import { EMBED } from "../embed/words";
 import { EndingGuestLinks } from "../ending-guest-links";
 import { FormSheet } from "../form-sheet";
 import { loadGuestLinksAction } from "../guest-link-actions";
@@ -57,7 +59,7 @@ const HISTORY: MenuItem = { id: "history", label: "Verlauf", icon: "history" };
 
 /**
  * The menu of a board, on its tile and beside its title. Without the right to edit it copies the
- * link, leads to the history and downloads.
+ * link, embeds the board in a page, leads to the history and downloads.
  */
 export function BoardMenu({
   workspaceId,
@@ -93,6 +95,7 @@ export function BoardMenu({
   const [moving, setMoving] = useState(false);
   const [importing, setImporting] = useState(false);
   const [sharing, setSharing] = useState(false);
+  const [embedding, setEmbedding] = useState(false);
   /** Asked before the board is deleted, because the links do not come back with it. */
   const [ending, setEnding] = useState<number>();
   const busy = useRef(false);
@@ -139,6 +142,7 @@ export function BoardMenu({
       return openSymbol({ kind: "board", id, name, placeId: place.id });
     }
     if (entry === "move") return setMoving(true);
+    if (entry === EMBED.id) return setEmbedding(true);
     if (entry === "import") return setImporting(true);
     if (entry === HISTORY.id) {
       const href = historyPath(boardPath(workspaceId, shownAt(place), id));
@@ -177,6 +181,7 @@ export function BoardMenu({
                 COPY,
                 { id: "duplicate", label: "Duplizieren", icon: "copy" },
                 { id: "move", label: "Verschieben", icon: "projects" },
+                EMBED,
                 ...(hasHistory ? [HISTORY] : []),
                 { id: "import", label: "Datei einlesen", icon: "upload" },
                 ...DOWNLOADS,
@@ -191,6 +196,7 @@ export function BoardMenu({
             : [
                 ...(canShare ? [SHARE] : []),
                 COPY,
+                EMBED,
                 ...(hasHistory ? [HISTORY] : []),
                 ...DOWNLOADS,
               ]
@@ -202,6 +208,13 @@ export function BoardMenu({
           board={board}
           isReadOnly={!canEdit}
           onClose={() => setSharing(false)}
+        />
+      )}
+      {embedding && (
+        <EmbedSheet
+          workspaceId={workspaceId}
+          object={{ kind: "board", id, name }}
+          onClose={() => setEmbedding(false)}
         />
       )}
       {ending !== undefined && (

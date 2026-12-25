@@ -20,6 +20,7 @@ export async function AttachmentsSection({
     <AttachmentList
       accountId={actor.accountId}
       target={{ workspaceId, projectId, taskId: task.id }}
+      title={task.title}
       items={task.attachments.map(({ attachedAt, ...attachment }) => ({
         ...attachment,
         // Told to whoever may edit in the project of the file, who is also who may detach it.
