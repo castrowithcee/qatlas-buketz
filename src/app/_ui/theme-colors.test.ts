@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { COLLAB_COLORS } from "@/lib/pages/collab-protocol";
+import { CHART_COLORS } from "./chart/drawing";
 import { THEME_COLORS } from "./theme";
 
 const css = readFileSync(
@@ -89,6 +90,11 @@ const SHAPES = pairs(
   ],
   [...SURFACES, ...SOFT],
 );
+// Parts of a chart lie on the content alone.
+const PARTS = pairs(
+  [...CHART_COLORS, "neutral"].map((name) => `chart-${name}`),
+  ["bg"],
+);
 
 describe.each(["light", "dark"] as const)("colours in %s", (scheme) => {
   const color = (name: string) => {
@@ -101,9 +107,12 @@ describe.each(["light", "dark"] as const)("colours in %s", (scheme) => {
     expect(contrast(color(front), color(back))).toBeGreaterThanOrEqual(4.5);
   });
 
-  it.each(SHAPES)("shape --%s on --%s reaches 3:1", (front, back) => {
-    expect(contrast(color(front), color(back))).toBeGreaterThanOrEqual(3);
-  });
+  it.each([...SHAPES, ...PARTS])(
+    "shape --%s on --%s reaches 3:1",
+    (front, back) => {
+      expect(contrast(color(front), color(back))).toBeGreaterThanOrEqual(3);
+    },
+  );
 
   it("knows every colour of who is on a page", () => {
     for (const name of COLLAB_COLORS) color(`ink-${name}`);

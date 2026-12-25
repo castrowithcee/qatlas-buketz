@@ -108,8 +108,9 @@ AS $$
     SELECT 1 FROM app.base_field f JOIN app.base_table t ON t.id = f.table_id
      WHERE f.id = (field ->> 'options')::uuid
        AND (f.conversion_id IS NOT NULL
-         OR f.type = 'formula' AND EXISTS (SELECT 1 FROM app.base_entry e
-                                            WHERE e.table_id = t.id AND e.formula_revision < t.formula_revision)))
+         -- The lowest of all, which the index gives at once.
+         OR f.type = 'formula' AND (SELECT e.formula_revision FROM app.base_entry e
+                                     WHERE e.table_id = t.id ORDER BY e.formula_revision LIMIT 1) < t.formula_revision))
 $$;
 
 -- As before, and while values that a condition asks for are still to come it does not hold, because it would find more

@@ -3,6 +3,7 @@ import { baseViewOptionsSchema } from "@/lib/bases/view-options";
 import { fieldOf } from "./test-table";
 import {
   cardImageOf,
+  chartDataQuery,
   dataQuery,
   entriesQuery,
   entryDisplay,
@@ -57,6 +58,50 @@ describe("the address of the entries", () => {
     expect(read(query)).toEqual(asked);
     // Written the same again, or a view would always look changed.
     expect(entriesQuery(toDisplay(read(query)))).toBe(query);
+  });
+
+  it("holds a chart, also beside another presentation", () => {
+    const options = {
+      ...NONE,
+      group: { fieldId: A, interval: "month" as const },
+      chart: {
+        kind: "line" as const,
+        value: { summary: "average" as const, fieldId: B },
+        secondGroup: { fieldId: C, interval: "year" as const },
+      },
+    };
+    for (const presentation of ["chart", "gallery"] as const) {
+      const query = entriesQuery(toDisplay({ options, presentation }));
+      expect(read(query)).toEqual({ options, presentation });
+    }
+    const usual = entriesQuery(
+      toDisplay({
+        options: {
+          ...NONE,
+          chart: { kind: "column", value: { summary: "count" } },
+        },
+        presentation: "chart",
+      }),
+    );
+    expect(usual).toBe("?darstellung=diagramm");
+    expect(read(usual).options.chart).toBeUndefined();
+    // What is not valid is left out.
+    expect(
+      read(`diagramm=torte&wert=${A}:kleinster&zweite-gruppe=x`).options.chart,
+    ).toBeUndefined();
+    expect(read("diagramm=ring").options.chart).toEqual({
+      kind: "ring",
+      value: { summary: "count" },
+    });
+    // The entries of a table do not depend on it, the numbers do.
+    const display = toDisplay({ options, presentation: "table" });
+    expect(dataQuery(display)).toBe(
+      dataQuery({ ...display, chart: undefined }),
+    );
+    expect(read(chartDataQuery(display))).toEqual({
+      options,
+      presentation: "chart",
+    });
   });
 
   it("is empty for all entries, and names a table only beside a view", () => {

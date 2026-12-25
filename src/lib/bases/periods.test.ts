@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { daysOf, periodOf } from "./periods";
+import { daysOf, periodOf, periodsBetween } from "./periods";
 
 it.each([
   // Monday to Sunday, in the year that has its Thursday.
@@ -35,4 +35,17 @@ it.each([
   ["", "day"],
 ] as const)("finds no period in %j as a %s", (value, interval) => {
   expect(daysOf(value, interval)).toBeNull();
+});
+
+it("lists the periods between two, but not too many of them", () => {
+  expect(periodsBetween("2026-W52", "2027-W01", "week", 9)).toEqual([
+    "2026-W52",
+    "2026-W53",
+    "2027-W01",
+  ]);
+  expect(periodsBetween("2026-11", "2027-02", "month", 4)).toHaveLength(4);
+  expect(periodsBetween("2026-11", "2027-02", "month", 3)).toBeNull();
+  expect(periodsBetween("2027", "2027", "year", 1)).toEqual(["2027"]);
+  expect(periodsBetween("9999-12-30", "9999-12-31", "day", 9)).toHaveLength(2);
+  expect(periodsBetween("x", "y", "day", 9)).toBeNull();
 });

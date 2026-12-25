@@ -10,6 +10,7 @@ import { linesOf, PAGE, pagesOf, sectionKey, sectionsOf } from "./lines";
 import {
   MAX_WINDOWS,
   readRequest,
+  REST,
   requestParams,
   type EntriesAnswer,
   type EntriesRequest,
@@ -90,6 +91,8 @@ describe("a request", () => {
       summary: false,
       entryId: "e",
       offset: true,
+      chart: true,
+      part: { group: '"a"', second: REST },
     };
     expect(readRequest(new URLSearchParams(requestParams(request)))).toEqual(
       request,
@@ -119,6 +122,12 @@ describe("a request", () => {
     expect(read()).toBeNull();
     expect(read(...Array(MAX_WINDOWS).fill("0:1"))).not.toBeNull();
     expect(read(...Array(MAX_WINDOWS + 1).fill("0:1"))).toBeNull();
+    const part = (text: string) =>
+      readRequest(new URLSearchParams({ stand: "1", teil: text }));
+    expect(part("null")!.part).toEqual({ group: "null" });
+    for (const text of ["", "x", "{}", "[1]"]) {
+      expect(part(text), text).toBeNull();
+    }
   });
 });
 

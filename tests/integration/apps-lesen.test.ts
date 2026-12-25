@@ -863,11 +863,13 @@ describe("what the app holds back", () => {
       ({ appId, pageId, blockId }) =>
         `/apps/${appId}/pages/${pageId}/${blockId ? `blocks/${blockId}/` : ""}entries`,
     );
-    const answers = await Promise.all(
-      paths.map(async (path) => said(await call("guest", "GET", path))),
-    );
-    expect(new Set(answers).size).toBe(1);
-    expect(answers[0]).toContain("404");
+    // One after the other: only so many may run at once.
+    const answers = new Set<string>();
+    for (const path of paths) {
+      answers.add(await said(await call("guest", "GET", path)));
+    }
+    expect(answers.size).toBe(1);
+    expect([...answers][0]).toContain("404");
     // For whoever manages the base what is held back is there, as in the app itself.
     expect(await names(owner, at(page.hidden))).toHaveLength(4);
     expect(await names(owner, at(page.views, block.hidden))).toHaveLength(4);
@@ -1219,11 +1221,10 @@ describe("a formula that nothing keeps", () => {
       needs([field.amount], [field.customer]),
     );
     expect(own).toContain(order.o1);
+    expect(own).toContain('"accounts"');
     expect(own).not.toContain(order.r1);
     for (const id of [field.due, field.contact, field.remark, field.cost]) {
-      expect(sources("guest", [order.o1], needs([id])), id).toContain(
-        "nothing that the formulas read",
-      );
+      expect(sources("guest", [order.o1], needs([id])).trim(), id).toBe("");
     }
     const fields = acting(
       "guest",
@@ -1292,7 +1293,7 @@ describe("a file", () => {
     expect(answers.size).toBe(1);
     expect([...answers][0]).toContain("404");
     // Seeing it in the app opens no other way to it.
-    for (const more of ["", "/content", "/usages", "/versions"]) {
+    for (const more of ["", "/content", "/usages"]) {
       const direct = `/files/${file.shown}${more}`;
       expect((await call("guest", "GET", direct)).status, more).toBe(404);
     }

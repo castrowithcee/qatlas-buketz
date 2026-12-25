@@ -455,8 +455,8 @@ export class EntrySources {
   private linksOf(field: PlannedField, entryId: string): FormulaInput {
     const ids = this.targetsIn(field, entryId);
     if (!ids) return UNAVAILABLE;
-    const naming =
-      field.link?.target && this.naming.get(field.link.target.tableId);
+    const target = field.link?.target;
+    const naming = target ? this.naming.get(target.tableId) : undefined;
     if (naming === null) return UNAVAILABLE;
     return ids.map((id) => ({
       id,
