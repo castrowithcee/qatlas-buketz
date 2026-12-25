@@ -474,6 +474,12 @@ export function baseViewRefusal(
     case "invalid_name":
       return errors.invalidRequest("The name is empty or too long.", "name");
     case "invalid_options": {
+      if (result.ignored.some(({ fieldId }) => fieldId === null)) {
+        return errors.invalidRequest(
+          "A board needs a group by a field of the type single_select or person.",
+          "options",
+        );
+      }
       const parts = result.ignored.map(
         ({ key, fieldId }) => `${key} ${fieldId}`,
       );

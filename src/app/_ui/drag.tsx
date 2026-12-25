@@ -17,7 +17,8 @@ import { takeTouch } from "./touch";
  * and it is picked up at its `DragHandle`, or anywhere by a finger that is held on it. With
  * `data-drag-card` the mouse picks it up anywhere, too, and a click on it stays a click.
  * `data-drag-more` marks a list that continues beyond what is shown, `data-drag-whole` one whose
- * order is fixed, so that only the list is chosen. It is never the only way: the page offers the
+ * order is fixed, so that only the list is chosen. `data-drag-scroll` marks what scrolls up and down
+ * around the entries of a list, which then goes along. It is never the only way: the page offers the
  * same moves without dragging, and `data-drag-menu` around the button of that menu lets a finger
  * open it by holding the entry without moving it.
  *
@@ -321,9 +322,15 @@ export function useDrag<T>(
       }
     };
     const scroll = (now: number) => {
-      const shown = reaches ? document.elementFromPoint(at.x, at.y) : null;
-      const isBeside = shown !== null && !area.current!.contains(shown);
-      const scroller = isBeside ? scrollerOf(shown) : own;
+      const shown = inside ? null : document.elementFromPoint(at.x, at.y);
+      const isBeside =
+        reaches && shown !== null && !area.current!.contains(shown);
+      const list = shown?.closest("[data-drag-scroll]");
+      const scroller = isBeside
+        ? scrollerOf(shown)
+        : list && list.scrollHeight > list.clientHeight
+          ? list
+          : own;
       if (reaches) unfold(shown, now);
       const edges = scroller?.getBoundingClientRect() ?? {
         top: 0,
