@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { setFlagsFromString } from "node:v8";
+import { describe, expect, it, vi } from "vitest";
 import {
   BUKETZ_CSV_MARKER,
   joinList,
@@ -27,6 +28,22 @@ function* samples() {
   }
 }
 
+// First in the file: V8 keeps what a pattern of the same text was compiled to.
+it("reads a very long entry of a list also in a process that has compiled many patterns", async () => {
+  // V8 does the same by itself after about a megabyte of compiled patterns.
+  setFlagsFromString("--no-regexp-optimization");
+  try {
+    vi.resetModules();
+    const { splitList } = await import("./buketz-csv");
+    const long = "a".repeat(8_000_000);
+    const entries = splitList(`b|${long}\\||c`);
+    expect(entries.map((entry) => entry.length)).toEqual([1, 8_000_001, 1]);
+    expect(entries[1] === `${long}|`).toBe(true);
+  } finally {
+    setFlagsFromString("--regexp-optimization");
+  }
+});
+
 describe("the protection against formulas", () => {
   it("is taken back exactly and leaves no formula at a start", () => {
     // Also not where a wrong delimiter would start a cell. One assertion, thousands are slow.
@@ -45,6 +62,7 @@ describe("the protection against formulas", () => {
     const names = ["a|b", "c\\", "\\|", "d, e"];
     expect(splitList(joinList(names))).toEqual(names);
     expect(splitList("")).toEqual([]);
+    expect(splitList("|a||b\\|\\\\|\\\nc|\\")).toEqual(["a", "b|\\", "\nc"]);
   });
 
   const options: CsvOptions = {

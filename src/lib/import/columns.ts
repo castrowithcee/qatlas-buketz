@@ -165,6 +165,9 @@ const DATE: Record<
 };
 const TIME = String.raw`(?:[T ]([01]?\d|2[0-3]):([0-5]\d)(?::([0-5]\d)(?:\.\d+)?)?(Z|[+-]\d{2}:\d{2})?)?`;
 
+/** More than any date with time and time zone needs. */
+const DATE_MAX_LENGTH = 200;
+
 /** buketz: the file is an export of Buketz, which writes lists, numbers and times in its own way. */
 function converters(options: CsvOptions, buketz: boolean) {
   const booleans = new Map<string, boolean>();
@@ -185,18 +188,20 @@ function converters(options: CsvOptions, buketz: boolean) {
   }
   const [pattern, y, m, d] = DATE[options.dateFormat];
   const dated = new RegExp(`^${pattern}${TIME}$`);
-  const number =
-    options.decimalSeparator === ","
-      ? /^[+-]?\d+(,\d+)?$/
-      : /^[+-]?\d+(\.\d+)?$/;
+  /** Without one pattern over all digits: V8 may run out of stack with a few megabytes of them. */
+  const isNumber = (text: string) => {
+    const parts = text.replace(/^[+-]/, "").split(options.decimalSeparator, 3);
+    return parts.length < 3 && parts.every((p) => p !== "" && !/\D/.test(p));
+  };
 
   const date = (text: string): TaskDate => {
-    const zoned = buketz && /^(\d{4}-\d{2}-\d{2}T[\d:.]+Z) (\S+)$/.exec(text);
-    if (zoned) return { at: zoned[1]!, timeZone: zoned[2]! };
-    const match = dated.exec(text);
     const invalid = new Unusable(
       `Not a date in the format ${options.dateFormat}.`,
     );
+    if (text.length > DATE_MAX_LENGTH) throw invalid;
+    const zoned = buketz && /^(\d{4}-\d{2}-\d{2}T[\d:.]+Z) (\S+)$/.exec(text);
+    if (zoned) return { at: zoned[1]!, timeZone: zoned[2]! };
+    const match = dated.exec(text);
     if (!match) throw invalid;
     const day = `${match[y]}-${match[m]!.padStart(2, "0")}-${match[d]!.padStart(2, "0")}`;
     if (!normalizeTaskDate({ date: day })) throw invalid;
@@ -274,7 +279,7 @@ function converters(options: CsvOptions, buketz: boolean) {
         return boolean(text);
       case "number": {
         const value = Number(text.replace(",", "."));
-        if (!(buketz || number.test(text)) || !Number.isFinite(value)) {
+        if (!(buketz || isNumber(text)) || !Number.isFinite(value)) {
           throw new Unusable(
             `Not a number with '${options.decimalSeparator}' before the decimals and no grouping.`,
           );

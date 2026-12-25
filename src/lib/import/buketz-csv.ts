@@ -23,7 +23,24 @@ export const unprotectCell = (value: string) =>
 export const joinList = (entries: string[]) =>
   entries.map((entry) => entry.replace(/[\\|]/g, "\\$&")).join("|");
 
-export const splitList = (cell: string) =>
-  (cell.match(/(?:\\[^]|[^\\|])+/g) ?? []).map((entry) =>
-    entry.replace(/\\([^])/g, "$1"),
-  );
+/*
+ * Steps from mark to mark: V8 keeps a way back for each character of a repeated group once a process has
+ * compiled many patterns, and runs out of stack with a few megabytes.
+ */
+export function splitList(cell: string) {
+  const entries: string[] = [];
+  let entry = "";
+  let from = 0;
+  for (const mark of cell.matchAll(/\\([^]?)|\|/g)) {
+    entry += cell.slice(from, mark.index);
+    from = mark.index + mark[0].length;
+    if (mark[1] === undefined) {
+      entries.push(entry);
+      entry = "";
+    } else {
+      entry += mark[1];
+    }
+  }
+  entries.push(entry + cell.slice(from));
+  return entries.filter((name) => name !== "");
+}
