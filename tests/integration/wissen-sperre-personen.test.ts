@@ -1653,8 +1653,8 @@ describe("another place", () => {
 });
 
 /** A transaction of the account that has run the statements and waits. */
-async function holding(who: Name, statements: string) {
-  const session = psqlConnection();
+async function holding(who: Name, statements: string, role?: "postgres") {
+  const session = psqlConnection(role);
   let out = "";
   session.stdout!.setEncoding("utf8");
   session.stdout!.on("data", (chunk: string) => (out += chunk));
@@ -1678,17 +1678,19 @@ ${statements}
   };
 }
 /** Until somebody waits for a lock that another transaction holds. */
-const somebodyWaits = async () => {
+const somebodyWaits = async (sessions = 1) => {
   const waiting = await waitFor(
     async () =>
-      sql(
-        "SELECT count(*) FROM pg_stat_activity WHERE usename = 'buketz_app' AND wait_event_type = 'Lock'",
+      Number(
+        sql(
+          "SELECT count(*) FROM pg_stat_activity WHERE usename = 'buketz_app' AND wait_event_type = 'Lock'",
+        ),
       ),
-    (found) => found !== "0",
+    (found) => found >= sessions,
     30_000,
     50,
   );
-  expect(waiting).not.toBe("0");
+  expect(waiting).toBeGreaterThanOrEqual(sessions);
 };
 
 describe("restricting and writing at the same time", () => {
@@ -1798,33 +1800,87 @@ COMMIT;\n`);
     }
   });
 
-  it("is deleted for good while a group on the list ends", async () => {
-    const group = addGroup("Geht auch", ["member"]);
-    admin(`INSERT INTO app.place_group (place_id, workspace_id, kind, group_id, role_id)
+  it.each([true, false])(
+    "is deleted for good while a group ends that it is shared with, on the list: %s",
+    async (listed) => {
+      const group = addGroup("Geht auch", ["member"]);
+      admin(`INSERT INTO app.place_group (place_id, workspace_id, kind, group_id, role_id)
   VALUES ('${team.project}', '${ws.own}', 'project', '${group}', ${role("project_editor")});`);
-    const { id } = await create("Ohne Unterseite");
-    await sharePageWithGroup(actor("friend"), id, group, {
-      roleId: roleId("project_editor"),
-      subpages: false,
-    });
-    await restrict(id, { accounts: ["member"], groups: [group] });
-    await ok(remove(id));
-    admin(
-      `UPDATE app.page SET deleted_at = now() - interval '90 days' WHERE id = '${id}';`,
-    );
-    // The end of the group has recorded that a role is gone, and comes to the lists only then.
-    const commit = await holding(
-      "owner",
-      `SELECT app.lock_group('${group}') \\g /dev/null
+      const { id } = await create("Ohne Unterseite");
+      await sharePageWithGroup(actor("friend"), id, group, {
+        roleId: roleId("project_editor"),
+        subpages: false,
+      });
+      if (listed) await restrict(id, { accounts: ["member"], groups: [group] });
+      await ok(remove(id));
+      admin(
+        `UPDATE app.page SET deleted_at = now() - interval '90 days' WHERE id = '${id}';`,
+      );
+      // The end of the group has recorded that a role is gone, and comes to the lists only then.
+      const commit = await holding(
+        "owner",
+        `SELECT app.lock_group('${group}') \\g /dev/null
 DELETE FROM place_group WHERE group_id = '${group}';
 SELECT 1 FROM account_group WHERE id = '${group}' FOR UPDATE;`,
-    );
-    const purging = purgeTrashedPages();
-    await somebodyWaits();
-    await commit(`DELETE FROM account_group WHERE id = '${group}';`);
-    await purging;
-    expect(sql(`SELECT count(*) FROM app.page WHERE id = '${id}'`)).toBe("0");
-  });
+      );
+      const purging = purgeTrashedPages();
+      await somebodyWaits();
+      await commit(`DELETE FROM account_group WHERE id = '${group}';`);
+      await purging;
+      expect(sql(`SELECT count(*) FROM app.page WHERE id = '${id}'`)).toBe("0");
+    },
+  );
+
+  it.each(["page_editor", "page_share", "page_share, page_editor"])(
+    "is deleted for good while an account is deleted that is in %s",
+    async (named) => {
+      const lists = named.split(", ");
+      const account = randomUUID();
+      const { id } = await create("Mit Konto");
+      await restrict(id);
+      const editor = `INSERT INTO app.page_editor (page_id, workspace_id, user_id) VALUES ('${id}', '${ws.own}', '${account}');`;
+      const shared = `INSERT INTO app.page_share (id, page_id, workspace_id, place_id, user_id, role_id)
+  VALUES (gen_random_uuid(), '${id}', '${ws.own}', '${team.teamspace}', '${account}', ${role("project_editor")});`;
+      admin(`INSERT INTO app.auth_user (id, name, email, email_verified)
+  VALUES ('${account}', 'Geht', '${account}@buketz.test', true);
+INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES ('${ws.own}', '${account}', ${role("member")});
+${lists.map((list) => (list === "page_editor" ? editor : shared)).join("\n")}`);
+      try {
+        await ok(remove(id));
+        admin(
+          `UPDATE app.page SET deleted_at = now() - interval '90 days' WHERE id = '${id}';`,
+        );
+        // Stops both at the list that a page takes along first.
+        const commit = await holding(
+          "owner",
+          `SELECT 1 FROM app.${lists[0]} WHERE page_id = '${id}' AND user_id = '${account}' FOR UPDATE;`,
+          "postgres",
+        );
+        const purging = purgeTrashedPages();
+        await somebodyWaits();
+        const deleting = holding(
+          "instance",
+          `SELECT app.delete_account('${account}');`,
+        );
+        await somebodyWaits(2);
+        await commit();
+        await purging;
+        await (
+          await deleting
+        )();
+        expect(sql(`SELECT count(*) FROM app.page WHERE id = '${id}'`)).toBe(
+          "0",
+        );
+        expect(
+          sql(
+            `SELECT deleted_at IS NOT NULL FROM app.auth_user WHERE id = '${account}'`,
+          ),
+        ).toBe("t");
+      } finally {
+        admin(`DELETE FROM app.auth_user WHERE id = '${account}';`);
+      }
+    },
+  );
 
   it("takes no group along that ends meanwhile", async () => {
     const end = (group: string) =>

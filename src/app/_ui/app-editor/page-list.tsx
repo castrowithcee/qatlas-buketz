@@ -14,6 +14,7 @@ import { NewPageSheet } from "./new-page-sheet";
 export function PageList({
   pages,
   currentId,
+  baseId,
   tables,
   isReadOnly,
   pathOf,
@@ -25,6 +26,7 @@ export function PageList({
 }: {
   pages: readonly AppPage[];
   currentId: string | undefined;
+  baseId: string;
   tables: AppEditorOptions["tables"];
   isReadOnly: boolean;
   pathOf: (pageId: string) => string;
@@ -120,7 +122,7 @@ export function PageList({
       )}
       {isAdding && (
         <NewPageSheet
-          tables={tables}
+          {...{ baseId, tables }}
           onClose={() => setAdding(false)}
           onAdd={(page) => {
             setAdding(false);

@@ -2,7 +2,12 @@ import { randomUUID } from "node:crypto";
 import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
 import { normalizeBaseDescription, normalizeBaseName } from "@/lib/bases/rules";
-import { lockBase, type LockRefused } from "@/lib/bases/shared";
+import {
+  changingBase,
+  lockBase,
+  type LockRefused,
+  type Refused,
+} from "@/lib/bases/shared";
 import { withActingAccount } from "@/lib/db";
 import { positionBehind } from "@/lib/db/position";
 import { lockVersion, type VersionConflict } from "@/lib/db/version";
@@ -36,6 +41,7 @@ import {
   type ManagedApp,
 } from "./read";
 import { loadAppSource } from "./source";
+import { buildPage, type AppPageInput, type AppPageRefusal } from "./templates";
 
 /**
  * Building and publishing apps, with project.manage in the base while it is not archived. What an app is called
@@ -208,20 +214,36 @@ async function addApp(
 }
 
 export type CreateBaseAppResult =
-  { status: "created"; app: BaseApp } | InvalidLook | InvalidApp | LockRefused;
+  | { status: "created"; app: BaseApp }
+  | InvalidLook
+  | InvalidApp
+  | AppPageRefusal
+  /** locked, restricted: only for a template with views that the base does not have yet. */
+  | Refused;
 
-/** Adds an app behind all others, without pages unless a document is given. It is not published. */
+/**
+ * Adds an app behind all others, without pages unless a document is given or a template for the first one. It is not
+ * published.
+ */
 export async function createBaseApp(
   actor: Actor,
   baseId: string,
-  input: Partial<Look> & { name: string; document?: unknown },
+  input: Partial<Look> & { name: string } & (
+      | { document?: unknown; page?: undefined }
+      | { document?: undefined; page: AppPageInput }
+    ),
 ): Promise<CreateBaseAppResult> {
   const checked = checkLook(input);
   if (checked.status !== "ok") return checked;
-  return withActingAccount<CreateBaseAppResult>(actor, async (client) => {
+  return changingBase<CreateBaseAppResult>(actor, async (client) => {
     const base = await lockBase(client, baseId);
     if (base.status !== "ok") return base;
-    const { document: sent = EMPTY_APP } = input;
+    let { document: sent = EMPTY_APP } = input;
+    if (input.page) {
+      const built = await buildPage(client, actor, baseId, input.page);
+      if (built.status !== "ok") return built;
+      sent = { ...EMPTY_APP, pages: [built.page] };
+    }
     const document = checkDocument(sent, EMPTY_APP);
     if (document.status !== "ok") return document;
     const source = await loadAppSource(client, baseId, null, [document.app], {

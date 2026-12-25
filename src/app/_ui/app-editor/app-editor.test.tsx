@@ -45,6 +45,7 @@ import {
 const ruleId = "50000000-0000-4000-8000-000000000001";
 const server = vi.hoisted(() => ({
   save: vi.fn(),
+  createPage: vi.fn(),
   load: vi.fn(),
   told: null as null | ((change: object) => void),
 }));
@@ -64,6 +65,7 @@ vi.mock("./publication-actions", () => ({
 }));
 vi.mock("./actions", () => ({
   saveAppDraftAction: server.save,
+  createAppPageAction: server.createPage,
   loadAppEditorAction: server.load,
 }));
 vi.mock("../follow-changes", async (original) => ({
@@ -557,9 +559,9 @@ describe("settings", () => {
     expect(screen.getByRole("link", { name: "Heute" })).toBeTruthy();
   });
 
-  it("names what goes with the former table before it is changed", async () => {
+  it("names what goes with the former table, and fills the page anew when that is wanted", async () => {
     const [table] = options.tables;
-    const other = { ...table!, id: LABEL, name: "Kunden", fields: [] };
+    const other = { ...table!, id: LABEL, name: "Kunden" };
     await open(
       {
         ...{ id: WINE, name: "Weine", kind: "list", tableId: WINES },
@@ -567,12 +569,23 @@ describe("settings", () => {
       },
       { options: { ...options, tables: [table!, other] } },
     );
-    enter("Tabelle", LABEL);
-    const sheet = screen.getByRole("dialog", { name: "Tabelle wechseln?" });
-    expect(sheet.textContent).toContain("Feld „Weingut“");
-    fireEvent.click(within(sheet).getByRole("button", { name: "Wechseln" }));
+    const change = (how: string) => {
+      enter("Tabelle", LABEL);
+      const sheet = screen.getByRole("dialog", { name: "Tabelle wechseln?" });
+      expect(sheet.textContent).toContain("Feld „Weingut“");
+      fireEvent.click(within(sheet).getByRole("button", { name: how }));
+    };
+    change("Nur wechseln");
     await saved();
     expect(sent()[0]).toMatchObject({ tableId: LABEL, blocks: [] });
+    fireEvent.click(button("Rückgängig"));
+    expect(blocks()).toHaveLength(1);
+    change("Wechseln und neu füllen");
+    await saved();
+    expect(sent()[0]).toMatchObject({
+      ...{ tableId: LABEL, subtitleFieldId: MAKER },
+      blocks: [{ fieldId: NAME, large: true }, {}, {}, { type: "linked" }],
+    });
     fireEvent.click(button("Rückgängig"));
     expect(blocks()).toHaveLength(1);
   });
@@ -621,6 +634,64 @@ describe("managing pages", () => {
     for (let n = 0; n < 3; n++) fireEvent.click(button("Rückgängig"));
     expect(names()).toEqual([]);
     expect(window.location.pathname).toMatch(/\/bearbeiten$/);
+  });
+
+  it("adds no page when the sheet was closed before it was made", async () => {
+    await open(free(), { draft: draftOf(documentOf()) });
+    fireEvent.click(button("Seite anlegen"));
+    const sheet = within(screen.getByRole("dialog", { name: "Seite anlegen" }));
+    fireEvent.change(sheet.getByLabelText("Name"), {
+      target: { value: "Zahlen" },
+    });
+    fireEvent.click(sheet.getByRole("radio", { name: /^Dashboard/ }));
+    let made: (answer: object) => void = () => {};
+    server.createPage.mockReturnValueOnce(
+      new Promise((resolve) => (made = resolve)),
+    );
+    fireEvent.click(sheet.getByRole("button", { name: "Anlegen" }));
+    fireEvent.click(sheet.getByRole("button", { name: "Abbrechen" }));
+    await act(async () => made({ status: "created", page: free() }));
+    expect(names()).toEqual([]);
+  });
+
+  it("adds a page with views once the server has them, and says why a template is not offered", async () => {
+    const opened = await open(free(), { draft: draftOf(documentOf()) });
+    server.load.mockResolvedValue(opened);
+    fireEvent.click(button("Seite anlegen"));
+    const sheet = within(screen.getByRole("dialog", { name: "Seite anlegen" }));
+    const template = (name: RegExp) => sheet.getByRole("radio", { name });
+    expect(template(/^Galerie.*fehlt ein Feld vom Typ Datei/)).toHaveProperty(
+      ...(["disabled", true] as const),
+    );
+    fireEvent.click(template(/^Dashboard/));
+    const submit = async () => {
+      await act(async () => {
+        fireEvent.click(sheet.getByRole("button", { name: "Anlegen" }));
+      });
+    };
+    await submit();
+    expect(sheet.getByRole("alert").textContent).toMatch(/braucht einen Namen/);
+    fireEvent.change(sheet.getByLabelText("Name"), {
+      target: { value: " Zahlen " },
+    });
+    server.createPage.mockResolvedValueOnce({ status: "unfit_table" });
+    await submit();
+    expect(sheet.getByRole("alert").textContent).toMatch(/fehlt inzwischen/);
+    expect(names()).toEqual([]);
+    const page = {
+      ...free({ ...frame("view", 0, 0, 4, 2), type: "view", viewId: LOW }),
+      name: "Zahlen",
+    };
+    server.createPage.mockResolvedValueOnce({ status: "created", page });
+    await submit();
+    expect(server.createPage).toHaveBeenLastCalledWith({
+      ...{ baseId: options.baseId, tableId: WINES },
+      ...{ template: "dashboard", name: "Zahlen" },
+    });
+    expect(names()).toEqual(["Zahlen"]);
+    await saved();
+    expect(server.save.mock.lastCall![0].document.pages).toEqual([page]);
+    expect(server.load).toHaveBeenCalled();
   });
 });
 

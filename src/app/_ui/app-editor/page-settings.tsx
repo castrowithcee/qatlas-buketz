@@ -5,14 +5,13 @@ import { holdsNoValue } from "@/lib/fields/value";
 import { knownSymbol } from "@/lib/symbols/library";
 import { Button } from "../button";
 import { Select } from "../choice";
-import { ConfirmSheet } from "../confirm-sheet";
 import { Sheet } from "../sheet";
 import { LibraryIcon } from "../symbol";
 import { IconPanel } from "../symbol-sheet";
 import { Problems, TextInput } from "./inputs";
 import { blockName } from "./kinds";
 import { OwnSelect } from "./own-select";
-import { changeTable, tableLosses, withValue } from "./pages";
+import { changeTable, refillPage, tableLosses, withValue } from "./pages";
 import { VisibleTo } from "./visible-to";
 
 type ListPage = Extract<AppPage, { kind: "list" }>;
@@ -45,8 +44,12 @@ export function PageSettings({
       : undefined;
   const changeList = (change: (page: ListPage) => ListPage) =>
     onChange((one) => (one.kind === "list" ? change(one) : one));
-  const toTable = (tableId: string) =>
-    onTable((one) => changeTable(one, tableId));
+  const next = options.tables.find(({ id }) => id === wanted);
+  const canRefill = next !== undefined && refillPage(page, next) !== null;
+  function change(change: (page: AppPage) => AppPage) {
+    setWanted(null);
+    onTable(change);
+  }
   const losses = tableLosses(page);
   const lost = [
     ...losses.blocks.map((block) => blockName(block, options)),
@@ -91,11 +94,7 @@ export function PageSettings({
                 ...options.tables,
               ]}
               value={page.tableId}
-              onChange={({ target }) =>
-                lost.length > 0
-                  ? setWanted(target.value)
-                  : toTable(target.value)
-              }
+              onChange={({ target }) => setWanted(target.value)}
             />
             {table && (
               <>
@@ -165,24 +164,47 @@ export function PageSettings({
           />
         </Sheet>
       )}
-      {wanted !== null && (
-        <ConfirmSheet
+      {next && (
+        <Sheet
           title="Tabelle wechseln?"
-          confirm="Wechseln"
           onClose={() => setWanted(null)}
-          onConfirm={() => {
-            setWanted(null);
-            toTable(wanted);
-          }}
+          footer={
+            <>
+              <Button onClick={() => setWanted(null)}>Abbrechen</Button>
+              <Button
+                onClick={() => change((one) => changeTable(one, next.id))}
+              >
+                Nur wechseln
+              </Button>
+              <Button
+                look="primary"
+                disabled={!canRefill}
+                onClick={() => change((one) => refillPage(one, next) ?? one)}
+              >
+                Wechseln und neu füllen
+              </Button>
+            </>
+          }
         >
-          <p>Das gehört zur bisherigen Tabelle und wird entfernt:</p>
-          <ul className="list-disc py-2 pl-5">
-            {lost.map((name, at) => (
-              <li key={at}>{name}</li>
-            ))}
-          </ul>
-          <p>„Rückgängig“ holt alles in einem Schritt zurück.</p>
-        </ConfirmSheet>
+          <div className="flex flex-col gap-2 text-sm wrap-anywhere">
+            {lost.length > 0 && (
+              <>
+                <p>Das gehört zur bisherigen Tabelle und wird entfernt:</p>
+                <ul className="list-disc pl-5">
+                  {lost.map((name, at) => (
+                    <li key={at}>{name}</li>
+                  ))}
+                </ul>
+              </>
+            )}
+            <p>
+              {canRefill
+                ? `„Wechseln und neu füllen“ ordnet passende Felder aus „${next.name}“ oben an. Was bleibt, steht darunter.`
+                : "Zum Füllen mit neuen Feldern ist auf dieser Seite kein Platz mehr."}
+            </p>
+            <p>„Rückgängig“ holt alles in einem Schritt zurück.</p>
+          </div>
+        </Sheet>
       )}
     </>
   );

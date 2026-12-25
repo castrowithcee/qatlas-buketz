@@ -11,11 +11,16 @@ import {
 } from "@/lib/apps";
 import EntryPage from "./[appId]/page";
 import { AppList } from "./app-list";
+import { createAppAction } from "./actions";
 import AppsPage from "./page";
 
 vi.mock("@/lib/apps", () => ({
   getBaseApp: vi.fn(),
   listBaseAppsWithUse: vi.fn(),
+  listTemplateTables: async () => [
+    { id: "t", name: "Weine", lacks: {} },
+    { id: "k", name: "Kunden", lacks: { board: "lanes" } },
+  ],
 }));
 const rights = vi.hoisted(() => ({ canManage: false, archived: false }));
 vi.mock("../base", () => ({
@@ -27,7 +32,7 @@ vi.mock("../base", () => ({
 }));
 vi.mock("./actions", () => ({ createAppAction: vi.fn() }));
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: vi.fn() }),
+  useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
   notFound: () => {
     throw new Error("404");
   },
@@ -200,6 +205,36 @@ it("offers who manages the base to add an app and to edit one, not in an archive
   expect(screen.queryByRole("button", { name: "App" })).toBeNull();
   expect(screen.queryByRole("button", { name: /^Aktionen/ })).toBeNull();
   Object.assign(rights, { canManage: false, archived: false });
+});
+
+it("adds an app with a page from a template that the table can fill", async () => {
+  HTMLDialogElement.prototype.showModal ??= function () {
+    this.open = true;
+  };
+  rights.canManage = true;
+  listed([]);
+  render(await page());
+  rights.canManage = false;
+  fireEvent.click(screen.getByRole("button", { name: "App" }));
+  const radio = (name: RegExp) =>
+    screen.getByRole<HTMLInputElement>("radio", { name });
+  expect(radio(/^Liste mit Details/).checked).toBe(true);
+  fireEvent.click(radio(/^Kanban/));
+  const table = screen.getByLabelText("Tabelle");
+  fireEvent.change(table, { target: { value: "k" } });
+  expect(radio(/^Kanban.*In „Kunden“ fehlt ein Feld/).disabled).toBe(true);
+  expect(radio(/^Liste mit Details/).checked).toBe(true);
+  fireEvent.change(screen.getByLabelText("Name"), {
+    target: { value: "Kundschaft" },
+  });
+  vi.mocked(createAppAction).mockResolvedValue({ status: "unknown_table" });
+  fireEvent.click(screen.getByRole("button", { name: "Anlegen" }));
+  expect((await screen.findByRole("alert")).textContent).toContain(
+    "Diese Tabelle gibt es nicht mehr",
+  );
+  expect(createAppAction).toHaveBeenCalledWith({
+    ...{ baseId: "b", name: "Kundschaft", template: "details", tableId: "k" },
+  });
 });
 
 it("shows a name that is code as text", () => {
