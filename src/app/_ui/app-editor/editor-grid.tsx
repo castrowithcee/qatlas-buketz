@@ -332,10 +332,11 @@ const BlockContent = memo(
     content: Content;
     entry: AppEntry | null;
   }) {
-    const isAbout = drawn?.type === "field" || drawn?.type === "linked";
-    // Of these the open app shows nothing yet.
-    const isSilent = drawn?.type === "form" || drawn?.type === "button";
-    const shown = isSilent || (isAbout && !entry) ? null : drawn;
+    const isAbout =
+      drawn?.type === "field" ||
+      drawn?.type === "linked" ||
+      drawn?.type === "button";
+    const shown = isAbout && !entry ? null : drawn;
     return (
       <div inert className="flex min-w-0 flex-1 flex-col gap-2">
         {shown && <AppBlock key={key} block={shown} entry={entry} />}

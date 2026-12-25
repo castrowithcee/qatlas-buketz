@@ -84,8 +84,7 @@ test("shows a store with its numbers, charts, cards and columns", async ({
   await expect(chart).toContainText("Riesling");
   await expect(chart).toContainText("176");
   await expect(chart).toContainText("Ohne Angabe");
-  // The form has a place and no word yet, in the page as in what the server sends.
-  await expect(page.getByText("Bestellung erfassen")).toHaveCount(0);
+  await expect(region(page, "Bestellung erfassen")).toBeVisible();
   const boxes = await page.locator("[data-block]:visible").evaluateAll((all) =>
     all.map((one) => {
       const { left, top, width } = one.getBoundingClientRect();
@@ -355,8 +354,9 @@ test("does not exist for anybody without access, whatever the reason", async ({
     for (const path of [
       app.path,
       `${app.path}/${app.pages[1]!.id}`,
+      app.inWorkspace,
       draft.path,
-      app.path.replace(member.workspace.id, elsewhere.id),
+      app.inWorkspace.replace(member.workspace.id, elsewhere.id),
     ]) {
       expect(await seen(path), path).toEqual(nothing);
     }
@@ -386,7 +386,7 @@ test("does not exist for anybody without access, whatever the reason", async ({
   // Neither under another address nor with a page that is none.
   const nothing = await seen(unknown);
   for (const path of [
-    app.path.replace(member.workspace.id, elsewhere.id),
+    app.inWorkspace.replace(member.workspace.id, elsewhere.id),
     `${app.path}/${partId()}`,
     draft.path,
   ]) {

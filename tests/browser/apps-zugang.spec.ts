@@ -249,39 +249,35 @@ for (const width of [1280, 375]) {
       await theirs.getByLabel("Passwort wiederholen").fill(password);
       await accept.click();
 
-      await expect(theirs).toHaveURL(/\/anmelden$/);
+      // The sign-in of the app, in its place.
+      await expect(theirs).toHaveURL(new RegExp(`${app.path}$`));
       const signIn = theirs.getByRole("button", { name: "Anmelden" });
       await hydrated(signIn);
       await theirs.getByLabel("E-Mail", { exact: true }).fill(email);
       await theirs.getByLabel("Passwort", { exact: true }).fill(password);
       await signIn.click();
 
-      const start = `/workspaces/${member.workspace.id}/geteilt`;
-      await expect(theirs).toHaveURL(new RegExp(`${start}$`));
-      const lager = shared(theirs).getByRole("link", { name: /^Lager/ });
-      await expect(lager).toBeVisible();
+      await expect(heading(theirs, "Heute")).toBeVisible();
+      await expect(theirs).toHaveURL(new RegExp(`${app.path}$`));
+      await expect(region(theirs, "Wert im Lager")).toContainText("6.620,00");
       expect(await overflow(theirs)).toBeLessThanOrEqual(0);
       // The name of the app is there now, and still no word about its base.
       const html = await theirs.content();
       for (const word of [...Object.values(SECRET), store.base]) {
         expect(html).not.toContain(word);
       }
-      await lager.click();
-      await expect(heading(theirs, "Heute")).toBeVisible();
-      await expect(theirs).toHaveURL(new RegExp(`${app.path}$`));
-      await expect(region(theirs, "Wert im Lager")).toContainText("6.620,00");
-
-      const leave = theirs.getByRole("link", { name: "App verlassen" });
-      await hydrated(leave);
-      await leave.click();
-      await expect(theirs).toHaveURL(new RegExp(`${start}$`));
-      await expect(lager).toBeVisible();
-      // Also from Wissen, where the bar of a phone leads.
-      await goTo(theirs, `/workspaces/${member.workspace.id}/wissen`);
-      await expect(lager).toBeVisible();
-      await expect(theirs.getByText(/noch keine Teamspaces/)).toHaveCount(0);
+      // There is nowhere else to go.
+      await expect(
+        theirs.getByRole("link", { name: "App verlassen" }),
+      ).toHaveCount(0);
       await goTo(theirs, "/");
-      await expect(theirs).toHaveURL(new RegExp(`${start}$`));
+      await expect(theirs).toHaveURL(new RegExp(`${app.path}$`));
+      // Wissen, where the bar of a phone leads, still shows it as well.
+      await goTo(theirs, `/workspaces/${member.workspace.id}/wissen`);
+      await expect(
+        shared(theirs).getByRole("link", { name: /^Lager/ }),
+      ).toBeVisible();
+      await expect(theirs.getByText(/noch keine Teamspaces/)).toHaveCount(0);
     } finally {
       await context.close();
       sql(`DELETE FROM app.auth_user WHERE email = '${email}';`);

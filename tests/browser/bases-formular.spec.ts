@@ -74,19 +74,19 @@ test("builds a form and a button, and uses them with access to edit", async ({
   );
   const settings = page.getByRole("complementary", { name: "Einstellungen" });
 
-  await page.goto(`${app.path}/bearbeiten`);
+  await page.goto(`${app.inWorkspace}/bearbeiten`);
   const form = added(page, "Formular");
   await hydrated(form);
   await expect(added(page, "Knopf")).toHaveCount(0);
   await form.click();
   await settings
-    .getByLabel("Tabelle", { exact: true })
+    .getByRole("combobox", { name: "Tabelle" })
     .selectOption({ label: "Bestellungen" });
   await settings.getByLabel("Titel", { exact: true }).fill("Neue Bestellung");
   await settings.getByRole("checkbox", { name: "Nummer ist Pflicht" }).check();
   await saved(page);
 
-  await page.goto(`${app.path}/bearbeiten/${wines}`);
+  await page.goto(`${app.inWorkspace}/bearbeiten/${wines}`);
   const button = added(page, "Knopf");
   await hydrated(button);
   await button.click();
