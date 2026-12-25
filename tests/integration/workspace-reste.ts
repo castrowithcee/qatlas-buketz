@@ -22,6 +22,7 @@ export const IN_NO_WORKSPACE: Record<string, string> = {
     "without foreign keys to be faster, goes with its line and entry",
   base_webhook_change: "empty again at the end of every transaction",
   file_removal: "contents that the storage still has to delete",
+  file_open_count: "one row: since when opened files are counted",
   idempotency_key: "of the account, forgotten a day after the request",
   instance_admin: "of the account",
   instance_backup: "of the instance",

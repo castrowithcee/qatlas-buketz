@@ -16,6 +16,7 @@ import {
 
 export * from "./attachments";
 export * from "./copy";
+export * from "./dispensable";
 export * from "./embedded";
 export * from "./entries";
 export * from "./export";
@@ -23,6 +24,7 @@ export * from "./folders";
 export * from "./html";
 export * from "./move";
 export * from "./moved";
+export * from "./opens";
 export * from "./preview";
 export * from "./rename";
 export * from "./rules";

@@ -169,6 +169,7 @@ function Shown({
       <AppPageBlocks
         page={page}
         fields={editFields}
+        timeZone="Europe/Berlin"
         data={data}
         choice={{ id, open, close: () => open(null) }}
       />
@@ -658,6 +659,7 @@ describe("where nothing can be changed", () => {
       <AppPageBlocks
         page={pageOf(blocks, { kind })}
         fields={editFields}
+        timeZone="Europe/Berlin"
         data={data}
         choice={{ id: only.id, open() {}, close() {} }}
       />,

@@ -1,5 +1,5 @@
 import { getSessionActor } from "@/lib/auth/access";
-import { getTextPreview } from "@/lib/files";
+import { getTextPreview, noteFileOpened } from "@/lib/files";
 
 export const dynamic = "force-dynamic";
 
@@ -19,6 +19,9 @@ export async function GET(
 ): Promise<Response> {
   const actor = await getSessionActor(request.headers);
   if (!actor) return json({ error: "unauthorized" }, 401);
-  const source = await getTextPreview(actor, (await params).fileId);
-  return source ? json(source) : json({ error: "not_found" }, 404);
+  const { fileId } = await params;
+  const source = await getTextPreview(actor, fileId);
+  if (!source) return json({ error: "not_found" }, 404);
+  noteFileOpened(fileId);
+  return json(source);
 }

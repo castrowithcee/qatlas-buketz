@@ -160,15 +160,16 @@ function checkIds(
     : { status: "not_found" };
 }
 
-type Item = {
+/** What a deletion or restoration has to know of a file `f`. */
+export type Item = {
   id: string;
   workspaceId: string;
   placeId: string;
   isInArchivedBase: boolean;
 };
-const ITEM = `f.id, f.workspace_id AS "workspaceId", f.place_id AS "placeId",
+export const ITEM = `f.id, f.workspace_id AS "workspaceId", f.place_id AS "placeId",
   ${inArchivedBaseSql("f.place_id")} AS "isInArchivedBase"`;
-const placesOf = (items: Item[]) => [
+export const placesOf = (items: Item[]) => [
   ...new Set(items.map(({ placeId }) => placeId)),
 ];
 
@@ -212,7 +213,7 @@ async function selectDeletion(
  * From the outside in, see app.file_folder: the trees and places, so that no folder goes and no base
  * is archived meanwhile.
  */
-async function lockAround(
+export async function lockAround(
   client: PoolClient,
   items: Item[],
   placeIds: string[],
@@ -263,6 +264,41 @@ function expectAll(result: { rowCount: number | null }, ids: string[]): void {
   }
 }
 
+/** Holds off whoever attaches a file, adds a version or makes a page name it. After lockAround. */
+export async function lockFiles(
+  client: PoolClient,
+  ids: string[],
+): Promise<void> {
+  await client.query(
+    "SELECT 1 FROM file WHERE id = ANY ($1::uuid[]) ORDER BY id FOR UPDATE",
+    [ids],
+  );
+}
+
+/** The deletion itself, once everything is locked and checked. */
+export async function trashLockedFiles(
+  client: PoolClient,
+  ids: string[],
+): Promise<TrashedFile[]> {
+  const files = await withTrash(client, async () => {
+    expectAll(
+      await client.query(
+        "UPDATE file SET deleted_at = (SELECT clock_timestamp()) WHERE id = ANY ($1::uuid[])",
+        [ids],
+      ),
+      ids,
+    );
+    const { rows } = await client.query<TrashedFile>(
+      `SELECT ${COLUMNS} FROM ${FILE_WITH_VERSION}
+        WHERE f.id = ANY ($1::uuid[]) ORDER BY f.name_key, f.id`,
+      [ids],
+    );
+    return rows;
+  });
+  await recordTrashedFiles(client, ids, "delete");
+  return files;
+}
+
 /** Puts files into the trash of their places. Needs project.edit there. */
 export function deleteFiles(
   actor: Actor,
@@ -276,32 +312,13 @@ export function deleteFiles(
     if (before.status !== "ok") return before;
     const locked = placesOf(before.items);
     await lockAround(client, before.items, locked);
-    // Whoever attaches a file, adds a version or makes a page name it holds its row.
-    await client.query(
-      "SELECT 1 FROM file WHERE id = ANY ($1::uuid[]) ORDER BY id FOR UPDATE",
-      [ids],
-    );
+    await lockFiles(client, ids);
     const found = await selectDeletion(client, ids);
     if (found.status !== "ok") return found;
     if (placesOf(found.items).some((id) => !locked.includes(id))) {
       return { status: "elsewhere" as const };
     }
-    const files = await withTrash(client, async () => {
-      expectAll(
-        await client.query(
-          "UPDATE file SET deleted_at = (SELECT clock_timestamp()) WHERE id = ANY ($1::uuid[])",
-          [ids],
-        ),
-        ids,
-      );
-      const { rows } = await client.query<TrashedFile>(
-        `SELECT ${COLUMNS} FROM ${FILE_WITH_VERSION}
-          WHERE f.id = ANY ($1::uuid[]) ORDER BY f.name_key, f.id`,
-        [ids],
-      );
-      return rows;
-    });
-    await recordTrashedFiles(client, ids, "delete");
+    const files = await trashLockedFiles(client, ids);
     return { status: "deleted" as const, files };
   });
 }

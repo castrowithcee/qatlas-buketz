@@ -132,6 +132,7 @@ function Chosen({
     <AppPageBlocks
       page={shown}
       fields={fields}
+      timeZone="Europe/Berlin"
       data={data}
       choice={{ id, open, close: () => open(null) }}
     />
@@ -142,6 +143,7 @@ function Addressed({ data }: { data: AppData }) {
     <AppPageBlocks
       page={page}
       fields={fields}
+      timeZone="Europe/Berlin"
       data={data}
       choice={useEntryAddress()}
     />
@@ -204,7 +206,7 @@ describe("the list beside its details", () => {
       screen
         .getByRole("img", { name: "Etikett: etikett.png" })
         .getAttribute("src"),
-    ).toBe("/datei/null/wine-1/f1?disposition=inline#v12");
+    ).toBe("/datei/null/wine-1/f1?disposition=inline&purpose=thumbnail#v12");
     expect(
       within(screen.getByRole("list", { name: "Bestellungen" }))
         .getAllByRole("listitem")

@@ -15,7 +15,13 @@ export async function GET(
   const file = await getPublicDownload(token, seite, dateiId);
   if (!file) return notPublic();
   return publicContent(
-    await fileContentResponse(request, file, `"${file.sha256}"`, false),
+    await fileContentResponse(
+      request,
+      file,
+      `"${file.sha256}"`,
+      false,
+      dateiId,
+    ),
     file.searchable,
   );
 }

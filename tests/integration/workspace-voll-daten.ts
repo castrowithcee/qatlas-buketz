@@ -86,6 +86,9 @@ INSERT INTO app.file_version (file_id, workspace_id, number, name, content_type,
     )
     .join(", ")};
 INSERT INTO app.file_text (file_id, number, state, content) SELECT file_id, number, 'read', 'Geheimer Plan' FROM app.file_version WHERE workspace_id = '${ws}';
+INSERT INTO app.file_open (file_id, place_id, in_area, day, day_opens) VALUES ('${id("file")}', '${id("project")}', false, CURRENT_DATE - 1, 1);
+INSERT INTO app.place_handover (place_id, at) VALUES ('${id("project")}', now());
+INSERT INTO app.file_mention (source, object_id, part, file_id) VALUES ('task', '${id("task")}', '', '${id("file")}') ON CONFLICT DO NOTHING;
 INSERT INTO app.file_finding (workspace_id, account_id, threat) VALUES ('${ws}', '${member}', 'Eicar');
 INSERT INTO app.file_upload (storage_key, workspace_id, project_id, created_by) VALUES ('${key("broken upload")}', '${ws}', '${id("project")}', '${member}');
 INSERT INTO app.personal_export (id, workspace_id, account_id, status, storage_key, size, finished_at) VALUES ('${id("export")}', '${ws}', '${member}', 'ready', '${key("export")}', 1, now());
