@@ -4,7 +4,7 @@ import { zip } from "../../src/reader/test-files";
 import { expect, goTo, hydrated, openBeside, test } from "./fixtures";
 
 const PHONE = { width: 375, height: 760 };
-const button = (scope: Page | Locator, name: string) =>
+const button = (scope: Page | Locator, name: string | RegExp) =>
   scope.getByRole("button", { name, exact: true });
 
 async function press(page: Page, name: string) {
@@ -234,7 +234,10 @@ for (const width of [375, 1280]) {
     await goTo(page, base);
     await pressByKeyboard(
       page,
-      button(page.getByRole("rowheader"), "Bohrer").first(),
+      // A phone shows a card instead of a row.
+      width < 768
+        ? button(page.getByRole("main"), /^Bohrer/)
+        : button(page.getByRole("rowheader"), "Bohrer").first(),
     );
     const entry = page.getByRole("dialog", { name: "Bohrer", exact: true });
     await expect(entry.getByText("protokoll.txt").first()).toBeVisible();
