@@ -28,6 +28,8 @@ export class TestService {
   /** Of the own presence, how often it was set when it came in. */
   clocks: number[] = [];
   scope: "readonly" | "read-write" = "read-write";
+  /** Told to who may only read because of it. */
+  isLocked = false;
   isReachable = true;
   /** Whether changes are stored and confirmed. */
   isStoring = true;
@@ -47,6 +49,15 @@ export class TestService {
     for (const socket of [...this.sockets]) socket.end(close);
   }
 
+  /** The page is locked, or can be written in again. */
+  lock(isLocked: boolean) {
+    this.isLocked = isLocked;
+    for (const socket of this.sockets) {
+      socket.answer((it) => it.writeStateless(protection(isLocked)));
+    }
+    this.authorize(isLocked ? "readonly" : "read-write");
+  }
+
   /** The right to edit is gone or back. */
   authorize(scope: TestService["scope"]) {
     this.scope = scope;
@@ -55,6 +66,12 @@ export class TestService {
     }
   }
 }
+
+const protection = (isLocked: boolean) =>
+  JSON.stringify({
+    type: "protection",
+    protection: isLocked ? "locked" : "none",
+  });
 
 class FakeSocket {
   readyState = 0;
@@ -121,6 +138,9 @@ class FakeSocket {
       const { refusal } = service;
       if (refusal) return void setTimeout(() => this.end(refusal));
       this.answer((it) => it.writeAuthenticated(service.scope === "readonly"));
+      if (service.isLocked) {
+        this.answer((it) => it.writeStateless(protection(true)));
+      }
       const { generation } = service;
       if (generation !== null) {
         const [, known] = token.split(":");
@@ -154,6 +174,12 @@ class FakeSocket {
     }
     this.changes.push(decoding.readVarUint8Array(decoding.clone(decoder)));
     if (!service.isStoring) return;
+    if (service.scope === "readonly") {
+      const update = this.changes.at(-1)!;
+      const isKnown = Y.snapshotContainsUpdate(Y.snapshot(service.doc), update);
+      this.answer((it) => it.writeSyncStatus(isKnown));
+      return;
+    }
     readSyncStep2(decoder, service.doc, this);
     this.answer((it) => it.writeSyncStatus(true));
   }

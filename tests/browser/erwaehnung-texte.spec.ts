@@ -122,7 +122,7 @@ test("mentions somebody on a page with the keyboard, who gets to that block", as
   await rest(id);
 
   // An open page that loses its session leaves for the sign-in and would abort the next navigation.
-  await page.goto("about:blank");
+  await goTo(page, "about:blank");
   await page.context().clearCookies();
   await colleague.signIn();
   await follow(page, title);

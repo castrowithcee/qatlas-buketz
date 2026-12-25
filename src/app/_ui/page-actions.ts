@@ -44,6 +44,7 @@ import {
 import type { PublicChange } from "@/lib/shares/public-moving";
 import { seenShares } from "./ending-shares";
 import { changesPublic, seenPublic } from "./public-change-note";
+import { PAGE_LOCKED } from "./page-locked";
 import { seenFiles, shownFiles, type ShownFiles } from "./moving-files";
 
 // The page actions of every kind of place. The hidden inputs name the place, and the operations
@@ -244,6 +245,8 @@ async function change(
     }
     case "not_found":
       return refused(PAGE_GONE);
+    case "locked":
+      return refused(PAGE_LOCKED);
     default:
       return refused(REFUSED[result.status]);
   }
@@ -323,6 +326,10 @@ function placeRefusal(
     case "pages_unchangeable":
       return refused(
         "Eine der Seiten lässt sich nicht so ändern, dass sie Kopien zeigt. Nichts wurde verschoben. Verschiebe ohne Kopie.",
+      );
+    case "pages_locked":
+      return refused(
+        "Eine der Seiten ist gesperrt und kann deshalb keine Kopien zeigen. Nichts wurde verschoben. Verschiebe ohne Kopie oder entsperre sie zuerst.",
       );
     case "copy_failed":
       return refused(

@@ -10,7 +10,7 @@ import {
   type PageRow,
 } from "./content-sql";
 import {
-  checkEditable,
+  checkWritable,
   storeContent,
   type ContentRefusal,
   type PreparedChange,
@@ -77,7 +77,7 @@ export async function prepareRestoration(
 /** Restoring needs both, the right to the history and the one to edit. */
 async function checkRights(client: PoolClient, pageId: string) {
   const access = await checkHistory(client, pageId);
-  return access.status === "ok" ? checkEditable(client, pageId) : access;
+  return access.status === "ok" ? checkWritable(client, pageId) : access;
 }
 
 export type RestoreVersionResult =

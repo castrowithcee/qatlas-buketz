@@ -2,6 +2,7 @@ import type { PoolClient } from "pg";
 import { lockVersion } from "@/lib/db/version";
 import {
   changePage,
+  checkWritable,
   isActiveType,
   lockHead,
   lockTreeOf,
@@ -102,6 +103,13 @@ export async function overwritePage(
   await lockTreeOf(client, objectId);
   if (await lockVersion(client, "page", objectId, item.version!)) {
     return keep("conflict");
+  }
+  // Moving is open to a locked page.
+  if (
+    item.changes.some(({ field }) => field !== "parent") &&
+    (await checkWritable(client, objectId)).status === "locked"
+  ) {
+    return keep("locked");
   }
   const { revision } = await lockHead(client, objectId);
   const before = (await selectCurrent(client, [objectId])).get(objectId)!;

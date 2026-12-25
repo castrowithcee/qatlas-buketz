@@ -5,7 +5,7 @@ import { openPage, type Target } from "./collab";
 import { prepareBlocks } from "./content-import";
 import { selectRevision } from "./content-sql";
 import {
-  checkEditable,
+  checkWritable,
   storeContent,
   type ContentRefusal,
   type StoreContentResult,
@@ -69,7 +69,7 @@ async function editPage(
 ): Promise<ContentRefusal | StoreContentResult | { status: "unchanged" }> {
   for (let attempt = 1; ; attempt++) {
     const read = await withActingAccount(actor, async (client) => {
-      const access = await checkEditable(client, pageId);
+      const access = await checkWritable(client, pageId);
       if (access.status !== "ok") return access;
       const stored = await selectRevision(client, pageId);
       return stored
@@ -100,6 +100,8 @@ export type EmbedRefusal = {
   status:
     | "page_not_found"
     | "forbidden"
+    /** The page is protected against changes. */
+    | "locked"
     | "not_found"
     | "other_workspace"
     | "page_too_large"
@@ -114,6 +116,8 @@ function refuse(
       return { status: "page_not_found" };
     case "forbidden":
       return { status: "forbidden" };
+    case "locked":
+      return { status: "locked" };
     case "unknown_target":
       return { status: "not_found" };
     case "refused":
@@ -144,7 +148,7 @@ export async function checkEmbedding(
 ): Promise<ReadyToEmbed | EmbedRefusal> {
   if (!UUID.test(pageId)) return { status: "page_not_found" };
   return withActingAccount(actor, async (client) => {
-    const access = await checkEditable(client, pageId);
+    const access = await checkWritable(client, pageId);
     if (access.status !== "ok") return refuse(access);
     const source = await selectSource(client, object);
     if (!source) return { status: "not_found" };
