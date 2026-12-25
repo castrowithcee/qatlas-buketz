@@ -77,7 +77,7 @@ export const linkPreviewAssetParamsSchema = linkPreviewParamsSchema.extend({
 const LINK_PREVIEWS = "/api/v1/workspaces/{workspaceId}/link-previews";
 
 const historyOnly =
-  "null unless the account may see the history in the place, because only then it may see who worked when.";
+  "null unless the account may see the history in the place, because only then it may see who worked when. Also null for what stays with the history of another place, see PUT /api/v1/pages/{pageId}/place.";
 const pageShape = {
   id: z.uuid(),
   projectId: z.uuid().nullable().meta({
@@ -398,6 +398,10 @@ const pageVersionShape = {
   createdAt: z.string().meta({ description: "ISO 8601 in UTC." }),
 };
 export const pageVersionSchema = z.object(pageVersionShape);
+export const hiddenVersionsSchema = z.boolean().meta({
+  description:
+    "Whether history of the page is hidden, because it is from another place and the account may not see it there. It tells neither who nor when nor how much.",
+});
 export const PAGE_VERSION_CORE_FIELDS = [
   "number",
   "title",
@@ -615,7 +619,7 @@ export const pagePlacePreviewSchema = z.object({
   }),
   newHistoryReaders: z.array(readerSchema).meta({
     description:
-      "Who sees the history and the earlier versions of the pages for the first time then, as they go along. Empty when nobody does.",
+      "Who sees the history and the earlier versions of the pages for the first time then, as they go along. Empty when nobody does, also because the account may not see them itself where the pages are now: then they stay hidden from whoever may not see them there.",
   }),
   files: z
     .object({
@@ -905,7 +909,7 @@ export function pageTrash(
     },
   };
 }
-const PLACE_MOVE = `Needs the permission to edit in both places. A target the account does not see, or one of another workspace, answers 404 like none at all. 409 for an archived target and for more than ${PAGE_MOVE_MAX_PAGES} pages at once. Files that nothing else uses move along with all versions and keep their ids, all others stay, and whoever sees only the target does not see those. copyLeft copies them, up to ${COPY_MAX_FILES} files with ${COPY_MAX_BYTES} bytes together on ${COPY_MAX_PAGES} pages, otherwise 409. 503 when there is no time to read the pages, or when the storage fails, and then nothing has changed.`;
+const PLACE_MOVE = `Needs the permission to edit in both places. A target the account does not see, or one of another workspace, answers 404 like none at all. 409 for an archived target and for more than ${PAGE_MOVE_MAX_PAGES} pages at once. Files that nothing else uses move along with all versions and keep their ids, all others stay, and whoever sees only the target does not see those. copyLeft copies them, up to ${COPY_MAX_FILES} files with ${COPY_MAX_BYTES} bytes together on ${COPY_MAX_PAGES} pages, otherwise 409. 503 when there is no time to read the pages, or when the storage fails, and then nothing has changed. If the account may not see the history in the old place, history and versions from before the move stay hidden, wherever the pages go, from everybody who may not see them in the old place.`;
 
 /** The list and the creation, the same for each kind of place. */
 export function placePages(
@@ -1217,13 +1221,14 @@ export const projektwissenEndpoints: Endpoint[] = [
     method: "GET",
     path: PAGE_VERSIONS,
     summary: "The saved versions of a page",
-    description: `What the page was, with who changed it. A version is saved when the page rests, at the latest 30 minutes after its first unsaved change, on request, before and after an agent changes it, and before a version is restored. ${VERSION_RIGHTS}`,
+    description: `What the page was, with who changed it. A version is saved when the page rests, at the latest 30 minutes after its first unsaved change, on request, before and after an agent changes it, and before a version is restored. ${VERSION_RIGHTS} Versions that stay with the history of another place are left out, and then hiddenVersions is true.`,
     params: pageParamsSchema,
     query: pageVersionListQuerySchema,
     responses: {
       200: z.object({
         data: z.array(pageVersionSchema.partial()),
         nextCursor,
+        hiddenVersions: hiddenVersionsSchema,
       }),
     },
   },
