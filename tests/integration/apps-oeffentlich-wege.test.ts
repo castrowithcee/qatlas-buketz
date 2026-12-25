@@ -61,7 +61,7 @@ let riesling: string;
 const file = { shown: "", hidden: "" };
 
 let secret: string;
-/** The cookie of a new session, as the app signs it. */
+/** The cookie of a new session, as the app signs it. So new that no answer renews it. */
 function cookieOf(accountId: string): string {
   secret ??= compose([
     "exec",
@@ -72,7 +72,7 @@ function cookieOf(accountId: string): string {
   ]).trim();
   const session = randomBytes(24).toString("hex");
   admin(
-    `INSERT INTO app.auth_session (id, expires_at, token, updated_at, user_id) VALUES ('${randomUUID()}', now() + interval '1 hour', '${session}', now(), '${accountId}');`,
+    `INSERT INTO app.auth_session (id, expires_at, token, updated_at, user_id) VALUES ('${randomUUID()}', now() + interval '14 days', '${session}', now(), '${accountId}');`,
   );
   const signature = createHmac("sha256", secret)
     .update(session)
