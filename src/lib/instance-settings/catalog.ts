@@ -34,6 +34,11 @@ export const INSTANCE_SETTINGS = {
     schema: z.boolean(),
     fallback: true as boolean,
   },
+  // The operator backs up in another way than with the service "backup", so its age is no trouble.
+  "backup.external": {
+    schema: z.boolean(),
+    fallback: false as boolean,
+  },
   "sync.stream_limits": {
     schema: streamLimitsSchema,
     fallback: DEFAULT_STREAM_LIMITS,

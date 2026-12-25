@@ -2,7 +2,11 @@
 
 import Link from "next/link";
 import { useRef, useState } from "react";
-import { ACCOUNT_PATH, ADMIN_PATH } from "@/lib/auth/routes";
+import {
+  ACCOUNT_PATH,
+  ADMIN_OVERVIEW_PATH,
+  ADMIN_PATH,
+} from "@/lib/auth/routes";
 import type { NavAccount } from "./account-menu";
 import { Icon } from "./icons";
 import {
@@ -186,7 +190,7 @@ function MoreSheet({
         </div>
         {link(ACCOUNT_PATH, "Profil und Sicherheit")}
         {account.admin && (
-          <Link href={ADMIN_PATH} onClick={onClose} className={ROW}>
+          <Link href={ADMIN_OVERVIEW_PATH} onClick={onClose} className={ROW}>
             Instanzverwaltung
           </Link>
         )}

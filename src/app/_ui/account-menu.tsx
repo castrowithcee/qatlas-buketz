@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { ACCOUNT_PATH, ADMIN_PATH } from "@/lib/auth/routes";
+import { ACCOUNT_PATH, ADMIN_OVERVIEW_PATH } from "@/lib/auth/routes";
 import { Menu, type MenuItem } from "./menu";
 import { useSignOut } from "./sign-out-button";
 import { chooseTheme, useTheme } from "./theme-switch";
@@ -36,7 +36,7 @@ export function AccountMenu({ account }: { account: NavAccount }) {
     ...(account.admin
       ? [
           {
-            id: ADMIN_PATH,
+            id: ADMIN_OVERVIEW_PATH,
             label: "Instanzverwaltung",
             icon: "building" as const,
           },
