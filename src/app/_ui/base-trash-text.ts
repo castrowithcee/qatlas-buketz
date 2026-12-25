@@ -100,6 +100,11 @@ export function deletionLines(
         : `Gespeicherte Ansichten nennen das Feld: ${views}.`,
     );
   }
+  if (preview.appCount > 0) {
+    lines.push(
+      `${count(preview.appCount, "App nutzt das und zeigt", "Apps nutzen das und zeigen")} es dann nicht mehr.`,
+    );
+  }
   if (preview.ruleCount > 0) {
     lines.push(
       kind === "table"

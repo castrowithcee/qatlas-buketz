@@ -171,6 +171,14 @@ export const NODES = new Map<string, NodeSpec>(
       required: ["base"],
       pageOnly: true,
     },
+    board: {
+      group: "block",
+      id: true,
+      content: "none",
+      attrs: { board: target },
+      required: ["board"],
+      pageOnly: true,
+    },
     bookmark: {
       group: "block",
       id: true,

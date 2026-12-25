@@ -1,6 +1,8 @@
 import { DEFAULT_TIME_ZONE } from "@/app/(app)/workspaces/[id]/projekte/[projectId]/aufgaben/values";
-import type { LastChange as Change } from "@/lib/pages";
-import { Actor } from "./actor";
+import { Actor, type ShownActor } from "./actor";
+
+/** Of a page, or of a board, where it can be a guest. */
+type Change = { on: string; at: string | null; by: ShownActor | null };
 
 const inUtc = (dateStyle: "long" | "medium") =>
   new Intl.DateTimeFormat("de-DE", { dateStyle, timeZone: "UTC" });

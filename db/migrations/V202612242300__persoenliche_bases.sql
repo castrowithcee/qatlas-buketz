@@ -424,7 +424,11 @@ AS $$
                      AND NOT app.is_private_place(bf.base_id)
                   UNION ALL
                   SELECT be.workspace_id, be.deleted_at FROM app.base_entry_with_trash be
-                   WHERE be.deleted_at IS NOT NULL AND NOT app.is_private_place(be.base_id)) e
+                   WHERE be.deleted_at IS NOT NULL AND NOT app.is_private_place(be.base_id)
+                  UNION ALL
+                  SELECT ba.workspace_id, ba.deleted_at FROM app.base_app ba
+                   WHERE ba.deleted_at IS NOT NULL
+                     AND NOT app.is_private_place(ba.base_id)) e
             JOIN app.workspace_setting s ON s.workspace_id = e.workspace_id
            WHERE (ws IS NULL OR e.workspace_id = ws)
              AND app.trash_end(e.deleted_at, app.effective_trash_days(

@@ -43,6 +43,22 @@ describe("excalidraw file", () => {
     expect(writeExcalidraw(viewOf(read.elements)).json).toBe(json);
   });
 
+  it("names no file but the one the element shows", () => {
+    const fileId = FILE.replace("0f", "1f");
+    const { json, fileIds } = writeExcalidraw([
+      shape("other", "a0", {
+        type: "image",
+        customData: { file: FILE },
+        fileId,
+      }),
+      shape("none", "a1", { type: "image", fileId }),
+      shape("box", "a2", { fileId }),
+    ]);
+    expect(json).not.toContain(fileId);
+    expect(fileIds).toEqual([FILE]);
+    expect(readExcalidraw(json)).toMatchObject({ fileIds: [FILE] });
+  });
+
   it("says of a file that must not be named only that it is hidden", () => {
     const other = FILE.replace("0f", "1f");
     const image = { type: "image", customData: { file: FILE, note: 1 } };

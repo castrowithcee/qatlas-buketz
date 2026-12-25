@@ -10,7 +10,7 @@ import {
   dependentFieldSchema,
 } from "./base-fields";
 
-const kind = z.enum(["table", "field", "entry"]);
+const kind = z.enum(["table", "field", "entry", "app"]);
 const restorableUntil = z.string().nullable();
 const trashedShape = {
   kind,
@@ -21,7 +21,7 @@ const trashedShape = {
   }),
   table: z.object({ id: z.uuid(), name: z.string() }).nullable().meta({
     description:
-      "The table it was deleted in and comes back to, null for a table.",
+      "The table it was deleted in and comes back to, null for a table and an app.",
   }),
   deletedAt: z.string().nullable().meta({
     description:
@@ -39,7 +39,7 @@ const trashedShape = {
   }),
   version: z.int().meta({ description: "Needed to restore it." }),
 };
-const trashedSchema = z.object(trashedShape);
+export const trashedSchema = z.object(trashedShape);
 export const BASE_TRASH_FIELDS = Object.keys(trashedShape);
 export const baseTrashListQuerySchema = listQuery(
   BASE_TRASH_FIELDS,
@@ -105,6 +105,10 @@ const previewSchema = z.object({
   hiddenViews: z.int().meta({
     description:
       "How many more there are that the account may not see, personal ones of others included.",
+  }),
+  appCount: z.int().meta({
+    description:
+      "Apps, published or not, that name what goes. They stay, and show nothing in its place until it is restored. Only those in bases that the account may manage. Always 0 for entries.",
   }),
   ruleCount: z.int().meta({
     description:
@@ -219,9 +223,9 @@ export const baseTrashEndpoints: Endpoint[] = [
   {
     method: "GET",
     path: "/api/v1/bases/{baseId}/trash",
-    summary: "The deleted tables, fields and entries of a base",
+    summary: "The deleted tables, fields, entries and apps of a base",
     description:
-      "Needs the permission to edit in the base. The last deleted one comes first. What was deleted in a table that is in the trash itself is listed again once that is restored. The workspace sets how long one stays, 30 days unless changed.",
+      "Needs the permission to edit in the base, and apps are only listed for whoever may manage it. The last deleted one comes first. What was deleted in a table that is in the trash itself is listed again once that is restored. The workspace sets how long one stays, 30 days unless changed.",
     params: baseFieldTableParamsSchema.pick({ baseId: true }),
     query: baseTrashListQuerySchema,
     responses: {

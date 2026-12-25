@@ -385,6 +385,7 @@ const previewItemShape = {
           "project",
           "teamspace",
           "base",
+          "board",
           "account",
         ]),
         reason: z

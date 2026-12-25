@@ -63,7 +63,7 @@ function* addressesOf(node: Record<string, unknown>): Generator<string> {
 
 /**
  * The pages, tasks and projects that the blocks of a page name with a reference or a bookmark, and
- * the boards that they link to, each with the id of the nearest block around it. Unknown blocks are
+ * the boards that they show or link to, each with the id of the nearest block around it. Unknown blocks are
  * left out, like in listTargets.
  */
 export function listBlockReferences(
@@ -83,7 +83,11 @@ export function listBlockReferences(
         found.set(`${block} board ${own.id}`, { block, ...own });
       }
     }
-    const { kind, target } = attrs;
+    const { kind, target, board } = attrs;
+    if (node.type === "board" && attributes.target!(board)) {
+      const id = (board as string).toLowerCase();
+      found.set(`${block} board ${id}`, { block, kind: "board", id });
+    }
     if (
       (node.type === "reference" || node.type === "bookmark") &&
       (kind === "page" || kind === "task" || kind === "project") &&

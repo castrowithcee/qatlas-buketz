@@ -16,7 +16,10 @@ import {
   type BoardMovePreview,
 } from "../board-actions";
 import { COPY, copyLink } from "../copy-link";
+import { ConfirmSheet } from "../confirm-sheet";
+import { EndingGuestLinks } from "../ending-guest-links";
 import { FormSheet } from "../form-sheet";
+import { loadGuestLinksAction } from "../guest-link-actions";
 import { rememberOpened } from "../history/history-link";
 import { Menu, type MenuItem } from "../menu";
 import { MovingFiles } from "../moving-files-note";
@@ -26,6 +29,7 @@ import { SYMBOL, useSymbolWindow } from "../symbol-window";
 import { offerUndo } from "../undo";
 import type { Tell } from "../watch";
 import { downloadBoard, type DownloadFormat } from "./board-file";
+import { GuestLinksSheet } from "./guest-links-sheet";
 import { ImportSheet } from "./import-board";
 
 export type MenuBoard = { id: string; name: string; version: number };
@@ -48,6 +52,7 @@ const DOWNLOADS = ["excalidraw", "svg", "png"].map(
     separated: index === 0,
   }),
 );
+const SHARE: MenuItem = { id: "share", label: "Teilen", icon: "share" };
 const HISTORY: MenuItem = { id: "history", label: "Verlauf", icon: "history" };
 
 /**
@@ -59,6 +64,7 @@ export function BoardMenu({
   place,
   board,
   canEdit,
+  canShare,
   isOpen = false,
   inArea = false,
   hasHistory = false,
@@ -69,6 +75,8 @@ export function BoardMenu({
   place: BoardPlace;
   board: MenuBoard;
   canEdit: boolean;
+  /** Whether the account manages the place, which lets it give guests a link. */
+  canShare: boolean;
   /** On the page of the board, which has to be left when the board goes. */
   isOpen?: boolean;
   /** Shown among the boards of the workspace, where the way stays. */
@@ -84,6 +92,9 @@ export function BoardMenu({
   const openSymbol = useSymbolWindow();
   const [moving, setMoving] = useState(false);
   const [importing, setImporting] = useState(false);
+  const [sharing, setSharing] = useState(false);
+  /** Asked before the board is deleted, because the links do not come back with it. */
+  const [ending, setEnding] = useState<number>();
   const busy = useRef(false);
   const { id, name, version } = board;
   const shownAt = (lies: BoardPlace) => (inArea ? null : lies);
@@ -111,7 +122,18 @@ export function BoardMenu({
     });
   }
 
+  /** Only those who manage the place can know of the links, all others delete at once. */
+  async function askToRemove() {
+    const answer = canShare
+      ? await loadGuestLinksAction(id).catch(() => null)
+      : null;
+    const open = answer?.state?.links.filter((link) => !link.isExpired);
+    if (open?.length) setEnding(open.length);
+    else await remove();
+  }
+
   async function select(entry: string) {
+    if (entry === SHARE.id) return setSharing(true);
     if (entry === "rename") return onRename();
     if (entry === SYMBOL.id) {
       return openSymbol({ kind: "board", id, name, placeId: place.id });
@@ -135,7 +157,7 @@ export function BoardMenu({
     }
     if (busy.current) return;
     busy.current = true;
-    await (entry === "duplicate" ? duplicate() : remove());
+    await (entry === "duplicate" ? duplicate() : askToRemove());
     busy.current = false;
   }
 
@@ -151,6 +173,7 @@ export function BoardMenu({
             ? [
                 { id: "rename", label: "Umbenennen", icon: "edit" },
                 SYMBOL,
+                ...(canShare ? [SHARE] : []),
                 COPY,
                 { id: "duplicate", label: "Duplizieren", icon: "copy" },
                 { id: "move", label: "Verschieben", icon: "projects" },
@@ -165,10 +188,38 @@ export function BoardMenu({
                   danger: true,
                 },
               ]
-            : [COPY, ...(hasHistory ? [HISTORY] : []), ...DOWNLOADS]
+            : [
+                ...(canShare ? [SHARE] : []),
+                COPY,
+                ...(hasHistory ? [HISTORY] : []),
+                ...DOWNLOADS,
+              ]
         }
         onSelect={(entry) => void select(entry)}
       />
+      {sharing && (
+        <GuestLinksSheet
+          board={board}
+          isReadOnly={!canEdit}
+          onClose={() => setSharing(false)}
+        />
+      )}
+      {ending !== undefined && (
+        <ConfirmSheet
+          title={`„${name}“ löschen?`}
+          confirm="Löschen"
+          onClose={() => setEnding(undefined)}
+          onConfirm={() => {
+            setEnding(undefined);
+            void remove();
+          }}
+        >
+          <div className="flex flex-col gap-2">
+            <p>Das Board kommt in den Papierkorb und lässt sich zurückholen.</p>
+            <EndingGuestLinks count={ending} />
+          </div>
+        </ConfirmSheet>
+      )}
       {importing && (
         <ImportSheet
           board={board}
@@ -322,6 +373,7 @@ function MoveSheet({
             <p className="wrap-anywhere">Kommt nach „{target.name}“.</p>
             <NewReaders readers={preview.newReaders} />
             <LosingReaders readers={preview.losingReaders} />
+            <EndingGuestLinks count={preview.guestLinks} />
             <MovingFiles
               files={preview.files}
               copyLeft={copyLeft}

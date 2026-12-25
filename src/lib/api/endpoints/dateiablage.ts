@@ -116,6 +116,12 @@ export const fileEntrySchema = z.object({
     .meta({
       description: `Id of the API token it was added with, if any. ${historyOnly}`,
     }),
+  addedByGuest: z
+    .string()
+    .nullable()
+    .meta({
+      description: `Name that a guest of a board gave themselves, who has no account and proves nothing. Empty once the board is gone for good, null when it was no guest. ${historyOnly}`,
+    }),
   addedAt: z
     .string()
     .nullable()

@@ -65,20 +65,31 @@ const p = (...content: object[]) => node("paragraph", undefined, content);
 
 describe("a public page", () => {
   it("hides a kind of node that nobody has assigned yet", () => {
-    NODES.set("board", { group: "block", id: true, content: "blocks" });
+    NODES.set("poster", { group: "block", id: true, content: "blocks" });
     try {
       const page = publishPage(
-        doc(node("board", { board: HIDDEN }, [p(text(SECRET))])),
+        doc(node("poster", { board: HIDDEN }, [p(text(SECRET))])),
         [],
         publication,
       );
       expect(JSON.stringify(page)).not.toMatch(
-        new RegExp(`${SECRET}|${HIDDEN}|board`),
+        new RegExp(`${SECRET}|${HIDDEN}|poster`),
       );
       expect(JSON.stringify(page)).toContain("Nicht öffentlich");
     } finally {
-      NODES.delete("board");
+      NODES.delete("poster");
     }
+  });
+
+  it("hides a board, even one whose name somebody passed on by mistake", () => {
+    const board = node("board", { id: "block0000001", board: SHOWN });
+    const page = publishPage(
+      doc(board),
+      [{ kind: "board", id: SHOWN }],
+      publication,
+    );
+    expect(JSON.stringify(page)).not.toMatch(new RegExp(`${SHOWN}|board`));
+    expect(htmlOf(board)).toBe(NOTE);
   });
 
   it.each<[string, object]>([

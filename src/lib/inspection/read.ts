@@ -453,7 +453,11 @@ async function selectOwn(
         ...(kind === "file" && {
           content: inspectedFileContentPath(inspectionId, id),
         }),
-        ...((kind === "page" || kind === "task" || kind === "project") && {
+        // Without the picture of a board: only opening it is noted.
+        ...((kind === "page" ||
+          kind === "task" ||
+          kind === "project" ||
+          kind === "board") && {
           href: inspectionPath(workspaceId, inspectionId, { kind, id }),
         }),
       };

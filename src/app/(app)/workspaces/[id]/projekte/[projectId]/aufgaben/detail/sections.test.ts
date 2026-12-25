@@ -8,6 +8,7 @@ describe("TASK_SECTIONS", () => {
     expect(TASK_SECTIONS.map(({ name }) => name)).toEqual([
       "DescriptionSection",
       "LinksSection",
+      "EntriesSection",
       "SubtasksSection",
       "DependenciesSection",
       "AttachmentsSection",

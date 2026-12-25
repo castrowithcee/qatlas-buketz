@@ -6,42 +6,49 @@ import { BOARD_FORMAT, BoardStateError, type BoardLook } from "./format";
 /** How the content of a board is stored: a log of changes with checkpoints, see app.board_head. */
 
 /** A new checkpoint is due when the log since the last one is larger than that, and than this. */
-const CHECKPOINT_BYTES = 256 * 1024;
+export const CHECKPOINT_BYTES = 256 * 1024;
 
 /** The job that follows the content, see followBoardContent. Its payload names the board and who changed it last. */
 export const BOARD_CONTENT_JOB = "board_content";
 /** The job that saves a version of a board once it rests. */
 export const BOARD_VERSION_JOB = "board_version";
-/** The job that writes the document of a board anew once it rests and has grown. */
+/** The job that writes the document of a board anew once it rests, see rewriteGrownBoard. */
 export const BOARD_REWRITE_JOB = "board_rewrite";
 /** So long nobody may have changed a board before its document is written anew. */
 export const REWRITE_REST = "1 hour";
 
-const jobOf = (actor: Actor, boardId: string) => ({
+/** Null for a guest, who acts for no account. Then the worker does it for none. */
+export type Writer = Actor | null;
+const jobOf = (writer: Writer, boardId: string) => ({
   boardId,
-  accountId: actor.accountId,
-  tokenId: actor.tokenId ?? null,
+  accountId: writer?.accountId ?? null,
+  tokenId: writer?.tokenId ?? null,
 });
 
 /** Lets the worker bring what follows from the content up to date. */
 export const followSoon = (
   client: PoolClient,
-  actor: Actor,
+  writer: Writer,
   boardId: string,
 ): Promise<void> =>
-  enqueueAfterChange(client, BOARD_CONTENT_JOB, boardId, jobOf(actor, boardId));
+  enqueueAfterChange(
+    client,
+    BOARD_CONTENT_JOB,
+    boardId,
+    jobOf(writer, boardId),
+  );
 
 /** Lets the worker save a version of what was changed. */
 export const saveSoon = (
   client: PoolClient,
-  actor: Actor,
+  writer: Writer,
   boardId: string,
 ): Promise<void> =>
   enqueueAfterChange(
     client,
     BOARD_VERSION_JOB,
     boardId,
-    jobOf(actor, boardId),
+    jobOf(writer, boardId),
     {
       after: "5 minutes",
       latest: "30 minutes",
@@ -50,14 +57,14 @@ export const saveSoon = (
 
 export const rewriteSoon = (
   client: PoolClient,
-  actor: Actor,
+  writer: Writer,
   boardId: string,
 ): Promise<void> =>
   enqueueAfterChange(
     client,
     BOARD_REWRITE_JOB,
     boardId,
-    jobOf(actor, boardId),
+    jobOf(writer, boardId),
     {
       after: REWRITE_REST,
       latest: REWRITE_REST,
@@ -83,6 +90,25 @@ export type StoredBoard = Position & {
 export const lookSql = (t: string) =>
   `json_build_object('background', ${t}.background, 'gridSize', ${t}.grid_size, 'gridEnabled', ${t}.grid_enabled)`;
 
+/** A checkpoint and every change after it, as far as they are still there. */
+export type StoredUpdates = {
+  stateRevision: number | null;
+  format: number;
+  state: Uint8Array;
+  changes: Uint8Array[];
+};
+
+/** What a revision consists of, null when a part of it is gone. */
+export function updatesOf(
+  revision: number,
+  { stateRevision, format, state, changes }: StoredUpdates,
+): Uint8Array[] | null {
+  if (format > BOARD_FORMAT) throw new BoardStateError("newer_format");
+  return stateRevision !== null && changes.length === revision - stateRevision
+    ? [state, ...changes]
+    : null;
+}
+
 /**
  * A revision of the content, the current one without a number. Null when the actor does not see the
  * board. One statement and thereby one snapshot. Only who may edit sees older revisions. Throws a
@@ -94,12 +120,7 @@ export async function selectRevision(
   revision?: number,
 ): Promise<StoredBoard | null> {
   const { rows } = await client.query<
-    Omit<StoredBoard, "updates"> & {
-      stateRevision: number | null;
-      format: number;
-      state: Uint8Array;
-      changes: Uint8Array[];
-    }
+    Omit<StoredBoard, "updates"> & StoredUpdates
   >(
     `SELECT b.place_id AS "placeId", b.name, ${lookSql("b")} AS look,
             h.revision AS current, t.revision, s.generation,
@@ -122,13 +143,20 @@ export async function selectRevision(
   );
   if (!rows[0]) return null;
   const { stateRevision, format, state, changes, ...board } = rows[0];
-  if (format > BOARD_FORMAT) throw new BoardStateError("newer_format");
-  const isComplete =
-    stateRevision !== null && changes.length === board.revision - stateRevision;
-  if (isComplete) return { ...board, updates: [state, ...changes] };
+  const stored = { stateRevision, format, state, changes };
+  const updates = updatesOf(board.revision, stored);
+  if (updates) return { ...board, updates };
   if (board.revision === board.current) throw new BoardStateError();
   return { ...board, updates: [], isBase: false };
 }
+
+/** Whether these are all changes between the two positions, in one document. */
+export const reaches = (
+  now: Position & { updates: Uint8Array[] },
+  since: Position,
+): boolean =>
+  now.generation === since.generation &&
+  now.updates.length === now.revision - since.revision;
 
 /**
  * What was stored after a position: every change since then, or the whole current state where the
@@ -148,13 +176,7 @@ export async function selectSince(
     [boardId, since.revision],
   );
   const now = rows[0];
-  if (
-    !now ||
-    (now.generation === since.generation &&
-      now.updates.length === now.revision - since.revision)
-  ) {
-    return now ?? null;
-  }
+  if (!now || reaches(now, since)) return now ?? null;
   const stored = await selectRevision(client, boardId);
   if (!stored) return null;
   const { revision, generation, updates } = stored;
@@ -196,13 +218,16 @@ export async function insertChange(
   change: { update: Uint8Array; ids: string[] },
   stateAfter: () => Uint8Array,
 ): Promise<number> {
-  const { rows } = await client.query<Position & { isDue: boolean }>(
+  const { rows } = await client.query<
+    Position & { isDue: boolean; hasGuestLinks: boolean }
+  >(
     `UPDATE board_head SET revision = revision + 1, log_bytes = log_bytes + $2
       WHERE board_id = $1
-      RETURNING revision, generation, log_bytes > GREATEST(state_bytes, $3) AS "isDue"`,
+      RETURNING revision, generation, log_bytes > GREATEST(state_bytes, $3) AS "isDue",
+                app.has_board_guest_links(board_id) AS "hasGuestLinks"`,
     [board.id, change.update.length, CHECKPOINT_BYTES],
   );
-  const { isDue, ...position } = rows[0]!;
+  const { isDue, hasGuestLinks, ...position } = rows[0]!;
   await client.query(
     `INSERT INTO board_change
        (board_id, workspace_id, revision, yjs_update, elements, created_by, created_by_token)
@@ -219,8 +244,8 @@ export async function insertChange(
   );
   if (isDue) {
     await insertCheckpoint(client, board, position, stateAfter());
-    await rewriteSoon(client, actor, board.id);
   }
+  if (isDue || hasGuestLinks) await rewriteSoon(client, actor, board.id);
   // Instead of recordChange, which would lock the changes of the whole workspace each time.
   await followSoon(client, actor, board.id);
   await saveSoon(client, actor, board.id);

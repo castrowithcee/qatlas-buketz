@@ -6,13 +6,13 @@ import { withActingAccount } from "@/lib/db";
 import type { VersionConflict } from "@/lib/db/version";
 import {
   clientHasPlacePermission,
-  clientWorkspaceAdministrationDenied,
   type AdministrationDenied,
 } from "@/lib/permissions";
 import { lockPlace } from "@/lib/places";
 import { takesGroups, type EndShareResult } from "./manage";
 import type { PublicMarks } from "./public-tree";
 import {
+  ownerDenied,
   selectManagedPage,
   UUID,
   withShare,
@@ -302,21 +302,6 @@ export type PublicSettings = {
   shares: ListedPublicShare[];
 };
 
-/** Like every administration of the workspace with a confirmed TOTP, here for owners alone. */
-async function deniedFor(
-  client: PoolClient,
-  actor: Actor,
-  workspaceId: string,
-): Promise<AdministrationDenied | null> {
-  const denied = await clientWorkspaceAdministrationDenied(
-    client,
-    actor,
-    workspaceId,
-    "places.manage",
-  );
-  return denied ?? (actor.tokenId === undefined ? null : "forbidden");
-}
-
 /** Everything in the workspace that is public, for its owners. */
 export function getPublicSettings(
   actor: Actor,
@@ -325,7 +310,7 @@ export function getPublicSettings(
   ({ status: "ok" } & PublicSettings) | { status: AdministrationDenied }
 > {
   return withActingAccount(actor, async (client) => {
-    const denied = await deniedFor(client, actor, workspaceId);
+    const denied = await ownerDenied(client, actor, workspaceId);
     if (denied) return { status: denied };
     const setting = await client.query<{ allowed: boolean; version: number }>(
       "SELECT public_shares AS allowed, version FROM workspace_setting WHERE workspace_id = $1",
@@ -367,7 +352,7 @@ export function allowPublicShares(
   input: { allowed: boolean; version: number; confirmed: number | null },
 ): Promise<AllowPublicSharesResult> {
   return withActingAccount(actor, async (client) => {
-    const denied = await deniedFor(client, actor, workspaceId);
+    const denied = await ownerDenied(client, actor, workspaceId);
     if (denied) return { status: denied };
     const { rows } = await client.query<{
       result: Exclude<

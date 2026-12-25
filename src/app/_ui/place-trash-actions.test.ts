@@ -8,6 +8,7 @@ import {
   type TrashedPlace,
 } from "@/lib/places";
 import { getProject, type Project } from "@/lib/projects";
+import { countGuestLinks } from "@/lib/shares";
 import {
   deletePlaceAction,
   previewPlaceDeletionAction,
@@ -24,6 +25,7 @@ vi.mock("@/lib/places", () => ({
   restorePlace: vi.fn(),
 }));
 vi.mock("@/lib/projects", () => ({ getProject: vi.fn() }));
+vi.mock("@/lib/shares", () => ({ countGuestLinks: vi.fn() }));
 vi.mock("@/lib/bases", () => ({ getBase: vi.fn() }));
 vi.mock("@/lib/teamspaces", () => ({ getTeamspace: vi.fn() }));
 
@@ -130,9 +132,11 @@ it("shows what is in the place", async () => {
     restorableUntil: null,
     ...contents,
   });
+  vi.mocked(countGuestLinks).mockResolvedValue(2);
   expect(await previewPlaceDeletionAction(place)).toEqual({
     status: "ok",
     contents,
+    guestLinks: 2,
     until: null,
   });
 });

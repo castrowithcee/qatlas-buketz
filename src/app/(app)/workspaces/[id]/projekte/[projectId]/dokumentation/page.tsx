@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { EntrySection } from "@/app/_ui/entry-section";
 import { LinkSection } from "@/app/_ui/link-section";
 import { PlacePages } from "@/app/_ui/place-pages";
 import { requireProject } from "../project";
@@ -31,7 +32,13 @@ export default async function ProjectDocumentationPage({
           kind="project"
           id={projectId}
           title="Seiten, die dieses Projekt nennen"
-          only="page"
+          only={["page"]}
+        />
+        <EntrySection
+          actor={actor}
+          workspaceId={id}
+          kind="project"
+          id={projectId}
         />
       </div>
     </>

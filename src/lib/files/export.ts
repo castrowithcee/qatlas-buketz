@@ -11,7 +11,9 @@ import { getStorage, StorageNotFoundError } from "@/lib/storage";
 import { instant, personSql, utcDate } from "@/lib/tasks/sql";
 import type { FileFolder } from "./folders";
 import {
+  FILE_GUEST,
   FILE_WITH_VERSION,
+  versionGuest,
   FINDING_SQL,
   type Finding,
   type ScanStatus,
@@ -53,8 +55,11 @@ export type ExportedFile = Content & {
   updatedAt: string | null;
   createdBy: Person | null;
   createdByAgent: boolean | null;
+  /** See StoredFileInfo.createdByGuest. */
+  createdByGuest: string | null;
   updatedBy: Person | null;
   updatedByAgent: boolean | null;
+  updatedByGuest: string | null;
 };
 
 const CONTENT_COLUMNS = `v.name, v.content_type AS "contentType", v.size::double precision AS size,
@@ -96,8 +101,10 @@ export function listFilesForExport(
               CASE WHEN x.history THEN ${instant("v.created_at")} END AS "updatedAt",
               CASE WHEN x.history THEN ${personSql("f.created_by")} END AS "createdBy",
               CASE WHEN x.history THEN f.created_by_token IS NOT NULL END AS "createdByAgent",
+              CASE WHEN x.history THEN ${FILE_GUEST} END AS "createdByGuest",
               CASE WHEN x.history THEN ${personSql("v.created_by")} END AS "updatedBy",
               CASE WHEN x.history THEN v.created_by_token IS NOT NULL END AS "updatedByAgent",
+              CASE WHEN x.history THEN ${versionGuest("v")} END AS "updatedByGuest",
               x.history AND f.place_id IN (SELECT app.places_with_permission('project.edit')) AS "seesVersions"
          FROM ${FILE_WITH_VERSION}
         CROSS JOIN LATERAL (
@@ -178,6 +185,7 @@ export type ExportedFileVersion = Content & {
   number: number;
   createdBy: Person | null;
   createdByAgent: boolean;
+  createdByGuest: string | null;
   createdAt: string;
 };
 
@@ -197,7 +205,8 @@ export function listFileVersionsForExport(
       input,
       {
         columns: `v.number, ${CONTENT_COLUMNS}, ${personSql("v.created_by")} AS "createdBy",
-          v.created_by_token IS NOT NULL AS "createdByAgent", ${instant("v.created_at")} AS "createdAt"`,
+          v.created_by_token IS NOT NULL AS "createdByAgent", ${versionGuest("v")} AS "createdByGuest",
+          ${instant("v.created_at")} AS "createdAt"`,
         from: "(SELECT * FROM file_version WHERE scan_state IN ('clean', 'unscanned')) v",
         ownerId: "v.file_id",
         key: [["v.number", "integer"]],
@@ -205,12 +214,13 @@ export function listFileVersionsForExport(
     );
     const items = rows.map((row) => {
       const { owner, number, name, contentType, size, sha256 } = row;
-      const { scanStatus, createdBy, createdByAgent, createdAt } = row;
+      const { scanStatus, createdBy, createdByAgent, createdByGuest } = row;
       return {
         owner,
         entry: {
           ...{ number, name, contentType, size, sha256, scanStatus },
-          ...{ createdBy, createdByAgent, createdAt },
+          ...{ createdBy, createdByAgent, createdByGuest },
+          createdAt: row.createdAt,
         },
       };
     });

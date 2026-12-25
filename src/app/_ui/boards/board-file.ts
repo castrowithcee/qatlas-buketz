@@ -8,6 +8,7 @@ import { API_V1_PREFIX } from "@/lib/auth/routes";
 import { MAX_ELEMENTS, MAX_FILE_BYTES } from "@/lib/boards/format/limits";
 import { BOARD_NAME_MAX_LENGTH, normalizeBoardName } from "@/lib/boards/rules";
 import { loadPicture, type BoardFileContent } from "../board/load-surface";
+import { download, fileNameOf, saveBlob } from "../download";
 
 const count = (value: number) => value.toLocaleString("de-DE");
 
@@ -16,15 +17,6 @@ const TOO_MANY = `Die Datei hat zu viele Elemente. Ein Board hat höchstens ${co
 const INVALID = "Das ist keine gültige .excalidraw-Datei.";
 const CHANGED =
   "Das Board wurde inzwischen geändert. Wähle die Datei noch einmal, dann siehst du den neuen Stand als Grundlage.";
-
-/** Downloads are named after the board, without what no file system takes. */
-export function fileNameOf(board: string, extension: string): string {
-  const name = board
-    .replace(/[\\/:*?"<>|\p{Cc}]+/gu, "-")
-    .replace(/^[.\s]+|[.\s]+$/g, "")
-    .slice(0, 120);
-  return `${name || "Board"}.${extension}`;
-}
 
 /** The name of a board that is made from a file. */
 export const boardNameOf = (fileName: string) =>
@@ -145,15 +137,6 @@ export async function replaceContent(
   }
 }
 
-function download(href: string, name: string) {
-  const link = document.createElement("a");
-  link.href = href;
-  link.download = name;
-  document.body.append(link);
-  link.click();
-  link.remove();
-}
-
 export type DownloadFormat = "excalidraw" | "svg" | "png";
 
 /** Null when the download has begun, else what to say. */
@@ -172,10 +155,7 @@ export async function downloadBoard(
     if (!response.ok) return await messageOf(response);
     const content = (await response.json()) as BoardFileContent;
     const draw = await loadPicture();
-    const url = URL.createObjectURL(await draw(content));
-    download(url, file);
-    // The browser reads it after the click has returned.
-    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    saveBlob(await draw(content), file);
     return null;
   } catch {
     return "Das Bild ließ sich nicht erstellen. Lade das Board als SVG herunter.";

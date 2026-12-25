@@ -1,6 +1,6 @@
 /** Test helper: stored descriptions, and an editor that changes only the blocks. */
 
-import type { Page, UnknownNode } from "../format/types";
+import { FORMAT_VERSION, type Page, type UnknownNode } from "../format/types";
 import {
   descriptionState,
   mergeDescription,
@@ -16,7 +16,7 @@ import { updatePage } from "./update";
 export type Stored = { format: number; updates: Uint8Array[] };
 
 export const stored = (text: string): Stored => ({
-  format: 1,
+  format: FORMAT_VERSION,
   updates: [descriptionState({ taskId: "task", text })],
 });
 
@@ -48,7 +48,10 @@ export function edit(source: Stored, change: (page: Page) => void) {
     for (const { ids } of removed) blocks.push(...ids);
   });
   return {
-    source: { format: 1, updates: [...source.updates, ...updates] },
+    source: {
+      format: FORMAT_VERSION,
+      updates: [...source.updates, ...updates],
+    },
     blocks,
   };
 }
@@ -93,7 +96,7 @@ export function sendBoth(base: string, first: string, second: string) {
   if (!result.ok) return result;
   const { updates } = theirs.source;
   const next: Stored = {
-    format: 1,
+    format: FORMAT_VERSION,
     updates: result.change ? [...updates, result.change.update] : updates,
   };
   return { ...result, stored: next };

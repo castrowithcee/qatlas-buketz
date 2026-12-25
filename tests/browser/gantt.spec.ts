@@ -1,5 +1,13 @@
 import type { Locator, Page } from "@playwright/test";
-import { expect, hydrated, openBeside, reload, sql, test } from "./fixtures";
+import {
+  expect,
+  goTo,
+  hydrated,
+  openBeside,
+  reload,
+  sql,
+  test,
+} from "./fixtures";
 
 // The tasks lie far ahead, so that nothing depends on the clock: only "heute" does, and the chart
 // says itself where that is.
@@ -361,7 +369,7 @@ test.describe("on a wide screen", () => {
 
     // Without the right to edit a task is nobody's own any more.
     member.mayEdit(false);
-    await page.goto(member.project.path + CHART);
+    await goTo(page, member.project.path + CHART);
     await expect(barOf(page, title)).toBeAttached();
     await expect(
       chart(page).getByText("Ohne Deadline", { exact: true }),

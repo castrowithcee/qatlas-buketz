@@ -171,6 +171,63 @@ export const canGroupBy = (field: EntryField) =>
 /** Whether a board can have a column for each of its values: it has one at most, which can be set. */
 export const canBeLanes = ({ type }: Pick<EntryField, "type">) =>
   type === "single_select" || type === "person";
+/**
+ * The options as a board shows them: its columns are the groups. Where these are not by a field that can be
+ * its columns, it takes the first one that can, and there are no groups without any.
+ */
+export function withLanes(
+  options: BaseViewOptions,
+  fields: Pick<EntryField, "id" | "type">[],
+  presentation: BaseViewPresentation,
+): BaseViewOptions {
+  if (presentation !== "board") return options;
+  const lanes = fields.filter(canBeLanes);
+  if (lanes.some(({ id }) => id === options.group?.fieldId)) return options;
+  return { ...options, group: lanes[0] ? { fieldId: lanes[0].id } : null };
+}
+
+type AnyField = Pick<EntryField, "id" | "type">;
+export const imagesOf = <T extends AnyField>(fields: T[]): T[] =>
+  fields.filter(({ type }) => type === "file");
+export type CardOptions = {
+  presentation?: string;
+  imageField?: string;
+  /** The id of the field. */
+  group?: string;
+};
+/** Whose first image the cards of a gallery show: the chosen field, else the first one with files. */
+export function imageFieldOf<T extends AnyField>(
+  fields: T[],
+  chosen?: string,
+): T | undefined {
+  const images = imagesOf(fields);
+  return images.find(({ id }) => id === chosen) ?? images[0];
+}
+/** What the cards of this presentation show an image of. */
+export function cardImageOf<T extends AnyField>(
+  fields: T[],
+  { presentation, imageField }: CardOptions,
+): T | undefined {
+  if (presentation === "gallery") return imageFieldOf(fields, imageField);
+  return presentation === "board"
+    ? imagesOf(fields).find(({ id }) => id === imageField)
+    : undefined;
+}
+
+const CARD_FIELDS = 2;
+/** What a card has beside the name without a choice. typeOf is what the value is shown as. */
+export const usualOnCards = <T extends AnyField>(
+  /** Without the name, the image and the group of a board. */
+  offered: T[],
+  typeOf: (field: T) => string | null | undefined,
+): T[] =>
+  offered
+    .filter((field) => {
+      const type = typeOf(field);
+      return type && !["file", "long_text", "checkbox"].includes(type);
+    })
+    .slice(0, CARD_FIELDS);
+
 /** Whether its groups are periods. */
 export const hasPeriods = (field: EntryField) => {
   const type = comparedAs(field)?.type;

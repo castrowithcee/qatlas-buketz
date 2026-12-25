@@ -171,5 +171,8 @@ export async function query(text: string, values?: unknown[]) {
 
 export const queryInTime = query;
 
+/** Every transaction has a connection of its own here. */
+export const withPublicPool = <T>(fn: () => T): T => fn();
+
 /** Now, also in a shared transaction. */
 export const runAtEnd = (_client: unknown, work: () => Promise<void>) => work();

@@ -870,6 +870,9 @@ DECLARE
   found integer;
   links integer;
   comments integer := 0;
+  views uuid[];
+  apps integer := 0;
+  buttons text[]; -- the rules that no button sets off any more
   concealed CONSTANT uuid[] := ARRAY(
     SELECT app.concealed_bases((SELECT bt.workspace_id FROM app.base_table bt WHERE bt.id = t)));
   -- Whether the field links to such a base.
@@ -944,6 +947,30 @@ BEGIN
         SELECT f.id FROM app.base_field f WHERE f.link_field_id = d.id) n)
     SELECT f.id FROM reader r JOIN app.base_field f ON f.id = r.id
      WHERE NOT f.lacks AND f.id <> ALL (going || linking) AND f.base_id <> ALL (concealed));
+  views := ARRAY(
+    SELECT v.id FROM app.base_view v
+     WHERE entries IS NULL
+       AND (field IS NULL AND v.table_id = t
+         OR field IS NOT NULL AND v.table_id IN (SELECT f.table_id FROM app.base_field f WHERE f.id = ANY (going))
+            AND EXISTS (SELECT 1 FROM unnest(going) g (id) WHERE strpos(v.options::text, g.id::text) > 0)));
+  IF entries IS NULL THEN
+    buttons := ARRAY(
+      SELECT r.id::text FROM app.automation r
+       WHERE r.trigger_type = 'entry.button_pressed' AND r.trigger_field = ANY (going::text[]));
+    apps := (
+      SELECT count(*) FROM app.base_app a
+       WHERE a.deleted_at IS NULL
+         AND a.base_id IN (SELECT f.base_id FROM app.base_field f WHERE f.id = ANY (going))
+         AND a.base_id IN (SELECT app.places_with_permission('project.manage'))
+         AND EXISTS (
+           SELECT 1 FROM (
+             SELECT d.document FROM app.base_app_draft d WHERE d.id = a.id
+             UNION ALL
+             (SELECT jsonb_build_array(x.document, x.views) FROM app.base_app_version x
+               WHERE x.app_id = a.id ORDER BY x.number DESC LIMIT 1)) c (content),
+             jsonb_path_query(c.content, 'strict $.** ? (@.type() == "string")') s (value)
+            WHERE s.value #>> '{}' = ANY (going::text[] || views::text[] || buttons || CASE WHEN field IS NULL THEN t::text END)));
+  END IF;
   RETURN jsonb_build_object(
     'entries', found, 'links', links, 'comments', comments, 'fields', to_jsonb(linking), 'readers', to_jsonb(readers),
     'going', to_jsonb(going),
@@ -953,11 +980,7 @@ BEGIN
                           ELSE r.table_id IN (SELECT f.table_id FROM app.base_field f WHERE f.id = ANY (going || readers))
                            AND (r.trigger_field = ANY ((going || readers)::text[])
                              OR r.action ->> 'fieldId' = ANY ((going || readers)::text[])) END),
-    'views', (SELECT COALESCE(jsonb_agg(v.id), '[]') FROM app.base_view v
-               WHERE entries IS NULL
-                 AND (field IS NULL AND v.table_id = t
-                   OR field IS NOT NULL AND v.table_id IN (SELECT f.table_id FROM app.base_field f WHERE f.id = ANY (going))
-                      AND EXISTS (SELECT 1 FROM unnest(going) g (id) WHERE strpos(v.options::text, g.id::text) > 0))));
+    'views', to_jsonb(views), 'apps', apps);
 END;
 $$;
 

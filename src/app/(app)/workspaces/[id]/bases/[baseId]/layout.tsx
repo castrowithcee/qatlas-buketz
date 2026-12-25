@@ -1,7 +1,12 @@
 import { PlacePage } from "@/app/_ui/app-page";
 import { loadPersonalPlace } from "@/app/_ui/personal-place";
 import { TabNav } from "@/app/_ui/tab-nav";
-import { baseRulesPath, baseTablesPath, filesPath } from "@/lib/auth/routes";
+import {
+  baseRelationsPath,
+  baseRulesPath,
+  baseTablesPath,
+  filesPath,
+} from "@/lib/auth/routes";
 import { ownBases } from "../../../../own-workspaces";
 import { requireBase } from "./base";
 import { BaseHeader } from "./base-header";
@@ -55,6 +60,7 @@ export default async function BaseLayout({
             className="px-4 md:px-6"
             items={[
               { title: "Tabellen", href: baseTablesPath(id, baseId) },
+              { title: "Beziehungen", href: baseRelationsPath(id, baseId) },
               ...(canManage
                 ? [{ title: "Regeln", href: baseRulesPath(id, baseId) }]
                 : []),

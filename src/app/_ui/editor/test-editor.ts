@@ -5,11 +5,13 @@ import { vi } from "vitest";
 import * as Y from "yjs";
 import { createTypes, FRAGMENT, readState } from "@/lib/pages/collab/state";
 import { createBlockId } from "@/lib/pages/format/ids";
-import type { UnknownNode } from "@/lib/pages/format/types";
+import { FORMAT_VERSION, type UnknownNode } from "@/lib/pages/format/types";
 import { checkPage } from "@/lib/pages/format/validate";
 import type { Change } from "./change";
 import { applyChange } from "./change";
 import { createPageEditor } from "./create-editor";
+import { embedding } from "./boards/open";
+import type { ShownBoards } from "./boards/shown";
 import type { FilesConfig } from "./files/plugin";
 import type { FileStates } from "./files/states";
 import { pageTools } from "./page-tools";
@@ -87,6 +89,10 @@ export function openEditor(
   maxLength?: number,
   files?: FilesConfig,
   fileStates?: FileStates,
+  {
+    canEmbed = true,
+    shownBoards,
+  }: { canEmbed?: boolean; shownBoards?: ShownBoards } = {},
 ) {
   const schema = maxLength === undefined ? "page" : "text";
   const doc = new Y.Doc();
@@ -101,9 +107,11 @@ export function openEditor(
     schema,
     titles,
     fileStates,
+    boards: shownBoards,
     extensions: [
       ...pageTools({ schema, titles, files, onNotice }),
       references,
+      ...(canEmbed ? [embedding] : []),
       ...(maxLength === undefined ? [] : [textLimit(maxLength)(onRefused)]),
     ],
     onRefused,
@@ -115,7 +123,7 @@ export function openEditor(
   editors.push(editor);
   const { view } = editor;
   const page = () => {
-    const { page: stored } = readState(doc, 1);
+    const { page: stored } = readState(doc, FORMAT_VERSION);
     const check = checkPage(stored, schema);
     if (!check.ok) throw new Error(JSON.stringify(check.issues));
     return stored.content as UnknownNode[];

@@ -5,8 +5,10 @@ import { withActingAccount } from "@/lib/db";
 import { clientHasPlacePermission, type PlaceKind } from "@/lib/permissions";
 import { getStorage, type ByteRange } from "@/lib/storage";
 import {
+  FILE_GUEST,
   FILE_WITH_VERSION,
   FINDING_SQL,
+  versionGuest,
   type Finding,
   type ScanStatus,
 } from "./shown";
@@ -66,9 +68,12 @@ export type StoredFileInfo = {
   // Who worked when is only shown with project.history, null without it.
   createdBy: string | null;
   createdByToken: string | null;
+  /** The name of a guest of a board, who has no account. Empty once the board is gone for good. */
+  createdByGuest: string | null;
   createdAt: string | null;
   updatedBy: string | null;
   updatedByToken: string | null;
+  updatedByGuest: string | null;
   updatedAt: string | null;
 };
 export type FileField = keyof StoredFileInfo;
@@ -96,9 +101,11 @@ const FIELD_SQL: Record<FileField, string> = {
   updatedOn: "to_char(v.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD')",
   createdBy: forHistory("f.created_by"),
   createdByToken: forHistory("f.created_by_token"),
+  createdByGuest: forHistory(FILE_GUEST),
   createdAt: forHistory(instant("f.created_at")),
   updatedBy: forHistory("v.created_by"),
   updatedByToken: forHistory("v.created_by_token"),
+  updatedByGuest: forHistory(versionGuest("v")),
   updatedAt: forHistory(instant("v.created_at")),
 };
 const FIELDS = Object.keys(FIELD_SQL) as FileField[];

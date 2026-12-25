@@ -15,6 +15,7 @@ const BLOCK_KINDS = new Set<string>([
   "image",
   "file",
   "base",
+  "board",
   "bookmark",
   "callout",
   "details",

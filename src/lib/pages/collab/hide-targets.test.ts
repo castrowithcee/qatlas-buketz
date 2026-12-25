@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { examplePage } from "../format/example-page";
-import { HIDDEN_TARGET, type Page } from "../format/types";
+import { FORMAT_VERSION, HIDDEN_TARGET, type Page } from "../format/types";
 import { checkPage } from "../format/validate";
 import { hideTargets } from "./hide-targets";
 import { openPage } from "./output";
@@ -21,7 +21,7 @@ const node = (type: string, attrs: object, content?: object[]) => ({
   ...(content && { content }),
 });
 const doc = (...content: object[]) => ({
-  formatVersion: 1,
+  formatVersion: FORMAT_VERSION,
   type: "doc",
   content,
 });
@@ -32,7 +32,16 @@ describe("the targets that a reader does not see", () => {
     const { text, page, targets } = hidden(examplePage(), () => []);
     expect(new Set(targets.map(({ kind }) => kind))).toEqual(
       new Set([
-        ...["page", "task", "project", "teamspace", "file", "base", "account"],
+        ...[
+          "page",
+          "task",
+          "project",
+          "teamspace",
+          "file",
+          "base",
+          "board",
+          "account",
+        ],
       ]),
     );
     for (const target of targets) {

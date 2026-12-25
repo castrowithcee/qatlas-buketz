@@ -6,6 +6,7 @@ import {
 import { versionField, type Endpoint } from "../contract";
 import { orNone } from "../params";
 import { listQuery } from "../query";
+import { appsEndpoints } from "./apps";
 import { baseAutomationEndpoints } from "./base-automations";
 import { baseButtonEndpoints } from "./base-buttons";
 import { baseCommentEndpoints } from "./base-comments";
@@ -14,6 +15,7 @@ import { baseEntryEndpoints } from "./base-entries";
 import { baseEntryFileEndpoints } from "./base-entry-files";
 import { baseFieldEndpoints } from "./base-fields";
 import { baseImportEndpoints } from "./base-imports";
+import { baseLayoutEndpoints } from "./base-layout";
 import { baseTrashEndpoints } from "./base-trash";
 import { baseViewEndpoints } from "./base-views";
 import { baseWebhookEndpoints } from "./base-webhooks";
@@ -378,9 +380,11 @@ export const basesEndpoints: Endpoint[] = [
   ...baseEntryFileEndpoints,
   ...baseCommentEndpoints,
   ...baseViewEndpoints,
+  ...baseLayoutEndpoints,
   ...baseAutomationEndpoints,
   ...baseWebhookEndpoints,
   ...baseButtonEndpoints,
   ...baseTrashEndpoints,
   ...baseImportEndpoints,
+  ...appsEndpoints,
 ];

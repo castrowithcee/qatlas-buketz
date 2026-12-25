@@ -8,6 +8,9 @@ import type { SchemaName } from "@/lib/pages/format/validate";
 import { useMedia } from "../use-media";
 import { AgentMarks } from "./agent-marks";
 import { BlockHandle, BlockMenu } from "./block-handle";
+import { embedding } from "./boards/open";
+import { BoardSheet, type BoardSource } from "./boards/sheet";
+import type { ShownBoards } from "./boards/shown";
 import { createPageEditor } from "./create-editor";
 import type { FilesConfig } from "./files/plugin";
 import { ImageSheet } from "./files/image-sheet";
@@ -62,6 +65,8 @@ export function EditorArea({
   limit,
   files,
   fileStates,
+  boards,
+  shownBoards,
   isWritable,
   loadTitles,
   findTargets,
@@ -84,6 +89,10 @@ export function EditorArea({
   files?: FilesConfig;
   /** Of the files that the text shows. Stays the same one. */
   fileStates?: FileStates;
+  /** With it a board can be embedded. */
+  boards?: BoardSource;
+  /** Hears of the boards that the text shows. Stays the same one. */
+  shownBoards?: ShownBoards;
   isWritable: boolean;
   loadTitles: LoadTitles;
   /** With it a reference can be inserted. */
@@ -112,6 +121,7 @@ export function EditorArea({
 
   const load = useEffectEvent(loadTitles);
   const canRefer = findTargets !== undefined;
+  const canEmbed = boards !== undefined;
   const loadPreviews = useEffectEvent(
     async (addresses: string[]) => (await previews?.load(addresses)) ?? [],
   );
@@ -142,6 +152,7 @@ export function EditorArea({
       titles,
       fileStates,
       previews: linkPreviews,
+      boards: shownBoards,
       extensions: [
         ...pageTools({
           schema,
@@ -151,6 +162,7 @@ export function EditorArea({
           onNotice: (it) => notice(it),
         }),
         ...(canRefer ? [references] : []),
+        ...(canEmbed ? [embedding] : []),
         ...(limit ? [limit(refuse)] : []),
         ...(presence ? [remoteCursors(presence)] : []),
       ],
@@ -170,7 +182,19 @@ export function EditorArea({
       created.destroy();
       editor.current = null;
     };
-  }, [doc, presence, round, schema, words, limit, files, fileStates, canRefer]);
+  }, [
+    doc,
+    presence,
+    round,
+    schema,
+    words,
+    limit,
+    files,
+    fileStates,
+    shownBoards,
+    canRefer,
+    canEmbed,
+  ]);
 
   useEffect(() => {
     editor.current?.setEditable(isWritable, false);
@@ -184,7 +208,9 @@ export function EditorArea({
     limit,
     files,
     fileStates,
+    shownBoards,
     canRefer,
+    canEmbed,
   ]);
 
   return (
@@ -215,6 +241,7 @@ export function EditorArea({
           <LinkMenu editor={ready} />
           <FilesSheet editor={ready} />
           <ImageSheet editor={ready} />
+          {boards && <BoardSheet editor={ready} source={boards} />}
           {findTargets && <ReferenceMenu editor={ready} find={findTargets} />}
           {mentions && (
             <MentionMenu

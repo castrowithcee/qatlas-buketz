@@ -43,7 +43,8 @@ export function openSource(source: Source) {
     "updates" in source ? null : legacyState(source.pageId, source.markdown);
   return {
     doc: loadDoc("updates" in source ? source.updates : [converted!]),
-    format: source.format || FORMAT_VERSION,
+    // Every older format is part of this one.
+    format: Math.max(source.format, FORMAT_VERSION),
     converted,
   };
 }
