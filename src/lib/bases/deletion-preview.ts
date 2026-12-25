@@ -45,6 +45,8 @@ export type BaseDeletionPreview = {
     shared: boolean;
   }[];
   hiddenViews: number;
+  /** Apps of bases that the actor manages, which name what goes and no longer show it. */
+  appCount: number;
   /** Rules that rest with the table, or that name the field or a formula that reads it. */
   ruleCount: number;
 };
@@ -63,6 +65,7 @@ type Effect = {
   readers: string[];
   going: string[];
   views: string[];
+  apps: number;
   rules: number;
 };
 
@@ -197,6 +200,7 @@ async function preview(
     hiddenDependents: effect.readers.length - dependents.length,
     views,
     hiddenViews: effect.views.length - views.length,
+    appCount: effect.apps,
     ruleCount: effect.rules,
   };
 }

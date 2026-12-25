@@ -1,0 +1,142 @@
+import type { PoolClient } from "pg";
+import {
+  baseViewOptionsSchema,
+  type BaseViewOptions,
+} from "@/lib/bases/view-options";
+import { loadViewSource } from "@/lib/bases/views";
+import {
+  namedViews,
+  type AppBlock,
+  type AppDocument,
+  type AppSource,
+  type AppView,
+  type AppViews,
+} from "./format";
+
+/** What the base offers of the things that apps over it name. */
+
+type ViewRow = AppView & { id: string };
+
+/** The shared views of the base alone: nobody else could see what a personal one shows. */
+async function selectViews(
+  client: PoolClient,
+  baseId: string,
+  apps: AppDocument[],
+  holds: boolean,
+): Promise<Map<string, AppView>> {
+  const { rows } = await client.query<ViewRow>(
+    `SELECT id, table_id AS "tableId", name, presentation, options FROM base_view
+      WHERE base_id = $1 AND shared AND id = ANY ($2::uuid[]) ORDER BY id ${holds ? "FOR SHARE" : ""}`,
+    [baseId, apps.flatMap(namedViews)],
+  );
+  return new Map(
+    rows.map(({ id, options, ...view }) => [
+      id,
+      { ...view, options: baseViewOptionsSchema.parse(options) },
+    ]),
+  );
+}
+
+const blocksOf = <T extends AppBlock["type"]>(apps: AppDocument[], type: T) =>
+  apps.flatMap(({ pages }) =>
+    pages.flatMap(({ blocks }) =>
+      blocks.filter(
+        (block): block is Extract<AppBlock, { type: T }> => block.type === type,
+      ),
+    ),
+  );
+
+/**
+ * As the actor sees it. With copies the views are these, else those of the base, which `holds` keeps as they are
+ * until the transaction ends. Tables and fields are held by the lock of the base.
+ */
+export async function loadAppSource(
+  client: PoolClient,
+  baseId: string,
+  apps: AppDocument[],
+  { copies, holds = false }: { copies?: AppViews; holds?: boolean } = {},
+): Promise<AppSource> {
+  const views = copies
+    ? new Map(Object.entries(copies))
+    : await selectViews(client, baseId, apps, holds);
+  const forms = blocksOf(apps, "form");
+  const shown = blocksOf(apps, "view");
+  const lists = apps.flatMap(({ pages }) =>
+    pages.flatMap((page) => (page.kind === "list" ? [page] : [])),
+  );
+
+  const { rows: links } = await client.query<{ id: string; tableId: string }>(
+    `SELECT f.id, t.id AS "tableId"
+       FROM base_field f
+       JOIN base_link l ON f.id IN (l.field_id, l.target_field_id)
+       JOIN base_table t ON t.id = CASE WHEN l.field_id = f.id THEN l.target_table_id ELSE l.table_id END
+      WHERE f.id = ANY ($2::uuid[]) AND t.base_id = $1`,
+    [
+      baseId,
+      [...lists, ...shown].flatMap(({ own }) =>
+        own?.length === 2 ? [own[0]] : [],
+      ),
+    ],
+  );
+  const named = [
+    ...[...lists, ...forms, ...views.values()].map(({ tableId }) => tableId),
+    ...links.map(({ tableId }) => tableId),
+  ];
+  const { rows: tables } = await client.query<{ id: string }>(
+    "SELECT id FROM base_table WHERE base_id = $1 AND id = ANY ($2::uuid[]) ORDER BY id",
+    [baseId, [...new Set(named)]],
+  );
+  const { rows: options } = await client.query<{ id: string; ids: string[] }>(
+    `SELECT field_id AS id, json_agg(id) AS ids FROM base_field_option
+      WHERE base_id = $1 AND field_id = ANY ($2::uuid[]) AND active GROUP BY field_id`,
+    [
+      baseId,
+      forms.flatMap(({ presets = [] }) =>
+        presets.map(({ fieldId }) => fieldId),
+      ),
+    ],
+  );
+  const { rows: rules } = blocksOf(apps, "button").length
+    ? await client.query<{ rule: string; tableId: string }>(
+        `SELECT rule, of_table AS "tableId" FROM base_button_rules($1)`,
+        [baseId],
+      )
+    : { rows: [] };
+  const choosable = new Map(options.map(({ id, ids }) => [id, new Set(ids)]));
+
+  const filtered = Map.groupBy(
+    [
+      ...views.values(),
+      ...shown.flatMap(({ viewId, filter }) => {
+        const view = views.get(viewId);
+        return view && filter
+          ? [
+              {
+                tableId: view.tableId,
+                options: baseViewOptionsSchema.parse({ filter }),
+              },
+            ]
+          : [];
+      }),
+    ],
+    ({ tableId }) => tableId,
+  );
+  const loaded: [
+    string,
+    NonNullable<ReturnType<AppSource["tables"]["get"]>>,
+  ][] = [];
+  for (const { id } of tables) {
+    const all: BaseViewOptions[] =
+      filtered.get(id)?.map(({ options }) => options) ?? [];
+    const table = await loadViewSource(client, baseId, id, all);
+    loaded.push([id, { ...table, choosable }]);
+  }
+  return {
+    tables: new Map(loaded),
+    links: new Map(links.map(({ id, tableId }) => [id, tableId])),
+    views,
+    rules: new Map(rules.map(({ rule, tableId }) => [rule, tableId])),
+    // shortcut: there are no grants yet, so nothing can be bound to them. Load them here as soon as there are.
+    grants: new Set(),
+  };
+}

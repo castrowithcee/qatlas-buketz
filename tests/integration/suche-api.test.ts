@@ -212,6 +212,7 @@ describe("GET /api/v1/search", () => {
       base_table: none,
       base_field: none,
       base_entry: none,
+      base_app: none,
       page: none,
       board: none,
     });

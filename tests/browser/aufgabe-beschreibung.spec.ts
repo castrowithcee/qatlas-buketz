@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Locator, Page } from "@playwright/test";
 import { baseUrl } from "../integration/stack";
-import { controlService, expect, reload, test } from "./fixtures";
+import { controlService, expect, goTo, reload, test } from "./fixtures";
 
 /** As an agent writes it, in a spelling that the editor itself would not choose. */
 const WRITTEN = `Ziel
@@ -81,7 +81,7 @@ test("leaves a description as it was written, and changes only the line that is 
   });
   expect(foreign).toEqual([]);
 
-  await page.goto(path);
+  await goTo(page, path);
   await writeAfter(page, field(page).getByText("Letzte"), ", ergänzt");
   await expect
     .poll(async () => (await read()).description)

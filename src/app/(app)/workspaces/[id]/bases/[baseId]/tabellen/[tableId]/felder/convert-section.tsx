@@ -25,6 +25,8 @@ const FIXED: Partial<Record<BaseFieldType, string>> = {
   formula:
     "Eine Formel lässt sich nicht umwandeln, weil sie ihre Werte berechnet. Was sie ergibt, änderst du in der Formel.",
   file: "Ein Dateifeld lässt sich nicht umwandeln, weil es Dateien statt Werte enthält. Lege für anderes ein neues Feld an.",
+  button:
+    "Ein Knopf lässt sich nicht umwandeln, weil er keinen Wert enthält. Lege für anderes ein neues Feld an.",
   person:
     "Ein Personenfeld lässt sich nicht umwandeln, weil eine Kopie des Namens ein gelöschtes Konto überdauern würde. Lege für anderes ein neues Feld an.",
   created_at: SELF_FILLED,

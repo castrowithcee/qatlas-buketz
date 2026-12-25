@@ -1,5 +1,5 @@
 import { baseUrl } from "../integration/stack";
-import { expect, hydrated, reload, sql, test } from "./fixtures";
+import { expect, goTo, hydrated, reload, sql, test } from "./fixtures";
 
 /** Every administration asks for a confirmed second factor. */
 function confirmTotp(userId: string) {
@@ -62,7 +62,7 @@ for (const width of [375, 1280]) {
     await expect(page.getByText("Gespeichert.")).toBeVisible();
     await noOverflow();
 
-    await page.goto(`${base}/mitglieder`);
+    await goTo(page, `${base}/mitglieder`);
     const choice = page.getByRole("combobox", {
       name: `Rolle von ${colleague.name}`,
     });
@@ -82,7 +82,7 @@ for (const width of [375, 1280]) {
     const newGroup = other.getByRole("button", { name: "Neue Gruppe" });
     await expect(newGroup).toBeVisible();
 
-    await page.goto(rolePage);
+    await goTo(page, rolePage);
     await hydrated(right);
     await right.uncheck();
     await save.click();

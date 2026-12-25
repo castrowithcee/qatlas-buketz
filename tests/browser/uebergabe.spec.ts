@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
-import { choosePlace, expect, hydrated, sql, test } from "./fixtures";
+import { choosePlace, expect, goTo, hydrated, sql, test } from "./fixtures";
 
 /** A teamspace that the members of the workspace may edit. */
 function addTeamspace(workspace: string) {
@@ -17,12 +17,6 @@ async function openArea(page: Page, workspace: string) {
   await expect(page).toHaveURL(/\/persoenlich\/[0-9a-f-]{36}$/);
   return new URL(page.url()).pathname;
 }
-
-/** In WebKit the refresh of the page before may interrupt it. */
-const goTo = (page: Page, path: string) =>
-  expect(async () => {
-    await page.goto(path);
-  }).toPass();
 
 async function addPage(page: Page, area: string, name: string) {
   await goTo(page, `${area}/seiten/neu`);

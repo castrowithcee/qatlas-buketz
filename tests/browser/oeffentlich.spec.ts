@@ -1,7 +1,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
 import { baseUrl, psql } from "../integration/stack";
-import { expect, hydrated, sql, test } from "./fixtures";
+import { expect, goTo, hydrated, sql, test } from "./fixtures";
 
 type Member = {
   project: { id: string; path: string };
@@ -173,7 +173,7 @@ UPDATE app.auth_user SET two_factor_enabled = true WHERE id = '${userId}';`);
     const second = await publishIt();
     await theirs.goto(second);
     await expect(title("Anleitung")).toBeVisible();
-    await page.goto(`/workspaces/${workspace.id}/einstellungen/freigaben`);
+    await goTo(page, `/workspaces/${workspace.id}/einstellungen/freigaben`);
     const allow = page.getByRole("switch", {
       name: "Öffentliche Freigaben erlauben",
     });
