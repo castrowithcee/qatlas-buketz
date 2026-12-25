@@ -176,7 +176,10 @@ describe("an own project", () => {
     }
     for (const who of ["owner", "admin", "colleague"] as const) {
       for (const address of ["/hinweise", projects, "/konto/tokens"]) {
-        expect(await html(address, who), `${who} ${address}`).not.toContain(
+        // With the scripts: what the form of a token offers is there alone.
+        const response = await get(address, who);
+        expect(response.status, `${who} ${address}`).toBe(200);
+        expect(await response.text(), `${who} ${address}`).not.toContain(
           "Gartenhaus",
         );
       }
@@ -196,7 +199,8 @@ describe("an own project", () => {
     const mine = await html(`/workspaces/${ws.own}/aufgaben`);
     expect(mine).toContain("Dielen ölen");
     expect(mine).toContain("Gartenhaus");
-    expect(await html("/konto/tokens")).toContain("Gartenhaus");
+    const tokens = await get("/konto/tokens", "member");
+    expect(await tokens.text()).toContain("Gartenhaus");
   });
 
   it("shows who sees a task before it goes to a project of the team", async () => {
