@@ -65,15 +65,101 @@ export class Pace {
 export type Roots = { filter: CheckedFilter } | { ids: string[] };
 
 /** Of what one question to the database brings, so that a table of long texts does not fill the memory. */
-const MAX_BYTES = 100_000_000;
+export const MAX_BYTES = 100_000_000;
 /** Entries that wait for their kept results, per question to the database. */
 const FRESH_PART = 1000;
 
 type Linked = { ids: string[]; hidden: boolean };
+/** Fields of the entries where a way over links ends, or without one of those that are calculated. */
 type Need = { tableId: string; via: string[]; fieldIds: Set<string> };
+/** What a need asks the database for: values without links and lookups, whose value comes with the entries behind. */
+export type AskedNeed = { via: string[]; values: string[]; links: string[] };
+
+export type FoundValues = {
+  /** Null alone for more than MAX_BYTES. */
+  id: string | null;
+  waits: boolean;
+  errors: Record<string, { message: string }> | null;
+  /** In the order of the fields asked for. */
+  values: unknown[];
+  pending: string[] | null;
+};
+export type FoundLinks = {
+  entryId: string;
+  targets: string[];
+  names: (string | null)[] | null;
+  hidden: number;
+};
+type Names = Record<string, string>;
+
+/** Where all of it comes from, as the account that reads sees it. */
+export type SourceReads = {
+  /** Called once and before the others with everything that they will be asked for, the shortest way first. */
+  start?(needs: AskedNeed[]): Promise<void>;
+  values(
+    tableId: string,
+    need: AskedNeed,
+    entries: Roots,
+  ): Promise<FoundValues[]>;
+  /** Of these entries, or of the whole table. */
+  links(
+    tableId: string,
+    need: AskedNeed,
+    fieldId: string,
+    ids: string[] | null,
+  ): Promise<FoundLinks[]>;
+  /** What entries that wait for their kept results are calculated from. One that is missing has none for now. */
+  waiting(ids: string[]): Promise<FormulaSources[]>;
+  options(fieldIds: string[]): Promise<Names>;
+  accounts(ids: string[]): Promise<Names>;
+};
 
 // Much faster than an array of the driver for a whole table.
-const uuids = (ids: string[]) => `{${ids.join()}}`;
+export const uuids = (ids: string[]) => `{${ids.join()}}`;
+
+/** For whoever sees the bases. */
+export function readsOf(client: PoolClient): SourceReads {
+  const namesOf = async (text: string, ids: string[]) => {
+    const { rows } =
+      ids.length > 0
+        ? await client.query<{ id: string; name: string }>(text, [ids])
+        : { rows: [] };
+    return Object.fromEntries(rows.map(({ id, name }) => [id, name]));
+  };
+  return {
+    async values(tableId, { values }, entries) {
+      const { rows } = await client.query<FoundValues>(
+        `SELECT id, waits, errors, "values", pending FROM app.base_formula_values($1, $2::uuid[], $3::uuid[], $4::jsonb, $5)`,
+        [
+          tableId,
+          uuids(values),
+          "ids" in entries ? uuids(entries.ids) : null,
+          JSON.stringify("ids" in entries ? {} : entries),
+          MAX_BYTES,
+        ],
+      );
+      return rows;
+    },
+    async links(tableId, _need, fieldId, ids) {
+      const { rows } = await client.query<FoundLinks>(
+        `SELECT entry_id AS "entryId", targets, names, hidden FROM app.base_formula_links($1, $2, $3::uuid[])`,
+        [tableId, fieldId, ids && uuids(ids)],
+      );
+      return rows;
+    },
+    waiting: (ids) => selectSources(client, ids, false),
+    options: (fieldIds) =>
+      namesOf(
+        "SELECT id, name FROM base_field_option WHERE field_id = ANY ($1::uuid[])",
+        fieldIds,
+      ),
+    accounts: (ids) =>
+      namesOf(
+        "SELECT id, name FROM auth_user WHERE id = ANY ($1::uuid[])",
+        ids,
+      ),
+  };
+}
 
 function mapOf<Value>(maps: Map<string, Map<string, Value>>, key: string) {
   const found = maps.get(key) ?? new Map<string, Value>();
@@ -92,8 +178,8 @@ export class EntrySources {
   /** Of links and lookups, which can be long lists that many entries read. */
   private readonly known = new Map<string, Map<string, FormulaInput>>();
   private readonly byId: ReadonlyMap<string, PlannedField>;
-  /** The field that names the entries of each table. */
-  private readonly naming = new Map<string, PlannedField>();
+  /** The field that names the entries of each table, null where that must not be told. */
+  private readonly naming = new Map<string, PlannedField | null>();
   /** Of tasks, projects and pages. */
   private readonly names = new Map<string, string | null>();
   private named: Pick<FormulaSources, "options" | "accounts"> = {
@@ -101,14 +187,21 @@ export class EntrySources {
     accounts: {},
   };
 
-  /** fields are those of all tables that the formulas can reach, as the account sees them. */
+  /**
+   * fields are those of all tables that the formulas can reach, as the account sees them. names has the field that
+   * names the entries of each table by its id, the first one of each without it.
+   */
   constructor(
-    private readonly client: PoolClient,
+    private readonly reads: SourceReads,
     fields: PlannedField[],
     private readonly pace: Pace,
+    names?: Record<string, string | null>,
   ) {
     this.byId = new Map(fields.map((field) => [field.id, field]));
-    for (const field of fields) {
+    for (const [tableId, id] of Object.entries(names ?? {})) {
+      this.naming.set(tableId, this.byId.get(id ?? "") ?? null);
+    }
+    for (const field of names ? [] : fields) {
       if (!this.naming.has(field.tableId))
         this.naming.set(field.tableId, field);
     }
@@ -121,7 +214,12 @@ export class EntrySources {
     roots: Roots,
   ): Promise<string[]> {
     const reached = new Map<string, string[]>();
-    for (const need of this.needsOf(tableId, formulas)) {
+    const needs = this.needsOf(tableId, formulas).map((need) => ({
+      ...need,
+      asked: this.askedOf(need),
+    }));
+    await this.reads.start?.(needs.map(({ asked }) => asked));
+    for (const need of needs) {
       const { via } = need;
       let entries = roots;
       if (via.length > 0) {
@@ -172,6 +270,20 @@ export class EntrySources {
     return [...needs.values()].sort((a, b) => a.via.length - b.via.length);
   }
 
+  private askedOf({ via, fieldIds }: Need): AskedNeed {
+    const fields = [...fieldIds].map((id) => this.byId.get(id)!);
+    const idsOf = (some: PlannedField[]) => some.map(({ id }) => id);
+    return {
+      via,
+      values: idsOf(
+        fields.filter(({ type }) => type !== "link" && type !== "lookup"),
+      ),
+      links: idsOf(
+        fields.filter((field) => field.type === "link" && !isHiddenLink(field)),
+      ),
+    };
+  }
+
   private async targetsOf(linkId: string, from: string[]): Promise<string[]> {
     const links = this.links.get(linkId);
     const targets = new Set<string>();
@@ -184,45 +296,25 @@ export class EntrySources {
   }
 
   private async loadEntries(
-    { tableId, fieldIds }: Need,
+    { tableId, asked }: Need & { asked: AskedNeed },
     entries: Roots,
   ): Promise<string[]> {
     if ("ids" in entries && entries.ids.length === 0) return [];
-    const fields = [...fieldIds].map((id) => this.byId.get(id)!);
-    const own = fields.filter(
-      ({ type }) => type !== "link" && type !== "lookup",
-    );
-    const ids = await this.loadValues(tableId, own, entries);
+    const ids = await this.loadValues(tableId, asked, entries);
     const isWhole = "filter" in entries && isEmptyFilter(entries.filter);
-    for (const field of fields) {
-      if (field.type === "link" && !isHiddenLink(field)) {
-        await this.loadLinks(field, isWhole ? null : ids);
-      }
+    for (const fieldId of asked.links) {
+      await this.loadLinks(tableId, asked, fieldId, isWhole ? null : ids);
     }
     return ids;
   }
 
   private async loadValues(
     tableId: string,
-    fields: PlannedField[],
+    asked: AskedNeed,
     entries: Roots,
   ): Promise<string[]> {
-    const { rows } = await this.client.query<{
-      id: string | null;
-      waits: boolean;
-      errors: Record<string, { message: string }> | null;
-      values: unknown[];
-      pending: string[] | null;
-    }>(
-      `SELECT id, waits, errors, "values", pending FROM app.base_formula_values($1, $2::uuid[], $3::uuid[], $4::jsonb, $5)`,
-      [
-        tableId,
-        uuids(fields.map(({ id }) => id)),
-        "ids" in entries ? uuids(entries.ids) : null,
-        JSON.stringify("ids" in entries ? {} : entries),
-        MAX_BYTES,
-      ],
-    );
+    const fields = asked.values.map((id) => this.byId.get(id)!);
+    const rows = await this.reads.values(tableId, asked, entries);
     const maps = fields.map(({ id }) => mapOf(this.values, id));
     const isTime = fields.map(
       ({ type }) => type === "created_at" || type === "updated_at",
@@ -273,10 +365,12 @@ export class EntrySources {
     for (const { id: fieldId } of kept) {
       for (const id of ids) this.values.get(fieldId)?.delete(id);
     }
-    for (const sources of await selectSources(this.client, ids, false)) {
+    const missing = new Set(ids);
+    for (const sources of await this.reads.waiting(ids)) {
       const results = await calculateEntries(sources, this.pace.until);
       if (results.length < sources.entries.length) throw new TooSlow();
       for (const { id, values, errors, unavailable = [] } of results) {
+        missing.delete(id);
         this.setProblems(id, kept, errors);
         for (const fieldId of unavailable) this.setPending(fieldId, id);
         for (const { id: fieldId } of kept) {
@@ -285,20 +379,20 @@ export class EntrySources {
         }
       }
     }
+    for (const id of missing) {
+      for (const { id: fieldId } of kept) this.setPending(fieldId, id);
+    }
     if (this.pace.isDue()) await this.pace.rest();
   }
 
-  private async loadLinks({ id, tableId }: PlannedField, ids: string[] | null) {
-    const { rows } = await this.client.query<{
-      entryId: string;
-      targets: string[];
-      names: (string | null)[] | null;
-      hidden: number;
-    }>(
-      `SELECT entry_id AS "entryId", targets, names, hidden FROM app.base_formula_links($1, $2, $3::uuid[])`,
-      [tableId, id, ids && uuids(ids)],
-    );
-    const links = mapOf(this.links, id);
+  private async loadLinks(
+    tableId: string,
+    asked: AskedNeed,
+    fieldId: string,
+    ids: string[] | null,
+  ) {
+    const rows = await this.reads.links(tableId, asked, fieldId, ids);
+    const links = mapOf(this.links, fieldId);
     for (const { entryId, targets, names, hidden } of rows) {
       if (this.pace.isDue()) await this.pace.rest();
       links.set(entryId, { ids: targets, hidden: hidden > 0 });
@@ -316,22 +410,9 @@ export class EntrySources {
       if (!["person", "created_by", "updated_by"].includes(type)) continue;
       for (const value of values.values()) accountIds.add(String(value));
     }
-    const namesOf = async (text: string, ids: string[]) => {
-      const { rows } =
-        ids.length > 0
-          ? await this.client.query<{ id: string; name: string }>(text, [ids])
-          : { rows: [] };
-      return Object.fromEntries(rows.map(({ id, name }) => [id, name]));
-    };
     this.named = {
-      options: await namesOf(
-        "SELECT id, name FROM base_field_option WHERE field_id = ANY ($1::uuid[])",
-        choosing,
-      ),
-      accounts: await namesOf(
-        "SELECT id, name FROM auth_user WHERE id = ANY ($1::uuid[])",
-        [...accountIds],
-      ),
+      options: await this.reads.options(choosing),
+      accounts: await this.reads.accounts([...accountIds]),
     };
   }
 
@@ -376,6 +457,7 @@ export class EntrySources {
     if (!ids) return UNAVAILABLE;
     const naming =
       field.link?.target && this.naming.get(field.link.target.tableId);
+    if (naming === null) return UNAVAILABLE;
     return ids.map((id) => ({
       id,
       name: naming ? this.nameOf(naming, id) : (this.names.get(id) ?? null),
