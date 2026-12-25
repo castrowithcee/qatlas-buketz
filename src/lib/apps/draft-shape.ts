@@ -11,6 +11,7 @@ import {
 import { holdsNoValue } from "@/lib/fields/value";
 import {
   isChangeable,
+  notAsked,
   type AppBlock,
   type AppDocument,
   type AppSource,
@@ -18,7 +19,7 @@ import {
   type PublishedApp,
 } from "./format";
 import type { AppValue } from "./entries";
-import type { OpenAppBlock } from "./use";
+import type { FormField, OpenAppBlock } from "./use";
 
 /**
  * A draft in the form that the blocks draw, without database access. It follows what app.shown_version and its helpers
@@ -151,6 +152,11 @@ const isNumber = (field: EntryField) => {
   return !!as && !as.list && as.type === "number";
 };
 
+/** What a form tells of a field that it asks for, besides what the document says. */
+export type LookOf = (
+  fieldId: string,
+) => Pick<FormField, "name" | "multiple" | "format" | "options">;
+
 type Draws = {
   /** Null when the view cannot be drawn. */
   view: (block: Extract<AppBlock, { type: "view" }>) =>
@@ -161,7 +167,8 @@ type Draws = {
       })
     | null;
   field: (tableId: string | undefined, id: string) => EntryField | undefined;
-  nameOf: (id: string) => string;
+  lookOf: LookOf;
+  source: AppSource;
   /** Fields that say whose an entry is, anywhere in the app. Nobody changes them through it. */
   fixed: ReadonlySet<string>;
 };
@@ -170,7 +177,7 @@ type Draws = {
 export function drawnBlock(
   block: AppBlock,
   tableId: string | undefined,
-  { view, field, nameOf, fixed }: Draws,
+  { view, field, lookOf, source, fixed }: Draws,
 ): { block: OpenAppBlock; named: string[]; changed: string[] } | null {
   const { id, x, y, w, h, background, type } = block;
   const frame = without({ id, type, x, y, w, h, background });
@@ -207,14 +214,18 @@ export function drawnBlock(
       return done({
         title: block.title,
         thanks: block.thanks,
-        fields: block.fields.map(({ fieldId, label, required }) =>
-          without({
+        fields: block.fields.map(({ fieldId, label, required }) => {
+          const { name, ...look } = lookOf(fieldId);
+          const demanded = source.tables.get(block.tableId)?.demanded;
+          return without({
             fieldId,
-            required,
-            name: label ?? nameOf(fieldId),
+            required: demanded?.has(fieldId) || required,
+            name: label ?? name,
             type: field(block.tableId, fieldId)!.type,
-          }),
-        ),
+            ...look,
+          });
+        }),
+        closed: notAsked(block, source).length > 0 || undefined,
       });
     case "view": {
       const drawn = view(block);
@@ -313,7 +324,7 @@ const ownFields = ({ pages }: AppDocument) =>
 export function drawnBlocks(
   loaded: Drawable,
   page: AppDocument["pages"][number],
-  nameOf: (id: string) => string = () => "",
+  lookOf: LookOf = () => ({ name: "" }),
 ) {
   const { kept, source } = loaded;
   const left = kept.app.pages.find(({ id }) => id === page.id);
@@ -331,7 +342,8 @@ export function drawnBlocks(
     const drawn = drawnBlock(block, tableId, {
       view: (one) => viewOf(loaded, one),
       field: find,
-      nameOf,
+      lookOf,
+      source,
       fixed: ownFields(loaded.document),
     });
     return drawn ? [drawn] : [];

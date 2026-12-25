@@ -11,6 +11,10 @@ import type {
   RestoreBaseAppResult,
   SaveBaseAppDraftResult,
 } from "@/lib/apps";
+import {
+  APP_ADDRESS_MAX_LENGTH,
+  APP_ADDRESS_MIN_LENGTH,
+} from "@/lib/apps/address-rules";
 import { MAX_VIEWS_BYTES } from "@/lib/apps/format";
 
 type Refusal = Exclude<
@@ -64,6 +68,25 @@ export function throwBaseAppRefusal(result: Refusal): never {
         message: "Not another app of this base.",
         field: "after",
         next: "Name another app of this base, or null for the front.",
+      });
+    case "invalid_address":
+      throw errors.invalidRequest(
+        `The name in the address has ${APP_ADDRESS_MIN_LENGTH} to ${APP_ADDRESS_MAX_LENGTH} characters, only a to z, 0 to 9 and single hyphens between them, and does not look like an id.`,
+        "address",
+      );
+    case "reserved_address":
+      throw errors.invalidRequest(
+        "Buketz keeps this name for itself.",
+        "address",
+        "Send another name, or null for none.",
+      );
+    case "address_taken":
+      throw new ApiError({
+        status: 409,
+        code: "address_taken",
+        message: "Another app has or had this name in its address.",
+        field: "address",
+        next: "Send another name, or null for none.",
       });
     case "invalid_document": {
       const { path, message } = result.issues[0]!;

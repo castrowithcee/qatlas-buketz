@@ -42,6 +42,7 @@ import {
   WINES,
 } from "./test-draft";
 
+const ruleId = "50000000-0000-4000-8000-000000000001";
 const server = vi.hoisted(() => ({
   save: vi.fn(),
   createPage: vi.fn(),
@@ -336,6 +337,27 @@ describe("a page of kind list", () => {
     expect(
       block(/Feld „Weingut“/).firstElementChild!.hasAttribute("inert"),
     ).toBe(true);
+  });
+
+  it("draws forms and buttons, without anything to send or press", async () => {
+    await open(
+      wines(
+        {
+          ...frame("form", 0, 0, 5, 7),
+          type: "form",
+          tableId: WINES,
+          title: "Neuer Wein",
+          fields: [{ fieldId: MAKER }],
+        },
+        { ...frame("press", 0, 7, 3, 1), type: "button", ruleId, label: "Los" },
+      ),
+    );
+    await waitFor(() =>
+      expect(block(/^Knopf „Los“/).textContent).toContain("nichts gesendet"),
+    );
+    const form = block(/^Formular „Neuer Wein“/);
+    expect(form.querySelector("fieldset")!.disabled).toBe(true);
+    expect(form.querySelector("[type=submit]")).toBeNull();
   });
 
   it("adds the fields that are not there yet, and loads only the entry anew", async () => {

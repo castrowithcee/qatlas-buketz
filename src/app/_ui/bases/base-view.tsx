@@ -238,7 +238,12 @@ export function BaseView({
   }
 
   if (problem === "hidden") {
-    return <p data-live-bar>Base: Keine Berechtigung</p>;
+    // Nothing more comes, so the page keeps no room for it.
+    return (
+      <p data-live-bar aria-busy={false}>
+        Base: Keine Berechtigung
+      </p>
+    );
   }
   if (!answer || !base) {
     return (

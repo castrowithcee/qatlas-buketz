@@ -35,12 +35,16 @@ export type BaseApp = {
   icon: string | null;
   /** #rrggbb. */
   color: string | null;
+  /** Its name in /a/<name>, null while only its id stands there. */
+  address: string | null;
   /** Since when it is what others see of it now, null while it is not published. */
   publishedAt: string | null;
   /** Null for whoever does not manage the base. */
   management: {
-    /** Of name, description, symbol and order. */
+    /** Of everything here but the content. */
     version: number;
+    /** Whether the sign-in at its address shows name, icon and color to everybody. */
+    showsAtSignIn: boolean;
     draftVersion: number;
     /** The number of the version in use. */
     published: number | null;
@@ -56,12 +60,12 @@ export type BaseApp = {
 type Row = BaseApp & { position: string };
 
 const COLUMNS =
-  'a.id, a.base_id AS "baseId", a.name, a.description, a.icon, a.color, a.position::text AS position';
+  'a.id, a.base_id AS "baseId", a.name, a.description, a.icon, a.color, a.address, a.position::text AS position';
 const SHOWN = `SELECT ${COLUMNS}, ${instant("a.shown_since")} AS "publishedAt", NULL AS management
   FROM published_base_app a WHERE a.base_id = $1`;
 const MANAGED = `SELECT ${COLUMNS}, ${instant("v.shown_since")} AS "publishedAt",
        json_build_object(
-         'version', a.version, 'draftVersion', d.version, 'published', v.number,
+         'version', a.version, 'showsAtSignIn', a.shows_at_sign_in, 'draftVersion', d.version, 'published', v.number,
          'createdAt', ${instant("a.created_at")}, 'createdBy', a.created_by, 'createdByToken', a.created_by_token,
          'updatedAt', ${instant("a.updated_at")}, 'updatedBy', a.updated_by, 'updatedByToken', a.updated_by_token
        ) AS management
@@ -78,6 +82,7 @@ const toApp = ({
   description,
   icon,
   color,
+  address,
   publishedAt,
   management,
 }: Row): BaseApp => ({
@@ -87,6 +92,7 @@ const toApp = ({
   description,
   icon: knownSymbol(icon),
   color,
+  address,
   publishedAt,
   management,
 });

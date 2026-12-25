@@ -46,6 +46,10 @@ export const appBlockFileParamsSchema = appBlockEntryParamsSchema.extend({
   fileId: z.uuid(),
 });
 
+export const appButtonRunParamsSchema = appBlockEntryParamsSchema.extend({
+  runId: z.uuid(),
+});
+
 /** Always in the form of a saved view, and checked as far as that goes without a table. */
 const filter = entryFilter
   .transform((sent, ctx) => {
@@ -62,7 +66,7 @@ const filter = entryFilter
   .meta({
     description: `Only entries that meet it as well, in the two forms that the list of the entries of a table takes, with at most ${MAX_CONDITIONS} conditions. Only by fields that are shown here: any other is refused like one that does not exist. "ich" stands for the account. It never finds what the app holds back.`,
   });
-const q = z
+export const wantedText = z
   .string()
   .trim()
   .min(1)
@@ -70,11 +74,11 @@ const q = z
   .refine((text) => !text.includes("\0") && text.isWellFormed(), {
     message: "Holds characters that cannot be stored.",
   })
-  .optional()
-  .meta({
-    description:
-      "Only entries with this text, regardless of case, in the name or in a shown field with a text.",
-  });
+  .optional();
+const q = wantedText.meta({
+  description:
+    "Only entries with this text, regardless of case, in the name or in a shown field with a text.",
+});
 const sort = names(
   (name) => name === "name" || isFieldName(name),
   "name or values.<fieldId>",

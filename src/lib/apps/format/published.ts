@@ -163,7 +163,9 @@ export function withoutGaps(
     const blocks = page.blocks.flatMap((block): AppBlock[] => {
       const fields = lost(block.id, "field");
       const editable = lost(block.id, "editable");
-      const rest = (byPlace.get(block.id)?.length ?? 0) - editable.size;
+      // A form that lacks a field that its table demands stays, only nobody can send it.
+      const kept = editable.size + lost(block.id, "required").size;
+      const rest = (byPlace.get(block.id)?.length ?? 0) - kept;
       if (block.type === "form" && rest === fields.size) {
         const left = block.fields.filter(({ fieldId }) => !fields.has(fieldId));
         return left.length > 0 ? [{ ...block, fields: left }] : [];

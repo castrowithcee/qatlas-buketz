@@ -128,11 +128,18 @@ const READS: {
   },
   linked: (_, { named, list, tell }) =>
     named.forEach((id) => tell(id, "value", list!)),
-  form: ({ tableId, fields }, { tell }) => {
+  form: ({ tableId, fields }, { publication, window: open, tell }) => {
     const window = { tableId, own: null, filters: [], lists: false };
     for (const { fieldId } of fields) {
       tell(fieldId, "form", window);
       tell(fieldId, "form", window, true);
+      // Whoever fills in a link looks for the entries of the other table by their names.
+      const linked = publication.source.links.get(fieldId);
+      const name = linked && publication.names[linked];
+      if (!name) continue;
+      const read = { ...window, tableId: linked, lists: true };
+      open(read);
+      tell(name, "name", read);
     }
   },
   view: (block, { named, changed, publication, window, tell }) => {

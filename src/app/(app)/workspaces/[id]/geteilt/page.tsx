@@ -118,7 +118,7 @@ export default async function SharedPagesPage({
       {hasApps && (
         <section className="flex min-w-0 flex-col gap-2">
           <h2 className="text-base font-semibold">Apps</h2>
-          <SharedAppList workspaceId={id} apps={apps.items} />
+          <SharedAppList apps={apps.items} />
           <Parts
             first={appsAfter && address(APPS_AFTER, null)}
             further={apps.next && address(APPS_AFTER, apps.next)}

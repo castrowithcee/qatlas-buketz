@@ -131,6 +131,7 @@ async function selectScopeOptions(
        FROM workspace w
       WHERE EXISTS (SELECT 1 FROM workspace_member m
                      WHERE m.workspace_id = w.id AND m.user_id = $1)
+        AND NOT app.is_workspace_deleted(w.id)
       ORDER BY lower(w.name), w.id`,
     [accountId],
   );

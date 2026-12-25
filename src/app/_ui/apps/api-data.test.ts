@@ -173,3 +173,30 @@ it("does not ask for an entry that no address of one can name", async () => {
   expect(await data.entry("../../me", signal)).toBeNull();
   expect(asked).toEqual([]);
 });
+
+it("tells what came of a sent form, and fails when nothing did", async () => {
+  let next: Response;
+  vi.stubGlobal("fetch", async () => next);
+  const send = () => data.edit!.send!("b", { f: "x" }, "key-1");
+  const cases = [
+    [204, null, { status: "sent" }],
+    [401, {}, { status: "later" }],
+    [429, {}, { status: "later" }],
+    [403, {}, { status: "refused" }],
+    [404, {}, { status: "gone" }],
+    [409, { error: { code: "form_unavailable" } }, { status: "closed" }],
+    [
+      400,
+      { error: { field: "values.f" } },
+      { status: "invalid", fieldId: "f" },
+    ],
+  ] as const;
+  for (const [status, body, expected] of cases) {
+    next = body
+      ? Response.json(body, { status })
+      : new Response(null, { status });
+    expect(await send()).toEqual(expected);
+  }
+  next = Response.json({}, { status: 500 });
+  await expect(send()).rejects.toThrow("500");
+});

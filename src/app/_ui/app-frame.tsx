@@ -8,6 +8,7 @@ import type { NavAccount } from "./account-menu";
 import { useAppReturn } from "./app-return";
 import { Button } from "./button";
 import { CONTENT_ID } from "./content-id";
+import type { DeletedPlace } from "./deleted-workspaces";
 import { EdgeBack } from "./edge-back";
 import {
   lastWorkspace,
@@ -121,6 +122,7 @@ export function AppFrame({
   account,
   prefs,
   symbols,
+  deleted = [],
   children,
 }: {
   workspaces: NavWorkspace[];
@@ -128,6 +130,8 @@ export function AppFrame({
   prefs: DevicePrefs;
   /** Of all places that the account sees. */
   symbols: ShownSymbols;
+  /** Workspaces the account can take back. */
+  deleted?: DeletedPlace[];
   children: ReactNode;
 }) {
   const pathname = usePathname();
@@ -152,7 +156,9 @@ export function AppFrame({
     // No way back that the link of the settings would load ahead of time.
     inSettings: frame !== null || isInspected,
     isSettings: (path) => settingsFrame(path, workspaces, account) !== null,
-    fallback: selected ? workspaceHome(selected) : HOME_PATH,
+    // Whether somebody with shared things has a place in the workspace at all, only the start page decides.
+    fallback:
+      selected && !selected.hasShared ? workspaceHome(selected) : HOME_PATH,
   });
   const {
     width,
@@ -165,6 +171,7 @@ export function AppFrame({
   } = useSidebar(prefs);
   const shared = {
     workspaces,
+    deleted,
     selected,
     account,
     pathname,

@@ -341,6 +341,7 @@ describe("building an app", () => {
     );
     expect(app).toMatchObject({
       baseId: base,
+      address: null,
       name: "Lager",
       description: "Der Keller",
       icon: "wine",

@@ -6,7 +6,7 @@ import { UUID } from "@/lib/bases/shared";
 import { withActingAccount } from "@/lib/db";
 import type { BaseFieldType } from "@/lib/fields/value";
 import { personSql, type EntryActor } from "@/lib/tasks/sql";
-import { drawnBlocks } from "./draft-shape";
+import { drawnBlocks, type LookOf } from "./draft-shape";
 import type { AppOption } from "./entries";
 import {
   copyViews,
@@ -178,6 +178,33 @@ async function fieldLooks(
   );
 }
 
+/** What forms tell of the fields that they ask for, as app.shown_version does. */
+async function formLooks(
+  client: PoolClient,
+  fieldIds: string[],
+): Promise<Map<string, ReturnType<LookOf>>> {
+  if (fieldIds.length === 0) return new Map();
+  const { rows } = await client.query<
+    ReturnType<LookOf> & { id: string; type: BaseFieldType }
+  >(
+    `SELECT f.id, f.name, f.type, f.multiple,
+            CASE WHEN f.number_format IN ('currency', 'percent')
+              THEN jsonb_strip_nulls(jsonb_build_object('kind', f.number_format, 'currency', f.currency)) END AS format,
+            CASE WHEN f.type IN ('single_select', 'multi_select') THEN (
+              SELECT COALESCE(jsonb_agg(jsonb_build_object('id', o.id, 'name', o.name, 'color', o.color)
+                                        ORDER BY o.position, o.id), '[]')
+                FROM base_field_option o WHERE o.field_id = f.id AND o.active) END AS options
+       FROM base_field f WHERE f.id = ANY ($1::uuid[])`,
+    [fieldIds],
+  );
+  return new Map(
+    rows.map(({ id, type, multiple, ...look }) => [
+      id,
+      { ...look, ...(type === "link" && { multiple }) },
+    ]),
+  );
+}
+
 export async function drawDraft(
   client: PoolClient,
   loaded: LoadedDraft,
@@ -188,16 +215,12 @@ export async function drawDraft(
       block.type === "form" ? block.fields.map(({ fieldId }) => fieldId) : [],
     ),
   );
-  const { rows } = await client.query<{ id: string; name: string }>(
-    "SELECT id, name FROM base_field WHERE id = ANY ($1::uuid[])",
-    [formIds],
-  );
-  const names = new Map(rows.map(({ id, name }) => [id, name]));
+  const looks = await formLooks(client, formIds);
   const named = new Set<string>();
   const changed = new Set<string>();
   const pages = document.pages.map((page): OpenAppPage => {
     const blocks: OpenAppBlock[] = [];
-    for (const drawn of drawnBlocks(loaded, page, (id) => names.get(id)!)) {
+    for (const drawn of drawnBlocks(loaded, page, (id) => looks.get(id)!)) {
       blocks.push(drawn.block);
       drawn.named.forEach((id) => named.add(id));
       drawn.changed.forEach((id) => changed.add(id));

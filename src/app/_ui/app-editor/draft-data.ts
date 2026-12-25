@@ -8,7 +8,9 @@ export const draftAppData = (
   appId: string,
   pageId: string,
   editableNote = "In der App änderbar. Im Editor wird nur gelesen.",
+  lockedNote = "Im Editor wird nichts gesendet oder ausgelöst.",
 ): AppData => ({
   ...readAppData(`${appDraftDataPath(workspaceId, appId)}/pages/${pageId}`),
   editableNote,
+  lockedNote,
 });

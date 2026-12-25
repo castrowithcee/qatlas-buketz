@@ -1,15 +1,28 @@
+import type { Metadata } from "next";
+import { appDeviceMetadata, AppManifestLink } from "@/app/_ui/apps/device";
 import { EmptyState } from "@/app/_ui/empty-state";
 import { GapList } from "@/app/_ui/apps/gap-list";
 import { gapNotes } from "@/app/_ui/apps/gap-notes";
 import { OpenedPage, OpenedPageAs } from "./opened-page";
 import { requireAppPage, requireAppPageAs } from "./opened";
 
-type Address = { id: string; appId: string; pageId?: string };
-type AddressAs = Address & { personId: string };
+type Address = { adresse: string; pageId?: string };
+type AddressAs = {
+  id: string;
+  appId: string;
+  personId: string;
+  pageId?: string;
+};
 
-export async function appMetadata({ id, appId, pageId }: Address) {
-  const { app, page } = await requireAppPage(id, appId, pageId);
-  return { title: page ? `${page.name} – ${app.name}` : app.name };
+export async function appMetadata({
+  adresse,
+  pageId,
+}: Address): Promise<Metadata> {
+  const { app, address, page } = await requireAppPage(adresse, pageId);
+  return {
+    title: page ? `${page.name} – ${app.name}` : app.name,
+    ...appDeviceMetadata(address, app.name),
+  };
 }
 
 export async function appAsMetadata(address: AddressAs) {
@@ -30,15 +43,15 @@ const Title = ({ children }: { children: string }) => (
 );
 
 /** One page of the app, and for whoever manages its base what is missing in it. */
-export async function AppScreen({ id, appId, pageId }: Address) {
-  const { app, page, account, readOrigin } = await requireAppPage(
-    id,
-    appId,
+export async function AppScreen({ adresse, pageId }: Address) {
+  const { app, address, page, account, readOrigin } = await requireAppPage(
+    adresse,
     pageId,
   );
   const { published } = (await readOrigin()) ?? {};
   return (
     <>
+      <AppManifestLink address={address} />
       {published && <GapList notes={gapNotes(published)} />}
       <Title>{page?.name ?? app.name}</Title>
       {page ? (
@@ -49,6 +62,7 @@ export async function AppScreen({ id, appId, pageId }: Address) {
           fields={app.fields}
           timeZone={app.timeZone}
           account={account}
+          canEdit={app.canEdit}
         />
       ) : (
         <EmptyState title="Noch keine Seiten">
