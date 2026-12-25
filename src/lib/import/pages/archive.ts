@@ -9,19 +9,13 @@ import { ConversionError, readArchivePages } from "@/lib/pages/collab";
 import { normalizePageTitle } from "@/lib/pages/rules";
 import { MAX_ENTRY_BYTES } from "@/lib/reader/protocol";
 import { SYMBOL_IMAGE_MAX_BYTES } from "@/lib/symbols/rules";
+import { readEntries, type ArchiveEntry, type StoredContent } from "../archive";
 import type { ContentError } from "./analyze";
 import { checkEntries, objectsOf, readManifest } from "./archive-manifest";
 import type { ArchivePage, ArchivePagesInput } from "./archive-page";
 import { failedPage } from "./archive-targets";
 import { normalizePath } from "./collection";
-import {
-  readEntries,
-  storeContents,
-  unpackEntries,
-  type ArchiveEntry,
-  type StoredContent,
-  type StoredContents,
-} from "./contents";
+import { storeContents, unpackEntries, type StoredContents } from "./contents";
 import { PageImportFailure, whileCurrent, type PageImportJob } from "./job";
 import { ITEMS, storeItems, type Item } from "./read";
 import { isTypeName, MAX_IMPORT_ITEMS } from "./rules";

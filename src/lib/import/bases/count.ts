@@ -54,6 +54,8 @@ type Counted = {
   values: Both;
   /** One that both ends name counts at each. */
   links: Both;
+  /** At each entry that names one, in a field that takes files or attached. */
+  files: Both;
   exceptions: number;
   /** Entries of earlier imports from the same source that this one does not name. */
   absentEntries: number;
@@ -64,7 +66,7 @@ export type ReconciledBaseField = {
   name: string;
   action: BaseMappingAction;
   fieldId: string | null;
-  /** Entries with a value, of a link field its links. */
+  /** Entries with a value, of a link field its links and of one with files these. */
   source: number;
   /** Null for a field that Buketz fills itself. */
   base: number | null;
@@ -72,6 +74,10 @@ export type ReconciledBaseField = {
 export type BaseReconciliation = Counted & {
   /** What the import was to add to the base and what is not there. */
   structure: StructureGap[];
+  /** The files of an archive themselves, each once, by what the tables and the storage hold. */
+  contents: Both & Record<"different" | "missing", number>;
+  /** Those of the archive. */
+  folders: Both;
   /** In the order of the source. */
   tables: (Counted & {
     /** Id in the source. */
@@ -87,6 +93,7 @@ const nothing = (): Counted => ({
   entries: { source: 0, base: 0, different: 0, missing: 0, skipped: 0 },
   values: { source: 0, base: 0 },
   links: { source: 0, base: 0 },
+  files: { source: 0, base: 0 },
   exceptions: 0,
   absentEntries: 0,
 });
@@ -96,6 +103,8 @@ export const nothingCounted = (
 ): BaseReconciliation => ({
   ...nothing(),
   structure: [],
+  contents: { source: 0, base: 0, different: 0, missing: 0 },
+  folders: { source: 0, base: 0 },
   tables: [...plan.tables.values()].map(({ source, entry, fields }) => ({
     table: source.id,
     name: source.name,
@@ -140,11 +149,19 @@ export function countBaseEntry(
     if (raw === undefined) continue;
     const value = (target && current?.values[target.id]) ?? null;
     // What leads out of the file is no link in the base, but its names as text.
-    const isLink = type === "link";
+    const list = type === "link" ? "links" : type === "file" ? "files" : null;
     const links = linked.get(source.id)?.length ?? 0;
+    const isNothing = isEmpty(raw) && links === 0;
     const both = {
-      source: isLink ? links : isEmpty(raw) && links === 0 ? 0 : 1,
-      base: isLink
+      source:
+        type === "link"
+          ? links
+          : isNothing
+            ? 0
+            : type === "file"
+              ? new Set([raw].flat()).size
+              : 1,
+      base: list
         ? Array.isArray(value)
           ? value.length
           : 0
@@ -156,9 +173,13 @@ export function countBaseEntry(
     if (field.base === null) continue;
     field.base += both.base;
     for (const counted of [total, table]) {
-      const counts = isLink ? counted.links : counted.values;
+      const counts = counted[list ?? "values"];
       counts.source += both.source;
       counts.base += both.base;
     }
+  }
+  for (const { files } of data.attachments ? [total, table] : []) {
+    files.source += new Set(data.attachments!.files).size;
+    files.base += current?.attachments?.length ?? 0;
   }
 }

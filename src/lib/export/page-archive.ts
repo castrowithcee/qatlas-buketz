@@ -20,7 +20,7 @@ import type { ExportScope } from "@/lib/places/private";
 import { getSymbolForExport } from "@/lib/symbols/export";
 import { SYMBOL_IMAGE_TYPES, type SymbolImageType } from "@/lib/symbols/rules";
 import { getTeamspace } from "@/lib/teamspaces";
-import { closedWith, nameInArchive } from "./archive";
+import { closedWith } from "./archive";
 import { pageFile } from "./frontmatter";
 import {
   heldDelivery,
@@ -28,7 +28,7 @@ import {
   type HeldDelivery,
 } from "./held-delivery";
 import { gathered } from "./json";
-import { safeBaseName } from "./names";
+import { nameInArchive, safeBaseName } from "./names";
 import {
   PAGE_ARCHIVE_FORMAT,
   PAGE_ARCHIVE_FORMAT_VERSION,
