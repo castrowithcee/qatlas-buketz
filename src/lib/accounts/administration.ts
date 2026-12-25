@@ -40,14 +40,23 @@ export type AccountSummary = {
 export type AccountPageCursor = { name: string; id: string };
 
 export type AccountEventAction =
-  "locked" | "unlocked" | "password_reset" | "second_factor_reset" | "deleted";
+  | "locked"
+  | "unlocked"
+  | "password_reset"
+  | "second_factor_reset"
+  | "deleted"
+  | "workspace_deleted"
+  | "workspace_restored";
 
 export type AccountEvent = {
   id: string;
   createdAt: Date;
   action: AccountEventAction;
   actor: { id: string; name: string } | null;
+  /** Null for a workspace. */
   target: { id: string; name: string } | null;
+  /** Of the deletion of one and its end. The name is null once it is deleted for good. */
+  workspace: { id: string; name: string | null } | null;
 };
 
 const MAX_PAGE_SIZE = 100;
@@ -173,7 +182,9 @@ export async function listAccountEvents(
   return withActingAccount(admin.actor, async (client) => {
     const result = await client.query<AccountEvent>(
       `SELECT e.id::text AS id, e.created_at AS "createdAt", e.action,
-              ${account("actor_id")} AS actor, ${account("target_id")} AS target
+              ${account("actor_id")} AS actor, ${account("target_id")} AS target,
+              CASE WHEN e.workspace_id IS NOT NULL THEN json_build_object('id', e.workspace_id, 'name',
+                (SELECT w.name FROM workspace w WHERE w.id = e.workspace_id)) END AS workspace
          FROM account_event e
         WHERE ($1::bigint IS NULL OR e.id < $1::bigint)
           AND ($3::text IS NULL OR e.action = $3::text)

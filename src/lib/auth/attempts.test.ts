@@ -45,6 +45,7 @@ vi.stubEnv("PUBLIC_URL", ORIGIN);
 vi.stubEnv("BETTER_AUTH_SECRET", SECRET);
 const { createAuth } = await import("./server");
 const { addressCounterKeys } = await import("./attempts");
+const { confirmTotpCode } = await import("./confirm-code");
 
 type Row = Record<string, unknown>;
 type Tables = Record<string, Row[]>;
@@ -130,6 +131,11 @@ class Browser {
       else this.cookies.set(name!, value!);
     }
     return response;
+  }
+
+  get headers() {
+    const cookie = [...this.cookies].map((pair) => pair.join("=")).join("; ");
+    return new Headers({ cookie });
   }
 
   signIn(email: string, password = KEEPS) {
@@ -340,6 +346,36 @@ describe("the second factor", () => {
     expect(await refused.json()).toMatchObject({ retryAfter: 90 });
     left.set("second-factor:anna", 1);
     expect((await backup(backupCodes[0]!)).status).toBe(200);
+  });
+
+  it("confirms an operation of whoever is signed in like a sign-in", async () => {
+    const browser = new Browser();
+    await browser.signIn(people.anna);
+    const right = await code();
+    expect((await verify(browser, right)).status).toBe(200);
+    const confirm = (value: string, who = browser) =>
+      confirmTotpCode(who.headers, value, auth);
+
+    // The code of the sign-in itself does not count twice.
+    expect(await confirm(right)).toEqual({ status: "wrong_code" });
+    expect(await confirm("000000")).toEqual({ status: "wrong_code" });
+    expect(left.get("second-factor:anna")).toBe(8);
+
+    usedSteps.clear();
+    expect(await confirm(right)).toEqual({ status: "confirmed" });
+    expect(await confirm(right)).toEqual({ status: "wrong_code" });
+    expect(left.get("second-factor:anna")).toBe(7);
+
+    left.set("second-factor:anna", 0);
+    usedSteps.clear();
+    expect(await confirm(right)).toEqual({
+      status: "too_many_attempts",
+      retryAfter: 90,
+    });
+    left.clear();
+    expect(await confirm(right, new Browser())).toEqual({
+      status: "wrong_code",
+    });
   });
 
   it("counts per account, however many sign-ins are under way", async () => {

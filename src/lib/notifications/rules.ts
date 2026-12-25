@@ -31,7 +31,15 @@ export const INSPECTION_EVENTS = [
   "inspection_rule",
   "area_deletion",
 ] as const;
-export type ToldEvent = NotificationEvent | (typeof INSPECTION_EVENTS)[number];
+/** As these: an owner deleted the workspace or took it back. For all its owners. */
+export const WORKSPACE_EVENTS = [
+  "workspace_deleted",
+  "workspace_restored",
+] as const;
+export type ToldEvent =
+  | NotificationEvent
+  | (typeof INSPECTION_EVENTS)[number]
+  | (typeof WORKSPACE_EVENTS)[number];
 
 /** Where an account wants to hear of an event. The defaults are in app.notification_default. */
 export type NotificationSetting<Event = NotificationEvent> = {

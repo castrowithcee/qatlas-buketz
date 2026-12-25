@@ -37,6 +37,8 @@ export default async function AccountLogPage({
     timeZone: page.timeZone,
   });
   const actor = (event: AccountEvent) => event.actor?.name ?? "unbekannt";
+  const subject = ({ target, workspace }: AccountEvent) =>
+    workspace ? (workspace.name ?? workspace.id) : target?.name;
   const isFiltered = query.action || query.from || query.to;
 
   return (
@@ -81,7 +83,7 @@ export default async function AccountLogPage({
           head={{ title: "Ereignis" }}
           rows={page.items}
           name={(event) =>
-            `${ACTIONS[event.action]}: ${event.target?.name ?? "unbekannt"}`
+            `${ACTIONS[event.action]}: ${subject(event) ?? "unbekannt"}`
           }
           subline={(event) =>
             `${actor(event)} · ${date.format(event.createdAt)}`

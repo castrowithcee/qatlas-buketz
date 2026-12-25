@@ -10,6 +10,8 @@ export const ACTIONS: Record<AccountEvent["action"], string> = {
   password_reset: "Passwort zurückgesetzt",
   second_factor_reset: "Zweitfaktor zurückgesetzt",
   deleted: "Konto gelöscht",
+  workspace_deleted: "Workspace gelöscht",
+  workspace_restored: "Workspace zurückgeholt",
 };
 
 export type LogQuery = {

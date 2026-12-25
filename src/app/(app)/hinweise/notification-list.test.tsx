@@ -77,6 +77,7 @@ const mention: Notification = {
   blockId: null,
   deadlines: null,
   inspection: null,
+  workspace: null,
   createdOn: "2027-01-01",
   createdAt: "2027-01-01T00:00:00.000Z",
   readAt: null,

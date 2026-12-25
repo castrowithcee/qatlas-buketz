@@ -196,7 +196,7 @@ export function listFileEntries(
   return withActingAccount(actor, async (client) => {
     const seen = await client.query(
       folderId === null
-        ? "SELECT 1 FROM workspace WHERE id = $1"
+        ? "SELECT 1 FROM workspace WHERE id = $1 AND NOT app.is_workspace_deleted(id)"
         : "SELECT 1 FROM file_folder WHERE id = $2 AND workspace_id = $1",
       folderId === null ? [workspaceId] : [workspaceId, folderId],
     );

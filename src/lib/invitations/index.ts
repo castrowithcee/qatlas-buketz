@@ -191,8 +191,9 @@ export async function listOpenInvitations(
 }
 
 /**
- * The address of a usable invitation, or null. Unknown, expired, used, already completed and locked
- * accounts all give the same null, so the answer tells nothing beyond "this link works".
+ * The address of a usable invitation, or null. Unknown, expired, used, already completed, locked
+ * accounts and a deleted workspace all give the same null, so the answer tells nothing beyond "this
+ * link works".
  */
 export async function verifyInvitation(
   token: string,
@@ -201,6 +202,7 @@ export async function verifyInvitation(
   const result = await query<{ email: string }>(
     `SELECT email FROM invitation
       WHERE token_hash = $1 AND accepted_at IS NULL AND expires_at > now()
+        AND NOT app.is_workspace_deleted(workspace_id)
         AND NOT ${HAS_PASSWORD} AND NOT ${IS_LOCKED}`,
     [hashInvitationToken(token)],
   );
@@ -242,6 +244,7 @@ export async function acceptInvitation(
     }>(
       `SELECT id, email, name FROM invitation
         WHERE token_hash = $1 AND accepted_at IS NULL AND expires_at > now()
+          AND NOT app.is_workspace_deleted(workspace_id)
           FOR UPDATE`,
       [hashInvitationToken(token)],
     );

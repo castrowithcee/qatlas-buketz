@@ -54,6 +54,7 @@ const item: Notification = {
   blockId: null,
   deadlines: null,
   inspection: null,
+  workspace: null,
   createdOn: "2090-05-09",
   createdAt: null,
   readAt: null,
