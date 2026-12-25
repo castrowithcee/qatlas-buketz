@@ -48,6 +48,7 @@ export {
   type BaseDeletionPreview,
   type PreviewBaseDeletionResult,
 } from "./deletion-preview";
+export type { ShownOn } from "./shown-on";
 export * from "./diagram";
 export {
   changeBaseEntry,
