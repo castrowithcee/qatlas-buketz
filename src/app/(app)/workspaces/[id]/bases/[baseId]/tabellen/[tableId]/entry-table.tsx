@@ -416,15 +416,17 @@ export function EntryTable({
     setAdding(null);
     if (key !== undefined && closed.has(key)) toggle(key);
     // A column of a board can have had none yet.
-    const section =
-      shown.sections.find((one) => one.key === (key ?? "")) ?? group;
+    const section = isChart
+      ? undefined
+      : (shown.sections.find((one) => one.key === (key ?? "")) ?? group);
     // Without a sorting it comes last.
     await windows.refresh(section ? [pageOf(section, section.count)] : []);
     // The first entry of all brings the lines with it.
     flushSync(() => setAdding(null));
     const at = windows.locate(entry.id, key);
     // A phone has only the sheet for its values, and so has one that is out of sight.
-    if (!at || isCovered() || window.matchMedia(PHONE).matches) open(entry);
+    if (!at || isChart || isCovered() || window.matchMedia(PHONE).matches)
+      open(entry);
     else lines.current?.goTo(entry.id, at.page.section.key, at.offset);
   }
 

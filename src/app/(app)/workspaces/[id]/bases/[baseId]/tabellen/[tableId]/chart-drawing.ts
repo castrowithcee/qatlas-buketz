@@ -16,6 +16,8 @@ import { shownAs, type EntryField } from "./types";
 
 /** With more parts than this no empty periods are shown between them. */
 const MOST_PERIODS = 60;
+/** The rest is drawn up to so many times the largest other part. */
+const MOST_OVER = 2;
 
 const shortMonth = new Intl.DateTimeFormat("de-DE", {
   month: "short",
@@ -141,6 +143,13 @@ export function chartDrawing(
     amount: summary === "average" ? null : 0,
   };
   const partColors = colorsOf(chart.groups, first.field);
+  const hasAxis = kind === "column" || kind === "bar";
+  const largest = Math.max(
+    0,
+    ...chart.groups.map(({ amount, combined }) =>
+      combined ? 0 : Math.abs(amount ?? 0),
+    ),
+  );
   const read = inOrder(chart.groups, first.isPeriod).map((at): ChartPart => {
     const part = chart.groups[at]!;
     const isRest = part.combined !== undefined;
@@ -158,11 +167,16 @@ export function chartDrawing(
           : part.value === null
             ? "neutral"
             : CHART_COLORS[0],
-      // A line goes from value to value, and in time from period to period.
-      ...(kind === "line" &&
-        (isRest || (first.isPeriod && part.value === null)) && {
-          isAside: true,
-        }),
+      // A line goes from value to value, and in time from period to period. Beside a far larger rest nothing else
+      // could be told apart.
+      ...(((kind === "line" &&
+        (isRest || (first.isPeriod && part.value === null))) ||
+        (hasAxis &&
+          isRest &&
+          largest > 0 &&
+          Math.abs(part.amount ?? 0) > MOST_OVER * largest)) && {
+        isAside: true,
+      }),
       ...(isSplit && {
         split: seriesOrder.map((at) => toAmount(part.split![at]!)),
       }),

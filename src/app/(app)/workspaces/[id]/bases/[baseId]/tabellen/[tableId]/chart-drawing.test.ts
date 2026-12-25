@@ -63,6 +63,19 @@ describe("the parts of a chart", () => {
     ]);
   });
 
+  it("leave a rest far larger than all others out of columns and bars, but not out of a ring", () => {
+    const asides = (rest: number, kind: string) =>
+      draw([part("a", -2), part("b", 5), part(null, rest, { combined: 3 })], {
+        chart: { kind, value: sum },
+      }).parts.flatMap(({ label, isAside }) => (isAside ? [label] : []));
+    for (const kind of ["column", "bar"]) {
+      expect(asides(11, kind)).toEqual(["Weitere (3)"]);
+      expect(asides(-11, kind)).toEqual(["Weitere (3)"]);
+      expect(asides(10, kind)).toEqual([]);
+    }
+    expect(asides(11, "ring")).toEqual([]);
+  });
+
   it("of a ring have the color of their value, whatever its rank", () => {
     const colors = (groups: BaseChart["groups"]) =>
       Object.fromEntries(

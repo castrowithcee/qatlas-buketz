@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
+import { baseUrl, psql } from "../integration/stack";
 import {
   expect,
   goTo,
@@ -41,6 +42,9 @@ INSERT INTO app.base_entry (workspace_id, base_id, table_id, doc, position)
   const path = `/workspaces/${workspace.id}/bases/${base}/tabellen/${table}`;
   const chart = `${path}?darstellung=diagramm&wert=${price}:summe`;
   return {
+    base,
+    table,
+    kind,
     path,
     byKind: `${chart}&gruppe=${kind}`,
     byMonth: `${chart}&gruppe=${day}:monat`,
@@ -244,4 +248,44 @@ test("fits a phone in every kind, with large text as well", async ({
   await last.click();
   await expect(entries(page, "Wein 1")).toHaveCount(1);
   expect(await overflow(page)).toBeLessThanOrEqual(0);
+});
+
+test("shows a chart on a page, whose entries open in their base", async ({
+  page,
+  member,
+}) => {
+  const wines = addWines(member);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await member.signIn();
+  const create = async (path: string, data: object) => {
+    const response = await page.request.post(`/api/v1/${path}`, {
+      headers: { Origin: baseUrl, "Idempotency-Key": randomUUID() },
+      data,
+    });
+    expect(response.ok(), await response.text()).toBe(true);
+    return ((await response.json()) as { id: string }).id;
+  };
+  const view = await create(`bases/${wines.base}/tables/${wines.table}/views`, {
+    name: "Je Art",
+    presentation: "chart",
+    options: { group: { fieldId: wines.kind } },
+  });
+  const type = psql(
+    "postgres",
+    `SELECT id FROM app.page_type WHERE workspace_id = '${member.workspace.id}' AND active LIMIT 1`,
+  );
+  const id = await create(`projects/${member.project.id}/pages`, {
+    title: "Mit Diagramm",
+    type,
+    content: `::base[x]{base="${wines.base}" view="${view}"}`,
+  });
+  await page.goto(`${member.project.path}/dokumentation/${id}`);
+  const block = page.getByRole("group", { name: /^Base: Sortiment/ });
+  await block.getByRole("button", { name: /^Rot: 6,/ }).click();
+  await expect(entries(page, "Rot")).toHaveCount(6);
+  await dialog(page, "Rot")
+    .getByRole("button", { name: /^Wein 4\b/ })
+    .click();
+  await expect(page).toHaveURL(new RegExp(`/tabellen/${wines.table}\\?`));
+  await expect(page.getByRole("heading", { name: "Wein 4" })).toBeVisible();
 });
