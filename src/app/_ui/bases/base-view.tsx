@@ -8,6 +8,7 @@ import {
 } from "@/app/(app)/workspaces/[id]/bases/[baseId]/einbettung/actions";
 import type { EmbeddedBase } from "@/app/(app)/workspaces/[id]/bases/[baseId]/einbettung/load";
 import { fetchEmbedded } from "@/app/(app)/workspaces/[id]/bases/[baseId]/einbettung/request";
+import { ChartControls } from "@/app/(app)/workspaces/[id]/bases/[baseId]/tabellen/[tableId]/chart-controls";
 import { EntryTable } from "@/app/(app)/workspaces/[id]/bases/[baseId]/tabellen/[tableId]/entry-table";
 import {
   entriesQuery,
@@ -358,6 +359,7 @@ export function BaseView({
             )}
           </div>
         )}
+        {canPlace && display && choices && <ChartControls />}
         {!shown ? (
           <EmptyState title="Noch keine Tabellen">
             Diese Base hat noch keine Tabelle. Die erste erscheint hier von
