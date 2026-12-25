@@ -232,6 +232,7 @@ describe("pages and versions", () => {
         parentId: null,
         title: "Ein Plan",
         type: type.plan,
+        protection: "none",
         version: 1,
         revision: 1,
         hasChildren: false,

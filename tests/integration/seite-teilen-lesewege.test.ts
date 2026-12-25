@@ -741,6 +741,7 @@ describe("the answers of the API", () => {
         version: expect.any(Number),
         updatedOn: expect.stringMatching(/^\d{4}-\d\d-\d\d$/),
         canEdit: false,
+        protection: "none",
         path: [],
         hasSubpages: false,
       });

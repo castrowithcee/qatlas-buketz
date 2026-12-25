@@ -10,6 +10,7 @@ import { ConversionError } from "./collab";
 import { readPageContent } from "./content-read";
 import type { Heading } from "./format/html";
 import { lastChangeSql, UUID, type LastChange, type PagePlace } from "./read";
+import type { PageProtection } from "./rules";
 
 /** What the interface shows around the pages of a place. */
 
@@ -56,6 +57,7 @@ export type PageView = {
   title: string;
   type: string;
   typeName: string;
+  protection: PageProtection;
   version: number;
   /** Of the content. */
   revision: number;
@@ -81,7 +83,7 @@ export function getPageView(
          UNION ALL
          SELECT p.id, p.parent_id, p.title, up.height + 1 FROM page p JOIN up ON p.id = up.parent_id
        )
-       SELECT p.id, p.title, p.type_id AS type, t.name AS "typeName", p.version,
+       SELECT p.id, p.title, p.type_id AS type, t.name AS "typeName", p.protection, p.version,
               h.revision,
               EXISTS (SELECT 1 FROM page c WHERE c.parent_id = p.id AND c.deleted_at IS NULL) AS "hasChildren",
               (SELECT COALESCE(json_agg(json_build_object('id', up.id, 'title', up.title)

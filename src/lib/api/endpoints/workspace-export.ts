@@ -258,6 +258,7 @@ const exportedPageSchema = pageSchema
     parentId: true,
     title: true,
     type: true,
+    protection: true,
     createdOn: true,
   })
   .extend({

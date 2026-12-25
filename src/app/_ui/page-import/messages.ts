@@ -90,6 +90,7 @@ const PROBLEM_TEXTS: Record<PageProblemCode, string> = {
   invalid_title: "Der Titel oder Name ist nicht erlaubt.",
   trashed: "Sie ist inzwischen im Papierkorb.",
   conflict: "Jemand hat sie inzwischen geändert. Das bleibt so.",
+  locked: "Sie ist gesperrt. Das bleibt so.",
   forbidden: "Dir fehlt das Recht zum Überschreiben.",
   unavailable:
     "Die Datei lässt sich gerade nicht übernehmen. Ein späterer Import kann sie holen.",

@@ -10,6 +10,7 @@ import {
   type CollabBoardPresence,
   type CollabMessage,
   type CollabPresence,
+  type CollabProtection,
 } from "@/lib/pages/collab-protocol";
 import { FRAGMENT } from "@/lib/pages/collab/state";
 import type { Peer } from "./peer";
@@ -45,6 +46,13 @@ export function shareNames(peer: Peer, others: Peer[]): void {
     tell(peer, names(true, []));
     peer.hasNames = false;
   }
+}
+
+/** A browser starts with `none`. */
+export function tellProtection(peer: Peer, protection: CollabProtection): void {
+  if (peer.protection === protection) return;
+  peer.protection = protection;
+  tell(peer, { type: "protection", protection });
 }
 
 export function tellAgentChanges(

@@ -8,6 +8,7 @@ import {
   COLLAB_CLOSE,
   COLLAB_PRESENCE_PER_SECOND,
   type CollabClose,
+  type CollabProtection,
 } from "@/lib/pages/collab-protocol";
 import type { Address, OpenConnection, Reader } from "./documents";
 import type { Guest } from "./guests";
@@ -59,6 +60,8 @@ export class Peer implements WebSocketLike {
   generation: number | null = null;
   /** Whether it was told which document it gets. */
   hasGeneration = false;
+  /** Only of a page, as the browser knows it. */
+  protection: CollabProtection = "none";
   /** Like canEdit. Who may not see the history gets no names. */
   canSeeHistory = false;
   /** What others get to know of it, set when it is let in. */

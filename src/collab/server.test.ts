@@ -40,6 +40,7 @@ let page = "";
 
 const stored = vi.hoisted(() => ({
   pages: {} as Record<string, Uint8Array[]>,
+  isLocked: false,
   /** Runs before a change is stored. */
   before: async () => {},
   /** What was asked to be stored: by whom, and how many changes together. */
@@ -78,8 +79,9 @@ vi.mock("@/lib/pages", () => ({
       isSignedIn: !stored.signedOut.has(sessionId),
       workspaceId: "workspace",
       canView: accessOf(accountId) !== null,
-      canEdit: accessOf(accountId) === "edit",
+      canEdit: accessOf(accountId) === "edit" && !stored.isLocked,
       canSeeHistory: !stored.noHistory.has(accountId),
+      protection: stored.isLocked ? "locked" : "none",
     }));
   },
   readLiveAgentChanges: async (_id: string, after: number, upTo: number) =>
@@ -107,6 +109,7 @@ vi.mock("@/lib/pages", () => ({
   ) => {
     stored.calls.push([accountId, changes.length]);
     await stored.before();
+    if (stored.isLocked) return { status: "locked" };
     const log = stored.pages[id]!;
     const missed = log.slice(revision);
     copy.follow(missed);
@@ -146,6 +149,7 @@ const clients: { destroy: () => void }[] = [];
 beforeEach(() => {
   stored.before = async () => {};
   stored.beforeCheck = async () => {};
+  stored.isLocked = false;
   stored.rights = { reader: "view", outsider: null };
   stored.signedOut.clear();
   stored.noHistory = new Set(["reader"]);
@@ -628,6 +632,50 @@ describe("a right that ends", () => {
     await soon(() => expect(provider.authorizedScope).toBe("read-write"));
     ben.text.insert(0, "y");
     await reads(anna, "yxStart!");
+    expect(ben.closed).toEqual([]);
+  });
+
+  it("leaves reading while the page is locked, and says that this is why", async () => {
+    startWith("Start");
+    const ben = await editing("ben");
+    const { provider } = ben;
+    const told: string[] = [];
+    provider.on("stateless", ({ payload }: { payload: string }) => {
+      const message = JSON.parse(payload) as CollabMessage;
+      if (message.type === "protection") told.push(message.protection);
+    });
+    provider.on("authenticated", ({ scope }: { scope: string }) =>
+      told.push(scope),
+    );
+    stored.calls = [];
+    stored.isLocked = true;
+    collab.accessChanged("workspace");
+    await soon(() => expect(told).toEqual(["locked", "readonly"]));
+    ben.text.insert(0, "x");
+    await new Promise((done) => setTimeout(done, 100));
+    expect(ben.isSaved()).toBe(false);
+    expect(stored.calls).toEqual([]);
+    expect(storedText()).toBe("Start");
+
+    stored.isLocked = false;
+    collab.accessChanged("workspace");
+    await soon(() =>
+      expect(told).toEqual(["locked", "readonly", "none", "read-write"]),
+    );
+    ben.text.insert(0, "y");
+    await soon(() => expect(storedText()).toBe("yxStart"));
+    expect(ben.closed).toEqual([]);
+  });
+
+  it("does not confirm what comes when the page was just locked", async () => {
+    startWith("Start");
+    const ben = await editing("ben");
+    // Nobody has told of it yet.
+    stored.isLocked = true;
+    ben.text.insert(0, "x");
+    await soon(() => expect(ben.provider.authorizedScope).toBe("readonly"));
+    expect(ben.isSaved()).toBe(false);
+    expect(storedText()).toBe("Start");
     expect(ben.closed).toEqual([]);
   });
 
