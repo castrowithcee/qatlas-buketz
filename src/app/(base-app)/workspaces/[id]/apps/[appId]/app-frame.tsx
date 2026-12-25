@@ -12,14 +12,17 @@ export function AppFrame({
   pathOf,
   leaveTo,
   seenAs,
+  editPath,
   children,
   below,
 }: {
-  app: OpenApp;
+  app: Pick<OpenApp, "name" | "icon" | "color" | "pages">;
   /** The address of one of its pages. */
   pathOf: (pageId: string) => string;
   leaveTo: string;
   seenAs?: ComponentProps<typeof AppHead>["seenAs"];
+  /** To the editor, for whoever may build the app. */
+  editPath?: string;
   children: ReactNode;
   /** Behind the page. */
   below?: ReactNode;
@@ -38,6 +41,7 @@ export function AppFrame({
           href: pathOf(id),
         }))}
         seenAs={seenAs}
+        editPath={editPath}
       />
       <main
         id={CONTENT_ID}

@@ -5,6 +5,7 @@ import { z } from "zod";
 import {
   getAppEditor,
   getAppEditorDraft,
+  getAppPublicationState,
   saveBaseAppDraft,
   type AppEditor,
 } from "@/lib/apps";
@@ -59,7 +60,12 @@ export async function saveAppDraftAction(
   }
   const draft = await getAppEditorDraft(actor, workspaceId, appId);
   if (!draft) return { status: "gone" };
-  return result.status === "saved"
-    ? { status: "saved", version: result.draft.version, draft }
-    : { status: "conflict", draft };
+  if (result.status !== "saved") return { status: "conflict", draft };
+  const publication = await getAppPublicationState(actor, workspaceId, appId);
+  return {
+    status: "saved",
+    version: result.draft.version,
+    draft,
+    ...(publication && { publication }),
+  };
 }

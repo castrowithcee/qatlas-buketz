@@ -1,4 +1,8 @@
-import type { AppEditor, AppEditorDraft } from "@/lib/apps";
+import type {
+  AppEditor,
+  AppEditorDraft,
+  AppPublicationState,
+} from "@/lib/apps";
 import type { AppDocument, AppGap, AppIssue } from "@/lib/apps/format";
 import { isSame } from "@/lib/boards/format/element";
 import { actorLabel } from "@/lib/tasks/actor-label";
@@ -17,7 +21,12 @@ import {
 /** The answer to a draft that was sent, based on the version that the editor knows. */
 export type SaveAnswer =
   /** draft: as it is now, already with a later version when somebody else was quick. */
-  | { status: "saved"; version: number; draft: AppEditorDraft }
+  | {
+      status: "saved";
+      version: number;
+      draft: AppEditorDraft;
+      publication?: AppPublicationState;
+    }
   /** Somebody else has stored another one. */
   | { status: "conflict"; draft: AppEditorDraft }
   /** Something in it cannot be stored. */
@@ -26,6 +35,12 @@ export type SaveAnswer =
   /** The app is not there any more, or not for the account. */
   | { status: "gone" }
   | { status: "signed_out" };
+
+/** The answer to bringing a version back as the draft. */
+export type RestoreAnswer =
+  /** restored: the version is the draft now. conflict: somebody else has stored another one. */
+  | { status: "restored" | "conflict"; draft: AppEditorDraft }
+  | { status: "archived" | "not_found" | "signed_out" };
 
 /** Both fail when no answer comes. */
 export type DraftServer = {
@@ -169,7 +184,12 @@ export function createDraftSession(
         version = answer.version;
         stored = sent;
         unanswered = [];
-        update({ problem: null });
+        update({
+          problem: null,
+          ...(answer.publication && {
+            app: { ...state.app, publication: answer.publication },
+          }),
+        });
         receive(answer.draft);
         if (!state.conflict && isDirty()) saveIn(SAVE_AFTER_MS);
         return;
@@ -241,6 +261,59 @@ export function createDraftSession(
     });
     receive(draft);
     if (wasArchived && !isArchived && isDirty()) saveIn(0);
+  }
+
+  /** Saves what is left, and tells whether nothing is. */
+  function settle(): Promise<boolean> {
+    void save();
+    if (state.isSaved) return Promise.resolve(true);
+    return new Promise((resolve) => {
+      const isOver = () =>
+        state.isSaved || state.problem !== null || state.conflict !== null;
+      const end = () => {
+        clearTimeout(limit);
+        listeners.delete(check);
+        resolve(state.isSaved);
+      };
+      const check = () => {
+        if (isOver()) end();
+      };
+      const limit = setTimeout(end, LEAVE_MS);
+      listeners.add(check);
+      check();
+    });
+  }
+
+  /**
+   * Brings a version back as the draft, as a step of its own that undo takes back. Never past anything that is not
+   * stored yet.
+   */
+  async function restore(
+    send: (version: number) => Promise<RestoreAnswer>,
+  ): Promise<RestoreAnswer["status"] | "unsaved" | "no_answer"> {
+    if (state.isArchived) return "archived";
+    if (!(await settle()) || isSending || state.conflict) return "unsaved";
+    isSending = true;
+    update({});
+    const answer = await send(version).catch(() => null);
+    isSending = false;
+    if (answer?.status === "restored" && !isDirty()) {
+      const { document } = answer.draft;
+      version = answer.draft.version;
+      stored = document;
+      unanswered = [];
+      const history = isSame(state.history.document, document)
+        ? state.history
+        : editHistory(state.history, {
+            type: "edit",
+            change: () => document,
+          });
+      update({ ...drawn(answer.draft), history, news: null });
+    } else if (answer && "draft" in answer) receive(answer.draft);
+    update({});
+    // Also tells what became of it without an answer.
+    void load();
+    return answer?.status ?? "no_answer";
   }
 
   const warn = (event: BeforeUnloadEvent) => {
@@ -319,25 +392,14 @@ export function createDraftSession(
     /** The page was opened again with what the server has now. */
     receive: receiveAll,
 
-    /** Saves what is left, and tells whether nothing is. */
-    settle(): Promise<boolean> {
-      void save();
-      if (state.isSaved) return Promise.resolve(true);
-      return new Promise((resolve) => {
-        const isOver = () =>
-          state.isSaved || state.problem !== null || state.conflict !== null;
-        const end = () => {
-          clearTimeout(limit);
-          listeners.delete(check);
-          resolve(state.isSaved);
-        };
-        const check = () => {
-          if (isOver()) end();
-        };
-        const limit = setTimeout(end, LEAVE_MS);
-        listeners.add(check);
-        check();
+    settle,
+    restore,
+    /** What is stored is what is in use now. */
+    published() {
+      update({
+        app: { ...state.app, isPublished: true, publication: "unchanged" },
       });
+      void load();
     },
     /** Follows the window until the returned function is called. */
     attach() {
