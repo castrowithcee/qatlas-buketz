@@ -204,6 +204,18 @@ test("keeps the views in their place while the page comes to life", async ({
   await page.goto(base.path, { waitUntil: "commit" });
   const all = view(page, "Alle Einträge");
   await expect(all).toBeVisible();
+  // The browser tells its place even before the styles are there. The scripts still wait.
+  await expect
+    .poll(() =>
+      page
+        .locator("link[rel=stylesheet]")
+        .evaluateAll(
+          (links) =>
+            links.length > 0 &&
+            links.every((link) => (link as HTMLLinkElement).sheet),
+        ),
+    )
+    .toBe(true);
   const before = await all.boundingBox();
   expect(
     await all.evaluate((link) =>
