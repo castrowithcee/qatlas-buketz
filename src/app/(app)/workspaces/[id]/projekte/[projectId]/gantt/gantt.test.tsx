@@ -210,7 +210,13 @@ function drag(element: Element, by: number) {
     fireEvent.pointerMove(window, at(1000 + by * part));
   }
 }
-const drop = () => act(async () => void fireEvent.pointerUp(window));
+/** Lets go, and clicks what lies there as a browser does. Only a click that follows at once is swallowed. */
+const drop = (below?: Element) =>
+  act(async () => {
+    fireEvent.pointerUp(window);
+    if (below) fireEvent.click(below);
+    await new Promise((done) => setTimeout(done));
+  });
 const partOf = (id: string, part: string) =>
   bar(id).querySelector(`[data-gantt-part="${part}"]`)!;
 const daysOf = (id: string) => {
@@ -254,8 +260,7 @@ describe("moving a bar", () => {
     );
     const clicked = vi.fn();
     bar("a").addEventListener("click", clicked);
-    await drop();
-    fireEvent.click(bar("a"));
+    await drop(bar("a"));
     expect(clicked).not.toHaveBeenCalled();
     expect(document.activeElement).toBe(bar("a"));
     // It stays there while it is sent, and until the page knows it.

@@ -1,6 +1,6 @@
 # Migration image: Flyway with the migrations baked in, run as the one-shot "migrate" service.
 # Open Source Edition: the images of redgate/flyway are under an EULA that forbids passing them on.
-FROM flyway/flyway:13.2.0-alpine@sha256:f3b8f682e55a0cde89a13ad432e27f9df75902da50bc9a205344475756936ae0 AS flyway
+FROM flyway/flyway:13.15.0-alpine@sha256:56ecd1448d433845255ef64c7f467bc549c6ede036dcdd25761e8b1f6598662d AS flyway
 # Only what a migration of PostgreSQL needs. The image brings many drivers and libraries under other
 # licenses, so the rest is left behind in this stage. flyway-reports looks optional but is not: without
 # it Flyway ends with 0 after a failed migration and hides the error.
@@ -15,7 +15,7 @@ RUN mkdir -p /out/lib/flyway /out/drivers /out/licenses \
       lib/flyway/flyway-core-*.jar lib/flyway/flyway-database-postgresql-*.jar \
       lib/flyway/flyway-reports-*.jar lib/flyway/flyway-verb-*.jar /out/lib/flyway/
 
-FROM alpine:3.23.5@sha256:fd791d74b68913cbb027c6546007b3f0d3bc45125f797758156952bc2d6daf40 AS system
+FROM alpine:3.25.1@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e AS system
 # bash runs the launcher of Flyway and the scripts below, which rely on the GNU coreutils. The client
 # has to match the major version of the db service; Alpine drops older minor versions, so the minor
 # version cannot be pinned. curl checks the files in an S3 bucket on restore.
@@ -30,7 +30,7 @@ ENV JAVA_HOME=/opt/java/openjdk \
 WORKDIR /flyway
 
 # The notices are written with Node, which the image itself does not have.
-FROM node:22.23.4-alpine AS notices
+FROM node:22.24.0-alpine AS notices
 COPY scripts/third-party-notices.mjs scripts/fetch-checked.mjs /notices/
 COPY scripts/licenses /notices/licenses
 # Two texts that name private addresses of their authors, which do not belong into this repository.
