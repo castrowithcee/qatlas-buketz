@@ -5,12 +5,14 @@ import { headers } from "next/headers";
 import { z } from "zod";
 import {
   changeAppAccess,
+  changeAppBotProtection,
   changeBaseApp,
   changePublicAppEditLinks,
   changePublicAppLimits,
   endAppAccess,
   endPublicApp,
   getAppAccessChoices,
+  getAppBotProtection,
   getBaseApp,
   getPublicAppState,
   giveAppAccess,
@@ -20,9 +22,11 @@ import {
   previewPublicApp,
   type AppGrant,
   type AppGrantHolder,
+  type ChangeAppBotProtectionResult,
   type ChangeBaseAppResult,
   type ChangePublicAppEditLinksResult,
   type ChangePublicAppLimitsResult,
+  type GetAppBotProtectionResult,
   type GetPublicAppStateResult,
   type GiveAppAccessResult,
   type MakeAppPublicResult,
@@ -79,6 +83,8 @@ export type AppAccessList = {
     Extract<GetPublicAppStateResult, { status: "ok" }>,
     "isPublic" | "refused" | "limits" | "editLinks"
   >;
+  /** What protects its forms and its sign-in, by its own choice or that of the workspace. */
+  bots: Omit<Extract<GetAppBotProtectionResult, { status: "ok" }>, "status">;
 };
 export type AppAccessAnswer = SharingAnswer<AppAccessList>;
 
@@ -98,19 +104,21 @@ type App = z.infer<typeof APP>;
 
 async function read(actor: Actor, app: App): Promise<AppAccessList | null> {
   const { baseId, appId, limit } = app;
-  const [base, details, grants, choices, opening] = await Promise.all([
+  const [base, details, grants, choices, opening, bots] = await Promise.all([
     getBase(actor, baseId),
     getBaseApp(actor, baseId, appId),
     listAppGrants(actor, baseId, appId, { limit, after: null }),
     getAppAccessChoices(actor, baseId, appId),
     getPublicAppState(actor, baseId, appId),
+    getAppBotProtection(actor, baseId, appId),
   ]);
   if (
     !base ||
     !details?.management ||
     grants.status !== "ok" ||
     choices.status !== "ok" ||
-    opening.status !== "ok"
+    opening.status !== "ok" ||
+    bots.status !== "ok"
   )
     return null;
   const { address, management } = details;
@@ -130,6 +138,11 @@ async function read(actor: Actor, app: App): Promise<AppAccessList | null> {
       refused: opening.refused,
       limits: opening.limits,
       editLinks: opening.editLinks,
+    },
+    bots: {
+      protection: bots.protection,
+      alwaysAtSignIn: bots.alwaysAtSignIn,
+      workspace: bots.workspace,
     },
   };
 }
@@ -445,6 +458,34 @@ export async function changePublicEditLinksAction(
         ? `Eigene Angaben lassen sich ${days === 1 ? "einen Tag" : `${days} Tage`} lang ändern.`
         : "Eigene Angaben lassen sich nicht mehr ändern.",
     );
+  });
+}
+
+const BOTS = APP.extend({
+  protection: z.enum(["workspace", "altcha", "turnstile"]),
+  alwaysAtSignIn: z.boolean(),
+});
+const NOT_PROTECTED: Record<
+  Exclude<ChangeAppBotProtectionResult["status"], "changed">,
+  string
+> = {
+  not_found: APP_GONE,
+  forbidden: APP_GONE,
+  archived: "Die Base ist archiviert. Der Schutz lässt sich nicht ändern.",
+  invalid: INVALID,
+};
+
+/** What protects the forms and the sign-in of the app against bots. */
+export async function changeAppBotsAction(
+  input: z.infer<typeof BOTS>,
+): Promise<AppAccessAnswer> {
+  return answer(BOTS, input, async (actor, change) => {
+    const { baseId, appId, protection, alwaysAtSignIn } = change;
+    const { status } = await changeAppBotProtection(actor, baseId, appId, {
+      ...{ protection, alwaysAtSignIn },
+    });
+    if (status !== "changed") return refused(NOT_PROTECTED[status]);
+    return done("Schutz vor Bots gespeichert.");
   });
 }
 

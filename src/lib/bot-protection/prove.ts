@@ -1,6 +1,13 @@
 import { WITHOUT_TURNSTILE, type AltchaChallenge } from "./challenge";
 
-/** What the browser does before it sends something that is protected. Whoever shows a form needs only this. */
+/** What the browser does before it sends something that is protected by ALTCHA. Whoever shows a form needs check.ts. */
+
+/** There is nothing to solve. The answer says why. */
+export class NoChallenge extends Error {
+  constructor(readonly response: Response) {
+    super(`No challenge, but ${response.status}`);
+  }
+}
 
 function solveInWorker(challenge: AltchaChallenge): Promise<string | null> {
   return new Promise((resolve, reject) => {
@@ -24,7 +31,7 @@ export async function proveWithoutTurnstile(path: string): Promise<string> {
   const url = new URL(path, window.location.href);
   url.searchParams.set(WITHOUT_TURNSTILE.name, WITHOUT_TURNSTILE.value);
   const response = await fetch(url.pathname + url.search);
-  if (!response.ok) throw new Error(`No challenge, but ${response.status}`);
+  if (!response.ok) throw new NoChallenge(response);
   return proveBotChallenge((await response.json()) as AltchaChallenge);
 }
 

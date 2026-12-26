@@ -227,24 +227,27 @@ export function OwnEntryForm({
           }
         />
         {message && <Notice tone="error">{message}</Notice>}
-        <div className="flex flex-wrap gap-2">
-          {!isLocked && (
+        <div>
+          {!isLocked && guard.Room && <guard.Room />}
+          <div className="flex flex-wrap gap-2">
+            {!isLocked && (
+              <Button
+                type="submit"
+                look="primary"
+                aria-disabled={isBusy || undefined}
+                aria-busy={isBusy}
+              >
+                {isBusy ? "Wird gespeichert …" : "Änderungen speichern"}
+              </Button>
+            )}
             <Button
-              type="submit"
-              look="primary"
-              aria-disabled={isBusy || undefined}
-              aria-busy={isBusy}
+              onClick={() => {
+                if (!running.current) onCancel();
+              }}
             >
-              {isBusy ? "Wird gespeichert …" : "Änderungen speichern"}
+              {isLocked ? "Schließen" : "Abbrechen"}
             </Button>
-          )}
-          <Button
-            onClick={() => {
-              if (!running.current) onCancel();
-            }}
-          >
-            {isLocked ? "Schließen" : "Abbrechen"}
-          </Button>
+          </div>
         </div>
       </form>
     </section>

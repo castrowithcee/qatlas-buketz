@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { readAppAddress } from "@/lib/apps/address-rules";
+import { hasAppFormKeys } from "@/lib/apps/bot-protection";
 import { findApp, isAppPublic } from "@/lib/apps/use";
 import { isAccountOpen } from "@/lib/auth/account-state";
 import { readAuthEnv } from "@/lib/auth/config";
@@ -19,13 +20,17 @@ import {
   isPublicAppRoute,
   isPublicContentPath,
   isPublicFormPath,
+  isTurnstileKeysPath,
   publicAppRoute,
   readDomainPath,
   readPublicSharePath,
+  SIGN_IN_PATH,
   signInPathFor,
 } from "@/lib/auth/routes";
 import { getAuth } from "@/lib/auth/server";
+import { hasSignInKeys } from "@/lib/auth/sign-in-protection";
 import { guestCookieOnly } from "@/lib/boards/guest-cookie";
+import { TURNSTILE_ORIGIN } from "@/lib/bot-protection/challenge";
 import { errorFields, log } from "@/lib/log";
 import {
   countAddress,
@@ -44,8 +49,8 @@ import {
 import { isPublicSearchable } from "@/lib/shares/public-access";
 import { isSymbolImagePath } from "@/lib/symbols/rules";
 
-/** What a page of the app may load besides its scripts. */
-const appPolicy = () => [
+/** What a page of the app may load besides its scripts, on a few also what the widget of Cloudflare opens. */
+const appPolicy = (usesTurnstile = false) => [
   // Named, because not every browser lets 'strict-dynamic' start a service worker.
   "worker-src 'self' blob:",
   "img-src 'self' data: blob:",
@@ -54,7 +59,7 @@ const appPolicy = () => [
   "font-src 'self' data:",
   `connect-src 'self' data: blob: ${readAuthEnv().publicUrl.origin.replace(/^http/, "ws")}`,
   // A link in an HTML file must not lead its frame to another page, of the app or elsewhere.
-  `frame-src ${readAuthEnv().publicUrl.origin}${HTML_PAGES_PREFIX}`,
+  `frame-src ${readAuthEnv().publicUrl.origin}${HTML_PAGES_PREFIX}${usesTurnstile ? ` ${TURNSTILE_ORIGIN}` : ""}`,
   "object-src 'none'",
   "base-uri 'self'",
   "frame-ancestors 'self'",
@@ -118,6 +123,16 @@ function renderPage(
     : NextResponse.next(init);
   response.headers.set("Content-Security-Policy", policy);
   return response;
+}
+
+/** Without an answer the page comes without Turnstile, because ALTCHA leads in as well. */
+async function mayUseTurnstile(hasKeys: Promise<boolean>): Promise<boolean> {
+  try {
+    return await hasKeys;
+  } catch (error) {
+    log("warn", "turnstile keys not looked up", errorFields(error));
+    return false;
+  }
 }
 
 /** Without what could tell who asks. */
@@ -245,14 +260,18 @@ const isReadOnly = ({ method }: NextRequest) => /^(GET|HEAD)$/.test(method);
 async function readAppRoute(
   request: NextRequest,
   accountId: string | null,
-): Promise<{ route: string; isPublic: boolean } | null> {
+): Promise<{
+  route: string;
+  isPublic: boolean;
+  address: string | null;
+} | null> {
   const { pathname, searchParams } = request.nextUrl;
   const signIn = appSignInRoute(pathname);
   if (!signIn || !isReadOnly(request)) return null;
-  const toSignIn = { route: signIn, isPublic: false };
+  const address = readAppAddress(appAddressIn(pathname));
+  const toSignIn = { route: signIn, isPublic: false, address };
   const asksForSignIn = searchParams.has(APP_SIGN_IN_PARAM);
   if (accountId === null && asksForSignIn) return toSignIn;
-  const address = readAppAddress(appAddressIn(pathname));
   const isOpen =
     address !== null &&
     !(accountId !== null && (await findApp({ accountId }, address))) &&
@@ -261,7 +280,7 @@ async function readAppRoute(
   // With another account, for whoever is signed in.
   return asksForSignIn
     ? toSignIn
-    : { route: publicAppRoute(pathname)!, isPublic: true };
+    : { route: publicAppRoute(pathname)!, isPublic: true, address };
 }
 
 function withPublicAppHeaders(response: Response): Response {
@@ -275,6 +294,7 @@ function withPublicAppHeaders(response: Response): Response {
 async function passPublicApp(
   request: NextRequest,
   route: string,
+  address: string,
 ): Promise<Response> {
   const refusal = await countPublicAppView(request.headers);
   if (refusal) {
@@ -283,7 +303,12 @@ async function passPublicApp(
   const target = new URL(route, request.url);
   target.search = request.nextUrl.search;
   // Its forms solve the challenge against bots in a worker, which is a file of the build.
-  const policy = [...PUBLIC_POLICY, "worker-src 'self'"];
+  const policy = [
+    ...[...PUBLIC_POLICY, "worker-src 'self'"],
+    ...((await mayUseTurnstile(hasAppFormKeys(address)))
+      ? [`frame-src ${TURNSTILE_ORIGIN}`]
+      : []),
+  ];
   return withPublicAppHeaders(
     renderPage(request, policy, namelessHeaders(request), target),
   );
@@ -419,7 +444,9 @@ export async function proxy(request: NextRequest): Promise<Response> {
       const refusal = await countAddress(request.headers);
       if (refusal) return tooManyRequests(request.headers, refusal);
     }
-    const response = renderPage(request);
+    const usesTurnstile =
+      pathname === SIGN_IN_PATH && (await mayUseTurnstile(hasSignInKeys(null)));
+    const response = renderPage(request, appPolicy(usesTurnstile));
     if (pathname.startsWith(INVITATION_PREFIX)) {
       // The path carries a one-time token: keep it out of caches and Referer headers.
       response.headers.set("Cache-Control", "no-store");
@@ -467,7 +494,7 @@ export async function proxy(request: NextRequest): Promise<Response> {
       return notServed("app", error);
     }
   }
-  if (app?.isPublic) return passPublicApp(request, app.route);
+  if (app?.isPublic) return passPublicApp(request, app.route, app.address!);
   let response: Response;
   if (refusal) {
     response = tooManyRequests(request.headers, refusal);
@@ -475,7 +502,7 @@ export async function proxy(request: NextRequest): Promise<Response> {
     // In place, so that the app is there after the sign-in. Whether there is one, and which, does not count here.
     response = renderPage(
       request,
-      appPolicy(),
+      appPolicy(await mayUseTurnstile(hasSignInKeys(app.address))),
       new Headers(request.headers),
       new URL(app.route, request.url),
     );
@@ -483,7 +510,7 @@ export async function proxy(request: NextRequest): Promise<Response> {
     // Next.js sends no header of a handler that is set here already.
     response =
       kind === "page" && !isAppSeenAsData(pathname)
-        ? renderPage(request)
+        ? renderPage(request, appPolicy(isTurnstileKeysPath(pathname)))
         : NextResponse.next();
   } else if (kind === "api") {
     response = NextResponse.json({ error: "unauthorized" }, { status: 401 });

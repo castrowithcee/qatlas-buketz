@@ -22,6 +22,7 @@ import {
 import {
   changeAppAccessAction,
   changeAppAddressAction,
+  changeAppBotsAction,
   changePublicEditLinksAction,
   changePublicLimitsAction,
   endAppAccessAction,
@@ -29,6 +30,7 @@ import {
   loadAppAccessAction,
   type AppAccessList,
 } from "./access-actions";
+import { AppBots } from "./bot-protection";
 import { PublicAccess } from "./public-access";
 import { PublicEditLinks } from "./public-edit-links";
 import { PublicLimits } from "./public-limits";
@@ -170,6 +172,15 @@ export function AppAccessSheet({
                 void run(() =>
                   changePublicLimitsAction({ ...target, ...limits }),
                 )
+              }
+            />
+          )}
+          {!list.isArchived && (
+            <AppBots
+              list={list}
+              busy={sharing.busy}
+              onChange={(chosen) =>
+                void run(() => changeAppBotsAction({ ...target, ...chosen }))
               }
             />
           )}

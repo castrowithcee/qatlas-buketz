@@ -2,12 +2,14 @@ import { refresh } from "next/cache";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   changeAppAccess,
+  changeAppBotProtection,
   changeBaseApp,
   changePublicAppEditLinks,
   changePublicAppLimits,
   endAppAccess,
   endPublicApp,
   getAppAccessChoices,
+  getAppBotProtection,
   getBaseApp,
   getPublicAppState,
   giveAppAccess,
@@ -23,6 +25,7 @@ import { getBase, type Base } from "@/lib/bases";
 import {
   changeAppAccessAction,
   changeAppAddressAction,
+  changeAppBotsAction,
   changePublicEditLinksAction,
   changePublicLimitsAction,
   endAppAccessAction,
@@ -40,12 +43,14 @@ vi.mock("@/lib/bases", () => ({ getBase: vi.fn() }));
 vi.mock("@/lib/invitations", () => ({ INVITATION_DAYS: 7 }));
 vi.mock("@/lib/apps", () => ({
   changeAppAccess: vi.fn(),
+  changeAppBotProtection: vi.fn(),
   changeBaseApp: vi.fn(),
   changePublicAppEditLinks: vi.fn(),
   changePublicAppLimits: vi.fn(),
   endAppAccess: vi.fn(),
   endPublicApp: vi.fn(),
   getAppAccessChoices: vi.fn(),
+  getAppBotProtection: vi.fn(),
   getBaseApp: vi.fn(),
   getPublicAppState: vi.fn(),
   makeAppPublic: vi.fn(),
@@ -101,6 +106,10 @@ beforeEach(() => {
   vi.mocked(getPublicAppState).mockResolvedValue({
     ...{ status: "ok", isPublic: false, refused: null, limits: null },
     editLinks: null,
+  });
+  vi.mocked(getAppBotProtection).mockResolvedValue({
+    ...{ status: "ok", protection: "workspace", alwaysAtSignIn: false },
+    workspace: { protection: "turnstile", hasKeys: true },
   });
 });
 
@@ -375,6 +384,39 @@ describe("the limits of a public app", () => {
       status: "not_public",
     });
     expect((await change()).message).toMatch(/nicht mehr öffentlich/);
+  });
+});
+
+describe("the protection of an app against bots", () => {
+  const chosen = { protection: "turnstile", alwaysAtSignIn: true } as const;
+
+  it("changes it, and shows what counts then", async () => {
+    vi.mocked(changeAppBotProtection).mockResolvedValue({ status: "changed" });
+    expect(await changeAppBotsAction({ ...app, ...chosen })).toMatchObject({
+      tone: "info",
+      list: {
+        bots: {
+          ...{ protection: "workspace", alwaysAtSignIn: false },
+          workspace: { protection: "turnstile", hasKeys: true },
+        },
+      },
+    });
+    expect(changeAppBotProtection).toHaveBeenCalledExactlyOnceWith(
+      ...[{ accountId: "a" }, app.baseId, app.appId, chosen],
+    );
+    const wrong = { ...app, ...chosen, protection: "none" as never };
+    expect((await changeAppBotsAction(wrong)).tone).toBe("error");
+    expect(changeAppBotProtection).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ["forbidden", /nicht mehr verwalten/],
+    ["archived", /archiviert/],
+  ] as const)("explains %s", async (status, said) => {
+    vi.mocked(changeAppBotProtection).mockResolvedValue({ status });
+    const answer = await changeAppBotsAction({ ...app, ...chosen });
+    expect(answer.tone).toBe("error");
+    expect(answer.message).toMatch(said);
   });
 });
 

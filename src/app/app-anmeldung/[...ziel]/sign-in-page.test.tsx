@@ -10,13 +10,18 @@ import type { ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readAppSignIn } from "@/lib/apps";
 import { authClient } from "@/lib/auth/client";
-import { proveWithoutTurnstile } from "@/lib/bot-protection/prove";
+import { isProofAlwaysAsked } from "@/lib/auth/sign-in-protection";
+import { createBotCheck } from "@/lib/bot-protection/check";
 import AppSignInPage, { generateMetadata } from "./page";
 
 vi.mock("@/lib/apps", () => ({ readAppSignIn: vi.fn() }));
-vi.mock("@/lib/bot-protection/prove", () => ({
-  proveWithoutTurnstile: vi.fn(),
+vi.mock("@/lib/db", () => ({
+  withPublicPool: (work: () => unknown) => work(),
 }));
+vi.mock("@/lib/auth/sign-in-protection", () => ({
+  isProofAlwaysAsked: vi.fn(),
+}));
+vi.mock("@/lib/bot-protection/check", () => ({ createBotCheck: vi.fn() }));
 vi.mock("@/lib/auth/client", () => ({
   authClient: {
     signIn: { email: vi.fn() },
@@ -34,9 +39,24 @@ const show = async (...ziel: string[]) =>
   render((await AppSignInPage(props(...ziel))) as ReactElement).container
     .innerHTML;
 const assign = vi.fn();
+/** The proof against bots. How the browser gets it is not up to the sign-in. */
+const get = vi.fn<() => Promise<string>>();
+const drop = vi.fn();
 
 beforeEach(() => {
   vi.mocked(readAppSignIn).mockReset().mockResolvedValue(null);
+  vi.mocked(isProofAlwaysAsked).mockReset().mockResolvedValue(false);
+  get.mockReset();
+  drop.mockReset();
+  vi.mocked(createBotCheck)
+    .mockReset()
+    .mockReturnValue({
+      ...{ get, drop },
+      room: {
+        ...{ place: vi.fn(), skip: vi.fn() },
+        ...{ subscribe: () => () => {}, isAsking: () => false },
+      },
+    });
   assign.mockReset();
   vi.stubGlobal("location", { ...window.location, assign });
 });
@@ -141,28 +161,110 @@ describe("the sign-in of an app", () => {
     expect(assign).toHaveBeenCalledExactlyOnceWith(`/a/lager/${PAGE}`);
   });
 
-  it("solves the challenge against bots only when it is asked to", async () => {
-    const answer = (code: string | null) =>
-      ({
-        ...(code ? { data: null, error: { status: 403, code } } : { data: {} }),
-      }) as never;
+  describe("with the protection against bots", () => {
+    const OK = null;
+    const ASKED = { status: 403, code: "BOT_PROOF_REQUIRED" };
+    const WRONG = { status: 401, code: "INVALID_EMAIL_OR_PASSWORD" };
     const email = vi.mocked(authClient.signIn.email);
-    email.mockReset().mockResolvedValueOnce(answer("BOT_PROOF_REQUIRED"));
-    email.mockResolvedValueOnce(answer(null));
-    vi.mocked(proveWithoutTurnstile).mockResolvedValue("p");
-    await show("lager");
-    await signIn();
-    const entered = {
-      ...{ email: "gast@example.test", password: "geheim", app: "lager" },
+    /** What the server answers, one after another. */
+    const answers = (...errors: (object | null)[]) => {
+      email.mockReset();
+      for (const error of errors) {
+        email.mockResolvedValueOnce({
+          ...(error ? { data: null, error } : { data: {}, error }),
+        } as never);
+      }
     };
-    expect(email.mock.calls).toEqual([
-      [entered],
-      [{ ...entered, botProof: "p" }],
-    ]);
-    expect(proveWithoutTurnstile).toHaveBeenCalledExactlyOnceWith(
-      "/anmelden/schutz?app=lager",
-    );
-    expect(assign).toHaveBeenCalledExactlyOnceWith("/a/lager");
+    /** The proofs that went along. */
+    const sent = () =>
+      email.mock.calls.map(
+        ([body]) => (body as { botProof?: string }).botProof ?? null,
+      );
+    const problem = () => screen.queryByRole("alert")?.textContent ?? null;
+    beforeEach(() => {
+      let count = 0;
+      get.mockImplementation(async () => `p${(count += 1)}`);
+    });
+
+    it("gets a proof only when it is asked to", async () => {
+      answers(ASKED, OK);
+      await show("lager");
+      expect(get).not.toHaveBeenCalled();
+      expect(createBotCheck).toHaveBeenCalledWith("/anmelden/schutz?app=lager");
+      await signIn();
+      const entered = {
+        ...{ email: "gast@example.test", password: "geheim", app: "lager" },
+      };
+      expect(email.mock.calls).toEqual([
+        [entered],
+        [{ ...entered, botProof: "p1" }],
+      ]);
+      expect(assign).toHaveBeenCalledExactlyOnceWith("/a/lager");
+    });
+
+    it("goes on after a wrong password, each time with a new proof", async () => {
+      answers(ASKED, WRONG, WRONG, OK);
+      await show("lager");
+      await signIn();
+      expect(problem()).toContain("Prüfe deine Eingaben");
+      // The next one is on its way already.
+      expect(get).toHaveBeenCalledTimes(2);
+      await signIn();
+      await signIn();
+      expect(sent()).toEqual([null, "p1", "p3", "p5"]);
+      expect(drop).toHaveBeenCalledTimes(3);
+      expect(problem()).toBeNull();
+      expect(assign).toHaveBeenCalledOnce();
+    });
+
+    it("has one ready where it is always asked for, and a new one when that is over", async () => {
+      vi.mocked(isProofAlwaysAsked).mockResolvedValue(true);
+      get.mockReset().mockResolvedValue("ready");
+      answers(ASKED, OK);
+      await act(async () => void (await show("lager")));
+      expect(get).toHaveBeenCalledOnce();
+      expect(email).not.toHaveBeenCalled();
+      await signIn();
+      expect(sent()).toEqual(["ready", "ready"]);
+      expect(drop).toHaveBeenCalledTimes(2);
+      expect(assign).toHaveBeenCalledOnce();
+    });
+
+    it("does not blame what was entered when there is no proof", async () => {
+      answers(ASKED, ASKED, ASKED, OK);
+      get.mockRejectedValueOnce(new Error("offline"));
+      await show("lager");
+      await signIn();
+      expect(problem()).toContain("Schutz vor Bots");
+      expect(problem()).toContain("Versuche es noch einmal");
+      expect(problem()).not.toContain("Prüfe deine Eingaben");
+      await signIn();
+      // Nor when the server does not take it, twice.
+      expect(problem()).toContain("Schutz vor Bots");
+      await signIn();
+      expect(problem()).toBeNull();
+      expect(assign).toHaveBeenCalledOnce();
+    });
+
+    it("says that there is something to wait for", async () => {
+      vi.useFakeTimers();
+      try {
+        answers(ASKED, OK);
+        const { promise, resolve } = Promise.withResolvers<string>();
+        get.mockReturnValue(promise);
+        await show("lager");
+        await signIn();
+        expect(screen.queryByText(/Einen Moment/)).toBeNull();
+        await act(() => vi.advanceTimersByTimeAsync(1_000));
+        expect(screen.getByText(/Einen Moment/).getAttribute("role")).toBe(
+          "status",
+        );
+        await act(async () => resolve("p"));
+        expect(assign).toHaveBeenCalledOnce();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
   });
 
   it("never leads to another address", async () => {

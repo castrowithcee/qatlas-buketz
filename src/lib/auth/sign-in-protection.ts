@@ -13,7 +13,7 @@ import {
   type TurnstileExchange,
   type TurnstileKeys,
 } from "@/lib/bot-protection";
-import { query } from "@/lib/db";
+import { query, withPublicPool } from "@/lib/db";
 import { readInstanceSetting } from "@/lib/instance-settings";
 
 /**
@@ -44,6 +44,10 @@ async function selectProtection(app: string | null): Promise<Stored> {
 export const isProofAlwaysAsked = async (
   app: string | null,
 ): Promise<boolean> => app !== null && (await selectProtection(app)).always;
+
+/** Whether a page may need the widget of Cloudflare, without a look at the secret. */
+export const hasSignInKeys = async (app: string | null): Promise<boolean> =>
+  (await withPublicPool(() => selectProtection(app))).turnstile !== null;
 
 /** With the secret: for the server alone. */
 export async function readSignInProtection(

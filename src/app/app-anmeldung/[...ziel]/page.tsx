@@ -12,6 +12,8 @@ import {
   HOME_PATH,
   LICENSES_PATH,
 } from "@/lib/auth/routes";
+import { isProofAlwaysAsked } from "@/lib/auth/sign-in-protection";
+import { withPublicPool } from "@/lib/db";
 import { isBlockId } from "@/lib/pages/format/ids";
 
 type Props = { params: Promise<{ ziel: string[] }> };
@@ -46,6 +48,7 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
 /** The sign-in in the place of an app. The proxy leads here from the address of the app, which stays as it is. */
 export default async function AppSignInPage(props: Props) {
   const { address, look, to } = await readTarget(props);
+  const isAlways = await withPublicPool(() => isProofAlwaysAsked(address));
   return (
     <main>
       {address && look && <AppManifestLink address={address} />}
@@ -66,7 +69,11 @@ export default async function AppSignInPage(props: Props) {
           </p>
         }
       >
-        <SignInForm to={to} appAddress={address} />
+        <SignInForm
+          to={to}
+          appAddress={address}
+          isProofAlwaysAsked={isAlways}
+        />
       </SignInLayout>
     </main>
   );

@@ -3,9 +3,11 @@ import {
   proveBotChallenge,
   proveWithoutTurnstile,
 } from "@/lib/bot-protection/prove";
+import type * as Prove from "@/lib/bot-protection/prove";
 import { publicForm } from "./public-form";
 
-vi.mock("@/lib/bot-protection/prove", () => ({
+vi.mock("@/lib/bot-protection/prove", async (original) => ({
+  ...(await original<typeof Prove>()),
   proveBotChallenge: vi.fn(),
   proveWithoutTurnstile: vi.fn(),
 }));
@@ -150,7 +152,7 @@ describe("the proof that it is no bot", () => {
     });
   });
 
-  it("comes without Cloudflare where that is asked for", async () => {
+  it("comes without Cloudflare where its widget has no place", async () => {
     fetched.mockResolvedValue(answered(200, { kind: "turnstile" }));
     vi.mocked(proveWithoutTurnstile).mockResolvedValue("p");
     await expect(publicForm(PATH).guard.get()).resolves.toEqual({
@@ -166,7 +168,9 @@ describe("the proof that it is no bot", () => {
       .mockResolvedValueOnce(answered(200, {}));
     vi.mocked(proveBotChallenge).mockResolvedValue("p");
     const { guard } = publicForm(PATH);
-    await expect(guard.get()).resolves.toEqual({ status: "full" });
+    await expect(Promise.all([guard.get(), guard.get()])).resolves.toEqual([
+      ...[{ status: "full" }, { status: "full" }],
+    ]);
     await expect(guard.get()).rejects.toThrow();
     await expect(guard.get()).resolves.toEqual({ status: "ready", proof: "p" });
   });

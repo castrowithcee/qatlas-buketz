@@ -47,6 +47,10 @@ vi.mock("@/lib/rate-limit/clients", () => ({
 const findApp = vi.fn();
 const isAppPublic = vi.fn();
 vi.mock("@/lib/apps/use", () => ({ findApp, isAppPublic }));
+const hasAppFormKeys = vi.fn();
+vi.mock("@/lib/apps/bot-protection", () => ({ hasAppFormKeys }));
+const hasSignInKeys = vi.fn();
+vi.mock("@/lib/auth/sign-in-protection", () => ({ hasSignInKeys }));
 const log = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/log", () => ({ log, errorFields: () => ({}) }));
 const isPublicSearchable = vi.fn();
@@ -77,6 +81,8 @@ beforeEach(() => {
   countPublicRequest.mockReset().mockResolvedValue(null);
   findApp.mockReset().mockResolvedValue({ id: "l", address: "lager" });
   isAppPublic.mockReset().mockResolvedValue(false);
+  hasAppFormKeys.mockReset().mockResolvedValue(false);
+  hasSignInKeys.mockReset().mockResolvedValue(false);
   isPublicSearchable.mockReset().mockResolvedValue(false);
   getDomainLink.mockReset().mockResolvedValue(null);
   isAccountOpen.mockReset().mockResolvedValue(true);
@@ -158,6 +164,97 @@ describe("content security policy of pages", () => {
       true,
     );
     expect(classifyPath(htmlPagePath("f"))).toBe("api");
+  });
+});
+
+describe("the frame of Cloudflare Turnstile", () => {
+  const OWN = "https://app.test/api/html-pages/";
+  const CLOUDFLARE = "https://challenges.cloudflare.com";
+  const WORKSPACE = "/workspaces/w/einstellungen/bots";
+  const policyOf = async (path: string) => {
+    const { headers } = await proxy(
+      new NextRequest(new URL(path, "http://app.test")),
+    );
+    return headers.get("content-security-policy") ?? "";
+  };
+  const framesOf = async (path: string) =>
+    /frame-src ([^;]+)/.exec(await policyOf(path))?.[1] ?? null;
+  const signOut = () =>
+    getSession.mockResolvedValue({ headers: new Headers(), response: null });
+
+  it("may open on the pages that use it, and changes nothing else there", async () => {
+    signOut();
+    isAppPublic.mockImplementation(async (address) => address === "lager");
+    const pages = ["/anmelden", "/a/anderswo", "/a/lager", "/a/lager?anmelden"];
+    const nonce = /'nonce-[^']+'/;
+    const before: string[] = [];
+    for (const path of pages) {
+      const policy = await policyOf(path);
+      expect(policy, path).not.toContain("cloudflare");
+      before.push(policy.replace(nonce, ""));
+    }
+    hasAppFormKeys.mockImplementation(async (address) => address === "lager");
+    hasSignInKeys.mockResolvedValue(true);
+    for (const [n, path] of pages.entries()) {
+      const policy = await policyOf(path);
+      const frames = /frame-src ([^;]+)/.exec(policy)![1];
+      expect(frames, path).toBe(
+        path === "/a/lager" ? CLOUDFLARE : `${OWN} ${CLOUDFLARE}`,
+      );
+      // A script that one of the page adds runs by 'strict-dynamic' already.
+      expect(
+        policy
+          .replace(nonce, "")
+          .replace(`; frame-src ${CLOUDFLARE}`, "")
+          .replace(` ${CLOUDFLARE}`, ""),
+        path,
+      ).toBe(before[n]);
+    }
+  });
+
+  it("depends on the keys of the app at the address, and at the sign-in of Buketz on those of the instance", async () => {
+    signOut();
+    hasSignInKeys.mockImplementation(async (app) => app === "lager");
+    expect(await framesOf("/a/Lager")).toBe(`${OWN} ${CLOUDFLARE}`);
+    expect(await framesOf("/a/anderswo")).toBe(OWN);
+    expect(await framesOf("/anmelden")).toBe(OWN);
+    expect(hasSignInKeys.mock.calls).toEqual([["lager"], ["anderswo"], [null]]);
+    expect(hasAppFormKeys).not.toHaveBeenCalled();
+  });
+
+  it("may open where an admin tries out keys, and on no other page", async () => {
+    hasSignInKeys.mockResolvedValue(true);
+    hasAppFormKeys.mockResolvedValue(true);
+    for (const path of [WORKSPACE, "/admin/anmeldung"]) {
+      expect(await framesOf(path), path).toBe(`${OWN} ${CLOUDFLARE}`);
+    }
+    for (const path of [
+      ...["/", "/admin", "/admin/anmeldung/x", "/admin/einstellungen"],
+      ...[`${WORKSPACE}/x`, "/workspaces/w/einstellungen", "/a/lager"],
+      ...["/passwort-vergessen", "/lizenzen", "/einladung/x"],
+    ]) {
+      expect(await framesOf(path), path).toBe(OWN);
+    }
+    expect(await framesOf("/s/x")).toBeNull();
+    expect(await framesOf("/g/x")).toBeNull();
+    expect(hasSignInKeys).not.toHaveBeenCalled();
+    expect(hasAppFormKeys).not.toHaveBeenCalled();
+  });
+
+  it("does not keep a page from coming when nobody knows of the keys", async () => {
+    signOut();
+    isAppPublic.mockImplementation(async (address) => address === "lager");
+    hasAppFormKeys.mockRejectedValue(new Error("down"));
+    hasSignInKeys.mockRejectedValue(new Error("down"));
+    expect(await framesOf("/anmelden")).toBe(OWN);
+    expect(await framesOf("/a/anderswo")).toBe(OWN);
+    expect(await framesOf("/a/lager")).toBeNull();
+    expect(await policyOf("/a/lager")).toContain("worker-src 'self'");
+    expect(log).toHaveBeenCalledWith(
+      "warn",
+      "turnstile keys not looked up",
+      {},
+    );
   });
 });
 

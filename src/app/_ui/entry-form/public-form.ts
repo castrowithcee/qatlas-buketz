@@ -1,8 +1,7 @@
-import type { BotChallenge } from "@/lib/bot-protection/challenge";
-import {
-  proveBotChallenge,
-  proveWithoutTurnstile,
-} from "@/lib/bot-protection/prove";
+import { createElement } from "react";
+import { createBotCheck } from "@/lib/bot-protection/check";
+import { NoChallenge } from "@/lib/bot-protection/prove";
+import { BotCheckRoom } from "../bot-protection/check-room";
 import type {
   ChangeAnswer,
   EditLink,
@@ -78,35 +77,19 @@ async function send<Answer extends ChangeAnswer>(
 
 /** Keeps one proof, which counts for a single entry, but still after a refusal of what was entered. */
 function guardOf(path: string): FormGuard {
-  let held: ReturnType<FormGuard["get"]> | null = null;
-  async function prepare(): ReturnType<FormGuard["get"]> {
-    const response = await fetch(path);
-    if (!response.ok) return (await refusalOf(response)) as SendRefused;
-    const challenge = (await response.json()) as BotChallenge;
-    return {
-      status: "ready",
-      proof:
-        challenge.kind === "turnstile"
-          ? await proveWithoutTurnstile(path)
-          : await proveBotChallenge(challenge),
-    };
-  }
+  const { get, drop, room } = createBotCheck(path);
   return {
-    get() {
-      if (held) return held;
-      const mine = prepare();
-      held = mine;
-      const forget = () => {
-        if (held === mine) held = null;
-      };
-      mine.then(({ status }) => {
-        if (status !== "ready") forget();
-      }, forget);
-      return mine;
+    async get() {
+      try {
+        return { status: "ready", proof: await get() };
+      } catch (error) {
+        if (!(error instanceof NoChallenge)) throw error;
+        // Whoever has asked at the same time reads the same answer.
+        return (await refusalOf(error.response.clone())) as SendRefused;
+      }
     },
-    drop() {
-      held = null;
-    },
+    drop,
+    Room: () => createElement(BotCheckRoom, { room }),
   };
 }
 

@@ -1,4 +1,4 @@
-import { randomBytes, randomInt, randomUUID } from "node:crypto";
+import { createHmac, randomBytes, randomInt, randomUUID } from "node:crypto";
 import { hashPassword } from "better-auth/crypto";
 import {
   afterAll,
@@ -23,11 +23,21 @@ import {
 import type { AppDocument } from "@/lib/apps/format";
 import type { Actor } from "@/lib/auth/actor";
 import { addressCounterKeys } from "@/lib/auth/attempts";
-import { publicAppDataPath, signInProtectionPath } from "@/lib/auth/routes";
+import {
+  ADMIN_SIGN_IN_PATH,
+  HTML_PAGES_PREFIX,
+  publicAppDataPath,
+  SIGN_IN_PATH,
+  signInProtectionPath,
+  workspaceBotsPath,
+} from "@/lib/auth/routes";
 import type { SignInProof } from "@/lib/auth/sign-in-proof";
 import { createBase } from "@/lib/bases";
 import type { BotChallenge } from "@/lib/bot-protection";
-import type { AltchaChallenge } from "@/lib/bot-protection/challenge";
+import {
+  TURNSTILE_ORIGIN,
+  type AltchaChallenge,
+} from "@/lib/bot-protection/challenge";
 import { solveBotChallenge } from "@/lib/bot-protection/solve";
 import {
   getSignInKeys,
@@ -211,6 +221,50 @@ async function visit(
     headers: response.headers,
   };
 }
+let authSecret: string;
+/** The cookie of a new session, as the app signs it. */
+function cookieOf(n: Name): string {
+  const session = randomBytes(24).toString("hex");
+  admin(
+    `INSERT INTO app.auth_session (id, expires_at, token, updated_at, user_id) VALUES ('${randomUUID()}', now() + interval '1 hour', '${session}', now(), '${ids[n]}');`,
+  );
+  const signature = createHmac("sha256", authSecret)
+    .update(session)
+    .digest("base64");
+  return `buketz.session_token=${encodeURIComponent(`${session}.${signature}`)}`;
+}
+/** Beside what is framed on every page of Buketz. */
+const OWN_FRAMES = `${origin}${HTML_PAGES_PREFIX}`;
+/** A page as the browser gets it first, and which frames its policy lets it open. */
+async function pageAt(path: string, who?: Name) {
+  const response = await fetch(new URL(path, baseUrl), {
+    redirect: "manual",
+    headers: {
+      "X-Forwarded-For": someAddress(),
+      ...(who && { Cookie: cookieOf(who) }),
+    },
+  });
+  const html = await response.text();
+  // What the page is made of comes in pieces, cut wherever that suits.
+  const data = [
+    ...html.matchAll(/__next_f\.push\(\[1,("(?:[^"\\]|\\.)*")\]\)/g),
+  ]
+    .map(([, piece]) => JSON.parse(piece!) as string)
+    .join("");
+  told.push(html, data);
+  const policy = response.headers.get("content-security-policy") ?? "";
+  return {
+    status: response.status,
+    frames: /frame-src ([^;]+)/.exec(policy)?.[1] ?? null,
+    /** All that the browser gets. */
+    all: `${html}\n${data}`,
+    /** Without the scripts, which every answer has cut in other pieces. */
+    shown: html
+      .replace(/<script\b[^>]*>[^]*?<\/script>/g, "")
+      .replace(/ nonce="[^"]*"/g, ""),
+    asksAlways: data.includes('"isProofAlwaysAsked":true'),
+  };
+}
 const formPath = ({ id }: App, part = "challenge") =>
   `${publicAppDataPath(id)}/pages/${page}/blocks/${form}/${part}`;
 const challengeOf = async (path: string) => {
@@ -298,6 +352,7 @@ beforeAll(async () => {
   const secret = compose([
     ...["exec", "-T", "app", "printenv", "BETTER_AUTH_SECRET"],
   ]).trim();
+  authSecret = secret;
   vi.stubEnv("BETTER_AUTH_SECRET", secret);
   vi.stubEnv("PUBLIC_URL", origin);
   vi.stubEnv("TURNSTILE_TEST_SITEVERIFY", `${STUB}/siteverify`);
@@ -547,6 +602,26 @@ describe("the forms and sign-ins of two apps", () => {
       expect(await answered(signIn(mail.known, password, more))).toEqual(ASKED);
     }
     await choose(app.help, {});
+  });
+
+  it("may open the frame of Cloudflare on their pages, and nobody else may", async () => {
+    const { address } = app.orders;
+    const framesOf = async (path: string) => (await pageAt(path)).frames;
+    const own = `/a/${address}`;
+    expect(await framesOf(own)).toBe(TURNSTILE_ORIGIN);
+    expect(await framesOf(`/a/${app.orders.id}`)).toBe(TURNSTILE_ORIGIN);
+    expect(await framesOf(`${own}?anmelden`)).toBe(
+      `${OWN_FRAMES} ${TURNSTILE_ORIGIN}`,
+    );
+    expect(await framesOf(`/a/${app.foreign.address}`)).toBeNull();
+    for (const path of [`/a/${app.foreign.address}?anmelden`, SIGN_IN_PATH]) {
+      expect(await framesOf(path), path).toBe(OWN_FRAMES);
+    }
+    await choose(app.orders, { protection: "altcha", alwaysAtSignIn: true });
+    expect(await framesOf(own)).toBeNull();
+    const signIn = await pageAt(`${own}?anmelden`);
+    expect(signIn).toMatchObject({ frames: OWN_FRAMES, asksAlways: true });
+    await choose(app.orders, {});
   });
 
   it("take what comes from their own pages alone", async () => {
@@ -853,7 +928,11 @@ describe("the sign-in", () => {
       const at = signInProtectionPath(address);
       const more = { app: address };
       forgetFailures();
+      const { status, frames, shown, asksAlways } = await pageAt(
+        `/a/${address}?anmelden`,
+      );
       return JSON.stringify([
+        { status, frames, shown, asksAlways },
         await seen(visit(at)),
         await seen(visit(`${at}&${WITHOUT}`)),
         await seen(visit(at, { token: "t" })),
@@ -864,7 +943,11 @@ describe("the sign-in", () => {
       ]).replaceAll(address, "…");
     };
     const nothing = await wayOf(missing);
-    expect(await wayOf(hidden.address)).not.toBe(nothing);
+    expect(nothing).toContain('"asksAlways":false');
+    expect(nothing).not.toContain(TURNSTILE_ORIGIN);
+    const open = await wayOf(hidden.address);
+    expect(open).toContain('"asksAlways":true');
+    expect(open).toContain(TURNSTILE_ORIGIN);
     await change(hidden, { showsAtSignIn: false });
     expect(await wayOf(hidden.address)).toBe(nothing);
     expect(await wayOf(hidden.id)).toBe(await wayOf(randomUUID()));
@@ -889,6 +972,63 @@ describe("the sign-in", () => {
       "removed",
     );
     await remove();
+  });
+});
+
+describe("the settings", () => {
+  it("show the site key to an admin of the workspace, and the secret to nobody", async () => {
+    const path = workspaceBotsPath(ws.own);
+    const keys = await newWidget("seite");
+    const empty = await pageAt(path, "owner");
+    expect(empty.status).toBe(200);
+    expect(empty.shown).toContain(hostname);
+    expect(await save(keys)).toMatchObject({ status: "saved" });
+    const encrypted = sql(
+      `SELECT secret FROM app.workspace_bot_protection WHERE workspace_id = '${ws.own}'`,
+    );
+    const filled = await pageAt(path, "admin");
+    expect(filled).toMatchObject({
+      ...{ status: 200, frames: `${OWN_FRAMES} ${TURNSTILE_ORIGIN}` },
+    });
+    expect(filled.shown).toContain(keys.siteKey);
+    for (const secret of [keys.secret, encrypted]) {
+      expect(filled.all.includes(secret)).toBe(false);
+    }
+    for (const n of ["member", "colleague", "outsider", "instance"] as const) {
+      const { status, all } = await pageAt(path, n);
+      expect([status, all.includes(keys.siteKey)], n).toEqual([404, false]);
+    }
+    expect((await pageAt(path)).status).toBe(307);
+    await remove();
+  });
+
+  it("do the same for the admins of the instance", async () => {
+    const keys = await newWidget("seite-instanz");
+    const { action, version } = got(await getSignInKeys(instance), "ok");
+    const input = { ...keys, token: await solve(keys, action) };
+    expect(await saveSignInKeys(instance, input, version)).toMatchObject({
+      status: "saved",
+    });
+    const frames = `${OWN_FRAMES} ${TURNSTILE_ORIGIN}`;
+    const page = await pageAt(ADMIN_SIGN_IN_PATH, "instance");
+    expect(page).toMatchObject({ status: 200, frames });
+    expect(page.shown).toContain(keys.siteKey);
+    const encrypted = sql(
+      "SELECT value->>'encrypted' FROM app.instance_setting WHERE key = 'sign_in.turnstile'",
+    );
+    for (const secret of [keys.secret, encrypted]) {
+      expect(page.all.includes(secret)).toBe(false);
+    }
+    const signIn = await pageAt(SIGN_IN_PATH);
+    expect(signIn).toMatchObject({ status: 200, frames });
+    expect(signIn.all.includes(keys.siteKey)).toBe(false);
+    for (const n of ["owner", "member"] as const) {
+      const { status, all } = await pageAt(ADMIN_SIGN_IN_PATH, n);
+      expect([status, all.includes(keys.siteKey)], n).toEqual([404, false]);
+    }
+    const kept = got(await getSignInKeys(instance), "ok");
+    got(await removeSignInKeys(instance, kept.version), "removed");
+    expect((await pageAt(SIGN_IN_PATH)).frames).toBe(OWN_FRAMES);
   });
 });
 

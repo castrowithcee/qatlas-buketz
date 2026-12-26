@@ -30,6 +30,8 @@ export const ADMIN_ACCOUNTS_PATH = "/admin/konten";
 export const ADMIN_LOG_PATH = "/admin/protokoll";
 export const ADMIN_SETTINGS_PATH = "/admin/einstellungen";
 export const ADMIN_SCAN_PATH = "/admin/virenscan";
+/** How the sign-in of Buketz itself is protected against bots. */
+export const ADMIN_SIGN_IN_PATH = "/admin/anmeldung";
 export const API_TOKENS_PATH = "/konto/tokens";
 export function workspaceMembersPath(workspaceId: string): string {
   return `/workspaces/${workspaceId}/mitglieder`;
@@ -82,6 +84,14 @@ export function workspaceUsagePath(workspaceId: string): string {
 export function workspacePublicSharesPath(workspaceId: string): string {
   return `${workspaceSettingsPath(workspaceId)}/freigaben`;
 }
+/** How the forms and sign-ins of its apps are protected against bots. */
+export function workspaceBotsPath(workspaceId: string): string {
+  return `${workspaceSettingsPath(workspaceId)}/bots`;
+}
+const WORKSPACE_BOTS = /^\/workspaces\/[^/]+\/einstellungen\/bots$/;
+/** Where an admin tries out the keys of a widget of Cloudflare Turnstile. */
+export const isTurnstileKeysPath = (pathname: string) =>
+  pathname === ADMIN_SIGN_IN_PATH || WORKSPACE_BOTS.test(pathname);
 export function projectPath(workspaceId: string, projectId: string): string {
   return `/workspaces/${workspaceId}/projekte/${projectId}`;
 }

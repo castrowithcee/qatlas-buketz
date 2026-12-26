@@ -6,9 +6,11 @@ import {
   ADMIN_PATH,
   ADMIN_SCAN_PATH,
   ADMIN_SETTINGS_PATH,
+  ADMIN_SIGN_IN_PATH,
   API_TOKENS_PATH,
   personalAreasPath,
   TOTP_SETUP_PATH,
+  workspaceBotsPath,
   workspaceCatalogsPath,
   workspaceExportPath,
   workspaceFieldsPath,
@@ -95,6 +97,9 @@ export function workspaceSettings({
           entry("Synonyme", workspaceCatalogsPath(id, "synonyme"), "knowledge"),
         ]
       : []),
+    ...(canManageSettings
+      ? [entry("Schutz vor Bots", workspaceBotsPath(id), "shieldCheck")]
+      : []),
     entry("Export", workspaceExportPath(id), "download"),
   ];
 }
@@ -136,6 +141,11 @@ const INSTANCE: SettingsEntry[] = [
   { title: "Konten", href: ADMIN_ACCOUNTS_PATH, icon: "users" },
   { title: "Protokoll", href: ADMIN_LOG_PATH, icon: "history" },
   { title: "Einstellungen", href: ADMIN_SETTINGS_PATH, icon: "settings" },
+  {
+    title: "Schutz der Anmeldung",
+    href: ADMIN_SIGN_IN_PATH,
+    icon: "shieldCheck",
+  },
   { title: "Virenscan", href: ADMIN_SCAN_PATH, icon: "warning" },
 ];
 

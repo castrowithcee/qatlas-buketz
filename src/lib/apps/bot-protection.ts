@@ -97,18 +97,27 @@ export async function changeAppBotProtection(
   );
 }
 
-/**
- * The keys that protect the forms of a public app, by its address or id. Null where ALTCHA does, and for everything that
- * is no public app. With the secret: for the server alone.
- */
-export async function readAppFormKeys(
+async function selectFormKeys(
   address: string,
-): Promise<TurnstileKeys | null> {
+): Promise<StoredTurnstileKeys | null> {
   const { rows } = await withPublicPool(() =>
     query<{ keys: StoredTurnstileKeys | null }>(
       "SELECT app.app_turnstile_public($1) AS keys",
       [address.toLowerCase()],
     ),
   );
-  return readTurnstileKeys(rows[0]!.keys);
+  return rows[0]!.keys;
 }
+
+/** Whether the page of a public app may need the widget of Cloudflare, without a look at the secret. */
+export const hasAppFormKeys = async (address: string): Promise<boolean> =>
+  (await selectFormKeys(address)) !== null;
+
+/**
+ * The keys that protect the forms of a public app, by its address or id. Null where ALTCHA does, and for everything that
+ * is no public app. With the secret: for the server alone.
+ */
+export const readAppFormKeys = async (
+  address: string,
+): Promise<TurnstileKeys | null> =>
+  readTurnstileKeys(await selectFormKeys(address));

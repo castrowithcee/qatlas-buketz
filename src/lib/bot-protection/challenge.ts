@@ -26,6 +26,8 @@ export type BotChallenge = AltchaChallenge | TurnstileChallenge;
  * that one takes the browser longer.
  */
 export const WITHOUT_TURNSTILE = { name: "protection", value: "altcha" };
+/** Where the script of the widget comes from, and what stands in the frame that it opens. */
+export const TURNSTILE_ORIGIN = "https://challenges.cloudflare.com";
 /** As Cloudflare makes them. */
 export const MAX_TURNSTILE_TOKEN = 2_048;
 /** Longer than any proof is. */

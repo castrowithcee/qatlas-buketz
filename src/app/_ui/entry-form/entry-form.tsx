@@ -300,34 +300,35 @@ export function EntryForm({
             )
           )}
           {!isLocked && (
-            <div
-              className={`flex flex-wrap gap-2 ${guard ? "noscript:hidden" : ""}`}
-            >
-              <Button
-                type="submit"
-                look="primary"
-                aria-disabled={isBusy || undefined}
-                aria-busy={isBusy}
-              >
-                {isBusy
-                  ? "Wird gesendet …"
-                  : message?.text === EARLIER
-                    ? "Als weiteren Eintrag senden"
-                    : isUnanswered
-                      ? "Erneut senden"
-                      : "Absenden"}
-              </Button>
-              {message?.text === EARLIER && (
+            <div className={guard ? "noscript:hidden" : ""}>
+              {guard?.Room && <guard.Room />}
+              <div className="flex flex-wrap gap-2">
                 <Button
-                  onClick={() => {
-                    draft.discard();
-                    names.discard();
-                    setMessage(null);
-                  }}
+                  type="submit"
+                  look="primary"
+                  aria-disabled={isBusy || undefined}
+                  aria-busy={isBusy}
                 >
-                  Eingaben verwerfen
+                  {isBusy
+                    ? "Wird gesendet …"
+                    : message?.text === EARLIER
+                      ? "Als weiteren Eintrag senden"
+                      : isUnanswered
+                        ? "Erneut senden"
+                        : "Absenden"}
                 </Button>
-              )}
+                {message?.text === EARLIER && (
+                  <Button
+                    onClick={() => {
+                      draft.discard();
+                      names.discard();
+                      setMessage(null);
+                    }}
+                  >
+                    Eingaben verwerfen
+                  </Button>
+                )}
+              </div>
             </div>
           )}
         </form>
