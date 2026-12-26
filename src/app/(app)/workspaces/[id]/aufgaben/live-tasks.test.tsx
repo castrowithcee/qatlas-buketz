@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+/* eslint-disable @next/next/no-html-link-for-pages -- LiveTasks has to catch the click on any link, and no router runs here. */
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { QUIET_MS } from "@/app/_ui/follow-changes";
