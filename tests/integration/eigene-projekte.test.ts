@@ -32,6 +32,7 @@ import {
   ids,
   newPage,
   ok,
+  openSessions,
   role,
   roleId,
   setUp,
@@ -61,6 +62,7 @@ vi.mock("@/lib/auth/access", () => {
     checkWorkspacePermission: passes,
     getSessionFor: (headers: Headers) => ({
       user: { id: headers.get("x-account") },
+      session: { id: headers.get("x-account") },
     }),
   };
 });
@@ -103,6 +105,7 @@ const versionOf = (task: string) =>
 
 beforeAll(async () => {
   setUp();
+  openSessions();
   const created = await create("member", "Garten");
   project = created.id;
   area = created.personalAreaId as string;

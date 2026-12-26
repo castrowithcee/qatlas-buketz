@@ -30,6 +30,7 @@ import {
   ids,
   newPage,
   ok,
+  openSessions,
   pageRows,
   role,
   roleId,
@@ -59,6 +60,7 @@ vi.mock("@/lib/auth/access", () => {
     checkWorkspacePermission: passes,
     getSessionFor: (headers: Headers) => ({
       user: { id: headers.get("x-account") },
+      session: { id: headers.get("x-account") },
     }),
   };
 });
@@ -104,6 +106,7 @@ const canEdit = async (n: Name) =>
 
 beforeAll(async () => {
   setUp();
+  openSessions();
   area = (await ok(call("member", "PUT", OPEN))).id;
 });
 // A test that changes who is in the workspace may fail halfway.
