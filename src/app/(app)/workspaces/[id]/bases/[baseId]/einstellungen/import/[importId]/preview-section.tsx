@@ -4,15 +4,29 @@ import { Filters, More, Totals } from "@/app/_ui/page-import/parts";
 import type { Actor } from "@/lib/auth/actor";
 import {
   BASE_PREVIEW_OUTCOMES,
+  listBaseImportFiles,
   listBasePreview,
   type BaseImport,
+  type BaseImportFile,
   type BasePreviewItem,
 } from "@/lib/import/bases";
-import { EXCEPTION_TEXTS, OUTCOME_LABELS, valueText } from "../messages";
+import {
+  EXCEPTION_TEXTS,
+  NOT_IMPORTED_TEXTS,
+  OUTCOME_LABELS,
+  valueText,
+} from "../messages";
 import type { Mapping } from "./data";
 import { ExecuteForm, type JobRef } from "./forms";
 
 const PAGE_SIZE = 20;
+const SHOWN_FILES = 20;
+const LOST_STATES: BaseImportFile["state"][] = [
+  "missing_file",
+  "damaged_file",
+  "large_file",
+  "unavailable_file",
+];
 const FILTERS: [string, string][] = [
   ["alle", "Alle"],
   ...BASE_PREVIEW_OUTCOMES.map(
@@ -27,7 +41,7 @@ export async function PreviewSection({
   at,
   mapping,
   canManage,
-  isArchived,
+  isClosed,
   filter,
   table,
   after,
@@ -37,7 +51,7 @@ export async function PreviewSection({
   at: JobRef;
   mapping: Mapping;
   canManage: boolean;
-  isArchived: boolean;
+  isClosed: boolean;
   filter: string;
   /** Id in the source, "" for all. */
   table: string;
@@ -76,9 +90,38 @@ export async function PreviewSection({
     const text = query.toString();
     return text ? `${at.path}?${text}` : at.path;
   };
-  const fieldName = (source: string, field: string | null) =>
+  const counts = summary.files;
+  const fileTotal = counts
+    ? Object.values(counts).reduce((sum, n) => sum + n, 0)
+    : 0;
+  const lost = counts
+    ? LOST_STATES.reduce((sum, state) => sum + counts[state], 0)
+    : 0;
+  const listed =
+    fileTotal > 0
+      ? await listBaseImportFiles(actor, job.id, {
+          limit: Number.MAX_SAFE_INTEGER,
+          after: null,
+        })
+      : null;
+  const files = listed?.status === "ok" ? listed.items : [];
+  // By the id in the source and by the one in the base, as changes name them.
+  const fileNames = new Map(
+    files.flatMap(({ id, fileId, name }) => [
+      [id, name] as const,
+      ...(fileId ? [[fileId, name] as const] : []),
+    ]),
+  );
+  const lostFiles = files.filter(({ state }) => LOST_STATES.includes(state));
+  const notImported = (job.notImported ?? []).map(
+    (name) => NOT_IMPORTED_TEXTS[name] ?? name,
+  );
+  /** Null stands for the description, or with a list for the attached files. */
+  const fieldName = (source: string, field: string | null, isList = false) =>
     field === null
-      ? "Beschreibung"
+      ? isList
+        ? "Angehängte Dateien"
+        : "Beschreibung"
       : (mapping.entries.find(
           (e) => e.kind === "field" && e.table === source && e.source === field,
         )?.name ?? field);
@@ -125,6 +168,41 @@ export async function PreviewSection({
           </div>
         ))}
       </div>
+      {!!summary.newViews && (
+        <p className="text-sm">Neue Ansichten: {summary.newViews}</p>
+      )}
+      {counts && fileTotal > 0 && (
+        <div className="flex min-w-0 flex-col gap-1 text-sm">
+          <h4 className="font-semibold">Dateien</h4>
+          <Totals
+            rows={[
+              ["Neu", counts.new],
+              ["Unverändert", counts.same],
+              ["Abweichend", counts.different],
+              ["Nicht übernehmbar", lost],
+            ]}
+          />
+          {lostFiles.length > 0 && (
+            <ul className="wrap-anywhere">
+              {lostFiles.slice(0, SHOWN_FILES).map((file) => (
+                <li key={file.number}>
+                  {file.name}:{" "}
+                  {EXCEPTION_TEXTS[file.state as keyof typeof EXCEPTION_TEXTS]}
+                </li>
+              ))}
+              {lostFiles.length > SHOWN_FILES && (
+                <li>Weitere: {lostFiles.length - SHOWN_FILES}</li>
+              )}
+            </ul>
+          )}
+        </div>
+      )}
+      {notImported.length > 0 && (
+        <p className="text-sm wrap-anywhere">
+          Das enthält die Datei, der Import übernimmt es nicht:{" "}
+          {notImported.join(", ")}.
+        </p>
+      )}
       {summary.needsManage && (
         <details>
           <summary className="min-h-target flex items-center text-sm underline">
@@ -169,7 +247,7 @@ export async function PreviewSection({
         canManage={canManage}
         needsManage={summary.needsManage}
         different={summary.different}
-        isArchived={isArchived}
+        isClosed={isClosed}
         announcement={announcement}
         rows={items.map((item) => ({
           key: JSON.stringify([item.table, item.id]),
@@ -185,29 +263,42 @@ export async function PreviewSection({
               </p>
               {item.outcome === "different" && (
                 <dl className="flex flex-col gap-2">
-                  {item.changes.map((change) => (
-                    <div key={change.field ?? ""}>
-                      <dt className="font-medium wrap-anywhere">
-                        {fieldName(item.table, change.field)}
-                      </dt>
-                      <div className="wrap-anywhere whitespace-pre-wrap">
-                        <dd>
-                          <span className="text-muted">Alt:</span>{" "}
-                          {valueText(
-                            change.oldValue,
-                            namesOf(item.table, change.field),
-                          )}
-                        </dd>
-                        <dd>
-                          <span className="text-muted">Neu:</span>{" "}
-                          {valueText(
-                            change.newValue,
-                            namesOf(item.table, change.field),
-                          )}
-                        </dd>
+                  {item.changes.map((change) => {
+                    const isList = Array.isArray(change.newValue);
+                    const isFiles =
+                      isList &&
+                      (change.field === null ||
+                        [change.oldValue, change.newValue]
+                          .flat()
+                          .some((one) =>
+                            fileNames.has(
+                              typeof one === "object" && one !== null
+                                ? (one as { originId: string }).originId
+                                : String(one),
+                            ),
+                          ));
+                    const names = isFiles
+                      ? fileNames
+                      : namesOf(item.table, change.field);
+                    const unnamed = isFiles ? "Datei" : undefined;
+                    return (
+                      <div key={change.field ?? (isList ? "files" : "text")}>
+                        <dt className="font-medium wrap-anywhere">
+                          {fieldName(item.table, change.field, isList)}
+                        </dt>
+                        <div className="wrap-anywhere whitespace-pre-wrap">
+                          <dd>
+                            <span className="text-muted">Alt:</span>{" "}
+                            {valueText(change.oldValue, names, unnamed)}
+                          </dd>
+                          <dd>
+                            <span className="text-muted">Neu:</span>{" "}
+                            {valueText(change.newValue, names, unnamed)}
+                          </dd>
+                        </div>
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </dl>
               )}
               {item.exceptions.length > 0 && (

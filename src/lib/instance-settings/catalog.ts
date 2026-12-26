@@ -10,6 +10,10 @@ import {
 import { allowedNetworksSchema } from "@/lib/webhooks/address";
 import { trashDaysSchema, type TrashDays } from "@/lib/workspaces/trash-days";
 
+const signInKeysSchema = z
+  .object({ siteKey: z.string(), encrypted: z.string(), isTest: z.boolean() })
+  .nullable();
+
 /**
  * Every setting of the instance: what a value has to look like, and what counts while there is none.
  * A new one is an entry here and a section on the page of the settings.
@@ -34,6 +38,11 @@ export const INSTANCE_SETTINGS = {
     schema: z.boolean(),
     fallback: true as boolean,
   },
+  // The operator backs up in another way than with the service "backup", so its age is no trouble.
+  "backup.external": {
+    schema: z.boolean(),
+    fallback: false as boolean,
+  },
   "sync.stream_limits": {
     schema: streamLimitsSchema,
     fallback: DEFAULT_STREAM_LIMITS,
@@ -41,6 +50,12 @@ export const INSTANCE_SETTINGS = {
   "api.limits": {
     schema: limitValuesSchema,
     fallback: DEFAULT_LIMIT_VALUES,
+  },
+  // The keys of a widget of Cloudflare Turnstile for the sign-in of Buketz itself, see sign-in-keys.ts. The secret is
+  // encrypted, and nothing but that file and src/lib/auth/sign-in-protection.ts reads the value.
+  "sign_in.turnstile": {
+    schema: signInKeysSchema,
+    fallback: null as z.output<typeof signInKeysSchema>,
   },
 } satisfies Record<string, { schema: z.ZodType; fallback: unknown }>;
 

@@ -40,7 +40,7 @@ export function listSharedWithMe(
     const { rows } = await withSharedPages(client, () =>
       client.query<SharedWithMe & { sortTitle: string }>(
         `SELECT p.id, p.title, lower(p.title) AS "sortTitle",
-                p.id IN (SELECT app.shared_pages('project.edit')) AS "canEdit"
+                p.id IN (SELECT app.shared_pages('project.edit')) AND app.may_change_page(p.id) AS "canEdit"
            FROM page p
           WHERE p.workspace_id = $1 AND p.id IN (SELECT app.pages_shared_with_me())
             AND ($2::text IS NULL OR (lower(p.title), p.id) > ($2::text, $3::uuid))

@@ -12,7 +12,12 @@ import {
   type ManagedFields,
 } from "./column-fields";
 import type { EntryField } from "./types";
-import { entriesQuery, entryDisplay, fixedViews } from "./view-options";
+import {
+  entriesQuery,
+  entryDisplay,
+  fixedViews,
+  WITHOUT_ACCOUNT_PARAM,
+} from "./view-options";
 
 const WORDS = {
   share: "Für die Base teilen",
@@ -34,7 +39,9 @@ export function EntryViews({
   managed: ManagedFields | null;
 }) {
   const [task, setTask] = useState<ColumnTask | null>(null);
-  const entryId = useSearchParams().get(ENTRY_PARAM);
+  const search = useSearchParams();
+  const entryId = search.get(ENTRY_PARAM);
+  const isOnly = search.get(WITHOUT_ACCOUNT_PARAM) === "1";
   return (
     <ViewBar
       {...bar}
@@ -44,6 +51,7 @@ export function EntryViews({
       words={WORDS}
       // One that is open beside the table stays so with another filter.
       carried={entryId ? `${ENTRY_PARAM}=${entryId}` : ""}
+      kept={isOnly ? `${WITHOUT_ACCOUNT_PARAM}=1` : ""}
       columnActions={
         managed
           ? {

@@ -36,6 +36,7 @@ export const GET = apiRoute(
     const { fields, fieldIds } = baseEntryFields(query.fields);
     const page = await listBaseEntries(auth.actor, baseId, tableId, {
       filter: query.filter,
+      withoutAccount: query.withoutAccount === "true",
       sort,
       fieldIds,
       descriptions: ["description", "descriptionRevision"].some((name) =>

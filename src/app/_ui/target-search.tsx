@@ -1,15 +1,18 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import type { TargetHit } from "@/lib/links/targets";
+import type { FoundKind, TargetHit } from "@/lib/links/targets";
 import { Button } from "./button";
 import { Field } from "./form";
 import { RESTRICTED_NOTE } from "./link-targets";
 import { Sign } from "./symbol";
 
-type Hit = Pick<TargetHit, "kind" | "id" | "title" | "symbol" | "place"> & {
-  restricted?: boolean;
-};
+type Hit = Pick<TargetHit<FoundKind>, "id" | "title"> &
+  /** Without them a hit is its title alone. */
+  Partial<Pick<TargetHit<FoundKind>, "symbol" | "place">> & {
+    kind?: FoundKind | "app";
+    restricted?: boolean;
+  };
 
 const SEARCH_DELAY_MS = 150;
 
@@ -92,6 +95,7 @@ export function TargetSearch<T extends Hit>({
         <Field
           label={`${one} suchen`}
           data-autofocus
+          autoFocus
           type="search"
           autoComplete="off"
           enterKeyHint="go"
@@ -117,14 +121,21 @@ export function TargetSearch<T extends Hit>({
                 className="text-fg w-full !justify-start text-start wrap-anywhere"
                 onClick={() => onChoose(hit)}
               >
-                {hit.kind !== "task" && (
-                  <Sign kind={hit.kind} id={hit.id} symbol={hit.symbol} />
+                {hit.kind && hit.kind !== "task" && (
+                  <Sign
+                    kind={hit.kind}
+                    id={hit.id}
+                    symbol={hit.symbol ?? null}
+                  />
                 )}
                 <span className="min-w-0">
                   {hit.title}
-                  <span className="text-muted block text-[0.8125rem]">
-                    {hit.place}
-                  </span>
+                  {/* A base is a place itself. */}
+                  {hit.kind !== "base" && hit.place && (
+                    <span className="text-muted block text-[0.8125rem]">
+                      {hit.place}
+                    </span>
+                  )}
                   {hit.restricted && (
                     <span className="text-notice block text-[0.8125rem]">
                       {RESTRICTED_NOTE}

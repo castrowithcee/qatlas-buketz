@@ -73,7 +73,7 @@ type ManagedTarget = {
 };
 
 /** What is to be published, if the actor may do that: a person who manages the place. */
-async function selectManagedTarget(
+export async function selectManagedTarget(
   client: PoolClient,
   actor: Actor,
   { kind, id }: PublicTarget,
@@ -292,6 +292,10 @@ export type ListedPublicShare = PublicShare & {
   place: { kind: "project" | "teamspace"; id: string; name: string };
   /** Calendar date in UTC. */
   createdOn: string;
+  /** How many bases it shows, each once. */
+  bases: number;
+  /** Entered for a teamspace, confirmed or not. */
+  domain: string | null;
 };
 export type PublicSettings = {
   /** Whether the workspace allows public shares. While it does not, all of them rest. */
@@ -321,7 +325,9 @@ export function getPublicSettings(
     >(
       `SELECT ${COLUMNS},
               json_build_object('kind', pl.kind, 'id', pl.id, 'name', COALESCE(pr.name, ts.name)) AS place,
-              to_char(s.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS "createdOn"
+              to_char(s.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS "createdOn",
+              (SELECT count(DISTINCT b.base_id)::integer FROM public_base b WHERE b.share_id = s.id) AS bases,
+              (SELECT d.hostname FROM public_domain d WHERE d.share_id = s.id) AS domain
          FROM ${TABLES}
          JOIN place pl ON pl.id = s.place_id
          LEFT JOIN project pr ON pr.id = s.place_id

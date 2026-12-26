@@ -5,6 +5,7 @@ import {
   call,
   get,
   ids,
+  largeProject,
   newPlace,
   ok,
   pathOf,
@@ -84,6 +85,7 @@ const TABLES = [
   "base_app",
   "base_app_draft",
   "base_app_version",
+  "base_app_access",
 ];
 const rows = () =>
   Object.fromEntries(
@@ -224,6 +226,7 @@ INSERT INTO app.field_value (workspace_id, task_id, definition_id, type, number_
       boards: 1,
       tables: 0,
       entries: 0,
+      shownOn: null,
       restorableUntil: expect.any(String),
     });
     await comesBackAsItWas(
@@ -423,18 +426,7 @@ INSERT INTO app.project_field (workspace_id, project_id, definition_id, target, 
   });
 
   it("with 20,000 tasks goes and comes back in seconds", async () => {
-    const large = await place("project", "Groß");
-    const other = await place("project", "Teilt sich tausend");
-    admin(`CREATE TEMP TABLE many AS SELECT gen_random_uuid() AS id, n FROM generate_series(1, 20000) n;
-BEGIN;
-INSERT INTO app.task (id, workspace_id, title, status_id)
-  SELECT m.id, '${ws.own}', 'Aufgabe ' || m.n,
-         (SELECT id FROM app.task_status WHERE workspace_id = '${ws.own}' AND category = 'open' ORDER BY position LIMIT 1)
-    FROM many m;
-INSERT INTO app.task_project (task_id, project_id, workspace_id) SELECT id, '${large}', '${ws.own}' FROM many;
-INSERT INTO app.task_project (task_id, project_id, workspace_id) SELECT id, '${other}', '${ws.own}' FROM many WHERE n <= 1000;
-COMMIT;
-ANALYZE app.task; ANALYZE app.task_project;`);
+    const { large, other } = await largeProject();
     const timed = async (action: () => Promise<Response>, most: number) => {
       const start = Date.now();
       const answer = await ok(await action());
@@ -617,6 +609,8 @@ describe("a base", () => {
         version: 1,
       }),
     );
+    admin(`INSERT INTO app.base_app_access (id, workspace_id, base_id, app_id, user_id, level)
+  VALUES (gen_random_uuid(), '${ws.own}', '${base}', '${app.id}', '${ids.member}', 'edit');`);
 
     expect(await ok(await preview("base", base))).toMatchObject({
       tasks: 0,
@@ -659,6 +653,7 @@ describe("a base", () => {
         `/bases/${base}/members`,
         `/bases/${base}/apps`,
         `/bases/${base}/apps/${app.id}/published`,
+        `/apps/${app.id}`,
         ...[customers, contacts].flatMap(({ path }) => [
           `${path}/fields?fields=id,name,type,link,lookup,version`,
           `${path}/entries?limit=100`,

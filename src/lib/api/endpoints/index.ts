@@ -16,6 +16,7 @@ import { seitenimportEndpoints } from "./seitenimport";
 import { betriebEndpoints } from "./betrieb";
 import { dateienEndpoints } from "./dateien";
 import { dateiablageEndpoints } from "./dateiablage";
+import { dateiaufraeumenEndpoints } from "./dateiaufraeumen";
 import { dateipapierkorbEndpoints } from "./dateipapierkorb";
 import { ortspapierkorbEndpoints } from "./ortspapierkorb";
 import { ansichtenEndpoints } from "./ansichten";
@@ -49,6 +50,7 @@ export const endpoints = collectEndpoints([
   dateienEndpoints,
   dateiablageEndpoints,
   dateipapierkorbEndpoints,
+  dateiaufraeumenEndpoints,
   ortspapierkorbEndpoints,
   ansichtenEndpoints,
   automatisierungEndpoints,

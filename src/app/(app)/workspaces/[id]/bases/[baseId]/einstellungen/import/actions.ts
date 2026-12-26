@@ -1,5 +1,6 @@
 "use server";
 
+import { BASE_PROTECTED } from "@/app/_ui/base-locked";
 import { refresh } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -107,6 +108,9 @@ export async function createImportAction(input: {
   if (result.status === "created") {
     const { id, version } = result.import;
     return { status: "created", id, version, baseId };
+  }
+  if (result.status === "locked" || result.status === "restricted") {
+    return refused(BASE_PROTECTED[result.status]);
   }
   return refused(
     result.status === "archived"
@@ -306,6 +310,7 @@ export async function executeAction(
         already_chosen:
           "Der Import läuft schon mit einer Auswahl. Lade die Seite neu.",
         archived: ARCHIVED,
+        ...BASE_PROTECTED,
       }[result.status],
     );
   }

@@ -16,6 +16,7 @@ import type { BaseTarget } from "@/app/_ui/base-trash-text";
 import { seenShares } from "@/app/_ui/ending-shares";
 import { seenPublic } from "@/app/_ui/public-change-note";
 import { seenFiles, shownFiles } from "@/app/_ui/moving-files";
+import { PAGES_RESTRICTED, PAGES_STAY } from "@/app/_ui/page-locked";
 import type { HitPage } from "@/app/_ui/search/search-results";
 import type { Actor } from "@/lib/auth/actor";
 import {
@@ -127,6 +128,10 @@ function refusalOf(refusal: Refused): RestoreRefusal {
       return refused(
         "Der Ort ist inzwischen archiviert. Nichts wurde wiederhergestellt.",
       );
+    case "restricted":
+      return refused(PAGES_RESTRICTED);
+    case "managers_only":
+      return refused(PAGES_STAY);
     case "too_many_pages":
     case "too_many_subtasks":
       return refused(
@@ -139,6 +144,10 @@ function refusalOf(refusal: Refused): RestoreRefusal {
     case "pages_unchangeable":
       return refused(
         "Eine der Seiten lässt sich nicht so ändern, dass sie Kopien zeigt. Nichts wurde wiederhergestellt.",
+      );
+    case "pages_locked":
+      return refused(
+        "Eine der Seiten ist gesperrt und kann deshalb keine Kopien zeigen. Nichts wurde wiederhergestellt.",
       );
     case "copy_failed":
       return refused(

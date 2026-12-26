@@ -10,7 +10,7 @@ import { Sheet } from "./sheet";
 import { dropUnsent } from "./use-save";
 
 /** Signing out, with the question in front if unsaved text of pages lies on this device. */
-export function useSignOut(accountId: string) {
+export function useSignOut(accountId: string, signInPath = SIGN_IN_PATH) {
   const [busy, setBusy] = useState(false);
   const [isAsking, setAsking] = useState(false);
 
@@ -24,7 +24,7 @@ export function useSignOut(accountId: string) {
     await forgetAccount(accountId);
     await Promise.race([ended, new Promise((done) => setTimeout(done, 1000))]);
     // Full navigation, so that no client state of this account stays in memory.
-    window.location.assign(SIGN_IN_PATH);
+    window.location.assign(signInPath);
   }
 
   return {

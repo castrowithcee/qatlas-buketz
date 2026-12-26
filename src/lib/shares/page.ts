@@ -3,6 +3,7 @@ import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
 import { lastChangeSql } from "@/lib/pages/read";
+import type { PageProtection } from "@/lib/pages/rules";
 import { withSharedPages } from "./access";
 import { UUID } from "./shared";
 
@@ -23,7 +24,11 @@ export type SharedPage = {
   version: number;
   /** Of the last change of title, type or content, as calendar date in UTC. */
   updatedOn: string;
+  /** Whether the share allows it, and a restriction does not keep the actor from it. A locked page is not
+   * changed all the same. */
   canEdit: boolean;
+  /** `restricted` also because of a page above, which is not told. */
+  protection: PageProtection;
   /** The pages above it that a share reaches with their subpages, the top one first. */
   path: { id: string; title: string }[];
   /** Only told where a share reaches them. */
@@ -57,7 +62,9 @@ export function getSharedPage(
          )
          SELECT p.id, p.workspace_id AS "workspaceId", p.title,
                 ${lastChangeSql("'UTC'")} ->> 'on' AS "updatedOn",
-                p.id IN (SELECT app.shared_pages('project.edit')) AS "canEdit",
+                p.id IN (SELECT app.shared_pages('project.edit')) AND app.may_change_page(p.id) AS "canEdit",
+                CASE WHEN app.restricting_page(p.id) IS NULL OR (p.protection = 'locked' AND app.may_change_page(p.id))
+                     THEN p.protection ELSE 'restricted' END AS protection,
                 (SELECT COALESCE(json_agg(json_build_object('id', up.id, 'title', up.title)
                                           ORDER BY up.height DESC), '[]'::json)
                    FROM up WHERE up.height > 0) AS path,
@@ -70,6 +77,15 @@ export function getSharedPage(
     }),
   );
 }
+
+/** Whether a share allows to edit the page, also while a restriction keeps the actor from it. */
+export const hasEditShare = (actor: Actor, pageId: string): Promise<boolean> =>
+  withActingAccount(actor, (client) =>
+    withSharedPages(
+      client,
+      async () => (await selectSharedPlace(client, pageId))?.canEdit === true,
+    ),
+  );
 
 export type SharedSubpage = { id: string; title: string; hasSubpages: boolean };
 export type SharedSubpages = {

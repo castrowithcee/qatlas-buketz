@@ -496,11 +496,15 @@ describe("what the owners of a workspace decide", () => {
       ...share,
       place: { kind: "teamspace", id: team.teamspace, name: "Handbuch" },
       createdOn,
+      bases: 0,
+      domain: null,
     });
     expect(settings.shares).toContainEqual({
       ...whole,
       place: { kind: "teamspace", id: other.teamspace, name: "Hilfe" },
       createdOn,
+      bases: 0,
+      domain: null,
     });
     expect(settings.shares.map(({ place }) => place.name)).toContain("Projekt");
     for (const { id, version } of [share, whole]) {

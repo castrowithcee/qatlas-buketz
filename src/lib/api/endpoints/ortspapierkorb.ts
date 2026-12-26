@@ -2,6 +2,7 @@ import { z } from "zod";
 import { versionField, type Endpoint } from "../contract";
 import { listQuery } from "../query";
 import { actorSchema } from "./aufgaben";
+import { shownOnSchema } from "./base-trash";
 import { baseParamsSchema } from "./bases";
 import { nextCursor, teamspaceParamsSchema } from "./projektwissen";
 import { projectParamsSchema, workspaceParamsSchema } from "./zugriff";
@@ -52,6 +53,9 @@ const deletionPreviewSchema = z.object({
   boards: z.int().meta({ description: "0 for a base." }),
   tables: z.int().meta({ description: "0 but for a base." }),
   entries: z.int().meta({ description: "Of all tables, 0 but for a base." }),
+  shownOn: shownOnSchema.nullable().meta({
+    description: "Of a base where pages show it, otherwise null.",
+  }),
   restorableUntil: trashedPlaceShape.restorableUntil.meta({
     description:
       "Until when it could be restored, ISO 8601 in UTC. null when the workspace keeps its trash without an end.",

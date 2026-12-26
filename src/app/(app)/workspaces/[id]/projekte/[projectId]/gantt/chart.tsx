@@ -15,6 +15,7 @@ import { Segmented } from "@/app/_ui/choice";
 import { GANTT_SCALE_COOKIE, remember } from "@/app/_ui/device-prefs";
 import { Icon } from "@/app/_ui/icons";
 import { TaskDragArea } from "../aufgaben/project-move";
+import { useSchedule } from "../aufgaben/schedule-context";
 import { BarDrag } from "./bar-drag";
 import type { GanttLine } from "./data";
 import { linePath } from "./lines";
@@ -102,6 +103,7 @@ export function Chart({
   canEdit: boolean;
   children: ReactNode;
 }) {
+  const { link } = useSchedule()!;
   const box = useRef<HTMLDivElement>(null);
   const corner = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
@@ -219,7 +221,9 @@ export function Chart({
           )}
           {canEdit && Object.keys(bars).length > 0 && (
             <p className="text-muted max-md:hidden pointer-coarse:hidden">
-              Balken ziehen verschiebt, der Punkt am Ende verbindet.
+              {link
+                ? "Balken ziehen verschiebt, der Punkt am Ende verbindet."
+                : "Balken ziehen verschiebt den Zeitraum."}
             </p>
           )}
         </div>

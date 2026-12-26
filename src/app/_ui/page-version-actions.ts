@@ -19,6 +19,7 @@ import type { HistoryFilter, HistoryPart } from "./history/items";
 import { numberOf } from "./history/items";
 import type { VersionPart } from "./history/version-choice";
 import { pageHistory, versionOptions } from "./page-history-data";
+import { PAGE_LOCKED, PAGE_RESTRICTED } from "./page-locked";
 import type { PageAddress } from "./page-version-forms";
 
 const field = (form: FormData, name: string) => String(form.get(name) ?? "");
@@ -128,6 +129,10 @@ function restoreRefusal(refusal: ContentRefusal): VersionAnswer {
       return refused(GONE);
     case "forbidden":
       return refused(FORBIDDEN);
+    case "restricted":
+      return refused(PAGE_RESTRICTED);
+    case "locked":
+      return refused(PAGE_LOCKED);
     case "revision_expired":
     case "unknown_revision":
       return refused(

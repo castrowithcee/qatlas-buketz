@@ -7,7 +7,7 @@ import { recordChanges } from "@/lib/sync";
 import { holdTable } from "./entries";
 import { calculateWritten } from "./formula-results";
 import { MAX_WRITTEN_ENTRIES } from "./rules";
-import { UUID, type Refused } from "./shared";
+import { changingBase, UUID, type Refused } from "./shared";
 import { entryNameSql, selectTrashed, type TrashedBaseObject } from "./trash";
 
 /** Deleting entries and restoring them, see trash.ts. Needs project.edit in the base. */
@@ -89,12 +89,12 @@ export function deleteBaseEntries(
   tableId: string,
   entries: BaseEntryVersion[],
 ): Promise<DeleteBaseEntriesResult> {
-  return withActingAccount(actor, (client) =>
+  return changingBase(actor, (client) =>
     trashEntries(client, baseId, tableId, entries),
   );
 }
 
-async function trashEntries(
+export async function trashEntries(
   client: PoolClient,
   baseId: string,
   tableId: string,
@@ -138,7 +138,7 @@ export function deleteBaseEntry(
   entryId: string,
   version: number,
 ): Promise<DeleteBaseEntryResult> {
-  return withActingAccount<DeleteBaseEntryResult>(actor, async (client) => {
+  return changingBase<DeleteBaseEntryResult>(actor, async (client) => {
     const written = await trashEntries(client, baseId, tableId, [
       { id: entryId, version },
     ]);
@@ -214,12 +214,12 @@ export function restoreBaseEntries(
   tableId: string,
   entries: BaseEntryVersion[],
 ): Promise<RestoreBaseEntriesResult> {
-  return withActingAccount(actor, (client) =>
+  return changingBase(actor, (client) =>
     bringBack(client, baseId, tableId, entries),
   );
 }
 
-async function bringBack(
+export async function bringBack(
   client: PoolClient,
   baseId: string,
   tableId: string,
@@ -300,7 +300,7 @@ export function restoreBaseEntry(
   entryId: string,
   version: number,
 ): Promise<RestoreBaseEntryResult> {
-  return withActingAccount<RestoreBaseEntryResult>(actor, async (client) => {
+  return changingBase<RestoreBaseEntryResult>(actor, async (client) => {
     const may = (permission: "project.view" | "project.edit") =>
       clientHasPlacePermission(client, "base", baseId, permission);
     if (!(await may("project.view"))) return { status: "not_found" };

@@ -265,6 +265,7 @@ export function filterGroups(source: ViewSource): FilterGroup[] {
 /** What filter, sorting and display of this page offer. */
 export const displayChoices = (source: ViewSource): DisplayChoices => ({
   presentations: PRESENTATIONS,
+  hasRule: true,
   filters: filterGroups(source),
   groups: groupChoices(source),
   sorts: sortChoices(source),

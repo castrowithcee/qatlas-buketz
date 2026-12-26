@@ -62,8 +62,8 @@ class Session {
     });
   }
 
-  /** Sends statements and returns the output up to the sentinel; throws on a psql error. */
-  async run(sql: string): Promise<string> {
+  /** Sends statements and returns the output up to the sentinel. */
+  private async ask(sql: string): Promise<string> {
     const sentinel = `@@${randomUUID()}@@`;
     this.proc.stdin!.write(`${sql}\n\\echo ${sentinel}\n`);
     for (;;) {
@@ -71,21 +71,33 @@ class Session {
       if (at >= 0) {
         const out = this.buffer.slice(0, at);
         this.buffer = this.buffer.slice(at + sentinel.length);
-        if (/^ERROR:/m.test(out)) {
-          // The SQLSTATE that operations ask for, as the driver reports it.
-          const code = out.includes("violates unique constraint")
-            ? "23505"
-            : out.includes("could not serialize")
-              ? "40001"
-              : undefined;
-          throw Object.assign(new Error(out.trim()), { code });
-        }
         return out;
       }
       await new Promise<void>((resolve) => {
         this.waiting = resolve;
       });
     }
+  }
+
+  /** Sends statements and returns their output; throws on a psql error. */
+  async run(sql: string): Promise<string> {
+    const out = await this.ask(sql);
+    if (/^ERROR:/m.test(out)) {
+      // The SQLSTATE and the constraint that operations ask for, as the driver reports it.
+      const code = out.includes("violates unique constraint")
+        ? "23505"
+        : out.includes("could not serialize")
+          ? "40001"
+          : out.includes("deadlock detected")
+            ? "40P01"
+            : out.includes("due to lock timeout")
+              ? "55P03"
+              : undefined;
+      const [, constraint] =
+        /^CONSTRAINT NAME: +(\S+)/m.exec(await this.ask("\\errverbose")) ?? [];
+      throw Object.assign(new Error(out.trim()), { code, constraint });
+    }
+    return out;
   }
 
   async query(text: string, values: unknown[] = []) {

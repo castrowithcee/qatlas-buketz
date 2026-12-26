@@ -4,6 +4,7 @@ import { COLLAB_CLOSE } from "@/lib/pages/collab-protocol";
 import type { Address, OpenConnection } from "./documents";
 import type { Guest, GuestLiveAccess } from "./guests";
 import type { Peer } from "./peer";
+import { tellProtection } from "./presence";
 
 /** Connections per query. One query runs at a time, however many have to be asked about. */
 const AT_ONCE = 250;
@@ -151,7 +152,13 @@ export class AccessWatch {
     }
     if ("endsAt" in access) peer.endAt(access.endsAt);
     peer.workspaceId = access.workspaceId!;
-    peer.setCanEdit(access.canEdit);
+    // In front of the right that changes with it, so that the browser knows why.
+    const wasTold =
+      "protection" in access &&
+      !!access.protection &&
+      tellProtection(peer, access.protection);
+    // Somebody may have lost the right while the page was locked.
+    peer.setCanEdit(access.canEdit, wasTold);
     peer.canSeeHistory = access.canSeeHistory;
     // Told of another change meanwhile, which this answer may not know.
     if (this.due.has(peer)) return;

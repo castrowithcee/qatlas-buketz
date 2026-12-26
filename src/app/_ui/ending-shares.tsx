@@ -6,8 +6,8 @@ export const seenShares = ({ total, shares }: EndingShares) => [
   ...shares.map(({ id, version }) => `${id}:${version}`).sort(),
 ];
 
-/** Whom a page is shared with. An account may not see every group. */
-export function holderName({ holder }: PageShare): string {
+/** Whom a page or an app is shared with. An account may not see every group. */
+export function holderName({ holder }: Pick<PageShare, "holder">): string {
   if (holder.kind === "invitation") return holder.email;
   return holder.name ?? "Gruppe, die du nicht siehst";
 }

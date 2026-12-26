@@ -11,7 +11,7 @@ import { loadOptionIds, loadShape } from "./entry";
 import { filterConditions } from "./entry-filter";
 import { seesTable } from "./fields";
 import type { BaseViewPresentation } from "./rules";
-import { UUID } from "./shared";
+import { changingBase, UUID, type Protected } from "./shared";
 import {
   baseViewOptionsSchema,
   namedPeople,
@@ -250,7 +250,7 @@ export type InvalidBaseViewOptions = {
 };
 
 /** New options are taken only when the table offers all of them. */
-async function checkOptions(
+export async function checkViewOptions(
   actor: Actor,
   baseId: string,
   tableId: string,
@@ -275,6 +275,39 @@ async function checkOptions(
     : { status: "ok", options: resolved.options };
 }
 
+/** The options of a view after a change of them or of how it is shown. */
+export async function checkViewChange(
+  actor: Actor,
+  view: Pick<BaseView, "baseId" | "tableId" | "presentation" | "options">,
+  change: { presentation?: BaseViewPresentation; options?: unknown },
+): ReturnType<typeof checkViewOptions> {
+  const { baseId, tableId, options } = view;
+  const presentation = change.presentation ?? view.presentation;
+  if (change.options !== undefined) {
+    return checkViewOptions(
+      actor,
+      baseId,
+      tableId,
+      change.options,
+      presentation,
+    );
+  }
+  if (presentation === "board" && view.presentation !== "board") {
+    const resolved = await resolveBaseOptions(
+      actor,
+      baseId,
+      tableId,
+      options,
+      presentation,
+    );
+    if (!resolved) return { status: "not_found" };
+    // Whatever else the view has lost may stay as it is.
+    const ignored = resolved.ignored.filter(({ key }) => key === "group");
+    if (!resolved.options.group) return { status: "invalid_options", ignored };
+  }
+  return { status: "ok", options };
+}
+
 /** Serializes whatever changes the order of the views of a table. */
 const lockViewOrder = (client: PoolClient, tableId: string) =>
   client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [
@@ -296,6 +329,29 @@ const record = (
     onlyFor: shared ? null : row.createdBy,
   });
 
+/** A personal one. The caller holds the order of the views. */
+async function insertView(
+  client: PoolClient,
+  actor: Actor,
+  tableId: string,
+  {
+    name,
+    presentation,
+    options,
+  }: Pick<BaseView, "name" | "presentation" | "options">,
+): Promise<string> {
+  const id = randomUUID();
+  await client.query(
+    `INSERT INTO base_view
+       (id, workspace_id, base_id, table_id, created_by, name, presentation, options, position)
+     SELECT $1::uuid, t.workspace_id, t.base_id, t.id, $3::uuid, $4::text, $5::text, $6::jsonb,
+            COALESCE((SELECT max(v.position) FROM base_view v WHERE v.table_id = t.id), 0) + 1
+       FROM base_table t WHERE t.id = $2`,
+    [id, tableId, actor.accountId, name, presentation, JSON.stringify(options)],
+  );
+  return id;
+}
+
 export type CreateBaseViewResult =
   | { status: "created"; view: BaseView }
   | { status: "invalid_name" | "not_found" }
@@ -308,7 +364,7 @@ export async function createBaseView(
   tableId: string,
   input: { name: string; presentation: BaseViewPresentation; options: unknown },
 ): Promise<CreateBaseViewResult> {
-  const checked = await checkOptions(
+  const checked = await checkViewOptions(
     actor,
     baseId,
     tableId,
@@ -324,22 +380,11 @@ export async function createBaseView(
       return { status: "not_found" };
     }
     await lockViewOrder(client, tableId);
-    const id = randomUUID();
-    await client.query(
-      `INSERT INTO base_view
-         (id, workspace_id, base_id, table_id, created_by, name, presentation, options, position)
-       SELECT $1::uuid, t.workspace_id, t.base_id, t.id, $3::uuid, $4::text, $5::text, $6::jsonb,
-              COALESCE((SELECT max(v.position) FROM base_view v WHERE v.table_id = t.id), 0) + 1
-         FROM base_table t WHERE t.id = $2`,
-      [
-        id,
-        tableId,
-        actor.accountId,
-        name,
-        input.presentation,
-        JSON.stringify(checked.options),
-      ],
-    );
+    const id = await insertView(client, actor, tableId, {
+      name,
+      presentation: input.presentation,
+      options: checked.options,
+    });
     const row = await selectView(client, actor, baseId, tableId, id);
     // The table was deleted meanwhile.
     if (!row) return { status: "not_found" };
@@ -348,12 +393,58 @@ export async function createBaseView(
   });
 }
 
+/**
+ * The ids of shared views that show just this, in the order given. One that the table has already is taken, the others
+ * are added behind all views. Null when the actor may not share any. The caller holds the base, within changingBase, and has
+ * checked the table and the options.
+ */
+export async function haveSharedViews(
+  client: PoolClient,
+  actor: Actor,
+  { baseId, tableId }: { baseId: string; tableId: string },
+  views: Pick<BaseView, "name" | "presentation" | "options">[],
+): Promise<string[] | null> {
+  await lockViewOrder(client, tableId);
+  const ids: string[] = [];
+  for (const { name, presentation, options } of views) {
+    const { rows } = await client.query<{ id: string }>(
+      `SELECT id FROM base_view WHERE table_id = $1 AND shared AND presentation = $2 AND options = $3::jsonb
+        ORDER BY position, id LIMIT 1`,
+      [tableId, presentation, JSON.stringify(options)],
+    );
+    if (rows[0]) {
+      ids.push(rows[0].id);
+      continue;
+    }
+    if (
+      !(await clientHasPlacePermission(client, "base", baseId, "project.edit"))
+    ) {
+      return null;
+    }
+    const id = await insertView(client, actor, tableId, {
+      name,
+      presentation,
+      options,
+    });
+    // Only a view that is there can be shared.
+    await client.query("UPDATE base_view SET shared = true WHERE id = $1", [
+      id,
+    ]);
+    const row = (await selectView(client, actor, baseId, tableId, id))!;
+    await record(client, row, true, row.version);
+    ids.push(id);
+  }
+  return ids;
+}
+
 export type ChangeBaseViewResult =
   | { status: "changed"; view: BaseView }
   /** invalid_after: the view itself or none the actor sees at this table. */
   | { status: "invalid_name" | "invalid_after" | "not_found" | "forbidden" }
   /** Taking the sharing back would leave the view to nobody. */
   | { status: "author_gone" }
+  /** Only of a shared view, or for sharing one. */
+  | Protected
   | InvalidBaseViewOptions
   | VersionConflict;
 
@@ -379,36 +470,13 @@ export async function changeBaseView(
   // Judged before the options, so that a hidden view answers like a missing one.
   const view = await getBaseView(actor, baseId, tableId, viewId);
   if (!view) return { status: "not_found" };
-  const presentation = change.presentation ?? view.presentation;
-  const checked =
-    change.options === undefined
-      ? undefined
-      : await checkOptions(
-          actor,
-          baseId,
-          tableId,
-          change.options,
-          presentation,
-        );
-  if (checked && checked.status !== "ok") return checked;
-  if (!checked && presentation === "board" && view.presentation !== "board") {
-    const resolved = await resolveBaseOptions(
-      actor,
-      baseId,
-      tableId,
-      view.options,
-      presentation,
-    );
-    if (!resolved) return { status: "not_found" };
-    // Whatever else the view has lost may stay as it is.
-    const ignored = resolved.ignored.filter(({ key }) => key === "group");
-    if (!resolved.options.group) return { status: "invalid_options", ignored };
-  }
+  const checked = await checkViewChange(actor, view, change);
+  if (checked.status !== "ok") return checked;
   const name =
     change.name === undefined ? undefined : normalizeViewName(change.name);
   if (name === null) return { status: "invalid_name" };
 
-  return withActingAccount<ChangeBaseViewResult>(actor, async (client) => {
+  return changingBase<ChangeBaseViewResult>(actor, async (client) => {
     await lockViewOrder(client, tableId);
     const before = await selectView(client, actor, baseId, tableId, viewId);
     if (!before) return { status: "not_found" };
@@ -447,7 +515,9 @@ export async function changeBaseView(
         before.id,
         name ?? before.name,
         change.presentation ?? before.presentation,
-        JSON.stringify(checked ? checked.options : before.options),
+        JSON.stringify(
+          change.options === undefined ? before.options : checked.options,
+        ),
         position,
         before.shared || share,
       ],
@@ -481,6 +551,8 @@ export async function changeBaseView(
 export type RemoveBaseViewResult =
   | { status: "removed" }
   | { status: "not_found" | "forbidden" }
+  /** Only of a shared view. */
+  | Protected
   | VersionConflict;
 
 export function removeBaseView(
@@ -490,7 +562,7 @@ export function removeBaseView(
   viewId: string,
   version: number,
 ): Promise<RemoveBaseViewResult> {
-  return withActingAccount<RemoveBaseViewResult>(actor, async (client) => {
+  return changingBase<RemoveBaseViewResult>(actor, async (client) => {
     const row = await selectView(client, actor, baseId, tableId, viewId);
     if (!row) return { status: "not_found" };
     if (!row.canChange) return { status: "forbidden" };

@@ -1,3 +1,4 @@
+import { BASE_PROTECTED } from "./base-locked";
 import type { IgnoredPart, SavedView } from "@/lib/views";
 import type { FilterGroup } from "./filter";
 import type { AnyPresentation } from "./presentations";
@@ -35,6 +36,8 @@ export type SavedViewAnswer =
   | { ok: false; message: string };
 
 const MESSAGES = {
+  // Only of a base.
+  ...BASE_PROTECTED,
   invalid_name:
     "Der Name fehlt oder ist länger als 100 Zeichen. Korrigiere ihn und sende ihn erneut.",
   invalid:
@@ -69,6 +72,8 @@ const PARTS: Record<string, string> = {
   breite: "Spaltenbreiten der Tabelle",
   summen: "Teile der Zusammenfassung",
   bild: "das Bildfeld",
+  wert: "das Feld für den Wert des Diagramms",
+  "zweite-gruppe": "die zweite Gruppe des Diagramms",
 };
 
 /** Names what was left out, never by id: the thing may be gone or hidden from this account. */

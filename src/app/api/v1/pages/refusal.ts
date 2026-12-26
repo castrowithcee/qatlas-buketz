@@ -12,13 +12,22 @@ import {
 
 /** The refusals that creating and changing a page have in common. */
 export function throwPageRefusal(
-  refusal: PageRefusal | { status: "not_found" | "forbidden" | "archived" },
+  refusal:
+    | PageRefusal
+    | {
+        status:
+          "not_found" | "forbidden" | "archived" | "restricted" | "locked";
+      },
 ): never {
   switch (refusal.status) {
     case "not_found":
       throw errors.notFound();
     case "forbidden":
       throw errors.forbidden("The account may not edit in this place.");
+    case "restricted":
+      throw errors.pageRestricted();
+    case "locked":
+      throw errors.pageLocked();
     case "archived":
       throw errors.conflict(
         "An archived place takes no page.",
@@ -36,6 +45,8 @@ export function throwPlaceMoveRefusal(
   switch (refusal.status) {
     case "place_not_found":
       throw errors.notFound("There is no such place.");
+    case "managers_only":
+      throw errors.pageRestrictedToPlace();
     case "place_forbidden":
       throw errors.forbidden("The account may not edit in the target place.");
     case "too_many_pages":
@@ -56,6 +67,10 @@ export function throwPlaceMoveRefusal(
         "copyLeft",
         "Call without copyLeft.",
       );
+    case "pages_locked":
+      throw errors.pageLocked(
+        "Call without copyLeft, or unlock every page that shows one of the files with PUT /api/v1/pages/{pageId}/protection.",
+      );
     case "copy_failed":
       throw errors.unavailable(
         undefined,
@@ -67,7 +82,7 @@ export function throwPlaceMoveRefusal(
 }
 
 export function throwDeletionRefusal(refusal: {
-  status: "not_found" | "forbidden" | "too_many_pages";
+  status: "not_found" | "forbidden" | "restricted" | "too_many_pages";
 }): never {
   if (refusal.status === "too_many_pages") {
     throw errors.conflict(

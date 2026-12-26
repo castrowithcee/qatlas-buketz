@@ -56,8 +56,11 @@ async function html(params: Params = [], who: Name = "editor") {
   expect(response.status, who).toBe(200);
   return response.text();
 }
+type Amount = { count: number; amount: number | null };
+type Part = Amount & { value: unknown; combined?: number; split?: Amount[] };
 type Answer = {
   windows: { values: Record<string, unknown> }[][];
+  chart?: Amount & { groups: Part[]; secondGroups: Part[] };
   stand?: { count: number; groups: { value: unknown; count: number }[] | null };
   summary?: {
     all: Record<string, { sum?: number }>;
@@ -364,6 +367,28 @@ UPDATE app.base_entry_with_trash SET deleted_at = now() WHERE id = '${id}';`);
     }
     // Not signed in the proxy answers.
     expect((await ask(every)).status).toBe(307);
+    // The same for the block of a page, which gives no access either.
+    const block = (id: string, who?: Name, w = ws.own) =>
+      get(`/workspaces/${w}/bases/${id}/einbettung?seite=${randomUUID()}`, who);
+    const read = await block(base.main, "reader");
+    expect(read.status).toBe(200);
+    expect(read.headers.get("cache-control")).toContain("no-store");
+    expect(await read.json()).toMatchObject({
+      canEdit: false,
+      canChangeView: false,
+      shown: { first: { stand: { count: COUNT } } },
+    });
+    expect((await block(base.main)).status).toBe(307);
+    for (const [who, id, w] of [
+      ...OUTSIDE.map((who) => [who, base.main, ws.own] as const),
+      ["reader", base.other, ws.own],
+      ["editor", base.main, ws.other],
+      ["editor", "x", ws.own],
+    ] as const) {
+      const response = await block(id, who, w);
+      expect(response.status, `${who} ${id}`).toBe(404);
+      expect(await response.json()).toEqual({ error: "not_found" });
+    }
     for (const [who, page] of [
       ["reader", pageOf(table.other, base.other)],
       ["second", pageOf(table.other, base.other)],
@@ -594,6 +619,193 @@ DELETE FROM app.base_field WHERE id = '${state}';`);
     const text = await opened.text();
     expect(text).toContain("Wein 002.");
     expect(text).not.toContain("Wein 003.");
+  });
+});
+
+describe("a chart", () => {
+  const stockBy = (group: string, ...more: Params): Params => [
+    ["darstellung", "diagramm"],
+    ["gruppe", group],
+    ["wert", `${field.stock}:summe`],
+    ...more,
+  ];
+  /** The entries behind a part of it, with how many there are and the chart itself. */
+  async function behind(params: Params, who: Name = "reader") {
+    const found = await answer(
+      [...params, ["zahlen", "1"], ["stand", "1"], ["fenster", "0:200"]],
+      who,
+    );
+    const entries = found.windows[0]!.map(({ values }) => values);
+    return {
+      chart: found.chart!,
+      count: found.stand!.count,
+      entries,
+      sum: entries.reduce((all, one) => all + Number(one[field.stock]), 0),
+    };
+  }
+
+  it("has its numbers on the page, and none of the entries", async () => {
+    const seen = await html(stockBy(field.kind), "reader");
+    expect(seen).toContain("Bestand je Art");
+    expect(seen).toContain("Rot: 3.660, 60 Einträge, Einträge zeigen");
+    expect(seen).toContain("Weiß: 3.600, 60 Einträge, Einträge zeigen");
+    expect(seen).not.toContain("Wein 001.");
+    const few = await html([
+      ...stockBy(field.kind),
+      filterOf([field.stock, "lte", 3]),
+    ]);
+    expect(few).toContain("Weiß: 4, 2 Einträge");
+    const none = await html([
+      ...stockBy(field.kind),
+      filterOf([field.stock, "gt", 1000]),
+    ]);
+    expect(none).toContain("Kein Eintrag passt zum Filter");
+    // An entry is opened from it like from any other presentation.
+    const id = sql(
+      `SELECT id FROM app.base_entry WHERE table_id = '${table.main}' AND doc ->> '${field.name}' = 'Wein 001.'`,
+    ).trim();
+    expect(
+      await html([...stockBy(field.kind), ["eintrag", id]], "reader"),
+    ).toContain("Wein 001.");
+  });
+
+  it("tells as many entries behind each part as it counts there", async () => {
+    // The first 50 of 120 names stand on their own.
+    for (const params of [
+      stockBy(field.kind),
+      stockBy(field.name),
+      stockBy(field.who),
+      stockBy(field.kind, filterOf([field.stock, "gt", 60])),
+    ]) {
+      const { chart, count } = await behind(params);
+      expect(chart.count).toBe(count);
+      const { groups } = chart;
+      for (const part of [...groups.slice(0, 2), ...groups.slice(-2)]) {
+        const key = part.combined ? "rest" : JSON.stringify(part.value);
+        const found = await behind([...params, ["teil", key]]);
+        const label = `${params.join()} ${key}`;
+        expect(found.count, label).toBe(part.count);
+        expect(found.entries, label).toHaveLength(part.count);
+        expect(found.sum, label).toBe(part.amount);
+      }
+    }
+    const { groups } = (await behind(stockBy(field.name))).chart;
+    expect(groups.at(-1)).toMatchObject({ combined: 70, count: 70 });
+  });
+
+  it("does so for each part of a second group", async () => {
+    const params = stockBy(field.kind, ["zweite-gruppe", field.who]);
+    const { chart } = await behind(params);
+    expect(chart.secondGroups.map(({ value }) => value)).toEqual([
+      ids.second,
+      null,
+    ]);
+    for (const { value, split } of chart.groups) {
+      for (const [n, { count }] of split!.entries()) {
+        const second = JSON.stringify(chart.secondGroups[n]!.value);
+        const found = await behind([
+          ...params,
+          ["teil", JSON.stringify(value)],
+          ["zweiter-teil", second],
+        ]);
+        expect(found.count).toBe(count);
+        expect(found.entries).toHaveLength(count);
+      }
+    }
+    const { count, entries } = await behind([
+      ...params,
+      ["zweiter-teil", JSON.stringify(ids.second)],
+    ]);
+    expect([count, entries.length]).toEqual([1, 1]);
+  });
+
+  it("goes from entry to entry within a part", async () => {
+    const id = sql(
+      `SELECT id FROM app.base_entry WHERE table_id = '${table.main}' AND doc ->> '${field.name}' = 'Wein 006.'`,
+    ).trim();
+    const found = await answer(
+      [
+        ...stockBy(field.kind),
+        ["teil", JSON.stringify(option.red)],
+        ["eintrag", id],
+        ["stelle", "1"],
+      ],
+      "reader",
+    );
+    expect(found.offset).toEqual({ offset: 2 });
+  });
+
+  it("is for nobody who does not see the base, and refuses what is no part", async () => {
+    const every: Params = [
+      ...stockBy(field.kind),
+      ["teil", "rest"],
+      ["zahlen", "1"],
+      ["stand", "1"],
+      ["fenster", "0:50"],
+    ];
+    for (const who of OUTSIDE) {
+      const response = await ask(every, who);
+      expect(response.status, who).toBe(404);
+      expect(await response.text(), who).not.toMatch(/Wein|groups/);
+      expect(
+        (await get(`${pageOf()}?${new URLSearchParams(every)}`, who)).status,
+        who,
+      ).toBe(404);
+    }
+    const foreign = await ask(every, "reader", pageOf(table.other, base.other));
+    expect(foreign.status).toBe(404);
+    for (const key of ["", "x", "{}", "[]"]) {
+      const response = await ask(
+        [...stockBy(field.kind), ["teil", key], ["stand", "1"]],
+        "reader",
+      );
+      expect(response.status, key).toBe(400);
+    }
+    // A value that no entry has leads to none.
+    const gone = await behind([
+      ...stockBy(field.kind),
+      ["teil", JSON.stringify(randomUUID())],
+    ]);
+    expect([gone.count, gone.entries.length]).toEqual([0, 0]);
+  });
+
+  it("is kept in a view, and by the table beside it as well", async () => {
+    const optionsOf = (id: string) =>
+      JSON.parse(sql(`SELECT options FROM app.base_view WHERE id = '${id}'`));
+    // Without a choice by the first field that has few values.
+    const first = await create("reader", "Erstes Diagramm", [], "chart");
+    expect(optionsOf(first)).toMatchObject({
+      group: { fieldId: field.kind },
+      chart: { kind: "column", value: { summary: "count" } },
+    });
+    expect(await html([["ansicht", first]], "reader")).toContain(
+      "Anzahl je Art",
+    );
+    const chosen: Params = [
+      ["gruppe", field.kind],
+      ["diagramm", "ring"],
+      ["wert", `${field.stock}:durchschnitt`],
+    ];
+    const chart = {
+      kind: "ring",
+      value: { summary: "average", fieldId: field.stock },
+    };
+    for (const [presentation, named] of [
+      ["chart", "diagramm"],
+      ["table", "tabelle"],
+    ] as const) {
+      const view = await create("editor", "Ring", chosen, presentation);
+      expect(optionsOf(view)).toMatchObject({ chart });
+      const seen = await html([
+        ["darstellung", named],
+        ...chosen,
+        ["ansicht", view],
+      ]);
+      expect(seen.includes("Bestand im Durchschnitt je Art")).toBe(
+        presentation === "chart",
+      );
+      expect(seen).not.toContain("Die Anzeige weicht");
+    }
   });
 });
 

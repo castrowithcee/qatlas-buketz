@@ -24,5 +24,6 @@ export const GET = (
       { ...file, name: "Bild" },
       `"${sha256}"`,
       true,
+      dateiId,
     );
   });

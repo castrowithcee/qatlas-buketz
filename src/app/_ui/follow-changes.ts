@@ -26,6 +26,8 @@ export type Change = {
   personalId?: string;
   baseId?: string;
   kind: string;
+  /** After the change. Null for an object without versions. */
+  version?: number | null;
 };
 
 /** Objects without a place that no view of a place shows. */
@@ -48,6 +50,18 @@ export const shownIn = (placeId: string) => (change: Change) => {
     ? !ELSEWHERE.has(change.type)
     : changedIn === placeId;
 };
+
+/**
+ * What the pages of a base show. Not its entries, their comments and files: whatever shows some of them follows them
+ * itself, because it loads only those in sight. Nor its views and forms on pages, which it does not show.
+ */
+export const shownInBase = (baseId: string) => (change: Change) =>
+  change.type !== "base_entry" &&
+  change.type !== "base_comment" &&
+  change.type !== "base_entry_files" &&
+  change.type !== "base_page_view" &&
+  change.type !== "base_page_form" &&
+  shownIn(baseId)(change);
 
 /** The places this tab is leaving, each with who has to hear of its loss if the tab stays. */
 const leaving = new Map<string, (() => void)[]>();

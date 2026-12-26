@@ -9,5 +9,15 @@ export function throwSharedRefusal(refusal: ContentRefusal): never {
       "The page is not shared with the account to be edited.",
     );
   }
+  if (refusal.status === "restricted") {
+    throw errors.pageRestricted(
+      "Leave the page as it is, or ask whoever shared it to have the account added to those who may change it.",
+    );
+  }
+  if (refusal.status === "locked") {
+    throw errors.pageLocked(
+      "Whoever edits the page without a share can unlock it. Ask them if the change is wanted all the same.",
+    );
+  }
   return throwContentRefusal(refusal);
 }

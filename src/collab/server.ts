@@ -97,6 +97,8 @@ const CLOSE_AFTER: Record<
 > = {
   forbidden: COLLAB_CLOSE.forbidden,
   archived: COLLAB_CLOSE.archived,
+  locked: COLLAB_CLOSE.locked,
+  restricted: COLLAB_CLOSE.restricted,
   view_only: COLLAB_CLOSE.forbidden,
   ended: COLLAB_CLOSE.guestEnded,
   not_found: COLLAB_CLOSE.notFound,
@@ -111,6 +113,8 @@ const CLOSE_AFTER: Record<
 const OF_ALL_CHANGES: ReadonlySet<StoreStatus> = new Set([
   "forbidden",
   "archived",
+  "locked",
+  "restricted",
   "view_only",
   "ended",
   "not_found",
@@ -434,6 +438,8 @@ export function createCollab(overrides: Partial<typeof LIMITS> = {}): Collab {
       }
       const mayStillRead =
         status === "archived" ||
+        status === "locked" ||
+        status === "restricted" ||
         status === "view_only" ||
         // In the trash.
         (status === "not_found" && peer.address.kind === "task");

@@ -1,6 +1,8 @@
 import { headers } from "next/headers";
 import { cache } from "react";
+import { remainingText, type DeletedPlace } from "@/app/_ui/deleted-workspaces";
 import { personalOwner } from "@/app/_ui/personal-text";
+import { listGrantedApps } from "@/lib/apps";
 import { getSessionActor } from "@/lib/auth/access";
 import {
   getWorkspaceBases,
@@ -15,7 +17,7 @@ import { listPersonal } from "@/lib/personal";
 import { getWorkspaceProjects, listOwnProjects } from "@/lib/projects";
 import { listSharedWithMe, readPublicMarks } from "@/lib/shares";
 import { getWorkspaceTeamspaces } from "@/lib/teamspaces";
-import { listOwnWorkspaces } from "@/lib/workspaces";
+import { listDeletedWorkspaces, listOwnWorkspaces } from "@/lib/workspaces";
 
 // Shared by the layout and the page of one request, so that nothing is read twice.
 
@@ -75,6 +77,19 @@ const navBase = ({
   tables,
 });
 
+export const deletedWorkspaces = cache(async (): Promise<DeletedPlace[]> => {
+  const actor = await currentActor();
+  if (!actor) return [];
+  const now = Date.now();
+  return (await listDeletedWorkspaces(actor)).map(
+    ({ id, name, restorableUntil }) => ({
+      id,
+      name,
+      left: remainingText(restorableUntil, now),
+    }),
+  );
+});
+
 export const ownWorkspaces = cache(async () => {
   const workspaces = await listedWorkspaces();
   const actor = await currentActor();
@@ -88,6 +103,7 @@ export const ownWorkspaces = cache(async () => {
         bases,
         personal,
         shared,
+        apps,
         canManageSettings,
         canManageCatalogs,
         canManageGroups,
@@ -105,6 +121,8 @@ export const ownWorkspaces = cache(async () => {
         actor && listPersonal(actor, workspace.id),
         actor &&
           listSharedWithMe(actor, workspace.id, { limit: 1, after: null }),
+        actor &&
+          listGrantedApps(actor, workspace.id, { limit: 1, after: null }),
         may("workspace_settings.manage"),
         may("workspace_catalog.manage"),
         may("groups.manage"),
@@ -150,7 +168,7 @@ export const ownWorkspaces = cache(async () => {
             ...(inPersonal?.own ?? []),
             ...(personalBases?.own ?? []),
           ].map(({ id }) => id),
-          hasShared: !!shared && shared.items.length > 0,
+          hasShared: !!shared?.items.length || !!apps?.items.length,
           // Only what the browser needs; the frame hands this to a client component.
           projects: data.projects.map(
             ({ id, name, archived, version, canEdit, canManage }) => ({

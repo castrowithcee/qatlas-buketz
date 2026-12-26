@@ -14,7 +14,10 @@ import { BASE_FIELD_TYPE_ICONS } from "@/app/_ui/field-type-labels";
 import { ignoredNotes } from "@/app/_ui/saved-view";
 import type { FixedView } from "@/app/_ui/view-bar";
 import type { BasePerson } from "@/lib/bases";
-import { comparedAs } from "@/lib/bases/entry";
+import {
+  comparedAs,
+  type EntryField as ComparedField,
+} from "@/lib/bases/entry";
 import { isFilterGroup, type BaseFilter } from "@/lib/bases/entry-filter";
 import {
   MAX_CONDITIONS,
@@ -23,6 +26,7 @@ import {
   type BaseInterval,
   type BaseViewPresentation,
   type CardSize,
+  type ChartKind,
 } from "@/lib/bases/rules";
 import {
   baseFilterSchema,
@@ -36,9 +40,12 @@ import {
   imagesOf,
   summariesFor,
   usualOnCards,
+  withChart,
+  withLanes,
   type BaseSummary,
   type BaseViewOptions,
   type CardOptions,
+  type ChartOptions,
   type IgnoredBasePart,
 } from "@/lib/bases/view-options";
 import { holdsNoValue, type BaseFieldType } from "@/lib/fields/value";
@@ -60,6 +67,7 @@ const PRESENTATIONS: Record<BaseViewPresentation, string> = {
   list: "liste",
   gallery: "galerie",
   board: "kanban",
+  chart: "diagramm",
 };
 /** What the page of a table can show. */
 export const PAGE_PRESENTATIONS = [
@@ -67,13 +75,21 @@ export const PAGE_PRESENTATIONS = [
   "list",
   "gallery",
   "board",
+  "chart",
 ] as const satisfies readonly BaseViewPresentation[];
 export type PagePresentation = (typeof PAGE_PRESENTATIONS)[number];
 /** In which way the page shows a view. */
 export const pagePresentation = (stored?: string): PagePresentation =>
   PAGE_PRESENTATIONS.find((one) => one === stored) ?? "table";
+/** The options with what this presentation cannot do without. */
+export const fitted = (
+  options: BaseViewOptions,
+  fields: ComparedField[],
+  presentation: PagePresentation,
+) => withChart(withLanes(options, fields, presentation), fields, presentation);
 const INTERVALS: Record<BaseInterval, string> = {
   day: "tag",
+  week: "woche",
   month: "monat",
   year: "jahr",
 };
@@ -88,6 +104,13 @@ const SIZES: Record<CardSize, string> = {
   small: "klein",
   medium: "mittel",
   large: "gross",
+};
+const CHARTS: Record<ChartKind, string> = {
+  column: "saeulen",
+  bar: "balken",
+  line: "linie",
+  ring: "ring",
+  number: "kennzahl",
 };
 const DOWN = "ab";
 
@@ -146,8 +169,17 @@ function readFilter(raw: string | null): BaseFilter {
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
+/** Only entries that somebody added without an account. */
+export const WITHOUT_ACCOUNT_PARAM = "ohne-konto";
+const WITHOUT_ACCOUNT = `${WITHOUT_ACCOUNT_PARAM}=1`;
+/** Such a query of an address, or with `isOnly` false the same one. */
+export const onlyWithoutAccount = (query: string, isOnly: boolean) =>
+  isOnly ? `${query}${query ? "&" : "?"}${WITHOUT_ACCOUNT}` : query;
+
 export type AskedView = {
   options: BaseViewOptions;
+  /** No option: no view keeps it, because every place that shows one would have to apply it as well. */
+  withoutAccount?: true;
   presentation?: PagePresentation;
   /** The id of a saved view. */
   view?: string;
@@ -183,7 +215,26 @@ export function readAddress(params: URLSearchParams): AskedView {
   });
   const [image] = listed("bild");
   const cardSize = keyOf(SIZES, params.get("karten") ?? undefined);
-  const interval = group && keyOf(INTERVALS, group.more[0]);
+  const groupOf = ({ fieldId, more }: { fieldId: string; more: string[] }) => {
+    const interval = keyOf(INTERVALS, more[0]);
+    return {
+      fieldId,
+      ...(interval && { interval }),
+      ...(more.includes(DOWN) && { descending: true }),
+    };
+  };
+  const kind = keyOf(CHARTS, params.get("diagramm") ?? undefined);
+  const [value] = listed("wert");
+  const [second] = listed("zweite-gruppe");
+  const summary = value && keyOf(SUMMARIES, value.more[0]);
+  const isSummed = summary === "sum" || summary === "average";
+  const chart: ChartOptions = {
+    kind: kind ?? "column",
+    value: isSummed
+      ? { summary, fieldId: value!.fieldId }
+      : { summary: "count" },
+    ...(second && { secondGroup: groupOf(second) }),
+  };
   const read = baseViewOptionsSchema.safeParse({
     filter: readFilter(params.get("filter")),
     sort: listed("sortierung")
@@ -192,19 +243,14 @@ export function readAddress(params: URLSearchParams): AskedView {
         fieldId,
         descending: more[0] === DOWN,
       })),
-    group: group
-      ? {
-          fieldId: group.fieldId,
-          ...(interval && { interval }),
-          ...(group.more.includes(DOWN) && { descending: true }),
-        }
-      : null,
+    group: group ? groupOf(group) : null,
     // An empty "felder=" is the name alone; only invalid ids are as good as none.
     fields: fields.length > 0 || params.get("felder") === "" ? fields : null,
     widths: Object.fromEntries(widths),
     summaries: Object.fromEntries(summaries.slice(0, MAX_SUMMARY_FIELDS)),
     ...(image && { imageField: image.fieldId }),
     ...(cardSize && { cardSize }),
+    ...((kind || isSummed || second) && { chart }),
   });
   const view = params.get("ansicht") ?? "";
   const presentation = PAGE_PRESENTATIONS.find(
@@ -213,6 +259,7 @@ export function readAddress(params: URLSearchParams): AskedView {
   return {
     options: read.success ? read.data : baseViewOptionsSchema.parse({}),
     ...(presentation && { presentation }),
+    ...(params.get(WITHOUT_ACCOUNT_PARAM) === "1" && { withoutAccount: true }),
     ...(UUID.test(view) && { view: view.toLowerCase() }),
   };
 }
@@ -228,6 +275,7 @@ export function toDisplay({
     summaries,
     imageField,
     cardSize,
+    chart,
   },
   presentation,
   view,
@@ -246,6 +294,7 @@ export function toDisplay({
     summaries,
     ...(imageField && { imageField }),
     ...(cardSize && { cardSize }),
+    ...(chart && { chart }),
     ...(presentation && { presentation }),
     ...(view && { view }),
   };
@@ -258,6 +307,17 @@ export function toDisplay({
 
 type Params = [string, string][];
 
+const groupParam = (
+  fieldId: string,
+  interval: BaseInterval | undefined,
+  isDescending: boolean | undefined,
+) =>
+  [
+    fieldId,
+    ...(interval && interval !== "day" ? [INTERVALS[interval]] : []),
+    ...(isDescending ? [DOWN] : []),
+  ].join(":");
+
 /** The parts of the address that decide which entries there are, in which order. */
 function dataParams(options: DisplayOptions): Params {
   const { conditions, group, interval, groupsDescending } = options;
@@ -269,10 +329,22 @@ function dataParams(options: DisplayOptions): Params {
     params.push(["sortierung", descending ? `${id}:${DOWN}` : id]);
   }
   if (group !== NO_GROUP) {
-    const parts = [group];
-    if (interval && interval !== "day") parts.push(INTERVALS[interval]);
-    if (groupsDescending) parts.push(DOWN);
-    params.push(["gruppe", parts.join(":")]);
+    params.push(["gruppe", groupParam(group, interval, groupsDescending)]);
+  }
+  return params;
+}
+
+function chartParams({ chart }: DisplayOptions): Params {
+  const params: Params = [];
+  if (!chart) return params;
+  const { kind, value, secondGroup: second } = chart;
+  if (kind !== "column") params.push(["diagramm", CHARTS[kind]]);
+  if (value.summary !== "count") {
+    params.push(["wert", `${value.fieldId}:${SUMMARIES[value.summary]}`]);
+  }
+  if (second) {
+    const { fieldId, interval, descending } = second;
+    params.push(["zweite-gruppe", groupParam(fieldId, interval, descending)]);
   }
   return params;
 }
@@ -296,6 +368,14 @@ export const dataQuery = (options: DisplayOptions) =>
 export const summaryQuery = (options: DisplayOptions) =>
   textOf([...dataParams(options), ...summaryParams(options)]);
 
+/** What the numbers of a chart and the entries behind its parts are asked for with. */
+export const chartDataQuery = (options: DisplayOptions) =>
+  textOf([
+    ["darstellung", PRESENTATIONS.chart],
+    ...dataParams(options),
+    ...chartParams(options),
+  ]);
+
 /** The query of the address for these options, with "?" or empty. Defaults are left out. */
 export function entriesQuery(options: DisplayOptions): string {
   const { fields, widths = {}, view, imageField, cardSize } = options;
@@ -317,6 +397,7 @@ export function entriesQuery(options: DisplayOptions): string {
   if (cardSize && cardSize !== "medium") {
     params.push(["karten", SIZES[cardSize]]);
   }
+  params.push(...chartParams(options));
   if (view) params.push(["ansicht", view]);
   return textOf(params);
 }
@@ -474,6 +555,8 @@ const PARTS: Record<Exclude<IgnoredBasePart["key"], "filter">, string> = {
   widths: "breite",
   summaries: "summen",
   imageField: "bild",
+  chartValue: "wert",
+  secondGroup: "zweite-gruppe",
 };
 const partOf = (
   { key, fieldId }: IgnoredBasePart,

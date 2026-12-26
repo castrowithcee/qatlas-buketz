@@ -13,7 +13,7 @@ import { UUID } from "./entry";
 import { seesTable } from "./fields";
 import { calculateForEntries } from "./formula-live";
 import { schemaOf, type PlannedField } from "./formula-plan";
-import { EntrySources, Pace } from "./formula-sources";
+import { EntrySources, Pace, readsOf } from "./formula-sources";
 import { loadVisible } from "./formula-store";
 import { formulaValueKey, type ShownInput } from "./formula-value-key";
 import { ownValue } from "./formula-values";
@@ -142,7 +142,7 @@ export function readFormulaValues(
     const stored = known.filter(({ fieldId }) => !isLive(fieldId));
 
     const sources = new EntrySources(
-      client,
+      readsOf(client),
       fields,
       new Pace(performance.now() + READ_MS),
     );

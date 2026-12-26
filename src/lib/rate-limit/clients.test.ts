@@ -19,6 +19,8 @@ const {
   countAppRequest,
   countGuestRequest,
   countHtmlRun,
+  countPublicAppData,
+  countPublicAppView,
   countPublicRequest,
   countSessionCheck,
   guestConnectLimit,
@@ -47,6 +49,9 @@ it("counts accounts, sessions and addresses apart", async () => {
   await countAddress(from("203.0.113.1"));
   await countAddress(from("203.0.113.1, 203.0.113.2"));
   await countPublicRequest(from("203.0.113.1"));
+  await countPublicAppView(from("203.0.113.1"));
+  await countPublicAppView(from());
+  await countPublicAppData(from("203.0.113.1"));
   await countGuestRequest(from("203.0.113.1"));
   await countGuestRequest(from());
   await countSessionCheck(from("203.0.113.1"));
@@ -58,6 +63,9 @@ it("counts accounts, sessions and addresses apart", async () => {
     ["address:203.0.113.1:requests", 600],
     ["address:no-trusted-ip:requests", 3000],
     ["public:address:203.0.113.1:requests", 600],
+    ["public-app:address:203.0.113.1:requests", 300],
+    ["public-app:address:no-trusted-ip:requests", 1500],
+    ["public-app-data:address:203.0.113.1:requests", 6000],
     ["guest:address:203.0.113.1:requests", 1200],
     ["guest:address:no-trusted-ip:requests", 6000],
     ["address:203.0.113.1:requests", 600],

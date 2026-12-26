@@ -14,7 +14,7 @@ import { checkPage, type Issue } from "../format/validate";
 import { pageToMarkdown } from "../format/write";
 import type { TitleKind } from "../format/write-inline";
 import { closePage } from "./close-page";
-import { publishPage, type Publication } from "./publish-page";
+import { publicBaseIn, publishPage, type Publication } from "./publish-page";
 import { repairIds } from "./repair";
 import {
   failed,
@@ -62,6 +62,8 @@ export interface RenderInput {
     picture?: string;
     /** Shown in embedded HTML. */
     symbol?: PageSymbol;
+    /** Of an app the ids of its pages that the reader gets. */
+    pages?: readonly string[];
   })[];
   /** Stored previews the reader may see, for HTML. */
   previews?: (LinkCard & { href: string })[];
@@ -69,6 +71,8 @@ export interface RenderInput {
   scans?: FileState[];
   /** HTML for a page of the interface, with its headings. */
   embedded?: boolean;
+  /** Its blocks of bases and apps name them, for a page that shows what is in them. */
+  live?: boolean;
   /** For whoever sees the page through a share alone: the address of this instance, see `closePage`. */
   closedFor?: string;
   /** For everybody, without an account, see `publishPage`. */
@@ -113,6 +117,7 @@ export function renderPage({
   scans,
   previews,
   embedded,
+  live,
   closedFor,
   publishedFor,
 }: RenderInput): RenderResult {
@@ -158,7 +163,10 @@ export function renderPage({
         ? (kind: TitleKind, id: string) => find(kind, id)?.symbol
         : undefined,
       pictures: (id: string) => find("board", id)?.picture,
+      appPages: (id: string) => find("app", id)?.pages,
       previews: (address: string) => cards.get(address),
+      live,
+      publicBases: publishedFor && publicBaseIn(publishedFor),
     };
     if (embedded) {
       const { html, headings } = pageToEmbeddedHtml(value, options);

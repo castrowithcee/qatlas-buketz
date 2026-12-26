@@ -1,7 +1,7 @@
 import { buffer } from "node:stream/consumers";
 import { Readable } from "node:stream";
-import { beforeEach, expect, it, vi } from "vitest";
-import type { BaseField, ExportedBaseEntry } from "@/lib/bases";
+import { afterAll, beforeEach, expect, it, vi } from "vitest";
+import type { BaseField, ExportedEntry } from "@/lib/bases";
 import { cutEntries, parsePart } from "@/lib/import/bases/cut";
 import {
   baseFormatSchema,
@@ -9,6 +9,7 @@ import {
   entrySchema,
   structureSchema,
 } from "@/lib/import/bases/format";
+import type { FileVersion } from "./archive";
 import { blocks, jsonText } from "./json";
 
 const id = (n: number) =>
@@ -16,11 +17,11 @@ const id = (n: number) =>
 const ACTOR = { accountId: id(1) };
 const [BASE, BOOKS, ELSEWHERE] = [id(2), id(3), id(4)] as const;
 const [ADA, BEN] = [id(1), id(5)] as const;
-const [OWN_FILE, OTHER_FILE] = [id(6), id(7)] as const;
+const [OWN_FILE, OTHER_FILE, LOOSE_FILE] = [id(6), id(7), id(70)] as const;
 const AT = "2031-02-03T04:05:06.000Z";
 
 let fields: BaseField[] = [];
-let entries: ExportedBaseEntry[] = [];
+let entries: ExportedEntry[] = [];
 const field = (
   n: number,
   type: BaseField["type"],
@@ -40,13 +41,12 @@ const field = (
 });
 const entry = (
   n: number,
-  more: Partial<ExportedBaseEntry> = {},
-): ExportedBaseEntry => ({
+  more: Partial<ExportedEntry> = {},
+): ExportedEntry => ({
   ...{ id: id(n), tableId: BOOKS, name: null, values: {}, version: 1 },
   ...{ createdAt: AT, createdBy: ADA, updatedAt: AT, updatedBy: null },
-  notCalculated: [],
+  description: "",
   attachments: { files: [], hidden: 0, unavailable: 0 },
-  hasComments: false,
   ...more,
 });
 const file = (n: string, name: string) => ({
@@ -55,67 +55,149 @@ const file = (n: string, name: string) => ({
 });
 
 const page = <T>(...items: T[]) => ({ items, next: null });
+/** Pages of one, so that the way from page to page counts. */
+const onePerPage = <T>(items: T[], after: number | null) => {
+  const at = after ?? 0;
+  return {
+    items: items.slice(at, at + 1),
+    next: at + 1 < items.length ? at + 1 : null,
+  };
+};
+type After = { after: number | null };
+vi.stubEnv("PUBLIC_URL", "https://buketz.test");
+vi.stubEnv("BETTER_AUTH_SECRET", "x".repeat(32));
+afterAll(() => vi.unstubAllEnvs());
 vi.mock("@/lib/bases/formula-live", () => ({ startReading: () => ({}) }));
+vi.mock("@/lib/automations", () => ({
+  listBaseAutomations: async () => ({ status: "forbidden" }),
+}));
+vi.mock("@/lib/webhooks", () => ({
+  listBaseWebhooks: async () => ({ status: "forbidden" }),
+}));
+vi.mock("@/lib/apps", () => ({ listBaseApps: async () => page() }));
+vi.mock("@/lib/symbols/export", () => ({
+  getSymbolForExport: async () => null,
+}));
+/** The bases that are there, by their id. */
+const names: Record<string, string> = {};
 vi.mock("@/lib/bases", () => ({
-  getBase: async (_actor: unknown, base: string) =>
-    base === BASE ? { id: BASE, name: "Lesestoff", description: "" } : null,
+  getBaseExportHead: async (_actor: unknown, base: string) =>
+    names[base]
+      ? {
+          asOf: new Date(AT),
+          workspaceId: id(99),
+          base: { id: base, name: names[base], description: "" },
+          exportedBy: { id: ADA, name: "Ada" },
+          seesHistory: true,
+        }
+      : null,
+  countBaseTrash: async () => null,
   listBaseTables: async () =>
     page({ id: BOOKS, baseId: BASE, name: "Bücher", description: "Alle" }),
   listBaseFields: async () => page(...fields),
-  listBaseFieldOptions: async () =>
-    page({ id: id(90), name: "Roman", color: "blue", active: false }),
-  // Pages of one, so that the way from page to page counts.
+  listBaseFieldOptions: async (
+    ...[, , , fieldId]: [unknown, unknown, unknown, string]
+  ) =>
+    page(
+      fieldId === id(9)
+        ? { id: id(91), name: "Stamm", color: "red", active: true }
+        : { id: id(90), name: "Roman", color: "blue", active: false },
+    ),
   listBaseEntriesForExport: async (
-    _actor: unknown,
-    _table: unknown,
-    { after }: { after: number | null },
-  ) => {
-    const at = after ?? 0;
-    return {
-      items: entries.slice(at, at + 1),
-      next: at + 1 < entries.length ? at + 1 : null,
-    };
-  },
-  listBaseCommentsForExport: async () =>
-    page({
-      ...{ id: id(80), body: "Gut", createdAt: AT, editedAt: null },
-      author: {
-        type: "agent",
-        tokenName: "Helfer",
-        account: { id: BEN, name: "Ben" },
-      },
-    }),
-  getBaseTargetNames: async () => ({
+    ...[, , , { after }]: [unknown, unknown, unknown, After]
+  ) => onePerPage(entries, after),
+  listBaseEntryIdsForExport: async (
+    ...[, , , { after }]: [unknown, unknown, unknown, After]
+  ) =>
+    onePerPage(
+      entries.map((one) => one.id),
+      after,
+    ),
+  listBaseCommentsForExport: async (_actor: unknown, [on]: string[]) =>
+    page(
+      ...(on === id(20)
+        ? [
+            {
+              owner: on,
+              entry: {
+                ...{ id: id(80), entry: on, body: "Gut", createdAt: AT },
+                ...{ editedAt: null, deletedAt: null },
+                author: {
+                  ...{ type: "agent", tokenName: "Helfer" },
+                  account: { id: BEN, name: "Ben" },
+                },
+              },
+            },
+          ]
+        : []),
+    ),
+  listBaseViews: async () => page(),
+  nameTablesForExport: async () => ({
     tables: new Map([
-      [ELSEWHERE, { name: "Kunden", baseId: id(8), baseName: "Verkauf" }],
+      [
+        ELSEWHERE,
+        { id: ELSEWHERE, name: "Kunden", base: { id: id(8), name: "Verkauf" } },
+      ],
+      [
+        BOOKS,
+        { id: BOOKS, name: "Bücher", base: { id: BASE, name: "Lesestoff" } },
+      ],
     ]),
-    fields: new Map([[id(9), "Kontakt"]]),
-    options: new Map([[id(91), "Stamm"]]),
+    fields: new Map([[id(9), { id: id(9), name: "Kontakt" }]]),
   }),
   getAccountNames: async (_actor: unknown, ids: string[]) =>
     new Map(ids.filter((one) => one === ADA).map((one) => [one, "Ada"])),
+  findSeenTargets: async () => new Set(),
 }));
+/** The files and folders of the base itself. */
+let ofBase: { id: string; name: string; folderId: string | null }[] = [];
+let folders: { id: string; name: string; parentId: string | null }[] = [];
 vi.mock("@/lib/files", () => ({
-  getFilesForArchive: async (_a: unknown, ids: string[], scope: string) =>
-    scope === "own" && ids.includes(OWN_FILE)
-      ? [{ id: OWN_FILE, name: "Um/schlag.txt", sha256: "0".repeat(64) }]
-      : [],
+  listFilesForExport: async () => page(...ofBase.map((file) => ({ file }))),
+  listFileFoldersForExport: async () => page(...folders),
+  getFilesForArchive: async (_a: unknown, ids: string[], scope?: string) =>
+    [
+      { id: OWN_FILE, name: "Um/schlag.txt" },
+      { id: OTHER_FILE, name: "x.txt" },
+      { id: LOOSE_FILE, name: "lose.txt" },
+    ].flatMap((one) =>
+      ids.includes(one.id) && (scope !== "own" || one.id === OWN_FILE)
+        ? {
+            ...{ ...one, size: 3, contentType: "text/plain", version: 1 },
+            sha256: "0".repeat(64),
+          }
+        : [],
+    ),
 }));
 
-const { readBaseDocument } = await import("./base");
-async function written(): Promise<Buffer> {
-  const document = await readBaseDocument(ACTOR, BASE, new Date(AT));
-  return buffer(Readable.from(blocks(jsonText(document))));
+const { baseDocument, baseFiles, readBaseHead, readSingleTable } =
+  await import("./base");
+const enterPlaces = vi.fn(async () => {});
+const onFile = vi.fn<(file: FileVersion) => void>();
+const CONTEXT = { actor: ACTOR, enterPlaces, onFile };
+async function written(scope?: "own"): Promise<Buffer> {
+  const head = (await readBaseHead(ACTOR, BASE))!;
+  return buffer(
+    Readable.from(blocks(jsonText(baseDocument(head, { ...CONTEXT, scope })))),
+  );
 }
 const read = async () => JSON.parse((await written()).toString());
 
 beforeEach(() => {
   fields = [field(10, "text")];
   entries = [];
+  ofBase = [];
+  folders = [];
+  for (const base of Object.keys(names)) delete names[base];
+  names[BASE] = "Lesestoff";
+  onFile.mockClear();
 });
 
 it("is null for a base that is not there", async () => {
-  expect(await readBaseDocument(ACTOR, id(99), new Date(AT))).toBeNull();
+  expect(await readBaseHead(ACTOR, id(99))).toBeNull();
+  await expect(baseFiles([id(99)], CONTEXT, []).next()).rejects.toThrow(
+    "base cannot be read",
+  );
 });
 
 it("writes what the import reads, with what only an export has", async () => {
@@ -152,11 +234,10 @@ it("writes what the import reads, with what only an export has", async () => {
         files: [file(OWN_FILE, "Um/schlag.txt")],
         ...{ hidden: 2, unavailable: 0 },
       },
-      hasComments: true,
     }),
     entry(21),
   ];
-  const bytes = await written();
+  const bytes = await written("own");
   const document = JSON.parse(bytes.toString());
   expect(baseFormatSchema.safeParse(document).error).toBeUndefined();
   expect(document).toMatchObject({
@@ -182,15 +263,32 @@ it("writes what the import reads, with what only an export has", async () => {
       { id: BEN, name: "Gelöschtes Konto" },
       { id: ADA, name: "Ada" },
     ],
+    // The contents of files elsewhere are not in the archive of the own area.
     files: [
       {
         id: OWN_FILE,
         path: `files/${OWN_FILE}/Um-schlag.txt`,
         sha256: "0".repeat(64),
       },
-      { id: OTHER_FILE, path: null },
+      {
+        ...{ id: OTHER_FILE, name: "x.txt", size: 3, path: null },
+        contentType: "text/plain",
+      },
     ],
   });
+  expect(onFile.mock.calls).toEqual([
+    [{ id: OWN_FILE, version: 1, path: `files/${OWN_FILE}/Um-schlag.txt` }],
+  ]);
+  expect(document.tables[0].comments).toEqual([
+    {
+      ...{ id: id(80), entry: id(20), body: "Gut", createdAt: AT },
+      ...{ editedAt: null, deletedAt: null },
+      author: {
+        ...{ type: "agent", tokenName: "Helfer" },
+        account: { id: BEN, name: "Ben" },
+      },
+    },
+  ]);
   expect(document.tables[0].entries).toEqual([
     {
       id: id(20),
@@ -204,18 +302,14 @@ it("writes what the import reads, with what only an export has", async () => {
       },
       hidden: { [id(13)]: 1 },
       ...{ createdAt: AT, createdBy: ADA, updatedAt: AT, updatedBy: null },
-      attachments: [OWN_FILE],
-      hiddenAttachments: 2,
-      comments: [
-        {
-          ...{ id: id(80), author: BEN, agent: "Helfer", body: "Gut" },
-          ...{ createdAt: AT, editedAt: null },
-        },
-      ],
+      attachments: { files: [OWN_FILE], hidden: 2, unavailable: 0 },
     },
     {
-      id: id(21),
-      values: Object.fromEntries(fields.map((one) => [one.id, null])),
+      ...{ id: id(21), description: "" },
+      values: {
+        ...{ [id(10)]: null, [id(11)]: null, [id(12)]: [] },
+        ...{ [id(13)]: [], [id(14)]: null },
+      },
       ...{ createdAt: AT, createdBy: ADA, updatedAt: AT, updatedBy: null },
     },
   ]);
@@ -228,6 +322,47 @@ it("writes what the import reads, with what only an export has", async () => {
     const parsed = entrySchema.parse(parsePart(bytes.subarray(start, end)));
     expect(checkEntry(known, parsed)).toBeNull();
   }
+});
+
+it("has the files of the base that no entry names, and their folders", async () => {
+  const [outer, inner] = [id(60), id(61)];
+  folders = [
+    { id: outer, name: "Ablage", parentId: null },
+    { id: inner, name: "Belege", parentId: outer },
+  ];
+  ofBase = [
+    { id: LOOSE_FILE, name: "lose.txt", folderId: inner },
+    { id: OWN_FILE, name: "Um/schlag.txt", folderId: null },
+  ];
+  entries = [
+    entry(20, {
+      attachments: {
+        files: [file(OWN_FILE, "Um/schlag.txt")],
+        ...{ hidden: 0, unavailable: 0 },
+      },
+    }),
+  ];
+  const document = await read();
+  expect(baseFormatSchema.safeParse(document).error).toBeUndefined();
+  expect(document.folders).toEqual(folders);
+  expect(document.files).toMatchObject([
+    { id: OWN_FILE, folderId: null, path: `files/${OWN_FILE}/Um-schlag.txt` },
+    {
+      ...{ id: LOOSE_FILE, folderId: inner },
+      path: `files/${LOOSE_FILE}/lose.txt`,
+    },
+  ]);
+});
+
+it("tells how far the conversion of a field is", async () => {
+  const conversion = {
+    ...{ from: "text" as const, status: "running" as const },
+    ...{ total: 3, done: 1 },
+  };
+  fields = [field(10, "number", { conversion })];
+  const document = await read();
+  expect(baseFormatSchema.safeParse(document).error).toBeUndefined();
+  expect(document.tables[0].fields[0]).toMatchObject({ conversion });
 });
 
 it("tells what lies in another base by its name, and of what is hidden the number", async () => {
@@ -307,8 +442,8 @@ it("tells what lies in another base by its name, and of what is hidden the numbe
         { id: id(30), name: "Kunde A" },
         { id: id(31), name: null },
       ],
-      [id(13)]: ["Ada"],
-      [id(14)]: ["Stamm"],
+      [id(13)]: [{ id: ADA, name: "Ada" }],
+      [id(14)]: [{ id: id(91), name: "Stamm" }],
     },
     hidden: { [id(11)]: 1, [id(12)]: 3, [id(13)]: 1 },
     more: { [id(13)]: 7 },
@@ -316,38 +451,122 @@ it("tells what lies in another base by its name, and of what is hidden the numbe
   expect(table.entries[0].values).not.toHaveProperty(id(12));
 });
 
-it("writes a formula with its text and the type of its results", async () => {
-  const formula = (n: number, result: object, text: string | null = "1") =>
+it("writes a formula as it is stored and the type of its results", async () => {
+  const formula = (n: number, result: object, stored: string | null = "1") =>
     field(n, "formula", {
-      formula: { text, stored: text, result: result as never, kept: true },
+      formula: { text: "Preis", stored, result: result as never, kept: true },
     });
   fields = [
     field(10, "text"),
-    formula(11, { kind: "number", format: { kind: "percent" } }, "{A} / 2"),
+    formula(11, { kind: "number", format: { kind: "percent" } }, "{#a} / 2"),
     formula(12, { kind: "boolean" }),
     formula(13, { kind: "date", time: false }),
     formula(14, { kind: "text" }, null),
   ];
   entries = [
-    entry(20, { values: { [id(11)]: 0.5 } }),
-    entry(21, { notCalculated: [id(12)] }),
+    entry(20, {
+      values: { [id(11)]: 0.5 },
+      formulas: {
+        [id(12)]: { status: "unavailable" },
+        [id(13)]: { status: "error", code: "limit", message: "Zu lang" },
+        [id(14)]: { status: "unavailable" },
+      },
+    }),
+    entry(21, {
+      values: { [id(11)]: 1, [id(13)]: "2026-01-02", [id(14)]: "x" },
+      formulas: { [id(12)]: { status: "not_calculated" } },
+    }),
   ];
   const document = await read();
   expect(baseFormatSchema.safeParse(document).error).toBeUndefined();
   const [table] = document.tables;
   expect(table.fields).toMatchObject([
     {},
-    { type: "number", formula: "{A} / 2", format: { kind: "percent" } },
+    { type: "number", formula: "{#a} / 2", format: { kind: "percent" } },
     { type: "checkbox" },
     { type: "date" },
-    { type: "text", sourceType: "formula" },
+    { type: "text", sourceType: "formula", formula: null },
   ]);
-  expect(table.fields[4]).not.toHaveProperty("formula");
   // An error or something hidden is no empty value.
   expect(table.entries[0].values).toEqual({ [id(10)]: null, [id(11)]: 0.5 });
-  expect(table.entries[0]).not.toHaveProperty("notCalculated");
-  expect(table.entries[1]).toMatchObject({
-    values: { [id(10)]: null },
-    notCalculated: [id(12)],
+  expect(table.entries[1].values).not.toHaveProperty(id(12));
+  expect(table.entries[1].formulas).toEqual({
+    [id(12)]: { status: "not_calculated" },
   });
+});
+
+it("gives every base of an archive a file and a folder of its own", async () => {
+  const [other, tricky] = [id(100), id(101)];
+  Object.assign(names, {
+    [BASE]: "Lesestoff",
+    [other]: "lesestoff",
+    // Its folder would have the name of the file of the first one.
+    [tricky]: "Lesestoff.json",
+  });
+  entries = [entry(20, { values: { [id(10)]: "Eins" } })];
+  const listed: unknown[] = [];
+  const found = new Map<string, string>();
+  for await (const entry of baseFiles(
+    [BASE, other, tricky],
+    CONTEXT,
+    listed as never,
+  )) {
+    if (!("content" in entry)) throw new Error(entry.name);
+    found.set(
+      entry.name,
+      (await buffer(Readable.from(entry.content))).toString(),
+    );
+  }
+  expect([...found.keys()]).toEqual([
+    ...["bases/Lesestoff.json", "bases/Lesestoff/Bücher.csv"],
+    ...["bases/lesestoff (2).json", "bases/lesestoff (2)/Bücher.csv"],
+    "bases/Lesestoff.json.json",
+    "bases/Lesestoff.json (2)/Bücher.csv",
+  ]);
+  expect(listed).toEqual([
+    { id: BASE, name: "Lesestoff", path: "bases/Lesestoff.json" },
+    { id: other, name: "lesestoff", path: "bases/lesestoff (2).json" },
+    { id: tricky, name: "Lesestoff.json", path: "bases/Lesestoff.json.json" },
+  ]);
+  expect(enterPlaces).toHaveBeenCalledWith([tricky]);
+  expect(found.get("bases/Lesestoff/Bücher.csv")).toContain(
+    `"${id(20)}";"Eins"`,
+  );
+});
+
+it("tells of a table by itself everything by its name, and texts as they are", async () => {
+  const link = {
+    ...{ kind: "entry" as const, multiple: true },
+    target: { baseId: BASE, tableId: BOOKS, fieldId: null },
+  };
+  fields = [
+    field(10, "text"),
+    field(11, "link", { link }),
+    field(12, "person"),
+  ];
+  const description = `:ref[Geheim]{task="${id(50)}"}`;
+  entries = [
+    entry(20, {
+      values: { [id(11)]: [id(21)], [id(12)]: BEN },
+      links: {
+        [id(11)]: { targets: [{ id: id(21), name: "Zwei" }], hidden: 0 },
+      },
+      description,
+    }),
+  ];
+  const table = await readSingleTable(ACTOR, { id: BOOKS, baseId: BASE });
+  expect(table.fields.map(({ source }) => source)).toMatchObject([
+    {},
+    { link: { table: null, outside: { base: { id: BASE } } } },
+    {},
+  ]);
+  const [only] = await Array.fromAsync(table.entries);
+  expect(only).toMatchObject({
+    entry: { description },
+    source: {
+      description,
+      values: { [id(11)]: [{ id: id(21), name: "Zwei" }] },
+    },
+  });
+  expect(table.people).toEqual(new Map([[BEN, "Gelöschtes Konto"]]));
 });

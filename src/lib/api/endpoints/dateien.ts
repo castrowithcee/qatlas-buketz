@@ -13,7 +13,7 @@ import { teamspaceParamsSchema } from "./projektwissen";
 import { baseParamsSchema, projectParamsSchema } from "./zugriff";
 
 export const historyOnly =
-  "null unless the account may see the history in the place, because only then it may see who worked when.";
+  "null unless the account may see the history in the place, because only then it may see who worked when. Also null for what was done in another place that somebody moved it out of without the permission to see the history there, unless the account may see it in that place too.";
 export const fileSchema = z.object({
   id: z.uuid(),
   projectId: z.uuid().nullable().meta({
@@ -142,6 +142,10 @@ export const fileContentQuerySchema = z.strictObject({
   disposition: z.enum(["attachment", "inline"]).default("attachment").meta({
     description:
       "inline asks for a preview in the browser. It is granted for PNG, JPEG, GIF and WebP and for MP4, WebM, Ogg, MP3 and WAV audio and video only, everything else stays an attachment. Default: attachment.",
+  }),
+  purpose: z.enum(["open", "thumbnail"]).default("open").meta({
+    description:
+      "thumbnail for a small picture in a list, which does not count as opening the file. Default: open.",
   }),
 });
 

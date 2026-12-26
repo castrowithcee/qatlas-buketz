@@ -26,7 +26,10 @@ export function wayBack(target: Element, x: number): HTMLElement | null {
       ...(dialog ?? document).querySelectorAll<HTMLElement>("[data-edge-back]"),
     ].findLast(
       (one) =>
-        one.closest("dialog") === dialog && one.getClientRects().length > 0,
+        one.closest("dialog") === dialog &&
+        one.getClientRects().length > 0 &&
+        // The way back within an app on a page counts only there.
+        (one.closest("[data-live-app]")?.contains(target) ?? true),
     ) ?? null
   );
 }

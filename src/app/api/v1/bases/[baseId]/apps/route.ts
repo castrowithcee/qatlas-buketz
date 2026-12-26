@@ -46,8 +46,14 @@ export const POST = apiRoute(
   { access: "any" },
   async ({ request, auth, params }) => {
     const { baseId } = parseInput(baseParamsSchema, params, "parameter");
-    const body = await parseBody(baseAppCreationSchema, request);
-    const result = await createBaseApp(auth.actor, baseId, body);
+    const { document, page, ...body } = await parseBody(
+      baseAppCreationSchema,
+      request,
+    );
+    const result = await createBaseApp(auth.actor, baseId, {
+      ...body,
+      ...(page ? { page } : { document }),
+    });
     if (result.status !== "created") return throwBaseAppRefusal(result);
     return Response.json(result.app, { status: 201 });
   },

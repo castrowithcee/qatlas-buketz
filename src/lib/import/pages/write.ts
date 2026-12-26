@@ -2,7 +2,7 @@ import { buffer } from "node:stream/consumers";
 import type { PoolClient } from "pg";
 import { withoutMentions } from "@/lib/notifications/text-mentions";
 import {
-  lockEditable,
+  lockWritable,
   lockHead,
   prepareBlocks,
   prepareContent,
@@ -11,6 +11,7 @@ import {
 } from "@/lib/pages";
 import { ConversionError, linkDocuments } from "@/lib/pages/collab";
 import { StorageNotFoundError } from "@/lib/storage";
+import { withContent } from "../archive";
 import {
   problem,
   selectOrigin,
@@ -20,7 +21,6 @@ import {
   type Run,
 } from "./execute";
 import { fillTargets } from "./archive-targets";
-import { withContent } from "./contents";
 import { whileCurrent, type PageImportJob } from "./job";
 import type { LinkedDocument, LinkInput } from "./linked";
 import { readMarkdown } from "./read";
@@ -239,6 +239,9 @@ async function prepared(
         return result.prepared;
       case "not_found":
         return "trashed";
+      case "restricted":
+      case "locked":
+        return result.status;
       case "forbidden":
       case "revision_expired":
       case "unknown_revision":
@@ -273,7 +276,10 @@ async function writeContent(
   if (!origin || origin.objectId !== pageId) {
     return end([problem("conflict", CONTENT)]);
   }
-  const access = await lockEditable(client, pageId);
+  const access = await lockWritable(client, pageId);
+  if (access.status === "restricted" || access.status === "locked") {
+    return end([problem(access.status, CONTENT)]);
+  }
   if (access.status !== "ok") return end([problem("trashed", CONTENT)]);
   if ((await lockHead(client, pageId)).revision !== revision) {
     return end([problem("conflict", CONTENT)]);

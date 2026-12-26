@@ -1,13 +1,13 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
+import { changingBase } from "@/lib/bases/shared";
 import { lockEditable as lockEditableBoard } from "@/lib/boards/content-write";
 import { isScanEnabled } from "@/lib/clamav";
-import { withActingAccount } from "@/lib/db";
 import { lockVersion, type VersionConflict } from "@/lib/db/version";
 import { detectContentType, SNIFFED_BYTES } from "@/lib/files/rules";
 import { enqueue } from "@/lib/jobs";
-import { lockEditable } from "@/lib/pages";
+import { lockWritable } from "@/lib/pages";
 import {
   clientHasPlacePermission,
   clientWorkspaceAdministrationDenied,
@@ -30,13 +30,21 @@ import { SYMBOL_SCAN_JOB, type SymbolScanJob } from "./scan";
 /** Choosing symbols. Whoever may rename the object may do it, and is refused for the same reasons. */
 
 export type SymbolRefusal =
-  /** totp_required: only for a workspace. archived: only for a board. */
-  | { status: "not_found" | "forbidden" | "totp_required" | "archived" }
+  /** totp_required: only for a workspace. archived: only for a board. restricted, locked: only for a page or base. */
+  | {
+      status:
+        | "not_found"
+        | "forbidden"
+        | "totp_required"
+        | "archived"
+        | "restricted"
+        | "locked";
+    }
   | VersionConflict;
 
 type Access =
   | { status: "ok"; workspaceId: string; placeId: string | null }
-  | { status: "not_found" | "forbidden" | "totp_required" | "archived" };
+  | Exclude<SymbolRefusal, VersionConflict>;
 
 async function checkAccess(
   client: PoolClient,
@@ -44,7 +52,7 @@ async function checkAccess(
   { kind, id }: SymbolTarget,
 ): Promise<Access> {
   if (!UUID.test(id)) return { status: "not_found" };
-  if (kind === "page") return lockEditable(client, id);
+  if (kind === "page") return lockWritable(client, id);
   if (kind === "board") return lockEditableBoard(client, id);
   if (kind === "workspace") {
     const denied = await clientWorkspaceAdministrationDenied(
@@ -78,7 +86,7 @@ function changeLocked<T extends { status: string }>(
   /** The change also concerns the object itself. */
   locksObject = false,
 ): Promise<{ status: "changed"; symbol: SymbolState } | SymbolRefusal | T> {
-  return withActingAccount(actor, async (client) => {
+  return changingBase(actor, async (client) => {
     const access = await checkAccess(client, actor, target);
     if (access.status !== "ok") return access;
     const { kind, id } = target;

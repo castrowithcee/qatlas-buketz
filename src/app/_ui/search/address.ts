@@ -48,7 +48,7 @@ export const TRASH_KINDS: Partial<
   base_entry: { places: [] },
 };
 
-/** Every kind that is shown belongs to one tab. Apps have no page to open yet, so only the API finds them. */
+/** Every kind that is shown belongs to one tab. */
 export const SEARCH_TABS: {
   id: string;
   name: string;
@@ -67,11 +67,17 @@ export const SEARCH_TABS: {
   {
     id: "bases",
     name: "Bases",
-    kinds: ["base_table", "base_field", "base_entry"],
+    kinds: ["base_app", "base_table", "base_field", "base_entry"],
   },
 ];
 
 export const SHOWN_KINDS = SEARCH_TABS.flatMap(({ kinds }) => kinds);
+
+/** Those of a tab, all of them without one. In the trash without apps, which only the API restores yet. */
+export function kindsOf(tab: string | null, trash: boolean) {
+  const kinds = SEARCH_TABS.find(({ id }) => id === tab)?.kinds ?? SHOWN_KINDS;
+  return trash ? kinds.filter((kind) => kind !== "base_app") : [...kinds];
+}
 
 export function sumCounts(
   counts: Record<SearchKind, SearchCount>,
@@ -261,7 +267,7 @@ export function searchFilter(
     place: filters.ort?.filter((id) => id !== SHARED),
     shared: filters.ort?.includes(SHARED),
     person: filters.person,
-    kind: [...(SEARCH_TABS.find(({ id }) => id === tab)?.kinds ?? SHOWN_KINDS)],
+    kind: kindsOf(tab, deleted),
     from: ago(period?.from),
     until: ago(period?.until),
     titleOnly,

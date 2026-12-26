@@ -39,7 +39,7 @@ const project = {
   hidden: randomUUID(),
 };
 const teamspace = { open: randomUUID(), hidden: randomUUID() };
-const bases = [randomUUID(), randomUUID()];
+const base = { open: randomUUID(), hidden: randomUUID() };
 const field = {
   who: randomUUID(),
   choice: randomUUID(),
@@ -103,13 +103,13 @@ INSERT INTO app.teamspace (id, workspace_id, name, description, archived_at) VAL
   ('${teamspace.open}', '${ws.own}', 'Offener Teamspace', 'Wissen', NULL),
   ('${teamspace.hidden}', '${ws.own}', 'Verborgener Teamspace', '', now());
 INSERT INTO app.base (id, workspace_id, name) VALUES
-  ${bases.map((id) => `('${id}', '${ws.own}', 'Verborgene Base')`).join(",")};
+  ('${base.open}', '${ws.own}', 'Offene Base'), ('${base.hidden}', '${ws.own}', 'Verborgene Base');
 INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id) VALUES
   ${[
     at(project.open, "project", "owner", "project_manager"),
     at(project.open, "project", "member", "project_viewer"),
     at(teamspace.open, "teamspace", "member", "project_viewer"),
-    at(bases[0]!, "base", "member", "project_viewer"),
+    at(base.open, "base", "member", "project_viewer"),
   ].join(",")};
 UPDATE app.project
    SET status_id = (SELECT id FROM app.project_status WHERE workspace_id = '${ws.own}' ORDER BY position LIMIT 1),
@@ -191,7 +191,12 @@ describe("the content", () => {
       formatVersion: 1,
       workspace: { id: ws.own, name: `Export/JSON ${run}` },
       exportedBy: { id: ids.owner, name: "Name owner" },
-      notIncluded: { projects: 0, teamspaces: 0, bases: 2 },
+      notIncluded: { projects: 0, teamspaces: 0, bases: 0 },
+      // What is in them is told by export-json-bases.test.ts.
+      bases: [
+        { id: base.open, name: "Offene Base", document: { tables: [] } },
+        { id: base.hidden, name: "Verborgene Base" },
+      ],
     });
     expect(Math.abs(Date.parse(document.asOf) - before)).toBeLessThan(60_000);
 
@@ -297,11 +302,10 @@ describe("the content", () => {
       expect.objectContaining({ name: "Stillgelegt", active: false }),
     );
     expect(text).not.toContain("@buketz.test");
-    expect(text).not.toContain("Verborgene Base");
   });
 
   const hiddenFrom = (text: string, places: string[]) => {
-    for (const id of [...places, ...bases]) expect(text).not.toContain(id);
+    for (const id of [...places, base.hidden]) expect(text).not.toContain(id);
     expect(text).not.toContain("@buketz.test");
     expect(text).not.toMatch(/Verborgene/);
   };
@@ -311,8 +315,9 @@ describe("the content", () => {
     expect(document.notIncluded).toEqual({
       projects: 2,
       teamspaces: 1,
-      bases: 2,
+      bases: 1,
     });
+    expect(document.bases.map(({ id }) => id)).toEqual([base.open]);
     expect(document.projects).toHaveLength(1);
     // Settings are for those who manage the project.
     expect(document.projects[0]).toMatchObject({
@@ -330,6 +335,7 @@ describe("the content", () => {
       const { document, text } = await exported(who);
       expect(document.projects).toEqual([]);
       expect(document.teamspaces).toEqual([]);
+      expect(document.bases).toEqual([]);
       expect(document.notIncluded).toEqual({
         projects: 3,
         teamspaces: 2,
@@ -341,6 +347,7 @@ describe("the content", () => {
       hiddenFrom(text, [
         ...Object.values(project),
         ...Object.values(teamspace),
+        base.open,
       ]);
     }
   });
@@ -357,6 +364,7 @@ describe("the content", () => {
       project.archived,
       project.hidden,
       ...Object.values(teamspace),
+      base.open,
     ]);
     expect((await exported("readOnly")).document.projects).toHaveLength(3);
     // The workspace of the token itself, but not one of its places.

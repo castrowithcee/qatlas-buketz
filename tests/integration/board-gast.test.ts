@@ -1238,6 +1238,52 @@ describe("the images of a guest", () => {
       refused(byMember),
     );
 
+    // Nor with a change that did not know yet, whether another element names it or the same one again.
+    await put(byMember);
+    const there = await idOf(byMember);
+    const one = await open(session);
+    const other = await open(session);
+    const known = one.editor.get(there)!;
+    await drawAsMember({ remove: [there] });
+    expect(await store(session, one, image("x", byMember))).toEqual(
+      refused(byMember),
+    );
+    const redone = [
+      other.editor.edit([{ id: there, set: null }])!,
+      other.editor.edit([{ id: there, set: known, whole: known }])!,
+    ];
+    expect(
+      await storeGuestBoardChange(
+        session,
+        other.copy,
+        other.at,
+        redone,
+        () => true,
+      ),
+    ).toEqual(refused(byMember));
+    expect((await elementsOf(session)).some(({ id }) => id === there)).toBe(
+      false,
+    );
+    // Without a file it is joined with what was missed, and so it is with one that is still there.
+    await put(byMember);
+    const plain = await open(session);
+    const copying = await open(session);
+    await drawAsMember({
+      add: [{ type: "rectangle", x: 1, y: 1, width: 9, height: 9 }],
+    });
+    expect(await store(session, plain, shape("plain"))).toMatchObject(stored);
+    expect(await store(session, copying, image("x", byMember))).toMatchObject(
+      stored,
+    );
+    // The guest who has removed it brings it back, also with a change that did not know yet.
+    await drawAsMember({ remove: ["x"] });
+    const before = await open(session);
+    await draw(session, { id: await idOf(byMember), set: null });
+    expect(await store(session, before, image("x", byMember))).toMatchObject(
+      stored,
+    );
+    await drawAsMember({ remove: ["x"] });
+
     // Nor what has never been on this board.
     expect(await draw(session, image("x", byCarl))).toEqual(refused(byCarl));
 

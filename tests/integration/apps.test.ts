@@ -341,6 +341,7 @@ describe("building an app", () => {
     );
     expect(app).toMatchObject({
       baseId: base,
+      address: null,
       name: "Lager",
       description: "Der Keller",
       icon: "wine",
@@ -473,7 +474,7 @@ describe("building an app", () => {
         ]),
       });
     }
-    // Neither grants nor rules are there to be named yet.
+    // An account is no grant.
     const grant = await refused(
       (it) => (it.pages[0]!.visibleTo = [ids.reader]),
     );
@@ -488,7 +489,9 @@ describe("building an app", () => {
         label: "Los",
       }),
     );
-    expect(rule.saved).toMatchObject({ gaps: [{ part: "rule" }] });
+    expect(rule.saved).toMatchObject({
+      gaps: [{ part: "rule" }, { part: "entry" }],
+    });
     expect(await draftOf(app)).toMatchObject({
       document: EMPTY_APP,
       version: 1,

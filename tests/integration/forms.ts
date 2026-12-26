@@ -169,7 +169,7 @@ export const invokeForm = (
 ) => postAction(pathname, cookie, id, fields, '["$K1"]');
 
 /** The id of an action in the build. "folder:name" picks one of several with the same name. */
-function idOf(action: string): string {
+export function idOf(action: string): string {
   const [name, folder = ""] = action.split(":").reverse();
   const manifest = JSON.parse(
     compose([

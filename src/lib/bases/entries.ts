@@ -33,11 +33,12 @@ import {
   type BaseEntry,
   type EntryRow,
 } from "./entry";
+import { addWithoutAccount } from "./entry-without-account";
 import { seesTable } from "./fields";
 import type { FormulaReading } from "./formula-live";
 import { addFormulas, calculateWritten } from "./formula-results";
 import { MAX_WRITTEN_ENTRIES } from "./rules";
-import { UUID, type Refused } from "./shared";
+import { changingBase, UUID, type Refused } from "./shared";
 
 /**
  * Single entries of a table and writing them. Reading needs project.view in the base, writing
@@ -63,7 +64,10 @@ export async function selectEntry(
   const shape = await loadShape(client, tableId);
   if (shape.fields.length === 0) return null;
   const [row] = await withoutPending(client, shape, rows);
-  const entries = await addDescriptions(client, [toEntry(row!, shape)]);
+  const entries = await addWithoutAccount(
+    client,
+    await addDescriptions(client, [toEntry(row!, shape)]),
+  );
   const linked = await addLinked(client, tableId, shape, entries);
   return (
     await addFormulas(client, tableId, shape, linked, undefined, reading)
@@ -133,7 +137,7 @@ type Written = {
 };
 export type WrittenBaseEntry = Written | EntryRefusal;
 
-type Field = {
+export type CheckedField = {
   id: string;
   type: BaseFieldType;
   /** Whether a link field takes several links. */
@@ -144,8 +148,8 @@ type Field = {
   conversionId: string | null;
 };
 /** What the values of a table are checked against, as it is until the end of the transaction. */
-type Rules = {
-  fields: Map<string, Field>;
+export type Rules = {
+  fields: Map<string, CheckedField>;
   /** The options of each field that can be chosen. */
   optionIds: Map<string, Set<string>>;
   /** Those members of the workspace that the new values name. */
@@ -183,21 +187,26 @@ export async function holdTable(
   return open ? { status: "ok", workspaceId } : { status: "archived" };
 }
 
-async function loadRules(
+export async function loadRules(
   client: PoolClient,
   workspaceId: string,
   tableId: string,
   inputs: { values?: NewValues }[],
+  /** Values that were there before, so that an option can be one that nobody chooses any more. */
+  returning = false,
 ): Promise<Rules> {
-  const fields = await client.query<Field>(
+  const fields = await client.query<CheckedField>(
     `SELECT id, type, multiple, required, default_value AS "defaultValue", conversion_id AS "conversionId"
        FROM base_field WHERE table_id = $1 ORDER BY position, id`,
     [tableId],
   );
   const options = await client.query<{ fieldId: string; ids: string[] }>(
     `SELECT field_id AS "fieldId", json_agg(id) AS ids FROM base_field_option
-      WHERE field_id = ANY ($1::uuid[]) AND active GROUP BY field_id`,
-    [fields.rows.filter(({ type }) => hasOptions(type)).map(({ id }) => id)],
+      WHERE field_id = ANY ($1::uuid[]) AND (active OR $2::boolean) GROUP BY field_id`,
+    [
+      fields.rows.filter(({ type }) => hasOptions(type)).map(({ id }) => id),
+      returning,
+    ],
   );
   const people = fields.rows.filter(({ type }) => type === "person");
   const peopleIds = new Set(people.map(({ id }) => id));
@@ -236,7 +245,7 @@ function withKept(known: ReadonlySet<string>, current: FieldValue) {
 
 const checkValue = (
   rules: Rules,
-  { id, type }: Field,
+  { id, type }: CheckedField,
   raw: unknown,
   current: FieldValue,
 ) =>
@@ -256,7 +265,7 @@ type Checked = { values: FieldValues; links: Lists; files: Lists };
  * Checks the new values of an entry. Without current it is a new one, whose other fields get their
  * defaults as long as these can still be chosen.
  */
-function checkValues(
+export function checkValues(
   rules: Rules,
   raw: NewValues,
   current?: FieldValues,
@@ -339,6 +348,36 @@ export async function checkNewValue(
     : checked;
 }
 
+/** Which of the former values of entries cannot be set again, by the place of the entry the ids of the fields. */
+export async function refuseReturning(
+  client: PoolClient,
+  workspaceId: string,
+  tableId: string,
+  entries: FieldValues[],
+): Promise<string[][]> {
+  if (entries.every((values) => Object.keys(values).length === 0)) {
+    return entries.map(() => []);
+  }
+  const rules = await loadRules(
+    client,
+    workspaceId,
+    tableId,
+    entries.map((values) => ({ values })),
+    true,
+  );
+  return entries.map((values) =>
+    Object.entries(values).flatMap(([id, value]) => {
+      const field = rules.fields.get(id);
+      const isValid =
+        field &&
+        (value === null
+          ? !field.required
+          : checkValue(rules, field, value, null).ok);
+      return isValid ? [] : id;
+    }),
+  );
+}
+
 /** What the entry stands directly behind, null for the front. */
 async function entryBefore(
   client: PoolClient,
@@ -397,6 +436,8 @@ export const REFUSALS = {
     "One of the entries is linked with another one already and takes only one. Remove that link first.",
   link_archived:
     "The linked entries are in an archived base and cannot change.",
+  link_protected:
+    "The linked entries are in a base that is protected against changes.",
   file_unknown: "Expected only ids of files that the account can see.",
   file_limit: `At most ${MAX_ENTRY_FILES} files, with those that the account cannot see or that are in the trash.`,
 };
@@ -702,13 +743,21 @@ export async function writeEntries(
   baseId: string,
   tableId: string,
   inputs: (BaseEntryCreation | (BaseEntryChange & Move))[],
+  /** See loadRules. */
+  returning = false,
 ): Promise<WriteResult> {
   const table = await holdTable(client, baseId, tableId);
   if (table.status !== "ok") return table;
   if (inputs.length === 0)
     return { status: "written", results: [], touched: [] };
   const { workspaceId } = table;
-  const rules = await loadRules(client, workspaceId, tableId, inputs);
+  const rules = await loadRules(
+    client,
+    workspaceId,
+    tableId,
+    inputs,
+    returning,
+  );
   const results: WrittenBaseEntry[] = [];
   const created: Creation[] = [];
   const changes: { index: number; input: BaseEntryChange & Move }[] = [];
@@ -838,7 +887,7 @@ export function writeBaseEntries(
   if (inputs.length > MAX_WRITTEN_ENTRIES) {
     throw new Error("Too many entries for one call");
   }
-  return withActingAccount(actor, (client) =>
+  return changingBase(actor, (client) =>
     writeEntries(client, baseId, tableId, inputs),
   );
 }
@@ -854,7 +903,7 @@ function writeOne(
   tableId: string,
   input: BaseEntryCreation | (BaseEntryChange & Move),
 ): Promise<WriteBaseEntryResult> {
-  return withActingAccount<WriteBaseEntryResult>(actor, async (client) => {
+  return changingBase<WriteBaseEntryResult>(actor, async (client) => {
     const result = await writeEntries(client, baseId, tableId, [input]);
     if (result.status !== "written") return result;
     const written = result.results[0]!;

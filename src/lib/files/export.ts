@@ -13,6 +13,7 @@ import type { FileFolder } from "./folders";
 import {
   FILE_GUEST,
   FILE_WITH_VERSION,
+  seesPastSql,
   versionGuest,
   FINDING_SQL,
   type Finding,
@@ -38,13 +39,12 @@ type Content = {
 /** The version that the actor would download now, as in StoredFileInfo. */
 export type ExportedFile = Content & {
   id: string;
-  /** Of the two only the one of the kind of place the file lies in is set. */
+  /** Of these only the one of the kind of place the file lies in is set. */
   projectId: string | null;
   teamspaceId: string | null;
-  /** Only in an export of the own personal area, null for a file of a project or base there. */
+  baseId: string | null;
+  /** Likewise, but only in an export of the own personal area. */
   personalId?: string | null;
-  /** Likewise, null for every file that lies in none. */
-  baseId?: string | null;
   /** Null at the top of its place. */
   folderId: string | null;
   version: number;
@@ -66,14 +66,15 @@ const CONTENT_COLUMNS = `v.name, v.content_type AS "contentType", v.size::double
   v.sha256, v.scan_state AS "scanStatus"`;
 
 /**
- * The files of a workspace that the actor sees, by id, without those of bases, personal areas and their
- * projects, or with own only those of the own one, its projects and bases. seesVersions: whether it
+ * The files of a workspace that the actor sees, by id, without those of personal areas and what is in them, or
+ * with own only those of the own one, its projects and bases. seesVersions: whether it
  * may also know of the earlier versions, which needs the right to edit and the one to see the history.
+ * baseId: only those of this base, whatever the kind of its area.
  */
 export function listFilesForExport(
   actor: Actor,
   workspaceId: string,
-  input: { limit: number; after: string | null },
+  input: { limit: number; after: string | null; baseId?: string },
   scope: ExportScope = "team",
 ): Promise<{
   items: { file: ExportedFile; seesVersions: boolean }[];
@@ -83,11 +84,15 @@ export function listFilesForExport(
     // One extra row tells whether another page follows.
     const listed = await client.query<{ id: string }>(
       `SELECT f.id FROM file f
-        WHERE f.workspace_id = $1 ${scope === "own" ? "" : "AND f.base_id IS NULL"} AND ${inScopeSql(scope, "f.place_id")}
+        WHERE f.workspace_id = $1
+          AND ${input.baseId ? "f.base_id = $4" : inScopeSql(scope, "f.place_id")}
           AND ($2::uuid IS NULL OR f.id > $2::uuid)
         ORDER BY f.id
         LIMIT $3`,
-      [workspaceId, input.after, input.limit + 1],
+      [
+        ...[workspaceId, input.after, input.limit + 1],
+        ...(input.baseId ? [input.baseId] : []),
+      ],
     );
     const ids = listed.rows.slice(0, input.limit).map(({ id }) => id);
     if (ids.length === 0) return { items: [], next: null };
@@ -95,20 +100,21 @@ export function listFilesForExport(
     const { rows } = await client.query<
       ExportedFile & { seesVersions: boolean }
     >(
-      `SELECT f.id, f.project_id AS "projectId", f.teamspace_id AS "teamspaceId", ${scope === "own" ? `f.personal_id AS "personalId", f.base_id AS "baseId",` : ""} f.folder_id AS "folderId", ${CONTENT_COLUMNS},
+      `SELECT f.id, f.project_id AS "projectId", f.teamspace_id AS "teamspaceId", f.base_id AS "baseId", ${scope === "own" ? `f.personal_id AS "personalId",` : ""} f.folder_id AS "folderId", ${CONTENT_COLUMNS},
               v.number AS version, ${FINDING_SQL} AS finding, ${utcDate("v.created_at")} AS "updatedOn",
-              CASE WHEN x.history THEN ${instant("f.created_at")} END AS "createdAt",
-              CASE WHEN x.history THEN ${instant("v.created_at")} END AS "updatedAt",
-              CASE WHEN x.history THEN ${personSql("f.created_by")} END AS "createdBy",
-              CASE WHEN x.history THEN f.created_by_token IS NOT NULL END AS "createdByAgent",
-              CASE WHEN x.history THEN ${FILE_GUEST} END AS "createdByGuest",
-              CASE WHEN x.history THEN ${personSql("v.created_by")} END AS "updatedBy",
-              CASE WHEN x.history THEN v.created_by_token IS NOT NULL END AS "updatedByAgent",
-              CASE WHEN x.history THEN ${versionGuest("v")} END AS "updatedByGuest",
-              x.history AND f.place_id IN (SELECT app.places_with_permission('project.edit')) AS "seesVersions"
+              CASE WHEN x.first THEN ${instant("f.created_at")} END AS "createdAt",
+              CASE WHEN x.current THEN ${instant("v.created_at")} END AS "updatedAt",
+              CASE WHEN x.first THEN ${personSql("f.created_by")} END AS "createdBy",
+              CASE WHEN x.first THEN f.created_by_token IS NOT NULL END AS "createdByAgent",
+              CASE WHEN x.first THEN ${FILE_GUEST} END AS "createdByGuest",
+              CASE WHEN x.current THEN ${personSql("v.created_by")} END AS "updatedBy",
+              CASE WHEN x.current THEN v.created_by_token IS NOT NULL END AS "updatedByAgent",
+              CASE WHEN x.current THEN ${versionGuest("v")} END AS "updatedByGuest",
+              f.place_id IN (SELECT app.places_with_permission('project.history'))
+                AND f.place_id IN (SELECT app.places_with_permission('project.edit')) AS "seesVersions"
          FROM ${FILE_WITH_VERSION}
         CROSS JOIN LATERAL (
-          SELECT f.place_id IN (SELECT app.places_with_permission('project.history')) AS history) x
+          SELECT ${seesPastSql("f.created_at")} AS first, ${seesPastSql("v.created_at")} AS current OFFSET 0) x
         WHERE f.id = ANY ($1::uuid[])
         ORDER BY f.id`,
       [ids],
@@ -149,29 +155,33 @@ export async function getFilesForArchive(
 
 export type ExportedFileFolder = Omit<
   FileFolder,
-  "personalId" | "baseId" | "version" | "path"
+  "personalId" | "version" | "path"
 > &
-  Pick<ExportedFile, "personalId" | "baseId">;
+  Pick<ExportedFile, "personalId">;
 
-/** The folders for these files, by id: of the same places. */
+/** The folders for these files, by id: of the same places. baseId: as there. */
 export function listFileFoldersForExport(
   actor: Actor,
   workspaceId: string,
-  input: { limit: number; after: string | null },
+  input: { limit: number; after: string | null; baseId?: string },
   scope: ExportScope = "team",
 ): Promise<{ items: ExportedFileFolder[]; next: string | null }> {
   return withActingAccount(actor, async (client) => {
     // One extra row tells whether another page follows.
     const { rows } = await client.query<ExportedFileFolder>(
-      `SELECT d.id, pl.project_id AS "projectId", pl.teamspace_id AS "teamspaceId",
-              ${scope === "own" ? `pl.personal_id AS "personalId", pl.base_id AS "baseId",` : ""}
+      `SELECT d.id, pl.project_id AS "projectId", pl.teamspace_id AS "teamspaceId", pl.base_id AS "baseId",
+              ${scope === "own" ? `pl.personal_id AS "personalId",` : ""}
               d.parent_id AS "parentId", d.name
          FROM file_folder d JOIN place pl ON pl.id = d.place_id
-        WHERE d.workspace_id = $1 ${scope === "own" ? "" : "AND pl.base_id IS NULL"} AND ${inScopeSql(scope, "pl.id")}
+        WHERE d.workspace_id = $1
+          AND ${input.baseId ? "pl.base_id = $4" : inScopeSql(scope, "pl.id")}
           AND ($2::uuid IS NULL OR d.id > $2::uuid)
         ORDER BY d.id
         LIMIT $3`,
-      [workspaceId, input.after, input.limit + 1],
+      [
+        ...[workspaceId, input.after, input.limit + 1],
+        ...(input.baseId ? [input.baseId] : []),
+      ],
     );
     const items = rows.slice(0, input.limit);
     return {
@@ -183,10 +193,11 @@ export function listFileFoldersForExport(
 
 export type ExportedFileVersion = Content & {
   number: number;
+  // Null for a version that belongs to the history of another place, where the actor may not see it.
   createdBy: Person | null;
-  createdByAgent: boolean;
+  createdByAgent: boolean | null;
   createdByGuest: string | null;
-  createdAt: string;
+  createdAt: string | null;
 };
 
 /**
@@ -204,10 +215,14 @@ export function listFileVersionsForExport(
       fileIds,
       input,
       {
-        columns: `v.number, ${CONTENT_COLUMNS}, ${personSql("v.created_by")} AS "createdBy",
-          v.created_by_token IS NOT NULL AS "createdByAgent", ${versionGuest("v")} AS "createdByGuest",
-          ${instant("v.created_at")} AS "createdAt"`,
-        from: "(SELECT * FROM file_version WHERE scan_state IN ('clean', 'unscanned')) v",
+        columns: `v.number, ${CONTENT_COLUMNS}, CASE WHEN v.sees THEN ${personSql("v.created_by")} END AS "createdBy",
+          CASE WHEN v.sees THEN v.created_by_token IS NOT NULL END AS "createdByAgent",
+          CASE WHEN v.sees THEN ${versionGuest("v")} END AS "createdByGuest",
+          CASE WHEN v.sees THEN ${instant("v.created_at")} END AS "createdAt"`,
+        from: `(SELECT x.*, h.sees
+                  FROM file_version x
+                 CROSS JOIN LATERAL (SELECT app.sees_object_past(x.file_id, x.created_at) AS sees OFFSET 0) h
+                 WHERE x.scan_state IN ('clean', 'unscanned')) v`,
         ownerId: "v.file_id",
         key: [["v.number", "integer"]],
       },

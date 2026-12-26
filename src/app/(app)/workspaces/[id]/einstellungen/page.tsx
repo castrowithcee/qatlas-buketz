@@ -4,6 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { getSessionActor } from "@/lib/auth/access";
 import { requireSession } from "@/lib/auth/page";
 import { TOTP_SETUP_PATH } from "@/lib/auth/routes";
+import { getWorkspaceHistory } from "@/lib/workspaces/history-days";
 import { getWorkspaceName } from "@/lib/workspaces/rename";
 import { getWorkspaceTrash } from "@/lib/workspaces/trash";
 import { MAX_TRASH_DAYS } from "@/lib/workspaces/trash-days";
@@ -11,12 +12,18 @@ import { AppPage } from "@/app/_ui/app-page";
 import { SymbolSetting } from "@/app/_ui/symbol-button";
 import { daysLabel } from "@/app/_ui/trash-days";
 import { TrashDaysForm } from "@/app/_ui/trash-days-form";
-import { changeWorkspaceTrashAction, renameWorkspaceAction } from "./actions";
+import {
+  changeWorkspaceHistoryAction,
+  changeWorkspaceTrashAction,
+  renameWorkspaceAction,
+} from "./actions";
+import { DeleteWorkspaceSetting } from "./delete-workspace";
 import { RenameForm } from "./rename-form";
 
 export const metadata: Metadata = { title: "Allgemein – Buketz" };
 
 const PRESETS = [30, 90, 180, 365];
+const HISTORY_PRESETS = [30, 90, 365, 730];
 
 export default async function WorkspaceSettingsPage({
   params,
@@ -32,6 +39,7 @@ export default async function WorkspaceSettingsPage({
   // Only an owner may rename, everybody else gets the page without the form.
   const identity = await getWorkspaceName(actor, id);
   const { days, effectiveDays, maxDays, version } = trash;
+  const history = await getWorkspaceHistory(actor, id);
   const max = maxDays === "unlimited" ? MAX_TRASH_DAYS : maxDays;
 
   return (
@@ -76,6 +84,30 @@ export default async function WorkspaceSettingsPage({
           unlimited={maxDays === "unlimited"}
         />
       </section>
+      {history.status === "ok" && (
+        <section className="flex flex-col gap-3">
+          <h2 className="text-base font-semibold">Verlauf der Bases</h2>
+          <p className="text-muted text-sm">
+            So lange bleibt nachlesbar, wer in den Bases was geändert hat.
+            Älteres wird täglich gelöscht.
+          </p>
+          <TrashDaysForm
+            action={changeWorkspaceHistoryAction.bind(null, id)}
+            label="Aufbewahrung des Verlaufs"
+            presets={HISTORY_PRESETS}
+            days={history.days}
+            version={String(history.version)}
+            max={MAX_TRASH_DAYS}
+            unlimited
+          />
+        </section>
+      )}
+      {identity.status === "ok" && (
+        <section className="flex flex-col gap-3">
+          <h2 className="text-base font-semibold">Workspace löschen</h2>
+          <DeleteWorkspaceSetting id={id} name={identity.name} />
+        </section>
+      )}
     </AppPage>
   );
 }

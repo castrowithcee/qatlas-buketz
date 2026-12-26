@@ -4,6 +4,8 @@ import { refresh } from "next/cache";
 import { headers } from "next/headers";
 import { z } from "zod";
 import { SIGNED_OUT } from "@/app/(app)/workspaces/[id]/projekte/[projectId]/aufgaben/task-request";
+import { BASE_PROTECTED } from "@/app/_ui/base-locked";
+import { PAGE_LOCKED, PAGE_RESTRICTED } from "@/app/_ui/page-locked";
 import { getSessionActor } from "@/lib/auth/access";
 import type { Actor } from "@/lib/auth/actor";
 import {
@@ -56,6 +58,8 @@ const MESSAGES = {
   not_found: "Das gibt es nicht mehr, oder du siehst es nicht.",
   forbidden: "Dafür fehlt dir die Berechtigung.",
   archived: "Der Ort ist archiviert. Hol ihn zuerst zurück.",
+  restricted: PAGE_RESTRICTED,
+  locked: PAGE_LOCKED,
   totp_required: "Richte zuerst die Zwei-Faktor-Anmeldung ein.",
   unknown_icon: "Dieses Symbol gibt es nicht mehr. Wähle ein anderes.",
   invalid_color: "Diese Farbe ist ungültig. Wähle eine andere.",
@@ -63,6 +67,8 @@ const MESSAGES = {
   too_large: "Das Bild ist zu groß. Wähle ein anderes.",
   unsupported_type: "Dieses Bild lässt sich nicht verwenden.",
 } as const;
+const messagesOf = (kind: SymbolTarget["kind"]) =>
+  kind === "base" ? { ...MESSAGES, ...BASE_PROTECTED } : MESSAGES;
 const TAKEN =
   "Inzwischen hat jemand anderes etwas gewählt. Deine Auswahl ist noch da, aber nicht gespeichert. „Übernehmen“ ersetzt, was unter „Bisher“ steht.";
 const BUSY =
@@ -156,7 +162,7 @@ export async function saveSymbolAction(
         refresh();
         return {
           status: "refused",
-          message: MESSAGES[result.status],
+          message: messagesOf(object.kind)[result.status],
           symbol,
           hasImage: content !== null && done > 0,
         };

@@ -31,6 +31,9 @@ const db = vi.hoisted(() => ({
   state: new Uint8Array() as Uint8Array,
   changes: [] as Uint8Array[],
   writers: [] as unknown[],
+  isLocked: false,
+  /** Accounts that a restriction keeps from writing. */
+  excluded: [] as string[],
 }));
 
 type Row = Record<string, unknown>;
@@ -58,7 +61,7 @@ class Client {
       this.isShared = values[1] === "on";
       return [];
     }
-    if (sql.includes("FOR KEY SHARE") || sql.includes("app.hold_files")) {
+    if (sql.includes("FOR SHARE") || sql.includes("app.hold_files")) {
       return [];
     }
     if (sql.includes("pl.kind FROM page p JOIN place pl")) {
@@ -71,8 +74,12 @@ class Client {
       const share = this.isShared ? db.shares[this.account] : undefined;
       return share ? [{ ...page, canEdit: share === "edit" }] : [];
     }
-    if (sql.startsWith("SELECT s.format FROM page_head")) {
-      return seen({ format: 1 });
+    const mayChange = !db.excluded.includes(this.account);
+    if (sql.startsWith("SELECT app.may_change_page(id)")) {
+      return seen({ mayChange, isLocked: db.isLocked });
+    }
+    if (sql.startsWith("SELECT s.format, p.protection = 'locked'")) {
+      return seen({ format: 1, isLocked: db.isLocked || !mayChange });
     }
     if (sql.includes("FROM page_head WHERE page_id = $1 FOR UPDATE")) {
       const { length: revision } = db.changes;
@@ -120,7 +127,7 @@ class Client {
       return [{ revision: db.changes.length, isDue: false }];
     }
     if (
-      /^(UPDATE page_head|INSERT INTO job|SELECT p\.id, p\.title|SELECT t\.id, t\.title|SELECT id, name AS title FROM auth_user|SELECT id FROM purged)/.test(
+      /^(UPDATE page_head|INSERT INTO job|SELECT p\.id, p\.title|SELECT t\.id, t\.title|SELECT id, name AS title FROM auth_user|SELECT id, name AS title, .* FROM base WHERE|SELECT id FROM purged)/.test(
         sql,
       )
     ) {
@@ -149,6 +156,8 @@ beforeEach(() => {
   db.changes = [];
   db.writers = [];
   db.shares = { [guest]: "edit" };
+  db.isLocked = false;
+  db.excluded = [];
 });
 
 /** Opens the page as the account and changes it. */
@@ -195,6 +204,42 @@ describe("a page that somebody has through a share alone", () => {
     expect(await all(guest)).toEqual([null, false, false]);
     // Who reads in the place edits with the share.
     expect(await all(reader)).toEqual(["edit", true, true]);
+  });
+
+  it("is only read by everybody while it is locked, and stores nothing", async () => {
+    db.isLocked = true;
+    for (const account of [guest, member]) {
+      const actor = accountActor(account);
+      expect(await checkAccess(actor, PAGE)).toBe("view");
+      expect(await read(actor, PAGE)).not.toBeNull();
+      expect(await change(account, add({ type: "divider" }))).toEqual({
+        status: "locked",
+      });
+    }
+    expect(await checkAccess(accountActor(stranger), PAGE)).toBeNull();
+    expect(db.changes).toEqual([]);
+  });
+
+  it("is only read by whoever is not on its list, in its place as through a share", async () => {
+    db.excluded = [guest, member];
+    db.isLocked = true;
+    for (const account of [guest, member]) {
+      const actor = accountActor(account);
+      expect(await checkAccess(actor, PAGE)).toBe("view");
+      expect(await change(account, add({ type: "divider" }))).toEqual({
+        status: "restricted",
+      });
+    }
+    db.isLocked = false;
+    db.excluded = [member];
+    expect(await checkAccess(accountActor(guest), PAGE)).toBe("edit");
+    expect(await change(guest, add({ type: "divider" }))).toMatchObject({
+      status: "stored",
+    });
+    expect(await change(member, add({ type: "divider" }))).toEqual({
+      status: "restricted",
+    });
+    expect(db.writers).toEqual([guest]);
   });
 
   it("takes a change in the name of its author", async () => {

@@ -8,6 +8,7 @@ import {
   COLLAB_CLOSE,
   COLLAB_PRESENCE_PER_SECOND,
   type CollabClose,
+  type CollabProtection,
 } from "@/lib/pages/collab-protocol";
 import type { Address, OpenConnection, Reader } from "./documents";
 import type { Guest } from "./guests";
@@ -59,6 +60,8 @@ export class Peer implements WebSocketLike {
   generation: number | null = null;
   /** Whether it was told which document it gets. */
   hasGeneration = false;
+  /** Only of a page, as the browser knows it. */
+  protection: CollabProtection = "none";
   /** Like canEdit. Who may not see the history gets no names. */
   canSeeHistory = false;
   /** What others get to know of it, set when it is let in. */
@@ -265,9 +268,12 @@ export class Peer implements WebSocketLike {
     return !this.isEnded;
   }
 
-  /** The browser gets told like after its sign-in, so its provider knows the new scope. */
-  setCanEdit(canEdit: boolean): void {
-    if (this.canEdit === canEdit) return;
+  /**
+   * The browser gets told like after its sign-in, so its provider knows the new scope. `isSure`: also when it stays the
+   * same.
+   */
+  setCanEdit(canEdit: boolean, isSure = false): void {
+    if (this.canEdit === canEdit && !isSure) return;
     this.canEdit = canEdit;
     this.incomplete.length = 0;
     this.send(

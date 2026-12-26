@@ -5,6 +5,7 @@ import type { BaseEntry } from "@/lib/bases";
 import { cellId } from "./cell-editor";
 import { entryName, isEditable } from "./entry-text";
 import { useSource } from "./source";
+import { WithoutAccountSign } from "./without-account-sign";
 import type { EntryField } from "./types";
 import { useEdited, type Shown } from "./value-host";
 
@@ -23,9 +24,15 @@ export function NameCellValue({
   );
 }
 
-/** What entryName reads, with a value that is not in the entry yet. */
-const withValue = ({ id }: EntryField, value: unknown) => ({
+type Named = Pick<BaseEntry, "values" | "withoutAccount">;
+/** What a name reads, with a value that is not in the entry yet. */
+const withValue = (
+  { withoutAccount }: BaseEntry,
+  { id }: EntryField,
+  value: unknown,
+): Named => ({
   values: { [id]: value } as BaseEntry["values"],
+  withoutAccount,
 });
 
 const nameButton =
@@ -38,7 +45,7 @@ function NameLink({
   onOpen,
   onEdit,
 }: {
-  entry: Pick<BaseEntry, "values">;
+  entry: Named;
   at: string;
   mark?: ReactNode;
   onOpen: () => void;
@@ -64,6 +71,7 @@ function NameLink({
       <span className="line-clamp-2 min-w-0 flex-1">
         {entryName(entry, fields, people)}
       </span>
+      <WithoutAccountSign entry={entry} />
       {mark}
     </button>
   );
@@ -78,7 +86,7 @@ function EditedName({
   const { field } = shown;
   const { fields, people } = useSource();
   const { value, mark, button } = useEdited(shown);
-  const entry = withValue(field, value);
+  const entry = withValue(shown.entry, field, value);
   return (
     <div className="flex w-full min-w-0 items-center gap-1">
       <NameLink
@@ -131,7 +139,7 @@ function EditedHeading({
         className={`hover:bg-raise rounded-control min-h-target -ml-2 flex w-[calc(100%+0.5rem)] cursor-text items-start gap-1 px-2 text-left ${itemTitleLine}`}
       >
         <span className="min-w-0 flex-1 wrap-anywhere">
-          {entryName(withValue(field, value), fields, people)}
+          {entryName(withValue(entry, field, value), fields, people)}
         </span>
         {mark}
       </button>

@@ -21,7 +21,8 @@ import { loadAppSource } from "./source";
 
 /**
  * Apps over the tables of a base. Whoever sees the base uses those that are published, and learns of nothing else.
- * Building, publishing and everything about a draft or a version needs project.manage in the base.
+ * Building, publishing and everything about a draft or a version needs project.manage in the base. Those who have
+ * access to the app itself get it from use.ts.
  */
 
 export type BaseApp = {
@@ -34,12 +35,16 @@ export type BaseApp = {
   icon: string | null;
   /** #rrggbb. */
   color: string | null;
+  /** Its name in /a/<name>, null while only its id stands there. */
+  address: string | null;
   /** Since when it is what others see of it now, null while it is not published. */
   publishedAt: string | null;
   /** Null for whoever does not manage the base. */
   management: {
-    /** Of name, description, symbol and order. */
+    /** Of everything here but the content. */
     version: number;
+    /** Whether the sign-in at its address shows name, icon and color to everybody. */
+    showsAtSignIn: boolean;
     draftVersion: number;
     /** The number of the version in use. */
     published: number | null;
@@ -55,12 +60,12 @@ export type BaseApp = {
 type Row = BaseApp & { position: string };
 
 const COLUMNS =
-  'a.id, a.base_id AS "baseId", a.name, a.description, a.icon, a.color, a.position::text AS position';
+  'a.id, a.base_id AS "baseId", a.name, a.description, a.icon, a.color, a.address, a.position::text AS position';
 const SHOWN = `SELECT ${COLUMNS}, ${instant("a.shown_since")} AS "publishedAt", NULL AS management
   FROM published_base_app a WHERE a.base_id = $1`;
 const MANAGED = `SELECT ${COLUMNS}, ${instant("v.shown_since")} AS "publishedAt",
        json_build_object(
-         'version', a.version, 'draftVersion', d.version, 'published', v.number,
+         'version', a.version, 'showsAtSignIn', a.shows_at_sign_in, 'draftVersion', d.version, 'published', v.number,
          'createdAt', ${instant("a.created_at")}, 'createdBy', a.created_by, 'createdByToken', a.created_by_token,
          'updatedAt', ${instant("a.updated_at")}, 'updatedBy', a.updated_by, 'updatedByToken', a.updated_by_token
        ) AS management
@@ -77,6 +82,7 @@ const toApp = ({
   description,
   icon,
   color,
+  address,
   publishedAt,
   management,
 }: Row): BaseApp => ({
@@ -86,12 +92,13 @@ const toApp = ({
   description,
   icon: knownSymbol(icon),
   color,
+  address,
   publishedAt,
   management,
 });
 
 /** What the actor may of the apps of the base; null when it does not see the base. */
-async function reachOf(
+export async function reachOf(
   client: PoolClient,
   baseId: string,
 ): Promise<"uses" | "manages" | null> {
@@ -192,7 +199,8 @@ export function storedApp(document: unknown): AppDocument {
 }
 
 /**
- * The published app as whoever uses it gets it, null when there is none for the actor. Everybody gets it without
+ * The published app as whoever sees its base gets it, null when there is none for the actor. A grant of the app counts
+ * for nothing here, only in openApp. Everybody gets it without
  * fixed values and conditions, which only the server applies, and without what leads nowhere. Who manages the base
  * also gets what is held back from others. The views are only for how it looks: without their conditions nobody may
  * read entries by them.
@@ -220,7 +228,7 @@ export function openBaseApp(
       views: appViewsSchema.parse(rows[0].views),
     };
     const shown = reach === "manages" ? showApp(all, () => true) : all;
-    const source = await loadAppSource(client, baseId, [shown.app], {
+    const source = await loadAppSource(client, baseId, appId, [shown.app], {
       copies: shown.views,
     });
     const { app, views } = withoutGaps(shown, findGaps(shown.app, source));
@@ -283,12 +291,13 @@ export async function selectDraft(
 export const withGaps = async (
   client: PoolClient,
   baseId: string,
+  appId: string,
   draft: Omit<BaseAppDraft, "gaps">,
 ): Promise<BaseAppDraft> => ({
   ...draft,
   gaps: findGaps(
     draft.document,
-    await loadAppSource(client, baseId, [draft.document]),
+    await loadAppSource(client, baseId, appId, [draft.document]),
   ),
 });
 
@@ -304,7 +313,7 @@ export const getBaseAppDraft = (
     return (
       draft && {
         status: "ok" as const,
-        draft: await withGaps(client, baseId, draft),
+        draft: await withGaps(client, baseId, appId, draft),
       }
     );
   });
@@ -386,7 +395,9 @@ export const getBaseAppVersion = (
     const version = await selectAppVersion(client, baseId, appId, number);
     if (!version) return null;
     const { document, views: copies } = version;
-    const source = await loadAppSource(client, baseId, [document], { copies });
+    const source = await loadAppSource(client, baseId, appId, [document], {
+      copies,
+    });
     return {
       status: "ok" as const,
       version: { ...version, gaps: findGaps(document, source) },

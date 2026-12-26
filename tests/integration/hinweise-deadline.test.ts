@@ -4,6 +4,7 @@ import { hashPassword } from "better-auth/crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { fromLocalTime } from "@/lib/tasks/local-time";
 import { createApiTokenValue } from "@/lib/tokens/token";
+import { withProof } from "./sign-in";
 import { baseUrl, compose, psql, psqlConnection, psqlSession } from "./stack";
 
 // Reminders of deadlines (app.tell_deadlines). The test gives the moment itself and never waits. All
@@ -435,18 +436,20 @@ describe("the notification", () => {
 
 describe("the time zone of the browser", () => {
   const signIn = async (timeZone: string) => {
-    const response = await fetch(new URL("/api/auth/sign-in/email", baseUrl), {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Origin: origin,
-        Cookie: `buketz.time_zone=${timeZone}`,
-      },
-      body: JSON.stringify({
-        email: signer.email,
-        password: signer.password,
+    const response = await withProof((proof) =>
+      fetch(new URL("/api/auth/sign-in/email", baseUrl), {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Origin: origin,
+          Cookie: `buketz.time_zone=${timeZone}`,
+        },
+        body: JSON.stringify({
+          ...{ email: signer.email, password: signer.password },
+          ...proof,
+        }),
       }),
-    });
+    );
     expect(response.status).toBe(200);
   };
   const stored = () =>

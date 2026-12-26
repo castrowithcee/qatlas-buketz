@@ -11,6 +11,8 @@ import type { LinkPreviews } from "./links/previews";
 import { pageLimits, type Refusal } from "./limits";
 import { nodeViews } from "./node-views";
 import { formatExtensions } from "./schema";
+import type { LiveApp } from "../apps/embed/live-apps";
+import type { LiveBlocks } from "./bases/live";
 import type { ShownBoards } from "./boards/shown";
 import type { FileStates } from "./files/states";
 import type { PageTitles } from "./titles";
@@ -53,6 +55,8 @@ export function createPageEditor({
   fileStates,
   previews,
   boards,
+  bases,
+  apps,
   extensions = [],
   onRefused,
   onUnknown,
@@ -69,6 +73,10 @@ export function createPageEditor({
   fileStates?: FileStates;
   previews?: LinkPreviews;
   boards?: ShownBoards;
+  /** Without it a base is only named. */
+  bases?: LiveBlocks;
+  /** The same for an app. */
+  apps?: LiveBlocks<LiveApp>;
   extensions?: Extensions;
   /** A change would break a limit of the format and is not made. */
   onRefused: (code: Refusal) => void;
@@ -89,7 +97,7 @@ export function createPageEditor({
     extensions: [
       ...formatExtensions(unknown, schema),
       Collaboration.configure({ fragment }),
-      nodeViews(titles, fileStates, previews, boards),
+      nodeViews(titles, fileStates, previews, boards, bases, apps),
       BlockIds,
       pageLimits(onRefused, schema),
       Keyboard,

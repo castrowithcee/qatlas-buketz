@@ -12,6 +12,7 @@ vi.mock("@/lib/files", async () => ({
   ...(await vi.importActual<object>("@/lib/files/rules")),
   ...(await vi.importActual<object>("@/lib/files/html")),
   getDownload,
+  noteFileOpened: vi.fn(),
 }));
 vi.stubEnv("PUBLIC_URL", "https://app.test");
 vi.stubEnv("BETTER_AUTH_SECRET", "x".repeat(32));

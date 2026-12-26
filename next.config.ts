@@ -28,11 +28,20 @@ const nextConfig: NextConfig = {
   outputFileTracingExcludes: {
     "**": ["node_modules/sharp/**", "node_modules/@img/**"],
   },
+  // Read by src/lib/symbols/shape.ts, which nothing in the code imports.
+  outputFileTracingIncludes: {
+    "/a/*/symbol/*": ["src/lib/symbols/symbols.svg"],
+  },
   // Room for an import file of IMPORT_MAX_BYTES plus the form around it, below the proxy's 10 MB.
   experimental: { serverActions: { bodySizeLimit: "9mb" } },
-  // Their names stay the same for the same content, all but a few.
   headers: async () => [
     {
+      // For every answer without a policy of its own. Where one names frame-ancestors, browsers go by that alone.
+      source: "/:path*",
+      headers: [{ key: "X-Frame-Options", value: "SAMEORIGIN" }],
+    },
+    {
+      // Their names stay the same for the same content, all but a few.
       source: "/excalidraw/:path*",
       headers: [{ key: "Cache-Control", value: "public, max-age=604800" }],
     },

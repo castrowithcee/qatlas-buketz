@@ -68,6 +68,9 @@ export const POST = apiRoute(
         throw errors.forbidden();
       case "invalid":
         throw errors.invalidRequest(result.message, result.field);
+      case "locked":
+      case "restricted":
+        throw errors.baseProtected(result.status);
       case "limit_reached":
         throw errors.conflict(
           `The base has ${MAX_AUTOMATIONS} rules already.`,

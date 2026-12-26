@@ -11,14 +11,13 @@ import {
 } from "react";
 import type { PlaceKind } from "@/lib/permissions";
 import { takesPermissions } from "@/lib/permissions/catalog";
-import { Avatar } from "./actor";
+import { AccessLabel } from "./access-label";
 import { Button } from "./button";
 import { controlClass, Select } from "./choice";
 import { ConfirmSheet } from "./confirm-sheet";
 import { useDraft } from "./draft";
 import { HiddenInputs } from "./field-admin";
 import { NoScriptSubmit, Notice } from "./form";
-import { Icon } from "./icons";
 import {
   addAccessAction,
   removeAccessAction,
@@ -198,26 +197,7 @@ export function AccessList({
             key={`${entry.kind}:${entry.id}`}
             className="flex min-h-12 flex-wrap items-center gap-x-3 gap-y-1 py-2 text-sm"
           >
-            {entry.kind === "group" ? (
-              <span className="bg-raise text-muted inline-flex size-[1.375rem] shrink-0 items-center justify-center rounded-full max-md:hidden">
-                <Icon name="users" className="size-3.5" />
-              </span>
-            ) : (
-              <span className="flex max-md:hidden">
-                <Avatar name={entry.name} id={entry.id} />
-              </span>
-            )}
-            <span className="flex min-w-0 flex-1 basis-28 flex-col">
-              <span className="font-semibold wrap-anywhere">{entry.name}</span>
-              {entry.details.map((line, index) => (
-                <span
-                  key={index}
-                  className="text-muted text-[0.8125rem] leading-[1.125rem] wrap-anywhere"
-                >
-                  {line}
-                </span>
-              ))}
-            </span>
+            <AccessLabel {...entry} />
             {canManage && entry.roleId !== null ? (
               <>
                 <RoleForm {...shared} entry={entry} roleId={entry.roleId} />

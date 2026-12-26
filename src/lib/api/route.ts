@@ -1,16 +1,19 @@
 import { readAuthEnv } from "@/lib/auth/config";
-import { errorFields, type LogFields } from "@/lib/log";
+import { errorFields, log, type LogFields } from "@/lib/log";
 import { withApiPool } from "@/lib/db";
 import { isHtmlPreviewHost } from "@/lib/files/html-preview-url";
 import { countAddress } from "@/lib/rate-limit/clients";
 import { readBody } from "@/lib/request-body";
+import { readRequestDomain } from "@/lib/shares/domain-request";
 import { hasBearerCredential } from "@/lib/tokens";
 import { authenticateRequest, type ApiAuth } from "./auth";
+import type { Endpoint } from "./contract";
 import { endpoints } from "./endpoints";
 import { logApiError, routePattern } from "./error-log";
 import { runPrepared } from "./idempotency";
 import { API_BASE_HEADERS, ApiError, errorResponse, errors } from "./errors";
 import { callLimits, type CallLimits, type Charge } from "./limits";
+import { withRequestedOperation } from "./operation-key";
 import { findEndpoint } from "./registry";
 
 /**
@@ -117,6 +120,7 @@ export function apiRoute<Prepared = undefined>(
     request: Request,
     auth: ApiAuth,
     { charge }: CallLimits,
+    endpoint: Endpoint | undefined,
     context?: { params: Promise<RawParams> },
   ): Promise<Response> => {
     const writes = WRITE_METHODS.has(request.method.toUpperCase());
@@ -133,6 +137,7 @@ export function apiRoute<Prepared = undefined>(
     ) {
       throw errors.originMismatch();
     }
+    if (endpoint?.operationKey) auth = withRequestedOperation(request, auth);
     const params = (await context?.params) ?? {};
     if (options.maxBytes !== undefined) {
       request = await readWithin(request, options.maxBytes);
@@ -172,18 +177,15 @@ export function apiRoute<Prepared = undefined>(
           : errors.unauthenticated();
       }
       const method = request.method.toUpperCase();
-      limits = callLimits(
-        auth,
-        findEndpoint(
-          endpoints,
-          // The framework answers HEAD with the handler of GET.
-          method === "HEAD" ? "GET" : method,
-          new URL(request.url).pathname,
-        )?.endpoint,
-        WRITE_METHODS.has(method),
-      );
+      const endpoint = findEndpoint(
+        endpoints,
+        // The framework answers HEAD with the handler of GET.
+        method === "HEAD" ? "GET" : method,
+        new URL(request.url).pathname,
+      )?.endpoint;
+      limits = callLimits(auth, endpoint, WRITE_METHODS.has(method));
       await limits.begin();
-      response = await execute(request, auth, limits, context);
+      response = await execute(request, auth, limits, endpoint, context);
     } catch (error) {
       if (error instanceof ApiError) {
         response = errorResponse(error.init);
@@ -209,6 +211,16 @@ export function apiRoute<Prepared = undefined>(
     // As in src/proxy.ts, which uploads go past.
     if (isHtmlPreviewHost(request.headers)) {
       return new Response(null, { status: 404, headers: API_BASE_HEADERS });
+    }
+    const refused = await readRequestDomain(request.headers).then(
+      (domain) => domain !== null && 404,
+      (error: unknown) => {
+        log("error", "domain not checked", errorFields(error));
+        return 503;
+      },
+    );
+    if (refused) {
+      return new Response(null, { status: refused, headers: API_BASE_HEADERS });
     }
     const startedAt = performance.now();
     const run = () => answer(request, context);

@@ -52,6 +52,8 @@ export type BaseHandoverPreview =
         /** Files at entries and in their fields. */
         files: number;
       };
+      /** Of apps over the bases, also of those in the trash. All of them end. */
+      endingAppAccess: number;
     })
   | HandoverRefusal;
 
@@ -105,6 +107,17 @@ async function selectStaysPrivate(client: PoolClient, baseIds: string[]) {
   return { fields: fields.rows, ...rows[0]! };
 }
 
+async function countAppAccess(
+  client: PoolClient,
+  baseIds: string[],
+): Promise<number> {
+  const { rows } = await client.query<{ total: number }>(
+    "SELECT count(*)::integer AS total FROM base_app_access WHERE base_id = ANY ($1::uuid[])",
+    [baseIds],
+  );
+  return rows[0]!.total;
+}
+
 /** What handing over the bases together would do. Refused like the handover, changes nothing. */
 export function previewBaseHandover(
   actor: Actor,
@@ -129,6 +142,7 @@ export function previewBaseHandover(
       bases: await selectContents(client, plan.placeIds),
       ...(await selectHandoverReaders(client, plan)),
       staysPrivate: await selectStaysPrivate(client, plan.placeIds),
+      endingAppAccess: await countAppAccess(client, plan.placeIds),
     };
   });
 }

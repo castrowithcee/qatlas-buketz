@@ -20,6 +20,7 @@ import {
   archiveProjectAction,
   setProjectStatusAction,
 } from "./actions";
+import { PeriodSheet } from "./period-sheet";
 
 /** What the browser needs of a project to change it. */
 export type ProjectRow = {
@@ -30,6 +31,9 @@ export type ProjectRow = {
   /** The server decides again; without it nothing of the project can be changed here. */
   canManage: boolean;
   statusId: string | null;
+  /** YYYY-MM-DD */
+  startDate: string | null;
+  targetDate: string | null;
 };
 
 type Message = {
@@ -57,6 +61,8 @@ type Actions = {
     project: Pick<ProjectRow, "id" | "version">,
     statusId: string | null,
   ) => void;
+  /** Asks when it begins and ends. */
+  askPeriod: (project: ProjectRow) => void;
   askArchive: (project: ProjectRow) => void;
   askDelete: (project: ProjectRow) => void;
   message: Message | null;
@@ -96,6 +102,7 @@ export function ProjectActions({
 }: Pick<Actions, "workspaceId" | "statuses"> & { children: ReactNode }) {
   const [isAdding, setAdding] = useState(false);
   const [renaming, setRenaming] = useState<ProjectRow | null>(null);
+  const [dating, setDating] = useState<ProjectRow | null>(null);
   const [archiving, setArchiving] = useState<ProjectRow | null>(null);
   const [deleting, setDeleting] = useState<ProjectRow | null>(null);
   const [message, tell] = useState<Message | null>(null);
@@ -163,6 +170,10 @@ export function ProjectActions({
         const answer = await setProjectStatusAction(id, version, statusId);
         return { tone: answer.tone, text: answer.message };
       }),
+    askPeriod(project) {
+      tell(null);
+      setDating(project);
+    },
     askArchive: setArchiving,
     askDelete: setDeleting,
     message,
@@ -173,6 +184,9 @@ export function ProjectActions({
   return (
     <Context value={actions}>
       {children}
+      {dating && (
+        <PeriodSheet project={dating} onClose={() => setDating(null)} />
+      )}
       {archiving && (
         <ArchiveProjectConfirm
           name={archiving.name}

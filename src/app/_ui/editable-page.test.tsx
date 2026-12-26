@@ -15,6 +15,7 @@ import { COLLAB_CLOSE } from "@/lib/pages/collab-protocol";
 import { createTypes, FRAGMENT } from "@/lib/pages/collab/state";
 import { TestService } from "./editor/test-service";
 import { EditablePage } from "./editable-page";
+import type { Lock } from "./lock-people";
 import { dismissText } from "./open-pages";
 import { OutlineMargin } from "./page-outline-margin";
 import { OutlineProvider } from "./page-outline-source";
@@ -91,11 +92,12 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-const show = (pageId: string, canEdit = true) => (
+const show = (pageId: string, canEdit = true, lock: Lock | null = null) => (
   <>
     <RescuedTextSheet />
     <EditablePage
       canEdit={canEdit}
+      lock={lock}
       accountId="anna"
       workspaceId="w"
       place={{ kind: "project", id: "place", maxFileBytes: 10 }}
@@ -239,6 +241,73 @@ describe("EditablePage", () => {
     expect(screen.queryByLabelText("Dein Text")).toBeNull();
   });
 
+  it("only reads while the page is locked, with the reason, and is written in again after that", async () => {
+    const isWritable = () => field().getAttribute("contenteditable");
+    const { rerender } = render(show("locked"));
+    await soon(() => expect(isWritable()).toBe("true"));
+    service.isStoring = false;
+    write("Zu spät ");
+    act(() => service.lock(true));
+    await soon(() => expect(isWritable()).toBe("false"));
+    await soon(() =>
+      expect(
+        screen.getByLabelText<HTMLTextAreaElement>("Dein Text").value,
+      ).toBe("Zu spät "),
+    );
+    expect(screen.getByText(/Die Seite wurde gesperrt/)).toBeTruthy();
+    expect(screen.queryByText(/nur noch lesen/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Schließen" }));
+    fireEvent.click(screen.getByRole("button", { name: "Text verwerfen" }));
+    await soon(() =>
+      expect(field().textContent).toBe("Teil einsTeil zweiTeil drei"),
+    );
+    // What stands around the text is asked for, and gives the same answer.
+    expect(router.refresh).toHaveBeenCalledOnce();
+    rerender(show("locked", true, "locked"));
+    expect(screen.queryByText("Vom Server bestätigt")).toBeNull();
+    expect(router.refresh).toHaveBeenCalledOnce();
+
+    service.isStoring = true;
+    act(() => service.lock(false));
+    await soon(() => expect(router.refresh).toHaveBeenCalledTimes(2));
+    rerender(show("locked"));
+    await soon(() => expect(isWritable()).toBe("true"));
+    write("Neu ");
+    await soon(() =>
+      expect(service.doc.getXmlFragment(FRAGMENT).get(0).toString()).toContain(
+        ">Neu Teil eins<",
+      ),
+    );
+    expect(screen.queryByLabelText("Dein Text")).toBeNull();
+  });
+
+  it("opens a locked page only to read", async () => {
+    service.scope = "readonly";
+    service.protection = "locked";
+    render(show("opened-locked", true, "locked"));
+    await soon(() => expect(field().textContent).toContain("Teil eins"));
+    expect(field().getAttribute("contenteditable")).toBe("false");
+    expect(field().getAttribute("aria-readonly")).toBe("true");
+    expect(router.refresh).not.toHaveBeenCalled();
+    expect(screen.queryByText(/nur noch lesen/)).toBeNull();
+  });
+
+  it("says that only others may write, not that a right is gone", async () => {
+    const { rerender } = render(show("restricted"));
+    await soon(() =>
+      expect(field().getAttribute("contenteditable")).toBe("true"),
+    );
+    act(() => service.protect("restricted", false));
+    await soon(() =>
+      expect(field().getAttribute("contenteditable")).toBe("false"),
+    );
+    expect(router.refresh).toHaveBeenCalledOnce();
+    rerender(show("restricted", true, "restricted"));
+    screen.getByText(/dürfen nur bestimmte Personen bearbeiten/);
+    expect(screen.queryByText(/nur noch lesen/)).toBeNull();
+    expect(router.refresh).toHaveBeenCalledOnce();
+  });
+
   it("hides a page that can no longer be seen", async () => {
     render(show("gone"));
     await soon(() => expect(field()).toBeTruthy());
@@ -311,13 +380,14 @@ describe("SignOutButton", () => {
     render(<SignOutButton accountId="anna" />);
     await act(() => new Promise((resolve) => setTimeout(resolve, 200)));
     fireEvent.click(screen.getByRole("button", { name: "Abmelden" }));
-    await soon(() =>
-      expect(screen.getByText(/Trotzdem abmelden/)).toBeTruthy(),
+    // The text of the dialog is there before an effect opens it, and only then it has roles.
+    const confirm = await screen.findByRole(
+      "button",
+      { name: "Abmelden und Text löschen" },
+      { timeout: 15_000 },
     );
     expect(auth.signOut).not.toHaveBeenCalled();
-    fireEvent.click(
-      screen.getByRole("button", { name: "Abmelden und Text löschen" }),
-    );
+    fireEvent.click(confirm);
     await soon(() => expect(assign).toHaveBeenCalled());
     expect(document.body.textContent).not.toContain("Privat");
 

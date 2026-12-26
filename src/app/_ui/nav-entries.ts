@@ -59,7 +59,7 @@ export type NavWorkspace = {
   canCreateBase: boolean;
   /** Whether the account may have a personal area there or is invited to one. */
   hasPersonal?: boolean;
-  /** Whether single pages are shared with the account there. */
+  /** Whether single pages or apps are shared with the account there. */
   hasShared?: boolean;
   /** Ids of the projects and bases in personal areas that the account sees; `projects` leaves them out. */
   personalPlaces?: string[];
@@ -114,7 +114,7 @@ const PERSONAL_PAGES = /^\/workspaces\/[^/]+\/persoenlich(\/|$)/;
 const BASE_PAGES = /^\/workspaces\/[^/]+\/bases(\/|$)/;
 const BOARD_PAGES = /^\/workspaces\/[^/]+\/boards(\/|$)/;
 
-/** Where a workspace begins: with its projects, for who has only shared pages there with those. */
+/** Where a workspace begins: with its projects, for who has only shared pages and apps there with those. */
 export const workspaceHome = ({
   id,
   projects,

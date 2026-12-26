@@ -1,176 +1,311 @@
+import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
 import {
   selectEntries,
-  type EntryCursor,
   type EntryInput,
+  type EntryPage,
 } from "@/lib/db/entries";
-import { MAX_LINKS } from "@/lib/fields/value";
-import { entryActor, instant, type EntryActor } from "@/lib/tasks/sql";
-import { getBaseEntry } from "./entries";
+import type { Target } from "@/lib/pages/collab";
+import { selectTitles } from "@/lib/pages/content-titles";
+import { personSql } from "@/lib/tasks/sql";
+import { BASE_COMMENT_COLUMNS, type BaseComment } from "./comments";
 import {
+  addLinked,
+  ENTRY_COLUMNS,
+  loadShape,
   selectEntryFiles,
-  shownFile,
+  toEntry,
+  withoutPending,
   type BaseEntry,
-  type BaseEntryFiles,
+  type EntryRow,
+  type EntryShape,
 } from "./entry";
-import { listBaseEntries, type BaseEntryCursor } from "./entry-query";
+import { addDescriptions } from "./entry-descriptions";
+import { targetKey, type ExportTarget } from "./export-target";
+import { seesTable } from "./fields";
 import type { FormulaReading } from "./formula-live";
-import { MAX_NAMED_LINKS } from "./rules";
+import { addFormulas, TOO_LONG } from "./formula-results";
+import { UUID } from "./shared";
 
 /**
- * The entries of a table for an export of its base, page by page and with everything that hangs on them.
- * The account reads with its own rights: of what it does not see an entry tells the number, as everywhere.
+ * What the export of a base reads beside the lists that everybody uses: the same rights and the same functions
+ * of the database, for many entries at once. Whatever the actor does not see is only a number here as well.
  */
 
-export type ExportedBaseEntry = BaseEntry & {
-  /** ISO 8601 in UTC, like updatedAt. */
+export type BaseExportHead = {
+  /** The time of the transaction. */
+  asOf: Date;
+  workspaceId: string;
+  base: {
+    id: string;
+    name: string;
+    description: string;
+    archived: boolean;
+    timeZone: string;
+  };
+  exportedBy: { id: string; name: string };
+  /** Whether the actor may know who worked on an entry and when. */
+  seesHistory: boolean;
+};
+
+/** Null when the base does not exist for the actor. */
+export async function getBaseExportHead(
+  actor: Actor,
+  baseId: string,
+): Promise<BaseExportHead | null> {
+  if (!UUID.test(baseId)) return null;
+  return withActingAccount(actor, async (client) => {
+    const { rows } = await client.query<BaseExportHead>(
+      `SELECT now() AS "asOf", b.workspace_id AS "workspaceId",
+              json_build_object('id', b.id, 'name', b.name, 'description', b.description,
+                                'archived', b.archived_at IS NOT NULL, 'timeZone', b.time_zone) AS base,
+              ${personSql("app.acting_account()")} AS "exportedBy",
+              app.has_place_permission(b.id, 'project.history') AS "seesHistory"
+         FROM base b WHERE b.id = $1 AND app.has_place_permission(b.id, 'project.view')`,
+      [baseId],
+    );
+    return rows[0] ?? null;
+  });
+}
+
+export type BaseExportSize = {
+  entries: number;
+  tables: number;
+  /** Of the base and those that its entries name, as far as the actor sees them. */
+  files: number;
+  bytes: number;
+  largest: number;
+};
+
+/** How much the export of a base holds, without reading a value. Only what the actor sees counts. */
+export async function getBaseExportSize(
+  actor: Actor,
+  baseId: string,
+): Promise<BaseExportSize | null> {
+  if (!UUID.test(baseId)) return null;
+  return withActingAccount(actor, async (client) => {
+    const { rows } = await client.query<BaseExportSize>(
+      `WITH own AS (SELECT id FROM base_table WHERE base_id = $1),
+            named AS (
+              SELECT id FROM file WHERE base_id = $1
+              UNION
+              SELECT r.file_id FROM base_entry_file r JOIN base_entry e ON e.id = r.entry_id
+               WHERE e.table_id IN (SELECT id FROM own))
+       SELECT (SELECT COALESCE(sum(app.base_entry_count(id)), 0)::integer FROM own) AS entries,
+              (SELECT count(*)::integer FROM own) AS tables,
+              count(*)::integer AS files,
+              COALESCE(sum(v.size), 0)::float8 AS bytes,
+              COALESCE(max(v.size), 0)::float8 AS largest
+         FROM file f JOIN file_version v ON v.file_id = f.id AND v.number = f.version
+        WHERE f.id IN (SELECT id FROM named) AND f.deleted_at IS NULL`,
+      [baseId],
+    );
+    return rows[0]!;
+  });
+}
+
+export type ExportedEntry = BaseEntry & {
+  description: string;
   createdAt: string;
   createdBy: string | null;
   updatedAt: string;
   updatedBy: string | null;
-  /** The formulas whose results are missing because calculating them takes too long, by their id. */
-  notCalculated: string[];
-  attachments: BaseEntryFiles;
-  hasComments: boolean;
+  /** The files attached to the entry itself. */
+  attachments: {
+    files: { id: string; name: string }[];
+    hidden: number;
+    unavailable: number;
+  };
 };
+export type CalculationBudget = { ms: number };
+/** Where a page of entries ended. */
+export type ExportedEntryCursor = { position: string; id: string };
 
-const NO_FILES: BaseEntryFiles = { files: [], hidden: 0, unavailable: 0 };
-
-const notCalculatedOf = ({ formulas = {} }: BaseEntry): string[] =>
-  Object.entries(formulas).flatMap(([id, formula]) =>
-    formula.status === "not_calculated" ||
-    (formula.status === "error" && formula.code === "limit")
-      ? id
-      : [],
+/** A page of the entries in the order of the table. Without isWhole their documents are empty. */
+async function selectPage(
+  client: PoolClient,
+  tableId: string,
+  { limit, after }: { limit: number; after: ExportedEntryCursor | null },
+  isWhole: boolean,
+) {
+  // One extra row tells whether another page follows.
+  const { rows } = await client.query<EntryRow & { position: string }>(
+    `SELECT $1::uuid AS "tableId", ${ENTRY_COLUMNS}, e.sort_position AS position
+       FROM app.base_entry_page($1, $2::jsonb) e`,
+    [
+      tableId,
+      JSON.stringify({
+        limit: limit + 1,
+        ...(after && { after: { keys: [], ...after } }),
+        ...(!isWhole && { fields: [] }),
+      }),
+    ],
   );
+  const page = rows.slice(0, limit);
+  const last = page.at(-1);
+  return {
+    page,
+    next:
+      last && rows.length > limit
+        ? { position: last.position, id: last.id }
+        : null,
+  };
+}
 
 /**
- * One page of the entries in the order of the table, with their descriptions. Null when the table is not
- * there for the actor.
+ * The entries of a table in its order with all that belongs to them, and every link with the name of its target.
+ * Null when the actor does not see the table.
  */
-export async function listBaseEntriesForExport(
+export function listBaseEntriesForExport(
   actor: Actor,
-  { baseId, tableId }: { baseId: string; tableId: string },
+  baseId: string,
+  tableId: string,
   input: {
     limit: number;
-    after: BaseEntryCursor | null;
-    /** The same for all pages, so that formulas agree about the time. */
+    after: ExportedEntryCursor | null;
+    /** The same for all pages, so that they agree on the time. */
     reading: FormulaReading;
-    /** What is left for all pages to calculate entries by themselves, goes down with each of them. */
-    budget: { ms: number };
+    /** What is left for all pages to calculate again what one call does not reach. Goes down with each of them. */
+    budget: CalculationBudget;
   },
 ): Promise<{
-  items: ExportedBaseEntry[];
-  next: BaseEntryCursor | null;
+  items: ExportedEntry[];
+  next: ExportedEntryCursor | null;
 } | null> {
-  const { limit, after, reading, budget } = input;
-  const page = await listBaseEntries(actor, baseId, tableId, {
-    ...{ limit, after, reading },
-    descriptions: true,
-  });
-  if (page.status !== "ok") return null;
-  const entries: BaseEntry[] = [];
-  for (const entry of page.items) {
-    // A page spends little time on formulas. By itself an entry gets more, as long as the table has some left.
-    if (budget.ms <= 0 || notCalculatedOf(entry).length === 0) {
-      entries.push(entry);
-      continue;
-    }
-    const start = performance.now();
-    const alone = await getBaseEntry(actor, baseId, tableId, entry.id, reading);
-    budget.ms -= performance.now() - start;
-    entries.push(alone ?? entry);
-  }
   return withActingAccount(actor, async (client) => {
-    const ids = entries.map(({ id }) => id);
-    const { rows } = await client.query<
-      Pick<
-        ExportedBaseEntry,
-        | "id"
-        | "createdAt"
-        | "createdBy"
-        | "updatedAt"
-        | "updatedBy"
-        | "hasComments"
-      >
-    >(
-      `SELECT e.id, ${instant("e.created_at")} AS "createdAt", e.created_by AS "createdBy",
-              ${instant("e.updated_at")} AS "updatedAt", e.updated_by AS "updatedBy",
-              EXISTS (SELECT 1 FROM base_comment c WHERE c.entry_id = e.id AND c.deleted_at IS NULL) AS "hasComments"
-         FROM base_entry e WHERE e.id = ANY ($1::uuid[])`,
-      [ids],
+    if (!(await seesTable(client, baseId, tableId))) return null;
+    const shape = await loadShape(client, tableId);
+    if (shape.fields.length === 0) return null;
+    const { page, next } = await selectPage(client, tableId, input, true);
+    const rows = await withoutPending(client, shape, page);
+    const linked = await addLinked(
+      client,
+      tableId,
+      shape,
+      await addDescriptions(
+        client,
+        rows.map((row) => toEntry(row, shape)),
+      ),
+      undefined,
+      2 ** 31 - 1,
     );
-    const written = new Map(rows.map((row) => [row.id, row]));
+    const entries = await addAllFormulas(client, tableId, shape, linked, input);
     const attached = new Map(
-      (await selectEntryFiles(client, tableId, ids, null)).map(
-        ({ entryId, files, hidden, unavailable }) => [
-          entryId,
-          { files: files.map(shownFile), hidden, unavailable },
-        ],
-      ),
+      (
+        await selectEntryFiles(
+          client,
+          tableId,
+          rows.map(({ id }) => id),
+          null,
+        )
+      ).map((files) => [files.entryId, files]),
     );
-    const items = entries.map((entry) => ({
-      ...entry,
-      ...written.get(entry.id)!,
-      notCalculated: notCalculatedOf(entry),
-      attachments: attached.get(entry.id) ?? NO_FILES,
-    }));
-
-    // Beyond the first links an entry only has the ids of what they lead to.
-    const long = items.filter(({ values, links = {} }) =>
-      Object.keys(links).some(
-        (id) => ((values[id] ?? []) as string[]).length > MAX_NAMED_LINKS,
-      ),
-    );
-    if (long.length > 0) {
-      const { rows: named } = await client.query<{
-        entryId: string;
-        fieldId: string;
-        targets: { id: string; name: string | number | null }[];
-      }>(
-        `SELECT entry_id AS "entryId", field_id AS "fieldId", named AS targets
-           FROM app.base_entry_links($1, $2::uuid[], NULL, $3::integer)`,
-        [tableId, long.map(({ id }) => id), MAX_LINKS],
-      );
-      for (const { entryId, fieldId, targets } of named) {
-        const links = long.find(({ id }) => id === entryId)!.links!;
-        if (links[fieldId]) {
-          links[fieldId].targets = targets.map(({ id, name }) => ({
-            id,
-            name: name === null ? null : String(name),
-          }));
-        }
-      }
-    }
-    return { items, next: page.next };
+    return {
+      items: rows.map((row, i): ExportedEntry => {
+        const {
+          files = [],
+          hidden = 0,
+          unavailable = 0,
+        } = attached.get(row.id) ?? {};
+        return {
+          ...entries[i]!,
+          description: entries[i]!.description ?? "",
+          createdAt: new Date(row.createdAt).toISOString(),
+          createdBy: row.createdBy,
+          updatedAt: new Date(row.updatedAt).toISOString(),
+          updatedBy: row.updatedBy,
+          attachments: {
+            files: files.map(({ id, name }) => ({ id, name })),
+            hidden,
+            unavailable,
+          },
+        };
+      }),
+      next,
+    };
   });
 }
 
-export type ExportedBaseComment = {
-  id: string;
-  author: EntryActor;
-  /** Markdown, untrusted. */
-  body: string;
-  createdAt: string;
-  editedAt: string | null;
-};
+/** Whether a formula lacks its value only because calculating takes too long. */
+export const isCutShort = ({ formulas = {} }: Pick<BaseEntry, "formulas">) =>
+  Object.values(formulas).some(
+    (told) =>
+      told.status === "not_calculated" ||
+      (told.status === "error" && told.message === TOO_LONG.message),
+  );
 
-/** The comments of an entry, the oldest first, without deleted ones. */
+/**
+ * Asks again for the entries that one call does not reach: together as long as that gets any further, then one by
+ * one, which gives each of them the time of a whole call.
+ */
+async function addAllFormulas(
+  client: PoolClient,
+  tableId: string,
+  shape: EntryShape,
+  entries: BaseEntry[],
+  { reading, budget }: { reading: FormulaReading; budget: CalculationBudget },
+): Promise<BaseEntry[]> {
+  const found = new Map<string, BaseEntry>();
+  const calculate = async (some: BaseEntry[]) => {
+    const told = await addFormulas(
+      client,
+      tableId,
+      shape,
+      some,
+      undefined,
+      reading,
+    );
+    for (const entry of told) found.set(entry.id, entry);
+    return some.filter(({ id }) => isCutShort(found.get(id)!));
+  };
+  let left = await calculate(entries);
+  let isStuck = false;
+  while (left.length > 0 && budget.ms > 0) {
+    const start = performance.now();
+    if (isStuck) {
+      await calculate(left.slice(0, 1));
+      left = left.slice(1);
+    } else {
+      const still = await calculate(left);
+      isStuck = still.length === left.length;
+      left = still;
+    }
+    budget.ms -= performance.now() - start;
+  }
+  return entries.map(({ id }) => found.get(id)!);
+}
+
+/** The ids of the entries of a table in its order. Null when the actor does not see it. */
+export function listBaseEntryIdsForExport(
+  actor: Actor,
+  baseId: string,
+  tableId: string,
+  input: { limit: number; after: ExportedEntryCursor | null },
+): Promise<{ items: string[]; next: ExportedEntryCursor | null } | null> {
+  return withActingAccount(actor, async (client) => {
+    if (!(await seesTable(client, baseId, tableId))) return null;
+    const { page, next } = await selectPage(client, tableId, input, false);
+    return { items: page.map(({ id }) => id), next };
+  });
+}
+
+export type ExportedBaseComment = Omit<BaseComment, "version">;
+
+/** The comments on these entries by their time, deleted ones without their text. */
 export function listBaseCommentsForExport(
   actor: Actor,
-  entryId: string,
+  entryIds: string[],
   input: EntryInput,
-): Promise<{ items: ExportedBaseComment[]; next: EntryCursor | null }> {
+): Promise<EntryPage<ExportedBaseComment>> {
   return withActingAccount(actor, async (client) => {
-    const { rows, next } = await selectEntries<ExportedBaseComment>(
+    const { rows, next } = await selectEntries<BaseComment>(
       client,
-      [entryId],
+      entryIds.toSorted(),
       input,
       {
-        columns: `c.id, ${entryActor("c")} AS author, c.body,
-          ${instant("c.created_at")} AS "createdAt", ${instant("c.edited_at")} AS "editedAt"`,
-        from: "(SELECT * FROM base_comment WHERE deleted_at IS NULL) c",
+        columns: BASE_COMMENT_COLUMNS,
+        from: "base_comment c",
         ownerId: "c.entry_id",
         key: [
           ["c.created_at", "timestamptz"],
@@ -178,66 +313,91 @@ export function listBaseCommentsForExport(
         ],
       },
     );
-    const items = rows.map(({ id, author, body, createdAt, editedAt }) => ({
-      ...{ id, author, body, createdAt, editedAt },
-    }));
+    const items = rows.map(
+      ({ owner, id, entry, author, body, createdAt, editedAt, deletedAt }) => ({
+        owner,
+        entry: { id, entry, author, body, createdAt, editedAt, deletedAt },
+      }),
+    );
     return { items, next };
   });
 }
 
-export type BaseTargetNames = {
-  tables: Map<string, { name: string; baseId: string; baseName: string }>;
-  fields: Map<string, string>;
-  /** Of the fields with options the name of each, by its id. */
-  options: Map<string, string>;
-};
+type Named = { id: string; name: string };
 
-/** What the tables and fields that others lead to are called, as far as the actor sees them. */
-export function getBaseTargetNames(
+/**
+ * The names of accounts by their id, as far as they are there. The ids have to come from entries that the actor
+ * reads. With seeing, a base, they can come from anywhere: only accounts that see it are named.
+ */
+export function getAccountNames(
+  actor: Actor,
+  accountIds: string[],
+  seeing?: string,
+): Promise<Map<string, string>> {
+  const ids = accountIds.filter((id) => UUID.test(id));
+  if (ids.length === 0) return Promise.resolve(new Map());
+  return withActingAccount(actor, async (client) => {
+    const { rows } = await client.query<Named>(
+      `SELECT id, name FROM auth_user WHERE id = ANY ($1::uuid[])
+        ${seeing ? "AND id IN (SELECT app.accounts_with_permission($2, 'project.view'))" : ""}`,
+      seeing ? [ids, seeing] : [ids],
+    );
+    return new Map(rows.map(({ id, name }) => [id, name]));
+  });
+}
+
+export type NamedTable = Named & { base: Named };
+/** The names of tables and fields of any base, by their id. What the actor does not see is missing. */
+export function nameTablesForExport(
   actor: Actor,
   tableIds: string[],
   fieldIds: string[],
-): Promise<BaseTargetNames> {
+): Promise<{ tables: Map<string, NamedTable>; fields: Map<string, Named> }> {
   return withActingAccount(actor, async (client) => {
-    const tables = await client.query<{
-      id: string;
-      name: string;
-      baseId: string;
-      baseName: string;
-    }>(
-      `SELECT bt.id, bt.name, b.id AS "baseId", b.name AS "baseName"
-         FROM base_table bt JOIN base b ON b.id = bt.base_id WHERE bt.id = ANY ($1::uuid[])`,
+    const tables = await client.query<NamedTable>(
+      `SELECT t.id, t.name, json_build_object('id', b.id, 'name', b.name) AS base
+         FROM base_table t JOIN base b ON b.id = t.base_id WHERE t.id = ANY ($1::uuid[])`,
       [tableIds],
     );
-    const named = async (sql: string) => {
-      const { rows } = await client.query<{ id: string; name: string }>(sql, [
-        fieldIds,
-      ]);
-      return new Map(rows.map(({ id, name }) => [id, name]));
-    };
+    const fields = await client.query<Named>(
+      "SELECT id, name FROM base_field WHERE id = ANY ($1::uuid[])",
+      [fieldIds],
+    );
     return {
-      tables: new Map(tables.rows.map(({ id, ...table }) => [id, table])),
-      fields: await named(
-        "SELECT id, name FROM base_field WHERE id = ANY ($1::uuid[])",
-      ),
-      options: await named(
-        "SELECT id, name FROM base_field_option WHERE field_id = ANY ($1::uuid[])",
-      ),
+      tables: new Map(tables.rows.map((row) => [row.id, row])),
+      fields: new Map(fields.rows.map((row) => [row.id, row])),
     };
   });
 }
 
-/** The names of accounts that entries name. One that is not there any more is left out. */
-export function getAccountNames(
+/** The keys (targetKey) of those that the actor sees from the base. Nothing tells why another one is not among them. */
+export function findSeenTargets(
   actor: Actor,
-  accountIds: string[],
-): Promise<Map<string, string>> {
-  if (accountIds.length === 0) return Promise.resolve(new Map());
+  baseId: string,
+  targets: ExportTarget[],
+): Promise<Set<string>> {
+  if (targets.length === 0) return Promise.resolve(new Set());
   return withActingAccount(actor, async (client) => {
-    const { rows } = await client.query<{ id: string; name: string }>(
-      "SELECT id, name FROM auth_user WHERE id = ANY ($1::uuid[])",
-      [accountIds],
-    );
-    return new Map(rows.map(({ id, name }) => [id, name]));
+    const seen = new Set<string>();
+    const others: Target[] = [];
+    for (const [kind, some] of Map.groupBy(targets, (target) => target.kind)) {
+      if (kind !== "entry" && kind !== "base") {
+        others.push(...some.map(({ id }) => ({ kind, id })));
+        continue;
+      }
+      const { rows } = await client.query<{ id: string }>(
+        `SELECT id FROM ${kind === "entry" ? "base_entry" : "base"} WHERE id = ANY ($1::uuid[])`,
+        [some.map(({ id }) => id).filter((id) => UUID.test(id))],
+      );
+      for (const { id } of rows) seen.add(targetKey({ kind, id }));
+    }
+    for (const { kind, id, title } of await selectTitles(
+      client,
+      baseId,
+      others,
+    )) {
+      if (title !== null) seen.add(targetKey({ kind, id }));
+    }
+    return seen;
   });
 }

@@ -42,7 +42,7 @@ services:
       - scan
 
   db:
-    image: postgres:18.6-alpine
+    image: postgres:18.7-alpine
     restart: unless-stopped
     # No ports: the database is reachable inside the compose network only.
     environment:
@@ -159,6 +159,8 @@ services:
       <<: *storage-env
     volumes:
       - files:/data/files
+    # Port 3003, never to be published: a reverse proxy in the same network asks it whether it may
+    # get a certificate for a domain, GET /domain?domain=<name> answers 200 or 404.
     networks:
       - default
       - scan

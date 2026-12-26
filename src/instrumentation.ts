@@ -4,6 +4,8 @@ export async function register(): Promise<void> {
     const { log } = await import("@/lib/log");
     const { startPreview } = await import("@/preview");
     startPreview();
+    const { startDomainCheck } = await import("@/domain-check/server");
+    startDomainCheck();
     log("info", "app started", { service: "app" });
   }
 }

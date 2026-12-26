@@ -94,7 +94,8 @@ export const pageArchiveManifestSchema = z.object({
       /** null when the content is missing, then missing says why. */
       path: z
         .string()
-        .regex(/^files\/file-[1-9]\d{0,6}\/[^/\\]+$/)
+        // Bounded: V8 may run out of stack with a few megabytes of name. The import takes no longer path.
+        .regex(/^files\/file-[1-9]\d{0,6}\/[^/\\]{1,1024}$/)
         .nullable(),
       missing: z.enum(PAGE_ARCHIVE_MISSING).nullable(),
     }),
@@ -110,16 +111,20 @@ export const pageArchiveManifestSchema = z.object({
         "teamspace",
         "file",
         "base",
+        "app",
         "board",
         "account",
       ]),
-      /** null when the app shows none, such as for a base. */
+      /** null for what is gone for good. */
       title: z.string().nullable(),
     }),
   ),
   /** How often the content points to something the account did not see. */
   hiddenReferences: z.int().min(0),
 });
+
+/** By the type of a block the attribute that names something within its object. */
+const INSIDE: Record<string, string> = { base: "view", app: "start" };
 
 export type PageArchiveManifest = z.infer<typeof pageArchiveManifestSchema>;
 
@@ -135,9 +140,10 @@ export function rewriteTargets(
   visitTargets(page.content ?? [], ({ node, attribute, kind, id }) => {
     if (id === HIDDEN_TARGET) hidden++;
     else node.attrs[attribute] = replace(kind, id);
-    // There are no views of a base yet, so there is none to name.
-    if (node.type === "base" && node.attrs.view !== undefined) {
-      node.attrs.view = HIDDEN_TARGET;
+    // An archive holds no base and no app, and so none of their views and pages.
+    const inside = INSIDE[node.type as string];
+    if (inside && node.attrs[inside] !== undefined) {
+      node.attrs[inside] = HIDDEN_TARGET;
     }
   });
   return { page: canonical(page), hidden };

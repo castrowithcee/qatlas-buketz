@@ -41,14 +41,17 @@ import { getProject, getWorkspaceProjects } from "@/lib/projects";
 import { getSearchChoices, listRestoreTargets, search } from "@/lib/search";
 import {
   endShare,
+  getPagePublicBases,
   getPublication,
   getPublicSettings,
   getSharedDownload,
   getSharedPage,
+  listPublicBaseUses,
   listSharedFiles,
   listSharedSubpages,
   listSharedWithMe,
   previewPublication,
+  previewPublicBase,
   readPublicMarks,
   readSharedFileStates,
   readSharedTitles,
@@ -136,6 +139,7 @@ const other = {
   comment: randomUUID(),
   entryComment: randomUUID(),
   app: randomUUID(),
+  grant: randomUUID(),
   folder: randomUUID(),
   attachment: randomUUID(),
   area: randomUUID(),
@@ -147,7 +151,11 @@ const other = {
   button: randomUUID(),
   buttonRule: randomUUID(),
   buttonRun: randomUUID(),
+  historyLine: randomUUID(),
+  operation: randomUUID(),
+  undo: randomUUID(),
   // The link of a public share, for those who manage the place.
+  publicShare: randomUUID(),
   publicLink: randomBytes(16).toString("hex"),
   taskImport: randomUUID(),
   pageImport: randomUUID(),
@@ -248,6 +256,7 @@ const PARAMETERS: Record<string, (path: string) => string[]> = {
   tableId: () => [other.table],
   entryId: () => [other.entry],
   appId: () => [other.app],
+  blockId: () => ["block0000000"],
   fieldId: (path) =>
     path.includes("/buttons/")
       ? [other.button]
@@ -255,6 +264,9 @@ const PARAMETERS: Record<string, (path: string) => string[]> = {
         ? [other.column, other.linkField]
         : [common.field],
   runId: () => [other.buttonRun],
+  lineId: () => [other.historyLine],
+  operationId: () => [other.operation],
+  undoId: () => [other.undo],
   taskId: () => [team.task],
   commentId: (path) => [
     path.includes("/bases/") ? other.entryComment : other.comment,
@@ -273,12 +285,15 @@ const PARAMETERS: Record<string, (path: string) => string[]> = {
     path.includes("/page-imports/") ? other.pageImport : other.taskImport,
   ],
   viewId: (path) => [
-    path.includes("/bases/") || path.includes("/projects/")
+    path.includes("/bases/") ||
+    path.includes("/base-views/") ||
+    path.includes("/projects/")
       ? other.view
       : path.includes("/project-views/")
         ? common.projectView
         : common.workspaceView,
   ],
+  formId: () => [other.view],
   previewId: () => [common.preview],
   boardId: () => [around.board!],
   elementId: () => [around.element!],
@@ -296,6 +311,9 @@ const PARAMETERS: Record<string, (path: string) => string[]> = {
 };
 const HIT_FIELDS =
   "kind,id,title,titleMatches,parent,path,pageType,workspace,place,excerpt,section,contentState,updatedOn,updatedAt,person,deletion";
+const CLEANUPS = ["unused", "archived", "not_opened", "old_versions"].map(
+  (list) => `list=${list}`,
+);
 /** What some operations have to be asked with. The others are asked without anything. */
 const QUERIES: Record<string, () => string[]> = {
   "/api/v1/workspaces/{workspaceId}/project-counts": () => ["groupBy=status"],
@@ -337,6 +355,11 @@ const QUERIES: Record<string, () => string[]> = {
   "/api/v1/teamspaces/{teamspaceId}/files/search": () => ["name=e"],
   "/api/v1/personal-areas/{personalId}/files/search": () => ["name=e"],
   "/api/v1/bases/{baseId}/files/search": () => ["name=e"],
+  "/api/v1/workspaces/{workspaceId}/file-cleanup": () => CLEANUPS,
+  "/api/v1/projects/{projectId}/file-cleanup": () => CLEANUPS,
+  "/api/v1/teamspaces/{teamspaceId}/file-cleanup": () => CLEANUPS,
+  "/api/v1/bases/{baseId}/file-cleanup": () => CLEANUPS,
+  "/api/v1/personal-areas/{personalId}/file-cleanup": () => CLEANUPS,
   "/api/v1/pages/{pageId}/content": () => ["format=json", "format=html"],
   "/api/v1/shared-pages/{pageId}/content": () => [
     "format=markdown",
@@ -418,14 +441,32 @@ INSERT INTO app.base_entry_file (workspace_id, base_id, entry_id, file_id, posit
 INSERT INTO app.base_entry_description (entry_id, workspace_id, base_id, text) VALUES ('${other.entry}', '${ws.own}', '${T.base}', '${hidden.entry}');
 INSERT INTO app.base_entry_reference (entry_id, workspace_id, target_page_id) VALUES ('${other.entry}', '${ws.own}', '${page.shared}');
 INSERT INTO app.base_comment (id, entry_id, body) VALUES ('${other.entryComment}', '${other.entry}', '${hidden.comment}');
+INSERT INTO app.base_history_line (id, workspace_id, base_id, table_id, kind, created_by, actor)
+  VALUES ('${other.historyLine}', '${ws.own}', '${T.base}', '${other.table}', 'edit', '${ids.member}', '${ids.member} - -');
+INSERT INTO app.base_history_part (line_id, operation_id, base_id, table_id, changes, created, changed, deleted, restored, fields)
+  VALUES ('${other.historyLine}', '${other.operation}', '${T.base}', '${other.table}', 1, 0, 1, 0, 0, '{${other.column},${other.linkField}}');
+INSERT INTO app.base_history_change (entry_id, operation_id, line_id, table_id, kind, counted, before, after, changed_at)
+  VALUES ('${other.entry}', '${other.operation}', '${other.historyLine}', '${other.table}', 'changed', true, '{}',
+          jsonb_build_object('${other.column}', '${hidden.entry}', '${other.linkField}', ARRAY['${page.shared}']), now());
+INSERT INTO app.base_undo (id, workspace_id, base_id, line_id, up_to, unfinished, status, gone)
+  VALUES ('${other.undo}', '${ws.own}', '${T.base}', '${other.historyLine}', 1, '{}', 'done', 0);
+INSERT INTO app.base_undo_entry (undo_id, n, entry_id, table_id, is_new, has_links, kept)
+  VALUES ('${other.undo}', 1, '${other.entry}', '${other.table}', false, false, '[{"field": "${other.column}", "reason": "changed"}]');
 INSERT INTO app.base_view (id, workspace_id, base_id, table_id, created_by, name, presentation, options, position)
   VALUES ('${other.view}', '${ws.own}', '${T.base}', '${other.table}', '${ids.member}', '${hidden.view}', 'table', '{}', 1);
+INSERT INTO app.base_page_view (id, workspace_id, base_id, table_id, page_id, presentation, options)
+  VALUES ('${other.view}', '${ws.own}', '${T.base}', '${other.table}', '${page.shared}', 'table', '{}');
+INSERT INTO app.base_page_form (id, workspace_id, base_id, table_id, page_id, settings)
+  VALUES ('${other.view}', '${ws.own}', '${T.base}', '${other.table}', '${page.shared}',
+          '{"title": "${hidden.view}", "fields": [{"fieldId": "${other.column}"}]}');
 INSERT INTO app.base_app (id, workspace_id, base_id, name, position) VALUES ('${other.app}', '${ws.own}', '${T.base}', '${hidden.app}', 1);
 INSERT INTO app.base_app_draft (id, workspace_id, base_id, document)
   SELECT id, workspace_id, base_id, '{"version": 1, "pages": []}' FROM app.base_app WHERE id = '${other.app}';
 INSERT INTO app.base_app_version (app_id, workspace_id, base_id, number, document, views, shown)
   SELECT id, workspace_id, base_id, 1, document, '{}', jsonb_build_object('app', document, 'views', '{}'::jsonb)
     FROM app.base_app_draft WHERE id = '${other.app}';
+INSERT INTO app.base_app_access (id, workspace_id, base_id, app_id, user_id, level)
+  VALUES ('${other.grant}', '${ws.own}', '${T.base}', '${other.app}', '${ids.colleague}', 'edit');
 INSERT INTO app.saved_view (id, workspace_id, project_id, created_by, name, presentation, options, position)
   VALUES ('${other.view}', '${ws.own}', '${T.project}', '${ids.member}', '${hidden.view}', 'list', '{}', 1);
 INSERT INTO app.workspace_view (id, workspace_id, created_by, kind, name, options, position) VALUES ('${common.workspaceView}', '${ws.own}', '${ids.owner}', 'tasks', 'V', '{}', 1);
@@ -457,7 +498,9 @@ INSERT INTO app.link_preview (id, workspace_id, url, url_hash, status, pending, 
 INSERT INTO app.notification (account_id, event, events, count, page_id, actor_id) VALUES
   ('${ids.guest}', 'page_change', '{page_change}', 2, '${page.shared}', '${ids.colleague}');
 INSERT INTO app.watch (account_id, page_id, state) VALUES ('${ids.colleague}', '${page.shared}', 'watching');
-INSERT INTO app.public_share (id, workspace_id, place_id, page_id, token) VALUES (gen_random_uuid(), '${ws.own}', '${T.teamspace}', '${T.page}', '${other.publicLink}');`);
+INSERT INTO app.public_share (id, workspace_id, place_id, page_id, token) VALUES ('${other.publicShare}', '${ws.own}', '${T.teamspace}', '${T.page}', '${other.publicLink}');
+INSERT INTO app.public_base (workspace_id, share_id, place_id, page_id, base_id, table_id, definition, print, created_by)
+  VALUES ('${ws.own}', '${other.publicShare}', '${T.teamspace}', '${T.page}', '${T.base}', '${other.table}', '{}', '', '${ids.owner}');`);
 }
 
 beforeAll(async () => {
@@ -643,6 +686,9 @@ describe("the answers of the API", () => {
       `/files/${file.elsewhere}/usages`,
       `/files/${file.plan}/usages`,
       `/boards/${around.board}/links`,
+      `/bases/${team.base}/history`,
+      `/bases/${team.base}/history/${other.historyLine}/entries`,
+      `/bases/${team.base}/history/undos/${other.undo}`,
       `/search?q=${TITLE}`,
       `/search?q=${WORD}&kind=board`,
     ];
@@ -717,6 +763,7 @@ describe("the answers of the API", () => {
         version: expect.any(Number),
         updatedOn: expect.stringMatching(/^\d{4}-\d\d-\d\d$/),
         canEdit: false,
+        protection: "none",
         path: [],
         hasSubpages: false,
       });
@@ -956,6 +1003,16 @@ describe("the operations behind the interface", () => {
       getPublication(who, { kind: "page", id: team.page }),
     "preview of publishing the place": () =>
       previewPublication(who, { kind: "teamspace", id: team.teamspace }),
+    "bases of the page that are public": () =>
+      getPagePublicBases(who, page.shared),
+    "where the base is public": () => listPublicBaseUses(who, team.base),
+    "preview of a public base": () =>
+      previewPublicBase(who, {
+        pageId: page.shared,
+        shareId: other.publicShare,
+        baseId: team.base,
+        viewId: other.view,
+      }),
     "public shares of the workspace": () => getPublicSettings(who, ws.own),
     "shared pages": () => listSharedWithMe(who, ws.own, part),
     "shared page": () => getSharedPage(who, page.shared),

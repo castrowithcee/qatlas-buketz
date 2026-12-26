@@ -20,8 +20,8 @@ export type RowGroup<Row> = {
   key: string;
   /** Heading over the rows. */
   title?: string;
-  /** With a heading, how many there are. */
-  count?: number;
+  /** With a heading, how many there are, as many as rows without it. Null: nobody knows. */
+  count?: number | null;
   rows: Row[];
   /** Below the rows, such as the way to further ones. */
   footer?: ReactNode;
@@ -200,7 +200,8 @@ export function DataTable<Row extends { id: string }>({
   name: (row: Row) => string;
   /** What stands in the cell of the name, such as a field while renaming. */
   renderName?: (row: Row, usual: ReactNode) => ReactNode;
-  href?: (row: Row) => string;
+  /** Undefined for a row that leads nowhere. */
+  href?: (row: Row) => string | undefined;
   /** Decorative sign before the name. */
   icon?: (row: Row) => ReactNode;
   /** Shown below the name on a phone only. */
@@ -230,7 +231,11 @@ export function DataTable<Row extends { id: string }>({
               <WideRow heading columns={width}>
                 <GroupTitle
                   name={group.title}
-                  count={group.count ?? group.rows.length}
+                  count={
+                    group.count === null
+                      ? undefined
+                      : (group.count ?? group.rows.length)
+                  }
                 />
               </WideRow>
             )}
@@ -240,8 +245,9 @@ export function DataTable<Row extends { id: string }>({
                   {name(row)}
                 </RowName>
               );
-              const usual = href ? (
-                <Link href={href(row)} className={nameLook}>
+              const to = href?.(row);
+              const usual = to ? (
+                <Link href={to} className={nameLook}>
                   {content}
                 </Link>
               ) : (

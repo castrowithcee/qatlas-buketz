@@ -8,13 +8,16 @@ import { OUTLINE_PINNED_COOKIE } from "@/app/_ui/device-prefs";
 import { EditablePage } from "@/app/_ui/editable-page";
 import { Icon } from "@/app/_ui/icons";
 import { LastChange } from "@/app/_ui/last-change";
+import { LockNotice, RestrictionNotice } from "@/app/_ui/lock";
 import { PageBodyView } from "@/app/_ui/page-content";
+import { LOCK_NOTE } from "@/app/_ui/page-locked";
 import { OutlineButton } from "@/app/_ui/page-outline-button";
 import { OutlineMargin } from "@/app/_ui/page-outline-margin";
 import { OutlineProvider } from "@/app/_ui/page-outline-source";
 import { PAGE_BODY } from "@/app/_ui/place-pages";
 import { flatList } from "@/app/_ui/property";
 import { RefreshOnReturn } from "@/app/_ui/refresh-on-return";
+import { RescuedTextSheet } from "@/app/_ui/rescued-text";
 import type { Actor } from "@/lib/auth/actor";
 import { requireSession } from "@/lib/auth/page";
 import { pagePath, sharedPagePath } from "@/lib/auth/routes";
@@ -22,6 +25,7 @@ import { getPage } from "@/lib/pages";
 import {
   getSharedPage,
   getSharedPageBody,
+  hasEditShare,
   listSharedSubpages,
 } from "@/lib/shares";
 import { currentActor } from "../../../../own-workspaces";
@@ -83,9 +87,15 @@ export default async function SharedPagePage({
   ]);
   if (!body) notFound();
   const path = sharedPagePath(workspaceId, page.id);
+  const lock = page.protection === "none" ? null : page.protection;
+  // The editor stays, so that it hears when the restriction ends.
+  const canEdit =
+    page.canEdit ||
+    (lock === "restricted" && (await hasEditShare(actor, page.id)));
   return (
     <main className="grid w-full min-w-0 grid-cols-[auto_minmax(0,1fr)] grid-rows-[auto_1fr] md:min-h-[calc(100dvh-8.5rem)]">
       <RefreshOnReturn />
+      <RescuedTextSheet />
       <OutlineProvider
         key={page.id}
         headings={body.status === "ok" ? body.headings : NO_HEADINGS}
@@ -97,6 +107,7 @@ export default async function SharedPagePage({
             title: page.title,
             version: page.version,
             canEdit: page.canEdit,
+            protection: page.protection,
             path: page.path,
           }}
         />
@@ -108,9 +119,14 @@ export default async function SharedPagePage({
         <div className="col-start-2 row-start-2 flex min-w-0">
           <article className={PAGE_BODY}>
             <LastChange on={page.updatedOn} at={null} by={null} />
+            {lock === "locked" && <LockNotice>{LOCK_NOTE}</LockNotice>}
+            {lock === "restricted" && (
+              <RestrictionNotice what="Diese Seite" isIn={page.canEdit} />
+            )}
             <EditablePage
               key={page.id}
-              canEdit={page.canEdit}
+              canEdit={canEdit}
+              lock={lock === "restricted" && page.canEdit ? null : lock}
               accountId={actor.accountId}
               workspaceId={workspaceId}
               place={null}

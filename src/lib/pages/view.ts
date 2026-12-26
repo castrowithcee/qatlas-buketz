@@ -9,7 +9,14 @@ import type { PageSymbol } from "@/lib/symbols/rules";
 import { ConversionError } from "./collab";
 import { readPageContent } from "./content-read";
 import type { Heading } from "./format/html";
-import { lastChangeSql, UUID, type LastChange, type PagePlace } from "./read";
+import {
+  lastChangeSql,
+  PROTECTION,
+  UUID,
+  type LastChange,
+  type PagePlace,
+} from "./read";
+import type { PageProtection } from "./rules";
 
 /** What the interface shows around the pages of a place. */
 
@@ -56,6 +63,13 @@ export type PageView = {
   title: string;
   type: string;
   typeName: string;
+  protection: PageProtection;
+  /** Whether no restriction, also of a page above, keeps the actor from changing it. Says nothing of its rights. */
+  mayChange: boolean;
+  /** The same for a new page below it. */
+  mayAddBelow: boolean;
+  /** The same for moving it to another place, which besides takes managing this one. */
+  mayLeave: boolean;
   version: number;
   /** Of the content. */
   revision: number;
@@ -64,6 +78,8 @@ export type PageView = {
   /** The pages it lies under, the top one first. */
   ancestors: { id: string; title: string; symbol: PageSymbol | null }[];
   lastChange: LastChange;
+  /** Whether there is a history for the actor, also where who made the last change stays hidden. */
+  seesHistory: boolean;
 };
 
 /** A page with its way through the tree; null when it is none the actor sees in this place. */
@@ -81,13 +97,16 @@ export function getPageView(
          UNION ALL
          SELECT p.id, p.parent_id, p.title, up.height + 1 FROM page p JOIN up ON p.id = up.parent_id
        )
-       SELECT p.id, p.title, p.type_id AS type, t.name AS "typeName", p.version,
+       SELECT p.id, p.title, p.type_id AS type, t.name AS "typeName", ${PROTECTION} AS protection, p.version,
+              app.may_change_page(p.id) AS "mayChange", app.may_add_below_page(p.id) AS "mayAddBelow",
+              app.restricting_page(p.id) IS NULL OR app.has_place_permission(p.place_id, 'project.manage') AS "mayLeave",
               h.revision,
               EXISTS (SELECT 1 FROM page c WHERE c.parent_id = p.id AND c.deleted_at IS NULL) AS "hasChildren",
               (SELECT COALESCE(json_agg(json_build_object('id', up.id, 'title', up.title)
                                         ORDER BY up.height DESC), '[]'::json)
                  FROM up WHERE up.height > 0) AS ancestors,
-              ${lastChangeSql("$4")} AS "lastChange"
+              ${lastChangeSql("$4")} AS "lastChange",
+              p.place_id IN (SELECT app.places_with_permission('project.history')) AS "seesHistory"
          FROM page p JOIN page_type t ON t.id = p.type_id
          JOIN place pl ON pl.id = p.place_id
          JOIN page_head h ON h.page_id = p.id
@@ -165,7 +184,9 @@ export const getPageBody = (
   actor: Actor,
   pageId: string,
 ): Promise<PageBody | null> =>
-  toPageBody(readPageContent(actor, pageId, "html", { embedded: true }));
+  toPageBody(
+    readPageContent(actor, pageId, "html", { embedded: true, live: true }),
+  );
 
 /** From embedded HTML. */
 export async function toPageBody(

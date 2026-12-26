@@ -1,6 +1,13 @@
 import type { BaseEntry } from "@/lib/bases";
 import { isDescription } from "@/lib/tasks/rules";
-import { checkFieldValue, hasOptions, isComputed } from "@/lib/fields/value";
+import {
+  checkFieldValue,
+  hasOptions,
+  isComputed,
+  MAX_ENTRY_FILES,
+} from "@/lib/fields/value";
+import { descriptionHere } from "./descriptions";
+import type { ResolvedFile } from "./files";
 import {
   isEmpty,
   valuesOf,
@@ -10,14 +17,18 @@ import {
 } from "./format";
 import type { BaseStructure } from "./format";
 import type { BasePlan, FieldPlan, TablePlan } from "./mapping";
-import type { BaseException, BasePreviewOutcome } from "./rules";
+import {
+  MAX_ENTRY_EXCEPTIONS,
+  type BaseException,
+  type BasePreviewOutcome,
+} from "./rules";
 
 /**
  * What an entry of the source is in the base and how it differs from the entry that is there. What
  * the source does not mention is never a difference. Without database access.
  */
 
-/** An option or entry that only comes with the import, by its id in the source. */
+/** An option, entry or file that only comes with the import, by its id in the source. */
 export type Coming = { originId: string };
 export type MappedId = string | Coming;
 /** As the API carries it, with what is still to come in the place of an id. */
@@ -25,7 +36,7 @@ export type MappedValue =
   string | number | boolean | Coming | MappedId[] | null;
 
 export type Exception = {
-  /** Id of the field in the source, null for the whole entry or its description. */
+  /** Id of the field in the source, null for the whole entry, its description or the files attached to it. */
   field: string | null;
   reason: BaseException;
   message: string | null;
@@ -33,11 +44,12 @@ export type Exception = {
   value: string | number | boolean | null;
 };
 export type Difference = {
-  /** Id of the field in the source, null for the description. */
+  /** Id of the field in the source, null for the description and the files attached to the entry. */
   field: string | null;
   /** In the base, null for a field that comes with the import. */
   fieldId: string | null;
   oldValue: unknown;
+  /** A file that is there with another content stands as Coming. Attached files are a list. */
   newValue: MappedValue;
 };
 
@@ -201,6 +213,8 @@ export type LinkedEntry = {
 
 export type CurrentEntry = Pick<BaseEntry, "id" | "values" | "version"> & {
   description: string;
+  /** Ids of the files attached to it that the actor sees. */
+  attachments?: string[];
 };
 export type ComparedEntry = {
   entryId: string | null;
@@ -212,6 +226,8 @@ export type ComparedEntry = {
   values: Map<string, MappedValue>;
   /** Not set when the source says nothing. */
   description?: string;
+  /** Likewise, the files attached to the entry. */
+  attachments?: MappedId[];
 };
 
 const keyOfId = (id: unknown) =>
@@ -227,13 +243,43 @@ const same = (a: unknown, b: unknown) => {
   return a.length === b.length && a.every((one) => known.has(keyOfId(one)));
 };
 
+/** By the id of a field, which can be the name of anything. */
+const countOf = (counts: Record<string, number> | undefined, id: string) =>
+  counts && Object.hasOwn(counts, id) ? counts[id]! : 0;
+
+/** Those that lose something stay first, so that the ones left out never hide that something is lost. */
+function capExceptions(all: Exception[]): Exception[] {
+  if (all.length <= MAX_ENTRY_EXCEPTIONS) return all;
+  const isHarmless = ({ reason }: Exception) =>
+    reason === "hidden" || reason === "outside_link";
+  return [...all.filter((one) => !isHarmless(one)), ...all.filter(isHarmless)]
+    .slice(0, MAX_ENTRY_EXCEPTIONS)
+    .concat({
+      field: null,
+      reason: "more_exceptions",
+      message: null,
+      value: all.length - MAX_ENTRY_EXCEPTIONS,
+    });
+}
+
+/** Including those that are only counted. */
+export const countExceptions = (exceptions: readonly Exception[]) =>
+  exceptions.reduce(
+    (sum, { reason, value }) =>
+      sum + (reason === "more_exceptions" ? Number(value) : 1),
+    0,
+  );
+
 export function compareEntry(
   { source, target, fields }: TablePlan,
   data: SourceEntry,
   current: CurrentEntry | null,
   /** By the id of the link field, only for those that the entry names. */
   links: ReadonlyMap<string, LinkedEntry[]>,
-  context: ValueContext,
+  /** With the public address of this instance. */
+  context: ValueContext & { instance: URL },
+  /** The files that the entry names, by their id in the source. */
+  files: ReadonlyMap<string, ResolvedFile> = new Map(),
 ): ComparedEntry {
   const exceptions: Exception[] = [];
   const values = new Map<string, MappedValue>();
@@ -243,7 +289,7 @@ export function compareEntry(
     const field = fields.get(id)!;
     const { entry, type } = field;
     if (entry.action === "skip") continue;
-    const hidden = Object.hasOwn(data.hidden ?? {}, id) ? data.hidden![id]! : 0;
+    const hidden = countOf(data.hidden, id);
     if (hidden > 0) {
       exceptions.push({
         field: id,
@@ -256,6 +302,27 @@ export function compareEntry(
       ? named.get(id)
       : computedValue(field.source, data);
     if (raw === undefined || isComputed(type)) continue;
+    if (type === "file") {
+      const old = current?.values[field.target?.id ?? ""];
+      const { value, change } = mapFiles(
+        id,
+        {
+          files: isEmpty(raw) ? [] : itemsOf(raw),
+          hidden,
+          unavailable: countOf(data.unavailable, id),
+        },
+        (old as string[] | undefined) ?? [],
+        files,
+        exceptions,
+      );
+      if (!value) continue;
+      values.set(id, value);
+      if (current && change) {
+        const fieldId = field.target?.id ?? null;
+        changes.push({ field: id, fieldId, ...change });
+      }
+      continue;
+    }
     let value: MappedValue | undefined;
     if (type === "link") {
       value = mapLinks(field, links.get(id) ?? [], exceptions);
@@ -313,7 +380,7 @@ export function compareEntry(
   }
   let description: string | undefined;
   if (data.description !== undefined) {
-    const text = data.description;
+    const text = descriptionHere(data.description, files, context.instance);
     if (!isDescription(text)) {
       exceptions.push({
         field: null,
@@ -333,15 +400,39 @@ export function compareEntry(
       }
     }
   }
+  let attachments: MappedId[] | undefined;
+  if (data.attachments) {
+    const { hidden } = data.attachments;
+    if (hidden > 0) {
+      const reason = "hidden" as const;
+      exceptions.push({ field: null, reason, message: null, value: hidden });
+    }
+    const { value, change } = mapFiles(
+      null,
+      data.attachments,
+      current?.attachments ?? [],
+      files,
+      exceptions,
+    );
+    attachments = value;
+    if (current && change) {
+      changes.push({ field: null, fieldId: null, ...change });
+    }
+  }
   const rest = {
     entryId: current?.id ?? null,
     changes,
     exceptions,
     values,
     description,
+    attachments,
   };
   if (current) {
-    return { ...rest, outcome: changes.length > 0 ? "different" : "same" };
+    return {
+      ...rest,
+      exceptions: capExceptions(exceptions),
+      outcome: changes.length > 0 ? "different" : "same",
+    };
   }
   const given = new Set(
     [...values].flatMap(([id, value]) =>
@@ -360,7 +451,11 @@ export function compareEntry(
       value: shorten(name),
     });
   }
-  return { ...rest, outcome: lacking.length > 0 ? "invalid" : "new" };
+  return {
+    ...rest,
+    exceptions: capExceptions(exceptions),
+    outcome: lacking.length > 0 ? "invalid" : "new",
+  };
 }
 
 /** What the entry tells about itself where the source has a field for it but no value. */
@@ -404,6 +499,63 @@ function mapLinks(
   }
   // Nothing of what the source names is there, which is not the same as no link.
   return found.length === 0 && linked.length > 0 ? undefined : found;
+}
+
+/**
+ * The files of one list. What of them cannot come is told and never takes away one that is there: as long as
+ * the source does not name all it has, the others stay behind them.
+ */
+function mapFiles(
+  field: string | null,
+  source: { files: Item[]; hidden: number; unavailable: number },
+  old: string[],
+  files: ReadonlyMap<string, ResolvedFile>,
+  exceptions: Exception[],
+): {
+  /** Undefined when nothing can be said about it. */
+  value?: MappedId[];
+  change?: Pick<Difference, "oldValue" | "newValue">;
+} {
+  const lose = (reason: BaseException, value: string | number) =>
+    exceptions.push({ field, reason, message: null, value: shorten(value) });
+  const found: MappedId[] = [];
+  /** Those that are there with another content. */
+  const outdated = new Map<MappedId, Coming>();
+  let isWhole = source.hidden + source.unavailable === 0;
+  for (const item of new Set(source.files)) {
+    const originId = String(typeof item === "object" ? item.id : item);
+    const file = files.get(originId);
+    if (!file) {
+      lose("unknown_file", nameOf(item) as string);
+      isWhole = false;
+      continue;
+    }
+    const { state, name, fileId } = file;
+    if (state !== "new" && state !== "same" && state !== "different") {
+      lose(state, name);
+    }
+    if (fileId) found.push(fileId);
+    else if (state === "new") found.push({ originId });
+    else isWhole = false;
+    if (fileId && state === "different") outdated.set(fileId, { originId });
+  }
+  if (!isWhole) found.push(...old.filter((id) => !found.includes(id)));
+  if (found.length > MAX_ENTRY_FILES) {
+    lose("too_many_files", found.length);
+    return {};
+  }
+  // Nothing of what the source names is there, which is not the same as no file.
+  if (!isWhole && found.length === 0) return {};
+  return {
+    value: found,
+    change:
+      outdated.size === 0 && same(found, old)
+        ? undefined
+        : {
+            oldValue: old,
+            newValue: found.map((id) => outdated.get(id) ?? id),
+          },
+  };
 }
 
 /** An option that is out of use only stays where the entry has it already. */

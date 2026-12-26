@@ -7,6 +7,11 @@
 import type { Element, ElementContent, Properties, Root } from "hast";
 import { sanitize, type Schema } from "hast-util-sanitize";
 import { toHtml } from "hast-util-to-html";
+import type {
+  PublicBaseCell,
+  PublicBaseContent,
+} from "../../bases/public-format";
+import { COLORS } from "../../catalogs/rules";
 import type { ScanStatus } from "../../files/shown";
 import { symbolImagePath, type PageSymbol } from "../../symbols/rules";
 import { isBlockId } from "./ids";
@@ -38,6 +43,12 @@ export interface HtmlOptions {
   symbols?: (kind: TitleKind, id: string) => PageSymbol | undefined;
   /** Address of the picture of a board the reader may see. Without one only its name is shown. */
   pictures?: (boardId: string) => string | undefined;
+  /** Of an app the reader may see, the ids of its pages that the reader gets. */
+  appPages?: (appId: string) => readonly string[] | undefined;
+  /** The interface puts what a block shows of a base or an app into it, so the block names that. */
+  live?: boolean;
+  /** What a public page shows of the base of a block. */
+  publicBases?: (block: Node) => PublicBase | undefined;
   /** The stored preview of a foreign address. Without one the address stands there. */
   previews?: (href: string) => LinkCard | undefined;
   /**
@@ -54,6 +65,18 @@ export type LinkCard = {
   siteName: string | null;
   image: string | null;
   icon: string | null;
+};
+
+/** A base on a public page. `withheld`: what stands in the place of a value. */
+export type PublicBase = {
+  name: string;
+  table: string;
+  content: Omit<PublicBaseContent, "groups"> & {
+    groups: {
+      name: string | null | { withheld: string };
+      rows: (PublicBaseCell | { withheld: string })[][];
+    }[];
+  };
 };
 
 type Node = Record<string, unknown>;
@@ -88,12 +111,17 @@ const MAX_NESTING = 4 * MAX_DEPTH;
 
 const FILE_URL =
   /^\/api\/(v1\/(shared-pages\/[0-9a-f-]{36}\/)?|inspections\/[0-9a-f-]{36}\/)files\/[A-Za-z0-9_-]{1,64}\/content$/;
+/** By the link, and on the domain of a teamspace. */
 const PUBLIC_FILE_URL =
-  /^\/s\/[A-Za-z0-9_-]{1,64}\/[0-9a-f-]{36}\/dateien\/[0-9a-f-]{36}$/;
+  /^\/(s\/[A-Za-z0-9_-]{1,64}\/[0-9a-f-]{36}\/dateien|dateien\/[0-9a-f-]{36})\/[0-9a-f-]{36}$/;
 const PREVIEW_URL =
   /^\/api\/v1\/workspaces\/[0-9a-f-]{36}\/link-previews\/[0-9a-f-]{36}\/(image|icon)$/;
 const BOARD_PICTURE_URL =
   /^\/api\/v1\/boards\/[A-Za-z0-9_-]{1,64}\/svg(\?v=\d+-\d+)?$/;
+/** The format takes other ids as well, but no base has one. */
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+/** Of a page of an app. */
+const APP_PAGE = /^[a-z][a-z0-9]{11}$/;
 const SYMBOL_IMAGE_URL = /^\/api\/symbol-images\/[0-9a-f-]{36}$/;
 const SYMBOL_ICON = /^#symbol-[a-z0-9-]{1,60}$/;
 const SYMBOL_COLOR = /^#[0-9a-f]{6}$/;
@@ -125,7 +153,14 @@ const SCHEMA: Schema = {
     ...Object.fromEntries(HEADINGS.map((tag) => [tag, ["id", ...styled]])),
     p: ["id", ...styled, "dataPart"],
     tr: ["id"],
-    span: ["dataBlock", "dataKind", "dataStatus", "dataSymbol", ...colors],
+    span: [
+      "dataBlock",
+      "dataKind",
+      "dataStatus",
+      "dataSymbol",
+      ["dataOption", ...COLORS],
+      ...colors,
+    ],
     svg: ["dataPart", "viewBox", "ariaHidden", ["dataColor", SYMBOL_COLOR]],
     use: [["href", SYMBOL_ICON]],
     a: [
@@ -153,12 +188,24 @@ const SCHEMA: Schema = {
     ul: ["dataBlock"],
     ol: ["start"],
     li: [["dataChecked", "true", "false"]],
-    th: [align, width],
+    th: [align, width, ["scope", "col"]],
     td: [align, width],
     code: ["dataLanguage"],
     aside: ["dataBlock", "dataKind"],
     div: ["dataBlock", "dataKind", "dataExternal", width],
-    figure: ["dataBlock", align, width],
+    figure: [
+      "dataBlock",
+      ["dataBase", UUID],
+      ["dataView", UUID],
+      ["dataApp", UUID],
+      ["dataStart", APP_PAGE],
+      ["dataForm", UUID],
+      ["dataField", UUID],
+      ["dataEntry", UUID],
+      "dataLabel",
+      align,
+      width,
+    ],
   },
   // A prefix, so that no ID can stand for a property of the document.
   clobber: ["id"],
@@ -415,6 +462,100 @@ function boardCard(node: Node, options: HtmlOptions): ElementContent[] {
             loading: "lazy",
             dataPart: "preview",
           }),
+        ]
+      : []),
+  ];
+}
+
+type Cell = PublicBase["content"]["groups"][number]["rows"][number][number];
+
+const isAddress = (href: string) =>
+  /^https?:\/\//i.test(href) && URL.canParse(href);
+
+function cellContent(cell: Cell): ElementContent[] {
+  if (!cell) return [];
+  if ("withheld" in cell) {
+    return [el("span", { dataBlock: WITHHELD }, [text(cell.withheld)])];
+  }
+  if ("options" in cell) {
+    return cell.options.map(({ name, color }) =>
+      el("span", { dataOption: color }, [text(name)]),
+    );
+  }
+  return [
+    "href" in cell && isAddress(cell.href)
+      ? link(cell.href, [text(cell.text)])
+      : text(cell.text),
+  ];
+}
+
+/** The entries of a base on a public page, as a table, a list or cards, each with its groups. */
+function publicBase({ name, table, content }: PublicBase): ElementContent[] {
+  const { presentation, columns, groups, more } = content;
+  const [title, ...beside] = columns;
+  const asTable = (rows: Cell[][]) =>
+    el("table", {}, [
+      el("tbody", {}, [
+        el(
+          "tr",
+          {},
+          columns.map((column) => el("th", { scope: "col" }, [text(column)])),
+        ),
+        ...rows.map((row) =>
+          el(
+            "tr",
+            {},
+            row.map((cell) => el("td", {}, cellContent(cell))),
+          ),
+        ),
+      ]),
+    ]);
+  const asItems = (rows: Cell[][]) =>
+    el(
+      "ul",
+      { dataBlock: presentation === "list" ? "entries" : "cards" },
+      rows.map(([first, ...values]) =>
+        el("li", {}, [
+          el("p", { dataPart: "entry" }, [
+            el(
+              "strong",
+              {},
+              first ? cellContent(first) : [text(`${title}: ohne Wert`)],
+            ),
+          ]),
+          ...values.flatMap((cell, at) =>
+            cell
+              ? el("p", { dataPart: "value" }, [
+                  text(`${beside[at]}: `),
+                  ...cellContent(cell),
+                ])
+              : [],
+          ),
+        ]),
+      ),
+    );
+  return [
+    el("p", { dataPart: "title" }, [text(`${name} · ${table}`)]),
+    ...(groups.length === 0 && !more
+      ? [el("p", {}, [text("Keine Einträge.")])]
+      : []),
+    ...groups.flatMap(({ name: group, rows }) => [
+      ...(group === null
+        ? []
+        : [
+            el(
+              "p",
+              { dataPart: "group" },
+              cellContent(typeof group === "string" ? { text: group } : group),
+            ),
+          ]),
+      presentation === "table" ? asTable(rows) : asItems(rows),
+    ]),
+    ...(more
+      ? [
+          el("p", { dataPart: "more" }, [
+            text("Es gibt weitere Einträge, die hier nicht stehen."),
+          ]),
         ]
       : []),
   ];
@@ -779,12 +920,79 @@ function pageTree(page: unknown, options: HtmlOptions): Root {
         );
         return [line!, ...scanNote(file), ...rest];
       }
-      case "base":
-        return labelled(
-          "base",
-          "Base",
-          pointer("base", nodeAttr(node, "base"), options),
+      case "base": {
+        const published = options.publicBases?.(node);
+        if (published) {
+          return [el("figure", { dataBlock: "base" }, publicBase(published))];
+        }
+        const id = nodeAttr(node, "base");
+        const title = pointer("base", id, options);
+        if (!options.live || !id || !options.titles?.("base", id)) {
+          return labelled("base", "Base", title);
+        }
+        return leaf(
+          el(
+            "figure",
+            {
+              dataBlock: "base",
+              dataBase: id,
+              dataView: nodeAttr(node, "view"),
+            },
+            [part("title", [text("Base: "), title])],
+          ),
         );
+      }
+      case "app": {
+        const id = nodeAttr(node, "app");
+        const title = pointer("app", id, options);
+        if (!options.live || !id || !options.titles?.("app", id)) {
+          return labelled("app", "App", title);
+        }
+        const start = nodeAttr(node, "start");
+        return leaf(
+          el(
+            "figure",
+            {
+              dataBlock: "app",
+              dataApp: id,
+              // Nobody learns of a page of the app that is not for them.
+              dataStart:
+                start && options.appPages?.(id)?.includes(start)
+                  ? start
+                  : undefined,
+            },
+            [part("title", [text("App: "), title])],
+          ),
+        );
+      }
+      case "form":
+      case "button": {
+        const id = nodeAttr(node, "base");
+        const title = pointer("base", id, options);
+        const isSeen = Boolean(id && options.titles?.("base", id));
+        const dataLabel = isSeen ? nodeAttr(node, "label") : undefined;
+        const name =
+          type === "form"
+            ? "Formular"
+            : dataLabel
+              ? `Knopf „${dataLabel}“`
+              : "Knopf";
+        if (!options.live || !isSeen) return labelled(type, name, title);
+        return leaf(
+          el(
+            "figure",
+            {
+              dataBlock: type,
+              dataBase: id,
+              dataForm: nodeAttr(node, "form"),
+              dataField: nodeAttr(node, "field"),
+              dataEntry: nodeAttr(node, "entry"),
+              dataLabel,
+            },
+            [part("title", [text(`${name}: `), title])],
+          ),
+        );
+      }
       case "board":
         return leaf(
           el("figure", { dataBlock: "board" }, boardCard(node, options)),

@@ -8,10 +8,12 @@ import {
 import { pageSymbol, pageSymbolSql } from "@/lib/symbols/read";
 import type { PageSymbol } from "@/lib/symbols/rules";
 import type { Claim } from "@/lib/tasks";
+import type { PageProtection } from "./rules";
 
 /**
  * The pages of a place, a project, a teamspace or a personal area, as a tree. Reading needs
- * project.view, writing project.edit. Who worked when and the earlier versions need project.history.
+ * project.view, writing project.edit. Who worked when and the earlier versions need project.history,
+ * for what is from another place also that of app.sees_page_past.
  */
 
 export const UUID =
@@ -29,6 +31,8 @@ export type Page = {
   parentId: string | null;
   title: string;
   type: string;
+  /** Whether it can be changed, see protection.ts. */
+  protection: PageProtection;
   version: number;
   /** Of the content. It changes without a new version, and the other way round. */
   revision: number;
@@ -65,8 +69,14 @@ export type PageField = keyof PageFields;
 
 const instant = (column: string) =>
   `to_char(${column} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`;
-const forHistory = (value: string) =>
-  `CASE WHEN p.place_id IN (SELECT app.places_with_permission('project.history')) THEN ${value} END`;
+/**
+ * Whether the actor may know who did something to the page `p` at that time, and when: with the
+ * right to the history of its place, unless it happened in another one that keeps it.
+ */
+export const seesPastSql = (at: string) =>
+  `(p.place_id IN (SELECT app.places_with_permission('project.history')) AND app.sees_page_past(p.id, ${at}))`;
+const forPast = (at: string, value: string) =>
+  `CASE WHEN ${seesPastSql(at)} THEN ${value} END`;
 
 const LAST_CONTENT = `page_head h
   LEFT JOIN page_change c ON c.page_id = h.page_id AND c.revision = h.revision
@@ -102,8 +112,15 @@ export const lastChangeSql = (zone: string) => `(
             CASE WHEN m.content > p.titled_at THEN c.created_by_token
                  ELSE t.created_by_token END AS token) w
    CROSS JOIN LATERAL (
-     SELECT p.place_id IN (SELECT app.places_with_permission('project.history')) AS history) x
+     SELECT ${seesPastSql("l.at")} AS history) x
    WHERE h.page_id = p.id)`;
+
+/**
+ * What a page `p` itself has against changes. Where it is both, whoever may change it only has the lock before
+ * them, and everybody else the restriction.
+ */
+export const PROTECTION = `CASE WHEN p.restricted AND NOT (p.protection = 'locked' AND app.may_change_page(p.id))
+  THEN 'restricted' ELSE p.protection END`;
 
 const FIELD_SQL: Record<PageField, string> = {
   id: "p.id",
@@ -113,17 +130,18 @@ const FIELD_SQL: Record<PageField, string> = {
   parentId: "p.parent_id",
   title: "p.title",
   type: "p.type_id",
+  protection: PROTECTION,
   version: "p.version",
   revision: "(SELECT h.revision FROM page_head h WHERE h.page_id = p.id)",
   hasChildren: "EXISTS (SELECT 1 FROM page c WHERE c.parent_id = p.id)",
   updatedOn: "to_char(p.titled_at AT TIME ZONE 'UTC', 'YYYY-MM-DD')",
   createdOn: "to_char(p.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD')",
-  createdBy: forHistory("p.created_by"),
-  createdByToken: forHistory("p.created_by_token"),
-  createdAt: forHistory(instant("p.created_at")),
-  updatedBy: forHistory("v.created_by"),
-  updatedByToken: forHistory("v.created_by_token"),
-  updatedAt: forHistory(instant("p.titled_at")),
+  createdBy: forPast("p.created_at", "p.created_by"),
+  createdByToken: forPast("p.created_at", "p.created_by_token"),
+  createdAt: forPast("p.created_at", instant("p.created_at")),
+  updatedBy: forPast("p.titled_at", "v.created_by"),
+  updatedByToken: forPast("p.titled_at", "v.created_by_token"),
+  updatedAt: forPast("p.titled_at", instant("p.titled_at")),
   lastChange: lastChangeSql("'UTC'"),
   symbol: pageSymbolSql("p.id"),
 };

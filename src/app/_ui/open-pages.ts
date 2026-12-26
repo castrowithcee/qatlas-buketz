@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import type { Lock } from "./lock-people";
 import {
   hasChanges,
   readChanges,
@@ -22,6 +23,8 @@ export type OpenPage = {
    * the device.
    */
   lose: (reason?: "read_only" | "gone") => Promise<void>;
+  /** Something that is not stored may be nowhere but in this tab: the device does not keep it, or not yet. */
+  isOnlyHere: () => boolean;
   /** Forgets everything not stored, without offering it. */
   forget: () => Promise<void>;
 };
@@ -29,7 +32,7 @@ export type OpenPage = {
 /** Own text that will not be stored, and why. */
 export type RescuedText = {
   text: string;
-  reason: "read_only" | "gone" | "refused" | "too_large" | "removed";
+  reason: "read_only" | "gone" | "refused" | "too_large" | "removed" | Lock;
   /** Of the description of a task, not of a page. */
   isTask?: boolean;
 };
@@ -115,9 +118,10 @@ async function forgetPages(accountId: string) {
   );
 }
 
-/** Whether there is text of the account on this device that is not stored. */
-export const hasUnsavedPages = (accountId: string) =>
-  hasChanges(accountId).catch(() => false);
+/** Whether there is text of the account on this device or in this tab that is not stored. */
+export const hasUnsavedPages = async (accountId: string) =>
+  (await hasChanges(accountId).catch(() => false)) ||
+  [...pages].some((page) => page.accountId === accountId && page.isOnlyHere());
 
 /** Removes everything of the account from this device. */
 export async function forgetAccount(accountId: string) {

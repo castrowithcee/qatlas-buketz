@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
-import { expect, hydrated, reload, sql, test } from "./fixtures";
+import { expect, goTo, hydrated, reload, sql, test } from "./fixtures";
 
 type Owner = { userId: string; workspace: { id: string; name: string } };
 
@@ -86,7 +86,7 @@ test("turns a text field into a choice with the keyboard alone", async ({
     window.getByText(/umgewandelt\.$|^Wird umgewandelt/),
   ).toBeVisible();
 
-  await page.goto(base.path);
+  await goTo(page, base.path);
   const value = (name: string) =>
     page
       .getByRole("table", { name: "Einträge" })

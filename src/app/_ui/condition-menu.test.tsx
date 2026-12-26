@@ -9,7 +9,7 @@ import {
 import { useState } from "react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { BaseFilter } from "@/lib/bases/entry-filter";
-import { conditionText, type ConditionField } from "./conditions";
+import { conditionText, filterText, type ConditionField } from "./conditions";
 import type { DisplayChoices, DisplayOptions } from "./display-options";
 import { ViewBar } from "./view-bar";
 import { FilterChips, ViewMenus } from "./view-menus";
@@ -186,6 +186,18 @@ describe("a condition", () => {
     expect(text("art", "ne", "gone")).toBe("ist nicht Unbekannt");
     expect(text("titel", "contains", "a")).toBe("enthält a");
     expect(text("titel", "eq", null)).toBe("ist leer");
+    expect(
+      filterText(fields, {
+        match: "all",
+        conditions: [
+          when("titel", "contains", "a"),
+          {
+            match: "any",
+            conditions: [when("art", "eq", "a"), when("preis", "lte", 11)],
+          },
+        ],
+      }),
+    ).toBe("Titel enthält a und (Art Rot oder Preis bis 11)");
   });
 });
 

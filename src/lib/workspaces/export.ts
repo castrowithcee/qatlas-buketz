@@ -7,7 +7,7 @@ export type WorkspaceExportHead = {
   asOf: Date;
   workspace: { id: string; name: string };
   exportedBy: { id: string; name: string };
-  /** Projects and teamspaces that the actor does not see, and all bases. */
+  /** Those of the team that the actor does not see. */
   notIncluded: { projects: number; teamspaces: number; bases: number };
 };
 

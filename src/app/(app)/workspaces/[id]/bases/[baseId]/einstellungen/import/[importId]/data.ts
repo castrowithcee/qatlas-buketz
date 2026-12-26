@@ -118,11 +118,14 @@ export async function loadMapping(
             ]),
             type: own,
             // A link to a table of the file can only become a link.
+            // Without its own type the form would send another one unasked.
             types:
               own === "link"
                 ? null
                 : typeChoices(
-                    own === "lookup" ? [...NEW_TYPES, "lookup"] : NEW_TYPES,
+                    own && !NEW_TYPES.includes(own)
+                      ? [...NEW_TYPES, own]
+                      : NEW_TYPES,
                   ),
             options: entries
               .filter(

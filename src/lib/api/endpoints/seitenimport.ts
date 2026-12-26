@@ -385,6 +385,7 @@ const previewItemShape = {
           "project",
           "teamspace",
           "base",
+          "app",
           "board",
           "account",
         ]),
@@ -516,7 +517,7 @@ const executionItemShape = {
       z.object({
         code: z.enum(PAGE_PROBLEM_CODES).meta({
           description:
-            "content_error: the content cannot be taken over, see error if the preview knew it already. content_missing: it is not in the storage any more. parent_trashed, parent_missing: the page above is in the trash or was not created. cycle: it would lie below itself. invalid_type: the type is not active any more. invalid_title: the title or name cannot be used. trashed: the page came into the trash meanwhile. conflict: somebody changed it since the preview, and that stays. forbidden: the account no longer manages the place and may not overwrite. unavailable: the file cannot be taken over at the moment, a later import may do it. stale_preview: it is no longer what the preview saw, begin a new import.",
+            "content_error: the content cannot be taken over, see error if the preview knew it already. content_missing: it is not in the storage any more. parent_trashed, parent_missing: the page above is in the trash or was not created. cycle: it would lie below itself. invalid_type: the type is not active any more. invalid_title: the title or name cannot be used. trashed: the page came into the trash meanwhile. conflict: somebody changed it since the preview, and that stays. restricted: only certain people may change the page or add pages below the one above it. locked: the page is locked against changes, and that stays. forbidden: the account no longer manages the place and may not overwrite. unavailable: the file cannot be taken over at the moment, a later import may do it. stale_preview: it is no longer what the preview saw, begin a new import.",
         }),
         field: z.enum(PAGE_IMPORT_CHANGES).nullable().meta({
           description: "The part that it concerns, null for all of it.",

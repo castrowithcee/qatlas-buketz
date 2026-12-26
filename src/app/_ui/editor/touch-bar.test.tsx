@@ -136,7 +136,7 @@ describe("the sheets", () => {
     tap(tool("Einfügen"));
     const dialog = sheet("Baustein einfügen");
     const all = within(dialog).getAllByRole("menuitem");
-    expect(all).toHaveLength(19);
+    expect(all).toHaveLength(26);
     const search = within(dialog).getByRole("searchbox", {
       name: "Baustein suchen",
     });

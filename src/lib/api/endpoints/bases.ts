@@ -1,3 +1,8 @@
+import {
+  BASE_NOT_PROTECTED,
+  baseProtectionEndpoints,
+  baseProtectionField,
+} from "./base-protection";
 import { z } from "zod";
 import {
   BASE_DESCRIPTION_MAX_LENGTH,
@@ -6,6 +11,9 @@ import {
 import { versionField, type Endpoint } from "../contract";
 import { orNone } from "../params";
 import { listQuery } from "../query";
+import { appAccessEndpoints } from "./app-access";
+import { appEntryEndpoints } from "./app-entries";
+import { appFormEndpoints } from "./app-forms";
 import { appsEndpoints } from "./apps";
 import { baseAutomationEndpoints } from "./base-automations";
 import { baseButtonEndpoints } from "./base-buttons";
@@ -13,10 +21,13 @@ import { baseCommentEndpoints } from "./base-comments";
 import { baseEntryQueryEndpoints } from "./base-entry-query";
 import { baseEntryEndpoints } from "./base-entries";
 import { baseEntryFileEndpoints } from "./base-entry-files";
+import { baseExportEndpoints } from "./base-export";
 import { baseFieldEndpoints } from "./base-fields";
+import { baseHistoryEndpoints } from "./base-history";
 import { baseImportEndpoints } from "./base-imports";
 import { baseLayoutEndpoints } from "./base-layout";
 import { baseTrashEndpoints } from "./base-trash";
+import { basePageFormEndpoints } from "./base-page-forms";
 import { baseViewEndpoints } from "./base-views";
 import { baseWebhookEndpoints } from "./base-webhooks";
 import {
@@ -54,10 +65,11 @@ export const baseSchema = z.object({
   }),
   description,
   archived: z.boolean(),
+  protection: baseProtectionField,
   responsibleGroup: responsibleGroupSchema,
   timeZone: z.string().meta({
     description:
-      "What times in the formulas of the base read as, for everybody. Name of the IANA time zone database.",
+      "What times in the formulas of the base read as, and where the days of times in filters, groups and charts begin, for everybody. Name of the IANA time zone database.",
   }),
   version: z.int().meta({
     description: "Needed to change the base. Its tables do not count for it.",
@@ -231,8 +243,7 @@ const TABLES = `${BASE}/tables`;
 const TABLE = `${TABLES}/{tableId}`;
 const BY_A_PERSON =
   "Needs the permission to manage the base and a session, a token answers 403 token_not_allowed.";
-const TABLE_RULE =
-  "Needs the permission to manage the base. An archived base answers 409 base_archived.";
+const TABLE_RULE = `Needs the permission to manage the base. An archived base answers 409 base_archived. ${BASE_NOT_PROTECTED}`;
 
 export const basesEndpoints: Endpoint[] = [
   {
@@ -270,7 +281,7 @@ export const basesEndpoints: Endpoint[] = [
     path: BASE,
     summary: "Change a base",
     description:
-      "Renames, describes, archives, brings back or sets the time zone or the responsible group. Needs the permission to manage the base. Without the former responsible group somebody who may manage it has to remain, otherwise 409. Returns it with its new version.",
+      "Renames, describes, archives, brings back or sets the time zone or the responsible group. Needs the permission to manage the base. 403 base_restricted while only others may change it, 409 base_locked for the name, the description and the time zone of a locked one. Without the former responsible group somebody who may manage it has to remain, otherwise 409. Returns it with its new version.",
     params: baseParamsSchema,
     body: baseChangeSchema,
     responses: { 200: baseSchema },
@@ -324,6 +335,7 @@ export const basesEndpoints: Endpoint[] = [
     errors: [409],
   },
   ...placeGroupEndpoints(`${BASE}/groups`, baseParamsSchema, "base"),
+  ...baseProtectionEndpoints(baseSchema),
   {
     method: "GET",
     path: TABLES,
@@ -380,11 +392,17 @@ export const basesEndpoints: Endpoint[] = [
   ...baseEntryFileEndpoints,
   ...baseCommentEndpoints,
   ...baseViewEndpoints,
+  ...basePageFormEndpoints,
   ...baseLayoutEndpoints,
   ...baseAutomationEndpoints,
   ...baseWebhookEndpoints,
   ...baseButtonEndpoints,
   ...baseTrashEndpoints,
+  ...baseHistoryEndpoints,
   ...baseImportEndpoints,
+  ...baseExportEndpoints,
   ...appsEndpoints,
+  ...appAccessEndpoints,
+  ...appEntryEndpoints,
+  ...appFormEndpoints,
 ];

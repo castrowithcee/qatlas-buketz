@@ -135,6 +135,28 @@ describe("withActingAccount", () => {
     expect(work().slice(5)).toEqual(["BEGIN", "SELECT", "LATE", "COMMIT"]);
   });
 
+  it("keeps the operation of a shared transaction, and refuses another one in it", async () => {
+    const { db, calls } = await load();
+    const actor = { accountId: account, operationId: account };
+    const other = "1b0c9a52-6f0e-4f0a-8f5b-3f1c2a7d9e10";
+    await db.withSharedTransaction(actor, async () => {
+      await db.withActingAccount(actor, (client) => client.query("ONE"));
+      await db.withActingAccount({ accountId: account }, (client) =>
+        client.query("TWO"),
+      );
+      expect(() =>
+        db.withActingAccount({ ...actor, operationId: other }, async () => 1),
+      ).toThrow("another operation");
+    });
+    await db.withSharedTransaction({ accountId: account }, async () => {
+      expect(() => db.withActingAccount(actor, async () => 1)).toThrow(
+        "another operation",
+      );
+    });
+    const named = calls.filter(([text]) => text.includes("buketz.operation"));
+    expect(named).toEqual([[expect.any(String), [account, "edit"]]]);
+  });
+
   it("keeps work for the end of a shared transaction, otherwise runs it at once", async () => {
     const { db, calls } = await load();
     const actor = { accountId: account };
@@ -238,6 +260,27 @@ describe("withActingAccount", () => {
       db.withActingAccount({ accountId: "x'; --" }, async () => 1),
     ).toThrow("acting account");
     expect(calls).toEqual([]);
+  });
+
+  it("names the operation that the actor takes part in", async () => {
+    const { db, calls } = await load();
+    const operationId = "44444444-4444-4444-8444-444444444444";
+    await db.withActingAccount({ accountId: account, operationId }, () =>
+      Promise.resolve(),
+    );
+    expect(calls.map(([, values]) => values)).toEqual([
+      undefined,
+      ["buketz.acting_account", account],
+      [operationId, "edit"],
+      undefined,
+    ]);
+    expect(calls[2]![0]).toContain("'buketz.operation'");
+    expect(() =>
+      db.withActingAccount(
+        { accountId: account, operationId: "x" },
+        async () => 1,
+      ),
+    ).toThrow("operation");
   });
 
   it("rejects a token id that is not a uuid", async () => {

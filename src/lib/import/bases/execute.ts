@@ -1,9 +1,17 @@
 import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
-import { writeBaseEntries, type WrittenBaseEntry } from "@/lib/bases";
+import {
+  attachEntryFile,
+  detachEntryFile,
+  writeBaseEntries,
+  type WrittenBaseEntry,
+} from "@/lib/bases";
 import { UUID } from "@/lib/bases/entry";
+import type { Protected } from "@/lib/bases/shared";
 import { withActingAccount } from "@/lib/db";
 import type { VersionConflict } from "@/lib/db/version";
+import { withoutMentions } from "@/lib/notifications/text-mentions";
+import { holdBases, lockPlaces } from "@/lib/places/target";
 import {
   EXECUTION_SHOWN_SQL,
   listItems,
@@ -23,11 +31,18 @@ import {
   selectBaseImportState,
   type BaseImportState,
 } from "./index";
-import { BaseImportFailure, enqueueBaseImport, type ImportBase } from "./job";
+import {
+  BaseImportFailure,
+  enqueueBaseImport,
+  throwWhenClosed,
+  type ImportBase,
+} from "./job";
 import type { TablePlan } from "./mapping";
 import {
   changedEntry,
+  idsOf,
   linkLists,
+  missingFiles,
   newEntry,
   problem,
   type BaseProblem,
@@ -44,20 +59,22 @@ import {
   recordOrigins,
   whileExecuting,
 } from "./structure";
+import { takeFiles } from "./take-files";
+import { takeViews } from "./take-views";
 
 /**
- * The execution of a preview: first the tables, fields and options that are new, then the values of all
- * entries, then the links between them, then what of the structure had to wait for that, and last the
- * comparison with the source. The work is done in parts with a transaction each, and every entry
- * remembers its next step, so a part that is interrupted or delivered twice neither repeats nor leaves
- * out anything.
+ * The execution of a preview: first the tables, fields and options that are new, then the files of an archive,
+ * then the values of all entries, then the files attached to them, then the links between them, then what of
+ * the structure had to wait for that, then the saved views, and last the comparison with the source. The work is done in parts with a
+ * transaction each, and every entry remembers its next step, so a part that is interrupted or delivered twice
+ * neither repeats nor leaves out anything.
  *
  * An entry that is in the base already stays as it is, unless a manager of the base chose it to be
  * overwritten and nobody has changed it since the preview.
  */
 
-/** Entries per transaction. */
-const PART = 500;
+/** Entries per transaction. Attached files are written one by one, and everybody else waits for the last one. */
+const PART = { entry: 500, files: 50, links: 500 };
 
 /** All that differ, or those to overwrite by the ids of their table and their own in the source. */
 export type BaseOverwrite = "different" | { table: string; id: string }[];
@@ -68,6 +85,7 @@ export type RequestBaseExecutionResult =
         | "not_found"
         | "not_previewed"
         | "archived"
+        | Protected["status"]
         /** Overwriting needs project.manage, and so does adding to the structure. */
         | "forbidden"
         | "needs_manage"
@@ -103,6 +121,7 @@ export async function requestBaseExecution(
           isPreviewed: boolean;
           isStarted: boolean;
           isArchived: boolean;
+          refusal: Protected["status"] | null;
           needsManage: boolean;
           objects: ExecutionObject[] | null;
         }
@@ -111,6 +130,7 @@ export async function requestBaseExecution(
               i.status = 'previewed' AS "isPreviewed",
               i.status <> 'executed' AND ${EXECUTION_SHOWN_SQL} AS "isStarted",
               (SELECT b.archived_at IS NOT NULL FROM base b WHERE b.id = i.base_id) AS "isArchived",
+              app.base_refusal(i.base_id) AS refusal,
               COALESCE((i.summary->>'needsManage')::boolean, false) AS "needsManage", i.objects
          FROM base_import i WHERE i.id = $1`,
         [importId],
@@ -119,6 +139,7 @@ export async function requestBaseExecution(
         isPreviewed,
         isStarted,
         isArchived,
+        refusal,
         needsManage,
         objects,
         ...base
@@ -128,6 +149,7 @@ export async function requestBaseExecution(
       if (overwrite && isStarted) return { status: "already_chosen" };
       if (!isPreviewed && !isStarted) return { status: "not_previewed" };
       if (isArchived) return { status: "archived" };
+      if (refusal) return { status: refusal };
       if (!isStarted) {
         if (needsManage && !isManager) return { status: "needs_manage" };
         const wrong =
@@ -179,6 +201,11 @@ async function chooseEntries(
       `UPDATE base_import_item SET overwrite = true WHERE import_id = $1 AND outcome = 'different'`,
       [importId],
     );
+    // Those of an archive, also where no entry names them.
+    await client.query(
+      "UPDATE base_import_content SET overwrite = true WHERE import_id = $1 AND origin_id IS NOT NULL",
+      [importId],
+    );
     return null;
   }
   const { rows } = await client.query<{
@@ -212,9 +239,12 @@ export async function executeBaseImport(job: ImportJob): Promise<void> {
   if (await addStructure(job)) return;
   const comparison = await startBaseComparison(job);
   if (!comparison) return;
+  if (!(await takeFiles(job, comparison))) return;
   if (!(await writeStep(job, comparison, "entry"))) return;
+  if (!(await writeStep(job, comparison, "files"))) return;
   if (!(await writeStep(job, comparison, "links"))) return;
   if (await finishStructure(job)) return;
+  if (!(await takeViews(job, comparison))) return;
   await reconcileBaseImport(job);
 }
 
@@ -231,7 +261,7 @@ type Item = OpenItem & { compared: ComparedBaseItem };
 /** What a part did for one entry. */
 type Done = {
   number: number;
-  step: "links" | "done";
+  step: "files" | "links" | "done";
   executed?: BaseExecutionResult;
   version?: number;
   problems?: BaseProblem[];
@@ -244,7 +274,11 @@ type Part = {
   comparison: BaseComparison;
 };
 
-const WRITE = { entry: writeEntries, links: writeLinks };
+const WRITE = {
+  entry: writeEntries,
+  files: writeAttachments,
+  links: writeLinks,
+};
 
 /** Does a step of all entries that still need it. False when the import no longer waits for this job. */
 async function writeStep(
@@ -258,7 +292,7 @@ async function writeStep(
         `SELECT number, origin_table AS "table", data, outcome, overwrite, entry_version AS "entryVersion"
            FROM base_import_item
           WHERE import_id = $1 AND step = $2 AND number > $3 ORDER BY number LIMIT $4`,
-        [job.importId, step, after, PART],
+        [job.importId, step, after, PART[step]],
       );
       const open = ofOneTable(rows);
       if (open.length === 0) return 0;
@@ -327,14 +361,11 @@ async function write(
   { client, job, base, table }: Part,
   inputs: Parameters<typeof writeBaseEntries>[3],
 ): Promise<{ results: WrittenBaseEntry[]; touched: Touched }> {
-  const written = await writeBaseEntries(
-    job.actor,
-    base.baseId,
-    table.target!.id,
-    inputs,
+  // Whom the source mentions is no reason to tell anybody.
+  const written = await withoutMentions(client, () =>
+    writeBaseEntries(job.actor, base.baseId, table.target!.id, inputs),
   );
-  if (written.status === "archived")
-    throw new BaseImportFailure("base_archived");
+  throwWhenClosed(written);
   // The import was visible in this transaction, so the base was as well.
   if (written.status !== "written") throw new Error("Nothing can be written");
   // Without a link nothing new touches another entry.
@@ -370,6 +401,13 @@ const sourceField = (fields: TablePlan["fields"], fieldId: string) =>
 /** Somebody deleted it, before the preview or since. */
 const isInTrash = ({ exceptions }: ComparedBaseItem) =>
   exceptions.some(({ reason }) => reason === "in_trash");
+
+/** Links come after the attached files, and end by themselves when there are none. */
+const nextStep = ({
+  hasAttachments,
+  hasLinks,
+}: Pick<ReturnType<typeof newEntry>, "hasAttachments" | "hasLinks">) =>
+  hasAttachments ? "files" : hasLinks ? "links" : "done";
 
 /** Values of new entries and of those to overwrite. */
 async function writeEntries(part: Part, items: Item[]): Promise<Done[]> {
@@ -420,7 +458,7 @@ async function writeEntries(part: Part, items: Item[]): Promise<Done[]> {
       end(item, "rejected", [refusal(table, result)]);
       return;
     }
-    const { hasLinks, problems } = made[i]!;
+    const { problems } = made[i]!;
     origins.push({
       kind: "entry",
       table: item.table,
@@ -430,7 +468,7 @@ async function writeEntries(part: Part, items: Item[]): Promise<Done[]> {
     });
     done.push({
       number: item.number,
-      step: hasLinks ? "links" : "done",
+      step: nextStep(made[i]!),
       executed: "created",
       problems,
     });
@@ -504,18 +542,115 @@ async function overwriteEntries(
     })),
   );
   results.forEach((result, i) => {
-    const { item, hasLinks, problems } = open[i]!;
+    const { item, problems } = open[i]!;
     if (!("id" in result)) keep(item, refusal(table, result));
     else {
       done.push({
         number: item.number,
-        step: hasLinks ? "links" : "done",
+        step: nextStep(open[i]!),
         executed: "overwritten",
         version: result.version,
         problems,
       });
     }
   });
+}
+
+/**
+ * The files attached to the entries themselves. A new entry only gets some, one that is overwritten also loses
+ * those that the source does not have, unless somebody changed them since the preview.
+ */
+async function writeAttachments(part: Part, items: Item[]): Promise<Done[]> {
+  const { client, job, base, table } = part;
+  const isManager =
+    items.some(({ overwrite }) => overwrite) && (await mayManage(client, base));
+  const seen = await selectSeenAttachments(client, job.importId, items);
+  const open = items.map((item) => {
+    const { number, overwrite, compared } = item;
+    const { entryId, attachments = [], current } = compared;
+    const before = current?.attachments ?? [];
+    const plan = {
+      ...{ number, entryId, problems: [] as BaseProblem[] },
+      ...{ add: [] as string[], remove: [] as string[] },
+    };
+    if (!entryId) {
+      const code = isInTrash(compared) ? "in_trash" : "stale_preview";
+      plan.problems.push(problem(code));
+    } else if (overwrite && !isManager)
+      plan.problems.push(problem("forbidden"));
+    else if (overwrite && !isSameSet(seen.get(number), before)) {
+      plan.problems.push(problem("conflict"));
+    } else {
+      const wanted = idsOf(attachments);
+      if (wanted.length < attachments.length) {
+        plan.problems.push(missingFiles(null, attachments));
+      }
+      plan.add = wanted.filter((id) => !before.includes(id));
+      if (overwrite) plan.remove = before.filter((id) => !wanted.includes(id));
+    }
+    return plan;
+  });
+  const changing = open.filter(
+    ({ add, remove }) => add.length + remove.length > 0,
+  );
+  if (changing.length > 0) {
+    // All locks before the first change is told, in the order of everybody who writes entries and files.
+    await lockPlaces(client, [base.baseId]);
+    if (!(await holdBases(client, [base.baseId]))) {
+      throw new BaseImportFailure("base_archived");
+    }
+    await client.query("SELECT app.hold_base_entries($1, $2::jsonb)", [
+      table.target!.id,
+      JSON.stringify(changing.map(({ entryId }) => ({ id: entryId }))),
+    ]);
+    await client.query("SELECT app.hold_files($1::uuid[])", [
+      changing.flatMap(({ add, remove }) => [...add, ...remove]),
+    ]);
+  }
+  for (const { entryId, add, remove, problems } of changing) {
+    const ref = {
+      baseId: base.baseId,
+      tableId: table.target!.id,
+      entryId: entryId!,
+    };
+    for (const id of remove) await detachEntryFile(job.actor, ref, id);
+    for (const id of add) {
+      const { status } = await attachEntryFile(job.actor, ref, id);
+      if (status === "file_unknown") problems.push(problem("missing_file"));
+      else if (status === "file_limit") {
+        problems.push(problem("too_many_files"));
+      } else if (status !== "attached") {
+        throw new Error("A file could not be attached");
+      }
+    }
+  }
+  return open.map(({ number, problems }) => ({
+    number,
+    step: "links",
+    problems,
+  }));
+}
+
+const isSameSet = (a: readonly string[] | undefined, b: readonly string[]) =>
+  a?.length === b.length && a.every((id) => b.includes(id));
+
+/** What the preview saw attached to the entries that are overwritten: their version does not tell of it. */
+async function selectSeenAttachments(
+  client: PoolClient,
+  importId: string,
+  items: readonly Item[],
+): Promise<Map<number, string[]>> {
+  const { rows } = await client.query<{ number: number; ids: string[] }>(
+    `SELECT i.number, c.one -> 'oldValue' AS ids
+       FROM base_import_item i CROSS JOIN LATERAL jsonb_array_elements(i.result -> 'changes') c (one)
+      WHERE i.import_id = $1 AND i.number = ANY ($2::integer[])
+        AND c.one ->> 'field' IS NULL AND jsonb_typeof(c.one -> 'oldValue') = 'array'`,
+    [
+      importId,
+      items.flatMap(({ number, overwrite }) => (overwrite ? number : [])),
+    ],
+  );
+  return new Map(rows.map(({ number, ids }) => [number, ids]));
 }
 
 /** One entry whose links are to be written. */

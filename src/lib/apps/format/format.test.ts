@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { EntryField } from "@/lib/bases/entry";
+import { baseViewOptionsSchema } from "@/lib/bases/view-options";
 import type { BaseFieldType } from "@/lib/fields/value";
 import { createBlockId } from "@/lib/pages/format/ids";
 import {
@@ -24,6 +25,7 @@ import {
   type AppGap,
   type AppPage,
   type AppSource,
+  type AppView,
   type Steps,
 } from "./index";
 
@@ -48,6 +50,8 @@ const block = <T extends AppBlock["type"]>(
   )[at]!;
 
 const form = block(today, "form");
+/** On a page without a chosen entry, so it has its own. */
+const press = block(today, "button");
 const [WINES, ORDERS] = [wines.tableId, form.tableId];
 const CUSTOMERS = "501a3472-07de-4d91-8694-35e2842ac221";
 const [name, stock] = [1, 2].map((at) => block(wines, "field", at).fieldId) as [
@@ -78,6 +82,7 @@ const table = (
     fields: fields.map(([id, type]): EntryField => ({ id, type })),
     optionIds,
     choosable: optionIds,
+    demanded: new Set<string>(),
     gone: new Set<string>(),
   };
 };
@@ -116,8 +121,13 @@ const source: AppSource = {
     [ordered, WINES],
   ]),
   views: new Map(Object.entries(views)),
-  rules: new Map([[block(wines, "button").ruleId, WINES]]),
+  rules: new Map([
+    [block(wines, "button").ruleId, WINES],
+    [press.ruleId, WINES],
+  ]),
+  entries: new Map([[press.entryId!, WINES]]),
   grants: new Set([grant]),
+  pictures: new Map(),
 };
 /** The base with one field of the table gone, or of another type. */
 const withField = (
@@ -132,7 +142,10 @@ const withField = (
   const tables = new Map(source.tables).set(tableId, { ...before, fields });
   return { ...source, tables };
 };
-const without = (kind: "tables" | "views", id: string): AppSource => {
+const without = (
+  kind: "tables" | "views" | "rules" | "entries",
+  id: string,
+): AppSource => {
   const left = new Map<string, unknown>(source[kind]);
   left.delete(id);
   return { ...source, [kind]: left };
@@ -193,6 +206,13 @@ describe("what is stored", () => {
       wines.blocks[1]!,
       ([first, second]) =>
         first!.blocks.push({ ...second!.blocks.splice(1, 1)[0]!, y: 40 }),
+    ],
+    [
+      "a button with an entry of its own on a page that has a chosen one",
+      "Only on a page of kind free",
+      wines,
+      block(wines, "button"),
+      ([, second]) => (block(second!, "button").entryId = press.entryId),
     ],
     [
       "what the format does not know",
@@ -268,7 +288,8 @@ describe("versions", () => {
   it("lead from step to step to the latest and leave the stored one alone", () => {
     const old = { version: 0, sides: sample.app.pages };
     const before = structuredClone(old);
-    const steps: Steps = { 0: ({ sides }) => ({ pages: sides }) };
+    const { signIn } = stored;
+    const steps: Steps = { 0: ({ sides }) => ({ pages: sides, signIn }) };
     expect(readApp(old, steps)).toEqual({ ok: true, app: stored });
     expect(old).toEqual(before);
     const seen: number[] = [];
@@ -329,10 +350,10 @@ describe("gaps", () => {
     ]);
     const button = block(wines, "button");
     const about = { ...at(wines, button), part: "rule", id: button.ruleId };
-    expect(findGaps(stored, { ...source, rules: new Map() })).toEqual([
+    expect(findGaps(stored, without("rules", button.ruleId))).toEqual([
       { ...about, ...missing },
     ]);
-    const rules = new Map([[button.ruleId, ORDERS]]);
+    const rules = new Map(source.rules).set(button.ruleId, ORDERS);
     expect(findGaps(stored, { ...source, rules })).toEqual([
       { ...about, ...unfit },
     ]);
@@ -340,6 +361,23 @@ describe("gaps", () => {
       { ...at(mine, null), part: "grant", id: grant, ...missing },
       { ...at(mine, mine.blocks[1]!), part: "grant", id: grant, ...missing },
     ]);
+  });
+
+  it("name the picture of the sign-in, which is on no page", () => {
+    const signIn = {
+      ...stored.signIn!,
+      background: { kind: "file" as const, fileId: grant },
+    };
+    const app = { ...stored, signIn };
+    const gap = {
+      ...{ pageId: null, blockId: null, part: "picture", id: grant },
+      ...missing,
+    };
+    expect(findGaps(app, source)).toEqual([gap]);
+    expect(refusedGaps(app, stored, source)).toEqual([gap]);
+    expect(refusedGaps(app, app, source)).toEqual([]);
+    const pictures = new Map([[grant, 3]]);
+    expect(findGaps(app, { ...source, pictures })).toEqual([]);
   });
 
   it("name a field that has another type by now", () => {
@@ -359,6 +397,68 @@ describe("gaps", () => {
     });
     const elsewhere = { ...source, links: new Map([[ordered, WINES]]) };
     expect(findGaps(stored, elsewhere)).toHaveLength(2);
+  });
+
+  it("name the entry of a button that has none of its rule", () => {
+    const about = { ...at(today, press), part: "entry", id: press.entryId };
+    expect(findGaps(stored, without("entries", press.entryId!))).toEqual([
+      { ...about, ...missing },
+    ]);
+    const entries = new Map([[press.entryId!, ORDERS]]);
+    expect(findGaps(stored, { ...source, entries })).toEqual([
+      { ...about, ...unfit },
+    ]);
+    // One rule less says it all.
+    expect(findGaps(stored, without("rules", press.ruleId))).toEqual([
+      { ...at(today, press), part: "rule", id: press.ruleId, ...missing },
+    ]);
+  });
+
+  it("let a stored button without an entry stay, and take no new one", () => {
+    const none = edit(([page]) => delete block(page, "button").entryId);
+    const gap = {
+      ...at(today, press),
+      ...{ part: "entry" as const, id: press.id, ...missing },
+    };
+    expect(readApp(none).ok).toBe(true);
+    expect(findGaps(none, source)).toEqual([gap]);
+    expect(refusedGaps(none, none, source)).toEqual([]);
+    expect(refusedGaps(none, stored, source)).toEqual([gap]);
+    expect(
+      block(
+        withoutGaps({ app: none, views }, [gap as AppGap]).app.pages[0]!,
+        "button",
+      ),
+    ).toBeUndefined();
+  });
+
+  it("name what a form cannot ask for, and what its table demands", () => {
+    const elsewhere = { ...source, links: new Map([[customer, CUSTOMERS]]) };
+    for (const [found, reason] of [
+      [findGaps(stored, elsewhere), unfit],
+      [findGaps(stored, withField(ORDERS, ordered, "file")), unfit],
+      [findGaps(stored, withField(ORDERS, ordered)), missing],
+    ] as const) {
+      expect(found).toEqual([
+        { ...at(today, form), part: "field", id: ordered, ...reason },
+      ]);
+    }
+    const demanding = (...ids: string[]) => {
+      const table = { ...source.tables.get(ORDERS)!, demanded: new Set(ids) };
+      const tables = new Map(source.tables).set(ORDERS, table);
+      return { ...source, tables };
+    };
+    expect(findGaps(stored, demanding(number, day))).toEqual([]);
+    const lacking = demanding(number, customer);
+    const gap = {
+      ...{ ...at(today, form), part: "required" as const, id: customer },
+      reason: "missing" as const,
+    };
+    expect(findGaps(stored, lacking)).toEqual([gap]);
+    // It may be stored like that, and it stays where it is.
+    expect(refusedGaps(stored, { version: 1, pages: [] }, lacking)).toEqual([]);
+    const shown = withoutGaps({ app: stored, views }, [gap]);
+    expect(block(shown.app.pages[0]!, "form")).toEqual(form);
   });
 
   it("name an option that a view, a block or a preset asks for", () => {
@@ -387,6 +487,31 @@ describe("gaps", () => {
         ...unfit,
       },
     ]);
+  });
+
+  it("name a field that a chart draws, because it would tell another number", () => {
+    const drawing = (kind: "column" | "number", source: AppSource) => {
+      const chart: AppView = {
+        ...views[low]!,
+        presentation: "chart",
+        options: baseViewOptionsSchema.parse({
+          group: { fieldId: wines.subtitleFieldId },
+          chart: { kind, value: { summary: "sum", fieldId: stock } },
+        }),
+      };
+      const shown = new Map(source.views).set(low, chart);
+      return findGaps(stored, { ...source, views: shown })
+        .filter(({ blockId }) => blockId === block(today, "view").id)
+        .map(({ part, id, reason }) => [part, id, reason]);
+    };
+    expect(drawing("column", source)).toEqual([]);
+    const text = withField(WINES, stock, "text");
+    expect(drawing("column", text)).toContainEqual(["field", stock, "unfit"]);
+    const group = wines.subtitleFieldId!;
+    const gone = withField(WINES, group);
+    expect(drawing("column", gone)).toEqual([["field", group, "missing"]]);
+    // A single number has no groups.
+    expect(drawing("number", gone)).toEqual([]);
   });
 
   it("name presets that are no fixed value of their field", () => {
@@ -477,6 +602,16 @@ describe("the copies of views", () => {
     expect(copyViews(stored, board, named.tables)[low]!.options.group).toEqual({
       fieldId: name,
     });
+    // A chart keeps the field that it takes without a choice.
+    const chart = new Map(board).set(low, {
+      ...board.get(low)!,
+      presentation: "chart",
+    });
+    expect(copyViews(stored, chart, named.tables)[low]!.options).toMatchObject({
+      group: { fieldId: name },
+      chart: { kind: "column", value: { summary: "count" } },
+      fields: source.tables.get(WINES)!.fields.map(({ id }) => id),
+    });
     const left = without("views", late);
     expect(Object.keys(copyViews(stored, left.views, left.tables))).toEqual([
       low,
@@ -497,11 +632,13 @@ describe("what others see", () => {
       "presets",
       "comparison",
       "Aus der App",
+      "signIn",
       grant,
       late,
       open,
       mine.id,
       state,
+      press.entryId!,
     ]) {
       expect(text).not.toContain(hidden);
     }
@@ -513,10 +650,10 @@ describe("what others see", () => {
   it("is held back also with an empty list, from all but those who see everything", () => {
     const limited = edit(([page]) => (page.blocks[0]!.visibleTo = []));
     const some = showApp({ app: limited, views });
-    expect(some.app.pages[0]!.blocks).toHaveLength(2);
+    expect(some.app.pages[0]!.blocks).toHaveLength(3);
     const every = showApp({ app: limited, views }, () => true);
     expect(every.app.pages).toHaveLength(3);
-    expect(every.app.pages[0]!.blocks).toHaveLength(3);
+    expect(every.app.pages[0]!.blocks).toHaveLength(4);
     expect(JSON.stringify(every)).not.toMatch(/visibleTo|presets|comparison/);
   });
 

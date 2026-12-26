@@ -9,7 +9,13 @@ import { addNameField, copyFields, type NewFirstField } from "./fields";
 import { lockFormulas } from "./formula-store";
 import { recordChange } from "@/lib/sync";
 import { normalizeBaseDescription, normalizeBaseName } from "./rules";
-import { ENTRY_COUNT_SQL, lockBase, UUID, type Refused } from "./shared";
+import {
+  changingBase,
+  ENTRY_COUNT_SQL,
+  lockWritableBase,
+  UUID,
+  type Refused,
+} from "./shared";
 
 /**
  * The tables of a base, in the order its managers gave them. Reading needs project.view in the base,
@@ -200,8 +206,8 @@ export async function createBaseTable(
   if (name === null) return { status: "invalid_name" };
   const description = normalizeBaseDescription(input.description ?? "");
   if (description === null) return { status: "invalid_description" };
-  return withActingAccount<CreateBaseTableResult>(actor, async (client) => {
-    const base = await lockBase(client, baseId);
+  return changingBase<CreateBaseTableResult>(actor, async (client) => {
+    const base = await lockWritableBase(client, baseId);
     if (base.status !== "ok") return base;
     const { rows } = await client.query<{ id: string }>(
       "SELECT id FROM base_table WHERE base_id = $1 ORDER BY position DESC, id DESC LIMIT 1",
@@ -231,9 +237,9 @@ export async function duplicateBaseTable(
 ): Promise<CreateBaseTableResult> {
   const name = normalizeBaseName(input.name);
   if (name === null) return { status: "invalid_name" };
-  return withActingAccount<CreateBaseTableResult>(actor, async (client) => {
+  return changingBase<CreateBaseTableResult>(actor, async (client) => {
     await lockFormulas(client, baseId);
-    const base = await lockBase(client, baseId);
+    const base = await lockWritableBase(client, baseId);
     if (base.status !== "ok") return base;
     const original = await selectTable(client, baseId, tableId);
     if (!original) return { status: "not_found" };
@@ -279,8 +285,8 @@ export async function changeBaseTable(
       ? undefined
       : normalizeBaseDescription(change.description);
   if (description === null) return { status: "invalid_description" };
-  return withActingAccount<ChangeBaseTableResult>(actor, async (client) => {
-    const base = await lockBase(client, baseId);
+  return changingBase<ChangeBaseTableResult>(actor, async (client) => {
+    const base = await lockWritableBase(client, baseId);
     if (base.status !== "ok") return base;
     const before = await selectTable(client, baseId, tableId);
     if (!before) return { status: "not_found" };

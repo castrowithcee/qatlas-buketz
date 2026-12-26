@@ -1,5 +1,6 @@
 "use server";
 
+import { BASE_PROTECTED } from "./base-locked";
 import { refresh } from "next/cache";
 import { headers } from "next/headers";
 import { z } from "zod";
@@ -12,7 +13,7 @@ import {
   workspaceProjectsPath,
   workspaceTeamspacesPath,
 } from "@/lib/auth/routes";
-import { getBase } from "@/lib/bases";
+import { getBase, type ShownOn } from "@/lib/bases";
 import type { TeamPlaceKind } from "@/lib/permissions";
 import {
   deletePlace,
@@ -82,6 +83,7 @@ export type DeletionRefusal = {
 export type DeletionPreview = {
   status: "ok";
   contents: PlaceContents;
+  shownOn: ShownOn | null;
   /** To its boards, which end for good. */
   guestLinks: number;
   /** Null: without an end. */
@@ -119,10 +121,11 @@ export async function previewPlaceDeletionAction(
     parsed.data.id,
   );
   if (result.status !== "ok") return refused(REFUSALS[result.status]);
-  const { status, restorableUntil, ...contents } = result;
+  const { status, restorableUntil, shownOn, ...contents } = result;
   return {
     status,
     contents,
+    shownOn,
     guestLinks: await countGuestLinks(actor, parsed.data.id),
     until: restorableUntil && entryTime(restorableUntil),
   };
@@ -155,6 +158,9 @@ export async function deletePlaceAction(
       `Hier wurde inzwischen etwas geändert. Nichts wurde gelöscht. Der Name ist jetzt „${place.name}“. Prüfe die Angaben und bestätige erneut.`,
       { name: place.name, version: result.currentVersion },
     );
+  }
+  if (result.status === "locked" || result.status === "restricted") {
+    return refused(BASE_PROTECTED[result.status]);
   }
   if (result.status !== "deleted") return refused(REFUSALS[result.status]);
   // The address of a place that is left has no page any more, and the client goes first.

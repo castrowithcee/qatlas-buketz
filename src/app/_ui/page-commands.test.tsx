@@ -50,6 +50,7 @@ type Stored = {
   title: string;
   version: number;
   parent: string | null;
+  protection?: "locked";
 };
 let pages: Stored[] = [];
 /** What the action was asked, and what it answers next. */
@@ -87,7 +88,8 @@ beforeEach(() => {
       return Response.json({
         data: pages
           .filter((one) => one.parent === parent)
-          .map(({ id, title, version }) => ({
+          .map(({ id, title, version, protection = "none" }) => ({
+            protection,
             id,
             title,
             version,
@@ -221,6 +223,86 @@ describe("the menu of a page", () => {
         .getAllByRole("menuitemradio")
         .map(({ textContent }) => textContent),
     ).toEqual(["Lager"]);
+  });
+
+  it("changes nothing of a locked page, but still moves and deletes it", async () => {
+    await show(page("eins"), { ...page("zwei"), protection: "locked" });
+    const labels = (id: string) =>
+      openMenu(id)
+        .getAllByRole("menuitem")
+        .map(({ textContent }) => textContent);
+    const changes = ["Umbenennen", "Symbol ändern", "Typ ändern"];
+    expect(labels("eins")).toEqual(expect.arrayContaining(changes));
+    const left = labels("zwei");
+    for (const change of changes) expect(left).not.toContain(change);
+    expect(left).toEqual(
+      labels("eins").filter((label) => !changes.includes(label!)),
+    );
+    expect(left).toContain("Löschen");
+  });
+
+  it("offers nothing that would change a page only others may change", async () => {
+    const labels = (mayAddBelow: boolean) => {
+      render(
+        <PageCommands
+          workspaceId="w"
+          place={place}
+          canEdit
+          sharesFrom="Handbuch"
+        >
+          <PageMenu
+            place={place}
+            page={{
+              ...page("a"),
+              hasChildren: false,
+              protection: "restricted",
+              mayChange: false,
+              mayAddBelow,
+            }}
+            steps={{}}
+            parents={[]}
+          />
+        </PageCommands>,
+      );
+      const shown = openMenu("a")
+        .getAllByRole("menuitem")
+        .map(({ textContent }) => textContent);
+      cleanup();
+      return shown;
+    };
+    const left = [
+      "Beobachten",
+      "Stummschalten",
+      "Teilen",
+      "Als Archiv exportieren",
+    ];
+    expect(labels(false)).toEqual(left);
+    expect(labels(true)).toEqual(["Unterseite anlegen", ...left]);
+  });
+
+  it("offers no other place for a restricted page to who does not manage this one", () => {
+    const labels = (mayLeave: boolean) => {
+      render(
+        <PageCommands workspaceId="w" place={place} canEdit>
+          <PageMenu
+            place={place}
+            page={{ ...page("a"), hasChildren: false, mayLeave }}
+            steps={{}}
+            parents={[]}
+          />
+        </PageCommands>,
+      );
+      const shown = openMenu("a")
+        .getAllByRole("menuitem")
+        .map(({ textContent }) => textContent);
+      cleanup();
+      return shown;
+    };
+    const all = labels(true);
+    expect(all).toContain("An anderen Ort verschieben");
+    expect(labels(false)).toEqual(
+      all.filter((it) => it !== "An anderen Ort verschieben"),
+    );
   });
 
   it("offers sharing to who manages the place, also where nothing can be edited", async () => {

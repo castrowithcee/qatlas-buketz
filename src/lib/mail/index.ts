@@ -39,6 +39,26 @@ export function readSmtpConfig(
   };
 }
 
+/** Limits of nodemailer in milliseconds, its defaults are minutes. */
+type Timeouts = {
+  connectionTimeout: number;
+  greetingTimeout: number;
+  socketTimeout: number;
+};
+
+function createTransport(config: SmtpConfig, timeouts?: Timeouts): Transporter {
+  return nodemailer.createTransport({
+    host: config.host,
+    port: config.port,
+    secure: config.secure,
+    auth:
+      config.user && config.password
+        ? { user: config.user, pass: config.password }
+        : undefined,
+    ...timeouts,
+  });
+}
+
 let transporter: Transporter | undefined;
 let from: string | undefined;
 
@@ -46,15 +66,7 @@ function getTransporter(): Transporter {
   if (!transporter) {
     const config = readSmtpConfig();
     from = config.from;
-    transporter = nodemailer.createTransport({
-      host: config.host,
-      port: config.port,
-      secure: config.secure,
-      auth:
-        config.user && config.password
-          ? { user: config.user, pass: config.password }
-          : undefined,
-    });
+    transporter = createTransport(config);
   }
   return transporter;
 }
@@ -62,4 +74,21 @@ function getTransporter(): Transporter {
 export async function sendMail(mail: Mail): Promise<void> {
   const transport = getTransporter();
   await transport.sendMail({ from, ...mail });
+}
+
+/** Connects and signs in without sending anything. Throws when that does not work, EAUTH for a refused sign-in. */
+export async function checkMailServer(
+  config: SmtpConfig,
+  timeoutMs: number,
+): Promise<void> {
+  const transport = createTransport(config, {
+    connectionTimeout: timeoutMs,
+    greetingTimeout: timeoutMs,
+    socketTimeout: timeoutMs,
+  });
+  try {
+    await transport.verify();
+  } finally {
+    transport.close();
+  }
 }

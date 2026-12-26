@@ -68,7 +68,7 @@ describe("the content of a page", () => {
     });
   });
 
-  it("keeps the targets that the actor sees, bases as well", async () => {
+  it("keeps the targets that the actor sees", async () => {
     const page = { kind: "page", id: SEEN };
     const targets = [
       page,
@@ -82,17 +82,14 @@ describe("the content of a page", () => {
       { ...page, title: "S" },
       // Deleted for good.
       { ...targets[1], title: null },
+      { ...targets[2], title: "B" },
     ]);
-    query.mockImplementation(async (sql: string) => ({
-      rows: sql.includes("FROM base") ? [{ id: SEEN }] : [],
-    }));
     hideTargets.mockResolvedValue(bytes("some"));
     expect(await read()).toEqual({ content: "some", contentUnreadable: false });
     expect(selectTitles).toHaveBeenCalledWith({ query }, PLACE, targets);
-    expect(query.mock.lastCall![1]).toEqual([[SEEN.toUpperCase(), HIDDEN]]);
     expect(hideTargets.mock.lastCall![0].visible).toEqual([
       expect.objectContaining(page),
-      targets[2],
+      expect.objectContaining(targets[2]),
     ]);
   });
 });

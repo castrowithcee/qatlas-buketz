@@ -1,7 +1,15 @@
 import { randomUUID } from "node:crypto";
 import type { Locator, Page } from "@playwright/test";
 import { baseUrl, filesScanned, psql } from "../integration/stack";
-import { expect, hydrated, reload, sql, test, type Member } from "./fixtures";
+import {
+  expect,
+  goTo,
+  hydrated,
+  reload,
+  sql,
+  test,
+  type Member,
+} from "./fixtures";
 
 const field = (page: Page) =>
   page.getByRole("textbox", { name: "Inhalt der Seite" });
@@ -170,7 +178,7 @@ test("shows a board and a file on the page whose row they are dropped on", async
   ).toBeVisible();
   expect(await stored(page, plan)()).not.toContain("::board");
 
-  await page.goto(`${project.path}/dateien`);
+  await goTo(page, `${project.path}/dateien`);
   const file = main.getByRole("link", { name: "notiz.txt" });
   await dragOver(page, file, await inTree(page, "Plan"));
   await expect(label(page)).toHaveText("In „Plan“ einbetten");
@@ -311,4 +319,30 @@ test("attaches a file from the device dropped anywhere on a task", async ({
   await expect(label(page)).toHaveCount(0);
   expect(await send(article, "drop", "nein.txt")).toBe(true);
   await expect(attached("nein.txt")).toHaveCount(0);
+});
+
+test("puts a base on a page from its own menu", async ({ page, member }) => {
+  await member.signIn();
+  const { plan } = await addTeam(page, member);
+  const { workspace } = member;
+  const id = await post(page, `/workspaces/${workspace.id}/bases`, {
+    name: "Lager",
+  });
+  await page.goto(`/workspaces/${workspace.id}/bases/${id}`);
+  const menu = page.getByRole("button", { name: "Aktionen für Base Lager" });
+  await hydrated(menu);
+  await menu.click();
+  await page.getByRole("menuitem", { name: "In Seite einbetten" }).click();
+  const sheet = page.getByRole("dialog", {
+    name: "„Lager“ in Seite einbetten",
+  });
+  await sheet.getByRole("button", { name: /^Plan/ }).click();
+  await expect(sheet).toBeHidden();
+  await expect(undo(page)).toBeVisible();
+  expect(await stored(page, plan)()).toContain(`base="${id}"`);
+  await undo(page).click();
+  await expect(
+    page.getByText("„Lager“ ist nicht mehr in „Plan“ eingebettet."),
+  ).toBeVisible();
+  expect(await stored(page, plan)()).not.toContain("::base");
 });

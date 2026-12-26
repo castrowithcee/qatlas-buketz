@@ -1,5 +1,8 @@
-import { FIRST_FIELD_TYPES } from "@/lib/bases/fields";
-import { FITS } from "@/lib/bases/formula-plan";
+import {
+  FIRST_FIELD_TYPES,
+  type BaseFieldLookup,
+  type NumberFormat,
+} from "@/lib/bases/fields";
 import {
   BASE_DESCRIPTION_MAX_LENGTH,
   normalizeBaseDescription,
@@ -10,6 +13,7 @@ import {
 } from "@/lib/catalogs/rules";
 import { hasOptions, isComputed, type BaseFieldType } from "@/lib/fields/value";
 import { byName, type Target } from "../mapping";
+import { planCalculations, type Calculations } from "./calculations";
 import {
   isKnownType,
   keyOf,
@@ -61,12 +65,18 @@ export type TargetField = Target & {
   type: BaseFieldType;
   required: boolean;
   hasDefault: boolean;
+  /** Of a number or a formula. */
+  format?: NumberFormat | null;
+  /** Of a formula, with the ids of the fields. Not there when the actor may not see it. */
+  formula?: string | null;
   /** Of a link alone. tableId only when it leads to entries of a table that the actor sees. */
   link: {
     multiple: boolean;
     tableId: string | null;
     otherSideId: string | null;
   } | null;
+  /** Of a lookup, as the actor sees it. */
+  lookup?: BaseFieldLookup | null;
   options: TargetOption[];
 };
 export type TargetTable = Target & { fields: TargetField[] };
@@ -154,14 +164,13 @@ function assign<S extends { id: string; name: string }, T extends Target>(
 const isText = (type: BaseFieldType) => type === "text" || type === "long_text";
 
 /** The type that a new field gets for the values of the source. */
-export function suggestedType(field: SourceField): BaseFieldType {
-  if (field.formula != null) return "text";
-  // The import does not take the contents of files.
-  if (
-    !isKnownType(field.type) ||
-    field.type === "file" ||
-    field.type === "button"
-  ) {
+export function suggestedType(
+  field: SourceField,
+  /** Whether the import has the contents of files. Without them only their names come. */
+  withFiles = false,
+): BaseFieldType {
+  if (field.formula != null) return field.ownFormula ? "formula" : "text";
+  if (!isKnownType(field.type) || (field.type === "file" && !withFiles)) {
     return "text";
   }
   if (field.type === "created_at" || field.type === "updated_at") return "date";
@@ -171,11 +180,18 @@ export function suggestedType(field: SourceField): BaseFieldType {
 }
 
 /** Whether a field of the type can hold values of the source, some of them at least. */
-export function canHold(field: SourceField, type: BaseFieldType): boolean {
+export function canHold(
+  field: SourceField,
+  type: BaseFieldType,
+  withFiles = false,
+): boolean {
   if (type === "link") return linksInside(field);
   if (type === "lookup") return field.type === "lookup" && !field.formula;
-  // Both arrive as text, of files the names.
-  if (type === "formula" || type === "file" || type === "button") return false;
+  if (type === "file") {
+    return withFiles && field.type === "file" && !field.formula;
+  }
+  if (type === "formula") return !!field.ownFormula && field.formula != null;
+  if (type === "button") return field.type === "button";
   // Nothing is written there, both fill themselves.
   if (isComputed(type)) return type === field.type;
   if (linksInside(field)) return false;
@@ -191,9 +207,10 @@ export function canHold(field: SourceField, type: BaseFieldType): boolean {
 /** Notices about a field that follow from the source and the type it gets. */
 function noticesOf(field: SourceField, type: BaseFieldType): BaseNotice[] {
   const notices: BaseNotice[] = [];
-  if (field.formula != null) notices.push("formula");
-  else if (!isKnownType(field.type)) notices.push("unknown_type");
-  else if (field.type === "file") notices.push("files");
+  if (field.formula != null || field.ownFormula) {
+    if (type !== "formula") notices.push("formula");
+  } else if (!isKnownType(field.type)) notices.push("unknown_type");
+  else if (field.type === "file" && type !== "file") notices.push("files");
   else if (field.type === "link" && !linksInside(field)) {
     notices.push("outside_link");
   } else if (field.type === "lookup" && type !== "lookup") {
@@ -207,6 +224,8 @@ function noticesOf(field: SourceField, type: BaseFieldType): BaseNotice[] {
 /** What a new table, field or option is called and how it is described, with what else would be lost. */
 export function newTexts(
   source: Pick<SourceTable, "name" | "description"> | SourceField,
+  /** The one that the field does not calculate itself. */
+  formula = "formula" in source ? source.formula : null,
 ): {
   name: string;
   description: string;
@@ -217,8 +236,8 @@ export function newTexts(
     clean.slice(0, ENTRY_NAME_MAX_LENGTH).trim().toWellFormed() || "Ohne Namen";
   const hints: string[] = [];
   if ("type" in source) {
-    if (source.formula != null) {
-      hints.push(`Formel in der Quelle: ${source.formula.trim()}`);
+    if (formula != null) {
+      hints.push(`Formel in der Quelle: ${formula.trim()}`);
     }
     if (source.formula == null && !isKnownType(source.type)) {
       hints.push(`Typ in der Quelle: ${source.sourceType ?? source.type}`);
@@ -244,6 +263,8 @@ export type FieldPlan = {
   type: BaseFieldType;
   /** Null for a new one. */
   target: TargetField | null;
+  /** For the description of a new one, null when it calculates that itself. As people read it. */
+  formula: string | null;
   options: Map<string, { source: SourceOption; entry: BaseMappingEntry }>;
 };
 export type TablePlan = {
@@ -262,6 +283,7 @@ export type BasePlan = {
   tables: Map<string, TablePlan>;
   /** The account of every person of the source that has one. */
   persons: Map<string, string>;
+  calculations: Calculations;
   /** Everything in the order of tables, fields and options, then the persons. */
   entries: BaseMappingEntry[];
 };
@@ -269,8 +291,12 @@ export type BasePlan = {
 const isLeftOut = (plan: { entry: BaseMappingEntry } | undefined) =>
   !plan || plan.entry.action === "skip";
 
+/** Whether the contents of files come with the source. */
+export const bringsFiles = ({ folders }: Pick<BaseStructure, "folders">) =>
+  folders !== undefined;
+
 export function resolveBaseMapping(
-  structure: Pick<BaseStructure, "tables" | "persons">,
+  structure: Pick<BaseStructure, "tables" | "persons" | "folders">,
   decisions: readonly BaseDecision[],
   to: BaseTargets,
 ): BasePlan {
@@ -314,10 +340,14 @@ export function resolveBaseMapping(
     });
   }
 
-  for (const table of tables.values()) planFields(table, tables, decided, to);
+  const withFiles = bringsFiles(structure);
+  for (const table of tables.values()) {
+    planFields(table, tables, decided, to, withFiles);
+  }
   // Both again, because each may lead to a field of a table that comes later.
   for (const table of tables.values()) pairOtherSides(table, tables);
   for (const table of tables.values()) checkLeads(table, tables);
+  const calculations = settleCalculations(tables);
 
   const entries: BaseMappingEntry[] = [];
   for (const table of tables.values()) {
@@ -332,6 +362,12 @@ export function resolveBaseMapping(
     entries.push(table.entry);
     for (const field of table.fields.values()) {
       planOptions(table, field, decided, to);
+      if (
+        field.entry.action === "new" &&
+        newTexts(field.source, field.formula).isShortened
+      ) {
+        field.entry.notices.push("text_shortened");
+      }
       entries.push(field.entry);
       for (const { entry } of field.options.values()) entries.push(entry);
     }
@@ -361,7 +397,37 @@ export function resolveBaseMapping(
     );
     if (target) persons.set(id, target);
   }
-  return { tables, persons, entries };
+  return { tables, persons, calculations, entries };
+}
+
+/** What cannot be calculated here comes as text, with the results of the source. */
+function settleCalculations(tables: ReadonlyMap<string, TablePlan>) {
+  const { calculations, lost } = planCalculations(tables);
+  for (const field of lost) {
+    if (field.entry.action !== "new") continue;
+    field.type = field.entry.type = "text";
+    field.entry.notices = noticesOf(field.source, "text");
+  }
+  for (const { fields } of tables.values()) {
+    for (const field of fields.values()) {
+      const { source, type, target, entry } = field;
+      if (source.formula == null || entry.action === "skip") continue;
+      if (type !== "formula") {
+        field.formula = source.ownFormula
+          ? calculations.show(field)
+          : source.formula;
+      } else if (target) {
+        const own = calculations.translate(
+          field,
+          (read) => read.target?.id ?? null,
+        );
+        if (own === null || own !== target.formula) {
+          entry.notices.push("formula_changed");
+        }
+      }
+    }
+  }
+  return calculations;
 }
 
 function planFields(
@@ -369,6 +435,7 @@ function planFields(
   tables: ReadonlyMap<string, TablePlan>,
   decided: ReadonlyMap<string, BaseDecision>,
   to: BaseTargets,
+  withFiles: boolean,
 ): void {
   const { source, entry, target } = table;
   const objectOf = (id: string): SourceObject => ({
@@ -377,8 +444,15 @@ function planFields(
     field: null,
     source: id,
   });
+  const originOf = (id: string) =>
+    to.origins.get(originKey("field", source.id, null, id));
   const takes = (field: SourceField, candidate: TargetField) =>
-    canHold(field, candidate.type) &&
+    // One that an archive made keeps its files, also when the names come alone the next time.
+    canHold(
+      field,
+      candidate.type,
+      withFiles || candidate.id === originOf(field.id),
+    ) &&
     // A link leads to the same table as in the source, or nowhere.
     (candidate.type !== "link" ||
       (candidate.link?.tableId != null &&
@@ -386,10 +460,10 @@ function planFields(
           tables.get(field.link?.table ?? "")?.target?.id));
   const assigned = assign(source.fields, target?.fields ?? [], {
     decision: ({ id }) => decided.get(objectKey(objectOf(id))),
-    origin: ({ id }) => to.origins.get(originKey("field", source.id, null, id)),
+    origin: ({ id }) => originOf(id),
     takes,
     suits: (field, candidate) => {
-      const own = suggestedType(field);
+      const own = suggestedType(field, withFiles);
       return (
         takes(field, candidate) &&
         (own === candidate.type ||
@@ -402,12 +476,12 @@ function planFields(
     const isOut = entry.action === "skip";
     const decision = decided.get(objectKey(objectOf(field.id)));
     const chosen =
-      decision?.type && isCreatable(field, decision.type)
+      decision?.type && isCreatable(field, decision.type, withFiles)
         ? decision.type
         : null;
     const found =
       target?.fields.find((candidate) => candidate.id === how.target) ?? null;
-    const type = found?.type ?? chosen ?? suggestedType(field);
+    const type = found?.type ?? chosen ?? suggestedType(field, withFiles);
     const planned: BaseMappingEntry = {
       ...objectOf(field.id),
       ...(isOut
@@ -417,13 +491,11 @@ function planFields(
       type: !isOut && how.action === "new" ? type : null,
       notices: isOut || how.action === "skip" ? [] : noticesOf(field, type),
     };
-    if (planned.action === "new" && newTexts(field).isShortened) {
-      planned.notices.push("text_shortened");
-    }
     table.fields.set(field.id, {
       source: field,
       entry: planned,
       type,
+      formula: null,
       target: isOut ? null : found,
       options: new Map(),
     });
@@ -431,8 +503,13 @@ function planFields(
 }
 
 /** Whether a new field can get the type. */
-export const isCreatable = (field: SourceField, type: BaseFieldType) =>
-  !(isComputed(type) && type !== "lookup") && canHold(field, type);
+export const isCreatable = (
+  field: SourceField,
+  type: BaseFieldType,
+  withFiles: boolean,
+) =>
+  (!isComputed(type) || type === "lookup" || type === "formula") &&
+  canHold(field, type, withFiles);
 
 /** Both sides of a link belong together: the other side of a field that is there is there as well. */
 function pairOtherSides(
@@ -491,25 +568,6 @@ function checkLeads(
     ) {
       entry.notices.push("other_side_apart");
     }
-  }
-  for (const field of fields.values()) {
-    const { source, entry } = field;
-    if (entry.action !== "new" || field.type !== "lookup") continue;
-    const lookup = source.lookup!;
-    const through = fields.get(lookup.link);
-    const isRead = () => {
-      if (through?.type !== "link" || isLeftOut(through)) return false;
-      if (lookup.aggregation === "count") return true;
-      if (lookup.aggregation === null || lookup.field == null) return false;
-      const read = tables
-        .get(through.source.link!.table!)
-        ?.fields.get(lookup.field);
-      return !isLeftOut(read) && FITS[lookup.aggregation](read!.type);
-    };
-    if (isRead()) continue;
-    // Its values stay, but nothing fills them any more.
-    field.type = entry.type = "text";
-    entry.notices = ["lookup_as_text"];
   }
 }
 
@@ -587,7 +645,7 @@ const TARGET_MESSAGE: Record<BaseMappingKind, string> = {
  * are stored.
  */
 export function changeBaseDecisions(
-  structure: Pick<BaseStructure, "tables" | "persons">,
+  structure: Pick<BaseStructure, "tables" | "persons" | "folders">,
   current: readonly BaseDecision[],
   change: readonly BaseDecision[],
   to: BaseTargets,
@@ -661,7 +719,7 @@ export function changeBaseDecisions(
       const source = tables
         .get(one.table!)!
         .fields.find(({ id }) => id === one.source)!;
-      if (!isCreatable(source, one.type)) {
+      if (!isCreatable(source, one.type, bringsFiles(structure))) {
         return invalid(
           index,
           "type",

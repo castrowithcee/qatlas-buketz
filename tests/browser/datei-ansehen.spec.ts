@@ -87,6 +87,14 @@ test("opens a file in its project and closes back into the folder", async ({
   ).toHaveAttribute("aria-current", "true");
   const picture = page.getByRole("group", { name: /^Bild „bild\.png“/ });
   await hydrated(picture.getByRole("button", { name: "Vergrößern" }));
+  // Without its picture the box is empty and leaves no room to move.
+  await expect
+    .poll(() =>
+      picture
+        .getByRole("img")
+        .evaluate((node: HTMLImageElement) => node.naturalWidth),
+    )
+    .toBe(512);
   await picture.focus();
   await page.keyboard.press("+");
   await expect(

@@ -1,3 +1,4 @@
+import { BASE_NOT_PROTECTED } from "./base-protection";
 import { z } from "zod";
 import { MAX_WRITTEN_ENTRIES } from "@/lib/bases/rules";
 import { errorSchema, versionField, type Endpoint } from "../contract";
@@ -57,6 +58,22 @@ export const baseRestorationSchema = z.strictObject({ version: versionField });
 const hiddenNumber = z.int().meta({
   description: "How many more there are that the account may not see.",
 });
+export const shownOnSchema = z.object({
+  pageCount: z.int().meta({
+    description:
+      "Pages that show it and no longer do, until it is restored. Those in personal areas are not counted anywhere here.",
+  }),
+  pages: z.array(z.object({ id: z.uuid(), title: z.string() })).meta({
+    description: "The first 10 that the account sees, by title.",
+  }),
+  hiddenPageCount: z.int().meta({
+    description: "How many of pageCount the account may not see.",
+  }),
+  publicCount: z.int().meta({
+    description:
+      "How often it is shown to everybody on a page with a public link. That ends for good and does not come back with a restoration.",
+  }),
+});
 const previewSchema = z.object({
   restorableUntil: restorableUntil.meta({
     description:
@@ -113,6 +130,9 @@ const previewSchema = z.object({
   ruleCount: z.int().meta({
     description:
       "Rules of the base that rest until the table is restored, or that need the field, itself or through a formula, and are halted without it. 0 for entries.",
+  }),
+  shownOn: shownOnSchema.nullable().meta({
+    description: "Of a table where pages show it, otherwise null.",
   }),
 });
 
@@ -205,12 +225,9 @@ const FIELD = `${TABLE}/fields/{fieldId}`;
 const ENTRIES = `${TABLE}/entries`;
 const ENTRY = `${ENTRIES}/{entryId}`;
 const RULE = {
-  table:
-    "Needs the permission to manage the base. An archived base answers 409 base_archived.",
-  field:
-    "Needs the permission to manage the base, of a link field with another side also the base of that. An archived one answers 409 base_archived.",
-  entry:
-    "Needs the permission to edit in the base. An archived base answers 409 base_archived.",
+  table: `Needs the permission to manage the base. An archived base answers 409 base_archived. ${BASE_NOT_PROTECTED}`,
+  field: `Needs the permission to manage the base, of a link field with another side also the base of that. An archived one answers 409 base_archived. ${BASE_NOT_PROTECTED}`,
+  entry: `Needs the permission to edit in the base. An archived base answers 409 base_archived. ${BASE_NOT_PROTECTED}`,
 };
 const TRASH =
   "Needs the version in If-Match. Until restorableUntil it can be restored, meanwhile only the trash shows it.";
@@ -310,6 +327,7 @@ export const baseTrashEndpoints: Endpoint[] = [
     method: "DELETE",
     path: ENTRY,
     summary: "Move an entry to the trash",
+    operationKey: true,
     description: `${RULE.entry} Its comments go along, the files that it names stay where they are. At the entries that it is linked with, these links are gone meanwhile. Needs the current version, an older one answers 409 version_conflict. ${TRASH}`,
     params: baseEntryParamsSchema,
     responses: { 200: trashedSchema },
@@ -319,6 +337,7 @@ export const baseTrashEndpoints: Endpoint[] = [
     method: "POST",
     path: `${ENTRY}/restore`,
     summary: "Restore an entry from the trash",
+    operationKey: true,
     description: `${RULE.entry} It comes back with its values, links, comments and files, where it stood. A file that was deleted meanwhile counts as unavailable. What was linked meanwhile stays as it is. ${RESTORE}`,
     params: baseEntryParamsSchema,
     body: baseRestorationSchema,
@@ -329,6 +348,7 @@ export const baseTrashEndpoints: Endpoint[] = [
     method: "POST",
     path: `${ENTRIES}/delete`,
     summary: "Move many entries to the trash",
+    operationKey: true,
     description: `${RULE.entry} ${MANY}`,
     params: baseFieldTableParamsSchema,
     body: baseEntryListSchema,
@@ -354,6 +374,7 @@ export const baseTrashEndpoints: Endpoint[] = [
     method: "POST",
     path: `${ENTRIES}/restore`,
     summary: "Restore many entries from the trash",
+    operationKey: true,
     description: `${RULE.entry} ${MANY}`,
     params: baseFieldTableParamsSchema,
     body: baseEntryListSchema,

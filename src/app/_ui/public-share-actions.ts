@@ -8,7 +8,9 @@ import { getSessionActor } from "@/lib/auth/access";
 import type { Actor } from "@/lib/auth/actor";
 import { readAuthEnv } from "@/lib/auth/config";
 import { getPage } from "@/lib/pages";
+import type { AdministrationDenied } from "@/lib/permissions";
 import {
+  allowPublicApps,
   allowPublicShares,
   changePublicShare,
   endPublicShare,
@@ -172,25 +174,34 @@ const ALLOW = z.object({
   confirmed: z.int().nonnegative().nullable(),
 });
 
-export async function allowPublicSharesAction(
+type Allowed<Asked> =
+  { status: "changed" } | Asked | { status: "refused"; message: string };
+
+/** Runs the switch of an owner, and says why nothing changed. */
+async function allow<Asked extends { status: "confirmation_required" }>(
   input: z.infer<typeof ALLOW>,
-): Promise<
-  | { status: "changed" }
-  | { status: "confirmation_required"; shares: number }
-  | { status: "refused"; message: string }
-> {
+  work: (
+    actor: Actor,
+    workspaceId: string,
+    change: Omit<z.infer<typeof ALLOW>, "workspaceId">,
+  ) => Promise<
+    | { status: "changed" }
+    | Asked
+    | { status: "version_conflict" | AdministrationDenied }
+  >,
+): Promise<Allowed<Asked>> {
   const actor = await currentActor();
   if (!actor) return { status: "refused", message: SIGNED_OUT };
   const parsed = ALLOW.safeParse(input);
   if (!parsed.success) return { status: "refused", message: INVALID };
   const { workspaceId, ...change } = parsed.data;
-  const result = await allowPublicShares(actor, workspaceId, change);
+  const result = await work(actor, workspaceId, change);
   switch (result.status) {
     case "confirmation_required":
-      return result;
+      return result as Asked;
     case "changed":
       refresh();
-      return result;
+      return { status: "changed" };
     case "version_conflict":
       refresh();
       return {
@@ -205,3 +216,15 @@ export async function allowPublicSharesAction(
       };
   }
 }
+
+export const allowPublicSharesAction = async (input: z.infer<typeof ALLOW>) =>
+  allow<{ status: "confirmation_required"; shares: number }>(
+    input,
+    allowPublicShares,
+  );
+
+export const allowPublicAppsAction = async (input: z.infer<typeof ALLOW>) =>
+  allow<{ status: "confirmation_required"; apps: number }>(
+    input,
+    allowPublicApps,
+  );

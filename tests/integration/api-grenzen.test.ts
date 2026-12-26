@@ -2,7 +2,7 @@ import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { DEFAULT_LIMIT_VALUES } from "@/lib/rate-limit/values";
 import { createApiTokenValue } from "@/lib/tokens/token";
-import { formOf, postForm } from "./forms";
+import { callByName } from "./forms";
 import {
   baseUrl,
   compose,
@@ -582,24 +582,18 @@ SELECT 'changed ' || count(*) FROM changed;`;
 
   it("are chosen on the page of the tokens, which names them", async () => {
     const page = "/konto/tokens";
-    const open = async () =>
-      (
-        await fetch(new URL(page, baseUrl), {
-          headers: { Cookie: cookies.peer },
-        })
-      ).text();
-    const create = async (requests: string) => {
-      const answer = await postForm(
-        page,
-        cookies.peer,
-        formOf(await open(), 'name="readOnly"'),
-        { name: `Eng ${run}`, requests, concurrent: "2" },
-      );
-      return (await answer.text()).replaceAll("<!-- -->", "");
-    };
+    const create = (requests: string) =>
+      callByName("createTokenAction", page, cookies.peer, [
+        ["name", `Eng ${run}`],
+        ["requests", requests],
+        ["concurrent", "2"],
+      ]);
     expect(await create("0")).toContain("keine zulässige Zahl");
     const created = await create("70");
-    expect(created).toContain(
+    const listed = await fetch(new URL(page, baseUrl), {
+      headers: { Cookie: cookies.peer },
+    });
+    expect((await listed.text()).replaceAll("<!-- -->", "")).toContain(
       "Höchstens 70 Anfragen je Minute, 2 gleichzeitige Anfragen",
     );
     const token = created.match(/bkt_[A-Za-z0-9_-]{43}/)![0];

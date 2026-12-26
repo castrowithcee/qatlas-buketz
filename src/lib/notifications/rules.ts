@@ -31,7 +31,24 @@ export const INSPECTION_EVENTS = [
   "inspection_rule",
   "area_deletion",
 ] as const;
-export type ToldEvent = NotificationEvent | (typeof INSPECTION_EVENTS)[number];
+/** As these: an owner deleted the workspace or took it back. For all its owners. */
+export const WORKSPACE_EVENTS = [
+  "workspace_deleted",
+  "workspace_restored",
+] as const;
+/**
+ * The same for the domain of a public teamspace: its DNS record is missing, and it is served no longer.
+ * For those who manage the teamspace.
+ */
+export const DOMAIN_EVENTS = ["domain_lost", "domain_ended"] as const;
+/** The same for a public app that will soon take no more entries today. For those who manage its base. */
+export const PUBLIC_APP_EVENTS = ["app_limit"] as const;
+export type ToldEvent =
+  | NotificationEvent
+  | (typeof INSPECTION_EVENTS)[number]
+  | (typeof WORKSPACE_EVENTS)[number]
+  | (typeof DOMAIN_EVENTS)[number]
+  | (typeof PUBLIC_APP_EVENTS)[number];
 
 /** Where an account wants to hear of an event. The defaults are in app.notification_default. */
 export type NotificationSetting<Event = NotificationEvent> = {

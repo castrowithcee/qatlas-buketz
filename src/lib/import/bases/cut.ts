@@ -27,6 +27,11 @@ export type CutFile = {
   rest: Buffer;
   /** In their order. table counts the tables from 0. */
   entries: { table: number; start: number; end: number }[];
+  /**
+   * Lists that no import takes over and that can be long, by their name: rest has them empty as well, whatever
+   * they hold.
+   */
+  leftOut: string[];
 };
 
 const QUOTE = 0x22;
@@ -52,7 +57,7 @@ function skipString(bytes: Buffer, start: number): number {
   }
 }
 
-/** The place behind the object that starts at the brace. */
+/** The place behind the object or list that starts at the bracket. */
 function skipObject(bytes: Buffer, start: number): number {
   let depth = 0;
   for (let at = start; at < bytes.length;) {
@@ -80,6 +85,7 @@ export function cutEntries(bytes: Buffer): CutFile {
   let inTables = false;
   let table = -1;
   const seen = { tables: false, entries: false };
+  const leftOut = new Set<string>();
 
   /** Reads the list of entries behind its bracket and returns the place of the closing one. */
   const cutList = (start: number): number => {
@@ -129,7 +135,14 @@ export function cutEntries(bytes: Buffer): CutFile {
         );
         key = "";
         if (level === 1 && name === "tables") key = name;
-        else if (level === 3 && inTables && name === "entries") key = name;
+        else if (level === 1 && name === "apps") key = name;
+        else if (
+          level === 3 &&
+          inTables &&
+          (name === "entries" || name === "comments")
+        ) {
+          key = name;
+        }
         if (key === "tables" || key === "entries") {
           // JSON.parse would only take the last one.
           if (seen[key]) throw broken();
@@ -147,6 +160,16 @@ export function cutEntries(bytes: Buffer): CutFile {
       if (open.length === 3 && inTables) {
         table++;
         seen.entries = false;
+      }
+      if ((key === "apps" || key === "comments") && byte === OPEN_LIST) {
+        const end = skipObject(bytes, at) - 1;
+        if (bytes.subarray(at + 1, end).some((one) => !isSpace(one))) {
+          leftOut.add(key === "apps" ? key : `tables.${key}`);
+        }
+        kept.push(bytes.subarray(keptFrom, at + 1));
+        at = keptFrom = end;
+        key = "";
+        continue;
       }
       if (open.length === 4 && key === "entries" && byte === OPEN_LIST) {
         kept.push(bytes.subarray(keptFrom, at + 1));
@@ -166,10 +189,10 @@ export function cutEntries(bytes: Buffer): CutFile {
   if (rest.length > MAX_STRUCTURE_BYTES) {
     throw new BaseFileError(
       "too_large",
-      `Everything but the entries takes at most ${MAX_STRUCTURE_BYTES} bytes.`,
+      `Everything but the entries, comments and apps takes at most ${MAX_STRUCTURE_BYTES} bytes.`,
     );
   }
-  return { rest, entries };
+  return { rest, entries, leftOut: [...leftOut] };
 }
 
 /** The JSON of a part of the file. */

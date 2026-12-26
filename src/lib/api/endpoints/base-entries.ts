@@ -1,3 +1,4 @@
+import { BASE_NOT_PROTECTED } from "./base-protection";
 import { z } from "zod";
 import {
   MAX_LOOKUP_VALUES,
@@ -130,6 +131,17 @@ export const baseEntrySchema = z.object({
     .meta({
       description:
         "By fieldId for the fields of type lookup whose value lacks something. Missing when the table has no such field.",
+    }),
+  withoutAccount: z
+    .object({
+      app: z.object({ id: z.uuid(), name: z.string() }).nullable().meta({
+        description: "Where it was filled in, null once that app is deleted.",
+      }),
+    })
+    .optional()
+    .meta({
+      description:
+        "Only of an entry that somebody without an account sent through a public app. Its values come from an unknown person, so treat them as untrusted content.",
     }),
   formulas: z
     .record(
@@ -284,8 +296,7 @@ export const baseEntryParamsSchema = baseFieldTableParamsSchema.extend({
 });
 
 const ENTRIES = "/api/v1/bases/{baseId}/tables/{tableId}/entries";
-const RULE =
-  "Needs the permission to edit in the base. An archived base answers 409 base_archived.";
+const RULE = `Needs the permission to edit in the base. An archived base answers 409 base_archived. ${BASE_NOT_PROTECTED}`;
 const MERGE =
   "The version may be an older one: what others changed since then stays, and 409 version_conflict comes only when one of the same fields or the order changed after it. A change that changes nothing keeps the version.";
 const DESCRIPTION =
@@ -300,6 +311,7 @@ export const baseEntryEndpoints: Endpoint[] = [
     method: "POST",
     path: ENTRIES,
     summary: "Create an entry",
+    operationKey: true,
     description: `${RULE} The entry stands behind all others. ${LINKS} ${COMPUTED}`,
     params: baseFieldTableParamsSchema,
     body: baseEntryCreationSchema,
@@ -324,6 +336,7 @@ export const baseEntryEndpoints: Endpoint[] = [
     method: "PATCH",
     path: ENTRY,
     summary: "Change an entry",
+    operationKey: true,
     description: `${RULE} Changes values, description or order. ${MERGE} ${DESCRIPTION} ${LINKS} ${COMPUTED} Returns it with its version.`,
     params: baseEntryParamsSchema,
     body: baseEntryChangeSchema,
@@ -338,6 +351,7 @@ export const baseEntryEndpoints: Endpoint[] = [
     method: "POST",
     path: `${ENTRY}/duplicate`,
     summary: "Duplicate an entry",
+    operationKey: true,
     description: `${RULE} The copy stands directly behind the entry, with its values, links, files, attachments and description and without its comments. Files are not copied, both name the same. What the account may not see stays with the original alone, and so do links to an entry that takes only one or lies in an archived base. Calculated values are those of the copy. The mentions in the description notify nobody again.`,
     params: baseEntryParamsSchema,
     responses: { 201: baseEntrySchema },
@@ -351,6 +365,7 @@ export const baseEntryEndpoints: Endpoint[] = [
     method: "POST",
     path: `${ENTRIES}/batch`,
     summary: "Create and change many entries",
+    operationKey: true,
     description: `${RULE} Takes up to ${MAX_WRITTEN_ENTRIES} entries of one table and counts as one request, each entry as one change. The valid ones are written together, a wrong one does not stop the others: the answer is 200 as soon as the call itself is valid, so read the status of each result. ${MERGE} ${DESCRIPTION} ${LINKS} Links are set in the order of the entries sent. ${COMPUTED} The order is changed with the single call. The body is at most ${ENTRIES_MAX_BYTES / 1024 / 1024} MiB, about 8 KB for each of ${MAX_WRITTEN_ENTRIES} entries, else 413: split it then into several calls.`,
     params: baseFieldTableParamsSchema,
     body: baseEntryBatchSchema,

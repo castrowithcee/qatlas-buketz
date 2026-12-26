@@ -1,10 +1,15 @@
+import { BASE_NOT_PROTECTED } from "./base-protection";
 import { z } from "zod";
 import { SYMBOL_IMAGE_MAX_BYTES } from "@/lib/symbols/rules";
 import type { Endpoint } from "../contract";
 import { listQuery } from "../query";
 import { baseParamsSchema } from "./bases";
 import { boardParamsSchema } from "./boards";
-import { pageParamsSchema, teamspaceParamsSchema } from "./projektwissen";
+import {
+  NOT_LOCKED,
+  pageParamsSchema,
+  teamspaceParamsSchema,
+} from "./projektwissen";
 import { symbolSchema } from "./symbol-schema";
 import { projectParamsSchema, workspaceParamsSchema } from "./zugriff";
 
@@ -78,13 +83,13 @@ const TARGETS = [
     kind: "base",
     path: "/api/v1/bases/{baseId}",
     reads: "For everybody who may see the base.",
-    writes: "Needs the permission to manage the base.",
+    writes: `Needs the permission to manage the base. ${BASE_NOT_PROTECTED}`,
   },
   {
     kind: "page",
     path: "/api/v1/pages/{pageId}",
     reads: "For everybody who may see the page.",
-    writes: "Needs the permission to edit in the place of the page.",
+    writes: `Needs the permission to edit in the place of the page. ${NOT_LOCKED}`,
   },
   {
     kind: "board",

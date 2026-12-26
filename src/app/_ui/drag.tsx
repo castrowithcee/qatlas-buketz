@@ -84,9 +84,9 @@ export function dropOf(
 }
 
 /** Pointer travel before a press counts as dragging. */
-const THRESHOLD = 4;
+export const THRESHOLD = 4;
 /** Distance to the edge of the window or area at which it scrolls along. */
-const EDGE = 64;
+export const EDGE = 64;
 /** Pointer travel towards a side before the area scrolls there: a handle may lie at its edge. */
 const SIDEWAYS = 16;
 /** How long a finger stays before it picks up. Shorter than what browsers take for their menu. */
@@ -234,7 +234,7 @@ export function scrollerOf(inside: Element | null): Element | null {
 }
 
 /** The release of a dragged card must not click the link in it, also after Escape. */
-function swallowClick() {
+export function swallowClick() {
   const swallow = (event: Event) => {
     event.preventDefault();
     event.stopPropagation();

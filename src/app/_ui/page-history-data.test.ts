@@ -13,6 +13,7 @@ const entry = (rest: Partial<PageHistoryEntry>): PageHistoryEntry => ({
   actors: [],
   createdAt: "2026-12-24T11:00:00.000Z",
   hasContent: false,
+  isFirst: false,
   before: { title: "Neu", type: "plan" },
   ...rest,
 });
@@ -29,7 +30,7 @@ describe("pageHistoryItem", () => {
   });
 
   it("lets only an entry with content be compared", () => {
-    expect(item({ before: null })).toMatchObject({
+    expect(item({ isFirst: true, before: null })).toMatchObject({
       kind: "content",
       text: "hat die Seite angelegt",
       version: undefined,
@@ -45,5 +46,18 @@ describe("pageHistoryItem", () => {
     expect(
       item({ hasContent: true, reason: "requested", name: "Abnahme" }),
     ).toMatchObject({ note: "Von Hand gesichert: Abnahme", alone: true });
+  });
+
+  it("takes an entry behind a hidden one neither for the first nor for more than it is", () => {
+    expect(item({ before: null })).toMatchObject({
+      kind: "details",
+      text: "hat den Titel oder den Typ geändert",
+      alone: false,
+    });
+    expect(item({ hasContent: true, before: null })).toMatchObject({
+      kind: "content",
+      text: "hat die Seite bearbeitet",
+      version: 4,
+    });
   });
 });

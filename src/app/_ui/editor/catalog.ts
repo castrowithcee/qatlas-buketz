@@ -2,7 +2,16 @@
 
 import type { IconName } from "../icons";
 import { selectedBlocks, type FindBlocks } from "./block-range";
-import { openBoardPicker } from "./boards/open";
+import {
+  openAppPicker,
+  openBasePicker,
+  openBoardPicker,
+  openChartPicker,
+  openButtonPicker,
+  openFigurePicker,
+  openFormPicker,
+  openNewBase,
+} from "./boards/open";
 import type { Change } from "./change";
 import type { Schema } from "@tiptap/pm/model";
 import { convertBlocks, hasBlock, type Target } from "./convert";
@@ -126,6 +135,62 @@ export const CATALOG: CatalogBlock[] = [
     icon: "layers",
     target: { type: "board" },
     insert: openBoardPicker,
+  },
+  {
+    id: "base",
+    label: "Base",
+    words: ["datenbank", "einträge", "eintraege", "einbetten"],
+    icon: "database",
+    target: { type: "base" },
+    insert: openBasePicker,
+  },
+  {
+    id: "app",
+    label: "App",
+    words: ["portal", "anwendung", "einbetten"],
+    icon: "appWindow",
+    target: { type: "app" },
+    insert: openAppPicker,
+  },
+  {
+    id: "newBase",
+    label: "Neue Base",
+    words: ["datenbank", "base anlegen", "einträge", "eintraege"],
+    icon: "database",
+    target: { type: "base" },
+    insert: openNewBase,
+  },
+  {
+    id: "chart",
+    label: "Diagramm",
+    words: ["chart", "säulen", "saeulen", "balken", "kurve", "ring"],
+    icon: "chartColumn",
+    target: { type: "base" },
+    insert: openChartPicker,
+  },
+  {
+    id: "figure",
+    label: "Kennzahl",
+    words: ["zahl", "summe", "anzahl", "durchschnitt", "kpi"],
+    icon: "hash",
+    target: { type: "base" },
+    insert: openFigurePicker,
+  },
+  {
+    id: "form",
+    label: "Formular",
+    words: ["eintrag erfassen", "eingabe", "absenden"],
+    icon: "edit",
+    target: { type: "form" },
+    insert: openFormPicker,
+  },
+  {
+    id: "button",
+    label: "Knopf",
+    words: ["button", "regel", "auslösen", "ausloesen", "automatisierung"],
+    icon: "button",
+    target: { type: "button" },
+    insert: openButtonPicker,
   },
   block(
     "callout",

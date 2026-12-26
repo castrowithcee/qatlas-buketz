@@ -50,7 +50,7 @@ import {
   type PagePlace,
 } from "./read";
 import { PAGE_MOVE_MAX_PAGES } from "./rules";
-import { lockTreeOf, recordPage } from "./write";
+import { lockTreeOf, mayAddBelow, recordPage, refuseLeaving } from "./write";
 
 /**
  * Moving a page, inside its place or with everything below it to another place of the workspace.
@@ -68,6 +68,8 @@ export type Source = {
 };
 
 type AccessRefusal = { status: "not_found" | "forbidden" };
+/** Only others may change the page, one below it, or what comes below the new parent. Never which of them. */
+type Restricted = { status: "restricted" };
 
 /** The page as it is under the lock of its tree, if the actor may edit it. */
 export async function selectSource(
@@ -124,6 +126,7 @@ const orderOf = (placeId: string, parentId: string | null) =>
 export type MovePageResult =
   | { status: "moved"; page: Page; before: PageStanding }
   | AccessRefusal
+  | Restricted
   | {
       status:
         | "unknown_parent"
@@ -150,11 +153,23 @@ export function movePage(
     await lockTreeOf(client, id);
     const source = await selectSource(client, id);
     if (source.status !== "ok") return source;
+    const { rows: found } = await client.query<{ allowed: boolean }>(
+      "SELECT app.may_move_page($1) AS allowed",
+      [id],
+    );
+    if (!found[0]!.allowed) return { status: "restricted" as const };
+    if (parentId !== source.parentId) await lockEditorGroups(client, [id]);
     const conflict = await lockVersion(client, "page", id, input.version);
     if (conflict) return conflict;
     if (parentId !== null) {
       if (!(await isPageOf(client, source.placeId, parentId))) {
         return { status: "unknown_parent" as const };
+      }
+      if (
+        parentId !== source.parentId &&
+        !(await mayAddBelow(client, parentId))
+      ) {
+        return { status: "restricted" as const };
       }
       const above = await client.query(
         `WITH RECURSIVE above (id) AS (
@@ -256,6 +271,9 @@ export function listPageMoveTargets(
 
 export type PlaceMoveRefusal =
   | AccessRefusal
+  | Restricted
+  /** One of the pages is restricted, and the actor does not manage its place. */
+  | { status: "managers_only" }
   /** No place of this workspace that the actor sees. */
   | { status: "place_not_found" }
   | { status: "place_forbidden" }
@@ -288,6 +306,18 @@ export async function selectSubtree(
   return rows.map(({ id }) => id);
 }
 
+/**
+ * The groups that app.page_editor names for the pages, those below them and those that wait for one of them at the
+ * top stay there until the transaction ends. Comes after the lock of the tree and before those of the places,
+ * which whoever ends a group takes behind it.
+ */
+export async function lockEditorGroups(
+  client: PoolClient,
+  ids: string[],
+): Promise<void> {
+  await client.query("SELECT app.lock_page_editor_groups($1::uuid[])", [ids]);
+}
+
 /** Holds off writers of the content until the transaction ends. */
 export async function lockPages(
   client: PoolClient,
@@ -312,6 +342,8 @@ async function selectTransfer(
   const ids = await selectSubtree(client, pageId);
   if (ids.length > PAGE_MOVE_MAX_PAGES) return { status: "too_many_pages" };
   const stays = source.placeId === target.id.toLowerCase();
+  const refusal = stays ? null : await refuseLeaving(client, ids);
+  if (refusal) return refusal;
   return {
     status: "ok",
     source,
@@ -394,6 +426,9 @@ export async function previewPageMove(
       const transfer = await selectTransfer(client, pageId, target);
       if (transfer.status !== "ok") return transfer;
       if (transfer.archived) return { status: "archived" as const };
+      if (!(await mayAddBelow(client, parentId))) {
+        return { status: "restricted" as const };
+      }
       const { ids, pages, source } = transfer;
       if (ids.length === 0) {
         return {
@@ -449,9 +484,9 @@ export type MovePageToPlaceResult =
 /**
  * Moves a page with everything below it and all versions to another place, all or nothing: to the
  * end of its top level, or below the page and behind the one that `to` names, as in movePage.
- * Needs project.edit in both places. In its own place nothing changes. The files that nothing else
- * uses go along, the others only as copies with copyLeft. Throws a ConversionError when there is no
- * time to read the pages.
+ * Needs project.edit in both places, and project.manage in the old one while a page of them is
+ * restricted. In its own place nothing changes. The files that nothing else uses go along, the others
+ * only as copies with copyLeft. Throws a ConversionError when there is no time to read the pages.
  */
 export function movePageToPlace(
   actor: Actor,
@@ -492,6 +527,7 @@ function move(
       if (only?.some(({ folderId }) => folderId !== null)) {
         await lockFolderTree(client, source.workspaceId);
       }
+      await lockEditorGroups(client, [id]);
       await lockPlaces(client, [source.placeId, target.id]);
       const { rows } = await client.query<{ open: boolean }>(
         "SELECT app.place_is_open($1) AS open",
@@ -508,6 +544,9 @@ function move(
     if (ids.length > 0) {
       if (parentId !== null && !(await isPageOf(client, target.id, parentId))) {
         return { status: "unknown_parent" as const };
+      }
+      if (!(await mayAddBelow(client, parentId))) {
+        return { status: "restricted" as const };
       }
       const position =
         to.after === undefined

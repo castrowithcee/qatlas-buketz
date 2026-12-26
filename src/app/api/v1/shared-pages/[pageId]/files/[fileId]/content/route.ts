@@ -17,7 +17,7 @@ export const GET = apiRoute(
       params,
       "parameter",
     );
-    const { disposition } = parseQuery(
+    const { disposition, purpose } = parseQuery(
       fileContentQuerySchema,
       new URL(request.url),
     );
@@ -28,6 +28,7 @@ export const GET = apiRoute(
       file,
       `"${file.sha256}"`,
       disposition === "inline",
+      purpose === "open" ? fileId : undefined,
     );
   },
 );

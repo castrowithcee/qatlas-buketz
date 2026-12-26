@@ -7,8 +7,9 @@
 //     node <file>.js
 //
 // Afterwards it writes a thousand entries in one call, and tells how long the worker takes to bring
-// everything into the search. Without a worker for that it leaves this out, so that the script also runs
-// on an earlier version.
+// everything into the search. In the end it changes a value of ten thousand entries, a thousand in a call,
+// and tells what the history takes for ten thousand changes of the import and of these calls, with its
+// indexes. It leaves out what the version does not have yet, so that the script also runs on an earlier one.
 //
 // Refuses a database that holds accounts. No worker may run on it, because the script does the jobs
 // itself. MEASURE_ENTRIES sets the entries of both tables together (default 10000), MEASURE_LINKS the
@@ -320,6 +321,68 @@ async function indexWaiting(admin: Client): Promise<Times> {
   return [["search, by the worker", performance.now() - start]];
 }
 
+const HISTORY = ["line", "part", "change", "conversion"].map(
+  (name) => `app.base_history_${name}`,
+);
+/** The changes in the history and what it takes on disk, null on a version without one. */
+async function historySize(
+  admin: Client,
+): Promise<{ changes: number; bytes: number } | null> {
+  const { rows } = await admin.query<{ known: boolean }>(
+    "SELECT to_regclass('app.base_history_change') IS NOT NULL AS known",
+  );
+  if (!rows[0]!.known) return null;
+  // Without the rows that updates have left behind, which later ones fill again.
+  await admin.query(`VACUUM FULL ${HISTORY.join(", ")}`);
+  const size = await admin.query<{ changes: number; bytes: number }>(
+    `SELECT (SELECT count(*) FROM app.base_history_change)::float8 AS changes,
+            (SELECT sum(pg_total_relation_size(name::regclass)) FROM unnest($1::text[]) name)::float8 AS bytes`,
+    [HISTORY],
+  );
+  return size.rows[0]!;
+}
+
+/** Changes a number in ten thousand entries, a thousand in a call. */
+async function changeValues(
+  admin: Client,
+  actor: Actor,
+  base: string,
+): Promise<Times> {
+  const { rows } = await admin.query<{
+    table: string;
+    field: string;
+    entries: { id: string; version: number }[];
+  }>(
+    `SELECT t.id AS "table",
+            (SELECT f.id FROM app.base_field f WHERE f.table_id = t.id AND f.type = 'number' ORDER BY f.position LIMIT 1) AS field,
+            (SELECT json_agg(json_build_object('id', e.id, 'version', e.version) ORDER BY e.position, e.id)
+               FROM app.base_entry e WHERE e.table_id = t.id) AS entries
+       FROM app.base_table t WHERE t.base_id = $1`,
+    [base],
+  );
+  const calls = rows
+    .flatMap(({ table, field, entries }) =>
+      Array.from({ length: Math.ceil(entries.length / 1000) }, (_, n) => ({
+        table,
+        inputs: entries
+          .slice(n * 1000, n * 1000 + 1000)
+          .map(({ id, version }, k) => ({
+            id,
+            version,
+            values: { [field]: n * 1000 + k + 0.5 },
+          })),
+      })),
+    )
+    .slice(0, 10);
+  const start = performance.now();
+  for (const { table, inputs } of calls) {
+    ok(await writeBaseEntries(actor, base, table, inputs), "written");
+  }
+  return [
+    [`one value in ${calls.length} calls of 1000`, performance.now() - start],
+  ];
+}
+
 async function measure(admin: Client): Promise<void> {
   const { actor, ws } = await setup(admin);
   const file = makeFile();
@@ -340,6 +403,7 @@ async function measure(admin: Client): Promise<void> {
       columns.set(key, [...(columns.get(key) ?? []), ms]);
     }
   };
+  let last = "";
   for (let run = 0; run < RUNS; run++) {
     const base = await newBase(admin, ws, actor);
     const first = await importInto(admin, actor, base, file);
@@ -364,7 +428,11 @@ async function measure(admin: Client): Promise<void> {
     }
     keep("then", await writeAtOnce(admin, actor, base));
     keep("then", await indexWaiting(admin));
+    last = base;
   }
+  const imported = await historySize(admin);
+  keep("last", await changeValues(admin, actor, last));
+  const changed = await historySize(admin);
   console.log("\n| Step | Median ms | Maximum ms |\n| --- | ---: | ---: |");
   for (const [step, all] of columns) {
     const sorted = all.toSorted((a, b) => a - b);
@@ -373,6 +441,18 @@ async function measure(admin: Client): Promise<void> {
       `| ${step} | ${median.toFixed(0)} | ${sorted.at(-1)!.toFixed(0)} |`,
     );
   }
+  if (!imported || !changed) return;
+  const tell = (what: string, changes: number, bytes: number) =>
+    console.log(
+      `${what}: ${changes} changes, ${((bytes / changes) * (10_000 / 1_048_576)).toFixed(1)} MiB for 10,000`,
+    );
+  console.log("\nHistory with its indexes:");
+  tell("Imported and created", imported.changes, imported.bytes);
+  tell(
+    "One value changed",
+    changed.changes - imported.changes,
+    changed.bytes - imported.bytes,
+  );
 }
 
 async function main(): Promise<void> {
@@ -395,6 +475,9 @@ async function main(): Promise<void> {
     DB_NAME: app.pathname.slice(1),
     DB_USER: app.username,
     DB_PASSWORD: decodeURIComponent(app.password),
+    // Only to tell the addresses of the instance from others, nothing is signed.
+    PUBLIC_URL: "http://measure.test",
+    BETTER_AUTH_SECRET: "x".repeat(32),
     STORAGE_DRIVER: "filesystem",
     STORAGE_PATH: storage,
   });

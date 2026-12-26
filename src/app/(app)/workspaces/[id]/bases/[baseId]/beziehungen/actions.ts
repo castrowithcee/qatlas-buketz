@@ -1,5 +1,6 @@
 "use server";
 
+import { BASE_PROTECTED } from "@/app/_ui/base-locked";
 import { refresh } from "next/cache";
 import { actor } from "@/app/_ui/field-actions";
 import { arrangeBaseDiagram, getBase, type DiagramPosition } from "@/lib/bases";
@@ -8,6 +9,7 @@ const REFUSALS = {
   not_found: "Diese Base gibt es hier nicht.",
   forbidden: "Dafür fehlt dir die Berechtigung.",
   archived: "Die Base ist archiviert.",
+  ...BASE_PROTECTED,
   invalid_position: "Die Anordnung hat sich inzwischen geändert.",
 } as const;
 

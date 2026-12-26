@@ -260,6 +260,26 @@ export async function findHiddenFile(
   return files.find((id) => !seen.has(id));
 }
 
+/**
+ * The same for a change that was joined with what others stored meanwhile, before it is stored
+ * itself: a file that the copy knew may be off the board by now, and then the change brings it back.
+ */
+export async function findHiddenReturn(
+  client: PoolClient,
+  boardId: string,
+  placeId: string,
+  copy: BoardCopy,
+  change: { ids: string[]; newFiles: string[] },
+): Promise<string | undefined> {
+  const files = copy.filesOf(change.ids);
+  if (files.length === 0) return undefined;
+  const now = new BoardCopy((await selectRevision(client, boardId))!.updates);
+  const added = now
+    .withoutFiles(files)
+    .filter((file) => !change.newFiles.includes(file));
+  return findHiddenFile(client, placeId, added);
+}
+
 export type StoredWrite = {
   status: "stored";
   revision: number;
@@ -317,6 +337,11 @@ export async function storeWithin<Refusal extends { status: string } = never>(
     const { copy, result } = prepared;
     const since = await selectSince(client, boardId, prepared.at);
     copy.follow(since!.updates);
+    if (input.checksFiles && prepared.change) {
+      const { change } = prepared;
+      file = await findHiddenReturn(client, boardId, placeId, copy, change);
+      if (file) return { status: "unknown_file", file };
+    }
     const reached = head.revision + (prepared.change ? 1 : 0);
     const change = prepared.change && {
       ...prepared.change,

@@ -1,16 +1,14 @@
+import { BASE_NOT_PROTECTED } from "./base-protection";
 import { z } from "zod";
 import {
   BASE_CANCEL_REASONS,
   BASE_FAILURE_REASONS,
+  BASE_PAUSE_REASONS,
   BASE_PLACEHOLDERS,
   BASE_TRIGGER_TYPES,
   TRIGGER_COMPARISONS,
 } from "@/lib/automations/base-rules";
-import {
-  AUTOMATION_PAUSE_REASONS,
-  MAX_AUTOMATIONS,
-  NOTHING_TO_DO,
-} from "@/lib/automations/rules";
+import { MAX_AUTOMATIONS, NOTHING_TO_DO } from "@/lib/automations/rules";
 import { AUTOMATION_EVENT } from "@/lib/webhooks/rules";
 import { versionField, type Endpoint } from "../contract";
 import { listQuery } from "../query";
@@ -123,9 +121,9 @@ const ruleSchema = automationSchema
         webhookId: z.uuid().nullable().meta({ description: hidden }),
       }),
     ]),
-    pauseReason: z.enum(AUTOMATION_PAUSE_REASONS).nullable().meta({
+    pauseReason: z.enum(BASE_PAUSE_REASONS).nullable().meta({
       description:
-        "manual: by a manager, also once one changes a halted rule without switching it on. access_lost: the account may not manage the base any more. field_unavailable: a field that the rule names is deleted or cannot be used like this any more. project_unavailable: the project for the new task is gone, archived or out of reach of the account. webhook_unavailable: the webhook is deleted. Null while active.",
+        "manual: by a manager, also once one changes a halted rule without switching it on. access_lost: the account may not manage the base any more. field_unavailable: a field that the rule names is deleted or cannot be used like this any more. project_unavailable: the project for the new task is gone, archived or out of reach of the account. webhook_unavailable: the webhook is deleted. base_restricted: the rule changes entries, and its account is not on the list of those who may change the base. Null while active.",
     }),
   });
 
@@ -140,7 +138,7 @@ const baseRunSchema = runSchema.omit({ reason: true, object: true }).extend({
     .meta({ description: "The name of the token that pressed, null without." }),
   reason: z
     .enum([
-      ...AUTOMATION_PAUSE_REASONS,
+      ...BASE_PAUSE_REASONS,
       ...BASE_CANCEL_REASONS,
       ...BASE_FAILURE_REASONS,
       ...NOTHING_TO_DO,
@@ -149,7 +147,7 @@ const baseRunSchema = runSchema.omit({ reason: true, object: true }).extend({
     .meta({
       description: [
         `canceled: the pause reason, or ${BASE_CANCEL_REASONS.join(", ")}. import: the day had come already when an import brought it. automation: another rule set the day. calculated: a formula was calculated anew without a change of the entry and gave a day that had come. at_rest: the base or the table was in the trash, or the base archived.`,
-        "failed: entry_unavailable (in the trash or gone), not_editable, missing_fields (required fields of the task), value_unavailable, recipient_unavailable, webhook_paused, or error (tried again up to five times first).",
+        "failed: base_locked, entry_unavailable (in the trash or gone), not_editable, missing_fields (required fields of the task), value_unavailable, recipient_unavailable, webhook_paused, or error (tried again up to five times first).",
         "done without effect: unchanged (the field had the value), no_recipient (nobody is in the field). Null otherwise.",
       ].join(" "),
     }),
@@ -196,8 +194,7 @@ export const baseAutomationChangeSchema = z
 
 const AUTOMATIONS = "/api/v1/bases/{baseId}/automations";
 const AUTOMATION = `${AUTOMATIONS}/{automationId}`;
-const RIGHTS =
-  "Needs the permission to manage the base and a signed-in person, a token answers 403.";
+const RIGHTS = `Needs the permission to manage the base and a signed-in person, a token answers 403. ${BASE_NOT_PROTECTED}`;
 const READ_RIGHTS =
   "Needs the permission to manage the base, a token may read.";
 const nextCursor = z.string().nullable();

@@ -1,4 +1,6 @@
 /** Without database access. */
+import { ARCHIVE_ERRORS } from "../archive-rules";
+
 export { MAX_FIELD_OPTIONS } from "@/lib/bases/rules";
 
 export const BASE_IMPORT_FORMATS = ["buketz-base", "csv"] as const;
@@ -24,8 +26,14 @@ export const BASE_IMPORT_ERRORS = [
   "format_newer",
   "invalid_csv",
   "too_large",
+  /** Those of a ZIP. */
+  ...ARCHIVE_ERRORS,
+  "archive_entries",
+  "unsafe_path",
   "content_missing",
   "base_archived",
+  "base_locked",
+  "base_restricted",
   "internal",
 ] as const;
 export type BaseImportError = (typeof BASE_IMPORT_ERRORS)[number];
@@ -47,7 +55,15 @@ export const MAX_BASE_LINKS = 200_000;
 export const MAX_BASE_TABLES = 100;
 export const MAX_TABLE_FIELDS = 200;
 export const MAX_BASE_PERSONS = 5_000;
+/** Those behind them come as text: each is checked against all fields that it can reach. */
+export const MAX_BASE_FORMULAS = 1_000;
+/** Of all of them together. Those behind come as text, too. All are read again for each part of the structure. */
+export const MAX_FORMULA_CHARACTERS = 250_000;
+export const MAX_TABLE_VIEWS = 100;
 export const MAX_BASE_FILES = 50_000;
+export const MAX_BASE_FOLDERS = 5_000;
+/** Listed for one entry. A value of a list can make one each, which adds up to more than a result can hold. */
+export const MAX_ENTRY_EXCEPTIONS = 100;
 
 export const BASE_MAPPING_KINDS = [
   "table",
@@ -71,6 +87,8 @@ export type BaseMappingReason = (typeof BASE_MAPPING_REASONS)[number];
 /** What a table or field of the source loses or becomes. */
 export const BASE_NOTICES = [
   "formula",
+  /** A formula is there already and another one. It stays as it is. */
+  "formula_changed",
   "unknown_type",
   "computed_type",
   "files",
@@ -93,6 +111,27 @@ export const BASE_PREVIEW_OUTCOMES = [
 ] as const;
 export type BasePreviewOutcome = (typeof BASE_PREVIEW_OUTCOMES)[number];
 
+/**
+ * Why an archive does not bring the content of a file along. missing_file: it has none. damaged_file: it has
+ * another one than it says. large_file: it is larger than what this instance takes.
+ */
+export const BASE_FILE_GAPS = [
+  "missing_file",
+  "damaged_file",
+  "large_file",
+] as const;
+export type BaseFileGap = (typeof BASE_FILE_GAPS)[number];
+/** unavailable_file: an earlier import made it, but the account does not see it now. Why is not told. */
+const BASE_FILE_LOSSES = [...BASE_FILE_GAPS, "unavailable_file"] as const;
+/** Where a file of the source stands. different: the content in the base is another one. */
+export const BASE_FILE_STATES = [
+  "new",
+  "same",
+  "different",
+  ...BASE_FILE_LOSSES,
+] as const;
+export type BaseFileState = (typeof BASE_FILE_STATES)[number];
+
 /** Why a value of an entry, or the entry itself, does not come. */
 export const BASE_EXCEPTIONS = [
   "invalid_value",
@@ -100,6 +139,8 @@ export const BASE_EXCEPTIONS = [
   "unknown_option",
   "unknown_person",
   "unknown_file",
+  ...BASE_FILE_LOSSES,
+  "too_many_files",
   "inactive_option",
   "missing_link",
   "too_many_links",
@@ -107,8 +148,12 @@ export const BASE_EXCEPTIONS = [
   "outside_link",
   "hidden",
   "required",
+  /** Only after the execution: a formula results in something else than in the source. */
+  "other_result",
   /** The whole entry: an import neither brings back what somebody deleted nor adds it again. */
   "in_trash",
+  /** Behind MAX_ENTRY_EXCEPTIONS, value: how many are not listed. */
+  "more_exceptions",
 ] as const;
 export type BaseException = (typeof BASE_EXCEPTIONS)[number];
 
@@ -132,6 +177,8 @@ export const BASE_PROBLEM_CODES = [
   "invalid_value",
   "missing_link",
   "link_taken",
+  "missing_file",
+  "too_many_files",
   "in_trash",
 ] as const;
 export type BaseProblemCode = (typeof BASE_PROBLEM_CODES)[number];

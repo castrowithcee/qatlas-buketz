@@ -33,7 +33,7 @@ import {
 } from "./persoenlicher-bereich-daten";
 import { baseUrl, compose, filesScanned, waitFor } from "./stack";
 
-// Showing a board or a file at the end of a page from outside of its editor: who may, what the page gets,
+// Showing a board, a base or a file at the end of a page from outside of its editor: who may, what the page gets,
 // how it is taken back, and what is said of others who do not see it. The page lies in the teamspace of the
 // team. One board lies there too, another one where only the member is, and one in the member's own area.
 vi.mock("@/lib/db", async () => import("./psql-db"));
@@ -44,9 +44,11 @@ const hiddenPlace = randomUUID();
 const abroad = { teamspace: randomUUID(), page: randomUUID() };
 let area = "";
 const boards = {} as Record<"team" | "hidden" | "own", ShownObject>;
+const bases = {} as Record<"team" | "hidden", ShownObject>;
 const files = {} as Record<"team" | "hidden", ShownObject>;
 
 const board = (id: string): ShownObject => ({ kind: "board", id });
+const base = (id: string): ShownObject => ({ kind: "base", id });
 const file = (id: string): ShownObject => ({ kind: "file", id });
 const create = async (content = "Davor") =>
   (
@@ -157,6 +159,11 @@ INSERT INTO app.page_version (page_id, workspace_id, number, title, type_id, con
         )
       ).id,
     );
+  bases.team = base(team.base);
+  bases.hidden = base(randomUUID());
+  admin(`INSERT INTO app.base (id, workspace_id, name) VALUES ('${bases.hidden.id}', '${ws.own}', '${SECRET}base');
+INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id) VALUES
+  ('${bases.hidden.id}', '${ws.own}', 'base', '${ids.member}', ${role("project_editor")});`);
   files.team = await upload(team.teamspace, "plan.txt");
   files.hidden = await upload(hiddenPlace, `${SECRET}.txt`);
   await filesScanned(ws.own);
@@ -182,7 +189,12 @@ describe("putting something at the end of a page", () => {
     expect(counts()).toBe(before);
     // Everybody who sees the page sees that there is something, and not what.
     await embed(page, boards.hidden);
+    const shown = await embed(page, bases.team);
+    await embed(page, bases.hidden);
     const { text } = await contentOf(page, "colleague");
+    expect(text).toContain(
+      `::base[Lager]{#${shown.blocks[0]} base="${team.base}"}`,
+    );
     expect(text).toContain("Keine Berechtigung");
     expect(text).not.toContain(SECRET);
   });
@@ -237,6 +249,9 @@ describe("putting something at the end of a page", () => {
       boards.hidden,
       boards.own,
       board(randomUUID()),
+      bases.hidden,
+      base(randomUUID()),
+      base(boards.team.id),
       files.hidden,
       file(randomUUID()),
       // The ID of another kind.
@@ -345,6 +360,8 @@ describe("whether everybody who sees the page sees it too", () => {
     expect(await reach(page, boards.team)).toBe("all");
     expect(await reach(page, boards.hidden)).toBe("some");
     expect(await reach(page, files.hidden)).toBe("some");
+    expect(await reach(page, bases.team)).toBe("all");
+    expect(await reach(page, bases.hidden)).toBe("some");
     expect((await embed(page, boards.hidden)).reach).toBe("some");
     // On a page that only the member and the owner of the workspace see.
     const own = await ok(

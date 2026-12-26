@@ -1,4 +1,4 @@
-import type { BaseEntry, BasePerson } from "@/lib/bases";
+import type { BaseChart, BaseEntry, BasePerson } from "@/lib/bases";
 import type { FirstEntries } from "./data";
 import {
   firstPages,
@@ -61,6 +61,8 @@ export type Snapshot = {
   /** Whom the loaded entries name, besides those the page knows. */
   people: ReadonlyMap<string, BasePerson>;
   summary: Summaries | null;
+  /** Of a view that is one, whose entries are only those behind the chosen part. */
+  chart?: BaseChart;
   opened: OpenedEntry | null;
   /** One more that is kept up to date, for a window of its own. */
   followed: BaseEntry | null;
@@ -135,20 +137,24 @@ export class EntryWindows {
       stand,
       windows,
       byLane,
-    }: Pick<FirstEntries, "stand" | "windows" | "byLane">,
+      chart,
+    }: Pick<FirstEntries, "stand" | "windows" | "byLane" | "chart">,
     private load: LoadEntries,
   ) {
     this.state = {
       stand,
       sections: sectionsOf(stand),
       pages: new Map(
-        firstPages(stand, byLane).map((page, at) => [
-          page.key,
-          { page, entries: windows[at] ?? [], round: 0 },
-        ]),
+        firstPages(stand, byLane)
+          .slice(0, windows.length)
+          .map((page, at) => [
+            page.key,
+            { page, entries: windows[at]!, round: 0 },
+          ]),
       ),
       people: new Map(),
       summary: null,
+      chart,
       opened: null,
       followed: null,
       failed: false,
@@ -360,16 +366,22 @@ export class EntryWindows {
     void this.summarize();
     try {
       const answer = await this.load(
-        { stand: true, windows: pages.map(windowOf), entryId },
+        {
+          stand: true,
+          windows: pages.map(windowOf),
+          entryId,
+          ...(this.state.chart && { chart: true }),
+        },
         control.signal,
       );
       if (control.signal.aborted) return;
       this.more = [];
       this.isBehind = false;
-      const { stand } = answer;
+      const { stand, chart } = answer;
       this.set({
         ...this.withPages(pages, answer, round),
         ...(stand && { stand, sections: sectionsOf(stand) }),
+        ...(chart && { chart }),
         ...(entryId && this.withEntry(entryId, answer)),
         failed: false,
       });

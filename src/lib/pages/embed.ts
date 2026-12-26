@@ -5,7 +5,7 @@ import { openPage, type Target } from "./collab";
 import { prepareBlocks } from "./content-import";
 import { selectRevision } from "./content-sql";
 import {
-  checkEditable,
+  checkWritable,
   storeContent,
   type ContentRefusal,
   type StoreContentResult,
@@ -37,6 +37,8 @@ type Source = {
 const SOURCE_SQL: Record<EmbedKind, string> = {
   board: `SELECT b.id, b.name, b.place_id AS "placeId", b.workspace_id AS "workspaceId", NULL AS "contentType"
     FROM board b WHERE b.id = $1 AND b.deleted_at IS NULL`,
+  base: `SELECT b.id, b.name, b.id AS "placeId", b.workspace_id AS "workspaceId", NULL AS "contentType"
+    FROM base b WHERE b.id = $1`,
   file: `SELECT f.id, f.name, f.place_id AS "placeId", f.workspace_id AS "workspaceId", v.content_type AS "contentType"
     FROM file f LEFT JOIN file_version v ON v.file_id = f.id AND v.number = f.version WHERE f.id = $1`,
   page: `SELECT p.id, p.title AS name, p.place_id AS "placeId", p.workspace_id AS "workspaceId", NULL AS "contentType"
@@ -67,7 +69,7 @@ async function editPage(
 ): Promise<ContentRefusal | StoreContentResult | { status: "unchanged" }> {
   for (let attempt = 1; ; attempt++) {
     const read = await withActingAccount(actor, async (client) => {
-      const access = await checkEditable(client, pageId);
+      const access = await checkWritable(client, pageId);
       if (access.status !== "ok") return access;
       const stored = await selectRevision(client, pageId);
       return stored
@@ -98,6 +100,9 @@ export type EmbedRefusal = {
   status:
     | "page_not_found"
     | "forbidden"
+    /** The page is protected against changes. */
+    | "restricted"
+    | "locked"
     | "not_found"
     | "other_workspace"
     | "page_too_large"
@@ -112,6 +117,9 @@ function refuse(
       return { status: "page_not_found" };
     case "forbidden":
       return { status: "forbidden" };
+    case "restricted":
+    case "locked":
+      return { status: result.status };
     case "unknown_target":
       return { status: "not_found" };
     case "refused":
@@ -142,7 +150,7 @@ export async function checkEmbedding(
 ): Promise<ReadyToEmbed | EmbedRefusal> {
   if (!UUID.test(pageId)) return { status: "page_not_found" };
   return withActingAccount(actor, async (client) => {
-    const access = await checkEditable(client, pageId);
+    const access = await checkWritable(client, pageId);
     if (access.status !== "ok") return refuse(access);
     const source = await selectSource(client, object);
     if (!source) return { status: "not_found" };

@@ -11,6 +11,8 @@ import { PALETTE } from "./types";
 const color = (v: string) => (PALETTE as readonly string[]).includes(v);
 const side = (v: string) => ["left", "center", "right"].includes(v);
 const number = (v: string) => /^\d{1,5}$/.test(v);
+const uuid = (v: string) =>
+  /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(v);
 const any = () => true;
 const word =
   (...words: string[]) =>
@@ -31,7 +33,10 @@ const block = word(
   "image",
   "file",
   "base",
+  "app",
   "board",
+  "form",
+  "button",
   "bookmark",
   "tasks",
 );
@@ -108,7 +113,19 @@ const ALLOWED: Record<string, Rules> = {
     "data-external": word(""),
     "data-kind": word("page", "task", "project", "teamspace", "file"),
   },
-  figure: { "data-block": block, "data-align": side, "data-width": number },
+  figure: {
+    "data-block": block,
+    "data-align": side,
+    "data-width": number,
+    "data-base": uuid,
+    "data-view": uuid,
+    "data-app": uuid,
+    "data-start": (v) => /^[a-z][a-z0-9]{11}$/.test(v),
+    "data-form": uuid,
+    "data-field": uuid,
+    "data-entry": uuid,
+    "data-label": any,
+  },
   figcaption: {},
   h1: heading,
   h2: heading,
@@ -362,6 +379,95 @@ describe("pageToHtml", () => {
     expect(root.textContent).toContain(SCRIPT);
   });
 
+  it("names a base and its view for a page that shows its entries, but only to who sees it", () => {
+    const [base, view] = [1, 2].map(
+      (n) => `00000000-0000-4000-8000-00000000000${n}`,
+    );
+    const page = doc({ type: "base", attrs: { base, view } });
+    const titles = () => "Lager";
+    const block = render(page, { titles, live: true }).root.querySelector(
+      "figure[data-block=base]",
+    )!;
+    expect(block.textContent).toBe("Base: Lager");
+    expect(block.getAttribute("data-base")).toBe(base);
+    expect(block.getAttribute("data-view")).toBe(view);
+    for (const options of [
+      { titles },
+      { live: true },
+      { live: true, titles: () => null },
+    ]) {
+      const { html } = render(page, options);
+      expect(html).not.toContain(base);
+      expect(html).not.toContain(view);
+    }
+  });
+
+  it("names what a form and a button need, but only to who sees the base", () => {
+    const [base, form, field, entry] = [1, 2, 3, 4].map(
+      (n) => `00000000-0000-4000-8000-00000000000${n}`,
+    );
+    const label = "Inventur anstoßen";
+    const page = doc(
+      { type: "form", attrs: { base, form } },
+      { type: "button", attrs: { base, field, entry, label } },
+    );
+    const titles = () => "Lager";
+    const { root } = render(page, { titles, live: true });
+    const [first, second] = root.querySelectorAll<HTMLElement>("figure");
+    expect(first!.textContent).toBe("Formular: Lager");
+    expect({ ...first!.dataset }).toEqual({ block: "form", base, form });
+    expect(second!.textContent).toBe(`Knopf „${label}“: Lager`);
+    expect({ ...second!.dataset }).toEqual({
+      ...{ block: "button", base, field, entry, label },
+    });
+    expect(render(page, { titles }).root.textContent).toBe(
+      `Formular: LagerKnopf „${label}“: Lager`,
+    );
+    for (const options of [
+      { titles },
+      { live: true },
+      { live: true, titles: () => null },
+    ]) {
+      const { html } = render(page, options);
+      for (const id of [base, form, field, entry]) {
+        expect(html).not.toContain(id);
+      }
+    }
+    expect(render(page, { live: true }).root.textContent).toBe(
+      "Formular: Keine BerechtigungKnopf: Keine Berechtigung",
+    );
+  });
+
+  it("names an app only for a page that shows it, and its page only to whoever gets that", () => {
+    const app = "0197c0de-0000-7000-8000-000000000003";
+    const start = "startseite01";
+    const page = doc({ type: "app", attrs: { app, start } });
+    const options = { titles: () => "Lager", live: true };
+    const shown = (pages?: string[]) =>
+      render(page, { ...options, appPages: () => pages }).root.querySelector(
+        "figure[data-block=app]",
+      )!;
+    expect(shown([start]).textContent).toBe("App: Lager");
+    expect(shown([start]).getAttribute("data-app")).toBe(app);
+    expect(shown([start]).getAttribute("data-start")).toBe(start);
+    for (const pages of [undefined, [], ["startseite02"]]) {
+      expect(shown(pages).outerHTML).not.toContain(start);
+    }
+    for (const how of [
+      { ...options, live: false },
+      { live: true },
+      { live: true, titles: () => null },
+    ]) {
+      const { html } = render(page, { ...how, appPages: () => [start] });
+      expect(html).not.toContain(app);
+      expect(html).not.toContain(start);
+    }
+    expect(render(page).root.textContent).toBe("App: Keine Berechtigung");
+    expect(render(page, { titles: () => null }).root.textContent).toBe(
+      "App: Gelöscht",
+    );
+  });
+
   it("drops what an attribute could smuggle in", () => {
     const hostile = `"><img src=x onerror=alert(1)>`;
     const attrs = JSON.parse(
@@ -385,6 +491,11 @@ describe("pageToHtml", () => {
       "checked",
       "title",
       "href",
+      "base",
+      "form",
+      "field",
+      "entry",
+      "label",
     ]) {
       attrs[name] = hostile;
     }
@@ -412,6 +523,8 @@ describe("pageToHtml", () => {
       "image",
       "file",
       "base",
+      "form",
+      "button",
       "bookmark",
       "reference",
       "weblink",

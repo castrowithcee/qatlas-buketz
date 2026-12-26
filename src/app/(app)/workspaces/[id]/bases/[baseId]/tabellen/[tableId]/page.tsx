@@ -3,12 +3,14 @@ import { notFound } from "next/navigation";
 import { toSearchParams } from "@/app/_ui/display-options";
 import { EmptyState } from "@/app/_ui/empty-state";
 import { baseTablePath, ENTRY_PARAM } from "@/lib/auth/routes";
-import { resolveBaseOptions } from "@/lib/bases";
+import { countEntriesWithoutAccount, resolveBaseOptions } from "@/lib/bases";
 import { maxFileBytes } from "@/lib/files";
 import { hasPlacePermission } from "@/lib/permissions";
 import { requireBaseTables } from "../../base";
 import { TableBar, TableLink } from "../../table-bar";
-import { loadFields, loadFirst, loadViews } from "./data";
+import { ChartControls } from "./chart-controls";
+import { loadFields, loadFirst, loadFirstChart, loadViews } from "./data";
+import { EntryHistoryRight } from "./entry-history-link";
 import { EntryMarkdown } from "./entry-markdown";
 import { EntryTable } from "./entry-table";
 import { EntryViews } from "./entry-views";
@@ -17,10 +19,10 @@ import { entryViewAction } from "./view-actions";
 import { lanesOf } from "./lanes";
 import { sectionsOf } from "./lines";
 import {
+  fitted,
   pagePresentation,
   readAddress,
   shownDisplay,
-  withLanes,
 } from "./view-options";
 
 export const metadata: Metadata = { title: "Tabelle – Buketz" };
@@ -33,23 +35,23 @@ export default async function BaseTablePage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const { id, baseId, tableId } = await params;
-  const { actor, base, tables, canManage } = await requireBaseTables(
-    id,
-    baseId,
-  );
+  const { actor, base, tables, canManage, takesChanges } =
+    await requireBaseTables(id, baseId);
   const table = tables.find((entry) => entry.id === tableId);
   if (!table) notFound();
   const path = baseTablePath(id, baseId, tableId);
   const query = toSearchParams(await searchParams);
   const asked = readAddress(query);
-  const [fields, resolved, mayEdit, mayComment] = await Promise.all([
-    loadFields(actor, baseId, tableId),
-    resolveBaseOptions(actor, baseId, tableId, asked.options),
-    hasPlacePermission("base", actor, baseId, "project.edit"),
-    hasPlacePermission("base", actor, baseId, "project.comment"),
-  ]);
+  const [fields, resolved, mayEdit, mayComment, mayReadHistory] =
+    await Promise.all([
+      loadFields(actor, baseId, tableId),
+      resolveBaseOptions(actor, baseId, tableId, asked.options),
+      hasPlacePermission("base", actor, baseId, "project.edit"),
+      hasPlacePermission("base", actor, baseId, "project.comment"),
+      hasPlacePermission("base", actor, baseId, "project.history"),
+    ]);
   if (!fields || !resolved) notFound();
-  const manages = canManage && !base.archived;
+  const manages = canManage && takesChanges;
   const views = loadViews(actor, baseId, tableId, fields, path);
   // A view that is gone and one the actor does not see are the same.
   const viewOf = (items: Awaited<typeof views>) =>
@@ -58,19 +60,23 @@ export default async function BaseTablePage({
   const presentation =
     asked.presentation ??
     pagePresentation(asked.view && viewOf(await views)?.presentation);
-  const options = withLanes(resolved.options, fields, presentation);
-  const [items, first, managed] = await Promise.all([
+  const options = fitted(resolved.options, fields, presentation);
+  const firstOf = [
+    actor,
+    baseId,
+    tableId,
+    options,
+    fields,
+    query.get(ENTRY_PARAM),
+  ] as const;
+  const isOnly = asked.withoutAccount === true;
+  const [items, first, managed, withoutAccount] = await Promise.all([
     views,
-    loadFirst(
-      actor,
-      baseId,
-      tableId,
-      options,
-      fields,
-      query.get(ENTRY_PARAM),
-      presentation === "board",
-    ),
+    presentation === "chart"
+      ? loadFirstChart(...firstOf, isOnly)
+      : loadFirst(...firstOf, presentation === "board", isOnly),
     manages ? loadShownFields(actor, baseId, tableId, true) : null,
+    countEntriesWithoutAccount(actor, baseId, tableId),
   ]);
   if (!items || !first) notFound();
 
@@ -122,7 +128,7 @@ export default async function BaseTablePage({
             current={tableId}
             view="entries"
             canManage={manages}
-            canImport={mayEdit && !base.archived}
+            canImport={mayEdit && takesChanges}
           />
         }
         beside={<TableLink {...place} to="fields" className="max-md:hidden" />}
@@ -132,37 +138,45 @@ export default async function BaseTablePage({
             {table.description}
           </p>
         )}
+        <ChartControls />
         {first === "too_slow" ? (
           <EmptyState title="Die Berechnung dauert zu lange">
             Filter, Sortierung oder Gruppen brauchen eine Formel für zu viele
             Einträge. Verkleinere den Filter oder vereinfache die Formel.
           </EmptyState>
         ) : (
-          <EntryTable
-            place={{ accountId: actor.accountId, ...place }}
-            canEdit={mayEdit && !base.archived}
-            canComment={mayComment && !base.archived}
-            fields={fields}
-            first={first}
-            options={options}
-            maxBytes={maxFileBytes()}
-            tableName={table.name}
-            read={
-              first.entry
-                ? {
-                    revision: first.entry.descriptionRevision!,
-                    content: (
-                      <EntryMarkdown
-                        actor={actor}
-                        workspaceId={id}
-                        entryId={first.entry.id}
-                        text={first.entry.description!}
-                      />
-                    ),
-                  }
-                : null
-            }
-          />
+          <EntryHistoryRight may={mayReadHistory}>
+            <EntryTable
+              place={{ accountId: actor.accountId, ...place }}
+              canEdit={mayEdit && takesChanges}
+              canComment={mayComment && !base.archived}
+              fields={fields}
+              first={first}
+              options={options}
+              maxBytes={maxFileBytes()}
+              tableName={table.name}
+              withoutAccount={{
+                isOnly,
+                hasSome:
+                  withoutAccount.status === "ok" && withoutAccount.count > 0,
+              }}
+              read={
+                first.entry
+                  ? {
+                      revision: first.entry.descriptionRevision!,
+                      content: (
+                        <EntryMarkdown
+                          actor={actor}
+                          workspaceId={id}
+                          entryId={first.entry.id}
+                          text={first.entry.description!}
+                        />
+                      ),
+                    }
+                  : null
+              }
+            />
+          </EntryHistoryRight>
         )}
       </EntryViews>
     </>

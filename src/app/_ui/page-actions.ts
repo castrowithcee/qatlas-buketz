@@ -44,6 +44,12 @@ import {
 import type { PublicChange } from "@/lib/shares/public-moving";
 import { seenShares } from "./ending-shares";
 import { changesPublic, seenPublic } from "./public-change-note";
+import {
+  PAGE_LOCKED,
+  PAGE_RESTRICTED,
+  PAGES_RESTRICTED,
+  PAGES_STAY,
+} from "./page-locked";
 import { seenFiles, shownFiles, type ShownFiles } from "./moving-files";
 
 // The page actions of every kind of place. The hidden inputs name the place, and the operations
@@ -70,6 +76,7 @@ const REFUSED = {
   not_found: "Diesen Ort gibt es nicht mehr, oder du siehst ihn nicht.",
   forbidden: "Dafür fehlt dir die Berechtigung.",
   archived: "Dieser Ort ist archiviert und nimmt keine Seiten auf.",
+  restricted: PAGE_RESTRICTED,
 } as const;
 const INVALID: Record<string, string> = {
   title: `Der Titel fehlt oder ist länger als ${PAGE_TITLE_MAX_LENGTH} Zeichen.`,
@@ -172,6 +179,7 @@ const PAGE_GONE = "Diese Seite gibt es hier nicht mehr.";
 const NOT_MOVED = {
   not_found: PAGE_GONE,
   forbidden: REFUSED.forbidden,
+  restricted: PAGES_RESTRICTED,
   unknown_parent:
     "Die Seite, unter die sie sollte, gibt es hier nicht mehr. Nichts wurde verschoben.",
   cycle:
@@ -244,6 +252,8 @@ async function change(
     }
     case "not_found":
       return refused(PAGE_GONE);
+    case "locked":
+      return refused(PAGE_LOCKED);
     default:
       return refused(REFUSED[result.status]);
   }
@@ -324,6 +334,10 @@ function placeRefusal(
       return refused(
         "Eine der Seiten lässt sich nicht so ändern, dass sie Kopien zeigt. Nichts wurde verschoben. Verschiebe ohne Kopie.",
       );
+    case "pages_locked":
+      return refused(
+        "Eine der Seiten ist gesperrt und kann deshalb keine Kopien zeigen. Nichts wurde verschoben. Verschiebe ohne Kopie oder entsperre sie zuerst.",
+      );
     case "copy_failed":
       return refused(
         "Die Dateien ließen sich nicht kopieren. Nichts wurde verschoben. Versuche es erneut oder verschiebe ohne Kopie.",
@@ -332,6 +346,10 @@ function placeRefusal(
       return refused(PAGE_GONE);
     case "forbidden":
       return refused(REFUSED.forbidden);
+    case "restricted":
+      return refused(PAGES_RESTRICTED);
+    case "managers_only":
+      return refused(PAGES_STAY);
     case "too_many_pages":
       return refused(
         `Mit ihren Unterseiten sind es mehr als ${PAGE_MOVE_MAX_PAGES} Seiten. So viele wechseln nicht auf einmal den Ort. Verschiebe zuerst einzelne Unterseiten.`,
@@ -540,13 +558,17 @@ async function reading(work: Promise<PageAnswer>): Promise<PageAnswer> {
 /** Deletes a page at once, one with subpages after their number was confirmed. */
 async function remove(asked: Asked): Promise<PageAnswer> {
   const { actor, workspaceId, place, page, version, form } = asked;
-  const refusal = (status: "not_found" | "forbidden" | "too_many_pages") =>
+  const refusal = (
+    status: "not_found" | "forbidden" | "restricted" | "too_many_pages",
+  ) =>
     refused(
       status === "too_many_pages"
         ? `Mit ihren Unterseiten sind es mehr als ${PAGE_MOVE_MAX_PAGES} Seiten. So viele lassen sich nicht auf einmal löschen. Lösche zuerst einzelne Unterseiten.`
         : status === "forbidden"
           ? REFUSED.forbidden
-          : PAGE_GONE,
+          : status === "restricted"
+            ? PAGES_RESTRICTED
+            : PAGE_GONE,
     );
   const preview = await previewPageDeletion(actor, page.id);
   if (preview.status !== "ok") return refusal(preview.status);

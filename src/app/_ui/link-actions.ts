@@ -5,14 +5,19 @@ import { headers } from "next/headers";
 import { z } from "zod";
 import { getSessionActor } from "@/lib/auth/access";
 import { addLink, removeLink } from "@/lib/links";
-import { findLinkTargets, type TargetHit } from "@/lib/links/targets";
+import {
+  findLinkTargets,
+  type FoundKind,
+  type TargetHit,
+} from "@/lib/links/targets";
+import type { TargetKind } from "@/lib/links/address";
 
 const TARGET = ["page", "task", "project"] as const;
 const SOURCE = z.object({
   kind: z.enum([...TARGET, "base_entry"]),
   id: z.string().max(64),
 });
-const KIND = z.enum([...TARGET, "board"]);
+const KIND = z.enum([...TARGET, "board", "base"]);
 const INPUT = z.object({
   text: z.string().max(500),
   kinds: z.array(KIND).max(4),
@@ -29,15 +34,18 @@ const sessionActor = async () => getSessionActor(await headers());
 const text = (form: FormData, name: string) => String(form.get(name) ?? "");
 
 /** Targets to name, link or show from a page, task, project or entry of a base. Null when the source is not seen. */
-export async function findTargetsAction(
+export async function findTargetsAction<K extends FoundKind = TargetKind>(
   source: z.infer<typeof SOURCE>,
-  input: z.infer<typeof INPUT>,
-): Promise<TargetHit[] | null> {
+  input: Omit<z.infer<typeof INPUT>, "kinds"> & { kinds: K[] },
+): Promise<TargetHit<K>[] | null> {
   const actor = await sessionActor();
   const from = SOURCE.safeParse(source);
   const asked = INPUT.safeParse(input);
   if (!actor || !from.success || !asked.success) return null;
-  return findLinkTargets(actor, from.data, asked.data);
+  return findLinkTargets(actor, from.data, {
+    ...asked.data,
+    kinds: asked.data.kinds as K[],
+  });
 }
 
 export type TargetsAnswer =
@@ -57,7 +65,7 @@ export async function searchTargetsAction(
     },
     {
       text: query,
-      kinds: text(form, "kinds").split(",") as z.infer<typeof KIND>[],
+      kinds: text(form, "kinds").split(",") as TargetKind[],
     },
   );
   return hits

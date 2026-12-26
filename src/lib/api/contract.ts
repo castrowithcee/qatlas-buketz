@@ -45,19 +45,22 @@ export const appGapSchema = z.object({
       "field",
       "editable",
       "preset",
+      "required",
       "own",
       "view",
       "filter",
       "rule",
+      "entry",
       "grant",
+      "picture",
     ])
     .meta({
       description:
-        "What it is about. editable: the field cannot be written, so it is only read. filter: a condition of the block or of its view, without which it would show more, so it stays empty.",
+        "What it is about. editable: the field cannot be written, so it is only read. required: the table demands a field that the form neither asks for nor presets, so nobody can send it. This one never refuses a document. filter: a condition of the block or of its view, without which it would show more, so it stays empty. entry: the one that a button on a page of kind free acts on. picture: the file behind the sign-in is not in the base or not an image it takes, so the color of the app is there.",
     }),
   id: z.string().meta({
     description:
-      "Id of what is bound, for preset and filter that of the field.",
+      "Id of what is bound, for preset, required and filter that of the field, for a button that names no entry that of the block.",
   }),
   reason: z.enum(["missing", "unfit"]).meta({
     description:
@@ -155,6 +158,18 @@ export const errorSchema = z.object({
       description:
         "What the document of an app binds to that is not there or does not fit, only with code invalid_bindings.",
     }),
+    entry: z
+      .object({
+        id: z.uuid(),
+        name: z.string().nullable(),
+        values: z.record(z.uuid(), z.unknown()),
+        state: z.string().optional(),
+      })
+      .optional()
+      .meta({
+        description:
+          "The entry as the page or view of the app shows it now, only with code state_conflict.",
+      }),
   }),
 });
 
@@ -178,6 +193,8 @@ export type Endpoint = {
   largeBody?: true;
   /** What a binary body holds when the file is JSON. The route does not check it. */
   jsonFile?: z.ZodType;
+  /** Changes entries of bases: takes an Operation-Key, see operation-key.ts. */
+  operationKey?: true;
   /** A write method that changes nothing: it takes no Idempotency-Key, nothing is stored. */
   storesNothing?: true;
   /** The request may also come without a body. */

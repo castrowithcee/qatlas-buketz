@@ -6,19 +6,19 @@ import {
   createBaseField,
   createBaseFieldOption,
   createBaseTable,
-  getAccountNames,
   getBaseTable,
+  isCutShort,
   listBaseFields,
   MAX_WRITTEN_ENTRIES,
   writeBaseEntries,
   type NumberFormat,
 } from "@/lib/bases";
+import { readSingleTable } from "@/lib/export/base";
 import {
-  nothingNamed,
-  readSourceEntries,
-  readSourceTable,
-} from "@/lib/export/base";
-import { hasOptions, type BaseFieldType } from "@/lib/fields/value";
+  hasOptions,
+  holdsNoValue,
+  type BaseFieldType,
+} from "@/lib/fields/value";
 import {
   mapValue,
   valueContext,
@@ -124,10 +124,15 @@ async function readTable(actor: Actor, client: PoolClient, tableId: string) {
   if (!table) return null;
   if (table.entryCount > COPY_MAX_ENTRIES) throw new Refused("too_large");
 
-  const named = nothingNamed();
-  // Nothing is in the same file, so whatever a field leads to is told by its name.
-  const source = await readSourceTable(actor, table, new Set(), named);
-  const { fields } = source.source;
+  const found = await readSingleTable(actor, table);
+  // A button is no data. A formula is for people here, so it has the names of its fields.
+  const fields = found.fields.flatMap(({ field, source }) =>
+    holdsNoValue(field.type)
+      ? []
+      : field.formula
+        ? { ...source, formula: field.formula.text }
+        : source,
+  );
   const omitted = new Set<CopyOmission>();
   const entries: {
     description: string;
@@ -140,44 +145,54 @@ async function readTable(actor: Actor, client: PoolClient, tableId: string) {
   const isFile = new Set(
     fields.flatMap(({ id, type }) => (type === "file" ? id : [])),
   );
-  for await (const {
-    entry,
-    values,
-    hidden,
-    notCalculated,
-  } of readSourceEntries(actor, table, source, new Date())) {
-    const { description = "", attachments, hasComments, createdBy } = entry;
+  const people = new Set<string>();
+  const files = new Map<string, string>();
+  const personFields = fields.filter(({ type }) =>
+    ["person", "created_by", "updated_by"].includes(type),
+  );
+  for await (const { entry, source } of found.entries) {
+    const { description, attachments } = entry;
+    const { values, hidden = {} } = source;
     characters += JSON.stringify(values).length + description.length;
     if (characters > MAX_CHARACTERS) throw new Refused("too_large");
-    if (createdBy) named.people.add(createdBy);
+    for (const { id } of personFields) {
+      if (typeof values[id] === "string") people.add(values[id]);
+    }
+    for (const { files: some } of Object.values(entry.files ?? {})) {
+      for (const { id, name } of some) files.set(id, name);
+    }
     // A number or a list of only a part would look like all of it.
     for (const id of Object.keys(hidden))
       if (isLookup.has(id)) delete values[id];
-    if (hasComments) omitted.add("comments");
     if (attachments.files.length + attachments.hidden > 0) {
       omitted.add("attachments");
     }
     for (const id of Object.keys(hidden)) {
       omitted.add(isFile.has(id) ? "attachments" : "links");
     }
-    if (notCalculated.length > 0) omitted.add("calculations");
+    if (isCutShort(entry)) omitted.add("calculations");
     entries.push({ description, values });
   }
-  if (named.files.size > 0) omitted.add("attachments");
+  if (files.size > 0) omitted.add("attachments");
+  const { rows: commented } = await client.query(
+    `SELECT 1 FROM base_comment c JOIN base_entry e ON e.id = c.entry_id
+      WHERE e.table_id = $1 AND c.deleted_at IS NULL LIMIT 1`,
+    [tableId],
+  );
+  if (commented.length > 0) omitted.add("comments");
   for (const field of fields) {
     const { required, defaultValue, link, lookup, sourceType } = field;
-    if (required || defaultValue !== undefined) omitted.add("defaults");
+    if (required || defaultValue != null) omitted.add("defaults");
     if (link) omitted.add("links_as_text");
     if (lookup || sourceType) omitted.add("results");
     // Something that they depend on is hidden, and with it every result.
     const isHidden =
       lookup?.aggregation === null ||
-      (sourceType === "formula" && field.formula === undefined);
+      (sourceType === "formula" && field.formula == null);
     if (isHidden) omitted.add("links");
   }
 
-  const ids = [...named.people];
-  const names = await getAccountNames(actor, ids);
+  const ids = [...people];
   const members = await client.query<{ id: string }>(
     "SELECT user_id AS id FROM workspace_member WHERE workspace_id = $1 AND user_id = ANY ($2::uuid[])",
     [workspaceId, ids],
@@ -196,7 +211,12 @@ async function readTable(actor: Actor, client: PoolClient, tableId: string) {
   const asIds = (list: string[]) => list.map((id) => ({ id, name: id }));
   const plan = resolveBaseMapping(
     {
-      tables: [{ ...source.source, id: tableId, entryCount: entries.length }],
+      tables: [
+        {
+          ...{ id: tableId, name: table.name, description: table.description },
+          ...{ fields, entryCount: entries.length },
+        },
+      ],
       persons: asIds(ids),
     },
     decisions,
@@ -207,11 +227,8 @@ async function readTable(actor: Actor, client: PoolClient, tableId: string) {
     },
   );
   const context = valueContext(plan, {
-    persons: ids.map((id) => ({
-      id,
-      name: names.get(id) ?? "Gelöschtes Konto",
-    })),
-    files: [...named.files.values()].map(({ id, name }) => ({ id, name })),
+    persons: ids.map((id) => ({ id, name: found.people.get(id)! })),
+    files: Array.from(files, ([id, name]) => ({ id, name })),
   });
   return { plan: plan.tables.get(tableId)!, context, entries, omitted };
 }

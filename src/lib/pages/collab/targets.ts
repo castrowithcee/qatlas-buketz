@@ -1,12 +1,14 @@
 /** The objects a page points to. */
 
-import { isObject, NODES } from "../format/schema";
+import { isObject, NODES, showsBase } from "../format/schema";
 import type { TitleKind } from "../format/write-inline";
 
 export interface Target {
   kind: TitleKind;
   id: string;
 }
+/** One that a reader sees. `pages`: of an app the ids of its pages that the reader gets. */
+export type VisibleTarget = Target & { pages?: readonly string[] };
 
 /** The attribute with which a node shows a file, null for every other node. */
 export function fileAttribute({
@@ -36,13 +38,15 @@ export function listTargets(content: unknown[]): Target[] {
     const [kind, id] =
       node.type === "mention"
         ? ["account", attrs.account]
-        : node.type === "base" || node.type === "board"
-          ? [node.type, attrs[node.type]]
-          : node.type === "file" || node.type === "image"
-            ? ["file", attrs.file]
-            : isKind(attrs.kind)
-              ? [attrs.kind, attrs.target]
-              : [];
+        : showsBase(node.type)
+          ? ["base", attrs.base]
+          : node.type === "app" || node.type === "board"
+            ? [node.type, attrs[node.type]]
+            : node.type === "file" || node.type === "image"
+              ? ["file", attrs.file]
+              : isKind(attrs.kind)
+                ? [attrs.kind, attrs.target]
+                : [];
     if (isId(id)) {
       const target = { kind, id } as Target;
       result.set(keyOf(target), target);
@@ -53,6 +57,44 @@ export function listTargets(content: unknown[]): Target[] {
   }
   return [...result.values()];
 }
+
+export type BaseBlock = { baseId: string; viewId: string | null };
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+/** The base and view that a node shows, in lower case. Null for every other node and for ids that no base has. */
+export function baseBlockOf({
+  type,
+  attrs,
+}: Record<string, unknown>): BaseBlock | null {
+  if (type !== "base" || !isObject(attrs)) return null;
+  const { base, view } = attrs;
+  const isId = (id: unknown): id is string =>
+    typeof id === "string" && UUID.test(id);
+  if (!isId(base) || (view !== undefined && !isId(view))) return null;
+  return {
+    baseId: base.toLowerCase(),
+    viewId: view?.toLowerCase() ?? null,
+  };
+}
+
+/** Of all blocks of a page, each once. Unknown blocks are left out, like in listTargets. */
+export function listBaseBlocks(content: unknown[]): BaseBlock[] {
+  const result = new Map<string, BaseBlock>();
+  const stack = content.toReversed();
+  while (stack.length > 0) {
+    const node = stack.pop();
+    if (!isObject(node) || !NODES.has(node.type as string)) continue;
+    const block = baseBlockOf(node);
+    if (block) result.set(baseBlockKey(block), block);
+    if (Array.isArray(node.content)) {
+      for (const child of node.content.toReversed()) stack.push(child);
+    }
+  }
+  return [...result.values()];
+}
+
+export const baseBlockKey = ({ baseId, viewId }: BaseBlock) =>
+  `${baseId} ${viewId}`;
 
 /** The foreign addresses that weblinks and bookmarks show, each once, as they are stored. */
 export function listLinkAddresses(content: unknown[]): string[] {

@@ -8,6 +8,7 @@ import {
   utcDate,
   type EntryActor,
 } from "@/lib/tasks/sql";
+import { seesPastSql } from "@/lib/pages/read";
 import type { InspectionEventKind } from "@/lib/inspection/log";
 import type { InspectionRule } from "@/lib/inspection/rules";
 import {
@@ -78,6 +79,12 @@ export type Notification = {
   deadlines: { taskId: string; title: string; kind: DeadlineKind }[] | null;
   /** Only of an inspection of a personal area, of the rules for it or of the deletion of one. */
   inspection: NotifiedInspection | null;
+  /** Only of the deletion of the workspace or its end. restorableUntil: null unless an owner can still take it back. */
+  workspace: { name: string; restorableUntil: string | null } | null;
+  /** Only of the domain of a public teamspace. */
+  domain: { hostname: string } | null;
+  /** Only of a public app that will soon take no more entries. */
+  publicApp: { id: string; name: string; baseId: string } | null;
   /** The day of the last event in UTC. */
   createdOn: string;
   /** Its time, null like the actor. */
@@ -109,7 +116,7 @@ const historyIn = (place: string) =>
   `(${place} IN (SELECT app.places_with_permission('project.history'))) IS TRUE`;
 /**
  * Whether the actor may know who acted last on the notification n and at what time: like everywhere
- * only with the history, also of a mention in a description or on a page. Comments show it to
+ * only with the history, for a page that of the time, also of a mention in a description or on a page. Comments show it to
  * everybody who sees the task or the entry. About a project a comment tells nothing, because its task may have
  * become hidden since. A deadline tells of nobody.
  */
@@ -119,7 +126,7 @@ const KNOWS = `CASE
   WHEN n.base_entry_id IS NOT NULL THEN n.base_comment_id IS NOT NULL OR n.event = 'comment' OR EXISTS (
     SELECT 1 FROM base_entry be WHERE be.id = n.base_entry_id AND ${historyIn("be.base_id")})
   WHEN n.page_id IS NOT NULL THEN EXISTS (
-    SELECT 1 FROM page p WHERE p.id = n.page_id AND ${historyIn("p.place_id")})
+    SELECT 1 FROM page p WHERE p.id = n.page_id AND ${seesPastSql("n.created_at")})
   WHEN n.workspace_id IS NOT NULL THEN true
   ELSE ${historyIn("n.project_id")} END`;
 /** What n is sorted by. The order and the cursor must not tell a time that is not shown. */
@@ -143,11 +150,14 @@ export function listNotifications(
               COALESCE(d.events, n.events) AS events, COALESCE(d.tasks, n.count) AS count,
               CASE WHEN n.comment_id IS NOT NULL THEN ${entryActor("c")}
                    WHEN n.inspection_event_id IS NOT NULL AND n.actor_id IS NULL THEN NULL
+                   WHEN COALESCE(n.public_domain_id, n.public_app_id) IS NOT NULL THEN NULL
                    WHEN n.base_comment_id IS NOT NULL THEN ${entryActor("bc")}
                    WHEN n.knows THEN ${entryActor("n", "actor_id")} END AS actor,
               COALESCE(n.workspace_id, t.workspace_id, p.workspace_id, g.workspace_id, b.workspace_id) AS "workspaceId",
               g.id AS "projectId", g.name AS "projectName",
-              CASE WHEN pl.kind = 'teamspace' THEN pl.id END AS "teamspaceId",
+              COALESCE(CASE WHEN pl.kind = 'teamspace' THEN pl.id END, ps.teamspace_id) AS "teamspaceId",
+              CASE WHEN pd.id IS NOT NULL THEN json_build_object('hostname', pd.hostname) END AS domain,
+              CASE WHEN pa.id IS NOT NULL THEN json_build_object('id', pa.id, 'name', pa.name, 'baseId', pa.base_id) END AS "publicApp",
               CASE WHEN pl.kind = 'personal' THEN pl.id END AS "personalId",
               t.id AS "taskId", t.title AS "taskTitle", d.deadlines, n.page_id AS "pageId", p.title AS "pageTitle",
               e.id AS "baseEntryId", app.base_entry_name(f.id, f.type, e.doc, f.conversion_id, e.converted) #>> '{}' AS "baseEntryName",
@@ -161,6 +171,9 @@ export function listNotifications(
                 'openedAt', ${instant("i.opened_at")}, 'endsAt', ${instant("i.ends_at")},
                 'closedAt', ${instant("i.closed_at")}, 'rule', ie.rule, 'value', ie.new_value,
                 'appliesAt', ${instant("ie.applies_at")}) END AS inspection,
+              CASE WHEN n.event IN ('workspace_deleted', 'workspace_restored') THEN json_build_object(
+                'name', COALESCE(dw.name, w.name),
+                'restorableUntil', CASE WHEN dw.restorable THEN ${instant("dw.deleted_until")} END) END AS workspace,
               CASE WHEN n.knows THEN ${instant("n.created_at")} END AS "createdAt",
               ${instant("n.read_at")} AS "readAt", ${micros("n.shown_at")}::text AS at
          FROM (SELECT * FROM (
@@ -181,9 +194,14 @@ export function listNotifications(
             WHERE nt.notification_id = n.id
            HAVING count(*) > 0) d ON n.workspace_id IS NOT NULL
          LEFT JOIN task t ON t.id = COALESCE(n.task_id, CASE WHEN d.tasks = 1 THEN d.first_task END)
+         LEFT JOIN workspace w ON w.id = n.workspace_id
+         LEFT JOIN app.own_deleted_workspaces() dw ON dw.id = n.workspace_id
          LEFT JOIN task_comment c ON c.id = n.comment_id
          LEFT JOIN inspection_event ie ON ie.id = n.inspection_event_id
          LEFT JOIN inspection i ON i.id = ie.inspection_id
+         LEFT JOIN public_domain pd ON pd.id = n.public_domain_id
+         LEFT JOIN public_share ps ON ps.id = pd.share_id
+         LEFT JOIN base_app pa ON pa.id = n.public_app_id
          LEFT JOIN base_comment bc ON bc.id = n.base_comment_id
          LEFT JOIN base_entry e ON e.id = n.base_entry_id
          LEFT JOIN base b ON b.id = e.base_id

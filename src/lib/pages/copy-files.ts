@@ -80,6 +80,8 @@ type CopyPlan = {
   sources: CopySource[];
   /** Those that show one of them. */
   pages: string[];
+  /** One of these pages must not be changed. */
+  isLocked: boolean;
   isTooMuch: boolean;
 };
 
@@ -93,13 +95,15 @@ async function planCopies(
     client,
     left.map(({ id }) => id),
   );
-  const { rows } = await client.query<{ id: string }>(
-    "SELECT id FROM app.pages_showing($1, $2, $3) AS id",
+  const { rows } = await client.query<{ id: string; isLocked: boolean }>(
+    `SELECT s.id, COALESCE(p.protection = 'locked', false) AS "isLocked"
+       FROM app.pages_showing($1, $2, $3) AS s (id) LEFT JOIN page p ON p.id = s.id`,
     [pages, sources.map(({ id }) => id), JSON.stringify(read)],
   );
   return {
     sources,
     pages: rows.map(({ id }) => id),
+    isLocked: rows.some(({ isLocked }) => isLocked),
     isTooMuch:
       sources.length > COPY_MAX_FILES ||
       rows.length > COPY_MAX_PAGES ||
@@ -175,6 +179,7 @@ export async function prepareFiles<Change>(
   // The move refuses it itself, or finds that it has to be prepared again.
   if (!plan) return nothing;
   if (plan.isTooMuch) return { status: "too_much_to_copy" };
+  if (plan.isLocked) return { status: "pages_locked" };
 
   const reused = known.filter(({ source, version }) =>
     plan.sources.some((it) => it.id === source && it.version === version),
@@ -247,6 +252,7 @@ export async function storeCopies<Change>(
 ): Promise<string[]> {
   const plan = await planCopies(client, pages, left, read);
   if (
+    plan.isLocked ||
     !isSame(
       plan.sources.map(({ id, version }) => `${id} ${version}`),
       copies.map(({ source, version }) => `${source} ${version}`),

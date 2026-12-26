@@ -11,6 +11,7 @@ import {
   pageContentWriteQuerySchema,
   pageContentWrittenSchema,
   pageParamsSchema,
+  pageSchema,
   titleField,
 } from "./projektwissen";
 import { workspaceParamsSchema } from "./zugriff";
@@ -21,7 +22,7 @@ const listedShape = {
   ...refSchema.shape,
   canEdit: z.boolean().meta({
     description:
-      "Whether the account may change title and content. false for a token that only reads and while the place is archived.",
+      "Whether the account may change title and content. false for a token that only reads, while the place is archived and while only others may change the page.",
   }),
 };
 export const SHARED_PAGE_FIELDS = Object.keys(listedShape);
@@ -45,6 +46,7 @@ const sharedPageSchema = z.object({
     description:
       "Date of the last change of title, type or content in UTC, YYYY-MM-DD.",
   }),
+  protection: pageSchema.shape.protection,
   path: z.array(refSchema).meta({
     description:
       "The pages above it that are shared together with their subpages, the top one first. Empty as well when the page lies below others that are not shared like this.",
@@ -116,7 +118,7 @@ const NO_PLACE =
   "Nothing tells where the page lies, which pages are around it, who worked on it or at what time. 404 for a page that is not shared with the account, whether or not it exists, in the trash, and for a token that is restricted to places or leaves out personal areas.";
 
 const NEEDS_EDIT =
-  "Needs a share that lets the account edit the page, and a token that may write.";
+  "Needs a share that lets the account edit the page, and a token that may write. 403 page_restricted while only others may change it, although the share would do. 409 page_locked while the page is locked, which no share can end.";
 const NEW_TARGETS =
   "New references may only point to what the account sees without this page, or to pages that are shared with it. Everything else is refused like an object that does not exist, also what the page showed earlier. Files cannot be uploaded to a shared page.";
 

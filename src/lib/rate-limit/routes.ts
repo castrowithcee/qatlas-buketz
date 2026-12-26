@@ -55,8 +55,26 @@ const LIMITED_ROUTES: LimitedRoute[] = [
     by: "apiRoute",
   },
   {
+    pattern: /^\/anmelden\/schutz$/,
+    limit:
+      "requests per address, and what asks Cloudflare per address in src/lib/bot-protection/turnstile.ts",
+    by: "proxy",
+  },
+  {
     pattern: /^\/s\//,
     limit: "requests per address, apart from those of the app",
+    by: "proxy",
+  },
+  {
+    pattern: /^\/app-daten\//,
+    limit:
+      "requests per address, apart from the views of public apps, and what is sent per app, address and day in src/lib/apps/public-sending.ts, and what asks Cloudflare per address in src/lib/bot-protection/turnstile.ts",
+    by: "proxy",
+  },
+  {
+    // Reached only through the domain of a teamspace, whose own addresses the proxy counts the same way.
+    pattern: /^\/eigene-domain\//,
+    limit: "requests per address, as below /s/",
     by: "proxy",
   },
   {
@@ -68,7 +86,8 @@ const LIMITED_ROUTES: LimitedRoute[] = [
   {
     // Pages, Server Actions, which are sent to the path of a page, and all other route handlers.
     pattern: /^\//,
-    limit: "appRequests per account, without a session requests per address",
+    limit:
+      "appRequests per account, without a session requests per address, for a public app its views per address as well",
     by: "proxy",
   },
 ];
@@ -82,4 +101,6 @@ export const SERVICES = {
   preview: "public on HTML_PREVIEW_URL, in the process of the app",
   reader: "internal",
   fetcher: "internal",
+  // Limits itself: lookups at the same time and per second, in memory.
+  "domain-check": "internal",
 } as const;

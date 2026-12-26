@@ -9,6 +9,7 @@ import {
 import type { NumberFormat } from "@/lib/bases/fields";
 import { normalizeEntryName } from "@/lib/catalogs/rules";
 import { checkFieldValue, hasOptions } from "@/lib/fields/value";
+import { BUKETZ_CSV_MARKER, splitList } from "../buketz-csv";
 import type { SkippedRow } from "../columns";
 import { CsvError, openCsv, type CsvDelimiter } from "../csv";
 import { storable } from "../format";
@@ -95,6 +96,8 @@ export type CsvAnalysis = {
   rows: number;
   decimalSeparator: "," | ".";
   slashDates: SlashDates;
+  /** Only of an export of Buketz, which separates lists with |. */
+  listSeparator?: "|";
   columns: AnalyzedColumn[];
 };
 
@@ -201,9 +204,13 @@ export function analyzeBaseCsv(
   delimiter?: CsvDelimiter,
 ): CsvAnalysis {
   const file = openCsv(text, delimiter, MAX_BASE_ENTRIES);
-  const named = file.header.findIndex((name) =>
-    ID_NAMES.has(name.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "")),
-  );
+  const marked = file.header.indexOf(BUKETZ_CSV_MARKER);
+  const isBuketz = marked >= 0;
+  const named = isBuketz
+    ? marked
+    : file.header.findIndex((name) =>
+        ID_NAMES.has(name.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "")),
+      );
   const columns = file.header.map((_, index): Seen => ({
     filled: 0,
     examples: [],
@@ -232,6 +239,7 @@ export function analyzeBaseCsv(
       return seen.filled > 0 && read[one] && !read[other];
     });
   const decimalSeparator =
+    isBuketz ||
     only(",", ".", "numbers") ||
     (file.delimiter === ";" && !only(".", ",", "numbers"))
       ? ","
@@ -247,6 +255,7 @@ export function analyzeBaseCsv(
     rows,
     decimalSeparator,
     slashDates,
+    ...(isBuketz && { listSeparator: "|" as const }),
     columns: columns.map((seen, index) => ({
       column: index + 1,
       name: file.header[index]!,
@@ -319,6 +328,7 @@ function readCell(
   { type, format }: SourceField,
   raw: string,
   { decimalSeparator, slashDates, listSeparator }: CsvReading,
+  isBuketz: boolean,
 ): SourceValue {
   const text = raw.trim();
   if (text === "") return null;
@@ -338,7 +348,10 @@ function readCell(
     case "multi_select":
       return [
         ...new Set(
-          text.split(listSeparator).flatMap((part) => {
+          (isBuketz && listSeparator === "|"
+            ? splitList(text)
+            : text.split(listSeparator)
+          ).flatMap((part) => {
             const name = part.trim();
             return name === "" ? [] : (nameId(name) ?? name);
           }),
@@ -370,6 +383,7 @@ export function readBaseCsv(
   const open = () => openCsv(text, options.delimiter, MAX_BASE_ENTRIES);
   const { header, rows } = open();
   const columns = chooseColumns(options, header);
+  const isBuketz = header.includes(BUKETZ_CSV_MARKER);
   const isUsable = ({ broken, count }: { broken: boolean; count: number }) =>
     !broken && count === header.length;
 
@@ -383,7 +397,12 @@ export function readBaseCsv(
     for (const record of rows) {
       if (!isUsable(record)) continue;
       for (const { field, column, found } of names) {
-        const value = readCell(field, record.fields[column - 1]!, options);
+        const value = readCell(
+          field,
+          record.fields[column - 1]!,
+          options,
+          isBuketz,
+        );
         for (const name of [value].flat()) {
           // A longer one is no name, the preview tells of it.
           if (typeof name !== "string" || nameId(name) === null) continue;
@@ -446,7 +465,12 @@ export function readBaseCsv(
         values: Object.fromEntries(
           columns.flatMap(({ field, column }) =>
             field
-              ? [[field.id, readCell(field, fields[column - 1]!, options)]]
+              ? [
+                  [
+                    field.id,
+                    readCell(field, fields[column - 1]!, options, isBuketz),
+                  ],
+                ]
               : [],
           ),
         ),
@@ -484,6 +508,7 @@ export function readBaseCsv(
         },
       ],
       ignored: [],
+      notTaken: [],
     },
     unmappedColumns: header.filter(
       (_, index) => !columns.some(({ column }) => column === index + 1),

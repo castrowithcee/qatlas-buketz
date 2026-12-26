@@ -18,9 +18,10 @@ import { saveSoon, type PageRow } from "./content-sql";
 import { findHidden } from "./content-titles";
 import {
   NO_CONTENT,
-  checkEditable,
+  checkWritable,
   insertFirstContent,
   type ContentRefusal,
+  type Locked,
   type NewContent,
 } from "./content-write";
 import { PAGE_TITLE_MAX_LENGTH, normalizePageTitle } from "./rules";
@@ -129,6 +130,57 @@ export async function updateTitle(
   if (next.content === null) await saveSoon(client, id.toLowerCase());
 }
 
+/** Whether no restriction keeps the actor from putting pages below this one, null for the top level. */
+export async function mayAddBelow(
+  client: PoolClient,
+  parentId: string | null,
+): Promise<boolean> {
+  if (parentId === null) return true;
+  const { rows } = await client.query<{ allowed: boolean }>(
+    "SELECT app.may_add_below_page($1) AS allowed",
+    [parentId],
+  );
+  return rows[0]!.allowed;
+}
+
+/** Of a page below another one that both have the same list, only the upper one is looked at. */
+async function selectRestrictions(client: PoolClient, pageIds: string[]) {
+  const { rows } = await client.query<{
+    mayChange: boolean;
+    mayLeave: boolean;
+  }>(
+    `SELECT COALESCE(bool_and(app.may_change_page(p.id)), true) AS "mayChange",
+            COALESCE(bool_and(app.restricting_page(p.id) IS NULL
+              OR app.has_place_permission(p.place_id, 'project.manage')), true) AS "mayLeave"
+       FROM page p LEFT JOIN page a ON a.id = p.parent_id AND a.id = ANY ($1::uuid[])
+      WHERE p.id = ANY ($1::uuid[])
+        AND (a.id IS NULL OR p.restricted OR (a.restricted AND NOT a.restricted_subpages))`,
+    [pageIds],
+  );
+  return rows[0]!;
+}
+
+/** Whether no restriction of one of the pages keeps the actor from moving or deleting them all. */
+export async function mayChangeAll(
+  client: PoolClient,
+  pageIds: string[],
+): Promise<boolean> {
+  return (await selectRestrictions(client, pageIds)).mayChange;
+}
+
+/**
+ * Why a restriction of one of the pages keeps the actor from taking them to another place, null when none does.
+ * `managers_only`: it could change them. But where it manages a place itself, it would end the restriction there.
+ */
+export async function refuseLeaving(
+  client: PoolClient,
+  pageIds: string[],
+): Promise<{ status: "restricted" | "managers_only" } | null> {
+  const { mayChange, mayLeave } = await selectRestrictions(client, pageIds);
+  if (!mayChange) return { status: "restricted" };
+  return mayLeave ? null : { status: "managers_only" };
+}
+
 /** Takes the lock of the tree the page is in; does nothing for a page the actor does not see. */
 export async function lockTreeOf(
   client: PoolClient,
@@ -182,7 +234,8 @@ export async function finish(
 
 export type CreatePageResult =
   | { status: "created"; page: Page }
-  | { status: "not_found" | "forbidden" | "archived" }
+  /** restricted: only others may add pages below the parent. */
+  | { status: "not_found" | "forbidden" | "archived" | "restricted" }
   | PageRefusal
   | Extract<ContentRefusal, { status: "unknown_target" }>;
 
@@ -224,6 +277,9 @@ export async function createPage(
         field: "parentId",
         message: "Not a page of this place.",
       };
+    }
+    if (!(await mayAddBelow(client, parentId))) {
+      return { status: "restricted" as const };
     }
     if (!(await isActiveType(client, workspaceId, input.type))) {
       return INVALID_TYPE;
@@ -274,6 +330,7 @@ export async function createPage(
 export type ChangePageResult =
   | { status: "changed"; page: Page }
   | { status: "not_found" | "forbidden" }
+  | Locked
   | PageRefusal
   | VersionConflict;
 
@@ -293,7 +350,8 @@ export async function changePage(
   return withActingAccount(actor, async (client) => {
     // Before the row lock, so that the page does not change its place underneath.
     await lockTreeOf(client, pageId);
-    const access = await checkEditable(client, pageId);
+    // That of the tree also keeps the protection as it is.
+    const access = await checkWritable(client, pageId);
     if (access.status !== "ok") return access;
     const { workspaceId, placeId } = access;
     const conflict = await lockVersion(client, "page", pageId, change.version);

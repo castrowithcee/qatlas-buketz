@@ -64,6 +64,14 @@ describe("the slash menu", () => {
     }
   });
 
+  it("keeps the line for its word beside the charts", () => {
+    const editor = openEditor([p()], undefined, undefined, FILES, undefined, {
+      canEmbed: true,
+    });
+    editor.type("/linie");
+    expect(menu(editor)!.blocks[0]!.id).toBe("horizontalRule");
+  });
+
   it("offers no file where none can be attached", () => {
     const editor = openEditor([p()]);
     editor.type("/");
@@ -73,12 +81,24 @@ describe("the slash menu", () => {
     );
   });
 
-  it("offers no board where none can be embedded", () => {
-    const editor = openEditor([p()], undefined, undefined, FILES, undefined, {
-      canEmbed: false,
-    });
-    editor.type("/board");
-    expect(menu(editor)!.blocks).toEqual([]);
+  it.each([
+    ["board", ["board"]],
+    ["base", ["base", "newBase"]],
+    ["portal", ["app"]],
+    ["diagramm", ["chart", "board"]],
+    ["kennzahl", ["figure"]],
+    ["formular", ["form"]],
+    ["knopf", ["button"]],
+  ])("offers no %s where none can be embedded", (name, blocks) => {
+    const offered = (canEmbed: boolean) => {
+      const editor = openEditor([p()], undefined, undefined, FILES, undefined, {
+        canEmbed,
+      });
+      editor.type(`/${name}`);
+      return menu(editor)!.blocks.map(({ id }) => id);
+    };
+    expect(offered(true)).toEqual(blocks);
+    expect(offered(false)).toEqual([]);
   });
 
   it("opens at the beginning of a word only, and not where no block can be", () => {

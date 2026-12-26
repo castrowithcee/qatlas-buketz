@@ -63,7 +63,9 @@ const reasonOf = (table: LinkTargetTable) =>
     ? null
     : table.otherSide === "archived"
       ? `Die Base „${table.baseName}“ ist archiviert.`
-      : `In der Base „${table.baseName}“ darfst du keine Felder anlegen.`;
+      : table.otherSide === "protected"
+        ? `Die Base „${table.baseName}“ ist gesperrt.`
+        : `In der Base „${table.baseName}“ darfst du keine Felder anlegen.`;
 
 function Problem({ id, children }: { id: string; children: ReactNode }) {
   return (

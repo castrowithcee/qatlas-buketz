@@ -187,12 +187,12 @@ const COVER =
 /** The choice of nothing. It stays when it is used, and with it the focus. */
 const NOTHING = "self-start aria-pressed:bg-active aria-pressed:text-fg";
 
-function IconPanel({
+export function IconPanel({
   draft,
   isKept,
   onChoose,
 }: {
-  draft: Draft;
+  draft: Pick<Draft, "icon" | "showsImage">;
   /** There is an image that the choice of an icon only hides. */
   isKept: boolean;
   onChoose: (icon: string | null) => void;

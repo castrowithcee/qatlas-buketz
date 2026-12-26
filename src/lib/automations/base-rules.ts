@@ -1,7 +1,7 @@
 import {
+  AUTOMATION_PAUSE_REASONS,
   CANCEL_REASONS,
   FAILURE_REASONS,
-  type AutomationPauseReason,
   type NOTHING_TO_DO,
 } from "./rules";
 
@@ -75,22 +75,32 @@ export const BUTTON_RUN_REASONS = [
 ] as const;
 export type ButtonRunReason = (typeof BUTTON_RUN_REASONS)[number];
 
+/** base_restricted: the rule changes entries, which the account may not do in this base, see app.base_refusal. */
+export const BASE_PAUSE_REASONS = [
+  ...AUTOMATION_PAUSE_REASONS,
+  "base_restricted",
+] as const;
+export type BasePauseReason = (typeof BASE_PAUSE_REASONS)[number];
+
 /**
  * calculated: the day had come already when a formula was calculated anew without a change of the entry.
  * automation: a rule set the day, which sets off no other rule.
  */
 export const BASE_CANCEL_REASONS = [...CANCEL_REASONS, "calculated"] as const;
-type BaseFailureReason =
+export type BaseFailureReason =
+  /** The base is locked against changes. */
+  | "base_locked"
   | Exclude<(typeof FAILURE_REASONS)[number], "task_unavailable">
   /** It is in the trash, or gone for good. */
   | "entry_unavailable";
 export const BASE_FAILURE_REASONS: readonly BaseFailureReason[] = [
   "entry_unavailable",
+  "base_locked",
   ...FAILURE_REASONS.filter((reason) => reason !== "task_unavailable"),
 ];
 
 export type BaseAutomationRunReason =
-  | AutomationPauseReason
+  | BasePauseReason
   | (typeof BASE_CANCEL_REASONS)[number]
   | BaseFailureReason
   | (typeof NOTHING_TO_DO)[number];

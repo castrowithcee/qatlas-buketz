@@ -62,6 +62,14 @@ function Choice({
   );
 }
 
+/** Says that some of the history is from another place, and neither who nor when nor how much. */
+export const HiddenPast = () => (
+  <p className="text-muted text-sm">
+    Frühere Fassungen und Verlauf aus der Zeit an einem anderen Ort sind
+    verborgen. Sehen kann sie nur, wer dort das Recht dazu hat.
+  </p>
+);
+
 /**
  * The page with the history of an object, below the head of its place: what was done, filtered and
  * bundled, and beside it two versions. The caller has checked who may see it.
@@ -73,6 +81,7 @@ export function HistoryView({
   kinds,
   tools,
   above,
+  hidesPast = false,
   list,
   compare,
 }: {
@@ -92,6 +101,8 @@ export function HistoryView({
   tools?: ReactNode;
   /** Above the entries. */
   above?: ReactNode;
+  /** Whether some of it is from another place, where the reader may not see it. */
+  hidesPast?: boolean;
   list: Pick<ComponentProps<typeof HistoryList>, "first" | "load"> & {
     /** Whether the page has its heading here and not in the head of the place. */
     isTitle: boolean;
@@ -154,6 +165,7 @@ export function HistoryView({
                 )}
               />
               {above}
+              {hidesPast && <HiddenPast />}
               <HistoryList
                 // Another filter is another list.
                 key={filter ?? "all"}
@@ -178,6 +190,7 @@ export function HistoryView({
             path={path}
             filter={filter}
             isAsked={isComparing}
+            hidesPast={hidesPast}
             compare={compare}
           />
         </HistoryPanes>
@@ -190,14 +203,22 @@ function Compare({
   path,
   filter,
   isAsked,
+  hidesPast,
   compare,
 }: Pick<ComponentProps<typeof HistoryView>, "path" | "compare"> & {
   filter: HistoryFilter;
   /** Whether somebody chose what is compared. */
   isAsked: boolean;
+  hidesPast: boolean;
 }) {
   if (!compare) {
-    return <p className="text-muted">Noch gibt es keine Fassung.</p>;
+    return (
+      <p className="text-muted">
+        {hidesPast
+          ? "Noch gibt es keine Fassung, die du sehen kannst."
+          : "Noch gibt es keine Fassung."}
+      </p>
+    );
   }
   const { view, children, ...choice } = compare;
   const { from, to } = choice.sides;
@@ -217,8 +238,10 @@ function Compare({
       <VersionChoice {...choice} path={path} filter={filter} />
       {from === undefined ? (
         <p className="text-muted text-sm">
-          Das ist die erste Fassung. Sobald jemand den Text ändert, lassen sich
-          hier Fassungen vergleichen.
+          {hidesPast
+            ? "Das ist die erste Fassung, die du sehen kannst."
+            : "Das ist die erste Fassung."}{" "}
+          Sobald jemand den Text ändert, lassen sich hier Fassungen vergleichen.
         </p>
       ) : (
         <Choice

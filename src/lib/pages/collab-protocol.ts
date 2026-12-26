@@ -74,6 +74,10 @@ export const COLLAB_CLOSE = {
   forbidden: { code: 4403, reason: "forbidden" },
   /** The place of the board is only read since. A new connection only reads. */
   archived: { code: 4403, reason: "archived" },
+  /** The page is protected against changes. A new connection only reads. */
+  locked: { code: 4403, reason: "locked" },
+  /** Only others may change the page. A new connection only reads. */
+  restricted: { code: 4403, reason: "restricted" },
   notFound: { code: 4404, reason: "not_found" },
   /** The browser has an older or newer format of the blocks and has to load the app again. */
   format: { code: 4406, reason: "format" },
@@ -133,6 +137,9 @@ export const COLLAB_PRESENCE_MAX_BYTES = 8_000;
 /** How many of those a connection may send within a second. The rest is ignored. */
 export const COLLAB_PRESENCE_PER_SECOND = 40;
 
+/** That of a page, see PAGE_PROTECTIONS. */
+export type CollabProtection = "none" | "locked" | "restricted";
+
 /** What the service tells a browser, as the payload of a stateless message in JSON. */
 export type CollabMessage =
   /**
@@ -148,7 +155,15 @@ export type CollabMessage =
       type: "agent";
       blocks: string[];
       by: { tokenName: string; name: string | null } | null;
-    };
+    }
+  /**
+   * How the page is protected against changes, whenever that differs from what the browser knows, `none`
+   * at first. The answer whether there is a right to edit always follows once more. It tells a right that is
+   * gone from a page that is locked, which leaves everybody with reading, or restricted, which leaves those
+   * with it who are not on its list. Whoever is on it and still only reads is told `locked` where both hold. The answer to the sign-in may come
+   * before it, the page never does.
+   */
+  | { type: "protection"; protection: CollabProtection };
 
 /** The same for a board. */
 export type CollabBoardMessage =

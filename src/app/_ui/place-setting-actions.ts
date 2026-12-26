@@ -1,6 +1,7 @@
 "use server";
 
 import { refresh } from "next/cache";
+import { BASE_PROTECTED } from "./base-locked";
 import { headers } from "next/headers";
 import { getSessionActor } from "@/lib/auth/access";
 import type { Actor } from "@/lib/auth/actor";
@@ -142,6 +143,9 @@ const REFUSALS = {
   invalid: INVALID,
   not_found: `Diesen Ort siehst du nicht mehr. ${KEEP}`,
   forbidden: `Dafür fehlt dir die Berechtigung. ${KEEP}`,
+  // Only a base.
+  locked: `${BASE_PROTECTED.locked} ${KEEP}`,
+  restricted: `${BASE_PROTECTED.restricted} ${KEEP}`,
   invalid_name: `Der Name ist leer oder länger als ${PROJECT_NAME_MAX_LENGTH} Zeichen.`,
   invalid_description: `Die Beschreibung ist länger als ${TEAMSPACE_DESCRIPTION_MAX_LENGTH} Zeichen.`,
   invalid_status:

@@ -6,6 +6,7 @@ test-results
 playwright-report
 playwright
 playwright.config.ts
+vitest.integration.config.ts
 tests
 *.tsbuildinfo
 .env

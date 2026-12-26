@@ -18,8 +18,8 @@ import { Mark } from "./workspace-mark";
 // The sign beside a name: the chosen image, else the chosen icon in its color, else what the kind
 // has always had. It is decoration, the name stays the accessible name.
 
-/** A personal area has no symbol of its own. */
-export type SignKind = SymbolTargetKind | "personal";
+/** A personal area has no symbol of its own, and an app keeps its look itself. */
+export type SignKind = SymbolTargetKind | "personal" | "app";
 
 const KIND_ICONS: Record<SignKind, IconName> = {
   project: "projects",
@@ -27,6 +27,7 @@ const KIND_ICONS: Record<SignKind, IconName> = {
   base: "database",
   page: "page",
   board: "layers",
+  app: "appWindow",
   workspace: "building",
   personal: "lock",
 };

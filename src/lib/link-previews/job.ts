@@ -56,18 +56,20 @@ async function giveUp(id: string, reason: string): Promise<void> {
 
 async function load(id: string): Promise<void> {
   const found = await withPreview(id, (client) =>
-    client.query<{ url: string }>(
-      "SELECT url FROM link_preview WHERE id = $1 AND pending",
+    client.query<{ url: string; deleted: boolean }>(
+      "SELECT url, app.is_workspace_deleted(workspace_id) AS deleted FROM link_preview WHERE id = $1 AND pending",
       [id],
     ),
   );
-  const url = found.rows[0]?.url;
-  if (url === undefined) return;
+  if (!found.rows[0]) return;
+  const { url, deleted } = found.rows[0];
 
   // Whatever forbids fetching is checked here, before the address leaves the worker.
   if (!(await getInstanceSetting("link_previews.enabled"))) {
     return giveUp(id, "disabled");
   }
+  // Nothing of a deleted workspace goes out. With it back, the card offers to load it anew.
+  if (deleted) return giveUp(id, "fetch-failed");
   const result = await requestPreview(url);
   if (result.kind === "retry") throw new Error("The fetcher did not answer");
   if (result.kind === "unavailable") return giveUp(id, result.reason);
