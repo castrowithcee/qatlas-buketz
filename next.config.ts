@@ -32,8 +32,12 @@ const nextConfig: NextConfig = {
   outputFileTracingIncludes: {
     "/a/*/symbol/*": ["src/lib/symbols/symbols.svg"],
   },
-  // Room for an import file of IMPORT_MAX_BYTES plus the form around it, below the proxy's 10 MB.
-  experimental: { serverActions: { bodySizeLimit: "9mb" } },
+  experimental: {
+    // Room for an import file of IMPORT_MAX_BYTES plus the form around it, below the proxy's 10 MB.
+    serverActions: { bodySizeLimit: "9mb" },
+    // Dependabot proposes updates. With this on, `next dev` writes instructions to upgrade into AGENTS.md.
+    agentUpgrade: false,
+  },
   headers: async () => [
     {
       // For every answer without a policy of its own. Where one names frame-ancestors, browsers go by that alone.
