@@ -167,6 +167,9 @@ describe("the limits of all routes", () => {
     expect(readFileSync(join(SRC, "collab/server.ts"), "utf8")).toContain(
       "sessionOrAddressLimit(headers)",
     );
+    expect(readFileSync(join(SRC, "preview/server.ts"), "utf8")).toContain(
+      "countHtmlRun(",
+    );
   });
 });
 

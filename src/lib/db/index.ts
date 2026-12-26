@@ -86,7 +86,7 @@ export function withApiPool<T>(fn: () => T): T {
   return chosenPool.run(getApiPool, fn);
 }
 
-/** Per process, see API_CONNECTIONS. */
+/** Per process, see API_CONNECTIONS. Also for HTML files on the second domain, see src/preview/. */
 const PUBLIC_CONNECTIONS = 3;
 const PUBLIC_WAIT_MS = 2_000;
 const PUBLIC_STATEMENT_MS = 5_000;
@@ -108,7 +108,7 @@ function getPublicPool(): Pool {
 }
 
 /**
- * Everything fn does with the database runs on the connections for readers without an account. It
+ * Everything fn does with the database runs on the connections for requests without a session. It
  * fails when none gets free in time, so that they never hold up anybody else.
  */
 export function withPublicPool<T>(fn: () => T): T {

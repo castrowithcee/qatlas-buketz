@@ -31,16 +31,23 @@ describe("normalizeDomainName", () => {
   ])("refuses %j", (input) => expect(normalizeDomainName(input)).toBeNull());
 });
 
-it("knows the domain of the instance with everything below and above it", () => {
+it("knows the domain of the instance with everything below and above it, and the second one", () => {
   const url = new URL("https://app.firma.example:8443");
+  const second = new URL("https://html.other.example:8443");
   for (const name of [
     "app.firma.example",
     "a.app.firma.example",
     "firma.example",
+    "html.other.example",
   ]) {
-    expect(isInstanceDomain(name, url), name).toBe(true);
+    expect(isInstanceDomain(name, url, second), name).toBe(true);
   }
-  for (const name of ["docs.firma.example", "myapp.firma.example"]) {
-    expect(isInstanceDomain(name, url), name).toBe(false);
+  for (const name of [
+    "docs.firma.example",
+    "myapp.firma.example",
+    "docs.other.example",
+  ]) {
+    expect(isInstanceDomain(name, url, second), name).toBe(false);
   }
+  expect(isInstanceDomain("html.other.example", url, null)).toBe(false);
 });

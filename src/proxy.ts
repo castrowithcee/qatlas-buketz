@@ -31,6 +31,11 @@ import { getAuth } from "@/lib/auth/server";
 import { hasSignInKeys } from "@/lib/auth/sign-in-protection";
 import { guestCookieOnly } from "@/lib/boards/guest-cookie";
 import { TURNSTILE_ORIGIN } from "@/lib/bot-protection/challenge";
+import {
+  HTML_RUNS_PREFIX,
+  isHtmlPreviewHost,
+  readHtmlPreviewUrl,
+} from "@/lib/files/html-preview-url";
 import { errorFields, log } from "@/lib/log";
 import {
   countAddress,
@@ -49,6 +54,15 @@ import {
 import { isPublicSearchable } from "@/lib/shares/public-access";
 import { isSymbolImagePath } from "@/lib/symbols/rules";
 
+/** What a frame in a page of the app may show: HTML files as pages, and where there is a second domain those with scripts. */
+const frameSources = () => {
+  const previewUrl = readHtmlPreviewUrl();
+  return [
+    `${readAuthEnv().publicUrl.origin}${HTML_PAGES_PREFIX}`,
+    ...(previewUrl ? [`${previewUrl.origin}${HTML_RUNS_PREFIX}`] : []),
+  ].join(" ");
+};
+
 /** What a page of the app may load besides its scripts, on a few also what the widget of Cloudflare opens. */
 const appPolicy = (usesTurnstile = false) => [
   // Named, because not every browser lets 'strict-dynamic' start a service worker.
@@ -59,7 +73,7 @@ const appPolicy = (usesTurnstile = false) => [
   "font-src 'self' data:",
   `connect-src 'self' data: blob: ${readAuthEnv().publicUrl.origin.replace(/^http/, "ws")}`,
   // A link in an HTML file must not lead its frame to another page, of the app or elsewhere.
-  `frame-src ${readAuthEnv().publicUrl.origin}${HTML_PAGES_PREFIX}${usesTurnstile ? ` ${TURNSTILE_ORIGIN}` : ""}`,
+  `frame-src ${frameSources()}${usesTurnstile ? ` ${TURNSTILE_ORIGIN}` : ""}`,
   "object-src 'none'",
   "base-uri 'self'",
   "frame-ancestors 'self'",
@@ -414,6 +428,14 @@ const BOARD_FONT = /^\/excalidraw\/fonts\/[^/]+\/[^/]+\.woff2$/;
  * far as src/lib/rate-limit/routes.ts does not leave that to somebody else.
  */
 export async function proxy(request: NextRequest): Promise<Response> {
+  // The second domain shows nothing of the app, also where the reverse proxy leads it here by mistake. Looked at first,
+  // so that it stays so if the same name was once confirmed as the domain of a teamspace.
+  if (isHtmlPreviewHost(request.headers)) {
+    return new Response(null, {
+      status: 404,
+      headers: { "Cache-Control": "no-store" },
+    });
+  }
   let domain: string | null;
   try {
     domain = await readRequestDomain(request.headers);
