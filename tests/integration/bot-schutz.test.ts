@@ -39,6 +39,7 @@ import {
   type AltchaChallenge,
 } from "@/lib/bot-protection/challenge";
 import { solveBotChallenge } from "@/lib/bot-protection/solve";
+import { HTML_RUNS_PREFIX } from "@/lib/files/html-preview-url";
 import {
   getSignInKeys,
   removeSignInKeys,
@@ -233,8 +234,9 @@ function cookieOf(n: Name): string {
     .digest("base64");
   return `buketz.session_token=${encodeURIComponent(`${session}.${signature}`)}`;
 }
-/** Beside what is framed on every page of Buketz. */
-const OWN_FRAMES = `${origin}${HTML_PAGES_PREFIX}`;
+const previewUrl = process.env.HTML_PREVIEW_URL;
+/** What is framed on every page of Buketz, where the stack has a second domain also from there. */
+const OWN_FRAMES = `${origin}${HTML_PAGES_PREFIX}${previewUrl ? ` ${previewUrl}${HTML_RUNS_PREFIX}` : ""}`;
 /** A page as the browser gets it first, and which frames its policy lets it open. */
 async function pageAt(path: string, who?: Name) {
   const response = await fetch(new URL(path, baseUrl), {
