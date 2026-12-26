@@ -5,6 +5,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import type { FormField } from "@/lib/apps";
@@ -37,6 +38,7 @@ const send = vi.fn<() => Promise<SendAnswer>>();
 const onSent = vi.fn();
 const guardOf = (proof: string): FormGuard => ({
   ...{ get: async () => ({ status: "ready", proof }), drop: vi.fn() },
+  Room: () => <p>{`Platz für ${proof}`}</p>,
 });
 const guard = guardOf("p");
 const own: OwnEntries = {
@@ -117,6 +119,23 @@ it("shows the link once something was sent, and opens what that was", async () =
   expect(document.activeElement).toBe(name());
   // Nothing of what was opened is left for whoever comes next, neither the secret nor the values.
   expect(JSON.stringify({ ...sessionStorage })).not.toMatch(/geheim|Clara/);
+});
+
+it("has room beside its button for what a person may have to do, each form for its own proof", async () => {
+  render(shown());
+  const roomBeside = (button: string, proof: string) => {
+    const form = screen.getByRole("button", { name: button }).closest("form")!;
+    expect(within(form).getByText(`Platz für ${proof}`)).toBeTruthy();
+    expect(screen.getAllByText(/^Platz für/)).toHaveLength(1);
+  };
+  roomBeside("Absenden", "p");
+  enter(name(), "Clara");
+  fireEvent.submit(name().form!);
+  await screen.findByRole("button", { name: "Meine Angaben ändern" });
+  expect(screen.queryByText(/^Platz für/)).toBeNull();
+  press("Meine Angaben ändern");
+  await editing();
+  roomBeside("Änderungen speichern", "q");
 });
 
 it("opens what the address has brought, and changes nothing without being told to", async () => {

@@ -29,6 +29,7 @@ INSERT INTO app.auth_user (id, name, email, email_verified) VALUES ('${id}', '${
         "/uebersicht",
         "/protokoll",
         "/einstellungen",
+        "/anmeldung",
         "/virenscan",
       ]) {
         await page.goto(`/admin${path}`);

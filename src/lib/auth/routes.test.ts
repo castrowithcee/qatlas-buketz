@@ -44,6 +44,7 @@ describe("classifyPath", () => {
   it("leaves sign-in, reset, invitation, licenses, health and auth endpoints public", () => {
     for (const path of [
       "/anmelden",
+      "/anmelden/schutz",
       "/passwort-vergessen",
       "/passwort-neu",
       "/einladung/abc",
@@ -338,11 +339,12 @@ describe("the address of an app", () => {
       ] as const),
       ...([
         ["own-entry/changes", true],
-        ["own-entry/challenge", false],
+        ["own-entry/challenge", true],
       ] as const),
       ...([
         ["own-entry/x", false],
-        ["challenge", false],
+        ["challenge", true],
+        ["challenge/x", false],
       ] as const),
     ]) {
       expect(isPublicFormPath(`${at}/${part}`), part).toBe(isTaken);

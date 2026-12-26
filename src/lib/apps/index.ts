@@ -1,4 +1,11 @@
 export * from "./access";
+export {
+  changeAppBotProtection,
+  getAppBotProtection,
+  type AppBotProtection,
+  type ChangeAppBotProtectionResult,
+  type GetAppBotProtectionResult,
+} from "./bot-protection";
 export { listOnlyApps, type OwnApp } from "./home";
 export {
   readAppSignIn,
@@ -64,10 +71,12 @@ export type {
   AppPublicNews,
 } from "./preview-parts";
 export {
+  exchangeFormToken,
   issueFormChallenge,
   listPublicFormChoices,
   sendPublicForm,
   type PublicFormChallengeResult,
+  type PublicFormExchangeResult,
   type PublicFormInput,
   type SendPublicFormResult,
 } from "./public-forms";

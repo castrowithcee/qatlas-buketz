@@ -3,11 +3,13 @@ import { hashPassword, symmetricEncrypt } from "better-auth/crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { addressCounterKeys } from "@/lib/auth/attempts";
 import { actionId, invoke } from "./forms";
+import { withProof } from "./sign-in";
 import { baseUrl, compose, psql, psqlSession, waitFor } from "./stack";
 
 // The limits of the sign-in: failed attempts per account, device and address, codes of the second
 // factor, and mails for a new password and for invitations. Counters are set with SQL instead of
-// sending hundreds of requests. Mails come from Mailpit (BUKETZ_MAILPIT_URL).
+// sending hundreds of requests. The proof against bots is asked for much earlier, see bot-schutz.test.ts; here every
+// sign-in brings one along when it has to. Mails come from Mailpit (BUKETZ_MAILPIT_URL).
 const mailpitUrl =
   process.env.BUKETZ_MAILPIT_URL ?? "http://mailpit.localhost:27000";
 const origin = new URL(baseUrl).origin;
@@ -63,6 +65,14 @@ const counter = (key: string) =>
     sql(`SELECT available FROM app.rate_limit_counter WHERE key = '${key}'`) ||
       NaN,
   );
+/** Without solving anything, whose time would count. */
+const asksNoProof = (host: number, emails: string[]) =>
+  sql(
+    `DELETE FROM app.rate_limit_counter WHERE key IN (${list([
+      `sign-in-proof-address:${ip(host)}`,
+      ...emails.map((email) => addressCounterKeys(email)[2]!),
+    ])})`,
+  );
 const accountKey = (email: string) => addressCounterKeys(email)[0]!;
 const resetKey = (email: string) => addressCounterKeys(email)[1]!;
 
@@ -93,7 +103,12 @@ class Browser {
     return [...this.cookies].map(([n, v]) => `${n}=${v}`).join("; ");
   }
   signIn(email: string, entered = password) {
-    return this.post("/api/auth/sign-in/email", { email, password: entered });
+    return withProof((proof) =>
+      this.post("/api/auth/sign-in/email", {
+        ...{ email, password: entered },
+        ...proof,
+      }),
+    );
   }
   code(value: string) {
     return this.post("/api/auth/two-factor/verify-totp", { code: value });
@@ -438,6 +453,7 @@ describe("known and unknown addresses", () => {
     const times = { [known]: [] as number[], [nobody]: [] as number[] };
     for (let round = 0; round < 45; round++) {
       if (round % 9 === 0) refill();
+      asksNoProof(6, [known, nobody]);
       // Taking turns, so that a slow moment of the machine meets both.
       for (const email of round % 2 ? [known, nobody] : [nobody, known]) {
         const start = performance.now();

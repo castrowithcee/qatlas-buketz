@@ -1,7 +1,7 @@
 import { sha256 } from "@noble/hashes/sha2.js";
 import { solveChallenge } from "altcha-lib";
 import type { DeriveKeyFunction } from "altcha-lib/types";
-import type { BotChallenge } from "./challenge";
+import type { AltchaChallenge } from "./challenge";
 
 /** Solves a challenge in the browser. For a Web Worker, but where there is none the page stays usable as well. */
 
@@ -30,7 +30,7 @@ function keyDeriver(): DeriveKeyFunction {
 
 /** What the server takes as a proof, null when `controller` ended it before. */
 export async function solveBotChallenge(
-  { task }: BotChallenge,
+  { task }: AltchaChallenge,
   controller?: AbortController,
 ): Promise<string | null> {
   const solution = await solveChallenge({

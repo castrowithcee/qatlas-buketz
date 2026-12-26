@@ -882,6 +882,8 @@ describe("the limit", () => {
 /** The routes that answer somebody without an account, other than by sending them to the sign-in. */
 const ANSWERED: Record<string, number[]> = {
   "/anmelden": [200],
+  // Nothing but a challenge without the name of an app, see bot-schutz.test.ts.
+  "/anmelden/schutz": [200],
   "/passwort-neu": [200],
   "/passwort-vergessen": [200],
   "/lizenzen": [200],
@@ -1244,14 +1246,14 @@ describe("without an account", () => {
     ).toBe(
       "is_public_searchable,read_public_base,read_public_file,read_public_page,read_public_symbol,read_public_tree",
     );
-    // The same for a public app: apps-oeffentlich.test.ts, apps-oeffentlich-formular.test.ts and
-    // apps-oeffentlich-aendern.test.ts ask all of these.
+    // The same for a public app: apps-oeffentlich.test.ts, apps-oeffentlich-formular.test.ts,
+    // apps-oeffentlich-aendern.test.ts and bot-schutz.test.ts ask all of these.
     expect(
       sql(`SELECT string_agg(p.proname, ',' ORDER BY p.proname) FROM pg_proc p
  WHERE p.pronamespace = 'app'::regnamespace AND p.proname ~ '_public$' AND p.prorettype <> 'trigger'::regtype
    AND has_function_privilege('buketz_app', p.oid, 'EXECUTE')`),
     ).toBe(
-      "app_entries_public,app_entry_file_public,app_form_choices_public,app_form_state_public,app_formula_sources_public,app_formulas_public,app_own_entry_public,app_view_chart_public,app_view_summary_public,change_app_own_entry_public,finish_app_form_public,hold_app_form_public,hold_app_own_entry_public,keep_app_edit_link_public,keep_app_results_public,open_app_public,send_app_form_public",
+      "app_entries_public,app_entry_file_public,app_form_choices_public,app_form_state_public,app_formula_sources_public,app_formulas_public,app_own_entry_public,app_turnstile_public,app_view_chart_public,app_view_summary_public,change_app_own_entry_public,finish_app_form_public,hold_app_form_public,hold_app_own_entry_public,keep_app_edit_link_public,keep_app_results_public,open_app_public,send_app_form_public",
     );
     // The same for the session of a guest of a board: board-gast.test.ts asks all of these.
     expect(

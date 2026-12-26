@@ -9,6 +9,7 @@ import {
   sql,
   test,
 } from "./fixtures";
+import { solveSignIn } from "../integration/sign-in";
 
 const button = (page: Page, name: string) =>
   page.getByRole("button", { name, exact: true });
@@ -124,11 +125,18 @@ test("changes name and password, which ends the other sessions", async ({
     baseURL: new URL(page.url()).origin,
   });
   try {
-    const signIn = (password: string) =>
+    const send = (password: string, proof = {}) =>
       context.request.post("/api/auth/sign-in/email", {
         headers: { Origin: new URL(page.url()).origin },
-        data: { email: member.email, password },
+        data: { email: member.email, password, ...proof },
       });
+    // Other tests may have failed to sign in from the same address.
+    const signIn = async (password: string) => {
+      const answer = await send(password);
+      return answer.status() === 403
+        ? send(password, { botProof: await solveSignIn() })
+        : answer;
+    };
     expect((await signIn(former)).status()).toBe(401);
     expect((await signIn(next)).status()).toBe(200);
   } finally {

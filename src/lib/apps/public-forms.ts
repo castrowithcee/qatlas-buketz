@@ -1,6 +1,12 @@
 import { UUID } from "@/lib/bases/shared";
-import { issueBotChallenge, type BotChallenge } from "@/lib/bot-protection";
+import {
+  exchangeTurnstileToken,
+  issueBotChallenge,
+  type BotChallenge,
+  type TurnstileExchange,
+} from "@/lib/bot-protection";
 import { readPublic } from "@/lib/shares/public-access";
+import { readAppFormKeys } from "./bot-protection";
 import {
   editSecretOf,
   keepEditLink,
@@ -30,26 +36,59 @@ import {
  * and its base takes something, and counts the entries of a day. What else stands before that is in public-sending.ts.
  */
 
-export type PublicFormChallengeResult =
-  | { status: "ok"; challenge: BotChallenge }
-  /** closed: the form takes nothing now. full: nothing more today. */
-  | { status: "not_found" | "closed" | "full" };
+/** Sending the form, or changing what was sent with it. */
+export type PublicFormKind = "app-form" | "app-own-entry";
+/** closed: the form takes nothing now. full: nothing more today. */
+type FormRefused = { status: "not_found" | "closed" | "full" };
 
-/** What the browser has to solve before it sends this form, or before it changes what was sent with it. */
-export async function issueFormChallenge(
+/** Why there is nothing to solve for this form, null while it takes something. */
+async function refusalOf(
   place: AppFormPlace,
-  kind: "app-form" | "app-own-entry" = "app-form",
-): Promise<PublicFormChallengeResult> {
+  kind: PublicFormKind,
+): Promise<FormRefused | null> {
   if (!isAppPlace(place)) return { status: "not_found" };
   const form = await readPublic((client) => selectPublicForm(client, place));
   if (!form || (kind === "app-own-entry" && form.editDays === null)) {
     return { status: "not_found" };
   }
-  if (form.state !== "open") return { status: form.state };
-  return {
-    status: "ok",
-    challenge: await issueBotChallenge(purposeOf(kind, place)),
-  };
+  return form.state === "open" ? null : { status: form.state };
+}
+
+export type PublicFormChallengeResult =
+  { status: "ok"; challenge: BotChallenge } | FormRefused;
+
+/** What the browser has to solve before it sends this form, or before it changes what was sent with it. */
+export async function issueFormChallenge(
+  place: AppFormPlace,
+  kind: PublicFormKind = "app-form",
+  { withoutTurnstile = false } = {},
+): Promise<PublicFormChallengeResult> {
+  const refused = await refusalOf(place, kind);
+  if (refused) return refused;
+  const challenge = await issueBotChallenge(purposeOf(kind, place), {
+    turnstile: await readAppFormKeys(place.appId),
+    withoutTurnstile,
+  });
+  return { status: "ok", challenge };
+}
+
+export type PublicFormExchangeResult = TurnstileExchange | FormRefused;
+
+/** Gives the proof for the token that the widget has given for this form. */
+export async function exchangeFormToken(
+  place: AppFormPlace,
+  kind: PublicFormKind,
+  token: string,
+  headers: Headers,
+): Promise<PublicFormExchangeResult> {
+  const refused = await refusalOf(place, kind);
+  if (refused) return refused;
+  return exchangeTurnstileToken(
+    purposeOf(kind, place),
+    await readAppFormKeys(place.appId),
+    token,
+    headers,
+  );
 }
 
 export type PublicFormInput = PublicProof & {

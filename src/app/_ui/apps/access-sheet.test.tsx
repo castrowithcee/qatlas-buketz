@@ -12,6 +12,7 @@ import type { AppGrant } from "@/lib/apps";
 import {
   changeAppAccessAction,
   changeAppAddressAction,
+  changeAppBotsAction,
   changePublicEditLinksAction,
   changePublicLimitsAction,
   endAppAccessAction,
@@ -28,6 +29,7 @@ import { AppAccessSheet } from "./access-sheet";
 vi.mock("./access-actions", () => ({
   changeAppAccessAction: vi.fn(),
   changeAppAddressAction: vi.fn(),
+  changeAppBotsAction: vi.fn(),
   changePublicEditLinksAction: vi.fn(),
   changePublicLimitsAction: vi.fn(),
   endAppAccessAction: vi.fn(),
@@ -88,6 +90,10 @@ const listOf = (
   groups: ["Vertrieb"],
   canInvite: true,
   opening: { isPublic: false, refused: null, limits: null, editLinks: null },
+  bots: {
+    ...{ protection: "workspace", alwaysAtSignIn: false },
+    workspace: { protection: "altcha", hasKeys: false },
+  },
   ...more,
 });
 const answer = (
@@ -353,6 +359,76 @@ it("switches off what the sign-in shows, where it can show something", async () 
   expect(screen.queryByRole("textbox")).toBeNull();
 });
 
+describe("the protection against bots", () => {
+  const choice = (name: string) =>
+    screen.getByRole<HTMLSelectElement>("combobox", { name });
+  const protection = () => choice("Schutz vor Bots");
+  const moment = () => choice("Prüfung bei der Anmeldung");
+  const hintOf = (select: HTMLElement) =>
+    document.getElementById(select.getAttribute("aria-describedby") ?? "")
+      ?.textContent ?? "";
+  const botsOf = (
+    protection: AppAccessList["bots"]["protection"],
+    workspace: AppAccessList["bots"]["workspace"],
+    alwaysAtSignIn = false,
+  ) => ({ bots: { protection, workspace, alwaysAtSignIn } });
+  const none = { protection: "turnstile", hasKeys: false } as const;
+  const kept = { protection: "turnstile", hasKeys: true } as const;
+
+  it("is saved at once, each choice with the other one as it is", async () => {
+    await show(listOf([], botsOf("workspace", kept, true)));
+    expect([protection().value, moment().value]).toEqual([
+      ...["workspace", "always"],
+    ]);
+    vi.mocked(changeAppBotsAction).mockResolvedValue(
+      answer(listOf([], botsOf("altcha", kept, true)), "Gespeichert."),
+    );
+    fireEvent.change(protection(), { target: { value: "altcha" } });
+    await settle();
+    expect(changeAppBotsAction).toHaveBeenLastCalledWith({
+      ...{ ...target, protection: "altcha", alwaysAtSignIn: true },
+    });
+    expect(protection().value).toBe("altcha");
+    expect(screen.getByText("Gespeichert.")).toBeTruthy();
+    fireEvent.change(moment(), { target: { value: "failures" } });
+    await settle();
+    expect(changeAppBotsAction).toHaveBeenLastCalledWith({
+      ...{ ...target, protection: "altcha", alwaysAtSignIn: false },
+    });
+  });
+
+  it.each([
+    ["altcha", kept, /ohne fremden Dienst/],
+    ["turnstile", kept, /Skript von Cloudflare/],
+    ["workspace", kept, /^Im Workspace gilt Cloudflare Turnstile\. .*Skript/],
+    ["turnstile", none, /^Es fehlen.*deshalb schützt Buketz\. Ein Admin/],
+    ["workspace", none, /^Im Workspace gilt.*Es fehlen.*„Schutz vor Bots“/],
+  ] as const)("says who protects for %s with %o", async (own, around, said) => {
+    await show(listOf([], botsOf(own, around)));
+    expect(hintOf(protection())).toMatch(said);
+    if (own !== "altcha") {
+      expect(hintOf(protection())).not.toContain("ohne fremden Dienst");
+    }
+  });
+
+  it("says where the sign-in never asks from the beginning", async () => {
+    await show(listOf([]));
+    expect(hintOf(moment())).toBe("");
+    for (const more of [
+      { showsAtSignIn: false },
+      { takesGroups: false },
+      { isPublished: false },
+    ]) {
+      cleanup();
+      await show(listOf([], more));
+      expect(hintOf(moment())).toMatch(/„Immer“ wirkt dort deshalb nicht/);
+    }
+    cleanup();
+    await show(listOf([], { isArchived: true }));
+    expect(screen.queryByRole("combobox")).toBeNull();
+  });
+});
+
 describe("who comes in", () => {
   const radio = (name: RegExp) =>
     screen.getByRole<HTMLInputElement>("radio", { name });
@@ -460,7 +536,7 @@ describe("who comes in", () => {
     });
     expect([daily().value, address.value]).toEqual(["1000", "20"]);
     expect(screen.getByText("Heute: 7 von 1.000.")).toBeTruthy();
-    expect(screen.getByText(/ohne fremden Dienst/)).toBeTruthy();
+    expect(screen.getByText(/ist immer eingeschaltet/)).toBeTruthy();
     fireEvent.change(address, { target: { value: "0" } });
     await press("Grenzen speichern");
     expect(document.activeElement).toBe(address);

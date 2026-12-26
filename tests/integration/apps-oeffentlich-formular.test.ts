@@ -32,7 +32,7 @@ import {
   restoreBaseEntry,
   summarizeBaseEntries,
 } from "@/lib/bases";
-import type { BotChallenge } from "@/lib/bot-protection";
+import type { AltchaChallenge } from "@/lib/bot-protection/challenge";
 import { solveBotChallenge } from "@/lib/bot-protection/solve";
 import { listNotifications } from "@/lib/notifications";
 import { createBlockId } from "@/lib/pages/format/ids";
@@ -139,10 +139,11 @@ const someAddress = () =>
 
 /** What the browser sends along for the form, as if it had been opened `age` milliseconds ago. */
 async function prove(place = at(), age = 3_000): Promise<string> {
-  let challenge: BotChallenge;
+  let challenge: AltchaChallenge;
   vi.useFakeTimers({ toFake: ["Date"], now: Date.now() - age });
   try {
-    ({ challenge } = got(await issueFormChallenge(place), "ok"));
+    const issued = got(await issueFormChallenge(place), "ok");
+    challenge = issued.challenge as AltchaChallenge;
   } finally {
     vi.useRealTimers();
   }
@@ -545,7 +546,7 @@ describe("the protection against bots", () => {
         await prove(at(), 3_700_000),
         await prove(at(block.second)),
         await prove(at(block.form, otherApp)),
-        (await prove()).replace(/"issuedAt":\d+/, '"issuedAt":0'),
+        (await prove()).replace(/"notBefore":\d+/, '"notBefore":0'),
         ...["", "{}"],
       ]) {
         expect(await send(titled("Falsch"), { proof })).toEqual(EXPIRED);
@@ -942,7 +943,7 @@ describe("the routes of a form", () => {
     const asked = await visit(path("challenge"));
     expect(asked.headers.get("cache-control")).toBe("no-store");
     expect(asked.headers.getSetCookie()).toEqual([]);
-    const challenge = (await asked.json()) as BotChallenge;
+    const challenge = (await asked.json()) as AltchaChallenge;
     const proof = await solveBotChallenge(challenge);
     const body = { values: titled("Über das Netz"), proof, trap: "" };
     await new Promise((resolve) => setTimeout(resolve, challenge.waitMs));
@@ -980,6 +981,7 @@ describe("the routes of a form", () => {
       expect(answer.status).toBe(404);
       expect(await answer.text()).toBe(text);
     }
-    expect((await post(body, {}, path("challenge"))).status).toBe(405);
+    // It takes the token of a challenge and nothing else.
+    expect((await post(body, {}, path("challenge"))).status).toBe(400);
   });
 });

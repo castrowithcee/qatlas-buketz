@@ -1,3 +1,4 @@
+import type { ComponentType } from "react";
 import type { EditLink, OwnEntry } from "@/lib/apps";
 
 export type { EditLink, OwnEntry };
@@ -28,6 +29,8 @@ export type FormGuard = {
   get: () => Promise<{ status: "ready"; proof: string } | SendRefused>;
   /** It was used up or does not count any more. */
   drop: () => void;
+  /** Stands beside the button that sends, for what a person may have to do for the proof. */
+  Room?: ComponentType;
 };
 
 /**

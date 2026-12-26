@@ -47,8 +47,11 @@ export function addressLimit(
   };
 }
 
-/** Takes one out of every limit, or nothing if one of them is used up. */
-export async function takeAttempt(limits: AttemptLimit[]): Promise<Attempt> {
+/** Takes one out of every limit, or nothing if one of them is used up. `reached` is what the log says of that. */
+export async function takeAttempt(
+  limits: AttemptLimit[],
+  reached = "attempt limit reached",
+): Promise<Attempt> {
   const counters = (cost: number) =>
     limits.map(({ kind, who, capacity, windowSeconds }) => ({
       key: attemptKey(kind, who),
@@ -62,7 +65,7 @@ export async function takeAttempt(limits: AttemptLimit[]): Promise<Attempt> {
       secondsUntil(limit, available[index]!, 1),
     );
     limits.forEach((limit, index) => {
-      if (waits[index]! > 0) report(limit);
+      if (waits[index]! > 0) report(limit, reached);
     });
     return {
       refusedFor: Math.max(1, Math.ceil(Math.max(...waits))),
@@ -85,7 +88,10 @@ export async function takeAttempt(limits: AttemptLimit[]): Promise<Attempt> {
 const reportedUntil = new Map<string, number>();
 
 /** Once per window and process. The hash tells the same one apart from others and nothing else. */
-function report({ kind, who, windowSeconds }: AttemptLimit): void {
+function report(
+  { kind, who, windowSeconds }: AttemptLimit,
+  message: string,
+): void {
   const key = attemptKey(kind, who);
   const now = performance.now();
   if ((reportedUntil.get(key) ?? 0) > now) return;
@@ -94,5 +100,5 @@ function report({ kind, who, windowSeconds }: AttemptLimit): void {
     .update(`attempt-log:${key}`)
     .digest("hex")
     .slice(0, 12);
-  log("warn", "attempt limit reached", { limit: kind, id });
+  log("warn", message, { limit: kind, id });
 }

@@ -112,8 +112,7 @@ export function PublicLimits({
         </Button>
       </form>
       <p className={SHARE_DETAIL}>
-        Schutz vor Bots und Spam ist immer eingeschaltet. Er läuft unsichtbar
-        und ohne fremden Dienst.
+        Schutz vor Bots und Spam ist immer eingeschaltet.
       </p>
     </section>
   );

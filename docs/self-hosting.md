@@ -31,8 +31,9 @@ pages as they appear there. It is written for versions after 0.1.1.
   over a link in a mail.
 
 The server has to reach the internet itself: for images, for signatures of the virus scan, for previews of links
-(ports 80 and 443) and for notifications on phones (port 443). App and worker both send mail, so both have to reach
-the mail server.
+(ports 80 and 443), for notifications on phones (port 443) and, only with keys of
+[Cloudflare Turnstile](#public-pages), for `challenges.cloudflare.com` (port 443). App and worker both send mail, so both
+have to reach the mail server.
 
 ## Install
 
@@ -299,9 +300,13 @@ too.
 
 An app over a base can be public as well. Without an account people then read what it shows and send its forms, nothing
 else. Every form is protected against bots by a task that the browser solves on its own. That runs on your server alone
-and needs no other service. An app takes at most 20 new entries in ten minutes from one address on the internet and
-1,000 a day. Whoever manages the base can change both for each app, and can also let people change what they sent over a
-secret link, for 14 days or whatever else is set up to 90. That is off at first.
+and needs no other service, unless an admin of the workspace enters keys of Cloudflare Turnstile under “Schutz vor Bots”
+in the settings. The forms and sign-ins of its apps then load a script from `challenges.cloudflare.com` in the browser
+of the visitor. For the sign-in of Buketz itself an instance admin can do the same under “Schutz der Anmeldung”.
+Whenever Cloudflare does not answer, the task of your server takes over. An app takes at most 20 new entries in ten
+minutes from one address on the internet and 1,000 a day. Whoever manages the base can change both for each app, and can
+also let people change what they sent over a secret link, for 14 days or whatever else is set up to 90. That is off at
+first.
 
 These limits need the address of the visitor. If your [reverse proxy](#reverse-proxy) sets `X-Forwarded-For` wrong,
 all visitors count as one, and after 20 entries the forms tell everybody to wait.

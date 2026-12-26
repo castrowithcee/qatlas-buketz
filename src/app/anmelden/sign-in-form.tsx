@@ -1,26 +1,90 @@
 "use client";
 
 import Link from "next/link";
-import { useState, type FormEvent, type ReactNode } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 import { TIME_ZONE_COOKIE } from "@/lib/accounts/time-zone-rules";
 import { authClient } from "@/lib/auth/client";
 import {
   FORGOT_PASSWORD_PATH,
   HOME_PATH,
   passwordPath,
+  signInProtectionPath,
 } from "@/lib/auth/routes";
+import { BOT_PROOF_REQUIRED, type SignInProof } from "@/lib/auth/sign-in-proof";
+import { createBotCheck } from "@/lib/bot-protection/check";
 import { tooManyAttempts } from "@/lib/rate-limit/wait";
+import { BotCheckRoom } from "../_ui/bot-protection/check-room";
 import { Button } from "../_ui/button";
 import { Field, Notice, SubmitButton } from "../_ui/form";
+
+/** Before a wait is told. Those who see the button learn it there. */
+const WAIT_MS = 1_000;
+
+/** The proof against bots, only when the server asks for one, or always does. */
+function useSignInProof(app: string | null, isAlwaysAsked: boolean) {
+  const [check] = useState(() => createBotCheck(signInProtectionPath(app)));
+  const isAsked = useRef(isAlwaysAsked);
+  const [isWaiting, setWaiting] = useState(false);
+
+  /** So that nobody waits for it at the end. If it fails, sending tries again. */
+  const prepare = () => void check.get().catch(() => {});
+  useEffect(() => {
+    if (isAlwaysAsked) check.get().catch(() => {});
+  }, [check, isAlwaysAsked]);
+
+  /** Null when there is none. */
+  async function take(): Promise<string | null> {
+    const timer = setTimeout(() => setWaiting(true), WAIT_MS);
+    try {
+      return await check.get();
+    } catch {
+      return null;
+    } finally {
+      clearTimeout(timer);
+      setWaiting(false);
+      // The server uses it up, whatever becomes of the password.
+      check.drop();
+    }
+  }
+  async function signIn(entered: { email: string; password: string }) {
+    const send = (proof: SignInProof) =>
+      authClient.signIn.email({ ...entered, ...(app && { app }), ...proof });
+    const held = isAsked.current ? await take() : null;
+    const answer = await send(held === null ? {} : { botProof: held });
+    if (answer.error?.code !== BOT_PROOF_REQUIRED) {
+      if (answer.error && isAsked.current) prepare();
+      return answer;
+    }
+    isAsked.current = true;
+    const botProof = await take();
+    if (botProof === null) return answer;
+    const again = await send({ botProof });
+    if (again.error) prepare();
+    return again;
+  }
+  return {
+    signIn,
+    room: <BotCheckRoom {...{ isWaiting }} room={check.room} />,
+  };
+}
 
 type Step = "password" | "totp" | "backup";
 
 /** The same for an address with and without an account. */
 function errorText(
-  error: { status: number },
+  error: { status: number; code?: string },
   step: Step,
   forgotPath: string,
 ): ReactNode {
+  if (error.code === BOT_PROOF_REQUIRED) {
+    return "Der Schutz vor Bots hat gerade nicht geklappt. Deine Eingaben sind noch nicht geprüft. Versuche es noch einmal.";
+  }
   if (error.status !== 429) {
     return "Die Anmeldung ist fehlgeschlagen. Prüfe deine Eingaben.";
   }
@@ -39,16 +103,20 @@ function errorText(
 export function SignInForm({
   to = HOME_PATH,
   appAddress = null,
+  isProofAlwaysAsked = false,
 }: {
   /** Where it leads, a path that the server has made. */
   to?: string;
   /** Of the app whose sign-in it is. */
   appAddress?: string | null;
+  /** Of the protection against bots, otherwise only after failures. */
+  isProofAlwaysAsked?: boolean;
 }) {
   const forgotPath = passwordPath(FORGOT_PASSWORD_PATH, appAddress);
   const [step, setStep] = useState<Step>("password");
   const [error, setError] = useState<ReactNode>();
   const [busy, setBusy] = useState(false);
+  const proof = useSignInProof(appAddress, isProofAlwaysAsked);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -60,7 +128,7 @@ export function SignInForm({
       const { timeZone } = Intl.DateTimeFormat().resolvedOptions();
       document.cookie = `${TIME_ZONE_COOKIE}=${timeZone}; Path=/; Max-Age=600; SameSite=Lax`;
       if (step === "password") {
-        const { data, error } = await authClient.signIn.email({
+        const { data, error } = await proof.signIn({
           email: String(form.get("email")),
           password: String(form.get("password")),
         });
@@ -116,9 +184,12 @@ export function SignInForm({
         />
       )}
       {error && <Notice tone="error">{error}</Notice>}
-      <SubmitButton busy={busy}>
-        {step === "password" ? "Anmelden" : "Bestätigen"}
-      </SubmitButton>
+      <div className="flex flex-col">
+        {step === "password" && proof.room}
+        <SubmitButton busy={busy}>
+          {step === "password" ? "Anmelden" : "Bestätigen"}
+        </SubmitButton>
+      </div>
       {step === "password" ? (
         <Link href={forgotPath} className="text-sm underline">
           Passwort vergessen?

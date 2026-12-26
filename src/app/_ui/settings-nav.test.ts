@@ -50,8 +50,21 @@ describe("settingsFrame", () => {
       "Etiketten",
       "Seitentypen",
       "Synonyme",
+      "Schutz vor Bots",
       "Export",
     ]);
+  });
+
+  it("lists the protection against bots only with the right to manage the settings", () => {
+    const path = "/workspaces/w/einstellungen/bots";
+    const manager = [workspace({ canManageSettings: true })];
+    expect(titles(path, manager)).toEqual([
+      ...["Allgemein", "Schutz vor Bots", "Export"],
+    ]);
+    const { entries } = settingsFrame(path, manager, { admin: false })!;
+    expect(currentSetting(entries, path)?.title).toBe("Schutz vor Bots");
+    const others = [workspace({ canManageMembers: true })];
+    expect(titles(path, others)).toBeNull();
   });
 
   it("lists the overview only with the right to see usage", () => {
@@ -128,6 +141,7 @@ describe("settingsFrame", () => {
       "Konten",
       "Protokoll",
       "Einstellungen",
+      "Schutz der Anmeldung",
       "Virenscan",
     ]);
     expect(titles("/workspaces/w/mitglieder", [], true)).toBeNull();

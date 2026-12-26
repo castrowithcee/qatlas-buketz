@@ -821,13 +821,13 @@ describe("without an account", () => {
       );
     }
     // Every function of this kind is asked here, those of a form in apps-oeffentlich-formular.test.ts and
-    // apps-oeffentlich-aendern.test.ts.
+    // apps-oeffentlich-aendern.test.ts, and the protection against bots in bot-schutz.test.ts.
     expect(
       sql(`SELECT string_agg(p.proname, ',' ORDER BY p.proname) FROM pg_proc p
  WHERE p.pronamespace = 'app'::regnamespace AND p.proname ~ '_public$' AND p.prorettype <> 'trigger'::regtype
    AND has_function_privilege('buketz_app', p.oid, 'EXECUTE')`),
     ).toBe(
-      "app_entries_public,app_entry_file_public,app_form_choices_public,app_form_state_public,app_formula_sources_public,app_formulas_public,app_own_entry_public,app_view_chart_public,app_view_summary_public,change_app_own_entry_public,finish_app_form_public,hold_app_form_public,hold_app_own_entry_public,keep_app_edit_link_public,keep_app_results_public,open_app_public,send_app_form_public",
+      "app_entries_public,app_entry_file_public,app_form_choices_public,app_form_state_public,app_formula_sources_public,app_formulas_public,app_own_entry_public,app_turnstile_public,app_view_chart_public,app_view_summary_public,change_app_own_entry_public,finish_app_form_public,hold_app_form_public,hold_app_own_entry_public,keep_app_edit_link_public,keep_app_results_public,open_app_public,send_app_form_public",
     );
     // What a formula reads is only given when one that is shown reads it.
     expect(
