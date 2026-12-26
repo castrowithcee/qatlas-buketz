@@ -195,7 +195,12 @@ describe("with a second domain for HTML files", () => {
       "/konto",
       "/api/v1/me",
       "/api/html-pages/f",
+      "/html/x",
       "/s/x",
+      "/g/x",
+      "/a/lager",
+      "/app-daten/x/pages/y/entries",
+      "/robots.txt",
       "/sw.js",
       "/none",
     ]) {
@@ -771,6 +776,44 @@ describe("the domain of a teamspace", () => {
     }
     expect(getDomainLink).not.toHaveBeenCalled();
     expect(countAppRequest).toHaveBeenCalledTimes(6);
+  });
+
+  it("and the second domain for HTML files never show what the other one has", async () => {
+    const paths = [
+      ...[...ALLOWED, publicSharePath(TOKEN), appAddressPath("lager")],
+      ...["/html/x", "/anmelden", "/konto", "/api/v1/me"],
+    ];
+    const empty = async (path: string, headers: Record<string, string>) => {
+      const response = await ask(path, headers);
+      expect(response.status, path).toBe(404);
+      expect(await response.text(), path).toBe("");
+      expect(response.headers.has("x-middleware-rewrite"), path).toBe(false);
+    };
+    try {
+      vi.stubEnv("HTML_PREVIEW_URL", "https://html.example");
+      for (const path of ALLOWED) expect((await ask(path)).status).toBe(200);
+      expect(
+        (await ask(PAGE)).headers.get("content-security-policy"),
+      ).not.toContain("html.example");
+      await nothing(await ask("/html/x"), "/html/x");
+      getDomainLink.mockClear();
+      countPublicRequest.mockClear();
+      // The same name for both: it was confirmed before it became the second domain.
+      for (const [preview, headers] of [
+        ["html.example", { host: docs, "x-forwarded-host": "html.example" }],
+        ["html.example", { host: "html.example", "x-forwarded-host": docs }],
+        [docs, { host: docs }],
+        [docs, { host: "app:3000", "x-forwarded-host": `app.test, ${docs}` }],
+      ] as [string, Record<string, string>][]) {
+        vi.stubEnv("HTML_PREVIEW_URL", `https://${preview}`);
+        for (const path of paths) await empty(path, headers);
+      }
+    } finally {
+      vi.stubEnv("HTML_PREVIEW_URL", "");
+    }
+    expect(getDomainLink).not.toHaveBeenCalled();
+    expect(countPublicRequest).not.toHaveBeenCalled();
+    expect(getSession).not.toHaveBeenCalled();
   });
 
   it("says to search engines what the share says", async () => {

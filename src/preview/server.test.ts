@@ -116,6 +116,8 @@ it("answers everything else with nothing, without asking the database", async ()
     "/html/",
     "/anmelden",
     "/api/v1/me",
+    "/a/lager",
+    "/robots.txt",
     "/_next/static/a.js",
     "/collab/x",
     `/html/${sealHtmlRun(RUN, 0)}`,

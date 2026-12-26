@@ -19,8 +19,20 @@ export function normalizeDomainName(input: string): string | null {
     : null;
 }
 
-/** Whether the name is the domain of the instance, lies below it or above it. */
-export function isInstanceDomain(name: string, publicUrl: URL): boolean {
+/**
+ * Whether the name is the domain of the instance, lies below it or above it, or is the second one, on which
+ * HTML files run and nothing else is ever shown.
+ */
+export function isInstanceDomain(
+  name: string,
+  publicUrl: URL,
+  htmlPreviewUrl: URL | null,
+): boolean {
   const own = publicUrl.hostname.replace(/\.$/, "");
-  return name === own || name.endsWith(`.${own}`) || own.endsWith(`.${name}`);
+  return (
+    name === own ||
+    name.endsWith(`.${own}`) ||
+    own.endsWith(`.${name}`) ||
+    name === htmlPreviewUrl?.hostname
+  );
 }

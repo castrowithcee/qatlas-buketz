@@ -63,18 +63,18 @@ export function readHtmlPreviewUrl(
   return url;
 }
 
-const nameOf = (host: string | null) =>
+const nameOf = (host: string) =>
   host && URL.canParse(`http://${host}`)
     ? hostOf(new URL(`http://${host}`))
     : null;
 
-/** Whether a request came in through the second domain. A proxy may leave out the port, or name the host apart. */
+/** Whether a request came in through the second domain. A proxy may leave out the port, or name one or more hosts apart. */
 export function isHtmlPreviewHost(headers: Headers): boolean {
   const url = readHtmlPreviewUrl();
   return (
     url !== null &&
-    ["host", "x-forwarded-host"].some(
-      (name) => nameOf(headers.get(name)) === url.hostname,
-    )
+    ["host", "x-forwarded-host"]
+      .flatMap((name) => headers.get(name)?.split(",") ?? [])
+      .some((host) => nameOf(host.trim()) === url.hostname)
   );
 }

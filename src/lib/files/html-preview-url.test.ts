@@ -107,9 +107,12 @@ describe("a request through the second domain", () => {
     ]) {
       expect(isHost({ host }), host).toBe(true);
     }
-    expect(
-      isHost({ host: "app:3000", "x-forwarded-host": "html.example" }),
-    ).toBe(true);
+    for (const forwarded of ["html.example", "app.test, html.example:8443"]) {
+      expect(
+        isHost({ host: "app:3000", "x-forwarded-host": forwarded }),
+        forwarded,
+      ).toBe(true);
+    }
     for (const host of [
       "app.test",
       "x.html.example",
