@@ -113,7 +113,7 @@ const ARCHIVED_BASE = "409 in an archived base, whose files are only read.";
 const DELETE = "/api/v1/files/delete";
 const RESTORE = "/api/v1/files/restore";
 const RESTORE_RULES =
-  "Without projectId, teamspaceId, personalId and baseId each file returns to its place and folder, or to the top of the place when the folder is gone. With another place the rules are those of a move there: the permission to edit in both, the same workspace, 409 for an archived one and file_attached when a task that is not in the target project has one of the files attached; to detach it, restore the file in its own place first. The files then lie at its top. 404 when one of them is not in the trash of a place the account may edit in.";
+  "Without projectId, teamspaceId, personalId and baseId each file returns to its place and folder, or to the top of the place when the folder is gone. With another place the rules are those of a move there: the permission to edit in both, the same workspace, 403 copy_only when the files go into or out of a personal area and the account does not manage the place they were in, 409 for an archived one and file_attached when a task that is not in the target project has one of the files attached; to detach it, restore the file in its own place first. The files then lie at its top. 404 when one of them is not in the trash of a place the account may edit in.";
 
 const trash = (
   place: "project" | "teamspace" | "personal area" | "base",

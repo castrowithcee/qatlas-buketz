@@ -231,6 +231,8 @@ describe("a page moved without the right to its history", () => {
 
   it("hides it in a personal area, after further moves and after the way back", async () => {
     const page = await create("Wandert");
+    // Out of the project only its manager takes it into an area.
+    await move(page, toFirst);
     await move(page, { personalId: personal });
     await expectHidden(page, "mover");
     await move(page, toSecond);

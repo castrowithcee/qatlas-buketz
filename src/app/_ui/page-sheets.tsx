@@ -5,6 +5,7 @@ import type { PagePlace } from "@/lib/pages";
 import { PAGE_TITLE_MAX_LENGTH } from "@/lib/pages/rules";
 import { Button } from "./button";
 import { Select } from "./choice";
+import { CopyInstead } from "./copy-instead";
 import { EndingSharesNote } from "./ending-shares";
 import { Field } from "./form";
 import { FormSheet } from "./form-sheet";
@@ -360,10 +361,13 @@ export function PlaceSheet({
   const asked = useAsked(props, "places");
   const [targetId, setTargetId] = useState("");
   const [shown, setShown] = useState<
-    (Extract<PageAnswer, { status: "preview" }> & { of: string }) | null
+    | (Extract<PageAnswer, { status: "preview" | "copy" }> & { of: string })
+    | null
   >(null);
   // An answer may come after another place was chosen.
-  const preview = shown?.of === targetId ? shown : null;
+  const current = shown?.of === targetId ? shown : null;
+  const preview = current?.status === "preview" ? current : null;
+  const offer = current?.status === "copy" ? current : null;
   const [copyLeft, setCopyLeft] = useState(false);
   const [error, setError] = useState<string>();
   const found = asked?.status === "places" ? asked.places : null;
@@ -374,14 +378,16 @@ export function PlaceSheet({
   const target = places?.find(({ id }) => id === targetId);
   return (
     <FormSheet
-      title={`„${page.title}“ ${team ? "ans Team übergeben" : "verschieben"}`}
+      title={`„${page.title}“ ${offer ? "kopieren" : team ? "ans Team übergeben" : "verschieben"}`}
       submit={
         places?.length
-          ? preview
-            ? team
-              ? "Übergeben"
-              : "Jetzt verschieben"
-            : "Weiter"
+          ? offer
+            ? "Kopieren"
+            : preview
+              ? team
+                ? "Übergeben"
+                : "Jetzt verschieben"
+              : "Weiter"
           : null
       }
       error={
@@ -394,7 +400,7 @@ export function PlaceSheet({
         if (!target) return setError("Wähle zuerst einen Ort.");
         setError(undefined);
         const answer = await send(
-          preview ? "relocate" : "preview",
+          offer ? "copy" : preview ? "relocate" : "preview",
           { id: page.id, version: preview?.version ?? page.version },
           {
             targetId,
@@ -405,7 +411,7 @@ export function PlaceSheet({
         if (answer.status === "done") {
           return onDone(answer, { place: target, parents: [] });
         }
-        if (answer.status === "preview") {
+        if (answer.status === "preview" || answer.status === "copy") {
           return setShown({ ...answer, of: targetId });
         }
         setShown(null);
@@ -444,10 +450,16 @@ export function PlaceSheet({
             onCopyLeft={setCopyLeft}
           />
         )}
+        {offer && target && (
+          <CopyInstead offer={offer} what={PAGE_COPY} name={target.name} />
+        )}
       </div>
     </FormSheet>
   );
 }
+
+const PAGE_COPY =
+  "die Seite mit allen Unterseiten und den Dateien, die sie zeigen,";
 
 export function TeamSheet(props: SheetProps) {
   return <PlaceSheet {...props} team />;
@@ -538,41 +550,48 @@ export function MovePreview({
 /** Asks before a page that was dropped into another place moves there. */
 export function DropSheet({ page, drop, send, onDone, onClose }: SheetProps) {
   const { target, parents, fields } = drop!;
-  const [preview, setPreview] = useState(drop!.preview);
+  const [shown, setShown] = useState(drop!.preview);
+  const preview = shown.status === "preview" ? shown : null;
   const [copyLeft, setCopyLeft] = useState(false);
   const [error, setError] = useState<string>();
   return (
     <FormSheet
-      title={`„${page.title}“ verschieben`}
-      submit="Jetzt verschieben"
-      error={error ?? (preview.message || undefined)}
+      title={`„${page.title}“ ${preview ? "verschieben" : "kopieren"}`}
+      submit={preview ? "Jetzt verschieben" : "Kopieren"}
+      error={error ?? (shown.message || undefined)}
       onClose={onClose}
       onSend={async () => {
         setError(undefined);
         const answer = await send(
-          "relocate",
-          { id: page.id, version: preview.version },
+          preview ? "relocate" : "copy",
+          { id: page.id, version: preview?.version ?? page.version },
           {
             ...fields,
             targetId: target.id,
-            seen: preview.seen,
-            ...(copyLeft && canCopy(preview) && { copyLeft: "on" }),
+            ...(preview && { seen: preview.seen }),
+            ...(preview && copyLeft && canCopy(preview) && { copyLeft: "on" }),
           },
         );
         if (answer.status === "done") {
           return onDone(answer, { place: target, parents });
         }
-        if (answer.status === "preview") return setPreview(answer);
+        if (answer.status === "preview" || answer.status === "copy") {
+          return setShown(answer);
+        }
         setError(answer.message);
       }}
     >
       <div aria-live="polite">
-        <MovePreview
-          preview={preview}
-          name={target.name}
-          copyLeft={copyLeft}
-          onCopyLeft={setCopyLeft}
-        />
+        {shown.status === "preview" ? (
+          <MovePreview
+            preview={shown}
+            name={target.name}
+            copyLeft={copyLeft}
+            onCopyLeft={setCopyLeft}
+          />
+        ) : (
+          <CopyInstead offer={shown} what={PAGE_COPY} name={target.name} />
+        )}
       </div>
     </FormSheet>
   );

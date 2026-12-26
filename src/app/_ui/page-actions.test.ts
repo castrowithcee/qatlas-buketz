@@ -1,10 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getSessionActor } from "@/lib/auth/access";
 import {
+  copyPages,
   getPageCreation,
   getPageView,
   listPageMoveTargets,
   movePage,
+  movePageToPlace,
+  preparePagesCopy,
   previewPageMove,
   publicReturnOf,
   restorePage,
@@ -19,14 +22,19 @@ vi.mock("@/lib/auth/access", () => ({ getSessionActor: vi.fn() }));
 vi.mock("@/lib/db", () => ({}));
 vi.mock("@/lib/pages", () => ({
   PAGE_TITLE_MAX_LENGTH: 200,
+  copyPages: vi.fn(),
   getPageCreation: vi.fn(),
   getPageView: vi.fn(),
   listPageMoveTargets: vi.fn(),
   movePage: vi.fn(),
+  movePageToPlace: vi.fn(),
+  preparePagesCopy: vi.fn(),
   previewPageMove: vi.fn(),
   publicReturnOf: vi.fn(),
   restorePage: vi.fn(),
 }));
+const discardCopies = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/files", () => ({ discardCopies }));
 vi.mock("@/lib/pages/collab", () => ({
   ConversionError: class extends Error {},
 }));
@@ -110,29 +118,79 @@ describe("a change that makes a page public", () => {
   });
 });
 
+const PREVIEW = {
+  status: "ok",
+  pages: 1,
+  newReaders: [],
+  losingReaders: [],
+  newHistoryReaders: [],
+  losesAccess: false,
+  files: {
+    moving: [],
+    left: [],
+    leftHidden: 0,
+    copyable: 0,
+    isTooMuchToCopy: false,
+  },
+  endingShares: { total: 0, shares: [] },
+  publicChange: { ending: 0, hidden: false, opened: true },
+} as never;
+const SHOP = { kind: "project" as const, id: "x", name: "Shop" };
+
 it("asks for a drop that only makes the pages public", async () => {
-  vi.mocked(listPageMoveTargets).mockResolvedValue([
-    { kind: "project", id: "x", name: "Shop" },
-  ]);
-  vi.mocked(previewPageMove).mockResolvedValue({
-    status: "ok",
-    pages: 1,
-    newReaders: [],
-    losingReaders: [],
-    newHistoryReaders: [],
-    losesAccess: false,
-    files: {
-      moving: [],
-      left: [],
-      leftHidden: 0,
-      copyable: 0,
-      isTooMuchToCopy: false,
-    },
-    endingShares: { total: 0, shares: [] },
-    publicChange: { ending: 0, hidden: false, opened: true },
-  } as never);
+  vi.mocked(listPageMoveTargets).mockResolvedValue([SHOP]);
+  vi.mocked(previewPageMove).mockResolvedValue(PREVIEW);
   expect(await ask({ intent: "drop", targetId: "x" })).toMatchObject({
     status: "preview",
     publicChange: { opened: true },
+  });
+});
+
+describe("a page that only who manages its place may move there", () => {
+  const COPY_ONLY = { status: "copy_only" as const, newReaders: [] };
+  beforeEach(() => {
+    vi.mocked(listPageMoveTargets).mockResolvedValue([SHOP]);
+    vi.mocked(previewPageMove).mockResolvedValue(COPY_ONLY);
+  });
+
+  it("is offered as a copy, also when the right ends after the preview", async () => {
+    const offer = { status: "copy", newReaders: [] };
+    for (const intent of ["preview", "drop", "relocate"]) {
+      expect(await ask({ intent, targetId: "x" }), intent).toMatchObject(offer);
+    }
+    expect(movePageToPlace).not.toHaveBeenCalled();
+    vi.mocked(previewPageMove).mockResolvedValue(PREVIEW);
+    vi.mocked(movePageToPlace).mockResolvedValue(COPY_ONLY);
+    const shown = await ask({ intent: "preview", targetId: "x" });
+    if (shown.status !== "preview") throw new Error(shown.status);
+    const { seen } = shown;
+    expect(
+      await ask({ intent: "relocate", targetId: "x", seen }),
+    ).toMatchObject(offer);
+  });
+
+  it("is copied below the page it was dropped on, without leftovers", async () => {
+    const files = [{ id: "f" }];
+    vi.mocked(preparePagesCopy).mockResolvedValue({
+      status: "prepared",
+      files,
+    } as never);
+    vi.mocked(copyPages).mockResolvedValue({ status: "copied" } as never);
+    expect(
+      await ask({ intent: "copy", targetId: "x", parentId: "q" }),
+    ).toMatchObject({
+      status: "done",
+      message: "„Preise“ ist nach „Shop“ kopiert.",
+      copiedTo: "x",
+    });
+    const who = { accountId: "a" };
+    expect(preparePagesCopy).toHaveBeenCalledWith(who, ["p"], SHOP, "q");
+    expect(discardCopies).toHaveBeenCalledWith(who, files);
+
+    vi.mocked(copyPages).mockResolvedValue({ status: "place_forbidden" });
+    expect(await ask({ intent: "copy", targetId: "x" })).toMatchObject({
+      status: "refused",
+    });
+    expect(discardCopies).toHaveBeenCalledTimes(2);
   });
 });

@@ -4,6 +4,7 @@ import { callByName, formOf, postForm, type Entered } from "./forms";
 import {
   ids,
   role,
+  setRole,
   setUp,
   sql,
   team,
@@ -162,6 +163,11 @@ describe("the personal area", () => {
         ["intent", intent],
         ["seen", seen],
       ]);
+    // Whoever only edits there copies.
+    for (const intent of ["preview", "relocate"]) {
+      expect(await move(intent, "old")).toContain('"status":"copy"');
+    }
+    setRole("member", "project_manager", team.teamspace);
     const preview = await move("preview");
     expect(preview).toContain('"losingReaders":[{');
     expect(preview).toContain("Konto colleague");

@@ -39,12 +39,18 @@ export function throwPageRefusal(
   }
 }
 
-export function throwPlaceMoveRefusal(
-  refusal: PlaceMoveRefusal | CopyRefusal,
-): never {
-  switch (refusal.status) {
+export function throwPlaceMoveRefusal({
+  status,
+}: {
+  status: (PlaceMoveRefusal | CopyRefusal)["status"];
+}): never {
+  switch (status) {
     case "place_not_found":
       throw errors.notFound("There is no such place.");
+    case "copy_only":
+      throw errors.copyOnly(
+        "Copy the page with POST /api/v1/pages/copy, or ask whoever manages its place to move it. One in the trash is restored in its own place first.",
+      );
     case "managers_only":
       throw errors.pageRestrictedToPlace();
     case "place_forbidden":
@@ -77,7 +83,7 @@ export function throwPlaceMoveRefusal(
         "Nothing was changed. The files could not be copied, because the storage did not take or give their contents.",
       );
     default:
-      return throwPageRefusal(refusal);
+      return throwPageRefusal({ status });
   }
 }
 

@@ -8,16 +8,20 @@ import { entryTime } from "@/app/(app)/workspaces/[id]/projekte/[projectId]/aufg
 import { SIGNED_OUT } from "@/app/(app)/workspaces/[id]/projekte/[projectId]/aufgaben/task-request";
 import type { Actor } from "@/lib/auth/actor";
 import {
+  copyFiles,
   createFileFolder,
   deleteFileFolder,
   deleteFiles,
+  discardCopies,
   moveFiles,
+  prepareFilesCopy,
   previewFileDeletion,
   previewFileMove,
   renameFile,
   renameFileFolder,
   restoreFiles,
   restoreFileVersion,
+  type CopyFilesRefusal,
   type FileDeletionRefusal,
   type FileMovePreview,
   type MoveFilesRefusal,
@@ -30,6 +34,9 @@ import {
   FILE_NAME_MAX_LENGTH,
   FOLDER_MAX_DEPTH,
 } from "@/lib/files/rules";
+import { COPY_MAX_BYTES, COPY_MAX_FILES } from "@/lib/pages/rules";
+import type { CopyOnly } from "@/lib/places/target";
+import { COPY_ONLY, type CopyOffer } from "../copy-instead";
 import { placeOf } from "./subject";
 
 const NAME = z.string().max(1_000);
@@ -77,6 +84,11 @@ const REQUEST = z.discriminatedUnion("intent", [
     leaves,
   }),
   z.object({
+    intent: z.literal("copy"),
+    items: z.array(ITEM).max(FILE_MOVE_MAX_ITEMS),
+    target: SPOT,
+  }),
+  z.object({
     intent: z.literal("back"),
     items: z.array(ITEM.extend({ from: SPOT })).max(FILE_MOVE_MAX_ITEMS),
     /** Where the move put them. */
@@ -100,7 +112,10 @@ export type FileAnswer =
       moved?: MovedItem[];
       /** After the deletion of a folder: what a new one like it needs. */
       folder?: { place: Asked<"folder">["place"]; parentId: string | null };
+      /** After a copy: how many files were left out, because the virus scan has not released them. */
+      skipped?: number;
     }
+  | CopyOffer
   | {
       status: "refused";
       message: string;
@@ -330,6 +345,8 @@ function notMoved(refusal: MoveFilesRefusal): FileAnswer {
       return stale(
         "Es wurde inzwischen weiter verschoben. Es bleibt, wo es ist.",
       );
+    case "copy_only":
+      return refused(`${COPY_ONLY} Nichts wurde verschoben.`);
     case "attached":
       return refused(
         `Nichts wurde verschoben. Dateien davon hängen an Aufgaben, die nicht am neuen Ort sind: ${attachedTo(refusal)}. Nimm die Aufgaben zuerst in das neue Projekt auf oder löse die Dateien von ihnen.`,
@@ -349,6 +366,11 @@ const requestOf = (
   return { files: ids("file"), folders: ids("folder"), target, from };
 };
 
+const offerCopy = ({ newReaders }: CopyOnly): FileAnswer => ({
+  status: "copy",
+  newReaders,
+});
+
 /**
  * Shows what a move does, and does it once exactly that is confirmed. When the same people see
  * everything afterwards, a move happens at once.
@@ -359,6 +381,7 @@ async function move(
 ): Promise<FileAnswer> {
   const request = requestOf(items, target);
   const preview = await previewFileMove(actor, request);
+  if (preview.status === "copy_only") return offerCopy(preview);
   if (preview.status !== "ok") return notMoved(preview);
   const { files, folders, newReaders, losesAccess, usages } = preview;
   const now = seenOf([
@@ -383,9 +406,60 @@ async function move(
     };
   }
   const result = await moveFiles(actor, request);
+  if (result.status === "copy_only") return offerCopy(result);
   return result.status === "moved"
     ? done({ moved: result.items }, leaves)
     : notMoved(result);
+}
+
+function notCopied({ status }: CopyFilesRefusal): FileAnswer {
+  switch (status) {
+    case "not_found":
+      return stale(
+        "Das gibt es nicht mehr, oder du siehst es nicht. Nichts wurde kopiert.",
+      );
+    case "archived":
+      return refused(ARCHIVED);
+    case "unknown_folder":
+      return refused(FOLDER_GONE);
+    case "too_deep":
+      return refused(`${TOO_DEEP} Nichts wurde kopiert.`);
+    case "too_many":
+    case "too_much_to_copy":
+      return refused(
+        `Das ist zu viel auf einmal: höchstens ${COPY_MAX_FILES} Dateien und ebenso viele Ordner mit zusammen ${COPY_MAX_BYTES / 1024 / 1024} MB. Nichts wurde kopiert. Kopiere es in mehreren Schritten.`,
+      );
+    case "not_released":
+      return refused(
+        "Der Virenscan hat das noch nicht freigegeben. Nichts wurde kopiert. Versuche es später erneut.",
+      );
+    case "elsewhere":
+      return stale(
+        "Gerade hat sich etwas geändert. Nichts wurde kopiert. Versuche es erneut.",
+      );
+    case "copy_failed":
+      return refused(
+        "Die Dateien ließen sich nicht kopieren. Nichts wurde kopiert. Versuche es erneut.",
+      );
+    default:
+      return refused(PLACE_GONE);
+  }
+}
+
+async function copy(
+  actor: Actor,
+  { items, target }: Asked<"copy">,
+): Promise<FileAnswer> {
+  const prepared = await prepareFilesCopy(actor, requestOf(items, target));
+  if (prepared.status !== "prepared") return notCopied(prepared);
+  try {
+    const result = await copyFiles(actor, prepared);
+    return result.status === "copied"
+      ? done({ skipped: result.skipped })
+      : notCopied(result);
+  } finally {
+    await discardCopies(actor, prepared.copies);
+  }
 }
 
 /** Takes a move back, everything that is still where it put it. */
@@ -451,6 +525,8 @@ export async function fileAction(input: FileRequest): Promise<FileAnswer> {
       return remove(actor, asked);
     case "restore":
       return restore(actor, asked.ids);
+    case "copy":
+      return copy(actor, asked);
     case "back":
       return putBack(actor, asked);
     case "restoreVersion":

@@ -18,6 +18,7 @@ import {
   vi,
 } from "vitest";
 import type { FileEntry } from "@/lib/files/entries";
+import { COPY_ONLY } from "../copy-instead";
 import { dropZone } from "../drag";
 import { offerUndo, UndoHost } from "../undo";
 import type { FileAnswer, FileRequest } from "./actions";
@@ -269,6 +270,25 @@ describe("dragging files and folders", () => {
     expect(
       screen.getByText("„Plan.pdf“ nach „Handbuch“ verschoben."),
     ).toBeTruthy();
+  });
+
+  it("offers a copy where it may not be moved", async () => {
+    show();
+    answer = ({ intent }) =>
+      intent === "copy"
+        ? { status: "done", skipped: 0 }
+        : { status: "copy", newReaders: [] };
+    await drag("Plan", screen.getByTestId("t"))();
+    const sheet = screen.getByRole("dialog", { name: "„Plan.pdf“ kopieren" });
+    expect(sheet.textContent).toContain(COPY_ONLY);
+    fireEvent.submit(sheet.querySelector("form")!);
+    await settle();
+    expect(asked.map(({ intent }) => intent)).toEqual(["move", "copy"]);
+    expect(asked[1]).toMatchObject({
+      items: [{ kind: "file", id: "f" }],
+      target: { kind: "teamspace", id: "t", folderId: null },
+    });
+    screen.getByText("„Plan.pdf“ nach „Handbuch“ kopiert.");
   });
 
   it("says why it stays", async () => {

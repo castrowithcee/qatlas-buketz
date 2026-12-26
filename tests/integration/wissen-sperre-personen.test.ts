@@ -1547,7 +1547,7 @@ describe("another place", () => {
   });
 
   it("gets nobody rid of a list who is only on it", async () => {
-    // In their own place they would manage it.
+    // In their own place they would manage it, but only who manages this one takes a page there.
     const { id: area } = await ok(
       call("member", "PUT", `/workspaces/${ws.own}/personal-area`),
     );
@@ -1581,8 +1581,8 @@ describe("another place", () => {
             personalId: area,
           }),
       ]) {
-        const { message, next } = await refused(send());
-        expect(message).toContain("manages its place");
+        const { message, next } = await refused(send(), 403, "copy_only");
+        expect(message).toContain("manages the place");
         expect(next).not.toMatch(/Zu mir|Darin|Konto/);
       }
     }
@@ -1619,9 +1619,13 @@ describe("another place", () => {
       "restricted",
       ids.friend,
     ]);
-    // Without a restriction in it a page still goes home.
-    const free = (await create("Ganz frei")).id;
-    await ok(move(free, "member", home));
+    // For whoever manages both places and is on the list it goes home.
+    setRole("member", "project_manager");
+    try {
+      await ok(move(own, "member", home));
+    } finally {
+      setRole("member", "project_editor");
+    }
   });
 
   it("goes with its place, whoever is on the list", async () => {

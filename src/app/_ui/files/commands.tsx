@@ -36,7 +36,7 @@ import {
 import { placeOf, type FilePlace, type Spot, type Subject } from "./subject";
 
 type Usages = Extract<FileAnswer, { status: "usages" }>;
-type Preview = Extract<FileAnswer, { status: "preview" }>;
+type Preview = Extract<FileAnswer, { status: "preview" | "copy" }>;
 
 type Commands = {
   workspaceId: string;
@@ -60,6 +60,8 @@ type Commands = {
   /** Without what was confirmed it answers with a preview when that changes who sees them. */
   move: (subjects: Subject[], to: Spot, seen?: string) => Promise<FileAnswer>;
   previewMove: (subjects: Subject[], to: Spot) => Promise<FileAnswer>;
+  /** Leaves them where they are. */
+  copy: (subjects: Subject[], to: Spot) => Promise<FileAnswer>;
   /** Moves what was dropped, and asks before when that changes who sees it. Undefined: it is gone. */
   drop: (subject: Subject | undefined, to: Spot) => Promise<void>;
   addFolder: (spot: Spot) => void;
@@ -103,6 +105,10 @@ const spotOf = ({ place: { kind, id }, folderId }: Spot) => ({
   id,
   folderId,
 });
+const namesOf = (subjects: Subject[]) =>
+  subjects.length === 1
+    ? `„${subjects[0]!.name}“`
+    : `${subjects.length} Einträge`;
 const extensionOf = (name: string) =>
   /\.[^.]+$/.exec(name)?.[0].toLowerCase() ?? "";
 
@@ -245,10 +251,7 @@ export function FileCommands({
     setSheet(null);
     focusUntil.current = Date.now() + FOCUS_WAIT_MS;
     if (there && from !== there) router.replace(there);
-    const what =
-      subjects.length === 1
-        ? `„${subjects[0]!.name}“`
-        : `${subjects.length} Einträge`;
+    const what = namesOf(subjects);
     const where =
       to.folderName ?? (shown?.id === to.place.id ? null : to.place.name);
     offerUndo({
@@ -373,6 +376,26 @@ export function FileCommands({
         items: subjects.map(itemOf),
         target: spotOf(to),
       }),
+    copy: async (subjects, to) => {
+      setMessage(null);
+      const answer = await send({
+        intent: "copy",
+        items: subjects.map(itemOf),
+        target: spotOf(to),
+      });
+      if (answer.status !== "done") return answer;
+      setSheet(null);
+      const { skipped = 0 } = answer;
+      const missing =
+        skipped === 0
+          ? ""
+          : ` ${skipped === 1 ? "1 Datei fehlt" : `${skipped} Dateien fehlen`} darin, weil der Virenscan sie noch nicht freigegeben hat.`;
+      setMessage({
+        tone: "info",
+        text: `${namesOf(subjects)} nach „${to.folderName ?? to.place.name}“ kopiert.${missing}`,
+      });
+      return answer;
+    },
     drop: async (subject, to) => {
       if (!subject) {
         say("Das gibt es hier nicht mehr. Nichts wurde verschoben.");
@@ -380,7 +403,7 @@ export function FileCommands({
       }
       const answer = await move([subject], to);
       refuse(answer);
-      if (answer.status === "preview") {
+      if (answer.status === "preview" || answer.status === "copy") {
         setSheet({ name: "drop", subject, to, asked: answer });
       }
     },

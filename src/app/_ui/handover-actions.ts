@@ -32,6 +32,7 @@ import type { HandoverKind } from "@/lib/places/handover";
 import type { PlaceReader } from "@/lib/places/target";
 import type { EndingShares } from "@/lib/shares";
 import type { PublicChange } from "@/lib/shares/public-moving";
+import { COPY_ONLY } from "./copy-instead";
 import { shownFiles, type ShownFiles } from "./moving-files";
 import { PAGES_RESTRICTED, PAGES_STAY } from "./page-locked";
 
@@ -92,6 +93,7 @@ const PAGE_REFUSALS: Record<
   archived: "Dieser Ort ist archiviert und nimmt keine Seiten auf.",
   restricted: PAGES_RESTRICTED,
   managers_only: PAGES_STAY,
+  copy_only: COPY_ONLY,
   too_many_pages: "Mit den Unterseiten sind es zu viele Seiten auf einmal.",
   wrong_number: "Wähle mindestens eine Seite und höchstens 100.",
 };

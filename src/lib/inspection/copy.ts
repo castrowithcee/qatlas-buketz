@@ -150,8 +150,8 @@ export class Copying {
     return withActingAccount(actor, async (client) => {
       const found = await selectOwnInspection(client, inspectionId);
       if (!found) throw new Refused("not_open");
-      const place = await checkTarget(client, found.workspaceId, target);
-      if (place.status !== "ok") throw new Refused(place.status);
+      const place = await checkTarget(client, found.workspaceId, target, []);
+      if (place.status !== "ok") throw new Refused(refusalOf(place.status));
       const { rows } = await client.query<{ isPrivate: boolean }>(
         `SELECT kind = 'personal' OR area_id IS NOT NULL AS "isPrivate" FROM place WHERE id = $1`,
         [target.id],

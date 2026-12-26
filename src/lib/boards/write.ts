@@ -4,7 +4,11 @@ import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
 import type { VersionConflict } from "@/lib/db/version";
 import { clientHasPlacePermission } from "@/lib/permissions";
-import { checkTarget, lockPlaces } from "@/lib/places/target";
+import {
+  checkTarget,
+  lockPlaces,
+  type TargetRefusal,
+} from "@/lib/places/target";
 import { recordChange } from "@/lib/sync";
 import { saveSoon } from "./content-sql";
 import { DEFAULT_APP_STATE, isColor, lookOf, type BoardLook } from "./format";
@@ -260,10 +264,7 @@ export async function changeBoard(
   });
 }
 
-export type BoardMoveRefusal =
-  | BoardRefusal
-  /** No place of this workspace that the actor sees, or none it may edit in. */
-  | { status: "place_not_found" | "place_forbidden" };
+export type BoardMoveRefusal = BoardRefusal | TargetRefusal;
 
 /** Whether the board may go to the place, and whether that is another one. */
 export async function checkMove(
@@ -271,7 +272,9 @@ export async function checkMove(
   source: Source,
   target: BoardPlace,
 ): Promise<{ status: "ok"; moves: boolean } | BoardMoveRefusal> {
-  const place = await checkTarget(client, source.workspaceId, target);
+  const place = await checkTarget(client, source.workspaceId, target, [
+    source.placeId,
+  ]);
   if (place.status !== "ok") return place;
   return place.archived
     ? { status: "archived" }

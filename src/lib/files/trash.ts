@@ -8,6 +8,7 @@ import {
   inArchivedBaseSql,
   lockPlaces,
   type PlaceReader,
+  type TargetRefusal,
 } from "@/lib/places/target";
 import {
   entryActor,
@@ -329,13 +330,11 @@ export type FileRestorationRefusal =
         /** One of them is not in the trash of a place that the actor may edit in, or no longer. */
         | "not_found"
         | "too_many"
-        /** No place of their workspace that the actor sees. */
-        | "place_not_found"
-        | "place_forbidden"
         /** The target, or a base in which one of them lies. */
         | "archived"
         | "elsewhere";
     }
+  | TargetRefusal
   | AttachedRefusal;
 
 /** Needs the open trash. Without a target every file returns to where it was. */
@@ -356,11 +355,16 @@ async function selectRestoration(
   }
   if (!target) return { status: "ok", items, leaving: [] };
   const { workspaceId } = items[0]!;
-  const place = await checkTarget(client, workspaceId, target);
-  if (place.status !== "ok") return place;
   if (items.some((item) => item.workspaceId !== workspaceId)) {
     return { status: "place_not_found" };
   }
+  const place = await checkTarget(
+    client,
+    workspaceId,
+    target,
+    items.map(({ placeId }) => placeId),
+  );
+  if (place.status !== "ok") return place;
   const leaving = items
     .filter(({ placeId }) => placeId !== target.id)
     .map(({ id }) => id);
@@ -389,7 +393,7 @@ export type RestoredFile = {
 
 /**
  * Takes files out of the trash. Without a target each returns to its place and folder, or to the top
- * when the folder is gone. Another place is like a move there: project.edit in both, the attachments
+ * when the folder is gone. Another place is like a move there, with the same rights, the attachments
  * go along or refuse it, and the files lie at its top. A blocked file stays blocked.
  */
 export function restoreFiles(

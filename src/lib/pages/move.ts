@@ -11,6 +11,7 @@ import {
   lockPlaces,
   selectNewHistoryReaders,
   type PlaceReader,
+  type TargetRefusal,
 } from "@/lib/places/target";
 import {
   NO_ENDING_SHARES,
@@ -274,9 +275,7 @@ export type PlaceMoveRefusal =
   | Restricted
   /** One of the pages is restricted, and the actor does not manage its place. */
   | { status: "managers_only" }
-  /** No place of this workspace that the actor sees. */
-  | { status: "place_not_found" }
-  | { status: "place_forbidden" }
+  | TargetRefusal
   | { status: "archived" }
   | { status: "too_many_pages" };
 
@@ -337,7 +336,9 @@ async function selectTransfer(
 ): Promise<Transfer | PlaceMoveRefusal> {
   const source = await selectSource(client, pageId);
   if (source.status !== "ok") return source;
-  const place = await checkTarget(client, source.workspaceId, target);
+  const place = await checkTarget(client, source.workspaceId, target, [
+    source.placeId,
+  ]);
   if (place.status !== "ok") return place;
   const ids = await selectSubtree(client, pageId);
   if (ids.length > PAGE_MOVE_MAX_PAGES) return { status: "too_many_pages" };
@@ -485,8 +486,9 @@ export type MovePageToPlaceResult =
  * Moves a page with everything below it and all versions to another place, all or nothing: to the
  * end of its top level, or below the page and behind the one that `to` names, as in movePage.
  * Needs project.edit in both places, and project.manage in the old one while a page of them is
- * restricted. In its own place nothing changes. The files that nothing else uses go along, the others
- * only as copies with copyLeft. Throws a ConversionError when there is no time to read the pages.
+ * restricted or when they go into or out of a personal area. In its own place nothing changes. The
+ * files that nothing else uses go along, the others only as copies with copyLeft. Throws a
+ * ConversionError when there is no time to read the pages.
  */
 export function movePageToPlace(
   actor: Actor,

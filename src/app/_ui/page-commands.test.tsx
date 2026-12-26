@@ -16,6 +16,7 @@ import {
   it,
   vi,
 } from "vitest";
+import { COPY_ONLY } from "./copy-instead";
 import type { PageAnswer } from "./page-actions";
 import type { NavWorkspace } from "./nav-entries";
 import { OwnPlacesProvider } from "./own-places";
@@ -108,6 +109,11 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+const COPY_ANSWER: PageAnswer = {
+  status: "copy",
+  message: "",
+  newReaders: [{ id: "l", name: "Leonie", roleName: "Leser", external: true }],
+};
 const settle = () => act(() => new Promise((done) => setTimeout(done, 20)));
 async function show(...stored: Stored[]) {
   pages = stored.map((one) => ({
@@ -646,6 +652,47 @@ describe("the sheets", () => {
     // The row is gone, the focus stays at the pages.
     expect(document.activeElement).not.toBe(document.body);
   });
+
+  it("copies to a place it may not be moved to, and says why", async () => {
+    await show(page("a"));
+    answer = ({ intent }) =>
+      intent === "places"
+        ? {
+            status: "places",
+            message: "",
+            places: [
+              { kind: "personal", id: "mine", name: "Mein Bereich" },
+              { kind: "project", id: "p", name: "Shop" },
+            ],
+          }
+        : intent === "copy"
+          ? { status: "done", message: "Ist kopiert.", copiedTo: "mine" }
+          : COPY_ANSWER;
+    await choose("a", "An anderen Ort verschieben");
+    const pick = (name: string) => {
+      fireEvent.click(screen.getByRole("button", { name: /^Neuer Ort:/ }));
+      fireEvent.click(screen.getByRole("menuitemradio", { name }));
+    };
+    pick("Mein Bereich");
+    await submit("Weiter");
+    const sheet = screen.getByRole("dialog", { name: "„Seite a“ kopieren" });
+    expect(sheet.textContent).toContain(COPY_ONLY);
+    expect(sheet.textContent).toContain("Leonie (Leser) Extern");
+    expect(
+      within(sheet).queryByRole("button", { name: /verschieben/i }),
+    ).toBeNull();
+    // It is about this place alone.
+    pick("Shop");
+    expect(sheet.textContent).not.toContain(COPY_ONLY);
+    within(sheet).getByRole("button", { name: "Weiter" });
+    pick("Mein Bereich");
+    await submit("Kopieren");
+    expect(asked.at(-1)).toMatchObject({ intent: "copy", targetId: "mine" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    screen.getByText("Ist kopiert.");
+    // It still lies here.
+    screen.getByRole("link", { name: "Seite a" });
+  });
 });
 
 describe("deleting a page", () => {
@@ -896,6 +943,23 @@ describe("dragging a page", () => {
     });
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.getByRole("button", { name: "Rückgängig" })).not.toBeNull();
+  });
+
+  it("offers a copy where it may not be moved, below the same page", async () => {
+    await open(page("a"));
+    answer = ({ intent }) =>
+      intent === "copy"
+        ? { status: "done", message: "Ist kopiert.", copiedTo: goal().id }
+        : COPY_ANSWER;
+    drag("a", screen.getByTestId("goal"));
+    await release();
+    const sheet = screen.getByRole("dialog", { name: "„Seite a“ kopieren" });
+    expect(sheet.textContent).toContain(COPY_ONLY);
+    await submit("Kopieren");
+    expect(asked.map(({ intent }) => intent)).toEqual(["drop", "copy"]);
+    expect(asked[1]).toMatchObject({ targetId: goal().id, parentId: "" });
+    screen.getByText("Ist kopiert.");
+    expect(screen.queryByRole("button", { name: "Rückgängig" })).toBeNull();
   });
 
   it("offers the way back also after a drop within the place", async () => {

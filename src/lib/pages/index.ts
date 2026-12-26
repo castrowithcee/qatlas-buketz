@@ -5,6 +5,7 @@ export * from "./content-read";
 export { PAGE_CONTENT_JOB, PAGE_VERSION_JOB } from "./content-sql";
 export { readTargetTitles } from "./content-titles";
 export * from "./content-write";
+export * from "./copy";
 export * from "./embed";
 export * from "./embeddable";
 export * from "./export";

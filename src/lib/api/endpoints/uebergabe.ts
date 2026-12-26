@@ -1,8 +1,15 @@
 import { z } from "zod";
-import { PAGE_MOVE_MAX_NAMED, PAGE_MOVE_MAX_PAGES } from "@/lib/pages/rules";
+import {
+  COPY_MAX_BYTES,
+  COPY_MAX_FILES,
+  COPY_MAX_PAGES,
+  PAGE_MOVE_MAX_NAMED,
+  PAGE_MOVE_MAX_PAGES,
+} from "@/lib/pages/rules";
 import { HANDOVER_MAX_PLACES } from "@/lib/places/handover-rules";
 import type { Endpoint } from "../contract";
 import {
+  LEAVES_AREA,
   movedPageSchema,
   ONE_TARGET,
   oneTarget,
@@ -12,7 +19,7 @@ import {
 } from "./projektwissen";
 import { workspaceParamsSchema } from "./zugriff";
 
-/** Several pages, own projects or own bases that go to another place together, all or nothing. */
+/** Several pages, own projects or own bases that go to another place together, or copies of pages, all or nothing. */
 
 const named = z.array(
   z.strictObject({
@@ -44,6 +51,24 @@ export const pagesMovedSchema = z.object({
     .int()
     .meta({ description: "Number of pages that moved, subpages included." }),
   files: movedPageSchema.shape.files,
+});
+export const pagesCopiedSchema = z.object({
+  pages: z
+    .array(
+      z.object({
+        source: z.uuid(),
+        id: z.uuid().meta({ description: "Of the copy." }),
+      }),
+    )
+    .meta({
+      description: "The topmost of the pages, in the order they are named in.",
+    }),
+  total: z.int().meta({
+    description: "Number of pages that were created, subpages included.",
+  }),
+  files: z
+    .int()
+    .meta({ description: "Number of files that were copied with them." }),
 });
 
 const projects = <T extends z.ZodArray>(list: T) =>
@@ -208,10 +233,11 @@ export const baseHandoverPreviewSchema = z.object({
 
 const ALL_OR_NOTHING =
   "All or nothing: 409 items_refused names in 'refused' which of them cannot take part and why.";
-const PAGES_RULES = `Needs the permission to edit where each of the pages is and in the target, which lies in the same workspace and is not archived. ${ALL_OR_NOTHING} 403 page_restricted while only others may change one of them or a page below. ${RESTRICTED_LEAVES} 409 for more than ${PAGE_MOVE_MAX_PAGES} pages with those below.`;
+const PAGES_RULES = `Needs the permission to edit where each of the pages is and in the target, which lies in the same workspace and is not archived. ${ALL_OR_NOTHING} 403 page_restricted while only others may change one of them or a page below. ${RESTRICTED_LEAVES} ${LEAVES_AREA} 409 for more than ${PAGE_MOVE_MAX_PAGES} pages with those below.`;
 const handoverRules = (what: string) =>
   `Only the owner of the personal area may do it, in a session, a token answers 403 token_not_allowed. An account without the permission to create ${what} of the team has to name a manager who has it, otherwise 409, and cannot be a manager itself. ${ALL_OR_NOTHING}`;
 const MOVE = "/api/v1/pages/move";
+const COPY = "/api/v1/pages/copy";
 const HANDOVERS = "/api/v1/workspaces/{workspaceId}/project-handovers";
 const BASE_HANDOVERS = "/api/v1/workspaces/{workspaceId}/base-handovers";
 
@@ -232,6 +258,15 @@ export const uebergabeEndpoints: Endpoint[] = [
     description: `Moves them with all subpages and versions to the end of the top pages of a project, a teamspace or a personal area. Files that only these pages show go along, all others stay. Shares of the pages end. ${PAGES_RULES} It adds no version.`,
     body: pagesMoveSchema,
     responses: { 200: pagesMovedSchema },
+    errors: [409, 503],
+  },
+  {
+    method: "POST",
+    path: COPY,
+    summary: "Copy pages to a place",
+    description: `Creates new pages with title, type, symbol and current content of each and of all below it, at the end of the top pages of a project, a teamspace or a personal area. Versions, history, shares, locks and restrictions stay with the originals. For everybody who may see the pages and edit in the target, which lies in the same workspace and is not archived. The files that the pages show are copied along, those that the account sees and that the virus scan has released. References keep leading to the same objects, and one to something that the account does not see, or a mention of somebody who does not see the target, becomes a text. 409 for more than ${COPY_MAX_PAGES} pages with those below, and for more than ${COPY_MAX_FILES} files or ${COPY_MAX_BYTES} bytes together. 503 when there is no time to read the pages, when the storage fails or something changes meanwhile, and then nothing was created. Counts one change for each named page.`,
+    body: pagesMovePreviewSchema,
+    responses: { 201: pagesCopiedSchema },
     errors: [409, 503],
   },
   {

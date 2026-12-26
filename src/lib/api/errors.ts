@@ -294,6 +294,15 @@ export const errors = {
         "Nothing was changed. Only certain people may change the page or one that comes along, and only whoever manages its place takes it to another one.",
       next: "Leave the page in its place, or ask whoever manages that to move it.",
     }),
+  /** Into or out of a personal area. `next`: how to copy it instead. */
+  copyOnly: (next: string) =>
+    new ApiError({
+      status: 403,
+      code: "copy_only",
+      message:
+        "Nothing was changed. Only whoever manages the place something lies in moves it into or out of a personal area.",
+      next,
+    }),
   stateConflict: (entry?: AppEntry) =>
     new ApiError({
       status: 409,

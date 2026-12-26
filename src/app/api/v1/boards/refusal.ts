@@ -21,6 +21,10 @@ export function throwBoardRefusal(
       throw errors.notFound("There is no such place.");
     case "place_forbidden":
       throw errors.forbidden("The account may not edit in the target place.");
+    case "copy_only":
+      throw errors.copyOnly(
+        "Copy the board with POST /api/v1/boards/{boardId}/duplicate, or ask whoever manages its place to move it. One in the trash is restored in its own place first.",
+      );
     case "invalid":
       throw errors.invalidRequest(refusal.message, refusal.field);
     case "too_much_to_copy":

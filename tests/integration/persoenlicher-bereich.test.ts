@@ -34,6 +34,7 @@ import {
   pageRows,
   role,
   roleId,
+  setRole,
   setUp,
   sql,
   status,
@@ -581,6 +582,7 @@ describe("moving a page", () => {
     await ok(
       call("colleague", "PUT", `/pages/${moving}/watch`, { state: "watching" }),
     );
+    setRole("member", "project_manager", team.teamspace);
     const change = await preview(moving, `personalId=${area}`);
     expect(names(change.losingReaders)).toEqual([
       "Konto admin",

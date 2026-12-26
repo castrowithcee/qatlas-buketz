@@ -184,7 +184,8 @@ export async function selectContentPlace(
   const { rows } = await client.query<ContentPlace>(
     `SELECT workspace_id AS "workspaceId", CASE WHEN kind = 'project' THEN id END AS "projectId",
             CASE WHEN kind = 'teamspace' THEN id END AS "teamspaceId",
-            CASE WHEN kind = 'personal' THEN id END AS "personalId"
+            CASE WHEN kind = 'personal' THEN id END AS "personalId",
+            CASE WHEN kind = 'base' THEN id END AS "baseId"
        FROM place WHERE id = $1`,
     [placeId],
   );

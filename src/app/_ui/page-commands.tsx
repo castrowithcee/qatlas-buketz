@@ -65,7 +65,7 @@ export type AskedDrop = {
   target: PagePlace & { name: string };
   parents: string[];
   fields: Record<string, string>;
-  preview: Extract<PageAnswer, { status: "preview" }>;
+  preview: Extract<PageAnswer, { status: "preview" | "copy" }>;
 };
 export type AskedDeletion = Extract<PageAnswer, { status: "deletion" }>;
 type Done = Extract<PageAnswer, { status: "done" }>;
@@ -342,6 +342,10 @@ export function PageCommands({
     const { id } = page;
     setSheet((open) => (open === sheet ? null : open));
     if (answer.deleted !== undefined) return removed(answer, page, parent);
+    if (answer.copiedTo !== undefined) {
+      reloadPlace(answer.copiedTo);
+      return setMessage({ text: answer.message, look: "info" });
+    }
     if (now?.place) {
       const there = { place: now.place, parents: now.parents };
       follow(answer, id, there);
@@ -393,7 +397,10 @@ export function PageCommands({
     if (answer.status === "done") {
       follow(answer, item, now);
       offerBack(answer, item, now);
-    } else if (elsewhere && answer.status === "preview") {
+    } else if (
+      elsewhere &&
+      (answer.status === "preview" || answer.status === "copy")
+    ) {
       const drop = {
         target: elsewhere,
         parents: now.parents,

@@ -14,15 +14,25 @@ export async function lockPlaces(
   await client.query("SELECT app.lock_places($1::uuid[])", [placeIds]);
 }
 
-/** Whether the actor may put something of the workspace into the place, and whether it is archived. */
+/** What lies there goes into or out of a personal area only through who manages its place. All others copy it. */
+export type CopyOnly = {
+  status: "copy_only";
+  /** Who would see a copy without seeing every place the original is in. */
+  newReaders: PlaceReader[];
+};
+export type TargetRefusal =
+  { status: "place_not_found" | "place_forbidden" } | CopyOnly;
+
+/**
+ * Whether the actor may put something of the workspace into the place, and whether it is archived.
+ * `leaving`: the places in which what moves lies now, none for something new or a copy.
+ */
 export async function checkTarget(
   client: PoolClient,
   workspaceId: string,
   target: Place,
-): Promise<
-  | { status: "ok"; archived: boolean }
-  | { status: "place_not_found" | "place_forbidden" }
-> {
+  leaving: string[],
+): Promise<{ status: "ok"; archived: boolean } | TargetRefusal> {
   const may = (permission: "project.view" | "project.edit") =>
     clientHasPlacePermission(client, target.kind, target.id, permission);
   if (!(await may("project.view"))) return { status: "place_not_found" };
@@ -35,7 +45,35 @@ export async function checkTarget(
   );
   if (!place.rows[0]) return { status: "place_not_found" };
   if (!(await may("project.edit"))) return { status: "place_forbidden" };
-  return { status: "ok", archived: place.rows[0].archived };
+  const { archived } = place.rows[0];
+  // An archived one takes no copy either.
+  if (!archived) {
+    const held = await client.query(
+      "SELECT 1 FROM unnest($1::uuid[]) AS p (id) WHERE NOT app.may_take_to(p.id, $2) LIMIT 1",
+      [leaving, target.id],
+    );
+    if (held.rows.length > 0) {
+      const newReaders = await selectNewReaders(client, leaving, target.id);
+      return { status: "copy_only", newReaders };
+    }
+  }
+  return { status: "ok", archived };
+}
+
+/** Who sees the target, but not every one of the other places. */
+async function selectNewReaders(
+  client: PoolClient,
+  fromIds: string[],
+  toId: string,
+): Promise<PlaceReader[]> {
+  const readers = new Map<string, PlaceReader>();
+  for (const fromId of new Set(fromIds)) {
+    if (fromId === toId.toLowerCase()) continue;
+    for (const reader of await selectReadersOfOne(client, toId, fromId)) {
+      readers.set(reader.id, reader);
+    }
+  }
+  return [...readers.values()];
 }
 
 /** SQL: whether the place is an archived base, whose files and folders stay as they are. */

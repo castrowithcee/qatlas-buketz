@@ -6,12 +6,14 @@ import {
   FOLDER_COUNTED_ENTRIES,
   FOLDER_MAX_DEPTH,
 } from "@/lib/files/rules";
+import { COPY_MAX_BYTES, COPY_MAX_FILES } from "@/lib/pages/rules";
 import { versionField, type Endpoint } from "../contract";
 import { listQuery } from "../query";
 import { findingSchema, scanStatusSchema } from "./aufgaben";
 import { fileParamsSchema, fileSchema, historyOnly } from "./dateien";
 import {
   countTargets,
+  LEAVES_AREA,
   pagePlacePreviewSchema,
   targetShape,
   teamspaceParamsSchema,
@@ -190,6 +192,10 @@ const locationShape = {
     description: "A folder of that place, null for its top.",
   }),
 };
+const someItems = ({ files, folders }: Record<"files" | "folders", string[]>) =>
+  files.length + folders.length > 0 &&
+  files.length + folders.length <= FILE_MOVE_MAX_ITEMS;
+const SOME_ITEMS = `Send 1 to ${FILE_MOVE_MAX_ITEMS} files and folders.`;
 export const fileMoveSchema = z
   .strictObject({
     files: idList("files"),
@@ -211,12 +217,25 @@ export const fileMoveSchema = z
       }),
   })
   .refine(oneTarget, ONE_FILE_TARGET)
-  .refine(
-    ({ files, folders }) =>
-      files.length + folders.length > 0 &&
-      files.length + folders.length <= FILE_MOVE_MAX_ITEMS,
-    `Send 1 to ${FILE_MOVE_MAX_ITEMS} files and folders.`,
-  );
+  .refine(someItems, SOME_ITEMS);
+export const fileCopySchema = z
+  .strictObject({
+    files: idList("files"),
+    folders: idList("folders, which are copied with what is in them"),
+    ...locationShape,
+  })
+  .refine(oneTarget, ONE_FILE_TARGET)
+  .refine(someItems, SOME_ITEMS);
+export const filesCopiedSchema = z.object({
+  files: z.int().meta({
+    description: "How many files were created, those in the folders included.",
+  }),
+  folders: z.int().meta({ description: "How many folders were created." }),
+  skipped: z.int().meta({
+    description:
+      "How many files were left out, because the virus scan has not released them.",
+  }),
+});
 const movingShape = {
   files: z.int().meta({
     description:
@@ -281,7 +300,7 @@ const EDIT =
   "Needs the permission to edit in the place. 409 in an archived base.";
 const CHANGES =
   "The changes of the workspace name folders as file_folder in their place.";
-const MOVE_RULES = `Needs the permission to edit where they are and in the target, which lies in the same workspace and, when they come from another place, is not archived. What lies in an archived base stays as it is, 409. All or nothing. 409 for a folder that would lie in itself or deeper than ${FOLDER_MAX_DEPTH} folders, for more than ${FILE_MOVE_MAX_TOTAL} files and folders that go to another place, and file_attached when a task that is not in the target project has one of the files attached. The attachments of the others go along.`;
+const MOVE_RULES = `Needs the permission to edit where they are and in the target, which lies in the same workspace and, when they come from another place, is not archived. ${LEAVES_AREA} What lies in an archived base stays as it is, 409. All or nothing. 409 for a folder that would lie in itself or deeper than ${FOLDER_MAX_DEPTH} folders, for more than ${FILE_MOVE_MAX_TOTAL} files and folders that go to another place, and file_attached when a task that is not in the target project has one of the files attached. The attachments of the others go along.`;
 
 const creation = (
   place: "project" | "teamspace" | "personal area" | "base",
@@ -400,5 +419,14 @@ export const dateiablageEndpoints: Endpoint[] = [
     storesNothing: true,
     responses: { 200: fileMovePreviewSchema },
     errors: [409],
+  },
+  {
+    method: "POST",
+    path: "/api/v1/files/copy",
+    summary: "Copy files and folders",
+    description: `Into a folder or to the top of a place, their own or another one, all or nothing. For everybody who may see them and edit in the target, which lies in the same workspace and is not archived. A copy is a new file with the current released version, a folder is copied with what is in it. Earlier versions, attachments and whatever points to a file stay with the original. Of a folder and something in it the folder counts. 409 for a folder that would lie deeper than ${FOLDER_MAX_DEPTH} folders, for more than ${COPY_MAX_FILES} files or folders or ${COPY_MAX_BYTES} bytes together, and when none of the files has been released. 503 when the storage fails, and then nothing was created. Counts one change for each named file and folder. ${CHANGES}`,
+    body: fileCopySchema,
+    responses: { 201: filesCopiedSchema },
+    errors: [409, 503],
   },
 ];
