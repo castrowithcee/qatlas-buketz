@@ -301,7 +301,7 @@ INSERT INTO app.page_version (page_id, workspace_id, number, title, type_id, con
   SELECT id, workspace_id, 1, title, type_id, '' FROM added;
 COMMIT;
 ${edits(hidden, "ben", 3)}
-UPDATE app.page SET place_id = '${place.teamspace}' WHERE id = '${hidden}';`);
+${by("ben", `UPDATE app.page SET place_id = '${place.teamspace}' WHERE id = '${hidden}';`)}`);
     const work = () =>
       sql(
         `SELECT count(*) FROM app.team_work('${ws.own}', ${daysAgo(31)}, now()) WHERE object_id IN ('${task.own}', '${hidden}')`,

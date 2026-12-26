@@ -609,13 +609,13 @@ describe("copied files", () => {
       ),
     ).toEqual({ files: 2, folders: 2, skipped: 0 });
     const [tree, files] = ["file_folder", "file"].map((table) =>
-      sql(`SELECT string_agg(concat_ws('<', x.name, f.name, g.name), ',' ORDER BY x.name)
+      sql(`SELECT string_agg(concat_ws('<', x.name, f.name, g.name), ',' ORDER BY x.name COLLATE "C")
   FROM app.${table} x LEFT JOIN app.file_folder f ON f.id = x.${table === "file" ? "folder_id" : "parent_id"}
   LEFT JOIN app.file_folder g ON g.id = f.parent_id
  WHERE x.place_id = '${idOf(target)}' AND x.name IN ('Wurzel', 'Innen', 'Wurzel.txt', 'tief.txt')`),
     );
     expect(tree).toBe("Innen<Wurzel<Ziel,Wurzel<Ziel");
-    expect(files).toBe("tief.txt<Innen<Wurzel,Wurzel.txt<Wurzel<Ziel");
+    expect(files).toBe("Wurzel.txt<Wurzel<Ziel,tief.txt<Innen<Wurzel");
   });
 
   it("are not made when the right ends while they are prepared", async () => {
