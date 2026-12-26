@@ -12,6 +12,7 @@ import {
 } from "@/lib/auth/routes";
 import { tooManyAttempts } from "@/lib/rate-limit/wait";
 import { Field, Notice, SubmitButton } from "../_ui/form";
+import { RevokeTokensCheck } from "../_ui/revoke-tokens-check";
 
 export function NewPasswordForm({
   token,
@@ -23,6 +24,7 @@ export function NewPasswordForm({
 }) {
   const [state, setState] = useState<"idle" | "busy" | "done">("idle");
   const [error, setError] = useState<string>();
+  const [tokensRevoked, setTokensRevoked] = useState(false);
 
   if (!token) {
     return (
@@ -43,7 +45,10 @@ export function NewPasswordForm({
   if (state === "done") {
     return (
       <div className="flex flex-col gap-4">
-        <Notice>Dein neues Passwort ist gespeichert.</Notice>
+        <Notice>
+          Dein neues Passwort ist gespeichert.
+          {tokensRevoked && " Alle Tokens sind widerrufen."}
+        </Notice>
         <Link
           href={app ? appAddressPath(app) : SIGN_IN_PATH}
           className="text-sm underline"
@@ -63,7 +68,12 @@ export function NewPasswordForm({
     }
     setState("busy");
     setError(undefined);
-    const { error } = await authClient.resetPassword({ newPassword, token });
+    const choice = { revokeTokens: form.has("revokeTokens") };
+    const { error } = await authClient.resetPassword({
+      newPassword,
+      token,
+      ...choice,
+    });
     if (error) {
       setState("idle");
       return setError(
@@ -72,6 +82,7 @@ export function NewPasswordForm({
           : "Das Passwort wurde nicht gespeichert. Der Link ist womöglich abgelaufen.",
       );
     }
+    setTokensRevoked(choice.revokeTokens);
     setState("done");
   }
 
@@ -95,6 +106,7 @@ export function NewPasswordForm({
         maxLength={PASSWORD_MAX_LENGTH}
         required
       />
+      <RevokeTokensCheck />
       {error && <Notice tone="error">{error}</Notice>}
       <SubmitButton busy={state === "busy"}>Passwort speichern</SubmitButton>
     </form>

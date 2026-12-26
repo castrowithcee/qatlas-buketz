@@ -5,6 +5,7 @@ import { useState } from "react";
 import { Button } from "@/app/_ui/button";
 import { Field, Notice } from "@/app/_ui/form";
 import { FormSheet } from "@/app/_ui/form-sheet";
+import { RevokeTokensCheck } from "@/app/_ui/revoke-tokens-check";
 import { authClient } from "@/lib/auth/client";
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "@/lib/auth/config";
 import { tooManyAttempts } from "@/lib/rate-limit/wait";
@@ -13,7 +14,7 @@ export function PasswordButton() {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string>();
-  const [isDone, setDone] = useState(false);
+  const [done, setDone] = useState<{ revokeTokens: boolean }>();
 
   async function send(form: FormData) {
     const newPassword = String(form.get("password"));
@@ -21,9 +22,11 @@ export function PasswordButton() {
       return setError("Die beiden neuen Eingaben stimmen nicht überein.");
     }
     setError(undefined);
+    const choice = { revokeTokens: form.has("revokeTokens") };
     const changed = await authClient.changePassword({
       currentPassword: String(form.get("current")),
       newPassword,
+      ...choice,
     });
     if (changed.error) {
       const { status, code } = changed.error;
@@ -36,22 +39,25 @@ export function PasswordButton() {
       );
     }
     setOpen(false);
-    setDone(true);
+    setDone(choice);
     router.refresh();
   }
 
   return (
     <>
-      {isDone && (
+      {done && (
         <Notice tone="info">
-          Dein Passwort ist geändert. Alle anderen Sitzungen sind beendet.
+          Dein Passwort ist geändert. Alle anderen Sitzungen sind beendet.{" "}
+          {done.revokeTokens
+            ? "Alle Tokens sind widerrufen."
+            : "Deine Tokens gelten weiter."}
         </Notice>
       )}
       <Button
         className="self-start noscript:hidden"
         onClick={() => {
           setError(undefined);
-          setDone(false);
+          setDone(undefined);
           setOpen(true);
         }}
       >
@@ -91,6 +97,7 @@ export function PasswordButton() {
             maxLength={PASSWORD_MAX_LENGTH}
             required
           />
+          <RevokeTokensCheck />
         </FormSheet>
       )}
     </>

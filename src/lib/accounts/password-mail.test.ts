@@ -21,7 +21,8 @@ vi.stubEnv("BETTER_AUTH_SECRET", "s".repeat(40));
 const { mailChangedPassword } = await import("./password-mail");
 
 const deliver = vi.fn();
-const mail = () => mailChangedPassword({ accountId: "anna" }, deliver);
+const mail = (more = {}) =>
+  mailChangedPassword({ accountId: "anna", ...more }, deliver);
 
 beforeEach(() => {
   left = 5;
@@ -52,6 +53,19 @@ it("mails five times an hour and puts the next one off instead of losing it", as
       "720 seconds",
     ],
   );
+});
+
+it("tells whether the tokens of the account were revoked", async () => {
+  const text = () => deliver.mock.lastCall![0].text;
+  // As a job from before the update says it.
+  for (const payload of [{}, { tokensRevoked: false }]) {
+    await mail(payload);
+    expect(text()).toContain("Deine API-Tokens gelten weiter.");
+    expect(text()).not.toContain("widerrufen.");
+  }
+  await mail({ tokensRevoked: true });
+  expect(text()).toContain("Dabei wurden alle API-Tokens widerrufen.");
+  expect(text()).not.toContain("gelten weiter");
 });
 
 it("is tried again and not counted when the mail server fails", async () => {

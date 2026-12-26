@@ -71,7 +71,10 @@ beforeEach(() => {
   calls.length = 0;
   respond = () => ({ rows: [] });
   getSessionFor.mockReset();
-  getSessionFor.mockResolvedValue({ user: { id: ACCOUNT } });
+  getSessionFor.mockResolvedValue({
+    user: { id: ACCOUNT },
+    session: { id: "session" },
+  });
   withActingAccount.mockClear();
   query.mockClear();
 });
@@ -126,6 +129,19 @@ describe("token management is session only", () => {
 });
 
 describe("createApiToken", () => {
+  it("creates none once a new password has ended the session", async () => {
+    respond = (text) =>
+      text.includes("FROM auth_session") ? { rows: [] } : creating(text);
+    expect(await tokens.createApiToken(signedIn, input("Agent"))).toEqual({
+      status: "unauthenticated",
+    });
+    // Asked under the lock that the new password waits for.
+    expect(calls.map(({ text }) => text)).toEqual([
+      expect.stringContaining("pg_advisory_xact_lock"),
+      expect.stringContaining("FROM auth_session"),
+    ]);
+  });
+
   it("stores the hash and prefix, never the plain token, and returns it once", async () => {
     respond = creating;
     const result = await tokens.createApiToken(signedIn, input(" Agent "));
