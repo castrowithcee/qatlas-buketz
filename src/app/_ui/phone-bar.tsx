@@ -2,8 +2,14 @@
 
 import Link from "next/link";
 import { useRef, useState } from "react";
-import { ACCOUNT_PATH, ADMIN_PATH } from "@/lib/auth/routes";
+import {
+  ACCOUNT_PATH,
+  ADMIN_OVERVIEW_PATH,
+  ADMIN_PATH,
+} from "@/lib/auth/routes";
 import type { NavAccount } from "./account-menu";
+import type { DeletedPlace } from "./deleted-workspaces";
+import { DeletedWorkspaceList } from "./restore-workspace";
 import { Icon } from "./icons";
 import {
   currentEntry,
@@ -29,6 +35,7 @@ const ROW =
 
 type Props = {
   workspaces: NavWorkspace[];
+  deleted: DeletedPlace[];
   selected: NavWorkspace | undefined;
   account: NavAccount;
   pathname: string;
@@ -98,6 +105,7 @@ export function PhoneBar(props: Props) {
 
 function MoreSheet({
   workspaces,
+  deleted,
   selected,
   account,
   pathname,
@@ -168,6 +176,7 @@ function MoreSheet({
           </button>
         ))}
         {account.admin && link(ADMIN_PATH, "Workspace anlegen")}
+        <DeletedWorkspaceList workspaces={deleted} onRestored={onClose} />
       </section>
       {rest.some((item) => !item.count) && (
         <div>{rest.filter((item) => !item.count).map(entry)}</div>
@@ -186,7 +195,7 @@ function MoreSheet({
         </div>
         {link(ACCOUNT_PATH, "Profil und Sicherheit")}
         {account.admin && (
-          <Link href={ADMIN_PATH} onClick={onClose} className={ROW}>
+          <Link href={ADMIN_OVERVIEW_PATH} onClick={onClose} className={ROW}>
             Instanzverwaltung
           </Link>
         )}

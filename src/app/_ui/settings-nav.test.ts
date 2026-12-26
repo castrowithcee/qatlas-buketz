@@ -35,9 +35,11 @@ describe("settingsFrame", () => {
       canManageSettings: true,
       canManageCatalogs: true,
       canRename: true,
+      canViewUsage: true,
     });
     expect(titles("/workspaces/w/felder", [managed])).toEqual([
       "Allgemein",
+      "Übersicht",
       "Öffentliche Freigaben",
       "Mitglieder",
       "Gruppen",
@@ -48,8 +50,37 @@ describe("settingsFrame", () => {
       "Etiketten",
       "Seitentypen",
       "Synonyme",
+      "Schutz vor Bots",
       "Export",
     ]);
+  });
+
+  it("lists the protection against bots only with the right to manage the settings", () => {
+    const path = "/workspaces/w/einstellungen/bots";
+    const manager = [workspace({ canManageSettings: true })];
+    expect(titles(path, manager)).toEqual([
+      ...["Allgemein", "Schutz vor Bots", "Export"],
+    ]);
+    const { entries } = settingsFrame(path, manager, { admin: false })!;
+    expect(currentSetting(entries, path)?.title).toBe("Schutz vor Bots");
+    const others = [workspace({ canManageMembers: true })];
+    expect(titles(path, others)).toBeNull();
+  });
+
+  it("lists the overview only with the right to see usage", () => {
+    const path = "/workspaces/w/einstellungen/uebersicht";
+    const viewer = [workspace({ canViewUsage: true })];
+    expect(titles(path, viewer)).toEqual(["Übersicht", "Export"]);
+    const { entries } = settingsFrame(
+      path,
+      [workspace({ canViewUsage: true, canManageSettings: true })],
+      { admin: false },
+    )!;
+    expect(currentSetting(entries, path)?.title).toBe("Übersicht");
+    const manager = workspace({ canManageSettings: true });
+    expect(titles("/workspaces/w/einstellungen", [manager])).not.toContain(
+      "Übersicht",
+    );
   });
 
   it("lists members and groups each by their own right", () => {
@@ -105,13 +136,22 @@ describe("settingsFrame", () => {
 
   it("gives an instance admin without membership the instance alone", () => {
     expect(titles("/admin/konten", [], true)).toEqual([
+      "Übersicht",
       "Workspaces",
       "Konten",
       "Protokoll",
       "Einstellungen",
+      "Schutz der Anmeldung",
       "Virenscan",
     ]);
     expect(titles("/workspaces/w/mitglieder", [], true)).toBeNull();
+    const { entries } = settingsFrame("/admin/uebersicht", [], {
+      admin: true,
+    })!;
+    expect(currentSetting(entries, "/admin/uebersicht")?.title).toBe(
+      "Übersicht",
+    );
+    expect(currentSetting(entries, "/admin")?.title).toBe("Workspaces");
     expect(titles("/admin", [], false)).toBeNull();
   });
 

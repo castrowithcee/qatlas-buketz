@@ -10,6 +10,8 @@ export function throwBaseHistoryRefusal({
     | "not_found"
     | "forbidden"
     | "archived"
+    | "locked"
+    | "restricted"
     | "no_line"
     | "invalid_cursor"
     | "invalid_state"
@@ -23,6 +25,9 @@ export function throwBaseHistoryRefusal({
       throw errors.forbidden(
         "The account may not see the history of this base, or not edit in it.",
       );
+    case "locked":
+    case "restricted":
+      throw errors.baseProtected(status);
     case "archived":
       throw archived();
     case "invalid_cursor":

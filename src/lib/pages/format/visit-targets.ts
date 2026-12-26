@@ -1,11 +1,11 @@
-import { isObject, NODES } from "./schema";
+import { isObject, NODES, showsBase } from "./schema";
 import type { TitleKind } from "./write-inline";
 
 /** A place where a page points to an object. */
 export interface TargetPlace {
   node: Record<string, unknown> & { attrs: Record<string, unknown> };
   /** Of the node, holds the id. */
-  attribute: "account" | "file" | "base" | "board" | "target";
+  attribute: "account" | "file" | "base" | "app" | "board" | "target";
   kind: TitleKind;
   /** Also of an object that is hidden (`HIDDEN_TARGET`). */
   id: string;
@@ -35,12 +35,14 @@ export function visitTargets(
           ? (["account", "account"] as const)
           : node.type === "image" || node.type === "file"
             ? (["file", "file"] as const)
-            : node.type === "base" || node.type === "board"
-              ? ([node.type, node.type] as const)
-              : (node.type === "reference" || node.type === "bookmark") &&
-                  attrs.target !== undefined
-                ? (["target", attrs.kind as TitleKind] as const)
-                : null;
+            : showsBase(node.type)
+              ? (["base", "base"] as const)
+              : node.type === "app" || node.type === "board"
+                ? ([node.type, node.type] as const)
+                : (node.type === "reference" || node.type === "bookmark") &&
+                    attrs.target !== undefined
+                  ? (["target", attrs.kind as TitleKind] as const)
+                  : null;
       if (found) {
         const [attribute, kind] = found;
         const id = attrs[attribute] as string;

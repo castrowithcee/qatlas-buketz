@@ -1,5 +1,7 @@
 import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
+import { changingBase, type Protected } from "@/lib/bases/shared";
+import { selectShownOn, type ShownOn } from "@/lib/bases/shown-on";
 import { runAtEnd, withActingAccount } from "@/lib/db";
 import { lockVersion, type VersionConflict } from "@/lib/db/version";
 import {
@@ -112,6 +114,13 @@ export type PlaceContents = {
   entries: number;
 };
 
+/** Of a base also where pages show it, otherwise null. */
+export type PlaceDeletionPreview = {
+  status: "ok";
+  restorableUntil: string | null;
+  shownOn: ShownOn | null;
+} & PlaceContents;
+
 /**
  * What would go into the trash with the place, and until when it could be restored if it were
  * deleted now. What is in the trash already is not counted. Refused like the deletion, changes
@@ -121,10 +130,7 @@ export function previewPlaceDeletion(
   kind: TeamPlaceKind,
   actor: Actor,
   placeId: string,
-): Promise<
-  | ({ status: "ok"; restorableUntil: string | null } & PlaceContents)
-  | DeletionRefusal
-> {
+): Promise<PlaceDeletionPreview | DeletionRefusal> {
   return withActingAccount(actor, async (client) => {
     const refused = await refuseDeletion(client, kind, actor, placeId);
     if (refused) return refused;
@@ -149,13 +155,20 @@ export function previewPlaceDeletion(
         WHERE pl.id = $1`,
       [placeId],
     );
-    return { status: "ok" as const, ...rows[0]! };
+    return {
+      status: "ok" as const,
+      ...rows[0]!,
+      shownOn:
+        kind === "base" ? await selectShownOn(client, placeId, null) : null,
+    };
   });
 }
 
 export type DeletePlaceResult =
   | { status: "deleted"; place: TrashedPlace }
   | DeletionRefusal
+  /** Only of a base that is restricted, by whoever is not on its list. */
+  | Protected
   | VersionConflict;
 
 /**
@@ -169,7 +182,7 @@ export function deletePlace(
   version: number,
 ): Promise<DeletePlaceResult> {
   if (!UUID.test(placeId)) return Promise.resolve({ status: "not_found" });
-  return withActingAccount<DeletePlaceResult>(actor, async (client) => {
+  return changingBase<DeletePlaceResult>(actor, async (client) => {
     await lockPlace(client, placeId);
     // After the lock: a deletion that committed meanwhile is seen here.
     const refused = await refuseDeletion(client, kind, actor, placeId);

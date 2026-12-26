@@ -58,6 +58,9 @@ export const PATCH = apiRoute(
         throw errors.notFound();
       case "forbidden":
         throw errors.forbidden();
+      case "locked":
+      case "restricted":
+        throw errors.baseProtected(result.status);
       case "invalid":
         throw errors.invalidRequest(result.message, result.field);
       case "version_conflict":
@@ -87,6 +90,9 @@ export const DELETE = apiRoute(
         throw errors.notFound();
       case "forbidden":
         throw errors.forbidden();
+      case "locked":
+      case "restricted":
+        throw errors.baseProtected(result.status);
       case "version_conflict":
         throw errors.versionConflict(result.currentVersion);
     }

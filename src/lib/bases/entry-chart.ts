@@ -146,6 +146,8 @@ export function readBaseChart(
   tableId: string,
   query: ReturnType<typeof chartQuery> & {
     filter?: Filter;
+    /** As in listBaseEntries. */
+    withoutAccount?: boolean;
     reading?: FormulaReading;
   },
 ): Promise<ReadBaseChartResult> {
@@ -185,6 +187,7 @@ export function readBaseChart(
     const named = summed.map(({ id }) => id);
     const request = {
       filter: filter.filter,
+      ...(query.withoutAccount && { withoutAccount: true }),
       fields: named,
       measure: value.summary,
       group,

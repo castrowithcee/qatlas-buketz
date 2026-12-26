@@ -44,9 +44,14 @@ export function checkContent(
     : "ok";
 }
 
-/** What keeps a page from being changed by mistake. `none`: nothing does. */
-export const PAGE_PROTECTIONS = ["none", "locked"] as const;
+/**
+ * What keeps a page from being changed: `locked` everybody, against mistakes, `restricted` all but those on
+ * its list. `none`: nothing does.
+ */
+export const PAGE_PROTECTIONS = ["none", "locked", "restricted"] as const;
 export type PageProtection = (typeof PAGE_PROTECTIONS)[number];
+/** People and groups that one call names for a restricted page. */
+export const PAGE_EDITORS_MAX = 200;
 
 /** Why a version was made. */
 export const SAVE_REASONS = [

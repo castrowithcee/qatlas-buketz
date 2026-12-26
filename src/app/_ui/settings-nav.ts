@@ -2,12 +2,15 @@ import {
   ACCOUNT_PATH,
   ADMIN_ACCOUNTS_PATH,
   ADMIN_LOG_PATH,
+  ADMIN_OVERVIEW_PATH,
   ADMIN_PATH,
   ADMIN_SCAN_PATH,
   ADMIN_SETTINGS_PATH,
+  ADMIN_SIGN_IN_PATH,
   API_TOKENS_PATH,
   personalAreasPath,
   TOTP_SETUP_PATH,
+  workspaceBotsPath,
   workspaceCatalogsPath,
   workspaceExportPath,
   workspaceFieldsPath,
@@ -16,6 +19,7 @@ import {
   workspacePublicSharesPath,
   workspaceRolesPath,
   workspaceSettingsPath,
+  workspaceUsagePath,
 } from "@/lib/auth/routes";
 import type { IconName } from "./icons";
 import { within, type NavWorkspace } from "./nav-entries";
@@ -45,6 +49,7 @@ export function workspaceSettings({
   canManageCatalogs,
   canRename,
   canInspect,
+  canViewUsage,
 }: NavWorkspace): SettingsEntry[] {
   const entry = (title: string, href: string, icon: IconName) => ({
     title,
@@ -54,6 +59,9 @@ export function workspaceSettings({
   return [
     ...(canManageSettings
       ? [entry("Allgemein", workspaceSettingsPath(id), "settings")]
+      : []),
+    ...(canViewUsage
+      ? [entry("Übersicht", workspaceUsagePath(id), "chartColumn")]
       : []),
     // The right of owners alone, like renaming.
     ...(canRename
@@ -88,6 +96,9 @@ export function workspaceSettings({
           ),
           entry("Synonyme", workspaceCatalogsPath(id, "synonyme"), "knowledge"),
         ]
+      : []),
+    ...(canManageSettings
+      ? [entry("Schutz vor Bots", workspaceBotsPath(id), "shieldCheck")]
       : []),
     entry("Export", workspaceExportPath(id), "download"),
   ];
@@ -125,10 +136,16 @@ export const readableAreas = ({
 ];
 
 const INSTANCE: SettingsEntry[] = [
+  { title: "Übersicht", href: ADMIN_OVERVIEW_PATH, icon: "chartColumn" },
   { title: "Workspaces", href: ADMIN_PATH, icon: "building" },
   { title: "Konten", href: ADMIN_ACCOUNTS_PATH, icon: "users" },
   { title: "Protokoll", href: ADMIN_LOG_PATH, icon: "history" },
   { title: "Einstellungen", href: ADMIN_SETTINGS_PATH, icon: "settings" },
+  {
+    title: "Schutz der Anmeldung",
+    href: ADMIN_SIGN_IN_PATH,
+    icon: "shieldCheck",
+  },
   { title: "Virenscan", href: ADMIN_SCAN_PATH, icon: "warning" },
 ];
 

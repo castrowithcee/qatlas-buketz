@@ -6,6 +6,8 @@ import {
   type createAuthMiddleware,
 } from "better-auth/api";
 import { z } from "zod";
+import { readAppAddress } from "@/lib/apps/address-rules";
+import { MAX_BOT_PROOF } from "@/lib/bot-protection";
 import {
   addressLimit,
   attemptKey,
@@ -21,6 +23,8 @@ import {
   knownDevice,
   rememberDevice,
 } from "./known-device";
+import { BOT_PROOF_REQUIRED, type SignInProof } from "./sign-in-proof";
+import { isProofAlwaysAsked, takeSignInProof } from "./sign-in-protection";
 
 /**
  * Limits of guessing in the sign-in. Only failed attempts count, and neither the answer nor what
@@ -32,6 +36,8 @@ import {
 export const FAILURES = 10;
 /** Enough for an office behind one address. */
 export const ADDRESS_FAILURES = 100;
+/** Wrong passwords within an hour, after which the sign-in asks for a proof that no bot is at work. */
+export const FAILURES_WITHOUT_PROOF = 3;
 export const RESET_MAILS = 5;
 export const ADDRESS_RESETS = 100;
 
@@ -51,6 +57,15 @@ const failures = (kind: string, who: string): AttemptLimit => ({
 });
 const signInLimit = (email: string) =>
   failures("sign-in-account", hashOf(email));
+/** Counted apart from the limits above, which fill up again within seconds. */
+const withoutProof = (kind: string, who: string): AttemptLimit => ({
+  kind,
+  who,
+  capacity: FAILURES_WITHOUT_PROOF,
+  windowSeconds: HOUR,
+});
+const signInWithoutProof = (email: string) =>
+  withoutProof("sign-in-proof-account", hashOf(email));
 const resetLimit = (email: string): AttemptLimit => ({
   kind: "reset-recipient",
   who: hashOf(email),
@@ -60,8 +75,8 @@ const resetLimit = (email: string): AttemptLimit => ({
 
 /** The keys of all counters that name the address of an account. */
 export const addressCounterKeys = (email: string): string[] =>
-  [signInLimit(email), resetLimit(email)].map(({ kind, who }) =>
-    attemptKey(kind, who),
+  [signInLimit(email), resetLimit(email), signInWithoutProof(email)].map(
+    ({ kind, who }) => attemptKey(kind, who),
   );
 
 /** For whoever redeems a link of a mail, to set the password. */
@@ -69,17 +84,19 @@ export const linkLimit = (headers: Headers): AttemptLimit =>
   addressLimit("link-address", headers, ADDRESS_FAILURES, QUARTER_HOUR);
 
 type Current = {
-  attempt?: Attempt;
+  attempts: Attempt[];
   /** Whose password was set with the link of a mail. */
   resetEmail?: string;
+  /** The hash of the password the request relies on, null while it relies on none. */
+  password: string | null;
 };
 const current = new AsyncLocalStorage<Current>();
 
-/** Runs a request of Better Auth and gives its attempt back unless the answer refuses it. */
+/** Runs a request of Better Auth and gives its attempts back unless the answer refuses it. */
 export function settleAttempt(
   handle: () => Promise<Response>,
 ): Promise<Response> {
-  const request: Current = {};
+  const request: Current = { attempts: [], password: null };
   return current.run(request, async () => {
     let failed = false;
     try {
@@ -87,7 +104,9 @@ export function settleAttempt(
       failed = response.status === 400 || response.status === 401;
       return response;
     } finally {
-      if (!failed) await request.attempt?.giveBack();
+      if (!failed) {
+        for (const attempt of request.attempts) await attempt.giveBack();
+      }
     }
   });
 }
@@ -111,10 +130,37 @@ async function count(limits: AttemptLimit[]): Promise<Attempt> {
 /** Counts only until the answer tells that it did not fail. */
 async function take(limits: AttemptLimit[]): Promise<void> {
   const attempt = await count(limits);
-  const request = current.getStore();
-  if (request) request.attempt = attempt;
+  current.getStore()?.attempts.push(attempt);
 }
 
+/**
+ * Lets a sign-in without a proof through only a few times, and never where the app always asks for one. The answer to
+ * all others counts as no failure. Whether there is an account changes neither it nor what is asked of the database.
+ */
+async function askForProof(
+  limits: AttemptLimit[],
+  body: { [name in keyof SignInProof]: unknown },
+): Promise<void> {
+  const proof = body.botProof;
+  const app = readAppAddress(body.app);
+  const isAlwaysAsked = await isProofAlwaysAsked(app);
+  const attempt = await takeAttempt(limits, "bot proof asked for");
+  current.getStore()?.attempts.push(attempt);
+  if (attempt.refusedFor === 0 && !isAlwaysAsked) return;
+  if (
+    typeof proof === "string" &&
+    proof.length <= MAX_BOT_PROOF &&
+    (await takeSignInProof(app, proof))
+  ) {
+    return;
+  }
+  throw new APIError("FORBIDDEN", {
+    message: "Solve the challenge against bots first",
+    code: BOT_PROOF_REQUIRED,
+  });
+}
+
+const isText = (value: unknown) => typeof value === "string";
 const headersOf = (ctx: HookContext) => ctx.headers ?? new Headers();
 const deviceCookie = (ctx: HookContext) =>
   ctx.context.createAuthCookie(DEVICE_COOKIE, {
@@ -131,7 +177,7 @@ export async function takePasswordAttempt(ctx: HookContext): Promise<void> {
     if (typeof body.email !== "string") return;
     // Failures of others must not lock out who has signed in from this browser before.
     const device = knownDevice(await readDevice(ctx), body.email);
-    return take(
+    await take(
       device
         ? [failures("sign-in-device", device)]
         : [
@@ -144,9 +190,25 @@ export async function takePasswordAttempt(ctx: HookContext): Promise<void> {
             ),
           ],
     );
+    // After the limits, so that whoever they refuse keeps the proof.
+    return askForProof(
+      device
+        ? [withoutProof("sign-in-proof-device", device)]
+        : [
+            signInWithoutProof(body.email),
+            addressLimit(
+              "sign-in-proof-address",
+              headersOf(ctx),
+              FAILURES_WITHOUT_PROOF,
+              HOUR,
+            ),
+          ],
+      body,
+    );
   }
   // Whoever is signed in confirms a change of the account with the password.
-  if (typeof (body.currentPassword ?? body.password) !== "string") return;
+  // Either name counts, whichever of them the endpoint reads.
+  if (![body.currentPassword, body.password].some(isText)) return;
   const session = await getSessionFromCtx(ctx);
   if (session) await take([failures("password-account", session.user.id)]);
 }
@@ -177,6 +239,14 @@ export function notePasswordReset(email: string): void {
   const request = current.getStore();
   if (request) request.resetEmail = email;
 }
+
+export function notePassword(hash: string | null): void {
+  const request = current.getStore();
+  if (request) request.password = hash;
+}
+
+/** Undefined without a request. */
+export const notedPassword = () => current.getStore()?.password;
 
 /** After a completed sign-in, or a new password set with the link of a mail. */
 export async function keepDevice(ctx: HookContext): Promise<void> {

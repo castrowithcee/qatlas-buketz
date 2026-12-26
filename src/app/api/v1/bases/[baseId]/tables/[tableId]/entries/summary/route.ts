@@ -22,7 +22,11 @@ export const GET = apiRoute(
     const query = parseQuery(baseEntrySummaryQuerySchema, new URL(request.url));
     const at = [auth.actor, baseId, tableId] as const;
     const { status, ...result } = query.chart
-      ? await readBaseChart(...at, { ...query.chart, filter: query.filter })
+      ? await readBaseChart(...at, {
+          ...query.chart,
+          filter: query.filter,
+          withoutAccount: query.withoutAccount === "true",
+        })
       : await summarizeBaseEntries(...at, baseEntrySummaryQuery(query));
     if (status === "not_found") throw errors.notFound();
     if (status === "too_slow") throw errors.calculationTooLong();

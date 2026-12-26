@@ -116,6 +116,11 @@ const filterParam = entryFilter.optional().meta({
   ].join(" "),
 });
 
+const withoutAccountParam = z.enum(["true"]).optional().meta({
+  description:
+    "true: only entries that somebody without an account sent through a public app, together with filter.",
+});
+
 const sortParam = names(isFieldName, "values.<fieldId>", MAX_SORT_FIELDS)
   .optional()
   .meta({
@@ -138,6 +143,7 @@ export const BASE_ENTRY_CORE_FIELDS = [
   "files",
   "lookups",
   "formulas",
+  "withoutAccount",
   "version",
 ] as const;
 const ENTRY_FIELDS = Object.keys(baseEntrySchema.shape);
@@ -175,6 +181,7 @@ export const baseEntryListQuerySchema = listQuery(
         description: `Comma separated list of fields to return: ${ENTRY_FIELDS.join(", ")}, or values.<fieldId> for single values instead of all. name always comes along, and links, files, lookups and formulas with the values. Default: ${BASE_ENTRY_CORE_FIELDS.join(", ")}.`,
       }),
     filter: filterParam,
+    withoutAccount: withoutAccountParam,
     sort: sortParam,
     order: orderParam,
   })
@@ -254,6 +261,7 @@ const chartParam = jsonParam
 export const baseEntrySummaryQuerySchema = z
   .strictObject({
     filter: filterParam,
+    withoutAccount: withoutAccountParam,
     groupBy: z
       .string()
       .refine(isFieldName, "Expected values.<fieldId>.")
@@ -289,11 +297,13 @@ export const baseEntrySummaryQuerySchema = z
 /** The query of a checked summary. */
 export const baseEntrySummaryQuery = ({
   filter,
+  withoutAccount,
   groupBy,
   interval,
   summarize = "",
 }: z.output<typeof baseEntrySummaryQuerySchema>) => ({
   filter,
+  withoutAccount: withoutAccount === "true",
   groupBy: groupBy ? { fieldId: fieldIds([groupBy])[0]!, interval } : undefined,
   fieldIds: fieldIds(summarize.split(",")),
 });

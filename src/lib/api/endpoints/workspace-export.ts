@@ -241,7 +241,7 @@ const pageBlocksSchema = z
     content: z.array(z.unknown()).optional(),
   })
   .meta({
-    description: `The blocks with their IDs, in the form that the content of a page has with format=json. Untrusted content. References, bookmarks, images, files, bases, boards and mentions name their object by id alone. In the place of the id stands ${HIDDEN_TARGET} when the account does not see the object from this page, when it is gone or when there never was one, without a difference. Everything else is as its authors wrote it: texts and addresses, which can hold an id that somebody typed, and blocks of an unknown type.`,
+    description: `The blocks with their IDs, in the form that the content of a page has with format=json. Untrusted content. References, bookmarks, images, files, bases, apps, boards and mentions name their object by id alone. In the place of the id stands ${HIDDEN_TARGET} when the account does not see the object from this page, when it is gone or when there never was one, without a difference. Everything else is as its authors wrote it: texts and addresses, which can hold an id that somebody typed, and blocks of an unknown type.`,
   });
 const contentShape = {
   content: pageBlocksSchema.nullable().meta({
@@ -323,6 +323,7 @@ const exportedBoardSchema = boardSchema
       .meta({
         description: `The saved versions, oldest first. ${placeHistoryOnly}`,
       }),
+    hiddenVersions: exportedPageSchema.shape.hiddenVersions,
   });
 
 const exportedFileSchema = fileSchema
@@ -361,15 +362,15 @@ const exportedFileSchema = fileSchema
           .extend({
             number: z.int(),
             createdBy: personSchema.nullable(),
-            createdByAgent: z.boolean(),
+            createdByAgent: z.boolean().nullable(),
             createdByGuest: fileSchema.shape.createdByGuest,
-            createdAt: z.iso.datetime(),
+            createdAt: z.iso.datetime().nullable(),
           }),
       )
       .nullable()
       .meta({
         description:
-          "Every version that the virus scan has released, the current one included, oldest first. null unless the account may edit and see the history in the place.",
+          "Every version that the virus scan has released, the current one included, oldest first. null unless the account may edit and see the history in the place. Who made a version and when is null for one from another place where the account may not see the history.",
       }),
   });
 

@@ -1,6 +1,7 @@
 import { createHmac, randomBytes, randomInt, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { callByName, type Entered } from "./forms";
+import { withProof } from "./sign-in";
 import { baseUrl, compose, psql, psqlSession, waitFor } from "./stack";
 
 // The account pages of the administration with their server actions, used the way a browser
@@ -158,7 +159,9 @@ function cookiesOf(response: Response): string {
   return [...jar.values()].join("; ");
 }
 const signIn = (account: Person, password: string) =>
-  auth("sign-in/email", { email: account.email, password });
+  withProof((proof) =>
+    auth("sign-in/email", { email: account.email, password, ...proof }),
+  );
 
 /** Sets a password through the link of a mail, like the person would. */
 async function setPassword(link: string, password: string) {

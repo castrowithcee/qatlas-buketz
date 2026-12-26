@@ -63,10 +63,12 @@ import type { EntryField, TablePlace } from "./types";
 import { useChosen } from "./use-chosen";
 import { useEntryAddress } from "./use-entry-address";
 import { ValueHost } from "./value-host";
+import { WithoutAccountBar } from "./without-account-bar";
 import {
   cardImageOf,
   chartDataQuery,
   dataQuery,
+  onlyWithoutAccount,
   summaryQuery,
   toDisplay,
   withLanes,
@@ -112,6 +114,7 @@ const NO_ENTRY: Report = {
 type Adding = { presets: Texts; group?: Section; elsewhere: boolean };
 
 const NONE: ReadonlySet<string> = new Set();
+const NOTHING_CHOSEN = { hasSome: false, isOnly: false };
 
 const NOWHERE = {
   id: null,
@@ -161,6 +164,7 @@ export function EntryTable({
   options,
   maxBytes,
   tableName,
+  withoutAccount = NOTHING_CHOSEN,
   read = null,
   onOpenElsewhere,
 }: {
@@ -174,6 +178,8 @@ export function EntryTable({
   options: BaseViewOptions;
   maxBytes: number;
   tableName: string;
+  /** Whether there are entries that somebody added without an account, and whether only those are shown. */
+  withoutAccount?: { hasSome: boolean; isOnly: boolean };
   /** The description of the entry in the address. */
   read?: ReadText | null;
   /**
@@ -185,7 +191,11 @@ export function EntryTable({
   const isEmbedded = onOpenElsewhere !== undefined;
   const display = useDisplay()!;
   const loaded = toDisplay({ options });
-  const data = first.chart ? chartDataQuery(loaded) : dataQuery(loaded);
+  const { isOnly } = withoutAccount;
+  const data = onlyWithoutAccount(
+    first.chart ? chartDataQuery(loaded) : dataQuery(loaded),
+    isOnly,
+  );
   // Another filter, order or grouping is another list, everything else keeps what is loaded.
   const begin = (part: AskedPart | null = null, from = first) => ({
     data,
@@ -226,7 +236,7 @@ export function EntryTable({
   const { summaries = {} } = display.options;
   const summed =
     !first.chart && Object.keys(summaries).length > 0
-      ? summaryQuery({ ...loaded, summaries })
+      ? onlyWithoutAccount(summaryQuery({ ...loaded, summaries }), isOnly)
       : "";
   useEffect(() => windows.setSummaries(summed), [windows, summed]);
 
@@ -619,7 +629,15 @@ export function EntryTable({
       }),
     [wanted, fields, image, laneField, isCards],
   );
-  const isFiltered = options.filter.conditions.length > 0;
+  const hasConditions = options.filter.conditions.length > 0;
+  const isFiltered = hasConditions || isOnly;
+  const hasWithoutAccount =
+    withoutAccount.hasSome ||
+    isOnly ||
+    // One that has just come in.
+    [...shown.pages.values()].some(({ entries }) =>
+      entries.some((entry) => entry.withoutAccount),
+    );
   const newEntry = adding && canEdit && (
     <NewEntry
       presets={adding.presets}
@@ -655,7 +673,12 @@ export function EntryTable({
     document.addEventListener("paste", listen);
     return () => document.removeEventListener("paste", listen);
   }, [takesRows]);
-  const nothingFits = (
+  const nothingFits = !hasConditions ? (
+    <EmptyState title="Keine Einträge ohne Konto">
+      Hier stehen die Einträge, die jemand ohne Konto über eine öffentliche App
+      erfasst hat. Gerade gibt es keine.
+    </EmptyState>
+  ) : (
     <EmptyState
       title="Kein Eintrag passt zum Filter"
       action={
@@ -701,6 +724,15 @@ export function EntryTable({
       <p role="status" className="sr-only">
         {isWriting && "Wird gespeichert …"}
       </p>
+      {hasWithoutAccount && !isEmbedded && (
+        <WithoutAccountBar
+          isOnly={isOnly}
+          onDeleted={() => {
+            chosen.clear();
+            void windows.refresh();
+          }}
+        />
+      )}
       {isUnknown && <ReportBox report={NO_ENTRY} onClose={address.close} />}
       {report && <ReportBox report={report} onClose={() => setReport(null)} />}
       {shown.failed && (

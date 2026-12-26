@@ -1,8 +1,10 @@
 "use server";
 
+import { BASE_PROTECTED } from "@/app/_ui/base-locked";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { readFieldValue } from "@/app/_ui/field-value";
+import { valueReason } from "@/app/_ui/value-reason";
 import type { SaveAnswer } from "@/app/_ui/use-save";
 import {
   changeBaseEntry,
@@ -17,14 +19,6 @@ import {
   type BaseField,
   type WriteBaseEntryResult,
 } from "@/lib/bases";
-import {
-  EMAIL_VALUE_MAX_LENGTH,
-  LONG_TEXT_VALUE_MAX_LENGTH,
-  MAX_ENTRY_FILES,
-  TEXT_VALUE_MAX_LENGTH,
-  URL_VALUE_MAX_LENGTH,
-  type BaseFieldType,
-} from "@/lib/fields/value";
 import {
   readTexts,
   sameTexts,
@@ -48,29 +42,6 @@ const text = (form: FormData, name: string) => String(form.get(name) ?? "");
 const ATTEMPTS = 5;
 const NO_FIELD = `Dieses Feld lässt sich hier nicht ändern. ${KEEP}`;
 
-const atMost = (length: number) =>
-  `Hier sind höchstens ${length.toLocaleString("de-DE")} Zeichen möglich.`;
-const EXPECTED: Partial<Record<BaseFieldType, string>> = {
-  text: atMost(TEXT_VALUE_MAX_LENGTH),
-  long_text: atMost(LONG_TEXT_VALUE_MAX_LENGTH),
-  url: `Eine Adresse beginnt mit https:// oder http:// und hat höchstens ${URL_VALUE_MAX_LENGTH.toLocaleString("de-DE")} Zeichen.`,
-  email: `Das ist keine E-Mail-Adresse mit höchstens ${EMAIL_VALUE_MAX_LENGTH} Zeichen.`,
-  number: "Das ist keine Zahl.",
-  date: "Dieses Datum gibt es nicht.",
-  file: `Hier sind höchstens ${MAX_ENTRY_FILES} Dateien möglich, auch verborgene und solche im Papierkorb zählen. Wählen kannst du nur Dateien, die du sehen darfst.`,
-  single_select: "Diese Option gibt es nicht mehr. Wähle eine andere.",
-  multi_select: "Eine dieser Optionen gibt es nicht mehr. Prüfe die Auswahl.",
-  person: "Diese Person gehört nicht mehr zum Workspace. Wähle eine andere.",
-};
-
-/** Why a value cannot be stored. */
-function valueReason(type: BaseFieldType, texts: string[] = []): string {
-  const expected = texts.some((one) => one.trim() !== "")
-    ? EXPECTED[type]
-    : "Dieses Feld ist Pflicht und darf nicht leer sein.";
-  return expected ?? "Dieser Wert passt nicht.";
-}
-
 /** What was entered as the operations take it. They refuse what is no field of the table. */
 const readValues = (fields: Pick<BaseField, "id" | "type">[], entered: Texts) =>
   Object.fromEntries(
@@ -91,6 +62,9 @@ function refusal(
       return `Dafür fehlt dir die Berechtigung. ${KEEP}`;
     case "archived":
       return `Die Base ist archiviert. ${KEEP}`;
+    case "locked":
+    case "restricted":
+      return `${BASE_PROTECTED[result.status]} ${KEEP}`;
     case "invalid_value": {
       const id = result.fieldId.toLowerCase();
       const field = fields.find((one) => one.id === id);

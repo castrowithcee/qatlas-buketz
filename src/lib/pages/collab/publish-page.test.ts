@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { publicFilePath, publicSharePath } from "@/lib/auth/routes";
+import {
+  publicAddresses,
+  publicFilePath,
+  publicSharePath,
+} from "@/lib/auth/routes";
 import { examplePage } from "../format/example-page";
 import { createRandom, randomPage } from "../format/random-page";
 import { NODES } from "../format/schema";
@@ -48,7 +52,8 @@ const titles: RenderInput["titles"] = [
 ];
 const publication = { instance: INSTANCE, notReleased: [WAITING] };
 
-function htmlOf(...content: object[]): string {
+const htmlOf = (...content: object[]) => htmlWith(titles, ...content);
+function htmlWith(titles: RenderInput["titles"], ...content: object[]): string {
   const result = renderPage({
     page: new TextEncoder().encode(JSON.stringify(doc(...content))),
     as: "html",
@@ -98,6 +103,11 @@ describe("a public page", () => {
     ["base", { base: HIDDEN, view: HIDDEN }],
     // Seen by nobody without an account, even if somebody passed it on by mistake.
     ["base", { base: SHOWN }],
+    ["form", { base: SHOWN, form: HIDDEN }],
+    ["button", { base: SHOWN, field: HIDDEN, entry: HIDDEN, label: SECRET }],
+    ["app", { app: HIDDEN, start: SECRET }],
+    // Also one whose name somebody passed on by mistake.
+    ["app", { app: SHOWN }],
     ["bookmark", { kind: "page", target: HIDDEN, title: SECRET }],
     ["bookmark", { kind: "task", target: SHOWN }],
     ["bookmark", { target: HIDDEN }],
@@ -147,6 +157,16 @@ describe("a public page", () => {
     );
     expect(html).not.toMatch(new RegExp(`${HIDDEN}|${SECRET}|data-kind`));
     expect(html.match(/Nicht öffentlich/g)).toHaveLength(9);
+  });
+
+  it("shows an image under its address on a domain", () => {
+    const content = publicAddresses("", true).file(PAGE, FILE);
+    expect(
+      htmlWith(
+        [{ kind: "file", id: FILE, title: "plan.png", content }],
+        node("image", { file: FILE, alt: "Plan" }),
+      ),
+    ).toContain(`<img src="${content}" alt="Plan"`);
   });
 
   it("shows what is public with it under public addresses", () => {

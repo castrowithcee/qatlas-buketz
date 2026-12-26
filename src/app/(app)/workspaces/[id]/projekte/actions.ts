@@ -163,3 +163,70 @@ export async function setProjectStatusAction(
       : "forbidden";
   return { tone: "error", message: STATUS_MESSAGES[refused] };
 }
+
+export type ProjectPeriod = {
+  /** YYYY-MM-DD */
+  startDate: string | null;
+  targetDate: string | null;
+};
+export type ProjectPeriodAnswer =
+  | { status: "changed"; message: string; version: number }
+  | {
+      status: "refused";
+      message: string;
+      /** After a change of others: what is stored. */
+      current?: ProjectPeriod & { version: number };
+    };
+
+const PERIOD_MESSAGES = {
+  ...STATUS_MESSAGES,
+  invalid_period: "Der Zieltermin liegt vor dem Beginn.",
+  invalid_detail: "Das ist kein gültiges Datum.",
+};
+
+/** From the overview, by moving a bar or in the sheet. */
+export async function setProjectPeriodAction(
+  projectId: string,
+  version: number,
+  period: Partial<ProjectPeriod>,
+): Promise<ProjectPeriodAnswer> {
+  const who = await actor();
+  const read = (value: string | null | undefined) =>
+    value ? String(value) : value === undefined ? undefined : null;
+  const result = await changeProject(who, String(projectId), {
+    version: Number(version),
+    startDate: read(period.startDate),
+    targetDate: read(period.targetDate),
+  });
+  if (result.status === "changed") {
+    refresh();
+    const { name, version } = result.project;
+    return {
+      status: "changed",
+      message: `Zeitraum von „${name}“ geändert.`,
+      version,
+    };
+  }
+  const now =
+    result.status === "version_conflict"
+      ? await getProject(who, String(projectId))
+      : null;
+  // An input that cannot be stored says nothing about the page.
+  if (!["invalid_period", "invalid_detail"].includes(result.status)) refresh();
+  return {
+    status: "refused",
+    message:
+      PERIOD_MESSAGES[
+        result.status in PERIOD_MESSAGES
+          ? (result.status as keyof typeof PERIOD_MESSAGES)
+          : "forbidden"
+      ],
+    ...(now && {
+      current: {
+        startDate: now.startDate,
+        targetDate: now.targetDate,
+        version: now.version,
+      },
+    }),
+  };
+}

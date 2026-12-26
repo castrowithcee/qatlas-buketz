@@ -17,8 +17,12 @@ export const whoActed = ({
   tokenName,
   account,
   automation,
+  withoutAccount,
 }: BaseHistoryActor) =>
-  actorLabel({ type, tokenName, account, byRule: automation !== null });
+  actorLabel({
+    ...{ type, tokenName, account, withoutAccount },
+    byRule: automation !== null,
+  });
 
 export const fieldName = ({ id, name, deleted }: BaseHistoryField) => {
   const shown =
@@ -124,6 +128,7 @@ const REASONS: Record<BaseUndoReason, string> = {
   target_missing: "das Verknüpfte oder die Datei gibt es nicht mehr",
   taken: "der Platz ist inzwischen belegt",
   archived: "die andere Base ist archiviert",
+  protected: "die andere Base ist gesperrt",
   invalid: "der alte Wert ist nicht mehr gültig",
 };
 

@@ -3,10 +3,13 @@
 import type { IconName } from "../icons";
 import { selectedBlocks, type FindBlocks } from "./block-range";
 import {
+  openAppPicker,
   openBasePicker,
   openBoardPicker,
   openChartPicker,
+  openButtonPicker,
   openFigurePicker,
+  openFormPicker,
   openNewBase,
 } from "./boards/open";
 import type { Change } from "./change";
@@ -142,6 +145,14 @@ export const CATALOG: CatalogBlock[] = [
     insert: openBasePicker,
   },
   {
+    id: "app",
+    label: "App",
+    words: ["portal", "anwendung", "einbetten"],
+    icon: "appWindow",
+    target: { type: "app" },
+    insert: openAppPicker,
+  },
+  {
     id: "newBase",
     label: "Neue Base",
     words: ["datenbank", "base anlegen", "einträge", "eintraege"],
@@ -164,6 +175,22 @@ export const CATALOG: CatalogBlock[] = [
     icon: "hash",
     target: { type: "base" },
     insert: openFigurePicker,
+  },
+  {
+    id: "form",
+    label: "Formular",
+    words: ["eintrag erfassen", "eingabe", "absenden"],
+    icon: "edit",
+    target: { type: "form" },
+    insert: openFormPicker,
+  },
+  {
+    id: "button",
+    label: "Knopf",
+    words: ["button", "regel", "auslösen", "ausloesen", "automatisierung"],
+    icon: "button",
+    target: { type: "button" },
+    insert: openButtonPicker,
   },
   block(
     "callout",

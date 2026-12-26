@@ -14,15 +14,19 @@ import type { UploadPlace } from "../uploads/uploads";
 import type { PageDisplay } from "../editable-page";
 import { OutlineButtonRoom } from "../page-outline-button";
 import { useSetLiveOutline } from "../page-outline-source";
+import { LiveApps, type LiveApp } from "../apps/embed/live-apps";
 import { LiveBases } from "../bases/live-bases";
 import { createBoardAction } from "../board-actions";
 import { followChanges } from "../follow-changes";
 import { findTargetsAction } from "../link-actions";
+import type { Lock } from "../lock-people";
 import { loadSharedTitlesAction, loadTitlesAction } from "./actions";
 import {
   loadFileStatesAction,
   loadSharedFileStatesAction,
 } from "./files/actions";
+import { findAppsAction } from "./apps/actions";
+import type { AppSource } from "./apps/sheet";
 import { LiveBlocks, type BaseSource } from "./bases/live";
 import type { BoardSource } from "./boards/sheet";
 import { ShownBoards } from "./boards/shown";
@@ -43,7 +47,7 @@ export type PageEditorProps = {
    */
   place: (UploadPlace & { maxFileBytes: number }) | null;
   /** As the server showed the page. */
-  isLocked?: boolean;
+  lock?: Lock | null;
   /** Whether the account may make a base for the page, when it is not locked. */
   canCreateBase?: boolean;
   onDisplay: (display: PageDisplay) => void;
@@ -135,7 +139,7 @@ function useLiveOutline(onDisplay: PageEditorProps["onDisplay"]) {
 export function PageEditor(props: PageEditorProps) {
   const outline = useLiveOutline(props.onDisplay);
   const { accountId, workspaceId, place, pageId, canCreateBase } = props;
-  const { isLocked = false } = props;
+  const { lock = null } = props;
   const isShared = place === null;
   const [states] = useState(
     () =>
@@ -187,6 +191,15 @@ export function PageEditor(props: PageEditorProps) {
     blocks.read,
     blocks.read,
   );
+  const [apps] = useState<AppSource>(() => ({
+    blocks: new LiveBlocks<LiveApp>(),
+    find: (text) => findAppsAction(pageId, text),
+  }));
+  const shownApps = useSyncExternalStore(
+    apps.blocks.subscribe,
+    apps.blocks.read,
+    apps.blocks.read,
+  );
   const { kind, id, maxFileBytes } = place ?? {};
   const files = useMemo(
     () =>
@@ -210,7 +223,7 @@ export function PageEditor(props: PageEditorProps) {
       fileStates={states}
       shownBoards={shownBoards}
       words={WORDS}
-      isLocked={isLocked}
+      lock={lock}
       loadTitles={(targets) =>
         isShared
           ? loadSharedTitlesAction(pageId, targets)
@@ -226,6 +239,7 @@ export function PageEditor(props: PageEditorProps) {
         mentions: mentionsFrom("page", pageId),
         boards: boardsOf(pageId, place),
         bases,
+        apps,
         dropsFrom: workspaceId,
       })}
       action={() => <OutlineButtonRoom />}
@@ -237,13 +251,22 @@ export function PageEditor(props: PageEditorProps) {
     <>
       {editor}
       {!isShared && (
-        <LiveBases
-          workspaceId={workspaceId}
-          pageId={pageId}
-          bases={shownBases}
-          isPageLocked={isLocked}
-          onChange={() => blocks.changed()}
-        />
+        <>
+          <LiveBases
+            workspaceId={workspaceId}
+            pageId={pageId}
+            bases={shownBases}
+            isPageLocked={lock !== null}
+            onChange={() => blocks.changed()}
+          />
+          <LiveApps
+            workspaceId={workspaceId}
+            accountId={accountId}
+            apps={shownApps}
+            isPageLocked={lock !== null}
+            onChange={() => apps.blocks.changed()}
+          />
+        </>
       )}
     </>
   );

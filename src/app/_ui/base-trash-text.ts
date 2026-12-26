@@ -1,5 +1,6 @@
 import type {
   BaseDeletionPreview,
+  ShownOn,
   TakenLink,
   UnavailableFields,
 } from "@/lib/bases";
@@ -34,6 +35,43 @@ function listed(names: string[], hidden: number): string | null {
       : []),
   ];
   return all.length === 0 ? null : new Intl.ListFormat("de").format(all);
+}
+
+/** Where pages show a base or a table, before it is deleted. */
+export function shownOnLines(
+  { pageCount, pages, hiddenPageCount, publicCount }: ShownOn,
+  noun: "Base" | "Tabelle",
+): string[] {
+  const lines: string[] = [];
+  if (pageCount > 0) {
+    const more = pageCount - hiddenPageCount - pages.length;
+    const named = listed(
+      [
+        ...pages.map(({ title }) => `„${title}“`),
+        ...(more > 0 ? [`${more.toLocaleString("de-DE")} weitere`] : []),
+      ],
+      hiddenPageCount,
+    );
+    const isHidden = pageCount === hiddenPageCount;
+    const who = isHidden
+      ? count(
+          pageCount,
+          "Seite, die du nicht siehst, zeigt",
+          "Seiten, die du nicht siehst, zeigen",
+        )
+      : count(pageCount, "Seite zeigt", "Seiten zeigen");
+    lines.push(
+      `${who} die ${noun} dann nicht mehr${isHidden ? "" : `: ${named}`}. Nach dem Wiederherstellen erscheint sie dort wieder.`,
+    );
+  }
+  if (publicCount > 0) {
+    lines.push(
+      publicCount === 1
+        ? "1 öffentliche Freigabe auf einer Seite endet dadurch. Sie kommt auch mit dem Wiederherstellen nicht zurück."
+        : `${publicCount.toLocaleString("de-DE")} öffentliche Freigaben auf Seiten enden dadurch. Sie kommen auch mit dem Wiederherstellen nicht zurück.`,
+    );
+  }
+  return lines;
 }
 
 /** One paragraph per effect, only of what there is. `until`: as it is shown, null without an end. */
@@ -112,6 +150,7 @@ export function deletionLines(
         : `${count(preview.ruleCount, "Regel braucht", "Regeln brauchen")} das Feld und ${preview.ruleCount === 1 ? "hält" : "halten"} an.`,
     );
   }
+  if (preview.shownOn) lines.push(...shownOnLines(preview.shownOn, "Tabelle"));
   lines.push(
     until
       ? `Bis ${until} lässt sich alles aus dem Papierkorb zurückholen.`

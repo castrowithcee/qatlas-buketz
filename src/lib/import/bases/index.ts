@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
 import { UUID } from "@/lib/bases/entry";
+import type { Protected } from "@/lib/bases/shared";
 import { query, withActingAccount } from "@/lib/db";
 import { lockVersion, type VersionConflict } from "@/lib/db/version";
 import { clientHasPlacePermission } from "@/lib/permissions";
@@ -41,6 +42,11 @@ export {
   type BaseOverwrite,
   type RequestBaseExecutionResult,
 } from "./execute";
+export {
+  listBaseImportFiles,
+  type BaseImportFile,
+  type BaseImportFilePage,
+} from "./files";
 export { BASE_IMPORT_JOB } from "./job";
 export type {
   BaseDecision,
@@ -63,7 +69,7 @@ export type { StructureGap } from "./structure";
 export * from "./upload";
 
 /**
- * Imports of tables with their entries and links into a base. An import belongs to the actor that
+ * Imports of tables with their entries, links and files into a base. An import belongs to the actor that
  * made it, the account in person or one of its tokens, and is only reached with project.edit in its
  * base. To everybody else it does not exist, and because nobody else sees an import, it is not
  * recorded as a change of the workspace either.
@@ -218,7 +224,8 @@ async function baseRefusal(
 export type CreateBaseImportResult =
   | { status: "created"; import: BaseImportState }
   | BaseRefusal
-  | { status: "archived" };
+  | { status: "archived" }
+  | Protected;
 
 /** An import that takes its content next. A file in the format of Buketz names its source itself. */
 export function createBaseImport(
@@ -233,7 +240,7 @@ export function createBaseImport(
     const created = await client.query(
       `INSERT INTO base_import (id, workspace_id, base_id, created_by, created_by_token, format, source)
        SELECT $1::uuid, b.workspace_id, b.id, $3::uuid, $4::uuid, $5::text, $6::text
-         FROM base b WHERE b.id = $2::uuid AND b.archived_at IS NULL`,
+         FROM base b WHERE b.id = $2::uuid AND b.archived_at IS NULL AND app.base_refusal(b.id) IS NULL`,
       [
         id,
         baseId,
@@ -243,7 +250,13 @@ export function createBaseImport(
         input.format === "csv" ? input.source : null,
       ],
     );
-    if (!created.rowCount) return { status: "archived" as const };
+    if (!created.rowCount) {
+      const { rows } = await client.query<{ refusal: Protected["status"] }>(
+        `SELECT app.base_refusal(id) AS refusal FROM base WHERE id = $1 AND archived_at IS NULL`,
+        [baseId],
+      );
+      return { status: rows[0]?.refusal ?? ("archived" as const) };
+    }
     return {
       status: "created" as const,
       import: await selectBaseImportState(client, id),
@@ -324,7 +337,7 @@ export async function discardBaseImport(
   return withActingAccount(actor, async (client) => {
     const refused = await lockBaseImport(client, importId, version);
     if (refused) return refused;
-    // A trigger puts the content on the list of what the worker removes from the storage.
+    // A trigger puts the contents on the list of what the worker removes from the storage.
     await client.query("DELETE FROM base_import WHERE id = $1", [importId]);
     return { status: "discarded" as const };
   });

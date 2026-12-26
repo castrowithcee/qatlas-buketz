@@ -5,7 +5,9 @@ import type { BaseViewOptions } from "@/lib/bases/view-options";
 import type { BaseViewPresentation } from "@/lib/bases/rules";
 import { withActingAccount } from "@/lib/db";
 import type { BaseFieldType } from "@/lib/fields/value";
+import { readPublic } from "@/lib/shares/public-access";
 import { knownSymbol } from "@/lib/symbols/library";
+import { readAppAddress } from "./address-rules";
 import type { AppOption } from "./entries";
 import type { AppBlock, AppPage } from "./format";
 
@@ -21,7 +23,7 @@ type Look = {
   icon: string | null;
   /** #rrggbb. */
   color: string | null;
-  /** Whether the actor may change the fields that are marked as editable. */
+  /** Whether the actor may change the fields that are marked as editable, send forms and press buttons. */
   canEdit: boolean;
 };
 export type GrantedApp = Look;
@@ -72,12 +74,19 @@ export function listGrantedApps(
 }
 
 type Block<T extends AppBlock["type"]> = Extract<AppBlock, { type: T }>;
-type FormField = {
+export type FormField = {
   fieldId: string;
   /** The label of the form, or the name of the field without one. */
   name: string;
   type: BaseFieldType;
+  /** By the form, or by the table when nothing else fills the field. */
   required?: boolean;
+  /** Only of a link: whether it takes several entries. */
+  multiple?: boolean;
+  /** Of a number that is no plain one. */
+  format?: NumberFormat;
+  /** Of a select those that can be chosen. */
+  options?: AppOption[];
 };
 type Frame = Pick<AppBlock, "id" | "x" | "y" | "w" | "h" | "background">;
 /** As in the document of the app, without all that only the server applies or knows. */
@@ -89,6 +98,8 @@ export type OpenAppBlock = Frame &
     | Pick<Block<"linked">, "type" | "fieldId">
     | (Pick<Block<"form">, "type" | "title" | "thanks"> & {
         fields: FormField[];
+        /** Nobody can send it right now, because its table demands something that the form does not ask for. */
+        closed?: boolean;
       })
     | Pick<Block<"button">, "type" | "label">
     | (Pick<Block<"view">, "type" | "editable"> & {
@@ -118,10 +129,29 @@ export type OpenAppField = {
 };
 export type OpenApp = Look & {
   workspaceId: string;
+  /** IANA name of the time zone in which the days of its base begin. */
+  timeZone: string;
   pages: OpenAppPage[];
   /** By their id those that pages and blocks show, but not what is only in a form. */
   fields: Record<string, OpenAppField>;
 };
+
+/**
+ * The app at an address, which is a name that it has or had or its id, with the address that counts now. Null just the
+ * same when there is none and when the actor may not open it.
+ */
+export async function findApp(
+  actor: Actor,
+  asked: string,
+): Promise<{ id: string; address: string } | null> {
+  const { rows } = await withActingAccount(actor, (client) =>
+    client.query<{ id: string; address: string }>(
+      "SELECT id, address FROM app.find_app($1)",
+      [asked],
+    ),
+  );
+  return rows[0] ?? null;
+}
 
 /**
  * The published app as the actor may use it. Who has access gets what is held back for that access too, who manages
@@ -138,4 +168,38 @@ export function openApp(actor: Actor, appId: string): Promise<OpenApp | null> {
     const app = rows[0]!.app;
     return app && { ...app, icon: knownSymbol(app.icon) };
   });
+}
+
+/** Whether openPublicApp finds something at the address. */
+export async function isAppPublic(address: string): Promise<boolean> {
+  const { rows } = await readPublic((client) =>
+    client.query<{ isPublic: boolean }>(
+      'SELECT app.open_app_public($1) IS NOT NULL AS "isPublic"',
+      [address],
+    ),
+  );
+  return rows[0]!.isPublic;
+}
+
+/** Nobody changes anything here, and nothing tells of the workspace. */
+export type PublicApp = Omit<OpenApp, "workspaceId" | "canEdit"> & {
+  /** The one that counts now, as in findApp. */
+  address: string;
+};
+
+/**
+ * The app at an address as everybody gets it without an account. Null for every address that shows nobody anything,
+ * whatever the reason. Its entries come from the functions that take WITHOUT_ACCOUNT.
+ */
+export async function openPublicApp(asked: string): Promise<PublicApp | null> {
+  const address = readAppAddress(asked);
+  if (!address) return null;
+  const { rows } = await readPublic((client) =>
+    client.query<{ app: PublicApp | null }>(
+      "SELECT app.open_app_public($1) AS app",
+      [address],
+    ),
+  );
+  const app = rows[0]!.app;
+  return app && { ...app, icon: knownSymbol(app.icon) };
 }

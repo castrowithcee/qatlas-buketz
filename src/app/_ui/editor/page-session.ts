@@ -7,6 +7,7 @@ import {
   type LocalChange,
 } from "../local-changes";
 import { addOpenPage, offerText, type RescuedText } from "../open-pages";
+import type { Lock } from "../lock-people";
 import type { SaveState } from "../save-state";
 import {
   COLLAB_CLOSE,
@@ -68,8 +69,8 @@ export type PageState = {
   presence: Presence | null;
   save: SaveState;
   isOffline: boolean;
-  /** Nobody can write in the page until it is unlocked. The connection stays, so that this is known at once. */
-  isLocked: boolean;
+  /** Why the account cannot write for now, although it may edit. The connection stays, so that the end is known at once. */
+  lock: Lock | null;
   /** No further try is made by itself. */
   end: PageEnd | null;
 };
@@ -130,7 +131,7 @@ export function openPageSession({
     presence: null,
     save: "confirmed",
     isOffline: false,
-    isLocked: false,
+    lock: null,
     end: null,
   };
 
@@ -149,7 +150,7 @@ export function openPageSession({
    * Was not confirmed when the page got locked. It is given back as soon as it is known what of it was stored all the
    * same, and never sent again: it would turn up on the page without a word once that is unlocked.
    */
-  let refused: { doc: Y.Doc; changes: Uint8Array[] } | null = null;
+  let refused: { doc: Y.Doc; changes: Uint8Array[]; by: Lock } | null = null;
   let offlineTimer: ReturnType<typeof setTimeout> | undefined;
 
   /** Records from before this page was opened, until this session has taken them over. */
@@ -228,7 +229,7 @@ export function openPageSession({
 
   function changed() {
     // Nobody has typed it: the editor completes what it shows.
-    if (state.isLocked) return;
+    if (state.lock) return;
     update();
     void persist();
   }
@@ -250,7 +251,7 @@ export function openPageSession({
   /** Of a page that is no longer shown: closes it as soon as there is nothing left to do. */
   function finish() {
     if (writing || (refused && !state.end)) return;
-    if (!state.end && !state.isLocked && unconfirmed().length > 0) return;
+    if (!state.end && !state.lock && unconfirmed().length > 0) return;
     const { end } = state;
     // Nowhere but here. For a page it was offered when that ended.
     if (cannotWrite && unconfirmed().length > 0 && isLoss(end)) {
@@ -286,20 +287,20 @@ export function openPageSession({
 
   function lose(end: Loss) {
     void giveUp(end);
-    update({ doc: null, isOffline: false, isLocked: false, end });
+    update({ doc: null, isOffline: false, lock: null, end });
     if (isReleased) finish();
   }
 
   /** The page is locked or was until now. Goes on in a document without what is not confirmed. */
-  function startOver() {
+  function startOver(by: Lock) {
     const changes = [...unconfirmed()];
-    if (changes.length > 0) refused = { doc, changes };
+    if (changes.length > 0) refused = { doc, changes, by };
     close();
     connect();
   }
 
   /** Offers what of the own text is not on the page, and forgets it. */
-  function giveBack() {
+  function giveBack(by: Lock) {
     const lost = found
       .filter(
         ({ updates }) =>
@@ -314,15 +315,18 @@ export function openPageSession({
     found = [];
     refused = null;
     const text = lost.filter(Boolean).join("\n");
-    if (text) offer("locked", text);
+    if (text) offer(by, text);
     void clear();
   }
 
+  const lockNow = () => (canWrite || protection === "none" ? null : protection);
+
   function onRights() {
-    const isLocked = !canWrite && protection === "locked";
-    if (isLocked || (canWrite && state.isLocked)) {
-      update({ isLocked });
-      if (unconfirmed().length > 0) startOver();
+    const lock = lockNow();
+    const by = lock ?? (canWrite ? state.lock : null);
+    if (by) {
+      update({ lock });
+      if (unconfirmed().length > 0) startOver(by);
     } else if (!canWrite) ended("read_only");
     else if (state.end === "read_only") {
       update({ end: null });
@@ -356,9 +360,12 @@ export function openPageSession({
     }
     clearTimeout(offlineTimer);
     offlineTimer = undefined;
-    if (reason === COLLAB_CLOSE.locked.reason) {
-      update({ isLocked: true });
-      return startOver();
+    if (
+      reason === COLLAB_CLOSE.locked.reason ||
+      reason === COLLAB_CLOSE.restricted.reason
+    ) {
+      update({ lock: reason });
+      return startOver(reason);
     }
     const end = ENDS.get(code);
     if (end) return ended(end);
@@ -375,10 +382,11 @@ export function openPageSession({
     isLive = true;
     clearTimeout(offlineTimer);
     offlineTimer = undefined;
-    const isLocked = !canWrite && protection === "locked";
-    if (!canWrite && !isLocked && !isTask) return ended("read_only");
-    if (isLocked && unconfirmed().length > 0) return onRights();
-    if (isLocked || refused) giveBack();
+    const lock = lockNow();
+    if (!canWrite && !lock && !isTask) return ended("read_only");
+    if (lock && unconfirmed().length > 0) return onRights();
+    const by = refused?.by ?? lock;
+    if (by) giveBack(by);
     const before = [...found.map((it) => it.text), text].join("");
     // Each by itself, so that each is sent by itself when they are too large together.
     for (const update of found.flatMap((it) => it.updates)) {
@@ -395,7 +403,7 @@ export function openPageSession({
       // Others removed the blocks it was written in.
       offer("removed", before);
     }
-    update({ doc, presence, isOffline: false, isLocked });
+    update({ doc, presence, isOffline: false, lock });
     void persist();
   }
 
@@ -483,6 +491,8 @@ export function openPageSession({
       lose(reason);
       return cleared;
     },
+    isOnlyHere: () =>
+      Boolean(writing || cannotWrite) && state.save !== "confirmed",
     async forget() {
       close();
       found = [];
@@ -490,7 +500,7 @@ export function openPageSession({
       update({
         doc: null,
         isOffline: false,
-        isLocked: false,
+        lock: null,
         end: "signed_out",
       });
       await clear();

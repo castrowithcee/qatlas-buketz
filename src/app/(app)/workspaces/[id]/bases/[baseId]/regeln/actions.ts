@@ -1,5 +1,6 @@
 "use server";
 
+import { BASE_PROTECTED } from "@/app/_ui/base-locked";
 import { refresh } from "next/cache";
 import { actor } from "@/app/_ui/field-actions";
 import type { SaveAnswer } from "@/app/_ui/rules/types";
@@ -60,6 +61,9 @@ export async function saveRuleAction(
       );
     case "forbidden":
       return refused(FORBIDDEN);
+    case "locked":
+    case "restricted":
+      return refused(BASE_PROTECTED[result.status]);
     case "not_found":
       return refused(GONE);
   }
@@ -90,6 +94,7 @@ export async function setRuleActiveAction(
     version_conflict: CONFLICT,
     forbidden: FORBIDDEN,
     not_found: GONE,
+    ...BASE_PROTECTED,
   }[result.status];
 }
 
@@ -114,6 +119,7 @@ export async function removeRuleAction(
         version_conflict: CONFLICT,
         forbidden: FORBIDDEN,
         not_found: GONE,
+        ...BASE_PROTECTED,
       }[result.status];
 }
 

@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import type { BaseField, BaseFieldOption } from "@/lib/bases";
+import { csvHeader, csvRow, toColumn } from "@/lib/export/base-format";
 import type { SkippedRow } from "../columns";
 import { decodeCsv } from "../csv";
 import {
@@ -275,5 +277,67 @@ describe("the entries", () => {
       expect.objectContaining({ field: "columns.1.type" }),
     );
     expect(as("text")().rows).toHaveLength(1001);
+  });
+});
+
+describe("the CSV export of a base", () => {
+  const field = (id: string, type: BaseField["type"]): BaseField => ({
+    ...{ id, tableId: "t", name: id, description: "", type },
+    ...{ format: null, link: null, lookup: null, formula: null, label: null },
+    ...{ usable: null, required: false, defaultValue: null, conversion: null },
+    version: 1,
+  });
+  const option = (id: string, name: string): BaseFieldOption => ({
+    ...{ id, name, color: "blue", active: true, version: 1 },
+  });
+  const columns = [
+    toColumn(field("Name", "text"), null, []),
+    toColumn(field("Tags", "multi_select"), null, [
+      option("1", "a|b"),
+      option("2", "c\\d"),
+    ]),
+  ];
+  const text =
+    csvHeader(columns) +
+    csvRow(
+      {
+        ...{ id: "e1", tableId: "t", name: null, version: 1 },
+        values: { Name: "=1+1", Tags: ["1", "2"] },
+        ...{ description: "", createdAt: "", createdBy: null },
+        ...{ updatedAt: "", updatedBy: null },
+        attachments: { files: [], hidden: 0, unavailable: 0 },
+      },
+      columns,
+      new Map(),
+    );
+
+  it("comes back as it was written", () => {
+    const content = decodeCsv(Buffer.from(text));
+    const analysis = analyzeBaseCsv(content);
+    expect(analysis.listSeparator).toBe("|");
+    expect(analysis.columns[0]).toMatchObject({ to: "originId" });
+    const read = readBaseCsv(
+      content,
+      {
+        ...analysis,
+        listSeparator: analysis.listSeparator!,
+        tableName: "T",
+        columns: [
+          { column: 1, to: "originId" },
+          { column: 2, to: "field", type: "text" },
+          { column: 3, to: "field", type: "multi_select" },
+        ],
+      },
+      () => "row",
+    );
+    const [entry] = [...read.entries(() => {})];
+    expect(entry).toMatchObject({
+      id: "e1",
+      values: { Name: "=1+1", Tags: ["a|b", "c\\d"] },
+    });
+  });
+
+  it("leaves any other file as it was", () => {
+    expect(analyzeBaseCsv("ID;Tags\n1;a|b\n").listSeparator).toBeUndefined();
   });
 });

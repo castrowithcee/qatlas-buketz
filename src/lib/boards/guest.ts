@@ -2,7 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import type { PoolClient } from "pg";
 import { readAuthEnv } from "@/lib/auth/config";
 import { query, queryInTime } from "@/lib/db";
-import { readPublic, writeAsGuest } from "@/lib/shares/public-access";
+import { readPublic, writePublic } from "@/lib/shares/public-access";
 import type { LiveBoardContent } from "./content-live";
 import {
   CHECKPOINT_BYTES,
@@ -66,7 +66,7 @@ export async function joinBoard(
   const known = normalizeGuestName(name);
   if (known === null) return { status: "invalid_name" };
   const session = randomBytes(32).toString("base64url");
-  const status = await writeAsGuest(async (client) => {
+  const status = await writePublic(async (client) => {
     const { rows } = await client.query<{ status: "joined" | "busy" }>(
       "SELECT status FROM app.join_board_as_guest($1, $2, $3, $4, make_interval(hours => $5), $6, '1 hour')",
       [
@@ -220,7 +220,7 @@ export async function readGuestClients(
 
 /** Counts a change that no browser of the app sends. True when the session is over with that. */
 export async function refuseGuest(session: string): Promise<boolean> {
-  const { rows } = await writeAsGuest((client) =>
+  const { rows } = await writePublic((client) =>
     client.query<{ ended: boolean }>(
       "SELECT app.refuse_board_guest($1, $2) AS ended",
       [hashOf(session), GUEST_LIMITS.refusals],
@@ -265,7 +265,7 @@ export async function storeGuestBoardChange(
   });
   if (joined.status !== "ok") return { status: joined.status };
   const { change, clients } = joined;
-  return writeAsGuest<StoreGuestChangeResult>(async (client) => {
+  return writePublic<StoreGuestChangeResult>(async (client) => {
     const board = await begin(client, session, change, change?.newFiles);
     if (!board) return { status: "ended" };
     if (!board.canDraw) return { status: "view_only" };

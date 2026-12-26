@@ -1,7 +1,7 @@
 "use server";
 
 import { z } from "zod";
-import { PAGE_LOCKED } from "@/app/_ui/page-locked";
+import { PAGE_LOCKED, PAGE_RESTRICTED } from "@/app/_ui/page-locked";
 import { currentActor } from "@/app/(app)/own-workspaces";
 import { SIGNED_OUT } from "@/app/(app)/workspaces/[id]/projekte/[projectId]/aufgaben/task-request";
 import type { Actor } from "@/lib/auth/actor";
@@ -43,6 +43,7 @@ const MESSAGES: Record<
 > = {
   page_not_found: "Diese Seite gibt es nicht mehr, oder du siehst sie nicht.",
   forbidden: "Diese Seite darfst du nicht bearbeiten.",
+  restricted: PAGE_RESTRICTED,
   locked: PAGE_LOCKED,
   other_workspace: "Beide müssen zum selben Workspace gehören.",
   page_too_large: "Diese Seite ist zu groß, um noch etwas aufzunehmen.",

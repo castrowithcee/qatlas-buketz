@@ -86,7 +86,7 @@ export function ProjectLinks({
   );
 }
 
-/** The way to the pages that are shared with the account, in line with the teamspaces below. */
+/** The way to the pages and apps that are shared with the account, in line with the teamspaces below. */
 function SharedPagesLink({
   workspaceId,
   pathname,
@@ -109,7 +109,7 @@ function SharedPagesLink({
   );
 }
 
-/** The teamspaces of a workspace, each with its pages to fold out, after what is shared by page. */
+/** The teamspaces of a workspace, each with its pages to fold out, after what is shared alone. */
 export function TeamspaceLinks({
   workspace,
   pathname,
@@ -223,7 +223,8 @@ export function BaseLinks({
   return (
     <ul aria-label={`Bases in ${workspace.name}`}>
       {workspace.bases.map((base) => {
-        const { id, name, tables, canManage, personal } = base;
+        const { id, name, tables, personal } = base;
+        const changesTables = base.canManage && base.canEdit;
         const href = basePath(workspace.id, id);
         // In the open list the table itself is marked.
         const onTable =
@@ -248,7 +249,7 @@ export function BaseLinks({
               actions={
                 <>
                   {rows.baseMenu(base)}
-                  {canManage && (
+                  {changesTables && (
                     <AddPlace
                       label={`Tabelle in ${name} anlegen`}
                       onClick={() => {
@@ -278,10 +279,10 @@ export function BaseLinks({
                     return (
                       <li
                         key={table.id}
-                        data-drag-item={canManage ? table.id : undefined}
+                        data-drag-item={changesTables ? table.id : undefined}
                         className="group hover:bg-hover has-[[aria-current]]:bg-active rounded-control flex items-center"
                       >
-                        {canManage && (
+                        {changesTables && (
                           <DragHandle className="relative -mr-1 w-5 opacity-0 group-hover:opacity-100" />
                         )}
                         {rename ? (
@@ -299,7 +300,7 @@ export function BaseLinks({
                             </span>
                           </Link>
                         )}
-                        {canManage && (
+                        {changesTables && (
                           <span data-drag-menu className="flex shrink-0">
                             <RowMenu
                               name={`Tabelle ${table.name}`}

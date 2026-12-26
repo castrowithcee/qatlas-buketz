@@ -43,6 +43,7 @@ const board = {
   revision: 7,
   symbol: null,
   canShare: false,
+  seesHistory: false,
   lastChange: { on: "2026-03-01", at: null, by: null },
 };
 const place = { kind: "teamspace" as const, id: "t" };

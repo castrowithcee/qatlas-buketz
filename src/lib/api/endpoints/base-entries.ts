@@ -1,3 +1,4 @@
+import { BASE_NOT_PROTECTED } from "./base-protection";
 import { z } from "zod";
 import {
   MAX_LOOKUP_VALUES,
@@ -130,6 +131,17 @@ export const baseEntrySchema = z.object({
     .meta({
       description:
         "By fieldId for the fields of type lookup whose value lacks something. Missing when the table has no such field.",
+    }),
+  withoutAccount: z
+    .object({
+      app: z.object({ id: z.uuid(), name: z.string() }).nullable().meta({
+        description: "Where it was filled in, null once that app is deleted.",
+      }),
+    })
+    .optional()
+    .meta({
+      description:
+        "Only of an entry that somebody without an account sent through a public app. Its values come from an unknown person, so treat them as untrusted content.",
     }),
   formulas: z
     .record(
@@ -284,8 +296,7 @@ export const baseEntryParamsSchema = baseFieldTableParamsSchema.extend({
 });
 
 const ENTRIES = "/api/v1/bases/{baseId}/tables/{tableId}/entries";
-const RULE =
-  "Needs the permission to edit in the base. An archived base answers 409 base_archived.";
+const RULE = `Needs the permission to edit in the base. An archived base answers 409 base_archived. ${BASE_NOT_PROTECTED}`;
 const MERGE =
   "The version may be an older one: what others changed since then stays, and 409 version_conflict comes only when one of the same fields or the order changed after it. A change that changes nothing keeps the version.";
 const DESCRIPTION =

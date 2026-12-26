@@ -3,13 +3,22 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { endpoints } from "@/lib/api/endpoints";
 import {
+  appAddressPath,
+  appDraftDataPath,
+  appIconPath,
+  appManifestPath,
+  appSeenAsDataPath,
+  baseAppPagePath,
+  baseAppSeenAsPath,
   classifyPath,
+  domainRoutePath,
   guestBoardPath,
   guestImagePath,
   guestImagesPath,
   guestJoinPath,
   guestSessionPath,
   htmlPagePath,
+  publicAppDataPath,
   publicFilePath,
   publicSharePath,
   publicSymbolPath,
@@ -24,17 +33,37 @@ vi.mock("@/lib/auth/account-state", () => ({ isAccountOpen }));
 const countAddress = vi.fn();
 const countAppRequest = vi.fn();
 const countGuestRequest = vi.fn();
+const countPublicAppData = vi.fn();
+const countPublicAppView = vi.fn();
 const countPublicRequest = vi.fn();
 vi.mock("@/lib/rate-limit/clients", () => ({
   countAddress,
   countAppRequest,
   countGuestRequest,
+  countPublicAppData,
+  countPublicAppView,
   countPublicRequest,
 }));
+const findApp = vi.fn();
+const isAppPublic = vi.fn();
+vi.mock("@/lib/apps/use", () => ({ findApp, isAppPublic }));
+const hasAppFormKeys = vi.fn();
+vi.mock("@/lib/apps/bot-protection", () => ({ hasAppFormKeys }));
+const hasSignInKeys = vi.fn();
+vi.mock("@/lib/auth/sign-in-protection", () => ({ hasSignInKeys }));
 const log = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/log", () => ({ log, errorFields: () => ({}) }));
 const isPublicSearchable = vi.fn();
 vi.mock("@/lib/shares/public-access", () => ({ isPublicSearchable }));
+const getDomainLink = vi.fn();
+const DOMAINS = Array.from({ length: 50 }, (_, i) => [
+  `docs${i}.kunde.test`,
+  `ended${i}.kunde.test`,
+]).flat();
+vi.mock("@/lib/shares/domain-serving", () => ({
+  getDomainLink,
+  listDomainNames: async () => new Set(DOMAINS),
+}));
 vi.stubEnv("PUBLIC_URL", "https://app.test");
 vi.stubEnv("BETTER_AUTH_SECRET", "x".repeat(32));
 const { config, proxy } = await import("./proxy");
@@ -47,8 +76,15 @@ beforeEach(() => {
   countAddress.mockReset().mockResolvedValue(null);
   countAppRequest.mockReset().mockResolvedValue(null);
   countGuestRequest.mockReset().mockResolvedValue(null);
+  countPublicAppData.mockReset().mockResolvedValue(null);
+  countPublicAppView.mockReset().mockResolvedValue(null);
   countPublicRequest.mockReset().mockResolvedValue(null);
+  findApp.mockReset().mockResolvedValue({ id: "l", address: "lager" });
+  isAppPublic.mockReset().mockResolvedValue(false);
+  hasAppFormKeys.mockReset().mockResolvedValue(false);
+  hasSignInKeys.mockReset().mockResolvedValue(false);
   isPublicSearchable.mockReset().mockResolvedValue(false);
+  getDomainLink.mockReset().mockResolvedValue(null);
   isAccountOpen.mockReset().mockResolvedValue(true);
   getSession.mockReset().mockResolvedValue({
     headers: new Headers({ "set-cookie": "refreshed=1" }),
@@ -128,6 +164,133 @@ describe("content security policy of pages", () => {
       true,
     );
     expect(classifyPath(htmlPagePath("f"))).toBe("api");
+  });
+});
+
+describe("the frame of Cloudflare Turnstile", () => {
+  const OWN = "https://app.test/api/html-pages/";
+  const CLOUDFLARE = "https://challenges.cloudflare.com";
+  const WORKSPACE = "/workspaces/w/einstellungen/bots";
+  const policyOf = async (path: string) => {
+    const { headers } = await proxy(
+      new NextRequest(new URL(path, "http://app.test")),
+    );
+    return headers.get("content-security-policy") ?? "";
+  };
+  const framesOf = async (path: string) =>
+    /frame-src ([^;]+)/.exec(await policyOf(path))?.[1] ?? null;
+  const signOut = () =>
+    getSession.mockResolvedValue({ headers: new Headers(), response: null });
+
+  it("may open on the pages that use it, and changes nothing else there", async () => {
+    signOut();
+    isAppPublic.mockImplementation(async (address) => address === "lager");
+    const pages = ["/anmelden", "/a/anderswo", "/a/lager", "/a/lager?anmelden"];
+    const nonce = /'nonce-[^']+'/;
+    const before: string[] = [];
+    for (const path of pages) {
+      const policy = await policyOf(path);
+      expect(policy, path).not.toContain("cloudflare");
+      before.push(policy.replace(nonce, ""));
+    }
+    hasAppFormKeys.mockImplementation(async (address) => address === "lager");
+    hasSignInKeys.mockResolvedValue(true);
+    for (const [n, path] of pages.entries()) {
+      const policy = await policyOf(path);
+      const frames = /frame-src ([^;]+)/.exec(policy)![1];
+      expect(frames, path).toBe(
+        path === "/a/lager" ? CLOUDFLARE : `${OWN} ${CLOUDFLARE}`,
+      );
+      // A script that one of the page adds runs by 'strict-dynamic' already.
+      expect(
+        policy
+          .replace(nonce, "")
+          .replace(`; frame-src ${CLOUDFLARE}`, "")
+          .replace(` ${CLOUDFLARE}`, ""),
+        path,
+      ).toBe(before[n]);
+    }
+  });
+
+  it("depends on the keys of the app at the address, and at the sign-in of Buketz on those of the instance", async () => {
+    signOut();
+    hasSignInKeys.mockImplementation(async (app) => app === "lager");
+    expect(await framesOf("/a/Lager")).toBe(`${OWN} ${CLOUDFLARE}`);
+    expect(await framesOf("/a/anderswo")).toBe(OWN);
+    expect(await framesOf("/anmelden")).toBe(OWN);
+    expect(hasSignInKeys.mock.calls).toEqual([["lager"], ["anderswo"], [null]]);
+    expect(hasAppFormKeys).not.toHaveBeenCalled();
+  });
+
+  it("may open where an admin tries out keys, and on no other page", async () => {
+    hasSignInKeys.mockResolvedValue(true);
+    hasAppFormKeys.mockResolvedValue(true);
+    for (const path of [WORKSPACE, "/admin/anmeldung"]) {
+      expect(await framesOf(path), path).toBe(`${OWN} ${CLOUDFLARE}`);
+    }
+    for (const path of [
+      ...["/", "/admin", "/admin/anmeldung/x", "/admin/einstellungen"],
+      ...[`${WORKSPACE}/x`, "/workspaces/w/einstellungen", "/a/lager"],
+      ...["/passwort-vergessen", "/lizenzen", "/einladung/x"],
+    ]) {
+      expect(await framesOf(path), path).toBe(OWN);
+    }
+    expect(await framesOf("/s/x")).toBeNull();
+    expect(await framesOf("/g/x")).toBeNull();
+    expect(hasSignInKeys).not.toHaveBeenCalled();
+    expect(hasAppFormKeys).not.toHaveBeenCalled();
+  });
+
+  it("does not keep a page from coming when nobody knows of the keys", async () => {
+    signOut();
+    isAppPublic.mockImplementation(async (address) => address === "lager");
+    hasAppFormKeys.mockRejectedValue(new Error("down"));
+    hasSignInKeys.mockRejectedValue(new Error("down"));
+    expect(await framesOf("/anmelden")).toBe(OWN);
+    expect(await framesOf("/a/anderswo")).toBe(OWN);
+    expect(await framesOf("/a/lager")).toBeNull();
+    expect(await policyOf("/a/lager")).toContain("worker-src 'self'");
+    expect(log).toHaveBeenCalledWith(
+      "warn",
+      "turnstile keys not looked up",
+      {},
+    );
+  });
+});
+
+describe("what the pages of an app load with the eyes of a person", () => {
+  const page = baseAppSeenAsPath("w", "a", "p");
+  const data = `${appSeenAsDataPath("w", "a", "p")}/pages/x/entries/e/files/f/content`;
+  const ask = (path: string) =>
+    proxy(new NextRequest(new URL(path, "http://app.test")));
+
+  it("keeps the policy of its own answer, which no page beside it has", async () => {
+    const { headers } = await ask(data);
+    expect(headers.get("x-middleware-next")).toBe("1");
+    expect(headers.has("content-security-policy")).toBe(false);
+    expect(headers.get("cache-control")).toBe("private, no-store");
+    for (const path of [page, `${page}/x`, `${page}/daten`, "/daten/x"]) {
+      expect(
+        (await ask(path)).headers.has("content-security-policy"),
+        path,
+      ).toBe(true);
+    }
+  });
+
+  it("is the same for the data of a draft", async () => {
+    const draft = `${appDraftDataPath("w", "a")}/pages/x/entries/e/files/f/content`;
+    const { headers } = await ask(draft);
+    expect(headers.has("content-security-policy")).toBe(false);
+    expect(headers.get("cache-control")).toBe("private, no-store");
+  });
+
+  it("takes a session like every page", async () => {
+    getSession.mockResolvedValue({ headers: new Headers(), response: null });
+    const response = await ask(data);
+    expect(response.status).toBe(307);
+    expect(response.headers.get("location")).toBe("http://app.test/anmelden");
+    expect(response.headers.has("x-middleware-next")).toBe(false);
+    expect(countAppRequest).not.toHaveBeenCalled();
   });
 });
 
@@ -341,6 +504,257 @@ describe("what is public to everybody with the link", () => {
   });
 });
 
+describe("the domain of a teamspace", () => {
+  const TOKEN = "t".repeat(32);
+  const ID = "0b0c9a52-6f0e-4f0a-8f5b-3f1c2a7d9e10";
+  const PAGE = `/erste-hilfe-${ID.replaceAll("-", "")}`;
+  const FILE = `/dateien/${ID}/${ID}`;
+  const IMAGE = `/symbole/${ID}`;
+  const ALLOWED = ["/", PAGE, FILE, IMAGE, "/robots.txt", "/icon/192"];
+  /** Another one in each test: what is known of a domain holds for some seconds. */
+  let docs = "";
+  let ended = "";
+  let count = 0;
+  beforeEach(() => {
+    docs = `docs${(count += 1)}.kunde.test`;
+    ended = `ended${count}.kunde.test`;
+    getDomainLink.mockImplementation(async (name) =>
+      name === docs ? TOKEN : null,
+    );
+  });
+  // As in the container, where Next.js does not make the address from the host.
+  const ask = (
+    path: string,
+    headers: Record<string, string> = { host: docs },
+    method = "GET",
+  ) =>
+    proxy(
+      new NextRequest(new URL(path, "http://0.0.0.0:3000"), {
+        method,
+        headers: {
+          cookie: "buketz.session_token=secret",
+          authorization: "Bearer secret",
+          ...headers,
+        },
+      }),
+    );
+  const all = async (response: Response) =>
+    JSON.stringify([...response.headers]) + (await response.clone().text());
+  const nothing = async (response: Response, what: string) => {
+    expect(response.status, what).toBe(404);
+    expect(await response.text(), what).toBe("Nicht gefunden\n");
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    for (const name of ["location", "set-cookie", "x-middleware-next"]) {
+      expect(response.headers.has(name), what).toBe(false);
+    }
+    expect(response.headers.has("x-middleware-rewrite"), what).toBe(false);
+  };
+
+  it("leads to its public pages without a word about the link or who asks", async () => {
+    for (const path of ALLOWED) {
+      const response = await ask(path);
+      const { headers } = response;
+      expect(response.status, path).toBe(200);
+      expect(headers.get("cache-control"), path).toBe("no-store");
+      expect(headers.get("referrer-policy")).toBe("no-referrer");
+      expect(headers.get("x-content-type-options")).toBe("nosniff");
+      expect(headers.getSetCookie()).toEqual([]);
+      expect(await all(response), path).not.toContain(TOKEN);
+      expect(await all(response), path).not.toContain("secret");
+    }
+    for (const path of ["/", PAGE, FILE, IMAGE]) {
+      const { headers } = await ask(path);
+      expect(new URL(headers.get("x-middleware-rewrite")!).href).toBe(
+        `http://0.0.0.0:3000${domainRoutePath(docs, path)}`,
+      );
+      const passed = headers.get("x-middleware-override-headers")!.split(",");
+      expect(passed).not.toContain("cookie");
+      expect(passed).not.toContain("authorization");
+    }
+    const policy = (await ask(PAGE)).headers.get("content-security-policy")!;
+    expect(policy).toContain("default-src 'none'");
+    expect(policy).toContain("frame-ancestors 'none'");
+    expect(getSession).not.toHaveBeenCalled();
+    expect(countAppRequest).not.toHaveBeenCalled();
+    expect(countAddress).not.toHaveBeenCalled();
+    // Asked for once, however many requests come.
+    expect(getDomainLink).toHaveBeenCalledTimes(1);
+  });
+
+  it("has nothing else, not even its own link", async () => {
+    for (const path of [
+      "/anmelden",
+      "/passwort-vergessen",
+      "/konto",
+      "/admin",
+      "/lizenzen",
+      "/einladung/x",
+      "/s/x",
+      publicSharePath(TOKEN),
+      publicSharePath(TOKEN, ID),
+      publicFilePath(TOKEN, ID, ID),
+      guestBoardPath(ID),
+      guestJoinPath(ID),
+      "/api",
+      "/api/health",
+      "/api/none",
+      "/api/auth/get-session",
+      "/api/v1/me",
+      "/collab/pages/x",
+      "/sw.js",
+      "/manifest.webmanifest",
+      "/favicon.ico",
+      "/apple-icon",
+      "/icon/512",
+      "/_next/image",
+      "/_next/data/x",
+      "/excalidraw/fonts/Nunito/a.woff2",
+      "/a",
+      appAddressPath("lager"),
+      appAddressPath(ID),
+      appManifestPath("lager"),
+      appIconPath("lager", "192"),
+      "/app-anmeldung/lager",
+      "/app-oeffentlich/lager",
+      `${publicAppDataPath(ID)}/pages/x/entries`,
+      domainRoutePath(docs, "/"),
+      domainRoutePath(docs, PAGE),
+      `/${ID}`,
+      "/hilfe",
+      `${PAGE}/x`,
+      `/x${PAGE}`,
+      `/%2e%2e%2fkonto${PAGE.slice(1)}`,
+      "/dateien/x/y",
+    ]) {
+      expect(matches(path), path).toBe(true);
+      await nothing(await ask(path), path);
+    }
+  });
+
+  it("is only read, also at the address of a page", async () => {
+    expect((await ask("/", { host: docs }, "HEAD")).status).toBe(200);
+    for (const method of ["POST", "PUT", "PATCH", "DELETE", "OPTIONS"]) {
+      for (const path of ALLOWED) {
+        const headers = { host: docs, "next-action": "id" };
+        await nothing(await ask(path, headers, method), `${method} ${path}`);
+      }
+    }
+  });
+
+  it("is told by either header, however it is written", async () => {
+    const upper = docs.toUpperCase();
+    for (const headers of [
+      { host: `${upper}:8443` },
+      { host: `${docs}.` },
+      { host: "app:3000", "x-forwarded-host": docs },
+      { host: "127.0.0.1", "x-forwarded-host": upper },
+      { host: docs, "x-forwarded-host": docs },
+      // One of the two is wrong. It shows less than the app.
+      { host: "app.test", "x-forwarded-host": docs },
+      { host: docs, "x-forwarded-host": "app.test" },
+      { host: "app.test", "x-forwarded-host": `app.test, ${docs}` },
+    ] as Record<string, string>[]) {
+      const what = JSON.stringify(headers);
+      const rewrite = (await ask("/", headers)).headers.get(
+        "x-middleware-rewrite",
+      );
+      expect(rewrite, what).toMatch(
+        new RegExp(`${domainRoutePath(docs, "/")}$`),
+      );
+      await nothing(await ask("/anmelden", headers), what);
+    }
+  });
+
+  it("has nothing at all after its end, never the sign-in", async () => {
+    for (const headers of [
+      { host: ended },
+      { host: "app.test", "x-forwarded-host": ended },
+      { host: ended, "x-forwarded-host": "fremd.test" },
+      { host: docs, "x-forwarded-host": ended },
+    ] as Record<string, string>[]) {
+      for (const path of [...ALLOWED, "/anmelden", "/api/v1/me", "/konto"]) {
+        await nothing(await ask(path, headers), JSON.stringify(headers));
+      }
+    }
+    expect(getSession).not.toHaveBeenCalled();
+  });
+
+  it("changes nothing under a name that never was one", async () => {
+    for (const headers of [
+      { host: "fremd.test" },
+      { host: "www.app.test" },
+      { host: "my_app.internal", "x-forwarded-host": "app.test" },
+      { host: "buketz.internal.test", "x-forwarded-host": "app.test" },
+    ] as Record<string, string>[]) {
+      const what = JSON.stringify(headers);
+      for (const path of [
+        "/anmelden",
+        "/konto",
+        "/api/health",
+        "/api/v1/me",
+        publicSharePath(TOKEN),
+        guestBoardPath(ID),
+      ]) {
+        const { status, headers: sent } = await ask(path, headers);
+        expect(status, `${what} ${path}`).toBe(200);
+        expect(sent.get("x-middleware-next"), `${what} ${path}`).toBe("1");
+      }
+      await nothing(await ask(domainRoutePath(docs, "/"), headers), what);
+    }
+  });
+
+  it("leaves the instance and what comes from inside as they are", async () => {
+    for (const host of [
+      "app.test",
+      "APP.test.:443",
+      "app:3000",
+      "localhost:3000",
+      "127.0.0.1:3000",
+      "[::1]:3000",
+    ]) {
+      const page = await ask("/konto", { host, "x-forwarded-host": host });
+      expect(page.headers.get("x-middleware-next"), host).toBe("1");
+      for (const path of ["/", PAGE]) {
+        await nothing(await ask(domainRoutePath(docs, path), { host }), host);
+      }
+      const font = await ask("/excalidraw/fonts/Nunito/a.woff2", { host });
+      expect(font.headers.get("x-middleware-next"), host).toBe("1");
+    }
+    expect(getDomainLink).not.toHaveBeenCalled();
+    expect(countAppRequest).toHaveBeenCalledTimes(6);
+  });
+
+  it("says to search engines what the share says", async () => {
+    const robots = async (path: string) =>
+      (await ask(path)).headers.get("x-robots-tag");
+    const file = async () => (await ask("/robots.txt")).text();
+    expect(await robots(PAGE)).toBe("noindex, nofollow");
+    expect(isPublicSearchable).toHaveBeenCalledWith(TOKEN, ID);
+    expect(await file()).toBe("User-agent: *\nDisallow: /\n");
+    isPublicSearchable.mockResolvedValue(true);
+    expect(await robots("/")).toBeNull();
+    expect(await robots(PAGE)).toBeNull();
+    expect(await file()).toBe("User-agent: *\nDisallow:\n");
+  });
+
+  it("is unavailable when that cannot be told, and not without limit", async () => {
+    getDomainLink.mockRejectedValue(new Error(`${TOKEN} away`));
+    for (const path of ["/", PAGE, FILE, "/robots.txt"]) {
+      const response = await ask(path);
+      expect(response.status, path).toBe(503);
+      expect(response.headers.get("cache-control")).toBe("no-store");
+      expect(await all(response)).not.toContain(TOKEN);
+    }
+    expect(JSON.stringify(log.mock.calls)).not.toMatch(
+      new RegExp(`${TOKEN}|${docs}`),
+    );
+    countPublicRequest.mockResolvedValue({ seconds: 3, capacity: 600 });
+    getDomainLink.mockClear();
+    expect((await ask("/", { host: ended })).status).toBe(429);
+    expect(getDomainLink).not.toHaveBeenCalled();
+  });
+});
+
 describe("what is for guests of a board", () => {
   const LINK = "0b0c9a52-6f0e-4f0a-8f5b-3f1c2a7d9e10";
   const PAGE = guestBoardPath(LINK);
@@ -432,5 +846,279 @@ describe("what is for guests of a board", () => {
       expect(refused.status).toBe(429);
       expect(refused.headers.get("x-robots-tag")).toBe("noindex, nofollow");
     }
+  });
+});
+
+describe("the address of an app", () => {
+  const ID = "0b0c9a52-6f0e-4f0a-8f5b-3f1c2a7d9e10";
+  const PAGE = "a1b2c3d4e5f6";
+  const ask = (path: string, init?: { method: string }) =>
+    proxy(new NextRequest(new URL(path, "http://app.test"), init));
+  const signOut = () =>
+    getSession.mockResolvedValue({ headers: new Headers(), response: null });
+
+  it("opens the app with a session, and its sign-in in the same place without one", async () => {
+    const path = appAddressPath("lager", PAGE);
+    const opened = await ask(path);
+    expect(opened.headers.get("x-middleware-next")).toBe("1");
+    expect(opened.headers.has("x-middleware-rewrite")).toBe(false);
+    signOut();
+    const { status, headers } = await ask(path);
+    expect(status).toBe(200);
+    expect(headers.has("location")).toBe(false);
+    expect(headers.get("x-middleware-rewrite")).toBe(
+      `http://app.test/app-anmeldung/lager/${PAGE}`,
+    );
+    expect(headers.get("cache-control")).toBe("private, no-store");
+    expect(headers.get("content-security-policy")).toContain(
+      "frame-ancestors 'self'",
+    );
+    expect(countAddress).toHaveBeenCalledOnce();
+  });
+
+  it("answers the same way for every address, whatever it says", async () => {
+    signOut();
+    const said = async (path: string) => {
+      const { status, headers } = await ask(path);
+      return JSON.stringify([status, ...headers])
+        .replace(/nonce-[\w+/=]+/g, "nonce")
+        .replaceAll(path.slice(3), "…");
+    };
+    const first = await said("/a/lager");
+    for (const path of [
+      "/a/gibt-es-nicht",
+      `/a/${ID}`,
+      "/a/%2F%2Fevil.test",
+      "/a/%5Cevil.test",
+      "/a/javascript:alert(1)",
+    ]) {
+      expect(await said(path), path).toBe(first);
+    }
+    // Never to another host, however the path is written.
+    for (const path of ["/a//evil.test", "/a/x//evil.test", "/a/x/y/z"]) {
+      const { headers } = await ask(path);
+      const leads =
+        headers.get("location") ?? headers.get("x-middleware-rewrite");
+      expect(new URL(leads!).host, path).toBe("app.test");
+    }
+  });
+
+  it("has no other way to its sign-in", async () => {
+    for (const isSignedIn of [true, false]) {
+      if (!isSignedIn) signOut();
+      for (const path of ["/app-anmeldung", "/app-anmeldung/lager"]) {
+        const answer = await ask(path);
+        expect(answer.status, path).toBe(404);
+        expect(answer.headers.has("x-middleware-next")).toBe(false);
+      }
+    }
+  });
+
+  it("is where the former one leads without a session, on the same host", async () => {
+    signOut();
+    const leads = async (path: string, init?: { method: string }) => {
+      const { headers } = await ask(path, init);
+      return headers.get("location");
+    };
+    expect(await leads(baseAppPagePath("w", ID, PAGE))).toBe(
+      `http://app.test${appAddressPath(ID, PAGE)}`,
+    );
+    expect(await leads("/workspaces/w/apps//evil.test")).toBe(
+      "http://app.test/anmelden",
+    );
+    // A Server Action has nothing to show there.
+    expect(await leads(appAddressPath("lager"), { method: "POST" })).toBe(
+      "http://app.test/anmelden",
+    );
+  });
+
+  it("lets everybody ask for what a device needs, who asks included, and keeps none of it", async () => {
+    signOut();
+    for (const path of [
+      appManifestPath("lager"),
+      appIconPath("lager", "192"),
+    ]) {
+      const { headers } = await ask(path);
+      expect(headers.get("x-middleware-next"), path).toBe("1");
+      expect(headers.get("cache-control"), path).toBe("private, no-store");
+    }
+    expect(getSession).not.toHaveBeenCalled();
+    expect(countAddress).toHaveBeenCalledTimes(2);
+    countAddress.mockResolvedValue({ seconds: 3, capacity: 1 });
+    expect((await ask(appIconPath("lager", "192"))).status).toBe(429);
+  });
+});
+
+describe("a public app", () => {
+  const ID = "0b0c9a52-6f0e-4f0a-8f5b-3f1c2a7d9e10";
+  const PAGE = "aaaaaaaaaaaa";
+  const HEADERS = {
+    cookie: "buketz.session_token=secret; buketz-theme=dark",
+    authorization: "Bearer secret",
+  };
+  const ask = (
+    path: string,
+    init: { method?: string; headers?: Record<string, string> } = {},
+  ) =>
+    proxy(
+      new NextRequest(new URL(path, "http://app.test"), {
+        ...{ ...init, headers: { ...HEADERS, ...init.headers } },
+      }),
+    );
+  const signOut = () =>
+    getSession.mockResolvedValue({ headers: new Headers(), response: null });
+  const routeOf = ({ headers }: Response) => {
+    const route = headers.get("x-middleware-rewrite");
+    return route && route.replace("http://app.test", "");
+  };
+  beforeEach(() => {
+    isAppPublic.mockImplementation(async (address) => address === "lager");
+  });
+
+  it("stands at its address without a session, and does not know who asks", async () => {
+    signOut();
+    const response = await ask(`/a/lager/${PAGE}?eintrag=x`);
+    const { headers } = response;
+    expect(routeOf(response)).toBe(`/app-oeffentlich/lager/${PAGE}?eintrag=x`);
+    const passed = headers.get("x-middleware-override-headers")!.split(",");
+    expect(passed).not.toContain("cookie");
+    expect(passed).not.toContain("authorization");
+    expect(JSON.stringify([...headers])).not.toContain("secret");
+    expect(headers.getSetCookie()).toEqual([]);
+    expect(headers.get("cache-control")).toBe("no-store");
+    expect(headers.get("referrer-policy")).toBe("no-referrer");
+    expect(headers.get("x-robots-tag")).toBe("noindex, nofollow");
+    const policy = headers.get("content-security-policy")!;
+    expect(policy).toContain("default-src 'none'");
+    expect(policy).toContain("frame-ancestors 'none'");
+    // For the forms, and not from a blob.
+    expect(policy.split("; ")).toContain("worker-src 'self'");
+    expect(findApp).not.toHaveBeenCalled();
+  });
+
+  it("is the app itself with access, and what everybody gets without", async () => {
+    const own = await ask("/a/lager");
+    expect(routeOf(own)).toBeNull();
+    expect(own.headers.get("x-middleware-next")).toBe("1");
+    expect(isAppPublic).not.toHaveBeenCalled();
+    findApp.mockResolvedValue(null);
+    const stranger = await ask("/a/lager");
+    expect(routeOf(stranger)).toBe("/app-oeffentlich/lager");
+    expect(stranger.headers.getSetCookie()).toEqual([]);
+    // One that is not public is answered by its page, as if there was none.
+    const other = await ask("/a/anderswo");
+    expect(routeOf(other)).toBeNull();
+    expect(other.headers.get("x-middleware-next")).toBe("1");
+  });
+
+  it("still has its sign-in, also for whoever is signed in without access", async () => {
+    const path = `/a/lager/${PAGE}?anmelden`;
+    const signIn = `/app-anmeldung/lager/${PAGE}`;
+    expect(routeOf(await ask(path))).toBeNull();
+    findApp.mockResolvedValue(null);
+    expect(routeOf(await ask(path))).toBe(signIn);
+    expect(routeOf(await ask("/a/anderswo?anmelden"))).toBeNull();
+    signOut();
+    isAppPublic.mockClear();
+    for (const app of ["lager", "anderswo"]) {
+      expect(routeOf(await ask(`/a/${app}?anmelden`))).toBe(
+        `/app-anmeldung/${app}`,
+      );
+    }
+    expect(isAppPublic).not.toHaveBeenCalled();
+  });
+
+  it("is only read, and has no other way to it", async () => {
+    signOut();
+    const sent = await ask("/a/lager", { method: "POST" });
+    expect(sent.headers.get("location")).toBe("http://app.test/anmelden");
+    for (const path of ["/app-oeffentlich", "/app-oeffentlich/lager"]) {
+      expect((await ask(path)).status, path).toBe(404);
+    }
+  });
+
+  it("counts its views for the address, whoever asks", async () => {
+    findApp.mockResolvedValue(null);
+    await ask("/a/lager");
+    signOut();
+    await ask("/a/lager");
+    await ask("/a/anderswo");
+    expect(countPublicAppView).toHaveBeenCalledTimes(2);
+    countPublicAppView.mockResolvedValue({ seconds: 3, capacity: 300 });
+    const refused = await ask("/a/lager");
+    expect(refused.status).toBe(429);
+    expect(refused.headers.get("retry-after")).toBe("3");
+    expect(refused.headers.get("cache-control")).toBe("no-store");
+    // The way to the sign-in stays.
+    expect((await ask("/a/lager?anmelden")).status).toBe(200);
+    expect((await ask("/a/anderswo")).status).toBe(200);
+  });
+
+  it("is not taken for one that does not exist when that cannot be found out", async () => {
+    signOut();
+    isAppPublic.mockRejectedValue(new Error("lager"));
+    for (const path of ["/a/lager", "/a/anderswo"]) {
+      const response = await ask(path);
+      expect(response.status, path).toBe(503);
+      expect(response.headers.get("retry-after")).toBe("5");
+    }
+    expect(log).toHaveBeenCalledWith("error", "app not served", {});
+  });
+
+  it("loads its entries without a session, with a limit of their own", async () => {
+    const path = `${publicAppDataPath(ID)}/pages/${PAGE}/entries`;
+    const response = await ask(path);
+    const { headers } = response;
+    expect(headers.get("x-middleware-next")).toBe("1");
+    const passed = headers.get("x-middleware-override-headers")!.split(",");
+    expect(passed).not.toContain("cookie");
+    expect(passed).not.toContain("authorization");
+    expect(headers.getSetCookie()).toEqual([]);
+    expect(headers.get("cache-control")).toBe("no-store");
+    expect(headers.get("referrer-policy")).toBe("no-referrer");
+    expect(headers.get("x-robots-tag")).toBe("noindex, nofollow");
+    expect(headers.get("cross-origin-resource-policy")).toBe("same-origin");
+    // A file has a policy of its own.
+    expect(headers.has("content-security-policy")).toBe(false);
+    for (const method of ["POST", "PUT", "PATCH", "DELETE", "OPTIONS"]) {
+      expect((await ask(path, { method })).status, method).toBe(405);
+    }
+    expect(getSession).not.toHaveBeenCalled();
+    expect(countPublicAppView).not.toHaveBeenCalled();
+    expect(countPublicRequest).not.toHaveBeenCalled();
+    countPublicAppData.mockResolvedValue({ seconds: 3, capacity: 6000 });
+    expect((await ask(path)).status).toBe(429);
+  });
+
+  it("takes a form without a session, only from its own pages", async () => {
+    const block = `${publicAppDataPath(ID)}/pages/x/blocks/y`;
+    const send = (path: string, origin?: string, method = "POST") =>
+      ask(path, { method, headers: origin ? { origin } : {} });
+    const own = new URL(process.env.PUBLIC_URL!).origin;
+    for (const path of [
+      ...["submissions", "own-entry", "own-entry/changes"],
+      ...["challenge", "own-entry/challenge"],
+    ]) {
+      const taken = await send(`${block}/${path}`, own);
+      expect(taken.headers.get("x-middleware-next")).toBe("1");
+      expect(taken.headers.get("cache-control")).toBe("no-store");
+      expect(taken.headers.get("referrer-policy")).toBe("no-referrer");
+      for (const origin of ["https://evil.test", "null", undefined]) {
+        const refused = await send(`${block}/${path}`, origin);
+        expect(refused.status, origin).toBe(403);
+        expect(refused.headers.get("cache-control")).toBe("no-store");
+      }
+    }
+    for (const path of [
+      ...[`${block}/challenge/x`, `${block}/entries`],
+      ...[`${block}/submissions/x`, `${block}/x/submissions`],
+      `${block}/own-entry/x`,
+    ]) {
+      expect((await send(path, own)).status, path).toBe(405);
+    }
+    expect((await send(`${block}/submissions`, own, "PUT")).status).toBe(405);
+    expect(getSession).not.toHaveBeenCalled();
+    countPublicAppData.mockResolvedValue({ seconds: 3, capacity: 6000 });
+    expect((await send(`${block}/submissions`, own)).status).toBe(429);
   });
 });

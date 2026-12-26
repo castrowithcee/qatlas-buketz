@@ -45,19 +45,22 @@ export const appGapSchema = z.object({
       "field",
       "editable",
       "preset",
+      "required",
       "own",
       "view",
       "filter",
       "rule",
+      "entry",
       "grant",
+      "picture",
     ])
     .meta({
       description:
-        "What it is about. editable: the field cannot be written, so it is only read. filter: a condition of the block or of its view, without which it would show more, so it stays empty.",
+        "What it is about. editable: the field cannot be written, so it is only read. required: the table demands a field that the form neither asks for nor presets, so nobody can send it. This one never refuses a document. filter: a condition of the block or of its view, without which it would show more, so it stays empty. entry: the one that a button on a page of kind free acts on. picture: the file behind the sign-in is not in the base or not an image it takes, so the color of the app is there.",
     }),
   id: z.string().meta({
     description:
-      "Id of what is bound, for preset and filter that of the field.",
+      "Id of what is bound, for preset, required and filter that of the field, for a button that names no entry that of the block.",
   }),
   reason: z.enum(["missing", "unfit"]).meta({
     description:

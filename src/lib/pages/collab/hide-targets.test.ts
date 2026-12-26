@@ -4,9 +4,9 @@ import { FORMAT_VERSION, HIDDEN_TARGET, type Page } from "../format/types";
 import { checkPage } from "../format/validate";
 import { hideTargets } from "./hide-targets";
 import { openPage } from "./output";
-import type { Target } from "./targets";
+import type { Target, VisibleTarget } from "./targets";
 
-function hidden(page: object, visible: (targets: Target[]) => Target[]) {
+function hidden(page: object, visible: (targets: Target[]) => VisibleTarget[]) {
   const opened = openPage({ json: JSON.stringify(page) });
   if (!opened.ok) throw new Error(opened.error.code);
   const text = new TextDecoder().decode(
@@ -39,6 +39,7 @@ describe("the targets that a reader does not see", () => {
           "teamspace",
           "file",
           "base",
+          "app",
           "board",
           "account",
         ],
@@ -48,12 +49,20 @@ describe("the targets that a reader does not see", () => {
       expect(before).toContain(`"${target.id}"`);
       expect(text).not.toContain(`"${target.id}"`);
     }
-    expect(text).not.toContain('"view-1"');
+    for (const id of ["view-1", "start-1", "form-1", "field-1", "entry-1"]) {
+      expect(before).toContain(`"${id}"`);
+      expect(text).not.toContain(`"${id}"`);
+    }
     expect(checkPage(page).ok).toBe(true);
   });
 
   it("are the only thing that changes", () => {
-    expect(hidden(examplePage(), (all) => all).page).toEqual(examplePage());
+    const seen = (all: Target[]) =>
+      all.map((it) => ({
+        ...it,
+        ...(it.kind === "app" && { pages: ["start-1"] }),
+      }));
+    expect(hidden(examplePage(), seen).page).toEqual(examplePage());
 
     const page = doc(
       node("paragraph", { id: id(1) }, [
@@ -71,8 +80,8 @@ describe("the targets that a reader does not see", () => {
         node("file", { id: id(4), file: "secret" }),
       ]),
     );
-    const seen = [{ kind: "page" as const, id: "seen" }];
-    expect(hidden(page, () => seen).page).toEqual(
+    const one = [{ kind: "page" as const, id: "seen" }];
+    expect(hidden(page, () => one).page).toEqual(
       doc(
         node("paragraph", { id: id(1) }, [
           node("reference", { kind: "page", target: "seen" }),
@@ -84,6 +93,17 @@ describe("the targets that a reader does not see", () => {
         ...page.content.slice(1),
       ),
     );
+  });
+
+  it("are also the pages of an app that somebody uses and that are not for them", () => {
+    const page = doc(node("app", { id: id(1), app: "app", start: "geheim" }));
+    for (const pages of [undefined, [], ["other"]]) {
+      expect(
+        hidden(page, () => [{ kind: "app", id: "app", pages }]).page,
+      ).toEqual(
+        doc(node("app", { id: id(1), app: "app", start: HIDDEN_TARGET })),
+      );
+    }
   });
 
   it("are also those that no valid page has", () => {

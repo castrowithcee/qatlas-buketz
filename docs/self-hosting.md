@@ -14,6 +14,7 @@ pages as they appear there. It is written for versions after 0.1.1.
 - [Files in an S3 bucket](#files-in-an-s3-bucket)
 - [Notifications on phones](#notifications-on-phones)
 - [Public pages](#public-pages)
+- [Your own domain for a public teamspace](#your-own-domain-for-a-public-teamspace)
 - [Back up](#back-up)
 - [Update](#update)
 - [Restore](#restore)
@@ -30,8 +31,9 @@ pages as they appear there. It is written for versions after 0.1.1.
   over a link in a mail.
 
 The server has to reach the internet itself: for images, for signatures of the virus scan, for previews of links
-(ports 80 and 443) and for notifications on phones (port 443). App and worker both send mail, so both have to reach
-the mail server.
+(ports 80 and 443), for notifications on phones (port 443) and, only with keys of
+[Cloudflare Turnstile](#public-pages), for `challenges.cloudflare.com` (port 443). App and worker both send mail, so both
+have to reach the mail server.
 
 ## Install
 
@@ -106,7 +108,7 @@ Compose reads by itself. Choose one of them.
   be read, but not edited in the browser.
 - Pass `Host`, `Origin` and `Cookie` on unchanged.
 - Set `X-Forwarded-For` itself to the address of the visitor, and drop what the visitor sent. Otherwise everybody
-  shares the same limits against guessing passwords.
+  shares the same limits, against guessing passwords and in [public forms](#public-pages).
 - Pass answers on at once instead of collecting them, or changes of others show up late.
 - Keep connections open that are silent for 60 seconds, and allow requests as large as your largest file (100 MiB).
 
@@ -296,6 +298,91 @@ account. An owner of a workspace sees everything that is public under “Öffent
 turn it off for the whole workspace. If your proxy asks for a password of its own, visitors of public pages need it
 too.
 
+An app over a base can be public as well. Without an account people then read what it shows and send its forms, nothing
+else. Every form is protected against bots by a task that the browser solves on its own. That runs on your server alone
+and needs no other service, unless an admin of the workspace enters keys of Cloudflare Turnstile under “Schutz vor Bots”
+in the settings. The forms and sign-ins of its apps then load a script from `challenges.cloudflare.com` in the browser
+of the visitor. For the sign-in of Buketz itself an instance admin can do the same under “Schutz der Anmeldung”.
+Whenever Cloudflare does not answer, the task of your server takes over. An app takes at most 20 new entries in ten
+minutes from one address on the internet and 1,000 a day. Whoever manages the base can change both for each app, and can
+also let people change what they sent over a secret link, for 14 days or whatever else is set up to 90. That is off at
+first.
+
+These limits need the address of the visitor. If your [reverse proxy](#reverse-proxy) sets `X-Forwarded-For` wrong,
+all visitors count as one, and after 20 entries the forms tell everybody to wait.
+
+## Your own domain for a public teamspace
+
+A public teamspace can also be read under a domain of its own, such as `help.example.org`. On that domain there are
+only its public pages: no sign-in, no app and no API.
+
+Whoever manages the teamspace enters the domain in its window “Teilen” and then sets two DNS records at the provider
+of the domain:
+
+- The TXT record that the window shows, with its name (`_buketz.help.example.org`) and value. It proves that the
+  domain is yours. Leave it there: if it goes missing, the domain is served for seven more days and those who manage
+  the teamspace are told.
+- An A or AAAA record with the address of your server, or a CNAME to `buketz.example.com`. It brings visitors to the
+  server.
+
+Then “Jetzt prüfen”, or wait a few minutes. Your reverse proxy has to get the certificate:
+
+- Pass `Host` on unchanged, and send everything on these domains to `app:3000`. `/collab/` is not needed there.
+- Never publish port 3003 of `app`. It is for the proxy in the same network only: `GET /domain?domain=<name>` answers
+  200 for a domain that is confirmed, 404 for every other one and 503 when it cannot tell.
+
+Buketz remembers every domain that was once confirmed. After the domain is removed or its proof has expired, that name
+gets 404 for good and never shows the app. Every other name that leads to the server is as before.
+
+### Caddy
+
+Caddy asks `app` before it gets a certificate, so a new domain needs no change of the proxy. Add the global options at
+the top and the block `https://` below the block of the instance:
+
+```caddyfile
+{
+	on_demand_tls {
+		ask http://app:3003/domain
+	}
+}
+
+buketz.example.com {
+	handle /collab/* {
+		reverse_proxy collab:3001
+	}
+	handle {
+		reverse_proxy app:3000
+	}
+}
+
+https:// {
+	tls {
+		on_demand
+	}
+	reverse_proxy app:3000
+}
+```
+
+Apply it with `docker compose restart caddy`. Keep `ask`: without it anybody could make your server request
+certificates for any name.
+
+### Traefik
+
+Traefik cannot ask before it gets a certificate, so every domain needs a router of its own. Add it after the domain is
+confirmed, with these labels on `app` next to the ones it has, and a name of its own for each domain:
+
+```yaml
+services:
+  app:
+    labels:
+      - traefik.http.routers.buketz-help.rule=Host(`help.example.org`)
+      - traefik.http.routers.buketz-help.entrypoints=websecure
+      - traefik.http.routers.buketz-help.tls.certresolver=letsencrypt
+      - traefik.http.routers.buketz-help.service=buketz
+```
+
+Apply it with `docker compose up -d --wait`. Remove the router when the domain is removed in Buketz.
+
 ## Back up
 
 This writes the database and all files to `backups/`, while Buketz keeps running:
@@ -315,6 +402,11 @@ For a backup every night, add this line with `crontab -e`:
 ```
 
 It deletes no old backups.
+
+The overview (“Übersicht”) under `/admin` shows when the last backup was made, and warns when there is none or when it
+is older than 7 days. If you back up the server in another way, say so under `/admin` in the settings
+(“Einstellungen”): the overview then calls the backup external and does not warn. With files in an S3 bucket it reminds
+you that they are not part of the backup.
 
 ## Update
 
@@ -381,14 +473,19 @@ docker compose run --rm restore buketz-0.2.0-20270101T020000Z.dump
 docker compose up -d --wait
 ```
 
-If the command refuses, it names the reason and has written nothing.
+If the command refuses, it names the reason and has written nothing. After a restore, the overview of the instance shows
+the backup that was made before the restored one, or none, until you make the next one.
 
 `BETTER_AUTH_SECRET` in `secrets.env` has to be the one from the time of the backup. With another one, second factors
 and webhooks do not work any more. The other passwords may be new.
 
 ## When something does not work
 
-Look at what is running and at the messages of a service first:
+The overview (“Übersicht”) under `/admin` shows an admin of the instance the state of the database, the file storage,
+the virus scan, mail, background jobs, the other services and the last backup, each with a next step when something is
+wrong. It also shows how much each workspace stores.
+
+If you cannot open it, look at what is running and at the messages of a service:
 
 ```sh
 docker compose ps -a
@@ -407,6 +504,10 @@ docker compose logs --tail 50 app
 - **No mail arrives, or `create-admin.js` reports `Mailversand fehlgeschlagen`.** Check `SMTP_*` in `.env` and
   `SMTP_PASSWORD` in `secrets.env`, apply them with `docker compose up -d --wait`, and run the command again. Many
   providers of servers block the ports for mail until you ask for them.
+- **Your own domain shows no page or no certificate.** The window “Teilen” has to say that the domain is connected,
+  the public sharing of the workspace has to be on, and the domain has to point to this server with ports 80 and 443
+  open. Caddy needs `ask` and the block `https://`, Traefik a router for the domain. See
+  [your own domain](#your-own-domain-for-a-public-teamspace) and the log of the proxy.
 - **Signing in or saving fails with an error, although the password is right.** `PUBLIC_URL` is not the address in
   your browser. It has to match exactly, with `https`.
 - **Pages can be read, but the editor does not connect.** The path `/collab/` does not reach the service `collab` on

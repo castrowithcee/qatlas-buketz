@@ -9,13 +9,14 @@ import {
 /** What of an app nobody who uses it learns: where something is missing, in words for whoever manages its base. */
 
 export type GapNote = {
-  page: string;
+  /** Null for the sign-in. */
+  page: string | null;
   /** Null when it is about the page itself. */
   block: string | null;
   reason: string;
 };
 
-function blockName(block: AppBlock, views: AppViews): string {
+export function gapBlockName(block: AppBlock, views: AppViews): string {
   switch (block.type) {
     case "view": {
       const view = views[block.viewId];
@@ -52,6 +53,11 @@ const REASONS: Record<AppGap["part"], { missing: string; unfit: string }> = {
     missing: "Das Feld einer festen Vorgabe gibt es nicht mehr.",
     unfit: "Eine feste Vorgabe passt nicht mehr zu ihrem Feld.",
   },
+  required: {
+    missing:
+      "Dem Formular fehlt ein Pflichtfeld der Tabelle. Es lässt sich nicht absenden.",
+    unfit: "Ein Pflichtfeld der Tabelle passt nicht in das Formular.",
+  },
   own: {
     missing:
       "Das Feld, das die eigenen Einträge bestimmt, gibt es nicht mehr. Ohne es wird nichts gezeigt.",
@@ -72,28 +78,47 @@ const REASONS: Record<AppGap["part"], { missing: string; unfit: string }> = {
     missing: "Die Regel gibt es nicht mehr.",
     unfit: "Die Regel gehört zu einer anderen Tabelle.",
   },
+  entry: {
+    missing:
+      "Der Eintrag, auf den der Knopf wirkt, fehlt oder liegt im Papierkorb. Ohne ihn erscheint der Knopf nicht.",
+    unfit:
+      "Der Eintrag, auf den der Knopf wirkt, gehört nicht zur Tabelle der Regel. So erscheint der Knopf nicht.",
+  },
   grant: {
     missing: "Ein Zugang, für den das sichtbar ist, gibt es nicht mehr.",
     unfit: "Ein Zugang, für den das sichtbar ist, passt nicht.",
   },
+  picture: {
+    missing:
+      "Das Bild fehlt in den Dateien der Base oder passt nicht mehr. An seiner Stelle steht die Farbe der App.",
+    unfit: "Die Datei lässt sich nicht als Bild verwenden.",
+  },
 };
 
-/** In the order of the pages and of what is read on them, each reason once. */
+/** Each reason once. */
+export const gapReasons = (gaps: readonly AppGap[]) => [
+  ...new Set(gaps.map(({ part, reason }) => REASONS[part][reason])),
+];
+
+/** In the order of the pages and of what is read on them. */
 export function gapNotes({
   app,
   views,
   gaps,
 }: NonNullable<AppOrigin["published"]>): GapNote[] {
   const byPlace = Map.groupBy(gaps, ({ pageId, blockId }) => blockId ?? pageId);
-  return app.pages.flatMap((page) =>
+  const signIn = gapReasons(byPlace.get(null) ?? []).map((reason) => ({
+    ...{ page: null, block: null, reason },
+  }));
+  const pages = app.pages.flatMap((page) =>
     [null, ...inReadingOrder(page.blocks)].flatMap((block, at) => {
       const found = byPlace.get(block?.id ?? page.id) ?? [];
-      const reasons = found.map(({ part, reason }) => REASONS[part][reason]);
-      return [...new Set(reasons)].map((reason) => ({
+      return gapReasons(found).map((reason) => ({
         page: page.name,
-        block: block && `Baustein ${at}, ${blockName(block, views)}`,
+        block: block && `Baustein ${at}, ${gapBlockName(block, views)}`,
         reason,
       }));
     }),
   );
+  return [...pages, ...signIn];
 }

@@ -1,4 +1,6 @@
+import { protectionOf } from "@/lib/bases/shared";
 import { StorageNotFoundError } from "@/lib/storage";
+import { ArchiveFailure } from "../archive";
 import type { ImportJob } from "../job";
 import { executeBaseImport } from "./execute";
 import { BaseImportFailure, whileCurrent } from "./job";
@@ -32,13 +34,18 @@ export async function runBaseImport(
   try {
     await step(job);
   } catch (error) {
+    const refused = protectionOf(error);
     // Another try would end the same way.
     const failure =
       error instanceof BaseImportFailure
         ? error
-        : error instanceof StorageNotFoundError
-          ? new BaseImportFailure("content_missing")
-          : null;
+        : error instanceof ArchiveFailure
+          ? new BaseImportFailure(error.code)
+          : error instanceof StorageNotFoundError
+            ? new BaseImportFailure("content_missing")
+            : refused
+              ? new BaseImportFailure(`base_${refused.status}`)
+              : null;
     if (failure) return fail(job, failure);
     if (lastAttempt) await fail(job, new BaseImportFailure("internal"));
     throw error;

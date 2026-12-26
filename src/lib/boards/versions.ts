@@ -23,7 +23,10 @@ import {
   type InvalidBoard,
 } from "./write";
 
-/** The versions of a board for who may see the history of its place. Nobody changes one afterwards. */
+/**
+ * The versions of a board for who may see the history of its place. Nobody changes one afterwards. Row
+ * level security hides those that belong to the history of another place.
+ */
 
 export type BoardVersion = {
   /** Rises with every version. Not the version of the board. */
@@ -66,7 +69,14 @@ export function listBoardVersions(
   boardId: string,
   input: { descending: boolean; limit: number; after: number | null },
 ): Promise<
-  { status: "ok"; items: BoardVersion[]; next: number | null } | VersionRefusal
+  | {
+      status: "ok";
+      items: BoardVersion[];
+      next: number | null;
+      /** Whether some of the history belongs to another place, where the actor may not see it. */
+      hidden: boolean;
+    }
+  | VersionRefusal
 > {
   if (!UUID.test(boardId)) return Promise.resolve({ status: "not_found" });
   return withActingAccount(actor, async (client) => {
@@ -83,10 +93,15 @@ export function listBoardVersions(
       [boardId, input.after, input.limit + 1],
     );
     const items = rows.slice(0, input.limit);
+    const hides = await client.query<{ hidden: boolean }>(
+      "SELECT app.hides_board_past($1) AS hidden",
+      [boardId],
+    );
     return {
       status: "ok" as const,
       items,
       next: rows.length > input.limit ? items.at(-1)!.number : null,
+      hidden: hides.rows[0]!.hidden,
     };
   });
 }

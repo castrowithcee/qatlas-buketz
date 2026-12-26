@@ -4,7 +4,7 @@ import { readBoardForExport } from "@/lib/boards";
 import { outsideSnapshot } from "@/lib/db/snapshot";
 import { openFileVersion, type MissingContent } from "@/lib/files";
 import type { ExportScope } from "@/lib/places/private";
-import { safeBaseName } from "./names";
+import { nameInArchive, safeBaseName } from "./names";
 import type { ListedBoard } from "./workspace-lists";
 import type { ZipEntry } from "./zip";
 
@@ -22,13 +22,6 @@ export type MissingFile = Pick<FileVersion, "id" | "version"> & {
 /** Where the content of a file is: the only entry of its folder. */
 export const pathInArchive = (id: string, fileName: string) =>
   `files/${id}/${nameInArchive(fileName)}`;
-
-/** A name that every system takes, with the extension of the file. */
-export function nameInArchive(fileName: string): string {
-  const extension = /\.[a-z0-9]{1,10}$/i.exec(fileName)?.[0] ?? "";
-  const base = fileName.slice(0, fileName.length - extension.length);
-  return safeBaseName(base, "Datei") + extension;
-}
 
 /** The files that the documents of an archive name. A file that several of them name is there once. */
 export function collectFiles() {

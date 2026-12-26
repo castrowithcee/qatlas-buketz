@@ -11,6 +11,7 @@ import {
   type SourceReads,
 } from "@/lib/bases/formula-sources";
 import type { AppEntry, AppPlace } from "./entries";
+import { readApp, type AppEyes } from "./reader";
 
 /**
  * Formulas that nothing keeps, for whoever uses an app. The database decides which of them the app shows and gives
@@ -43,6 +44,7 @@ function readsOf(
   client: PoolClient,
   { appId, pageId, blockId }: AppPlace,
   entryIds: string[],
+  eyes: AppEyes,
 ): SourceReads {
   let known: Names | null = null;
   const values = new Map<string, FoundValues[]>();
@@ -56,8 +58,9 @@ function readsOf(
   };
   return {
     async start(needs) {
-      const { rows } = await client.query<{ found: Found }>(
-        "SELECT s.found FROM app.app_formula_sources($1, $2, $3, $4::uuid[], $5::jsonb, $6) s (found)",
+      const { call, values: given } = readApp(
+        "app.app_formula_sources",
+        ["$1", "$2", "$3", "$4::uuid[]", "$5::jsonb", "$6"],
         [
           appId,
           pageId,
@@ -66,6 +69,11 @@ function readsOf(
           JSON.stringify(needs),
           MAX_BYTES,
         ],
+        eyes,
+      );
+      const { rows } = await client.query<{ found: Found }>(
+        `SELECT s.found FROM ${call} s (found)`,
+        given,
       );
       for (const { found } of rows) {
         if ("options" in found) known = found;
@@ -98,11 +106,18 @@ export async function addFormulas(
   place: AppPlace,
   fieldIds: string[],
   entries: AppEntry[],
+  eyes: AppEyes,
 ): Promise<AppEntry[]> {
   if (fieldIds.length === 0 || entries.length === 0) return entries;
-  const { rows } = await client.query<{ reads: Reads | null }>(
-    "SELECT app.app_formulas($1, $2, $3) AS reads",
+  const { call, values } = readApp(
+    "app.app_formulas",
+    ["$1", "$2", "$3"],
     [place.appId, place.pageId, place.blockId],
+    eyes,
+  );
+  const { rows } = await client.query<{ reads: Reads | null }>(
+    `SELECT ${call} AS reads`,
+    values,
   );
   const { reads } = rows[0]!;
   // Taken away since.
@@ -110,7 +125,7 @@ export async function addFormulas(
   const ids = entries.map(({ id }) => id);
   const results = await calculateInTime({
     ...reads,
-    reads: readsOf(client, place, ids),
+    reads: readsOf(client, place, ids, eyes),
     wanted: fieldIds,
     roots: { ids },
     now: new Date(),

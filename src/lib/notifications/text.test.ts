@@ -31,6 +31,8 @@ const item = (
   commentId: null,
   blockId: null,
   deadlines: null,
+  domain: null,
+  publicApp: null,
   inspection: {
     id: "i",
     kind: "opened",
@@ -45,6 +47,7 @@ const item = (
     appliesAt: null,
     ...inspection,
   },
+  workspace: null,
   createdOn: "2026-07-01",
   createdAt: "2026-07-01T10:00:00Z",
   readAt: null,
@@ -136,4 +139,69 @@ describe("a notification about an inspection", () => {
   it("keeps the reason off a locked screen", () => {
     expect(pushMessage(item({})).body).not.toContain("Vertretung");
   });
+});
+
+describe("a notification about a deleted workspace", () => {
+  const about = (
+    event: "workspace_deleted" | "workspace_restored",
+    restorableUntil: string | null = null,
+    actor: string | null = "Olga",
+  ): Notification => ({
+    ...item({}, actor),
+    event,
+    events: [event],
+    inspection: null,
+    workspace: { name: "Werkstatt", restorableUntil },
+  });
+
+  it("tells until when it can be taken back, and leads nowhere inside", () => {
+    const deleted = about("workspace_deleted", "2026-07-31T10:00:00Z");
+    expect(notificationText(deleted)).toBe(
+      "hat den Workspace „Werkstatt“ gelöscht. Bis zum 31.07.2026 kann ihn jeder Owner zurückholen",
+    );
+    expect(notificationTarget(deleted)).toBe("/");
+    expect(notificationText(about("workspace_deleted", null, null))).toBe(
+      "Der Workspace „Werkstatt“ wurde gelöscht",
+    );
+    expect(pushMessage(deleted)).toMatchObject({
+      title: "Olga",
+      body: expect.stringContaining("„Werkstatt“ gelöscht"),
+    });
+  });
+
+  it("leads into the workspace once it is back", () => {
+    const restored = about("workspace_restored");
+    expect(notificationText(restored)).toBe(
+      "hat den Workspace „Werkstatt“ zurückgeholt",
+    );
+    expect(notificationTarget(restored)).toBe("/workspaces/w/projekte");
+  });
+});
+
+it("says which domain lost its proof and leads to the teamspace", () => {
+  const lost: Notification = {
+    ...item({}, null),
+    event: "domain_lost",
+    events: ["domain_lost"],
+    teamspaceId: "t",
+    inspection: null,
+    domain: { hostname: "docs.example.com" },
+  };
+  expect(notificationText(lost)).toContain("docs.example.com fehlt");
+  expect(notificationTarget(lost)).toBe("/workspaces/w/wissen/t");
+  expect(notificationText({ ...lost, event: "domain_ended" })).toContain(
+    "nicht mehr ausgeliefert",
+  );
+});
+
+it("says which public app soon takes nothing more and leads to the apps of its base", () => {
+  const near: Notification = {
+    ...item({}, null),
+    event: "app_limit",
+    events: ["app_limit"],
+    inspection: null,
+    publicApp: { id: "a", name: "Weinprobe", baseId: "b" },
+  };
+  expect(notificationText(near)).toContain("„Weinprobe“ nimmt heute bald");
+  expect(notificationTarget(near)).toBe("/workspaces/w/bases/b/apps");
 });

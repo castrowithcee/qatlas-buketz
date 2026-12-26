@@ -50,8 +50,8 @@ export function PublicShares({
               : `${count} öffentliche Links sind dann sofort wieder erreichbar.`,
         askEnd: "Freigabe beenden?",
         end: "Freigabe beenden",
-        endFollows: ({ target }) =>
-          `Der Link zu „${target.title}“ ist sofort ungültig.`,
+        endFollows: ({ target, domain }) =>
+          `Der Link zu „${target.title}“ ist sofort ungültig.${domain ? ` Auch unter ${domain} ist dann nichts mehr zu lesen, und die Domain wird entfernt.` : ""}`,
         nameOf: ({ target }) => target.title,
       }}
       onAllow={async (next, confirmed) => {
@@ -88,6 +88,11 @@ export function PublicShares({
             <span className="text-muted">
               Suchmaschinen: {share.searchable ? "ja" : "nein"}
             </span>
+            {share.domain && (
+              <span className="text-muted wrap-anywhere">
+                Eigene Domain: {share.domain}
+              </span>
+            )}
             {share.bases > 0 && (
               <span className="text-muted">
                 {share.bases === 1

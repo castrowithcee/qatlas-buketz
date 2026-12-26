@@ -57,8 +57,14 @@ function answer(
       throw errors.forbidden(
         `The account may not choose the symbol of this ${kind}.`,
       );
+    case "restricted":
+      throw kind === "base"
+        ? errors.baseProtected("restricted")
+        : errors.pageRestricted();
     case "locked":
-      throw errors.pageLocked();
+      throw kind === "base"
+        ? errors.baseProtected("locked")
+        : errors.pageLocked();
     case "archived":
       throw errors.conflict(
         "What is in an archived place can only be read.",

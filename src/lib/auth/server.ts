@@ -5,10 +5,10 @@ import {
   createAuthMiddleware,
   getSessionFromCtx,
 } from "better-auth/api";
-import { symmetricDecrypt } from "better-auth/crypto";
+import { symmetricDecrypt, verifyPassword } from "better-auth/crypto";
 import { twoFactor } from "better-auth/plugins";
 import type { Pool } from "pg";
-import { getPool } from "@/lib/db";
+import { getPool, query } from "@/lib/db";
 import { errorFields, log, type LogLevel } from "@/lib/log";
 import { sendMail, type Mail } from "@/lib/mail";
 import {
@@ -18,9 +18,16 @@ import {
   readAuthEnv,
 } from "./config";
 import { TIME_ZONE_COOKIE } from "@/lib/accounts/time-zone-rules";
-import { isAccountOpen, recordSignIn } from "./account-state";
+import {
+  holdsPassword,
+  isAccountOpen,
+  readPassword,
+  recordSignIn,
+} from "./account-state";
 import {
   keepDevice,
+  notedPassword,
+  notePassword,
   notePasswordReset,
   settleAttempt,
   takeCodeAttempt,
@@ -28,8 +35,10 @@ import {
   takeResetRequest,
   type HookContext,
 } from "./attempts";
+import { readAppAddress } from "@/lib/apps/address-rules";
+import { readAppSignIn } from "@/lib/apps/sign-in";
 import { isInstanceAdmin } from "./instance-admin";
-import { NEW_PASSWORD_PATH } from "./routes";
+import { APP_PARAM, NEW_PASSWORD_PATH, passwordPath } from "./routes";
 import {
   claimTotpStep,
   matchingTotpStep,
@@ -113,14 +122,44 @@ async function claimTotpCode(ctx: HookContext, userId: string): Promise<void> {
   }
 }
 
+/**
+ * Whether the account still has the password this request started with. Asked after something was created,
+ * so that a new password either finds and ends that or is seen here.
+ */
+async function isUpToDate(accountId: string): Promise<boolean> {
+  const noted = notedPassword();
+  // Without a request it is the app itself.
+  return noted === undefined || (await holdsPassword(accountId, noted));
+}
+
+/**
+ * The app whose sign-in somebody comes from who asks for a new password, read from nothing but its address. Only one that
+ * shows itself there: a mail of Buketz carries no word that somebody else made up.
+ */
+async function appToReturnTo(ctx: HookContext): Promise<string | null> {
+  const { redirectTo } = (ctx.body ?? {}) as { redirectTo?: unknown };
+  if (typeof redirectTo !== "string" || !URL.canParse(redirectTo)) return null;
+  const address = readAppAddress(
+    new URL(redirectTo).searchParams.get(APP_PARAM),
+  );
+  return address && (await readAppSignIn(address)) ? address : null;
+}
+
+const refuseSignIn = () =>
+  APIError.from("UNAUTHORIZED", BASE_ERROR_CODES.INVALID_EMAIL_OR_PASSWORD);
+
 export function createAuth(deps: Partial<AuthDeps> = {}) {
   const { publicUrl, secret } = readAuthEnv();
   const deliver = deps.sendMail ?? sendMail;
   const mailText = deps.passwordMailText ?? resetMailText;
   const deliverInBackground = deps.deliverInBackground ?? true;
-  const requestReset = (email: string): Promise<unknown> =>
+  const requestReset = (email: string, app: string | null): Promise<unknown> =>
     auth.api.requestPasswordReset({
-      body: { email, redirectTo: new URL(NEW_PASSWORD_PATH, publicUrl).href },
+      body: {
+        email,
+        redirectTo: new URL(passwordPath(NEW_PASSWORD_PATH, app), publicUrl)
+          .href,
+      },
     });
 
   const auth = betterAuth({
@@ -150,6 +189,13 @@ export function createAuth(deps: Partial<AuthDeps> = {}) {
         if (!(await isAccountOpen(user.id))) return;
         await deliver({ to: user.email, ...mailText(url) });
       },
+      password: {
+        verify: async (data) => {
+          const isRight = await verifyPassword(data);
+          if (isRight) notePassword(data.hash);
+          return isRight;
+        },
+      },
       onPasswordReset: async ({ user }) => notePasswordReset(user.email),
     },
 
@@ -175,19 +221,53 @@ export function createAuth(deps: Partial<AuthDeps> = {}) {
           // Every way in ends here. The same answer as for a wrong password, after the same work.
           before: async (session) => {
             if (!(await isAccountOpen(session.userId))) {
-              throw APIError.from(
-                "UNAUTHORIZED",
-                BASE_ERROR_CODES.INVALID_EMAIL_OR_PASSWORD,
-              );
+              throw refuseSignIn();
             }
           },
           // With a second factor the password opens a session as well, which Better Auth takes back.
-          after: async (session, ctx) =>
-            recordSignIn(
+          after: async (session, ctx) => {
+            // A change of the password opens its session with the new one.
+            if (
+              ctx?.path !== "/change-password" &&
+              !(await isUpToDate(session.userId))
+            ) {
+              await query("DELETE FROM auth_session WHERE id = $1", [
+                session.id,
+              ]);
+              throw refuseSignIn();
+            }
+            await recordSignIn(
               session.userId,
               ctx?.path === "/sign-in/email",
               ctx?.getCookie(TIME_ZONE_COOKIE),
-            ),
+            );
+          },
+        },
+      },
+      verification: {
+        create: {
+          // The first of the two rows of a sign-in that waits for its second factor names the account.
+          after: async ({ id, value }, ctx) => {
+            if (ctx?.path !== "/sign-in/email" || value === "0") return;
+            if (await isUpToDate(value)) return;
+            await query("DELETE FROM auth_verification WHERE id = $1", [id]);
+            throw refuseSignIn();
+          },
+        },
+      },
+      account: {
+        update: {
+          // The database ends everything but this session, and refuses if the password is another by now.
+          before: async (_, ctx) => {
+            if (ctx?.path !== "/change-password") return;
+            const session = await getSessionFromCtx(ctx);
+            return {
+              data: {
+                changedIn: session?.session.id,
+                formerPassword: notedPassword(),
+              },
+            };
+          },
         },
       },
     },
@@ -214,6 +294,22 @@ export function createAuth(deps: Partial<AuthDeps> = {}) {
         refreshTokenExpiresAt: "refresh_token_expires_at",
         createdAt: "created_at",
         updatedAt: "updated_at",
+      },
+      additionalFields: {
+        changedIn: {
+          type: "string",
+          required: false,
+          input: false,
+          returned: false,
+          fieldName: "changed_in",
+        },
+        formerPassword: {
+          type: "string",
+          required: false,
+          input: false,
+          returned: false,
+          fieldName: "former_password",
+        },
       },
     },
 
@@ -270,9 +366,11 @@ export function createAuth(deps: Partial<AuthDeps> = {}) {
           const email = await takeResetRequest(ctx);
           if (!email) return;
           // Whether there is an account is looked up apart from the answer, so its time tells nothing.
-          requestReset(email).catch((error: unknown) =>
-            log("error", "password reset failed", errorFields(error)),
-          );
+          appToReturnTo(ctx)
+            .then((app) => requestReset(email, app))
+            .catch((error: unknown) =>
+              log("error", "password reset failed", errorFields(error)),
+            );
           return ctx.json({
             status: true,
             message:
@@ -284,6 +382,8 @@ export function createAuth(deps: Partial<AuthDeps> = {}) {
         }
         const accountId = await codeAccount(ctx);
         if (!accountId) return;
+        const session = await getSessionFromCtx(ctx);
+        notePassword(await readPassword(accountId, session?.session.id));
         await takeCodeAttempt(accountId);
         // Last, so that a request rejected above does not use up its code.
         if (ctx.path === "/two-factor/verify-totp") {

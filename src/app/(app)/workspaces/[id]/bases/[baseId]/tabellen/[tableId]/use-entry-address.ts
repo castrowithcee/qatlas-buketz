@@ -1,5 +1,5 @@
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { use, useEffect, useRef, useState } from "react";
+import { use, useEffect, useEffectEvent, useRef, useState } from "react";
 import { IsRefreshing } from "@/app/_ui/live-place";
 import {
   COMMENT_PARAM,
@@ -46,12 +46,6 @@ export function useEntryAddress(): EntryAddress {
   // The router can miss a change of the history that comes while it loads something, then it still tells of the
   // entry before. What counts is the address of the window, which it only has once it is done with a page.
   const [id, setId] = useState(asked);
-  useEffect(() => {
-    const follow = () => setId(entryNow());
-    follow();
-    window.addEventListener("popstate", follow);
-    return () => window.removeEventListener("popstate", follow);
-  }, [asked]);
   const view = addressWith(path, params.toString(), null);
   const [isPage, setPage] = useState(id !== null);
   if (isPage && id === null) setPage(false);
@@ -60,6 +54,8 @@ export function useEntryAddress(): EntryAddress {
   const behind = useRef<string>(null);
   /** Going back takes a moment, and a second time would leave the view. */
   const isLeaving = useRef(false);
+  /** Chosen meanwhile. Opened at once, it would go with the entry that is being closed. */
+  const chosen = useRef<string>(null);
 
   const router = useRouter();
   const isRefreshing = use(IsRefreshing);
@@ -74,25 +70,44 @@ export function useEntryAddress(): EntryAddress {
     router.replace(pathname + search, { scroll: false });
   }
   useEffect(() => {
-    isLeaving.current = false;
     if (id === null) behind.current = view;
   }, [id, view]);
+
+  function show(next: string) {
+    // Another entry takes the place of the open one, so that closing still leads back to the view.
+    const how = entryNow() === null ? "pushState" : "replaceState";
+    window.history[how](null, "", addressNow(next));
+    tellRouter();
+    setId(next);
+  }
+  const follow = useEffectEvent(() => {
+    const now = entryNow();
+    if (now === null) isLeaving.current = false;
+    const next = chosen.current;
+    if (isLeaving.current || next === null) return setId(now);
+    chosen.current = null;
+    show(next);
+  });
+  useEffect(() => {
+    const onBack = () => {
+      isLeaving.current = false;
+      follow();
+    };
+    follow();
+    window.addEventListener("popstate", onBack);
+    return () => window.removeEventListener("popstate", onBack);
+  }, [asked]);
 
   return {
     id,
     isPage,
     view,
     open(next) {
-      const now = entryNow();
-      if (next === now) return;
-      isLeaving.current = false;
-      // Another entry takes the place of the open one, so that closing still leads back to the view.
-      const how = now === null ? "pushState" : "replaceState";
-      window.history[how](null, "", addressNow(next));
-      tellRouter();
-      setId(next);
+      if (isLeaving.current) chosen.current = next;
+      else if (next !== entryNow()) show(next);
     },
     close() {
+      chosen.current = null;
       if (isLeaving.current) return;
       if (isPage || behind.current !== view) {
         window.history.replaceState(null, "", addressNow(null));

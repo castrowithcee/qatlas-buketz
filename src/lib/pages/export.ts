@@ -37,7 +37,13 @@ import {
   versionIsSeen,
 } from "./content-sql";
 import { selectTitles } from "./content-titles";
-import { lastChangeSql, seesPastSql, UUID, type LastChange } from "./read";
+import {
+  lastChangeSql,
+  PROTECTION,
+  seesPastSql,
+  UUID,
+  type LastChange,
+} from "./read";
 import type { PageProtection } from "./rules";
 import type { PageVersion } from "./versions";
 
@@ -115,7 +121,7 @@ export function listPagesForExport(
       `SELECT p.id, CASE WHEN pl.kind = 'project' THEN p.place_id END AS "projectId",
               CASE WHEN pl.kind = 'teamspace' THEN p.place_id END AS "teamspaceId",
               ${scope === "own" ? `CASE WHEN pl.kind = 'personal' THEN p.place_id END AS "personalId",` : ""}
-              p.parent_id AS "parentId", p.position::text AS position, p.title, p.type_id AS type, p.protection,
+              p.parent_id AS "parentId", p.position::text AS position, p.title, p.type_id AS type, ${PROTECTION} AS protection,
               (SELECT COALESCE(json_agg(json_build_object(
                         'direction', e.direction, 'origin', e.origin, 'kind', e.kind, 'id', e.id)
                         ORDER BY e.direction, e.origin, e.kind, e.id), '[]'::json)
@@ -247,6 +253,7 @@ async function withoutPrivate(
       WHERE f.id = ANY ($1::uuid[]) AND f.place_id <> $2 AND f.place_id IN (${PRIVATE_PLACES})
      UNION SELECT b.id FROM board b
       WHERE b.id = ANY ($1::uuid[]) AND b.place_id <> $2 AND b.place_id IN (${PRIVATE_PLACES})
+     UNION SELECT a.id FROM app.apps_on_page($2, $1::uuid[]) a WHERE a.is_private
      UNION SELECT t.id FROM task t
       WHERE t.id = ANY ($1::uuid[]) AND ${isPrivateTaskSql("t.id")}
         AND NOT EXISTS (SELECT 1 FROM task_project tp WHERE tp.task_id = t.id AND tp.project_id = $2)

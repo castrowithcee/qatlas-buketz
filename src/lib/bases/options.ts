@@ -9,7 +9,7 @@ import { hasOptions } from "@/lib/fields/value";
 import { recordChange } from "@/lib/sync";
 import { seesTable, selectBaseField } from "./fields";
 import { isInKeptFormula, outdateFormulas } from "./formula-store";
-import { lockBase, UUID, type Refused } from "./shared";
+import { changingBase, lockWritableBase, UUID, type Refused } from "./shared";
 
 /**
  * The options of a select field of a table, in their order. They are deactivated, never removed,
@@ -94,7 +94,7 @@ async function lockField(
   tableId: string,
   fieldId: string,
 ) {
-  const base = await lockBase(client, baseId);
+  const base = await lockWritableBase(client, baseId);
   if (base.status !== "ok") return base;
   const field = (await seesTable(client, baseId, tableId))
     ? await selectBaseField(client, tableId, fieldId)
@@ -133,26 +133,23 @@ export async function createBaseFieldOption(
 ): Promise<CreateBaseFieldOptionResult> {
   const name = normalizeEntryName(input.name);
   if (name === null) return { status: "invalid_name" };
-  return withActingAccount<CreateBaseFieldOptionResult>(
-    actor,
-    async (client) => {
-      const locked = await lockField(client, baseId, tableId, fieldId);
-      if (locked.status !== "ok") return locked;
-      const { workspaceId, field } = locked;
-      if (!hasOptions(field.type)) return { status: "no_options" };
-      const id = randomUUID();
-      await client.query(
-        `INSERT INTO base_field_option (id, workspace_id, base_id, table_id, field_id, name, color, position)
+  return changingBase<CreateBaseFieldOptionResult>(actor, async (client) => {
+    const locked = await lockField(client, baseId, tableId, fieldId);
+    if (locked.status !== "ok") return locked;
+    const { workspaceId, field } = locked;
+    if (!hasOptions(field.type)) return { status: "no_options" };
+    const id = randomUUID();
+    await client.query(
+      `INSERT INTO base_field_option (id, workspace_id, base_id, table_id, field_id, name, color, position)
          SELECT $1::uuid, $2::uuid, $3::uuid, $4::uuid, $5::uuid, $6::text, $7::text,
                 COALESCE(max(position), 0) + 1
            FROM base_field_option WHERE field_id = $5`,
-        [id, workspaceId, baseId, tableId, field.id, name, input.color],
-      );
-      const option = (await selectOption(client, field.id, id))!;
-      await recordOption(client, workspaceId, baseId, option);
-      return { status: "created", option };
-    },
-  );
+      [id, workspaceId, baseId, tableId, field.id, name, input.color],
+    );
+    const option = (await selectOption(client, field.id, id))!;
+    await recordOption(client, workspaceId, baseId, option);
+    return { status: "created", option };
+  });
 }
 
 export type ChangeBaseFieldOptionResult =
@@ -180,60 +177,57 @@ export async function changeBaseFieldOption(
   const name =
     change.name === undefined ? undefined : normalizeEntryName(change.name);
   if (name === null) return { status: "invalid_name" };
-  return withActingAccount<ChangeBaseFieldOptionResult>(
-    actor,
-    async (client) => {
-      const locked = await lockField(client, baseId, tableId, fieldId);
-      if (locked.status !== "ok") return locked;
-      const { workspaceId, field } = locked;
-      const before = await selectOption(client, field.id, optionId);
-      if (!before) return { status: "not_found" };
-      if (!hasOptions(field.type)) return { status: "no_options" };
-      const conflict = await lockVersion(
+  return changingBase<ChangeBaseFieldOptionResult>(actor, async (client) => {
+    const locked = await lockField(client, baseId, tableId, fieldId);
+    if (locked.status !== "ok") return locked;
+    const { workspaceId, field } = locked;
+    const before = await selectOption(client, field.id, optionId);
+    if (!before) return { status: "not_found" };
+    if (!hasOptions(field.type)) return { status: "no_options" };
+    const conflict = await lockVersion(
+      client,
+      "base_field_option",
+      before.id,
+      change.version,
+    );
+    if (conflict) return conflict;
+    let position: string | null = null;
+    if (change.after !== undefined) {
+      position = await positionBehind(
         client,
-        "base_field_option",
+        {
+          table: "base_field_option",
+          ownerColumn: "field_id",
+          ownerId: field.id,
+        },
         before.id,
-        change.version,
+        change.after?.toLowerCase() ?? null,
       );
-      if (conflict) return conflict;
-      let position: string | null = null;
-      if (change.after !== undefined) {
-        position = await positionBehind(
-          client,
-          {
-            table: "base_field_option",
-            ownerColumn: "field_id",
-            ownerId: field.id,
-          },
-          before.id,
-          change.after?.toLowerCase() ?? null,
-        );
-        if (position === null) return { status: "invalid_after" };
-      }
-      await client.query(
-        `UPDATE base_field_option
+      if (position === null) return { status: "invalid_after" };
+    }
+    await client.query(
+      `UPDATE base_field_option
             SET name = COALESCE($2::text, name), color = COALESCE($3::text, color),
                 active = COALESCE($4::boolean, active), position = COALESCE($5::numeric, position)
           WHERE id = $1`,
-        [
-          before.id,
-          name ?? null,
-          change.color ?? null,
-          change.active ?? null,
-          position,
-        ],
-      );
-      const option = (await selectOption(client, field.id, before.id))!;
-      if (
-        option.name !== before.name &&
-        (await isInKeptFormula(client, field.id))
-      ) {
-        await outdateFormulas(client, [tableId]);
-      }
-      if (option.version !== before.version) {
-        await recordOption(client, workspaceId, baseId, option);
-      }
-      return { status: "changed", option };
-    },
-  );
+      [
+        before.id,
+        name ?? null,
+        change.color ?? null,
+        change.active ?? null,
+        position,
+      ],
+    );
+    const option = (await selectOption(client, field.id, before.id))!;
+    if (
+      option.name !== before.name &&
+      (await isInKeptFormula(client, field.id))
+    ) {
+      await outdateFormulas(client, [tableId]);
+    }
+    if (option.version !== before.version) {
+      await recordOption(client, workspaceId, baseId, option);
+    }
+    return { status: "changed", option };
+  });
 }

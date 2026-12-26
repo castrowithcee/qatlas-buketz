@@ -2,25 +2,34 @@ import { randomUUID } from "node:crypto";
 import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
 import { normalizeBaseDescription, normalizeBaseName } from "@/lib/bases/rules";
-import { lockBase, type Refused } from "@/lib/bases/shared";
+import {
+  changingBase,
+  lockBase,
+  type LockRefused,
+  type Refused,
+} from "@/lib/bases/shared";
 import { withActingAccount } from "@/lib/db";
 import { positionBehind } from "@/lib/db/position";
 import { lockVersion, type VersionConflict } from "@/lib/db/version";
 import { isSymbolName } from "@/lib/symbols/library";
 import { normalizeSymbolColor } from "@/lib/symbols/rules";
+import { lockPlace } from "@/lib/places";
 import { recordChange } from "@/lib/sync";
+import { checkAppAddress } from "./address-rules";
 import {
   bytesOf,
   copyViews,
   EMPTY_APP,
   findGaps,
   MAX_VIEWS_BYTES,
+  pictureVersion,
   readApp,
   refusedGaps,
   showApp,
   type AppDocument,
   type AppGap,
   type AppIssue,
+  type AppViews,
 } from "./format";
 import {
   selectApp,
@@ -32,6 +41,7 @@ import {
   type ManagedApp,
 } from "./read";
 import { loadAppSource } from "./source";
+import { buildPage, type AppPageInput, type AppPageRefusal } from "./templates";
 
 /**
  * Building and publishing apps, with project.manage in the base while it is not archived. What an app is called
@@ -49,7 +59,7 @@ export async function selectShown(
   appId: string,
 ): Promise<string | null> {
   const { rows } = await client.query<{ shown: string }>(
-    `SELECT row(a.name, a.description, a.icon, a.color, a.position, a.shown_since)::text AS shown
+    `SELECT row(a.name, a.description, a.icon, a.color, a.position, a.shown_since, a.address)::text AS shown
        FROM published_base_app a WHERE a.base_id = $1 AND a.id = $2`,
     [baseId, appId],
   );
@@ -175,12 +185,13 @@ async function addApp(
   { name, description, icon, color }: Look,
   document: AppDocument,
   behind: string | null,
+  showsAtSignIn = true,
 ): Promise<BaseApp> {
   const { workspaceId, baseId } = base;
   const id = randomUUID();
   await client.query(
-    `INSERT INTO base_app (id, workspace_id, base_id, name, description, icon, color, position)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+    `INSERT INTO base_app (id, workspace_id, base_id, name, description, icon, color, position, shows_at_sign_in)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
     [
       id,
       workspaceId,
@@ -190,6 +201,7 @@ async function addApp(
       icon,
       color,
       await positionIn(client, baseId, id, behind),
+      showsAtSignIn,
     ],
   );
   await client.query(
@@ -202,20 +214,36 @@ async function addApp(
 }
 
 export type CreateBaseAppResult =
-  { status: "created"; app: BaseApp } | InvalidLook | InvalidApp | Refused;
+  | { status: "created"; app: BaseApp }
+  | InvalidLook
+  | InvalidApp
+  | AppPageRefusal
+  /** locked, restricted: only for a template with views that the base does not have yet. */
+  | Refused;
 
-/** Adds an app behind all others, without pages unless a document is given. It is not published. */
+/**
+ * Adds an app behind all others, without pages unless a document is given or a template for the first one. It is not
+ * published.
+ */
 export async function createBaseApp(
   actor: Actor,
   baseId: string,
-  input: Partial<Look> & { name: string; document?: unknown },
+  input: Partial<Look> & { name: string } & (
+      | { document?: unknown; page?: undefined }
+      | { document?: undefined; page: AppPageInput }
+    ),
 ): Promise<CreateBaseAppResult> {
   const checked = checkLook(input);
   if (checked.status !== "ok") return checked;
-  return withActingAccount<CreateBaseAppResult>(actor, async (client) => {
+  return changingBase<CreateBaseAppResult>(actor, async (client) => {
     const base = await lockBase(client, baseId);
     if (base.status !== "ok") return base;
-    const { document: sent = EMPTY_APP } = input;
+    let { document: sent = EMPTY_APP } = input;
+    if (input.page) {
+      const built = await buildPage(client, actor, baseId, input.page);
+      if (built.status !== "ok") return built;
+      sent = { ...EMPTY_APP, pages: [built.page] };
+    }
     const document = checkDocument(sent, EMPTY_APP);
     if (document.status !== "ok") return document;
     const source = await loadAppSource(client, baseId, null, [document.app], {
@@ -239,7 +267,9 @@ export async function createBaseApp(
 }
 
 export type DuplicateBaseAppResult =
-  { status: "created"; app: BaseApp } | { status: "invalid_name" } | Refused;
+  | { status: "created"; app: BaseApp }
+  | { status: "invalid_name" }
+  | LockRefused;
 
 /** Adds a copy of the draft directly behind its app, under another name. It is not published. */
 export async function duplicateBaseApp(
@@ -262,6 +292,7 @@ export async function duplicateBaseApp(
       { ...original, name },
       draft.document,
       original.id,
+      original.management.showsAtSignIn,
     );
     return { status: "created", app };
   });
@@ -269,13 +300,22 @@ export async function duplicateBaseApp(
 
 export type ChangeBaseAppResult =
   | { status: "changed"; app: BaseApp }
-  /** invalid_after: the app itself or none of this base. */
-  | { status: "invalid_after" }
+  /** invalid_after: the app itself or none of this base. address_taken: by any other app of the instance. */
+  | {
+      status:
+        | "invalid_after"
+        | "invalid_address"
+        | "reserved_address"
+        | "address_taken";
+    }
   | InvalidLook
-  | Refused
+  | LockRefused
   | VersionConflict;
 
-/** Changes what the app is called and looks like, and moves it. It counts at once, also for a published one. */
+/**
+ * Changes what the app is called and looks like, its address and its place. It counts at once, also for a published one.
+ * A former name in the address goes on leading to the app, and no other app gets it.
+ */
 export async function changeBaseApp(
   actor: Actor,
   baseId: string,
@@ -285,10 +325,19 @@ export async function changeBaseApp(
     version: number;
     /** The app to stand directly behind, null for the front. */
     after?: string | null;
+    /** The name in its address, null for none. */
+    address?: string | null;
+    showsAtSignIn?: boolean;
   },
 ): Promise<ChangeBaseAppResult> {
   const checked = checkLook(change);
   if (checked.status !== "ok") return checked;
+  let { address } = change;
+  if (typeof address === "string") {
+    const chosen = checkAppAddress(address);
+    if (chosen.status !== "ok") return chosen;
+    address = chosen.address;
+  }
   return withActingAccount<ChangeBaseAppResult>(actor, async (client) => {
     const base = await lockBase(client, baseId);
     if (base.status !== "ok") return base;
@@ -311,12 +360,20 @@ export async function changeBaseApp(
       );
       if (position === null) return { status: "invalid_after" };
     }
+    if (address && address !== before.address) {
+      const { rows } = await client.query<{ held: boolean }>(
+        "SELECT app.hold_app_address($1, $2) AS held",
+        [before.id, address],
+      );
+      if (!rows[0]!.held) return { status: "address_taken" };
+    }
     const shown = await selectShown(client, baseId, before.id);
     const { look } = checked;
     await client.query(
       `UPDATE base_app SET name = COALESCE($2::text, name), description = COALESCE($3::text, description),
               icon = CASE WHEN $4::boolean THEN $5::text ELSE icon END,
-              color = CASE WHEN $6::boolean THEN $7::text ELSE color END, position = $8::numeric
+              color = CASE WHEN $6::boolean THEN $7::text ELSE color END, position = $8::numeric,
+              address = $9::text, shows_at_sign_in = $10::boolean
         WHERE id = $1`,
       [
         before.id,
@@ -327,6 +384,8 @@ export async function changeBaseApp(
         look.color !== undefined,
         look.color ?? null,
         position,
+        address === undefined ? before.address : address,
+        change.showsAtSignIn ?? before.management.showsAtSignIn,
       ],
     );
     const app = (await selectApp(client, baseId, before.id))!;
@@ -349,7 +408,7 @@ async function lockDraft(
   version: number,
 ): Promise<
   | { status: "ok"; base: Base; id: string; document: AppDocument }
-  | Refused
+  | LockRefused
   | VersionConflict
 > {
   const base = await lockBase(client, baseId, "FOR SHARE");
@@ -365,7 +424,7 @@ async function lockDraft(
 }
 
 export type SaveBaseAppDraftResult =
-  { status: "saved"; draft: BaseAppDraft } | Refused | VersionConflict;
+  { status: "saved"; draft: BaseAppDraft } | LockRefused | VersionConflict;
 
 async function writeDraft(
   client: PoolClient,
@@ -441,6 +500,35 @@ export function restoreBaseAppVersion(
   });
 }
 
+/**
+ * The last publication, and whether publishing this document with these copies would give the same: the names of the
+ * entries are taken from the tables as they are now, and so is the picture behind the sign-in. One that is gone gives
+ * nothing new to publish. Null while there is none.
+ */
+export async function compareWithLast(
+  client: PoolClient,
+  baseId: string,
+  appId: string,
+  document: AppDocument,
+  views: AppViews,
+  picture: number | null,
+): Promise<{ number: number; same: boolean } | null> {
+  const { rows } = await client.query<{ number: number; same: boolean }>(
+    `SELECT v.number, v.document = $2::jsonb AND v.views = $3::jsonb
+              AND v.names = app.app_entry_names($4, $2::jsonb, $3::jsonb)
+              AND ($5::integer IS NULL OR v.sign_in_file_version IS NOT DISTINCT FROM $5::integer) AS same
+       FROM base_app_version v WHERE v.app_id = $1 ORDER BY v.number DESC LIMIT 1`,
+    [appId, JSON.stringify(document), JSON.stringify(views), baseId, picture],
+  );
+  return rows[0] ?? null;
+}
+
+/** What is looked at again under the locks of publishing. Something other than null stops it and is the result. */
+export type PublishCheck<R> = (
+  client: PoolClient,
+  publication: { appId: string; document: AppDocument; views: AppViews },
+) => Promise<R | null>;
+
 export type PublishBaseAppResult =
   | {
       status: "published";
@@ -452,65 +540,87 @@ export type PublishBaseAppResult =
     }
   /** The views it names have more than MAX_VIEWS_BYTES of settings. */
   | { status: "views_too_large" }
-  | Refused
+  /** Everybody on the internet would see what is new, so a token does not publish a public app. */
+  | { status: "is_public" }
+  | LockRefused
   | VersionConflict;
 
 /**
  * Shows the draft to everybody who may use the app, with a copy of the views it names and with the fields whose
  * values are the names of its entries from then on.
  */
-export function publishBaseApp(
+export function publishBaseApp<Stopped = never>(
   actor: Actor,
   baseId: string,
   appId: string,
   input: { /** Of the draft. */ version: number },
-): Promise<PublishBaseAppResult> {
-  return withActingAccount<PublishBaseAppResult>(actor, async (client) => {
-    const locked = await lockDraft(client, baseId, appId, input.version);
-    if (locked.status !== "ok") return locked;
-    const { base, id, document } = locked;
-    const source = await loadAppSource(client, baseId, id, [document], {
-      holds: true,
-    });
-    const gaps = findGaps(document, source);
-    const views = copyViews(document, source.views, source.tables);
-    if (bytesOf(views) > MAX_VIEWS_BYTES) return { status: "views_too_large" };
+  check?: PublishCheck<Stopped>,
+): Promise<PublishBaseAppResult | Stopped> {
+  return withActingAccount<PublishBaseAppResult | Stopped>(
+    actor,
+    async (client) => {
+      // Access is changed under this lock, so none is given between the check and the publication.
+      if (check) await lockPlace(client, baseId);
+      const locked = await lockDraft(client, baseId, appId, input.version);
+      if (locked.status !== "ok") return locked;
+      const { base, id, document } = locked;
+      const { rows } = await client.query<{ may: boolean }>(
+        "SELECT app.may_publish_app($1) AS may",
+        [id],
+      );
+      if (!rows[0]!.may) return { status: "is_public" };
+      const source = await loadAppSource(client, baseId, id, [document], {
+        holds: true,
+      });
+      const gaps = findGaps(document, source);
+      const views = copyViews(document, source.views, source.tables);
+      if (bytesOf(views) > MAX_VIEWS_BYTES)
+        return { status: "views_too_large" };
 
-    const [app, copies] = [document, views].map((it) => JSON.stringify(it));
-    const { rows } = await client.query<{ number: number; same: boolean }>(
-      `SELECT v.number, v.document = $2::jsonb AND v.views = $3::jsonb
-                AND v.names = app.app_entry_names($4, $2::jsonb, $3::jsonb) AS same
-         FROM base_app_version v WHERE v.app_id = $1 ORDER BY v.number DESC LIMIT 1`,
-      [id, app, copies, baseId],
-    );
-    const last = rows[0];
-    if (!last?.same) {
-      const before = await selectShown(client, baseId, id);
-      await client.query(
-        `INSERT INTO base_app_version
-           (app_id, workspace_id, base_id, number, document, views, names, shown, shown_since)
+      const stopped = await check?.(client, { appId: id, document, views });
+      if (stopped) return stopped;
+
+      const [app, copies] = [document, views].map((it) => JSON.stringify(it));
+      const picture = pictureVersion(document, source);
+      const last = await compareWithLast(
+        client,
+        baseId,
+        id,
+        document,
+        views,
+        picture,
+      );
+      if (!last?.same) {
+        const before = await selectShown(client, baseId, id);
+        await client.query(
+          `INSERT INTO base_app_version
+           (app_id, workspace_id, base_id, number, document, views, names, shown, shown_since,
+            sign_in_file_version)
          VALUES ($1::uuid, $2::uuid, $3::uuid, $4::integer, $5::jsonb, $6::jsonb,
                  app.app_entry_names($3::uuid, $5::jsonb, $6::jsonb), $7::jsonb,
                  COALESCE((SELECT v.shown_since FROM base_app_version v
-                            WHERE v.app_id = $1::uuid AND v.number = $4::integer - 1 AND v.shown = $7::jsonb), now()))`,
-        [
-          id,
-          base.workspaceId,
-          baseId,
-          (last?.number ?? 0) + 1,
-          app,
-          copies,
-          JSON.stringify(showApp({ app: document, views })),
-        ],
-      );
-      await recordApp(client, base, id, before);
-    }
-    const published = (await selectApp(client, baseId, id))!;
-    return {
-      status: "published",
-      app: toResult(published),
-      isNew: !last?.same,
-      gaps,
-    };
-  });
+                            WHERE v.app_id = $1::uuid AND v.number = $4::integer - 1 AND v.shown = $7::jsonb), now()),
+                 $8::integer)`,
+          [
+            id,
+            base.workspaceId,
+            baseId,
+            (last?.number ?? 0) + 1,
+            app,
+            copies,
+            JSON.stringify(showApp({ app: document, views })),
+            picture,
+          ],
+        );
+        await recordApp(client, base, id, before);
+      }
+      const published = (await selectApp(client, baseId, id))!;
+      return {
+        status: "published",
+        app: toResult(published),
+        isNew: !last?.same,
+        gaps,
+      };
+    },
+  );
 }

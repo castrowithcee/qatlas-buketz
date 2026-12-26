@@ -293,6 +293,7 @@ const PARAMETERS: Record<string, (path: string) => string[]> = {
         ? common.projectView
         : common.workspaceView,
   ],
+  formId: () => [other.view],
   previewId: () => [common.preview],
   boardId: () => [around.board!],
   elementId: () => [around.element!],
@@ -310,6 +311,9 @@ const PARAMETERS: Record<string, (path: string) => string[]> = {
 };
 const HIT_FIELDS =
   "kind,id,title,titleMatches,parent,path,pageType,workspace,place,excerpt,section,contentState,updatedOn,updatedAt,person,deletion";
+const CLEANUPS = ["unused", "archived", "not_opened", "old_versions"].map(
+  (list) => `list=${list}`,
+);
 /** What some operations have to be asked with. The others are asked without anything. */
 const QUERIES: Record<string, () => string[]> = {
   "/api/v1/workspaces/{workspaceId}/project-counts": () => ["groupBy=status"],
@@ -351,6 +355,11 @@ const QUERIES: Record<string, () => string[]> = {
   "/api/v1/teamspaces/{teamspaceId}/files/search": () => ["name=e"],
   "/api/v1/personal-areas/{personalId}/files/search": () => ["name=e"],
   "/api/v1/bases/{baseId}/files/search": () => ["name=e"],
+  "/api/v1/workspaces/{workspaceId}/file-cleanup": () => CLEANUPS,
+  "/api/v1/projects/{projectId}/file-cleanup": () => CLEANUPS,
+  "/api/v1/teamspaces/{teamspaceId}/file-cleanup": () => CLEANUPS,
+  "/api/v1/bases/{baseId}/file-cleanup": () => CLEANUPS,
+  "/api/v1/personal-areas/{personalId}/file-cleanup": () => CLEANUPS,
   "/api/v1/pages/{pageId}/content": () => ["format=json", "format=html"],
   "/api/v1/shared-pages/{pageId}/content": () => [
     "format=markdown",
@@ -447,6 +456,9 @@ INSERT INTO app.base_view (id, workspace_id, base_id, table_id, created_by, name
   VALUES ('${other.view}', '${ws.own}', '${T.base}', '${other.table}', '${ids.member}', '${hidden.view}', 'table', '{}', 1);
 INSERT INTO app.base_page_view (id, workspace_id, base_id, table_id, page_id, presentation, options)
   VALUES ('${other.view}', '${ws.own}', '${T.base}', '${other.table}', '${page.shared}', 'table', '{}');
+INSERT INTO app.base_page_form (id, workspace_id, base_id, table_id, page_id, settings)
+  VALUES ('${other.view}', '${ws.own}', '${T.base}', '${other.table}', '${page.shared}',
+          '{"title": "${hidden.view}", "fields": [{"fieldId": "${other.column}"}]}');
 INSERT INTO app.base_app (id, workspace_id, base_id, name, position) VALUES ('${other.app}', '${ws.own}', '${T.base}', '${hidden.app}', 1);
 INSERT INTO app.base_app_draft (id, workspace_id, base_id, document)
   SELECT id, workspace_id, base_id, '{"version": 1, "pages": []}' FROM app.base_app WHERE id = '${other.app}';

@@ -32,6 +32,7 @@ import {
   versionOptions,
   type TypeName,
 } from "./page-history-data";
+import { lockOf } from "./page-locked";
 import { PageTreeButton } from "./page-tree-panel";
 import { Sign } from "./symbol";
 import {
@@ -127,6 +128,7 @@ export async function PlacePageHistory({
       }}
     />
   );
+  const lock = lockOf(page, !page.mayChange);
   const shown = view === "from" && from ? from : to;
 
   return (
@@ -207,13 +209,14 @@ export async function PlacePageHistory({
                   />
                 </>
               )}
-              {creation.canCreate && page.protection === "locked" && (
+              {creation.canCreate && lock && (
                 <p className="text-muted text-sm">
-                  Die Seite ist gesperrt. Entsperre sie, um eine Fassung
-                  wiederherzustellen.
+                  {lock === "locked"
+                    ? "Die Seite ist gesperrt. Entsperre sie, um eine Fassung wiederherzustellen."
+                    : "Diese Seite dürfen nur bestimmte Personen bearbeiten. Nur sie können eine Fassung wiederherstellen."}
                 </p>
               )}
-              {creation.canCreate && page.protection === "none" && (
+              {creation.canCreate && !lock && (
                 <>
                   {from && restore(from, "Ältere Fassung")}
                   {from?.number !== to.number &&

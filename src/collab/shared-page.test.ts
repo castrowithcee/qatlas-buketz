@@ -32,6 +32,8 @@ const db = vi.hoisted(() => ({
   changes: [] as Uint8Array[],
   writers: [] as unknown[],
   isLocked: false,
+  /** Accounts that a restriction keeps from writing. */
+  excluded: [] as string[],
 }));
 
 type Row = Record<string, unknown>;
@@ -72,11 +74,12 @@ class Client {
       const share = this.isShared ? db.shares[this.account] : undefined;
       return share ? [{ ...page, canEdit: share === "edit" }] : [];
     }
-    if (sql.startsWith("SELECT protection = 'locked'")) {
-      return seen({ isLocked: db.isLocked });
+    const mayChange = !db.excluded.includes(this.account);
+    if (sql.startsWith("SELECT app.may_change_page(id)")) {
+      return seen({ mayChange, isLocked: db.isLocked });
     }
     if (sql.startsWith("SELECT s.format, p.protection = 'locked'")) {
-      return seen({ format: 1, isLocked: db.isLocked });
+      return seen({ format: 1, isLocked: db.isLocked || !mayChange });
     }
     if (sql.includes("FROM page_head WHERE page_id = $1 FOR UPDATE")) {
       const { length: revision } = db.changes;
@@ -154,6 +157,7 @@ beforeEach(() => {
   db.writers = [];
   db.shares = { [guest]: "edit" };
   db.isLocked = false;
+  db.excluded = [];
 });
 
 /** Opens the page as the account and changes it. */
@@ -214,6 +218,28 @@ describe("a page that somebody has through a share alone", () => {
     }
     expect(await checkAccess(accountActor(stranger), PAGE)).toBeNull();
     expect(db.changes).toEqual([]);
+  });
+
+  it("is only read by whoever is not on its list, in its place as through a share", async () => {
+    db.excluded = [guest, member];
+    db.isLocked = true;
+    for (const account of [guest, member]) {
+      const actor = accountActor(account);
+      expect(await checkAccess(actor, PAGE)).toBe("view");
+      expect(await change(account, add({ type: "divider" }))).toEqual({
+        status: "restricted",
+      });
+    }
+    db.isLocked = false;
+    db.excluded = [member];
+    expect(await checkAccess(accountActor(guest), PAGE)).toBe("edit");
+    expect(await change(guest, add({ type: "divider" }))).toMatchObject({
+      status: "stored",
+    });
+    expect(await change(member, add({ type: "divider" }))).toEqual({
+      status: "restricted",
+    });
+    expect(db.writers).toEqual([guest]);
   });
 
   it("takes a change in the name of its author", async () => {

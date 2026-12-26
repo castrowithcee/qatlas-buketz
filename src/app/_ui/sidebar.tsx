@@ -6,9 +6,11 @@ import { useSyncExternalStore, type Ref } from "react";
 import { ADMIN_PATH } from "@/lib/auth/routes";
 import { AccountMenu, type NavAccount } from "./account-menu";
 import { Button } from "./button";
+import type { DeletedPlace } from "./deleted-workspaces";
 import type { DevicePrefs } from "./device-prefs";
 import { Icon } from "./icons";
 import { Menu } from "./menu";
+import { useRestoreWorkspace } from "./restore-workspace";
 import {
   currentEntry,
   navEntries,
@@ -173,16 +175,23 @@ function EntryLink({
   );
 }
 
+const RESTORE = "restore:";
+
 export function WorkspaceSwitcher({
   workspaces,
+  deleted = [],
   selected,
   admin,
   onChoose,
+  onRestore,
 }: {
   workspaces: NavWorkspace[];
-  selected: NavWorkspace;
+  deleted?: DeletedPlace[];
+  /** Missing: all the account has are deleted ones. */
+  selected: NavWorkspace | undefined;
   admin: boolean;
   onChoose: (workspaceId: string) => void;
+  onRestore?: (workspace: DeletedPlace) => void;
 }) {
   const router = useRouter();
   return (
@@ -199,7 +208,21 @@ export function WorkspaceSwitcher({
               <span className="min-w-0 wrap-anywhere">{name}</span>
             </span>
           ),
-          checked: id === selected.id,
+          checked: id === selected?.id,
+        })),
+        ...deleted.map(({ id, name, left }, at) => ({
+          id: `${RESTORE}${id}`,
+          group: "Gelöscht",
+          separated: at === 0,
+          label: (
+            <span className="flex flex-wrap items-center gap-x-2">
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span className="wrap-anywhere">{name}</span>
+                <span className="text-muted text-xs">{left}</span>
+              </span>
+              <span className="text-accent">Zurückholen</span>
+            </span>
+          ),
         })),
         ...(admin
           ? [
@@ -214,17 +237,21 @@ export function WorkspaceSwitcher({
       ]}
       onSelect={(id) => {
         if (id === ADMIN_PATH) router.push(ADMIN_PATH);
-        else onChoose(id);
+        else if (id.startsWith(RESTORE)) {
+          onRestore?.(deleted.find((one) => RESTORE + one.id === id)!);
+        } else onChoose(id);
       }}
     >
-      <SymbolTile
-        kind="workspace"
-        id={selected.id}
-        name={selected.name}
-        size="mark"
-      />
-      <span className="min-w-0 truncate" title={selected.name}>
-        {selected.name}
+      {selected && (
+        <SymbolTile
+          kind="workspace"
+          id={selected.id}
+          name={selected.name}
+          size="mark"
+        />
+      )}
+      <span className="min-w-0 truncate" title={selected?.name}>
+        {selected?.name ?? "Kein Workspace"}
       </span>
       <Icon name="chevronsUpDown" className="text-muted size-3.5" />
     </Menu>
@@ -233,6 +260,7 @@ export function WorkspaceSwitcher({
 
 export function Sidebar({
   workspaces,
+  deleted,
   selected,
   account,
   pathname,
@@ -245,6 +273,7 @@ export function Sidebar({
   onSearch,
 }: {
   workspaces: NavWorkspace[];
+  deleted: DeletedPlace[];
   selected: NavWorkspace | undefined;
   account: NavAccount;
   pathname: string;
@@ -257,6 +286,7 @@ export function Sidebar({
   onSearch: () => void;
 }) {
   const rows = useRowActions(selected, pathname);
+  const restore = useRestoreWorkspace();
   const settings = selected && workspaceSettings(selected)[0];
   const entries = (section: NavEntry["section"]) =>
     navEntries(selected?.id ?? null, selected?.hasPersonal).filter(
@@ -281,12 +311,14 @@ export function Sidebar({
     >
       <div className="flex flex-col gap-0.5 p-2 pb-0">
         <div className="group flex items-center gap-1">
-          {selected ? (
+          {selected || deleted.length > 0 ? (
             <WorkspaceSwitcher
               workspaces={workspaces}
+              deleted={deleted}
               selected={selected}
               admin={account.admin}
               onChoose={onChoose}
+              onRestore={restore.ask}
             />
           ) : (
             <p className="text-muted min-w-0 flex-1 px-2 text-sm">
@@ -312,6 +344,7 @@ export function Sidebar({
         )}
         {entries("top").map(link)}
       </div>
+      {restore.sheet}
       {/* Above the rows, which come and go with every reload. */}
       {rows.messages}
       <div className="flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto p-2">

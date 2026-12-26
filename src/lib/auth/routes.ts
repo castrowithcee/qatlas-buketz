@@ -16,6 +16,8 @@ export const TRASH_PATH = "/papierkorb";
 export const placeTrashPath = (placeId: string) =>
   `${TRASH_PATH}?ort=${placeId}`;
 export const SIGN_IN_PATH = "/anmelden";
+/** Gives the challenge against bots of a sign-in, and takes the token of one. See APP_PARAM. */
+export const SIGN_IN_PROTECTION_PATH = `${SIGN_IN_PATH}/schutz`;
 export const FORGOT_PASSWORD_PATH = "/passwort-vergessen";
 export const NEW_PASSWORD_PATH = "/passwort-neu";
 /** Source code and licenses, open to everybody who reaches the instance (AGPL-3.0 section 13). */
@@ -23,10 +25,13 @@ export const LICENSES_PATH = "/lizenzen";
 export const LIBRARY_NOTICES_PATH = "/lizenzen/bibliotheken";
 export const TOTP_SETUP_PATH = "/konto/zwei-faktor";
 export const ADMIN_PATH = "/admin";
+export const ADMIN_OVERVIEW_PATH = "/admin/uebersicht";
 export const ADMIN_ACCOUNTS_PATH = "/admin/konten";
 export const ADMIN_LOG_PATH = "/admin/protokoll";
 export const ADMIN_SETTINGS_PATH = "/admin/einstellungen";
 export const ADMIN_SCAN_PATH = "/admin/virenscan";
+/** How the sign-in of Buketz itself is protected against bots. */
+export const ADMIN_SIGN_IN_PATH = "/admin/anmeldung";
 export const API_TOKENS_PATH = "/konto/tokens";
 export function workspaceMembersPath(workspaceId: string): string {
   return `/workspaces/${workspaceId}/mitglieder`;
@@ -71,10 +76,22 @@ export function workspaceSettingsPath(workspaceId: string): string {
 export function workspaceExportPath(workspaceId: string): string {
   return `${workspaceSettingsPath(workspaceId)}/export`;
 }
+/** What the workspace holds, stores and how it is used. */
+export function workspaceUsagePath(workspaceId: string): string {
+  return `${workspaceSettingsPath(workspaceId)}/uebersicht`;
+}
 /** Everything public in the workspace, for its owners. */
 export function workspacePublicSharesPath(workspaceId: string): string {
   return `${workspaceSettingsPath(workspaceId)}/freigaben`;
 }
+/** How the forms and sign-ins of its apps are protected against bots. */
+export function workspaceBotsPath(workspaceId: string): string {
+  return `${workspaceSettingsPath(workspaceId)}/bots`;
+}
+const WORKSPACE_BOTS = /^\/workspaces\/[^/]+\/einstellungen\/bots$/;
+/** Where an admin tries out the keys of a widget of Cloudflare Turnstile. */
+export const isTurnstileKeysPath = (pathname: string) =>
+  pathname === ADMIN_SIGN_IN_PATH || WORKSPACE_BOTS.test(pathname);
 export function projectPath(workspaceId: string, projectId: string): string {
   return `/workspaces/${workspaceId}/projekte/${projectId}`;
 }
@@ -152,6 +169,7 @@ export const ICON_PATHS = {
 
 const PUBLIC_PAGES = new Set([
   SIGN_IN_PATH,
+  SIGN_IN_PROTECTION_PATH,
   FORGOT_PASSWORD_PATH,
   NEW_PASSWORD_PATH,
   LICENSES_PATH,
@@ -316,9 +334,91 @@ export function readPublicSharePath(
   return token ? { token, pageId } : null;
 }
 
-/** "public-share" and "guest-board" know neither sessions of the app nor tokens, see src/proxy.ts. */
+/** The addresses within one public share. */
+export type PublicAddresses = {
+  page: (page: { id: string; title: string }) => string;
+  file: (pageId: string, fileId: string) => string;
+  symbol: (imageId: string) => string;
+};
+
+const MAX_SLUG_LENGTH = 60;
+const UMLAUTS: Record<string, string> = { ä: "ae", ö: "oe", ü: "ue", ß: "ss" };
+/** Empty for a title without any letter or digit that an address keeps readable. */
+const slugOf = (title: string) =>
+  title
+    .toLowerCase()
+    .normalize("NFC")
+    .replace(/[äöüß]/g, (letter) => UMLAUTS[letter]!)
+    .normalize("NFKD")
+    .replace(/\p{M}/gu, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-/, "")
+    .slice(0, MAX_SLUG_LENGTH)
+    .replace(/-$/, "");
+
+/** On the domain of a teamspace. The link, which is a secret, is in none of them. */
+const DOMAIN_ADDRESSES: PublicAddresses = {
+  page: ({ id, title }) => {
+    const slug = slugOf(title);
+    return `/${slug && `${slug}-`}${id.replaceAll("-", "")}`;
+  },
+  file: (pageId, fileId) => `/dateien/${pageId}/${fileId}`,
+  symbol: (imageId) => `/symbole/${imageId}`,
+};
+
+export const publicAddresses = (
+  token: string,
+  onDomain: boolean,
+): PublicAddresses =>
+  onDomain
+    ? DOMAIN_ADDRESSES
+    : {
+        page: ({ id }) => publicSharePath(token, id),
+        file: (pageId, fileId) => publicFilePath(token, pageId, fileId),
+        symbol: (imageId) => publicSymbolPath(token, imageId),
+      };
+
+const DOMAIN_PAGE =
+  /^\/(?:[a-z\d-]{0,200}-)?([\da-f]{8})([\da-f]{4})([\da-f]{4})([\da-f]{4})([\da-f]{12})$/i;
+const DOMAIN_CONTENT = /^\/(?:dateien\/[\da-f-]{36}|symbole)\/[\da-f-]{36}$/i;
+
+export type DomainAddress =
+  /** pageId null: the first page. */
+  | { kind: "page"; pageId: string | null }
+  | { kind: "content" }
+  | { kind: "icon" }
+  | { kind: "robots" };
+
+/** Everything that there is on the domain of a teamspace; null for any other address. */
+export function readDomainPath(pathname: string): DomainAddress | null {
+  if (pathname === HOME_PATH) return { kind: "page", pageId: null };
+  if (pathname === "/robots.txt") return { kind: "robots" };
+  if (pathname === ICON_PATHS.small) return { kind: "icon" };
+  if (DOMAIN_CONTENT.test(pathname)) return { kind: "content" };
+  const id = DOMAIN_PAGE.exec(pathname)?.slice(1).join("-").toLowerCase();
+  return id ? { kind: "page", pageId: id } : null;
+}
+
+const DOMAIN_ROUTE_PREFIX = "/eigene-domain/";
+/** The route behind an address on a domain. Only src/proxy.ts leads there. */
+export const domainRoutePath = (hostname: string, pathname: string) =>
+  `${DOMAIN_ROUTE_PREFIX}${hostname}${pathname === HOME_PATH ? "" : pathname}`;
+export const isDomainRoute = (pathname: string) =>
+  pathname.startsWith(DOMAIN_ROUTE_PREFIX);
+
+/**
+ * "public-share", "public-app-data" and "guest-board" know neither sessions of the app nor tokens, see src/proxy.ts.
+ * "app-look" is there for everybody and looks for a session itself, because that decides what it shows.
+ */
 export type PathKind =
-  "public" | "public-share" | "guest-board" | "page" | "api" | "api-v1";
+  | "public"
+  | "public-share"
+  | "public-app-data"
+  | "guest-board"
+  | "app-look"
+  | "page"
+  | "api"
+  | "api-v1";
 
 /**
  * Deny by default: a new route is protected unless it is added here. Static build assets
@@ -328,7 +428,9 @@ export function classifyPath(pathname: string): PathKind {
   if (PUBLIC_PAGES.has(pathname)) return "public";
   if (pathname.startsWith(INVITATION_PREFIX)) return "public";
   if (pathname.startsWith(PUBLIC_SHARE_PREFIX)) return "public-share";
+  if (pathname.startsWith(PUBLIC_APP_DATA_PREFIX)) return "public-app-data";
   if (pathname.startsWith(GUEST_PREFIX)) return "guest-board";
+  if (APP_LOOK.test(pathname)) return "app-look";
   if (pathname === "/api/health") return "public";
   if (pathname === "/api/auth" || pathname.startsWith("/api/auth/")) {
     return "public";
@@ -387,7 +489,119 @@ export function baseRulesPath(workspaceId: string, baseId: string): string {
   return `${basePath(workspaceId, baseId)}/regeln`;
 }
 
-/** An app for whoever uses it, without a word about its base. It begins with its first page. */
+/** The apps of the base, for whoever sees the base. */
+export const baseAppsPath = (workspaceId: string, baseId: string) =>
+  `${basePath(workspaceId, baseId)}/apps`;
+/** Leads on to the app itself, or to the list of them while it is not published. */
+export const baseAppEntryPath = (
+  workspaceId: string,
+  baseId: string,
+  appId: string,
+) => `${baseAppsPath(workspaceId, baseId)}/${appId}`;
+
+/** The apps of whoever has nothing else, and below it every app at an address of its own. */
+export const APPS_PATH = "/a";
+/**
+ * An app for whoever uses it, without a word about its base, or one page of it. `address` is the name that was chosen
+ * for it or its id. Without a session the sign-in of the app is in the same place.
+ */
+export const appAddressPath = (address: string, pageId?: string | null) =>
+  `${APPS_PATH}/${address}${pageId ? `/${pageId}` : ""}`;
+/** What a device needs to put the app on its home screen. */
+export const appManifestPath = (address: string) =>
+  `${appAddressPath(address)}/manifest.webmanifest`;
+export type AppIcon = "180" | "192" | "512" | "maskable";
+export const appIconPath = (address: string, icon: AppIcon) =>
+  `${appAddressPath(address)}/symbol/${icon}`;
+
+/** Behind the sign-in there, for everybody who is shown that. */
+export const appSignInPicturePath = (address: string) =>
+  `${appAddressPath(address)}/anmeldebild`;
+
+const APP_LOOK =
+  /^\/a\/[^/]+\/(?:manifest\.webmanifest|anmeldebild|symbol\/[^/]+)$/;
+const APP_PAGE = /^\/a(\/([^/]+)(?:\/[^/]+)?)$/;
+/** What stands for the app in its address or that of one of its pages, null for any other address. */
+export const appAddressIn = (pathname: string): string | null =>
+  APP_PAGE.exec(pathname)?.[2] ?? null;
+const APP_SIGN_IN_PREFIX = "/app-anmeldung";
+/** The route behind the address of an app without a session, null for any other address. Only src/proxy.ts leads there. */
+export function appSignInRoute(pathname: string): string | null {
+  const below = APP_PAGE.exec(pathname)?.[1];
+  return below ? APP_SIGN_IN_PREFIX + below : null;
+}
+export const isAppSignInRoute = (pathname: string) =>
+  pathname === APP_SIGN_IN_PREFIX ||
+  pathname.startsWith(`${APP_SIGN_IN_PREFIX}/`);
+
+/** At the address of an app that everybody opens: asks for its sign-in instead. */
+export const APP_SIGN_IN_PARAM = "anmelden";
+const PUBLIC_APP_PREFIX = "/app-oeffentlich";
+/**
+ * The route behind the address of an app for whoever gets it only as everybody does, null for any other address. Only
+ * src/proxy.ts leads there.
+ */
+export function publicAppRoute(pathname: string): string | null {
+  const below = APP_PAGE.exec(pathname)?.[1];
+  return below ? PUBLIC_APP_PREFIX + below : null;
+}
+export const isPublicAppRoute = (pathname: string) =>
+  pathname === PUBLIC_APP_PREFIX ||
+  pathname.startsWith(`${PUBLIC_APP_PREFIX}/`);
+const PUBLIC_APP_DATA_PREFIX = "/app-daten/";
+/** Below it is what everybody loads of a public app, named as in the API. */
+export const publicAppDataPath = (appId: string) =>
+  `${PUBLIC_APP_DATA_PREFIX}${appId}`;
+const PUBLIC_FORM =
+  /^\/app-daten\/[^/]+\/pages\/[^/]+\/blocks\/[^/]+\/(?:challenge|submissions|own-entry(?:\/(?:challenge|changes))?)$/;
+/**
+ * The only paths there that take something: a form that somebody without an account has filled in, the secret that opens
+ * what they sent before, and the token of the challenge against bots.
+ */
+export const isPublicFormPath = (pathname: string) =>
+  PUBLIC_FORM.test(pathname);
+
+const EDIT_LINK = /^#angaben=([^.]*)\.?(.*)$/;
+/**
+ * The link to change what was sent with the form in this block. The secret follows the #, so it reaches no server and no
+ * log.
+ */
+export const editLinkPath = (
+  address: string,
+  { pageId, blockId }: { pageId: string; blockId: string },
+  secret: string,
+) => `${appAddressPath(address, pageId)}#angaben=${blockId}.${secret}`;
+/** What such a link says after its #, also one of which a part is missing. Null for anything else. */
+export function readEditLink(
+  hash: string,
+): { blockId: string; secret: string } | null {
+  const [, blockId, secret] = EDIT_LINK.exec(hash) ?? [];
+  return blockId === undefined ? null : { blockId, secret: secret! };
+}
+
+const FORMER_APP_PAGE =
+  /^\/workspaces\/[^/]+\/apps\/([\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12})(?:\/([a-z][a-z\d]{11}))?$/;
+/** Where somebody without a session is sent who asks for a page. That of an app by its former address has its own sign-in. */
+export function signInPathFor(pathname: string): string {
+  const [, appId, pageId] = FORMER_APP_PAGE.exec(pathname) ?? [];
+  return appId ? appAddressPath(appId, pageId) : SIGN_IN_PATH;
+}
+
+/** The parameter that names the app: to come back to, on the pages about a password, and at SIGN_IN_PROTECTION_PATH. */
+export const APP_PARAM = "app";
+/** One of these pages, on the way that began at the sign-in of an app. */
+export const passwordPath = (
+  page: typeof FORGOT_PASSWORD_PATH | typeof NEW_PASSWORD_PATH,
+  address: string | null,
+) => (address ? `${page}?${APP_PARAM}=${address}` : page);
+
+/** For the sign-in of this app, or null for that of Buketz itself. */
+export const signInProtectionPath = (address: string | null) =>
+  address
+    ? `${SIGN_IN_PROTECTION_PATH}?${APP_PARAM}=${address}`
+    : SIGN_IN_PROTECTION_PATH;
+
+/** The former address of an app, which leads on to the one it has now. */
 export const baseAppPath = (workspaceId: string, appId: string) =>
   `/workspaces/${workspaceId}/apps/${appId}`;
 /** One page of it, by the id that it has in the app. */
@@ -396,6 +610,46 @@ export const baseAppPagePath = (
   appId: string,
   pageId: string,
 ) => `${baseAppPath(workspaceId, appId)}/${pageId}`;
+/** What a block on a page shows of it, see einbettung/route.ts. */
+export const baseAppEmbeddedPath = (workspaceId: string, appId: string) =>
+  `${baseAppPath(workspaceId, appId)}/einbettung`;
+/** Its editor, or that of one page, for whoever manages its base. */
+export const baseAppEditorPath = (
+  workspaceId: string,
+  appId: string,
+  pageId?: string,
+) =>
+  `${baseAppPath(workspaceId, appId)}/bearbeiten${pageId ? `/${pageId}` : ""}`;
+/** In place of a person in the address below: as everybody gets the app without an account. */
+export const WITHOUT_ACCOUNT_ID = "ohne-konto";
+/** The app, or one page of it, with the eyes of a person who has access to it. For whoever manages its base. */
+export const baseAppSeenAsPath = (
+  workspaceId: string,
+  appId: string,
+  personId: string,
+  pageId?: string,
+) =>
+  `${baseAppPath(workspaceId, appId)}/ansehen-als/${personId}${pageId ? `/${pageId}` : ""}`;
+/** What its pages load. Not a page itself: these answers have headers of their own, also a policy for a file. */
+export const appSeenAsDataPath = (
+  workspaceId: string,
+  appId: string,
+  personId: string,
+) => `${baseAppSeenAsPath(workspaceId, appId, personId)}/daten`;
+/** The stored draft, or one page of it, as the app will look. For whoever manages its base. */
+export const baseAppDraftPath = (
+  workspaceId: string,
+  appId: string,
+  pageId?: string,
+) => `${baseAppPath(workspaceId, appId)}/entwurf${pageId ? `/${pageId}` : ""}`;
+/** What the pages of the editor and of that view load of the draft. */
+export const appDraftDataPath = (workspaceId: string, appId: string) =>
+  `${baseAppDraftPath(workspaceId, appId)}/daten`;
+/** Whether it is data of either of the two, whose files keep their own policy. */
+export const isAppSeenAsData = (pathname: string) =>
+  /^\/workspaces\/[^/]+\/apps\/[^/]+\/(ansehen-als\/[^/]+|entwurf)\/daten\/./.test(
+    pathname,
+  );
 
 /** What was done with the entries of a base. */
 export const baseHistoryPath = (workspaceId: string, baseId: string) =>
@@ -591,6 +845,9 @@ export function fileFolderPath(
   const base = filesPath(workspaceId, place);
   return folderId ? `${base}/ordner/${folderId}` : base;
 }
+
+export const cleanupPath = (workspaceId: string, place: FilePlace | null) =>
+  `${filesPath(workspaceId, place)}/aufraeumen`;
 
 export function filePath(
   workspaceId: string,

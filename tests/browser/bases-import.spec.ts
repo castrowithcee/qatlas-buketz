@@ -1,8 +1,10 @@
+import { createHash } from "node:crypto";
 import type { Locator, Page } from "@playwright/test";
-import { expect, hydrated, openBeside, test } from "./fixtures";
+import { zip } from "../../src/reader/test-files";
+import { expect, goTo, hydrated, openBeside, test } from "./fixtures";
 
 const PHONE = { width: 375, height: 760 };
-const button = (scope: Page | Locator, name: string) =>
+const button = (scope: Page | Locator, name: string | RegExp) =>
   scope.getByRole("button", { name, exact: true });
 
 async function press(page: Page, name: string) {
@@ -132,3 +134,113 @@ test("fits on a phone", async ({ page, member }) => {
   await expect(button(page, "Import starten")).toBeVisible({ timeout: 60_000 });
   await expectNoOverflow(page);
 });
+
+const uuid = (n: number) =>
+  `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+const CONTENT = "Messprotokoll";
+const ARCHIVE = zip({
+  "base.json": JSON.stringify({
+    format: "buketz-base",
+    formatVersion: 1,
+    source: `buketz:${uuid(1)}`,
+    base: { name: "Archiv", timeZone: "Europe/Berlin" },
+    persons: [],
+    folders: [],
+    files: [
+      {
+        id: uuid(2),
+        name: "protokoll.txt",
+        folderId: null,
+        path: "files/1/protokoll.txt",
+        size: Buffer.byteLength(CONTENT),
+        sha256: createHash("sha256").update(CONTENT).digest("hex"),
+      },
+    ],
+    tables: [
+      {
+        id: uuid(3),
+        name: "Geräte",
+        fields: [
+          { id: uuid(4), name: "Name", type: "text" },
+          { id: uuid(5), name: "Preis", type: "number" },
+          {
+            id: uuid(6),
+            name: "Doppelt",
+            type: "number",
+            sourceType: "formula",
+            formula: `{#${uuid(5)}} * 2`,
+          },
+          { id: uuid(7), name: "Unterlagen", type: "file" },
+        ],
+        entries: [
+          {
+            id: uuid(8),
+            values: {
+              [uuid(4)]: "Bohrer",
+              [uuid(5)]: 111,
+              [uuid(6)]: 222,
+              [uuid(7)]: [uuid(2)],
+            },
+          },
+        ],
+      },
+    ],
+  }),
+  "files/1/protokoll.txt": CONTENT,
+});
+
+async function pressByKeyboard(page: Page, found: Locator) {
+  await hydrated(found);
+  await found.focus();
+  await page.keyboard.press("Enter");
+}
+
+for (const width of [375, 1280]) {
+  test(`imports an archive with a file and a formula at ${width} pixels`, async ({
+    page,
+    member,
+  }) => {
+    await page.setViewportSize({ width, height: 760 });
+    await member.signIn();
+    await page.goto(`/workspaces/${member.workspace.id}/bases/importieren`);
+    const input = page.getByLabel(/Archiv einer Base/);
+    await hydrated(input);
+    await input.setInputFiles({
+      name: "archiv.zip",
+      mimeType: "application/zip",
+      buffer: ARCHIVE,
+    });
+    await expect(page.getByText("Archiv einer Base aus Buketz")).toBeVisible();
+    await pressByKeyboard(page, button(page, "Hochladen und prüfen"));
+    await expect(page).toHaveURL(/\/einstellungen\/import\/[0-9a-f-]+/);
+
+    const preview = button(page, "Vorschau anfordern").first();
+    await expect(preview).toBeVisible({ timeout: 60_000 });
+    await pressByKeyboard(page, preview);
+    const start = button(page, "Import starten");
+    await expect(start).toBeVisible({ timeout: 60_000 });
+    await expect(page.getByRole("heading", { name: "Dateien" })).toBeVisible();
+    await expectNoOverflow(page);
+    await pressByKeyboard(page, start);
+    await expect(page.getByRole("heading", { name: "Abgleich" })).toBeVisible({
+      timeout: 60_000,
+    });
+    await expect(
+      page.getByText("Formelergebnisse verglichen: 1, davon abweichend: 0."),
+    ).toBeVisible();
+    await expectNoOverflow(page);
+
+    const base = new URL(page.url()).pathname.split("/einstellungen")[0]!;
+    await goTo(page, base);
+    await pressByKeyboard(
+      page,
+      // A phone shows a card instead of a row.
+      width < 768
+        ? button(page.getByRole("main"), /^Bohrer/)
+        : button(page.getByRole("rowheader"), "Bohrer").first(),
+    );
+    const entry = page.getByRole("dialog", { name: "Bohrer", exact: true });
+    await expect(entry.getByText("protokoll.txt").first()).toBeVisible();
+    await expect(entry.getByText("222", { exact: true }).first()).toBeVisible();
+  });
+}

@@ -4,12 +4,8 @@ import {
   type CheckedField,
   type Rules,
 } from "@/lib/bases/entries";
-import {
-  calculateSources,
-  queueCalculation,
-} from "@/lib/bases/formula-results";
 import type { FormulaSources } from "@/lib/bases/formula-values";
-import { UUID } from "@/lib/bases/shared";
+import { changingBase, UUID } from "@/lib/bases/shared";
 import { withActingAccount } from "@/lib/db";
 import type { FieldValues } from "@/lib/fields/values";
 import { recordChanges } from "@/lib/sync";
@@ -20,6 +16,7 @@ import {
   type AppPlace,
 } from "./entries";
 import { isStateOf, type ToldValues } from "./entry-state";
+import { keepAppResults } from "./forms";
 
 /**
  * Changing entries through an app. The database decides whether the account may, at which entries and in which fields,
@@ -75,7 +72,7 @@ export function changeAppEntry(
   }
   const { appId, pageId, blockId } = place;
   const where = [appId, pageId, blockId, entryId];
-  return withActingAccount<ChangeAppEntryResult>(actor, async (client) => {
+  const changing = changingBase<ChangeAppEntryResult>(actor, async (client) => {
     const { rows: holds } = await client.query<{ held: Held | Refused }>(
       "SELECT app.hold_app_entry($1, $2, $3, $4) AS held",
       where,
@@ -145,17 +142,7 @@ export function changeAppEntry(
         : { status: result.refused };
     }
     const { workspaceId, baseId, version, written, sources } = result;
-    const calculated = await calculateSources(
-      sources ?? [],
-      (tableId, revision, results) =>
-        client.query(
-          "SELECT app.keep_app_results($1, $2, $3, $4::jsonb) AS written",
-          [appId, tableId, revision, results],
-        ),
-    );
-    for (const { tableId, isAll } of calculated) {
-      if (!isAll) await queueCalculation(client, tableId, "0 seconds");
-    }
+    await keepAppResults(client, "", appId, sources);
     const entry = await selectAppEntry(client, place, entryId);
     if (written) {
       await recordChanges(
@@ -171,6 +158,12 @@ export function changeAppEntry(
     }
     return { status: "changed", entry: entry ?? null };
   });
+  // Protected just now. From then on the app is only read, see app.app_access.
+  return changing.then((result) =>
+    result.status === "locked" || result.status === "restricted"
+      ? { status: "forbidden" }
+      : result,
+  );
 }
 
 /** What a page or view shows of the entry now, as after a change. */

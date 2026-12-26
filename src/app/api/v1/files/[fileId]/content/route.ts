@@ -15,7 +15,7 @@ export const GET = apiRoute(
   { access: "any" },
   async ({ request, auth, params }) => {
     const { fileId } = parseInput(fileParamsSchema, params, "parameter");
-    const { disposition } = parseQuery(
+    const { disposition, purpose } = parseQuery(
       fileContentQuerySchema,
       new URL(request.url),
     );
@@ -29,6 +29,7 @@ export const GET = apiRoute(
       file,
       `"${file.version}"`,
       disposition === "inline",
+      purpose === "open" ? fileId : undefined,
     );
   },
 );

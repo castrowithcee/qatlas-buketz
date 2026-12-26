@@ -6,7 +6,7 @@ import { pageSymbol, pageSymbolSql } from "@/lib/symbols/read";
 import type { PageSymbol } from "@/lib/symbols/rules";
 import { instant, personSql } from "@/lib/tasks/sql";
 import { guestSql, type BoardActor } from "./actors";
-import { UUID, type BoardPlace } from "./read";
+import { SEES_HISTORY, seesPastSql, UUID, type BoardPlace } from "./read";
 
 /** A board as the lists of the interface show it. */
 export type BoardTile = {
@@ -18,11 +18,14 @@ export type BoardTile = {
   symbol: PageSymbol | null;
   /** Whether the account manages its place, which lets it give guests a link. */
   canShare: boolean;
+  /** Whether there is a history for the account, also where who made the last change stays hidden. */
+  seesHistory: boolean;
   /** Of the board or its content. Who and at what time only with project.history. */
   lastChange: Omit<LastChange, "by"> & { by: BoardActor | null };
 };
 
-const CAN_SHARE = `b.place_id IN (SELECT app.places_with_permission('project.manage')) AS "canShare"`;
+const RIGHTS = `b.place_id IN (SELECT app.places_with_permission('project.manage')) AS "canShare",
+  ${SEES_HISTORY} AS "seesHistory"`;
 
 // The log of the content can be cleared up to a checkpoint, which then still says when it was.
 const LAST_CHANGE = `(
@@ -48,7 +51,7 @@ const LAST_CHANGE = `(
       SELECT b.updated_at, b.updated_by, b.updated_by_token, NULL
        ORDER BY at DESC LIMIT 1) l
    CROSS JOIN LATERAL (
-     SELECT b.place_id IN (SELECT app.places_with_permission('project.history')) AS history) x)`;
+     SELECT ${seesPastSql("l.at")} AS history OFFSET 0) x)`;
 
 /**
  * All boards of a place by name; null when the actor does not see it. `zone`: the time zone of the
@@ -68,7 +71,7 @@ export function listBoardTiles(
     // shortcut: all at once, in parts once a place holds hundreds of boards.
     const { rows } = await client.query<BoardTile>(
       `SELECT b.id, b.name, b.version, h.revision, ${pageSymbolSql("b.id")} AS symbol,
-              ${CAN_SHARE}, ${LAST_CHANGE} AS "lastChange"
+              ${RIGHTS}, ${LAST_CHANGE} AS "lastChange"
          FROM board b JOIN board_head h ON h.board_id = b.id
         WHERE b.place_id = $1
         ORDER BY b.name_key, b.id`,
@@ -91,9 +94,9 @@ export type WorkspaceBoards = {
   placeIds: string[];
 };
 
-// When LAST_CHANGE was. Without project.history only its day counts, as only that is shown.
+// When LAST_CHANGE was. Where its time is not shown, only its day counts.
 const CHANGED_AT = `(
-  SELECT CASE WHEN b.place_id IN (SELECT app.places_with_permission('project.history'))
+  SELECT CASE WHEN ${seesPastSql("l.at")}
               THEN l.at ELSE date_trunc('day', l.at, 'UTC') END
     FROM (SELECT GREATEST(
             b.updated_at,
@@ -126,9 +129,11 @@ export function listAllBoardTiles(
 ): Promise<WorkspaceBoards | null> {
   if (!UUID.test(workspaceId)) return Promise.resolve(null);
   return withActingAccount(actor, async (client) => {
-    const seen = await client.query("SELECT 1 FROM workspace WHERE id = $1", [
-      workspaceId,
-    ]);
+    // An instance admin sees the row of a deleted one too.
+    const seen = await client.query(
+      "SELECT 1 FROM workspace WHERE id = $1 AND NOT app.is_workspace_deleted(id)",
+      [workspaceId],
+    );
     if (!seen.rowCount) return null;
     const places = await client.query<{ id: string }>(
       "SELECT DISTINCT place_id AS id FROM board WHERE workspace_id = $1",
@@ -143,7 +148,7 @@ export function listAllBoardTiles(
             AND ($3::uuid[] IS NULL OR b.place_id = ANY($3))
           ORDER BY position LIMIT $4 OFFSET $5)
        SELECT b.id, b.place_id AS "placeId", b.name, b.version, h.revision,
-              ${pageSymbolSql("b.id")} AS symbol, ${CAN_SHARE}, ${LAST_CHANGE} AS "lastChange"
+              ${pageSymbolSql("b.id")} AS symbol, ${RIGHTS}, ${LAST_CHANGE} AS "lastChange"
          FROM part JOIN board b ON b.id = part.id
          JOIN board_head h ON h.board_id = b.id
         ORDER BY part.position`,

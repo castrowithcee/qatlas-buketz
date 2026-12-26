@@ -85,6 +85,7 @@ const shown = (
     name: "Lager",
     symbol: null,
     archived: false,
+    protection: "none",
   },
   table: { id: "t", name: "Artikel" },
   view: {
@@ -112,7 +113,7 @@ const shown = (
   ...more,
 });
 const answerAll = async (input: string) => {
-  if (!input.includes("/einbettung?")) return answerFetch(input);
+  if (!input.includes("/einbettung")) return answerFetch(input);
   asked.push(new URL(input, "http://buketz.test"));
   return base
     ? Response.json(base)
@@ -326,6 +327,8 @@ describe("a base in its block", () => {
     await waitFor(() =>
       expect(container.textContent).toBe("Base: Keine Berechtigung"),
     );
+    // Otherwise the page keeps the room of a base for it, see globals.css.
+    expect(container.querySelector('[aria-busy="false"]')).toBeTruthy();
     base = shown("page");
     rerender(block({ round: 2 }));
     expect(
@@ -362,11 +365,14 @@ describe("a base in its block", () => {
 describe("the bases in the HTML of a page", () => {
   let near: () => void;
   beforeEach(() => {
+    const all: ((entries: object[]) => void)[] = [];
+    near = () =>
+      act(() => all.forEach((seen) => seen([{ isIntersecting: true }])));
     vi.stubGlobal(
       "IntersectionObserver",
       class {
         constructor(seen: (entries: object[]) => void) {
-          near = () => act(() => seen([{ isIntersecting: true }]));
+          all.push(seen);
         }
         observe() {}
         unobserve() {}
@@ -412,6 +418,30 @@ describe("the bases in the HTML of a page", () => {
     await waitFor(() => expect(screen.queryByRole("group")).toBeNull());
     tell({ type: "base", id: BASE, baseId: BASE, kind: "access_gained" });
     expect(router.refresh).toHaveBeenCalledTimes(2);
+  });
+
+  it("can be a form or a button, which follow what they are about", async () => {
+    render(
+      page(
+        `<figure data-block="form" data-base="${BASE}" data-form="f"><p>Formular: <a href="/x">Lager</a></p></figure><figure data-block="button" data-base="${BASE}" data-field="d" data-entry="e1" data-label="Los"><p>Knopf „Los“: <a href="/x">Lager</a></p></figure>`,
+      ),
+    );
+    expect(asked).toHaveLength(0);
+    near();
+    await screen.findByRole("button", { name: "Los" });
+    await waitFor(() => expect(asked).toHaveLength(2));
+    const at = `/workspaces/w/bases/${BASE}/einbettung`;
+    expect(asked.map((url) => `${url.pathname}${url.search}`)).toEqual([
+      `${at}/formular?seite=p&formular=f`,
+      `${at}/knopf?feld=d&eintrag=e1`,
+    ]);
+    tell({ type: "base_entry", id: "e2", baseId: BASE });
+    tell({ type: "base_page_form", id: "other", baseId: BASE });
+    expect(asked).toHaveLength(2);
+    tell({ type: "base_entry", id: "e1", baseId: BASE });
+    await waitFor(() => expect(asked).toHaveLength(4));
+    tell({ type: "base_page_form", id: "f", baseId: BASE });
+    await waitFor(() => expect(asked).toHaveLength(6));
   });
 
   it("ask nothing of a page without any", () => {

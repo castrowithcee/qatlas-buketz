@@ -1,12 +1,14 @@
 /** The objects a page points to. */
 
-import { isObject, NODES } from "../format/schema";
+import { isObject, NODES, showsBase } from "../format/schema";
 import type { TitleKind } from "../format/write-inline";
 
 export interface Target {
   kind: TitleKind;
   id: string;
 }
+/** One that a reader sees. `pages`: of an app the ids of its pages that the reader gets. */
+export type VisibleTarget = Target & { pages?: readonly string[] };
 
 /** The attribute with which a node shows a file, null for every other node. */
 export function fileAttribute({
@@ -36,13 +38,15 @@ export function listTargets(content: unknown[]): Target[] {
     const [kind, id] =
       node.type === "mention"
         ? ["account", attrs.account]
-        : node.type === "base" || node.type === "board"
-          ? [node.type, attrs[node.type]]
-          : node.type === "file" || node.type === "image"
-            ? ["file", attrs.file]
-            : isKind(attrs.kind)
-              ? [attrs.kind, attrs.target]
-              : [];
+        : showsBase(node.type)
+          ? ["base", attrs.base]
+          : node.type === "app" || node.type === "board"
+            ? [node.type, attrs[node.type]]
+            : node.type === "file" || node.type === "image"
+              ? ["file", attrs.file]
+              : isKind(attrs.kind)
+                ? [attrs.kind, attrs.target]
+                : [];
     if (isId(id)) {
       const target = { kind, id } as Target;
       result.set(keyOf(target), target);

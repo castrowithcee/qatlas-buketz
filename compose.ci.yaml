@@ -1,11 +1,11 @@
 # CI only (used via COMPOSE_FILE in .github/scripts/prepare-stack.sh): publishes the address of the
 # tests through a small reverse proxy, adds Mailpit as the mail server the integration tests read from,
-# an S3 server for the storage tests, a server that receives webhooks and messages to phones and a web
-# server for the link preview tests, and puts a small stand-in in the place of ClamAV. Replaces
-# compose.override.yaml, which is local.
+# an S3 server for the storage tests, a server that receives webhooks and messages to phones, a web
+# server for the link preview tests and one in the place of Cloudflare Turnstile, and puts a small
+# stand-in in the place of ClamAV. Replaces compose.override.yaml, which is local.
 services:
   proxy:
-    image: node:22.23.4-alpine
+    image: node:22.24.0-alpine
     command: ["node", "/proxy.mjs"]
     init: true
     ports:
@@ -24,6 +24,10 @@ services:
     environment:
       SMTP_HOST: mailpit
       SMTP_PORT: "1025"
+      # The name server of the domain tests. Never set outside CI.
+      DOMAIN_TEST_DNS: dns-stub:53
+      # Asked in place of Cloudflare whether a token of Turnstile is good. Never set outside CI.
+      TURNSTILE_TEST_SITEVERIFY: http://turnstile-stub/siteverify
     depends_on:
       mailpit:
         condition: service_healthy
@@ -38,13 +42,14 @@ services:
       SMTP_HOST: mailpit
       SMTP_PORT: "1025"
       NODE_EXTRA_CA_CERTS: /receiver-cert.pem
+      DOMAIN_TEST_DNS: dns-stub:53
     volumes:
       - ${CI_TLS_PATH:?CI_TLS_PATH missing}/cert.pem:/receiver-cert.pem:ro
     extra_hosts:
       - "blocked.test:127.0.0.1"
 
   webhook-receiver:
-    image: node:22.23.4-alpine
+    image: node:22.24.0-alpine
     command: ["node", "/receiver.mjs"]
     init: true
     volumes:
@@ -66,9 +71,41 @@ services:
       timeout: 5s
       retries: 12
 
+  # The name server of the domain tests, which set its records over HTTP.
+  dns-stub:
+    image: node:22.24.0-alpine
+    command: ["node", "/dns.mjs"]
+    init: true
+    volumes:
+      - ./tests/integration/dns-server.mjs:/dns.mjs:ro
+    ports:
+      - "127.0.0.1:${CI_DNS_PORT:-8092}:80"
+    healthcheck:
+      test:
+        ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:80/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  # Judges the tokens of Turnstile, which the tests get from it over HTTP.
+  turnstile-stub:
+    image: node:22.24.0-alpine
+    command: ["node", "/turnstile.mjs"]
+    init: true
+    volumes:
+      - ./tests/integration/turnstile-server.mjs:/turnstile.mjs:ro
+    ports:
+      - "127.0.0.1:${CI_TURNSTILE_PORT:-8093}:80"
+    healthcheck:
+      test:
+        ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:80/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
   # Without signatures and the memory they take.
   clamav:
-    image: node:22.23.4-alpine
+    image: node:22.24.0-alpine
     command: ["node", "/clamd.mjs"]
     init: true
     volumes:
@@ -83,7 +120,7 @@ services:
       start_interval: 1s
 
   mailpit:
-    image: axllent/mailpit:v1.31.5
+    image: axllent/mailpit:v1.35.1
     ports:
       - "127.0.0.1:${CI_MAILPIT_PORT:-8025}:8025"
     healthcheck:
@@ -121,7 +158,7 @@ services:
 
   # The foreign web server of the link preview tests. It records what it is asked (GET /_log).
   linkvorschau-site:
-    image: node:22.23.4-alpine
+    image: node:22.24.0-alpine
     command: ["node", "/srv/server.mjs"]
     user: node
     volumes:

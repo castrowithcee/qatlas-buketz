@@ -238,11 +238,11 @@ export const ruleName = (rule: ScheduleRule) =>
   RULES.find(({ id }) => id === rule)!.name;
 
 /** What a Gantt chart does when a task moves in time. */
-const scheduleItems = ({
-  rule = "none",
-  skipWeekends = false,
-}: DisplayOptions): MenuItem[] => [
-  ...RULES.map(({ id, name, icon }) => ({
+const scheduleItems = (
+  { hasRule }: DisplayChoices,
+  { rule = "none", skipWeekends = false }: DisplayOptions,
+): MenuItem[] => [
+  ...(hasRule ? RULES : []).map(({ id, name, icon }) => ({
     id: `rule:${id}`,
     label: name,
     icon,
@@ -423,7 +423,7 @@ export function ViewMenus<Options extends DisplayOptions>({
             group: "Gruppieren nach",
           }),
         )),
-    ...(presentation === "gantt" ? scheduleItems(options) : []),
+    ...(presentation === "gantt" ? scheduleItems(choices, options) : []),
     ...(isChart ? [] : groupItems(choices, options)),
     ...(phone && !isChart ? sortItems(choices, options) : []),
     ...(hasColumns

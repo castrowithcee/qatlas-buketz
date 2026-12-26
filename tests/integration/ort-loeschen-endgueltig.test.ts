@@ -15,6 +15,7 @@ import {
   refusal,
   remove,
   restore,
+  role,
   setUp,
   sql,
   tearDown,
@@ -570,6 +571,81 @@ SELECT app.restore_place('${second}');`);
     expect(tasksIn(second)).toBe("3");
     expect(await statusOf(pathOf("project", second))).toBe(200);
   });
+
+  it.each(["page_editor", "page_share"])(
+    "never wait in a circle with whoever takes somebody off %s",
+    async (list) => {
+      const waits = (query: string) =>
+        waitFor(
+          async () =>
+            sql(
+              `SELECT count(*) FROM pg_stat_activity
+                WHERE wait_event_type = 'Lock' AND query LIKE '%${query}%'`,
+            ),
+          (count) => count !== "0",
+          30_000,
+          50,
+        );
+      for (const ends of ["account_group", "workspace_member"]) {
+        // The order in which the names go is that in which they came.
+        for (const order of ["ASC", "DESC"]) {
+          const id = await place("teamspace", "Mit Listen");
+          const pages = [
+            (await newPage("teamspace", id, "Erste")).id,
+            (await newPage("teamspace", id, "Zweite")).id,
+          ];
+          const group = randomUUID();
+          const named = ends === "account_group" ? group : ids.plain;
+          const column = ends === "account_group" ? "group_id" : "user_id";
+          const more =
+            list === "page_share"
+              ? {
+                  names: "id, place_id, role_id,",
+                  values: `gen_random_uuid(), place_id, ${role("project_editor")},`,
+                }
+              : { names: "", values: "" };
+          admin(`INSERT INTO app.account_group (id, workspace_id, name) VALUES ('${group}', '${ws.own}', '${group}');
+UPDATE app.page SET restricted = true WHERE place_id = '${id}';
+INSERT INTO app.${list} (${more.names} page_id, workspace_id, ${column})
+  SELECT ${more.values} id, workspace_id, '${named}' FROM app.page WHERE place_id = '${id}'
+   ORDER BY position ${order};`);
+          await ok(await remove("teamspace", id));
+          expire(id);
+
+          const [holder, worker, person] = [
+            session("postgres"),
+            session("buketz_app"),
+            session("postgres"),
+          ];
+          try {
+            // Stops both on their way through the names, wherever each begins.
+            await holder.run(
+              `BEGIN; SELECT 1 FROM app.${list} WHERE page_id = '${pages[0]}' FOR UPDATE;`,
+            );
+            const purged = worker.run(
+              `SELECT app.purge_place('${id}', 100);\n`.repeat(3),
+            );
+            await waits(`app.purge_place(''${id}`);
+            const ended = person.run(
+              ends === "account_group"
+                ? `DELETE FROM app.account_group WHERE id = '${group}';`
+                : `DELETE FROM app.workspace_member WHERE workspace_id = '${ws.own}' AND user_id = '${named}';`,
+            );
+            await waits(`DELETE FROM app.${ends} `);
+            await holder.run("COMMIT;");
+            expect(await ended, `${ends} ${order}`).toBe("");
+            expect(await purged, `${ends} ${order}`).toBe("t\nt\nf");
+          } finally {
+            for (const one of [holder, worker, person]) one.close();
+          }
+          expect(exists("teamspace", id)).toBe(false);
+          admin(`DELETE FROM app.account_group WHERE id = '${group}';
+INSERT INTO app.workspace_member (workspace_id, user_id, role_id)
+  VALUES ('${ws.own}', '${ids.plain}', ${role("member")}) ON CONFLICT DO NOTHING;`);
+        }
+      }
+    },
+  );
 
   it("of 20,000 tasks hold up no other job", async () => {
     const { large, other } = await largeProject();

@@ -4,6 +4,7 @@ import Ajv2020 from "ajv/dist/2020";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createApiTokenValue } from "@/lib/tokens/token";
 import { changeCursorAt } from "./change-cursor";
+import { idOf } from "./forms";
 import { baseUrl, compose, psql, psqlSession } from "./stack";
 
 // The list pattern, GET /api/v1/workspaces, the OpenAPI description, the limit and the token page
@@ -417,6 +418,10 @@ WITH added AS (
 INSERT INTO app.file_version (file_id, workspace_id, number, name, content_type, size, sha256, storage_key)
   SELECT id, workspace_id, 1, name, 'application/octet-stream', 0, repeat('0', 64), '11/11/' || repeat('1', 32) FROM added;
 WITH added AS (
+  INSERT INTO app.file (workspace_id, project_id, name) VALUES ('${data[0]!.id}', '${projects[0]}', 'F.txt') RETURNING id, workspace_id, name)
+INSERT INTO app.file_version (file_id, workspace_id, number, name, content_type, size, sha256, storage_key)
+  SELECT id, workspace_id, 1, name, 'application/octet-stream', 0, repeat('0', 64), 'aa/aa/' || repeat('a', 32) FROM added;
+WITH added AS (
   INSERT INTO app.file (workspace_id, personal_id, name) VALUES ('${data[0]!.id}', '${personal}', 'C.txt') RETURNING id, workspace_id, name)
 INSERT INTO app.file_version (file_id, workspace_id, number, name, content_type, size, sha256, storage_key)
   SELECT id, workspace_id, 1, name, 'application/octet-stream', 0, repeat('0', 64), '55/55/' || repeat('5', 32) FROM added;
@@ -489,7 +494,7 @@ INSERT INTO app.page_import_origin (workspace_id, place_id, source, kind, path, 
   VALUES ('${data[0]!.id}', '${projects[0]}', 'J', 'page', 'weg.md', '${parentPage}', 'Weg');
 INSERT INTO app.base_import (id, workspace_id, base_id, created_by, created_by_token, source, format, status, structure, entry_count, link_count, csv)
   SELECT '${baseImport}', '${data[0]!.id}', '${base}', user_id, id, 'I', 'csv', 'previewed',
-         '{"base": {"name": "B"}, "persons": [], "files": [], "ignored": [], "tables": [{"id": "csv", "name": "T, U", "entryCount": 1, "fields": [{"id": "N", "name": "N", "type": "text"}]}]}',
+         '{"base": {"name": "B"}, "persons": [], "files": [{"id": "D, E", "name": "D.txt"}], "ignored": [], "tables": [{"id": "csv", "name": "T, U", "entryCount": 1, "fields": [{"id": "N", "name": "N", "type": "text"}]}]}',
          1, 0, '{"skipped": [{"line": 2, "column": null, "name": null, "reason": "r"}, {"line": 3, "column": 1, "name": "T", "reason": "r"}, {"line": 4, "column": 1, "name": "T", "reason": "r"}]}'
     FROM app.api_token WHERE token_hash = '${tok.u.hash}';
 INSERT INTO app.base_import_item (import_id, workspace_id, number, origin_table, origin_id, title, data, outcome, result)
@@ -555,7 +560,9 @@ INSERT INTO app.page_share (id, page_id, place_id, workspace_id, user_id, role_i
 INSERT INTO app.teamspace (id, workspace_id, name) VALUES ('${deletedPlace}', '${data[0]!.id}', 'X, ${run}');
 INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id)
   SELECT '${deletedPlace}', '${data[0]!.id}', 'teamspace', '${ids.u}', id FROM app.role WHERE workspace_id IS NULL AND key = 'project_manager';
-INSERT INTO app.trashed_place (place_id, workspace_id, kind) VALUES ('${deletedPlace}', '${data[0]!.id}', 'teamspace');`,
+INSERT INTO app.trashed_place (place_id, workspace_id, kind) VALUES ('${deletedPlace}', '${data[0]!.id}', 'teamspace');
+INSERT INTO app.workspace_member (workspace_id, user_id, role_id)
+  SELECT '${data[0]!.id}', '${ids.other}', id FROM app.role WHERE workspace_id IS NULL AND key = 'owner';`,
     );
     expect(out).not.toContain("ERROR");
     const drawn = await fetch(
@@ -644,7 +651,12 @@ INSERT INTO app.trashed_place (place_id, workspace_id, kind) VALUES ('${deletedP
       const who: Record<string, string> =
         /\/webhooks|\/access$|\/trash\/places$/.test(path)
           ? { Cookie: cookies.u }
-          : bearer(tok.u.token);
+          : // The files of all places that may go are only for an owner.
+            bearer(
+              /\/workspaces\/[^/]+\/file-cleanup$/.test(path)
+                ? tok.other.token
+                : tok.u.token,
+            );
       // Versions and the pages of an import are told apart by their number, mapped values by their name.
       const key =
         /\/versions$|\/(page|base)-imports\/.+\/(preview|execution)$/.test(path)
@@ -668,7 +680,9 @@ INSERT INTO app.trashed_place (place_id, workspace_id, kind) VALUES ('${deletedP
             ? `${list}&type=number`
             : path.endsWith("/files/search")
               ? `${list}&name=.`
-              : list;
+              : path.endsWith("/file-cleanup")
+                ? `${list}&list=unused`
+                : list;
         const json = await page(`${path}?${query}`, undefined, who);
         expect(json.data, path).not.toHaveLength(0);
         const byFormat = await get(`${path}?${query}&format=toon`, who);
@@ -810,43 +824,37 @@ describe("token page", () => {
       ),
     );
 
-  function attribute(input: string, name: string): string {
-    return (input.match(new RegExp(`\\s${name}="([^"]*)"`))?.[1] ?? "")
-      .replace(/&quot;/g, '"')
-      .replace(/&#x27;/g, "'")
-      .replace(/&lt;/g, "<")
-      .replace(/&gt;/g, ">")
-      .replace(/&amp;/g, "&");
-  }
-
-  /** The hidden inputs of the form that contains the marker, as a browser without JavaScript sends them. */
-  function hidden(html: string, marker: string): [string, string][] {
-    const form = html
-      .match(/<form[^>]*>[\s\S]*?<\/form>/g)
-      ?.find((candidate) => candidate.includes(marker));
-    expect(form, marker).toBeDefined();
-    return (form!.match(/<input[^>]*type="hidden"[^>]*>/g) ?? []).map(
-      (input): [string, string] => [
-        attribute(input, "name"),
-        attribute(input, "value"),
-      ],
-    );
-  }
-
-  function submit(
-    fields: [string, string][],
-    extra: [string, string][],
+  /** Calls an action of the page like its scripts do. */
+  async function callPage(
+    name: string,
+    body: FormData | string,
     headers: Record<string, string>,
-  ): Promise<Response> {
-    const body = new FormData();
-    for (const [key, value] of [...fields, ...extra]) body.append(key, value);
-    return fetch(new URL("/konto/tokens", baseUrl), {
+  ): Promise<string> {
+    const response = await fetch(new URL("/konto/tokens", baseUrl), {
       method: "POST",
-      headers: { Origin: origin, ...headers },
+      headers: {
+        Origin: origin,
+        "Next-Action": idOf(name),
+        Accept: "text/x-component",
+        ...(typeof body === "string"
+          ? { "Content-Type": "text/plain;charset=UTF-8" }
+          : {}),
+        ...headers,
+      },
       body,
       redirect: "manual",
     });
+    expect(response.status).toBe(200);
+    return response.text();
   }
+  function create(name: string, headers: Record<string, string>) {
+    const body = new FormData();
+    body.append("_1_name", name);
+    body.append("0", '[null,"$K1"]');
+    return callPage("createTokenAction", body, headers);
+  }
+  const revoke = (tokenId: string, headers: Record<string, string>) =>
+    callPage("revokeTokenAction", JSON.stringify([tokenId]), headers);
 
   const pageHtml = async () =>
     (await get("/konto/tokens", { Cookie: cookies.ui })).text();
@@ -859,14 +867,9 @@ describe("token page", () => {
   });
 
   it("refuses to create or revoke a token with a token, even with a cookie", async () => {
-    const html = await pageHtml();
+    const both = { Cookie: cookies.ui, ...bearer(tok.ui.token) };
     const before = tokenCount();
-    const create = await submit(
-      hidden(html, 'name="name"'),
-      [["name", "by token"]],
-      { Cookie: cookies.ui, ...bearer(tok.ui.token) },
-    );
-    const text = await create.text();
+    const text = await create("by token", both);
     expect(text).not.toMatch(/bkt_[A-Za-z0-9_-]{43}/);
     expect(text).toContain("nicht mit einem Token");
     expect(tokenCount()).toBe(before);
@@ -875,28 +878,15 @@ describe("token page", () => {
       "postgres",
       `SELECT id FROM app.api_token WHERE token_hash = '${tok.ui.hash}'`,
     );
-    const revoke = await submit(hidden(html, `value="${tokenId}"`), [], {
-      Cookie: cookies.ui,
-      ...bearer(tok.ui.token),
-    });
-    expect(await revoke.text()).toContain("nicht mit einem Token");
+    expect(await revoke(tokenId, both)).toContain("nicht mit einem Token");
     expect((await get("/api/v1/me", bearer(tok.ui.token))).status).toBe(200);
   });
 
   it("creates a token, shows it once, works with it and revokes it", async () => {
-    const html = await pageHtml();
-    const created = await submit(
-      hidden(html, 'name="name"'),
-      [["name", `Agent ${run}`]],
-      { Cookie: cookies.ui },
-    );
-    expect(created.status).toBe(200);
-    // The same value occurs in the markup and in the framework payload of the response.
-    const shown = new Set(
-      (await created.text()).match(/bkt_[A-Za-z0-9_-]{43}/g),
-    );
-    expect(shown.size).toBe(1);
-    const token = [...shown][0]!;
+    const created = await create(`Agent ${run}`, { Cookie: cookies.ui });
+    const shown = created.match(/bkt_[A-Za-z0-9_-]{43}/g);
+    expect(shown).toHaveLength(1);
+    const token = shown![0]!;
 
     const me = await get("/api/v1/me", bearer(token));
     expect(me.status).toBe(200);
@@ -925,10 +915,9 @@ describe("token page", () => {
       "postgres",
       `SELECT id FROM app.api_token WHERE user_id = '${ids.ui}' AND name = 'Agent ${run}'`,
     );
-    const revoked = await submit(hidden(listed, `value="${tokenId}"`), [], {
-      Cookie: cookies.ui,
-    });
-    expect(await revoked.text()).toContain("widerrufen");
+    expect(await revoke(tokenId, { Cookie: cookies.ui })).toContain(
+      "Das Token ist widerrufen.",
+    );
     const after = await get("/api/v1/me", bearer(token));
     expect(after.status).toBe(401);
     expect((await after.json()).error.code).toBe("unauthenticated");

@@ -5,18 +5,20 @@ import {
   GetObjectCommand,
   HeadObjectCommand,
   ListMultipartUploadsCommand,
+  PutObjectCommand,
   S3Client,
   S3ServiceException,
 } from "@aws-sdk/client-s3";
 import { Upload } from "@aws-sdk/lib-storage";
 import type { S3Config } from "./config";
-import { assertStorageKey, isStorageKey } from "./key";
+import { assertStorageKey, createStorageKey, isStorageKey } from "./key";
 import { measure, StorageNotFoundError, type Storage } from "./types";
 
 // S3 allows 10,000 parts of at least 5 MiB; two parts in flight bound the memory per upload.
 const MIN_PART_BYTES = 5 * 1024 * 1024;
 const MAX_PARTS = 10_000;
 const PARTS_IN_FLIGHT = 2;
+const CHECK_TIMEOUT_MS = 5_000;
 
 function isMissing(error: unknown): boolean {
   // HEAD has no body to name the error, so the status is all there is.
@@ -44,6 +46,8 @@ export function s3Storage(config: S3Config): Storage {
     assertStorageKey(key);
     return { Bucket: config.bucket, Key: key };
   };
+  // One for all checks, so that the next one removes what a check that broke off has left.
+  const checkKey = createStorageKey();
 
   return {
     async write(key, source, maxBytes) {
@@ -120,6 +124,30 @@ export function s3Storage(config: S3Config): Storage {
           UploadIdMarker: page.NextUploadIdMarker,
         };
       }
+    },
+
+    async check() {
+      const target = object(checkKey);
+      // Without it a server that accepts and stays silent would hold the check for good.
+      const inTime = () => ({
+        abortSignal: AbortSignal.timeout(CHECK_TIMEOUT_MS),
+      });
+      await client.send(
+        new PutObjectCommand({ ...target, Body: checkKey }),
+        inTime(),
+      );
+      try {
+        const { Body } = await client.send(
+          new GetObjectCommand(target),
+          inTime(),
+        );
+        if ((await Body?.transformToString()) !== checkKey) {
+          throw new Error("The storage gives back something else");
+        }
+      } finally {
+        await client.send(new DeleteObjectCommand(target), inTime());
+      }
+      return { freeBytes: null };
     },
   };
 }

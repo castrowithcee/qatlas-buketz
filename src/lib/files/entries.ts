@@ -43,7 +43,8 @@ export type FileEntry = {
   finding: Finding | null;
   /** Calendar date in UTC. */
   addedOn: string;
-  // Who worked when is only shown with project.history, null without it.
+  // Who worked when is only shown with project.history, null without it and for what is from another place
+  // that keeps its history.
   addedBy: { id: string; name: string } | null;
   addedByToken: string | null;
   /** See StoredFileInfo.createdByGuest. */
@@ -83,14 +84,17 @@ const PLACES = `places AS MATERIALIZED (
    WHERE pl.workspace_id = $1 AND COALESCE(pr.id, ts.id, pe.id, b.id) IS NOT NULL
      AND ($2::uuid[] IS NULL OR pl.id = ANY ($2::uuid[])))`;
 
-/** SQL for who added x and when, a file or folder, with its place p. */
+/** SQL: h tells whether the actor may know who added x, a file or folder with its place p, and when. */
+const mayKnow = (x: "f" | "d") => `CROSS JOIN LATERAL (
+    SELECT p.history AND app.sees_object_past(${x}.id, ${x}.created_at) AS sees OFFSET 0) h`;
+/** SQL for who added x and when, with that h. */
 const added = (x: "f" | "d") => `
   to_char(${x}.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS "addedOn",
-  CASE WHEN p.history THEN (SELECT json_build_object('id', u.id, 'name', u.name)
+  CASE WHEN h.sees THEN (SELECT json_build_object('id', u.id, 'name', u.name)
                               FROM auth_user u WHERE u.id = ${x}.created_by) END AS "addedBy",
-  CASE WHEN p.history THEN ${x}.created_by_token END AS "addedByToken",
-  ${x === "f" ? `CASE WHEN p.history THEN ${FILE_GUEST} END` : "NULL"} AS "addedByGuest",
-  CASE WHEN p.history THEN
+  CASE WHEN h.sees THEN ${x}.created_by_token END AS "addedByToken",
+  ${x === "f" ? `CASE WHEN h.sees THEN ${FILE_GUEST} END` : "NULL"} AS "addedByGuest",
+  CASE WHEN h.sees THEN
     to_char(${x}.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') END AS "addedAt"`;
 
 type Row = { key: string; entry: FileEntry };
@@ -150,7 +154,7 @@ async function selectKind(
 const FOLDERS: Kind = {
   table: "file_folder",
   parent: "parent_id",
-  rows: "file_folder d ON d.id = p.id",
+  rows: `file_folder d ON d.id = p.id ${mayKnow("d")}`,
   columns: `'folder' AS kind, d.id, d.name, d.parent_id AS "folderId", d.version,
     LEAST(${FOLDER_COUNTED_ENTRIES}, (
       SELECT count(*) FROM (SELECT 1 FROM file_folder c
@@ -164,7 +168,7 @@ const FOLDERS: Kind = {
 const FILES: Kind = {
   table: "file",
   parent: "folder_id",
-  rows: `(${FILE_WITH_VERSION}) ON f.id = p.id`,
+  rows: `(${FILE_WITH_VERSION}) ON f.id = p.id ${mayKnow("f")}`,
   columns: `'file' AS kind, f.id, v.name, f.folder_id AS "folderId", v.number AS version,
     NULL AS entries, v.size::double precision AS size, v.content_type AS "contentType",
     v.scan_state AS "scanStatus", ${FINDING_SQL} AS finding, ${added("f")}`,
@@ -192,7 +196,7 @@ export function listFileEntries(
   return withActingAccount(actor, async (client) => {
     const seen = await client.query(
       folderId === null
-        ? "SELECT 1 FROM workspace WHERE id = $1"
+        ? "SELECT 1 FROM workspace WHERE id = $1 AND NOT app.is_workspace_deleted(id)"
         : "SELECT 1 FROM file_folder WHERE id = $2 AND workspace_id = $1",
       folderId === null ? [workspaceId] : [workspaceId, folderId],
     );
@@ -247,7 +251,7 @@ export function getFileDetails(
                         p.teamspace_id AS "teamspaceId", p.personal_id AS "personalId",
                         p.base_id AS "baseId", p.place_name AS "placeName",
                         to_char(v.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS "versionOn") e) AS file
-         FROM places p JOIN (${FILE_WITH_VERSION}) ON f.place_id = p.place
+         FROM places p JOIN (${FILE_WITH_VERSION}) ON f.place_id = p.place ${mayKnow("f")}
         WHERE f.id = $3`,
       [workspaceId, null, fileId],
     );

@@ -130,12 +130,14 @@ it("shows what is in the place", async () => {
   vi.mocked(previewPlaceDeletion).mockResolvedValue({
     status: "ok",
     restorableUntil: null,
+    shownOn: null,
     ...contents,
   });
   vi.mocked(countGuestLinks).mockResolvedValue(2);
   expect(await previewPlaceDeletionAction(place)).toEqual({
     status: "ok",
     contents,
+    shownOn: null,
     guestLinks: 2,
     until: null,
   });

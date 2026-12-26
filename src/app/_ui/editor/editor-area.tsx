@@ -10,11 +10,14 @@ import {
   takeDrops,
   type OpenPageTarget,
 } from "../embed/open-page";
+import type { Lock } from "../lock-people";
 import { useMedia } from "../use-media";
 import { AgentMarks } from "./agent-marks";
 import { BlockHandle, BlockMenu } from "./block-handle";
+import { AppSheet, type AppSource } from "./apps/sheet";
 import type { BaseSource } from "./bases/live";
 import { NewBaseSheet } from "./bases/new-sheet";
+import { PartSheet } from "./bases/part-sheet";
 import { BaseSheet } from "./bases/sheet";
 import { embedding, newBases } from "./boards/open";
 import { BoardSheet, type BoardSource } from "./boards/sheet";
@@ -83,8 +86,9 @@ export function EditorArea({
   drops,
   shownBoards,
   bases,
+  apps,
   isWritable,
-  isLocked = false,
+  lock = null,
   loadTitles,
   findTargets,
   previews,
@@ -114,9 +118,11 @@ export function EditorArea({
   shownBoards?: ShownBoards;
   /** With it a base can be embedded, and shows its entries. Stays the same one. */
   bases?: BaseSource;
+  /** The same for an app. */
+  apps?: AppSource;
   isWritable: boolean;
-  /** Says so to who drops something on it. */
-  isLocked?: boolean;
+  /** Told to who drops something on it. */
+  lock?: Lock | null;
   loadTitles: LoadTitles;
   /** With it a reference can be inserted. */
   findTargets?: FindTargets;
@@ -144,7 +150,7 @@ export function EditorArea({
 
   const load = useEffectEvent(loadTitles);
   const canRefer = findTargets !== undefined;
-  const canEmbed = boards !== undefined || bases !== undefined;
+  const canEmbed = [boards, bases, apps].some(Boolean);
   const loadPreviews = useEffectEvent(
     async (addresses: string[]) => (await previews?.load(addresses)) ?? [],
   );
@@ -177,6 +183,7 @@ export function EditorArea({
       previews: linkPreviews,
       boards: shownBoards,
       bases: bases?.blocks,
+      apps: apps?.blocks,
       extensions: [
         ...pageTools({
           schema,
@@ -218,6 +225,7 @@ export function EditorArea({
     fileStates,
     shownBoards,
     bases,
+    apps,
     canRefer,
     canEmbed,
   ]);
@@ -237,21 +245,22 @@ export function EditorArea({
     fileStates,
     shownBoards,
     bases,
+    apps,
     canRefer,
     canEmbed,
   ]);
 
   useEffect(() => {
-    if (!ready || !(isWritable || isLocked) || !drops) return;
+    if (!ready || !(isWritable || lock) || !drops) return;
     const { view } = ready;
     return takeDrops({
       ...drops,
-      isLocked,
+      lock,
       locate: (kind, point) => locateDrop(view, kind, point),
       insert: (object, place) => insertDrop(view, object, place),
       takeBack: (object, blocks) => takeBackDrop(view, object, blocks),
     });
-  }, [ready, isWritable, isLocked, drops]);
+  }, [ready, isWritable, lock, drops]);
 
   return (
     <div
@@ -284,6 +293,8 @@ export function EditorArea({
           <ImageSheet editor={ready} />
           {boards && <BoardSheet editor={ready} source={boards} />}
           {bases && <BaseSheet editor={ready} source={bases} />}
+          {bases && <PartSheet editor={ready} source={bases} />}
+          {apps && <AppSheet editor={ready} source={apps} />}
           {bases && <NewBaseSheet editor={ready} pageId={bases.pageId} />}
           {findTargets && <ReferenceMenu editor={ready} find={findTargets} />}
           {mentions && (

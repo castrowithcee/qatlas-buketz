@@ -46,6 +46,13 @@ export const appBlockFileParamsSchema = appBlockEntryParamsSchema.extend({
   fileId: z.uuid(),
 });
 
+export const appButtonRunParamsSchema = appBlockEntryParamsSchema.extend({
+  runId: z.uuid(),
+});
+export const appPageButtonRunParamsSchema = appBlockParamsSchema.extend({
+  runId: z.uuid(),
+});
+
 /** Always in the form of a saved view, and checked as far as that goes without a table. */
 const filter = entryFilter
   .transform((sent, ctx) => {
@@ -62,7 +69,7 @@ const filter = entryFilter
   .meta({
     description: `Only entries that meet it as well, in the two forms that the list of the entries of a table takes, with at most ${MAX_CONDITIONS} conditions. Only by fields that are shown here: any other is refused like one that does not exist. "ich" stands for the account. It never finds what the app holds back.`,
   });
-const q = z
+export const wantedText = z
   .string()
   .trim()
   .min(1)
@@ -70,11 +77,11 @@ const q = z
   .refine((text) => !text.includes("\0") && text.isWellFormed(), {
     message: "Holds characters that cannot be stored.",
   })
-  .optional()
-  .meta({
-    description:
-      "Only entries with this text, regardless of case, in the name or in a shown field with a text.",
-  });
+  .optional();
+const q = wantedText.meta({
+  description:
+    "Only entries with this text, regardless of case, in the name or in a shown field with a text.",
+});
 const sort = names(
   (name) => name === "name" || isFieldName(name),
   "name or values.<fieldId>",
@@ -248,7 +255,7 @@ const CONTENT =
 const LIST =
   "Which entries these are, only the own ones where the app is made so, and which of their fields come with them is up to the published app. Without sort they are in the order of the view or else of the table. A cursor belongs to the account and to this request, with any limit.";
 const CHANGE =
-  "Needs access to edit in the app, 403 without it, in an archived base too. Only fields that the open app marks as editable can be changed, any other is refused like one that does not exist. A person can only be set to the own account or to one that an entry shown here already has in the field. When others changed one of the same fields since the entry was read, nothing is changed and 409 state_conflict carries the entry as it is now, a change of other fields does not matter. A repeated request is answered with the entry as it is by then.";
+  "Needs access to edit in the app, 403 without it, in an archived, locked or restricted base too. Only fields that the open app marks as editable can be changed, any other is refused like one that does not exist. A person can only be set to the own account or to one that an entry shown here already has in the field. When others changed one of the same fields since the entry was read, nothing is changed and 409 state_conflict carries the entry as it is now, a change of other fields does not matter. A repeated request is answered with the entry as it is by then.";
 const listAnswer = {
   200: z.object({
     data: z.array(appEntrySchema.partial()),

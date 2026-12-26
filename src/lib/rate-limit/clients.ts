@@ -15,6 +15,10 @@ const WINDOW_SECONDS = 60;
 export const ADDRESS_REQUESTS = 600;
 /** All requests without a trustworthy address share it. */
 export const UNTRUSTED_REQUESTS = 3_000;
+/** Views of pages of public apps. */
+export const PUBLIC_APP_VIEWS = 300;
+/** What the blocks of these pages load, about twenty requests for each view. */
+export const PUBLIC_APP_REQUESTS = 20 * PUBLIC_APP_VIEWS;
 /** What a session asks before and for its connections to open pages. */
 export const SESSION_CHECKS = 300;
 /** Where the container checks itself, see the healthcheck of the app in compose.yaml. */
@@ -115,7 +119,19 @@ export const countPublicRequest = (headers: Headers) =>
     return { key: `public:${key}`, capacity };
   });
 
-/** For guests of boards, apart from both, see GUEST_LIMITS. */
+/** Pages of public apps and what they load, apart from each other: a page has to load all of its blocks. */
+export const countPublicAppView = (headers: Headers) =>
+  count(async () => {
+    const { key, capacity } = addressLimit(headers, PUBLIC_APP_VIEWS);
+    return { key: `public-app:${key}`, capacity };
+  });
+export const countPublicAppData = (headers: Headers) =>
+  count(async () => {
+    const { key, capacity } = addressLimit(headers, PUBLIC_APP_REQUESTS);
+    return { key: `public-app-data:${key}`, capacity };
+  });
+
+/** For guests of boards, apart from the others, see GUEST_LIMITS. */
 export const countGuestRequest = (headers: Headers) =>
   count(async () => {
     const { key, capacity } = addressLimit(

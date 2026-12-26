@@ -32,6 +32,7 @@ export function getSearchChoices(actor: Actor): Promise<SearchChoices> {
     const workspaces = await client.query<SearchChoices["workspaces"][number]>(
       `SELECT w.id, w.name FROM workspace w
         WHERE EXISTS (SELECT 1 FROM workspace_member m WHERE m.workspace_id = w.id AND m.user_id = $1)
+          AND NOT app.is_workspace_deleted(w.id)
         ORDER BY lower(w.name), w.id`,
       [actor.accountId],
     );

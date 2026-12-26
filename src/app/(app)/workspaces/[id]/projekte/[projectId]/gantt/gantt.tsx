@@ -25,11 +25,9 @@ import {
 } from "../aufgaben/view-options";
 import { Chart, type ChartBar } from "./chart";
 import { chartOf, scheduleTasks, type GanttGroup } from "./data";
-import { NAMES, Row } from "./row";
+import { NAMES, Row, WIDE } from "./row";
 import type { Scale } from "./scale";
 
-/** For what stands in the column of the names without being one: it may need more room. */
-const WIDE = `${NAMES} border-line w-fit max-w-[100cqi] min-w-(--name) border-r pr-3`;
 /** For a name that is being entered, with what is said about it. */
 const ENTRY = `${NAMES} w-[min(100cqi,36rem)] pr-4 *:pl-0 empty:hidden`;
 

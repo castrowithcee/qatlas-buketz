@@ -20,6 +20,7 @@ import type { Heading } from "@/lib/pages/format/html";
 import {
   getPageBody,
   getPageCreation,
+  getPageProtection,
   getPageSteps,
   getPageView,
   getTrashedPage,
@@ -32,18 +33,31 @@ import { OUTLINE_PINNED_COOKIE } from "./device-prefs";
 import { EditablePage } from "./editable-page";
 import { EmptyState } from "./empty-state";
 import { EntrySection } from "./entry-section";
+import { Notice } from "./form";
 import { HistoryLink } from "./history/history-link";
 import { Icon } from "./icons";
 import { LastChange } from "./last-change";
+import { LiveAppsInHtml } from "./apps/embed/live-apps";
 import { LiveBasesInHtml } from "./bases/live-bases";
 import { FollowBoards } from "./boards/follow-boards";
 import { LinkSection } from "./link-section";
-import { LockMark, LockNotice } from "./lock";
+import { LockMark, LockNotice, LockScope, RestrictionNotice } from "./lock";
+import type { LockPeople } from "./lock-people";
 import { boardsIn, PageBodyView } from "./page-content";
 import { PageCommands, PageHeadMark, PageMenu } from "./page-commands";
 import { NewPageForm } from "./page-form";
-import { setPageLockAction } from "./page-lock-actions";
-import { LOCK_NOTE, WHO_UNLOCKS } from "./page-locked";
+import {
+  changePageLockAction,
+  loadPageEditorsAction,
+  setPageLockAction,
+} from "./page-lock-actions";
+import {
+  EDITORS_UNLOCK,
+  LOCK_NOTE,
+  lockOf,
+  PAGE_BELOW_RESTRICTED,
+  WHO_UNLOCKS,
+} from "./page-locked";
 import { OutlineButton, OutlineButtonRoom } from "./page-outline-button";
 import { OutlineMargin } from "./page-outline-margin";
 import { OutlineProvider } from "./page-outline-source";
@@ -310,128 +324,177 @@ export async function PlacePage({
   }
   const { canCreate: canEdit, canShare } = creation;
   const { ancestors } = page;
-  const isLocked = page.protection === "locked";
   const setLock = canEdit ? setPageLockAction.bind(null, page.id) : undefined;
-  const [body, steps, jar, canCreateBase] = await Promise.all([
+  const [body, state, steps, jar, canCreateBase] = await Promise.all([
     getPageBody(actor, page.id),
+    getPageProtection(actor, page.id),
     canEdit
       ? getPageSteps(actor, place, page.id, ancestors.at(-1)?.id ?? null)
       : null,
     cookies(),
     canEdit && canCreatePageBase(actor, page.id),
   ]);
-  if (!body) notFound();
+  if (!body || !state) notFound();
+  const { restriction } = state;
+  const lock = lockOf(page, restriction !== null);
+  const above = restriction?.inheritedFrom;
+  const people: LockPeople | null = restriction && {
+    entered: restriction.editors ?? [],
+    hidden: restriction.hiddenEditors ?? 0,
+    covers: restriction.subpages,
+    from: above
+      ? {
+          where: "der übergeordneten Seite",
+          name: above.title,
+          href: pagePath(workspaceId, place, above.id),
+        }
+      : null,
+  };
+  const isIn = canEdit && page.mayChange;
   return (
     <OutlineProvider
       key={page.id}
       headings={body.status === "ok" ? body.headings : NO_HEADINGS}
     >
-      <PageHead
-        workspaceId={workspaceId}
-        place={place}
-        pages={ancestors}
-        title={page.title}
-        pageId={page.id}
-        sign={
-          <Sign
-            kind="page"
-            id={page.id}
-            symbol={page.symbol}
-            className="size-5"
-          />
-        }
-        canEdit={canEdit}
-        canShare={canShare}
-        menu={
-          <PageMenu
-            place={place}
-            page={{
-              id: page.id,
-              title: page.title,
-              version: page.version,
-              hasChildren: page.hasChildren,
-              protection: page.protection,
-            }}
-            steps={steps}
-            parents={ancestors}
-          />
-        }
-        action={
-          <div className="flex items-center gap-1.5 max-md:gap-0">
-            <LockMark isLocked={isLocked} setLock={setLock} />
-            {page.seesHistory && (
-              <HistoryLink
-                href={historyPath(pagePath(workspaceId, place, page.id))}
+      <LockScope
+        what="diese Seite"
+        name={page.title}
+        lock={lock}
+        people={people}
+        me={actor.accountId}
+        isIn={isIn}
+        mayEdit={canEdit}
+        mayRestrict={canShare}
+        coversLabel="Gilt auch für Unterseiten"
+        change={changePageLockAction.bind(null, page.id)}
+        load={loadPageEditorsAction.bind(null, page.id)}
+      >
+        <PageHead
+          workspaceId={workspaceId}
+          place={place}
+          pages={ancestors}
+          title={page.title}
+          pageId={page.id}
+          sign={
+            <Sign
+              kind="page"
+              id={page.id}
+              symbol={page.symbol}
+              className="size-5"
+            />
+          }
+          canEdit={canEdit}
+          canShare={canShare}
+          menu={
+            <PageMenu
+              place={place}
+              page={{
+                id: page.id,
+                title: page.title,
+                version: page.version,
+                hasChildren: page.hasChildren,
+                protection: page.protection,
+                mayChange: page.mayChange,
+                mayAddBelow: page.mayAddBelow,
+                mayLeave: page.mayLeave,
+              }}
+              steps={steps}
+              parents={ancestors}
+            />
+          }
+          action={
+            <div className="flex items-center gap-1.5 max-md:gap-0">
+              <LockMark
+                lock={lock}
+                setLock={setLock}
+                opens={canEdit || canShare}
+              />
+              {page.seesHistory && (
+                <HistoryLink
+                  href={historyPath(pagePath(workspaceId, place, page.id))}
+                />
+              )}
+            </div>
+          }
+        />
+        {/* At its place in the head, and in view on a long page. */}
+        <div className="pointer-events-none z-20 col-span-full row-start-1 row-end-3 flex items-start justify-end pt-0.5 pr-1">
+          <div className="bg-bg rounded-control pointer-events-auto sticky top-[env(safe-area-inset-top)]">
+            <OutlineButton />
+          </div>
+        </div>
+        <div className="col-start-2 row-start-2 flex min-w-0">
+          <article className={PAGE_BODY}>
+            <div className="text-muted flex flex-wrap items-center gap-x-4 gap-y-1 text-sm wrap-anywhere">
+              <LastChange {...page.lastChange} />
+              <p>Typ: {page.typeName}</p>
+            </div>
+            {lock === "locked" && (
+              <LockNotice setLock={setLock}>
+                {LOCK_NOTE} {restriction ? EDITORS_UNLOCK : WHO_UNLOCKS}
+              </LockNotice>
+            )}
+            {lock === "restricted" && (
+              <RestrictionNotice
+                what="Diese Seite"
+                isIn={isIn}
+                people={people ?? undefined}
               />
             )}
-          </div>
-        }
-      />
-      {/* At its place in the head, and in view on a long page. */}
-      <div className="pointer-events-none z-20 col-span-full row-start-1 row-end-3 flex items-start justify-end pt-0.5 pr-1">
-        <div className="bg-bg rounded-control pointer-events-auto sticky top-[env(safe-area-inset-top)]">
-          <OutlineButton />
+            <EditablePage
+              key={page.id}
+              canEdit={canEdit}
+              lock={lock === "restricted" && page.mayChange ? null : lock}
+              accountId={actor.accountId}
+              workspaceId={workspaceId}
+              place={{
+                kind: place.kind,
+                id: place.id,
+                maxFileBytes: maxFileBytes(),
+              }}
+              pageId={page.id}
+              canCreateBase={canCreateBase}
+            >
+              <div className="min-w-0">
+                <PageBodyView body={body} hasOutline />
+                <LiveBasesInHtml
+                  workspaceId={workspaceId}
+                  pageId={page.id}
+                  isWaiting={canEdit}
+                />
+                <LiveAppsInHtml
+                  workspaceId={workspaceId}
+                  accountId={actor.accountId}
+                  isWaiting={canEdit}
+                />
+              </div>
+              <FollowBoards workspaceId={workspaceId} boards={boardsIn(body)} />
+            </EditablePage>
+            <LinkSection
+              actor={actor}
+              workspaceId={workspaceId}
+              kind="page"
+              id={page.id}
+              title="Verknüpfungen"
+              addKinds={["task", "page"]}
+            />
+            <EntrySection
+              actor={actor}
+              workspaceId={workspaceId}
+              kind="page"
+              id={page.id}
+            />
+          </article>
+          <OutlineMargin
+            isPinned={jar.get(OUTLINE_PINNED_COOKIE)?.value === "1"}
+          />
         </div>
-      </div>
-      <div className="col-start-2 row-start-2 flex min-w-0">
-        <article className={PAGE_BODY}>
-          <div className="text-muted flex flex-wrap items-center gap-x-4 gap-y-1 text-sm wrap-anywhere">
-            <LastChange {...page.lastChange} />
-            <p>Typ: {page.typeName}</p>
-          </div>
-          {isLocked && (
-            <LockNotice setLock={setLock}>
-              {LOCK_NOTE} {WHO_UNLOCKS}
-            </LockNotice>
-          )}
-          <EditablePage
-            key={page.id}
-            canEdit={canEdit}
-            isLocked={isLocked}
-            accountId={actor.accountId}
-            workspaceId={workspaceId}
-            place={{
-              kind: place.kind,
-              id: place.id,
-              maxFileBytes: maxFileBytes(),
-            }}
-            pageId={page.id}
-            canCreateBase={canCreateBase}
-          >
-            <div className="min-w-0">
-              <PageBodyView body={body} hasOutline />
-              <LiveBasesInHtml
-                workspaceId={workspaceId}
-                pageId={page.id}
-                isWaiting={canEdit}
-              />
-            </div>
-            <FollowBoards workspaceId={workspaceId} boards={boardsIn(body)} />
-          </EditablePage>
-          <LinkSection
-            actor={actor}
-            workspaceId={workspaceId}
-            kind="page"
-            id={page.id}
-            title="Verknüpfungen"
-            addKinds={["task", "page"]}
-          />
-          <EntrySection
-            actor={actor}
-            workspaceId={workspaceId}
-            kind="page"
-            id={page.id}
-          />
-        </article>
-        <OutlineMargin
-          isPinned={jar.get(OUTLINE_PINNED_COOKIE)?.value === "1"}
+        <RevealPage
+          place={place}
+          ancestors={ancestors.map(({ id }) => id)}
+          pageId={page.id}
         />
-      </div>
-      <RevealPage
-        place={place}
-        ancestors={ancestors.map(({ id }) => id)}
-        pageId={page.id}
-      />
+      </LockScope>
     </OutlineProvider>
   );
 }
@@ -459,15 +522,19 @@ export async function NewPlacePage({
         title={parent ? "Neue Unterseite" : "Neue Seite"}
       />
       <section className={PAGE_BODY}>
-        <NewPageForm
-          workspaceId={workspaceId}
-          place={place}
-          parentId={parent?.id ?? null}
-          ancestorIds={
-            parent ? [...parent.ancestors, parent].map(({ id }) => id) : []
-          }
-          types={creation.types}
-        />
+        {parent?.mayAddBelow === false ? (
+          <Notice>{PAGE_BELOW_RESTRICTED}</Notice>
+        ) : (
+          <NewPageForm
+            workspaceId={workspaceId}
+            place={place}
+            parentId={parent?.id ?? null}
+            ancestorIds={
+              parent ? [...parent.ancestors, parent].map(({ id }) => id) : []
+            }
+            types={creation.types}
+          />
+        )}
       </section>
     </>
   );

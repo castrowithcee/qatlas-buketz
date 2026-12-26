@@ -9,6 +9,15 @@ export {
   normalizeTeamspaceName as normalizeBaseName,
 } from "@/lib/teamspaces/rules";
 
+/**
+ * How a base is protected against changes. locked: against mistakes, everybody who edits in it ends that.
+ * restricted: only those on its list change it.
+ */
+export const BASE_PROTECTIONS = ["none", "locked", "restricted"] as const;
+export type BaseProtection = (typeof BASE_PROTECTIONS)[number];
+/** Accounts and groups together. */
+export { PAGE_EDITORS_MAX as BASE_EDITORS_MAX } from "@/lib/pages/rules";
+
 /** How many entries of a table one call may write. */
 export const MAX_WRITTEN_ENTRIES = 1000;
 
@@ -78,6 +87,8 @@ export const MAX_CHART_COLORS = 8;
 
 /** Made for places on a page. They stay when their block goes, so many more than anybody needs. */
 export const MAX_PAGE_VIEWS = 500;
+/** The same for forms. */
+export const MAX_PAGE_FORMS = 500;
 
 /** Ends of a link in the diagram of the relations that are not a table. */
 export const DIAGRAM_KINDS = ["task", "project", "page", "hidden"] as const;

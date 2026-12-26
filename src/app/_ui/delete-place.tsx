@@ -4,6 +4,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import type { TeamPlaceKind } from "@/lib/permissions";
 import type { PlaceContents } from "@/lib/places";
+import { shownOnLines } from "./base-trash-text";
 import { Button } from "./button";
 import { CONTENT_ID } from "./content-id";
 import { leavePlace } from "./follow-changes";
@@ -169,6 +170,12 @@ export function DeletePlaceSheet({
                   ? " 1 Aufgabe davon liegt auch in einem anderen Projekt und bleibt dort."
                   : ` ${elsewhere.toLocaleString("de-DE")} Aufgaben davon liegen auch in anderen Projekten und bleiben dort.`)}
             </p>
+            {preview.shownOn &&
+              shownOnLines(preview.shownOn, "Base").map((line) => (
+                <p key={line} className="wrap-anywhere">
+                  {line}
+                </p>
+              ))}
             <p>
               {preview.until
                 ? `Bis ${preview.until} liegt alles im Papierkorb und lässt sich dort zurückholen.`

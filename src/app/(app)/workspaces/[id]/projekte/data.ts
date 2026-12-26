@@ -103,7 +103,11 @@ export async function loadProjectGroups(
   source: ProjectSource,
   options: DisplayOptions,
   more: string[],
-  { empty, members }: { empty: boolean; members: boolean },
+  {
+    empty,
+    members,
+    datedFirst = false,
+  }: { empty: boolean; members: boolean; datedFirst?: boolean },
 ): Promise<ListedProjects[] | null> {
   const { filter, sort, descending } = projectQuery(options, source);
   const extra: Record<string, number> = {};
@@ -124,6 +128,7 @@ export async function loadProjectGroups(
     rows: FIRST_ROWS,
     more: extra,
     members,
+    datedFirst,
   });
   if (listed.status !== "ok") return null;
   return projectGroups(options, source, listed.groups)

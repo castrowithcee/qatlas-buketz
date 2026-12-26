@@ -355,8 +355,14 @@ describe("an agent", () => {
         pages: [page("P", { blocks: [button], ...more })],
       },
     });
-    // It is about an entry of its table.
-    for (const where of [{}, { kind: "list", tableId: other.id }]) {
+    // It is about an entry of its table: the one that is chosen there, or its own.
+    for (const [where, gap] of [
+      [{}, { part: "entry", reason: "missing" }],
+      [
+        { kind: "list", tableId: other.id },
+        { part: "rule", reason: "unfit" },
+      ],
+    ] as const) {
       expect(
         await refused(
           400,
@@ -367,7 +373,7 @@ describe("an agent", () => {
           sent(where),
         ),
       ).toMatchObject({
-        appGaps: [{ blockId: button.id, part: "rule", reason: "unfit" }],
+        appGaps: [{ blockId: button.id, ...gap }],
       });
     }
     const app = await ask(
@@ -677,8 +683,8 @@ describe("whoever does not manage the base", () => {
       ["POST", "/versions/1/restore", version],
     ];
     const open = ["", "/published"];
-    // With the list and the creation those are all.
-    expect(guarded.length + open.length + 2).toBe(appsEndpoints.length);
+    // With the list, the creation and the pages from templates, which apps-vorlagen.test.ts is about, those are all.
+    expect(guarded.length + open.length + 3).toBe(appsEndpoints.length);
     const messages = new Set<string>();
     for (const id of [seen, hidden, randomUUID()]) {
       for (const [method, path, body, header] of guarded) {

@@ -90,6 +90,7 @@ const PROBLEM_TEXTS: Record<PageProblemCode, string> = {
   invalid_title: "Der Titel oder Name ist nicht erlaubt.",
   trashed: "Sie ist inzwischen im Papierkorb.",
   conflict: "Jemand hat sie inzwischen geändert. Das bleibt so.",
+  restricted: "Nur bestimmte Personen dürfen dort etwas ändern.",
   locked: "Sie ist gesperrt. Das bleibt so.",
   forbidden: "Dir fehlt das Recht zum Überschreiben.",
   unavailable:
@@ -172,6 +173,7 @@ const LINK_KINDS = {
   teamspace: "Teamspace",
   board: "Board",
   base: "Base",
+  app: "App",
   account: "Erwähnung",
 } as const;
 const LINK_REASONS = {

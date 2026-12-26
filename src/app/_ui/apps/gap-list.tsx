@@ -18,7 +18,7 @@ export function GapList({ notes }: { notes: GapNote[] }) {
       <ul className="flex list-disc flex-col gap-1 pb-3 pl-8">
         {notes.map(({ page, block, reason }) => (
           <li key={`${page} ${block} ${reason}`} className="wrap-anywhere">
-            {`Seite „${page}“${block ? `, ${block}` : ""}: ${reason}`}
+            {`${page === null ? "Anmeldeseite" : `Seite „${page}“`}${block ? `, ${block}` : ""}: ${reason}`}
           </li>
         ))}
       </ul>

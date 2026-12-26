@@ -336,8 +336,14 @@ const boardText = JSON.stringify({
 vi.mock("@/lib/boards", () => ({
   listBoardsForExport: async () =>
     page(
-      { board: boardOf(45, { projectId: id(3) }), seesHistory: true },
-      { board: boardOf(46, { projectId: id(4) }), seesHistory: false },
+      {
+        board: { ...boardOf(45, { projectId: id(3) }), hiddenVersions: true },
+        seesHistory: true,
+      },
+      {
+        board: { ...boardOf(46, { projectId: id(4) }), hiddenVersions: null },
+        seesHistory: false,
+      },
     ),
   listBoardVersionsForExport: async (_actor: unknown, boardIds: string[]) => {
     expect(boardIds).toEqual([id(45)]);
@@ -645,8 +651,15 @@ describe("the export of a workspace", () => {
           { number: 1, content: null, contentUnreadable: true },
           { number: 2, content: { elements: [] }, contentUnreadable: false },
         ],
+        hiddenVersions: true,
       },
-      { id: id(46), content: null, contentUnreadable: true, versions: null },
+      {
+        id: id(46),
+        content: null,
+        contentUnreadable: true,
+        versions: null,
+        hiddenVersions: null,
+      },
     ]);
   });
 
@@ -919,7 +932,7 @@ describe("the archive of a workspace", () => {
 
 describe("the name of a file in the archive", () => {
   it("is safe and keeps the extension, however long the name is", async () => {
-    const { nameInArchive } = await import("./archive");
+    const { nameInArchive } = await import("./names");
     expect(nameInArchive("Plan.tar.gz")).toBe("Plan.tar.gz");
     expect(nameInArchive("con.txt")).toBe("_con.txt");
     expect(nameInArchive(".env")).toBe("Datei.env");

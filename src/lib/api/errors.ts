@@ -138,13 +138,10 @@ export const errors = {
       message,
       next: "Send a valid token as 'Authorization: Bearer <token>' or sign in.",
     }),
-  forbidden: (message = "The account may not do this.") =>
-    new ApiError({
-      status: 403,
-      code: "forbidden",
-      message,
-      next: "Ask a workspace admin for the required permission.",
-    }),
+  forbidden: (
+    message = "The account may not do this.",
+    next = "Ask a workspace admin for the required permission.",
+  ) => new ApiError({ status: 403, code: "forbidden", message, next }),
   totpRequired: () =>
     new ApiError({
       status: 403,
@@ -259,6 +256,43 @@ export const errors = {
       code: "page_locked",
       message: "Nothing was changed. The page is locked against changes.",
       next,
+    }),
+  /** The base, or another one that is concerned, is protected against changes. Never tells which one or who may. */
+  baseProtected: (status: "locked" | "restricted") =>
+    status === "locked"
+      ? new ApiError({
+          status: 409,
+          code: "base_locked",
+          message:
+            "Nothing was changed. The base or another one that this concerns is locked against changes.",
+          next: "Leave the base as it is unless the change is wanted all the same. Then unlock it with PUT /api/v1/bases/{baseId}/protection and send the change with a new Idempotency-Key.",
+        })
+      : new ApiError({
+          status: 403,
+          code: "base_restricted",
+          message:
+            "Nothing was changed. Only certain people may change the base or another one that this concerns.",
+          next: "Leave the base as it is, or ask whoever manages it to add the account to those who may change it. GET /api/v1/bases/{baseId}/protection tells more.",
+        }),
+  /** Only others may change a page that is concerned. Never tells which one or who. `next`: for shares. */
+  pageRestricted: (
+    next = "Leave the page as it is, or ask whoever manages its place to add the account to those who may change it. GET /api/v1/pages/{pageId}/protection tells more.",
+  ) =>
+    new ApiError({
+      status: 403,
+      code: "page_restricted",
+      message:
+        "Nothing was changed. Only certain people may change the page or another one that this concerns.",
+      next,
+    }),
+  /** The same for taking it to another place, which whoever is on its list may not do. */
+  pageRestrictedToPlace: () =>
+    new ApiError({
+      status: 403,
+      code: "page_restricted",
+      message:
+        "Nothing was changed. Only certain people may change the page or one that comes along, and only whoever manages its place takes it to another one.",
+      next: "Leave the page in its place, or ask whoever manages that to move it.",
     }),
   stateConflict: (entry?: AppEntry) =>
     new ApiError({

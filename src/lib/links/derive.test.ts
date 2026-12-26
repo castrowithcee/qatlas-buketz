@@ -193,8 +193,10 @@ describe("the bases of a page", () => {
         base({ base: "hidden" }),
         { type: "later", content: [base({ base: id(3) })] },
         { type: "board", attrs: { board: id(4) } },
+        { type: "form", attrs: { base: id(5), form: id(6) } },
+        { type: "button", attrs: { base: id(7), field: id(8), entry: id(9) } },
       ]),
-    ).toEqual([id(1)]);
+    ).toEqual([id(1), id(5), id(7)]);
   });
 });
 

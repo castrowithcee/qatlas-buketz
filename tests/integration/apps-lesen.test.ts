@@ -1,6 +1,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { z } from "zod";
+import { sectionsOf } from "@/app/_ui/apps/groups";
 import { appEntryEndpoints } from "@/lib/api/endpoints/app-entries";
 import {
   createBaseApp,
@@ -22,6 +23,7 @@ import {
 import type { AppDocument } from "@/lib/apps/format";
 import type { Actor } from "@/lib/auth/actor";
 import {
+  changeBase,
   changeBaseEntry,
   changeBaseField,
   changeBaseView,
@@ -32,6 +34,7 @@ import {
   deleteBaseField,
   getBaseField,
   restoreBaseField,
+  summarizeBaseEntries,
 } from "@/lib/bases";
 import type { BaseFilter } from "@/lib/bases/entry-filter";
 import { createBlockId } from "@/lib/pages/format/ids";
@@ -1482,6 +1485,69 @@ describe("what leads nowhere by now", () => {
   });
 });
 
+describe("groups by the day of a time", () => {
+  it("begin in the time zone of the base, as in the base itself", async () => {
+    const other = await newOwnBase(owner, "Südsee");
+    got(
+      await changeBase(owner, other, {
+        ...{ version: 1, timeZone: "Pacific/Kiritimati" },
+      }),
+      "changed",
+    );
+    const table = await newTable(owner, other, "Fahrten");
+    const made = await addField(owner, table, {
+      ...{ name: "Angelegt", type: "created_at" },
+    });
+    const trip = await addEntry(owner, table, { [table.name]: "Atoll" });
+    // Half past midnight there, the morning before in Berlin.
+    admin(
+      `UPDATE app.base_entry_with_trash SET created_at = '2026-07-31T10:30:00Z' WHERE id = '${trip}';`,
+    );
+    const group = { fieldId: made.id, interval: "day" as const };
+    const shown = got(
+      await createBaseView(owner, other, table.id, {
+        ...{ name: "Nach Tag", presentation: "table", options: { group } },
+      }),
+      "created",
+    ).view;
+    got(
+      await changeBaseView(owner, other, table.id, shown.id, {
+        ...{ version: shown.version, shared: true },
+      }),
+      "changed",
+    );
+    const [pageId, blockId] = [createBlockId(), createBlockId()];
+    const document = {
+      version: 1,
+      pages: [
+        {
+          ...{ id: pageId, name: "Fahrten", kind: "free" },
+          blocks: [{ ...frame(0, blockId), type: "view", viewId: shown.id }],
+        },
+      ],
+    } as unknown as AppDocument;
+    const appId = got(
+      await createBaseApp(owner, other, { name: "Fahrten", document }),
+      "created",
+    ).app.id;
+    got(await publishBaseApp(owner, other, appId, { version: 1 }), "published");
+
+    const there = { appId, pageId, blockId };
+    const inBase = got(
+      await summarizeBaseEntries(owner, other, table.id, { groupBy: group }),
+      "ok",
+    );
+    expect(inBase.groups.map(({ value }) => value)).toEqual(["2026-08-01"]);
+    const inApp = got(await summarizeAppView(owner, there, {}), "ok");
+    expect(inApp.groups.map(({ value }) => value)).toEqual(["2026-08-01"]);
+    const { fields, timeZone } = (await openApp(owner, appId))!;
+    const { items } = got(await list(owner, there), "ok");
+    expect(sectionsOf(items, group, fields, inApp, timeZone)).toMatchObject([
+      { count: 1, entries: [{ id: trip }] },
+    ]);
+  });
+});
+
 describe("in a personal area", () => {
   it("shows what lies in the base to those with access, and nobody else", async () => {
     const member = actor("member");
@@ -1568,6 +1634,7 @@ describe("in the database", () => {
       "buketz.app",
       "buketz.only_private_place",
       "buketz.inspection_access",
+      "buketz.seen_by",
     ]) {
       expect(
         acting(

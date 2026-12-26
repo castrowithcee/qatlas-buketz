@@ -437,7 +437,7 @@ describe("for whoever manages the base", () => {
     expect(await call("manager", "GET", at, 200)).toMatchObject({
       ...{ status: "read", tableCount: 2, entryCount: MANY + 3, ignored: [] },
       notImported: expect.arrayContaining([
-        ...["apps", "automations", "webhooks", "tables.views"],
+        ...["apps", "automations", "webhooks"],
         ...["tables.comments", "entries.attachments", "base.timeZone"],
         "folders",
       ]),

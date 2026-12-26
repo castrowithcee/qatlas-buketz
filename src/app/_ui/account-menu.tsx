@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { ACCOUNT_PATH, ADMIN_PATH } from "@/lib/auth/routes";
+import { ACCOUNT_PATH, ADMIN_OVERVIEW_PATH } from "@/lib/auth/routes";
 import { Menu, type MenuItem } from "./menu";
 import { useSignOut } from "./sign-out-button";
 import { chooseTheme, useTheme } from "./theme-switch";
@@ -16,10 +16,20 @@ const THEME_ITEMS = {
   dark: { label: "Dunkel", icon: "moon" },
 } as const;
 
-export function AccountMenu({ account }: { account: NavAccount }) {
+export function AccountMenu({
+  account,
+  signOutTo,
+  isCompact = false,
+}: {
+  account: NavAccount;
+  /** In place of the general sign-in. */
+  signOutTo?: string;
+  /** Only the sign of the account, where there is no room for the name. */
+  isCompact?: boolean;
+}) {
   const router = useRouter();
   const theme = useTheme("system");
-  const { signOut, dialog } = useSignOut(account.id);
+  const { signOut, dialog } = useSignOut(account.id, signOutTo);
   const items: MenuItem[] = [
     ...THEMES.map((id) => ({
       id,
@@ -36,7 +46,7 @@ export function AccountMenu({ account }: { account: NavAccount }) {
     ...(account.admin
       ? [
           {
-            id: ADMIN_PATH,
+            id: ADMIN_OVERVIEW_PATH,
             label: "Instanzverwaltung",
             icon: "building" as const,
           },
@@ -50,7 +60,9 @@ export function AccountMenu({ account }: { account: NavAccount }) {
         label="Konto"
         items={items}
         look="quiet"
-        className="w-full justify-start! px-2! text-left"
+        className={
+          isCompact ? "px-2!" : "w-full justify-start! px-2! text-left"
+        }
         onSelect={(id) => {
           if (id === "sign-out") void signOut();
           else if (id.startsWith("/")) router.push(id);
@@ -58,7 +70,9 @@ export function AccountMenu({ account }: { account: NavAccount }) {
         }}
       >
         <Mark name={account.name} round />
-        <span className="min-w-0 flex-1 truncate">{account.name}</span>
+        <span className={isCompact ? "sr-only" : "min-w-0 flex-1 truncate"}>
+          {account.name}
+        </span>
       </Menu>
       {dialog}
     </>

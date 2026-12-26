@@ -1,5 +1,10 @@
 import { z } from "zod";
 import {
+  APP_ADDRESS_MAX_LENGTH,
+  APP_ADDRESS_MIN_LENGTH,
+} from "@/lib/apps/address-rules";
+import {
+  APP_TEMPLATES,
   appSchema,
   appViewsSchema,
   MAX_APP_BYTES,
@@ -43,6 +48,10 @@ const appShape = {
     .nullable()
     .meta({ description: "Name of an icon of Lucide, null without one." }),
   color: z.string().nullable(),
+  address: z.string().nullable().meta({
+    description:
+      "The name in its address, which is /a/{address} on this instance. null while there is none, then its id stands there.",
+  }),
   publishedAt: z.string().nullable().meta({
     description:
       "Since when it is what others see of it now, ISO 8601 in UTC. null while it is not published.",
@@ -51,7 +60,11 @@ const appShape = {
     .object({
       version: z.int().meta({
         description:
-          "Of name, description, icon, color and place. Needed to change or delete the app.",
+          "Of name, description, icon, color, address, showsAtSignIn and place. Needed to change or delete the app.",
+      }),
+      showsAtSignIn: z.boolean().meta({
+        description:
+          "Whether the sign-in at its address shows name, icon and color, and what signIn of the published document sets, to everybody who opens it. false: it looks like that of an address without an app. Never for an app that is not published or in a personal area.",
       }),
       draftVersion: z.int().meta({
         description:
@@ -88,23 +101,45 @@ const document = appSchema.meta({
 /** Described once, because it is long. What is sent the operation judges itself, to tell page and block. */
 const unjudged = z.unknown();
 const DESCRIBED = "In the form that PUT of the draft describes.";
-const shownDocument = z
-  .record(z.string(), z.unknown())
-  .meta({ description: `The pages and blocks. ${DESCRIBED}` });
+const shownDocument = z.record(z.string(), z.unknown()).meta({
+  description: `The pages and blocks, and signIn for whoever manages the base. ${DESCRIBED}`,
+});
 const gaps = z.array(appGapSchema).meta({
   description:
     "What in it leads nowhere by now, such as a field that was deleted. Others see nothing in its place, and it works again once it is restored. Empty when everything works.",
 });
 
-export const baseAppCreationSchema = z.strictObject({
-  name: look.name,
-  description: look.description.optional(),
-  icon: look.icon.optional(),
-  color: look.color.optional(),
-  document: unjudged.optional().meta({
-    description: `The first draft, an app without pages when left out. ${DESCRIBED}`,
+export const baseAppPageCreationSchema = z.strictObject({
+  template: z.enum(APP_TEMPLATES).meta({
+    description:
+      "details: the entries as a list, with the image, the name and a few fields of the chosen one. dashboard: figures, a chart and a list. gallery: cards with an image, needs a field of type file. board: cards in columns, needs a field of type single_select or person. form: adds entries to the table, asks for its first fields. empty: nothing yet.",
+  }),
+  name: z.string().max(200).regex(/\S/).meta({
+    description: "Of the page, 1 to 200 characters.",
+  }),
+  tableId: z.uuid().optional().meta({
+    description:
+      "The table whose fields fill the page. Needed for every template but empty.",
   }),
 });
+export const baseAppCreationSchema = z
+  .strictObject({
+    name: look.name,
+    description: look.description.optional(),
+    icon: look.icon.optional(),
+    color: look.color.optional(),
+    document: unjudged.optional().meta({
+      description: `The first draft, an app without pages when left out. ${DESCRIBED}`,
+    }),
+    page: baseAppPageCreationSchema.optional().meta({
+      description:
+        "Instead of document: a first page from a template, as POST of app-pages makes it.",
+    }),
+  })
+  .refine(({ document, page }) => document === undefined || !page, {
+    path: ["page"],
+    message: "Send either 'document' or 'page'.",
+  });
 export const baseAppChangeSchema = z
   .strictObject({
     version: versionField,
@@ -115,6 +150,17 @@ export const baseAppChangeSchema = z
     after: z.uuid().nullable().optional().meta({
       description:
         "Another app of this base to stand directly behind, null for the front.",
+    }),
+    address: z
+      .string()
+      .nullable()
+      .optional()
+      .meta({
+        description: `The name in its address /a/{address}, null for none. ${APP_ADDRESS_MIN_LENGTH} to ${APP_ADDRESS_MAX_LENGTH} characters: a to z, 0 to 9 and single hyphens between them, capitals become small. No other app of the instance may have or have had it. Former names go on leading to the app.`,
+      }),
+    showsAtSignIn: z.boolean().optional().meta({
+      description:
+        "false: the sign-in at its address tells nobody that there is an app. true from the start.",
     }),
   })
   .refine(
@@ -188,12 +234,16 @@ const RULE =
 const READ_RULE = "Needs the permission to manage the base.";
 const BUILDING = [
   "To build one: create the tables, their fields and views first. A view has to be shared, a personal one is refused. Then create the app with its document, or save the draft later, and publish it.",
-  "A document is {version: 1, pages}. A page of kind free is a surface about no single entry. One of kind list shows the entries of tableId with their details: blocks of the types field and linked are only there, about the entry that is chosen. Pages and blocks carry an id that the caller makes up. Blocks lie on 12 columns by x, y, w and h in whole numbers, must not lie on each other and may leave rows empty. On a narrow screen they stand below each other, by y and then x.",
+  "A document is {version: 1, pages, signIn}, signIn may be left out. A page of kind free is a surface about no single entry. One of kind list shows the entries of tableId with their details: blocks of the types field and linked are only there, about the entry that is chosen. Pages and blocks carry an id that the caller makes up. Blocks lie on 12 columns by x, y, w and h in whole numbers, must not lie on each other and may leave rows empty. On a narrow screen they stand below each other, by y and then x.",
   "What an app shows or lets others change is always named: without editable a field is only read, and a field that is added to a table later is in no app by itself.",
-  "Everything that is bound has to be in the same base. A block of type button needs a page of kind list and a rule that a button field of its table sets off: it starts it for the entry that is chosen. Only a person makes rules, in the app. visibleTo takes ids of grants that this app has, which only a person gives, so a new app and a copy have none.",
+  "signIn is how the sign-in at the address of the app looks: its arrangement, background and texts. A picture of its own is a file that was uploaded to the base before.",
+  "Everything that is bound has to be in the same base. A block of type button needs a rule that a button field of a table sets off. On a page of kind list that is the table of the page, and it starts the rule for the entry that is chosen. On one of kind free it needs entryId, an entry of the table of the rule. Only a person makes rules, in the app. visibleTo takes ids of grants that this app has, which only a person gives, so a new app and a copy have none.",
 ].join(" ");
 const REFUSALS =
   "400 invalid_app when the document is not in the format, with the page, block and path of each issue in appIssues. 400 invalid_bindings when it binds to something that is not there or does not fit, with page and block in appGaps.";
+
+const TEMPLATE_REFUSALS =
+  "400 unknown_table when the base has no such table, 400 unfit_table when the table lacks a field that the template needs. While the base is protected, a template with views that it does not have yet answers 409 base_locked or 403 base_restricted.";
 
 export const appsEndpoints: Endpoint[] = [
   {
@@ -211,10 +261,27 @@ export const appsEndpoints: Endpoint[] = [
     method: "POST",
     path: APPS,
     summary: "Create an app",
-    description: `${RULE} It stands behind all others, without pages unless a document is sent, and is not published. ${BUILDING} ${REFUSALS}`,
+    description: `${RULE} It stands behind all others, without pages unless a document or a page from a template is sent, and is not published. ${BUILDING} ${REFUSALS} ${TEMPLATE_REFUSALS}`,
     params: baseParamsSchema,
     body: baseAppCreationSchema,
     responses: { 201: baseAppSchema },
+    errors: [409],
+  },
+  {
+    method: "POST",
+    path: "/api/v1/bases/{baseId}/app-pages",
+    summary: "Make a page of an app from a template",
+    description: `${RULE} Returns a page that is filled with the fields of the table and lets nobody change anything. It is stored in no app: add it to pages of the document and save the draft. Where the template shows views, the base gets them as shared ones, unless it has the same already. ${TEMPLATE_REFUSALS}`,
+    params: baseParamsSchema,
+    body: baseAppPageCreationSchema,
+    responses: {
+      201: z.object({
+        page: z.record(z.string(), z.unknown()).meta({
+          description:
+            "The page with its blocks, as pages of a document takes it.",
+        }),
+      }),
+    },
     errors: [409],
   },
   {
@@ -229,8 +296,8 @@ export const appsEndpoints: Endpoint[] = [
   {
     method: "PATCH",
     path: APP,
-    summary: "Change what an app is called, its look or its place",
-    description: `${RULE} It counts at once, also for a published app, and not for the version of the draft. 400 invalid_after when after names the app itself or none of this base. Returns it with its new version.`,
+    summary: "Change what an app is called, its look, its address or its place",
+    description: `${RULE} It counts at once, also for a published app, and not for the version of the draft. 400 invalid_after when after names the app itself or none of this base. 409 address_taken when another app has or had the name. Returns it with its new version.`,
     params: baseAppParamsSchema,
     body: baseAppChangeSchema,
     responses: { 200: baseAppSchema },
@@ -298,7 +365,7 @@ export const appsEndpoints: Endpoint[] = [
     method: "POST",
     path: `${APP}/publish`,
     summary: "Publish the draft of an app",
-    description: `${RULE} Replaces at once what everybody who uses the app gets, with a copy of the views it names. The former version stays and can be brought back. Which field names the entries of a table, the first one, counts as it is now until the next time. The same draft again changes nothing as long as the views and these fields are the same. Publishing is allowed with gaps, others see nothing there. 413 when the views have more than ${MAX_VIEWS_BYTES} bytes of settings.`,
+    description: `${RULE} Replaces at once what everybody who uses the app gets, with a copy of the views it names. The former version stays and can be brought back. Which field names the entries of a table, the first one, counts as it is now until the next time. The same draft again changes nothing as long as the views and these fields are the same. Publishing is allowed with gaps, others see nothing there. 403 for an app that everybody on the internet opens: only a person publishes that one. 413 when the views have more than ${MAX_VIEWS_BYTES} bytes of settings.`,
     params: baseAppParamsSchema,
     body: baseAppDraftVersionSchema,
     responses: {

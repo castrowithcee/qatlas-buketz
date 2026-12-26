@@ -90,8 +90,8 @@ const start = {} as Record<Name, string>;
 async function read(who: Name) {
   const answers: string[] = [];
   for (const path of [
-    // An export names the time it was made.
-    ...readable(known).filter((path) => !path.includes("/export")),
+    // An export names the time it was made, and the worker calculates the usage when it is due.
+    ...readable(known).filter((path) => !/\/export|\/usage$/.test(path)),
     `/tasks/${team.task}?fields=${TASK_FIELDS}`,
     `/projects/${team.project}/tasks?fields=${TASK_FIELDS}`,
     `/workspaces/${ws.own}/tasks?fields=${TASK_FIELDS}`,

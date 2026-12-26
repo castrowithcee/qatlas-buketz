@@ -2,7 +2,7 @@ import { NO_ANSWER } from "@/app/(app)/workspaces/[id]/projekte/[projectId]/aufg
 import type { EmbedObject, ShownObject } from "@/lib/pages/embeddable";
 import type { Drop, Offer, Point } from "../drag";
 import { offerUndo } from "../undo";
-import { PAGE_LOCKED } from "../page-locked";
+import { PAGE_LOCKED, PAGE_RESTRICTED } from "../page-locked";
 import { checkEmbeddingAction, embedAction, takeBackAction } from "./actions";
 import {
   offerOnOpenPage,
@@ -80,8 +80,8 @@ async function insert(
   { kind, id }: EmbedObject,
   place: BlockPlace,
 ): Promise<string | undefined> {
-  const { pageId, isSaved, isLocked } = target;
-  if (isLocked) return PAGE_LOCKED;
+  const { pageId, isSaved, lock } = target;
+  if (lock) return lock === "locked" ? PAGE_LOCKED : PAGE_RESTRICTED;
   const object = { kind, id };
   // First: what the account does not see any more would end the connection of the editor.
   const ready = await checkEmbeddingAction(pageId, object).catch(lost);
