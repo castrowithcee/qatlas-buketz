@@ -89,6 +89,8 @@ type Current = {
   resetEmail?: string;
   /** The hash of the password the request relies on, null while it relies on none. */
   password: string | null;
+  /** The new password also revokes all API tokens. */
+  revokesTokens?: true;
 };
 const current = new AsyncLocalStorage<Current>();
 
@@ -247,6 +249,15 @@ export function notePassword(hash: string | null): void {
 
 /** Undefined without a request. */
 export const notedPassword = () => current.getStore()?.password;
+
+/** What whoever sets a new password chose. Better Auth does not know the field, so its own hooks never see it. */
+export function noteTokenChoice(ctx: HookContext): void {
+  const request = current.getStore();
+  const body = ctx.body as { revokeTokens?: unknown } | undefined;
+  if (request && body?.revokeTokens === true) request.revokesTokens = true;
+}
+
+export const revokesTokens = () => current.getStore()?.revokesTokens;
 
 /** After a completed sign-in, or a new password set with the link of a mail. */
 export async function keepDevice(ctx: HookContext): Promise<void> {

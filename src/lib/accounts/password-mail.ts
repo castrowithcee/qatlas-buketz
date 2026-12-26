@@ -13,11 +13,15 @@ export const PASSWORD_MAILS = 5;
 export const passwordMailKey = (accountId: string) =>
   attemptKey("password-mail", accountId);
 
-const mailText = (forgotten: string): Omit<Mail, "to"> => ({
+const mailText = (
+  forgotten: string,
+  tokensRevoked: boolean,
+): Omit<Mail, "to"> => ({
   subject: "Buketz: Dein Passwort wurde geändert",
   text:
-    "Das Passwort deines Buketz-Kontos wurde geändert.\n\n" +
-    "Warst du das nicht, lege sofort ein neues Passwort fest und widerrufe unbekannte Tokens in deinem Konto:\n\n" +
+    "Das Passwort deines Buketz-Kontos wurde geändert. " +
+    `${tokensRevoked ? "Dabei wurden alle API-Tokens widerrufen." : "Deine API-Tokens gelten weiter."}\n\n` +
+    "Warst du das nicht, lege sofort ein neues Passwort fest und wähle dabei „Auch alle Tokens widerrufen“:\n\n" +
     forgotten,
 });
 
@@ -29,7 +33,10 @@ export async function mailChangedPassword(
   payload: unknown,
   deliver: (mail: Mail) => Promise<void> = sendMail,
 ): Promise<void> {
-  const { accountId } = payload as { accountId: string };
+  const { accountId, tokensRevoked = false } = payload as {
+    accountId: string;
+    tokensRevoked?: boolean;
+  };
   const { rows } = await query<{ email: string }>(
     "SELECT email FROM auth_user WHERE id = $1 AND deleted_at IS NULL",
     [accountId],
@@ -55,7 +62,7 @@ export async function mailChangedPassword(
     const { publicUrl } = readAuthEnv();
     await deliver({
       to: person.email,
-      ...mailText(new URL(FORGOT_PASSWORD_PATH, publicUrl).href),
+      ...mailText(new URL(FORGOT_PASSWORD_PATH, publicUrl).href, tokensRevoked),
     });
   } catch (error) {
     await consumeLimits([{ ...limit, cost: -1 }]);

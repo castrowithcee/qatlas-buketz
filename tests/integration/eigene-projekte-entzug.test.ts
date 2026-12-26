@@ -14,6 +14,7 @@ import {
   call,
   ids,
   ok,
+  openSessions,
   roleId,
   setUp,
   sql,
@@ -41,6 +42,7 @@ vi.mock("@/lib/auth/access", () => {
     checkWorkspacePermission: passes,
     getSessionFor: (headers: Headers) => ({
       user: { id: headers.get("x-account") },
+      session: { id: headers.get("x-account") },
     }),
   };
 });
@@ -121,6 +123,7 @@ const live = (n: Person, id: string) =>
 
 beforeAll(async () => {
   setUp();
+  openSessions();
   admin(
     `INSERT INTO app.auth_session (id, expires_at, token, updated_at, user_id) VALUES
   ${people.map((n) => `('${session[n]}', now() + interval '1 hour', '${session[n]}', now(), '${ids[n]}')`).join(",")};`,
