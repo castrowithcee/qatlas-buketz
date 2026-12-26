@@ -201,7 +201,8 @@ export function ViewBar<Options extends DisplayOptions>({
     setAnswer(null);
     start(async () => {
       const result = await act(request).catch(() => NO_ANSWER);
-      setAnswer(result);
+      // Together with the refreshed views. Ahead of them the buttons would still move after it.
+      startTransition(() => setAnswer(result));
       if (!result.ok) return;
       setRemoval(null);
       if (request.intent === "create" && result.viewId) {
