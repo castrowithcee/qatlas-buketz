@@ -8,10 +8,28 @@ import {
   FORGOT_PASSWORD_PATH,
   HOME_PATH,
   passwordPath,
+  signInProtectionPath,
 } from "@/lib/auth/routes";
+import { BOT_PROOF_REQUIRED, type SignInProof } from "@/lib/auth/sign-in-proof";
+import { proveWithoutTurnstile } from "@/lib/bot-protection/prove";
 import { tooManyAttempts } from "@/lib/rate-limit/wait";
 import { Button } from "../_ui/button";
 import { Field, Notice, SubmitButton } from "../_ui/form";
+
+/** Solves the challenge against bots only when the server asks for it. */
+async function signIn(
+  entered: { email: string; password: string },
+  app: string | null,
+) {
+  const send = (proof: SignInProof) =>
+    authClient.signIn.email({ ...entered, ...(app && { app }), ...proof });
+  const answer = await send({});
+  if (answer.error?.code !== BOT_PROOF_REQUIRED) return answer;
+  const botProof = await proveWithoutTurnstile(signInProtectionPath(app)).catch(
+    () => null,
+  );
+  return botProof === null ? answer : send({ botProof });
+}
 
 type Step = "password" | "totp" | "backup";
 
@@ -60,10 +78,13 @@ export function SignInForm({
       const { timeZone } = Intl.DateTimeFormat().resolvedOptions();
       document.cookie = `${TIME_ZONE_COOKIE}=${timeZone}; Path=/; Max-Age=600; SameSite=Lax`;
       if (step === "password") {
-        const { data, error } = await authClient.signIn.email({
-          email: String(form.get("email")),
-          password: String(form.get("password")),
-        });
+        const { data, error } = await signIn(
+          {
+            email: String(form.get("email")),
+            password: String(form.get("password")),
+          },
+          appAddress,
+        );
         if (error) return setError(errorText(error, step, forgotPath));
         if (data && "twoFactorRedirect" in data && data.twoFactorRedirect) {
           return setStep("totp");

@@ -55,6 +55,12 @@ const LIMITED_ROUTES: LimitedRoute[] = [
     by: "apiRoute",
   },
   {
+    pattern: /^\/anmelden\/schutz$/,
+    limit:
+      "requests per address, and what asks Cloudflare per address in src/lib/bot-protection/turnstile.ts",
+    by: "proxy",
+  },
+  {
     pattern: /^\/s\//,
     limit: "requests per address, apart from those of the app",
     by: "proxy",
@@ -62,7 +68,7 @@ const LIMITED_ROUTES: LimitedRoute[] = [
   {
     pattern: /^\/app-daten\//,
     limit:
-      "requests per address, apart from the views of public apps, and what is sent per app, address and day in src/lib/apps/public-sending.ts",
+      "requests per address, apart from the views of public apps, and what is sent per app, address and day in src/lib/apps/public-sending.ts, and what asks Cloudflare per address in src/lib/bot-protection/turnstile.ts",
     by: "proxy",
   },
   {

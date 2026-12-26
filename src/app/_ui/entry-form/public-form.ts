@@ -1,5 +1,8 @@
 import type { BotChallenge } from "@/lib/bot-protection/challenge";
-import { proveBotChallenge } from "@/lib/bot-protection/prove";
+import {
+  proveBotChallenge,
+  proveWithoutTurnstile,
+} from "@/lib/bot-protection/prove";
 import type {
   ChangeAnswer,
   EditLink,
@@ -80,7 +83,13 @@ function guardOf(path: string): FormGuard {
     const response = await fetch(path);
     if (!response.ok) return (await refusalOf(response)) as SendRefused;
     const challenge = (await response.json()) as BotChallenge;
-    return { status: "ready", proof: await proveBotChallenge(challenge) };
+    return {
+      status: "ready",
+      proof:
+        challenge.kind === "turnstile"
+          ? await proveWithoutTurnstile(path)
+          : await proveBotChallenge(challenge),
+    };
   }
   return {
     get() {

@@ -1,8 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { proveBotChallenge } from "@/lib/bot-protection/prove";
+import {
+  proveBotChallenge,
+  proveWithoutTurnstile,
+} from "@/lib/bot-protection/prove";
 import { publicForm } from "./public-form";
 
-vi.mock("@/lib/bot-protection/prove", () => ({ proveBotChallenge: vi.fn() }));
+vi.mock("@/lib/bot-protection/prove", () => ({
+  proveBotChallenge: vi.fn(),
+  proveWithoutTurnstile: vi.fn(),
+}));
 
 const fetched = vi.fn<typeof fetch>();
 const PATH = "/app-daten/a/pages/p/blocks/b";
@@ -142,6 +148,15 @@ describe("the proof that it is no bot", () => {
       status: "ready",
       proof: "p2",
     });
+  });
+
+  it("comes without Cloudflare where that is asked for", async () => {
+    fetched.mockResolvedValue(answered(200, { kind: "turnstile" }));
+    vi.mocked(proveWithoutTurnstile).mockResolvedValue("p");
+    await expect(publicForm(PATH).guard.get()).resolves.toEqual({
+      ...{ status: "ready", proof: "p" },
+    });
+    expect(proveWithoutTurnstile).toHaveBeenCalledWith(`${PATH}/challenge`);
   });
 
   it("asks again after a refusal and after no answer", async () => {

@@ -38,6 +38,7 @@ export function filledWorkspace(
   const people = `
 INSERT INTO app.workspace (id, name) VALUES ('${ws}', '${name}');
 UPDATE app.workspace_setting SET public_shares = true, board_guests = true WHERE workspace_id = '${ws}';
+UPDATE app.workspace_bot_protection SET protection = 'turnstile', site_key = 'site', secret = 'encrypted' WHERE workspace_id = '${ws}';
 INSERT INTO app.role (id, workspace_id, key, name, level) VALUES ('${id("role")}', '${ws}', 'custom_${id("role").slice(0, 8)}', 'Lektorat', 'project');
 INSERT INTO app.role_permission (role_id, permission) VALUES ('${id("role")}', 'project.view');
 INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES
@@ -218,6 +219,7 @@ INSERT INTO app.base_app_address (address, app_id, workspace_id, base_id) VALUES
 INSERT INTO app.base_app_draft (id, workspace_id, base_id, document) VALUES ('${id("app")}', ${inBase}, '{}');
 INSERT INTO app.base_app_version (app_id, workspace_id, base_id, number, document, views, shown) VALUES ('${id("app")}', ${inBase}, 1, '{}', '{}', '[]');
 INSERT INTO app.base_app_public (app_id, workspace_id, base_id, created_by) VALUES ('${id("app")}', ${inBase}, '${owner}');
+INSERT INTO app.base_app_bot_protection (app_id, workspace_id, base_id, always_at_sign_in) VALUES ('${id("app")}', ${inBase}, true);
 INSERT INTO app.base_app_edit_link (secret_hash, app_id, page_id, block_id, entry_id, expires_at) VALUES (encode(sha256('${id("app")}'), 'hex'), '${id("app")}', 'p', 'b', '${id("entry")}', now() + interval '9 days');
 INSERT INTO app.base_app_entry_count (app_id, workspace_id, base_id, day, entries) VALUES ('${id("app")}', ${inBase}, '2099-01-01', 1);
 INSERT INTO app.base_entry_without_account (entry_id, workspace_id, base_id, table_id, app_id) VALUES ('${id("entry")}', ${inBase}, '${id("table")}', '${id("app")}');

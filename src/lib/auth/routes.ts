@@ -16,6 +16,8 @@ export const TRASH_PATH = "/papierkorb";
 export const placeTrashPath = (placeId: string) =>
   `${TRASH_PATH}?ort=${placeId}`;
 export const SIGN_IN_PATH = "/anmelden";
+/** Gives the challenge against bots of a sign-in, and takes the token of one. See APP_PARAM. */
+export const SIGN_IN_PROTECTION_PATH = `${SIGN_IN_PATH}/schutz`;
 export const FORGOT_PASSWORD_PATH = "/passwort-vergessen";
 export const NEW_PASSWORD_PATH = "/passwort-neu";
 /** Source code and licenses, open to everybody who reaches the instance (AGPL-3.0 section 13). */
@@ -157,6 +159,7 @@ export const ICON_PATHS = {
 
 const PUBLIC_PAGES = new Set([
   SIGN_IN_PATH,
+  SIGN_IN_PROTECTION_PATH,
   FORGOT_PASSWORD_PATH,
   NEW_PASSWORD_PATH,
   LICENSES_PATH,
@@ -540,10 +543,10 @@ const PUBLIC_APP_DATA_PREFIX = "/app-daten/";
 export const publicAppDataPath = (appId: string) =>
   `${PUBLIC_APP_DATA_PREFIX}${appId}`;
 const PUBLIC_FORM =
-  /^\/app-daten\/[^/]+\/pages\/[^/]+\/blocks\/[^/]+\/(?:submissions|own-entry(?:\/changes)?)$/;
+  /^\/app-daten\/[^/]+\/pages\/[^/]+\/blocks\/[^/]+\/(?:challenge|submissions|own-entry(?:\/(?:challenge|changes))?)$/;
 /**
- * The only paths there that take something: a form that somebody without an account has filled in, and the secret that
- * opens what they sent before.
+ * The only paths there that take something: a form that somebody without an account has filled in, the secret that opens
+ * what they sent before, and the token of the challenge against bots.
  */
 export const isPublicFormPath = (pathname: string) =>
   PUBLIC_FORM.test(pathname);
@@ -574,13 +577,19 @@ export function signInPathFor(pathname: string): string {
   return appId ? appAddressPath(appId, pageId) : SIGN_IN_PATH;
 }
 
-/** The parameter of the pages about a password that names the app to come back to. */
+/** The parameter that names the app: to come back to, on the pages about a password, and at SIGN_IN_PROTECTION_PATH. */
 export const APP_PARAM = "app";
 /** One of these pages, on the way that began at the sign-in of an app. */
 export const passwordPath = (
   page: typeof FORGOT_PASSWORD_PATH | typeof NEW_PASSWORD_PATH,
   address: string | null,
 ) => (address ? `${page}?${APP_PARAM}=${address}` : page);
+
+/** For the sign-in of this app, or null for that of Buketz itself. */
+export const signInProtectionPath = (address: string | null) =>
+  address
+    ? `${SIGN_IN_PROTECTION_PATH}?${APP_PARAM}=${address}`
+    : SIGN_IN_PROTECTION_PATH;
 
 /** The former address of an app, which leads on to the one it has now. */
 export const baseAppPath = (workspaceId: string, appId: string) =>

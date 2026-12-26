@@ -1,11 +1,18 @@
 import { z } from "zod";
 import { notPublic } from "@/app/s/answers";
+import {
+  EXCHANGE_MAX_BYTES,
+  exchangeAnswer,
+  exchangeTokenSchema,
+  isWithoutTurnstile,
+} from "@/app/turnstile-exchange";
 import { appChoiceQuerySchema } from "@/lib/api/endpoints/app-forms";
 import { ApiError } from "@/lib/api/errors";
 import { requestedKey } from "@/lib/api/idempotency";
 import { parseQuery } from "@/lib/api/query";
 import {
   changeOwnEntry,
+  exchangeFormToken,
   issueFormChallenge,
   listPublicFormChoices,
   readOwnEntry,
@@ -16,6 +23,7 @@ import {
   type SendPublicFormResult,
 } from "@/lib/apps";
 import { PUBLIC_FORM_MAX_BYTES } from "@/lib/apps/public-limits";
+import { MAX_BOT_PROOF } from "@/lib/bot-protection/challenge";
 import { errorFields, log } from "@/lib/log";
 import { readBody } from "@/lib/request-body";
 
@@ -68,6 +76,14 @@ function placeOf(appId: string, path: string) {
   return { place, part, fieldId };
 }
 
+/** What a challenge at this part is for, null for all others. */
+const CHALLENGE_OF = {
+  challenge: "app-form",
+  "own-entry/challenge": "app-own-entry",
+} as const;
+const challengeKind = (part = "") =>
+  part in CHALLENGE_OF ? CHALLENGE_OF[part as keyof typeof CHALLENGE_OF] : null;
+
 /** What a form asks for at this path, null for every other path. */
 export async function readFormPart(
   request: Request,
@@ -75,11 +91,11 @@ export async function readFormPart(
   path: string,
 ): Promise<Response | null> {
   const asked = placeOf(appId, path);
-  if (asked?.part === "challenge" || asked?.part === "own-entry/challenge") {
-    const result = await issueFormChallenge(
-      asked.place,
-      asked.part === "challenge" ? "app-form" : "app-own-entry",
-    );
+  const kind = challengeKind(asked?.part);
+  if (asked && kind) {
+    const result = await issueFormChallenge(asked.place, kind, {
+      withoutTurnstile: isWithoutTurnstile(new URL(request.url).searchParams),
+    });
     return result.status === "ok"
       ? Response.json(result.challenge)
       : answer(result);
@@ -94,9 +110,10 @@ export async function readFormPart(
 
 const sendingSchema = z.strictObject({
   values: z.record(z.string().max(100), z.unknown()),
-  proof: z.string().max(5_000),
+  proof: z.string().max(MAX_BOT_PROOF),
   trap: z.string(),
 });
+const tokenSchema = z.strictObject({ token: exchangeTokenSchema });
 const secretSchema = z.strictObject({ secret: z.string().max(100) });
 const changeSchema = z.strictObject({
   ...sendingSchema.shape,
@@ -111,8 +128,16 @@ function parse<T>(schema: z.ZodType<T>, body: string): T | null {
   }
 }
 
-const TAKES = new Set(["submissions", "own-entry", "own-entry/changes"]);
-/** Sends the form at this path, or opens and changes what was sent with it before. */
+const TAKES = new Set([
+  ...["submissions", "own-entry", "own-entry/changes"],
+  ...Object.keys(CHALLENGE_OF),
+]);
+/** Without what only a form that is sent has to say. */
+const SAYS_NO_KEY = new Set(["own-entry", ...Object.keys(CHALLENGE_OF)]);
+/**
+ * Sends the form at this path, or opens and changes what was sent with it before. Before either it gives the proof for a
+ * token of Turnstile.
+ */
 export async function sendFormPart(
   request: Request,
   appId: string,
@@ -123,11 +148,28 @@ export async function sendFormPart(
   const { headers } = request;
   try {
     // Before the body, which nobody needs without it.
-    const key = part === "own-entry" ? "" : requestedKey(request);
-    const bytes = await readBody(request, PUBLIC_FORM_MAX_BYTES);
+    const key = SAYS_NO_KEY.has(part!) ? "" : requestedKey(request);
+    const kind = challengeKind(part);
+    const bytes = await readBody(
+      request,
+      kind ? EXCHANGE_MAX_BYTES : PUBLIC_FORM_MAX_BYTES,
+    );
     if (!bytes) return refused(413, "too_large");
     const body = bytes.toString();
     const sent = { headers, key, body };
+    if (kind) {
+      const input = parse(tokenSchema, body);
+      if (!input) return refused(400, "invalid_request");
+      const result = await exchangeFormToken(place, kind, input.token, headers);
+      switch (result.status) {
+        case "not_found":
+        case "closed":
+        case "full":
+          return answer(result);
+        default:
+          return exchangeAnswer(result);
+      }
+    }
     if (part === "own-entry") {
       const input = parse(secretSchema, body);
       if (!input) return refused(400, "invalid_request");

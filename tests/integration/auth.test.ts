@@ -2,6 +2,7 @@ import { createHash, createHmac, randomBytes } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { addressCounterKeys } from "@/lib/auth/attempts";
 import { idOf } from "./forms";
+import { withProof } from "./sign-in";
 import { baseUrl, compose, psql, waitFor } from "./stack";
 
 // Needs a stack without instance admin whose PUBLIC_URL equals BUKETZ_TEST_URL, and Mailpit
@@ -105,13 +106,20 @@ function post(
   return request(path, { method: "POST", body, jar, origin: from, ip });
 }
 
-function signIn(password: string, jar = new Jar(), ip?: string) {
-  return post(
-    "/api/auth/sign-in/email",
-    { email, password },
-    jar,
-    undefined,
-    ip,
+function signIn(
+  password: string,
+  jar = new Jar(),
+  ip?: string,
+  address = email,
+) {
+  return withProof((proof) =>
+    post(
+      "/api/auth/sign-in/email",
+      { email: address, password, ...proof },
+      jar,
+      undefined,
+      ip,
+    ),
   );
 }
 
@@ -614,10 +622,8 @@ describe("sign-in", () => {
         "ungültig, abgelaufen oder schon benutzt",
       );
 
-      const signedIn = await post(
-        "/api/auth/sign-in/email",
-        { email: invited, password: inviteePassword },
-        inviteeJar,
+      const signedIn = await signIn(
+        ...([inviteePassword, inviteeJar, undefined, invited] as const),
       );
       expect(signedIn.status).toBe(200);
       expect(await sessionUser(inviteeJar)).toBe(invited);
@@ -760,13 +766,7 @@ describe("sign-in", () => {
     const ip = "203.0.113.77";
     const jar = new Jar();
     const enter = (password: string, into = new Jar()) =>
-      post(
-        "/api/auth/sign-in/email",
-        { email: address, password },
-        into,
-        undefined,
-        ip,
-      );
+      signIn(password, into, ip, address);
     const lock = (value: string) =>
       psql(
         "postgres",

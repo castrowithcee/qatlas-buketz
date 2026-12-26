@@ -190,6 +190,8 @@ describe("backup and restore", () => {
     expect(targetSql(times)).toBe("0");
 
     onTarget("up", "-d", "--wait");
+    // Failures that other test files have left, or the sign-in asks for a proof against bots.
+    targetSql("DELETE FROM app.rate_limit_counter");
     const signIn = (secret: string) =>
       targetRequest("/api/auth/sign-in/email", {
         method: "POST",

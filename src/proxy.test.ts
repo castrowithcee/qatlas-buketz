@@ -998,7 +998,10 @@ describe("a public app", () => {
     const send = (path: string, origin?: string, method = "POST") =>
       ask(path, { method, headers: origin ? { origin } : {} });
     const own = new URL(process.env.PUBLIC_URL!).origin;
-    for (const path of ["submissions", "own-entry", "own-entry/changes"]) {
+    for (const path of [
+      ...["submissions", "own-entry", "own-entry/changes"],
+      ...["challenge", "own-entry/challenge"],
+    ]) {
       const taken = await send(`${block}/${path}`, own);
       expect(taken.headers.get("x-middleware-next")).toBe("1");
       expect(taken.headers.get("cache-control")).toBe("no-store");
@@ -1010,9 +1013,9 @@ describe("a public app", () => {
       }
     }
     for (const path of [
-      ...[`${block}/challenge`, `${block}/entries`],
+      ...[`${block}/challenge/x`, `${block}/entries`],
       ...[`${block}/submissions/x`, `${block}/x/submissions`],
-      `${block}/own-entry/challenge`,
+      `${block}/own-entry/x`,
     ]) {
       expect((await send(path, own)).status, path).toBe(405);
     }

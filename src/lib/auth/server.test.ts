@@ -93,7 +93,8 @@ it("asks the same of the database for an unknown address as for a wrong password
   expect(known.status).toBe(401);
   expect(known.asked).toHaveLength(1);
   expect(await signIn("nobody@example.org", "wrong")).toEqual(known);
-  expect(consumeLimits).toHaveBeenCalledTimes(2);
+  // For each its attempt, and whether it needs a proof against bots.
+  expect(consumeLimits).toHaveBeenCalledTimes(4);
   // The account was really found.
   expect(isAccountOpen).not.toHaveBeenCalled();
   await signIn("anna@example.org", "right");

@@ -10,7 +10,12 @@ const NEXT = "another horse battery";
 
 /** What is left of each counter. Nothing fills up during a test. */
 const left = new Map<string, number>();
+/** Whether failures make the sign-in ask for a proof against bots. The other limits are looked at without it. */
+let asksForProof = false;
 const consumeLimits = vi.fn(async (counters: Counter[]) => {
+  if (!asksForProof && counters[0]!.key.startsWith("sign-in-proof-")) {
+    return { allowed: true, available: counters.map(() => 1) };
+  }
   const levels = counters.map(({ key, capacity }) => left.get(key) ?? capacity);
   const allowed = counters.every(({ cost }, index) => levels[index]! >= cost);
   if (allowed) {
@@ -26,6 +31,22 @@ vi.mock("@/lib/rate-limit/counting", async (original) => ({
 }));
 const query = vi.fn();
 vi.mock("@/lib/db", () => ({ getPool: vi.fn(), query }));
+/** Of the sign-in at the address of an app, as the database tells it. */
+const alwaysAsks = new Set<string>();
+const usedProofs = new Set<unknown>();
+/** What the database is asked for besides, by the start of the statement. */
+async function answerProtection(text: string, [value]: unknown[] = []) {
+  if (text.startsWith("SELECT app.sign_in_protection(")) {
+    const always = alwaysAsks.has(value as string);
+    return { rows: [{ found: { always, turnstile: null } }] };
+  }
+  if (text.startsWith("INSERT INTO bot_challenge_use")) {
+    const isFirst = !usedProofs.has(value);
+    usedProofs.add(value);
+    return { rowCount: isFirst ? 1 : 0, rows: [] };
+  }
+  return { rowCount: 0, rows: [] };
+}
 const recordSignIn = vi.fn();
 const passwordOf = (accountId: string) =>
   tables.auth_account!.find((row) => row.user_id === accountId)!
@@ -65,6 +86,8 @@ vi.stubEnv("BETTER_AUTH_SECRET", SECRET);
 const { createAuth } = await import("./server");
 const { addressCounterKeys } = await import("./attempts");
 const { confirmTotpCode } = await import("./confirm-code");
+const { issueSignInChallenge } = await import("./sign-in-protection");
+const { solveBotChallenge } = await import("@/lib/bot-protection/solve");
 
 type Row = Record<string, unknown>;
 type Tables = Record<string, Row[]>;
@@ -83,7 +106,10 @@ beforeEach(async () => {
   left.clear();
   log.mockClear();
   consumeLimits.mockClear();
-  query.mockClear();
+  query.mockReset().mockImplementation(answerProtection);
+  asksForProof = false;
+  alwaysAsks.clear();
+  usedProofs.clear();
   mails.length = 0;
   meanwhile = undefined;
   const password = await hashPassword(KEEPS);
@@ -159,8 +185,8 @@ class Browser {
     return new Headers({ cookie });
   }
 
-  signIn(email: string, password = KEEPS) {
-    return this.post("/sign-in/email", { email, password });
+  signIn(email: string, password = KEEPS, more: Row = {}) {
+    return this.post("/sign-in/email", { email, password, ...more });
   }
 }
 
@@ -244,6 +270,148 @@ describe("the sign-in", () => {
           limit: "sign-in-account",
           id: expect.stringMatching(/^[0-9a-f]{12}$/),
         },
+      ],
+    ]);
+  });
+});
+
+describe("the proof that no bot is at work", () => {
+  beforeEach(() => {
+    asksForProof = true;
+  });
+  const solve = async (app: string | null = null) => {
+    const challenge = await issueSignInChallenge(app, {
+      withoutTurnstile: false,
+    });
+    if (challenge.kind !== "altcha") throw new Error(challenge.kind);
+    expect(challenge.waitMs).toBe(0);
+    return { botProof: (await solveBotChallenge(challenge))! };
+  };
+  const told = async (answer: Response) => {
+    const { code } = (await answer.json()) as { code?: string };
+    return [answer.status, code];
+  };
+  const WRONG = [401, "INVALID_EMAIL_OR_PASSWORD"];
+  const ASKED = [403, "BOT_PROOF_REQUIRED"];
+  /** Each from another address on the internet. */
+  let host = 0;
+  const somewhere = () => new Browser(`203.0.113.${++host}`);
+
+  it("is asked for after three failures, before the password is looked at", async () => {
+    for (let n = 0; n < 3; n++) {
+      expect(
+        await told(await somewhere().signIn(people.anna, "wrong")),
+      ).toEqual(WRONG);
+    }
+    const before = new Map(left);
+    expect(await told(await somewhere().signIn(people.anna))).toEqual(ASKED);
+    // That is no failure.
+    expect(left.get(addressCounterKeys(people.anna)[0]!)).toBe(
+      before.get(addressCounterKeys(people.anna)[0]!),
+    );
+    expect(tables.auth_session).toEqual([]);
+    // Of others nobody asks.
+    expect((await somewhere().signIn(people.ben)).status).toBe(200);
+    const proof = await solve();
+    expect((await somewhere().signIn(people.anna, KEEPS, proof)).status).toBe(
+      200,
+    );
+  });
+
+  it("is asked for per address on the internet as well", async () => {
+    const browser = new Browser("198.51.100.1");
+    for (const name of ["a", "b", "c"]) {
+      await browser.signIn(`${name}@example.org`, "wrong");
+    }
+    expect(await told(await browser.signIn(people.anna))).toEqual(ASKED);
+    expect((await somewhere().signIn(people.anna)).status).toBe(200);
+  });
+
+  it("counts once, for its sign-in alone, and is used up by a wrong password", async () => {
+    left.set("sign-in-proof-address:198.51.100.2", 0);
+    const browser = new Browser("198.51.100.2");
+    const proof = await solve();
+    expect(
+      await told(await browser.signIn(people.anna, "wrong", proof)),
+    ).toEqual(WRONG);
+    expect(await told(await browser.signIn(people.anna, KEEPS, proof))).toEqual(
+      ASKED,
+    );
+    for (const other of [
+      await solve("lager"),
+      ...[{ botProof: "x" }, { botProof: 1 }, { botProof: "{".repeat(9_999) }],
+      { ...(await solve()), app: "lager" },
+    ]) {
+      expect(
+        await told(await browser.signIn(people.anna, KEEPS, other)),
+      ).toEqual(ASKED);
+    }
+    const own = { ...(await solve("lager")), app: "Lager" };
+    expect((await browser.signIn(people.anna, KEEPS, own)).status).toBe(200);
+  });
+
+  it("is always asked for where an app wants it, and nowhere else", async () => {
+    alwaysAsks.add("lager");
+    const at = (app: unknown, more = {}) =>
+      somewhere().signIn(people.anna, KEEPS, { app, ...more });
+    expect(await told(await at("lager"))).toEqual(ASKED);
+    expect((await at("lager", await solve("lager"))).status).toBe(200);
+    for (const app of ["gibt-es-nicht", "//x", 1, undefined]) {
+      expect((await at(app)).status, String(app)).toBe(200);
+    }
+    // No attempt was left taken.
+    expect(left.get(addressCounterKeys(people.anna)[2]!)).toBe(3);
+  });
+
+  it("is asked for of a known device only after its own failures", async () => {
+    const browser = somewhere();
+    await browser.signIn(people.anna);
+    left.set(addressCounterKeys(people.anna)[2]!, 0);
+    expect(await told(await somewhere().signIn(people.anna))).toEqual(ASKED);
+    for (let n = 0; n < 3; n++) await browser.signIn(people.anna, "wrong");
+    expect(await told(await browser.signIn(people.anna))).toEqual(ASKED);
+  });
+
+  it("tells nothing of whether there is an account", async () => {
+    alwaysAsks.add("lager");
+    const nobody = "nobody@example.org";
+    const proofs = {
+      [people.anna]: [await solve("lager"), await solve()],
+      [nobody]: [await solve("lager"), await solve()],
+    };
+    const seen = async (email: string) => {
+      query.mockClear();
+      consumeLimits.mockClear();
+      const [atApp, own] = proofs[email]!;
+      const answers = [];
+      for (const more of [
+        ...[{}, {}, {}, {}, own!],
+        ...[{ app: "lager" }, { app: "lager", ...atApp }],
+      ]) {
+        const answer = await somewhere().signIn(email, "wrong", more);
+        answers.push([answer.status, await answer.text(), [...answer.headers]]);
+      }
+      const statements = query.mock.calls.map(([text]) => text);
+      const counters = consumeLimits.mock.calls.map(([taken]) =>
+        taken.map(({ key, cost }) => [key.split(":")[0], cost]),
+      );
+      return { answers, statements, counters };
+    };
+    const known = await seen(people.anna);
+    expect(known.answers.map(([status]) => status)).toEqual([
+      401, 401, 401, 403, 401, 403, 401,
+    ]);
+    expect(await seen(nobody)).toEqual(known);
+  });
+
+  it("is no limit in the log", async () => {
+    // Told once per address, so of one that no other test asks for.
+    left.set(addressCounterKeys("dora@example.org")[2]!, 0);
+    await somewhere().signIn("dora@example.org");
+    expect(log.mock.calls).toEqual([
+      [
+        ...["warn", "bot proof asked for"],
+        { limit: "sign-in-proof-account", id: expect.any(String) },
       ],
     ]);
   });

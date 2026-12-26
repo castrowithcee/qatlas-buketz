@@ -12,6 +12,7 @@ import {
   PASSWORD_MAIL_JOB,
   passwordMailKey,
 } from "@/lib/accounts/password-mail";
+import { withProof } from "./sign-in";
 import {
   baseUrl,
   compose,
@@ -65,7 +66,9 @@ class Browser {
     return response;
   }
   signIn(name: Name, password = former) {
-    return this.post("/sign-in/email", { email: mailOf(name), password });
+    return withProof((proof) =>
+      this.post("/sign-in/email", { email: mailOf(name), password, ...proof }),
+    );
   }
   enterCode() {
     const message = Buffer.alloc(8);

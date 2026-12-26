@@ -1,8 +1,8 @@
 # CI only (used via COMPOSE_FILE in .github/scripts/prepare-stack.sh): publishes the address of the
 # tests through a small reverse proxy, adds Mailpit as the mail server the integration tests read from,
-# an S3 server for the storage tests, a server that receives webhooks and messages to phones and a web
-# server for the link preview tests, and puts a small stand-in in the place of ClamAV. Replaces
-# compose.override.yaml, which is local.
+# an S3 server for the storage tests, a server that receives webhooks and messages to phones, a web
+# server for the link preview tests and one in the place of Cloudflare Turnstile, and puts a small
+# stand-in in the place of ClamAV. Replaces compose.override.yaml, which is local.
 services:
   proxy:
     image: node:22.23.4-alpine
@@ -26,6 +26,8 @@ services:
       SMTP_PORT: "1025"
       # The name server of the domain tests. Never set outside CI.
       DOMAIN_TEST_DNS: dns-stub:53
+      # Asked in place of Cloudflare whether a token of Turnstile is good. Never set outside CI.
+      TURNSTILE_TEST_SITEVERIFY: http://turnstile-stub/siteverify
     depends_on:
       mailpit:
         condition: service_healthy
@@ -78,6 +80,22 @@ services:
       - ./tests/integration/dns-server.mjs:/dns.mjs:ro
     ports:
       - "127.0.0.1:${CI_DNS_PORT:-8092}:80"
+    healthcheck:
+      test:
+        ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:80/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  # Judges the tokens of Turnstile, which the tests get from it over HTTP.
+  turnstile-stub:
+    image: node:22.23.4-alpine
+    command: ["node", "/turnstile.mjs"]
+    init: true
+    volumes:
+      - ./tests/integration/turnstile-server.mjs:/turnstile.mjs:ro
+    ports:
+      - "127.0.0.1:${CI_TURNSTILE_PORT:-8093}:80"
     healthcheck:
       test:
         ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:80/health"]

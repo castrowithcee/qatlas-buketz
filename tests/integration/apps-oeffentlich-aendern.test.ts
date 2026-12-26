@@ -33,7 +33,7 @@ import {
   listBaseHistory,
   restoreBaseEntry,
 } from "@/lib/bases";
-import type { BotChallenge } from "@/lib/bot-protection";
+import type { AltchaChallenge } from "@/lib/bot-protection/challenge";
 import { solveBotChallenge } from "@/lib/bot-protection/solve";
 import { createBlockId } from "@/lib/pages/format/ids";
 import { createApiTokenValue } from "@/lib/tokens/token";
@@ -132,10 +132,11 @@ async function prove(
   place = at(),
   age = 3_000,
 ): Promise<string> {
-  let challenge: BotChallenge;
+  let challenge: AltchaChallenge;
   vi.useFakeTimers({ toFake: ["Date"], now: Date.now() - age });
   try {
-    ({ challenge } = got(await issueFormChallenge(place, kind), "ok"));
+    const issued = got(await issueFormChallenge(place, kind), "ok");
+    challenge = issued.challenge as AltchaChallenge;
   } finally {
     vi.useRealTimers();
   }
@@ -869,7 +870,7 @@ describe("the routes of what was sent", () => {
       body: JSON.stringify(body),
     });
   async function solved(to: string) {
-    const challenge = (await (await visit(path(to))).json()) as BotChallenge;
+    const challenge = (await (await visit(path(to))).json()) as AltchaChallenge;
     const proof = await solveBotChallenge(challenge);
     await new Promise((resolve) => setTimeout(resolve, challenge.waitMs));
     return { proof, trap: "" };

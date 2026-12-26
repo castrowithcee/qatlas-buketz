@@ -10,9 +10,13 @@ import type { ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readAppSignIn } from "@/lib/apps";
 import { authClient } from "@/lib/auth/client";
+import { proveWithoutTurnstile } from "@/lib/bot-protection/prove";
 import AppSignInPage, { generateMetadata } from "./page";
 
 vi.mock("@/lib/apps", () => ({ readAppSignIn: vi.fn() }));
+vi.mock("@/lib/bot-protection/prove", () => ({
+  proveWithoutTurnstile: vi.fn(),
+}));
 vi.mock("@/lib/auth/client", () => ({
   authClient: {
     signIn: { email: vi.fn() },
@@ -135,6 +139,30 @@ describe("the sign-in of an app", () => {
     fireEvent.change(code, { target: { value: "123456" } });
     await act(async () => void fireEvent.submit(code.closest("form")!));
     expect(assign).toHaveBeenCalledExactlyOnceWith(`/a/lager/${PAGE}`);
+  });
+
+  it("solves the challenge against bots only when it is asked to", async () => {
+    const answer = (code: string | null) =>
+      ({
+        ...(code ? { data: null, error: { status: 403, code } } : { data: {} }),
+      }) as never;
+    const email = vi.mocked(authClient.signIn.email);
+    email.mockReset().mockResolvedValueOnce(answer("BOT_PROOF_REQUIRED"));
+    email.mockResolvedValueOnce(answer(null));
+    vi.mocked(proveWithoutTurnstile).mockResolvedValue("p");
+    await show("lager");
+    await signIn();
+    const entered = {
+      ...{ email: "gast@example.test", password: "geheim", app: "lager" },
+    };
+    expect(email.mock.calls).toEqual([
+      [entered],
+      [{ ...entered, botProof: "p" }],
+    ]);
+    expect(proveWithoutTurnstile).toHaveBeenCalledExactlyOnceWith(
+      "/anmelden/schutz?app=lager",
+    );
+    expect(assign).toHaveBeenCalledExactlyOnceWith("/a/lager");
   });
 
   it("never leads to another address", async () => {

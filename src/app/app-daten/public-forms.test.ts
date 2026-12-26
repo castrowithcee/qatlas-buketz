@@ -1,6 +1,7 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import {
   changeOwnEntry,
+  exchangeFormToken,
   issueFormChallenge,
   listPublicFormChoices,
   readOwnEntry,
@@ -16,6 +17,7 @@ vi.stubEnv("BETTER_AUTH_SECRET", "x".repeat(32));
 vi.mock("@/lib/apps", () => ({
   WITHOUT_ACCOUNT: Symbol("without an account"),
   changeOwnEntry: vi.fn(),
+  exchangeFormToken: vi.fn(),
   issueFormChallenge: vi.fn(),
   listPublicFormChoices: vi.fn(),
   readOwnEntry: vi.fn(),
@@ -63,9 +65,15 @@ it("gives a challenge, or says that nothing is taken", async () => {
   const challenge = { kind: "altcha", waitMs: 3 } as never;
   vi.mocked(issueFormChallenge).mockResolvedValue({ status: "ok", challenge });
   expect(await (await ask("challenge")).json()).toEqual(challenge);
-  expect(issueFormChallenge).toHaveBeenLastCalledWith(place, "app-form");
-  await ask("own-entry/challenge");
-  expect(issueFormChallenge).toHaveBeenLastCalledWith(place, "app-own-entry");
+  const asked = (kind: string, withoutTurnstile: boolean) =>
+    expect(issueFormChallenge).toHaveBeenLastCalledWith(
+      ...[place, kind, { withoutTurnstile }],
+    );
+  asked("app-form", false);
+  await ask("challenge?protection=altcha");
+  asked("app-form", true);
+  await ask("own-entry/challenge?protection=other");
+  asked("app-own-entry", false);
   for (const status of ["closed", "full"] as const) {
     vi.mocked(issueFormChallenge).mockResolvedValue({ status });
     const answer = await ask("challenge");
@@ -74,6 +82,49 @@ it("gives a challenge, or says that nothing is taken", async () => {
   }
   vi.mocked(issueFormChallenge).mockResolvedValue({ status: "not_found" });
   expect((await ask("challenge")).status).toBe(404);
+});
+
+it("takes the token of a challenge without a word about the form", async () => {
+  const exchange = vi.mocked(exchangeFormToken);
+  exchange.mockResolvedValue({ status: "ok", proof: "p" });
+  for (const [path, kind] of [
+    ["challenge", "app-form"],
+    ["own-entry/challenge", "app-own-entry"],
+  ] as const) {
+    const answer = await send({ token: "t" }, {}, path);
+    expect([answer.status, await answer.json()]).toEqual([200, { proof: "p" }]);
+    expect(exchange).toHaveBeenLastCalledWith(
+      ...[place, kind, "t", expect.any(Headers)],
+    );
+  }
+  for (const [result, status, said] of [
+    [{ status: "refused" }, 409, { error: "refused" }],
+    [{ status: "unavailable" }, 503, { error: "unavailable" }],
+    [{ status: "closed" }, 409, { error: "closed" }],
+    [
+      { status: "wait", seconds: 7 },
+      ...([429, { error: "rate_limited", retryAfter: 7 }] as const),
+    ],
+  ] as const) {
+    exchange.mockResolvedValue(result);
+    const answer = await send({ token: "t" }, {}, "challenge");
+    expect([answer.status, await answer.json()]).toEqual([status, said]);
+  }
+  exchange.mockResolvedValue({ status: "not_found" });
+  expect((await send({ token: "t" }, {}, "challenge")).status).toBe(404);
+  exchange.mockClear();
+  for (const [body, status] of [
+    ...([
+      [{}, 400],
+      [{ token: "" }, 400],
+      [input, 400],
+    ] as const),
+    ...([[{ token: "x".repeat(2_049) }, 400]] as const),
+    ...([[{ token: "x".repeat(5_000) }, 413]] as const),
+  ]) {
+    expect((await send(body, {}, "challenge")).status).toBe(status);
+  }
+  expect(exchange).not.toHaveBeenCalled();
 });
 
 it("lists what a link can be set to", async () => {
@@ -202,7 +253,7 @@ it("does not look at what is no form", async () => {
     expect(await answer.json()).toEqual({ error: "invalid_request" });
   }
   expect((await send("x".repeat(PUBLIC_FORM_MAX_BYTES + 1))).status).toBe(413);
-  expect((await send(input, undefined, "challenge")).status).toBe(404);
+  expect((await send(input, undefined, "challenge/x")).status).toBe(404);
   expect(sendPublicForm).not.toHaveBeenCalled();
 });
 
