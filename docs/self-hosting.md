@@ -15,6 +15,7 @@ pages as they appear there. It is written for versions after 0.1.1.
 - [Notifications on phones](#notifications-on-phones)
 - [Public pages](#public-pages)
 - [Your own domain for a public teamspace](#your-own-domain-for-a-public-teamspace)
+- [A second domain for HTML files with scripts](#a-second-domain-for-html-files-with-scripts)
 - [Back up](#back-up)
 - [Update](#update)
 - [Restore](#restore)
@@ -382,6 +383,60 @@ services:
 ```
 
 Apply it with `docker compose up -d --wait`. Remove the router when the domain is removed in Buketz.
+
+## A second domain for HTML files with scripts
+
+Buketz shows an uploaded HTML file as a page, but without its scripts. With a second domain it can also run them: the
+preview then has a button “Ausführen”, and after a click the file runs from that domain. There is nothing else on it, no
+page, no sign-in and no API, only the address of a single file that Buketz gives out for a minute. Without a second
+domain the preview stays without scripts, and nothing else is missing.
+
+It has to be an entirely different domain, such as `html.example.net` next to `buketz.example.com`. A subdomain, another
+name below the same domain (`html.example.com`) or another port is refused, because a browser may take both for one
+site: the app then does not start, and `docker compose logs app` names the reason. It cannot be the domain of a public
+teamspace either.
+
+Point the domain to your server with an A or AAAA record and set it in `.env`:
+
+```ini
+HTML_PREVIEW_URL=https://html.example.net
+```
+
+Your reverse proxy sends everything on this domain to port 3002 of `app` and passes `Host` on unchanged.
+
+One limit remains. In Firefox, in Safari and in every browser on an iPhone or iPad, a malicious file can send what is in
+it, or what somebody types into it, to the internet. Buketz cannot prevent that there. The file does not reach the
+session or anything else in Buketz in any browser.
+
+### Caddy
+
+Add a block of its own to the `Caddyfile`, also if Caddy gets certificates for the domains of teamspaces on demand:
+
+```caddyfile
+html.example.net {
+	reverse_proxy app:3002
+}
+```
+
+Apply it with `docker compose up -d --wait` and then `docker compose restart caddy`.
+
+### Traefik
+
+Add these labels to `app`, next to the ones it has. The first one is needed because `app` now has two services:
+
+```yaml
+services:
+  app:
+    labels:
+      - traefik.http.routers.buketz.service=buketz
+      - traefik.http.routers.buketz-html.rule=Host(`html.example.net`)
+      - traefik.http.routers.buketz-html.entrypoints=websecure
+      - traefik.http.routers.buketz-html.tls.certresolver=letsencrypt
+      - traefik.http.routers.buketz-html.service=buketz-html
+      - traefik.http.services.buketz-html.loadbalancer.server.port=3002
+```
+
+Apply it with `docker compose up -d --wait`.
 
 ## Back up
 

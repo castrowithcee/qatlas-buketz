@@ -95,9 +95,10 @@ const LIMITED_ROUTES: LimitedRoute[] = [
 export const limitOf = (pathname: string): LimitedRoute =>
   LIMITED_ROUTES.find(({ pattern }) => pattern.test(pathname))!;
 
-/** The services that listen besides the app. Only collab is reached from outside. */
+/** What listens besides the app. Only collab and preview are reached from outside. */
 export const SERVICES = {
   collab: "public below /collab/",
+  preview: "public on HTML_PREVIEW_URL, in the process of the app",
   reader: "internal",
   fetcher: "internal",
   // Limits itself: lookups at the same time and per second, in memory.

@@ -1,5 +1,6 @@
 import { readAuthEnv } from "@/lib/auth/config";
 import { queryInTime } from "@/lib/db";
+import { readHtmlPreviewUrl } from "@/lib/files/html-preview-url";
 import { isInstanceDomain, normalizeDomainName } from "./domain-name";
 import { readPublic } from "./public-access";
 
@@ -17,7 +18,10 @@ export async function listDomainNames(): Promise<Set<string>> {
  */
 export async function getDomainLink(host: string): Promise<string | null> {
   const hostname = normalizeDomainName(host);
-  if (!hostname || isInstanceDomain(hostname, readAuthEnv().publicUrl)) {
+  if (
+    !hostname ||
+    isInstanceDomain(hostname, readAuthEnv().publicUrl, readHtmlPreviewUrl())
+  ) {
     return null;
   }
   const { rows } = await readPublic((client) =>

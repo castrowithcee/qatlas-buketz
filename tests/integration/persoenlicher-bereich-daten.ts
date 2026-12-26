@@ -179,6 +179,12 @@ COMMIT;`);
   admin(pageRows(ws.own, [{ id: page, place: teamspace, title: "Teamseite" }]));
 }
 
+/** Real sessions with the ids of their accounts, for what looks for one behind the stub of getSessionFor. */
+export const openSessions = () =>
+  admin(`INSERT INTO app.auth_session (id, expires_at, token, updated_at, user_id)
+  SELECT id, now() + interval '1 hour', id, now(), id FROM app.auth_user
+   WHERE id IN (${names.map((n) => `'${ids[n]}'`).join(",")});`);
+
 export function tearDown(): void {
   const accounts = Object.values(ids)
     .map((id) => `'${id}'`)

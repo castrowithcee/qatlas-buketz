@@ -3,6 +3,7 @@ import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
 import { readAuthEnv } from "@/lib/auth/config";
 import { withActingAccount } from "@/lib/db";
+import { readHtmlPreviewUrl } from "@/lib/files/html-preview-url";
 import { consumeRateLimit } from "@/lib/rate-limit";
 import { isInstanceDomain, normalizeDomainName } from "./domain-name";
 import { lookupProof, PROOF_LABEL, type ProofResult } from "./domain-proof";
@@ -150,7 +151,9 @@ export function setPublicDomain(
     if (found.status !== "ok") return found;
     const hostname = normalizeDomainName(input);
     if (!hostname) return { status: "invalid" };
-    if (isInstanceDomain(hostname, readAuthEnv().publicUrl)) {
+    if (
+      isInstanceDomain(hostname, readAuthEnv().publicUrl, readHtmlPreviewUrl())
+    ) {
       return { status: "instance_domain" };
     }
     const { shareId, workspaceId } = found;

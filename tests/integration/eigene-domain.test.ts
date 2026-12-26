@@ -44,6 +44,7 @@ import { baseUrl, compose, filesScanned, waitFor } from "./stack";
 // manages the teamspace, member and colleague edit there.
 vi.mock("@/lib/db", async () => import("./psql-db"));
 vi.stubEnv("PUBLIC_URL", "https://buketz.example.test");
+vi.stubEnv("HTML_PREVIEW_URL", "https://html.vorschau.test");
 vi.stubEnv("BETTER_AUTH_SECRET", "x".repeat(32));
 
 const run = randomBytes(4).toString("hex");
@@ -164,6 +165,7 @@ describe("managing the domain", () => {
       ["buketz.example.test", "instance_domain"],
       ["a.buketz.example.test", "instance_domain"],
       ["example.test", "instance_domain"],
+      ["HTML.vorschau.test.", "instance_domain"],
     ] as const) {
       expect(
         await setPublicDomain(owner, team.teamspace, input),
@@ -236,6 +238,15 @@ describe("the proof", () => {
       "domain_lost",
     ]);
     expect((await check(found)).state).toBe("verified");
+  });
+
+  it("does not serve a domain that became the one for HTML files", async () => {
+    await set(DOMAIN);
+    expect((await check(found)).state).toBe("verified");
+    expect(await getDomainLink(DOMAIN)).toEqual(expect.any(String));
+    vi.stubEnv("HTML_PREVIEW_URL", `https://${DOMAIN}`);
+    expect(await getDomainLink(DOMAIN)).toBeNull();
+    vi.stubEnv("HTML_PREVIEW_URL", "https://html.vorschau.test");
   });
 
   it("lets only one share hold a domain, whoever entered it first", async () => {

@@ -1,6 +1,7 @@
 import { readAuthEnv } from "@/lib/auth/config";
 import { errorFields, log, type LogFields } from "@/lib/log";
 import { withApiPool } from "@/lib/db";
+import { isHtmlPreviewHost } from "@/lib/files/html-preview-url";
 import { countAddress } from "@/lib/rate-limit/clients";
 import { readBody } from "@/lib/request-body";
 import { readRequestDomain } from "@/lib/shares/domain-request";
@@ -208,6 +209,9 @@ export function apiRoute<Prepared = undefined>(
     context?: { params: Promise<RawParams> },
   ) => {
     // As in src/proxy.ts, which uploads go past.
+    if (isHtmlPreviewHost(request.headers)) {
+      return new Response(null, { status: 404, headers: API_BASE_HEADERS });
+    }
     const refused = await readRequestDomain(request.headers).then(
       (domain) => domain !== null && 404,
       (error: unknown) => {

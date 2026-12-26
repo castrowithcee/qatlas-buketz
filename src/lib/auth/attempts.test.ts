@@ -647,8 +647,15 @@ it("counts a password whatever else the request holds", async () => {
 });
 
 describe("a changed password", () => {
-  const change = (browser: Browser, currentPassword: string) =>
-    browser.post("/change-password", { currentPassword, newPassword: NEXT });
+  const change = (browser: Browser, currentPassword: string, more: Row = {}) =>
+    browser.post("/change-password", {
+      currentPassword,
+      newPassword: NEXT,
+      ...more,
+    });
+  /** Of all accounts, what the database is told about their tokens. */
+  const toldAboutTokens = () =>
+    tables.auth_account!.map((row) => row.revoke_tokens);
 
   it("tells the database which session stays and which password it replaces", async () => {
     const browser = new Browser();
@@ -663,6 +670,43 @@ describe("a changed password", () => {
       former_password: former,
     });
     expect((await new Browser().signIn(people.anna, NEXT)).status).toBe(200);
+  });
+
+  it("tells it to revoke the tokens of the account, and only if the person wants that", async () => {
+    const browser = new Browser();
+    await browser.signIn(people.anna);
+    for (const more of [{}, { revokeTokens: false }, { revokeTokens: "on" }]) {
+      expect((await change(browser, KEEPS, more)).status).toBe(200);
+      expect(toldAboutTokens()).toEqual([undefined, undefined, undefined]);
+      tables.auth_account![0]!.password = passwordOf("ben");
+    }
+    const revoke = { revokeTokens: true };
+    expect((await change(browser, "wrong", revoke)).status).toBe(400);
+    expect(toldAboutTokens()).toEqual([undefined, undefined, undefined]);
+    expect((await change(browser, KEEPS, revoke)).status).toBe(200);
+    expect(toldAboutTokens()).toEqual([true, undefined, undefined]);
+  });
+
+  it("does the same with the link of a mail", async () => {
+    const browser = new Browser();
+    const reset = async (more: Row) => {
+      mails.length = 0;
+      await browser.post("/request-password-reset", { email: people.anna });
+      await vi.waitFor(() => expect(mails).toHaveLength(1));
+      const [, token] = /\/reset-password\/([^?]+)/.exec(mails[0]!.text)!;
+      return browser.post("/reset-password", {
+        token,
+        newPassword: NEXT,
+        ...more,
+      });
+    };
+    expect((await reset({})).status).toBe(200);
+    expect(toldAboutTokens()).toEqual([undefined, undefined, undefined]);
+    const revoke = { revokeTokens: true };
+    expect((await reset({ ...revoke, token: "unknown" })).status).toBe(400);
+    expect(toldAboutTokens()).toEqual([undefined, undefined, undefined]);
+    expect((await reset(revoke)).status).toBe(200);
+    expect(toldAboutTokens()).toEqual([true, undefined, undefined]);
   });
 
   it("leaves no session to a sign-in with the former one", async () => {

@@ -1,4 +1,4 @@
-import { getSessionFor } from "@/lib/auth/access";
+import { getSessionFor, type Session } from "@/lib/auth/access";
 import { accountActor, type Actor } from "@/lib/auth/actor";
 import { query, withActingAccount } from "@/lib/db";
 import type { PlaceKind, TeamPlaceKind } from "@/lib/permissions";
@@ -97,13 +97,15 @@ export function hasBearerCredential(headers: Headers): boolean {
 
 async function humanAccount(
   headers: Headers,
-): Promise<{ ok: true; actor: Actor } | { ok: false; reason: Denied }> {
+): Promise<
+  { ok: true; actor: Actor; session: Session } | { ok: false; reason: Denied }
+> {
   if (hasBearerCredential(headers)) {
     return { ok: false, reason: "token_not_allowed" };
   }
   const session = await getSessionFor(headers);
   if (!session) return { ok: false, reason: "unauthenticated" };
-  return { ok: true, actor: accountActor(session.user.id) };
+  return { ok: true, actor: accountActor(session.user.id), session };
 }
 
 const offeredPlaces = (kind: TeamPlaceKind, more = "") => `(
@@ -202,10 +204,19 @@ export async function createApiToken(
 
   const value = createApiTokenValue();
   return withActingAccount(who.actor, async (client) => {
-    // Serialized per account, so that two parallel creations cannot both pass the limit.
+    // Serialized per account, so that two parallel creations cannot both pass the limit. A new password
+    // that revokes all tokens takes the same lock (app.follow_password).
     await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [
       `api_token:${who.actor.accountId}`,
     ]);
+    // It may have ended the session while this waited.
+    const session = await client.query(
+      "SELECT 1 FROM auth_session WHERE id = $1",
+      [who.session.session.id],
+    );
+    if (session.rows.length === 0) {
+      return { status: "unauthenticated" as const };
+    }
     const active = await client.query<{ count: string }>(
       "SELECT count(*) FROM api_token WHERE user_id = $1 AND revoked_at IS NULL",
       [who.actor.accountId],

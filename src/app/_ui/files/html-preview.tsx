@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useId, useState } from "react";
-import { htmlPagePath, htmlSourcePath } from "@/lib/auth/routes";
+import { useEffect, useId, useState, type ReactNode } from "react";
+import { htmlPagePath, htmlRunPath, htmlSourcePath } from "@/lib/auth/routes";
 import type { TextPreview } from "@/lib/files/preview";
 import { Button } from "../button";
 import { Notice } from "../form";
@@ -18,7 +18,8 @@ type Tab = (typeof TABS)[number]["id"];
 
 /**
  * An HTML file as a page, without its scripts and shut off from the app and the network, or as its
- * source. Render it anew for a new version.
+ * source. Where there is a second domain, it also runs with its scripts there, once somebody wants
+ * that. Render it anew for a new version.
  */
 export function HtmlPreview({
   id,
@@ -33,12 +34,24 @@ export function HtmlPreview({
   const isScripted = useScript();
   const [tab, setTab] = useState<Tab>("page");
   const [isFull, setFull] = useState(false);
+  const [isRunning, setRunning] = useState(false);
   /** Null for what is no text, of which the page would be a jumble as well. */
   const [loaded, setLoaded] = useState<TextPreview | null>();
   const base = useId();
   const panelId = (of: Tab) => `${base}-${of}`;
   const source = given ?? loaded;
   const isMissing = !given;
+  // Only there the second domain knows a frame, see PageFrame.
+  const canRun = isScripted && window.isSecureContext && source?.canRun;
+  const Frame = isRunning ? RunFrame : PageFrame;
+  const run = canRun ? (
+    <Button
+      icon={isRunning ? "close" : "play"}
+      onClick={() => setRunning(!isRunning)}
+    >
+      {isRunning ? "Beenden" : "Ausführen"}
+    </Button>
+  ) : null;
 
   useEffect(() => {
     if (!isMissing) return;
@@ -66,13 +79,19 @@ export function HtmlPreview({
           label="Darstellung"
           options={[...TABS]}
           value={tab}
-          onChange={setTab}
+          onChange={(next) => {
+            setTab(next);
+            setRunning(false);
+          }}
           panelId={panelId}
         />
         {tab === "page" && (
-          <Button icon="maximize" onClick={() => setFull(true)}>
-            Vollbild
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            {run}
+            <Button icon="maximize" onClick={() => setFull(true)}>
+              Vollbild
+            </Button>
+          </div>
         )}
       </div>
       <div
@@ -82,9 +101,10 @@ export function HtmlPreview({
         hidden={tab !== "page"}
         className="flex min-w-0 flex-col gap-2 noscript:hidden"
       >
-        {source.missing?.scripts && (
+        {source.missing?.scripts && !isRunning && (
           <p role="note" className="text-muted text-sm">
-            Diese Datei enthält Skripte. Hier laufen sie nicht.
+            Diese Datei enthält Skripte. Hier laufen sie nicht
+            {canRun ? `, erst mit „Ausführen“. ${RUN_REACH}` : "."}
           </p>
         )}
         {source.missing?.loaded && (
@@ -94,7 +114,10 @@ export function HtmlPreview({
           </p>
         )}
         <div className="flex h-[65dvh] min-h-64 min-w-0 flex-col">
-          {isScripted && tab === "page" && <PageFrame id={id} name={name} />}
+          {/* It never runs twice at once. */}
+          {isScripted && tab === "page" && !(isRunning && isFull) && (
+            <Frame id={id} name={name} />
+          )}
         </div>
       </div>
       <div
@@ -109,11 +132,21 @@ export function HtmlPreview({
         <SourceText name={name} source={source} />
       </div>
       {isFull && (
-        <FullScreen id={id} name={name} onClose={() => setFull(false)} />
+        <FullScreen name={name} action={run} onClose={() => setFull(false)}>
+          <Frame id={id} name={name} />
+        </FullScreen>
       )}
     </div>
   );
 }
+
+/** Neither a policy nor a header keeps scripts in these browsers from WebRTC and from connecting ahead. */
+const RUN_REACH =
+  "Auf Buketz haben sie dort keinen Zugriff. In Firefox, in Safari und in jedem Browser auf iPhone und iPad können sie aber ins Internet senden, was in der Datei steht oder du in sie eingibst.";
+
+/** A file without colours of its own counts on a white page, whatever the theme. */
+const FRAME =
+  "bg-bg border-line min-h-0 w-full flex-1 border scheme-light outline-offset-[-2px]";
 
 function PageFrame({ id, name }: { id: string; name: string }) {
   // Browsers say only there what they load a page for, and the server frames nothing without.
@@ -124,26 +157,68 @@ function PageFrame({ id, name }: { id: string; name: string }) {
       </Notice>
     );
   }
-  // A file without colours of its own counts on a white page, whatever the theme.
   return (
     <iframe
       sandbox=""
       referrerPolicy="no-referrer"
       src={htmlPagePath(id)}
       title={`Vorschau von „${name}“`}
-      className="bg-bg border-line min-h-0 w-full flex-1 border scheme-light outline-offset-[-2px]"
+      className={FRAME}
     />
   );
 }
 
+/** The file with its scripts. Its address holds only for a moment, so each frame asks for one of its own. */
+function RunFrame({ id, name }: { id: string; name: string }) {
+  /** Null when there is none. */
+  const [address, setAddress] = useState<string | null>();
+
+  useEffect(() => {
+    const abort = new AbortController();
+    fetch(htmlRunPath(id), { method: "POST", signal: abort.signal })
+      .then((response) => (response.ok ? response.json() : null))
+      .catch(() => null)
+      .then((run) => !abort.signal.aborted && setAddress(run?.url ?? null));
+    return () => abort.abort();
+  }, [id]);
+
+  if (address === null) {
+    return (
+      <Notice tone="error">
+        Die Datei lässt sich gerade nicht ausführen. Beende sie und versuche es
+        noch einmal.
+      </Notice>
+    );
+  }
+  return (
+    <div className="flex min-h-0 w-full flex-1 flex-col gap-2">
+      <p role="note" className="text-muted text-sm">
+        Die Skripte dieser Datei laufen von einer eigenen Adresse. {RUN_REACH}
+      </p>
+      {address && (
+        // Nothing is sent to it, and nothing it sends is listened to.
+        <iframe
+          sandbox="allow-scripts"
+          referrerPolicy="no-referrer"
+          src={address}
+          title={`„${name}“ mit Skripten`}
+          className={FRAME}
+        />
+      )}
+    </div>
+  );
+}
+
 function FullScreen({
-  id,
   name,
+  action,
   onClose,
+  children,
 }: {
-  id: string;
   name: string;
+  action: ReactNode;
   onClose: () => void;
+  children: ReactNode;
 }) {
   const ref = useDialog();
   return (
@@ -156,11 +231,14 @@ function FullScreen({
     >
       <header className="flex items-center justify-between gap-2 py-1 pr-2 pl-4">
         <h2 className="min-w-0 truncate text-base font-semibold">{name}</h2>
-        <Button icon="minimize" compact onClick={onClose}>
-          Vollbild beenden
-        </Button>
+        <div className="flex shrink-0 gap-2">
+          {action}
+          <Button icon="minimize" compact onClick={onClose}>
+            Vollbild beenden
+          </Button>
+        </div>
       </header>
-      <PageFrame id={id} name={name} />
+      {children}
     </dialog>
   );
 }

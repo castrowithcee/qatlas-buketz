@@ -1,5 +1,5 @@
 import { unstable_doesMiddlewareMatch as doesProxyMatch } from "next/experimental/testing/server";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { endpoints } from "@/lib/api/endpoints";
 import {
@@ -66,6 +66,8 @@ vi.mock("@/lib/shares/domain-serving", () => ({
 }));
 vi.stubEnv("PUBLIC_URL", "https://app.test");
 vi.stubEnv("BETTER_AUTH_SECRET", "x".repeat(32));
+// Set where these tests run beside a stack.
+vi.stubEnv("HTML_PREVIEW_URL", "");
 const { config, proxy } = await import("./proxy");
 const matches = (url: string) =>
   doesProxyMatch({ config, nextConfig: {}, url });
@@ -164,6 +166,58 @@ describe("content security policy of pages", () => {
       true,
     );
     expect(classifyPath(htmlPagePath("f"))).toBe("api");
+  });
+});
+
+describe("with a second domain for HTML files", () => {
+  beforeEach(() => void vi.stubEnv("HTML_PREVIEW_URL", "https://html.example"));
+  afterEach(() => void vi.stubEnv("HTML_PREVIEW_URL", ""));
+  const ask = (path: string, headers: Record<string, string> = {}) =>
+    proxy(new NextRequest(new URL(path, "http://app:3000"), { headers }));
+
+  it("a page may also frame what runs there, and nothing else of it", async () => {
+    const policy = (await ask("/konto")).headers.get(
+      "content-security-policy",
+    )!;
+    expect(policy).toContain(
+      "frame-src https://app.test/api/html-pages/ https://html.example/html/;",
+    );
+    expect(policy.replace(/frame-src [^;]+/, "")).not.toContain("html.example");
+    expect(
+      (await ask("/s/x")).headers.get("content-security-policy"),
+    ).not.toContain("html.example");
+  });
+
+  it("answers nothing on it, whoever asks", async () => {
+    for (const path of [
+      "/",
+      "/anmelden",
+      "/konto",
+      "/api/v1/me",
+      "/api/html-pages/f",
+      "/html/x",
+      "/s/x",
+      "/g/x",
+      "/a/lager",
+      "/app-daten/x/pages/y/entries",
+      "/robots.txt",
+      "/sw.js",
+      "/none",
+    ]) {
+      for (const headers of [
+        { host: "html.example" },
+        { host: "HTML.example:443", cookie: "buketz.session_token=x" },
+        { host: "app:3000", "x-forwarded-host": "html.example" },
+      ] as Record<string, string>[]) {
+        const response = await ask(path, headers);
+        expect(response.status, path).toBe(404);
+        expect(await response.text()).toBe("");
+        expect(response.headers.getSetCookie()).toEqual([]);
+      }
+    }
+    expect(getSession).not.toHaveBeenCalled();
+    expect(countAddress).not.toHaveBeenCalled();
+    expect((await ask("/konto", { host: "app.test" })).status).toBe(200);
   });
 });
 
@@ -722,6 +776,44 @@ describe("the domain of a teamspace", () => {
     }
     expect(getDomainLink).not.toHaveBeenCalled();
     expect(countAppRequest).toHaveBeenCalledTimes(6);
+  });
+
+  it("and the second domain for HTML files never show what the other one has", async () => {
+    const paths = [
+      ...[...ALLOWED, publicSharePath(TOKEN), appAddressPath("lager")],
+      ...["/html/x", "/anmelden", "/konto", "/api/v1/me"],
+    ];
+    const empty = async (path: string, headers: Record<string, string>) => {
+      const response = await ask(path, headers);
+      expect(response.status, path).toBe(404);
+      expect(await response.text(), path).toBe("");
+      expect(response.headers.has("x-middleware-rewrite"), path).toBe(false);
+    };
+    try {
+      vi.stubEnv("HTML_PREVIEW_URL", "https://html.example");
+      for (const path of ALLOWED) expect((await ask(path)).status).toBe(200);
+      expect(
+        (await ask(PAGE)).headers.get("content-security-policy"),
+      ).not.toContain("html.example");
+      await nothing(await ask("/html/x"), "/html/x");
+      getDomainLink.mockClear();
+      countPublicRequest.mockClear();
+      // The same name for both: it was confirmed before it became the second domain.
+      for (const [preview, headers] of [
+        ["html.example", { host: docs, "x-forwarded-host": "html.example" }],
+        ["html.example", { host: "html.example", "x-forwarded-host": docs }],
+        [docs, { host: docs }],
+        [docs, { host: "app:3000", "x-forwarded-host": `app.test, ${docs}` }],
+      ] as [string, Record<string, string>][]) {
+        vi.stubEnv("HTML_PREVIEW_URL", `https://${preview}`);
+        for (const path of paths) await empty(path, headers);
+      }
+    } finally {
+      vi.stubEnv("HTML_PREVIEW_URL", "");
+    }
+    expect(getDomainLink).not.toHaveBeenCalled();
+    expect(countPublicRequest).not.toHaveBeenCalled();
+    expect(getSession).not.toHaveBeenCalled();
   });
 
   it("says to search engines what the share says", async () => {

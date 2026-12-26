@@ -29,6 +29,8 @@ import {
   notedPassword,
   notePassword,
   notePasswordReset,
+  noteTokenChoice,
+  revokesTokens,
   settleAttempt,
   takeCodeAttempt,
   takePasswordAttempt,
@@ -259,10 +261,12 @@ export function createAuth(deps: Partial<AuthDeps> = {}) {
         update: {
           // The database ends everything but this session, and refuses if the password is another by now.
           before: async (_, ctx) => {
-            if (ctx?.path !== "/change-password") return;
+            const data = { revokeTokens: revokesTokens() };
+            if (ctx?.path !== "/change-password") return { data };
             const session = await getSessionFromCtx(ctx);
             return {
               data: {
+                ...data,
                 changedIn: session?.session.id,
                 formerPassword: notedPassword(),
               },
@@ -309,6 +313,13 @@ export function createAuth(deps: Partial<AuthDeps> = {}) {
           input: false,
           returned: false,
           fieldName: "former_password",
+        },
+        revokeTokens: {
+          type: "boolean",
+          required: false,
+          input: false,
+          returned: false,
+          fieldName: "revoke_tokens",
         },
       },
     },
@@ -376,6 +387,9 @@ export function createAuth(deps: Partial<AuthDeps> = {}) {
             message:
               "If this email exists in our system, check your email for the reset link",
           });
+        }
+        if (["/change-password", "/reset-password"].includes(ctx.path)) {
+          noteTokenChoice(ctx);
         }
         if (!ctx.path.startsWith("/two-factor/verify-")) {
           return takePasswordAttempt(ctx);

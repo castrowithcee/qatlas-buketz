@@ -18,6 +18,7 @@ const {
   countAddress,
   countAppRequest,
   countGuestRequest,
+  countHtmlRun,
   countPublicAppData,
   countPublicAppView,
   countPublicRequest,
@@ -44,6 +45,7 @@ afterEach(() => void vi.useRealTimers());
 
 it("counts accounts, sessions and addresses apart", async () => {
   await countAppRequest("anna");
+  await countHtmlRun("anna");
   await countAddress(from("203.0.113.1"));
   await countAddress(from("203.0.113.1, 203.0.113.2"));
   await countPublicRequest(from("203.0.113.1"));
@@ -57,6 +59,7 @@ it("counts accounts, sessions and addresses apart", async () => {
   await countSessionCheck(from("203.0.113.1"));
   expect(counted()).toEqual([
     ["app:anna:requests", DEFAULT_LIMIT_VALUES.appRequests],
+    ["html-run:anna:requests", 60],
     ["address:203.0.113.1:requests", 600],
     ["address:no-trusted-ip:requests", 3000],
     ["public:address:203.0.113.1:requests", 600],

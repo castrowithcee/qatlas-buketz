@@ -40,6 +40,7 @@ import {
   call,
   ids,
   ok,
+  openSessions,
   role,
   roleId,
   setUp,
@@ -69,6 +70,7 @@ vi.mock("@/lib/auth/access", () => {
     checkWorkspacePermission: passes,
     getSessionFor: (headers: Headers) => ({
       user: { id: headers.get("x-account") },
+      session: { id: headers.get("x-account") },
     }),
   };
 });
@@ -193,6 +195,7 @@ const addEntry = async (n: Name) =>
 
 beforeAll(async () => {
   setUp();
+  openSessions();
   // The first reading may make something, such as the settings of an account.
   await everything();
   for (const n of inside) {

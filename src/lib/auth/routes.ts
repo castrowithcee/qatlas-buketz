@@ -198,6 +198,9 @@ export const HTML_PAGES_PREFIX = "/api/html-pages/";
 /** An HTML file as a page, for a frame of the app. Anybody else gets a download. */
 export const htmlPagePath = (fileId: string) => `${HTML_PAGES_PREFIX}${fileId}`;
 
+/** Gives the address of an HTML file with its scripts, by POST and for one start only. */
+export const htmlRunPath = (fileId: string) => `/api/html-runs/${fileId}`;
+
 /** What stands in an HTML file, and what of it such a page leaves out. */
 export const htmlSourcePath = (fileId: string) => `/api/html-sources/${fileId}`;
 
