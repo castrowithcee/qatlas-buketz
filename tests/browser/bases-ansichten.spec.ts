@@ -153,8 +153,23 @@ test("shares a view with „oder“, sorting and groups, and keeps a personal on
   await nameView(page, "Engpass");
   await expect(view(page, "Engpass")).toHaveAttribute("aria-current", "page");
   await button(page, "Ansicht „Engpass“ bearbeiten").click();
+  const views = page.getByRole("navigation", { name: "Ansichten" });
+  const shownWithMessage = views.evaluate(
+    (bar) =>
+      new Promise<string>((done) => {
+        const observer = new MutationObserver(() => {
+          if (!/ist für die Base geteilt/.test(document.body.textContent!))
+            return;
+          observer.disconnect();
+          done(bar.textContent!);
+        });
+        observer.observe(document.body, { subtree: true, childList: true });
+      }),
+  );
   await item(page, "Für die Base teilen").click();
   await expect(page.getByText(/ist für die Base geteilt/)).toBeVisible();
+  // A sign of the view goes as it is shared. Later than the message it would move the buttons.
+  expect(await shownWithMessage).toContain("geteilt in der Base");
   await button(page, "Neue Ansicht").click();
   await item(page, "Tabelle").click();
   await nameView(page, "Nur meine");
@@ -189,6 +204,18 @@ test("keeps the views in their place while the page comes to life", async ({
   await page.goto(base.path, { waitUntil: "commit" });
   const all = view(page, "Alle Einträge");
   await expect(all).toBeVisible();
+  // The browser tells its place even before the styles are there. The scripts still wait.
+  await expect
+    .poll(() =>
+      page
+        .locator("link[rel=stylesheet]")
+        .evaluateAll(
+          (links) =>
+            links.length > 0 &&
+            links.every((link) => (link as HTMLLinkElement).sheet),
+        ),
+    )
+    .toBe(true);
   const before = await all.boundingBox();
   expect(
     await all.evaluate((link) =>
