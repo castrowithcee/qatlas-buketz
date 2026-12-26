@@ -14,7 +14,11 @@ export type { Loss };
 const BLOCK_KINDS = new Set<string>([
   "image",
   "file",
-  "database",
+  "base",
+  "app",
+  "board",
+  "form",
+  "button",
   "bookmark",
   "callout",
   "details",
@@ -22,7 +26,16 @@ const BLOCK_KINDS = new Set<string>([
   PLACEHOLDER,
 ]);
 /** Values that exist on their own. The others name what the block stands for. */
-const OPTIONAL = ["alt", "caption", "width", "align", "icon", "title", "view"];
+const OPTIONAL = [
+  "alt",
+  "caption",
+  "width",
+  "align",
+  "icon",
+  "title",
+  "view",
+  "start",
+];
 const STYLE = ["color", "background", "align"];
 
 /** One entry for each block and kind, in document order. `after` has the blocks of `result` by their ID. */

@@ -34,6 +34,36 @@ services:
     # healthcheck:
     #   disable: true
 
+  worker:
+    environment:
+      SMTP_HOST: mailpit
+      SMTP_PORT: "1025"
+    networks:
+      - mail
+
+  # Optional: pages that several people edit at once. They need one address for app and collab, so a
+  # reverse proxy in front of both, here Traefik in the external network "proxy". It has to keep
+  # connections open that are silent for 60 seconds. PUBLIC_URL in .env is its address then.
+  # collab:
+  #   networks:
+  #     - default
+  #     - proxy
+  #   labels:
+  #     - traefik.enable=true
+  #     - traefik.docker.network=proxy
+  #     - traefik.http.routers.buketz-dev-collab.rule=Host(`buketz-dev.localhost`) && PathPrefix(`/collab/`)
+  #     - traefik.http.services.buketz-dev-collab.loadbalancer.server.port=3001
+  # app, in addition to what is set above:
+  #   networks:
+  #     - proxy
+  #   labels:
+  #     - traefik.enable=true
+  #     - traefik.docker.network=proxy
+  #     - traefik.http.routers.buketz-dev.rule=Host(`buketz-dev.localhost`)
+  #     - traefik.http.services.buketz-dev.loadbalancer.server.port=3000
+
 networks:
   mail:
     external: true
+  # proxy:
+  #   external: true

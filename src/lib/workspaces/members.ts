@@ -1,13 +1,19 @@
+import type { PoolClient } from "pg";
 import { checkWorkspacePermission } from "@/lib/auth/access";
 import { readAuthEnv } from "@/lib/auth/config";
 import { normalizeEmail } from "@/lib/auth/email";
 import { accountActor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
 import { issueInvitation } from "@/lib/invitations";
+import {
+  withInvitationMail,
+  type InvitationLimited,
+} from "@/lib/invitations/limit";
 import { errorFields, log } from "@/lib/log";
 import { sendMail, type Mail } from "@/lib/mail";
 import { clientHasWorkspacePermission } from "@/lib/permissions";
 import { isLastManagerError } from "@/lib/places";
+import { OFFERED_ROLE_COLUMNS, OFFERED_ROLE_ORDER } from "@/lib/places/roles";
 
 /**
  * Member management of a workspace. Every operation needs the permission members.manage in that
@@ -23,7 +29,13 @@ type Denied = "unauthenticated" | "forbidden" | "totp_required";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export type WorkspaceRole = { id: string; name: string };
+export type WorkspaceRole = {
+  id: string;
+  name: string;
+  permissions: string[];
+  /** Holds places.manage, whatever the role is called. */
+  isOwner: boolean;
+};
 export type WorkspaceMember = {
   userId: string;
   name: string;
@@ -41,6 +53,8 @@ export type WorkspaceInvitation = {
   roleName: string;
   expiresAt: Date;
   expired: boolean;
+  /** As for a member: only an owner replaces or withdraws the invitation of an owner. */
+  canChange: boolean;
 };
 
 export type ListMembersResult =
@@ -92,19 +106,19 @@ export async function listMembers(
       [workspaceId],
     );
     const roles = await client.query<WorkspaceRole>(
-      `SELECT r.id, r.name
+      `SELECT ${OFFERED_ROLE_COLUMNS}, app.role_has_permission(r.id, 'places.manage') AS "isOwner"
          FROM role r
         WHERE r.level = 'workspace' AND (r.workspace_id IS NULL OR r.workspace_id = $1)
           AND app.may_assign_role($1, r.id)
-        ORDER BY (SELECT count(*) FROM role_permission rp WHERE rp.role_id = r.id),
-                 lower(r.name), r.id`,
+        ORDER BY ${OFFERED_ROLE_ORDER}`,
       [workspaceId],
     );
     // app.invitation has no row level security: this filter is the access check, and it runs
     // only after the permission for exactly this workspace was confirmed above.
     const invitations = await client.query<WorkspaceInvitation>(
       `SELECT i.id, i.email, r.name AS "roleName", i.expires_at AS "expiresAt",
-              i.expires_at <= now() AS expired
+              i.expires_at <= now() AS expired,
+              app.may_change_holder(i.workspace_id, i.role_id) AS "canChange"
          FROM invitation i
          JOIN role r ON r.id = i.role_id
         WHERE i.workspace_id = $1 AND i.accepted_at IS NULL
@@ -135,7 +149,9 @@ export function addedMailText(
   };
 }
 
-export type AddMemberResult =
+export type AddMemberResult = AddedMember | InvitationLimited;
+
+type AddedMember =
   | { status: "added"; email: string; mailed: boolean }
   | { status: "invited"; email: string; replaced: boolean }
   | { status: Denied }
@@ -172,6 +188,21 @@ export async function addMember(
   if (!email) return { status: "invalid_email" };
   if (!UUID.test(input.roleId)) return { status: "invalid_role" };
 
+  return withInvitationMail(
+    workspaceId,
+    () => addOrInvite(actor, workspaceId, { ...input, email }, deliver),
+    (result) =>
+      result.status === "invited" ||
+      (result.status === "added" && result.mailed),
+  );
+}
+
+async function addOrInvite(
+  actor: string,
+  workspaceId: string,
+  { email, ...input }: { email: string; roleId: string; name?: string },
+  deliver: (mail: Mail) => Promise<void>,
+): Promise<AddedMember> {
   const outcome = await withActingAccount(
     accountActor(actor),
     async (client) => {
@@ -263,6 +294,99 @@ export async function addMember(
       : { status: invited.status };
   }
   return { status: outcome.status };
+}
+
+type OpenWorkspaceInvitation = {
+  email: string;
+  name: string | null;
+  roleId: string;
+  changeable: boolean;
+};
+
+// app.invitation has no row level security: the permission check and the workspace filter are it.
+async function withOpenInvitation<Result>(
+  headers: Headers,
+  workspaceId: string,
+  invitationId: string,
+  use: (
+    invitation: OpenWorkspaceInvitation,
+    client: PoolClient,
+  ) => Promise<Result>,
+): Promise<Result | { status: Denied | "unknown_invitation" }> {
+  const check = await checkWorkspacePermission(
+    headers,
+    workspaceId,
+    "members.manage",
+  );
+  if (!check.ok) return { status: check.reason };
+  if (!UUID.test(invitationId)) return { status: "unknown_invitation" };
+  return withActingAccount<
+    Result | { status: "forbidden" | "unknown_invitation" }
+  >(accountActor(check.session.user.id), async (client) => {
+    if (
+      !(await clientHasWorkspacePermission(
+        client,
+        workspaceId,
+        "members.manage",
+      ))
+    ) {
+      return { status: "forbidden" };
+    }
+    const { rows } = await client.query<OpenWorkspaceInvitation>(
+      `SELECT email, name, role_id AS "roleId",
+                app.may_change_holder(workspace_id, role_id) AS changeable
+           FROM invitation
+          WHERE id = $1 AND workspace_id = $2 AND accepted_at IS NULL
+            FOR UPDATE`,
+      [invitationId, workspaceId],
+    );
+    return rows[0] ? use(rows[0], client) : { status: "unknown_invitation" };
+  });
+}
+
+export type RevokeInvitationResult = {
+  status: "revoked" | "owner_only" | "unknown_invitation" | Denied;
+};
+
+/** Withdraws an open invitation: its link stops working. */
+export function revokeInvitation(
+  headers: Headers,
+  workspaceId: string,
+  invitationId: string,
+): Promise<RevokeInvitationResult> {
+  return withOpenInvitation(
+    headers,
+    workspaceId,
+    invitationId,
+    async ({ changeable }, client): Promise<RevokeInvitationResult> => {
+      if (!changeable) return { status: "owner_only" };
+      await client.query("DELETE FROM invitation WHERE id = $1", [
+        invitationId,
+      ]);
+      return { status: "revoked" };
+    },
+  );
+}
+
+/** Sends an open invitation anew, with the same name and role. The older link stops working. */
+export async function resendInvitation(
+  headers: Headers,
+  workspaceId: string,
+  invitationId: string,
+  deliver: (mail: Mail) => Promise<void> = sendMail,
+): Promise<AddMemberResult | { status: "unknown_invitation" }> {
+  const found = await withOpenInvitation(
+    headers,
+    workspaceId,
+    invitationId,
+    async ({ email, name, roleId }) => ({
+      status: "found" as const,
+      input: { email, roleId, name: name ?? undefined },
+    }),
+  );
+  if (found.status !== "found") return found;
+  // All rules of inviting apply again, the limit of mails included.
+  return addMember(headers, workspaceId, found.input, deliver);
 }
 
 export type ChangeMemberResult =

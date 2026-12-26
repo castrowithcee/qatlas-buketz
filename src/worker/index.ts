@@ -1,6 +1,27 @@
 import { randomUUID } from "node:crypto";
+import { carryOutNextRun, raiseDueAutomations } from "@/lib/automations";
+import { BASE_CONVERSION_JOB } from "@/lib/bases/conversion-job";
+import { FORMULA_JOB } from "@/lib/bases/formula-results";
+import { BASE_UNDO_JOB } from "@/lib/bases/history-undo-job";
+import {
+  endInvalidPublicBases,
+  makeNextPublicBase,
+} from "@/lib/bases/public-job";
+import { BASE_PURGE_JOB } from "@/lib/bases/purge";
 import { closePool } from "@/lib/db";
+import { DOMAIN_MAIL_JOB, tendPublicDomains } from "@/lib/shares/domain-job";
 import { queueUnreadFiles, READ_JOB, runScanRound } from "@/lib/files";
+import { BASE_IMPORT_JOB } from "@/lib/import/bases/job";
+import { PERSONAL_EXPORT_JOB } from "@/lib/export/personal-export";
+import { PASSWORD_MAIL_JOB } from "@/lib/accounts/password-mail";
+import { INSPECTION_MAIL_JOB } from "@/lib/inspection/job";
+import { logInspectionEvents, tendInspections } from "@/lib/inspection/worker";
+import { reportServices } from "@/lib/instance-overview/report";
+import { PAGE_IMPORT_JOB } from "@/lib/import/pages/job";
+import { FETCH_JOB } from "@/lib/link-previews/job";
+import { tellDeadlines } from "@/lib/notifications/deadlines";
+import { announcePushKey } from "@/lib/notifications/push/deliver";
+import { PUSH_JOB } from "@/lib/notifications/push/job";
 import {
   claimNext,
   complete,
@@ -13,6 +34,19 @@ import {
   type JobTypes,
 } from "@/lib/jobs";
 import { errorFields, log } from "@/lib/log";
+import { tendDepartures } from "@/lib/personal/worker";
+import { PLACE_PURGE_JOB } from "@/lib/places/purge";
+import {
+  indexWaitingEntries,
+  rebuildSearchStep,
+  removeUnusedWords,
+} from "@/lib/search/rebuild";
+import { queueSymbolScans } from "@/lib/symbols/scan";
+import { WORKSPACE_PURGE_JOB } from "@/lib/workspaces/purge";
+import {
+  refreshInstanceStorage,
+  refreshWorkspaceUsage,
+} from "@/lib/workspaces/usage-refresh";
 import { handlers } from "./handlers";
 import { writeFileSync } from "node:fs";
 
@@ -21,8 +55,14 @@ const POLL_INTERVAL_MS = 1_000;
 const CLEANUP_INTERVAL_MS = 3_600_000;
 /** Webhooks that are served at the same time, so that a slow receiver holds up few others. */
 const MAX_DELIVERIES = 4;
+/** Messages to phones at the same time. Each holds its place for ten seconds at most. */
+const MAX_PUSHES = 8;
+/** Below what the fetcher serves at the same time. */
+const MAX_FETCHES = 2;
 const SCAN_ROUND_INTERVAL_MS = 60_000;
 const UNREAD_ROUND_INTERVAL_MS = 30_000;
+const DATE_ROUND_INTERVAL_MS = 60_000;
+const REPORT_INTERVAL_MS = 15_000;
 // Read by the container healthcheck (compose.yaml): touched after each successful heartbeat.
 const ALIVE_FILE = "/tmp/worker-alive";
 
@@ -54,15 +94,30 @@ async function beat(): Promise<void> {
 async function scheduleCleanup(): Promise<void> {
   try {
     for (const type of [
+      "jobs.cleanup",
       "idempotency.cleanup",
+      "rate_limits.cleanup",
+      "public_forms.cleanup",
       "changes.cleanup",
       "tasks.purge",
       "files.cleanup",
       "imports.cleanup",
       "webhooks.cleanup",
+      "automations.cleanup",
       "page_history.cleanup",
+      "task_descriptions.cleanup",
       "pages.purge",
+      "files.purge",
+      "board_history.cleanup",
+      "base_history.cleanup",
+      "boards.purge",
+      "board_guests.cleanup",
+      PLACE_PURGE_JOB,
+      BASE_PURGE_JOB,
+      WORKSPACE_PURGE_JOB,
       "notifications.cleanup",
+      "link-previews.cleanup",
+      "inspections.cleanup",
     ]) {
       await enqueueUnlessPending(type);
     }
@@ -125,11 +180,68 @@ async function runJobs(
   await Promise.all(running);
 }
 
+/**
+ * Indexes entries of bases that wait and rebuilds the search index, both in steps, and then clears its words. Not a job: it can take
+ * an hour, and where it is stands in the database.
+ */
+async function maintainSearchIndex(): Promise<void> {
+  while (!stopping) {
+    for (const [name, step] of [
+      [
+        "search rebuild",
+        // What somebody has just written goes before a rebuild, which can take an hour.
+        async () =>
+          (await indexWaitingEntries()) || (await rebuildSearchStep()),
+      ],
+      ["removal of unused search words", removeUnusedWords],
+    ] as const) {
+      try {
+        while (!stopping && (await step())) continue;
+      } catch (error) {
+        log("error", `${name} failed`, errorFields(error));
+      }
+    }
+    await sleep(POLL_INTERVAL_MS);
+  }
+}
+
+/** Works through a queue of its own, so that thousands of entries delay no job. next: whether there was one. */
+async function carryOut(
+  name: string,
+  next: () => Promise<boolean>,
+): Promise<void> {
+  while (!stopping) {
+    try {
+      while (!stopping && (await next())) continue;
+    } catch (error) {
+      log("error", `${name} failed`, errorFields(error));
+    }
+    await sleep(POLL_INTERVAL_MS);
+  }
+}
+
+/** Not a job either, and apart from the queue, so that no long job delays a date that has come. */
+async function watchDates(
+  name: string,
+  look: () => Promise<void>,
+  intervalMs = DATE_ROUND_INTERVAL_MS,
+): Promise<void> {
+  while (!stopping) {
+    try {
+      await look();
+    } catch (error) {
+      log("error", `${name} failed`, errorFields(error));
+    }
+    await sleep(intervalMs);
+  }
+}
+
 async function main(): Promise<void> {
   log("info", "worker started", { service: "worker" });
   // Fail fast (and let the restart policy retry) if the database is unreachable at startup.
   await recordHeartbeat(workerId);
   writeFileSync(ALIVE_FILE, String(Date.now()));
+  await announcePushKey();
   const heartbeat = setInterval(() => void beat(), HEARTBEAT_INTERVAL_MS);
 
   await scheduleCleanup();
@@ -153,6 +265,7 @@ async function main(): Promise<void> {
     if (Date.now() < nextScanRound) return false;
     nextScanRound = Date.now() + SCAN_ROUND_INTERVAL_MS;
     await runScanRound();
+    await queueSymbolScans();
     return true;
   };
   let nextUnreadRound = 0;
@@ -164,11 +277,67 @@ async function main(): Promise<void> {
     nextUnreadRound = 0;
     return true;
   };
-  // Other people's servers and a file that takes its whole time limit hold up nothing else.
+  // Other people's servers, a file that takes its whole time limit, a large import, a large place,
+  // table or workspace to delete, a table that is calculated again or converted, a long history that is taken back, a
+  // large export, a slow mail server and counting a large workspace hold up nothing else.
   await Promise.all([
-    runJobs({ except: [DELIVERY_JOB, READ_JOB] }, 1, scan),
+    runJobs(
+      {
+        except: [
+          DELIVERY_JOB,
+          PUSH_JOB,
+          READ_JOB,
+          FETCH_JOB,
+          PAGE_IMPORT_JOB,
+          BASE_IMPORT_JOB,
+          PLACE_PURGE_JOB,
+          BASE_PURGE_JOB,
+          WORKSPACE_PURGE_JOB,
+          PERSONAL_EXPORT_JOB,
+          FORMULA_JOB,
+          BASE_CONVERSION_JOB,
+          BASE_UNDO_JOB,
+          INSPECTION_MAIL_JOB,
+          DOMAIN_MAIL_JOB,
+          PASSWORD_MAIL_JOB,
+        ],
+      },
+      1,
+      scan,
+    ),
     runJobs({ only: DELIVERY_JOB }, MAX_DELIVERIES),
+    runJobs({ only: PUSH_JOB }, MAX_PUSHES),
     runJobs({ only: READ_JOB }, 1, unread),
+    runJobs({ only: FETCH_JOB }, MAX_FETCHES),
+    maintainSearchIndex(),
+    watchDates("deadline reminders", tellDeadlines),
+    watchDates("dates of rules", raiseDueAutomations),
+    carryOut("carrying out rules", carryOutNextRun),
+    carryOut("bases on public pages", makeNextPublicBase),
+    watchDates("end of bases on public pages", endInvalidPublicBases),
+    watchDates("care for inspections", tendInspections),
+    watchDates("notices of areas to be deleted", tendDepartures),
+    carryOut("log of inspections", logInspectionEvents),
+    watchDates("domains of public teamspaces", () =>
+      tendPublicDomains(() => stopping),
+    ),
+    watchDates("usage of workspaces", () =>
+      refreshWorkspaceUsage(() => stopping),
+    ),
+    watchDates("storage of the instance", refreshInstanceStorage),
+    watchDates("state of services", reportServices, REPORT_INTERVAL_MS),
+    runJobs({ only: PAGE_IMPORT_JOB }, 1),
+    runJobs({ only: BASE_IMPORT_JOB }, 1),
+    runJobs({ only: PLACE_PURGE_JOB }, 1),
+    runJobs({ only: BASE_PURGE_JOB }, 1),
+    runJobs({ only: WORKSPACE_PURGE_JOB }, 1),
+    runJobs({ only: PERSONAL_EXPORT_JOB }, 1),
+    runJobs({ only: FORMULA_JOB }, 1),
+    runJobs({ only: BASE_CONVERSION_JOB }, 1),
+    runJobs({ only: BASE_UNDO_JOB }, 1),
+    runJobs({ only: INSPECTION_MAIL_JOB }, 1),
+    runJobs({ only: DOMAIN_MAIL_JOB }, 1),
+    runJobs({ only: PASSWORD_MAIL_JOB }, 1),
   ]);
 
   clearInterval(heartbeat);

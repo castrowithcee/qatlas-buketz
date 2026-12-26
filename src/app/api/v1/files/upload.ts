@@ -7,18 +7,24 @@ import {
   maxFileBytes,
   receiveUpload,
   releaseUpload,
-  type PendingUpload,
+  type PendingContent,
   type ReceivedContent,
   type UploadRefusal,
   type UploadTarget,
 } from "@/lib/files";
 
-function throwRefusal(refusal: UploadRefusal): never {
+export function throwRefusal(refusal: UploadRefusal): never {
   switch (refusal.status) {
     case "not_found":
       throw errors.notFound();
     case "forbidden":
-      throw errors.forbidden("The account may not edit in this project.");
+      throw errors.forbidden("The account may not edit in this place.");
+    case "archived":
+      throw errors.conflict(
+        "An archived place takes no file.",
+        "place",
+        "Bring the place back first.",
+      );
     case "invalid":
       throw errors.invalidRequest(refusal.message, refusal.field);
     case "version_conflict":
@@ -33,7 +39,7 @@ const tooLarge = () =>
     "Reduce the file and send it with a new Idempotency-Key.",
   );
 
-type Steps<Target, Upload extends PendingUpload> = {
+type Steps<Target, Upload extends PendingContent> = {
   /** Validates the rest of the request. */
   readTarget: () => Target;
   begin: (
@@ -50,11 +56,13 @@ type Steps<Target, Upload extends PendingUpload> = {
  * Answers a request whose body is the content of a file. The steps run under the Idempotency-Key,
  * which also keeps their refusals.
  */
-export function answerContent<Target, Upload extends PendingUpload>(
-  { request, auth: { actor } }: ApiContext,
+export function answerContent<Target, Upload extends PendingContent>(
+  { request, auth: { actor }, charge }: ApiContext,
   { readTarget, begin, release }: Steps<Target, Upload>,
 ): Promise<Response> {
   return runUpload(request, actor, {
+    maxBytes: maxFileBytes(),
+    charge: () => charge(1),
     begin: async () => {
       const target = readTarget();
       // Saves the transfer where the length is known. What counts is the limit on the stream.

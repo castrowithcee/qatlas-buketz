@@ -6,7 +6,7 @@
 import { isDeepStrictEqual } from "node:util";
 import * as Y from "yjs";
 import { FORMAT_VERSION } from "../format/types";
-import { checkPage, type Issue } from "../format/validate";
+import { checkPage, type Issue, type SchemaName } from "../format/validate";
 import type { Plan } from "./prepare";
 import { repairIds } from "./repair";
 import {
@@ -20,7 +20,7 @@ import {
   type LimitFailure,
   type Source,
   type StateFailure,
-  type StoredChange,
+  type WrittenChange,
 } from "./source";
 import { digestOf, readState, StateError, type ReadState } from "./state";
 import { setAttribute } from "./update";
@@ -31,12 +31,13 @@ export interface MergeInput {
   plan: Plan;
   /** `blocks` of every change since the base. */
   changedBlocks: string[];
+  schema?: SchemaName;
 }
 
 export type MergeResult =
   | {
       ok: true;
-      change: StoredChange;
+      change: WrittenChange;
       /** Blocks whose own text or attributes both have changed. */
       merged: string[];
     }
@@ -65,6 +66,7 @@ export function mergeWrite(input: MergeInput): MergeResult {
       const repaired = repairIds(before);
       const conflicts = findConflicts(before, plan, theirs);
       if (conflicts) return { conflicts };
+      const json = JSON.stringify(before.page);
       Y.applyUpdate(doc, plan.update);
       if (doc.store.pendingStructs || doc.store.pendingDs) {
         throw new StateError();
@@ -78,13 +80,13 @@ export function mergeWrite(input: MergeInput): MergeResult {
       }
       const after = readState(doc, format);
       repaired.push(...repairIds(after));
-      return { page: after.page, repaired };
+      return { page: after.page, repaired, json };
     });
     if (work.conflicts) {
       return failed({ code: "block_conflict", blocks: work.conflicts });
     }
 
-    const check = checkPage(work.page);
+    const check = checkPage(work.page, input.schema);
     if (!check.ok) {
       const { issues } = check;
       const limit = blockLimit(issues);
@@ -100,7 +102,12 @@ export function mergeWrite(input: MergeInput): MergeResult {
     const stored = toStoredChange(doc, updates, blocks, current);
     if (!stored.ok) return stored;
     const merged = plan.changed.filter((id) => theirs.has(id));
-    return { ...stored, merged };
+    const change = {
+      ...stored.change,
+      before: work.json,
+      after: JSON.stringify(work.page),
+    };
+    return { ok: true, change, merged };
   });
 }
 

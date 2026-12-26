@@ -11,6 +11,7 @@ import {
 } from "@/lib/projects";
 import { createApiTokenValue } from "@/lib/tokens/token";
 import { listWorkspacesPage } from "@/lib/workspaces";
+import { callByName, type Fields } from "./forms";
 import { baseUrl, compose, psql, psqlSession } from "./stack";
 
 // The operations run against the runtime role through psql-db.ts.
@@ -353,6 +354,7 @@ describe("the restriction itself", () => {
       name: "free",
       readOnly: false,
       scope: null,
+      excludesPersonal: false,
     });
     expect(await me("mixed")).toEqual({
       id: tokens.mixed.id,
@@ -369,7 +371,10 @@ describe("the restriction itself", () => {
           },
         ],
         teamspaces: [],
+        bases: [],
+        personal: [],
       },
+      excludesPersonal: false,
     });
     expect((await me("roP1")).readOnly).toBe(true);
     // Ids outside the account's reach stay without a name.
@@ -379,6 +384,8 @@ describe("the restriction itself", () => {
         { id: pr.p2, name: null, workspaceId: null, workspaceName: null },
       ],
       teamspaces: [],
+      bases: [],
+      personal: [],
     });
   });
 
@@ -394,13 +401,6 @@ describe("the restriction itself", () => {
 });
 
 describe("token page", () => {
-  const unescape = (value: string) =>
-    value
-      .replace(/&quot;/g, '"')
-      .replace(/&#x27;/g, "'")
-      .replace(/&lt;/g, "<")
-      .replace(/&gt;/g, ">")
-      .replace(/&amp;/g, "&");
   const page = async () =>
     (
       await fetch(new URL("/konto/tokens", baseUrl), {
@@ -408,26 +408,8 @@ describe("token page", () => {
       })
     ).text();
 
-  /** Sends the form that creates a token, as a browser without JavaScript does. */
-  async function create(fields: [string, string][]): Promise<string> {
-    const form = (await page())
-      .match(/<form[^>]*>[\s\S]*?<\/form>/g)!
-      .find((candidate) => candidate.includes('name="name"'))!;
-    const body = new FormData();
-    for (const [input] of form.matchAll(/<input[^>]*type="hidden"[^>]*>/g)) {
-      const attribute = (name: string) =>
-        unescape(input.match(new RegExp(`\\s${name}="([^"]*)"`))?.[1] ?? "");
-      body.append(attribute("name"), attribute("value"));
-    }
-    for (const [key, value] of fields) body.append(key, value);
-    const response = await fetch(new URL("/konto/tokens", baseUrl), {
-      method: "POST",
-      headers: { Origin: new URL(baseUrl).origin, Cookie: cookie },
-      body,
-      redirect: "manual",
-    });
-    return response.text();
-  }
+  const create = (fields: Fields) =>
+    callByName("createTokenAction", "/konto/tokens", cookie, fields);
   const stored = (name: string) =>
     psql(
       "postgres",
@@ -438,7 +420,7 @@ describe("token page", () => {
   it("offers the own workspaces and projects only", async () => {
     const html = await page();
     for (const id of [ws.w1, ws.w2, pr.p1, pr.p2, pr.p3]) {
-      expect(html).toContain(`value="${id}"`);
+      expect(html).toContain(id);
     }
     expect(html).not.toContain(ws.w3);
   });

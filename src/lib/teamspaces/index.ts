@@ -172,7 +172,8 @@ export function listTeamspacesPage(
 
 export type WorkspaceTeamspaces = {
   workspaceName: string;
-  teamspaces: Teamspace[];
+  /** `canManage`: whether the account may rename and archive it. */
+  teamspaces: (Teamspace & { canManage: boolean })[];
   canCreate: boolean;
 };
 
@@ -194,9 +195,16 @@ export function getWorkspaceTeamspaces(
       limit: null,
       after: null,
     });
+    const { rows } = await client.query<{ id: string }>(
+      "SELECT app.places_with_permission('project.manage') AS id",
+    );
+    const managed = new Set(rows.map(({ id }) => id));
     return {
       workspaceName,
-      teamspaces: found.map(({ teamspace }) => teamspace),
+      teamspaces: found.map(({ teamspace }) => ({
+        ...teamspace,
+        canManage: managed.has(teamspace.id),
+      })),
       canCreate: await clientHasWorkspacePermission(
         client,
         workspaceId,

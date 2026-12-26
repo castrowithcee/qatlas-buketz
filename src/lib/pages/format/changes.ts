@@ -68,7 +68,7 @@ function listNameless(base: Item): Map<string, Item[]> {
 }
 
 /** Blocks with another parent, and as few as possible of those whose order under the same parent is different. */
-function findMoved(result: Item, before: Map<string, Item>): Set<Item> {
+export function findMoved(result: Item, before: Map<string, Item>): Set<Item> {
   const moved = new Set<Item>();
   for (const parent of [result, ...descendants(result)]) {
     const known = parent.children.flatMap((item) => {

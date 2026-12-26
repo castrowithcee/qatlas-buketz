@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
+import { activeFilters, toSearchParams } from "@/app/_ui/display-options";
 import {
-  activeFilters,
   columnChoices,
   defaultColumns,
-  sortOfColumn,
   DEFAULT_VIEW,
+  filterGroups,
   groupChoices,
   groupingOf,
   hiddenStatuses,
@@ -12,7 +12,6 @@ import {
   readView,
   sortChoices,
   taskQuery,
-  toSearchParams,
   viewGroups,
   viewQuery,
   type ViewSource,
@@ -35,7 +34,14 @@ const field = (
   type: ViewSource["fields"][number]["type"],
   options: ViewSource["fields"][number]["options"] = [],
   archived = false,
-) => ({ fieldId: id(n), name: type, type, archived, options });
+) => ({
+  fieldId: id(n),
+  name: type,
+  description: "",
+  type,
+  archived,
+  options,
+});
 
 const source: ViewSource = {
   me: ME,
@@ -116,6 +122,35 @@ describe("address", () => {
     );
   });
 
+  it("names the calendar, which keeps its month out of the options", () => {
+    const view = read("darstellung=kalender&monat=2027-02&tag=2027-02-03");
+    expect(view).toEqual({ ...DEFAULT_VIEW, presentation: "calendar" });
+    expect(viewQuery(view, new URLSearchParams("monat=2027-02"))).toBe(
+      "?monat=2027-02&darstellung=kalender",
+    );
+  });
+
+  it("names the Gantt chart with what moving a task there does", () => {
+    const query =
+      "?darstellung=gantt&gruppe=status&abhaengige=ueberschneidung&wochenenden=ohne";
+    const view = read(query);
+    expect(view).toEqual({
+      ...DEFAULT_VIEW,
+      presentation: "gantt",
+      group: "status",
+      rule: "overlap",
+      skipWeekends: true,
+    });
+    expect(viewQuery(view)).toBe(query);
+    expect(viewQuery(view, new URLSearchParams(query))).toBe(query);
+    expect(read("abhaengige=abstand").rule).toBe("gap");
+    // What is the default, or no value at all, says nothing.
+    expect(read("abhaengige=none&wochenenden=mit")).toEqual(DEFAULT_VIEW);
+    expect(
+      viewQuery({ ...DEFAULT_VIEW, rule: "none", skipWeekends: false }),
+    ).toBe("");
+  });
+
   it("takes the searchParams of a page", () => {
     expect(
       toSearchParams({ a: ["1", "2"], b: "3", c: undefined }).toString(),
@@ -168,16 +203,17 @@ describe("filter", () => {
     });
   });
 
-  it("names the active filters and the address without each", () => {
+  it("names the filtered fields with their values", () => {
     const view = read(`zustaendig=ich&deadline=2026-03-01&${f(54)}=${id(61)}`);
-    expect(activeFilters(view, source).map((a) => a.name)).toEqual([
+    expect(
+      activeFilters(view.filters, filterGroups(source)).map(
+        (a) => `${a.name}: ${a.values}`,
+      ),
+    ).toEqual([
       "Zuständig: Ich",
       "Deadline: bis 01.03.2026",
       "single_select (archiviert): B (deaktiviert)",
     ]);
-    expect(activeFilters(view, source)[0]!.query).toBe(
-      `?deadline=2026-03-01&${f(54)}=${id(61)}`,
-    );
   });
 });
 
@@ -281,9 +317,6 @@ describe("columns of the table", () => {
     const query = `?felder=${f(54)}&felder=status&prioritaet=high`;
     expect(viewQuery(read(query.slice(1)))).toBe(query);
     expect(viewQuery(read("felder="))).toBe("?felder=");
-    expect(activeFilters(read(query.slice(1)), source)[0]!.query).toBe(
-      `?felder=${f(54)}&felder=status`,
-    );
   });
 
   it("offers archived fields but does not show them by default", () => {
@@ -294,10 +327,23 @@ describe("columns of the table", () => {
     );
   });
 
-  it("sorts only what the display options can sort by", () => {
-    expect(sortOfColumn(source, "prioritaet")).toBe("prioritaet");
-    expect(sortOfColumn(source, f(56))).toBe(f(56));
-    expect(sortOfColumn(source, "status")).toBeNull();
+  it("reads and writes widths, and ignores what is no width of a column", () => {
+    const query = `?breite=${f(51)}:120&breite=titel:400`;
+    const { widths } = read(query.slice(1));
+    expect(widths).toEqual({ [f(51)]: 120, titel: 400 });
+    expect(viewQuery(read(query.slice(1)))).toBe(query.replaceAll(":", "%3A"));
+    for (const wrong of [
+      "status",
+      "status:",
+      "status:1",
+      "status:99999",
+      "status:90.5",
+      "x:120",
+      ":120",
+    ]) {
+      expect(read(`breite=${wrong}`), wrong).toEqual(read(""));
+      expect(read(`breite=${wrong}`), wrong).not.toHaveProperty("widths");
+    }
   });
 });
 

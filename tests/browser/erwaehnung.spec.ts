@@ -1,4 +1,4 @@
-import { expect, hydrated, test } from "./fixtures";
+import { expect, goTo, hydrated, test } from "./fixtures";
 
 test("mentions a person who follows the bell to the comment", async ({
   page,
@@ -15,7 +15,8 @@ test("mentions a person who follows the bell to the comment", async ({
 
   const sheet = page.getByRole("dialog", { name: "Aufgabe", exact: true });
   const field = sheet.getByRole("textbox", { name: /Neuer Kommentar/ });
-  await hydrated(field);
+  // The editor has taken the place of the text field.
+  await expect(field).toHaveAttribute("contenteditable", "true");
   await field.pressSequentially("Schau mal @Kol");
   await expect(
     sheet.getByRole("option", { name: colleague.name }),
@@ -31,13 +32,28 @@ test("mentions a person who follows the bell to the comment", async ({
   ).toBeVisible();
   await field.press("Enter");
   await field.pressSequentially("danke");
-  await sheet.getByRole("button", { name: "Kommentieren" }).click();
-  await expect(sheet.getByText(`@${colleague.name}`)).toBeVisible();
+  await sheet.getByRole("button", { name: "Senden", exact: true }).click();
+  const written = sheet.getByRole("listitem").filter({ hasText: "danke" });
+  // Not the input to change it, which holds the same.
+  const shown = written.locator("[data-markdown]");
+  await expect(shown).toHaveText(`Schau mal @${colleague.name} danke`);
+  await expect(field).toHaveText("");
+  // Changing it elsewhere keeps the mention.
+  await written.getByRole("button", { name: "Kommentar bearbeiten" }).click();
+  const change = written.getByRole("textbox", {
+    name: "Kommentar",
+    exact: true,
+  });
+  await expect(change).toHaveAttribute("contenteditable", "true");
+  await expect(change).toBeFocused();
+  await change.pressSequentially(" schön");
+  await written.getByRole("button", { name: "Speichern", exact: true }).click();
+  await expect(shown).toHaveText(`Schau mal @${colleague.name} danke schön`);
   // So that the mention is not in the first page of the comments.
   colleague.addComments(title, 21);
 
   // An open page that loses its session leaves for the sign-in and would abort the next navigation.
-  await page.goto("about:blank");
+  await goTo(page, "about:blank");
   await page.context().clearCookies();
   await colleague.signIn();
   await page.goto("/");

@@ -7,10 +7,12 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { guestBoardPath, publicSharePath } from "@/lib/auth/routes";
 import RootLayout, { generateViewport } from "../layout";
 import { THEME_COOKIE } from "./theme";
 import { THEME_CHANNEL, ThemeSwitch, ThemeSync } from "./theme-switch";
 
+vi.mock("next/font/local", () => ({ default: () => ({ variable: "" }) }));
 // What the server receives with the next request is the cookie the browser holds by then.
 vi.mock("next/headers", () => ({
   cookies: async () => ({
@@ -63,18 +65,18 @@ describe("colour scheme", () => {
     fireEvent.click(radio("Dunkel"));
     expect(root.dataset.theme).toBe("dark");
     expect(radio("Dunkel").checked).toBe(true);
-    expect(metas()).toEqual(["#0f1115", "#0f1115"]);
+    expect(metas()).toEqual(["#15171b", "#15171b"]);
     expect(await reload()).toEqual({
       theme: "dark",
-      colors: ["#0f1115", "#0f1115"],
+      colors: ["#15171b", "#15171b"],
     });
 
     fireEvent.click(radio("Wie das System"));
     expect(root.dataset.theme).toBeUndefined();
-    expect(metas()).toEqual(["#ffffff", "#0f1115"]);
+    expect(metas()).toEqual(["#ffffff", "#15171b"]);
     expect(await reload()).toEqual({
       theme: undefined,
-      colors: ["#ffffff", "#0f1115"],
+      colors: ["#ffffff", "#15171b"],
     });
   });
 
@@ -91,6 +93,24 @@ describe("colour scheme", () => {
     await waitFor(() => expect(root.dataset.theme).toBe("light"));
     expect(radio("Hell").checked).toBe(true);
     otherTab.close();
+  });
+
+  it.each([
+    ["a public page", publicSharePath("t".repeat(32))],
+    ["the board of a guest", guestBoardPath("x")],
+  ])("leaves %s with the system, without reading the cookie", (_, path) => {
+    document.cookie = `${THEME_COOKIE}=dark; Path=/`;
+    delete root.dataset.theme;
+    const read = vi.spyOn(document, "cookie", "get");
+    history.replaceState(null, "", path);
+    render(<ThemeSync />);
+    dispatchEvent(new Event("pageshow"));
+    expect(read).not.toHaveBeenCalled();
+    expect(root.dataset.theme).toBeUndefined();
+    history.replaceState(null, "", "/");
+    dispatchEvent(new Event("pageshow"));
+    expect(root.dataset.theme).toBe("dark");
+    read.mockRestore();
   });
 
   it("tells a second tab about a choice", async () => {

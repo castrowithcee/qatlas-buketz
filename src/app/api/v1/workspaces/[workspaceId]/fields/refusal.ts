@@ -5,7 +5,11 @@ import { ApiError, errors } from "@/lib/api/errors";
 /** The refusals that the endpoints of custom fields have in common. */
 export function throwFieldRefusal(
   status:
-    AdministrationDenied | "invalid_name" | "invalid_after" | "no_options",
+    | AdministrationDenied
+    | "invalid_name"
+    | "invalid_description"
+    | "invalid_after"
+    | "no_options",
 ): never {
   switch (status) {
     case "not_found":
@@ -18,6 +22,11 @@ export function throwFieldRefusal(
       throw errors.invalidRequest(
         "The name is empty or longer than 100 characters.",
         "name",
+      );
+    case "invalid_description":
+      throw errors.invalidRequest(
+        "The description is longer than 2000 characters or cannot be stored.",
+        "description",
       );
     case "invalid_after":
       throw errors.invalidRequest(

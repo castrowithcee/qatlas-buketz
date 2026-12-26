@@ -19,6 +19,7 @@ import {
 } from "./shared";
 
 export * from "./members";
+export * from "./overview";
 export * from "./places";
 export * from "./responsible";
 export * from "./rules";
@@ -26,7 +27,7 @@ export type { Group, GroupCursor } from "./shared";
 
 /**
  * Groups of a workspace: accounts that hold a role in a place together. Changing them and their
- * members needs members.manage, a confirmed TOTP and a person, never a token. Who else sees a group
+ * members needs groups.manage, a confirmed TOTP and a person, never a token. Who else sees a group
  * is decided by row level security (app.visible_groups). What a group gives is in ./places, what its
  * leads get in ./responsible.
  */

@@ -4,6 +4,24 @@
 export const instant = (column: string) =>
   `to_char(${column} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`;
 
+/** Until when something in the trash can be restored, null without an end. */
+export const restorableUntil = (workspaceId: string, deletedAt: string) =>
+  instant(`NULLIF(app.trash_until(${workspaceId}, ${deletedAt}), 'infinity')`);
+
+/** The calendar date of an instant in UTC: all that readers without the history learn of it. */
+export const utcDate = (column: string) =>
+  `to_char(${column} AT TIME ZONE 'UTC', 'YYYY-MM-DD')`;
+
+/** The same day as bigint, for the key of a cursor. */
+export const utcDayKey = (column: string) =>
+  `((${column} AT TIME ZONE 'UTC')::date - DATE '1970-01-01')::bigint`;
+
+/** The same end as restorableUntil, cut to its day in UTC: it would tell when the deletion was. */
+export const restorableDay = (workspaceId: string, deletedAt: string) =>
+  instant(
+    `date_trunc('day', NULLIF(app.trash_until(${workspaceId}, ${deletedAt}), 'infinity'), 'UTC')`,
+  );
+
 /** An instant as bigint, as exact as the database keeps it. For the key of a cursor. */
 export const micros = (value: string) =>
   `(extract(epoch FROM ${value}) * 1000000)::bigint`;
@@ -11,6 +29,33 @@ export const micros = (value: string) =>
 /** When the deadline of the task t is over, an all-day one at the end of its day in UTC. */
 export const DEADLINE_END_SQL =
   "COALESCE(t.deadline_at, (t.deadline_date + 1)::timestamp AT TIME ZONE 'UTC')";
+
+const DEADLINE_DAY_SQL =
+  "COALESCE(t.deadline_date, (t.deadline_at AT TIME ZONE 'UTC')::date)";
+// Subselects, so that they are evaluated once instead of per task.
+const TODAY_SQL = "(SELECT (now() AT TIME ZONE 'UTC')::date)";
+const SUNDAY_SQL =
+  "(SELECT date_trunc('week', now() AT TIME ZONE 'UTC')::date + 6)";
+
+/** The DeadlinePeriod of the task t with its status s, NULL without a deadline. */
+export const DEADLINE_PERIOD_SQL = `CASE
+  WHEN ${DEADLINE_END_SQL} < now() THEN CASE WHEN s.category = 'open' THEN 'overdue' ELSE 'past' END
+  WHEN ${DEADLINE_DAY_SQL} <= ${TODAY_SQL} THEN 'today'
+  WHEN ${DEADLINE_DAY_SQL} <= ${SUNDAY_SQL} THEN 'thisWeek'
+  WHEN ${DEADLINE_DAY_SQL} <= ${SUNDAY_SQL} + 7 THEN 'nextWeek'
+  WHEN ${DEADLINE_DAY_SQL} IS NOT NULL THEN 'later' END`;
+
+/** The DueGroup of the task t with its status s. */
+export const DUE_GROUP_SQL = `CASE
+  WHEN ${DEADLINE_END_SQL} IS NULL THEN 'none'
+  WHEN ${DEADLINE_END_SQL} < now() THEN CASE WHEN s.category = 'open' THEN 'overdue' ELSE 'past' END
+  WHEN ${DEADLINE_DAY_SQL} <= ${TODAY_SQL} + 1 THEN 'soon'
+  WHEN ${DEADLINE_DAY_SQL} <= ${TODAY_SQL} + 7 THEN 'week'
+  ELSE 'later' END`;
+
+/** An account as id and name, NULL for none. */
+export const personSql = (id: string) =>
+  `(SELECT json_build_object('id', u.id, 'name', u.name) FROM auth_user u WHERE u.id = ${id})`;
 
 /**
  * Who made an entry. For an agent the type and the name of its token come first, so that its work
@@ -33,5 +78,4 @@ export const entryActor = (
   `json_build_object(
      'type', CASE WHEN ${row}.${tokenName} IS NULL THEN 'account' ELSE 'agent' END,
      'tokenName', ${row}.${tokenName},
-     'account', (SELECT json_build_object('id', u.id, 'name', u.name)
-                   FROM auth_user u WHERE u.id = ${row}.${account}))`;
+     'account', ${personSql(`${row}.${account}`)})`;

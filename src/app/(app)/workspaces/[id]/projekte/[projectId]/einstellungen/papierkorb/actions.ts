@@ -3,6 +3,9 @@
 import { refresh } from "next/cache";
 import { headers } from "next/headers";
 import { getSessionActor } from "@/lib/auth/access";
+import { getTrashedBoard, restoreBoard } from "@/lib/boards";
+import { restoreFiles } from "@/lib/files";
+import { getTrashedPage, publicReturnOf, restorePage } from "@/lib/pages";
 import {
   deleteTask,
   getTrashedTask,
@@ -13,7 +16,13 @@ import { loadTaskForm } from "../../aufgaben/data";
 import type { CommentTarget as TaskTarget } from "../../aufgaben/comment-actions";
 import { entryTime } from "../../aufgaben/detail/entry-time";
 import { isTaskId } from "../../aufgaben/detail/task-id";
-import { trashPage } from "./trash-data";
+import {
+  boardTrashPage,
+  fileTrashPage,
+  pageTrashPage,
+  trashPage,
+} from "./trash-data";
+import type { TrashAnswer } from "./trash-list";
 
 const SIGNED_OUT =
   "Du bist nicht mehr angemeldet. Melde dich in einem neuen Tab an und versuche es erneut.";
@@ -49,7 +58,7 @@ type Refused = { status: "refused"; message: string };
 
 export async function previewDeletionAction(
   target: TaskTarget,
-): Promise<{ status: "ok"; subtasks: number; until: string } | Refused> {
+): Promise<{ status: "ok"; subtasks: number; until: string | null } | Refused> {
   const found = await taskOf(target);
   if (!found.who) return { status: "refused", message: found.message };
   const preview = await previewDeletion(found.who, found.taskId);
@@ -57,7 +66,11 @@ export async function previewDeletionAction(
     return { status: "refused", message: REFUSED[preview.status] };
   }
   const { subtasks, restorableUntil } = preview;
-  return { status: "ok", subtasks, until: entryTime(restorableUntil) };
+  return {
+    status: "ok",
+    subtasks,
+    until: restorableUntil && entryTime(restorableUntil),
+  };
 }
 
 export async function deleteTaskAction(
@@ -134,4 +147,146 @@ export async function restoreTaskAction(
 export async function olderTrashAction(projectId: string, after: string) {
   const who = await sessionActor();
   return who && trashPage(who, String(projectId), String(after));
+}
+
+export async function restorePageAction(
+  previous: TrashAnswer | null,
+  form: FormData,
+): Promise<TrashAnswer> {
+  const id = String(form.get("pageId") ?? "");
+  const place = {
+    kind: "project" as const,
+    id: String(form.get("projectId") ?? ""),
+  };
+  const before = previous?.gone ?? [];
+  const refused = (message: string, gone = before): TrashAnswer => ({
+    status: "refused",
+    message,
+    id,
+    gone,
+  });
+  const who = await sessionActor();
+  if (!who) return refused(SIGNED_OUT);
+  const trashed = await getTrashedPage(who, place, id);
+  if (trashed && !form.has("seenPublic") && (await publicReturnOf(who, id))) {
+    return {
+      status: "refused",
+      message: `„${trashed.title}“ wird dadurch öffentlich lesbar, auch ohne Konto. Bestätige das mit „Wiederherstellen“.`,
+      id,
+      gone: before,
+      publicly: true,
+    };
+  }
+  const result = trashed
+    ? await restorePage(who, id, Number(form.get("version")))
+    : null;
+  switch (result?.status) {
+    case "restored":
+      refresh();
+      return {
+        status: "restored",
+        title: result.page.title,
+        id,
+        gone: [...before, id],
+      };
+    case "version_conflict":
+      refresh();
+      return refused(
+        "Die Seite wurde inzwischen geändert. Prüfe den aktuellen Stand und versuche es erneut.",
+      );
+    case "too_many_pages":
+      return refused("Zu viele Unterseiten, um sie auf einmal zurückzuholen.");
+    default:
+      refresh();
+      return refused(
+        "Die Seite lässt sich nicht mehr wiederherstellen. Die Frist ist abgelaufen, oder sie wurde bereits wiederhergestellt.",
+        [...before, id],
+      );
+  }
+}
+
+/** The pages deleted before those shown; null when they cannot be read. */
+export async function olderPageTrashAction(projectId: string, after: string) {
+  const who = await sessionActor();
+  return who && pageTrashPage(who, String(projectId), String(after));
+}
+
+export async function restoreBoardFromListAction(
+  previous: TrashAnswer | null,
+  form: FormData,
+): Promise<TrashAnswer> {
+  const id = String(form.get("boardId") ?? "");
+  const place = {
+    kind: "project" as const,
+    id: String(form.get("projectId") ?? ""),
+  };
+  const before = previous?.gone ?? [];
+  const refused = (message: string, gone = before): TrashAnswer => ({
+    status: "refused",
+    message,
+    id,
+    gone,
+  });
+  const who = await sessionActor();
+  if (!who) return refused(SIGNED_OUT);
+  const result = (await getTrashedBoard(who, place, id))
+    ? await restoreBoard(who, id, Number(form.get("version")))
+    : null;
+  refresh();
+  if (result?.status === "restored") {
+    const title = result.board.name;
+    return { status: "restored", title, id, gone: [...before, id] };
+  }
+  return result?.status === "version_conflict"
+    ? refused(
+        "Das Board wurde inzwischen geändert. Prüfe den aktuellen Stand und versuche es erneut.",
+      )
+    : refused(
+        "Das Board lässt sich nicht mehr wiederherstellen. Die Frist ist abgelaufen, oder es wurde bereits wiederhergestellt.",
+        [...before, id],
+      );
+}
+
+/** The boards deleted before those shown; null when they cannot be read. */
+export async function olderBoardTrashAction(projectId: string, after: string) {
+  const who = await sessionActor();
+  return who && boardTrashPage(who, String(projectId), String(after));
+}
+
+export async function restoreFileAction(
+  previous: TrashAnswer | null,
+  form: FormData,
+): Promise<TrashAnswer> {
+  const id = String(form.get("fileId") ?? "");
+  const before = previous?.gone ?? [];
+  const who = await sessionActor();
+  if (!who) {
+    return { status: "refused", message: SIGNED_OUT, id, gone: before };
+  }
+  const result = await restoreFiles(who, [id]);
+  refresh();
+  if (result.status === "restored") {
+    const title = result.files[0]!.name;
+    return { status: "restored", title, id, gone: [...before, id] };
+  }
+  return result.status === "elsewhere"
+    ? {
+        status: "refused",
+        message: "Das hat nicht geklappt. Versuche es erneut.",
+        id,
+        gone: before,
+      }
+    : {
+        status: "refused",
+        message:
+          "Die Datei lässt sich nicht mehr wiederherstellen. Die Frist ist abgelaufen, oder sie wurde bereits wiederhergestellt.",
+        id,
+        gone: [...before, id],
+      };
+}
+
+/** The files deleted before those shown; null when they cannot be read. */
+export async function olderFileTrashAction(projectId: string, after: string) {
+  const who = await sessionActor();
+  return who && fileTrashPage(who, String(projectId), String(after));
 }

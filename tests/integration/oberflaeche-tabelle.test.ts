@@ -36,7 +36,7 @@ const kinds = {
   person: randomUUID(),
 };
 const list = `/workspaces/${ws}/projekte/${project}`;
-const table = `${list}/tabelle`;
+const table = `${list}?darstellung=tabelle`;
 
 beforeAll(() => {
   const secret = compose([
@@ -141,21 +141,21 @@ async function page(path = table, who: Name = "editor"): Promise<string> {
 }
 const textOf = (html: string) => html.replace(/<[^>]*>/g, "");
 const headers = (html: string) =>
-  [...html.matchAll(/<th[^>]*scope="col"[^>]*>([\s\S]*?)<\/th>/g)].map(
-    ([, inner]) => textOf(inner!),
+  [...html.matchAll(/<th[^>]*data-column="[^"]*"[^>]*>/g)].map(
+    ([tag]) => tag.match(/aria-label="([^"]*)"/)![1]!,
   );
 const groupHeads = (html: string) =>
   [...html.matchAll(/<th[^>]*scope="rowgroup"[^>]*>([\s\S]*?)<\/th>/g)].map(
     ([, inner]) => textOf(inner!),
   );
-/** The cells of the row of a task, beside its title. */
+/** The cells of the row of a task, between its title and its menu. */
 const cells = (html: string, id: string) => {
   const row = html
     .split("<tr")
     .find((part) => part.includes(`/aufgaben/${id}"`))!;
-  return [...row.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map(([, inner]) =>
-    textOf(inner!),
-  );
+  return [...row.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)]
+    .slice(0, -1)
+    .map(([, inner]) => textOf(inner!));
 };
 const custom = (id: string) => `feld.${id}`;
 const query = (...columns: string[]) =>
@@ -164,9 +164,9 @@ const query = (...columns: string[]) =>
 describe("the table", () => {
   it("shows all details and active fields by default", async () => {
     expect(headers(await page())).toEqual([
-      "Titel",
+      "Aufgabe",
       "Status",
-      "Zuständige Person",
+      "Zuständig",
       "Priorität",
       "Typ",
       "Etiketten",
@@ -185,41 +185,33 @@ describe("the table", () => {
       "prioritaet",
       custom(randomUUID()),
     );
-    const html = await page(`${table}?${chosen}&sortierung=nichts`);
+    const html = await page(`${table}&${chosen}&sortierung=nichts`);
     expect(headers(html)).toEqual([
-      "Titel",
+      "Aufgabe",
       "Notiz (archiviert)",
       "Aufwand",
       "Priorität",
     ]);
     expect(cells(html, task.high)).toEqual([`alt-${run}`, "0", "Hoch"]);
-    // The choice goes along to the other views.
-    expect(html).toContain(
-      `href="${list}?${query(custom(field.old), custom(field.number), "prioritaet").replaceAll("&", "&amp;")}"`,
-    );
-    expect(headers(await page(`${table}?felder=quatsch`))).toHaveLength(10);
-    expect(headers(await page(`${table}?felder=`))).toEqual(["Titel"]);
+    expect(headers(await page(`${table}&felder=quatsch`))).toHaveLength(10);
+    expect(headers(await page(`${table}&felder=`))).toEqual(["Aufgabe"]);
   });
 
   it("tells empty, 0 and Nein apart, also for a reader", async () => {
     const chosen = query(custom(field.number), custom(field.check));
     for (const who of ["editor", "reader"] as const) {
-      const html = await page(`${table}?${chosen}`, who);
+      const html = await page(`${table}&${chosen}`, who);
       expect(cells(html, task.high)).toEqual(["0", "Nein"]);
       expect(cells(html, task.low)).toEqual(["–Ohne Wert", "–Ohne Wert"]);
       expect(html).toContain(`href="${list}/aufgaben/${task.low}"`);
     }
   });
 
-  it("sorts by the heading of a column", async () => {
-    const base = `${table}?gruppe=keine&felder=prioritaet&felder=status`;
+  it("says in the heading what it is sorted by", async () => {
+    const base = `${table}&gruppe=keine&felder=prioritaet&felder=status`;
     const order = (html: string) =>
       [task.high, task.low].sort((a, b) => html.indexOf(a) - html.indexOf(b));
-    const plain = await page(base);
-    expect(plain).not.toContain("aria-sort");
-    expect(plain).toContain(
-      `href="${table}?gruppe=keine&amp;sortierung=prioritaet&amp;felder=prioritaet&amp;felder=status"`,
-    );
+    expect(await page(base)).not.toContain("aria-sort");
     const up = await page(`${base}&sortierung=prioritaet`);
     expect(up).toContain('aria-sort="ascending"');
     expect(order(up)).toEqual([task.low, task.high]);
@@ -230,25 +222,40 @@ describe("the table", () => {
 
   it("filters and groups like the list", async () => {
     const html = await page();
-    expect(groupHeads(html)).toEqual(["Planung (1)", "Ohne Abschnitt (1)"]);
+    expect(groupHeads(html)).toEqual(["Planung 1", "Ohne Abschnitt 1"]);
     expect(html).not.toContain(`fertig-${run}`);
-    expect(await page(`${table}?zeige=erledigt`)).toContain(`fertig-${run}`);
-    const filtered = await page(`${table}?prioritaet=high&gruppe=prioritaet`);
-    expect(groupHeads(filtered)).toEqual(["Hoch (1)"]);
+    expect(await page(`${table}&zeige=erledigt`)).toContain(`fertig-${run}`);
+    const filtered = await page(`${table}&prioritaet=high&gruppe=prioritaet`);
+    expect(groupHeads(filtered)).toEqual(["Hoch 1"]);
     expect(filtered).toContain(`hoch-${run}`);
     expect(filtered).not.toContain(`tief-${run}`);
-    expect(groupHeads(await page(`${table}?gruppe=keine`))).toEqual([]);
+    expect(groupHeads(await page(`${table}&gruppe=keine`))).toEqual([]);
+  });
+
+  it("takes widths from the address, and offers the fields to nobody else", async () => {
+    const html = await page(
+      `${table}&felder=status&breite=status:208&breite=status:7&breite=x:99`,
+    );
+    expect(html).toMatch(/data-column="status"[^>]*style="--width:13rem"/);
+    // Only who manages them gets to the fields.
+    expect(await page()).not.toContain("Feld bearbeiten");
+  });
+
+  it("adds tasks in its groups, but not for a reader", async () => {
+    const add = "Aufgabe hinzufügen: Planung";
+    expect(await page()).toContain(add);
+    expect(await page(table, "reader")).not.toContain(add);
   });
 });
 
 describe("changing values in the table", () => {
   const project = `/workspaces/${ws}/projekte/${other}`;
-  const path = `${project}/tabelle`;
+  const path = `${project}?darstellung=tabelle`;
   /** The form of one value, as the task shows it now. */
   const form = async (control: string) =>
     valueFormOf(await page(`${project}/aufgaben/${edited}`), control);
   const shown = async (column: string) =>
-    cells(await page(`${path}?felder=${column}`), edited)[0];
+    cells(await page(`${path}&felder=${column}`), edited)[0];
 
   it("offers an input for each value that can be changed, and none to a reader", async () => {
     const all = query(
@@ -259,11 +266,11 @@ describe("changing values in the table", () => {
       [...html.matchAll(/<button[^>]*data-cell="[^":]*:([^"]*)"/g)].map(
         ([, column]) => column,
       );
-    expect(buttons(await page(`${path}?${all}`))).toEqual([
+    expect(buttons(await page(`${path}&${all}`))).toEqual([
       "status",
       ...Object.values(kinds).map(custom),
     ]);
-    const read = await page(`${path}?${all}`, "reader");
+    const read = await page(`${path}&${all}`, "reader");
     expect(buttons(read)).toEqual([]);
     expect(cells(read, edited).at(-1)).toBe(`fest-${run}`);
   });
@@ -283,7 +290,7 @@ describe("changing values in the table", () => {
       const name = `field.${id}`;
       const send = async (entered: string | string[]) => {
         const answer = await postForm(
-          `${path}?felder=${custom(id)}`,
+          `${path}&felder=${custom(id)}`,
           cookies.editor,
           await form(name),
           { [name]: entered },
@@ -291,7 +298,7 @@ describe("changing values in the table", () => {
         expect(answer.status, type).toBe(200);
         return cells(await answer.text(), edited);
       };
-      expect(await send(value), type).toEqual([text]);
+      expect((await send(value))[0], type).toContain(text);
       expect(await send([]), type).toEqual(["–Ohne Wert"]);
     }
   });

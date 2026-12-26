@@ -1,14 +1,33 @@
-# CI only (used via COMPOSE_FILE in .github/actions/full-check): publishes the app port, adds Mailpit
-# as the mail server the integration tests read from, an S3 server for the storage tests and a server
-# that receives webhooks, and puts a small stand-in in the place of ClamAV. Replaces
-# compose.override.yaml, which is local.
+# CI only (used via COMPOSE_FILE in .github/scripts/prepare-stack.sh): publishes the address of the
+# tests through a small reverse proxy, adds Mailpit as the mail server the integration tests read from,
+# an S3 server for the storage tests, a server that receives webhooks and messages to phones, a web
+# server for the link preview tests and one in the place of Cloudflare Turnstile, and puts a small
+# stand-in in the place of ClamAV. Replaces compose.override.yaml, which is local.
 services:
-  app:
+  proxy:
+    image: node:22.23.4-alpine
+    command: ["node", "/proxy.mjs"]
+    init: true
     ports:
       - "127.0.0.1:${CI_APP_PORT:-3000}:3000"
+    volumes:
+      - ./tests/integration/proxy.mjs:/proxy.mjs:ro
+    healthcheck:
+      test: ["CMD", "nc", "-z", "127.0.0.1", "3000"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+      start_interval: 1s
+
+  app:
     environment:
       SMTP_HOST: mailpit
       SMTP_PORT: "1025"
+      # The name server of the domain tests. Never set outside CI.
+      DOMAIN_TEST_DNS: dns-stub:53
+      # Asked in place of Cloudflare whether a token of Turnstile is good. Never set outside CI.
+      TURNSTILE_TEST_SITEVERIFY: http://turnstile-stub/siteverify
     depends_on:
       mailpit:
         condition: service_healthy
@@ -19,6 +38,13 @@ services:
       READER_TIMEOUT_MS: "20000"
 
   worker:
+    environment:
+      SMTP_HOST: mailpit
+      SMTP_PORT: "1025"
+      NODE_EXTRA_CA_CERTS: /receiver-cert.pem
+      DOMAIN_TEST_DNS: dns-stub:53
+    volumes:
+      - ${CI_TLS_PATH:?CI_TLS_PATH missing}/cert.pem:/receiver-cert.pem:ro
     extra_hosts:
       - "blocked.test:127.0.0.1"
 
@@ -28,6 +54,7 @@ services:
     init: true
     volumes:
       - ./tests/integration/webhook-receiver.mjs:/receiver.mjs:ro
+      - ${CI_TLS_PATH:?CI_TLS_PATH missing}:/tls:ro
     ports:
       - "127.0.0.1:${CI_WEBHOOK_PORT:-8090}:8080"
     healthcheck:
@@ -40,6 +67,38 @@ services:
           "/dev/null",
           "http://127.0.0.1:8080/received/health",
         ]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  # The name server of the domain tests, which set its records over HTTP.
+  dns-stub:
+    image: node:22.23.4-alpine
+    command: ["node", "/dns.mjs"]
+    init: true
+    volumes:
+      - ./tests/integration/dns-server.mjs:/dns.mjs:ro
+    ports:
+      - "127.0.0.1:${CI_DNS_PORT:-8092}:80"
+    healthcheck:
+      test:
+        ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:80/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  # Judges the tokens of Turnstile, which the tests get from it over HTTP.
+  turnstile-stub:
+    image: node:22.23.4-alpine
+    command: ["node", "/turnstile.mjs"]
+    init: true
+    volumes:
+      - ./tests/integration/turnstile-server.mjs:/turnstile.mjs:ro
+    ports:
+      - "127.0.0.1:${CI_TURNSTILE_PORT:-8093}:80"
+    healthcheck:
+      test:
+        ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:80/health"]
       interval: 5s
       timeout: 5s
       retries: 12
@@ -88,6 +147,28 @@ services:
     healthcheck:
       test:
         ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:7070/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  fetcher:
+    environment:
+      # Lets the fetcher reach exactly this private target. Never set outside CI.
+      FETCHER_TEST_ALLOW: linkvorschau-site:80
+
+  # The foreign web server of the link preview tests. It records what it is asked (GET /_log).
+  linkvorschau-site:
+    image: node:22.23.4-alpine
+    command: ["node", "/srv/server.mjs"]
+    user: node
+    volumes:
+      - ./tests/integration/linkvorschau-server.mjs:/srv/server.mjs:ro
+    networks:
+      - fetch-egress
+    ports:
+      - "127.0.0.1:${CI_SITE_PORT:-8091}:80"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:80/_log"]
       interval: 5s
       timeout: 5s
       retries: 12

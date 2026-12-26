@@ -175,11 +175,31 @@ function writeBlock(input: Block | UnknownNode, titles?: Titles): Flow {
       const title = writeTitle(titles?.("file", file));
       return raw(`::file[${title}]${writeAttributes({ id, file })}`);
     }
-    case "database": {
-      const { id, database, view } = node.attrs;
-      const title = writeTitle(titles?.("database", database));
-      const attributes = writeAttributes({ id, database, view });
-      return raw(`::database[${title}]${attributes}`);
+    case "base": {
+      const { id, base, view } = node.attrs;
+      const title = writeTitle(titles?.("base", base));
+      const attributes = writeAttributes({ id, base, view });
+      return raw(`::base[${title}]${attributes}`);
+    }
+    case "app": {
+      const { id, app, start } = node.attrs;
+      const title = writeTitle(titles?.("app", app));
+      return raw(`::app[${title}]${writeAttributes({ id, app, start })}`);
+    }
+    case "board": {
+      const { id, board } = node.attrs;
+      const title = writeTitle(titles?.("board", board));
+      return raw(`::board[${title}]${writeAttributes({ id, board })}`);
+    }
+    case "form": {
+      const { id, base, form } = node.attrs;
+      const title = writeTitle(titles?.("base", base));
+      return raw(`::form[${title}]${writeAttributes({ id, base, form })}`);
+    }
+    case "button": {
+      const { id, base, field, entry, label } = node.attrs;
+      const attributes = writeAttributes({ id, base, field, entry });
+      return raw(`::button[${writeLabel(label)}]${attributes}`);
     }
     case "bookmark": {
       const { attrs } = node;

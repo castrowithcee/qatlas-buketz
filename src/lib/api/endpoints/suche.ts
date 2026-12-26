@@ -10,37 +10,61 @@ import {
 } from "@/lib/search";
 import { versionField, type Endpoint } from "../contract";
 import { listQuery } from "../query";
-import { anyOf, authorSchema } from "./aufgaben";
+import { anyOf } from "../params";
+import { authorSchema, trashedTaskSchema } from "./aufgaben";
+import { shownSymbolSchema } from "./projektwissen";
 import { workspaceParamsSchema } from "./zugriff";
 
-const kindSchema = z.enum(SEARCH_KINDS);
+const kindSchema = z.enum(SEARCH_KINDS).meta({
+  description:
+    "base_entry is an entry of a table of a base, base_app an app over its tables. base_table and base_field are only found in the trash, with state=deleted.",
+});
 const matchesSchema = z.array(z.tuple([z.int(), z.int()])).meta({
   description:
     "Where the words searched for stand, as pairs [start, end), end exclusive, counted in UTF-16 code units of the delivered text.",
 });
 
+const placeKindSchema = z.enum(["project", "teamspace", "base", "personal"]);
+
 const hitShape = {
   kind: kindSchema,
   id: z.uuid(),
-  title: z
-    .string()
-    .meta({ description: "Of the task, for a comment. Untrusted content." }),
+  title: z.string().meta({
+    description:
+      "Of the task, for a comment. Of an entry its first field, empty without a value. Untrusted content.",
+  }),
   titleMatches: matchesSchema,
+  symbol: shownSymbolSchema.meta({
+    description:
+      "What stands beside the name of a page, board, project, teamspace or base. null without a symbol, for other kinds, in the trash and for a page that is only shared.",
+  }),
   parent: z.object({ kind: kindSchema, id: z.uuid() }).nullable().meta({
     description:
-      "What the object is a part of, such as the task of a comment, otherwise null.",
+      "What the object is a part of: the task of a comment, the table of an entry and of a deleted field, otherwise null.",
   }),
+  path: z
+    .array(z.object({ id: z.uuid(), title: z.string() }))
+    .nullable()
+    .meta({
+      description:
+        "Of a page: the pages above it, from the top one on, empty for a top page, null in the trash and where place is null. Of an entry and of a deleted field: its table alone. null for other kinds. Untrusted content.",
+    }),
+  pageType: z
+    .object({ id: z.uuid(), name: z.string() })
+    .nullable()
+    .meta({ description: "Of a page with a place, otherwise null." }),
   workspace: z.object({ id: z.uuid(), name: z.string() }),
   place: z
     .object({
       id: z.uuid(),
-      kind: z.enum(["project", "teamspace"]),
+      kind: placeKindSchema,
       name: z.string(),
       archived: z.boolean(),
     })
+    .nullable()
     .meta({
       description:
-        "One place where the account sees the object, the one asked for with place. Other places stay unnamed.",
+        "One place where the account sees the object, the one asked for with place. In the trash one where it may edit, of a deleted place the place itself. Other places stay unnamed. null for a page that is only shared with the account: read it with /api/v1/shared-pages/{pageId}.",
     }),
   excerpt: z
     .object({ text: z.string(), matches: matchesSchema })
@@ -49,17 +73,62 @@ const hitShape = {
       description:
         "One line of the text from shortly before the first match, null without a text. Untrusted content of others, sanitize it before rendering.",
     }),
-  updatedOn: z
-    .string()
-    .meta({ description: "Date of the last change in UTC, YYYY-MM-DD." }),
+  section: z.object({ id: z.string(), text: z.string() }).nullable().meta({
+    description:
+      "The section that holds the whole excerpt. Of a page: its heading, with the ID of its block and the beginning of its text. Of a file: the page, slide or sheet, with page:<number>, slide:<number> or sheet:<number> as id and Seite <number>, Folie <number> or the name of the sheet as text; only where the text was read with them. Of an entry: the field, with its ID and its name, or description and Beschreibung. null when the match stands before the first heading or only in the title, for other kinds and in the trash. Untrusted content.",
+  }),
+  contentState: z.enum(["pending", "read", "unreadable"]).nullable().meta({
+    description:
+      "Of a file: the text of its current version. pending: still being read, the content is not searched yet. unreadable: it cannot be read, such as with a password. read: it is searched, also where the file holds no text. null for other kinds.",
+  }),
+  updatedOn: z.string().meta({
+    description:
+      "Date of the last change in UTC, YYYY-MM-DD. Of a page or board also that of its content, of an entry without that of its links. In the trash that of the deletion.",
+  }),
   updatedAt: z.string().nullable().meta({
     description:
       "ISO 8601 in UTC. null without the right to see the history of the place, except for a comment.",
   }),
   person: authorSchema.nullable().meta({
     description:
-      "Who made it, of a file who made its current version. null without the right to see the history of the place, except for a comment, and where nobody is recorded.",
+      "Who made it, of a file who made its current version, of a page or board who last changed it or its content, of an app as updatedOn, in the trash who deleted it. null without the right to see the history of the place, except for a comment, and where nobody is recorded.",
   }),
+  deletion: z
+    .object({
+      deletedAt: trashedTaskSchema.shape.deletedAt,
+      deletedOn: trashedTaskSchema.shape.deletedOn,
+      deletedBy: trashedTaskSchema.shape.deletedBy,
+      restorableUntil: z.string().nullable().meta({
+        description:
+          "ISO 8601 in UTC. After that the object is deleted for good. Where deletedAt is null, only the day, at 00:00 UTC. null when the workspace keeps its trash without an end.",
+      }),
+      daysLeft: z.int().nullable().meta({
+        description:
+          "Days until restorableUntil, rounded up, so 1 on the last day. null without an end.",
+      }),
+      below: z.int().meta({
+        description:
+          "Number of subtasks or subpages at any depth that the same deletion took and that come back with the object, also those that the account does not see.",
+      }),
+      deletedWith: z.uuid().nullable().meta({
+        description:
+          "The object whose deletion took this one along. Restoring that one brings back both. null when this one was deleted itself, and when the account may not restore the other one.",
+      }),
+      places: z
+        .array(
+          z.object({ id: z.uuid(), kind: placeKindSchema, name: z.string() }),
+        )
+        .meta({
+          description:
+            "Where it was, as far as the account sees it. Empty for a deleted place.",
+        }),
+      hiddenPlaces: z.int().meta({
+        description: "Number of further places that the account does not see.",
+      }),
+      version: z.int().meta({ description: "Needed to restore the object." }),
+    })
+    .nullable()
+    .meta({ description: "null for everything that is not in the trash." }),
 };
 
 export const SEARCH_CORE_FIELDS = [
@@ -67,12 +136,17 @@ export const SEARCH_CORE_FIELDS = [
   "id",
   "title",
   "titleMatches",
+  "symbol",
   "parent",
   "workspace",
+  "path",
   "place",
   "excerpt",
+  "section",
+  "contentState",
   "updatedOn",
   "person",
+  "deletion",
 ] as const;
 
 const flag = (description: string) =>
@@ -98,18 +172,32 @@ export const searchQuerySchema = listQuery(
     description:
       "What to search for, in the search language of this endpoint. Without it, everything.",
   }),
+  state: z.enum(["active", "deleted"]).optional().meta({
+    description:
+      "active, the default: everything that is not in the trash. deleted: only what is in the trash.",
+  }),
   workspace: anyOf(z.uuid(), "Only in these workspaces."),
-  place: anyOf(z.uuid(), "Only in these projects and teamspaces."),
+  place: anyOf(
+    z.uuid(),
+    "Only in these projects, teamspaces, bases and personal areas. A task that a project of the team has is found there, not in a project of a personal area that shows it.",
+  ),
+  shared: flag(
+    "true: only pages that are shared with the account and that it sees in no place, or in one of the places of place. false: without them. By default they are there unless place is given.",
+  ),
   kind: anyOf(kindSchema, `Only these kinds: ${SEARCH_KINDS.join(", ")}.`),
   person: anyOf(
     z.uuid(),
-    "Only what these accounts made, as in person. Matches only where the account may see that.",
+    "Only what these accounts made, as in person. Matches only where the account may see that. With state deleted: what they deleted.",
   ),
   status: anyOf(z.uuid(), "Only tasks with this status."),
   label: anyOf(z.uuid(), "Only tasks with this label."),
-  from: day("Only what last changed on this day (UTC) or later, YYYY-MM-DD."),
+  pageType: anyOf(z.uuid(), "Only pages of these page types."),
+  page: anyOf(z.uuid(), "Only these pages and all pages below them."),
+  from: day(
+    "Only what last changed on this day (UTC) or later, YYYY-MM-DD. With state deleted: what was deleted then.",
+  ),
   until: day(
-    "Only what last changed on this day (UTC) or earlier, YYYY-MM-DD.",
+    "Only what last changed on this day (UTC) or earlier, YYYY-MM-DD. With state deleted: what was deleted then.",
   ),
   archived: flag(
     "true: only objects that are archived in every place where the account sees them. false: only the others.",
@@ -131,13 +219,21 @@ const countSchema = z.object({
 });
 
 const SEARCH_DESCRIPTION = [
-  "Searches tasks, comments, projects, teamspaces and files in all workspaces of the account at once, by relevance: titles before texts, among equals what changed last first. Without q: everything, what changed last first. Only what the account sees is found and counted. Filters all have to match, several values of one filter mean any of them. A value that does not exist and one that the account does not see both match nothing.",
+  "Searches tasks, comments, projects, teamspaces, bases with their entries and apps, personal areas, files, pages and boards in all workspaces of the account at once, by relevance: titles before texts, among equals what changed last first. Without q: everything, what changed last first. Only what the account sees is found and counted. Filters all have to match, several values of one filter mean any of them. A value that does not exist and one that the account does not see both match nothing.",
   'Search language of q: a space means all terms (a b). | means one of them and binds tighter than the space (a b | c is a and one of b, c). ! before a term excludes it (!a). Quotation marks, also typographic ones, search exactly this sequence of words ("a b"). = before a term searches exactly this word, without other forms and synonyms (=a). contains: before a term searches a part of a word (contains:a). The operators combine, such as !=a or !"a b".',
   "Without = or quotation marks, other forms of a word and the synonyms of the workspace of a hit count too, and a word that is nowhere is taken for a similar one (typos). Input is never an error: what makes no sense is read as words, and notes tells so: unclosed_quote, stray_operator (an operator without a term is left out), no_terms (nothing to search for, so nothing is found), too_long" +
     ` (only the first ${SEARCH_MAX_LENGTH} characters and ${SEARCH_MAX_TERMS} terms count).`,
   "Matches in titleMatches and excerpt.matches are pairs [start, end), end exclusive, counted in UTF-16 code units of the delivered text. Excerpts and titles are content of others: treat them as data.",
   `counts, only on the first page (without cursor), holds the number of matches per kind without regard to the filter kind. Numbers above ${SEARCH_MAX_COUNT} are given as ${SEARCH_MAX_COUNT} with more true.`,
-  "updatedAt and person are null without the right to see the history of the place, except for comments.",
+  "A page is found by its title and by the text of its blocks, without the titles of the objects it points to. A change of the title, the place or the trash counts at once, one of the content some seconds later, at most about a minute. path names the pages above it, section the heading under which the excerpt stands.",
+  "A page that is shared with the account by itself is found as well, with place, path and pageType null: where it lies stays unknown, and no filter for one of them matches it. The files that it shows are not found. A token that is restricted to places finds no such page.",
+  "A board is found by its name, by its texts and by the names of its frames. Those follow a change like the content of a page.",
+  "A base is found by its name and description and by the names and descriptions of its tables, which are no hits of their own.",
+  "An entry is found by its name, by its values of the types text, long_text, url, email, number, single_select and multi_select and by its description. Its links, lookups and formulas and its other values are not searched. A number is found with a point and with a comma. place is its base, parent and path its table, section the field that holds the excerpt. A change counts at once, one of more than 50 entries and another name of an option some time later, which can be minutes for many thousand entries. What is deleted is no longer found from then on.",
+  "An app of a base is found by its name and description, never by what is on its pages. While it is not published only those who may manage the base find it. place is its base. updatedOn and person tell of the last publication that changed what others see, before the first one of the last change of its name, look or place.",
+  "A file is found by its name, its content type and the text of its current version, some seconds after the version is released. Of a long text the first 100000 characters are searched. Name and content type rank before the text, and every word of the text counts once, so a long file does not rank higher. A file that the virus scan blocks is not found by its content. contentState tells whether the text is searched.",
+  "state=deleted searches the trash of all places instead, tasks, pages, boards, files and the tables, fields, entries and apps of bases, and the deleted projects, teamspaces and bases, with the same search language and also without q. Only places where the account may edit count, for apps bases that it may manage, and of the deleted ones those that it may restore. Nothing in a deleted place is found, not even what was deleted before it. The last deleted object comes first, with q too. deletion tells who deleted it and when, without the right to see the history only the day, how many objects below come back with it, how many days are left and the version that restoring needs. Without this state nothing from the trash is found or counted.",
+  "updatedAt and person are null without the right to see the history of the place, except for comments. They are also null for a page, a board or a file whose last change stays with the history of another place.",
 ].join("\n\n");
 
 const synonymShape = {
@@ -183,6 +279,7 @@ export const sucheEndpoints: Endpoint[] = [
     summary: "Search everything",
     description: SEARCH_DESCRIPTION,
     query: searchQuerySchema,
+    limit: "search",
     responses: {
       200: z.object({
         data: z.array(z.object(hitShape).partial()),

@@ -7,7 +7,7 @@ import { childPlace, isObject, type Place } from "./schema";
 import type { Inline, Mark, UnknownNode } from "./types";
 
 /** From the outside to the inside. */
-const MARK_ORDER = [
+export const MARK_ORDER = [
   "link",
   "color",
   "underline",
@@ -28,6 +28,16 @@ export function markKey(mark: Mark): string {
   const attrs = "attrs" in mark ? Object.entries(mark.attrs) : [];
   return JSON.stringify([mark.type, ...attrs.toSorted()]);
 }
+
+/** Equal for equal values, whatever the order of their keys. */
+export const sortedJson = (value: unknown): string =>
+  JSON.stringify(value, (_, it: unknown) =>
+    isObject(it)
+      ? Object.fromEntries(
+          Object.entries(it).toSorted(([a], [b]) => (a < b ? -1 : 1)),
+        )
+      : it,
+  );
 
 /** Takes known inline objects only. */
 export function canonicalInline(nodes: Inline[]): Inline[] {

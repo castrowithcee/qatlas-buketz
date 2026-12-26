@@ -43,7 +43,8 @@ export function openSource(source: Source) {
     "updates" in source ? null : legacyState(source.pageId, source.markdown);
   return {
     doc: loadDoc("updates" in source ? source.updates : [converted!]),
-    format: source.format || FORMAT_VERSION,
+    // Every older format is part of this one.
+    format: Math.max(source.format, FORMAT_VERSION),
     converted,
   };
 }
@@ -63,6 +64,12 @@ export interface StoredChange {
   state: Uint8Array;
   /** IDs of all blocks the change added, changed, moved, converted or removed, and of those with a repaired ID. */
   blocks: string[];
+}
+
+/** A change with the pages around it, as JSON like that of `openPage`, for the versions. */
+export interface WrittenChange extends StoredChange {
+  before: string;
+  after: string;
 }
 
 export function toStoredChange(

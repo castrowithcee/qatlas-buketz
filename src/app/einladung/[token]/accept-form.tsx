@@ -2,13 +2,16 @@
 
 import { useState, type FormEvent } from "react";
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "@/lib/auth/config";
-import { INVITATION_ACCEPT_PATH, SIGN_IN_PATH } from "@/lib/auth/routes";
+import { INVITATION_ACCEPT_PATH } from "@/lib/auth/routes";
+import { tooManyAttempts } from "@/lib/rate-limit/wait";
 import { Field, Notice, SubmitButton } from "../../_ui/form";
 
-function errorText(status: number, error: unknown): string {
-  if (status === 429) {
-    return "Zu viele Versuche. Bitte versuche es später erneut.";
-  }
+function errorText(
+  status: number,
+  body: { error?: unknown; retryAfter?: unknown } = {},
+): string {
+  if (status === 429) return tooManyAttempts(body);
+  const { error } = body;
   if (error === "weak_password") {
     return `Das Passwort muss ${PASSWORD_MIN_LENGTH} bis ${PASSWORD_MAX_LENGTH} Zeichen lang sein.`;
   }
@@ -38,15 +41,16 @@ export function AcceptForm({ token, email }: { token: string; email: string }) {
         body: JSON.stringify({ token, password }),
       });
       if (response.ok) {
+        const { signIn } = (await response.json()) as { signIn: string };
         // Replaces the history entry that holds the token.
-        return window.location.replace(SIGN_IN_PATH);
+        return window.location.replace(signIn);
       }
       const body = (await response.json().catch(() => ({}))) as {
         error?: unknown;
       };
-      setError(errorText(response.status, body.error));
+      setError(errorText(response.status, body));
     } catch {
-      setError(errorText(0, undefined));
+      setError(errorText(0));
     } finally {
       setBusy(false);
     }

@@ -12,7 +12,13 @@ import {
 } from "./limits";
 import { markdownToPage } from "./read";
 import { roundTrip } from "./round-trip";
-import type { Inline, Mark, Page, UnknownNode } from "./types";
+import {
+  FORMAT_VERSION,
+  type Inline,
+  type Mark,
+  type Page,
+  type UnknownNode,
+} from "./types";
 import { checkPage, type SchemaName } from "./validate";
 import { pageToMarkdown } from "./write";
 import type { Titles } from "./write-inline";
@@ -50,7 +56,11 @@ const paragraph = (...content: (Inline | string)[]): UnknownNode => ({
 });
 /** Writes blocks after giving each an ID. */
 const write = (content: UnknownNode[], titles?: Titles) => {
-  const page = assignBlockIds({ formatVersion: 1, type: "doc", content });
+  const page = assignBlockIds({
+    formatVersion: FORMAT_VERSION,
+    type: "doc",
+    content,
+  });
   const result = checkPage(page);
   if (!result.ok) throw new Error(JSON.stringify(result.issues));
   return pageToMarkdown(result.page, titles).trimEnd();
@@ -68,7 +78,9 @@ const TITLES: Titles = (kind) =>
     task: "Aufgabe | 1",
     project: "Projekt *A*",
     file: "bericht_final.pdf",
-    database: "Kontakte",
+    base: "Kontakte",
+    app: "Lager",
+    board: "Entwurf",
     account: "Anna",
   })[kind as string];
 
@@ -164,7 +176,10 @@ describe("spelling", () => {
       "- ::blank\n\n* [ ]\n* [x]\n\n  x",
     );
     expect(write([])).toBe("");
-    expect(read("").page).toEqual({ formatVersion: 1, type: "doc" });
+    expect(read("").page).toEqual({
+      formatVersion: FORMAT_VERSION,
+      type: "doc",
+    });
   });
 
   it("nests lists and tells neighbours apart", () => {
@@ -300,7 +315,7 @@ describe("spelling", () => {
   it("does not let a title break out, and has one for unknown objects", () => {
     const mention: Inline = { type: "mention", attrs: { account: "a-1" } };
     expect(write([paragraph(mention)])).toBe(
-      ':mention[nicht verfügbar]{account="a-1"}',
+      ':mention[Keine Berechtigung]{account="a-1"}',
     );
     const markdown = write(
       [paragraph(mention, "x")],
@@ -425,6 +440,15 @@ describe("reading", () => {
       "attribute_ignored",
     ]);
     expect(codes("::image[a]")).toEqual(["invalid_directive"]);
+    for (const markdown of [
+      '::form[a]{base="b"}',
+      '::form[a]{form="f"}',
+      '::button[a]{base="b" field="f"}',
+      '::button{base="b" field="f" entry="e"}',
+      `::button[${"a".repeat(201)}]{base="b" field="f" entry="e"}`,
+    ]) {
+      expect(codes(markdown), markdown).toEqual(["invalid_directive"]);
+    }
     expect(codes(':ref[a]{page="p" task="t"}')).toEqual(["invalid_directive"]);
     expect(codes(':color[a]{text="#fff"}')).toEqual(["attribute_ignored"]);
     const single = read("::::columns\n:::column\na\n:::\n::::");
@@ -552,7 +576,7 @@ describe("limits", () => {
       code: "too_complex",
       line: expect.any(Number),
     });
-  }, 30_000);
+  });
 
   it("counts cells before it fills up rows", () => {
     const table = `${"|a".repeat(3_000)}|\n|${"-|".repeat(3_000)}\n`;
@@ -561,13 +585,15 @@ describe("limits", () => {
       line: 1,
       limit: MAX_BLOCKS,
     });
-  }, 30_000);
+  });
 });
 
 /** What the check of a page accepts, Markdown must bring back. */
 describe("pages at a limit", () => {
   const check = (content: UnknownNode[]) =>
-    checkPage(assignBlockIds({ formatVersion: 1, type: "doc", content }));
+    checkPage(
+      assignBlockIds({ formatVersion: FORMAT_VERSION, type: "doc", content }),
+    );
   const comesBack = (content: UnknownNode[], titles?: Titles) => {
     const result = check(content);
     if (!result.ok) throw new Error(JSON.stringify(result.issues));
@@ -636,7 +662,7 @@ describe("pages at a limit", () => {
     expect(check(items(MAX_BLOCKS / 2))).toMatchObject({
       issues: [{ code: "too_many_blocks", limit: MAX_BLOCKS }],
     });
-  }, 30_000);
+  });
 
   it("the most blocks, as quotes on their own and in items", () => {
     const quote = { type: "blockquote", content: [paragraph("b")] };
@@ -656,7 +682,7 @@ describe("pages at a limit", () => {
         content: Array.from({ length: count }, () => item),
       },
     ]);
-  }, 30_000);
+  });
 
   it("the most levels, each with a column and a style", () => {
     const nested = (levels: number) => {
@@ -692,7 +718,7 @@ describe("pages at a limit", () => {
       { type: "image", attrs: image },
       paragraph({ type: "weblink", attrs: { href: "/a", title: odd } }),
     ]);
-  }, 30_000);
+  });
 
   it("any number of line breaks, also inside of a mark", () => {
     const lines = (...types: Mark["type"][]) =>
@@ -706,7 +732,7 @@ describe("pages at a limit", () => {
       paragraph(...lines()),
       paragraph(...lines("bold", "underline")),
     ]);
-  }, 30_000);
+  });
 
   it("titles of any length, which it cuts", () => {
     const refs = Array.from({ length: 100 }, (): Inline => ({
@@ -718,5 +744,17 @@ describe("pages at a limit", () => {
     expect(markdown).toBe(`:ref[${"a".repeat(499)}…]{page="p"}`);
     const unknown = { type: "poll", content: [text("a_b".repeat(100_000))] };
     expect(write([unknown]).length).toBeLessThan(600);
+  });
+});
+
+describe("the text for a target without a title", () => {
+  it("says whether it is deleted, and older text reads the same", () => {
+    const mention: Inline = { type: "mention", attrs: { account: "a-1" } };
+    expect(write([paragraph(mention)], () => null)).toBe(
+      ':mention[Gelöscht]{account="a-1"}',
+    );
+    expect(blocks(':mention[nicht verfügbar]{account="a-1"}')).toEqual([
+      paragraph(mention),
+    ]);
   });
 });

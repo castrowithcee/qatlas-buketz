@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "vitest";
+import { withSymbols } from "@/app/_ui/symbol-html";
 import { examplePage } from "./example-page";
 import { pageToEmbeddedHtml, pageToHtml, type HtmlOptions } from "./html";
 import { PAGE_HTML_HEADERS } from "./html-headers";
@@ -10,6 +11,8 @@ import { PALETTE } from "./types";
 const color = (v: string) => (PALETTE as readonly string[]).includes(v);
 const side = (v: string) => ["left", "center", "right"].includes(v);
 const number = (v: string) => /^\d{1,5}$/.test(v);
+const uuid = (v: string) =>
+  /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(v);
 const any = () => true;
 const word =
   (...words: string[]) =>
@@ -19,6 +22,8 @@ const address = (v: string) =>
   /^(https?:\/\/|mailto:|tel:|\/(?!\/))/i.test(v) && !/[\s\\]/.test(v);
 const FILE = /^\/api\/v1\/files\/[A-Za-z0-9_-]{1,64}\/content$/;
 
+const BOARD = /^\/api\/v1\/boards\/[A-Za-z0-9_-]{1,64}\/svg(\?v=\d+-\d+)?$/;
+
 type Rules = Record<string, (value: string) => boolean>;
 const block = word(
   "unknown",
@@ -27,7 +32,11 @@ const block = word(
   "column",
   "image",
   "file",
-  "database",
+  "base",
+  "app",
+  "board",
+  "form",
+  "button",
   "bookmark",
   "tasks",
 );
@@ -37,13 +46,15 @@ const styled: Rules = {
   "data-background": color,
   "data-align": side,
 };
-const heading: Rules = {
-  ...styled,
-  id: (v) => /^block-[a-z][a-z0-9]{11}$/.test(v),
-};
+const anchor = (value: string) => /^block-[a-z][a-z0-9]{11}$/.test(value);
+const heading: Rules = { ...styled, id: anchor };
 const cell: Rules = { "data-align": side, "data-width": number };
 const ALLOWED: Record<string, Rules> = {
-  p: styled,
+  p: {
+    ...styled,
+    id: anchor,
+    "data-part": word("title", "description", "site"),
+  },
   br: {},
   strong: {},
   em: {},
@@ -59,12 +70,26 @@ const ALLOWED: Record<string, Rules> = {
       "file",
       "mention",
     ),
+    "data-status": word(""),
     "data-color": color,
     "data-background": color,
   },
   code: { "data-language": any },
-  a: { href: address, title: any, rel: word("noopener noreferrer") },
-  img: { src: (v) => FILE.test(v), alt: any, loading: word("lazy") },
+  a: {
+    href: address,
+    title: any,
+    rel: word("noopener noreferrer"),
+    target: word("_blank"),
+    "data-kind": word("web"),
+    "data-part": word("open"),
+    "aria-label": (v) => /^(Datei öffnen|Öffnen): /.test(v),
+  },
+  img: {
+    src: (v) => FILE.test(v) || BOARD.test(v),
+    alt: any,
+    loading: word("lazy"),
+    "data-part": word("icon", "image", "preview"),
+  },
   ul: { "data-block": block },
   ol: { start: (v) => /^\d{1,9}$/.test(v) },
   li: { "data-checked": word("true", "false") },
@@ -72,7 +97,7 @@ const ALLOWED: Record<string, Rules> = {
   pre: {},
   table: {},
   tbody: {},
-  tr: {},
+  tr: { id: anchor },
   th: cell,
   td: cell,
   hr: {},
@@ -82,8 +107,25 @@ const ALLOWED: Record<string, Rules> = {
   },
   details: {},
   summary: {},
-  div: { "data-block": block, "data-width": number },
-  figure: { "data-block": block, "data-align": side, "data-width": number },
+  div: {
+    "data-block": block,
+    "data-width": number,
+    "data-external": word(""),
+    "data-kind": word("page", "task", "project", "teamspace", "file"),
+  },
+  figure: {
+    "data-block": block,
+    "data-align": side,
+    "data-width": number,
+    "data-base": uuid,
+    "data-view": uuid,
+    "data-app": uuid,
+    "data-start": (v) => /^[a-z][a-z0-9]{11}$/.test(v),
+    "data-form": uuid,
+    "data-field": uuid,
+    "data-entry": uuid,
+    "data-label": any,
+  },
   figcaption: {},
   h1: heading,
   h2: heading,
@@ -196,8 +238,10 @@ describe("pageToHtml", () => {
       "details > summary",
       "div[data-block='column'][data-width='30']",
       "figure img[loading='lazy'][alt='Bild'][src='/api/v1/files/file-2/content']",
-      "a[href='/api/v1/files/file-3/content']",
-      "a[href='/o/database/database-1']",
+      "a[href='/o/file/file-3']",
+      "figure a[href='/o/file/file-2'] img",
+      "a[href='/o/base/base-1']",
+      "figure[data-block='board'] a[href='/o/board/board-1']",
       "a[href='/o/account/account-1']",
       "a[href='https://example.org/a?b=1'][rel='noopener noreferrer']",
       "div[data-block='unknown']",
@@ -205,6 +249,69 @@ describe("pageToHtml", () => {
       expect(root.querySelector(selector), selector).not.toBeNull();
     }
     expect(root.querySelector("input,button,form")).toBeNull();
+  });
+
+  it("loads a file only from an address that checks who asks", () => {
+    const id = "11111111-1111-4111-8111-111111111111";
+    const src = (address: string) => {
+      const options = { titles: () => "x", fileUrl: () => address };
+      const root = parse(pageToHtml(examplePage(), options));
+      return root.querySelector("figure img")?.getAttribute("src");
+    };
+    for (const address of [
+      `/api/v1/shared-pages/${id}/files/${id}/content`,
+      `/api/inspections/${id}/files/${id}/content`,
+    ]) {
+      expect(src(address)).toBe(address);
+    }
+    for (const address of [
+      `/api/inspections/files/${id}/content`,
+      `https://example.org/api/inspections/${id}/files/${id}/content`,
+    ]) {
+      expect(src(address), address).toBeFalsy();
+    }
+  });
+
+  it("shows a board with its place and its picture, which only comes from this instance", () => {
+    const page = doc({
+      type: "board",
+      attrs: { id: "aaaaaaaaaaaa", board: "board-1" },
+    });
+    const shown = (picture: string) =>
+      render(page, {
+        titles,
+        places: () => "Relaunch",
+        href: () => "/w/boards/board-1",
+        pictures: () => picture,
+      }).root;
+    const picture = "/api/v1/boards/board-1/svg?v=4-1";
+    const card = shown(picture).querySelector("figure")!;
+    expect(card.textContent).toBe("Titel board board-1RelaunchÖffnen");
+    const image = card.querySelector("img")!;
+    expect(image.getAttribute("src")).toBe(picture);
+    expect(image.getAttribute("loading")).toBe("lazy");
+    expect(image.getAttribute("alt")).toBe("Vorschau von Titel board board-1");
+    for (const address of [
+      "https://example.org/a.svg",
+      `https://example.org${picture}`,
+      "data:image/svg+xml,<svg/>",
+    ]) {
+      const src = shown(address).querySelector("img")!.getAttribute("src");
+      expect(src, address).toBeFalsy();
+    }
+    // Without its name nothing else is told either.
+    const hidden = (title: null | undefined) =>
+      render(page, {
+        titles: () => title,
+        places: () => "Relaunch",
+        href: () => "/w/boards/board-1",
+        pictures: () => picture,
+      }).html;
+    expect(hidden(undefined)).toBe(
+      '<figure data-block="board"><p data-part="title">Board: Keine Berechtigung</p></figure>',
+    );
+    expect(hidden(null)).toContain("Board: Gelöscht");
+    expect(hidden(null)).not.toContain("board-1");
   });
 
   it("tells nothing about targets without a title", () => {
@@ -216,13 +323,14 @@ describe("pageToHtml", () => {
       "page-1",
       "task-1",
       "file-",
-      "database-1",
+      "base-1",
+      "board-1",
       "account-1",
       "page-2",
     ]) {
       expect(html).not.toContain(id);
     }
-    expect(root.textContent).toContain("nicht verfügbar");
+    expect(root.textContent).toContain("Keine Berechtigung");
     expect(root.textContent).toContain("Unterschrift");
     expect(root.textContent).toContain("Bild");
   });
@@ -261,7 +369,7 @@ describe("pageToHtml", () => {
         { type: "bookmark", attrs },
         { type: "image", attrs: { file: href, alt: SCRIPT, src: href } },
         { type: "file", attrs: { file: href } },
-        { type: "database", attrs: { database: href } },
+        { type: "base", attrs: { base: href } },
       ),
       { titles },
     );
@@ -269,6 +377,95 @@ describe("pageToHtml", () => {
       expect(root.querySelector("a,img")).toBeNull();
     }
     expect(root.textContent).toContain(SCRIPT);
+  });
+
+  it("names a base and its view for a page that shows its entries, but only to who sees it", () => {
+    const [base, view] = [1, 2].map(
+      (n) => `00000000-0000-4000-8000-00000000000${n}`,
+    );
+    const page = doc({ type: "base", attrs: { base, view } });
+    const titles = () => "Lager";
+    const block = render(page, { titles, live: true }).root.querySelector(
+      "figure[data-block=base]",
+    )!;
+    expect(block.textContent).toBe("Base: Lager");
+    expect(block.getAttribute("data-base")).toBe(base);
+    expect(block.getAttribute("data-view")).toBe(view);
+    for (const options of [
+      { titles },
+      { live: true },
+      { live: true, titles: () => null },
+    ]) {
+      const { html } = render(page, options);
+      expect(html).not.toContain(base);
+      expect(html).not.toContain(view);
+    }
+  });
+
+  it("names what a form and a button need, but only to who sees the base", () => {
+    const [base, form, field, entry] = [1, 2, 3, 4].map(
+      (n) => `00000000-0000-4000-8000-00000000000${n}`,
+    );
+    const label = "Inventur anstoßen";
+    const page = doc(
+      { type: "form", attrs: { base, form } },
+      { type: "button", attrs: { base, field, entry, label } },
+    );
+    const titles = () => "Lager";
+    const { root } = render(page, { titles, live: true });
+    const [first, second] = root.querySelectorAll<HTMLElement>("figure");
+    expect(first!.textContent).toBe("Formular: Lager");
+    expect({ ...first!.dataset }).toEqual({ block: "form", base, form });
+    expect(second!.textContent).toBe(`Knopf „${label}“: Lager`);
+    expect({ ...second!.dataset }).toEqual({
+      ...{ block: "button", base, field, entry, label },
+    });
+    expect(render(page, { titles }).root.textContent).toBe(
+      `Formular: LagerKnopf „${label}“: Lager`,
+    );
+    for (const options of [
+      { titles },
+      { live: true },
+      { live: true, titles: () => null },
+    ]) {
+      const { html } = render(page, options);
+      for (const id of [base, form, field, entry]) {
+        expect(html).not.toContain(id);
+      }
+    }
+    expect(render(page, { live: true }).root.textContent).toBe(
+      "Formular: Keine BerechtigungKnopf: Keine Berechtigung",
+    );
+  });
+
+  it("names an app only for a page that shows it, and its page only to whoever gets that", () => {
+    const app = "0197c0de-0000-7000-8000-000000000003";
+    const start = "startseite01";
+    const page = doc({ type: "app", attrs: { app, start } });
+    const options = { titles: () => "Lager", live: true };
+    const shown = (pages?: string[]) =>
+      render(page, { ...options, appPages: () => pages }).root.querySelector(
+        "figure[data-block=app]",
+      )!;
+    expect(shown([start]).textContent).toBe("App: Lager");
+    expect(shown([start]).getAttribute("data-app")).toBe(app);
+    expect(shown([start]).getAttribute("data-start")).toBe(start);
+    for (const pages of [undefined, [], ["startseite02"]]) {
+      expect(shown(pages).outerHTML).not.toContain(start);
+    }
+    for (const how of [
+      { ...options, live: false },
+      { live: true },
+      { live: true, titles: () => null },
+    ]) {
+      const { html } = render(page, { ...how, appPages: () => [start] });
+      expect(html).not.toContain(app);
+      expect(html).not.toContain(start);
+    }
+    expect(render(page).root.textContent).toBe("App: Keine Berechtigung");
+    expect(render(page, { titles: () => null }).root.textContent).toBe(
+      "App: Gelöscht",
+    );
   });
 
   it("drops what an attribute could smuggle in", () => {
@@ -294,6 +491,11 @@ describe("pageToHtml", () => {
       "checked",
       "title",
       "href",
+      "base",
+      "form",
+      "field",
+      "entry",
+      "label",
     ]) {
       attrs[name] = hostile;
     }
@@ -320,7 +522,9 @@ describe("pageToHtml", () => {
       "column",
       "image",
       "file",
-      "database",
+      "base",
+      "form",
+      "button",
       "bookmark",
       "reference",
       "weblink",
@@ -514,6 +718,40 @@ describe("pageToEmbeddedHtml", () => {
     ]);
   });
 
+  it("names what holds a mention, and nothing twice", () => {
+    const mention = { type: "mention", attrs: { account: "k-1" } };
+    const paragraph = (id: string, ...content: object[]) => ({
+      type: "paragraph",
+      attrs: { id },
+      content,
+    });
+    const page = doc(
+      paragraph("aaaaaaaaaaaa", { type: "text", text: "ohne" }),
+      paragraph("bbbbbbbbbbbb", mention),
+      paragraph("bbbbbbbbbbbb", mention),
+      {
+        type: "table",
+        attrs: { id: "cccccccccccc" },
+        content: [
+          {
+            type: "tableRow",
+            attrs: { id: "dddddddddddd" },
+            content: [{ type: "tableCell", content: [mention] }],
+          },
+        ],
+      },
+    );
+    const { html, headings } = pageToEmbeddedHtml(page);
+    const ids = [...parse(html).querySelectorAll("[id]")];
+    expect(ids.map((it) => `${it.localName} ${it.id}`)).toEqual([
+      "p block-bbbbbbbbbbbb",
+      "tr block-dddddddddddd",
+    ]);
+    expect(headings).toEqual([]);
+    const changes = new Map();
+    expect(pageToHtml(page, { changes })).not.toContain("id=");
+  });
+
   it("lets tables and code be scrolled with the keyboard", () => {
     const root = parse(pageToEmbeddedHtml(examplePage(), { titles }).html);
     expect(
@@ -530,5 +768,92 @@ describe("PAGE_HTML_HEADERS", () => {
     expect(policy).toContain("sandbox");
     expect(policy).not.toMatch(/allow-scripts|unsafe/);
     expect(PAGE_HTML_HEADERS["X-Content-Type-Options"]).toBe("nosniff");
+  });
+});
+
+describe("scan notes", () => {
+  const page = (file: string) => ({
+    type: "doc",
+    content: [
+      { type: "image", attrs: { id: "aaaaaaaaaaaa", file, width: 50 } },
+      { type: "file", attrs: { id: "bbbbbbbbbbbb", file } },
+    ],
+  });
+  const html = (state: "blocked" | "unscanned", title?: string) =>
+    pageToHtml(page("f1"), { titles: () => title, scans: () => state });
+
+  it("marks what is unchecked or blocked, and shows no blocked image", () => {
+    expect(html("unscanned", "a.png").match(/Ungeprüft\./g)).toHaveLength(2);
+    expect(html("unscanned", "a.png")).toContain("<img");
+    expect(html("blocked", "a.png").match(/Gesperrt:/g)).toHaveLength(2);
+    expect(html("blocked", "a.png")).not.toContain("<img");
+  });
+
+  it("says nothing about a file the reader does not see", () => {
+    expect(html("blocked")).not.toContain("Gesperrt");
+  });
+});
+
+describe("a target that is deleted for good", () => {
+  it("says so without a link or an image", () => {
+    const { root } = render(examplePage(), {
+      titles: () => null,
+      href: (kind, id) => `/o/${kind}/${id}`,
+    });
+    expect(root.querySelector("img")).toBeNull();
+    expect(root.querySelector('a[href^="/o/"]')).toBeNull();
+    expect(root.textContent).toContain("Gelöscht");
+    expect(root.textContent).not.toContain("Keine Berechtigung");
+  });
+});
+
+describe("the symbol of what a page points to", () => {
+  const id = "0f0e0d0c-0000-4000-8000-000000000001";
+  const chip = {
+    type: "doc",
+    content: [
+      {
+        type: "paragraph",
+        content: [
+          {
+            type: "reference",
+            attrs: { kind: "project", target: id, label: "x" },
+          },
+        ],
+      },
+    ],
+  };
+  const show = (options: HtmlOptions) => pageToHtml(chip as never, options);
+
+  it("stands on a chip in place of the sign of its kind", () => {
+    const html = show({
+      titles: () => "Weinhandel",
+      symbols: () => ({ icon: "wine", color: "#4a7fe0", imageId: null }),
+    });
+    expect(html).toContain('data-symbol=""');
+    expect(html).toContain('<use href="#symbol-wine">');
+    expect(html).toContain('data-color="#4a7fe0"');
+    expect(html).not.toContain("style=");
+    expect(withSymbols(html)).toMatch(
+      /^<p><span[^>]*><svg data-part="symbol" [^>]*style="color: light-dark\(#[0-9a-f]{6}, #[0-9a-f]{6}\)"[^>]*><use href="[^"]*#wine">/,
+    );
+    expect(
+      show({
+        titles: () => "Weinhandel",
+        symbols: () => ({ icon: "wine", color: null, imageId: id }),
+      }),
+    ).toContain(`src="/api/symbol-images/${id}"`);
+  });
+
+  it("is not told where the title is not, and nothing else gets in", () => {
+    const symbols = () => ({ icon: "wine", color: null, imageId: id });
+    for (const titles of [() => null, () => undefined, undefined])
+      expect(show({ titles, symbols })).not.toContain("symbol");
+    const html = show({
+      titles: () => "x",
+      symbols: () => ({ icon: '"><b>', color: null, imageId: null }),
+    });
+    expect(html).not.toContain("<b>");
+    expect(html).not.toContain("href=");
   });
 });

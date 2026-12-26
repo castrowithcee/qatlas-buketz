@@ -8,11 +8,11 @@ import {
   useEffect,
   type ReactNode,
 } from "react";
-import { DragArea, type Drop } from "@/app/_ui/drag";
+import type { Drop } from "@/app/_ui/drag";
 import { Notice } from "@/app/_ui/form";
-import { Menu } from "@/app/_ui/menu";
 import { arrangeAction, type ArrangeState } from "./arrange-actions";
-import { END, FRONT, type Move, type MoveChoice } from "./move-target";
+import { END, FRONT, type Move } from "./move-target";
+import { TaskDragArea } from "./project-move";
 
 type Arrange = {
   state: ArrangeState;
@@ -32,15 +32,18 @@ export function useArrange(): Arrange {
   return value;
 }
 
+/** Moves a task within the view; null where it has no order and no sections to choose from. */
+export const useMove = () => useContext(Context)?.move ?? null;
+
 /**
- * Puts the focus on the moved task. A task that changed its place is a new row, and the focus would
- * be lost with the old one.
+ * Puts the focus on the menu of the moved task. A task that changed its place is a new row, and the
+ * focus would be lost with the old one.
  */
 export function focusMoved(taskId: string) {
   if (document.activeElement !== document.body) return;
   document
     .querySelector<HTMLElement>(
-      `[data-drag-item="${taskId}"] button[aria-label^="Verschieben"]`,
+      `[data-drag-item="${taskId}"] [data-drag-menu] button`,
     )
     ?.focus();
 }
@@ -102,42 +105,9 @@ export function ArrangeProvider({
           <Notice tone="error">{failed}</Notice>
         </div>
       )}
-      {versions ? (
-        <DragArea onDrop={drop} className={className}>
-          {children}
-        </DragArea>
-      ) : (
-        children
-      )}
+      <TaskDragArea onDrop={versions ? drop : undefined} className={className}>
+        {children}
+      </TaskDragArea>
     </Context>
-  );
-}
-
-/** The way to move a task without dragging it. */
-export function MoveMenu({
-  taskId,
-  title,
-  choices,
-}: {
-  taskId: string;
-  title: string;
-  choices: MoveChoice[];
-}) {
-  const { move } = useArrange();
-  return (
-    <Menu
-      label={`Verschieben: ${title}`}
-      look="quiet"
-      icon="move"
-      items={choices.map(({ id, label, disabled }) => ({
-        id,
-        label,
-        disabled,
-      }))}
-      onSelect={(chosen) => {
-        const choice = choices.find(({ id }) => id === chosen)!;
-        move(taskId, { section: choice.section, after: choice.after });
-      }}
-    />
   );
 }

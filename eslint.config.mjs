@@ -5,6 +5,35 @@ import nextTs from "eslint-config-next/typescript";
 export default defineConfig([
   ...nextVitals,
   ...nextTs,
+  {
+    // One file knows the editor of boards, and only an open board loads it.
+    files: ["src/**/*.{ts,tsx}"],
+    ignores: ["src/app/_ui/board/excalidraw-adapter{,.test}.tsx"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              group: ["@excalidraw/*"],
+              message: "Use src/app/_ui/board/board-editor.ts.",
+            },
+            {
+              group: ["**/excalidraw-adapter"],
+              message: "Use loadSurface of src/app/_ui/board/load-surface.ts.",
+            },
+          ],
+        },
+      ],
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector: "ImportExpression[source.value=/^@excalidraw/]",
+          message: "Use src/app/_ui/board/board-editor.ts.",
+        },
+      ],
+    },
+  },
   globalIgnores([
     ".next/**",
     "dist/**",

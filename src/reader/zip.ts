@@ -6,6 +6,7 @@ export type ArchiveEntry = {
   size: number;
   directory: boolean;
   encrypted: boolean;
+  link: boolean;
   raw: Entry;
 };
 
@@ -44,6 +45,8 @@ export async function openArchive(
         size: raw.uncompressedSize,
         directory: path.endsWith("/"),
         encrypted: (raw.generalPurposeBitFlag & 1) !== 0,
+        // The mode of a Unix system is in the upper half.
+        link: ((raw.externalFileAttributes >>> 16) & 0o170000) === 0o120000,
         raw,
       });
       zip.readEntry();

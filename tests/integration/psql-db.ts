@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
 import type { ChildProcess } from "node:child_process";
 import type { Actor } from "@/lib/auth/actor";
@@ -7,15 +8,46 @@ import { psqlConnection } from "./stack";
 // Stand-in for src/lib/db in operation-level tests: the stack publishes no database port, so the
 // domain operations run their queries through one psql session of buketz_app per transaction.
 // Row level security, triggers and the role are the real ones. Only what the operations use is
-// supported: SELECT statements return rows, other statements only their number.
+// supported: what gives rows returns them, other statements only their number.
 
 function literal(value: unknown): string {
   if (value === null || value === undefined) return "NULL";
   if (typeof value === "number" || typeof value === "boolean") {
     return String(value);
   }
+  if (value instanceof Uint8Array) {
+    return `'\\x${Buffer.from(value).toString("hex")}'::bytea`;
+  }
+  if (Array.isArray(value)) {
+    // Without a type of its own, as the driver sends it: a function may want uuid[].
+    if (value.length && value.every((it) => typeof it === "string")) {
+      return literal(
+        `{${value.map((it) => `"${it.replace(/[\\"]/g, "\\$&")}"`).join(",")}}`,
+      );
+    }
+    return value.length ? `ARRAY[${value.map(literal).join(",")}]` : "'{}'";
+  }
   return `'${String(value).replace(/'/g, "''")}'`;
 }
+
+/** JSON has bytes as the text that PostgreSQL writes for them. */
+const withBytes = (_key: string, value: unknown) =>
+  typeof value === "string" && /^\\x(?:[0-9a-f]{2})*$/.test(value)
+    ? Buffer.from(value.slice(2), "hex")
+    : value;
+
+/** Off as most tests compare the text that PostgreSQL writes. On: a time is a Date, as the driver gives it. */
+export const driverDates = { on: false };
+const withDates = (row: Record<string, unknown>) =>
+  Object.fromEntries(
+    Object.entries(row).map(([key, value]) => [
+      key,
+      typeof value === "string" &&
+      /^\d{4}-\d\d-\d\dT[\d:.]+[+-]\d\d:\d\d$/.test(value)
+        ? new Date(value)
+        : value,
+    ]),
+  );
 
 class Session {
   private proc: ChildProcess = psqlConnection();
@@ -30,8 +62,8 @@ class Session {
     });
   }
 
-  /** Sends statements and returns the output up to the sentinel; throws on a psql error. */
-  async run(sql: string): Promise<string> {
+  /** Sends statements and returns the output up to the sentinel. */
+  private async ask(sql: string): Promise<string> {
     const sentinel = `@@${randomUUID()}@@`;
     this.proc.stdin!.write(`${sql}\n\\echo ${sentinel}\n`);
     for (;;) {
@@ -39,9 +71,6 @@ class Session {
       if (at >= 0) {
         const out = this.buffer.slice(0, at);
         this.buffer = this.buffer.slice(at + sentinel.length);
-        if (/^ERROR:/m.test(out)) {
-          throw new Error(out.trim());
-        }
         return out;
       }
       await new Promise<void>((resolve) => {
@@ -50,15 +79,48 @@ class Session {
     }
   }
 
+  /** Sends statements and returns their output; throws on a psql error. */
+  async run(sql: string): Promise<string> {
+    const out = await this.ask(sql);
+    if (/^ERROR:/m.test(out)) {
+      // The SQLSTATE and the constraint that operations ask for, as the driver reports it.
+      const code = out.includes("violates unique constraint")
+        ? "23505"
+        : out.includes("could not serialize")
+          ? "40001"
+          : out.includes("deadlock detected")
+            ? "40P01"
+            : out.includes("due to lock timeout")
+              ? "55P03"
+              : undefined;
+      const [, constraint] =
+        /^CONSTRAINT NAME: +(\S+)/m.exec(await this.ask("\\errverbose")) ?? [];
+      throw Object.assign(new Error(out.trim()), { code, constraint });
+    }
+    return out;
+  }
+
   async query(text: string, values: unknown[] = []) {
     const sql = text
       .replace(/\$(\d+)/g, (_, n: string) => literal(values[Number(n) - 1]))
       .trim();
-    if (/^(select|with)\b/i.test(sql)) {
+    const returns = /^(insert|update|delete)\b[\s\S]*\breturning\b/i.test(
+      text.trim(),
+    );
+    if (returns || /^(select|with)\b/i.test(sql)) {
+      const rowsOf =
+        "SELECT coalesce(json_agg(row_to_json(t)), '[]'::json) FROM";
+      // A statement that writes may only stand in a WITH, not in a subquery.
+      const writes =
+        returns || /^with\b[\s\S]*\b(insert into|delete from)\b/i.test(sql);
       const out = await this.run(
-        `SELECT coalesce(json_agg(row_to_json(t)), '[]'::json) FROM (${sql}) t;`,
+        writes ? `WITH t AS (${sql}) ${rowsOf} t;` : `${rowsOf} (${sql}) t;`,
       );
-      const rows = JSON.parse(out.trim()) as unknown[];
+      const found = JSON.parse(out.trim(), withBytes) as Record<
+        string,
+        unknown
+      >[];
+      const rows = driverDates.on ? found.map(withDates) : found;
       return { rows, rowCount: rows.length };
     }
     const out = await this.run(`${sql};\n\\echo :ROW_COUNT`);
@@ -70,11 +132,12 @@ class Session {
   }
 }
 
-export async function withActingAccount<T>(
-  actor: Actor,
+const shared = new AsyncLocalStorage<Session>();
+
+export async function withTransaction<T>(
   fn: (client: Session) => Promise<T>,
+  statements: ReturnType<typeof actingStatements> = [],
 ): Promise<T> {
-  const statements = actingStatements(actor);
   const session = new Session();
   try {
     await session.run("BEGIN;");
@@ -94,5 +157,34 @@ export async function withActingAccount<T>(
   }
 }
 
-/** There are no shared transactions here, so the end is now. */
+export async function withActingAccount<T>(
+  actor: Actor,
+  fn: (client: Session) => Promise<T>,
+): Promise<T> {
+  const session = shared.getStore();
+  return session ? fn(session) : withTransaction(fn, actingStatements(actor));
+}
+
+export const withSharedTransaction = <T>(
+  actor: Actor,
+  fn: (client: Session) => Promise<T>,
+): Promise<T> =>
+  withActingAccount(actor, (session) => shared.run(session, () => fn(session)));
+
+/** Without an account and in a transaction of its own. */
+export async function query(text: string, values?: unknown[]) {
+  const session = new Session();
+  try {
+    return await session.query(text, values);
+  } finally {
+    session.end();
+  }
+}
+
+export const queryInTime = query;
+
+/** Every transaction has a connection of its own here. */
+export const withPublicPool = <T>(fn: () => T): T => fn();
+
+/** Now, also in a shared transaction. */
 export const runAtEnd = (_client: unknown, work: () => Promise<void>) => work();

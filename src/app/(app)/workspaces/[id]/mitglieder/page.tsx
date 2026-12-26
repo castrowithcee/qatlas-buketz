@@ -5,11 +5,10 @@ import { requireSession } from "@/lib/auth/page";
 import { SIGN_IN_PATH, TOTP_SETUP_PATH } from "@/lib/auth/routes";
 import { listMembers } from "@/lib/workspaces/members";
 import { AppPage } from "@/app/_ui/app-page";
-import {
-  AddMemberForm,
-  ChangeRoleForm,
-  RemoveMemberForm,
-} from "./member-forms";
+import { InspectionBars } from "@/app/_ui/inspection/bars";
+import { loadInspections } from "@/app/_ui/inspection/data";
+import { currentActor } from "../../../own-workspaces";
+import { InviteButton, MemberTable } from "./member-forms";
 
 export const metadata: Metadata = { title: "Mitglieder – Buketz" };
 
@@ -18,6 +17,15 @@ const date = new Intl.DateTimeFormat("de-DE", {
   timeStyle: "short",
 });
 
+async function readMembers(workspaceId: string) {
+  // Before reading, so that an answer from after it counts as newer.
+  const readAt = Date.now();
+  return {
+    readAt,
+    result: await listMembers(await headers(), workspaceId),
+  };
+}
+
 export default async function MembersPage({
   params,
 }: {
@@ -25,79 +33,42 @@ export default async function MembersPage({
 }) {
   const { id } = await params;
   const session = await requireSession();
-  const result = await listMembers(await headers(), id);
+  const { readAt, result } = await readMembers(id);
   if (result.status === "unauthenticated") redirect(SIGN_IN_PATH);
   if (result.status === "totp_required") redirect(TOTP_SETUP_PATH);
   // Without the permission the page does not exist for this account.
   if (result.status !== "ok") notFound();
 
-  const { workspaceName, members, roles, invitations } = result;
+  const { members, roles, invitations } = result;
+  const actor = await currentActor();
+  const inspections = actor && (await loadInspections(actor, id));
   return (
-    <AppPage title={`Mitglieder: ${workspaceName}`}>
-      <section className="flex flex-col gap-2">
-        <h2 className="text-lg font-semibold">Mitglieder</h2>
-        <p className="text-muted text-sm">
-          Ein Owner verwaltet jedes Projekt und jeden Teamspace, auch ohne
-          Mitglied darin zu sein. Nur ein Owner ernennt oder entfernt Owner.
-        </p>
-        <ul className="divide-line border-line rounded-box divide-y border">
-          {members.map((member) => (
-            <li key={member.userId} className="flex flex-col gap-2 p-3 text-sm">
-              <span className="break-all">
-                {member.name} &lt;{member.email}&gt;
-                {member.userId === session.user.id ? " (du)" : ""}
-                {member.isOwner && <strong> Owner</strong>}
-              </span>
-              {member.canChange ? (
-                <>
-                  <ChangeRoleForm
-                    workspaceId={id}
-                    userId={member.userId}
-                    roleId={member.roleId}
-                    roles={roles}
-                  />
-                  <RemoveMemberForm workspaceId={id} userId={member.userId} />
-                </>
-              ) : (
-                <span className="text-muted">
-                  Nur ein Owner kann das ändern.
-                </span>
-              )}
-            </li>
-          ))}
-        </ul>
-      </section>
-
-      <section className="flex flex-col gap-4">
-        <h2 className="text-lg font-semibold">Hinzufügen</h2>
-        <p className="text-muted text-sm">
-          Ein bestehendes Konto wird sofort Mitglied. Eine unbekannte Adresse
-          erhält eine Einladung, die Mitgliedschaft entsteht bei der Annahme.
-        </p>
-        <AddMemberForm workspaceId={id} roles={roles} />
-      </section>
-
-      <section className="flex flex-col gap-2">
-        <h2 className="text-lg font-semibold">Offene Einladungen</h2>
-        {invitations.length === 0 ? (
-          <p className="text-muted text-sm">Keine.</p>
-        ) : (
-          <ul className="divide-line border-line rounded-box divide-y border">
-            {invitations.map((invitation) => (
-              <li key={invitation.id} className="flex flex-col p-3 text-sm">
-                <span className="break-all">
-                  {invitation.email} ({invitation.roleName})
-                </span>
-                <span className="text-muted">
-                  {invitation.expired
-                    ? "abgelaufen"
-                    : `gültig bis ${date.format(invitation.expiresAt)}`}
-                </span>
-              </li>
-            ))}
-          </ul>
+    <AppPage
+      title="Mitglieder"
+      action={<InviteButton workspaceId={id} roles={roles} />}
+    >
+      {inspections && (
+        <InspectionBars workspaceId={id} bars={inspections.bars} />
+      )}
+      <MemberTable
+        opening={inspections?.opening ?? null}
+        accountId={session.user.id}
+        workspaceId={id}
+        readAt={readAt}
+        roles={roles}
+        members={members.map((member) => ({ ...member, id: member.userId }))}
+        invitations={invitations.map(
+          ({ id, email, roleName, expiresAt, expired, canChange }) => ({
+            id,
+            email,
+            roleName,
+            validity: expired
+              ? "abgelaufen"
+              : `gültig bis ${date.format(expiresAt)}`,
+            canChange,
+          }),
         )}
-      </section>
+      />
     </AppPage>
   );
 }

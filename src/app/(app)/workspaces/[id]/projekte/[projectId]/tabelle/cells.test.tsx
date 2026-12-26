@@ -17,6 +17,7 @@ const source = {
     {
       fieldId: "n",
       name: "Zahl",
+      description: "",
       type: "number",
       archived: false,
       options: [],
@@ -24,6 +25,7 @@ const source = {
     {
       fieldId: "c",
       name: "Haken",
+      description: "",
       type: "checkbox",
       archived: false,
       options: [],

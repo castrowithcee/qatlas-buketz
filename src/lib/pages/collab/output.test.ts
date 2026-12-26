@@ -3,11 +3,16 @@ import * as Y from "yjs";
 import { canonical } from "../format/canonical";
 import { examplePage } from "../format/example-page";
 import { createRandom, randomPage } from "../format/random-page";
-import type { UnknownNode } from "../format/types";
+import { FORMAT_VERSION, type UnknownNode } from "../format/types";
 import { checkPage } from "../format/validate";
 import { pageToMarkdown } from "../format/write";
 import { mergeWrite } from "./merge";
-import { openPage, renderPage, type RenderInput } from "./output";
+import {
+  openPage,
+  renderPage,
+  type RenderInput,
+  type StoredPage,
+} from "./output";
 import type { Source } from "./source";
 import { createTypes, FRAGMENT } from "./state";
 import {
@@ -21,7 +26,7 @@ import {
 } from "./test-page";
 
 const decode = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
-function open(source: Source) {
+function open(source: Source | StoredPage) {
   const result = openPage(source);
   if (!result.ok) throw new Error(result.error.code);
   const page = JSON.parse(decode(result.page));
@@ -43,6 +48,13 @@ describe("reading a page", () => {
     expect(result.page).toEqual(page);
     expect(result.render("markdown")).toBe(pageToMarkdown(page));
     expect(result.render("html")).toContain("<h1");
+  });
+
+  it("reads the JSON of a version like the page it was made of", () => {
+    const { page, targets, render } = open(store(examplePage().content));
+    const version = open({ json: JSON.stringify(page) });
+    expect(version).toMatchObject({ page, targets });
+    expect(version.render("markdown")).toBe(render("markdown"));
   });
 
   it("lists what the page points to and shows only titles it is given", () => {
@@ -74,8 +86,8 @@ describe("reading a page", () => {
               attrs: { id: "dddddddddddd", kind: "page", target: "p-1" },
             },
             {
-              type: "database",
-              attrs: { id: "eeeeeeeeeeee", database: "d-1", view: "v-1" },
+              type: "base",
+              attrs: { id: "eeeeeeeeeeee", base: "d-1", view: "v-1" },
             },
           ],
         },
@@ -90,13 +102,13 @@ describe("reading a page", () => {
       { kind: "account", id: "k-1" },
       { kind: "file", id: "f-1" },
       { kind: "page", id: "p-1" },
-      { kind: "database", id: "d-1" },
+      { kind: "base", id: "d-1" },
     ]);
     const titles = [
       { kind: "task" as const, id: "t-1", title: "Angebot", href: "/t/1" },
     ];
     expect(render("markdown", titles)).toContain(":ref[Angebot]");
-    expect(render("markdown", titles)).toContain("nicht verfügbar");
+    expect(render("markdown", titles)).toContain("Keine Berechtigung");
     expect(render("html", titles)).toContain('<a href="/t/1">Angebot</a>');
   });
 
@@ -191,7 +203,10 @@ describe("a page in format 0", () => {
       expect(checkPage(page).ok).toBe(true);
       expect(textOf(page)).toMatch(/Umfrage|roh.*Text/);
     }
-    expect(open(legacy("")).page).toEqual({ formatVersion: 1, type: "doc" });
+    expect(open(legacy("")).page).toEqual({
+      formatVersion: FORMAT_VERSION,
+      type: "doc",
+    });
   });
 
   it("is one code block if the text is beyond a limit", () => {

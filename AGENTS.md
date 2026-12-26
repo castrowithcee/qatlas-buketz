@@ -9,16 +9,23 @@ Projektmanagement-Werkzeug, in dem Menschen und ihre Agenten Aufgaben und Projek
 - `src/lib/db/`: einzige Datenzugriffsschicht. Fachmodule greifen nur über sie auf die Datenbank zu; Clients nie direkt.
 - `db/migrations/`: Datenbankmigrationen. Neue heißen `V<YYYYMMDDHHMM>__<name>.sql` mit UTC-Zeitpunkt der Erstellung (`date -u +%Y%m%d%H%M`), der Name aus Kleinbuchstaben, Ziffern und `_`. Bestehende werden nie umbenannt. `npm test` weist falsche Namen, doppelte Versionen und neue Migrationen ab, deren Version nicht über allen des letzten Release-Tags liegt, und braucht dafür die Tags (`git fetch --tags`).
 - `src/worker/`: Einstieg des Hintergrund-Workers.
+- `src/collab/`: Einstieg des Dienstes, der Verbindungen zu offenen Seiten, Boards und Aufgabenbeschreibungen hält. Liest und schreibt nur über `src/lib/pages/`, `src/lib/boards/` und `src/lib/tasks/`.
 - `src/reader/`: isolierter Dienst, der Text aus fremden Dateien liest. App und Worker importieren nur seinen Client `src/lib/reader/`, nie eine Lesebibliothek.
+- `src/fetcher/`: isolierter Dienst, der fremde Seiten für Linkvorschauen abruft. Nur der Worker spricht mit ihm, über den Client in `src/lib/link-previews/`.
 - `src/cli/`: Betriebsbefehle, wie der Worker per esbuild gebündelt und im Image ausführbar (`node create-admin.js`).
-- `src/proxy.ts`: erste Zugriffsschranke für alle Routen außer `/api/v1`; öffentliche Pfade stehen in `src/lib/auth/routes.ts`, alles andere braucht eine Sitzung. Unter `/api/v1` authentifiziert jeder Handler selbst über `apiRoute` (`src/lib/api/route.ts`).
+- `src/proxy.ts`: erste Zugriffsschranke für alle Routen außer `/api/v1`; öffentliche Pfade stehen in `src/lib/auth/routes.ts`, alles andere braucht eine Sitzung. Unter `/a/<Adresse>` zeigt sie ohne Sitzung an derselben Stelle eine öffentliche App (`src/app/app-oeffentlich/`) oder die Anmeldung der App (`src/app/app-anmeldung/`), Manifest, Symbole und Anmeldebild der App sind ohne Sitzung abrufbar. Was eine öffentliche App nachlädt, liegt unter `/app-daten/` und kennt keine Sitzung. Unter `/api/v1` authentifiziert jeder Handler selbst über `apiRoute` (`src/lib/api/route.ts`). Vorher trennt sie nach Host: Unter jedem Namen, der einmal als eigene Domain eines öffentlichen Teamspace bestätigt war, gibt es nur, was `readDomainPath` in `src/lib/auth/routes.ts` nennt, ausgeliefert über `src/app/eigene-domain/`. Die Uploads, die am `matcher` vorbeigehen, prüfen den Host in `apiRoute` mit `readRequestDomain`.
+- `src/domain-check/`: kleiner Server der App auf Port 3003, den ein Reverse Proxy vor einem Zertifikat fragt. Wird nie veröffentlicht.
 - Tests liegen neben dem Code (`*.test.ts`) oder in `tests/`, Browsertests mit Playwright in `tests/browser/` (`*.spec.ts`).
 
 ## Prüfbefehle
 
-`npm run lint` (ESLint und Prettier-Prüfung), `npm run typecheck`, `npm test`, `npm run build`. Formatieren: `npm run format`.
+Lokal, vor jedem Commit und jedem Push: `npm run lint` (ESLint und Prettier-Prüfung), `npm run typecheck` und die betroffenen Testdateien einzeln mit `npx vitest run <datei>`. Formatieren: `npm run format`.
 
-Lokal laufen nur diese schnellen Prüfungen, dazu bei Bedarf einzelne Browsertests gegen einen eigenen Stack: `BUKETZ_TEST_URL=<PUBLIC_URL> BUKETZ_COMPOSE_PROJECT=<name> npm run test:browser -- --project=chromium <datei>`. Integrations- und Browsertests laufen im Pull Request im Check `checks`, ohne den nichts auf `main` landet. Versionen entstehen nur über den Workflow `Release`, nie über einen Tag von Hand.
+`npm test`, `npm run build`, Integrationstests und der volle Browsertest laufen nur im Pull Request im Check `checks`, ohne den nichts auf `main` landet. Last- und Dauerprüfungen laufen nie lokal.
+
+Bei Bedarf laufen lokal einzelne Browsertests gegen einen eigenen Stack: `BUKETZ_TEST_URL=<PUBLIC_URL> BUKETZ_COMPOSE_PROJECT=<name> npm run test:browser -- --project=chromium <datei>`. Auf einem Rechner läuft nur ein Stack zugleich, danach wird er abgeräumt.
+
+Versionen entstehen nur über den Workflow `Release`, nie über einen Tag von Hand.
 
 ## Konventionen
 

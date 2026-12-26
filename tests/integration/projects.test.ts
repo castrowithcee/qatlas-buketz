@@ -135,7 +135,7 @@ describe("project roles and permissions", () => {
       "project_manager:project.comment,project.edit,project.history,project.manage,project.view",
       "project_viewer:project.view",
     ]);
-    expect(PERMISSIONS).toHaveLength(10);
+    expect(PERMISSIONS).toHaveLength(17);
   });
 
   it("answers has_project_permission per account and never counts workspace rights", () => {
@@ -468,13 +468,24 @@ describe("project operations", () => {
       {
         id: project,
         workspaceId: ws.w1,
+        personalAreaId: null,
         name: "Alpha",
         archived: false,
         version: 1,
         customFields: {},
         sharing: "editors",
+        historyAccess: "editors",
         responsibleGroup: null,
         roleName: "Verwalter",
+        statusId: null,
+        leadId: null,
+        lead: null,
+        startDate: null,
+        targetDate: null,
+        color: null,
+        description: "",
+        webLinks: [],
+        progress: { done: 0, total: 0 },
       },
     ]);
     expect(await getProject(actor("a"), project)).toEqual(mine[0]);

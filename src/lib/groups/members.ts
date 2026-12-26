@@ -84,6 +84,39 @@ export function listGroupMembers(
   });
 }
 
+export type GroupMemberCandidate = {
+  userId: string;
+  name: string;
+  email: string;
+};
+
+/**
+ * The members of the workspace that are not in the group yet, by email. Null unless the actor may
+ * change the group: managing groups alone does not open the member list.
+ */
+export function listGroupMemberCandidates(
+  actor: Actor,
+  workspaceId: string,
+  groupId: string,
+): Promise<GroupMemberCandidate[] | null> {
+  return withActingAccount(actor, async (client) => {
+    if (await groupAdministrationDenied(client, actor, workspaceId))
+      return null;
+    if (!(await selectGroup(client, workspaceId, groupId))) return null;
+    const { rows } = await client.query<GroupMemberCandidate>(
+      `SELECT u.id AS "userId", u.name, u.email
+         FROM workspace_member wm
+         JOIN auth_user u ON u.id = wm.user_id
+        WHERE wm.workspace_id = $1
+          AND NOT EXISTS (SELECT 1 FROM account_group_member gm
+                           WHERE gm.group_id = $2 AND gm.user_id = u.id)
+        ORDER BY lower(u.email), u.id`,
+      [workspaceId, groupId],
+    );
+    return rows;
+  });
+}
+
 export type AddGroupMemberResult =
   | { status: "added" }
   | {
@@ -100,7 +133,9 @@ export type AddGroupMemberResult =
 
 /**
  * Adds a member of the workspace, also the actor itself. It takes the rights of every role of the
- * group in the place of that role (app.may_fill_group): managing members alone opens no content.
+ * group in the place of that role, and managing the base of every app that the group has access to
+ * and the place of every page that is shared with it or names it as an editor (app.may_fill_group):
+ * managing groups alone opens no content.
  */
 export function addGroupMember(
   actor: Actor,

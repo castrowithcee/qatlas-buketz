@@ -153,13 +153,21 @@ async function page(query = "", who: Name = "editor"): Promise<string> {
 }
 const titles = (html: string) =>
   [...html.matchAll(/>(T-[^<]*)</g)].map(([, title]) => title);
+/** Name and number of a heading, without its sign. */
+const heading = (inner: string) =>
+  inner
+    .replace(/<span aria-hidden="true"[^>]*>[^<]*<\/span>/g, "")
+    .replace(/<[^>]*>/g, "");
 /** Heading to the titles below it. */
 const groups = (html: string) =>
   Object.fromEntries(
     html
       .split("<h3")
       .slice(1)
-      .map((part) => [part.match(/>([^<]*)<\/h3>/)![1], titles(part)]),
+      .map((part) => [
+        heading(part.match(/>([\s\S]*?)<\/h3>/)![1]!),
+        titles(part),
+      ]),
   );
 /** Titles of the other tasks: without the bulk ones that fill the pages. */
 const small = (query: string, who: Name = "editor") =>
@@ -172,11 +180,11 @@ describe("the display of the tasks", () => {
   it("groups by section by default, hides finished ones and keeps empty sections", async () => {
     const shown = groups(await page());
     expect(Object.keys(shown)).toEqual([
-      "Planung (2)",
-      "Leer (0)",
-      "Ohne Abschnitt (108)",
+      "Planung 2",
+      "Leer 0",
+      "Ohne Abschnitt 108",
     ]);
-    expect(shown["Planung (2)"]).toEqual(["T-alpha", "T-beta"]);
+    expect(shown["Planung 2"]).toEqual(["T-alpha", "T-beta"]);
     expect(await page()).not.toContain("T-done");
   });
 
@@ -220,16 +228,16 @@ describe("the display of the tasks", () => {
       await page("?gruppe=prioritaet&zustaendig=ich&zustaendig=niemand"),
     );
     expect(Object.keys(byPriority)).toEqual([
-      "Dringend (55)",
-      "Hoch (1)",
-      "Mittel (52)",
-      "Niedrig (1)",
+      "Dringend 55",
+      "Hoch 1",
+      "Mittel 52",
+      "Niedrig 1",
     ]);
   });
 
   it("names people outside the project and filters by them", async () => {
     const shown = await page("?gruppe=zustaendig&zeige=erledigt");
-    expect(groups(shown)["outside (1)"]).toEqual(["T-done"]);
+    expect(groups(shown)["outside 1"]).toEqual(["T-done"]);
     expect(shown).not.toContain("Unbekannt");
     expect(
       await small(`zustaendig=${ids.outside}&zeige=erledigt`, "reader"),
@@ -245,16 +253,14 @@ describe("the display of the tasks", () => {
         `status=${randomUUID()}&sortierung=x&deadline=morgen&feld.${randomUUID()}=1`,
       ),
     ).toEqual(["T-alpha", "T-beta", "T-gamma"]);
-    expect(Object.keys(groups(await page("?gruppe=x")))).toContain(
-      "Planung (2)",
-    );
+    expect(Object.keys(groups(await page("?gruppe=x")))).toContain("Planung 2");
   });
 
   it("loads more for each group on its own", async () => {
     const query = "?gruppe=prioritaet";
     const size = async (more: string) => {
       const shown = groups(await page(`${query}${more}`));
-      return [shown["Dringend (55)"]!.length, shown["Mittel (52)"]!.length];
+      return [shown["Dringend 55"]!.length, shown["Mittel 52"]!.length];
     };
     expect(await size("")).toEqual([50, 50]);
     expect(await size("&mehr=urgent")).toEqual([55, 50]);

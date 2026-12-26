@@ -1,12 +1,13 @@
 import { query } from "@/lib/db";
-import { getStorage } from "@/lib/storage";
+import { log } from "@/lib/log";
+import { getStorage, isStorageKey } from "@/lib/storage";
 
 // As app.file_upload_until: longer than any upload can still be writing.
 const STALE_WRITE_MS = 24 * 60 * 60 * 1000;
 const BATCH = 100;
 
 /**
- * Ends uploads that were never released and deletes every content nothing refers to any more. The
+ * Ends uploads that were never released and exports whose time is over, and deletes every content nothing refers to any more. The
  * rows go first: from then on the upload cannot be released, and triggers put its content on the
  * list app.file_removal, where it stays until the storage has deleted it.
  */
@@ -14,6 +15,7 @@ export async function cleanUpFiles(): Promise<void> {
   await query(
     "DELETE FROM file_upload WHERE app.file_upload_until(created_at) <= now()",
   );
+  await query("DELETE FROM personal_export WHERE expires_at <= now()");
   const storage = getStorage();
   let failure: unknown;
   let after = "";
@@ -27,7 +29,10 @@ export async function cleanUpFiles(): Promise<void> {
     for (const { key } of due.rows) {
       after = key;
       try {
-        await storage.delete(key);
+        // No driver ever stored anything under such a key, and none will take it later.
+        if (isStorageKey(key)) await storage.delete(key);
+        // Written by hand, the key may be the name of a file.
+        else log("error", "invalid storage key dropped from the removals");
         await query("DELETE FROM file_removal WHERE storage_key = $1", [key]);
       } catch (error) {
         // One content that cannot be deleted must not hold up the others.

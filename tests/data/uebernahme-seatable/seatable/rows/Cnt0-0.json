@@ -1,0 +1,51 @@
+{
+  "rows": [
+    {
+      "_id": "contact-bo",
+      "_ctime": "2026-03-02T09:00:00.000+00:00",
+      "_mtime": "2026-04-02T10:30:00.000+00:00",
+      "_creator": "00000000000000000000000000000001@example.local",
+      "_last_modifier": "00000000000000000000000000000002@example.local",
+      "Name": "Bo Sample",
+      "Company": [
+        {
+          "row_id": "company-alpine",
+          "display_value": "company-alpine"
+        }
+      ],
+      "Projects": null,
+      "Owner": null,
+      "Number": "0002",
+      "Created": null,
+      "Creator": null,
+      "Modified": null,
+      "Modifier": null
+    },
+    {
+      "_id": "contact-ada",
+      "_ctime": "2026-03-01T09:00:00.000+00:00",
+      "_mtime": "2026-04-01T10:30:00.000+00:00",
+      "_creator": "00000000000000000000000000000001@example.local",
+      "_last_modifier": "00000000000000000000000000000002@example.local",
+      "Name": "Ada Sample",
+      "Company": [
+        {
+          "row_id": "company-alpine",
+          "display_value": "company-alpine"
+        }
+      ],
+      "Projects": [
+        {
+          "row_id": "project-rollout",
+          "display_value": "project-rollout"
+        }
+      ],
+      "Owner": ["00000000000000000000000000000001@example.local"],
+      "Number": "0001",
+      "Created": null,
+      "Creator": null,
+      "Modified": null,
+      "Modifier": null
+    }
+  ]
+}

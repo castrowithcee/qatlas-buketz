@@ -258,6 +258,10 @@ describe("upload and download", () => {
     expect(file).toEqual({
       id: file.id,
       projectId: projects[0],
+      teamspaceId: null,
+      personalId: null,
+      baseId: null,
+      folderId: null,
       name: "Große Datei.bin",
       contentType: "application/octet-stream",
       size: content.byteLength,
@@ -268,9 +272,11 @@ describe("upload and download", () => {
       updatedOn: (file.updatedAt as string).slice(0, 10),
       createdBy: ids.editor,
       createdByToken: token,
+      createdByGuest: null,
       createdAt: expect.stringMatching(/^\d{4}-.*Z$/),
       updatedBy: ids.editor,
       updatedByToken: token,
+      updatedByGuest: null,
       updatedAt: expect.stringMatching(/^\d{4}-.*Z$/),
     });
     await scanned();

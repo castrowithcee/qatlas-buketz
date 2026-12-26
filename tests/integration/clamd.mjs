@@ -49,7 +49,11 @@ function answer(received) {
   const command = received.toString("latin1", 0, end);
   if (command === "zPING") return "PONG";
   if (command === "zVERSION") {
-    return "ClamAV 1.5.5/27862/Tue Dec 22 07:24:01 2026";
+    // Made just now, "Tue, 22 Dec 2026 07:24:01 GMT" in the order of clamd.
+    const [weekday, day, month, year, time] = new Date()
+      .toUTCString()
+      .split(/,? /);
+    return `ClamAV 1.5.5/27862/${weekday} ${month} ${day} ${time} ${year}`;
   }
   if (command !== "zINSTREAM") return "UNKNOWN COMMAND";
   const chunks = [];

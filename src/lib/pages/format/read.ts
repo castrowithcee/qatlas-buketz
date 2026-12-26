@@ -57,6 +57,14 @@ export interface PlaceholderPlace {
   path: (string | number)[];
 }
 
+/** The source of one block or more, as one list may become several. A definition gives none. */
+export interface SourcePlace {
+  /** In the text without a byte order mark and with line feeds only. */
+  from: number;
+  to: number;
+  blocks: number;
+}
+
 export type ReadResult =
   | {
       ok: true;
@@ -67,6 +75,8 @@ export type ReadResult =
        * that ID or refuses the change. Storing it would lose the content.
        */
       placeholders: PlaceholderPlace[];
+      /** Of the blocks at the top level, in document order. */
+      places: SourcePlace[];
       notes: Note[];
       /** Notes beyond the first hundred. */
       omittedNotes: number;
@@ -109,7 +119,11 @@ export function markdownToPage(
   try {
     const tree = parseMarkdown(source);
     const definitions = collectDefinitions(context, tree);
-    const content = readBlocks(context, tree.children, 1);
+    const parts = joinLists(context, tree.children).map((node) => ({
+      node,
+      blocks: readBlock(context, node, 1),
+    }));
+    const content = parts.flatMap(({ blocks }) => blocks);
     for (const node of definitions) {
       if (!context.definitions.get(node.identifier)!.used) {
         addNote(context, "definition_ignored", node, sourceOf(context, node));
@@ -124,6 +138,15 @@ export function markdownToPage(
         ...(content.length > 0 && { content }),
       },
       placeholders: findPlaceholders(content),
+      places: parts.map(({ node, blocks }) => {
+        // A joined list still has the end of its first part.
+        const last = node.type === "list" ? node.children.at(-1)! : node;
+        return {
+          from: node.position!.start.offset!,
+          to: last.position!.end.offset!,
+          blocks: blocks.length,
+        };
+      }),
       notes: notes.toSorted((a, b) => a.line - b.line),
       omittedNotes,
     };
@@ -488,9 +511,29 @@ function readLeaf(
       if (alt) attrs.alt = alt;
       return [createBlock(context, depth, type, attrs)];
     }
-    if (type === "file" || type === "database") {
+    if (
+      type === "file" ||
+      type === "base" ||
+      type === "app" ||
+      type === "board"
+    ) {
       const attrs = readAttributes(context, node, type);
       if (!attrs[type]) return asText("invalid_directive");
+      return [createBlock(context, depth, type, attrs)];
+    }
+    if (type === "form") {
+      const attrs = readAttributes(context, node, type);
+      if (!attrs.base || !attrs.form) return asText("invalid_directive");
+      return [createBlock(context, depth, type, attrs)];
+    }
+    if (type === "button") {
+      const attrs = readAttributes(context, node, type);
+      const text = label();
+      if (text) attrs.label = text;
+      const { attrs: checks, required } = NODES.get(type)!;
+      if (!required!.every((name) => checks![name]!(attrs[name]))) {
+        return asText("invalid_directive");
+      }
       return [createBlock(context, depth, type, attrs)];
     }
     if (type === "bookmark") {

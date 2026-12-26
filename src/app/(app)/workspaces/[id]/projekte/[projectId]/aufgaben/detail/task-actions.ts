@@ -1,4 +1,5 @@
 import type { ComponentType } from "react";
+import type { MenuItem } from "@/app/_ui/menu";
 import { DeleteTask } from "./delete-task";
 
 export type ActionTask = {
@@ -10,7 +11,7 @@ export type ActionTask = {
   canEdit: boolean;
 };
 
-export type TaskAction = {
+export type TaskAction = Pick<MenuItem, "icon" | "danger"> & {
   id: string;
   label: string;
   /** Only decides what is offered; the domain operation behind the action checks itself. */
@@ -24,6 +25,8 @@ export const TASK_ACTIONS: readonly TaskAction[] = [
   {
     id: "delete",
     label: "Löschen",
+    icon: "trash",
+    danger: true,
     allowed: ({ canEdit }) => canEdit,
     Run: DeleteTask,
   },

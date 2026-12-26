@@ -8,6 +8,8 @@ export const CHANGE_FIELDS = [
   "id",
   "projectId",
   "teamspaceId",
+  "baseId",
+  "personalId",
   "kind",
   "version",
 ] as const;
@@ -15,11 +17,11 @@ export const CHANGE_FIELDS = [
 export const changeSchema = z.object({
   type: z.string().meta({
     description:
-      "Type of the object: workspace, workspace_member, project, project_member, project_group, teamspace, teamspace_member, teamspace_group, group and others. group belongs to the workspace, project_group and teamspace_group (the role of a group in a place) to that place.",
+      "Type of the object: workspace, workspace_member, project, project_member, project_group, teamspace, teamspace_member, teamspace_group, base, base_member, base_group, base_table, base_field, base_field_option, base_entry, base_comment, base_entry_files, base_page_view, base_page_form, base_app, base_app_draft, personal, personal_member, group, role, symbol and others. symbol is what was chosen for the object of the same id, base_entry_files are the attachments of the entry of the same id, base_page_view is a view of a table made for a place on some page, base_page_form a form made for one. base_app is an app as everybody who sees the base gets it, base_app_draft the same app where only those who may manage the base notice the change, such as of its draft or before it is published. group and role belong to the workspace, project_group, teamspace_group and base_group (the role of a group in a place) to that place.",
   }),
   id: z.uuid().meta({
     description:
-      "Id of the object; for a membership the id of the account, for project_group and teamspace_group the id of the group.",
+      "Id of the object; for a membership the id of the account, for project_group, teamspace_group and base_group the id of the group.",
   }),
   projectId: z.uuid().nullable().meta({
     description: "The project the object belongs to, null outside a project.",
@@ -28,13 +30,20 @@ export const changeSchema = z.object({
     description:
       "The teamspace the object belongs to. Only on entries of a teamspace.",
   }),
+  baseId: z.uuid().optional().meta({
+    description: "The base the object belongs to. Only on entries of a base.",
+  }),
+  personalId: z.uuid().optional().meta({
+    description:
+      "The personal area the object belongs to. Only on entries of one.",
+  }),
   kind: z.enum(["upsert", "delete", "access_lost", "access_gained"]).meta({
     description:
-      "upsert: created or changed, read it again. delete: gone. access_lost: the calling account lost the project, teamspace or workspace, drop everything of it. access_gained: it got access, load it. Both only for the first way into a place and the last one, an account with another way, own or through a group, gets neither.",
+      "upsert: created or changed, read it again. delete: gone, also when it is only in the trash. With a base_table everything in it is gone, and when that comes back as upsert, read its fields, entries and views again as well. The same goes for the comments and attachments of a base_entry. With a base_app or base_app_draft the whole app is gone, its draft and versions included. access_lost: the calling account lost the project, teamspace, base, personal area or workspace, drop everything of it, and the tasks that a project in a personal area showed only because of it. access_gained: it got access, load it. Both only for the first way into a place and the last one, an account with another way, own or through a group, gets neither.",
   }),
   version: z.int().nullable().meta({
     description:
-      "Version after the change, null for objects without versions. Skip the entry when you hold this version or a newer one.",
+      "Version after the change, null for objects without versions, for a base_app, and for a base_table whose entries were only calculated again: read them again, their versions are the same. Skip the entry when you hold this version or a newer one.",
   }),
 });
 
@@ -90,7 +99,7 @@ export const syncEndpoints: Endpoint[] = [
     summary: "The changes in a workspace as they happen",
     description: [
       "Server-Sent Events with the same entries as the changes call, in order and without a gap. The id of an event is a cursor, continue with it as 'after' or Last-Event-ID. Only opening counts against the limit.",
-      "Events: 'change' carries one entry as data. 'cursor' has no data, its id is the current cursor; it comes at the start and whenever nothing was sent for 20 seconds, so a silence much longer than that means the connection is dead. 'expired' means that entries after the given cursor are gone: reload all data, the stream goes on from the id of this event. 'end' is the last event, do not reconnect: its data is {reason}, with access_lost when the account lost the workspace and unauthenticated when it signed out, the session expired or the token was revoked.",
+      "Events: 'change' carries one entry as data. 'cursor' has no data, its id is the current cursor; it comes at the start and whenever nothing was sent for 20 seconds, so a silence much longer than that means the connection is dead. 'expired' means that entries after the given cursor are gone: reload all data, the stream goes on from the id of this event. 'end' is the last event, do not reconnect: its data is {reason}, with access_lost when the account lost the workspace and unauthenticated when it signed out, the session expired or the token was revoked. The reason too_many_streams comes at once instead of anything else when the token, or the account over its sessions, holds as many streams open as the instance allows: close one or try again later, with growing pauses.",
       "Rights are checked whenever something is sent. Losing a project arrives as a change of kind access_lost, after it nothing of that project follows. A stream that closes without 'end' may be opened again.",
     ].join(" "),
     params: workspaceParamsSchema,

@@ -1,0 +1,207 @@
+import { describe, expect, it } from "vitest";
+import type { NotifiedInspection, Notification } from "./index";
+import { pushMessage } from "./push/message";
+import { notificationTarget, notificationText } from "./text";
+
+const item = (
+  inspection: Partial<NotifiedInspection>,
+  actor: string | null = "Olga",
+): Notification => ({
+  id: "n",
+  event: "inspection",
+  events: ["inspection"],
+  count: 1,
+  actor: actor
+    ? { type: "account", tokenName: null, account: { id: "o", name: actor } }
+    : null,
+  workspaceId: "w",
+  projectId: null,
+  projectName: null,
+  teamspaceId: null,
+  personalId: null,
+  taskId: null,
+  taskTitle: null,
+  pageId: null,
+  pageTitle: null,
+  baseEntryId: null,
+  baseEntryName: null,
+  baseTableId: null,
+  baseId: null,
+  baseName: null,
+  commentId: null,
+  blockId: null,
+  deadlines: null,
+  domain: null,
+  publicApp: null,
+  inspection: {
+    id: "i",
+    kind: "opened",
+    memberName: null,
+    own: false,
+    reason: "Vertretung",
+    openedAt: "2026-07-01T10:00:00Z",
+    endsAt: null,
+    closedAt: null,
+    rule: null,
+    value: null,
+    appliesAt: null,
+    ...inspection,
+  },
+  workspace: null,
+  createdOn: "2026-07-01",
+  createdAt: "2026-07-01T10:00:00Z",
+  readAt: null,
+});
+const text = (...of: Parameters<typeof item>) => notificationText(item(...of));
+
+describe("a notification about an inspection", () => {
+  it("tells the member why and for how long", () => {
+    expect(text({})).toBe(
+      "hat Zugriff auf deinen persönlichen Bereich, seit 01.07.2026, bis auf Widerruf. Begründung: „Vertretung“",
+    );
+    expect(
+      text({
+        endsAt: "2026-08-01T10:00:00Z",
+        closedAt: "2026-07-03T10:00:00Z",
+      }),
+    ).toBe(
+      "hatte Zugriff auf deinen persönlichen Bereich, vom 01.07.2026 bis zum 03.07.2026. Begründung: „Vertretung“",
+    );
+  });
+
+  it("tells the others what they have to do or to know", () => {
+    const memberName = "Mia";
+    expect(text({ kind: "requested", memberName })).toMatch(
+      /^bittet um Zustimmung .+ von Mia, bis auf Widerruf\. Begründung/,
+    );
+    expect(text({ kind: "approved", memberName, own: true })).toBe(
+      "stimmt dem Zugriff auf den persönlichen Bereich von Mia zu",
+    );
+    expect(text({ kind: "declined", memberName, own: true })).toBe(
+      "lehnt den Zugriff auf den persönlichen Bereich von Mia ab",
+    );
+    expect(text({ memberName, own: true }, null)).toMatch(
+      /^Dein Zugriff .+ läuft noch/,
+    );
+  });
+
+  it("tells of a looser rule, with and without who changed it", () => {
+    const rule = {
+      kind: "rule_loosened",
+      rule: "keep_months",
+      value: "12",
+      appliesAt: "2026-07-08T10:00:00Z",
+    } as const;
+    const change =
+      "Ab 08.07.2026: Das Protokoll der Zugriffe auf persönliche Bereiche bleibt nur noch 12 Monate erhalten";
+    expect(text(rule, null)).toBe(change);
+    expect(text(rule)).toBe(`lockert eine Regel des Workspace. ${change}`);
+  });
+
+  it("tells the owners when the area of a former member is deleted", () => {
+    const deletion = {
+      id: null,
+      kind: "deletion_announced",
+      memberName: "Mia",
+      reason: null,
+      openedAt: null,
+      appliesAt: "2026-07-31T10:00:00Z",
+    } as const;
+    expect(text(deletion, null)).toBe(
+      "Der persönliche Bereich von Mia wird am 31.07.2026 endgültig gelöscht",
+    );
+    expect(notificationTarget(item(deletion, null))).toBe(
+      "/workspaces/w/persoenliche-bereiche",
+    );
+  });
+
+  it("leads to where it goes on", () => {
+    const target = (...of: Parameters<typeof item>) =>
+      notificationTarget(item(...of));
+    const memberName = "Mia";
+    const own = "/workspaces/w/persoenlich/zugriffe";
+    expect(target({})).toBe(own);
+    expect(target({ id: null, kind: "rule_loosened" })).toBe(own);
+    expect(target({ kind: "approved", memberName, own: true })).toBe(
+      "/workspaces/w/einsicht/i",
+    );
+    for (const rest of [
+      { kind: "requested" },
+      { kind: "declined", own: true },
+      { own: true, closedAt: "2026-07-03T10:00:00Z" },
+    ] as const) {
+      expect(target({ memberName, ...rest })).toBe(
+        "/workspaces/w/persoenliche-bereiche",
+      );
+    }
+  });
+
+  it("keeps the reason off a locked screen", () => {
+    expect(pushMessage(item({})).body).not.toContain("Vertretung");
+  });
+});
+
+describe("a notification about a deleted workspace", () => {
+  const about = (
+    event: "workspace_deleted" | "workspace_restored",
+    restorableUntil: string | null = null,
+    actor: string | null = "Olga",
+  ): Notification => ({
+    ...item({}, actor),
+    event,
+    events: [event],
+    inspection: null,
+    workspace: { name: "Werkstatt", restorableUntil },
+  });
+
+  it("tells until when it can be taken back, and leads nowhere inside", () => {
+    const deleted = about("workspace_deleted", "2026-07-31T10:00:00Z");
+    expect(notificationText(deleted)).toBe(
+      "hat den Workspace „Werkstatt“ gelöscht. Bis zum 31.07.2026 kann ihn jeder Owner zurückholen",
+    );
+    expect(notificationTarget(deleted)).toBe("/");
+    expect(notificationText(about("workspace_deleted", null, null))).toBe(
+      "Der Workspace „Werkstatt“ wurde gelöscht",
+    );
+    expect(pushMessage(deleted)).toMatchObject({
+      title: "Olga",
+      body: expect.stringContaining("„Werkstatt“ gelöscht"),
+    });
+  });
+
+  it("leads into the workspace once it is back", () => {
+    const restored = about("workspace_restored");
+    expect(notificationText(restored)).toBe(
+      "hat den Workspace „Werkstatt“ zurückgeholt",
+    );
+    expect(notificationTarget(restored)).toBe("/workspaces/w/projekte");
+  });
+});
+
+it("says which domain lost its proof and leads to the teamspace", () => {
+  const lost: Notification = {
+    ...item({}, null),
+    event: "domain_lost",
+    events: ["domain_lost"],
+    teamspaceId: "t",
+    inspection: null,
+    domain: { hostname: "docs.example.com" },
+  };
+  expect(notificationText(lost)).toContain("docs.example.com fehlt");
+  expect(notificationTarget(lost)).toBe("/workspaces/w/wissen/t");
+  expect(notificationText({ ...lost, event: "domain_ended" })).toContain(
+    "nicht mehr ausgeliefert",
+  );
+});
+
+it("says which public app soon takes nothing more and leads to the apps of its base", () => {
+  const near: Notification = {
+    ...item({}, null),
+    event: "app_limit",
+    events: ["app_limit"],
+    inspection: null,
+    publicApp: { id: "a", name: "Weinprobe", baseId: "b" },
+  };
+  expect(notificationText(near)).toContain("„Weinprobe“ nimmt heute bald");
+  expect(notificationTarget(near)).toBe("/workspaces/w/bases/b/apps");
+});

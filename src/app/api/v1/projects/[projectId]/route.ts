@@ -1,17 +1,41 @@
 import {
+  PROJECT_FIELDS,
   projectChangeSchema,
   projectParamsSchema,
 } from "@/lib/api/endpoints/zugriff";
+import { projectQuerySchema } from "@/lib/api/endpoints/verweise";
 import { errors } from "@/lib/api/errors";
 import { parseBody, parseInput, requestedVersion } from "@/lib/api/input";
+import { parseQuery, project, selectFields } from "@/lib/api/query";
 import { apiRoute } from "@/lib/api/route";
+import { answerPlaceDeletion } from "@/app/api/v1/place-trash";
 import {
   refuseTokenForGroup,
   throwResponsibleGroupRefusal,
 } from "@/app/api/v1/responsible-group";
-import { changeProject } from "@/lib/projects";
+import { changeProject, getProject } from "@/lib/projects";
+import { withLinks } from "@/app/api/v1/links";
+import { toAnswer } from "@/app/api/v1/projects/answer";
 
 export const dynamic = "force-dynamic";
+
+export const GET = apiRoute(
+  { access: "any" },
+  async ({ request, auth, params }) => {
+    const { projectId } = parseInput(projectParamsSchema, params, "parameter");
+    const { fields } = parseQuery(projectQuerySchema, new URL(request.url));
+    return withLinks(
+      auth.actor,
+      "project",
+      projectId,
+      selectFields(fields, PROJECT_FIELDS),
+      async (own) => {
+        const found = await getProject(auth.actor, projectId);
+        return found && project(toAnswer(found), own);
+      },
+    );
+  },
+);
 
 export const PATCH = apiRoute(
   { access: "any" },
@@ -38,6 +62,26 @@ export const PATCH = apiRoute(
           "The name is empty or longer than 100 characters.",
           "name",
         );
+      case "invalid_status":
+        throw errors.invalidRequest(
+          "'statusId' must name an active project status of the workspace.",
+          "statusId",
+        );
+      case "invalid_lead":
+        throw errors.invalidRequest(
+          "'leadId' must name a member of the project.",
+          "leadId",
+        );
+      case "invalid_period":
+        throw errors.invalidRequest(
+          "The target date lies before the start date.",
+          "targetDate",
+        );
+      case "invalid_detail":
+        throw errors.invalidRequest(
+          `The value of '${result.field}' is not valid.`,
+          result.field,
+        );
       case "invalid":
         throw errors.invalidRequest(result.message, result.field);
       case "version_conflict":
@@ -51,17 +95,15 @@ export const PATCH = apiRoute(
           "responsibleGroupId",
         );
     }
-    const { id, name, archived, customFields, sharing, roleName } =
-      result.project;
-    return Response.json({
-      id,
-      name,
-      archived,
-      version: result.project.version,
-      customFields,
-      sharing,
-      responsibleGroup: result.project.responsibleGroup,
-      role: roleName,
-    });
+    return Response.json(toAnswer(result.project));
   },
 );
+
+export const DELETE = apiRoute({ access: "session" }, (context) => {
+  const { projectId } = parseInput(
+    projectParamsSchema,
+    context.params,
+    "parameter",
+  );
+  return answerPlaceDeletion(context, "project", projectId);
+});

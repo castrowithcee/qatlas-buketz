@@ -11,21 +11,25 @@ export async function AttachmentsSection({
   task,
 }: TaskContext) {
   // Not canEdit: a new file lies in the project of the address, so its right alone decides.
-  const canAttach = await hasProjectPermission(
-    actor,
-    projectId,
-    "project.edit",
+  const canEditIn = async (project: string) =>
+    [
+      project,
+      await hasProjectPermission(actor, project, "project.edit"),
+    ] as const;
+  const projects = [projectId, ...task.attachments.map((it) => it.project)];
+  const canEdit = new Map(
+    await Promise.all([...new Set(projects)].map(canEditIn)),
   );
   return (
     <AttachmentList
       accountId={actor.accountId}
       target={{ workspaceId, projectId, taskId: task.id }}
-      items={task.attachments.map(({ attachedAt, ...attachment }) => ({
+      title={task.title}
+      items={task.attachments.map((attachment) => ({
         ...attachment,
-        // Told to whoever may edit in the project of the file, who is also who may detach it.
-        detachable: attachedAt !== null,
+        detachable: canEdit.get(attachment.project)!,
       }))}
-      canAttach={canAttach}
+      canAttach={canEdit.get(projectId)!}
       maxBytes={maxFileBytes()}
     />
   );

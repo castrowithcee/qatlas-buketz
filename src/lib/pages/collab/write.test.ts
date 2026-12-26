@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import * as Y from "yjs";
 import { canonical } from "../format/canonical";
 import { examplePage } from "../format/example-page";
-import type { Page, UnknownNode } from "../format/types";
+import { FORMAT_VERSION, type Page, type UnknownNode } from "../format/types";
 import { checkPage } from "../format/validate";
 import { pageToMarkdown } from "../format/write";
 import { mergeWrite, type MergeInput } from "./merge";
@@ -66,7 +66,13 @@ function race(
     plan: b.plan!,
     changedBlocks: a.change!.blocks,
   });
-  const page = () => pageOf(after(current, merged(result).change.update));
+  const page = () => {
+    const { change } = merged(result);
+    const joined = pageOf(after(current, change.update));
+    expect(JSON.parse(change.before)).toEqual(pageOf(current));
+    expect(JSON.parse(change.after)).toEqual(joined);
+    return joined;
+  };
   return { a, b, current, result, page };
 }
 const swap = (from: string, to: string) => (markdown: string) => {
@@ -96,6 +102,8 @@ describe("a change of one author", () => {
       page,
     );
     expect(result.converted).toBeNull();
+    expect(JSON.parse(result.change!.before)).toEqual(pageOf(base));
+    expect(JSON.parse(result.change!.after)).toEqual(page);
     return { ...result, page, size: sizeOf(result.change!.update) };
   };
 
@@ -278,7 +286,7 @@ describe("a change of one author", () => {
   it("refuses a page with a newer format or damaged bytes", () => {
     const base = {
       ...store([paragraph("a", "Text")]),
-      format: 2,
+      format: FORMAT_VERSION + 1,
     } as Source;
     expect(prepareWrite({ base, markdown: "neu" })).toEqual({
       ok: false,
@@ -488,7 +496,9 @@ describe("changes of two authors from the same state", () => {
     const current = { format: 1, updates: [new Uint8Array([7])] };
     expect(mergeWrite(input({ current }))).toEqual(failure);
     expect(
-      mergeWrite(input({ current: { ...base, format: 2 } as Source })),
+      mergeWrite(
+        input({ current: { ...base, format: FORMAT_VERSION + 1 } as Source }),
+      ),
     ).toMatchObject({ error: { code: "newer_format" } });
   });
 });

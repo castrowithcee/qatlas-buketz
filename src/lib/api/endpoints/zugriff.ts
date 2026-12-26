@@ -3,9 +3,34 @@ import {
   GROUP_DESCRIPTION_MAX_LENGTH,
   GROUP_NAME_MAX_LENGTH,
 } from "@/lib/groups/rules";
+import { COLORS } from "@/lib/catalogs/rules";
+import {
+  PROJECT_DESCRIPTION_MAX_LENGTH,
+  PROJECT_LINK_LABEL_MAX_LENGTH,
+  PROJECT_LINK_URL_MAX_LENGTH,
+  PROJECT_LINKS_MAX,
+} from "@/lib/projects/details";
+import { PROJECT_HISTORY_ACCESS } from "@/lib/projects/history-access";
+import {
+  PROJECT_ARCHIVE_FILTERS,
+  PROJECT_GROUPS,
+  PROJECT_SORTS,
+  TARGET_DATE_PERIODS,
+  type ProjectGrouping,
+  type ProjectOrder,
+} from "@/lib/projects/overview-rules";
 import { PROJECT_SHARING } from "@/lib/projects/sharing";
 import { versionField, type Endpoint } from "../contract";
 import { customFieldsChangeSchema, customFieldsSchema } from "../custom-fields";
+import {
+  anyOf,
+  customFieldsParam,
+  dateParam,
+  fieldName,
+  fieldOr,
+  orderParam,
+  orNone,
+} from "../params";
 import { listQuery } from "../query";
 
 export const accountSchema = z.object({
@@ -38,28 +63,46 @@ export const meSchema = accountSchema.extend({
           workspaces: z
             .array(z.object({ id: z.uuid(), name: reachableName }))
             .meta({
-              description: "Reachable with all their projects and teamspaces.",
+              description:
+                "Reachable with everything in them that the account sees, personal areas with their projects and bases included unless excludesPersonal is true.",
             }),
           projects: scopedPlaces.meta({
             description:
-              "Single projects; their workspace is reachable only with these and the teamspaces. What the account no longer reaches is listed here, even if it was a teamspace.",
+              "Single projects; their workspace is reachable only with these, the teamspaces and the bases. What the account no longer reaches is listed here, even if it was another kind of place.",
           }),
           teamspaces: scopedPlaces.meta({
             description:
-              "Single teamspaces; their workspace is reachable only with these and the projects.",
+              "Single teamspaces; their workspace is reachable only with these, the projects and the bases.",
+          }),
+          bases: scopedPlaces.meta({
+            description:
+              "Single bases; their workspace is reachable only with these, the projects and the teamspaces.",
+          }),
+          personal: scopedPlaces.meta({
+            description:
+              "Single personal areas, each with its pages, files and boards alone; projects and bases in one are named under these. Their workspace is reachable only with these and the other single places.",
           }),
         })
         .nullable()
         .meta({
           description:
-            "Workspaces, projects and teamspaces the token is restricted to, null without such a restriction.",
+            "Workspaces, projects, teamspaces, bases and personal areas the token is restricted to, null without such a restriction.",
         }),
+      excludesPersonal: z.boolean().meta({
+        description:
+          "Whether the token leaves out every personal area and the projects and bases in it.",
+      }),
     })
     .nullable()
     .meta({ description: "The calling token, null for a session." }),
 });
 
-export const WORKSPACE_FIELDS = ["id", "name", "canManageMembers"] as const;
+export const WORKSPACE_FIELDS = [
+  "id",
+  "name",
+  "canManageMembers",
+  "version",
+] as const;
 export const WORKSPACE_CORE_FIELDS = ["id", "name"] as const;
 
 export const workspaceSchema = z
@@ -69,8 +112,20 @@ export const workspaceSchema = z
     canManageMembers: z
       .boolean()
       .meta({ description: "Whether the account may manage the members." }),
+    version: z.int().meta({ description: "Needed to rename the workspace." }),
   })
   .partial();
+
+export const workspaceChangeSchema = z.strictObject({
+  name: z.string(),
+  version: versionField,
+});
+
+export const renamedWorkspaceSchema = z.object({
+  id: z.uuid(),
+  name: z.string(),
+  version: z.int(),
+});
 
 export const workspaceCursorSchema = z.object({
   name: z.string(),
@@ -93,7 +148,11 @@ const sharingField = z.enum(PROJECT_SHARING);
 const SHARING =
   "Who adds tasks of the project to other projects, other tasks to it, and takes them out: editors for everybody who may edit, managers only for those who manage it.";
 
-/** Shared by projects and teamspaces. */
+const historyAccessField = z.enum(PROJECT_HISTORY_ACCESS);
+const HISTORY_ACCESS =
+  "Who sees the history and the earlier versions of tasks and pages of the project: editors for everybody whose role includes it, from editor on, managers only for those who manage it.";
+
+/** Shared by the kinds of places. */
 export const responsibleGroupSchema = z
   .object({ id: z.uuid(), name: z.string() })
   .nullable()
@@ -115,47 +174,195 @@ export const responsibleGroupFilter = {
 export const PROJECT_FIELDS = [
   "id",
   "name",
+  "personalAreaId",
   "archived",
   "version",
   "customFields",
   "sharing",
+  "historyAccess",
   "responsibleGroup",
   "role",
+  "statusId",
+  "lead",
+  "startDate",
+  "targetDate",
+  "color",
+  "description",
+  "webLinks",
+  "progress",
 ] as const;
 export const PROJECT_CORE_FIELDS = ["id", "name"] as const;
+
+const calendarDate = z.string().nullable();
+const projectColor = z.enum(COLORS).nullable().meta({
+  description: "A named color, its look depends on the theme.",
+});
+const projectLinks = z.array(
+  z.strictObject({
+    label: z.string().meta({
+      description: `1 to ${PROJECT_LINK_LABEL_MAX_LENGTH} characters after trimming.`,
+    }),
+    url: z.string().meta({
+      description: `An http or https address, at most ${PROJECT_LINK_URL_MAX_LENGTH} characters.`,
+    }),
+  }),
+);
 
 export const projectSchema = z.object({
   id: z.uuid(),
   name: z.string(),
+  personalAreaId: z.uuid().nullable().meta({
+    description:
+      "The personal area the project lies in, until its owner hands it over to the team: only its owner and accounts invited into the project see it, no owner of the workspace. null for a project of the team.",
+  }),
   archived: z.boolean(),
   version: z.int().meta({ description: "Needed to change the project." }),
   customFields: customFieldsSchema,
   sharing: sharingField.nullable().meta({
     description: `${SHARING} null unless the account may manage the project.`,
   }),
+  historyAccess: historyAccessField.nullable().meta({
+    description: `${HISTORY_ACCESS} null unless the account may manage the project.`,
+  }),
   responsibleGroup: responsibleGroupSchema,
   role: z.string().nullable().meta({
     description:
       "Name of the strongest project role the account holds, own, through a group or as its lead, for display. Null for an owner of the workspace who holds none.",
   }),
+  statusId: z.uuid().nullable().meta({
+    description: "Entry of the catalog project-statuses of the workspace.",
+  }),
+  lead: z.object({ id: z.uuid(), name: z.string() }).nullable().meta({
+    description:
+      "The member who leads the project. It gives no rights and empties when the membership ends.",
+  }),
+  startDate: calendarDate.meta({ description: "YYYY-MM-DD." }),
+  targetDate: calendarDate.meta({ description: "YYYY-MM-DD." }),
+  color: projectColor,
+  description: z.string().meta({ description: "Markdown, empty without one." }),
+  webLinks: projectLinks,
+  progress: z.object({ done: z.int(), total: z.int() }).meta({
+    description:
+      "Tasks of the project that the account sees, without discarded and deleted ones.",
+  }),
 });
 
-export const projectCursorSchema = z.object({ name: z.string(), id: z.uuid() });
+const meOrNone = z.union([z.literal("me"), orNone]);
+
+/** The filters of the list and of the counts. */
+const projectFilterShape = {
+  status: anyOf(
+    orNone,
+    "Only projects with this project status, none for those without one.",
+  ),
+  lead: anyOf(
+    meOrNone,
+    "Only projects led by this account: me for the own one, none for those without a lead.",
+  ),
+  member: anyOf(
+    z.union([z.literal("me"), z.uuid()]),
+    "Only projects this account is a member of, itself or through a group: me for the own one.",
+  ),
+  responsibleGroupId: anyOf(
+    orNone,
+    "Only projects this group is responsible for, none for those without a responsible group. Among those the account sees, so a group that it does not see or that does not exist finds none.",
+  ),
+  targetDate: dateParam(
+    TARGET_DATE_PERIODS,
+    "Expected overdue, none or a date YYYY-MM-DD.",
+  ).meta({
+    description:
+      "overdue: the target date is before today in UTC. none: projects without a target date. YYYY-MM-DD: target date up to and including this day.",
+  }),
+  personalAreaId: anyOf(
+    orNone,
+    "Only projects in this personal area, none for those of the team. Default all.",
+  ),
+  archive: z.enum(PROJECT_ARCHIVE_FILTERS).optional().meta({
+    description:
+      "Only projects that are not archived (active), only archived ones, or all. Default all.",
+  }),
+  customFields: customFieldsParam("projects"),
+};
+const projectSort = z.union([z.enum(PROJECT_SORTS), fieldName]);
+
+/** What a checked sort parameter names. */
+export const projectOrder = (sort: string) => fieldOr<ProjectOrder>(sort);
+/** What a checked groupBy parameter names. */
+export const projectGrouping = (groupBy: string) =>
+  fieldOr<ProjectGrouping>(groupBy);
+
+/** A cursor belongs to the order it was made in. */
+export function projectCursorSchema(sort: string, order: string) {
+  return z.object({
+    sort: z.literal(sort),
+    order: z.literal(order),
+    key: z.string().nullable(),
+    id: z.uuid(),
+  });
+}
+
+const PROJECT_LIST_FIELDS = [...PROJECT_FIELDS, "members"];
 
 export const projectListQuerySchema = listQuery(
-  PROJECT_FIELDS,
+  PROJECT_LIST_FIELDS,
   PROJECT_CORE_FIELDS,
-).extend(responsibleGroupFilter);
+).extend({
+  ...projectFilterShape,
+  sort: projectSort.default("name").meta({
+    description:
+      "Default name. status is the order of the catalog, lead the name of the lead, progress the share of done tasks, without any for a project without tasks. customFields.<fieldId> sorts by a custom field of the projects: options by their order, accounts by name, texts by their first 100 characters. Missing values come last in both directions.",
+  }),
+  order: orderParam,
+});
+
+export const projectCountQuerySchema = z.strictObject({
+  ...projectFilterShape,
+  groupBy: z.union([z.enum(PROJECT_GROUPS), fieldName]).meta({
+    description:
+      "What to count by. customFields.<fieldId> takes a single_select, person or checkbox field of the projects.",
+  }),
+});
+
+export const projectCountSchema = z.object({
+  data: z.array(
+    z.object({
+      value: z.union([z.string(), z.boolean()]).nullable().meta({
+        description:
+          "Id or checkbox state; null for the projects without a value.",
+      }),
+      count: z.int(),
+    }),
+  ),
+});
 
 export const projectListSchema = z.object({
-  data: z.array(projectSchema.partial()),
+  data: z.array(
+    projectSchema
+      .extend({
+        members: z
+          .array(z.object({ id: z.uuid(), name: z.string() }))
+          .meta({ description: "The members, own or through a group." }),
+      })
+      .partial(),
+  ),
   nextCursor: z.string().nullable().meta({
     description: "Cursor of the next page, null on the last page.",
   }),
 });
 
+export const projectCreationSchema = z.strictObject({
+  name: z.string().meta({
+    description: "1 to 100 characters after trimming.",
+  }),
+  personal: z.literal(true).meta({
+    description: "Creates it in the personal area of the calling account.",
+  }),
+});
+
 export const workspaceParamsSchema = z.object({ workspaceId: z.uuid() });
 export const projectParamsSchema = z.object({ projectId: z.uuid() });
+export const baseParamsSchema = z.object({ baseId: z.uuid() });
 
 export const projectChangeSchema = z
   .strictObject({
@@ -168,24 +375,48 @@ export const projectChangeSchema = z
       .optional()
       .meta({ description: "true archives the project." }),
     sharing: sharingField.optional().meta({ description: SHARING }),
+    historyAccess: historyAccessField
+      .optional()
+      .meta({ description: HISTORY_ACCESS }),
     responsibleGroupId: responsibleGroupIdField.optional(),
     customFields: customFieldsChangeSchema,
+    statusId: z.uuid().nullable().optional().meta({
+      description:
+        "An active project status of the workspace, null for none. A status that was deactivated since stays.",
+    }),
+    leadId: z.uuid().nullable().optional().meta({
+      description: "Account of a member of the project, null for none.",
+    }),
+    startDate: calendarDate
+      .optional()
+      .meta({ description: "YYYY-MM-DD, null for none." }),
+    targetDate: calendarDate.optional().meta({
+      description: "YYYY-MM-DD, not before the start date, null for none.",
+    }),
+    color: projectColor.optional(),
+    description: z
+      .string()
+      .optional()
+      .meta({
+        description: `Markdown, at most ${PROJECT_DESCRIPTION_MAX_LENGTH} characters.`,
+      }),
+    webLinks: projectLinks.optional().meta({
+      description: `All links, replaces the previous ones, at most ${PROJECT_LINKS_MAX}.`,
+    }),
   })
   .refine(
-    ({ name, archived, sharing, responsibleGroupId, customFields }) =>
-      name !== undefined ||
-      archived !== undefined ||
-      sharing !== undefined ||
-      responsibleGroupId !== undefined ||
-      customFields !== undefined,
-    "Send 'name', 'archived', 'sharing', 'responsibleGroupId' or 'customFields'.",
+    (change) =>
+      Object.entries(change).some(
+        ([key, value]) => key !== "version" && value !== undefined,
+      ),
+    "Send at least one change besides 'version'.",
   );
 
 const nextCursor = z.string().nullable().meta({
   description: "Cursor of the next page, null on the last page.",
 });
-const BY_A_MEMBER_MANAGER =
-  "Needs the permission to manage the members of the workspace, two-factor authentication and a session, a token answers 403 token_not_allowed.";
+const BY_A_GROUP_MANAGER =
+  "Needs the permission to manage the groups of the workspace, two-factor authentication and a session, a token answers 403 token_not_allowed.";
 
 export const groupSchema = z.object({
   id: z.uuid(),
@@ -270,7 +501,7 @@ export const placeGroupSchema = z.object({
   role: z.string().meta({ description: "Name of the role, for display." }),
   responsible: z.boolean().meta({
     description:
-      "Whether the group is the one responsible for the place. Set with responsibleGroupId of the project or teamspace.",
+      "Whether the group is the one responsible for the place. Set with responsibleGroupId of the project, teamspace or base.",
   }),
   version: z.int().meta({
     description:
@@ -299,7 +530,7 @@ export const placeGroupChangeSchema = z.strictObject({
 export function placeGroupEndpoints(
   path: string,
   params: z.ZodObject,
-  place: "project" | "teamspace",
+  place: "project" | "teamspace" | "base",
 ): Endpoint[] {
   const manage = `Needs the permission to manage the ${place} and a session, a token answers 403 token_not_allowed.`;
   const groupPath = `${path}/{groupId}`;
@@ -378,7 +609,7 @@ const groupEndpoints: Endpoint[] = [
     method: "POST",
     path: GROUPS,
     summary: "Create a group",
-    description: `${BY_A_MEMBER_MANAGER} The group starts without members and roles.`,
+    description: `${BY_A_GROUP_MANAGER} The group starts without members and roles.`,
     params: workspaceParamsSchema,
     body: groupCreationSchema,
     responses: { 201: groupSchema },
@@ -395,7 +626,7 @@ const groupEndpoints: Endpoint[] = [
     method: "PATCH",
     path: GROUP,
     summary: "Change a group",
-    description: `${BY_A_MEMBER_MANAGER} Renames or describes. Returns it with its new version.`,
+    description: `${BY_A_GROUP_MANAGER} Renames or describes. Returns it with its new version.`,
     params: groupParamsSchema,
     body: groupChangeSchema,
     responses: { 200: groupSchema },
@@ -405,7 +636,7 @@ const groupEndpoints: Endpoint[] = [
     method: "DELETE",
     path: GROUP,
     summary: "Delete a group",
-    description: `${BY_A_MEMBER_MANAGER} Its members lose what they had through it alone. Refused with 409 if nobody else would manage one of its places.`,
+    description: `${BY_A_GROUP_MANAGER} Its members lose what they had through it alone. Refused with 409 if nobody else would manage one of its places.`,
     params: groupParamsSchema,
     responses: { 204: null },
     versioned: true,
@@ -429,7 +660,7 @@ const groupEndpoints: Endpoint[] = [
     method: "POST",
     path: GROUP_MEMBERS,
     summary: "Add a member to a group",
-    description: `${BY_A_MEMBER_MANAGER} The account takes the rights of every role of the group, so the caller needs them too, otherwise 403 group_not_assignable.`,
+    description: `${BY_A_GROUP_MANAGER} The account takes the rights of every role of the group, so the caller needs them too, and gets every app the group has access to and every page that is shared with it or names it as an editor, so the caller manages their bases and the places of these pages, otherwise 403 group_not_assignable.`,
     params: groupParamsSchema,
     body: groupMemberCreationSchema,
     responses: { 204: null },
@@ -439,7 +670,7 @@ const groupEndpoints: Endpoint[] = [
     method: "PATCH",
     path: `${GROUP_MEMBERS}/{accountId}`,
     summary: "Make a member lead of a group, or no longer",
-    description: `${BY_A_MEMBER_MANAGER} A group can have several leads. They manage every place the group is responsible for, so making somebody lead takes the rights of a manager there, otherwise 403 group_not_assignable. Refused with 409 if nobody else would manage one of these places.`,
+    description: `${BY_A_GROUP_MANAGER} A group can have several leads. They manage every place the group is responsible for, so making somebody lead takes the rights of a manager there, otherwise 403 group_not_assignable. Refused with 409 if nobody else would manage one of these places.`,
     params: groupMemberParamsSchema,
     body: groupMemberChangeSchema,
     responses: { 204: null },
@@ -449,12 +680,105 @@ const groupEndpoints: Endpoint[] = [
     method: "DELETE",
     path: `${GROUP_MEMBERS}/{accountId}`,
     summary: "Remove a member from a group",
-    description: `${BY_A_MEMBER_MANAGER} The account loses what it had through the group alone. Refused with 409 if nobody else would manage one of its places.`,
+    description: `${BY_A_GROUP_MANAGER} The account loses what it had through the group alone. Refused with 409 if nobody else would manage one of its places.`,
     params: groupMemberParamsSchema,
     responses: { 204: null },
     errors: [409],
   },
 ];
+
+const bytes = z.int().min(0);
+const calculated = z.iso.datetime();
+const fewPeople = "null when fewer than three people are behind it, or none";
+const inFives = (description: string) =>
+  z
+    .int()
+    .nullable()
+    .meta({
+      description: `${description} In steps of five, at least 5, ${fewPeople}.`,
+    });
+const workspaceUsageSchema = z.object({
+  usage: z
+    .object({
+      calculatedAt: calculated.meta({
+        description: "Of counts and storage, which are renewed every hour.",
+      }),
+      counts: z
+        .object({
+          members: z.int(),
+          guests: z.int(),
+          projects: z.int(),
+          archivedProjects: z.int(),
+          pages: z.int().meta({ description: "Pages in teamspaces." }),
+        })
+        .meta({
+          description:
+            "What belongs to the team, without the trash. Personal areas and what is in them are not counted.",
+        }),
+      storage: z.object({
+        totalBytes: bytes.meta({
+          description: "The sum of all parts that are shown here.",
+        }),
+        places: z
+          .array(
+            z.object({
+              id: z.uuid(),
+              kind: z.enum(["project", "teamspace", "base"]),
+              name: z.string(),
+              bytes,
+            }),
+          )
+          .meta({
+            description:
+              "The places the account sees and that hold something, the largest first. Every version of a file counts.",
+          }),
+        hiddenPlacesBytes: bytes.meta({
+          description:
+            "All other places of the team together. 0 when there are none, or none that holds something.",
+        }),
+        trashBytes: bytes.meta({
+          description: "Deleted files and deleted places of the team.",
+        }),
+        otherBytes: bytes.meta({
+          description: "Of the team, but of no place.",
+        }),
+        personalBytes: bytes.nullable().meta({
+          description: `All personal areas together, with their trash. In steps of 100 MB (104857600 bytes), renewed every week, ${fewPeople}. Then totalBytes does not contain it.`,
+        }),
+      }),
+      activity: z
+        .object({
+          calculatedAt: calculated.meta({
+            description: "Renewed every week.",
+          }),
+          from: z.iso.date().meta({ description: "First day in UTC." }),
+          to: z.iso.date().meta({ description: "Last day in UTC." }),
+          activeMembers: inFives(
+            "Who changed or commented tasks, pages or entries of bases, themselves or through an agent. Below three all of activity except agents is null.",
+          ),
+          completedTasks: inFives(
+            "Tasks that were completed and still are done.",
+          ),
+          editedPages: inFives("Pages that were created or changed."),
+          agentShare: z.int().min(0).max(100).nullable().meta({
+            description:
+              "Percent of the changes that agents made, in steps of ten. null unless three people stand behind those of agents and three behind the others.",
+          }),
+          agents: inFives(
+            "Valid accesses of agents at the time of the calculation.",
+          ),
+        })
+        .meta({
+          description:
+            "The 30 days before the calculation, in places of the team only.",
+        }),
+    })
+    .nullable()
+    .meta({
+      description:
+        "null until a new workspace is calculated for the first time.",
+    }),
+});
 
 export const zugriffEndpoints: Endpoint[] = [
   {
@@ -475,21 +799,61 @@ export const zugriffEndpoints: Endpoint[] = [
     responses: { 200: workspaceListSchema },
   },
   {
+    method: "PATCH",
+    path: "/api/v1/workspaces/{workspaceId}",
+    summary: "Rename a workspace",
+    description:
+      "Needs to be an owner of the workspace, two-factor authentication and a session, a token answers 403 token_not_allowed. Returns the workspace with its new version, which GET /api/v1/workspaces lists with fields=version.",
+    params: workspaceParamsSchema,
+    body: workspaceChangeSchema,
+    responses: { 200: renamedWorkspaceSchema },
+    versioned: true,
+  },
+  {
+    method: "GET",
+    path: "/api/v1/workspaces/{workspaceId}/usage",
+    summary: "What a workspace holds, stores and is used for",
+    description:
+      "Needs the permission to see usage and storage and an account with two-factor authentication. Calculated ahead, calculatedAt tells when. Nothing here tells of a single person.",
+    params: workspaceParamsSchema,
+    responses: { 200: workspaceUsageSchema },
+  },
+  {
     method: "GET",
     path: "/api/v1/workspaces/{workspaceId}/projects",
     summary: "The projects of a workspace that the calling account sees",
     description:
-      "Only projects the account is a member of, itself or through a group, also for a workspace admin, and all of them for an owner of the workspace, archived ones included, or with responsibleGroupId those a group is responsible for. Sorted by name, paged with limit and cursor. Without fields only id and name are returned.",
+      "Only projects the account is a member of, itself or through a group, also for a workspace admin, and all of them for an owner of the workspace, except those in personal areas of others. The projects in the personal area of the account and those it is invited to are among them, personalAreaId tells them apart. Archived ones included unless archive says otherwise. Several filters all have to match. Sorted by name unless sort says otherwise, paged with limit and cursor. A cursor belongs to its sort and order. Without fields only id and name are returned.",
     params: workspaceParamsSchema,
     query: projectListQuerySchema,
     responses: { 200: projectListSchema },
+  },
+  {
+    method: "POST",
+    path: "/api/v1/workspaces/{workspaceId}/projects",
+    summary: "Create a project in the own personal area",
+    description:
+      "Nobody else sees it without an invitation into the project, owners of the workspace neither. The area is created with it when there is none yet. 403 for an account that may not have one, such as a guest, and for a token that leaves personal areas out or is restricted to single places. Projects of the team are created by a signed-in person.",
+    params: workspaceParamsSchema,
+    body: projectCreationSchema,
+    responses: { 201: projectSchema },
+  },
+  {
+    method: "GET",
+    path: "/api/v1/workspaces/{workspaceId}/project-counts",
+    summary: "How many projects fall into each group",
+    description:
+      "Counts the projects of the list with the same filters, by status, lead, responsible group or a custom field. Empty groups are left out.",
+    params: workspaceParamsSchema,
+    query: projectCountQuerySchema,
+    responses: { 200: projectCountSchema },
   },
   {
     method: "PATCH",
     path: "/api/v1/projects/{projectId}",
     summary: "Change a project",
     description:
-      "Renames, archives, sets who shares its tasks, the responsible group and the values of the custom fields added to the project with target project. customFields alone need the permission to edit the project, everything else, also together with customFields, the permission to manage it. Without the former responsible group somebody who may manage the project has to remain, otherwise 409. Returns the changed project with its new version.",
+      "Renames, archives, sets who shares its tasks, who sees its history, the responsible group, status, lead, period, color, description, web links and the values of the custom fields added to the project with target project. customFields alone need the permission to edit the project, everything else, also together with customFields, the permission to manage it. Without the former responsible group somebody who may manage the project has to remain, otherwise 409. Returns the changed project with its new version.",
     params: projectParamsSchema,
     body: projectChangeSchema,
     responses: { 200: projectSchema },

@@ -7,80 +7,125 @@ import {
   type AccountEvent,
 } from "@/lib/accounts/administration";
 import { requireInstanceAdmin } from "@/lib/auth/page";
-import { ADMIN_LOG_PATH, ADMIN_PATH } from "@/lib/auth/routes";
+import { ADMIN_LOG_PATH } from "@/lib/auth/routes";
 import { AppPage } from "@/app/_ui/app-page";
-import { buttonClass } from "@/app/_ui/button";
+import { Button, buttonClass } from "@/app/_ui/button";
+import { Select } from "@/app/_ui/choice";
+import { DataTable } from "@/app/_ui/data-table";
+import { Field } from "@/app/_ui/form";
+import { ACTIONS, logPath, readLogQuery } from "./query";
 
 export const metadata: Metadata = { title: "Protokoll – Buketz" };
 
 const EVENTS_PER_PAGE = 50;
-// At most 18 digits, so that the value always fits the bigint of the database.
-const EVENT_ID = /^[1-9]\d{0,17}$/;
-const date = new Intl.DateTimeFormat("de-DE", {
-  dateStyle: "medium",
-  timeStyle: "medium",
-});
-
-const ACTIONS: Record<AccountEvent["action"], string> = {
-  locked: "Konto gesperrt",
-  unlocked: "Konto entsperrt",
-  password_reset: "Passwort zurückgesetzt",
-  second_factor_reset: "Zweitfaktor zurückgesetzt",
-  deleted: "Konto gelöscht",
-};
 
 export default async function AccountLogPage({
   searchParams,
 }: {
-  searchParams: Promise<{ vor?: string | string[] }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   await requireInstanceAdmin();
-  const { vor } = await searchParams;
-  const before = typeof vor === "string" && EVENT_ID.test(vor) ? vor : null;
+  const query = readLogQuery(await searchParams);
   const page = await listAccountEvents(await headers(), {
     limit: EVENTS_PER_PAGE,
-    before,
+    ...query,
   });
   if (page.status !== "ok") notFound();
+  const date = new Intl.DateTimeFormat("de-DE", {
+    dateStyle: "medium",
+    timeStyle: "medium",
+    timeZone: page.timeZone,
+  });
+  const actor = (event: AccountEvent) =>
+    event.actor?.name ??
+    (event.action === "workspace_purged" ? "Automatisch" : "unbekannt");
+  const subject = ({ target, workspace }: AccountEvent) =>
+    workspace ? (workspace.name ?? workspace.id) : target?.name;
+  const isFiltered = query.action || query.from || query.to;
 
   return (
     <AppPage title="Protokoll">
-      <Link href={ADMIN_PATH} className={`${buttonClass("quiet")} self-start`}>
-        Zur Administration
-      </Link>
+      {/* Keyed, so that the inputs follow the address after a navigation. */}
+      <form
+        key={`${query.action}|${query.from}|${query.to}`}
+        action={ADMIN_LOG_PATH}
+        role="search"
+        data-wide
+        className="flex max-w-2xl flex-wrap items-end gap-2"
+      >
+        <Select
+          label="Art"
+          name="art"
+          defaultValue={query.action ?? ""}
+          empty="Alle Ereignisse"
+          options={Object.entries(ACTIONS).map(([id, name]) => ({ id, name }))}
+        />
+        <Field
+          label="Von"
+          name="von"
+          type="date"
+          defaultValue={query.from ?? ""}
+        />
+        <Field
+          label="Bis"
+          name="bis"
+          type="date"
+          defaultValue={query.to ?? ""}
+        />
+        <Button type="submit">Anzeigen</Button>
+      </form>
+
       {page.items.length === 0 ? (
-        <p className="text-muted text-sm">Keine Einträge.</p>
+        <p className="text-muted text-sm">
+          {isFiltered ? "Keine passenden Einträge." : "Keine Einträge."}
+        </p>
       ) : (
-        <ul className="divide-line border-line rounded-box divide-y border">
-          {page.items.map((event) => (
-            <li key={event.id} className="flex flex-col gap-1 p-3 text-sm">
-              <time
-                dateTime={event.createdAt.toISOString()}
-                className="text-muted"
-              >
-                {date.format(event.createdAt)}
-              </time>
-              <span className="font-semibold">{ACTIONS[event.action]}</span>
-              <span className="break-words">
-                Ausgeführt von: {event.actor?.name ?? "unbekannt"}
-              </span>
-              <span className="break-words">
-                Betroffenes Konto: {event.target?.name ?? "unbekannt"}
-              </span>
-            </li>
-          ))}
-        </ul>
+        <DataTable
+          label="Protokoll"
+          head={{ title: "Ereignis" }}
+          rows={page.items}
+          name={(event) =>
+            `${ACTIONS[event.action]}: ${subject(event) ?? "unbekannt"}`
+          }
+          subline={(event) =>
+            `${actor(event)} · ${date.format(event.createdAt)}`
+          }
+          columns={[
+            {
+              key: "actor",
+              title: "Ausgeführt von",
+              render: (event) => (
+                <span className="block wrap-anywhere">{actor(event)}</span>
+              ),
+            },
+            {
+              key: "time",
+              title: "Zeit",
+              render: (event) => (
+                <time
+                  dateTime={event.createdAt.toISOString()}
+                  className="whitespace-nowrap"
+                >
+                  {date.format(event.createdAt)}
+                </time>
+              ),
+            },
+          ]}
+        />
       )}
-      {(before || page.next) && (
+      {(query.before || page.next) && (
         <nav aria-label="Seiten" className="flex flex-wrap gap-2">
-          {before && (
-            <Link href={ADMIN_LOG_PATH} className={buttonClass()}>
+          {query.before && (
+            <Link
+              href={logPath({ ...query, before: null })}
+              className={buttonClass()}
+            >
               Zu den neuesten Einträgen
             </Link>
           )}
           {page.next && (
             <Link
-              href={`${ADMIN_LOG_PATH}?${new URLSearchParams({ vor: page.next })}`}
+              href={logPath({ ...query, before: page.next })}
               className={buttonClass()}
             >
               Ältere Einträge

@@ -1,0 +1,67 @@
+import { openNotificationPath } from "@/lib/auth/routes";
+import { actorLabel } from "@/lib/tasks/actor-label";
+import type { Notification } from "../index";
+import { notificationText } from "../text";
+
+/**
+ * What a device gets. The service worker shows it as it is, with the id as its tag, so that a newer
+ * state of the same notification takes the place of the older one.
+ */
+export type PushMessage = {
+  /** Of the notification. */
+  id: string;
+  /** Who acted, or the name of the app when the account may not know. */
+  title: string;
+  /** What happened to what. Never anything of the text of a comment, a task or a page. */
+  body: string;
+  /** Path on this instance to open on a tap, see openNotificationPath. */
+  url: string;
+};
+
+/**
+ * Nine titles at most, a name and the rest stay below the 4 KB that every push service accepts, also
+ * with four bytes for each character.
+ */
+const MAX_NAME = 80;
+
+function clip(text: string): string {
+  const characters = [...text];
+  return characters.length > MAX_NAME
+    ? `${characters.slice(0, MAX_NAME - 1).join("")}…`
+    : text;
+}
+const clipped = (text: string | null) => text && clip(text);
+
+export function pushMessage(item: Notification): PushMessage {
+  return {
+    id: item.id,
+    title: item.actor ? clip(actorLabel(item.actor)) : "Buketz",
+    body: notificationText({
+      ...item,
+      taskTitle: clipped(item.taskTitle),
+      pageTitle: clipped(item.pageTitle),
+      projectName: clipped(item.projectName),
+      // A reason is told in the app and by mail, not on a locked screen.
+      inspection: item.inspection && { ...item.inspection, reason: null },
+      workspace: item.workspace && {
+        ...item.workspace,
+        name: clip(item.workspace.name),
+      },
+      baseEntryName: clipped(item.baseEntryName),
+      baseName: clipped(item.baseName),
+      deadlines:
+        item.deadlines?.map((entry) => ({
+          ...entry,
+          title: clip(entry.title),
+        })) ?? null,
+    }),
+    url: openNotificationPath(item.id),
+  };
+}
+
+const HOUR_S = 3600;
+const DAY_S = 24 * HOUR_S;
+
+/** Seconds for which it is worth telling: "due in an hour" is wrong after that hour. */
+export const pushLifetime = ({ deadlines }: Notification): number =>
+  deadlines?.every(({ kind }) => kind === "hour") ? HOUR_S : DAY_S;

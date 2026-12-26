@@ -2,21 +2,47 @@ import { describe, expect, it } from "vitest";
 import { resolveScope, type ScopeOption } from "./scope";
 
 const place = (id: string) => ({ id, name: id, archived: false });
+const project = (id: string, personal = false) => ({ ...place(id), personal });
 const options: ScopeOption[] = [
   {
     id: "A",
     name: "A",
-    projects: [place("a1"), place("a2")],
+    projects: [project("a1"), project("a2", true)],
     teamspaces: [place("t1")],
+    bases: [project("d1")],
+    personal: [{ id: "m1", name: "m1" }],
   },
-  { id: "B", name: "B", projects: [place("b1")], teamspaces: [] },
-  { id: "C", name: "C", projects: [], teamspaces: [] },
+  {
+    id: "B",
+    name: "B",
+    projects: [project("b1")],
+    teamspaces: [],
+    bases: [],
+    personal: [],
+  },
+  {
+    id: "C",
+    name: "C",
+    projects: [],
+    teamspaces: [],
+    bases: [],
+    personal: [],
+  },
 ];
 const resolve = (
   workspaceIds: string[],
   projectIds: string[],
   teamspaceIds: string[] = [],
-) => resolveScope(options, { workspaceIds, projectIds, teamspaceIds });
+  baseIds: string[] = [],
+  personalIds?: string[],
+) =>
+  resolveScope(options, {
+    workspaceIds,
+    projectIds,
+    teamspaceIds,
+    baseIds,
+    personalIds,
+  });
 
 describe("resolveScope", () => {
   it("leaves a token without a selection unrestricted", () => {
@@ -49,6 +75,23 @@ describe("resolveScope", () => {
     // Named as the other kind it is not offered.
     expect(resolve([], ["t1"])).toBeNull();
     expect(resolve([], [], ["a1"])).toBeNull();
+  });
+
+  it("takes a single personal area the same way", () => {
+    expect(resolve(["A", "B"], [], [], [], ["m1"])).toEqual({
+      workspaceIds: ["B"],
+      placeIds: ["m1"],
+    });
+    expect(resolve([], [], [], [], ["a1"])).toBeNull();
+  });
+
+  it("takes single bases the same way", () => {
+    expect(resolve(["A", "B"], ["a1"], [], ["d1"])).toEqual({
+      workspaceIds: ["B"],
+      placeIds: ["a1", "d1"],
+    });
+    expect(resolve([], [], ["d1"])).toBeNull();
+    expect(resolve([], [], [], ["t1"])).toBeNull();
   });
 
   it("refuses anything that is not offered instead of dropping it", () => {

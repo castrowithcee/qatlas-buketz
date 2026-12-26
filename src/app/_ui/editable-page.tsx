@@ -1,0 +1,53 @@
+"use client";
+
+import { useState, type ReactNode } from "react";
+import type { PageEditorProps } from "./editor/page-editor";
+import { Notice } from "./form";
+import { useLazyComponent } from "./use-lazy-component";
+
+/** What of a page is shown: the HTML of the server, the editor, or nothing, because the page is gone. */
+export type PageDisplay = "html" | "editor" | "nothing";
+
+const loadEditor = () =>
+  import("./editor/page-editor").then(({ PageEditor }) => PageEditor);
+
+/**
+ * The content of a page. Who may edit it writes in it at once, everybody else reads the HTML. While a lock keeps the
+ * account from it, the editor only shows it: it hears first when that ends.
+ */
+export function EditablePage({
+  canEdit,
+  children,
+  ...page
+}: Omit<PageEditorProps, "onDisplay"> & {
+  canEdit: boolean;
+  /** The content as HTML, also as long as the editor cannot show it. */
+  children: ReactNode;
+}) {
+  const { Component: Editor, hasFailed } = useLazyComponent(
+    canEdit,
+    loadEditor,
+  );
+  const [display, setDisplay] = useState<PageDisplay>("html");
+
+  return (
+    <>
+      {canEdit && hasFailed && (
+        <Notice tone="error">
+          Der Editor konnte nicht geladen werden. Du kannst die Seite lesen.
+          Lade sie neu, um zu schreiben.
+        </Notice>
+      )}
+      {!canEdit && Editor && (
+        <p
+          role="status"
+          className="border-control rounded-box border p-3 text-sm"
+        >
+          Du darfst diese Seite nur noch lesen.
+        </p>
+      )}
+      {canEdit && Editor && <Editor {...page} onDisplay={setDisplay} />}
+      {display === "html" && children}
+    </>
+  );
+}

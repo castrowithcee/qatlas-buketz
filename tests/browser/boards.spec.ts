@@ -1,0 +1,283 @@
+import type { Page } from "@playwright/test";
+import { baseUrl } from "../integration/stack";
+import {
+  controlService,
+  expect,
+  hydrated,
+  reload,
+  test,
+  type Member,
+} from "./fixtures";
+import {
+  addBoard,
+  canvas,
+  countOf,
+  draw,
+  elementsOf,
+  headers,
+  modifier,
+  pull,
+  replace,
+  saved,
+  type Element,
+} from "./board";
+
+/** Opens the board that was just created at the project and returns its ID. */
+async function createAtProject(page: Page, member: Member) {
+  await page.goto(`${member.project.path}/boards`);
+  const create = page.getByRole("button", { name: "Erstes Board anlegen" });
+  await hydrated(create);
+  await create.click();
+  await expect(page).toHaveURL(/\/boards\/[0-9a-f-]{36}$/);
+  const field = page.getByRole("textbox", { name: "Name" });
+  await expect(field).toBeFocused();
+  await field.press("Escape");
+  await expect(
+    page.getByRole("heading", { name: "Leere Fläche" }),
+  ).toBeVisible();
+  return page.url().split("/").at(-1)!;
+}
+
+test("keeps what is drawn on a board of the project", async ({
+  page,
+  member,
+}) => {
+  await member.signIn();
+  const id = await createAtProject(page, member);
+  await draw(page, 400, 200);
+  await countOf(page, id).toBe(1);
+  await saved(page);
+  await reload(page);
+  await saved(page);
+  expect((await elementsOf(page, id))[0]!.type).toBe("rectangle");
+  // What is shown takes it: selected as a whole, it can be removed.
+  await canvas(page).click({ position: { x: 20, y: 300 } });
+  await page.keyboard.press(`${await modifier(page)}+a`);
+  await page.keyboard.press("Delete");
+  await countOf(page, id).toBe(0);
+});
+
+test("shows two people on a board to each other", async ({
+  page,
+  member,
+  colleague,
+  browser,
+}) => {
+  await member.signIn();
+  const id = await createAtProject(page, member);
+  const context = await browser.newContext({ baseURL: baseUrl });
+  await colleague.signIn(context);
+  const other = await context.newPage();
+  await other.goto(page.url());
+
+  await expect(page.getByText("Auch hier: 1")).toBeVisible();
+  await expect(other.getByText("Auch hier: 1")).toBeVisible();
+  await draw(other, 400, 200);
+  await countOf(page, id).toBe(1);
+  // Only what has arrived here can be removed here.
+  await expect(
+    page.getByRole("heading", { name: "Leere Fläche" }),
+  ).toBeHidden();
+  await canvas(page).click({ position: { x: 20, y: 300 } });
+  await page.keyboard.press(`${await modifier(page)}+a`);
+  await page.keyboard.press("Delete");
+  await countOf(page, id).toBe(0);
+  await expect(
+    other.getByRole("heading", { name: "Leere Fläche" }),
+  ).toBeVisible();
+  await context.close();
+});
+
+test("keeps a change of others to an element that is being moved", async ({
+  page,
+  member,
+}) => {
+  let received = 0;
+  page.on("websocket", (socket) =>
+    socket.on("framereceived", () => (received += 1)),
+  );
+  await member.signIn();
+  const id = await createAtProject(page, member);
+  await draw(page, 400, 200);
+  await countOf(page, id).toBe(1);
+  await saved(page);
+  const [before] = await elementsOf(page, id);
+
+  const box = (await canvas(page).boundingBox())!;
+  await page.mouse.move(box.x + 475, box.y + 250);
+  await page.mouse.down();
+  await pull(page, [box.x + 475, box.y + 250], [100, 0]);
+  const seen = received;
+  // Only the colour: the place may be stored already as far as the element was moved by then.
+  const changed = await page.request.post(`/api/v1/boards/${id}/elements`, {
+    headers: headers(),
+    data: { change: [{ id: before!.id, backgroundColor: "#ffc9c9" }] },
+  });
+  expect(changed.status(), await changed.text()).toBe(200);
+  await expect.poll(() => received).toBeGreaterThan(seen);
+  await page.mouse.up();
+
+  const now = expect.poll(async () => {
+    const [{ x, backgroundColor }] = (await elementsOf(page, id)) as [Element];
+    return { moved: Number(x) - Number(before!.x) > 50, backgroundColor };
+  });
+  await now.toEqual({ moved: true, backgroundColor: "#ffc9c9" });
+  await page.keyboard.press(`${await modifier(page)}+z`);
+  await expect
+    .poll(async () => {
+      const [{ x, backgroundColor }] = (await elementsOf(page, id)) as [
+        Element,
+      ];
+      return { x, backgroundColor };
+    })
+    .toEqual({ x: before!.x, backgroundColor: "#ffc9c9" });
+});
+
+test("turns to reading when the right to edit ends while drawing", async ({
+  page,
+  member,
+}) => {
+  const service = await controlService(page.context());
+  await member.signIn();
+  const id = await createAtProject(page, member);
+  await service.take();
+  await draw(page, 400, 200);
+  await expect(page.getByText("Lokal gespeichert")).toBeVisible();
+  member.mayEdit(false);
+  service.giveBack();
+  await expect(
+    page.getByText("Du darfst dieses Board nur noch ansehen."),
+  ).toBeVisible({ timeout: 45_000 });
+  await countOf(page, id).toBe(0);
+  await page.getByRole("button", { name: "Aktionen für Neues Board" }).click();
+  await expect(
+    page.getByRole("menuitem", { name: "Link kopieren" }),
+  ).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Umbenennen" })).toBeHidden();
+});
+
+test("loses nothing while the service is away", async ({ page, member }) => {
+  const service = await controlService(page.context());
+  await member.signIn();
+  const id = await createAtProject(page, member);
+  await service.take();
+  await draw(page, 400, 200);
+  await expect(page.getByText("Lokal gespeichert")).toBeVisible();
+  await expect(page.getByText(/Du kannst weiterzeichnen/)).toBeVisible();
+  await countOf(page, id).toBe(0);
+  service.giveBack();
+  // The next try may be half a minute away.
+  await expect(page.getByText("Vom Server bestätigt")).toBeVisible({
+    timeout: 45_000,
+  });
+  await countOf(page, id).toBe(1);
+});
+
+test("loads nothing from elsewhere, and the editor only on a board", async ({
+  page,
+  member,
+}) => {
+  const requests: string[] = [];
+  const code: Promise<string>[] = [];
+  page.on("request", (request) => requests.push(request.url()));
+  page.on("response", (response) => {
+    if (/\.(js|css)(\?|$)/.test(response.url())) {
+      code.push(response.text().catch(() => ""));
+    }
+  });
+  await member.signIn();
+  const id = await addBoard(page, member, "Schrift");
+  await replace(page, id, [
+    {
+      id: "words",
+      type: "text",
+      x: 0,
+      y: 0,
+      width: 200,
+      height: 25,
+      text: "Excalifont",
+      originalText: "Excalifont",
+      fontFamily: 5,
+      fontSize: 20,
+    },
+  ]);
+  const isOfEditor = async () =>
+    requests.some((url) => url.includes("/excalidraw/")) ||
+    (await Promise.all(code)).some((text) =>
+      text.includes("excalidraw-container"),
+    );
+
+  await page.goto(member.project.path);
+  await page
+    .getByRole("navigation", { name: "Projektbereiche" })
+    .getByRole("link", { name: "Boards" })
+    .click();
+  await expect(page.getByRole("link", { name: "Schrift" })).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  expect(await isOfEditor()).toBe(false);
+
+  await page.getByRole("link", { name: "Schrift" }).click();
+  await expect(canvas(page, "Schrift")).toBeVisible();
+  await expect
+    .poll(() => requests.some((url) => url.includes("/excalidraw/fonts/")))
+    .toBe(true);
+  expect(await isOfEditor()).toBe(true);
+  const { host } = new URL(baseUrl);
+  expect(
+    requests.filter(
+      (url) => /^(https?|wss?):/.test(url) && new URL(url).host !== host,
+    ),
+  ).toEqual([]);
+});
+
+test("removes a link that would run a script", async ({ page, member }) => {
+  await member.signIn();
+  const id = await addBoard(page, member, "Link");
+  await replace(page, id, [
+    {
+      id: "box",
+      type: "rectangle",
+      x: 0,
+      y: 0,
+      width: 100,
+      height: 80,
+      link: "javascript:alert(1)",
+    },
+  ]);
+  expect((await elementsOf(page, id))[0]!.link ?? null).toBeNull();
+  await page.goto(`${member.project.path}/boards/${id}`);
+  await expect(canvas(page, "Link")).toBeVisible();
+  await expect(page.locator('[href^="javascript:"]')).toHaveCount(0);
+});
+
+test.describe("on a phone", () => {
+  test.use({ viewport: { width: 375, height: 740 }, hasTouch: true });
+
+  const isNarrow = (page: Page) =>
+    expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
+      .toBeLessThanOrEqual(375);
+
+  test("a board is created, drawn on and left with the finger", async ({
+    page,
+    member,
+  }) => {
+    await member.signIn();
+    const id = await createAtProject(page, member);
+    await isNarrow(page);
+    await draw(page, 80, 200);
+    await countOf(page, id).toBe(1);
+
+    await page.getByRole("button", { name: "Vollbild", exact: true }).tap();
+    await isNarrow(page);
+    await page.getByRole("button", { name: "Vollbild beenden" }).tap();
+    await page.getByRole("button", { name: "Aktionen für Neues Board" }).tap();
+    await expect(
+      page.getByRole("menuitem", { name: "Umbenennen" }),
+    ).toBeVisible();
+    await page.keyboard.press("Escape");
+    await page.getByRole("link", { name: "Zurück zu Boards" }).tap();
+    await expect(page.getByRole("link", { name: "Neues Board" })).toBeVisible();
+    await isNarrow(page);
+  });
+});

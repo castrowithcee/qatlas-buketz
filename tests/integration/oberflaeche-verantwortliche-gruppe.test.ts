@@ -1,6 +1,6 @@
 import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { formOf, postForm, type Entered } from "./forms";
+import { actionId, formOf, invoke, postForm, type Entered } from "./forms";
 import { baseUrl, compose, psql, psqlSession } from "./stack";
 
 // The forms for the group responsible for a project and for the lead of a group, used the way a
@@ -95,15 +95,12 @@ describe("the responsible group in the pages", () => {
       );
     expect(responsible()).toBe(team);
 
-    const settings = `/workspaces/${ws}/projekte/${project}/einstellungen`;
-    const changed = await send(settings, ['name="responsibleGroupId"'], {
-      responsibleGroupId: "",
-    });
-    expect(changed.html).toContain("Einstellung gespeichert.");
+    const settings = `/workspaces/${ws}/projekte/${project}/einstellungen/personen`;
+    const form = ['data-setting="responsibleGroupId"'];
+    const changed = await send(settings, form, { value: "" });
+    expect(changed.html).toContain("Ohne Gruppe verwalten hier nur");
     expect(responsible()).toBe("");
-    await send(settings, ['name="responsibleGroupId"'], {
-      responsibleGroupId: team,
-    });
+    await send(settings, form, { value: team });
     expect(responsible()).toBe(team);
 
     const group = `/workspaces/${ws}/gruppen/${team}`;
@@ -111,11 +108,18 @@ describe("the responsible group in the pages", () => {
       sql(
         `SELECT lead FROM app.account_group_member WHERE group_id = '${team}' AND user_id = '${head}'`,
       );
-    const own = [`value="${head}"`, 'name="lead"'];
-    expect((await send(group, own)).html).toContain("Leitung gegeben.");
+    const action = await actionId(group, cookie, "changeGroupLeadAction");
+    const setLead = (value: boolean) =>
+      invoke(group, cookie, action, [
+        ["workspaceId", ws],
+        ["groupId", team],
+        ["userId", head],
+        ["lead", String(value)],
+      ]);
+    expect(await setLead(true)).toContain("Leitung gegeben.");
     expect(lead()).toBe("t");
     expect(await html(settings)).toContain("verwaltet deshalb mit");
-    expect((await send(group, own)).html).toContain("Leitung beendet.");
+    expect(await setLead(false)).toContain("Leitung beendet.");
     expect(lead()).toBe("f");
   });
 });

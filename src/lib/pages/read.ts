@@ -1,33 +1,46 @@
 import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
-import { clientHasPlacePermission, type PlaceKind } from "@/lib/permissions";
+import {
+  clientHasPlacePermission,
+  type ContentPlaceKind,
+} from "@/lib/permissions";
+import { pageSymbol, pageSymbolSql } from "@/lib/symbols/read";
+import type { PageSymbol } from "@/lib/symbols/rules";
+import type { Claim } from "@/lib/tasks";
+import type { PageProtection } from "./rules";
 
 /**
- * The pages of a place, a project or a teamspace, as a tree. Reading needs project.view, writing
- * project.edit. Who worked when and the earlier versions need project.history.
+ * The pages of a place, a project, a teamspace or a personal area, as a tree. Reading needs
+ * project.view, writing project.edit. Who worked when and the earlier versions need project.history,
+ * for what is from another place also that of app.sees_page_past.
  */
 
 export const UUID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export type PagePlace = { kind: PlaceKind; id: string };
+export type PagePlace = { kind: ContentPlaceKind; id: string };
 
 export type Page = {
   id: string;
-  /** Of the two only the one of the kind of place the page lies in is set. */
+  /** Of the three only the one of the kind of place the page lies in is set. */
   projectId: string | null;
   teamspaceId: string | null;
+  personalId: string | null;
   /** Null for a top page of its place. */
   parentId: string | null;
   title: string;
   type: string;
+  /** Whether it can be changed, see protection.ts. */
+  protection: PageProtection;
   version: number;
   /** Of the content. It changes without a new version, and the other way round. */
   revision: number;
   hasChildren: boolean;
   /** Calendar date of the current version in UTC. */
   updatedOn: string;
+  /** Calendar date of the creation in UTC. */
+  createdOn: string;
   // Who worked when is only shown with project.history, null without it.
   createdBy: string | null;
   createdByToken: string | null;
@@ -36,37 +49,111 @@ export type Page = {
   updatedByToken: string | null;
   updatedAt: string | null;
 };
-export type PageField = keyof Page;
+
+/** The last change of a page, its content included. */
+export type LastChange = {
+  /** Calendar date in UTC, or with project.history in the time zone asked for: for others that zone
+   * would narrow down the time. */
+  on: string;
+  /** When and who only with project.history, null without it. */
+  at: string | null;
+  /** Also null when the log does not show who changed the content. */
+  by: Claim["claimant"] | null;
+};
+type PageFields = Page & {
+  // Only read when they are asked for.
+  lastChange: LastChange;
+  symbol: PageSymbol | null;
+};
+export type PageField = keyof PageFields;
 
 const instant = (column: string) =>
   `to_char(${column} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`;
-const forHistory = (value: string) =>
-  `CASE WHEN p.place_id IN (SELECT app.places_with_permission('project.history')) THEN ${value} END`;
+/**
+ * Whether the actor may know who did something to the page `p` at that time, and when: with the
+ * right to the history of its place, unless it happened in another one that keeps it.
+ */
+export const seesPastSql = (at: string) =>
+  `(p.place_id IN (SELECT app.places_with_permission('project.history')) AND app.sees_page_past(p.id, ${at}))`;
+const forPast = (at: string, value: string) =>
+  `CASE WHEN ${seesPastSql(at)} THEN ${value} END`;
+
+const LAST_CONTENT = `page_head h
+  LEFT JOIN page_change c ON c.page_id = h.page_id AND c.revision = h.revision
+  LEFT JOIN page_state s ON s.page_id = h.page_id AND s.revision = h.state_revision
+                        AND s.revision > 0`;
+/** Time of the last change of a page `p`. */
+export const LAST_CHANGED_AT = `GREATEST(p.titled_at,
+  (SELECT COALESCE(c.created_at, s.created_at) FROM ${LAST_CONTENT} WHERE h.page_id = p.id))`;
+
+/**
+ * The last change of a page `p` as JSON. Title and type have an entry with who set them, the content
+ * the log of its changes. Where the actor does not see the latest change, its checkpoint still says
+ * when it was made. `zone`: the time zone of the date as SQL.
+ */
+export const lastChangeSql = (zone: string) => `(
+  SELECT json_build_object(
+           'on', to_char(l.at AT TIME ZONE CASE WHEN x.history THEN ${zone} ELSE 'UTC' END,
+                         'YYYY-MM-DD'),
+           'at', CASE WHEN x.history THEN ${instant("l.at")} END,
+           'by', CASE WHEN x.history AND w.known THEN json_build_object(
+                   'type', CASE WHEN w.token IS NULL THEN 'account' ELSE 'agent' END,
+                   -- Only the own tokens are visible.
+                   'tokenName', (SELECT k.name FROM api_token k WHERE k.id = w.token),
+                   'account', (SELECT json_build_object('id', u.id, 'name', u.name)
+                                 FROM auth_user u WHERE u.id = w.account)) END)
+    FROM ${LAST_CONTENT}
+    LEFT JOIN page_version t ON t.page_id = h.page_id AND t.number = p.title_version
+   CROSS JOIN LATERAL (SELECT COALESCE(c.created_at, s.created_at) AS content) m
+   CROSS JOIN LATERAL (SELECT GREATEST(p.titled_at, m.content) AS at) l
+   CROSS JOIN LATERAL (
+     SELECT CASE WHEN m.content > p.titled_at THEN c.page_id IS NOT NULL ELSE true END AS known,
+            CASE WHEN m.content > p.titled_at THEN c.created_by ELSE t.created_by END AS account,
+            CASE WHEN m.content > p.titled_at THEN c.created_by_token
+                 ELSE t.created_by_token END AS token) w
+   CROSS JOIN LATERAL (
+     SELECT ${seesPastSql("l.at")} AS history) x
+   WHERE h.page_id = p.id)`;
+
+/**
+ * What a page `p` itself has against changes. Where it is both, whoever may change it only has the lock before
+ * them, and everybody else the restriction.
+ */
+export const PROTECTION = `CASE WHEN p.restricted AND NOT (p.protection = 'locked' AND app.may_change_page(p.id))
+  THEN 'restricted' ELSE p.protection END`;
 
 const FIELD_SQL: Record<PageField, string> = {
   id: "p.id",
   projectId: "CASE WHEN pl.kind = 'project' THEN p.place_id END",
   teamspaceId: "CASE WHEN pl.kind = 'teamspace' THEN p.place_id END",
+  personalId: "CASE WHEN pl.kind = 'personal' THEN p.place_id END",
   parentId: "p.parent_id",
   title: "p.title",
   type: "p.type_id",
+  protection: PROTECTION,
   version: "p.version",
   revision: "(SELECT h.revision FROM page_head h WHERE h.page_id = p.id)",
   hasChildren: "EXISTS (SELECT 1 FROM page c WHERE c.parent_id = p.id)",
-  updatedOn: "to_char(v.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD')",
-  createdBy: forHistory("p.created_by"),
-  createdByToken: forHistory("p.created_by_token"),
-  createdAt: forHistory(instant("p.created_at")),
-  updatedBy: forHistory("v.created_by"),
-  updatedByToken: forHistory("v.created_by_token"),
-  updatedAt: forHistory(instant("v.created_at")),
+  updatedOn: "to_char(p.titled_at AT TIME ZONE 'UTC', 'YYYY-MM-DD')",
+  createdOn: "to_char(p.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD')",
+  createdBy: forPast("p.created_at", "p.created_by"),
+  createdByToken: forPast("p.created_at", "p.created_by_token"),
+  createdAt: forPast("p.created_at", instant("p.created_at")),
+  updatedBy: forPast("p.titled_at", "v.created_by"),
+  updatedByToken: forPast("p.titled_at", "v.created_by_token"),
+  updatedAt: forPast("p.titled_at", instant("p.titled_at")),
+  lastChange: lastChangeSql("'UTC'"),
+  symbol: pageSymbolSql("p.id"),
 };
-export const PAGE_FIELDS = Object.keys(FIELD_SQL) as PageField[];
+export const PAGE_FIELDS = (Object.keys(FIELD_SQL) as PageField[]).filter(
+  (field) => field !== "lastChange" && field !== "symbol",
+);
 
 const columns = (fields: readonly PageField[]) =>
   fields.map((field) => `${FIELD_SQL[field]} AS "${field}"`).join(", ");
-const TABLES = `page p JOIN page_version v ON v.page_id = p.id AND v.number = p.version
-  JOIN place pl ON pl.id = p.place_id`;
+// Only who may see the history sees that entry.
+const TABLES = `page p JOIN place pl ON pl.id = p.place_id
+  LEFT JOIN page_version v ON v.page_id = p.id AND v.number = p.title_version`;
 
 export async function selectPage(
   client: PoolClient,
@@ -98,7 +185,7 @@ export type PageCursor = { position: string; id: string };
 export type ListPagesResult =
   | {
       status: "ok";
-      items: Partial<Page>[];
+      items: Partial<PageFields>[];
       /** Where the next part starts; null at the end. */
       next: PageCursor | null;
     }
@@ -143,7 +230,7 @@ export function listPages(
     const result = await client.query<{
       id: string;
       key: string;
-      json: Partial<Page>;
+      json: Partial<PageFields>;
     }>(
       `SELECT p.id, p.position::text AS key,
               (SELECT row_to_json(f) FROM (SELECT ${columns(input.fields)}) f) AS json
@@ -165,7 +252,9 @@ export function listPages(
     const last = items.at(-1);
     return {
       status: "ok" as const,
-      items: items.map(({ json }) => json),
+      items: items.map(({ json }) =>
+        json.symbol ? { ...json, symbol: pageSymbol(json.symbol) } : json,
+      ),
       next:
         last && result.rows.length > input.limit
           ? { position: last.key, id: last.id }

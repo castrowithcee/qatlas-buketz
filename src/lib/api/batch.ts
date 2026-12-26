@@ -1,6 +1,5 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { errorFields, type LogFields } from "@/lib/log";
-import type { Endpoint } from "./contract";
 import { endpoints } from "./endpoints";
 import { logApiError, routePattern } from "./error-log";
 import { batchSchema, type BatchOperation } from "./endpoints/plattform";
@@ -11,15 +10,18 @@ import {
   requestedKey,
   runIdempotent,
   runOnce,
+  storedKeys,
 } from "./idempotency";
 import { parseBody } from "./input";
-import { countRequests, type ApiContext } from "./route";
+import { findEndpoint, type FoundEndpoint } from "./registry";
+import type { ApiContext } from "./route";
 
 /**
  * Runs the operations of a batch one after the other through the handlers of their single calls.
  * A unit is a single operation or an atomic group. Each unit has its own transaction and its own
  * stored answer under a key derived from that of the batch, so a batch that broke off continues
- * where it stopped when it is repeated.
+ * where it stopped when it is repeated. The same goes for one that ran into the limit of changes: from
+ * there on every operation is answered with 429, which is not stored.
  */
 
 type Result = { status: number; body: unknown };
@@ -27,38 +29,21 @@ type Result = { status: number; body: unknown };
 const sha256 = (text: string) =>
   createHash("sha256").update(text).digest("hex");
 
-type Batchable = { endpoint: Endpoint; params: Record<string, string> };
-
 /** The endpoint for a method and path, null when there is none that a batch may run. */
 export function findBatchable(
-  described: readonly Endpoint[],
   method: string,
   path: string,
-): Batchable | null {
-  const segments = path.split("/");
-  for (const endpoint of described) {
-    if (!endpoint.batch || endpoint.method !== method) continue;
-    const template = endpoint.path.split("/");
-    if (template.length !== segments.length) continue;
-    const params: Record<string, string> = {};
-    const matches = template.every((part, index) => {
-      const segment = segments[index]!;
-      const name = /^\{(.+)\}$/.exec(part)?.[1];
-      if (name === undefined) return part === segment;
-      params[name] = segment;
-      return segment !== "";
-    });
-    if (matches) return { endpoint, params };
-  }
-  return null;
+): FoundEndpoint | null {
+  const found = findEndpoint(endpoints, method, path);
+  return found?.endpoint.batch ? found : null;
 }
 
 /** Does the long work of an operation, which must not happen in the transaction, and returns the rest. */
 async function beginOperation(
-  { request, auth }: ApiContext,
+  { request, auth, charge }: ApiContext,
   { method, path, body }: BatchOperation,
 ) {
-  const found = findBatchable(endpoints, method, path);
+  const found = findBatchable(method, path);
   if (!found) {
     throw errors.invalidRequest(
       "There is no such operation for a batch.",
@@ -67,7 +52,12 @@ async function beginOperation(
     );
   }
   const { options, begin } = (await found.endpoint.batch!()).inner;
-  if (options.access !== "any" || options.idempotent !== undefined) {
+  if (
+    options.access !== "any" ||
+    options.idempotent !== undefined ||
+    // The batch counts one change per operation.
+    options.changes
+  ) {
     throw new Error("The route cannot be part of a batch");
   }
   return begin({
@@ -78,6 +68,7 @@ async function beginOperation(
     }),
     auth,
     params: found.params,
+    charge,
   });
 }
 
@@ -102,8 +93,7 @@ function logFailed(
     logApiError({
       method,
       // Without a matching operation only the batch route itself is safe to name.
-      route:
-        findBatchable(endpoints, method, path)?.endpoint.path ?? routePattern(),
+      route: findBatchable(method, path)?.endpoint.path ?? routePattern(),
       status,
       code: (body as { error?: { code?: string } })?.error?.code ?? "unknown",
       startedAt,
@@ -117,15 +107,21 @@ async function runUnit(
   context: ApiContext,
   key: string,
   operations: BatchOperation[],
+  charge: () => Promise<void>,
 ): Promise<Result[]> {
   let current = 0;
+  let charged = false;
   const startedAt = performance.now();
   const failed = (init: ApiErrorInit): Result[] =>
     operations.map((_, index) => {
-      const own = index === current ? init : errors.groupRolledBack().init;
+      // What was not even begun is refused as a whole.
+      const own =
+        !charged || index === current ? init : errors.groupRolledBack().init;
       return { status: own.status, body: errorBody(own) };
     });
   try {
+    await charge();
+    charged = true;
     const writes: Awaited<ReturnType<typeof beginSafely>>[] = [];
     for (const operation of operations) {
       writes.push(await beginSafely(() => beginOperation(context, operation)));
@@ -156,26 +152,63 @@ async function runUnit(
   }
 }
 
-export async function runBatch(context: ApiContext): Promise<Response> {
-  const { request, auth } = context;
+export async function runBatch(called: ApiContext): Promise<Response> {
+  const { request, auth } = called;
   // Binds the key to this batch, so that another one with the same key is refused as a whole.
-  const accepted = await runIdempotent(request, auth.actor, async () => {
-    await parseBody(batchSchema, request.clone());
-    return new Response(null, { status: 204 });
-  });
-  if (accepted.status !== 204) return accepted;
-  const { operations } = await parseBody(batchSchema, request);
-  const units = operations.map((entry) =>
-    "atomic" in entry ? entry.operations : [entry],
+  const accepted = await runIdempotent(
+    request,
+    auth.actor,
+    async () => {
+      await parseBody(batchSchema, request.clone());
+      return Response.json({ operationId: randomUUID() });
+    },
+    // Changes nothing yet.
+    async () => {},
   );
-  // The call itself counted as one already.
-  const others = units.flat().length - 1;
-  if (others > 0) await countRequests(auth, others);
-
+  // 204 is what a batch got here that was accepted before it had an operation.
+  if (!accepted.ok) return accepted;
+  const { operationId } =
+    accepted.status === 204
+      ? { operationId: randomUUID() }
+      : ((await accepted.json()) as { operationId: string });
+  // Every unit has a transaction of its own, and in the history of a base they are one operation, also when the batch
+  // is repeated.
+  const context: ApiContext = {
+    ...called,
+    auth: { ...auth, actor: { operationId, ...auth.actor } },
+  };
+  const { operations } = await parseBody(batchSchema, request);
   const prefix = `batch:${sha256(requestedKey(request))}`;
+  const units = operations.map((entry, index) => ({
+    key: `${prefix}:${index}`,
+    operations: "atomic" in entry ? entry.operations : [entry],
+  }));
+  const stored = await storedKeys(
+    auth.actor,
+    units.map(({ key }) => key),
+  );
+  let due = units
+    .filter(({ key }) => !stored.has(key))
+    .reduce((sum, unit) => sum + unit.operations.length, 0);
+
   const results: Result[] = [];
-  for (const [index, unit] of units.entries()) {
-    results.push(...(await runUnit(context, `${prefix}:${index}`, unit)));
+  let refused: ApiError | undefined;
+  for (const unit of units) {
+    const charge = async () => {
+      if (stored.has(unit.key)) return;
+      // Later ones do not overtake, even if they are smaller or something is left again by now.
+      if (refused) throw refused;
+      try {
+        await context.charge(unit.operations.length, due);
+      } catch (error) {
+        if (error instanceof ApiError) refused = error;
+        throw error;
+      }
+      due -= unit.operations.length;
+    };
+    results.push(
+      ...(await runUnit(context, unit.key, unit.operations, charge)),
+    );
   }
   return Response.json({ results });
 }

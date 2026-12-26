@@ -1,29 +1,27 @@
 import type { Metadata } from "next";
-import Link from "next/link";
-import { notFound } from "next/navigation";
-import { buttonClass } from "@/app/_ui/button";
-import { PlaceGroups } from "@/app/_ui/place-groups";
-import { PlaceMemberList } from "@/app/_ui/place-member-list";
-import { listPlaceGroups } from "@/lib/groups";
+import { ArchiveSetting } from "@/app/_ui/archive-setting";
+import { DeleteSetting } from "@/app/_ui/delete-place";
+import { linksText } from "@/app/_ui/link-text";
 import {
-  projectFieldsPath,
-  projectTrashPath,
-  projectWebhooksPath,
-} from "@/lib/auth/routes";
-import { hasProjectPermission } from "@/lib/permissions";
-import { listProjectMembers } from "@/lib/projects";
+  LinksSetting,
+  SelectSetting,
+  SettingRow,
+  TextSetting,
+} from "@/app/_ui/setting";
+import { SymbolSetting } from "@/app/_ui/symbol-button";
+import { getWorkspaceCatalogs } from "@/lib/catalogs";
+import {
+  listProjectLeadCandidates,
+  PROJECT_DESCRIPTION_MAX_LENGTH,
+  PROJECT_NAME_MAX_LENGTH,
+} from "@/lib/projects";
+import { SafeMarkdown } from "../aufgaben/markdown";
 import { requireProject } from "../project";
-import {
-  AddMemberForms,
-  ArchiveProjectForm,
-  ChangeRoleForm,
-  RemoveMemberForm,
-  RenameProjectForm,
-  ResponsibleGroupForm,
-  SharingForm,
-} from "./forms";
+import { DescriptionSetting } from "./description-setting";
 
 export const metadata: Metadata = { title: "Einstellungen – Buketz" };
+
+const heading = "text-[0.9375rem] font-semibold";
 
 export default async function ProjectSettingsPage({
   params,
@@ -31,115 +29,149 @@ export default async function ProjectSettingsPage({
   params: Promise<{ id: string; projectId: string }>;
 }) {
   const { id, projectId } = await params;
-  const { session, actor, project } = await requireProject(id, projectId);
-  const result = await listProjectMembers(actor, projectId);
-  if (result.status !== "ok") notFound();
-  const { members, roles, canManage } = result;
-  const canEdit = await hasProjectPermission(actor, projectId, "project.edit");
-  const canAutomate = await hasProjectPermission(
-    actor,
-    projectId,
-    "project.manage",
+  const { actor, project } = await requireProject(id, projectId);
+  const progress = (
+    <SettingRow label="Fortschritt">
+      {project.progress.done} von {project.progress.total} Aufgaben erledigt
+    </SettingRow>
   );
-  const groups = canManage
-    ? await listPlaceGroups("project", actor, projectId)
-    : null;
-
+  // Only who manages the project is told who may share.
+  if (project.sharing === null || project.historyAccess === null) {
+    return (
+      <section className="flex flex-col gap-3">
+        <h2 className="sr-only">Allgemein</h2>
+        <p className="text-muted text-sm">
+          Ändern kann nur, wer das Projekt verwaltet.
+        </p>
+        <SettingRow label="Name">{project.name}</SettingRow>
+        <SettingRow label="Beschreibung">
+          {project.description ? (
+            <SafeMarkdown>{project.description}</SafeMarkdown>
+          ) : (
+            "Keine"
+          )}
+        </SettingRow>
+        {progress}
+      </section>
+    );
+  }
+  const [workspace, leads] = await Promise.all([
+    getWorkspaceCatalogs(actor, id),
+    listProjectLeadCandidates(actor, projectId),
+  ]);
+  const place = {
+    accountId: actor.accountId,
+    place: { kind: "project" as const, id: projectId },
+    version: project.version,
+  };
   return (
     <>
-      <Link
-        href={projectFieldsPath(id, projectId)}
-        className={`${buttonClass()} self-start text-sm`}
-      >
-        Felder
-      </Link>
-      {canEdit && (
-        <Link
-          href={projectTrashPath(id, projectId)}
-          className={`${buttonClass()} self-start text-sm`}
-        >
-          Papierkorb
-        </Link>
-      )}
-      {canAutomate && (
-        <Link
-          href={projectWebhooksPath(id, projectId)}
-          className={`${buttonClass()} self-start text-sm`}
-        >
-          Webhooks
-        </Link>
-      )}
-      <section className="flex flex-col gap-2">
-        <h2 className="text-lg font-semibold">Projektmitglieder</h2>
-        <PlaceMemberList
-          members={members}
-          roles={roles}
-          selfId={session.user.id}
-          controls={
-            canManage
-              ? (member, ownRoleId) => (
-                  <>
-                    <ChangeRoleForm
-                      projectId={projectId}
-                      userId={member.userId}
-                      roleId={ownRoleId}
-                      roles={roles}
-                    />
-                    <RemoveMemberForm
-                      projectId={projectId}
-                      userId={member.userId}
-                    />
-                  </>
-                )
-              : undefined
-          }
+      <section className="flex flex-col gap-3">
+        <h2 className="sr-only">Allgemein</h2>
+        <TextSetting
+          {...place}
+          setting="name"
+          label="Name"
+          value={project.name}
+          required
+          maxLength={PROJECT_NAME_MAX_LENGTH}
+        />
+        <DescriptionSetting
+          {...place}
+          value={project.description}
+          maxLength={PROJECT_DESCRIPTION_MAX_LENGTH}
+        />
+        <SelectSetting
+          {...place}
+          setting="statusId"
+          label="Status"
+          value={project.statusId ?? ""}
+          options={(workspace?.catalogs["project-statuses"] ?? [])
+            .filter((entry) => entry.active || entry.id === project.statusId)
+            .map((entry) => ({
+              id: entry.id,
+              name: entry.active ? entry.name : `${entry.name} (deaktiviert)`,
+            }))}
+          empty="Keiner"
+        />
+        <SelectSetting
+          {...place}
+          setting="leadId"
+          label="Leitung"
+          value={project.leadId ?? ""}
+          options={leads}
+          empty="Keine"
+          hint="Die Leitung ist Ansprechperson. Rechte bekommt sie dadurch nicht."
+        />
+        <TextSetting
+          {...place}
+          setting="startDate"
+          label="Beginn"
+          type="date"
+          value={project.startDate ?? ""}
+        />
+        <TextSetting
+          {...place}
+          setting="targetDate"
+          label="Zieltermin"
+          type="date"
+          value={project.targetDate ?? ""}
+        />
+        <SettingRow label="Symbol und Farbe">
+          <SymbolSetting kind="project" id={projectId} name={project.name} />
+        </SettingRow>
+        {progress}
+      </section>
+      <section className="flex flex-col gap-2.5">
+        <h2 className={heading}>Links</h2>
+        <LinksSetting {...place} value={linksText(project.webLinks)} />
+      </section>
+      <section className="flex flex-col gap-3">
+        <h2 className={heading}>Teilen und Verlauf</h2>
+        <SelectSetting
+          {...place}
+          setting="sharing"
+          label="Aufgaben teilen"
+          value={project.sharing}
+          options={[
+            { id: "editors", name: "Alle, die Aufgaben bearbeiten" },
+            { id: "managers", name: "Nur Verwalter" },
+          ]}
+          hint="Wer Aufgaben auch anderen Projekten zuordnen darf."
+        />
+        <SelectSetting
+          {...place}
+          setting="historyAccess"
+          label="Verlauf sehen"
+          value={project.historyAccess}
+          options={[
+            { id: "editors", name: "Alle ab Bearbeiter" },
+            { id: "managers", name: "Nur Verwalter" },
+          ]}
+          hint="Bei „Nur Verwalter“ sehen alle anderen von den Änderungen an Aufgaben und Seiten nur das Datum der letzten Änderung."
+          question={{
+            unless: "editors",
+            title: "Verlauf einschränken",
+            text: "Wer das Projekt nicht verwaltet, sieht den Verlauf und frühere Fassungen dann nicht mehr, nur noch das Datum der letzten Änderung.",
+            confirm: "Einschränken",
+          }}
         />
       </section>
-
-      {canManage && (
-        <section className="flex flex-col gap-4">
-          <h2 className="text-lg font-semibold">Mitglied hinzufügen</h2>
-          <p className="text-muted text-sm">
-            Nur Mitglieder des Workspace lassen sich hinzufügen. Vor der
-            Bestätigung steht, wer Zugriff erhält.
-          </p>
-          <AddMemberForms projectId={projectId} />
-        </section>
-      )}
-
-      <PlaceGroups kind="project" actor={actor} placeId={projectId} />
-
-      {canManage && (
-        <section className="flex flex-col gap-4">
-          <h2 className="text-lg font-semibold">Projekt verwalten</h2>
-          <RenameProjectForm
-            projectId={projectId}
-            version={project.version}
-            name={project.name}
-          />
-          {groups?.status === "ok" && groups.groups.length > 0 && (
-            <ResponsibleGroupForm
-              projectId={projectId}
-              version={project.version}
-              groupId={project.responsibleGroup?.id ?? ""}
-              groups={groups.groups}
-            />
-          )}
-          {project.sharing && (
-            <SharingForm
-              projectId={projectId}
-              version={project.version}
-              sharing={project.sharing}
-            />
-          )}
-          {!project.archived && (
-            <ArchiveProjectForm
-              projectId={projectId}
-              version={project.version}
-            />
-          )}
-        </section>
-      )}
+      <section className="flex flex-col gap-2.5">
+        <h2 className={heading}>Projekt abschließen</h2>
+        <ArchiveSetting
+          place={place.place}
+          name={project.name}
+          version={project.version}
+          archived={project.archived}
+        />
+        <DeleteSetting
+          place={place.place}
+          name={project.name}
+          version={project.version}
+          archived={project.archived}
+        />
+      </section>
     </>
   );
 }

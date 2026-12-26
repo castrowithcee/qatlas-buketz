@@ -21,6 +21,7 @@ import {
   EXECUTION_SHOWN_SQL,
   listItems,
   selectKnownTasks,
+  selectUnreached,
   whileCurrent,
   type ImportJob,
   type ItemPage,
@@ -193,6 +194,7 @@ async function executePart(
   const { rows: items } = await client.query<Item>(
     `SELECT number, data->>'id' AS id, outcome, overwrite, task_version AS version,
             COALESCE(result->'blockedBy', '[]') AS "blockedBy",
+            (result->>'descriptionRevision')::integer AS "descriptionRevision",
             COALESCE(result->'changes', '[]') AS changes,
             COALESCE(result->'errors', '[]') AS errors,
             jsonb_array_length(COALESCE(data->'comments', '[]')) > 0 AS "hasComments"
@@ -229,6 +231,8 @@ export type Item = {
   version: number | null;
   /** Ids of what the task waited for in the preview. */
   blockedBy: string[];
+  /** Of the description in the preview. Null for a new task. */
+  descriptionRevision: number | null;
   /** For a new task all it is to hold. */
   changes: Difference[];
   errors: LinkError[];
@@ -242,6 +246,11 @@ async function createTasks(
   items: Item[],
 ): Promise<Done[]> {
   const known = await selectKnownTasks(
+    client,
+    from,
+    items.map(({ id }) => id),
+  );
+  const unreached = await selectUnreached(
     client,
     from,
     items.map(({ id }) => id),
@@ -261,6 +270,8 @@ async function createTasks(
     } else if (existing) {
       const step = hasComments ? "comments" : "done";
       done.push({ number, step, executed: "unchanged" });
+    } else if (unreached.has(id)) {
+      reject([problem("forbidden")]);
     } else if (outcome === "invalid") {
       reject(errors.map((e) => problem(e.code, e.field, e.references)));
     } else if (outcome !== "new") {
@@ -431,7 +442,7 @@ async function setNewParent(
 
 async function addComments(
   client: PoolClient,
-  { importId }: ImportJob,
+  { importId, actor }: ImportJob,
   from: Origin,
   items: Item[],
 ): Promise<Done[]> {
@@ -481,6 +492,7 @@ async function addComments(
     }
     const added = await importComments(
       client,
+      actor,
       task.taskId,
       comments.map(({ comment: { author, createdAt, body } }) => ({
         author,
@@ -542,11 +554,20 @@ export const listExecution = (
   importId: string,
   input: ItemQuery & {
     result?: ExecutionResult;
+    /** Only tasks that were not taken over, in whole or in part. */
+    leftOut?: boolean;
     fields: readonly ExecutionField[];
   },
 ): Promise<ItemPage<Partial<ExecutionItem>>> =>
   listItems(actor, importId, input, {
     fields: Object.fromEntries(input.fields.map((f) => [f, ITEM_SQL[f]])),
     shown: EXECUTION_SHOWN_SQL,
-    filter: { by: "t.executed", value: input.result ?? null },
+    filters: [
+      input.leftOut
+        ? {
+            by: "(t.executed IN ('rejected', 'trashed') OR t.problems <> '[]')::text",
+            value: "true",
+          }
+        : { by: "t.executed", value: input.result },
+    ],
   });

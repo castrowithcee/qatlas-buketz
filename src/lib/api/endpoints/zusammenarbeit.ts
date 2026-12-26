@@ -1,31 +1,117 @@
 import { z } from "zod";
 import {
+  DEADLINE_KINDS,
+  DOMAIN_EVENTS,
+  PUBLIC_APP_EVENTS,
+  INSPECTION_EVENTS,
+  MAX_PUSH_DEVICES,
   MAX_UNREAD_COUNT,
   NOTIFICATION_DAYS,
+  NOTIFICATION_EVENTS,
   PERSON_NAME_MAX_LENGTH,
+  PUSH_DEVICE_NAME_MAX_LENGTH,
+  WATCH_STATES,
+  WORKSPACE_EVENTS,
 } from "@/lib/notifications/rules";
+import { WEBHOOK_URL_MAX_LENGTH } from "@/lib/webhooks/rules";
 import type { Endpoint } from "../contract";
 import { listQuery } from "../query";
 import { actorSchema, taskParamsSchema } from "./aufgaben";
+import { baseEntryParamsSchema } from "./base-entries";
+import { pageParamsSchema } from "./projektwissen";
+import { projectParamsSchema } from "./zugriff";
 
 const nextCursor = z.string().nullable().meta({
   description: "Cursor of the next page, null on the last page.",
 });
 
+const historyOnly =
+  "null unless the account may see the history there, because only then it may know who acted when. For a mention in a comment, and for a task or an entry of a base whose last event is a comment, it is always told.";
+const toldEvent = z.enum([
+  ...NOTIFICATION_EVENTS,
+  ...INSPECTION_EVENTS,
+  ...WORKSPACE_EVENTS,
+  ...DOMAIN_EVENTS,
+  ...PUBLIC_APP_EVENTS,
+]);
 const notificationShape = {
   id: z.uuid(),
-  event: z.enum(["mention"]).meta({
-    description: "mention: the comment mentions this account.",
+  event: toldEvent.meta({
+    description:
+      "The last thing that happened. mention: a comment, the description of a task or a page mentions this account. assignment: the task was assigned to it. comment: somebody commented on the task or on the entry of a base. status: the status of the task changed. new_task: a task was added to the project. page_change: title, type or content of the page changed. deadline_near: a deadline is tomorrow or in an hour. deadline_overdue: a deadline has passed. automation: a rule of a project of the task, or of the base of the entry, tells this account. inspection and inspection_rule: somebody looks into a personal area, or the rules for that change. area_deletion: the personal area of a former member will be deleted. workspace_deleted and workspace_restored: an owner deleted the workspace, which another one may take back until its time is over, or took it back. These five only for a signed-in person, never for a token. domain_lost and domain_ended: the DNS record of the domain of a public teamspace is missing, and the domain is served no longer. Only for a signed-in person who manages the teamspace. app_limit: a public app will soon take no more entries today. Only for a signed-in person who manages its base.",
   }),
-  actor: actorSchema,
+  events: z.array(toldEvent).meta({
+    description: "Everything that happened, each kind once.",
+  }),
+  count: z.int().meta({ description: "How often something happened." }),
+  actor: actorSchema.nullable().meta({
+    description: `Who did the last thing. ${historyOnly}`,
+  }),
   workspaceId: z.uuid(),
-  projectId: z.uuid().meta({
-    description: "A project of the task that the account sees.",
+  projectId: z.uuid().nullable().meta({
+    description:
+      "The project it is about. For a task or page a project where the account sees it, null for a page elsewhere.",
   }),
-  taskId: z.uuid(),
-  taskTitle: z.string(),
-  commentId: z.uuid(),
-  createdAt: z.string().meta({ description: "ISO 8601 in UTC." }),
+  projectName: z
+    .string()
+    .nullable()
+    .meta({ description: "The name of that project." }),
+  teamspaceId: z.uuid().nullable().meta({
+    description: "The teamspace the page lies in, null otherwise.",
+  }),
+  personalId: z.uuid().nullable().meta({
+    description: "The personal area the page lies in, null otherwise.",
+  }),
+  taskId: z.uuid().nullable().meta({
+    description:
+      "The task it is about, null otherwise. Without a task, a page, an entry of a base and deadlines it is about the project.",
+  }),
+  taskTitle: z.string().nullable(),
+  pageId: z.uuid().nullable().meta({
+    description: "The page it is about, null otherwise.",
+  }),
+  pageTitle: z.string().nullable(),
+  baseEntryId: z.uuid().nullable().meta({
+    description: "The entry of a base it is about, null otherwise.",
+  }),
+  baseEntryName: z.string().nullable().meta({
+    description:
+      "The value of the first field of that entry as text, null also when it is empty.",
+  }),
+  baseTableId: z
+    .uuid()
+    .nullable()
+    .meta({ description: "The table of that entry." }),
+  baseId: z.uuid().nullable().meta({ description: "The base of that entry." }),
+  baseName: z.string().nullable(),
+  commentId: z.uuid().nullable().meta({
+    description:
+      "The comment of the task or the entry with the mention, null for everything else. A mention of a task or an entry without it is in the description.",
+  }),
+  blockId: z.string().nullable().meta({
+    description:
+      "The block of the page with the mention, as in the page as JSON, null for everything else. It may be gone by now.",
+  }),
+  deadlines: z
+    .array(
+      z.object({
+        taskId: z.uuid(),
+        title: z.string(),
+        kind: z.enum(DEADLINE_KINDS),
+      }),
+    )
+    .nullable()
+    .meta({
+      description:
+        "Only for deadline_near and deadline_overdue, null otherwise: the tasks the account still sees, at most 100. tomorrow: due the next day. hour: due within an hour. overdue: passed. count and events tell of these tasks alone. With a single one taskId names it, with several taskId and projectId are null.",
+    }),
+  createdOn: z.string().meta({
+    description: "Calendar date in UTC of the last thing that happened.",
+  }),
+  createdAt: z
+    .string()
+    .nullable()
+    .meta({ description: `Its time, ISO 8601 in UTC. ${historyOnly}` }),
   readAt: z.string().nullable().meta({
     description: "ISO 8601 in UTC, null while it is unread.",
   }),
@@ -33,10 +119,23 @@ const notificationShape = {
 export const NOTIFICATION_CORE_FIELDS = [
   "id",
   "event",
+  "events",
+  "count",
   "actor",
+  "projectId",
+  "projectName",
   "taskId",
   "taskTitle",
+  "pageId",
+  "pageTitle",
+  "baseEntryId",
+  "baseEntryName",
+  "baseTableId",
+  "baseId",
+  "baseName",
   "commentId",
+  "blockId",
+  "createdOn",
   "createdAt",
   "readAt",
 ] as const;
@@ -62,6 +161,70 @@ export const notificationsReadSchema = z.strictObject({
   }),
 });
 
+const switches = {
+  inApp: z.boolean().meta({
+    description:
+      "Whether it shows in the app: in the list and in the number of unread ones.",
+  }),
+  onPhone: z.boolean().meta({
+    description:
+      "Whether it is sent to the devices on which the account turned notifications on. While there is none, and when sending fails for good, it shows in the app instead.",
+  }),
+};
+const notificationSettingSchema = z.object({
+  event: z.enum(NOTIFICATION_EVENTS),
+  ...switches,
+});
+export const notificationSettingParamsSchema = z.object({
+  event: z.enum(NOTIFICATION_EVENTS),
+});
+export const notificationSettingChangeSchema = z
+  .strictObject(switches)
+  .partial()
+  .refine(
+    ({ inApp, onPhone }) => inApp !== undefined || onPhone !== undefined,
+    { message: "Send 'inApp', 'onPhone' or both." },
+  );
+
+const publicKey = z.string().max(100);
+const deviceSchema = z.object({
+  id: z.uuid(),
+  name: z.string(),
+  createdAt: z.string().meta({ description: "ISO 8601 in UTC." }),
+});
+export const pushDeviceParamsSchema = z.object({ deviceId: z.uuid() });
+const subscriptionKey = z
+  .string()
+  .max(100)
+  .regex(/^[A-Za-z0-9_-]+$/)
+  .meta({ description: "base64url without padding." });
+export const pushSubscriptionSchema = z.strictObject({
+  endpoint: z.string().max(WEBHOOK_URL_MAX_LENGTH).meta({
+    description: "The address at the push service of the browser, https only.",
+  }),
+  keys: z.strictObject({ p256dh: subscriptionKey, auth: subscriptionKey }),
+  publicKey: publicKey.meta({
+    description: "The pushPublicKey that the subscription was made with.",
+  }),
+  name: z
+    .string()
+    .trim()
+    .min(1)
+    .max(PUSH_DEVICE_NAME_MAX_LENGTH)
+    .optional()
+    .meta({
+      description:
+        "What the list of devices calls it. Without it a name from the User-Agent.",
+    }),
+});
+
+export const watchSchema = z.strictObject({
+  state: z.enum(WATCH_STATES).meta({
+    description:
+      "watching: tell about it. muted: tell about nothing but mentions and assignments. none: tell only the person responsible.",
+  }),
+});
+
 const personShape = { id: z.uuid(), name: z.string() };
 const PERSON_FIELDS = ["id", "name"] as const;
 export const MENTIONABLE_CORE_FIELDS = PERSON_FIELDS;
@@ -74,6 +237,10 @@ export const mentionableListQuerySchema = listQuery(
       "Only people whose name contains this text, in upper or lower case.",
   }),
 });
+const mentionableListSchema = z.object({
+  data: z.array(z.object(personShape).partial()),
+  nextCursor,
+});
 export const mentionableCursorSchema = z.object({
   name: z.string(),
   id: z.uuid(),
@@ -81,14 +248,66 @@ export const mentionableCursorSchema = z.object({
 
 const NOTIFICATIONS = "/api/v1/notifications";
 const VISIBLE =
-  "Only those of this account, and only while the account and the token see the task: without access, and while the task is in the trash, they do not exist.";
+  "Only those of this account, and only while the account and the token see the task, page, project or entry of a base: without access, and while it is in the trash, they do not exist.";
+
+const ENTRY = "/api/v1/bases/{baseId}/tables/{tableId}/entries/{entryId}";
+const WATCHED = [
+  {
+    kind: "task",
+    params: taskParamsSchema,
+    told: "Comments and changes of the status. Whoever is responsible for the task is told without watching it.",
+  },
+  {
+    kind: "page",
+    params: pageParamsSchema,
+    told: "Changes of title, type and content.",
+  },
+  {
+    kind: "project",
+    params: projectParamsSchema,
+    told: "New tasks. Muting a project also mutes its pages, and those of its tasks that the account sees in no other project that is not muted, even if it watches them.",
+  },
+  {
+    kind: "entry",
+    path: ENTRY,
+    params: baseEntryParamsSchema,
+    told: "Comments. Whoever commented on the entry in person is told of later ones without watching it.",
+  },
+] as const;
+const watchEndpoints = WATCHED.flatMap((watched): Endpoint[] => {
+  const { kind, params, told } = watched;
+  const path =
+    "path" in watched
+      ? `${watched.path}/watch`
+      : `/api/v1/${kind}s/{${kind}Id}/watch`;
+  return [
+    {
+      method: "GET",
+      path,
+      summary: `Whether the account watches the ${kind}`,
+      description:
+        "Personal: nobody else learns of it. none unless it was set.",
+      params,
+      responses: { 200: watchSchema },
+    },
+    {
+      method: "PUT",
+      path,
+      summary: `Watch or mute the ${kind}`,
+      description: `For the account, whether it acts itself or through an agent. Needs nothing but to see the ${kind}. ${told} Muted, the account still hears of mentions and assignments.`,
+      params,
+      body: watchSchema,
+      responses: { 200: watchSchema },
+    },
+  ];
+});
 
 export const zusammenarbeitEndpoints: Endpoint[] = [
   {
     method: "GET",
     path: NOTIFICATIONS,
     summary: "The notifications of the account",
-    description: `The newest first. ${VISIBLE} They are deleted ${NOTIFICATION_DAYS} days after they arose, and with the comment they tell of.`,
+    description: `The newest first, without the right to see the history by day. ${VISIBLE} Each mention has its own; that of a comment goes with it, and several in one page or description by the same author are one. Deadlines are told to whoever is responsible for a task or watches it, at 8 o'clock of the account on the day before and after, and an hour before one with a time. Those of one morning share one notification per workspace. Everything else about one task, page, project or entry of a base is one notification as long as that is unread, and somebody who changes many tasks at once is told of with their project. Nobody is told what they did in person, but what their agents did. They are deleted ${NOTIFICATION_DAYS} days after the last thing they tell of.`,
     query: notificationListQuerySchema,
     responses: {
       200: z.object({
@@ -123,17 +342,85 @@ export const zusammenarbeitEndpoints: Endpoint[] = [
   },
   {
     method: "GET",
+    path: `${NOTIFICATIONS}/settings`,
+    summary: "What the account is told about, and where",
+    description:
+      "One entry for every event a notification can tell of. Personal: nobody else learns of it.",
+    responses: {
+      200: z.object({
+        events: z.array(notificationSettingSchema),
+        pushPublicKey: publicKey.nullable().meta({
+          description:
+            "The key for PushManager.subscribe() in a browser. Null when this instance sends nothing to phones: everything chosen for the phone then shows in the app.",
+        }),
+      }),
+    },
+  },
+  {
+    method: "PATCH",
+    path: `${NOTIFICATIONS}/settings/{event}`,
+    summary: "Choose where the account is told about an event",
+    description:
+      "For the account, whether it chooses itself or through an agent. Counts from the next event on. With both off the account is not told of it.",
+    params: notificationSettingParamsSchema,
+    body: notificationSettingChangeSchema,
+    responses: { 200: notificationSettingSchema },
+  },
+  {
+    method: "GET",
+    path: `${NOTIFICATIONS}/devices`,
+    summary: "The devices that get notifications of the account",
+    description: `Only in person, not with a token. The oldest first, at most ${MAX_PUSH_DEVICES}. A device belongs to the session in which it was signed up and goes with that.`,
+    responses: { 200: z.object({ data: z.array(deviceSchema) }) },
+  },
+  {
+    method: "POST",
+    path: `${NOTIFICATIONS}/devices`,
+    summary: "Send notifications of the account to this browser",
+    description: `Only in person, not with a token, for the session of the request. A browser belongs to the account that signed it up last. At most ${MAX_PUSH_DEVICES} devices, one more is refused with 409, like a subscription made with another key.`,
+    body: pushSubscriptionSchema,
+    responses: { 201: deviceSchema },
+    errors: [409],
+  },
+  {
+    method: "DELETE",
+    path: `${NOTIFICATIONS}/devices/{deviceId}`,
+    summary: "Send no more notifications to a device",
+    description: "Only in person, not with a token.",
+    params: pushDeviceParamsSchema,
+    responses: { 204: null },
+  },
+  ...watchEndpoints,
+  {
+    method: "GET",
     path: "/api/v1/tasks/{taskId}/mentionable",
-    summary: "The people who can be mentioned in comments of a task",
+    summary:
+      "The people who can be mentioned in the description and comments of a task",
     description:
       "By name. Everybody with access to a project of the task that this account sees, also through a group or as an owner of the workspace.",
     params: taskParamsSchema,
     query: mentionableListQuerySchema,
-    responses: {
-      200: z.object({
-        data: z.array(z.object(personShape).partial()),
-        nextCursor,
-      }),
-    },
+    responses: { 200: mentionableListSchema },
+  },
+  {
+    method: "GET",
+    path: "/api/v1/pages/{pageId}/mentionable",
+    summary: "The people who can be mentioned on a page",
+    description:
+      "By name. Everybody with access to the project or teamspace of the page, also through a group or as an owner of the workspace.",
+    params: pageParamsSchema,
+    query: mentionableListQuerySchema,
+    responses: { 200: mentionableListSchema },
+  },
+  {
+    method: "GET",
+    path: `${ENTRY}/mentionable`,
+    summary:
+      "The people who can be mentioned in the description and the comments of an entry",
+    description:
+      "By name. Everybody with access to the base, also through a group or as an owner of the workspace.",
+    params: baseEntryParamsSchema,
+    query: mentionableListQuerySchema,
+    responses: { 200: mentionableListSchema },
   },
 ];

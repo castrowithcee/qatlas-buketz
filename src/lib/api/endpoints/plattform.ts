@@ -57,8 +57,9 @@ export const plattformEndpoints: Endpoint[] = [
     method: "POST",
     path: "/api/v1/batch",
     summary: "Several writes in one call",
+    operationKey: true,
     description:
-      "Every operation is checked and answered like a single call, and one that fails does not stop the others. If one fails in a group with atomic: true, nothing of the group is applied and the others in it answer 409 group_rolled_back. Answers 200 as soon as the batch itself is valid, so read the status of each result. Each operation counts against the limit. Repeating the batch with its Idempotency-Key returns the stored results and executes only what ended with a 5xx. An operation cannot refer to the result of another one in the same batch.",
+      "Every operation is checked and answered like a single call, and one that fails does not stop the others. If one fails in a group with atomic: true, nothing of the group is applied and the others in it answer 409 group_rolled_back. Answers 200 as soon as the batch itself is valid, so read the status of each result. The batch counts as one request and each operation as one change. Where the limit of changes ends, that operation and all after it answer 429 and are not applied. Repeating the batch with its Idempotency-Key returns the stored results and executes only what ended with a 5xx or 429. An operation cannot refer to the result of another one in the same batch.",
     body: batchSchema,
     responses: {
       200: z.object({

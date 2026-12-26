@@ -1,6 +1,7 @@
 /** Test helper: valid pages made of everything that is awkward in Markdown. The same seed gives the same page. */
 
 import {
+  FORMAT_VERSION,
   CALLOUT_KINDS,
   PALETTE,
   REFERENCE_KINDS,
@@ -332,11 +333,34 @@ export function randomPage(
     }),
     () => ({ type: "file", attrs: { ...id(), file: target() } }),
     () => ({
-      type: "database",
+      type: "base",
       attrs: {
         ...id(),
-        database: target(),
+        base: target(),
         ...maybe(0.5, () => ({ view: target() })),
+      },
+    }),
+    () => ({
+      type: "app",
+      attrs: {
+        ...id(),
+        app: target(),
+        ...maybe(0.5, () => ({ start: target() })),
+      },
+    }),
+    () => ({ type: "board", attrs: { ...id(), board: target() } }),
+    () => ({
+      type: "form",
+      attrs: { ...id(), base: target(), form: target() },
+    }),
+    () => ({
+      type: "button",
+      attrs: {
+        ...id(),
+        base: target(),
+        field: target(),
+        entry: target(),
+        label: `Knopf${string()}`,
       },
     }),
     () => ({
@@ -425,5 +449,9 @@ export function randomPage(
       return pick(isPage && chance(0.3) ? pageLeaves : leaves)();
     });
   }
-  return { formatVersion: 1, type: "doc", ...content(blocks(0, 0, 3)) };
+  return {
+    formatVersion: FORMAT_VERSION,
+    type: "doc",
+    ...content(blocks(0, 0, 3)),
+  };
 }

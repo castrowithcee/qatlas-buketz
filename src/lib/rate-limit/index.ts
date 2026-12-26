@@ -1,9 +1,10 @@
 import { isIP } from "node:net";
+import type { PoolClient } from "pg";
 import { query } from "@/lib/db";
 
 /**
- * Request limits outside Better Auth, counted in its table auth_rate_limit so that all app
- * processes share them. Keys end in a path that Better Auth never uses ("<ip>|/einladung/…").
+ * Fixed windows, counted in the table auth_rate_limit so that all app processes share them. For what
+ * has to count in the transaction of its caller; everything else uses counting.ts.
  */
 
 export type RateLimitRule = { window: number; max: number };
@@ -49,27 +50,31 @@ function ipv6Network64(ip: string): string {
 }
 
 /**
- * Counts a request, or several at once as cost, in a fixed window and tells whether it stays within the rule. For these
- * keys last_request holds the start of the window; Better Auth prunes rows whose value is older
- * than its longest window, which is at least as long as any rule used here.
+ * Counts a request, or several at once as cost, in a fixed window and tells whether it stays within the rule.
+ * last_request holds the start of the window; app.delete_unused_rate_limits removes rows older than an
+ * hour, so no window may be longer.
  */
 export async function consumeRateLimit(
   key: string,
   rule: RateLimitRule,
   now: number = Date.now(),
   cost = 1,
+  /** Counts in the transaction of this client instead of on a connection of its own. */
+  client?: Pick<PoolClient, "query">,
 ): Promise<RateLimitResult> {
   const windowMs = rule.window * 1000;
-  const result = await query<{ count: number; last_request: string }>(
-    `INSERT INTO auth_rate_limit (key, count, last_request) VALUES ($1, $4, $2)
+  const statement = `INSERT INTO auth_rate_limit (key, count, last_request) VALUES ($1, $4, $2)
      ON CONFLICT (key) DO UPDATE SET
        count = CASE WHEN auth_rate_limit.last_request <= $2 - $3
                     THEN $4 ELSE auth_rate_limit.count + $4 END,
        last_request = CASE WHEN auth_rate_limit.last_request <= $2 - $3
                            THEN $2 ELSE auth_rate_limit.last_request END
-     RETURNING count, last_request`,
-    [key, now, windowMs, cost],
-  );
+     RETURNING count, last_request`;
+  const values = [key, now, windowMs, cost];
+  type Row = { count: number; last_request: string };
+  const result = await (client
+    ? client.query<Row>(statement, values)
+    : query<Row>(statement, values));
   const row = result.rows[0]!;
   const start = Number(row.last_request);
   return {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-import { API_RATE_LIMIT, type Endpoint } from "./contract";
+import type { Endpoint } from "./contract";
 import { endpoints } from "./endpoints";
 import { buildOpenApiDocument } from "./openapi";
 import { formatParam } from "./query";
@@ -46,9 +46,9 @@ describe("OpenAPI document", () => {
     expect(doc.components.responses.RateLimited.headers).toHaveProperty(
       "Retry-After",
     );
-    expect(doc.info.description).toContain(
-      `${API_RATE_LIMIT.max} requests per ${API_RATE_LIMIT.window} seconds`,
-    );
+    expect(doc.info.description).toContain('"requests" 600 per minute');
+    const search = doc.paths["/api/v1/search"]!.get as { description?: string };
+    expect(search.description).toContain('the limit "search"');
     for (const path of ["/api/v1/me", "/api/v1/workspaces"].map(
       (name) => doc.paths[name]!,
     )) {
@@ -84,11 +84,13 @@ describe("OpenAPI document", () => {
 });
 
 describe("lists", () => {
-  it("all offer TOON, other endpoints do not", () => {
+  it("all offer TOON, like summaries and nothing else", () => {
     for (const { method, path, query, responses } of endpoints) {
       const success = responses[200];
       const isList =
-        success instanceof z.ZodObject && "nextCursor" in success.shape;
+        path.endsWith("/entries/summary") ||
+        path.endsWith("/chart") ||
+        (success instanceof z.ZodObject && "nextCursor" in success.shape);
       expect(query?.shape.format === formatParam, path).toBe(isList);
       if (method !== "GET") continue;
       const content = (
@@ -103,7 +105,9 @@ describe("lists", () => {
               ? ["text/event-stream"]
               : success === "page"
                 ? ["text/markdown", "text/html", "application/json"]
-                : ["application/json"],
+                : success === "svg"
+                  ? ["image/svg+xml"]
+                  : ["application/json"],
       );
     }
   });

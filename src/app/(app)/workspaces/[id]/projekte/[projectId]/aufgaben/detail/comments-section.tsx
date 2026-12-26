@@ -1,7 +1,9 @@
 import { randomUUID } from "node:crypto";
-import { commentPage } from "./comment-data";
+import { commentPage } from "@/app/_ui/comments/comment-data";
+import { taskComments } from "./comment-data";
 import { CommentList } from "./comment-list";
 import type { TaskContext } from "./context";
+import { TornStand } from "./task-stand";
 
 /** The comments of a task; whoever sees the task reads them. */
 export async function CommentsSection({
@@ -11,8 +13,12 @@ export async function CommentsSection({
   task,
   focus,
 }: TaskContext) {
-  const page = await commentPage(actor, task.id, null, focus?.commentId);
-  if (!page) return null;
+  const page = await commentPage(
+    taskComments(actor, task.id),
+    { after: null },
+    focus?.commentId,
+  );
+  if (!page) return <TornStand />;
   return (
     <CommentList
       accountId={actor.accountId}

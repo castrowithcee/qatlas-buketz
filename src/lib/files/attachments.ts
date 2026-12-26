@@ -137,7 +137,8 @@ async function findPlace(
     Omit<Place, "status"> & { editable: boolean }
   >(
     `SELECT t.id AS "taskId", t.workspace_id AS "workspaceId", tp.project_id AS "projectId",
-            app.has_place_permission(tp.project_id, 'project.edit') AS editable
+            app.has_place_permission(tp.project_id, 'project.edit')
+              AND app.has_task_permission(t.id, 'project.edit') AS editable
        FROM task t JOIN task_project tp ON tp.task_id = t.id
       WHERE t.id = $1 AND tp.project_id = $2`,
     [taskId, projectId],
@@ -154,7 +155,12 @@ async function findPlace(
 const lockTask = (client: PoolClient, taskId: string) =>
   client.query("SELECT 1 FROM task WHERE id = $1 FOR NO KEY UPDATE", [taskId]);
 
-type AttachableFile = { id: string; name: string; withheld: boolean };
+type AttachableFile = {
+  id: string;
+  name: string;
+  projectId: string | null;
+  withheld: boolean;
+};
 
 /**
  * Keeps the virus scan from releasing or blocking the file until the end of the transaction, so that
@@ -166,7 +172,8 @@ async function lockFile(
   fileId: string,
 ): Promise<AttachableFile | null> {
   const file = await client.query<AttachableFile>(
-    "SELECT id, name, only_for IS NOT NULL AS withheld FROM file WHERE id = $1 FOR SHARE",
+    `SELECT id, name, project_id AS "projectId", only_for IS NOT NULL AS withheld
+       FROM file WHERE id = $1 FOR SHARE`,
     [fileId],
   );
   return file.rows[0] ?? null;
@@ -248,12 +255,15 @@ export function attachFile(
       taskId,
     ]);
     if (!task.rowCount) return { status: "not_found" as const };
-    const found = await client.query<{ projectId: string }>(
+    const found = await client.query<{ projectId: string | null }>(
       `SELECT project_id AS "projectId" FROM file WHERE id = $1`,
       [fileId],
     );
     if (!found.rows[0]) return { status: "file_not_found" as const };
-    const place = await findPlace(client, taskId, found.rows[0].projectId);
+    // A file of a teamspace lies in no project of any task.
+    const { projectId } = found.rows[0];
+    if (projectId === null) return { status: "file_elsewhere" as const };
+    const place = await findPlace(client, taskId, projectId);
     // Whoever sees the file also sees whether the task is in its project.
     if (place.status === "not_found") {
       return { status: "file_elsewhere" as const };
@@ -261,6 +271,10 @@ export function attachFile(
     if (place.status !== "ok") return place;
     const file = await lockFile(client, fileId);
     if (!file) return { status: "file_not_found" as const };
+    // It may have gone elsewhere with a page before the lock.
+    if (file.projectId !== projectId) {
+      return { status: "file_elsewhere" as const };
+    }
     const result = await insertAttachment(client, place, file);
     return { status: "attached" as const, ...result };
   });

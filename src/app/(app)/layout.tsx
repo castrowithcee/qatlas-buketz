@@ -1,5 +1,24 @@
+import { cookies } from "next/headers";
 import { AppFrame } from "@/app/_ui/app-frame";
-import { ownWorkspaces } from "./own-workspaces";
+import { devicePrefs } from "@/app/_ui/device-prefs";
+import { PushSync } from "@/app/_ui/push-sync";
+import { fileAction } from "@/app/_ui/files/actions";
+import { OpenAsProvider } from "@/app/_ui/open-as";
+import { saveOpenAsAction } from "@/app/_ui/open-as-actions";
+import { PublicMarksProvider } from "@/app/_ui/public-mark";
+import { getOpenAs } from "@/lib/accounts/open-as";
+import { getInstanceAdminStatus } from "@/lib/auth/instance-admin";
+import { requireSession } from "@/lib/auth/page";
+import { listPlaceSymbols } from "@/lib/symbols";
+import {
+  currentActor,
+  deletedWorkspaces,
+  ownWorkspaces,
+} from "./own-workspaces";
+
+// Taking a change back is offered on every page. An action that the page does not know would
+// be answered with the page that does, in place of the shown one.
+void [fileAction];
 
 // Not an access barrier: a layout is not rendered again on navigation, every page checks itself.
 export default async function AppLayout({
@@ -7,17 +26,80 @@ export default async function AppLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const workspaces = await ownWorkspaces();
+  const { user } = await requireSession();
+  const actor = await currentActor();
+  const [workspaces, deleted, symbols, { admin }, openAs, jar] =
+    await Promise.all([
+      ownWorkspaces(),
+      deletedWorkspaces(),
+      actor ? listPlaceSymbols(actor) : {},
+      getInstanceAdminStatus(user.id),
+      getOpenAs({ accountId: user.id }),
+      cookies(),
+    ]);
   return (
-    <AppFrame
-      workspaces={workspaces.map(({ id, name, projects, teamspaces }) => ({
-        id,
-        name,
-        projects,
-        teamspaces,
-      }))}
+    <PublicMarksProvider
+      marks={{
+        teamspaces: workspaces.flatMap((it) => it.publicMarks.teamspaces),
+        pages: workspaces.flatMap((it) => it.publicMarks.pages),
+      }}
     >
-      {children}
-    </AppFrame>
+      <AppFrame
+        account={{ id: user.id, name: user.name || user.email, admin }}
+        prefs={devicePrefs((name) => jar.get(name)?.value)}
+        symbols={symbols}
+        deleted={deleted}
+        workspaces={workspaces.map(
+          ({
+            id,
+            name,
+            canManageMembers,
+            canManageSettings,
+            canManageCatalogs,
+            canCreate,
+            canCreateTeamspace,
+            canCreateBase,
+            canRename,
+            canInspect,
+            hasPersonal,
+            hasShared,
+            personalPlaces,
+            ownPlaces,
+            projects,
+            teamspaces,
+            bases,
+            canManageGroups,
+            canManageRoles,
+            canViewUsage,
+          }) => ({
+            id,
+            name,
+            canManageMembers,
+            canManageSettings,
+            canManageCatalogs,
+            canCreate,
+            canCreateTeamspace,
+            canCreateBase,
+            canRename,
+            canInspect,
+            hasPersonal,
+            hasShared,
+            personalPlaces,
+            ownPlaces,
+            projects,
+            teamspaces,
+            bases,
+            canManageGroups,
+            canManageRoles,
+            canViewUsage,
+          }),
+        )}
+      >
+        <PushSync accountId={user.id} />
+        <OpenAsProvider initial={openAs} save={saveOpenAsAction}>
+          {children}
+        </OpenAsProvider>
+      </AppFrame>
+    </PublicMarksProvider>
   );
 }

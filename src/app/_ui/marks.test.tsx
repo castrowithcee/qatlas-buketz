@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { Actor, actorLabel } from "./actor";
 import { Icon } from "./icons";
 import { SaveMark } from "./save-state";
-import { Status } from "./status";
+import { Status, statusMark } from "./status";
 
 const account = { id: "1", name: "Anna Berg" };
 /** The markup without classes: what is left does not depend on colour. */
@@ -18,6 +18,13 @@ describe("marks", () => {
     expect(
       actorLabel({ type: "account", tokenName: null, account: null }),
     ).toBe("Gelöschtes Konto");
+  });
+
+  it("never takes a guest for a member, whatever they call themselves", () => {
+    const guest = (guestName: string) =>
+      actorLabel({ type: "guest", tokenName: null, guestName });
+    expect(guest(account.name)).toBe("Gast ‚Anna Berg‘");
+    expect(guest("")).toBe("Gast");
   });
 
   it("tells person and agent apart without colour", () => {
@@ -40,6 +47,41 @@ describe("marks", () => {
     );
     expect(new Set(shapes).size).toBe(3);
     expect(shapes[0]).toContain("Gleich");
+  });
+
+  it("gives every stage of the open statuses its own shape", () => {
+    const shapes = (
+      ["open", "active", "review", "done", "discarded"] as const
+    ).map((mark) =>
+      bare(<Status name="Gleich" category="open" mark={mark} />).replace(
+        / data-mark="\w+"/,
+        "",
+      ),
+    );
+    expect(new Set(shapes).size).toBe(5);
+  });
+
+  it.each([
+    [1, ["open"]],
+    [2, ["open", "active"]],
+    [3, ["open", "active", "review"]],
+    [5, ["open", "active", "active", "active", "review"]],
+  ])("marks %i open statuses by their order", (count, marks) => {
+    const open = Array.from({ length: count }, (_, at) => ({
+      id: `${at}`,
+      active: true,
+      category: "open" as const,
+    }));
+    const catalog = [
+      { id: "old", active: false, category: "open" },
+      ...open,
+      { id: "done", active: true, category: "done" },
+    ];
+    expect(open.map(({ id }) => statusMark(catalog, id, "open"))).toEqual(
+      marks,
+    );
+    expect(statusMark(catalog, "old", "open")).toBe("active");
+    expect(statusMark(catalog, "done", "done")).toBe("done");
   });
 
   it("tells the three save states apart by text", () => {

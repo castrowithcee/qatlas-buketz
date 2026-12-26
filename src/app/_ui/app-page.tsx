@@ -1,20 +1,47 @@
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
+import { PageHeader } from "./page-header";
+import { PlaceHead } from "./place-head";
 
 /**
  * A page inside the app frame. The pages before the sign-in use `Shell`. Content marked `data-wide`
  * gets the whole width.
  */
 export function AppPage({
-  title,
+  children,
+  ...header
+}: ComponentProps<typeof PageHeader> & { children: ReactNode }) {
+  return (
+    <main className="mx-auto flex w-full max-w-2xl flex-col gap-6 p-4 has-[[data-wide]]:max-w-none md:p-6">
+      <PageHeader {...header} />
+      {children}
+    </main>
+  );
+}
+
+/**
+ * A page of a place with areas: header, tabs and content stand close together over the whole width.
+ * The content keeps a readable width, unless it is marked `data-wide`. With `data-flush` it lies
+ * directly below the tabs and at the edges.
+ */
+export function PlacePage({
+  header,
+  tabs,
   children,
 }: {
-  title: string;
+  header: ReactNode;
+  /** A line, where the place has no areas to choose from. */
+  tabs?: ReactNode;
   children: ReactNode;
 }) {
   return (
-    <main className="mx-auto flex w-full max-w-2xl flex-col gap-6 p-4 has-[[data-wide]]:max-w-none md:p-8">
-      <h1 className="text-2xl font-semibold break-words">{title}</h1>
-      {children}
+    <main className="flex w-full min-w-0 flex-col">
+      <PlaceHead>
+        <div className="px-4 py-1 md:px-6 md:py-2.5">{header}</div>
+        {tabs ?? <div className="border-line border-b" />}
+      </PlaceHead>
+      <div className="flex w-full max-w-2xl min-w-0 flex-col gap-6 p-4 has-[[data-flush]]:max-w-none has-[[data-flush]]:gap-0 has-[[data-flush]]:p-0 has-[[data-wide]]:max-w-none has-[[data-wide]]:gap-2 has-[[data-wide]]:pt-2 md:px-6">
+        {children}
+      </div>
     </main>
   );
 }

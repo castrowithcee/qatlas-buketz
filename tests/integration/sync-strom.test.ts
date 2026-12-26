@@ -33,6 +33,7 @@ const tokens = {
   limited: createApiTokenValue(), // of peer, reaches only the second project
   revoked: createApiTokenValue(), // of peer, revoked during the test
   counted: createApiTokenValue(), // of peer, opens one stream and nothing else
+  full: createApiTokenValue(), // of peer, opens more streams than a token may
 };
 type Token = keyof typeof tokens;
 const ws = { main: randomUUID(), other: randomUUID() };
@@ -209,6 +210,7 @@ INSERT INTO app.api_token (user_id, name, token_hash, prefix) VALUES
     token("peer", ids.peer),
     token("revoked", ids.peer),
     token("counted", ids.peer),
+    token("full", ids.peer),
     token("outsider", ids.outsider),
   ].join(",")};`,
   );
@@ -418,38 +420,75 @@ DELETE FROM app.change WHERE workspace_id = '${ws.main}';`,
   });
 
   it("holds no connection of the pool, however many are open", async () => {
-    // The pool has ten.
+    // The pool has ten, and a token may send ten requests at the same time.
+    const session = { Cookie: sessionCookie() };
     const many = await Promise.all(
-      Array.from({ length: 15 }, () => open(bearer("peer"))),
+      Array.from({ length: 15 }, () => open(session)),
     );
     const answers = await Promise.all(
-      Array.from({ length: 12 }, () =>
+      Array.from({ length: 10 }, () =>
         fetch(new URL("/api/v1/workspaces", baseUrl), {
           headers: bearer("agent"),
           signal: AbortSignal.timeout(30_000),
         }),
       ),
     );
-    expect(answers.map(({ status }) => status)).toEqual(Array(12).fill(200));
+    expect(answers.map(({ status }) => status)).toEqual(Array(10).fill(200));
     const version = await rename("second");
     for (const stream of many) {
       await until(() => versions(stream, "second").includes(version));
     }
   });
 
+  it("ends a stream over the limit of a token, but none of the account", async () => {
+    const refused = {
+      event: "end",
+      data: { reason: "too_many_streams" },
+    };
+    const held = await Promise.all(
+      Array.from({ length: 10 }, () => open(bearer("full"))),
+    );
+    for (const { events } of held) expect(events[0]!.event).toBe("cursor");
+    const over = await open(bearer("full"));
+    expect(await ending(over)).toEqual(refused);
+    expect(over.events).toHaveLength(1);
+    for (const headers of [bearer("peer"), { Cookie: sessionCookie() }]) {
+      expect((await open(headers)).events[0]!.event).toBe("cursor");
+    }
+
+    held[0]!.leave();
+    // The server learns of it a moment later.
+    const first = await waitFor(
+      async () => (await open(bearer("full"))).events[0]!.event,
+      (event) => event === "cursor",
+      30_000,
+      500,
+    );
+    expect(first).toBe("cursor");
+  });
+
   it("counts only the opening against the limit", async () => {
     const stream = await open(bearer("counted"));
+    const token = `(SELECT id::text FROM app.api_token WHERE token_hash = '${tokens.counted.hash}')`;
+    const counted = () =>
+      psql(
+        "postgres",
+        `SELECT updated_at FROM app.rate_limit_counter WHERE key = 'token:' || ${token} || ':requests'`,
+      );
+    const opened = counted();
+    expect(opened).not.toBe("");
+    // An open stream is no running request either.
+    expect(
+      psql(
+        "postgres",
+        `SELECT count(*) FROM app.rate_limit_place WHERE key = 'token:' || ${token} || ':concurrent'`,
+      ),
+    ).toBe("0");
     for (const project of ["first", "second", "first"] as const) {
       const version = await rename(project);
       await until(() => versions(stream, project).includes(version));
     }
-    expect(
-      psql(
-        "postgres",
-        `SELECT count FROM app.auth_rate_limit WHERE key =
-          (SELECT id::text FROM app.api_token WHERE token_hash = '${tokens.counted.hash}') || '|/api/v1'`,
-      ),
-    ).toBe("1");
+    expect(counted()).toBe(opened);
   });
 
   // Last, because peer does not come back.

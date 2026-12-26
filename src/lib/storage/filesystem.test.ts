@@ -42,6 +42,16 @@ describe("storage keys", () => {
 });
 
 describe("filesystem storage", () => {
+  it("checks that it works, tells what is left and leaves nothing", async () => {
+    const storage = filesystemStorage(root);
+    expect((await storage.check()).freeBytes).toBeGreaterThan(0);
+    expect(await files()).toEqual([]);
+    await rm(join(root, ".tmp"), { recursive: true });
+    // Nothing can be written there.
+    await writeFile(join(root, ".tmp"), "");
+    await expect(storage.check()).rejects.toThrow();
+  });
+
   it("writes, reports size and checksum, reads and deletes", async () => {
     const storage = filesystemStorage(root);
     const key = createStorageKey();
@@ -57,6 +67,9 @@ describe("filesystem storage", () => {
     });
     expect(await storage.stat(key)).toEqual({ size: content.length });
     expect(await buffer(await storage.read(key))).toEqual(content);
+    expect(await buffer(await storage.read(key, { start: 1, end: 3 }))).toEqual(
+      content.subarray(1, 4),
+    );
     expect(await files()).toEqual([key.split("/")[2]]);
 
     await storage.delete(key);

@@ -20,7 +20,7 @@ trap 'rm -f "$dump" "$archive" "$list"' EXIT
 # longer names them, so only contents that are really lost are still missing on the last attempt.
 for attempt in 1 2 3; do
   pg_dump --format=custom --file="$dump"
-  versions="$(file_versions "$dump")"
+  versions="$(file_versions "$dump"; import_contents "$dump")"
   [[ -n "$versions" && "$driver" = filesystem ]] || break
   cut -f 1 <<< "$versions" > "$list"
   missing="$(while read -r key; do [ -f "/data/files/$key" ] || echo "$key"; done < "$list")"
@@ -50,3 +50,6 @@ elif [ "$driver" = s3 ]; then
 fi
 mv "$dump" "/backups/$name.dump"
 echo "backup written: $name.dump ($(stat -c %s "/backups/$name.dump") bytes)"
+# Tells the app when, and is no part of the backup: a schema from before knows nothing of it.
+PGCONNECT_TIMEOUT=10 psql -XqAt -c "SELECT app.record_backup()" > /dev/null ||
+  echo "The backup is complete, but the overview of the instance does not show it, see the message above." >&2

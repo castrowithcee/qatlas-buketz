@@ -3,6 +3,7 @@ import { STATUS_CATEGORIES } from "@/lib/catalogs/rules";
 import { FIELD_TYPES } from "@/lib/fields/value";
 import {
   COMMENT_MAX_LENGTH,
+  DEADLINE_PERIODS,
   DESCRIPTION_MAX_LENGTH,
   PRIORITIES,
   SECTION_NAME_MAX_LENGTH,
@@ -11,16 +12,26 @@ import {
   TASK_GROUPS,
   TASK_SORTS,
   TITLE_MAX_LENGTH,
-  normalizeTaskDate,
+  WORKSPACE_TASK_GROUPS,
   type TaskGrouping,
   type TaskOrder,
-  type TaskSort,
 } from "@/lib/tasks/rules";
 import { MAX_MENTIONS, MENTION_PREFIX } from "@/lib/notifications/rules";
 import { versionField, type Endpoint } from "../contract";
 import { customFieldsChangeSchema, customFieldsSchema } from "../custom-fields";
+import {
+  anyOf,
+  customFieldsParam,
+  dateParam,
+  fieldName,
+  fieldOr,
+  orderParam,
+  orNone,
+} from "../params";
 import { fieldsParam, listQuery } from "../query";
-import { projectParamsSchema } from "./zugriff";
+import { mentionFormat } from "./mention-format";
+import { linksFieldSchema } from "./verweise";
+import { projectParamsSchema, workspaceParamsSchema } from "./zugriff";
 
 const dateSchema = z
   .union([
@@ -42,15 +53,16 @@ const dateSchema = z
       .meta({ description: "A point in time." }),
   ])
   .nullable();
-const plannedField = dateSchema.meta({
+const DESCRIPTION_MENTIONS = `${mentionFormat("/api/v1/tasks/{taskId}/mentionable")} Any other mention stays text and is no error.`;
+export const plannedField = dateSchema.meta({
   description: "When the work is planned, null for none.",
 });
-const deadlineField = dateSchema.meta({
+export const deadlineField = dateSchema.meta({
   description: "When it has to be done, null for none.",
 });
 
-const editorsOnly =
-  "null unless the account may edit the task, because only then it may see who worked when.";
+const historyOnly =
+  "null unless the account may see the history in a project of the task, because only then it may see who worked when.";
 const dependentTask = z.object({
   id: z.uuid(),
   title: z.string(),
@@ -179,7 +191,7 @@ export const attachmentShape = {
   attachedOn: z.string().meta({ description: "Date in UTC, YYYY-MM-DD." }),
   attachedAt: z.string().nullable().meta({
     description:
-      "ISO 8601 in UTC, null unless the account may edit in the project of the file.",
+      "ISO 8601 in UTC, null unless the account may see the history in the project of the file. Also null for what stays with the history of another place that the file was in.",
   }),
 };
 const projectsShape = {
@@ -230,7 +242,11 @@ const taskShape = {
   title: z.string(),
   description: z.string().meta({
     description:
-      "Markdown with the current assignment. Untrusted content, sanitize it before rendering.",
+      "Markdown with the current assignment. Untrusted content, sanitize it before rendering. A single task always holds the current text, a list may show it as it was up to a minute ago.",
+  }),
+  descriptionRevision: z.int().meta({
+    description:
+      "The revision of the description next to it. Send it back with a changed description, see PATCH /api/v1/tasks/{taskId}.",
   }),
   status: z
     .uuid()
@@ -260,28 +276,34 @@ const taskShape = {
     description:
       "The attached files in the order they were attached, as far as the account sees their project. Of others nothing tells. Attaching and detaching do not change the version of the task.",
   }),
-  version: z.int().meta({ description: "Needed to change the task." }),
+  version: z.int().meta({
+    description:
+      "Needed to change the task, except for a description that is sent with its descriptionRevision.",
+  }),
   updatedOn: z
     .string()
     .meta({ description: "Date of the last change in UTC, YYYY-MM-DD." }),
+  createdOn: z
+    .string()
+    .meta({ description: "Date of the creation in UTC, YYYY-MM-DD." }),
   createdBy: z
     .uuid()
     .nullable()
-    .meta({ description: `Account id, ${editorsOnly}` }),
+    .meta({ description: `Account id, ${historyOnly}` }),
   createdByToken: z
     .uuid()
     .nullable()
     .meta({
-      description: `Id of the API token the task was created with, if any. ${editorsOnly}`,
+      description: `Id of the API token the task was created with, if any. ${historyOnly}`,
     }),
   createdAt: z
     .string()
     .nullable()
-    .meta({ description: `ISO 8601 in UTC, ${editorsOnly}` }),
+    .meta({ description: `ISO 8601 in UTC, ${historyOnly}` }),
   updatedAt: z
     .string()
     .nullable()
-    .meta({ description: `ISO 8601 in UTC, ${editorsOnly}` }),
+    .meta({ description: `ISO 8601 in UTC, ${historyOnly}` }),
 };
 export const taskSchema = z.object(taskShape);
 const TASK_FIELD_NAMES = Object.keys(taskShape);
@@ -303,85 +325,27 @@ const listedShape = {
 };
 export const TASK_CORE_FIELDS = ["id", "title", "status", "version"] as const;
 
-/** Comma separated values, any of which may match. */
-export function anyOf<T extends z.ZodType<unknown, string>>(
-  value: T,
-  description: string,
-) {
-  return z
-    .string()
-    .transform((list) => list.split(","))
-    .pipe(z.array(value).max(50))
-    .optional()
-    .meta({ description: `${description} Comma separated: any of them.` });
-}
-
-const filterValue = z.union([z.string(), z.number(), z.boolean(), z.null()]);
-/** A JSON object in the query string, because the values keep their types there. */
-const customFieldsFilter = z
-  .string()
-  .transform((text, ctx) => {
-    try {
-      return JSON.parse(text) as unknown;
-    } catch {
-      ctx.addIssue({ code: "custom", message: "Expected a JSON object." });
-      return z.NEVER;
-    }
-  })
-  .pipe(
-    z.record(
-      z.uuid(),
-      z.union([
-        filterValue.transform((value) => [value]),
-        z.array(filterValue).min(1).max(50),
-      ]),
-    ),
-  )
-  .optional()
-  .meta({
-    description:
-      'Only tasks with these values: a JSON object of fieldId to a value or a list of values, any of which may match. null matches an empty field. Example: {"<fieldId>": ["<optionId>", null]}. A multi_select matches when it holds one of the named options.',
-  });
-
-const FIELD_NAME = /^customFields\.([0-9a-fA-F-]{36})$/;
 const sortParam = z
-  .union([
-    z.enum(TASK_SORTS),
-    z
-      .string()
-      .regex(FIELD_NAME)
-      .refine((value) => z.uuid().safeParse(value.split(".")[1]).success),
-  ])
+  .union([z.enum(TASK_SORTS), fieldName])
   .default("createdAt")
   .meta({
     description:
-      "Default createdAt. position is the order of the project, which is also the order within each section. deadline counts an all-day deadline to the end of its day in UTC and puts tasks without one last in both directions. updatedAt has only the precision of a day for accounts that may not edit tasks in the project. customFields.<fieldId> sorts by a custom field, empty ones last in both directions: options by their order, accounts by name, texts by their first 100 characters.",
+      "Default createdAt. position is the order of the project, which is also the order within each section. deadline counts an all-day deadline to the end of its day in UTC and puts tasks without one last in both directions. updatedAt has only the precision of a day for accounts that may not see the history in the project. customFields.<fieldId> sorts by a custom field, empty ones last in both directions: options by their order, accounts by name, texts by their first 100 characters.",
   });
 
 /** What a checked sort parameter names. */
 export function taskOrder(sort: string): TaskOrder {
-  const fieldId = FIELD_NAME.exec(sort)?.[1];
-  return fieldId ? { fieldId } : (sort as TaskSort);
+  return fieldOr<TaskOrder>(sort);
 }
 
-const orNone = z.union([z.literal("none").transform(() => null), z.uuid()]);
-const deadlineFilter = z
-  .string()
-  .refine(
-    (value) =>
-      value === "overdue" ||
-      value === "none" ||
-      normalizeTaskDate({ date: value }) !== null,
-    "Expected overdue, none or a date YYYY-MM-DD.",
-  )
-  .transform((value) =>
-    value === "overdue" || value === "none" ? value : { until: value },
-  )
-  .optional()
-  .meta({
-    description:
-      "overdue: the status has the category open and the deadline has passed. none: tasks without a deadline. YYYY-MM-DD: deadline up to and including this day in UTC. An all-day deadline counts to the end of its day in UTC.",
-  });
+const UNTIL =
+  "none: tasks without a deadline. YYYY-MM-DD: deadline up to and including this day in UTC. An all-day deadline counts to the end of its day in UTC.";
+const OVERDUE =
+  "overdue: the status has the category open and the deadline has passed.";
+const deadlineFilter = dateParam(
+  ["overdue", "none"],
+  "Expected overdue, none or a date YYYY-MM-DD.",
+).meta({ description: `${OVERDUE} ${UNTIL}` });
 
 /** The filters of the list and of the counts. */
 const taskFilterShape = {
@@ -404,7 +368,7 @@ const taskFilterShape = {
     `Only tasks with this priority: ${PRIORITIES.join(", ")}.`,
   ),
   deadline: deadlineFilter,
-  customFields: customFieldsFilter,
+  customFields: customFieldsParam("tasks"),
   blocked: z
     .enum(["true", "false"])
     .transform((value) => value === "true")
@@ -450,33 +414,73 @@ export const taskListQuerySchema = listQuery(
 ).extend({
   ...taskFilterShape,
   sort: sortParam,
-  order: z
-    .enum(["asc", "desc"])
-    .default("asc")
-    .meta({ description: "Default asc." }),
+  order: orderParam,
 });
 
 export const taskCountQuerySchema = z.strictObject({
   ...taskFilterShape,
-  groupBy: z
-    .union([
-      z.enum(TASK_GROUPS),
-      z
-        .string()
-        .regex(FIELD_NAME)
-        .refine((value) => z.uuid().safeParse(value.split(".")[1]).success),
-    ])
-    .meta({
-      description:
-        "What to count by. customFields.<fieldId> takes a single_select, person or checkbox field of the tasks in the project.",
-    }),
+  groupBy: z.union([z.enum(TASK_GROUPS), fieldName]).meta({
+    description:
+      "What to count by. customFields.<fieldId> takes a single_select, person or checkbox field of the tasks in the project.",
+  }),
 });
 
 /** What a checked groupBy parameter names. */
-export function taskGrouping(groupBy: string): TaskGrouping {
-  const fieldId = FIELD_NAME.exec(groupBy)?.[1];
-  return fieldId ? { fieldId } : (groupBy as TaskGrouping);
+export function taskGrouping<G = TaskGrouping>(groupBy: string): G {
+  return fieldOr<G>(groupBy);
 }
+
+const PERIODS =
+  "past: passed, but the status is no longer open. today, thisWeek, nextWeek, later: not passed yet, on this day, later in this week, in the next one or after it. A deadline lies in exactly one of these periods. Days and weeks, Monday to Sunday, are those of UTC.";
+const workspaceFilterShape = {
+  ...taskFilterShape,
+  project: anyOf(
+    z.uuid(),
+    "Only tasks in this project, also when it is archived. Without it the tasks of all projects of the workspace that are not archived. The id of a project the account does not see finds nothing, like an unknown one.",
+  ),
+  assignee: anyOf(
+    z.union([z.literal("me"), orNone]),
+    "Only tasks assigned to this account: me for the own one, none for those assigned to nobody.",
+  ),
+  deadline: dateParam(
+    [...DEADLINE_PERIODS, "none"],
+    `Expected ${DEADLINE_PERIODS.join(", ")}, none or a date YYYY-MM-DD.`,
+  ).meta({ description: `${OVERDUE} ${PERIODS} ${UNTIL}` }),
+  section: anyOf(
+    orNone,
+    "Only tasks in this section of one of the projects, none for those that are in one of them without a section.",
+  ),
+};
+export const WORKSPACE_TASK_CORE_FIELDS = [
+  ...TASK_CORE_FIELDS,
+  "projects",
+] as const;
+export const workspaceTaskListQuerySchema = listQuery(
+  TASK_FIELD_NAMES,
+  WORKSPACE_TASK_CORE_FIELDS,
+).extend({
+  ...workspaceFilterShape,
+  sort: sortParam.meta({
+    description:
+      "Default createdAt. position is the order within a project, of several projects the first place counts. deadline counts an all-day deadline to the end of its day in UTC and puts tasks without one last in both directions. updatedAt has only the precision of a day unless the account may edit in every project it asks for. customFields.<fieldId> sorts by a custom field of any project the account sees, empty ones last in both directions: options by their order, accounts by name, texts by their first 100 characters.",
+  }),
+  order: orderParam,
+});
+export const workspaceTaskCountQuerySchema = z.strictObject({
+  ...workspaceFilterShape,
+  groupBy: z.union([z.enum(WORKSPACE_TASK_GROUPS), fieldName]).meta({
+    description:
+      "What to count by. A task counts in each of its projects or sections, as far as the filters let them through. customFields.<fieldId> takes a single_select, person or checkbox field of the tasks in any project the account sees.",
+  }),
+});
+
+/** The query parameters of the list and of the counts that a saved view keeps. */
+export const workspaceViewOptionsSchema = z.strictObject({
+  ...workspaceFilterShape,
+  sort: sortParam,
+  order: orderParam,
+  groupBy: workspaceTaskCountQuerySchema.shape.groupBy.optional(),
+});
 
 /** A cursor belongs to the order it was made in. */
 export function taskCursorSchema(sort: string, order: string) {
@@ -496,7 +500,7 @@ const contentShape = {
     .string()
     .optional()
     .meta({
-      description: `Markdown, at most ${DESCRIPTION_MAX_LENGTH} characters.`,
+      description: `Markdown, at most ${DESCRIPTION_MAX_LENGTH} characters. ${DESCRIPTION_MENTIONS}`,
     }),
   type: z.uuid().nullable().optional().meta({
     description: "An active task type of the workspace, null for none.",
@@ -541,25 +545,50 @@ export const dependencyParamsSchema = taskParamsSchema.extend({
 export const taskQuerySchema = z.strictObject({
   fields: fieldsParam(TASK_FIELD_NAMES, TASK_FIELD_NAMES),
 });
+/** Of one task, which can also tell its links. */
+export const taskReadQuerySchema = z.strictObject({
+  fields: fieldsParam([...TASK_FIELD_NAMES, "links"], TASK_FIELD_NAMES),
+});
 export const taskChangeSchema = z
   .strictObject({
-    version: versionField,
+    version: versionField.meta({
+      description:
+        "The version this change is based on. Required here or in If-Match, but not for a description with its descriptionRevision and nothing else.",
+    }),
     title: titleField.optional(),
     status: z
       .uuid()
       .optional()
       .meta({ description: "An active status of the workspace." }),
     ...contentShape,
+    description: contentShape.description.meta({
+      description: `The whole text as Markdown, at most ${DESCRIPTION_MAX_LENGTH} characters. Send it with descriptionRevision. ${DESCRIPTION_MENTIONS}`,
+    }),
+    descriptionRevision: z.int().min(0).max(999_999_999).optional().meta({
+      description:
+        "The revision of the description that the new one was made from. What others wrote since is kept and joined with it.",
+    }),
   })
   .refine(
     (change) =>
       Object.entries(change).some(
-        ([key, value]) => key !== "version" && value !== undefined,
+        ([key, value]) =>
+          key !== "version" &&
+          key !== "descriptionRevision" &&
+          value !== undefined,
       ),
     "Send at least one change besides 'version'.",
+  )
+  .refine(
+    ({ description, descriptionRevision }) =>
+      descriptionRevision === undefined || description !== undefined,
+    {
+      path: ["descriptionRevision"],
+      message: "It belongs to a description.",
+    },
   );
 
-const entryOrder = z
+export const entryOrder = z
   .enum(["asc", "desc"])
   .default("asc")
   .meta({ description: "By time. Default asc, desc starts with the newest." });
@@ -585,20 +614,27 @@ export const authorSchema = z.union([
     }),
 ]);
 
-const commentShape = {
+/** What the comments of a task and of an entry of a base share. mentionable as in commentBody. */
+export const commentParts = (mentionable: string) => ({
   id: z.uuid(),
-  task: z.uuid().meta({ description: "Id of the task." }),
-  author: authorSchema,
-  body: z.string().nullable().meta({
-    description:
-      "Markdown, null for a deleted comment. Untrusted content, sanitize it before rendering. A link to buketz:account/<account id> mentions that account, its text is not checked: take the name from GET /api/v1/tasks/{taskId}/mentionable.",
-  }),
+  body: z
+    .string()
+    .nullable()
+    .meta({
+      description: `Markdown, null for a deleted comment. Untrusted content, sanitize it before rendering. A link to buketz:account/<account id> mentions that account, its text is not checked: take the name from GET ${mentionable}.`,
+    }),
   createdAt: z.string().meta({ description: "ISO 8601 in UTC." }),
   editedAt: timeOrNull.meta({ description: "Time of the last edit." }),
   deletedAt: timeOrNull.meta({ description: "Set for a deleted comment." }),
   version: z
     .int()
     .meta({ description: "Needed to change or delete the comment." }),
+});
+const TASK_MENTIONABLE = "/api/v1/tasks/{taskId}/mentionable";
+const commentShape = {
+  ...commentParts(TASK_MENTIONABLE),
+  task: z.uuid().meta({ description: "Id of the task." }),
+  author: authorSchema,
 };
 export const commentSchema = z.object(commentShape);
 export const COMMENT_CORE_FIELDS = [
@@ -632,7 +668,15 @@ const historyShape = {
   createdAt: z.string().meta({
     description: "ISO 8601 in UTC. Entries of one change share it.",
   }),
+  automation: z
+    .object({ id: z.uuid().nullable(), projectId: z.uuid().nullable() })
+    .nullable()
+    .meta({
+      description:
+        "Not null when a rule of a project made the change for the account in actor. Both ids are null unless the account may manage the project of the rule, and once the rule is deleted.",
+    }),
 };
+export const historyEntrySchema = z.object(historyShape);
 export const HISTORY_CORE_FIELDS = [
   "id",
   "field",
@@ -640,6 +684,7 @@ export const HISTORY_CORE_FIELDS = [
   "newValue",
   "actor",
   "createdAt",
+  "automation",
 ] as const;
 export const historyListQuerySchema = listQuery(
   Object.keys(historyShape),
@@ -651,7 +696,7 @@ export function entryCursorSchema(order: string) {
   return z.object({ order: z.literal(order), id: z.uuid() });
 }
 
-const versionNumber = z.coerce.number().int().min(1).max(999_999_999);
+export const versionNumber = z.coerce.number().int().min(1).max(999_999_999);
 const versionShape = {
   number: z.int().meta({
     description:
@@ -663,7 +708,11 @@ const versionShape = {
   }),
   author: actorSchema.nullable().meta({
     description:
-      "Who wrote this text, null when it dates from before that was recorded.",
+      "Who wrote this text, the last one of several. Null when it dates from before that was recorded.",
+  }),
+  actors: z.array(actorSchema).meta({
+    description:
+      "Everybody who changed something since the version before, in the order they began. Empty when that was not recorded.",
   }),
   createdAt: timeOrNull.meta({
     description: "ISO 8601 in UTC, null together with author.",
@@ -674,6 +723,7 @@ export const VERSION_CORE_FIELDS = [
   "number",
   "title",
   "author",
+  "actors",
   "createdAt",
 ] as const;
 export const versionListQuerySchema = listQuery(
@@ -721,24 +771,38 @@ export const versionRestorationSchema = z.strictObject({
   version: versionField,
 });
 
-const MENTION_FORMAT = `Mention a person with an inline link [@Name](${MENTION_PREFIX}<account id>), outside of code. Only the id counts. It notifies whoever GET /api/v1/tasks/{taskId}/mentionable lists, at most ${MAX_MENTIONS} accounts per comment and each of them once. Any other mention stays text and is no error. A change notifies only accounts that were not mentioned before.`;
-const commentBody = z.string().meta({
-  description: `Markdown, not empty, at most ${COMMENT_MAX_LENGTH} characters. ${MENTION_FORMAT}`,
-});
+/** mentionable: the path that lists whom a comment there can mention. */
+const commentBody = (mentionable: string) =>
+  z.string().meta({
+    description: `Markdown, not empty, at most ${COMMENT_MAX_LENGTH} characters. Mention a person with an inline link [@Name](${MENTION_PREFIX}<account id>), outside of code. Only the id counts. The form of a description counts as well. It notifies whoever GET ${mentionable} lists, at most ${MAX_MENTIONS} accounts per comment and each of them once. Any other mention stays text and is no error. A change notifies only accounts that were not mentioned before.`,
+  });
+export const newCommentSchema = (mentionable: string) =>
+  z.strictObject({ body: commentBody(mentionable) });
+export const changedCommentSchema = (mentionable: string) =>
+  z.strictObject({
+    version: versionField,
+    body: commentBody(mentionable),
+  });
 export const commentParamsSchema = z.object({ commentId: z.uuid() });
-export const commentCreationSchema = z.strictObject({ body: commentBody });
-export const commentChangeSchema = z.strictObject({
-  version: versionField,
-  body: commentBody,
-});
+export const commentCreationSchema = newCommentSchema(TASK_MENTIONABLE);
+export const commentChangeSchema = changedCommentSchema(TASK_MENTIONABLE);
 
 const trashedShape = {
   id: z.uuid(),
   title: z.string(),
-  deletedAt: z.string().meta({ description: "ISO 8601 in UTC." }),
-  deletedBy: actorSchema,
-  restorableUntil: z.string().meta({
-    description: "ISO 8601 in UTC. After that the task is deleted for good.",
+  deletedAt: z.string().nullable().meta({
+    description:
+      "ISO 8601 in UTC. null unless the account may see the history in a project of the task.",
+  }),
+  deletedOn: z
+    .string()
+    .meta({ description: "Date of the deletion in UTC, YYYY-MM-DD." }),
+  deletedBy: actorSchema.nullable().meta({
+    description: "null like deletedAt.",
+  }),
+  restorableUntil: z.string().nullable().meta({
+    description:
+      "ISO 8601 in UTC. After that the task is deleted for good. Where deletedAt is null, only the day, at 00:00 UTC. null when the workspace keeps its trash without an end.",
   }),
   deletedWith: z.uuid().nullable().meta({
     description:
@@ -753,7 +817,17 @@ export const trashCursorSchema = z.object({
   key: z.string().regex(/^\d{1,18}$/),
   id: z.uuid(),
 });
-export const taskRestorationSchema = z.strictObject({ version: versionField });
+const restorationTarget = z.uuid().meta({
+  description:
+    "A project of the same workspace. The tasks are in this one alone afterwards.",
+});
+export const taskRestorationSchema = z.strictObject({
+  version: versionField,
+  projectId: restorationTarget.optional(),
+});
+export const taskRestorationPreviewQuerySchema = z.strictObject({
+  projectId: restorationTarget,
+});
 
 export const sectionSchema = z.object({
   id: z.uuid(),
@@ -803,35 +877,89 @@ export const sharingPreviewQuerySchema = z.strictObject({
       "What to look at. Default: remove for a project the task is in, otherwise add. add for a project it is in tells about the tasks below that are not.",
   }),
 });
-export const sharingPreviewSchema = z.union([
-  z.object({
-    change: z.literal("add"),
-    newReaders: z
-      .array(
-        z.object({
-          id: z.uuid(),
-          name: z.string(),
-          role: z.string().meta({ description: "Role in the project." }),
-          external: z
-            .boolean()
-            .meta({ description: "A guest of the workspace." }),
-        }),
-      )
-      .meta({
-        description:
-          "Members of the project who do not see the task or one of those below yet and would see all of it.",
-      }),
-    subtasks: subtasksField,
-  }),
-  z.object({
-    change: z.literal("remove"),
-    releasesAssignee: z.boolean().meta({
-      description:
-        "Whether the assignee of the task or of one of those below may edit it only through this project. It then belongs to nobody.",
+const newReadersField = z
+  .array(
+    z.object({
+      id: z.uuid(),
+      name: z.string(),
+      role: z.string().meta({ description: "Role in the project." }),
+      external: z.boolean().meta({ description: "A guest of the workspace." }),
     }),
-    subtasks: subtasksField,
+  )
+  .meta({
+    description:
+      "Who does not see the task or one of those below yet and would see all of it: members of the project that it comes into, or of one in a personal area that has it when it leaves the last project of the team.",
+  });
+const personalAndTeamField = z.boolean().meta({
+  description:
+    "Whether both a project of the team and one in a personal area that the account sees have the task or one of those below, now or afterwards. As long as a project of the team has it, only who has access to one of those sees and edits it, in the personal project too, and fields that only personal projects use are hidden.",
+});
+export const sharingPreviewSchema = z.object({
+  change: z.enum(["add", "remove"]),
+  newReaders: newReadersField,
+  releasesAssignee: z.boolean().meta({
+    description:
+      "Whether the assignee of the task or of one of those below may no longer edit it then. It then belongs to nobody.",
   }),
-]);
+  personalAndTeam: personalAndTeamField,
+  subtasks: subtasksField,
+});
+const moveRevert = z.strictObject({
+  tasks: z.array(z.uuid()).meta({ description: "The only tasks that move." }),
+  stayed: z.array(z.uuid()).meta({
+    description: "Those of them that stay in the project they leave as well.",
+  }),
+});
+export const projectMoveSchema = z.strictObject({
+  version: versionField,
+  to: z.uuid().meta({ description: "The project the task moves into." }),
+  scope: scopeField,
+  customFields: customFieldsChangeSchema,
+  revert: moveRevert.optional().meta({
+    description:
+      "To move back: send undo of the answer of the move. Required fields are not checked then.",
+  }),
+});
+export const projectMovePreviewQuerySchema = z.strictObject({
+  to: z.uuid(),
+  scope: scopeField,
+});
+export const projectMovePreviewSchema = z.object({
+  newReaders: newReadersField,
+  losesAccess: z.boolean().meta({
+    description:
+      "Whether a member of the project it leaves would no longer see one of the tasks.",
+  }),
+  releasesAssignee: z.boolean().meta({
+    description:
+      "Whether an assignee may no longer edit one of the tasks. It then belongs to nobody.",
+  }),
+  personalAndTeam: personalAndTeamField,
+  subtasks: subtasksField,
+});
+const movedSchema = z.object({
+  released: z.array(z.object({ taskId: z.uuid(), assignee: z.uuid() })).meta({
+    description: "The assignments that ended with the move.",
+  }),
+  placement: z
+    .object({ section: z.uuid().nullable(), after: z.uuid().nullable() })
+    .meta({
+      description:
+        "Where the task stood in the project it left, as moving it within a project takes it.",
+    }),
+  undo: z
+    .object({
+      from: z.uuid(),
+      to: z.uuid(),
+      scope: z.enum(SUBTREE_SCOPES),
+      version: z.int(),
+      revert: moveRevert,
+    })
+    .meta({
+      description:
+        "Moves back what was moved: the same request on the project from, with the other values as its body.",
+    }),
+});
 export const placementSchema = z.object({
   task: z.uuid(),
   project: z.uuid(),
@@ -859,16 +987,23 @@ export const placementChangeSchema = z
   );
 
 const TASKS = "/api/v1/projects/{projectId}/tasks";
+const WORKSPACE_TASKS = "/api/v1/workspaces/{workspaceId}/tasks";
 const TASK = "/api/v1/tasks/{taskId}";
 const DEPENDENCY = `${TASK}/blocked-by/{blockerId}`;
 const VERSIONS = `${TASK}/versions`;
 const VERSION_RIGHTS =
   "Needs the permission to see the history in a project of the task, which editors and managers have.";
+const SAVED_TOGETHER =
+  "What people write in a description is saved together: five minutes after their last change, 30 minutes after the first one at the latest, and before the title changes. What an agent writes is saved at once, after what others had written before.";
 const PLACEMENT = `${TASKS}/{taskId}`;
 const TASK_PROJECT = `${TASK}/projects/{projectId}`;
 const SHARING_RIGHTS =
-  "Adding needs the permission to edit in this project and in one the task is in, removing only in this one. A project whose sharing is managers needs the permission to manage it instead.";
+  "Adding needs the permission to edit in this project and in one the task is in, removing only in this one and at the task, from a project in a personal area only seeing the task. A project whose sharing is managers needs the permission to manage it instead.";
+const TEAM_DECIDES =
+  "As long as a project of the team has the task, only who has access to one of those sees and edits it, a project in a personal area gives no right to it. Fields that only projects in personal areas use do not count meanwhile: their values are kept, but neither shown nor changed.";
 const ALL_OR_NOTHING = `When the account may not do it with one of these tasks, nothing changes: the message names those it sees and the number of the others. At most ${SUBTREE_MAX_TASKS} tasks below at once, otherwise 409.`;
+const RESTORE_ELSEWHERE =
+  "The tasks are in this project alone afterwards, also where they were in several. That needs the permission to edit in every project they leave and in this one, or to manage it where its sharing is managers. When it is missing for one, nothing changes: the message names the projects that the account sees and the number of the others. Field values stay, sections and files of the projects they leave do not come along, and an assignee who may not edit in this project is removed. 409 for an archived project.";
 const SECTIONS = "/api/v1/projects/{projectId}/sections";
 const SECTION = `${SECTIONS}/{sectionId}`;
 const COMMENTS = `${TASK}/comments`;
@@ -878,6 +1013,9 @@ const DEPENDENCY_RIGHTS =
 
 const DONE_RULE =
   "409 required_fields_missing when a status of the category done is set while a field that a project of the task requires is empty after the change. Other categories are not affected.";
+
+const DESCRIPTION_RULE =
+  "Change the description by sending the whole new text with the descriptionRevision it was made from. That needs no version and leaves the version of the task, so it neither causes a version_conflict for others nor suffers one. What others wrote since is joined with it, and the answer holds the result with its new descriptionRevision. 409 block_conflict changes nothing, because the change would remove or rebuild a part that others changed, and 409 revision_expired because the revision was replaced more than 24 hours ago: both carry the description as it is now in current. A description with version but without descriptionRevision still works and counts for the version. What others wrote with a revision meanwhile is kept there as well, otherwise the answer is version_conflict with current.";
 
 export const aufgabenEndpoints: Endpoint[] = [
   {
@@ -920,6 +1058,45 @@ export const aufgabenEndpoints: Endpoint[] = [
     },
   },
   {
+    method: "GET",
+    path: WORKSPACE_TASKS,
+    summary: "The tasks of all projects in a workspace",
+    description:
+      "For every member of the workspace: the tasks of all projects it sees, filtered and sorted, paged with limit and cursor. A task in several projects is listed once and names those the account sees, archived ones too. Several filters all have to match. Keep sort, order and filters while following a cursor.",
+    params: workspaceParamsSchema,
+    query: workspaceTaskListQuerySchema,
+    responses: {
+      200: z.object({
+        data: z.array(z.object(taskShape).partial()),
+        nextCursor: z.string().nullable().meta({
+          description: "Cursor of the next page, null on the last page.",
+        }),
+      }),
+    },
+  },
+  {
+    method: "GET",
+    path: "/api/v1/workspaces/{workspaceId}/task-counts",
+    summary: "Count the tasks of all projects in a workspace by group",
+    description:
+      "For every member of the workspace. Counts exactly what the list of its tasks returns with the same filters, per value of groupBy and in no meaningful order. By project and by section a task counts in each group it belongs to, so their sum can exceed the number of tasks. Groups without tasks are left out.",
+    params: workspaceParamsSchema,
+    query: workspaceTaskCountQuerySchema,
+    responses: {
+      200: z.object({
+        data: z.array(
+          z.object({
+            value: z.union([z.string(), z.boolean()]).nullable().meta({
+              description:
+                "Id of the project, section, status, account, task type or option, the priority, the period of the deadline as the filter names it, or the state of a checkbox. null: tasks without a value.",
+            }),
+            count: z.int(),
+          }),
+        ),
+      }),
+    },
+  },
+  {
     method: "POST",
     path: TASKS,
     summary: "Create a task in a project",
@@ -936,20 +1113,23 @@ export const aufgabenEndpoints: Endpoint[] = [
     path: TASK,
     summary: "One task",
     description:
-      "For every member of a project of the task. Without fields it carries all of them.",
+      "For every member of a project of the task. Without fields it carries all of them. To change the description, keep its descriptionRevision and send both with PATCH.",
     params: taskParamsSchema,
-    query: taskQuerySchema,
-    responses: { 200: taskSchema.partial() },
+    query: taskReadQuerySchema,
+    responses: {
+      200: taskSchema.extend({ links: linksFieldSchema }).partial(),
+    },
   },
   {
     method: "PATCH",
     path: TASK,
     summary: "Change a task",
-    description: `Needs the permission to edit in a project of the task. What is not sent stays. A status, type or label that became inactive can stay, but not be chosen anew. Returns the task with its new version, which stays the same when nothing changed. ${DONE_RULE} A task with open subtasks can be done: openSubtasks in the answer tells how many there are, and they keep their status.`,
+    description: `Needs the permission to edit in a project of the task. What is not sent stays. ${DESCRIPTION_RULE} A status, type or label that became inactive can stay, but not be chosen anew. Returns the task with its new version, which stays the same when nothing changed. ${DONE_RULE} A task with open subtasks can be done: openSubtasks in the answer tells how many there are, and they keep their status.`,
     params: taskParamsSchema,
     body: taskChangeSchema,
     responses: { 200: taskSchema },
     versioned: true,
+    errors: [503],
     batch: async () =>
       (await import("@/app/api/v1/tasks/[taskId]/route")).PATCH,
   },
@@ -976,8 +1156,7 @@ export const aufgabenEndpoints: Endpoint[] = [
     method: "POST",
     path: `${TASK}/restore`,
     summary: "Restore a task from the trash",
-    description:
-      "Brings the task back to all of its projects with its comments, history, values and dependencies, and with it the tasks below that were deleted together with it. What had been deleted before stays in the trash. Needs the permission to edit in a project of each of them, otherwise nothing changes. A task that another one took along can come back alone, without a parent until that one is restored too. 404 for a task that is not in the trash.",
+    description: `Brings the task back to all of its projects with its comments, history, values and dependencies, and with it the tasks below that were deleted together with it. What had been deleted before stays in the trash. Needs the permission to edit in a project of each of them, otherwise nothing changes. A task that another one took along can come back alone, without a parent until that one is restored too. 404 for a task that is not in the trash. With projectId: ${RESTORE_ELSEWHERE}`,
     params: taskParamsSchema,
     body: taskRestorationSchema,
     responses: { 200: taskSchema.extend(subtreeShape) },
@@ -985,10 +1164,29 @@ export const aufgabenEndpoints: Endpoint[] = [
   },
   {
     method: "GET",
+    path: `${TASK}/restore/preview`,
+    summary: "What restoring a task in a project would do",
+    description: `Who would see the tasks then, and how many come back along. Refused like the restoration with projectId. ${RESTORE_ELSEWHERE}`,
+    params: taskParamsSchema,
+    query: taskRestorationPreviewQuerySchema,
+    responses: {
+      200: z.object({
+        subtasks: subtasksField,
+        newReaders: newReadersField,
+        releasesAssignee: z.boolean().meta({
+          description:
+            "Whether the assignee of the task or of one of those below may not edit in the project. It then belongs to nobody.",
+        }),
+      }),
+    },
+    errors: [409],
+  },
+  {
+    method: "GET",
     path: "/api/v1/projects/{projectId}/trash/tasks",
     summary: "The deleted tasks of a project",
     description:
-      "Needs the permission to edit in the project. The last deleted task comes first. A task stays for 30 days.",
+      "Needs the permission to edit in the project. The last deleted task comes first. The workspace sets how long a task stays, 30 days unless changed.",
     params: projectParamsSchema,
     query: trashListQuerySchema,
     responses: {
@@ -1044,7 +1242,7 @@ export const aufgabenEndpoints: Endpoint[] = [
     method: "GET",
     path: `${TASK_PROJECT}/preview`,
     summary: "What sharing a task would do",
-    description: `For a project the task is not in: who would see it then. For one it is in: what removing it does. Counts the tasks below that would change along, and is refused like the change itself. ${SHARING_RIGHTS} 409 for an archived project and for the last one of a task.`,
+    description: `For a project the task is not in: who would see it then. For one it is in: what removing it does. ${TEAM_DECIDES} Counts the tasks below that would change along, and is refused like the change itself. ${SHARING_RIGHTS} 409 for an archived project and for the last one of a task.`,
     params: placementParamsSchema,
     query: sharingPreviewQuerySchema,
     responses: { 200: sharingPreviewSchema },
@@ -1054,7 +1252,7 @@ export const aufgabenEndpoints: Endpoint[] = [
     method: "PUT",
     path: TASK_PROJECT,
     summary: "Add a task to a further project",
-    description: `The project must belong to the same workspace and not be archived. Its members then see the whole task with its comments. ${SHARING_RIGHTS} Takes everything below the task along unless scope is task. ${ALL_OR_NOTHING} Returns the task with its new version. What is in the project already stays as it is.`,
+    description: `The project must belong to the same workspace and not be archived. Its members then see the whole task with its comments. ${TEAM_DECIDES} When it comes from a personal area into the team, an assignee who may not edit it there is removed. ${SHARING_RIGHTS} Takes everything below the task along unless scope is task. ${ALL_OR_NOTHING} Returns the task with its new version. What is in the project already stays as it is. Coming into a project of a personal area or leaving one keeps the version, because nobody else is told of it.`,
     params: placementParamsSchema,
     body: taskSharingSchema,
     responses: { 200: taskSchema.extend(subtreeShape) },
@@ -1072,6 +1270,32 @@ export const aufgabenEndpoints: Endpoint[] = [
     query: taskRemovalQuerySchema,
     responses: { 200: z.object(subtreeShape) },
     versioned: true,
+  },
+  {
+    method: "GET",
+    path: `${TASK_PROJECT}/move/preview`,
+    summary: "What moving a task to another project would do",
+    description: `{projectId} is the project the task leaves. Is refused like the move itself, except for required fields. ${TEAM_DECIDES} ${SHARING_RIGHTS}`,
+    params: placementParamsSchema,
+    query: projectMovePreviewQuerySchema,
+    responses: { 200: projectMovePreviewSchema },
+    errors: [409],
+  },
+  {
+    method: "POST",
+    path: `${TASK_PROJECT}/move`,
+    summary: "Move a task to another project",
+    description: `The task leaves {projectId} and is in the project to afterwards, at its end; its other projects stay. Where it is in to already it only leaves. Needs the rights of adding to to and of removing from {projectId}. Takes the tasks below along that are in {projectId}, unless scope is task. ${ALL_OR_NOTHING} 409 required_fields_missing when to requires a field that is empty on a task that joins it; customFields fills those of the task itself in the same request. An assignee who may not edit the task then is removed.`,
+    params: placementParamsSchema,
+    body: projectMoveSchema,
+    responses: {
+      200: taskSchema.extend(subtreeShape).extend(movedSchema.shape),
+    },
+    versioned: true,
+    batch: async () =>
+      (
+        await import("@/app/api/v1/tasks/[taskId]/projects/[projectId]/move/route")
+      ).POST,
   },
   {
     method: "GET",
@@ -1130,8 +1354,7 @@ export const aufgabenEndpoints: Endpoint[] = [
     method: "GET",
     path: `${TASK}/history`,
     summary: "The history of a task",
-    description:
-      "Every change with who made it, from what and to what. Needs the permission to see the history in a project of the task, which editors and managers have.",
+    description: `Every change with who made it, from what and to what. ${SAVED_TOGETHER} That makes one entry, of who wrote last. Needs the permission to see the history in a project of the task, which editors and managers have.`,
     params: taskParamsSchema,
     query: historyListQuerySchema,
     responses: {
@@ -1145,7 +1368,7 @@ export const aufgabenEndpoints: Endpoint[] = [
     method: "GET",
     path: VERSIONS,
     summary: "The versions of title and description of a task",
-    description: `Every text the task had, with who wrote it. ${VERSION_RIGHTS}`,
+    description: `Earlier texts of the task, with who wrote them. A new title makes a version at once. ${SAVED_TOGETHER} Each time that makes a version, unless the text is the one of the version before. ${VERSION_RIGHTS}`,
     params: taskParamsSchema,
     query: versionListQuerySchema,
     responses: {
@@ -1176,11 +1399,12 @@ export const aufgabenEndpoints: Endpoint[] = [
     method: "POST",
     path: `${VERSIONS}/{number}/restore`,
     summary: "Restore an earlier title and description",
-    description: `${VERSION_RIGHTS} Also needs the permission to edit. Changes title and description only, as a new version; none is deleted. version is that of the task. Returns the task, unchanged when it has this text already.`,
+    description: `${VERSION_RIGHTS} Also needs the permission to edit. Changes title and description only, as a new version; none is deleted. version is that of the task. Replaces the whole description, whatever its descriptionRevision. Returns the task, unchanged when it has this text already.`,
     params: versionParamsSchema,
     body: versionRestorationSchema,
     responses: { 200: taskSchema },
     versioned: true,
+    errors: [503],
   },
   {
     method: "GET",

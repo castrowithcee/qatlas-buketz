@@ -4,7 +4,11 @@ export const LOSS_KINDS = [
   /** The block itself. A single column counts as `columns`. */
   "image",
   "file",
-  "database",
+  "base",
+  "app",
+  "board",
+  "form",
+  "button",
   "bookmark",
   "callout",
   "details",
@@ -21,6 +25,8 @@ export const LOSS_KINDS = [
   "mention",
   "underline",
   "color",
+  /** What a changed block holds beside what its author was given of a shared page. */
+  "hidden",
 ] as const;
 export type LossKind = (typeof LOSS_KINDS)[number];
 

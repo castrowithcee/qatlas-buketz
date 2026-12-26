@@ -1,0 +1,63 @@
+import { describe, expect, it } from "vitest";
+import type { PageHistoryEntry } from "@/lib/pages";
+import { pageHistoryItem } from "./page-history-data";
+
+const entry = (rest: Partial<PageHistoryEntry>): PageHistoryEntry => ({
+  number: 4,
+  title: "Neu",
+  type: "plan",
+  reason: "change",
+  name: null,
+  format: null,
+  revision: null,
+  actors: [],
+  createdAt: "2026-12-24T11:00:00.000Z",
+  hasContent: false,
+  isFirst: false,
+  before: { title: "Neu", type: "plan" },
+  ...rest,
+});
+const item = (rest: Partial<PageHistoryEntry>) =>
+  pageHistoryItem(entry(rest), (id) => id.toUpperCase());
+
+describe("pageHistoryItem", () => {
+  it("names title and type before and after", () => {
+    expect(item({ before: { title: "Alt", type: "bericht" } })).toMatchObject({
+      kind: "details",
+      text: "hat den Titel von „Alt“ auf „Neu“ geändert und den Typ von „BERICHT“ auf „PLAN“ geändert",
+      version: undefined,
+    });
+  });
+
+  it("lets only an entry with content be compared", () => {
+    expect(item({ isFirst: true, before: null })).toMatchObject({
+      kind: "content",
+      text: "hat die Seite angelegt",
+      version: undefined,
+      alone: true,
+    });
+    expect(item({ hasContent: true, reason: "agent" })).toMatchObject({
+      kind: "content",
+      text: "hat die Seite bearbeitet",
+      note: "Änderung eines Agenten",
+      version: 4,
+      alone: false,
+    });
+    expect(
+      item({ hasContent: true, reason: "requested", name: "Abnahme" }),
+    ).toMatchObject({ note: "Von Hand gesichert: Abnahme", alone: true });
+  });
+
+  it("takes an entry behind a hidden one neither for the first nor for more than it is", () => {
+    expect(item({ before: null })).toMatchObject({
+      kind: "details",
+      text: "hat den Titel oder den Typ geändert",
+      alone: false,
+    });
+    expect(item({ hasContent: true, before: null })).toMatchObject({
+      kind: "content",
+      text: "hat die Seite bearbeitet",
+      version: 4,
+    });
+  });
+});

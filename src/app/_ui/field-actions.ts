@@ -1,11 +1,13 @@
 import { refresh } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import type { Outcome } from "@/app/_ui/entry-table";
 import type { FieldFormState } from "@/app/_ui/field-admin";
 import type { ConversionState } from "@/app/_ui/field-conversion";
 import { getSessionActor } from "@/lib/auth/access";
 import { SIGN_IN_PATH } from "@/lib/auth/routes";
 import { COLORS } from "@/lib/catalogs";
+import { TEAMSPACE_DESCRIPTION_MAX_LENGTH } from "@/lib/teamspaces/rules";
 import {
   changeField,
   changeOption,
@@ -26,6 +28,10 @@ import {
 
 export const field = (form: FormData, name: string) =>
   String(form.get(name) ?? "");
+
+/** A form sends line breaks as CRLF, which would count twice against the limit. */
+export const textField = (form: FormData, name: string) =>
+  field(form, name).replace(/\r\n/g, "\n");
 
 /** The member of a fixed list a field names; anything else was not sent by the page. */
 export function choice<T extends string>(
@@ -59,6 +65,7 @@ export const MESSAGES: Record<Refusal, string> = {
   forbidden: "Dafür fehlt dir die Berechtigung.",
   totp_required: "Richte zuerst die Zwei-Faktor-Anmeldung ein.",
   invalid_name: "Der Name ist leer oder länger als 100 Zeichen. Kürze ihn.",
+  invalid_description: `Die Beschreibung ist länger als ${TEAMSPACE_DESCRIPTION_MAX_LENGTH} Zeichen. Kürze sie.`,
   invalid_project: "Dieses Projekt gibt es nicht. Lade die Seite neu.",
   type_change: "Den Typ ändert nur die Umwandlung des Feldes.",
   no_options: "Dieses Feld hat keine Optionen. Lade die Seite neu.",
@@ -79,13 +86,14 @@ export function answer(
   return { tone, message, form, attempt: (previous?.attempt ?? 0) + 1 };
 }
 
-/** Saves the name, or archives or brings back, as the pressed button says. */
+/** Saves name and description, or archives or brings back, as the pressed button says. */
 export async function changeFieldFromForm(
   previous: FieldFormState,
   form: FormData,
   forbidden: string,
 ): Promise<FieldFormState> {
   const name = field(form, "name");
+  const description = textField(form, "description");
   const intent = form.get("intent");
   const result = await changeField(
     await actor(),
@@ -97,7 +105,7 @@ export async function changeFieldFromForm(
         ? { archived: true }
         : intent === "restore"
           ? { archived: false }
-          : { name }),
+          : { name, description }),
     },
   );
   if (result.status === "changed") {
@@ -109,64 +117,88 @@ export async function changeFieldFromForm(
     previous,
     "error",
     message(result.status, forbidden),
-    name === field(form, "baseName") ? undefined : { name },
+    // Only what was changed, so that the rest follows the current state.
+    name === field(form, "baseName") &&
+      description === textField(form, "baseDescription")
+      ? undefined
+      : {
+          name: name === field(form, "baseName") ? undefined : name,
+          description:
+            description === textField(form, "baseDescription")
+              ? undefined
+              : description,
+        },
   );
 }
 
-export async function createOptionFromForm(
-  previous: FieldFormState,
+const CONFLICT =
+  "Der Eintrag wurde inzwischen geändert. Prüfe den aktuellen Stand und versuche es erneut.";
+
+/** What a row of a table gets for the result of a change. */
+function outcome(
+  result: { status: Refusal | "created" | "changed"; currentVersion?: number },
+  forbidden: string,
+): Awaited<Outcome> {
+  if (result.status === "created" || result.status === "changed") {
+    refresh();
+    return;
+  }
+  if (result.status === "version_conflict") refresh();
+  return {
+    message:
+      result.status === "version_conflict"
+        ? CONFLICT
+        : message(result.status, forbidden),
+    version: result.currentVersion,
+  };
+}
+
+/** Renames, archives or brings back, as the form names. */
+export async function changeFieldEntry(
   form: FormData,
   forbidden: string,
-): Promise<FieldFormState> {
-  const entered = {
-    name: field(form, "name"),
-    color: choice(form, "color", COLORS),
-  };
+): Outcome {
+  const result = await changeField(
+    await actor(),
+    field(form, "workspaceId"),
+    field(form, "fieldId"),
+    {
+      version: Number(field(form, "version")),
+      ...(form.has("archived")
+        ? {
+            archived: choice(form, "archived", ["true", "false"]) === "true",
+          }
+        : { name: field(form, "name") }),
+    },
+  );
+  return outcome(result, forbidden);
+}
+
+export async function createOptionEntry(
+  form: FormData,
+  forbidden: string,
+): Outcome {
   const result = await createOption(
     await actor(),
     field(form, "workspaceId"),
     field(form, "fieldId"),
-    entered,
+    { name: field(form, "name"), color: choice(form, "color", COLORS) },
   );
-  if (result.status !== "created") {
-    return answer(
-      previous,
-      "error",
-      message(result.status, forbidden),
-      entered,
-    );
-  }
-  refresh();
-  return answer(previous, "info", `„${result.option.name}“ angelegt.`);
+  return outcome(result, forbidden);
 }
 
-/** Saves name and color, or does what the pressed button or the drop says. */
-export async function changeOptionFromForm(
-  previous: FieldFormState,
+/** Changes what the form names: name, color, place or activity. */
+export async function changeOptionEntry(
   form: FormData,
   forbidden: string,
-): Promise<FieldFormState> {
-  const intent = form.get("intent");
+): Outcome {
   const change: Omit<Parameters<typeof changeOption>[4], "version"> = {};
-  switch (intent) {
-    case "up":
-      change.after = field(form, "upAfter") || null;
-      break;
-    case "down":
-      change.after = field(form, "downAfter");
-      break;
-    case "move":
-      change.after = field(form, "after") || null;
-      break;
-    case "deactivate":
-      change.active = false;
-      break;
-    case "activate":
-      change.active = true;
-      break;
-    default:
-      change.name = field(form, "name");
-      change.color = choice(form, "color", COLORS);
+  if (form.has("name")) change.name = field(form, "name");
+  if (form.has("color")) change.color = choice(form, "color", COLORS);
+  // Empty is the front.
+  if (form.has("after")) change.after = field(form, "after") || null;
+  if (form.has("active")) {
+    change.active = choice(form, "active", ["true", "false"]) === "true";
   }
   const result = await changeOption(
     await actor(),
@@ -175,33 +207,7 @@ export async function changeOptionFromForm(
     field(form, "optionId"),
     { ...change, version: Number(field(form, "version")) },
   );
-  if (result.status === "changed") {
-    refresh();
-    return answer(previous, "info", "Gespeichert.");
-  }
-  if (result.status === "version_conflict") refresh();
-  const edited =
-    intent !== "move" &&
-    (field(form, "name") !== field(form, "baseName") ||
-      field(form, "color") !== field(form, "baseColor"));
-  return answer(
-    previous,
-    "error",
-    message(result.status, forbidden),
-    // Only what was changed, so that the rest follows the current state.
-    edited
-      ? {
-          name:
-            field(form, "name") === field(form, "baseName")
-              ? undefined
-              : field(form, "name"),
-          color:
-            field(form, "color") === field(form, "baseColor")
-              ? undefined
-              : choice(form, "color", COLORS),
-        }
-      : undefined,
-  );
+  return outcome(result, forbidden);
 }
 
 const LOST_PAGE = 20;

@@ -4,7 +4,17 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { buildSync } from "esbuild";
 import { afterAll, describe, expect, it } from "vitest";
-import { mergeWrite, openPage, prepareWrite, renderPage } from "./index";
+import {
+  convertDescription,
+  findDescriptionBase,
+  mergeDescription,
+  mergeWrite,
+  openDescription,
+  openPage,
+  prepareDescription,
+  prepareWrite,
+  renderPage,
+} from "./index";
 import { after, pageOf, store, textOf } from "./test-page";
 import { ProcessPool, type PoolOptions } from "./process-pool";
 
@@ -15,6 +25,31 @@ const paragraph = (text: string) => ({
 });
 
 describe("the conversion process", { timeout: 60_000 }, () => {
+  it("reads, prepares and merges a description", async () => {
+    const text = "* a\n* b";
+    const base = { format: 0 as const, taskId: "task", text };
+    const [a, b] = await Promise.all([
+      prepareDescription({ base, text: "* A\n* b" }),
+      prepareDescription({ base, text: "* a\n* B" }),
+    ]);
+    if (!a.ok || !b.ok) throw new Error("not written");
+    expect(a.converted).toEqual(await convertDescription(base));
+    const updates = [a.converted!, a.change!.update];
+    const result = await mergeDescription({
+      current: { format: 1, updates },
+      plan: b.plan!,
+      changedBlocks: a.change!.blocks,
+    });
+    if (!result.ok) throw new Error("not merged");
+    const changes = [a.change!.update, result.change!.update];
+    expect(
+      await openDescription({ format: 1, updates: [a.converted!, ...changes] }),
+    ).toEqual({ ok: true, text: "* A\n* B" });
+    expect(
+      await findDescriptionBase({ oldest: base, changes, text: "* A\n* b\n" }),
+    ).toEqual({ ok: true, changes: 1 });
+  });
+
   it("reads, prepares and merges", async () => {
     const base = store([paragraph("Eins zwei drei")]);
     const write = (markdown: string) => prepareWrite({ base, markdown });
@@ -107,7 +142,7 @@ it("works in a bundled program and lets it end", () => {
   expect(execFileSync(process.execPath, [program], { encoding: "utf8" })).toBe(
     "true\n",
   );
-}, 60_000);
+});
 
 it("ends with the program that has started it, even if that is killed", async () => {
   const options = { processes: 1, queue: 1, timeoutMs: 60_000, heapMb: 64 };
@@ -144,7 +179,7 @@ it("ends with the program that has started it, even if that is killed", async ()
   } finally {
     parent.kill("SIGKILL");
   }
-}, 60_000);
+});
 
 const waitForEnd = (pid: number) =>
   expect

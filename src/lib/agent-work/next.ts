@@ -5,6 +5,7 @@ import {
   DEADLINE_END_SQL,
   DEPENDENCY_SQL,
   HIERARCHY_SQL,
+  IS_BEING_WRITTEN_SQL,
   IS_CLAIMED_SQL,
   selectTask,
   TASK_FIELDS,
@@ -23,8 +24,9 @@ export type NextTaskFilter = {
 };
 
 /**
- * The next task to work on: open, no milestone, not blocked, without open subtasks, not claimed
- * and editable for the actor. A deleted task is hidden by the policies.
+ * The next task to work on: open, no milestone, not blocked, without open subtasks, not claimed, not
+ * being written by somebody in person and editable for the actor. A deleted task is hidden by the
+ * policies.
  */
 async function selectNext(
   client: PoolClient,
@@ -40,9 +42,10 @@ async function selectNext(
   );
   if (!places.rows[0]) return null;
   const assignees = filter.assignee?.filter((id) => id !== "none");
-  // Whether a task is blocked, claimed or has open subtasks is asked last and in order, until one is
-  // free. The outer query keeps the order of the subquery. An ORDER BY of its own would make the
-  // planner sort everything instead of ending early.
+  // Whether a task is blocked, claimed, being written or has open subtasks is asked last and in order,
+  // until one is free. The outer query keeps the order of the subquery. An ORDER BY of its own or a
+  // join would make the planner sort everything instead of ending early. So would these conditions
+  // one by one: it takes each for rare, but a CASE for one that every second task meets.
   const result = await client.query<{ id: string }>(
     `SELECT t.id
        FROM (SELECT t.id
@@ -52,16 +55,19 @@ async function selectNext(
                 AND t.deleted_at IS NULL
                 AND NOT t.milestone
                 AND EXISTS (SELECT 1 FROM task_project tp
-                             WHERE tp.task_id = t.id AND tp.project_id = ANY ($1::uuid[]))
+                             WHERE tp.task_id = t.id AND tp.project_id = ANY ($1::uuid[])
+                               -- One in a personal area may only show it.
+                               AND (tp.grants OR app.has_task_permission(t.id, 'project.edit')))
                 AND ($2::uuid[] IS NULL OR t.type_id = ANY ($2))
                 AND ($3::uuid[] IS NULL OR EXISTS (
                       SELECT 1 FROM task_label tl WHERE tl.task_id = t.id AND tl.label_id = ANY ($3)))
                 AND ($4::uuid[] IS NULL OR t.assignee_id = ANY ($4) OR ($5 AND t.assignee_id IS NULL))
               ORDER BY t.priority DESC, ${DEADLINE_END_SQL} ASC NULLS LAST, t.created_at, t.id
              OFFSET 0) t
-      WHERE NOT ${DEPENDENCY_SQL.blocked}
-        AND ${HIERARCHY_SQL.openSubtasks} = 0
-        AND NOT ${IS_CLAIMED_SQL}
+      WHERE CASE WHEN ${DEPENDENCY_SQL.blocked} THEN false
+                 WHEN ${HIERARCHY_SQL.openSubtasks} > 0 THEN false
+                 WHEN ${IS_CLAIMED_SQL} THEN false
+                 ELSE NOT ${IS_BEING_WRITTEN_SQL} END
       LIMIT 1`,
     [
       places.rows.map(({ id }) => id),

@@ -99,10 +99,16 @@ function outcomeOf(item: ComparedItem): PreviewOutcome {
   return item.changes.length > 0 ? "different" : "same";
 }
 
-/** What the execution goes by. blockedBy: ids of what the task waits for, as the version leaves it out. */
+/**
+ * What the execution goes by. The version leaves out what the task waits for, whose ids are in
+ * blockedBy, and what others write in the description.
+ */
 const toStore = (item: ComparedItem) => {
   const isNew = new Set(item.newComments);
-  const result: Result & { blockedBy: string[] } = {
+  const result: Result & {
+    blockedBy: string[];
+    descriptionRevision?: number;
+  } = {
     taskId: item.taskId,
     changes: item.changes,
     unmapped: item.unmapped,
@@ -112,6 +118,7 @@ const toStore = (item: ComparedItem) => {
       outcome: isNew.has(id) ? "new" : "imported",
     })),
     blockedBy: item.task?.blockedBy.map(({ id }) => id) ?? [],
+    descriptionRevision: item.task?.descriptionRevision,
   };
   return {
     number: item.number,
@@ -209,11 +216,20 @@ export const listPreview = (
   importId: string,
   input: ItemQuery & {
     outcome?: PreviewOutcome;
+    /** Only tasks with a value that cannot be mapped. */
+    unmapped?: boolean;
     fields: readonly PreviewField[];
   },
 ): Promise<ItemPage<Partial<PreviewItem>>> =>
   listItems(actor, importId, input, {
     fields: Object.fromEntries(input.fields.map((f) => [f, ITEM_SQL[f]])),
     shown: "i.status = 'previewed'",
-    filter: { by: "t.outcome", value: input.outcome ?? null },
+    filters: [
+      input.unmapped
+        ? {
+            by: "(jsonb_array_length(t.result->'unmapped') > 0)::text",
+            value: "true",
+          }
+        : { by: "t.outcome", value: input.outcome },
+    ],
   });

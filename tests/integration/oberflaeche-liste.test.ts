@@ -128,8 +128,11 @@ async function submit(
   return response.text();
 }
 
-/** The quick add of the first section. */
-const quickAdd = async () => hidden(await page(), `value="${section}"`);
+/** What the list sends for a new task in the first section. */
+const quickAdd = async (): Promise<Fields> => [
+  ...hidden(await page(), "data-new-task"),
+  ["section", section],
+];
 const stored = (title: string) =>
   psql(
     "postgres",
@@ -156,12 +159,13 @@ describe("a row of the list", () => {
     ]) {
       expect(html).toContain(text);
     }
-    expect(html).not.toContain("Blockiert<");
+    // The filter menu names the field too; only the mark of a row counts.
+    expect(html).not.toContain('title="Blockiert');
     expect(html).not.toContain("Übernommen von");
   });
 });
 
-describe("the quick add", () => {
+describe("a new task", () => {
   it("creates a task in the section, with what was chosen and the defaults", async () => {
     const html = await submit(await quickAdd(), {
       title: "Schnell",
@@ -176,11 +180,10 @@ describe("the quick add", () => {
     );
   });
 
-  it("asks for a required field without a default and keeps the title", async () => {
+  it("creates nothing without a required field that has no default", async () => {
     const before = count();
     const html = await submit(await quickAdd(), { title: "Ohne Kunde" });
     expect(html).toContain("ist ein Pflichtfeld");
-    expect(html).toContain('value="Ohne Kunde"');
     expect(count()).toBe(before);
   });
 
@@ -192,7 +195,6 @@ describe("the quick add", () => {
       [`field.${field.asked}`]: "ACME",
     });
     expect(html).toContain("Diesen Abschnitt gibt es nicht mehr");
-    expect(html).toContain('value="Verwaist"');
     expect(count()).toBe(before);
   });
 });
@@ -385,9 +387,9 @@ describe("readers and commenters", () => {
     for (const who of ["reader", "commenter"] as const) {
       const html = await page(who);
       expect(html).not.toContain("data-arrange");
-      expect(html).not.toContain("data-drag");
-      expect(html).not.toContain("Verschieben:");
-      expect(html).not.toContain("Abschnitt hinzufügen");
+      expect(html).not.toContain("data-drag-item");
+      expect(html).not.toContain("Aktionen für Vorhanden");
+      expect(html).not.toContain("Neuer Abschnitt");
       expect(html).not.toContain("Abschnitt Planung bearbeiten");
       for (const entered of [
         move,
@@ -410,9 +412,9 @@ describe("readers and commenters", () => {
       expect(html).toContain("Vorhanden");
       expect(html).not.toContain('role="checkbox"');
       expect(html).not.toContain('name="title"');
-      expect(html).not.toContain("Neue Aufgabe");
+      expect(html).not.toContain('/aufgaben/neu"');
       expect(html).not.toContain("Aufgabe hinzufügen");
-      expect(html).not.toContain("Status von");
+      expect(html).not.toContain("data-new-task");
       await submit(
         add,
         { title: "Verboten", [`field.${field.asked}`]: "x" },

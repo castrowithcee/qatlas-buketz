@@ -283,6 +283,17 @@ INSERT INTO app.file_version (file_id, workspace_id, number, name, content_type,
 COMMIT;
 INSERT INTO app.task_attachment (task_id, workspace_id, project_id, file_id)
   SELECT task_id, workspace_id, project_id, project_id FROM app.task_project
+   WHERE task_id IN (${list(Object.values(tasks))});
+BEGIN;
+INSERT INTO app.task_description_head (task_id, workspace_id, revision, text, state_revision)
+  SELECT id, workspace_id, 1, 'x', 0 FROM app.task WHERE id IN (${list(Object.values(tasks))});
+INSERT INTO app.task_description_state (task_id, workspace_id, revision, format, state)
+  SELECT id, workspace_id, 0, 1, '\\x0000'::bytea FROM app.task WHERE id IN (${list(Object.values(tasks))});
+INSERT INTO app.task_description_change (task_id, workspace_id, revision, yjs_update, blocks)
+  SELECT id, workspace_id, 1, '\\x0000'::bytea, '{}'::text[] FROM app.task WHERE id IN (${list(Object.values(tasks))});
+COMMIT;
+INSERT INTO app.task_version_actor (task_id, workspace_id, number, position, account_id)
+  SELECT task_id, workspace_id, number, 1, '${accounts.manager}' FROM app.task_version
    WHERE task_id IN (${list(Object.values(tasks))});`,
   );
   expect(out).not.toContain("ERROR");
@@ -407,6 +418,10 @@ describe("what the policies show", () => {
       ].map((table) => [table, t, "task", t, "project.view"]),
       ["task_history", t, "task", t, "project.history"],
       ["task_version", t, "task", t, "project.history"],
+      ["task_version_actor", t, "task", t, "project.history"],
+      ["task_description_head", t, "task", t, "project.view"],
+      ["task_description_state", t, "task", t, "project.edit"],
+      ["task_description_change", t, "task", t, "project.edit"],
     ]),
     ...assignments.flatMap(([t, p]) =>
       ["task_project", "change"].map((table) => [
@@ -448,7 +463,7 @@ describe("what the policies show", () => {
       ["page_state", `${p} 0`, "place", p, "project.edit"],
       ["page_change", `${p} 2`, "place", p, "project.view"],
       ["page_change", `${p} 1`, "place", p, "project.edit"],
-      ["page_version", `${p} 2`, "place", p, "project.view"],
+      ["page_version", `${p} 2`, "place", p, "project.history"],
       ["page_version", `${p} 1`, "place", p, "project.history"],
     ]),
     ...groupRoles.map(([p, g]) => [
@@ -472,6 +487,10 @@ describe("what the policies show", () => {
   UNION ALL SELECT 'field_value', task_id::text FROM app.field_value WHERE task_id ${ownTasks}
   UNION ALL SELECT 'task_history', task_id::text FROM app.task_history WHERE task_id ${ownTasks}
   UNION ALL SELECT 'task_version', task_id::text FROM app.task_version WHERE task_id ${ownTasks}
+  UNION ALL SELECT 'task_version_actor', task_id::text FROM app.task_version_actor WHERE task_id ${ownTasks}
+  UNION ALL SELECT 'task_description_head', task_id::text FROM app.task_description_head WHERE task_id ${ownTasks}
+  UNION ALL SELECT 'task_description_state', task_id::text FROM app.task_description_state WHERE task_id ${ownTasks}
+  UNION ALL SELECT 'task_description_change', task_id::text FROM app.task_description_change WHERE task_id ${ownTasks}
   UNION ALL SELECT 'task_dependency', task_id::text FROM app.task_dependency WHERE task_id ${ownTasks}
   UNION ALL SELECT 'task_parent', task_id::text FROM app.task_parent WHERE task_id ${ownTasks}
   UNION ALL SELECT 'task_project', concat_ws(' ', task_id, project_id) FROM app.task_project WHERE task_id ${ownTasks}
@@ -573,7 +592,7 @@ describe("the policies for reading", () => {
       psql(
         "postgres",
         `SELECT string_agg(policyname, ',' ORDER BY policyname) FROM pg_policies
-          WHERE schemaname = 'app' AND cmd = 'SELECT' AND qual ~ 'has_(place|project|task)_permission'`,
+          WHERE schemaname = 'app' AND cmd = 'SELECT' AND qual ~ 'has_(place|project|task|task_project)_permission'`,
       ),
     ).toBe("task_select");
   });

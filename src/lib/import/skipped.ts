@@ -18,6 +18,7 @@ export async function listSkippedRows(
   actor: Actor,
   importId: string,
   { limit, after }: { limit: number; after: number | null },
+  table: "task_import" | "base_import" = "task_import",
 ): Promise<ListSkippedRowsResult> {
   if (!UUID.test(importId)) return { status: "not_found" };
   return withActingAccount(actor, async (client) => {
@@ -33,7 +34,7 @@ export async function listSkippedRows(
                               WITH ORDINALITY AS s (row, number)
                         WHERE s.number > $2
                         ORDER BY s.number LIMIT $3) e) AS items
-         FROM task_import i WHERE i.id = $1`,
+         FROM ${table} i WHERE i.id = $1`,
       [importId, after ?? 0, limit + 1],
     );
     const found = rows[0];

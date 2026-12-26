@@ -5,11 +5,12 @@ import { Button } from "./button";
 import { Notice } from "./form";
 import { Icon } from "./icons";
 
-/** local: kept on this device; confirmed: the server has it; failed: not accepted or no answer. */
-export type SaveState = "local" | "confirmed" | "failed";
+/** local: kept on this device; saving: on its way; confirmed: the server has it; failed: not accepted or no answer. */
+export type SaveState = "local" | "saving" | "confirmed" | "failed";
 
 const LOOK = {
   local: { icon: "save", text: "Lokal gespeichert", tone: "text-muted" },
+  saving: { icon: "save", text: "Wird gespeichert", tone: "text-muted" },
   confirmed: {
     icon: "check",
     text: "Vom Server bestätigt",
@@ -28,23 +29,43 @@ export function SaveLook({
   compact = false,
 }: {
   state: SaveState;
-  /** A phone shows the sign alone. */
-  compact?: boolean;
+  /** A phone shows the sign alone, with "always" every screen does. */
+  compact?: boolean | "always";
 }) {
   const look = LOOK[state];
+  const always = compact === "always";
   return (
-    <span className={`inline-flex items-center gap-1 text-sm ${look.tone}`}>
+    <span
+      title={always ? look.text : undefined}
+      className={`inline-flex items-center gap-1 text-sm ${look.tone}`}
+    >
       <Icon name={look.icon} />
-      <span className={compact ? "max-md:sr-only" : ""}>{look.text}</span>
+      <span
+        className={
+          always
+            ? "sr-only noscript:not-sr-only"
+            : compact
+              ? "max-md:sr-only"
+              : ""
+        }
+      >
+        {look.text}
+      </span>
     </span>
   );
 }
 
 /** Always render it, also without a state: a live region only announces later changes. */
-export function SaveMark({ state }: { state?: SaveState }) {
+export function SaveMark({
+  state,
+  compact,
+}: {
+  state?: SaveState;
+  compact?: "always";
+}) {
   return (
     <span role="status" className="inline-flex text-sm">
-      {state && <SaveLook state={state} />}
+      {state && <SaveLook state={state} compact={compact} />}
     </span>
   );
 }
@@ -58,6 +79,8 @@ export function SaveBar({
   save,
   editor = false,
   submitLabel,
+  field,
+  trigger,
   onDiscard = save.discard,
   current,
   own,
@@ -78,6 +101,13 @@ export function SaveBar({
   editor?: boolean;
   /** Names the submit button, which is then offered also before anything is entered. */
   submitLabel?: string;
+  /** An input that is sent: the button named by `submitLabel` stands beside it. */
+  field?: ReactNode;
+  /**
+   * For an input that opens in place and saves by itself: what opens it, and takes the focus back.
+   * The mark stands beside it, and the bar only offers what to do with an input that is not saved.
+   */
+  trigger?: { current: Pick<HTMLElement, "focus"> | null };
   onDiscard?: () => void;
   current?: ReactNode;
   own?: ReactNode;
@@ -85,15 +115,43 @@ export function SaveBar({
   const conflict = save.current !== undefined;
   const bar = useRef<HTMLDivElement>(null);
   // The buttons go away with what they do; the focus stays in their place.
-  const keepFocus = () => bar.current!.focus();
+  const keepFocus = () => (trigger ?? bar).current?.focus();
+  const waits = save.unsent && !save.sending;
   function discard() {
     keepFocus();
     onDiscard();
   }
+  if (field) {
+    return (
+      <div ref={bar} tabIndex={-1} className="flex flex-col gap-1">
+        {save.message && <Notice tone="error">{save.message}</Notice>}
+        {/* With large text the button goes below. */}
+        <div className="flex flex-wrap items-end justify-end gap-2">
+          <div className="min-w-0 flex-1 basis-48">{field}</div>
+          <Button type="submit" disabled={save.sending} onClick={keepFocus}>
+            {save.state === "failed" ? "Erneut senden" : submitLabel}
+          </Button>
+        </div>
+        <div className="flex flex-wrap items-center gap-x-2">
+          <SaveMark state={save.state} />
+          {save.unsent && (
+            <Button look="quiet" onClick={discard} disabled={save.sending}>
+              Abbrechen
+            </Button>
+          )}
+        </div>
+      </div>
+    );
+  }
   return (
-    <div ref={bar} tabIndex={-1} className="flex flex-col gap-2">
-      {!editor && <SaveMark state={save.state} />}
-      {save.message && <Notice tone="error">{save.message}</Notice>}
+    <div ref={bar} tabIndex={-1} className="flex flex-col gap-2 empty:hidden">
+      {!editor && !trigger && <SaveMark state={save.state} />}
+      {save.message ? (
+        <Notice tone="error">{save.message}</Notice>
+      ) : (
+        trigger &&
+        waits && <Notice>Deine Eingabe ist noch nicht gespeichert.</Notice>
+      )}
       {conflict && (
         <div className="grid grid-cols-[repeat(auto-fit,minmax(min(9rem,100%),1fr))] gap-2">
           <Side title="Aktueller Stand" value={current}>
@@ -114,26 +172,25 @@ export function SaveBar({
           </Side>
         </div>
       )}
-      {!conflict &&
-        (editor || submitLabel || (save.unsent && !save.sending)) && (
-          <div className="flex flex-wrap gap-2">
-            <Button
-              type="submit"
-              look="primary"
-              disabled={save.sending}
-              onClick={keepFocus}
-            >
-              {save.state === "failed"
-                ? "Erneut senden"
-                : (submitLabel ?? "Speichern")}
+      {!conflict && (editor || submitLabel || waits) && (
+        <div className="flex flex-wrap gap-2">
+          <Button
+            type="submit"
+            look={trigger ? "secondary" : "primary"}
+            disabled={save.sending}
+            onClick={keepFocus}
+          >
+            {trigger || save.state === "failed"
+              ? "Erneut senden"
+              : (submitLabel ?? "Speichern")}
+          </Button>
+          {(!submitLabel || save.unsent) && (
+            <Button onClick={discard} disabled={save.sending}>
+              {trigger ? "Verwerfen" : "Abbrechen"}
             </Button>
-            {(!submitLabel || save.unsent) && (
-              <Button onClick={discard} disabled={save.sending}>
-                Abbrechen
-              </Button>
-            )}
-          </div>
-        )}
+          )}
+        </div>
+      )}
     </div>
   );
 }

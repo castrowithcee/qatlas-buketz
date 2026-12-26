@@ -1,6 +1,12 @@
 import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { formOf, postForm, valueFormOf, type Entered } from "./forms";
+import {
+  callWithValues,
+  formOf,
+  postForm,
+  valueFormOf,
+  type Entered,
+} from "./forms";
 import { baseUrl, compose, psql, psqlSession } from "./stack";
 
 // The two ways to a task: the address as a whole page, and the route that the router intercepts
@@ -17,8 +23,10 @@ const cookies = {} as Record<Name, string>;
 const ws = { own: randomUUID(), other: randomUUID() };
 const projects = [randomUUID(), randomUUID()] as const;
 const task = randomUUID();
+const gone = randomUUID();
 const archivedField = randomUUID();
 const title = `Blatt Aufgabe ${run}`;
+const goneTitle = `Gelöschte Aufgabe ${run}`;
 
 const projectPath = `/workspaces/${ws.own}/projekte/${projects[0]}`;
 const taskPath = `${projectPath}/aufgaben/${task}`;
@@ -79,12 +87,19 @@ INSERT INTO app.field_definition (id, workspace_id, name, type, archived) VALUES
   ('${archivedField}', '${ws.own}', 'Altes Feld', 'text', true);
 INSERT INTO app.project_field (workspace_id, project_id, definition_id, target, position) VALUES
   ('${ws.own}', '${projects[0]}', '${archivedField}', 'task', 1);
-BEGIN;
+${[
+  [task, title],
+  [gone, goneTitle],
+]
+  .map(
+    ([id, name]) => `BEGIN;
 WITH assigned AS (
-  INSERT INTO app.task_project (task_id, project_id, workspace_id) VALUES ('${task}', '${projects[0]}', '${ws.own}') RETURNING task_id)
+  INSERT INTO app.task_project (task_id, project_id, workspace_id) VALUES ('${id}', '${projects[0]}', '${ws.own}') RETURNING task_id)
 INSERT INTO app.task (id, workspace_id, title, status_id)
-  SELECT task_id, '${ws.own}', '${title}', (SELECT id FROM app.task_status WHERE workspace_id = '${ws.own}' AND category = 'open' LIMIT 1) FROM assigned;
+  SELECT task_id, '${ws.own}', '${name}', (SELECT id FROM app.task_status WHERE workspace_id = '${ws.own}' AND category = 'open' LIMIT 1) FROM assigned;
 COMMIT;`,
+  )
+  .join("\n")}`,
   );
   expect(out).not.toContain("ERROR");
 });
@@ -133,7 +148,7 @@ describe("the sheet of a task", () => {
     expect(html).toContain(title);
     expect(html).toContain(`Erledigt: ${title}`);
     expect(html).toMatch(
-      new RegExp(`<a[^>]*href="${projectPath}"[^>]*>Schließen</a>`),
+      new RegExp(`<a(?=[^>]*aria-label="Schließen")[^>]*href="${projectPath}"`),
     );
     expect(html).not.toContain("<dialog");
   });
@@ -170,6 +185,94 @@ describe("the sheet of a task", () => {
         path,
       ).toBe(true);
     }
+  });
+});
+
+describe("what an account opens its tasks as", () => {
+  const choose = (who: Name, openAs: unknown) =>
+    callWithValues("saveOpenAsAction", taskPath, cookies[who], [openAs]);
+  const kept = (who: Name) =>
+    psql(
+      "postgres",
+      `SELECT open_as FROM app.account_open_as WHERE account_id = '${ids[who]}'`,
+    );
+  /** What a page tells the browser, before anything else is asked for. */
+  const served = async (who: Name) =>
+    /initial\\?":\\?"(\w+)/.exec(
+      await (await get(projectPath, who)).text(),
+    )?.[1];
+
+  it("is beside the view at first, and what it chose from the next page on", async () => {
+    expect(await served("member")).toBe("side");
+    for (const openAs of ["popup", "whole"]) {
+      await choose("member", openAs);
+      expect(kept("member")).toBe(openAs);
+      expect(await served("member")).toBe(openAs);
+    }
+    expect(kept("second")).toBe("");
+    expect(await served("second")).toBe("side");
+  });
+
+  it("is only what there is", async () => {
+    await choose("member", "popup");
+    for (const openAs of ["", "Popup", "sheet", null, ["whole"]]) {
+      await choose("member", openAs);
+      expect(kept("member")).toBe("popup");
+    }
+  });
+
+  it("goes with the account", async () => {
+    await choose("second", "whole");
+    const out = psqlSession(
+      "postgres",
+      `BEGIN;
+UPDATE app.auth_user SET locked_at = now(), deleted_at = now() WHERE id = '${ids.second}';
+SELECT 'left: ' || count(*) FROM app.account_open_as WHERE account_id = '${ids.second}';
+ROLLBACK;`,
+    );
+    expect(out).toContain("left: 0");
+    expect(kept("second")).toBe("whole");
+  });
+});
+
+describe("a deleted task", () => {
+  const trash = (ago: string) =>
+    psql(
+      "postgres",
+      `UPDATE app.task SET deleted_at = now() - interval '${ago}', deleted_with = id WHERE id = '${gone}'`,
+    );
+  const at = (project: string, id: string) =>
+    `/workspaces/${ws.own}/projekte/${project}/aufgaben/${id}`;
+  // The address the click comes from names the project, not the one that is asked for.
+  const inSheet = (path: string, who: Name) =>
+    intercepted(path, path.replace(/\/aufgaben\/.*/, ""), who);
+
+  it("is told to an open page only where the account can restore it", async () => {
+    trash("1 day");
+    const path = at(projects[0], gone);
+    const { body } = await inSheet(path, "member");
+    expect(body).toMatch(/"trash":\{"version":\d+\}/);
+    expect(body).not.toContain(goneTitle);
+    // A page that was not open answers as for any address without a page.
+    expect(body).toContain("NEXT_HTTP_ERROR_FALLBACK;404");
+    expect((await get(path, "member")).status).toBe(404);
+
+    const others = [
+      [path, "reader"],
+      [path, "foreign"],
+      [at(projects[0], randomUUID()), "member"],
+      [at(projects[0], randomUUID()), "reader"],
+      [at(projects[1], gone), "member"],
+    ] as const;
+    for (const [address, who] of others) {
+      const answer = await inSheet(address, who);
+      expect(answer.body, `${who} ${address}`).not.toContain('"trash":{');
+      expect(answer.body).not.toContain(goneTitle);
+    }
+    // Over for good, whether the worker has been there already or not.
+    trash("1000 days");
+    const late = await inSheet(path, "member");
+    expect(late.body).not.toContain('"trash":{');
   });
 });
 

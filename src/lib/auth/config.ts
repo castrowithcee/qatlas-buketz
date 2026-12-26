@@ -1,5 +1,7 @@
 /** Environment values and limits of the sign-in layer. Imported by client code too. */
 
+/** Of the names of all cookies of the sign-in. */
+export const COOKIE_PREFIX = "buketz";
 export const PASSWORD_MIN_LENGTH = 12;
 export const PASSWORD_MAX_LENGTH = 128;
 
@@ -30,7 +32,7 @@ export function readAuthEnv(
   return { publicUrl, secret: readAuthSecret(env) };
 }
 
-/** The secret alone, for the worker, which has no public address. */
+/** The secret alone, for whoever needs no public address. */
 export function readAuthSecret(
   env: Record<string, string | undefined> = process.env,
 ): string {

@@ -1,6 +1,7 @@
 import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
 import { enqueueAfterChange } from "@/lib/jobs";
+import { entryActor, instant } from "@/lib/tasks/sql";
 import type { Source, StoredChange } from "./collab";
 import { FORMAT_VERSION } from "./format/types";
 
@@ -13,8 +14,25 @@ const CHECKPOINT_BYTES = 256 * 1024;
 /** The Yjs state of a page without any block. */
 export const EMPTY_STATE = Uint8Array.of(0, 0);
 
-/** The job that follows the content of a page. Its payload names the page and who changed it last. */
+/** The job that follows the content of a page. Its payload names the page. */
 export const PAGE_CONTENT_JOB = "page_content";
+
+/** The job that saves a version of a page once it rests. Its payload is the same. */
+export const PAGE_VERSION_JOB = "page_version";
+
+/** Lets the worker save a version of what was changed. Call it with every change, whoever made it. */
+export const saveSoon = (client: PoolClient, pageId: string): Promise<void> =>
+  enqueueAfterChange(
+    client,
+    PAGE_VERSION_JOB,
+    pageId,
+    { pageId },
+    { after: "5 minutes", latest: "30 minutes" },
+  );
+
+/** Lets the worker follow the current content. */
+export const followSoon = (client: PoolClient, pageId: string): Promise<void> =>
+  enqueueAfterChange(client, PAGE_CONTENT_JOB, pageId, { pageId });
 
 export type StoredRevision = {
   placeId: string;
@@ -57,8 +75,8 @@ export async function selectRevision(
                    WHERE c.page_id = p.id AND c.revision > s.revision AND c.revision <= t.revision
                    ORDER BY c.revision) AS updates
        FROM page p
-       JOIN page_version v ON v.page_id = p.id AND v.number = p.version
        JOIN page_head h ON h.page_id = p.id
+       LEFT JOIN page_version v ON v.page_id = p.id AND v.number = p.title_version
       CROSS JOIN LATERAL (SELECT COALESCE($2::integer, h.revision) AS revision) t
        LEFT JOIN LATERAL (
          SELECT x.revision, x.format, x.state FROM page_state x
@@ -80,6 +98,52 @@ export async function selectRevision(
   }
   return { placeId, current, source, isBase };
 }
+
+/**
+ * What was stored after a revision: every change since then, or the whole current state where the
+ * actor does not see all of them any more. Null when the actor does not see the page.
+ */
+export async function selectSince(
+  client: PoolClient,
+  pageId: string,
+  revision: number,
+): Promise<{ current: number; updates: Uint8Array[] } | null> {
+  const { rows } = await client.query<{
+    current: number;
+    updates: Uint8Array[];
+  }>(
+    `SELECT h.revision AS current,
+            ARRAY(SELECT c.yjs_update FROM page_change c
+                   WHERE c.page_id = h.page_id AND c.revision > $2 ORDER BY c.revision) AS updates
+       FROM page_head h WHERE h.page_id = $1`,
+    [pageId, revision],
+  );
+  const since = rows[0];
+  if (!since || since.updates.length === since.current - revision) {
+    return since ?? null;
+  }
+  const stored = await selectRevision(client, pageId);
+  if (!stored) return null;
+  if (!stored.source || !("updates" in stored.source)) {
+    throw new Error("The stored page cannot be read");
+  }
+  return { current: stored.current, updates: stored.source.updates };
+}
+
+/** Of a PageVersion, from a row v of page_version. */
+export const VERSION_COLUMNS = `v.number, v.title, v.type_id AS type, v.reason, v.name, v.format, v.revision,
+  (SELECT COALESCE(json_agg(${entryActor("a", "account_id")} ORDER BY a.position), '[]'::json)
+     FROM page_version_actor a WHERE a.page_id = v.page_id AND a.number = v.number) AS actors,
+  ${instant("v.created_at")} AS "createdAt"`;
+/** An entry that only tells of a new title or type is no version. */
+export const VERSION_HAS_CONTENT =
+  "(v.content IS NOT NULL OR v.blocks IS NOT NULL)";
+/**
+ * Whether the row is one of the history that the actor may see. Row level security hides the others,
+ * but for the text that a page of Markdown has now.
+ */
+export const versionIsSeen = (v: string) =>
+  `app.sees_page_past(${v}.page_id, COALESCE(${v}.last_change_at, ${v}.created_at))`;
 
 export type PageRow = { id: string; workspaceId: string };
 
@@ -129,19 +193,19 @@ export async function insertChange(
     ],
   );
   const { rows } = await client.query<{ revision: number; isDue: boolean }>(
+    // An older format says that an app without the newer types may edit the page, which would lose them.
     `SELECT h.revision,
             (SELECT count(*) >= $2 OR sum(octet_length(c.yjs_update)) >= $3 FROM page_change c
-              WHERE c.page_id = h.page_id AND c.revision > h.state_revision) AS "isDue"
+              WHERE c.page_id = h.page_id AND c.revision > h.state_revision)
+            OR (SELECT s.format < $4 FROM page_state s
+                 WHERE s.page_id = h.page_id AND s.revision = h.state_revision) AS "isDue"
        FROM page_head h WHERE h.page_id = $1`,
-    [page.id, CHECKPOINT_CHANGES, CHECKPOINT_BYTES],
+    [page.id, CHECKPOINT_CHANGES, CHECKPOINT_BYTES, FORMAT_VERSION],
   );
   const { revision, isDue } = rows[0]!;
   if (isDue) await insertCheckpoint(client, page, revision, change.state);
   // Instead of recordChange, which would lock the changes of the whole workspace each time.
-  await enqueueAfterChange(client, PAGE_CONTENT_JOB, page.id, {
-    pageId: page.id,
-    accountId: actor.accountId,
-    tokenId: actor.tokenId ?? null,
-  });
+  await followSoon(client, page.id);
+  await saveSoon(client, page.id);
   return revision;
 }

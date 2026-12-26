@@ -1,261 +1,326 @@
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { buttonClass } from "@/app/_ui/button";
-import { Icon } from "@/app/_ui/icons";
+import {
+  MenuCell,
+  NameCell,
+  nameLook,
+  RowName,
+  RowSection,
+  rowLook,
+  valueCell,
+  WideRow,
+} from "@/app/_ui/data-table";
+import { fieldOf, NO_GROUP, shownColumns } from "@/app/_ui/display-options";
+import { DragHandle } from "@/app/_ui/drag";
+import { FIELD_WIDTHS } from "@/app/_ui/field-widths";
+import { GroupTitle } from "@/app/_ui/group-title";
 import { IncompleteMark } from "@/app/_ui/incomplete";
 import { MilestoneMark } from "@/app/_ui/milestone";
-import type { Person } from "@/lib/tasks";
-import { projectTablePath, taskPath } from "@/lib/auth/routes";
+import { StatusSign } from "@/app/_ui/status";
+import { TableFrame } from "@/app/_ui/table-frame";
+import { taskPath } from "@/lib/auth/routes";
+import { signOf } from "../aufgaben/group-sign";
 import type { ListGroup } from "../aufgaben/list-data";
-import { ViewBar } from "../aufgaben/view-bar";
+import { NewTaskLink, NewTaskProvider } from "../aufgaben/new-task";
+import { newTaskPlaces } from "../aufgaben/new-task-places";
+import { NoTasks } from "../aufgaben/no-tasks";
 import {
-  columnChoices,
-  DEFAULT_VIEW,
-  defaultColumns,
+  canLeave,
+  entryOf,
+  projectIdOf,
+  projectOf,
+  statusProjects,
+  type TaskPlace,
+} from "../aufgaben/place";
+import { TaskDragArea } from "../aufgaben/project-move";
+import { ProjectMoves } from "../aufgaben/project-moves";
+import { StatusChangeProvider } from "../aufgaben/status-change";
+import { checkedStatus, statusOf } from "../aufgaben/task-facts";
+import { TaskItemMenu } from "../aufgaben/task-item-menu";
+import { menuTaskOf, TaskMenus } from "../aufgaben/task-menus";
+import { TaskSwipe } from "../aufgaben/task-swipe";
+import type { QuickAddOptions } from "../aufgaben/values";
+import {
+  displayChoices,
   moreQuery,
-  sortOfColumn,
-  viewQuery,
+  NAME_COLUMN,
+  PROJECT_COLUMN,
   type ViewOptions,
   type ViewSource,
 } from "../aufgaben/view-options";
-import { Cell, type TableTask } from "./cells";
-import { FieldsButton } from "./field-sheet";
+import { Cell, Subline, type TableTask } from "./cells";
+import { NewTaskRows } from "./new-task-rows";
 import { EditedCell, EditedRow, TableEditor } from "./table-editor";
 
 export type TableGroup = Omit<ListGroup, "tasks"> & { tasks: TableTask[] };
 
-/** Columns beside the title that a phone shows. */
-const PHONE_COLUMNS = 2;
-// A phone has to fit, so words may break anywhere there; wider screens scroll instead.
-const CELL =
-  "px-2 py-2 text-left align-top break-words hyphens-auto max-md:wrap-anywhere";
-const ROW = "border-line border-b";
-/** By position beside the title. With large text a phone has room for one column only. */
-const onPhone = (index: number) =>
-  index >= PHONE_COLUMNS
-    ? "max-md:hidden"
-    : index > 0
-      ? "max-md:@max-[16rem]:hidden"
-      : "";
+const NAME_WIDTH = 280;
+/** By column, see FrameColumn. */
+const WIDTHS: Record<string, number> = {
+  projekt: 160,
+  status: 128,
+  zustaendig: 176,
+  prioritaet: 112,
+  typ: 128,
+  etikett: 144,
+  termin: 144,
+  deadline: 144,
+};
 
-/** A row across the whole table. Hidden columns must not count on a phone, hence two cells. */
-function WideRow({
-  columns,
-  children,
-  heading = false,
-}: {
-  columns: number;
-  children: React.ReactNode;
-  heading?: boolean;
-}) {
-  const Tag = heading ? "th" : "td";
-  const rest = columns - PHONE_COLUMNS;
-  const fill = heading ? "bg-active" : "";
-  return (
-    <tr className="border-line border-b">
-      <Tag
-        scope={heading ? "rowgroup" : undefined}
-        colSpan={1 + Math.min(columns, 1)}
-        className={`${CELL} ${heading ? "bg-active font-semibold" : ""}`}
-      >
-        {children}
-      </Tag>
-      {/* Further cells, so that hidden columns do not count on a phone. */}
-      {columns > 1 && <td className={`${onPhone(1)} ${fill}`} />}
-      {rest > 0 && <td colSpan={rest} className={`max-md:hidden ${fill}`} />}
-    </tr>
-  );
-}
-
-/** The tasks of the project as a table with the columns the address asks for. */
+/** The tasks of a page as a table with the columns the address asks for. */
 export function TaskTable({
-  workspaceId,
-  projectId,
+  place,
   groups,
   source,
   options,
   more,
-  members,
+  quickAdd = null,
 }: {
-  workspaceId: string;
-  projectId: string;
+  place: TaskPlace;
   groups: TableGroup[];
   source: ViewSource;
   options: ViewOptions;
   /** Group keys whose further pages are shown. */
   more: string[];
-  /** The people a task can name; null when the actor may not change tasks. */
-  members: Person[] | null;
+  /** Of the project of the page; null when tasks cannot be added here. */
+  quickAdd?: QuickAddOptions | null;
 }) {
-  const path = projectTablePath(workspaceId, projectId);
-  const choices = columnChoices(source);
-  const columns = (options.fields ?? defaultColumns(source)).flatMap(
-    (id) => choices.find((choice) => choice.id === id) ?? [],
+  const choices = displayChoices(source);
+  const columns = shownColumns(choices, options).flatMap(
+    (id) => choices.columns.find((column) => column.id === id) ?? [],
   );
-  const archived = source.fields.flatMap((field) =>
-    field.archived ? `feld.${field.fieldId}` : [],
+  // With the name and the menu.
+  const width = columns.length + 2;
+  const { targets, fallback } = newTaskPlaces(
+    place,
+    groups,
+    source,
+    options,
+    quickAdd,
+  );
+  const table = (
+    <TaskDragArea className="flex min-w-0 flex-col gap-2">
+      <TableEditor place={place} source={source}>
+        <TableFrame
+          label={place.projectId ? "Aufgaben des Projekts" : "Aufgaben"}
+          name={{
+            id: NAME_COLUMN.id,
+            title: NAME_COLUMN.name,
+            width: NAME_WIDTH,
+          }}
+          columns={columns.map(({ id, name, description }) => ({
+            id,
+            title: name,
+            hint: description,
+            width: WIDTHS[id] ?? FIELD_WIDTHS[fieldOf(source.fields, id)!.type],
+          }))}
+          menu
+          gutter
+        >
+          {quickAdd && (
+            <RowSection>
+              <NewTaskRows group={null} columns={width} />
+              {targets.length === 0 && (
+                <WideRow columns={width} gutter>
+                  <NewTaskLink
+                    target={{ key: "", name: "", presets: fallback }}
+                  />
+                </WideRow>
+              )}
+            </RowSection>
+          )}
+          {groups.map((group) => {
+            const target = targets.find(({ key }) => key === group.key);
+            return (
+              <RowSection key={group.key}>
+                {options.group !== NO_GROUP && (
+                  <WideRow columns={width} heading gutter>
+                    <GroupTitle
+                      sign={signOf(source, options.group, group)}
+                      name={group.name}
+                      count={group.count}
+                    />
+                  </WideRow>
+                )}
+                {target && (
+                  <NewTaskRows group={group.key} atStart columns={width} />
+                )}
+                {group.tasks.map((task) => (
+                  <TaskRow
+                    key={task.id}
+                    place={place}
+                    task={task}
+                    source={source}
+                    columns={columns.map(({ id }) => id)}
+                    // Under each of its projects a task has a row. Elsewhere the row keeps its name
+                    // when a change takes the task to another group.
+                    project={
+                      options.group === "projekt" ? group.key : undefined
+                    }
+                  />
+                ))}
+                {target && (
+                  <NewTaskRows
+                    group={group.key}
+                    atStart={false}
+                    columns={width}
+                  />
+                )}
+                {group.more && (
+                  <WideRow columns={width} gutter>
+                    <Link
+                      href={place.path + moreQuery(options, more, group.key)}
+                      scroll={false}
+                      aria-label={`Weitere Aufgaben laden: ${group.name}`}
+                      className={buttonClass()}
+                    >
+                      Weitere laden
+                    </Link>
+                  </WideRow>
+                )}
+                {target && (
+                  <WideRow columns={width} gutter>
+                    <NewTaskLink target={target} />
+                  </WideRow>
+                )}
+              </RowSection>
+            );
+          })}
+        </TableFrame>
+      </TableEditor>
+    </TaskDragArea>
   );
   return (
     <section data-wide className="flex min-w-0 flex-col gap-2">
-      <h2 className="text-lg font-semibold">Tabelle</h2>
-      <ViewBar
-        path={path}
-        source={source}
-        options={options}
-        reset={{
-          ...DEFAULT_VIEW,
-          columns: options.columns,
-          fields: options.fields,
-        }}
-        grouping
-        empty={groups.every(({ count }) => count === 0)}
-      >
-        <FieldsButton
-          path={path}
-          source={source}
-          options={options}
-          columns={columns.map(({ id }) => id)}
-        />
-      </ViewBar>
-      {columns.length > 1 && (
-        <p className="text-muted text-sm md:hidden">
-          Hier stehen nur die ersten Spalten. Unter „Felder“ wählst du, welche
-          das sind.
-        </p>
+      <h2 className="sr-only">Tabelle</h2>
+      {groups.every(({ count }) => count === 0) && (
+        <NoTasks options={options} narrowed={place.projectId === null} />
       )}
-      <TableEditor
-        workspaceId={workspaceId}
-        projectId={projectId}
-        source={source}
-        members={members}
+      <ProjectMoves
+        place={place}
+        groups={groups}
+        byProject={options.group === "projekt"}
       >
-        <table className="w-full table-fixed border-collapse text-sm md:table-auto">
-          <caption className="sr-only">Aufgaben des Projekts</caption>
-          <thead>
-            <tr className="border-line border-b">
-              <th
-                scope="col"
-                className={`${CELL} ${columns.length > 0 ? "max-md:w-2/5 max-md:@max-[16rem]:w-1/2" : ""}`}
+        <StatusChangeProvider projectId={statusProjects(place, groups)}>
+          <TaskMenus place={place} source={source}>
+            {quickAdd ? (
+              <NewTaskProvider
+                workspaceId={place.workspaceId}
+                projectId={place.projectId!}
+                options={quickAdd}
+                targets={targets}
+                fallback={fallback}
+                shown={groups.flatMap(({ tasks }) => tasks.map(({ id }) => id))}
               >
-                <span className="min-h-target flex items-center md:min-w-56">
-                  Titel
-                </span>
-              </th>
-              {columns.map(({ id, name }, index) => {
-                const sort = sortOfColumn(source, id);
-                const sorted = sort !== null && options.sort === sort;
-                return (
-                  <th
-                    key={id}
-                    scope="col"
-                    aria-sort={
-                      sorted
-                        ? options.descending
-                          ? "descending"
-                          : "ascending"
-                        : undefined
-                    }
-                    className={`${CELL} ${onPhone(index)}`}
-                  >
-                    {sort ? (
-                      <Link
-                        href={
-                          path +
-                          viewQuery({
-                            ...options,
-                            sort,
-                            descending: sorted && !options.descending,
-                          })
-                        }
-                        scroll={false}
-                        className="min-h-target flex items-center gap-1 underline md:min-w-28"
-                      >
-                        {name}
-                        {sorted && (
-                          <Icon
-                            name="chevron"
-                            className={`size-4 ${options.descending ? "" : "rotate-180"}`}
-                          />
-                        )}
-                      </Link>
-                    ) : (
-                      <span className="min-h-target flex items-center md:min-w-28">
-                        {name}
-                      </span>
-                    )}
-                  </th>
-                );
-              })}
-            </tr>
-          </thead>
-          {groups.map((group) => (
-            <tbody key={group.key}>
-              {options.group !== "keine" && (
-                <WideRow columns={columns.length} heading>
-                  {`${group.name} (${group.count})`}
-                </WideRow>
-              )}
-              {group.tasks.map((task) => {
-                const cells = (
-                  <>
-                    <th scope="row" className={`${CELL} font-normal`}>
-                      <Link
-                        href={taskPath(workspaceId, projectId, task.id)}
-                        scroll={false}
-                        data-cell={`${task.id}:titel`}
-                        className="min-h-target flex flex-wrap items-center underline"
-                      >
-                        {task.incomplete && <IncompleteMark />}
-                        {task.milestone && <MilestoneMark />}
-                        {task.title}
-                      </Link>
-                    </th>
-                    {columns.map(({ id }, index) => {
-                      const value = (
-                        <Cell column={id} task={task} source={source} />
-                      );
-                      return (
-                        <td key={id} className={`${CELL} ${onPhone(index)}`}>
-                          {members && !archived.includes(id) ? (
-                            <EditedCell column={id}>{value}</EditedCell>
-                          ) : (
-                            <div
-                              data-cell={`${task.id}:${id}`}
-                              className="min-h-target flex items-center"
-                            >
-                              <span>{value}</span>
-                            </div>
-                          )}
-                        </td>
-                      );
-                    })}
-                  </>
-                );
-                return members ? (
-                  <EditedRow key={task.id} task={task} className={ROW}>
-                    {cells}
-                  </EditedRow>
-                ) : (
-                  <tr key={task.id} className={ROW}>
-                    {cells}
-                  </tr>
-                );
-              })}
-              {group.more && (
-                <WideRow columns={columns.length}>
-                  <Link
-                    href={path + moreQuery(options, more, group.key)}
-                    scroll={false}
-                    aria-label={`Weitere Aufgaben laden: ${group.name}`}
-                    className={buttonClass()}
-                  >
-                    Weitere laden
-                  </Link>
-                </WideRow>
-              )}
-            </tbody>
-          ))}
-        </table>
-      </TableEditor>
+                {table}
+              </NewTaskProvider>
+            ) : (
+              table
+            )}
+          </TaskMenus>
+        </StatusChangeProvider>
+      </ProjectMoves>
     </section>
+  );
+}
+
+/** One task: its name opens it, and so does all of the row on a phone. */
+function TaskRow({
+  place,
+  task,
+  source,
+  columns,
+  project: shownIn,
+}: {
+  place: TaskPlace;
+  task: TableTask;
+  source: ViewSource;
+  columns: string[];
+  /** The one of the group, when the groups are projects. */
+  project?: string;
+}): ReactNode {
+  const row = entryOf(task, shownIn);
+  const canDrag = canLeave(place, task, shownIn);
+  const project = projectOf(place, task);
+  const status = statusOf(task, source);
+  // A field of another project cannot be set on this task.
+  const isEditable = (column: string) => {
+    if (!project.canEdit || column === PROJECT_COLUMN.id) return false;
+    const field = fieldOf(source.fields, column);
+    return (
+      !field ||
+      (!field.archived &&
+        !task.hiddenFields?.includes(field.fieldId) &&
+        (project.fieldIds?.includes(field.fieldId) ?? true))
+    );
+  };
+  const cells = (
+    <>
+      <NameCell gutter>
+        {canDrag && (
+          // In the margin of the page, so that it takes no room.
+          <DragHandle className="absolute inset-y-0 left-0 w-4 opacity-0 group-hover/row:opacity-100 max-md:-left-4 md:w-6" />
+        )}
+        <Link
+          href={taskPath(place.workspaceId, projectIdOf(place, task), task.id)}
+          scroll={false}
+          data-cell={`${row}:titel`}
+          className={`${nameLook} max-md:after:outline-accent focus-visible:-outline-offset-2 max-md:outline-none max-md:after:absolute max-md:after:inset-0 max-md:focus-visible:after:outline-2 max-md:focus-visible:after:-outline-offset-2`}
+        >
+          <RowName
+            sign={<StatusSign mark={status.mark!} className="size-4" />}
+            below={<Subline columns={columns} task={task} source={source} />}
+          >
+            {task.incomplete && <IncompleteMark />}
+            {task.milestone && <MilestoneMark />}
+            {task.title}
+          </RowName>
+        </Link>
+        {/* The sign alone says it to nobody who does not see it. */}
+        {!columns.includes("status") && (
+          <span className="sr-only">Status: {status.name}</span>
+        )}
+      </NameCell>
+      {columns.map((column) => {
+        const value = <Cell column={column} task={task} source={source} />;
+        return (
+          <td key={column} role="cell" className={valueCell}>
+            {isEditable(column) ? (
+              <EditedCell column={column}>{value}</EditedCell>
+            ) : (
+              <div
+                data-cell={`${row}:${column}`}
+                // Reached with the arrow keys.
+                tabIndex={-1}
+                className="flex min-h-8 items-center break-words focus-visible:-outline-offset-2"
+              >
+                <span className="min-w-0">{value}</span>
+              </div>
+            )}
+          </td>
+        );
+      })}
+      <MenuCell>
+        {project.canEdit && (
+          <TaskSwipe
+            task={menuTaskOf(place, task)}
+            next={checkedStatus(task, source)?.id}
+            done={task.statusCategory === "done"}
+          >
+            <TaskItemMenu entry={row} task={menuTaskOf(place, task)} />
+          </TaskSwipe>
+        )}
+      </MenuCell>
+    </>
+  );
+  return project.canEdit ? (
+    <EditedRow row={row} task={task} draggable={canDrag}>
+      {cells}
+    </EditedRow>
+  ) : (
+    <tr role="row" className={rowLook}>
+      {cells}
+    </tr>
   );
 }

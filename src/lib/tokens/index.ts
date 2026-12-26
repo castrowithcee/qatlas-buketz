@@ -1,6 +1,12 @@
 import { getSessionFor } from "@/lib/auth/access";
 import { accountActor, type Actor } from "@/lib/auth/actor";
 import { query, withActingAccount } from "@/lib/db";
+import type { PlaceKind, TeamPlaceKind } from "@/lib/permissions";
+import {
+  NO_TOKEN_LIMITS,
+  tokenLimitsSchema,
+  type TokenLimits,
+} from "@/lib/rate-limit/values";
 import type { PoolClient } from "pg";
 import { normalizeTokenName } from "./name";
 import { resolveScope, type ScopeOption } from "./scope";
@@ -29,6 +35,9 @@ export type TokenScope = {
   /** With every place the account no longer reaches, whatever its kind was. */
   projects: ScopedPlace[];
   teamspaces: ScopedPlace[];
+  bases: ScopedPlace[];
+  /** Personal areas, the own one or those the account is invited to. */
+  personal: ScopedPlace[];
 };
 type ScopedPlace = {
   id: string;
@@ -43,6 +52,9 @@ export type ApiTokenSummary = {
   readOnly: boolean;
   /** Null: everything the account reaches. */
   scope: TokenScope | null;
+  /** Leaves out every personal area, also one that arises later. */
+  excludesPersonal: boolean;
+  limits: TokenLimits;
   prefix: string;
   createdAt: Date;
   lastUsedAt: Date | null;
@@ -50,27 +62,31 @@ export type ApiTokenSummary = {
 };
 
 // Without a visible place the kind is unknown too.
-const scopedPlaces = (kind: "project" | "teamspace", condition: string) => `(
-      SELECT coalesce(json_agg(json_build_object('id', s.id, 'name', p.name,
+const scopedPlaces = (kind: PlaceKind, condition: string, name = "p.name") => `(
+      SELECT coalesce(json_agg(json_build_object('id', s.id, 'name', ${name},
                                                  'workspaceId', w.id, 'workspaceName', w.name)
-                               ORDER BY lower(p.name), s.id), '[]')
+                               ORDER BY lower(${name}), s.id), '[]')
         FROM unnest(t.project_ids) AS s(id)
         LEFT JOIN place pl ON pl.id = s.id
         LEFT JOIN ${kind} p ON p.id = s.id LEFT JOIN workspace w ON w.id = p.workspace_id
        WHERE ${condition})`;
 
-const SCOPE_COLUMNS = `t.read_only AS "readOnly",
+const SCOPE_COLUMNS = `t.read_only AS "readOnly", t.excludes_personal AS "excludesPersonal",
   CASE WHEN t.workspace_ids IS NOT NULL THEN json_build_object(
     'workspaces', (
       SELECT coalesce(json_agg(json_build_object('id', s.id, 'name', w.name)
                                ORDER BY lower(w.name), s.id), '[]')
         FROM unnest(t.workspace_ids) AS s(id) LEFT JOIN workspace w ON w.id = s.id),
     'projects', ${scopedPlaces("project", "pl.kind IS NULL OR pl.kind = 'project'")},
-    'teamspaces', ${scopedPlaces("teamspace", "pl.kind = 'teamspace'")}
+    'teamspaces', ${scopedPlaces("teamspace", "pl.kind = 'teamspace'")},
+    'bases', ${scopedPlaces("base", "pl.kind = 'base'")},
+    'personal', ${scopedPlaces("personal", "pl.kind = 'personal'", "app.personal_name(p.id)")}
   ) END AS scope`;
 
 const SUMMARY_COLUMNS = `t.id, t.name, t.prefix, t.created_at AS "createdAt",
-  t.last_used_at AS "lastUsedAt", t.revoked_at AS "revokedAt", ${SCOPE_COLUMNS}`;
+  t.last_used_at AS "lastUsedAt", t.revoked_at AS "revokedAt",
+  json_build_object('requests', t.request_limit, 'changes', t.change_limit,
+                    'concurrent', t.concurrency_limit) AS limits, ${SCOPE_COLUMNS}`;
 
 type Denied = "unauthenticated" | "token_not_allowed";
 
@@ -90,12 +106,15 @@ async function humanAccount(
   return { ok: true, actor: accountActor(session.user.id) };
 }
 
-const offeredPlaces = (kind: "project" | "teamspace") => `(
+const offeredPlaces = (kind: TeamPlaceKind, more = "") => `(
               SELECT coalesce(json_agg(json_build_object('id', p.id, 'name', p.name,
-                                                         'archived', p.archived_at IS NOT NULL)
+                                                         'archived', p.archived_at IS NOT NULL${more})
                                        ORDER BY (p.archived_at IS NOT NULL), lower(p.name), p.id), '[]')
                 FROM ${kind} p
                WHERE p.workspace_id = w.id)`;
+
+const PERSONAL_MARK = `, 'personal',
+                (SELECT pl.area_id IS NOT NULL FROM place pl WHERE pl.id = p.id)`;
 
 // Filters by membership: an instance admin may read every workspace row.
 async function selectScopeOptions(
@@ -103,11 +122,16 @@ async function selectScopeOptions(
   accountId: string,
 ): Promise<ScopeOption[]> {
   const result = await client.query<ScopeOption>(
-    `SELECT w.id, w.name, ${offeredPlaces("project")} AS projects,
-            ${offeredPlaces("teamspace")} AS teamspaces
+    `SELECT w.id, w.name, ${offeredPlaces("project", PERSONAL_MARK)} AS projects,
+            ${offeredPlaces("teamspace")} AS teamspaces,
+            ${offeredPlaces("base", PERSONAL_MARK)} AS bases,
+            (SELECT coalesce(json_agg(json_build_object('id', p.id, 'name', app.personal_name(p.id))
+                                      ORDER BY (p.owner_id = $1) IS TRUE DESC, lower(app.personal_name(p.id)), p.id), '[]')
+               FROM personal p WHERE p.workspace_id = w.id) AS personal
        FROM workspace w
       WHERE EXISTS (SELECT 1 FROM workspace_member m
                      WHERE m.workspace_id = w.id AND m.user_id = $1)
+        AND NOT app.is_workspace_deleted(w.id)
       ORDER BY lower(w.name), w.id`,
     [accountId],
   );
@@ -117,7 +141,7 @@ async function selectScopeOptions(
 export type ListScopeOptionsResult =
   { status: "ok"; workspaces: ScopeOption[] } | { status: Denied };
 
-/** The workspaces, projects and teamspaces the signed-in account may restrict a token to: its own. */
+/** The workspaces and places the signed-in account may restrict a token to: its own. */
 export async function listScopeOptions(
   headers: Headers,
 ): Promise<ListScopeOptionsResult> {
@@ -136,11 +160,25 @@ export type CreateApiTokenInput = {
   workspaceIds: string[];
   projectIds: string[];
   teamspaceIds: string[];
+  baseIds: string[];
+  /** Personal areas the account sees. */
+  personalIds?: string[];
+  /**
+   * Leaves out every personal area with its projects and bases, the own one and those the account is
+   * invited to. Not together with personalIds or a project or base in one.
+   */
+  excludesPersonal?: boolean;
+  /** Tighter than those of the instance, which stay the upper bound. */
+  limits?: TokenLimits;
 };
 
 export type CreateApiTokenResult =
   | { status: "created"; token: string; summary: ApiTokenSummary }
-  | { status: Denied | "invalid_name" | "invalid_scope" | "limit_reached" };
+  /** Names those that are wrong. */
+  | { status: "invalid_limits"; limits: string[] }
+  | {
+      status: Denied | "invalid_name" | "invalid_scope" | "limit_reached";
+    };
 
 /**
  * Creates a token for the signed-in account. The returned plain value is the only copy. The
@@ -154,6 +192,13 @@ export async function createApiToken(
   if (!who.ok) return { status: who.reason };
   const name = normalizeTokenName(input.name);
   if (!name) return { status: "invalid_name" };
+  const limits = tokenLimitsSchema.safeParse(input.limits ?? NO_TOKEN_LIMITS);
+  if (!limits.success) {
+    return {
+      status: "invalid_limits",
+      limits: limits.error.issues.map(({ path }) => String(path[0])),
+    };
+  }
 
   const value = createApiTokenValue();
   return withActingAccount(who.actor, async (client) => {
@@ -168,15 +213,24 @@ export async function createApiToken(
     if (Number(active.rows[0]!.count) >= MAX_ACTIVE_TOKENS) {
       return { status: "limit_reached" as const };
     }
-    const scope = resolveScope(
-      await selectScopeOptions(client, who.actor.accountId),
-      input,
-    );
-    if (!scope) return { status: "invalid_scope" as const };
+    const options = await selectScopeOptions(client, who.actor.accountId);
+    const scope = resolveScope(options, input);
+    const excludesPersonal = input.excludesPersonal ?? false;
+    const choosesPersonal =
+      !!input.personalIds?.length ||
+      options.some(
+        ({ projects, bases }) =>
+          projects.some((p) => p.personal && input.projectIds.includes(p.id)) ||
+          bases.some((b) => b.personal && input.baseIds.includes(b.id)),
+      );
+    if (!scope || (excludesPersonal && choosesPersonal)) {
+      return { status: "invalid_scope" as const };
+    }
     const inserted = await client.query<ApiTokenSummary>(
       `INSERT INTO api_token AS t
-         (user_id, name, token_hash, prefix, read_only, workspace_ids, project_ids)
-       VALUES ($1, $2, $3, $4, $5, $6, $7)
+         (user_id, name, token_hash, prefix, read_only, workspace_ids, project_ids,
+          excludes_personal, request_limit, change_limit, concurrency_limit)
+       VALUES ($1, $2, $3, $4, $5, $6::uuid[], $7::uuid[], $8, $9, $10, $11)
        RETURNING ${SUMMARY_COLUMNS}`,
       [
         who.actor.accountId,
@@ -186,6 +240,10 @@ export async function createApiToken(
         input.readOnly,
         scope.workspaceIds,
         scope.placeIds,
+        excludesPersonal,
+        limits.data.requests,
+        limits.data.changes,
+        limits.data.concurrent,
       ],
     );
     return {
@@ -256,6 +314,7 @@ export type ActingToken = {
   name: string;
   readOnly: boolean;
   scope: TokenScope | null;
+  excludesPersonal: boolean;
 };
 
 /** The token the actor came in with, with its restriction; null for a session. */
@@ -273,27 +332,37 @@ export async function getActingToken(
 }
 
 /**
- * The actor behind a presented token and whether it may only read, or null for an unknown, malformed or revoked one. The
- * lookup goes through the hash only; the plain token is never stored, logged or put in an error.
+ * The actor behind a presented token, whether it may only read and its own limits, or null for an
+ * unknown, malformed or revoked one. The lookup goes through the hash only; the plain token is never stored, logged or put in an error.
  * Revocation takes effect with the next call because nothing is cached.
  */
 export async function authenticateApiToken(
   presented: string,
-): Promise<{ actor: Actor; readOnly: boolean } | null> {
+): Promise<{ actor: Actor; readOnly: boolean; limits: TokenLimits } | null> {
   if (!isApiTokenFormat(presented)) return null;
   const found = await query<{
     user_id: string;
     token_id: string;
     read_only: boolean;
-  }>("SELECT user_id, token_id, read_only FROM app.find_api_token($1)", [
-    hashApiToken(presented),
-  ]);
+    request_limit: number | null;
+    change_limit: number | null;
+    concurrency_limit: number | null;
+  }>(
+    `SELECT user_id, token_id, read_only, request_limit, change_limit, concurrency_limit
+       FROM app.find_api_token($1)`,
+    [hashApiToken(presented)],
+  );
   const row = found.rows[0];
   if (!row) return null;
   await touchLastUsed(row.user_id, row.token_id);
   return {
     actor: { accountId: row.user_id, tokenId: row.token_id },
     readOnly: row.read_only,
+    limits: {
+      requests: row.request_limit,
+      changes: row.change_limit,
+      concurrent: row.concurrency_limit,
+    },
   };
 }
 

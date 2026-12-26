@@ -6,19 +6,39 @@ import {
   useState,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
+  type RefObject,
 } from "react";
 import { Icon } from "./icons";
+import { takeTouch } from "./touch";
 
 /**
  * Moving entries between lists with mouse, pen or finger. The markup says what takes part, so
  * server rendered rows work: a list is `data-drag-list="id"`, an entry in it `data-drag-item="id"`
- * and it is picked up at its `DragHandle`. `data-drag-more` marks a list that continues beyond
- * what is shown, `data-drag-whole` one whose order is fixed, so that only the list is chosen. It is
- * never the only way: the page offers the same moves without dragging.
+ * and it is picked up at its `DragHandle`, or anywhere by a finger that is held on it. With
+ * `data-drag-card` the mouse picks it up anywhere, too, and a click on it stays a click.
+ * `data-drag-more` marks a list that continues beyond what is shown, `data-drag-whole` one whose
+ * order is fixed, so that only the list is chosen. `data-drag-scroll` marks what scrolls up and down
+ * around the entries of a list, which then goes along. It is never the only way: the page offers the
+ * same moves without dragging, and `data-drag-menu` around the button of that menu lets a finger
+ * open it by holding the entry without moving it.
  *
  * In a tree the lists lie inside their entries. The part of an entry without them is then marked
  * `data-drag-row`, and with `data-drag-nest` on the lists an entry can be dropped into another one.
+ *
+ * With `label` an area reaches beyond itself. Everything marked with `dropZone`, anywhere in the
+ * window, is then offered to it, as are the lists in there. Of zones in each other it is the innermost
+ * that `label` takes. `data-drag-unfold` marks the button that opens the row it is in: resting there
+ * does so.
  */
+
+/** Something outside of the area that may take the entry, such as a row of the sidebar. */
+export type DropZone = { kind: string; id: string; name: string };
+
+export const dropZone = ({ kind, id, name }: DropZone) => ({
+  "data-drop-zone": id,
+  "data-drop-kind": kind,
+  "data-drop-name": name,
+});
 
 export type Drop = {
   item: string;
@@ -27,7 +47,16 @@ export type Drop = {
   after: string | null;
   /** Dropped into the entry named by list, to the end of what lies in it. */
   into?: true;
+  /** Outside of the area. As a whole it is a drop into the list with its id. */
+  zone?: DropZone;
+  /** Where in the zone, as its Offer said. */
+  place?: unknown;
 };
+
+/** Of the window. */
+export type Point = { x: number; y: number };
+/** What a zone with places of its own takes, and the mark that shows where. */
+export type Offer = { label: string; mark: Mark; place: unknown };
 
 /** How many of the entries, given by their vertical middle, stand before the pointer. */
 export const dropIndex = (middles: number[], y: number) =>
@@ -55,17 +84,30 @@ export function dropOf(
 }
 
 /** Pointer travel before a press counts as dragging. */
-const THRESHOLD = 4;
+export const THRESHOLD = 4;
 /** Distance to the edge of the window or area at which it scrolls along. */
-const EDGE = 64;
+export const EDGE = 64;
 /** Pointer travel towards a side before the area scrolls there: a handle may lie at its edge. */
 const SIDEWAYS = 16;
+/** How long a finger stays before it picks up. Shorter than what browsers take for their menu. */
+const HOLD_MS = 400;
+/** Travel of a finger that means to stay. */
+const WOBBLE = 10;
+/** How long a drag rests on something folded before it opens. */
+const UNFOLD_MS = 700;
 
 /** A line between two entries, or with a height the outline of a whole list. */
-type Mark = { left: number; top: number; width: number; height?: number };
-type Found = { drop: Drop; mark: Mark };
+export type Mark = {
+  left: number;
+  top: number;
+  width: number;
+  height?: number;
+  /** What a drop here does. */
+  label?: string;
+};
+export type Found<T> = { drop: T; mark: Mark };
 
-const rowOf = (item: Element) =>
+export const rowOf = (item: Element) =>
   (
     item.querySelector(":scope > [data-drag-row]") ?? item
   ).getBoundingClientRect();
@@ -76,7 +118,7 @@ function locate(
   item: string,
   x: number,
   y: number,
-): Found | null {
+): Found<Drop> | null {
   // Lists scrolled out of the area lie below what is beside it.
   const { left, right } = area.getBoundingClientRect();
   if (x < left || x > right) return null;
@@ -147,15 +189,38 @@ function locate(
     const top =
       rects[drop.index]?.top ??
       others[drop.index - 1]?.getBoundingClientRect().bottom ??
+      // A list may reach around the heading above its entries.
+      element.querySelector("ul")?.getBoundingClientRect().top ??
       box.top;
     return { drop, mark: { left: box.left, top, width: box.width } };
   }
   return null;
 }
 
-/** What scrolls up and down around the area; null for the window. */
-function scrollerOf(area: HTMLElement): HTMLElement | null {
-  for (let one = area.parentElement; one; one = one.parentElement) {
+/** The same for a point that shows something outside of the area, in one zone around it. */
+function locateOutside(
+  element: HTMLElement,
+  shown: Element,
+  item: string,
+  x: number,
+  y: number,
+): Found<Drop> | null {
+  const { dropZone: id, dropKind: kind, dropName: name } = element.dataset;
+  const zone = { kind: kind!, id: id!, name: name! };
+  if (element.contains(shown.closest("[data-drag-list]"))) {
+    const found = locate(element, item, x, y);
+    return found && { ...found, drop: { ...found.drop, zone } };
+  }
+  const { left, top, width, height } = rowOf(element);
+  return {
+    drop: { item, list: zone.id, after: null, into: true, zone },
+    mark: { left, top, width, height },
+  };
+}
+
+/** What scrolls up and down around something in it; null for the window. */
+export function scrollerOf(inside: Element | null): Element | null {
+  for (let one = inside; one; one = one.parentElement) {
     if (
       one !== document.body &&
       one !== document.documentElement &&
@@ -168,18 +233,46 @@ function scrollerOf(area: HTMLElement): HTMLElement | null {
   return null;
 }
 
-/** The area scrolls sideways itself when its lists stand side by side. */
-export function DragArea({
-  onDrop,
-  children,
-  className,
-}: {
-  onDrop: (drop: Drop) => void;
-  children: ReactNode;
-  className?: string;
-}) {
-  const area = useRef<HTMLDivElement>(null);
+/** The release of a dragged card must not click the link in it, also after Escape. */
+export function swallowClick() {
+  const swallow = (event: Event) => {
+    event.preventDefault();
+    event.stopPropagation();
+  };
+  const released = () => {
+    window.removeEventListener("pointerup", released);
+    window.removeEventListener("pointercancel", released);
+    // The click follows the release at once.
+    setTimeout(() => window.removeEventListener("click", swallow, true));
+  };
+  window.addEventListener("click", swallow, true);
+  window.addEventListener("pointerup", released);
+  window.addEventListener("pointercancel", released);
+}
+
+/** For an area that scrolls both ways itself. */
+type Inside = {
+  /** How much of its left edge something covers, in pixels. */
+  covered: () => number;
+  /** Whether the drag that is on its way leads up and down as well. */
+  isUpright: () => boolean;
+};
+
+/**
+ * A drag with mouse, pen or finger. `start` begins it when something is pressed: `locate` says for a point of the
+ * window where a drop would land, `element` is shown as the one that is on its way. With `onHeld` it begins once the
+ * press was held, and that is called when it ends without travel. `reaches`: what is folded opens, and what lies
+ * outside of the area scrolls along, too.
+ */
+export function useDrag<T>(
+  area: RefObject<HTMLElement | null>,
+  onDrop: (drop: T) => void,
+  reaches = false,
+  inside?: Inside,
+) {
   const stop = useRef<() => void>(undefined);
+  /** The touch has picked something up, until the next press. */
+  const heldRef = useRef(false);
   const latest = useRef(onDrop);
   const [mark, setMark] = useState<Mark | null>(null);
   useEffect(() => {
@@ -187,37 +280,82 @@ export function DragArea({
   });
   useEffect(() => () => stop.current?.(), []);
 
-  function start(event: ReactPointerEvent) {
-    const target = event.target as Element;
-    const element = target
-      .closest("[data-drag-handle]")
-      ?.closest<HTMLElement>("[data-drag-item]");
-    if (!element || event.button !== 0) return;
-    // Keeps the mouse from selecting text on the way.
-    event.preventDefault();
+  function start(
+    event: ReactPointerEvent,
+    locate: (x: number, y: number) => Found<T> | null,
+    element?: HTMLElement,
+    onHeld?: () => void,
+    /** Pressed on a card itself, where the press may still be a click. */
+    onCard = false,
+  ) {
+    if (event.button !== 0) return;
+    // Keeps the mouse from selecting text on the way. A tap must still click.
+    if (!onHeld && !onCard) event.preventDefault();
     stop.current?.();
-    const item = element.dataset.dragItem!;
-    const from = { x: event.clientX, y: event.clientY };
+    let from = { x: event.clientX, y: event.clientY };
     let at = from;
     let dragging = false;
     let frame = 0;
-    let found: Found | null = null;
-    const scroller = scrollerOf(area.current!);
+    let found: Found<T> | null = null;
+    let resting: { on: Element; since: number } | null = null;
+    const own = inside ? area.current : scrollerOf(area.current!.parentElement);
+    const hold =
+      onHeld &&
+      setTimeout(() => {
+        // The finger swipes the row or the page.
+        if (!takeTouch()) return end();
+        heldRef.current = true;
+        from = at;
+        if (element) element.style.opacity = "0.5";
+      }, HOLD_MS);
 
     const update = () => {
-      found = locate(area.current!, item, at.x, at.y);
+      found = locate(at.x, at.y);
       setMark(found?.mark ?? null);
     };
-    const scroll = () => {
+    const unfold = (shown: Element | null, now: number) => {
+      const row = shown?.closest("[data-drag-row]");
+      const fold =
+        !row || element?.contains(row)
+          ? null
+          : row.querySelector<HTMLElement>(
+              "[data-drag-unfold][aria-expanded=false]",
+            );
+      if (!fold) resting = null;
+      else if (resting?.on !== fold) resting = { on: fold, since: now };
+      else if (now - resting.since >= UNFOLD_MS) {
+        resting = null;
+        fold.click();
+      }
+    };
+    const scroll = (now: number) => {
+      const shown = inside ? null : document.elementFromPoint(at.x, at.y);
+      const isBeside =
+        reaches && shown !== null && !area.current!.contains(shown);
+      const list = shown?.closest("[data-drag-scroll]");
+      const scroller = isBeside
+        ? scrollerOf(shown)
+        : list && list.scrollHeight > list.clientHeight
+          ? list
+          : own;
+      if (reaches) unfold(shown, now);
       const edges = scroller?.getBoundingClientRect() ?? {
         top: 0,
         bottom: window.innerHeight,
       };
       const by =
-        at.y < edges.top + EDGE ? -12 : at.y > edges.bottom - EDGE ? 12 : 0;
-      const { left, right } = area.current!.getBoundingClientRect();
-      const aside =
-        at.x < left + EDGE && at.x < from.x - SIDEWAYS
+        inside && !inside.isUpright()
+          ? 0
+          : at.y < edges.top + EDGE
+            ? -12
+            : at.y > edges.bottom - EDGE
+              ? 12
+              : 0;
+      const { left: outer, right } = area.current!.getBoundingClientRect();
+      const left = outer + (inside?.covered() ?? 0);
+      const aside = isBeside
+        ? 0
+        : at.x < left + EDGE && at.x < from.x - SIDEWAYS
           ? -8
           : at.x > right - EDGE && at.x > from.x + SIDEWAYS
             ? 8
@@ -231,9 +369,16 @@ export function DragArea({
       if (next.pointerId !== event.pointerId) return;
       at = { x: next.clientX, y: next.clientY };
       if (!dragging) {
-        if (Math.hypot(at.x - from.x, at.y - from.y) < THRESHOLD) return;
+        const travel = Math.hypot(at.x - from.x, at.y - from.y);
+        if (onHeld && !heldRef.current) {
+          // The finger scrolls.
+          if (travel >= WOBBLE) end();
+          return;
+        }
+        if (travel < (onHeld ? WOBBLE : THRESHOLD)) return;
         dragging = true;
-        element.style.opacity = "0.5";
+        if (onCard) swallowClick();
+        if (element) element.style.opacity = "0.5";
         // Snapping would undo every small step.
         area.current!.style.scrollSnapType = "none";
         frame = requestAnimationFrame(scroll);
@@ -241,8 +386,9 @@ export function DragArea({
       update();
     };
     const end = () => {
+      clearTimeout(hold);
       cancelAnimationFrame(frame);
-      element.style.opacity = "";
+      if (element) element.style.opacity = "";
       area.current?.style.removeProperty("scroll-snap-type");
       setMark(null);
       window.removeEventListener("pointermove", move);
@@ -254,10 +400,8 @@ export function DragArea({
     const up = (next: PointerEvent) => {
       if (next.pointerId !== event.pointerId) return;
       end();
-      if (dragging && found) {
-        const { item, list, after, into } = found.drop;
-        latest.current({ item, list, after, ...(into && { into }) });
-      }
+      if (dragging && found) latest.current(found.drop);
+      if (!dragging && heldRef.current) onHeld?.();
     };
     const cancel = (next: PointerEvent) => {
       if (next.pointerId === event.pointerId) end();
@@ -271,29 +415,177 @@ export function DragArea({
     window.addEventListener("keydown", key);
     stop.current = end;
   }
+  return { mark, start, heldRef };
+}
 
+/** Shows where a drop would land. */
+export function DropMark({ mark }: { mark: Mark | null }) {
+  if (!mark) return null;
+  const { label, ...box } = mark;
   return (
-    <div ref={area} onPointerDown={start} className={className}>
-      {children}
-      {mark && (
-        <div
-          aria-hidden="true"
-          data-drag-line
-          className={`pointer-events-none fixed z-20 ${
-            mark.height === undefined
-              ? "bg-accent h-1 -translate-y-1/2 rounded-full"
-              : "border-accent rounded-box border-4"
-          }`}
-          style={mark}
-        />
+    <div
+      aria-hidden="true"
+      data-drag-line
+      className={`pointer-events-none fixed z-20 ${
+        box.height === undefined
+          ? "bg-accent h-1 -translate-y-1/2 rounded-full"
+          : "border-accent rounded-box border-4"
+      }`}
+      style={box}
+    >
+      {label && (
+        // Above the pointer, which may be a finger, unless that is out of sight.
+        <span
+          data-drag-label
+          className={`bg-surface text-fg border-control rounded-control absolute left-0 w-max border px-2 py-1 text-sm wrap-anywhere shadow-lg ${box.top < 64 ? "top-full mt-2" : "bottom-full mb-2"}`}
+          style={{
+            maxWidth: `min(18rem, calc(100vw - ${box.left}px - 1rem))`,
+          }}
+        >
+          {label}
+        </span>
       )}
     </div>
   );
 }
 
+/** What a finger does there by itself. */
+const NO_HOLD = "input, textarea, select, [contenteditable], [popover], dialog";
+
+/** The area scrolls sideways itself when its lists stand side by side. */
+export function DragArea({
+  onDrop,
+  label,
+  children,
+  className = "",
+}: {
+  onDrop: (drop: Drop) => void;
+  /**
+   * What the drop does, shown at its target before. Null: it is not taken, and nothing is marked.
+   * With an empty text there is only the mark. An Offer says itself where it lands.
+   */
+  label?: (drop: Drop, point: Point) => string | Offer | null;
+  children: ReactNode;
+  className?: string;
+}) {
+  const area = useRef<HTMLDivElement>(null);
+  const { mark, start, heldRef } = useDrag<Drop>(
+    area,
+    ({ item, list, after, into, zone, place }) =>
+      onDrop({
+        item,
+        list,
+        after,
+        ...(into && { into }),
+        ...(zone && { zone }),
+        ...(place !== undefined && { place }),
+      }),
+    label !== undefined,
+  );
+
+  // Without them a held finger scrolls, and clicks when it is lifted. Not from React, whose
+  // listeners are passive, and not added during the touch, which Safari ignores.
+  useEffect(() => {
+    const element = area.current!;
+    // A card dragged with the mouse must neither drag its link nor select text.
+    const isOfCard = ({ type, target }: Event) => {
+      if (type !== "dragstart" && type !== "selectstart") return false;
+      const node = target as Node;
+      const at = node instanceof Element ? node : node.parentElement;
+      return !!at?.closest("[data-drag-card]") && !at.closest(NO_HOLD);
+    };
+    const keep = (event: Event) => {
+      const isHeld = heldRef.current && event.type !== "selectstart";
+      if ((isHeld || isOfCard(event)) && event.cancelable) {
+        event.preventDefault();
+      }
+    };
+    const kinds = [
+      "touchmove",
+      "touchend",
+      "contextmenu",
+      "dragstart",
+      "selectstart",
+    ];
+    for (const kind of kinds) {
+      element.addEventListener(kind, keep, { passive: false });
+    }
+    return () => {
+      for (const kind of kinds) element.removeEventListener(kind, keep);
+    };
+  }, [heldRef]);
+
+  function find(item: string, x: number, y: number): Found<Drop> | null {
+    const labelled = (found: Found<Drop> | null): Found<Drop> | null => {
+      const said = found && label ? label(found.drop, { x, y }) : null;
+      if (said === null) return null;
+      const { drop, mark } = found!;
+      return typeof said === "string"
+        ? { drop, mark: { ...mark, label: said } }
+        : {
+            drop: { ...drop, place: said.place },
+            mark: { ...said.mark, label: said.label },
+          };
+    };
+    const shown = label ? document.elementFromPoint(x, y) : null;
+    if (!shown || area.current!.contains(shown)) {
+      const found = locate(area.current!, item, x, y);
+      return label ? labelled(found) : found;
+    }
+    const zoneAt = (at: Element | null | undefined) =>
+      at?.closest<HTMLElement>("[data-drop-zone]");
+    for (let zone = zoneAt(shown); zone; zone = zoneAt(zone.parentElement)) {
+      const found = labelled(locateOutside(zone, shown, item, x, y));
+      if (found) return found;
+    }
+    return null;
+  }
+
+  function press(event: ReactPointerEvent) {
+    // Another finger changes nothing.
+    if (event.pointerType === "touch" && !event.isPrimary) return;
+    heldRef.current = false;
+    const target = event.target as Element;
+    const element = target.closest<HTMLElement>("[data-drag-item]");
+    if (!element) return;
+    const item = element.dataset.dragItem!;
+    const locate = (x: number, y: number) => find(item, x, y);
+    if (target.closest("[data-drag-handle]")) {
+      return start(event, locate, element);
+    }
+    // The area may lie in a dialog itself.
+    const isBusy = area.current!.contains(target.closest(NO_HOLD));
+    if (isBusy) return;
+    if (event.pointerType !== "touch") {
+      const isCard = element.dataset.dragCard !== undefined;
+      if (isCard && !target.closest("button, [data-drag-menu]")) {
+        start(event, locate, element, undefined, true);
+      }
+      return;
+    }
+    start(event, locate, element, () => {
+      const row = element.querySelector(":scope > [data-drag-row]") ?? element;
+      const menu = row.querySelector<HTMLElement>("[data-drag-menu] button");
+      // After the event: the browser closes on it what is open.
+      setTimeout(() => menu?.click());
+    });
+  }
+
+  return (
+    <div
+      ref={area}
+      onPointerDown={press}
+      className={`pointer-coarse:[&_[data-drag-item]]:select-none pointer-coarse:[&_[data-drag-item]]:[-webkit-touch-callout:none] ${className}`}
+    >
+      {children}
+      <DropMark mark={mark} />
+    </div>
+  );
+}
+
 /**
- * Where an entry is picked up. Only here a finger drags instead of scrolling. Hidden from keyboard
- * and screen reader, which cannot use it.
+ * Where an entry is picked up with the mouse. A finger holds the entry instead. Hidden from
+ * keyboard and screen reader, which cannot use it.
  */
 export function DragHandle({
   className = "min-w-target",
@@ -305,7 +597,7 @@ export function DragHandle({
     <span
       data-drag-handle
       aria-hidden="true"
-      className={`${className} min-h-target text-muted flex shrink-0 cursor-grab touch-none items-center justify-center select-none`}
+      className={`${className} min-h-target text-muted flex shrink-0 cursor-grab touch-none items-center justify-center select-none pointer-coarse:hidden`}
     >
       <Icon name="drag" />
     </span>

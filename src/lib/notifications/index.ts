@@ -1,70 +1,224 @@
 import type { Actor } from "@/lib/auth/actor";
 import { query, withActingAccount } from "@/lib/db";
 // Not through the index, which leads back here.
-import { entryActor, instant, micros, type EntryActor } from "@/lib/tasks/sql";
-import { MAX_UNREAD_COUNT, NOTIFICATION_DAYS } from "./rules";
+import {
+  entryActor,
+  instant,
+  micros,
+  utcDate,
+  type EntryActor,
+} from "@/lib/tasks/sql";
+import { seesPastSql } from "@/lib/pages/read";
+import type { InspectionEventKind } from "@/lib/inspection/log";
+import type { InspectionRule } from "@/lib/inspection/rules";
+import {
+  MAX_UNREAD_COUNT,
+  NOTIFICATION_DAYS,
+  type DeadlineKind,
+  type ToldEvent,
+} from "./rules";
 
+export * from "./deadlines";
 export * from "./mentions";
 export * from "./rules";
+export * from "./settings";
+export * from "./watch";
 
 /**
- * Notifications of an account. They arise with what they tell of, in its transaction (see
- * notifyMentions). Only the account they are for reads them, and only while the actor sees the task:
- * otherwise a notification does not exist, neither in the list nor in a number. The policies of
- * app.notification hold all of that. Queries for several name the account as well, because only then an
- * index serves them: the policies also have a case for the worker.
+ * Notifications of an account. A mention in a comment arises with that (see notifyMentions), everything
+ * else in the worker (see deliverNotification, tellTextMentions and tellDeadlines). Only the account
+ * they are for reads them, and only while the actor sees the object: otherwise a notification does not exist,
+ * neither in the list nor in a number. The policies of app.notification hold all of that. Queries for
+ * several name the account as well, because only then an index serves them: the policies also have a
+ * case for the worker.
+ *
+ * What the account does not want to see in the app (in_app) is left out of the list and all numbers, but
+ * can still be sent to a phone and opened from there.
  */
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export type Notification = {
   id: string;
-  event: "mention";
-  actor: EntryActor;
-  /** Where the task can be opened: one of its projects that the actor sees. */
+  /** The last thing that happened. */
+  event: ToldEvent;
+  /** Everything that happened, each kind once in the order of the first time. */
+  events: ToldEvent[];
+  /** How often something happened. */
+  count: number;
+  /** Of the last event. Null when the actor may not know who acted, see KNOWS. */
+  actor: EntryActor | null;
   workspaceId: string;
-  projectId: string;
-  taskId: string;
-  taskTitle: string;
-  commentId: string;
-  createdAt: string;
+  /** The project itself, or one the actor sees where the task or page can be opened. */
+  projectId: string | null;
+  projectName: string | null;
+  /** Of a page in a teamspace. */
+  teamspaceId: string | null;
+  /** Of a page in a personal area. */
+  personalId: string | null;
+  /** Without a task and a page it is about the project. */
+  taskId: string | null;
+  taskTitle: string | null;
+  pageId: string | null;
+  pageTitle: string | null;
+  /** Null, like the four below, unless it is about an entry of a base. */
+  baseEntryId: string | null;
+  /** The value of its first field, null also when that is empty. */
+  baseEntryName: string | null;
+  baseTableId: string | null;
+  baseId: string | null;
+  baseName: string | null;
+  /** Only of a mention in a comment, of the task or the entry. */
+  commentId: string | null;
+  /** Only of a mention on a page. The block may be gone by now. */
+  blockId: string | null;
+  /**
+   * Only of a deadline: the tasks the actor still sees, at most 100. count and events tell of these
+   * alone. With a single one it is also in taskId.
+   */
+  deadlines: { taskId: string; title: string; kind: DeadlineKind }[] | null;
+  /** Only of an inspection of a personal area, of the rules for it or of the deletion of one. */
+  inspection: NotifiedInspection | null;
+  /** Only of the deletion of the workspace or its end. restorableUntil: null unless an owner can still take it back. */
+  workspace: { name: string; restorableUntil: string | null } | null;
+  /** Only of the domain of a public teamspace. */
+  domain: { hostname: string } | null;
+  /** Only of a public app that will soon take no more entries. */
+  publicApp: { id: string; name: string; baseId: string } | null;
+  /** The day of the last event in UTC. */
+  createdOn: string;
+  /** Its time, null like the actor. */
+  createdAt: string | null;
   /** Null while it is unread. */
   readAt: string | null;
 };
+export type NotifiedInspection = {
+  /** Null for a rule and for a deletion. */
+  id: string | null;
+  kind: InspectionEventKind;
+  /** Null when it is about the area of the account itself. */
+  memberName: string | null;
+  /** Whether the account itself is the one who looks into the area. */
+  own: boolean;
+  reason: string | null;
+  openedAt: string | null;
+  endsAt: string | null;
+  closedAt: string | null;
+  rule: InspectionRule | null;
+  value: string | null;
+  /** Of a deletion the day it was announced for. */
+  appliesAt: string | null;
+};
 /** The place of a notification in the list, newest first. */
 export type NotificationPosition = { at: string; id: string };
+
+const historyIn = (place: string) =>
+  `(${place} IN (SELECT app.places_with_permission('project.history'))) IS TRUE`;
+/**
+ * Whether the actor may know who acted last on the notification n and at what time: like everywhere
+ * only with the history, for a page that of the time, also of a mention in a description or on a page. Comments show it to
+ * everybody who sees the task or the entry. About a project a comment tells nothing, because its task may have
+ * become hidden since. A deadline tells of nobody.
+ */
+const KNOWS = `CASE
+  WHEN n.task_id IS NOT NULL THEN n.comment_id IS NOT NULL OR n.event = 'comment' OR EXISTS (
+    SELECT 1 FROM task_project tp WHERE tp.task_id = n.task_id AND tp.grants AND ${historyIn("tp.project_id")})
+  WHEN n.base_entry_id IS NOT NULL THEN n.base_comment_id IS NOT NULL OR n.event = 'comment' OR EXISTS (
+    SELECT 1 FROM base_entry be WHERE be.id = n.base_entry_id AND ${historyIn("be.base_id")})
+  WHEN n.page_id IS NOT NULL THEN EXISTS (
+    SELECT 1 FROM page p WHERE p.id = n.page_id AND ${seesPastSql("n.created_at")})
+  WHEN n.workspace_id IS NOT NULL THEN true
+  ELSE ${historyIn("n.project_id")} END`;
+/** What n is sorted by. The order and the cursor must not tell a time that is not shown. */
+const SHOWN_AT = `CASE WHEN ${KNOWS} THEN n.created_at ELSE date_trunc('day', n.created_at, 'UTC') END`;
 
 /** The notifications of the actor, the newest first. */
 export function listNotifications(
   actor: Actor,
   input: {
     unread?: boolean;
+    /** Only this one, also when the app does not list it. */
+    id?: string;
     limit: number;
     after: NotificationPosition | null;
   },
 ): Promise<{ items: Notification[]; next: NotificationPosition | null }> {
   return withActingAccount(actor, async (client) => {
     const result = await client.query<Notification & { at: string }>(
-      `SELECT n.id, n.event, ${entryActor("c")} AS actor, t.workspace_id AS "workspaceId",
-              (SELECT tp.project_id FROM task_project tp WHERE tp.task_id = n.task_id
-                ORDER BY tp.project_id LIMIT 1) AS "projectId",
-              n.task_id AS "taskId", t.title AS "taskTitle", n.comment_id AS "commentId",
-              ${instant("n.created_at")} AS "createdAt", ${instant("n.read_at")} AS "readAt",
-              ${micros("n.created_at")}::text AS at
-         FROM notification n
-         JOIN task t ON t.id = n.task_id
-         JOIN task_comment c ON c.id = n.comment_id
-        WHERE n.account_id = $4
-          AND ($1::bigint IS NULL OR (n.created_at, n.id) <
-                (timestamptz 'epoch' + $1::bigint * interval '1 microsecond', $2::uuid))
-          ${input.unread ? "AND n.read_at IS NULL" : ""}
-        ORDER BY n.created_at DESC, n.id DESC
-        LIMIT $3`,
+      `SELECT n.id,
+              CASE WHEN d.tasks IS NULL OR n.event = ANY (d.events) THEN n.event ELSE d.events[1] END AS event,
+              COALESCE(d.events, n.events) AS events, COALESCE(d.tasks, n.count) AS count,
+              CASE WHEN n.comment_id IS NOT NULL THEN ${entryActor("c")}
+                   WHEN n.inspection_event_id IS NOT NULL AND n.actor_id IS NULL THEN NULL
+                   WHEN COALESCE(n.public_domain_id, n.public_app_id) IS NOT NULL THEN NULL
+                   WHEN n.base_comment_id IS NOT NULL THEN ${entryActor("bc")}
+                   WHEN n.knows THEN ${entryActor("n", "actor_id")} END AS actor,
+              COALESCE(n.workspace_id, t.workspace_id, p.workspace_id, g.workspace_id, b.workspace_id) AS "workspaceId",
+              g.id AS "projectId", g.name AS "projectName",
+              COALESCE(CASE WHEN pl.kind = 'teamspace' THEN pl.id END, ps.teamspace_id) AS "teamspaceId",
+              CASE WHEN pd.id IS NOT NULL THEN json_build_object('hostname', pd.hostname) END AS domain,
+              CASE WHEN pa.id IS NOT NULL THEN json_build_object('id', pa.id, 'name', pa.name, 'baseId', pa.base_id) END AS "publicApp",
+              CASE WHEN pl.kind = 'personal' THEN pl.id END AS "personalId",
+              t.id AS "taskId", t.title AS "taskTitle", d.deadlines, n.page_id AS "pageId", p.title AS "pageTitle",
+              e.id AS "baseEntryId", app.base_entry_name(f.id, f.type, e.doc, f.conversion_id, e.converted) #>> '{}' AS "baseEntryName",
+              e.table_id AS "baseTableId", b.id AS "baseId", b.name AS "baseName",
+              COALESCE(n.comment_id, n.base_comment_id) AS "commentId", n.block_id AS "blockId", ${utcDate("n.created_at")} AS "createdOn",
+              CASE WHEN ie.id IS NOT NULL THEN json_build_object('id', i.id, 'kind', ie.kind,
+                'memberName', CASE WHEN COALESCE(ie.member_id, i.member_id) <> n.account_id THEN COALESCE(
+                  (SELECT u.name FROM auth_user u WHERE u.id = COALESCE(ie.member_id, i.member_id)),
+                  'Gelöschtes Konto') END,
+                'own', COALESCE(i.account_id = n.account_id, false), 'reason', i.reason,
+                'openedAt', ${instant("i.opened_at")}, 'endsAt', ${instant("i.ends_at")},
+                'closedAt', ${instant("i.closed_at")}, 'rule', ie.rule, 'value', ie.new_value,
+                'appliesAt', ${instant("ie.applies_at")}) END AS inspection,
+              CASE WHEN n.event IN ('workspace_deleted', 'workspace_restored') THEN json_build_object(
+                'name', COALESCE(dw.name, w.name),
+                'restorableUntil', CASE WHEN dw.restorable THEN ${instant("dw.deleted_until")} END) END AS workspace,
+              CASE WHEN n.knows THEN ${instant("n.created_at")} END AS "createdAt",
+              ${instant("n.read_at")} AS "readAt", ${micros("n.shown_at")}::text AS at
+         FROM (SELECT * FROM (
+                 SELECT n.*, ${KNOWS} AS knows, ${SHOWN_AT} AS shown_at FROM notification n
+                  WHERE n.account_id = $4 ${input.id ? "AND n.id = $5" : "AND n.in_app"}
+                        ${input.unread ? "AND n.read_at IS NULL" : ""}) n
+                WHERE $1::bigint IS NULL OR (n.shown_at, n.id) <
+                        (timestamptz 'epoch' + $1::bigint * interval '1 microsecond', $2::uuid)
+                ORDER BY n.shown_at DESC, n.id DESC
+                LIMIT $3) n
+         LEFT JOIN LATERAL (
+           SELECT count(DISTINCT x.id)::int AS tasks, min(x.id::text)::uuid AS first_task,
+                  array_agg(DISTINCT CASE WHEN nt.kind = 'overdue' THEN 'deadline_overdue'
+                                          ELSE 'deadline_near' END) AS events,
+                  to_json((array_agg(json_build_object('taskId', x.id, 'title', x.title, 'kind', nt.kind)
+                                     ORDER BY x.title, x.id))[1:100]) AS deadlines
+             FROM notification_task nt JOIN task x ON x.id = nt.task_id AND x.deleted_at IS NULL
+            WHERE nt.notification_id = n.id
+           HAVING count(*) > 0) d ON n.workspace_id IS NOT NULL
+         LEFT JOIN task t ON t.id = COALESCE(n.task_id, CASE WHEN d.tasks = 1 THEN d.first_task END)
+         LEFT JOIN workspace w ON w.id = n.workspace_id
+         LEFT JOIN app.own_deleted_workspaces() dw ON dw.id = n.workspace_id
+         LEFT JOIN task_comment c ON c.id = n.comment_id
+         LEFT JOIN inspection_event ie ON ie.id = n.inspection_event_id
+         LEFT JOIN inspection i ON i.id = ie.inspection_id
+         LEFT JOIN public_domain pd ON pd.id = n.public_domain_id
+         LEFT JOIN public_share ps ON ps.id = pd.share_id
+         LEFT JOIN base_app pa ON pa.id = n.public_app_id
+         LEFT JOIN base_comment bc ON bc.id = n.base_comment_id
+         LEFT JOIN base_entry e ON e.id = n.base_entry_id
+         LEFT JOIN base b ON b.id = e.base_id
+         LEFT JOIN LATERAL (
+           SELECT bf.id, bf.type, bf.conversion_id FROM base_field bf WHERE bf.table_id = e.table_id
+            ORDER BY bf.position, bf.id LIMIT 1) f ON true
+         LEFT JOIN page p ON p.id = n.page_id
+         LEFT JOIN place pl ON pl.id = p.place_id
+         LEFT JOIN project g ON g.id = COALESCE(n.project_id, p.place_id,
+           (SELECT tp.project_id FROM task_project tp WHERE tp.task_id = t.id ORDER BY tp.project_id LIMIT 1))
+        ORDER BY n.shown_at DESC, n.id DESC`,
       [
         input.after?.at ?? null,
         input.after?.id ?? null,
         input.limit + 1,
         actor.accountId,
+        ...(input.id ? [input.id] : []),
       ],
     );
     const rows = result.rows
@@ -81,13 +235,23 @@ export function listNotifications(
   });
 }
 
+/** One notification, also one that the app does not list. Null when it does not exist for the actor. */
+export async function getNotification(
+  actor: Actor,
+  id: string,
+): Promise<Notification | null> {
+  if (!UUID.test(id)) return null;
+  const page = await listNotifications(actor, { id, limit: 1, after: null });
+  return page.items[0] ?? null;
+}
+
 /** How many notifications of the actor are unread, at most MAX_UNREAD_COUNT. */
 export function countUnreadNotifications(actor: Actor): Promise<number> {
   return withActingAccount(actor, async (client) => {
     const result = await client.query<{ unread: number }>(
       `SELECT count(*)::int AS unread
          FROM (SELECT 1 FROM notification
-                WHERE account_id = $1 AND read_at IS NULL LIMIT $2) n`,
+                WHERE account_id = $1 AND in_app AND read_at IS NULL LIMIT $2) n`,
       [actor.accountId, MAX_UNREAD_COUNT],
     );
     return result.rows[0]!.unread;
@@ -122,26 +286,112 @@ export async function markAllNotificationsRead(
   return withActingAccount(actor, async (client) => {
     if (upTo !== null) {
       const newest = await client.query(
-        "SELECT 1 FROM notification WHERE id = $1",
+        "SELECT 1 FROM notification WHERE id = $1 AND in_app",
         [upTo],
       );
       if (!newest.rowCount) return null;
     }
     const read = await client.query(
-      `UPDATE notification SET read_at = now()
-        WHERE account_id = $2 AND read_at IS NULL
-          AND ($1::uuid IS NULL OR (created_at, id) <=
-                (SELECT l.created_at, l.id FROM notification l WHERE l.id = $1))`,
+      `UPDATE notification n SET read_at = now()
+        WHERE n.account_id = $2 AND n.in_app AND n.read_at IS NULL
+          AND ($1::uuid IS NULL OR (${SHOWN_AT}, n.id) <=
+                (SELECT ${SHOWN_AT}, n.id FROM notification n WHERE n.id = $1))`,
       [upTo, actor.accountId],
     );
     return read.rowCount ?? 0;
   });
 }
 
-/** Deletes notifications older than NOTIFICATION_DAYS, read or not. For the worker. */
+/**
+ * Takes a notification out of the app. It stays as a row without the app, read, so that it is left out
+ * of the list and all numbers and nothing is sent. False when it does not exist for the actor.
+ */
+export async function removeNotification(
+  actor: Actor,
+  notificationId: string,
+): Promise<boolean> {
+  if (!UUID.test(notificationId)) return false;
+  return withActingAccount(actor, async (client) => {
+    const removed = await client.query(
+      `UPDATE notification SET in_app = false, read_at = COALESCE(read_at, now()) WHERE id = $1`,
+      [notificationId],
+    );
+    return removed.rowCount === 1;
+  });
+}
+
+const UNIQUE_VIOLATION = "23505";
+
+/**
+ * True: the `wanted` update was made. False: only `otherwise`, it stays read, as there is a newer
+ * unread one about the same, of which there is at most one. Null when it does not exist for the actor.
+ */
+async function updateUnread(
+  actor: Actor,
+  id: string,
+  wanted: string,
+  otherwise: string,
+): Promise<boolean | null> {
+  if (!UUID.test(id)) return null;
+  const update = (set: string) =>
+    withActingAccount(actor, async (client) => {
+      const result = await client.query(
+        `UPDATE notification SET ${set} WHERE id = $1`,
+        [id],
+      );
+      return result.rowCount === 1;
+    });
+  try {
+    return (await update(wanted)) ? true : null;
+  } catch (error) {
+    if ((error as { code?: string }).code !== UNIQUE_VIOLATION) throw error;
+    return (await update(otherwise)) ? false : null;
+  }
+}
+
+/** See updateUnread for the answer. */
+export function markNotificationUnread(actor: Actor, notificationId: string) {
+  return updateUnread(
+    actor,
+    notificationId,
+    "read_at = NULL",
+    "read_at = read_at",
+  );
+}
+
+/** Takes back removeNotification, unread again if it was. See updateUnread for the answer. */
+export function restoreNotification(
+  actor: Actor,
+  notificationId: string,
+  unread: boolean,
+) {
+  return updateUnread(
+    actor,
+    notificationId,
+    unread ? "in_app = true, read_at = NULL" : "in_app = true",
+    "in_app = true",
+  );
+}
+
+/** Tells of an event that was noticed, see app.queue_notification. For the worker. */
+export async function deliverNotification(payload: unknown): Promise<void> {
+  const { event, baseEntryId } = payload as Record<string, string | undefined>;
+  const deliver = !baseEntryId
+    ? "app.deliver_notification"
+    : event === "automation"
+      ? "app.deliver_entry_automation"
+      : "app.deliver_entry_comment";
+  await query(`SELECT ${deliver}($1::jsonb)`, [JSON.stringify(payload)]);
+}
+
+/**
+ * Deletes notifications older than NOTIFICATION_DAYS, read or not, those of a day in UTC together. For
+ * the worker.
+ */
 export async function deleteExpiredNotifications(): Promise<void> {
   await query(
-    "DELETE FROM notification WHERE created_at <= now() - make_interval(days => $1)",
+    `DELETE FROM notification
+      WHERE created_at < date_trunc('day', now(), 'UTC') - make_interval(days => $1)`,
     [NOTIFICATION_DAYS],
   );
 }

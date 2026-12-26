@@ -191,11 +191,23 @@ describe("the page tree", () => {
     expect(shown).toContain("Weitere Seiten laden");
   });
 
+  it("shows the pages beside an open one of a project, not of a teamspace", async () => {
+    const beside = /<aside aria-label="Seitenbaum"[\s\S]*?<\/aside>/;
+    const shown = main(await html(inProject(pages.inProject), "reader"));
+    const tree = shown.match(beside)![0];
+    expect(links(tree)).toContain(inProject(pages.inProject));
+    expect(links(tree).filter((href) => href!.includes("/neu"))).toEqual([]);
+    expect(main(await html(`${projectPath()}/dokumentation`))).not.toMatch(
+      beside,
+    );
+    expect(main(await html(inTeamspace(pages.top)))).not.toMatch(beside);
+  });
+
   it("shows a page with its way to the place and its type", async () => {
     const shown = main(await html(inTeamspace(pages.below)));
     const way = shown.match(/<nav aria-label="Pfad"[\s\S]*?<\/nav>/)![0];
     expect(links(way)).toEqual([teamspacePath, inTeamspace(pages.top)]);
-    expect(shown).toMatch(new RegExp(`<h2[^>]*>Darunter ${run}</h2>`));
+    expect(shown).toMatch(new RegExp(`<h1[^>]*>Darunter ${run}</h1>`));
     expect(shown).toContain("Typ: Plan");
     const other = main(await html(inProject(pages.inProject)));
     expect(links(other)).toContain(`${projectPath()}/dokumentation`);
@@ -208,6 +220,8 @@ describe("the content of a page", () => {
     "# Zweck",
     "",
     "<script>alert(1)</script>",
+    "",
+    "## Ablauf",
     "",
     "## Ablauf",
     "",
@@ -231,12 +245,19 @@ INSERT INTO app.page_version (page_id, workspace_id, number, title, type_id, con
   });
 
   it("shows it checked, with its headings to jump to", async () => {
-    const shown = main(await html(inTeamspace(id), "reader"));
+    // Pinned on this device it comes with the page.
+    const response = await fetch(new URL(inTeamspace(id), baseUrl), {
+      headers: {
+        Cookie: `${cookies.reader}; buketz-outline-pinned=1`,
+        Connection: "close",
+      },
+    });
+    const shown = main(await response.text());
     const outline = shown.match(
-      /<nav aria-label="Gliederung"[\s\S]*?<\/nav>/,
+      /<nav aria-label="Inhaltsverzeichnis"[\s\S]*?<\/nav>/,
     )![0];
     const targets = links(outline);
-    expect(targets).toHaveLength(2);
+    expect(new Set(targets).size).toBe(3);
     for (const target of targets) {
       expect(shown).toContain(`id="${target!.slice(1)}"`);
     }
@@ -410,8 +431,12 @@ INSERT INTO app.page_version (page_id, workspace_id, number, title, type_id, con
       }
       return (await response.text()).match(/"steps":(\{.*?\})/)?.[1];
     };
-    expect(JSON.parse((await steps(b))!)).toEqual({ up: null, down: c });
-    expect(JSON.parse((await steps(c))!)).toEqual({ up: a });
+    expect(JSON.parse((await steps(b))!)).toEqual({
+      up: null,
+      previous: a,
+      down: c,
+    });
+    expect(JSON.parse((await steps(c))!)).toEqual({ up: a, previous: b });
   });
 
   it("orders pages and puts them under others, but not where they do not fit", async () => {
@@ -456,7 +481,7 @@ INSERT INTO app.page_version (page_id, workspace_id, number, title, type_id, con
       DONE,
     );
     expect(main(await html(`${roomPath}/seiten/${b}`))).toMatch(
-      /Neu B<\/h2>[\s\S]*Typ: Plan/,
+      /Neu B<\/h1>[\s\S]*Typ: Plan/,
     );
   });
 
@@ -483,6 +508,151 @@ INSERT INTO app.page_version (page_id, workspace_id, number, title, type_id, con
       expect(answer).not.toContain(DONE);
     }
     expect(tree()).toBe(before);
+  });
+
+  it("drops into another place at once for the same readers, and takes it back", async () => {
+    const before = tree();
+    const below = () =>
+      psql(
+        "postgres",
+        `SELECT string_agg(title, ' ' ORDER BY position) FROM app.page WHERE parent_id = '${pages.top}'`,
+      );
+    const there = below();
+    // Somebody new would see it: nothing happens before that was confirmed.
+    const asking = await ask("drop", c, { targetId: goal, parentId: "" });
+    expect(asking).toContain('"status":"preview"');
+    const to = { targetId: teamspace, parentId: pages.top, after: "" };
+    const refusals: [Entered, string, Name?][] = [
+      [{ ...to, targetId: looked }, "Dorthin lässt sich"],
+      [{ ...to, targetId: archived }, "Dorthin lässt sich"],
+      [{ ...to, parentId: b }, "gibt es hier nicht mehr."],
+      [{ ...to, after: a1 }, "Die Reihenfolge hat sich"],
+      [to, "Dorthin lässt sich", "reader"],
+      [to, "Diesen Ort gibt es nicht mehr", "plain"],
+      [to, "Diesen Ort gibt es nicht mehr", "outsider"],
+    ];
+    for (const [entered, reason, who] of refusals) {
+      const answer = await ask("drop", c, entered, who);
+      expect(answer).toContain(reason);
+      expect(answer).not.toContain(DONE);
+    }
+    expect(tree()).toBe(before);
+
+    const moved = await ask("drop", c, to);
+    expect(moved).toContain(DONE);
+    expect(moved).toContain(`"from":{"parentId":"${a}","after":"${a1}"`);
+    expect(below()).toBe(`C ${there}`);
+
+    const back = (entered: Entered, who?: Name) =>
+      ask(
+        "back",
+        c,
+        {
+          teamspaceId: teamspace,
+          movedTo: pages.top,
+          targetId: room,
+          parentId: a,
+          after: a1,
+          ...entered,
+        },
+        who,
+      );
+    expect(await back({ movedTo: "" })).toContain("weiter verschoben");
+    expect(await back({}, "reader")).toContain("bleibt, wo sie ist");
+    expect(await back({}, "outsider")).toContain("Diesen Ort gibt es nicht");
+    expect(below()).toBe(`C ${there}`);
+    expect(await back({})).toContain("wieder an der alten Stelle");
+    expect(tree()).toBe(before);
+    expect(below()).toBe(there);
+
+    // The page it stood behind is somewhere else by now.
+    expect(await ask("drop", c, to)).toContain(DONE);
+    expect(await back({ after: b })).toContain("nicht genau an der alten");
+    expect(tree()).toBe(before);
+  });
+
+  it("takes the files of a page along, and back only those it took into their folder", async () => {
+    const folder = randomUUID();
+    const files = {
+      along: randomUUID(), // in the teamspace of the page, goes along
+      there: randomUUID(), // lies at the target already, and only this page shows it
+      used: randomUUID(), // lies there too, and another page shows it
+    };
+    const add = (id: string, place: string) => `
+INSERT INTO app.file (id, workspace_id, teamspace_id, name) VALUES ('${id}', '${ws.own}', '${place}', 'x');
+INSERT INTO app.file_version (file_id, workspace_id, number, name, content_type, size, sha256, storage_key)
+  VALUES ('${id}', '${ws.own}', 1, 'x', 'text/plain', 0, repeat('0', 64), 'aa/bb/aabb${randomBytes(14).toString("hex")}');`;
+    const contentOf = (page: string, ...shown: string[]) =>
+      `UPDATE app.page_version SET content = '${shown.map((id) => `::file[x]{file="${id}"}`).join("\n\n")}' WHERE page_id = '${page}' AND number = 1;`;
+    const out = psqlSession(
+      "postgres",
+      `BEGIN;${add(files.along, room)}${add(files.there, teamspace)}${add(files.used, teamspace)}
+INSERT INTO app.file_folder (id, workspace_id, place_id, name) VALUES ('${folder}', '${ws.own}', '${room}', 'Pläne');
+UPDATE app.file SET folder_id = '${folder}' WHERE id = '${files.along}';
+${contentOf(c, ...Object.values(files))}${contentOf(pages.below, files.used)}
+COMMIT;`,
+    );
+    expect(out).not.toContain("ERROR");
+    const places = () =>
+      Object.values(files).map((id) =>
+        psql(
+          "postgres",
+          `SELECT teamspace_id FROM app.file WHERE id = '${id}'`,
+        ),
+      );
+    const folderOf = () =>
+      psql(
+        "postgres",
+        `SELECT folder_id FROM app.file WHERE id = '${files.along}'`,
+      );
+    const before = places();
+    const moved = await ask("drop", c, { targetId: teamspace, parentId: "" });
+    expect(moved).toContain(DONE);
+    expect(moved).toContain(`"files":["${files.along}:${folder}"]`);
+    expect(folderOf()).toBe("");
+    expect(places()).toEqual([teamspace, teamspace, teamspace]);
+
+    const back = (names: string[]) =>
+      ask("back", c, {
+        teamspaceId: teamspace,
+        movedTo: "",
+        targetId: room,
+        parentId: a,
+        after: a1,
+        files: names.join(","),
+      });
+    expect(await back([`${files.along}:${folder}`])).toContain(DONE);
+    expect(places()).toEqual(before);
+    expect(folderOf()).toBe(folder);
+
+    // What the client names is checked like any other move.
+    expect(
+      await ask("drop", c, { targetId: teamspace, parentId: "" }),
+    ).toContain(DONE);
+    expect(
+      await back([
+        "x",
+        `${files.along}:${randomUUID()}`,
+        `${files.used}:${folder}`,
+        randomUUID(),
+      ]),
+    ).toContain(DONE);
+    expect(places()).toEqual(before);
+    expect(folderOf()).toBe("");
+
+    // One that stays behind has to be confirmed, also when the same people see the page there.
+    psql(
+      "postgres",
+      `${contentOf(c, files.along)} ${contentOf(a, files.along)}`,
+    );
+    const asked = await ask("drop", c, { targetId: teamspace, parentId: "" });
+    expect(asked).toContain('"status":"preview"');
+    expect(asked).toContain(`"left":[{"id":"${files.along}"`);
+    expect(places()).toEqual(before);
+    psql(
+      "postgres",
+      `${contentOf(c)} ${contentOf(a)} ${contentOf(pages.below)}`,
+    );
   });
 
   it("moves to another place after the shown preview was confirmed", async () => {
@@ -527,7 +697,8 @@ INSERT INTO app.page_version (page_id, workspace_id, number, title, type_id, con
 });
 
 describe("access", () => {
-  it("offers a reader the pages without actions", async () => {
+  // Beside the title of a page a reader keeps the menu, for the export.
+  it("offers a reader the pages without changes", async () => {
     for (const path of [
       teamspacePath,
       inTeamspace(pages.top),
@@ -543,18 +714,21 @@ describe("access", () => {
       );
       expect(links(seen).filter((href) => href!.includes("/neu"))).toEqual([]);
       expect(main(seen)).not.toContain("anlegen");
-      expect(seen).not.toContain("Aktionen für");
+      expect(seen).not.toContain("data-page-commands");
+      if (!path.includes("/seiten/") && !path.includes("/dokumentation/")) {
+        expect(seen).not.toContain("Aktionen für");
+      }
     }
     for (const path of [inTeamspace("neu"), inProject("neu")]) {
       expect((await get(path, "reader")).status, path).toBe(404);
     }
   });
 
-  it("offers nobody actions in an archived place", async () => {
+  it("offers nobody changes in an archived place", async () => {
     const seen = await html(inProject(pages.inArchived, archived));
     expect(seen).toContain(`Im Archiv ${run}`);
     expect(main(seen)).not.toContain("anlegen");
-    expect(main(seen)).not.toContain("Aktionen für");
+    expect(main(seen)).not.toContain("data-page-commands");
     expect((await get(inProject("neu", archived), "editor")).status).toBe(404);
   });
 

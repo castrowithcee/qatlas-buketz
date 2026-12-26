@@ -5,11 +5,12 @@ import { canonicalInline, markKey } from "./canonical";
 import { MAX_INLINE_LITERAL, MAX_PARAGRAPH_SYNTAX } from "./limits";
 import type { Inline, Mark, ReferenceKind } from "./types";
 
-export type TitleKind = ReferenceKind | "database" | "account";
-/** The title of an object, as the reader may see it. */
-export type Titles = (kind: TitleKind, id: string) => string | undefined;
+export type TitleKind = ReferenceKind | "base" | "app" | "board" | "account";
+/** The title of an object, as the reader may see it. Null once it is deleted for good. */
+export type Titles = (kind: TitleKind, id: string) => string | null | undefined;
 
-export const NO_TITLE = "nicht verfügbar";
+export const NO_TITLE = "Keine Berechtigung";
+export const DELETED_TITLE = "Gelöscht";
 /** Characters of a title or of the text of an unknown block. Titles in the app have at most as many. */
 const MAX_AID_LENGTH = 500;
 
@@ -73,7 +74,11 @@ export function writeAid(text: string, inCell = false): string {
   );
 }
 
-export function writeTitle(title: string | undefined, inCell = false): string {
+export function writeTitle(
+  title: string | null | undefined,
+  inCell = false,
+): string {
+  if (title === null) return writeAid(DELETED_TITLE, inCell);
   return writeAid(title?.trim() ? title : NO_TITLE, inCell);
 }
 

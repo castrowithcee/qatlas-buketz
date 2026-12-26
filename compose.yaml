@@ -150,10 +150,14 @@ services:
       SMTP_USER: ${SMTP_USER:-}
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       MAIL_FROM: ${MAIL_FROM:?MAIL_FROM missing in .env}
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
       VIRUS_SCAN: ${VIRUS_SCAN:-1}
+      SOURCE_URL: ${SOURCE_URL:-}
       <<: *storage-env
     volumes:
       - files:/data/files
+    # Port 3003, never to be published: a reverse proxy in the same network asks it whether it may
+    # get a certificate for a domain, GET /domain?domain=<name> answers 200 or 404.
     networks:
       - default
       - scan
@@ -183,8 +187,20 @@ services:
       DB_NAME: ${POSTGRES_DB}
       DB_USER: buketz_app
       DB_PASSWORD: ${APP_PASSWORD:?APP_PASSWORD missing in secrets.env}
+      # Tells which links in descriptions lead to this instance.
+      PUBLIC_URL: ${PUBLIC_URL:?PUBLIC_URL missing in .env}
       # Decrypts the secrets that sign webhooks.
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?BETTER_AUTH_SECRET missing in secrets.env}
+      # Signs notifications on phones. Empty: notifications only show in the app.
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
+      # Tells a member by mail that somebody looks into its personal area.
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-}
+      SMTP_SECURE: ${SMTP_SECURE:-false}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      # Also the contact for push services when PUBLIC_URL is not https.
+      MAIL_FROM: ${MAIL_FROM:-}
       VIRUS_SCAN: ${VIRUS_SCAN:-1}
       <<: *storage-env
     volumes:
@@ -193,6 +209,7 @@ services:
       - default
       - scan
       - reader
+      - fetch
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -207,6 +224,35 @@ services:
       timeout: 5s
       retries: 3
       start_period: 15s
+
+  # Connections of open pages and descriptions of tasks. The reverse proxy passes /collab/ of PUBLIC_URL on to port
+  # 3001 of this service, with WebSocket upgrade. Without that pages can still be read, and changed
+  # through the API.
+  collab:
+    image: ghcr.io/castrowithcee/qatlas-buketz:${BUKETZ_VERSION:-local}
+    build:
+      context: .
+      target: runtime
+    restart: unless-stopped
+    command: ["node", "collab.js"]
+    environment:
+      DB_HOST: db
+      DB_PORT: "5432"
+      DB_NAME: ${POSTGRES_DB}
+      DB_USER: buketz_app
+      DB_PASSWORD: ${APP_PASSWORD:?APP_PASSWORD missing in secrets.env}
+      PUBLIC_URL: ${PUBLIC_URL:?PUBLIC_URL missing in .env}
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?BETTER_AUTH_SECRET missing in secrets.env}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      # Of the process only: without the database it keeps its connections and waits.
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:3001/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 10s
 
   # Opens files nobody trusts: no internet, no database, no secrets, nothing to write to.
   # The worker does not depend on it and keeps running without it.
@@ -234,6 +280,32 @@ services:
       retries: 6
       start_period: 10s
 
+  # Fetches foreign pages for link previews: internet access, but no database, storage or secrets.
+  # Only the worker reaches it, over the internal network "fetch".
+  fetcher:
+    image: ghcr.io/castrowithcee/qatlas-buketz:${BUKETZ_VERSION:-local}
+    build:
+      context: .
+      target: runtime
+    restart: unless-stopped
+    command: ["node", "fetcher.js"]
+    user: node
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    pids_limit: 100
+    networks:
+      - fetch
+      - fetch-egress
+    healthcheck:
+      test:
+        ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+
 volumes:
   db-data:
   files:
@@ -243,6 +315,11 @@ networks:
   scan:
   reader:
     internal: true
+  # Worker and fetcher only, no way out.
+  fetch:
+    internal: true
+  # The way of the fetcher to the internet.
+  fetch-egress:
 
 # Inline so that a stack without source code (only compose.yaml, .env and secrets.env) still gets the roles.
 configs:

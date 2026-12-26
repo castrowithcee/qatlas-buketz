@@ -1,12 +1,12 @@
 import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { callByName } from "./forms";
 import { baseUrl, compose, psql, psqlSession } from "./stack";
 
 // Workspace operations through the pages and the server action of /admin, as seen by browsers
 // with a session cookie. Accounts, sessions and the instance admin entries are created and
 // removed with SQL, so the stack stays free of an instance admin for the other test files.
 // The database level (policies, reused connections) is covered by workspaces-db.test.ts.
-const origin = new URL(baseUrl).origin;
 const run = randomBytes(4).toString("hex");
 const SESSION_COOKIE = "buketz.session_token";
 
@@ -43,44 +43,16 @@ function get(path: string, cookie: string): Promise<Response> {
   });
 }
 
-async function hiddenFields(html: string): Promise<[string, string][]> {
-  const form = html
-    .match(/<form[^>]*>[\s\S]*?<\/form>/g)
-    ?.find((candidate) => candidate.includes('name="workspaceName"'));
-  expect(form).toBeDefined();
-  const attribute = (input: string, name: string) =>
-    (input.match(new RegExp(`\\s${name}="([^"]*)"`))?.[1] ?? "")
-      .replace(/&quot;/g, '"')
-      .replace(/&#x27;/g, "'")
-      .replace(/&lt;/g, "<")
-      .replace(/&gt;/g, ">")
-      .replace(/&amp;/g, "&");
-  const fields = (form!.match(/<input[^>]*type="hidden"[^>]*>/g) ?? []).map(
-    (input): [string, string] => [
-      attribute(input, "name"),
-      attribute(input, "value"),
-    ],
-  );
-  expect(fields.length).toBeGreaterThan(0);
-  return fields;
+/** The start page leads on to the projects of a workspace. */
+function home(cookie: string): Promise<Response> {
+  return fetch(new URL("/", baseUrl), { headers: { Cookie: cookie } });
 }
 
-function createWorkspace(
-  fields: [string, string][],
-  cookie: string,
-  name: string,
-  ownerEmail: string,
-): Promise<Response> {
-  const body = new FormData();
-  for (const [key, value] of fields) body.append(key, value);
-  body.append("workspaceName", name);
-  body.append("ownerEmail", ownerEmail);
-  return fetch(new URL("/admin", baseUrl), {
-    method: "POST",
-    headers: { Origin: origin, Cookie: cookie },
-    body,
-    redirect: "manual",
-  });
+function createWorkspace(cookie: string, name: string, ownerEmail: string) {
+  return callByName("createWorkspaceAction", "/admin", cookie, [
+    ["workspaceName", name],
+    ["ownerEmail", ownerEmail],
+  ]);
 }
 
 const count = (where: string) =>
@@ -138,7 +110,7 @@ DELETE FROM app.auth_user WHERE id IN (${list});`,
 describe("workspaces through the app", () => {
   it("lists a workspace for its members", async () => {
     for (const n of ["m1", "m2", "m3"] as const) {
-      const page = await get("/", cookies[n]);
+      const page = await home(cookies[n]);
       expect(page.status, n).toBe(200);
       const html = await page.text();
       expect(html, n).toContain(wsName);
@@ -148,10 +120,10 @@ describe("workspaces through the app", () => {
 
   it("does not list it for a non-member or a member of another workspace", async () => {
     for (const n of ["plain", "other"] as const) {
-      const html = await (await get("/", cookies[n])).text();
+      const html = await (await home(cookies[n])).text();
       expect(html, n).not.toContain(wsName);
     }
-    expect(await (await get("/", cookies.other)).text()).toContain(otherWsName);
+    expect(await (await home(cookies.other)).text()).toContain(otherWsName);
   });
 
   it("shows the administration list only to an instance admin with TOTP", async () => {
@@ -174,22 +146,18 @@ describe("workspaces through the app", () => {
   });
 
   it("creates a workspace with its first owner only for an instance admin with TOTP", async () => {
-    const fields = await hiddenFields(
-      await (await get("/admin", cookies.ia)).text(),
-    );
-
     // The same action reference, called by accounts that must not be allowed to.
     for (const n of ["plain", "m1", "m3", "ia2"] as const) {
-      await createWorkspace(fields, cookies[n], newWsName, email("target"));
+      await createWorkspace(cookies[n], newWsName, email("target"));
       expect(count(`name = '${newWsName}'`), n).toBe("0");
     }
 
-    await createWorkspace(fields, cookies.ia, newWsName, email("nobody"));
+    await createWorkspace(cookies.ia, newWsName, email("nobody"));
     expect(count(`name = '${newWsName}'`)).toBe("0");
-    await createWorkspace(fields, cookies.ia, "   ", email("target"));
+    await createWorkspace(cookies.ia, "   ", email("target"));
     expect(count(`name = '${newWsName}'`)).toBe("0");
 
-    await createWorkspace(fields, cookies.ia, newWsName, email("target"));
+    await createWorkspace(cookies.ia, newWsName, email("target"));
     expect(
       psql(
         "postgres",
@@ -206,9 +174,9 @@ describe("workspaces through the app", () => {
       ),
     ).toBe("1");
 
-    expect(await (await get("/", cookies.target)).text()).toContain(newWsName);
+    expect(await (await home(cookies.target)).text()).toContain(newWsName);
     // The instance admin sees it in the administration, not on the start page.
     expect(await (await get("/admin", cookies.ia)).text()).toContain(newWsName);
-    expect(await (await get("/", cookies.ia)).text()).not.toContain(newWsName);
+    expect(await (await home(cookies.ia)).text()).not.toContain(newWsName);
   });
 });

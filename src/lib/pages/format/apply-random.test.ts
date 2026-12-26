@@ -24,7 +24,10 @@ const BLOCK_PARENTS = [
 const REPORTED = [
   "image",
   "file",
-  "database",
+  "base",
+  "board",
+  "form",
+  "button",
   "bookmark",
   "callout",
   "details",
@@ -173,6 +176,7 @@ function run(kind: string, random: Random): string[] | null {
   if (placesIn(changed).length < 2) return null;
   const place = pick()!;
   const block = contentOf(place.parent)[place.index]!;
+  const before = describeBlock(block);
   const allowed = CHANGES[kind]!(place, pick);
   if (!allowed) return null;
 
@@ -194,6 +198,8 @@ function run(kind: string, random: Random): string[] | null {
   }
   if (!checkPage(result.page).ok) return ["invalid"];
   const repeated = repeatedBlocks(base as unknown as UnknownNode);
+  // One of several equal ones was edited, and nothing tells which.
+  if (repeated.has(before)) repeated.add(describeBlock(block));
   const found = differences(
     canonical(changed),
     result.page as unknown as UnknownNode,
@@ -209,18 +215,14 @@ function run(kind: string, random: Random): string[] | null {
 }
 
 describe("one random change leaves every other block as it is", () => {
-  it.each(Object.keys(CHANGES))(
-    "%s",
-    (kind) => {
-      let count = 0;
-      const failed: Record<number, string[]> = {};
-      for (let seed = 10_000; count < 50; seed++) {
-        const found = run(kind, createRandom(seed));
-        if (found) count++;
-        if (found?.length) failed[seed] = found;
-      }
-      expect(failed).toEqual({});
-    },
-    30_000,
-  );
+  it.each(Object.keys(CHANGES))("%s", (kind) => {
+    let count = 0;
+    const failed: Record<number, string[]> = {};
+    for (let seed = 10_000; count < 50; seed++) {
+      const found = run(kind, createRandom(seed));
+      if (found) count++;
+      if (found?.length) failed[seed] = found;
+    }
+    expect(failed).toEqual({});
+  });
 });

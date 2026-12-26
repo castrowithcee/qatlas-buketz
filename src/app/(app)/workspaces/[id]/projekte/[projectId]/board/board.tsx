@@ -1,58 +1,56 @@
-import Link from "next/link";
-import { projectBoardPath } from "@/lib/auth/routes";
-import { buttonClass } from "@/app/_ui/button";
+import { LANES } from "@/app/_ui/lane";
 import type { Section } from "@/lib/tasks";
 import { ArrangeProvider } from "../aufgaben/arrange";
 import type { ListGroup } from "../aufgaben/list-data";
 import { movable } from "../aufgaben/move-target";
-import { StatusChangeProvider } from "../aufgaben/status-change";
-import type { QuickAddOptions } from "../aufgaben/values";
-import { ViewBar } from "../aufgaben/view-bar";
 import {
-  DEFAULT_VIEW,
+  NewTaskLink,
+  NewTaskProvider,
+  type NewTaskTarget,
+} from "../aufgaben/new-task";
+import {
+  canEditAny,
+  projectOf,
+  statusProjects,
+  type TaskPlace,
+} from "../aufgaben/place";
+import { presetsOf } from "../aufgaben/presets";
+import { TaskDragArea } from "../aufgaben/project-move";
+import { ProjectMoves } from "../aufgaben/project-moves";
+import { StatusChangeProvider } from "../aufgaben/status-change";
+import { TaskMenus } from "../aufgaben/task-menus";
+import type { QuickAddOptions } from "../aufgaben/values";
+import { NoTasks } from "../aufgaben/no-tasks";
+import {
   moreQuery,
-  viewQuery,
   type ViewOptions,
   type ViewSource,
 } from "../aufgaben/view-options";
-import { AddTaskProvider } from "./add-task";
-import { LaneMenu } from "./lane-menu";
 import { BoardLane } from "./lane";
 import { boardLanes } from "./lanes";
+import { NewTaskCards } from "./new-task-cards";
 import { StatusLanes } from "./status-lanes";
 
-const COLUMNS = [
-  { id: "status", name: "Status" },
-  { id: "abschnitt", name: "Abschnitt" },
-] as const;
-
-/** Reaches to the edges of the page, so that a finger sees that there is more beside it. */
-const LANES =
-  "relative -mx-4 flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 py-1 md:-mx-8 md:scroll-px-8 md:px-8 lg:snap-none";
-
-/** The tasks of the project in columns by status or section. */
+/** The tasks of a page in columns by status, section or project. */
 export function Board({
-  workspaceId,
-  projectId,
+  place,
   groups,
   source,
   options,
   more,
-  quickAdd,
-  sections,
+  quickAdd = null,
+  sections = [],
 }: {
-  workspaceId: string;
-  projectId: string;
+  place: TaskPlace;
   groups: ListGroup[];
   source: ViewSource;
   options: ViewOptions;
   /** Group keys whose further pages are shown. */
   more: string[];
-  /** Null when the actor may not add or change tasks. */
-  quickAdd: QuickAddOptions | null;
-  sections: Section[];
+  /** Of the project of the page; null when tasks cannot be added here. */
+  quickAdd?: QuickAddOptions | null;
+  sections?: Section[];
 }) {
-  const path = projectBoardPath(workspaceId, projectId);
   const { columns } = options;
   // Within a status the project has no order of its own.
   const ordered = movable({ ...options, group: columns });
@@ -60,89 +58,101 @@ export function Board({
   const tasks = groups.flatMap((group) => group.tasks);
   const versions = (key: "version" | "placementVersion") =>
     Object.fromEntries(tasks.map((task) => [task.id, task[key]]));
+  const people = place.projectId === null ? [] : projectOf(place, {}).members;
+  const targets = lanes.flatMap((lane): NewTaskTarget[] => {
+    const presets =
+      quickAdd &&
+      lane.open &&
+      lane.group &&
+      presetsOf(
+        { filters: options.filters, group: columns },
+        source,
+        people,
+        lane.group.value,
+      );
+    return presets ? [{ key: lane.key, name: lane.name, presets }] : [];
+  });
+  /** Of a new task outside of every column: the values of the filter. */
+  const fallback = presetsOf(
+    { filters: options.filters, group: "keine" },
+    source,
+    people,
+  )!;
   const content = lanes.map((lane) => (
     <BoardLane
       key={lane.key}
-      workspaceId={workspaceId}
-      projectId={projectId}
+      place={place}
       lane={lane}
       columns={columns}
       ordered={ordered}
       groups={groups}
       sections={sections}
       source={source}
-      canEdit={quickAdd !== null}
-      moreHref={path + moreQuery(options, more, lane.key)}
-      showHref={path + (lane.show ?? "")}
+      target={targets.find(({ key }) => key === lane.key)}
+      moreHref={place.path + moreQuery(options, more, lane.key)}
+      showHref={place.path + (lane.show ?? "")}
     />
   ));
+  const movableLanes =
+    // The columns are no targets: only the sidebar offers all projects.
+    columns === "projekt" ? (
+      <TaskDragArea className={LANES}>{content}</TaskDragArea>
+    ) : columns === "status" ? (
+      <StatusLanes versions={versions("version")} className={LANES}>
+        {content}
+      </StatusLanes>
+    ) : (
+      // Sections are those of one project.
+      <ArrangeProvider
+        projectId={place.projectId!}
+        versions={versions("placementVersion")}
+        ordered={ordered}
+        className={LANES}
+      >
+        {content}
+      </ArrangeProvider>
+    );
   return (
     <section data-wide className="flex min-w-0 flex-col gap-2">
-      <h2 className="text-lg font-semibold">Board</h2>
-      <ViewBar
-        path={path}
-        source={source}
-        options={options}
-        reset={{
-          ...DEFAULT_VIEW,
-          columns,
-          group: options.group,
-          fields: options.fields,
-        }}
-        grouping={false}
-        empty={lanes.every(({ group }) => !group?.count)}
-      >
-        <nav aria-label="Spalten nach" className="flex flex-wrap items-center">
-          <span aria-hidden="true" className="px-2 text-sm">
-            Spalten nach
-          </span>
-          {COLUMNS.map(({ id, name }) => (
-            <Link
-              key={id}
-              href={path + viewQuery({ ...options, columns: id })}
-              scroll={false}
-              aria-current={id === columns ? "true" : undefined}
-              className={`${buttonClass("quiet")} aria-[current]:bg-active border-control border text-sm first-of-type:rounded-r-none last-of-type:rounded-l-none last-of-type:border-l-0 aria-[current]:font-semibold`}
-            >
-              {name}
-            </Link>
-          ))}
-        </nav>
-        {lanes.length > 1 && (
-          <LaneMenu
-            lanes={lanes.map(({ key, name, group }) => ({
-              key,
-              name: group ? `${name} (${group.count})` : name,
-            }))}
-          />
-        )}
-      </ViewBar>
-      {quickAdd ? (
-        <StatusChangeProvider projectId={projectId}>
-          <AddTaskProvider
-            workspaceId={workspaceId}
-            projectId={projectId}
-            options={quickAdd}
-            sections={source.sections}
-          >
-            {columns === "status" ? (
-              <StatusLanes versions={versions("version")} className={LANES}>
-                {content}
-              </StatusLanes>
-            ) : (
-              <ArrangeProvider
-                projectId={projectId}
-                versions={versions("placementVersion")}
-                ordered={ordered}
-                className={LANES}
-              >
-                {content}
-              </ArrangeProvider>
-            )}
-          </AddTaskProvider>
-        </StatusChangeProvider>
-      ) : (
+      <h2 className="sr-only">Kanban</h2>
+      {lanes.every(({ group }) => !group?.count) && (
+        <NoTasks options={options} narrowed={place.projectId === null} />
+      )}
+      {!canEditAny(place) ? (
         <div className={LANES}>{content}</div>
+      ) : (
+        <ProjectMoves
+          place={place}
+          groups={groups}
+          byProject={columns === "projekt"}
+        >
+          <StatusChangeProvider projectId={statusProjects(place, groups)}>
+            <TaskMenus place={place} source={source}>
+              {quickAdd ? (
+                <NewTaskProvider
+                  workspaceId={place.workspaceId}
+                  projectId={place.projectId!}
+                  options={quickAdd}
+                  targets={targets}
+                  fallback={fallback}
+                  shown={tasks.map(({ id }) => id)}
+                >
+                  <ul className="flex max-w-80 flex-col gap-1.5 empty:hidden">
+                    <NewTaskCards group={null} />
+                  </ul>
+                  {targets.length === 0 && (
+                    <NewTaskLink
+                      target={{ key: "", name: "", presets: fallback }}
+                    />
+                  )}
+                  {movableLanes}
+                </NewTaskProvider>
+              ) : (
+                movableLanes
+              )}
+            </TaskMenus>
+          </StatusChangeProvider>
+        </ProjectMoves>
       )}
     </section>
   );

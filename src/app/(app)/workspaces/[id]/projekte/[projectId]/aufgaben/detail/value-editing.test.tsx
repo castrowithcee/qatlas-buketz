@@ -5,13 +5,11 @@ import {
   fireEvent,
   render,
   screen,
-  waitFor,
   within,
 } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { ValueAnswer } from "../actions";
 import type { Control, Values } from "../values";
-import { DescriptionEditor } from "./description-editor";
 import type { EditedTask } from "./edited-task";
 import { StatusCheck } from "./status-check";
 import { TitleEditor } from "./title-editor";
@@ -75,18 +73,12 @@ const title: Control = {
   kind: "line",
   required: true,
 };
-const description: Control = {
-  name: "description",
-  label: "Beschreibung (Markdown)",
-  kind: "text",
-};
 const filled: Values = {
   status: ["open"],
   labels: ["a"],
   priority: ["none"],
   "field.1": [],
   title: ["Alter Titel"],
-  description: ["Alter Text"],
 };
 // Inputs outlive the components, so every test has a task of its own.
 const taskWith = (values: Values = {}, version = 1): EditedTask => ({
@@ -98,10 +90,31 @@ const taskWith = (values: Values = {}, version = 1): EditedTask => ({
   values: { ...filled, ...values },
 });
 
-const list = (task = taskWith()) => (
+const statuses = [
+  { id: "open", active: true, category: "open" as const },
+  { id: "done", active: true, category: "done" as const, isDefaultDone: true },
+];
+const note: Control = {
+  name: "field.2",
+  label: "Notiz",
+  kind: "text",
+  field: { id: "2", type: "text" },
+};
+const planned: Control = { name: "planned", label: "Geplant", kind: "moment" };
+const type: Control = {
+  name: "type",
+  label: "Typ",
+  kind: "choice",
+  choices: [{ id: "bug", name: "Fehler" }],
+};
+const list = (
+  task = taskWith(),
+  controls = [status, labels, priority, effort],
+) => (
   <ValueList
     task={task}
-    controls={[status, labels, priority, effort]}
+    controls={controls}
+    statuses={statuses}
     timeZones={[]}
   />
 );
@@ -110,6 +123,15 @@ const saved = (value: Values, version = 2): ValueAnswer => ({
   value,
   version,
 });
+/** Answers one by one, when the test says so. */
+function answers() {
+  const waiting: ((answer: ValueAnswer) => void)[] = [];
+  server.save.mockImplementation(
+    () => new Promise((resolve) => waiting.push(resolve)),
+  );
+  return (call: number, answer: ValueAnswer) =>
+    act(async () => waiting[call]!(answer));
+}
 /** What was sent with the call, without the ids of the task. */
 function sent(call = 0) {
   const form = server.save.mock.calls[call]![1] as FormData;
@@ -121,153 +143,157 @@ function sent(call = 0) {
   return { ...rest, base: JSON.parse(String(base![0])) };
 }
 const button = (name: string) => screen.queryByRole("button", { name });
+const formOf = (name: string) =>
+  document.querySelector<HTMLFormElement>(`[data-control="${name}"]`)!;
+/** What opens a value; it holds its name and the value itself. */
+const line = (name: string) => formOf(name).querySelector("button")!;
+const field = (name: string, at = 0) =>
+  formOf(name).querySelectorAll<HTMLInputElement>(
+    "input:not([type=hidden]), textarea",
+  )[at]!;
+/** Whether the input stands in the place of the value. */
+const isOpen = (name: string) =>
+  field(name).closest('[class*="noscript:grid"], [class*="noscript:block"]') ===
+  null;
+const enterText = (input: HTMLElement, value: string) =>
+  fireEvent.change(input, { target: { value } });
+const menu = (name: string) => screen.getByRole("menu", { name, hidden: true });
+const pick = (name: string, item: string) =>
+  fireEvent.click(within(menu(name)).getByText(item));
+const toggle = (name: string, newState: "open" | "closed") =>
+  fireEvent(menu(name), Object.assign(new Event("toggle"), { newState }));
+/** Moves the focus out of what is open. */
+async function leave() {
+  await act(async () => {
+    (document.activeElement as HTMLElement).blur();
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  });
+}
+const conflict = (own: Values, current: Values): ValueAnswer => ({
+  status: "refused",
+  message: "inzwischen geändert",
+  entered: own,
+  current,
+});
+const side = async (name: string) =>
+  within(await screen.findByRole("region", { name }));
 
-describe("the values of a task", () => {
-  it("sends a choice at once, only this one and with what it replaces", async () => {
-    server.save.mockResolvedValue(saved({ status: ["done"] }));
+describe("a value that is chosen", () => {
+  it("is sent at once, only this one and with what it replaces", async () => {
+    const answer = answers();
     render(list());
-    fireEvent.change(screen.getByLabelText("Status"), {
-      target: { value: "done" },
-    });
-    expect(screen.getByText("Lokal gespeichert")).toBeTruthy();
-    await screen.findByText("Vom Server bestätigt");
+    expect(line("status").textContent).toBe("Status Offen");
+    pick("Status", "Fertig");
+    expect(screen.getByText("Wird gespeichert")).toBeTruthy();
+    expect(line("status").textContent).toBe("Status Fertig");
+    expect(document.activeElement).toBe(line("status"));
+    await answer(0, saved({ status: ["done"] }));
+    expect(screen.getByText("Vom Server bestätigt")).toBeTruthy();
     expect(server.save).toHaveBeenCalledOnce();
     expect(sent()).toEqual({
       control: ["status"],
       status: ["done"],
       base: { status: ["open"] },
     });
-    // The page still has the old version, the input already the new value.
-    expect(screen.getByLabelText<HTMLSelectElement>("Status").value).toBe(
-      "done",
-    );
+    // The page still has the old version, the line already the new value.
+    expect(line("status").textContent).toBe("Status Fertig");
   });
 
-  it("does not send what the arrow keys pass in a select", async () => {
-    server.save.mockResolvedValue(saved({ status: ["done"] }));
+  it("is not sent by the arrow keys, nor when it stays the same", () => {
     render(list());
-    const select = screen.getByLabelText("Status");
-    fireEvent.keyDown(select, { key: "ArrowDown" });
-    fireEvent.change(select, { target: { value: "done" } });
+    toggle("Status", "open");
+    fireEvent.keyDown(menu("Status"), { key: "ArrowDown" });
+    expect(document.activeElement!.textContent).toBe("Fertig");
+    fireEvent.keyDown(menu("Status"), { key: "ArrowUp" });
+    fireEvent.click(document.activeElement!);
     expect(server.save).not.toHaveBeenCalled();
-    fireEvent.click(screen.getAllByRole("button", { name: "Speichern" })[0]!);
-    await screen.findByText("Vom Server bestätigt");
-    expect(server.save).toHaveBeenCalledOnce();
+    expect(sessionStorage.length).toBe(0);
   });
 
-  it("bases quick changes of the same value on each other", async () => {
-    const answers: ((answer: ValueAnswer) => void)[] = [];
-    server.save.mockImplementation(
-      () => new Promise((resolve) => answers.push(resolve)),
-    );
+  it("bases quick changes of several on each other", async () => {
+    const answer = answers();
     render(list());
-    fireEvent.click(screen.getByLabelText("Blau"));
-    fireEvent.click(screen.getByLabelText("Rot"));
+    toggle("Etiketten", "open");
+    pick("Etiketten", "Blau");
+    pick("Etiketten", "Rot");
     expect(server.save).toHaveBeenCalledOnce();
-    await act(async () => answers[0]!(saved({ labels: ["a", "b"] })));
+    await answer(0, saved({ labels: ["a", "b"] }));
     expect(server.save).toHaveBeenCalledTimes(2);
     expect(sent(1)).toEqual({
       control: ["labels"],
       labels: ["b"],
       base: { labels: ["a", "b"] },
     });
-    await act(async () => answers[1]!(saved({ labels: ["b"] }, 3)));
+    await answer(1, saved({ labels: ["b"] }, 3));
     expect(screen.getByText("Vom Server bestätigt")).toBeTruthy();
-    expect(screen.getByLabelText<HTMLInputElement>("Rot").checked).toBe(false);
+    expect(line("labels").textContent).toBe("Etiketten Blau");
   });
 
-  it("keeps empty ones collapsed until they are added", () => {
-    render(list());
-    const form = (name: string) =>
-      document.querySelector(`[data-control="${name}"]`)!.className;
-    expect(form("status")).not.toContain("hidden");
-    expect(form("priority")).toContain("hidden");
-    expect(form("field.1")).toContain("hidden");
-    fireEvent.click(
-      screen.getByRole("menuitem", { name: "Aufwand", hidden: true }),
+  it("narrows many people down by their name", () => {
+    const people = Array.from({ length: 12 }, (_, at) => ({
+      id: `p${at}`,
+      name: `Person ${String.fromCharCode(65 + at)}`,
+    }));
+    render(
+      list(taskWith({ assignee: ["p0"] }), [
+        {
+          name: "assignee",
+          label: "Zuständig",
+          kind: "choice",
+          choices: people,
+        },
+      ]),
     );
-    expect(form("field.1")).not.toContain("hidden");
-    expect(document.activeElement).toBe(screen.getByLabelText("Aufwand"));
+    enterText(
+      screen.getByRole("searchbox", {
+        name: "Zuständig durchsuchen",
+        hidden: true,
+      }),
+      "person l",
+    );
     expect(
       screen
-        .getAllByRole("menuitem", { hidden: true })
-        .map((entry) => entry.textContent),
-    ).toEqual(["Priorität"]);
+        .getAllByRole("menuitemradio", { hidden: true })
+        .map(({ textContent }) => textContent),
+    ).toEqual([expect.stringContaining("Person L")]);
   });
 
-  it("keeps a refused value and sends it again, also without any answer", async () => {
-    server.save.mockRejectedValueOnce(new TypeError("Failed to fetch"));
-    render(list(taskWith({ "field.1": ["3"] })));
-    const input = screen.getByLabelText<HTMLInputElement>("Aufwand");
-    fireEvent.change(input, { target: { value: "8" } });
-    expect(server.save).not.toHaveBeenCalled();
-    fireEvent.submit(input.form!);
-    await screen.findByText("Speichern fehlgeschlagen");
-    expect(screen.getByRole("alert").textContent).toContain(
-      "nicht geantwortet",
+  it("keeps the value seen on opening the menu as its basis", async () => {
+    const { rerender } = render(list());
+    toggle("Etiketten", "open");
+    rerender(list(taskWith({ labels: ["b"] }, 2)));
+    server.save.mockResolvedValueOnce(
+      conflict({ labels: ["a", "b"] }, { labels: ["b"] }),
     );
-    expect(input.value).toBe("8");
-    server.save.mockResolvedValue(saved({ "field.1": ["8"] }));
-    fireEvent.click(button("Erneut senden")!);
-    await screen.findByText("Vom Server bestätigt");
-    expect(sent(1)).toEqual(sent(0));
-    expect(button("Erneut senden")).toBeNull();
-  });
-
-  it("offers the current value and the entered one side by side", async () => {
-    const conflict = {
-      status: "refused",
-      message: "inzwischen geändert",
-      entered: { "field.1": ["8"] },
-      current: { "field.1": ["5"] },
-    } satisfies ValueAnswer;
-    server.save.mockResolvedValueOnce(conflict);
-    const { rerender } = render(list(taskWith({ "field.1": ["3"] })));
-    const input = screen.getByLabelText<HTMLInputElement>("Aufwand");
-    fireEvent.change(input, { target: { value: "8" } });
-    fireEvent.submit(input.form!);
-    const side = async (name: string) =>
-      within(await screen.findByRole("region", { name }));
-    expect((await side("Aktueller Stand")).getByText("5")).toBeTruthy();
-    expect((await side("Deine Eingabe")).getByText("8")).toBeTruthy();
-    rerender(list(taskWith({ "field.1": ["5"] }, 2)));
-    expect(input.value).toBe("8");
-
-    // Sending without a choice still does not replace the value of somebody else.
-    server.save.mockResolvedValueOnce(conflict);
-    fireEvent.submit(input.form!);
-    await side("Aktueller Stand");
-    expect(sent(1).base).toEqual({ "field.1": ["3"] });
-
-    server.save.mockResolvedValueOnce(saved({ "field.1": ["8"] }, 3));
-    fireEvent.click(button("Deine Eingabe übernehmen")!);
-    await screen.findByText("Vom Server bestätigt");
-    expect(sent(2)).toEqual({
-      control: ["field.1"],
-      "field.1": ["8"],
-      base: { "field.1": ["5"] },
+    pick("Etiketten", "Blau");
+    expect(sent()).toMatchObject({
+      labels: ["a", "b"],
+      base: { labels: ["a"] },
     });
-  });
-
-  it("drops the entered value for the current one", async () => {
-    server.save.mockResolvedValueOnce({
-      status: "refused",
-      message: "inzwischen geändert",
-      entered: { status: ["done"] },
-      current: { status: ["done"] },
-    });
-    const { rerender } = render(list(taskWith({ "field.1": ["3"] })));
-    const input = screen.getByLabelText<HTMLInputElement>("Aufwand");
-    fireEvent.change(input, { target: { value: "8" } });
-    fireEvent.submit(input.form!);
-    await screen.findByRole("region", { name: "Aktueller Stand" });
-    rerender(list(taskWith({ "field.1": ["5"] }, 2)));
+    toggle("Etiketten", "closed");
+    expect((await side("Aktueller Stand")).getByText("Blau")).toBeTruthy();
+    expect((await side("Deine Eingabe")).getByText("Rot, Blau")).toBeTruthy();
     fireEvent.click(button("Aktuellen Stand behalten")!);
-    expect(input.value).toBe("5");
+    expect(line("labels").textContent).toBe("Etiketten Blau");
+    expect(document.activeElement).toBe(line("labels"));
     expect(server.save).toHaveBeenCalledOnce();
   });
 
-  it("shares the state of the status with the checkbox above", async () => {
+  it("can be emptied where it may be, and then keeps its place", async () => {
+    server.save.mockResolvedValue(saved({ type: [] }));
+    const { rerender } = render(
+      list(taskWith({ type: ["bug"] }), [status, type]),
+    );
+    expect(within(menu("Status")).queryByText("Leer")).toBeNull();
+    pick("Typ", "Leer");
+    expect(sent()).toEqual({ control: ["type"], base: { type: ["bug"] } });
+    await screen.findByText("Vom Server bestätigt");
+    rerender(list(taskWith({ type: [] }, 2), [status, type]));
+    expect(formOf("type").className).not.toContain("hidden");
+    expect(line("type").textContent).toBe("Typ Leer");
+  });
+
+  it("shares its state with the checkbox above", async () => {
     const task = taskWith();
     server.save.mockResolvedValue(saved({ status: ["done"] }));
     render(
@@ -276,10 +302,7 @@ describe("the values of a task", () => {
           task={task}
           control={status}
           title="Titel"
-          statuses={[
-            { id: "open", active: true, category: "open" },
-            { id: "done", active: true, category: "done", isDefaultDone: true },
-          ]}
+          statuses={statuses}
         />
         {list(task)}
       </>,
@@ -287,18 +310,347 @@ describe("the values of a task", () => {
     const check = screen.getByRole("checkbox", { name: "Erledigt: Titel" });
     fireEvent.click(check);
     expect(check.getAttribute("aria-checked")).toBe("true");
-    expect(screen.getByLabelText<HTMLSelectElement>("Status").value).toBe(
-      "done",
-    );
-    await waitFor(() =>
-      expect(screen.getAllByText("Vom Server bestätigt")).toHaveLength(2),
-    );
+    expect(line("status").textContent).toBe("Status Fertig");
+    await screen.findByText("Vom Server bestätigt");
     expect(sent()).toMatchObject({
       status: ["done"],
-      base: {
-        status: ["open"],
-      },
+      base: { status: ["open"] },
     });
+  });
+});
+
+describe("a value that is entered", () => {
+  const five = () => taskWith({ "field.1": ["5"] });
+  const change = (value: string) => {
+    fireEvent.click(line("field.1"));
+    enterText(field("field.1"), value);
+  };
+
+  it("is saved with Enter, and the focus goes back", async () => {
+    server.save.mockResolvedValue(saved({ "field.1": ["8"] }));
+    render(list(five()));
+    change("8");
+    expect(isOpen("field.1")).toBe(true);
+    expect(document.activeElement).toBe(field("field.1"));
+    expect(server.save).not.toHaveBeenCalled();
+    fireEvent.submit(formOf("field.1"));
+    expect(isOpen("field.1")).toBe(false);
+    expect(document.activeElement).toBe(line("field.1"));
+    await screen.findByText("Vom Server bestätigt");
+    expect(server.save).toHaveBeenCalledOnce();
+    expect(sent()).toEqual({
+      control: ["field.1"],
+      "field.1": ["8"],
+      base: { "field.1": ["5"] },
+    });
+  });
+
+  it("is saved on leaving, which does not take the focus back", async () => {
+    server.save.mockResolvedValue(saved({ "field.1": ["8"] }));
+    render(list(five()));
+    change("8");
+    await leave();
+    expect(server.save).toHaveBeenCalledOnce();
+    expect(isOpen("field.1")).toBe(false);
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it("is not sent when nothing changed", async () => {
+    render(list(five()));
+    fireEvent.click(line("field.1"));
+    await leave();
+    expect(isOpen("field.1")).toBe(false);
+    change("8");
+    enterText(field("field.1"), "5");
+    fireEvent.submit(formOf("field.1"));
+    expect(isOpen("field.1")).toBe(false);
+    expect(server.save).not.toHaveBeenCalled();
+  });
+
+  it("stays in its place until a press elsewhere has found its target", async () => {
+    server.save.mockResolvedValue(saved({ "field.1": ["8"] }));
+    render(list(five()));
+    change("8");
+    fireEvent.pointerDown(line("status"));
+    await leave();
+    expect(server.save).toHaveBeenCalledOnce();
+    expect(isOpen("field.1")).toBe(true);
+    fireEvent.pointerUp(line("status"));
+    fireEvent.click(line("status"));
+    expect(isOpen("field.1")).toBe(false);
+  });
+
+  it("is dropped with Escape, which reaches nothing around it", () => {
+    const outer = vi.fn();
+    render(<div onKeyDown={outer}>{list(five())}</div>);
+    change("8");
+    fireEvent.keyDown(field("field.1"), { key: "Escape", isComposing: true });
+    expect(isOpen("field.1")).toBe(true);
+    fireEvent.keyDown(field("field.1"), { key: "Escape" });
+    expect(isOpen("field.1")).toBe(false);
+    expect(document.activeElement).toBe(line("field.1"));
+    expect(line("field.1").textContent).toBe("Aufwand 5");
+    expect(sessionStorage.length).toBe(0);
+    expect(outer).not.toHaveBeenCalled();
+    expect(server.save).not.toHaveBeenCalled();
+  });
+
+  it("takes back only what was typed since opening", async () => {
+    const answer = answers();
+    render(list(five()));
+    change("8");
+    fireEvent.submit(formOf("field.1"));
+    change("9");
+    fireEvent.keyDown(field("field.1"), { key: "Escape" });
+    await answer(0, saved({ "field.1": ["8"] }));
+    expect(line("field.1").textContent).toBe("Aufwand 8");
+    expect(screen.getByText("Vom Server bestätigt")).toBeTruthy();
+    expect(server.save).toHaveBeenCalledOnce();
+  });
+
+  it("bases a second change on the first one that is still on its way", async () => {
+    const answer = answers();
+    render(list(five()));
+    for (const value of ["8", "9"]) {
+      change(value);
+      fireEvent.submit(formOf("field.1"));
+    }
+    expect(server.save).toHaveBeenCalledOnce();
+    await answer(0, saved({ "field.1": ["8"] }));
+    expect(sent(1)).toEqual({
+      control: ["field.1"],
+      "field.1": ["9"],
+      base: { "field.1": ["8"] },
+    });
+    await answer(1, saved({ "field.1": ["9"] }, 3));
+    expect(line("field.1").textContent).toBe("Aufwand 9");
+  });
+
+  it("starts a new line with Enter in a text, and is saved with a modifier", async () => {
+    server.save.mockResolvedValue(saved({ "field.2": ["Neu"] }));
+    render(list(taskWith({ "field.2": ["Alt"] }), [note]));
+    fireEvent.click(line("field.2"));
+    const area = field("field.2");
+    enterText(area, "Neu");
+    // Not prevented, so the browser starts a new line.
+    expect(fireEvent.keyDown(area, { key: "Enter" })).toBe(true);
+    expect(isOpen("field.2")).toBe(true);
+    fireEvent.keyDown(area, { key: "Enter", ctrlKey: true });
+    expect(isOpen("field.2")).toBe(false);
+    expect(sent()).toMatchObject({ "field.2": ["Neu"] });
+    await screen.findByText("Vom Server bestätigt");
+  });
+
+  it("with several parts is left only when the focus leaves all of them", async () => {
+    const date = {
+      "planned.date": ["2027-01-04"],
+      "planned.time": [],
+      "planned.zone": ["Europe/Berlin"],
+    };
+    server.save.mockResolvedValue(saved(date));
+    render(list(taskWith(date), [planned]));
+    expect(line("planned").textContent).toBe("Geplant 04.01.2027");
+    fireEvent.click(line("planned"));
+    enterText(field("planned"), "2027-01-05");
+    act(() => field("planned", 1).focus());
+    enterText(field("planned", 1), "10:30");
+    expect(server.save).not.toHaveBeenCalled();
+    await leave();
+    expect(server.save).toHaveBeenCalledOnce();
+    expect(sent()).toMatchObject({
+      "planned.date": ["2027-01-05"],
+      "planned.time": ["10:30"],
+      "planned.zone": ["Europe/Berlin"],
+      base: date,
+    });
+  });
+
+  it("stays open while the browser cannot read it, and is not emptied", async () => {
+    render(list(five()));
+    fireEvent.click(line("field.1"));
+    vi.spyOn(formOf("field.1"), "checkValidity").mockReturnValue(false);
+    enterText(field("field.1"), "");
+    await leave();
+    expect(isOpen("field.1")).toBe(true);
+    expect(screen.getByRole("alert").textContent).toContain("ungültig");
+    expect(server.save).not.toHaveBeenCalled();
+  });
+
+  it("waits where the task was deleted, and is not sent", async () => {
+    const at = (disabled: boolean) => (
+      <fieldset disabled={disabled}>{list(five())}</fieldset>
+    );
+    const { rerender } = render(at(false));
+    change("8");
+    rerender(at(true));
+    await leave();
+    expect(server.save).not.toHaveBeenCalled();
+    rerender(at(false));
+    expect(isOpen("field.1")).toBe(true);
+    expect(field("field.1").value).toBe("8");
+  });
+
+  it("keeps the value seen on opening as its basis", async () => {
+    const { rerender } = render(list(five()));
+    change("8");
+    rerender(list(taskWith({ "field.1": ["6"] }, 2)));
+    expect(field("field.1").value).toBe("8");
+    server.save.mockResolvedValueOnce(
+      conflict({ "field.1": ["8"] }, { "field.1": ["6"] }),
+    );
+    fireEvent.submit(formOf("field.1"));
+    expect(sent().base).toEqual({ "field.1": ["5"] });
+    expect((await side("Aktueller Stand")).getByText("6")).toBeTruthy();
+    expect((await side("Deine Eingabe")).getByText("8")).toBeTruthy();
+
+    // Corrected first: still no choice, so nothing of somebody else is replaced.
+    server.save.mockResolvedValueOnce(
+      conflict({ "field.1": ["9"] }, { "field.1": ["6"] }),
+    );
+    change("9");
+    fireEvent.submit(formOf("field.1"));
+    expect(sent(1).base).toEqual({ "field.1": ["5"] });
+    expect((await side("Deine Eingabe")).getByText("9")).toBeTruthy();
+
+    server.save.mockResolvedValueOnce(saved({ "field.1": ["9"] }, 3));
+    fireEvent.click(button("Deine Eingabe übernehmen")!);
+    await screen.findByText("Vom Server bestätigt");
+    expect(sent(2)).toEqual({
+      control: ["field.1"],
+      "field.1": ["9"],
+      base: { "field.1": ["6"] },
+    });
+    expect(document.activeElement).toBe(line("field.1"));
+  });
+
+  it("shows the untouched value of the moment it opened, and the new one after", async () => {
+    const { rerender } = render(list(five()));
+    fireEvent.click(line("field.1"));
+    rerender(list(taskWith({ "field.1": ["6"] }, 2)));
+    expect(field("field.1").value).toBe("5");
+    await leave();
+    expect(line("field.1").textContent).toBe("Aufwand 6");
+    expect(server.save).not.toHaveBeenCalled();
+  });
+
+  it("is offered as not saved without a connection, also when opened again", async () => {
+    server.save.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    const task = five();
+    const first = render(list(task));
+    change("8");
+    fireEvent.submit(formOf("field.1"));
+    await screen.findByText("Speichern fehlgeschlagen");
+    expect(screen.getByRole("alert").textContent).toContain(
+      "nicht geantwortet",
+    );
+    expect(line("field.1").textContent).toBe("Aufwand 8");
+    fireEvent.click(line("field.1"));
+    expect(field("field.1").value).toBe("8");
+    fireEvent.keyDown(field("field.1"), { key: "Escape" });
+    first.unmount();
+
+    render(list(task));
+    expect(line("field.1").textContent).toBe("Aufwand 8");
+    server.save.mockResolvedValue(saved({ "field.1": ["8"] }));
+    fireEvent.click(button("Erneut senden")!);
+    await screen.findByText("Vom Server bestätigt");
+    expect(sent(1)).toEqual(sent(0));
+    expect(button("Erneut senden")).toBeNull();
+    expect(document.activeElement).toBe(line("field.1"));
+  });
+
+  it("is dropped on request", () => {
+    const task = five();
+    const first = render(list(task));
+    change("8");
+    first.unmount();
+    render(list(task));
+    expect(screen.getByText(/noch nicht gespeichert/)).toBeTruthy();
+    fireEvent.click(button("Verwerfen")!);
+    expect(line("field.1").textContent).toBe("Aufwand 5");
+    expect(document.activeElement).toBe(line("field.1"));
+    expect(sessionStorage.length).toBe(0);
+  });
+});
+
+describe("an empty value", () => {
+  const isCollapsed = (name: string) =>
+    formOf(name).className.includes("hidden");
+
+  it("is offered below the others, and opens once it is added", () => {
+    render(list());
+    expect(isCollapsed("status")).toBe(false);
+    expect(isCollapsed("priority")).toBe(true);
+    expect(isCollapsed("field.1")).toBe(true);
+    pick("Angabe hinzufügen", "Aufwand");
+    expect(isCollapsed("field.1")).toBe(false);
+    expect(document.activeElement).toBe(field("field.1"));
+    expect(menu("Angabe hinzufügen").textContent).toBe("Priorität");
+    fireEvent.keyDown(field("field.1"), { key: "Escape" });
+    expect(isCollapsed("field.1")).toBe(false);
+    expect(line("field.1").textContent).toBe("Aufwand Leer");
+  });
+
+  it("is shown with its duty while the task needs it", () => {
+    const needed = { ...effort, duty: "Pflicht", missing: true };
+    render(list(taskWith(), [needed]));
+    expect(isCollapsed("field.1")).toBe(false);
+    expect(line("field.1").textContent).toBe("Aufwand (Pflicht) Fehlt");
+  });
+});
+
+describe("a field that others take away", () => {
+  const fields = (controls: Control[]) =>
+    list(taskWith({ "field.1": ["3"], "field.2": ["Alt"] }), controls);
+  const lost = () => screen.queryByText(/archiviert oder aus dem Projekt/);
+  const enter = () => {
+    fireEvent.click(line("field.2"));
+    enterText(field("field.2"), "Halb fertig");
+  };
+  const shown = () =>
+    screen
+      .getAllByRole<HTMLInputElement>("textbox")
+      .map(({ value, readOnly }) => [value, readOnly]);
+
+  it.each([
+    ["archived", [status, { ...note, archived: true }, effort]],
+    ["taken out of the project", [status, effort]],
+  ])("keeps the input in its place when it is %s", (_, left) => {
+    const { rerender } = render(fields([status, note, effort]));
+    enter();
+    rerender(fields(left));
+    expect(lost()).toBeTruthy();
+    const kept = screen.getByLabelText<HTMLTextAreaElement>("Notiz");
+    expect([kept.value, kept.readOnly]).toEqual(["Halb fertig", true]);
+    expect(kept.compareDocumentPosition(line("field.1"))).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    expect(line("status").compareDocumentPosition(kept)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    expect(line("field.1").textContent).toBe("Aufwand 3");
+
+    rerender(fields([status, note, effort]));
+    expect(lost()).toBeNull();
+    expect(line("field.2").textContent).toBe("Notiz Halb fertig");
+    expect(server.save).not.toHaveBeenCalled();
+  });
+
+  it("shows it also after a reload, and drops it on request", () => {
+    const first = render(fields([status, note]));
+    enter();
+    first.unmount();
+    render(fields([status]));
+    expect(shown()).toEqual([["Halb fertig", true]]);
+    fireEvent.click(button("Eingabe verwerfen")!);
+    expect(lost()).toBeNull();
+    expect(sessionStorage.length).toBe(0);
+  });
+
+  it("says nothing without an input", () => {
+    const { rerender } = render(fields([status, note]));
+    rerender(fields([status]));
+    expect(lost()).toBeNull();
   });
 });
 
@@ -306,70 +658,89 @@ describe("the texts of a task", () => {
   const titleEditor = (task = taskWith()) => (
     <TitleEditor task={task} control={title} />
   );
-  const input = () => screen.getByLabelText<HTMLInputElement>("Titel");
-  const editing = () => !input().form!.className.includes("hidden");
+  const heading = () => screen.getByRole("heading").textContent;
+  const change = (value: string) => {
+    fireEvent.click(line("title"));
+    enterText(field("title"), value);
+  };
 
-  it("saves or cancels the title", async () => {
+  it("changes the title where it stands", async () => {
     server.save.mockResolvedValue(saved({ title: ["Neuer Titel"] }));
     render(titleEditor());
-    expect(editing()).toBe(false);
-    fireEvent.click(button("Titel bearbeiten")!);
-    expect(document.activeElement).toBe(input());
-    fireEvent.change(input(), { target: { value: "Verworfen" } });
-    fireEvent.click(button("Abbrechen")!);
-    expect(editing()).toBe(false);
-    expect(input().value).toBe("Alter Titel");
-    expect(document.activeElement).toBe(button("Titel bearbeiten"));
+    change("Verworfen");
+    expect(document.activeElement).toBe(field("title"));
+    fireEvent.keyDown(field("title"), { key: "Escape" });
+    expect(heading()).toBe("Alter Titel");
+    expect(document.activeElement).toBe(line("title"));
 
-    fireEvent.click(button("Titel bearbeiten")!);
-    fireEvent.change(input(), { target: { value: "Neuer Titel" } });
-    fireEvent.click(button("Speichern")!);
+    change("  ");
+    await leave();
+    expect(heading()).toBe("Alter Titel");
+    expect(server.save).not.toHaveBeenCalled();
+
+    change("Neuer Titel");
+    fireEvent.submit(formOf("title"));
     await screen.findByText("Vom Server bestätigt");
     expect(server.save).toHaveBeenCalledOnce();
-    expect(editing()).toBe(false);
-    expect(screen.getByRole("heading").textContent).toBe("Neuer Titel");
+    expect(heading()).toBe("Neuer Titel");
+    expect(document.activeElement).toBe(line("title"));
   });
 
-  it("brings an unsent text back when the task is opened again, but not in another one", () => {
+  it("offers both titles when somebody else changed it meanwhile", async () => {
+    const { rerender } = render(titleEditor());
+    change("Von mir");
+    rerender(titleEditor(taskWith({ title: ["Von ihr"] }, 2)));
+    server.save.mockResolvedValueOnce(
+      conflict({ title: ["Von mir"] }, { title: ["Von ihr"] }),
+    );
+    await leave();
+    expect(sent().base).toEqual({ title: ["Alter Titel"] });
+    expect((await side("Aktueller Stand")).getByText("Von ihr")).toBeTruthy();
+    expect((await side("Deine Eingabe")).getByText("Von mir")).toBeTruthy();
+    fireEvent.click(button("Aktuellen Stand behalten")!);
+    expect(line("title").textContent).toBe("Von ihr");
+  });
+
+  it("brings an unsent title back when the task is opened again, but not in another one", () => {
     const task = taskWith();
     const first = render(titleEditor(task));
-    fireEvent.click(button("Titel bearbeiten")!);
-    fireEvent.change(input(), { target: { value: "Noch nicht fertig" } });
+    change("Noch nicht fertig");
     first.unmount();
 
     const other = render(
       titleEditor({ ...task, taskId: `other-${task.taskId}` }),
     );
-    expect(input().value).toBe("Alter Titel");
+    expect(heading()).toBe("Alter Titel");
     other.unmount();
     const foreign = render(titleEditor({ ...task, accountId: "somebody" }));
-    expect(input().value).toBe("Alter Titel");
+    expect(heading()).toBe("Alter Titel");
     foreign.unmount();
 
     render(titleEditor(task));
-    expect(editing()).toBe(true);
-    expect(input().value).toBe("Noch nicht fertig");
-    expect(screen.getByText("Lokal gespeichert")).toBeTruthy();
+    expect(heading()).toBe("Noch nicht fertig");
+    expect(screen.getByText(/noch nicht gespeichert/)).toBeTruthy();
     expect(server.save).not.toHaveBeenCalled();
   });
+});
 
-  it("previews the description without HTML and foreign images", () => {
-    render(<DescriptionEditor task={taskWith()} control={description} />);
-    fireEvent.click(button("Beschreibung bearbeiten")!);
-    fireEvent.change(screen.getByRole("textbox"), {
-      target: {
-        value:
-          "**fett** <img src=x onerror=alert(1)> ![Bild](https://example.com/z.png) [böse](javascript:alert(2))",
-      },
-    });
-    fireEvent.click(screen.getByLabelText("Vorschau"));
-    expect(document.querySelector("strong")!.textContent).toBe("fett");
-    expect(document.querySelector("img")).toBeNull();
-    expect(document.querySelector('[href^="javascript"]')).toBeNull();
-    // What was entered is still there to be saved.
-    fireEvent.click(screen.getByLabelText("Schreiben"));
-    expect(screen.getByRole<HTMLTextAreaElement>("textbox").value).toContain(
-      "**fett**",
+describe("the description of a field", () => {
+  const described: Control = {
+    name: "field.f",
+    label: "Aufwand",
+    kind: "number",
+    description: "In Stunden",
+    field: { id: "f", type: "number" },
+  };
+  it("shows beside its name by tapping and goes by tapping elsewhere", () => {
+    render(list(taskWith({ "field.f": ["2"] }), [described]));
+    expect(screen.queryByRole("tooltip", { hidden: true })).toBeNull();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Beschreibung: Aufwand" }),
     );
+    expect(screen.getByRole("tooltip", { hidden: true }).textContent).toBe(
+      "In Stunden",
+    );
+    fireEvent.pointerDown(document.body);
+    expect(screen.queryByRole("tooltip", { hidden: true })).toBeNull();
   });
 });

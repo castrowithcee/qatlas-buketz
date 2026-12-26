@@ -1,13 +1,28 @@
+import { MARKDOWN_MEDIA_TYPE } from "@/lib/api/endpoints/projektwissen";
 import { ApiError, errors, type ApiErrorInit } from "@/lib/api/errors";
 import {
   CONTENT_MAX_BYTES,
+  type ContentFormat,
   type ContentRefusal,
   type WriteReport,
 } from "@/lib/pages";
 import { ConversionError } from "@/lib/pages/collab";
+import { PAGE_HTML_HEADERS } from "@/lib/pages/format/html-headers";
 
 const READ_AGAIN =
   "Read the page again, apply the change to its current content and send it with a new Idempotency-Key.";
+
+// A browser must not guess HTML from content that others wrote.
+const headersOf = (type: string) => ({
+  "Content-Type": type,
+  "X-Content-Type-Options": "nosniff",
+});
+/** Of an answer with the content of a page or of one of its versions. */
+export const CONTENT_HEADERS: Record<ContentFormat, Record<string, string>> = {
+  markdown: headersOf(`${MARKDOWN_MEDIA_TYPE}; charset=utf-8`),
+  html: PAGE_HTML_HEADERS,
+  json: headersOf("application/json"),
+};
 
 /** Runs what converts content. When there is no time for that, the client shall try again. */
 export async function converting<T>(work: Promise<T>): Promise<T> {
@@ -36,6 +51,10 @@ export function throwContentRefusal(refusal: ContentRefusal): never {
       throw errors.notFound();
     case "forbidden":
       throw errors.forbidden("The account may not edit in this place.");
+    case "restricted":
+      throw errors.pageRestricted();
+    case "locked":
+      throw errors.pageLocked();
     case "invalid":
       throw errors.invalidRequest(refusal.message, refusal.field);
     case "too_large":
@@ -91,6 +110,20 @@ function conversionRefusal(
   error: Extract<ContentRefusal, { status: "refused" }>["error"],
 ): ApiError {
   switch (error.code) {
+    case "unknown_section":
+      return errors.notFound();
+    case "anchor_missing":
+      return conflict("block_conflict", {
+        message:
+          "Nothing was changed. The page does not have the block to insert after.",
+        next: READ_AGAIN,
+        blocks: error.blocks,
+      });
+    case "not_between_blocks":
+      return errors.invalidRequest(
+        "Content cannot be inserted after a list item, a table row or a column.",
+        "position",
+      );
     case "content_would_be_lost":
       return conflict(error.code, {
         message:

@@ -27,18 +27,21 @@ const NAME_MAX_LENGTH = 200;
 const MAX_ENTRIES = 100;
 
 // PostgreSQL stores neither of them.
-const storable = (text: string) => !text.includes("\0") && text.isWellFormed();
+export const storable = (text: string) =>
+  !text.includes("\0") && text.isWellFormed();
 
 /** Text that normalize accepts, as it returns it; null refuses it. */
-const checked = (normalize: (text: string) => string | null, message: string) =>
-  z.string().transform((text, ctx) => {
-    const result = normalize(text);
-    if (result !== null) return result;
-    ctx.addIssue({ code: "custom", message });
-    return z.NEVER;
-  });
+export const checked = (
+  normalize: (text: string) => string | null,
+  message: string,
+) =>
+  z
+    .string()
+    .refine((text) => normalize(text) !== null, { error: message, abort: true })
+    // Not a transform, which no response of the API can be described with.
+    .overwrite((text) => normalize(text) ?? text);
 
-const nameField = (description: string) =>
+export const nameField = (description: string) =>
   checked((text) => {
     const name = text.trim();
     return name !== "" && name.length <= NAME_MAX_LENGTH && storable(name)
@@ -50,7 +53,7 @@ const nameField = (description: string) =>
     },
   );
 
-const refused = (
+export const refused = (
   ctx: z.RefinementCtx,
   issue: Parameters<z.RefinementCtx["addIssue"]>[0],
 ) => {
@@ -59,7 +62,7 @@ const refused = (
 };
 
 /** A list that is counted before zod looks at its entries and reports each wrong one. */
-const listOf = <T extends z.ZodType>(entry: T, max: number) =>
+export const listOf = <T extends z.ZodType>(entry: T, max: number) =>
   z.preprocess(
     (value, ctx) =>
       Array.isArray(value) && value.length > max
@@ -71,7 +74,7 @@ const listOf = <T extends z.ZodType>(entry: T, max: number) =>
 const isoInstant = z.iso.datetime({ offset: true });
 
 /** An instant in UTC, null when it is none or outside the years 1 to 9999. */
-function normalizeInstant(at: string): string | null {
+export function normalizeInstant(at: string): string | null {
   if (!isoInstant.safeParse(at).success) return null;
   const iso = new Date(at).toISOString();
   return /^(?!0000)\d{4}-/.test(iso) ? iso : null;

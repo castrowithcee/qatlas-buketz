@@ -1,0 +1,67 @@
+/*
+ * What the frame remembers on this device. Kept in cookies like the colour scheme (theme.ts), so
+ * that the server renders it right away. Their values are not trustworthy.
+ */
+
+export const WORKSPACE_COOKIE = "buketz-workspace";
+export const SIDEBAR_WIDTH_COOKIE = "buketz-sidebar-width";
+export const SIDEBAR_COLLAPSED_COOKIE = "buketz-sidebar-collapsed";
+
+/** Which groups of the sidebar are folded. */
+export const SIDEBAR_CLOSED_COOKIES = {
+  projects: "buketz-projects-closed",
+  teamspaces: "buketz-teamspaces-closed",
+  bases: "buketz-bases-closed",
+} as const;
+
+/** Whether the page tree beside a page is folded. */
+export const PAGE_TREE_CLOSED_COOKIE = "buketz-page-tree-closed";
+
+/** Whether the outline of a page is a column beside it. */
+export const OUTLINE_PINNED_COOKIE = "buketz-outline-pinned";
+
+/** How much time a Gantt chart shows at once, see scaleOf. */
+export const GANTT_SCALE_COOKIE = "buketz-gantt-scale";
+
+/** Widths of the sidebar in pixels at the default text size; larger text widens it. */
+export const SIDEBAR_WIDTH = { min: 208, initial: 264, max: 480 } as const;
+
+export const clampWidth = (width: number) =>
+  Math.round(Math.min(SIDEBAR_WIDTH.max, Math.max(SIDEBAR_WIDTH.min, width)));
+
+export type DevicePrefs = {
+  /** Only counts if the account has this workspace. */
+  workspaceId: string | null;
+  width: number;
+  collapsed: boolean;
+  closed: Record<keyof typeof SIDEBAR_CLOSED_COOKIES, boolean>;
+};
+
+/** The workspace last chosen on this device if the account still has it, else its first. */
+export const lastWorkspace = <Workspace extends { id: string }>(
+  workspaces: Workspace[],
+  stored: string | null,
+) => workspaces.find(({ id }) => id === stored) ?? workspaces[0];
+
+export function devicePrefs(
+  read: (cookie: string) => string | undefined,
+): DevicePrefs {
+  const width = read(SIDEBAR_WIDTH_COOKIE);
+  return {
+    workspaceId: read(WORKSPACE_COOKIE) ?? null,
+    width:
+      width && /^\d{1,4}$/.test(width)
+        ? clampWidth(Number(width))
+        : SIDEBAR_WIDTH.initial,
+    collapsed: read(SIDEBAR_COLLAPSED_COOKIE) === "1",
+    closed: {
+      projects: read(SIDEBAR_CLOSED_COOKIES.projects) === "1",
+      teamspaces: read(SIDEBAR_CLOSED_COOKIES.teamspaces) === "1",
+      bases: read(SIDEBAR_CLOSED_COOKIES.bases) === "1",
+    },
+  };
+}
+
+export function remember(cookie: string, value: string) {
+  document.cookie = `${cookie}=${encodeURIComponent(value)}; Path=/; Max-Age=31536000; SameSite=Lax`;
+}

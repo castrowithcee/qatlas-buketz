@@ -8,40 +8,51 @@ import { Menu } from "@/app/_ui/menu";
 import { Sheet } from "@/app/_ui/sheet";
 import { useArrange } from "./arrange";
 import type { SectionPlace } from "./move-target";
+import { useIsAdding } from "./new-task";
 
 /** A section of the list under its heading, which can be folded away. */
 export function SectionFold({
   name,
+  groupKey,
   heading,
   menu,
   children,
 }: {
   name: string;
-  heading: string;
+  /** Of the group. A new task in it opens it. */
+  groupKey: string;
+  heading: ReactNode;
   menu?: ReactNode;
   children: ReactNode;
 }) {
   const [open, setOpen] = useState(true);
+  const isAdding = useIsAdding(groupKey);
+  if (isAdding && !open) setOpen(true);
   const id = useId();
   return (
-    <div className="flex flex-col gap-2">
-      <div className="flex items-center gap-1">
-        <Button
-          look="quiet"
+    <div className="flex flex-col">
+      <div className="group/section flex items-center">
+        <button
+          type="button"
           aria-label={`Aufgaben in „${name}“ anzeigen`}
           aria-expanded={open}
           aria-controls={id}
           onClick={() => setOpen(!open)}
+          className="text-muted hover:bg-hover rounded-control min-h-target min-w-target mx-[calc((1.125rem-var(--target))/2)] flex shrink-0 items-center justify-center"
         >
           <Icon
             name="chevron"
             className={`size-4 ${open ? "" : "-rotate-90"}`}
           />
-        </Button>
-        <h3 className="min-w-0 flex-1 font-semibold break-words">{heading}</h3>
-        {menu}
+        </button>
+        <div className="min-w-0 flex-1 pl-1.5">{heading}</div>
+        {menu && (
+          <span className="flex shrink-0 opacity-0 group-focus-within/section:opacity-100 group-hover/section:opacity-100 has-aria-expanded:opacity-100 max-md:opacity-100 pointer-coarse:opacity-100">
+            {menu}
+          </span>
+        )}
       </div>
-      <div id={id} hidden={!open} className="flex flex-col gap-2">
+      <div id={id} hidden={!open}>
         {children}
       </div>
     </div>
@@ -69,10 +80,21 @@ export function SectionMenu({ id, name, version, up, down }: SectionPlace) {
         label={`Abschnitt ${name} bearbeiten`}
         look="quiet"
         items={[
-          { id: "rename", label: "Umbenennen" },
-          { id: "up", label: "Nach oben", disabled: up === null },
-          { id: "down", label: "Nach unten", disabled: down === null },
-          { id: "remove", label: "Entfernen" },
+          { id: "rename", label: "Umbenennen", icon: "edit" },
+          { id: "up", label: "Nach oben", icon: "up", disabled: up === null },
+          {
+            id: "down",
+            label: "Nach unten",
+            icon: "down",
+            disabled: down === null,
+          },
+          {
+            id: "remove",
+            label: "Entfernen",
+            icon: "trash",
+            separated: true,
+            danger: true,
+          },
         ]}
         onSelect={(chosen) => {
           if (chosen === "up" || chosen === "down") {
@@ -174,14 +196,15 @@ export function NewSection() {
   const [answer, setAnswer] = useState<typeof state>(null);
   if (state?.intent === "create-section" && state !== answer) setAnswer(state);
   return (
-    <details open={answer?.ok === false || undefined}>
-      <summary className="min-h-target flex cursor-pointer items-center text-sm underline">
-        Abschnitt hinzufügen
+    <details open={answer?.ok === false || undefined} className="mt-2.5">
+      <summary className="text-faint hover:text-fg hover:bg-raise rounded-control min-h-target flex cursor-pointer items-center gap-2.5 px-2 text-sm">
+        <Icon name="plus" />
+        Neuer Abschnitt
       </summary>
       <form
         key={answer?.attempt ?? 0}
         action={action}
-        className="flex flex-col gap-2"
+        className="flex max-w-sm flex-col items-start gap-2 p-2"
       >
         <input type="hidden" name="intent" value="create-section" />
         <input type="hidden" name="projectId" value={projectId} />

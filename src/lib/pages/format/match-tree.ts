@@ -35,7 +35,11 @@ const SHOWS_ID = new Set([
   "columns",
   "image",
   "file",
-  "database",
+  "base",
+  "app",
+  "board",
+  "form",
+  "button",
   "bookmark",
   PLACEHOLDER,
 ]);

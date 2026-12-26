@@ -1,3 +1,4 @@
+import type { ChangeEventHandler } from "react";
 import { COLORS, type Color } from "@/lib/catalogs/rules";
 import { Select } from "./choice";
 
@@ -13,7 +14,7 @@ const COLOR_LABELS: Record<Color, string> = {
   pink: "Pink",
 };
 
-const COLOR_VALUES: Record<Color, string> = {
+export const COLOR_VALUES: Record<Color, string> = {
   gray: "var(--label-gray)",
   red: "var(--label-red)",
   orange: "var(--label-orange)",
@@ -25,23 +26,38 @@ const COLOR_VALUES: Record<Color, string> = {
   pink: "var(--label-pink)",
 };
 
-export function ColorSelect({ value }: { value?: Color }) {
+export const COLOR_OPTIONS = COLORS.map((id) => ({
+  id,
+  name: COLOR_LABELS[id],
+}));
+
+export function ColorSelect({
+  value,
+  ...select
+}: {
+  /** The preset choice. */
+  value?: Color;
+  empty?: string;
+  onChange?: ChangeEventHandler<HTMLSelectElement>;
+}) {
   return (
     <Select
+      {...select}
       label="Farbe"
       name="color"
       defaultValue={value}
-      options={COLORS.map((id) => ({ id, name: COLOR_LABELS[id] }))}
+      options={COLOR_OPTIONS}
     />
   );
 }
 
-export function ColorDot({ color }: { color: Color }) {
+/** A color of the palette, or any CSS color. */
+export function ColorDot({ color }: { color: Color | (string & {}) }) {
   return (
     <span
       aria-hidden
       className="inline-block size-3 shrink-0 rounded-full"
-      style={{ background: COLOR_VALUES[color] }}
+      style={{ background: COLOR_VALUES[color as Color] ?? color }}
     />
   );
 }

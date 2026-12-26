@@ -11,6 +11,7 @@ import { accountActor } from "@/lib/auth/actor";
 import { query, withActingAccount, withTransaction } from "@/lib/db";
 import { errorFields, log } from "@/lib/log";
 import { sendMail, type Mail } from "@/lib/mail";
+import { withInvitationMail, type InvitationLimited } from "./limit";
 import {
   createInvitationToken,
   hashInvitationToken,
@@ -44,6 +45,7 @@ export type IssueInvitationResult =
 
 export type CreateInvitationResult =
   | IssueInvitationResult
+  | InvitationLimited
   | { status: Exclude<InstanceAdminCheck, { ok: true }>["reason"] };
 
 // An account counts as existing once it can sign in; one without a password is completed instead.
@@ -65,15 +67,18 @@ export async function createInvitation(
 ): Promise<CreateInvitationResult> {
   const check = await checkInstanceAdmin(headers);
   if (!check.ok) return { status: check.reason };
-  return issueInvitation(
-    { ...input, invitedBy: check.session.user.id },
-    deliver,
+  return withInvitationMail<IssueInvitationResult>(
+    null,
+    () =>
+      issueInvitation({ ...input, invitedBy: check.session.user.id }, deliver),
+    ({ status }) => status === "sent",
   );
 }
 
 /**
  * Stores and sends an invitation. Does NOT check who may invite: the caller has to have checked
- * the right to do so (instance admin for an account, members.manage for the workspace). With
+ * the right to do so (instance admin for an account, members.manage for the workspace), and to count
+ * the mail with withInvitationMail. With
  * `workspace` the invitation carries workspace and role, and accepting it creates the membership.
  * There is one open invitation per address and workspace, and one for an invitation without
  * workspace; a new one replaces the older of the same kind, so the older link stops working. The
@@ -124,7 +129,7 @@ export async function issueInvitation(
      } DO UPDATE
        SET name = EXCLUDED.name, token_hash = EXCLUDED.token_hash,
            expires_at = EXCLUDED.expires_at, invited_by = EXCLUDED.invited_by,
-           role_id = EXCLUDED.role_id, created_at = now()
+           role_id = EXCLUDED.role_id, only_shares = false, created_at = now()
      RETURNING id, EXISTS (SELECT 1 FROM previous) AS replaced`,
     [
       email,
@@ -186,8 +191,9 @@ export async function listOpenInvitations(
 }
 
 /**
- * The address of a usable invitation, or null. Unknown, expired, used, already completed and locked
- * accounts all give the same null, so the answer tells nothing beyond "this link works".
+ * The address of a usable invitation, or null. Unknown, expired, used, already completed, locked
+ * accounts and a deleted workspace all give the same null, so the answer tells nothing beyond "this
+ * link works".
  */
 export async function verifyInvitation(
   token: string,
@@ -196,13 +202,20 @@ export async function verifyInvitation(
   const result = await query<{ email: string }>(
     `SELECT email FROM invitation
       WHERE token_hash = $1 AND accepted_at IS NULL AND expires_at > now()
+        AND NOT app.is_workspace_deleted(workspace_id)
         AND NOT ${HAS_PASSWORD} AND NOT ${IS_LOCKED}`,
     [hashInvitationToken(token)],
   );
   return result.rows[0] ?? null;
 }
 
-export type AcceptInvitationResult = "accepted" | "invalid" | "weak_password";
+export type AcceptInvitationResult =
+  | {
+      status: "accepted";
+      /** The address of the app that the invitation was for and nothing else. */
+      app: string | null;
+    }
+  | { status: "invalid" | "weak_password" };
 
 /**
  * Creates the account (or completes one without a password, such as a bootstrap admin who
@@ -216,14 +229,14 @@ export async function acceptInvitation(
     password.length < PASSWORD_MIN_LENGTH ||
     password.length > PASSWORD_MAX_LENGTH
   ) {
-    return "weak_password";
+    return { status: "weak_password" };
   }
   // Checked before hashing so that invalid links cost no hashing work.
   const usable = await verifyInvitation(token);
-  if (!usable) return "invalid";
+  if (!usable) return { status: "invalid" };
   const passwordHash = await (await getAuth().$context).password.hash(password);
 
-  return withTransaction(async (client) => {
+  return withTransaction<AcceptInvitationResult>(async (client) => {
     // One acceptance per address at a time: each locks its own invitation, the account and then the
     // other invitations of the address, so two of them would deadlock.
     await client.query(
@@ -237,11 +250,12 @@ export async function acceptInvitation(
     }>(
       `SELECT id, email, name FROM invitation
         WHERE token_hash = $1 AND accepted_at IS NULL AND expires_at > now()
+          AND NOT app.is_workspace_deleted(workspace_id)
           FOR UPDATE`,
       [hashInvitationToken(token)],
     );
     const invitation = found.rows[0];
-    if (!invitation) return "invalid";
+    if (!invitation) return { status: "invalid" };
 
     const inserted = await client.query<{ id: string }>(
       `INSERT INTO auth_user (name, email, email_verified)
@@ -266,7 +280,7 @@ export async function acceptInvitation(
       );
       const row = existing.rows[0]!;
       // An invitation never overwrites a password; that is what the reset is for.
-      if (row.has_password || row.locked) return "invalid";
+      if (row.has_password || row.locked) return { status: "invalid" };
       userId = row.id;
     }
 
@@ -293,6 +307,11 @@ export async function acceptInvitation(
       "UPDATE invitation SET accepted_at = now() WHERE id = $1",
       [invitation.id],
     );
+    // Asked first, because below the access goes over to the account.
+    const { rows } = await client.query<{ app: string | null }>(
+      "SELECT app.invited_app($1) AS app",
+      [invitation.id],
+    );
     // The address is an account now: this and its other open workspace invitations become
     // memberships, all in one call because it locks the workspaces in a fixed order. No session
     // here, so the policies would refuse a plain insert. The function acts only for an invitation
@@ -301,6 +320,6 @@ export async function acceptInvitation(
       invitation.id,
       userId,
     ]);
-    return "accepted";
+    return { status: "accepted", app: rows[0]!.app };
   });
 }

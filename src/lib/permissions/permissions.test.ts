@@ -6,6 +6,7 @@ import {
   isPermission,
   isProjectPermission,
   isWorkspacePermission,
+  takesPermissions,
 } from "./catalog";
 import {
   clientHasProjectPermission,
@@ -137,5 +138,17 @@ describe("clientHasProjectPermission", () => {
         "members.manage" as unknown as "project.view",
       ),
     ).rejects.toThrow("Unknown permission");
+  });
+});
+
+describe("takesPermissions", () => {
+  const role = (...permissions: string[]) => ({ permissions });
+
+  it("tells a loss also between roles with as many permissions", () => {
+    expect(takesPermissions(role("a", "b"), role("a"))).toBe(true);
+    expect(takesPermissions(role("a"), role("b", "c"))).toBe(true);
+    expect(takesPermissions(role("a"), role("a", "b"))).toBe(false);
+    expect(takesPermissions({}, role("a"))).toBe(true);
+    expect(takesPermissions(role("a"), undefined)).toBe(true);
   });
 });

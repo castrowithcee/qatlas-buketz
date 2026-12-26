@@ -80,19 +80,17 @@ export function requestedKey(request: Request): string {
   return key;
 }
 
-export async function runIdempotent(
+/**
+ * charge takes what the write is about to change out of its limit. It runs without a transaction and
+ * only when no answer is stored yet, so a repetition costs nothing. What it throws is not stored.
+ */
+export function runIdempotent(
   request: Request,
   actor: Actor,
   execute: () => Promise<Response> | Response,
+  charge: () => Promise<void>,
 ): Promise<Response> {
-  const key = requestedKey(request);
-  return runOnce(
-    actor,
-    key,
-    await requestHash(request),
-    execute,
-    refusalToStore,
-  );
+  return runPrepared(request, actor, async () => execute, charge);
 }
 
 /**
@@ -105,6 +103,7 @@ export async function runPrepared(
   request: Request,
   actor: Actor,
   begin: () => Promise<() => Promise<Response> | Response>,
+  charge: () => Promise<void>,
 ): Promise<Response> {
   const key = requestedKey(request);
   // Before begin reads the body.
@@ -114,6 +113,7 @@ export async function runPrepared(
     if (stored.hash !== hash) throw errors.idempotencyKeyReused();
     return toResponse(stored);
   }
+  await charge();
   return runOnce(actor, key, hash, await beginSafely(begin), refusalToStore);
 }
 
@@ -136,6 +136,18 @@ const findStored = (actor: Actor, key: string) =>
       [actor.accountId, actor.tokenId ?? null, key],
     );
     return found.rows[0];
+  });
+
+/** Which of the keys have an answer that has not expired. */
+export const storedKeys = (actor: Actor, keys: string[]) =>
+  withActingAccount(actor, async (client) => {
+    const { rows } = await client.query<{ key: string }>(
+      `SELECT key FROM idempotency_key
+        WHERE account_id = $1 AND token_id IS NOT DISTINCT FROM $2 AND key = ANY($3)
+          AND expires_at > now()`,
+      [actor.accountId, actor.tokenId ?? null, keys],
+    );
+    return new Set(rows.map(({ key }) => key));
   });
 
 /** Whether the error is an answer to keep, not a fault or a matter of the moment. */
@@ -186,6 +198,10 @@ export async function runOnce(
 
 /** What runUpload runs around the stream. Each step opens its own transaction. */
 export type UploadSteps<Upload, Content extends { sha256: string }> = {
+  /** The largest body that receive takes. A refused one is not read further either. */
+  maxBytes: number;
+  /** As in runIdempotent. */
+  charge: () => Promise<void>;
   /** Checks that the upload may happen and registers it, before any of the body is read. */
   begin: () => Promise<Upload>;
   /** Stores the body. */
@@ -199,9 +215,18 @@ export type UploadSteps<Upload, Content extends { sha256: string }> = {
   discard: (upload: Upload) => Promise<void>;
 };
 
-async function digest(body: AsyncIterable<Uint8Array>): Promise<string> {
+/** The checksum of the body, or null once it is larger than maxBytes. */
+async function digest(
+  body: AsyncIterable<Uint8Array>,
+  maxBytes: number,
+): Promise<string | null> {
   const hash = createHash("sha256");
-  for await (const chunk of body) hash.update(chunk);
+  let size = 0;
+  for await (const chunk of body) {
+    size += chunk.byteLength;
+    if (size > maxBytes) return null;
+    hash.update(chunk);
+  }
   return hash.digest("hex");
 }
 
@@ -232,34 +257,48 @@ export async function runUpload<Upload, Content extends { sha256: string }>(
     .digest("hex");
   const body: AsyncIterable<Uint8Array> = request.body ?? new Blob([]).stream();
 
+  // Before every answer without receive: a client that is still sending would see the connection
+  // break instead of the answer.
+  let checksum: Promise<string | null> | undefined;
+  const readBody = () => (checksum ??= digest(body, steps.maxBytes));
+
   const repeat = async (stored: Stored) => {
-    if (
-      stored.hash !== metadata &&
-      !(
-        stored.hash.startsWith(`${metadata}:`) &&
-        stored.hash === `${metadata}:${await digest(body)}`
-      )
-    ) {
+    const sha256 = await readBody();
+    if (stored.hash !== metadata && stored.hash !== `${metadata}:${sha256}`) {
       throw errors.idempotencyKeyReused();
     }
     return toResponse(stored);
   };
   const run = (hash: string, execute: () => Promise<Response>) =>
     runOnce(actor, key, hash, execute, refusalToStore);
-  const refuse = (error: unknown) =>
+  const refuse = (error: unknown, first = () => {}) =>
     run(metadata, async () => {
+      first();
       throw error;
     });
 
   const stored = await findStored(actor, key);
   if (stored) return repeat(stored);
+  try {
+    await steps.charge();
+  } catch (error) {
+    await readBody();
+    throw error;
+  }
 
   let upload: Upload;
   try {
     upload = await steps.begin();
   } catch (error) {
+    // A body whose announced length is over the limit is refused to save its transfer.
+    const tooLarge = error instanceof ApiError && error.init.status === 413;
+    if (!tooLarge) await readBody();
     try {
-      return await refuse(error);
+      let isRepetition = true;
+      const response = await refuse(error, () => (isRepetition = false));
+      // The same refusal may have been stored since the lookup.
+      if (isRepetition) await readBody();
+      return response;
     } catch (failed) {
       // The same request may have succeeded since the lookup and be the reason for the refusal.
       const meanwhile =

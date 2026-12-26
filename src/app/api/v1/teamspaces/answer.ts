@@ -1,10 +1,9 @@
 import { errors } from "@/lib/api/errors";
 import type { Actor } from "@/lib/auth/actor";
+import { placeMemberAnswer } from "@/app/api/v1/place-member-answer";
 import { throwResponsibleGroupRefusal } from "@/app/api/v1/responsible-group";
 import {
   getTeamspace,
-  type addTeamspaceMember,
-  type changeTeamspaceMemberRole,
   type ChangeTeamspaceResult,
   type CreateTeamspaceResult,
   type Teamspace,
@@ -68,49 +67,15 @@ export function throwTeamspaceRefusal(
   }
 }
 
-type MemberStatus = Awaited<
-  ReturnType<typeof addTeamspaceMember | typeof changeTeamspaceMemberRole>
->["status"];
-
 /** 204 for a change of the members, or the refusal. */
-export async function memberAnswer(
+export function memberAnswer(
   actor: Actor,
   teamspaceId: string,
-  status: MemberStatus,
+  status: Parameters<typeof placeMemberAnswer>[2],
 ): Promise<Response> {
-  switch (status) {
-    case "added":
-    case "changed":
-    case "removed":
-      return new Response(null, { status: 204 });
-    case "forbidden":
-      // The operation does not tell whether the teamspace exists for the account.
-      throw (await getTeamspace(actor, teamspaceId))
-        ? errors.forbidden("The account may not manage this teamspace.")
-        : errors.notFound();
-    case "invalid_role":
-      throw errors.invalidRequest(
-        "There is no such role for a member of a teamspace.",
-        "roleId",
-      );
-    case "not_workspace_member":
-      throw errors.invalidRequest(
-        "The account is no member of the workspace.",
-        "accountId",
-      );
-    case "already_member":
-      throw errors.conflict(
-        "The account is a member already.",
-        "accountId",
-        "Change its role instead.",
-      );
-    case "unknown_member":
-      throw errors.notFound();
-    case "last_manager":
-      throw errors.conflict(
-        "This is the last member who may manage the teamspace.",
-        "accountId",
-        "Let another member manage it first.",
-      );
-  }
+  return placeMemberAnswer(
+    "teamspace",
+    () => getTeamspace(actor, teamspaceId),
+    status,
+  );
 }

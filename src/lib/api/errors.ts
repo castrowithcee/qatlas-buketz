@@ -1,9 +1,16 @@
+import type { AppEntry } from "@/lib/apps";
+import type { AppGap, AppIssue } from "@/lib/apps/format";
+import type { FormulaError } from "@/lib/formulas";
+
 /**
  * The one error shape of /api/v1: { error: { code, message, field?, next } }. The code is stable
  * and machine readable, message is for people, field names the offending input where there is one,
  * next says the next permitted step. Statuses: 400, 401, 403, 404, 409, 410, 413, 422, 429, 503 (and 500
  * for faults). A version conflict also carries currentVersion, a refused content of a page the blocks
- * or losses it is about.
+ * or losses it is about, that of a board the elements, a refused move of files the tasks that keep
+ * them, a refused list of objects those that refuse, a refused description of a task the one that is
+ * there now, a refused formula its errors, a refused app its issues or gaps by page and block, and a refused change
+ * through an app the entry as it is now.
  */
 
 export type ApiErrorStatus =
@@ -19,11 +26,41 @@ export type ApiErrorBody = {
   } & ApiErrorDetails;
 };
 
-/** IDs and kinds, never content: a refusal is stored under its Idempotency-Key. */
+/**
+ * A refusal is stored under its Idempotency-Key like every answer, so nothing beyond what the same
+ * request gets when it succeeds. Of pages, boards and tasks only IDs, kinds and names of fields, never content, and
+ * entry is only ever added to an answer that is stored without it.
+ */
 type ApiErrorDetails = {
   blocks?: string[];
+  elements?: { id: string; field: string | null }[];
   losses?: { id: string | null; kind: string }[];
+  tasks?: { id: string; isInTrash: boolean }[];
+  refused?: RefusedItem[];
+  current?: { description: string; descriptionRevision: number };
+  limit?: { name: LimitName; value: number; retryAfter: number };
+  formulaErrors?: FormulaError[];
+  appIssues?: AppIssue[];
+  appGaps?: AppGap[];
+  entry?: AppEntry;
 };
+
+/** One of several objects that a call names together, and why nothing was done with any of them. */
+export type RefusedItem = {
+  id: string;
+  code: "not_found" | "forbidden" | "version_conflict";
+  currentVersion?: number;
+};
+
+/** The limits a 429 may be about. */
+export type LimitName =
+  | "requests"
+  | "changes"
+  | "search"
+  | "exports"
+  | "concurrent"
+  | "concurrent_exports"
+  | "link_previews";
 
 export type ApiErrorInit = {
   status: ApiErrorStatus;
@@ -57,16 +94,29 @@ export function errorBody(init: ApiErrorInit): ApiErrorBody {
         ? {}
         : { currentVersion: init.currentVersion }),
       ...(init.blocks === undefined ? {} : { blocks: init.blocks }),
+      ...(init.elements === undefined ? {} : { elements: init.elements }),
       ...(init.losses === undefined ? {} : { losses: init.losses }),
+      ...(init.tasks === undefined ? {} : { tasks: init.tasks }),
+      ...(init.refused === undefined ? {} : { refused: init.refused }),
+      ...(init.current === undefined ? {} : { current: init.current }),
+      ...(init.limit === undefined ? {} : { limit: init.limit }),
+      ...(init.formulaErrors === undefined
+        ? {}
+        : { formulaErrors: init.formulaErrors }),
+      ...(init.appIssues === undefined ? {} : { appIssues: init.appIssues }),
+      ...(init.appGaps === undefined ? {} : { appGaps: init.appGaps }),
+      ...(init.entry === undefined ? {} : { entry: init.entry }),
     },
   };
 }
+
+const wholeSeconds = (seconds: number) => Math.max(1, Math.ceil(seconds));
 
 export function errorResponse(init: ApiErrorInit): Response {
   const headers = new Headers(API_BASE_HEADERS);
   if (init.status === 401) headers.set("WWW-Authenticate", "Bearer");
   if (init.retryAfter !== undefined) {
-    headers.set("Retry-After", String(Math.max(1, Math.ceil(init.retryAfter))));
+    headers.set("Retry-After", String(wholeSeconds(init.retryAfter)));
   }
   return Response.json(errorBody(init), { status: init.status, headers });
 }
@@ -88,13 +138,10 @@ export const errors = {
       message,
       next: "Send a valid token as 'Authorization: Bearer <token>' or sign in.",
     }),
-  forbidden: (message = "The account may not do this.") =>
-    new ApiError({
-      status: 403,
-      code: "forbidden",
-      message,
-      next: "Ask a workspace admin for the required permission.",
-    }),
+  forbidden: (
+    message = "The account may not do this.",
+    next = "Ask a workspace admin for the required permission.",
+  ) => new ApiError({ status: 403, code: "forbidden", message, next }),
   totpRequired: () =>
     new ApiError({
       status: 403,
@@ -102,6 +149,13 @@ export const errors = {
       message:
         "Administration needs an account with two-factor authentication.",
       next: "Sign in as the account and set up two-factor authentication.",
+    }),
+  linkPreviewsDisabled: () =>
+    new ApiError({
+      status: 403,
+      code: "link_previews_disabled",
+      message: "Link previews are turned off on this instance.",
+      next: "Ask an instance admin to turn link previews on.",
     }),
   // Only for whoever uploaded the file, it does not exist for anybody else.
   fileBlocked: (threat: string) =>
@@ -155,6 +209,23 @@ export const errors = {
       field,
       next: next ?? "Reload the resource and retry with its current state.",
     }),
+  /** With the first of the tasks. */
+  fileAttached: (tasks: NonNullable<ApiErrorDetails["tasks"]>, total: number) =>
+    new ApiError({
+      status: 409,
+      code: "file_attached",
+      message: `Nothing was changed. ${total} tasks that are not in the target have one of the files attached and would lose it.`,
+      next: "Put the tasks into the target project too, or detach the files first.",
+      tasks,
+    }),
+  itemsRefused: (refused: RefusedItem[]) =>
+    new ApiError({
+      status: 409,
+      code: "items_refused",
+      message: `Nothing was changed. ${refused.length} of the named objects cannot take part.`,
+      next: "Leave out those in 'refused', or read them again and send their current versions.",
+      refused,
+    }),
   groupRolledBack: () =>
     new ApiError({
       status: 409,
@@ -163,7 +234,10 @@ export const errors = {
         "Not applied, because another operation of its atomic group failed.",
       next: "Correct the failed operation and send the whole group again in a new batch.",
     }),
-  versionConflict: (currentVersion: number) =>
+  versionConflict: (
+    currentVersion: number,
+    current?: ApiErrorDetails["current"],
+  ) =>
     new ApiError({
       status: 409,
       code: "version_conflict",
@@ -171,6 +245,64 @@ export const errors = {
       field: "version",
       next: "Reload the resource, reapply the change to its current version and send it with a new Idempotency-Key.",
       currentVersion,
+      current,
+    }),
+  /** The page is protected against changes. `next`: for who cannot end that. */
+  pageLocked: (
+    next = "Leave the page as it is unless the change is wanted all the same. Then unlock it with PUT /api/v1/pages/{pageId}/protection and send the change with a new Idempotency-Key.",
+  ) =>
+    new ApiError({
+      status: 409,
+      code: "page_locked",
+      message: "Nothing was changed. The page is locked against changes.",
+      next,
+    }),
+  /** The base, or another one that is concerned, is protected against changes. Never tells which one or who may. */
+  baseProtected: (status: "locked" | "restricted") =>
+    status === "locked"
+      ? new ApiError({
+          status: 409,
+          code: "base_locked",
+          message:
+            "Nothing was changed. The base or another one that this concerns is locked against changes.",
+          next: "Leave the base as it is unless the change is wanted all the same. Then unlock it with PUT /api/v1/bases/{baseId}/protection and send the change with a new Idempotency-Key.",
+        })
+      : new ApiError({
+          status: 403,
+          code: "base_restricted",
+          message:
+            "Nothing was changed. Only certain people may change the base or another one that this concerns.",
+          next: "Leave the base as it is, or ask whoever manages it to add the account to those who may change it. GET /api/v1/bases/{baseId}/protection tells more.",
+        }),
+  /** Only others may change a page that is concerned. Never tells which one or who. `next`: for shares. */
+  pageRestricted: (
+    next = "Leave the page as it is, or ask whoever manages its place to add the account to those who may change it. GET /api/v1/pages/{pageId}/protection tells more.",
+  ) =>
+    new ApiError({
+      status: 403,
+      code: "page_restricted",
+      message:
+        "Nothing was changed. Only certain people may change the page or another one that this concerns.",
+      next,
+    }),
+  /** The same for taking it to another place, which whoever is on its list may not do. */
+  pageRestrictedToPlace: () =>
+    new ApiError({
+      status: 403,
+      code: "page_restricted",
+      message:
+        "Nothing was changed. Only certain people may change the page or one that comes along, and only whoever manages its place takes it to another one.",
+      next: "Leave the page in its place, or ask whoever manages that to move it.",
+    }),
+  stateConflict: (entry?: AppEntry) =>
+    new ApiError({
+      status: 409,
+      code: "state_conflict",
+      message:
+        "Nothing was changed. Others changed one of these fields in the meantime.",
+      field: "state",
+      next: "Apply the change to entry and send it with its state and a new Idempotency-Key.",
+      entry,
     }),
   cursorExpired: () =>
     new ApiError({
@@ -198,22 +330,44 @@ export const errors = {
       field: "Idempotency-Key",
       next: "Use a new key for a new request. Repeat a request unchanged.",
     }),
-  rateLimited: (retryAfter: number) =>
-    new ApiError({
+  rateLimited: (
+    retryAfter: number,
+    limit?: { name: LimitName; value: number },
+    message = "Too many requests.",
+    /** Another way to go on, a sentence. */
+    hint?: string,
+  ) => {
+    const seconds = wholeSeconds(retryAfter);
+    const next = `Wait ${seconds} seconds (see Retry-After) and retry.`;
+    return new ApiError({
       status: 429,
       code: "rate_limited",
-      message: "Too many requests.",
-      next: `Wait ${Math.max(1, Math.ceil(retryAfter))} seconds (see Retry-After) and retry.`,
+      message,
+      next: hint ? `${next} ${hint}` : next,
       retryAfter,
-    }),
+      ...(limit ? { limit: { ...limit, retryAfter: seconds } } : {}),
+    });
+  },
   /** Not stored, so a repetition with the same Idempotency-Key executes. */
-  unavailable: (retryAfter = 5) =>
+  unavailable: (
+    retryAfter = 5,
+    message = "There is no capacity for this request at the moment.",
+  ) =>
     new ApiError({
       status: 503,
       code: "unavailable",
-      message: "There is no capacity for this request at the moment.",
+      message,
       next: "Repeat the request unchanged, see Retry-After.",
       retryAfter,
+    }),
+  /** Asking again changes nothing. */
+  calculationTooLong: () =>
+    new ApiError({
+      status: 422,
+      code: "calculation_too_long",
+      message:
+        "The formulas that the request filters, sorts, groups or summarizes by take too long for all entries of the table.",
+      next: "Narrow the filter by other fields, or simplify the formula.",
     }),
   internal: () =>
     new ApiError({

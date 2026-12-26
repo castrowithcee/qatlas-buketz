@@ -113,6 +113,7 @@ describe("GET /api/v1/me", () => {
         name: `ok ${run}`,
         readOnly: false,
         scope: null,
+        excludesPersonal: false,
       },
     });
     const other = await api("/api/v1/me", bearer(values.b.token));
@@ -227,6 +228,22 @@ describe("the rest of /api/v1", () => {
     expect(await response.json()).toEqual({ error: "unauthorized" });
     expect((await api("/api/v10/me", bearer(values.a.token))).status).toBe(401);
     expect((await api("/api/health")).status).toBe(200);
+  });
+
+  it("lets no answer stand in a frame of somebody else", async () => {
+    // Pages, refusals, what goes past the proxy, and files.
+    for (const path of [
+      "/anmelden",
+      "/",
+      "/api/nothing",
+      "/api/v1/me",
+      `/api/v1/projects/${randomUUID()}/files`,
+      "/excalidraw/fonts/none/none.woff2",
+      "/icon/192",
+    ]) {
+      const { headers } = await api(path);
+      expect(headers.get("x-frame-options"), path).toBe("SAMEORIGIN");
+    }
   });
 });
 

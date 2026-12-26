@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { cookies } from "next/headers";
+import { sans } from "./_ui/font";
 import { THEME_COOKIE, themeColor, themeOf } from "./_ui/theme";
 import { ThemeSync } from "./_ui/theme-switch";
 import "./globals.css";
@@ -36,7 +37,11 @@ export default async function RootLayout({
 }) {
   const theme = await chosenTheme();
   return (
-    <html lang="de" data-theme={theme === "system" ? undefined : theme}>
+    <html
+      lang="de"
+      className={sans.variable}
+      data-theme={theme === "system" ? undefined : theme}
+    >
       <body className="min-h-dvh font-sans antialiased">
         <ThemeSync />
         {children}

@@ -182,7 +182,15 @@ describe("GET /api/v1/search", () => {
     );
     expect(await titles({ q, archived: "true" })).toEqual([]);
     expect(await titles({ q, archived: "false" })).toHaveLength(5);
-    for (const name of ["workspace", "place", "person", "status", "label"]) {
+    for (const name of [
+      "workspace",
+      "place",
+      "person",
+      "status",
+      "label",
+      "pageType",
+      "page",
+    ]) {
       expect(await titles({ q, [name]: randomUUID() }), name).toEqual([]);
     }
   });
@@ -199,6 +207,14 @@ describe("GET /api/v1/search", () => {
       file: one,
       project: none,
       teamspace: none,
+      base: none,
+      personal: none,
+      base_table: none,
+      base_field: none,
+      base_entry: none,
+      base_app: none,
+      page: none,
+      board: none,
     });
     expect((await find({ q: '"Sache' })).notes).toEqual(["unclosed_quote"]);
     expect((await find({ q: "!" })).notes).toContain("no_terms");
@@ -219,19 +235,24 @@ describe("GET /api/v1/search", () => {
     const [hit] = (await find({ q: "Sache", place: places.c })).data;
     expect(Object.keys(hit!).sort()).toEqual(
       [
+        "contentState",
+        "deletion",
         "excerpt",
         "id",
         "kind",
         "parent",
+        "path",
         "person",
         "place",
+        "section",
+        "symbol",
         "title",
         "titleMatches",
         "updatedOn",
         "workspace",
       ].sort(),
     );
-    expect(hit).toMatchObject({ titleMatches: [[0, 5]] });
+    expect(hit).toMatchObject({ titleMatches: [[0, 5]], deletion: null });
     const only = await find({ q: "Sache", fields: "id,updatedAt" });
     for (const entry of only.data) {
       expect(Object.keys(entry).sort()).toEqual(["id", "updatedAt"]);
@@ -277,12 +298,15 @@ describe("GET /api/v1/search", () => {
         ...change,
       });
     for (const [query, field] of [
-      ["kind=page", "kind.0"],
+      ["kind=pages", "kind.0"],
+      ["pageType=abc", "pageType.0"],
+      ["page=abc", "page.0"],
       ["workspace=abc", "workspace.0"],
       ["from=2026-02-30", "from"],
       ["from=0000-01-01", "from"],
       ["until=tomorrow", "until"],
       ["archived=yes", "archived"],
+      ["state=trash", "state"],
       ["limit=0", "limit"],
       ["fields=score", "fields"],
       ["unknown=1", "unknown"],
@@ -313,7 +337,7 @@ describe("GET /api/v1/search", () => {
       expect(
         Object.values(result.counts!).map(({ count }) => count),
         who,
-      ).toEqual([0, 0, 0, 0, 0]);
+      ).toEqual(Object.keys(result.counts!).map(() => 0));
     }
   });
 });

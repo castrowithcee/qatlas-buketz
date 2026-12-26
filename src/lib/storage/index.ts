@@ -4,10 +4,11 @@ import { s3Storage } from "./s3";
 import type { Storage } from "./types";
 
 export { readStorageConfig } from "./config";
-export { createStorageKey } from "./key";
+export { createStorageKey, isStorageKey } from "./key";
 export {
   StorageNotFoundError,
   StorageTooLargeError,
+  type ByteRange,
   type Storage,
   type StoredFile,
 } from "./types";

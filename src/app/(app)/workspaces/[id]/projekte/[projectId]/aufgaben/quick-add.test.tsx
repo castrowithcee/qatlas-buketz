@@ -1,7 +1,6 @@
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { AddTask, AddTaskProvider } from "../board/add-task";
 import { NewTaskButton } from "./new-task-button";
 
 vi.mock("./actions", () => ({
@@ -22,34 +21,10 @@ const props = {
 
 afterEach(cleanup);
 
-describe.each([
-  ["list", <NewTaskButton key="list" {...props} />, "Neue Aufgabe"],
-  [
-    "board",
-    <AddTaskProvider key="board" {...props}>
-      <AddTask
-        workspaceId="w"
-        projectId="p"
-        place={{ name: "Offen", section: null }}
-      />
-    </AddTaskProvider>,
-    "Aufgabe hinzufügen: Offen",
-  ],
-  [
-    "board by status",
-    <AddTaskProvider key="status" {...props}>
-      <AddTask
-        workspaceId="w"
-        projectId="p"
-        place={{ name: "Offen", status: "s" }}
-      />
-    </AddTaskProvider>,
-    "Aufgabe hinzufügen: Offen",
-  ],
-])("the quick add sheet of the %s", (_, view, trigger) => {
+describe("the quick add sheet of the list", () => {
   it("closes when the new task opens, but not for a new tab", async () => {
-    render(view);
-    fireEvent.click(screen.getByRole("link", { name: trigger }));
+    render(<NewTaskButton {...props} />);
+    fireEvent.click(screen.getByRole("link", { name: "Aufgabe" }));
     fireEvent.change(screen.getByLabelText("Titel"), {
       target: { value: "Neu" },
     });

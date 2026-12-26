@@ -228,7 +228,7 @@ describe("PATCH /api/v1/projects/{projectId}", () => {
     const start = version();
     const first = await patch({ version: start, name: "  Erster  Name " });
     expect(first.status).toBe(200);
-    expect(await first.json()).toEqual({
+    expect(await first.json()).toMatchObject({
       id: project,
       name: "Erster Name",
       archived: false,

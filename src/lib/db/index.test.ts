@@ -37,8 +37,23 @@ describe("withActingAccount", () => {
     vi.resetModules();
     const calls: [string, unknown[] | undefined][] = [];
     const release = vi.fn();
+    const pools: { max: number; used: number }[] = [];
+    const options: Record<string, unknown>[] = [];
     vi.doMock("pg", () => ({
       Pool: class {
+        own: (typeof pools)[number];
+        constructor({ max, ...rest }: { max: number }) {
+          this.own = { max, used: 0 };
+          options.push(rest);
+          pools.push(this.own);
+        }
+        on() {}
+        async end() {}
+        async query(text: string, values?: unknown[]) {
+          this.own.used += 1;
+          calls.push([text, values]);
+          return { rows: [] };
+        }
         connect = async () => ({
           query: async (text: string, values?: unknown[]) => {
             calls.push([text, values]);
@@ -53,7 +68,7 @@ describe("withActingAccount", () => {
     vi.stubEnv("DB_NAME", "buketz");
     vi.stubEnv("DB_USER", "buketz_app");
     vi.stubEnv("DB_PASSWORD", "secret");
-    return { db: await import("@/lib/db"), calls, release };
+    return { db: await import("@/lib/db"), calls, release, pools, options };
   }
 
   afterEach(() => {
@@ -120,6 +135,28 @@ describe("withActingAccount", () => {
     expect(work().slice(5)).toEqual(["BEGIN", "SELECT", "LATE", "COMMIT"]);
   });
 
+  it("keeps the operation of a shared transaction, and refuses another one in it", async () => {
+    const { db, calls } = await load();
+    const actor = { accountId: account, operationId: account };
+    const other = "1b0c9a52-6f0e-4f0a-8f5b-3f1c2a7d9e10";
+    await db.withSharedTransaction(actor, async () => {
+      await db.withActingAccount(actor, (client) => client.query("ONE"));
+      await db.withActingAccount({ accountId: account }, (client) =>
+        client.query("TWO"),
+      );
+      expect(() =>
+        db.withActingAccount({ ...actor, operationId: other }, async () => 1),
+      ).toThrow("another operation");
+    });
+    await db.withSharedTransaction({ accountId: account }, async () => {
+      expect(() => db.withActingAccount(actor, async () => 1)).toThrow(
+        "another operation",
+      );
+    });
+    const named = calls.filter(([text]) => text.includes("buketz.operation"));
+    expect(named).toEqual([[expect.any(String), [account, "edit"]]]);
+  });
+
   it("keeps work for the end of a shared transaction, otherwise runs it at once", async () => {
     const { db, calls } = await load();
     const actor = { accountId: account };
@@ -161,12 +198,89 @@ describe("withActingAccount", () => {
     expect(calls.at(-1)).toEqual(["ROLLBACK", undefined]);
   });
 
+  it("runs a statement inside a shared transaction on its connection", async () => {
+    const { db, calls, pools } = await load();
+    await db.withSharedTransaction({ accountId: account }, () =>
+      db.query("INSIDE"),
+    );
+    expect(calls.map(([text]) => text.split(" ")[0])).toEqual([
+      "BEGIN",
+      "SELECT",
+      "INSIDE",
+      "COMMIT",
+    ]);
+    expect(pools).toEqual([{ max: 10, used: 0 }]);
+    await db.query("OUTSIDE");
+    expect(pools).toEqual([{ max: 10, used: 1 }]);
+  });
+
+  it("gives API clients fewer connections of their own", async () => {
+    const { db, pools } = await load();
+    await db.query("APP");
+    await db.withApiPool(async () => {
+      await db.query("API");
+      await db.withActingAccount({ accountId: account }, () =>
+        Promise.resolve(),
+      );
+      // For libraries that keep the pool.
+      expect(db.getPool()).toBeDefined();
+    });
+    await db.query("APP");
+    expect(pools).toEqual([
+      { max: 10, used: 2 },
+      { max: 5, used: 1 },
+    ]);
+  });
+
+  it("gives readers without an account a few of their own, once per process", async () => {
+    const { db, pools, options } = await load();
+    await db.withPublicPool(() => db.query("READ"));
+    // The app has several copies of the module.
+    vi.resetModules();
+    const copy = await import("@/lib/db");
+    await copy.withPublicPool(() => copy.query("READ"));
+    await copy.query("APP");
+    expect(pools).toEqual([
+      { max: 3, used: 2 },
+      { max: 10, used: 1 },
+    ]);
+    expect(options[0]).toMatchObject({
+      connectionTimeoutMillis: 2_000,
+      options: "-c jit=off -c statement_timeout=5000",
+    });
+    await copy.closePool();
+    await copy.withPublicPool(() => copy.query("READ"));
+    expect(pools).toHaveLength(3);
+    await copy.closePool();
+  });
+
   it("rejects an id that is not a uuid before touching the database", async () => {
     const { db, calls } = await load();
     expect(() =>
       db.withActingAccount({ accountId: "x'; --" }, async () => 1),
     ).toThrow("acting account");
     expect(calls).toEqual([]);
+  });
+
+  it("names the operation that the actor takes part in", async () => {
+    const { db, calls } = await load();
+    const operationId = "44444444-4444-4444-8444-444444444444";
+    await db.withActingAccount({ accountId: account, operationId }, () =>
+      Promise.resolve(),
+    );
+    expect(calls.map(([, values]) => values)).toEqual([
+      undefined,
+      ["buketz.acting_account", account],
+      [operationId, "edit"],
+      undefined,
+    ]);
+    expect(calls[2]![0]).toContain("'buketz.operation'");
+    expect(() =>
+      db.withActingAccount(
+        { accountId: account, operationId: "x" },
+        async () => 1,
+      ),
+    ).toThrow("operation");
   });
 
   it("rejects a token id that is not a uuid", async () => {

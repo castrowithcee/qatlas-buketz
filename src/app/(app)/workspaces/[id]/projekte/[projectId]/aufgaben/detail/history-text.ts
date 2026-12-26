@@ -3,7 +3,7 @@ import { displayValue, PRIORITY_LABELS } from "../values";
 import { toLocalTime } from "@/lib/tasks/local-time";
 import { entryTime } from "./entry-time";
 
-/** One entry of the history as a sentence. It follows the name of who acted and holds no id. */
+/** One visible entry of the history as a sentence. It follows the name of who acted and holds no id. */
 
 const GONE = "(nicht mehr vorhanden)";
 const NONE = "leer";
@@ -27,7 +27,7 @@ const record = (value: unknown): Value =>
 
 const quoted = (text: string) => `„${text}“`;
 
-function date(value: unknown): string {
+export function dateText(value: unknown): string {
   const { date, at, timeZone } = record(value);
   let values;
   if (typeof date === "string") values = { "x.date": [date] };
@@ -43,12 +43,9 @@ function date(value: unknown): string {
 }
 
 export function historyText(
-  { field, oldValue, newValue, hidden }: HistoryEntry,
+  { field, oldValue, newValue }: HistoryEntry,
   { names, fieldTypes }: HistoryNames,
 ): string {
-  if (hidden) {
-    return "Verborgener Eintrag: Er betrifft etwas, das du nicht sehen darfst.";
-  }
   const name = (id: unknown) => {
     const found = typeof id === "string" ? names[id] : undefined;
     return found === undefined ? GONE : quoted(found);
@@ -112,7 +109,7 @@ export function historyText(
         : "hat die Kennzeichnung als Meilenstein entfernt";
     case "planned":
     case "deadline":
-      return change(SUBJECTS[field]!, date);
+      return change(SUBJECTS[field]!, dateText);
     case "description": {
       const length = (value: unknown) => Number(record(value).length ?? 0);
       return `hat die Beschreibung geändert (vorher ${length(oldValue)}, jetzt ${length(newValue)} Zeichen)`;

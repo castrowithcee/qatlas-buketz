@@ -1,4 +1,6 @@
+import { ignoredNotes, type SavedViewItem } from "@/app/_ui/saved-view";
 import type { Actor } from "@/lib/auth/actor";
+import { projectPath } from "@/lib/auth/routes";
 import { hasProjectPermission } from "@/lib/permissions";
 import {
   listViews,
@@ -6,8 +8,12 @@ import {
   type SavedView,
   type ViewCursor,
 } from "@/lib/views";
-import { ignoredNotes, savedViewHref, type SavedViewItem } from "./saved-view";
-import type { ViewOptions, ViewSource } from "./view-options";
+import {
+  filterGroups,
+  savedViewHref,
+  type ViewOptions,
+  type ViewSource,
+} from "./view-options";
 
 async function allViews(actor: Actor, projectId: string) {
   const views: SavedView[] = [];
@@ -22,8 +28,9 @@ async function allViews(actor: Actor, projectId: string) {
 }
 
 /**
- * The saved views of a task page. A view in the address that the actor does not see, or that is
- * gone, is dropped from the options, without telling which of the two it is.
+ * The saved views of a task page and the display it shows: the presentation of the address, else
+ * that of the open view. A view the actor does not see, or that is gone, is dropped from the
+ * options, without telling which of the two it is.
  */
 export async function loadSavedViews(
   actor: Actor,
@@ -41,18 +48,24 @@ export async function loadSavedViews(
         shared,
         canChange,
         version,
-        href: savedViewHref(workspaceId, projectId, presentation, {
+        presentation,
+        href: savedViewHref(projectPath(workspaceId, projectId), {
           ...options,
+          presentation,
           view: id,
         }),
-        ignored: ignoredNotes(ignored, source),
+        ignored: ignoredNotes(ignored, filterGroups(source)),
       };
     },
   );
-  const open = items.some(({ id }) => id === asked.view);
+  const open = items.find(({ id }) => id === asked.view);
   return {
     items,
-    options: open ? asked : { ...asked, view: undefined },
+    options: {
+      ...asked,
+      view: open?.id,
+      presentation: asked.presentation ?? open?.presentation ?? "list",
+    },
     unavailable: asked.view !== undefined && !open,
     canShare: await hasProjectPermission(actor, projectId, "project.edit"),
   };

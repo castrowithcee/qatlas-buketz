@@ -1,6 +1,6 @@
 /** Test helper: every block, mark and inline object, and two unknown types (`poll`, `sparkline`). */
 
-import type { Page } from "./types";
+import { FORMAT_VERSION, type Page } from "./types";
 
 export function examplePage(): Page {
   let count = 0;
@@ -18,7 +18,7 @@ export function examplePage(): Page {
   });
 
   return {
-    formatVersion: 1,
+    formatVersion: FORMAT_VERSION,
     type: "doc",
     content: [
       {
@@ -205,8 +205,8 @@ export function examplePage(): Page {
       },
       { type: "file", attrs: { id: id(), file: "file-3" } },
       {
-        type: "database",
-        attrs: { id: id(), database: "database-1", view: "view-1" },
+        type: "base",
+        attrs: { id: id(), base: "base-1", view: "view-1" },
       },
       {
         type: "bookmark",
@@ -220,6 +220,19 @@ export function examplePage(): Page {
         type: "poll",
         attrs: { id: id(), question: "Wann?" },
         content: [paragraph("Morgen")],
+      },
+      { type: "board", attrs: { id: id(), board: "board-1" } },
+      { type: "app", attrs: { id: id(), app: "app-1", start: "start-1" } },
+      { type: "form", attrs: { id: id(), base: "base-1", form: "form-1" } },
+      {
+        type: "button",
+        attrs: {
+          id: id(),
+          base: "base-1",
+          field: "field-1",
+          entry: "entry-1",
+          label: "Inventur [neu] anstoßen",
+        },
       },
     ],
   };

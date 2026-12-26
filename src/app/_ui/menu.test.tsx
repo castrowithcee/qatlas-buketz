@@ -48,11 +48,78 @@ describe("Menu", () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
+  it("leaves Escape in its search to the input method while it composes", () => {
+    const hide = vi.spyOn(HTMLElement.prototype, "hidePopover");
+    const onClose = vi.fn();
+    const choices = Array.from({ length: 10 }, (_, at) => ({
+      id: `${at}`,
+      label: `Wahl ${at}`,
+    }));
+    render(
+      <Sheet title="Blatt" onClose={onClose}>
+        <Menu
+          label="Aktionen"
+          items={choices}
+          value="0"
+          searchable
+          onSelect={() => {}}
+        />
+      </Sheet>,
+    );
+    const search = screen.getByRole("searchbox");
+    fireEvent.keyDown(search, { key: "Escape", isComposing: true });
+    expect(hide).not.toHaveBeenCalled();
+    fireEvent.keyDown(search, { key: "Escape" });
+    expect(hide).toHaveBeenCalledOnce();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
   it("selects an item and gives the focus back", () => {
     const onSelect = vi.fn();
     render(<Menu label="Aktionen" items={items} onSelect={onSelect} />);
     fireEvent.click(item("Löschen"));
     expect(onSelect).toHaveBeenCalledWith("c");
     expect(document.activeElement).toBe(trigger());
+  });
+
+  it("separates, heads and marks items, and steps over what is no item", () => {
+    render(
+      <Menu
+        label="Aktionen"
+        items={[
+          { id: "a", label: "Öffnen" },
+          { id: "b", label: "Offen", group: "Status", separated: true },
+          { id: "c", label: "Erledigt", group: "Status" },
+          { id: "d", label: "Löschen", danger: true, separated: true },
+        ]}
+        onSelect={() => {}}
+      />,
+    );
+    expect(screen.getAllByRole("separator")).toHaveLength(2);
+    const group = screen.getByRole("group", { name: "Status" });
+    expect(group.querySelectorAll("button")).toHaveLength(2);
+    expect(item("Löschen").className).toContain("text-negative");
+    item("Öffnen").focus();
+    for (const name of ["Offen", "Erledigt", "Löschen"]) {
+      fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" });
+      expect(document.activeElement).toBe(item(name));
+    }
+  });
+
+  it("stays open for an item that keeps it", () => {
+    const hide = vi.spyOn(HTMLElement.prototype, "hidePopover");
+    const onSelect = vi.fn();
+    render(
+      <Menu
+        label="Aktionen"
+        items={[
+          { id: "a", label: "Rot", checked: false, toggle: true, keep: true },
+        ]}
+        onSelect={onSelect}
+      />,
+    );
+    fireEvent.click(screen.getByRole("menuitemcheckbox", { name: "Rot" }));
+    expect(onSelect).toHaveBeenCalledWith("a");
+    expect(hide).not.toHaveBeenCalled();
   });
 });

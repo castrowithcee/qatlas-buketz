@@ -5,7 +5,8 @@ import {
 import { parseInput } from "@/lib/api/input";
 import { parseQuery } from "@/lib/api/query";
 import { apiRoute } from "@/lib/api/route";
-import { targetPlace } from "@/app/api/v1/pages/place";
+import { converting } from "@/app/api/v1/pages/content-answer";
+import { namedPlace, placePreviewAnswer } from "@/app/api/v1/pages/place";
 import { throwPlaceMoveRefusal } from "@/app/api/v1/pages/refusal";
 import { previewPageMove } from "@/lib/pages";
 
@@ -19,18 +20,10 @@ export const GET = apiRoute(
       pagePlacePreviewQuerySchema,
       new URL(request.url),
     );
-    const result = await previewPageMove(
-      auth.actor,
-      pageId,
-      targetPlace(target),
+    const result = await converting(
+      previewPageMove(auth.actor, pageId, namedPlace(target)!),
     );
     if (result.status !== "ok") return throwPlaceMoveRefusal(result);
-    return Response.json({
-      pages: result.pages,
-      newReaders: result.newReaders.map(({ roleName, ...reader }) => ({
-        ...reader,
-        role: roleName,
-      })),
-    });
+    return Response.json(placePreviewAnswer(result));
   },
 );

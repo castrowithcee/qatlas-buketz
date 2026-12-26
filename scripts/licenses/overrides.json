@@ -1,0 +1,343 @@
+{
+  "@aws-sdk/credential-provider-http": {
+    "reason": "No license file in the tarball; LICENSE of github.com/aws/aws-sdk-js-v3.",
+    "texts": ["packages/aws-sdk-js-v3.txt"]
+  },
+  "@aws-sdk/credential-provider-login": {
+    "reason": "No license file in the tarball; LICENSE of github.com/aws/aws-sdk-js-v3.",
+    "texts": ["packages/aws-sdk-js-v3.txt"]
+  },
+  "@aws-sdk/nested-clients": {
+    "reason": "No license file in the tarball; LICENSE of github.com/aws/aws-sdk-js-v3.",
+    "texts": ["packages/aws-sdk-js-v3.txt"]
+  },
+  "@napi-rs/canvas-linux-x64-gnu": {
+    "reason": "Platform binary of @napi-rs/canvas without a license file; LICENSE of that package.",
+    "texts": ["node_modules/@napi-rs/canvas/LICENSE"]
+  },
+  "@napi-rs/canvas-linux-x64-musl": {
+    "reason": "Platform binary of @napi-rs/canvas without a license file; LICENSE of that package.",
+    "texts": ["node_modules/@napi-rs/canvas/LICENSE"]
+  },
+  "@napi-rs/canvas-linux-arm64-gnu": {
+    "reason": "Platform binary of @napi-rs/canvas without a license file; LICENSE of that package.",
+    "texts": ["node_modules/@napi-rs/canvas/LICENSE"]
+  },
+  "@napi-rs/canvas-linux-arm64-musl": {
+    "reason": "Platform binary of @napi-rs/canvas without a license file; LICENSE of that package.",
+    "texts": ["node_modules/@napi-rs/canvas/LICENSE"]
+  },
+  "@next/env": {
+    "reason": "Part of the Next.js repository without a license file; license.md of the next package.",
+    "texts": ["packages/next.txt"]
+  },
+  "@next/swc-linux-x64-gnu": {
+    "reason": "Part of the Next.js repository without a license file; license.md of the next package.",
+    "texts": ["packages/next.txt"]
+  },
+  "@next/swc-linux-x64-musl": {
+    "reason": "Part of the Next.js repository without a license file; license.md of the next package.",
+    "texts": ["packages/next.txt"]
+  },
+  "@next/swc-linux-arm64-gnu": {
+    "reason": "Part of the Next.js repository without a license file; license.md of the next package.",
+    "texts": ["packages/next.txt"]
+  },
+  "@next/swc-linux-arm64-musl": {
+    "reason": "Part of the Next.js repository without a license file; license.md of the next package.",
+    "texts": ["packages/next.txt"]
+  },
+  "@excalidraw/excalidraw": {
+    "reason": "No license file in the tarball; LICENSE of github.com/excalidraw/excalidraw.",
+    "texts": ["packages/excalidraw.txt"]
+  },
+  "@radix-ui/primitive": {
+    "reason": "No license file in the tarball; LICENSE of github.com/radix-ui/primitives.",
+    "texts": ["packages/radix-ui.txt"]
+  },
+  "@radix-ui/react-arrow": {
+    "reason": "No license file in the tarball; LICENSE of github.com/radix-ui/primitives.",
+    "texts": ["packages/radix-ui.txt"]
+  },
+  "@radix-ui/react-collection": {
+    "reason": "No license file in the tarball; LICENSE of github.com/radix-ui/primitives.",
+    "texts": ["packages/radix-ui.txt"]
+  },
+  "@radix-ui/react-compose-refs": {
+    "reason": "No license file in the tarball; LICENSE of github.com/radix-ui/primitives.",
+    "texts": ["packages/radix-ui.txt"]
+  },
+  "@radix-ui/react-context": {
+    "reason": "No license file in the tarball; LICENSE of github.com/radix-ui/primitives.",
+    "texts": ["packages/radix-ui.txt"]
+  },
+  "@radix-ui/react-direction": {
+    "reason": "No license file in the tarball; LICENSE of github.com/radix-ui/primitives.",
+    "texts": ["packages/radix-ui.txt"]
+  },
+  "@radix-ui/react-dismissable-layer": {
+    "reason": "No license file in the tarball; LICENSE of github.com/radix-ui/primitives.",
+    "texts": ["packages/radix-ui.txt"]
+  },
+  "@radix-ui/react-focus-guards": {
+    "reason": "No license file in the tarball; LICENSE of github.com/radix-ui/primitives.",
+    "texts": ["packages/radix-ui.txt"]
+  },
+  "@radix-ui/react-focus-scope": {
+    "reason": "No license file in the tarball; LICENSE of github.com/radix-ui/primitives.",
+    "texts": ["packages/radix-ui.txt"]
+  },
+  "@radix-ui/react-id": {
+    "reason": "No license file in the tarball; LICENSE of github.com/radix-ui/primitives.",
+    "texts": ["packages/radix-ui.txt"]
+  },
+  "@radix-ui/react-popover": {
+    "reason": "No license file in the tarball; LICENSE of github.com/radix-ui/primitives.",
+    "texts": ["packages/radix-ui.txt"]
+  },
+  "@radix-ui/react-popper": {
+    "reason": "No license file in the tarball; LICENSE of github.com/radix-ui/primitives.",
+    "texts": ["packages/radix-ui.txt"]
+  },
+  "@radix-ui/react-portal": {
+    "reason": "No license file in the tarball; LICENSE of github.com/radix-ui/primitives.",
+    "texts": ["packages/radix-ui.txt"]
+  },
+  "@radix-ui/react-presence": {
+    "reason": "No license file in the tarball; LICENSE of github.com/radix-ui/primitives.",
+    "texts": ["packages/radix-ui.txt"]
+  },
+  "@radix-ui/react-primitive": {
+    "reason": "No license file in the tarball; LICENSE of github.com/radix-ui/primitives.",
+    "texts": ["packages/radix-ui.txt"]
+  },
+  "@radix-ui/react-roving-focus": {
+    "reason": "No license file in the tarball; LICENSE of github.com/radix-ui/primitives.",
+    "texts": ["packages/radix-ui.txt"]
+  },
+  "@radix-ui/react-slot": {
+    "reason": "No license file in the tarball; LICENSE of github.com/radix-ui/primitives.",
+    "texts": ["packages/radix-ui.txt"]
+  },
+  "@radix-ui/react-tabs": {
+    "reason": "No license file in the tarball; LICENSE of github.com/radix-ui/primitives.",
+    "texts": ["packages/radix-ui.txt"]
+  },
+  "@radix-ui/react-use-callback-ref": {
+    "reason": "No license file in the tarball; LICENSE of github.com/radix-ui/primitives.",
+    "texts": ["packages/radix-ui.txt"]
+  },
+  "@radix-ui/react-use-controllable-state": {
+    "reason": "No license file in the tarball; LICENSE of github.com/radix-ui/primitives.",
+    "texts": ["packages/radix-ui.txt"]
+  },
+  "@radix-ui/react-use-escape-keydown": {
+    "reason": "No license file in the tarball; LICENSE of github.com/radix-ui/primitives.",
+    "texts": ["packages/radix-ui.txt"]
+  },
+  "@radix-ui/react-use-layout-effect": {
+    "reason": "No license file in the tarball; LICENSE of github.com/radix-ui/primitives.",
+    "texts": ["packages/radix-ui.txt"]
+  },
+  "@radix-ui/react-use-rect": {
+    "reason": "No license file in the tarball; LICENSE of github.com/radix-ui/primitives.",
+    "texts": ["packages/radix-ui.txt"]
+  },
+  "@radix-ui/react-use-size": {
+    "reason": "No license file in the tarball; LICENSE of github.com/radix-ui/primitives.",
+    "texts": ["packages/radix-ui.txt"]
+  },
+  "@radix-ui/rect": {
+    "reason": "No license file in the tarball; LICENSE of github.com/radix-ui/primitives.",
+    "texts": ["packages/radix-ui.txt"]
+  },
+  "client-only": {
+    "reason": "No license file and no repository field; its issue tracker is github.com/facebook/react, LICENSE of that repository.",
+    "texts": ["packages/react.txt"]
+  },
+  "fastdom": {
+    "reason": "No license file in the tarball or repository; the License section of its README.",
+    "texts": ["node_modules/fastdom/README.md"]
+  },
+  "http_ece": {
+    "reason": "No license file in the tarball; LICENSE of github.com/web-push-libs/encrypted-content-encoding.",
+    "texts": ["packages/http-ece.txt"]
+  },
+  "khroma": {
+    "reason": "package.json names no license; its license file is MIT.",
+    "license": "MIT"
+  },
+  "pg-types": {
+    "reason": "No license file in the tarball or repository; same author and project as node-postgres, its LICENSE.",
+    "texts": ["packages/node-postgres.txt"]
+  },
+  "pgpass": {
+    "reason": "No license file; the License section of the README of github.com/hoegaarden/pgpass.",
+    "texts": ["packages/pgpass.txt"]
+  },
+  "proxy-agent-negotiate": {
+    "reason": "No license file in the tarball or for it in the repository; LICENSE of agent-base, same author and repository.",
+    "texts": ["node_modules/agent-base/LICENSE"]
+  },
+  "saxes": {
+    "reason": "No license file in the tarball; LICENSE of github.com/lddubeau/saxes.",
+    "texts": ["packages/saxes.txt"]
+  },
+  "strictdom": {
+    "reason": "No license file in the tarball or repository; the License section of its README.",
+    "texts": ["node_modules/strictdom/README.md"]
+  },
+  "next/dist/compiled/react": {
+    "reason": "package.json names no license; its LICENSE file is MIT.",
+    "license": "MIT"
+  },
+  "next/dist/compiled/react-dom": {
+    "reason": "package.json names no license; its LICENSE file is MIT.",
+    "license": "MIT"
+  },
+  "next/dist/compiled/react-dom-experimental": {
+    "reason": "package.json names no license; its LICENSE file is MIT.",
+    "license": "MIT"
+  },
+  "next/dist/compiled/react-experimental": {
+    "reason": "package.json names no license; its LICENSE file is MIT.",
+    "license": "MIT"
+  },
+  "next/dist/compiled/react-server-dom-turbopack": {
+    "reason": "package.json names no license; its LICENSE file is MIT.",
+    "license": "MIT"
+  },
+  "next/dist/compiled/react-server-dom-turbopack-experimental": {
+    "reason": "package.json names no license; its LICENSE file is MIT.",
+    "license": "MIT"
+  },
+  "next/dist/compiled/react-server-dom-webpack": {
+    "reason": "package.json names no license; its LICENSE file is MIT.",
+    "license": "MIT"
+  },
+  "next/dist/compiled/react-server-dom-webpack-experimental": {
+    "reason": "package.json names no license; its LICENSE file is MIT.",
+    "license": "MIT"
+  },
+  "next/dist/compiled/scheduler": {
+    "reason": "package.json names no license; its LICENSE file is MIT.",
+    "license": "MIT"
+  },
+  "next/dist/compiled/scheduler-experimental": {
+    "reason": "package.json names no license; its LICENSE file is MIT.",
+    "license": "MIT"
+  },
+  "next/dist/compiled/busboy": {
+    "reason": "package.json names no license; its LICENSE file is MIT.",
+    "license": "MIT"
+  },
+  "next/dist/compiled/ignore-loader": {
+    "reason": "package.json names no license; its LICENSE file is MIT.",
+    "license": "MIT"
+  },
+  "next/dist/compiled/querystring-es3": {
+    "reason": "package.json names no license; its LICENSE file is MIT.",
+    "license": "MIT"
+  },
+  "next/dist/compiled/hash.js": {
+    "reason": "No package.json; sha256/LICENSE is MIT.",
+    "license": "MIT"
+  },
+  "next/dist/compiled/@mswjs/interceptors": {
+    "reason": "No package.json; ClientRequest/LICENSE is MIT.",
+    "license": "MIT"
+  },
+  "next/dist/compiled/image-detector": {
+    "reason": "Code of Next.js itself, without package.json; license.md of the next package.",
+    "license": "MIT",
+    "texts": ["packages/next.txt"]
+  },
+  "next/dist/compiled/next-server": {
+    "reason": "Code of Next.js itself, without package.json; license.md of the next package.",
+    "license": "MIT",
+    "texts": ["packages/next.txt"]
+  },
+  "next/dist/compiled/@edge-runtime/cookies": {
+    "reason": "No license file; LICENSE.md of github.com/vercel/edge-runtime.",
+    "texts": ["packages/edge-runtime.txt"]
+  },
+  "next/dist/compiled/@edge-runtime/ponyfill": {
+    "reason": "No license file; LICENSE.md of github.com/vercel/edge-runtime.",
+    "texts": ["packages/edge-runtime.txt"]
+  },
+  "next/dist/compiled/@edge-runtime/primitives": {
+    "reason": "No license file; LICENSE.md of github.com/vercel/edge-runtime.",
+    "texts": ["packages/edge-runtime.txt"]
+  },
+  "next/dist/compiled/string-hash": {
+    "reason": "No license file; CC0-1.0 according to its package.json.",
+    "texts": ["spdx/CC0-1.0.txt"]
+  },
+  "next/dist/compiled/@vercel/og": {
+    "reason": "Carries the font Geist (OFL-1.1), resvg (MPL-2.0) and Yoga (MIT) without their texts; taken from vercel/geist-font, yisibl/resvg-js and facebook/yoga. satori/LICENSE is included.",
+    "license": "MPL-2.0 AND OFL-1.1 AND MIT",
+    "texts": [
+      "packages/geist-font-ofl.txt",
+      "packages/resvg-js.txt",
+      "packages/yoga.txt"
+    ]
+  },
+  "extra": [
+    {
+      "name": "core-js",
+      "version": "3.38.1",
+      "license": "MIT",
+      "source": "https://github.com/zloirock/core-js/tree/v3.38.1",
+      "reason": "Inlined in the browser polyfills of Next.js (next/dist/build/polyfills/polyfill-nomodule.js).",
+      "texts": ["packages/core-js.txt"]
+    },
+    {
+      "name": "Hanken Grotesk",
+      "version": "3.013",
+      "license": "OFL-1.1",
+      "source": "https://github.com/marcologous/hanken-grotesk",
+      "reason": "Font served by the app (src/app/_fonts).",
+      "texts": ["../../src/app/_fonts/hanken-grotesk-OFL.txt"]
+    },
+    {
+      "name": "Lucide",
+      "version": "main",
+      "license": "ISC AND MIT",
+      "source": "https://github.com/lucide-icons/lucide",
+      "reason": "Icon shapes in src/app/_ui/icons.tsx.",
+      "texts": ["packages/lucide.txt"]
+    },
+    {
+      "name": "lucide-static",
+      "version": "1.96.0",
+      "license": "ISC AND MIT",
+      "source": "https://github.com/lucide-icons/lucide",
+      "reason": "Icon shapes in src/lib/symbols/symbols.svg.",
+      "texts": ["packages/lucide.txt"]
+    },
+    {
+      "name": "Fonts of Excalidraw (Assistant, Cascadia Code, Excalifont, Lilita One, Nunito, Virgil, Xiaolai)",
+      "version": "0.18.1",
+      "license": "OFL-1.1",
+      "source": "https://github.com/excalidraw/excalidraw/tree/v0.18.1/packages/excalidraw/fonts",
+      "reason": "Served by the app for boards, see next.config.ts. Its Liberation Sans 1.05 is GPL-2.0 with exceptions and is left out.",
+      "texts": ["packages/excalidraw-fonts-ofl.txt"]
+    },
+    {
+      "name": "Comic Shanns",
+      "version": "of @excalidraw/excalidraw 0.18.1",
+      "license": "MIT",
+      "source": "https://github.com/shannpersand/comic-shanns",
+      "reason": "Served by the app for boards, see next.config.ts. The text stands in the font.",
+      "texts": ["packages/comic-shanns.txt"]
+    },
+    {
+      "name": "Font tools in Excalidraw (fonteditor-core 2.4.0, harfbuzzjs 0.3.6, HarfBuzz, WOFF2, Brotli)",
+      "version": "0.18.1",
+      "license": "MIT AND Apache-2.0",
+      "source": "https://github.com/excalidraw/excalidraw/tree/v0.18.1/packages/excalidraw/subset",
+      "reason": "Bundled in @excalidraw/excalidraw without being a dependency. Apache-2.0 only for parts of the C library in harfbuzzjs.",
+      "texts": ["packages/excalidraw-font-tools.txt", "spdx/Apache-2.0.txt"]
+    }
+  ]
+}

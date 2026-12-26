@@ -510,8 +510,8 @@ SELECT row_to_json(f) FROM file_finding f WHERE workspace_id = '${workspace}';`,
     expect(page.status).toBe(200);
     const html = (await page.text()).replaceAll("<!-- -->", "");
     expect(html).toContain(`Schadsoftware: ${THREAT}`);
-    expect(html).toContain(`Workspace: Virenscan ${run}`);
-    expect(html).toContain("Konto: uploader");
+    expect(html).toContain(`>Virenscan ${run}</span>`);
+    expect(html).toContain(">uploader</span>");
     expect(html).toContain("Signaturen vom");
     expect(html).not.toMatch(/Einzeln|Gepackt|Verseucht|Sauber\.txt/);
     expect((await send("admin", "GET", fileUrl(alone))).status).toBe(404);
@@ -688,5 +688,46 @@ describe("after an outage of the scanner", () => {
     expect(await get("reader", fileUrl(waiting))).toMatchObject({
       scanStatus: "clean",
     });
+  });
+});
+
+// Last, because the others count what is in the project.
+describe("on a page", () => {
+  it("tells the scan state on a page only to who sees the file", async () => {
+    const kind = psql(
+      "postgres",
+      `SELECT id FROM app.page_type WHERE workspace_id = '${workspace}' AND active LIMIT 1`,
+    );
+    compose(["stop", "-t", "0", "clamav"]);
+    try {
+      const file = await upload("Anlage.txt", "noch ungeprueft");
+      const page = await ok<{ id: string }>(
+        send(
+          "uploader",
+          "POST",
+          `/api/v1/projects/${project}/pages`,
+          JSON.stringify({
+            title: "Anlagen",
+            type: kind,
+            content: `::file[x]{file="${file.id}"}`,
+          }),
+          { "Content-Type": "application/json" },
+        ),
+        201,
+      );
+      const html = async (who: Name) =>
+        (
+          await send(who, "GET", `/api/v1/pages/${page.id}/content?format=html`)
+        ).text();
+      expect(await html("uploader")).toContain("Wird auf Viren geprüft.");
+      for (const who of others) {
+        const seen = await html(who);
+        expect(seen).toContain("Keine Berechtigung");
+        expect(seen).not.toMatch(/Anlage\.txt|Viren/);
+      }
+    } finally {
+      compose(["up", "-d", "--no-deps", "--wait", "clamav"]);
+    }
+    await scanned();
   });
 });
