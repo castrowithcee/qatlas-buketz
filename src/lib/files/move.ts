@@ -9,6 +9,7 @@ import {
   inArchivedBaseSql,
   lockPlaces,
   type PlaceReader,
+  type TargetRefusal,
 } from "@/lib/places/target";
 import { recordChanges } from "@/lib/sync";
 import { lockFolderTree, selectFoldersAbove } from "./folders";
@@ -50,9 +51,6 @@ export type MoveFilesRefusal =
         | "not_found"
         /** The actor may not edit where one of them lies. */
         | "forbidden"
-        /** No place of their workspace that the actor sees. */
-        | "place_not_found"
-        | "place_forbidden"
         /** The target, or a base in which one of them lies. */
         | "archived"
         /** Not in the target place. */
@@ -66,6 +64,7 @@ export type MoveFilesRefusal =
         /** One of them does not lie where the request says, or has moved just now. */
         | "elsewhere";
     }
+  | TargetRefusal
   | AttachedRefusal;
 /** Tasks outside the target have one of the files attached. */
 export type AttachedRefusal = {
@@ -91,9 +90,9 @@ type Item = {
 };
 
 /** Those of the named files and folders that the actor sees. */
-async function selectItems(
+export async function selectItems(
   client: PoolClient,
-  { files, folders }: MoveFilesRequest,
+  { files, folders }: Pick<MoveFilesRequest, "files" | "folders">,
 ): Promise<Item[]> {
   const { rows } = await client.query<Item>(
     `SELECT x.kind, x.id, x.workspace_id AS "workspaceId", x.place_id AS "placeId",
@@ -140,11 +139,16 @@ async function selectPlan(
     return { status: "archived" };
   }
   const { workspaceId } = items[0]!;
-  const place = await checkTarget(client, workspaceId, target);
-  if (place.status !== "ok") return place;
   if (items.some((item) => item.workspaceId !== workspaceId)) {
     return { status: "place_not_found" };
   }
+  const place = await checkTarget(
+    client,
+    workspaceId,
+    target,
+    items.map(({ placeId }) => placeId),
+  );
+  if (place.status !== "ok") return place;
   if (
     from &&
     items.some(
@@ -271,7 +275,7 @@ function normalize(request: MoveFilesRequest): MoveFilesRequest | null {
 }
 
 /** What needs no database: the refusal, or the request to go on with. */
-function checkRequest(
+export function checkRequest(
   input: MoveFilesRequest,
 ): MoveFilesRequest | { status: "not_found" | "too_many" | "unknown_folder" } {
   const request = normalize(input);
@@ -308,8 +312,9 @@ const byPlace = <T extends { placeId: string }>(all: T[]) =>
 
 /**
  * Puts the files and folders into the folder or to the top of the place. Needs project.edit where
- * they are and there, and an archived place takes nothing new. Inside their place it only orders. An
- * archived base keeps what it has.
+ * they are and there, project.manage where something goes into or out of a personal area, and an
+ * archived place takes nothing new. Inside their place it only orders. An archived base keeps what
+ * it has.
  */
 export function moveFiles(
   actor: Actor,

@@ -3,6 +3,7 @@
 import { useEffect, useEffectEvent, useState } from "react";
 import type { UsageSummary } from "@/lib/files";
 import { FILE_NAME_MAX_LENGTH } from "@/lib/files/rules";
+import { CopyInstead, type CopyOffer } from "../copy-instead";
 import { Field } from "../form";
 import { FormSheet } from "../form-sheet";
 import { NewReaders } from "../new-readers";
@@ -162,6 +163,29 @@ function MovePreview({ preview, name }: { preview: Preview; name: string }) {
   );
 }
 
+/** In place of that. */
+const CopyPreview = ({
+  offer,
+  subjects,
+  name,
+}: {
+  offer: CopyOffer;
+  subjects: Subject[];
+  name: string;
+}) => (
+  <CopyInstead
+    offer={offer}
+    what={
+      subjects.length > 1
+        ? "die Einträge"
+        : subjects[0]!.kind === "file"
+          ? "die Datei"
+          : "den Ordner mit allem darin"
+    }
+    name={name}
+  />
+);
+
 /** Chooses the place and folder, and shows what another place changes before it is confirmed. */
 export function MoveSheet({
   subjects,
@@ -170,7 +194,7 @@ export function MoveSheet({
   subjects: Subject[];
   onClose: () => void;
 }) {
-  const { workspaceId, places, move, previewMove } = useFileCommands();
+  const { workspaceId, places, move, copy, previewMove } = useFileCommands();
   const [first] = subjects;
   const from = placeOf(first!);
   const now = first!.folderId;
@@ -183,6 +207,8 @@ export function MoveSheet({
   // An answer may come after another place was chosen.
   const answer = leaves && shown?.of === placeId ? shown.answer : undefined;
   const preview = answer?.status === "preview" ? answer : undefined;
+  const offer = answer?.status === "copy" ? answer : undefined;
+  const verb = offer ? "kopieren" : "verschieben";
 
   const ask = useEffectEvent(async () =>
     target ? previewMove(subjects, { place: target, folderId: null }) : null,
@@ -202,10 +228,10 @@ export function MoveSheet({
     <FormSheet
       title={
         subjects.length === 1
-          ? `„${first!.name}“ verschieben`
-          : `${subjects.length} Einträge verschieben`
+          ? `„${first!.name}“ ${verb}`
+          : `${subjects.length} Einträge ${verb}`
       }
-      submit={leaves && !preview ? null : "Verschieben"}
+      submit={offer ? "Kopieren" : leaves && !preview ? null : "Verschieben"}
       error={
         error ??
         (answer?.status === "refused" ? answer.message : undefined) ??
@@ -215,13 +241,14 @@ export function MoveSheet({
       onSend={async () => {
         if (!target) return;
         setError(undefined);
-        const next = await move(
-          subjects,
-          { place: target, folderId },
-          preview?.seen,
-        );
+        const to = { place: target, folderId };
+        const next = await (offer
+          ? copy(subjects, to)
+          : move(subjects, to, preview?.seen));
         if (next.status === "refused") setError(next.message);
-        if (next.status === "preview") setShown({ of: placeId, answer: next });
+        if (next.status === "preview" || next.status === "copy") {
+          setShown({ of: placeId, answer: next });
+        }
       }}
     >
       <PlacePicker
@@ -259,6 +286,9 @@ export function MoveSheet({
         {preview && target && (
           <MovePreview preview={preview} name={target.name} />
         )}
+        {offer && target && (
+          <CopyPreview offer={offer} subjects={subjects} name={target.name} />
+        )}
       </div>
     </FormSheet>
   );
@@ -273,27 +303,40 @@ export function DropSheet({
 }: {
   subject: Subject;
   to: Spot;
-  asked: Preview;
+  asked: Preview | CopyOffer;
   onClose: () => void;
 }) {
-  const { move } = useFileCommands();
-  const [preview, setPreview] = useState(asked);
+  const { move, copy } = useFileCommands();
+  const [shown, setShown] = useState(asked);
   const [error, setError] = useState<string>();
+  const isCopy = shown.status === "copy";
   return (
     <FormSheet
-      title={`„${subject.name}“ verschieben`}
-      submit="Verschieben"
-      error={error ?? (preview.message || undefined)}
+      title={`„${subject.name}“ ${isCopy ? "kopieren" : "verschieben"}`}
+      submit={isCopy ? "Kopieren" : "Verschieben"}
+      error={error ?? (isCopy ? undefined : shown.message || undefined)}
       onClose={onClose}
       onSend={async () => {
         setError(undefined);
-        const next = await move([subject], to, preview.seen);
+        const next = await (isCopy
+          ? copy([subject], to)
+          : move([subject], to, shown.seen));
         if (next.status === "refused") setError(next.message);
-        if (next.status === "preview") setPreview(next);
+        if (next.status === "preview" || next.status === "copy") {
+          setShown(next);
+        }
       }}
     >
       <div aria-live="polite">
-        <MovePreview preview={preview} name={to.place.name} />
+        {isCopy ? (
+          <CopyPreview
+            offer={shown}
+            subjects={[subject]}
+            name={to.place.name}
+          />
+        ) : (
+          <MovePreview preview={shown} name={to.place.name} />
+        )}
       </div>
     </FormSheet>
   );

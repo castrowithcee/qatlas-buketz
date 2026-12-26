@@ -255,7 +255,7 @@ export async function prepareBoardReturn(
 
 /**
  * Takes a board out of the trash. Without a target it returns to its place, another one is like a
- * move there: project.edit in both, and its files go along or are copied as they are then.
+ * move there, with the same rights, and its files go along or are copied as they are then.
  */
 export function restoreBoard(
   actor: Actor,

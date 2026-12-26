@@ -133,9 +133,10 @@ export const previewBoardMove = (
 ): Promise<BoardMovePreview> => previewPlacement(actor, boardId, target);
 
 /**
- * Moves a board to another place of its workspace, with project.edit in both. In its own place
- * nothing changes. The files that nothing else uses go along, the others only as copies with
- * copyLeft. Throws a ConversionError when somebody keeps changing them meanwhile.
+ * Moves a board to another place of its workspace, with project.edit in both, and project.manage in
+ * the old one when it goes into or out of a personal area. In its own place nothing changes. The
+ * files that nothing else uses go along, the others only as copies with copyLeft. Throws a
+ * ConversionError when somebody keeps changing them meanwhile.
  */
 export function moveBoard(
   actor: Actor,

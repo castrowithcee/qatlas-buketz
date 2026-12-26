@@ -8,6 +8,7 @@ import {
   ids,
   ok,
   role,
+  setRole,
   setUp,
   sql,
   tearDown,
@@ -120,6 +121,10 @@ const gone = (table: string, id: string) =>
 
 beforeAll(async () => {
   setUp();
+  // Otherwise nothing could be moved from there into the area.
+  for (const place of [team.project, team.teamspace]) {
+    setRole("member", "project_manager", place);
+  }
   const { id } = await ok(
     call("member", "PUT", `/workspaces/${ws.own}/personal-area`),
   );

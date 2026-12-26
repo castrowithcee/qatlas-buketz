@@ -8,6 +8,7 @@ import {
   lockPlaces,
   selectNewHistoryReaders,
   type PlaceReader,
+  type TargetRefusal,
 } from "@/lib/places/target";
 import { selectEndingShares } from "@/lib/shares/ending";
 import {
@@ -53,11 +54,9 @@ export type RefusedPage =
 export type PagesMoveRefusal =
   /** Which of the pages cannot move. Nothing was changed. */
   | { status: "refused"; pages: RefusedPage[] }
+  | TargetRefusal
   | {
       status:
-        /** No place of the workspace that the actor sees. */
-        | "place_not_found"
-        | "place_forbidden"
         | "archived"
         /** Only others may change one of the pages or one below them. */
         | "restricted"
@@ -119,11 +118,16 @@ async function selectPlan(
   }
   if (refused.length > 0) return { status: "refused", pages: refused };
   const { workspaceId } = found[0]!;
-  const place = await checkTarget(client, workspaceId, target);
-  if (place.status !== "ok") return place;
   if (found.some((page) => page.workspaceId !== workspaceId)) {
     return { status: "place_not_found" };
   }
+  const place = await checkTarget(
+    client,
+    workspaceId,
+    target,
+    found.map(({ placeId }) => placeId),
+  );
+  if (place.status !== "ok") return place;
   const targetId = target.id.toLowerCase();
   const moving = found.filter(({ placeId }) => placeId !== targetId);
   if (moving.length > 0 && place.archived) return { status: "archived" };
@@ -276,8 +280,8 @@ export type MovePagesResult =
 
 /**
  * Moves the pages. Needs project.edit where each of them is and in the target, and project.manage where a
- * restricted one is. prepared: for a caller that already has a transaction open. Throws a ConversionError
- * when there is no time to read the pages.
+ * restricted one is or one that goes into or out of a personal area. prepared: for a caller that
+ * already has a transaction open. Throws a ConversionError when there is no time to read the pages.
  */
 export async function movePagesToPlace(
   actor: Actor,

@@ -15,6 +15,7 @@ import {
   restoreBoardAction,
   type BoardMovePreview,
 } from "../board-actions";
+import { CopyInstead, type CopyOffer } from "../copy-instead";
 import { COPY, copyLink } from "../copy-link";
 import { ConfirmSheet } from "../confirm-sheet";
 import { EmbedSheet } from "../embed/embed-sheet";
@@ -250,6 +251,10 @@ export function BoardMenu({
           place={place}
           board={board}
           onClose={() => setMoving(false)}
+          onCopied={(target) => {
+            setMoving(false);
+            tell("info", `„${name}“ ist nach „${target.name}“ kopiert.`);
+          }}
           onMoved={(target, moved) => {
             setMoving(false);
             // The page of the board leads on to where it lies now.
@@ -284,21 +289,27 @@ function MoveSheet({
   place,
   board,
   onClose,
+  onCopied,
   onMoved,
 }: {
   workspaceId: string;
   place: BoardPlace;
   board: MenuBoard;
   onClose: () => void;
+  onCopied: (target: BoardTarget) => void;
   onMoved: (target: BoardTarget, version: number) => void;
 }) {
   const [places, setPlaces] = useState<BoardTarget[]>();
   const [targetId, setTargetId] = useState("");
-  const [shown, setShown] = useState<BoardMovePreview & { of: string }>();
+  const [shown, setShown] = useState<
+    (BoardMovePreview | CopyOffer) & { of: string }
+  >();
   const [copyLeft, setCopyLeft] = useState(false);
   const [error, setError] = useState<string>();
   // An answer may come after another place was chosen.
-  const preview = shown?.of === targetId ? shown : undefined;
+  const current = shown?.of === targetId ? shown : undefined;
+  const preview = current?.status === "preview" ? current : undefined;
+  const offer = current?.status === "copy" ? current : undefined;
   const target = places?.find(({ id }) => id === targetId);
 
   useEffect(() => {
@@ -319,6 +330,12 @@ function MoveSheet({
     if (!target) return setError("Wähle zuerst einen Ort.");
     setError(undefined);
     const to = { kind: target.kind, id: target.id };
+    if (offer) {
+      const answer = await duplicateBoardAction(board.id, to).catch(lost);
+      return answer.status === "created"
+        ? onCopied(target)
+        : setError(answer.message);
+    }
     const answer = await (
       preview
         ? moveBoardAction({
@@ -338,7 +355,7 @@ function MoveSheet({
       setShown(undefined);
       return setError(answer.message);
     }
-    if (preview) {
+    if (preview && answer.status === "preview") {
       setError(
         "Seit der Vorschau hat sich etwas geändert. Prüfe sie und bestätige erneut.",
       );
@@ -348,9 +365,15 @@ function MoveSheet({
 
   return (
     <FormSheet
-      title={`„${board.name}“ verschieben`}
+      title={`„${board.name}“ ${offer ? "kopieren" : "verschieben"}`}
       submit={
-        places?.length ? (preview ? "Jetzt verschieben" : "Weiter") : null
+        places?.length
+          ? offer
+            ? "Kopieren"
+            : preview
+              ? "Jetzt verschieben"
+              : "Weiter"
+          : null
       }
       error={error}
       onClose={onClose}
@@ -393,6 +416,13 @@ function MoveSheet({
               onCopyLeft={setCopyLeft}
             />
           </section>
+        )}
+        {offer && target && (
+          <CopyInstead
+            offer={offer}
+            what="das Board mit seinen Bildern"
+            name={target.name}
+          />
         )}
       </div>
     </FormSheet>

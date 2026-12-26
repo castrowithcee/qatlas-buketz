@@ -20,6 +20,7 @@ import {
   ok,
   role,
   roleId,
+  setRole,
   setUp,
   sql,
   status,
@@ -97,6 +98,7 @@ async function followed(page: string) {
 
 beforeAll(async () => {
   setUp();
+  setRole("member", "project_manager", team.teamspace);
   area = (
     await ok(call("member", "PUT", `/workspaces/${ws.own}/personal-area`))
   ).id;

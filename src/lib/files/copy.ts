@@ -103,6 +103,21 @@ export async function copyContents(
   return copies;
 }
 
+/** Whether every source still has the version that was copied. */
+export async function areCurrent(
+  client: PoolClient,
+  copies: FileCopy[],
+): Promise<boolean> {
+  const current = await selectCopyable(
+    client,
+    copies.map(({ source }) => source),
+  );
+  const versions = new Map(current.map(({ id, version }) => [id, version]));
+  return copies.every(
+    ({ source, version }) => versions.get(source) === version,
+  );
+}
+
 /**
  * Makes the copies files of the place, with the result of the virus scan and the text of their
  * sources. Throws when a source has another version by now.

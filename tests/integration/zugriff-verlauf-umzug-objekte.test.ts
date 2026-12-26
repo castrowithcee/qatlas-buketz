@@ -264,7 +264,8 @@ describe("a board moved without the right to its history", () => {
 
   it("hides it in a personal area, after further moves and after the way back", async () => {
     const id = await board("Wandert");
-    for (const target of [toPersonal, toSecond]) {
+    // Out of the project only its manager takes it into an area.
+    for (const target of [toFirst, toPersonal, toSecond]) {
       await moveBoard(id, target);
       await expectBoardHidden(id, "mover");
     }

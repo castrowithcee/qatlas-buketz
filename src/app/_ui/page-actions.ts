@@ -8,11 +8,13 @@ import { SIGNED_OUT } from "@/app/(app)/workspaces/[id]/projekte/[projectId]/auf
 import { getSessionActor } from "@/lib/auth/access";
 import type { Actor } from "@/lib/auth/actor";
 import { pagePath, placePagesPath, SIGN_IN_PATH } from "@/lib/auth/routes";
+import { discardCopies } from "@/lib/files";
 import {
   changePage,
   COPY_MAX_BYTES,
   COPY_MAX_FILES,
   COPY_MAX_PAGES,
+  copyPages,
   createPage,
   deletePage,
   getPageCreation,
@@ -22,6 +24,7 @@ import {
   movePageToPlace,
   PAGE_MOVE_MAX_PAGES,
   PAGE_TITLE_MAX_LENGTH,
+  preparePagesCopy,
   previewPageDeletion,
   previewPageMove,
   publicReturnOf,
@@ -31,6 +34,7 @@ import {
   type PageMovePreview,
   type PageMoveTarget,
   type PagePlace,
+  type PagesCopyRefusal,
   type PageStanding,
   type PageView,
   type PlaceMoveRefusal,
@@ -41,7 +45,9 @@ import {
   readPublicMarks,
   type EndingShares,
 } from "@/lib/shares";
+import type { CopyOnly } from "@/lib/places/target";
 import type { PublicChange } from "@/lib/shares/public-moving";
+import { COPY_ONLY, type CopyOffer } from "./copy-instead";
 import { seenShares } from "./ending-shares";
 import { changesPublic, seenPublic } from "./public-change-note";
 import {
@@ -142,7 +148,10 @@ export type PageAnswer = { message: string } & (
       deleted?: number;
       /** The move within the place made it public, which nobody was asked about. */
       publicly?: true;
+      /** The place that has a copy now. */
+      copiedTo?: string;
     }
+  | CopyOffer
   | {
       status: "refused";
       /** The page as it is, when the change was based on an earlier version. */
@@ -190,9 +199,11 @@ const NOT_MOVED = {
     "Die Seite wurde inzwischen geändert. Nichts wurde verschoben, du siehst den aktuellen Stand. Versuche es bei Bedarf erneut.",
 } as const;
 const BUSY =
-  "Das geht gerade nicht, weil zu viel zu tun ist. Nichts wurde verschoben. Versuche es gleich noch einmal.";
+  "Das geht gerade nicht, weil zu viel zu tun ist. Nichts wurde geändert. Versuche es gleich noch einmal.";
 const PLACE_GONE =
   "Dorthin lässt sich die Seite nicht mehr verschieben. Wähle einen anderen Ort.";
+const NO_COPY_THERE =
+  "Dorthin lässt sich die Seite nicht mehr kopieren. Wähle einen anderen Ort.";
 
 /** What an action on a page works on. The page lies in the place, and the place in the workspace. */
 type Asked = {
@@ -350,6 +361,8 @@ function placeRefusal(
       return refused(PAGES_RESTRICTED);
     case "managers_only":
       return refused(PAGES_STAY);
+    case "copy_only":
+      return refused(`${COPY_ONLY} Nichts wurde verschoben.`);
     case "too_many_pages":
       return refused(
         `Mit ihren Unterseiten sind es mehr als ${PAGE_MOVE_MAX_PAGES} Seiten. So viele wechseln nicht auf einmal den Ort. Verschiebe zuerst einzelne Unterseiten.`,
@@ -380,10 +393,65 @@ async function arrived(
   return done(message, from);
 }
 
+function copyRefusal(status: PagesCopyRefusal["status"]): PageAnswer {
+  switch (status) {
+    case "not_found":
+      return refused(PAGE_GONE);
+    case "archived":
+      return refused(REFUSED.archived);
+    case "restricted":
+    case "unknown_parent":
+      return refused(
+        "Unter dieser Seite lässt sich nichts anlegen. Nichts wurde kopiert. Wähle eine andere Stelle.",
+      );
+    case "too_many_pages":
+    case "too_much_to_copy":
+      return refused(
+        `Das ist zu viel auf einmal: höchstens ${COPY_MAX_PAGES} Seiten und ${COPY_MAX_FILES} Dateien mit zusammen ${COPY_MAX_BYTES / 1024 / 1024} MB. Nichts wurde kopiert. Kopiere zuerst einzelne Unterseiten.`,
+      );
+    case "pages_unchangeable":
+      return refused(
+        "Eine der Seiten lässt sich nicht kopieren. Nichts wurde kopiert.",
+      );
+    case "copy_failed":
+      return refused(
+        "Die Dateien ließen sich nicht kopieren. Nichts wurde kopiert. Versuche es erneut.",
+      );
+    default:
+      return refused(NO_COPY_THERE);
+  }
+}
+
+/** Adds the page with all below it to another place and leaves it where it is. */
+async function copy(asked: Asked): Promise<PageAnswer> {
+  const { actor, page, form } = asked;
+  const target = await targetOf(asked);
+  if (!target) return refused(NO_COPY_THERE);
+  const { parentId } = positionOf(form);
+  const prepared = await preparePagesCopy(actor, [page.id], target, parentId);
+  if (prepared.status !== "prepared") return copyRefusal(prepared.status);
+  try {
+    const result = await copyPages(actor, prepared);
+    if (result.status !== "copied") return copyRefusal(result.status);
+  } finally {
+    await discardCopies(actor, prepared.files);
+  }
+  return {
+    ...done(`„${page.title}“ ist nach „${target.name}“ kopiert.`),
+    copiedTo: target.id,
+  };
+}
+
 const targetOf = async ({ actor, page, form }: Asked) =>
   (await listPageMoveTargets(actor, page.id)).find(
     ({ id }) => id === field(form, "targetId"),
   );
+
+const offerCopy = ({ newReaders }: CopyOnly): PageAnswer => ({
+  status: "copy",
+  message: "",
+  newReaders,
+});
 
 /**
  * Shows what moving to another place does, and does it once exactly that is confirmed. A drop is
@@ -401,6 +469,7 @@ async function relocate(asked: Asked): Promise<PageAnswer> {
     target,
     position.parentId,
   );
+  if (preview.status === "copy_only") return offerCopy(preview);
   if (preview.status !== "ok") return placeRefusal(preview.status);
   const { pages, newReaders, losingReaders, losesAccess, endingShares } =
     preview;
@@ -474,6 +543,8 @@ async function relocate(asked: Asked): Promise<PageAnswer> {
     case "unknown_parent":
     case "invalid_after":
       return refused(NOT_MOVED[result.status]);
+    case "copy_only":
+      return offerCopy(result);
     default:
       return placeRefusal(result.status);
   }
@@ -713,6 +784,8 @@ export async function pageAction(
     case "drop":
     case "relocate":
       return reading(relocate(asked));
+    case "copy":
+      return reading(copy(asked));
     case "back":
       return reading(putBack(asked));
     case "remove":

@@ -49,6 +49,12 @@ export const roleId = (key: string) => sql(`SELECT ${role(key)}`);
 export const actor = (n: Name): Actor => ({ accountId: ids[n] });
 export const as = (n: Name) => new Headers({ "x-account": ids[n] });
 
+/** Changes the role in a place of the team, to take something into a personal area it is the one of a manager. */
+export const setRole = (n: Name, key: string, place: string) =>
+  admin(
+    `UPDATE app.place_member SET role_id = ${role(key)} WHERE place_id = '${place}' AND user_id = '${ids[n]}';`,
+  );
+
 /** One transaction of the runtime role for the account, rolled back at the end. */
 export const acting = (n: Name, statements: string) =>
   psqlSession(

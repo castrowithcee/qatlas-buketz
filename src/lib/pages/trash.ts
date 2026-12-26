@@ -388,7 +388,9 @@ export async function preparePageRestoration(
       const found = await selectTrashed(client, pageId);
       if (!found || found.placeId === target.id.toLowerCase()) return null;
       if (version !== null && version !== found.version) return null;
-      const place = await checkTarget(client, found.workspaceId, target);
+      const place = await checkTarget(client, found.workspaceId, target, [
+        found.placeId,
+      ]);
       if (place.status !== "ok" || place.archived) return null;
       const { placeId: from, deletedWith } = found;
       const pages = await selectDeletedTogether(client, pageId, deletedWith);
@@ -461,7 +463,9 @@ function restore(
       const ids = await selectDeletedTogether(client, id, found.deletedWith);
       await lockEditorGroups(client, [id]);
       if (moves) {
-        const place = await checkTarget(client, found.workspaceId, target!);
+        const place = await checkTarget(client, found.workspaceId, target!, [
+          found.placeId,
+        ]);
         if (place.status !== "ok") return place;
         await lockPlaces(client, [found.placeId, targetId]);
         const open = await client.query<{ open: boolean }>(
@@ -683,7 +687,9 @@ export async function previewPageRestoration(
         if (!found) return { status: "not_found" as const };
         const moves = target.id.toLowerCase() !== found.placeId;
         if (moves) {
-          const place = await checkTarget(client, found.workspaceId, target);
+          const place = await checkTarget(client, found.workspaceId, target, [
+            found.placeId,
+          ]);
           if (place.status !== "ok") return place;
           if (place.archived) return { status: "archived" as const };
         }

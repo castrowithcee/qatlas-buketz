@@ -4,7 +4,11 @@ import { namedFilePlace } from "@/app/api/v1/files/place";
 import { fileMoveSchema } from "@/lib/api/endpoints/dateiablage";
 import { errors } from "@/lib/api/errors";
 import { parseBody } from "@/lib/api/input";
-import type { MoveFilesRefusal, MoveFilesRequest } from "@/lib/files";
+import type {
+  AttachedRefusal,
+  MoveFilesRefusal,
+  MoveFilesRequest,
+} from "@/lib/files";
 import { FILE_MOVE_MAX_TOTAL } from "@/lib/files/rules";
 
 const toRequest = (
@@ -22,7 +26,11 @@ const toRequest = (
 export const parseMove = async (request: Request) =>
   toRequest(await parseBody(fileMoveSchema, request));
 
-export function throwMoveRefusal(refusal: MoveFilesRefusal): never {
+export function throwMoveRefusal(
+  refusal:
+    | AttachedRefusal
+    | { status: Exclude<MoveFilesRefusal["status"], "attached"> },
+): never {
   switch (refusal.status) {
     case "not_found":
       throw errors.notFound("One of the files and folders does not exist.");
@@ -34,6 +42,10 @@ export function throwMoveRefusal(refusal: MoveFilesRefusal): never {
       throw errors.notFound("There is no such place.");
     case "place_forbidden":
       throw errors.forbidden("The account may not edit in the target place.");
+    case "copy_only":
+      throw errors.copyOnly(
+        "Copy the files and folders with POST /api/v1/files/copy, or ask whoever manages their place to move them. Files in the trash are restored in their own place first.",
+      );
     case "archived":
       throw errors.conflict(
         "An archived place takes no file, and an archived base keeps those it has.",

@@ -2,6 +2,7 @@ import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount, withSharedTransaction } from "@/lib/db";
 import {
+  areCurrent,
   copyContents,
   CopyError,
   recordCopies,
@@ -61,7 +62,7 @@ async function selectSources(
   target: BoardPlace,
   files: string[],
 ): Promise<{ status: "ok"; ids: string[] } | BoardCopyRefusal> {
-  const place = await checkTarget(client, workspaceId, target);
+  const place = await checkTarget(client, workspaceId, target, []);
   if (place.status !== "ok") return place;
   if (place.archived) return { status: "archived" };
   const elsewhere = await client.query<{ id: string }>(
@@ -160,7 +161,7 @@ export function duplicateBoard(
   { workspaceId, target, name, look, board, copies, symbol }: PreparedDuplicate,
 ): Promise<{ status: "created"; board: Board } | BoardMoveRefusal> {
   return withSharedTransaction(actor, async (client) => {
-    const place = await checkTarget(client, workspaceId, target);
+    const place = await checkTarget(client, workspaceId, target, []);
     if (place.status !== "ok") return place;
     await lockPlaces(client, [target.id]);
     const { rows } = await client.query<{ open: boolean }>(
@@ -169,12 +170,7 @@ export function duplicateBoard(
     );
     if (!rows[0]!.open) return { status: "archived" as const };
     const at = { workspaceId, placeId: target.id.toLowerCase() };
-    const current = await selectCopyable(
-      client,
-      copies.map(({ source }) => source),
-    );
-    const versions = new Map(current.map(({ id, version }) => [id, version]));
-    if (copies.some((it) => versions.get(it.source) !== it.version)) {
+    if (!(await areCurrent(client, copies))) {
       throw new ConversionError("conversion_busy");
     }
     await releaseCopies(client, copies, at.placeId);

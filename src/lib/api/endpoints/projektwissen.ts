@@ -962,6 +962,9 @@ const TREE_NOT_RESTRICTED =
 /** Of every way to another place. */
 export const RESTRICTED_LEAVES =
   "A page that is restricted, by itself or by one above, leaves its place only through an account that may change it and manages that place, otherwise 403 page_restricted.";
+/** The same for everything that lies in a place. */
+export const LEAVES_AREA =
+  "Into a personal area, or a project or base in one, and out of it something goes only through an account that manages the place it lies in, otherwise 403 copy_only. Everybody else copies it.";
 /** Of the pages below a parent. */
 const BELOW_NOT_RESTRICTED =
   "403 page_restricted for a parent below which only others may add pages.";
@@ -987,7 +990,7 @@ export function pageTrash(
     },
   };
 }
-const PLACE_MOVE = `Needs the permission to edit in both places. A target the account does not see, or one of another workspace, answers 404 like none at all. 409 for an archived target and for more than ${PAGE_MOVE_MAX_PAGES} pages at once. Files that nothing else uses move along with all versions and keep their ids, all others stay, and whoever sees only the target does not see those. copyLeft copies them, up to ${COPY_MAX_FILES} files with ${COPY_MAX_BYTES} bytes together on ${COPY_MAX_PAGES} pages, otherwise 409, and 409 page_locked when one of these is locked. A locked page moves all the same and stays locked. ${TREE_NOT_RESTRICTED} ${RESTRICTED_LEAVES} Restrictions move along with their lists. 503 when there is no time to read the pages, or when the storage fails, and then nothing has changed. If the account may not see the history in the old place, history and versions from before the move stay hidden, wherever the pages go, from everybody who may not see them in the old place.`;
+const PLACE_MOVE = `Needs the permission to edit in both places. A target the account does not see, or one of another workspace, answers 404 like none at all. 409 for an archived target and for more than ${PAGE_MOVE_MAX_PAGES} pages at once. Files that nothing else uses move along with all versions and keep their ids, all others stay, and whoever sees only the target does not see those. copyLeft copies them, up to ${COPY_MAX_FILES} files with ${COPY_MAX_BYTES} bytes together on ${COPY_MAX_PAGES} pages, otherwise 409, and 409 page_locked when one of these is locked. A locked page moves all the same and stays locked. ${TREE_NOT_RESTRICTED} ${RESTRICTED_LEAVES} ${LEAVES_AREA} Restrictions move along with their lists. 503 when there is no time to read the pages, or when the storage fails, and then nothing has changed. If the account may not see the history in the old place, history and versions from before the move stay hidden, wherever the pages go, from everybody who may not see them in the old place.`;
 
 /** The list and the creation, the same for each kind of place. */
 export function placePages(

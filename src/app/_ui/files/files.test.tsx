@@ -17,6 +17,7 @@ import {
   vi,
 } from "vitest";
 import type { FileEntry } from "@/lib/files/entries";
+import { COPY_ONLY } from "../copy-instead";
 import { offerUndo, UndoHost } from "../undo";
 import type { FileAnswer, FileRequest } from "./actions";
 import { FileCommands, FileMessages } from "./commands";
@@ -468,6 +469,59 @@ describe("moving", () => {
     await settle();
     expect(screen.getByRole("alert").textContent).toBe("Hängt an „Umzug“.");
     expect(screen.queryByRole("button", { name: "Verschieben" })).toBeNull();
+  });
+});
+
+describe("copying instead of moving", () => {
+  const offer: FileAnswer = { status: "copy", newReaders: [] };
+
+  it("is offered with its reason, into the chosen folder", async () => {
+    show([folder()]);
+    answer = ({ intent }) =>
+      intent === "copy" ? { status: "done", skipped: 2 } : offer;
+    await choose("Aktionen für Ordner Verträge", "Verschieben");
+    fireEvent.click(screen.getByRole("button", { name: /^Ort:/ }));
+    fireEvent.click(screen.getByRole("menuitemradio", { name: "Handbuch" }));
+    await settle();
+    const sheet = screen.getByRole("dialog", { name: "„Verträge“ kopieren" });
+    expect(sheet.textContent).toContain(COPY_ONLY);
+    expect(
+      within(sheet).queryByRole("button", { name: "Verschieben" }),
+    ).toBeNull();
+    fireEvent.click(within(sheet).getByRole("radio", { name: "Bilder" }));
+    await submit("Kopieren");
+    expect(asked.at(-1)).toEqual({
+      intent: "copy",
+      items: [{ kind: "folder", id: "d" }],
+      target: { kind: "teamspace", id: "t", folderId: "e" },
+    });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    screen.getByText(/^„Verträge“ nach .* kopiert\. 2 Dateien fehlen darin/);
+    expect(screen.queryByRole("button", { name: "Rückgängig" })).toBeNull();
+  });
+
+  it("takes the place of a move whose right has ended meanwhile", async () => {
+    show([entry({})]);
+    answer = ({ intent }) =>
+      intent === "preview"
+        ? {
+            status: "preview",
+            seen: "s",
+            files: 1,
+            folders: 0,
+            newReaders: [],
+            losesAccess: true,
+            usages: { items: [], total: 0, hidden: 0 },
+            message: "",
+          }
+        : offer;
+    await choose(FILE, "Verschieben");
+    fireEvent.click(screen.getByRole("button", { name: /^Ort:/ }));
+    fireEvent.click(screen.getByRole("menuitemradio", { name: "Handbuch" }));
+    await settle();
+    await submit("Verschieben");
+    expect(screen.getByRole("dialog").textContent).toContain(COPY_ONLY);
+    screen.getByRole("button", { name: "Kopieren" });
   });
 });
 

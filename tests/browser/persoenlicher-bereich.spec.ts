@@ -45,7 +45,7 @@ INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id)
   await page.keyboard.type("Nur für mich");
   await expect(editor).toContainText("Nur für mich");
 
-  // A team page moves in, and who loses it is named.
+  // A team page is copied in by whoever edits it. When it moves in, who loses it is named.
   await goTo(page, `/workspaces/${workspace}/wissen/${teamspace}/seiten/neu`);
   await hydrated(title);
   await title.fill("Teamseite");
@@ -54,13 +54,31 @@ INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id)
     .getByRole("main")
     .getByRole("button", { name: "Aktionen für Teamseite" });
   await hydrated(menu);
-  await menu.click();
-  await page
-    .getByRole("menuitem", { name: "An anderen Ort verschieben" })
-    .click();
-  const sheet = page.getByRole("dialog", { name: "„Teamseite“ verschieben" });
-  await choosePlace(sheet, "Neuer Ort", "Persönlicher Bereich (Nur für dich)");
-  await sheet.getByRole("button", { name: "Weiter" }).click();
+  const sheet = page.getByRole("dialog", { name: /^„Teamseite“/ });
+  const choose = async () => {
+    await menu.click();
+    await page
+      .getByRole("menuitem", { name: "An anderen Ort verschieben" })
+      .click();
+    await choosePlace(
+      sheet,
+      "Neuer Ort",
+      "Persönlicher Bereich (Nur für dich)",
+    );
+    await sheet.getByRole("button", { name: "Weiter" }).click();
+  };
+  await choose();
+  await expect(sheet).toContainText("verschiebt nur, wer");
+  await sheet.getByRole("button", { name: "Kopieren" }).click();
+  await expect(
+    page.getByText(/^„Teamseite“ ist nach .* kopiert\.$/),
+  ).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`/wissen/${teamspace}/seiten/.+`));
+
+  // Whoever manages the teamspace moves it.
+  sql(`UPDATE app.place_member SET role_id = ${role("project_manager")}
+    WHERE place_id = '${teamspace}' AND user_id = '${member.userId}';`);
+  await choose();
   await expect(
     sheet.getByRole("list", { name: "Verlieren Zugriff" }),
   ).toContainText(colleague.name);

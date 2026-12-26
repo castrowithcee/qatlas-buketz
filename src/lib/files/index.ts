@@ -16,6 +16,7 @@ import {
 
 export * from "./attachments";
 export * from "./copy";
+export * from "./copy-items";
 export * from "./dispensable";
 export * from "./embedded";
 export * from "./entries";

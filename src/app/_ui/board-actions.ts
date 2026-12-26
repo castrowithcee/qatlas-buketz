@@ -24,6 +24,7 @@ import { discardCopies } from "@/lib/files";
 import { ConversionError } from "@/lib/pages/collab";
 import { listRestoreTargets, type RestoreTarget } from "@/lib/search";
 import { listGuestLinks } from "@/lib/shares";
+import { COPY_ONLY, type CopyOffer } from "./copy-instead";
 import { seenFiles, shownFiles, type ShownFiles } from "./moving-files";
 
 // What the interface does with boards. The operations check every right themselves.
@@ -38,6 +39,7 @@ const MESSAGES = {
   place_not_found:
     "Dorthin geht es nicht mehr, weil es den Ort nicht mehr gibt.",
   place_forbidden: "Dort darfst du nicht bearbeiten.",
+  copy_only: `${COPY_ONLY} Nichts wurde verschoben.`,
   invalid: `Der Name fehlt oder ist länger als ${BOARD_NAME_MAX_LENGTH} Zeichen.`,
   version_conflict:
     "Das Board wurde inzwischen geändert. Versuche es noch einmal.",
@@ -124,13 +126,18 @@ export async function setBoardLookAction(
   });
 }
 
-export async function duplicateBoardAction(id: string) {
+/** Without a target in its own place, where the copy needs another name. */
+export async function duplicateBoardAction(id: string, target?: BoardPlace) {
   return asActor(async (actor) => {
     const board = await getBoard(actor, id, ["name"]);
     if (!board) return refused("not_found");
     const suffix = " (Kopie)";
     const name = `${board.name!.slice(0, BOARD_NAME_MAX_LENGTH - suffix.length).trim()}${suffix}`;
-    const prepared = await prepareDuplicate(actor, id, { name });
+    const prepared = await prepareDuplicate(
+      actor,
+      id,
+      target ? { target } : { name },
+    );
     if (prepared.status !== "prepared") return refused(prepared.status);
     try {
       const result = await duplicateBoard(actor, prepared);
@@ -202,8 +209,11 @@ async function previewOf(
   actor: Actor,
   id: string,
   target: BoardPlace,
-): Promise<BoardMovePreview | Refused> {
+): Promise<BoardMovePreview | CopyOffer | Refused> {
   const result = await previewBoardMove(actor, id, target);
+  if (result.status === "copy_only") {
+    return { status: "copy", newReaders: result.newReaders };
+  }
   if (result.status !== "ok") return refused(result.status);
   const { newReaders, losingReaders } = result;
   const files = shownFiles(result.files);

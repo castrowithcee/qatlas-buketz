@@ -16,6 +16,7 @@ import {
   newPage,
   ok,
   role,
+  setRole,
   setUp,
   sql,
   status,
@@ -224,6 +225,7 @@ describe("the search", () => {
     await draw(board, { add: [{ type: "text", text: q }] });
     await followed("board", board);
     expect(await idsOf(q, "colleague")).toEqual([board.id]);
+    setRole("member", "project_manager", team.project);
     await ok(
       call("member", "PUT", `/boards/${board.id}/place`, {
         version: (await read(board)).version,

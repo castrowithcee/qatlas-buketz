@@ -13,6 +13,7 @@ import {
   restoreBaseAction,
 } from "@/app/_ui/base-trash-actions";
 import type { BaseTarget } from "@/app/_ui/base-trash-text";
+import { COPY_ONLY } from "@/app/_ui/copy-instead";
 import { seenShares } from "@/app/_ui/ending-shares";
 import { seenPublic } from "@/app/_ui/public-change-note";
 import { seenFiles, shownFiles } from "@/app/_ui/moving-files";
@@ -132,6 +133,10 @@ function refusalOf(refusal: Refused): RestoreRefusal {
       return refused(PAGES_RESTRICTED);
     case "managers_only":
       return refused(PAGES_STAY);
+    case "copy_only":
+      return refused(
+        `${COPY_ONLY} Nichts wurde wiederhergestellt. Stelle es am bisherigen Ort wieder her und kopiere es von dort.`,
+      );
     case "too_many_pages":
     case "too_many_subtasks":
       return refused(
