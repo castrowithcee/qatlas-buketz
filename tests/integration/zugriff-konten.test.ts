@@ -914,9 +914,10 @@ describe("the administration of accounts", () => {
       status: "token_not_allowed",
     });
     for (const who of [owner, weak, target]) {
-      expect((await listAccountEventPeople(as(who))).status, who.name).not.toBe(
-        "ok",
-      );
+      expect(await listAccountEventPeople(as(who)), who.name).toEqual({
+        status: "ok",
+        items: [],
+      });
     }
   });
 

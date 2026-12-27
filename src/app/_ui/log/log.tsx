@@ -394,7 +394,7 @@ function Row({ row, timeZone }: { row: LogRow; timeZone: string }) {
         aria-expanded={isOpen}
         aria-controls={isOpen ? panel : undefined}
         onClick={() => setOpen(!isOpen)}
-        className={`min-h-target hover:bg-hover flex w-full items-start gap-3 px-2 py-3 text-left text-sm md:items-center ${isOpen ? "bg-raise" : ""}`}
+        className={`min-h-target hover:bg-hover flex w-full flex-wrap items-start gap-x-3 gap-y-1 px-2 py-3 text-left text-sm md:flex-nowrap md:items-center ${isOpen ? "bg-raise" : ""}`}
       >
         {kind === "system" ? (
           <span
@@ -406,7 +406,8 @@ function Row({ row, timeZone }: { row: LogRow; timeZone: string }) {
         ) : (
           <Avatar name={name} id={id} agent={kind === "agent"} />
         )}
-        <span className="flex min-w-0 flex-1 flex-col gap-x-3 md:flex-row md:items-center">
+        {/* With enlarged text the time goes below instead of squeezing the sentence. */}
+        <span className="flex min-w-0 flex-1 basis-28 flex-col gap-x-3 md:flex-row md:items-center">
           <span className="min-w-0 flex-1 wrap-anywhere">
             <b className="font-semibold">{row.who}</b> {row.what}
             {row.badge && <span className="ml-2">{row.badge}</span>}
@@ -420,7 +421,7 @@ function Row({ row, timeZone }: { row: LogRow; timeZone: string }) {
             </span>
           ))}
         </span>
-        <time dateTime={row.at} className={`text-muted ${TIME}`}>
+        <time dateTime={row.at} className={`text-muted ml-auto ${TIME}`}>
           {time}
         </time>
         <Icon
