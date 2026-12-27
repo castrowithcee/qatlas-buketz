@@ -4,6 +4,8 @@ import { workspaceParamsSchema } from "@/lib/api/endpoints/zugriff";
 import { errors } from "@/lib/api/errors";
 import { parseInput } from "@/lib/api/input";
 import type { ApiContext } from "@/lib/api/route";
+import type { AuditedExport } from "@/lib/audit/exports";
+import type { Actor } from "@/lib/auth/actor";
 import { exportWorkspace, type WorkspaceExport } from "@/lib/export";
 
 /** Nobody knows when a running export ends. */
@@ -22,6 +24,11 @@ export async function answerExport(
   return answerDownload(
     request,
     withFiles ? "application/zip" : "application/json",
+    auth.actor,
+    {
+      of: withFiles ? "workspace_archive" : "workspace_json",
+      id: workspaceId,
+    },
     (options) =>
       exportWorkspace(auth.actor, workspaceId, { ...options, withFiles }),
   );
@@ -31,6 +38,8 @@ export async function answerExport(
 export async function answerDownload(
   request: Request,
   type: string,
+  actor: Actor,
+  exported: AuditedExport,
   open: (options: {
     authenticated: () => Promise<boolean>;
     signal: AbortSignal;
@@ -53,5 +62,10 @@ export async function answerDownload(
   }
   // Nobody reads the content then.
   if (request.method === "HEAD") await result.chunks.return();
-  return downloadResponse(request, type, result);
+  try {
+    return await downloadResponse(request, type, result, actor, exported);
+  } catch (error) {
+    await result.chunks.return();
+    throw error;
+  }
 }
