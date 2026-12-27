@@ -83,7 +83,7 @@ const overviewSchema = z.object({
       version: z.string(),
       notes: z.array(z.string()).meta({
         description:
-          "What is new, in German, as plain text. Empty when the release does not say.",
+          "What is new, in English, as plain text. Empty when the release does not say.",
       }),
       checkedAt: time.meta({ description: "When it was last read." }),
     })
