@@ -288,3 +288,45 @@ export function listAuditContents(
       : pageOf(contents, input.limit);
   });
 }
+
+/** not_found also for a line that is not in the log of the workspace. */
+export function getAuditLine(
+  actor: Actor,
+  workspaceId: string,
+  lineId: string,
+): Promise<
+  { status: "ok"; line: AuditLine } | { status: "not_found" } | Denied
+> {
+  return read(actor, workspaceId, async (client) => {
+    const { rows } = await client.query<{ line: AuditLine | null }>(
+      "SELECT app.read_audit_line($1, $2) AS line",
+      [workspaceId, lineId],
+    );
+    const { line } = rows[0]!;
+    return line
+      ? { status: "ok" as const, line }
+      : { status: "not_found" as const };
+  });
+}
+
+export type AuditFilterChoices = {
+  accounts: { id: string; name: string }[];
+  /** account: the name of for whom the token acts. */
+  tokens: { id: string; name: string; account: string }[];
+  /** Only those that the reader sees. */
+  places: { id: string; kind: TeamPlaceKind; name: string }[];
+};
+
+/** Who is in the log, and the places of the workspace that the reader sees. */
+export function getAuditFilterChoices(
+  actor: Actor,
+  workspaceId: string,
+): Promise<({ status: "ok" } & AuditFilterChoices) | Denied> {
+  return read(actor, workspaceId, async (client) => {
+    const { rows } = await client.query<{ choices: AuditFilterChoices }>(
+      "SELECT app.read_audit_filters($1) AS choices",
+      [workspaceId],
+    );
+    return { status: "ok" as const, ...rows[0]!.choices };
+  });
+}

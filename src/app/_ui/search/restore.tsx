@@ -36,6 +36,7 @@ import { Sign } from "../symbol";
 import { offerUndo } from "../undo";
 import { TRASH_KINDS } from "./address";
 import { hitPath, type ShownHit } from "./hit";
+import { inBase, restorationOf } from "./restoration";
 
 export type Restoration = {
   kind: SearchKind;
@@ -113,19 +114,6 @@ const GROUPS = {
   personal: "Persönliche Bereiche",
   base: "Bases",
 };
-
-const inBase = ({ kind }: Pick<ShownHit, "kind">) =>
-  kind === "base_table" || kind === "base_field" || kind === "base_entry";
-
-const restorationOf = (hit: ShownHit): Restoration => ({
-  kind: hit.kind,
-  id: hit.id,
-  workspaceId: hit.workspace.id,
-  version: hit.deletion!.version,
-  ...(inBase(hit) && {
-    within: { baseId: hit.place!.id, tableId: hit.parent?.id },
-  }),
-});
 
 const isPlace = ({ kind }: ShownHit) =>
   kind === "project" || kind === "teamspace" || kind === "base";
