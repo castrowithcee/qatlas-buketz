@@ -62,10 +62,12 @@ const WITHOUT_SOURCE: Record<string, string> = {
     "page_departure object_departure",
   ),
   ...because(
+    "told by app.create_role, app.change_role and app.delete_role, its only writers",
+    "role role_permission",
+  ),
+  ...because(
     "not connected yet",
-    `workspace workspace_member workspace_bot_protection invitation role role_permission account_group
-     account_group_member place_member place_group place_handover page_editor base_editor page_share
-     base_app_access base_app_address base_app_bot_protection base_app_edit_link automation webhook inspection inspection_setting label page_type
+    `workspace workspace_bot_protection place_handover base_app_address base_app_bot_protection base_app_edit_link automation webhook inspection inspection_setting label page_type
      project_status project_field project_section task_status task_type field_definition field_option search_synonym`,
   ),
 };
