@@ -10,6 +10,7 @@ export const CHOICES: Record<RoleLevel, [Permission, string][]> = {
     ["workspace_catalog.manage", "Felder und Kataloge verwalten"],
     ["workspace_settings.manage", "Einstellungen ändern"],
     ["usage.view", "Nutzung und Speicher sehen"],
+    ["audit.view", "Protokoll lesen"],
     ["projects.create", "Projekte anlegen"],
     ["teamspaces.create", "Teamspaces anlegen"],
     ["bases.create", "Bases anlegen"],

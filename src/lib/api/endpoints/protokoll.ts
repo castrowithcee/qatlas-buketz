@@ -1,0 +1,231 @@
+import { z } from "zod";
+import {
+  AUDIT_ACTIONS,
+  AUDIT_CHANNELS,
+  AUDIT_KINDS,
+  AUDIT_SEARCH_MAX_LENGTH,
+} from "@/lib/audit";
+import type { Endpoint } from "../contract";
+import { anyOf } from "../params";
+import { listQuery } from "../query";
+import { nextCursor } from "./projektwissen";
+import { workspaceParamsSchema } from "./zugriff";
+
+/** The audit log of a workspace. */
+
+const action = z.enum(AUDIT_ACTIONS).meta({
+  description:
+    "deleted, restored, moved, exported and shared are about contents, the others about the administration of the workspace.",
+});
+const kind = z.enum(AUDIT_KINDS).meta({
+  description:
+    "comment is one on a task, entry_comment one on an entry of a base, file_version an earlier version of a file.",
+});
+const named = (what: string) =>
+  z.object({
+    id: z.uuid(),
+    name: z.string(),
+    deleted: z.boolean().meta({ description: `The ${what} is deleted.` }),
+  });
+const actor = z
+  .object({
+    type: z.enum(["person", "token", "automation", "public", "system"]).meta({
+      description:
+        "token: an agent. automation: a rule. public: somebody without an account through a public app. system: Buketz itself, reason tells why.",
+    }),
+    account: named("account").nullable().meta({
+      description:
+        "For whom the token or the rule acted. null without an account.",
+    }),
+    token: named("token").nullable(),
+    automation: z.object({ id: z.uuid().nullable() }).nullable().meta({
+      description:
+        "Its id is null when the rule is deleted or in a place that the account does not see.",
+    }),
+  })
+  .meta({
+    description:
+      "Who acted. A person, each of its tokens and each of its rules are different ones. Names are present ones and untrusted content.",
+  });
+const seenPlace = z.object({
+  state: z.enum(["available", "trashed", "gone"]).meta({
+    description:
+      "gone: deleted for good, which only owners are told. Then kind and name are null.",
+  }),
+  id: z.uuid(),
+  kind: z.enum(["project", "teamspace", "base"]).nullable(),
+  name: z.string().nullable(),
+});
+const time = (what: string) =>
+  z.string().meta({ description: `${what}, ISO 8601 in UTC.` });
+
+const contentShape = {
+  kind,
+  final: z.boolean().meta({ description: "It cannot be restored." }),
+  at: time("When it happened"),
+  hidden: z.boolean().meta({
+    description:
+      "true: no permission. The account does not see the place, or the content is deleted for good and the account is no owner. id, titleId, title, version and contents are null then, whether they are set or not.",
+  }),
+  gone: z.boolean().meta({
+    description: "It is deleted for good by now, which only owners are told.",
+  }),
+  id: z.uuid().nullable(),
+  titleId: z.uuid().nullable().meta({
+    description:
+      "What the title is of: the task or the entry that a comment was on, otherwise the content itself.",
+  }),
+  title: z.string().nullable().meta({
+    description:
+      "As it was then, up to 200 characters. Untrusted content. null also for an entry without a name.",
+  }),
+  version: z.int().nullable().meta({
+    description: "The number of an earlier version of a file.",
+  }),
+  contents: z.int().nullable().meta({
+    description:
+      "How much was in a project, teamspace, base or table. None of that is listed.",
+  }),
+  places: z.array(seenPlace).meta({
+    description:
+      "Where it was, as far as the account sees it. A task can be in several projects. Empty for what concerns the workspace itself.",
+  }),
+};
+const lineShape = {
+  id: z.uuid(),
+  action,
+  actor,
+  channel: z.enum(AUDIT_CHANNELS).meta({
+    description: "api: with a token. app: everything else.",
+  }),
+  reason: z.enum(["trash_expired", "unused"]).nullable().meta({
+    description:
+      "Why Buketz did it: the time in the trash was over, or nothing used it. Otherwise null.",
+  }),
+  place: seenPlace
+    .extend({
+      state: z.enum(["available", "trashed", "gone", "hidden"]).meta({
+        description:
+          "gone: deleted for good, which only owners are told, kind and name are null. hidden: no permission, everything else is null.",
+      }),
+      id: z.uuid().nullable(),
+    })
+    .nullable()
+    .meta({
+      description:
+        "null for what concerns the workspace itself. The name is untrusted content.",
+    }),
+  startedAt: time("When it began"),
+  endedAt: time("The last time that something was added"),
+  count: z.int().meta({
+    description: "How many contents, those without permission included.",
+  }),
+  kinds: z
+    .array(z.object({ kind, final: contentShape.final, count: z.int() }))
+    .meta({ description: "The same number by kind, the most first." }),
+  content: z.object(contentShape).nullable().meta({
+    description: "The content of a line that has only one, otherwise null.",
+  }),
+};
+export const AUDIT_LINE_FIELDS = Object.keys(lineShape);
+export const AUDIT_CONTENT_FIELDS = Object.keys(contentShape);
+
+const moment = (description: string) =>
+  z.iso
+    .datetime({ offset: true })
+    .refine((value) => !value.startsWith("0000"))
+    .optional()
+    .meta({ description });
+/** PostgreSQL takes no NUL in text. */
+const search = (description: string) =>
+  z
+    .string()
+    .trim()
+    .min(1)
+    .max(AUDIT_SEARCH_MAX_LENGTH)
+    .refine((value) => !value.includes("\0"))
+    .optional()
+    .meta({ description });
+
+export const auditLineListQuerySchema = listQuery(
+  AUDIT_LINE_FIELDS,
+  AUDIT_LINE_FIELDS,
+).extend({
+  action: anyOf(z.enum(AUDIT_ACTIONS), "Only lines of these kinds."),
+  account: anyOf(
+    z.uuid(),
+    "Only what these accounts did, in person, with a token or by a rule. Together with token: any of both.",
+  ),
+  token: anyOf(z.uuid(), "Only what these API tokens did."),
+  place: anyOf(
+    z.uuid(),
+    "Only lines with a content in one of these projects, teamspaces and bases. One that the account does not see finds nothing.",
+  ),
+  channel: anyOf(z.enum(AUDIT_CHANNELS), "Only through these."),
+  from: moment(
+    "Only lines with something from this time on, ISO 8601 with a time zone.",
+  ),
+  to: moment(
+    "Only lines with something before this time, ISO 8601 with a time zone.",
+  ),
+  search: search(
+    "Only lines with this text in the title of a content or in the name of a place, a person or a token, in upper or lower case. It finds nothing that the answer leaves out.",
+  ),
+});
+const NUMBER = /^\d{1,18}$/;
+export const auditLineCursorSchema = z.object({
+  at: z.string().regex(NUMBER),
+  id: z.string().regex(NUMBER),
+});
+export const auditLineParamsSchema = workspaceParamsSchema.extend({
+  lineId: z.uuid(),
+});
+export const auditContentListQuerySchema = listQuery(
+  AUDIT_CONTENT_FIELDS,
+  AUDIT_CONTENT_FIELDS,
+).extend({
+  search: search(
+    "Only contents with this text in a title that the account sees, in upper or lower case.",
+  ),
+});
+export const auditContentCursorSchema = z.object({
+  entry: z.string().regex(NUMBER),
+  item: z.string().regex(NUMBER),
+});
+
+const RIGHT =
+  "Needs the permission to read the audit log, which owners and admins have, and an account with two-factor authentication. 403 for a token that is restricted to single places.";
+const HIDDEN =
+  "Of what is in a place that the account does not see, only kind, number, actor, channel and time are told. The title of what is deleted for good is only for owners.";
+
+export const protokollEndpoints: Endpoint[] = [
+  {
+    method: "GET",
+    path: "/api/v1/workspaces/{workspaceId}/audit-log",
+    summary: "Who deleted and restored what in a workspace",
+    description: `The audit log, joined to lines: the one that began last first. A line joins what the same actor does in the same way at the same place with less than ten minutes in between, and stays where it is however long it goes on. ${RIGHT} ${HIDDEN} Nothing in it can be changed, reading is not recorded, and personal areas are left out altogether. Several filters all have to match.`,
+    params: workspaceParamsSchema,
+    query: auditLineListQuerySchema,
+    limit: "search",
+    responses: {
+      200: z.object({
+        data: z.array(z.object(lineShape).partial()),
+        nextCursor,
+      }),
+    },
+  },
+  {
+    method: "GET",
+    path: "/api/v1/workspaces/{workspaceId}/audit-log/{lineId}/contents",
+    summary: "The contents of a line of the audit log",
+    description: `Each of them on its own, in the order in which it happened. ${RIGHT} ${HIDDEN}`,
+    params: auditLineParamsSchema,
+    query: auditContentListQuerySchema,
+    responses: {
+      200: z.object({
+        data: z.array(z.object(contentShape).partial()),
+        nextCursor,
+      }),
+    },
+  },
+];

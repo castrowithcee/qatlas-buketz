@@ -201,6 +201,14 @@ describe("the runtime role", () => {
     ],
     ["reads what goes into the ids", "SELECT * FROM app.audit_salt;"],
     [
+      "reads entries past the functions for it",
+      "SELECT * FROM app.audit_entry;",
+    ],
+    [
+      "reads objects past the functions for it",
+      "SELECT * FROM app.audit_item;",
+    ],
+    [
       "writes with the function",
       "SELECT app.write_audit('deleted', 'task', false, NULL, '{}');",
     ],
@@ -219,20 +227,13 @@ CREATE TRIGGER t BEFORE DELETE ON pg_temp.own FOR EACH ROW EXECUTE FUNCTION app.
     ).toEqual([]);
   });
 
-  it("may run none of the functions of the log", () => {
+  it("may run none of the functions of the log but the two that read", () => {
     expect(
       sql(
-        `SELECT string_agg(p.proname, ',') FROM pg_proc p
-          WHERE p.pronamespace = 'app'::regnamespace AND (p.proname ~ '^audit_' OR p.proname = 'write_audit')
+        `SELECT string_agg(p.proname, ',' ORDER BY p.proname) FROM pg_proc p
+          WHERE p.pronamespace = 'app'::regnamespace AND p.proname ~ 'audit'
             AND has_function_privilege('buketz_app', p.oid, 'EXECUTE')`,
       ),
-    ).toBe("");
-  });
-
-  it("reads nothing without a policy", async () => {
-    await trash(newBoard());
-    expect(
-      acting("owner", "SELECT 'sees ' || count(*) FROM app.audit_entry;"),
-    ).toContain("sees 0");
+    ).toBe("read_audit_contents,read_audit_lines");
   });
 });

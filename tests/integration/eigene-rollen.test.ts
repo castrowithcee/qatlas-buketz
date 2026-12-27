@@ -128,6 +128,7 @@ describe("split management rights", () => {
       "workspace_catalog.manage",
       "workspace_settings.manage",
       "usage.view",
+      "audit.view",
     ];
     const sorted = (list: string[]) =>
       WORKSPACE_PERMISSIONS.filter((p) => list.includes(p));

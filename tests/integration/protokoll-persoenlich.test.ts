@@ -24,6 +24,9 @@ const own = {} as Record<"member" | "owner", Own>;
 
 beforeAll(async () => {
   setUp();
+  // The member becomes a manager there for a while, and then somebody else has to be one.
+  setRole("colleague", "project_manager", team.project);
+  setRole("colleague", "project_manager", team.teamspace);
   for (const who of ["member", "owner"] as const) {
     const { id: area } = await ok(
       call(who, "PUT", `/workspaces/${ws.own}/personal-area`),

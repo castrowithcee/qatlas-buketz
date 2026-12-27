@@ -261,7 +261,12 @@ describe.each(["manager", "managerAgent"] as const)("by %s", (who) => {
 
     const name = `${who}-plan.txt`;
     const file = await newFile(name);
-    await post(`/files/${file.id}/versions`, "Zwei");
+    await ok(
+      await call("POST", `/files/${file.id}/versions`, "manager", "Zwei", {
+        "If-Match": String(file.version),
+      }),
+      201,
+    );
     await filesScanned(ws.own);
     expect(
       await told(async () =>

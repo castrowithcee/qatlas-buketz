@@ -23,43 +23,43 @@ BEGIN
     WHEN of_kind = 'task' THEN
       RETURN ARRAY(
         SELECT ROW(t.workspace_id, ARRAY(SELECT tp.project_id FROM app.task_project tp WHERE tp.task_id = t.id),
-                   t.id, NULL, t.title, NULL)::app.audit_object
+                   t.id, NULL, t.title, NULL, NULL)::app.audit_object
           FROM app.task t WHERE t.id = ANY (ids));
     WHEN of_kind = 'comment' THEN
       RETURN ARRAY(
         SELECT ROW(t.workspace_id, ARRAY(SELECT tp.project_id FROM app.task_project tp WHERE tp.task_id = t.id),
-                   c.id, NULL, t.title, NULL)::app.audit_object
+                   c.id, NULL, t.title, NULL, t.id)::app.audit_object
           FROM app.task_comment c JOIN app.task t ON t.id = c.task_id WHERE c.id = ANY (ids));
     WHEN of_kind = 'page' THEN
-      RETURN ARRAY(SELECT ROW(p.workspace_id, ARRAY[p.place_id], p.id, NULL, p.title, NULL)::app.audit_object
+      RETURN ARRAY(SELECT ROW(p.workspace_id, ARRAY[p.place_id], p.id, NULL, p.title, NULL, NULL)::app.audit_object
                      FROM app.page p WHERE p.id = ANY (ids));
     WHEN of_kind = 'board' THEN
-      RETURN ARRAY(SELECT ROW(b.workspace_id, ARRAY[b.place_id], b.id, NULL, b.name, NULL)::app.audit_object
+      RETURN ARRAY(SELECT ROW(b.workspace_id, ARRAY[b.place_id], b.id, NULL, b.name, NULL, NULL)::app.audit_object
                      FROM app.board b WHERE b.id = ANY (ids));
     WHEN of_kind = 'file' THEN
-      RETURN ARRAY(SELECT ROW(f.workspace_id, ARRAY[f.place_id], f.id, NULL, f.name, NULL)::app.audit_object
+      RETURN ARRAY(SELECT ROW(f.workspace_id, ARRAY[f.place_id], f.id, NULL, f.name, NULL, NULL)::app.audit_object
                      FROM app.file f WHERE f.id = ANY (ids) AND f.only_for IS NULL);
     WHEN of_kind = 'folder' THEN
-      RETURN ARRAY(SELECT ROW(d.workspace_id, ARRAY[d.place_id], d.id, NULL, d.name, NULL)::app.audit_object
+      RETURN ARRAY(SELECT ROW(d.workspace_id, ARRAY[d.place_id], d.id, NULL, d.name, NULL, NULL)::app.audit_object
                      FROM app.file_folder d WHERE d.id = ANY (ids));
     WHEN of_kind = 'base_table' THEN
       RETURN ARRAY(
         SELECT ROW(t.workspace_id, ARRAY[t.base_id], t.id, NULL, t.name,
                    (SELECT count(*) FROM app.base_entry_with_trash e
-                     WHERE e.table_id = t.id AND (ending OR e.deleted_at IS NULL)))::app.audit_object
+                     WHERE e.table_id = t.id AND (ending OR e.deleted_at IS NULL)), NULL)::app.audit_object
           FROM app.base_table_with_trash t WHERE t.id = ANY (ids));
     WHEN of_kind = 'base_field' THEN
-      RETURN ARRAY(SELECT ROW(f.workspace_id, ARRAY[f.base_id], f.id, NULL, f.name, NULL)::app.audit_object
+      RETURN ARRAY(SELECT ROW(f.workspace_id, ARRAY[f.base_id], f.id, NULL, f.name, NULL, NULL)::app.audit_object
                      FROM app.base_field_with_trash f WHERE f.id = ANY (ids));
     WHEN of_kind = 'entry_comment' THEN
       RETURN ARRAY(
         SELECT ROW(e.workspace_id, ARRAY[e.base_id], c.id, NULL,
-                   app.base_entry_name(n.id, n.type, e.doc, n.conversion_id, e.converted) #>> '{}', NULL)::app.audit_object
+                   app.base_entry_name(n.id, n.type, e.doc, n.conversion_id, e.converted) #>> '{}', NULL, e.id)::app.audit_object
           FROM app.base_comment c JOIN app.base_entry_with_trash e ON e.id = c.entry_id
           LEFT JOIN LATERAL app.audit_title_field(e.table_id) n ON true
          WHERE c.id = ANY (ids));
     WHEN of_kind = 'app' THEN
-      RETURN ARRAY(SELECT ROW(a.workspace_id, ARRAY[a.base_id], a.id, NULL, a.name, NULL)::app.audit_object
+      RETURN ARRAY(SELECT ROW(a.workspace_id, ARRAY[a.base_id], a.id, NULL, a.name, NULL, NULL)::app.audit_object
                      FROM app.base_app a WHERE a.id = ANY (ids));
     WHEN of_kind IN ('project', 'teamspace', 'base') THEN
       RETURN ARRAY(
@@ -79,8 +79,8 @@ BEGIN
                        WHERE x.base_id = pl.id AND (ending OR x.deleted_at IS NULL))
                    + (SELECT count(*) FROM app.base_entry_with_trash x JOIN app.base_table_with_trash xt ON xt.id = x.table_id
                        WHERE x.base_id = pl.id AND (ending OR x.deleted_at IS NULL AND xt.deleted_at IS NULL))
-                   + (SELECT count(*) FROM app.base_app x WHERE x.base_id = pl.id AND (ending OR x.deleted_at IS NULL))
-                  )::app.audit_object
+                   + (SELECT count(*) FROM app.base_app x WHERE x.base_id = pl.id AND (ending OR x.deleted_at IS NULL)),
+                   NULL)::app.audit_object
           FROM app.place pl
           LEFT JOIN app.project p ON p.id = pl.id
           LEFT JOIN app.teamspace t ON t.id = pl.id
@@ -101,18 +101,29 @@ DECLARE
   final CONSTANT boolean := TG_NARGS > 2;
   its   CONSTANT jsonb := to_jsonb(COALESCE(OLD, NEW));
   kind  CONSTANT text := CASE TG_ARGV[1] WHEN 'place' THEN its ->> 'kind' ELSE TG_ARGV[1] END;
+  told  app.audit_object[];
 BEGIN
   -- Out of a personal area: that it was in the trash there is nobody's business.
   IF TG_ARGV[0] = 'restored' AND app.is_private_place((its ->> 'place_id')::uuid) THEN
     RETURN NULL;
   END IF;
+  told := app.audit_objects(kind, ARRAY[its ->> CASE TG_ARGV[1] WHEN 'place' THEN 'place_id' ELSE 'id' END]::uuid[], final);
   PERFORM app.write_audit(
     TG_ARGV[0], kind, final,
     CASE WHEN NOT final THEN NULL
          WHEN its ->> 'deleted_at' IS NOT NULL THEN 'trash_expired'
          -- An image of a guest that no board shows.
          WHEN kind = 'file' THEN 'unused' END,
-    app.audit_objects(kind, ARRAY[its ->> CASE TG_ARGV[1] WHEN 'place' THEN 'place_id' ELSE 'id' END]::uuid[], final));
+    told);
+  -- The title of a comment is that of what it was on, which is still there.
+  IF final AND kind NOT IN ('comment', 'entry_comment') THEN
+    PERFORM app.end_audit_titles(told);
+  END IF;
+  -- Its fields go with it without a word.
+  IF final AND kind = 'base_table' THEN
+    PERFORM app.end_audit_titles(app.audit_objects('base_field', ARRAY(
+      SELECT f.id FROM app.base_field_with_trash f WHERE f.table_id = (its ->> 'id')::uuid), true));
+  END IF;
   RETURN OLD;
 END;
 $$;
@@ -205,13 +216,17 @@ BEGIN
   LOOP
     PERFORM app.write_audit(part.action, 'base_entry', TG_OP = 'DELETE', CASE TG_OP WHEN 'DELETE' THEN 'trash_expired' END, ARRAY(
       SELECT ROW(c.workspace_id, ARRAY[c.base_id], c.id, NULL,
-                 app.base_entry_name(n.id, n.type, c.doc, n.conversion_id, c.converted) #>> '{}', NULL)::app.audit_object
+                 app.base_entry_name(n.id, n.type, c.doc, n.conversion_id, c.converted) #>> '{}', NULL, NULL)::app.audit_object
         FROM changed c
         LEFT JOIN (SELECT d.table_id, f.* FROM (SELECT DISTINCT x.table_id FROM changed x) d
                     CROSS JOIN LATERAL app.audit_title_field(d.table_id) f) n ON n.table_id = c.table_id
        WHERE c.id = ANY (part.ids)
        ORDER BY c.table_id, c.position, c.id));
   END LOOP;
+  IF TG_OP = 'DELETE' THEN
+    PERFORM app.end_audit_titles(ARRAY(
+      SELECT ROW(c.workspace_id, ARRAY[c.base_id], c.id, NULL, NULL, NULL, NULL)::app.audit_object FROM changed c));
+  END IF;
   RETURN NULL;
 END;
 $$;
@@ -223,7 +238,7 @@ CREATE FUNCTION app.audit_file_versions() RETURNS trigger
 AS $$
 BEGIN
   PERFORM app.write_audit('deleted', 'file_version', true, 'unused', ARRAY(
-    SELECT ROW(f.workspace_id, ARRAY[f.place_id], f.id, c.number, c.name, NULL)::app.audit_object
+    SELECT ROW(f.workspace_id, ARRAY[f.place_id], f.id, c.number, c.name, NULL, NULL)::app.audit_object
       FROM changed c JOIN app.file f ON f.id = c.file_id AND f.only_for IS NULL
      ORDER BY f.id, c.number));
   RETURN NULL;

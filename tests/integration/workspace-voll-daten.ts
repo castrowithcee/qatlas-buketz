@@ -257,9 +257,9 @@ INSERT INTO app.search_section (object_id, kind, starts, headings) VALUES ('${id
 INSERT INTO app.search_waiting_entry (entry_id) VALUES ('${id("entry")}') ON CONFLICT DO NOTHING;
 INSERT INTO app.purged (id, workspace_id) VALUES ('${id("purged page")}', '${ws}');
 WITH entry AS (
-  INSERT INTO app.audit_entry (line_id, line_key, workspace_id, action, place_id, actor, account_id, channel, object_kind, is_final, objects, at)
-  VALUES ('${id("audit line")}', '${id("audit key")}', '${ws}', 'deleted', '${id("project")}', 'person', '${member}', 'app', 'task', false, 1, now()) RETURNING id)
-INSERT INTO app.audit_item (entry_id, workspace_id, place_id, object_id, title) SELECT id, '${ws}', '${id("project")}', '${id("trashed task")}', 'Gelöscht' FROM entry;
+  INSERT INTO app.audit_entry (line_id, line_key, starts_line, workspace_id, action, place_id, actor, account_id, channel, object_kind, is_final, objects, at)
+  VALUES ('${id("audit line")}', '${id("audit key")}', true, '${ws}', 'deleted', '${id("project")}', 'person', '${member}', 'app', 'task', false, 1, now()) RETURNING id)
+INSERT INTO app.audit_item (entry_id, workspace_id, place_id, object_id, title, title_id) SELECT id, '${ws}', '${id("project")}', '${id("trashed task")}', 'Gelöscht', '${id("trashed task")}' FROM entry;
 INSERT INTO app.workspace_usage (workspace_id, calculated_at, members, guests, projects, archived_projects, pages, places_bytes, trash_bytes, other_bytes, weekly_at, first_day, last_day)
   VALUES ('${ws}', now(), 3, 0, 1, 0, 1, 1, 1, 1, now(), '2026-01-01', '2026-01-07') ON CONFLICT DO NOTHING;
 INSERT INTO app.workspace_usage_place (place_id, workspace_id, bytes) VALUES ('${id("project")}', '${ws}', 1) ON CONFLICT DO NOTHING;`;

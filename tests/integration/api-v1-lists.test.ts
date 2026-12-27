@@ -562,9 +562,15 @@ INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id)
   SELECT '${deletedPlace}', '${data[0]!.id}', 'teamspace', '${ids.u}', id FROM app.role WHERE workspace_id IS NULL AND key = 'project_manager';
 INSERT INTO app.trashed_place (place_id, workspace_id, kind) VALUES ('${deletedPlace}', '${data[0]!.id}', 'teamspace');
 INSERT INTO app.workspace_member (workspace_id, user_id, role_id)
-  SELECT '${data[0]!.id}', '${ids.other}', id FROM app.role WHERE workspace_id IS NULL AND key = 'owner';`,
+  SELECT '${data[0]!.id}', '${ids.other}', id FROM app.role WHERE workspace_id IS NULL AND key = 'owner';
+UPDATE app.auth_user SET two_factor_enabled = true WHERE id = '${ids.other}';
+INSERT INTO app.auth_two_factor (secret, backup_codes, user_id, verified) VALUES ('s', 'b', '${ids.other}', true);`,
     );
     expect(out).not.toContain("ERROR");
+    const auditLine = psql(
+      "postgres",
+      `SELECT line_id FROM app.audit_entry WHERE place_id = '${deletedPlace}'`,
+    );
     const drawn = await fetch(
       new URL(`/api/v1/boards/${board}/elements`, baseUrl),
       {
@@ -596,7 +602,7 @@ INSERT INTO app.workspace_member (workspace_id, user_id, role_id)
           .replace("{baseId}", base)
           .replace("{tableId}", table)
           .replace("{entryId}", entry)
-          .replace("{lineId}", line)
+          .replace("{lineId}", path.includes("/audit-log/") ? auditLine : line)
           .replace("{appId}", app)
           .replace(
             "{fieldId}",
@@ -651,9 +657,9 @@ INSERT INTO app.workspace_member (workspace_id, user_id, role_id)
       const who: Record<string, string> =
         /\/webhooks|\/access$|\/trash\/places$/.test(path)
           ? { Cookie: cookies.u }
-          : // The files of all places that may go are only for an owner.
+          : // The files of all places that may go and the audit log are only for an owner.
             bearer(
-              /\/workspaces\/[^/]+\/file-cleanup$/.test(path)
+              /\/workspaces\/[^/]+\/(file-cleanup$|audit-log)/.test(path)
                 ? tok.other.token
                 : tok.u.token,
             );

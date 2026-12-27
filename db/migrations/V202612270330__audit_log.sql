@@ -2,17 +2,19 @@
 -- database write it, so that no way around the operations of the app is missing.
 --
 -- It is shown as lines. A line holds what the same actor does in the same way at the same place with less than ten
--- minutes in between, see app.write_audit. Nothing here is ever changed: every statement adds an entry with its objects,
+-- minutes in between, see app.write_audit. What happened is never changed: every statement adds an entry with its objects,
 -- and a line is what has the same line_id. So nobody waits for somebody else who adds to the same line.
 --
 -- Accounts, tokens, rules, places and objects are ids without foreign keys: whoever reads the log finds their names, or
--- that they are gone. Only the title of an object is kept.
+-- that they are gone. Only the title of an object is kept, and that it is gone.
 
 CREATE TABLE app.audit_entry (
   id            bigint      NOT NULL GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   line_id       uuid        NOT NULL,
   -- What a line has in common, as a hash. By it the next entry finds the line that it goes on with.
   line_key      uuid        NOT NULL,
+  -- Those that begin a line are the list of lines. Of two at the same time the one with the lower id counts.
+  starts_line   boolean     NOT NULL,
   workspace_id  uuid        NOT NULL REFERENCES app.workspace (id) ON DELETE CASCADE,
   action        text        NOT NULL CHECK (action IN (
     'deleted', 'restored', 'moved', 'exported', 'shared', 'members', 'roles', 'groups', 'access', 'tokens', 'settings')),
@@ -38,7 +40,8 @@ CREATE TABLE app.audit_entry (
   CHECK (actor = 'system' OR reason IS NULL)
 );
 CREATE INDEX audit_entry_key_idx ON app.audit_entry (line_key, at);
-CREATE INDEX audit_entry_line_idx ON app.audit_entry (line_id, id);
+-- With all that a line sums up.
+CREATE INDEX audit_entry_line_idx ON app.audit_entry (line_id, id) INCLUDE (at, object_kind, is_final, objects);
 CREATE INDEX audit_entry_age_idx ON app.audit_entry (workspace_id, at, id);
 
 CREATE TABLE app.audit_item (
@@ -55,11 +58,17 @@ CREATE TABLE app.audit_item (
   number          integer,
   -- As it was then. Of a comment that of its task or entry. Null without one.
   title           text,
+  -- As it is searched. Kept, because a search may have to compare every title.
+  search_title    text    GENERATED ALWAYS AS (lower(normalize(title, NFC))) STORED,
+  -- What the title is of: the task or entry of a comment, otherwise the object.
+  title_id        uuid    NOT NULL,
+  -- That is deleted for good, see app.end_audit_titles.
+  is_gone         boolean NOT NULL DEFAULT false,
   -- How much is in a place or a table. None of that is listed.
   contents        integer
 );
 CREATE INDEX audit_item_entry_idx ON app.audit_item (entry_id, id);
-CREATE INDEX audit_item_workspace_idx ON app.audit_item (workspace_id);
+CREATE INDEX audit_item_workspace_idx ON app.audit_item (workspace_id, id);
 
 -- Restored tasks and files, whose place is only certain at the end of the transaction. Empty after it.
 CREATE TABLE app.audit_restored (
@@ -73,19 +82,18 @@ CREATE TABLE app.audit_restored (
 CREATE TABLE app.audit_salt (salt uuid NOT NULL DEFAULT gen_random_uuid());
 INSERT INTO app.audit_salt DEFAULT VALUES;
 
--- Nobody reads it yet: there are no policies.
+-- No policies: the functions that read decide what somebody sees.
 ALTER TABLE app.audit_entry ENABLE ROW LEVEL SECURITY;
 ALTER TABLE app.audit_item ENABLE ROW LEVEL SECURITY;
 ALTER TABLE app.audit_restored ENABLE ROW LEVEL SECURITY;
 ALTER TABLE app.audit_salt ENABLE ROW LEVEL SECURITY;
-REVOKE INSERT, UPDATE, DELETE ON app.audit_entry, app.audit_item FROM buketz_app;
-REVOKE ALL ON app.audit_restored, app.audit_salt FROM buketz_app;
+REVOKE ALL ON app.audit_entry, app.audit_item, app.audit_restored, app.audit_salt FROM buketz_app;
 REVOKE ALL ON SEQUENCE app.audit_entry_id_seq, app.audit_item_id_seq, app.audit_restored_id_seq FROM buketz_app;
 
 -- What a source tells of an object. place_ids: all places that it is at, also those that nobody may learn of. Null for
--- what concerns the workspace itself.
+-- what concerns the workspace itself. title_id: null when the title is that of the object.
 CREATE TYPE app.audit_object AS (
-  workspace_id uuid, place_ids uuid[], object_id uuid, number integer, title text, contents integer
+  workspace_id uuid, place_ids uuid[], object_id uuid, number integer, title text, contents integer, title_id uuid
 );
 
 -- The one way into the log: adds what a statement did. Leaves out
@@ -129,10 +137,11 @@ BEGIN
   ending := ARRAY(SELECT x.place_id FROM app.trashed_place x WHERE x.place_id = ANY (told) AND x.purge_started_at IS NOT NULL);
 
   WITH object AS MATERIALIZED (
-    SELECT o.workspace_id, o.object_id, o.number, o.title, o.contents, o.n, o.place_ids IS NULL AS is_general,
+    SELECT o.workspace_id, o.object_id, o.number, o.title, COALESCE(o.title_id, o.object_id) AS title_id, o.contents,
+           o.n, o.place_ids IS NULL AS is_general,
            ARRAY(SELECT p.id FROM unnest(o.place_ids) p (id)
                   WHERE p.id = ANY (told) AND (p.id <> ALL (ending) OR p.id = o.object_id)) AS places
-      FROM unnest(objects) WITH ORDINALITY o (workspace_id, place_ids, object_id, number, title, contents, n)
+      FROM unnest(objects) WITH ORDINALITY o (workspace_id, place_ids, object_id, number, title, contents, title_id, n)
   ), frequent AS MATERIALIZED (
     SELECT p.id, count(*) AS objects FROM object o CROSS JOIN LATERAL unnest(o.places) p (id) GROUP BY p.id
   ), placed AS MATERIALIZED (
@@ -141,31 +150,50 @@ BEGIN
       FROM object o WHERE o.is_general OR cardinality(o.places) > 0
   ), entry AS (
     INSERT INTO app.audit_entry
-      (line_id, line_key, workspace_id, action, place_id, actor, account_id, token_id, automation_id, channel, reason,
-       object_kind, is_final, objects, at)
-    SELECT COALESCE(
-             (SELECT e.line_id FROM app.audit_entry e
-               WHERE e.line_key = k.key AND e.at > moment - interval '10 minutes' ORDER BY e.at DESC, e.id DESC LIMIT 1),
+      (line_id, line_key, starts_line, workspace_id, action, place_id, actor, account_id, token_id, automation_id,
+       channel, reason, object_kind, is_final, objects, at)
+    SELECT COALESCE(before.line_id,
              -- Two transactions that begin a line at the same time do not see each other, so both get the same id by the
              -- time. The line before it ended ten minutes ago, hence with an earlier number.
              md5(concat_ws(' ', (SELECT s.salt FROM app.audit_salt s), k.key,
                            floor(extract(epoch FROM moment) / 600)))::uuid),
-           k.key, g.workspace_id, of_action, g.place_id, who, account, token, automation,
+           k.key, before.line_id IS NULL, g.workspace_id, of_action, g.place_id, who, account, token, automation,
            CASE WHEN token IS NULL THEN 'app' ELSE 'api' END, why, of_kind, final, g.objects, moment
       FROM (SELECT p.workspace_id, p.place_id, count(*) AS objects FROM placed p GROUP BY p.workspace_id, p.place_id) g
      CROSS JOIN LATERAL (
        SELECT md5(jsonb_build_array(g.workspace_id, of_action, g.place_id, is_place, who, account, token,
                                     automation, why)::text)::uuid AS key) k
+      LEFT JOIN LATERAL (
+       SELECT e.line_id FROM app.audit_entry e
+        WHERE e.line_key = k.key AND e.at > moment - interval '10 minutes'
+        ORDER BY e.at DESC, e.id DESC LIMIT 1) before ON true
     RETURNING id, workspace_id, place_id
   )
-  INSERT INTO app.audit_item (entry_id, workspace_id, place_id, other_place_ids, object_id, number, title, contents)
+  INSERT INTO app.audit_item
+    (entry_id, workspace_id, place_id, other_place_ids, object_id, number, title, title_id, contents)
   SELECT e.id, p.workspace_id, p.place_id, NULLIF(array_remove(p.places, p.place_id), '{}'), p.object_id, p.number,
-         left(p.title, 200), p.contents
+         left(p.title, 200), p.title_id, p.contents
     FROM placed p JOIN entry e ON e.workspace_id = p.workspace_id AND e.place_id IS NOT DISTINCT FROM p.place_id
    ORDER BY p.n;
 END;
 $$;
-REVOKE EXECUTE ON FUNCTION app.write_audit(text, text, boolean, text, app.audit_object[]) FROM PUBLIC;
+
+-- These are deleted for good: from now on only owners see their titles. Leaves out what is in a personal area alone by
+-- now, so that its end there does not show.
+CREATE FUNCTION app.end_audit_titles(objects app.audit_object[]) RETURNS void
+  LANGUAGE sql VOLATILE
+  SET search_path = pg_catalog, pg_temp
+  SET plan_cache_mode = force_custom_plan
+AS $$
+  UPDATE app.audit_item i SET is_gone = true
+   WHERE NOT i.is_gone AND i.title_id = ANY (ARRAY(
+     SELECT o.object_id FROM unnest(objects) o
+      WHERE NOT COALESCE((SELECT bool_and(app.is_private_place(p.id)) FROM unnest(o.place_ids) p (id)), false)
+        AND NOT EXISTS (SELECT 1 FROM app.deleted_workspace d
+                         WHERE d.workspace_id = o.workspace_id AND d.purge_started_at IS NOT NULL)))
+$$;
+REVOKE EXECUTE ON FUNCTION app.write_audit(text, text, boolean, text, app.audit_object[]),
+  app.end_audit_titles(app.audit_object[]) FROM PUBLIC;
 
 -- As before, and takes the log along.
 CREATE OR REPLACE FUNCTION app.purge_workspace(ws uuid, most integer) RETURNS boolean
