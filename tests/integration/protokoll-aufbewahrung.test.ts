@@ -1,14 +1,17 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { listAuditContents, listAuditLines } from "@/lib/audit";
+import { changeAuditRetention, getAuditRetention } from "@/lib/audit/retention";
 import {
   acting,
   admin,
   call,
   get,
   ids,
+  newPlace,
   ok,
   refusal,
+  secure,
   setUp,
   sql,
   tearDown,
@@ -63,13 +66,6 @@ const purge = () => {
   throw new Error("The worker does not end");
 };
 
-const secure = (...names: (keyof typeof ids)[]) => {
-  const accounts = names.map((n) => `'${ids[n]}'`).join(",");
-  admin(`UPDATE app.auth_user SET two_factor_enabled = true WHERE id IN (${accounts});
-INSERT INTO app.auth_two_factor (secret, backup_codes, user_id, verified)
-  SELECT 's', 'b', id, true FROM app.auth_user WHERE id IN (${accounts});`);
-};
-
 beforeAll(async () => {
   await setUp();
   secure("admin", "member", "stranger", "outsider");
@@ -97,15 +93,19 @@ describe("the time of the audit log", () => {
     }
     await refusal(await change("ownerAgent", 36), 403, "token_not_allowed");
     await refusal(await change("owner", 0), 400, "invalid_request");
-    const agent = `user_id = '${ids.owner}'`;
-    admin(
-      `UPDATE app.api_token SET workspace_ids = '{}', project_ids = '{${randomUUID()}}' WHERE ${agent};`,
-    );
-    await refusal(await call("GET", path(), "ownerAgent"), 403, "forbidden");
-    await refusal(await change("ownerAgent", 36), 403, "token_not_allowed");
-    admin(
-      `UPDATE app.api_token SET workspace_ids = NULL, project_ids = NULL WHERE ${agent};`,
-    );
+    // A token for single places.
+    const limited = randomUUID();
+    admin(`INSERT INTO app.api_token (id, user_id, name, token_hash, prefix, workspace_ids, project_ids)
+  VALUES ('${limited}', '${ids.owner}', 'Nur ein Ort', '${randomUUID()}', 'x', '{}', '{${(await newPlace("project", "Eines")).id}}');`);
+    const agent = { accountId: ids.owner, tokenId: limited };
+    expect(await getAuditRetention(agent, ws.own)).toEqual({
+      status: "forbidden",
+    });
+    expect(
+      await changeAuditRetention(agent, ws.own, {
+        ...{ months: 36, version: 1, confirmed: null },
+      }),
+    ).toEqual({ status: "forbidden" });
     // The database refuses as well.
     for (const who of ["admin", "member", "ownerAgent", "outsider"] as const) {
       expect(
