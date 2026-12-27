@@ -10,7 +10,7 @@ import type { FormulaError } from "@/lib/formulas";
  * or losses it is about, that of a board the elements, a refused move of files the tasks that keep
  * them, a refused list of objects those that refuse, a refused description of a task the one that is
  * there now, a refused formula its errors, a refused app its issues or gaps by page and block, and a refused change
- * through an app the entry as it is now.
+ * through an app the entry as it is now, a change that needs a confirmation how much is lost.
  */
 
 export type ApiErrorStatus =
@@ -43,6 +43,7 @@ type ApiErrorDetails = {
   appIssues?: AppIssue[];
   appGaps?: AppGap[];
   entry?: AppEntry;
+  lines?: number;
 };
 
 /** One of several objects that a call names together, and why nothing was done with any of them. */
@@ -106,6 +107,7 @@ export function errorBody(init: ApiErrorInit): ApiErrorBody {
       ...(init.appIssues === undefined ? {} : { appIssues: init.appIssues }),
       ...(init.appGaps === undefined ? {} : { appGaps: init.appGaps }),
       ...(init.entry === undefined ? {} : { entry: init.entry }),
+      ...(init.lines === undefined ? {} : { lines: init.lines }),
     },
   };
 }
@@ -208,6 +210,16 @@ export const errors = {
       message,
       field,
       next: next ?? "Reload the resource and retry with its current state.",
+    }),
+  /** A shorter time of the audit log than the one confirmed would delete. */
+  confirmationRequired: (lines: number) =>
+    new ApiError({
+      status: 409,
+      code: "confirmation_required",
+      message: `Nothing was changed. ${lines} lines of the audit log would be deleted for good.`,
+      field: "confirmed",
+      next: "Send the change again with the number in 'lines' as confirmed and a new Idempotency-Key.",
+      lines,
     }),
   /** With the first of the tasks. */
   fileAttached: (tasks: NonNullable<ApiErrorDetails["tasks"]>, total: number) =>

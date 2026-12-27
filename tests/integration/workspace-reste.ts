@@ -12,6 +12,8 @@ export const IN_NO_WORKSPACE: Record<string, string> = {
   account_time_zone: "a choice of the account",
   api_token:
     "of the account; its limits are changed, see app.purge_workspace_tokens",
+  audit_restored: "empty again at the end of every transaction",
+  audit_salt: "one value for the lines of all workspaces",
   auth_account: "of the account",
   auth_rate_limit: "counts by account, token or address",
   auth_session: "of the account",
@@ -167,6 +169,11 @@ export function unsortedTables(): string[] {
     ),
   ];
 }
+
+/** The tables that can have rows of a workspace. */
+export const tablesOfWorkspaces = (): string[] => [
+  ...belonging(tables(), "").keys(),
+];
 
 /** How many rows of the workspace each table has that can have some. */
 export const rowsOf = (workspace: string): Record<string, number> =>

@@ -135,7 +135,7 @@ describe("project roles and permissions", () => {
       "project_manager:project.comment,project.edit,project.history,project.manage,project.view",
       "project_viewer:project.view",
     ]);
-    expect(PERMISSIONS).toHaveLength(17);
+    expect(PERMISSIONS).toHaveLength(18);
   });
 
   it("answers has_project_permission per account and never counts workspace rights", () => {

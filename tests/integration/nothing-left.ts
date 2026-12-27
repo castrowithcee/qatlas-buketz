@@ -69,10 +69,17 @@ END $$;
 SELECT json_object_agg(name, n) FROM found WHERE n > 0;`),
   );
 /**
- * What may still name them: the id of what is gone, the log of changes and what else the server
- * forgets by itself after some time.
+ * What may still name them: the id of what is gone, the log of changes, the audit log and what else
+ * the server forgets by itself after some time.
  */
-export const MAY_NAME = ["purged", "change", "idempotency_key", "job"];
+export const MAY_NAME = [
+  "purged",
+  "change",
+  "audit_entry",
+  "audit_item",
+  "idempotency_key",
+  "job",
+];
 export const isStored = (key: string) =>
   compose([
     "exec",
