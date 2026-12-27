@@ -17,6 +17,7 @@ import {
 import { placeSettingsPath } from "@/lib/auth/routes";
 import { TITLE_MAX_LENGTH } from "@/lib/tasks/rules";
 import { saveRuleAction } from "./actions";
+import { ACTION_LABELS, TRIGGER_LABELS } from "./labels";
 import {
   defaultTexts,
   draftOf,
@@ -27,21 +28,6 @@ import {
   type RuleChoices,
 } from "./draft";
 import type { RuleItem } from "./rule-data";
-
-const TRIGGER_LABELS: Record<TriggerType, string> = {
-  "task.created": "Aufgabe angelegt",
-  "task.status_changed": "Status geändert",
-  "task.field_changed": "Feld geändert",
-  "task.planned_reached": "Termin erreicht",
-  "task.deadline_reached": "Deadline erreicht",
-};
-
-const ACTION_LABELS: Record<ActionType, string> = {
-  set_field: "Feld setzen",
-  create_task: "Aufgabe anlegen",
-  notify: "Person benachrichtigen",
-  call_webhook: "Webhook auslösen",
-};
 
 const FAILED =
   "Das hat nicht geklappt. Prüfe die Verbindung und versuche es erneut.";

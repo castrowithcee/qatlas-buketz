@@ -27,6 +27,9 @@ export function ContentList({
     <ul aria-label="Betroffene Inhalte" className="divide-line divide-y">
       {items.map((item, index) => {
         const beside = action?.(index);
+        const line = /\n/.test(`${item.change?.before}${item.change?.after}`)
+          ? "block"
+          : "";
         return (
           <li
             key={item.id ?? index}
@@ -40,12 +43,12 @@ export function ContentList({
                 {item.notes.join(", ")}
               </span>
               {item.change && (
-                <span className="block">
-                  <del className="text-muted mr-2">
+                <span className="block whitespace-pre-line">
+                  <del className={`text-muted mr-2 ${line}`}>
                     <span className="sr-only">Vorher: </span>
                     {item.change.before}
                   </del>
-                  <ins className="no-underline">
+                  <ins className={`no-underline ${line}`}>
                     <span className="sr-only">Nachher: </span>
                     {item.change.after}
                   </ins>

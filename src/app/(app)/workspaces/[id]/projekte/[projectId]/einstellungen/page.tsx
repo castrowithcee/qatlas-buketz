@@ -18,6 +18,7 @@ import {
 import { SafeMarkdown } from "../aufgaben/markdown";
 import { requireProject } from "../project";
 import { DescriptionSetting } from "./description-setting";
+import { HISTORY_ACCESS_NAMES } from "./history-access-names";
 
 export const metadata: Metadata = { title: "Einstellungen – Buketz" };
 
@@ -145,8 +146,8 @@ export default async function ProjectSettingsPage({
           label="Verlauf sehen"
           value={project.historyAccess}
           options={[
-            { id: "editors", name: "Alle ab Bearbeiter" },
-            { id: "managers", name: "Nur Verwalter" },
+            { id: "editors", name: HISTORY_ACCESS_NAMES.editors },
+            { id: "managers", name: HISTORY_ACCESS_NAMES.managers },
           ]}
           hint="Bei „Nur Verwalter“ sehen alle anderen von den Änderungen an Aufgaben und Seiten nur das Datum der letzten Änderung."
           question={{

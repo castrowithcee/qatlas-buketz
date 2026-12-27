@@ -4,8 +4,8 @@ import { isBotProtection } from "@/lib/bot-protection/challenge";
 import { Select } from "../choice";
 import { SHARE_DETAIL } from "../share-parts";
 import type { AppAccessList } from "./access-actions";
+import { BOT_PROTECTION_NAMES as NAMES } from "./bot-names";
 
-const NAMES = { altcha: "Buketz", turnstile: "Cloudflare Turnstile" } as const;
 const PROTECTIONS = [
   { id: "workspace", name: "Wie im Workspace" },
   { id: "altcha", name: NAMES.altcha },

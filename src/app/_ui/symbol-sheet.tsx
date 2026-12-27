@@ -27,6 +27,7 @@ import type {
 } from "./symbol-actions";
 import { SymbolImageError, toSymbolImage } from "./symbol-image";
 import { LibraryIcon, LookTile, useShownSymbol, type Look } from "./symbol";
+import { COLOR_NAMES, LABELS } from "./symbol-names";
 import type { SymbolSubject } from "./symbol-window";
 
 export type SymbolActions = {
@@ -37,39 +38,7 @@ export type SymbolActions = {
 const NO_ANSWER =
   "Der Server hat nicht geantwortet. Deine Auswahl ist noch da. Prüfe die Verbindung und versuche es erneut.";
 
-const COLOR_NAMES = [
-  "Rot",
-  "Orange",
-  "Ocker",
-  "Gelb",
-  "Hellgrün",
-  "Grün",
-  "Smaragdgrün",
-  "Türkis",
-  "Petrol",
-  "Hellblau",
-  "Blau",
-  "Dunkelblau",
-  "Indigo",
-  "Violett",
-  "Lila",
-  "Pink",
-  "Weinrot",
-  "Braun",
-  "Grau",
-  "Anthrazit",
-];
 const FIRST_COLOR = "#4a7fe0";
-
-const labelOf = (words: string) => {
-  const [first = ""] = words.split(" ");
-  return first[0]!.toUpperCase() + first.slice(1);
-};
-const LABELS = new Map(
-  SYMBOL_LIBRARY.flatMap(({ symbols }) =>
-    symbols.map(([name, words]) => [name, labelOf(words)] as const),
-  ),
-);
 
 /** What is chosen in the window, stored or not. */
 type Draft = {

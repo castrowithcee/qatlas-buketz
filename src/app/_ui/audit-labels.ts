@@ -97,6 +97,31 @@ const KIND_LABELS: Record<AuditKind, KindLabel> = {
     ),
     value: ({ months }) => `${months} ${months === 1 ? "Monat" : "Monate"}`,
   },
+  token: label("Token", "das Token", "ein Token", "Tokens"),
+  webhook: label("Webhook", "den Webhook", "einen Webhook", "Webhooks"),
+  automation: label("Regel", "die Regel", "eine Regel", "Regeln"),
+  task_status: label("Status", "den Status", "einen Status", "Status"),
+  task_type: label(
+    "Aufgabentyp",
+    "den Aufgabentyp",
+    "einen Aufgabentyp",
+    "Aufgabentypen",
+  ),
+  label: label("Etikett", "das Etikett", "ein Etikett", "Etiketten"),
+  page_type: label(
+    "Seitentyp",
+    "den Seitentyp",
+    "einen Seitentyp",
+    "Seitentypen",
+  ),
+  project_status: label(
+    "Projektstatus",
+    "den Projektstatus",
+    "einen Projektstatus",
+    "Projektstatus",
+  ),
+  synonym: label("Synonyme", "die Synonyme", "Synonyme", "Synonyme"),
+  field: label("Feld", "das Feld", "ein Feld", "Felder"),
 };
 
 const UNKNOWN = label("Inhalt", "den Inhalt", "einen Inhalt", "Inhalte");
