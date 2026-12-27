@@ -1144,7 +1144,11 @@ INSERT INTO app.invitation (email, token_hash, expires_at, workspace_id, role_id
       }),
     ).toEqual({ status: "token_not_allowed" });
 
-    for (const path of ["/admin", `/admin/konten?suche=${run}`]) {
+    for (const path of [
+      "/admin",
+      "/admin/speicher",
+      `/admin/konten?suche=${run}`,
+    ]) {
       for (const who of [owner, member, stranger, other]) {
         expect(
           (await api(path, { Cookie: who.cookie })).status,

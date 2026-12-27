@@ -66,6 +66,7 @@ export function NameCell({
 
 export function RowName({
   sign,
+  detail,
   below,
   oneLine = false,
   children,
@@ -74,6 +75,8 @@ export function RowName({
   oneLine?: boolean;
   /** Decorative, before the name. */
   sign?: ReactNode;
+  /** A second line below the name, at every width. */
+  detail?: ReactNode;
   /** Shown below the name on a phone only. */
   below?: ReactNode;
   children: ReactNode;
@@ -88,6 +91,11 @@ export function RowName({
       )}
       <span className="min-w-0">
         <span className={`block ${long}`}>{children}</span>
+        {detail && (
+          <span className="text-muted block text-[0.8125rem] font-normal wrap-anywhere">
+            {detail}
+          </span>
+        )}
         {below && (
           <span
             className={`text-muted block text-[0.8125rem] font-normal ${long} md:hidden`}
@@ -183,6 +191,7 @@ export function DataTable<Row extends { id: string }>({
   renderName = (_row, usual) => usual,
   href,
   icon,
+  detail,
   subline,
   menu,
   rowData,
@@ -204,6 +213,8 @@ export function DataTable<Row extends { id: string }>({
   href?: (row: Row) => string | undefined;
   /** Decorative sign before the name. */
   icon?: (row: Row) => ReactNode;
+  /** See RowName. */
+  detail?: (row: Row) => ReactNode;
   /** Shown below the name on a phone only. */
   subline?: (row: Row) => string;
   menu?: (row: Row) => ReactNode;
@@ -241,7 +252,11 @@ export function DataTable<Row extends { id: string }>({
             )}
             {group.rows.map((row) => {
               const content = (
-                <RowName sign={icon?.(row)} below={subline?.(row)}>
+                <RowName
+                  sign={icon?.(row)}
+                  detail={detail?.(row)}
+                  below={subline?.(row)}
+                >
                   {name(row)}
                 </RowName>
               );

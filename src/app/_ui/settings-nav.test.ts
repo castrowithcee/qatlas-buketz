@@ -180,7 +180,7 @@ describe("INSTANCE_GROUPS", () => {
       INSTANCE_GROUPS.map((group) => group.map(({ title }) => title)),
     ).toEqual([
       ["Übersicht"],
-      ["Workspaces", "Konten"],
+      ["Workspaces", "Konten", "Speicher"],
       ["Protokoll", "Schutz der Anmeldung", "Virenscan"],
       ["Einstellungen"],
     ]);

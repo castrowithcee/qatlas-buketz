@@ -1,14 +1,18 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { startTransition, useEffect, useRef, useState } from "react";
 import type { AccountStatus } from "@/lib/accounts/administration";
 import { Avatar } from "@/app/_ui/actor";
+import { Chip } from "@/app/_ui/chip";
 import { Check } from "@/app/_ui/choice";
 import { ConfirmSheet } from "@/app/_ui/confirm-sheet";
 import { DataTable } from "@/app/_ui/data-table";
+import { EmptyState } from "@/app/_ui/empty-state";
 import { Notice } from "@/app/_ui/form";
 import { FormSheet } from "@/app/_ui/form-sheet";
 import { Menu, type MenuItem } from "@/app/_ui/menu";
+import { ADMIN_LOG_PATH } from "@/lib/auth/routes";
 import { accountAction, type AccountState } from "./actions";
 
 export type AccountRow = {
@@ -29,18 +33,21 @@ const STATUS_LABELS: Record<AccountStatus, string> = {
   deleted: "Gelöscht",
 };
 
-const statusOf = ({ status, instanceAdmin }: AccountRow) =>
-  !instanceAdmin
-    ? STATUS_LABELS[status]
-    : status === "active"
+function statusOf({ status, instanceAdmin }: AccountRow) {
+  const label = instanceAdmin
+    ? status === "active"
       ? "Instanz-Admin"
-      : `${STATUS_LABELS[status]}, Instanz-Admin`;
+      : `${STATUS_LABELS[status]}, Instanz-Admin`
+    : STATUS_LABELS[status];
+  if (status === "locked") return <Chip tone="notice">{label}</Chip>;
+  return instanceAdmin ? <Chip tone="accent">{label}</Chip> : label;
+}
 const factorOf = ({ status, secondFactor }: AccountRow) =>
   status === "deleted"
     ? ""
     : secondFactor
-      ? "eingerichtet"
-      : "nicht eingerichtet";
+      ? "Eingerichtet"
+      : "Nicht eingerichtet";
 const signInOf = ({ status, lastSignIn }: AccountRow) =>
   status === "deleted" ? "" : (lastSignIn ?? "noch nie");
 
@@ -48,15 +55,12 @@ const signInOf = ({ status, lastSignIn }: AccountRow) =>
 const sublineOf = (account: AccountRow) =>
   account.status === "deleted"
     ? ""
-    : [
-        account.email,
-        `Zweitfaktor ${factorOf(account)}`,
-        `Letzte Anmeldung: ${signInOf(account)}`,
-      ].join(" · ");
+    : `${account.secondFactor ? "Mit" : "Ohne"} Zwei-Faktor, zuletzt ${signInOf(account)}`;
 
 /** Nobody locks or deletes the own account. */
 function menuOf({ status, secondFactor, own }: AccountRow): MenuItem[] {
-  if (status === "deleted") return [];
+  if (status === "deleted")
+    return [{ id: "log", label: "Im Protokoll zeigen" }];
   return [
     ...(status === "active"
       ? [{ id: "password", label: "Passwort zurücksetzen" }]
@@ -88,6 +92,7 @@ export function AccountTable({ accounts }: { accounts: AccountRow[] }) {
     account: AccountRow;
     intent: "lock" | "delete";
   } | null>(null);
+  const router = useRouter();
   const region = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (notice) region.current!.focus();
@@ -114,7 +119,9 @@ export function AccountTable({ accounts }: { accounts: AccountRow[] }) {
         ))}
       </div>
       {accounts.length === 0 ? (
-        <p className="text-muted text-sm">Keine Konten gefunden.</p>
+        <EmptyState title="Kein Konto gefunden">
+          Prüfe die Schreibweise oder wechsle den Filter.
+        </EmptyState>
       ) : (
         <DataTable<AccountRow>
           label="Konten"
@@ -123,17 +130,9 @@ export function AccountTable({ accounts }: { accounts: AccountRow[] }) {
           rowData={(account) => ({ "data-account": account.id })}
           name={(account) => `${account.name}${account.own ? " (du)" : ""}`}
           icon={(account) => <Avatar name={account.name} id={account.id} />}
+          detail={(account) => account.email}
           subline={sublineOf}
           columns={[
-            {
-              key: "email",
-              title: "E-Mail",
-              render: (account) => (
-                <span className="block min-w-48 break-all">
-                  {account.email}
-                </span>
-              ),
-            },
             {
               key: "workspaces",
               title: "Workspaces",
@@ -144,7 +143,7 @@ export function AccountTable({ accounts }: { accounts: AccountRow[] }) {
                   </span>
                 ),
             },
-            { key: "factor", title: "Zweitfaktor", render: factorOf },
+            { key: "factor", title: "Zwei-Faktor", render: factorOf },
             {
               key: "signIn",
               title: "Letzte Anmeldung",
@@ -157,20 +156,20 @@ export function AccountTable({ accounts }: { accounts: AccountRow[] }) {
           menu={(account) => {
             const items = menuOf(account);
             return (
-              items.length > 0 && (
-                <span className="noscript:hidden">
-                  <Menu
-                    look="quiet"
-                    label={`Aktionen für ${account.name}`}
-                    items={items}
-                    onSelect={(id) => {
-                      if (id === "lock" || id === "delete") {
-                        setAsked({ account, intent: id });
-                      } else run(account.id, id);
-                    }}
-                  />
-                </span>
-              )
+              <span className="noscript:hidden">
+                <Menu
+                  look="quiet"
+                  label={`Aktionen für ${account.name}`}
+                  items={items}
+                  onSelect={(id) => {
+                    if (id === "log") {
+                      router.push(`${ADMIN_LOG_PATH}?person=${account.id}`);
+                    } else if (id === "lock" || id === "delete") {
+                      setAsked({ account, intent: id });
+                    } else run(account.id, id);
+                  }}
+                />
+              </span>
             );
           }}
         />

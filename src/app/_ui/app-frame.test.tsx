@@ -884,7 +884,7 @@ describe("the instance", () => {
     const nav = sidebar();
     expect(titles(nav)).toEqual([
       ...["Arbeiten", "Instanz"],
-      ...["Übersicht", "Workspaces", "Konten"],
+      ...["Übersicht", "Workspaces", "Konten", "Speicher"],
       ...["Protokoll", "Schutz der Anmeldung", "Virenscan", "Einstellungen"],
     ]);
     expect(
@@ -908,7 +908,7 @@ describe("the instance", () => {
     fireEvent.click(more);
     const sheet = within(screen.getByRole("dialog", { name: "Mehr" }));
     expect(titles(sheet)).toEqual([
-      ...["Übersicht", "Workspaces", "Konten"],
+      ...["Übersicht", "Workspaces", "Konten", "Speicher"],
       ...["Protokoll", "Schutz der Anmeldung", "Virenscan", "Einstellungen"],
       "Persönliche Einstellungen",
     ]);
