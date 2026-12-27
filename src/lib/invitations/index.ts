@@ -95,7 +95,13 @@ export async function issueInvitation(
     email: string;
     name?: string;
     invitedBy: string;
-    workspace?: { id: string; name: string; roleId: string };
+    workspace?: {
+      id: string;
+      name: string;
+      roleId: string;
+      /** For something in a personal area, see addMember. */
+      fromPrivate?: boolean;
+    };
   },
   deliver: (mail: Mail) => Promise<void> = sendMail,
 ): Promise<IssueInvitationResult> {
@@ -126,8 +132,9 @@ export async function issueInvitation(
   const created = await run<{ id: string; replaced: boolean }>(
     `WITH previous AS (SELECT 1 FROM invitation
                         WHERE email = $1 AND accepted_at IS NULL AND ${scope})
-     INSERT INTO invitation (email, name, token_hash, expires_at, invited_by, workspace_id, role_id)
-     VALUES ($1, $2, $3, now() + make_interval(secs => $4), $5, $6, $7)
+     INSERT INTO invitation
+       (email, name, token_hash, expires_at, invited_by, workspace_id, role_id, from_private)
+     VALUES ($1, $2, $3, now() + make_interval(secs => $4), $5, $6, $7, $8)
      ON CONFLICT ${
        workspace
          ? "(email, workspace_id) WHERE accepted_at IS NULL AND workspace_id IS NOT NULL"
@@ -135,7 +142,8 @@ export async function issueInvitation(
      } DO UPDATE
        SET name = EXCLUDED.name, token_hash = EXCLUDED.token_hash,
            expires_at = EXCLUDED.expires_at, invited_by = EXCLUDED.invited_by,
-           role_id = EXCLUDED.role_id, only_shares = false, created_at = now()
+           role_id = EXCLUDED.role_id, only_shares = false, created_at = now(),
+           from_private = EXCLUDED.from_private
      RETURNING id, EXISTS (SELECT 1 FROM previous) AS replaced`,
     [
       email,

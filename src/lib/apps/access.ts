@@ -384,7 +384,7 @@ export async function prepareAppGuest(
     headers,
     actor,
     app.workspaceId,
-    { email: app.email, name: input.name },
+    { email: app.email, name: input.name, placeId: baseId },
     deliver,
   );
   switch (brought.status) {

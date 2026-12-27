@@ -70,7 +70,7 @@ export async function invitePerson(
     headers,
     actor,
     workspaceId,
-    { email: page.email, name: input.name },
+    { email: page.email, name: input.name, placeId: page.placeId },
     deliver,
   );
   if (guest.status === "member") return share(guest.accountId);
