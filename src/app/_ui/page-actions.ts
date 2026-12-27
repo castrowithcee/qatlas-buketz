@@ -57,6 +57,8 @@ import {
   PAGES_STAY,
 } from "./page-locked";
 import { seenFiles, shownFiles, type ShownFiles } from "./moving-files";
+import { StorageLimitError } from "@/lib/db/storage-limit";
+import { STORAGE_LIMIT_MESSAGE } from "./storage-limit-text";
 
 // The page actions of every kind of place. The hidden inputs name the place, and the operations
 // treat an id of another kind as unknown.
@@ -622,6 +624,9 @@ async function reading(work: Promise<PageAnswer>): Promise<PageAnswer> {
     return await work;
   } catch (error) {
     if (error instanceof ConversionError) return refused(BUSY);
+    if (error instanceof StorageLimitError) {
+      return refused(STORAGE_LIMIT_MESSAGE);
+    }
     throw error;
   }
 }

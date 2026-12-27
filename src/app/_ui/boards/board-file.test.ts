@@ -37,6 +37,7 @@ describe("board files", () => {
     expect(refusalOf(413, "too_large")).toContain("32 MB");
     expect(refusalOf(413, "too_large", "files")).toContain("Bild");
     expect(refusalOf(413, "board_too_large")).toContain("10.000");
+    expect(refusalOf(507, "storage_limit_reached")).toContain("Speichergrenze");
     expect(refusalOf(422, "unsupported_image")).toContain("abgewiesen");
     expect(refusalOf(409, "element_conflict")).toContain("inzwischen");
     expect(refusalOf(422, "invalid_content")).toContain("gültige");

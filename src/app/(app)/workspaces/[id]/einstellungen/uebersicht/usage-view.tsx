@@ -1,6 +1,7 @@
 import { DataTable, nameLook, RowName } from "@/app/_ui/data-table";
 import { EmptyState } from "@/app/_ui/empty-state";
 import { fileSize } from "@/app/_ui/files/size";
+import { Meter } from "@/app/_ui/meter";
 import { Disclosure } from "@/app/_ui/section";
 import { Sign } from "@/app/_ui/symbol";
 import { Tiles } from "@/app/_ui/tiles";
@@ -174,8 +175,17 @@ export function UsageView({
       <section className="flex flex-col gap-3">
         <h2 className="text-base font-semibold">Speicher</h2>
         <p className="text-muted text-sm">
-          {fileSize(storage.totalBytes)} belegt
+          {storage.limitBytes === null
+            ? `${fileSize(storage.totalBytes)} belegt`
+            : `${fileSize(storage.totalBytes)} von ${fileSize(storage.limitBytes)} belegt`}
         </p>
+        {storage.limitBytes !== null && (
+          <Meter
+            used={storage.totalBytes}
+            free={Math.max(storage.limitBytes - storage.totalBytes, 0)}
+            className="max-w-[35rem]"
+          />
+        )}
         {storage.places.length > 0 &&
           places("Speicher je Ort", storage.places.slice(0, SHOWN_PLACES))}
         {rest.length > 0 && (

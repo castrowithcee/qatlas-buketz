@@ -9,6 +9,7 @@ import type {
   BaseReconciledOutcome,
   BaseStructureGap,
 } from "@/lib/import/bases/rules";
+import { STORAGE_LIMIT_MESSAGE } from "@/app/_ui/storage-limit-text";
 
 export const GONE =
   "Diesen Import gibt es nicht mehr, oder dir fehlt jetzt die Berechtigung.";
@@ -51,8 +52,7 @@ export const ERROR_TEXTS: Record<BaseImportError, string> = {
   base_locked: "Die Base ist gesperrt. Entsperre sie und versuche es erneut.",
   base_restricted:
     "Die Base dürfen nur bestimmte Personen bearbeiten. Frag einen Verwalter der Base und versuche es dann erneut.",
-  storage_limit_reached:
-    "Der Workspace hat seine Speichergrenze erreicht. Lösche etwas endgültig, auch der Papierkorb zählt, oder frag die Instanz-Administration. Versuche es dann erneut.",
+  storage_limit_reached: STORAGE_LIMIT_MESSAGE,
   internal: "Auf dem Server ist ein Fehler aufgetreten. Versuche es erneut.",
 };
 /** A failure that the same request can get past. */

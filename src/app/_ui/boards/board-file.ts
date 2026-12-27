@@ -9,6 +9,7 @@ import { MAX_ELEMENTS, MAX_FILE_BYTES } from "@/lib/boards/format/limits";
 import { BOARD_NAME_MAX_LENGTH, normalizeBoardName } from "@/lib/boards/rules";
 import { loadPicture, type BoardFileContent } from "../board/load-surface";
 import { download, fileNameOf, saveBlob } from "../download";
+import { STORAGE_LIMIT_MESSAGE } from "../storage-limit-text";
 
 const count = (value: number) => value.toLocaleString("de-DE");
 
@@ -61,6 +62,7 @@ export async function readFile(file: Blob): Promise<ReadFile> {
 /** For a person, from what the API answers. */
 export function refusalOf(status: number, code: string, field?: string) {
   if (code === "board_too_large") return TOO_MANY;
+  if (status === 507) return STORAGE_LIMIT_MESSAGE;
   if (status === 413) {
     return field === "files"
       ? "Ein Bild in der Datei ist zu groß. Nichts wurde geändert."

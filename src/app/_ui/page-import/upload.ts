@@ -1,5 +1,7 @@
 /** Sends the contents of an import one after the other, waiting when the API asks to. */
 
+import { STORAGE_LIMIT_MESSAGE } from "../storage-limit-text";
+
 export type UploadItem = { file: Blob; path: string | null; key: string };
 
 export type UploadOutcome =
@@ -30,6 +32,8 @@ const failureText = (status: number) => {
     case 429:
     case 503:
       return "Der Server ist ausgelastet. Versuche es gleich erneut.";
+    case 507:
+      return STORAGE_LIMIT_MESSAGE;
     default:
       return "Der Server konnte die Datei nicht speichern.";
   }

@@ -19,6 +19,8 @@ import {
   type SymbolState,
   type SymbolTarget,
 } from "@/lib/symbols";
+import { StorageLimitError } from "@/lib/db/storage-limit";
+import { STORAGE_LIMIT_MESSAGE } from "./storage-limit-text";
 
 const TARGET = z.object({
   kind: z.enum(["workspace", "project", "teamspace", "base", "page", "board"]),
@@ -152,7 +154,14 @@ export async function saveSymbolAction(
     }
     let isBehind = false;
     while (!isBehind && done < steps.length) {
-      const result: Result = await steps[done]!(symbol.version);
+      let result: Result;
+      try {
+        result = await steps[done]!(symbol.version);
+      } catch (error) {
+        if (!(error instanceof StorageLimitError)) throw error;
+        // Only the image takes storage, and it is the first step.
+        return { status: "refused", message: STORAGE_LIMIT_MESSAGE, symbol };
+      }
       if (result.status === "changed") {
         symbol = result.symbol;
         done++;

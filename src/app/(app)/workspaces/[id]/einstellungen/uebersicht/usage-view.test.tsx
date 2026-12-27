@@ -75,6 +75,15 @@ describe("UsageView", () => {
     expect(screen.queryByRole("table")).toBeNull();
   });
 
+  it("names a limit beside what is stored, never what is left", () => {
+    show(usage({ limitBytes: 4096 }));
+    expect(screen.getByText("2 KB von 4 KB belegt")).toBeTruthy();
+    cleanup();
+    show(usage());
+    expect(screen.getByText("2 KB belegt")).toBeTruthy();
+    expect(screen.queryByRole("meter")).toBeNull();
+  });
+
   it("says the same of every suppressed number", () => {
     show(usage());
     for (const name of [
