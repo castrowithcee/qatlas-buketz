@@ -390,8 +390,10 @@ describe("sign-in", () => {
     expect(cookie).toMatch(/HttpOnly/i);
     expect(cookie).toMatch(/SameSite=Lax/i);
 
+    // An instance admin without a workspace begins with the instance.
     const home = await request("/", { jar });
-    expect(home.status).toBe(200);
+    expect(home.status).toBe(307);
+    expect(location(home).pathname).toBe("/admin/uebersicht");
     expect(home.headers.get("cache-control")).toContain("no-store");
     expect(await (await request("/konto", { jar })).text()).toContain(email);
     expect((await request("/api/projects", { jar })).status).toBe(404);

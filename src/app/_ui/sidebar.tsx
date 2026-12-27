@@ -2,10 +2,9 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useSyncExternalStore, type Ref } from "react";
+import { useSyncExternalStore, type ReactNode } from "react";
 import { ADMIN_PATH } from "@/lib/auth/routes";
 import { AccountMenu, type NavAccount } from "./account-menu";
-import { Button } from "./button";
 import type { DeletedPlace } from "./deleted-workspaces";
 import type { DevicePrefs } from "./device-prefs";
 import { Icon } from "./icons";
@@ -267,8 +266,7 @@ export function Sidebar({
   counts,
   closed,
   onFold,
-  collapseRef,
-  onCollapse,
+  collapse,
   onChoose,
   onSearch,
 }: {
@@ -280,8 +278,8 @@ export function Sidebar({
   counts: NavCounts;
   closed: DevicePrefs["closed"];
   onFold: (places: keyof DevicePrefs["closed"], open: boolean) => void;
-  collapseRef: Ref<HTMLButtonElement>;
-  onCollapse: () => void;
+  /** The button that folds the sidebar. */
+  collapse: ReactNode;
   onChoose: (workspaceId: string) => void;
   onSearch: () => void;
 }) {
@@ -304,11 +302,7 @@ export function Sidebar({
     />
   );
   return (
-    <div
-      role="group"
-      aria-label="Seitenleiste"
-      className="hidden min-h-0 flex-1 flex-col md:flex"
-    >
+    <>
       <div className="flex flex-col gap-0.5 p-2 pb-0">
         <div className="group flex items-center gap-1">
           {selected || deleted.length > 0 ? (
@@ -326,22 +320,8 @@ export function Sidebar({
             </p>
           )}
           {rows.workspaceMenu()}
-          <Button
-            ref={collapseRef}
-            look="quiet"
-            icon="panelLeft"
-            label="Seitenleiste einklappen"
-            title="Seitenleiste einklappen (Strg+B)"
-            aria-keyshortcuts="Control+B Meta+B"
-            onClick={onCollapse}
-          />
+          {collapse}
         </div>
-        {!selected && account.admin && (
-          <Link href={ADMIN_PATH} className={`${ROW} text-muted`}>
-            <Icon name="plus" />
-            Workspace anlegen
-          </Link>
-        )}
         {entries("top").map(link)}
       </div>
       {restore.sheet}
@@ -370,6 +350,6 @@ export function Sidebar({
         )}
         <AccountMenu account={account} />
       </div>
-    </div>
+    </>
   );
 }

@@ -562,7 +562,14 @@ INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id)
   SELECT '${deletedPlace}', '${data[0]!.id}', 'teamspace', '${ids.u}', id FROM app.role WHERE workspace_id IS NULL AND key = 'project_manager';
 INSERT INTO app.trashed_place (place_id, workspace_id, kind) VALUES ('${deletedPlace}', '${data[0]!.id}', 'teamspace');
 INSERT INTO app.workspace_member (workspace_id, user_id, role_id)
-  SELECT '${data[0]!.id}', '${ids.other}', id FROM app.role WHERE workspace_id IS NULL AND key = 'owner';`,
+  SELECT '${data[0]!.id}', '${ids.other}', id FROM app.role WHERE workspace_id IS NULL AND key = 'owner';
+UPDATE app.auth_user SET two_factor_enabled = true WHERE id = '${ids.other}';
+INSERT INTO app.auth_two_factor (secret, backup_codes, user_id, verified) VALUES ('s', 'b', '${ids.other}', true);
+INSERT INTO app.public_share (id, workspace_id, place_id, token)
+  VALUES (gen_random_uuid(), '${data[0]!.id}', '${closed}', '${randomUUID()}');
+INSERT INTO app.invitation (email, token_hash, expires_at, workspace_id, role_id)
+  SELECT 'gast-lists-${run}@buketz.test', '${randomUUID()}', now() + interval '1 day', '${data[0]!.id}', id
+    FROM app.role WHERE workspace_id IS NULL AND key = 'guest';`,
     );
     expect(out).not.toContain("ERROR");
     const drawn = await fetch(
@@ -619,6 +626,8 @@ INSERT INTO app.workspace_member (workspace_id, user_id, role_id)
           .replace("{boardId}", board)
           .replace("{number}", "1")
           .replace("{groupId}", group)
+          .replace("{accountId}", ids.u)
+          .replace("{placeId}", projects[0]!)
           .replace(
             "{webhookId}",
             path.includes("/bases/") ? baseWebhook : webhook,
@@ -651,9 +660,10 @@ INSERT INTO app.workspace_member (workspace_id, user_id, role_id)
       const who: Record<string, string> =
         /\/webhooks|\/access$|\/trash\/places$/.test(path)
           ? { Cookie: cookies.u }
-          : // The files of all places that may go are only for an owner.
+          : // The files of all places that may go are only for an owner, who has the second factor here that the
+            // overview of access needs.
             bearer(
-              /\/workspaces\/[^/]+\/file-cleanup$/.test(path)
+              /\/workspaces\/[^/]+\/(file-cleanup$|access\/)/.test(path)
                 ? tok.other.token
                 : tok.u.token,
             );

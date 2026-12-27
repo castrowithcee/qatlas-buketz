@@ -6,9 +6,15 @@ import { errorFields, log } from "@/lib/log";
 import { pushContact, readPushKey } from "@/lib/notifications/push/key";
 import { readNewRelease, type NewRelease } from "@/lib/releases";
 import { readFacts } from "./facts";
-import { judge, type Facts, type Services } from "./judge";
-import { askServices } from "./probes";
-import type { Reason } from "./reasons";
+import {
+  judge,
+  type Facts,
+  type Probes,
+  type Services,
+  type Surroundings,
+} from "./judge";
+import { askServices, lastProbes } from "./probes";
+import { isTrouble, type Reason } from "./reasons";
 
 export type { Services, ServiceState } from "./judge";
 
@@ -72,14 +78,26 @@ function pushReason(): Reason | null {
   return key === "invalid" || !pushContact() ? "push_misconfigured" : null;
 }
 
+const surroundings = (): Surroundings => ({
+  push: pushReason(),
+  filesAtProvider: process.env.STORAGE_DRIVER === "s3",
+});
+
+type Refusal = Exclude<GetInstanceOverviewResult["status"], "ok">;
+
+async function refusalOf(actor: Actor): Promise<Refusal | null> {
+  if (actor.tokenId) return "token_not_allowed";
+  const { admin, totp } = await getInstanceAdminStatus(actor.accountId);
+  if (!admin) return "forbidden";
+  return totp ? null : "totp_required";
+}
+
 /** Only in person, like the rest of the administration of the instance. The database checks it again. */
 export async function getInstanceOverview(
   actor: Actor,
 ): Promise<GetInstanceOverviewResult> {
-  if (actor.tokenId) return { status: "token_not_allowed" };
-  const { admin, totp } = await getInstanceAdminStatus(actor.accountId);
-  if (!admin) return { status: "forbidden" };
-  if (!totp) return { status: "totp_required" };
+  const refusal = await refusalOf(actor);
+  if (refusal) return { status: refusal };
   const [{ accounts, storage }, probes, facts, release] = await Promise.all([
     withActingAccount(actor, async (client) => {
       const { rows } = await client.query<{
@@ -103,10 +121,35 @@ export async function getInstanceOverview(
         ...storage,
         freeBytes: free === null ? null : Math.round(free / GB) * GB,
       },
-      services: judge(probes, facts, {
-        push: pushReason(),
-        filesAtProvider: process.env.STORAGE_DRIVER === "s3",
-      }),
+      services: judge(probes, facts, surroundings()),
     },
   };
+}
+
+/** Stands in while nobody has asked the services: what is not known is no trouble. */
+function notAsked(at = new Date()): Probes {
+  return {
+    database: { value: { responseMs: 0 }, at },
+    storage: { value: { freeBytes: null }, at },
+    virusScan: { value: { signaturesFrom: at }, at },
+    mail: { value: { reason: null }, at },
+    liveEditing: { value: { reason: null }, at },
+  };
+}
+
+/**
+ * Whether the overview knows of a trouble: from what it last found when somebody opened it, and from
+ * what stands in the database now. It asks no service itself, because every page of an instance admin
+ * wants to know. Null for everybody who does not get the overview.
+ */
+export async function hasInstanceTrouble(
+  actor: Actor,
+): Promise<boolean | null> {
+  if (await refusalOf(actor)) return null;
+  const services = judge(
+    lastProbes() ?? notAsked(),
+    await factsInTime(),
+    surroundings(),
+  );
+  return Object.values(services).some(({ status }) => isTrouble(status));
 }

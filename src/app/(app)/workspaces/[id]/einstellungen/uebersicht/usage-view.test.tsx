@@ -130,11 +130,12 @@ describe("UsageView", () => {
     const link = (name: RegExp) =>
       screen.getByRole("link", { name }).getAttribute("href");
     expect(link(/Externe mit Konto.*Nadja Hein.*1/)).toBe(
-      "/workspaces/w/mitglieder",
+      "/workspaces/w/zugriffe?sicht=externe",
     );
+    expect(link(/^Zugriffe$/)).toBe("/workspaces/w/zugriffe?sicht=externe");
     expect(link(/Offene Einladungen.*2/)).toBe("/workspaces/w/mitglieder");
     expect(link(/Öffentliche Links.*Hilfe.*1/)).toBe(
-      "/workspaces/w/einstellungen/freigaben",
+      "/workspaces/w/zugriffe?sicht=links",
     );
   });
 
@@ -146,9 +147,11 @@ describe("UsageView", () => {
       openInvitations: null,
       endsPublicLinks: false,
     });
-    const section = screen.getByRole("heading", {
-      name: "Zugriff von außen",
-    }).parentElement!;
+    const section = screen
+      .getByRole("heading", {
+        name: "Zugriff von außen",
+      })
+      .closest("section")!;
     expect(within(section).queryByRole("link")).toBeNull();
     expect(section.textContent).not.toContain("Einladungen");
     expect(section.textContent).toContain("Externe mit Konto1");

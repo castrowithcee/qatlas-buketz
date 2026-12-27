@@ -249,6 +249,8 @@ async function said(response: Response): Promise<string> {
 /** The ids for every parameter of a path. What is not here is none that a new operation may have. */
 const PARAMETERS: Record<string, (path: string) => string[]> = {
   workspaceId: () => [ws.own],
+  accountId: () => [ids.guest],
+  placeId: () => [team.teamspace],
   projectId: () => [team.project],
   teamspaceId: () => [team.teamspace],
   personalId: () => [other.area],

@@ -38,6 +38,18 @@
   --notice: light-dark(#7c4a03, #efc06f);
   --notice-soft: light-dark(#fcf1dc, #34280f);
 
+  /* The frame of the instance, told apart from the one for working. */
+  --instance: light-dark(#1d3a3c, #bcd6d4);
+  --instance-fg: light-dark(#ffffff, #0a1516);
+  --instance-ground: light-dark(#dfe9e8, #0a1516);
+  --instance-strip: light-dark(#dfe9e8, #12282a);
+  --instance-hover: light-dark(#d2dfde, #16282a);
+  --instance-active: light-dark(#c5d6d4, #1f3638);
+  --instance-border: light-dark(#c5d4d2, #1f3335);
+  --instance-control: light-dark(#5f6f70, #7a8c8d);
+  --instance-muted: light-dark(#465657, #a9b8b9);
+  --instance-faint: light-dark(#485859, #9aabac);
+
   /* A variable of a formula, also the innermost of its brackets. */
   --variable: light-dark(#0a6579, #6fd0e4);
   --variable-soft: light-dark(#dff3f7, #12323a);
@@ -97,6 +109,16 @@
 
   /* Smallest target: compact for a mouse, 44px at the default text size for a finger. */
   --target: 2rem;
+}
+
+[data-instance] {
+  --ground: var(--instance-ground);
+  --hover: var(--instance-hover);
+  --active: var(--instance-active);
+  --border: var(--instance-border);
+  --control: var(--instance-control);
+  --muted: var(--instance-muted);
+  --faint: var(--instance-faint);
 }
 
 @media (pointer: coarse) {

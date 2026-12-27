@@ -37,6 +37,12 @@ COMMIT;`);
   await expect(outside).toBeVisible();
   const invitations = page.getByRole("link", { name: /Offene Einladungen/ });
   await expect(invitations).toHaveAttribute("href", /\/mitglieder$/);
+  await expect(
+    page.getByRole("link", { name: /Externe mit Konto/ }),
+  ).toHaveAttribute("href", /\/zugriffe\?sicht=externe$/);
+  await expect(
+    page.getByRole("link", { name: /Öffentliche Links/ }),
+  ).toHaveAttribute("href", /\/zugriffe\?sicht=links$/);
 
   await page.setViewportSize({ width: 375, height: 700 });
   await page.emulateMedia({ colorScheme: "dark" });
