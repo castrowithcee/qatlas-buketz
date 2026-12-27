@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect, hydrated, sql, test } from "./fixtures";
+import { expect, hydrated, openBeside, sql, test } from "./fixtures";
 
 /** Chooses from a menu with the keyboard: the button in a row shows only below a mouse. */
 async function choose(page: Page, button: string, item: string) {
@@ -17,9 +17,11 @@ test("refuses an upload beyond the storage limit and says why", async ({
   sql(`INSERT INTO app.auth_two_factor (secret, backup_codes, user_id, verified) VALUES ('s', 'b', '${member.userId}', true);
 UPDATE app.auth_user SET two_factor_enabled = true WHERE id = '${member.userId}';
 INSERT INTO app.instance_admin (user_id) VALUES ('${member.userId}');`);
-  const limit = page.getByRole("combobox", {
-    name: `Grenze für ${member.workspace.name}`,
-  });
+  const limitOn = (shown: Page) =>
+    shown.getByRole("combobox", {
+      name: `Grenze für ${member.workspace.name}`,
+    });
+  const limit = limitOn(page);
   try {
     await member.signIn();
     await page.goto("/admin");
@@ -52,10 +54,10 @@ INSERT INTO app.instance_admin (user_id) VALUES ('${member.userId}');`);
       page.getByText("Der Workspace hat seine Speichergrenze erreicht."),
     ).toBeVisible();
 
-    await page.goto("/admin/speicher");
-    await hydrated(limit);
-    await limit.selectOption({ label: "Ohne Grenze" });
-    await expect(page.getByText("Gespeichert.")).toBeVisible();
+    const admin = await openBeside(page, "/admin/speicher");
+    await hydrated(limitOn(admin));
+    await limitOn(admin).selectOption({ label: "Ohne Grenze" });
+    await expect(admin.getByText("Gespeichert.")).toBeVisible();
   } finally {
     // Also after a failure: no limit and no admin stay behind.
     sql(`DELETE FROM app.workspace_storage_limit WHERE workspace_id = '${member.workspace.id}';
