@@ -114,7 +114,7 @@ export function ModeBarItem({
           {hasTrouble && <span className="sr-only">{TROUBLE}</span>}
         </span>
         {hasTrouble && (
-          <TroubleDot className="absolute top-1.5 left-1/2 ml-2.5" />
+          <TroubleDot className="absolute top-1.5 right-[max(0px,calc(50%-1.125rem))]" />
         )}
       </Link>
     </li>
