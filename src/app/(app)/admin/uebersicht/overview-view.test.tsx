@@ -1,5 +1,11 @@
 // @vitest-environment happy-dom
-import { cleanup, render, screen, within } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import type { InstanceOverview, Services } from "@/lib/instance-overview";
 import {
@@ -28,6 +34,7 @@ const services: Services = {
 };
 const overview: InstanceOverview = {
   version: "1.2.3",
+  release: null,
   accounts: { total: 5, locked: 1, guests: 2 },
   storage: {
     calculatedAt: at,
@@ -130,5 +137,39 @@ describe("OverviewView", () => {
     expect(table.getByText("Wird berechnet")).toBeTruthy();
     expect(table.queryByRole("link")).toBeNull();
     expect(container.textContent).toContain(STORAGE_NOTE);
+  });
+});
+
+describe("OverviewView with a newer version", () => {
+  const release = (notes: string[]) => ({
+    ...overview,
+    release: { version: "1.3.0", notes, checkedAt: at },
+  });
+  const open = (notes: string[]) => {
+    render(<OverviewView overview={release(notes)} timeZone="Europe/Berlin" />);
+    fireEvent.click(
+      screen.getByRole("button", { name: "1.3.0 ist verfügbar" }),
+    );
+    return screen.getByRole("dialog", { name: "Version 1.3.0" });
+  };
+
+  it("has no hint without one", () => {
+    show();
+    expect(screen.queryByRole("button", { name: /verfügbar/ })).toBeNull();
+  });
+
+  it("shows what is new as plain text and the next step", () => {
+    const dialog = open(["<b>Neu</b> https://example.com"]);
+    expect(within(dialog).getByRole("listitem").textContent).toBe(
+      "<b>Neu</b> https://example.com",
+    );
+    expect(dialog.querySelector("b, a")).toBeNull();
+    expect(dialog.textContent).toContain("Sichere die Instanz");
+  });
+
+  it("shows only the version and the next step without notes", () => {
+    const dialog = open([]);
+    expect(within(dialog).queryByRole("list")).toBeNull();
+    expect(dialog.textContent).toContain("Nächster Schritt:");
   });
 });

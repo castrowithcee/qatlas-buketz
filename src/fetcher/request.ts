@@ -131,6 +131,7 @@ function send(
   target: Target,
   accept: string,
   signal: AbortSignal,
+  compressed: boolean,
 ): Promise<IncomingMessage> {
   const { url, host } = target;
   return untilAborted(
@@ -144,7 +145,7 @@ function send(
           Host: url.host,
           "User-Agent": USER_AGENT,
           Accept: accept,
-          "Accept-Encoding": "gzip, br",
+          ...(compressed && { "Accept-Encoding": "gzip, br" }),
           Connection: "close",
         },
       });
@@ -210,6 +211,8 @@ export async function fetchResource(
     signal: AbortSignal;
     /** Refuses a type before the body is read. */
     wants?: (contentType: string) => boolean;
+    /** False sends no Accept-Encoding. */
+    compressed?: boolean;
   },
   network: Network,
 ): Promise<Resource> {
@@ -224,7 +227,13 @@ export async function fetchResource(
     const destroy = () => void socket.destroy();
     signal.addEventListener("abort", destroy, { once: true });
     try {
-      const response = await send(socket, target, options.accept, headerSignal);
+      const response = await send(
+        socket,
+        target,
+        options.accept,
+        headerSignal,
+        options.compressed ?? true,
+      );
       response.on("error", () => {});
       const status = response.statusCode ?? 0;
       const location = response.headers.location;

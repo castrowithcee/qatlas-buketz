@@ -1,7 +1,8 @@
-/** The HTTP interface of the fetcher: POST /preview {"url"} and GET /health. */
+/** The HTTP interface of the fetcher: POST /preview {"url"}, GET /release and GET /health. */
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import { errorFields, log } from "@/lib/log";
 import { DEFAULT_OPTIONS, fetchPreview, type PreviewOptions } from "./preview";
+import { fetchRelease } from "./release";
 
 const MAX_CONCURRENT = 4;
 const MAX_REQUEST_BYTES = 16 * 1024;
@@ -39,12 +40,21 @@ export function createFetcherServer(
     if (request.method === "GET" && request.url === "/health") {
       return answer(200, { status: "ok" });
     }
-    if (request.method !== "POST" || request.url !== "/preview") {
+    // Matched as a whole: a release request takes no address and no parameter.
+    const release = request.method === "GET" && request.url === "/release";
+    if (!release && (request.method !== "POST" || request.url !== "/preview")) {
       return answer(404, { status: "not-found" });
     }
     if (running >= maxConcurrent) return answer(503, { status: "busy" });
     running++;
     void (async () => {
+      if (release) {
+        const found = await fetchRelease(options);
+        if (found.status === "unavailable") {
+          log("info", "release unavailable", { reason: found.reason });
+        }
+        return answer(200, found);
+      }
       const url = await readUrl(request);
       if (url === null) return answer(400, { status: "bad-request" });
       const { host, ...preview } = await fetchPreview(url, options);
@@ -54,7 +64,7 @@ export function createFetcherServer(
       answer(200, preview);
     })()
       .catch((error) => {
-        log("error", "preview failed", errorFields(error));
+        log("error", "fetch failed", errorFields(error));
         if (!response.headersSent) answer(500, { status: "error" });
       })
       .finally(() => running--);

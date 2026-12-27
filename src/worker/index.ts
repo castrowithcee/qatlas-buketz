@@ -37,6 +37,7 @@ import {
 import { errorFields, log } from "@/lib/log";
 import { tendDepartures } from "@/lib/personal/worker";
 import { PLACE_PURGE_JOB } from "@/lib/places/purge";
+import { checkForRelease } from "@/lib/releases";
 import {
   indexWaitingEntries,
   rebuildSearchStep,
@@ -328,6 +329,7 @@ async function main(): Promise<void> {
       refreshWorkspaceUsage(() => stopping),
     ),
     watchDates("storage of the instance", refreshInstanceStorage),
+    watchDates("check for a new version", checkForRelease),
     watchDates("state of services", reportServices, REPORT_INTERVAL_MS),
     runJobs({ only: PAGE_IMPORT_JOB }, 1),
     runJobs({ only: BASE_IMPORT_JOB }, 1),

@@ -38,6 +38,11 @@ export const INSTANCE_SETTINGS = {
     schema: z.boolean(),
     fallback: true as boolean,
   },
+  // Asks GitHub once a day for the newest release of Buketz, see src/lib/releases.
+  "release_check.enabled": {
+    schema: z.boolean(),
+    fallback: true as boolean,
+  },
   // The operator backs up in another way than with the service "backup", so its age is no trouble.
   "backup.external": {
     schema: z.boolean(),

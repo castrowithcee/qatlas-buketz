@@ -42,6 +42,7 @@ export const IN_NO_WORKSPACE: Record<string, string> = {
   push_key: "of the instance",
   rate_limit_counter: "counts by account, token or address",
   rate_limit_place: "counts by account, token or address",
+  release_check: "of the instance",
   search_kind: "the same for all",
   search_rebuild: "where the worker is",
   search_waiting_entry: "a note for the worker, goes with its entry",
