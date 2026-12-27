@@ -284,6 +284,33 @@ ROLLBACK;`,
       guests: before.guests - 1,
       locked: before.locked + 1,
     });
+    // The list behind the number leaves the locked guest out as well.
+    const email = sql(
+      `SELECT email FROM app.auth_user WHERE id = '${people.guest}'`,
+    );
+    const list = await fetch(
+      new URL(
+        `/admin/konten?status=gaeste&suche=${encodeURIComponent(email)}`,
+        baseUrl,
+      ),
+      { headers: { Cookie: cookies.boss! } },
+    );
+    expect(list.status).toBe(200);
+    expect(await list.text()).not.toContain(`data-account="${people.guest}"`);
+  });
+
+  it("show the start page to an instance admin alone", async () => {
+    const start = async (who: Caller) =>
+      (
+        await fetch(new URL("/admin/uebersicht", baseUrl), {
+          headers: { Cookie: cookies[who]! },
+        })
+      ).status;
+    // Two members, somebody without a workspace and the owner of another one.
+    for (const who of ["anna", "ben", "nobody", "outsider"] as const) {
+      expect(await start(who), who).toBe(404);
+    }
+    expect(await start("boss")).toBe(200);
   });
 
   it("count images of link previews in steps, by the worker", async () => {

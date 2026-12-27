@@ -15,7 +15,17 @@ ${forget}`);
   try {
     await page.setViewportSize({ width: 375, height: 800 });
     await member.signIn();
+    const state = page.getByRole("region", { name: "Zustand" });
     const states = page.getByRole("list", { name: "Zustand der Dienste" });
+    // A phone keeps the running services behind a button.
+    const openServices = async () => {
+      const toggle = state.getByRole("button", {
+        name: /^(\d+ )?Dienste? /,
+      });
+      await hydrated(toggle);
+      await toggle.click();
+      await expect(states).toBeVisible();
+    };
     const noOverflow = async () =>
       expect(
         await page.evaluate(
@@ -26,9 +36,14 @@ ${forget}`);
       ).toBe(0);
 
     await page.goto("/admin/uebersicht");
-    await expect(states.getByRole("heading")).toContainText(
-      Object.values(SERVICE_LABELS),
-    );
+    await openServices();
+    // The last backup has a tile of its own.
+    for (const [service, label] of Object.entries(SERVICE_LABELS)) {
+      if (service === "backup") continue;
+      await expect(
+        state.getByRole("heading", { name: new RegExp(`^${label}:`) }),
+      ).toBeVisible();
+    }
     await noOverflow();
 
     await page.goto("/admin/einstellungen");
@@ -43,7 +58,7 @@ ${forget}`);
     ).toBeVisible();
 
     await goTo(page, "/admin/uebersicht");
-    await expect(states).toContainText(`${external}.`);
+    await expect(page.getByRole("main")).toContainText(`${external}.`);
     await noOverflow();
   } finally {
     sql(`${forget}
