@@ -54,6 +54,7 @@ async function selectUploading(
 export async function beginBaseUpload(
   actor: Actor,
   importId: string,
+  size: number | null = null,
 ): Promise<{ status: "begun"; upload: PendingBaseUpload } | BaseUploadRefusal> {
   if (!UUID.test(importId)) return { status: "not_found" };
   return withActingAccount(actor, async (client) => {
@@ -70,7 +71,7 @@ export async function beginBaseUpload(
         personalId: null,
         baseId,
       },
-      1,
+      [size],
     );
     return {
       status: "begun" as const,

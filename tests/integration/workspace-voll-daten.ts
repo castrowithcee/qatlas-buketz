@@ -266,7 +266,8 @@ INSERT INTO app.audit_alert_line (alert_id, line_id, place_id, contents) VALUES 
 INSERT INTO app.notification (id, account_id, event, events, workspace_id, audit_series) VALUES ('${id("audit notification")}', '${owner}', 'mass_action', '{mass_action}', '${ws}', '${id("audit series")}');
 INSERT INTO app.workspace_usage (workspace_id, calculated_at, members, guests, projects, archived_projects, pages, places_bytes, trash_bytes, other_bytes, weekly_at, first_day, last_day)
   VALUES ('${ws}', now(), 3, 0, 1, 0, 1, 1, 1, 1, now(), '2026-01-01', '2026-01-07') ON CONFLICT DO NOTHING;
-INSERT INTO app.workspace_usage_place (place_id, workspace_id, bytes) VALUES ('${id("project")}', '${ws}', 1) ON CONFLICT DO NOTHING;`;
+INSERT INTO app.workspace_usage_place (place_id, workspace_id, bytes) VALUES ('${id("project")}', '${ws}', 1) ON CONFLICT DO NOTHING;
+INSERT INTO app.workspace_storage_limit (workspace_id, max_bytes) VALUES ('${ws}', 1073741824);`;
 
   // Last, because the membership ends with it and nothing is added to the area any more.
   const departure = `DELETE FROM app.workspace_member WHERE workspace_id = '${ws}' AND user_id = '${leaver}';`;

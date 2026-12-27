@@ -52,6 +52,7 @@ vi.mock("./idempotency", () => ({ runPrepared }));
 
 const { apiRoute } = await import("./route");
 const { ApiError, errors, errorResponse } = await import("./errors");
+const { StorageLimitError } = await import("@/lib/db/storage-limit");
 
 const ok = () => Response.json({ ok: true });
 const session = { via: "session", actor: { accountId: ACCOUNT } };
@@ -277,6 +278,31 @@ describe("apiRoute", () => {
     expect(handler).not.toHaveBeenCalled();
     const read = await call(apiRoute({ access: "any" }, handler));
     expect(read.status).toBe(200);
+  });
+
+  it("answers 507 when the workspace takes no more contents, without a number", async () => {
+    authenticateRequest.mockResolvedValue(token);
+    log.mockClear();
+    const response = await call(
+      apiRoute({ access: "any" }, () => {
+        throw new StorageLimitError();
+      }),
+      { method: "POST" },
+    );
+    expect(response.status).toBe(507);
+    const { error } = await response.json();
+    expect(error).toEqual({
+      code: "storage_limit_reached",
+      message: expect.any(String),
+      next: expect.stringContaining("instance admin"),
+    });
+    expect(JSON.stringify(error)).not.toMatch(/\d|personal/i);
+    // Nobody has to look after it.
+    expect(log).toHaveBeenCalledExactlyOnceWith(
+      "info",
+      "api error response",
+      expect.objectContaining({ code: "storage_limit_reached" }),
+    );
   });
 
   it("turns an ApiError into its status and hides other faults", async () => {

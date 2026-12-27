@@ -20,6 +20,10 @@ const WITHOUT_SOURCE: Record<string, string> = {
     "account_event inspection inspection_event inspection_setting",
   ),
   ...because(
+    "of the instance admin, told in app.account_event",
+    "workspace_storage_limit",
+  ),
+  ...because(
     "a part of its object that has a history there or ends with it",
     `task_parent task_dependency task_label task_attachment task_reference object_link field_value
      page_reference page_file_usage page_base_usage base_entry_link_with_trash base_entry_description base_entry_file
@@ -41,7 +45,8 @@ const WITHOUT_SOURCE: Record<string, string> = {
   ...because(
     "derived from what is told itself",
     `search_entry search_plain search_section search_trash_entry search_word search_word_round file_text file_mention
-     link_preview mention_count base_app_entry_count workspace_usage workspace_usage_place`,
+     link_preview mention_count base_app_entry_count workspace_usage workspace_usage_place
+     workspace_storage_change`,
   ),
   ...because(
     "work of the server, which ends by itself",

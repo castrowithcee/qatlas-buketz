@@ -251,6 +251,6 @@ export const persoenlichEndpoints: Endpoint[] = [
     query: placeFileCreationQuerySchema,
     body: "binary",
     responses: { 201: fileSchema },
-    errors: [413],
+    errors: [413, 507],
   },
 ];

@@ -29,7 +29,8 @@ import { FILE_WITH_VERSION } from "./shown";
  * An upload runs in steps, because no transaction may stay open while the content arrives:
  * beginUpload registers it as pending, receiveUpload streams it into the storage, releaseUpload
  * makes it a version after checking everything again. Whoever does not get that far calls
- * discardUpload. If the process dies in between, cleanUpFiles does it later. Others see the version
+ * discardUpload. If the process dies in between, cleanUpFiles does it later. The first and the last
+ * step throw a StorageLimitError when the workspace takes no more contents. Others see the version
  * once the worker has scanned it (scan.ts), or at once when the scan is turned off.
  */
 
@@ -194,32 +195,52 @@ export async function selectContentPlace(
 
 /**
  * Registers contents that are about to be written, so that they leave a trace, and returns their
- * storage keys. What becomes of them takes the entry away in its transaction.
+ * storage keys. What becomes of them takes the entry away in its transaction. sizes has one for each
+ * of them, null when it is not known yet. Fails when the workspace has no room for them, which its
+ * transaction throws as a StorageLimitError.
  */
 export async function registerContents(
   client: PoolClient,
   actor: Actor,
   place: UploadPlace,
-  count: number,
+  sizes: (number | null)[],
 ): Promise<string[]> {
-  const keys = Array.from({ length: count }, createStorageKey);
-  await registerKeys(client, actor, place, keys);
+  const keys = sizes.map(createStorageKey);
+  await insertUploads(client, actor, place, keys, sizes);
   return keys;
 }
 
-/** The same for contents that lie in the storage already and shall become versions of files. */
-export async function registerKeys(
+/**
+ * The same for contents that lie in the storage already and shall become versions of files. They
+ * count there, so they need no room.
+ */
+export const registerKeys = (
   client: PoolClient,
   actor: Actor,
   place: UploadPlace,
   keys: string[],
+): Promise<void> =>
+  insertUploads(
+    client,
+    actor,
+    place,
+    keys,
+    keys.map(() => 0),
+  );
+
+async function insertUploads(
+  client: PoolClient,
+  actor: Actor,
+  place: UploadPlace,
+  keys: string[],
+  sizes: (number | null)[],
 ): Promise<void> {
   await client.query(
     `INSERT INTO file_upload
        (storage_key, workspace_id, project_id, teamspace_id, personal_id, created_by, created_by_token,
-        file_id, base_id)
-     SELECT key, $2::uuid, $3::uuid, $4::uuid, $5::uuid, $6::uuid, $7::uuid, $8::uuid, $9::uuid
-       FROM unnest($1::text[]) AS key`,
+        file_id, base_id, expected_size)
+     SELECT r.key, $2::uuid, $3::uuid, $4::uuid, $5::uuid, $6::uuid, $7::uuid, $8::uuid, $9::uuid, r.size
+       FROM unnest($1::text[], $10::bigint[]) AS r (key, size)`,
     [
       keys,
       place.workspaceId,
@@ -230,14 +251,16 @@ export async function registerKeys(
       actor.tokenId ?? null,
       place.fileId ?? null,
       place.baseId ?? null,
+      sizes,
     ],
   );
 }
 
-/** Registers a pending upload if the actor may make it. */
+/** Registers a pending upload if the actor may make it. size as far as it is known already. */
 export function beginUpload(
   actor: Actor,
   target: UploadTarget,
+  size: number | null = null,
 ): Promise<{ status: "begun"; upload: PendingUpload } | UploadRefusal> {
   return withActingAccount(actor, async (client) => {
     const destination = await findDestination(client, target);
@@ -257,7 +280,7 @@ export function beginUpload(
     }
     const fileId = "fileId" in target ? target.fileId : undefined;
     const place = { ...destination, fileId };
-    const [storageKey] = await registerContents(client, actor, place, 1);
+    const [storageKey] = await registerContents(client, actor, place, [size]);
     return {
       status: "begun" as const,
       upload: { storageKey: storageKey!, target },

@@ -18,7 +18,7 @@ export const POST = apiRoute(
         ...parseInput(placementParamsSchema, context.params, "parameter"),
         ...parseQuery(fileCreationQuerySchema, new URL(context.request.url)),
       }),
-      begin: (target) => beginAttachment(actor, target),
+      begin: (target, size) => beginAttachment(actor, target, size),
       release: async (upload, content) => {
         const result = await releaseAttachment(actor, upload, content);
         return result.status === "released"

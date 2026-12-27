@@ -31,5 +31,12 @@ describe("the workspaces of the instance", () => {
     );
     fireEvent.click(screen.getByRole("menuitem", { name: "Konten zeigen" }));
     expect(router.push).toHaveBeenCalledWith("/admin/konten?suche=Werk+%26+Co");
+    fireEvent.click(
+      screen.getByRole("button", { name: "Aktionen für Werk & Co" }),
+    );
+    fireEvent.click(
+      screen.getByRole("menuitem", { name: "Speichergrenze ändern" }),
+    );
+    expect(router.push).toHaveBeenLastCalledWith("/admin/speicher#workspace-a");
   });
 });

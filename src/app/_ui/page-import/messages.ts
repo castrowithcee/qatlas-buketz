@@ -7,6 +7,7 @@ import type {
   PageProblemCode,
 } from "@/lib/import/pages/rules";
 import type { PreviewOutcome } from "@/lib/import/rules";
+import { STORAGE_LIMIT_MESSAGE } from "../storage-limit-text";
 
 export const STATUS_LABELS: Record<PageImportStatus, string> = {
   uploading: "Hochladen nicht abgeschlossen",
@@ -70,6 +71,7 @@ export const ERROR_TEXTS: Record<PageImportError, string> = {
     "Der Workspace hat keinen aktiven Seitentyp. Lege einen an und versuche es erneut.",
   place_archived:
     "Der Ort wurde während des Imports archiviert. Stelle ihn wieder her und setze den Import fort.",
+  storage_limit_reached: STORAGE_LIMIT_MESSAGE,
   internal: "Etwas ist schiefgegangen. Versuche es erneut.",
 };
 
@@ -78,6 +80,7 @@ export const RETRYABLE: readonly PageImportError[] = [
   "internal",
   "parent_missing",
   "no_page_type",
+  "storage_limit_reached",
 ];
 
 const PROBLEM_TEXTS: Record<PageProblemCode, string> = {

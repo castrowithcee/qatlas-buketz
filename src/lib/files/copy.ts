@@ -76,7 +76,7 @@ export async function copyContents(
       client,
       actor,
       await selectContentPlace(client, placeId),
-      rows.length,
+      rows.map(({ size }) => size),
     );
     return rows.map(({ key, size, ...row }, i) => ({
       from: { key, size },

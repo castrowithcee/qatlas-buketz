@@ -12,6 +12,7 @@ export const EVENT_LABELS = {
   workspace_deleted: "Workspace gelöscht",
   workspace_restored: "Workspace zurückgeholt",
   workspace_purged: "Workspace endgültig gelöscht",
+  storage_limit_changed: "Speichergrenze geändert",
   setting_changed: "Einstellung geändert",
   version_changed: "Andere Version von Buketz",
 };
@@ -38,6 +39,7 @@ export const EVENT_GROUPS = {
       "workspace_deleted",
       "workspace_restored",
       "workspace_purged",
+      "storage_limit_changed",
     ],
   },
   settings: { label: "Einstellungen", actions: ["setting_changed"] },

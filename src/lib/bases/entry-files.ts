@@ -213,6 +213,7 @@ async function checkRoom(
 export async function beginEntryUpload(
   actor: Actor,
   entry: EntryUploadTarget,
+  size: number | null = null,
 ): Promise<
   { status: "begun"; upload: PendingEntryUpload } | EntryUploadRefusal
 > {
@@ -237,7 +238,7 @@ export async function beginEntryUpload(
     },
   );
   if (refusal) return refusal;
-  const begun = await beginUpload(actor, { baseId, name });
+  const begun = await beginUpload(actor, { baseId, name }, size);
   return begun.status === "begun"
     ? { status: "begun", upload: { ...begun.upload, entry } }
     : begun;

@@ -49,8 +49,8 @@ export const POST = apiRoute(
         if (length > MAX_INPUT_BYTES) throwRefusal({ status: "too_large" });
         return importId;
       },
-      begin: async (importId) => {
-        const begun = await beginBaseUpload(actor, importId);
+      begin: async (importId, size) => {
+        const begun = await beginBaseUpload(actor, importId, size);
         return begun.status === "begun" ? begun : throwRefusal(begun);
       },
       release: async (upload, content) => {

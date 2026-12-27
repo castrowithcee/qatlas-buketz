@@ -38,6 +38,8 @@ import { COPY_MAX_BYTES, COPY_MAX_FILES } from "@/lib/pages/rules";
 import type { CopyOnly } from "@/lib/places/target";
 import { COPY_ONLY, type CopyOffer } from "../copy-instead";
 import { placeOf } from "./subject";
+import { StorageLimitError } from "@/lib/db/storage-limit";
+import { STORAGE_LIMIT_MESSAGE } from "../storage-limit-text";
 
 const NAME = z.string().max(1_000);
 const ITEM = z.object({ kind: z.enum(["file", "folder"]), id: z.guid() });
@@ -509,6 +511,18 @@ async function restoreVersion(
   }
 }
 
+/** Copies and earlier versions take storage, which the workspace may refuse. */
+async function storing(work: Promise<FileAnswer>): Promise<FileAnswer> {
+  try {
+    return await work;
+  } catch (error) {
+    if (error instanceof StorageLimitError) {
+      return refused(STORAGE_LIMIT_MESSAGE);
+    }
+    throw error;
+  }
+}
+
 /** Everything the menus of files and folders do, and what their sheets show before. */
 export async function fileAction(input: FileRequest): Promise<FileAnswer> {
   const actor = await currentActor();
@@ -526,11 +540,11 @@ export async function fileAction(input: FileRequest): Promise<FileAnswer> {
     case "restore":
       return restore(actor, asked.ids);
     case "copy":
-      return copy(actor, asked);
+      return storing(copy(actor, asked));
     case "back":
       return putBack(actor, asked);
     case "restoreVersion":
-      return restoreVersion(actor, asked);
+      return storing(restoreVersion(actor, asked));
     default:
       return move(actor, asked);
   }

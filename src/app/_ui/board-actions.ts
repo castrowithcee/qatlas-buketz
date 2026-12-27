@@ -26,6 +26,8 @@ import { listRestoreTargets, type RestoreTarget } from "@/lib/search";
 import { listGuestLinks } from "@/lib/shares";
 import { COPY_ONLY, type CopyOffer } from "./copy-instead";
 import { seenFiles, shownFiles, type ShownFiles } from "./moving-files";
+import { StorageLimitError } from "@/lib/db/storage-limit";
+import { STORAGE_LIMIT_MESSAGE } from "./storage-limit-text";
 
 // What the interface does with boards. The operations check every right themselves.
 
@@ -71,6 +73,9 @@ async function asActor<T>(
     return await work(actor);
   } catch (error) {
     if (error instanceof ConversionError) return refused("busy");
+    if (error instanceof StorageLimitError) {
+      return { status: "refused", message: STORAGE_LIMIT_MESSAGE };
+    }
     throw error;
   }
 }
