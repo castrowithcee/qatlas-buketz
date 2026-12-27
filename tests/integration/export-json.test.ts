@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { z } from "zod";
 import { workspaceExportSchema } from "@/lib/api/endpoints/workspace-export";
 import { createApiTokenValue } from "@/lib/tokens/token";
+import { loggedSince, position } from "./protokoll-daten";
 import { baseUrl, psql, psqlSession, waitFor } from "./stack";
 
 // The export of a workspace as JSON through the API: a small workspace for what it contains and a
@@ -466,6 +467,7 @@ UPDATE app.project SET name = 'Letztes Projekt' WHERE id = '${last}';`);
 
   it("is the only one of its account and one of a few of all", async () => {
     expect(await free("owner")).toBe(200);
+    const before = position();
     const downloads = [await begin("owner")];
     const refused = await send(ws.own, "readOnly");
     expect(refused.status).toBe(429);
@@ -489,6 +491,17 @@ UPDATE app.project SET name = 'Letztes Projekt' WHERE id = '${last}';`);
     }
     // HEAD holds nothing.
     expect((await send(ws.large, "owner", "HEAD")).status).toBe(200);
+
+    // The audit log keeps those that were left half way, and neither the refused ones nor HEAD.
+    const told = loggedSince(ws.large, before);
+    const objects = (who: Name) =>
+      told.filter(({ account }) => account === ids[who]).length;
+    expect(
+      (["owner", "leaver", "revoked", "removed"] as const).map(objects),
+    ).toEqual([LARGE_PROJECTS, LARGE_PROJECTS, LARGE_PROJECTS, 0]);
+    expect(
+      new Set(loggedSince(ws.own, before).map(({ account }) => account)),
+    ).toEqual(new Set([ids.member]));
   });
 
   it.each([

@@ -17,6 +17,9 @@ export const GET = apiRoute(
     );
     const download = await exportTeamspacePages(auth.actor, teamspaceId);
     if (!download) throw errors.notFound();
-    return downloadResponse(request, "application/zip", download);
+    return downloadResponse(request, "application/zip", download, auth.actor, {
+      of: "teamspace_pages",
+      id: teamspaceId,
+    });
   },
 );
