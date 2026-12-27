@@ -47,6 +47,14 @@ export function pushMessage(item: Notification): PushMessage {
         ...item.workspace,
         name: clip(item.workspace.name),
       },
+      // The name of a deleted place is the title of something deleted, which a locked screen does not show.
+      alert: item.alert && {
+        ...item.alert,
+        place:
+          item.alert.place?.state === "available"
+            ? { ...item.alert.place, name: clip(item.alert.place.name) }
+            : null,
+      },
       baseEntryName: clipped(item.baseEntryName),
       baseName: clipped(item.baseName),
       deadlines:

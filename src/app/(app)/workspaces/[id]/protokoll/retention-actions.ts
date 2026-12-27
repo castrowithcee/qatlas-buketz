@@ -31,11 +31,21 @@ export async function changeRetentionAction(
   const actor = await currentActor();
   if (!actor) redirect(SIGN_IN_PATH);
   const { days: months, ...entered } = enteredDays(form);
-  const result = await changeAuditRetention(actor, workspaceId, {
-    months,
-    version: Number(entered.version),
-    confirmed: confirmedFor(form, months),
-  });
+  const [version, was] = entered.version.split(":");
+  const change = (version: number) =>
+    changeAuditRetention(actor, workspaceId, {
+      months,
+      version,
+      confirmed: confirmedFor(form, months),
+    });
+  let result = await change(Number(version));
+  if (result.status === "version_conflict") {
+    // Another setting of the workspace moved the version: this one is as the form showed it.
+    const current = await getAuditRetention(actor, workspaceId);
+    if (current.status === "ok" && String(current.months) === was) {
+      result = await change(current.version);
+    }
+  }
   switch (result.status) {
     case "changed":
       refresh();
@@ -62,7 +72,10 @@ export async function changeRetentionAction(
       return {
         tone: "error",
         message: `Die Einstellungen wurden inzwischen geändert. Gespeichert ist: ${monthsLabel(current.months)}. Erneutes Speichern ersetzt das.`,
-        entered: { ...entered, version: String(result.currentVersion) },
+        entered: {
+          ...entered,
+          version: `${result.currentVersion}:${current.months}`,
+        },
       };
     }
     default:

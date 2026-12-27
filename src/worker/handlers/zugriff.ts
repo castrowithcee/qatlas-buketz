@@ -2,6 +2,7 @@ import {
   mailChangedPassword,
   PASSWORD_MAIL_JOB,
 } from "@/lib/accounts/password-mail";
+import { AUDIT_COUNT_JOB, countAuditEntry } from "@/lib/audit/count";
 import { purgeAuditLog } from "@/lib/audit/purge";
 import { INSPECTION_MAIL_JOB } from "@/lib/inspection/job";
 import { mailInspectedMember, purgeInspections } from "@/lib/inspection/worker";
@@ -17,6 +18,7 @@ export const zugriffHandlers: JobHandlers = {
   "inspections.cleanup": purgeInspections,
   "audit_log.cleanup": (_payload, _lastAttempt, stopping) =>
     purgeAuditLog(stopping),
+  [AUDIT_COUNT_JOB]: (payload) => countAuditEntry(payload),
   [PASSWORD_MAIL_JOB]: (payload) => mailChangedPassword(payload),
   [INSPECTION_MAIL_JOB]: (payload) => mailInspectedMember(payload),
 };

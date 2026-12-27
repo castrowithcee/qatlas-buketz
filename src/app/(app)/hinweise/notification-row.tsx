@@ -127,7 +127,9 @@ export function NotificationRow({
   return (
     <li className="group border-rule hover:bg-raise relative grid grid-cols-[1.625rem_minmax(0,1fr)_auto] content-start items-start gap-x-3 gap-y-1 border-t px-1 py-3 md:grid-cols-[1.625rem_minmax(0,1fr)_auto_auto_auto]">
       <span aria-hidden="true" className="flex justify-center">
-        {item.actor ? (
+        {item.massAction ? (
+          <Icon name="warning" className="text-notice size-4" />
+        ) : item.actor ? (
           <Avatar
             name={item.actor.account?.name ?? "?"}
             id={item.actor.account?.id}

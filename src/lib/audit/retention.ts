@@ -1,12 +1,8 @@
 import { z } from "zod";
 import type { Actor } from "@/lib/auth/actor";
-import { withActingAccount } from "@/lib/db";
-import {
-  clientWorkspaceAdministrationDenied,
-  type AdministrationDenied,
-} from "@/lib/permissions";
+import type { AdministrationDenied } from "@/lib/permissions";
 import { whole } from "@/lib/workspaces/trash";
-import { read } from ".";
+import { asOwner, read } from ".";
 
 /**
  * How long a workspace keeps its audit log. Read by whoever reads the log, changed only by an owner in person with a
@@ -56,15 +52,7 @@ export async function changeAuditRetention(
 ): Promise<ChangeAuditRetentionResult> {
   const months = monthsSchema.safeParse(input.months);
   if (!months.success) return { status: "invalid" };
-  return withActingAccount(actor, async (client) => {
-    const denied =
-      (await clientWorkspaceAdministrationDenied(
-        client,
-        actor,
-        workspaceId,
-        "places.manage",
-      )) ?? (actor.tokenId === undefined ? null : "forbidden");
-    if (denied) return { status: denied };
+  return asOwner(actor, workspaceId, async (client) => {
     const { rows } = await client.query<{
       result: Exclude<
         ChangeAuditRetentionResult,

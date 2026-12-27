@@ -32,7 +32,8 @@ export function TrashDaysForm({
   version: string;
   /** The most days that can be entered. */
   max: number;
-  unlimited: boolean;
+  /** A text names the choice without end. */
+  unlimited: boolean | string;
   /** Beyond this many days the consequences are named. */
   warnAbove?: number;
   /** In a row that already names it: choice and button share a line. */
@@ -80,7 +81,14 @@ export function TrashDaysForm({
       name: unit.label(value),
     })),
     { id: "own", name: unit.own },
-    ...(unlimited ? [{ id: "unlimited", name: "Unbegrenzt" }] : []),
+    ...(unlimited
+      ? [
+          {
+            id: "unlimited",
+            name: unlimited === true ? "Unbegrenzt" : unlimited,
+          },
+        ]
+      : []),
   ];
   return (
     <form

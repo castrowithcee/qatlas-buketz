@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { AUDIT_COUNT_JOB } from "@/lib/audit/count";
 import { carryOutNextRun, raiseDueAutomations } from "@/lib/automations";
 import { BASE_CONVERSION_JOB } from "@/lib/bases/conversion-job";
 import { FORMULA_JOB } from "@/lib/bases/formula-results";
@@ -304,6 +305,7 @@ async function main(): Promise<void> {
           INSPECTION_MAIL_JOB,
           DOMAIN_MAIL_JOB,
           PASSWORD_MAIL_JOB,
+          AUDIT_COUNT_JOB,
         ],
       },
       1,
@@ -343,6 +345,8 @@ async function main(): Promise<void> {
     runJobs({ only: INSPECTION_MAIL_JOB }, 1),
     runJobs({ only: DOMAIN_MAIL_JOB }, 1),
     runJobs({ only: PASSWORD_MAIL_JOB }, 1),
+    // Owners hear within a minute that much was deleted, whatever else there is to do.
+    runJobs({ only: AUDIT_COUNT_JOB }, 1),
   ]);
 
   clearInterval(heartbeat);

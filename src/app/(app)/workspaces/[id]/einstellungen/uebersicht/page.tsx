@@ -8,6 +8,8 @@ import { TOTP_SETUP_PATH } from "@/lib/auth/routes";
 import { getExternalAccess } from "@/lib/workspaces/external-access";
 import { getWorkspaceUsage } from "@/lib/workspaces/usage";
 import { currentActor } from "../../../../own-workspaces";
+import { readAlertHints } from "../../protokoll/alert-data";
+import { AlertHints } from "../../protokoll/alert-hints";
 import { RECENT_LINES, RecentSection } from "./recent-section";
 import { UsageView } from "./usage-view";
 
@@ -33,11 +35,15 @@ export default async function WorkspaceUsagePage({
     after: null,
   });
   const timeZone = await getTimeZone(actor);
+  const now = new Date().toISOString();
+  // Only for an owner.
+  const hints = await readAlertHints(actor, id, now, timeZone);
 
   return (
     <AppPage title="Übersicht">
       {/* Room for the two columns, which the narrow page has not. */}
       <div data-wide className="flex w-full max-w-[67.5rem] flex-col gap-6">
+        {hints && <AlertHints workspaceId={id} {...hints} />}
         <UsageView
           workspaceId={id}
           usage={result.usage}
@@ -48,7 +54,7 @@ export default async function WorkspaceUsagePage({
               <RecentSection
                 workspaceId={id}
                 lines={recent.items}
-                now={new Date().toISOString()}
+                now={now}
                 timeZone={timeZone}
               />
             )

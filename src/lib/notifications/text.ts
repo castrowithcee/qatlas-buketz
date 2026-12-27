@@ -15,9 +15,10 @@ import {
   taskPath,
   workspaceProjectsPath,
   teamspacePath,
+  workspaceLogPath,
 } from "@/lib/auth/routes";
 import { DEFAULT_TIME_ZONE } from "@/lib/accounts/time-zone-rules";
-import type { NotifiedInspection, Notification } from "./index";
+import type { NotifiedAlert, NotifiedInspection, Notification } from "./index";
 import type { InspectionRule } from "@/lib/inspection/rules";
 import type { NotificationEvent } from "./rules";
 
@@ -131,6 +132,72 @@ function inspectionText(
     : `hat Zugriff auf ${area}, seit ${day(item.openedAt!)}, ${until}${reason}`;
 }
 
+export const ALERT_VERBS: Record<NotifiedAlert["action"], string> = {
+  deleted: "gelöscht",
+  moved: "verschoben",
+  exported: "exportiert",
+};
+const ALERT_PLACES = {
+  project: "im Projekt",
+  teamspace: "im Teamspace",
+  base: "in der Base",
+};
+
+/** How long it went on, after "innerhalb von". */
+export function alertDuration(startedAt: string, endedAt: string): string {
+  const minutes = Math.max(
+    1,
+    Math.ceil((Date.parse(endedAt) - Date.parse(startedAt)) / 60_000),
+  );
+  return minutes === 1
+    ? "einer Minute"
+    : minutes < 120
+      ? `${minutes} Minuten`
+      : `${Math.round(minutes / 60)} Stunden`;
+}
+
+/** Where it happened. A place that may not be told is only counted; null when there is none. */
+export function alertWhere(
+  place: NotifiedAlert["place"],
+  morePlaces: number,
+): string | null {
+  const placeName =
+    place?.kind && place.name
+      ? `${ALERT_PLACES[place.kind]} „${place.name}“`
+      : null;
+  const further =
+    morePlaces === 1
+      ? "an einem weiteren Ort"
+      : `an ${morePlaces} weiteren Orten`;
+  if (placeName) {
+    return [placeName, ...(morePlaces > 0 ? [further] : [])].join(" und ");
+  }
+  return morePlaces > 0 ? `an ${morePlaces + 1} Orten` : null;
+}
+
+export const alertContents = (contents: number): string =>
+  `${contents.toLocaleString("de-DE")} ${contents === 1 ? "Inhalt" : "Inhalte"}`;
+
+/** Follows the name of who acted. A place that may not be told is only counted. */
+function alertText(
+  { actor, action, contents, place, morePlaces, ...alert }: NotifiedAlert,
+  named: boolean,
+): string {
+  const where = alertWhere(place, morePlaces);
+  const what = [
+    ...(actor.type === "automation" ? ["durch eine Regel"] : []),
+    `innerhalb von ${alertDuration(alert.startedAt, alert.endedAt)}`,
+    alertContents(contents),
+    ...(where ? [where] : []),
+    ALERT_VERBS[action],
+  ].join(" ");
+  const more =
+    alert.open > 1
+      ? ` ${alert.open === 2 ? "Ein früherer Vorgang ist" : `${alert.open - 1} frühere Vorgänge sind`} noch nicht geprüft.`
+      : "";
+  return `${named ? "hat" : "Jemand ohne Konto hat"} ${what}.${more} Ab wann Buketz das meldet, stellst du im Protokoll unter „Protokoll einstellen“ ein`;
+}
+
 /** What it is about, in quotation marks. Null when that is a project, which stands for its tasks. */
 function titleOf(item: Notification): string | null {
   if (item.baseEntryId) {
@@ -145,6 +212,7 @@ export function notificationText(
   item: Notification,
   timeZone: string = DEFAULT_TIME_ZONE,
 ): string {
+  if (item.alert) return alertText(item.alert, item.actor !== null);
   if (item.domain) {
     const { hostname } = item.domain;
     return item.event === "domain_ended"
@@ -216,6 +284,9 @@ export function notificationTarget(item: Notification): string {
   if (item.baseEntryId) return entryTarget(item);
   const { workspaceId, projectId, teamspaceId, personalId, taskId, pageId } =
     item;
+  if (item.alert) {
+    return `${workspaceLogPath(workspaceId)}?vorgang=${item.alert.lineId}`;
+  }
   if (item.domain) return teamspacePath(workspaceId, teamspaceId!);
   if (item.publicApp) return baseAppsPath(workspaceId, item.publicApp.baseId);
   if (item.inspection) return inspectionTarget(workspaceId, item.inspection);

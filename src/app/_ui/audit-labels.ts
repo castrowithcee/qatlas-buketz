@@ -36,6 +36,7 @@ const label = (
 ): KindLabel => ({ name, the, a, many });
 
 const RETENTION = "die Aufbewahrung des Protokolls";
+const ALERT = "die Meldung von Auffälligem";
 
 const KIND_LABELS: Record<AuditKind, KindLabel> = {
   task: label("Aufgabe", "die Aufgabe", "eine Aufgabe", "Aufgaben"),
@@ -96,6 +97,13 @@ const KIND_LABELS: Record<AuditKind, KindLabel> = {
       "Aufbewahrungen",
     ),
     value: ({ months }) => `${months} ${months === 1 ? "Monat" : "Monate"}`,
+  },
+  audit_alert: {
+    ...label("Meldung von Auffälligem", ALERT, ALERT, "Meldungen"),
+    value: ({ contents }) =>
+      contents === null
+        ? "Nicht melden"
+        : `Ab ${contents} ${contents === 1 ? "Inhalt" : "Inhalten"} in 10 Minuten`,
   },
 };
 

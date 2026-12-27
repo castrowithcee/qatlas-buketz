@@ -20,7 +20,7 @@ const action = z.enum(AUDIT_ACTIONS).meta({
 });
 const kind = z.enum(AUDIT_KINDS).meta({
   description:
-    "comment is one on a task, entry_comment one on an entry of a base, file_version an earlier version of a file, audit_retention how long the audit log is kept. member, invitation, role and group are a membership of the workspace, an open invitation to it, a role and a group. A change of access has the kind of what it is given in: project, teamspace, base, page or app. An export of a whole workspace is told by its projects, teamspaces and bases, workspace is one that held none of them.",
+    "comment is one on a task, entry_comment one on an entry of a base, file_version an earlier version of a file, audit_retention how long the audit log is kept, audit_alert from how many contents within ten minutes on the owners are told of it. member, invitation, role and group are a membership of the workspace, an open invitation to it, a role and a group. A change of access has the kind of what it is given in: project, teamspace, base, page or app. An export of a whole workspace is told by its projects, teamspaces and bases, workspace is one that held none of them.",
 });
 const named = (what: string) =>
   z.object({
@@ -96,7 +96,7 @@ const contentShape = {
   }),
   before: z.record(z.string(), z.unknown()).nullable().meta({
     description:
-      "What it was before. Of audit_retention {months}. Of moved within a place {parent: {id, title}} for a page or {folder: {id, title}} for a file or folder, null for the top, id and title null where it may not be told. Of shared the state, null where it was not public: {public: link, searchable} for a page or teamspace, {public: domain, domain}, {public: base, base: a place as in from} for a base on a public page, {public: app, dailyEntries, addressEntries, editLinks, editDays}, {public: guests, mayDraw, expiresAt} for a board. Of members {role: {id, name}} for a member and an invitation, null before joining and after leaving or withdrawing. Of roles {name, permissions}, permissions being keys of the permission catalogue (the pages show their German labels), and after a deletion with replacement {replacement: {id, name}}. Of groups {name} for the group itself and {lead} for a member of it. Of access {role: {id, name}} in a place, with responsible for a group, {role, subpages} for a page that is shared, {level} for an app, {editor: true} for who may edit a restricted page or base. Otherwise null.",
+      "What it was before. Of audit_retention {months}. Of audit_alert {contents}, null for never. Of moved within a place {parent: {id, title}} for a page or {folder: {id, title}} for a file or folder, null for the top, id and title null where it may not be told. Of shared the state, null where it was not public: {public: link, searchable} for a page or teamspace, {public: domain, domain}, {public: base, base: a place as in from} for a base on a public page, {public: app, dailyEntries, addressEntries, editLinks, editDays}, {public: guests, mayDraw, expiresAt} for a board. Of members {role: {id, name}} for a member and an invitation, null before joining and after leaving or withdrawing. Of roles {name, permissions}, permissions being keys of the permission catalogue (the pages show their German labels), and after a deletion with replacement {replacement: {id, name}}. Of groups {name} for the group itself and {lead} for a member of it. Of access {role: {id, name}} in a place, with responsible for a group, {role, subpages} for a page that is shared, {level} for an app, {editor: true} for who may edit a restricted page or base. Otherwise null.",
   }),
   after: z.record(z.string(), z.unknown()).nullable().meta({
     description:
@@ -158,6 +158,20 @@ const lineShape = {
   content: z.object(contentShape).nullable().meta({
     description: "The content of a line that has only one, otherwise null.",
   }),
+  alert: z
+    .object({
+      id: z.uuid(),
+      contents: z.int().meta({
+        description: "How much it was, in all of its lines.",
+      }),
+      checkedAt: time("When an owner checked it").nullable(),
+      checkedBy: named("account").nullable(),
+    })
+    .nullable()
+    .meta({
+      description:
+        "Of a line with which somebody deleted, moved or exported much in a short time, as the workspace has set it, otherwise null. checkedAt and checkedBy are null until an owner has checked it. Only for an owner of the workspace and the tokens of one: for everybody else the field is missing.",
+    }),
 };
 export const AUDIT_LINE_FIELDS = Object.keys(lineShape);
 export const AUDIT_CONTENT_FIELDS = Object.keys(contentShape);

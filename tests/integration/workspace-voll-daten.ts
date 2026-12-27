@@ -260,6 +260,10 @@ WITH entry AS (
   INSERT INTO app.audit_entry (line_id, line_key, starts_line, workspace_id, action, place_id, actor, account_id, channel, object_kind, is_final, objects, at)
   VALUES ('${id("audit line")}', '${id("audit key")}', true, '${ws}', 'deleted', '${id("project")}', 'person', '${member}', 'app', 'task', false, 1, now()) RETURNING id)
 INSERT INTO app.audit_item (entry_id, workspace_id, place_id, object_id, title, title_id) SELECT id, '${ws}', '${id("project")}', '${id("trashed task")}', 'Gelöscht', '${id("trashed task")}' FROM entry;
+INSERT INTO app.audit_alert (id, workspace_id, series, action, actor, account_id, started_at, ended_at, contents, told_contents)
+  VALUES ('${id("audit alert")}', '${ws}', '${id("audit series")}', 'deleted', 'person', '${member}', now(), now(), 20, 20);
+INSERT INTO app.audit_alert_line (alert_id, line_id, place_id, contents) VALUES ('${id("audit alert")}', '${id("audit line")}', '${id("project")}', 20);
+INSERT INTO app.notification (id, account_id, event, events, workspace_id, audit_series) VALUES ('${id("audit notification")}', '${owner}', 'mass_action', '{mass_action}', '${ws}', '${id("audit series")}');
 INSERT INTO app.workspace_usage (workspace_id, calculated_at, members, guests, projects, archived_projects, pages, places_bytes, trash_bytes, other_bytes, weekly_at, first_day, last_day)
   VALUES ('${ws}', now(), 3, 0, 1, 0, 1, 1, 1, 1, now(), '2026-01-01', '2026-01-07') ON CONFLICT DO NOTHING;
 INSERT INTO app.workspace_usage_place (place_id, workspace_id, bytes) VALUES ('${id("project")}', '${ws}', 1) ON CONFLICT DO NOTHING;`;

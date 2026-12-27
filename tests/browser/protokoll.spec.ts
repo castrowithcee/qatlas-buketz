@@ -70,3 +70,46 @@ for (const width of [375, 1280]) {
     }
   });
 }
+
+test("leads an owner from the hint to the line, where it is restored and checked", async ({
+  page,
+  member,
+  colleague,
+}) => {
+  const { workspace } = member;
+  await ownerWithTotp(member.userId, workspace.id);
+  const titles = Array.from({ length: 20 }, (_, n) => `Vorgang ${n + 1}`);
+  for (const title of titles) member.addTask(title);
+  // By somebody else: nobody is told what they did themselves.
+  deleteAs(colleague.userId, workspace.id, titles);
+  await member.signIn();
+
+  const overview = `/workspaces/${workspace.id}/einstellungen/uebersicht`;
+  const hints = page.getByRole("region", { name: "Auffälliges" });
+  // The worker counts.
+  await expect(async () => {
+    await page.goto(overview);
+    await expect(hints).toBeVisible({ timeout: 1000 });
+  }).toPass({ timeout: 60_000 });
+  await expect(hints).toContainText(
+    `${colleague.name} hat 20 Inhalte gelöscht`,
+  );
+  await hints.getByRole("link", { name: /ansehen/i }).click();
+
+  const line = page.getByRole("button", { name: /hat 20 Aufgaben gelöscht/ });
+  await expect(line).toHaveAttribute("aria-expanded", "true");
+  await expect(line).toContainText("Auffällig");
+  const all = page.getByRole("button", { name: "Alles wiederherstellen" });
+  await hydrated(all);
+  await all.click();
+  await expect(page.getByText("20 von 20 wiederhergestellt.")).toBeVisible({
+    timeout: 60_000,
+  });
+  await page.getByRole("button", { name: "Geprüft", exact: true }).click();
+  await expect(page.getByText(/Als geprüft vermerkt/)).toBeVisible();
+  await expect(line).not.toContainText("Auffällig");
+
+  await page.goto(overview);
+  await expect(page.getByRole("heading", { name: "Zuletzt" })).toBeVisible();
+  await expect(hints).toHaveCount(0);
+});
