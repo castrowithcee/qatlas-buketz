@@ -177,9 +177,11 @@ BEGIN
            'title', CASE WHEN s.title THEN i.title END,
            'version', CASE WHEN s.title THEN i.number END,
            'contents', CASE WHEN s.title THEN i.contents END,
-           'before', CASE WHEN s.title THEN i.before END,
-           'after', CASE WHEN s.title THEN i.after END,
-           'places', w.places)
+           'before', CASE WHEN s.title THEN app.audit_state(i.before, is_owner, audit_content.places) END,
+           'after', CASE WHEN s.title THEN app.audit_state(i.after, is_owner, audit_content.places) END,
+           'places', w.places,
+           'from', CASE WHEN e.action = 'moved' THEN app.audit_side(i.from_place_ids, is_owner, audit_content.places) END,
+           'to', CASE WHEN e.action = 'moved' THEN app.audit_side(i.to_place_ids, is_owner, audit_content.places) END)
     FROM (SELECT app.audit_shows(is_owner, places, i.place_id, i.other_place_ids, i.is_gone) IS TRUE AS title) s
    CROSS JOIN LATERAL (
      -- Those that are hidden are left out without a word: one may be personal.

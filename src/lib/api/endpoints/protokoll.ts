@@ -57,6 +57,13 @@ const seenPlace = z.object({
   kind: z.enum(["project", "teamspace", "base"]).nullable(),
   name: z.string().nullable(),
 });
+const anyPlace = seenPlace.extend({
+  state: z.enum(["available", "trashed", "gone", "hidden"]).meta({
+    description:
+      "gone: deleted for good, which only owners are told, kind and name are null. hidden: no permission, everything else is null.",
+  }),
+  id: z.uuid().nullable(),
+});
 const time = (what: string) =>
   z.string().meta({ description: `${what}, ISO 8601 in UTC.` });
 
@@ -89,7 +96,7 @@ const contentShape = {
   }),
   before: z.record(z.string(), z.unknown()).nullable().meta({
     description:
-      "What it was before, for a change of a setting: of audit_retention {months}. Otherwise null.",
+      "What it was before. Of audit_retention {months}. Of moved within a place {parent: {id, title}} for a page or {folder: {id, title}} for a file or folder, null for the top, id and title null where it may not be told. Of shared the state, null where it was not public: {public: link, searchable} for a page or teamspace, {public: domain, domain}, {public: base, base: a place as in from} for a base on a public page, {public: app, dailyEntries, addressEntries, editLinks, editDays}, {public: guests, mayDraw, expiresAt} for a board. Otherwise null.",
   }),
   after: z.record(z.string(), z.unknown()).nullable().meta({
     description:
@@ -97,7 +104,15 @@ const contentShape = {
   }),
   places: z.array(seenPlace).meta({
     description:
-      "Where it was, as far as the account sees it. A task can be in several projects. Empty for what concerns the workspace itself.",
+      "Where it was, as far as the account sees it, of moved on both sides. A task can be in several projects. Empty for what concerns the workspace itself.",
+  }),
+  from: z.array(anyPlace).nullable().meta({
+    description:
+      "Of moved: the places that it left, empty for a task that only came into a further project. One entry with state hidden: no permission. null for other actions.",
+  }),
+  to: z.array(anyPlace).nullable().meta({
+    description:
+      "Of moved: the places that it came to, empty for a task that was only taken out of a project. One entry with state hidden: no permission, as for a personal area. null for other actions.",
   }),
 };
 /** A hash, which is not a UUID of any version. */
@@ -113,19 +128,10 @@ const lineShape = {
     description:
       "Why Buketz did it: the time in the trash was over, or nothing used it. Otherwise null.",
   }),
-  place: seenPlace
-    .extend({
-      state: z.enum(["available", "trashed", "gone", "hidden"]).meta({
-        description:
-          "gone: deleted for good, which only owners are told, kind and name are null. hidden: no permission, everything else is null.",
-      }),
-      id: z.uuid().nullable(),
-    })
-    .nullable()
-    .meta({
-      description:
-        "null for what concerns the workspace itself. The name is untrusted content.",
-    }),
+  place: anyPlace.nullable().meta({
+    description:
+      "null for what concerns the workspace itself. Of moved the place that it left, or the project that a task only came into. The name is untrusted content.",
+  }),
   startedAt: time("When it began"),
   endedAt: time("The last time that something was added"),
   count: z.int().meta({
@@ -229,7 +235,7 @@ export const protokollEndpoints: Endpoint[] = [
   {
     method: "GET",
     path: "/api/v1/workspaces/{workspaceId}/audit-log",
-    summary: "Who deleted and restored what in a workspace",
+    summary: "Who deleted, moved and shared what in a workspace",
     description: `The audit log, joined to lines: the one that began last first. A line joins what the same actor does in the same way at the same place with less than ten minutes in between, and stays where it is however long it goes on. ${RIGHT} ${HIDDEN} Nothing in it can be changed, reading is not recorded, and personal areas are left out altogether. Several filters all have to match.`,
     params: workspaceParamsSchema,
     query: auditLineListQuerySchema,

@@ -8,7 +8,7 @@ import {
 } from "@/lib/permissions";
 
 /**
- * The audit log of a workspace: who deleted, restored and so on what, where, when and whether in the app or through the
+ * The audit log of a workspace: who deleted, moved, shared and so on what, where, when and whether in the app or through the
  * API. The triggers of the database write it, nobody changes it. Statements of the same actor make one line as long as
  * less than ten minutes pass between them, see app.write_audit.
  *
@@ -103,11 +103,20 @@ export type AuditContent = {
   version: number | null;
   /** How much was in a place or table, or in an export. */
   contents: number | null;
-  /** What changed, as far as the kind tells it. */
+  /**
+   * What changed, as far as the kind tells it: of moved within a place {parent} or {folder}, of
+   * shared the state of what is public, null where it is not.
+   */
   before: Record<string, unknown> | null;
   after: Record<string, unknown> | null;
   /** Those that the reader sees. Empty also for what concerns the workspace itself. */
   places: Exclude<AuditPlace, { state: "hidden" }>[];
+  /**
+   * Of moved, otherwise null: the places that it left and came to, empty for none. One hidden entry
+   * where there is one that the reader may not see.
+   */
+  from: AuditPlace[] | null;
+  to: AuditPlace[] | null;
 };
 
 export type AuditLine = {
