@@ -32,13 +32,15 @@ let dbContainer: string | undefined;
 function inDatabase(role: "postgres" | "buketz_app", command: string) {
   dbContainer ??= compose(["ps", "-q", "db"]).trim();
   const password = role === "buketz_app" ? 'PGPASSWORD="$APP_PASSWORD" ' : "";
+  // Like the connections of the app: once the statistics know a table that some other test has filled,
+  // compiling a query for the policies takes far longer than running it.
   return [
     "exec",
     "-i",
     dbContainer,
     "sh",
     "-c",
-    `${password}psql -h 127.0.0.1 -U ${role} -d "$POSTGRES_DB" -tAq ${command}`,
+    `PGOPTIONS="-c jit=off" ${password}psql -h 127.0.0.1 -U ${role} -d "$POSTGRES_DB" -tAq ${command}`,
   ];
 }
 
