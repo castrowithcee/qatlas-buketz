@@ -17,6 +17,7 @@ import {
   workspaceExportPath,
   workspaceFieldsPath,
   workspaceGroupsPath,
+  workspaceLogPath,
   workspaceMembersPath,
   workspaceAccessPath,
   workspacePublicSharesPath,
@@ -73,6 +74,7 @@ export function workspaceGroups({
   canRename,
   canInspect,
   canViewUsage,
+  canViewAudit,
 }: NavWorkspace): SettingsGroup[] {
   const managed = (
     isAllowed: boolean | undefined,
@@ -83,12 +85,20 @@ export function workspaceGroups({
     entry: SettingsEntry,
   ): SettingsEntry => (canManage ? entry : { ...entry, isReadOnly: true });
 
-  const overview = managed(canViewUsage, {
-    title: "Übersicht",
-    href: workspaceUsagePath(id),
-    icon: "dashboard",
-    isInBar: true,
-  });
+  const overview = [
+    ...managed(canViewUsage, {
+      title: "Übersicht",
+      href: workspaceUsagePath(id),
+      icon: "dashboard",
+      isInBar: true,
+    }),
+    ...managed(canViewAudit, {
+      title: "Protokoll",
+      href: workspaceLogPath(id),
+      icon: "log",
+      isInBar: true,
+    }),
+  ];
   const people = [
     ...managed(canManageMembers, {
       title: "Mitglieder",

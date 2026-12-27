@@ -43,6 +43,8 @@ export type NavWorkspace = {
   canManageRoles?: boolean;
   /** Whether the account may see usage and storage. */
   canViewUsage?: boolean;
+  /** Whether the account may read the audit log. */
+  canViewAudit?: boolean;
   canManageSettings: boolean;
   /** Whether the account may manage fields, catalogs and synonyms. */
   canManageCatalogs?: boolean;

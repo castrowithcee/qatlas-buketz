@@ -33,6 +33,7 @@ const EVERY: Partial<NavWorkspace> = {
   canManageSettings: true,
   canManageCatalogs: true,
   canViewUsage: true,
+  canViewAudit: true,
 };
 const titles = (pathname: string, list: NavWorkspace[]): string[] | null => {
   const frame = settingsFrame(pathname, list);
@@ -53,7 +54,7 @@ const SETTINGS = "Einstellungen";
 describe("workspaceGroups", () => {
   it("lists every area for an owner", () => {
     expect(listed({ ...EVERY, canRename: true, canInspect: true })).toEqual([
-      [undefined, "Übersicht"],
+      [undefined, "Übersicht", "Protokoll"],
       [
         PEOPLE,
         ...["Mitglieder", "Gruppen", "Rollen", "Zugriffe"],
@@ -68,7 +69,7 @@ describe("workspaceGroups", () => {
 
   it("keeps the areas of owners from an admin", () => {
     expect(listed(EVERY)).toEqual([
-      [undefined, "Übersicht"],
+      [undefined, "Übersicht", "Protokoll"],
       [PEOPLE, ...["Mitglieder", "Gruppen", "Rollen", "Zugriffe"]],
       [
         SETTINGS,
@@ -88,6 +89,11 @@ describe("workspaceGroups", () => {
       "canManageMembers",
       [[PEOPLE, "Mitglieder", "Gruppen?", "Zugriffe"], READ],
       "/workspaces/w/mitglieder",
+    ],
+    [
+      "canViewAudit",
+      [[undefined, "Protokoll"], [PEOPLE, "Gruppen?"], READ],
+      "/workspaces/w/protokoll",
     ],
     ["canManageGroups", [[PEOPLE, "Gruppen"], READ], "/workspaces/w/gruppen"],
     [
@@ -148,6 +154,7 @@ describe("settingsFrame", () => {
     for (const [right, paths] of [
       ["canManageSettings", ["einstellungen", "einstellungen/bots"]],
       ["canViewUsage", ["einstellungen/uebersicht"]],
+      ["canViewAudit", ["protokoll"]],
       ["canManageMembers", ["mitglieder", "zugriffe"]],
       ["canManageRoles", ["rollen", "rollen/r"]],
       ["canRename", ["einstellungen/freigaben"]],
