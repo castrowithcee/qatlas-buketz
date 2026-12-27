@@ -1,11 +1,27 @@
 import { useEffect, useSyncExternalStore } from "react";
+import { ACCOUNT_PATH, ADMIN_PATH, isInspectionPath } from "@/lib/auth/routes";
+import { within } from "./nav-entries";
 
 /*
- * Where "Zurück zur App" leads: the last page of the app in this tab. Kept in sessionStorage per
- * account, so that it survives a reload. The stored value is not trustworthy.
+ * Which pages were open last in this tab, for the ways back and between working and the instance.
+ * Kept in sessionStorage per account, so that they survive a reload. The stored values are not
+ * trustworthy.
  */
 
-const key = (accountId: string) => `buketz-app-return:${accountId}`;
+/** What an instance admin changes between. Everybody else has only the first. */
+export type Area = "work" | "instance";
+
+const KEYS = {
+  /** The last page outside of all settings. */
+  app: "buketz-app-return",
+  work: "buketz-last-work",
+  instance: "buketz-last-instance",
+  /** The area that was open last. */
+  area: "buketz-last-area",
+} as const;
+type Kind = keyof typeof KEYS;
+
+const key = (kind: Kind, accountId: string) => `${KEYS[kind]}:${accountId}`;
 const BASE = "http://app.invalid";
 
 /** A path of this app, without host; null for anything else. */
@@ -20,43 +36,86 @@ export function appPath(value: string | null): string | null {
   return url.pathname + url.search;
 }
 
-// Nothing to follow: it is only written on pages of the app, and read on the next render.
+export const pathnameOf = (path: string) => path.split("?")[0]!;
+
+/** The area of a page. Null for the own account, which belongs to the one somebody came from. */
+export function areaOf(pathname: string): Area | null {
+  if (within(pathname, ACCOUNT_PATH)) return null;
+  return within(pathname, ADMIN_PATH) ? "instance" : "work";
+}
+
+/** The area whose frame is around a page. Without a workspace an instance admin has nowhere to work. */
+export function shownArea(
+  pathname: string,
+  { admin, hasWorkspace }: { admin: boolean; hasWorkspace: boolean },
+  cameFrom: Area,
+): Area {
+  if (!admin) return "work";
+  if (!hasWorkspace) return "instance";
+  return areaOf(pathname) ?? cameFrom;
+}
+
+/** What was stored, if it is a page of this area. Opening an inspected object again would be noted. */
+export function storedPage(area: Area, stored: string | null): string | null {
+  const page = appPath(stored);
+  if (!page || isInspectionPath(page)) return null;
+  return areaOf(pathnameOf(page)) === area ? page : null;
+}
+
+// Nothing to follow: it is only written after a page was shown, and read on the next render.
 const subscribe = () => () => {};
 
-export function useAppReturn({
-  accountId,
-  address,
-  inSettings,
-  isSettings,
-  fallback,
-}: {
-  accountId: string;
-  /** Path and query of the shown page. */
-  address: string;
-  inSettings: boolean;
-  isSettings: (pathname: string) => boolean;
-  fallback: string;
-}): string {
-  useEffect(() => {
-    if (inSettings) return;
-    try {
-      sessionStorage.setItem(key(accountId), address);
-    } catch {
-      // Storage is blocked: the start page stands in.
-    }
-  }, [accountId, address, inSettings]);
-  const stored = useSyncExternalStore(
+function useStored(kind: Kind, accountId: string): string | null {
+  return useSyncExternalStore(
     subscribe,
     () => {
       try {
-        return sessionStorage.getItem(key(accountId));
+        return sessionStorage.getItem(key(kind, accountId));
       } catch {
+        // Storage is blocked: the start of an area stands in.
         return null;
       }
     },
     () => null,
   );
-  const target = appPath(stored);
-  // Never back into the frame.
-  return target && !isSettings(target.split("?")[0]!) ? target : fallback;
+}
+
+/** The last page of each kind, null without one that can be opened. */
+export function useLastPages(accountId: string) {
+  const area: Area =
+    useStored("area", accountId) === "instance" ? "instance" : "work";
+  return {
+    area,
+    app: storedPage("work", useStored("app", accountId)),
+    work: storedPage("work", useStored("work", accountId)),
+    instance: storedPage("instance", useStored("instance", accountId)),
+  };
+}
+
+export function useRememberPage({
+  accountId,
+  address,
+  area,
+  isSettings,
+}: {
+  accountId: string;
+  /** Path and query of the shown page. */
+  address: string;
+  /** Null for a page that is not to be remembered. */
+  area: Area | null;
+  isSettings: boolean;
+}) {
+  useEffect(() => {
+    if (!area) return;
+    const store = (kind: Kind, value: string) =>
+      sessionStorage.setItem(key(kind, accountId), value);
+    try {
+      store("area", area);
+      if (isInspectionPath(address)) return;
+      store(area, address);
+      if (area === "work" && !isSettings) store("app", address);
+    } catch {
+      // As above.
+    }
+  }, [accountId, address, area, isSettings]);
 }

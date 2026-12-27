@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname, useSelectedLayoutSegment } from "next/navigation";
 import type { ComponentProps } from "react";
 import { AccountMenu } from "@/app/_ui/account-menu";
-import { useAppReturn } from "@/app/_ui/app-return";
+import { useRememberPage } from "@/app/_ui/app-return";
 import { AppBar } from "@/app/_ui/apps/app-bar";
 import { buttonClass } from "@/app/_ui/button";
 import { Icon } from "@/app/_ui/icons";
@@ -14,19 +14,14 @@ type Account = { id: string; name: string; signOutTo: string };
 
 /** For whoever has no other way to it. The settings of the account lead back to the page that is shown. */
 function AppAccount({ account }: { account: Account }) {
-  useAppReturn({
+  useRememberPage({
     accountId: account.id,
     address: usePathname(),
-    inSettings: false,
-    isSettings: () => false,
-    fallback: account.signOutTo,
+    area: "work",
+    isSettings: false,
   });
   return (
-    <AccountMenu
-      account={{ ...account, admin: false }}
-      signOutTo={account.signOutTo}
-      isCompact
-    />
+    <AccountMenu account={account} signOutTo={account.signOutTo} isCompact />
   );
 }
 

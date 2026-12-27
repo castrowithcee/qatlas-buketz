@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { appPath } from "./app-return";
 import type { NavWorkspace } from "./nav-entries";
-import { currentSetting, readableAreas, settingsFrame } from "./settings-nav";
+import {
+  currentSetting,
+  INSTANCE_GROUPS,
+  readableAreas,
+  settingsFrame,
+} from "./settings-nav";
 
 const workspace = (rights: Partial<NavWorkspace> = {}): NavWorkspace => ({
   id: "w",
@@ -18,13 +23,8 @@ const workspace = (rights: Partial<NavWorkspace> = {}): NavWorkspace => ({
   bases: [],
   ...rights,
 });
-const titles = (
-  pathname: string,
-  list: NavWorkspace[],
-  admin = false,
-): string[] | null =>
-  settingsFrame(pathname, list, { admin })?.entries.map(({ title }) => title) ??
-  null;
+const titles = (pathname: string, list: NavWorkspace[]): string[] | null =>
+  settingsFrame(pathname, list)?.entries.map(({ title }) => title) ?? null;
 
 describe("settingsFrame", () => {
   it("lists every area for an owner or admin of the workspace", () => {
@@ -62,7 +62,7 @@ describe("settingsFrame", () => {
     expect(titles(path, manager)).toEqual([
       ...["Allgemein", "Schutz vor Bots", "Export"],
     ]);
-    const { entries } = settingsFrame(path, manager, { admin: false })!;
+    const { entries } = settingsFrame(path, manager)!;
     expect(currentSetting(entries, path)?.title).toBe("Schutz vor Bots");
     const others = [workspace({ canManageMembers: true })];
     expect(titles(path, others)).toBeNull();
@@ -72,11 +72,9 @@ describe("settingsFrame", () => {
     const path = "/workspaces/w/einstellungen/uebersicht";
     const viewer = [workspace({ canViewUsage: true })];
     expect(titles(path, viewer)).toEqual(["Übersicht", "Export"]);
-    const { entries } = settingsFrame(
-      path,
-      [workspace({ canViewUsage: true, canManageSettings: true })],
-      { admin: false },
-    )!;
+    const { entries } = settingsFrame(path, [
+      workspace({ canViewUsage: true, canManageSettings: true }),
+    ])!;
     expect(currentSetting(entries, path)?.title).toBe("Übersicht");
     const manager = workspace({ canManageSettings: true });
     expect(titles("/workspaces/w/einstellungen", [manager])).not.toContain(
@@ -135,31 +133,14 @@ describe("settingsFrame", () => {
       "Darstellung",
     ]);
     // The setup of the second factor keeps its address and belongs to the security area.
-    const own = settingsFrame("/konto/zwei-faktor", list, { admin: false })!;
+    const own = settingsFrame("/konto/zwei-faktor", list)!;
     expect(currentSetting(own.entries, "/konto/zwei-faktor")?.title).toBe(
       "Sicherheit",
     );
   });
 
-  it("gives an instance admin without membership the instance alone", () => {
-    expect(titles("/admin/konten", [], true)).toEqual([
-      "Übersicht",
-      "Workspaces",
-      "Konten",
-      "Protokoll",
-      "Einstellungen",
-      "Schutz der Anmeldung",
-      "Virenscan",
-    ]);
-    expect(titles("/workspaces/w/mitglieder", [], true)).toBeNull();
-    const { entries } = settingsFrame("/admin/uebersicht", [], {
-      admin: true,
-    })!;
-    expect(currentSetting(entries, "/admin/uebersicht")?.title).toBe(
-      "Übersicht",
-    );
-    expect(currentSetting(entries, "/admin")?.title).toBe("Workspaces");
-    expect(titles("/admin", [], false)).toBeNull();
+  it("is not around the pages of the instance", () => {
+    expect(titles("/admin/konten", [workspace()])).toBeNull();
   });
 
   it("leaves the pages of projects and teamspaces to the app", () => {
@@ -173,11 +154,9 @@ describe("settingsFrame", () => {
   });
 
   it("marks the export, not the general settings around its address", () => {
-    const { entries } = settingsFrame(
-      "/workspaces/w/einstellungen/export",
-      [workspace({ canManageSettings: true })],
-      { admin: false },
-    )!;
+    const { entries } = settingsFrame("/workspaces/w/einstellungen/export", [
+      workspace({ canManageSettings: true }),
+    ])!;
     expect(
       currentSetting(entries, "/workspaces/w/einstellungen/export")?.title,
     ).toBe("Export");
@@ -185,15 +164,35 @@ describe("settingsFrame", () => {
 
   it("marks the area around the address", () => {
     const list = [workspace({ canManageCatalogs: true })];
-    const { entries } = settingsFrame("/workspaces/w/kataloge", list, {
-      admin: false,
-    })!;
+    const { entries } = settingsFrame("/workspaces/w/kataloge", list)!;
     const current = (path: string) => currentSetting(entries, path)?.title;
     expect(current("/workspaces/w/kataloge/status")).toBe("Status und Typen");
     expect(current("/workspaces/w/kataloge/synonyme")).toBe("Synonyme");
     expect(current("/workspaces/w/felder")).toBe("Felder");
     // The address that leads on keeps the frame, without an area of its own.
     expect(current("/workspaces/w/kataloge")).toBeUndefined();
+  });
+});
+
+describe("INSTANCE_GROUPS", () => {
+  it("leads to every area of the instance", () => {
+    expect(
+      INSTANCE_GROUPS.map((group) => group.map(({ title }) => title)),
+    ).toEqual([
+      ["Übersicht"],
+      ["Workspaces", "Konten"],
+      ["Protokoll", "Schutz der Anmeldung", "Virenscan"],
+      ["Einstellungen"],
+    ]);
+  });
+
+  it("marks the area around the address", () => {
+    const current = (path: string) =>
+      currentSetting(INSTANCE_GROUPS.flat(), path)?.title;
+    expect(current("/admin")).toBe("Workspaces");
+    expect(current("/admin/uebersicht")).toBe("Übersicht");
+    expect(current("/admin/anmeldung")).toBe("Schutz der Anmeldung");
+    expect(current("/hinweise")).toBeUndefined();
   });
 });
 
