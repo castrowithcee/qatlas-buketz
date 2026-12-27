@@ -48,6 +48,7 @@ export const AUDIT_KINDS = [
   "project",
   "teamspace",
   "base",
+  "audit_retention",
 ] as const;
 export type AuditKind = (typeof AUDIT_KINDS)[number];
 
@@ -100,6 +101,9 @@ export type AuditContent = {
   version: number | null;
   /** How much was in a place or table. */
   contents: number | null;
+  /** What changed, as far as the kind tells it. */
+  before: Record<string, unknown> | null;
+  after: Record<string, unknown> | null;
   /** Those that the reader sees. Empty also for what concerns the workspace itself. */
   places: Exclude<AuditPlace, { state: "hidden" }>[];
 };
@@ -143,7 +147,7 @@ export type AuditContentCursor = { entry: string; item: string };
 type Page<T, Cursor> = { status: "ok"; items: T[]; next: Cursor | null };
 type Denied = { status: AdministrationDenied };
 
-function read<T>(
+export function read<T>(
   actor: Actor,
   workspaceId: string,
   fn: (client: PoolClient) => Promise<T>,

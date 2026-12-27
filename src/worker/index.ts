@@ -118,6 +118,7 @@ async function scheduleCleanup(): Promise<void> {
       "notifications.cleanup",
       "link-previews.cleanup",
       "inspections.cleanup",
+      "audit_log.cleanup",
     ]) {
       await enqueueUnlessPending(type);
     }

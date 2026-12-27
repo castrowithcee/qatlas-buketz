@@ -55,7 +55,7 @@ const WITHOUT_SOURCE: Record<string, string> = {
   ),
   ...because(
     "not connected yet",
-    `workspace workspace_member workspace_setting workspace_bot_protection invitation role role_permission account_group
+    `workspace workspace_member workspace_bot_protection invitation role role_permission account_group
      account_group_member place_member place_group place_handover page_editor base_editor page_share public_share
      public_domain board_guest_link base_app_public base_app_access base_app_address base_app_bot_protection
      base_app_edit_link page_departure object_departure automation webhook inspection inspection_setting label page_type

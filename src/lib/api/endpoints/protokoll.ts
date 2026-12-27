@@ -5,7 +5,8 @@ import {
   AUDIT_KINDS,
   AUDIT_SEARCH_MAX_LENGTH,
 } from "@/lib/audit";
-import type { Endpoint } from "../contract";
+import { AUDIT_RETENTION_MAX_MONTHS } from "@/lib/audit/retention";
+import { versionField, type Endpoint } from "../contract";
 import { anyOf } from "../params";
 import { listQuery } from "../query";
 import { nextCursor } from "./projektwissen";
@@ -19,7 +20,7 @@ const action = z.enum(AUDIT_ACTIONS).meta({
 });
 const kind = z.enum(AUDIT_KINDS).meta({
   description:
-    "comment is one on a task, entry_comment one on an entry of a base, file_version an earlier version of a file.",
+    "comment is one on a task, entry_comment one on an entry of a base, file_version an earlier version of a file, audit_retention how long the audit log is kept.",
 });
 const named = (what: string) =>
   z.object({
@@ -86,6 +87,14 @@ const contentShape = {
     description:
       "How much was in a project, teamspace, base or table. None of that is listed.",
   }),
+  before: z.record(z.string(), z.unknown()).nullable().meta({
+    description:
+      "What it was before, for a change of a setting: of audit_retention {months}. Otherwise null.",
+  }),
+  after: z
+    .record(z.string(), z.unknown())
+    .nullable()
+    .meta({ description: "What it is since, like before." }),
   places: z.array(seenPlace).meta({
     description:
       "Where it was, as far as the account sees it. A task can be in several projects. Empty for what concerns the workspace itself.",
@@ -193,6 +202,22 @@ export const auditContentCursorSchema = z.object({
   item: z.string().regex(NUMBER),
 });
 
+export const auditRetentionSchema = z.object({
+  months: z.int().meta({
+    description:
+      "A line is deleted for good this many months after the last time that something was added to it.",
+  }),
+  version: z.int().meta({ description: "Of all settings of the workspace." }),
+});
+export const auditRetentionChangeSchema = z.strictObject({
+  months: z.int().min(1).max(AUDIT_RETENTION_MAX_MONTHS),
+  version: versionField,
+  confirmed: z.int().min(0).max(2_147_483_647).optional().meta({
+    description:
+      "Needed for every shorter time: how many lines are lost by it, as the refusal told.",
+  }),
+});
+
 const RIGHT =
   "Needs the permission to read the audit log, which owners and admins have, and an account with two-factor authentication. 403 for a token that is restricted to single places.";
 const HIDDEN =
@@ -227,5 +252,24 @@ export const protokollEndpoints: Endpoint[] = [
         nextCursor,
       }),
     },
+  },
+  {
+    method: "GET",
+    path: "/api/v1/workspaces/{workspaceId}/audit-log/retention",
+    summary: "How long a workspace keeps its audit log",
+    description: RIGHT,
+    params: workspaceParamsSchema,
+    responses: { 200: auditRetentionSchema },
+  },
+  {
+    method: "PATCH",
+    path: "/api/v1/workspaces/{workspaceId}/audit-log/retention",
+    summary: "Change how long a workspace keeps its audit log",
+    description:
+      "Needs to be an owner of the workspace, two-factor authentication and a session, a token answers 403 token_not_allowed. A shorter time deletes lines for good: without the right 'confirmed' nothing changes and the answer is 409 confirmation_required with their number in lines. The change is a line of the log itself.",
+    params: workspaceParamsSchema,
+    body: auditRetentionChangeSchema,
+    responses: { 200: auditRetentionSchema },
+    versioned: true,
   },
 ];
