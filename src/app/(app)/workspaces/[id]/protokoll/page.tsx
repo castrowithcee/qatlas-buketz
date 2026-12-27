@@ -172,8 +172,7 @@ export default async function WorkspaceLogPage({
           }}
         />
         <p className="text-muted text-[0.8125rem]">
-          Ältere Einträge werden nach {months}{" "}
-          {months === 1 ? "Monat" : "Monaten"} gelöscht.
+          {`Ältere Einträge werden nach ${months} ${months === 1 ? "Monat" : "Monaten"} gelöscht.`}
         </p>
       </div>
     </AppPage>

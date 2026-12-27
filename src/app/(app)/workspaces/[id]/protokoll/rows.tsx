@@ -2,7 +2,7 @@ import Link from "next/link";
 import { readable } from "@/app/(app)/admin/protokoll/rows";
 import { actorLabel } from "@/lib/tasks/actor-label";
 import type { AuditContent, AuditLine, AuditPlace } from "@/lib/audit";
-import { placeHomePath } from "@/lib/auth/routes";
+import { placeHomePath, TRASH_PATH } from "@/lib/auth/routes";
 import { auditAction, auditKind } from "@/app/_ui/audit-labels";
 import type { LogDetail, LogRow } from "@/app/_ui/log/log";
 
@@ -16,6 +16,8 @@ export type ContentView = {
 export type AuditRow = LogRow & {
   /** Of a line with one content; null: they are loaded when it opens. */
   contents: ContentView[] | null;
+  /** The trash with what this line deleted; only of a line that deleted something. */
+  trash?: string;
 };
 
 export const NO_PERMISSION = "Keine Berechtigung";
@@ -149,7 +151,18 @@ function details(line: AuditLine, workspaceId: string): LogDetail[] {
   ];
 }
 
+/** The trash, filtered to where and by whom the line deleted. */
+function trashOf({ place, actor }: AuditLine, workspaceId: string): string {
+  const query = new URLSearchParams({ workspace: workspaceId });
+  if (place?.state === "available") query.set("ort", place.id);
+  if (actor.account) query.set("person", actor.account.id);
+  return `${TRASH_PATH}?${query}`;
+}
+
 export function toLogRow(line: AuditLine, workspaceId: string): AuditRow {
+  // What may be restored is only known when the line opens.
+  const restorable =
+    line.action === "deleted" && line.kinds.some((kind) => !kind.final);
   return {
     id: line.id,
     at: line.startedAt,
@@ -165,6 +178,10 @@ export function toLogRow(line: AuditLine, workspaceId: string): AuditRow {
           : "App",
     ],
     details: details(line, workspaceId),
-    contents: line.content ? [contentView(line.content, line.place)] : null,
+    contents:
+      line.content && (!restorable || line.content.hidden)
+        ? [contentView(line.content, line.place)]
+        : null,
+    ...(restorable && { trash: trashOf(line, workspaceId) }),
   };
 }

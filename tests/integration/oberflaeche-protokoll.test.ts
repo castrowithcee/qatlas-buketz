@@ -7,6 +7,7 @@ import {
 } from "@/app/(app)/workspaces/[id]/protokoll/data";
 import { EMPTY_STATE } from "@/app/_ui/log/address";
 import { workspaceLogPath } from "@/lib/auth/routes";
+import { restoreTask } from "@/lib/tasks";
 import {
   acting,
   admin,
@@ -98,12 +99,12 @@ beforeAll(async () => {
     `UPDATE app.audit_entry SET at = now() - interval '60 days' WHERE line_id = '${line.old}';`,
   );
   const back = discarded("member", task.restored, place.open);
+  const version = Number(
+    sql(`SELECT version FROM app.task WHERE id = '${back}'`),
+  );
   expect(
-    acting(
-      "member",
-      `UPDATE app.task SET deleted_at = NULL WHERE id = '${back}';`,
-    ),
-  ).not.toContain("ERROR");
+    await restoreTask({ accountId: ids.member }, back, version),
+  ).toMatchObject({ status: "restored" });
   line.restored = lineOf(back, "restored");
   // Its deletion would name it as well.
   admin(
