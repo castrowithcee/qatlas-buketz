@@ -181,7 +181,8 @@ export async function listAccountEvents(
     limit: number;
     before: string | null;
     search?: string | null;
-    person?: string | null;
+    /** Any of them, as who did it or whom it was done to. */
+    person?: string | string[] | null;
     action?: AccountEventAction | null;
     actions?: AccountEventAction[];
     groups?: AccountEventGroup[];
@@ -211,7 +212,7 @@ export async function listAccountEvents(
     search
       ? Object.keys(labels).filter((key) => contains(labels[key]!, search))
       : [];
-  const person = input.person && UUID.test(input.person) ? input.person : null;
+  const people = [input.person ?? []].flat().filter((id) => UUID.test(id));
   const timeZone = await getTimeZone(admin.actor);
   // a: who did it, t: the account it was done to, i: the invitation, w: the workspace.
   const source = `FROM account_event e
@@ -223,7 +224,7 @@ export async function listAccountEvents(
    WHERE ($1::text[] IS NULL OR e.action = ANY ($1::text[]))
      AND ($2::date IS NULL OR e.created_at >= $2::date::timestamp AT TIME ZONE $4)
      AND ($3::date IS NULL OR e.created_at < ($3::date + 1)::timestamp AT TIME ZONE $4)
-     AND ($5::uuid IS NULL OR e.actor_id = $5::uuid OR t.id = $5::uuid)
+     AND ($5::uuid[] IS NULL OR e.actor_id = ANY ($5::uuid[]) OR t.id = ANY ($5::uuid[]))
      AND ($6::text IS NULL OR e.action = ANY ($7::text[]) OR e.subject = ANY ($8::text[])
           OR EXISTS (SELECT 1 FROM unnest(ARRAY[
                        a.name, CASE WHEN a.deleted_at IS NULL THEN a.email END,
@@ -235,7 +236,7 @@ export async function listAccountEvents(
     input.from ?? null,
     input.to ?? null,
     timeZone,
-    person,
+    people.length ? people : null,
     search,
     labelled(EVENT_LABELS),
     labelled(SETTING_LABELS),
@@ -346,6 +347,24 @@ export function unlockAccount(
 
 export type ResetPasswordResult =
   { status: "reset"; mailed: boolean } | { status: "account_locked" | Refused };
+
+/** Everybody the log of the instance names, to filter it by. */
+export async function listAccountEventPeople(
+  headers: Headers,
+): Promise<
+  { status: "ok"; items: { id: string; name: string }[] } | { status: Denied }
+> {
+  const admin = await administrator(headers);
+  if (!admin.ok) return { status: admin.reason };
+  return withActingAccount(admin.actor, async (client) => {
+    const { rows } = await client.query<{ id: string; name: string }>(
+      `SELECT u.id, u.name FROM auth_user u
+        WHERE EXISTS (SELECT 1 FROM account_event e WHERE e.actor_id = u.id OR e.target_id = u.id)
+        ORDER BY lower(u.name), u.id`,
+    );
+    return { status: "ok" as const, items: rows };
+  });
+}
 
 /**
  * Makes the password useless, ends every session and mails a link to set a new one. Not mailed:

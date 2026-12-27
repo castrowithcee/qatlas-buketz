@@ -2,6 +2,7 @@ import { createHmac, randomBytes, randomInt, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   deleteAccount,
+  listAccountEventPeople,
   listAccountEvents,
   listAccounts,
   lockAccount,
@@ -909,6 +910,14 @@ describe("the administration of accounts", () => {
     expect(await listAccountEvents(agent, { limit: 10, before: null })).toEqual(
       { status: "token_not_allowed" },
     );
+    expect(await listAccountEventPeople(agent)).toEqual({
+      status: "token_not_allowed",
+    });
+    for (const who of [owner, weak, target]) {
+      expect((await listAccountEventPeople(as(who))).status, who.name).not.toBe(
+        "ok",
+      );
+    }
   });
 
   it("logs every action for good, without the name of a deleted account", async () => {
@@ -1051,6 +1060,16 @@ describe("new entries of the log of the instance", () => {
     expect((await events({ person: id })).items).toMatchObject([
       { action: "account_invited", target: { id } },
     ]);
+    expect(await events({ person: [id, randomUUID()] })).toMatchObject({
+      total: 1,
+    });
+    const named = await listAccountEventPeople(as(boss));
+    expect(named.status === "ok" && named.items).toEqual(
+      expect.arrayContaining([
+        { id, name: expect.any(String) },
+        { id: boss.id, name: boss.name },
+      ]),
+    );
 
     await deleteAccount(as(boss), id);
     expect(await events({ search: email })).toMatchObject({ total: 0 });

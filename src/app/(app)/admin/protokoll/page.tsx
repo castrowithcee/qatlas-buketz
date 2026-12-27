@@ -1,145 +1,89 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
-import Link from "next/link";
 import { notFound } from "next/navigation";
-import {
-  listAccountEvents,
-  type AccountEvent,
-} from "@/lib/accounts/administration";
-import { SETTING_LABELS } from "@/lib/accounts/events";
-import { requireInstanceAdmin } from "@/lib/auth/page";
+import { listAccountEventPeople } from "@/lib/accounts/administration";
+import { EVENT_GROUPS, EVENT_LABELS } from "@/lib/accounts/events";
 import { ADMIN_LOG_PATH } from "@/lib/auth/routes";
+import { Avatar } from "@/app/_ui/actor";
 import { AppPage } from "@/app/_ui/app-page";
-import { Button, buttonClass } from "@/app/_ui/button";
-import { Select } from "@/app/_ui/choice";
-import { DataTable } from "@/app/_ui/data-table";
-import { Field } from "@/app/_ui/form";
-import { ACTIONS, logPath, readLogQuery } from "./query";
+import { logQuery, type LogParams } from "@/app/_ui/log/address";
+import { Log, type LogFilter } from "@/app/_ui/log/log";
+import { loadOlderEvents } from "./actions";
+import { readLog } from "./data";
+import { toLogRow } from "./rows";
 
 export const metadata: Metadata = { title: "Protokoll – Buketz" };
-
-const EVENTS_PER_PAGE = 50;
 
 export default async function AccountLogPage({
   searchParams,
 }: {
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
+  searchParams: Promise<LogParams>;
 }) {
-  await requireInstanceAdmin();
-  const query = readLogQuery(await searchParams);
-  const page = await listAccountEvents(await headers(), {
-    limit: EVENTS_PER_PAGE,
-    ...query,
-  });
-  if (page.status !== "ok") notFound();
-  const date = new Intl.DateTimeFormat("de-DE", {
-    dateStyle: "medium",
-    timeStyle: "medium",
-    timeZone: page.timeZone,
-  });
-  const actor = (event: AccountEvent) =>
-    event.actor?.name ??
-    (event.action === "workspace_purged" || event.action === "version_changed"
-      ? "Automatisch"
-      : "unbekannt");
-  const subject = ({ target, workspace, setting, details }: AccountEvent) => {
-    if (workspace) return workspace.name ?? workspace.id;
-    if (setting) return SETTING_LABELS[setting] ?? setting;
-    if (target) return target.name ?? "Eingeladene Person";
-    return details?.secret === false ? String(details.after) : undefined;
-  };
-  const isFiltered = query.action || query.from || query.to;
+  const now = new Date().toISOString();
+  // readLog checks that an instance admin asks.
+  const { state, page } = await readLog(await searchParams, null, now);
+  const people = await listAccountEventPeople(await headers());
+  if (page.status !== "ok" || people.status !== "ok") notFound();
+
+  // A single kind, as an earlier address names it, stays visible and can be taken off.
+  const single = (state.filters.art ?? []).flatMap((id) =>
+    Object.hasOwn(EVENT_LABELS, id)
+      ? [{ id, name: EVENT_LABELS[id as keyof typeof EVENT_LABELS] }]
+      : [],
+  );
+  const filters: LogFilter[] = [
+    {
+      id: "person",
+      name: "Person",
+      icon: "account",
+      options: people.items.map(({ id, name }) => ({
+        id,
+        name,
+        sign: <Avatar name={name} id={id} />,
+      })),
+    },
+    {
+      id: "art",
+      name: "Art",
+      icon: "filter",
+      options: [
+        ...Object.entries(EVENT_GROUPS).map(([id, { label }]) => ({
+          id,
+          name: label,
+        })),
+        ...single,
+      ],
+    },
+  ];
 
   return (
     <AppPage title="Protokoll">
-      {/* Keyed, so that the inputs follow the address after a navigation. */}
-      <form
-        key={`${query.action}|${query.from}|${query.to}`}
-        action={ADMIN_LOG_PATH}
-        role="search"
-        data-wide
-        className="flex max-w-2xl flex-wrap items-end gap-2"
-      >
-        <Select
-          label="Art"
-          name="art"
-          defaultValue={query.action ?? ""}
-          empty="Alle Ereignisse"
-          options={Object.entries(ACTIONS).map(([id, name]) => ({ id, name }))}
-        />
-        <Field
-          label="Von"
-          name="von"
-          type="date"
-          defaultValue={query.from ?? ""}
-        />
-        <Field
-          label="Bis"
-          name="bis"
-          type="date"
-          defaultValue={query.to ?? ""}
-        />
-        <Button type="submit">Anzeigen</Button>
-      </form>
-
-      {page.items.length === 0 ? (
-        <p className="text-muted text-sm">
-          {isFiltered ? "Keine passenden Einträge." : "Keine Einträge."}
-        </p>
-      ) : (
-        <DataTable
-          label="Protokoll"
-          head={{ title: "Ereignis" }}
-          rows={page.items}
-          name={(event) =>
-            `${ACTIONS[event.action]}: ${subject(event) ?? "unbekannt"}`
-          }
-          subline={(event) =>
-            `${actor(event)} · ${date.format(event.createdAt)}`
-          }
-          columns={[
-            {
-              key: "actor",
-              title: "Ausgeführt von",
-              render: (event) => (
-                <span className="block wrap-anywhere">{actor(event)}</span>
-              ),
+      <div data-wide className="min-w-0">
+        <Log
+          path={ADMIN_LOG_PATH}
+          state={state}
+          filters={filters}
+          first={{ items: page.items.map(toLogRow), next: page.next }}
+          total={page.total}
+          load={loadOlderEvents.bind(null, logQuery(state), now)}
+          now={now}
+          timeZone={page.timeZone}
+          texts={{
+            search: "Protokoll durchsuchen",
+            one: "Vorgang",
+            many: "Vorgänge",
+            empty: {
+              title: "Noch keine Vorgänge",
+              text: "Änderungen an Konten, Workspaces und Einstellungen erscheinen hier.",
             },
-            {
-              key: "time",
-              title: "Zeit",
-              render: (event) => (
-                <time
-                  dateTime={event.createdAt.toISOString()}
-                  className="whitespace-nowrap"
-                >
-                  {date.format(event.createdAt)}
-                </time>
-              ),
+            nothing: {
+              title: "Nichts gefunden",
+              text: "Kein Vorgang passt zu Suche und Filtern.",
             },
-          ]}
+            older: "Ältere Einträge laden",
+          }}
         />
-      )}
-      {(query.before || page.next) && (
-        <nav aria-label="Seiten" className="flex flex-wrap gap-2">
-          {query.before && (
-            <Link
-              href={logPath({ ...query, before: null })}
-              className={buttonClass()}
-            >
-              Zu den neuesten Einträgen
-            </Link>
-          )}
-          {page.next && (
-            <Link
-              href={logPath({ ...query, before: page.next })}
-              className={buttonClass()}
-            >
-              Ältere Einträge
-            </Link>
-          )}
-        </nav>
-      )}
+      </div>
     </AppPage>
   );
 }

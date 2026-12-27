@@ -1,52 +1,33 @@
 import {
-  EVENT_LABELS as ACTIONS,
+  EVENT_GROUPS,
+  EVENT_LABELS,
   type AccountEventAction,
+  type AccountEventGroup,
 } from "@/lib/accounts/events";
-import { ADMIN_LOG_PATH } from "@/lib/auth/routes";
-
-export { ACTIONS };
-
-export type LogQuery = {
-  action: AccountEventAction | null;
-  from: string | null;
-  to: string | null;
-  before: string | null;
-};
+import { logDays, type LogState } from "@/app/_ui/log/address";
 
 // At most 18 digits, so that the value always fits the bigint of the database.
-const EVENT_ID = /^[1-9]\d{0,17}$/;
+export const EVENT_ID = /^[1-9]\d{0,17}$/;
 
-/** A real day as the date input writes it; the database knows no year 0. */
-function day(value: string | string[] | undefined): string | null {
-  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
-    return null;
-  }
-  const time = Date.parse(`${value}T00:00:00Z`);
-  if (value < "0001" || Number.isNaN(time)) return null;
-  return new Date(time).toISOString().startsWith(value) ? value : null;
-}
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** Invalid values are ignored, so that such an address shows the unfiltered log. */
-export function readLogQuery(
-  params: Record<string, string | string[] | undefined>,
-): LogQuery {
-  const { art, vor } = params;
+const isGroup = (value: string): value is AccountEventGroup =>
+  Object.hasOwn(EVENT_GROUPS, value);
+
+/** `art` takes a group, or a single kind as earlier addresses name it. */
+export const LOG_FILTERS = {
+  person: (value: string) => UUID.test(value),
+  art: (value: string) => isGroup(value) || Object.hasOwn(EVENT_LABELS, value),
+};
+
+/** What the address asks for, as the log of the instance is read. */
+export function logInput(state: LogState, now: string, timeZone: string) {
+  const kinds = state.filters.art ?? [];
   return {
-    action:
-      typeof art === "string" && Object.hasOwn(ACTIONS, art)
-        ? (art as AccountEventAction)
-        : null,
-    from: day(params.von),
-    to: day(params.bis),
-    before: typeof vor === "string" && EVENT_ID.test(vor) ? vor : null,
+    search: state.text,
+    person: state.filters.person ?? [],
+    groups: kinds.filter(isGroup),
+    actions: kinds.filter((kind) => !isGroup(kind)) as AccountEventAction[],
+    ...logDays(state, now, timeZone),
   };
-}
-
-export function logPath(query: LogQuery): string {
-  const params = new URLSearchParams();
-  if (query.action) params.set("art", query.action);
-  if (query.from) params.set("von", query.from);
-  if (query.to) params.set("bis", query.to);
-  if (query.before) params.set("vor", query.before);
-  return params.size ? `${ADMIN_LOG_PATH}?${params}` : ADMIN_LOG_PATH;
 }
