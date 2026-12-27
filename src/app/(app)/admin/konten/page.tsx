@@ -81,7 +81,7 @@ export default async function AccountsPage({
       )}
 
       {invitations.length > 0 && (
-        <section className="flex flex-col gap-2">
+        <section id="einladungen" className="flex flex-col gap-2">
           <h2 className="text-base font-semibold">Offene Einladungen</h2>
           <DataTable
             label="Offene Einladungen"
