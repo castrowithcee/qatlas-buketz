@@ -10,6 +10,7 @@ import {
   FETCHER_PORT,
   ICON_MAX_BYTES,
   IMAGE_MAX_BYTES,
+  RELEASE_LIMITS,
   TEXT_LIMITS,
   UNAVAILABLE_REASONS,
   type UnavailableReason,
@@ -132,4 +133,33 @@ export async function requestPreview(
     image: checkAsset(answer.image, IMAGE_MAX_BYTES),
     icon: checkAsset(answer.icon, ICON_MAX_BYTES),
   };
+}
+
+const releaseSchema = z.object({
+  status: z.literal("ok"),
+  tag: z.string().max(RELEASE_LIMITS.tag),
+  body: z.string().max(RELEASE_LIMITS.body),
+});
+
+/** The newest release, null when there is none to be had right now, whatever the reason. */
+export async function requestRelease({
+  baseUrl = FETCHER_URL,
+  timeoutMs = TIMEOUT_MS,
+} = {}): Promise<{ tag: string; body: string } | null> {
+  try {
+    const response = await fetch(`${baseUrl}/release`, {
+      redirect: "error",
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    if (response.status !== 200) {
+      await response.body?.cancel();
+      return null;
+    }
+    const body = await readAnswer(response);
+    if (body === null) return null;
+    const answer = releaseSchema.safeParse(JSON.parse(body));
+    return answer.success ? answer.data : null;
+  } catch {
+    return null;
+  }
 }

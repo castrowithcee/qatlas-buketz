@@ -28,6 +28,7 @@ const services: Services = {
 };
 const overview: InstanceOverview = {
   version: "1.2.3",
+  release: null,
   accounts: { total: 5, locked: 1, guests: 2 },
   storage: {
     calculatedAt: at,

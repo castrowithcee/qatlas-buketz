@@ -4,6 +4,7 @@ import { withActingAccount } from "@/lib/db";
 import { appVersion } from "@/lib/health/version";
 import { errorFields, log } from "@/lib/log";
 import { pushContact, readPushKey } from "@/lib/notifications/push/key";
+import { readNewRelease, type NewRelease } from "@/lib/releases";
 import { readFacts } from "./facts";
 import { judge, type Facts, type Services } from "./judge";
 import { askServices } from "./probes";
@@ -17,6 +18,8 @@ export type { Services, ServiceState } from "./judge";
  */
 export type InstanceOverview = {
   version: string;
+  /** A release newer than the running version. Null without one and while the check is turned off. */
+  release: NewRelease | null;
   accounts: {
     /** Without deleted ones, with the next two. */
     total: number;
@@ -77,7 +80,7 @@ export async function getInstanceOverview(
   const { admin, totp } = await getInstanceAdminStatus(actor.accountId);
   if (!admin) return { status: "forbidden" };
   if (!totp) return { status: "totp_required" };
-  const [{ accounts, storage }, probes, facts] = await Promise.all([
+  const [{ accounts, storage }, probes, facts, release] = await Promise.all([
     withActingAccount(actor, async (client) => {
       const { rows } = await client.query<{
         overview: Pick<InstanceOverview, "accounts" | "storage">;
@@ -86,6 +89,7 @@ export async function getInstanceOverview(
     }),
     askServices(),
     factsInTime(),
+    readNewRelease(),
   ]);
   const free =
     "freeBytes" in probes.storage.value ? probes.storage.value.freeBytes : null;
@@ -93,6 +97,7 @@ export async function getInstanceOverview(
     status: "ok",
     overview: {
       version: appVersion(),
+      release,
       accounts,
       storage: {
         ...storage,

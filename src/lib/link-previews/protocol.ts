@@ -41,3 +41,10 @@ export type WirePreview =
       icon: WireAsset | null;
     }
   | { status: "unavailable"; reason: UnavailableReason };
+
+/** The newest release as GitHub tells it, both texts untrusted. */
+export type WireRelease =
+  | { status: "ok"; tag: string; body: string }
+  | { status: "unavailable"; reason: UnavailableReason };
+
+export const RELEASE_LIMITS = { tag: 100, body: 64 * 1024 };
