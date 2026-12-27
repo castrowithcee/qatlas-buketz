@@ -378,10 +378,10 @@ describe("every endpoint with the limit for exports", () => {
 
   it("is told also when a workspace has no place for the account", async () => {
     expect(
-      await told(() => download(`/workspaces/${ws.own}/export`, "owner")),
+      await told(() => download(`/workspaces/${ws.own}/export`, "plain")),
     ).toEqual([
       expect.objectContaining({
-        ...{ action: "exported", account: ids.owner, kind: "workspace" },
+        ...{ action: "exported", account: ids.plain, kind: "workspace" },
         ...{ id: ws.own, contents: 0, place: null, others: null },
         after: { format: "json" },
       }),
