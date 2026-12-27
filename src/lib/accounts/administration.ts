@@ -100,14 +100,16 @@ const pageSize = (limit: number) =>
   Math.min(Math.max(Math.trunc(limit), 1), MAX_PAGE_SIZE);
 
 /**
- * One page of the accounts by name. search finds part of a name or address. Without a status it
- * lists active and locked accounts, deleted ones only when asked for.
+ * One page of the accounts by name. search finds part of a name, an address or the name of a
+ * workspace of the account. Without a status it lists active and locked accounts, deleted ones only
+ * when asked for. guests keeps those that are a guest in every workspace they belong to.
  */
 export async function listAccounts(
   headers: Headers,
   input: {
     search?: string;
     status?: AccountStatus;
+    guests?: boolean;
     limit: number;
     after: AccountPageCursor | null;
   },
@@ -133,9 +135,13 @@ export async function listAccounts(
                 u.last_sign_in_at AS "lastSignInAt", u.created_at AS "createdAt"
            FROM auth_user u) a
         WHERE ($1::text IS NULL OR strpos(a."sortName", lower($1::text)) > 0
-                                OR strpos(a.email, lower($1::text)) > 0)
+                                OR strpos(a.email, lower($1::text)) > 0
+                                OR EXISTS (SELECT 1 FROM workspace w
+                                            WHERE w.id = ANY (app.workspaces_of_account(a.id))
+                                              AND strpos(lower(w.name), lower($1::text)) > 0))
           AND CASE WHEN $2::text IS NULL THEN a.status <> 'deleted' ELSE a.status = $2::text END
           AND ($3::text IS NULL OR (a."sortName", a.id) > ($3::text, $4::uuid))
+          AND ($6::boolean IS NOT TRUE OR a.id IN (SELECT app.guest_accounts()))
         ORDER BY a."sortName", a.id
         LIMIT $5`,
       [
@@ -144,6 +150,7 @@ export async function listAccounts(
         input.after?.name ?? null,
         input.after?.id ?? null,
         limit + 1,
+        input.guests ?? false,
       ],
     );
     const { items, last } = pageOf(result.rows, limit);

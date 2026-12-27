@@ -32,12 +32,15 @@ ${forget}`);
     await noOverflow();
 
     await page.goto("/admin/einstellungen");
-    const box = page.getByRole("checkbox", { name: external });
+    const box = page.getByRole("switch", {
+      name: "Sicherung außerhalb von Buketz",
+    });
     await hydrated(box);
-    await box.check();
-    const section = page.locator("section", { has: box });
-    await section.getByRole("button", { name: "Speichern" }).click();
-    await expect(section.getByText("Gespeichert.")).toBeVisible();
+    await box.click();
+    await expect(box).toBeChecked();
+    await expect(
+      page.locator("li", { has: box }).getByText("Gespeichert."),
+    ).toBeVisible();
 
     await goTo(page, "/admin/uebersicht");
     await expect(states).toContainText(`${external}.`);

@@ -12,11 +12,19 @@ describe("the address of the account list", () => {
       name: "anna",
     });
     expect(query).toEqual({
-      search: "Anna",
+      text: "Anna",
       status: "gesperrt",
       after: { id, name: "anna" },
     });
     expect(readAccountQuery(paramsOf(accountListPath(query)))).toEqual(query);
+  });
+
+  it("keeps the addresses with a status and knows the guests", () => {
+    for (const status of ["aktiv", "gaeste", "gesperrt", "geloescht"]) {
+      expect(readAccountQuery({ status }).status).toBe(status);
+    }
+    // No value of the list, so it shows everything, as it always did.
+    expect(readAccountQuery({ status: "active" }).status).toBeNull();
   });
 
   it("ignores invalid values", () => {
@@ -26,7 +34,7 @@ describe("the address of the account list", () => {
       { suche: "a\0", nach: id, name: "a\0" },
     ]) {
       expect(readAccountQuery(params)).toEqual({
-        search: "",
+        text: "",
         status: null,
         after: null,
       });

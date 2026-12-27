@@ -16,7 +16,7 @@ import { createInvitation } from "@/lib/invitations";
 import { createInvitationToken } from "@/lib/invitations/token";
 import { createStorageKey } from "@/lib/storage";
 import { createApiTokenValue } from "@/lib/tokens/token";
-import { createWorkspace } from "@/lib/workspaces";
+import { createWorkspace, listAllWorkspaces } from "@/lib/workspaces";
 import { changeMemberRole, removeMember } from "@/lib/workspaces/members";
 import { withTransaction } from "./psql-db";
 import { baseUrl, compose, psql, psqlSession, waitFor } from "./stack";
@@ -970,6 +970,192 @@ describe("the administration of accounts", () => {
       expect(acting(boss, statement), statement).toContain(
         `permission denied for table ${relation}`,
       );
+    }
+  });
+});
+
+describe("workspaces and guests in the lists of the instance", () => {
+  const listed = async (who: Person, id: string) => {
+    const result = await listAllWorkspaces(as(who));
+    if (result.status !== "ok") throw new Error(result.status);
+    return result.workspaces.find((it) => it.id === id)!;
+  };
+  const accounts = async (
+    input: Partial<Parameters<typeof listAccounts>[1]>,
+  ) => {
+    const result = await listAccounts(as(boss), {
+      limit: 50,
+      after: null,
+      ...input,
+    });
+    if (result.status !== "ok") throw new Error(result.status);
+    return result;
+  };
+  const found = async (input: Partial<Parameters<typeof listAccounts>[1]>) =>
+    (await accounts(input)).items.map(({ id }) => id).sort();
+  const sorted = (...who: Person[]) => who.map(({ id }) => id).sort();
+
+  it("count every membership and tell the storage that the owner sees", async () => {
+    const [owner, member, guest, locked, gone] = [
+      "zahl-owner",
+      "zahl-member",
+      "zahl-guest",
+      "zahl-locked",
+      "zahl-gone",
+    ].map(person) as [Person, Person, Person, Person, Person];
+    const ws = workspace("Zahl", [
+      [owner, "owner"],
+      [member, "member"],
+      [guest, "guest"],
+      [locked, "member"],
+      [gone, "member"],
+    ]);
+    // The usage of a workspace is read with a second factor alone.
+    admin(`INSERT INTO app.auth_two_factor (secret, backup_codes, user_id, verified) VALUES ('s', 'b', '${owner.id}', true);
+UPDATE app.auth_user SET two_factor_enabled = true WHERE id = '${owner.id}';`);
+    const place = project(ws.id, [], `Geheimort ${run}`);
+    const file = randomUUID();
+    admin(`BEGIN;
+INSERT INTO app.file (id, workspace_id, project_id, name, version) VALUES ('${file}', '${ws.id}', '${place}', 'Datei.bin', 1);
+INSERT INTO app.file_version (file_id, workspace_id, number, name, content_type, size, sha256, storage_key, scan_state, scanned_at)
+  VALUES ('${file}', '${ws.id}', 1, 'Datei.bin', 'application/octet-stream', 1234, repeat('0', 64), '${createStorageKey()}', 'clean', now());
+COMMIT;
+INSERT INTO app.account_group (id, workspace_id, name) VALUES ('${randomUUID()}', '${ws.id}', 'Geheimgruppe ${run}');
+INSERT INTO app.invitation (email, token_hash, expires_at, workspace_id, role_id)
+  VALUES ('geheim-${run}@buketz.test', 'geheim-${run}', now() + interval '1 day', '${ws.id}', ${role("member")});`);
+    expect((await listed(boss, ws.id)).bytes).toBeNull();
+    admin(`SELECT app.refresh_workspace_usage('${ws.id}');`);
+
+    await lockAccount(as(boss), locked.id);
+    expect((await listed(boss, ws.id)).members).toBe(5);
+    await deleteAccount(as(boss), gone.id);
+
+    const row = await listed(boss, ws.id);
+    expect(row).toEqual({
+      id: ws.id,
+      name: ws.name,
+      owners: [{ name: owner.name, email: owner.email }],
+      members: 4,
+      bytes: 1234,
+      deletion: null,
+    });
+    expect(
+      acting(
+        owner,
+        `SELECT app.read_workspace_usage('${ws.id}') -> 'storage' ->> 'totalBytes';`,
+      ),
+    ).toBe("1234");
+    expect(
+      acting(
+        boss,
+        `SELECT w ->> 'bytes' FROM jsonb_array_elements(app.read_instance_overview() -> 'storage' -> 'workspaces') w WHERE w ->> 'id' = '${ws.id}';`,
+      ),
+    ).toBe("1234");
+
+    const text = JSON.stringify([row, await accounts({ search: ws.name })]);
+    expect(text).not.toMatch(/Geheim|geheim|Datei/);
+    expect(text).not.toContain(place);
+  });
+
+  it("filter guests and search by the name of a workspace, page by page", async () => {
+    const [only, mixed, locked, member] = [
+      "gast-only",
+      "gast-mixed",
+      "gast-locked",
+      "gast-member",
+    ].map(person) as [Person, Person, Person, Person];
+    const one = workspace("Nordlicht", [
+      [only, "guest"],
+      [mixed, "guest"],
+      [locked, "guest"],
+      [member, "member"],
+    ]);
+    const two = workspace("Suedwind", [
+      [only, "guest"],
+      [mixed, "member"],
+    ]);
+    await lockAccount(as(boss), locked.id);
+
+    expect(await found({ search: ` ${one.name.toUpperCase()} ` })).toEqual(
+      sorted(only, mixed, locked, member),
+    );
+    expect(await found({ search: two.name })).toEqual(sorted(only, mixed));
+    expect(await found({ search: one.name, guests: true })).toEqual(
+      sorted(only, locked),
+    );
+    expect(
+      await found({ search: one.name, guests: true, status: "locked" }),
+    ).toEqual(sorted(locked));
+    expect(await found({ search: one.name, status: "active" })).toEqual(
+      sorted(only, mixed, member),
+    );
+
+    const whole = (await accounts({ search: one.name, guests: true })).items;
+    const first = await accounts({ search: one.name, guests: true, limit: 1 });
+    const second = await accounts({
+      search: one.name,
+      guests: true,
+      limit: 1,
+      after: first.next,
+    });
+    expect([...first.items, ...second.items]).toEqual(whole);
+    expect(second.next).toBeNull();
+  });
+
+  it("are closed to members, strangers, other workspaces and tokens", async () => {
+    const [owner, member, stranger, other, weak] = [
+      "liste-owner",
+      "liste-member",
+      "liste-stranger",
+      "liste-other",
+      "liste-weak",
+    ].map(person) as [Person, Person, Person, Person, Person];
+    promote(weak, false);
+    const ws = workspace("Verschlossen", [
+      [owner, "owner"],
+      [member, "guest"],
+    ]);
+    workspace("Daneben", [[other, "owner"]]);
+    const reads = `SELECT (SELECT count(*) FROM app.read_workspace_totals()) || ' ' ||
+  (SELECT count(*) FROM app.guest_accounts()) || ' ' || cardinality(app.workspaces_of_account('${member.id}'));`;
+    for (const [who, tokenId] of [
+      [owner, ""],
+      [member, ""],
+      [stranger, ""],
+      [other, ""],
+      [weak, ""],
+      [boss, boss.tokenId],
+    ] as const) {
+      expect(acting(who, reads, tokenId), who.name).toBe("0 0 0");
+    }
+    expect(acting(boss, reads)).toMatch(/^[1-9]\d* [1-9]\d* 1$/);
+
+    const agent = as(boss);
+    agent.set("authorization", `Bearer ${boss.token}`);
+    expect(await listAllWorkspaces(agent)).toEqual({
+      status: "token_not_allowed",
+    });
+    expect(
+      await listAccounts(agent, {
+        search: ws.name,
+        guests: true,
+        limit: 10,
+        after: null,
+      }),
+    ).toEqual({ status: "token_not_allowed" });
+
+    for (const path of [
+      "/admin",
+      "/admin/speicher",
+      `/admin/konten?suche=${run}`,
+    ]) {
+      for (const who of [owner, member, stranger, other]) {
+        expect(
+          (await api(path, { Cookie: who.cookie })).status,
+          `${who.name} ${path}`,
+        ).toBe(404);
+      }
+      expect((await api(path, bearer(boss))).url).not.toContain("/admin");
     }
   });
 });

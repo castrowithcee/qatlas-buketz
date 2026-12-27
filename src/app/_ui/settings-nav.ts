@@ -8,6 +8,7 @@ import {
   ADMIN_SCAN_PATH,
   ADMIN_SETTINGS_PATH,
   ADMIN_SIGN_IN_PATH,
+  ADMIN_STORAGE_PATH,
   API_TOKENS_PATH,
   APPEARANCE_PATH,
   personalAreasPath,
@@ -185,6 +186,7 @@ export const INSTANCE_GROUPS: readonly (readonly SettingsEntry[])[] = [
       icon: "users",
       isInBar: true,
     },
+    { title: "Speicher", href: ADMIN_STORAGE_PATH, icon: "hardDrive" },
   ],
   [
     { title: "Protokoll", href: ADMIN_LOG_PATH, icon: "log", isInBar: true },
