@@ -1,8 +1,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
-import { once } from "node:events";
 import { afterAll, expect, it } from "vitest";
 import { createStorageKey } from "@/lib/storage";
-import { psql, psqlConnection, psqlSession, waitFor } from "./stack";
+import { databaseSession, isWaiting, psql, psqlSession } from "./stack";
 
 // A workspace, project or teamspace is deleted while the worker writes about one of its files or
 // pages. What the worker does is called with SQL here, so that both overlap for sure.
@@ -60,48 +59,6 @@ COMMIT;`,
   return { ...ids, files };
 }
 
-/** One database session whose statements run one after the other, each with its output. */
-function session() {
-  const proc = psqlConnection("postgres");
-  let out = "";
-  proc.stdout!.setEncoding("utf8").on("data", (chunk) => (out += chunk));
-  return {
-    async run(sql: string): Promise<string> {
-      const from = out.length;
-      const end = `@@${randomUUID()}@@`;
-      proc.stdin!.write(`${sql}\n\\echo ${end}\n`);
-      await waitFor(
-        async () => out,
-        (text) => text.includes(end),
-        30_000,
-        50,
-      );
-      expect(out).toContain(end);
-      return out.slice(from, out.indexOf(end)).trim();
-    },
-    // Resolves once its locks are gone. The calls of psql() block this process, so a session that is
-    // still to be closed would keep them waiting for ever.
-    async end() {
-      const closed = once(proc, "close");
-      proc.stdin!.end();
-      await closed;
-    },
-  };
-}
-
-const isWaiting = (marker: string) =>
-  waitFor(
-    async () =>
-      psql(
-        "postgres",
-        `SELECT count(*) FROM pg_stat_activity
-          WHERE wait_event_type = 'Lock' AND query LIKE '%${marker}%' AND pid <> pg_backend_pid()`,
-      ),
-    (count) => count === "1",
-    20_000,
-    100,
-  );
-
 const text = (file: string) =>
   `SELECT app.record_file_text('${file}', 1, 'read', 'Wort${run}', false, NULL)`;
 const failure = (file: string) =>
@@ -120,8 +77,8 @@ it.each([
   "deletes a %s with a file in a %s while the worker writes about it",
   async (table, place, write) => {
     const { files, ...ids } = fixture(place);
-    const deletion = session();
-    const worker = session();
+    const deletion = databaseSession();
+    const worker = databaseSession();
     try {
       // The deletion locks this row first and only then gets to the file.
       await deletion.run(
@@ -169,8 +126,8 @@ it.each([
   "deletes a %s with a page in a %s while the worker follows it",
   async (table, place, follow) => {
     const { page, ...ids } = fixture(place);
-    const deletion = session();
-    const worker = session();
+    const deletion = databaseSession();
+    const worker = databaseSession();
     try {
       await deletion.run(
         `BEGIN; SELECT 1 FROM app.${table} WHERE id = '${ids[table]}' FOR UPDATE;`,
@@ -197,8 +154,8 @@ it("does not stop a deletion between two files while it queues open versions", a
   const [first, second] = files as [string, string];
   const lock = (file: string) =>
     `SELECT number FROM app.file_version WHERE file_id = '${file}' FOR UPDATE;`;
-  const deletion = session();
-  const worker = session();
+  const deletion = databaseSession();
+  const worker = databaseSession();
   try {
     await deletion.run(`BEGIN; ${lock(first)}`);
     // Takes the second up first, it is newer, and does not wait for the other.
@@ -223,8 +180,8 @@ it.each([
   "leaves a %s version of a workspace being deleted to that",
   async (state, call) => {
     const { workspace, files } = fixture("project", 1, state);
-    const deletion = session();
-    const worker = session();
+    const deletion = databaseSession();
+    const worker = databaseSession();
     const tried = `SELECT scan_tried_at IS NULL FROM app.file_version WHERE file_id = '${files[0]}';`;
     try {
       await deletion.run(
