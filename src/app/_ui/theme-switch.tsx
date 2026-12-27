@@ -74,14 +74,18 @@ export function useTheme(initial: Theme): Theme {
 export function ThemeSwitch({
   initial,
   name = "theme",
+  compact,
 }: {
   initial: Theme;
   name?: string;
+  /** Below a heading of its own. */
+  compact?: boolean;
 }) {
   const theme = useTheme(initial);
   return (
     <Segmented
       label="Farbschema"
+      compact={compact}
       name={name}
       value={theme}
       options={[

@@ -4,7 +4,11 @@ import Link from "next/link";
 import type { Ref } from "react";
 import { Button } from "./button";
 import { Icon } from "./icons";
-import { currentSetting, type SettingsFrame } from "./settings-nav";
+import {
+  currentSetting,
+  settingsAddress,
+  type SettingsFrame,
+} from "./settings-nav";
 import { SymbolTile } from "./symbol";
 import { TabNav } from "./tab-nav";
 
@@ -98,7 +102,7 @@ export function SettingsTabs({ frame, pathname, back }: Props) {
       <TabNav
         label="Bereiche der Einstellungen"
         items={frame.entries.map(({ title, href }) => ({ title, href }))}
-        current={pathname}
+        current={settingsAddress(pathname)}
         className="px-4"
       />
     </div>
