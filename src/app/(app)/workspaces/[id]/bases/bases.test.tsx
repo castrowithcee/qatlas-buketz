@@ -16,10 +16,11 @@ import { TableBar, TableLink } from "./[baseId]/table-bar";
 import { TableSwitcher } from "./[baseId]/table-switcher";
 
 const router = vi.hoisted(() => ({ push: vi.fn() }));
+const shown = vi.hoisted(() => ({ segments: [] as string[] }));
 vi.mock("next/navigation", () => ({
   useRouter: () => router,
   usePathname: () => "/workspaces/w/bases/b",
-  useSelectedLayoutSegments: () => [],
+  useSelectedLayoutSegments: () => shown.segments,
 }));
 const actions = vi.hoisted(() => ({
   addBaseAction: vi.fn(),
@@ -41,7 +42,10 @@ vi.mock("../wissen/actions", () => ({
   archiveTeamspaceAction: vi.fn(),
 }));
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  shown.segments = [];
+});
 // happy-dom has no popover API.
 beforeAll(() => {
   HTMLElement.prototype.hidePopover ??= () => {};
@@ -125,6 +129,46 @@ describe("the pages of a base", () => {
     expect(screen.queryByTitle("Eintrag anlegen")).toBeNull();
     rerender(page(null));
     expect(screen.queryByTitle("Feld anlegen")).toBeNull();
+  });
+
+  it.each([
+    ["Eintrag", ["tabellen", "a"], "entries"],
+    ["Feld", ["tabellen", "a", "felder"], "structure"],
+    ["Verknüpfung", ["beziehungen"], "links"],
+    ["Regel", ["regeln"], "structure"],
+  ] as const)(
+    "keeps the room of %s until the page offers it, so that nothing moves",
+    (label, segments, right) => {
+      shown.segments = [...segments];
+      const none = { entries: false, structure: false, links: false };
+      const head = (creates: typeof none) => (
+        <BaseHeader
+          workspaceId="w"
+          base={base}
+          canManage={false}
+          creates={creates}
+        />
+      );
+      const { rerender } = render(head({ ...none, [right]: true }));
+      const room = screen.getByText(label).closest("button")!;
+      expect(room.classList.contains("invisible")).toBe(true);
+      rerender(head(none));
+      expect(screen.queryByText(label)).toBeNull();
+    },
+  );
+
+  it("keeps no room on a page that creates nothing", () => {
+    shown.segments = ["tabellen", "a", "eintraege", "e", "verlauf"];
+    const all = { entries: true, structure: true, links: true };
+    render(
+      <BaseHeader
+        workspaceId="w"
+        base={base}
+        canManage={false}
+        creates={all}
+      />,
+    );
+    expect(document.querySelector(".invisible")).toBeNull();
   });
 
   it("offers who manages alone to create a table", () => {
