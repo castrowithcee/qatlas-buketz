@@ -8,6 +8,7 @@ import { accountActor, type Actor } from "@/lib/auth/actor";
 import type { PoolClient } from "pg";
 import { withActingAccount } from "@/lib/db";
 import { instant } from "@/lib/tasks/sql";
+import { hasBearerCredential } from "@/lib/tokens";
 import { normalizeWorkspaceName } from "./name";
 
 export * from "./deletion";
@@ -26,6 +27,10 @@ export type OwnWorkspace = WorkspaceSummary & { canManageMembers: boolean };
 export type ListedWorkspace = OwnWorkspace & { version: number };
 export type WorkspaceOverview = WorkspaceSummary & {
   owners: { name: string; email: string }[];
+  /** Every membership, those of guests and locked accounts too. */
+  members: number;
+  /** The sum that its owners see, null until one is calculated. */
+  bytes: number | null;
   /** Null unless it is deleted. until: how long an owner can take it back. */
   deletion: { at: string; until: string } | null;
 };
@@ -166,15 +171,17 @@ export function listWorkspacesPage(
 }
 
 export type ListAllWorkspacesResult =
-  { status: "ok"; workspaces: WorkspaceOverview[] } | { status: Denied };
+  | { status: "ok"; workspaces: WorkspaceOverview[] }
+  | { status: Denied | "token_not_allowed" };
 
 /**
- * Administration list for the instance admin: name and owners of every workspace and whether it is
- * deleted, nothing else.
+ * Administration list for the instance admin in person: of every workspace its name, owners, number
+ * of members, stored bytes and whether it is deleted, nothing else.
  */
 export async function listAllWorkspaces(
   headers: Headers,
 ): Promise<ListAllWorkspacesResult> {
+  if (hasBearerCredential(headers)) return { status: "token_not_allowed" };
   const check = await checkInstanceAdmin(headers);
   if (!check.ok) return { status: check.reason };
   return withActingAccount(
@@ -185,15 +192,17 @@ export async function listAllWorkspaces(
         `SELECT w.id, w.name,
               COALESCE(json_agg(json_build_object('name', u.name, 'email', u.email)
                                 ORDER BY u.email) FILTER (WHERE u.id IS NOT NULL), '[]') AS owners,
+              t.members, t.bytes::float8 AS bytes,
               (SELECT json_build_object('at', ${instant("d.deleted_at")},
                                         'until', ${instant("app.workspace_deletion_until(d.deleted_at)")})
                  FROM deleted_workspace d WHERE d.workspace_id = w.id) AS deletion
          FROM workspace w
+         JOIN app.read_workspace_totals() t ON t.workspace_id = w.id
          LEFT JOIN (workspace_member m
                     JOIN role r ON r.id = m.role_id AND r.workspace_id IS NULL AND r.key = 'owner')
                 ON m.workspace_id = w.id
          LEFT JOIN auth_user u ON u.id = m.user_id
-        GROUP BY w.id
+        GROUP BY w.id, t.members, t.bytes
         ORDER BY lower(w.name), w.id`,
       );
       return { status: "ok" as const, workspaces: result.rows };

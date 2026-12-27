@@ -4,14 +4,12 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { listAccounts } from "@/lib/accounts/administration";
 import { requireInstanceAdmin } from "@/lib/auth/page";
-import { ADMIN_ACCOUNTS_PATH } from "@/lib/auth/routes";
 import { listOpenInvitations } from "@/lib/invitations";
 import { AppPage } from "@/app/_ui/app-page";
-import { Button, buttonClass } from "@/app/_ui/button";
-import { Select } from "@/app/_ui/choice";
+import { buttonClass } from "@/app/_ui/button";
 import { DataTable } from "@/app/_ui/data-table";
-import { Field } from "@/app/_ui/form";
 import { InviteButton } from "../invite-form";
+import { AccountSearch } from "./account-search";
 import { AccountTable } from "./account-table";
 import { accountListPath, readAccountQuery, STATUS_PARAMS } from "./query";
 
@@ -31,8 +29,8 @@ export default async function AccountsPage({
   const session = await requireInstanceAdmin();
   const query = readAccountQuery(await searchParams);
   const page = await listAccounts(await headers(), {
-    search: query.search,
-    status: query.status ? STATUS_PARAMS[query.status] : undefined,
+    search: query.text,
+    ...(query.status && STATUS_PARAMS[query.status]),
     limit: ACCOUNTS_PER_PAGE,
     after: query.after,
   });
@@ -45,37 +43,7 @@ export default async function AccountsPage({
 
   return (
     <AppPage title="Konten" action={<InviteButton />}>
-      {/* Keyed, so that the inputs follow the address after a navigation. */}
-      <form
-        key={`${query.search}|${query.status}`}
-        action={ADMIN_ACCOUNTS_PATH}
-        role="search"
-        data-wide
-        className="flex max-w-2xl flex-wrap items-end gap-2"
-      >
-        <div className="min-w-0 flex-1 basis-48">
-          <Field
-            label="Suche nach Name oder E-Mail"
-            name="suche"
-            type="search"
-            defaultValue={query.search}
-            autoComplete="off"
-            maxLength={200}
-          />
-        </div>
-        <Select
-          label="Status"
-          name="status"
-          defaultValue={query.status ?? ""}
-          empty="Aktiv und gesperrt"
-          options={[
-            { id: "aktiv", name: "Aktiv" },
-            { id: "gesperrt", name: "Gesperrt" },
-            { id: "geloescht", name: "Gelöscht" },
-          ]}
-        />
-        <Button type="submit">Anzeigen</Button>
-      </form>
+      <AccountSearch loaded={{ text: query.text, status: query.status }} />
 
       <AccountTable
         accounts={page.items.map((account) => ({

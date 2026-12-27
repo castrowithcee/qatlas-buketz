@@ -4,15 +4,19 @@ import type {
 } from "@/lib/accounts/administration";
 import { ADMIN_ACCOUNTS_PATH } from "@/lib/auth/routes";
 
-/** The status filter as it stands in the address. */
+/** The values of `status` in the address, and what each one lists. */
 export const STATUS_PARAMS = {
-  aktiv: "active",
-  gesperrt: "locked",
-  geloescht: "deleted",
-} as const satisfies Record<string, AccountStatus>;
+  aktiv: { status: "active" },
+  gaeste: { guests: true },
+  gesperrt: { status: "locked" },
+  geloescht: { status: "deleted" },
+} as const satisfies Record<
+  string,
+  { status?: AccountStatus; guests?: boolean }
+>;
 
 export type AccountQuery = {
-  search: string;
+  text: string;
   status: keyof typeof STATUS_PARAMS | null;
   after: AccountPageCursor | null;
 };
@@ -31,7 +35,7 @@ export function readAccountQuery(
   const name = text(params.name);
   const id = text(params.nach);
   return {
-    search: text(params.suche)?.trim() ?? "",
+    text: text(params.suche)?.trim() ?? "",
     status:
       status && Object.hasOwn(STATUS_PARAMS, status)
         ? (status as keyof typeof STATUS_PARAMS)
@@ -40,13 +44,20 @@ export function readAccountQuery(
   };
 }
 
-export function accountListPath(query: AccountQuery): string {
+/** The query string of a search and filter, with its question mark. */
+export function accountQuery(
+  query: Pick<AccountQuery, "text" | "status">,
+  after: AccountPageCursor | null = null,
+): string {
   const params = new URLSearchParams();
-  if (query.search) params.set("suche", query.search);
+  if (query.text) params.set("suche", query.text);
   if (query.status) params.set("status", query.status);
-  if (query.after) {
-    params.set("nach", query.after.id);
-    params.set("name", query.after.name);
+  if (after) {
+    params.set("nach", after.id);
+    params.set("name", after.name);
   }
-  return params.size ? `${ADMIN_ACCOUNTS_PATH}?${params}` : ADMIN_ACCOUNTS_PATH;
+  return params.size ? `?${params}` : "";
 }
+
+export const accountListPath = (query: AccountQuery) =>
+  ADMIN_ACCOUNTS_PATH + accountQuery(query, query.after);

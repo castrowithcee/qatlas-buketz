@@ -419,6 +419,10 @@ describe("a deleted workspace", () => {
       until: entry!.restorableUntil,
     });
     expect(deletionOf(near.id)).toBeNull();
+    // A deleted workspace keeps its members until it is gone for good.
+    expect(
+      overview.workspaces.find((it) => it.id === ws.own)!.members,
+    ).toBeGreaterThan(0);
     expect(
       acting("member", "SELECT count(*) FROM app.deleted_workspace;"),
     ).toBe("0");

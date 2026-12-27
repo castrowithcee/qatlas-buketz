@@ -33,6 +33,7 @@ const PAGES = [
   "/admin",
   OVERVIEW,
   "/admin/konten",
+  "/admin/speicher",
   "/admin/protokoll",
   "/admin/anmeldung",
   "/admin/virenscan",
@@ -184,6 +185,15 @@ describe("the instance for everybody else", () => {
         expect(html, `${who} ${path}`).not.toContain('data-instance="');
       }
     }
+  });
+
+  it("has no storage page for a token without a session", async () => {
+    const response = await fetch(new URL("/admin/speicher", baseUrl), {
+      headers: { Authorization: "Bearer bkz_not-a-session" },
+      redirect: "manual",
+    });
+    expect(response.status).toBe(307);
+    expect(response.headers.get("location")).toContain("/anmelden");
   });
 
   it("tells of a trouble to an admin with a second factor alone", async () => {

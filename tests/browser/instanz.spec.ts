@@ -27,6 +27,7 @@ INSERT INTO app.auth_user (id, name, email, email_verified) VALUES ('${id}', '${
       for (const path of [
         "",
         "/uebersicht",
+        "/speicher",
         "/protokoll",
         "/einstellungen",
         "/anmeldung",
@@ -49,7 +50,11 @@ INSERT INTO app.auth_user (id, name, email, email_verified) VALUES ('${id}', '${
         page.getByRole("menuitem", { name: /Sperren|Löschen/ }),
       ).toHaveCount(0);
 
-      await page.goto(`/admin/konten?suche=${name}`);
+      await page.goto("/admin/konten");
+      const search = page.getByRole("searchbox", { name: "Konto suchen" });
+      await hydrated(search);
+      await search.fill(name);
+      await expect(page).toHaveURL(new RegExp(`suche=${name}`));
       const menu = page.getByRole("button", { name: `Aktionen für ${name}` });
       await hydrated(menu);
       // Lock with the keyboard alone.
@@ -79,12 +84,12 @@ INSERT INTO app.auth_user (id, name, email, email_verified) VALUES ('${id}', '${
       await page.goto("/admin/protokoll?art=accounts");
       const art = page.getByRole("button", { name: /Art:/ });
       await hydrated(art);
-      const search = page.getByRole("searchbox", {
+      const logSearch = page.getByRole("searchbox", {
         name: "Protokoll durchsuchen",
       });
-      await search.fill("Browser");
+      await logSearch.fill("Browser");
       await expect(page).toHaveURL(/suche=Browser/);
-      await search.fill("");
+      await logSearch.fill("");
       await expect(page).not.toHaveURL(/suche=/);
       await art.click();
       await page
