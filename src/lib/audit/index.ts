@@ -59,6 +59,14 @@ export const AUDIT_KINDS = [
   "webhook",
   /** A rule. */
   "automation",
+  "task_status",
+  "task_type",
+  "label",
+  "page_type",
+  "project_status",
+  "synonym",
+  /** A custom field with its options, also how a project uses it. */
+  "field",
 ] as const;
 export type AuditKind = (typeof AUDIT_KINDS)[number];
 
