@@ -738,9 +738,9 @@ describe("a notification", () => {
 
   it("about much that was deleted goes to an owner without a title of it", async () => {
     const phone = await phoneOf("ben");
-    const role = (key: string) =>
-      sql(`UPDATE app.workspace_member SET role_id = (SELECT id FROM app.role WHERE workspace_id IS NULL AND key = '${key}')
-            WHERE workspace_id = '${ws.own}' AND user_id = '${ids.ben}'`);
+    const role = (key: string, ...who: Name[]) =>
+      `UPDATE app.workspace_member SET role_id = (SELECT id FROM app.role WHERE workspace_id IS NULL AND key = '${key}')
+        WHERE workspace_id = '${ws.own}' AND user_id IN (${who.map((n) => `'${ids[n]}'`).join(",")})`;
     const discard = (minutes: number, objects: number) =>
       together(`WITH entry AS (
   INSERT INTO app.audit_entry (line_id, line_key, starts_line, workspace_id, action, place_id, actor, account_id, channel,
@@ -760,7 +760,8 @@ INSERT INTO app.audit_item (entry_id, workspace_id, place_id, object_id, title, 
       expect(got).toHaveLength(messages);
       return got;
     };
-    role("owner");
+    // With a second one, because the last owner stays.
+    sql(role("owner", "anna", "ben"));
     try {
       discard(6, 10);
       discard(3, 12);
@@ -786,15 +787,18 @@ INSERT INTO app.audit_item (entry_id, workspace_id, place_id, object_id, title, 
 
       // Without the right by then it stays here.
       together(
-        `UPDATE app.workspace_member SET role_id = (SELECT id FROM app.role WHERE workspace_id IS NULL AND key = 'member')
-          WHERE workspace_id = '${ws.own}' AND user_id = '${ids.ben}'`,
+        role("member", "ben"),
         `UPDATE app.notification SET read_at = NULL, count = count + 1 WHERE id = '${id}'`,
       );
       await settle();
       await count(1);
       expect(await listedIds("ben")).toEqual([]);
     } finally {
-      role("member");
+      // The other tests know no owner.
+      together(
+        "SET LOCAL session_replication_role = replica",
+        role("member", "anna", "ben"),
+      );
     }
   });
 
