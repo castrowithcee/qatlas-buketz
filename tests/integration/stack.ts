@@ -1,4 +1,6 @@
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { once } from "node:events";
 
 // Settings: BUKETZ_TEST_URL (published app port, default from compose.override.example.yaml;
 // must equal PUBLIC_URL of the stack) and BUKETZ_COMPOSE_PROJECT (compose project name of the
@@ -164,6 +166,49 @@ export function psqlConnection(
     stdio: ["pipe", "pipe", "ignore"],
   });
 }
+
+/** One database session whose statements run one after the other, each with its output. */
+export function databaseSession() {
+  const proc = psqlConnection("postgres");
+  let out = "";
+  proc.stdout!.setEncoding("utf8").on("data", (chunk) => (out += chunk));
+  return {
+    async run(sql: string): Promise<string> {
+      const from = out.length;
+      const end = `@@${randomUUID()}@@`;
+      proc.stdin!.write(`${sql}\n\\echo ${end}\n`);
+      await waitFor(
+        async () => out,
+        (text) => text.includes(end),
+        30_000,
+        50,
+      );
+      if (!out.includes(end)) throw new Error(`No answer to: ${sql}`);
+      return out.slice(from, out.indexOf(end)).trim();
+    },
+    // Resolves once its locks are gone. The calls of psql() block this process, so a session that is
+    // still to be closed would keep them waiting for ever.
+    async end() {
+      const closed = once(proc, "close");
+      proc.stdin!.end();
+      await closed;
+    },
+  };
+}
+
+/** Waits until the statement with this marker waits for a lock, then "1". */
+export const isWaiting = (marker: string) =>
+  waitFor(
+    async () =>
+      psql(
+        "postgres",
+        `SELECT count(*) FROM pg_stat_activity
+          WHERE wait_event_type = 'Lock' AND query LIKE '%${marker}%' AND pid <> pg_backend_pid()`,
+      ),
+    (count) => count === "1",
+    20_000,
+    100,
+  );
 
 /** The S3 server of compose.ci.yaml, seen from this process and from inside the stack. */
 export function s3TestServer() {
