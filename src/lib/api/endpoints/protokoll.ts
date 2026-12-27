@@ -16,11 +16,11 @@ import { workspaceParamsSchema } from "./zugriff";
 
 const action = z.enum(AUDIT_ACTIONS).meta({
   description:
-    "deleted, restored, moved, exported and shared are about contents, the others about the administration of the workspace.",
+    "deleted, restored, moved, exported and shared are about contents, the others about the administration of the workspace. An export is told before its first byte leaves, so also one that broke off.",
 });
 const kind = z.enum(AUDIT_KINDS).meta({
   description:
-    "comment is one on a task, entry_comment one on an entry of a base, file_version an earlier version of a file, audit_retention how long the audit log is kept.",
+    "comment is one on a task, entry_comment one on an entry of a base, file_version an earlier version of a file, audit_retention how long the audit log is kept. An export of a whole workspace is told by its projects, teamspaces and bases, workspace is one that held none of them.",
 });
 const named = (what: string) =>
   z.object({
@@ -85,16 +85,16 @@ const contentShape = {
   }),
   contents: z.int().nullable().meta({
     description:
-      "How much was in a project, teamspace, base or table. None of that is listed.",
+      "How much was in a project, teamspace, base or table, of exported how many tasks, pages, boards, files and entries the export held there. None of that is listed.",
   }),
   before: z.record(z.string(), z.unknown()).nullable().meta({
     description:
       "What it was before, for a change of a setting: of audit_retention {months}. Otherwise null.",
   }),
-  after: z
-    .record(z.string(), z.unknown())
-    .nullable()
-    .meta({ description: "What it is since, like before." }),
+  after: z.record(z.string(), z.unknown()).nullable().meta({
+    description:
+      "What it is since, like before. Of exported {format} instead: json, archive (a ZIP with files), csv or markdown, with subpages true for a page with those below it.",
+  }),
   places: z.array(seenPlace).meta({
     description:
       "Where it was, as far as the account sees it. A task can be in several projects. Empty for what concerns the workspace itself.",
