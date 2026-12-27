@@ -267,6 +267,28 @@ function Loaded({
   return (
     <div ref={box} className="flex flex-col gap-2">
       {trash.notice}
+      <div className="flex flex-wrap gap-2">
+        {(unseen || openCount > 1) && (
+          <Button
+            icon="restore"
+            aria-disabled={isBusy}
+            onClick={() => {
+              if (!isBusy) onAll();
+            }}
+          >
+            Alles wiederherstellen
+          </Button>
+        )}
+        {trashHref && (unseen || openCount > 0) && (
+          <Link
+            className={buttonClass("quiet")}
+            href={trashHref}
+            prefetch={false}
+          >
+            Im Papierkorb ansehen
+          </Link>
+        )}
+      </div>
       <ContentList
         items={list.items}
         action={(index) => {
@@ -309,28 +331,6 @@ function Loaded({
         }}
       />
       <OlderButton list={list}>Weitere Inhalte laden</OlderButton>
-      <div className="flex flex-wrap gap-2">
-        {(unseen || openCount > 1) && (
-          <Button
-            icon="restore"
-            aria-disabled={isBusy}
-            onClick={() => {
-              if (!isBusy) onAll();
-            }}
-          >
-            Alles wiederherstellen
-          </Button>
-        )}
-        {trashHref && (unseen || openCount > 0) && (
-          <Link
-            className={buttonClass("quiet")}
-            href={trashHref}
-            prefetch={false}
-          >
-            Im Papierkorb ansehen
-          </Link>
-        )}
-      </div>
       {trash.sheet}
     </div>
   );

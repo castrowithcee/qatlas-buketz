@@ -22,12 +22,19 @@ import { AUDIT_ACTION_LABELS } from "@/app/_ui/audit-labels";
 import { Icon, type IconName } from "@/app/_ui/icons";
 import {
   EMPTY_STATE,
+  isFiltered,
   logQuery,
   readLogState,
   type LogParams,
 } from "@/app/_ui/log/address";
 import type { LogFilter } from "@/app/_ui/log/log";
 import { currentActor } from "../../../own-workspaces";
+import {
+  AUDIT_ALERT_MAX_CONTENTS,
+  getAuditAlertThreshold,
+} from "@/lib/audit/alerts";
+import { AlertHints } from "./alert-hints";
+import { readAlertHints } from "./alert-data";
 import { AuditLog } from "./audit-log";
 import { readLines } from "./data";
 import { LogSettings } from "./log-settings";
@@ -135,6 +142,12 @@ export default async function WorkspaceLogPage({
   const { months, version } = retention;
   // Only hides the control; the change checks the right itself.
   const isOwner = await hasWorkspacePermission(actor, id, "places.manage");
+  const threshold = isOwner ? await getAuditAlertThreshold(actor, id) : null;
+  // Not above a search, nor above the line that "Ansehen" opens.
+  const hints =
+    single || isFiltered(state)
+      ? null
+      : await readAlertHints(actor, id, now, timeZone);
 
   return (
     <AppPage
@@ -146,6 +159,11 @@ export default async function WorkspaceLogPage({
             months={months}
             version={version}
             max={AUDIT_RETENTION_MAX_MONTHS}
+            threshold={
+              threshold?.status === "ok"
+                ? { ...threshold, max: AUDIT_ALERT_MAX_CONTENTS }
+                : null
+            }
           />
         )
       }
@@ -159,6 +177,7 @@ export default async function WorkspaceLogPage({
             Alle Vorgänge
           </Link>
         )}
+        {hints && <AlertHints workspaceId={id} {...hints} />}
         <AuditLog
           workspaceId={id}
           query={logQuery(state)}

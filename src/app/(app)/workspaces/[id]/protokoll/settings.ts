@@ -22,8 +22,8 @@ import { placeName } from "./change";
 
 export const isAboutSettings = (action: string, kind: string) =>
   action === "tokens" ||
-  // The retention of the log has its words with its kind.
-  (action === "settings" && kind !== "audit_retention");
+  // The settings of the log itself have their words with their kind.
+  (action === "settings" && !kind.startsWith("audit_"));
 
 /** The rest of the sentence after who did it, for a line with one content that the reader sees. */
 export function settingsSentence({

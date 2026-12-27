@@ -1,9 +1,15 @@
 import Link from "next/link";
 import { actorLabel } from "@/lib/tasks/actor-label";
-import type { AuditContent, AuditLine, AuditPlace } from "@/lib/audit";
+import type {
+  AuditCheck,
+  AuditContent,
+  AuditLine,
+  AuditPlace,
+} from "@/lib/audit";
 import { placeHomePath, TRASH_PATH } from "@/lib/auth/routes";
 import { auditAction, auditKind } from "@/app/_ui/audit-labels";
 import type { LogDetail, LogRow } from "@/app/_ui/log/log";
+import { withCheck } from "./alert-row";
 import { changeOf, exportNotes, NO_PERMISSION, placeName } from "./change";
 import { CHANGED, isAboutPeople, peopleSentence, subjectName } from "./people";
 import { isAboutSettings, settingsSentence } from "./settings";
@@ -20,6 +26,8 @@ export type AuditRow = LogRow & {
   contents: ContentView[] | null;
   /** The trash with what this line deleted; only of a line that deleted something. */
   trash?: string;
+  /** Only for an owner, of a line that is part of much in a short time. */
+  alert?: AuditCheck;
 };
 
 /** The facts about a content besides its name. line: the place that the line names already. */
@@ -81,6 +89,9 @@ function sentence(line: AuditLine): string {
   const [first] = kinds;
   const final = action === "deleted" && kinds.every((kind) => kind.final);
   if (action === "shared") return sharing(count, content);
+  if (action === "settings" && count !== 1) {
+    return `hat ${count} Einstellungen geändert`;
+  }
   if (isAboutPeople(action)) {
     return count === 1 && content && !content.hidden
       ? peopleSentence(line, content)
@@ -109,7 +120,9 @@ function sentence(line: AuditLine): string {
   return `hat ${of} „${content.title}“ ${verb}`;
 }
 
-function actor({ actor }: AuditLine): Pick<LogRow, "who" | "avatar"> {
+export function actorOf({
+  actor,
+}: Pick<AuditLine, "actor">): Pick<LogRow, "who" | "avatar"> {
   const { type, account, token } = actor;
   if (type === "system") {
     return { who: "Buketz", avatar: { kind: "system", name: "Buketz" } };
@@ -200,11 +213,11 @@ export function toLogRow(
     line.action === "deleted" &&
     // A deleted workspace is in no trash.
     line.kinds.some(({ kind, final }) => !final && kind !== "workspace");
-  return {
+  const row: AuditRow = {
     id: line.id,
     at: line.startedAt,
     until: line.endedAt,
-    ...actor(line),
+    ...actorOf(line),
     what: sentence(line),
     cells: [
       line.place ? placeName(line.place) : "",
@@ -227,4 +240,5 @@ export function toLogRow(
         : null,
     ...(restorable && { trash: trashOf(line, workspaceId) }),
   };
+  return line.alert ? withCheck(row, line.alert, timeZone) : row;
 }

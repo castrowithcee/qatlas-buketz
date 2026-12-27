@@ -57,6 +57,7 @@ const item: Notification = {
   workspace: null,
   domain: null,
   publicApp: null,
+  alert: null,
   createdOn: "2090-05-09",
   createdAt: null,
   readAt: null,

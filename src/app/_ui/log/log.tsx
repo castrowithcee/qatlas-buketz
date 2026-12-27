@@ -82,6 +82,8 @@ type LogProps<R extends LogRow> = {
   openId?: string;
   /** Below the details of an open row. */
   renderExtra?: (row: R) => ReactNode;
+  /** A row as it is shown, after a change that the loaded pages do not know. */
+  revise?: (row: R) => R;
   now: string;
   /** Days and times are those of this time zone. */
   timeZone: string;
@@ -331,6 +333,7 @@ function Rows<R extends LogRow>({
   first,
   openId,
   renderExtra,
+  revise = (row) => row,
   load,
   older,
   columns = [],
@@ -338,7 +341,14 @@ function Rows<R extends LogRow>({
   timeZone,
 }: Pick<
   LogProps<R>,
-  "first" | "load" | "columns" | "now" | "timeZone" | "openId" | "renderExtra"
+  | "first"
+  | "load"
+  | "columns"
+  | "now"
+  | "timeZone"
+  | "openId"
+  | "renderExtra"
+  | "revise"
 > & {
   older: string;
 }) {
@@ -372,7 +382,7 @@ function Rows<R extends LogRow>({
             {rows.map((row) => (
               <Row
                 key={row.id}
-                row={row}
+                row={revise(row)}
                 timeZone={timeZone}
                 defaultOpen={row.id === openId}
                 renderExtra={renderExtra}
