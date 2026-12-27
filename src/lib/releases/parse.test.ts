@@ -1,9 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { isNewer, MAX_NOTES_LENGTH, parseRelease } from "./parse";
 
-// As .github/workflows/release.yml puts it together.
-const body = (de: string, en = "- English") =>
-  `${en}\n\n## Neuerungen (Deutsch)\n\n${de}\n`;
 const notesOf = (text: string) => parseRelease("v1.4.0", text)?.notes;
 
 describe("comparing versions", () => {
@@ -28,40 +25,38 @@ describe("comparing versions", () => {
 });
 
 describe("reading a release", () => {
-  it("takes the version and the German lines alone", () => {
-    expect(parseRelease("v1.4.0", body("- Eins\n- Zwei"))).toEqual({
+  it("takes the version and the lines before any heading", () => {
+    expect(parseRelease("v1.4.0", "- One\n- Two\n")).toEqual({
       version: "1.4.0",
-      notes: "Eins\nZwei",
+      notes: "One\nTwo",
     });
-    expect(notesOf(body("- Eins\r\nProse\r\n## Anderes\r\n- Drei"))).toBe(
-      "Eins",
-    );
+    expect(notesOf("- One\r\nProse\r\n## Other\r\n- Three")).toBe("One");
   });
 
   it.each(["latest", "v1.4", "v1.4.0-rc.1", "<b>", ""])(
     "refuses the tag %j",
-    (tag) => expect(parseRelease(tag, body("- x"))).toBeNull(),
+    (tag) => expect(parseRelease(tag, "- x")).toBeNull(),
   );
 
-  it("has no notes without the section or in another format", () => {
-    expect(notesOf("- English only")).toBe("");
-    expect(notesOf("### Neuerungen (Deutsch)\n- x")).toBe("");
-    expect(notesOf(body("<ul><li>x</li></ul>\n* y\n-z"))).toBe("");
+  it("has no notes below a heading or in another format", () => {
+    expect(notesOf("")).toBe("");
+    expect(notesOf("## Other\n- x")).toBe("");
+    expect(notesOf("<ul><li>x</li></ul>\n* y\n-z")).toBe("");
   });
 
   it("keeps HTML as text and drops control characters", () => {
-    expect(notesOf(body("- <script>a</script>\u0000b\ud800"))).toBe(
+    expect(notesOf("- <script>a</script>\u0000b\ud800")).toBe(
       "<script>a</script> b\ufffd",
     );
   });
 
   it("stops at the longest allowed length", () => {
     const line = `- ${"x".repeat(98)}`;
-    const notes = notesOf(body(Array(100).fill(line).join("\n")))!.split("\n");
+    const notes = notesOf(Array(100).fill(line).join("\n"))!.split("\n");
     expect(notes).toHaveLength(19);
     expect(
       notes.map((note) => `- ${note}`).join("\n").length,
     ).toBeLessThanOrEqual(MAX_NOTES_LENGTH);
-    expect(notesOf(body(`- ${"x".repeat(MAX_NOTES_LENGTH)}`))).toBe("");
+    expect(notesOf(`- ${"x".repeat(MAX_NOTES_LENGTH)}`)).toBe("");
   });
 });

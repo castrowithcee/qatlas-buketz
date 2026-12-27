@@ -48,7 +48,7 @@ beforeEach(() => {
   fetched.mockReset();
   fetched.mockResolvedValue({
     tag: "v1.1.0",
-    body: "## Neuerungen (Deutsch)\n\n- Neu",
+    body: "- New",
   });
 });
 afterAll(async () => {
@@ -69,7 +69,7 @@ describe("the daily check for a new version", () => {
     expect(fetched).toHaveBeenCalledTimes(1);
     expect(await readNewRelease()).toMatchObject({
       version: "1.1.0",
-      notes: ["Neu"],
+      notes: ["New"],
     });
     nextDay();
     fetched.mockResolvedValue(null);

@@ -24,6 +24,7 @@ export function ReleaseNotice({ release }: { release: NewRelease }) {
           {release.notes.length > 0 && (
             <ul
               aria-label="Neuerungen"
+              lang="en"
               className="flex list-disc flex-col gap-1 pl-5 text-sm break-words"
             >
               {release.notes.map((note, index) => (
