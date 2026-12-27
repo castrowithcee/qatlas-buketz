@@ -78,6 +78,20 @@ const services = {
 
 const overviewSchema = z.object({
   version: z.string(),
+  release: z
+    .object({
+      version: z.string(),
+      notes: z.array(z.string()).meta({
+        description:
+          "What is new, in German, as plain text. Empty when the release does not say.",
+      }),
+      checkedAt: time.meta({ description: "When it was last read." }),
+    })
+    .nullable()
+    .meta({
+      description:
+        "A release newer than the running version. null without one, for an unversioned build and while the daily check is turned off.",
+    }),
   accounts: z.object({
     total: z
       .int()
