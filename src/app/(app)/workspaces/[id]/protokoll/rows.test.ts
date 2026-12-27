@@ -343,6 +343,36 @@ describe("toLogRow", () => {
       "Auslöser: Aufgabe angelegt\nAktion: Person benachrichtigen",
     ]);
     expect(
+      told("settings", "base", {
+        title: "Lager",
+        before: { protection: "none", timeZone: "Europe/Berlin" },
+        after: { protection: "restricted", timeZone: "Asia/Tokyo" },
+      }),
+    ).toEqual([
+      "hat die Base „Lager“ geändert",
+      "Schutz: Eingeschränkt\nZeitzone: Asia/Tokyo",
+    ]);
+    expect(
+      told("settings", "app", {
+        title: "Portal",
+        before: { botProtection: "altcha", alwaysAtSignIn: false },
+        after: { botProtection: "workspace", alwaysAtSignIn: true },
+      }),
+    ).toEqual([
+      "hat die App „Portal“ geändert",
+      "Schutz vor Bots: Wie im Workspace\nPrüfung bei der Anmeldung: Immer",
+    ]);
+    expect(
+      told("settings", "project", {
+        title: "Vorhaben",
+        before: { sharing: "editors" },
+        after: { sharing: "managers" },
+      }),
+    ).toEqual([
+      "hat das Projekt „Vorhaben“ geändert",
+      "Aufgaben teilen: Nur Verwalter",
+    ]);
+    expect(
       told("settings", "label", { title: "Dringend", before: { name: "x" } }),
     ).toEqual(["hat das Etikett „Dringend“ gelöscht", "Nichts"]);
     expect(

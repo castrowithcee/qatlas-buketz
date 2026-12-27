@@ -1,5 +1,6 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { changeAppBotProtection, type AppBotProtection } from "@/lib/apps";
 import { allowGuests, allowPublicApps, allowPublicShares } from "@/lib/shares";
 import {
   changeSymbol,
@@ -29,6 +30,7 @@ import {
   versionOf,
   ws,
   type Kind,
+  type Name,
   type Who,
 } from "./ort-loeschen-daten";
 import {
@@ -65,6 +67,14 @@ function does(who: Who, statement: string): string {
   const out = acting(who, statement);
   expect(out, statement).not.toMatch(/ERROR|FATAL/);
   return out;
+}
+/** A new app of the base, beside its operations, which want a document. */
+function newApp(base: string): string {
+  const id = randomUUID();
+  admin(`INSERT INTO app.base_app (id, workspace_id, base_id, name, position)
+  SELECT '${id}', '${ws.own}', '${base}', 'Portal', count(*) + 1 FROM app.base_app WHERE base_id = '${base}';
+INSERT INTO app.base_app_draft (id, workspace_id, base_id, document) VALUES ('${id}', '${ws.own}', '${base}', '{}');`);
+  return id;
 }
 const ofWorkspace = (before: object, after: object): Partial<Change> => ({
   ...{ action: "settings", kind: "workspace", id: ws.own, place: null },
@@ -407,6 +417,131 @@ describe("a place", () => {
     );
   });
 
+  it("a project tells of who shares its tasks", async () => {
+    const { id } = await newPlace("project", "Geteilt");
+    const run = () => patch("project", id, { sharing: "managers" });
+    expect(await changedBy(run)).toEqual(
+      only({
+        ...of("project", id, "Geteilt"),
+        ...{ before: { sharing: "editors" }, after: { sharing: "managers" } },
+      }),
+    );
+    expect(await changedBy(run)).toEqual([]);
+  });
+
+  it("a base tells of its time zone and of its protection as one", async () => {
+    const { id } = await newPlace("base", "Lager");
+    const its = of("base", id, "Lager");
+    const zone = () => patch("base", id, { timeZone: "Asia/Tokyo" });
+    expect(await changedBy(zone)).toEqual(
+      only({
+        ...{ ...its, before: { timeZone: "Europe/Berlin" } },
+        after: { timeZone: "Asia/Tokyo" },
+      }),
+    );
+    expect(await changedBy(zone)).toEqual([]);
+
+    const path = `/bases/${id}`;
+    enter("base", id, "member", "viewer");
+    expect(
+      await changedBy(async () => {
+        const change = { version: versionOf("base", id), timeZone: "UTC" };
+        const lock = { protection: "locked" };
+        for (const refused of [
+          await call("PATCH", path, "member", change),
+          await call("PUT", `${path}/protection`, "member", lock),
+        ]) {
+          await refusal(refused, 403, "forbidden");
+        }
+      }),
+    ).toEqual([]);
+    const lock = (protection: string) =>
+      call("PUT", `${path}/protection`, "manager", { protection });
+    const restrict = async (...accounts: string[]) =>
+      ok(await call("PUT", `${path}/editors`, "manager", { accounts }));
+    const from = (before: string, after: string) => ({
+      ...{ ...its, before: { protection: before } },
+      after: { protection: after },
+    });
+    const locked = async () => ok(await lock("locked"));
+    expect(await changedBy(locked)).toEqual(only(from("none", "locked")));
+    expect(await changedBy(locked)).toEqual([]);
+    // Ends the lock as well.
+    expect(await changedBy(() => restrict())).toEqual(
+      only(from("locked", "restricted")),
+    );
+    // Only the list changes.
+    const listed = await changedBy(() => restrict(ids.manager));
+    expect(listed).toEqual(only({ action: "access", after: { editor: true } }));
+    expect(await changedBy(() => restrict(ids.manager))).toEqual([]);
+    expect(
+      await changedBy(async () => {
+        await refusal(await lock("none"), 403, "base_restricted");
+      }),
+    ).toEqual([]);
+    // The list goes with it.
+    expect(
+      await changedBy(async () =>
+        ok(await call("DELETE", `${path}/editors`, "manager")),
+      ),
+    ).toEqual(only(from("restricted", "none")));
+  });
+
+  it("an app tells of its protection against bots", async () => {
+    const base = (await newPlace("base", "Mit App")).id;
+    const app = newApp(base);
+    const choose =
+      (to: AppBotProtection, status = "changed", who: Name = "manager") =>
+      async () =>
+        expect(
+          await changeAppBotProtection({ accountId: ids[who] }, base, app, to),
+        ).toMatchObject({ status });
+    const its = { ...of("app" as Kind, app, "Portal"), place: base };
+    const altcha = { protection: "altcha", alwaysAtSignIn: false } as const;
+    const always = { protection: "workspace", alwaysAtSignIn: true } as const;
+    // Its first row, with what counts without one.
+    expect(
+      await changedBy(
+        choose({ protection: "workspace", alwaysAtSignIn: false }),
+      ),
+    ).toEqual([]);
+    expect(await changedBy(choose(altcha))).toEqual(
+      only({
+        ...{ ...its, before: { botProtection: "workspace" } },
+        after: { botProtection: "altcha" },
+      }),
+    );
+    expect(await changedBy(choose(altcha))).toEqual([]);
+    expect(await changedBy(choose(always))).toEqual(
+      only({
+        ...{
+          ...its,
+          before: { botProtection: "altcha", alwaysAtSignIn: false },
+        },
+        after: { botProtection: "workspace", alwaysAtSignIn: true },
+      }),
+    );
+    enter("base", base, "member");
+    expect(await changedBy(choose(altcha, "forbidden", "member"))).toEqual([]);
+
+    const other = newApp(base);
+    expect(
+      await changedBy(async () =>
+        expect(
+          await changeAppBotProtection(
+            { accountId: ids.manager },
+            ...([base, other, always] as const),
+          ),
+        ).toEqual({ status: "changed" }),
+      ),
+    ).toEqual(
+      only({
+        ...{ ...its, id: other, before: { alwaysAtSignIn: false } },
+        after: { alwaysAtSignIn: true },
+      }),
+    );
+  });
+
   it("tells nothing of what is refused", async () => {
     const path = pathOf("project", place.open);
     const version = versionOf("project", place.open);
@@ -414,6 +549,11 @@ describe("a place", () => {
       await changedBy(async () => {
         await refusal(
           await call("PATCH", path, "member", { version, name: "Nie" }),
+          403,
+          "forbidden",
+        );
+        await refusal(
+          await call("PATCH", path, "member", { version, sharing: "managers" }),
           403,
           "forbidden",
         );
@@ -437,6 +577,22 @@ describe("a place", () => {
             ...{ name: "Privat", personal: true },
           });
           await patch(kind, id, { name: "Ganz privat" });
+          if (kind === "project") {
+            await patch(kind, id, { sharing: "managers" });
+          } else {
+            await patch(kind, id, { timeZone: "Asia/Tokyo" });
+            for (const protection of ["locked", "none"]) {
+              const path = `/bases/${id}/protection`;
+              await ok(await call("PUT", path, "manager", { protection }));
+            }
+            expect(
+              await changeAppBotProtection(
+                { accountId: ids.manager },
+                ...([id, newApp(id)] as const),
+                { protection: "altcha", alwaysAtSignIn: true },
+              ),
+            ).toEqual({ status: "changed" });
+          }
           await patch(kind, id, { archived: true });
         }
       }),
@@ -477,8 +633,19 @@ describe("reading", () => {
         ...{ after: { trashDays: 60 }, hidden: false, places: [] },
       }),
     );
+    for (const kind of ["base", "app"]) {
+      expect(byAdmin).toContainEqual(
+        expect.objectContaining({
+          ...{ kind, hidden: true, id: null, title: null },
+          ...{ before: null, after: null, places: [] },
+        }),
+      );
+    }
     const text = JSON.stringify(byAdmin);
-    for (const word of [HIDDEN_NAME, "Noch offen", place.hidden]) {
+    for (const word of [
+      ...[HIDDEN_NAME, "Noch offen", place.hidden],
+      ...["timeZone", "alwaysAtSignIn", "Portal"],
+    ]) {
       expect(text, word).not.toContain(word);
     }
     // Neither do search and filter.

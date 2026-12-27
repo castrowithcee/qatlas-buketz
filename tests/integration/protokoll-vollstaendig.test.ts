@@ -82,15 +82,14 @@ const WITHOUT_SOURCE: Record<string, string> = {
     "how the tasks of a project are arranged, not a setting",
     "project_section",
   ),
-  ...because("not connected yet", "base_app_bot_protection"),
 };
 
 // The tables whose columns are settings. A source names the columns it tells of, in UPDATE OF or, where it reads
 // transition tables, in its arguments. Whoever adds a column adds it there, or names here why it is no setting.
 const SETTING_TABLES =
-  `workspace workspace_setting workspace_bot_protection symbol project teamspace base webhook
-  automation task_status task_type label page_type project_status search_synonym field_definition field_option
-  project_field`.split(/\s+/);
+  `workspace workspace_setting workspace_bot_protection symbol project teamspace base
+  base_app_bot_protection webhook automation task_status task_type label page_type project_status
+  search_synonym field_definition field_option project_field`.split(/\s+/);
 
 const columns = (reason: string, table: string, names: string) =>
   because(
@@ -123,7 +122,6 @@ const WITHOUT_COLUMN_SOURCE: Record<string, string> = {
     "project",
     "status_id lead_id start_date target_date color description web_links",
   ),
-  ...columns("not connected yet", "project", "sharing"),
   ...columns(
     KEPT,
     "teamspace",
@@ -132,7 +130,7 @@ const WITHOUT_COLUMN_SOURCE: Record<string, string> = {
   ...columns("content, not a setting", "teamspace", "description"),
   ...columns(KEPT, "base", "id workspace_id created_at updated_at version"),
   ...columns("content, not a setting", "base", "description"),
-  ...columns("not connected yet", "base", "time_zone protection restricted"),
+  ...columns(KEPT, "base_app_bot_protection", "app_id workspace_id base_id"),
   ...columns(
     KEPT,
     "webhook",

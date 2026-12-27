@@ -19,6 +19,7 @@ import { SafeMarkdown } from "../aufgaben/markdown";
 import { requireProject } from "../project";
 import { DescriptionSetting } from "./description-setting";
 import { HISTORY_ACCESS_NAMES } from "./history-access-names";
+import { SHARING_NAMES } from "./sharing-names";
 
 export const metadata: Metadata = { title: "Einstellungen – Buketz" };
 
@@ -135,8 +136,8 @@ export default async function ProjectSettingsPage({
           label="Aufgaben teilen"
           value={project.sharing}
           options={[
-            { id: "editors", name: "Alle, die Aufgaben bearbeiten" },
-            { id: "managers", name: "Nur Verwalter" },
+            { id: "editors", name: SHARING_NAMES.editors },
+            { id: "managers", name: SHARING_NAMES.managers },
           ]}
           hint="Wer Aufgaben auch anderen Projekten zuordnen darf."
         />

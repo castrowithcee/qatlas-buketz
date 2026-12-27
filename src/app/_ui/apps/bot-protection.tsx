@@ -4,16 +4,19 @@ import { isBotProtection } from "@/lib/bot-protection/challenge";
 import { Select } from "../choice";
 import { SHARE_DETAIL } from "../share-parts";
 import type { AppAccessList } from "./access-actions";
-import { BOT_PROTECTION_NAMES as NAMES } from "./bot-names";
+import {
+  APP_BOT_PROTECTION_NAMES as NAMES,
+  BOT_MOMENT_NAMES as MOMENT_NAMES,
+} from "./bot-names";
 
 const PROTECTIONS = [
-  { id: "workspace", name: "Wie im Workspace" },
+  { id: "workspace", name: NAMES.workspace },
   { id: "altcha", name: NAMES.altcha },
   { id: "turnstile", name: NAMES.turnstile },
 ];
 const MOMENTS = [
-  { id: "failures", name: "Ab dem dritten Fehlversuch" },
-  { id: "always", name: "Immer" },
+  { id: "failures", name: MOMENT_NAMES.failures },
+  { id: "always", name: MOMENT_NAMES.always },
 ];
 
 /** What protects the forms and the sign-in of the app against bots, and when the sign-in asks for it. */
