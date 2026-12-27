@@ -61,7 +61,7 @@ export function AppBots({
             ? "Buketz schützt unsichtbar auf dem eigenen Server, ohne fremden Dienst."
             : workspace.hasKeys
               ? "Der Browser der Besucher lädt dafür ein Skript von Cloudflare. Antwortet Cloudflare nicht, übernimmt Buketz."
-              : "Es fehlen aber die Schlüssel von Cloudflare, deshalb schützt Buketz. Ein Admin hinterlegt sie in den Einstellungen des Workspace unter „Schutz vor Bots“."}
+              : "Es fehlen aber die Schlüssel von Cloudflare, deshalb schützt Buketz. Ein Admin hinterlegt sie in der Verwaltung des Workspace unter „Schutz vor Bots“."}
         </p>
       </div>
       <div className="flex flex-col gap-1">

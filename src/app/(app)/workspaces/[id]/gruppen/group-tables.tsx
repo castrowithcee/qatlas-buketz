@@ -1,15 +1,16 @@
 "use client";
 
-import Link from "next/link";
 import { startTransition, useEffect, useRef, useState } from "react";
 import { Avatar } from "@/app/_ui/actor";
 import { Button } from "@/app/_ui/button";
+import { Chip } from "@/app/_ui/chip";
 import { ConfirmSheet } from "@/app/_ui/confirm-sheet";
-import { DataTable } from "@/app/_ui/data-table";
 import { Notice } from "@/app/_ui/form";
 import { Icon } from "@/app/_ui/icons";
 import { Menu } from "@/app/_ui/menu";
+import { SettingsList, SettingsRow } from "@/app/_ui/settings-list";
 import { Sheet } from "@/app/_ui/sheet";
+import { RowSwipe } from "@/app/_ui/swipe-row";
 import { Sign, type SignKind } from "@/app/_ui/symbol";
 import {
   changeGroupLeadAction,
@@ -17,7 +18,6 @@ import {
   type GroupState,
 } from "./actions";
 import {
-  AddGroupMemberForm,
   ChangeGroupForm,
   CreateGroupForm,
   DeleteGroupSheet,
@@ -54,7 +54,7 @@ export type GroupRow = {
 const count = (n: number, one: string, many: string) =>
   `${n} ${n === 1 ? one : many}`;
 
-export function GroupTable({
+export function GroupList({
   workspaceId,
   canManage,
   groups,
@@ -66,59 +66,47 @@ export function GroupTable({
   const [deleting, setDeleting] = useState<GroupRow | null>(null);
   return (
     <>
-      <DataTable<GroupRow>
-        label="Gruppen"
-        rows={groups}
-        name={(group) => group.name}
-        href={(group) => group.href}
-        icon={() => <Icon name="users" />}
-        renderName={(group, usual) =>
-          group.description ? (
-            <span className="flex flex-col pb-1">
-              {usual}
-              <span className="pl-6 text-[0.8125rem] wrap-anywhere">
-                {group.description}
-              </span>
-            </span>
-          ) : (
-            usual
-          )
-        }
-        subline={(group) =>
-          [
-            count(group.members, "Mitglied", "Mitglieder"),
-            count(group.places, "Ort", "Orte"),
-            ...(group.leads.length > 0
-              ? [`Leitung: ${group.leads.join(", ")}`]
-              : []),
-          ].join(" · ")
-        }
-        columns={[
-          {
-            key: "lead",
-            title: "Leitung",
-            render: (group) => group.leads.join(", ") || "Niemand",
-          },
-          { key: "members", title: "Mitglieder", render: (g) => g.members },
-          { key: "places", title: "Orte", render: (g) => g.places },
-        ]}
-        menu={
-          canManage
-            ? (group) => (
+      <SettingsList label="Gruppen">
+        {groups.map((group) => (
+          <SettingsRow
+            key={group.id}
+            icon={<Icon name="users" />}
+            title={group.name}
+            href={group.href}
+            action={
+              canManage && (
                 <span className="noscript:hidden">
-                  <Menu
-                    look="quiet"
-                    label={`Aktionen für ${group.name}`}
-                    items={[
-                      { id: "delete", label: "Gruppe löschen…", danger: true },
-                    ]}
-                    onSelect={() => setDeleting(group)}
-                  />
+                  <RowSwipe>
+                    <Menu
+                      look="quiet"
+                      label={`Aktionen für ${group.name}`}
+                      items={[
+                        {
+                          id: "delete",
+                          label: "Gruppe löschen…",
+                          danger: true,
+                        },
+                      ]}
+                      onSelect={() => setDeleting(group)}
+                    />
+                  </RowSwipe>
                 </span>
               )
-            : undefined
-        }
-      />
+            }
+          >
+            {group.description && <p>{group.description}</p>}
+            <p>
+              {[
+                count(group.members, "Person", "Personen"),
+                group.leads.length > 0
+                  ? `Leitung ${group.leads.join(", ")}`
+                  : "ohne Leitung",
+                count(group.places, "Ort", "Orte"),
+              ].join(", ")}
+            </p>
+          </SettingsRow>
+        ))}
+      </SettingsList>
       {deleting && (
         <DeleteGroupSheet
           workspaceId={workspaceId}
@@ -133,7 +121,6 @@ export function GroupTable({
 }
 
 type GroupRef = { workspaceId: string; groupId: string };
-type Candidates = { id: string; name: string }[];
 
 /** Menu beside the heading of a group. */
 export function GroupMenu(
@@ -172,33 +159,6 @@ export function GroupMenu(
   );
 }
 
-export function AddGroupMemberButton(
-  props: GroupRef & { candidates: Candidates },
-) {
-  const [open, setOpen] = useState(false);
-  return (
-    <span className="noscript:hidden">
-      <Button
-        look="primary"
-        icon="userPlus"
-        compact
-        onClick={() => setOpen(true)}
-      >
-        Mitglied aufnehmen
-      </Button>
-      {open && (
-        <Sheet
-          title="Mitglied aufnehmen"
-          footer={null}
-          onClose={() => setOpen(false)}
-        >
-          <AddGroupMemberForm {...props} />
-        </Sheet>
-      )}
-    </span>
-  );
-}
-
 export type GroupMemberRow = {
   id: string;
   name: string;
@@ -207,7 +167,7 @@ export type GroupMemberRow = {
   lead: boolean;
 };
 
-export function GroupMemberTable({
+export function GroupMemberList({
   workspaceId,
   groupId,
   accountId,
@@ -250,63 +210,55 @@ export function GroupMemberTable({
       <div ref={region} tabIndex={-1} className="empty:hidden">
         {notice && <Notice tone={notice.tone}>{notice.message}</Notice>}
       </div>
-      <DataTable<GroupMemberRow>
-        label="Mitglieder der Gruppe"
-        rows={members}
-        name={(member) =>
-          `${member.name}${member.id === accountId ? " (du)" : ""}`
-        }
-        icon={(member) => <Avatar name={member.name} id={member.id} />}
-        subline={detail}
-        columns={[
-          {
-            key: "email",
-            title: "E-Mail",
-            render: (member) => (
-              <span className="block min-w-32 break-all">{detail(member)}</span>
-            ),
-          },
-          {
-            key: "lead",
-            title: "Leitung",
-            keep: true,
-            render: (member) => (member.lead ? "Leitung" : ""),
-          },
-        ]}
-        menu={
-          canManage
-            ? (member) => (
-                <span className="noscript:hidden">
-                  <Menu
-                    look="quiet"
-                    label={`Aktionen für ${member.name}`}
-                    items={[
-                      {
-                        id: "lead",
-                        label: member.lead
-                          ? "Leitung beenden…"
-                          : "Leitung geben",
-                      },
-                      {
-                        id: "remove",
-                        label: "Aus der Gruppe entfernen…",
-                        danger: true,
-                        separated: true,
-                      },
-                    ]}
-                    onSelect={(id) => {
-                      if (id === "remove") {
-                        setAsked({ member, what: "remove" });
-                      } else if (member.lead) {
-                        setAsked({ member, what: "lead" });
-                      } else run(member, "lead");
-                    }}
-                  />
+      <SettingsList label="Personen der Gruppe">
+        {members.map((member) => (
+          <SettingsRow
+            key={member.id}
+            icon={<Avatar name={member.name} id={member.id} />}
+            title={`${member.name}${member.id === accountId ? " (du)" : ""}`}
+            action={
+              (member.lead || canManage) && (
+                <span className="flex items-center gap-2">
+                  {member.lead && <Chip tone="accent">Leitung</Chip>}
+                  {canManage && (
+                    <span className="noscript:hidden">
+                      <RowSwipe>
+                        <Menu
+                          look="quiet"
+                          label={`Aktionen für ${member.name}`}
+                          items={[
+                            {
+                              id: "lead",
+                              label: member.lead
+                                ? "Leitung beenden…"
+                                : "Leitung geben",
+                            },
+                            {
+                              id: "remove",
+                              label: "Aus der Gruppe entfernen…",
+                              danger: true,
+                              separated: true,
+                            },
+                          ]}
+                          onSelect={(id) => {
+                            if (id === "remove") {
+                              setAsked({ member, what: "remove" });
+                            } else if (member.lead) {
+                              setAsked({ member, what: "lead" });
+                            } else run(member, "lead");
+                          }}
+                        />
+                      </RowSwipe>
+                    </span>
+                  )}
                 </span>
               )
-            : undefined
-        }
-      />
+            }
+          >
+            <p>{detail(member)}</p>
+          </SettingsRow>
+        ))}
+      </SettingsList>
       {asked && (
         <ConfirmSheet
           title={
@@ -341,19 +293,20 @@ export type GroupPlaceRow = {
   href: string;
 };
 
-export function GroupPlaceTable({ places }: { places: GroupPlaceRow[] }) {
+export function GroupPlaceList({ places }: { places: GroupPlaceRow[] }) {
   return (
-    <DataTable<GroupPlaceRow>
-      label="Rollen an Orten"
-      rows={places}
-      name={(place) => place.name}
-      renderName={(place, usual) => <Link href={place.href}>{usual}</Link>}
-      icon={({ id, place }) => <Sign kind={place} id={id} />}
-      subline={(place) => place.kind}
-      columns={[
-        { key: "kind", title: "Art", render: (place) => place.kind },
-        { key: "role", title: "Rolle", keep: true, render: (p) => p.role },
-      ]}
-    />
+    <SettingsList label="Zugriff auf Orte">
+      {places.map((place) => (
+        <SettingsRow
+          key={place.id}
+          icon={<Sign kind={place.place} id={place.id} />}
+          title={place.name}
+          href={place.href}
+          action={<span className="text-muted text-sm">{place.role}</span>}
+        >
+          <p>{place.kind}</p>
+        </SettingsRow>
+      ))}
+    </SettingsList>
   );
 }

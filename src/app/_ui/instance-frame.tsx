@@ -2,15 +2,14 @@
 
 import type { ReactNode } from "react";
 import { AccountMenu, type NavAccount } from "./account-menu";
+import { AreaBar } from "./area-bar";
 import { AreaNav } from "./area-nav";
-import { AccountSection, BarFrame, BarLink, SHEET_ROW } from "./bar-frame";
 import { Icon } from "./icons";
 import type { Modes } from "./mode-switch";
-import { currentPlace } from "./nav-entries";
-import { currentSetting, INSTANCE_GROUPS } from "./settings-nav";
-import { Sheet } from "./sheet";
+import { INSTANCE_GROUPS } from "./settings-nav";
 
 const TITLE = "Instanzverwaltung";
+const GROUPS = INSTANCE_GROUPS.map((entries) => ({ entries }));
 
 const InstanceMark = () => (
   <span
@@ -58,7 +57,7 @@ export function InstanceSidebar({
         {collapse}
       </div>
       <div className="flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto p-2 pt-3">
-        <AreaNav groups={INSTANCE_GROUPS} pathname={pathname} />
+        <AreaNav groups={GROUPS} pathname={pathname} />
       </div>
       <div className="border-line border-t p-2">
         <AccountMenu account={account} unread={unread} />
@@ -81,47 +80,7 @@ export function InstanceStrip({ address }: { address: string }) {
   );
 }
 
-/** The same areas at the bottom of a phone, the rest behind "Mehr". */
-export function InstanceBar({
-  modes,
-  ...props
-}: Props & { modes: Modes | null }) {
-  const { account, pathname, unread } = props;
-  const entries = INSTANCE_GROUPS.flat();
-  const inBar = entries.filter(({ isInBar }) => isInBar);
-  const current = currentSetting(entries, pathname);
-  return (
-    <BarFrame
-      modes={modes}
-      unread={unread ?? 0}
-      isMoreCurrent={!!current && !current.isInBar}
-      sheet={(close) => (
-        <Sheet title="Mehr" onClose={close} footer={null}>
-          <AreaNav
-            groups={INSTANCE_GROUPS}
-            pathname={pathname}
-            rowClass={SHEET_ROW}
-            onOpen={close}
-          />
-          <AccountSection
-            account={account}
-            pathname={pathname}
-            unread={unread}
-            onClose={close}
-          />
-        </Sheet>
-      )}
-    >
-      {inBar.map(({ title, href, icon }) => (
-        <BarLink
-          key={href}
-          href={href}
-          icon={icon}
-          current={currentPlace(pathname, href)}
-        >
-          {title}
-        </BarLink>
-      ))}
-    </BarFrame>
-  );
-}
+/** The same areas at the bottom of a phone. */
+export const InstanceBar = (props: Props & { modes: Modes | null }) => (
+  <AreaBar groups={GROUPS} {...props} />
+);

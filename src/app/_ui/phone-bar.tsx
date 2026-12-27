@@ -25,7 +25,11 @@ import {
 import { CountBadge, CountText } from "./nav-count";
 import { Sheet } from "./sheet";
 import { SymbolTile } from "./symbol";
-import { readableAreas, workspaceSettings } from "./settings-nav";
+import {
+  administrationStart,
+  currentSetting,
+  readableAreas,
+} from "./settings-nav";
 
 type Props = {
   workspaces: NavWorkspace[];
@@ -45,6 +49,9 @@ export function PhoneBar({ modes, ...props }: Props & { modes: Modes | null }) {
     <BarFrame
       modes={modes}
       unread={counts.unread}
+      isMoreCurrent={
+        !!selected && !!currentSetting(readableAreas(selected), pathname)
+      }
       sheet={(close) => <MoreSheet {...props} onClose={close} />}
     >
       {navEntries(workspaceId)
@@ -87,7 +94,8 @@ function MoreSheet({
   onClose,
 }: Props & { onClose: () => void }) {
   const workspaceId = selected?.id ?? null;
-  const settings = selected && workspaceSettings(selected)[0];
+  const administration = selected && administrationStart(selected);
+  const readable = selected ? readableAreas(selected) : [];
   const rest = navEntries(workspaceId, selected?.hasPersonal).filter(
     (entry) => entry.bar === undefined,
   );
@@ -112,11 +120,15 @@ function MoreSheet({
       <CountBadge of={item} counts={counts} />
     </Link>
   );
-  const link = (href: string, title: string) => (
+  const link = (
+    href: string,
+    title: string,
+    current: "page" | "true" | undefined = currentPlace(pathname, href),
+  ) => (
     <Link
       key={href}
       href={href}
-      aria-current={currentPlace(pathname, href)}
+      aria-current={current}
       onClick={onClose}
       className={SHEET_ROW}
     >
@@ -155,8 +167,17 @@ function MoreSheet({
       )}
       {selected && (
         <div>
-          {readableAreas(selected).map(({ href, title }) => link(href, title))}
-          {settings && link(settings.href, "Einstellungen")}
+          {readable.map((area) =>
+            link(
+              area.href,
+              area.title,
+              currentPlace(pathname, area.href) ??
+                (area === currentSetting(readable, pathname)
+                  ? "true"
+                  : undefined),
+            ),
+          )}
+          {administration && link(administration.href, "Verwaltung")}
         </div>
       )}
       <AccountSection account={account} pathname={pathname} onClose={onClose} />

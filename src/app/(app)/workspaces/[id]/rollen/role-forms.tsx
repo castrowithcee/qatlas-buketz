@@ -166,7 +166,11 @@ export function RoleForm({
         </>
       )}
       <fieldset className="flex min-w-0 flex-col">
-        <legend className="mb-1 text-base font-semibold">Rechte</legend>
+        <legend className="mb-1 text-base font-semibold">
+          {role.level === "workspace"
+            ? "Workspace"
+            : "Projekte, Teamspaces und Bases"}
+        </legend>
         {role.level === "place" && (
           <p className="text-muted mb-2 text-sm">
             Manche Rechte schließen andere ein, sie werden mit angehakt. Eigene
@@ -187,10 +191,10 @@ export function RoleForm({
           return (
             <div
               key={permission}
-              className="border-rule flex flex-col border-b py-1"
+              className="border-rule flex flex-col border-b py-1 first-of-type:border-t"
             >
               {permission === "personal.inspect" && (
-                <h3 className="mt-4 mb-1 text-sm font-semibold">Ausnahmen</h3>
+                <h3 className="mt-4 mb-1 text-base font-semibold">Ausnahmen</h3>
               )}
               <Check
                 checked={shown.permissions.includes(permission)}
@@ -206,7 +210,7 @@ export function RoleForm({
                   })
                 }
               >
-                {label}
+                <span className="font-semibold">{label}</span>
               </Check>
               {reason && (
                 <p id={reasonId} className="text-muted pl-8 text-[0.8125rem]">

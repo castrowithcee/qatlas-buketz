@@ -16,6 +16,7 @@ import {
   useLastPages,
   useRememberPage,
 } from "./app-return";
+import { AreaBar } from "./area-bar";
 import { Button } from "./button";
 import { CONTENT_ID } from "./content-id";
 import type { DeletedPlace } from "./deleted-workspaces";
@@ -38,13 +39,14 @@ import { OwnPlacesProvider } from "./own-places";
 import { PhoneBar } from "./phone-bar";
 import { usePlaceChanges } from "./place-changes";
 import { useQuickSearch } from "./search/use-quick-search";
-import { settingsFrame } from "./settings-nav";
+import { administrationStart, settingsFrame } from "./settings-nav";
 import { SettingsSidebar, SettingsTabs } from "./settings-sidebar";
 import { Sidebar } from "./sidebar";
 import { SidebarGrip } from "./sidebar-grip";
 import { SymbolFrame } from "./symbol-frame";
 import { UndoHost } from "./undo";
 import { useUnreadCount } from "./unread";
+import { WorkspaceSidebar, WorkspaceStrip } from "./workspace-frame";
 
 const IN_A_WORKSPACE = /^\/workspaces\/([^/]+)(\/|$)/;
 const TYPING =
@@ -240,6 +242,9 @@ export function AppFrame({
   const isInstance = area === "instance";
   const quickSearch = useQuickSearch(pathname, isInstance);
   const frame = settingsFrame(pathname, workspaces);
+  const areas = frame?.workspaceId
+    ? { ...frame, workspaceId: frame.workspaceId }
+    : null;
   // Loading an inspected object again would be noted as if somebody had opened it.
   const isInspected = isInspectionPath(pathname);
   usePlaceChanges(
@@ -316,7 +321,15 @@ export function AppFrame({
               className="hidden min-h-0 flex-1 flex-col md:flex"
             >
               {modes && <ModeSwitch modes={modes} />}
-              {frame ? (
+              {areas ? (
+                <WorkspaceSidebar
+                  frame={areas}
+                  back={back}
+                  account={account}
+                  pathname={pathname}
+                  collapse={collapse}
+                />
+              ) : frame ? (
                 <SettingsSidebar
                   frame={frame}
                   pathname={pathname}
@@ -340,6 +353,13 @@ export function AppFrame({
             </div>
             {isInstance ? (
               <InstanceBar {...instance} modes={modes} />
+            ) : areas && selected && administrationStart(selected) ? (
+              <AreaBar
+                groups={areas.groups}
+                account={account}
+                pathname={pathname}
+                modes={modes}
+              />
             ) : (
               <PhoneBar {...shared} modes={modes} />
             )}
@@ -369,7 +389,10 @@ export function AppFrame({
             className={`bg-bg md:rounded-content min-w-0 flex-1 pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] md:my-2 md:mr-2 md:border ${isInstance ? "md:border-(--instance-border)" : "md:border-line"} ${collapsed ? beside : "md:pl-0"}`}
           >
             {isInstance && !frame && <InstanceStrip address={address} />}
-            {frame && (
+            {areas && (
+              <WorkspaceStrip frame={areas} back={back} isFolded={collapsed} />
+            )}
+            {frame && !areas && (
               <SettingsTabs frame={frame} pathname={pathname} back={back} />
             )}
             {children}

@@ -8,12 +8,8 @@ import {
   listGroupMembers,
   listGroupOverview,
 } from "@/lib/groups";
-import {
-  AddGroupMemberButton,
-  GroupMemberTable,
-  GroupMenu,
-  GroupPlaceTable,
-} from "../group-tables";
+import { AddGroupMemberForm } from "../group-forms";
+import { GroupMemberList, GroupMenu, GroupPlaceList } from "../group-tables";
 import { requireGroups } from "../load";
 
 export const metadata: Metadata = { title: "Gruppe – Buketz" };
@@ -50,17 +46,6 @@ export default async function GroupPage({
       crumb={list}
       back={list}
       menu={canManage && <GroupMenu {...edit} />}
-      action={
-        candidates && (
-          <AddGroupMemberButton
-            {...ref}
-            candidates={candidates.map(({ userId, name, email }) => ({
-              id: userId,
-              name: `${name} <${email}>`,
-            }))}
-          />
-        )
-      }
     >
       {group.description && (
         <p className="text-sm wrap-anywhere whitespace-pre-line">
@@ -68,15 +53,26 @@ export default async function GroupPage({
         </p>
       )}
       <section className="flex flex-col gap-2">
-        <h2 className="text-base font-semibold">Mitglieder</h2>
+        <h2 className="text-base font-semibold">Personen</h2>
         <p className="text-muted text-sm">
           Wer die Gruppe leitet, verwaltet alle Orte, für die die Gruppe
           verantwortlich ist.
         </p>
+        {candidates && (
+          <div className="noscript:hidden">
+            <AddGroupMemberForm
+              {...ref}
+              candidates={candidates.map(({ userId, name, email }) => ({
+                id: userId,
+                name: `${name} <${email}>`,
+              }))}
+            />
+          </div>
+        )}
         {members.items.length === 0 ? (
-          <p className="text-muted text-sm">Noch keine Mitglieder.</p>
+          <p className="text-muted text-sm">Noch keine Personen.</p>
         ) : (
-          <GroupMemberTable
+          <GroupMemberList
             {...ref}
             accountId={session.user.id}
             canManage={canManage}
@@ -88,15 +84,15 @@ export default async function GroupPage({
         )}
       </section>
       <section className="flex flex-col gap-2">
-        <h2 className="text-base font-semibold">Rollen an Orten</h2>
+        <h2 className="text-base font-semibold">Zugriff auf Orte</h2>
         <p className="text-muted text-sm">
           Eine Rolle gibst, änderst und entziehst du am Ort unter „Personen und
           Gruppen“.
         </p>
         {places.length === 0 ? (
-          <p className="text-muted text-sm">Keine.</p>
+          <p className="text-muted text-sm">Noch kein Zugriff.</p>
         ) : (
-          <GroupPlaceTable
+          <GroupPlaceList
             places={places.map((place) => ({
               id: place.id,
               name: place.name,
