@@ -5,6 +5,7 @@ import { placeHomePath, TRASH_PATH } from "@/lib/auth/routes";
 import { auditAction, auditKind } from "@/app/_ui/audit-labels";
 import type { LogDetail, LogRow } from "@/app/_ui/log/log";
 import { changeOf, exportNotes, NO_PERMISSION, placeName } from "./change";
+import { CHANGED, isAboutPeople, peopleSentence, subjectName } from "./people";
 
 /** What an open line shows of one content. Nothing in it that the reader may not know. */
 export type ContentView = {
@@ -43,9 +44,15 @@ export function contentView(
   const kind = auditKind(content.kind).name;
   if (content.hidden) return { name: NO_PERMISSION, notes: [kind] };
   return {
-    name: content.title ?? (action === "settings" ? kind : "Ohne Namen"),
+    name:
+      content.title ??
+      subjectName(content.subject) ??
+      (action === "settings" ? kind : "Ohne Namen"),
     notes: [
       kind,
+      ...(content.title && content.subject
+        ? [`für ${subjectName(content.subject)}`]
+        : []),
       ...notes(content, line),
       ...(action === "exported" ? exportNotes(content) : []),
     ],
@@ -68,10 +75,16 @@ function sharing(count: number, content: AuditContent | null): string {
 }
 
 /** What happened, after the name of who did it. */
-function sentence({ action, count, kinds, content }: AuditLine): string {
+function sentence(line: AuditLine): string {
+  const { action, count, kinds, content } = line;
   const [first] = kinds;
   const final = action === "deleted" && kinds.every((kind) => kind.final);
   if (action === "shared") return sharing(count, content);
+  if (isAboutPeople(action)) {
+    return count === 1 && content && !content.hidden
+      ? peopleSentence(line, content)
+      : `hat ${count} ${count === 1 ? "Änderung" : "Änderungen"} an ${CHANGED[action]} vorgenommen`;
+  }
   const verb = `${final ? "endgültig " : ""}${auditAction(action).verb}`;
   if (count !== 1) {
     const one = kinds.every(({ kind }) => kind === first?.kind);
