@@ -8,7 +8,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { changeGroupLeadAction, removeGroupMemberAction } from "./actions";
-import { GroupMemberTable, GroupTable } from "./group-tables";
+import { GroupList, GroupMemberList } from "./group-tables";
 
 vi.mock("./actions", () => ({
   addGroupMemberAction: vi.fn(),
@@ -29,7 +29,7 @@ afterEach(() => {
 
 const members = (canManage: boolean, lead: boolean) =>
   render(
-    <GroupMemberTable
+    <GroupMemberList
       workspaceId="w"
       groupId="g"
       accountId="a"
@@ -66,10 +66,10 @@ it("asks before removing from the group", async () => {
   expect(removeGroupMemberAction).toHaveBeenCalledTimes(1);
 });
 
-it("shows readers the tables without menus", () => {
+it("shows readers the lists without menus", () => {
   members(false, true);
   render(
-    <GroupTable
+    <GroupList
       workspaceId="w"
       canManage={false}
       groups={[
@@ -87,5 +87,5 @@ it("shows readers the tables without menus", () => {
     />,
   );
   expect(screen.queryByRole("menuitem", { hidden: true })).toBeNull();
-  expect(screen.getByRole("table", { name: "Gruppen" })).toBeTruthy();
+  expect(screen.getByRole("list", { name: "Gruppen" })).toBeTruthy();
 });

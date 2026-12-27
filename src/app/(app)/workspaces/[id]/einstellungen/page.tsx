@@ -9,6 +9,7 @@ import { getWorkspaceName } from "@/lib/workspaces/rename";
 import { getWorkspaceTrash } from "@/lib/workspaces/trash";
 import { MAX_TRASH_DAYS } from "@/lib/workspaces/trash-days";
 import { AppPage } from "@/app/_ui/app-page";
+import { SettingsList, SettingsRow } from "@/app/_ui/settings-list";
 import { SymbolSetting } from "@/app/_ui/symbol-button";
 import { daysLabel } from "@/app/_ui/trash-days";
 import { TrashDaysForm } from "@/app/_ui/trash-days-form";
@@ -24,6 +25,8 @@ export const metadata: Metadata = { title: "Allgemein – Buketz" };
 
 const PRESETS = [30, 90, 180, 365];
 const HISTORY_PRESETS = [30, 90, 365, 730];
+// The whole line on a phone, a column beside the text else.
+const RETENTION = "w-full sm:w-72";
 
 export default async function WorkspaceSettingsPage({
   params,
@@ -43,7 +46,7 @@ export default async function WorkspaceSettingsPage({
   const max = maxDays === "unlimited" ? MAX_TRASH_DAYS : maxDays;
 
   return (
-    <AppPage title={`Allgemein: ${trash.workspaceName}`}>
+    <AppPage title="Allgemein">
       {identity.status === "ok" && (
         <section className="flex flex-col gap-3">
           <h2 className="text-base font-semibold">Name</h2>
@@ -61,47 +64,62 @@ export default async function WorkspaceSettingsPage({
         </section>
       )}
       <section className="flex flex-col gap-3">
-        <h2 className="text-base font-semibold">Papierkorb</h2>
-        <p className="text-muted text-sm">
-          So lange lassen sich gelöschte Aufgaben, Seiten, Boards und Dateien
-          wiederherstellen. Gerechnet wird ab dem Löschen, auch für das, was
-          schon im Papierkorb liegt. Obergrenze der Instanz:{" "}
-          {daysLabel(maxDays)}.
-        </p>
-        {days !== effectiveDays && (
-          <p className="text-sm">
-            Gewählt ist {daysLabel(days)}. Die Instanz erlaubt weniger, deshalb
-            gilt die Obergrenze.
-          </p>
-        )}
-        <TrashDaysForm
-          action={changeWorkspaceTrashAction.bind(null, id)}
-          label="Aufbewahrung"
-          presets={PRESETS.filter((preset) => preset <= max)}
-          days={effectiveDays}
-          version={String(version)}
-          max={max}
-          unlimited={maxDays === "unlimited"}
-        />
+        <h2 className="text-base font-semibold">Aufbewahrung</h2>
+        <SettingsList label="Aufbewahrung">
+          <SettingsRow
+            title="Papierkorb"
+            actionClass={RETENTION}
+            action={
+              <TrashDaysForm
+                inline
+                action={changeWorkspaceTrashAction.bind(null, id)}
+                label="Aufbewahrung"
+                presets={PRESETS.filter((preset) => preset <= max)}
+                days={effectiveDays}
+                version={String(version)}
+                max={max}
+                unlimited={maxDays === "unlimited"}
+              />
+            }
+          >
+            <p>
+              So lange lassen sich gelöschte Aufgaben, Seiten, Boards und
+              Dateien wiederherstellen. Gerechnet wird ab dem Löschen, auch für
+              das, was schon im Papierkorb liegt. Obergrenze der Instanz:{" "}
+              {daysLabel(maxDays)}.
+            </p>
+            {days !== effectiveDays && (
+              <p className="text-fg">
+                Gewählt ist {daysLabel(days)}. Die Instanz erlaubt weniger,
+                deshalb gilt die Obergrenze.
+              </p>
+            )}
+          </SettingsRow>
+          {history.status === "ok" && (
+            <SettingsRow
+              title="Verlauf der Bases"
+              actionClass={RETENTION}
+              action={
+                <TrashDaysForm
+                  inline
+                  action={changeWorkspaceHistoryAction.bind(null, id)}
+                  label="Aufbewahrung des Verlaufs"
+                  presets={HISTORY_PRESETS}
+                  days={history.days}
+                  version={String(history.version)}
+                  max={MAX_TRASH_DAYS}
+                  unlimited
+                />
+              }
+            >
+              <p>
+                So lange bleibt nachlesbar, wer in den Bases was geändert hat.
+                Älteres wird täglich gelöscht.
+              </p>
+            </SettingsRow>
+          )}
+        </SettingsList>
       </section>
-      {history.status === "ok" && (
-        <section className="flex flex-col gap-3">
-          <h2 className="text-base font-semibold">Verlauf der Bases</h2>
-          <p className="text-muted text-sm">
-            So lange bleibt nachlesbar, wer in den Bases was geändert hat.
-            Älteres wird täglich gelöscht.
-          </p>
-          <TrashDaysForm
-            action={changeWorkspaceHistoryAction.bind(null, id)}
-            label="Aufbewahrung des Verlaufs"
-            presets={HISTORY_PRESETS}
-            days={history.days}
-            version={String(history.version)}
-            max={MAX_TRASH_DAYS}
-            unlimited
-          />
-        </section>
-      )}
       {identity.status === "ok" && (
         <section className="flex flex-col gap-3">
           <h2 className="text-base font-semibold">Workspace löschen</h2>
