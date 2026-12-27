@@ -12,6 +12,7 @@ export const IN_NO_WORKSPACE: Record<string, string> = {
   account_time_zone: "a choice of the account",
   api_token:
     "of the account; its limits are changed, see app.purge_workspace_tokens",
+  audit_relinked: "empty again at the end of every transaction",
   audit_restored: "empty again at the end of every transaction",
   audit_salt: "one value for the lines of all workspaces",
   auth_account: "of the account",
