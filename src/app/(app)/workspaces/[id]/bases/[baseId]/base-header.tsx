@@ -9,11 +9,28 @@ import { useSelectedLayoutSegments } from "next/navigation";
 import type { ReactNode } from "react";
 import { useMainAction } from "./main-action";
 
+/** What the account can create in the base: entries, fields and rules, and links between tables. */
+type Creates = { entries: boolean; structure: boolean; links: boolean };
+
+/** The label of the main action that the shown page is going to offer. */
+function expectedAction(
+  [area, id, below]: string[],
+  { entries, structure, links }: Creates,
+): string | null {
+  if (area === "tabellen" && id !== undefined) {
+    if (below === undefined) return entries ? "Eintrag" : null;
+    return below === "felder" && structure ? "Feld" : null;
+  }
+  if (area === "beziehungen") return links ? "Verknüpfung" : null;
+  return area === "regeln" && structure ? "Regel" : null;
+}
+
 export function BaseHeader({
   workspaceId,
   base,
   canManage,
   seesHistory = false,
+  creates,
   lock,
   personal,
 }: {
@@ -21,12 +38,15 @@ export function BaseHeader({
   base: { id: string; name: string; version: number; archived: boolean };
   canManage: boolean;
   seesHistory?: boolean;
+  creates?: Creates;
   lock?: ReactNode;
   /** Of a base in a personal area. */
   personal?: PersonalPlace;
 }) {
   const action = useMainAction();
-  const [area] = useSelectedLayoutSegments();
+  const segments = useSelectedLayoutSegments();
+  const [area] = segments;
+  const expected = creates && expectedAction(segments, creates);
   const all = workspaceBasesPath(workspaceId);
   return (
     <PlaceHeader
@@ -43,6 +63,13 @@ export function BaseHeader({
           {lock}
           {seesHistory && area !== "verlauf" && (
             <HistoryLink href={baseHistoryPath(workspaceId, base.id)} />
+          )}
+          {/* The page below offers its action only with a script. Without its room, what stands beside it
+              would move under the mouse then. */}
+          {!action && expected && (
+            <Button look="primary" icon="plus" compact className="invisible">
+              {expected}
+            </Button>
           )}
           {action && (
             <Button

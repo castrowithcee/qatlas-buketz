@@ -125,4 +125,33 @@ for (const width of [375, 1280]) {
     await expect(lines).toHaveCount(3);
     await fitsWidth(page);
   });
+
+  test(`keeps the way to the history in its place when the script starts at ${width} pixels`, async ({
+    page,
+    browser,
+    member,
+    colleague,
+  }) => {
+    const viewport = { width, height: 800 };
+    const base = addBase(member, colleague.userId);
+    const placeIn = async (shown: Page) => {
+      await shown.setViewportSize(viewport);
+      await shown.goto(base.path);
+      const history = shown.getByRole("link", { name: "Verlauf", exact: true });
+      await expect(history).toBeVisible();
+      return history;
+    };
+    const plain = await browser.newContext({ javaScriptEnabled: false });
+    await colleague.signIn(plain);
+    const before = await (await placeIn(await plain.newPage())).boundingBox();
+    await plain.close();
+
+    await member.signIn();
+    const history = await placeIn(page);
+    // It comes with the script, beside the link.
+    await expect(page.getByTitle("Eintrag anlegen")).toBeVisible();
+    const after = await history.boundingBox();
+    expect(Math.abs(after!.x - before!.x)).toBeLessThan(1);
+    expect(Math.abs(after!.y - before!.y)).toBeLessThan(1);
+  });
 }
