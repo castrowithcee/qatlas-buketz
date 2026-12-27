@@ -42,6 +42,8 @@ export type NotificationItem = {
   readOnOpen: boolean;
   read: boolean;
   deadline: boolean;
+  /** Set for much deleted, moved or exported in a short time: it has a sign of its own. */
+  massAction?: true;
   /** What to watch or mute, null when it is about several tasks. */
   watch: WatchTarget | null;
 };
@@ -107,6 +109,7 @@ export const toItem = (
     readOnOpen: !isReadWithComment(item),
     read: item.readAt !== null,
     deadline: item.deadlines !== null,
+    ...(item.alert && { massAction: true as const }),
     watch: watchOf(item),
   };
 };

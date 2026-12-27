@@ -132,7 +132,7 @@ function inspectionText(
     : `hat Zugriff auf ${area}, seit ${day(item.openedAt!)}, ${until}${reason}`;
 }
 
-const ALERT_VERBS: Record<NotifiedAlert["action"], string> = {
+export const ALERT_VERBS: Record<NotifiedAlert["action"], string> = {
   deleted: "gelöscht",
   moved: "verschoben",
   exported: "exportiert",
@@ -143,23 +143,24 @@ const ALERT_PLACES = {
   base: "in der Base",
 };
 
-/** Follows the name of who acted. A place that may not be told is only counted. */
-function alertText(
-  { actor, action, contents, place, morePlaces, ...alert }: NotifiedAlert,
-  named: boolean,
-): string {
+/** How long it went on, after "innerhalb von". */
+export function alertDuration(startedAt: string, endedAt: string): string {
   const minutes = Math.max(
     1,
-    Math.ceil(
-      (Date.parse(alert.endedAt) - Date.parse(alert.startedAt)) / 60_000,
-    ),
+    Math.ceil((Date.parse(endedAt) - Date.parse(startedAt)) / 60_000),
   );
-  const time =
-    minutes === 1
-      ? "einer Minute"
-      : minutes < 120
-        ? `${minutes} Minuten`
-        : `${Math.round(minutes / 60)} Stunden`;
+  return minutes === 1
+    ? "einer Minute"
+    : minutes < 120
+      ? `${minutes} Minuten`
+      : `${Math.round(minutes / 60)} Stunden`;
+}
+
+/** Where it happened. A place that may not be told is only counted; null when there is none. */
+export function alertWhere(
+  place: NotifiedAlert["place"],
+  morePlaces: number,
+): string | null {
   const placeName =
     place?.kind && place.name
       ? `${ALERT_PLACES[place.kind]} „${place.name}“`
@@ -168,15 +169,25 @@ function alertText(
     morePlaces === 1
       ? "an einem weiteren Ort"
       : `an ${morePlaces} weiteren Orten`;
-  const where = placeName
-    ? [placeName, ...(morePlaces > 0 ? [further] : [])].join(" und ")
-    : morePlaces > 0
-      ? `an ${morePlaces + 1} Orten`
-      : null;
+  if (placeName) {
+    return [placeName, ...(morePlaces > 0 ? [further] : [])].join(" und ");
+  }
+  return morePlaces > 0 ? `an ${morePlaces + 1} Orten` : null;
+}
+
+export const alertContents = (contents: number): string =>
+  `${contents.toLocaleString("de-DE")} ${contents === 1 ? "Inhalt" : "Inhalte"}`;
+
+/** Follows the name of who acted. A place that may not be told is only counted. */
+function alertText(
+  { actor, action, contents, place, morePlaces, ...alert }: NotifiedAlert,
+  named: boolean,
+): string {
+  const where = alertWhere(place, morePlaces);
   const what = [
     ...(actor.type === "automation" ? ["durch eine Regel"] : []),
-    `innerhalb von ${time}`,
-    `${contents.toLocaleString("de-DE")} ${contents === 1 ? "Inhalt" : "Inhalte"}`,
+    `innerhalb von ${alertDuration(alert.startedAt, alert.endedAt)}`,
+    alertContents(contents),
     ...(where ? [where] : []),
     ALERT_VERBS[action],
   ].join(" ");
