@@ -7,7 +7,8 @@ import { ADMIN_ACCOUNTS_PATH } from "@/lib/auth/routes";
 /** The values of `status` in the address, and what each one lists. */
 export const STATUS_PARAMS = {
   aktiv: { status: "active" },
-  gaeste: { guests: true },
+  // Without locked ones, as app.read_instance_overview counts guests.
+  gaeste: { status: "active", guests: true },
   gesperrt: { status: "locked" },
   geloescht: { status: "deleted" },
 } as const satisfies Record<

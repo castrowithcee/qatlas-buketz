@@ -14,6 +14,7 @@ import { useSearchAddress } from "../search/use-search-address";
 import { Sheet } from "../sheet";
 import { useOlder } from "../use-older";
 import { isFiltered, logQuery, PERIODS, type LogState } from "./address";
+import { SystemSign } from "./system-sign";
 
 export type LogFilter = {
   /** Also the name of its parameter in the address. */
@@ -397,12 +398,7 @@ function Row({ row, timeZone }: { row: LogRow; timeZone: string }) {
         className={`min-h-target hover:bg-hover flex w-full flex-wrap items-start gap-x-3 gap-y-1 px-2 py-3 text-left text-sm md:flex-nowrap md:items-center ${isOpen ? "bg-raise" : ""}`}
       >
         {kind === "system" ? (
-          <span
-            aria-hidden="true"
-            className="bg-accent-soft text-accent inline-flex size-[1.375rem] shrink-0 items-center justify-center rounded-[0.4375rem]"
-          >
-            <Icon name="settings" className="size-3.5" />
-          </span>
+          <SystemSign />
         ) : (
           <Avatar name={name} id={id} agent={kind === "agent"} />
         )}

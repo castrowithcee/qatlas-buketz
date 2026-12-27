@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { accountListPath, readAccountQuery } from "./query";
+import { accountListPath, readAccountQuery, STATUS_PARAMS } from "./query";
 
 const id = "00000000-0000-0000-0000-000000000001";
 
@@ -25,6 +25,10 @@ describe("the address of the account list", () => {
     }
     // No value of the list, so it shows everything, as it always did.
     expect(readAccountQuery({ status: "active" }).status).toBeNull();
+  });
+
+  it("lists the guests that are not locked, as the overview counts them", () => {
+    expect(STATUS_PARAMS.gaeste).toEqual({ status: "active", guests: true });
   });
 
   it("ignores invalid values", () => {
