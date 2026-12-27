@@ -15,6 +15,7 @@ import {
   type Service,
   type ServiceStatus,
 } from "@/lib/instance-overview/reasons";
+import { ReleaseNotice } from "./release-notice";
 
 /** How many of the largest workspaces show without opening the rest. */
 const SHOWN_WORKSPACES = 10;
@@ -110,7 +111,7 @@ export function OverviewView({
   overview: InstanceOverview;
   timeZone: string;
 }) {
-  const { version, accounts, storage, services } = overview;
+  const { version, release, accounts, storage, services } = overview;
   const moment = (at: string) =>
     new Intl.DateTimeFormat("de-DE", {
       dateStyle: "medium",
@@ -165,7 +166,15 @@ export function OverviewView({
                 <>{size(storage.freeBytes)} frei</>
               ),
           },
-          { label: "Version", value: version, note: "läuft gerade" },
+          {
+            label: "Version",
+            value: version,
+            note: release ? (
+              <ReleaseNotice release={release} />
+            ) : (
+              "läuft gerade"
+            ),
+          },
         ]}
       />
 
