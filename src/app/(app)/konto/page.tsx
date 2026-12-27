@@ -20,7 +20,7 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
     <div className="grid gap-x-3 gap-y-1 sm:grid-cols-[9.5rem_minmax(0,1fr)]">
       <p
         aria-hidden="true"
-        className="text-muted sm:min-h-target flex items-center text-sm"
+        className="text-muted sm:min-h-target flex items-center self-start text-sm"
       >
         {label}
       </p>
@@ -43,7 +43,7 @@ export default async function AccountPage() {
           <NameForm name={name} maxLength={ACCOUNT_NAME_MAX_LENGTH} />
         </Row>
         <Row label="E-Mail">
-          <p className="sm:min-h-target flex flex-col justify-center text-sm wrap-anywhere">
+          <p className="flex flex-col text-sm wrap-anywhere sm:pt-1.5">
             <span>
               <span className="sr-only">E-Mail: </span>
               {email}

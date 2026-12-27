@@ -17,7 +17,7 @@ export default async function AppearancePage() {
     <AppPage title="Darstellung">
       <section className="flex flex-col gap-3">
         <h2 className="text-base font-semibold">Farben</h2>
-        <div className="self-start">
+        <div className="self-start whitespace-nowrap">
           <ThemeSwitch initial={theme} compact />
         </div>
       </section>
