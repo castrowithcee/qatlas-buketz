@@ -219,6 +219,18 @@ INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES
   ${inWorkspace.map(([w, n, key]) => `('${w}', '${ids[n]}', ${role(key)})`).join(",")};`);
 }
 
+/** Gives them a confirmed second factor. Turning it on ends their sessions, so they get theirs again. */
+export function secure(...who: Name[]): void {
+  const accounts = who.map((n) => `'${ids[n]}'`).join(",");
+  admin(`UPDATE app.auth_user SET two_factor_enabled = true WHERE id IN (${accounts});
+INSERT INTO app.auth_two_factor (secret, backup_codes, user_id, verified)
+  SELECT 's', 'b', u.id, true FROM app.auth_user u
+   WHERE u.id IN (${accounts}) AND NOT EXISTS (SELECT 1 FROM app.auth_two_factor f WHERE f.user_id = u.id);
+INSERT INTO app.auth_session (id, expires_at, token, updated_at, user_id) VALUES
+  ${who.map((n) => `('${randomUUID()}', now() + interval '1 hour', '${sessions[n]}', now(), '${ids[n]}')`).join(",")}
+  ON CONFLICT (token) DO NOTHING;`);
+}
+
 export function tearDown(): void {
   const accounts = names.map((n) => `'${ids[n]}'`).join(",");
   admin(`DELETE FROM app.workspace WHERE id IN ('${ws.own}', '${ws.other}');

@@ -227,13 +227,15 @@ CREATE TRIGGER t BEFORE DELETE ON pg_temp.own FOR EACH ROW EXECUTE FUNCTION app.
     ).toEqual([]);
   });
 
-  it("may run none of the functions of the log but the two that read", () => {
+  it("may run none of the functions of the log but those that check who asks", () => {
     expect(
       sql(
         `SELECT string_agg(p.proname, ',' ORDER BY p.proname) FROM pg_proc p
           WHERE p.pronamespace = 'app'::regnamespace AND p.proname ~ 'audit'
             AND has_function_privilege('buketz_app', p.oid, 'EXECUTE')`,
       ),
-    ).toBe("read_audit_contents,read_audit_lines");
+    ).toBe(
+      "change_audit_months,purge_audit_log,read_audit_contents,read_audit_lines",
+    );
   });
 });
