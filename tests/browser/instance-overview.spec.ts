@@ -37,11 +37,11 @@ ${forget}`);
 
     await page.goto("/admin/uebersicht");
     await openServices();
-    // The last backup has a tile of its own.
+    // The last backup has a tile of its own. The status is there for screen readers alone, maybe behind a space.
     for (const [service, label] of Object.entries(SERVICE_LABELS)) {
       if (service === "backup") continue;
       await expect(
-        state.getByRole("heading", { name: new RegExp(`^${label}:`) }),
+        state.getByRole("heading", { name: new RegExp(`^${label} ?:`) }),
       ).toBeVisible();
     }
     await noOverflow();
