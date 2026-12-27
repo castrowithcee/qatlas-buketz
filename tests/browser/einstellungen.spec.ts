@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { text } from "node:stream/consumers";
-import { expect, hydrated, sql, test } from "./fixtures";
+import { expect, goTo, hydrated, sql, test } from "./fixtures";
 
 const viewports = {
   desktop: { width: 1280, height: 800 },
@@ -82,7 +82,7 @@ for (const name of ["desktop", "phone"] as const) {
       ["Gruppen", /\/gruppen$/],
       ["Felder und Kataloge", /\/felder$/],
     ] as const) {
-      await page.goto(member.project.path);
+      await goTo(page, member.project.path);
       await openReadable(page, name, member.workspace.name, area);
       await expect(page).toHaveURL(address);
       await expect(readOnly.filter({ visible: true })).toHaveCount(1);
