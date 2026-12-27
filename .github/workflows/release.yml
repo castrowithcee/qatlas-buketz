@@ -1,5 +1,6 @@
-# Tags a commit of main whose final check is green, then builds both images once and pushes them privately to
-# ghcr.io. A tag set with GITHUB_TOKEN starts no other workflow, so the same run has to build.
+# Tags a commit of main whose final check is green, then builds both images once, pushes them privately to
+# ghcr.io and creates the GitHub release. A tag set with GITHUB_TOKEN starts no other workflow, so the same run has
+# to build.
 # No deploy job: hosting is outside this repository.
 name: Release
 
@@ -13,6 +14,15 @@ on:
       commit:
         description: Full commit SHA on main, empty for the newest commit with a green final check
         required: false
+        type: string
+      # The form on GitHub has a single line per input. Several lines need the API or gh workflow run.
+      notes_en:
+        description: What is new for users, in English, only lines like "- Text", at most 2,000 characters
+        required: true
+        type: string
+      notes_de:
+        description: The same in German, only lines like "- Text", at most 2,000 characters
+        required: true
         type: string
       dry_run:
         description: Verify and build, but set no tag and push nothing
@@ -67,6 +77,8 @@ jobs:
           VERSION: ${{ inputs.version }}
           COMMIT: ${{ inputs.commit }}
           IMAGES: ${{ env.APP_IMAGE }} ${{ env.MIGRATE_IMAGE }}
+          NOTES_EN: ${{ inputs.notes_en }}
+          NOTES_DE: ${{ inputs.notes_de }}
         run: .github/scripts/verify-release.sh
 
   tag:
@@ -190,3 +202,30 @@ jobs:
               done
             fi
           } >> "$GITHUB_STEP_SUMMARY"
+
+  # Last, because a running installation reads the releases to announce a new version and needs its images then.
+  release:
+    needs: [verify, publish]
+    if: ${{ !inputs.dry_run }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ inputs.version }}
+          NOTES_EN: ${{ inputs.notes_en }}
+          NOTES_DE: ${{ inputs.notes_de }}
+        run: |
+          set -euo pipefail
+          if gh release view "$VERSION" > /dev/null 2>&1; then
+            echo "release $VERSION exists already, created by an earlier attempt"
+            exit 0
+          fi
+          prerelease=false
+          [[ "$VERSION" != *-* ]] || prerelease=true
+          printf '%s\n\n## Neuerungen (Deutsch)\n\n%s\n' "$NOTES_EN" "$NOTES_DE" \
+            | gh release create "$VERSION" --verify-tag --title "$VERSION" --prerelease="$prerelease" --notes-file -
