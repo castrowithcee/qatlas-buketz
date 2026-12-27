@@ -12,9 +12,12 @@ export function CheckAgain() {
     <Button
       compact
       icon="restore"
-      disabled={isChecking}
-      className="noscript:hidden"
-      onClick={() => startTransition(() => router.refresh())}
+      // Not disabled while it waits: that would lose the focus.
+      aria-busy={isChecking}
+      className="aria-busy:opacity-60 noscript:hidden"
+      onClick={() => {
+        if (!isChecking) startTransition(() => router.refresh());
+      }}
     >
       Erneut prüfen
     </Button>
