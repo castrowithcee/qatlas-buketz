@@ -11,6 +11,7 @@ import {
   ids,
   newPage,
   ok,
+  setRole,
   sql,
   team,
   tokens,
@@ -418,6 +419,10 @@ describe("a deleted workspace", () => {
       until: entry!.restorableUntil,
     });
     expect(deletionOf(near.id)).toBeNull();
+    // A deleted workspace keeps its members until it is gone for good.
+    expect(
+      overview.workspaces.find((it) => it.id === ws.own)!.members,
+    ).toBeGreaterThan(0);
     expect(
       acting("member", "SELECT count(*) FROM app.deleted_workspace;"),
     ).toBe("0");
@@ -500,6 +505,8 @@ describe("the worker and a deleted workspace", () => {
     );
 
   it("sends nothing, reminds nobody and gives up nothing", async () => {
+    // An editor may have neither webhook nor rule: the worker would rightly pause them whenever the workspace is there.
+    setRole("member", "project_manager", team.project);
     admin(`INSERT INTO app.webhook (id, workspace_id, project_id, account_id, url, events, secret)
   VALUES ('${hook}', '${ws.own}', '${team.project}', '${ids.member}', 'https://example.invalid/', '{task.created}', 'x');
 INSERT INTO app.automation (id, workspace_id, place_id, account_id, trigger_type, action)

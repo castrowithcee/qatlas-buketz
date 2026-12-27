@@ -286,8 +286,14 @@ describe("the account list", () => {
     expect(row(html, chief)).toBe("");
     expect(row(await listOf(chief.email), chief)).toContain(chief.email);
     expect(await listOf(anna.name, "&status=gesperrt")).toContain(
-      "Keine Konten gefunden.",
+      "Kein Konto gefunden",
     );
+  });
+
+  it("filters guests and searches by the name of a workspace", async () => {
+    expect(row(await listOf(workspaceName), anna)).not.toBe("");
+    expect(row(await listOf(anna.name, "&status=gaeste"), anna)).toBe("");
+    expect(row(await listOf(anna.name, "&status=active"), anna)).not.toBe("");
   });
 
   it("pages through the accounts and ignores invalid values in the address", async () => {

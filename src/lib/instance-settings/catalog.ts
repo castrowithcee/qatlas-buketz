@@ -16,7 +16,7 @@ const signInKeysSchema = z
 
 /**
  * Every setting of the instance: what a value has to look like, and what counts while there is none.
- * A new one is an entry here and a section on the page of the settings.
+ * A new one is an entry here and a row on the page of the settings.
  */
 export const INSTANCE_SETTINGS = {
   "webhooks.allowed_networks": {
@@ -35,6 +35,11 @@ export const INSTANCE_SETTINGS = {
     fallback: "unlimited" as TrashDays,
   },
   "link_previews.enabled": {
+    schema: z.boolean(),
+    fallback: true as boolean,
+  },
+  // Asks GitHub once a day for the newest release of Buketz, see src/lib/releases.
+  "release_check.enabled": {
     schema: z.boolean(),
     fallback: true as boolean,
   },

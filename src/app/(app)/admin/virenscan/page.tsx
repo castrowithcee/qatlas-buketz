@@ -11,8 +11,9 @@ import {
 } from "@/lib/files/findings";
 import { AppPage } from "@/app/_ui/app-page";
 import { buttonClass } from "@/app/_ui/button";
-import { DataTable } from "@/app/_ui/data-table";
 import { Notice } from "@/app/_ui/form";
+import { Icon } from "@/app/_ui/icons";
+import { SettingsList, SettingsRow } from "@/app/_ui/settings-list";
 import { signatureAge } from "./signature-age";
 
 export const metadata: Metadata = { title: "Virenscan – Buketz" };
@@ -52,47 +53,28 @@ export default async function VirusScanPage({
         {page.items.length === 0 ? (
           <p className="text-muted text-sm">Keine Funde.</p>
         ) : (
-          <DataTable
-            label="Funde"
-            head={{ title: "Fund" }}
-            rows={page.items}
-            name={(finding) => `Schadsoftware: ${finding.threat}`}
-            subline={(finding) =>
-              `${date.format(finding.foundAt)} · ${workspaceOf(finding)} · ${accountOf(finding)}`
-            }
-            columns={[
-              {
-                key: "workspace",
-                title: "Workspace",
-                render: (finding) => (
-                  <span className="block wrap-anywhere">
-                    {workspaceOf(finding)}
-                  </span>
-                ),
-              },
-              {
-                key: "account",
-                title: "Konto",
-                render: (finding) => (
-                  <span className="block wrap-anywhere">
-                    {accountOf(finding)}
-                  </span>
-                ),
-              },
-              {
-                key: "time",
-                title: "Zeit",
-                render: (finding) => (
+          <SettingsList label="Funde">
+            {page.items.map((finding) => (
+              <SettingsRow
+                key={finding.id}
+                icon={<Icon name="bug" className="text-negative size-4" />}
+                title={`Schadsoftware: ${finding.threat}`}
+                action={
                   <time
                     dateTime={finding.foundAt.toISOString()}
-                    className="whitespace-nowrap"
+                    className="text-muted text-[0.8125rem]"
                   >
                     {date.format(finding.foundAt)}
                   </time>
-                ),
-              },
-            ]}
-          />
+                }
+              >
+                <p>
+                  <span>{finding.workspace ?? "gelöschter Workspace"}</span>,
+                  hochgeladen von <span>{finding.account ?? "unbekannt"}</span>
+                </p>
+              </SettingsRow>
+            ))}
+          </SettingsList>
         )}
         {(before || page.next) && (
           <nav aria-label="Seiten" className="flex flex-wrap gap-2">
@@ -116,11 +98,6 @@ export default async function VirusScanPage({
   );
 }
 
-type Finding = { workspace: string | null; account: string | null };
-const workspaceOf = ({ workspace }: Finding) =>
-  workspace ?? "gelöschter Workspace";
-const accountOf = ({ account }: Finding) => account ?? "unbekannt";
-
 function ScanState({ overview }: { overview: ScanOverview }) {
   if (!overview.enabled) {
     return (
@@ -135,24 +112,33 @@ function ScanState({ overview }: { overview: ScanOverview }) {
   const { scanner } = overview;
   return (
     <>
-      <p className="text-sm">Der Virenscan ist eingeschaltet.</p>
       {!scanner ? (
-        <Notice tone="error">
-          Der Scanner antwortet nicht. Neue Dateien sehen nur die Hochladenden,
-          bis die Prüfung nachgeholt ist.
-        </Notice>
-      ) : (
         <>
-          <p className="text-sm">
-            Der Scanner antwortet (ClamAV {scanner.engine}).
-          </p>
-          <p className="text-sm">
-            {scanner.signaturesFrom
-              ? `Signaturen vom ${date.format(scanner.signaturesFrom)}, ${signatureAge(scanner.signaturesFrom, new Date())}.`
-              : "Der Scanner hat noch keine Signaturen."}
-          </p>
+          <p className="text-sm">Der Virenscan ist eingeschaltet.</p>
+          <Notice tone="error">
+            Der Scanner antwortet nicht. Neue Dateien sehen nur die
+            Hochladenden, bis die Prüfung nachgeholt ist.
+          </Notice>
         </>
+      ) : (
+        <SettingsList label="Zustand des Virenscans">
+          <SettingsRow
+            icon={<Icon name="check" className="text-positive size-4" />}
+            title="Eingeschaltet"
+          >
+            <p>Der Scanner antwortet (ClamAV {scanner.engine}).</p>
+            <p>
+              {scanner.signaturesFrom
+                ? `Signaturen vom ${date.format(scanner.signaturesFrom)}, ${signatureAge(scanner.signaturesFrom, new Date())}.`
+                : "Der Scanner hat noch keine Signaturen."}
+            </p>
+          </SettingsRow>
+        </SettingsList>
       )}
+      <p className="text-muted text-[0.8125rem]">
+        Ein- und ausschalten lässt er sich nur in der Konfiguration der Instanz
+        mit VIRUS_SCAN.
+      </p>
     </>
   );
 }

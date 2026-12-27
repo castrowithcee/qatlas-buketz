@@ -91,90 +91,62 @@ export async function changeAllowedNetworksAction(
   }
 }
 
-export type LinkPreviewsState = {
+export type SwitchState = {
   tone: "info" | "error";
   message: string;
-  /** Kept in the form after a refusal, after a conflict with the version the message showed. */
-  entered?: { enabled: boolean; version: string | null };
 } | null;
 
-export async function changeLinkPreviewsAction(
-  _previous: LinkPreviewsState,
+/** The form holds `name` to switch on and lacks it to switch off. */
+async function changeSwitch(
+  key: "link_previews.enabled" | "release_check.enabled" | "backup.external",
+  name: string,
   form: FormData,
-): Promise<LinkPreviewsState> {
+): Promise<SwitchState> {
   const session = await requireInstanceAdmin();
-  const enabled = form.get("enabled") !== null;
-  const version = String(form.get("version") ?? "") || null;
-  const entered = { enabled, version };
   const result = await changeInstanceSetting(
     accountActor(session.user.id),
-    "link_previews.enabled",
-    enabled,
-    version,
+    key,
+    form.get(name) !== null,
+    String(form.get("version") ?? "") || null,
   );
   switch (result.status) {
     case "changed":
       refresh();
       return { tone: "info", message: "Gespeichert." };
     case "conflict": {
-      const current = await readInstanceSetting("link_previews.enabled");
+      const current = await readInstanceSetting(key);
+      // The switch has to show what is stored, with its version.
+      refresh();
       return {
         tone: "error",
-        message: `Die Einstellung wurde inzwischen geändert. Gespeichert ist: ${current.value ? "an" : "aus"}. Erneutes Speichern ersetzt das.`,
-        entered: { enabled, version: current.version },
+        message: `Die Einstellung wurde inzwischen geändert. Gespeichert ist: ${current.value ? "an" : "aus"}.`,
       };
     }
     // A boolean is always valid, so only the permission can be missing.
     default:
-      return {
-        tone: "error",
-        message: "Dafür fehlt dir die Berechtigung.",
-        entered,
-      };
+      return { tone: "error", message: "Dafür fehlt dir die Berechtigung." };
   }
 }
 
-export type ExternalBackupState = {
-  tone: "info" | "error";
-  message: string;
-  /** Kept in the form after a refusal, after a conflict with the version the message showed. */
-  entered?: { external: boolean; version: string | null };
-} | null;
+export async function changeLinkPreviewsAction(
+  _previous: SwitchState,
+  form: FormData,
+): Promise<SwitchState> {
+  return changeSwitch("link_previews.enabled", "enabled", form);
+}
+
+export async function changeReleaseCheckAction(
+  _previous: SwitchState,
+  form: FormData,
+): Promise<SwitchState> {
+  return changeSwitch("release_check.enabled", "enabled", form);
+}
 
 export async function changeExternalBackupAction(
-  _previous: ExternalBackupState,
+  _previous: SwitchState,
   form: FormData,
-): Promise<ExternalBackupState> {
-  const session = await requireInstanceAdmin();
-  const external = form.get("external") !== null;
-  const version = String(form.get("version") ?? "") || null;
-  const entered = { external, version };
-  const result = await changeInstanceSetting(
-    accountActor(session.user.id),
-    "backup.external",
-    external,
-    version,
-  );
-  switch (result.status) {
-    case "changed":
-      refresh();
-      return { tone: "info", message: "Gespeichert." };
-    case "conflict": {
-      const current = await readInstanceSetting("backup.external");
-      return {
-        tone: "error",
-        message: `Die Einstellung wurde inzwischen geändert. Gespeichert ist: ${current.value ? "an" : "aus"}. Erneutes Speichern ersetzt das.`,
-        entered: { external, version: current.version },
-      };
-    }
-    // A boolean is always valid, so only the permission can be missing.
-    default:
-      return {
-        tone: "error",
-        message: "Dafür fehlt dir die Berechtigung.",
-        entered,
-      };
-  }
+): Promise<SwitchState> {
+  return changeSwitch("backup.external", "external", form);
 }
 
 export type StreamLimitsState = {

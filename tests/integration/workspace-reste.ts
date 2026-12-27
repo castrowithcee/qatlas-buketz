@@ -12,6 +12,7 @@ export const IN_NO_WORKSPACE: Record<string, string> = {
   account_time_zone: "a choice of the account",
   api_token:
     "of the account; its limits are changed, see app.purge_workspace_tokens",
+  audit_relinked: "empty again at the end of every transaction",
   audit_restored: "empty again at the end of every transaction",
   audit_salt: "one value for the lines of all workspaces",
   auth_account: "of the account",
@@ -42,6 +43,7 @@ export const IN_NO_WORKSPACE: Record<string, string> = {
   push_key: "of the instance",
   rate_limit_counter: "counts by account, token or address",
   rate_limit_place: "counts by account, token or address",
+  release_check: "of the instance",
   search_kind: "the same for all",
   search_rebuild: "where the worker is",
   search_waiting_entry: "a note for the worker, goes with its entry",

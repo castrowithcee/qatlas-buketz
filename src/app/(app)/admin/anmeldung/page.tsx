@@ -27,7 +27,7 @@ export default async function InstanceSignInPage() {
             ? "Cloudflare Turnstile schützt die Anmeldung. Der Browser lädt dafür ein Skript von Cloudflare."
             : "Buketz schützt die Anmeldung unsichtbar auf dem eigenen Server, ohne fremden Dienst. Mit Schlüsseln von Cloudflare übernimmt das Cloudflare Turnstile."}
         </p>
-        <p className="text-muted text-sm">
+        <p className="text-muted text-[0.8125rem]">
           Antwortet Cloudflare nicht, übernimmt der Schutz von Buketz. Niemand
           ist ausgesperrt.
         </p>
