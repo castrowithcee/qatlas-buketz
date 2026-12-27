@@ -57,7 +57,7 @@ import {
   ws,
   type Name,
 } from "./persoenlicher-bereich-daten";
-import { baseUrl, psqlSession, waitFor } from "./stack";
+import { baseUrl, compose, psqlSession, startWorker, waitFor } from "./stack";
 
 // Changing what was sent without an account, with the secret of a link. The operations run against the runtime role
 // through psql-db.ts, the last part goes through the routes. The owner manages the base, the admin reads it, the
@@ -466,57 +466,70 @@ describe("a change of what was sent", () => {
       }),
       "created",
     ).automation;
-    const count = await entriesToday();
-    const seq = sql("SELECT COALESCE(max(seq), 0) FROM app.change");
-    expect(
-      await change(secret, {
-        ...{ ...titled("Dora"), [field.amount]: 5 },
-        ...{ [field.wine]: [wine.barbera], [field.seat]: [wine.riesling] },
-      }),
-    ).toEqual(SENT);
-    // The entry and the run of the rule.
-    expect(await entriesToday()).toBe(count + 2);
-    const { doc, by } = stored(id);
-    expect(by).toBeNull();
-    expect(doc).toMatchObject({ [field.amount]: 5, [field.hint]: "Vom Team" });
-    expect(await getBaseEntry(owner, base, orders.id, id)).toMatchObject({
-      withoutAccount: { app: { id: app } },
-      values: { [field.double]: 10 },
-    });
-    expect((await opened(secret)).values).toMatchObject({
-      [field.wine]: [{ id: wine.barbera, name: "Barbera" }],
-      [field.seat]: [{ id: wine.riesling, name: "Riesling" }],
-    });
-    expect(
-      sql(
-        `SELECT count(*) FROM app.change WHERE seq > ${seq} AND object_type = 'base_entry' AND object_id = '${id}'`,
-      ),
-    ).not.toBe("0");
-    const history = got(
-      await listBaseHistory(owner, base, { limit: 10, after: null }),
-      "ok",
-    ).items;
-    expect(history.map((line) => line.actor)).toContainEqual(
-      expect.objectContaining({ withoutAccount: true, account: null }),
-    );
-    // What is not named is empty then, and the same once more is no change.
-    expect(await change(secret, titled("Dora"))).toEqual(SENT);
-    expect((await opened(secret)).values).toEqual(titled("Dora"));
-    await expectSame(id, async () => {
-      expect(await change(secret, titled("Dora"))).toEqual(SENT);
-    });
-    expect(
-      await waitFor(
-        async () => stored(id).doc[field.note],
-        (value) => value === "Regel",
-        ...([30_000, 200] as const),
-      ),
-    ).toBe("Regel");
-    got(
-      await removeBaseAutomation(owner, base, rule.id, rule.version),
-      "removed",
-    );
-  }, 60_000);
+    try {
+      // The rule changes the entry as its account, so it must not run before the change has been looked at.
+      compose(["stop", "worker"]);
+      try {
+        const count = await entriesToday();
+        const seq = sql("SELECT COALESCE(max(seq), 0) FROM app.change");
+        expect(
+          await change(secret, {
+            ...{ ...titled("Dora"), [field.amount]: 5 },
+            ...{ [field.wine]: [wine.barbera], [field.seat]: [wine.riesling] },
+          }),
+        ).toEqual(SENT);
+        // The entry and the run of the rule.
+        expect(await entriesToday()).toBe(count + 2);
+        const { doc, by } = stored(id);
+        expect(by).toBeNull();
+        expect(doc).toMatchObject({
+          [field.amount]: 5,
+          [field.hint]: "Vom Team",
+        });
+        expect(await getBaseEntry(owner, base, orders.id, id)).toMatchObject({
+          withoutAccount: { app: { id: app } },
+          values: { [field.double]: 10 },
+        });
+        expect((await opened(secret)).values).toMatchObject({
+          [field.wine]: [{ id: wine.barbera, name: "Barbera" }],
+          [field.seat]: [{ id: wine.riesling, name: "Riesling" }],
+        });
+        expect(
+          sql(
+            `SELECT count(*) FROM app.change WHERE seq > ${seq} AND object_type = 'base_entry' AND object_id = '${id}'`,
+          ),
+        ).not.toBe("0");
+        const history = got(
+          await listBaseHistory(owner, base, { limit: 10, after: null }),
+          "ok",
+        ).items;
+        expect(history.map((line) => line.actor)).toContainEqual(
+          expect.objectContaining({ withoutAccount: true, account: null }),
+        );
+        // What is not named is empty then, and the same once more is no change.
+        expect(await change(secret, titled("Dora"))).toEqual(SENT);
+        expect((await opened(secret)).values).toEqual(titled("Dora"));
+        await expectSame(id, async () => {
+          expect(await change(secret, titled("Dora"))).toEqual(SENT);
+        });
+      } finally {
+        await startWorker();
+      }
+      expect(
+        await waitFor(
+          async () => stored(id).doc[field.note],
+          (value) => value === "Regel",
+          ...([30_000, 200] as const),
+        ),
+      ).toBe("Regel");
+    } finally {
+      // Left behind, it would change the entries of the tests that follow.
+      got(
+        await removeBaseAutomation(owner, base, rule.id, rule.version),
+        "removed",
+      );
+    }
+  }, 180_000);
 
   it("takes only what the form takes", async () => {
     const { secret, id } = await sent("Emil", { [field.amount]: 1 });

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { AppPage } from "@/app/_ui/app-page";
 import { workspaceGroupsPath } from "@/lib/auth/routes";
 import { listGroupOverview } from "@/lib/groups";
-import { GroupTable, NewGroupButton } from "./group-tables";
+import { GroupList, NewGroupButton } from "./group-tables";
 import { requireGroups } from "./load";
 
 export const metadata: Metadata = { title: "Gruppen – Buketz" };
@@ -28,7 +28,7 @@ export default async function GroupsPage({
       {page.items.length === 0 ? (
         <p className="text-muted text-sm">Noch keine Gruppen.</p>
       ) : (
-        <GroupTable
+        <GroupList
           workspaceId={id}
           canManage={canManage}
           groups={page.items.map((group) => ({

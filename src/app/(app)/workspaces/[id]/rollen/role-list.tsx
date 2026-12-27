@@ -2,10 +2,11 @@
 
 import { useState } from "react";
 import { Button } from "@/app/_ui/button";
-import { DataTable } from "@/app/_ui/data-table";
 import { Icon } from "@/app/_ui/icons";
 import { Menu } from "@/app/_ui/menu";
+import { SettingsList, SettingsRow } from "@/app/_ui/settings-list";
 import { Sheet } from "@/app/_ui/sheet";
+import { RowSwipe } from "@/app/_ui/swipe-row";
 import { workspaceRolePath } from "@/lib/auth/routes";
 import type { Permission } from "@/lib/permissions/catalog";
 import type { Role, RoleLevel } from "@/lib/roles";
@@ -112,36 +113,37 @@ const assigned = (role: Role) =>
     ? role.usage!.members
     : role.usage!.members + role.usage!.groups;
 
-export function RoleTable({
+export function RoleList({
   level,
   title,
   ...shared
 }: Shared & { level: RoleLevel; title: string }) {
-  const column = level === "workspace" ? "Personen" : "Vergeben";
   return (
-    <DataTable<Role>
-      label={title}
-      rows={shared.roles.filter((role) => role.level === level)}
-      name={(role) => role.name}
-      href={(role) => workspaceRolePath(shared.workspaceId, role.id)}
-      icon={(role) => (
-        <Icon name={role.predefined ? "shield" : "shieldCheck"} />
-      )}
-      renderName={(role, usual) => (
-        <span className="flex min-w-0 flex-col pb-1">
-          {usual}
-          <span className="pl-6 text-[0.8125rem] wrap-anywhere">
-            {description(role)}
-          </span>
-        </span>
-      )}
-      subline={(role) =>
-        level === "workspace"
-          ? `${assigned(role)} ${assigned(role) === 1 ? "Person" : "Personen"}`
-          : `${assigned(role)}-mal vergeben`
-      }
-      columns={[{ key: "usage", title: column, render: assigned }]}
-      menu={(role) => <RoleMenu {...shared} role={role} />}
-    />
+    <SettingsList label={title}>
+      {shared.roles
+        .filter((role) => role.level === level)
+        .map((role) => (
+          <SettingsRow
+            key={role.id}
+            icon={<Icon name={role.predefined ? "shield" : "shieldCheck"} />}
+            title={role.name}
+            href={workspaceRolePath(shared.workspaceId, role.id)}
+            action={
+              <span className="flex items-center gap-2">
+                <span className="text-muted text-sm">
+                  {level === "workspace"
+                    ? `${assigned(role)} ${assigned(role) === 1 ? "Person" : "Personen"}`
+                    : `${assigned(role)}-mal vergeben`}
+                </span>
+                <RowSwipe>
+                  <RoleMenu {...shared} role={role} />
+                </RowSwipe>
+              </span>
+            }
+          >
+            <p>{description(role)}</p>
+          </SettingsRow>
+        ))}
+    </SettingsList>
   );
 }

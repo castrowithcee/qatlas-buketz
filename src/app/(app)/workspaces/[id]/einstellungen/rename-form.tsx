@@ -40,6 +40,7 @@ export function RenameForm({
       <input type="hidden" name="version" value={shown.version} />
       <Field
         label="Name des Workspace"
+        hideLabel
         name="name"
         defaultValue={shown.name}
         autoComplete="off"

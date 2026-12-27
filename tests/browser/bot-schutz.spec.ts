@@ -312,7 +312,12 @@ UPDATE app.workspace_member SET role_id = (SELECT id FROM app.role WHERE workspa
     const violations = violationsOf(page);
     // Over a link, which would leave the page with the policy of the one before.
     await goTo(page, `/workspaces/${member.workspace.id}/einstellungen`);
-    const link = page.getByRole("link", { name: "Schutz vor Bots" }).first();
+    if (width < 768) {
+      const more = page.getByRole("button", { name: "Mehr", exact: true });
+      await hydrated(more);
+      await more.click();
+    }
+    const link = page.getByRole("link", { name: "Schutz vor Bots" });
     await hydrated(link);
     await link.click();
     await expect(page).toHaveURL(/\/einstellungen\/bots$/);

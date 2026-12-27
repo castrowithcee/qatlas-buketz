@@ -10,6 +10,7 @@ import { ApiLimitsForm } from "./api-limits-form";
 import { ExternalBackupForm } from "./external-backup-form";
 import { LinkPreviewsForm } from "./link-previews-form";
 import { NetworksForm } from "./networks-form";
+import { ReleaseCheckForm } from "./release-check-form";
 import { StreamLimitsForm } from "./stream-limits-form";
 
 export const metadata: Metadata = { title: "Einstellungen – Buketz" };
@@ -19,6 +20,7 @@ export default async function InstanceSettingsPage() {
   const allowed = await readInstanceSetting("webhooks.allowed_networks");
   const trash = await readInstanceSetting("trash.max_days");
   const previews = await readInstanceSetting("link_previews.enabled");
+  const releases = await readInstanceSetting("release_check.enabled");
   const streams = await readInstanceSetting("sync.stream_limits");
   const limits = await readInstanceSetting("api.limits");
   const backup = await readInstanceSetting("backup.external");
@@ -51,6 +53,10 @@ export default async function InstanceSettingsPage() {
       <section className="flex flex-col gap-3">
         <h2 className="text-base font-semibold">Sicherung</h2>
         <ExternalBackupForm external={backup.value} version={backup.version} />
+      </section>
+      <section className="flex flex-col gap-3">
+        <h2 className="text-base font-semibold">Neue Versionen</h2>
+        <ReleaseCheckForm enabled={releases.value} version={releases.version} />
       </section>
       <section className="flex flex-col gap-3">
         <h2 className="text-base font-semibold">Link-Vorschau</h2>

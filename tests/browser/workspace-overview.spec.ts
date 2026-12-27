@@ -18,13 +18,11 @@ COMMIT;`);
   await member.signIn();
   await page.goto(member.project.path);
 
-  await page
+  const administration = page
     .getByRole("group", { name: "Seitenleiste" })
-    .getByRole("link", { name: "Einstellungen", exact: true })
-    .click();
-  const entry = page.getByRole("link", { name: "Übersicht", exact: true });
-  await hydrated(entry);
-  await entry.click();
+    .getByRole("link", { name: "Verwaltung", exact: true });
+  await hydrated(administration);
+  await administration.click();
   await expect(page).toHaveURL(/\/einstellungen\/uebersicht$/);
   await expect(
     page.getByRole("definition").filter({ hasText: /^1$/ }),

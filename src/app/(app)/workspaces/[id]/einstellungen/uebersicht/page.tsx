@@ -26,7 +26,7 @@ export default async function WorkspaceUsagePage({
   if (external.status !== "ok") notFound();
 
   return (
-    <AppPage title={`Übersicht: ${result.workspaceName}`}>
+    <AppPage title="Übersicht">
       <UsageView
         workspaceId={id}
         usage={result.usage}
