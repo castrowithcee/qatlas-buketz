@@ -8,17 +8,24 @@ import { exportPageArchive } from "@/lib/export";
 
 export const dynamic = "force-dynamic";
 
-export const GET = apiRoute({ access: "any" }, (context) => {
-  const { pageId } = parseInput(pageParamsSchema, context.params, "parameter");
-  const { subpages } = parseQuery(
-    pageArchiveQuerySchema,
-    new URL(context.request.url),
-  );
-  return answerDownload(context.request, "application/zip", (options) =>
-    exportPageArchive(
-      context.auth.actor,
-      { kind: subpages === "true" ? "tree" : "page", pageId },
-      options,
-    ),
+export const GET = apiRoute({ access: "any" }, ({ request, auth, params }) => {
+  const { pageId } = parseInput(pageParamsSchema, params, "parameter");
+  const { subpages } = parseQuery(pageArchiveQuerySchema, new URL(request.url));
+  const withSubpages = subpages === "true";
+  const exported = {
+    of: withSubpages ? "page_tree" : "page_archive",
+    id: pageId,
+  } as const;
+  return answerDownload(
+    request,
+    "application/zip",
+    auth.actor,
+    exported,
+    (options) =>
+      exportPageArchive(
+        auth.actor,
+        { kind: withSubpages ? "tree" : "page", pageId },
+        options,
+      ),
   );
 });
