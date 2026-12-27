@@ -32,6 +32,8 @@ export const ADMIN_SETTINGS_PATH = "/admin/einstellungen";
 export const ADMIN_SCAN_PATH = "/admin/virenscan";
 /** How the sign-in of Buketz itself is protected against bots. */
 export const ADMIN_SIGN_IN_PATH = "/admin/anmeldung";
+/** Whether the overview of the instance knows of a trouble, for its admins alone. */
+export const INSTANCE_TROUBLE_PATH = "/api/instance-trouble";
 export const API_TOKENS_PATH = "/konto/tokens";
 export function workspaceMembersPath(workspaceId: string): string {
   return `/workspaces/${workspaceId}/mitglieder`;
