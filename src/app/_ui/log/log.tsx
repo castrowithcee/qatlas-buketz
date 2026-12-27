@@ -451,7 +451,7 @@ function Row<R extends LogRow>({
           id={panel}
           className="bg-raise rounded-content my-1 flex flex-col gap-3 p-4 text-sm md:ml-[2.625rem]"
         >
-          <dl className="grid grid-cols-[minmax(4.5rem,7rem)_minmax(0,1fr)] gap-x-3 gap-y-1.5">
+          <dl className="flex flex-col gap-1.5">
             {[
               {
                 label: "Zeit",
@@ -459,9 +459,12 @@ function Row<R extends LogRow>({
               },
               ...row.details,
             ].map((detail) => (
-              <div key={detail.label} className="contents">
-                <dt className="text-muted break-words">{detail.label}</dt>
-                <dd className="wrap-anywhere whitespace-pre-wrap">
+              // With enlarged text the value goes below its label.
+              <div key={detail.label} className="flex flex-wrap gap-x-3">
+                <dt className="text-muted w-28 max-w-full break-words">
+                  {detail.label}
+                </dt>
+                <dd className="min-w-0 flex-1 basis-40 wrap-anywhere whitespace-pre-wrap">
                   {"value" in detail ? (
                     detail.value
                   ) : (

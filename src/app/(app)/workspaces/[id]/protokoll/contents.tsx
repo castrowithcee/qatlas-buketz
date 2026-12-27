@@ -32,7 +32,7 @@ export function ContentList({
             key={item.id ?? index}
             data-hit={beside?.hit}
             tabIndex={beside?.hit ? -1 : undefined}
-            className="bg-bg flex flex-wrap items-center gap-x-3 gap-y-1 py-2"
+            className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2"
           >
             <span className="min-w-0 flex-1 basis-40 wrap-anywhere">
               <b className="block font-medium">{item.name}</b>
