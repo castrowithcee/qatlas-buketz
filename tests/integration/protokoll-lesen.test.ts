@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   listAuditContents,
   listAuditLines,
@@ -27,6 +27,7 @@ import {
 import { psqlSession } from "./stack";
 
 // Who reads the audit log, and what it tells of places that somebody does not see.
+vi.mock("@/lib/db", async () => import("./psql-db"));
 
 const place = {} as Record<
   "hidden" | "open" | "teamspace" | "personal" | "ending" | "trashed",

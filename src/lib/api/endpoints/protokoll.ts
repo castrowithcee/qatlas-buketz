@@ -100,8 +100,10 @@ const contentShape = {
       "Where it was, as far as the account sees it. A task can be in several projects. Empty for what concerns the workspace itself.",
   }),
 };
+/** A hash, which is not a UUID of any version. */
+const lineId = z.guid();
 const lineShape = {
-  id: z.uuid(),
+  id: lineId,
   action,
   actor,
   channel: z.enum(AUDIT_CHANNELS).meta({
@@ -187,7 +189,7 @@ export const auditLineCursorSchema = z.object({
   id: z.string().regex(NUMBER),
 });
 export const auditLineParamsSchema = workspaceParamsSchema.extend({
-  lineId: z.uuid(),
+  lineId,
 });
 export const auditContentListQuerySchema = listQuery(
   AUDIT_CONTENT_FIELDS,

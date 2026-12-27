@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { listAuditContents, listAuditLines } from "@/lib/audit";
 import {
   acting,
@@ -18,6 +18,7 @@ import {
 import { psqlSession } from "./stack";
 
 // How long a workspace keeps its audit log, who decides it, and what the worker deletes then.
+vi.mock("@/lib/db", async () => import("./psql-db"));
 
 const path = () => `/workspaces/${ws.own}/audit-log/retention`;
 const read = () => get<{ months: number; version: number }>(path(), "owner");
