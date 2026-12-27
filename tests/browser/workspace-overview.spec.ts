@@ -33,7 +33,13 @@ COMMIT;`);
     page.getByRole("row", { name: /Aktive Mitglieder/ }),
   ).toContainText("Zu wenige Personen für eine Angabe");
 
+  const outside = page.getByRole("heading", { name: "Zugriff von außen" });
+  await expect(outside).toBeVisible();
+  const invitations = page.getByRole("link", { name: /Offene Einladungen/ });
+  await expect(invitations).toHaveAttribute("href", /\/mitglieder$/);
+
   await page.setViewportSize({ width: 375, height: 700 });
+  await page.emulateMedia({ colorScheme: "dark" });
   await reload(page);
   await expect(
     page.getByRole("row", { name: /Persönliche Bereiche/ }),
@@ -45,6 +51,9 @@ COMMIT;`);
         document.documentElement.clientWidth,
     ),
   ).toBe(0);
+  await page.addStyleTag({ content: ":root { font-size: 200% }" });
+  await invitations.focus();
+  await expect(invitations).toBeFocused();
 });
 
 test("hides the overview from an ordinary member", async ({ page, member }) => {

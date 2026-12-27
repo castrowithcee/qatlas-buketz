@@ -3,9 +3,9 @@
 import { startTransition, useState } from "react";
 import { Button } from "@/app/_ui/button";
 import { ConfirmSheet } from "@/app/_ui/confirm-sheet";
-import { DataTable } from "@/app/_ui/data-table";
 import { Notice } from "@/app/_ui/form";
-import { Menu } from "@/app/_ui/menu";
+import { Icon } from "@/app/_ui/icons";
+import { SettingsList, SettingsRow } from "@/app/_ui/settings-list";
 import { SignOutButton } from "@/app/_ui/sign-out-button";
 import { endSessionsAction, type AccountState } from "./actions";
 
@@ -17,14 +17,14 @@ export type SessionRow = {
   current: boolean;
 };
 
-export function SessionTable({
+export function SessionList({
   accountId,
   sessions,
 }: {
   accountId: string;
   sessions: SessionRow[];
 }) {
-  // Above the table: a row is gone after its action.
+  // Above the list: a row is gone after its action.
   const [notice, setNotice] = useState<AccountState>(null);
   const [asked, setAsked] = useState<SessionRow | "others" | null>(null);
 
@@ -38,33 +38,29 @@ export function SessionTable({
   return (
     <>
       {notice && <Notice tone={notice.tone}>{notice.message}</Notice>}
-      <DataTable
-        label="Sitzungen"
-        head={{ title: "Gerät" }}
-        rows={sessions}
-        name={({ device, current }) =>
-          `${device}${current ? " (dieses Gerät)" : ""}`
-        }
-        subline={({ since, used }) =>
-          `Angemeldet ${since} · Zuletzt genutzt ${used}`
-        }
-        columns={[
-          { key: "since", title: "Angemeldet", render: ({ since }) => since },
-          { key: "used", title: "Zuletzt genutzt", render: ({ used }) => used },
-        ]}
-        menu={(session) =>
-          !session.current && (
-            <span className="noscript:hidden">
-              <Menu
-                look="quiet"
-                label={`Aktionen für ${session.device}, angemeldet ${session.since}`}
-                items={[{ id: "end", label: "Beenden…", danger: true }]}
-                onSelect={() => setAsked(session)}
-              />
-            </span>
-          )
-        }
-      />
+      <SettingsList label="Sitzungen">
+        {sessions.map((session) => (
+          <SettingsRow
+            key={session.id}
+            icon={<Icon name="monitor" />}
+            title={`${session.device}${session.current ? " (dieses Gerät)" : ""}`}
+            action={
+              !session.current && (
+                <span className="noscript:hidden">
+                  <Button
+                    label={`Beenden: ${session.device}, angemeldet ${session.since}`}
+                    onClick={() => setAsked(session)}
+                  >
+                    Beenden
+                  </Button>
+                </span>
+              )
+            }
+          >
+            <span>{`Angemeldet ${session.since} · Zuletzt genutzt ${session.used}`}</span>
+          </SettingsRow>
+        ))}
+      </SettingsList>
       <div className="flex flex-wrap gap-2 noscript:hidden">
         <SignOutButton accountId={accountId} />
         {sessions.length > 1 && (

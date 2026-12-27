@@ -1,5 +1,6 @@
 import {
   ACCOUNT_PATH,
+  ACCOUNT_SECURITY_PATH,
   ADMIN_ACCOUNTS_PATH,
   ADMIN_LOG_PATH,
   ADMIN_OVERVIEW_PATH,
@@ -8,6 +9,7 @@ import {
   ADMIN_SETTINGS_PATH,
   ADMIN_SIGN_IN_PATH,
   API_TOKENS_PATH,
+  APPEARANCE_PATH,
   personalAreasPath,
   TOTP_SETUP_PATH,
   workspaceBotsPath,
@@ -151,9 +153,16 @@ const INSTANCE: SettingsEntry[] = [
 
 const ACCOUNT: SettingsEntry[] = [
   { title: "Profil", href: ACCOUNT_PATH, icon: "account" },
-  { title: "Zwei-Faktor", href: TOTP_SETUP_PATH, icon: "lock" },
+  { title: "Sicherheit", href: ACCOUNT_SECURITY_PATH, icon: "shield" },
   { title: "API-Tokens", href: API_TOKENS_PATH, icon: "agent" },
+  { title: "Darstellung", href: APPEARANCE_PATH, icon: "palette" },
 ];
+
+/** The setup of the second factor keeps its address, but belongs to the security area. */
+export const settingsAddress = (pathname: string) =>
+  pathname === TOTP_SETUP_PATH
+    ? `${ACCOUNT_SECURITY_PATH}/zwei-faktor`
+    : pathname;
 
 /** The settings frame an address belongs to; null for a page of the app. */
 export function settingsFrame(
@@ -162,7 +171,7 @@ export function settingsFrame(
   { admin }: { admin: boolean },
 ): SettingsFrame | null {
   if (within(pathname, ACCOUNT_PATH)) {
-    return { title: "Konto", entries: ACCOUNT };
+    return { title: "Persönliche Einstellungen", entries: ACCOUNT };
   }
   if (admin && within(pathname, ADMIN_PATH)) {
     return { title: "Instanzverwaltung", entries: INSTANCE };
@@ -184,7 +193,8 @@ export function currentSetting(
   entries: SettingsEntry[],
   pathname: string,
 ): SettingsEntry | undefined {
+  const address = settingsAddress(pathname);
   return entries
-    .filter(({ href }) => within(pathname, href))
+    .filter(({ href }) => within(address, href))
     .sort((a, b) => b.href.length - a.href.length)[0];
 }

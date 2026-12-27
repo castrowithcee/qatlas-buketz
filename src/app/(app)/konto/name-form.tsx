@@ -22,6 +22,7 @@ export function NameForm({
     <form {...form} action={action} className="flex flex-col gap-3">
       <Field
         label="Name"
+        hideLabel
         name="name"
         defaultValue={shown}
         autoComplete="name"
@@ -29,7 +30,9 @@ export function NameForm({
         required
       />
       {state && <Notice tone={state.tone}>{state.message}</Notice>}
-      <SubmitButton busy={busy}>Name speichern</SubmitButton>
+      <div>
+        <SubmitButton busy={busy}>Name speichern</SubmitButton>
+      </div>
     </form>
   );
 }

@@ -102,7 +102,7 @@ INSERT INTO app.task_history (task_id, workspace_id, field, new_value, created_a
 export const comments = (id: string, age: number) =>
   `INSERT INTO app.task_comment (task_id, workspace_id, body, created_at) VALUES ('${id}', '${ws.own}', 'Text', ${daysAgo(age)});`;
 
-const newPage = (id: string, at: string, deleted = false) => `BEGIN;
+export const newPage = (id: string, at: string, deleted = false) => `BEGIN;
 WITH added AS (
   INSERT INTO app.page (id, workspace_id, place_id, position, title, type_id, deleted_at)
     SELECT '${id}', '${ws.own}', '${at}', 1 + (SELECT count(*) FROM app.page), 'Seite', id, ${deleted ? "now()" : "NULL"}

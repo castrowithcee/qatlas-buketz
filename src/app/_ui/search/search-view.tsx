@@ -196,7 +196,7 @@ export function SearchView({
   /** Visible head of a page that is not the search itself. */
   title?: ReactNode;
 }) {
-  const search = useSearchAddress(path, loaded);
+  const search = useSearchAddress(path, loaded, searchQuery);
   const { state, text, settled, change } = search;
   const label = loaded.trash ? "Im Papierkorb suchen" : "Alles durchsuchen";
   const query = searchQuery(loaded);

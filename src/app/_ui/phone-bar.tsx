@@ -193,7 +193,7 @@ function MoreSheet({
           {/* Its own name: the account page has the same radio buttons. */}
           <ThemeSwitch initial="system" name="theme-more" />
         </div>
-        {link(ACCOUNT_PATH, "Profil und Sicherheit")}
+        {link(ACCOUNT_PATH, "Persönliche Einstellungen")}
         {account.admin && (
           <Link href={ADMIN_OVERVIEW_PATH} onClick={onClose} className={ROW}>
             Instanzverwaltung

@@ -424,44 +424,46 @@ describe("actions", () => {
 });
 
 describe("the log", () => {
-  it("shows actor, action and target, page by page", async () => {
+  it("tells who did what, page by page", async () => {
     const html = await page(LOG);
-    expect(html).toContain("Konto gesperrt");
-    expect(html).toContain("Konto entsperrt");
-    expect(html).toContain("Konto gelöscht");
-    expect(html).toContain("Passwort zurückgesetzt");
-    expect(html).toContain("Zweitfaktor zurückgesetzt");
-    expect(html).toContain(`>${boss.name}</span>`);
-    expect(html).toContain(`Konto gesperrt: ${anna.name}`);
-    expect(html).toContain("Konto gelöscht: Gelöschtes Konto");
+    expect(html).toContain(`>${boss.name}</b>`);
+    expect(html).toContain(`hat das Konto von ${anna.name} gesperrt`);
+    expect(html).toContain("hat das Konto von Gelöschtes Konto gelöscht");
+    expect(html).toContain("Protokoll durchsuchen");
+    expect(html).not.toContain("24 Monate");
 
     sql(`INSERT INTO app.account_event (actor_id, target_id, action)
   SELECT '${boss.id}', '${anna.id}', 'locked' FROM generate_series(1, 51);`);
-    const newest = await page(LOG);
-    const older = newest.match(/href="(\/admin\/protokoll\?vor=\d+)"/)?.[1];
-    expect(older).toBeDefined();
-    expect(await page(older!)).toContain("Zu den neuesten Einträgen");
-    for (const value of ["0", "abc", "9999999999999999999999"]) {
-      expect(await page(`${LOG}?vor=${value}`), value).toContain(anna.name);
-    }
+    expect(await page(LOG)).toContain("Ältere Einträge laden");
   });
 
   it("filters by kind and by days in the time zone of the account", async () => {
     // Already the 16th in Europe/Berlin.
     sql(`INSERT INTO app.account_event (actor_id, target_id, action, created_at)
   VALUES ('${boss.id}', '${anna.id}', 'unlocked', '2020-03-15T23:30:00Z');`);
-    const entry = `Konto entsperrt: ${anna.name}`;
+    const entry = `hat das Konto von ${anna.name} entsperrt`;
     const on = (day: string, extra = "") =>
       page(`${LOG}?von=${day}&bis=${day}${extra}`);
     expect(await on("2020-03-16")).toContain(entry);
-    expect(await on("2020-03-15")).toContain("Keine passenden Einträge.");
+    expect(await on("2020-03-15")).toContain("Nichts gefunden");
     expect(await on("2020-03-16", "&art=locked")).not.toContain(entry);
 
-    const locked = await page(`${LOG}?art=locked`);
-    expect(locked).not.toContain(entry);
-    expect(locked).toMatch(/href="\/admin\/protokoll\?art=locked&amp;vor=\d+"/);
-    for (const value of ["art=toString", "von=2020-02-30", "bis=%00"]) {
-      expect(await page(`${LOG}?${value}`), value).toContain(anna.name);
+    expect(await page(`${LOG}?art=locked`)).not.toContain(entry);
+    expect(await on("2020-03-16", "&art=accounts")).toContain(entry);
+    expect(await on("2020-03-16", "&art=settings")).not.toContain(entry);
+    expect(await on("2020-03-16", `&person=${anna.id}`)).toContain(entry);
+    expect(await on("2020-03-16", "&suche=entsperrt")).toContain(entry);
+    expect(await on("2020-03-16", "&suche=nirgends")).not.toContain(entry);
+
+    const unfiltered = `hat das Konto von ${anna.name} gesperrt`;
+    for (const value of [
+      "art=toString",
+      "von=2020-02-30",
+      "bis=%00",
+      "person=abc",
+      "zeit=immer",
+    ]) {
+      expect(await page(`${LOG}?${value}`), value).toContain(unfiltered);
     }
   });
 });

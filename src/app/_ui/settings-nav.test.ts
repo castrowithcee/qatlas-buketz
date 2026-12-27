@@ -129,9 +129,15 @@ describe("settingsFrame", () => {
     expect(titles("/workspaces/w/kataloge", list)).toBeNull();
     expect(titles("/konto", list)).toEqual([
       "Profil",
-      "Zwei-Faktor",
+      "Sicherheit",
       "API-Tokens",
+      "Darstellung",
     ]);
+    // The setup of the second factor keeps its address and belongs to the security area.
+    const own = settingsFrame("/konto/zwei-faktor", list, { admin: false })!;
+    expect(currentSetting(own.entries, "/konto/zwei-faktor")?.title).toBe(
+      "Sicherheit",
+    );
   });
 
   it("gives an instance admin without membership the instance alone", () => {

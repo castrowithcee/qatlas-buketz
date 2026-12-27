@@ -8,7 +8,6 @@ import {
   useState,
   useTransition,
 } from "react";
-import { searchQuery, type SearchState } from "./address";
 
 /** Letters typed closer together than this make one search. */
 export const TYPING_MS = 250;
@@ -17,7 +16,12 @@ export const TYPING_MS = 250;
  * Keeps what a person searches for in the address, from which the server renders the hits. Each
  * change replaces the address and with it a search still under way, so its answer never shows.
  */
-export function useSearchAddress(path: string, loaded: SearchState) {
+export function useSearchAddress<S extends { text: string }>(
+  path: string,
+  loaded: S,
+  /** The query string of a state, with the question mark. */
+  queryOf: (state: S) => string,
+) {
   const router = useRouter();
   const [searching, start] = useTransition();
   // Ahead of the server while it searches, so that the next choice builds on the last one.
@@ -37,11 +41,11 @@ export function useSearchAddress(path: string, loaded: SearchState) {
     if (at < 0) setText(loaded.text);
   }
 
-  function change(next: Partial<SearchState>) {
+  function change(next: Partial<S>) {
     clearTimeout(timer.current);
-    const wanted = { ...state, text: text.trim(), ...next };
-    const query = searchQuery(wanted);
-    if (query === searchQuery(state)) return;
+    const wanted: S = { ...state, text: text.trim(), ...next };
+    const query = queryOf(wanted);
+    if (query === queryOf(state)) return;
     setSent((before) => [...before, wanted.text]);
     start(() => {
       setState(wanted);
@@ -62,14 +66,14 @@ export function useSearchAddress(path: string, loaded: SearchState) {
       setText(value);
       clearTimeout(timer.current);
       timer.current = setTimeout(
-        () => change({ text: value.trim() }),
+        () => change({ text: value.trim() } as Partial<S>),
         TYPING_MS,
       );
     },
-    /** Sets the text and searches at once. */
-    put(value: string) {
+    /** Sets the text, and what else is given, and searches at once. */
+    put(value: string, next?: Partial<S>) {
       setText(value);
-      change({ text: value.trim() });
+      change({ ...next, text: value.trim() } as Partial<S>);
     },
   };
 }
