@@ -278,4 +278,101 @@ describe("toLogRow", () => {
     );
     expect(row.what).toBe("hat 1 Änderung an Zugriffen vorgenommen");
   });
+
+  it("tells of tokens, settings, webhooks, catalogs and fields", () => {
+    const told = (
+      action: AuditLine["action"],
+      kind: string,
+      more: Partial<AuditContent>,
+    ) => {
+      const row = toLogRow(
+        line({
+          action,
+          content: content({ kind: kind as never, ...more }),
+        }),
+        "w",
+        "UTC",
+      );
+      const change = row.details.find(({ label }) => label === "Änderung");
+      return [row.what, change && "after" in change && change.after];
+    };
+    const scope = { readOnly: true, places: [HIDDEN] };
+    expect(
+      told("tokens", "token", { title: "Nachtlauf", after: scope }),
+    ).toEqual([
+      "hat das Token „Nachtlauf“ angelegt",
+      "Recht: Nur lesen\nUmfang: Keine Berechtigung",
+    ]);
+    expect(
+      told("tokens", "token", {
+        title: "Nachtlauf",
+        before: { readOnly: false, places: null },
+        after: { cause: "password" },
+      }),
+    ).toEqual([
+      "hat mit einem neuen Passwort das Token „Nachtlauf“ beendet",
+      "Grund: Neues Passwort",
+    ]);
+    expect(
+      told("settings", "workspace", {
+        title: "Werk",
+        before: { historyDays: 30, publicApps: false },
+        after: { historyDays: null, publicApps: true, turnstileKeys: "set" },
+      }),
+    ).toEqual([
+      "hat den Workspace „Werk“ geändert",
+      "Verlauf: Unbegrenzt\nÖffentliche Apps: An\nSchlüssel von Turnstile: Gesetzt",
+    ]);
+    expect(
+      told("settings", "webhook", {
+        title: "example.org",
+        before: { paused: false },
+        after: { paused: true, cause: "failing" },
+      }),
+    ).toEqual([
+      "hat den Webhook an „example.org“ angehalten",
+      "Pausiert: Ja\nGrund: der Empfänger antwortet nicht",
+    ]);
+    expect(
+      told("settings", "automation", {
+        title: null,
+        after: { trigger: "task.created", action: "notify" },
+      }),
+    ).toEqual([
+      "hat eine Regel angelegt",
+      "Auslöser: Aufgabe angelegt\nAktion: Person benachrichtigen",
+    ]);
+    expect(
+      told("settings", "label", { title: "Dringend", before: { name: "x" } }),
+    ).toEqual(["hat das Etikett „Dringend“ gelöscht", "Nichts"]);
+    expect(
+      told("settings", "field", {
+        title: "Kunde",
+        after: { target: "task", required: true },
+      })[0],
+    ).toBe("hat das Feld „Kunde“ zum Projekt hinzugefügt");
+    expect(
+      told("settings", "field", {
+        title: "Kunde",
+        before: {},
+        after: { brandNew: 3, type: "rocket", constructor: "x" },
+      }),
+    ).toEqual([
+      "hat das Feld „Kunde“ geändert",
+      "brandNew: 3\nFeldtyp: rocket\nconstructor: x",
+    ]);
+  });
+
+  it("offers no trash for a deleted workspace", () => {
+    const row = toLogRow(
+      line({
+        kinds: [{ kind: "workspace", final: false, count: 1 }],
+        content: content({ kind: "workspace", title: "Werk" }),
+      }),
+      "w",
+      "UTC",
+    );
+    expect(row.trash).toBeUndefined();
+    expect(row.contents).toHaveLength(1);
+  });
 });

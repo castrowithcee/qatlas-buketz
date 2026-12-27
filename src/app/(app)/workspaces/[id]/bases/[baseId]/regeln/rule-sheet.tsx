@@ -12,6 +12,7 @@ import { baseFieldsPath, placeSettingsPath } from "@/lib/auth/routes";
 import { BASE_TRIGGER_TYPES } from "@/lib/automations/base-rules";
 import { TITLE_MAX_LENGTH } from "@/lib/tasks/rules";
 import { saveRuleAction } from "./actions";
+import { ACTION_LABELS, TRIGGER_LABELS } from "./labels";
 import {
   ANY,
   comparisonsOf,
@@ -27,20 +28,6 @@ import {
 } from "./draft";
 import type { RuleItem } from "./rule-data";
 import { COMPARISON_LABELS, DAY_LABELS, type RuleField } from "./sentence";
-
-const TRIGGER_LABELS: Record<TriggerKind, string> = {
-  "entry.created": "Neuer Eintrag",
-  "entry.field_changed": "Feld geändert",
-  "entry.choice_changed": "Auswahl gewechselt",
-  "entry.date_reached": "Datum erreicht",
-  "entry.button_pressed": "Knopf gedrückt",
-};
-const ACTION_LABELS: Record<BaseActionType, string> = {
-  set_field: "Feld im Eintrag setzen",
-  create_task: "Aufgabe anlegen",
-  notify: "Person benachrichtigen",
-  call_webhook: "Webhook auslösen",
-};
 
 const FAILED =
   "Das hat nicht geklappt. Prüfe die Verbindung und versuche es erneut.";

@@ -13,12 +13,12 @@ const WITHOUT_SOURCE: Record<string, string> = {
     "the log itself",
     "audit_entry audit_item audit_alert audit_alert_line",
   ),
-  ...because(
-    "a place, which app.trashed_place tells of",
-    "place project teamspace base",
-  ),
+  ...because("of project, teamspace or base, see app.trashed_place", "place"),
   ...because("nothing of a personal area is told", "personal"),
-  ...because("a protocol of its own", "account_event inspection_event"),
+  ...because(
+    "a protocol of its own",
+    "account_event inspection inspection_event inspection_setting",
+  ),
   ...because(
     "of the instance admin, told in app.account_event",
     "workspace_storage_limit",
@@ -29,7 +29,7 @@ const WITHOUT_SOURCE: Record<string, string> = {
      page_reference page_file_usage page_base_usage base_entry_link_with_trash base_entry_description base_entry_file
      base_entry_reference base_entry_mention base_entry_without_account base_field_option base_link_with_trash
      base_lookup_with_trash base_formula_with_trash base_formula_use base_button board_file_usage board_reference
-     base_page_view base_page_form base_app_draft symbol symbol_image`,
+     base_page_view base_page_form base_app_draft symbol_image`,
   ),
   ...because(
     "told at the end of the transaction, see app.audit_relinked",
@@ -51,7 +51,7 @@ const WITHOUT_SOURCE: Record<string, string> = {
   ...because(
     "work of the server, which ends by itself",
     `automation_run webhook_delivery base_conversion base_undo base_undo_entry file_upload file_finding file_open
-     deadline_told page_notified change change_head purged personal_departure personal_export deleted_workspace
+     deadline_told page_notified change change_head purged personal_departure personal_export
      task_import task_import_item task_origin page_import page_import_item page_import_content page_import_origin
      page_import_source base_import base_import_item base_import_content base_import_link base_import_origin
      base_import_source`,
@@ -73,12 +73,126 @@ const WITHOUT_SOURCE: Record<string, string> = {
     "told by app.create_role, app.change_role and app.delete_role, its only writers",
     "role role_permission",
   ),
+  ...because("nothing of a personal area is told", "place_handover"),
   ...because(
-    "not connected yet",
-    `workspace workspace_bot_protection place_handover base_app_address base_app_bot_protection base_app_edit_link automation webhook inspection inspection_setting label page_type
-     project_status project_field project_section task_status task_type field_definition field_option search_synonym`,
+    "addresses and secrets of links are never told",
+    "base_app_address base_app_edit_link",
   ),
+  ...because(
+    "how the tasks of a project are arranged, not a setting",
+    "project_section",
+  ),
+  ...because("not connected yet", "base_app_bot_protection"),
 };
+
+// The tables whose columns are settings. A source names the columns it tells of, in UPDATE OF or, where it reads
+// transition tables, in its arguments. Whoever adds a column adds it there, or names here why it is no setting.
+const SETTING_TABLES =
+  `workspace workspace_setting workspace_bot_protection symbol project teamspace base webhook
+  automation task_status task_type label page_type project_status search_synonym field_definition field_option
+  project_field`.split(/\s+/);
+
+const columns = (reason: string, table: string, names: string) =>
+  because(
+    reason,
+    names
+      .split(" ")
+      .map((name) => `${table}.${name}`)
+      .join(" "),
+  );
+const KEPT = "identity and bookkeeping";
+
+const WITHOUT_COLUMN_SOURCE: Record<string, string> = {
+  ...columns(KEPT, "workspace", "id created_at version"),
+  ...columns(KEPT, "workspace_setting", "workspace_id version"),
+  ...columns(KEPT, "workspace_bot_protection", "workspace_id version"),
+  ...columns("follows from the keys", "workspace_bot_protection", "is_test"),
+  ...columns(
+    KEPT,
+    "symbol",
+    "id workspace_id project_id teamspace_id base_id page_id board_id version",
+  ),
+  ...columns(
+    "an image that waits for the scan changes nothing yet",
+    "symbol",
+    "pending_image_id shows_pending",
+  ),
+  ...columns(KEPT, "project", "id workspace_id created_at updated_at version"),
+  ...columns(
+    "what a project says about itself, not a setting",
+    "project",
+    "status_id lead_id start_date target_date color description web_links",
+  ),
+  ...columns("not connected yet", "project", "sharing"),
+  ...columns(
+    KEPT,
+    "teamspace",
+    "id workspace_id created_at updated_at version",
+  ),
+  ...columns("content, not a setting", "teamspace", "description"),
+  ...columns(KEPT, "base", "id workspace_id created_at updated_at version"),
+  ...columns("content, not a setting", "base", "description"),
+  ...columns("not connected yet", "base", "time_zone protection restricted"),
+  ...columns(
+    KEPT,
+    "webhook",
+    "id workspace_id project_id base_id created_at version",
+  ),
+  ...columns("told as cause with paused_at", "webhook", "pause_reason"),
+  ...columns("delivery", "webhook", "failures retry_at busy_by busy_until"),
+  ...columns(KEPT, "automation", "id workspace_id place_id created_at version"),
+  ...columns("told as cause with paused_at", "automation", "pause_reason"),
+  ...columns("follows from the rule", "automation", "watches active_since"),
+  ...columns(KEPT, "task_status", "id workspace_id created_at version"),
+  ...columns(KEPT, "task_type", "id workspace_id created_at version"),
+  ...columns(KEPT, "label", "id workspace_id created_at version"),
+  ...columns(KEPT, "page_type", "id workspace_id created_at version"),
+  ...columns(KEPT, "project_status", "id workspace_id created_at version"),
+  ...columns("order alone is no change", "task_status", "position"),
+  ...columns("order alone is no change", "task_type", "position"),
+  ...columns("order alone is no change", "label", "position"),
+  ...columns("order alone is no change", "page_type", "position"),
+  ...columns("order alone is no change", "project_status", "position"),
+  ...columns(KEPT, "search_synonym", "id workspace_id created_at version"),
+  ...columns("follows from the terms", "search_synonym", "keys"),
+  ...columns(KEPT, "field_definition", "id workspace_id created_at version"),
+  ...columns(
+    "where the field belongs, which never changes",
+    "field_definition",
+    "project_id",
+  ),
+  ...columns(
+    KEPT,
+    "field_option",
+    "id workspace_id definition_id created_at version",
+  ),
+  ...columns("order alone is no change", "field_option", "position"),
+  ...columns(
+    KEPT,
+    "project_field",
+    "id workspace_id project_id definition_id created_at version",
+  ),
+  ...columns("order alone is no change", "project_field", "position"),
+};
+
+/** Every column as table.column, and whether a source tells of its changes. */
+const settingColumns = (): { name: string; told: boolean }[] =>
+  JSON.parse(
+    psql(
+      "postgres",
+      `SELECT json_agg(json_build_object('name', c.relname || '.' || a.attname, 'told', EXISTS (
+         SELECT 1 FROM pg_trigger t JOIN pg_proc p ON p.oid = t.tgfoid
+          WHERE t.tgrelid = c.oid AND NOT t.tgisinternal AND t.tgenabled = 'O' AND (t.tgtype & 16) <> 0
+            AND p.prosrc ~ 'app\\.write_audit\\('
+            AND CASE WHEN cardinality(t.tgattr::int2[]) > 0 THEN a.attnum = ANY (t.tgattr::int2[])
+                     WHEN t.tgnargs > 0
+                       THEN a.attname = ANY (string_to_array(encode(t.tgargs, 'escape'), '\\000'))
+                     ELSE true END)))
+         FROM pg_class c JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
+        WHERE c.relnamespace = 'app'::regnamespace
+          AND c.relname IN (${SETTING_TABLES.map((name) => `'${name}'`).join(",")})`,
+    ),
+  );
 
 const sources = () =>
   psql(
@@ -99,6 +213,21 @@ describe("the audit log", () => {
     expect(
       Object.keys(WITHOUT_SOURCE).filter(
         (name) => told.includes(name) || !tables.includes(name),
+      ),
+      "a reason for what is told or gone",
+    ).toEqual([]);
+  });
+
+  it("has a source or a reason for every column of a setting", () => {
+    const found = settingColumns();
+    expect(
+      found.filter(({ name, told }) => !told && !WITHOUT_COLUMN_SOURCE[name]),
+      "neither a source nor a reason",
+    ).toEqual([]);
+    const silent = found.filter(({ told }) => !told).map(({ name }) => name);
+    expect(
+      Object.keys(WITHOUT_COLUMN_SOURCE).filter(
+        (name) => !silent.includes(name),
       ),
       "a reason for what is told or gone",
     ).toEqual([]);

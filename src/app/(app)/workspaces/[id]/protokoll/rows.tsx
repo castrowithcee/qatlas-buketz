@@ -12,6 +12,7 @@ import type { LogDetail, LogRow } from "@/app/_ui/log/log";
 import { withCheck } from "./alert-row";
 import { changeOf, exportNotes, NO_PERMISSION, placeName } from "./change";
 import { CHANGED, isAboutPeople, peopleSentence, subjectName } from "./people";
+import { isAboutSettings, settingsSentence } from "./settings";
 
 /** What an open line shows of one content. Nothing in it that the reader may not know. */
 export type ContentView = {
@@ -95,6 +96,14 @@ function sentence(line: AuditLine): string {
     return count === 1 && content && !content.hidden
       ? peopleSentence(line, content)
       : `hat ${count} ${count === 1 ? "Änderung" : "Änderungen"} an ${CHANGED[action]} vorgenommen`;
+  }
+  if (
+    count === 1 &&
+    content &&
+    !content.hidden &&
+    isAboutSettings(action, content.kind)
+  ) {
+    return settingsSentence(content);
   }
   const verb = `${final ? "endgültig " : ""}${auditAction(action).verb}`;
   if (count !== 1) {
@@ -201,7 +210,9 @@ export function toLogRow(
 ): AuditRow {
   // What may be restored is only known when the line opens.
   const restorable =
-    line.action === "deleted" && line.kinds.some((kind) => !kind.final);
+    line.action === "deleted" &&
+    // A deleted workspace is in no trash.
+    line.kinds.some(({ kind, final }) => !final && kind !== "workspace");
   const row: AuditRow = {
     id: line.id,
     at: line.startedAt,

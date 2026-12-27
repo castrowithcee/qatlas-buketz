@@ -48,7 +48,7 @@ export const AUDIT_KINDS = [
   "project",
   "teamspace",
   "base",
-  /** An export of all of it that held no place. */
+  /** Itself and its settings, and an export of all of it that held no place. */
   "workspace",
   "audit_retention",
   "audit_alert",
@@ -56,6 +56,18 @@ export const AUDIT_KINDS = [
   "invitation",
   "role",
   "group",
+  "token",
+  "webhook",
+  /** A rule. */
+  "automation",
+  "task_status",
+  "task_type",
+  "label",
+  "page_type",
+  "project_status",
+  "synonym",
+  /** A custom field with its options, also how a project uses it. */
+  "field",
 ] as const;
 export type AuditKind = (typeof AUDIT_KINDS)[number];
 
@@ -89,7 +101,7 @@ export type AuditPlace =
   /** The reader may not see it. */
   | { state: "hidden"; id: null; kind: null; name: null };
 
-/** Whom a change of members, groups or access concerns. */
+/** Whom a change of members, groups or access concerns, and whose a token is. */
 export type AuditSubject =
   /** Deleted ones are still named, "Gelöschtes Konto". */
   | { type: "account"; id: string; name: string; deleted: boolean }
@@ -111,7 +123,7 @@ export type AuditContent = {
   id: string | null;
   /** Of what the title is: the task or entry of a comment, otherwise the content itself. */
   titleId: string | null;
-  /** As it was then. Null as well for an entry without a name. */
+  /** As it was then, of a token its present one, of a webhook the host. Null as well for an entry without a name and a rule. */
   title: string | null;
   /** Of a version of a file. */
   version: number | null;
@@ -121,7 +133,17 @@ export type AuditContent = {
    * What changed, as far as the kind tells it: of moved within a place {parent} or {folder}, of
    * shared the state of what is public, of members, roles, groups and access the state of the
    * membership, role, group or access, null where there is none. Permissions of a role are keys of
-   * the catalogue.
+   * the catalogue. Of tokens the scope in this workspace {readOnly, places}, places null for all of
+   * it, and {cause} after an end by a new password or the lock of the account. Nothing tells
+   * whether a token reaches more, another workspace or a personal area.
+   *
+   * Of settings only what changed, before empty when none of it had a value to tell, and of a
+   * webhook or rule all of it where the other side is null: workspace {name, trashDays, historyDays
+   * (null: unlimited), publicShares, publicApps, boardGuests, botProtection, symbolIcon,
+   * symbolColor}, places {name, archived, historyAccess}, webhook {host, events, allTables, paused},
+   * automation {trigger, action, paused}. Only in after, as set, changed or removed instead of a value:
+   * turnstileKeys, symbolImage, address, secret, tables, triggerDetails, actionDetails, account.
+   * cause is why Buketz halted a webhook or rule, one of its pause reasons.
    */
   before: Record<string, unknown> | null;
   after: Record<string, unknown> | null;
@@ -152,7 +174,7 @@ export type AuditLine = {
   action: AuditAction;
   actor: AuditActor;
   channel: AuditChannel;
-  /** Why Buketz did it, otherwise null. */
+  /** Why Buketz did it, otherwise null. Why it halted a webhook or rule is in the content, as cause. */
   reason: "trash_expired" | "unused" | null;
   /** Null for what concerns the workspace itself. A content can be in further projects. */
   place: AuditPlace | null;

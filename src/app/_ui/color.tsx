@@ -2,7 +2,7 @@ import type { ChangeEventHandler } from "react";
 import { COLORS, type Color } from "@/lib/catalogs/rules";
 import { Select } from "./choice";
 
-const COLOR_LABELS: Record<Color, string> = {
+export const COLOR_LABELS: Record<Color, string> = {
   gray: "Grau",
   red: "Rot",
   orange: "Orange",

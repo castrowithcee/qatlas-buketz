@@ -3,6 +3,7 @@ import { toLocalTime } from "@/lib/tasks/local-time";
 import { readable } from "@/app/(app)/admin/protokoll/rows";
 import { auditKind } from "@/app/_ui/audit-labels";
 import { isAboutPeople, peopleChange } from "./people";
+import { isAboutSettings, settingsChange } from "./settings";
 
 export const NO_PERMISSION = "Keine Berechtigung";
 const NOT_PUBLIC = "Nicht öffentlich";
@@ -87,6 +88,7 @@ export function changeOf(
   const { kind, before, after, from, to } = content;
   if (action === "exported") return undefined;
   if (isAboutPeople(action)) return peopleChange(content, action);
+  if (isAboutSettings(action, kind)) return settingsChange(content);
   if (!before && !after) {
     if (!from || !to) return undefined;
     const names = (places: AuditPlace[]) =>
