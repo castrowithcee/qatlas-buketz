@@ -36,6 +36,11 @@ The server has to reach the internet itself: for images, for signatures of the v
 [Cloudflare Turnstile](#public-pages), for `challenges.cloudflare.com` (port 443). App and worker both send mail, so both
 have to reach the mail server.
 
+Once a day Buketz asks `api.github.com` (port 443) for its latest release, to tell an instance admin that there is a
+newer version. Nothing is sent but the request itself: no version, no identifier, no address of your instance. As with
+any request, GitHub sees the internet address of your server. To turn it off, open the settings (“Einstellungen”) under
+`/admin` and clear “Nach neuen Versionen suchen”.
+
 ## Install
 
 Look up the newest version among the [tags](https://github.com/castrowithcee/qatlas-buketz/tags). There is no
@@ -464,6 +469,10 @@ is older than 7 days. If you back up the server in another way, say so under `/a
 you that they are not part of the backup.
 
 ## Update
+
+The overview (“Übersicht”) under `/admin` says when a newer version is available and what is new in it. Buketz learns
+that by asking GitHub once a day, see [What you need](#what-you-need), also for how to turn it off. It does not update
+itself.
 
 Read what has changed first, then make a [backup](#back-up). Name the new version and download its files:
 
