@@ -1,5 +1,5 @@
 import { Avatar } from "../actor";
-import { Icon } from "../icons";
+import { SystemSign } from "./system-sign";
 import type { LogRow } from "./log";
 
 const headings = [undefined, "numeric" as const].map(
@@ -27,12 +27,7 @@ export function dayName(day: string, today: string): string {
 export function LogSign({ avatar }: { avatar: LogRow["avatar"] }) {
   const { kind, name, id } = avatar;
   return kind === "system" ? (
-    <span
-      aria-hidden="true"
-      className="bg-accent-soft text-accent inline-flex size-[1.375rem] shrink-0 items-center justify-center rounded-[0.4375rem]"
-    >
-      <Icon name="settings" className="size-3.5" />
-    </span>
+    <SystemSign />
   ) : (
     <Avatar name={name} id={id} agent={kind === "agent"} />
   );
