@@ -1,6 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { getPublicAppSettings } from "@/lib/shares/public-apps";
+import { getGuestSettings } from "@/lib/shares/guest-links";
+import { sharePageWithAccount } from "@/lib/shares/manage";
+import { getPublicSettings } from "@/lib/shares/publish";
 import { createApiTokenValue } from "@/lib/tokens/token";
+import { getExternalAccess } from "@/lib/workspaces/external-access";
 import { getWorkspaceUsage, type WorkspaceUsage } from "@/lib/workspaces/usage";
 import { baseUrl, psqlSession, waitFor } from "./stack";
 import {
@@ -17,6 +22,7 @@ import {
   ids,
   MB,
   newFile,
+  newPage,
   page,
   place,
   setUp,
@@ -39,6 +45,11 @@ async function usageFor(n: Name): Promise<WorkspaceUsage> {
     throw new Error(JSON.stringify(result));
   }
   return result.usage;
+}
+async function outsideFor(n: Name) {
+  const result = await getExternalAccess(actor(n), ws.own);
+  if (result.status !== "ok") throw new Error(result.status);
+  return result.access;
 }
 const call = (token: string, workspace = ws.own) =>
   fetch(new URL(`/api/v1/workspaces/${workspace}/usage`, baseUrl), {
@@ -139,9 +150,21 @@ describe("access", () => {
     const owner = await call(tokens.owner.token);
     expect(owner.status).toBe(200);
     expect(owner.headers.get("etag")).toBeNull();
-    expect(await owner.json()).toEqual({ usage: await usageFor("owner") });
+    expect(await owner.json()).toEqual({
+      usage: await usageFor("owner"),
+      externalAccess: {
+        externalAccounts: 1,
+        publicLinks: 0,
+        openInvitations: 0,
+      },
+    });
     expect(await (await call(tokens.viewer.token)).json()).toEqual({
       usage: await usageFor("viewer"),
+      externalAccess: {
+        externalAccounts: 1,
+        publicLinks: 0,
+        openInvitations: null,
+      },
     });
     for (const [n, expected] of Object.entries({
       anna: "403 forbidden",
@@ -189,6 +212,7 @@ ROLLBACK;`,
       "DELETE FROM app.workspace_usage",
       `SELECT * FROM app.stored_bytes('${ws.own}')`,
       `SELECT * FROM app.team_work('${ws.own}', '-infinity', 'infinity')`,
+      `SELECT * FROM app.public_links('${ws.own}')`,
     ]) {
       expect(as("owner", statement), statement).toContain("permission denied");
       expect(as(null, statement), statement).toContain("permission denied");
@@ -200,9 +224,11 @@ ROLLBACK;`,
       expect(as("owner", statement)).toContain("only the worker does this");
     }
     for (const n of ["anna", "noTotp", "outsider", "instance", null] as const) {
-      expect(as(n, `SELECT app.read_workspace_usage('${ws.own}')`)).toContain(
-        "may not see the usage",
-      );
+      for (const read of ["read_workspace_usage", "read_external_access"]) {
+        expect(as(n, `SELECT app.${read}('${ws.own}')`)).toContain(
+          "may not see the usage",
+        );
+      }
     }
   });
 });
@@ -373,6 +399,158 @@ describe("personal areas", () => {
     expect((await usageFor("owner")).storage.personalBytes).toBe(MB(300));
     calculate("week");
     expect((await usageFor("owner")).storage.personalBytes).toBe(MB(400));
+  });
+});
+
+describe("access from outside", () => {
+  const app = randomUUID();
+  const board = randomUUID();
+  const invitation = (email: string, expires: string, accepted = "NULL") =>
+    `INSERT INTO app.invitation (email, token_hash, expires_at, accepted_at, workspace_id, role_id)
+  SELECT '${email}-${app}@buketz.test', encode(sha256('${email}-${app}'::bytea), 'hex'), ${expires}, ${accepted}, '${ws.own}', id
+    FROM app.role WHERE workspace_id IS NULL AND key = 'guest';`;
+  const share = (column: string, values: string) =>
+    `INSERT INTO app.public_share (id, workspace_id, place_id${column}, token)
+  VALUES (gen_random_uuid(), '${ws.own}', ${values}, '${randomUUID()}');`;
+  const names = async (n: Name) =>
+    (await outsideFor(n)).publicLinks.map(({ name }) => name).sort();
+  /** As many as the three lists of the owners hold that open something now. */
+  async function listed() {
+    const id = actor("owner");
+    const [pages, apps, boards] = await Promise.all([
+      getPublicSettings(id, ws.own),
+      getPublicAppSettings(id, ws.own),
+      getGuestSettings(id, ws.own),
+    ]);
+    if (
+      pages.status !== "ok" ||
+      apps.status !== "ok" ||
+      boards.status !== "ok"
+    ) {
+      throw new Error("no lists");
+    }
+    return (
+      (pages.allowed ? pages.shares.length : 0) +
+      (apps.allowed ? apps.apps.length : 0) +
+      (boards.allowed ? boards.links.length : 0)
+    );
+  }
+
+  beforeAll(() => {
+    admin(`UPDATE app.page SET title = 'Projektseite' WHERE id = '${page.second}';
+INSERT INTO app.board (id, workspace_id, place_id, name) VALUES ('${board}', '${ws.own}', '${place.project}', 'Skizze');
+INSERT INTO app.board_guest_link (workspace_id, place_id, board_id, secret_hash)
+  VALUES ('${ws.own}', '${place.project}', '${board}', encode(sha256('${board}'::bytea), 'hex'));
+INSERT INTO app.base_app (id, workspace_id, base_id, name, position) VALUES ('${app}', '${ws.own}', '${place.base}', 'Portal', 1);
+INSERT INTO app.base_app_version (app_id, workspace_id, base_id, number, document, views, shown)
+  VALUES ('${app}', '${ws.own}', '${place.base}', 1, '{}', '{}', '[]');
+INSERT INTO app.base_app_public (app_id, workspace_id, base_id) VALUES ('${app}', '${ws.own}', '${place.base}');
+${share("", `'${place.teamspace}'`)}
+${share(", page_id", `'${place.project}', '${page.second}'`)}
+${invitation("open", "now() + interval '1 day'")}
+${invitation("expired", "now() - interval '1 minute'")}
+${invitation("accepted", "now() + interval '1 day'", "now()")}`);
+  });
+  afterAll(() => {
+    admin(`DELETE FROM app.public_share WHERE workspace_id = '${ws.own}';
+DELETE FROM app.base_app WHERE id = '${app}';
+DELETE FROM app.board WHERE id = '${board}';
+DELETE FROM app.invitation WHERE workspace_id = '${ws.own}';
+UPDATE app.workspace_setting SET public_shares = true, public_apps = true, board_guests = true
+ WHERE workspace_id = '${ws.own}';`);
+  });
+
+  it("counts guests, links that open something and open invitations, at once", async () => {
+    const access = await outsideFor("owner");
+    expect(access).toMatchObject({
+      externalAccounts: 1,
+      externalNames: ["Konto guest"],
+      openInvitations: 1,
+      endsPublicLinks: true,
+    });
+    expect(await names("owner")).toEqual([
+      "Handbuch",
+      "Portal",
+      "Projektseite",
+      "Skizze",
+    ]);
+    expect(access.publicLinks).toHaveLength(await listed());
+    const response = await call(tokens.owner.token);
+    expect(await response.json()).toMatchObject({
+      externalAccess: {
+        externalAccounts: 1,
+        publicLinks: 4,
+        openInvitations: 1,
+      },
+    });
+  });
+
+  it("names no place the account does not see and nothing of member management without the right", async () => {
+    expect(await outsideFor("viewer")).toEqual({
+      externalAccounts: 1,
+      externalNames: null,
+      publicLinks: [],
+      openInvitations: null,
+      endsPublicLinks: false,
+    });
+    expect(await names("partly")).toEqual([]);
+    const role = (key: string) =>
+      `UPDATE app.workspace_member SET role_id = (SELECT id FROM app.role WHERE workspace_id IS NULL AND key = '${key}')
+ WHERE workspace_id = '${ws.own}' AND user_id = '${ids.anna}';`;
+    admin(role("admin"));
+    const access = await outsideFor("anna");
+    admin(role("member"));
+    expect(access).toMatchObject({
+      publicLinks: [],
+      openInvitations: 1,
+      endsPublicLinks: false,
+    });
+  });
+
+  it("is refused like the overview", async () => {
+    for (const [n, status] of Object.entries({
+      anna: "forbidden",
+      guest: "forbidden",
+      noTotp: "totp_required",
+      outsider: "not_found",
+    })) {
+      expect(await getExternalAccess(actor(n as Name), ws.own), n).toEqual({
+        status,
+      });
+    }
+  });
+
+  it("is not changed by a page that is shared from a personal area", async () => {
+    const own = randomUUID();
+    admin(newPage(own, sql(`SELECT ${area("ben")}`)));
+    const before = await outsideFor("owner");
+    const result = await sharePageWithAccount(actor("ben"), own, ids.guest, {
+      roleId: sql(
+        "SELECT id FROM app.role WHERE workspace_id IS NULL AND key = 'project_viewer'",
+      ),
+      subpages: false,
+    });
+    expect(result.status).toBe("shared");
+    expect(await outsideFor("owner")).toEqual(before);
+  });
+
+  it("leaves out expired links, deleted pages and what is switched off", async () => {
+    admin(
+      `UPDATE app.board_guest_link SET expires_at = now() - interval '1 minute' WHERE board_id = '${board}';
+UPDATE app.page SET deleted_at = now(), deleted_with = id WHERE id = '${page.second}';`,
+    );
+    expect(await names("owner")).toEqual(["Handbuch", "Portal"]);
+    expect((await outsideFor("owner")).publicLinks).toHaveLength(
+      await listed(),
+    );
+    admin(`UPDATE app.page SET deleted_at = NULL, deleted_with = NULL WHERE id = '${page.second}';
+UPDATE app.workspace_setting SET public_shares = false WHERE workspace_id = '${ws.own}';`);
+    expect(await names("owner")).toEqual(["Portal"]);
+    admin(
+      `UPDATE app.workspace_setting SET public_apps = false, board_guests = false WHERE workspace_id = '${ws.own}';`,
+    );
+    expect(await names("owner")).toEqual([]);
+    expect(await listed()).toBe(0);
   });
 });
 
