@@ -104,7 +104,9 @@ test("changes between working and the instance on a phone", async ({
       "Virenscan",
       "Einstellungen",
     ]) {
-      await expect(sheet.getByRole("link", { name })).toBeVisible();
+      await expect(
+        sheet.getByRole("link", { name, exact: true }),
+      ).toBeVisible();
     }
     await sheet.getByRole("link", { name: "Virenscan" }).click();
     await at(page, "/admin/virenscan");
