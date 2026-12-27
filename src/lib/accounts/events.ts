@@ -52,6 +52,7 @@ export const SETTING_LABELS: Record<string, string> = {
   "push.allowed_networks": "Erlaubte Netze für Mitteilungen",
   "trash.max_days": "Höchste Aufbewahrung im Papierkorb",
   "link_previews.enabled": "Linkvorschauen",
+  "release_check.enabled": "Suche nach neuen Versionen",
   "backup.external": "Eigene Sicherung",
   "sync.stream_limits": "Grenzen offener Verbindungen",
   "api.limits": "Grenzen der API",
