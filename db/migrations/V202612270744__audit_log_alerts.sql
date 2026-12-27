@@ -370,13 +370,13 @@ END;
 $$;
 
 -- Of these lines those in an alert, by their id. Of several alerts one that nobody has checked, otherwise the one that
--- was checked last. Null for everybody but an owner in person.
+-- was checked last. Null for everybody but an owner and their tokens, which read the log like them.
 CREATE FUNCTION app.read_audit_line_alerts(ws uuid, lines uuid[]) RETURNS jsonb
   LANGUAGE plpgsql STABLE SECURITY DEFINER
   SET search_path = pg_catalog, pg_temp
 AS $$
 BEGIN
-  IF NOT app.owns_workspace_in_person(ws) OR NOT app.may_read_audit(ws) THEN
+  IF NOT app.has_workspace_permission(ws, 'places.manage') OR NOT app.may_read_audit(ws) THEN
     RETURN NULL;
   END IF;
   RETURN (

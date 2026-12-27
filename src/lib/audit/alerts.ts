@@ -13,7 +13,7 @@ import {
  * What the owners of a workspace are told of: somebody deleted, moved or exported much in a short time, see
  * app.count_audit_entry. An alert is about one actor and one kind of action, wherever that happened, so it can have
  * several lines of the log. All of this is for an owner in person with a confirmed TOTP, never for a token. The mark of a
- * single line comes with it, see AuditLine.alert.
+ * single line, which a token of an owner reads as well, comes with it, see AuditLine.alert.
  */
 
 export const AUDIT_ALERT_ACTIONS = ["deleted", "moved", "exported"] as const;

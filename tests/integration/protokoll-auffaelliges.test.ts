@@ -697,7 +697,11 @@ SELECT 'open ' || count(*) FROM app.open_alert_series();
 SELECT 'sees ' || count(*) FROM app.notification WHERE event = 'mass_action';`,
         ).split("\n"),
         who,
-      ).toEqual(["line true", "open 0", "sees 0"]);
+      ).toEqual([
+        // The token of an owner reads the log like them, but decides nothing.
+        `line ${who !== "ownerAgent"}`,
+        ...["open 0", "sees 0"],
+      ]);
     }
     for (const who of ["owner", "admin"] as const) {
       for (const statement of [
@@ -718,7 +722,7 @@ SELECT 'sees ' || count(*) FROM app.notification WHERE event = 'mass_action';`,
   it("finds a trace of it in the API", async () => {
     const line = entry({ objects: 20 });
     await counted();
-    for (const n of OWNERS) {
+    for (const n of [...OWNERS, "ownerAgent"] as const) {
       const { data } = await get<Page>(`${LOG}?fields=id,alert`, n);
       expect(data).toEqual([
         {
@@ -731,12 +735,14 @@ SELECT 'sees ' || count(*) FROM app.notification WHERE event = 'mass_action';`,
       ]);
     }
     for (const who of ["admin", "adminAgent", "ownerAgent"] as const) {
-      const { data } = await get<Page>(LOG, who);
-      expect(data, who).toHaveLength(1);
-      expect(data[0], who).not.toHaveProperty("alert");
-      expect((await get<Page>(`${LOG}?fields=id,alert`, who)).data).toEqual([
-        { id: line },
-      ]);
+      if (who !== "ownerAgent") {
+        const { data } = await get<Page>(LOG, who);
+        expect(data, who).toHaveLength(1);
+        expect(data[0], who).not.toHaveProperty("alert");
+        expect((await get<Page>(`${LOG}?fields=id,alert`, who)).data).toEqual([
+          { id: line },
+        ]);
+      }
       const told = await get<{ data: { event: string }[]; unread: number }>(
         "/notifications",
         who,
