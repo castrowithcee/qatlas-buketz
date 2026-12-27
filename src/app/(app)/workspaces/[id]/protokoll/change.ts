@@ -2,6 +2,7 @@ import type { AuditContent, AuditPlace } from "@/lib/audit";
 import { toLocalTime } from "@/lib/tasks/local-time";
 import { readable } from "@/app/(app)/admin/protokoll/rows";
 import { auditKind } from "@/app/_ui/audit-labels";
+import { isAboutPeople, peopleChange } from "./people";
 
 export const NO_PERMISSION = "Keine Berechtigung";
 const NOT_PUBLIC = "Nicht öffentlich";
@@ -79,11 +80,13 @@ export function exportNotes({ after }: AuditContent): string[] {
 
 /** What was before and is since, in words. */
 export function changeOf(
-  { kind, before, after, from, to }: AuditContent,
+  content: AuditContent,
   action: string,
   timeZone: string,
 ): { before: string; after: string } | undefined {
+  const { kind, before, after, from, to } = content;
   if (action === "exported") return undefined;
+  if (isAboutPeople(action)) return peopleChange(content, action);
   if (!before && !after) {
     if (!from || !to) return undefined;
     const names = (places: AuditPlace[]) =>

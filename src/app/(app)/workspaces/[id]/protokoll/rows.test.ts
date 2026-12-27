@@ -23,6 +23,7 @@ const content = (more: Partial<AuditContent>): AuditContent => ({
   before: null,
   after: null,
   places: [],
+  subject: null,
   from: null,
   to: null,
   ...more,
@@ -193,5 +194,88 @@ describe("toLogRow", () => {
       "als Markdown",
       "mit Unterseiten",
     ]);
+  });
+
+  it("tells whom a change of members, groups and access concerns", () => {
+    const mira = { type: "account", id: "m", name: "Mira", deleted: false };
+    const role = (name: string) => ({ role: { id: name, name } });
+    const told = (
+      action: AuditLine["action"],
+      more: object,
+      kind: AuditContent["kind"] = "member",
+    ) => {
+      const row = toLogRow(
+        line({
+          action,
+          content: content({ kind, title: null, ...more } as never),
+        }),
+        "w",
+        "UTC",
+      );
+      const change = row.details.find(({ label }) => label === "Änderung");
+      return [row.what, change && "before" in change && change.before];
+    };
+    expect(
+      told("members", {
+        subject: mira,
+        before: role("Gast"),
+        after: role("Mitglied"),
+      }),
+    ).toEqual(["hat die Rolle von Mira geändert", "Gast"]);
+    expect(
+      told(
+        "members",
+        {
+          subject: { type: "invitation", id: null, name: null, deleted: false },
+          after: role("Gast"),
+        },
+        "invitation",
+      ),
+    ).toEqual(["hat eine Person eingeladen", "Nicht eingeladen"]);
+    expect(
+      told(
+        "groups",
+        { title: "Vertrieb", subject: mira, before: { lead: true } },
+        "group",
+      ),
+    ).toEqual(["hat Mira aus der Gruppe „Vertrieb“ entfernt", "Leitung"]);
+    expect(
+      told(
+        "access",
+        { title: "Katalog", subject: mira, after: role("Bearbeiten") },
+        "project",
+      ),
+    ).toEqual([
+      "hat für Mira den Zugriff auf das Projekt „Katalog“ erlaubt",
+      "Kein Zugriff",
+    ]);
+    // Only the permissions that differ.
+    expect(
+      told(
+        "roles",
+        {
+          title: "Prüfer",
+          before: {
+            name: "Prüfer",
+            permissions: ["project.comment", "project.view"],
+          },
+          after: { name: "Prüfer", permissions: ["project.view"] },
+        },
+        "role",
+      ),
+    ).toEqual(["hat die Rolle „Prüfer“ geändert", "Prüfer, mit: Kommentieren"]);
+  });
+
+  it("says nothing about whom when the place is hidden", () => {
+    const row = toLogRow(
+      line({
+        action: "access",
+        place: HIDDEN,
+        content: content({ kind: "project", hidden: true, title: null }),
+      }),
+      "w",
+      "UTC",
+    );
+    expect(row.what).toBe("hat 1 Änderung an Zugriffen vorgenommen");
   });
 });

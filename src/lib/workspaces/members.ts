@@ -169,13 +169,15 @@ type AddedMember =
 /**
  * Adds an address to the workspace. An existing account (with or without password) becomes a
  * member at once and gets a mail. An unknown address gets an invitation carrying workspace and
- * role; the membership arises when it is accepted.
+ * role; the membership arises when it is accepted. fromPrivate: the invitation is for something in a
+ * personal area, so the audit log says nothing of it.
  */
 export async function addMember(
   headers: Headers,
   workspaceId: string,
   input: { email: string; roleId: string; name?: string },
   deliver: (mail: Mail) => Promise<void> = sendMail,
+  fromPrivate = false,
 ): Promise<AddMemberResult> {
   const check = await checkWorkspacePermission(
     headers,
@@ -190,7 +192,13 @@ export async function addMember(
 
   return withInvitationMail(
     workspaceId,
-    () => addOrInvite(actor, workspaceId, { ...input, email }, deliver),
+    () =>
+      addOrInvite(
+        actor,
+        workspaceId,
+        { ...input, email, fromPrivate },
+        deliver,
+      ),
     (result) =>
       result.status === "invited" ||
       (result.status === "added" && result.mailed),
@@ -200,7 +208,11 @@ export async function addMember(
 async function addOrInvite(
   actor: string,
   workspaceId: string,
-  { email, ...input }: { email: string; roleId: string; name?: string },
+  {
+    email,
+    fromPrivate,
+    ...input
+  }: { email: string; roleId: string; name?: string; fromPrivate: boolean },
   deliver: (mail: Mail) => Promise<void>,
 ): Promise<AddedMember> {
   const outcome = await withActingAccount(
@@ -285,6 +297,7 @@ async function addOrInvite(
           id: workspaceId,
           name: outcome.workspaceName,
           roleId: input.roleId,
+          fromPrivate,
         },
       },
       deliver,

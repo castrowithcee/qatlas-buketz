@@ -80,6 +80,15 @@ const KIND_LABELS: Record<AuditKind, KindLabel> = {
     "einen Workspace",
     "Workspaces",
   ),
+  member: label("Mitglied", "das Mitglied", "ein Mitglied", "Mitglieder"),
+  invitation: label(
+    "Einladung",
+    "die Einladung",
+    "eine Einladung",
+    "Einladungen",
+  ),
+  role: label("Rolle", "die Rolle", "eine Rolle", "Rollen"),
+  group: label("Gruppe", "die Gruppe", "eine Gruppe", "Gruppen"),
   audit_retention: {
     ...label(
       "Aufbewahrung des Protokolls",

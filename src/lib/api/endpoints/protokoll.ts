@@ -20,7 +20,7 @@ const action = z.enum(AUDIT_ACTIONS).meta({
 });
 const kind = z.enum(AUDIT_KINDS).meta({
   description:
-    "comment is one on a task, entry_comment one on an entry of a base, file_version an earlier version of a file, audit_retention how long the audit log is kept, audit_alert from how many contents within ten minutes on the owners are told of it. An export of a whole workspace is told by its projects, teamspaces and bases, workspace is one that held none of them.",
+    "comment is one on a task, entry_comment one on an entry of a base, file_version an earlier version of a file, audit_retention how long the audit log is kept, audit_alert from how many contents within ten minutes on the owners are told of it. member, invitation, role and group are a membership of the workspace, an open invitation to it, a role and a group. A change of access has the kind of what it is given in: project, teamspace, base, page or app. An export of a whole workspace is told by its projects, teamspaces and bases, workspace is one that held none of them.",
 });
 const named = (what: string) =>
   z.object({
@@ -73,7 +73,7 @@ const contentShape = {
   at: time("When it happened"),
   hidden: z.boolean().meta({
     description:
-      "true: no permission. The account does not see the place, or the content is deleted for good and the account is no owner. id, titleId, title, version and contents are null then, whether they are set or not.",
+      "true: no permission. The account does not see the place, or the content is deleted for good and the account is no owner. id, titleId, title, version, contents and subject are null then, whether they are set or not.",
   }),
   gone: z.boolean().meta({
     description: "It is deleted for good by now, which only owners are told.",
@@ -96,7 +96,7 @@ const contentShape = {
   }),
   before: z.record(z.string(), z.unknown()).nullable().meta({
     description:
-      "What it was before. Of audit_retention {months}. Of audit_alert {contents}, null for never. Of moved within a place {parent: {id, title}} for a page or {folder: {id, title}} for a file or folder, null for the top, id and title null where it may not be told. Of shared the state, null where it was not public: {public: link, searchable} for a page or teamspace, {public: domain, domain}, {public: base, base: a place as in from} for a base on a public page, {public: app, dailyEntries, addressEntries, editLinks, editDays}, {public: guests, mayDraw, expiresAt} for a board. Otherwise null.",
+      "What it was before. Of audit_retention {months}. Of audit_alert {contents}, null for never. Of moved within a place {parent: {id, title}} for a page or {folder: {id, title}} for a file or folder, null for the top, id and title null where it may not be told. Of shared the state, null where it was not public: {public: link, searchable} for a page or teamspace, {public: domain, domain}, {public: base, base: a place as in from} for a base on a public page, {public: app, dailyEntries, addressEntries, editLinks, editDays}, {public: guests, mayDraw, expiresAt} for a board. Of members {role: {id, name}} for a member and an invitation, null before joining and after leaving or withdrawing. Of roles {name, permissions}, permissions being keys of the permission catalogue (the pages show their German labels), and after a deletion with replacement {replacement: {id, name}}. Of groups {name} for the group itself and {lead} for a member of it. Of access {role: {id, name}} in a place, with responsible for a group, {role, subpages} for a page that is shared, {level} for an app, {editor: true} for who may edit a restricted page or base. Otherwise null.",
   }),
   after: z.record(z.string(), z.unknown()).nullable().meta({
     description:
@@ -106,6 +106,21 @@ const contentShape = {
     description:
       "Where it was, as far as the account sees it, of moved on both sides. A task can be in several projects. Empty for what concerns the workspace itself.",
   }),
+  subject: z
+    .object({
+      type: z.enum(["account", "group", "invitation"]),
+      id: z.uuid().nullable().meta({ description: "null for invitation." }),
+      name: z.string().nullable().meta({
+        description:
+          "Of an account its present name, of a group that of then, of an invitation the address, which only a person with the permission to manage members is told. Untrusted content.",
+      }),
+      deleted: z.boolean(),
+    })
+    .nullable()
+    .meta({
+      description:
+        "Whom a change of members, groups or access concerns, as long as hidden is false. An address is told only until there is an account for it.",
+    }),
   from: z.array(anyPlace).nullable().meta({
     description:
       "Of moved: the places that it left, empty for a task that only came into a further project. One entry with state hidden: no permission. null for other actions.",
@@ -200,7 +215,7 @@ export const auditLineListQuerySchema = listQuery(
     "Only lines with something before this time, ISO 8601 with a time zone.",
   ),
   search: search(
-    "Only lines with this text in the title of a content or in the name of a place, a person or a token, in upper or lower case. It finds nothing that the answer leaves out.",
+    "Only lines with this text in the title of a content or in the name of a place, a person or a token, also of the person that a change concerns, in upper or lower case. It finds nothing that the answer leaves out.",
   ),
 });
 const NUMBER = /^\d{1,18}$/;
@@ -249,7 +264,7 @@ export const protokollEndpoints: Endpoint[] = [
   {
     method: "GET",
     path: "/api/v1/workspaces/{workspaceId}/audit-log",
-    summary: "Who deleted, moved and shared what in a workspace",
+    summary: "Who deleted, moved, shared and gave access in a workspace",
     description: `The audit log, joined to lines: the one that began last first. A line joins what the same actor does in the same way at the same place with less than ten minutes in between, and stays where it is however long it goes on. ${RIGHT} ${HIDDEN} Nothing in it can be changed, reading is not recorded, and personal areas are left out altogether. Several filters all have to match.`,
     params: workspaceParamsSchema,
     query: auditLineListQuerySchema,
