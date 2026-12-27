@@ -4,7 +4,7 @@ import type { AuditContent, AuditLine, AuditPlace } from "@/lib/audit";
 import { placeHomePath, TRASH_PATH } from "@/lib/auth/routes";
 import { auditAction, auditKind } from "@/app/_ui/audit-labels";
 import type { LogDetail, LogRow } from "@/app/_ui/log/log";
-import { changeOf, NO_PERMISSION, placeName } from "./change";
+import { changeOf, exportNotes, NO_PERMISSION, placeName } from "./change";
 
 /** What an open line shows of one content. Nothing in it that the reader may not know. */
 export type ContentView = {
@@ -44,7 +44,11 @@ export function contentView(
   if (content.hidden) return { name: NO_PERMISSION, notes: [kind] };
   return {
     name: content.title ?? (action === "settings" ? kind : "Ohne Namen"),
-    notes: [kind, ...notes(content, line)],
+    notes: [
+      kind,
+      ...notes(content, line),
+      ...(action === "exported" ? exportNotes(content) : []),
+    ],
     change: changeOf(content, action, timeZone),
   };
 }

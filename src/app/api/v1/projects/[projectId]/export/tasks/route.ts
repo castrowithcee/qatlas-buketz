@@ -19,6 +19,12 @@ export const GET = apiRoute(
     );
     const download = await exportTasks(auth.actor, projectId, delimiter);
     if (!download) throw errors.notFound();
-    return downloadResponse(request, "text/csv; charset=utf-8", download);
+    return downloadResponse(
+      request,
+      "text/csv; charset=utf-8",
+      download,
+      auth.actor,
+      { of: "project_tasks", id: projectId },
+    );
   },
 );

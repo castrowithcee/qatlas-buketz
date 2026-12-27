@@ -17,6 +17,7 @@ export type Logged = {
   contents: number | null;
   place: string | null;
   others: string[] | null;
+  after: Record<string, unknown> | null;
   line: string;
 };
 
@@ -32,7 +33,7 @@ export const loggedSince = (workspace: string, after: number): Logged[] =>
          'action', e.action, 'actor', e.actor, 'account', e.account_id, 'automation', e.automation_id,
          'channel', e.channel, 'reason', e.reason, 'kind', e.object_kind, 'final', e.is_final, 'id', i.object_id,
          'title', i.title, 'number', i.number, 'contents', i.contents, 'place', i.place_id,
-         'others', i.other_place_ids, 'line', e.line_id) ORDER BY i.id), '[]')
+         'others', i.other_place_ids, 'after', i.after, 'line', e.line_id) ORDER BY i.id), '[]')
          FROM app.audit_entry e JOIN app.audit_item i ON i.entry_id = e.id
         WHERE e.workspace_id = '${workspace}' AND e.id > ${after}`,
     ),

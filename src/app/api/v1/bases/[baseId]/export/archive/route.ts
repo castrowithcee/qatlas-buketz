@@ -6,9 +6,14 @@ import { exportBase } from "@/lib/export";
 
 export const dynamic = "force-dynamic";
 
-export const GET = apiRoute({ access: "any" }, (context) => {
-  const { baseId } = parseInput(baseParamsSchema, context.params, "parameter");
-  return answerDownload(context.request, "application/zip", (options) =>
-    exportBase(context.auth.actor, baseId, options),
+export const GET = apiRoute({ access: "any" }, ({ request, auth, params }) => {
+  const { baseId } = parseInput(baseParamsSchema, params, "parameter");
+  const exported = { of: "base_archive", id: baseId } as const;
+  return answerDownload(
+    request,
+    "application/zip",
+    auth.actor,
+    exported,
+    (options) => exportBase(auth.actor, baseId, options),
   );
 });

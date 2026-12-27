@@ -48,6 +48,8 @@ export const AUDIT_KINDS = [
   "project",
   "teamspace",
   "base",
+  /** An export of all of it that held no place. */
+  "workspace",
   "audit_retention",
   "audit_alert",
 ] as const;
@@ -100,7 +102,7 @@ export type AuditContent = {
   title: string | null;
   /** Of a version of a file. */
   version: number | null;
-  /** How much was in a place or table. */
+  /** How much was in a place or table, or in an export. */
   contents: number | null;
   /**
    * What changed, as far as the kind tells it: of moved within a place {parent} or {folder}, of
@@ -145,7 +147,7 @@ export type AuditLine = {
   /** The content of a line that has only one. */
   content: AuditContent | null;
   /**
-   * Whether it is part of much in a short time. Null when it is not. Only there for an owner in person:
+   * Whether it is part of much in a short time. Null when it is not. Only there for an owner and their tokens:
    * nobody else learns of it, not even that there could be one.
    */
   alert?: AuditCheck | null;

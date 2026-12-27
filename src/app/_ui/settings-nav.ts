@@ -39,7 +39,7 @@ export type SettingsEntry = {
   href: string;
   icon: IconName;
   /** In a frame with a bar on a phone: it has a place there. */
-  isInBar?: true;
+  isInBar?: true | "last";
   /** Another address of the area, for one with several pages. */
   alsoAt?: string;
   /** The account may read the area, but not manage it. */
@@ -97,7 +97,7 @@ export function workspaceGroups({
       title: "Protokoll",
       href: workspaceLogPath(id),
       icon: "log",
-      isInBar: true,
+      isInBar: "last",
     }),
   ];
   const people = [

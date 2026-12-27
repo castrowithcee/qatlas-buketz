@@ -170,4 +170,28 @@ describe("toLogRow", () => {
       after: "Nicht öffentlich",
     });
   });
+
+  it("tells how something was exported, not as a change", () => {
+    const row = toLogRow(
+      line({
+        action: "exported",
+        kinds: [{ kind: "page", final: false, count: 1 }],
+        content: content({
+          kind: "page",
+          contents: 3,
+          after: { format: "markdown", subpages: true },
+        }),
+      }),
+      "w",
+      "UTC",
+    );
+    expect(row.what).toBe("hat die Seite „Angebot“ exportiert");
+    expect(row.details.map(({ label }) => label)).not.toContain("Änderung");
+    expect(row.contents?.[0]?.notes).toEqual([
+      "Seite",
+      "mit 3 Inhalten",
+      "als Markdown",
+      "mit Unterseiten",
+    ]);
+  });
 });

@@ -16,11 +16,11 @@ import { workspaceParamsSchema } from "./zugriff";
 
 const action = z.enum(AUDIT_ACTIONS).meta({
   description:
-    "deleted, restored, moved, exported and shared are about contents, the others about the administration of the workspace.",
+    "deleted, restored, moved, exported and shared are about contents, the others about the administration of the workspace. An export is told before its first byte leaves, so also one that broke off.",
 });
 const kind = z.enum(AUDIT_KINDS).meta({
   description:
-    "comment is one on a task, entry_comment one on an entry of a base, file_version an earlier version of a file, audit_retention how long the audit log is kept, audit_alert from how many contents within ten minutes on the owners are told of it.",
+    "comment is one on a task, entry_comment one on an entry of a base, file_version an earlier version of a file, audit_retention how long the audit log is kept, audit_alert from how many contents within ten minutes on the owners are told of it. An export of a whole workspace is told by its projects, teamspaces and bases, workspace is one that held none of them.",
 });
 const named = (what: string) =>
   z.object({
@@ -92,16 +92,16 @@ const contentShape = {
   }),
   contents: z.int().nullable().meta({
     description:
-      "How much was in a project, teamspace, base or table. None of that is listed.",
+      "How much was in a project, teamspace, base or table, of exported how many tasks, pages, boards, files and entries the export held there. None of that is listed.",
   }),
   before: z.record(z.string(), z.unknown()).nullable().meta({
     description:
       "What it was before. Of audit_retention {months}. Of audit_alert {contents}, null for never. Of moved within a place {parent: {id, title}} for a page or {folder: {id, title}} for a file or folder, null for the top, id and title null where it may not be told. Of shared the state, null where it was not public: {public: link, searchable} for a page or teamspace, {public: domain, domain}, {public: base, base: a place as in from} for a base on a public page, {public: app, dailyEntries, addressEntries, editLinks, editDays}, {public: guests, mayDraw, expiresAt} for a board. Otherwise null.",
   }),
-  after: z
-    .record(z.string(), z.unknown())
-    .nullable()
-    .meta({ description: "What it is since, like before." }),
+  after: z.record(z.string(), z.unknown()).nullable().meta({
+    description:
+      "What it is since, like before. Of exported {format} instead: json, archive (a ZIP with files), csv or markdown, with subpages true for a page with those below it.",
+  }),
   places: z.array(seenPlace).meta({
     description:
       "Where it was, as far as the account sees it, of moved on both sides. A task can be in several projects. Empty for what concerns the workspace itself.",
@@ -155,7 +155,7 @@ const lineShape = {
     .nullable()
     .meta({
       description:
-        "Of a line with which somebody deleted, moved or exported much in a short time, as the workspace has set it, otherwise null. checkedAt and checkedBy are null until an owner has checked it. Only for an owner of the workspace with a session: for everybody else, and for every token, the field is missing.",
+        "Of a line with which somebody deleted, moved or exported much in a short time, as the workspace has set it, otherwise null. checkedAt and checkedBy are null until an owner has checked it. Only for an owner of the workspace and the tokens of one: for everybody else the field is missing.",
     }),
 };
 export const AUDIT_LINE_FIELDS = Object.keys(lineShape);
