@@ -8,6 +8,7 @@ import {
 } from "pg";
 import { actingStatements } from "./acting";
 import { sharedTransaction, type SharedTransaction } from "./shared";
+import { namedStorageLimit } from "./storage-limit";
 
 /**
  * The only module allowed to talk to the database. It connects with the runtime role
@@ -169,7 +170,7 @@ export async function withTransaction<T>(
     return result;
   } catch (error) {
     await client.query("ROLLBACK");
-    throw error;
+    throw namedStorageLimit(error);
   } finally {
     client.release();
   }

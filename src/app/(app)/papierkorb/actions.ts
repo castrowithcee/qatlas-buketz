@@ -39,6 +39,8 @@ import { listRestoreTargets, type RestoreTarget } from "@/lib/search";
 import { deleteTask, previewTaskRestoration, restoreTask } from "@/lib/tasks";
 import { currentActor } from "../own-workspaces";
 import { loadHits } from "../suche/data";
+import { StorageLimitError } from "@/lib/db/storage-limit";
+import { STORAGE_LIMIT_MESSAGE } from "@/app/_ui/storage-limit-text";
 
 const restorationSchema = z.object({
   kind: z.enum(["task", "page", "board", "file"]),
@@ -212,6 +214,9 @@ async function reading<T>(work: Promise<T>): Promise<T | RestoreRefusal> {
     return await work;
   } catch (error) {
     if (error instanceof ConversionError) return refused(BUSY);
+    if (error instanceof StorageLimitError) {
+      return refused(STORAGE_LIMIT_MESSAGE);
+    }
     throw error;
   }
 }

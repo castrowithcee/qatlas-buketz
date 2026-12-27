@@ -6,7 +6,7 @@ import { getTimeZone } from "@/lib/accounts/time-zone";
 import { accountActor } from "@/lib/auth/actor";
 import { requireInstanceAdmin } from "@/lib/auth/page";
 import { getInstanceOverview } from "@/lib/instance-overview";
-import { listAllWorkspaces } from "@/lib/workspaces";
+import { listAllWorkspaces, listStorageLimits } from "@/lib/workspaces";
 import { StorageView } from "./storage-view";
 
 export const metadata: Metadata = { title: "Speicher – Buketz" };
@@ -14,11 +14,19 @@ export const metadata: Metadata = { title: "Speicher – Buketz" };
 export default async function InstanceStoragePage() {
   const session = await requireInstanceAdmin();
   const actor = accountActor(session.user.id);
-  const [result, list] = await Promise.all([
+  const request = await headers();
+  const [result, list, limits] = await Promise.all([
     getInstanceOverview(actor),
-    listAllWorkspaces(await headers()),
+    listAllWorkspaces(request),
+    listStorageLimits(request),
   ]);
-  if (result.status !== "ok" || list.status !== "ok") notFound();
+  if (
+    result.status !== "ok" ||
+    list.status !== "ok" ||
+    limits.status !== "ok"
+  ) {
+    notFound();
+  }
   return (
     <AppPage title="Speicher">
       <StorageView
@@ -30,6 +38,7 @@ export default async function InstanceStoragePage() {
               .map(({ id }) => id),
           )
         }
+        limits={limits.limits}
         timeZone={await getTimeZone(actor)}
       />
     </AppPage>

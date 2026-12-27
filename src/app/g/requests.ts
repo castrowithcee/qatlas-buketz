@@ -25,6 +25,7 @@ const MESSAGES: Record<string, string> = {
   busy: "Gerade kommen sehr viele Gäste dazu. Versuche es in ein paar Minuten noch einmal.",
   view_only: "Du darfst dieses Board nur ansehen.",
   too_many_images: `Mehr Bilder gehen nicht. Jeder Gast kann höchstens ${GUEST_LIMITS.images} hochladen.`,
+  images_not_accepted: "Gerade werden keine Bilder angenommen.",
   image_too_large: IMAGE_TOO_LARGE,
   unsupported_image:
     "Auf ein Board kommen nur Bilder als PNG, JPEG, GIF oder WebP.",

@@ -258,7 +258,7 @@ export const uebergabeEndpoints: Endpoint[] = [
     description: `Moves them with all subpages and versions to the end of the top pages of a project, a teamspace or a personal area. Files that only these pages show go along, all others stay. Shares of the pages end. ${PAGES_RULES} It adds no version.`,
     body: pagesMoveSchema,
     responses: { 200: pagesMovedSchema },
-    errors: [409, 503],
+    errors: [409, 503, 507],
   },
   {
     method: "POST",
@@ -267,7 +267,7 @@ export const uebergabeEndpoints: Endpoint[] = [
     description: `Creates new pages with title, type, symbol and current content of each and of all below it, at the end of the top pages of a project, a teamspace or a personal area. Versions, history, shares, locks and restrictions stay with the originals. For everybody who may see the pages and edit in the target, which lies in the same workspace and is not archived. The files that the pages show are copied along, those that the account sees and that the virus scan has released. References keep leading to the same objects, and one to something that the account does not see, or a mention of somebody who does not see the target, becomes a text. 409 for more than ${COPY_MAX_PAGES} pages with those below, and for more than ${COPY_MAX_FILES} files or ${COPY_MAX_BYTES} bytes together. 503 when there is no time to read the pages, when the storage fails or something changes meanwhile, and then nothing was created. Counts one change for each named page.`,
     body: pagesMovePreviewSchema,
     responses: { 201: pagesCopiedSchema },
-    errors: [409, 503],
+    errors: [409, 503, 507],
   },
   {
     method: "POST",

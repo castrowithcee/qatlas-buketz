@@ -1,11 +1,14 @@
 // @vitest-environment happy-dom
 import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { StorageLimit } from "@/lib/workspaces/storage-limit";
 import { StorageView } from "./storage-view";
+
+vi.mock("./actions", () => ({ setStorageLimitAction: vi.fn() }));
 
 afterEach(cleanup);
 
-const show = (freeBytes: number | null) =>
+const show = (freeBytes: number | null, limits: StorageLimit[] = []) =>
   render(
     <StorageView
       storage={{
@@ -16,6 +19,7 @@ const show = (freeBytes: number | null) =>
         workspaces: [{ id: "w", name: "<b>Werk</b>", bytes: null }],
       }}
       deleted={new Set(["w"])}
+      limits={limits}
       timeZone="UTC"
     />,
   );
@@ -34,5 +38,10 @@ describe("the storage of the instance", () => {
     show(null);
     expect(screen.getByRole("heading", { name: "1 KB belegt" }));
     expect(screen.queryByRole("meter")).toBeNull();
+  });
+
+  it("has no choice of a limit for a deleted workspace or the previews", () => {
+    show(null, [{ workspaceId: "w", maxBytes: 1024 ** 3, version: 1 }]);
+    expect(screen.queryByRole("combobox")).toBeNull();
   });
 });

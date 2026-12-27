@@ -1,7 +1,9 @@
 import { createHash } from "node:crypto";
 import { buffer } from "node:stream/consumers";
+import { StorageLimitError } from "@/lib/db/storage-limit";
 import {
   detectContentType,
+  discardKeys,
   maxFileBytes,
   registerContents,
   SNIFFED_BYTES,
@@ -197,7 +199,7 @@ async function storeFiles(
         personalId: null,
         baseId,
       },
-      added.length,
+      added.map(({ content }) => content.byteLength),
     ),
   );
   if (!keys) return false;
@@ -227,6 +229,9 @@ async function storeFiles(
       keys,
     ]);
     return true;
+  }).catch(async (error: unknown) => {
+    if (error instanceof StorageLimitError) await discardKeys(job.actor, keys);
+    throw error;
   });
   for (const { id, size, sha256 } of rows) stored.set(id, { size, sha256 });
   return isCurrent ?? false;

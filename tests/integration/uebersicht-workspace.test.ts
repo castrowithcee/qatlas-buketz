@@ -115,12 +115,29 @@ describe("holdings and storage", () => {
       trashBytes: 5040,
       otherBytes: 7,
       personalBytes: null,
+      limitBytes: null,
     });
     // Every version of every file of the team, counted another way.
     expect(
       sql(`SELECT sum(v.size) FROM app.file_version v WHERE v.workspace_id = '${ws.own}' AND v.file_id IN (
   SELECT f.id FROM app.file f JOIN app.place p ON p.id = f.place_id WHERE p.kind <> 'personal' AND p.area_id IS NULL)`),
     ).toBe(String(300 + 40 + 5000 + 1000));
+  });
+
+  it("tell the limit of now to everybody who sees them", async () => {
+    admin(
+      `INSERT INTO app.workspace_storage_limit (workspace_id, max_bytes) VALUES ('${ws.own}', ${MB(500)});`,
+    );
+    for (const n of ["owner", "viewer"] as const) {
+      expect((await usageFor(n)).storage.limitBytes).toBe(MB(500));
+    }
+    const { usage } = (await (await call(tokens.owner.token)).json()) as {
+      usage: { storage: { limitBytes: number } };
+    };
+    expect(usage.storage.limitBytes).toBe(MB(500));
+    admin(
+      `DELETE FROM app.workspace_storage_limit WHERE workspace_id = '${ws.own}';`,
+    );
   });
 
   it("name only the places the account sees, by the rights of now", async () => {

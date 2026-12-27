@@ -215,7 +215,7 @@ export const FILE_SEARCH =
   "Only the files whose name contains name, otherwise like the list: sorted by the start of the name, paged with limit and cursor.";
 
 export const FILE_UPLOAD =
-  "The body is the content itself, neither a form nor encoded; its Content-Type is ignored. Beyond the size limit of the instance (100 MiB unless configured otherwise) the answer is 413 and nothing is kept. A repetition with the same Idempotency-Key has to send the content again and gets the first answer. The file is scanned for malware first: until then only the account that uploaded it sees it, with the scanStatus pending, and everybody else the version before or nothing. The changes of the workspace name the file once it is released, and to that account alone when it is blocked.";
+  "The body is the content itself, neither a form nor encoded; its Content-Type is ignored. Beyond the size limit of the instance (100 MiB unless configured otherwise) the answer is 413 and nothing is kept. 507 when the workspace has reached the limit of its storage, then nothing is kept either. A repetition with the same Idempotency-Key has to send the content again and gets the first answer. The file is scanned for malware first: until then only the account that uploaded it sees it, with the scanStatus pending, and everybody else the version before or nothing. The changes of the workspace name the file once it is released, and to that account alone when it is blocked.";
 
 const ATTACHMENTS = "/api/v1/tasks/{taskId}/attachments";
 const ATTACHMENT = "/api/v1/attachments/{attachmentId}";
@@ -252,7 +252,7 @@ export const dateienEndpoints: Endpoint[] = [
     query: placeFileCreationQuerySchema,
     body: "binary",
     responses: { 201: fileSchema },
-    errors: [413],
+    errors: [413, 507],
   },
   {
     method: "GET",
@@ -283,7 +283,7 @@ export const dateienEndpoints: Endpoint[] = [
     query: placeFileCreationQuerySchema,
     body: "binary",
     responses: { 201: fileSchema },
-    errors: [409, 413],
+    errors: [409, 413, 507],
   },
   {
     method: "GET",
@@ -314,7 +314,7 @@ export const dateienEndpoints: Endpoint[] = [
     query: placeFileCreationQuerySchema,
     body: "binary",
     responses: { 201: fileSchema },
-    errors: [409, 413],
+    errors: [409, 413, 507],
   },
   {
     method: "GET",
@@ -367,7 +367,7 @@ export const dateienEndpoints: Endpoint[] = [
     body: "binary",
     responses: { 201: fileSchema },
     versioned: true,
-    errors: [413],
+    errors: [413, 507],
   },
   {
     method: "POST",
@@ -378,7 +378,7 @@ export const dateienEndpoints: Endpoint[] = [
     params: fileRestorationParamsSchema,
     responses: { 201: fileSchema },
     versioned: true,
-    errors: [409, 413],
+    errors: [409, 413, 507],
   },
   {
     method: "GET",
@@ -417,7 +417,7 @@ export const dateienEndpoints: Endpoint[] = [
     query: fileCreationQuerySchema,
     body: "binary",
     responses: { 201: attachmentSchema },
-    errors: [413],
+    errors: [413, 507],
   },
   {
     method: "GET",

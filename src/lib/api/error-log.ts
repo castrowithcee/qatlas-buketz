@@ -15,13 +15,18 @@ export function logApiError(entry: {
   fault?: LogFields;
 }): void {
   const { startedAt, fault, status, ...fields } = entry;
-  log(status >= 500 ? "error" : "info", "api error response", {
-    ...fields,
-    status,
-    durationMs: Math.round(performance.now() - startedAt),
-    // Nested, because the driver's "code" would overwrite the code of the answer.
-    ...(fault ? { fault } : {}),
-  });
+  // 507 is a refusal, not a fault.
+  log(
+    status >= 500 && status !== 507 ? "error" : "info",
+    "api error response",
+    {
+      ...fields,
+      status,
+      durationMs: Math.round(performance.now() - startedAt),
+      // Nested, because the driver's "code" would overwrite the code of the answer.
+      ...(fault ? { fault } : {}),
+    },
+  );
 }
 
 /**

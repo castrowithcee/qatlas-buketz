@@ -37,7 +37,7 @@ const stateShape = {
   }),
   errorCode: z.enum(PAGE_IMPORT_ERRORS).nullable().meta({
     description:
-      "Why it failed, null otherwise. archive_password, archive_damaged, archive_too_large, archive_unreadable: the archive cannot be read. archive_newer: the archive of pages comes from a newer version of Buketz. archive_invalid: its manifest is damaged or contradicts itself. archive_entries: entries are missing, additional or there twice. unsafe_path: a path is absolute, leads out of the collection or is too long. too_many_entries, no_markdown: what the collection holds. content_missing: a content is not in the storage any more. For all of these, upload again into a new import. parent_missing: the page to import under is not in the place any more, and no_page_type: the workspace has no active page type. Correct that and request the same step again. place_archived: the place was archived during the execution; bring it back and request the execution again. internal: request the same step again.",
+      "Why it failed, null otherwise. archive_password, archive_damaged, archive_too_large, archive_unreadable: the archive cannot be read. archive_newer: the archive of pages comes from a newer version of Buketz. archive_invalid: its manifest is damaged or contradicts itself. archive_entries: entries are missing, additional or there twice. unsafe_path: a path is absolute, leads out of the collection or is too long. too_many_entries, no_markdown: what the collection holds. content_missing: a content is not in the storage any more. For all of these, upload again into a new import. parent_missing: the page to import under is not in the place any more, and no_page_type: the workspace has no active page type. Correct that and request the same step again. place_archived: the place was archived during the execution; bring it back and request the execution again. storage_limit_reached: the workspace has reached the limit of its storage, make room or ask an instance admin for a higher one, then request the same step again. internal: request the same step again.",
   }),
   pageCount: z.int().nullable().meta({
     description:
@@ -672,7 +672,7 @@ export const seitenimportEndpoints: Endpoint[] = [
     params: pageImportParamsSchema,
     body: "binary",
     responses: { 201: uploadedSchema },
-    errors: [409, 413],
+    errors: [409, 413, 507],
   },
   {
     method: "POST",
@@ -683,7 +683,7 @@ export const seitenimportEndpoints: Endpoint[] = [
     query: pageImportFileQuerySchema,
     body: "binary",
     responses: { 201: uploadedSchema },
-    errors: [409, 413],
+    errors: [409, 413, 507],
   },
   {
     method: "POST",

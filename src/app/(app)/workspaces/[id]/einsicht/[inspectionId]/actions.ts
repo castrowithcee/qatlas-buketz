@@ -42,6 +42,8 @@ import {
   type FilePart,
   type TaskPart,
 } from "./parts";
+import { StorageLimitError } from "@/lib/db/storage-limit";
+import { STORAGE_LIMIT_MESSAGE } from "@/app/_ui/storage-limit-text";
 
 // None of these may call refresh(): it would load the shown object once more, and that is noted.
 
@@ -102,13 +104,19 @@ export async function copyInspectedAction(
     kind: placeKind === "project" ? "project" : "teamspace",
     id: placeId,
   } as const;
-  const result = await {
-    page: () => copyInspectedPage(actor, inspectionId, id, target),
-    board: () => copyInspectedBoard(actor, inspectionId, id, target),
-    file: () => copyInspectedFile(actor, inspectionId, id, target),
-    task: () => copyInspectedTask(actor, inspectionId, id, placeId),
-    base_table: () => copyInspectedTable(actor, inspectionId, id, placeId),
-  }[kind]();
+  let result: CopyInspectedResult;
+  try {
+    result = await {
+      page: () => copyInspectedPage(actor, inspectionId, id, target),
+      board: () => copyInspectedBoard(actor, inspectionId, id, target),
+      file: () => copyInspectedFile(actor, inspectionId, id, target),
+      task: () => copyInspectedTask(actor, inspectionId, id, placeId),
+      base_table: () => copyInspectedTable(actor, inspectionId, id, placeId),
+    }[kind]();
+  } catch (error) {
+    if (!(error instanceof StorageLimitError)) throw error;
+    return { status: "error", message: STORAGE_LIMIT_MESSAGE, isGone: false };
+  }
   if (result.status !== "copied") {
     return {
       status: "error",

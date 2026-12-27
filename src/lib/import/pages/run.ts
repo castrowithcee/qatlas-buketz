@@ -1,3 +1,4 @@
+import { StorageLimitError } from "@/lib/db/storage-limit";
 import { StorageNotFoundError } from "@/lib/storage";
 import { ArchiveFailure } from "../archive";
 import { executePages } from "./execute";
@@ -38,7 +39,9 @@ export async function runPageImport(
         ? error.code
         : error instanceof StorageNotFoundError
           ? "content_missing"
-          : null;
+          : error instanceof StorageLimitError
+            ? "storage_limit_reached"
+            : null;
     if (code) return fail(job, code);
     if (lastAttempt) await fail(job, "internal");
     throw error;

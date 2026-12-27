@@ -145,7 +145,7 @@ const symbolEndpointsOf = ({
       body: "binary",
       responses: { 200: symbolSchema },
       versioned: true,
-      errors: [413],
+      errors: [413, 507],
     },
     {
       method: "DELETE",

@@ -1,4 +1,5 @@
 import { protectionOf } from "@/lib/bases/shared";
+import { StorageLimitError } from "@/lib/db/storage-limit";
 import { StorageNotFoundError } from "@/lib/storage";
 import { ArchiveFailure } from "../archive";
 import type { ImportJob } from "../job";
@@ -43,9 +44,11 @@ export async function runBaseImport(
           ? new BaseImportFailure(error.code)
           : error instanceof StorageNotFoundError
             ? new BaseImportFailure("content_missing")
-            : refused
-              ? new BaseImportFailure(`base_${refused.status}`)
-              : null;
+            : error instanceof StorageLimitError
+              ? new BaseImportFailure("storage_limit_reached")
+              : refused
+                ? new BaseImportFailure(`base_${refused.status}`)
+                : null;
     if (failure) return fail(job, failure);
     if (lastAttempt) await fail(job, new BaseImportFailure("internal"));
     throw error;

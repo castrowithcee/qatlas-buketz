@@ -29,6 +29,7 @@ export const PAGE_IMPORT_ERRORS = [
   "parent_missing",
   "no_page_type",
   "place_archived",
+  "storage_limit_reached",
   "internal",
 ] as const;
 export type PageImportError = (typeof PAGE_IMPORT_ERRORS)[number];

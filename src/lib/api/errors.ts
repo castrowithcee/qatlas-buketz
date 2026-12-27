@@ -1,11 +1,12 @@
 import type { AppEntry } from "@/lib/apps";
 import type { AppGap, AppIssue } from "@/lib/apps/format";
+import { StorageLimitError } from "@/lib/db/storage-limit";
 import type { FormulaError } from "@/lib/formulas";
 
 /**
  * The one error shape of /api/v1: { error: { code, message, field?, next } }. The code is stable
  * and machine readable, message is for people, field names the offending input where there is one,
- * next says the next permitted step. Statuses: 400, 401, 403, 404, 409, 410, 413, 422, 429, 503 (and 500
+ * next says the next permitted step. Statuses: 400, 401, 403, 404, 409, 410, 413, 422, 429, 503, 507 (and 500
  * for faults). A version conflict also carries currentVersion, a refused content of a page the blocks
  * or losses it is about, that of a board the elements, a refused move of files the tasks that keep
  * them, a refused list of objects those that refuse, a refused description of a task the one that is
@@ -14,7 +15,7 @@ import type { FormulaError } from "@/lib/formulas";
  */
 
 export type ApiErrorStatus =
-  400 | 401 | 403 | 404 | 409 | 410 | 413 | 422 | 429 | 500 | 503;
+  400 | 401 | 403 | 404 | 409 | 410 | 413 | 422 | 429 | 500 | 503 | 507;
 
 export type ApiErrorBody = {
   error: {
@@ -369,6 +370,15 @@ export const errors = {
       ...(limit ? { limit: { ...limit, retryAfter: seconds } } : {}),
     });
   },
+  /** Not stored either: there may be room later. Never tells how much is stored or left. */
+  storageLimitReached: () =>
+    new ApiError({
+      status: 507,
+      code: "storage_limit_reached",
+      message:
+        "Nothing was stored. The workspace has reached the limit of its storage.",
+      next: "Delete something for good, the trash counts as well, or ask an instance admin for a higher limit. Then repeat the request unchanged.",
+    }),
   /** Not stored, so a repetition with the same Idempotency-Key executes. */
   unavailable: (
     retryAfter = 5,
@@ -398,3 +408,7 @@ export const errors = {
       next: "Retry later. If it persists, tell the operator.",
     }),
 };
+
+/** What an operation throws instead of returning it as a refusal, any other error as it is. */
+export const namedRefusal = (error: unknown): unknown =>
+  error instanceof StorageLimitError ? errors.storageLimitReached() : error;

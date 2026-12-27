@@ -44,6 +44,8 @@ type Steps<Target, Upload extends PendingContent> = {
   readTarget: () => Target;
   begin: (
     target: Target,
+    /** What the request announces, null when it does not. */
+    size: number | null,
   ) => Promise<{ status: "begun"; upload: Upload } | UploadRefusal>;
   /** body is the answer. */
   release: (
@@ -66,10 +68,12 @@ export function answerContent<Target, Upload extends PendingContent>(
     begin: async () => {
       const target = readTarget();
       // Saves the transfer where the length is known. What counts is the limit on the stream.
-      if (Number(request.headers.get("content-length")) > maxFileBytes()) {
-        throw tooLarge();
-      }
-      const begun = await begin(target);
+      const length = request.headers.get("content-length");
+      if (Number(length) > maxFileBytes()) throw tooLarge();
+      const begun = await begin(
+        target,
+        length === null ? null : Number(length),
+      );
       return begun.status === "begun" ? begun.upload : throwRefusal(begun);
     },
     receive: async (upload, body) => {
@@ -95,7 +99,7 @@ export function answerUpload(
   const { actor } = context.auth;
   return answerContent(context, {
     readTarget,
-    begin: (target) => beginUpload(actor, target),
+    begin: (target, size) => beginUpload(actor, target, size),
     release: async (upload, content) => {
       const result = await releaseUpload(actor, upload, content);
       return result.status === "released"

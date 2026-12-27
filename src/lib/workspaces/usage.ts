@@ -36,6 +36,8 @@ export type WorkspaceUsage = {
     otherBytes: number;
     /** Personal areas with what is in them and their trash, in steps of 100 MB, as old as activity. */
     personalBytes: number | null;
+    /** The most that the workspace may store, as it is now. Null without a limit. */
+    limitBytes: number | null;
   };
   /** Of the team alone, renewed every week. */
   activity: {

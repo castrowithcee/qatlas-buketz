@@ -8,6 +8,7 @@ export const dynamic = "force-dynamic";
 const REFUSED = {
   view_only: 403,
   too_many_images: 409,
+  images_not_accepted: 409,
   image_too_large: 413,
   unsupported_image: 415,
 };

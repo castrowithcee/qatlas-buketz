@@ -9,6 +9,7 @@ import type {
   BaseReconciledOutcome,
   BaseStructureGap,
 } from "@/lib/import/bases/rules";
+import { STORAGE_LIMIT_MESSAGE } from "@/app/_ui/storage-limit-text";
 
 export const GONE =
   "Diesen Import gibt es nicht mehr, oder dir fehlt jetzt die Berechtigung.";
@@ -51,6 +52,7 @@ export const ERROR_TEXTS: Record<BaseImportError, string> = {
   base_locked: "Die Base ist gesperrt. Entsperre sie und versuche es erneut.",
   base_restricted:
     "Die Base dürfen nur bestimmte Personen bearbeiten. Frag einen Verwalter der Base und versuche es dann erneut.",
+  storage_limit_reached: STORAGE_LIMIT_MESSAGE,
   internal: "Auf dem Server ist ein Fehler aufgetreten. Versuche es erneut.",
 };
 /** A failure that the same request can get past. */
@@ -59,6 +61,7 @@ export const RETRYABLE: readonly BaseImportError[] = [
   "base_archived",
   "base_locked",
   "base_restricted",
+  "storage_limit_reached",
 ];
 
 export const NOTICE_TEXTS: Record<BaseNotice, string> = {

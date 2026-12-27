@@ -6,7 +6,8 @@ import { DataTable } from "@/app/_ui/data-table";
 import { Menu } from "@/app/_ui/menu";
 import { Sign } from "@/app/_ui/symbol";
 import { accountQuery } from "./konten/query";
-import { ADMIN_ACCOUNTS_PATH } from "@/lib/auth/routes";
+import { ADMIN_ACCOUNTS_PATH, ADMIN_STORAGE_PATH } from "@/lib/auth/routes";
+import { limitAnchor } from "./speicher/limit-choice";
 
 export type WorkspaceRow = {
   id: string;
@@ -73,12 +74,19 @@ export function WorkspaceTable({ workspaces }: { workspaces: WorkspaceRow[] }) {
               look="quiet"
               label={`Aktionen für ${workspace.name}`}
               items={[
+                {
+                  id: "limit",
+                  label: "Speichergrenze ändern",
+                  icon: "hardDrive",
+                },
                 { id: "accounts", label: "Konten zeigen", icon: "users" },
               ]}
-              onSelect={() =>
+              onSelect={(item) =>
                 router.push(
-                  ADMIN_ACCOUNTS_PATH +
-                    accountQuery({ text: workspace.name, status: null }),
+                  item === "limit"
+                    ? `${ADMIN_STORAGE_PATH}#${limitAnchor(workspace.id)}`
+                    : ADMIN_ACCOUNTS_PATH +
+                        accountQuery({ text: workspace.name, status: null }),
                 )
               }
             />

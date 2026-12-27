@@ -58,6 +58,7 @@ const ERROR_RESPONSES = {
   422: "Unprocessable",
   429: "RateLimited",
   503: "Unavailable",
+  507: "InsufficientStorage",
 } as const;
 
 const IDEMPOTENCY_PARAMETER: Json = {
@@ -287,6 +288,9 @@ export function buildOpenApiDocument(
             },
           },
         },
+        InsufficientStorage: errorResponse(
+          "The workspace has reached the limit of its storage and takes no more contents (code storage_limit_reached). Reading, deleting and bringing back go on. The answer is not stored, so the same request with the same Idempotency-Key works once there is room.",
+        ),
         RateLimited: {
           ...errorResponse(
             "Beyond a limit, which error.limit names (code rate_limited).",

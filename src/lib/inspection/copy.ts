@@ -222,7 +222,7 @@ export class Copying {
   ): Promise<StoredFile[]> {
     const { kind, id: placeId } = this.target;
     const stored: StoredFile[] = [];
-    for (const { entryId, id, name, open } of sources) {
+    for (const { entryId, id, name, size, open } of sources) {
       const begun = await beginUpload(
         this.actor,
         kind === "project"
@@ -230,6 +230,7 @@ export class Copying {
           : kind === "base"
             ? { baseId: placeId, name }
             : { teamspaceId: placeId, name },
+        size,
       );
       if (begun.status !== "begun") throw new Refused(refusalOf(begun.status));
       const { upload } = begun;

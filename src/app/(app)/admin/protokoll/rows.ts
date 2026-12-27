@@ -1,5 +1,6 @@
 import type { AccountEvent } from "@/lib/accounts/administration";
 import { SETTING_LABELS } from "@/lib/accounts/events";
+import { fileSize } from "@/app/_ui/files/size";
 import type { LogDetail, LogRow } from "@/app/_ui/log/log";
 
 const INVITED = "Eingeladene Person";
@@ -58,6 +59,8 @@ function sentence(event: AccountEvent): string {
       return `hat ${space} zurückgeholt`;
     case "workspace_purged":
       return `hat ${space} endgültig gelöscht`;
+    case "storage_limit_changed":
+      return `hat die Speichergrenze für ${space} geändert`;
     case "setting_changed":
       return `hat die Einstellung „${SETTING_LABELS[setting!] ?? setting}“ geändert`;
     case "version_changed":
@@ -76,6 +79,11 @@ function details({ action, target, details }: AccountEvent): LogDetail[] {
   const { before, after } = details;
   // Before the first change of a version nothing is known.
   if (action === "version_changed" && before === null) return [];
+  if (action === "storage_limit_changed") {
+    const limit = (value: unknown) =>
+      typeof value === "number" ? fileSize(value) : "Ohne Grenze";
+    return [{ label: "Grenze", before: limit(before), after: limit(after) }];
+  }
   return [
     { label: "Änderung", before: readable(before), after: readable(after) },
   ];

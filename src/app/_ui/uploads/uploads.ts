@@ -2,6 +2,7 @@ import type { PlaceKind } from "@/lib/permissions";
 import { useSyncExternalStore } from "react";
 import { MAX_ENTRY_FILES } from "@/lib/fields/value";
 import type { ScanStatus } from "@/lib/files/shown";
+import { STORAGE_LIMIT_MESSAGE } from "../storage-limit-text";
 
 /**
  * The running uploads of the page, by scope. They live outside the components, so that closing a
@@ -139,6 +140,8 @@ function failure(request: XMLHttpRequest, gone: string): Partial<Upload> {
       return failed("Die Datei ist zu groß.");
     case 429:
       return failed("Zu viele Anfragen. Warte einen Moment.", true);
+    case 507:
+      return failed(STORAGE_LIMIT_MESSAGE, true);
     default:
       return failed("Der Server konnte die Datei nicht speichern.", true);
   }

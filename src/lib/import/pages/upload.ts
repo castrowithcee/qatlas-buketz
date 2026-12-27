@@ -77,6 +77,7 @@ export async function beginImportUpload(
   actor: Actor,
   importId: string,
   path: string | null,
+  size: number | null = null,
 ): Promise<
   { status: "begun"; upload: PendingImportUpload } | ImportUploadRefusal
 > {
@@ -90,7 +91,7 @@ export async function beginImportUpload(
       client,
       actor,
       await selectUploadPlace(client, importId),
-      1,
+      [size],
     );
     return {
       status: "begun" as const,

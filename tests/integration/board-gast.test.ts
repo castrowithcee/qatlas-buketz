@@ -1353,6 +1353,37 @@ describe("the images of a guest", () => {
     ).toBe("0");
   });
 
+  it("are not accepted while the workspace takes no more contents, and nothing else is told", async () => {
+    const { link, session } = await visited();
+    const used = () =>
+      sql(
+        `SELECT images || ' ' || image_bytes FROM app.board_guest WHERE link_id = '${link.id}'`,
+      );
+    const limit = (room: string) =>
+      sql(
+        `INSERT INTO app.workspace_storage_limit (workspace_id, max_bytes)
+           SELECT '${ws.own}', COALESCE(sum(bytes), 0) + ${room} FROM app.workspace_storage_change WHERE workspace_id = '${ws.own}'
+         ON CONFLICT (workspace_id) DO UPDATE SET max_bytes = excluded.max_bytes`,
+      );
+    try {
+      limit(String(PNG.length - 1));
+      expect(await storeGuestImage(session, PNG)).toEqual({
+        status: "images_not_accepted",
+      });
+      // It takes nothing of what the guest may still upload.
+      expect(used()).toBe("0 0");
+      limit(String(PNG.length));
+      await upload(session);
+      expect(await storeGuestImage(session, PNG)).toEqual({
+        status: "images_not_accepted",
+      });
+    } finally {
+      sql(
+        `DELETE FROM app.workspace_storage_limit WHERE workspace_id = '${ws.own}'`,
+      );
+    }
+  });
+
   it("are gone when the virus scan finds something", async () => {
     const { session } = await visited();
     const file = await upload(session);

@@ -3,7 +3,13 @@ import { errorFields, type LogFields } from "@/lib/log";
 import { endpoints } from "./endpoints";
 import { logApiError, routePattern } from "./error-log";
 import { batchSchema, type BatchOperation } from "./endpoints/plattform";
-import { ApiError, errorBody, errors, type ApiErrorInit } from "./errors";
+import {
+  ApiError,
+  errorBody,
+  errors,
+  namedRefusal,
+  type ApiErrorInit,
+} from "./errors";
 import {
   beginSafely,
   isRefusal,
@@ -141,7 +147,8 @@ async function runUnit(
       (error) => (isRefusal(error) ? Response.json(failed(error.init)) : null),
     );
     return logFailed(operations, await response.json(), startedAt);
-  } catch (error) {
+  } catch (thrown) {
+    const error = namedRefusal(thrown);
     if (error instanceof ApiError) {
       return logFailed(operations, failed(error.init), startedAt);
     }

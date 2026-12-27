@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { StorageLimitError } from "@/lib/db/storage-limit";
 import type { SymbolState } from "@/lib/symbols/rules";
 import { saveSymbolAction, type SeenSymbol } from "./symbol-actions";
 
@@ -68,6 +69,16 @@ describe("storing the choice for a symbol", () => {
       version: 2,
       ...change,
     });
+  });
+
+  it("says why when the workspace takes no more images", async () => {
+    symbols.setSymbolImage.mockRejectedValue(new StorageLimitError());
+    expect(await saveSymbolAction(target, seen, {}, withImage())).toMatchObject(
+      {
+        status: "refused",
+        message: expect.stringContaining("Speichergrenze"),
+      },
+    );
   });
 
   it("does not replace what somebody else chose meanwhile", async () => {

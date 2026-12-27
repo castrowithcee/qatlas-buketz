@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import type { ChildProcess } from "node:child_process";
 import type { Actor } from "@/lib/auth/actor";
 import { actingStatements } from "@/lib/db/acting";
+import { namedStorageLimit } from "@/lib/db/storage-limit";
 import { psqlConnection } from "./stack";
 
 // Stand-in for src/lib/db in operation-level tests: the stack publishes no database port, so the
@@ -92,7 +93,9 @@ class Session {
             ? "40P01"
             : out.includes("due to lock timeout")
               ? "55P03"
-              : undefined;
+              : out.includes("the workspace takes no more contents")
+                ? "BZ002"
+                : undefined;
       const [, constraint] =
         /^CONSTRAINT NAME: +(\S+)/m.exec(await this.ask("\\errverbose")) ?? [];
       throw Object.assign(new Error(out.trim()), { code, constraint });
@@ -150,7 +153,7 @@ export async function withTransaction<T>(
       return result;
     } catch (error) {
       await session.run("ROLLBACK;").catch(() => undefined);
-      throw error;
+      throw namedStorageLimit(error);
     }
   } finally {
     session.end();

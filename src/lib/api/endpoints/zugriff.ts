@@ -745,6 +745,10 @@ const workspaceUsageSchema = z.object({
         personalBytes: bytes.nullable().meta({
           description: `All personal areas together, with their trash. In steps of 100 MB (104857600 bytes), renewed every week, ${fewPeople}. Then totalBytes does not contain it.`,
         }),
+        limitBytes: bytes.nullable().meta({
+          description:
+            "The most that the workspace may store, trash and personal areas included, as it is now. At the limit uploads and copies answer 507 storage_limit_reached. null without a limit. Only an instance admin sets it, in the app.",
+        }),
       }),
       activity: z
         .object({

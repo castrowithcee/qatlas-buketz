@@ -65,8 +65,8 @@ export function answerImportUpload(
         .importId,
       path: readPath(),
     }),
-    begin: async ({ importId, path }) => {
-      const begun = await beginImportUpload(actor, importId, path);
+    begin: async ({ importId, path }, size) => {
+      const begun = await beginImportUpload(actor, importId, path, size);
       return begun.status === "begun" ? begun : throwRefusal(begun, path);
     },
     release: async (upload, content) => {

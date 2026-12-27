@@ -33,6 +33,7 @@ const usage = (
     trashBytes: 0,
     otherBytes: 0,
     personalBytes: null,
+    limitBytes: null,
     ...storage,
   },
   activity: {
@@ -72,6 +73,15 @@ describe("UsageView", () => {
     show(null);
     expect(screen.getByText(/in wenigen Minuten/)).toBeTruthy();
     expect(screen.queryByRole("table")).toBeNull();
+  });
+
+  it("names a limit beside what is stored, never what is left", () => {
+    show(usage({ limitBytes: 4096 }));
+    expect(screen.getByText("2 KB von 4 KB belegt")).toBeTruthy();
+    cleanup();
+    show(usage());
+    expect(screen.getByText("2 KB belegt")).toBeTruthy();
+    expect(screen.queryByRole("meter")).toBeNull();
   });
 
   it("says the same of every suppressed number", () => {

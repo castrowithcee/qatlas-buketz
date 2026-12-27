@@ -335,12 +335,13 @@ export type PendingAttachment = PendingUpload & {
 export async function beginAttachment(
   actor: Actor,
   { taskId, projectId, name }: AttachmentTarget,
+  size: number | null = null,
 ): Promise<{ status: "begun"; upload: PendingAttachment } | UploadRefusal> {
   const place = await withActingAccount(actor, (client) =>
     findPlace(client, taskId, projectId),
   );
   if (place.status !== "ok") return place;
-  const begun = await beginUpload(actor, { projectId, name });
+  const begun = await beginUpload(actor, { projectId, name }, size);
   return begun.status === "begun"
     ? { status: "begun", upload: { ...begun.upload, taskId, projectId } }
     : begun;

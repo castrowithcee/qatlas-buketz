@@ -5,6 +5,8 @@ import { Meter } from "@/app/_ui/meter";
 import { Sign } from "@/app/_ui/symbol";
 import type { InstanceOverview } from "@/lib/instance-overview";
 import { STORAGE_NOTE } from "@/lib/instance-overview/reasons";
+import type { StorageLimit } from "@/lib/workspaces/storage-limit";
+import { LimitChoice } from "./limit-choice";
 
 const CALCULATING = "Wird berechnet";
 
@@ -21,15 +23,20 @@ type Row = {
 export function StorageView({
   storage,
   deleted,
+  limits,
   timeZone,
 }: {
   storage: InstanceOverview["storage"];
   /** Ids of the deleted workspaces. */
   deleted: ReadonlySet<string>;
+  limits: readonly StorageLimit[];
   timeZone: string;
 }) {
   const { totalBytes, freeBytes, calculatedAt } = storage;
   const used = fileSize(totalBytes);
+  const limitOf = new Map(limits.map((limit) => [limit.workspaceId, limit]));
+  const size = ({ bytes }: Row) =>
+    bytes === null ? CALCULATING : fileSize(bytes);
   const rows: Row[] = [
     ...storage.workspaces.map((workspace) => ({
       ...workspace,
@@ -73,6 +80,10 @@ export function StorageView({
 
       <section className="flex flex-col gap-3">
         <h2 className="text-base font-semibold">Je Workspace</h2>
+        <p className="text-muted text-sm">
+          Eine Grenze unter der Belegung löscht nichts. Es kommt nur nichts
+          Neues dazu.
+        </p>
         <DataTable<Row>
           label="Speicher je Workspace"
           head={{ title: "Workspace" }}
@@ -86,16 +97,34 @@ export function StorageView({
             )
           }
           detail={(row) => row.deleted && "Gelöscht"}
+          subline={(row) => `${size(row)} belegt`}
           columns={[
             {
               key: "size",
               title: "Belegt",
-              keep: true,
-              render: ({ bytes }) => (
+              render: (row) => (
                 <span className="whitespace-nowrap tabular-nums">
-                  {bytes === null ? CALCULATING : fileSize(bytes)}
+                  {size(row)}
                 </span>
               ),
+            },
+            {
+              key: "limit",
+              title: "Grenze",
+              keep: true,
+              render: (row) => {
+                const limit = !row.deleted && limitOf.get(row.id);
+                return (
+                  limit && (
+                    <LimitChoice
+                      workspaceId={row.id}
+                      name={row.name}
+                      maxBytes={limit.maxBytes}
+                      version={limit.version}
+                    />
+                  )
+                );
+              },
             },
           ]}
         />
