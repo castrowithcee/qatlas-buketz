@@ -778,6 +778,24 @@ const workspaceUsageSchema = z.object({
       description:
         "null until a new workspace is calculated for the first time.",
     }),
+  externalAccess: z
+    .object({
+      externalAccounts: z.int().min(0).meta({
+        description: "Members with the predefined role guest.",
+      }),
+      publicLinks: z.int().min(0).meta({
+        description:
+          "Published pages and teamspaces, public apps and unexpired guest links of boards, in places the account sees. Links that rest because the workspace allows none are not counted.",
+      }),
+      openInvitations: z.int().min(0).nullable().meta({
+        description:
+          "Neither accepted nor expired. null without the permission to manage members.",
+      }),
+    })
+    .meta({
+      description:
+        "Access from outside, exact and as of this request, unlike the rest.",
+    }),
 });
 
 export const zugriffEndpoints: Endpoint[] = [
@@ -814,7 +832,7 @@ export const zugriffEndpoints: Endpoint[] = [
     path: "/api/v1/workspaces/{workspaceId}/usage",
     summary: "What a workspace holds, stores and is used for",
     description:
-      "Needs the permission to see usage and storage and an account with two-factor authentication. Calculated ahead, calculatedAt tells when. Nothing here tells of a single person.",
+      "Needs the permission to see usage and storage and an account with two-factor authentication. usage is calculated ahead, calculatedAt tells when, and nothing in it tells of a single person. externalAccess is as of this request.",
     params: workspaceParamsSchema,
     responses: { 200: workspaceUsageSchema },
   },
