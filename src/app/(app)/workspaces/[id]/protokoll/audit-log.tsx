@@ -33,15 +33,6 @@ export function AuditLog({ workspaceId, query, ...log }: Props) {
       }}
       renderExtra={(row) => (
         <>
-          {row.contents ? (
-            <ContentList items={row.contents} />
-          ) : (
-            <LineContents
-              workspaceId={workspaceId}
-              lineId={row.id}
-              trashHref={row.trash}
-            />
-          )}
           {row.alert && (
             <LineCheck
               workspaceId={workspaceId}
@@ -49,6 +40,15 @@ export function AuditLog({ workspaceId, query, ...log }: Props) {
               onChecked={(check) =>
                 setChecked((now) => new Map(now).set(check.id, check))
               }
+            />
+          )}
+          {row.contents ? (
+            <ContentList items={row.contents} />
+          ) : (
+            <LineContents
+              workspaceId={workspaceId}
+              lineId={row.id}
+              trashHref={row.trash}
             />
           )}
           <Link

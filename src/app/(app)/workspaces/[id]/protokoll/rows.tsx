@@ -80,6 +80,9 @@ function sentence({ action, count, kinds, content }: AuditLine): string {
   const [first] = kinds;
   const final = action === "deleted" && kinds.every((kind) => kind.final);
   if (action === "shared") return sharing(count, content);
+  if (action === "settings" && count !== 1) {
+    return `hat ${count} Einstellungen geändert`;
+  }
   const verb = `${final ? "endgültig " : ""}${auditAction(action).verb}`;
   if (count !== 1) {
     const one = kinds.every(({ kind }) => kind === first?.kind);
