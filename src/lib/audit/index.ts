@@ -51,6 +51,10 @@ export const AUDIT_KINDS = [
   /** An export of all of it that held no place. */
   "workspace",
   "audit_retention",
+  "member",
+  "invitation",
+  "role",
+  "group",
 ] as const;
 export type AuditKind = (typeof AUDIT_KINDS)[number];
 
@@ -84,6 +88,15 @@ export type AuditPlace =
   /** The reader may not see it. */
   | { state: "hidden"; id: null; kind: null; name: null };
 
+/** Whom a change of members, groups or access concerns. */
+export type AuditSubject =
+  /** Deleted ones are still named, "Gelöschtes Konto". */
+  | { type: "account"; id: string; name: string; deleted: boolean }
+  /** With the name of then. */
+  | { type: "group"; id: string; name: string; deleted: boolean }
+  /** An address without an account yet. The name is null unless the reader may see invitations. */
+  | { type: "invitation"; id: null; name: string | null; deleted: false };
+
 export type AuditContent = {
   kind: AuditKind;
   /** It cannot be restored. */
@@ -105,12 +118,16 @@ export type AuditContent = {
   contents: number | null;
   /**
    * What changed, as far as the kind tells it: of moved within a place {parent} or {folder}, of
-   * shared the state of what is public, null where it is not.
+   * shared the state of what is public, of members, roles, groups and access the state of the
+   * membership, role, group or access, null where there is none. Permissions of a role are keys of
+   * the catalogue.
    */
   before: Record<string, unknown> | null;
   after: Record<string, unknown> | null;
   /** Those that the reader sees. Empty also for what concerns the workspace itself. */
   places: Exclude<AuditPlace, { state: "hidden" }>[];
+  /** Null where the change concerns nobody, and as hidden as the title. */
+  subject: AuditSubject | null;
   /**
    * Of moved, otherwise null: the places that it left and came to, empty for none. One hidden entry
    * where there is one that the reader may not see.

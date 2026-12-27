@@ -34,7 +34,7 @@ export async function bringGuest(
   headers: Headers,
   actor: Actor,
   workspaceId: string,
-  { email, name }: { email: string; name?: string },
+  { email, name, placeId }: { email: string; name?: string; placeId: string },
   deliver: (mail: Mail) => Promise<void> = sendMail,
 ): Promise<BringGuestResult> {
   const check = await checkWorkspacePermission(
@@ -52,11 +52,18 @@ export async function bringGuest(
   );
   if (previous?.open) return { status: "invited", previous };
   const roleId = await withActingAccount(actor, selectGuestRole);
+  const { rows } = await withActingAccount(actor, (client) =>
+    client.query<{ private: boolean }>(
+      `SELECT kind = 'personal' OR area_id IS NOT NULL AS private FROM place WHERE id = $1`,
+      [placeId],
+    ),
+  );
   const added = await addMember(
     headers,
     workspaceId,
     { email, name, roleId },
     deliver,
+    rows[0]!.private,
   );
   if (added.status === "invited") return { status: "invited", previous };
   if (added.status === "added" || added.status === "already_member") {
