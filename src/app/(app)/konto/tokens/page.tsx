@@ -75,15 +75,17 @@ export default async function TokensPage() {
       title="API-Tokens"
       action={
         options.status === "ok" && (
-          <NewTokenButton workspaces={options.workspaces} most={most} />
+          <NewTokenButton
+            accountName={session.user.name}
+            workspaces={options.workspaces}
+            most={most}
+          />
         )
       }
     >
-      <p className="text-muted max-w-2xl text-sm">
-        Ein Token gibt einem Agenten oder einer Integration Zugang zur API, mit
-        höchstens den Rechten deines Kontos. Du siehst es nur einmal, direkt
-        nach dem Erzeugen. Tokens kannst du nur hier und nur angemeldet
-        verwalten.
+      <p className="text-muted text-sm">
+        Zugang zur API für Agenten und Integrationen, höchstens mit deinen
+        eigenen Rechten.
       </p>
       {options.status !== "ok" && (
         <Notice tone="error">

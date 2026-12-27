@@ -5,6 +5,7 @@ import { useState } from "react";
 import { Button } from "@/app/_ui/button";
 import { Field, Notice } from "@/app/_ui/form";
 import { FormSheet } from "@/app/_ui/form-sheet";
+import { SettingsRow } from "@/app/_ui/settings-list";
 import { RevokeTokensCheck } from "@/app/_ui/revoke-tokens-check";
 import { authClient } from "@/lib/auth/client";
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "@/lib/auth/config";
@@ -44,7 +45,26 @@ export function PasswordButton() {
   }
 
   return (
-    <>
+    <SettingsRow
+      title="Passwort"
+      action={
+        <Button
+          label="Passwort ändern"
+          className="noscript:hidden"
+          onClick={() => {
+            setError(undefined);
+            setDone(undefined);
+            setOpen(true);
+          }}
+        >
+          Ändern
+        </Button>
+      }
+    >
+      <span>
+        Ein neues Passwort beendet alle anderen Sitzungen. Deine Tokens gelten
+        weiter, außer du widerrufst sie dabei.
+      </span>
       {done && (
         <Notice tone="info">
           Dein Passwort ist geändert. Alle anderen Sitzungen sind beendet.{" "}
@@ -53,16 +73,6 @@ export function PasswordButton() {
             : "Deine Tokens gelten weiter."}
         </Notice>
       )}
-      <Button
-        className="self-start noscript:hidden"
-        onClick={() => {
-          setError(undefined);
-          setDone(undefined);
-          setOpen(true);
-        }}
-      >
-        Passwort ändern
-      </Button>
       {open && (
         <FormSheet
           title="Passwort ändern"
@@ -100,6 +110,6 @@ export function PasswordButton() {
           <RevokeTokensCheck />
         </FormSheet>
       )}
-    </>
+    </SettingsRow>
   );
 }

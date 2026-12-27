@@ -403,7 +403,7 @@ describe("AppFrame", () => {
     const sheet = within(screen.getByRole("dialog", { name: "Mehr" }));
     for (const name of [
       /^Hinweise/,
-      "Profil und Sicherheit",
+      "Persönliche Einstellungen",
       "Instanzverwaltung",
       "Workspace anlegen",
     ]) {

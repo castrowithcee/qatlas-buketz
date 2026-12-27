@@ -1,11 +1,11 @@
 "use client";
 
 import { startTransition, useState } from "react";
+import { Avatar } from "@/app/_ui/actor";
 import { ConfirmSheet } from "@/app/_ui/confirm-sheet";
-import { DataTable } from "@/app/_ui/data-table";
 import { Notice } from "@/app/_ui/form";
-import { Icon } from "@/app/_ui/icons";
 import { Menu } from "@/app/_ui/menu";
+import { SettingsList, SettingsRow } from "@/app/_ui/settings-list";
 import { revokeTokenAction, type RevokeTokenState } from "./actions";
 
 export type TokenRow = {
@@ -21,24 +21,8 @@ export type TokenRow = {
   revoked: string | null;
 };
 
-const stateOf = ({ revoked }: TokenRow) =>
-  revoked ? `Widerrufen ${revoked}` : "Aktiv";
-
-/** What the columns say that a phone has no room for. */
-const sublineOf = (token: TokenRow) =>
-  [
-    token.scope,
-    token.limits,
-    token.prefix,
-    `Erzeugt: ${token.created}`,
-    `Zuletzt genutzt: ${token.used}`,
-    token.revoked && stateOf(token),
-  ]
-    .filter(Boolean)
-    .join(" · ");
-
 export function TokenTable({ tokens }: { tokens: TokenRow[] }) {
-  // Above the table: the row moves with its action.
+  // Above the list: the row moves with its action.
   const [notice, setNotice] = useState<RevokeTokenState>(null);
   const [asked, setAsked] = useState<TokenRow | null>(null);
   const active = tokens.filter(({ revoked }) => !revoked);
@@ -50,68 +34,50 @@ export function TokenTable({ tokens }: { tokens: TokenRow[] }) {
     startTransition(async () => setNotice(await revokeTokenAction(id)));
   }
 
+  const row = (token: TokenRow) => (
+    <SettingsRow
+      key={token.id}
+      icon={<Avatar name={token.name} agent />}
+      title={token.name}
+      action={
+        !token.revoked && (
+          <span className="noscript:hidden">
+            <Menu
+              look="quiet"
+              label={`Aktionen für ${token.name}`}
+              items={[{ id: "revoke", label: "Widerrufen…", danger: true }]}
+              onSelect={() => setAsked(token)}
+            />
+          </span>
+        )
+      }
+    >
+      <span>{token.scope}</span>
+      {token.limits && <span>{token.limits}</span>}
+      <span>
+        {`Zuletzt genutzt: ${token.used} · Erzeugt: ${token.created} · Beginnt mit `}
+        <code>{token.prefix}</code>
+      </span>
+      {token.revoked && <span>{`Widerrufen ${token.revoked}`}</span>}
+    </SettingsRow>
+  );
+
   return (
-    <div data-wide className="flex flex-col gap-3">
+    <div className="flex flex-col gap-3">
       {notice && <Notice tone={notice.tone}>{notice.message}</Notice>}
-      {tokens.length === 0 ? (
+      {tokens.length === 0 && (
         <p className="text-muted text-sm">Noch keine Tokens.</p>
-      ) : (
-        <DataTable<TokenRow>
-          label="API-Tokens"
-          groups={[
-            { key: "active", rows: active },
-            ...(revoked.length > 0
-              ? [{ key: "revoked", title: "Widerrufen", rows: revoked }]
-              : []),
-          ]}
-          name={({ name }) => name}
-          icon={() => <Icon name="agent" />}
-          subline={sublineOf}
-          columns={[
-            {
-              key: "scope",
-              title: "Umfang",
-              render: ({ scope, limits }) => (
-                <span className="block min-w-64 py-1.5 wrap-anywhere">
-                  {scope}
-                  {limits && <span className="block">{limits}</span>}
-                </span>
-              ),
-            },
-            {
-              key: "prefix",
-              title: "Beginnt mit",
-              render: ({ prefix }) => <code>{prefix}</code>,
-            },
-            {
-              key: "created",
-              title: "Erzeugt",
-              render: ({ created }) => (
-                <span className="whitespace-nowrap">{created}</span>
-              ),
-            },
-            {
-              key: "used",
-              title: "Zuletzt genutzt",
-              render: ({ used }) => (
-                <span className="whitespace-nowrap">{used}</span>
-              ),
-            },
-            { key: "state", title: "Zustand", render: stateOf },
-          ]}
-          menu={(token) =>
-            !token.revoked && (
-              <span className="noscript:hidden">
-                <Menu
-                  look="quiet"
-                  label={`Aktionen für ${token.name}`}
-                  items={[{ id: "revoke", label: "Widerrufen…", danger: true }]}
-                  onSelect={() => setAsked(token)}
-                />
-              </span>
-            )
-          }
-        />
+      )}
+      {active.length > 0 && (
+        <SettingsList label="API-Tokens">{active.map(row)}</SettingsList>
+      )}
+      {revoked.length > 0 && (
+        <>
+          <h2 className="text-base font-semibold">Widerrufen</h2>
+          <SettingsList label="Widerrufene Tokens">
+            {revoked.map(row)}
+          </SettingsList>
+        </>
       )}
       {asked && (
         <ConfirmSheet
