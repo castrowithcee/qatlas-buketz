@@ -38,6 +38,15 @@ export type SettingsEntry = {
   icon: IconName;
   /** In a frame with a bar on a phone: it has a place there. */
   isInBar?: true;
+  /** Another address of the area, for one with several pages. */
+  alsoAt?: string;
+  /** The account may read the area, but not manage it. */
+  isReadOnly?: true;
+};
+
+export type SettingsGroup = {
+  title?: string;
+  entries: readonly SettingsEntry[];
 };
 
 export type SettingsFrame = {
@@ -45,11 +54,16 @@ export type SettingsFrame = {
   title: string;
   /** Of the workspace, for its symbol. */
   workspaceId?: string;
-  entries: SettingsEntry[];
+  groups: readonly SettingsGroup[];
+  /** Whether the account may only read the shown area. */
+  isReadOnly: boolean;
 };
 
-/** Areas of a workspace that the account may manage, and last the export that every member has. */
-export function workspaceSettings({
+export const entriesOf = (groups: readonly SettingsGroup[]) =>
+  groups.flatMap(({ entries }) => entries);
+
+/** The areas of a workspace: those the account may manage, and those that every member may read. */
+export function workspaceGroups({
   id,
   canManageMembers,
   canManageGroups,
@@ -59,93 +73,99 @@ export function workspaceSettings({
   canRename,
   canInspect,
   canViewUsage,
-}: NavWorkspace): SettingsEntry[] {
-  const entry = (title: string, href: string, icon: IconName) => ({
-    title,
-    href,
-    icon,
+}: NavWorkspace): SettingsGroup[] {
+  const managed = (
+    isAllowed: boolean | undefined,
+    entry: SettingsEntry,
+  ): SettingsEntry[] => (isAllowed ? [entry] : []);
+  const readable = (
+    canManage: boolean | undefined,
+    entry: SettingsEntry,
+  ): SettingsEntry => (canManage ? entry : { ...entry, isReadOnly: true });
+
+  const overview = managed(canViewUsage, {
+    title: "Übersicht",
+    href: workspaceUsagePath(id),
+    icon: "dashboard",
+    isInBar: true,
+  });
+  const people = [
+    ...managed(canManageMembers, {
+      title: "Mitglieder",
+      href: workspaceMembersPath(id),
+      icon: "account",
+      isInBar: true,
+    }),
+    readable(canManageGroups, {
+      title: "Gruppen",
+      href: workspaceGroupsPath(id),
+      icon: "users",
+    }),
+    ...managed(canManageRoles, {
+      title: "Rollen",
+      href: workspaceRolesPath(id),
+      icon: "shield",
+    }),
+    ...managed(canManageMembers, {
+      title: "Zugriffe",
+      href: workspaceAccessPath(id),
+      icon: "key",
+      isInBar: true,
+    }),
+    // The right of owners alone, like renaming.
+    ...managed(canRename, {
+      title: "Öffentliche Freigaben",
+      href: workspacePublicSharesPath(id),
+      icon: "globe",
+    }),
+    // canRename: what makes an owner, who sets the rules.
+    ...managed(canRename || canInspect, {
+      title: "Persönliche Bereiche",
+      href: personalAreasPath(id),
+      icon: "lock",
+    }),
+  ];
+  const settings = [
+    ...managed(canManageSettings, {
+      title: "Allgemein",
+      href: workspaceSettingsPath(id),
+      icon: "settings",
+    }),
+    readable(canManageCatalogs, {
+      title: "Felder und Kataloge",
+      href: workspaceFieldsPath(id),
+      alsoAt: workspaceCatalogsPath(id),
+      icon: "columns",
+    }),
+    ...managed(canManageSettings, {
+      title: "Schutz vor Bots",
+      href: workspaceBotsPath(id),
+      icon: "shieldCheck",
+    }),
+  ];
+  // Everybody has the export, so on its own it is nothing that somebody manages.
+  const canManageAny = [...overview, ...people, ...settings].some(
+    ({ isReadOnly }) => !isReadOnly,
+  );
+  const exported = readable(canManageAny, {
+    title: "Export",
+    href: workspaceExportPath(id),
+    icon: "download",
   });
   return [
-    ...(canManageSettings
-      ? [entry("Allgemein", workspaceSettingsPath(id), "settings")]
-      : []),
-    ...(canViewUsage
-      ? [entry("Übersicht", workspaceUsagePath(id), "chartColumn")]
-      : []),
-    // The right of owners alone, like renaming.
-    ...(canRename
-      ? [entry("Öffentliche Freigaben", workspacePublicSharesPath(id), "globe")]
-      : []),
-    ...(canManageMembers
-      ? [entry("Mitglieder", workspaceMembersPath(id), "account")]
-      : []),
-    ...(canManageGroups
-      ? [entry("Gruppen", workspaceGroupsPath(id), "users")]
-      : []),
-    ...(canManageRoles
-      ? [entry("Rollen", workspaceRolesPath(id), "shield")]
-      : []),
-    ...(canManageMembers
-      ? [entry("Zugriffe", workspaceAccessPath(id), "key")]
-      : []),
-    // canRename: what makes an owner, who sets the rules.
-    ...(canRename || canInspect
-      ? [entry("Persönliche Bereiche", personalAreasPath(id), "lock")]
-      : []),
-    ...(canManageCatalogs
-      ? [
-          entry("Felder", workspaceFieldsPath(id), "columns"),
-          entry(
-            "Status und Typen",
-            workspaceCatalogsPath(id, "status"),
-            "taskDone",
-          ),
-          entry("Etiketten", workspaceCatalogsPath(id, "etiketten"), "tag"),
-          entry(
-            "Seitentypen",
-            workspaceCatalogsPath(id, "seitentypen"),
-            "file",
-          ),
-          entry("Synonyme", workspaceCatalogsPath(id, "synonyme"), "knowledge"),
-        ]
-      : []),
-    ...(canManageSettings
-      ? [entry("Schutz vor Bots", workspaceBotsPath(id), "shieldCheck")]
-      : []),
-    entry("Export", workspaceExportPath(id), "download"),
-  ];
+    { entries: overview },
+    { title: "Personen und Zugriff", entries: people },
+    { title: "Einstellungen", entries: [...settings, exported] },
+  ].filter(({ entries }) => entries.length > 0);
 }
 
-/** Areas that every member may read, for an account that finds them in no settings frame. */
-export const readableAreas = ({
-  id,
-  canManageGroups,
-  canManageCatalogs,
-}: NavWorkspace): SettingsEntry[] => [
-  ...(canManageGroups
-    ? []
-    : [
-        {
-          title: "Gruppen",
-          href: workspaceGroupsPath(id),
-          icon: "users" as const,
-        },
-      ]),
-  ...(canManageCatalogs
-    ? []
-    : [
-        {
-          title: "Felder",
-          href: workspaceFieldsPath(id),
-          icon: "columns" as const,
-        },
-        {
-          title: "Kataloge",
-          href: workspaceCatalogsPath(id, "status"),
-          icon: "tag" as const,
-        },
-      ]),
-];
+/** Where the administration of the workspace begins; undefined for an account without a right to it. */
+export const administrationStart = (workspace: NavWorkspace) =>
+  entriesOf(workspaceGroups(workspace)).find(({ isReadOnly }) => !isReadOnly);
+
+/** The areas that the account may only read. */
+export const readableAreas = (workspace: NavWorkspace) =>
+  entriesOf(workspaceGroups(workspace)).filter(({ isReadOnly }) => isReadOnly);
 
 /** What the frame of the instance leads to, in groups. */
 export const INSTANCE_GROUPS: readonly (readonly SettingsEntry[])[] = [
@@ -197,15 +217,19 @@ export function settingsFrame(
   workspaces: NavWorkspace[],
 ): SettingsFrame | null {
   if (within(pathname, ACCOUNT_PATH)) {
-    return { title: "Persönliche Einstellungen", entries: ACCOUNT };
+    return {
+      title: "Persönliche Einstellungen",
+      groups: [{ entries: ACCOUNT }],
+      isReadOnly: false,
+    };
   }
   for (const workspace of workspaces) {
-    const entries = workspaceSettings(workspace);
-    const isCatalogs =
-      workspace.canManageCatalogs &&
-      within(pathname, workspaceCatalogsPath(workspace.id));
-    if (isCatalogs || entries.some(({ href }) => within(pathname, href))) {
-      return { title: workspace.name, workspaceId: workspace.id, entries };
+    const groups = workspaceGroups(workspace);
+    const current = currentSetting(entriesOf(groups), pathname);
+    if (current) {
+      const { id, name } = workspace;
+      const isReadOnly = !!current.isReadOnly;
+      return { title: name, workspaceId: id, groups, isReadOnly };
     }
   }
   return null;
@@ -218,6 +242,9 @@ export function currentSetting(
 ): SettingsEntry | undefined {
   const address = settingsAddress(pathname);
   return entries
-    .filter(({ href }) => within(address, href))
+    .filter(
+      ({ href, alsoAt }) =>
+        within(address, href) || (!!alsoAt && within(address, alsoAt)),
+    )
     .sort((a, b) => b.href.length - a.href.length)[0];
 }

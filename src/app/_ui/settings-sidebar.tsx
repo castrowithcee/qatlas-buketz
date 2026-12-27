@@ -4,8 +4,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { AreaNav, NAV_ROW } from "./area-nav";
 import { Icon } from "./icons";
-import { settingsAddress, type SettingsFrame } from "./settings-nav";
-import { SymbolTile } from "./symbol";
+import { entriesOf, settingsAddress, type SettingsFrame } from "./settings-nav";
 import { TabNav } from "./tab-nav";
 
 type Props = {
@@ -14,38 +13,38 @@ type Props = {
   back: { href: string; title: string };
 };
 
-/** Takes the place of the sidebar on the settings pages. */
+/** The first line of the sidebar in a frame with a way back. */
+export const BackRow = ({
+  back,
+  collapse,
+}: Pick<Props, "back"> & {
+  /** The button that folds the sidebar. */
+  collapse: ReactNode;
+}) => (
+  <div className="flex items-center gap-1 p-2 pb-0">
+    <Link href={back.href} className={`${NAV_ROW} min-w-0 flex-1`}>
+      <Icon name="back" />
+      <span className="min-w-0 truncate">{back.title}</span>
+    </Link>
+    {collapse}
+  </div>
+);
+
+/** Takes the place of the sidebar in the settings of the own account. */
 export function SettingsSidebar({
   frame,
   pathname,
   back,
   collapse,
-}: Props & {
-  /** The button that folds the sidebar. */
-  collapse: ReactNode;
-}) {
+}: Props & { collapse: ReactNode }) {
   return (
     <>
-      <div className="flex items-center gap-1 p-2 pb-0">
-        <Link href={back.href} className={`${NAV_ROW} min-w-0 flex-1`}>
-          <Icon name="back" />
-          <span className="min-w-0 truncate">{back.title}</span>
-        </Link>
-        {collapse}
-      </div>
+      <BackRow back={back} collapse={collapse} />
       <div className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto p-2 pt-3">
-        <p className="text-faint flex items-center gap-1.5 px-2 pb-1 text-xs wrap-anywhere">
-          {frame.workspaceId && (
-            <SymbolTile
-              kind="workspace"
-              id={frame.workspaceId}
-              name={frame.title}
-              size="mark"
-            />
-          )}
-          <span className="min-w-0">{frame.title}</span>
+        <p className="text-faint px-2 pb-1 text-xs wrap-anywhere">
+          {frame.title}
         </p>
-        <AreaNav groups={[frame.entries]} pathname={pathname} />
+        <AreaNav groups={frame.groups} pathname={pathname} />
       </div>
     </>
   );
@@ -70,7 +69,10 @@ export function SettingsTabs({ frame, pathname, back }: Props) {
       </div>
       <TabNav
         label="Bereiche der Einstellungen"
-        items={frame.entries.map(({ title, href }) => ({ title, href }))}
+        items={entriesOf(frame.groups).map(({ title, href }) => ({
+          title,
+          href,
+        }))}
         current={settingsAddress(pathname)}
         className="px-4"
       />

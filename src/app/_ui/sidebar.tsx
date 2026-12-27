@@ -21,7 +21,7 @@ import { BaseLinks, ProjectLinks, TeamspaceLinks } from "./nav-places";
 import { AddPlace, useRowActions, type RowActions } from "./sidebar-actions";
 import { CountBadge, CountText } from "./nav-count";
 import { SymbolTile } from "./symbol";
-import { workspaceSettings } from "./settings-nav";
+import { administrationStart } from "./settings-nav";
 
 const ROW =
   "hover:bg-hover aria-[current]:bg-active rounded-control min-h-target relative flex w-full items-center gap-2 px-2 py-1 text-sm aria-[current]:font-semibold";
@@ -285,7 +285,7 @@ export function Sidebar({
 }) {
   const rows = useRowActions(selected, pathname);
   const restore = useRestoreWorkspace();
-  const settings = selected && workspaceSettings(selected)[0];
+  const administration = selected && administrationStart(selected);
   const entries = (section: NavEntry["section"]) =>
     navEntries(selected?.id ?? null, selected?.hasPersonal).filter(
       (entry) => entry.section === section,
@@ -342,10 +342,10 @@ export function Sidebar({
         {entries("rest").length > 0 && <div>{entries("rest").map(link)}</div>}
       </div>
       <div className="border-line flex flex-col gap-0.5 border-t p-2">
-        {settings && (
-          <Link href={settings.href} className={`${ROW} text-muted`}>
+        {administration && (
+          <Link href={administration.href} className={`${ROW} text-muted`}>
             <Icon name="settings" />
-            Einstellungen
+            Verwaltung
           </Link>
         )}
         <AccountMenu account={account} />

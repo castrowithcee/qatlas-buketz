@@ -104,6 +104,41 @@ test("keeps width, fold and folded groups over a reload", async ({
   ).toHaveCount(0);
 });
 
+test("offers a member no administration, but what can be read", async ({
+  page,
+  member,
+}) => {
+  await member.signIn();
+  await page.goto(member.project.path);
+  const sidebar = sidebarOf(page);
+  const menu = sidebar.getByRole("button", {
+    name: `Aktionen für ${member.workspace.name}`,
+    exact: true,
+  });
+  await hydrated(menu);
+  await expect(sidebar.getByRole("link", { name: "Verwaltung" })).toHaveCount(
+    0,
+  );
+  await menu.click();
+  await expect(page.getByRole("menuitem")).toHaveText([
+    "Gruppen",
+    "Felder und Kataloge",
+    "Export",
+    "Link kopieren",
+  ]);
+  await page.getByRole("menuitem", { name: "Gruppen" }).click();
+  await expect(page).toHaveURL(/\/gruppen$/);
+  const collapse = sidebar.getByRole("button", {
+    name: "Seitenleiste einklappen",
+  });
+  await hydrated(collapse);
+  await collapse.click();
+  // The folded sidebar takes its own sign away.
+  await expect(
+    page.getByText("Nur lesen", { exact: true }).filter({ visible: true }),
+  ).toHaveCount(1);
+});
+
 test("changes the workspace from Mehr on a phone", async ({ page, member }) => {
   const other = member.addWorkspace();
   await member.signIn();

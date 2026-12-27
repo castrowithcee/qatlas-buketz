@@ -190,10 +190,27 @@ describe("CatalogScreen", () => {
     expect(row("Shop")).toBeTruthy();
     expect(screen.queryByRole("button")).toBeNull();
     expect(screen.queryByRole("menu")).toBeNull();
-    expect(
-      screen.getByRole("navigation", { name: "Bereiche der Kataloge" }),
-    ).toBeTruthy();
   });
+
+  it.each([null, "forbidden"] as const)(
+    "leads to the fields and the other catalogs, denied: %s",
+    (denied) => {
+      render(screenOf([label("Shop")], denied));
+      const tabs = within(
+        screen.getByRole("navigation", { name: "Felder und Kataloge" }),
+      ).getAllByRole("link");
+      expect(
+        tabs.map((tab) => [tab.textContent, tab.getAttribute("href")]),
+      ).toEqual([
+        ["Felder", "/workspaces/w/felder"],
+        ["Status und Typen", "/workspaces/w/kataloge/status"],
+        ["Etiketten", "/workspaces/w/kataloge/etiketten"],
+        ["Seitentypen", "/workspaces/w/kataloge/seitentypen"],
+        ["Synonyme", "/workspaces/w/kataloge/synonyme"],
+      ]);
+      expect(tabs[2]!.getAttribute("aria-current")).toBe("page");
+    },
+  );
 
   it("asks before deleting synonyms and reports at the row", async () => {
     vi.mocked(deleteSynonymAction).mockResolvedValue({

@@ -1,9 +1,12 @@
 import Link from "next/link";
+import { useId } from "react";
 import { Icon } from "./icons";
-import { currentSetting, type SettingsEntry } from "./settings-nav";
+import { currentSetting, entriesOf, type SettingsGroup } from "./settings-nav";
 
 export const NAV_ROW =
   "hover:bg-hover rounded-control min-h-target flex w-full items-center gap-2 px-2 py-1 text-sm";
+
+export const READ_ONLY = "Nur lesen";
 
 /** The areas of a frame that takes the place of the sidebar, in groups. */
 export function AreaNav({
@@ -12,15 +15,31 @@ export function AreaNav({
   rowClass = `${NAV_ROW} text-muted aria-[current]:text-fg`,
   onOpen,
 }: {
-  groups: readonly (readonly SettingsEntry[])[];
+  groups: readonly SettingsGroup[];
   pathname: string;
   rowClass?: string;
   /** Before another page opens. */
   onOpen?: () => void;
 }) {
-  const current = currentSetting(groups.flat(), pathname);
-  return groups.map((entries) => (
-    <div key={entries[0]!.href} className="flex flex-col gap-0.5">
+  const id = useId();
+  const all = entriesOf(groups);
+  const current = currentSetting(all, pathname);
+  // Where nothing can be managed, the head of the frame says so for all of them.
+  const isMixed = all.some(({ isReadOnly }) => !isReadOnly);
+  return groups.map(({ title, entries }, at) => (
+    <div
+      key={entries[0]!.href}
+      {...(title && { role: "group", "aria-labelledby": `${id}-${at}` })}
+      className="flex flex-col gap-0.5"
+    >
+      {title && (
+        <p
+          id={`${id}-${at}`}
+          className="text-faint px-2 pb-1 text-xs in-[dialog]:px-3 in-[dialog]:pt-2 in-[dialog]:text-sm"
+        >
+          {title}
+        </p>
+      )}
       {entries.map((entry) => (
         <Link
           key={entry.href}
@@ -39,6 +58,11 @@ export function AreaNav({
           <span className="min-w-0 truncate in-[dialog]:whitespace-normal">
             {entry.title}
           </span>
+          {isMixed && entry.isReadOnly && (
+            <span className="text-faint ml-auto shrink-0 text-xs font-normal">
+              {READ_ONLY}
+            </span>
+          )}
         </Link>
       ))}
     </div>

@@ -23,6 +23,7 @@ import { TOTP_SETUP_PATH } from "@/lib/auth/routes";
 import { ENTRY_NAME_MAX_LENGTH } from "@/lib/catalogs/rules";
 import type { WorkspaceFields } from "@/lib/fields";
 import { hasOptions } from "@/lib/fields/value";
+import { CATALOGS_TITLE, CatalogTabs } from "../kataloge/catalog-tabs";
 import {
   changeEntryAction,
   changeFieldAction,
@@ -72,7 +73,7 @@ export function FieldScreen({
 
   return (
     <AppPage
-      title="Felder"
+      title={CATALOGS_TITLE}
       action={
         canManage && (
           <Button
@@ -87,6 +88,7 @@ export function FieldScreen({
         )
       }
     >
+      <CatalogTabs workspaceId={workspaceId} />
       {denied === "totp_required" && (
         <p className="text-sm">
           Zum Ändern brauchst du die Zwei-Faktor-Anmeldung.{" "}

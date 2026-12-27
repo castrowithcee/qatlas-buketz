@@ -39,7 +39,7 @@ import { DeletePlaceSheet, type DeletablePlace } from "./delete-place";
 import { useOwnPlaces } from "./own-places";
 import { TeamspaceShareSheet } from "./public-share-section";
 import { Rename } from "./rename";
-import { readableAreas, workspaceSettings } from "./settings-nav";
+import { administrationStart, readableAreas } from "./settings-nav";
 import { SYMBOL, useSymbolWindow } from "./symbol-window";
 import { useTableActions } from "./table-menu";
 import { useScript } from "./use-script";
@@ -418,6 +418,7 @@ export function useRowActions(
     );
   }
 
+  const administration = workspace && administrationStart(workspace);
   return {
     create,
     field,
@@ -434,13 +435,15 @@ export function useRowActions(
           name={workspace.name}
           items={[
             ...(workspace.canRename ? [SYMBOL] : []),
-            ...workspaceSettings(workspace)
-              .slice(0, 1)
-              .map(({ href }) => ({
-                id: href,
-                label: "Einstellungen",
-                icon: "settings" as const,
-              })),
+            ...(administration
+              ? [
+                  {
+                    id: administration.href,
+                    label: "Verwaltung",
+                    icon: "settings" as const,
+                  },
+                ]
+              : []),
             ...(workspace.canManageMembers
               ? [
                   {

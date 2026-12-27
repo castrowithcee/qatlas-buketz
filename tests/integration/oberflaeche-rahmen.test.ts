@@ -232,6 +232,91 @@ describe("the app frame", () => {
   });
 });
 
+describe("the areas of a workspace", () => {
+  const readable = [
+    ...["gruppen", "felder", "kataloge", "kataloge/status"],
+    ...["kataloge/etiketten", "kataloge/seitentypen", "kataloge/synonyme"],
+    "einstellungen/export",
+  ];
+  const managed = [
+    ...["einstellungen", "einstellungen/uebersicht", "einstellungen/bots"],
+    ...["mitglieder", "rollen", "zugriffe"],
+  ];
+  const owned = [
+    "einstellungen/freigaben",
+    ...["persoenliche-bereiche", "persoenliche-bereiche/protokoll"],
+  ];
+  const at = (path: string) => `/workspaces/${ws.own}/${path}`;
+  const status = async (path: string, who: Name) =>
+    (
+      await fetch(new URL(at(path), baseUrl), {
+        headers: { Cookie: cookies[who] },
+        redirect: "manual",
+      })
+    ).status;
+  /** Those of the list that the page links to. */
+  const linked = (html: string, paths: string[]) =>
+    paths.filter((path) => html.includes(`href="${at(path)}"`));
+
+  it("answer each account at every address as its rights say", async () => {
+    for (const [who, answers] of [
+      ["boss", [200, 200, 200]],
+      ["admin", [200, 200, 404]],
+      ["plain", [200, 404, 404]],
+      ["reader", [200, 404, 404]],
+      ["guest", [200, 404, 404]],
+      ["foreign", [404, 404, 404]],
+      ["nowhere", [404, 404, 404]],
+    ] as const) {
+      for (const [index, paths] of [readable, managed, owned].entries()) {
+        for (const path of paths) {
+          expect(await status(path, who), `${who} ${path}`).toBe(
+            answers[index],
+          );
+        }
+      }
+    }
+    // An admin without a second factor sets it up first.
+    for (const path of ["gruppen", ...managed]) {
+      expect(await status(path, "manager"), path).toBe(307);
+    }
+  });
+
+  it("are listed for whoever manages them", async () => {
+    const owner = await page(at("gruppen"), "boss");
+    expect(linked(owner, managed)).toEqual(managed);
+    expect(linked(owner, owned)).toEqual(owned.slice(0, 2));
+    const admin = await page(at("gruppen"), "admin");
+    expect(linked(admin, managed)).toEqual(managed);
+    expect(linked(admin, owned)).toEqual([]);
+    for (const html of [owner, admin]) {
+      expect(html).toContain(">Verwaltung<");
+      expect(html).not.toContain(">Nur lesen<");
+    }
+  });
+
+  it("show members and guests what they may read and nothing else", async () => {
+    for (const who of ["plain", "reader", "guest"] as const) {
+      for (const path of ["gruppen", "kataloge/status"]) {
+        const html = await page(at(path), who);
+        expect(html, `${who} ${path}`).toContain(">Nur lesen<");
+        expect(html, `${who} ${path}`).not.toContain(">Verwaltung<");
+        expect(
+          linked(html, ["gruppen", "felder", "einstellungen/export"]),
+          `${who} ${path}`,
+        ).toHaveLength(3);
+        expect(linked(html, [...managed, ...owned]), who).toEqual([]);
+      }
+    }
+    for (const who of ["foreign", "nowhere"] as const) {
+      const html = await page("/hinweise", who);
+      expect(linked(html, [...readable, ...managed, ...owned]), who).toEqual(
+        [],
+      );
+    }
+  });
+});
+
 describe("the project areas", () => {
   const below = [
     "",
