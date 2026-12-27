@@ -37,7 +37,7 @@ export function RecentSection({
       ) : (
         <ul className="border-rule border-b">
           {lines.map((line) => {
-            const row = toLogRow(line, workspaceId);
+            const row = toLogRow(line, workspaceId, timeZone);
             const { date, time } = toLocalTime(row.at, timeZone);
             return (
               <li key={row.id}>

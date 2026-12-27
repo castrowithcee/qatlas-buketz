@@ -1,10 +1,10 @@
 import Link from "next/link";
-import { readable } from "@/app/(app)/admin/protokoll/rows";
 import { actorLabel } from "@/lib/tasks/actor-label";
 import type { AuditContent, AuditLine, AuditPlace } from "@/lib/audit";
 import { placeHomePath, TRASH_PATH } from "@/lib/auth/routes";
 import { auditAction, auditKind } from "@/app/_ui/audit-labels";
 import type { LogDetail, LogRow } from "@/app/_ui/log/log";
+import { changeOf, NO_PERMISSION, placeName } from "./change";
 
 /** What an open line shows of one content. Nothing in it that the reader may not know. */
 export type ContentView = {
@@ -20,30 +20,14 @@ export type AuditRow = LogRow & {
   trash?: string;
 };
 
-export const NO_PERMISSION = "Keine Berechtigung";
-
-function placeName(place: AuditPlace): string {
-  if (place.state === "hidden") return NO_PERMISSION;
-  return place.name ?? "Gelöschter Ort";
-}
-
-function change(content: AuditContent): ContentView["change"] {
-  const { before, after } = content;
-  if (!before && !after) return undefined;
-  const words = auditKind(content.kind).value ?? readable;
-  return {
-    before: before ? words(before) : "Nichts",
-    after: after ? words(after) : "Nichts",
-  };
-}
-
 /** The facts about a content besides its name. line: the place that the line names already. */
 function notes(content: AuditContent, line: AuditPlace | null): string[] {
   const { version, contents, places, gone } = content;
   return [
     version === null ? "" : `Version ${version}`,
     contents ? `mit ${contents} ${contents === 1 ? "Inhalt" : "Inhalten"}` : "",
-    places.some(({ id }) => id !== line?.id)
+    // Of what moved, the change names them.
+    !content.from && places.some(({ id }) => id !== line?.id)
       ? places.map(placeName).join(", ")
       : "",
     gone ? "Endgültig gelöscht" : "",
@@ -52,21 +36,38 @@ function notes(content: AuditContent, line: AuditPlace | null): string[] {
 
 export function contentView(
   content: AuditContent,
+  action: string,
+  timeZone: string,
   line: AuditPlace | null = null,
 ): ContentView {
   const kind = auditKind(content.kind).name;
   if (content.hidden) return { name: NO_PERMISSION, notes: [kind] };
   return {
-    name: content.title ?? "Ohne Namen",
+    name: content.title ?? (action === "settings" ? kind : "Ohne Namen"),
     notes: [kind, ...notes(content, line)],
-    change: change(content),
+    change: changeOf(content, action, timeZone),
   };
+}
+
+/** A share begins, changes or ends, and with several contents each may do another of them. */
+function sharing(count: number, content: AuditContent | null): string {
+  if (count !== 1) {
+    return `hat den öffentlichen Zugang zu ${count} Inhalten geändert`;
+  }
+  const what = content?.title ? `„${content.title}“` : "einem Inhalt";
+  if (!content || content.hidden || (content.before && content.after)) {
+    return `hat den öffentlichen Zugang zu ${what} geändert`;
+  }
+  return content.after
+    ? `hat ${content.title ? what : "einen Inhalt"} öffentlich freigegeben`
+    : `hat den öffentlichen Zugang zu ${what} beendet`;
 }
 
 /** What happened, after the name of who did it. */
 function sentence({ action, count, kinds, content }: AuditLine): string {
   const [first] = kinds;
   const final = action === "deleted" && kinds.every((kind) => kind.final);
+  if (action === "shared") return sharing(count, content);
   const verb = `${final ? "endgültig " : ""}${auditAction(action).verb}`;
   if (count !== 1) {
     const one = kinds.every(({ kind }) => kind === first?.kind);
@@ -122,10 +123,14 @@ const REASONS = {
   unused: "Nichts hat es mehr verwendet",
 };
 
-function details(line: AuditLine, workspaceId: string): LogDetail[] {
+function details(
+  line: AuditLine,
+  workspaceId: string,
+  timeZone: string,
+): LogDetail[] {
   const { place, reason, content } = line;
   const way = channel(line);
-  const view = content && contentView(content, place);
+  const view = content && contentView(content, line.action, timeZone, place);
   return [
     ...(way ? [{ label: "Kanal", value: way }] : []),
     ...(reason ? [{ label: "Grund", value: REASONS[reason] }] : []),
@@ -159,7 +164,11 @@ function trashOf({ place, actor }: AuditLine, workspaceId: string): string {
   return `${TRASH_PATH}?${query}`;
 }
 
-export function toLogRow(line: AuditLine, workspaceId: string): AuditRow {
+export function toLogRow(
+  line: AuditLine,
+  workspaceId: string,
+  timeZone: string,
+): AuditRow {
   // What may be restored is only known when the line opens.
   const restorable =
     line.action === "deleted" && line.kinds.some((kind) => !kind.final);
@@ -177,10 +186,16 @@ export function toLogRow(line: AuditLine, workspaceId: string): AuditRow {
           ? "API"
           : "App",
     ],
-    details: details(line, workspaceId),
+    details: details(line, workspaceId, timeZone),
     contents:
       line.content && (!restorable || line.content.hidden)
-        ? [contentView(line.content, line.place)]
+        ? [
+            {
+              ...contentView(line.content, line.action, timeZone, line.place),
+              // It stands among the details.
+              change: undefined,
+            },
+          ]
         : null,
     ...(restorable && { trash: trashOf(line, workspaceId) }),
   };

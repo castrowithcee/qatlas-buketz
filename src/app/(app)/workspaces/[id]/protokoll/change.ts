@@ -1,0 +1,86 @@
+import type { AuditContent, AuditPlace } from "@/lib/audit";
+import { toLocalTime } from "@/lib/tasks/local-time";
+import { readable } from "@/app/(app)/admin/protokoll/rows";
+import { auditKind } from "@/app/_ui/audit-labels";
+
+export const NO_PERMISSION = "Keine Berechtigung";
+const NOT_PUBLIC = "Nicht öffentlich";
+
+export function placeName(place: AuditPlace): string {
+  if (place.state === "hidden") return NO_PERMISSION;
+  return place.name ?? "Gelöschter Ort";
+}
+
+type Value = Record<string, unknown>;
+
+/** What is public, from the state that the audit log keeps of it. */
+function publicState(state: Value, timeZone: string): string {
+  switch (state.public) {
+    case "link":
+      return `Öffentlicher Link, Suchmaschinen ${state.searchable ? "erlaubt" : "ausgeschlossen"}`;
+    case "domain":
+      return `Eigene Domain ${readable(state.domain)}`;
+    case "base":
+      return `Base auf einer öffentlichen Seite: ${placeName(state.base as AuditPlace)}`;
+    case "app":
+      return [
+        "Öffentliche App",
+        state.dailyEntries &&
+          `höchstens ${String(state.dailyEntries)} neue Einträge pro Tag`,
+        state.addressEntries &&
+          `höchstens ${String(state.addressEntries)} je Adresse`,
+        state.editLinks
+          ? `Ändern über Link${state.editDays ? ` für ${String(state.editDays)} Tage` : ""}`
+          : "Ändern über Link aus",
+      ]
+        .filter(Boolean)
+        .join(", ");
+    case "guests": {
+      const end =
+        typeof state.expiresAt === "string"
+          ? toLocalTime(state.expiresAt, timeZone)
+          : null;
+      return [
+        "Link für Gäste",
+        state.mayDraw ? "Zeichnen erlaubt" : "nur ansehen",
+        end && `bis ${end.date.split("-").reverse().join(".")}, ${end.time}`,
+      ]
+        .filter(Boolean)
+        .join(", ");
+    }
+    default:
+      return readable(state);
+  }
+}
+
+/** Where in the tree of its place a page, file or folder was. */
+function within(value: Value): string | undefined {
+  const at = "parent" in value ? value.parent : value.folder;
+  if (at === undefined) return undefined;
+  if (at === null) return "Oberste Ebene";
+  return (at as { title: string | null }).title ?? NO_PERMISSION;
+}
+
+/** What was before and is since, in words. */
+export function changeOf(
+  { kind, before, after, from, to }: AuditContent,
+  action: string,
+  timeZone: string,
+): { before: string; after: string } | undefined {
+  if (!before && !after) {
+    if (!from || !to) return undefined;
+    const names = (places: AuditPlace[]) =>
+      places.map(placeName).join(", ") || "Nichts";
+    return { before: names(from), after: names(to) };
+  }
+  if (action === "shared") {
+    const state = (value: Value | null) =>
+      value ? publicState(value, timeZone) : NOT_PUBLIC;
+    return { before: state(before), after: state(after) };
+  }
+  const words = (value: Value | null) =>
+    value
+      ? (within(value) ?? (auditKind(kind).value ?? readable)(value))
+      : "Nichts";
+  return { before: words(before), after: words(after) };
+}

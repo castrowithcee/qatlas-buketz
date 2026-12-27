@@ -1,3 +1,4 @@
+import { getTimeZone } from "@/lib/accounts/time-zone";
 import {
   auditContentCursorSchema,
   auditLineCursorSchema,
@@ -52,7 +53,7 @@ export async function readLines(
   });
   if (page.status !== "ok") return null;
   return {
-    items: page.items.map((line) => toLogRow(line, workspaceId)),
+    items: page.items.map((line) => toLogRow(line, workspaceId, timeZone)),
     next: page.next && encodeCursor(page.next),
   };
 }
@@ -88,12 +89,14 @@ export async function readDeletions(
     after: cursor,
   });
   if (page.status !== "ok") return null;
-  const deleted = found.line.action === "deleted";
+  const { action } = found.line;
+  const deleted = action === "deleted";
   return {
     contents: page.items,
     states: deleted
       ? await trashStates(actor, workspaceId, page.items)
       : page.items.map(() => undefined),
+    action,
     deleted,
     next: page.next && encodeCursor(page.next),
   };
@@ -133,11 +136,12 @@ export async function readContents(
 } | null> {
   const page = await readDeletions(actor, workspaceId, lineId, after);
   if (!page) return null;
+  const timeZone = await getTimeZone(actor);
   return {
     items: page.contents.map((content, index) => ({
       // A hidden content has no id of its own.
       id: `${after ?? ""} ${index}`,
-      ...contentView(content),
+      ...contentView(content, page.action, timeZone),
       trash: page.states[index],
     })),
     next: page.next,

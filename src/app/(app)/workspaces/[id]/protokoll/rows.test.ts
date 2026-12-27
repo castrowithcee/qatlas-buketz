@@ -23,6 +23,8 @@ const content = (more: Partial<AuditContent>): AuditContent => ({
   before: null,
   after: null,
   places: [],
+  from: null,
+  to: null,
   ...more,
 });
 
@@ -48,7 +50,7 @@ const line = (more: Partial<AuditLine>): AuditLine => ({
 
 describe("toLogRow", () => {
   it("names agent, content and channel", () => {
-    expect(toLogRow(line({}), "w")).toMatchObject({
+    expect(toLogRow(line({}), "w", "UTC")).toMatchObject({
       who: "Agent ‚Nachtlauf‘ für Mira",
       what: "hat die Aufgabe „Angebot“ gelöscht",
       cells: ["", "API"],
@@ -63,6 +65,7 @@ describe("toLogRow", () => {
         content: content({ hidden: true, id: null, title: null }),
       }),
       "w",
+      "UTC",
     );
     expect(row.what).toBe("hat eine Aufgabe gelöscht");
     expect(row.cells?.[0]).toBe("Keine Berechtigung");
@@ -74,7 +77,7 @@ describe("toLogRow", () => {
   it("counts several and speaks of unknown kinds", () => {
     const kinds = [{ kind: "rocket", final: true, count: 3 }] as never;
     expect(
-      toLogRow(line({ count: 3, kinds, content: null }), "w"),
+      toLogRow(line({ count: 3, kinds, content: null }), "w", "UTC"),
     ).toMatchObject({
       what: "hat 3 Inhalte endgültig gelöscht",
       contents: null,
@@ -94,12 +97,77 @@ describe("toLogRow", () => {
         }),
       }),
       "w",
+      "UTC",
     );
     expect(row.what).toBe("hat die Aufbewahrung des Protokolls geändert");
     expect(row.details).toContainEqual({
       label: "Änderung",
       before: "24 Monate",
       after: "1 Monat",
+    });
+  });
+
+  it("names both sides of a move and never a hidden one", () => {
+    const place = {
+      state: "available",
+      id: "p",
+      kind: "project",
+      name: "Katalog",
+    } as const;
+    const moved = (more: Partial<AuditContent>) =>
+      toLogRow(
+        line({ action: "moved", place, content: content(more) }),
+        "w",
+        "UTC",
+      );
+    const row = moved({ places: [place], from: [place], to: [HIDDEN] });
+    expect(row.what).toBe("hat die Aufgabe „Angebot“ verschoben");
+    expect(row.details).toContainEqual({
+      label: "Änderung",
+      before: "Katalog",
+      after: "Keine Berechtigung",
+    });
+    expect(
+      moved({
+        kind: "page",
+        before: { parent: null },
+        after: { parent: { id: null, title: null } },
+      }).details,
+    ).toContainEqual({
+      label: "Änderung",
+      before: "Oberste Ebene",
+      after: "Keine Berechtigung",
+    });
+  });
+
+  it("tells whether a share begins, changes or ends", () => {
+    const link = (searchable: boolean) => ({ public: "link", searchable });
+    const guests = {
+      public: "guests",
+      mayDraw: true,
+      expiresAt: "2027-01-31T23:30:00.000Z",
+    };
+    const shared = (before: object | null, after: object | null) =>
+      toLogRow(
+        line({
+          action: "shared",
+          content: content({ before, after } as Partial<AuditContent>),
+        }),
+        "w",
+        "Europe/Berlin",
+      );
+    expect(shared(null, link(false)).what).toBe(
+      "hat „Angebot“ öffentlich freigegeben",
+    );
+    expect(shared(link(false), link(true)).what).toBe(
+      "hat den öffentlichen Zugang zu „Angebot“ geändert",
+    );
+    const ended = shared(guests, null);
+    expect(ended.what).toBe("hat den öffentlichen Zugang zu „Angebot“ beendet");
+    expect(ended.details).toContainEqual({
+      label: "Änderung",
+      before: "Link für Gäste, Zeichnen erlaubt, bis 01.02.2027, 00:30",
+      after: "Nicht öffentlich",
     });
   });
 });

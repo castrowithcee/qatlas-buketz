@@ -125,7 +125,7 @@ export default async function WorkspaceLogPage({
       ? await getAuditLine(actor, id, single)
       : null;
     first = {
-      items: found?.status === "ok" ? [toLogRow(found.line, id)] : [],
+      items: found?.status === "ok" ? [toLogRow(found.line, id, timeZone)] : [],
       next: null,
     };
   } else {
