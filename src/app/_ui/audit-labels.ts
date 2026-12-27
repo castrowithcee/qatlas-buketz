@@ -1,0 +1,111 @@
+/** The German words for the kinds of the audit log of a workspace. A new kind gets its entry here. */
+
+import type { AuditAction, AuditKind } from "@/lib/audit";
+
+type ActionLabel = { name: string; verb: string };
+
+export const AUDIT_ACTION_LABELS: Record<AuditAction, ActionLabel> = {
+  deleted: { name: "Gelöscht", verb: "gelöscht" },
+  restored: { name: "Wiederhergestellt", verb: "wiederhergestellt" },
+  moved: { name: "Verschoben", verb: "verschoben" },
+  exported: { name: "Exportiert", verb: "exportiert" },
+  shared: { name: "Freigegeben", verb: "freigegeben" },
+  members: { name: "Mitglieder", verb: "geändert" },
+  roles: { name: "Rollen", verb: "geändert" },
+  groups: { name: "Gruppen", verb: "geändert" },
+  access: { name: "Zugriffe", verb: "geändert" },
+  tokens: { name: "Tokens", verb: "geändert" },
+  settings: { name: "Einstellungen", verb: "geändert" },
+};
+
+type KindLabel = {
+  name: string;
+  /** In the accusative, with the definite and the indefinite article, and of several. */
+  the: string;
+  a: string;
+  many: string;
+  /** A value before or after a change in words. */
+  value?: (value: Record<string, unknown>) => string;
+};
+
+const label = (
+  name: string,
+  the: string,
+  a: string,
+  many: string,
+): KindLabel => ({ name, the, a, many });
+
+const RETENTION = "die Aufbewahrung des Protokolls";
+
+const KIND_LABELS: Record<AuditKind, KindLabel> = {
+  task: label("Aufgabe", "die Aufgabe", "eine Aufgabe", "Aufgaben"),
+  comment: label(
+    "Kommentar",
+    "den Kommentar zu",
+    "einen Kommentar",
+    "Kommentare",
+  ),
+  page: label("Seite", "die Seite", "eine Seite", "Seiten"),
+  board: label("Board", "das Board", "ein Board", "Boards"),
+  file: label("Datei", "die Datei", "eine Datei", "Dateien"),
+  file_version: label(
+    "Frühere Version einer Datei",
+    "eine frühere Version der Datei",
+    "eine frühere Version einer Datei",
+    "Versionen",
+  ),
+  folder: label("Ordner", "den Ordner", "einen Ordner", "Ordner"),
+  base_table: label("Tabelle", "die Tabelle", "eine Tabelle", "Tabellen"),
+  base_field: label("Feld", "das Feld", "ein Feld", "Felder"),
+  base_entry: label("Eintrag", "den Eintrag", "einen Eintrag", "Einträge"),
+  entry_comment: label(
+    "Kommentar",
+    "den Kommentar zu",
+    "einen Kommentar",
+    "Kommentare",
+  ),
+  app: label("App", "die App", "eine App", "Apps"),
+  project: label("Projekt", "das Projekt", "ein Projekt", "Projekte"),
+  teamspace: label(
+    "Teamspace",
+    "den Teamspace",
+    "einen Teamspace",
+    "Teamspaces",
+  ),
+  base: label("Base", "die Base", "eine Base", "Bases"),
+  workspace: label(
+    "Workspace",
+    "den Workspace",
+    "einen Workspace",
+    "Workspaces",
+  ),
+  member: label("Mitglied", "das Mitglied", "ein Mitglied", "Mitglieder"),
+  invitation: label(
+    "Einladung",
+    "die Einladung",
+    "eine Einladung",
+    "Einladungen",
+  ),
+  role: label("Rolle", "die Rolle", "eine Rolle", "Rollen"),
+  group: label("Gruppe", "die Gruppe", "eine Gruppe", "Gruppen"),
+  audit_retention: {
+    ...label(
+      "Aufbewahrung des Protokolls",
+      RETENTION,
+      RETENTION,
+      "Aufbewahrungen",
+    ),
+    value: ({ months }) => `${months} ${months === 1 ? "Monat" : "Monate"}`,
+  },
+};
+
+const UNKNOWN = label("Inhalt", "den Inhalt", "einen Inhalt", "Inhalte");
+
+// The database may name a kind that this code does not know yet.
+export const auditKind = (kind: string): KindLabel =>
+  Object.hasOwn(KIND_LABELS, kind) ? KIND_LABELS[kind as AuditKind] : UNKNOWN;
+
+export const auditAction = (action: string): ActionLabel =>
+  Object.hasOwn(AUDIT_ACTION_LABELS, action)
+    ? AUDIT_ACTION_LABELS[action as AuditAction]
+    : { name: "Sonstiges", verb: "geändert" };

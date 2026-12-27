@@ -49,6 +49,9 @@ export function AreaBar({
     >
       {entries
         .filter(({ isInBar }) => isInBar)
+        .sort(
+          (a, b) => Number(a.isInBar === "last") - Number(b.isInBar === "last"),
+        )
         .map(({ title, href, icon }) => (
           <BarLink
             key={href}

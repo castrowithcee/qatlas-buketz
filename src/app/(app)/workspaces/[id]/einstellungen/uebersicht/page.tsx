@@ -2,11 +2,13 @@ import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { AppPage } from "@/app/_ui/app-page";
 import { getTimeZone } from "@/lib/accounts/time-zone";
+import { listAuditLines } from "@/lib/audit";
 import { requireSession } from "@/lib/auth/page";
 import { TOTP_SETUP_PATH } from "@/lib/auth/routes";
 import { getExternalAccess } from "@/lib/workspaces/external-access";
 import { getWorkspaceUsage } from "@/lib/workspaces/usage";
 import { currentActor } from "../../../../own-workspaces";
+import { RECENT_LINES, RecentSection } from "./recent-section";
 import { UsageView } from "./usage-view";
 
 export const metadata: Metadata = { title: "Übersicht – Buketz" };
@@ -25,14 +27,34 @@ export default async function WorkspaceUsagePage({
   const external = await getExternalAccess(actor, id);
   if (external.status !== "ok") notFound();
 
+  // Refused without audit.view: then there is no section.
+  const recent = await listAuditLines(actor, id, {
+    limit: RECENT_LINES,
+    after: null,
+  });
+  const timeZone = await getTimeZone(actor);
+
   return (
     <AppPage title="Übersicht">
-      <UsageView
-        workspaceId={id}
-        usage={result.usage}
-        external={external.access}
-        timeZone={await getTimeZone(actor)}
-      />
+      {/* Room for the two columns, which the narrow page has not. */}
+      <div data-wide className="flex w-full max-w-[67.5rem] flex-col gap-6">
+        <UsageView
+          workspaceId={id}
+          usage={result.usage}
+          external={external.access}
+          timeZone={timeZone}
+          recent={
+            recent.status === "ok" && (
+              <RecentSection
+                workspaceId={id}
+                lines={recent.items}
+                now={new Date().toISOString()}
+                timeZone={timeZone}
+              />
+            )
+          }
+        />
+      </div>
     </AppPage>
   );
 }

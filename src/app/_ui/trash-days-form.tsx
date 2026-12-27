@@ -10,7 +10,9 @@ import { daysLabel, type TrashFormState } from "./trash-days";
 
 const subscribe = () => () => {};
 
-/** How long the trash keeps something: a few presets, an own number of days, maybe without end. */
+const DAYS = { label: daysLabel, own: "Eigene Anzahl Tage" };
+
+/** How long something is kept: a few presets, an own number, maybe without end. In days unless `unit` says otherwise. */
 export function TrashDaysForm({
   action,
   label,
@@ -21,6 +23,7 @@ export function TrashDaysForm({
   unlimited,
   warnAbove,
   inline = false,
+  unit = DAYS,
 }: {
   action: (previous: TrashFormState, form: FormData) => Promise<TrashFormState>;
   label: string;
@@ -34,6 +37,8 @@ export function TrashDaysForm({
   warnAbove?: number;
   /** In a row that already names it: choice and button share a line. */
   inline?: boolean;
+  /** How a preset reads and what the own number counts. */
+  unit?: { label: (value: number) => string; own: string };
 }) {
   const [state, send, pending] = useActionState(action, null);
   // Without JavaScript nothing can follow the choice, so everything stays visible.
@@ -72,9 +77,9 @@ export function TrashDaysForm({
   const options = [
     ...presets.map((value) => ({
       id: String(value),
-      name: daysLabel(value),
+      name: unit.label(value),
     })),
-    { id: "own", name: "Eigene Anzahl Tage" },
+    { id: "own", name: unit.own },
     ...(unlimited ? [{ id: "unlimited", name: "Unbegrenzt" }] : []),
   ];
   return (
@@ -106,7 +111,7 @@ export function TrashDaysForm({
       </div>
       <div className="w-full" hidden={interactive && !own}>
         <Field
-          label="Eigene Anzahl Tage"
+          label={unit.own}
           name="own"
           type="number"
           inputMode="numeric"
