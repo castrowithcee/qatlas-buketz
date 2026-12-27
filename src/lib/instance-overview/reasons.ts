@@ -15,6 +15,10 @@ export const STATUSES = [
 ] as const;
 export type ServiceStatus = (typeof STATUSES)[number];
 
+/** What the overview counts as a trouble. */
+export const isTrouble = (status: ServiceStatus) =>
+  status === "warning" || status === "error";
+
 /** In the order in which they are shown. */
 export const SERVICE_LABELS = {
   database: "Datenbank",

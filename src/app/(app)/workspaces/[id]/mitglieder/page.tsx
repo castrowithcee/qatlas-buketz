@@ -3,11 +3,13 @@ import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { requireSession } from "@/lib/auth/page";
 import { SIGN_IN_PATH, TOTP_SETUP_PATH } from "@/lib/auth/routes";
+import { getMemberAccessCounts } from "@/lib/access";
 import { listMembers } from "@/lib/workspaces/members";
 import { AppPage } from "@/app/_ui/app-page";
 import { InspectionBars } from "@/app/_ui/inspection/bars";
 import { loadInspections } from "@/app/_ui/inspection/data";
 import { currentActor } from "../../../own-workspaces";
+import { accessCount } from "../zugriffe/view";
 import { InviteButton, MemberTable } from "./member-forms";
 
 export const metadata: Metadata = { title: "Mitglieder – Buketz" };
@@ -42,6 +44,17 @@ export default async function MembersPage({
   const { members, roles, invitations } = result;
   const actor = await currentActor();
   const inspections = actor && (await loadInspections(actor, id));
+  const access = actor && (await getMemberAccessCounts(actor, id));
+  const accessOf = (userId: string) =>
+    access?.status === "ok"
+      ? accessCount(
+          access.counts.get(userId) ?? {
+            placeCount: 0,
+            appCount: 0,
+            pageCount: 0,
+          },
+        )
+      : undefined;
   return (
     <AppPage
       title="Mitglieder"
@@ -50,25 +63,31 @@ export default async function MembersPage({
       {inspections && (
         <InspectionBars workspaceId={id} bars={inspections.bars} />
       )}
-      <MemberTable
-        opening={inspections?.opening ?? null}
-        accountId={session.user.id}
-        workspaceId={id}
-        readAt={readAt}
-        roles={roles}
-        members={members.map((member) => ({ ...member, id: member.userId }))}
-        invitations={invitations.map(
-          ({ id, email, roleName, expiresAt, expired, canChange }) => ({
-            id,
-            email,
-            roleName,
-            validity: expired
-              ? "abgelaufen"
-              : `gültig bis ${date.format(expiresAt)}`,
-            canChange,
-          }),
-        )}
-      />
+      <div data-wide className="min-w-0">
+        <MemberTable
+          opening={inspections?.opening ?? null}
+          accountId={session.user.id}
+          workspaceId={id}
+          readAt={readAt}
+          roles={roles}
+          members={members.map((member) => ({
+            ...member,
+            id: member.userId,
+            access: accessOf(member.userId),
+          }))}
+          invitations={invitations.map(
+            ({ id, email, roleName, expiresAt, expired, canChange }) => ({
+              id,
+              email,
+              roleName,
+              validity: expired
+                ? "abgelaufen"
+                : `gültig bis ${date.format(expiresAt)}`,
+              canChange,
+            }),
+          )}
+        />
+      </div>
     </AppPage>
   );
 }

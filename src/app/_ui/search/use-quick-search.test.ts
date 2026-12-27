@@ -33,3 +33,16 @@ it("opens for a key pressed before the page was hydrated, and only once", async 
   unmount();
   expect(press()).toBe(false);
 });
+
+it("stays shut where it is off", async () => {
+  const { result, rerender, unmount } = renderHook(
+    (isOff: boolean) => useQuickSearch("/a", isOff),
+    { initialProps: true },
+  );
+  expect(press()).toBe(false);
+  expect(result.current.Dialog).toBeUndefined();
+  rerender(false);
+  act(() => void press());
+  await waitFor(() => expect(result.current.Dialog).toBe(QuickSearch));
+  unmount();
+});
