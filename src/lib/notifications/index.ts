@@ -151,6 +151,7 @@ export function listNotifications(
               CASE WHEN n.comment_id IS NOT NULL THEN ${entryActor("c")}
                    WHEN n.inspection_event_id IS NOT NULL AND n.actor_id IS NULL THEN NULL
                    WHEN COALESCE(n.public_domain_id, n.public_app_id) IS NOT NULL THEN NULL
+                   WHEN n.event IN ('deadline_near', 'deadline_overdue') THEN NULL
                    WHEN n.base_comment_id IS NOT NULL THEN ${entryActor("bc")}
                    WHEN n.knows THEN ${entryActor("n", "actor_id")} END AS actor,
               COALESCE(n.workspace_id, t.workspace_id, p.workspace_id, g.workspace_id, b.workspace_id) AS "workspaceId",
