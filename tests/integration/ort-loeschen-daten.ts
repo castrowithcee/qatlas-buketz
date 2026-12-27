@@ -28,7 +28,7 @@ export const ws = { own: randomUUID(), other: randomUUID() };
 
 export type Kind = "project" | "teamspace" | "base";
 export const KINDS: Kind[] = ["project", "teamspace", "base"];
-export type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+export type Method = "GET" | "HEAD" | "POST" | "PUT" | "PATCH" | "DELETE";
 /** A person with a session, or the agent of one with a token. */
 export type Who = Name | `${Name}Agent`;
 type Row = Record<string, unknown> & { id: string; version: number };

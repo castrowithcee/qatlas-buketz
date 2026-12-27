@@ -48,6 +48,8 @@ export const AUDIT_KINDS = [
   "project",
   "teamspace",
   "base",
+  /** An export of all of it that held no place. */
+  "workspace",
   "audit_retention",
   "member",
   "invitation",
@@ -112,7 +114,7 @@ export type AuditContent = {
   title: string | null;
   /** Of a version of a file. */
   version: number | null;
-  /** How much was in a place or table. */
+  /** How much was in a place or table, or in an export. */
   contents: number | null;
   /**
    * What changed, as far as the kind tells it: of moved within a place {parent} or {folder}, of

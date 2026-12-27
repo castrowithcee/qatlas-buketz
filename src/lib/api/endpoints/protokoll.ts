@@ -16,11 +16,11 @@ import { workspaceParamsSchema } from "./zugriff";
 
 const action = z.enum(AUDIT_ACTIONS).meta({
   description:
-    "deleted, restored, moved, exported and shared are about contents, the others about the administration of the workspace.",
+    "deleted, restored, moved, exported and shared are about contents, the others about the administration of the workspace. An export is told before its first byte leaves, so also one that broke off.",
 });
 const kind = z.enum(AUDIT_KINDS).meta({
   description:
-    "comment is one on a task, entry_comment one on an entry of a base, file_version an earlier version of a file, audit_retention how long the audit log is kept. member, invitation, role and group are a membership of the workspace, an open invitation to it, a role and a group. A change of access has the kind of what it is given in: project, teamspace, base, page or app.",
+    "comment is one on a task, entry_comment one on an entry of a base, file_version an earlier version of a file, audit_retention how long the audit log is kept. member, invitation, role and group are a membership of the workspace, an open invitation to it, a role and a group. A change of access has the kind of what it is given in: project, teamspace, base, page or app. An export of a whole workspace is told by its projects, teamspaces and bases, workspace is one that held none of them.",
 });
 const named = (what: string) =>
   z.object({
@@ -92,16 +92,16 @@ const contentShape = {
   }),
   contents: z.int().nullable().meta({
     description:
-      "How much was in a project, teamspace, base or table. None of that is listed.",
+      "How much was in a project, teamspace, base or table, of exported how many tasks, pages, boards, files and entries the export held there. None of that is listed.",
   }),
   before: z.record(z.string(), z.unknown()).nullable().meta({
     description:
       "What it was before. Of audit_retention {months}. Of moved within a place {parent: {id, title}} for a page or {folder: {id, title}} for a file or folder, null for the top, id and title null where it may not be told. Of shared the state, null where it was not public: {public: link, searchable} for a page or teamspace, {public: domain, domain}, {public: base, base: a place as in from} for a base on a public page, {public: app, dailyEntries, addressEntries, editLinks, editDays}, {public: guests, mayDraw, expiresAt} for a board. Of members {role: {id, name}} for a member and an invitation, null before joining and after leaving or withdrawing. Of roles {name, permissions}, permissions being keys of the permission catalogue (the pages show their German labels), and after a deletion with replacement {replacement: {id, name}}. Of groups {name} for the group itself and {lead} for a member of it. Of access {role: {id, name}} in a place, with responsible for a group, {role, subpages} for a page that is shared, {level} for an app, {editor: true} for who may edit a restricted page or base. Otherwise null.",
   }),
-  after: z
-    .record(z.string(), z.unknown())
-    .nullable()
-    .meta({ description: "What it is since, like before." }),
+  after: z.record(z.string(), z.unknown()).nullable().meta({
+    description:
+      "What it is since, like before. Of exported {format} instead: json, archive (a ZIP with files), csv or markdown, with subpages true for a page with those below it.",
+  }),
   places: z.array(seenPlace).meta({
     description:
       "Where it was, as far as the account sees it, of moved on both sides. A task can be in several projects. Empty for what concerns the workspace itself.",

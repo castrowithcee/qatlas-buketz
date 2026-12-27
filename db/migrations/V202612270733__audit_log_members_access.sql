@@ -694,7 +694,7 @@ BEGIN
    CROSS JOIN LATERAL (
      -- Those that are hidden are left out without a word: one may be personal.
      SELECT COALESCE(jsonb_agg(app.audit_place(p.id, true) ORDER BY p.n), '[]') AS places
-       FROM unnest(array_prepend(i.place_id, i.other_place_ids)) WITH ORDINALITY p (id, n)
+       FROM unnest(array_prepend(i.place_id, array_remove(i.other_place_ids, i.place_id))) WITH ORDINALITY p (id, n)
       WHERE p.id IS NOT NULL AND app.audit_shows(is_owner, places, p.id, NULL, false)) w);
 END;
 $$;
