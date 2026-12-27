@@ -6,6 +6,7 @@ import {
   listAccountEvents,
   type AccountEvent,
 } from "@/lib/accounts/administration";
+import { SETTING_LABELS } from "@/lib/accounts/events";
 import { requireInstanceAdmin } from "@/lib/auth/page";
 import { ADMIN_LOG_PATH } from "@/lib/auth/routes";
 import { AppPage } from "@/app/_ui/app-page";
@@ -38,9 +39,15 @@ export default async function AccountLogPage({
   });
   const actor = (event: AccountEvent) =>
     event.actor?.name ??
-    (event.action === "workspace_purged" ? "Automatisch" : "unbekannt");
-  const subject = ({ target, workspace }: AccountEvent) =>
-    workspace ? (workspace.name ?? workspace.id) : target?.name;
+    (event.action === "workspace_purged" || event.action === "version_changed"
+      ? "Automatisch"
+      : "unbekannt");
+  const subject = ({ target, workspace, setting, details }: AccountEvent) => {
+    if (workspace) return workspace.name ?? workspace.id;
+    if (setting) return SETTING_LABELS[setting] ?? setting;
+    if (target) return target.name ?? "Eingeladene Person";
+    return details?.secret === false ? String(details.after) : undefined;
+  };
   const isFiltered = query.action || query.from || query.to;
 
   return (

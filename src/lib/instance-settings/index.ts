@@ -78,6 +78,11 @@ export async function changeInstanceSetting<K extends InstanceSettingKey>(
   }
   try {
     return await withActingAccount(actor, async (client) => {
+      // For the log: what counted before the first change of a setting.
+      await client.query(
+        "SELECT set_config('buketz.setting_fallback', $1, true)",
+        [JSON.stringify(INSTANCE_SETTINGS[key].fallback)],
+      );
       const { rows } = await client.query<{
         result: ChangeInstanceSettingResult<K>;
       }>("SELECT app.change_instance_setting($1, $2, $3, $4) AS result", [

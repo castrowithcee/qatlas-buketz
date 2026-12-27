@@ -67,12 +67,18 @@ export async function createInvitation(
 ): Promise<CreateInvitationResult> {
   const check = await checkInstanceAdmin(headers);
   if (!check.ok) return { status: check.reason };
-  return withInvitationMail<IssueInvitationResult>(
+  const invitedBy = check.session.user.id;
+  const result = await withInvitationMail<IssueInvitationResult>(
     null,
-    () =>
-      issueInvitation({ ...input, invitedBy: check.session.user.id }, deliver),
+    () => issueInvitation({ ...input, invitedBy }, deliver),
     ({ status }) => status === "sent",
   );
+  if (result.status === "sent") {
+    await withActingAccount(accountActor(invitedBy), (client) =>
+      client.query("SELECT app.record_account_invited($1)", [result.email]),
+    );
+  }
+  return result;
 }
 
 /**

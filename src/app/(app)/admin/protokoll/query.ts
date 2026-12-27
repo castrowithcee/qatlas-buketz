@@ -1,19 +1,10 @@
-import type {
-  AccountEventAction,
-  AccountEvent,
-} from "@/lib/accounts/administration";
+import {
+  EVENT_LABELS as ACTIONS,
+  type AccountEventAction,
+} from "@/lib/accounts/events";
 import { ADMIN_LOG_PATH } from "@/lib/auth/routes";
 
-export const ACTIONS: Record<AccountEvent["action"], string> = {
-  locked: "Konto gesperrt",
-  unlocked: "Konto entsperrt",
-  password_reset: "Passwort zurückgesetzt",
-  second_factor_reset: "Zweitfaktor zurückgesetzt",
-  deleted: "Konto gelöscht",
-  workspace_deleted: "Workspace gelöscht",
-  workspace_restored: "Workspace zurückgeholt",
-  workspace_purged: "Workspace endgültig gelöscht",
-};
+export { ACTIONS };
 
 export type LogQuery = {
   action: AccountEventAction | null;
