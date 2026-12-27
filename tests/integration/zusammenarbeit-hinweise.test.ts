@@ -2,7 +2,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { mentionMarkdown } from "@/lib/notifications/rules";
 import { createApiTokenValue } from "@/lib/tokens/token";
-import { baseUrl, psql, psqlSession } from "./stack";
+import { baseUrl, psql, psqlSession, waitFor } from "./stack";
 
 // Mentions in comments and the notifications they make, through the API. Everything is created and
 // removed with SQL, so the stack stays free of test data.
@@ -400,6 +400,74 @@ it("holds in the database as well", async () => {
   expect(out.match(/permission denied/g)).toHaveLength(2);
   expect(out).toContain("deleted 0");
   expect(notified(task)).toEqual(["reader"]);
+});
+
+it("much deleted in a short time is told to the owners alone, and only in person", async () => {
+  const tasks = Array.from({ length: 20 }, () => randomUUID());
+  const as = (n: Name, sql: string, token = "") =>
+    `BEGIN; SELECT set_config('buketz.acting_account', '${ids[n]}', true), set_config('buketz.acting_token', '${token}', true) \\g /dev/null
+${sql}
+COMMIT;\n`;
+  const made = psqlSession(
+    "postgres",
+    `BEGIN;
+INSERT INTO app.task (id, workspace_id, title, status_id)
+  SELECT t.id, '${ws.own}', 'Geheimes', (SELECT id FROM app.task_status WHERE workspace_id = '${ws.own}' LIMIT 1)
+    FROM unnest('{${tasks.join(",")}}'::uuid[]) t (id);
+INSERT INTO app.task_project (task_id, project_id, workspace_id)
+  SELECT t.id, '${projects[0]}', '${ws.own}' FROM unnest('{${tasks.join(",")}}'::uuid[]) t (id);
+COMMIT;`,
+  );
+  expect(made).not.toContain("ERROR");
+  const told = () =>
+    psql(
+      "postgres",
+      `SELECT string_agg(account_id::text, ',') FROM app.notification WHERE event = 'mass_action' AND workspace_id = '${ws.own}'`,
+    );
+  const discard = (some: string[]) =>
+    expect(
+      psqlSession(
+        "buketz_app",
+        as(
+          "author",
+          `UPDATE app.task SET deleted_at = clock_timestamp() WHERE id IN (${list(some)});`,
+        ),
+      ),
+    ).not.toContain("ERROR");
+  discard(tasks.slice(0, 12));
+  discard(tasks.slice(12));
+  expect(await waitFor(async () => told(), Boolean, 60_000, 200)).toBe(
+    ids.owner,
+  );
+
+  const count = (which: string) =>
+    `SELECT '${which} ' || count(*) FROM app.notification WHERE event = 'mass_action';`;
+  const agent = psql(
+    "postgres",
+    `SELECT id FROM app.api_token WHERE token_hash = '${tokens.owner.hash}'`,
+  );
+  const out = psqlSession(
+    "buketz_app",
+    names
+      .filter((n) => n !== "owner")
+      .map((n) => as(n, count("other")))
+      .join("") +
+      as("owner", count("agent"), agent) +
+      as("owner", count("owner")) +
+      as(
+        "owner",
+        `WITH read AS (UPDATE app.notification SET read_at = now() WHERE event = 'mass_action' RETURNING 1)
+SELECT 'read ' || count(*) FROM read;`,
+      ),
+  );
+  expect(out.split("\n")).toEqual([
+    ...Array(names.length - 1).fill("other 0"),
+    ...["agent 0", "owner 1", "read 1"],
+  ]);
+  for (const n of ["owner", "author", "outsider"] as const) {
+    const { data } = await notifications(tokens[n].token, "?fields=event");
+    expect(JSON.stringify(data), n).not.toContain("mass_action");
+  }
 });
 
 it("the worker removes them after 90 days, read or not", async () => {

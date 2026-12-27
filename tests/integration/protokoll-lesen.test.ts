@@ -485,7 +485,15 @@ describe("the API", () => {
 
   it("answers a person and an agent alike, page by page", async () => {
     const first = await get<Page>(`${LOG}?limit=1`, "ownerAgent");
-    expect(first).toEqual(await get(`${LOG}?limit=1`, "owner"));
+    // Only a person learns of alerts, see protokoll-auffaelliges.test.ts.
+    const person = await get<Page>(`${LOG}?limit=1`, "owner");
+    const { alert } = person.data[0]!;
+    expect(alert).toBeDefined();
+    expect(person).toEqual({
+      ...first,
+      data: first.data.map((line) => ({ ...line, alert })),
+    });
+    expect(first.data[0]).not.toHaveProperty("alert");
     expect(first.data).toHaveLength(1);
     const next = await get<Page>(
       `${LOG}?limit=1&cursor=${first.nextCursor}`,

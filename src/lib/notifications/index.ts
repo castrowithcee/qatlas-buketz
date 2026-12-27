@@ -1,3 +1,4 @@
+import type { AuditAlert } from "@/lib/audit/alerts";
 import type { Actor } from "@/lib/auth/actor";
 import { query, withActingAccount } from "@/lib/db";
 // Not through the index, which leads back here.
@@ -85,6 +86,8 @@ export type Notification = {
   domain: { hostname: string } | null;
   /** Only of a public app that will soon take no more entries. */
   publicApp: { id: string; name: string; baseId: string } | null;
+  /** Only of an alert of the audit log: the last one of this actor and action that no owner has checked. */
+  alert: NotifiedAlert | null;
   /** The day of the last event in UTC. */
   createdOn: string;
   /** Its time, null like the actor. */
@@ -92,6 +95,8 @@ export type Notification = {
   /** Null while it is unread. */
   readAt: string | null;
 };
+/** open: how many alerts of the same actor and action there are, this one included. */
+export type NotifiedAlert = AuditAlert & { open: number };
 export type NotifiedInspection = {
   /** Null for a rule and for a deletion. */
   id: string | null;
@@ -129,6 +134,11 @@ const KNOWS = `CASE
     SELECT 1 FROM page p WHERE p.id = n.page_id AND ${seesPastSql("n.created_at")})
   WHEN n.workspace_id IS NOT NULL THEN true
   ELSE ${historyIn("n.project_id")} END`;
+/** Of an alert, whose actor is told from the audit log. Null for somebody without an account. */
+const ALERT_ACTOR = `CASE WHEN al.alert #>> '{actor,account,id}' IS NOT NULL THEN json_build_object(
+  'type', CASE al.alert #>> '{actor,type}' WHEN 'token' THEN 'agent' ELSE 'account' END,
+  'tokenName', al.alert #>> '{actor,token,name}',
+  'account', json_build_object('id', al.alert #>> '{actor,account,id}', 'name', al.alert #>> '{actor,account,name}')) END`;
 /** What n is sorted by. The order and the cursor must not tell a time that is not shown. */
 const SHOWN_AT = `CASE WHEN ${KNOWS} THEN n.created_at ELSE date_trunc('day', n.created_at, 'UTC') END`;
 
@@ -147,8 +157,9 @@ export function listNotifications(
     const result = await client.query<Notification & { at: string }>(
       `SELECT n.id,
               CASE WHEN d.tasks IS NULL OR n.event = ANY (d.events) THEN n.event ELSE d.events[1] END AS event,
-              COALESCE(d.events, n.events) AS events, COALESCE(d.tasks, n.count) AS count,
+              COALESCE(d.events, n.events) AS events, COALESCE(d.tasks, (al.alert ->> 'open')::int, n.count) AS count,
               CASE WHEN n.comment_id IS NOT NULL THEN ${entryActor("c")}
+                   WHEN n.audit_series IS NOT NULL THEN ${ALERT_ACTOR}
                    WHEN n.inspection_event_id IS NOT NULL AND n.actor_id IS NULL THEN NULL
                    WHEN COALESCE(n.public_domain_id, n.public_app_id) IS NOT NULL THEN NULL
                    WHEN n.event IN ('deadline_near', 'deadline_overdue') THEN NULL
@@ -175,6 +186,7 @@ export function listNotifications(
               CASE WHEN n.event IN ('workspace_deleted', 'workspace_restored') THEN json_build_object(
                 'name', COALESCE(dw.name, w.name),
                 'restorableUntil', CASE WHEN dw.restorable THEN ${instant("dw.deleted_until")} END) END AS workspace,
+              al.alert,
               CASE WHEN n.knows THEN ${instant("n.created_at")} END AS "createdAt",
               ${instant("n.read_at")} AS "readAt", ${micros("n.shown_at")}::text AS at
          FROM (SELECT * FROM (
@@ -194,6 +206,7 @@ export function listNotifications(
              FROM notification_task nt JOIN task x ON x.id = nt.task_id AND x.deleted_at IS NULL
             WHERE nt.notification_id = n.id
            HAVING count(*) > 0) d ON n.workspace_id IS NOT NULL
+         LEFT JOIN LATERAL (SELECT app.audit_notice(n.audit_series) AS alert OFFSET 0) al ON n.audit_series IS NOT NULL
          LEFT JOIN task t ON t.id = COALESCE(n.task_id, CASE WHEN d.tasks = 1 THEN d.first_task END)
          LEFT JOIN workspace w ON w.id = n.workspace_id
          LEFT JOIN app.own_deleted_workspaces() dw ON dw.id = n.workspace_id

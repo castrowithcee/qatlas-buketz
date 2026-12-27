@@ -49,6 +49,7 @@ export const AUDIT_KINDS = [
   "teamspace",
   "base",
   "audit_retention",
+  "audit_alert",
 ] as const;
 export type AuditKind = (typeof AUDIT_KINDS)[number];
 
@@ -117,6 +118,16 @@ export type AuditContent = {
   to: AuditPlace[] | null;
 };
 
+/** What an owner knows of an alert, see src/lib/audit/alerts.ts. */
+export type AuditCheck = {
+  id: string;
+  /** Of all its lines. */
+  contents: number;
+  /** Null, like checkedBy, as long as no owner has looked into it. */
+  checkedAt: string | null;
+  checkedBy: Named | null;
+};
+
 export type AuditLine = {
   id: string;
   action: AuditAction;
@@ -133,6 +144,11 @@ export type AuditLine = {
   kinds: { kind: AuditKind; final: boolean; count: number }[];
   /** The content of a line that has only one. */
   content: AuditContent | null;
+  /**
+   * Whether it is part of much in a short time. Null when it is not. Only there for an owner in person:
+   * nobody else learns of it, not even that there could be one.
+   */
+  alert?: AuditCheck | null;
 };
 
 /** Within one of them any value matches, accounts and tokens count as one. */
@@ -170,6 +186,43 @@ export function read<T>(
     );
     return denied ? { status: denied } : fn(client);
   });
+}
+
+/** The same for what only an owner in person may do, never a token. */
+export function asOwner<T>(
+  actor: Actor,
+  workspaceId: string,
+  fn: (client: PoolClient) => Promise<T>,
+): Promise<T | Denied> {
+  return withActingAccount<T | Denied>(actor, async (client) => {
+    const denied =
+      (await clientWorkspaceAdministrationDenied(
+        client,
+        actor,
+        workspaceId,
+        "places.manage",
+      )) ?? (actor.tokenId === undefined ? null : "forbidden");
+    return denied ? { status: denied } : fn(client);
+  });
+}
+
+/** With their alerts, if the actor may know of them. */
+async function withAlerts(
+  client: PoolClient,
+  workspaceId: string,
+  lines: AuditLine[],
+): Promise<AuditLine[]> {
+  if (lines.length === 0) return lines;
+  const { rows } = await client.query<{
+    alerts: Record<string, AuditCheck> | null;
+  }>("SELECT app.read_audit_line_alerts($1, $2) AS alerts", [
+    workspaceId,
+    lines.map(({ id }) => id),
+  ]);
+  const { alerts } = rows[0]!;
+  return alerts
+    ? lines.map((line) => ({ ...line, alert: alerts[line.id] ?? null }))
+    : lines;
 }
 
 /** One extra row tells whether another page follows. */
@@ -216,7 +269,11 @@ export function listAuditLines(
         limit + 1,
       ],
     );
-    return pageOf(rows[0]!.lines, limit);
+    const page = pageOf(rows[0]!.lines, limit);
+    return {
+      ...page,
+      items: await withAlerts(client, workspaceId, page.items),
+    };
   });
 }
 
@@ -262,9 +319,9 @@ export function getAuditLine(
       [workspaceId, lineId],
     );
     const { line } = rows[0]!;
-    return line
-      ? { status: "ok" as const, line }
-      : { status: "not_found" as const };
+    if (!line) return { status: "not_found" as const };
+    const [found] = await withAlerts(client, workspaceId, [line]);
+    return { status: "ok" as const, line: found! };
   });
 }
 

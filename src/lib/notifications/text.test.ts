@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { NotifiedInspection, Notification } from "./index";
+import type { NotifiedAlert, NotifiedInspection, Notification } from "./index";
 import { pushMessage } from "./push/message";
 import { notificationTarget, notificationText } from "./text";
 
@@ -33,6 +33,7 @@ const item = (
   deadlines: null,
   domain: null,
   publicApp: null,
+  alert: null,
   inspection: {
     id: "i",
     kind: "opened",
@@ -204,4 +205,83 @@ it("says which public app soon takes nothing more and leads to the apps of its b
   };
   expect(notificationText(near)).toContain("„Weinprobe“ nimmt heute bald");
   expect(notificationTarget(near)).toBe("/workspaces/w/bases/b/apps");
+});
+
+describe("a notification about much in a short time", () => {
+  const place = {
+    state: "available",
+    id: "p",
+    kind: "project",
+    name: "Katalog",
+  } as const;
+  const HIDDEN = { state: "hidden", id: null, kind: null, name: null } as const;
+  const alert = (
+    more: Partial<NotifiedAlert> = {},
+    actor: Notification["actor"] = item({}).actor,
+  ): Notification => ({
+    ...item({}, null),
+    event: "mass_action",
+    events: ["mass_action"],
+    actor,
+    inspection: null,
+    alert: {
+      id: "a",
+      lineId: "l",
+      action: "deleted",
+      actor: { type: "person", account: null, token: null, automation: null },
+      contents: 1027,
+      startedAt: "2026-07-01T07:42:10.000Z",
+      endedAt: "2026-07-01T07:49:00.000Z",
+      place,
+      morePlaces: 0,
+      open: 1,
+      ...more,
+    },
+  });
+  const WAY =
+    " Ab wann Buketz das meldet, stellst du im Protokoll unter „Protokoll einstellen“ ein";
+
+  it("tells how much, what, where, how long and where to set it, and leads to the line", () => {
+    expect(notificationText(alert())).toBe(
+      `hat innerhalb von 7 Minuten 1.027 Inhalte im Projekt „Katalog“ gelöscht.${WAY}`,
+    );
+    expect(
+      notificationText(
+        alert({
+          action: "exported",
+          endedAt: "2026-07-01T07:42:10.000Z",
+          morePlaces: 2,
+          open: 3,
+        }),
+      ),
+    ).toBe(
+      `hat innerhalb von einer Minute 1.027 Inhalte im Projekt „Katalog“ und an 2 weiteren Orten exportiert. 2 frühere Vorgänge sind noch nicht geprüft.${WAY}`,
+    );
+    expect(notificationTarget(alert())).toBe(
+      "/workspaces/w/protokoll?vorgang=l",
+    );
+  });
+
+  it("names no place that may not be told, and nobody without an account", () => {
+    expect(
+      notificationText(alert({ place: HIDDEN, action: "moved" }, null)),
+    ).toBe(
+      `Jemand ohne Konto hat innerhalb von 7 Minuten 1.027 Inhalte verschoben.${WAY}`,
+    );
+    expect(notificationText(alert({ place: HIDDEN, morePlaces: 1 }))).toContain(
+      "Inhalte an 2 Orten gelöscht",
+    );
+  });
+
+  it("does not name a deleted place on a phone, which is the title of something deleted", () => {
+    expect(pushMessage(alert())).toMatchObject({
+      title: "Olga",
+      body: expect.stringContaining("im Projekt „Katalog“"),
+    });
+    const { body } = pushMessage(
+      alert({ place: { ...place, state: "trashed" } }),
+    );
+    expect(body).toContain("1.027 Inhalte gelöscht");
+    expect(body).not.toContain("Katalog");
+  });
 });

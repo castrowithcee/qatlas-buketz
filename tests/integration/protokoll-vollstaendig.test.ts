@@ -9,7 +9,10 @@ const because = (reason: string, tables: string) =>
   Object.fromEntries(tables.split(/\s+/).map((name) => [name, reason]));
 
 const WITHOUT_SOURCE: Record<string, string> = {
-  ...because("the log itself", "audit_entry audit_item"),
+  ...because(
+    "the log itself",
+    "audit_entry audit_item audit_alert audit_alert_line",
+  ),
   ...because(
     "a place, which app.trashed_place tells of",
     "place project teamspace base",

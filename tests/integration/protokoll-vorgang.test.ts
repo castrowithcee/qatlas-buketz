@@ -235,7 +235,13 @@ CREATE TRIGGER t BEFORE DELETE ON pg_temp.own FOR EACH ROW EXECUTE FUNCTION app.
             AND has_function_privilege('buketz_app', p.oid, 'EXECUTE')`,
       ),
     ).toBe(
-      "change_audit_months,purge_audit_log,read_audit_contents,read_audit_lines",
+      [
+        ...["audit_notice", "change_audit_alert", "change_audit_months"],
+        ...["check_audit_alert", "count_audit_entry", "purge_audit_log"],
+        ...["read_audit_contents", "read_audit_filters", "read_audit_line"],
+        ...["read_audit_line_alerts", "read_audit_lines"],
+        "read_open_audit_alerts",
+      ].join(","),
     );
   });
 });

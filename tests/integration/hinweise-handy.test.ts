@@ -736,6 +736,68 @@ describe("a notification", () => {
     expect(JSON.stringify(messages)).not.toContain("geheim");
   });
 
+  it("about much that was deleted goes to an owner without a title of it", async () => {
+    const phone = await phoneOf("ben");
+    const role = (key: string) =>
+      sql(`UPDATE app.workspace_member SET role_id = (SELECT id FROM app.role WHERE workspace_id IS NULL AND key = '${key}')
+            WHERE workspace_id = '${ws.own}' AND user_id = '${ids.ben}'`);
+    const discard = (minutes: number, objects: number) =>
+      together(`WITH entry AS (
+  INSERT INTO app.audit_entry (line_id, line_key, starts_line, workspace_id, action, place_id, actor, account_id, channel,
+                               object_kind, is_final, objects, at)
+  VALUES (gen_random_uuid(), gen_random_uuid(), true, '${ws.own}', 'deleted', '${project}', 'person', '${ids.anna}', 'app',
+          'task', false, ${objects}, now() - interval '${minutes} minutes') RETURNING id, workspace_id, place_id)
+INSERT INTO app.audit_item (entry_id, workspace_id, place_id, object_id, title, title_id)
+  SELECT e.id, e.workspace_id, e.place_id, o.id, 'geheim', o.id
+    FROM entry e, (SELECT gen_random_uuid() AS id FROM generate_series(1, ${objects})) o`);
+    const count = async (messages: number) => {
+      const got = await waitFor(
+        phone.messages,
+        (all) => all.length >= messages,
+        60_000,
+        200,
+      );
+      expect(got).toHaveLength(messages);
+      return got;
+    };
+    role("owner");
+    try {
+      discard(6, 10);
+      discard(3, 12);
+      const [message] = await count(1);
+      expect(message).toEqual({
+        id: expect.any(String),
+        title: "Konto anna",
+        body: expect.stringMatching(
+          /^hat innerhalb von \d Minuten 22 Inhalte im Projekt „Haus“ gelöscht\. Ab wann Buketz das meldet, .*„Protokoll einstellen“ ein$/,
+        ),
+        url: expect.stringMatching(/^\/hinweise\//),
+      });
+      const { url, id } = message as { url: string; id: string };
+      const line = sql(
+        `SELECT line_id FROM app.audit_alert_line l JOIN app.audit_alert a ON a.id = l.alert_id
+          WHERE a.workspace_id = '${ws.own}' ORDER BY l.contents DESC LIMIT 1`,
+      );
+      expect(await open(url, "ben")).toEqual({
+        status: 303,
+        to: `/workspaces/${ws.own}/protokoll?vorgang=${line}`,
+      });
+      expect(isUnread(id)).toBe("f");
+
+      // Without the right by then it stays here.
+      together(
+        `UPDATE app.workspace_member SET role_id = (SELECT id FROM app.role WHERE workspace_id IS NULL AND key = 'member')
+          WHERE workspace_id = '${ws.own}' AND user_id = '${ids.ben}'`,
+        `UPDATE app.notification SET read_at = NULL, count = count + 1 WHERE id = '${id}'`,
+      );
+      await settle();
+      await count(1);
+      expect(await listedIds("ben")).toEqual([]);
+    } finally {
+      role("member");
+    }
+  });
+
   it("stays here when it is read, unwanted, out of sight or without its device by then", async () => {
     const session = addSession("ben");
     const phone = await phoneOf(session);
