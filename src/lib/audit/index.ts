@@ -55,6 +55,7 @@ export const AUDIT_KINDS = [
   "invitation",
   "role",
   "group",
+  "token",
 ] as const;
 export type AuditKind = (typeof AUDIT_KINDS)[number];
 
@@ -88,7 +89,7 @@ export type AuditPlace =
   /** The reader may not see it. */
   | { state: "hidden"; id: null; kind: null; name: null };
 
-/** Whom a change of members, groups or access concerns. */
+/** Whom a change of members, groups or access concerns, and whose a token is. */
 export type AuditSubject =
   /** Deleted ones are still named, "Gelöschtes Konto". */
   | { type: "account"; id: string; name: string; deleted: boolean }
@@ -110,7 +111,7 @@ export type AuditContent = {
   id: string | null;
   /** Of what the title is: the task or entry of a comment, otherwise the content itself. */
   titleId: string | null;
-  /** As it was then. Null as well for an entry without a name. */
+  /** As it was then, of a token its present one. Null as well for an entry without a name. */
   title: string | null;
   /** Of a version of a file. */
   version: number | null;
@@ -120,7 +121,9 @@ export type AuditContent = {
    * What changed, as far as the kind tells it: of moved within a place {parent} or {folder}, of
    * shared the state of what is public, of members, roles, groups and access the state of the
    * membership, role, group or access, null where there is none. Permissions of a role are keys of
-   * the catalogue.
+   * the catalogue. Of tokens the scope in this workspace {readOnly, places}, places null for all of
+   * it, and {cause} after an end by a new password or the lock of the account. Nothing tells
+   * whether a token reaches more, another workspace or a personal area.
    */
   before: Record<string, unknown> | null;
   after: Record<string, unknown> | null;

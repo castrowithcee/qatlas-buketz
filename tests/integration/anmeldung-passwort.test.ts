@@ -391,6 +391,13 @@ describe("the API tokens", () => {
     expect(stream.status).toBe(200);
     expect((await browser.change(second, next(), true)).status).toBe(200);
     expect(await statuses(...own)).toEqual([401, 401]);
+    // One line of the audit log for both, although nobody acts while a password is set.
+    expect(
+      sql(
+        `SELECT concat_ws(' ', count(DISTINCT e.line_id), count(*)) FROM app.audit_entry e JOIN app.audit_item i ON i.entry_id = e.id
+          WHERE e.workspace_id = '${workspaces.shared}' AND e.account_id = '${ids.changes}' AND i.after ->> 'cause' = 'password'`,
+      ),
+    ).toBe("1 2");
     expect(await stream.text()).toContain('"reason":"unauthenticated"');
     expect(await lastMail("changes", 2)).toContain(
       "Dabei wurden alle API-Tokens widerrufen.",

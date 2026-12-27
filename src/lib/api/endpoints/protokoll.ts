@@ -20,7 +20,7 @@ const action = z.enum(AUDIT_ACTIONS).meta({
 });
 const kind = z.enum(AUDIT_KINDS).meta({
   description:
-    "comment is one on a task, entry_comment one on an entry of a base, file_version an earlier version of a file, audit_retention how long the audit log is kept. member, invitation, role and group are a membership of the workspace, an open invitation to it, a role and a group. A change of access has the kind of what it is given in: project, teamspace, base, page or app. An export of a whole workspace is told by its projects, teamspaces and bases, workspace is one that held none of them.",
+    "comment is one on a task, entry_comment one on an entry of a base, file_version an earlier version of a file, audit_retention how long the audit log is kept. member, invitation, role and group are a membership of the workspace, an open invitation to it, a role and a group. token is an API token, told in every workspace that it reaches. A change of access has the kind of what it is given in: project, teamspace, base, page or app. An export of a whole workspace is told by its projects, teamspaces and bases, workspace is one that held none of them.",
 });
 const named = (what: string) =>
   z.object({
@@ -85,7 +85,7 @@ const contentShape = {
   }),
   title: z.string().nullable().meta({
     description:
-      "As it was then, up to 200 characters. Untrusted content. null also for an entry without a name.",
+      "As it was then, up to 200 characters, of a token its present name. Untrusted content. null also for an entry without a name.",
   }),
   version: z.int().nullable().meta({
     description: "The number of an earlier version of a file.",
@@ -96,15 +96,15 @@ const contentShape = {
   }),
   before: z.record(z.string(), z.unknown()).nullable().meta({
     description:
-      "What it was before. Of audit_retention {months}. Of moved within a place {parent: {id, title}} for a page or {folder: {id, title}} for a file or folder, null for the top, id and title null where it may not be told. Of shared the state, null where it was not public: {public: link, searchable} for a page or teamspace, {public: domain, domain}, {public: base, base: a place as in from} for a base on a public page, {public: app, dailyEntries, addressEntries, editLinks, editDays}, {public: guests, mayDraw, expiresAt} for a board. Of members {role: {id, name}} for a member and an invitation, null before joining and after leaving or withdrawing. Of roles {name, permissions}, permissions being keys of the permission catalogue (the pages show their German labels), and after a deletion with replacement {replacement: {id, name}}. Of groups {name} for the group itself and {lead} for a member of it. Of access {role: {id, name}} in a place, with responsible for a group, {role, subpages} for a page that is shared, {level} for an app, {editor: true} for who may edit a restricted page or base. Otherwise null.",
+      "What it was before. Of audit_retention {months}. Of moved within a place {parent: {id, title}} for a page or {folder: {id, title}} for a file or folder, null for the top, id and title null where it may not be told. Of shared the state, null where it was not public: {public: link, searchable} for a page or teamspace, {public: domain, domain}, {public: base, base: a place as in from} for a base on a public page, {public: app, dailyEntries, addressEntries, editLinks, editDays}, {public: guests, mayDraw, expiresAt} for a board. Of members {role: {id, name}} for a member and an invitation, null before joining and after leaving or withdrawing. Of roles {name, permissions}, permissions being keys of the permission catalogue (the pages show their German labels), and after a deletion with replacement {replacement: {id, name}}. Of groups {name} for the group itself and {lead} for a member of it. Of access {role: {id, name}} in a place, with responsible for a group, {role, subpages} for a page that is shared, {level} for an app, {editor: true} for who may edit a restricted page or base. Of tokens the scope in this workspace {readOnly, places}: places null for the whole workspace, otherwise places as in from, with one hidden entry for those without permission, null before it was created. Otherwise null.",
   }),
   after: z.record(z.string(), z.unknown()).nullable().meta({
     description:
-      "What it is since, like before. Of exported {format} instead: json, archive (a ZIP with files), csv or markdown, with subpages true for a page with those below it.",
+      "What it is since, like before. Of exported {format} instead: json, archive (a ZIP with files), csv or markdown, with subpages true for a page with those below it. Of a token null once it is revoked, or {cause} when it ended with all others of the account: password for a new password, locked for a locked account.",
   }),
   places: z.array(seenPlace).meta({
     description:
-      "Where it was, as far as the account sees it, of moved on both sides. A task can be in several projects. Empty for what concerns the workspace itself.",
+      "Where it was, as far as the account sees it, of moved on both sides. A task can be in several projects. Of a token the single places in its scope. Empty for what concerns the workspace itself.",
   }),
   subject: z
     .object({
@@ -119,7 +119,7 @@ const contentShape = {
     .nullable()
     .meta({
       description:
-        "Whom a change of members, groups or access concerns, as long as hidden is false. An address is told only until there is an account for it.",
+        "Whom a change of members, groups or access concerns, or whose a token is, as long as hidden is false. An address is told only until there is an account for it.",
     }),
   from: z.array(anyPlace).nullable().meta({
     description:
