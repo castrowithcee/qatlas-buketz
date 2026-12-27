@@ -16,6 +16,7 @@ import { PERSONAL_EXPORT_JOB } from "@/lib/export/personal-export";
 import { PASSWORD_MAIL_JOB } from "@/lib/accounts/password-mail";
 import { INSPECTION_MAIL_JOB } from "@/lib/inspection/job";
 import { logInspectionEvents, tendInspections } from "@/lib/inspection/worker";
+import { recordVersion } from "@/lib/health/version-log";
 import { reportServices } from "@/lib/instance-overview/report";
 import { PAGE_IMPORT_JOB } from "@/lib/import/pages/job";
 import { FETCH_JOB } from "@/lib/link-previews/job";
@@ -243,6 +244,7 @@ async function main(): Promise<void> {
   await recordHeartbeat(workerId);
   writeFileSync(ALIVE_FILE, String(Date.now()));
   await announcePushKey();
+  await recordVersion();
   const heartbeat = setInterval(() => void beat(), HEARTBEAT_INTERVAL_MS);
 
   await scheduleCleanup();

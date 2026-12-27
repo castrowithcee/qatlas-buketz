@@ -2,6 +2,7 @@ import { createHmac, randomBytes, randomInt, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   deleteAccount,
+  listAccountEventPeople,
   listAccountEvents,
   listAccounts,
   lockAccount,
@@ -10,10 +11,14 @@ import {
   unlockAccount,
 } from "@/lib/accounts/administration";
 import { sendPasswordResetByAdmin } from "@/lib/auth/server";
+import { recordVersion } from "@/lib/health/version-log";
+import { createInvitation } from "@/lib/invitations";
 import { createInvitationToken } from "@/lib/invitations/token";
 import { createStorageKey } from "@/lib/storage";
 import { createApiTokenValue } from "@/lib/tokens/token";
+import { createWorkspace } from "@/lib/workspaces";
 import { changeMemberRole, removeMember } from "@/lib/workspaces/members";
+import { withTransaction } from "./psql-db";
 import { baseUrl, compose, psql, psqlSession, waitFor } from "./stack";
 
 // The operations run against the runtime role through psql-db.ts. The check of the session in front
@@ -905,6 +910,15 @@ describe("the administration of accounts", () => {
     expect(await listAccountEvents(agent, { limit: 10, before: null })).toEqual(
       { status: "token_not_allowed" },
     );
+    expect(await listAccountEventPeople(agent)).toEqual({
+      status: "token_not_allowed",
+    });
+    for (const who of [owner, weak, target]) {
+      expect(await listAccountEventPeople(as(who)), who.name).toEqual({
+        status: "ok",
+        items: [],
+      });
+    }
   });
 
   it("logs every action for good, without the name of a deleted account", async () => {
@@ -955,6 +969,255 @@ describe("the administration of accounts", () => {
     ] as const) {
       expect(acting(boss, statement), statement).toContain(
         `permission denied for table ${relation}`,
+      );
+    }
+  });
+});
+
+describe("new entries of the log of the instance", () => {
+  const events = async (
+    input: Partial<Parameters<typeof listAccountEvents>[1]> = {},
+    who = boss,
+  ) => {
+    const page = await listAccountEvents(as(who), {
+      limit: 100,
+      before: null,
+      ...input,
+    });
+    if (page.status !== "ok") throw new Error(page.status);
+    return page;
+  };
+
+  it("tells of a new workspace once, with its first owner, and of a refused one not", async () => {
+    const owner = person("erstbesitzer");
+    const name = `Neuraum ${run}`;
+    expect(
+      await createWorkspace(as(boss), {
+        name,
+        ownerEmail: `niemand-${run}@buketz.test`,
+      }),
+    ).toEqual({ status: "unknown_account" });
+    expect(await events({ search: name })).toMatchObject({ total: 0 });
+
+    const made = await createWorkspace(as(boss), {
+      name,
+      ownerEmail: owner.email,
+    });
+    if (made.status !== "created") throw new Error(made.status);
+    workspaces.push(made.id);
+    expect((await events({ search: name })).items).toMatchObject([
+      {
+        action: "workspace_created",
+        actor: { id: boss.id },
+        target: { id: owner.id, name: owner.name },
+        workspace: { id: made.id, name },
+      },
+    ]);
+  });
+
+  it("tells of an invitation without keeping the address", async () => {
+    vi.stubEnv("PUBLIC_URL", baseUrl);
+    vi.stubEnv("BETTER_AUTH_SECRET", secret);
+    const email = `gast-${run}@buketz.test`;
+    const stays = `bleibt-${run}@buketz.test`;
+    let link = "";
+    const deliver = async (mail: { text: string }) => {
+      link = mail.text.match(/https?:\/\/\S+/)![0];
+    };
+    const failing = async () => {
+      throw new Error("no mail");
+    };
+
+    expect(await createInvitation(as(boss), { email }, failing)).toEqual({
+      status: "mail_failed",
+    });
+    expect(await events({ search: email })).toMatchObject({ total: 0 });
+    await createInvitation(as(boss), { email: stays }, deliver);
+    await createInvitation(as(boss), { email }, deliver);
+    expect((await events({ search: email })).items).toMatchObject([
+      {
+        action: "account_invited",
+        actor: { id: boss.id },
+        target: { id: null, name: email },
+      },
+    ]);
+
+    const accepted = await fetch(new URL("/einladung/annehmen", baseUrl), {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Origin: new URL(baseUrl).origin,
+        "X-Forwarded-For": clientAddress,
+      },
+      body: JSON.stringify({
+        token: link.split("/").pop(),
+        password: randomBytes(18).toString("base64url"),
+      }),
+    });
+    expect(accepted.ok).toBe(true);
+    const id = scalar(
+      `SELECT id FROM app.auth_user WHERE email = '${email}'`,
+    ) as string;
+    expect((await events({ person: id })).items).toMatchObject([
+      { action: "account_invited", target: { id } },
+    ]);
+    expect(await events({ person: [id, randomUUID()] })).toMatchObject({
+      total: 1,
+    });
+    const named = await listAccountEventPeople(as(boss));
+    expect(named.status === "ok" && named.items).toEqual(
+      expect.arrayContaining([
+        { id, name: expect.any(String) },
+        { id: boss.id, name: boss.name },
+      ]),
+    );
+
+    await deleteAccount(as(boss), id);
+    expect(await events({ search: email })).toMatchObject({ total: 0 });
+    expect(
+      (await events({ person: id, actions: ["account_invited"] })).items,
+    ).toMatchObject([{ target: { id, name: "Gelöschtes Konto" } }]);
+
+    const invitationId = scalar(
+      `SELECT id FROM app.invitation WHERE email = '${stays}'`,
+    );
+    admin(`DELETE FROM app.invitation WHERE id = '${invitationId}';`);
+    expect(
+      scalar(
+        `SELECT target_id IS NULL FROM app.account_event WHERE invitation_id = '${invitationId}'`,
+      ),
+    ).toBe("t");
+    const gone = (await events({ actions: ["account_invited"] })).items;
+    expect(gone.map(({ target }) => target)).toContainEqual({
+      id: null,
+      name: null,
+    });
+    expect(
+      scalar(
+        "SELECT string_agg(to_jsonb(e)::text, '') FROM app.account_event e",
+      ),
+    ).not.toContain(`${run}@buketz.test`);
+    admin(
+      `DELETE FROM app.account_event WHERE invitation_id = '${invitationId}' OR target_id = '${id}';
+DELETE FROM app.auth_user WHERE id = '${id}';`,
+    );
+  });
+
+  it("tells once that an account set up its second factor", async () => {
+    const who = person("faktor");
+    const on = `UPDATE app.auth_user SET two_factor_enabled = true WHERE id = '${who.id}';`;
+    admin(`${on}\n${on}`);
+    expect((await events({ person: who.id })).items).toMatchObject([
+      {
+        action: "second_factor_enabled",
+        actor: { id: who.id },
+        target: { id: who.id },
+      },
+    ]);
+  });
+
+  it("searches and filters, page by page", async () => {
+    const who = person("gesucht");
+    await lockAccount(as(boss), who.id);
+    await unlockAccount(as(boss), who.id);
+    const actions = async (input: Parameters<typeof events>[0]) =>
+      (await events(input)).items.map(({ action }) => action);
+    expect(await actions({ search: who.email.toUpperCase() })).toEqual([
+      "unlocked",
+      "locked",
+    ]);
+    expect(await actions({ person: who.id, search: "entsperrt" })).toEqual([
+      "unlocked",
+    ]);
+    expect(await actions({ person: who.id, groups: ["accounts"] })).toEqual([
+      "unlocked",
+      "locked",
+    ]);
+    expect(await actions({ person: who.id, groups: ["workspaces"] })).toEqual(
+      [],
+    );
+    expect(
+      await actions({ person: who.id, actions: ["locked"], action: "deleted" }),
+    ).toEqual(["locked"]);
+    expect(await actions({ person: who.id, to: "2000-01-01" })).toEqual([]);
+
+    const first = await events({ person: who.id, limit: 1 });
+    expect(first).toMatchObject({ total: 2, items: [{ action: "unlocked" }] });
+    expect(
+      await events({ person: who.id, limit: 1, before: first.next }),
+    ).toMatchObject({ total: 2, next: null, items: [{ action: "locked" }] });
+  });
+
+  it("gives nothing to members, strangers and tokens", async () => {
+    const chief = person("chefin");
+    const member = person("mitglied");
+    const stranger = person("fremd");
+    const elsewhere = person("anderswo");
+    workspace("Still", [
+      [chief, "owner"],
+      [member, "member"],
+    ]);
+    workspace("Anderswo", [[elsewhere, "member"]]);
+    for (const [who, tokenId] of [
+      [chief, ""],
+      [member, ""],
+      [stranger, ""],
+      [elsewhere, ""],
+      [boss, boss.tokenId],
+    ] as const) {
+      if (!tokenId) {
+        expect(await events({}, who)).toMatchObject({ total: 0, items: [] });
+      }
+      expect(
+        acting(who, "SELECT count(*) FROM app.account_event;", tokenId),
+      ).toBe("0");
+      expect(
+        acting(
+          who,
+          `SELECT app.record_account_invited('${who.email}');`,
+          tokenId,
+        ),
+      ).toContain("only an instance admin invites accounts");
+      expect(acting(who, "SELECT app.record_version('x');", tokenId)).toContain(
+        "only the worker does this",
+      );
+    }
+  });
+
+  it("tells of another version once, also when two workers start together", async () => {
+    const version = `test-${run}`;
+    const count = () =>
+      scalar(
+        `SELECT count(*) FROM app.account_event WHERE details ->> 'after' = '${version}'`,
+      );
+    vi.stubEnv("APP_VERSION", version);
+    try {
+      let second: Promise<void> | undefined;
+      await withTransaction(async (client) => {
+        await client.query("SELECT app.record_version($1)", [version]);
+        second = recordVersion();
+        await waitFor(
+          async () =>
+            scalar(
+              "SELECT count(*) FROM pg_stat_activity WHERE wait_event = 'advisory' AND query LIKE '%record_version%'",
+            ),
+          (waiting) => waiting !== "0",
+          20_000,
+          200,
+        );
+      });
+      await second;
+      await recordVersion();
+      expect(count()).toBe("1");
+      expect((await events({ groups: ["operation"] })).items[0]).toMatchObject({
+        action: "version_changed",
+        actor: null,
+        details: { secret: false, after: version },
+      });
+    } finally {
+      vi.unstubAllEnvs();
+      admin(
+        `DELETE FROM app.account_event WHERE details ->> 'after' = '${version}';`,
       );
     }
   });
