@@ -48,7 +48,7 @@ export const AUDIT_KINDS = [
   "project",
   "teamspace",
   "base",
-  /** An export of all of it that held no place. */
+  /** Itself and its settings, and an export of all of it that held no place. */
   "workspace",
   "audit_retention",
   "member",
@@ -56,6 +56,9 @@ export const AUDIT_KINDS = [
   "role",
   "group",
   "token",
+  "webhook",
+  /** A rule. */
+  "automation",
 ] as const;
 export type AuditKind = (typeof AUDIT_KINDS)[number];
 
@@ -111,7 +114,7 @@ export type AuditContent = {
   id: string | null;
   /** Of what the title is: the task or entry of a comment, otherwise the content itself. */
   titleId: string | null;
-  /** As it was then, of a token its present one. Null as well for an entry without a name. */
+  /** As it was then, of a token its present one, of a webhook the host. Null as well for an entry without a name and a rule. */
   title: string | null;
   /** Of a version of a file. */
   version: number | null;
@@ -124,6 +127,14 @@ export type AuditContent = {
    * the catalogue. Of tokens the scope in this workspace {readOnly, places}, places null for all of
    * it, and {cause} after an end by a new password or the lock of the account. Nothing tells
    * whether a token reaches more, another workspace or a personal area.
+   *
+   * Of settings only what changed, before empty when none of it had a value to tell, and of a
+   * webhook or rule all of it where the other side is null: workspace {name, trashDays, historyDays
+   * (null: unlimited), publicShares, publicApps, boardGuests, botProtection, symbolIcon,
+   * symbolColor}, places {name, archived, historyAccess}, webhook {host, events, allTables, paused},
+   * automation {trigger, action, paused}. Only in after, as set, changed or removed instead of a value:
+   * turnstileKeys, symbolImage, address, secret, tables, triggerDetails, actionDetails, account.
+   * cause is why Buketz halted a webhook or rule, one of its pause reasons.
    */
   before: Record<string, unknown> | null;
   after: Record<string, unknown> | null;
@@ -144,7 +155,7 @@ export type AuditLine = {
   action: AuditAction;
   actor: AuditActor;
   channel: AuditChannel;
-  /** Why Buketz did it, otherwise null. */
+  /** Why Buketz did it, otherwise null. Why it halted a webhook or rule is in the content, as cause. */
   reason: "trash_expired" | "unused" | null;
   /** Null for what concerns the workspace itself. A content can be in further projects. */
   place: AuditPlace | null;

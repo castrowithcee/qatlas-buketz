@@ -10,10 +10,7 @@ const because = (reason: string, tables: string) =>
 
 const WITHOUT_SOURCE: Record<string, string> = {
   ...because("the log itself", "audit_entry audit_item"),
-  ...because(
-    "a place, which app.trashed_place tells of",
-    "place project teamspace base",
-  ),
+  ...because("of project, teamspace or base, see app.trashed_place", "place"),
   ...because("nothing of a personal area is told", "personal"),
   ...because("a protocol of its own", "account_event inspection_event"),
   ...because(
@@ -22,7 +19,7 @@ const WITHOUT_SOURCE: Record<string, string> = {
      page_reference page_file_usage page_base_usage base_entry_link_with_trash base_entry_description base_entry_file
      base_entry_reference base_entry_mention base_entry_without_account base_field_option base_link_with_trash
      base_lookup_with_trash base_formula_with_trash base_formula_use base_button board_file_usage board_reference
-     base_page_view base_page_form base_app_draft symbol symbol_image`,
+     base_page_view base_page_form base_app_draft symbol_image`,
   ),
   ...because(
     "told at the end of the transaction, see app.audit_relinked",
@@ -43,7 +40,7 @@ const WITHOUT_SOURCE: Record<string, string> = {
   ...because(
     "work of the server, which ends by itself",
     `automation_run webhook_delivery base_conversion base_undo base_undo_entry file_upload file_finding file_open
-     deadline_told page_notified change change_head purged personal_departure personal_export deleted_workspace
+     deadline_told page_notified change change_head purged personal_departure personal_export
      task_import task_import_item task_origin page_import page_import_item page_import_content page_import_origin
      page_import_source base_import base_import_item base_import_content base_import_link base_import_origin
      base_import_source`,
@@ -67,7 +64,7 @@ const WITHOUT_SOURCE: Record<string, string> = {
   ),
   ...because(
     "not connected yet",
-    `workspace workspace_bot_protection place_handover base_app_address base_app_bot_protection base_app_edit_link automation webhook inspection inspection_setting label page_type
+    `place_handover base_app_address base_app_bot_protection base_app_edit_link inspection inspection_setting label page_type
      project_status project_field project_section task_status task_type field_definition field_option search_synonym`,
   ),
 };

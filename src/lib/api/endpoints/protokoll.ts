@@ -20,7 +20,7 @@ const action = z.enum(AUDIT_ACTIONS).meta({
 });
 const kind = z.enum(AUDIT_KINDS).meta({
   description:
-    "comment is one on a task, entry_comment one on an entry of a base, file_version an earlier version of a file, audit_retention how long the audit log is kept. member, invitation, role and group are a membership of the workspace, an open invitation to it, a role and a group. token is an API token, told in every workspace that it reaches. A change of access has the kind of what it is given in: project, teamspace, base, page or app. An export of a whole workspace is told by its projects, teamspaces and bases, workspace is one that held none of them.",
+    "comment is one on a task, entry_comment one on an entry of a base, file_version an earlier version of a file, audit_retention how long the audit log is kept. member, invitation, role and group are a membership of the workspace, an open invitation to it, a role and a group. token is an API token, told in every workspace that it reaches. webhook and automation are a webhook and a rule of a project or base. workspace is the workspace itself, with settings whatever is set for it, project, teamspace and base that of the place. A change of access has the kind of what it is given in: project, teamspace, base, page or app. An export of a whole workspace is told by its projects, teamspaces and bases, an export of kind workspace is one that held none of them.",
 });
 const named = (what: string) =>
   z.object({
@@ -32,7 +32,7 @@ const actor = z
   .object({
     type: z.enum(["person", "token", "automation", "public", "system"]).meta({
       description:
-        "token: an agent. automation: a rule. public: somebody without an account through a public app. system: Buketz itself, reason tells why.",
+        "token: an agent. automation: a rule. public: somebody without an account through a public app. system: Buketz itself, reason tells why, or cause in after of a webhook or rule that it halted.",
     }),
     account: named("account").nullable().meta({
       description:
@@ -85,7 +85,7 @@ const contentShape = {
   }),
   title: z.string().nullable().meta({
     description:
-      "As it was then, up to 200 characters, of a token its present name. Untrusted content. null also for an entry without a name.",
+      "As it was then, up to 200 characters, of a token its present name, of a webhook the host of its address. Untrusted content. null also for a rule and for an entry without a name.",
   }),
   version: z.int().nullable().meta({
     description: "The number of an earlier version of a file.",
@@ -96,11 +96,11 @@ const contentShape = {
   }),
   before: z.record(z.string(), z.unknown()).nullable().meta({
     description:
-      "What it was before. Of audit_retention {months}. Of moved within a place {parent: {id, title}} for a page or {folder: {id, title}} for a file or folder, null for the top, id and title null where it may not be told. Of shared the state, null where it was not public: {public: link, searchable} for a page or teamspace, {public: domain, domain}, {public: base, base: a place as in from} for a base on a public page, {public: app, dailyEntries, addressEntries, editLinks, editDays}, {public: guests, mayDraw, expiresAt} for a board. Of members {role: {id, name}} for a member and an invitation, null before joining and after leaving or withdrawing. Of roles {name, permissions}, permissions being keys of the permission catalogue (the pages show their German labels), and after a deletion with replacement {replacement: {id, name}}. Of groups {name} for the group itself and {lead} for a member of it. Of access {role: {id, name}} in a place, with responsible for a group, {role, subpages} for a page that is shared, {level} for an app, {editor: true} for who may edit a restricted page or base. Of tokens the scope in this workspace {readOnly, places}: places null for the whole workspace, otherwise places as in from, with one hidden entry for those without permission, null before it was created. Otherwise null.",
+      "What it was before. Of audit_retention {months}. Of moved within a place {parent: {id, title}} for a page or {folder: {id, title}} for a file or folder, null for the top, id and title null where it may not be told. Of shared the state, null where it was not public: {public: link, searchable} for a page or teamspace, {public: domain, domain}, {public: base, base: a place as in from} for a base on a public page, {public: app, dailyEntries, addressEntries, editLinks, editDays}, {public: guests, mayDraw, expiresAt} for a board. Of members {role: {id, name}} for a member and an invitation, null before joining and after leaving or withdrawing. Of roles {name, permissions}, permissions being keys of the permission catalogue (the pages show their German labels), and after a deletion with replacement {replacement: {id, name}}. Of groups {name} for the group itself and {lead} for a member of it. Of access {role: {id, name}} in a place, with responsible for a group, {role, subpages} for a page that is shared, {level} for an app, {editor: true} for who may edit a restricted page or base. Of tokens the scope in this workspace {readOnly, places}: places null for the whole workspace, otherwise places as in from, with one hidden entry for those without permission, null before it was created. Of settings only what changed, {} when there is no value to tell: of a workspace {name, trashDays, historyDays, publicShares, publicApps, boardGuests, botProtection, symbolIcon, symbolColor}, days null for unlimited, of a project, teamspace or base {name, archived, historyAccess}. Of webhook {host, events, allTables, paused} and of automation {trigger, action, paused}, all of it before a deletion, null before it was created. Otherwise null.",
   }),
   after: z.record(z.string(), z.unknown()).nullable().meta({
     description:
-      "What it is since, like before. Of exported {format} instead: json, archive (a ZIP with files), csv or markdown, with subpages true for a page with those below it. Of a token null once it is revoked, or {cause} when it ended with all others of the account: password for a new password, locked for a locked account.",
+      "What it is since, like before. Of exported {format} instead: json, archive (a ZIP with files), csv or markdown, with subpages true for a page with those below it. Of a token null once it is revoked, or {cause} when it ended with all others of the account: password for a new password, locked for a locked account. Of settings, webhook and automation also what is never told by value, only as set, changed or removed: turnstileKeys and symbolImage of a workspace, address (the same host), secret and tables of a webhook, triggerDetails and actionDetails (the same type) of a rule, and account of both when somebody else changed it, for whom it runs from then on. After Buketz halted a webhook or rule {paused, cause}, cause being its pauseReason.",
   }),
   places: z.array(seenPlace).meta({
     description:
