@@ -1,8 +1,12 @@
 import type { AuditContent, AuditPlace } from "@/lib/audit";
+import type { BaseProtection } from "@/lib/bases/rules";
 import type { StatusCategory } from "@/lib/catalogs/rules";
 import { SYMBOL_COLORS } from "@/lib/symbols/rules";
 import { readable } from "@/app/(app)/admin/protokoll/rows";
-import { BOT_PROTECTION_NAMES } from "@/app/_ui/apps/bot-names";
+import {
+  APP_BOT_PROTECTION_NAMES,
+  BOT_MOMENT_NAMES,
+} from "@/app/_ui/apps/bot-names";
 import { auditKind } from "@/app/_ui/audit-labels";
 import { COLOR_LABELS } from "@/app/_ui/color";
 import { BASE_FIELD_TYPE_LABELS } from "@/app/_ui/field-type-labels";
@@ -15,6 +19,7 @@ import { CATEGORY_LABELS } from "../kataloge/labels";
 import { HISTORY_ACCESS_NAMES } from "../projekte/[projectId]/einstellungen/history-access-names";
 import * as rules from "../projekte/[projectId]/einstellungen/regeln/labels";
 import { pauseText } from "../projekte/[projectId]/einstellungen/regeln/sentence";
+import { SHARING_NAMES } from "../projekte/[projectId]/einstellungen/sharing-names";
 import * as webhooks from "../projekte/[projectId]/einstellungen/webhooks/labels";
 import { placeName } from "./change";
 
@@ -128,7 +133,14 @@ const WORDS: Record<string, [string, Format]> = {
   publicShares: ["Öffentliche Freigaben", onOff],
   publicApps: ["Öffentliche Apps", onOff],
   boardGuests: ["Gäste auf Boards", onOff],
-  botProtection: ["Schutz vor Bots", from(BOT_PROTECTION_NAMES)],
+  botProtection: ["Schutz vor Bots", from(APP_BOT_PROTECTION_NAMES)],
+  alwaysAtSignIn: [
+    "Prüfung bei der Anmeldung",
+    (value) =>
+      typeof value === "boolean"
+        ? BOT_MOMENT_NAMES[value ? "always" : "failures"]
+        : undefined,
+  ],
   turnstileKeys: ["Schlüssel von Turnstile", word],
   symbolIcon: [
     "Symbol",
@@ -148,6 +160,16 @@ const WORDS: Record<string, [string, Format]> = {
   symbolImage: ["Bild des Symbols", word],
   archived: ["Archiviert", yesNo],
   historyAccess: ["Verlauf sehen", from(HISTORY_ACCESS_NAMES)],
+  sharing: ["Aufgaben teilen", from(SHARING_NAMES)],
+  protection: [
+    "Schutz",
+    from({
+      none: "Ohne",
+      locked: "Gesperrt",
+      restricted: "Eingeschränkt",
+    } satisfies Record<BaseProtection, string>),
+  ],
+  timeZone: ["Zeitzone", text],
   host: ["Empfänger", text],
   events: [
     "Ereignisse",
