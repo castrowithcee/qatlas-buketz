@@ -39,7 +39,7 @@ have to reach the mail server.
 Once a day Buketz asks `api.github.com` (port 443) for its latest release, to tell an instance admin that there is a
 newer version. Nothing is sent but the request itself: no version, no identifier, no address of your instance. As with
 any request, GitHub sees the internet address of your server. To turn it off, open the settings (“Einstellungen”) under
-`/admin` and clear “Nach neuen Versionen suchen”.
+`/admin` and switch off “Nach neuen Versionen suchen”.
 
 ## Install
 
