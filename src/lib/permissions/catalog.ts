@@ -12,6 +12,8 @@ export const WORKSPACE_PERMISSIONS = [
   "groups.manage",
   "roles.manage",
   "usage.view",
+  // Reading the audit log, see src/lib/audit.
+  "audit.view",
   "workspace_catalog.manage",
   "workspace_settings.manage",
   "projects.create",

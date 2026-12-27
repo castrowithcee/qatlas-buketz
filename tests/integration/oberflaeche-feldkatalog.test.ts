@@ -112,6 +112,25 @@ describe("the field page", () => {
     expect((await open("outsider")).status).toBe(404);
   });
 
+  it("is marked for whoever may only read it, and leads to the catalogs", async () => {
+    for (const who of names) {
+      if (who === "outsider") continue;
+      const html = await page(who);
+      const isReader = who === "member" || who === "guest";
+      expect(html.includes(">Nur lesen<"), who).toBe(isReader);
+      expect(html.includes(`href="/workspaces/${ws.own}/rollen"`), who).toBe(
+        !isReader,
+      );
+      for (const area of ["status", "etiketten", "seitentypen", "synonyme"]) {
+        expect(html, who).toContain(
+          `href="/workspaces/${ws.own}/kataloge/${area}"`,
+        );
+      }
+    }
+    const refused = await (await open("outsider")).text();
+    expect(refused).not.toContain(`/workspaces/${ws.own}/kataloge`);
+  });
+
   it("names a project only to who sees it", async () => {
     expect(await page("member")).toContain(`P ${run}`);
     // The sidebar lists projects too, so only the content of the page counts.

@@ -81,6 +81,18 @@ for (const width of [375, 1280]) {
     await other.goto(`${base}/gruppen`);
     const newGroup = other.getByRole("button", { name: "Neue Gruppe" });
     await expect(newGroup).toBeVisible();
+    const readOnly = other
+      .getByText("Nur lesen", { exact: true })
+      .filter({ visible: true });
+    const kind = other
+      .getByText("Verwaltung", { exact: true })
+      .filter({ visible: true });
+    await expect(kind).toHaveCount(1);
+    // With this right alone the rest is still there to read.
+    await goTo(other, `${base}/felder`);
+    await expect(kind).toHaveCount(0);
+    await expect(readOnly.first()).toBeVisible();
+    await goTo(other, `${base}/gruppen`);
 
     await goTo(page, rolePage);
     await hydrated(right);
@@ -94,6 +106,7 @@ for (const width of [375, 1280]) {
     await reload(other);
     await expect(other.getByRole("heading", { name: "Gruppen" })).toBeVisible();
     await expect(newGroup).toHaveCount(0);
+    await expect(readOnly).toHaveCount(1);
 
     const menu = page.getByRole("button", { name: `Aktionen für ${name}` });
     await hydrated(menu);

@@ -25,6 +25,10 @@ vi.mock("./actions", () => ({
   createOptionAction: vi.fn(),
 }));
 
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/workspaces/w/felder",
+}));
+
 // happy-dom has no popover API.
 beforeAll(() => {
   HTMLElement.prototype.showPopover ??= () => {};

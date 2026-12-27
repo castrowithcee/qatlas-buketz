@@ -20,6 +20,7 @@ export function TrashDaysForm({
   max,
   unlimited,
   warnAbove,
+  inline = false,
 }: {
   action: (previous: TrashFormState, form: FormData) => Promise<TrashFormState>;
   label: string;
@@ -31,6 +32,8 @@ export function TrashDaysForm({
   unlimited: boolean;
   /** Beyond this many days the consequences are named. */
   warnAbove?: number;
+  /** In a row that already names it: choice and button share a line. */
+  inline?: boolean;
 }) {
   const [state, send, pending] = useActionState(action, null);
   // Without JavaScript nothing can follow the choice, so everything stays visible.
@@ -87,16 +90,21 @@ export function TrashDaysForm({
           own: String(data.get("own") ?? ""),
         });
       }}
-      className="flex flex-col gap-3"
+      className={
+        inline ? "flex flex-wrap items-end gap-2" : "flex flex-col gap-3"
+      }
     >
       <input type="hidden" name="version" value={shown.version} />
-      <Select
-        label={label}
-        name="choice"
-        options={options}
-        defaultValue={shown.choice}
-      />
-      <div hidden={interactive && !own}>
+      <div className="min-w-0 flex-1">
+        <Select
+          label={label}
+          hideLabel={inline}
+          name="choice"
+          options={options}
+          defaultValue={shown.choice}
+        />
+      </div>
+      <div className="w-full" hidden={interactive && !own}>
         <Field
           label="Eigene Anzahl Tage"
           name="own"
@@ -109,7 +117,7 @@ export function TrashDaysForm({
         />
       </div>
       {warnAbove !== undefined && (
-        <div hidden={interactive && !warn}>
+        <div className="w-full" hidden={interactive && !warn}>
           <Notice>
             Mehr als 12 Monate aufzubewahren braucht mehr Speicher, macht die
             Sicherungen größer und hält personenbezogene Daten länger
@@ -118,7 +126,9 @@ export function TrashDaysForm({
         </div>
       )}
       {state && !(state.confirm && changed) && (
-        <Notice tone={state.tone}>{state.message}</Notice>
+        <div className="w-full">
+          <Notice tone={state.tone}>{state.message}</Notice>
+        </div>
       )}
       <div className="flex flex-wrap gap-2">
         {/* First, so that Enter in a field never confirms a deletion. */}

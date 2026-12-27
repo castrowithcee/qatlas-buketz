@@ -572,6 +572,10 @@ INSERT INTO app.invitation (email, token_hash, expires_at, workspace_id, role_id
     FROM app.role WHERE workspace_id IS NULL AND key = 'guest';`,
     );
     expect(out).not.toContain("ERROR");
+    const auditLine = psql(
+      "postgres",
+      `SELECT line_id FROM app.audit_entry WHERE place_id = '${deletedPlace}' AND action = 'deleted'`,
+    );
     const drawn = await fetch(
       new URL(`/api/v1/boards/${board}/elements`, baseUrl),
       {
@@ -603,7 +607,7 @@ INSERT INTO app.invitation (email, token_hash, expires_at, workspace_id, role_id
           .replace("{baseId}", base)
           .replace("{tableId}", table)
           .replace("{entryId}", entry)
-          .replace("{lineId}", line)
+          .replace("{lineId}", path.includes("/audit-log/") ? auditLine : line)
           .replace("{appId}", app)
           .replace(
             "{fieldId}",
@@ -661,9 +665,11 @@ INSERT INTO app.invitation (email, token_hash, expires_at, workspace_id, role_id
         /\/webhooks|\/access$|\/trash\/places$/.test(path)
           ? { Cookie: cookies.u }
           : // The files of all places that may go are only for an owner, who has the second factor here that the
-            // overview of access needs.
+            // overview of access and the audit log need.
             bearer(
-              /\/workspaces\/[^/]+\/(file-cleanup$|access\/)/.test(path)
+              /\/workspaces\/[^/]+\/(file-cleanup$|access\/|audit-log)/.test(
+                path,
+              )
                 ? tok.other.token
                 : tok.u.token,
             );

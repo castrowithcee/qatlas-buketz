@@ -2,20 +2,15 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import {
-  CATALOG_AREAS,
-  TOTP_SETUP_PATH,
-  workspaceCatalogsPath,
-  type CatalogArea,
-} from "@/lib/auth/routes";
+import { TOTP_SETUP_PATH, type CatalogArea } from "@/lib/auth/routes";
 import type { CatalogEntry, WorkspaceCatalogs } from "@/lib/catalogs";
 import type { Catalog } from "@/lib/catalogs/rules";
 import type { Synonym } from "@/lib/search/synonyms";
 import { AppPage } from "@/app/_ui/app-page";
 import { Button } from "@/app/_ui/button";
-import { TabNav } from "@/app/_ui/tab-nav";
 import { AREAS } from "./areas";
 import { CatalogTable } from "./catalog-table";
+import { CATALOGS_TITLE, CatalogTabs } from "./catalog-tabs";
 import { SynonymTable } from "./synonym-table";
 
 /** Heading of a catalog and of the column of its names. */
@@ -53,11 +48,11 @@ export function CatalogScreen({
   const close = () => setAdding(undefined);
   const canManage = denied === null;
   const main = ADD[area];
-  const { title, catalogs: shown } = AREAS[area];
+  const { catalogs: shown } = AREAS[area];
 
   return (
     <AppPage
-      title={title}
+      title={CATALOGS_TITLE}
       action={
         canManage &&
         main && (
@@ -73,16 +68,7 @@ export function CatalogScreen({
         )
       }
     >
-      {/* Who may only read keeps the frame of the app, which has no way between the areas. */}
-      {denied === "forbidden" && (
-        <TabNav
-          label="Bereiche der Kataloge"
-          items={CATALOG_AREAS.map((id) => ({
-            title: AREAS[id].title,
-            href: workspaceCatalogsPath(workspaceId, id),
-          }))}
-        />
-      )}
+      <CatalogTabs workspaceId={workspaceId} />
       {denied === "totp_required" && (
         <p className="text-sm">
           Zum Ändern brauchst du die Zwei-Faktor-Anmeldung.{" "}

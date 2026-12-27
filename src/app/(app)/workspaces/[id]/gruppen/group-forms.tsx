@@ -140,17 +140,22 @@ export function AddGroupMemberForm({
           Alle Mitglieder des Workspace sind schon in dieser Gruppe.
         </p>
       ) : (
-        <form action={action} className="flex flex-col gap-4">
+        <form action={action} className="flex flex-wrap items-end gap-2">
           <input type="hidden" name="workspaceId" value={workspaceId} />
           <input type="hidden" name="groupId" value={groupId} />
-          <Select
-            label="Mitglied des Workspace"
-            name="userId"
-            options={candidates}
-            empty="Bitte wählen"
-            required
-          />
-          <SubmitButton busy={pending}>Aufnehmen</SubmitButton>
+          <div className="min-w-0 flex-1 basis-40">
+            <Select
+              label="Person"
+              hideLabel
+              name="userId"
+              options={candidates}
+              empty="Person wählen"
+              required
+            />
+          </div>
+          <Button type="submit" disabled={pending}>
+            Hinzufügen
+          </Button>
         </form>
       )}
       {state && <Notice tone={state.tone}>{state.message}</Notice>}

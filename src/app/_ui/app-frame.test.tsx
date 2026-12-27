@@ -262,16 +262,113 @@ describe("AppFrame", () => {
     expect(router.push).toHaveBeenLastCalledWith("/admin");
   });
 
-  it("links the settings in the foot to the first area of the account", () => {
-    const link = { name: "Einstellungen" };
-    expect(show("/").getByRole("link", link).getAttribute("href")).toBe(
-      "/workspaces/w/einstellungen/export",
-    );
+  it("links the administration in the foot to its first area, with a right to it alone", () => {
+    const link = { name: "Verwaltung" };
+    expect(show("/").queryByRole("link", link)).toBeNull();
     cleanup();
     const list = [{ ...workspaces[0]!, canManageMembers: true }];
     expect(
       show("/", { list }).getByRole("link", link).getAttribute("href"),
     ).toBe("/workspaces/w/mitglieder");
+  });
+
+  describe("around the areas of a workspace", () => {
+    const sidebar = () =>
+      within(screen.getByRole("group", { name: "Seitenleiste" }));
+    const names = (links: Pick<typeof screen, "getAllByRole">) =>
+      links.getAllByRole("link").map(({ textContent }) => textContent);
+    const strip = () =>
+      screen
+        .getAllByRole("link", { name: "Zurück zur App" })
+        .find((link) => link.hasAttribute("data-edge-back"))!.parentElement!;
+    const openMore = () => {
+      fireEvent.click(bar().getByRole("button", { name: /^Mehr/ }));
+      return within(screen.getByRole("dialog", { name: "Mehr" }));
+    };
+    const withRights = (more: Partial<NavWorkspace>) => [
+      { ...workspaces[0]!, ...more },
+    ];
+
+    it("groups them and has a bar of its own on a phone", () => {
+      const list = withRights({
+        ...{ canViewUsage: true, canManageMembers: true, canRename: true },
+        ...{ canManageGroups: true, canManageRoles: true },
+        ...{ canManageSettings: true, canManageCatalogs: true },
+      });
+      show("/workspaces/w/kataloge/status", { list });
+      const all = [
+        ...["Übersicht", "Mitglieder", "Gruppen", "Rollen", "Zugriffe"],
+        ...["Öffentliche Freigaben", "Persönliche Bereiche", "Allgemein"],
+        ...["Felder und Kataloge", "Schutz vor Bots", "Export"],
+      ];
+      expect(names(sidebar())).toEqual(["Zurück zur App", ...all]);
+      expect(
+        names(within(sidebar().getByRole("group", { name: "Einstellungen" }))),
+      ).toEqual(all.slice(-4));
+      expect(
+        currentOf(sidebar().getByRole("link", { name: "Felder und Kataloge" })),
+      ).toBe("true");
+      expect(sidebar().getByText("Verwaltung")).toBeTruthy();
+      expect(sidebar().getByRole("button", { name: "Mira" })).toBeTruthy();
+      expect(strip().textContent).toMatch(/Werk.*Verwaltung/);
+      expect(names(bar())).toEqual(["Übersicht", "Mitglieder", "Zugriffe"]);
+      expect(currentOf(bar().getByRole("button", { name: "Mehr" }))).toBe(
+        "true",
+      );
+      expect(names(openMore())).toEqual([...all, "Persönliche Einstellungen"]);
+      expect(screen.queryByText("Nur lesen")).toBeNull();
+    });
+
+    it("shows a member what can be read, in the bar of the app", () => {
+      const view = show("/workspaces/w/projekte/p");
+      const areas = ["Gruppen", "Felder und Kataloge", "Export"];
+      for (const [path, title] of [
+        ["gruppen", "Gruppen"],
+        ["kataloge/etiketten", "Felder und Kataloge"],
+        ["einstellungen/export", "Export"],
+      ] as const) {
+        view.goTo(`/workspaces/w/${path}`);
+        expect(names(sidebar())).toEqual(["Zurück zur App", ...areas]);
+        expect(sidebar().getByText("Nur lesen")).toBeTruthy();
+        expect(strip().textContent).toMatch(/Werk.*Nur lesen/);
+        expect(bar().getByRole("link", { name: "Projekte" })).toBeTruthy();
+        const sheet = openMore();
+        for (const name of areas) {
+          expect(!!currentOf(sheet.getByRole("link", { name })), name).toBe(
+            name === title,
+          );
+        }
+        expect(sheet.queryByRole("link", { name: "Verwaltung" })).toBeNull();
+        fireEvent.click(sheet.getByRole("button", { name: "Schließen" }));
+      }
+      expect(screen.queryByText("Verwaltung")).toBeNull();
+      // Pages that do not exist for a member have no such frame either.
+      view.goTo("/workspaces/w/rollen");
+      expect(sidebar().getByRole("link", { name: "Projekte" })).toBeTruthy();
+    });
+
+    it("tells apart what somebody with a single right may only read", () => {
+      const list = withRights({ canManageGroups: true });
+      const view = show("/workspaces/w/gruppen", { list });
+      const areas = [...["Gruppen", "Felder und KatalogeNur lesen", "Export"]];
+      expect(names(sidebar())).toEqual(["Zurück zur App", ...areas]);
+      expect(strip().textContent).toMatch(/Verwaltung$/);
+      expect(bar().queryAllByRole("link")).toEqual([]);
+      const sheet = openMore();
+      expect(names(sheet)).toEqual([...areas, "Persönliche Einstellungen"]);
+      fireEvent.click(sheet.getByRole("button", { name: "Schließen" }));
+      view.goTo("/workspaces/w/felder");
+      expect(strip().textContent).toMatch(/Nur lesen$/);
+    });
+
+    it("says so beside a folded sidebar as well", () => {
+      const isOnPhonesAlone = () => strip().classList.contains("md:hidden");
+      show("/workspaces/w/gruppen");
+      expect(isOnPhonesAlone()).toBe(true);
+      cleanup();
+      show("/workspaces/w/gruppen", { prefs: { collapsed: true } });
+      expect(isOnPhonesAlone()).toBe(false);
+    });
   });
 
   it("replaces the sidebar on a settings page and leads back to the app", async () => {
@@ -720,16 +817,31 @@ describe("AppFrame", () => {
       "Seiten importieren",
       "Link kopieren",
     ]);
-    // The export is in the settings, the rest such a member may only read.
     expect(names("Werk")).toEqual([
-      "Einstellungen",
       "Gruppen",
-      "Felder",
-      "Kataloge",
+      "Felder und Kataloge",
+      "Export",
+      "Link kopieren",
+    ]);
+    cleanup();
+    const list = [{ ...workspaces[0]!, canManageMembers: true }];
+    const row = show("/", { list }).getByRole("menu", {
+      name: "Aktionen für Werk",
+      hidden: true,
+    });
+    expect(
+      within(row)
+        .getAllByRole("menuitem", { hidden: true })
+        .map((item) => item.textContent),
+    ).toEqual([
+      "Verwaltung",
+      "Personen einladen",
+      "Gruppen",
+      "Felder und Kataloge",
       "Link kopieren",
     ]);
     expect(
-      nav.queryByRole("button", { name: "Neues Projekt anlegen" }),
+      screen.queryByRole("button", { name: "Neues Projekt anlegen" }),
     ).toBeNull();
   });
 

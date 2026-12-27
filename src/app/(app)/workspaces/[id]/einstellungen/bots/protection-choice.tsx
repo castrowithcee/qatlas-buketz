@@ -45,6 +45,7 @@ export function ProtectionChoice({
         role="radiogroup"
         aria-label="Schutz vor Bots"
         aria-busy={pending !== null}
+        className="flex flex-col gap-3"
       >
         <RadioRow
           {...row("altcha")}

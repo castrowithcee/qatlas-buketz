@@ -3,6 +3,8 @@ import { notFound } from "next/navigation";
 import { requireSession } from "@/lib/auth/page";
 import { AppPage } from "@/app/_ui/app-page";
 import { buttonClass } from "@/app/_ui/button";
+import { Icon } from "@/app/_ui/icons";
+import { SettingsList, SettingsRow } from "@/app/_ui/settings-list";
 import { workspaceProjects } from "../../../../own-workspaces";
 
 export const metadata: Metadata = { title: "Export – Buketz" };
@@ -20,8 +22,8 @@ export default async function WorkspaceExportPage({
   const base = `/api/v1/workspaces/${id}/export`;
 
   return (
-    <AppPage title={`Export: ${data.workspaceName}`}>
-      <section className="flex flex-col items-start gap-3">
+    <AppPage title="Export">
+      <section className="flex flex-col gap-3">
         <p className="text-muted text-sm">
           Enthalten ist alles, was du selbst lesen darfst. Nicht enthalten sind
           der Papierkorb, der Verlauf von Bases, persönliche Bereiche und
@@ -29,14 +31,36 @@ export default async function WorkspaceExportPage({
           viele Projekte, Teamspaces und Bases dir verborgen sind, steht im
           Export. Je Konto läuft nur ein Export gleichzeitig.
         </p>
-        {/* Plain links to the API, which takes the session cookie. */}
-        <a href={base} download className={buttonClass()}>
-          JSON herunterladen
-        </a>
-        <a href={`${base}/archive`} download className={buttonClass()}>
-          ZIP mit Dateien herunterladen
-        </a>
+        <SettingsList label="Formate">
+          <SettingsRow
+            title="JSON"
+            action={<Download href={base} label="JSON herunterladen" />}
+          >
+            <p>Inhalte ohne Dateien</p>
+          </SettingsRow>
+          <SettingsRow
+            title="ZIP mit Dateien"
+            action={
+              <Download
+                href={`${base}/archive`}
+                label="ZIP mit Dateien herunterladen"
+              />
+            }
+          >
+            <p>Inhalte samt Dateien</p>
+          </SettingsRow>
+        </SettingsList>
       </section>
     </AppPage>
+  );
+}
+
+/** A plain link to the API, which takes the session cookie. */
+function Download({ href, label }: { href: string; label: string }) {
+  return (
+    <a href={href} download aria-label={label} className={buttonClass()}>
+      <Icon name="download" />
+      Herunterladen
+    </a>
   );
 }
