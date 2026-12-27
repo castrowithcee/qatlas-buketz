@@ -41,6 +41,23 @@ export function workspaceMembersPath(workspaceId: string): string {
 export function workspaceGroupsPath(workspaceId: string): string {
   return `/workspaces/${workspaceId}/gruppen`;
 }
+export type AccessView = "personen" | "orte" | "externe" | "links";
+/** Who has access to what: the view, what is searched for and whose access is open. */
+export function workspaceAccessPath(
+  workspaceId: string,
+  {
+    view = "personen",
+    search,
+    person,
+  }: { view?: AccessView; search?: string; person?: string } = {},
+): string {
+  const query = new URLSearchParams();
+  if (view !== "personen") query.set("sicht", view);
+  if (search) query.set("suche", search);
+  if (person) query.set("person", person);
+  const rest = query.size > 0 ? `?${query}` : "";
+  return `/workspaces/${workspaceId}/zugriffe${rest}`;
+}
 export function workspaceRolesPath(workspaceId: string): string {
   return `/workspaces/${workspaceId}/rollen`;
 }

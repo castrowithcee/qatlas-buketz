@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   startTransition,
@@ -22,7 +23,7 @@ import { Menu, type MenuItem } from "@/app/_ui/menu";
 import { SaveBar, SaveMark } from "@/app/_ui/save-state";
 import { Sheet } from "@/app/_ui/sheet";
 import { outcomeOf, useSave } from "@/app/_ui/use-save";
-import { inspectionPath } from "@/lib/auth/routes";
+import { inspectionPath, workspaceAccessPath } from "@/lib/auth/routes";
 import { takesPermissions } from "@/lib/permissions/catalog";
 import {
   addMemberAction,
@@ -194,7 +195,7 @@ export function ChangeRoleForm({
         event.preventDefault();
         save.save();
       }}
-      className="flex flex-col gap-1 py-1"
+      className="flex flex-col gap-1 py-1 md:min-w-32"
     >
       <HiddenInputs values={{ ...hidden, base: save.base }} />
       <span className="flex items-center gap-1">
@@ -248,6 +249,8 @@ export type MemberRow = Person & {
   id: string;
   email: string;
   canChange: boolean;
+  /** "3 Orte"; missing where the overview refused. */
+  access?: string;
 };
 
 export type InvitationRow = {
@@ -267,6 +270,12 @@ const INSPECT: MenuItem = {
   id: "inspect",
   label: "Persönlichen Bereich öffnen",
   icon: "lockOpen",
+};
+
+const SHOW_ACCESS: MenuItem = {
+  id: "access",
+  label: "Zugriffe zeigen",
+  icon: "key",
 };
 
 type Action = (previous: MemberState, form: FormData) => Promise<MemberState>;
@@ -341,6 +350,7 @@ export function MemberTable({
         : [];
     }
     return [
+      SHOW_ACCESS,
       ...(opening && row.userId !== accountId ? [INSPECT] : []),
       ...(row.canChange
         ? [{ id: "remove", label: "Entfernen…", danger: true, separated: true }]
@@ -418,6 +428,22 @@ export function MemberTable({
               );
             },
           },
+          {
+            key: "access",
+            title: "Zugriff",
+            render: (row) =>
+              row.kind === "member" &&
+              row.access && (
+                <Link
+                  href={workspaceAccessPath(workspaceId, {
+                    person: row.userId,
+                  })}
+                  className="text-accent min-h-target inline-flex items-center whitespace-nowrap tabular-nums underline"
+                >
+                  {row.access}
+                </Link>
+              ),
+          },
         ]}
         menu={(row) => {
           const items = menuOf(row);
@@ -435,6 +461,12 @@ export function MemberTable({
                       const open = opening?.open[row.userId];
                       if (open) router.push(inspectionPath(workspaceId, open));
                       else setInspected(row);
+                    } else if (id === SHOW_ACCESS.id && row.kind === "member") {
+                      router.push(
+                        workspaceAccessPath(workspaceId, {
+                          person: row.userId,
+                        }),
+                      );
                     } else setAsked(row);
                   }}
                 />

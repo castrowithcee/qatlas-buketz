@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import {
+  within,
   act,
   cleanup,
   fireEvent,
@@ -165,9 +166,12 @@ describe("the member table", () => {
   it("offers an admin no change of an owner", () => {
     table(roles.slice(0, 2), false);
     expect(screen.queryByLabelText("Rolle von Cleo")).toBeNull();
-    expect(
-      screen.queryByRole("button", { name: "Aktionen für Cleo" }),
-    ).toBeNull();
+    const menu = screen.getByRole("menu", {
+      name: "Aktionen für Cleo",
+      hidden: true,
+    });
+    expect(menu.textContent).toContain("Zugriffe zeigen");
+    expect(menu.textContent).not.toContain("Entfernen");
     expect(screen.getByText("Nur ein Owner kann das ändern")).toBeTruthy();
   });
 
@@ -301,9 +305,15 @@ describe("opening a personal area", () => {
   const openFor = (name: string) =>
     act(async () =>
       fireEvent.click(
-        screen
-          .getByRole("menu", { name: `Aktionen für ${name}`, hidden: true })
-          .querySelector("button")!,
+        within(
+          screen.getByRole("menu", {
+            name: `Aktionen für ${name}`,
+            hidden: true,
+          }),
+        ).getByRole("menuitem", {
+          name: "Persönlichen Bereich öffnen",
+          hidden: true,
+        }),
       ),
     );
   const send = () =>

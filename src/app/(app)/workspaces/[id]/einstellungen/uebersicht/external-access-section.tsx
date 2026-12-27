@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { Icon, type IconName } from "@/app/_ui/icons";
 import {
+  workspaceAccessPath,
   workspaceMembersPath,
-  workspacePublicSharesPath,
+  type AccessView,
 } from "@/lib/auth/routes";
 import type { ExternalAccess } from "@/lib/workspaces/external-access";
 
@@ -23,24 +24,23 @@ export function ExternalAccessSection({
   access: ExternalAccess;
 }) {
   const { externalNames, publicLinks, openInvitations } = access;
-  // Names and the way to the members come together with members.manage.
-  const members = externalNames ? workspaceMembersPath(workspaceId) : undefined;
+  // Names and the ways further come together with members.manage.
+  const accessPath = (view: AccessView) =>
+    externalNames ? workspaceAccessPath(workspaceId, { view }) : undefined;
   const rows: Row[] = [
     {
       icon: "account",
       label: "Externe mit Konto",
       names: externalNames ? externalNames.join(", ") || "Niemand" : undefined,
       count: access.externalAccounts,
-      href: members,
+      href: accessPath("externe"),
     },
     {
       icon: "globe",
       label: "Öffentliche Links",
       names: publicLinks.map(({ name }) => name).join(", ") || "Keine",
       count: publicLinks.length,
-      href: access.endsPublicLinks
-        ? workspacePublicSharesPath(workspaceId)
-        : undefined,
+      href: accessPath("links"),
     },
     ...(openInvitations === null
       ? []
@@ -49,7 +49,7 @@ export function ExternalAccessSection({
             icon: "mail" as const,
             label: "Offene Einladungen",
             count: openInvitations,
-            href: members,
+            href: externalNames ? workspaceMembersPath(workspaceId) : undefined,
           },
         ]),
   ];
@@ -58,7 +58,17 @@ export function ExternalAccessSection({
 
   return (
     <section className="flex min-w-0 flex-col gap-3">
-      <h2 className="text-base font-semibold">Zugriff von außen</h2>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+        <h2 className="text-base font-semibold">Zugriff von außen</h2>
+        {externalNames && (
+          <Link
+            href={workspaceAccessPath(workspaceId, { view: "externe" })}
+            className="text-accent min-h-target inline-flex items-center text-sm underline"
+          >
+            Zugriffe
+          </Link>
+        )}
+      </div>
       <ul className="border-rule border-b">
         {rows.map(({ icon, label, names, count, href }) => {
           const content = (
