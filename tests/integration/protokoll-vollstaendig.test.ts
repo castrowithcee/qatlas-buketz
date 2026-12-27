@@ -18,11 +18,15 @@ const WITHOUT_SOURCE: Record<string, string> = {
   ...because("a protocol of its own", "account_event inspection_event"),
   ...because(
     "a part of its object that has a history there or ends with it",
-    `task_project task_parent task_dependency task_label task_attachment task_reference object_link field_value
+    `task_parent task_dependency task_label task_attachment task_reference object_link field_value
      page_reference page_file_usage page_base_usage base_entry_link_with_trash base_entry_description base_entry_file
      base_entry_reference base_entry_mention base_entry_without_account base_field_option base_link_with_trash
      base_lookup_with_trash base_formula_with_trash base_formula_use base_button board_file_usage board_reference
      base_page_view base_page_form base_app_draft symbol symbol_image`,
+  ),
+  ...because(
+    "told at the end of the transaction, see app.audit_relinked",
+    "task_project",
   ),
   ...because(
     "the content or the past of its object, which only the app thins out",
@@ -39,7 +43,7 @@ const WITHOUT_SOURCE: Record<string, string> = {
   ...because(
     "work of the server, which ends by itself",
     `automation_run webhook_delivery base_conversion base_undo base_undo_entry file_upload file_finding file_open
-     deadline_told page_notified change change_head purged personal_departure personal_export public_base deleted_workspace
+     deadline_told page_notified change change_head purged personal_departure personal_export deleted_workspace
      task_import task_import_item task_origin page_import page_import_item page_import_content page_import_origin
      page_import_source base_import base_import_item base_import_content base_import_link base_import_origin
      base_import_source`,
@@ -54,11 +58,14 @@ const WITHOUT_SOURCE: Record<string, string> = {
     "board_guest board_guest_client board_guest_file board_guest_removed_file",
   ),
   ...because(
+    "a guard of the history, the move itself is told from the object",
+    "page_departure object_departure",
+  ),
+  ...because(
     "not connected yet",
     `workspace workspace_member workspace_bot_protection invitation role role_permission account_group
-     account_group_member place_member place_group place_handover page_editor base_editor page_share public_share
-     public_domain board_guest_link base_app_public base_app_access base_app_address base_app_bot_protection
-     base_app_edit_link page_departure object_departure automation webhook inspection inspection_setting label page_type
+     account_group_member place_member place_group place_handover page_editor base_editor page_share
+     base_app_access base_app_address base_app_bot_protection base_app_edit_link automation webhook inspection inspection_setting label page_type
      project_status project_field project_section task_status task_type field_definition field_option search_synonym`,
   ),
 };
