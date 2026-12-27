@@ -2,7 +2,6 @@
 
 import { useId, useState, type ReactNode } from "react";
 import { toLocalTime } from "@/lib/tasks/local-time";
-import { Avatar } from "../actor";
 import { Button } from "../button";
 import { controlClass } from "../choice";
 import { EmptyState } from "../empty-state";
@@ -14,7 +13,7 @@ import { useSearchAddress } from "../search/use-search-address";
 import { Sheet } from "../sheet";
 import { useOlder } from "../use-older";
 import { isFiltered, logQuery, PERIODS, type LogState } from "./address";
-import { SystemSign } from "./system-sign";
+import { dayName, LogSign } from "./row-parts";
 
 export type LogFilter = {
   /** Also the name of its parameter in the address. */
@@ -25,13 +24,15 @@ export type LogFilter = {
 };
 
 export type LogDetail = { label: string } & (
-  { value: string } | { before: string; after: string }
+  { value: ReactNode } | { before: string; after: string }
 );
 
 export type LogRow = {
   id: string;
   /** The instant, in ISO. */
   at: string;
+  /** When it ended, if it went on for a while. */
+  until?: string;
   /** "system" is the app itself. The id keeps the colour of a person. */
   avatar: { kind: "person" | "agent" | "system"; name: string; id?: string };
   /** Who acted, and the rest of the sentence. */
@@ -47,7 +48,10 @@ export type LogRow = {
   actions?: ReactNode;
 };
 
-export type LogPage = { items: LogRow[]; next: string | null };
+export type LogPage<R extends LogRow = LogRow> = {
+  items: R[];
+  next: string | null;
+};
 
 export type LogTexts = {
   search: string;
@@ -61,7 +65,7 @@ export type LogTexts = {
   older: string;
 };
 
-type LogProps = {
+type LogProps<R extends LogRow> = {
   /** Of the page, without query. */
   path: string;
   /** As the server read it from the address. */
@@ -69,11 +73,15 @@ type LogProps = {
   filters: LogFilter[];
   /** Titles of further columns. A phone shows their cells below the sentence. */
   columns?: string[];
-  first: LogPage;
-  /** Of all pages. */
-  total: number;
+  first: LogPage<R>;
+  /** Of all pages, where it is known. */
+  total?: number;
   /** The page after the row `after`; null when it cannot be read. */
-  load: (after: string) => Promise<LogPage | null>;
+  load: (after: string) => Promise<LogPage<R> | null>;
+  /** The row that is open from the start, as a link to it names it. */
+  openId?: string;
+  /** Below the details of an open row. */
+  renderExtra?: (row: R) => ReactNode;
   now: string;
   /** Days and times are those of this time zone. */
   timeZone: string;
@@ -87,40 +95,22 @@ const TIME = "w-14 shrink-0 text-right tabular-nums";
 
 const germanDay = (day: string) => day.split("-").reverse().join(".");
 
-const headings = [undefined, "numeric" as const].map(
-  (year) =>
-    new Intl.DateTimeFormat("de-DE", {
-      weekday: "long",
-      day: "numeric",
-      month: "long",
-      year,
-      timeZone: "UTC",
-    }),
-);
-
-function dayName(day: string, today: string): string {
-  const age = Date.parse(`${today}T00:00:00Z`) - Date.parse(`${day}T00:00:00Z`);
-  if (age === 0) return "Heute";
-  if (age === 86_400_000) return "Gestern";
-  return headings[day.slice(0, 4) === today.slice(0, 4) ? 0 : 1]!.format(
-    new Date(`${day}T00:00:00Z`),
-  );
-}
-
 /**
  * A log with search, filters, period, days and rows that open. What is looked for stands in the
  * address, from which the server reads the rows.
  */
-export function Log({
+export function Log<R extends LogRow = LogRow>({
   path,
   state: loaded,
   filters,
   first,
-  total,
+  total = 0,
   load,
+  openId,
+  renderExtra,
   texts,
   ...list
-}: LogProps) {
+}: LogProps<R>) {
   const address = useSearchAddress(path, loaded, logQuery);
   const { state, change } = address;
   const reset = () =>
@@ -168,9 +158,11 @@ export function Log({
       ) : (
         <Rows
           // Another search is another list.
-          key={logQuery(loaded)}
+          key={`${logQuery(loaded)} ${openId ?? ""}`}
           first={first}
           load={load}
+          openId={openId}
+          renderExtra={renderExtra}
           older={texts.older}
           {...list}
         />
@@ -335,14 +327,19 @@ function DaysSheet({
   );
 }
 
-function Rows({
+function Rows<R extends LogRow>({
   first,
+  openId,
+  renderExtra,
   load,
   older,
   columns = [],
   now,
   timeZone,
-}: Pick<LogProps, "first" | "load" | "columns" | "now" | "timeZone"> & {
+}: Pick<
+  LogProps<R>,
+  "first" | "load" | "columns" | "now" | "timeZone" | "openId" | "renderExtra"
+> & {
   older: string;
 }) {
   const list = useOlder(first, load);
@@ -373,7 +370,13 @@ function Rows({
           </h2>
           <ul className="divide-line divide-y">
             {rows.map((row) => (
-              <Row key={row.id} row={row} timeZone={timeZone} />
+              <Row
+                key={row.id}
+                row={row}
+                timeZone={timeZone}
+                defaultOpen={row.id === openId}
+                renderExtra={renderExtra}
+              />
             ))}
           </ul>
         </section>
@@ -383,11 +386,33 @@ function Rows({
   );
 }
 
-function Row({ row, timeZone }: { row: LogRow; timeZone: string }) {
-  const [isOpen, setOpen] = useState(false);
+/** The end of what began at `date` and `time`; nothing within the same minute. */
+function endText(
+  date: string,
+  time: string,
+  until: string | undefined,
+  timeZone: string,
+): string {
+  if (!until) return "";
+  const end = toLocalTime(until, timeZone);
+  if (end.date !== date) return ` bis ${germanDay(end.date)}, ${end.time}`;
+  return end.time === time ? "" : ` bis ${end.time}`;
+}
+
+function Row<R extends LogRow>({
+  row,
+  timeZone,
+  defaultOpen,
+  renderExtra,
+}: {
+  row: R;
+  timeZone: string;
+  defaultOpen: boolean;
+  renderExtra?: (row: R) => ReactNode;
+}) {
+  const [isOpen, setOpen] = useState(defaultOpen);
   const panel = useId();
   const { date, time } = toLocalTime(row.at, timeZone);
-  const { kind, name, id } = row.avatar;
   return (
     <li>
       <button
@@ -397,11 +422,7 @@ function Row({ row, timeZone }: { row: LogRow; timeZone: string }) {
         onClick={() => setOpen(!isOpen)}
         className={`min-h-target hover:bg-hover flex w-full flex-wrap items-start gap-x-3 gap-y-1 px-2 py-3 text-left text-sm md:flex-nowrap md:items-center ${isOpen ? "bg-raise" : ""}`}
       >
-        {kind === "system" ? (
-          <SystemSign />
-        ) : (
-          <Avatar name={name} id={id} agent={kind === "agent"} />
-        )}
+        <LogSign avatar={row.avatar} />
         {/* With enlarged text the time goes below instead of squeezing the sentence. */}
         <span className="flex min-w-0 flex-1 basis-28 flex-col gap-x-3 md:flex-row md:items-center">
           <span className="min-w-0 flex-1 wrap-anywhere">
@@ -430,17 +451,20 @@ function Row({ row, timeZone }: { row: LogRow; timeZone: string }) {
           id={panel}
           className="bg-raise rounded-content my-1 flex flex-col gap-3 p-4 text-sm md:ml-[2.625rem]"
         >
-          <dl className="grid grid-cols-[minmax(4.5rem,7rem)_minmax(0,1fr)] gap-x-3 gap-y-1.5">
+          <dl className="flex flex-col gap-1.5">
             {[
               {
                 label: "Zeit",
-                value: `${germanDay(date)}, ${time}`,
+                value: `${germanDay(date)}, ${time}${endText(date, time, row.until, timeZone)}`,
               },
               ...row.details,
             ].map((detail) => (
-              <div key={detail.label} className="contents">
-                <dt className="text-muted break-words">{detail.label}</dt>
-                <dd className="wrap-anywhere whitespace-pre-wrap">
+              // With enlarged text the value goes below its label.
+              <div key={detail.label} className="flex flex-wrap gap-x-3">
+                <dt className="text-muted w-28 max-w-full break-words">
+                  {detail.label}
+                </dt>
+                <dd className="min-w-0 flex-1 basis-40 wrap-anywhere whitespace-pre-wrap">
                   {"value" in detail ? (
                     detail.value
                   ) : (
@@ -459,6 +483,7 @@ function Row({ row, timeZone }: { row: LogRow; timeZone: string }) {
               </div>
             ))}
           </dl>
+          {renderExtra?.(row)}
           {row.actions}
         </div>
       )}

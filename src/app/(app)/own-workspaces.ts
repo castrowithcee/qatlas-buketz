@@ -109,6 +109,7 @@ export const ownWorkspaces = cache(async () => {
         canManageGroups,
         canManageRoles,
         canViewUsage,
+        canViewAudit,
         canRename,
         canInspect,
         inPersonal,
@@ -128,6 +129,7 @@ export const ownWorkspaces = cache(async () => {
         may("groups.manage"),
         may("roles.manage"),
         may("usage.view"),
+        may("audit.view"),
         may("places.manage"),
         may("personal.inspect"),
         ownProjects(workspace.id),
@@ -156,6 +158,7 @@ export const ownWorkspaces = cache(async () => {
           canManageGroups,
           canManageRoles,
           canViewUsage,
+          canViewAudit,
           canRename,
           canInspect,
           hasPersonal:

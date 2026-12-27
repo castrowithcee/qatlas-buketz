@@ -76,6 +76,8 @@ export type SearchFilter = {
   /** An object is archived if every place where the actor sees it is. */
   archived?: boolean;
   titleOnly?: boolean;
+  /** Only these objects. Only in the trash. */
+  ids?: string[];
 };
 
 /** Sort key of the last hit of a page. Carries no time that the actor may not see. */
@@ -233,6 +235,7 @@ export function search(
     from: filter.from,
     until: filter.until,
     archived: filter.archived,
+    ids: ids(filter.ids),
     counts: input.counts,
     // One extra hit tells whether another page follows.
     limit: input.limit + 1,

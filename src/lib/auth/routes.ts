@@ -61,6 +61,10 @@ export function workspaceAccessPath(
   const rest = query.size > 0 ? `?${query}` : "";
   return `/workspaces/${workspaceId}/zugriffe${rest}`;
 }
+/** Who did what in the workspace. */
+export function workspaceLogPath(workspaceId: string): string {
+  return `/workspaces/${workspaceId}/protokoll`;
+}
 export function workspaceRolesPath(workspaceId: string): string {
   return `/workspaces/${workspaceId}/rollen`;
 }
@@ -753,6 +757,10 @@ const PLACE_PATHS = {
   base: basePath,
   personal: personalPath,
 };
+
+/** The page of a project, teamspace or base itself. */
+export const placeHomePath = (workspaceId: string, place: FilePlace): string =>
+  PLACE_PATHS[place.kind](workspaceId, place.id);
 
 /** Where the page tree of a place is shown. */
 export function placePagesPath(workspaceId: string, place: Place): string {
