@@ -58,6 +58,10 @@ const PAGE_COLORS = [
 const INKS = PAGE_COLORS.map((name) => `ink-${name}`);
 const MARKED = PAGE_COLORS.map((name) => `mark-${name}`);
 
+const INSTANCE = ["ground", "strip", "hover", "active"].map(
+  (name) => `instance-${name}`,
+);
+
 const TEXT = [
   ...pairs(INKS, [...SURFACES, ...SOFT, ...MARKED]),
   ...pairs(["fg", "muted", "accent"], MARKED),
@@ -72,24 +76,30 @@ const TEXT = [
   ),
   ...pairs(["variable"], [...SURFACES, "variable-soft", "mark-yellow"]),
   ...pairs(["notice"], ["mark-yellow"]),
+  ...pairs(["fg", "instance-muted", "instance-faint"], INSTANCE),
+  ...pairs(["accent"], ["instance-ground"]),
+  ["instance-fg", "instance"] as const,
   ["accent-fg", "accent"] as const,
   ["bg", "fg"] as const,
   ...pairs(["swipe-fg"], ["swipe", "swipe-positive", "swipe-negative"]),
 ];
 // Outlines of controls and of the focus, and the colours of the status shapes.
-const SHAPES = pairs(
-  [
-    "control",
-    "accent",
-    "negative",
-    "positive",
-    "notice",
-    "faint",
-    "fg",
-    "muted",
-  ],
-  [...SURFACES, ...SOFT],
-);
+const SHAPES = [
+  ...pairs(
+    [
+      "control",
+      "accent",
+      "negative",
+      "positive",
+      "notice",
+      "faint",
+      "fg",
+      "muted",
+    ],
+    [...SURFACES, ...SOFT],
+  ),
+  ...pairs(["instance-control", "accent", "notice"], INSTANCE),
+];
 // Parts of a chart lie on the content alone.
 const PARTS = pairs(
   [...CHART_COLORS, "neutral"].map((name) => `chart-${name}`),

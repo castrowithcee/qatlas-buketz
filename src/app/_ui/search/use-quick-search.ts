@@ -23,26 +23,28 @@ if (typeof window !== "undefined") {
   window.addEventListener("keydown", onEarlyKey);
 }
 
-/** The dialog of the quick search, opened from the sidebar or with its key. */
-export function useQuickSearch(pathname: string) {
+/** The dialog of the quick search, opened from the sidebar or with its key. Not where `isOff`. */
+export function useQuickSearch(pathname: string, isOff = false) {
   const [openedAt, setOpenedAt] = useState<string | null>(null);
   // Another page, such as after going back, closes it.
   if (openedAt !== null && openedAt !== pathname) setOpenedAt(null);
-  const isOpen = openedAt === pathname;
+  const isOpen = !isOff && openedAt === pathname;
   const { Component, hasFailed } = useLazyComponent(isOpen, loadQuickSearch);
   useEffect(() => {
     // Without the code of the dialog the page does the same.
     if (isOpen && hasFailed) window.location.assign(SEARCH_PATH);
   }, [isOpen, hasFailed]);
   useEffect(() => {
+    window.removeEventListener("keydown", onEarlyKey);
+    const wasAsked = isAskedEarly;
+    isAskedEarly = false;
+    if (isOff) return;
     const open = () => setOpenedAt(pathname);
     const onKey = (event: KeyboardEvent) => void (takesKey(event) && open());
     window.addEventListener("keydown", onKey);
-    window.removeEventListener("keydown", onEarlyKey);
-    if (isAskedEarly) open();
-    isAskedEarly = false;
+    if (wasAsked) open();
     return () => window.removeEventListener("keydown", onKey);
-  }, [pathname]);
+  }, [pathname, isOff]);
   return {
     open: () => setOpenedAt(pathname),
     close: () => setOpenedAt(null),

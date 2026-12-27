@@ -6,8 +6,13 @@ import { devicePrefs, lastWorkspace } from "@/app/_ui/device-prefs";
 import { EmptyState } from "@/app/_ui/empty-state";
 import { DeletedWorkspaceList } from "@/app/_ui/restore-workspace";
 import { listOnlyApps } from "@/lib/apps";
+import { getInstanceAdminStatus } from "@/lib/auth/instance-admin";
 import { requireSession } from "@/lib/auth/page";
-import { appAddressPath, APPS_PATH } from "@/lib/auth/routes";
+import {
+  ADMIN_OVERVIEW_PATH,
+  appAddressPath,
+  APPS_PATH,
+} from "@/lib/auth/routes";
 import { workspaceHome } from "@/app/_ui/nav-entries";
 import {
   currentActor,
@@ -17,9 +22,12 @@ import {
 
 export const metadata: Metadata = { title: "Projekte – Buketz" };
 
-/** Leads to the workspace the frame would choose, and whoever has nothing but apps to these. */
+/**
+ * Leads to the workspace the frame would choose, and whoever has nothing but apps to these. An
+ * instance admin without a workspace begins with the instance.
+ */
 export default async function HomePage() {
-  await requireSession();
+  const { user } = await requireSession();
   const actor = await currentActor();
   const [onlyApps, deleted] = await Promise.all([
     actor && listOnlyApps(actor),
@@ -35,6 +43,10 @@ export default async function HomePage() {
   const { workspaceId } = devicePrefs((name) => jar.get(name)?.value);
   const workspace = lastWorkspace(workspaces, workspaceId);
   if (workspace) redirect(workspaceHome(workspace));
+  // There, the own deleted workspaces are on the page of all of them.
+  if ((await getInstanceAdminStatus(user.id)).admin) {
+    redirect(ADMIN_OVERVIEW_PATH);
+  }
   return (
     <AppPage title="Projekte">
       <EmptyState title="Noch kein Workspace">

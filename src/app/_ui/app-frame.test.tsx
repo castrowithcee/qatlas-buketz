@@ -60,6 +60,7 @@ const answer = vi.hoisted(() => ({
   unread: 0,
   open: [] as number[],
   symbols: {} as object,
+  trouble: false,
 }));
 class FakeSource extends EventTarget {
   static all: FakeSource[] = [];
@@ -79,6 +80,7 @@ beforeEach(() => {
   answer.unread = 0;
   answer.open = [];
   answer.symbols = {};
+  answer.trouble = false;
   FakeSource.all = [];
   vi.stubGlobal("EventSource", FakeSource);
   vi.stubGlobal(
@@ -90,7 +92,9 @@ beforeEach(() => {
           ? { data: answer.open.map((count) => ({ value: null, count })) }
           : path === "/api/symbols"
             ? answer.symbols
-            : { unread: answer.unread },
+            : path === "/api/instance-trouble"
+              ? { trouble: answer.trouble }
+              : { unread: answer.unread },
         { status: path.includes("/search") ? 503 : 200 },
       ),
     ),
@@ -152,10 +156,12 @@ function show(
   {
     list = workspaces,
     admin = false,
+    hasTotp = true,
     prefs = {},
   }: {
     list?: NavWorkspace[];
     admin?: boolean;
+    hasTotp?: boolean;
     prefs?: Partial<DevicePrefs>;
   } = {},
 ) {
@@ -163,7 +169,8 @@ function show(
   const frame = () => (
     <AppFrame
       workspaces={list}
-      account={{ id: "me", name: "Mira", admin }}
+      account={{ id: "me", name: "Mira", admin, hasTotp }}
+      address="buketz.example"
       symbols={{}}
       prefs={{ ...devicePrefs(() => undefined), ...prefs }}
     >
@@ -297,13 +304,6 @@ describe("AppFrame", () => {
     ).toBe("/workspaces/w/projekte");
   });
 
-  it("keeps the administration of the instance from other accounts", () => {
-    const item = { name: "Instanzverwaltung", hidden: true };
-    expect(show("/").queryByRole("menuitem", item)).toBeNull();
-    cleanup();
-    expect(show("/", { admin: true }).getByRole("menuitem", item)).toBeTruthy();
-  });
-
   it("changes the width with the arrow keys, within its bounds", () => {
     show("/", { prefs: { width: 470 } });
     const grip = screen.getByRole("separator", {
@@ -404,7 +404,6 @@ describe("AppFrame", () => {
     for (const name of [
       /^Hinweise/,
       "Profil und Sicherheit",
-      "Instanzverwaltung",
       "Workspace anlegen",
     ]) {
       expect(sheet.getByRole("link", { name })).toBeTruthy();
@@ -583,12 +582,6 @@ describe("AppFrame", () => {
     expect(
       document.querySelector(skip.getAttribute("href")!)?.textContent,
     ).toBe("Inhalt");
-    cleanup();
-    expect(
-      show("/", { list: [], admin: true }).getByRole("link", {
-        name: "Workspace anlegen",
-      }),
-    ).toBeTruthy();
   });
 
   it("tells the unread number at the bell, asked again after reading", async () => {
@@ -833,5 +826,188 @@ describe("AppFrame", () => {
     expect(html).not.toContain("Aktionen für");
     expect(html).not.toContain("Neues Projekt anlegen");
     expect(html).not.toContain("<kbd");
+  });
+});
+
+describe("the instance", () => {
+  const SWITCH = "Zwischen Arbeiten und Instanz wechseln";
+  const sidebar = () =>
+    within(screen.getByRole("group", { name: "Seitenleiste" }));
+  const areas = () => within(sidebar().getByRole("group", { name: SWITCH }));
+  const way = (name: string | RegExp) =>
+    areas().getByRole("link", { name }).getAttribute("href");
+  const titles = (links: Pick<typeof screen, "getAllByRole">) =>
+    links.getAllByRole("link").map(({ textContent }) => textContent);
+  const asked = () =>
+    vi
+      .mocked(fetch)
+      .mock.calls.filter(([path]) => path === "/api/instance-trouble").length;
+
+  it("leads to and fro between the last pages of both, also from a phone", () => {
+    location.query = "darstellung=kanban";
+    const view = show("/workspaces/w/projekte/p", { admin: true });
+    expect(currentOf(areas().getByRole("link", { name: "Arbeiten" }))).toBe(
+      "true",
+    );
+    expect(way("Instanz")).toBe("/admin/uebersicht");
+    location.query = "suche=mira";
+    view.goTo("/admin/konten");
+    expect(currentOf(areas().getByRole("link", { name: "Instanz" }))).toBe(
+      "true",
+    );
+    const work = "/workspaces/w/projekte/p?darstellung=kanban";
+    expect(way("Arbeiten")).toBe(work);
+    expect(
+      bar().getByRole("link", { name: "Arbeiten" }).getAttribute("href"),
+    ).toBe(work);
+    location.query = "";
+    view.goTo("/workspaces/w/projekte/p");
+    expect(way("Instanz")).toBe("/admin/konten?suche=mira");
+    expect(
+      bar().getByRole("link", { name: "Instanz" }).getAttribute("href"),
+    ).toBe("/admin/konten?suche=mira");
+    // Opening it again would be noted.
+    view.goTo("/workspaces/w/einsicht/i");
+    expect(way("Arbeiten")).toBe("/workspaces/w/projekte/p");
+  });
+
+  it("does not follow a stored page of elsewhere", () => {
+    sessionStorage.setItem("buketz-last-work:me", "//evil.test/x");
+    sessionStorage.setItem("buketz-last-instance:me", "/workspaces/w/projekte");
+    show("/konto", { admin: true });
+    expect(way("Arbeiten")).toBe("/workspaces/w/projekte");
+    expect(way("Instanz")).toBe("/admin/uebersicht");
+  });
+
+  it("has a frame with its own areas and nothing of a workspace", async () => {
+    show("/admin/anmeldung", { admin: true });
+    const nav = sidebar();
+    expect(titles(nav)).toEqual([
+      ...["Arbeiten", "Instanz"],
+      ...["Übersicht", "Workspaces", "Konten"],
+      ...["Protokoll", "Schutz der Anmeldung", "Virenscan", "Einstellungen"],
+    ]);
+    expect(
+      currentOf(nav.getByRole("link", { name: "Schutz der Anmeldung" })),
+    ).toBe("page");
+    expect(nav.getByRole("button", { name: "Mira" })).toBeTruthy();
+    expect(nav.queryByRole("button", { name: "Werk" })).toBeNull();
+    expect(screen.getAllByText("buketz.example")).toHaveLength(2);
+    fireEvent.keyDown(document.body, { key: "k", ctrlKey: true });
+    await act(() => vi.dynamicImportSettled());
+    expect(screen.queryByRole("combobox")).toBeNull();
+  });
+
+  it("has a bar of its own on a phone, with every area behind Mehr", () => {
+    show("/admin/virenscan", { admin: true });
+    expect(titles(bar())).toEqual([
+      ...["Übersicht", "Konten", "Protokoll", "Arbeiten"],
+    ]);
+    const more = bar().getByRole("button", { name: "Mehr" });
+    expect(currentOf(more)).toBe("true");
+    fireEvent.click(more);
+    const sheet = within(screen.getByRole("dialog", { name: "Mehr" }));
+    expect(titles(sheet)).toEqual([
+      ...["Übersicht", "Workspaces", "Konten"],
+      ...["Protokoll", "Schutz der Anmeldung", "Virenscan", "Einstellungen"],
+      "Profil und Sicherheit",
+    ]);
+    expect(sheet.getByRole("button", { name: "Abmelden" })).toBeTruthy();
+  });
+
+  it("is reached from a folded sidebar as well", () => {
+    const view = show("/hinweise", { admin: true, prefs: { collapsed: true } });
+    expect(
+      screen
+        .getByRole("link", { name: "Zur Instanzverwaltung" })
+        .getAttribute("href"),
+    ).toBe("/admin/uebersicht");
+    view.goTo("/admin");
+    expect(
+      screen
+        .getByRole("link", { name: "Zurück zum Arbeiten" })
+        .getAttribute("href"),
+    ).toBe("/hinweise");
+  });
+
+  it("is where the own account leads back to, for who came from there", () => {
+    const view = show("/workspaces/w/projekte/p", { admin: true });
+    const back = (name: string) =>
+      sidebar().getByRole("link", { name }).getAttribute("href");
+    view.goTo("/admin/protokoll");
+    view.goTo("/konto");
+    view.goTo("/konto/tokens");
+    expect(back("Zurück zur Instanz")).toBe("/admin/protokoll");
+    expect(currentOf(areas().getByRole("link", { name: "Instanz" }))).toBe(
+      "true",
+    );
+    view.goTo("/workspaces/w/projekte/p");
+    view.goTo("/konto");
+    expect(back("Zurück zur App")).toBe("/workspaces/w/projekte/p");
+  });
+
+  it("is all there is without a workspace", async () => {
+    answer.unread = 2;
+    const options = { admin: true, list: [] };
+    show("/admin/uebersicht", options);
+    expect(screen.queryByRole("group", { name: SWITCH })).toBeNull();
+    expect(titles(bar())).toEqual(["Übersicht", "Konten", "Protokoll"]);
+    // Nowhere else would this account find them.
+    fireEvent.click(
+      await sidebar().findByRole("menuitem", {
+        name: /^Hinweise ?, 2 ungelesen/,
+        hidden: true,
+      }),
+    );
+    expect(router.push).toHaveBeenCalledWith("/hinweise");
+    expect(asked()).toBe(0);
+    cleanup();
+    sessionStorage.clear();
+    show("/konto/zwei-faktor", options);
+    expect(
+      sidebar()
+        .getByRole("link", { name: "Zurück zur Instanz" })
+        .getAttribute("href"),
+    ).toBe("/admin/uebersicht");
+  });
+
+  it("tells of a trouble once the page is shown, until it is gone", async () => {
+    answer.trouble = true;
+    const view = show("/hinweise", {
+      admin: true,
+      prefs: { collapsed: true },
+    });
+    expect(document.querySelector("[data-trouble]")).toBeNull();
+    const name = /^Instanz ?, Störung$/;
+    await waitFor(() => expect(way(name)).toBeTruthy());
+    expect(bar().getByRole("link", { name })).toBeTruthy();
+    expect(
+      screen.getByRole("link", { name: "Zur Instanzverwaltung, Störung" }),
+    ).toBeTruthy();
+    answer.trouble = false;
+    view.goTo("/admin/uebersicht");
+    await waitFor(() =>
+      expect(document.querySelector("[data-trouble]")).toBeNull(),
+    );
+  });
+
+  it("shows and asks nothing for an account without the right", async () => {
+    answer.trouble = true;
+    for (const [pathname, list] of [
+      ["/hinweise", workspaces],
+      ["/admin/uebersicht", workspaces],
+      ["/konto", []],
+    ] as [string, NavWorkspace[]][]) {
+      show(pathname, { list, prefs: { collapsed: true } });
+      await act(() => new Promise((done) => setTimeout(done)));
+      expect(screen.queryByText(/Instanz/), pathname).toBeNull();
+      expect(screen.queryByRole("link", { name: /Instanz/ })).toBeNull();
+      expect(document.querySelector("[data-instance]")).toBeNull();
+      cleanup();
+    }
+    // Nor for one that has no second factor yet.
+    show("/hinweise", { admin: true, hasTotp: false });
+    await act(() => new Promise((done) => setTimeout(done)));
+    expect(asked()).toBe(0);
   });
 });
