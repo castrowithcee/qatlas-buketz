@@ -13,14 +13,13 @@ export const ACTING_TOKEN_SETTING = "buketz.acting_token";
 export const NAME_OPERATION =
   "SELECT set_config('buketz.operation', $1, true), set_config('buketz.operation_kind', $2, true)";
 
+type Statement = { text: string; values: unknown[] };
+
 /**
- * The statements that bind a transaction to the actor, in order, before anything else runs in it.
- * For a read-only token the last one makes the whole transaction read only. PostgreSQL refuses to
- * take that back once a query has run.
+ * Names the actor, but lets a read-only token write as well. Only for a transaction that does nothing
+ * but call a function of the database which may, see src/lib/audit/exports.ts.
  */
-export function actingStatements(
-  actor: Actor,
-): { text: string; values: unknown[] }[] {
+export function identityStatements(actor: Actor): Statement[] {
   if (!UUID.test(actor.accountId)) throw new Error("Invalid acting account id");
   const account = [
     {
@@ -40,6 +39,19 @@ export function actingStatements(
       text: "SELECT set_config($1, $2, true)",
       values: [ACTING_TOKEN_SETTING, actor.tokenId],
     },
+  ];
+}
+
+/**
+ * The statements that bind a transaction to the actor, in order, before anything else runs in it.
+ * For a read-only token the last one makes the whole transaction read only. PostgreSQL refuses to
+ * take that back once a query has run.
+ */
+export function actingStatements(actor: Actor): Statement[] {
+  const identity = identityStatements(actor);
+  if (actor.tokenId === undefined) return identity;
+  return [
+    ...identity,
     {
       text: "SELECT set_config('transaction_read_only', 'on', true) WHERE app.acting_token_is_read_only()",
       values: [],

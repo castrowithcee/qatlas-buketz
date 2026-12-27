@@ -6,17 +6,23 @@ import { exportPageArchive } from "@/lib/export";
 
 export const dynamic = "force-dynamic";
 
-export const GET = apiRoute({ access: "any" }, (context) => {
+export const GET = apiRoute({ access: "any" }, ({ request, auth, params }) => {
   const { teamspaceId } = parseInput(
     teamspaceParamsSchema,
-    context.params,
+    params,
     "parameter",
   );
-  return answerDownload(context.request, "application/zip", (options) =>
-    exportPageArchive(
-      context.auth.actor,
-      { kind: "teamspace", teamspaceId },
-      options,
-    ),
+  const exported = { of: "teamspace_archive", id: teamspaceId } as const;
+  return answerDownload(
+    request,
+    "application/zip",
+    auth.actor,
+    exported,
+    (options) =>
+      exportPageArchive(
+        auth.actor,
+        { kind: "teamspace", teamspaceId },
+        options,
+      ),
   );
 });

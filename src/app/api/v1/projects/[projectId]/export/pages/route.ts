@@ -13,6 +13,9 @@ export const GET = apiRoute(
     const { projectId } = parseInput(projectParamsSchema, params, "parameter");
     const download = await exportProjectPages(auth.actor, projectId);
     if (!download) throw errors.notFound();
-    return downloadResponse(request, "application/zip", download);
+    return downloadResponse(request, "application/zip", download, auth.actor, {
+      of: "project_pages",
+      id: projectId,
+    });
   },
 );
