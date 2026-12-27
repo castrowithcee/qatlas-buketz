@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
+import type { ExternalAccess } from "@/lib/workspaces/external-access";
 import type { WorkspaceUsage } from "@/lib/workspaces/usage";
 import { UsageView } from "./usage-view";
 
@@ -47,8 +48,23 @@ const usage = (
   },
 });
 
-const show = (value: WorkspaceUsage | null) =>
-  render(<UsageView workspaceId="w" usage={value} timeZone="Europe/Berlin" />);
+const external: ExternalAccess = {
+  externalAccounts: 1,
+  externalNames: ["Nadja Hein"],
+  publicLinks: [{ id: "l", kind: "page", name: "Hilfe" }],
+  openInvitations: 2,
+  endsPublicLinks: true,
+};
+
+const show = (value: WorkspaceUsage | null, access = external) =>
+  render(
+    <UsageView
+      workspaceId="w"
+      usage={value}
+      external={access}
+      timeZone="Europe/Berlin"
+    />,
+  );
 const row = (name: RegExp) => screen.getByRole("row", { name });
 
 describe("UsageView", () => {
@@ -107,5 +123,35 @@ describe("UsageView", () => {
     expect(screen.getByText("2 weitere Orte").closest("details")?.open).toBe(
       false,
     );
+  });
+
+  it("leads from access from outside to its lists", () => {
+    show(null);
+    const link = (name: RegExp) =>
+      screen.getByRole("link", { name }).getAttribute("href");
+    expect(link(/Externe mit Konto.*Nadja Hein.*1/)).toBe(
+      "/workspaces/w/mitglieder",
+    );
+    expect(link(/Offene Einladungen.*2/)).toBe("/workspaces/w/mitglieder");
+    expect(link(/Öffentliche Links.*Hilfe.*1/)).toBe(
+      "/workspaces/w/einstellungen/freigaben",
+    );
+  });
+
+  it("has no names, invitations and ways without the rights for them", () => {
+    show(usage(), {
+      ...external,
+      externalNames: null,
+      publicLinks: [],
+      openInvitations: null,
+      endsPublicLinks: false,
+    });
+    const section = screen.getByRole("heading", {
+      name: "Zugriff von außen",
+    }).parentElement!;
+    expect(within(section).queryByRole("link")).toBeNull();
+    expect(section.textContent).not.toContain("Einladungen");
+    expect(section.textContent).toContain("Externe mit Konto1");
+    expect(section.textContent).toContain("Öffentliche LinksKeine0");
   });
 });

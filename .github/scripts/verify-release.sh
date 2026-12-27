@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Refuses a release with a named reason before anything is tagged or published.
-# In:  REPO, VERSION (v<semver>), COMMIT (empty: newest commit of main with a green final check), IMAGES, GH_TOKEN
+# In:  REPO, VERSION (v<semver>), COMMIT (empty: newest commit of main with a green final check), IMAGES, GH_TOKEN,
+#      NOTES_EN and NOTES_DE (what is new, lines like "- Text")
 # Out: commit=<sha> in GITHUB_OUTPUT
 set -euo pipefail
 
@@ -19,6 +20,17 @@ final_check() {
 # No build metadata ("+"): it is not allowed in an image tag.
 semver='^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$'
 [[ "$VERSION" =~ $semver ]] || refuse "$VERSION is not a version like v1.4.0 or v1.4.0-rc.1"
+
+check_notes() {
+  local LC_ALL=C.UTF-8 line
+  [ -n "$2" ] || refuse "$1 is empty, a release names what is new"
+  [ "${#2}" -le 2000 ] || refuse "$1 has ${#2} characters, at most 2000 are allowed"
+  while IFS= read -r line; do
+    [[ "$line" =~ ^-\ [^[:space:][:cntrl:]][^[:cntrl:]]*$ ]] || refuse "$1 may only have lines like \"- Text\""
+  done <<< "$2"
+}
+check_notes notes_en "$NOTES_EN"
+check_notes notes_de "$NOTES_DE"
 
 # matching-refs answers with an empty list instead of an error when the tag does not exist.
 tags="$(gh api "repos/$REPO/git/matching-refs/tags/$VERSION" --jq '.[].ref')"

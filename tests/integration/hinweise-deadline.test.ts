@@ -15,6 +15,7 @@ const names = [
   "anna", // manages projects a and b
   "ben", // edits projects a and b
   "rita", // reads project a
+  "olga", // owns the workspace and reads project a
   "member", // of the workspace, without a project
   "outsider", // manages the project of another workspace
   "stranger", // without any workspace
@@ -101,6 +102,7 @@ type Notification = {
   projectId: string | null;
   taskId: string | null;
   taskTitle: string | null;
+  actor: { account: { id: string } | null } | null;
   deadlines: { taskId: string; title: string; kind: string }[] | null;
 };
 const send = (method: string, path: string, who: Who) =>
@@ -116,7 +118,7 @@ const send = (method: string, path: string, who: Who) =>
 async function notifications(who: Who) {
   const response = await send(
     "GET",
-    "/notifications?fields=id,event,events,count,workspaceId,projectId,taskId,taskTitle,deadlines&limit=100",
+    "/notifications?fields=id,event,events,count,workspaceId,projectId,taskId,taskTitle,actor,deadlines&limit=100",
     who,
   );
   const text = await response.text();
@@ -155,7 +157,7 @@ INSERT INTO app.auth_session (id, expires_at, token, updated_at, user_id) VALUES
   ${names.map((n) => `('${randomUUID()}', now() + interval '1 hour', '${sessions[n]}', now(), '${ids[n]}')`).join(",")};
 INSERT INTO app.workspace (id, name) VALUES ('${ws.own}', 'Deadline 1 ${run}'), ('${ws.other}', 'Deadline 2 ${run}');
 INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES
-  ${inside.map((n) => `('${ws.own}', '${ids[n]}', ${role("member")})`).join(",")},
+  ${inside.map((n) => `('${ws.own}', '${ids[n]}', ${role(n === "olga" ? "owner" : "member")})`).join(",")},
   ('${ws.other}', '${ids.outsider}', ${role("member")});
 INSERT INTO app.project (id, workspace_id, name) VALUES
   ('${projects.a}', '${ws.own}', 'A'), ('${projects.b}', '${ws.own}', 'B'), ('${projects.foreign}', '${ws.other}', 'F');
@@ -166,6 +168,7 @@ INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id) VA
     at(projects.a, "ben", "editor"),
     at(projects.b, "ben", "editor"),
     at(projects.a, "rita", "viewer"),
+    at(projects.a, "olga", "viewer"),
     at(projects.foreign, "outsider", "manager"),
   ].join(",")};
 INSERT INTO app.api_token (user_id, name, token_hash, prefix, workspace_ids, project_ids) VALUES
@@ -403,6 +406,30 @@ describe("the notification", () => {
     expect(digest.deadlines!.map((d) => `${d.kind}:${d.title}`).sort()).toEqual(
       ["overdue:Zwei", "tomorrow:Drei", "tomorrow:Eins"],
     );
+  });
+
+  it("names nobody, unlike an event of a deleted account", async () => {
+    const task = addTask("Dach", { assignee: "anna" });
+    for (const n of ["rita", "olga"] as const) watch(n, task);
+    sql(
+      `INSERT INTO app.notification (account_id, event, events, task_id)
+       VALUES ('${ids.anna}', 'status', '{status}', '${task}')`,
+    );
+    for (const [moment, event] of [
+      [at(EVE, "08:00"), "deadline_near"],
+      [at(NEXT, "08:00"), "deadline_overdue"],
+    ] as const) {
+      tell(moment);
+      for (const n of ["anna", "rita", "olga"] as const) {
+        const { data } = await notifications(n);
+        const notice = data.find((d) => d.event === event);
+        expect(notice, n).toMatchObject({ actor: null });
+      }
+    }
+    const { data } = await notifications("anna");
+    expect(data.find((n) => n.event === "status")!.actor).toMatchObject({
+      account: null,
+    });
   });
 
   it("shows only the tasks the account and its token still see", async () => {

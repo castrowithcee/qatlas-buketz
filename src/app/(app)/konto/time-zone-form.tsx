@@ -19,12 +19,16 @@ export function TimeZoneForm({
         // A reset after the action would fall back to the first default.
         key={timeZone}
         label="Zeitzone für Hinweise zu Deadlines"
+        hideLabel
         name="timeZone"
         defaultValue={timeZone}
         options={zones.map((name) => ({ id: name, name }))}
       />
       {state && <Notice tone={state.tone}>{state.message}</Notice>}
-      <SubmitButton busy={busy}>Zeitzone speichern</SubmitButton>
+      <p className="text-muted text-sm">Für Hinweise zu Deadlines.</p>
+      <div>
+        <SubmitButton busy={busy}>Zeitzone speichern</SubmitButton>
+      </div>
     </form>
   );
 }

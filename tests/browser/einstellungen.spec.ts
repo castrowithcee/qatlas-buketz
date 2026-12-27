@@ -19,7 +19,7 @@ async function openAccount(page: Page, name: keyof typeof viewports) {
   await opener.click();
   await page
     .getByRole(name === "phone" ? "link" : "menuitem", {
-      name: "Profil und Sicherheit",
+      name: "Persönliche Einstellungen",
     })
     .click();
 }
@@ -35,8 +35,14 @@ for (const name of ["desktop", "phone"] as const) {
     await openAccount(page, name);
     await expect(page).toHaveURL(/\/konto$/);
 
-    await page.getByRole("link", { name: "API-Tokens" }).first().click();
-    await expect(page).toHaveURL(/\/konto\/tokens$/);
+    for (const [area, address] of [
+      ["Sicherheit", /\/konto\/sicherheit$/],
+      ["Darstellung", /\/konto\/darstellung$/],
+      ["API-Tokens", /\/konto\/tokens$/],
+    ] as const) {
+      await page.getByRole("link", { name: area, exact: true }).click();
+      await expect(page).toHaveURL(address);
+    }
     await page.getByRole("link", { name: "Zurück zur App" }).click();
     await expect(page).toHaveURL(new RegExp(`${member.project.path}$`));
   });

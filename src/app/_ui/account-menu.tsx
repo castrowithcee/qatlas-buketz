@@ -68,7 +68,7 @@ export function AccountMenu({
         ]),
     {
       id: ACCOUNT_PATH,
-      label: "Profil und Sicherheit",
+      label: "Persönliche Einstellungen",
       icon: "account",
       separated: unread === undefined,
     },

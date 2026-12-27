@@ -4,7 +4,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { AreaNav, NAV_ROW } from "./area-nav";
 import { Icon } from "./icons";
-import type { SettingsFrame } from "./settings-nav";
+import { settingsAddress, type SettingsFrame } from "./settings-nav";
 import { SymbolTile } from "./symbol";
 import { TabNav } from "./tab-nav";
 
@@ -71,7 +71,7 @@ export function SettingsTabs({ frame, pathname, back }: Props) {
       <TabNav
         label="Bereiche der Einstellungen"
         items={frame.entries.map(({ title, href }) => ({ title, href }))}
-        current={pathname}
+        current={settingsAddress(pathname)}
         className="px-4"
       />
     </div>

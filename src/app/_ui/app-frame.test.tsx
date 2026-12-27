@@ -403,7 +403,7 @@ describe("AppFrame", () => {
     const sheet = within(screen.getByRole("dialog", { name: "Mehr" }));
     for (const name of [
       /^Hinweise/,
-      "Profil und Sicherheit",
+      "Persönliche Einstellungen",
       "Workspace anlegen",
     ]) {
       expect(sheet.getByRole("link", { name })).toBeTruthy();
@@ -910,7 +910,7 @@ describe("the instance", () => {
     expect(titles(sheet)).toEqual([
       ...["Übersicht", "Workspaces", "Konten"],
       ...["Protokoll", "Schutz der Anmeldung", "Virenscan", "Einstellungen"],
-      "Profil und Sicherheit",
+      "Persönliche Einstellungen",
     ]);
     expect(sheet.getByRole("button", { name: "Abmelden" })).toBeTruthy();
   });

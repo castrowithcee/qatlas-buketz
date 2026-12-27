@@ -5,7 +5,9 @@ import { Disclosure } from "@/app/_ui/section";
 import { Sign } from "@/app/_ui/symbol";
 import { Tiles } from "@/app/_ui/tiles";
 import { basePath, projectPath, teamspacePath } from "@/lib/auth/routes";
+import type { ExternalAccess } from "@/lib/workspaces/external-access";
 import type { WorkspaceUsage } from "@/lib/workspaces/usage";
+import { ExternalAccessSection } from "./external-access-section";
 
 /** How many of the largest places show without opening the rest. */
 const SHOWN_PLACES = 10;
@@ -23,21 +25,34 @@ type Sum = { id: string; name: string; size: string; note: string };
 const about = (value: number | null, unit = "") =>
   value === null ? TOO_FEW : `rund ${value.toLocaleString("de-DE")}${unit}`;
 
-/** Holdings, storage and usage of a workspace; `usage` is null before the first calculation. */
+/** Holdings, access from outside, storage and usage; `usage` is null before the first calculation. */
 export function UsageView({
   workspaceId,
   usage,
+  external,
   timeZone,
 }: {
   workspaceId: string;
   usage: WorkspaceUsage | null;
+  external: ExternalAccess;
   timeZone: string;
 }) {
+  // Two columns, a lone section takes both.
+  const columns = (
+    <div className="@container">
+      <div className="grid items-start gap-x-8 gap-y-6 @2xl:grid-cols-2 [&>:only-child]:col-span-full">
+        <ExternalAccessSection workspaceId={workspaceId} access={external} />
+      </div>
+    </div>
+  );
   if (!usage) {
     return (
-      <EmptyState title="Noch keine Zahlen">
-        Sie werden gerade berechnet und erscheinen in wenigen Minuten.
-      </EmptyState>
+      <>
+        <EmptyState title="Noch keine Zahlen">
+          Sie werden gerade berechnet und erscheinen in wenigen Minuten.
+        </EmptyState>
+        {columns}
+      </>
     );
   }
   const { counts, storage, activity } = usage;
@@ -123,8 +138,8 @@ export function UsageView({
         items={[
           {
             label: "Mitglieder",
-            value: number(counts.members),
-            note: `${number(counts.guests)} ${counts.guests === 1 ? "Gast" : "Gäste"}`,
+            value: number(counts.members + counts.guests),
+            note: `davon ${number(counts.guests)} ${counts.guests === 1 ? "Gast" : "Gäste"}`,
           },
           {
             label: "Projekte",
@@ -153,6 +168,8 @@ export function UsageView({
         Bestand und Speicher berechnet am{" "}
         <time dateTime={usage.calculatedAt}>{moment(usage.calculatedAt)}</time>
       </p>
+
+      {columns}
 
       <section className="flex flex-col gap-3">
         <h2 className="text-base font-semibold">Speicher</h2>

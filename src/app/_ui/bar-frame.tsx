@@ -128,7 +128,7 @@ export function AccountSection({
         onClick={onClose}
         className={SHEET_ROW}
       >
-        Profil und Sicherheit
+        Persönliche Einstellungen
       </Link>
       <div className="px-3 pt-2">
         <SignOutButton accountId={account.id} />
