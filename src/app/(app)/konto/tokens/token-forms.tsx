@@ -11,6 +11,9 @@ import { Disclosure } from "@/app/_ui/section";
 import { Sheet } from "@/app/_ui/sheet";
 import { Named } from "@/app/_ui/symbol";
 import type { TokenLimits } from "@/lib/rate-limit/values";
+import { Avatar } from "@/app/_ui/actor";
+import { actorLabel } from "@/lib/tasks/actor-label";
+import { normalizeTokenName, TOKEN_NAME_MAX_LENGTH } from "@/lib/tokens/name";
 import { createTokenAction } from "./actions";
 
 const archivedText = ({ archived }: { archived: boolean }) =>
@@ -38,6 +41,8 @@ const EMPTY: Record<string, string[]> = Object.fromEntries(
 );
 
 type Offered = {
+  /** As the history names the account. */
+  accountName: string;
   workspaces: ScopeOption[];
   /** What the instance allows a token. */
   most: Record<keyof TokenLimits, number>;
@@ -53,7 +58,7 @@ export function NewTokenButton(offered: Offered) {
         Token
       </Button>
       {open && (
-        <Sheet title="Neues Token" footer={null} onClose={close}>
+        <Sheet title="Token anlegen" footer={null} onClose={close}>
           <CreateTokenForm {...offered} onDone={close} />
         </Sheet>
       )}
@@ -62,6 +67,7 @@ export function NewTokenButton(offered: Offered) {
 }
 
 export function CreateTokenForm({
+  accountName,
   workspaces,
   most,
   onDone,
@@ -72,6 +78,12 @@ export function CreateTokenForm({
     answer: state,
     unsaved: state?.entered && { ...EMPTY, ...state.entered },
     fields: (values) => values,
+  });
+  const [typed, setTyped] = useState("");
+  const shownAs = actorLabel({
+    type: "agent",
+    tokenName: normalizeTokenName(typed) ?? "…",
+    account: { name: accountName },
   });
   const chosen = (name: string, value: string) => ({
     name,
@@ -99,14 +111,28 @@ export function CreateTokenForm({
   return (
     <form {...form} action={action} className="flex flex-col gap-4">
       <Field
-        label="Name (wofür das Token dient)"
+        label="Name"
         name="name"
         defaultValue={shown.name![0]}
+        placeholder="Zum Beispiel Nachtlauf"
         autoComplete="off"
-        maxLength={60}
+        maxLength={TOKEN_NAME_MAX_LENGTH}
+        onChange={(event) => setTyped(event.target.value)}
         required
       />
-      <Check {...chosen("readOnly", "1")}>Nur lesen</Check>
+      <fieldset className="flex min-w-0 flex-col">
+        <legend className="text-sm">Umfang</legend>
+        <Check {...chosen("readOnly", "1")}>Nur lesen</Check>
+        <Check {...chosen("excludesPersonal", "1")}>
+          Ohne persönliche Bereiche
+        </Check>
+        <p className="text-muted pl-8 text-sm">
+          Gilt für deinen eigenen Bereich und die, zu denen du eingeladen bist,
+          samt ihren Projekten und Bases, auch für spätere. Zusammen mit der
+          Auswahl eines persönlichen Bereichs, Projekts oder einer persönlichen
+          Base geht das nicht.
+        </p>
+      </fieldset>
       {workspaces.length > 0 && (
         <fieldset className="border-line rounded-box flex min-w-0 flex-col gap-1 border p-3">
           <legend className="px-1 text-sm">Beschränken auf (optional)</legend>
@@ -200,17 +226,6 @@ export function CreateTokenForm({
           ))}
         </fieldset>
       )}
-      <div className="flex flex-col">
-        <Check {...chosen("excludesPersonal", "1")}>
-          Persönliche Bereiche ausschließen
-        </Check>
-        <p className="text-muted pl-8 text-sm">
-          Gilt für deinen eigenen Bereich und die, zu denen du eingeladen bist,
-          samt ihren Projekten und Bases, auch für spätere. Zusammen mit der
-          Auswahl eines persönlichen Bereichs, Projekts oder einer persönlichen
-          Base geht das nicht.
-        </p>
-      </div>
       <Disclosure
         summary="Grenzen enger setzen (optional)"
         summaryClass="flex text-sm"
@@ -243,7 +258,16 @@ export function CreateTokenForm({
           <Notice tone={state.tone}>{state.message}</Notice>
         </div>
       )}
-      <SubmitButton busy={pending}>Token erzeugen</SubmitButton>
+      <p className="bg-raise rounded-box flex items-center gap-2 p-3 text-sm">
+        <Avatar name={accountName} agent />
+        <span className="min-w-0 wrap-anywhere">
+          Erscheint als <b>{shownAs}</b>
+        </span>
+      </p>
+      <div className="flex flex-wrap justify-end gap-2">
+        <Button onClick={onDone}>Abbrechen</Button>
+        <SubmitButton busy={pending}>Anlegen</SubmitButton>
+      </div>
     </form>
   );
 }

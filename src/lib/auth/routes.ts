@@ -2,6 +2,8 @@
 
 export const HOME_PATH = "/";
 export const ACCOUNT_PATH = "/konto";
+export const ACCOUNT_SECURITY_PATH = `${ACCOUNT_PATH}/sicherheit`;
+export const APPEARANCE_PATH = `${ACCOUNT_PATH}/darstellung`;
 export const KNOWLEDGE_PATH = "/wissen";
 export const NOTIFICATIONS_PATH = "/hinweise";
 /** Marks the notification as read and leads to what it is about. For a whole page load, not for a link. */

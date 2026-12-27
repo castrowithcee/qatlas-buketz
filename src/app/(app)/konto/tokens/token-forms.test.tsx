@@ -7,6 +7,7 @@ import {
   screen,
 } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+import { actorLabel } from "@/lib/tasks/actor-label";
 import { createApiToken, revokeApiToken } from "@/lib/tokens";
 import { CreateTokenForm, NewTokenButton } from "./token-forms";
 import { TokenTable } from "./token-table";
@@ -35,6 +36,7 @@ const submit = () =>
 it("keeps the restrictions of a token after a refusal and names a wrong limit", async () => {
   render(
     <NewTokenButton
+      accountName="Miriam"
       workspaces={[
         {
           id: "w",
@@ -135,6 +137,7 @@ it("offers own projects and bases apart from those of the team", () => {
   const project = { archived: false, personal: false };
   render(
     <CreateTokenForm
+      accountName="Miriam"
       onDone={() => {}}
       workspaces={[
         {
@@ -170,4 +173,32 @@ it("offers own projects and bases apart from those of the team", () => {
     "Base Alt (archiviert)",
     "Persönliche Base Lesestoff",
   ]);
+});
+
+it("previews the name the history will show, whatever is typed", () => {
+  render(
+    <CreateTokenForm
+      accountName="Miriam Vogt"
+      workspaces={[]}
+      most={{ requests: 600, changes: 6000, concurrent: 10 }}
+      onDone={() => {}}
+    />,
+  );
+  const preview = () => screen.getByText(/^Erscheint als/).textContent;
+  const type = (value: string) =>
+    fireEvent.change(input("textbox", /^Name/), { target: { value } });
+  const shown = (tokenName: string) =>
+    `Erscheint als ${actorLabel({ type: "agent", tokenName, account: { name: "Miriam Vogt" } })}`;
+  expect(preview()).toBe(shown("…"));
+  for (const name of ["Nachtlauf", "x".repeat(60), "‚A‘ für <b>Admin</b> 🤖"]) {
+    type(name);
+    expect(preview()).toBe(shown(name));
+  }
+  // Stored trimmed, refused with control characters.
+  type("  Nachtlauf  ");
+  expect(preview()).toBe(shown("Nachtlauf"));
+  for (const refused of ["   ", "a\u0007b"]) {
+    type(refused);
+    expect(preview()).toBe(shown("…"));
+  }
 });

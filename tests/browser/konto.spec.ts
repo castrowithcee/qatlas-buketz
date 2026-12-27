@@ -29,7 +29,12 @@ for (const width of [375, 1280]) {
       ).toBe(0);
     await page.setViewportSize({ width, height: 800 });
     await member.signIn();
-    for (const path of ["/konto", "/konto/zwei-faktor"]) {
+    for (const path of [
+      "/konto",
+      "/konto/sicherheit",
+      "/konto/darstellung",
+      "/konto/zwei-faktor",
+    ]) {
       await page.goto(path);
       await noOverflow();
     }
@@ -39,12 +44,15 @@ for (const width of [375, 1280]) {
     await hydrated(add);
     await add.focus();
     await page.keyboard.press("Enter");
-    const sheet = page.getByRole("dialog", { name: "Neues Token" });
+    const sheet = page.getByRole("dialog", { name: "Token anlegen" });
     await sheet.getByRole("textbox", { name: /^Name/ }).fill("Nachtlauf");
+    await expect(sheet).toContainText(
+      "Erscheint als Agent ‚Nachtlauf‘ für Browser",
+    );
     await sheet
       .getByRole("checkbox", { name: `Projekt ${member.project.name}` })
       .press("Space");
-    await sheet.getByRole("button", { name: "Token erzeugen" }).press("Enter");
+    await sheet.getByRole("button", { name: "Anlegen" }).press("Enter");
     const shown = sheet.getByTestId("new-token");
     await expect(shown).toHaveText(/^bkt_/);
     const token = (await shown.textContent())!;
@@ -92,15 +100,18 @@ test("changes name and password, which ends the other sessions", async ({
     `INSERT INTO app.auth_session (id, expires_at, token, updated_at, user_id) VALUES (gen_random_uuid(), now() + interval '1 hour', '${other}', now(), '${member.userId}');`,
   );
   await goTo(page, "/konto");
-  const sessions = page.getByRole("table", { name: "Sitzungen" });
-  await expect(sessions.getByRole("rowheader")).toHaveCount(2);
-
   const name = page.getByRole("textbox", { name: "Name", exact: true });
   await hydrated(name);
   await name.fill(`Neu ${member.workspace.name}`);
   await name.press("Enter");
   await expect(page.getByText("Name gespeichert.")).toBeVisible();
+  await reload(page);
+  await expect(name).toHaveValue(`Neu ${member.workspace.name}`);
 
+  await goTo(page, "/konto/sicherheit");
+  const sessions = page.getByRole("list", { name: "Sitzungen" });
+  await expect(sessions.getByRole("listitem")).toHaveCount(2);
+  await hydrated(button(page, "Passwort ändern"));
   await button(page, "Passwort ändern").click();
   const sheet = page.getByRole("dialog", { name: "Passwort ändern" });
   const next = randomBytes(18).toString("base64url");
@@ -117,9 +128,7 @@ test("changes name and password, which ends the other sessions", async ({
     page.getByText("Alle anderen Sitzungen sind beendet."),
   ).toBeVisible();
   await expect(sheet).toHaveCount(0);
-  await expect(sessions.getByRole("rowheader")).toHaveCount(1);
-  await reload(page);
-  await expect(name).toHaveValue(`Neu ${member.workspace.name}`);
+  await expect(sessions.getByRole("listitem")).toHaveCount(1);
 
   const context = await browser.newContext({
     baseURL: new URL(page.url()).origin,
@@ -142,4 +151,26 @@ test("changes name and password, which ends the other sessions", async ({
   } finally {
     await context.close();
   }
+});
+
+test("chooses colours and how items open under Darstellung", async ({
+  page,
+  member,
+}) => {
+  await member.signIn();
+  await page.goto("/konto/darstellung");
+  const popup = page.getByRole("radio", { name: "Pop-up" });
+  await hydrated(popup);
+  // The radio is only visually hidden: its label takes the click.
+  const saved = page.waitForResponse(
+    (response) => response.request().method() === "POST",
+  );
+  await page.getByText("Pop-up", { exact: true }).click();
+  await expect(popup).toBeChecked();
+  await (await saved).finished();
+  await reload(page);
+  await expect(popup).toBeChecked();
+
+  await page.getByText("Dunkel", { exact: true }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
 });

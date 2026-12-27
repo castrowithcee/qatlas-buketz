@@ -210,7 +210,7 @@ SELECT '${id}', '${member.userId}', 'assignment', '{assignment}', '${path.split(
     await expect.poll(() => isSubscribed(page)).toBe(false);
 
     await allow(page);
-    const account = await openBeside(page, "/konto");
+    const account = await openBeside(page, "/konto/sicherheit");
     await page.close();
     const signOut = account
       .getByRole("main")

@@ -10,6 +10,7 @@ import {
   type ReactNode,
 } from "react";
 import { DEFAULT_OPEN_AS, type OpenAs } from "@/lib/accounts/open-as-rules";
+import { Segmented } from "./choice";
 import type { IconName } from "./icons";
 import { Menu } from "./menu";
 
@@ -105,6 +106,23 @@ export function OpenAsMenu({
           checked: choice.id === current,
         }))}
         onSelect={(id) => onChoose(id as OpenAs)}
+      />
+    </div>
+  );
+}
+
+/** The same choice as a setting of the account. */
+export function OpenAsSetting() {
+  const { openAs, choose } = useOpenAs();
+  return (
+    <div className="self-start noscript:hidden">
+      <Segmented
+        label="Öffnen als"
+        name="openAs"
+        compact
+        value={openAs}
+        options={CHOICES}
+        onChange={choose}
       />
     </div>
   );
