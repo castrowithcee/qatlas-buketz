@@ -1,8 +1,6 @@
 /** Reading a release of Buketz and comparing versions. The texts come from outside. */
 const SEMVER =
   /^v?(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})(-[0-9A-Za-z.-]{1,50})?(\+[0-9A-Za-z.-]{1,50})?$/;
-// As .github/workflows/release.yml writes it above the German notes.
-const HEADING = "## Neuerungen (Deutsch)";
 export const MAX_NOTES_LENGTH = 2000;
 
 function parseVersion(text: string) {
@@ -27,14 +25,12 @@ export function isNewer(candidate: string, running: string): boolean {
   return b.prerelease;
 }
 
-/** The lines "- Text" below the heading, without their dash, as long as they fit. */
+/** The lines "- Text" before any heading, without their dash, as long as they fit. */
 function readNotes(body: string): string[] {
   const lines = body.split(/\r\n|\r|\n/);
-  const start = lines.findIndex((line) => line.trimEnd() === HEADING);
   const notes: string[] = [];
-  if (start < 0) return notes;
   let length = 0;
-  for (const line of lines.slice(start + 1)) {
+  for (const line of lines) {
     if (/^#{1,2}\s/.test(line)) break;
     if (!line.startsWith("- ")) continue;
     const text = line

@@ -16,12 +16,8 @@ on:
         required: false
         type: string
       # The form on GitHub has a single line per input. Several lines need the API or gh workflow run.
-      notes_en:
+      notes:
         description: What is new for users, in English, only lines like "- Text", at most 2,000 characters
-        required: true
-        type: string
-      notes_de:
-        description: The same in German, only lines like "- Text", at most 2,000 characters
         required: true
         type: string
       dry_run:
@@ -77,8 +73,7 @@ jobs:
           VERSION: ${{ inputs.version }}
           COMMIT: ${{ inputs.commit }}
           IMAGES: ${{ env.APP_IMAGE }} ${{ env.MIGRATE_IMAGE }}
-          NOTES_EN: ${{ inputs.notes_en }}
-          NOTES_DE: ${{ inputs.notes_de }}
+          NOTES: ${{ inputs.notes }}
         run: .github/scripts/verify-release.sh
 
   tag:
@@ -217,8 +212,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           VERSION: ${{ inputs.version }}
-          NOTES_EN: ${{ inputs.notes_en }}
-          NOTES_DE: ${{ inputs.notes_de }}
+          NOTES: ${{ inputs.notes }}
         run: |
           set -euo pipefail
           if gh release view "$VERSION" > /dev/null 2>&1; then
@@ -227,5 +221,5 @@ jobs:
           fi
           prerelease=false
           [[ "$VERSION" != *-* ]] || prerelease=true
-          printf '%s\n\n## Neuerungen (Deutsch)\n\n%s\n' "$NOTES_EN" "$NOTES_DE" \
+          printf '%s\n' "$NOTES" \
             | gh release create "$VERSION" --verify-tag --title "$VERSION" --prerelease="$prerelease" --notes-file -
