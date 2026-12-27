@@ -153,6 +153,7 @@ export async function issueInvitation(
       input.invitedBy,
       workspace?.id ?? null,
       workspace?.roleId ?? null,
+      workspace?.fromPrivate ?? false,
     ],
   );
   const { id, replaced } = created.rows[0]!;
