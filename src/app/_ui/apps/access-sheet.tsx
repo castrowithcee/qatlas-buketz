@@ -30,15 +30,12 @@ import {
   loadAppAccessAction,
   type AppAccessList,
 } from "./access-actions";
+import { LEVEL_NAMES } from "./level-names";
 import { AppBots } from "./bot-protection";
 import { PublicAccess } from "./public-access";
 import { PublicEditLinks } from "./public-edit-links";
 import { PublicLimits } from "./public-limits";
 
-const LEVEL_NAMES: Record<AppLevel, string> = {
-  view: "Ansehen",
-  edit: "Bearbeiten",
-};
 const LEVELS = APP_LEVELS.map((id) => ({ id, name: LEVEL_NAMES[id] }));
 const LIMIT = 100;
 

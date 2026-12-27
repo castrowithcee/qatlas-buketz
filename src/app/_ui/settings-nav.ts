@@ -18,6 +18,7 @@ import {
   workspaceFieldsPath,
   workspaceGroupsPath,
   workspaceMembersPath,
+  workspaceAccessPath,
   workspacePublicSharesPath,
   workspaceRolesPath,
   workspaceSettingsPath,
@@ -77,6 +78,9 @@ export function workspaceSettings({
       : []),
     ...(canManageRoles
       ? [entry("Rollen", workspaceRolesPath(id), "shield")]
+      : []),
+    ...(canManageMembers
+      ? [entry("Zugriffe", workspaceAccessPath(id), "key")]
       : []),
     // canRename: what makes an owner, who sets the rules.
     ...(canRename || canInspect

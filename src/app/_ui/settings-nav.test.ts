@@ -44,6 +44,7 @@ describe("settingsFrame", () => {
       "Mitglieder",
       "Gruppen",
       "Rollen",
+      "Zugriffe",
       "Persönliche Bereiche",
       "Felder",
       "Status und Typen",
@@ -88,7 +89,7 @@ describe("settingsFrame", () => {
       titles("/workspaces/w/mitglieder", [
         workspace({ canManageMembers: true }),
       ]),
-    ).toEqual(["Mitglieder", "Export"]);
+    ).toEqual(["Mitglieder", "Zugriffe", "Export"]);
     const groups = [workspace({ canManageGroups: true })];
     expect(titles("/workspaces/w/gruppen/g", groups)).toEqual([
       "Gruppen",
