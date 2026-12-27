@@ -320,7 +320,7 @@ export const boardsEndpoints: Endpoint[] = [
     params: boardParamsSchema,
     body: boardDuplicateSchema,
     responses: { 201: boardSchema },
-    errors: [409, 503],
+    errors: [409, 503, 507],
   },
   {
     method: "GET",
@@ -340,7 +340,7 @@ export const boardsEndpoints: Endpoint[] = [
     params: boardParamsSchema,
     body: boardPlaceSchema,
     responses: { 200: movedBoardSchema },
-    errors: [503],
+    errors: [503, 507],
     versioned: true,
     batch: async () =>
       (await import("@/app/api/v1/boards/[boardId]/place/route")).PUT,
@@ -362,7 +362,7 @@ export const boardsEndpoints: Endpoint[] = [
     params: boardParamsSchema,
     body: boardRestorationSchema,
     responses: { 200: movedBoardSchema },
-    errors: [503],
+    errors: [503, 507],
     versioned: true,
   },
   {

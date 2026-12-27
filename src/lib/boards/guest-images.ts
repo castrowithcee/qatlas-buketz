@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Readable } from "node:stream";
+import { StorageLimitError } from "@/lib/db/storage-limit";
 import {
   detectContentType,
   INLINE_CONTENT_TYPES,
@@ -26,8 +27,15 @@ export type StoreGuestImageResult =
         /** By its content it is none that a browser shows in place, such as an SVG. */
         | "unsupported_image"
         /** In number or size, for this session or the link. */
-        | "too_many_images";
+        | "too_many_images"
+        /** The workspace takes no contents. A guest learns no more than that. */
+        | "images_not_accepted";
     };
+
+const notAccepted = (error: unknown): { status: "images_not_accepted" } => {
+  if (!(error instanceof StorageLimitError)) throw error;
+  return { status: "images_not_accepted" };
+};
 
 /**
  * Makes an image a file in the place of the board. The guest may put it on the board as long as the
@@ -45,20 +53,20 @@ export async function storeGuestImage(
   if (!INLINE_CONTENT_TYPES.has(type)) return { status: "unsupported_image" };
   const guest = hashOf(session);
   const storageKey = createStorageKey();
-  const begun = await writePublic((client) =>
-    client.query<{ status: "begun" | "view_only" | "too_many_images" }>(
-      "SELECT status FROM app.begin_guest_image($1, $2, $3, $4, $5, $6)",
-      [
-        guest,
-        storageKey,
-        size,
-        GUEST_LIMITS.images,
-        GUEST_LIMITS.sessionImageBytes,
-        GUEST_LIMITS.linkImageBytes,
-      ],
-    ),
-  );
-  const status = begun.rows[0]?.status ?? "ended";
+  const begun = await writePublic(async (client) => {
+    const { rows } = await client.query<{
+      status: "begun" | "view_only" | "too_many_images";
+    }>("SELECT status FROM app.begin_guest_image($1, $2, $3, $4, $5, $6)", [
+      guest,
+      storageKey,
+      size,
+      GUEST_LIMITS.images,
+      GUEST_LIMITS.sessionImageBytes,
+      GUEST_LIMITS.linkImageBytes,
+    ]);
+    return { status: rows[0]?.status ?? ("ended" as const) };
+  }).catch(notAccepted);
+  const { status } = begun;
   if (status !== "begun") return { status };
   const stored = await receiveUpload(
     { storageKey },
@@ -85,7 +93,13 @@ export async function storeGuestImage(
     const { released } = rows[0]!;
     if (released) await scanSoon(client, { fileId, version: 1 });
     return released;
+  }).catch(async (error: unknown) => {
+    const refused = notAccepted(error);
+    // The entry of the upload stays for the clean-up, which finds nothing more.
+    await getStorage().delete(storageKey);
+    return refused;
   });
+  if (typeof isReleased === "object") return isReleased;
   return isReleased ? { status: "stored", fileId } : { status: "ended" };
 }
 

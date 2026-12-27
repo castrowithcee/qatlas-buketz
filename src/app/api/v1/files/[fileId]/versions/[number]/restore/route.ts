@@ -2,7 +2,7 @@ import { throwRefusal } from "@/app/api/v1/files/upload";
 import { fileRestorationParamsSchema } from "@/lib/api/endpoints/dateien";
 import { parseInput, requestedVersion } from "@/lib/api/input";
 import { apiRoute } from "@/lib/api/route";
-import { prepareFileRestore, releaseUpload } from "@/lib/files";
+import { discardFiles, prepareFileRestore, releaseUpload } from "@/lib/files";
 
 export const dynamic = "force-dynamic";
 
@@ -24,6 +24,7 @@ export const POST = apiRoute(
       );
       return result.status === "prepared" ? result : throwRefusal(result);
     },
+    discard: ({ auth }, prepared) => discardFiles(auth.actor, [prepared]),
   },
   async ({ auth }, { upload, content }) => {
     const result = await releaseUpload(auth.actor, upload, content);

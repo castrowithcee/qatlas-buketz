@@ -404,6 +404,50 @@ INSERT INTO app.task_origin (workspace_id, project_id, source, origin_id, task_i
   return id;
 }
 
+it("ends with its reason when the workspace takes no more contents, and goes on once there is room", async () => {
+  const archive = zip({ "a.md": "# Titel", "bild.png": PNG });
+  const own = await ok<Import>(
+    await send("POST", `/projects/${project}/page-imports`, "editor", {
+      source: `Voll ${run}`,
+    }),
+    201,
+  );
+  sql(
+    `INSERT INTO app.workspace_storage_limit (workspace_id, max_bytes)
+       SELECT '${ws.own}', COALESCE(sum(bytes), 0) + ${archive.length} FROM app.workspace_storage_change WHERE workspace_id = '${ws.own}'`,
+  );
+  try {
+    const url = `${path(own.id)}/archive`;
+    await refusal(
+      await send("POST", url, "editor", Buffer.concat([archive, PNG])),
+      507,
+      "storage_limit_reached",
+    );
+    await ok(await send("POST", url, "editor", archive), 201);
+    // The archive just fits, what is in it does not.
+    await ok(await request(own, "reading"));
+    expect(await settled(own.id)).toMatchObject({
+      status: "failed",
+      errorCode: "storage_limit_reached",
+    });
+    expect(
+      sql(
+        `SELECT (SELECT count(*) FROM app.file_upload WHERE workspace_id = '${ws.own}')
+          || ' ' || (SELECT count(*) FROM app.page_import_content WHERE import_id = '${own.id}')`,
+      ),
+    ).toBe("0 1");
+  } finally {
+    sql(
+      `DELETE FROM app.workspace_storage_limit WHERE workspace_id = '${ws.own}'`,
+    );
+  }
+  await ok(await request(await get(own.id), "reading"));
+  expect(await settled(own.id)).toMatchObject({
+    status: "read",
+    errorCode: null,
+  });
+});
+
 describe("a collection as pages", () => {
   const source = `Wiki ${run}`;
   const collection: Contents = {

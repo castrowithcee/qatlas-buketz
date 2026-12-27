@@ -70,6 +70,8 @@ export const ERROR_TEXTS: Record<PageImportError, string> = {
     "Der Workspace hat keinen aktiven Seitentyp. Lege einen an und versuche es erneut.",
   place_archived:
     "Der Ort wurde während des Imports archiviert. Stelle ihn wieder her und setze den Import fort.",
+  storage_limit_reached:
+    "Der Workspace hat seine Speichergrenze erreicht. Lösche etwas endgültig, auch der Papierkorb zählt, oder frag die Instanz-Administration. Versuche es dann erneut.",
   internal: "Etwas ist schiefgegangen. Versuche es erneut.",
 };
 
@@ -78,6 +80,7 @@ export const RETRYABLE: readonly PageImportError[] = [
   "internal",
   "parent_missing",
   "no_page_type",
+  "storage_limit_reached",
 ];
 
 const PROBLEM_TEXTS: Record<PageProblemCode, string> = {

@@ -226,5 +226,5 @@ export type Endpoint = {
   /** The answer goes out while it is read, so the call lasts until it is sent. Implied by "binary". */
   streamed?: true;
   /** Errors beyond those every endpoint describes: 400, 401, 403, 404, 429, for writes also 422. */
-  errors?: readonly (409 | 410 | 413 | 422 | 503)[];
+  errors?: readonly (409 | 410 | 413 | 422 | 503 | 507)[];
 };

@@ -33,6 +33,7 @@ const usage = (
     trashBytes: 0,
     otherBytes: 0,
     personalBytes: null,
+    limitBytes: null,
     ...storage,
   },
   activity: {

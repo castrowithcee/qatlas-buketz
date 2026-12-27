@@ -25,8 +25,8 @@ export const POST = apiRoute(
         );
         return { ...ref, name, fieldId: field };
       },
-      begin: async (target) => {
-        const begun = await beginEntryUpload(actor, target);
+      begin: async (target, size) => {
+        const begun = await beginEntryUpload(actor, target, size);
         if (
           begun.status === "file_limit" ||
           begun.status === "archived" ||

@@ -427,6 +427,6 @@ export const dateiablageEndpoints: Endpoint[] = [
     description: `Into a folder or to the top of a place, their own or another one, all or nothing. For everybody who may see them and edit in the target, which lies in the same workspace and is not archived. A copy is a new file with the current released version, a folder is copied with what is in it. Earlier versions, attachments and whatever points to a file stay with the original. Of a folder and something in it the folder counts. 409 for a folder that would lie deeper than ${FOLDER_MAX_DEPTH} folders, for more than ${COPY_MAX_FILES} files or folders or ${COPY_MAX_BYTES} bytes together, and when none of the files has been released. 503 when the storage fails, and then nothing was created. Counts one change for each named file and folder. ${CHANGES}`,
     body: fileCopySchema,
     responses: { 201: filesCopiedSchema },
-    errors: [409, 503],
+    errors: [409, 503, 507],
   },
 ];

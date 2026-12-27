@@ -58,6 +58,9 @@ describe("withActingAccount", () => {
           query: async (text: string, values?: unknown[]) => {
             calls.push([text, values]);
             if (text === "FAIL") throw new Error("boom");
+            if (text === "FULL") {
+              throw Object.assign(new Error("raised"), { code: "BZ002" });
+            }
             return { rows: [] };
           },
           release,
@@ -74,6 +77,18 @@ describe("withActingAccount", () => {
   afterEach(() => {
     vi.doUnmock("pg");
     vi.unstubAllEnvs();
+  });
+
+  it("names the refusal of what a workspace has no room for, after the rollback", async () => {
+    const { db, calls } = await load();
+    const { StorageLimitError } = await import("@/lib/db/storage-limit");
+    const fail = (text: string) =>
+      db.withActingAccount({ accountId: account }, (client) =>
+        client.query(text),
+      );
+    await expect(fail("FULL")).rejects.toBeInstanceOf(StorageLimitError);
+    expect(calls.at(-1)).toEqual(["ROLLBACK", undefined]);
+    await expect(fail("FAIL")).rejects.not.toBeInstanceOf(StorageLimitError);
   });
 
   it("sets the account transaction-locally before running fn", async () => {

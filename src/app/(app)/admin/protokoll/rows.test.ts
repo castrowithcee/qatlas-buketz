@@ -73,4 +73,19 @@ describe("the rows of the log of the instance", () => {
       avatar: { kind: "system" },
     });
   });
+
+  it("names a changed limit of the storage as people read it", () => {
+    expect(
+      toLogRow(
+        event({
+          action: "storage_limit_changed",
+          workspace: { id: "w", name: "Vertrieb" },
+          details: { secret: false, before: null, after: 50 * 1024 ** 3 },
+        }),
+      ),
+    ).toMatchObject({
+      what: "hat die Speichergrenze für den Workspace „Vertrieb“ geändert",
+      details: [{ label: "Grenze", before: "Ohne Grenze", after: "50 GB" }],
+    });
+  });
 });

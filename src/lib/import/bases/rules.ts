@@ -34,6 +34,7 @@ export const BASE_IMPORT_ERRORS = [
   "base_archived",
   "base_locked",
   "base_restricted",
+  "storage_limit_reached",
   "internal",
 ] as const;
 export type BaseImportError = (typeof BASE_IMPORT_ERRORS)[number];

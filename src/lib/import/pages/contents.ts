@@ -1,4 +1,5 @@
-import { registerContents } from "@/lib/files";
+import { StorageLimitError } from "@/lib/db/storage-limit";
+import { discardKeys, registerContents } from "@/lib/files";
 import { MAX_ENTRY_BYTES } from "@/lib/reader/protocol";
 import {
   readEntries,
@@ -72,7 +73,7 @@ export async function storeContents(
       client,
       job.actor,
       await selectUploadPlace(client, job.importId),
-      added.length,
+      added.map(({ content }) => content.byteLength),
     ),
   );
   if (!keys) return false;
@@ -95,6 +96,9 @@ export async function storeContents(
       keys,
     ]);
     return true;
+  }).catch(async (error: unknown) => {
+    if (error instanceof StorageLimitError) await discardKeys(job.actor, keys);
+    throw error;
   });
   for (const { path, ...content } of stored) contents.set(path, content);
   return isCurrent ?? false;

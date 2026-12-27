@@ -99,6 +99,6 @@ export const baseEntryFileEndpoints: Endpoint[] = [
     query: baseEntryUploadQuerySchema,
     body: "binary",
     responses: { 201: baseEntryFileSchema },
-    errors: [409, 413],
+    errors: [409, 413, 507],
   },
 ];

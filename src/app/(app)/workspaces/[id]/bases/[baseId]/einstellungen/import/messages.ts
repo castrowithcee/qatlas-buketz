@@ -51,6 +51,8 @@ export const ERROR_TEXTS: Record<BaseImportError, string> = {
   base_locked: "Die Base ist gesperrt. Entsperre sie und versuche es erneut.",
   base_restricted:
     "Die Base dürfen nur bestimmte Personen bearbeiten. Frag einen Verwalter der Base und versuche es dann erneut.",
+  storage_limit_reached:
+    "Der Workspace hat seine Speichergrenze erreicht. Lösche etwas endgültig, auch der Papierkorb zählt, oder frag die Instanz-Administration. Versuche es dann erneut.",
   internal: "Auf dem Server ist ein Fehler aufgetreten. Versuche es erneut.",
 };
 /** A failure that the same request can get past. */
@@ -59,6 +61,7 @@ export const RETRYABLE: readonly BaseImportError[] = [
   "base_archived",
   "base_locked",
   "base_restricted",
+  "storage_limit_reached",
 ];
 
 export const NOTICE_TEXTS: Record<BaseNotice, string> = {

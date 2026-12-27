@@ -267,7 +267,7 @@ export const boardInhaltEndpoints: Endpoint[] = [
     largeBody: true,
     responses: { 200: replacedSchema },
     versioned: "revision",
-    errors: [413, 503],
+    errors: [413, 503, 507],
   },
   {
     method: "GET",

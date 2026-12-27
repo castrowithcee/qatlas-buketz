@@ -3,7 +3,8 @@ import { errorFields, log } from "@/lib/log";
 
 /**
  * Calculates what is due, one workspace after the other in a transaction of its own. The database decides what is
- * due, see the migration of app.workspace_usage. Only without an acting account.
+ * due, see the migration of app.workspace_usage. Also joins the changes that the limit of the storage goes by. Only
+ * without an acting account.
  */
 export async function refreshWorkspaceUsage(
   isStopping: () => boolean,
@@ -15,6 +16,13 @@ export async function refreshWorkspaceUsage(
     if (isStopping()) return;
     try {
       await query("SELECT app.refresh_workspace_usage($1)", [id]);
+      const { rows } = await query<{ corrected: boolean }>(
+        "SELECT app.settle_workspace_storage($1) AS corrected",
+        [id],
+      );
+      if (rows[0]!.corrected) {
+        log("warn", "stored bytes of a workspace corrected");
+      }
     } catch (error) {
       // The others go on, and this one is due again in the next round.
       log("error", "calculation of a usage failed", errorFields(error));

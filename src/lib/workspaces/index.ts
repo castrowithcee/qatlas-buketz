@@ -13,6 +13,7 @@ import { normalizeWorkspaceName } from "./name";
 
 export * from "./deletion";
 export * from "./export";
+export * from "./storage-limit";
 
 /**
  * Workspace operations. Each one checks the caller itself and reaches the domain tables only

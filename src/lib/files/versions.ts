@@ -76,6 +76,7 @@ export async function prepareFileRestore(
   | { status: "prepared"; upload: PendingUpload; content: ReceivedContent }
   | RestoreRefusal
 > {
+  // Without the size: which version may be read is only known below.
   const begun = await beginUpload(actor, { fileId, version });
   if (begun.status !== "begun") return begun;
   const { upload } = begun;

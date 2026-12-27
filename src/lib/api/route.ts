@@ -11,7 +11,13 @@ import type { Endpoint } from "./contract";
 import { endpoints } from "./endpoints";
 import { logApiError, routePattern } from "./error-log";
 import { runPrepared } from "./idempotency";
-import { API_BASE_HEADERS, ApiError, errorResponse, errors } from "./errors";
+import {
+  API_BASE_HEADERS,
+  ApiError,
+  errorResponse,
+  errors,
+  namedRefusal,
+} from "./errors";
 import { callLimits, type CallLimits, type Charge } from "./limits";
 import { withRequestedOperation } from "./operation-key";
 import { findEndpoint } from "./registry";
@@ -186,7 +192,8 @@ export function apiRoute<Prepared = undefined>(
       limits = callLimits(auth, endpoint, WRITE_METHODS.has(method));
       await limits.begin();
       response = await execute(request, auth, limits, endpoint, context);
-    } catch (error) {
+    } catch (thrown) {
+      const error = namedRefusal(thrown);
       if (error instanceof ApiError) {
         response = errorResponse(error.init);
       } else {

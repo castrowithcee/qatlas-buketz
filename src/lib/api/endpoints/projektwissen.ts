@@ -1249,7 +1249,7 @@ export const projektwissenEndpoints: Endpoint[] = [
     params: pageParamsSchema,
     body: pagePlaceSchema,
     responses: { 200: movedPageSchema },
-    errors: [503],
+    errors: [503, 507],
     versioned: true,
     batch: async () =>
       (await import("@/app/api/v1/pages/[pageId]/place/route")).PUT,
@@ -1280,7 +1280,7 @@ export const projektwissenEndpoints: Endpoint[] = [
     params: pageParamsSchema,
     body: pageRestorationSchema,
     responses: { 200: movedPageSchema },
-    errors: [503],
+    errors: [503, 507],
     versioned: true,
   },
   {

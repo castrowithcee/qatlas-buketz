@@ -41,7 +41,12 @@ export async function receiveFiles(
   if (files.length === 0) return [];
   const { place, keys } = await withActingAccount(actor, async (client) => {
     const place = await selectContentPlace(client, placeId);
-    const keys = await registerContents(client, actor, place, files.length);
+    const keys = await registerContents(
+      client,
+      actor,
+      place,
+      files.map(({ content }) => content.byteLength),
+    );
     return { place, keys };
   });
   const { projectId, teamspaceId } = place;
@@ -100,7 +105,8 @@ export const discardFiles = (
     files.map(({ upload }) => upload.storageKey),
   );
 
-async function discardKeys(actor: Actor, keys: string[]): Promise<void> {
+/** The same by their storage keys, once nothing writes them any more. */
+export async function discardKeys(actor: Actor, keys: string[]): Promise<void> {
   if (keys.length === 0) return;
   try {
     await discardContents(actor, keys);

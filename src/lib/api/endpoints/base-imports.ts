@@ -49,7 +49,7 @@ const stateShape = {
   }),
   errorCode: z.enum(BASE_IMPORT_ERRORS).nullable().meta({
     description:
-      "Why it failed, null otherwise. invalid_json, invalid_format, invalid_csv, too_large: see error. format_newer: the file has a newer version of the format. archive_password, archive_damaged, archive_unreadable: the ZIP cannot be opened. archive_too_large: it has too many entries or unpacks to too much. archive_entries: it has a path twice, or files/ does not hold what base.json names. unsafe_path: a path is absolute, too long, leads upwards or holds what no path should, or an entry is a link. content_missing: it is not in the storage any more. base_archived: bring the base back. base_locked: unlock it. base_restricted: the account may not change the base. internal: request the same step again. A file that is wrong goes into a new import, a CSV file can also be read again with other settings.",
+      "Why it failed, null otherwise. invalid_json, invalid_format, invalid_csv, too_large: see error. format_newer: the file has a newer version of the format. archive_password, archive_damaged, archive_unreadable: the ZIP cannot be opened. archive_too_large: it has too many entries or unpacks to too much. archive_entries: it has a path twice, or files/ does not hold what base.json names. unsafe_path: a path is absolute, too long, leads upwards or holds what no path should, or an entry is a link. content_missing: it is not in the storage any more. base_archived: bring the base back. base_locked: unlock it. base_restricted: the account may not change the base. storage_limit_reached: the workspace has reached the limit of its storage, make room or ask an instance admin for a higher one, then request the same step again. internal: request the same step again. A file that is wrong goes into a new import, a CSV file can also be read again with other settings.",
   }),
   tableCount: z.int().nullable().meta({
     description: "Tables in the file, null until it was read.",
@@ -826,7 +826,7 @@ export const baseImportEndpoints: Endpoint[] = [
     body: "binary",
     jsonFile: baseFormatSchema,
     responses: { 201: baseContentSchema },
-    errors: [409, 413],
+    errors: [409, 413, 507],
   },
   {
     method: "POST",
