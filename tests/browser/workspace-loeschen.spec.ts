@@ -1,50 +1,6 @@
-import { createHmac, randomBytes } from "node:crypto";
-import { symmetricEncrypt } from "better-auth/crypto";
 import type { Page } from "@playwright/test";
-import { baseUrl, compose } from "../integration/stack";
-import { expect, goTo, hydrated, sql, test } from "./fixtures";
-
-/** RFC 6238 with the authenticator defaults, over the secret as Better Auth stores it. */
-function totp(secret: string, step: number): string {
-  const counter = Buffer.alloc(8);
-  counter.writeBigUInt64BE(BigInt(step));
-  const mac = createHmac("sha1", secret).update(counter).digest();
-  const offset = mac[mac.length - 1]! & 15;
-  const value = mac.readUInt32BE(offset) & 0x7fffffff;
-  return String(value % 1_000_000).padStart(6, "0");
-}
-
-/** Makes the account the owner of the workspace, with an authenticator app whose codes it returns. */
-async function ownerWithTotp(userId: string, workspaceId: string) {
-  const key = compose([
-    "exec",
-    "-T",
-    "app",
-    "printenv",
-    "BETTER_AUTH_SECRET",
-  ]).trim();
-  const secret = randomBytes(20).toString("hex");
-  const encrypt = (data: string) => symmetricEncrypt({ key, data });
-  sql(`INSERT INTO app.auth_two_factor (secret, backup_codes, user_id, verified) VALUES ('${await encrypt(secret)}', '${await encrypt("[]")}', '${userId}', true);
-UPDATE app.auth_user SET two_factor_enabled = true WHERE id = '${userId}';
-UPDATE app.workspace_member SET role_id = (SELECT id FROM app.role WHERE workspace_id IS NULL AND key = 'owner') WHERE workspace_id = '${workspaceId}' AND user_id = '${userId}';`);
-  const step = () => Math.floor(Date.now() / 30_000);
-  return {
-    /** A code counts once, so the memory of used ones is cleared first. */
-    right() {
-      sql(
-        `UPDATE app.auth_two_factor SET last_used_step = NULL WHERE user_id = '${userId}';`,
-      );
-      return totp(secret, step());
-    },
-    wrong() {
-      const valid = [-1, 0, 1, 2].map((by) => totp(secret, step() + by));
-      return ["000000", "111111", "222222", "333333", "444444"].find(
-        (code) => !valid.includes(code),
-      )!;
-    },
-  };
-}
+import { baseUrl } from "../integration/stack";
+import { expect, goTo, hydrated, ownerWithTotp, test } from "./fixtures";
 
 /** Opens the question in the general settings and returns it. */
 async function askToDelete(

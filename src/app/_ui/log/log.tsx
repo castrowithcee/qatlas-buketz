@@ -2,7 +2,6 @@
 
 import { useId, useState, type ReactNode } from "react";
 import { toLocalTime } from "@/lib/tasks/local-time";
-import { Avatar } from "../actor";
 import { Button } from "../button";
 import { controlClass } from "../choice";
 import { EmptyState } from "../empty-state";
@@ -14,6 +13,7 @@ import { useSearchAddress } from "../search/use-search-address";
 import { Sheet } from "../sheet";
 import { useOlder } from "../use-older";
 import { isFiltered, logQuery, PERIODS, type LogState } from "./address";
+import { dayName, LogSign } from "./row-parts";
 
 export type LogFilter = {
   /** Also the name of its parameter in the address. */
@@ -94,26 +94,6 @@ const CELL = "w-40 shrink-0 truncate";
 const TIME = "w-14 shrink-0 text-right tabular-nums";
 
 const germanDay = (day: string) => day.split("-").reverse().join(".");
-
-const headings = [undefined, "numeric" as const].map(
-  (year) =>
-    new Intl.DateTimeFormat("de-DE", {
-      weekday: "long",
-      day: "numeric",
-      month: "long",
-      year,
-      timeZone: "UTC",
-    }),
-);
-
-function dayName(day: string, today: string): string {
-  const age = Date.parse(`${today}T00:00:00Z`) - Date.parse(`${day}T00:00:00Z`);
-  if (age === 0) return "Heute";
-  if (age === 86_400_000) return "Gestern";
-  return headings[day.slice(0, 4) === today.slice(0, 4) ? 0 : 1]!.format(
-    new Date(`${day}T00:00:00Z`),
-  );
-}
 
 /**
  * A log with search, filters, period, days and rows that open. What is looked for stands in the
@@ -433,7 +413,6 @@ function Row<R extends LogRow>({
   const [isOpen, setOpen] = useState(defaultOpen);
   const panel = useId();
   const { date, time } = toLocalTime(row.at, timeZone);
-  const { kind, name, id } = row.avatar;
   return (
     <li>
       <button
@@ -443,16 +422,7 @@ function Row<R extends LogRow>({
         onClick={() => setOpen(!isOpen)}
         className={`min-h-target hover:bg-hover flex w-full flex-wrap items-start gap-x-3 gap-y-1 px-2 py-3 text-left text-sm md:flex-nowrap md:items-center ${isOpen ? "bg-raise" : ""}`}
       >
-        {kind === "system" ? (
-          <span
-            aria-hidden="true"
-            className="bg-accent-soft text-accent inline-flex size-[1.375rem] shrink-0 items-center justify-center rounded-[0.4375rem]"
-          >
-            <Icon name="settings" className="size-3.5" />
-          </span>
-        ) : (
-          <Avatar name={name} id={id} agent={kind === "agent"} />
-        )}
+        <LogSign avatar={row.avatar} />
         {/* With enlarged text the time goes below instead of squeezing the sentence. */}
         <span className="flex min-w-0 flex-1 basis-28 flex-col gap-x-3 md:flex-row md:items-center">
           <span className="min-w-0 flex-1 wrap-anywhere">

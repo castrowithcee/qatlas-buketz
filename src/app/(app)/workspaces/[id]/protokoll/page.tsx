@@ -9,9 +9,13 @@ import {
   AUDIT_CHANNELS,
   type AuditFilterChoices,
 } from "@/lib/audit";
-import { getAuditRetention } from "@/lib/audit/retention";
+import {
+  AUDIT_RETENTION_MAX_MONTHS,
+  getAuditRetention,
+} from "@/lib/audit/retention";
 import { requireSession } from "@/lib/auth/page";
 import { TOTP_SETUP_PATH, workspaceLogPath } from "@/lib/auth/routes";
+import { hasWorkspacePermission } from "@/lib/permissions";
 import { Avatar } from "@/app/_ui/actor";
 import { AppPage } from "@/app/_ui/app-page";
 import { AUDIT_ACTION_LABELS } from "@/app/_ui/audit-labels";
@@ -26,6 +30,7 @@ import type { LogFilter } from "@/app/_ui/log/log";
 import { currentActor } from "../../../own-workspaces";
 import { AuditLog } from "./audit-log";
 import { readLines } from "./data";
+import { LogSettings } from "./log-settings";
 import { AGENT, LOG_FILTERS, UUID } from "./query";
 import { toLogRow } from "./rows";
 
@@ -127,10 +132,24 @@ export default async function WorkspaceLogPage({
     first = await readLines(actor, id, state, now, timeZone, null);
     if (!first) notFound();
   }
-  const { months } = retention;
+  const { months, version } = retention;
+  // Only hides the control; the change checks the right itself.
+  const isOwner = await hasWorkspacePermission(actor, id, "places.manage");
 
   return (
-    <AppPage title="Protokoll">
+    <AppPage
+      title="Protokoll"
+      action={
+        isOwner && (
+          <LogSettings
+            workspaceId={id}
+            months={months}
+            version={version}
+            max={AUDIT_RETENTION_MAX_MONTHS}
+          />
+        )
+      }
+    >
       <div data-wide className="flex min-w-0 flex-col gap-3">
         {single && (
           <Link
@@ -172,7 +191,7 @@ export default async function WorkspaceLogPage({
           }}
         />
         <p className="text-muted text-[0.8125rem]">
-          {`Ältere Einträge werden nach ${months} ${months === 1 ? "Monat" : "Monaten"} gelöscht.`}
+          {`Ältere Einträge werden nach ${months === 1 ? "1 Monat" : `${months} Monaten`} gelöscht.`}
         </p>
       </div>
     </AppPage>
