@@ -175,8 +175,22 @@ describe("workspaces through the app", () => {
     ).toBe("1");
 
     expect(await (await home(cookies.target)).text()).toContain(newWsName);
-    // The instance admin sees it in the administration, not on the start page.
+    // The instance admin sees it in the administration, but not as a place to work in.
     expect(await (await get("/admin", cookies.ia)).text()).toContain(newWsName);
-    expect(await (await home(cookies.ia)).text()).not.toContain(newWsName);
+    const start = await get("/", cookies.ia);
+    expect(start.status).toBe(307);
+    expect(new URL(start.headers.get("location")!, baseUrl).pathname).toBe(
+      "/admin/uebersicht",
+    );
+    expect(await (await get("/konto", cookies.ia)).text()).not.toContain(
+      newWsName,
+    );
+    const id = psql(
+      "postgres",
+      `SELECT id FROM app.workspace WHERE name = '${newWsName}'`,
+    );
+    expect((await get(`/workspaces/${id}/projekte`, cookies.ia)).status).toBe(
+      404,
+    );
   });
 });
