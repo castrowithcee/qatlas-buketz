@@ -169,9 +169,9 @@ describe("the page of the audit log", () => {
   });
 
   it("shows the same lines on the overview as in the log", async () => {
-    // Younger than what the setup of the places has written.
+    // By somebody without a line at this place yet, so it begins a line of its own, the youngest.
     const newest = lineOf(
-      discarded("manager", "Neue verborgene Sache", place.hidden),
+      discarded("owner", "Neue verborgene Sache", place.hidden),
     );
     const log = (await readLines(
       { accountId: ids.owner },

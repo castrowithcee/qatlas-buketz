@@ -73,6 +73,12 @@ const KIND_LABELS: Record<AuditKind, KindLabel> = {
     "Teamspaces",
   ),
   base: label("Base", "die Base", "eine Base", "Bases"),
+  workspace: label(
+    "Workspace",
+    "den Workspace",
+    "einen Workspace",
+    "Workspaces",
+  ),
   audit_retention: {
     ...label(
       "Aufbewahrung des Protokolls",

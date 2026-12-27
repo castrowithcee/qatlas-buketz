@@ -61,12 +61,29 @@ function within(value: Value): string | undefined {
   return (at as { title: string | null }).title ?? NO_PERMISSION;
 }
 
+const FORMATS: Record<string, string> = {
+  json: "als JSON",
+  archive: "als ZIP mit Dateien",
+  csv: "als CSV",
+  markdown: "als Markdown",
+};
+
+/** How something left with an export, which `after` tells of one. */
+export function exportNotes({ after }: AuditContent): string[] {
+  const format = after?.format;
+  return [
+    typeof format === "string" ? (FORMATS[format] ?? format) : "",
+    after?.subpages ? "mit Unterseiten" : "",
+  ].filter(Boolean);
+}
+
 /** What was before and is since, in words. */
 export function changeOf(
   { kind, before, after, from, to }: AuditContent,
   action: string,
   timeZone: string,
 ): { before: string; after: string } | undefined {
+  if (action === "exported") return undefined;
   if (!before && !after) {
     if (!from || !to) return undefined;
     const names = (places: AuditPlace[]) =>

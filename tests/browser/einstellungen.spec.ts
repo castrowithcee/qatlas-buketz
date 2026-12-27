@@ -126,7 +126,7 @@ UPDATE app.workspace_member SET role_id = (SELECT id FROM app.role WHERE workspa
     await expect(page).toHaveURL(/\/einstellungen\/uebersicht$/);
     if (isPhone) {
       await expect(bar.getByRole("link")).toHaveText([
-        ...["Übersicht", "Mitglieder", "Zugriffe"],
+        ...["Übersicht", "Mitglieder", "Zugriffe", "Protokoll"],
       ]);
       await bar.getByRole("link", { name: "Zugriffe" }).click();
       await expect(page).toHaveURL(/\/zugriffe$/);
