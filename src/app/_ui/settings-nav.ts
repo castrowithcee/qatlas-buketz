@@ -18,6 +18,7 @@ import {
   workspaceFieldsPath,
   workspaceGroupsPath,
   workspaceMembersPath,
+  workspaceAccessPath,
   workspacePublicSharesPath,
   workspaceRolesPath,
   workspaceSettingsPath,
@@ -27,14 +28,20 @@ import type { IconName } from "./icons";
 import { within, type NavWorkspace } from "./nav-entries";
 
 /*
- * The navigation of the settings frames, one list per frame. An area appears only with the right
+ * The navigation of the settings frames and of the instance, one list per frame. An area appears only with the right
  * its page checks. It is not an access barrier, every page checks for itself.
  */
 
-export type SettingsEntry = { title: string; href: string; icon: IconName };
+export type SettingsEntry = {
+  title: string;
+  href: string;
+  icon: IconName;
+  /** In a frame with a bar on a phone: it has a place there. */
+  isInBar?: true;
+};
 
 export type SettingsFrame = {
-  /** Heading of the list: the workspace, the instance or the own account. */
+  /** Heading of the list: the workspace or the own account. */
   title: string;
   /** Of the workspace, for its symbol. */
   workspaceId?: string;
@@ -77,6 +84,9 @@ export function workspaceSettings({
       : []),
     ...(canManageRoles
       ? [entry("Rollen", workspaceRolesPath(id), "shield")]
+      : []),
+    ...(canManageMembers
+      ? [entry("Zugriffe", workspaceAccessPath(id), "key")]
       : []),
     // canRename: what makes an owner, who sets the rules.
     ...(canRename || canInspect
@@ -137,18 +147,35 @@ export const readableAreas = ({
       ]),
 ];
 
-const INSTANCE: SettingsEntry[] = [
-  { title: "Übersicht", href: ADMIN_OVERVIEW_PATH, icon: "chartColumn" },
-  { title: "Workspaces", href: ADMIN_PATH, icon: "building" },
-  { title: "Konten", href: ADMIN_ACCOUNTS_PATH, icon: "users" },
-  { title: "Protokoll", href: ADMIN_LOG_PATH, icon: "history" },
-  { title: "Einstellungen", href: ADMIN_SETTINGS_PATH, icon: "settings" },
-  {
-    title: "Schutz der Anmeldung",
-    href: ADMIN_SIGN_IN_PATH,
-    icon: "shieldCheck",
-  },
-  { title: "Virenscan", href: ADMIN_SCAN_PATH, icon: "warning" },
+/** What the frame of the instance leads to, in groups. */
+export const INSTANCE_GROUPS: readonly (readonly SettingsEntry[])[] = [
+  [
+    {
+      title: "Übersicht",
+      href: ADMIN_OVERVIEW_PATH,
+      icon: "dashboard",
+      isInBar: true,
+    },
+  ],
+  [
+    { title: "Workspaces", href: ADMIN_PATH, icon: "building" },
+    {
+      title: "Konten",
+      href: ADMIN_ACCOUNTS_PATH,
+      icon: "users",
+      isInBar: true,
+    },
+  ],
+  [
+    { title: "Protokoll", href: ADMIN_LOG_PATH, icon: "log", isInBar: true },
+    {
+      title: "Schutz der Anmeldung",
+      href: ADMIN_SIGN_IN_PATH,
+      icon: "shieldCheck",
+    },
+    { title: "Virenscan", href: ADMIN_SCAN_PATH, icon: "bug" },
+  ],
+  [{ title: "Einstellungen", href: ADMIN_SETTINGS_PATH, icon: "settings" }],
 ];
 
 const ACCOUNT: SettingsEntry[] = [
@@ -164,17 +191,13 @@ export const settingsAddress = (pathname: string) =>
     ? `${ACCOUNT_SECURITY_PATH}/zwei-faktor`
     : pathname;
 
-/** The settings frame an address belongs to; null for a page of the app. */
+/** The settings frame an address belongs to; null for a page of the app and of the instance. */
 export function settingsFrame(
   pathname: string,
   workspaces: NavWorkspace[],
-  { admin }: { admin: boolean },
 ): SettingsFrame | null {
   if (within(pathname, ACCOUNT_PATH)) {
     return { title: "Persönliche Einstellungen", entries: ACCOUNT };
-  }
-  if (admin && within(pathname, ADMIN_PATH)) {
-    return { title: "Instanzverwaltung", entries: INSTANCE };
   }
   for (const workspace of workspaces) {
     const entries = workspaceSettings(workspace);
@@ -190,7 +213,7 @@ export function settingsFrame(
 
 /** The entry around the address: the one with the longest address. */
 export function currentSetting(
-  entries: SettingsEntry[],
+  entries: readonly SettingsEntry[],
   pathname: string,
 ): SettingsEntry | undefined {
   const address = settingsAddress(pathname);

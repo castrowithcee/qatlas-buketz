@@ -564,12 +564,17 @@ INSERT INTO app.trashed_place (place_id, workspace_id, kind) VALUES ('${deletedP
 INSERT INTO app.workspace_member (workspace_id, user_id, role_id)
   SELECT '${data[0]!.id}', '${ids.other}', id FROM app.role WHERE workspace_id IS NULL AND key = 'owner';
 UPDATE app.auth_user SET two_factor_enabled = true WHERE id = '${ids.other}';
-INSERT INTO app.auth_two_factor (secret, backup_codes, user_id, verified) VALUES ('s', 'b', '${ids.other}', true);`,
+INSERT INTO app.auth_two_factor (secret, backup_codes, user_id, verified) VALUES ('s', 'b', '${ids.other}', true);
+INSERT INTO app.public_share (id, workspace_id, place_id, token)
+  VALUES (gen_random_uuid(), '${data[0]!.id}', '${closed}', '${randomUUID()}');
+INSERT INTO app.invitation (email, token_hash, expires_at, workspace_id, role_id)
+  SELECT 'gast-lists-${run}@buketz.test', '${randomUUID()}', now() + interval '1 day', '${data[0]!.id}', id
+    FROM app.role WHERE workspace_id IS NULL AND key = 'guest';`,
     );
     expect(out).not.toContain("ERROR");
     const auditLine = psql(
       "postgres",
-      `SELECT line_id FROM app.audit_entry WHERE place_id = '${deletedPlace}'`,
+      `SELECT line_id FROM app.audit_entry WHERE place_id = '${deletedPlace}' AND action = 'deleted'`,
     );
     const drawn = await fetch(
       new URL(`/api/v1/boards/${board}/elements`, baseUrl),
@@ -625,6 +630,8 @@ INSERT INTO app.auth_two_factor (secret, backup_codes, user_id, verified) VALUES
           .replace("{boardId}", board)
           .replace("{number}", "1")
           .replace("{groupId}", group)
+          .replace("{accountId}", ids.u)
+          .replace("{placeId}", projects[0]!)
           .replace(
             "{webhookId}",
             path.includes("/bases/") ? baseWebhook : webhook,
@@ -657,9 +664,12 @@ INSERT INTO app.auth_two_factor (secret, backup_codes, user_id, verified) VALUES
       const who: Record<string, string> =
         /\/webhooks|\/access$|\/trash\/places$/.test(path)
           ? { Cookie: cookies.u }
-          : // The files of all places that may go and the audit log are only for an owner.
+          : // The files of all places that may go are only for an owner, who has the second factor here that the
+            // overview of access and the audit log need.
             bearer(
-              /\/workspaces\/[^/]+\/(file-cleanup$|audit-log)/.test(path)
+              /\/workspaces\/[^/]+\/(file-cleanup$|access\/|audit-log)/.test(
+                path,
+              )
                 ? tok.other.token
                 : tok.u.token,
             );

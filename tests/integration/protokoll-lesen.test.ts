@@ -17,6 +17,7 @@ import {
   ids,
   newPlace,
   refusal,
+  secure,
   setUp,
   sql,
   tearDown,
@@ -121,14 +122,8 @@ beforeAll(async () => {
   }
   enter("project", place.open, "member");
   // Nobody is refused for want of a second factor alone.
-  const secured = (
-    ["owner", "admin", "member", "stranger", "outsider"] as const
-  )
-    .map((n) => `'${ids[n]}'`)
-    .join(",");
-  admin(`UPDATE app.auth_user SET two_factor_enabled = true WHERE id IN (${secured});
-INSERT INTO app.auth_two_factor (secret, backup_codes, user_id, verified) SELECT 's', 'b', id, true FROM app.auth_user WHERE id IN (${secured});
-INSERT INTO app.instance_admin (user_id) VALUES ('${ids.stranger}');
+  secure("owner", "admin", "member", "stranger", "outsider");
+  admin(`INSERT INTO app.instance_admin (user_id) VALUES ('${ids.stranger}');
 INSERT INTO app.api_token (id, user_id, name, token_hash, prefix, workspace_ids, project_ids, read_only) VALUES
   ('${tokens.places}', '${ids.owner}', 'Nur ein Ort', '${randomUUID()}', 'x', '{}', '{${place.open}}', false),
   ('${tokens.readOnly}', '${ids.owner}', 'Nur lesen', '${randomUUID()}', 'x', NULL, NULL, true);`);
@@ -560,13 +555,11 @@ describe("the API", () => {
   });
 
   it("needs the second factor", async () => {
-    const setFactor = (isOn: boolean) =>
-      sql(
-        `UPDATE app.auth_user SET two_factor_enabled = ${isOn} WHERE id = '${ids.admin}'`,
-      );
-    setFactor(false);
+    sql(
+      `UPDATE app.auth_user SET two_factor_enabled = false WHERE id = '${ids.admin}'`,
+    );
     await refusal(await call("GET", LOG, "admin"), 403, "totp_required");
-    setFactor(true);
+    secure("admin");
     await get(LOG, "admin");
   });
 

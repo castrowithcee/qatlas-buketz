@@ -7,6 +7,7 @@ import { OpenAsProvider } from "@/app/_ui/open-as";
 import { saveOpenAsAction } from "@/app/_ui/open-as-actions";
 import { PublicMarksProvider } from "@/app/_ui/public-mark";
 import { getOpenAs } from "@/lib/accounts/open-as";
+import { readAuthEnv } from "@/lib/auth/config";
 import { getInstanceAdminStatus } from "@/lib/auth/instance-admin";
 import { requireSession } from "@/lib/auth/page";
 import { listPlaceSymbols } from "@/lib/symbols";
@@ -28,7 +29,7 @@ export default async function AppLayout({
 }) {
   const { user } = await requireSession();
   const actor = await currentActor();
-  const [workspaces, deleted, symbols, { admin }, openAs, jar] =
+  const [workspaces, deleted, symbols, { admin, totp }, openAs, jar] =
     await Promise.all([
       ownWorkspaces(),
       deletedWorkspaces(),
@@ -45,7 +46,13 @@ export default async function AppLayout({
       }}
     >
       <AppFrame
-        account={{ id: user.id, name: user.name || user.email, admin }}
+        account={{
+          id: user.id,
+          name: user.name || user.email,
+          admin,
+          hasTotp: totp,
+        }}
+        address={admin ? readAuthEnv().publicUrl.host : undefined}
         prefs={devicePrefs((name) => jar.get(name)?.value)}
         symbols={symbols}
         deleted={deleted}

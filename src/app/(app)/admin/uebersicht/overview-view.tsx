@@ -9,6 +9,7 @@ import { ADMIN_SCAN_PATH } from "@/lib/auth/routes";
 import type { InstanceOverview, Services } from "@/lib/instance-overview";
 import {
   FILES_AT_PROVIDER_NOTE,
+  isTrouble,
   REASONS,
   SERVICE_LABELS,
   STORAGE_NOTE,
@@ -43,9 +44,7 @@ const size = (bytes: number) => (
 
 function summary(services: Services): string {
   const statuses = Object.values(services).map(({ status }) => status);
-  const troubles = statuses.filter(
-    (status) => status === "warning" || status === "error",
-  ).length;
+  const troubles = statuses.filter(isTrouble).length;
   if (troubles > 0) return count(troubles, "Störung", "Störungen");
   return statuses.includes("unknown")
     ? "Nicht alles ließ sich prüfen"

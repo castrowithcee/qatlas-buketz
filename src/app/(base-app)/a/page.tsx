@@ -24,7 +24,7 @@ export default async function OnlyAppsPage() {
       <div className="flex items-center justify-between gap-3">
         <h1 className="text-[1.375rem] leading-7 font-semibold">Deine Apps</h1>
         <AccountMenu
-          account={{ id: user.id, name: user.name || user.email, admin: false }}
+          account={{ id: user.id, name: user.name || user.email }}
           isCompact
         />
       </div>
