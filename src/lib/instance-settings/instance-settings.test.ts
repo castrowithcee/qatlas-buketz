@@ -92,7 +92,11 @@ describe("a setting of the instance", () => {
     expect(
       await changeInstanceSetting(actor, KEY, ["10.1.2.3/8", ""], "v"),
     ).toEqual({ status: "changed" });
-    expect(sql.mock.calls[0]![1]).toEqual([KEY, '["10.0.0.0/8"]', "v", null]);
+    // The first call tells the log what counted without a stored value.
+    expect(sql.mock.calls.map(([, values]) => values)).toEqual([
+      ["[]"],
+      [KEY, '["10.0.0.0/8"]', "v", null],
+    ]);
 
     vi.mocked(withActingAccount).mockRejectedValue({ code: "42501" });
     expect(await changeInstanceSetting(actor, KEY, [], null)).toEqual({
