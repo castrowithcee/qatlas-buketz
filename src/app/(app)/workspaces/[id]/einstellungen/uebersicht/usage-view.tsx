@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { DataTable, nameLook, RowName } from "@/app/_ui/data-table";
 import { EmptyState } from "@/app/_ui/empty-state";
 import { fileSize } from "@/app/_ui/files/size";
@@ -31,16 +32,20 @@ export function UsageView({
   usage,
   external,
   timeZone,
+  recent,
 }: {
   workspaceId: string;
   usage: WorkspaceUsage | null;
   external: ExternalAccess;
   timeZone: string;
+  /** The youngest lines of the audit log, for whoever may read it. */
+  recent?: ReactNode;
 }) {
   // Two columns, a lone section takes both.
   const columns = (
     <div className="@container">
       <div className="grid items-start gap-x-8 gap-y-6 @2xl:grid-cols-2 [&>:only-child]:col-span-full">
+        {recent}
         <ExternalAccessSection workspaceId={workspaceId} access={external} />
       </div>
     </div>
