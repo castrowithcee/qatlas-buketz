@@ -9,6 +9,13 @@ import {
 import { muteBaseHistory } from "@/lib/bases/operation";
 import { withActingAccount } from "@/lib/db";
 import { hasBearerCredential } from "@/lib/tokens";
+import {
+  EVENT_GROUPS,
+  EVENT_LABELS,
+  SETTING_LABELS,
+  type AccountEventAction,
+  type AccountEventGroup,
+} from "./events";
 import type { LastHolder } from "./refusal";
 import { getTimeZone } from "./time-zone";
 
@@ -39,26 +46,31 @@ export type AccountSummary = {
 /** Sort key of the last entry of a page: lower-cased name, then id. */
 export type AccountPageCursor = { name: string; id: string };
 
-export type AccountEventAction =
-  | "locked"
-  | "unlocked"
-  | "password_reset"
-  | "second_factor_reset"
-  | "deleted"
-  | "workspace_deleted"
-  | "workspace_restored"
-  | "workspace_purged";
+export type { AccountEventAction, AccountEventGroup } from "./events";
+
+/** Of a change. A setting that may hold a secret tells only what happened to it. */
+export type AccountEventDetails =
+  | { secret: true; change: "set" | "changed" | "removed" }
+  /** before is null when nothing is known of it. */
+  | { secret: false; before: unknown; after: unknown };
 
 export type AccountEvent = {
   id: string;
   createdAt: Date;
   action: AccountEventAction;
-  /** Null for a workspace that the worker deleted for good. */
+  /** Null for what the worker does: a workspace deleted for good and another version. */
   actor: { id: string; name: string } | null;
-  /** Null for a workspace. */
-  target: { id: string; name: string } | null;
-  /** Of the deletion of one and its end. The name is null once it is deleted for good. */
+  /**
+   * The account, or the first owner of a new workspace. For an invitation without account id is
+   * null, and name too once the invitation is gone.
+   */
+  target: { id: string | null; name: string | null } | null;
+  /** The name is null once it is deleted for good. */
   workspace: { id: string; name: string | null } | null;
+  /** Key of the changed setting. */
+  setting: string | null;
+  /** Of a changed setting and another version. */
+  details: AccountEventDetails | null;
 };
 
 const MAX_PAGE_SIZE = 100;
@@ -153,16 +165,27 @@ export async function listAccounts(
   });
 }
 
+const contains = (label: string, search: string) =>
+  label.toLowerCase().includes(search.toLowerCase());
+
 /**
- * One page of the log, newest first. before is the id of the last entry of the page before. from
- * and to are days (YYYY-MM-DD), both included, in the time zone of the acting account.
+ * One page of the log, newest first. before is the id of the last entry of the page before, total
+ * counts all pages. search finds part of a name or address of a person, of the name of a workspace
+ * or of the label of an entry. action, actions and groups add up. person is the id of an account
+ * that did it or that it was done to. from and to are days (YYYY-MM-DD), both included, in the time
+ * zone of the acting account.
  */
 export async function listAccountEvents(
   headers: Headers,
   input: {
     limit: number;
     before: string | null;
+    search?: string | null;
+    /** Any of them, as who did it or whom it was done to. */
+    person?: string | string[] | null;
     action?: AccountEventAction | null;
+    actions?: AccountEventAction[];
+    groups?: AccountEventGroup[];
     from?: string | null;
     to?: string | null;
   },
@@ -171,6 +194,7 @@ export async function listAccountEvents(
       status: "ok";
       items: AccountEvent[];
       next: string | null;
+      total: number;
       timeZone: string;
     }
   | { status: Denied }
@@ -178,36 +202,72 @@ export async function listAccountEvents(
   const admin = await administrator(headers);
   if (!admin.ok) return { status: admin.reason };
   const limit = pageSize(input.limit);
-  const account = (column: string) =>
-    `(SELECT json_build_object('id', u.id, 'name', u.name) FROM auth_user u WHERE u.id = e.${column})`;
+  const kinds = [
+    ...(input.action ? [input.action] : []),
+    ...(input.actions ?? []),
+    ...(input.groups ?? []).flatMap((group) => EVENT_GROUPS[group].actions),
+  ];
+  const search = input.search?.trim() || null;
+  const labelled = (labels: Record<string, string>) =>
+    search
+      ? Object.keys(labels).filter((key) => contains(labels[key]!, search))
+      : [];
+  const people = [input.person ?? []].flat().filter((id) => UUID.test(id));
   const timeZone = await getTimeZone(admin.actor);
+  // a: who did it, t: the account it was done to, i: the invitation, w: the workspace.
+  const source = `FROM account_event e
+    LEFT JOIN auth_user a ON a.id = e.actor_id
+    LEFT JOIN invitation i ON i.id = e.invitation_id
+    LEFT JOIN auth_user t ON t.id = COALESCE(e.target_id,
+                                             (SELECT x.id FROM auth_user x WHERE x.email = i.email))
+    LEFT JOIN workspace w ON w.id = e.workspace_id
+   WHERE ($1::text[] IS NULL OR e.action = ANY ($1::text[]))
+     AND ($2::date IS NULL OR e.created_at >= $2::date::timestamp AT TIME ZONE $4)
+     AND ($3::date IS NULL OR e.created_at < ($3::date + 1)::timestamp AT TIME ZONE $4)
+     AND ($5::uuid[] IS NULL OR e.actor_id = ANY ($5::uuid[]) OR t.id = ANY ($5::uuid[]))
+     AND ($6::text IS NULL OR e.action = ANY ($7::text[]) OR e.subject = ANY ($8::text[])
+          OR EXISTS (SELECT 1 FROM unnest(ARRAY[
+                       a.name, CASE WHEN a.deleted_at IS NULL THEN a.email END,
+                       t.name, CASE WHEN t.deleted_at IS NULL THEN t.email END,
+                       i.name, i.email, w.name, e.subject]) AS found(value)
+                      WHERE strpos(lower(found.value), lower($6::text)) > 0))`;
+  const filters = [
+    kinds.length ? kinds : null,
+    input.from ?? null,
+    input.to ?? null,
+    timeZone,
+    people.length ? people : null,
+    search,
+    labelled(EVENT_LABELS),
+    labelled(SETTING_LABELS),
+  ];
   return withActingAccount(admin.actor, async (client) => {
+    const counted = await client.query<{ total: number }>(
+      `SELECT count(*)::int AS total ${source}`,
+      filters,
+    );
     const result = await client.query<AccountEvent>(
       `SELECT e.id::text AS id, e.created_at AS "createdAt", e.action,
-              ${account("actor_id")} AS actor, ${account("target_id")} AS target,
-              CASE WHEN e.workspace_id IS NOT NULL THEN json_build_object('id', e.workspace_id, 'name',
-                (SELECT w.name FROM workspace w WHERE w.id = e.workspace_id)) END AS workspace
-         FROM account_event e
-        WHERE ($1::bigint IS NULL OR e.id < $1::bigint)
-          AND ($3::text IS NULL OR e.action = $3::text)
-          AND ($4::date IS NULL OR e.created_at >= $4::date::timestamp AT TIME ZONE $6)
-          AND ($5::date IS NULL OR e.created_at < ($5::date + 1)::timestamp AT TIME ZONE $6)
+              CASE WHEN a.id IS NOT NULL THEN json_build_object('id', a.id, 'name', a.name) END AS actor,
+              CASE WHEN t.id IS NOT NULL OR e.invitation_id IS NOT NULL
+                THEN json_build_object('id', t.id, 'name', COALESCE(t.name, i.name, i.email)) END AS target,
+              CASE WHEN e.workspace_id IS NOT NULL
+                THEN json_build_object('id', e.workspace_id, 'name', w.name) END AS workspace,
+              e.subject AS setting,
+              CASE WHEN e.details IS NOT NULL
+                THEN jsonb_build_object('secret', false) || e.details END AS details
+         ${source}
+          AND ($9::bigint IS NULL OR e.id < $9::bigint)
         ORDER BY e.id DESC
-        LIMIT $2`,
-      [
-        input.before,
-        limit + 1,
-        input.action ?? null,
-        input.from ?? null,
-        input.to ?? null,
-        timeZone,
-      ],
+        LIMIT $10`,
+      [...filters, input.before, limit + 1],
     );
     const { items, last } = pageOf(result.rows, limit);
     return {
       status: "ok" as const,
       items,
       next: last?.id ?? null,
+      total: counted.rows[0]!.total,
       timeZone,
     };
   });
@@ -287,6 +347,24 @@ export function unlockAccount(
 
 export type ResetPasswordResult =
   { status: "reset"; mailed: boolean } | { status: "account_locked" | Refused };
+
+/** Everybody the log of the instance names, to filter it by. */
+export async function listAccountEventPeople(
+  headers: Headers,
+): Promise<
+  { status: "ok"; items: { id: string; name: string }[] } | { status: Denied }
+> {
+  const admin = await administrator(headers);
+  if (!admin.ok) return { status: admin.reason };
+  return withActingAccount(admin.actor, async (client) => {
+    const { rows } = await client.query<{ id: string; name: string }>(
+      `SELECT u.id, u.name FROM auth_user u
+        WHERE EXISTS (SELECT 1 FROM account_event e WHERE e.actor_id = u.id OR e.target_id = u.id)
+        ORDER BY lower(u.name), u.id`,
+    );
+    return { status: "ok" as const, items: rows };
+  });
+}
 
 /**
  * Makes the password useless, ends every session and mails a link to set a new one. Not mailed:
