@@ -114,6 +114,7 @@ describe("holdings and storage", () => {
       hiddenPlacesBytes: 0,
       trashBytes: 5040,
       otherBytes: 7,
+      chatBytes: 0,
       personalBytes: null,
       limitBytes: null,
     });

@@ -155,14 +155,20 @@ export const allowedNetworksSchema = z
     return [...found];
   });
 
+/** Whether an address lies in the public internet, whoever it belongs to. */
+export function isPublicAddress(address: string): boolean {
+  const kind = family(address);
+  if (kind === "ipv6" && !PUBLIC_IPV6.check(address, kind)) return false;
+  return !NOT_PUBLIC.check(address, kind);
+}
+
 export function isAllowedAddress(address: string, allowed: BlockList): boolean {
   if (!isIP(address)) return false;
   const kind = family(address);
   if (BLOCKED.check(address, kind)) return false;
   if (allowed.check(address, kind)) return true;
-  if (kind === "ipv6" && !PUBLIC_IPV6.check(address, kind)) return false;
   return (
-    !NOT_PUBLIC.check(address, kind) &&
+    isPublicAddress(address) &&
     // A server can carry its public address itself.
     !Object.values(networkInterfaces()).some((own) =>
       own?.some((entry) => entry.address === address),

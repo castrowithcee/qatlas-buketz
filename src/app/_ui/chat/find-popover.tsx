@@ -29,6 +29,7 @@ export function FindPopover<T>({
   placeholder,
   none,
   find,
+  actions = [],
   anchor,
   onPick,
   onClose,
@@ -39,6 +40,8 @@ export function FindPopover<T>({
   none: { found: string; yet: string };
   /** Without a text what is offered first. */
   find: (text: string) => Promise<Found<T>[]>;
+  /** What else can be done here, above what is offered first. */
+  actions?: { id: string; look: ReactNode; act: () => void }[];
   anchor: () => Anchor;
   /** It is closed by then. */
   onPick: (value: T) => void;
@@ -80,7 +83,15 @@ export function FindPopover<T>({
   const isAnswered = found?.text === wanted;
   // Those for the text before stay until there are others, so that nothing flickers.
   const hits = found?.hits ?? [];
-  const activeId = hits.length > 0 ? `${listId}-${active}` : undefined;
+  const offered = wanted ? [] : actions;
+  const options = [
+    ...offered.map(({ act, ...option }) => ({ ...option, pick: act })),
+    ...hits.map(({ value, ...option }) => ({
+      ...option,
+      pick: () => onPick(value),
+    })),
+  ];
+  const activeId = options[active] ? `${listId}-${active}` : undefined;
   useEffect(() => {
     if (!activeId) return;
     document.getElementById(activeId)?.scrollIntoView({ block: "nearest" });
@@ -95,9 +106,9 @@ export function FindPopover<T>({
           ? none.found
           : none.yet;
 
-  function pick({ value }: Found<T>) {
+  function pick(option: (typeof options)[number]) {
     onClose();
-    onPick(value);
+    option.pick();
   }
 
   function onKeyDownCapture(event: KeyboardEvent) {
@@ -107,11 +118,14 @@ export function FindPopover<T>({
     if (key === "Tab") return onClose();
     if (key === "Escape") onClose();
     else if (key === "Enter") {
-      const hit = hits[active];
-      if (isAnswered && hit) pick(hit);
-    } else if ((key === "ArrowDown" || key === "ArrowUp") && hits.length > 0) {
-      const step = key === "ArrowDown" ? 1 : hits.length - 1;
-      setActive((active + step) % hits.length);
+      const option = options[active];
+      if (option && (isAnswered || active < offered.length)) pick(option);
+    } else if (
+      (key === "ArrowDown" || key === "ArrowUp") &&
+      options.length > 0
+    ) {
+      const step = key === "ArrowDown" ? 1 : options.length - 1;
+      setActive((active + step) % options.length);
     } else return;
     // A form or thread around it would take them as well.
     event.preventDefault();
@@ -149,7 +163,7 @@ export function FindPopover<T>({
         type="search"
         role="combobox"
         aria-label={placeholder}
-        aria-expanded={hits.length > 0}
+        aria-expanded={options.length > 0}
         aria-controls={listId}
         aria-autocomplete="list"
         aria-activedescendant={activeId}
@@ -157,7 +171,10 @@ export function FindPopover<T>({
         autoComplete="off"
         enterKeyHint="go"
         value={text}
-        onChange={(event) => setText(event.target.value)}
+        onChange={(event) => {
+          setText(event.target.value);
+          setActive(0);
+        }}
         className={SEARCH_CLASS}
       />
       <p
@@ -165,7 +182,8 @@ export function FindPopover<T>({
         className={
           hits.length > 0
             ? "sr-only"
-            : "text-muted min-h-target flex items-center px-[0.5625rem] text-sm"
+            : // Behind the actions, which must not move once it is answered.
+              "text-muted min-h-target order-last flex items-center px-[0.5625rem] text-sm"
         }
       >
         {said}
@@ -174,11 +192,11 @@ export function FindPopover<T>({
         id={listId}
         role="listbox"
         aria-label={label}
-        className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
+        className={`min-h-0 overflow-y-auto overscroll-contain ${hits.length > 0 ? "flex-1" : ""}`}
       >
-        {hits.map((hit, index) => (
+        {options.map((option, index) => (
           <li
-            key={hit.id}
+            key={option.id}
             id={`${listId}-${index}`}
             role="option"
             aria-selected={index === active}
@@ -187,10 +205,10 @@ export function FindPopover<T>({
             onPointerMove={(event) => {
               if (event.pointerType === "mouse") setActive(index);
             }}
-            onClick={() => pick(hit)}
-            className={`${menuItem} aria-selected:bg-hover cursor-pointer`}
+            onClick={() => pick(option)}
+            className={`${menuItem} aria-selected:bg-hover cursor-pointer ${index > 0 && index === offered.length ? "before:bg-rule relative mt-[0.5625rem] before:absolute before:inset-x-0 before:-top-[0.3125rem] before:h-px" : ""}`}
           >
-            {hit.look}
+            {option.look}
           </li>
         ))}
       </ul>

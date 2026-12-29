@@ -2,11 +2,12 @@ import { useEffect, type RefObject } from "react";
 import { axisOf, takeTouch } from "../touch";
 
 const HOLD_MS = 400;
-const NO_HOLD = "a, button, input, textarea, [popover], dialog";
+const NO_HOLD =
+  "a, button:not([data-hold]), input, textarea, [popover], dialog";
 
 /**
  * A finger that rests on a row opens the menu of the row, by the button for it in `data-row-menu`, once it
- * is lifted. Text is marked with a menu entry instead.
+ * is lifted. Text is marked with a menu entry instead. A button with `data-hold` takes its click all the same.
  */
 export function useHold(area: RefObject<HTMLElement | null>) {
   useEffect(() => {
@@ -30,6 +31,8 @@ export function useHold(area: RefObject<HTMLElement | null>) {
       if (row) timer = setTimeout(() => (isHeld = takeTouch()), HOLD_MS);
     };
     const onMove = (event: PointerEvent) => {
+      // A mouse may move meanwhile.
+      if (event.pointerType !== "touch") return;
       const { clientX, clientY } = event;
       if (!isHeld && axisOf(clientX - from.x, clientY - from.y)) end();
     };
