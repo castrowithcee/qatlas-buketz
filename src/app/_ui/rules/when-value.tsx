@@ -1,6 +1,7 @@
 "use client";
 
 import { Check, Select } from "../choice";
+import { DateField } from "../date-field";
 import { Field } from "../form";
 import type { BaseFieldType } from "@/lib/fields/value";
 import { valueOptions } from "../value-options";
@@ -30,17 +31,25 @@ export function WhenValue({
 }) {
   const emptied = canEmpty ? [{ id: EMPTIED, name: "Geleert" }] : [];
   if (type === "text" || type === "number" || type === "date") {
+    const input = {
+      label: "Wert (freiwillig)",
+      value: value === EMPTIED ? "" : value,
+      disabled: value === EMPTIED,
+      onChange: ({ target }: { target: { value: string } }) =>
+        onChange(target.value),
+    };
     return (
       <div className="flex flex-col">
-        <Field
-          label="Wert (freiwillig)"
-          type={type}
-          step={type === "number" ? "any" : undefined}
-          value={value === EMPTIED ? "" : value}
-          disabled={value === EMPTIED}
-          autoComplete="off"
-          onChange={({ target }) => onChange(target.value)}
-        />
+        {type === "date" ? (
+          <DateField {...input} />
+        ) : (
+          <Field
+            {...input}
+            type={type}
+            step={type === "number" ? "any" : undefined}
+            autoComplete="off"
+          />
+        )}
         <Check
           checked={value === EMPTIED}
           onChange={({ target }) => onChange(target.checked ? EMPTIED : "")}

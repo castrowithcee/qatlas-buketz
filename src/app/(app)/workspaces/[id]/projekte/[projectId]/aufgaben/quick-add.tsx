@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useActionState } from "react";
 import { taskPath } from "@/lib/auth/routes";
-import { controlClass, Select } from "@/app/_ui/choice";
+import { Select } from "@/app/_ui/choice";
+import { DateField } from "@/app/_ui/date-field";
 import { FieldInput } from "@/app/_ui/field-input";
 import { Field, Notice, SubmitButton } from "@/app/_ui/form";
 import { personOptions, valueOptions } from "@/app/_ui/value-options";
@@ -131,15 +132,11 @@ export function QuickAdd({
                 defaultValue={value("assignee")}
               />
             )}
-            <label className="flex min-w-0 flex-col gap-1 text-sm">
-              Deadline
-              <input
-                type="date"
-                name="deadline.date"
-                defaultValue={value("deadline.date")}
-                className={controlClass}
-              />
-            </label>
+            <DateField
+              label="Deadline"
+              name="deadline.date"
+              defaultValue={value("deadline.date")}
+            />
             <Select
               label="Priorität"
               name="priority"

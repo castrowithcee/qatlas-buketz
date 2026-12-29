@@ -111,6 +111,7 @@ export default async function ProjectSettingsPage({
           label="Beginn"
           type="date"
           value={project.startDate ?? ""}
+          to={project.targetDate ?? undefined}
         />
         <TextSetting
           {...place}
@@ -118,6 +119,7 @@ export default async function ProjectSettingsPage({
           label="Zieltermin"
           type="date"
           value={project.targetDate ?? ""}
+          from={project.startDate ?? undefined}
         />
         <SettingRow label="Symbol und Farbe">
           <SymbolSetting kind="project" id={projectId} name={project.name} />

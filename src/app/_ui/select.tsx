@@ -1,17 +1,15 @@
 "use client";
 
 import {
-  useCallback,
-  useEffect,
   useId,
   useImperativeHandle,
   useRef,
   useState,
-  useSyncExternalStore,
   type KeyboardEvent,
   type Ref,
   type SelectHTMLAttributes,
 } from "react";
+import { CARRIER_CLASS, leadToFirst, useDrawn, useShownFocus } from "./carrier";
 import { controlClass } from "./control-class";
 import { Icon } from "./icons";
 import { nextOption, OptionLook, SEARCH_FROM, type Option } from "./option";
@@ -79,21 +77,7 @@ export function Select({
   const entryOf = (value: unknown) =>
     entries.find(({ id }) => id === String(value));
 
-  // A form that is reset or filled by a script changes the select without telling React.
-  const drawn = useSyncExternalStore(
-    useCallback((onChange) => {
-      const later = () => queueMicrotask(onChange);
-      const select = carrier.current;
-      select?.addEventListener("change", onChange);
-      document.addEventListener("reset", later);
-      return () => {
-        select?.removeEventListener("change", onChange);
-        document.removeEventListener("reset", later);
-      };
-    }, []),
-    () => carrier.current?.value,
-    () => undefined,
-  );
+  const drawn = useDrawn(carrier);
   const chosen =
     (value !== undefined && entryOf(value)) ||
     entryOf(drawn ?? defaultValue) ||
@@ -102,13 +86,7 @@ export function Select({
   const isMissing = isRefused && !chosen?.id;
 
   useImperativeHandle(ref, () => carrier.current!, []);
-  useEffect(() => {
-    if (!hasScript) return;
-    const select = carrier.current!;
-    // An iPhone would open its own list on a select that has the focus, even if only for a moment.
-    select.focus = (options) => button.current?.focus(options);
-    return () => void Reflect.deleteProperty(select, "focus");
-  }, [hasScript]);
+  useShownFocus(carrier, button, hasScript);
 
   function close() {
     const active = document.activeElement;
@@ -218,19 +196,10 @@ export function Select({
             ? {
                 "aria-hidden": true,
                 tabIndex: -1,
-                className:
-                  "pointer-events-none absolute inset-0 size-full min-h-0 min-w-0 opacity-0",
+                className: CARRIER_CLASS,
                 onInvalid: (event) => {
-                  event.preventDefault();
                   setRefused(true);
-                  const select = event.currentTarget;
-                  const fields = [...(select.form?.elements ?? [])];
-                  const first = fields.find(
-                    (field) =>
-                      (field as HTMLInputElement).validity?.valid === false,
-                  );
-                  // The browser goes to the first one that it reports itself, after this event.
-                  if (first === select) setTimeout(() => select.focus());
+                  leadToFirst(event);
                 },
               }
             : {

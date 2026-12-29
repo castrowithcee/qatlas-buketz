@@ -1,6 +1,7 @@
 import type { FieldValue } from "@/lib/fields";
 import type { BaseFieldType } from "@/lib/fields/value";
 import { Check, controlClass, Select } from "./choice";
+import { DateField } from "./date-field";
 import { personOptions, valueOptions, type ValueChoice } from "./value-options";
 
 export type FieldChoice = ValueChoice;
@@ -119,6 +120,18 @@ export function FieldInput({
                   { id: "false", name: "Nein" },
                 ]
         }
+      />
+    );
+  }
+  if (type === "date") {
+    return (
+      <DateField
+        label={label}
+        hideLabel={hideLabel}
+        name={name}
+        required={required}
+        {...invalid}
+        {...bound}
       />
     );
   }

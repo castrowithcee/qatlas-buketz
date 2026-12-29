@@ -4,8 +4,8 @@ import { useId, useState, type ReactNode } from "react";
 import { toLocalTime } from "@/lib/tasks/local-time";
 import { Button } from "../button";
 import { controlClass } from "../choice";
+import { DatePeriod } from "../date-field";
 import { EmptyState } from "../empty-state";
-import { Field } from "../form";
 import { Icon, type IconName } from "../icons";
 import { Menu, type MenuItem } from "../menu";
 import { OlderButton } from "../older-button";
@@ -322,8 +322,20 @@ function DaysSheet({
           );
         }}
       >
-        <Field label="Von" name="von" type="date" defaultValue={from ?? ""} />
-        <Field label="Bis" name="bis" type="date" defaultValue={to ?? ""} />
+        <DatePeriod
+          from={{
+            label: "Von",
+            name: "von",
+            isPast: true,
+            defaultValue: from ?? "",
+          }}
+          to={{
+            label: "Bis",
+            name: "bis",
+            isPast: true,
+            defaultValue: to ?? "",
+          }}
+        />
       </form>
     </Sheet>
   );

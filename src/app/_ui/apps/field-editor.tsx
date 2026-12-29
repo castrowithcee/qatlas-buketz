@@ -15,6 +15,7 @@ import {
   submitOnEnter,
 } from "@/app/(app)/workspaces/[id]/bases/[baseId]/tabellen/[tableId]/value-input";
 import { Button } from "../button";
+import { isUnreadable } from "../carrier";
 import { FieldInput } from "../field-input";
 import { readFieldValue } from "../field-value";
 import { Notice } from "../form";
@@ -76,7 +77,7 @@ export function FieldEditor({
   const conflict = save.current !== undefined;
 
   const input = () => box.current?.querySelector<HTMLInputElement>(INPUT);
-  const cannotRead = () => input()?.validity?.badInput === true;
+  const cannotRead = () => isUnreadable(input());
 
   function leave() {
     if (cannotRead()) setLeft(true);
@@ -84,7 +85,7 @@ export function FieldEditor({
   }
   function discard() {
     // It looks the same as the empty value that takes its place.
-    if (cannotRead()) input()!.value = "";
+    if (cannotRead()) box.current!.reset();
     setLeft(false);
     setUnread(false);
     setTouched(false);

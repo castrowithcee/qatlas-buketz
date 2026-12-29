@@ -31,6 +31,7 @@ import {
   countWithoutAccountAction,
   deleteWithoutAccountAction,
 } from "./without-account-actions";
+import { dateInputOf } from "@/app/_ui/date-test";
 import { selectOf } from "@/app/_ui/select-test";
 
 vi.mock("./without-account-actions", () => ({
@@ -214,11 +215,25 @@ describe("deleting them together", () => {
     expect(button("Löschen").hasAttribute("disabled")).toBe(true);
     counted(0);
     await act(async () => {
-      fireEvent.change(screen.getByLabelText("Erfasst ab"), {
+      fireEvent.change(dateInputOf(screen.getByLabelText("Erfasst ab")), {
         target: { value: "2026-01-02T10:00" },
       });
     });
     expect(said()).toBe("Dafür gibt es keine Einträge.");
+    expect(button("Löschen").hasAttribute("disabled")).toBe(true);
+
+    // Something that is no time does not leave the one before in force.
+    counted(3);
+    const from = screen.getByRole("combobox", { name: "Erfasst ab" });
+    const enter = async (text: string) => {
+      fireEvent.click(from);
+      const typed = screen.getByLabelText("Datum und Uhrzeit eintippen");
+      fireEvent.change(typed, { target: { value: text } });
+      await act(async () => button("Abbrechen").focus());
+    };
+    await enter("2.1.2026 9:00");
+    expect(button("3 Einträge löschen").hasAttribute("disabled")).toBe(false);
+    await enter("31.2. 9:00");
     expect(button("Löschen").hasAttribute("disabled")).toBe(true);
   });
 

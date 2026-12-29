@@ -23,6 +23,7 @@ import {
   revokeInvitationAction,
 } from "./actions";
 import { AddMemberForm, MemberTable } from "./member-forms";
+import { dateInputOf } from "@/app/_ui/date-test";
 import { selectOf } from "@/app/_ui/select-test";
 
 const push = vi.hoisted(() => vi.fn());
@@ -336,7 +337,7 @@ describe("opening a personal area", () => {
     await openFor("Ben");
     const reason = screen.getByLabelText<HTMLTextAreaElement>("Begründung");
     expect(reason.required).toBe(true);
-    expect(screen.getByLabelText<HTMLInputElement>("Enddatum").value).toBe(
+    expect(dateInputOf(screen.getByLabelText("Enddatum")).value).toBe(
       "2026-12-31",
     );
     expect(document.querySelector("dialog")!.textContent).toContain(

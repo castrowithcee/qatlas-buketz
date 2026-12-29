@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Button } from "./button";
 import { controlClass } from "./choice";
+import { DateField } from "./date-field";
 import type { SignKind } from "./symbol";
 import type { ValueChoice } from "./value-options";
 
@@ -34,6 +35,17 @@ export function TypedValue({
   onAdd: (value: string) => void;
 }) {
   const [text, setText] = useState("");
+  if (group.input === "date") {
+    // One that is picked or typed is complete, and is taken at once.
+    return (
+      <DateField
+        label={`${group.name}: eigener Wert`}
+        hideLabel
+        value=""
+        onChange={({ target }) => target.value && onAdd(target.value)}
+      />
+    );
+  }
   const add = () => {
     if (text.trim() === "") return;
     onAdd(text.trim());
