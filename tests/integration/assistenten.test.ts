@@ -85,6 +85,8 @@ DELETE FROM app.auth_oauth_resource WHERE identifier = '${ORIGIN}/mcp';`,
 beforeAll(async () => {
   vi.stubEnv("PUBLIC_URL", ORIGIN);
   vi.stubEnv("BETTER_AUTH_SECRET", SECRET);
+  // That of the stack is for its own address.
+  vi.stubEnv("HTML_PREVIEW_URL", undefined);
   driverDates.on = true;
   forgetServer();
   setUp();

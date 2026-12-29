@@ -1,12 +1,17 @@
 import { API_V1_PREFIX } from "@/lib/auth/routes";
 import type {
+  ChatBacklink as Backlink,
   ChatChannel as Channel,
+  ChatLinkTarget,
   ChatMessage as Message,
   ChatPerson,
   ChatThread as Thread,
   ChatThreadReadState as ThreadReadState,
   TrashedChatChannel,
 } from "@/lib/chat";
+import type { NamedObject } from "@/lib/chat/named";
+import { CHAT_LINK_KINDS } from "@/lib/chat/rules";
+import type { ShownHit } from "../search/hit";
 
 /**
  * The chat as the browser gets it. Not server actions: those run one after another and cannot be
@@ -26,7 +31,9 @@ export type ReadState = {
 };
 /** The message that a thread hangs on, with how far the account has read its replies. */
 export type ChatThread = Omit<Thread, "message"> & { message: ChatMessage };
-export type { ChatPerson, ThreadReadState };
+export type { ChatLinkTarget, ChatPerson, NamedObject, ThreadReadState };
+/** The message that names an object, with its channel. */
+export type ChatBacklink = Omit<Backlink, "message"> & { message: ChatMessage };
 /** An event of the stream. Without a message in a channel that the account is not in. */
 export type ChatSaid = { changesCursor: string; message: ChatMessage | null };
 
@@ -36,7 +43,6 @@ export type ChatMember = {
   external: boolean;
   manages: boolean;
 };
-export type ChatCandidate = Omit<ChatMember, "manages">;
 export type { TrashedChatChannel };
 
 export class ChatError extends Error {
@@ -44,6 +50,8 @@ export class ChatError extends Error {
     /** 0 without an answer. */
     readonly status: number,
     readonly code: string | null = null,
+    /** What of the request was refused. */
+    readonly field: string | null = null,
   ) {
     super(`The chat answered ${status}`);
   }
@@ -61,9 +69,12 @@ export const isStatus = (error: unknown, status: number) =>
 const ANSWER_TIMEOUT_MS = 20_000;
 const CHANNELS_PER_PAGE = 100;
 const CHANGES_PER_PAGE = 100;
-const MEMBERS_PER_PAGE = 100;
+export const MEMBERS_PER_PAGE = 50;
 const TRASHED_PER_PAGE = 50;
 const REACTIONS_PER_PAGE = 100;
+const PROJECTS_PER_PAGE = 100;
+/** Of people and of objects, for one text searched for. */
+const SUGGESTIONS = 8;
 export const THREADS_PER_PAGE = 25;
 /** So many of the threads with the latest replies are counted here, others by the server. */
 const THREAD_STATES = 100;
@@ -110,8 +121,8 @@ async function ask<T>(path: string, init: RequestInit = {}): Promise<T> {
     throw new ChatError(0);
   }
   if (response.ok) return answer as T;
-  const { error } = answer as { error?: { code?: string } };
-  throw new ChatError(response.status, error?.code);
+  const { error } = answer as { error?: { code?: string; field?: string } };
+  throw new ChatError(response.status, error?.code, error?.field);
 }
 
 const send = <T>(
@@ -205,13 +216,57 @@ export function chatApi(workspaceId: string) {
       send<null>("PATCH", member(channelId, accountId), { manages }),
     removeMember: (channelId: string, accountId: string) =>
       send<null>("DELETE", member(channelId, accountId)),
-    async candidates(channelId: string, search: string) {
-      const query = new URLSearchParams({ search });
-      const answer = await ask<{ data: ChatCandidate[] }>(
-        `${channels}/${channelId}/candidates?${query}`,
+    /** What a message can name, by its title. Without a text what changed last. */
+    async linkable(text: string) {
+      const query = new URLSearchParams({
+        workspace: workspaceId,
+        kind: CHAT_LINK_KINDS.join(),
+        limit: String(SUGGESTIONS),
+        titleOnly: "true",
+        // Without a place there is no address in the workspace.
+        shared: "false",
+        ...(text.trim() && { q: text.trim() }),
+      });
+      const answer = await ask<{ data: ShownHit[] }>(
+        `${API_V1_PREFIX}search?${query}`,
       );
       return answer.data;
     },
+    /** What the account may know of these now, in their order. */
+    async linkTargets(targets: NamedObject[]) {
+      const query = new URLSearchParams({
+        targets: targets.map(({ kind, id }) => `${kind}:${id}`).join(),
+      });
+      const answer = await ask<{ data: ChatLinkTarget[] }>(
+        `${API_V1_PREFIX}workspaces/${workspaceId}/chat-links?${query}`,
+      );
+      return answer.data;
+    },
+    /** All projects that the account may add tasks to, sorted by name. */
+    async taskProjects() {
+      const all: { id: string; name: string }[] = [];
+      let cursor: string | null = null;
+      do {
+        const query = new URLSearchParams({
+          archive: "active",
+          editable: "true",
+          limit: String(PROJECTS_PER_PAGE),
+          ...(cursor && { cursor }),
+        });
+        const page: { data: typeof all; nextCursor: string | null } = await ask(
+          `${API_V1_PREFIX}workspaces/${workspaceId}/projects?${query}`,
+        );
+        all.push(...page.data);
+        cursor = page.nextCursor;
+      } while (cursor);
+      return all;
+    },
+    makeTask: (channelId: string, messageId: string, projectId: string) =>
+      send<{ id: string; projectId: string; message: WrittenMessage }>(
+        "POST",
+        `${messages(channelId)}/${messageId}/task`,
+        { projectId },
+      ),
     /** All that the account is in, sorted by name. */
     async channels(): Promise<ChatChannel[]> {
       const all: ChatChannel[] = [];
@@ -245,24 +300,23 @@ export function chatApi(workspaceId: string) {
       ),
     join: (channelId: string) =>
       send<null>("POST", `${channels}/${channelId}/join`),
-    /** All members, sorted by name. */
-    async members(channelId: string): Promise<ChatMember[]> {
-      const all: ChatMember[] = [];
-      let cursor: string | null = null;
-      do {
-        const query = new URLSearchParams({
-          limit: String(MEMBERS_PER_PAGE),
-          fields: "id,name,external,manages",
-          ...(cursor && { cursor }),
-        });
-        const page: {
-          data: ChatMember[];
-          nextCursor: string | null;
-        } = await ask(`${channels}/${channelId}/members?${query}`);
-        all.push(...page.data);
-        cursor = page.nextCursor;
-      } while (cursor);
-      return all;
+    /** A page of the members, sorted by name, with a text only of those who match it. */
+    members(
+      channelId: string,
+      {
+        text = "",
+        cursor = null,
+      }: { text?: string; cursor?: string | null } = {},
+    ) {
+      const query = new URLSearchParams({
+        limit: String(MEMBERS_PER_PAGE),
+        fields: "id,name,external,manages",
+        ...(text && { q: text }),
+        ...(cursor && { cursor }),
+      });
+      return ask<{ data: ChatMember[]; nextCursor: string | null }>(
+        `${channels}/${channelId}/members?${query}`,
+      );
     },
     /** The last ones before a position, or of all without one, the oldest first. With a thread its replies. */
     async messages(

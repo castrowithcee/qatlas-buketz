@@ -10,9 +10,6 @@ import { psql, psqlSession } from "./stack";
 export const IN_NO_WORKSPACE: Record<string, string> = {
   account_open_as: "a choice of the account",
   account_time_zone: "a choice of the account",
-  agent: "of the account",
-  api_token:
-    "of the account; its limits are changed, see app.purge_workspace_tokens",
   audit_relinked: "empty again at the end of every transaction",
   audit_restored: "empty again at the end of every transaction",
   audit_salt: "one value for the lines of all workspaces",
@@ -37,7 +34,6 @@ export const IN_NO_WORKSPACE: Record<string, string> = {
   base_webhook_change: "empty again at the end of every transaction",
   file_removal: "contents that the storage still has to delete",
   file_open_count: "one row: since when opened files are counted",
-  idempotency_key: "of the account, forgotten a day after the request",
   instance_admin: "of the account",
   instance_backup: "of the instance",
   instance_setting: "of the instance",
@@ -59,6 +55,16 @@ export const IN_NO_WORKSPACE: Record<string, string> = {
   service_check: "of the instance",
   worker_heartbeat: "of the worker",
 };
+
+/**
+ * Tables with a foreign key to app.api_token that is only for connections of assistants. A token can be of an agent of a
+ * workspace and belong to that, but app.check_agent_token lets no connection be of one.
+ */
+const OF_CONNECTIONS = [
+  "auth_oauth_access_token",
+  "auth_oauth_consent",
+  "auth_oauth_refresh_token",
+];
 
 /** Has a workspace_id, but only one row for all, which the worker moves on. */
 export const MOVING: Record<string, string> = {
@@ -117,7 +123,11 @@ function belonging(all: Table[], workspace: string): Map<string, string> {
       table.workspace === null ? [] : [`${x}.workspace_id = '${workspace}'`];
     if (table.workspace) return own[0]!;
     const parents = table.keys
-      .filter(({ to }) => !seen.includes(to))
+      .filter(
+        ({ to }) =>
+          !seen.includes(to) &&
+          !(to === "api_token" && OF_CONNECTIONS.includes(name)),
+      )
       .flatMap(({ to, own, other }) => {
         const parent = `x${seen.length}`;
         const its = condition(to, parent, [...seen, name]);

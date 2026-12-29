@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import type { TokenExpiry } from "@/lib/tokens";
 
 const ACCOUNT = "0b0c9a52-6f0e-4f0a-8f5b-3f1c2a7d9e10";
 const TOKEN_ID = "7d0c9a52-6f0e-4f0a-8f5b-3f1c2a7d9e11";
@@ -73,7 +74,11 @@ const withBearer = new Headers({
   authorization: "Bearer bkt_whatever",
 });
 
+const NOW = new Date("2026-12-29T15:00:00Z");
+const ninetyDays = "2027-03-29T15:00:00.000Z";
+
 beforeEach(() => {
+  vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
   calls.length = 0;
   respond = () => ({ rows: [] });
   getSessionFor.mockReset();
@@ -84,6 +89,8 @@ beforeEach(() => {
   withActingAccount.mockClear();
   query.mockClear();
 });
+
+afterAll(() => void vi.useRealTimers());
 
 describe("token management is session only", () => {
   it("refuses a Bearer credential even with a valid session cookie", async () => {
@@ -177,6 +184,7 @@ describe("createApiToken", () => {
       // Not the connection of an assistant.
       null,
       null,
+      ninetyDays,
     ]);
     expect(JSON.stringify(calls)).not.toContain(result.token);
     expect(withActingAccount.mock.calls[0]![0]).toEqual({ accountId: ACCOUNT });
@@ -207,6 +215,7 @@ describe("createApiToken", () => {
       ...READS,
       null,
       null,
+      ninetyDays,
     ]);
 
     calls.length = 0;
@@ -259,11 +268,9 @@ describe("createApiToken", () => {
     const insert = calls.find((c) => c.text.includes("INSERT INTO api_token"))!;
     // Its levels alone make it one that only reads.
     expect(insert.values[4]).toBe(true);
-    expect(insert.values.slice(12)).toEqual([
+    expect(insert.values.slice(12, 18)).toEqual([
       ...["read", "none", "read"],
       ...[true, false, false],
-      null,
-      null,
     ]);
 
     calls.length = 0;
@@ -295,6 +302,33 @@ describe("createApiToken", () => {
       ).toEqual({ status: "invalid_limits", limits: ["requests"] });
     }
     expect(calls).toEqual([]);
+  });
+
+  it("ends as chosen, a day in the time zone of the account", async () => {
+    respond = (text) =>
+      text.includes("account_time_zone")
+        ? { rows: [{ timeZone: "America/New_York" }] }
+        : creating(text);
+    for (const [expiry, stored] of [
+      ["7d", "2027-01-05T15:00:00.000Z"],
+      ["never", null],
+      [{ until: "2026-12-29" }, "2026-12-30T04:59:59.999Z"],
+    ] as [TokenExpiry, string | null][]) {
+      calls.length = 0;
+      await tokens.createApiToken(signedIn, { ...input("Agent"), expiry });
+      const insert = calls.find((c) => c.text.includes("INSERT INTO"))!;
+      expect(insert.values.at(-1)).toBe(stored);
+    }
+    calls.length = 0;
+    for (const expiry of [{ until: "2026-12-28" }, "3d", ""]) {
+      expect(
+        await tokens.createApiToken(signedIn, {
+          ...input("Agent"),
+          expiry: expiry as TokenExpiry,
+        }),
+      ).toEqual({ status: "invalid_expiry" });
+    }
+    expect(calls.some((c) => c.text.includes("INSERT"))).toBe(false);
   });
 
   it("adds a token to an agent of the account only", async () => {
@@ -336,7 +370,7 @@ describe("createApiToken", () => {
 
 describe("changeApiToken", () => {
   const now = {
-    ...{ version: 3, readOnly: true, excludesPersonal: false },
+    ...{ version: 3, isLive: true, readOnly: true, excludesPersonal: false },
     levels: { projects: "manage", knowledge: "manage", bases: "manage" },
     rights: { delete: false, export: true, import: false },
     ...{ workspaceIds: [] as string[], placeIds: [PROJECT, AGENT_ID] },
@@ -381,7 +415,45 @@ describe("changeApiToken", () => {
       ...[TOKEN_ID, ACCOUNT, "Agent", false],
       ...[[], [PROJECT, TEAMSPACE, AGENT_ID], false, 40, null, null],
       ...WRITES,
+      // Nothing was said about its end, so it stays.
+      ...[false, null],
     ]);
+  });
+
+  it("gets another end without a confirmation", async () => {
+    respond = changing;
+    const change = (expiry: unknown) =>
+      tokens.changeApiToken(signedIn, TOKEN_ID, {
+        ...{ ...same, expiry: expiry as TokenExpiry },
+      });
+    for (const [expiry, stored] of [
+      ["30d", "2027-01-28T15:00:00.000Z"],
+      ["never", null],
+    ]) {
+      calls.length = 0;
+      expect(await change(expiry)).toMatchObject({ status: "changed" });
+      expect(update()!.values.slice(-2)).toEqual([true, stored]);
+    }
+    calls.length = 0;
+    for (const wrong of [{ until: "2026-12-28" }, ""]) {
+      expect(await change(wrong)).toEqual({ status: "invalid_expiry" });
+    }
+    expect(update()).toBeUndefined();
+  });
+
+  it("becomes valid again only beside less than the most tokens", async () => {
+    respond = (text) =>
+      text.includes("FOR UPDATE")
+        ? { rows: [{ ...now, isLive: false }] }
+        : text.includes("count(*)")
+          ? { rows: [{ count: String(tokens.MAX_ACTIVE_TOKENS) }] }
+          : creating(text);
+    const change = (more: object) =>
+      tokens.changeApiToken(signedIn, TOKEN_ID, { ...same, ...more });
+    expect(await change({ expiry: "30d" })).toEqual({
+      status: "limit_reached",
+    });
+    expect(await change({})).toMatchObject({ status: "changed" });
   });
 
   it("keeps or takes off what is out of reach, and adds nothing of it", async () => {
@@ -502,6 +574,17 @@ describe("authenticateApiToken", () => {
     query.mockClear();
     expect(await tokens.authenticateApiToken("nonsense")).toBeNull();
     expect(query).not.toHaveBeenCalled();
+  });
+
+  it("tells of the end of a token by its hash only", async () => {
+    const { token, hash } = createApiTokenValue();
+    respond = () => ({ rows: [{ expired: true }] });
+    expect(await tokens.isApiTokenExpired(token)).toBe(true);
+    expect(calls).toEqual([
+      { text: expect.stringContaining("is_api_token_expired"), values: [hash] },
+    ]);
+    expect(await tokens.isApiTokenExpired("nonsense")).toBe(false);
+    expect(calls).toHaveLength(1);
   });
 
   it("stays valid when the last-use bookkeeping fails", async () => {

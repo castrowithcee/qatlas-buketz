@@ -9,13 +9,13 @@ import {
   useTransition,
 } from "react";
 import { NO_ANSWER } from "@/app/(app)/workspaces/[id]/projekte/[projectId]/aufgaben/detail/use-send";
+import type { PeopleScope } from "@/lib/people/rules";
 import { AccessLabel } from "./access-label";
-import { Avatar } from "./actor";
 import { Button } from "./button";
 import { SwitchMark } from "./choice";
 import { ConfirmSheet } from "./confirm-sheet";
 import { Notice } from "./form";
-import { Icon } from "./icons";
+import { readHolder } from "./holder-choice";
 import {
   hiddenText,
   lockPersonName,
@@ -24,7 +24,9 @@ import {
   type LockPeople,
   type LockPerson,
 } from "./lock-people";
-import { Menu } from "./menu";
+import { PeopleButton } from "./people-button";
+import { groupOptions } from "./people-search";
+import { pickedName } from "./picked-people";
 import { flatList } from "./property";
 import { Sheet } from "./sheet";
 
@@ -47,8 +49,10 @@ export type LockWindowProps = {
   coversLabel?: string;
   /** Says what came of it. */
   change: (to: LockChange) => Promise<{ ok: boolean; message: string }>;
-  /** Whom one may enter. */
-  load: () => Promise<{ candidates: LockPerson[] } | { message: string }>;
+  /** Among whom one may enter people, who are searched for. */
+  editors: PeopleScope;
+  /** The groups that one may enter. */
+  loadGroups: () => Promise<{ groups: LockPerson[] } | { message: string }>;
 };
 
 const STAGES = [
@@ -119,7 +123,8 @@ export function LockWindow({
   mayEdit,
   mayRestrict,
   coversLabel,
-  load,
+  editors,
+  loadGroups,
   state,
   onClose,
 }: LockWindowProps & {
@@ -130,11 +135,11 @@ export function LockWindow({
   const ownsList = mayRestrict && !from;
   const { isBusy, shown, answer, setAnswer, send } = state;
   const { entered, hidden, covers } = shown;
-  const [candidates, setCandidates] = useState<LockPerson[]>();
+  const [groups, setGroups] = useState<LockPerson[]>([]);
   const [asked, setAsked] = useState<Asked | null>(null);
   const list = useRef<HTMLDivElement>(null);
 
-  const loading = useRef(load);
+  const loading = useRef(loadGroups);
   useEffect(() => {
     if (!ownsList) return;
     let isStale = false;
@@ -143,7 +148,7 @@ export function LockWindow({
       .catch(() => ({ message: NO_ANSWER }))
       .then((found) => {
         if (isStale) return;
-        if ("candidates" in found) setCandidates(found.candidates);
+        if ("groups" in found) setGroups(found.groups);
         else setAnswer({ ok: false, message: found.message });
       });
     return () => {
@@ -182,10 +187,10 @@ export function LockWindow({
 
   function choose(next: Lock | null) {
     if (next === "restricted") {
-      const own = candidates?.find(isMe);
       const start = {
         entered: mayEdit
-          ? [own ?? { kind: "account" as const, id: me, name: "Du" }]
+          ? // Its name comes with the answer.
+            [{ kind: "account" as const, id: me, name: "Du" }]
           : [],
         hidden: 0,
         covers: false,
@@ -246,10 +251,21 @@ export function LockWindow({
     run();
   }
 
-  const left = candidates?.filter(
-    ({ kind, id }) => !entered.some((it) => it.kind === kind && it.id === id),
-  );
   const keyOf = ({ kind, id }: LockPerson) => `${kind}:${id}`;
+  const left = groups.filter(
+    ({ id }) => !entered.some((it) => it.kind === "group" && it.id === id),
+  );
+  function add(chosen: string) {
+    const holder = readHolder(chosen);
+    if (holder.kind === "typed") return;
+    const { id } = holder;
+    const person: LockPerson | undefined =
+      holder.kind === "group"
+        ? left.find((group) => group.id === id)
+        : { kind: "account", id, name: pickedName(id) };
+    if (!person || entered.some((it) => keyOf(it) === keyOf(person))) return;
+    restrict({ entered: [...entered, person] });
+  }
   function may(next: Lock | null): boolean {
     if (from) return false;
     if (next === "restricted") return mayRestrict;
@@ -358,43 +374,17 @@ export function LockWindow({
                 )}
               </ul>
             )}
-            {ownsList && left && left.length > 0 && (
-              <Menu
-                label="Person oder Gruppe hinzufügen"
+            {ownsList && (
+              <PeopleButton
                 look="secondary"
-                searchable
-                items={left.map((person) => ({
-                  id: keyOf(person),
-                  label: lockPersonName(person),
-                  checked: false,
-                  toggle: true,
-                  sign:
-                    person.kind === "group" ? (
-                      <Icon
-                        name="users"
-                        className="text-muted mx-[0.1875rem]"
-                      />
-                    ) : (
-                      <Avatar name={person.name} id={person.id} />
-                    ),
-                }))}
-                onSelect={(key) =>
-                  restrict({
-                    entered: [
-                      ...entered,
-                      left.find((person) => keyOf(person) === key)!,
-                    ],
-                  })
-                }
+                people={{ scope: editors, besides: groupOptions(left) }}
+                chosen={entered
+                  .filter(({ kind }) => kind === "account")
+                  .map(({ id }) => id)}
+                onPick={add}
               >
-                <Icon name="plus" />
                 Person oder Gruppe hinzufügen
-              </Menu>
-            )}
-            {ownsList && left?.length === 0 && (
-              <p className="text-muted">
-                Alle, die hier bearbeiten dürfen, sind schon eingetragen.
-              </p>
+              </PeopleButton>
             )}
             {coversLabel && (
               <button

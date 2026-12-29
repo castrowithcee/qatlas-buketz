@@ -7,11 +7,14 @@ export function AccessLabel({
   id,
   name,
   details,
+  agent = false,
 }: {
   kind: "user" | "group";
   id: string;
   name: string;
   details: string[];
+  /** An agent of the workspace. */
+  agent?: boolean;
 }) {
   return (
     <>
@@ -21,7 +24,7 @@ export function AccessLabel({
         </span>
       ) : (
         <span className="flex max-md:hidden">
-          <Avatar name={name} id={id} />
+          <Avatar name={name} id={id} agent={agent} />
         </span>
       )}
       <span className="flex min-w-0 flex-1 basis-28 flex-col">

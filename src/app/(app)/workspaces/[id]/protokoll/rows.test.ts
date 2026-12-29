@@ -365,7 +365,10 @@ describe("toLogRow", () => {
     const before = { readOnly: false, places: null };
     // The side from before the levels says what it left out.
     expect(
-      settingsChange(content({ kind: "token", before, after: narrowed })),
+      settingsChange(
+        content({ kind: "token", before, after: narrowed }),
+        "UTC",
+      ),
     ).toEqual({
       before:
         "Recht: Lesen und schreiben\nUmfang: Ganzer Workspace\nStufen: Projekte: Verwalten, Wissen: Verwalten, Bases: Verwalten\nOhne Zusatzrecht: Nichts",
@@ -376,8 +379,21 @@ describe("toLogRow", () => {
       told("tokens", "token", { title: "Nachtlauf", after: narrowed })[1],
     ).toContain("Stufen: Projekte: Lesen");
     expect(
-      settingsChange(content({ kind: "token", before: narrowed }))?.before,
+      settingsChange(content({ kind: "token", before: narrowed }), "UTC")
+        ?.before,
     ).toContain("Ohne Zusatzrecht: Exportieren, Importieren");
+    const ending = { ...before, expiresAt: "2027-03-31T21:59:59.999+00:00" };
+    expect(
+      settingsChange(
+        content({ kind: "token", before, after: ending }),
+        "Europe/Berlin",
+      ),
+    ).toEqual({
+      before:
+        "Recht: Lesen und schreiben\nUmfang: Ganzer Workspace\nGültig: Unbegrenzt",
+      after:
+        "Recht: Lesen und schreiben\nUmfang: Ganzer Workspace\nGültig: Bis 31.03.2027, 23:59",
+    });
     expect(
       told("settings", "workspace", {
         title: "Werk",
@@ -479,5 +495,78 @@ describe("toLogRow", () => {
     );
     expect(row.trash).toBeUndefined();
     expect(row.contents).toHaveLength(1);
+  });
+});
+
+describe("an agent of the workspace in the log", () => {
+  const subject = {
+    type: "account",
+    id: "g",
+    name: "Martina",
+    deleted: false,
+    workspaceAgent: true,
+  } as const;
+  const sentenceOf = (
+    action: AuditLine["action"],
+    more: Partial<AuditContent>,
+  ) =>
+    toLogRow(
+      line({ action, content: content({ kind: "agent", subject, ...more }) }),
+      "w",
+      "UTC",
+    ).what;
+
+  it("acts for nobody", () => {
+    const row = toLogRow(
+      line({
+        actor: {
+          type: "token",
+          account: {
+            id: "g",
+            name: "Martina",
+            deleted: false,
+            workspaceAgent: true,
+          },
+          token: { id: "t", name: "Martina", deleted: false },
+          automation: null,
+        },
+      }),
+      "w",
+      "UTC",
+    );
+    expect(row.who).toBe("Agent ‚Martina‘ des Workspace");
+    expect(row.details).toContainEqual({
+      label: "Kanal",
+      value: "API, über den Agent „Martina“ des Workspace",
+    });
+  });
+
+  it("is created, renamed, handed over, offered and deleted as itself", () => {
+    const agent = "Agent ‚Martina‘ des Workspace";
+    expect(sentenceOf("members", { after: { name: "Martina" } })).toBe(
+      `hat ${agent} angelegt`,
+    );
+    expect(sentenceOf("members", { before: { name: "Martina" } })).toBe(
+      `hat ${agent} gelöscht`,
+    );
+    expect(
+      sentenceOf("members", {
+        before: { name: "Marta" },
+        after: { name: "Martina" },
+      }),
+    ).toBe("hat den Agent ‚Marta‘ des Workspace in ‚Martina‘ umbenannt");
+    expect(
+      sentenceOf("members", {
+        before: { person: { id: "a", name: "Mira" } },
+        after: { person: { id: "b", name: "Ben" } },
+      }),
+    ).toBe(`hat die verantwortliche Person von ${agent} geändert`);
+    expect(
+      sentenceOf("access", {
+        kind: "project",
+        title: "Umzug",
+        after: { offered: true },
+      }),
+    ).toBe(`hat ${agent} im Projekt „Umzug“ freigegeben`);
   });
 });

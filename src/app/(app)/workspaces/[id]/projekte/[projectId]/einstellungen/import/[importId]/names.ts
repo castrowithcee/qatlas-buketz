@@ -1,7 +1,7 @@
 import type { Actor } from "@/lib/auth/actor";
 import { getWorkspaceCatalogs } from "@/lib/catalogs";
 import { getProjectFields } from "@/lib/fields";
-import { getTask, getTaskView } from "@/lib/tasks";
+import { getTask, listProjectPeople } from "@/lib/tasks";
 import type { Names } from "../value-text";
 
 /** Every entry by id, also those that can no longer be chosen. */
@@ -11,7 +11,7 @@ export async function loadNames(
   projectId: string,
 ): Promise<Names["names"]> {
   const workspace = await getWorkspaceCatalogs(actor, workspaceId);
-  const view = await getTaskView(actor, projectId, null);
+  const people = await listProjectPeople(actor, projectId);
   const fields = await getProjectFields(actor, projectId, "task");
   const entries = [
     ...(workspace
@@ -21,7 +21,7 @@ export async function loadNames(
           ...workspace.catalogs.labels,
         ]
       : []),
-    ...(view?.people ?? []),
+    ...(people ?? []),
     ...fields.flatMap(({ fieldId, name, options }) => [
       { id: fieldId, name },
       ...options,

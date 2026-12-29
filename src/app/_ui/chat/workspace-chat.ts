@@ -6,6 +6,7 @@ import {
   type ChatApi,
   type ChatChannel,
   type ChatMessage,
+  type WrittenMessage,
 } from "./api";
 import { createChannelList, type ChannelListState } from "./channel-list";
 import {
@@ -14,6 +15,7 @@ import {
   type ConversationInput,
 } from "./conversation";
 import { draftOf, takeChatTexts, type Draft } from "./kept-text";
+import { createLinkTargets, type LinkTargets } from "./link-targets";
 import { createOutbox, type Outbox } from "./outbox";
 import { createReactions, type Wishes } from "./reactions";
 import { createReads } from "./reads";
@@ -30,6 +32,7 @@ import {
  * the stream that the tab has anyway and tells the list and the open channels.
  */
 export type WorkspaceChat = {
+  workspaceId: string;
   /** Follows the stream and loads the list, until everybody who asked has called what it returns. */
   start: () => () => void;
   channels: Store<ChannelListState>;
@@ -41,8 +44,14 @@ export type WorkspaceChat = {
   refresh: (channelId: string) => void;
   /** Null when the account is in it now, which the list shows a moment later. */
   join: (channelId: string) => Promise<ChatError | null>;
-  /** Who is in a channel, sorted by name. */
-  members: ChatApi["members"];
+  /** What messages name, as the account may see it. */
+  links: LinkTargets;
+  /** Makes a task from a message, which names it from then on. Throws a ChatError. */
+  makeTask: (
+    channelId: string,
+    messageId: string,
+    projectId: string,
+  ) => Promise<{ id: string; projectId: string }>;
   /** For what is not kept here: pages of channels and what manages one. */
   api: ChatApi;
   /** Reactions that are on their way. */
@@ -129,11 +138,13 @@ export function createChat(
   };
   const placeKey = (channelId: string, threadId: string | null) =>
     threadId === null ? channelId : `${channelId} ${threadId}`;
-  const reactions = createReactions(api, (channelId, message) => {
+  const written = (channelId: string, message: WrittenMessage) => {
     const taken: Promise<void>[] = [];
     each(channelId, (one) => void taken.push(one.written(message)));
     return Promise.all(taken);
-  });
+  };
+  const reactions = createReactions(api, written);
+  const links = createLinkTargets(api);
 
   function outboxOf(channelId: string, threadId: string | null): Outbox {
     const key = placeKey(channelId, threadId);
@@ -183,8 +194,10 @@ export function createChat(
         changed(null);
       },
       // Of the changes. The list is read again with every connection, which is more often.
-      missed() {},
-      changed({ type, id }) {
+      missed: links.missed,
+      changed(change) {
+        const { type, id } = change;
+        links.changed(change);
         if (type === "chat_channel" || type === "chat_channel_member") {
           list.refresh(id);
           // It may be gone, or be one that the stream did not follow yet.
@@ -198,6 +211,7 @@ export function createChat(
           (type === "workspace_member" && id === accountId)
         ) {
           list.reload();
+          links.missed();
           threads.refresh();
           changed(null);
         }
@@ -254,6 +268,7 @@ export function createChat(
   let followers = 0;
   let end = () => {};
   return {
+    workspaceId,
     start() {
       if (followers++ === 0) end = follow();
       let stopped = false;
@@ -277,7 +292,23 @@ export function createChat(
         list.refresh(channelId);
       }
     },
-    members: api.members,
+    links,
+    async makeTask(channelId, messageId, projectId) {
+      try {
+        const made = await api.makeTask(channelId, messageId, projectId);
+        await written(channelId, made.message);
+        return made;
+      } catch (error) {
+        // Somebody was faster, or an earlier answer got lost. The message names it by now.
+        if (error instanceof ChatError && error.code === "task_exists") {
+          const message = await api
+            .message(channelId, messageId)
+            .catch(() => null);
+          if (message) await written(channelId, message);
+        }
+        throw error;
+      }
+    },
     api,
     wishes: {
       subscribe: reactions.subscribe,

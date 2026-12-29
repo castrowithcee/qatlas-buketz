@@ -15,7 +15,7 @@ import {
  * next says the next permitted step. Statuses: 400, 401, 403, 404, 409, 410, 413, 422, 429, 503, 507 (and 500
  * for faults). A version conflict also carries currentVersion, a refused content of a page the blocks
  * or losses it is about, that of a board the elements, a refused move of files the tasks that keep
- * them, a refused list of objects those that refuse, a refused description of a task the one that is
+ * them, a refused task from a message the one that was made already, a refused list of objects those that refuse, a refused description of a task the one that is
  * there now, a refused formula its errors, a refused app its issues or gaps by page and block, and a refused change
  * through an app the entry as it is now, a change that needs a confirmation how much is lost, a short id that fits
  * several tasks these.
@@ -172,6 +172,13 @@ export const errors = {
       message,
       next: "Send a valid token as 'Authorization: Bearer <token>' or sign in.",
     }),
+  tokenExpired: () =>
+    new ApiError({
+      status: 401,
+      code: "token_expired",
+      message: "The token has expired.",
+      next: "Ask the person it belongs to for a later expiry date, under Agents und Tokens in their account. The token itself stays the same.",
+    }),
   forbidden: (
     message = "The account may not do this.",
     next = "Ask a workspace admin for the required permission.",
@@ -249,6 +256,17 @@ export const errors = {
       message,
       field,
       next: next ?? "Reload the resource and retry with its current state.",
+    }),
+  /** taskId: null when the account does not see it. */
+  taskExists: (taskId: string | null) =>
+    new ApiError({
+      status: 409,
+      code: "task_exists",
+      message: "A task was made from this message already.",
+      next: taskId
+        ? "Use the task in 'tasks', or move it to the trash first."
+        : "Nothing to do. The account does not see the task.",
+      ...(taskId && { tasks: [{ id: taskId, isInTrash: false }] }),
     }),
   /** A shorter time of the audit log than the one confirmed would delete. */
   confirmationRequired: (lines: number) =>

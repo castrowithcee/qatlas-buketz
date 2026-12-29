@@ -13,7 +13,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** Whether the actor sees an object of this kind. */
 export async function seesObject(
   client: Pick<PoolClient, "query">,
-  kind: WatchedKind,
+  kind: WatchedKind | "chat_channel",
   id: string,
 ): Promise<boolean> {
   const found = await client.query(

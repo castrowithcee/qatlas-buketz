@@ -79,6 +79,7 @@ const person = (userId: string, roleId: string, canChange = true) => ({
   roleName: roles.find((role) => role.id === roleId)!.name,
   isOwner: roleId === "owner",
   canChange,
+  groups: userId === "Ben" ? [{ id: "g", name: "Vertrieb" }] : [],
 });
 
 const table = (

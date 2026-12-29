@@ -59,6 +59,8 @@ type Choice = Partial<CreateApiTokenInput>;
 /** Everything, unless the choice names places. */
 const input = (name: string, choice: Choice) => ({
   ...{ name, readOnly: false },
+  // The tests of the audit log compare all that it tells.
+  expiry: "never" as const,
   ...{ workspaceIds: [], projectIds: [], teamspaceIds: [], baseIds: [] },
   allWorkspaces: !Object.keys(choice).some((key) => key.endsWith("Ids")),
   ...choice,

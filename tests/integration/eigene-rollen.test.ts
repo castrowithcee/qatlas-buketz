@@ -6,11 +6,11 @@ import {
   createGroup,
   deleteGroup,
   getGroup,
-  listGroupMemberCandidates,
   listGroupMembers,
   listGroups,
   removeGroupMember,
 } from "@/lib/groups";
+import { findPeople } from "@/lib/people";
 import {
   WORKSPACE_PERMISSIONS,
   type WorkspacePermission,
@@ -146,11 +146,14 @@ describe("split management rights", () => {
     expect(created.status).toBe("created");
     if (created.status !== "created") return;
     const { id } = created.group;
-    expect(
-      (await listGroupMemberCandidates(actor("keeper"), ws.own, id))!.map(
-        (c) => c.userId,
-      ),
-    ).toContain(ids.anna);
+    const find = (n: Name) =>
+      findPeople(
+        actor(n),
+        { kind: "group_member", groupId: id },
+        { limit: 100 },
+      );
+    const added = (await find("keeper"))!.items;
+    expect(added.map((one) => one.id)).toContain(ids.anna);
     expect(await addGroupMember(actor("keeper"), ws.own, id, ids.anna)).toEqual(
       { status: "added" },
     );
@@ -199,7 +202,11 @@ describe("split management rights", () => {
       await addGroupMember(actor("recruiter"), ws.own, id, ids.anna),
     ).toEqual({ status: "forbidden" });
     expect(
-      await listGroupMemberCandidates(actor("recruiter"), ws.own, id),
+      await findPeople(
+        actor("recruiter"),
+        { kind: "group_member", groupId: id },
+        { limit: 100 },
+      ),
     ).toBeNull();
     expect(
       psqlSession(
@@ -240,10 +247,20 @@ COMMIT;`,
       ).toEqual(refused);
       expect(await deleteGroup(actor(n), ws.own, id, 1), n).toEqual(refused);
       expect(
-        await listGroupMemberCandidates(actor(n), ws.own, id),
+        await findPeople(
+          actor(n),
+          { kind: "group_member", groupId: id },
+          { limit: 100 },
+        ),
         n,
       ).toBeNull();
-      expect(await listGroupMembers(actor(n), ws.own, id), n).toBeNull();
+      expect(
+        await listGroupMembers(actor(n), ws.own, id, {
+          limit: 100,
+          after: null,
+        }),
+        n,
+      ).toBeNull();
       expect((await listMembers(as(n), ws.own)).status, n).toBe("forbidden");
       expect(await removeMember(as(n), ws.own, ids.admin), n).toEqual({
         status: "forbidden",

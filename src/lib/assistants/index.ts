@@ -96,12 +96,17 @@ export async function readConnectionRequest(
 }
 
 /** Of a token, but with levels, and by default without personal areas and further rights. */
-export type ConnectionInput = Omit<TokenInput, "name" | "readOnly"> & {
+export type ConnectionInput = Omit<
+  TokenInput,
+  "name" | "readOnly" | "expiry"
+> & {
   levels: TokenLevels;
 };
 
 const inputOf = <T extends ConnectionInput>(input: T) => ({
   ...input,
+  // It ends when nobody uses it.
+  expiry: undefined,
   rights: input.rights ?? { delete: false, export: false, import: false },
   excludesPersonal: input.excludesPersonal ?? true,
 });

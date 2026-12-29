@@ -32,6 +32,7 @@ const OPTIONAL = [
   "width",
   "align",
   "icon",
+  "color",
   "title",
   "view",
   "start",

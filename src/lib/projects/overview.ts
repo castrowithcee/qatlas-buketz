@@ -53,6 +53,8 @@ export type ProjectFilter = {
   personalAreaId?: "any" | (string | null)[];
   /** Without it all, archived ones included. */
   archive?: ProjectArchiveFilter;
+  /** Only those in which the actor may edit. */
+  editable?: "true";
   /** Field id to the accepted values, null for the empty one. */
   customFields?: Record<string, unknown[]>;
 };
@@ -159,6 +161,7 @@ async function matchingSql(
           ${target}
           ${archive === "active" ? "AND p.archived_at IS NULL" : ""}
           ${archive === "archived" ? "AND p.archived_at IS NOT NULL" : ""}
+          ${filter.editable ? "AND p.id IN (SELECT app.places_with_permission('project.edit'))" : ""}
           ${checked.filters
             .map(
               (entry) =>
@@ -288,7 +291,7 @@ async function membersOf(
                     WHERE pg.place_id = ANY ($1::uuid[])
              UNION SELECT pl.id, app.area_owner(pl.id) FROM place pl
                     WHERE pl.id = ANY ($1::uuid[]) AND pl.area_id IS NOT NULL) m
-       JOIN auth_user u ON u.id = m.user_id
+       JOIN auth_user u ON u.id = m.user_id AND NOT u.is_agent
       ORDER BY lower(u.name), u.id`,
     [projectIds],
   );

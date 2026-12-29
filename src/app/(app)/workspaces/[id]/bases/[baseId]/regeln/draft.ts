@@ -9,6 +9,7 @@ import {
   type TriggerComparison,
 } from "@/lib/automations/base-rules";
 import { checkTitleTemplate, type ActionType } from "@/lib/automations/rules";
+import type { PeopleScope } from "@/lib/people/rules";
 import { TITLE_MAX_LENGTH } from "@/lib/tasks/rules";
 import type { RuleContext, RuleField, RuleTable } from "./sentence";
 
@@ -44,6 +45,8 @@ export type Draft = {
 
 /** What the window offers. `projects`: those in which the person may create tasks. */
 export type RuleChoices = RuleContext & {
+  /** From whom a person to notify is chosen. */
+  peopleScope: PeopleScope;
   /** By button, the rule it has already. */
   taken: Record<string, string>;
 };
@@ -83,9 +86,9 @@ export const comparisonsOf = (field: RuleField): TriggerComparison[] =>
       ? ["eq"]
       : [];
 
-/** What the input of a value starts with: a field that cannot be empty has its first one. */
+/** What the input of a value starts with: a field that cannot be empty has its first one, but nobody by chance. */
 export function defaultTexts(field: RuleField): string[] {
-  if (field.canEmpty) return [];
+  if (field.canEmpty || field.people) return [];
   if (field.type === "checkbox") return ["true"];
   const first = field.options.find(({ active }) => active !== false);
   return first ? [first.id] : [];

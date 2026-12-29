@@ -8,6 +8,7 @@ import { Icon } from "@/app/_ui/icons";
 import { Menu } from "@/app/_ui/menu";
 import { SettingsList, SettingsRow } from "@/app/_ui/settings-list";
 import { Sheet } from "@/app/_ui/sheet";
+import { apiTokenAnchor } from "@/lib/auth/routes";
 import {
   endConnectionAction,
   revokeTokenAction,
@@ -45,6 +46,19 @@ export type ConnectionRow = Omit<
   /** Workspaces that keep its assistant out. */
   blocked?: string[];
 };
+
+export function End({ end }: { end: TokenSettings["end"] }) {
+  if (!end?.isOver) {
+    return <span>{end ? `Gültig bis ${end.date}` : "Unbegrenzt gültig"}</span>;
+  }
+  return (
+    <span>
+      <b className="bg-raise text-fg rounded-control px-1.5">
+        Abgelaufen am {end.date}
+      </b>
+    </span>
+  );
+}
 
 export function TokenTable({
   agents,
@@ -85,6 +99,7 @@ export function TokenTable({
   const row = (token: TokenRow) => (
     <SettingsRow
       key={token.id}
+      id={apiTokenAnchor(token.id)}
       icon={
         token.revoked ? (
           <Avatar name={token.agent.name} agent />
@@ -126,7 +141,11 @@ export function TokenTable({
         )}
       </span>
       <span className="wrap-anywhere">{token.rights}</span>
-      {token.revoked && <span>{`Agent „${token.agent.name}“`}</span>}
+      {token.revoked ? (
+        <span>{`Agent „${token.agent.name}“`}</span>
+      ) : (
+        <End end={token.settings.end} />
+      )}
       {token.limits && <span>{token.limits}</span>}
       <span>
         {`Zuletzt genutzt: ${token.used} · Erzeugt: ${token.created} · Beginnt mit `}
@@ -219,6 +238,10 @@ export function TokenTable({
               {own.length === 0 && !hadConnection && (
                 <span>Noch kein Token, er kann sich noch nicht anmelden.</span>
               )}
+              {own.length > 0 &&
+                own.every(({ settings }) => settings.end?.isOver) && (
+                  <span>Kein gültiges Token, er kann sich nicht anmelden.</span>
+                )}
             </SettingsRow>
             {connected.map(connectionRow)}
             {own.map(row)}
@@ -250,6 +273,7 @@ export function TokenTable({
             token={edited.settings}
             workspaces={offered.workspaces}
             most={offered.most}
+            today={offered.today}
             onDone={() => setEditedId(null)}
             onSaved={() => {
               setEditedId(null);
@@ -274,6 +298,7 @@ export function TokenTable({
             token={editedConnection.settings}
             workspaces={offered.workspaces}
             most={offered.most}
+            today={offered.today}
             onDone={() => setEditedId(null)}
             onSaved={() => {
               setEditedId(null);

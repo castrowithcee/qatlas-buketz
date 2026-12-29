@@ -27,3 +27,17 @@ export const CHAT_THREAD_PEOPLE_SHOWN = 5;
 export const CHAT_REACTION_PEOPLE_SHOWN = 5;
 /** So many different emojis a message takes. */
 export const CHAT_REACTIONS_MAX = 20;
+
+/** What a message can name, each with a card. */
+export const CHAT_LINK_KINDS = [
+  "page",
+  "task",
+  "file",
+  "base",
+  "board",
+] as const;
+export type ChatLinkKind = (typeof CHAT_LINK_KINDS)[number];
+/** So many different ones of a message count. The rest is nothing but text. */
+export const CHAT_LINKS_MAX = 20;
+/** So many targets one call looks up. */
+export const CHAT_LINK_TARGETS_MAX = 100;

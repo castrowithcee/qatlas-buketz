@@ -54,6 +54,10 @@ export const ADMIN_SIGN_IN_PATH = "/admin/anmeldung";
 /** Whether the overview of the instance knows of a trouble, for its admins alone. */
 export const INSTANCE_TROUBLE_PATH = "/api/instance-trouble";
 export const API_TOKENS_PATH = "/konto/tokens";
+/** The entry of one token on that page. */
+export const apiTokenAnchor = (tokenId: string) => `token-${tokenId}`;
+export const apiTokenPath = (tokenId: string) =>
+  `${API_TOKENS_PATH}#${apiTokenAnchor(tokenId)}`;
 export function workspaceMembersPath(workspaceId: string): string {
   return `/workspaces/${workspaceId}/mitglieder`;
 }
@@ -109,6 +113,9 @@ export function workspaceFieldsPath(workspaceId: string): string {
 }
 export function workspaceSettingsPath(workspaceId: string): string {
   return `/workspaces/${workspaceId}/einstellungen`;
+}
+export function workspaceAgentsPath(workspaceId: string): string {
+  return `${workspaceSettingsPath(workspaceId)}/agents`;
 }
 /** What agents are told about how to work here. */
 export function workspaceInstructionsPath(workspaceId: string): string {

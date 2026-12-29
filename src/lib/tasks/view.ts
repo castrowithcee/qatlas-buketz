@@ -2,7 +2,11 @@ import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
 import { projectTaskAccounts, valueAccounts } from "@/lib/fields";
 import { clientHasProjectPermission } from "@/lib/permissions";
-import { selectOwnAgents, selectViewAgents, type OfferedAgent } from "./agent";
+import {
+  selectAssignableAgents,
+  selectViewAgents,
+  type OfferedAgent,
+} from "./agent";
 import { HIDDEN_FIELDS_SQL, selectTask, type Task } from "./index";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -18,9 +22,9 @@ export type TaskView = {
   task: Task | null;
   /** Whether the actor may edit the task, without one whether it may create tasks here. */
   canEdit: boolean;
-  /** Everybody who sees the project, owners of the workspace too, and whom the task refers to, by name. */
-  people: Person[];
-  /** The own agents that can be entered. */
+  /** Whom the task names as responsible or in a field; nobody for a new one. */
+  people: { id: string; name: string }[];
+  /** The agents that can be entered. */
   agents: OfferedAgent[];
   /** Of the custom fields of the project the ones that do not count for the task. */
   hiddenFields: string[];
@@ -73,34 +77,22 @@ export function getTaskView(
       // The assignment of a deleted task is still there.
       if (!task) return null;
     }
-    const members = await client.query<Person>(
-      `SELECT u.id, u.name,
-              u.id IN (SELECT app.accounts_with_permission(p.id, 'project.edit')
-                         FROM unnest($1::uuid[]) AS p (id)) AS assignable
-         FROM auth_user u
-        WHERE u.id IN (SELECT app.accounts_with_permission(p.id, 'project.view')
-                         FROM unnest($1::uuid[]) AS p (id))
-        ORDER BY lower(u.name), u.id`,
-      [places],
-    );
-    const people = members.rows;
-    const add = (others: { id: string; name: string }[]) => {
-      for (const { id, name } of others) {
-        if (!people.some((person) => person.id === id)) {
-          people.push({ id, name, assignable: false });
-        }
-      }
-    };
-    if (task) {
-      const assignee = await client.query<{ id: string; name: string }>(
-        `SELECT u.id, u.name FROM task t JOIN auth_user u ON u.id = t.assignee_id
-          WHERE t.id = $1`,
-        [task.id],
-      );
-      add(assignee.rows);
-      add(await valueAccounts(client, { column: "task_id", id: task.id }));
-    }
-    const agents = canEdit ? await selectOwnAgents(client, places) : [];
+    const assignee =
+      task?.assignee &&
+      (await client.query<{ id: string; name: string }>(
+        "SELECT id, name FROM auth_user WHERE id = $1",
+        [task.assignee],
+      ));
+    const named = [
+      ...(assignee ? assignee.rows : []),
+      ...(task
+        ? await valueAccounts(client, { column: "task_id", id: task.id })
+        : []),
+    ];
+    const people = [
+      ...new Map(named.map((person) => [person.id, person])).values(),
+    ];
+    const agents = canEdit ? await selectAssignableAgents(client, places) : [];
     return { task, canEdit, people, agents, hiddenFields };
   });
 }
@@ -116,8 +108,34 @@ export function listViewAgents(
 }
 
 /**
- * Everybody the tasks of a project name without seeing it, by name: people of another project of the
- * task and former members. Null when the actor does not see the project.
+ * Everybody who sees the project, owners of the workspace too, by name. Null when the actor does not see it. For finding
+ * people by the names in a file and for telling names there. A page never gets them, see src/lib/people/.
+ */
+export function listProjectPeople(
+  actor: Actor,
+  projectId: string,
+): Promise<Person[] | null> {
+  return withActingAccount(actor, async (client) => {
+    if (
+      !(await clientHasProjectPermission(client, projectId, "project.view"))
+    ) {
+      return null;
+    }
+    const { rows } = await client.query<Person>(
+      `SELECT u.id, u.name,
+              u.id IN (SELECT app.accounts_with_permission($1, 'project.edit')) AS assignable
+         FROM auth_user u
+        WHERE u.id IN (SELECT app.accounts_with_permission($1, 'project.view'))
+        ORDER BY lower(u.name), u.id`,
+      [projectId],
+    );
+    return rows;
+  });
+}
+
+/**
+ * Whom the tasks of a project name although a search for those who see it does not find them, by name: people of another
+ * project of the task, former members and locked accounts. Null when the actor does not see the project.
  */
 export function listOutsidePeople(
   actor: Actor,
@@ -137,15 +155,18 @@ export function listOutsidePeople(
         WHERE tp.project_id = $1`,
       [projectId],
     );
-    const members = await client.query<{ id: string }>(
-      "SELECT app.accounts_with_permission($1, 'project.view') AS id",
-      [projectId],
-    );
-    const known = new Set(members.rows.map(({ id }) => id));
     const named = [
       ...assignees.rows,
       ...(await projectTaskAccounts(client, projectId)),
     ];
+    // Asked only for those who are named, as the right of everybody takes long.
+    const found = await client.query<{ id: string }>(
+      `SELECT u.id FROM auth_user u
+        WHERE u.id = ANY ($1::uuid[]) AND u.locked_at IS NULL
+          AND app.account_holds_where_seen(u.id, ARRAY[$2::uuid], 'project.view')`,
+      [[...new Set(named.map(({ id }) => id))], projectId],
+    );
+    const known = new Set(found.rows.map(({ id }) => id));
     return [...new Map(named.map((person) => [person.id, person])).values()]
       .filter(({ id }) => !known.has(id))
       .sort((a, b) => a.name.localeCompare(b.name, "de"));

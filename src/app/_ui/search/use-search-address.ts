@@ -21,6 +21,8 @@ export function useSearchAddress<S extends { text: string }>(
   loaded: S,
   /** The query string of a state, with the question mark. */
   queryOf: (state: S) => string,
+  /** The hits stand around the field and not only below it. */
+  { keepsPlace = false }: { keepsPlace?: boolean } = {},
 ) {
   const router = useRouter();
   const [searching, start] = useTransition();
@@ -51,7 +53,7 @@ export function useSearchAddress<S extends { text: string }>(
       setState(wanted);
       router.replace(path + query, { scroll: false });
     });
-    window.scrollTo(0, 0);
+    if (!keepsPlace) window.scrollTo(0, 0);
   }
 
   return {

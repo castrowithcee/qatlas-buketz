@@ -10,7 +10,7 @@ import {
   clientHasPlacePermission,
   clientHasWorkspacePermission,
 } from "@/lib/permissions";
-import { EXTERNAL_SQL, lockPlace } from "@/lib/places";
+import { EMAIL_SQL, EXTERNAL_SQL, lockPlace } from "@/lib/places";
 import type { ShareHolder } from "@/lib/shares";
 import {
   bindInvitation,
@@ -47,7 +47,7 @@ const GRANTS = `SELECT g.id, g.app_id AS "appId", g.version, g.level,
          COALESCE(lower(COALESCE(u.name, gr.name, i.email)), '') AS name,
          CASE
            WHEN g.user_id IS NOT NULL THEN json_build_object(
-             'kind', 'account', 'id', u.id, 'name', u.name, 'email', u.email, 'external', ${EXTERNAL_SQL})
+             'kind', 'account', 'id', u.id, 'name', u.name, 'email', ${EMAIL_SQL("g.workspace_id")}, 'external', ${EXTERNAL_SQL})
            WHEN g.group_id IS NOT NULL THEN json_build_object(
              'kind', 'group', 'id', g.group_id, 'name', gr.name, 'memberCount',
              CASE WHEN gr.id IS NOT NULL THEN
@@ -320,7 +320,7 @@ export function giveAppAccess(
     if ("accountId" in guest) {
       const { rows } = UUID.test(guest.accountId)
         ? await client.query(
-            "SELECT 1 FROM workspace_member WHERE workspace_id = $1 AND user_id = $2",
+            "SELECT 1 FROM workspace_member WHERE workspace_id = $1 AND user_id = $2 AND NOT app.is_agent_account(user_id)",
             [workspaceId, guest.accountId],
           )
         : { rows: [] };

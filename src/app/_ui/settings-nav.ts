@@ -12,6 +12,7 @@ import {
   API_TOKENS_PATH,
   APPEARANCE_PATH,
   personalAreasPath,
+  workspaceAgentsPath,
   TOTP_SETUP_PATH,
   workspaceBotsPath,
   workspaceCatalogsPath,
@@ -123,6 +124,11 @@ export function workspaceGroups({
       href: workspaceAccessPath(id),
       icon: "key",
       isInBar: true,
+    }),
+    ...managed(canManageMembers, {
+      title: "Agents",
+      href: workspaceAgentsPath(id),
+      icon: "agent",
     }),
     // The right of owners alone, like renaming.
     ...managed(canRename, {

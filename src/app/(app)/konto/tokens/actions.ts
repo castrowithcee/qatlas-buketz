@@ -13,12 +13,11 @@ import {
 import { changeConnection, endConnection } from "@/lib/assistants";
 import { gainKey } from "@/lib/tokens/gains";
 import {
-  TOKEN_AREAS,
-  TOKEN_RIGHTS,
-  type AccessInput,
-  type TokenLevels,
-  type TokenRightsHeld,
-} from "@/lib/tokens/levels";
+  enteredAccess,
+  enteredExpiry,
+  enteredIn,
+  enteredLimits,
+} from "./form-values";
 import { gainText } from "./words";
 
 export type CreateTokenState =
@@ -33,7 +32,7 @@ export type CreateTokenState =
       tone: "error";
       message: string;
       token?: undefined;
-      /** Names of the limits the message is about, or "scope" or "levels". */
+      /** Names of the limits the message is about, or "scope", "levels" or "expiry". */
       invalid?: string[];
       /** What stays in the form, by the names of its inputs without the empty ones. */
       entered: Record<string, string[]>;
@@ -68,6 +67,7 @@ const SAVE_MESSAGES: Record<
   token_not_allowed: TOKEN_DENIED,
   invalid_name:
     "Der Name ist leer, länger als 60 Zeichen oder enthält Steuerzeichen.",
+  invalid_expiry: "Wähle ein Ablaufdatum, das heute ist oder später liegt.",
   invalid_levels: "Die Stufe eines Bereichs gibt es nicht. Lade die Seite neu.",
   no_access: "Gib dem Token in mindestens einem Bereich Zugriff.",
   invalid_limits:
@@ -109,24 +109,6 @@ const CONNECTION_MESSAGES: Partial<typeof SAVE_MESSAGES> = {
     "Die Verbindung wurde inzwischen geändert, deine Änderung ist nicht gespeichert. Schließe das Formular und öffne es neu, um den neuen Stand zu sehen.",
 };
 
-/** Empty: the value of the instance. */
-function enteredLimit(form: FormData, name: string): number | null {
-  const text = String(form.get(name) ?? "").trim();
-  return text === "" ? null : Number(text);
-}
-
-/** resolveAccess refuses a level that does not exist, a missing one included. */
-function enteredAccess(form: FormData): AccessInput {
-  return {
-    levels: Object.fromEntries(
-      TOKEN_AREAS.map((area) => [area, String(form.get(`level.${area}`))]),
-    ) as TokenLevels,
-    rights: Object.fromEntries(
-      TOKEN_RIGHTS.map((right) => [right, form.has(`right.${right}`)]),
-    ) as TokenRightsHeld,
-  };
-}
-
 /** What both forms send. */
 function readForm(form: FormData) {
   // The boxes stay ticked behind "all"; they are hidden then and do not count.
@@ -135,6 +117,7 @@ function readForm(form: FormData) {
     allWorkspaces ? [] : form.getAll(name).map(String);
   return {
     name: String(form.get("name") ?? ""),
+    expiry: enteredExpiry(form),
     allWorkspaces,
     workspaceIds: listed("workspace"),
     projectIds: listed("project"),
@@ -142,23 +125,8 @@ function readForm(form: FormData) {
     baseIds: listed("base"),
     personalIds: listed("personal"),
     excludesPersonal: form.has("excludesPersonal"),
-    limits: {
-      requests: enteredLimit(form, "requests"),
-      changes: enteredLimit(form, "changes"),
-      concurrent: enteredLimit(form, "concurrent"),
-    },
+    limits: enteredLimits(form),
   };
-}
-
-function enteredIn(form: FormData): Record<string, string[]> {
-  const entered: Record<string, string[]> = {};
-  for (const [name, value] of form) {
-    if (typeof value !== "string" || value === "" || name.startsWith("$")) {
-      continue;
-    }
-    (entered[name] ??= []).push(value);
-  }
-  return entered;
 }
 
 function refusalOf(
@@ -187,7 +155,11 @@ function refusalOf(
           ? ["scope"]
           : result.status === "no_access" || result.status === "invalid_levels"
             ? ["levels"]
-            : undefined,
+            : // Only changing the end of a token that is over meets the limit at that field.
+              result.status === "invalid_expiry" ||
+                (result.status === "limit_reached" && form.has("tokenId"))
+              ? ["expiry"]
+              : undefined,
     entered: enteredIn(form),
   };
 }

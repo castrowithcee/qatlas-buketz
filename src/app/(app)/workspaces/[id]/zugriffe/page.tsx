@@ -43,6 +43,7 @@ export default async function AccessPage({
   const query = { limit: PAGE_SIZE, after: null, search };
   let list: ListData;
   let hidesPlaces = false;
+  let agents = 0;
   if (view === "orte") {
     const result = await listAccessPlaces(actor, id, query);
     if (result.status !== "ok") notFound();
@@ -57,6 +58,7 @@ export default async function AccessPage({
     const result = await read(actor, id, query);
     if (result.status !== "ok") notFound();
     hidesPlaces = result.hidesPlaces;
+    if ("agents" in result) agents = result.agents;
     const items = [...result.items];
     // The person of the address may be further down than the first page reaches.
     if (person && !search && !items.some((item) => item.id === person)) {
@@ -88,6 +90,7 @@ export default async function AccessPage({
         totals={totals.totals}
         list={list}
         hidesPlaces={hidesPlaces}
+        agents={agents}
         endsPublicLinks={
           external?.status === "ok" && external.access.endsPublicLinks
         }

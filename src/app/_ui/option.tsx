@@ -17,6 +17,18 @@ export type Option = {
   disabled?: boolean;
 };
 
+/** Of a list whose entries are found elsewhere: they are always those of the last answer, see `usePeopleSearch`. */
+export type Lookup = {
+  /** Has to be told everything that is typed. */
+  search: (text: string) => void;
+  /** What is shown is not yet the answer to what was typed last. */
+  isPending: boolean;
+  /** In place of entries that are missing, or below them. */
+  message: { isError: boolean; text: string } | null;
+  /** Fetches the next entries. Undefined when there are no others. */
+  more?: () => void;
+};
+
 /** From this many entries on, a list can be searched. */
 export const SEARCH_FROM = 9;
 

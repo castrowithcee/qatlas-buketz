@@ -9,7 +9,7 @@ import {
   getProject,
   getWorkspaceProjects,
   listOwnProjects,
-  listProjectMembers,
+  listProjectMembersPage,
   listProjectsPage,
   removeProjectMember,
 } from "@/lib/projects";
@@ -303,10 +303,12 @@ describe("invitations", () => {
     expect(await status(call("friend", "GET", `/projects/${project}`))).toBe(
       200,
     );
-    const members = await listProjectMembers(actor("friend"), project);
-    if (members.status !== "ok") throw new Error(members.status);
+    const members = await listProjectMembersPage(actor("friend"), project, {
+      limit: 100,
+      after: null,
+    });
     expect(
-      members.members.map(({ userId, roleName, ownRoleId }) => [
+      members!.items.map(({ userId, roleName, ownRoleId }) => [
         userId,
         roleName,
         ownRoleId !== null,
@@ -329,13 +331,10 @@ describe("invitations", () => {
   });
 
   it("give no role that manages, and take no group and no owner", async () => {
-    const { roles } = (await listProjectMembers(
-      actor("member"),
-      project,
-    )) as Extract<
-      Awaited<ReturnType<typeof listProjectMembers>>,
-      { status: "ok" }
-    >;
+    const { roles } = (await listProjectMembersPage(actor("member"), project, {
+      limit: 100,
+      after: null,
+    }))!;
     expect(roles.map(({ name }) => name)).not.toContain("Verwalter");
     const manager = roleId("project_manager");
     const add = (n: Name, id: string) =>

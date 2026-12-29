@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { AppEditor } from "@/app/_ui/app-editor/app-editor";
+import { findPeopleAction } from "@/app/_ui/people-actions";
+import { PeopleProvider } from "@/app/_ui/people-search";
 import { requireAppEditor } from "./edited";
 
 type Props = { params: Promise<{ id: string; appId: string }> };
@@ -19,7 +21,7 @@ export default async function AppEditorLayout({
   const { id, appId } = await params;
   const { accountId, opened } = await requireAppEditor(id, appId);
   return (
-    <>
+    <PeopleProvider accountId={accountId} find={findPeopleAction}>
       <AppEditor
         key={appId}
         workspaceId={id}
@@ -28,6 +30,6 @@ export default async function AppEditorLayout({
         opened={opened}
       />
       {children}
-    </>
+    </PeopleProvider>
   );
 }

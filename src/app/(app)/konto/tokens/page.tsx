@@ -12,6 +12,7 @@ import { PROVIDERS } from "@/lib/assistants/catalog";
 import { assistantServer } from "@/lib/assistants/provider";
 import { reachOf } from "@/lib/assistants/reachable";
 import { listBlockedAssistants } from "@/lib/assistants/settings";
+import { todayIn } from "@/lib/tasks/calendar-days";
 import {
   listApiTokens,
   listScopeOptions,
@@ -101,6 +102,11 @@ export default async function TokensPage() {
     timeStyle: "short",
     timeZone,
   });
+  const day = new Intl.DateTimeFormat("de-DE", {
+    dateStyle: "medium",
+    timeZone,
+  });
+  const now = new Date();
   /** What a token and a connection show alike. */
   const rowOf = (token: ApiTokenSummary) => ({
     id: token.id,
@@ -121,6 +127,10 @@ export default async function TokensPage() {
     excludesPersonal: token.excludesPersonal,
     scope: token.scope,
     limits: token.limits,
+    end: token.expiresAt && {
+      date: day.format(token.expiresAt),
+      isOver: token.expiresAt <= now,
+    },
   });
   const { publicUrl } = readAuthEnv();
   // Null where nobody can sign in, then a token is the only way.
@@ -189,6 +199,7 @@ export default async function TokensPage() {
                   workspaces: options.workspaces,
                   lastWorkspaceId,
                   most,
+                  today: todayIn(timeZone, now),
                 }
               : null
           }

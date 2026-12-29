@@ -124,6 +124,7 @@ export function ControlInput({
       }
       options={choices}
       people={choices}
+      scope={control.people}
       empty="Leer"
       rows={name === "description" ? 8 : 2}
       maxLength={maxLength}

@@ -14,10 +14,11 @@ import { createPageBase, previewPageBase } from "@/lib/bases/page-base";
 import {
   checkLiveConnections,
   getPageProtection,
-  listPageEditorCandidates,
+  listPageEditorGroups,
   restrictPage,
   unrestrictPage,
 } from "@/lib/pages";
+import { findPeople } from "@/lib/people";
 import type { CollabMessage } from "@/lib/pages/collab-protocol";
 import { FRAGMENT } from "@/lib/pages/collab/state";
 import { embedInPage, takeFromPage } from "@/lib/pages/embed";
@@ -291,14 +292,14 @@ describe("restricting a page", () => {
         "forbidden",
       );
       expect((await unrestrictPage(actor(who), id)).status).toBe("forbidden");
-      expect((await listPageEditorCandidates(actor(who), id)).status).toBe(
+      expect((await listPageEditorGroups(actor(who), id)).status).toBe(
         "forbidden",
       );
     }
     for (const who of ["guest", "outsider", "instance"] as const) {
       expect((await restrictTo(id, {}, who)).status).toBe("not_found");
       expect((await unrestrictPage(actor(who), id)).status).toBe("not_found");
-      expect((await listPageEditorCandidates(actor(who), id)).status).toBe(
+      expect((await listPageEditorGroups(actor(who), id)).status).toBe(
         "not_found",
       );
       expect(await seenBy(id, who)).toBeNull();
@@ -323,9 +324,7 @@ describe("restricting a page", () => {
     );
     await restrict(id);
     expect((await unrestrictPage(token, id)).status).toBe("forbidden");
-    expect((await listPageEditorCandidates(token, id)).status).toBe(
-      "forbidden",
-    );
+    expect((await listPageEditorGroups(token, id)).status).toBe("forbidden");
     await refused(
       call("friend", "DELETE", `/pages/${id}/editors`),
       403,
@@ -355,10 +354,18 @@ SELECT app.unrestrict_page('${id}');`,
     const readers = addGroup("Leser", ["admin"], "project_viewer");
     const elsewhere = addGroup("Woanders", ["member"]);
     const candidates = async () => {
-      const found = await listPageEditorCandidates(actor("friend"), id);
-      return found.status === "ok"
-        ? found.candidates.map((it) => it.id).sort()
-        : found.status;
+      const groups = await listPageEditorGroups(actor("friend"), id);
+      const people = await findPeople(
+        actor("friend"),
+        { kind: "page_editors", pageId: id },
+        { limit: 100 },
+      );
+      return [
+        ...(groups.status === "ok" ? groups.groups : []),
+        ...people!.items,
+      ]
+        .map((it) => it.id)
+        .sort();
     };
     const inPlace = [ids.member, ids.colleague, ids.friend, editors];
     expect(await candidates()).toEqual([...inPlace].sort());

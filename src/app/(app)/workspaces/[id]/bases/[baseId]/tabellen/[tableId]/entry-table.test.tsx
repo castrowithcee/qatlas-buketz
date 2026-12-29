@@ -22,6 +22,7 @@ import { takeOwnTexts } from "@/app/_ui/own-text";
 import { dropUnsent, projectKey } from "@/app/_ui/use-save";
 import type { BaseEntry } from "@/lib/bases";
 import type { BaseFieldType } from "@/lib/fields/value";
+import { finderOf, WithPeople } from "@/app/_ui/people-test";
 import { resetAddress } from "./test-address";
 import {
   answerFetch,
@@ -147,6 +148,26 @@ describe("a value", () => {
     await waitFor(() => expect(document.activeElement).toBe(cell(id)));
     expect(editor()).toBeNull();
     expect(saveMark("confirmed", cell(id))).toBeTruthy();
+  });
+
+  it("is a person who is searched, whom nothing on the page names", async () => {
+    render(
+      <WithPeople find={finderOf([{ id: "zoe", name: "Zoe Lang" }])}>
+        {table([fieldOf("person")], [entryOf("e")])}
+      </WithPeople>,
+    );
+    fireEvent.click(cell("e:person"));
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" });
+    fireEvent.change(await screen.findByRole("searchbox"), {
+      target: { value: "zo" },
+    });
+    const found = await screen.findByRole("option", { name: /Zoe Lang/ });
+    fireEvent.pointerDown(found);
+    server.save.mockResolvedValueOnce(saved("person", ["zoe"]));
+    fireEvent.click(found);
+    expect(sent().value).toEqual({ person: ["zoe"] });
+    await waitFor(() => expect(editor()).toBeNull());
+    expect(cell("e:person").textContent).toContain("Zoe Lang");
   });
 
   it("leads to an address and an email, but to nothing else", () => {

@@ -11,7 +11,7 @@ import {
   type MouseEvent,
 } from "react";
 import { API_V1_PREFIX, SEARCH_PATH } from "@/lib/auth/routes";
-import type { SearchCount } from "@/lib/search";
+import type { PersonHit, SearchCount } from "@/lib/search";
 import type { SearchKind } from "@/lib/search/kinds";
 import { SEARCH_MAX_LENGTH } from "@/lib/search/language";
 import { buttonClass } from "../button";
@@ -19,13 +19,15 @@ import { Icon } from "../icons";
 import { Sheet } from "../sheet";
 import { countText, searchQuery, SHOWN_KINDS, sumCounts } from "./address";
 import { HitIcon, HitLink, HitPath, HitTitle, type ShownHit } from "./hit";
+import { openHit, PersonHitBody } from "./person-hit";
+import { isPerson, shownPerson, type AnyHit } from "./shown-person";
 import { Marked } from "./marked";
 import { TYPING_MS } from "./use-search-address";
 
 const LIMIT = 7;
 
 /** What came back for one term. */
-type Answer = { term: string; hits: ShownHit[]; total: SearchCount };
+type Answer = { term: string; hits: AnyHit[]; total: SearchCount };
 
 const PROBLEMS: Record<number, string> = {
   401: "Deine Sitzung ist abgelaufen. Lade die Seite neu, um dich wieder anzumelden.",
@@ -49,7 +51,7 @@ function useHits(term: string, projectId: string | undefined) {
         limit: String(LIMIT),
         archived: "false",
         kind: SHOWN_KINDS.join(","),
-        ...(term && { q: term }),
+        ...(term && { q: term, people: "true" }),
         ...(projectId && { project: projectId }),
       });
       const response = await fetch(`${API_V1_PREFIX}search?${query}`, {
@@ -65,13 +67,22 @@ function useHits(term: string, projectId: string | undefined) {
         return;
       }
       setFailed(undefined);
+      const people = body.people as
+        { data: PersonHit[]; count: SearchCount } | undefined;
+      const { count, more } = sumCounts(
+        body.counts as Record<SearchKind, SearchCount>,
+        SHOWN_KINDS,
+      );
       setAnswer({
         term,
-        hits: body.data,
-        total: sumCounts(
-          body.counts as Record<SearchKind, SearchCount>,
-          SHOWN_KINDS,
-        ),
+        hits: [
+          ...(people?.data ?? []).map(shownPerson),
+          ...(body.data as ShownHit[]),
+        ].slice(0, LIMIT),
+        total: {
+          count: count + (people?.count.count ?? 0),
+          more: more || (people?.count.more ?? false),
+        },
       });
     }
     // What changed last is there without waiting.
@@ -143,10 +154,7 @@ export function QuickSearch({
         onClose();
         router.push(searchPath);
       } else if (fresh) {
-        // A click, so that the task sheet catches it as any other.
-        list.current?.children[at]
-          ?.querySelector<HTMLElement>("a[data-hit]")
-          ?.click();
+        openHit(list.current?.children[at]);
       }
       return;
     }
@@ -232,30 +240,47 @@ export function QuickSearch({
                   setChosen({ answer, at: index });
                 }
               }}
-              className="rounded-box aria-selected:bg-raise min-h-target relative flex gap-3 px-2 py-2"
+              onClick={(event) => {
+                // Does the same as Enter also beside the links.
+                if (!(event.target as Element).closest("a")) {
+                  openHit(event.currentTarget);
+                }
+              }}
+              className="rounded-box aria-selected:bg-raise min-h-target relative flex cursor-pointer gap-3 px-2 py-2"
             >
-              <HitIcon hit={hit} />
-              <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                <div className="flex flex-wrap items-baseline gap-x-3">
-                  <HitLink
-                    hit={hit}
-                    data-hit={hit.id}
-                    tabIndex={-1}
-                    onClick={follow}
-                    className="min-w-0 flex-1 basis-40 font-semibold wrap-anywhere after:absolute after:inset-0"
-                  >
-                    <HitTitle hit={hit} />
-                  </HitLink>
-                  <span className="text-faint text-xs wrap-anywhere">
-                    <HitPath hit={hit} withWorkspace={withWorkspace} />
-                  </span>
-                </div>
-                {hit.excerpt && (
-                  <span className="text-muted line-clamp-1 text-[0.8125rem] wrap-anywhere">
-                    <Marked {...hit.excerpt} />
-                  </span>
-                )}
-              </div>
+              {isPerson(hit) ? (
+                <PersonHitBody
+                  hit={hit}
+                  withWorkspace={withWorkspace}
+                  tabIndex={-1}
+                  onClick={follow}
+                />
+              ) : (
+                <>
+                  <HitIcon hit={hit} />
+                  <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                    <div className="flex flex-wrap items-baseline gap-x-3">
+                      <HitLink
+                        hit={hit}
+                        data-hit={hit.id}
+                        tabIndex={-1}
+                        onClick={follow}
+                        className="min-w-0 flex-1 basis-40 font-semibold wrap-anywhere after:absolute after:inset-0"
+                      >
+                        <HitTitle hit={hit} />
+                      </HitLink>
+                      <span className="text-faint text-xs wrap-anywhere">
+                        <HitPath hit={hit} withWorkspace={withWorkspace} />
+                      </span>
+                    </div>
+                    {hit.excerpt && (
+                      <span className="text-muted line-clamp-1 text-[0.8125rem] wrap-anywhere">
+                        <Marked {...hit.excerpt} />
+                      </span>
+                    )}
+                  </div>
+                </>
+              )}
             </li>
           ))}
         </ul>

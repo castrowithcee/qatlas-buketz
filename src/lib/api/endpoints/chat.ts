@@ -4,17 +4,33 @@ import {
   CHAT_CHANNEL_DESCRIPTION_MAX_LENGTH,
   CHAT_CHANNEL_KINDS,
   CHAT_CHANNEL_NAME_MAX_LENGTH,
+  CHAT_LINK_KINDS,
+  CHAT_LINK_TARGETS_MAX,
+  CHAT_LINKS_MAX,
   CHAT_REACTION_PEOPLE_SHOWN,
   CHAT_REACTIONS_MAX,
   CHAT_THREAD_PEOPLE_SHOWN,
 } from "@/lib/chat/rules";
-import { MENTION_PREFIX } from "@/lib/notifications/rules";
+import { MAX_MENTIONS, MENTION_PREFIX } from "@/lib/notifications/rules";
 import { COMMENT_MAX_LENGTH } from "@/lib/tasks/rules";
 import { versionField, type Endpoint } from "../contract";
 import { listQuery } from "../query";
-import { actorSchema } from "./aufgaben";
-import { nextCursor, teamspaceParamsSchema } from "./projektwissen";
+import { actorSchema, taskParamsSchema } from "./aufgaben";
+import {
+  nextCursor,
+  pageParamsSchema,
+  teamspaceParamsSchema,
+} from "./projektwissen";
+import { peopleSearch } from "./people-search";
 import { projectParamsSchema, workspaceParamsSchema } from "./zugriff";
+import {
+  mentionableListQuerySchema,
+  mentionableListSchema,
+} from "./zusammenarbeit";
+
+const CHANNELS = "/api/v1/workspaces/{workspaceId}/chat-channels";
+const CHANNEL = `${CHANNELS}/{channelId}`;
+const MENTIONABLE = `${CHANNEL}/mentionable`;
 
 const kind = z.enum(CHAT_CHANNEL_KINDS).meta({
   description:
@@ -169,7 +185,9 @@ export const CHAT_MEMBER_FIELDS = Object.keys(chatMemberSchema.shape);
 export const chatMemberListQuerySchema = listQuery(
   CHAT_MEMBER_FIELDS,
   CHAT_MEMBER_FIELDS,
-);
+).extend({
+  q: peopleSearch(" or in the name of a group"),
+});
 export const chatMemberCreationSchema = z.strictObject({
   accountId: z.uuid().meta({ description: "A member of the workspace." }),
 });
@@ -213,7 +231,15 @@ const threadSummarySchema = z.object({
   replies: z.int().meta({ description: "At least 1, deleted ones left out." }),
   lastReplyAt: z.string().meta({ description: "ISO 8601 in UTC." }),
   people: z.array(chatPersonSchema).meta({
-    description: `The first ${CHAT_THREAD_PEOPLE_SHOWN} who took part: whoever wrote the message or a reply.`,
+    description: `The first ${CHAT_THREAD_PEOPLE_SHOWN} who took part: whoever wrote the message or a reply, or was mentioned in one of them.`,
+  }),
+});
+const linkKind = z.enum(CHAT_LINK_KINDS);
+const chatLinkSchema = z.object({
+  kind: linkKind,
+  id: z.uuid(),
+  madeHere: z.boolean().meta({
+    description: "Whether it is the task that was made from the message.",
   }),
 });
 const messageShape = {
@@ -241,7 +267,7 @@ const messageShape = {
     .meta({ description: "Needed to change or delete the message." }),
   revision: z.int().meta({
     description:
-      "Goes up with everything that happens to the message, also with its replies and reactions, which the version does not count. Of two copies the one with the higher revision is newer.",
+      "Goes up with everything that happens to the message, also with its replies, reactions and the task that is made from it, which the version does not count. Of two copies the one with the higher revision is newer.",
   }),
   thread: threadSummarySchema.nullable().meta({
     description:
@@ -249,6 +275,13 @@ const messageShape = {
   }),
   reactions: z.array(reactionSchema).meta({
     description: "By emoji, in the order in which each came first.",
+  }),
+  links: z.array(chatLinkSchema).meta({
+    description: `What the text names, in its order and each once, the first ${CHAT_LINKS_MAX}: tasks, pages, files, bases and boards of this workspace by their address in the app, by a reference like :ref[]{task="<id>"} or by a short id, outside of code. A short id only counts when it led whoever wrote it to a task, and only comes for whoever sees that. The task that was made from the message is the last one. A link gives no access and does not tell whether there is such an object: GET /api/v1/workspaces/{workspaceId}/chat-links tells what the account may know of it.`,
+  }),
+  mentions: z.array(chatPersonSchema).meta({
+    description:
+      "Whom the text mentions, by name, without its author. Any other mention in it had no effect, because its account could not read the channel, and is to be shown as text.",
   }),
 };
 export const chatMessageSchema = z.object({
@@ -286,7 +319,7 @@ export const chatMessageChangesQuerySchema = z.strictObject({
   ...listParams,
 });
 const messageBody = z.string().meta({
-  description: `Markdown in the form of a comment, not empty, at most ${COMMENT_MAX_LENGTH} characters. A mention notifies nobody.`,
+  description: `Markdown in the form of a comment, not empty, at most ${COMMENT_MAX_LENGTH} characters. Mention a person with an inline link [@Name](${MENTION_PREFIX}<account id>), outside of code. Only the id counts, and only of those whom GET ${MENTIONABLE} lists, at most ${MAX_MENTIONS}. Any other mention stays text and is no error. Whoever is mentioned takes part in the thread, but is not notified. What the text names comes back in links.`,
 });
 export const chatMessageCreationSchema = z.strictObject({
   id: z.uuid().meta({
@@ -342,16 +375,17 @@ const readState = {
   }),
 };
 const threadReadSchema = z.object(readState);
+const channelOfMessage = z.object({
+  id: z.uuid(),
+  name: z.string(),
+  kind: z.enum([...CHAT_CHANNEL_KINDS, "place"]),
+  archived: z.boolean(),
+});
 export const chatThreadSchema = z.object({
   id: z
     .uuid()
     .meta({ description: "Id of the message that the thread hangs on." }),
-  channel: z.object({
-    id: z.uuid(),
-    name: z.string(),
-    kind: z.enum([...CHAT_CHANNEL_KINDS, "place"]),
-    archived: z.boolean(),
-  }),
+  channel: channelOfMessage,
   message: chatMessageSchema.meta({
     description: "The message that the thread hangs on, maybe deleted.",
   }),
@@ -370,6 +404,83 @@ export const chatReadSchema = z.strictObject({
   position: z.int().min(0).meta({
     description:
       "Position of the last message that was read. Below what was read already it changes nothing, beyond the end it means the end.",
+  }),
+});
+
+const backlinkSchema = z.object({
+  id: z.uuid().meta({ description: "Id of the message." }),
+  channel: channelOfMessage,
+  message: chatMessageSchema.meta({
+    description: "A message of the channel or a reply.",
+  }),
+});
+export const CHAT_BACKLINK_FIELDS = Object.keys(backlinkSchema.shape);
+export const chatBacklinkListQuerySchema = listQuery(
+  CHAT_BACKLINK_FIELDS,
+  CHAT_BACKLINK_FIELDS,
+);
+export const chatBacklinkCursorSchema = chatThreadCursorSchema;
+
+const TARGET = `(?:${CHAT_LINK_KINDS.join("|")}):[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}`;
+export const chatLinkQuerySchema = z.strictObject({
+  targets: z
+    .string()
+    .regex(
+      new RegExp(`^${TARGET}(?:,${TARGET}){0,${CHAT_LINK_TARGETS_MAX - 1}}$`),
+      `Expected 1 to ${CHAT_LINK_TARGETS_MAX} targets like task:<id>, separated by commas.`,
+    )
+    .meta({
+      description: `1 to ${CHAT_LINK_TARGETS_MAX} of the links of messages as kind:id, separated by commas.`,
+    }),
+});
+const linkTargetSchema = z.object({
+  kind: linkKind,
+  id: z.uuid(),
+  access: z.boolean().meta({
+    description:
+      "false: the account does not see it, or it is in the trash, gone, in another workspace or was never there. Nothing tells which, and every other field but kind and id is missing.",
+  }),
+  title: z.string().optional().meta({
+    description: "Of a file, base or board its name. May be empty for a page.",
+  }),
+  href: z.string().optional().meta({
+    description: "Path of its address in the app.",
+  }),
+  place: z.string().nullable().optional().meta({
+    description:
+      "Name of the project or teamspace of a page, board or task, null for others.",
+  }),
+  symbol: z
+    .object({
+      icon: z.string().nullable(),
+      color: z.string().nullable(),
+      imageId: z.uuid().nullable(),
+    })
+    .nullable()
+    .optional()
+    .meta({ description: "What was chosen for it, null without." }),
+  shortId: z.string().nullable().optional().meta({
+    description: "Of a task, such as WEB-12. null for others.",
+  }),
+  status: z
+    .object({
+      name: z.string(),
+      color: z.string(),
+      mark: z.enum(["open", "active", "review", "done", "discarded"]).meta({
+        description: "The sign that the app shows for it.",
+      }),
+    })
+    .nullable()
+    .optional()
+    .meta({ description: "Of a task. null for others." }),
+  picture: z.string().nullable().optional().meta({
+    description:
+      "Of a board the path of its picture as it is now. null for others.",
+  }),
+});
+export const chatTaskCreationSchema = z.strictObject({
+  projectId: z.uuid().meta({
+    description: "A project of the workspace in which the account may edit.",
   }),
 });
 
@@ -403,8 +514,6 @@ const HIDDEN =
   "A private channel that the account is not in answers 404 like one that does not exist.";
 const MANAGED = "For whoever manages the channel.";
 
-const CHANNELS = "/api/v1/workspaces/{workspaceId}/chat-channels";
-const CHANNEL = `${CHANNELS}/{channelId}`;
 const MEMBERS = `${CHANNEL}/members`;
 const MESSAGES = `${CHANNEL}/messages`;
 const MESSAGE = `${MESSAGES}/{messageId}`;
@@ -564,11 +673,20 @@ export const chatEndpoints: Endpoint[] = [
     method: "GET",
     path: `${CHANNEL}/candidates`,
     summary: "Whom to invite to a chat channel",
-    description: `Up to ${CHAT_CANDIDATES_MAX} members of the workspace who are not in the channel, by a part of their name, sorted by name. For whoever may invite and is no guest, otherwise 403. ${NOT_OF_PLACE} ${IN_PERSON}`,
+    description: `Up to ${CHAT_CANDIDATES_MAX} members of the workspace who are not in the channel, by words of their name or that of one of their groups, the best match first. For whoever may invite and is no guest, otherwise 403. ${NOT_OF_PLACE} ${IN_PERSON}`,
     params: chatChannelParamsSchema,
     query: chatCandidateQuerySchema,
     responses: { 200: z.object({ data: z.array(chatCandidateSchema) }) },
     errors: [409],
+  },
+  {
+    method: "GET",
+    path: MENTIONABLE,
+    summary: "The people who can be mentioned in a chat channel",
+    description: `By name: whoever may read the channel, of an open one everybody in the workspace but guests who were not invited to it. A guest gets only those who are in it. Accounts that are locked are left out. ${HIDDEN} ${IN_PERSON}`,
+    params: chatChannelParamsSchema,
+    query: mentionableListQuerySchema,
+    responses: { 200: mentionableListSchema },
   },
   {
     method: "PATCH",
@@ -611,7 +729,7 @@ export const chatEndpoints: Endpoint[] = [
     method: "GET",
     path: `${MESSAGES}/changes`,
     summary: "What happened in a chat channel since a cursor",
-    description: `Every message that was written, changed or deleted after the cursor, or whose replies or reactions became more or fewer, once and as it is now, in the order of the last thing that happened to it. Replies themselves are left out. Gapless, however many write at the same time. Replace what you hold under the same id. A cursor that this channel did not give answers 410 cursor_expired, then read the messages again. ${HIDDEN} ${IN_PERSON}`,
+    description: `Every message that was written, changed or deleted after the cursor, or whose replies or reactions became more or fewer, or that a task was made from, once and as it is now, in the order of the last thing that happened to it. Replies themselves are left out. Gapless, however many write at the same time. Replace what you hold under the same id. A cursor that this channel did not give answers 410 cursor_expired, then read the messages again. ${HIDDEN} ${IN_PERSON}`,
     params: chatChannelParamsSchema,
     query: chatMessageChangesQuerySchema,
     responses: {
@@ -661,7 +779,7 @@ export const chatEndpoints: Endpoint[] = [
     path: MESSAGE,
     right: "delete",
     summary: "Delete a message",
-    description: `Or a reply. For whoever wrote it and whoever manages the channel. Its text and its reactions are gone at once and for good, the message stays as deleted. Its replies stay as well, and others may follow. ${IN_IT} ${IN_PERSON}`,
+    description: `Or a reply. For whoever wrote it and whoever manages the channel. Its text, reactions, links and mentions are gone at once and for good, the message stays as deleted, and so does a task that was made from it. Its replies stay as well, and others may follow. ${IN_IT} ${IN_PERSON}`,
     params: chatMessageParamsSchema,
     responses: { 200: writtenChatMessageSchema },
     versioned: true,
@@ -723,7 +841,7 @@ export const chatEndpoints: Endpoint[] = [
     method: "GET",
     path: `${REPLIES}/changes`,
     summary: "What happened to the replies to a message since a cursor",
-    description: `Every reply that was written, changed or deleted after the cursor, or got or lost a reaction, once and as it is now, in the order of the last thing that happened to it. Gapless, however many write at the same time. A cursor that this thread did not give answers 410 cursor_expired, then read the replies again. ${NO_THREAD} ${HIDDEN} ${IN_PERSON}`,
+    description: `Every reply that was written, changed or deleted after the cursor, or got or lost a reaction, or that a task was made from, once and as it is now, in the order of the last thing that happened to it. Gapless, however many write at the same time. A cursor that this thread did not give answers 410 cursor_expired, then read the replies again. ${NO_THREAD} ${HIDDEN} ${IN_PERSON}`,
     params: chatMessageParamsSchema,
     query: chatMessageChangesQuerySchema,
     responses: {
@@ -744,7 +862,7 @@ export const chatEndpoints: Endpoint[] = [
     method: "POST",
     path: REPLIES,
     summary: "Reply to a message of a chat channel",
-    description: `Also to a deleted one. The reply stands in the thread of the message, not in the channel, and makes that not unread. From then on the account takes part in the thread, and so does whoever wrote the message. A reply takes no replies and answers 409. Changing and deleting it, and sending it again under its id, work as for a message of the channel. ${IN_IT} ${IN_PERSON}`,
+    description: `Also to a deleted one. The reply stands in the thread of the message, not in the channel, and makes that not unread. From then on the account takes part in the thread, and so do whoever wrote the message and whoever the reply mentions. A reply takes no replies and answers 409. Changing and deleting it, and sending it again under its id, work as for a message of the channel. ${IN_IT} ${IN_PERSON}`,
     params: chatMessageParamsSchema,
     body: chatMessageCreationSchema,
     responses: { 200: writtenChatMessageSchema, 201: writtenChatMessageSchema },
@@ -771,7 +889,7 @@ export const chatEndpoints: Endpoint[] = [
     method: "GET",
     path: "/api/v1/workspaces/{workspaceId}/chat-threads",
     summary: "The threads that the account takes part in",
-    description: `Those of all channels it is in, the one with the latest reply first, paged with limit and cursor. It takes part once it has written the message or a reply. Threads whose replies are all deleted are left out. ${IN_PERSON}`,
+    description: `Those of all channels it is in, the one with the latest reply first, paged with limit and cursor. It takes part once it has written the message or a reply or was mentioned in one of them. Threads whose replies are all deleted are left out. ${IN_PERSON}`,
     params: workspaceParamsSchema,
     query: chatThreadListQuerySchema,
     responses: {
@@ -809,4 +927,40 @@ export const chatEndpoints: Endpoint[] = [
     responses: { 200: writtenChatMessageSchema },
     errors: [409],
   },
+  {
+    method: "GET",
+    path: "/api/v1/workspaces/{workspaceId}/chat-links",
+    summary: "What messages of the chat name",
+    description: `What the account may know now of the targets in the links of messages, in the order they are asked for. A message does not change when something it names gets another title, status or place. So follow the changes of the workspace and ask again for a target when one names its id, and for all that are shown when one is of kind access_gained or access_lost or names a place, a symbol, a status or a workspace. ${IN_PERSON}`,
+    params: workspaceParamsSchema,
+    query: chatLinkQuerySchema,
+    responses: { 200: z.object({ data: z.array(linkTargetSchema) }) },
+  },
+  {
+    method: "POST",
+    path: `${MESSAGE}/task`,
+    summary: "Make a task from a message",
+    description: `Or from a reply, whoever wrote it. The task has the first line of the text as its title, and in its description the text and a link to the message, which only leads there for whoever may read the channel. It gets the first open status and the default values of the project. From then on the message names it in links, for whoever does not see it without access. Its text, version and time of the last edit stay. A message has one such task that is not in the trash: for another one the answer is 409 task_exists, with the task when the account sees it. It has to be able to edit in the project, otherwise 403, and a project that it does not see answers 400. A deleted message answers 409. ${IN_IT} ${IN_PERSON}`,
+    params: chatMessageParamsSchema,
+    body: chatTaskCreationSchema,
+    responses: {
+      201: z.object({
+        id: z.uuid().meta({ description: "Id of the task." }),
+        projectId: z.uuid(),
+        message: writtenChatMessageSchema,
+      }),
+    },
+    errors: [409],
+  },
+  ...(["task", "page"] as const).map((what): Endpoint => ({
+    method: "GET",
+    path: `/api/v1/${what}s/{${what}Id}/chat-messages`,
+    summary: `The messages of the chat that name a ${what}`,
+    description: `For everybody who sees the ${what}: messages and replies that link to it${what === "task" ? ", name it by a short id or that it was made from" : ""}, the last one first, paged with limit and cursor. Only from channels that the account may read, and nothing tells whether there are others. ${IN_PERSON}`,
+    params: what === "task" ? taskParamsSchema : pageParamsSchema,
+    query: chatBacklinkListQuerySchema,
+    responses: {
+      200: z.object({ data: z.array(backlinkSchema.partial()), nextCursor }),
+    },
+  })),
 ];

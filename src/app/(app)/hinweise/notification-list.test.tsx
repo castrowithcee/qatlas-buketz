@@ -81,6 +81,8 @@ const mention: Notification = {
   workspace: null,
   domain: null,
   publicApp: null,
+  workspaceAgent: null,
+  apiToken: null,
   alert: null,
   createdOn: "2027-01-01",
   createdAt: "2027-01-01T00:00:00.000Z",

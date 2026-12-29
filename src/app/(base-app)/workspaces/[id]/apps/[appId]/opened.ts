@@ -5,7 +5,6 @@ import {
   findApp,
   getAppOrigin,
   getPublicAppState,
-  listAppPeople,
   listOnlyApps,
   managesAppIn,
   openApp,
@@ -24,6 +23,7 @@ import {
   WITHOUT_ACCOUNT_ID,
 } from "@/lib/auth/routes";
 import { getBase } from "@/lib/bases";
+import { checkPeople, findPeople } from "@/lib/people";
 
 /** Shared by the layout and the page of one request, so that nothing is read twice. */
 const sessionActor = cache(async () => getSessionActor(await headers()));
@@ -31,27 +31,36 @@ const readAddress = cache(findApp);
 const readApp = cache(openApp);
 const readAppAs = cache(openAppAs);
 const readOrigin = cache(getAppOrigin);
-const readPeople = cache(listAppPeople);
 const readPublic = cache(openPublicApp);
+const readPerson = cache((actor: Actor, appId: string, personId: string) =>
+  checkPeople(actor, { kind: "app_eyes", appId }, [personId]),
+);
 
 const EVERYBODY: AppPerson = { id: WITHOUT_ACCOUNT_ID, name: "Ohne Konto" };
 
+/** Asked for with the account, so that many readers without one do not hold up the page. */
+async function isOpenToAll(actor: Actor, baseId: string, appId: string) {
+  const state = await getPublicAppState(actor, baseId, appId);
+  return (
+    state.status === "ok" && state.isPublic && state.refused !== "switched_off"
+  );
+}
+
 /**
- * With whose eyes whoever manages the base can see the app: those with access, and without an account as long as
- * everybody opens it. Asked for with the account, so that many readers without one do not hold up this page.
+ * With whose eyes whoever manages the base can see the app, beside those with access, who are searched: without an
+ * account as long as everybody opens it. Null when there is nobody at all.
  */
 async function readEyes(
   actor: Actor,
   baseId: string,
   appId: string,
-): Promise<AppPerson[]> {
-  const [people, state] = await Promise.all([
-    readPeople(actor, appId),
-    getPublicAppState(actor, baseId, appId),
+): Promise<AppPerson[] | null> {
+  const [people, isOpen] = await Promise.all([
+    findPeople(actor, { kind: "app_eyes", appId }, { limit: 1 }),
+    isOpenToAll(actor, baseId, appId),
   ]);
-  const isOpen =
-    state.status === "ok" && state.isPublic && state.refused !== "switched_off";
-  return isOpen ? [...people, EVERYBODY] : people;
+  if (isOpen) return [EVERYBODY];
+  return people && people.items.length > 0 ? [] : null;
 }
 
 /**
@@ -154,7 +163,7 @@ export async function requireAppAs(
   appId: string,
   personId: string,
 ) {
-  await requireSession();
+  const { user } = await requireSession();
   const actor = await sessionActor();
   if (!actor) notFound();
   const asEverybody = personId === WITHOUT_ACCOUNT_ID;
@@ -169,15 +178,23 @@ export async function requireAppAs(
   const app = seen ?? (await readPublic(appId));
   const origin = app && (await readOrigin(actor, app.id));
   if (!origin) notFound();
-  const people = await readEyes(actor, origin.baseId, app.id);
-  const person = people.find(({ id }) => id === personId.toLowerCase());
+  const [[found], isOpen] = await Promise.all([
+    asEverybody ? [] : readPerson(actor, app.id, personId),
+    isOpenToAll(actor, origin.baseId, app.id),
+  ]);
+  const person: AppPerson | undefined = asEverybody
+    ? isOpen
+      ? EVERYBODY
+      : undefined
+    : found && { id: found.id, name: found.name };
   if (!person) notFound();
   return {
     app,
     isLimited: seen?.isLimited ?? false,
-    people,
+    others: isOpen ? [EVERYBODY] : [],
     person,
     asEverybody,
+    accountId: user.id,
     baseId: origin.baseId,
   };
 }

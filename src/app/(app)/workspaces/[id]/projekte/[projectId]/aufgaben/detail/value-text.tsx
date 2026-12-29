@@ -33,7 +33,9 @@ export function ChoiceText({
         <Avatar name="" agent />
         <span className="min-w-0 wrap-anywhere">
           {entry.agent}{" "}
-          <span className="text-muted text-xs">für {entry.person}</span>
+          <span className="text-muted text-xs">
+            {entry.workspace ? "des Workspace" : `für ${entry.person}`}
+          </span>
         </span>
       </span>
     );
@@ -86,7 +88,8 @@ export function ValueText({
   const id = values[control.name]?.[0];
   const choice =
     control.kind === "choice" &&
-    control.choices?.find((entry) => entry.id === id);
+    (control.choices?.find((entry) => entry.id === id) ??
+      (id && control.people && { id, name: text }));
   return choice ? (
     <ChoiceText control={control} choice={choice} statuses={statuses} />
   ) : (

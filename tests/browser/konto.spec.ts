@@ -10,6 +10,7 @@ import {
   test,
 } from "./fixtures";
 import { chooseOption, typeOption } from "./choose-option";
+import { enterDate } from "./enter-date";
 import { solveSignIn } from "../integration/sign-in";
 
 const button = (page: Page, name: string) =>
@@ -79,6 +80,14 @@ for (const width of [375, 1280]) {
     await expect(
       sheet.getByRole("radio", { name: /^Alle Workspaces/ }),
     ).not.toBeChecked();
+    const ends = (form: Locator) =>
+      form.getByRole("combobox", { name: "Gültig", exact: true });
+    await expect(ends(sheet)).toHaveText("90 Tage");
+    await chooseOption(ends(sheet), "Eigenes Datum");
+    await enterDate(
+      sheet.getByLabel("Gültig bis", { exact: true }),
+      "31.12.2099",
+    );
     await noOverflow();
     const areas = ["Projekte", "Wissen", "Bases"];
     const level = (form: Locator, area: string) =>
@@ -121,6 +130,7 @@ for (const width of [375, 1280]) {
         })
       ).status;
     expect(await works()).toBe(200);
+    await expect(main).toContainText("Gültig bis 31.12.2099");
 
     const change = async () => {
       await button(page, "Aktionen für Token Laptop").press("Enter");
@@ -135,6 +145,7 @@ for (const width of [375, 1280]) {
     };
     const saved = page.getByText("Das Token ist geändert.");
     const less = await change();
+    await chooseOption(ends(less), "30 Tage");
     for (const area of areas) {
       await typeOption(level(less, area), "Kein Zugriff");
     }

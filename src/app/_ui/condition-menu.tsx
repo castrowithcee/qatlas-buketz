@@ -21,11 +21,11 @@ import {
   type ConditionValue,
 } from "./conditions";
 import { TypedValue } from "./filter";
-import { Avatar } from "./actor";
 import { ColorDot } from "./color";
 import { ME } from "./display-options";
 import { BACK } from "./filter-level";
 import { Menu, type MenuItem } from "./menu";
+import { peopleItems, usePeopleSearch } from "./people-search";
 
 type Draft = { comparison: Comparison; values: ConditionValue[] };
 
@@ -46,11 +46,14 @@ export function useConditionLevel({
   onFilter,
   place,
   only,
+  isOpen = true,
   onNest,
 }: ConditionsProps & {
   place: ConditionPlace;
   /** The field of a new condition, for a menu that is about this one alone. */
   only?: string;
+  /** People are only searched while the menu is open. */
+  isOpen?: boolean;
   /** Leads to what connects the conditions. */
   onNest?: () => void;
 }) {
@@ -70,6 +73,30 @@ export function useConditionLevel({
     (condition
       ? readComparison(condition)
       : { comparison: field?.comparisons[0] ?? "empty", values: [] });
+  const isOfPeople = field?.people !== undefined && takesValues(now.comparison);
+  const search = usePeopleSearch(
+    isOpen && isOfPeople
+      ? { ...field.people!, known: accountsOf(field) }
+      : null,
+    {
+      // A stored filter can compare with nothing beside them.
+      fixed: now.values.includes(null)
+        ? [...OWN, { id: NOTHING, name: valueName(field!, null) }]
+        : OWN,
+      chosen: now.values.map(String),
+    },
+  );
+  /** Whether somebody is being looked for. Enter then takes the first one, so nothing else may stand before. */
+  const [isTyped, setTyped] = useState(false);
+  const lookup = isOfPeople
+    ? {
+        ...search.lookup,
+        search(text: string) {
+          setTyped(text.trim() !== "");
+          search.lookup.search(text);
+        },
+      }
+    : undefined;
 
   function reset() {
     setChosen(undefined);
@@ -107,7 +134,10 @@ export function useConditionLevel({
   const items: MenuItem[] = field
     ? [
         // Also what the API can store and the menu does not offer.
-        ...[...new Set([...field.comparisons, now.comparison])].map((id) => ({
+        ...(lookup && isTyped
+          ? []
+          : [...new Set([...field.comparisons, now.comparison])]
+        ).map((id) => ({
           id: `comparison:${id}`,
           label: comparisonName(field.kind, id),
           // A preset that needs no value does not hold before it is chosen.
@@ -117,7 +147,14 @@ export function useConditionLevel({
           keep: true,
           group: field.name,
         })),
-        ...(takesValues(now.comparison)
+        ...(isOfPeople
+          ? peopleItems(search, now.values.map(String), {
+              toggle: takesSeveral(now.comparison),
+              keep: true,
+              group: "Wert",
+            }).map((item) => ({ ...item, id: `value:${item.id}` }))
+          : []),
+        ...(takesValues(now.comparison) && !isOfPeople
           ? values.map((value, index) => ({
               id: `value:${index}`,
               label: valueName(field, value),
@@ -188,7 +225,10 @@ export function useConditionLevel({
     const [kind, ...rest] = id.split(":");
     const key = rest.join(":");
     if (kind === "field") setChosen(key);
-    else if (kind === "value") withValue(values[Number(key)]!);
+    else if (kind === "value" && isOfPeople) {
+      search.note(key);
+      withValue(key === NOTHING ? null : key);
+    } else if (kind === "value") withValue(values[Number(key)]!);
     else {
       const comparison = key as Comparison;
       put({
@@ -215,6 +255,7 @@ export function useConditionLevel({
   return {
     label: field && `Filter: ${field.name}`,
     items,
+    lookup,
     select,
     leave,
     footer: field && field.kind !== "choice" && takesValues(now.comparison) && (
@@ -239,14 +280,16 @@ export function useConditionLevel({
 
 /** What stands before a value, like where it is chosen for an entry. */
 function signOf(field: ConditionField, value: ConditionValue) {
-  const option = field.options.find((one) => one.value === value);
-  if (!option) return undefined;
-  if (field.isPeople) {
-    if (value === ME) return undefined;
-    return <Avatar name={option.name} id={String(value)} />;
-  }
-  return option.color && <ColorDot color={option.color} />;
+  const color = field.options.find((one) => one.value === value)?.color;
+  return color && <ColorDot color={color} />;
 }
+
+const OWN = [{ id: ME, name: "Ich" }];
+const NOTHING = String(null);
+const accountsOf = ({ options }: ConditionField) =>
+  options
+    .filter(({ value }) => value !== ME)
+    .map(({ value, name }) => ({ id: String(value), name }));
 
 /** The menu of one condition, or of a new one. */
 export function ConditionMenu({
@@ -255,14 +298,15 @@ export function ConditionMenu({
   className,
   children,
   ...condition
-}: Omit<Parameters<typeof useConditionLevel>[0], "only"> & {
+}: Omit<Parameters<typeof useConditionLevel>[0], "only" | "isOpen"> & {
   /** Of the menu before a field is chosen. */
   label?: string;
   onToggle?: (isOpen: boolean) => void;
   className?: string;
   children: ReactNode;
 }) {
-  const level = useConditionLevel(condition);
+  const [isOpen, setOpen] = useState(false);
+  const level = useConditionLevel({ ...condition, isOpen });
   return (
     <Menu
       label={level.label ?? label}
@@ -271,7 +315,9 @@ export function ConditionMenu({
       items={level.items}
       onSelect={level.select}
       searchable
+      lookup={level.lookup}
       onToggle={(isOpen) => {
+        setOpen(isOpen);
         if (!isOpen) level.leave();
         onToggle?.(isOpen);
       }}

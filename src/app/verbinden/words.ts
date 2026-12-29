@@ -42,6 +42,7 @@ export const REFUSALS: Record<
   unavailable: UNAVAILABLE,
   invalid_request: EXPIRED_REQUEST,
   invalid_name: FAILED,
+  invalid_expiry: FAILED,
   invalid_levels: "Die Stufe eines Bereichs gibt es nicht. Lade die Seite neu.",
   no_access: "Gib dem Assistenten in mindestens einem Bereich Zugriff.",
   invalid_limits: FAILED,

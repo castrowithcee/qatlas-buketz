@@ -60,7 +60,7 @@ describe("turning the selection into something else", () => {
       "orderedList",
       "taskList",
       "blockquote",
-      "callout",
+      "callout-note",
       "codeBlock",
     ]) {
       const editor = openEditor([p("Eins"), p("Zwei")]);

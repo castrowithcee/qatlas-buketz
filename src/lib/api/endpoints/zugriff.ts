@@ -44,6 +44,7 @@ import {
   orNone,
 } from "../params";
 import { listQuery } from "../query";
+import { peopleSearch } from "./people-search";
 
 export const accountSchema = z.object({
   id: z.uuid(),
@@ -127,6 +128,10 @@ export const meSchema = accountSchema.extend({
         description:
           "Whether the token leaves out every personal area and the projects and bases in it.",
       }),
+      expiresAt: z.iso.datetime().nullable().meta({
+        description:
+          "From then on the token answers 401 token_expired, until its account gives it a later date. null for a token without an end.",
+      }),
     })
     .nullable()
     .meta({ description: "The calling token, null for a session." }),
@@ -140,6 +145,10 @@ export const meSchema = accountSchema.extend({
       description: z.string().meta({
         description:
           "What it is for, in the words of the account. May be empty.",
+      }),
+      workspace: z.literal(true).optional().meta({
+        description:
+          "An agent of the workspace, which belongs to no person. email of the account is empty then.",
       }),
     })
     .nullable()
@@ -346,6 +355,10 @@ const projectFilterShape = {
   archive: z.enum(PROJECT_ARCHIVE_FILTERS).optional().meta({
     description:
       "Only projects that are not archived (active), only archived ones, or all. Default all.",
+  }),
+  editable: z.literal("true").optional().meta({
+    description:
+      "Only projects in which the account may add and change tasks. Default all.",
   }),
   customFields: customFieldsParam("projects"),
 };
@@ -575,7 +588,9 @@ export const GROUP_MEMBER_CORE_FIELDS = ["id", "name"] as const;
 export const groupMemberListQuerySchema = listQuery(
   GROUP_MEMBER_FIELDS,
   GROUP_MEMBER_CORE_FIELDS,
-);
+).extend({
+  q: peopleSearch(" or, where it is shown, in their address of e-mail"),
+});
 export const groupMemberCreationSchema = z.strictObject({
   accountId: z.uuid().meta({ description: "A member of the workspace." }),
 });

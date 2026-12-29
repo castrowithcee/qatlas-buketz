@@ -55,6 +55,8 @@ export const AUDIT_KINDS = [
   "audit_retention",
   "audit_alert",
   "member",
+  /** An agent of the workspace: itself, its name, who is responsible for it and its instructions. */
+  "agent",
   "invitation",
   "role",
   "group",
@@ -79,7 +81,13 @@ export type AuditChannel = (typeof AUDIT_CHANNELS)[number];
 export const AUDIT_SEARCH_MAX_LENGTH = 200;
 
 /** Deleted ones are still named, "Gelöschtes Konto" and "Gelöschtes Token". */
-type Named = { id: string; name: string; deleted: boolean };
+type Named = {
+  id: string;
+  name: string;
+  deleted: boolean;
+  /** An account of an agent of the workspace, which is no person. */
+  workspaceAgent?: true;
+};
 
 export type AuditActor = {
   /** public: somebody without an account through a public app. system: Buketz itself. */
@@ -106,7 +114,13 @@ export type AuditPlace =
 /** Whom a change of members, groups or access concerns, and whose a token is. */
 export type AuditSubject =
   /** Deleted ones are still named, "Gelöschtes Konto". */
-  | { type: "account"; id: string; name: string; deleted: boolean }
+  | {
+      type: "account";
+      id: string;
+      name: string;
+      deleted: boolean;
+      workspaceAgent?: true;
+    }
   /** With the name of then. */
   | { type: "group"; id: string; name: string; deleted: boolean }
   /** An address without an account yet. The name is null unless the reader may see invitations. */
@@ -136,9 +150,9 @@ export type AuditContent = {
    * shared the state of what is public, of members, roles, groups and access the state of the
    * membership, role, group or access, null where there is none. Permissions of a role are keys of
    * the catalogue. Of tokens the scope in this workspace {readOnly, places}, places null for all of
-   * it, with {levels} by area where one is below manage and {withheld}, the further rights it lacks, {assistant} for the connection of one, by its
-   * client id, and {cause} after an end by a new password or the lock of the account, for a connection also because it
-   * was unused or its access reused. One side is null when
+   * it, with {levels} by area where one is below manage and {withheld}, the further rights it lacks, {expiresAt} where
+   * it has an end, {assistant} for the connection of one, by its client id, and {cause} after an end by a new password
+   * or the lock of the account, for a connection also because it was unused or its access reused. One side is null when
    * the token came to this workspace or went from it, made and revoked or by a change of its scope.
    * Nothing tells whether a token reaches more, another workspace or a personal area.
    *
@@ -374,9 +388,15 @@ export function getAuditLine(
 }
 
 export type AuditFilterChoices = {
-  accounts: { id: string; name: string }[];
+  accounts: { id: string; name: string; workspaceAgent?: true }[];
   /** One token for each agent. account: the name of for whom it acts. */
-  tokens: { id: string; name: string; account: string }[];
+  tokens: {
+    id: string;
+    name: string;
+    account: string;
+    /** It is that of an agent of the workspace. */
+    workspaceAgent?: true;
+  }[];
   /** Only those that the reader sees. */
   places: { id: string; kind: TeamPlaceKind; name: string }[];
 };

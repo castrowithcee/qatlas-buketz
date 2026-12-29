@@ -5,9 +5,11 @@ export type TaskAgent = {
   id: string;
   name: string;
   account: { id: string; name: string };
+  /** An agent of the workspace, which belongs to no person: account is the virtual one that it acts as. */
+  workspace?: true;
 };
 
-/** One that a view or a task can name. Selectable: an own one that can be entered there. */
+/** One that a view or a task can name. Selectable: one that can be entered there. */
 export type OfferedAgent = TaskAgent & {
   selectable: boolean;
   /** Of a selectable one: whether it has a token that is not revoked. */
@@ -34,17 +36,18 @@ const refuse = (message: string): Refusal => ({
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** The own agents that can be entered in one of these places, by name. */
-export async function selectOwnAgents(
+/** The agents that can be entered in one of these places: own ones and those of the workspace that are offered there, by name. */
+export async function selectAssignableAgents(
   client: PoolClient,
   placeIds: string[],
 ): Promise<OfferedAgent[]> {
   const { rows } = await client.query<{ agent: OfferedAgent }>(
-    `SELECT json_build_object(
+    `SELECT json_strip_nulls(json_build_object(
               'id', a.id, 'name', a.name, 'account', json_build_object('id', u.id, 'name', u.name),
+              'workspace', CASE WHEN a.workspace_id IS NOT NULL THEN true END,
               'selectable', true,
-              'connected', EXISTS (SELECT 1 FROM api_token k WHERE k.agent_id = a.id AND k.revoked_at IS NULL)
-            ) AS agent
+              'connected', app.is_agent_connected(a.id)
+            )) AS agent
        FROM agent a JOIN auth_user u ON u.id = a.user_id
       WHERE a.id IN (SELECT app.assignable_agents($1::uuid[]))
       ORDER BY lower(a.name), a.id`,
@@ -55,7 +58,7 @@ export async function selectOwnAgents(
 
 /**
  * The agents that a view of these projects can name: those their tasks name, with assignee only the tasks of that
- * account, and the own ones that can be entered there. By name.
+ * account, and those that can be entered there. By name.
  */
 export async function selectViewAgents(
   client: PoolClient,
@@ -76,8 +79,8 @@ export async function selectViewAgents(
       agent ? [[agent.id, { ...agent, selectable: false }] as const] : [],
     ),
   );
-  for (const own of await selectOwnAgents(client, projectIds)) {
-    agents.set(own.id, own);
+  for (const agent of await selectAssignableAgents(client, projectIds)) {
+    agents.set(agent.id, agent);
   }
   return [...agents.values()].sort(
     (a, b) => a.name.localeCompare(b.name, "de") || a.id.localeCompare(b.id),
@@ -85,12 +88,12 @@ export async function selectViewAgents(
 }
 
 /** How an agent reads where there is room for one line. */
-export const agentLabel = ({ name, account }: TaskAgent) =>
-  `${name} (${account.name})`;
+export const agentLabel = ({ name, account, workspace }: TaskAgent) =>
+  `${name} (${workspace ? "Workspace" : account.name})`;
 
 /**
  * The id to store for a new value of the field, by the rules of app.check_task_agent: only an own agent that may edit in
- * one of the places. A token enters its own agent alone, where there is none, and takes out nobody else.
+ * one of the places, or one of the workspace that is offered there. A token enters its own agent alone, where there is none, and takes out nobody else.
  */
 export async function resolveAgent(
   client: PoolClient,
@@ -120,7 +123,7 @@ export async function resolveAgent(
   return known?.rows[0]
     ? { status: "ok", id }
     : refuse(
-        "Only an own agent that may edit in a project of this task with one of its tokens, for a token only the one it belongs to.",
+        "Only an own agent that may edit in a project of this task with one of its tokens, or one of the workspace that is offered in such a project. For a token only the one it belongs to.",
       );
 }
 

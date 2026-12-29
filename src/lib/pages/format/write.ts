@@ -134,9 +134,9 @@ function writeBlock(input: Block | UnknownNode, titles?: Titles): Flow {
     case "horizontalRule":
       return { type: "thematicBreak" };
     case "callout": {
-      const { id, kind, icon } = node.attrs;
+      const { id, kind, icon, color } = node.attrs;
       return container(
-        `callout${writeAttributes({ id, kind, icon })}`,
+        `callout${writeAttributes({ id, kind, icon, color })}`,
         writeBlocks(node.content ?? [], titles),
       );
     }

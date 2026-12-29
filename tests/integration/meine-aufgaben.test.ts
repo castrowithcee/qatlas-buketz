@@ -5,7 +5,7 @@ import { createApiTokenValue } from "@/lib/tokens/token";
 import {
   countWorkspaceTaskGroups,
   getMyTaskSetup,
-  getProjectPeople,
+  listProjectPeople,
   listMoveProjects,
   listWorkspaceTasksPage,
   type WorkspaceTaskFilter,
@@ -171,7 +171,6 @@ describe("the own tasks of a workspace", () => {
       "first",
       "second",
     ]);
-    expect(setup!.people).toEqual([{ id: ids.me, name: "me" }]);
   });
 
   it("can move between the projects the account may edit in", async () => {
@@ -186,16 +185,11 @@ describe("the own tasks of a workspace", () => {
   });
 
   it("can name the people of a project the account sees", async () => {
-    expect(
-      await getProjectPeople(actor("me"), [project.first, project.hidden]),
-    ).toEqual({
-      [project.first]: [
-        { id: ids.me, name: "me", assignable: true },
-        { id: ids.other, name: "other", assignable: true },
-      ],
-      [project.hidden]: [],
-    });
-    expect(await getProjectPeople(actor("me"), [])).toEqual({});
+    expect(await listProjectPeople(actor("me"), project.first)).toEqual([
+      { id: ids.me, name: "me", assignable: true },
+      { id: ids.other, name: "other", assignable: true },
+    ]);
+    expect(await listProjectPeople(actor("me"), project.hidden)).toBeNull();
   });
 
   it("are nothing for another account or workspace", async () => {

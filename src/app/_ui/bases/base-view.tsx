@@ -135,7 +135,7 @@ export function BaseView({
   const people =
     shown && shown.first !== "too_slow" ? shown.first.people : NOBODY;
   const choices =
-    shown && display && entryDisplay(shown.fields, people, display);
+    shown && display && entryDisplay(shown.fields, people, baseId, display);
 
   const canPlace =
     answer?.canChangeView === true && setView !== undefined && !isPageLocked;

@@ -103,7 +103,9 @@ const ALLOWED: Record<string, Rules> = {
   hr: {},
   aside: {
     "data-block": block,
-    "data-kind": word("note", "tip", "warning", "danger"),
+    "data-kind": word("note", "tip", "success", "warning", "danger"),
+    "data-tone": color,
+    "data-emoji": any,
   },
   details: {},
   summary: {},
@@ -856,4 +858,17 @@ describe("the symbol of what a page points to", () => {
     expect(html).not.toContain("<b>");
     expect(html).not.toContain("href=");
   });
+});
+
+it("shows a callout in the colour of its kind unless it has its own", () => {
+  const callout = (attrs: object) =>
+    pageToHtml({
+      type: "doc",
+      content: [{ type: "callout", attrs, content: [] }],
+    });
+  expect(callout({ kind: "success" })).toContain('data-tone="green"');
+  expect(callout({ kind: "danger", color: "blue" })).toContain(
+    'data-tone="blue"',
+  );
+  expect(callout({ kind: "tip" })).not.toContain("data-tone");
 });

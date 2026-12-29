@@ -31,6 +31,7 @@ export const GET = apiRoute(
     const fields = selectFields(query.fields, BASE_MEMBER_CORE_FIELDS);
     const page = await listBaseMembersPage(auth.actor, baseId, {
       limit: query.limit,
+      search: query.q,
       after: query.cursor ? decodeCursor(query.cursor, nameCursorSchema) : null,
     });
     if (!page) throw errors.notFound();

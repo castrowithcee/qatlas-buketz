@@ -18,7 +18,7 @@ import { Button } from "./button";
 import { Select } from "./choice";
 import { EndingSharesNote } from "./ending-shares";
 import { leavePlace } from "./follow-changes";
-import { Field, Notice } from "./form";
+import { Notice } from "./form";
 import { FormSheet } from "./form-sheet";
 import { groupCircle } from "./group-circle";
 import {
@@ -34,6 +34,7 @@ import {
 } from "./handover-actions";
 import { Menu } from "./menu";
 import { HistoryReaders, LosingReaders, ReaderList } from "./new-readers";
+import { PeopleButton } from "./people-button";
 import { offerUndo } from "./undo";
 
 /**
@@ -76,7 +77,12 @@ const NO_ANSWER: Refused = {
     "Der Server hat nicht geantwortet. Prüfe die Verbindung und deine Anmeldung und versuche es erneut.",
 };
 
-type Manager = { id: string; name: string; email: string; external?: boolean };
+type Manager = {
+  id: string;
+  name: string;
+  email: string | null;
+  external?: boolean;
+};
 
 export function usePlaceHandover(
   workspaceId: string,
@@ -213,7 +219,6 @@ export function RefusalNote({
 
 export function HandoverFields({ handover }: { handover: PlaceHandover }) {
   const { setup, managers, setManagers, groupId, roleId } = handover;
-  const [email, setEmail] = useState("");
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
   if (setup === undefined) return <p role="status">Wird geladen…</p>;
@@ -221,19 +226,17 @@ export function HandoverFields({ handover }: { handover: PlaceHandover }) {
     return <Notice tone="error">{NO_ANSWER.message}</Notice>;
   }
 
-  async function add() {
-    if (busy || !email.trim()) return;
+  async function add(who: string) {
     setBusy(true);
     const found = await findManagerAction(
       handover.workspaceId,
       handover.kind,
-      email,
+      who,
     ).catch(() => ({ error: NO_ANSWER.message }));
     setBusy(false);
     if ("error" in found) return setError(found.error);
     const { accountId: id, ...candidate } = found.candidate;
     setError(undefined);
-    setEmail("");
     setManagers((all) => [
       ...all.filter((one) => one.id !== id),
       { id, ...candidate },
@@ -275,7 +278,8 @@ export function HandoverFields({ handover }: { handover: PlaceHandover }) {
                 className="min-h-target flex items-center gap-2"
               >
                 <span className="min-w-0 flex-1 wrap-anywhere">
-                  {manager.name} ({manager.email})
+                  {manager.name}
+                  {manager.email && ` (${manager.email})`}
                   {manager.external && <strong> Extern</strong>}
                 </span>
                 <Button
@@ -292,22 +296,17 @@ export function HandoverFields({ handover }: { handover: PlaceHandover }) {
             ))}
           </ul>
         )}
-        <Field
-          label="Weitere per E-Mail-Adresse"
-          type="email"
-          autoComplete="off"
-          value={email}
-          onChange={(event) => setEmail(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key !== "Enter") return;
-            // Adds, and does not send the form around.
-            event.preventDefault();
-            void add();
+        <PeopleButton
+          people={{
+            scope: { kind: "handover", workspaceId: handover.workspaceId },
+            address: "E-Mail-Adresse",
           }}
-        />
-        <Button onClick={() => void add()} aria-busy={busy}>
+          chosen={managers.map(({ id }) => id)}
+          isBusy={busy}
+          onPick={(who) => void add(who)}
+        >
           Verwalter hinzufügen
-        </Button>
+        </PeopleButton>
         {error && <Notice tone="error">{error}</Notice>}
       </fieldset>
     </>

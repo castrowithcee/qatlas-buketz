@@ -4,6 +4,7 @@ import { Check, Select } from "../choice";
 import { DateField } from "../date-field";
 import { Field } from "../form";
 import type { BaseFieldType } from "@/lib/fields/value";
+import type { PeopleScope } from "@/lib/people/rules";
 import { valueOptions } from "../value-options";
 import type { Named } from "./types";
 
@@ -14,6 +15,7 @@ export const EMPTIED = "__emptied__";
 export function WhenValue({
   type,
   options,
+  people,
   canEmpty,
   value,
   onChange,
@@ -23,6 +25,8 @@ export function WhenValue({
   /** Null: a rule can only tell that the field changed, not to what. */
   type: BaseFieldType | null;
   options: Named[];
+  /** From whom a person is chosen. The options are then only those whose names are known. */
+  people?: PeopleScope;
   canEmpty: boolean;
   value: string;
   onChange: (value: string) => void;
@@ -70,12 +74,13 @@ export function WhenValue({
         : options.filter(
             (option) => option.active !== false || option.id === value,
           );
-  if (values.length === 0 && emptied.length === 0) return null;
+  if (!people && values.length === 0 && emptied.length === 0) return null;
   return (
     <Select
       label={label}
       empty={any}
-      options={[...emptied, ...valueOptions(values, options)]}
+      people={people && { scope: people, known: options }}
+      options={[...emptied, ...(people ? [] : valueOptions(values, options))]}
       value={value}
       onChange={({ target }) => onChange(target.value)}
     />

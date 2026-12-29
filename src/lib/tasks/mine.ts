@@ -2,7 +2,6 @@ import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
 import type { Color } from "@/lib/catalogs/rules";
 import type { FieldOption, FieldType } from "@/lib/fields";
-import type { Person } from "./view";
 import { selectViewAgents, type OfferedAgent } from "./agent";
 
 /** What the page with the tasks of an account needs of the projects, each read as a set. */
@@ -31,11 +30,20 @@ export type MyTaskSetup = {
   /** The visible projects of the workspace that are not archived, by name. */
   projects: MyTaskProject[];
   fields: MyTaskField[];
-  /** The account and whom the person fields of its tasks name, by name. */
-  people: { id: string; name: string }[];
   /** Those of the own tasks and the own ones to enter, see selectViewAgents. */
   agents: OfferedAgent[];
 };
+
+/** SQL that selects "id", the account and whom the person fields of its tasks in the projects name. */
+export const namedInTasksSql = (projectIds: string, account: string) =>
+  `SELECT ${account}::uuid AS id
+   UNION
+   SELECT v.account_id
+     FROM task t
+     JOIN task_project tp ON tp.task_id = t.id AND tp.project_id = ANY (${projectIds}::uuid[])
+     JOIN project_field b ON b.project_id = tp.project_id AND b.target = 'task'
+     JOIN field_value v ON v.task_id = t.id AND v.definition_id = b.definition_id
+    WHERE t.assignee_id = ${account} AND v.account_id IS NOT NULL`;
 
 /** Null when the actor is no member of the workspace. */
 export function getMyTaskSetup(
@@ -76,19 +84,6 @@ export function getMyTaskSetup(
         ORDER BY b.position, lower(f.name), f.id`,
       [ids],
     );
-    const people = await client.query<{ id: string; name: string }>(
-      `SELECT id, name FROM auth_user WHERE id = $2
-       UNION
-       SELECT u.id, u.name
-         FROM task t
-         JOIN task_project tp ON tp.task_id = t.id AND tp.project_id = ANY ($1::uuid[])
-         JOIN project_field b
-           ON b.project_id = tp.project_id AND b.target = 'task'
-         JOIN field_value v ON v.task_id = t.id AND v.definition_id = b.definition_id
-         JOIN auth_user u ON u.id = v.account_id
-        WHERE t.assignee_id = $2`,
-      [ids, actor.accountId],
-    );
     const agents = await selectViewAgents(client, ids, actor.accountId);
     return {
       agents,
@@ -108,37 +103,6 @@ export function getMyTaskSetup(
           ),
         ).values(),
       ],
-      people: people.rows.sort((a, b) => a.name.localeCompare(b.name, "de")),
     };
-  });
-}
-
-/** Everybody who sees each of the projects, by name; nobody for one the actor does not see. */
-export function getProjectPeople(
-  actor: Actor,
-  projectIds: string[],
-): Promise<Record<string, Person[]>> {
-  const found = Object.fromEntries(
-    projectIds.map((id): [string, Person[]] => [id, []]),
-  );
-  if (projectIds.length === 0) return Promise.resolve(found);
-  return withActingAccount(actor, async (client) => {
-    const accounts = (permission: string) =>
-      `SELECT p.id AS project_id, a.id
-         FROM unnest($1::uuid[]) p(id),
-              LATERAL app.accounts_with_permission(p.id, '${permission}') a(id)`;
-    const people = await client.query<Person & { projectId: string }>(
-      `SELECT v.project_id AS "projectId", u.id, u.name, e.id IS NOT NULL AS assignable
-         FROM (${accounts("project.view")}) v
-         JOIN auth_user u ON u.id = v.id
-         LEFT JOIN (${accounts("project.edit")}) e
-           ON e.project_id = v.project_id AND e.id = v.id
-        ORDER BY lower(u.name), u.id`,
-      [projectIds],
-    );
-    for (const { projectId, ...person } of people.rows) {
-      found[projectId]!.push(person);
-    }
-    return found;
   });
 }

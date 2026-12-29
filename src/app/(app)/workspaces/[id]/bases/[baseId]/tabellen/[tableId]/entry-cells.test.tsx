@@ -32,9 +32,10 @@ import {
 } from "./test-table";
 import { selectOf } from "@/app/_ui/select-test";
 
-const server = vi.hoisted(() => ({ write: vi.fn() }));
+const server = vi.hoisted(() => ({ write: vi.fn(), findNamed: vi.fn() }));
 vi.mock("../../../entry-actions", () => ({
   writeEntriesAction: server.write,
+  findNamedAction: server.findNamed,
   saveEntryValueAction: vi.fn(),
   createEntryAction: vi.fn(),
 }));
@@ -68,6 +69,7 @@ afterEach(() => {
   dropUnsent();
   act(() => offerUndo(null));
   server.write.mockReset();
+  server.findNamed.mockReset();
   vi.unstubAllGlobals();
 });
 
@@ -183,6 +185,39 @@ describe("pasting", () => {
     expect(sent()).toEqual([
       { id: "e2", version: 2, values: { number: ["2"], place: ["Ort 2"] } },
     ]);
+  });
+
+  it("asks the server who has a pasted name, of whom the table knows only a few", async () => {
+    const who = fieldOf("person");
+    const paste = async (text: string) => {
+      open("e0:person");
+      clipboard("paste", text);
+      const names = text.split("\n");
+      await waitFor(() =>
+        expect(server.findNamed).toHaveBeenLastCalledWith(
+          expect.objectContaining({ baseId: "b" }),
+          names,
+        ),
+      );
+    };
+    render(table([who], [entryOf("e0", { person: "former" }), entryOf("e1")]));
+    server.findNamed.mockResolvedValueOnce([
+      { id: "z", name: "Zoe", member: true },
+    ]);
+    await paste("zoe\nFrüher");
+    const said = await screen.findByRole("region", { name: "Ergebnis" });
+    expect(sent()).toEqual([
+      { id: "e0", version: 1, values: { person: ["z"] } },
+    ]);
+    expect(within(said).getByRole("listitem").textContent).toContain(
+      "gibt es hier nicht",
+    );
+    server.findNamed.mockResolvedValueOnce(null);
+    await paste("Zoe");
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "Nichts wurde geändert",
+    );
+    expect(server.write).toHaveBeenCalledOnce();
   });
 
   it("keeps saying which values were not taken, also those the server refuses", async () => {

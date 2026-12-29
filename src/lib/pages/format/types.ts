@@ -1,7 +1,10 @@
 /** Block format of pages, in the JSON shape of ProseMirror. An attribute with its default value is absent. */
 
-/** Goes up with every new type and attribute. 2 has added `board`, 3 `app`, 4 `form` and `button`. */
-export const FORMAT_VERSION = 4;
+/**
+ * Goes up with every new type and attribute. 2 has added `board`, 3 `app`, 4 `form` and `button`,
+ * 5 the callout kind `success` and its `color`.
+ */
+export const FORMAT_VERSION = 5;
 
 export const PALETTE = [
   "gray",
@@ -16,12 +19,34 @@ export const PALETTE = [
 ] as const;
 export type PaletteColor = (typeof PALETTE)[number];
 
-export const CALLOUT_KINDS = ["note", "tip", "warning", "danger"] as const;
-export const CALLOUT_LABELS = {
-  note: "Hinweis",
+export const CALLOUT_KINDS = [
+  "note",
+  "tip",
+  "success",
+  "warning",
+  "danger",
+] as const;
+export type CalloutKind = (typeof CALLOUT_KINDS)[number];
+export const CALLOUT_LABELS: Record<CalloutKind, string> = {
+  note: "Information",
   tip: "Tipp",
+  success: "Bestätigung",
   warning: "Warnung",
-  danger: "Gefahr",
+  danger: "Kritisch",
+};
+/** What a menu offers. `tip` is only read. */
+export const OFFERED_CALLOUT_KINDS = [
+  "note",
+  "success",
+  "warning",
+  "danger",
+] as const satisfies readonly CalloutKind[];
+/** The colour of a callout without one of its own. `tip` keeps its own look. */
+export const CALLOUT_TONES: Partial<Record<CalloutKind, PaletteColor>> = {
+  note: "blue",
+  success: "green",
+  warning: "yellow",
+  danger: "red",
 };
 export const REFERENCE_KINDS = [
   "page",
@@ -131,7 +156,7 @@ export type Block =
   | Leaf<"horizontalRule", Id>
   | Node<
       "callout",
-      Id & { kind: (typeof CALLOUT_KINDS)[number]; icon?: string },
+      Id & { kind: CalloutKind; icon?: string; color?: PaletteColor },
       BlockContent
     >
   | Node<"details", Id, DetailsSummary | DetailsContent | UnknownNode>
