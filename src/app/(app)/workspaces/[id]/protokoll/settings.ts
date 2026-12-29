@@ -47,7 +47,10 @@ export function settingsSentence({
       return `hat mit einem neuen Passwort ${what} beendet`;
     if (cause === "locked")
       return `hat mit der Sperre des Kontos ${what} beendet`;
-    return `hat ${what} ${!before ? "angelegt" : !after ? "widerrufen" : "geändert"}`;
+    if (before && after) return `hat ${what} geändert`;
+    // Not whether the token was made or revoked: it may have been there before, or go on, in another workspace.
+    const whom = title ? `dem Token „${title}“` : "einem Token";
+    return `hat ${whom} ${after ? "Zugriff gegeben" : "den Zugriff entzogen"}`;
   }
   // How a project uses a field.
   const isUse = kind === "field" && "target" in (after ?? before ?? {});

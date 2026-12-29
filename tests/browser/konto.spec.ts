@@ -105,6 +105,46 @@ for (const width of [375, 1280]) {
         })
       ).status;
     expect(await works()).toBe(200);
+
+    const change = async () => {
+      await button(page, "Aktionen für Token Laptop").press("Enter");
+      await page.getByRole("menuitem", { name: "Bearbeiten…" }).press("Enter");
+      const form = page.getByRole("dialog", {
+        name: "Token „Laptop“ bearbeiten",
+      });
+      await expect(
+        form.getByRole("checkbox", { name: `Projekt ${member.project.name}` }),
+      ).toBeChecked();
+      return form;
+    };
+    const saved = page.getByText("Das Token ist geändert.");
+    const less = await change();
+    await less.getByRole("checkbox", { name: "Nur lesen" }).press("Space");
+    await noOverflow();
+    await less.getByRole("button", { name: "Speichern" }).press("Enter");
+    await expect(saved).toBeVisible();
+    await expect(less).toHaveCount(0);
+    await expect(main).toContainText("· Nur lesen");
+
+    const more = await change();
+    await more.getByRole("checkbox", { name: "Nur lesen" }).press("Space");
+    await more.getByRole("button", { name: "Speichern" }).press("Enter");
+    const question = page.getByRole("dialog", { name: "Mehr Rechte geben" });
+    await expect(question).toContainText("Schreiben, bisher nur lesen");
+    await noOverflow();
+    await question.getByRole("button", { name: "Abbrechen" }).press("Enter");
+    await expect(question).toHaveCount(0);
+    await expect(main).toContainText("· Nur lesen");
+    await more.getByRole("button", { name: "Speichern" }).press("Enter");
+    await question
+      .getByRole("button", { name: "Rechte erweitern" })
+      .press("Enter");
+    await expect(more).toHaveCount(0);
+    await expect(saved).toBeVisible();
+    await expect(main).toContainText("· Lesen und schreiben");
+    // The agent goes on with the same value.
+    expect(await works()).toBe(200);
+
     await button(page, "Aktionen für Token Laptop").press("Enter");
     await page.getByRole("menuitem", { name: "Widerrufen…" }).press("Enter");
     const asked = page.getByRole("dialog", { name: "Token widerrufen" });

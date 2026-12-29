@@ -134,8 +134,9 @@ export type AuditContent = {
    * shared the state of what is public, of members, roles, groups and access the state of the
    * membership, role, group or access, null where there is none. Permissions of a role are keys of
    * the catalogue. Of tokens the scope in this workspace {readOnly, places}, places null for all of
-   * it, and {cause} after an end by a new password or the lock of the account. Nothing tells
-   * whether a token reaches more, another workspace or a personal area.
+   * it, and {cause} after an end by a new password or the lock of the account. One side is null when
+   * the token came to this workspace or went from it, made and revoked or by a change of its scope.
+   * Nothing tells whether a token reaches more, another workspace or a personal area.
    *
    * Of settings only what changed, before empty when none of it had a value to tell, and of a
    * webhook or rule all of it where the other side is null: workspace {name, trashDays, historyDays
