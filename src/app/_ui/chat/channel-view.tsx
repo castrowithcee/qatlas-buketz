@@ -12,7 +12,12 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
-import { chatMessagePath, chatPath, SIGN_IN_PATH } from "@/lib/auth/routes";
+import {
+  chatMessagePath,
+  chatPath,
+  placeHomePath,
+  SIGN_IN_PATH,
+} from "@/lib/auth/routes";
 import { MENTION_PREFIX } from "@/lib/notifications/rules";
 import { Button, buttonClass } from "../button";
 import { ConfirmSheet } from "../confirm-sheet";
@@ -189,6 +194,7 @@ export function ChannelView({
   channel: first,
   messageId = null,
   onLeave,
+  inPlace = false,
 }: {
   workspaceId: string;
   account: ChatAccount;
@@ -198,6 +204,8 @@ export function ChannelView({
   messageId?: string | null;
   /** What leads on once the channel is gone, for a page that has no address of its own for it. */
   onLeave?: () => void;
+  /** Below the head of its project or teamspace, which already names where it is. */
+  inPlace?: boolean;
 }) {
   const chat = chatOf(workspaceId, account.id);
   const list = useSyncExternalStore(
@@ -221,36 +229,65 @@ export function ChannelView({
         workspaceId={workspaceId}
         channelId={first.id}
         onLeave={onLeave}
+        inPlace={inPlace}
       />
     );
   }
+  const menu = (
+    <ChannelMenu
+      chat={chat}
+      channel={channel}
+      accountId={account.id}
+      isMember={isMember(list)}
+      onProblem={setProblem}
+      onGone={() => {
+        chat.drop(channel.id);
+        if (onLeave) onLeave();
+        else router.push(chatPath(workspaceId));
+      }}
+    />
+  );
+  const { place } = channel;
   return (
     <>
-      <ChatHead
-        title={channel.name}
-        icon={
-          <Icon
-            name={channel.kind === "private" ? "lock" : "hash"}
-            className="text-muted size-[1.125rem]"
-          />
-        }
-        back={{ href: chatPath(workspaceId), label: "Zurück zu den Channels" }}
-        detail={channel.description || memberCountText(channel.memberCount)}
-        menu={
-          <ChannelMenu
-            chat={chat}
-            channel={channel}
-            accountId={account.id}
-            isMember={isMember(list)}
-            onProblem={setProblem}
-            onGone={() => {
-              chat.drop(channel.id);
-              if (onLeave) onLeave();
-              else router.push(chatPath(workspaceId));
-            }}
-          />
-        }
-      />
+      {inPlace ? (
+        <div className="border-line col-span-full row-start-1 flex min-h-12 items-center gap-2 border-b px-4 py-1 md:px-6">
+          <Icon name="hash" className="text-muted size-[1.125rem] shrink-0" />
+          <h2 className="min-w-0 truncate font-semibold">{channel.name}</h2>
+          {menu}
+        </div>
+      ) : (
+        <ChatHead
+          title={channel.name}
+          icon={
+            <Icon
+              name={channel.kind === "private" ? "lock" : "hash"}
+              className="text-muted size-[1.125rem]"
+            />
+          }
+          back={{
+            href: chatPath(workspaceId),
+            label: "Zurück zu den Channels",
+          }}
+          detail={channel.description || memberCountText(channel.memberCount)}
+          menu={menu}
+          action={
+            place && (
+              <Link
+                href={placeHomePath(workspaceId, place)}
+                className={buttonClass("secondary", "compact")}
+              >
+                <Icon
+                  name={place.kind === "project" ? "projects" : "knowledge"}
+                />
+                <span className="max-md:sr-only">
+                  {place.kind === "project" ? "Zum Projekt" : "Zum Teamspace"}
+                </span>
+              </Link>
+            )
+          }
+        />
+      )}
       {conversation && (
         <OpenChannel
           chat={chat}
@@ -448,7 +485,7 @@ function OpenChannel({
     });
   }
 
-  const canWrite = channel.joined && !channel.archived;
+  const { canWrite, guests, place } = channel;
   const unread = channel.unread ?? 0;
   const isEmpty = isReady && rows.length === 0 && !state.hasOlder;
   return (
@@ -533,6 +570,13 @@ function OpenChannel({
         {problem && <Notice tone="error">{problem}</Notice>}
         {said && <Notice tone={said.tone}>{said.text}</Notice>}
       </div>
+      {canWrite && guests && (
+        <p className="text-muted mx-3 mb-1.5 flex items-start gap-2 text-sm md:mx-[1.375rem]">
+          <Icon name="users" className="mt-0.5 shrink-0" />
+          Hier lesen auch Gäste{" "}
+          {place?.kind === "project" ? "des Projekts" : "des Teamspace"} mit.
+        </p>
+      )}
       {canWrite ? (
         <Composer
           chat={chat}
@@ -627,7 +671,15 @@ function ClosedChannel({
       {channel.archived ? (
         <p className="text-muted flex items-center gap-2 text-sm">
           <Icon name="archive" />
-          Dieser Channel ist archiviert. Hier schreibt niemand mehr.
+          {channel.place
+            ? `${channel.place.kind === "project" ? "Das Projekt" : "Der Teamspace"} ist archiviert. Hier schreibt niemand mehr.`
+            : "Dieser Channel ist archiviert. Hier schreibt niemand mehr."}
+        </p>
+      ) : channel.place ? (
+        <p className="text-muted text-sm">
+          Du liest mit. Zum Schreiben brauchst du{" "}
+          {channel.place.kind === "project" ? "im Projekt" : "im Teamspace"} das
+          Recht zu kommentieren.
         </p>
       ) : (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -653,11 +705,13 @@ function GoneChannel({
   workspaceId,
   channelId,
   onLeave,
+  inPlace,
 }: {
   chat: WorkspaceChat;
   workspaceId: string;
   channelId: string;
   onLeave?: () => void;
+  inPlace: boolean;
 }) {
   const [texts, setTexts] = useState<OwnText[]>([]);
   useEffect(() => {
@@ -683,10 +737,15 @@ function GoneChannel({
   );
   return (
     <>
-      <ChatHead
-        title={UNAVAILABLE}
-        back={{ href: chatPath(workspaceId), label: "Zurück zu den Channels" }}
-      />
+      {!inPlace && (
+        <ChatHead
+          title={UNAVAILABLE}
+          back={{
+            href: chatPath(workspaceId),
+            label: "Zurück zu den Channels",
+          }}
+        />
+      )}
       <div
         className={`${CHAT_CONTENT} flex flex-col gap-4 overflow-y-auto p-4 md:p-6`}
       >

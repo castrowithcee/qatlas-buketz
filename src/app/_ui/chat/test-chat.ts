@@ -69,13 +69,15 @@ export function fakeChat(filled = 0) {
     place: null,
     guests: null,
     joined: true,
-    canWrite: true,
     canManage: false,
     hidden: false,
     memberCount: 2,
     version: 1,
     ...state(),
     ...about,
+    // As the server says it, unless a test says otherwise.
+    canWrite:
+      about.canWrite ?? ((about.joined ?? true) && !(about.archived ?? false)),
   });
   const find = (id: string) => {
     const found = stored.find((message) => message.id === id);
@@ -156,6 +158,15 @@ export function fakeChat(filled = 0) {
           hasMore,
         };
       }),
+    ),
+    hide: vi.fn<ChatApi["hide"]>((_id, hidden) =>
+      answer("hide", () => {
+        Object.assign(about, { hidden });
+        return null;
+      }),
+    ),
+    switchPlace: vi.fn<ChatApi["switchPlace"]>(() =>
+      answer("switchPlace", () => null),
     ),
     join: vi.fn(() =>
       answer("join", () => {

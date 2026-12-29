@@ -18,6 +18,8 @@ export type ReadState = {
   readPosition: number;
   lastPosition: number;
   unread: number;
+  /** Told by the stream. */
+  hidden?: boolean;
 };
 /** An event of the stream. Without a message in a channel that the account is not in. */
 export type ChatSaid = { changesCursor: string; message: ChatMessage | null };
@@ -129,9 +131,19 @@ export function chatApi(workspaceId: string) {
     `${channels}/${channelId}/members/${accountId}`;
   return {
     /** A part of all that the account may read, sorted by name. */
-    page({ archived, cursor }: { archived: boolean; cursor: string | null }) {
+    page({
+      archived,
+      cursor,
+      hidden = false,
+    }: {
+      archived: boolean;
+      cursor: string | null;
+      /** Instead only those that the account has hidden, archived or not. */
+      hidden?: boolean;
+    }) {
       const query = new URLSearchParams({
-        archive: archived ? "archived" : "active",
+        archive: hidden ? "all" : archived ? "archived" : "active",
+        ...(hidden && { hidden: "true" }),
         limit: String(CHANNELS_PER_PAGE),
         fields: CHANNEL_FIELDS.join(),
         ...(cursor && { cursor }),
@@ -204,6 +216,17 @@ export function chatApi(workspaceId: string) {
     },
     channel: (channelId: string) =>
       ask<ChatChannel>(`${channels}/${channelId}`),
+    hide: (channelId: string, hidden: boolean) =>
+      send<null>("PUT", `${channels}/${channelId}/hidden`, { hidden }),
+    switchPlace: (
+      place: { kind: "project" | "teamspace"; id: string },
+      enabled: boolean,
+    ) =>
+      send<unknown>(
+        "PUT",
+        `${API_V1_PREFIX}${place.kind}s/${place.id}/chat-channel`,
+        { enabled },
+      ),
     join: (channelId: string) =>
       send<null>("POST", `${channels}/${channelId}/join`),
     /** All members, sorted by name. */

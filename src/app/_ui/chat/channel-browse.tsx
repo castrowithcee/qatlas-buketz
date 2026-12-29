@@ -36,7 +36,9 @@ export function ChannelBrowse({
     chat.channels.snapshot,
     () => NO_CHANNELS,
   );
-  const [filter, setFilter] = useState<"open" | "archived" | "deleted">("open");
+  const [filter, setFilter] = useState<
+    "open" | "archived" | "hidden" | "deleted"
+  >("open");
   return (
     <>
       <ChatHead
@@ -55,6 +57,7 @@ export function ChannelBrowse({
               options={[
                 { id: "open", label: "Offene" },
                 { id: "archived", label: "Archivierte" },
+                { id: "hidden", label: "Ausgeblendete" },
                 { id: "deleted", label: "Gelöschte" },
               ]}
               onChange={setFilter}
@@ -67,6 +70,7 @@ export function ChannelBrowse({
                 chat={chat}
                 workspaceId={workspaceId}
                 archived={filter === "archived"}
+                hidden={filter === "hidden"}
               />
             )}
           </>
@@ -87,10 +91,12 @@ function Channels({
   chat,
   workspaceId,
   archived,
+  hidden,
 }: {
   chat: WorkspaceChat;
   workspaceId: string;
   archived: boolean;
+  hidden: boolean;
 }) {
   const [loaded, setLoaded] = useState<{
     channels: ChatChannel[];
@@ -103,9 +109,10 @@ function Channels({
   const [problem, setProblem] = useState<string | null>(null);
   const { channels, cursor, isStarted } = loaded;
 
-  const wanted = channels.filter(
-    (channel) =>
-      channel.archived === archived && (archived || channel.kind === "open"),
+  const wanted = channels.filter((channel) =>
+    hidden
+      ? channel.hidden
+      : channel.archived === archived && (archived || channel.kind === "open"),
   );
   const found = findOptions(wanted, query);
   const isSearching = query.trim() !== "";
@@ -133,7 +140,7 @@ function Channels({
   useEffect(() => {
     if (!isNeeded || problem) return;
     let isLeft = false;
-    chat.api.page({ archived, cursor }).then(
+    chat.api.page({ archived, hidden, cursor }).then(
       (page) => {
         if (isLeft) return;
         merge(page.data);
@@ -150,7 +157,7 @@ function Channels({
     return () => {
       isLeft = true;
     };
-  }, [chat, archived, cursor, isNeeded, problem, merge]);
+  }, [chat, archived, hidden, cursor, isNeeded, problem, merge]);
 
   const read = useCallback(
     (channelId: string) =>
@@ -176,6 +183,17 @@ function Channels({
     setProblem(null);
     const error = await chat.join(channel.id);
     if (error) return setProblem(channelProblem(error, "Er ist archiviert."));
+    await read(channel.id);
+  }
+
+  async function unhide(channel: ChatChannel) {
+    setProblem(null);
+    try {
+      await chat.api.hide(channel.id, false);
+    } catch (error) {
+      return setProblem(channelProblem(error));
+    }
+    chat.refresh(channel.id);
     await read(channel.id);
   }
 
@@ -230,7 +248,14 @@ function Channels({
                   .join(" · ")}
               </span>
             </Link>
-            {channel.joined ? (
+            {hidden ? (
+              <Button
+                aria-label={`${channel.name} einblenden`}
+                onClick={() => void unhide(channel)}
+              >
+                Einblenden
+              </Button>
+            ) : channel.joined ? (
               <span className="text-muted shrink-0 text-sm">Du bist dabei</span>
             ) : (
               !archived && (
