@@ -6,7 +6,7 @@ import type {
 import type { Color } from "@/lib/catalogs/rules";
 import { StatusSign } from "./status";
 
-export { controlClass } from "./control-class";
+export { controlClass, quietTextClass } from "./control-class";
 export { Select } from "./select";
 
 /** The sign of a switch, inside the element with `role="switch"`. */

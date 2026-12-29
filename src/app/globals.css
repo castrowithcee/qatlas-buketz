@@ -1306,6 +1306,51 @@ body {
   }
 }
 
+/*
+ * A text of several lines that is edited where it stands: read like any other text, with a ground below the pointer and
+ * a frame only while somebody writes in it. The frame is always there, so that nothing moves.
+ */
+@layer components {
+  textarea.quiet-text,
+  .quiet-text .ProseMirror {
+    border: 1px solid transparent;
+    border-radius: var(--radius-control);
+    background: none;
+
+    &:read-write:focus {
+      border-color: var(--accent);
+      /* Shows where the system replaces the colours, which makes every frame look the same. */
+      outline: 2px solid transparent;
+    }
+    @media (hover: hover) {
+      &:read-write:hover:not(:focus) {
+        background: var(--raise);
+      }
+    }
+  }
+  textarea.quiet-text {
+    resize: vertical;
+
+    &::placeholder {
+      color: var(--muted);
+    }
+    /* Without a frame a text must not be cut off unseen. */
+    @supports (field-sizing: content) {
+      field-sizing: content;
+      resize: none;
+    }
+  }
+  /* The frame lies around the text, which stays below its heading. Beside it is room for the handle of a block. */
+  .quiet-text .ProseMirror {
+    margin-inline: -0.5rem;
+    padding-inline: calc(0.5rem - 1px);
+
+    @media (width >= 48rem) {
+      padding-inline-start: calc(1.5rem - 1px);
+    }
+  }
+}
+
 /* What an editor needs to show and to change text as it is. */
 @layer components {
   .ProseMirror {
