@@ -142,6 +142,18 @@ export function hasPlacePermission(
   );
 }
 
+/**
+ * Whether the actor may have to do with webhooks and change rules at all, besides its permission in their place. A token
+ * needs a right of its own for that.
+ */
+export async function clientMayAutomate(client: Queryable): Promise<boolean> {
+  const { rows } = await client.query(
+    "SELECT app.acting_token_may_automate() AS allowed",
+    [],
+  );
+  return (rows as { allowed: boolean }[])[0]!.allowed;
+}
+
 /** The same for a project. */
 export function hasProjectPermission(
   actor: Actor,

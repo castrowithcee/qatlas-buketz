@@ -10,6 +10,8 @@ export type RuleEntry = {
   version: number;
   active: boolean;
   account: { id: string; name: string };
+  /** Set when an agent created or changed it last. */
+  tokenName: string | null;
   when: string;
   then: string;
   /** Why it was halted, null for one that runs or that somebody switched off. */

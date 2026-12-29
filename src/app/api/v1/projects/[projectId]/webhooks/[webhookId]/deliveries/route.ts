@@ -20,7 +20,7 @@ import { listWebhookDeliveries } from "@/lib/webhooks";
 export const dynamic = "force-dynamic";
 
 export const GET = apiRoute(
-  { access: "session" },
+  { access: "any" },
   async ({ request, auth, params }) => {
     const { projectId, webhookId } = parseInput(
       webhookParamsSchema,

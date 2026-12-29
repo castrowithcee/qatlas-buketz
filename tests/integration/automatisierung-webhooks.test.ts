@@ -220,7 +220,7 @@ DELETE FROM app.auth_user WHERE id IN (${userList});`,
 });
 
 describe("managing", () => {
-  it("is for managers in person, and the secret is shown once", async () => {
+  it("is for managers, not for a token without the right, and the secret is shown once", async () => {
     const body = { url: target("ok", "secret"), events: ["task.deleted"] };
     await refusal(
       await send("POST", WEBHOOKS, "reader", body),
@@ -241,7 +241,7 @@ describe("managing", () => {
           method === "POST" ? body : undefined,
         ),
         403,
-        "token_not_allowed",
+        "token_right_missing",
       );
     }
 
@@ -260,7 +260,7 @@ describe("managing", () => {
                   (SELECT count(*) FROM app.webhook WHERE secret LIKE '%${secret}%')`),
     ).toBe("0|0");
 
-    // The database keeps tokens out as well.
+    // The database keeps a token without the right out as well.
     const visible = (acting: string) =>
       psqlSession(
         "buketz_app",

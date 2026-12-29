@@ -70,6 +70,15 @@ describe("the rights of a token", () => {
     ).toEqual([]);
   });
 
+  it("are asked by everything about webhooks and by every change of a rule", () => {
+    const automates = ({ method, path }: Endpoint) =>
+      path.includes("/webhooks") ||
+      (path.includes("/automations") && method !== "GET");
+    expect(endpoints.filter((e) => e.right === "automate").map(called)).toEqual(
+      endpoints.filter(automates).map(called),
+    );
+  });
+
   it("have no exception that is not one any more", () => {
     for (const { calls } of EXCEPTIONS) {
       for (const call of calls) {

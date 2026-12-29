@@ -158,6 +158,8 @@ const WITHOUT_COLUMN_SOURCE: Record<string, string> = {
   ...columns("delivery", "webhook", "failures retry_at busy_by busy_until"),
   ...columns(KEPT, "automation", "id workspace_id place_id created_at version"),
   ...columns("told as cause with paused_at", "automation", "pause_reason"),
+  ...columns("told as the actor", "webhook", "token_id token_name"),
+  ...columns("told as the actor", "automation", "token_id token_name"),
   ...columns("follows from the rule", "automation", "watches active_since"),
   ...columns(KEPT, "task_status", "id workspace_id created_at version"),
   ...columns(KEPT, "task_type", "id workspace_id created_at version"),

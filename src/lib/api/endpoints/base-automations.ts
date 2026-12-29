@@ -15,6 +15,7 @@ import { listQuery } from "../query";
 import {
   AUTOMATION_CORE_FIELDS,
   automationSchema,
+  RULE_OUTLIVES,
   RUN_CORE_FIELDS,
   runSchema,
 } from "./automatisierung";
@@ -194,9 +195,8 @@ export const baseAutomationChangeSchema = z
 
 const AUTOMATIONS = "/api/v1/bases/{baseId}/automations";
 const AUTOMATION = `${AUTOMATIONS}/{automationId}`;
-const RIGHTS = `Needs the permission to manage the base and a signed-in person, a token answers 403. ${BASE_NOT_PROTECTED}`;
-const READ_RIGHTS =
-  "Needs the permission to manage the base, a token may read.";
+const RIGHTS = `Needs the permission to manage the base, and of a token the level manage for bases. ${BASE_NOT_PROTECTED}`;
+const READ_RIGHTS = "Needs the permission to manage the base.";
 const nextCursor = z.string().nullable();
 
 export const baseAutomationEndpoints: Endpoint[] = [
@@ -214,6 +214,7 @@ export const baseAutomationEndpoints: Endpoint[] = [
   {
     method: "POST",
     path: AUTOMATIONS,
+    right: "automate",
     summary: "Add a rule to a base",
     description: [
       `When the trigger happens to an entry of the table, the action is carried out, at most ${MAX_AUTOMATIONS} rules per base. ${RIGHTS} A trigger or action that cannot be used answers 400 with field trigger or action.`,
@@ -221,6 +222,7 @@ export const baseAutomationEndpoints: Endpoint[] = [
       "A button is pressed with POST on an entry, see there. A press that stands for the same rule and entry as one that waits or one of the last five seconds is that one.",
       "A day is reached at its beginning in the time zone of the base, once per rule, entry and day. Days from before the rule was switched on are over.",
       "The rule acts for the account that created or changed it last, never with more rights than that one has at that moment. Without the permission to manage the base, or once what it names is out of reach, it pauses with pauseReason. While the base is archived or the base or the table is in the trash it rests and goes on afterwards, without what came in between.",
+      RULE_OUTLIVES,
       "Each occasion is carried out exactly once and listed in the runs. What a rule does sets off no rule, and an import sets off none.",
     ].join("\n\n"),
     params: baseParamsSchema,
@@ -239,8 +241,9 @@ export const baseAutomationEndpoints: Endpoint[] = [
   {
     method: "PATCH",
     path: AUTOMATION,
+    right: "automate",
     summary: "Change a rule of a base or switch it off and on",
-    description: `${RIGHTS} From then on the rule acts for this account. What still waits is dropped. A trigger or action that cannot be used answers 400 with field trigger or action, also when the rule is switched on.`,
+    description: `${RIGHTS} From then on the rule acts for this account. What still waits is dropped. ${RULE_OUTLIVES} A trigger or action that cannot be used answers 400 with field trigger or action, also when the rule is switched on.`,
     params: baseAutomationParamsSchema,
     body: baseAutomationChangeSchema,
     responses: { 200: ruleSchema },
@@ -249,7 +252,7 @@ export const baseAutomationEndpoints: Endpoint[] = [
   {
     method: "DELETE",
     path: AUTOMATION,
-    right: "delete",
+    right: "automate",
     summary: "Delete a rule of a base with its log",
     description: `${RIGHTS} Needs the version in If-Match.`,
     params: baseAutomationParamsSchema,

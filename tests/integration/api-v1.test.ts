@@ -113,7 +113,7 @@ describe("GET /api/v1/me", () => {
         name: `ok ${run}`,
         readOnly: false,
         levels: { projects: "manage", knowledge: "manage", bases: "manage" },
-        rights: { delete: true, export: true, import: true },
+        rights: { delete: true, export: true, import: true, automate: false },
         scope: null,
         excludesPersonal: false,
         expiresAt: null,

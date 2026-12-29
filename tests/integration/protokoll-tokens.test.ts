@@ -338,6 +338,37 @@ describe("a new token", () => {
     expect(ended.own).toMatchObject([{ before: WHOLE, after: null }]);
   });
 
+  it("tells of the right to automate only where it is turned on", async () => {
+    const automating = { ...WHOLE, granted: ["automate"] };
+    const choice = {
+      ...{ name: "Automat", allWorkspaces: true, workspaceIds: [] },
+      ...{ projectIds: [], teamspaceIds: [], baseIds: [] },
+      levels: everywhere,
+    };
+    let id = "";
+    const made = await toldBy(async () => {
+      id = await create("member", "Automat", {
+        ...{ readOnly: undefined, levels: everywhere, rights: all },
+      });
+    });
+    expect(made.own.map((it) => it.after)).toEqual([WHOLE]);
+    const turn = (version: number, automate: boolean, confirmed?: string[]) =>
+      changeApiToken(as("member"), id, {
+        ...{ ...choice, version, confirmed },
+        rights: { ...all, automate },
+      });
+    expect(await turn(1, true)).toEqual({
+      status: "needs_confirmation",
+      gains: [{ kind: "right", right: "automate" }],
+    });
+    const on = await toldBy(() => turn(1, true, ["right:automate"]));
+    expect(on.own).toMatchObject([{ before: WHOLE, after: automating }]);
+    const off = await toldBy(() => turn(2, false));
+    expect(off.own.map(({ before, after }) => [before, after])).toEqual([
+      [automating, WHOLE],
+    ]);
+  });
+
   it("only for a personal area leaves no trace", async () => {
     expect(
       await toldBy(async () => {

@@ -311,7 +311,7 @@ const CREATED = { type: "task.created" };
 const NOTIFY = { type: "notify", accountId: null };
 
 describe("managing", () => {
-  it("is for managers in person, and a token only reads", async () => {
+  it("is for managers, and a token without the right only reads", async () => {
     const own = await addRule(CREATED, HIGH);
     expect(own).toMatchObject({
       projectId: projects.a,
@@ -352,7 +352,7 @@ describe("managing", () => {
       await refusal(
         await send(method, path, "managerToken", payload, version),
         403,
-        "token_not_allowed",
+        "token_right_missing",
       );
     }
     // A rule is only found in its own project.
