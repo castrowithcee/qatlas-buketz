@@ -145,7 +145,7 @@ const runItem = (
     href: baseEntryPath(workspaceId, baseId, run.object.tableId, run.object.id),
   },
   by: run.pressedBy
-    ? `Gedrückt von ${run.pressedBy.name}${run.pressedByToken ? ` über den Token „${run.pressedByToken}“` : ""}`
+    ? `Gedrückt von ${run.pressedBy.name}${run.pressedByToken ? ` über den Agent „${run.pressedByToken}“` : ""}`
     : undefined,
 });
 

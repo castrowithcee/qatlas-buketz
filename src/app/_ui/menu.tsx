@@ -40,6 +40,8 @@ export type MenuItem = {
   group?: string;
   /** Destroys something. */
   danger?: boolean;
+  /** Says something and cannot be chosen. */
+  info?: boolean;
   /** Keys that do the same, in the notation of `aria-keyshortcuts`. */
   shortcut?: string;
 };
@@ -67,38 +69,47 @@ export function MenuItems({
     if (run && run[0]!.group === item.group && !item.separated) run.push(item);
     else runs.push([item]);
   }
-  const button = (item: MenuItem) => (
-    <button
-      key={item.id}
-      type="button"
-      role={
-        item.checked === undefined
-          ? "menuitem"
-          : item.toggle
-            ? "menuitemcheckbox"
-            : "menuitemradio"
-      }
-      aria-checked={item.checked}
-      aria-haspopup={item.more ? "menu" : undefined}
-      aria-keyshortcuts={item.shortcut}
-      data-keep={item.keep || undefined}
-      data-danger={item.danger || undefined}
-      disabled={item.disabled}
-      onClick={() => onSelect(item)}
-      className={`${menuItem} disabled:opacity-60 ${item.danger ? "text-negative" : ""}`}
-    >
-      {item.sign ??
-        (item.icon && (
-          <Icon
-            name={item.icon}
-            className={`size-4 ${item.danger ? "" : "text-muted"}`}
-          />
-        ))}
-      <span className="min-w-0 flex-1 break-words">{item.label}</span>
-      {item.checked && <Icon name="check" />}
-      {item.more && <Icon name="chevron" className="size-3 -rotate-90" />}
-    </button>
-  );
+  const button = (item: MenuItem) =>
+    item.info ? (
+      <div
+        key={item.id}
+        role="presentation"
+        className="text-muted px-[0.5625rem] py-1 text-xs break-words max-md:px-3 max-md:text-sm"
+      >
+        {item.label}
+      </div>
+    ) : (
+      <button
+        key={item.id}
+        type="button"
+        role={
+          item.checked === undefined
+            ? "menuitem"
+            : item.toggle
+              ? "menuitemcheckbox"
+              : "menuitemradio"
+        }
+        aria-checked={item.checked}
+        aria-haspopup={item.more ? "menu" : undefined}
+        aria-keyshortcuts={item.shortcut}
+        data-keep={item.keep || undefined}
+        data-danger={item.danger || undefined}
+        disabled={item.disabled}
+        onClick={() => onSelect(item)}
+        className={`${menuItem} disabled:opacity-60 ${item.danger ? "text-negative" : ""}`}
+      >
+        {item.sign ??
+          (item.icon && (
+            <Icon
+              name={item.icon}
+              className={`size-4 ${item.danger ? "" : "text-muted"}`}
+            />
+          ))}
+        <span className="min-w-0 flex-1 break-words">{item.label}</span>
+        {item.checked && <Icon name="check" />}
+        {item.more && <Icon name="chevron" className="size-3 -rotate-90" />}
+      </button>
+    );
   // One flat list, so that an item that stays keeps its element and with it the focus.
   return runs.flatMap((run, at) => {
     const { group, separated, id: first } = run[0]!;

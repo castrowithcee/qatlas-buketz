@@ -60,6 +60,7 @@ export async function LinkSection({
   title,
   only,
   addKinds = [],
+  quiet = false,
 }: {
   actor: Actor;
   workspaceId: string;
@@ -69,6 +70,8 @@ export async function LinkSection({
   only?: readonly LinkKind[];
   /** What can be linked by hand, offered to who may edit the object. */
   addKinds?: ("page" | "task" | "board")[];
+  /** Nothing until there is a link or the menu asks for one, see LinkList. */
+  quiet?: boolean;
 }) {
   const overview = await getLinkOverview(actor, kind, id, only);
   if (!overview) return null;
@@ -109,6 +112,7 @@ export async function LinkSection({
         hidden={hidden}
         more={more}
         addKinds={add}
+        quiet={quiet}
       />
       {showsBoards(kind) && (
         <FollowBoards

@@ -69,6 +69,13 @@ async function main(path: string, who: Name = "anna"): Promise<string> {
     .replace(/<script[\s\S]*?<\/script>/g, "");
 }
 
+/** Everything a page brings, also what its menus get as data. */
+async function whole(path: string, who: Name = "anna"): Promise<string> {
+  const response = await get(path, who);
+  expect(response.status, `${who} ${path}`).toBe(200);
+  return response.text();
+}
+
 async function api<T>(
   method: string,
   url: string,
@@ -228,8 +235,9 @@ describe.each(["project", "teamspace"] as const)(
       await put(page.id, 1, "Ein neuer Satz\n", agent());
       const step = newest(page.id, "agent");
 
-      expect(await main(pagePath(where, page.id))).toContain(
-        `href="${historyPath(where, page.id)}"`,
+      // Its menu leads there.
+      expect(await whole(pagePath(where, page.id))).toContain(
+        historyPath(where, page.id),
       );
       const list = await main(historyPath(where, page.id));
       expect(list).toContain(`Agent ‚Nachtlauf ${run}‘ für Name anna`);
@@ -381,7 +389,7 @@ describe("access", () => {
     ];
     for (const who of ["reader", "writer", "outsider"] as const) {
       if (who !== "outsider") {
-        expect(await main(pagePath("project", page.id), who)).not.toContain(
+        expect(await whole(pagePath("project", page.id), who)).not.toContain(
           "/verlauf",
         );
       }

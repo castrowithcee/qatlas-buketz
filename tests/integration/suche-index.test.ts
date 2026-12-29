@@ -155,7 +155,7 @@ describe("the entries", () => {
       sql(`SELECT token_name FROM app.search_entry WHERE object_id = '${id}';`);
     expect(name()).toBe("nur w2");
     sql(
-      `UPDATE app.api_token SET name = 'anders' WHERE id = '${tokens.onlyW2}';`,
+      `UPDATE app.agent SET name = 'anders' WHERE id = (SELECT agent_id FROM app.api_token WHERE id = '${tokens.onlyW2}');`,
     );
     expect(name()).toBe("anders");
 

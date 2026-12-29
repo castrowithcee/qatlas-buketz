@@ -34,7 +34,8 @@ export function PlacePage({
   children: ReactNode;
 }) {
   return (
-    <main className="flex w-full min-w-0 flex-col">
+    // A single page brings its own line with the way to it, see PageHead.
+    <main className="flex w-full min-w-0 flex-col has-[[data-single-page]]:[&>[data-place-head]]:hidden">
       <PlaceHead>
         <div className="px-4 py-1 md:px-6 md:py-2.5">{header}</div>
         {tabs ?? <div className="border-line border-b" />}

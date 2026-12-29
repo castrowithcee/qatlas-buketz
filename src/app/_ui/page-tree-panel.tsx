@@ -103,7 +103,7 @@ export function PageTreePanel({
       <div
         data-flush
         // As high as the window below the head of the place.
-        className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] grid-rows-[auto_1fr] md:min-h-[calc(100dvh-8.5rem)]"
+        className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] grid-rows-[auto_1fr] md:min-h-[calc(100dvh-8.5rem)] md:has-[[data-single-page]]:min-h-dvh"
       >
         {column && isOpen && (
           <aside

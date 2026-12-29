@@ -389,7 +389,7 @@ describe("comments on an entry", () => {
     const written = await comment(bot, ref);
     const rename = (name: string) =>
       admin(
-        `UPDATE app.api_token SET name = '${name}' WHERE id = '${tokens.commenter.id}';`,
+        `UPDATE app.agent SET name = '${name}' WHERE id = (SELECT agent_id FROM app.api_token WHERE id = '${tokens.commenter.id}');`,
       );
     rename("Gelöschtes Token");
     try {
