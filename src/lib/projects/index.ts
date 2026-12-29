@@ -96,7 +96,9 @@ export type Project = ProjectDetails & {
 };
 
 export type CreateProjectResult =
-  | { status: "created"; project: { id: string; name: string } }
+  | { status: "created"; project: Project }
+  /** No member of the workspace. */
+  | { status: "not_found" }
   | { status: "forbidden" | "invalid_name" | NewResponsibleGroupRefusal };
 
 /**
@@ -113,10 +115,15 @@ export async function createProject(
 ): Promise<CreateProjectResult> {
   const name = normalizeProjectName(rawName);
   if (!name) return { status: "invalid_name" };
-  if (!UUID.test(workspaceId)) return { status: "forbidden" };
+  if (!UUID.test(workspaceId)) return { status: "not_found" };
   const id = randomUUID();
 
-  return withActingAccount(actor, async (client) => {
+  return withActingAccount<CreateProjectResult>(actor, async (client) => {
+    const member = await client.query<{ allowed: boolean }>(
+      "SELECT app.is_workspace_member($1) AS allowed",
+      [workspaceId],
+    );
+    if (!member.rows[0]!.allowed) return { status: "not_found" };
     if (
       !(await clientHasWorkspacePermission(
         client,
@@ -125,7 +132,7 @@ export async function createProject(
       )) ||
       (responsibleGroup && actor.tokenId !== undefined)
     ) {
-      return { status: "forbidden" as const };
+      return { status: "forbidden" };
     }
     const refused =
       responsibleGroup &&
@@ -139,8 +146,9 @@ export async function createProject(
     if (responsibleGroup) {
       await addNewResponsibleGroup(client, id, responsibleGroup);
     }
-    await recordProject(client, { id, workspaceId, version: 1 });
-    return { status: "created" as const, project: { id, name } };
+    const project = (await selectProject(client, id))!;
+    await recordProject(client, project);
+    return { status: "created", project };
   });
 }
 

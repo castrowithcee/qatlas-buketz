@@ -17,8 +17,16 @@ import {
   selectFields,
 } from "@/lib/api/query";
 import { apiRoute } from "@/lib/api/route";
-import { createOwnProject, listProjectsPage } from "@/lib/projects";
+import {
+  createOwnProject,
+  createProject,
+  listProjectsPage,
+} from "@/lib/projects";
 import { toAnswer } from "@/app/api/v1/projects/answer";
+import {
+  refuseTokenForGroup,
+  throwResponsibleGroupRefusal,
+} from "@/app/api/v1/responsible-group";
 
 export const dynamic = "force-dynamic";
 
@@ -85,8 +93,14 @@ export const POST = apiRoute(
       params,
       "parameter",
     );
-    const { name } = await parseBody(projectCreationSchema, request);
-    const result = await createOwnProject(auth.actor, workspaceId, name);
+    const { name, personal, responsibleGroup } = await parseBody(
+      projectCreationSchema,
+      request,
+    );
+    refuseTokenForGroup(auth.actor, responsibleGroup);
+    const result = personal
+      ? await createOwnProject(auth.actor, workspaceId, name)
+      : await createProject(auth.actor, workspaceId, name, responsibleGroup);
     switch (result.status) {
       case "created":
         return Response.json(toAnswer(result.project), { status: 201 });
@@ -94,12 +108,20 @@ export const POST = apiRoute(
         throw errors.notFound();
       case "forbidden":
         throw errors.forbidden(
-          "The account may not have a personal area in this workspace, or the token leaves it out.",
+          personal
+            ? "The account may not have a personal area in this workspace, or the token leaves it out."
+            : "The account may not create projects in this workspace.",
         );
       case "invalid_name":
         throw errors.invalidRequest(
           "The name is empty or longer than 100 characters.",
           "name",
+        );
+      default:
+        return throwResponsibleGroupRefusal(
+          "project",
+          result.status,
+          "responsibleGroup",
         );
     }
   },
