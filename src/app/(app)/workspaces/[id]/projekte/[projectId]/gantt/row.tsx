@@ -131,7 +131,7 @@ export function Row({
 }) {
   const { task, bar, elsewhere } = row;
   const { canEdit } = projectOf(place, task);
-  const { mark } = statusOf(task, source);
+  const { mark, color } = statusOf(task, source);
   const facts = factsOf(row, source);
   const href = taskPath(place.workspaceId, projectIdOf(place, task), task.id);
   const isClosed = task.statusCategory !== "open";
@@ -150,7 +150,11 @@ export function Row({
           {task.milestone ? (
             <Icon name="milestone" className={`${SPARE} size-4 fill-current`} />
           ) : (
-            <StatusSign mark={mark} className={`${SPARE} size-4`} />
+            <StatusSign
+              mark={mark}
+              color={color}
+              className={`${SPARE} size-4`}
+            />
           )}
           <Link
             href={href}
@@ -187,6 +191,7 @@ export function Row({
           title={task.title}
           isMilestone={task.milestone}
           mark={mark}
+          statusColor={color}
           isLate={isOverdue(task, source)}
           href={href}
           facts={facts}

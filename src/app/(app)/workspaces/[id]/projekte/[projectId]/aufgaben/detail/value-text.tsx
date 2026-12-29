@@ -2,10 +2,13 @@ import type { ReactNode } from "react";
 import type { CatalogEntry } from "@/lib/catalogs";
 import { Avatar } from "@/app/_ui/actor";
 import { Chip } from "@/app/_ui/chip";
-import { Status, statusMark } from "@/app/_ui/status";
+import { Status, statusLook } from "@/app/_ui/status";
 import { displayValue, type Control, type Values } from "../values";
 
-export type StatusEntry = Pick<CatalogEntry, "id" | "active" | "category">;
+export type StatusEntry = Pick<
+  CatalogEntry,
+  "id" | "active" | "category" | "color"
+>;
 
 const PRIORITY_TONES = { urgent: "negative", high: "notice" } as const;
 
@@ -20,10 +23,8 @@ export function ChoiceText({
   statuses: StatusEntry[];
 }): ReactNode {
   if (control.name === "status") {
-    const category = statuses.find((status) => status.id === id)?.category;
-    if (!category) return name;
-    const mark = statusMark(statuses, id, category);
-    return <Status name={name} category={category} mark={mark} />;
+    const look = statusLook(statuses, id);
+    return look ? <Status name={name} {...look} /> : name;
   }
   if (control.name === "assignee" || control.field?.type === "person") {
     return (

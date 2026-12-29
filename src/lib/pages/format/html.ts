@@ -37,6 +37,10 @@ export interface HtmlOptions {
   fileUrl?: (id: string) => string | undefined;
   /** The status of a task the reader may see, behind its title. */
   statuses?: (id: string) => string | undefined;
+  /** Colour and sign of that status, which make it a label. */
+  statusLooks?: (
+    id: string,
+  ) => { statusColor?: string; statusMark?: string } | undefined;
   /** Name of the project or teamspace of a target the reader may see, for its card. */
   places?: (kind: TitleKind, id: string) => string | undefined;
   /** The symbol of a target the reader may see. An icon needs `withSymbols` of the interface. */
@@ -157,6 +161,7 @@ const SCHEMA: Schema = {
       "dataBlock",
       "dataKind",
       "dataStatus",
+      "dataMark",
       "dataSymbol",
       ["dataOption", ...COLORS],
       ...colors,
@@ -290,8 +295,20 @@ function pointer(
   const shown = isAllowedUrl(href) ? link(href, [text(title)]) : text(title);
   const status = kind === "task" ? options.statuses?.(id) : undefined;
   if (!status) return shown;
-  const state = el("span", { dataStatus: "" }, [text(status)]);
+  const state = statusOfTask(status, id, options);
   return el("span", {}, [shown, text(" "), state]);
+}
+
+function statusOfTask(status: string, id: string, options: HtmlOptions) {
+  const look = options.statusLooks?.(id);
+  return el(
+    "span",
+    {
+      dataStatus: look?.statusColor ?? "",
+      ...(look?.statusMark && { dataMark: look.statusMark }),
+    },
+    [text(status)],
+  );
 }
 
 /** What stands before a title instead of the sign of its kind. Without the title there is nothing. */
@@ -415,9 +432,7 @@ function ownCard(node: Node, options: HtmlOptions): ElementContent[] {
   result.push(
     part("site", [
       text(place),
-      ...(status
-        ? [text(" · "), el("span", { dataStatus: "" }, [text(status)])]
-        : []),
+      ...(status ? [text(" · "), statusOfTask(status, target, options)] : []),
     ]),
   );
   return result;

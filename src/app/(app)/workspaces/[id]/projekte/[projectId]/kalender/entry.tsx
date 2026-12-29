@@ -35,7 +35,7 @@ export function CalendarEntry({
   isOutside?: boolean;
 }) {
   const { canEdit } = projectOf(place, task);
-  const { name, mark } = statusOf(task, source);
+  const { name, mark, color: statusColor } = statusOf(task, source);
   const entry = entryOf(task);
   const isClosed = task.statusCategory !== "open";
   const overdue = isOverdue(task, source);
@@ -72,7 +72,7 @@ export function CalendarEntry({
           <span className="sr-only">Meilenstein: </span>
         </span>
       ) : !project ? (
-        <StatusSign mark={mark} className={sign} />
+        <StatusSign mark={mark} color={statusColor} className={sign} />
       ) : (
         <Sign kind="project" id={project.id} color={color} className={sign} />
       )}

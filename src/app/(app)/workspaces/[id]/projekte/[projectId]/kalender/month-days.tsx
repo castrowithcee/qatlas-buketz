@@ -14,6 +14,7 @@ import {
 import { MenuPopover, type MenuItem } from "@/app/_ui/menu";
 import { StatusSign, type StatusMark } from "@/app/_ui/status";
 import { taskPath } from "@/lib/auth/routes";
+import type { Color } from "@/lib/catalogs/rules";
 import { useAddTask } from "./add-task";
 import { dayTasksAction } from "./day-actions";
 import { longDay } from "./address";
@@ -23,6 +24,7 @@ export type NamedTask = {
   id: string;
   title: string;
   mark: StatusMark;
+  color?: Color;
   projectId: string;
 };
 /** The tasks of a day as far as they are read, and how many there are. */
@@ -171,11 +173,11 @@ export function MonthDays({
   }
 
   const items: MenuItem[] = [
-    ...known.tasks.map(({ id, title, mark }) => ({
+    ...known.tasks.map(({ id, title, mark, color }) => ({
       id: `task:${id}`,
       label: (
         <span className="flex min-w-0 items-center gap-2">
-          <StatusSign mark={mark} />
+          <StatusSign mark={mark} color={color} />
           <span className="min-w-0 break-words">{title}</span>
         </span>
       ),
