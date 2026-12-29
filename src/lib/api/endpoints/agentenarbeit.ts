@@ -3,6 +3,7 @@ import {
   CLAIM_DEFAULT_MINUTES,
   CLAIM_MAX_MINUTES,
 } from "@/lib/agent-work/rules";
+import { INSTRUCTIONS_MAX_LENGTH } from "@/lib/instructions/text";
 import type { Endpoint } from "../contract";
 import { anyOf } from "../params";
 import {
@@ -51,11 +52,57 @@ export const nextTaskClaimSchema = claimDurationSchema.extend({
   assignee: oneOf(assigneeValue, FILTERS.assignee),
   agent: oneOf(agentValue, FILTERS.agent),
 });
+const INSTRUCTIONS = "/api/v1/me/instructions";
+const instructionsSourceSchema = z.object({
+  source: z.enum(["workspace", "project", "agent"]),
+  id: z.uuid().meta({ description: "Of the workspace, project or agent." }),
+  name: z.string(),
+  workspace: z.object({ id: z.uuid(), name: z.string() }).nullable().meta({
+    description:
+      "They apply to work in this workspace, those of a project to work in that project alone. null for those of the agent, which apply everywhere.",
+  }),
+  version: z.int().meta({
+    description: "Goes up with every change of the text.",
+  }),
+});
+
+export const instructionsQuerySchema = z.strictObject({
+  project: anyOf(
+    z.uuid(),
+    "The projects you work in, with the workspaces they belong to. One you do not see is left out.",
+  ),
+  workspace: anyOf(
+    z.uuid(),
+    "Workspaces you work in. Without project and workspace the answer has every workspace you reach and no project.",
+  ),
+});
+export const instructionsSchema = z.object({
+  precedence: z.string().meta({ description: "How to read them together." }),
+  next: z.string().meta({
+    description: "How to get those of the projects you work in.",
+  }),
+  instructions: z
+    .array(
+      instructionsSourceSchema.extend({
+        text: z.string().meta({
+          description: `Plain text, at most ${INSTRUCTIONS_MAX_LENGTH} characters.`,
+        }),
+      }),
+    )
+    .meta({
+      description:
+        "From the general to the specific: workspaces, projects, the agent. Only those with a text.",
+    }),
+});
+
 const nextTaskSchema = z.object({
   task: taskSchema
     .partial()
     .nullable()
     .meta({ description: "null when there is nothing to do." }),
+  instructions: z.array(instructionsSourceSchema).meta({
+    description: `Which instructions apply to work on the task, without their texts: of its workspace, of each of its projects that you see, and of the calling agent. If you do not hold one in this version, read GET ${INSTRUCTIONS} with the projects. Empty without a task.`,
+  }),
 });
 
 const NEXT_TASK = "/api/v1/next-task";
@@ -67,6 +114,16 @@ const CLAIMANT =
   "For whoever claimed it: the same token, or the account in person, also for its agents. Everybody else needs the permission to manage a project of the task. 404 when nobody has claimed the task.";
 
 export const agentenarbeitEndpoints: Endpoint[] = [
+  {
+    method: "GET",
+    path: INSTRUCTIONS,
+    summary: "The instructions for the calling agent",
+    description:
+      "Read them before you start to work, and follow them. People write them for a workspace, for a project and for a single agent. All of them apply together. Where they contradict each other the more specific one counts: agent before project before workspace. Only of what you may read, anything else is left out without a word. With a session there are none of an agent.",
+    query: instructionsQuerySchema,
+    revalidates: true,
+    responses: { 200: instructionsSchema },
+  },
   {
     method: "GET",
     path: NEXT_TASK,

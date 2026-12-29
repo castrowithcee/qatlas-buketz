@@ -589,14 +589,16 @@ INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id)
   });
 
   it("never lets a right end and the agent be entered at the same time", async () => {
-    const agent = await newAgent("member", "Gleichzeitig");
+    // Connected elsewhere all along, so that the end of the other token is the end of its right.
+    const agent = await newAgent("member", "Gleichzeitig", {
+      projectIds: [second],
+    });
     for (let round = 0; round < 3; round += 1) {
       const task = await newTask(actor("member"));
       const spare = await addToken("member", agent.id);
       await Promise.all([
         enter(actor("member"), task.id, agent.id),
-        revoke("member", round === 0 ? agent : spare),
-        ...(round === 0 ? [revoke("member", spare)] : []),
+        revoke("member", spare),
       ]);
       expect(await agentOf(task.id)).toBeNull();
     }
@@ -674,7 +676,7 @@ describe("a task that also lies in a personal area", () => {
 
 describe("the tasks of an agent", () => {
   const next = async (who: Actor, filter: NextTaskFilter = {}) =>
-    (await getNextTask(who, { project: [work], ...filter }, ["id"]))?.id ??
+    (await getNextTask(who, { project: [work], ...filter }, ["id"])).task?.id ??
     null;
   const made = {} as Record<"one" | "two" | "theirs" | "free", string>;
 
@@ -742,7 +744,7 @@ describe("the tasks of an agent", () => {
       }
     }
     const claim = async (who: Agent) =>
-      (await claimNextTask(who.actor, { project: [race] }, 5, ["id"]))?.id;
+      (await claimNextTask(who.actor, { project: [race] }, 5, ["id"])).task?.id;
     const taken = await Promise.all(
       [mine.one, mine.one, mine.one, mine.two, mine.two, mine.two].map(claim),
     );

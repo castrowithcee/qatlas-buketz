@@ -2,6 +2,10 @@ import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
 import {
+  selectTaskInstructions,
+  type InstructionsSource,
+} from "@/lib/instructions";
+import {
   ACTING_AGENT_SQL,
   DEADLINE_END_SQL,
   DEPENDENCY_SQL,
@@ -92,15 +96,32 @@ async function selectNext(
   return result.rows[0]?.id ?? null;
 }
 
-/** The named fields of the next task, null when there is nothing to do. Changes nothing. */
+export type NextTask = {
+  /** Null when there is nothing to do. */
+  task: Partial<Task> | null;
+  /** Which instructions apply to work on it, see src/lib/instructions. Empty without a task. */
+  instructions: InstructionsSource[];
+};
+const NOTHING: NextTask = { task: null, instructions: [] };
+
+const withInstructions = async (
+  client: PoolClient,
+  id: string,
+  fields: readonly TaskField[],
+): Promise<NextTask> => ({
+  task: await selectTask(client, id, fields),
+  instructions: await selectTaskInstructions(client, id),
+});
+
+/** The next task with the named fields. Changes nothing. */
 export function getNextTask(
   actor: Actor,
   filter: NextTaskFilter,
   fields: readonly TaskField[] = TASK_FIELDS,
-): Promise<Partial<Task> | null> {
+): Promise<NextTask> {
   return withActingAccount(actor, async (client) => {
     const id = await selectNext(client, actor, filter);
-    return id ? selectTask(client, id, fields) : null;
+    return id ? withInstructions(client, id, fields) : NOTHING;
   });
 }
 
@@ -110,15 +131,15 @@ export function claimNextTask(
   filter: NextTaskFilter,
   minutes: number,
   fields: readonly TaskField[] = TASK_FIELDS,
-): Promise<Partial<Task> | null> {
+): Promise<NextTask> {
   return withActingAccount(actor, async (client) => {
     for (;;) {
       const id = await selectNext(client, actor, filter);
-      if (!id) return null;
+      if (!id) return NOTHING;
       // Refused only when somebody else claimed or changed the task since the choice. The claim
       // waits for their commit, so the next choice sees it.
       const { status } = await addClaim(client, id, minutes);
-      if (status === "claimed") return selectTask(client, id, fields);
+      if (status === "claimed") return withInstructions(client, id, fields);
     }
   });
 }
