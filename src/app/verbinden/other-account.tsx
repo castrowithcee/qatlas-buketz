@@ -20,7 +20,7 @@ export function OtherAccount({
     <>
       <Button
         look="quiet"
-        className="self-start text-sm underline"
+        className="-ml-3 self-start text-sm underline"
         disabled={busy}
         onClick={signOut}
       >

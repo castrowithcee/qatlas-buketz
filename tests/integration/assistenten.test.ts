@@ -21,7 +21,6 @@ import {
   CLAUDE,
   CLAUDE_CODE,
   fakeAssistant,
-  fetchFakeDocument,
   strangeKey,
 } from "../fake-assistants";
 import { MODERN, messageOf, rpc, type Answer } from "./mcp-client";
@@ -45,7 +44,9 @@ import { baseUrl, psql } from "./stack";
 // Assistants sign in with the real Better Auth and the real database. The server they talk to runs in this process: that
 // of the stack would ask the providers of the assistants for their documents, and has no way around that.
 vi.mock("@/lib/db", async () => import("./psql-db"));
-vi.mock("@/lib/assistants/fetch", () => ({ fetchDocument: fetchFakeDocument }));
+vi.mock("@/lib/assistants/fetch", async () => ({
+  fetchDocument: (await import("../fake-assistants")).fetchFakeDocument,
+}));
 
 const ORIGIN = "https://buketz.test";
 const SECRET = "s".repeat(40);
