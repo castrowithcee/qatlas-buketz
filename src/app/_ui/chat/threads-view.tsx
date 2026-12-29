@@ -14,7 +14,7 @@ import { repliesText, replyCount } from "./chat-text";
 import { useToday } from "./conversation-view";
 import { Faces } from "./message-item";
 import { momentOf } from "./message-rows";
-import { previewText } from "./message-text";
+import { messagePreview } from "./message-text";
 import { createStore } from "./store";
 import { NO_THREADS } from "./thread-list";
 import { NO_THREAD_PAGES, type ThreadPages } from "./thread-pages";
@@ -149,7 +149,7 @@ function ThreadLink({
       >
         {message.body === null
           ? "Nachricht gelöscht"
-          : previewText(message.body, window.location.origin)}
+          : messagePreview(message, window.location.origin)}
       </span>
       <span className="text-muted flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-sm">
         <Faces people={people} />

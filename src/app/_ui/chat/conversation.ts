@@ -69,9 +69,10 @@ export type Conversation = Store<ConversationState> & {
   lookAt: (position: number) => void;
   /** Only when the messages up to the position are in sight, in a window that has the focus. */
   seen: (position: number) => void;
-  send: (body: string) => void;
+  send: Outbox["add"];
   resend: (id?: string) => void;
   discard: (id: string) => void;
+  dropFile: Outbox["dropFile"];
   /** Gives a message another text, based on the version the person saw. */
   change: (message: ChatMessage, body: string) => Promise<AmendResult>;
   remove: (message: ChatMessage) => Promise<AmendResult>;
@@ -425,12 +426,13 @@ export function createConversation({
       look = position;
     },
     seen: (position) => seen(Math.min(position, last)),
-    send(body) {
-      outbox.add(body);
+    send(body, files) {
+      outbox.add(body, files);
       void toEnd();
     },
     resend: outbox.resend,
     discard: outbox.discard,
+    dropFile: outbox.dropFile,
     change: amend,
     remove: (message) => amend(message, null),
     close() {

@@ -91,7 +91,7 @@ async function start(server: Server, { guest = false } = {}) {
 async function open(server: Server, options?: { guest?: boolean }) {
   await start(server, options);
   render(
-    <ChatFrame workspaceId="w" accountId={ME}>
+    <ChatFrame workspaceId="w" accountId={ME} maxFileBytes={100}>
       <ChannelView
         workspaceId="w"
         account={{ id: ME, name: "Mira" }}

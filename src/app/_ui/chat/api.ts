@@ -28,7 +28,7 @@ export type WrittenMessage = Omit<ChatMessage, "body" | "files"> & {
 export const wholeMessage = (
   written: WrittenMessage,
   body: string | null,
-  before: ChatMessage["files"],
+  before: readonly { id: string | null; name: string }[],
 ): ChatMessage => ({
   ...written,
   body,
@@ -42,6 +42,7 @@ export type ReadState = {
   lastPosition: number;
   unread: number;
 };
+export type ChatFile = ChatMessage["files"][number];
 /** The message that a thread hangs on, with how far the account has read its replies. */
 export type ChatThread = Omit<Thread, "message"> & { message: ChatMessage };
 export type { ChatLinkTarget, ChatPerson, NamedObject, ThreadReadState };
@@ -71,6 +72,10 @@ export class ChatError extends Error {
   }
 }
 
+/** Codes of failures that no answer of the server is behind: files are missing, or the message before. */
+export const NOT_UPLOADED = "not_uploaded";
+export const HELD_BACK = "held_back";
+
 /** Whether the same may work later, so that it is no answer to what was asked. */
 export const isMomentary = (error: unknown) =>
   !(error instanceof ChatError) ||
@@ -81,6 +86,8 @@ export const isStatus = (error: unknown, status: number) =>
   error instanceof ChatError && error.status === status;
 
 const ANSWER_TIMEOUT_MS = 20_000;
+/** The server copies the whole content before it answers. */
+const COPY_TIMEOUT_MS = 5 * 60_000;
 const CHANNELS_PER_PAGE = 100;
 const CHANGES_PER_PAGE = 100;
 const MEMBERS_PER_PAGE = 100;
@@ -124,7 +131,7 @@ async function ask<T>(path: string, init: RequestInit = {}): Promise<T> {
   try {
     response = await fetch(path, {
       ...init,
-      signal: AbortSignal.timeout(ANSWER_TIMEOUT_MS),
+      signal: init.signal ?? AbortSignal.timeout(ANSWER_TIMEOUT_MS),
     });
     answer = response.status === 204 ? null : await response.json();
   } catch {
@@ -371,7 +378,7 @@ export function chatApi(workspaceId: string) {
       ask<ChatMessage>(`${messages(channelId)}/${messageId}`),
     write: (
       channelId: string,
-      message: { id: string; body: string },
+      message: { id: string; body: string; files?: string[] },
       threadId: string | null = null,
     ) => send<WrittenMessage>("POST", log(channelId, threadId), message),
     change: (
@@ -383,6 +390,21 @@ export function chatApi(workspaceId: string) {
         "PATCH",
         `${messages(channelId)}/${messageId}`,
         change,
+      ),
+    /** Takes a file for a message by POST. */
+    filesUrl: (channelId: string) => `${channels}/${channelId}/files`,
+    /** Copies a file of a message into a project or teamspace and tells the id of the copy. */
+    storeFile: (
+      channelId: string,
+      fileId: string,
+      place: { kind: "project" | "teamspace"; id: string },
+      folderId: string | null,
+    ) =>
+      send<{ id: string }>(
+        "POST",
+        `${channels}/${channelId}/files/${fileId}/copy`,
+        { [`${place.kind}Id`]: place.id, folderId },
+        { signal: AbortSignal.timeout(COPY_TIMEOUT_MS) },
       ),
     remove: (channelId: string, messageId: string, version: number) =>
       send<WrittenMessage>(

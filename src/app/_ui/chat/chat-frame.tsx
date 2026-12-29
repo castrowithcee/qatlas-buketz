@@ -14,6 +14,10 @@ import { createStore } from "./store";
 /** The channel that the page shows, for the list beside it. */
 const Opened = createContext(createStore<string | null>(null));
 
+const MaxFileBytes = createContext(0);
+/** The size of the largest file that the server takes. */
+export const useMaxFileBytes = () => use(MaxFileBytes);
+
 export function useShowOpened(channelId: string) {
   const opened = use(Opened);
   useEffect(() => {
@@ -60,10 +64,12 @@ function useKeyboardRoom() {
 export function ChatFrame({
   workspaceId,
   accountId,
+  maxFileBytes,
   children,
 }: {
   workspaceId: string;
   accountId: string;
+  maxFileBytes: number;
   children: ReactNode;
 }) {
   const main = useKeyboardRoom();
@@ -79,7 +85,7 @@ export function ChatFrame({
           accountId={accountId}
           opened={opened}
         />
-        {children}
+        <MaxFileBytes value={maxFileBytes}>{children}</MaxFileBytes>
       </main>
     </Opened>
   );

@@ -921,7 +921,7 @@ export const chatEndpoints: Endpoint[] = [
     method: "POST",
     path: `${MESSAGE}/task`,
     summary: "Make a task from a message",
-    description: `Or from a reply, whoever wrote it. The task has the first line of the text as its title, and in its description the text and a link to the message, which only leads there for whoever may read the channel. It gets the first open status and the default values of the project. From then on the message names it in links, for whoever does not see it without access. Its text, version and time of the last edit stay. A message has one such task that is not in the trash: for another one the answer is 409 task_exists, with the task when the account sees it. It has to be able to edit in the project, otherwise 403, and a project that it does not see answers 400. A deleted message answers 409. ${IN_IT} ${IN_PERSON}`,
+    description: `Or from a reply, whoever wrote it. The task has the first line of the text as its title, without a text the name of the first file, and in its description the text and a link to the message, which only leads there for whoever may read the channel. The files stay with the message. It gets the first open status and the default values of the project. From then on the message names it in links, for whoever does not see it without access. Its text, version and time of the last edit stay. A message has one such task that is not in the trash: for another one the answer is 409 task_exists, with the task when the account sees it. It has to be able to edit in the project, otherwise 403, and a project that it does not see answers 400. A deleted message answers 409. ${IN_IT} ${IN_PERSON}`,
     params: chatMessageParamsSchema,
     body: chatTaskCreationSchema,
     responses: {

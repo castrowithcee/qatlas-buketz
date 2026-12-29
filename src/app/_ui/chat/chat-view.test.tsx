@@ -111,7 +111,7 @@ async function start(server: Server): Promise<WorkspaceChat> {
   return chat;
 }
 const view = (channel: ChatChannel, messageId: string | null = null) => (
-  <ChatFrame workspaceId="w" accountId={ME}>
+  <ChatFrame workspaceId="w" accountId={ME} maxFileBytes={100}>
     <ChannelView
       key={channel.id}
       workspaceId="w"
@@ -647,14 +647,18 @@ describe("what a message names", () => {
     const { rerender } = await open(server);
     write("Siehe hier");
     field().setSelectionRange(5, 5);
-    fireEvent.click(screen.getByRole("button", { name: "Verlinken" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Anhängen oder verlinken" }),
+    );
     await wait(200);
-    const search = popover("Verlinken").getByRole("combobox", { hidden: true });
+    const search = popover("Anhängen oder verlinken").getByRole("combobox", {
+      hidden: true,
+    });
     expect(document.activeElement).toBe(search);
     fireEvent.change(search, { target: { value: "Preis" } });
     await wait(200);
     expect(
-      popover("Verlinken")
+      popover("Anhängen oder verlinken")
         .getAllByRole("option", { hidden: true })
         .map(({ textContent }) => textContent),
     ).toEqual(["PreislisteDatei in Website"]);
@@ -923,7 +927,7 @@ describe("the list of channels", () => {
       : "/workspaces/w/chat";
     const element = (id: string | null) =>
       id === null ? (
-        <ChatFrame workspaceId="w" accountId={ME}>
+        <ChatFrame workspaceId="w" accountId={ME} maxFileBytes={100}>
           <ChatStart workspaceId="w" account={{ id: ME, name: "Mira" }} />
         </ChatFrame>
       ) : (
@@ -1171,7 +1175,7 @@ describe("a thread beside its channel", () => {
     location.pathname = "/workspaces/w/chat/threads";
     await start(server);
     render(
-      <ChatFrame workspaceId="w" accountId={ME}>
+      <ChatFrame workspaceId="w" accountId={ME} maxFileBytes={100}>
         <ThreadsView workspaceId="w" accountId={ME} />
       </ChatFrame>,
     );

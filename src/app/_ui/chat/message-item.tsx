@@ -7,7 +7,8 @@ import { Button } from "../button";
 import { COPY } from "../copy-link";
 import { Icon } from "../icons";
 import { Menu, type MenuItem } from "../menu";
-import type { ChatMessage, ChatPerson } from "./api";
+import { useUploads } from "../uploads/uploads";
+import type { ChatFile, ChatMessage, ChatPerson } from "./api";
 import { problemText, repliesText } from "./chat-text";
 import { LinkCards } from "./link-cards";
 import { linkKey, type LinkTargets } from "./link-targets";
@@ -18,7 +19,11 @@ import {
   showNamed,
   useLinkTargets,
 } from "./message-links";
+import { MessageFiles, type FileAction } from "./message-files";
 import type { MessageRow } from "./message-rows";
+import type { OutgoingMessage } from "./outbox";
+import { PendingFileList } from "./pending-file-list";
+import { stateOf, type PendingFile, type PendingFiles } from "./pending-files";
 import { ReactionBar } from "./reaction-bar";
 import { timeOf } from "./message-rows";
 
@@ -27,6 +32,9 @@ export type MessageActions = {
   pick: (action: MessageAction, message: ChatMessage) => void;
   resend: (id: string) => void;
   discard: (id: string) => void;
+  /** Takes a file out of a message that is on its way. */
+  dropFile: (id: string, file: PendingFile) => void;
+  file: (action: FileAction, message: ChatMessage, file: ChatFile) => void;
   react: (message: ChatMessage, emoji: string, reacted: boolean) => void;
   /** Opens all emojis beside an element. */
   choose: (message: ChatMessage, beside: Element) => void;
@@ -123,6 +131,77 @@ export const Faces = ({ people }: { people: ChatPerson[] }) => (
   </span>
 );
 
+/** The files of a message that is on its way. */
+function OutgoingFiles({
+  outgoing: { id, files },
+  scope,
+  onDrop,
+}: {
+  outgoing: OutgoingMessage;
+  scope: string;
+  onDrop: MessageActions["dropFile"];
+}) {
+  return (
+    <div className="w-full max-w-[34rem] py-0.5">
+      <PendingFileList
+        label="Dateien"
+        scope={scope}
+        files={files}
+        onRemove={(file, { status }) =>
+          status === "uploaded" ? null : () => onDrop(id, file)
+        }
+      />
+    </div>
+  );
+}
+
+/** Why a message is not there, and what to do about it. */
+function NotSent({
+  outgoing: { id, error, files },
+  scope,
+  actions,
+}: {
+  outgoing: OutgoingMessage;
+  scope: string;
+  actions: Pick<MessageActions, "resend" | "discard">;
+}) {
+  const uploads = useUploads(scope);
+  const failed = files
+    .map((file) => stateOf(file, uploads))
+    .filter((state) => state.status === "failed");
+  const canResend = failed.every(({ canRetry }) => canRetry);
+  return (
+    <div className="text-negative flex flex-wrap items-center gap-x-2 text-sm">
+      <Icon name="warning" />
+      <p role="alert" className="min-w-0 wrap-anywhere">
+        {`Nicht gesendet. ${
+          canResend
+            ? problemText(error)
+            : "Entferne die Dateien, die sich nicht hochladen lassen. Danach lässt sie sich erneut senden."
+        }`}
+      </p>
+      <span className="flex flex-wrap">
+        {canResend && (
+          <Button
+            look="quiet"
+            className="underline"
+            onClick={() => actions.resend(id)}
+          >
+            Erneut senden
+          </Button>
+        )}
+        <Button
+          look="quiet"
+          className="underline"
+          onClick={() => actions.discard(id)}
+        >
+          Verwerfen
+        </Button>
+      </span>
+    </div>
+  );
+}
+
 export const MessageItem = memo(function MessageItem({
   message,
   outgoing,
@@ -140,6 +219,7 @@ export const MessageItem = memo(function MessageItem({
   newReplies,
   workspaceId,
   links,
+  uploads,
   actions,
   editor,
 }: Omit<MessageRow, "key"> & {
@@ -159,6 +239,8 @@ export const MessageItem = memo(function MessageItem({
   workspaceId: string;
   /** What messages name, as the account may see it. */
   links: LinkTargets;
+  /** Of what is still on its way. */
+  uploads: Pick<PendingFiles, "scope">;
   actions: MessageActions;
   /** In place of the text, while it is changed. */
   editor?: ReactNode;
@@ -214,7 +296,9 @@ export const MessageItem = memo(function MessageItem({
       ? [{ id: "task", label: taskLabel, icon: "taskDone" } as const]
       : []),
     COPY,
-    { id: "copy-text", label: "Text kopieren", icon: "copy" },
+    ...(body?.trim()
+      ? [{ id: "copy-text", label: "Text kopieren", icon: "copy" } as const]
+      : []),
     ...(canEdit
       ? [{ id: "edit", label: "Bearbeiten", icon: "edit" } as const]
       : []),
@@ -274,7 +358,7 @@ export const MessageItem = memo(function MessageItem({
               <p className="text-muted text-sm italic">Nachricht gelöscht</p>
             ) : (
               <div className="flex max-w-full min-w-0 flex-col items-start gap-1.5 [&>*]:max-w-full">
-                {!isOnlyLinks(body!, workspaceId, named) && (
+                {body!.trim() && !isOnlyLinks(body!, workspaceId, named) && (
                   <Text
                     mentions={Object.fromEntries(
                       message?.mentions.map(({ id, name }) => [id, name]) ?? [],
@@ -296,30 +380,26 @@ export const MessageItem = memo(function MessageItem({
                 />
               </div>
             ))}
+          {message && !isDeleted && (
+            <MessageFiles
+              files={message.files}
+              onFile={(action, file) => actions.file(action, message, file)}
+            />
+          )}
+          {outgoing && outgoing.files.length > 0 && (
+            <OutgoingFiles
+              outgoing={outgoing}
+              scope={uploads.scope}
+              onDrop={actions.dropFile}
+            />
+          )}
           {isFollowing && edited}
           {outgoing?.state === "failed" && (
-            <div className="text-negative flex flex-wrap items-center gap-x-2 text-sm">
-              <Icon name="warning" />
-              <p role="alert" className="min-w-0 wrap-anywhere">
-                {`Nicht gesendet. ${problemText(outgoing.error)}`}
-              </p>
-              <span className="flex flex-wrap">
-                <Button
-                  look="quiet"
-                  className="underline"
-                  onClick={() => actions.resend(outgoing.id)}
-                >
-                  Erneut senden
-                </Button>
-                <Button
-                  look="quiet"
-                  className="underline"
-                  onClick={() => actions.discard(outgoing.id)}
-                >
-                  Verwerfen
-                </Button>
-              </span>
-            </div>
+            <NotSent
+              outgoing={outgoing}
+              scope={uploads.scope}
+              actions={actions}
+            />
           )}
           {message && message.reactions.length > 0 && (
             <ReactionBar
