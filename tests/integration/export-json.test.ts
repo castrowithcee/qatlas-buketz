@@ -303,13 +303,14 @@ describe("the content", () => {
         ),
       );
     }
-    // Every label counts as a page type, with the id of the type it once was, or its own.
+    // Every label counts as a page type, with the id of the type it once was, or its own. In front stands the one of
+    // pages without a label.
     expect(
       document.catalogs["page-types"].map((entry) => entry.id).join(","),
     ).toBe(
       psql(
         "postgres",
-        `SELECT string_agg(COALESCE((SELECT t.id FROM app.page_type t WHERE t.label_id = l.id ORDER BY t.created_at, t.id LIMIT 1), l.id)::text, ',' ORDER BY l.position, l.id)
+        `SELECT '00000000-0000-0000-0000-000000000000,' || string_agg(COALESCE((SELECT t.id FROM app.page_type t WHERE t.label_id = l.id ORDER BY t.created_at, t.id LIMIT 1), l.id)::text, ',' ORDER BY l.position, l.id)
            FROM app.label l WHERE l.workspace_id = '${ws.own}'`,
       ),
     );

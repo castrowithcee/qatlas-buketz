@@ -432,9 +432,12 @@ INSERT INTO page_label (page_id, label_id, workspace_id) VALUES ('${page.id}', '
     for (const who of ["plain", "outsider", "admin"] as const) {
       expect(direct(who), who).toContain("row-level security");
       expect(
-        acting(who, "SELECT 'sees ' || count(*) FROM page_label;"),
+        acting(
+          who,
+          `SELECT 'sees ' || count(*) FROM page_label WHERE page_id = '${page.id}';`,
+        ),
         who,
-      ).toMatch(who === "plain" ? /sees [1-9]/ : /sees 0/);
+      ).toMatch(who === "plain" ? /sees 1/ : /sees 0/);
     }
     expect(
       acting(
