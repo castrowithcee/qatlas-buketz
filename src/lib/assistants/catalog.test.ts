@@ -1,5 +1,46 @@
-import { expect, it } from "vitest";
-import { assistantOf } from "./catalog";
+import { describe, expect, it } from "vitest";
+import { assistantOf, connectLink, PROVIDERS } from "./catalog";
+
+const [claude, chatgpt] = PROVIDERS;
+
+describe("the link to the form of a provider", () => {
+  it.each([
+    "https://buketz.example/mcp",
+    "https://münchen.example/a b/?x=1&y=#z+%",
+  ])("carries %s as it is", (address) => {
+    for (const asOwner of [false, true]) {
+      const link = new URL(connectLink(claude!, address, asOwner));
+      expect(link.origin + link.pathname).toBe(
+        asOwner
+          ? "https://claude.ai/admin-settings/connectors"
+          : "https://claude.ai/customize/connectors",
+      );
+      expect([...link.searchParams]).toEqual([
+        ["modal", "add-custom-connector"],
+        ["connectorName", "Buketz"],
+        ["connectorUrl", address],
+      ]);
+      expect(link.hash).toBe("");
+    }
+  });
+
+  it("is the start page where there is no form to fill in", () => {
+    expect(connectLink(chatgpt!, "https://buketz.example/mcp")).toBe(
+      "https://chatgpt.com/",
+    );
+  });
+});
+
+it("knows each assistant by the provider a workspace decides about", () => {
+  expect(
+    [
+      "https://claude.ai/oauth/mcp-oauth-client-metadata",
+      "https://claude.ai/oauth/claude-code-client-metadata",
+      "https://chatgpt.com/oauth/abc/client.json",
+      "https://example.org/client.json",
+    ].map((id) => assistantOf(id)?.key),
+  ).toEqual(["claude", "claude", "chatgpt", undefined]);
+});
 
 it("knows the addresses of the assistants and nothing beside them", () => {
   for (const [clientId, name] of [

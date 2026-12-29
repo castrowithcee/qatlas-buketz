@@ -2,6 +2,8 @@ import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
 import type { VersionConflict } from "@/lib/db/version";
+import { INLINE_CONTENT_TYPES } from "@/lib/files/rules";
+import type { ScanStatus } from "@/lib/files/shown";
 import { recordChange } from "@/lib/sync";
 import { instant, personSql, type EntryActor } from "@/lib/tasks/sql";
 import type { WritableChatAgent } from "./agents";
@@ -244,6 +246,22 @@ export type ChatLink = {
 /** A person, or with agent the agent that wrote it, by its present name. */
 export type ChatAuthor = EntryActor & { agent?: ChatAgent };
 
+/** A file that a message has attached. Its content is at the same addresses as that of any other, see getDownload. */
+export type ChatFile = {
+  id: string;
+  name: string;
+  /** Determined from the content. */
+  contentType: string;
+  /** In bytes. */
+  size: number;
+  /**
+   * pending: only whoever sent it gets the content until the scan has released it. blocked: nobody does.
+   */
+  scanStatus: ScanStatus;
+  /** Whether it is a picture that everybody who reads the message can load. */
+  hasPreview: boolean;
+};
+
 /** A message of a channel, or a reply in the thread of one. */
 export type ChatMessage = {
   id: string;
@@ -253,12 +271,12 @@ export type ChatMessage = {
   position: number;
   /**
    * The number of the last thing that happened to it in the sequence of the channel: it was
-   * written, changed or deleted, got a reply or lost one, got a reaction or lost one, or a task was
-   * made from it.
+   * written, changed or deleted, got a reply or lost one, got a reaction or lost one, a task was
+   * made from it, or the scan of one of its files came to a result.
    */
   seq: number;
   author: ChatAuthor;
-  /** Markdown like a comment, untrusted. Null once the message is deleted. */
+  /** Markdown like a comment, untrusted. Null once the message is deleted, and may be empty when it has files. */
   body: string | null;
   createdAt: string;
   editedAt: string | null;
@@ -277,6 +295,8 @@ export type ChatMessage = {
   mentions: ChatPerson[];
   /** The agents that it mentions, by their present name. */
   mentionedAgents: NonNullable<ChatParticipant["agent"]>[];
+  /** In the order in which they were attached. */
+  files: ChatFile[];
 };
 
 /** SQL for the ChatParticipant of an account, or of the agent where there is one, all SQL expressions. */
@@ -289,6 +309,15 @@ export const participantSql = (
      (SELECT json_build_object('id', g.shown->'account'->'id', 'name', g.shown->'account'->'name',
                'agent', json_build_object('id', g.shown->'agent'->'id', 'tokenName', g.shown->'tokenName'))
         FROM (SELECT app.chat_agent(${agent}, ${channel}) AS shown OFFSET 0) g) END`;
+
+// The files themselves are hidden from this query. Most messages have none.
+const FILES = `CASE WHEN EXISTS (SELECT 1 FROM chat_message_file mf WHERE mf.message_id = m.id) THEN
+    (SELECT COALESCE(json_agg(json_build_object('id', f.id, 'name', f.name, 'contentType', f.content_type,
+              'size', f.size, 'scanStatus', f.scan_state,
+              'hasPreview', f.scan_state IN ('clean', 'unscanned')
+                AND f.content_type IN (${[...INLINE_CONTENT_TYPES].map((type) => `'${type}'`).join(", ")}))
+              ORDER BY f.place), '[]')
+       FROM app.chat_message_files(m.id) f) ELSE '[]' END`;
 
 /** Columns of the message m. */
 export const MESSAGE_COLUMNS = `m.id, m.thread_id AS "threadId",
@@ -328,7 +357,8 @@ export const MESSAGE_COLUMNS = `m.id, m.thread_id AS "threadId",
      FROM chat_message_mention x JOIN auth_user u ON u.id = x.user_id WHERE x.message_id = m.id) AS mentions,
   (SELECT COALESCE(json_agg(json_build_object('id', g.agent_id, 'tokenName', g.name) ORDER BY lower(g.name), g.agent_id), '[]')
      FROM (SELECT x.agent_id, app.mentioned_agent_name(x.agent_id, x.channel_id) AS name
-             FROM chat_mentioned_agent x WHERE x.message_id = m.id) g) AS "mentionedAgents"`;
+             FROM chat_mentioned_agent x WHERE x.message_id = m.id) g) AS "mentionedAgents",
+  ${FILES} AS files`;
 
 /** The message or reply, when it is one of the channel. */
 export async function selectMessage(

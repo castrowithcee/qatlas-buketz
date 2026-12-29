@@ -217,8 +217,9 @@ export const filePageSchema = z.object({
 export const FILE_SEARCH =
   "Only the files whose name contains name, otherwise like the list: sorted by the start of the name, paged with limit and cursor.";
 
-export const FILE_UPLOAD =
-  "The body is the content itself, neither a form nor encoded; its Content-Type is ignored. Beyond the size limit of the instance (100 MiB unless configured otherwise) the answer is 413 and nothing is kept. 507 when the workspace has reached the limit of its storage, then nothing is kept either. A repetition with the same Idempotency-Key has to send the content again and gets the first answer. The file is scanned for malware first: until then only the account that uploaded it sees it, with the scanStatus pending, and everybody else the version before or nothing. The changes of the workspace name the file once it is released, and to that account alone when it is blocked.";
+export const FILE_UPLOAD_BODY =
+  "The body is the content itself, neither a form nor encoded; its Content-Type is ignored. Beyond the size limit of the instance (100 MiB unless configured otherwise) the answer is 413 and nothing is kept. 507 when the workspace has reached the limit of its storage, then nothing is kept either. A repetition with the same Idempotency-Key has to send the content again and gets the first answer.";
+export const FILE_UPLOAD = `${FILE_UPLOAD_BODY} The file is scanned for malware first: until then only the account that uploaded it sees it, with the scanStatus pending, and everybody else the version before or nothing. The changes of the workspace name the file once it is released, and to that account alone when it is blocked.`;
 
 const ATTACHMENTS = "/api/v1/tasks/{taskId}/attachments";
 const ATTACHMENT = "/api/v1/attachments/{attachmentId}";
@@ -324,7 +325,7 @@ export const dateienEndpoints: Endpoint[] = [
     path: FILE,
     summary: "One file without its content",
     description:
-      "For everybody who may see its place. Without fields the answer carries all of them.",
+      "For everybody who may see its place. Without fields the answer carries all of them. A file of the chat answers 404 here, its message tells of it.",
     params: fileParamsSchema,
     query: fileQuerySchema,
     responses: { 200: fileSchema.partial() },
@@ -334,7 +335,7 @@ export const dateienEndpoints: Endpoint[] = [
     path: `${FILE}/content`,
     summary: "The content of a file",
     description:
-      "For everybody who may see its place, the current version with its number in the ETag header. Content-Type is the type the server determined. A Range header with one range of bytes answers 206 with that part, or 416 when it lies beyond the content. A blocked file answers 403 file_blocked.",
+      "For everybody who may see its place, of a file of the chat for everybody who may read its message, the current version with its number in the ETag header. Content-Type is the type the server determined. A Range header with one range of bytes answers 206 with that part, or 416 when it lies beyond the content. A blocked file answers 403 file_blocked.",
     params: fileParamsSchema,
     query: fileContentQuerySchema,
     responses: { 200: "binary" },

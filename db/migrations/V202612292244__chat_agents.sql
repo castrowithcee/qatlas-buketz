@@ -1533,6 +1533,33 @@ BEGIN
 END;
 $$;
 
+-- ------------------------------------------------------------------------------------- files
+
+-- As before, but a token reads what is attached to a message and released, not what its person has not sent or what only
+-- its person may see before the scan.
+CREATE OR REPLACE FUNCTION app.sees_chat_file(target uuid) RETURNS boolean
+  LANGUAGE sql STABLE SECURITY DEFINER
+  SET search_path = pg_catalog, pg_temp
+AS $$
+  SELECT EXISTS (
+    SELECT 1 FROM app.file f JOIN app.chat_message_file a ON a.file_id = f.id
+     WHERE f.id = target AND f.channel_id IN (SELECT app.readable_chat_channels())
+       AND (f.only_for IS NULL OR (f.only_for = app.acting_account() AND app.acting_token() IS NULL))
+       AND (a.message_id IS NOT NULL OR (f.created_by = app.acting_account() AND app.acting_token() IS NULL)))
+$$;
+
+-- As before, but only in person: what a token attached would be a file of its person, and in the place of a channel
+-- beyond its level there. app.attach_chat_files asks this as well.
+CREATE OR REPLACE FUNCTION app.may_attach_chat_files(channel uuid, files uuid[]) RETURNS boolean
+  LANGUAGE sql STABLE SECURITY DEFINER
+  SET search_path = pg_catalog, pg_temp
+AS $$
+  SELECT app.acting_token() IS NULL AND count(*) = cardinality(files)
+    FROM app.chat_message_file a JOIN app.file f ON f.id = a.file_id
+   WHERE a.file_id = ANY (files) AND a.channel_id = channel AND f.channel_id = channel AND a.message_id IS NULL
+     AND f.created_by = app.acting_account() AND channel IN (SELECT app.readable_chat_channels())
+$$;
+
 -- ------------------------------------------------------------------------------------- the end
 
 -- As before, and the conversations of a deleted account with agents that read nothing any more: its own, and deleted ones.
@@ -1560,6 +1587,7 @@ CREATE OR REPLACE FUNCTION app.purge_chat_channel(channel uuid) RETURNS boolean
 AS $$
 DECLARE
   target app.chat_channel;
+  files  uuid[];
 BEGIN
   PERFORM app.only_for_worker();
   -- Before the audit log, as everywhere.
@@ -1576,6 +1604,11 @@ BEGIN
   END IF;
   IF target.purge_started_at IS NULL THEN
     UPDATE app.chat_channel c SET purge_started_at = now() WHERE c.id = channel;
+    RETURN true;
+  END IF;
+  files := ARRAY(SELECT f.id FROM app.file f WHERE f.channel_id = channel LIMIT 400);
+  IF cardinality(files) > 0 THEN
+    PERFORM app.delete_chat_files(files);
     RETURN true;
   END IF;
   IF app.purge_rows(ARRAY[['chat_message', 'x.channel_id = ANY ($1)']], ARRAY[channel], 2000) THEN

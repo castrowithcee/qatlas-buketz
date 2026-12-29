@@ -18,6 +18,7 @@ import {
 import { draftOf, takeChatTexts, type Draft } from "./kept-text";
 import { createLinkTargets, type LinkTargets } from "./link-targets";
 import { createOutbox, type Outbox } from "./outbox";
+import { createPendingFiles, type PendingFiles } from "./pending-files";
 import { createReactions, type Wishes } from "./reactions";
 import { createReads } from "./reads";
 import { createStore, type Store } from "./store";
@@ -98,6 +99,8 @@ export type WorkspaceChat = {
     messageId?: string | null,
     threadId?: string | null,
   ) => Draft;
+  /** What is attached to a new message or, with a thread, reply. */
+  files: (channelId: string, threadId?: string | null) => PendingFiles;
   /** Takes everything out that was written for a channel and its threads, once it is gone. */
   takeTexts: (channelId: string) => OwnText[];
 };
@@ -131,8 +134,9 @@ export function createChat(
   };
   list.subscribe(count);
   threads.subscribe(count);
-  /** By placeKey. */
+  /** Both by placeKey. */
   const outboxes = new Map<string, Outbox>();
+  const attached = new Map<string, PendingFiles>();
   const listeners = new Set<(channelId: string | null) => void>();
   const changed = (channelId: string | null) => {
     for (const listener of listeners) listener(channelId);
@@ -158,6 +162,21 @@ export function createChat(
   const reactions = createReactions(api, written);
   const links = createLinkTargets(api);
 
+  function filesOf(channelId: string, threadId: string | null): PendingFiles {
+    const key = placeKey(channelId, threadId);
+    const files =
+      attached.get(key) ??
+      createPendingFiles({
+        accountId,
+        channelId,
+        threadId,
+        url: api.filesUrl(channelId),
+        onStored: (upload) => outboxes.get(key)?.stored(upload),
+      });
+    attached.set(key, files);
+    return files;
+  }
+
   function outboxOf(channelId: string, threadId: string | null): Outbox {
     const key = placeKey(channelId, threadId);
     const outbox =
@@ -167,6 +186,7 @@ export function createChat(
         channelId,
         threadId,
         api,
+        files: filesOf(channelId, threadId),
         onSent(message) {
           if (message && threadId === null) list.said(channelId, message);
           each(channelId, (one) => {
@@ -413,9 +433,18 @@ export function createChat(
     },
     draft: (channelId, messageId, threadId) =>
       draftOf(accountId, channelId, messageId, threadId),
+    files: (channelId, threadId = null) => filesOf(channelId, threadId),
     takeTexts(channelId) {
-      for (const key of outboxes.keys()) {
-        if (key.split(" ")[0] === channelId) outboxes.delete(key);
+      const isOf = (key: string) => key.split(" ")[0] === channelId;
+      for (const [key, outbox] of outboxes) {
+        if (!isOf(key)) continue;
+        outbox.close();
+        outboxes.delete(key);
+      }
+      for (const [key, files] of attached) {
+        if (!isOf(key)) continue;
+        files.forget(files.take());
+        attached.delete(key);
       }
       return takeChatTexts(accountId, channelId);
     },

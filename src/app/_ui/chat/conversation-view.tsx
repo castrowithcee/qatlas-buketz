@@ -13,6 +13,7 @@ import { useRouter } from "next/navigation";
 import {
   chatMessagePath,
   chatThreadPath,
+  filePath,
   SIGN_IN_PATH,
   taskPath,
 } from "@/lib/auth/routes";
@@ -22,25 +23,30 @@ import { Button } from "../button";
 import { ConfirmSheet } from "../confirm-sheet";
 import { copyLink, copyText } from "../copy-link";
 import { EmptyState } from "../empty-state";
+import { ObjectDrop } from "../files/object-drop";
 import type { Connection } from "../follow-changes";
 import { Notice } from "../form";
 import { Icon } from "../icons";
 import { isPlainClick } from "../item-view";
 import { OwnTexts } from "../own-text";
-import type { ChatChannel, ChatMessage } from "./api";
+import type { ChatChannel, ChatFile, ChatMessage } from "./api";
 import {
   messageCount,
   problemText,
   repliesText,
   replyCount,
+  storeProblem,
   taskProblem,
 } from "./chat-text";
 import { Composer } from "./composer";
 import type { Conversation, ConversationState } from "./conversation";
 import { EditMessage } from "./edit-message";
 import { EmojiPicker } from "./emoji-picker";
+import type { StorePlace } from "./file-places-action";
+import { FileViewer } from "./file-viewer";
 import { isFocusLost } from "./find-popover";
 import { createLogView } from "./log-view";
+import { isReleased, type FileAction } from "./message-files";
 import {
   Divider,
   MessageItem,
@@ -49,10 +55,11 @@ import {
 } from "./message-item";
 import { MessageLog } from "./message-log";
 import { dayOf, rowsOf } from "./message-rows";
-import { previewText, toShown } from "./message-text";
+import { messagePreview, toShown } from "./message-text";
 import { ProjectPicker } from "./project-picker";
 import { NO_WISHES, withWishes } from "./reactions";
 import { createStore } from "./store";
+import { StoreFileSheet } from "./store-file-sheet";
 import { NO_THREADS } from "./thread-list";
 import { useHold } from "./use-hold";
 import { isWrittenBy } from "./who";
@@ -147,8 +154,8 @@ function useNews(conversation: Conversation | null, accountId: string) {
           ? messageCount(fresh.length)
           : fresh
               .map(
-                ({ author, body }) =>
-                  `${author.type === "agent" ? actorLabel(author) : (author.account?.name ?? "Jemand")}: ${previewText(body!, window.location.origin)}`,
+                (message) =>
+                  `${message.author.type === "agent" ? actorLabel(message.author) : (message.author.account?.name ?? "Jemand")}: ${messagePreview(message, window.location.origin)}`,
               )
               .join("\n"),
       );
@@ -211,6 +218,12 @@ export function ConversationView({
   const [editing, setEditing] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<ChatMessage | null>(null);
   const [said, setSaid] = useState<Said | null>(null);
+  /** A file of a message that something is done with. */
+  const [handled, setHandled] = useState<{
+    action: FileAction;
+    messageId: string;
+    file: ChatFile;
+  } | null>(null);
   /** The message that something is chosen for, and what the choice stands beside. */
   const [choosing, setChoosing] = useState<{
     what: "emoji" | "project";
@@ -231,6 +244,7 @@ export function ConversationView({
     () => NO_THREADS,
   );
   const router = useRouter();
+  const uploads = chat.files(channelId, threadId);
   const area = useRef<HTMLElement>(null);
   useHold(area);
 
@@ -406,6 +420,9 @@ export function ConversationView({
       pick: (action, message) => pick[action](message),
       resend: conversation.resend,
       discard: conversation.discard,
+      dropFile: conversation.dropFile,
+      file: (action, { id }, file) =>
+        setHandled({ action, messageId: id, file }),
     };
   }, [
     chat,
@@ -448,6 +465,29 @@ export function ConversationView({
     });
   }
 
+  async function storeFile(
+    file: ChatFile,
+    place: StorePlace,
+    folderId: string | null,
+  ): Promise<string | null> {
+    try {
+      const { id } = await chat.api.storeFile(
+        channelId,
+        file.id,
+        place,
+        folderId,
+      );
+      setHandled(null);
+      setSaid({
+        tone: "info",
+        text: `„${file.name}“ in „${place.name}“ abgelegt.`,
+        way: { href: filePath(workspaceId, place, id), label: "Datei öffnen" },
+      });
+      return null;
+    } catch (error) {
+      return storeProblem(error);
+    }
+  }
   /** Once a choice is closed, the focus is where it was before, unless something else took it. */
   function endChoosing() {
     setChoosing(null);
@@ -473,6 +513,12 @@ export function ConversationView({
       [root, ...messages].find((one) => one?.id === choosing.message.id) ??
         choosing.message,
     );
+  const holder =
+    handled && [root, ...messages].find((one) => one?.id === handled.messageId);
+  /** As it is now, null once it is gone with its message. */
+  const file = holder
+    ? holder.files.find(({ id }) => id === handled!.file.id)
+    : handled?.file;
   const newCount = threadId ? replyCount(unread) : messageCount(unread);
   const older = <Older state={state} onLoad={conversation.loadOlder} />;
   const isEmpty = isReady && rows.length === 0 && !state.hasOlder;
@@ -538,9 +584,11 @@ export function ConversationView({
                   canReply={canWrite && threadId === null}
                   canReact={canWrite}
                   canMakeTask={canWrite}
+                  canStoreFiles={place === null}
                   newReplies={threadId ? null : (unreadIn.get(key) ?? 0)}
                   workspaceId={workspaceId}
                   links={chat.links}
+                  uploads={uploads}
                   actions={actions}
                   editor={
                     message && key === editing ? (
@@ -630,10 +678,10 @@ export function ConversationView({
           channel={channel}
           threadId={threadId}
           takesFocus={takesFocus}
-          onSend={(body) => {
+          onSend={(body, files) => {
             setSaid(null);
             view.go("end");
-            conversation.send(body);
+            conversation.send(body, files);
           }}
         />
       ) : (
@@ -669,6 +717,23 @@ export function ConversationView({
           onClose={endChoosing}
         />
       )}
+      {file && isReleased(file) && handled?.action === "view" && (
+        <FileViewer
+          file={file}
+          onStore={
+            place ? null : () => setHandled({ ...handled, action: "store" })
+          }
+          onClose={() => setHandled(null)}
+        />
+      )}
+      {file && isReleased(file) && handled?.action === "store" && (
+        <StoreFileSheet
+          workspaceId={workspaceId}
+          file={file}
+          onStore={(place, folderId) => storeFile(file, place, folderId)}
+          onClose={() => setHandled(null)}
+        />
+      )}
       {deleting && (
         <ConfirmSheet
           title="Nachricht löschen?"
@@ -676,7 +741,9 @@ export function ConversationView({
           onClose={() => setDeleting(null)}
           onConfirm={() => void remove(deleting)}
         >
-          Der Text verschwindet für alle und lässt sich nicht zurückholen.
+          {deleting.files.length > 0 && !place
+            ? "Die Nachricht verschwindet mit ihren Dateien für alle und lässt sich nicht zurückholen. Was unter „Dateien“ abgelegt wurde, bleibt."
+            : `Der Text verschwindet für alle und lässt sich nicht zurückholen.${deleting.files.length > 0 ? " Die Dateien bleiben unter „Dateien“ im Ordner „Chat“." : ""}`}
         </ConfirmSheet>
       )}
     </section>
@@ -753,6 +820,7 @@ function ClosedChannel({
   }
   return (
     <div className="border-line mx-3 mb-3 flex flex-col gap-2 border-t pt-3 md:mx-[1.375rem] md:mb-[1.125rem]">
+      <ObjectDrop name={channel.name} within="section" />
       {channel.archived ? (
         <p className="text-muted flex items-center gap-2 text-sm">
           <Icon name="archive" />

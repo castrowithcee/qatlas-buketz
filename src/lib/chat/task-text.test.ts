@@ -24,6 +24,15 @@ it("takes the first line without its markup as the title", () => {
   );
 });
 
+it("goes by the name of a file without a word", () => {
+  expect(taskFromText("", "/chat", "Angebot.pdf")).toEqual({
+    title: "Angebot.pdf",
+    description: "[Nachricht im Chat](/chat)",
+  });
+  expect(taskFromText("", "/chat").title).toBe("Aufgabe aus dem Chat");
+  expect(taskFromText("Prüfen", "/chat", "Angebot.pdf").title).toBe("Prüfen");
+});
+
 it("cuts a long line between words", () => {
   const title = titleOf("Wörter ".repeat(40));
   expect(title).toMatch(/^(Wörter )+Wörter…$/);

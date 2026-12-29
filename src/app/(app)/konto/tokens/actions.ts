@@ -80,6 +80,8 @@ const SAVE_MESSAGES: Record<
   mixed_scope:
     "Wähle entweder alle Workspaces oder einzelne Workspaces und Orte, nicht beides.",
   agent_not_found: "Den Agent gibt es nicht mehr. Lade die Seite neu.",
+  blocked_assistant:
+    "Ein neu gewählter Workspace erlaubt diesen Assistenten nicht. Lade die Seite neu.",
   limit_reached:
     "Es gibt schon zu viele aktive Tokens. Widerrufe zuerst eines.",
   not_found: "Das Token gibt es nicht.",

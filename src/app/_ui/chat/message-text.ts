@@ -6,6 +6,7 @@ import {
   mentionMarkdown,
 } from "@/lib/notifications/rules";
 import type { Person } from "../editor/mention-field";
+import type { ChatMessage } from "./api";
 
 export const LINK_KINDS: Record<ChatLinkKind, string> = {
   task: "Aufgabe",
@@ -174,3 +175,14 @@ export const previewText = (markdown: string, origin: string): string =>
         ? `[${LINK_KINDS[named as ChatLinkKind]}]`
         : text;
     });
+
+/** The same of a whole message. Without a text it goes by its files. */
+export const messagePreview = (
+  { body, files }: Pick<ChatMessage, "body" | "files">,
+  origin: string,
+): string =>
+  body?.trim() || files.length === 0
+    ? previewText(body ?? "", origin)
+    : files.length === 1
+      ? files[0]!.name
+      : `${files.length} Dateien`;

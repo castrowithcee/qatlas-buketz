@@ -28,6 +28,7 @@ import {
   hasPreview,
   imageUrl,
   isImage,
+  THUMBNAIL_MAX_BYTES,
 } from "@/app/_ui/files/content-type";
 import { HtmlPreview } from "@/app/_ui/files/html-preview";
 import { ObjectDrop } from "@/app/_ui/files/object-drop";
@@ -70,9 +71,6 @@ export type AttachmentItem = {
   /** Only for whoever uploaded it. */
   finding: Finding | null;
 };
-
-// shortcut: the original serves as thumbnail; make smaller ones once lists get slow.
-const THUMBNAIL_MAX_BYTES = 10 * 1024 * 1024;
 
 const day = new Intl.DateTimeFormat("de-DE", {
   dateStyle: "medium",

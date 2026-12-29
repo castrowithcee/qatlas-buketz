@@ -1,11 +1,13 @@
 import { errors } from "@/lib/api/errors";
 import type {
+  beginChatFile,
   ChangeChatChannelResult,
   ChangeChatManagerResult,
   ChangeChatMessageResult,
   ChatBacklink,
   ChatChannel,
   ChatConversation,
+  ChatFile,
   ChatMessage,
   ChatThread,
   CreateChatChannelResult,
@@ -25,7 +27,8 @@ import type {
   SetChatReactionResult,
   WriteChatReplyResult,
 } from "@/lib/chat";
-import { CHAT_REACTIONS_MAX } from "@/lib/chat/rules";
+import { CHAT_FILES_MAX, CHAT_REACTIONS_MAX } from "@/lib/chat/rules";
+import { FILE_NAME_MAX_LENGTH } from "@/lib/files/rules";
 import { COMMENT_MAX_LENGTH } from "@/lib/tasks/rules";
 
 export const toAnswer = ({
@@ -74,14 +77,23 @@ export const toAnswer = ({
   version,
 });
 
+/** The answer to an upload. Without the name, for the same reason as the text of a message. */
+export const toFileAnswer = ({
+  id,
+  contentType,
+  size,
+  scanStatus,
+  hasPreview,
+}: ChatFile) => ({ id, contentType, size, scanStatus, hasPreview });
+
 export const toConversationAnswer = (conversation: ChatConversation) => ({
   ...toAnswer(conversation),
   lastMessageAt: conversation.lastMessageAt,
 });
 
 /**
- * The answer to a write, without the text: it is kept under the Idempotency-Key for a day, and a
- * deleted text must be gone at once. The number in the sequence never goes out: it would tell how
+ * The answer to a write, without the text and the names of files: it is kept under the Idempotency-Key
+ * for a day, and what is deleted must be gone at once. The number in the sequence never goes out: it would tell how
  * often something was changed.
  */
 export const toWriteAnswer = ({
@@ -99,6 +111,7 @@ export const toWriteAnswer = ({
   links,
   mentions,
   mentionedAgents,
+  files,
 }: ChatMessage) => ({
   id,
   threadId,
@@ -114,10 +127,12 @@ export const toWriteAnswer = ({
   links,
   mentions,
   mentionedAgents,
+  files: files.map(toFileAnswer),
 });
 export const toMessageAnswer = (message: ChatMessage) => ({
   ...toWriteAnswer(message),
   body: message.body,
+  files: message.files,
 });
 
 /** A thread, or a message that names something, with its channel. */
@@ -147,9 +162,11 @@ type Refusal = Exclude<
   | OpenChatConversationResult
   | ReadChatThreadResult
   | SetChatReactionResult
-  | CreateChatTaskResult,
+  | CreateChatTaskResult
+  | Awaited<ReturnType<typeof beginChatFile>>,
   {
     status:
+      | "begun"
       | "created"
       | "changed"
       | "deleted"
@@ -191,6 +208,17 @@ export function throwChatRefusal(result: Refusal): never {
       throw errors.invalidRequest(
         `The message is empty, longer than ${COMMENT_MAX_LENGTH} characters or holds characters that cannot be stored.`,
         "body",
+      );
+    case "invalid_files":
+      throw errors.invalidRequest(
+        `A message takes at most ${CHAT_FILES_MAX} different files that the account has uploaded for this channel and not sent yet.`,
+        "files",
+        "Upload the files for this channel and send the message with their ids. What was uploaded is kept for a day.",
+      );
+    case "invalid_file_name":
+      throw errors.invalidRequest(
+        `The name is empty, longer than ${FILE_NAME_MAX_LENGTH} characters or holds a slash, backslash or control character.`,
+        "name",
       );
     case "not_joined":
       throw errors.forbidden(

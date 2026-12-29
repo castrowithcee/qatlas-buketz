@@ -3,7 +3,7 @@ import type { ChatBacklink, ChatBacklinkCursor } from "@/lib/chat";
 import { isConversationKind } from "@/lib/chat/rules";
 import { actorLabel } from "../actor";
 import { momentOf, dayOf } from "./message-rows";
-import { previewText } from "./message-text";
+import { messagePreview } from "./message-text";
 
 export const CHAT_BACKLINKS_PER_PAGE = 5;
 /** More of a message is never seen in a list. */
@@ -45,7 +45,7 @@ export function toBacklinkRows(
       person: actorLabel(message.author),
       at: message.createdAt,
       moment: momentOf(message.createdAt, today),
-      text: previewText(message.body ?? "", origin).slice(0, TEXT_LENGTH),
+      text: messagePreview(message, origin).slice(0, TEXT_LENGTH),
     })),
     next: page.next && `${page.next.key}:${page.next.id}`,
   };

@@ -346,9 +346,44 @@ function chooseScope(
   return scope;
 }
 
+const NO_PLACES = { workspaceIds: [], placeIds: [] };
+
+/** Whether a connection would name a workspace anew that keeps its assistant out. */
+async function namesShutOut(
+  client: PoolClient,
+  assistant: string,
+  options: ScopeOption[],
+  after: StoredScope,
+  before: StoredScope = NO_PLACES,
+): Promise<boolean> {
+  // All workspaces name none, and after that nothing is new.
+  if (!after.workspaceIds || !before.workspaceIds) return false;
+  const named = ({ workspaceIds, placeIds }: typeof before) =>
+    options
+      .filter(
+        (option) =>
+          workspaceIds!.includes(option.id) ||
+          [
+            ...option.projects,
+            ...option.teamspaces,
+            ...option.bases,
+            ...option.personal,
+          ].some(({ id }) => placeIds!.includes(id)),
+      )
+      .map(({ id }) => id);
+  const had = named(before);
+  const added = named(after).filter((id) => !had.includes(id));
+  const { rowCount } = await client.query(
+    `SELECT 1 FROM workspace_setting
+      WHERE workspace_id = ANY ($1::uuid[]) AND $2 = ANY (blocked_assistants)`,
+    [added, assistant],
+  );
+  return rowCount !== 0;
+}
+
 type AddRefusal =
   | InputRefusal
-  | { status: Denied | ScopeRefusal | "limit_reached" }
+  | { status: Denied | ScopeRefusal | "limit_reached" | "blocked_assistant" }
   | { status: "agent_not_found" };
 
 /**
@@ -358,7 +393,13 @@ type AddRefusal =
 export async function addToken(
   headers: Headers,
   input: TokenInput & { name: string },
-  key: { hash: string; prefix: string; clientId: string | null },
+  key: {
+    hash: string;
+    prefix: string;
+    /** Both of a connection alone: its address and the key of its provider. */
+    clientId: string | null;
+    assistant: string | null;
+  },
   agentOf: (
     client: PoolClient,
     accountId: string,
@@ -394,13 +435,19 @@ export async function addToken(
     const options = await selectScopeOptions(client, accountId);
     const scope = chooseScope(options, input);
     if (typeof scope === "string") return { status: scope };
+    if (
+      key.assistant &&
+      (await namesShutOut(client, key.assistant, options, scope))
+    ) {
+      return { status: "blocked_assistant" as const };
+    }
     const inserted = await client.query<ApiTokenSummary>(
       // app.give_token_agent makes the name the label and puts that of the agent in its place.
       `INSERT INTO api_token AS t
          (user_id, name, token_hash, prefix, read_only, workspace_ids, project_ids,
           excludes_personal, request_limit, change_limit, concurrency_limit, agent_id, ${ACCESS_NAMES},
-          client_id, expires_at)
-       VALUES ($1, $2, $3, $4, $5, $6::uuid[], $7::uuid[], $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22)
+          client_id, assistant, expires_at)
+       VALUES ($1, $2, $3, $4, $5, $6::uuid[], $7::uuid[], $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23)
        RETURNING ${SUMMARY_COLUMNS}`,
       [
         accountId,
@@ -417,6 +464,7 @@ export async function addToken(
         agentId,
         ...accessValues(access),
         key.clientId,
+        key.assistant,
         ends?.toISOString() ?? null,
       ],
     );
@@ -439,7 +487,7 @@ export async function createApiToken(
   const added = await addToken(
     headers,
     input,
-    { hash, prefix, clientId: null },
+    { hash, prefix, clientId: null, assistant: null },
     async (client, accountId) => {
       if (agentId === undefined) return null;
       if (!UUID.test(agentId)) return undefined;
@@ -495,6 +543,7 @@ export type ChangeApiTokenResult =
       status:
         | Denied
         | ScopeRefusal
+        | "blocked_assistant"
         | "not_found"
         | "already_revoked"
         | "version_conflict"
@@ -534,9 +583,13 @@ export async function changeToken(
       return { status: "unauthenticated" };
     }
     const found = await client.query<
-      TokenRights & { version: number; isLive: boolean }
+      TokenRights & {
+        version: number;
+        isLive: boolean;
+        assistant: string | null;
+      }
     >(
-      `SELECT version, app.token_is_live(revoked_at, expires_at) AS "isLive",
+      `SELECT version, assistant, app.token_is_live(revoked_at, expires_at) AS "isLive",
               read_only AS "readOnly", ${LEVELS} AS levels, chat_level AS chat, ${RIGHTS} AS rights,
               excludes_personal AS "excludesPersonal", workspace_ids AS "workspaceIds", project_ids AS "placeIds",
               json_build_object('requests', request_limit, 'changes', change_limit,
@@ -565,6 +618,12 @@ export async function changeToken(
       before.workspaceIds === null ? undefined : before,
     );
     if (typeof scope === "string") return { status: scope };
+    if (
+      before.assistant &&
+      (await namesShutOut(client, before.assistant, options, scope, before))
+    ) {
+      return { status: "blocked_assistant" };
+    }
     const after: TokenRights = {
       ...scope,
       ...access,
