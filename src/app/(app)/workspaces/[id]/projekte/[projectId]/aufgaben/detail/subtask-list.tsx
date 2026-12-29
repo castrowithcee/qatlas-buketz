@@ -1,5 +1,6 @@
 "use client";
 
+import type { Color } from "@/lib/catalogs/rules";
 import Link from "next/link";
 import { useState } from "react";
 import {
@@ -34,7 +35,13 @@ import { Hidden, NO_ANSWER, useSend } from "./use-send";
 export type SubtaskEntry = DependentTask & {
   href: string | null;
   /** Present while the account may tick it off. */
-  check: { projectId: string; version: number; nextStatus: string } | null;
+  check: {
+    projectId: string;
+    version: number;
+    nextStatus: string;
+    /** Of its current status. */
+    color?: Color;
+  } | null;
 };
 
 const lostAdd = (form: FormData): AddSubtaskAnswer => ({
@@ -151,6 +158,7 @@ export function SubtaskList({
                       version={entry.check.version}
                       title={entry.title}
                       done={entry.statusCategory === "done"}
+                      color={entry.check.color}
                       nextStatus={entry.check.nextStatus}
                     />
                   )}

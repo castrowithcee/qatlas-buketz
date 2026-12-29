@@ -68,6 +68,7 @@ export function TaskRow({
                 version={task.version}
                 title={task.title}
                 done={done}
+                color={statusOf(task, source).color}
                 nextStatus={next.id}
               />
             </span>

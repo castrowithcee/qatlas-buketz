@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { BoardColumn, laneId } from "@/app/_ui/lane";
-import { signOf } from "../aufgaben/group-sign";
+import { labelOf, signOf } from "../aufgaben/group-sign";
 import type { ListGroup } from "../aufgaben/list-data";
 import { moveChoices } from "../aufgaben/move-target";
 import { NewTaskLink, type NewTaskTarget } from "../aufgaben/new-task";
@@ -54,6 +54,10 @@ export function BoardLane({
         name,
       })}
       name={name}
+      label={labelOf(source, columns, {
+        value: group ? group.value : key,
+        name,
+      })}
       count={group?.count}
       drop={canDrop ? { list: key, whole: !ordered } : undefined}
       more={

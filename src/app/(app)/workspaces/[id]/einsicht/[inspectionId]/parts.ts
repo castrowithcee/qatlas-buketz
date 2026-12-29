@@ -4,7 +4,7 @@ import { fileSize } from "@/app/_ui/files/size";
 import type { IconName } from "@/app/_ui/icons";
 import { encodeCursor } from "@/lib/api/query";
 import { inspectionPath } from "@/lib/auth/routes";
-import type { StatusCategory } from "@/lib/catalogs";
+import type { Color, StatusCategory } from "@/lib/catalogs";
 import type { FileEntryPage } from "@/lib/files";
 import type { BaseEntry } from "@/lib/bases";
 import { comparedAs } from "@/lib/bases/entry";
@@ -58,7 +58,7 @@ export type TaskItem = {
   id: string;
   href: string;
   title: string;
-  status: { name: string; category: StatusCategory };
+  status: { name: string; category: StatusCategory; color: Color };
   /** Who has it and when it is due. */
   detail: string;
 };
@@ -75,7 +75,11 @@ export const taskPart = (
       id: task.id,
     }),
     title: task.title,
-    status: { name: task.statusName, category: task.statusCategory },
+    status: {
+      name: task.statusName,
+      category: task.statusCategory,
+      color: task.statusColor,
+    },
     detail: [
       task.assignee?.name,
       task.deadline && deadlineText(task.deadline, task.statusCategory).text,

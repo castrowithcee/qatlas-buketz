@@ -84,6 +84,7 @@ const token = async (n: Person, projectIds: string[]) => {
   const made = await createApiToken(as(n), {
     name: "Agent",
     readOnly: false,
+    allWorkspaces: projectIds.length === 0,
     workspaceIds: [],
     projectIds,
     teamspaceIds: [],

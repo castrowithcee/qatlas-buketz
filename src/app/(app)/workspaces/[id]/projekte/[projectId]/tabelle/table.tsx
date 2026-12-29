@@ -20,7 +20,7 @@ import { MilestoneMark } from "@/app/_ui/milestone";
 import { StatusSign } from "@/app/_ui/status";
 import { TableFrame } from "@/app/_ui/table-frame";
 import { taskPath } from "@/lib/auth/routes";
-import { signOf } from "../aufgaben/group-sign";
+import { labelOf, signOf } from "../aufgaben/group-sign";
 import type { ListGroup } from "../aufgaben/list-data";
 import { NewTaskLink, NewTaskProvider } from "../aufgaben/new-task";
 import { newTaskPlaces } from "../aufgaben/new-task-places";
@@ -138,6 +138,7 @@ export function TaskTable({
                   <WideRow columns={width} heading gutter>
                     <GroupTitle
                       sign={signOf(source, options.group, group)}
+                      label={labelOf(source, options.group, group)}
                       name={group.name}
                       count={group.count}
                     />
@@ -269,7 +270,13 @@ function TaskRow({
           className={`${nameLook} max-md:after:outline-accent focus-visible:-outline-offset-2 max-md:outline-none max-md:after:absolute max-md:after:inset-0 max-md:focus-visible:after:outline-2 max-md:focus-visible:after:-outline-offset-2`}
         >
           <RowName
-            sign={<StatusSign mark={status.mark!} className="size-4" />}
+            sign={
+              <StatusSign
+                mark={status.mark!}
+                color={status.color}
+                className="size-4"
+              />
+            }
             below={<Subline columns={columns} task={task} source={source} />}
           >
             {task.incomplete && <IncompleteMark />}

@@ -49,6 +49,7 @@ async function token(
     projectIds: [],
     teamspaceIds: [],
     baseIds: [],
+    allWorkspaces: !Object.keys(choice).some((key) => key.endsWith("Ids")),
     ...choice,
   });
   if (result.status !== "created") throw new Error(result.status);

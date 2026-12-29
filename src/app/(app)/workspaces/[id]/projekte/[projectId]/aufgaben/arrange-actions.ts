@@ -19,8 +19,6 @@ export type ArrangeState = {
   intent: string;
   /** The section or task it was asked for. */
   target: string;
-  /** The entered name of a section that was not created. */
-  name?: string;
 } | null;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -54,7 +52,6 @@ export async function arrangeAction(
     message,
     intent,
     target: intent === "move-task" ? taskId : sectionId,
-    name: intent === "create-section" && !ok ? name : undefined,
   });
   const done = (message: string) => {
     refresh();

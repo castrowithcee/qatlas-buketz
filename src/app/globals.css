@@ -91,6 +91,7 @@
   --ink-orange: light-dark(#864600, #f4b070);
   --ink-yellow: light-dark(#665100, #e5c75a);
   --ink-green: light-dark(#1b5e31, #83d39d);
+  --ink-teal: light-dark(#0d5b59, #74d6d2);
   --ink-blue: light-dark(#1f4fad, #9dbbff);
   --ink-purple: light-dark(#63339e, #caabf4);
   --ink-pink: light-dark(#932560, #f4a1cb);
@@ -776,6 +777,68 @@ body {
     & [data-status] {
       color: var(--muted);
       font-size: 0.8125em;
+    }
+    /* The label of a status of a task with its sign, the shapes of StatusSign. */
+    & [data-status]:not([data-status=""]) {
+      display: inline-block;
+      padding: 0 0.5em;
+      border-radius: 0.4375rem;
+      color: var(--status);
+      background: color-mix(in srgb, var(--status) 14%, var(--surface));
+      font-weight: 550;
+
+      &::before {
+        content: "";
+        display: inline-block;
+        width: 1em;
+        height: 1em;
+        margin-inline-end: 0.35em;
+        vertical-align: -0.125em;
+        background: currentColor;
+        mask: var(--mark) center / contain no-repeat;
+      }
+    }
+    & [data-mark="open"] {
+      --mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3C/svg%3E");
+    }
+    & [data-mark="active"] {
+      --mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Ccircle cx='12' cy='12' r='1'/%3E%3C/svg%3E");
+    }
+    & [data-mark="review"] {
+      --mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpath d='M12 6a6 6 0 0 1 0 12z' fill='black'/%3E%3C/svg%3E");
+    }
+    & [data-mark="done"] {
+      --mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpath d='m9 12 2 2 4-4'/%3E%3C/svg%3E");
+    }
+    & [data-mark="discarded"] {
+      --mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpath d='m15 9-6 6M9 9l6 6'/%3E%3C/svg%3E");
+    }
+    & [data-status="gray"] {
+      --status: var(--ink-gray);
+    }
+    & [data-status="red"] {
+      --status: var(--ink-red);
+    }
+    & [data-status="orange"] {
+      --status: var(--ink-orange);
+    }
+    & [data-status="yellow"] {
+      --status: var(--ink-yellow);
+    }
+    & [data-status="green"] {
+      --status: var(--ink-green);
+    }
+    & [data-status="teal"] {
+      --status: var(--ink-teal);
+    }
+    & [data-status="blue"] {
+      --status: var(--ink-blue);
+    }
+    & [data-status="purple"] {
+      --status: var(--ink-purple);
+    }
+    & [data-status="pink"] {
+      --status: var(--ink-pink);
     }
     & [data-align="left"] {
       text-align: left;

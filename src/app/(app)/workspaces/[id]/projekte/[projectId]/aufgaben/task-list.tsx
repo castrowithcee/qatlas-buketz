@@ -1,6 +1,6 @@
 import type { Section } from "@/lib/tasks";
 import { ArrangeProvider } from "./arrange";
-import { signOf } from "./group-sign";
+import { labelOf, signOf } from "./group-sign";
 import type { ListGroup } from "./list-data";
 import { movable, moveChoices, sectionPlaces } from "./move-target";
 import { NewTaskLink, NewTaskProvider } from "./new-task";
@@ -68,6 +68,7 @@ export function TaskList({
         target={targets.find(({ key }) => key === group.key)}
         heading={options.group !== "keine"}
         sign={signOf(source, options.group, group)}
+        label={labelOf(source, options.group, group)}
         project={options.group === "projekt" ? String(group.value) : undefined}
         byStatus={options.group === "status"}
         isSection={bySection}

@@ -39,6 +39,17 @@ for (const width of [375, 1280]) {
       await noOverflow();
     }
 
+    // The workspace somebody comes from is preset in the token form; with a second one it must be found.
+    member.addWorkspace();
+    await page.goto(`/workspaces/${member.workspace.id}/projekte`);
+    await expect
+      .poll(() =>
+        page.evaluate(
+          (id) => sessionStorage.getItem(`buketz-last-work:${id}`),
+          member.userId,
+        ),
+      )
+      .toContain(member.workspace.id);
     await page.goto("/konto/tokens");
     const add = button(page, "Agent");
     await hydrated(add);
@@ -59,6 +70,15 @@ for (const width of [375, 1280]) {
     await expect(sheet).toContainText(
       "Erscheint als Agent ‚Nachtlauf‘ für Browser",
     );
+    await expect(
+      sheet.getByRole("checkbox", {
+        name: `Workspace ${member.workspace.name}`,
+      }),
+    ).toBeChecked();
+    await expect(
+      sheet.getByRole("radio", { name: /^Alle Workspaces/ }),
+    ).not.toBeChecked();
+    await noOverflow();
     await sheet
       .getByRole("checkbox", { name: `Projekt ${member.project.name}` })
       .press("Space");
@@ -73,7 +93,7 @@ for (const width of [375, 1280]) {
     await expect(menu).toBeFocused();
     const main = page.getByRole("main");
     await expect(main).toContainText(
-      `Lesen und schreiben: Projekt ${member.project.name} (Workspace ${member.workspace.name})`,
+      `Projekt ${member.project.name} (Workspace ${member.workspace.name}) · Lesen und schreiben`,
     );
     expect(await page.content()).not.toContain(token);
     await noOverflow();
