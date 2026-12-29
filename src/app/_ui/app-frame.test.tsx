@@ -391,7 +391,7 @@ describe("AppFrame", () => {
     view.goTo("/workspaces/w/einsicht/i");
     view.goTo("/konto/tokens");
     expect(back()).toBe("/workspaces/w/projekte/p?darstellung=kanban");
-    expect(currentOf(link("API-Tokens"))).toBe("page");
+    expect(currentOf(link("Agents und Tokens"))).toBe("page");
   });
 
   it("leads from a settings page opened directly to the projects", () => {

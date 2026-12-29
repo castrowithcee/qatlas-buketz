@@ -15,7 +15,7 @@ const button = (page: Page, name: string) =>
   page.getByRole("button", { name, exact: true });
 
 for (const width of [375, 1280]) {
-  test(`creates and revokes a token with the keyboard at ${width} pixels`, async ({
+  test(`manages an agent and its token with the keyboard at ${width} pixels`, async ({
     page,
     member,
   }) => {
@@ -40,12 +40,22 @@ for (const width of [375, 1280]) {
     }
 
     await page.goto("/konto/tokens");
-    const add = button(page, "Token");
+    const add = button(page, "Agent");
     await hydrated(add);
     await add.focus();
     await page.keyboard.press("Enter");
-    const sheet = page.getByRole("dialog", { name: "Token anlegen" });
-    await sheet.getByRole("textbox", { name: /^Name/ }).fill("Nachtlauf");
+    const agent = page.getByRole("dialog", { name: "Agent anlegen" });
+    await agent.getByRole("textbox", { name: /^Name/ }).fill("Nachtlauf");
+    await agent.getByRole("textbox", { name: /^Rolle/ }).fill("Redaktion");
+    await agent.getByRole("button", { name: "Anlegen" }).press("Enter");
+    await expect(agent).toHaveCount(0);
+    await noOverflow();
+
+    const menu = button(page, "Aktionen für Nachtlauf");
+    await menu.press("Enter");
+    await page.getByRole("menuitem", { name: "Token anlegen…" }).press("Enter");
+    const sheet = page.getByRole("dialog", { name: "Token für „Nachtlauf“" });
+    await sheet.getByRole("textbox", { name: /^Wo läuft er/ }).fill("Laptop");
     await expect(sheet).toContainText(
       "Erscheint als Agent ‚Nachtlauf‘ für Browser",
     );
@@ -60,7 +70,7 @@ for (const width of [375, 1280]) {
 
     await page.keyboard.press("Escape");
     await expect(sheet).toHaveCount(0);
-    await expect(add).toBeFocused();
+    await expect(menu).toBeFocused();
     const main = page.getByRole("main");
     await expect(main).toContainText(
       `Lesen und schreiben: Projekt ${member.project.name} (Workspace ${member.workspace.name})`,
@@ -75,17 +85,36 @@ for (const width of [375, 1280]) {
         })
       ).status;
     expect(await works()).toBe(200);
-    await button(page, "Aktionen für Nachtlauf").press("Enter");
+    await button(page, "Aktionen für Token Laptop").press("Enter");
     await page.getByRole("menuitem", { name: "Widerrufen…" }).press("Enter");
     const asked = page.getByRole("dialog", { name: "Token widerrufen" });
-    await expect(asked).toContainText("„Nachtlauf“");
+    await expect(asked).toContainText("„Laptop“");
     expect(await works()).toBe(200);
     await asked
       .getByRole("button", { name: "Jetzt widerrufen" })
       .press("Enter");
     await expect(page.getByText("Das Token ist widerrufen.")).toBeVisible();
-    await expect(button(page, "Aktionen für Nachtlauf")).toHaveCount(0);
+    await expect(button(page, "Aktionen für Token Laptop")).toHaveCount(0);
     expect(await works()).toBe(401);
+
+    await menu.press("Enter");
+    await page.getByRole("menuitem", { name: "Bearbeiten…" }).press("Enter");
+    const edit = page.getByRole("dialog", { name: "Agent bearbeiten" });
+    await edit.getByRole("textbox", { name: /^Name/ }).fill("Tagdienst");
+    await edit.getByRole("button", { name: "Speichern" }).press("Enter");
+    await expect(edit).toHaveCount(0);
+    await expect(main).toContainText("Agent „Tagdienst“");
+    await noOverflow();
+
+    await button(page, "Aktionen für Tagdienst").press("Enter");
+    await page.getByRole("menuitem", { name: "Löschen…" }).press("Enter");
+    const doomed = page.getByRole("dialog", { name: "Agent löschen" });
+    await expect(doomed).toContainText("behalten seinen Namen");
+    await doomed.getByRole("button", { name: "Jetzt löschen" }).press("Enter");
+    await expect(page.getByText("Der Agent ist gelöscht")).toBeVisible();
+    await expect(button(page, "Aktionen für Tagdienst")).toHaveCount(0);
+    await expect(main).toContainText("Noch keine Agents.");
+    await noOverflow();
   });
 }
 

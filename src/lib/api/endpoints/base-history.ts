@@ -112,10 +112,9 @@ export const baseHistoryListQuerySchema = listQuery(
     description:
       "Only what this account did in person, not its tokens and rules.",
   }),
-  token: z
-    .uuid()
-    .optional()
-    .meta({ description: "Only what this API token did." }),
+  token: z.uuid().optional().meta({
+    description: "Only what this API token and the others of its agent did.",
+  }),
   from: moment(
     "Only lines with something from this time on, ISO 8601 with a time zone.",
   ),

@@ -9,10 +9,13 @@ import {
 
 /** What the page of the history of a base needs beside its lines, with the same right. */
 
+type Choice = { id: string; name: string };
+
 export type BaseHistoryChoices = {
-  /** Who did something in person, and with a token. Only those whose lines are in the history. */
-  people: { id: string; name: string }[];
-  agents: { id: string; name: string }[];
+  /** Who did something in person. Only those whose lines are in the history, as with the agents. */
+  people: Choice[];
+  /** By the id of one of their tokens, which stands for all of them in the filter. */
+  agents: Choice[];
   /** How long the history is kept. Null without end, undefined for who may not know. */
   days: number | null | undefined;
 };
@@ -37,23 +40,22 @@ export function getBaseHistoryChoices(
                   ORDER BY x.created_by, x.created_by_token, x.token_name IS NULL, x.seq DESC) l`,
         [baseId],
       );
-      const people = new Map<string, string>();
-      const agents = new Map<string, string>();
+      const people = new Map<string, Choice>();
+      const agents = new Map<string, Choice>();
       for (const { actor: who } of rows) {
         const { account, tokenId, tokenName } = who;
         if (tokenId) {
-          agents.set(
-            tokenId,
-            `${tokenName} für ${account?.name ?? "gelöschtes Konto"}`,
-          );
+          // The tokens of others cannot be read, but the name is unique among the agents of an account.
+          agents.set(JSON.stringify([account?.id, tokenName]), {
+            id: tokenId,
+            name: `${tokenName} für ${account?.name ?? "gelöschtes Konto"}`,
+          });
         } else if (account?.id) {
-          people.set(account.id, account.name);
+          people.set(account.id, account);
         }
       }
-      const sorted = (map: Map<string, string>) =>
-        [...map]
-          .map(([id, name]) => ({ id, name }))
-          .sort((a, b) => a.name.localeCompare(b.name, "de"));
+      const sorted = (map: Map<string, Choice>) =>
+        [...map.values()].sort((a, b) => a.name.localeCompare(b.name, "de"));
       // Only who belongs to the workspace can read its settings.
       const kept = await client.query<{ days: number | null }>(
         `SELECT s.history_days AS days FROM base b JOIN workspace_setting s ON s.workspace_id = b.workspace_id
