@@ -4,9 +4,10 @@ import {
   type ChatApi,
   type ChatChannel,
   type ChatMessage,
+  type ChatThread,
 } from "./api";
 
-/** The other side of the chat for the tests: one channel, with the rules of the server. */
+/** The other side of the chat for the tests: one channel with its threads, with the rules of the server. */
 
 export const ME = "me";
 export const CHANNEL = "c";
@@ -35,6 +36,8 @@ export function fakeChat(filled = 0) {
   const stored: Stored[] = [];
   let seq = 0;
   let readPosition = 0;
+  /** By thread, how far each of those who take part has read. */
+  const parts = new Map<string, Map<string, number>>();
   /** Of the cursors before a restored backup. */
   let epoch = 0;
   /** What the channel is, apart from its messages. */
@@ -49,16 +52,18 @@ export function fakeChat(filled = 0) {
     return rest as Omit<T, K>;
   };
   const shown = (message: Stored): ChatMessage => without(message, "seq");
-  const unread = () =>
-    stored.filter(
+  /** Null: the messages of the channel. */
+  const inPlace = (threadId: string | null) =>
+    stored.filter((message) => message.threadId === threadId);
+  const stateOf = (threadId: string | null, readPosition: number) => ({
+    readPosition,
+    lastPosition: inPlace(threadId).length,
+    unread: inPlace(threadId).filter(
       ({ position, author, deletedAt }) =>
         position > readPosition && author.account!.id !== ME && !deletedAt,
-    ).length;
-  const state = () => ({
-    readPosition,
-    lastPosition: stored.length,
-    unread: unread(),
+    ).length,
   });
+  const state = () => stateOf(null, readPosition);
   const channel = (): ChatChannel => ({
     id: CHANNEL,
     name: "Team",
@@ -79,10 +84,73 @@ export function fakeChat(filled = 0) {
     return found;
   };
 
-  function write(who: string, body: string, id = `m${stored.length + 1}`) {
+  function threadState(threadId: string) {
+    const read = parts.get(threadId)?.get(ME);
+    return read === undefined
+      ? {
+          readPosition: null,
+          lastPosition: inPlace(threadId).length,
+          unread: null,
+        }
+      : stateOf(threadId, read);
+  }
+  function thread(threadId: string): ChatThread {
+    const { id, name, kind, archived } = channel();
+    return {
+      id: threadId,
+      channel: { id, name, kind, archived },
+      message: shown(find(threadId)),
+      ...threadState(threadId),
+    };
+  }
+  const threads = () =>
+    [...parts]
+      .filter(([id, people]) => people.has(ME) && find(id).thread)
+      .map(([id]) => thread(id))
+      .sort((a, b) =>
+        b.message.thread!.lastReplyAt.localeCompare(
+          a.message.thread!.lastReplyAt,
+        ),
+      );
+  /** What happened to a reply happened to its message as well. */
+  function touch(threadId: string) {
+    const root = find(threadId);
+    const left = inPlace(threadId).filter(({ deletedAt }) => !deletedAt);
+    root.seq = ++seq;
+    root.revision += 1;
+    root.thread =
+      left.length === 0
+        ? null
+        : {
+            replies: left.length,
+            lastReplyAt: left.at(-1)!.createdAt,
+            people: [...parts.get(threadId)!.keys()].map((id) => ({
+              id,
+              name: id,
+            })),
+          };
+  }
+
+  function reply(threadId: string, who: string, body: string, id?: string) {
+    const position = inPlace(threadId).length + 1;
+    const message = write(who, body, id ?? `${threadId}r${position}`, threadId);
+    const people = parts.get(threadId) ?? new Map<string, number>();
+    parts.set(threadId, people);
+    const root = find(threadId).author.account!.id;
+    if (!people.has(root)) people.set(root, who === root ? position : 0);
+    if (!people.has(who)) people.set(who, position);
+    touch(threadId);
+    return message;
+  }
+  function write(
+    who: string,
+    body: string,
+    id = `m${inPlace(null).length + 1}`,
+    threadId: string | null = null,
+  ) {
     const message: Stored = {
       id,
-      position: stored.length + 1,
+      position: inPlace(threadId).length + 1,
       seq: ++seq,
       author: {
         type: "account",
@@ -90,10 +158,13 @@ export function fakeChat(filled = 0) {
         account: { id: who, name: who },
       } as Stored["author"],
       body,
-      createdAt: "2026-01-01T00:00:00Z",
+      createdAt: threadId
+        ? new Date(Date.UTC(2026, 0, 1) + seq * 1_000).toISOString()
+        : "2026-01-01T00:00:00Z",
       editedAt: null,
       deletedAt: null,
       version: 1,
+      ...{ threadId, revision: 1, thread: null, reactions: [] },
     };
     stored.push(message);
     return shown(message);
@@ -102,9 +173,42 @@ export function fakeChat(filled = 0) {
     const message = find(id);
     message.body = body;
     message.version += 1;
+    message.revision += 1;
     message.seq = ++seq;
     if (body === null) message.deletedAt = "2026-01-01T00:00:00Z";
     else message.editedAt = "2026-01-01T00:00:00Z";
+    if (body === null && message.threadId) touch(message.threadId);
+    return shown(message);
+  }
+
+  /** By message and emoji, those who reacted. */
+  const reacting = new Map<string, Set<string>>();
+  function react(who: string, id: string, emoji: string, reacted: boolean) {
+    const message = find(id);
+    const key = `${id} ${emoji}`;
+    const people = reacting.get(key) ?? new Set<string>();
+    reacting.set(key, people);
+    if (people.has(who) === reacted) return shown(message);
+    if (reacted) people.add(who);
+    else people.delete(who);
+    const emojis = [...reacting.keys()].filter((one) =>
+      one.startsWith(`${id} `),
+    );
+    message.reactions = emojis.flatMap((one) => {
+      const all = [...reacting.get(one)!];
+      return all.length === 0
+        ? []
+        : [
+            {
+              emoji: one.slice(id.length + 1),
+              count: all.length,
+              reacted: all.includes(ME),
+              people: all.slice(0, 5).map((who) => ({ id: who, name: who })),
+            },
+          ];
+    });
+    message.revision += 1;
+    message.seq = ++seq;
     return shown(message);
   }
 
@@ -128,30 +232,32 @@ export function fakeChat(filled = 0) {
       (
         _id: string,
         { limit, before = Infinity }: { limit: number; before?: number },
+        threadId: string | null = null,
       ) =>
-        answer("messages", () => ({
-          messages: stored
+        answer(threadId ? "thread" : "messages", () => ({
+          messages: inPlace(threadId)
             .filter(({ position }) => position < before)
             .slice(-limit)
             .map(shown),
           changesCursor: `${epoch}:${seq}`,
         })),
     ),
-    changes: vi.fn((_id: string, after: string) =>
-      answer("changes", () => {
-        const [of, from] = after.split(":").map(Number);
-        if (of !== epoch) throw new ChatError(410, "cursor_expired");
-        const open = stored
-          .filter((message) => message.seq > from!)
-          .sort((a, b) => a.seq - b.seq);
-        const items = open.slice(0, 100);
-        const hasMore = open.length > 100;
-        return {
-          messages: items.map(shown),
-          cursor: `${epoch}:${hasMore ? items.at(-1)!.seq : seq}`,
-          hasMore,
-        };
-      }),
+    changes: vi.fn(
+      (_id: string, after: string, threadId: string | null = null) =>
+        answer("changes", () => {
+          const [of, from] = after.split(":").map(Number);
+          if (of !== epoch) throw new ChatError(410, "cursor_expired");
+          const open = inPlace(threadId)
+            .filter((message) => message.seq > from!)
+            .sort((a, b) => a.seq - b.seq);
+          const items = open.slice(0, 100);
+          const hasMore = open.length > 100;
+          return {
+            messages: items.map(shown),
+            cursor: `${epoch}:${hasMore ? items.at(-1)!.seq : seq}`,
+            hasMore,
+          };
+        }),
     ),
     join: vi.fn(() =>
       answer("join", () => {
@@ -206,14 +312,21 @@ export function fakeChat(filled = 0) {
     message: vi.fn((_channel: string, id: string) =>
       answer("message", () => shown(find(id))),
     ),
-    write: vi.fn((_id: string, message: { id: string; body: string }) =>
-      answer("write", () =>
-        written(
-          stored.some(({ id }) => id === message.id)
-            ? shown(find(message.id))
-            : write(ME, message.body, message.id),
+    write: vi.fn(
+      (
+        _id: string,
+        { id, body }: { id: string; body: string },
+        threadId: string | null = null,
+      ) =>
+        answer("write", () =>
+          written(
+            stored.some((message) => message.id === id)
+              ? shown(find(id))
+              : threadId
+                ? reply(threadId, ME, body, id)
+                : write(ME, body, id),
+          ),
         ),
-      ),
     ),
     change: vi.fn(
       (_id: string, id: string, change: { version: number; body: string }) =>
@@ -232,11 +345,51 @@ export function fakeChat(filled = 0) {
         return written(amend(id, null));
       }),
     ),
+    react: vi.fn(
+      (_channel: string, id: string, emoji: string, reacted: boolean) =>
+        answer("react", () => written(react(ME, id, emoji, reacted))),
+    ),
+    reactors: vi.fn((_channel: string, id: string, emoji: string) =>
+      answer("reactors", () =>
+        [...(reacting.get(`${id} ${emoji}`) ?? [])].map((who) => ({
+          id: who,
+          name: who,
+        })),
+      ),
+    ),
     read: vi.fn((_id: string, position: number) =>
       answer("read", () => {
         readPosition = Math.max(readPosition, position);
         return state();
       }),
+    ),
+    thread: vi.fn((_id: string, threadId: string) =>
+      answer("thread", () => thread(threadId)),
+    ),
+    readThread: vi.fn((_id: string, threadId: string, position: number) =>
+      answer("readThread", () => {
+        const people = parts.get(threadId);
+        const before = people?.get(ME);
+        if (before !== undefined) people!.set(ME, Math.max(before, position));
+        return threadState(threadId);
+      }),
+    ),
+    threads: vi.fn((cursor: string | null) =>
+      answer("threads", () => {
+        const from = Number(cursor ?? 0);
+        const all = threads();
+        return {
+          data: all.slice(from, from + 25),
+          nextCursor: all.length > from + 25 ? String(from + 25) : null,
+        };
+      }),
+    ),
+    threadStates: vi.fn(() =>
+      answer("threadStates", () => ({
+        data: threads().map((one) => without(one, "message")),
+        nextCursor: null,
+        unread: threads().reduce((sum, { unread }) => sum + unread!, 0),
+      })),
     ),
   } satisfies ChatApi;
 
@@ -245,11 +398,15 @@ export function fakeChat(filled = 0) {
   return {
     api,
     write,
+    reply,
     amend,
+    react,
+    threadState,
+    get: (id: string) => shown(find(id)),
     state,
     channel,
     become: (now: Partial<ChatChannel>) => void Object.assign(about, now),
-    count: () => stored.length,
+    count: (threadId: string | null = null) => inPlace(threadId).length,
     readTo(position: number) {
       readPosition = position;
     },
@@ -276,5 +433,21 @@ export function fakeChat(filled = 0) {
       changesCursor: `${epoch}:${seq}`,
       message,
     }),
+    /** The events for something that happened to a reply, in their order. */
+    replyEvents: (reply: ChatMessage): [string, object][] => {
+      const threadId = reply.threadId!;
+      const about = { channelId: CHANNEL, changesCursor: `${epoch}:${seq}` };
+      const now = threadState(threadId);
+      return [
+        ["chat_reply", { ...about, threadId, message: reply }],
+        ["chat", { ...about, message: shown(find(threadId)) }],
+        ...(now.readPosition === null
+          ? []
+          : ([["chat_thread", { channelId: CHANNEL, threadId, ...now }]] as [
+              string,
+              object,
+            ][])),
+      ];
+    },
   };
 }

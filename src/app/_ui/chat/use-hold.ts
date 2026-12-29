@@ -5,7 +5,7 @@ const HOLD_MS = 400;
 const NO_HOLD = "a, button, input, textarea, [popover], dialog";
 
 /**
- * A finger that rests on a row opens the menu of the row, by its button in `data-row-menu`, once it
+ * A finger that rests on a row opens the menu of the row, by the button for it in `data-row-menu`, once it
  * is lifted. Text is marked with a menu entry instead.
  */
 export function useHold(area: RefObject<HTMLElement | null>) {
@@ -36,7 +36,10 @@ export function useHold(area: RefObject<HTMLElement | null>) {
     // Otherwise a click would follow, which closes the menu again.
     const onTouchEnd = (event: TouchEvent) => {
       const button =
-        isHeld && row?.querySelector<HTMLElement>("[data-row-menu] button");
+        isHeld &&
+        row?.querySelector<HTMLElement>(
+          '[data-row-menu] [aria-haspopup="menu"]',
+        );
       if (isHeld && event.cancelable) event.preventDefault();
       end();
       if (button) setTimeout(() => button.click());

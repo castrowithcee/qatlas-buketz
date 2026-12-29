@@ -852,16 +852,28 @@ export const chatPath = (workspaceId: string) =>
 /** No channel has this as its id. */
 export const chatBrowsePath = (workspaceId: string) =>
   `${chatPath(workspaceId)}/durchsuchen`;
+/** The same is true of this one. */
+export const chatThreadsPath = (workspaceId: string) =>
+  `${chatPath(workspaceId)}/threads`;
 export const chatChannelPath = (workspaceId: string, channelId: string) =>
   `${chatPath(workspaceId)}/${channelId}`;
-/** The message of a channel that is to be shown. */
+/** The message of a channel, or the reply in its thread, that is to be shown. */
 export const CHAT_MESSAGE_PARAM = "nachricht";
+/** The thread that is open, by the message that it hangs on. */
+export const CHAT_THREAD_PARAM = "thread";
 export const chatMessagePath = (
   workspaceId: string,
   channelId: string,
   messageId: string,
 ) =>
   `${chatChannelPath(workspaceId, channelId)}?${CHAT_MESSAGE_PARAM}=${messageId}`;
+export const chatThreadPath = (
+  workspaceId: string,
+  channelId: string,
+  threadId: string,
+  replyId?: string,
+) =>
+  `${chatChannelPath(workspaceId, channelId)}?${CHAT_THREAD_PARAM}=${threadId}${replyId ? `&${CHAT_MESSAGE_PARAM}=${replyId}` : ""}`;
 
 /** A board as an SVG image. The address changes with the board, so that no old picture stays. */
 export function boardPicturePath(boardId: string, state: string): string {
