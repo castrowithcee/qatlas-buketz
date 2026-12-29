@@ -14,6 +14,7 @@ import type { Lock } from "../lock-people";
 import { useMedia } from "../use-media";
 import { AgentMarks } from "./agent-marks";
 import { BlockHandle, BlockMenu } from "./block-handle";
+import { CalloutMenu } from "./callout-menu";
 import { AppSheet, type AppSource } from "./apps/sheet";
 import type { BaseSource } from "./bases/live";
 import { NewBaseSheet } from "./bases/new-sheet";
@@ -288,6 +289,7 @@ export function EditorArea({
       {ready && isWritable && (
         <>
           <SlashMenu editor={ready} />
+          <CalloutMenu editor={ready} />
           <LinkMenu editor={ready} />
           <FilesSheet editor={ready} />
           <ImageSheet editor={ready} />

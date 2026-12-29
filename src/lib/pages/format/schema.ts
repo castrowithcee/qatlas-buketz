@@ -125,7 +125,7 @@ export const NODES = new Map<string, NodeSpec>(
       group: "block",
       id: true,
       content: "blocks",
-      attrs: { kind: oneOf(CALLOUT_KINDS), icon },
+      attrs: { kind: oneOf(CALLOUT_KINDS), icon, color },
       required: ["kind"],
       pageOnly: true,
     },

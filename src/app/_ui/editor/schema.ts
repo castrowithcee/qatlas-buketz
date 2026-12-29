@@ -14,7 +14,11 @@ import { MARKS_ATTRIBUTE } from "@/lib/pages/collab/shape";
 import { MARK_ORDER } from "@/lib/pages/format/canonical";
 import { isBlockId } from "@/lib/pages/format/ids";
 import { MARKS, NODES, type NodeSpec } from "@/lib/pages/format/schema";
-import { CALLOUT_LABELS } from "@/lib/pages/format/types";
+import {
+  CALLOUT_LABELS,
+  CALLOUT_TONES,
+  type CalloutKind,
+} from "@/lib/pages/format/types";
 import type { SchemaName } from "@/lib/pages/format/validate";
 import type { UnknownNodeType, UnknownTypes } from "./unknown-types";
 
@@ -157,12 +161,32 @@ function element(node: PmNode): DOMOutputSpec {
     case "horizontalRule":
       return ["hr", own];
     case "callout": {
-      const kind = attrs.kind as keyof typeof CALLOUT_LABELS;
-      const label = `${attrs.icon ?? ""} ${CALLOUT_LABELS[kind] ?? ""}`.trim();
+      const kind = attrs.kind as CalloutKind;
+      const name = CALLOUT_LABELS[kind] ?? "";
+      const label = `${attrs.icon ?? ""} ${name}`.trim();
+      const { "data-color": color } = look("color") as {
+        "data-color"?: string;
+      };
       return [
         "aside",
-        { ...own, "data-block": "callout", ...look("kind") },
+        {
+          ...own,
+          "data-block": "callout",
+          ...look("kind"),
+          "data-tone": color ?? CALLOUT_TONES[kind],
+          "data-emoji": attrs.icon,
+        },
         ["p", { contenteditable: "false" }, ["strong", label]],
+        [
+          "button",
+          {
+            type: "button",
+            contenteditable: "false",
+            "data-part": "icon",
+            "aria-label": `${name}: Art und Farbe ändern`,
+            title: "Art und Farbe ändern",
+          },
+        ],
         ["div", { [HOLE]: "" }, 0],
       ];
     }

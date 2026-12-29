@@ -1,5 +1,9 @@
 /** All blocks that can be inserted, for every menu that offers them. */
 
+import {
+  CALLOUT_LABELS,
+  OFFERED_CALLOUT_KINDS,
+} from "@/lib/pages/format/types";
 import type { IconName } from "../icons";
 import { selectedBlocks, type FindBlocks } from "./block-range";
 import {
@@ -15,6 +19,7 @@ import {
 import type { Change } from "./change";
 import type { Schema } from "@tiptap/pm/model";
 import { convertBlocks, hasBlock, type Target } from "./convert";
+import { CALLOUT_ICONS } from "./callout-icons";
 import { openFilePicker } from "./files/open";
 import { insertBlock } from "./insert";
 import { startReference } from "./reference";
@@ -61,6 +66,13 @@ const heading = (level: number, ...words: string[]) =>
     `heading ${level}`,
     ...words,
   );
+
+const CALLOUT_WORDS = {
+  note: ["info", "notiz"],
+  success: ["erfolg", "ok", "bestaetigung"],
+  warning: ["achtung"],
+  danger: ["gefahr", "fehler"],
+};
 
 export const CATALOG: CatalogBlock[] = [
   block("paragraph", "Absatz", "text", { type: "paragraph" }, "text", "p"),
@@ -192,17 +204,17 @@ export const CATALOG: CatalogBlock[] = [
     target: { type: "button" },
     insert: openButtonPicker,
   },
-  block(
-    "callout",
-    "Hinweis",
-    "callout",
-    { type: "callout", attrs: { kind: "note" } },
-    "callout",
-    "kasten",
-    "tipp",
-    "warnung",
-    "gefahr",
-    "info",
+  ...OFFERED_CALLOUT_KINDS.map((kind) =>
+    block(
+      `callout-${kind}`,
+      CALLOUT_LABELS[kind],
+      CALLOUT_ICONS[kind],
+      { type: "callout", attrs: { kind } },
+      "hinweis",
+      "callout",
+      "kasten",
+      ...CALLOUT_WORDS[kind],
+    ),
   ),
   block(
     "details",

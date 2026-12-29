@@ -18,6 +18,7 @@ import {
   vi,
 } from "vitest";
 import { BlockMenu } from "./block-handle";
+import { CalloutMenu } from "./callout-menu";
 import { blockMenu, type MenuEntry } from "./block-menu";
 import { applyChange } from "./change";
 import { FormatBar } from "./format-bar";
@@ -63,6 +64,7 @@ function Tools({ editor }: Pick<Opened, "editor">) {
     <div>
       <BlockMenu editor={editor} />
       <SlashMenu editor={editor} />
+      <CalloutMenu editor={editor} />
       <FormatBar editor={editor} onNotice={() => {}} />
     </div>
   );
@@ -168,6 +170,33 @@ describe("FormatBar", () => {
   });
 });
 
+describe("the icon of a callout", () => {
+  const press = () =>
+    act(() => {
+      fireEvent.click(
+        screen.getByRole("button", { name: /Art und Farbe ändern/ }),
+      );
+    });
+  const choose = (name: string) =>
+    fireEvent.click(screen.getByRole("menuitemradio", { name }));
+
+  it("changes kind and colour and removes the callout", () => {
+    const editor = open(
+      block("callout", "callout", { kind: "note" }, p("Text")),
+    );
+    press();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Andere Farbe" }));
+    choose("Violett");
+    expect(editor.outline()).toBe('callout[kind=note,color=purple](p("Text"))');
+    press();
+    choose("Warnung");
+    expect(editor.outline()).toBe('callout[kind=warning](p("Text"))');
+    press();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Löschen" }));
+    expect(editor.outline()).not.toContain("callout");
+  });
+});
+
 describe("the menu of a block", () => {
   const choose = (name: string) =>
     fireEvent.click(
@@ -183,16 +212,16 @@ describe("the menu of a block", () => {
     act(() => editor.select("Text"));
     act(() => void editor.press("/", { ctrlKey: true }));
     expect(screen.getByRole("menu", { name: "Absatz" })).toBeTruthy();
-    choose("Umgebender Baustein: Hinweis");
-    const menu = screen.getByRole("menu", { name: "Hinweis" });
+    choose("Umgebender Baustein: Information");
+    const menu = screen.getByRole("menu", { name: "Information" });
     choose("Art des Hinweises");
     expect(menu.contains(document.activeElement)).toBe(true);
-    expect(document.activeElement!.textContent).toBe("Hinweis");
+    expect(document.activeElement!.textContent).toBe("Information");
     choose("Zurück");
     choose("Art des Hinweises");
     choose("Warnung");
     expect(editor.outline()).toBe('callout[kind=warning](p("Text"))');
-    expect(screen.queryByRole("menu", { name: "Hinweis" })).toBeNull();
+    expect(screen.queryByRole("menu", { name: "Information" })).toBeNull();
     expect(document.activeElement).toBe(editor.view.dom);
   });
 
