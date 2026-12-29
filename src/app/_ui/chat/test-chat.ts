@@ -6,6 +6,7 @@ import {
   MEMBERS_PER_PAGE,
   type ChatApi,
   type ChatChannel,
+  type ChatFile,
   type ChatMember,
   type ChatLinkTarget,
   type ChatMessage,
@@ -38,6 +39,59 @@ export class FakeSource extends EventTarget {
     );
   }
 }
+
+/** In place of XMLHttpRequest: an upload that waits for its answer. */
+export class FakeUpload {
+  static all: FakeUpload[] = [];
+  upload: {
+    onprogress?: (event: {
+      lengthComputable: boolean;
+      loaded: number;
+      total: number;
+    }) => void;
+  } = {};
+  onloadend?: () => void;
+  status = 0;
+  responseText = "";
+  url = "";
+  isAborted = false;
+  open(_method: string, url: string) {
+    this.url = url;
+  }
+  setRequestHeader() {}
+  send() {
+    FakeUpload.all.push(this);
+  }
+  abort() {
+    this.isAborted = true;
+  }
+  progress(loaded: number, total: number) {
+    this.upload.onprogress!({ lengthComputable: true, loaded, total });
+  }
+  answer(id: string, contentType = "image/png") {
+    this.status = 201;
+    this.responseText = JSON.stringify({ id, contentType });
+    this.onloadend!();
+  }
+  fail(status = 0) {
+    this.status = status;
+    this.onloadend!();
+  }
+}
+
+/** A file of a message that everybody gets. */
+export const chatFile = (
+  id: string,
+  more: Partial<ChatFile> = {},
+): ChatFile => ({
+  id,
+  name: `${id}.png`,
+  contentType: "image/png",
+  size: 2_048,
+  scanStatus: "clean",
+  hasPreview: true,
+  ...more,
+});
 
 export function fakeChat(filled = 0) {
   const stored: Stored[] = [];
@@ -193,7 +247,7 @@ export function fakeChat(filled = 0) {
       deletedAt: null,
       version: 1,
       ...{ threadId, revision: 1, thread: null, reactions: [] },
-      ...{ links: linksIn(body), mentions: [] },
+      ...{ links: linksIn(body), mentions: [], files: [] },
     };
     stored.push(message);
     return shown(message);
@@ -205,6 +259,7 @@ export function fakeChat(filled = 0) {
     message.version += 1;
     message.revision += 1;
     message.seq = ++seq;
+    if (body === null) message.files = [];
     if (body === null) message.deletedAt = "2026-01-01T00:00:00Z";
     else message.editedAt = "2026-01-01T00:00:00Z";
     if (body === null && message.threadId) touch(message.threadId);
@@ -253,7 +308,17 @@ export function fakeChat(filled = 0) {
     await gates.get(name);
     return made;
   };
-  const written = (message: ChatMessage) => without(message, "body");
+  const written = (message: ChatMessage) => ({
+    ...without(message, "body"),
+    files: message.files.map((file) => without(file, "name")),
+  });
+  /** What is behind an id. The scan of what is new is not through. */
+  const attach = (id: string, files: string[] = []) => {
+    find(id).files = files.map((file) =>
+      chatFile(file, { scanStatus: "pending", hasPreview: false }),
+    );
+    return shown(find(id));
+  };
   /** Lets the account see something, as it is from now on. */
   function show(
     kind: ChatLinkTarget["kind"],
@@ -430,16 +495,20 @@ export function fakeChat(filled = 0) {
     write: vi.fn(
       (
         _id: string,
-        { id, body }: { id: string; body: string },
+        { id, body, files }: { id: string; body: string; files?: string[] },
         threadId: string | null = null,
       ) =>
         answer("write", () =>
           written(
             stored.some((message) => message.id === id)
               ? shown(find(id))
-              : threadId
-                ? reply(threadId, ME, body, id)
-                : write(ME, body, id),
+              : attach(
+                  (threadId
+                    ? reply(threadId, ME, body, id)
+                    : write(ME, body, id)
+                  ).id,
+                  files,
+                ),
           ),
         ),
     ),
@@ -451,6 +520,10 @@ export function fakeChat(filled = 0) {
           }
           return written(amend(id, change.body));
         }),
+    ),
+    filesUrl: () => "/files",
+    storeFile: vi.fn<ChatApi["storeFile"]>(() =>
+      answer("storeFile", () => ({ id: "copy" })),
     ),
     remove: vi.fn((_id: string, id: string, version: number) =>
       answer("remove", () => {
@@ -543,9 +616,17 @@ export function fakeChat(filled = 0) {
         release();
       };
     },
-    fail(name: keyof ChatApi, status: number | null) {
+    fail(name: keyof ChatApi, status: number | null, field?: string) {
       if (status === null) faults.delete(name);
-      else faults.set(name, new ChatError(status));
+      else faults.set(name, new ChatError(status, null, field));
+    },
+    /** The files of a message as they are from now on. */
+    setFiles(id: string, files: ChatFile[]) {
+      const message = find(id);
+      message.files = files;
+      message.revision += 1;
+      message.seq = ++seq;
+      return shown(message);
     },
     /** The event of the stream for a message as it is now. */
     event: (message: ChatMessage) => ({

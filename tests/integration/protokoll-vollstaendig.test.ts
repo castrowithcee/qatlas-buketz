@@ -26,7 +26,7 @@ const WITHOUT_SOURCE: Record<string, string> = {
   ...because(
     "a part of its object that has a history there or ends with it",
     `task_parent task_dependency task_label task_attachment task_reference object_link field_value
-     page_label page_reference page_file_usage page_base_usage base_entry_link_with_trash base_entry_description base_entry_file
+     page_label page_review page_reference page_file_usage page_base_usage base_entry_link_with_trash base_entry_description base_entry_file
      base_entry_reference base_entry_mention base_entry_without_account base_field_option base_link_with_trash
      base_lookup_with_trash base_formula_with_trash base_formula_use base_button board_file_usage board_reference
      base_page_view base_page_form base_app_draft symbol_image`,
@@ -76,7 +76,7 @@ const WITHOUT_SOURCE: Record<string, string> = {
   ...because("an answer that is kept for a day", "idempotency_key"),
   ...because(
     "what is said in a channel is nobody's business outside of it",
-    "chat_message chat_head chat_thread chat_thread_member chat_reaction chat_direct_member chat_message_link chat_message_mention",
+    "chat_message chat_head chat_thread chat_thread_member chat_reaction chat_direct_member chat_message_link chat_message_mention chat_message_file",
   ),
   ...because(
     "a guard of the history, the move itself is told from the object",

@@ -2,6 +2,27 @@ import { Button } from "@/app/_ui/button";
 import { Notice } from "@/app/_ui/form";
 import { removeUpload, retryUpload, type Upload } from "./uploads";
 
+/** How much of a file is sent, from 0 to 1. */
+export const UploadProgress = ({
+  name,
+  value,
+}: {
+  name: string;
+  value: number;
+}) => (
+  <div className="flex items-center gap-2">
+    <progress
+      aria-label={`Upload von „${name}“`}
+      max={1}
+      value={value}
+      className="bg-active [&::-moz-progress-bar]:bg-accent [&::-webkit-progress-value]:bg-accent h-2 min-w-0 flex-1 appearance-none overflow-hidden rounded-full [&::-webkit-progress-bar]:bg-transparent"
+    />
+    <span className="text-muted tabular-nums">
+      {value < 1 ? `${Math.floor(value * 100)} %` : "Wird gespeichert"}
+    </span>
+  </div>
+);
+
 /** Progress, cancelling and sending again for the uploads of one scope. */
 export function UploadList({
   scope,
@@ -25,19 +46,7 @@ export function UploadList({
           {entry.status === "failed" ? (
             <Notice tone="error">{entry.message}</Notice>
           ) : (
-            <div className="flex items-center gap-2">
-              <progress
-                aria-label={`Upload von „${entry.name}“`}
-                max={1}
-                value={entry.progress}
-                className="bg-active [&::-moz-progress-bar]:bg-accent [&::-webkit-progress-value]:bg-accent h-2 min-w-0 flex-1 appearance-none overflow-hidden rounded-full [&::-webkit-progress-bar]:bg-transparent"
-              />
-              <span className="text-muted tabular-nums">
-                {entry.progress < 1
-                  ? `${Math.floor(entry.progress * 100)} %`
-                  : "Wird gespeichert"}
-              </span>
-            </div>
+            <UploadProgress name={entry.name} value={entry.progress} />
           )}
           <div className="flex flex-wrap gap-2">
             {entry.retryable && entry.status === "failed" && (

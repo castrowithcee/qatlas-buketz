@@ -19,6 +19,9 @@ export const imageUrl = (
   contentPath = fileContentPath(file),
 ) => `${contentPath}?disposition=inline#v${version}`;
 
+// shortcut: the original serves as thumbnail; make smaller ones once lists get slow.
+export const THUMBNAIL_MAX_BYTES = 10 * 1024 * 1024;
+
 /** The same for a small picture in a list, which does not count as opening the file. */
 export const asThumbnail = (source: string) =>
   source.replace("#", "&purpose=thumbnail#");
