@@ -91,7 +91,7 @@ export const meSchema = accountSchema.extend({
         )
         .meta({
           description:
-            "Whether the token may delete, export and import, each only as far as its levels and the account go.",
+            "Whether the token may delete, export and import, and with automate manage webhooks and change rules, each only as far as its levels and the account go.",
         }),
       scope: z
         .object({

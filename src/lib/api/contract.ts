@@ -239,7 +239,10 @@ export type Endpoint = {
    * operations that write through withActingAccount alone, because an atomic group undoes them.
    */
   batch?: () => Promise<ApiRoute>;
-  /** The right a token needs besides its level: what deletes, exports or imports. See rights.test.ts. */
+  /**
+   * The right a token needs besides its level: what deletes, exports or imports, everything about webhooks and every
+   * change of a rule. See rights.test.ts.
+   */
   right?: TokenRight;
   /** A limit this call counts against besides that of all requests. The route reads it from here. */
   limit?: "search" | "exports";

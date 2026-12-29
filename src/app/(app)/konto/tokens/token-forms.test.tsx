@@ -41,7 +41,7 @@ const settings: TokenSettings = {
   ...{ id: "a", name: "Nachtlauf", version: 4 },
   ...{ readOnly: false, excludesPersonal: false, scope: null },
   levels: { projects: "manage", knowledge: "manage", bases: "manage" },
-  rights: { delete: true, export: true, import: true },
+  rights: { delete: true, export: true, import: true, automate: false },
   limits: { requests: null, changes: null, concurrent: null },
   end: null,
 };
@@ -53,7 +53,7 @@ const choose = (area: string, value: string) =>
   act(async () => void fireEvent.change(level(area), { target: { value } }));
 const levels = () => ["Projekte", "Wissen", "Bases"].map((a) => level(a).value);
 const switches = () =>
-  [/^Löschen/, /^Exportieren/, /^Importieren/].map(
+  [/^Löschen/, /^Exportieren/, /^Importieren/, /^Webhooks und Regeln/].map(
     (name) => input("checkbox", name).checked,
   );
 const click = (element: HTMLElement) =>
@@ -98,7 +98,7 @@ it("keeps the restrictions of a token after a refusal and names a wrong limit", 
     target: { value: "Agent" },
   });
   expect(levels()).toEqual(["edit", "edit", "edit"]);
-  expect(switches()).toEqual([true, false, false]);
+  expect(switches()).toEqual([true, false, false, false]);
   await choose("Wissen", "none");
   fireEvent.click(input("checkbox", /^Exportieren/));
   // The only workspace is preset.
@@ -115,7 +115,7 @@ it("keeps the restrictions of a token after a refusal and names a wrong limit", 
     expect.objectContaining({
       agentId: "g",
       levels: { projects: "edit", knowledge: "none", bases: "edit" },
-      rights: { delete: true, export: true, import: false },
+      rights: { delete: true, export: true, import: false, automate: false },
       allWorkspaces: false,
       workspaceIds: ["w"],
       limits: { requests: 0, changes: null, concurrent: null },
@@ -123,7 +123,7 @@ it("keeps the restrictions of a token after a refusal and names a wrong limit", 
   );
   expect(input("textbox", /^Wo läuft/).value).toBe("Agent");
   expect(levels()).toEqual(["edit", "none", "edit"]);
-  expect(switches()).toEqual([true, true, false]);
+  expect(switches()).toEqual([true, true, false, false]);
   expect(input("checkbox", /^Workspace W/).checked).toBe(true);
   const requests = input("spinbutton", /^Anfragen/);
   expect(requests.value).toBe("0");
@@ -150,7 +150,7 @@ it("keeps the restrictions of a token after a refusal and names a wrong limit", 
   expect(document.documentElement.outerHTML).not.toContain("bkt_new");
   expect(input("textbox", /^Wo läuft/).value).toBe("");
   expect(levels()).toEqual(["edit", "edit", "edit"]);
-  expect(switches()).toEqual([true, false, false]);
+  expect(switches()).toEqual([true, false, false, false]);
   expect(input("spinbutton", /^Anfragen/).value).toBe("");
 });
 
@@ -382,7 +382,12 @@ it("changes a token from what it is, and asks before it gets more", async () => 
           ...{ created: "1. Jan. 2026", used: "nie", revoked: null },
           settings: {
             ...{ ...settings, readOnly: true },
-            rights: { delete: false, export: true, import: false },
+            rights: {
+              delete: false,
+              export: true,
+              import: false,
+              automate: false,
+            },
             scope: {
               workspaces: [],
               projects: [
@@ -453,7 +458,7 @@ it("changes a token from what it is, and asks before it gets more", async () => 
   const sent = {
     ...{ version: 4, projectIds: ["p", "x"] },
     levels: { projects: "read", knowledge: "read", bases: "edit" },
-    rights: { delete: false, export: true, import: false },
+    rights: { delete: false, export: true, import: false, automate: false },
     ...{ allWorkspaces: false, workspaceIds: [] },
     limits: { requests: 900, changes: null, concurrent: null },
   };
@@ -606,7 +611,7 @@ it("says at the levels that a token needs access somewhere, and offers reading o
 });
 
 it("words what a token may do in the list", () => {
-  const all = { delete: true, export: true, import: true };
+  const all = { delete: true, export: true, import: true, automate: false };
   const managing = {
     projects: "manage",
     knowledge: "manage",
@@ -619,7 +624,7 @@ it("words what a token may do in the list", () => {
     accessText({
       readOnly: false,
       levels: { projects: "read", knowledge: "none", bases: "edit" },
-      rights: { delete: false, export: false, import: false },
+      rights: { delete: false, export: false, import: false, automate: false },
     }),
   ).toBe(
     "Projekte: Lesen, Wissen: kein Zugriff, Bases: Bearbeiten · Zusatzrechte: keine",

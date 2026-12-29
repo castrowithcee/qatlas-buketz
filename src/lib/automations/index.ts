@@ -4,7 +4,7 @@ import type { Actor } from "@/lib/auth/actor";
 import { changingBase, type Protected } from "@/lib/bases/shared";
 import { query, withActingAccount } from "@/lib/db";
 import { lockVersion, type VersionConflict } from "@/lib/db/version";
-import { clientHasPlacePermission } from "@/lib/permissions";
+import { clientHasPlacePermission, clientMayAutomate } from "@/lib/permissions";
 import { shortIdSql } from "@/lib/tasks/short-id";
 import { instant, micros, personSql } from "@/lib/tasks/sql";
 import type {
@@ -45,11 +45,13 @@ export { carryOutNextRun } from "./run";
 
 /**
  * Rules of a project or a base: when this happens, do that. Everything here needs project.manage, and whatever
- * changes a rule a person as well, a token only reads. Nobody else learns that there are rules, which is why
+ * changes a rule needs the right to automate of a token as well. Nobody else learns that there are rules, which is why
  * they are not in the sequence of changes.
  *
- * A rule acts for the account that created it or changed it last. What sets it off arises in the database
- * (app.raise_automations, app.follow_base_changes, app.raise_due_automations), the worker carries it out (run.ts).
+ * A rule acts for the account that created it or changed it last, also after the token has ended with which it did so.
+ * As it could do more than that token, the token only sets up what it may do itself. What sets a rule off arises in the
+ * database (app.raise_automations, app.follow_base_changes, app.raise_due_automations), the worker carries it out
+ * (run.ts).
  */
 
 type Rule = {
@@ -58,6 +60,8 @@ type Rule = {
   pausedAt: string | null;
   /** The account it acts for. */
   account: { id: string; name: string };
+  /** Of the agent whose token created it or changed it last, null when the account did so in person. */
+  tokenName: string | null;
   /** The last time it did something or failed to, null before. */
   lastRun: { status: "done" | "failed"; finishedAt: string } | null;
   createdAt: string;
@@ -194,7 +198,7 @@ const BASE: Kind<BaseAutomation, BaseAutomationTrigger, BaseAutomationAction> =
 
 const ruleColumns = (kind: Shown<OneOf>) => `a.id, ${kind.columns},
   ${ACTION_SQL} AS action, a.paused_at IS NULL AS active, a.pause_reason AS "pauseReason",
-  ${instant("a.paused_at")} AS "pausedAt", ${personSql("a.account_id")} AS account,
+  ${instant("a.paused_at")} AS "pausedAt", ${personSql("a.account_id")} AS account, a.token_name AS "tokenName",
   (SELECT json_build_object('status', r.status, 'finishedAt', ${instant("r.finished_at")})
      FROM automation_run r WHERE r.automation_id = a.id AND r.status IN ('done', 'failed')
     ORDER BY r.seq DESC LIMIT 1) AS "lastRun",
@@ -207,7 +211,6 @@ type WriteRefusal<R extends OneOf> =
 /** Why the actor may not read or change the rules of the place, null when it may. */
 async function refusal(
   client: PoolClient,
-  actor: Actor,
   { place }: Shown<OneOf>,
   placeId: string,
   access: "read" | "write",
@@ -215,10 +218,12 @@ async function refusal(
   const may = (permission: "project.view" | "project.manage") =>
     clientHasPlacePermission(client, place, placeId, permission);
   if (!(await may("project.view"))) return { status: "not_found" };
-  if (access === "write" && actor.tokenId !== undefined) {
+  if (
+    !(await may("project.manage")) ||
+    (access === "write" && !(await clientMayAutomate(client)))
+  ) {
     return { status: "forbidden" };
   }
-  if (!(await may("project.manage"))) return { status: "forbidden" };
   // Before what the rule names is checked, which would only tell that the rule cannot act.
   if (access === "write" && place === "base") {
     await client.query("SELECT app.check_base_writable($1)", [placeId]);
@@ -268,7 +273,7 @@ function list<R extends OneOf>(
   },
 ): Promise<ListAutomationsResult<R>> {
   return withActingAccount(actor, async (client) => {
-    const refused = await refusal(client, actor, kind, placeId, "read");
+    const refused = await refusal(client, kind, placeId, "read");
     if (refused) return refused;
     const key = micros("a.created_at");
     // One extra row tells whether another page follows.
@@ -310,7 +315,7 @@ function get<R extends OneOf>(
   automationId: string,
 ): Promise<GetAutomationResult<R>> {
   return withActingAccount(actor, async (client) => {
-    const refused = await refusal(client, actor, kind, placeId, "read");
+    const refused = await refusal(client, kind, placeId, "read");
     if (refused) return refused;
     const automation = await selectAutomation(
       client,
@@ -361,7 +366,7 @@ function create<R extends OneOf, Trigger, Action>(
   input: { trigger: Trigger; action: Action },
 ): Promise<CreateAutomationResult<R>> {
   return unlessTaken<R, CreateAutomationResult<R>>(actor, async (client) => {
-    const refused = await refusal(client, actor, kind, placeId, "write");
+    const refused = await refusal(client, kind, placeId, "write");
     if (refused) return refused;
     const place = await selectPlace(client, placeId);
     const trigger = await kind.checkTrigger(client, place, input.trigger);
@@ -427,6 +432,9 @@ export type ChangeAutomationResult<R extends OneOf = Automation> =
  * for the acting account. What still waits is dropped with every change, because it belongs to the rule as it
  * was, and dates that came before the rule was switched on or got its trigger or account are over. A halted
  * rule stays off until somebody switches it on, but why it was halted is over: that was about how it was.
+ *
+ * With a token the action that stays is checked like a new one, unless the rule is only switched off: somebody who may
+ * do more can have chosen it.
  */
 function change<R extends OneOf, Trigger, Action>(
   kind: Kind<R, Trigger, Action>,
@@ -441,7 +449,7 @@ function change<R extends OneOf, Trigger, Action>(
   },
 ): Promise<ChangeAutomationResult<R>> {
   return unlessTaken<R, ChangeAutomationResult<R>>(actor, async (client) => {
-    const refused = await refusal(client, actor, kind, placeId, "write");
+    const refused = await refusal(client, kind, placeId, "write");
     if (refused) return refused;
     if (!(await selectAutomation(client, kind, placeId, automationId))) {
       return { status: "not_found" as const };
@@ -471,11 +479,19 @@ function change<R extends OneOf, Trigger, Action>(
       : { ok: before.trigger };
     if ("status" in checked) return checked;
     const trigger = checked.ok;
-    const action = change.action
-      ? await kind.checkAction(client, place, trigger, change.action)
+    const active = change.active ?? before.active;
+    const isChecked =
+      change.action !== undefined ||
+      (actor.tokenId !== undefined && (active || change.trigger !== undefined));
+    const action = isChecked
+      ? await kind.checkAction(
+          client,
+          place,
+          trigger,
+          change.action ?? before.action,
+        )
       : { ok: before.action };
     if ("status" in action) return action;
-    const active = change.active ?? before.active;
     if (active) {
       const unreachable = await kind.checkReach(
         client,
@@ -538,7 +554,7 @@ function remove<R extends OneOf>(
   version: number,
 ): Promise<RemoveAutomationResult<R>> {
   return writing<R, RemoveAutomationResult<R>>(actor, async (client) => {
-    const refused = await refusal(client, actor, kind, placeId, "write");
+    const refused = await refusal(client, kind, placeId, "write");
     if (refused) return refused;
     if (!(await selectAutomation(client, kind, placeId, automationId))) {
       return { status: "not_found" as const };
@@ -569,7 +585,7 @@ function listRuns<R extends Run>(
   input: { limit: number; after: AutomationRunCursor | null },
 ): Promise<ListAutomationRunsResult<R>> {
   return withActingAccount(actor, async (client) => {
-    const refused = await refusal(client, actor, kind, placeId, "read");
+    const refused = await refusal(client, kind, placeId, "read");
     if (refused) return refused;
     if (!(await selectAutomation(client, kind, placeId, automationId))) {
       return { status: "not_found" as const };

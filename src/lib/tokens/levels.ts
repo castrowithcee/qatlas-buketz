@@ -20,7 +20,7 @@ export type TokenArea = (typeof TOKEN_AREAS)[number];
 export type TokenLevels = Record<TokenArea, TokenLevel>;
 
 /** Apply to all areas, each only as far as its level and the account go. */
-export const TOKEN_RIGHTS = ["delete", "export", "import"] as const;
+export const TOKEN_RIGHTS = ["delete", "export", "import", "automate"] as const;
 export type TokenRight = (typeof TOKEN_RIGHTS)[number];
 export type TokenRightsHeld = Record<TokenRight, boolean>;
 /** app.require_token_delete raises it, whichever way something goes to the trash. */
@@ -30,6 +30,7 @@ export const TOKEN_RIGHT_SWITCHES: Record<TokenRight, string> = {
   delete: "Löschen",
   export: "Exportieren",
   import: "Importieren",
+  automate: "Webhooks und Regeln",
 };
 
 export type TokenAccess = {
@@ -45,8 +46,11 @@ export type TokenAccess = {
 /** One of levels and readOnly has to be there. */
 export type AccessInput = {
   levels?: TokenLevels;
-  /** Only with levels. By default as for a new token: deleting, but neither exporting nor importing. */
-  rights?: TokenRightsHeld;
+  /**
+   * Only with levels. By default as for a new token: deleting, but neither exporting nor importing. automate is off
+   * unless it is named, because what it sets up outlives the token.
+   */
+  rights?: Omit<TokenRightsHeld, "automate"> & { automate?: boolean };
   /** For a token without levels, as from before them. */
   readOnly?: boolean;
 };
@@ -71,7 +75,7 @@ export function resolveAccess(
     return {
       readOnly: input.readOnly,
       levels: { projects: "manage", knowledge: "manage", bases: "manage" },
-      rights: { delete: writes, export: true, import: writes },
+      rights: { delete: writes, export: true, import: writes, automate: false },
     };
   }
   const { projects, knowledge, bases } = input.levels;
@@ -86,6 +90,9 @@ export function resolveAccess(
   return {
     readOnly: !all.some((level) => isAbove(level, "read")),
     levels: { projects, knowledge, bases },
-    rights: input.rights ?? { delete: true, export: false, import: false },
+    rights: {
+      ...(input.rights ?? { delete: true, export: false, import: false }),
+      automate: input.rights?.automate ?? false,
+    },
   };
 }

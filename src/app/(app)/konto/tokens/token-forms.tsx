@@ -76,7 +76,7 @@ export function CreateTokenForm({
     ...accessValues({
       readOnly: false,
       levels: { projects: "edit", knowledge: "edit", bases: "edit" },
-      rights: { delete: true, export: false, import: false },
+      rights: { delete: true, export: false, import: false, automate: false },
     }),
     scope: workspaces.length > 0 ? ["some"] : [],
     workspace: workspaces.filter(({ id }) => id === from).map(({ id }) => id),

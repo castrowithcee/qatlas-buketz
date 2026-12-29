@@ -113,7 +113,8 @@ const SCOPE_COLUMNS = `t.read_only AS "readOnly", t.excludes_personal AS "exclud
 
 const LEVELS = `json_build_object('projects', t.projects_level, 'knowledge', t.knowledge_level,
                     'bases', t.bases_level)`;
-const RIGHTS = `json_build_object('delete', t.can_delete, 'export', t.can_export, 'import', t.can_import)`;
+const RIGHTS = `json_build_object('delete', t.can_delete, 'export', t.can_export, 'import', t.can_import,
+                    'automate', t.can_automate)`;
 
 const SUMMARY_COLUMNS = `t.id, t.label AS name, t.prefix,
   json_build_object('id', t.agent_id, 'name', t.name) AS agent, t.created_at AS "createdAt",
@@ -268,9 +269,10 @@ const accessValues = ({ levels, rights }: TokenAccess) => [
   rights.delete,
   rights.export,
   rights.import,
+  rights.automate,
 ];
 const ACCESS_NAMES =
-  "projects_level, knowledge_level, bases_level, can_delete, can_export, can_import";
+  "projects_level, knowledge_level, bases_level, can_delete, can_export, can_import, can_automate";
 
 /** False once a new password has ended the session while this waited for lockAccountTokens. */
 async function isStillSignedIn(
@@ -382,7 +384,7 @@ export async function createApiToken(
          (user_id, name, token_hash, prefix, read_only, workspace_ids, project_ids,
           excludes_personal, request_limit, change_limit, concurrency_limit, agent_id, ${ACCESS_NAMES},
           expires_at)
-       VALUES ($1, $2, $3, $4, $5, $6::uuid[], $7::uuid[], $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
+       VALUES ($1, $2, $3, $4, $5, $6::uuid[], $7::uuid[], $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)
        RETURNING ${SUMMARY_COLUMNS}`,
       [
         who.actor.accountId,
@@ -519,8 +521,8 @@ export async function changeApiToken(
       `UPDATE api_token AS t
           SET label = $3, read_only = $4, workspace_ids = $5::uuid[], project_ids = $6::uuid[],
               excludes_personal = $7, request_limit = $8, change_limit = $9, concurrency_limit = $10,
-              (${ACCESS_NAMES}) = ROW ($11, $12, $13, $14, $15, $16),
-              expires_at = CASE WHEN $17 THEN $18::timestamptz ELSE t.expires_at END
+              (${ACCESS_NAMES}) = ROW ($11, $12, $13, $14, $15, $16, $17),
+              expires_at = CASE WHEN $18 THEN $19::timestamptz ELSE t.expires_at END
         WHERE t.id = $1 AND t.user_id = $2
        RETURNING ${SUMMARY_COLUMNS}`,
       [
@@ -627,11 +629,12 @@ export async function authenticateApiToken(presented: string): Promise<{
     can_delete: boolean;
     can_export: boolean;
     can_import: boolean;
+    can_automate: boolean;
     request_limit: number | null;
     change_limit: number | null;
     concurrency_limit: number | null;
   }>(
-    `SELECT user_id, token_id, read_only, can_delete, can_export, can_import,
+    `SELECT user_id, token_id, read_only, can_delete, can_export, can_import, can_automate,
             request_limit, change_limit, concurrency_limit
        FROM app.find_api_token($1)`,
     [hashApiToken(presented)],
@@ -646,6 +649,7 @@ export async function authenticateApiToken(presented: string): Promise<{
       delete: row.can_delete,
       export: row.can_export,
       import: row.can_import,
+      automate: row.can_automate,
     },
     limits: {
       requests: row.request_limit,
