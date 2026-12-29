@@ -287,6 +287,12 @@ export function throwChatRefusal(result: Refusal): never {
         undefined,
         "Ask somebody who manages the channel, or the place it belongs to, to bring it back.",
       );
+    case "agent":
+      throw errors.conflict(
+        "An agent of the workspace manages no channel.",
+        "manages",
+        "Make a person a manager instead.",
+      );
     case "already_member":
       throw errors.conflict(
         "The account is in the channel already.",

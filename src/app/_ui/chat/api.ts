@@ -4,7 +4,7 @@ import type {
   ChatChannel as Channel,
   ChatLinkTarget,
   ChatMessage as Message,
-  ChatPerson,
+  ChatParticipant,
   ChatThread as Thread,
   ChatThreadReadState as ThreadReadState,
   TrashedChatChannel,
@@ -34,7 +34,7 @@ export type ReadState = {
 };
 /** The message that a thread hangs on, with how far the account has read its replies. */
 export type ChatThread = Omit<Thread, "message"> & { message: ChatMessage };
-export type { ChatLinkTarget, ChatPerson, NamedObject, ThreadReadState };
+export type { ChatLinkTarget, ChatParticipant, NamedObject, ThreadReadState };
 /** The message that names an object, with its channel. */
 export type ChatBacklink = Omit<Backlink, "message"> & { message: ChatMessage };
 /** An event of the stream. Without a message in a channel that the account is not in. */
@@ -431,17 +431,17 @@ export function chatApi(workspaceId: string) {
       channelId: string,
       messageId: string,
       emoji: string,
-    ): Promise<ChatPerson[]> {
-      const all: ChatPerson[] = [];
+    ): Promise<ChatParticipant[]> {
+      const all: ChatParticipant[] = [];
       let cursor: string | null = null;
       do {
         const query = new URLSearchParams({
           emoji,
           limit: String(REACTIONS_PER_PAGE),
-          fields: "id,name",
+          fields: "id,name,agent",
           ...(cursor && { cursor }),
         });
-        const page: { data: ChatPerson[]; nextCursor: string | null } =
+        const page: { data: ChatParticipant[]; nextCursor: string | null } =
           await ask(`${messages(channelId)}/${messageId}/reactions?${query}`);
         all.push(...page.data);
         cursor = page.nextCursor;

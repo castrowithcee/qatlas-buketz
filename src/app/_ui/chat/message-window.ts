@@ -1,4 +1,5 @@
 import type { ChatMessage } from "./api";
+import { isWrittenBy } from "./who";
 
 /**
  * The part of a channel or thread that is held, in the order of the positions. It has no gap, except while a
@@ -100,7 +101,7 @@ export function firstNew(
   }
   for (let i = indexAt(messages, readPosition + 1); i < messages.length; i++) {
     const { id, author } = messages[i]!;
-    if (author.account?.id !== accountId) return id;
+    if (!isWrittenBy(author, accountId)) return id;
   }
   return null;
 }

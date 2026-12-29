@@ -109,6 +109,18 @@ describe("gainsOf", () => {
     ).toEqual(["level:projects:edit"]);
   });
 
+  it("names a level for the chat that is raised, and only that", () => {
+    const [none, read, write] = (["none", "read", "write"] as const).map(
+      (chat) => ({ ...all, ...access({ readOnly: true, chat }) }),
+    ) as [TokenRights, TokenRights, TokenRights];
+    expect(gainsOf(options, none, read)).toEqual([
+      { kind: "chat", from: "none", to: "read" },
+    ]);
+    expect(keys(read, write)).toEqual(["chat:write"]);
+    expect(keys(write, read)).toEqual([]);
+    expect(keys(write, none)).toEqual([]);
+  });
+
   it("names every workspace and place that is added", () => {
     expect(keys(only(["A"]), all)).toEqual(["all"]);
     expect(keys(only(["A"]), { ...all, excludesPersonal: true })).toEqual([

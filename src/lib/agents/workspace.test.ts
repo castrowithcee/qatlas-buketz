@@ -85,6 +85,7 @@ beforeEach(() => {
           version: 3,
           readOnly: false,
           levels: { projects: "edit", knowledge: "edit", bases: "edit" },
+          chat: "none",
           rights: { delete: true, export: false, import: false },
           excludesPersonal: true,
           workspaceIds: [],
@@ -171,6 +172,7 @@ describe("a token of an agent of a workspace", () => {
     expect(values.slice(12)).toEqual([
       ...["edit", "edit", "edit"],
       ...[true, false, false],
+      "none",
       // The end that a new token gets by default.
       expect.any(String),
     ]);

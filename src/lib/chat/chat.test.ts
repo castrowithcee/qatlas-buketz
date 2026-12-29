@@ -6,27 +6,16 @@ vi.mock("@/lib/db", () => ({ withActingAccount }));
 
 import * as chat from ".";
 
+// What a token reads and writes is up to the database, see tests/integration/chat-agents.test.ts.
 describe("a token", () => {
-  it("is refused by every operation before the database is asked", async () => {
+  it("is refused by everything that is for a person before the database is asked", async () => {
     const agent = { accountId: randomUUID(), tokenId: randomUUID() };
     const [ws, id] = [randomUUID(), randomUUID()];
     const page = { limit: 10, after: null };
     for (const answer of [
-      chat.listChatChannels(agent, ws, page),
-      chat.getChatChannel(agent, ws, id),
-      chat.listChatChannelMembers(agent, ws, id, page),
       chat.listTrashedChatChannels(agent, ws, page),
-      chat.listChatMessages(agent, ws, id, { limit: 10, before: null }),
-      chat.getChatMessage(agent, ws, id, id),
-      chat.listChatReplies(agent, ws, id, id, { limit: 10, before: null }),
       chat.listChatThreads(agent, ws, page),
       chat.listChatConversations(agent, ws, page),
-      chat.getChatThread(agent, ws, id, id),
-      chat.listChatReactions(agent, ws, id, id, page),
-      chat.listChatBacklinks(agent, "task", id, page),
-      chat.listChatBacklinks(agent, "page", id, page),
-      chat.readChatLinkTargets(agent, ws, [{ kind: "task", id }]),
-      chat.getPlaceChat(agent, { kind: "project", id }),
     ]) {
       expect(await answer).toBeNull();
     }
@@ -40,15 +29,8 @@ describe("a token", () => {
       chat.inviteToChatChannel(agent, ws, id, id),
       chat.removeFromChatChannel(agent, ws, id, id),
       chat.changeChatManager(agent, ws, id, id, true),
-      chat.listChatMessageChanges(agent, ws, id, { limit: 10, after: null }),
-      chat.writeChatMessage(agent, ws, id, { id, body: "x" }),
-      chat.changeChatMessage(agent, ws, id, id, { version: 1, body: "x" }),
-      chat.deleteChatMessage(agent, ws, id, id, 1),
       chat.readChatChannel(agent, ws, id, 1),
-      chat.listChatReplyChanges(agent, ws, id, id, { limit: 10, after: null }),
-      chat.writeChatReply(agent, ws, id, id, { id, body: "x" }),
       chat.readChatThread(agent, ws, id, id, 1),
-      chat.setChatReaction(agent, ws, id, id, { emoji: "👍", reacted: true }),
       chat.createTaskFromChatMessage(agent, ws, id, id, id),
       chat.hideChatChannel(agent, ws, id, true),
       chat.switchPlaceChat(agent, { kind: "project", id }, true),

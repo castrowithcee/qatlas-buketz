@@ -47,6 +47,7 @@ const settings: TokenSettings = {
   ...{ id: "a", name: "Nachtlauf", version: 4 },
   ...{ readOnly: false, excludesPersonal: false, scope: null },
   levels: { projects: "manage", knowledge: "manage", bases: "manage" },
+  chat: "none",
   rights: { delete: true, export: true, import: true },
   limits: { requests: null, changes: null, concurrent: null },
   end: null,
@@ -105,7 +106,10 @@ it("keeps the restrictions of a token after a refusal and names a wrong limit", 
   });
   expect(levels()).toEqual(["edit", "edit", "edit"]);
   expect(switches()).toEqual([true, false, false]);
+  // Nobody gets it without choosing it.
+  expect(level("Chat").value).toBe("none");
   await choose("Wissen", "none");
+  await choose("Chat", "write");
   fireEvent.click(input("checkbox", /^Exportieren/));
   // The only workspace is preset.
   expect(input("checkbox", /^Workspace W/).checked).toBe(true);
@@ -121,6 +125,7 @@ it("keeps the restrictions of a token after a refusal and names a wrong limit", 
     expect.objectContaining({
       agentId: "g",
       levels: { projects: "edit", knowledge: "none", bases: "edit" },
+      chat: "write",
       rights: { delete: true, export: true, import: false },
       allWorkspaces: false,
       workspaceIds: ["w"],
@@ -129,6 +134,7 @@ it("keeps the restrictions of a token after a refusal and names a wrong limit", 
   );
   expect(input("textbox", /^Wo läuft/).value).toBe("Agent");
   expect(levels()).toEqual(["edit", "none", "edit"]);
+  expect(level("Chat").value).toBe("write");
   expect(switches()).toEqual([true, true, false]);
   expect(input("checkbox", /^Workspace W/).checked).toBe(true);
   const requests = input("spinbutton", /^Anfragen/);
@@ -424,12 +430,15 @@ it("changes a token from what it is, and asks before it gets more", async () => 
   expect(radio(/^Nur lesen wie bisher/).checked).toBe(true);
   // What "choose levels" starts from, so that it widens nothing.
   expect(levels()).toEqual(["read", "read", "read"]);
-  // Saving other things keeps the state exactly.
+  // Saving other things keeps the state exactly. The chat is apart from it.
+  await choose("Chat", "read");
   vi.mocked(changeApiToken).mockResolvedValue({ status: "invalid_name" });
   await submit();
   const unchanged = vi.mocked(changeApiToken).mock.lastCall![2];
   expect(unchanged.readOnly).toBe(true);
   expect(unchanged.levels).toBeUndefined();
+  expect(unchanged.chat).toBe("read");
+  await choose("Chat", "none");
   expect(unchanged.rights).toBeUndefined();
   vi.mocked(changeApiToken).mockClear();
   // No preset of the workspace that somebody comes from.
@@ -618,13 +627,23 @@ it("words what a token may do in the list", () => {
     knowledge: "manage",
     bases: "manage",
   } as const;
-  expect(accessText({ readOnly: true, levels: managing, rights: all })).toBe(
-    "Nur lesen wie bisher · Zusatzrechte: Exportieren",
+  const chat = "none";
+  expect(
+    accessText({ ...{ readOnly: true, levels: managing, chat }, rights: all }),
+  ).toBe("Nur lesen wie bisher · Zusatzrechte: Exportieren");
+  // In the chat it can delete what it wrote, but changes nothing else.
+  expect(
+    accessText({
+      ...{ readOnly: true, levels: managing, chat: "write", rights: all },
+    }),
+  ).toBe(
+    "Nur lesen wie bisher, Chat: Schreiben · Zusatzrechte: Löschen, Exportieren",
   );
   expect(
     accessText({
       readOnly: false,
       levels: { projects: "read", knowledge: "none", bases: "edit" },
+      chat,
       rights: { delete: false, export: false, import: false },
     }),
   ).toBe(

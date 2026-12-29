@@ -8,6 +8,7 @@ import { Named } from "@/app/_ui/symbol";
 import type { TokenLimits } from "@/lib/rate-limit/values";
 import type { ScopeOption } from "@/lib/tokens";
 import {
+  CHAT_LEVELS,
   isReadOnlyFromBefore,
   TOKEN_AREAS,
   TOKEN_LEVELS,
@@ -17,7 +18,13 @@ import {
   type TokenArea,
 } from "@/lib/tokens/levels";
 import { TOKEN_NAME_MAX_LENGTH } from "@/lib/tokens/name";
-import { AREAS, LEVELS, LIMIT_FIELDS, READ_ONLY_FROM_BEFORE } from "./words";
+import {
+  AREAS,
+  CHAT_LEVEL_WORDS,
+  LEVELS,
+  LIMIT_FIELDS,
+  READ_ONLY_FROM_BEFORE,
+} from "./words";
 
 const archivedText = ({ archived }: { archived: boolean }) =>
   archived ? " (archiviert)" : "";
@@ -31,6 +38,7 @@ export const EMPTY: TokenValues = Object.fromEntries(
     "until",
     "access",
     ...TOKEN_AREAS.map((area) => `level.${area}`),
+    "level.chat",
     ...TOKEN_RIGHTS.map((right) => `right.${right}`),
     "scope",
     "workspace",
@@ -55,6 +63,7 @@ export function accessValues(access: TokenAccess): TokenValues {
         [kept ? "read" : access.levels[area]],
       ]),
     ),
+    "level.chat": [access.chat],
     ...Object.fromEntries(
       TOKEN_RIGHTS.map((right) => [
         `right.${right}`,
@@ -68,6 +77,7 @@ export function accessValues(access: TokenAccess): TokenValues {
 export const NEW_ACCESS: TokenAccess = {
   readOnly: false,
   levels: { projects: "edit", knowledge: "edit", bases: "edit" },
+  chat: "none",
   rights: { delete: true, export: false, import: false },
 };
 
@@ -76,9 +86,14 @@ const AREA_HINTS: Record<TokenArea, string> = {
   knowledge: "Teamspaces und persönliche Bereiche.",
   bases: "Bases samt ihren Apps.",
 };
+const NO_ACCESS = "Kein Zugriff";
 const LEVEL_OPTIONS = TOKEN_LEVELS.map((id) => ({
   id,
-  name: id === "none" ? "Kein Zugriff" : LEVELS[id],
+  name: id === "none" ? NO_ACCESS : LEVELS[id],
+}));
+const CHAT_OPTIONS = CHAT_LEVELS.map((id) => ({
+  id,
+  name: id === "none" ? NO_ACCESS : CHAT_LEVEL_WORDS[id],
 }));
 
 /** Something in the restriction of a token that is not offered any more. name: of its input. */
@@ -363,10 +378,28 @@ export function AccessFields({
           ))}
           <p className="text-muted pl-8 text-sm group-has-[option:is([value=comment],[value=edit],[value=manage]):checked]/levels:hidden">
             „{TOKEN_RIGHT_SWITCHES.delete}“ und „{TOKEN_RIGHT_SWITCHES.import}“
-            wirken erst, wenn ein Bereich mehr als „Lesen“ hat. Deine
-            Einstellung bleibt gespeichert.
+            wirken erst, wenn ein Bereich mehr als „Lesen“ hat. „
+            {TOKEN_RIGHT_SWITCHES.delete}“ gilt außerdem für eigene Nachrichten
+            im Chat. Deine Einstellung bleibt gespeichert.
           </p>
         </div>
+      </div>
+      <div className="flex flex-col gap-1">
+        <Select
+          label="Chat"
+          name="level.chat"
+          options={CHAT_OPTIONS}
+          defaultValue={shown["level.chat"]![0]}
+          aria-invalid={levelsRefused || undefined}
+          aria-describedby={`token-level-chat-hint${levelsRefused ? " token-levels-error" : ""}`}
+        />
+        <p id="token-level-chat-hint" className="text-muted text-sm">
+          {workspaceAgent
+            ? "Channels, zu denen der Agent eingeladen ist, und die seiner Orte. Einen privaten Channel nur, solange auch darin ist, wer das Token erstellt hat."
+            : "Channels der ganzen Workspaces im Umfang und die der einzelnen Projekte und Teamspaces darin. Direktnachrichten bleiben immer außen vor."}{" "}
+          Mit „{CHAT_LEVEL_WORDS.write}“ schreibt und reagiert der Agent unter
+          seinem Namen.
+        </p>
       </div>
     </fieldset>
   );

@@ -1,6 +1,6 @@
 import type { Actor } from "@/lib/auth/actor";
 import type { TokenLimits } from "@/lib/rate-limit/values";
-import type { TokenRightsHeld } from "@/lib/tokens/levels";
+import type { ChatLevel, TokenRightsHeld } from "@/lib/tokens/levels";
 import { assistantApi } from "./api";
 import { assistantOf } from "./catalog";
 import { liveConnection } from "./live";
@@ -17,6 +17,7 @@ const MAX_LENGTH = 4_096;
 export async function authenticateAssistant(presented: string): Promise<{
   actor: Actor;
   readOnly: boolean;
+  chat: ChatLevel;
   rights: TokenRightsHeld;
   limits: TokenLimits;
 } | null> {
@@ -42,10 +43,11 @@ export async function authenticateAssistant(presented: string): Promise<{
   }
   const connection = await liveConnection(connectionId, sub);
   if (!connection || connection.clientId !== azp) return null;
-  const { readOnly, rights, limits } = connection;
+  const { readOnly, chat, rights, limits } = connection;
   return {
     actor: { accountId: sub, tokenId: connectionId },
     readOnly,
+    chat,
     rights,
     limits,
   };

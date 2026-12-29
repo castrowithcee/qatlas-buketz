@@ -300,6 +300,8 @@ INSERT INTO app.agent (id, user_id, workspace_id, responsible_id, name) VALUES (
 INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES ('${ws}', '${id("agent account")}', ${role("guest")});
 INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id) VALUES ('${id("project")}', '${ws}', 'project', '${id("agent account")}', ${role("project_editor")});
 INSERT INTO app.project_agent (project_id, agent_id) VALUES ('${id("project")}', '${id("agent")}');
+INSERT INTO app.chat_channel_member (channel_id, workspace_id, user_id, manages, invited) VALUES ('${id("channel")}', '${ws}', '${id("agent account")}', false, true);
+INSERT INTO app.chat_thread_agent (thread_id, agent_id, channel_id) VALUES ('${id("message")}', '${id("agent")}', '${id("channel")}');
 INSERT INTO app.api_token (id, user_id, agent_id, name, token_hash, prefix, workspace_ids, project_ids, excludes_personal, issued_by, follows_agent)
   VALUES ('${id("agent token")}', '${id("agent account")}', '${id("agent")}', 'Server', '${id("agent token")}', '', '{}', '{${id("project")}}', true, '${owner}', true);
 INSERT INTO app.token_expiry_told (token_id, expires_at) VALUES ('${id("agent token")}', now());

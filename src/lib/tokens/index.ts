@@ -14,6 +14,7 @@ import { gainKey, gainsOf, type TokenGain, type TokenRights } from "./gains";
 import {
   resolveAccess,
   type AccessInput,
+  type ChatLevel,
   type TokenAccess,
   type TokenLevels,
   type TokenRightsHeld,
@@ -38,7 +39,7 @@ import { createApiTokenValue, hashApiToken, isApiTokenFormat } from "./token";
 
 export type { TokenExpiry } from "./expiry";
 export type { TokenGain } from "./gains";
-export type { TokenLevels, TokenRightsHeld } from "./levels";
+export type { ChatLevel, TokenLevels, TokenRightsHeld } from "./levels";
 export type { ScopeOption } from "./scope";
 
 /** Valid tokens per account; a bound against runaway creation, not a security limit. */
@@ -75,6 +76,7 @@ export type ApiTokenSummary = {
   /** Without levels below manage: a token from before them, see TokenAccess. */
   readOnly: boolean;
   levels: TokenLevels;
+  chat: ChatLevel;
   rights: TokenRightsHeld;
   /** Null: everything the account reaches. */
   scope: TokenScope | null;
@@ -123,7 +125,7 @@ export const SUMMARY_COLUMNS = `t.id, t.label AS name, t.prefix,
   t.expires_at AS "expiresAt", t.version,
   json_build_object('requests', t.request_limit, 'changes', t.change_limit,
                     'concurrent', t.concurrency_limit) AS limits,
-  ${LEVELS} AS levels, ${RIGHTS} AS rights, ${SCOPE_COLUMNS}`;
+  ${LEVELS} AS levels, t.chat_level AS chat, ${RIGHTS} AS rights, ${SCOPE_COLUMNS}`;
 
 export type Denied = "unauthenticated" | "token_not_allowed";
 
@@ -278,16 +280,17 @@ export function readInput(
 }
 
 /** In the order of ACCESS_NAMES. */
-export const accessValues = ({ levels, rights }: TokenAccess) => [
+export const accessValues = ({ levels, chat, rights }: TokenAccess) => [
   levels.projects,
   levels.knowledge,
   levels.bases,
   rights.delete,
   rights.export,
   rights.import,
+  chat,
 ];
 export const ACCESS_NAMES =
-  "projects_level, knowledge_level, bases_level, can_delete, can_export, can_import";
+  "projects_level, knowledge_level, bases_level, can_delete, can_export, can_import, chat_level";
 
 /** False once a new password has ended the session while this waited for lockAccountTokens. */
 export async function isStillSignedIn(
@@ -395,7 +398,7 @@ export async function addToken(
          (user_id, name, token_hash, prefix, read_only, workspace_ids, project_ids,
           excludes_personal, request_limit, change_limit, concurrency_limit, agent_id, ${ACCESS_NAMES},
           client_id, expires_at)
-       VALUES ($1, $2, $3, $4, $5, $6::uuid[], $7::uuid[], $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)
+       VALUES ($1, $2, $3, $4, $5, $6::uuid[], $7::uuid[], $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21)
        RETURNING ${SUMMARY_COLUMNS}`,
       [
         accountId,
@@ -532,7 +535,7 @@ export async function changeToken(
       TokenRights & { version: number; isLive: boolean }
     >(
       `SELECT version, app.token_is_live(revoked_at, expires_at) AS "isLive",
-              read_only AS "readOnly", ${LEVELS} AS levels, ${RIGHTS} AS rights,
+              read_only AS "readOnly", ${LEVELS} AS levels, chat_level AS chat, ${RIGHTS} AS rights,
               excludes_personal AS "excludesPersonal", workspace_ids AS "workspaceIds", project_ids AS "placeIds",
               json_build_object('requests', request_limit, 'changes', change_limit,
                                 'concurrent', concurrency_limit) AS limits
@@ -574,8 +577,8 @@ export async function changeToken(
       `UPDATE api_token AS t
           SET label = COALESCE($3, t.label), read_only = $4, workspace_ids = $5::uuid[], project_ids = $6::uuid[],
               excludes_personal = $7, request_limit = $8, change_limit = $9, concurrency_limit = $10,
-              (${ACCESS_NAMES}) = ROW ($11, $12, $13, $14, $15, $16),
-              expires_at = CASE WHEN $17 THEN $18::timestamptz ELSE t.expires_at END
+              (${ACCESS_NAMES}) = ROW ($11, $12, $13, $14, $15, $16, $17),
+              expires_at = CASE WHEN $18 THEN $19::timestamptz ELSE t.expires_at END
         WHERE t.id = $1 AND t.user_id = $2
        RETURNING ${SUMMARY_COLUMNS}`,
       [
@@ -649,6 +652,7 @@ export type ActingToken = {
   agent: { id: string; name: string; description: string; workspace?: true };
   readOnly: boolean;
   levels: TokenLevels;
+  chat: ChatLevel;
   rights: TokenRightsHeld;
   scope: TokenScope | null;
   excludesPersonal: boolean;
@@ -662,7 +666,7 @@ export async function getActingToken(
   if (actor.tokenId === undefined) return null;
   return withActingAccount(actor, async (client) => {
     const result = await client.query<ActingToken>(
-      `SELECT t.id, t.label AS name, ${LEVELS} AS levels, ${RIGHTS} AS rights, ${SCOPE_COLUMNS},
+      `SELECT t.id, t.label AS name, ${LEVELS} AS levels, t.chat_level AS chat, ${RIGHTS} AS rights, ${SCOPE_COLUMNS},
               t.expires_at AS "expiresAt",
               json_strip_nulls(json_build_object('id', a.id, 'name', a.name, 'description', a.description,
                 'workspace', CASE WHEN a.workspace_id IS NOT NULL THEN true END)) AS agent
@@ -674,13 +678,14 @@ export async function getActingToken(
 }
 
 /**
- * The actor behind a presented token, whether it may only read, its rights and its own limits, or null for an
+ * The actor behind a presented token, whether it may only read, what it may do in the chat, its rights and its own limits, or null for an
  * unknown, malformed, revoked or expired one. The lookup goes through the hash only; the plain token is never stored, logged or put in an error.
  * Revocation takes effect with the next call because nothing is cached.
  */
 export async function authenticateApiToken(presented: string): Promise<{
   actor: Actor;
   readOnly: boolean;
+  chat: ChatLevel;
   rights: TokenRightsHeld;
   limits: TokenLimits;
 } | null> {
@@ -692,12 +697,13 @@ export async function authenticateApiToken(presented: string): Promise<{
     can_delete: boolean;
     can_export: boolean;
     can_import: boolean;
+    chat: ChatLevel;
     request_limit: number | null;
     change_limit: number | null;
     concurrency_limit: number | null;
   }>(
     `SELECT user_id, token_id, read_only, can_delete, can_export, can_import,
-            request_limit, change_limit, concurrency_limit
+            request_limit, change_limit, concurrency_limit, app.chat_level_of_token(token_id) AS chat
        FROM app.find_api_token($1)`,
     [hashApiToken(presented)],
   );
@@ -707,6 +713,7 @@ export async function authenticateApiToken(presented: string): Promise<{
   return {
     actor: { accountId: row.user_id, tokenId: row.token_id },
     readOnly: row.read_only,
+    chat: row.chat,
     rights: {
       delete: row.can_delete,
       export: row.can_export,

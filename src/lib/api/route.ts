@@ -53,8 +53,9 @@ export type ApiRouteOptions<Prepared = undefined> = {
   /**
    * "any": token or session. "session": account management, which a token may never do; a request
    * with a Bearer header is refused with 403 even if it also carries a valid session cookie.
+   * "chat": as any, but what a token may do is up to its level in the chat alone. A write must change nothing else.
    */
-  access: "any" | "session";
+  access: "any" | "session" | "chat";
   /**
    * false only for a handler that never changes anything. Every other write method demands an
    * Idempotency-Key, its changes must go through withActingAccount, and its answer is stored for
@@ -139,8 +140,18 @@ export function apiRoute<Prepared = undefined>(
     context?: { params: Promise<RawParams> },
   ): Promise<Response> => {
     const writes = WRITE_METHODS.has(request.method.toUpperCase());
-    if (writes && auth.via === "token" && auth.readOnly) {
-      throw errors.tokenReadOnly();
+    if (auth.via === "token") {
+      const chat = options.access === "chat" ? auth.chat : "none";
+      if (writes && auth.readOnly && chat === "none") {
+        throw errors.tokenReadOnly();
+      }
+      if (options.access === "chat") {
+        if (chat === "none") throw errors.tokenWithoutChat();
+        if (writes) {
+          if (chat !== "write") throw errors.tokenReadsChat();
+          auth = { ...auth, actor: { ...auth.actor, writesChat: true } };
+        }
+      }
     }
     if (options.access === "session" && auth.via !== "session") {
       throw errors.tokenNotAllowed();

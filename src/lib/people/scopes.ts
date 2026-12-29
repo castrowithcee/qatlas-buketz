@@ -254,6 +254,7 @@ export async function resolveScope(
         return null;
       }
       if (object === "chat_channel") {
+        if (!isPerson) return null;
         return {
           workspaceIds: [(await workspaceOf(client, "chat_channel", id))!],
           accounts: `SELECT app.mentionable_in_chat(${arg(id)}::uuid) AS id`,

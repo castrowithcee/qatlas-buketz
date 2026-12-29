@@ -8,6 +8,7 @@ import {
 } from "./api";
 import { createLoop } from "./loop";
 import { createStore } from "./store";
+import { isWrittenBy } from "./who";
 
 /** Changes close together make one request. */
 const CHANGE_MS = 300;
@@ -218,7 +219,7 @@ export function createChannelList(accountId: string, api: ChatApi) {
       return false;
     }
     const { position, author, deletedAt } = message;
-    const isOther = author.account?.id !== accountId;
+    const isOther = !isWrittenBy(author, accountId);
     const isLater = position > entry.told.lastPosition;
     if (isDirect(entry.told) && position >= entry.lastPosition) {
       const { createdAt } = message;

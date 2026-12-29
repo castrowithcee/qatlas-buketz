@@ -193,7 +193,7 @@ async function* follow(
     due = true;
     resume();
   };
-  // For a token there is no chat.
+  // The events of the chat are for a person alone.
   const chat =
     actor.tokenId === undefined
       ? followChat(actor, workspaceId, HEARTBEAT_MS)

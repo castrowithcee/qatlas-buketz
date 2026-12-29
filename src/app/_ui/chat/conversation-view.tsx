@@ -17,6 +17,7 @@ import {
   taskPath,
 } from "@/lib/auth/routes";
 import { CHAT_REACTIONS_MAX } from "@/lib/chat/rules";
+import { actorLabel } from "@/lib/tasks/actor-label";
 import { Button } from "../button";
 import { ConfirmSheet } from "../confirm-sheet";
 import { copyLink, copyText } from "../copy-link";
@@ -54,6 +55,7 @@ import { NO_WISHES, withWishes } from "./reactions";
 import { createStore } from "./store";
 import { NO_THREADS } from "./thread-list";
 import { useHold } from "./use-hold";
+import { isWrittenBy } from "./who";
 import type { WorkspaceChat } from "./workspace-chat";
 
 const NOTHING: ConversationState = {
@@ -137,7 +139,7 @@ function useNews(conversation: Conversation | null, accountId: string) {
       known = lastPosition;
       const fresh = messages.filter(
         ({ position, author, body }) =>
-          position > from && author.account?.id !== accountId && body !== null,
+          position > from && !isWrittenBy(author, accountId) && body !== null,
       );
       if (fresh.length === 0) return;
       setNews(
@@ -146,7 +148,7 @@ function useNews(conversation: Conversation | null, accountId: string) {
           : fresh
               .map(
                 ({ author, body }) =>
-                  `${author.account?.name ?? "Jemand"}: ${previewText(body!, window.location.origin)}`,
+                  `${author.type === "agent" ? actorLabel(author) : (author.account?.name ?? "Jemand")}: ${previewText(body!, window.location.origin)}`,
               )
               .join("\n"),
       );
@@ -519,7 +521,10 @@ export function ConversationView({
             {(index) => {
               const { key, ...row } = rows[index]!;
               const { message } = row;
-              const isOwn = message?.author.account?.id === account.id;
+              const isOwn =
+                !!message && isWrittenBy(message.author, account.id);
+              // What the own agent wrote too.
+              const isMine = message?.author.account?.id === account.id;
               const item = (
                 <MessageItem
                   {...row}
@@ -528,7 +533,7 @@ export function ConversationView({
                   myId={account.id}
                   isLit={key === lit}
                   canEdit={canWrite && isOwn}
-                  canDelete={canWrite && (isOwn || channel.canManage)}
+                  canDelete={canWrite && (isMine || channel.canManage)}
                   canReply={canWrite && threadId === null}
                   canReact={canWrite}
                   canMakeTask={canWrite}

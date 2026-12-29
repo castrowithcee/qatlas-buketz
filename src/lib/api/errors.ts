@@ -228,6 +228,20 @@ export const errors = {
       message: "This API token may only read.",
       next: "Use a token that is not limited to reading.",
     }),
+  tokenWithoutChat: () =>
+    new ApiError({
+      status: 403,
+      code: "token_not_allowed",
+      message: "This API token has no access to the chat.",
+      next: "Give the token the level read or write for the chat under /konto/tokens, or use a token that has it.",
+    }),
+  tokenReadsChat: () =>
+    new ApiError({
+      status: 403,
+      code: "token_read_only",
+      message: "This API token may only read in the chat.",
+      next: "Give the token the level write for the chat under /konto/tokens, or use a token that has it.",
+    }),
   tokenRightMissing: (right: TokenRight) =>
     new ApiError({
       status: 403,

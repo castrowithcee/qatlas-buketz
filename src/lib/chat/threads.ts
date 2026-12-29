@@ -3,6 +3,7 @@ import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
 import { micros } from "@/lib/tasks/sql";
 import {
+  areIds,
   ARCHIVED,
   CHANNEL_NAME,
   mayExist,
@@ -21,7 +22,7 @@ import {
 
 /** How far the actor has read in a thread, all of one moment. */
 export type ChatThreadReadState = {
-  /** Null, like unread, when it takes no part. */
+  /** Null, like unread, when it takes no part, and for a token. */
   readPosition: number | null;
   /** Of the last reply, 0 when there is none. */
   lastPosition: number;
@@ -46,14 +47,15 @@ export type ChatThread = ChatThreadReadState & {
 const OWN_THREADS = `chat_thread_member p
        JOIN own_chat_channel o ON o.channel_id = p.channel_id AND o.user_id = p.user_id
        JOIN chat_thread t ON t.id = p.thread_id`;
-const IS_OWN = "p.user_id = app.acting_account()";
+const IS_OWN =
+  "p.user_id = app.acting_account() AND (SELECT app.acting_token()) IS NULL";
 // From the numbers of the thread, like that of a channel.
 const UNREAD = `(t.last_position - p.read_position
          - (SELECT count(*) FROM chat_message x
              WHERE x.thread_id = t.id AND x.thread_position > p.read_position AND x.deleted_at IS NOT NULL)
          - (SELECT count(*) FROM chat_message x
              WHERE x.thread_id = t.id AND x.thread_position > p.read_position AND x.deleted_at IS NULL
-               AND x.created_by = p.user_id))::float8`;
+               AND x.created_by = p.user_id AND x.agent_id IS NULL))::float8`;
 const STATE_COLUMNS = `p.read_position::float8 AS "readPosition", t.last_position::float8 AS "lastPosition",
        ${UNREAD} AS unread`;
 /** That of the channel c, with its PLACE_TABLES. */
@@ -156,9 +158,7 @@ export function getChatThread(
   channelId: string,
   threadId: string,
 ): Promise<ChatThread | null> {
-  if (!mayExist(actor, workspaceId, channelId, threadId)) {
-    return Promise.resolve(null);
-  }
+  if (!areIds(workspaceId, channelId, threadId)) return Promise.resolve(null);
   return withActingAccount(actor, (client) =>
     selectThread(client, workspaceId, channelId, threadId),
   );

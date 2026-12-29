@@ -86,6 +86,7 @@ export default async function WorkspaceAgentsPage({
               version: token.version,
               readOnly: token.readOnly,
               levels: token.levels,
+              chat: token.chat,
               rights: token.rights,
               followsAgent: token.followsAgent,
               limits: token.limits,

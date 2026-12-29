@@ -7,7 +7,7 @@ import { Button } from "../button";
 import { COPY } from "../copy-link";
 import { Icon } from "../icons";
 import { Menu, type MenuItem } from "../menu";
-import type { ChatMessage, ChatPerson } from "./api";
+import type { ChatMessage, ChatParticipant } from "./api";
 import { problemText, repliesText } from "./chat-text";
 import { LinkCards } from "./link-cards";
 import { linkKey, type LinkTargets } from "./link-targets";
@@ -21,6 +21,7 @@ import {
 import type { MessageRow } from "./message-rows";
 import { ReactionBar } from "./reaction-bar";
 import { timeOf } from "./message-rows";
+import { participantName } from "./who";
 
 /** What the menu and the buttons of a message do. */
 export type MessageActions = {
@@ -33,7 +34,7 @@ export type MessageActions = {
   /** Offers the projects for a task beside an element, or leads to the one that there is. */
   task: (message: ChatMessage, beside: Element, made: string | null) => void;
   /** Everybody who reacted with an emoji. */
-  reactors: (message: ChatMessage, emoji: string) => Promise<ChatPerson[]>;
+  reactors: (message: ChatMessage, emoji: string) => Promise<ChatParticipant[]>;
 };
 export type MessageAction = "reply" | "copy" | "copy-text" | "edit" | "delete";
 
@@ -108,17 +109,17 @@ function ThreadButton({
         </span>
       )}
       <span className="sr-only">
-        {`, von ${people.map(({ name }) => name).join(", ")}. Thread öffnen`}
+        {`, von ${people.map(participantName).join(", ")}. Thread öffnen`}
       </span>
     </Button>
   );
 }
 
 /** Those who take part in a thread, for the eye. */
-export const Faces = ({ people }: { people: ChatPerson[] }) => (
+export const Faces = ({ people }: { people: ChatParticipant[] }) => (
   <span className="flex shrink-0 gap-0.5 [&>*]:size-[1.125rem] [&>*]:text-[0.5rem]">
-    {people.map(({ id, name }) => (
-      <Avatar key={id} id={id} name={name} />
+    {people.map(({ id, name, agent }) => (
+      <Avatar key={agent?.id ?? id} id={id} name={name} agent={!!agent} />
     ))}
   </span>
 );
@@ -252,6 +253,7 @@ export const MessageItem = memo(function MessageItem({
             <Avatar
               name={message ? (message.author.account?.name ?? "?") : myName}
               id={message ? message.author.account?.id : myId}
+              agent={message?.author.type === "agent"}
             />
           </span>
         )}

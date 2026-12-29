@@ -9,6 +9,8 @@ export type Actor = Readonly<{
   tokenId?: string;
   /** The operation that everything it does belongs to, over several transactions, see src/lib/bases/operation.ts. */
   operationId?: string;
+  /** The request writes in the chat and nowhere else, which a token that only reads otherwise may do as well. */
+  writesChat?: true;
 }>;
 
 export function accountActor(accountId: string): Actor {

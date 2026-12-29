@@ -19,6 +19,13 @@ export const TOKEN_AREAS = ["projects", "knowledge", "bases"] as const;
 export type TokenArea = (typeof TOKEN_AREAS)[number];
 export type TokenLevels = Record<TokenArea, TokenLevel>;
 
+/**
+ * What a token may do in the chat, which is no area of places: none in every token that does not name it, whatever else it
+ * may do. app.acting_chat_level says what it reaches with that. Direct conversations are never among it.
+ */
+export const CHAT_LEVELS = ["none", "read", "write"] as const;
+export type ChatLevel = (typeof CHAT_LEVELS)[number];
+
 /** Apply to all areas, each only as far as its level and the account go. */
 export const TOKEN_RIGHTS = ["delete", "export", "import"] as const;
 export type TokenRight = (typeof TOKEN_RIGHTS)[number];
@@ -34,11 +41,12 @@ export const TOKEN_RIGHT_SWITCHES: Record<TokenRight, string> = {
 
 export type TokenAccess = {
   /**
-   * Changes nothing. With levels up to read that follows from them. With manage in every area it is a token from before the
+   * Changes nothing outside the chat. With levels up to read that follows from them. With manage in every area it is a token from before the
    * levels, which reads whatever its account does, also what no reader sees.
    */
   readOnly: boolean;
   levels: TokenLevels;
+  chat: ChatLevel;
   rights: TokenRightsHeld;
 };
 
@@ -49,6 +57,8 @@ export type AccessInput = {
   rights?: TokenRightsHeld;
   /** For a token without levels, as from before them. */
   readOnly?: boolean;
+  /** none without it. */
+  chat?: ChatLevel;
 };
 
 /** Such a token reads more than the level read does, so it is a state of its own. */
@@ -61,16 +71,22 @@ export const isReadOnlyFromBefore = ({
 export const isAbove = (level: TokenLevel, other: TokenLevel): boolean =>
   TOKEN_LEVELS.indexOf(level) > TOKEN_LEVELS.indexOf(other);
 
+export const isChatAbove = (level: ChatLevel, other: ChatLevel): boolean =>
+  CHAT_LEVELS.indexOf(level) > CHAT_LEVELS.indexOf(other);
+
 /** As stored at the token, which refuses anything else. */
 export function resolveAccess(
   input: AccessInput,
 ): TokenAccess | "invalid_levels" | "no_access" {
+  const chat = input.chat ?? "none";
+  if (!CHAT_LEVELS.includes(chat)) return "invalid_levels";
   if (!input.levels) {
     if (input.readOnly === undefined) return "invalid_levels";
     const writes = !input.readOnly;
     return {
       readOnly: input.readOnly,
       levels: { projects: "manage", knowledge: "manage", bases: "manage" },
+      chat,
       rights: { delete: writes, export: true, import: writes },
     };
   }
@@ -82,10 +98,13 @@ export function resolveAccess(
   ) {
     return "invalid_levels";
   }
-  if (all.every((level) => level === "none")) return "no_access";
+  if (chat === "none" && all.every((level) => level === "none")) {
+    return "no_access";
+  }
   return {
     readOnly: !all.some((level) => isAbove(level, "read")),
     levels: { projects, knowledge, bases },
+    chat,
     rights: input.rights ?? { delete: true, export: false, import: false },
   };
 }

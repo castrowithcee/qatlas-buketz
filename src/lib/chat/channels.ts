@@ -9,11 +9,13 @@ import {
   type ChatChannelKind,
 } from "./rules";
 import {
+  areIds,
   ARCHIVED,
   CHANNEL_COLUMNS,
   CHANNEL_TABLES,
   pageOf,
   recordChannel,
+  seesChat,
   selectChannel,
   UUID,
   versionConflict,
@@ -47,15 +49,9 @@ export function listChatChannels(
     hidden?: boolean;
   },
 ): Promise<ChatChannelPage | null> {
-  if (actor.tokenId !== undefined || !UUID.test(workspaceId)) {
-    return Promise.resolve(null);
-  }
+  if (!areIds(workspaceId)) return Promise.resolve(null);
   return withActingAccount(actor, async (client) => {
-    const member = await client.query<{ allowed: boolean }>(
-      "SELECT app.is_workspace_member($1) AS allowed",
-      [workspaceId],
-    );
-    if (!member.rows[0]!.allowed) return null;
+    if (!(await seesChat(client, workspaceId))) return null;
     // One extra row tells whether another page follows.
     const { rows } = await client.query<ChatChannel & { sortName: string }>(
       `SELECT ${CHANNEL_COLUMNS}, lower(c.name) AS "sortName"
@@ -90,13 +86,7 @@ export function getChatChannel(
   workspaceId: string,
   channelId: string,
 ): Promise<ChatChannel | null> {
-  if (
-    actor.tokenId !== undefined ||
-    !UUID.test(workspaceId) ||
-    !UUID.test(channelId)
-  ) {
-    return Promise.resolve(null);
-  }
+  if (!areIds(workspaceId, channelId)) return Promise.resolve(null);
   return withActingAccount(actor, (client) =>
     selectChannel(client, workspaceId, channelId),
   );

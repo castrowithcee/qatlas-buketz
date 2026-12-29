@@ -43,6 +43,28 @@ const chatPersonSchema = z.object({
     .string()
     .meta({ description: "A deleted account is called 'Gelöschtes Konto'." }),
 });
+const chatParticipantSchema = chatPersonSchema.extend({
+  agent: z
+    .object({
+      id: z.uuid(),
+      tokenName: z.string().meta({ description: "Its present name." }),
+    })
+    .optional()
+    .meta({
+      description:
+        "Only when it was an agent and not the person: id and name are then those of its account. A person and its agent come apart.",
+    }),
+});
+const chatAgentSchema = z
+  .object({
+    id: z.uuid(),
+    deleted: z.boolean(),
+    responsible: chatPersonSchema.nullable().meta({
+      description:
+        "The person it belongs to, or who looks after an agent of the workspace, null without one.",
+    }),
+  })
+  .optional();
 
 export const chatChannelSchema = z.object({
   id: z.uuid(),
@@ -94,7 +116,7 @@ export const chatChannelSchema = z.object({
   }),
   canManage: z.boolean().meta({
     description:
-      "Whether the account manages it: whoever created it or was made a manager, open ones also whoever may manage the settings of the workspace, that of a place whoever manages the place, a direct conversation nobody.",
+      "Never for a token. Whether the account manages it: whoever created it or was made a manager, open ones also whoever may manage the settings of the workspace, that of a place whoever manages the place, a direct conversation nobody.",
   }),
   hidden: z.boolean().meta({
     description:
@@ -109,11 +131,11 @@ export const chatChannelSchema = z.object({
   }),
   readPosition: z.int().nullable().meta({
     description:
-      "Up to which position the account has read the messages, 0 for none. null when it is not in the channel.",
+      "Up to which position the account has read the messages, 0 for none. null when it is not in the channel, and for a token.",
   }),
   unread: z.int().nullable().meta({
     description:
-      "How many messages of others came after that, deleted ones left out. null when the account is not in the channel.",
+      "How many messages of others came after that, deleted ones left out. Those of its own agents count as well. null like readPosition.",
   }),
   version: z.int().meta({
     description:
@@ -220,6 +242,9 @@ export const chatMemberSchema = z.object({
     description:
       "Made a manager of the channel. Who manages an open one through the settings of the workspace is not marked.",
   }),
+  agent: chatAgentSchema.meta({
+    description: "Only of an agent of the workspace, which never manages.",
+  }),
 });
 export const CHAT_MEMBER_FIELDS = Object.keys(chatMemberSchema.shape);
 export const chatMemberListQuerySchema = listQuery(
@@ -229,7 +254,10 @@ export const chatMemberListQuerySchema = listQuery(
   q: peopleSearch(" or in the name of a group"),
 });
 export const chatMemberCreationSchema = z.strictObject({
-  accountId: z.uuid().meta({ description: "A member of the workspace." }),
+  accountId: z.uuid().meta({
+    description:
+      "A member of the workspace, or the account of one of its agents.",
+  }),
 });
 export const chatCandidateQuerySchema = z.strictObject({
   search: z.string().trim().min(1).max(200).meta({
@@ -240,6 +268,9 @@ export const chatCandidateSchema = z.object({
   id: z.uuid().meta({ description: "Id of the account." }),
   name: z.string(),
   external: z.boolean().meta({ description: "Guest of the workspace." }),
+  agent: z.literal(true).optional().meta({
+    description: "Only of an agent of the workspace.",
+  }),
 });
 export const CHAT_CANDIDATES_MAX = 20;
 export const chatMemberChangeSchema = z.strictObject({
@@ -253,18 +284,21 @@ export const chatMemberParamsSchema = chatChannelParamsSchema.extend({
 
 const reactionSchema = z.object({
   emoji: z.string(),
-  count: z.int().meta({ description: "How many people reacted with it." }),
-  reacted: z
-    .boolean()
-    .meta({ description: "Whether the account is one of them." }),
-  people: z.array(chatPersonSchema).meta({
+  count: z.int().meta({
+    description: "How many people and agents reacted with it.",
+  }),
+  reacted: z.boolean().meta({
+    description:
+      "Whether the account is one of them in person, or for a token its agent.",
+  }),
+  people: z.array(chatParticipantSchema).meta({
     description: `The first ${CHAT_REACTION_PEOPLE_SHOWN} of them. All are in the reactions of the message.`,
   }),
 });
 const threadSummarySchema = z.object({
   replies: z.int().meta({ description: "At least 1, deleted ones left out." }),
   lastReplyAt: z.string().meta({ description: "ISO 8601 in UTC." }),
-  people: z.array(chatPersonSchema).meta({
+  people: z.array(chatParticipantSchema).meta({
     description: `The first ${CHAT_THREAD_PEOPLE_SHOWN} who took part: whoever wrote the message or a reply, or was mentioned in one of them.`,
   }),
 });
@@ -286,7 +320,16 @@ const messageShape = {
     description:
       "Its place in the channel, or of a reply in its thread, which it keeps. Counts up from 1 without a gap.",
   }),
-  author: actorSchema.meta({ description: "Always a person." }),
+  author: actorSchema
+    .extend({
+      agent: chatAgentSchema.meta({
+        description: "Only with type agent: which one it was.",
+      }),
+    })
+    .meta({
+      description:
+        "Whoever wrote it. type agent: an agent did, tokenName is its present name and account that of its person or, with workspaceAgent, of an agent of the workspace.",
+    }),
   createdAt: z.string().meta({ description: "ISO 8601 in UTC." }),
   editedAt: z
     .string()
@@ -369,7 +412,7 @@ export const chatMessageChangeSchema = z.strictObject({
 export const chatMessageParamsSchema = chatChannelParamsSchema.extend({
   messageId: z.uuid(),
 });
-export const CHAT_REACTION_FIELDS = ["id", "name", "emoji"];
+export const CHAT_REACTION_FIELDS = ["id", "name", "agent", "emoji"];
 const emoji = z.string().max(64);
 export const chatReactionListQuerySchema = listQuery(
   CHAT_REACTION_FIELDS,
@@ -384,6 +427,7 @@ export const chatReactionCursorSchema = z.object({
   key: microseconds,
   id: z.uuid(),
   emoji,
+  agent: z.uuid().or(z.literal("")).default(""),
 });
 export const chatReactionChangeSchema = z.strictObject({
   emoji: emoji.meta({
@@ -398,14 +442,14 @@ export const chatReactionChangeSchema = z.strictObject({
 const readState = {
   readPosition: z.int().nullable().meta({
     description:
-      "Up to which position the account has read the replies, 0 for none. null when it takes no part in the thread or is not in the channel.",
+      "Up to which position the account has read the replies, 0 for none. null when it takes no part in the thread or is not in the channel, and for a token.",
   }),
   lastPosition: z.int().meta({
     description: "Position of the last reply, 0 when there is none.",
   }),
   unread: z.int().nullable().meta({
     description:
-      "How many replies of others came after that, deleted ones left out. null like readPosition.",
+      "How many replies of others came after that, deleted ones left out. Those of its own agents count as well. null like readPosition.",
   }),
 };
 const threadReadSchema = z.object(readState);
@@ -543,8 +587,11 @@ export const chatTrashCursorSchema = z.object({
   id: z.uuid(),
 });
 
-const IN_PERSON =
-  "Needs a session, a token answers 403 token_not_allowed: for tokens there is no chat.";
+const IN_PERSON = "Needs a session, a token answers 403 token_not_allowed.";
+const BY_LEVEL =
+  "A token needs a level for the chat, without one it answers 403 token_not_allowed. It reaches the channels of the workspaces that it covers as a whole and those of the projects and teamspaces that it reaches, never a direct conversation. The token of an agent of the workspace reaches a private channel only while whoever created it is in it.";
+const READING = `For a token from the level read for the chat. ${BY_LEVEL}`;
+const WRITING = `For a token with the level write for the chat, whatever it may do elsewhere, with read it answers 403 token_read_only. ${BY_LEVEL}`;
 const HIDDEN =
   "A private channel that the account is not in and a direct conversation of others answer 404 like one that does not exist.";
 const MANAGED = "For whoever manages the channel.";
@@ -572,7 +619,7 @@ const placeChatEndpoints = (
     method: "GET",
     path,
     summary: `The chat channel of a ${kind}`,
-    description: `For whoever sees the ${kind}. Its messages are read and written like those of any channel of the workspace. ${IN_PERSON}`,
+    description: `For whoever sees the ${kind}. Its messages are read and written like those of any channel of the workspace. ${READING}`,
     params,
     responses: { 200: placeChatSchema },
   },
@@ -593,7 +640,7 @@ export const chatEndpoints: Endpoint[] = [
     method: "GET",
     path: CHANNELS,
     summary: "The chat channels of a workspace",
-    description: `Those the account may read, sorted by name, paged with limit and cursor: all open ones and the private ones it is in, for a guest only those it was invited to, and those of the projects and teamspaces it sees. One of these comes into the list once somebody has written in it, and leaves it when the account hides it. Direct conversations have a list of their own. Nothing tells whether there are others. Without fields only id, name, kind and joined are returned. ${IN_PERSON}`,
+    description: `Those the account may read, sorted by name, paged with limit and cursor: all open ones and the private ones it is in, for a guest only those it was invited to, and those of the projects and teamspaces it sees. One of these comes into the list once somebody has written in it, and leaves it when the account hides it. Direct conversations have a list of their own. Nothing tells whether there are others. Without fields only id, name, kind and joined are returned. ${READING}`,
     params: workspaceParamsSchema,
     query: chatChannelListQuerySchema,
     responses: {
@@ -616,7 +663,7 @@ export const chatEndpoints: Endpoint[] = [
     method: "GET",
     path: CHANNEL,
     summary: "One chat channel",
-    description: `${HIDDEN} ${IN_PERSON}`,
+    description: `${HIDDEN} ${READING}`,
     params: chatChannelParamsSchema,
     responses: { 200: chatChannelSchema },
   },
@@ -686,7 +733,7 @@ export const chatEndpoints: Endpoint[] = [
     method: "GET",
     path: MEMBERS,
     summary: "The members of a chat channel",
-    description: `For everybody who may read the channel, sorted by name, paged with limit and cursor. The channel of a project or teamspace has none: ask for the members and groups of the place. Neither has a direct conversation, which names the other person itself. ${HIDDEN} ${IN_PERSON}`,
+    description: `For everybody who may read the channel, sorted by name, paged with limit and cursor. The channel of a project or teamspace has none: ask for the members and groups of the place. Neither has a direct conversation, which names the other person itself. ${HIDDEN} ${READING}`,
     params: chatChannelParamsSchema,
     query: chatMemberListQuerySchema,
     responses: {
@@ -700,7 +747,7 @@ export const chatEndpoints: Endpoint[] = [
     method: "POST",
     path: MEMBERS,
     summary: "Invite somebody to a chat channel",
-    description: `The account of a member of the workspace, also of a guest, which is in the channel at once. Into an open channel everybody in it but guests invites, into a private one whoever manages it. ${NOT_FIXED} ${IN_PERSON}`,
+    description: `The account of a member of the workspace, also of a guest or of an agent of the workspace, which is in the channel at once. Into the general channel only agents are invited, who come there no other way. Into an open channel everybody in it but guests invites, into a private one whoever manages it. ${NOT_FIXED} ${IN_PERSON}`,
     params: chatChannelParamsSchema,
     body: chatMemberCreationSchema,
     responses: { 204: null },
@@ -710,7 +757,7 @@ export const chatEndpoints: Endpoint[] = [
     method: "GET",
     path: `${CHANNEL}/candidates`,
     summary: "Whom to invite to a chat channel",
-    description: `Up to ${CHAT_CANDIDATES_MAX} members of the workspace who are not in the channel, by words of their name or that of one of their groups, the best match first. For whoever may invite and is no guest, otherwise 403. ${NOT_FIXED} ${IN_PERSON}`,
+    description: `Up to ${CHAT_CANDIDATES_MAX} members of the workspace who are not in the channel, by words of their name or that of one of their groups, the best match first, and after them up to as many of its agents. For whoever may invite and is no guest, otherwise 403. ${NOT_FIXED} ${IN_PERSON}`,
     params: chatChannelParamsSchema,
     query: chatCandidateQuerySchema,
     responses: { 200: z.object({ data: z.array(chatCandidateSchema) }) },
@@ -729,7 +776,7 @@ export const chatEndpoints: Endpoint[] = [
     method: "PATCH",
     path: `${MEMBERS}/{accountId}`,
     summary: "Make a member a manager of a chat channel, or no longer",
-    description: `${MANAGED} A private channel keeps at least one manager who can sign in, otherwise 409. ${NOT_FIXED} ${IN_PERSON}`,
+    description: `${MANAGED} A private channel keeps at least one manager who can sign in, otherwise 409. An agent of the workspace manages none and answers 409. ${NOT_FIXED} ${IN_PERSON}`,
     params: chatMemberParamsSchema,
     body: chatMemberChangeSchema,
     responses: { 204: null },
@@ -739,7 +786,7 @@ export const chatEndpoints: Endpoint[] = [
     method: "DELETE",
     path: `${MEMBERS}/{accountId}`,
     summary: "Remove a member from a chat channel",
-    description: `${MANAGED} The own account is removed as by leaving. Whoever was removed from an open channel may join again. The general channel answers 409. ${NOT_FIXED} ${IN_PERSON}`,
+    description: `${MANAGED} The own account is removed as by leaving. Whoever was removed from an open channel may join again. The general channel answers 409, but for an agent. ${NOT_FIXED} ${IN_PERSON}`,
     params: chatMemberParamsSchema,
     responses: { 204: null },
     errors: [409],
@@ -748,7 +795,7 @@ export const chatEndpoints: Endpoint[] = [
     method: "GET",
     path: MESSAGES,
     summary: "The messages of a chat channel",
-    description: `For everybody who may read the channel, the last one first, paged with limit and cursor. Deleted ones are included, without their text. Replies are left out: a message tells in thread how many it has, and they are read with its replies. To follow a channel, take the messages first and then call the changes with changesCursor, so that nothing is missed. The stream of the changes in the workspace tells of new messages as they happen. ${HIDDEN} ${IN_PERSON}`,
+    description: `For everybody who may read the channel, the last one first, paged with limit and cursor. Deleted ones are included, without their text. Replies are left out: a message tells in thread how many it has, and they are read with its replies. To follow a channel, take the messages first and then call the changes with changesCursor, so that nothing is missed. The stream of the changes in the workspace tells a person of new messages as they happen. ${HIDDEN} ${READING}`,
     params: chatChannelParamsSchema,
     query: chatMessageListQuerySchema,
     responses: {
@@ -766,7 +813,7 @@ export const chatEndpoints: Endpoint[] = [
     method: "GET",
     path: `${MESSAGES}/changes`,
     summary: "What happened in a chat channel since a cursor",
-    description: `Every message that was written, changed or deleted after the cursor, or whose replies or reactions became more or fewer, or that a task was made from, once and as it is now, in the order of the last thing that happened to it. Replies themselves are left out. Gapless, however many write at the same time. Replace what you hold under the same id. A cursor that this channel did not give answers 410 cursor_expired, then read the messages again. ${HIDDEN} ${IN_PERSON}`,
+    description: `Every message that was written, changed or deleted after the cursor, or whose replies or reactions became more or fewer, or that a task was made from, once and as it is now, in the order of the last thing that happened to it. Replies themselves are left out. Gapless, however many write at the same time. Replace what you hold under the same id. A cursor that this channel did not give answers 410 cursor_expired, then read the messages again. ${HIDDEN} ${READING}`,
     params: chatChannelParamsSchema,
     query: chatMessageChangesQuerySchema,
     responses: {
@@ -787,7 +834,7 @@ export const chatEndpoints: Endpoint[] = [
     method: "POST",
     path: MESSAGES,
     summary: "Write a message in a chat channel",
-    description: `${IN_IT} 201 for a new message. When the account has written a message with this id here before, 200 with that one, which may be changed or deleted meanwhile, and nothing happens. An id that any other message has answers 409. ${IN_PERSON}`,
+    description: `${IN_IT} 201 for a new message. When the account has written a message with this id here before, 200 with that one, which may be changed or deleted meanwhile, and nothing happens. An id that any other message has answers 409, for a person and its agent also one of each other. What is written with a token is by its agent. ${WRITING}`,
     params: chatChannelParamsSchema,
     body: chatMessageCreationSchema,
     responses: { 200: writtenChatMessageSchema, 201: writtenChatMessageSchema },
@@ -797,7 +844,7 @@ export const chatEndpoints: Endpoint[] = [
     method: "GET",
     path: MESSAGE,
     summary: "One message of a chat channel",
-    description: `Or a reply in one of its threads. For everybody who may read the channel. ${HIDDEN} ${IN_PERSON}`,
+    description: `Or a reply in one of its threads. For everybody who may read the channel. ${HIDDEN} ${READING}`,
     params: chatMessageParamsSchema,
     responses: { 200: chatMessageSchema },
   },
@@ -805,7 +852,7 @@ export const chatEndpoints: Endpoint[] = [
     method: "PATCH",
     path: MESSAGE,
     summary: "Change an own message",
-    description: `Or an own reply. Only for whoever wrote it. The text before is not kept. A deleted message answers 409. ${IN_IT} ${IN_PERSON}`,
+    description: `Or an own reply. Only for whoever wrote it: neither does a person change what its agent wrote nor the other way round. The text before is not kept. A deleted message answers 409. ${IN_IT} ${WRITING}`,
     params: chatMessageParamsSchema,
     body: chatMessageChangeSchema,
     responses: { 200: writtenChatMessageSchema },
@@ -816,7 +863,7 @@ export const chatEndpoints: Endpoint[] = [
     path: MESSAGE,
     right: "delete",
     summary: "Delete a message",
-    description: `Or a reply. For whoever wrote it and whoever manages the channel. Its text, reactions, links and mentions are gone at once and for good, the message stays as deleted, and so does a task that was made from it. Its replies stay as well, and others may follow. ${IN_IT} ${IN_PERSON}`,
+    description: `Or a reply. For whoever wrote it, the person whose agent did, and whoever manages the channel in person. Its text, reactions, links and mentions are gone at once and for good, the message stays as deleted, and so does a task that was made from it. Its replies stay as well, and others may follow. ${IN_IT} ${WRITING}`,
     params: chatMessageParamsSchema,
     responses: { 200: writtenChatMessageSchema },
     versioned: true,
@@ -887,7 +934,7 @@ export const chatEndpoints: Endpoint[] = [
     method: "GET",
     path: REPLIES,
     summary: "The replies to a message of a chat channel",
-    description: `The thread of the message. For everybody who may read the channel, the last one first, paged like the messages of the channel, deleted ones included without their text. Empty when nobody has replied yet. Follow it like a channel, with changesCursor and the changes of the replies. ${NO_THREAD} ${HIDDEN} ${IN_PERSON}`,
+    description: `The thread of the message. For everybody who may read the channel, the last one first, paged like the messages of the channel, deleted ones included without their text. Empty when nobody has replied yet. Follow it like a channel, with changesCursor and the changes of the replies. ${NO_THREAD} ${HIDDEN} ${READING}`,
     params: chatMessageParamsSchema,
     query: chatMessageListQuerySchema,
     responses: {
@@ -905,7 +952,7 @@ export const chatEndpoints: Endpoint[] = [
     method: "GET",
     path: `${REPLIES}/changes`,
     summary: "What happened to the replies to a message since a cursor",
-    description: `Every reply that was written, changed or deleted after the cursor, or got or lost a reaction, or that a task was made from, once and as it is now, in the order of the last thing that happened to it. Gapless, however many write at the same time. A cursor that this thread did not give answers 410 cursor_expired, then read the replies again. ${NO_THREAD} ${HIDDEN} ${IN_PERSON}`,
+    description: `Every reply that was written, changed or deleted after the cursor, or got or lost a reaction, or that a task was made from, once and as it is now, in the order of the last thing that happened to it. Gapless, however many write at the same time. A cursor that this thread did not give answers 410 cursor_expired, then read the replies again. ${NO_THREAD} ${HIDDEN} ${READING}`,
     params: chatMessageParamsSchema,
     query: chatMessageChangesQuerySchema,
     responses: {
@@ -926,7 +973,7 @@ export const chatEndpoints: Endpoint[] = [
     method: "POST",
     path: REPLIES,
     summary: "Reply to a message of a chat channel",
-    description: `Also to a deleted one. The reply stands in the thread of the message, not in the channel, and makes that not unread. From then on the account takes part in the thread, and so do whoever wrote the message and whoever the reply mentions. A reply takes no replies and answers 409. Changing and deleting it, and sending it again under its id, work as for a message of the channel. ${IN_IT} ${IN_PERSON}`,
+    description: `Also to a deleted one. The reply stands in the thread of the message, not in the channel, and makes that not unread. From then on the account takes part in the thread, or with a token its agent alone, and so do whoever wrote the message and whoever the reply mentions. A reply takes no replies and answers 409. Changing and deleting it, and sending it again under its id, work as for a message of the channel. ${IN_IT} ${WRITING}`,
     params: chatMessageParamsSchema,
     body: chatMessageCreationSchema,
     responses: { 200: writtenChatMessageSchema, 201: writtenChatMessageSchema },
@@ -936,7 +983,7 @@ export const chatEndpoints: Endpoint[] = [
     method: "GET",
     path: `${MESSAGE}/thread`,
     summary: "The thread of a message of a chat channel",
-    description: `The message and how far the account has read its replies, also before there is one. For everybody who may read the channel. ${NO_THREAD} ${HIDDEN} ${IN_PERSON}`,
+    description: `The message and how far the account has read its replies, also before there is one. For everybody who may read the channel. ${NO_THREAD} ${HIDDEN} ${READING}`,
     params: chatMessageParamsSchema,
     responses: { 200: chatThreadSchema },
   },
@@ -971,12 +1018,14 @@ export const chatEndpoints: Endpoint[] = [
     method: "GET",
     path: `${MESSAGE}/reactions`,
     summary: "Who reacted to a message",
-    description: `Or to a reply: everybody with every emoji, or with one of them, the first reaction first, paged with limit and cursor. Somebody who reacted with several emojis comes once for each. For everybody who may read the channel. ${HIDDEN} ${IN_PERSON}`,
+    description: `Or to a reply: everybody with every emoji, or with one of them, the first reaction first, paged with limit and cursor. Somebody who reacted with several emojis comes once for each. For everybody who may read the channel. ${HIDDEN} ${READING}`,
     params: chatMessageParamsSchema,
     query: chatReactionListQuerySchema,
     responses: {
       200: z.object({
-        data: z.array(chatPersonSchema.extend({ emoji: z.string() }).partial()),
+        data: z.array(
+          chatParticipantSchema.extend({ emoji: z.string() }).partial(),
+        ),
         nextCursor,
       }),
     },
@@ -985,7 +1034,7 @@ export const chatEndpoints: Endpoint[] = [
     method: "PUT",
     path: `${MESSAGE}/reactions`,
     summary: "React to a message, or no longer",
-    description: `Or to a reply. One reaction for each person and emoji: setting it twice or taking back what is not there changes nothing. It makes nothing unread. A message takes ${CHAT_REACTIONS_MAX} different emojis, another one answers 409, and so does a deleted message. ${IN_IT} ${IN_PERSON}`,
+    description: `Or to a reply. One reaction for each person or agent and emoji: setting it twice or taking back what is not there changes nothing. It makes nothing unread. A message takes ${CHAT_REACTIONS_MAX} different emojis, another one answers 409, and so does a deleted message. ${IN_IT} ${WRITING}`,
     params: chatMessageParamsSchema,
     body: chatReactionChangeSchema,
     responses: { 200: writtenChatMessageSchema },
@@ -995,7 +1044,7 @@ export const chatEndpoints: Endpoint[] = [
     method: "GET",
     path: "/api/v1/workspaces/{workspaceId}/chat-links",
     summary: "What messages of the chat name",
-    description: `What the account may know now of the targets in the links of messages, in the order they are asked for. A message does not change when something it names gets another title, status or place. So follow the changes of the workspace and ask again for a target when one names its id, and for all that are shown when one is of kind access_gained or access_lost or names a place, a symbol, a status or a workspace. ${IN_PERSON}`,
+    description: `What the account may know now of the targets in the links of messages, in the order they are asked for. A message does not change when something it names gets another title, status or place. So follow the changes of the workspace and ask again for a target when one names its id, and for all that are shown when one is of kind access_gained or access_lost or names a place, a symbol, a status or a workspace. ${READING}`,
     params: workspaceParamsSchema,
     query: chatLinkQuerySchema,
     responses: { 200: z.object({ data: z.array(linkTargetSchema) }) },
@@ -1020,7 +1069,7 @@ export const chatEndpoints: Endpoint[] = [
     method: "GET",
     path: `/api/v1/${what}s/{${what}Id}/chat-messages`,
     summary: `The messages of the chat that name a ${what}`,
-    description: `For everybody who sees the ${what}: messages and replies that link to it${what === "task" ? ", name it by a short id or that it was made from" : ""}, the last one first, paged with limit and cursor. Only from channels that the account may read, and nothing tells whether there are others. ${IN_PERSON}`,
+    description: `For everybody who sees the ${what}: messages and replies that link to it${what === "task" ? ", name it by a short id or that it was made from" : ""}, the last one first, paged with limit and cursor. Only from channels that the account may read, and nothing tells whether there are others. ${READING}`,
     params: what === "task" ? taskParamsSchema : pageParamsSchema,
     query: chatBacklinkListQuerySchema,
     responses: {

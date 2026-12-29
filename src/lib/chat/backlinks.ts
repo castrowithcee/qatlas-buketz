@@ -2,7 +2,7 @@ import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
 import { seesObject } from "@/lib/links/read";
 import { micros } from "@/lib/tasks/sql";
-import { mayExist, PLACE_TABLES, type ChatMessage } from "./shared";
+import { areIds, PLACE_TABLES, type ChatMessage } from "./shared";
 import { CHANNEL_JSON, MESSAGE_JSON, type ChatThread } from "./threads";
 
 /** A message or reply that names something, with its channel. */
@@ -18,7 +18,7 @@ export type ChatBacklinkCursor = { key: string; id: string };
 /**
  * The messages that name a task or page, or that the task was made from, the last one first. Only
  * from channels that the actor may read, and nothing tells whether there are others. Null when it
- * does not see the object.
+ * does not see the object, and for a token without a level for the chat.
  */
 export function listChatBacklinks(
   actor: Actor,
@@ -26,9 +26,14 @@ export function listChatBacklinks(
   id: string,
   input: { limit: number; after: ChatBacklinkCursor | null },
 ): Promise<{ items: ChatBacklink[]; next: ChatBacklinkCursor | null } | null> {
-  if (!mayExist(actor, id)) return Promise.resolve(null);
+  if (!areIds(id)) return Promise.resolve(null);
   return withActingAccount(actor, async (client) => {
-    if (!(await seesObject(client, kind, id))) return null;
+    const chat = await client.query<{ some: boolean }>(
+      "SELECT app.acting_chat_level() <> 'none' AS some",
+    );
+    if (!chat.rows[0]!.some || !(await seesObject(client, kind, id))) {
+      return null;
+    }
     const key = micros("m.created_at");
     // One extra row tells whether another page follows. The policies leave out what the actor may not
     // read, and an address can name the object from another workspace.
