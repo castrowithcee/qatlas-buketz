@@ -556,7 +556,9 @@ describe("list", () => {
       "invalid_request",
     );
     const toon = await get(`${tasksOf(projects[1])}?format=toon`, "manager");
-    expect(await toon.text()).toContain("data[4]{id,title,status,version}:");
+    expect(await toon.text()).toContain(
+      "data[4]{id,shortId,title,status,version}:",
+    );
   });
 
   it("filters", async () => {

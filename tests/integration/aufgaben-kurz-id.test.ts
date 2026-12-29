@@ -142,13 +142,16 @@ SELECT code FROM app.project WHERE workspace_id = '${ws.other}' AND name = 'Gart
   it("is another one for two that are created at the same moment", async () => {
     const [first, second] = [databaseSession(), databaseSession()];
     const insert = `INSERT INTO app.project (workspace_id, name) VALUES ('${ws.other}', 'Zugleich') RETURNING code;`;
-    expect(await first.run(`BEGIN;\n${insert}`)).toBe("ZUG");
-    const waiting = second.run(insert);
-    await new Promise((resolve) => setTimeout(resolve, 500));
-    await first.run("COMMIT;");
-    expect(await waiting).toBe("ZUG2");
-    await first.end();
-    await second.end();
+    try {
+      expect(await first.run(`BEGIN;\n${insert}`)).toBe("ZUG");
+      const waiting = second.run(insert);
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      await first.run("COMMIT;");
+      expect(await waiting).toBe("ZUG2");
+    } finally {
+      await first.end();
+      await second.end();
+    }
   });
 
   it("is only unique among the projects of a personal area", async () => {
@@ -192,18 +195,22 @@ describe("the number of a task", () => {
 INSERT INTO app.task_project (task_id, project_id, workspace_id) VALUES ('${held}', '${project}', '${ws.own}');
 INSERT INTO app.task (id, workspace_id, title, status_id)
   SELECT '${held}', '${ws.own}', 'Lange', id FROM app.task_status WHERE workspace_id = '${ws.own}' LIMIT 1;`);
-    // The other transaction is still open.
-    const made = await Promise.all(
-      Array.from({ length: 12 }, (_, i) => newTask(project, `Zugleich ${i}`)),
-    );
-    await session.run("COMMIT;");
-    await session.end();
+    let made: Task[];
+    try {
+      // The other transaction is still open. One token may have ten requests at the same time.
+      made = await Promise.all(
+        Array.from({ length: 8 }, (_, i) => newTask(project, `Zugleich ${i}`)),
+      );
+      await session.run("COMMIT;");
+    } finally {
+      await session.end();
+    }
     const numbers = [
       ...made.map(({ shortId }) => shortId),
       (await shortIdFor("member", { id: held, version: 1 }))!,
     ].map(numberOf);
     expect(numbers.sort((a, b) => a - b)).toEqual(
-      Array.from({ length: 13 }, (_, i) => i + 1),
+      Array.from({ length: 9 }, (_, i) => i + 1),
     );
   });
 
