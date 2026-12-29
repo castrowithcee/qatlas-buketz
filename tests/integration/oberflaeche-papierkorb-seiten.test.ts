@@ -92,9 +92,8 @@ beforeAll(async () => {
       `buketz.session_token=${encodeURIComponent(`${token}.${signature}`)}`;
     return `('${randomUUID()}', now() + interval '1 hour', '${token}', now(), '${ids[n]}')`;
   });
-  const type = randomUUID();
   const page = (key: Key, place: string, parent: Key | null, at: number) =>
-    `('${pages[key]}', '${ws}', '${place}', ${parent ? `'${pages[parent]}'` : "NULL"}, ${at}, '${key.toUpperCase()}', '${type}')`;
+    `('${pages[key]}', '${ws}', '${place}', ${parent ? `'${pages[parent]}'` : "NULL"}, ${at}, '${key.toUpperCase()}')`;
   const out = psqlSession(
     "postgres",
     `INSERT INTO app.auth_user (id, name, email, email_verified) VALUES
@@ -115,9 +114,8 @@ INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id) VA
       `('${place}', '${ws}', '${kind}', '${ids.reader}', ${role("project_viewer")})`,
     ])
     .join(",")};
-INSERT INTO app.page_type (id, workspace_id, name, position, active) VALUES ('${type}', '${ws}', 'Blatt', 9, true);
 WITH added AS (
-  INSERT INTO app.page (id, workspace_id, place_id, parent_id, position, title, type_id) VALUES
+  INSERT INTO app.page (id, workspace_id, place_id, parent_id, position, title) VALUES
     ${[
       page("a", project, null, 1),
       page("b", project, null, 2),
@@ -127,8 +125,8 @@ WITH added AS (
       page("t", teamspace, null, 1),
     ].join(",\n    ")}
   RETURNING id, title)
-INSERT INTO app.page_version (page_id, workspace_id, number, title, type_id, content)
-  SELECT id, '${ws}', 1, title, '${type}', '' FROM added;`,
+INSERT INTO app.page_version (page_id, workspace_id, number, title, content)
+  SELECT id, '${ws}', 1, title, '' FROM added;`,
   );
   expect(out).not.toContain("ERROR");
   fields = formOf(await text(docs), "data-page-commands");

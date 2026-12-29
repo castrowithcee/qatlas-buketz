@@ -1,10 +1,16 @@
+import {
+  catalogContracts,
+  type ApiCatalog,
+} from "@/lib/api/endpoints/kataloge";
 import { errors } from "@/lib/api/errors";
-import { CATALOGS, type Catalog } from "@/lib/catalogs";
 import type { AdministrationDenied } from "@/lib/permissions";
 
 /** The catalog a path names. An unknown one is an unknown path. */
-export function requestedCatalog(raw: string | string[] | undefined): Catalog {
-  const catalog = CATALOGS.find((name) => name === raw);
+export function requestedCatalog(
+  raw: string | string[] | undefined,
+): ApiCatalog {
+  const catalogs = Object.keys(catalogContracts) as ApiCatalog[];
+  const catalog = catalogs.find((name) => name === raw);
   if (!catalog) throw errors.notFound();
   return catalog;
 }

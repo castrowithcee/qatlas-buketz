@@ -268,7 +268,7 @@ const WATCHED = [
   {
     kind: "page",
     params: pageParamsSchema,
-    told: "Changes of title, type and content.",
+    told: "Changes of title, labels and content.",
   },
   {
     kind: "project",

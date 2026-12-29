@@ -28,7 +28,6 @@ const token = createApiTokenValue();
 const tokenName = `Nachtlauf ${run}`;
 const workspace = randomUUID();
 const project = randomUUID();
-const type = randomUUID();
 const userList = names.map((n) => `'${ids[n]}'`).join(",");
 
 let secret: string;
@@ -60,7 +59,7 @@ const api = (
     body: typeof body === "object" ? JSON.stringify(body) : body,
   });
 async function create(content: string): Promise<string> {
-  const page = { title: "Gemeinsam", type, content };
+  const page = { title: "Gemeinsam", content };
   const response = await api("POST", `/projects/${project}/pages`, page);
   const { id, ...rest } = (await response.json()) as { id: string };
   expect(response.status, JSON.stringify(rest)).toBe(201);
@@ -156,7 +155,6 @@ INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES
 INSERT INTO app.project (id, workspace_id, name) VALUES ('${project}', '${workspace}', 'P');
 INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id) VALUES
   ${names.map((n) => `('${project}', '${workspace}', 'project', '${ids[n]}', ${role(n === "reader" ? "project_viewer" : "project_editor")})`).join(",")};
-INSERT INTO app.page_type (id, workspace_id, name, position) VALUES ('${type}', '${workspace}', 'Plan', 2);
 INSERT INTO app.api_token (user_id, name, token_hash, prefix) VALUES ('${ids.agent}', '${tokenName}', '${token.hash}', 'x');`,
   );
   expect(out).not.toContain("ERROR");

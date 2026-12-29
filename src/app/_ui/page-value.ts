@@ -1,0 +1,102 @@
+import { refresh } from "next/cache";
+import { headers } from "next/headers";
+import { z } from "zod";
+import { SIGNED_OUT } from "@/app/(app)/workspaces/[id]/projekte/[projectId]/aufgaben/task-request";
+import { getSessionActor } from "@/lib/auth/access";
+import {
+  changePage,
+  getPageView,
+  type Page,
+  type PagePlace,
+  type PageView,
+} from "@/lib/pages";
+import type { SaveAnswer } from "./use-save";
+
+/** Which page an action is about that saves one of its values. */
+export const PAGE_AT = {
+  place: z.object({
+    kind: z.enum(["project", "teamspace", "personal"]),
+    id: z.guid(),
+  }),
+  pageId: z.guid(),
+};
+
+export const refused = <T>(message: string, current?: T): SaveAnswer<T> => ({
+  status: "refused",
+  message,
+  ...(current !== undefined && { current }),
+});
+export const INCOMPLETE = "Die Anfrage ist unvollständig. Lade die Seite neu.";
+const GONE =
+  "Diese Seite gibt es nicht mehr, oder du darfst sie nicht mehr sehen.";
+
+const same = (a: unknown, b: unknown) =>
+  JSON.stringify(a) === JSON.stringify(b);
+
+/**
+ * Stores one value of a page that is saved on its own. A change of somebody else to that value stands
+ * against it; other changes of the page do not.
+ */
+export async function savePageValue<T>(
+  /** `base`: the value that this one replaces. */
+  {
+    place,
+    pageId,
+    value,
+    base,
+  }: { place: PagePlace; pageId: string; value: T; base: T },
+  {
+    valueOf,
+    changeOf,
+    changed,
+    invalid,
+  }: {
+    valueOf: (page: PageView | Page) => T;
+    changeOf: (value: T) => { title?: string; labels?: string[] };
+    /** Says what somebody else made of it. */
+    changed: (current: T) => string;
+    /** Says why the value is not taken. */
+    invalid: string;
+  },
+): Promise<SaveAnswer<T>> {
+  const actor = await getSessionActor(await headers());
+  if (!actor) return refused(SIGNED_OUT);
+  const now = await getPageView(actor, place, pageId);
+  if (!now) return refused(GONE);
+  const current = valueOf(now);
+  if (!same(current, base) && !same(current, value)) {
+    return refused(changed(current), current);
+  }
+  const result = await changePage(actor, pageId, {
+    version: now.version,
+    ...changeOf(value),
+  });
+  switch (result.status) {
+    case "changed":
+      refresh();
+      return {
+        status: "saved",
+        value: valueOf(result.page),
+        version: result.page.version,
+      };
+    case "invalid":
+      return refused(invalid);
+    case "version_conflict": {
+      const then = await getPageView(actor, place, pageId);
+      if (!then) return refused(GONE);
+      return same(valueOf(then), base)
+        ? refused("Die Seite wurde inzwischen geändert. Sende erneut.")
+        : refused(changed(valueOf(then)), valueOf(then));
+    }
+    case "restricted":
+      return refused(
+        "Diese Seite dürfen nur bestimmte Personen bearbeiten. Nichts wurde geändert.",
+      );
+    case "locked":
+      return refused("Diese Seite ist gesperrt. Nichts wurde geändert.");
+    case "forbidden":
+      return refused("Du darfst diese Seite nur noch lesen.");
+    default:
+      return refused(GONE);
+  }
+}

@@ -145,12 +145,14 @@ INSERT INTO app.project_list_view (workspace_id, created_by, name, presentation,
 INSERT INTO app.workspace_view (workspace_id, created_by, kind, name, options, position) VALUES ('${ws}', '${member}', 'tasks', 'Meine', '{}', 1);`;
 
   const pages = `
+INSERT INTO app.page_type (id, workspace_id, name, position) VALUES ('${id("page type")}', '${ws}', 'Protokoll', 1);
 INSERT INTO app.page (id, workspace_id, place_id, parent_id, title, type_id, position, created_by, deleted_at) VALUES
   ('${id("page")}', '${ws}', '${id("teamspace")}', NULL, 'Seite', ${of("page_type")}, 1, '${member}', NULL),
   ('${id("locked page")}', '${ws}', '${id("teamspace")}', '${id("page")}', 'Gesperrt', ${of("page_type")}, 1, '${member}', NULL),
   ('${id("own page")}', '${ws}', '${id("area")}', NULL, 'Privat', ${of("page_type")}, 1, '${member}', NULL),
   ('${id("left page")}', '${ws}', '${id("left area")}', NULL, 'Geblieben', ${of("page_type")}, 1, '${leaver}', NULL),
   ('${id("trashed page")}', '${ws}', '${id("project")}', NULL, 'Gelöscht', ${of("page_type")}, 1, '${member}', now());
+INSERT INTO app.page_label (page_id, label_id, workspace_id) VALUES ('${id("page")}', '${id("label")}', '${ws}');
 INSERT INTO app.page_version (page_id, workspace_id, number, title, type_id, content)
   SELECT id, workspace_id, n, title, type_id, 'Inhalt' FROM app.page, generate_series(1, 2) n WHERE workspace_id = '${ws}';
 INSERT INTO app.page_version_actor (page_id, workspace_id, number, position, account_id) VALUES ('${id("page")}', '${ws}', 1, 0, '${member}');

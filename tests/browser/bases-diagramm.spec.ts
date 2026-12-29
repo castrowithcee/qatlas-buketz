@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
-import { baseUrl, psql } from "../integration/stack";
+import { baseUrl } from "../integration/stack";
 import {
   expect,
   goTo,
@@ -272,13 +272,8 @@ test("shows a chart on a page, whose entries open in their base", async ({
     presentation: "chart",
     options: { group: { fieldId: wines.kind } },
   });
-  const type = psql(
-    "postgres",
-    `SELECT id FROM app.page_type WHERE workspace_id = '${member.workspace.id}' AND active LIMIT 1`,
-  );
   const id = await create(`projects/${member.project.id}/pages`, {
     title: "Mit Diagramm",
-    type,
     content: `::base[x]{base="${wines.base}" view="${view}"}`,
   });
   await page.goto(`${member.project.path}/dokumentation/${id}`);
@@ -304,10 +299,6 @@ test("makes a chart and a number from the page with the keyboard", async ({
       headers: { Origin: baseUrl, "Idempotency-Key": randomUUID() },
       data: {
         title: "Mit Zahlen",
-        type: psql(
-          "postgres",
-          `SELECT id FROM app.page_type WHERE workspace_id = '${member.workspace.id}' AND active LIMIT 1`,
-        ),
         content: "Anfang.",
       },
     },

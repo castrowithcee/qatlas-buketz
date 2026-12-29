@@ -140,6 +140,7 @@ export const baseWebhookEndpoints: Endpoint[] = [
   {
     method: "DELETE",
     path: WEBHOOK,
+    right: "delete",
     summary: "Delete a webhook of a base with its log",
     description: `${RIGHTS} Needs the version in If-Match.`,
     params: baseWebhookParamsSchema,

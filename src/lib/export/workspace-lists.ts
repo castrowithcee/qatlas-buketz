@@ -6,7 +6,7 @@ import {
   readBoardForExport,
   readBoardVersionForExport,
 } from "@/lib/boards";
-import { CATALOGS, listCatalogPage, type Catalog } from "@/lib/catalogs";
+import { listCatalogPage } from "@/lib/catalogs";
 import type { EntryCursor } from "@/lib/db/entries";
 import {
   listFieldsPage,
@@ -23,6 +23,7 @@ import {
 } from "@/lib/files";
 import {
   listPagesForExport,
+  listPageTypes,
   listPageVersionsForExport,
   readPageForExport,
   readPageVersionForExport,
@@ -42,6 +43,7 @@ import {
 import { listTeamspacesPage } from "@/lib/teamspaces";
 import type { FileVersion } from "./archive";
 import { allPages, entriesByOwner, RawJson, StreamedList } from "./json";
+import { EXPORTED_CATALOGS, type ExportedCatalog } from "./workspace-format";
 
 /**
  * The lists of the export of a workspace. Each one reads page by page, inside the snapshot and
@@ -107,12 +109,12 @@ async function* notingChanges(
     yield entry;
   }
 }
-async function* notingTypes<T extends { type: string }>(
+async function* notingPageLabels<T extends { labels: string[]; type: string }>(
   named: Named,
   versions: AsyncIterable<T>,
 ) {
   for await (const version of versions) {
-    named.add(version.type);
+    noteIds(named, [version.labels, version.type]);
     yield version;
   }
 }
@@ -136,11 +138,13 @@ export async function exportedSymbol(actor: Actor, id: string) {
 
 async function* catalog(
   { actor, workspaceId, scope }: ExportContext,
-  name: Catalog,
+  name: ExportedCatalog,
   named: Named,
 ) {
   for await (const entry of allPages((after: PositionCursor | null) =>
-    listCatalogPage(actor, workspaceId, name, { limit: PAGE, after }),
+    name === "page-types"
+      ? listPageTypes(actor, workspaceId, { limit: PAGE, after })
+      : listCatalogPage(actor, workspaceId, name, { limit: PAGE, after }),
   )) {
     if (scope === "own" && !named.has(entry.id)) continue;
     yield { ...entry, ...WITHOUT_VERSION };
@@ -347,7 +351,7 @@ async function* pages(
       ),
     );
     for (const { page: found, seesHistory } of page) {
-      named.add(found.type);
+      noteIds(named, [found.labels, found.type]);
       yield {
         ...found,
         symbol: await exportedSymbol(actor, found.id),
@@ -355,7 +359,7 @@ async function* pages(
         versions: seesHistory
           ? new StreamedList(
               withContent(
-                notingTypes(named, versions(found.id)),
+                notingPageLabels(named, versions(found.id)),
                 ({ number }) =>
                   readPageVersionForExport(actor, found.id, number, scope),
               ),
@@ -524,7 +528,7 @@ export function workspaceLists(context: ExportContext) {
   const named: Named = new Set();
   return {
     catalogs: Object.fromEntries(
-      CATALOGS.map((name) => [
+      EXPORTED_CATALOGS.map((name) => [
         name,
         new StreamedList(catalog(context, name, named)),
       ]),

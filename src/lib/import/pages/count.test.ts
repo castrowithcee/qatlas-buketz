@@ -7,6 +7,7 @@ const current: ComparedItem["current"] = {
   title: "A",
   version: 1,
   type: "t",
+  labels: ["t"],
   parentId: null,
   revision: 1,
   sha256: null,

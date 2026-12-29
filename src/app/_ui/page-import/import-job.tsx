@@ -12,7 +12,7 @@ import { pageImportPath } from "@/lib/auth/routes";
 import {
   getPageImport,
   getPageImportRights,
-  listPageTypes,
+  listImportLabels,
   type PageImport,
 } from "@/lib/import/pages";
 import { getPageCreation, getPageView, type PagePlace } from "@/lib/pages";
@@ -68,9 +68,9 @@ export async function ImportJob({
     job.status === "executed" ||
     (job.status === "failed" && job.execution !== null);
   const isRead = job.pageCount !== null;
-  const needsTypes = isRead && !executed;
-  const pageTypes = needsTypes
-    ? ((await getPageCreation(actor, place))?.types ?? [])
+  const needsLabels = isRead && !executed;
+  const labels = needsLabels
+    ? ((await getPageCreation(actor, place))?.labels ?? [])
     : [];
 
   return (
@@ -163,7 +163,7 @@ export async function ImportJob({
           actor={actor}
           job={job}
           at={at}
-          pageTypes={pageTypes}
+          labels={labels}
           canOverwrite={rights.canOverwrite}
           isArchived={rights.isArchived}
           filter={one("filter") ?? "alle"}
@@ -182,12 +182,12 @@ export async function ImportJob({
           absentAfter={one("fehlend")}
         />
       )}
-      {needsTypes && (
+      {needsLabels && (
         <details open={job.status !== "previewed"}>
           <summary className="min-h-target flex items-center text-sm underline">
             Zuordnung ansehen und ändern
           </summary>
-          <Mapping actor={actor} job={job} at={at} pageTypes={pageTypes} />
+          <Mapping actor={actor} job={job} at={at} labels={labels} />
         </details>
       )}
       {job.status !== "executed" && <DiscardForm {...at} />}
@@ -199,19 +199,19 @@ async function Mapping({
   actor,
   job,
   at,
-  pageTypes,
+  labels,
 }: {
   actor: Actor;
   job: PageImport;
   at: JobRef;
-  pageTypes: { id: string; name: string }[];
+  labels: { id: string; name: string }[];
 }) {
-  // shortcut: all types on one page; page them once a source names hundreds.
-  const types = await listPageTypes(actor, job.id, {
+  // shortcut: all names on one page; page them once a source names hundreds.
+  const named = await listImportLabels(actor, job.id, {
     limit: Number.MAX_SAFE_INTEGER,
     after: null,
   });
-  if (types.status !== "ok") notFound();
+  if (named.status !== "ok") notFound();
   const parent = job.parentId
     ? await getPageView(actor, at.place, job.parentId, DEFAULT_TIME_ZONE)
     : null;
@@ -225,9 +225,8 @@ async function Mapping({
       )}
       <MappingForm
         {...at}
-        types={types.items}
-        pageTypes={pageTypes}
-        defaultType={job.defaultType}
+        sourceLabels={named.items}
+        labels={labels}
         parent={parent && { id: parent.id, title: parent.title }}
         keepOriginals={job.keepOriginals}
         isArchive={job.format === "buketz-page"}

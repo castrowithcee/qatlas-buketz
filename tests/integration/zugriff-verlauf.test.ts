@@ -2,7 +2,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { decode } from "@toon-format/toon";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApiTokenValue } from "@/lib/tokens/token";
-import { baseUrl, psql, psqlSession } from "./stack";
+import { baseUrl, psqlSession } from "./stack";
 
 // Who sees history and earlier versions of a project, through the API with tokens and in the
 // database. Everything is created and removed with SQL.
@@ -89,14 +89,9 @@ async function createTask(): Promise<Task> {
 
 /** A page of the restricted project with one version. */
 async function createPage(): Promise<string> {
-  const type = psql(
-    "postgres",
-    `SELECT id FROM app.page_type WHERE workspace_id = '${ws.own}' LIMIT 1`,
-  );
   const page = await ok<{ id: string }>(
     await send("POST", `${projectUrl(restricted)}/pages`, "manager", {
       title: "Seite",
-      type,
       content: "eins",
     }),
     201,

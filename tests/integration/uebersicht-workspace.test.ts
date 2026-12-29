@@ -337,11 +337,11 @@ ${by("ben", comments(task.second, 6), true)}`);
   VALUES ('${task.own}', '${place.project}', '${ws.own}', ${daysAgo(1)});
 BEGIN;
 WITH added AS (
-  INSERT INTO app.page (id, workspace_id, place_id, position, title, type_id)
-    SELECT '${hidden}', '${ws.own}', ${area("ben")}, 1, 'Privat', id FROM app.page_type WHERE workspace_id = '${ws.own}' LIMIT 1
-  RETURNING id, workspace_id, title, type_id)
-INSERT INTO app.page_version (page_id, workspace_id, number, title, type_id, content)
-  SELECT id, workspace_id, 1, title, type_id, '' FROM added;
+  INSERT INTO app.page (id, workspace_id, place_id, position, title)
+    VALUES ('${hidden}', '${ws.own}', ${area("ben")}, 1, 'Privat')
+  RETURNING id, workspace_id, title)
+INSERT INTO app.page_version (page_id, workspace_id, number, title, content)
+  SELECT id, workspace_id, 1, title, '' FROM added;
 COMMIT;
 ${edits(hidden, "ben", 3)}
 ${by("ben", `UPDATE app.page SET place_id = '${place.teamspace}' WHERE id = '${hidden}';`)}`);

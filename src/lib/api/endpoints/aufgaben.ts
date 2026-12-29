@@ -1151,6 +1151,7 @@ export const aufgabenEndpoints: Endpoint[] = [
   {
     method: "DELETE",
     path: TASK,
+    right: "delete",
     summary: "Move a task to the trash",
     description: `Deletes the task and everything below it in all of their projects and needs the permission to edit in each of them. ${ALL_OR_NOTHING} To keep the tasks below, move them out first. Needs the version in If-Match. Until restorableUntil they can be restored, meanwhile only the trash of their projects shows them.`,
     params: taskParamsSchema,
@@ -1358,6 +1359,7 @@ export const aufgabenEndpoints: Endpoint[] = [
   {
     method: "DELETE",
     path: COMMENT,
+    right: "delete",
     summary: "Delete a comment",
     description:
       "Removes the text for good, an entry without it stays. Own comments need the permission to comment, all others the one to manage a project of the task. Needs the version in If-Match. 409 also for a comment that is already deleted.",
@@ -1477,6 +1479,7 @@ export const aufgabenEndpoints: Endpoint[] = [
   {
     method: "DELETE",
     path: SECTION,
+    right: "delete",
     summary: "Remove a section",
     description:
       "Needs the permission to edit in the project and the version in If-Match. The tasks of the section stay in the project without one.",

@@ -314,6 +314,7 @@ export const ansichtenEndpoints: Endpoint[] = [
   {
     method: "DELETE",
     path: VIEW,
+    right: "delete",
     summary: "Delete a view",
     description: `${CHANGE_RIGHTS} Needs the version in If-Match.`,
     params: viewParamsSchema,
@@ -368,6 +369,7 @@ export const ansichtenEndpoints: Endpoint[] = [
   {
     method: "DELETE",
     path: PROJECT_VIEW,
+    right: "delete",
     summary: "Delete a view of the project overview",
     description: `${PROJECT_VIEW_RIGHTS} Needs the version in If-Match.`,
     params: taskViewParamsSchema,
@@ -418,6 +420,7 @@ export const ansichtenEndpoints: Endpoint[] = [
   {
     method: "DELETE",
     path: TASK_VIEW,
+    right: "delete",
     summary: "Delete a task view over all projects",
     description: `${TASK_VIEW_RIGHTS} Needs the version in If-Match.`,
     params: taskViewParamsSchema,
@@ -468,6 +471,7 @@ export const ansichtenEndpoints: Endpoint[] = [
   {
     method: "DELETE",
     path: MY_TASK_VIEW,
+    right: "delete",
     summary: 'Delete a view of "Meine Aufgaben"',
     description: `${TASK_VIEW_RIGHTS} Needs the version in If-Match. Deleting the last one brings the given views back.`,
     params: taskViewParamsSchema,

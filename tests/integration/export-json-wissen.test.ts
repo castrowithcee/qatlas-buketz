@@ -39,6 +39,8 @@ const project = {
 };
 const teamspace = randomUUID();
 const base = randomUUID();
+const label = randomUUID();
+/** The page type from before pages had labels, which became that label. */
 const type = randomUUID();
 /** From when pages were Markdown text, with two versions. */
 const legacy = randomUUID();
@@ -134,7 +136,7 @@ const addPage = async (
       "POST",
       `/api/v1/${place}/pages`,
       who,
-      JSON.stringify({ title, type, content, parentId }),
+      JSON.stringify({ title, labels: [label], content, parentId }),
       { "Content-Type": "application/json" },
     )
   ).id;
@@ -201,6 +203,7 @@ INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id) VA
     at(project.large, "pauser", "project_viewer", "project", ws.large),
     at(project.large, "loser", "project_viewer", "project", ws.large),
   ].join(",")};
+INSERT INTO app.label (id, workspace_id, name, position, color) VALUES ('${label}', '${ws.own}', 'Plan', 2, 'gray');
 INSERT INTO app.page_type (id, workspace_id, name, position) VALUES ('${type}', '${ws.own}', 'Plan', 2);
 BEGIN;
 INSERT INTO app.page (id, workspace_id, place_id, position, title, type_id, version, created_by)
@@ -577,6 +580,7 @@ describe("the pages and files", () => {
         const { id, projectId, teamspaceId, parentId, title } = found;
         expect(await answer(`pages/${id}`)).toMatchObject({
           ...{ projectId, teamspaceId, parentId, title, type: found.type },
+          labels: found.labels,
           createdOn: found.createdOn,
           createdAt: found.createdAt,
           createdBy: found.createdBy?.id ?? null,
@@ -608,7 +612,7 @@ describe("the pages and files", () => {
           ),
         );
         const listed = await get(
-          `/api/v1/pages/${id}/versions?limit=100&fields=number,title,type,reason,name,format,revision,actors,createdAt`,
+          `/api/v1/pages/${id}/versions?limit=100&fields=number,title,labels,type,reason,name,format,revision,actors,createdAt`,
           who,
         );
         if (versions === null) {
@@ -668,6 +672,7 @@ describe("the pages and files", () => {
       teamspaceId: null,
       parentId: null,
       title: "Wurzel",
+      labels: [label],
       type,
       hiddenLinks: 0,
       createdOn: day,

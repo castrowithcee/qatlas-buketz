@@ -22,7 +22,6 @@ const tokens = {
 const ws = randomUUID();
 const open = randomUUID();
 const closed = randomUUID();
-const type = randomUUID();
 
 const get = (url: string, who: Name = "manager") =>
   fetch(new URL(url, baseUrl), {
@@ -51,7 +50,7 @@ async function created(url: string, body: object): Promise<string> {
   return answer.id;
 }
 const page = (title: string, project: string, content = "") =>
-  created(`/api/v1/projects/${project}/pages`, { title, type, content });
+  created(`/api/v1/projects/${project}/pages`, { title, content });
 const contentOf = async (id: string, format: string, who?: Name) => {
   const response = await get(
     `/api/v1/pages/${id}/content?format=${format}`,
@@ -84,7 +83,6 @@ INSERT INTO app.project_member (project_id, workspace_id, user_id, role_id) VALU
   ('${open}', '${ws}', '${ids.manager}', ${role("project_manager")}),
   ('${closed}', '${ws}', '${ids.manager}', ${role("project_manager")}),
   ('${open}', '${ws}', '${ids.reader}', ${role("project_viewer")});
-INSERT INTO app.page_type (id, workspace_id, name, position, active) VALUES ('${type}', '${ws}', 'Plan', 2, true);
 INSERT INTO app.api_token (user_id, name, token_hash, prefix) VALUES
   ${names.map((n) => `('${ids[n]}', 'links ${run}', '${tokens[n].hash}', '${tokens[n].displayPrefix}')`).join(",")};
 `,

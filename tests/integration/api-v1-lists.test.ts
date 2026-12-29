@@ -6,7 +6,7 @@ import { createApiTokenValue } from "@/lib/tokens/token";
 import { chatCursor } from "@/app/api/v1/workspaces/[workspaceId]/chat-channels/cursor";
 import { expandEntries } from "../expand-entries";
 import { changeCursorAt } from "./change-cursor";
-import { idOf } from "./forms";
+import { idOf, LEVEL_FIELDS } from "./forms";
 import { baseUrl, compose, psql, psqlSession } from "./stack";
 
 // The list pattern, GET /api/v1/workspaces, the OpenAPI description, the limit and the token page
@@ -314,11 +314,11 @@ INSERT INTO app.field_option (workspace_id, definition_id, name, position, color
 INSERT INTO app.project_field (workspace_id, project_id, definition_id, target, position) VALUES ('${data[0]!.id}', '${projects[0]}', '${field}', 'task', 1);
 BEGIN;
 WITH added AS (
-  INSERT INTO app.page (id, workspace_id, place_id, position, title, type_id)
-    SELECT '${parentPage}', workspace_id, '${projects[0]}', 1, 'D', id FROM app.page_type WHERE workspace_id = '${data[0]!.id}' LIMIT 1
-  RETURNING id, workspace_id, title, type_id)
-INSERT INTO app.page_version (page_id, workspace_id, number, title, type_id, content)
-  SELECT id, workspace_id, 1, title, type_id, E'# A\\n\\n# B\\n\\n# C' FROM added;
+  INSERT INTO app.page (id, workspace_id, place_id, position, title)
+    VALUES ('${parentPage}', '${data[0]!.id}', '${projects[0]}', 1, 'D')
+  RETURNING id, workspace_id, title)
+INSERT INTO app.page_version (page_id, workspace_id, number, title, content)
+  SELECT id, workspace_id, 1, title, E'# A\\n\\n# B\\n\\n# C' FROM added;
 WITH added AS (
   INSERT INTO app.file (id, workspace_id, project_id, name) VALUES ('${usedFile}', '${data[0]!.id}', '${projects[0]}', 'A.txt') RETURNING id, workspace_id, name)
 INSERT INTO app.file_version (file_id, workspace_id, number, name, content_type, size, sha256, storage_key)
@@ -408,13 +408,12 @@ INSERT INTO app.base_entry_link (field_id, base_id, entry_id, target_task_id, ta
     FROM fields f JOIN kinds k ON k.kind = f.name JOIN app.base_entry e ON e.table_id = f.table_id;
 BEGIN;
 WITH added AS (
-  INSERT INTO app.page (workspace_id, place_id, position, title, type_id)
-    SELECT t.workspace_id, p.place, 1, 'D', t.id
-      FROM (SELECT * FROM app.page_type WHERE workspace_id = '${data[0]!.id}' LIMIT 1) t,
-           (VALUES ('${teamspace}'::uuid), ('${personal}'::uuid)) p (place)
-  RETURNING id, workspace_id, title, type_id)
-INSERT INTO app.page_version (page_id, workspace_id, number, title, type_id, content)
-  SELECT id, workspace_id, 1, title, type_id, '' FROM added;
+  INSERT INTO app.page (workspace_id, place_id, position, title)
+    SELECT '${data[0]!.id}', p.place, 1, 'D'
+      FROM (VALUES ('${teamspace}'::uuid), ('${personal}'::uuid)) p (place)
+  RETURNING id, workspace_id, title)
+INSERT INTO app.page_version (page_id, workspace_id, number, title, content)
+  SELECT id, workspace_id, 1, title, '' FROM added;
 WITH added AS (
   INSERT INTO app.file (workspace_id, teamspace_id, name) VALUES ('${data[0]!.id}', '${teamspace}', 'B.txt') RETURNING id, workspace_id, name)
 INSERT INTO app.file_version (file_id, workspace_id, number, name, content_type, size, sha256, storage_key)
@@ -445,13 +444,12 @@ INSERT INTO app.file_version (file_id, workspace_id, number, name, content_type,
 COMMIT;
 BEGIN;
 WITH added AS (
-  INSERT INTO app.page (workspace_id, place_id, position, title, type_id, deleted_at)
-    SELECT workspace_id, p.place, 2, 'G', id, now()
-      FROM app.page_type, (VALUES ('${projects[0]}'::uuid), ('${teamspace}'::uuid), ('${personal}'::uuid)) p (place)
-     WHERE workspace_id = '${data[0]!.id}'
-  RETURNING id, workspace_id, title, type_id)
-INSERT INTO app.page_version (page_id, workspace_id, number, title, type_id, content)
-  SELECT id, workspace_id, 1, title, type_id, '' FROM added;
+  INSERT INTO app.page (workspace_id, place_id, position, title, deleted_at)
+    SELECT '${data[0]!.id}', p.place, 2, 'G', now()
+      FROM (VALUES ('${projects[0]}'::uuid), ('${teamspace}'::uuid), ('${personal}'::uuid)) p (place)
+  RETURNING id, workspace_id, title)
+INSERT INTO app.page_version (page_id, workspace_id, number, title, content)
+  SELECT id, workspace_id, 1, title, '' FROM added;
 COMMIT;
 INSERT INTO app.board (workspace_id, place_id, name, deleted_at)
   SELECT '${data[0]!.id}', p.place, 'Z, 1', d.at
@@ -541,13 +539,12 @@ INSERT INTO app.symbol (workspace_id, project_id, page_id, icon, color) VALUES
 INSERT INTO app.teamspace (id, workspace_id, name) VALUES ('${closed}', '${data[0]!.id}', 'Z, ${run}');
 BEGIN;
 WITH added AS (
-  INSERT INTO app.page (id, workspace_id, place_id, parent_id, position, title, type_id)
-    SELECT p.id::uuid, t.workspace_id, '${closed}', p.parent::uuid, 1, 'S', t.id
-      FROM (SELECT * FROM app.page_type WHERE workspace_id = '${data[0]!.id}' LIMIT 1) t,
-           (VALUES ('${sharedPage}', NULL), ('${randomUUID()}', '${sharedPage}')) p (id, parent)
-  RETURNING id, workspace_id, title, type_id)
-INSERT INTO app.page_version (page_id, workspace_id, number, title, type_id, content)
-  SELECT id, workspace_id, 1, title, type_id, '' FROM added;
+  INSERT INTO app.page (id, workspace_id, place_id, parent_id, position, title)
+    SELECT p.id::uuid, '${data[0]!.id}', '${closed}', p.parent::uuid, 1, 'S'
+      FROM (VALUES ('${sharedPage}', NULL), ('${randomUUID()}', '${sharedPage}')) p (id, parent)
+  RETURNING id, workspace_id, title)
+INSERT INTO app.page_version (page_id, workspace_id, number, title, content)
+  SELECT id, workspace_id, 1, title, '' FROM added;
 WITH added AS (
   INSERT INTO app.file (workspace_id, teamspace_id, name) VALUES ('${data[0]!.id}', '${closed}', 'D.txt') RETURNING id, workspace_id, name),
 version AS (
@@ -905,6 +902,8 @@ describe("token page", () => {
     const body = new FormData();
     body.append("_1_name", name);
     body.append("_1_scope", "all");
+    for (const [field, value] of LEVEL_FIELDS)
+      body.append(`_1_${field}`, value);
     body.append("0", '[null,"$K1"]');
     return callPage("createTokenAction", body, headers);
   }

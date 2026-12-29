@@ -17,7 +17,6 @@ const token = createApiTokenValue();
 const ws = randomUUID();
 const open = randomUUID();
 const closed = randomUUID(); // only the manager sees it
-const type = randomUUID();
 const plan = `Plan${run}`;
 const secret = `Geheim${run}`;
 const pages = {} as Record<"plan" | "secret" | "gone", string>;
@@ -108,14 +107,13 @@ INSERT INTO app.project_member (project_id, workspace_id, user_id, role_id) VALU
     at(open, "editor", "project_editor"),
     at(open, "reader", "project_viewer"),
   ].join(",")};
-INSERT INTO app.page_type (id, workspace_id, name, position, active) VALUES ('${type}', '${ws}', 'Art', 2, true);
 INSERT INTO app.api_token (user_id, name, token_hash, prefix)
   VALUES ('${ids.manager}', 'ovw ${run}', '${token.hash}', '${token.displayPrefix}');`,
   );
   expect(out).not.toContain("ERROR");
 
   const page = (title: string, project: string) =>
-    create(`/api/v1/projects/${project}/pages`, { title, type, content: "" });
+    create(`/api/v1/projects/${project}/pages`, { title, content: "" });
   pages.plan = await page(plan, open);
   pages.secret = await page(secret, closed);
   pages.gone = await page(`Weg${run}`, open);
@@ -181,7 +179,6 @@ describe("links in the interface", () => {
   it("says Gelöscht only for what is gone for good", async () => {
     const source = await create(`/api/v1/projects/${open}/pages`, {
       title: `Quelle${run}`,
-      type,
       content: `::bookmark[x]{page="${pages.gone}"}\n\n::bookmark[y]{page="${pages.secret}"}`,
     });
     const read = () => api("GET", `/api/v1/pages/${source}/content`);
@@ -202,7 +199,6 @@ describe("links in the interface", () => {
     });
     const source = await create(`/api/v1/projects/${open}/pages`, {
       title: `Nennung${run}`,
-      type,
       content: `Siehe :ref[x]{task="${target}"}.`,
     });
     psql(

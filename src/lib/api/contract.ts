@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { TokenRight } from "@/lib/tokens/levels";
 import type { ApiRoute } from "./route";
 
 /**
@@ -204,6 +205,8 @@ export type Endpoint = {
   path: string;
   summary: string;
   description: string;
+  /** Still there for older clients, new ones use something else. */
+  deprecated?: true;
   params?: z.ZodObject;
   query?: z.ZodObject;
   /** "binary": the content of a file as it is, whatever its type. */
@@ -236,6 +239,8 @@ export type Endpoint = {
    * operations that write through withActingAccount alone, because an atomic group undoes them.
    */
   batch?: () => Promise<ApiRoute>;
+  /** The right a token needs besides its level: what deletes, exports or imports. See rights.test.ts. */
+  right?: TokenRight;
   /** A limit this call counts against besides that of all requests. The route reads it from here. */
   limit?: "search" | "exports";
   /** A GET whose answer has an ETag, so that If-None-Match gets a 304 while nothing changed. */

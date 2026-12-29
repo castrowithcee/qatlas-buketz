@@ -57,14 +57,20 @@ export const personOptions = (
     sign: <Avatar name={name} id={id} />,
   }));
 
-/** An option of a field as its value. */
-function ColorChip({ color, children }: { color: string; children: string }) {
+/** An option of a field or a label as its value. */
+export function ColorChip({
+  color,
+  children,
+}: {
+  color: string;
+  children: string;
+}) {
   return (
     <Chip>
       <span className="mr-1 flex scale-75">
         <ColorDot color={color} />
       </span>
-      {children}
+      <span className="min-w-0 wrap-anywhere">{children}</span>
     </Chip>
   );
 }

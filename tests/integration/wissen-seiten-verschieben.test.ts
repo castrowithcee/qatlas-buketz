@@ -27,7 +27,6 @@ const teamspace = randomUUID();
 const hidden = randomUUID(); // a teamspace only the manager sees
 const archived = randomUUID();
 const foreign = randomUUID();
-const type = randomUUID();
 const userList = names.map((n) => `'${ids[n]}'`).join(",");
 
 type Doc = { id: string; version: number; [key: string]: unknown };
@@ -71,7 +70,7 @@ async function refusal(response: Response, status: number, code: string) {
   return body.error;
 }
 const create = async (title: string, parentId?: string, url = inProject()) =>
-  ok(await send("POST", url, { title, type, parentId }), 201);
+  ok(await send("POST", url, { title, parentId }), 201);
 type Listing = { data: Doc[]; nextCursor: string | null };
 const titles = async (url: string, query = "") =>
   (await ok<Listing>(await get(`${url}?limit=100&${query}`))).data.map(
@@ -123,12 +122,12 @@ const since = async (cursor: string | null, who: Who) =>
 const fill = (count: number, parentId: string | null) =>
   sql(
     `WITH added AS (
-       INSERT INTO app.page (id, workspace_id, place_id, parent_id, position, title, type_id, created_by)
+       INSERT INTO app.page (id, workspace_id, place_id, parent_id, position, title, created_by)
        SELECT gen_random_uuid(), '${ws.own}', '${bulk}', ${parentId ? `'${parentId}'` : "NULL"}, 1000 + n,
-              'f' || n, '${type}', '${ids.manager}' FROM generate_series(1, ${count}) n
-       RETURNING id, workspace_id, title, type_id, created_by)
-     INSERT INTO app.page_version (page_id, workspace_id, number, title, type_id, content, created_by)
-       SELECT id, workspace_id, 1, title, type_id, '', created_by FROM added`,
+              'f' || n, '${ids.manager}' FROM generate_series(1, ${count}) n
+       RETURNING id, workspace_id, title, created_by)
+     INSERT INTO app.page_version (page_id, workspace_id, number, title, content, created_by)
+       SELECT id, workspace_id, 1, title, '', created_by FROM added`,
   );
 
 beforeAll(() => {
@@ -176,7 +175,6 @@ INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id) VA
     at(teamspace, "teamspace", "guest", "project_viewer"),
     at(foreign, "project", "outsider", "project_manager", ws.other),
   ].join(",")};
-INSERT INTO app.page_type (id, workspace_id, name, position, active) VALUES ('${type}', '${ws.own}', 'Plan', 2, true);
 INSERT INTO app.api_token (user_id, name, token_hash, prefix) VALUES
   ${names.map((n) => `('${ids[n]}', 'verschieben ${run}', '${tokens[n].hash}', '${tokens[n].displayPrefix}')`).join(",")};
 INSERT INTO app.api_token (user_id, name, token_hash, prefix, workspace_ids, project_ids) VALUES
@@ -477,7 +475,7 @@ describe("the move to another place", () => {
     for (let round = 0; round < 3; round++) {
       const root = await create("race");
       const [created, moved] = await Promise.all([
-        send("POST", inProject(), { title: "new", type, parentId: root.id }),
+        send("POST", inProject(), { title: "new", parentId: root.id }),
         move(root, { teamspaceId: teamspace }),
       ]);
       expect(moved.status).toBe(200);

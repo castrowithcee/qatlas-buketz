@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
-import type { StatusCategory } from "@/lib/catalogs";
+import { areActive, type StatusCategory } from "@/lib/catalogs";
 import { withActingAccount } from "@/lib/db";
 import { lockVersion, type VersionConflict } from "@/lib/db/version";
 import { recordLinkChanges, setTaskReferences } from "@/lib/links/store";
@@ -499,21 +499,6 @@ export function checkContent(input: Content): Content | InvalidTask {
   return content;
 }
 
-/** Whether all of them are active entries of the workspace. */
-async function areActive(
-  client: PoolClient,
-  table: "task_status" | "task_type" | "label",
-  workspaceId: string,
-  ids: string[],
-): Promise<boolean> {
-  if (!ids.every((id) => UUID.test(id))) return false;
-  const result = await client.query<{ id: string }>(
-    `SELECT id FROM ${table} WHERE workspace_id = $1 AND active AND id = ANY ($2::uuid[])`,
-    [workspaceId, ids],
-  );
-  return result.rows.length === ids.length;
-}
-
 /** Checks references that are chosen anew, also ahead of the change that will use them. */
 export async function checkReferences(
   client: PoolClient,
@@ -524,17 +509,17 @@ export async function checkReferences(
   const { status, type, labels, assignee } = chosen;
   if (
     status !== undefined &&
-    !(await areActive(client, "task_status", workspaceId, [status]))
+    !(await areActive(client, "statuses", workspaceId, [status]))
   ) {
     return invalid("status", "Not an active status of this workspace.");
   }
-  if (type && !(await areActive(client, "task_type", workspaceId, [type]))) {
+  if (type && !(await areActive(client, "task-types", workspaceId, [type]))) {
     return invalid("type", "Not an active task type of this workspace.");
   }
   if (
     labels &&
     labels.length > 0 &&
-    !(await areActive(client, "label", workspaceId, labels))
+    !(await areActive(client, "labels", workspaceId, labels))
   ) {
     return invalid("labels", "Only active labels of this workspace.");
   }

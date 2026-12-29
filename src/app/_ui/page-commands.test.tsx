@@ -24,8 +24,8 @@ import { PageCommands, PageMenu } from "./page-commands";
 import { dropZone } from "./drag";
 import { PageTree } from "./page-tree";
 import { reloadPlace } from "./page-tree-store";
+import { PROPERTY_ASKED } from "./property-ask";
 import { offerUndo, UndoHost } from "./undo";
-import { selectOf } from "@/app/_ui/select-test";
 
 const router = vi.hoisted(() => ({
   push: vi.fn(),
@@ -176,7 +176,6 @@ describe("the menu of a page", () => {
       "Umbenennen",
       "Symbol ändern",
       "Unterseite anlegen",
-      "Typ ändern",
       "Beobachten",
       "Stummschalten",
       "Nach oben",
@@ -239,7 +238,7 @@ describe("the menu of a page", () => {
       openMenu(id)
         .getAllByRole("menuitem")
         .map(({ textContent }) => textContent);
-    const changes = ["Umbenennen", "Symbol ändern", "Typ ändern"];
+    const changes = ["Umbenennen", "Symbol ändern"];
     expect(labels("eins")).toEqual(expect.arrayContaining(changes));
     const left = labels("zwei");
     for (const change of changes) expect(left).not.toContain(change);
@@ -286,6 +285,31 @@ describe("the menu of a page", () => {
     ];
     expect(labels(false)).toEqual(left);
     expect(labels(true)).toEqual(["Unterseite anlegen", ...left]);
+  });
+
+  it("asks the line below the title for a property, only where that can be changed", () => {
+    const menu = (canAddProperty: boolean) =>
+      render(
+        <PageCommands workspaceId="w" place={place} canEdit>
+          <PageMenu
+            place={place}
+            page={{ ...page("a"), hasChildren: false }}
+            steps={{}}
+            parents={[]}
+            canAddProperty={canAddProperty}
+          />
+        </PageCommands>,
+      );
+    const item = { name: "Eigenschaft hinzufügen" };
+    menu(false);
+    expect(openMenu("a").queryByRole("menuitem", item)).toBeNull();
+    cleanup();
+    const ask = vi.fn();
+    window.addEventListener(PROPERTY_ASKED, ask);
+    menu(true);
+    fireEvent.click(openMenu("a").getByRole("menuitem", item));
+    window.removeEventListener(PROPERTY_ASKED, ask);
+    expect(ask).toHaveBeenCalledOnce();
   });
 
   it("offers no other place for a restricted page to who does not manage this one", () => {
@@ -475,7 +499,7 @@ describe("the sheets", () => {
     answer = () => ({
       status: "refused",
       message: "Sie heißt jetzt „Anders“.",
-      now: { title: "Anders", type: "t", typeName: "Notiz", version: 7 },
+      now: { title: "Anders", version: 7 },
     });
     await submit("Speichern");
     expect(screen.getByRole("alert").textContent).toContain("„Anders“");
@@ -488,30 +512,6 @@ describe("the sheets", () => {
     ]);
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(document.activeElement).toBe(trigger("a"));
-  });
-
-  it("changes the type from what it is now", async () => {
-    await show(page("a"));
-    answer = () => ({
-      status: "types",
-      message: "",
-      page: { title: "Seite a", type: "n", typeName: "Notiz", version: 3 },
-      types: [
-        { id: "n", name: "Notiz" },
-        { id: "p", name: "Plan" },
-      ],
-    });
-    await choose("a", "Typ ändern");
-    const select = selectOf(screen.getByRole("combobox"));
-    expect(select.value).toBe("n");
-    fireEvent.change(select, { target: { value: "p" } });
-    answer = () => ({ status: "done", message: "Geändert." });
-    await submit("Speichern");
-    expect(asked.at(-1)).toMatchObject({
-      intent: "retype",
-      type: "p",
-      version: "3",
-    });
   });
 
   it("offers every page but the moved one and its own as new parent", async () => {
@@ -771,7 +771,7 @@ describe("deleting a page", () => {
     answer = () => ({
       status: "refused",
       message: "Inzwischen geändert.",
-      now: { title: "Seite a", type: "n", typeName: "Notiz", version: 6 },
+      now: { title: "Seite a", version: 6 },
     });
     await submit("Löschen");
     expect(dialog()).toContain("Inzwischen geändert.");

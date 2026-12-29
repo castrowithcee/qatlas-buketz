@@ -105,8 +105,8 @@ function data(): string[] {
     `INSERT INTO app.base_entry (id, workspace_id, base_id, table_id, doc, position, created_by, updated_by)
        SELECT ${id("'entry' || n")}, ${ws}, '${BASE}', '${TABLE}', jsonb_build_object('${FIELD}', 'Eintrag ' || n), n,
               '${OWNER.accountId}', '${OWNER.accountId}' FROM generate_series(1, ${DELETE}) n`,
-    `INSERT INTO app.page (id, workspace_id, place_id, title, type_id, position)
-       SELECT '${PAGE}', ${ws}, ${id("'project1'")}, 'Seite', t.id, 1 FROM app.page_type t WHERE t.workspace_id = ${ws} LIMIT 1`,
+    `INSERT INTO app.page (id, workspace_id, place_id, title, position)
+       VALUES ('${PAGE}', ${ws}, ${id("'project1'")}, 'Seite', 1)`,
     `INSERT INTO app.task (id, workspace_id, title, status_id)
        SELECT '${TASK}', ${ws}, 'Aufgabe', s.id FROM app.task_status s WHERE s.workspace_id = ${ws} LIMIT 1`,
     `INSERT INTO app.task_project (task_id, project_id, workspace_id) VALUES ('${TASK}', ${id("'project1'")}, ${ws})`,

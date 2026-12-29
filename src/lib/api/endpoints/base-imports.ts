@@ -793,6 +793,7 @@ export const baseImportEndpoints: Endpoint[] = [
   {
     method: "POST",
     path: IMPORTS,
+    right: "import",
     summary: "Begin an import into a base",
     description: `Needs the permission to edit in the base, which has to be there: create a new one first. Changes nothing in it. Then upload the file, request the reading, set the mapping if needed, and request the preview. An import from a source that was imported into this base before starts with the mapping of that import. An archived base answers 409 base_archived. ${BASE_NOT_PROTECTED}`,
     params: baseParams,
@@ -811,6 +812,7 @@ export const baseImportEndpoints: Endpoint[] = [
   {
     method: "DELETE",
     path: IMPORT,
+    right: "import",
     summary: "Discard an import into a base",
     description: `Deletes it with everything uploaded. That ends its execution, and what was created until then stays. ${ownOnly}`,
     params: baseImportParamsSchema,
@@ -820,6 +822,7 @@ export const baseImportEndpoints: Endpoint[] = [
   {
     method: "POST",
     path: `${IMPORT}/content`,
+    right: "import",
     summary: "Upload the file of an import into a base",
     description: `The body is the file itself, neither a form nor encoded; its Content-Type is ignored. For an import of the format ${BASE_FORMAT} it is the JSON described here, in version ${BASE_FORMAT_VERSION}, or a ZIP with it as base.json and the contents of files below files/, as the export of a base makes it. Only a ZIP brings files and folders along. For csv it is the bytes of a CSV file in UTF-8, with or without byte order mark. At most ${MAX_BASE_FILE_BYTES / MB} MiB, a ZIP ${MAX_INPUT_BYTES / MB} MiB with ${MAX_ARCHIVE_ENTRIES} entries, and the size limit of the instance for a file, else 413, and at most ${MAX_BASE_ENTRIES} entries. The file is only checked when it is read. Another one takes the place of the one before, 409 once the reading was requested. A repetition with the same Idempotency-Key has to send it again and gets the first answer. ${ownOnly}`,
     params: baseImportParamsSchema,
@@ -831,6 +834,7 @@ export const baseImportEndpoints: Endpoint[] = [
   {
     method: "POST",
     path: `${IMPORT}/reading`,
+    right: "import",
     summary: "Request the reading of the uploaded file",
     description: `Ends the upload. The file is read in the background, the status of the import tells when that is done. A CSV file is read in two steps: without csv.columns it is only looked at, and csv of the import tells its columns with a type for each; with csv.columns its rows become the entries of one table. It can be read again in another way until the execution begins, which ends a preview. A row with another number of values or with an id that is missing or there twice is left out, see skipped-rows. A value that does not fit the type of its column is kept as text, and the preview tells of it at its entry. 409 when nothing was uploaded or it was read already. ${ownOnly}`,
     params: baseImportParamsSchema,
@@ -871,6 +875,7 @@ export const baseImportEndpoints: Endpoint[] = [
   {
     method: "PATCH",
     path: `${IMPORT}/mapping`,
+    right: "import",
     summary: "Set the mapping of an import into a base",
     description: `Decides about the named objects. A decision that another one makes impossible no longer counts, such as one about a field of a table that is mapped to another table. A preview no longer counts afterwards, also one that is being made. 409 until it was read and once its execution was requested. ${ownOnly}`,
     params: baseImportParamsSchema,
@@ -881,6 +886,7 @@ export const baseImportEndpoints: Endpoint[] = [
   {
     method: "POST",
     path: `${IMPORT}/preview`,
+    right: "import",
     summary: "Request the preview of an import into a base",
     description: `The preview is made in the background with the rights of whoever requests it here, and changes nothing in the base. The status of the import tells when it is complete. 409 until it was read and once its execution was requested. ${ownOnly}`,
     params: baseImportParamsSchema,
@@ -905,6 +911,7 @@ export const baseImportEndpoints: Endpoint[] = [
   {
     method: "POST",
     path: `${IMPORT}/execution`,
+    right: "import",
     summary: "Execute the preview of an import into a base",
     description: [
       "Needs a complete preview, and its version. The base is written in the background with the rights that whoever requests it here has at that time: first new tables, fields and options, then the files and folders of an archive, then the entries, then the files attached to them, then the links between them, then what a new field requires, its default and its place, and last the saved views, for whoever imports and shared if they were. New entries come without defaults. An entry that is there already keeps everything it has, also where the source differs, unless overwrite names it. What cannot be written is kept as a problem of its entry and does not stop the others. The status and execution of the import tell how far it is, its reconciliation what arrived.",

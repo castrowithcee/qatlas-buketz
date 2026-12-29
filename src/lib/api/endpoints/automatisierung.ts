@@ -382,6 +382,7 @@ const automationEndpoints: Endpoint[] = [
   {
     method: "DELETE",
     path: AUTOMATION,
+    right: "delete",
     summary: "Delete a rule with its log",
     description: `${RIGHTS} Needs the version in If-Match.`,
     params: automationParamsSchema,
@@ -450,6 +451,7 @@ export const automatisierungEndpoints: Endpoint[] = [
   {
     method: "DELETE",
     path: WEBHOOK,
+    right: "delete",
     summary: "Delete a webhook with its log",
     description: `${RIGHTS} Needs the version in If-Match.`,
     params: webhookParamsSchema,

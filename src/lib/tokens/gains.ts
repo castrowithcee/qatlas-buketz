@@ -1,17 +1,31 @@
 import type { TokenLimits } from "@/lib/rate-limit/values";
+import {
+  isAbove,
+  TOKEN_AREAS,
+  TOKEN_RIGHTS,
+  type TokenAccess,
+  type TokenArea,
+  type TokenLevel,
+  type TokenRight,
+} from "./levels";
 import type { ScopeOption, StoredScope } from "./scope";
 
 /** All that restricts a token. */
-export type TokenRights = StoredScope & {
-  readOnly: boolean;
-  excludesPersonal: boolean;
-  limits: TokenLimits;
-};
+export type TokenRights = StoredScope &
+  TokenAccess & {
+    excludesPersonal: boolean;
+    limits: TokenLimits;
+  };
 
 /** Something that a changed token may do and could not before. */
 export type TokenGain =
-  /** To change things, and personal areas where the token names or covers them. */
+  /**
+   * To change things for a token from before the levels that only read, and personal areas where the token names or covers
+   * them.
+   */
   | { kind: "write" | "personal" }
+  | { kind: "level"; area: TokenArea; from: TokenLevel; to: TokenLevel }
+  | { kind: "right"; right: TokenRight }
   /** Every workspace, with the personal areas or without. */
   | { kind: "all"; personal: boolean }
   /** As a whole, with the personal areas in it or without. */
@@ -42,6 +56,10 @@ export function gainKey(gain: TokenGain): string {
       return `workspace:${gain.id}${gain.personal ? "" : ":team"}`;
     case "place":
       return `place:${gain.id}`;
+    case "level":
+      return `level:${gain.area}:${gain.to}`;
+    case "right":
+      return `right:${gain.right}`;
     case "limit":
       return `limit:${gain.limit}:${gain.to ?? "none"}`;
     default:
@@ -57,7 +75,19 @@ export function gainsOf(
 ): TokenGain[] {
   const gains: TokenGain[] = [];
   const personal = !after.excludesPersonal;
-  if (before.readOnly && !after.readOnly) gains.push({ kind: "write" });
+  // Otherwise the levels tell it.
+  const readEverything = before.readOnly && before.levels.projects === "manage";
+  if (readEverything && !after.readOnly) gains.push({ kind: "write" });
+  for (const area of TOKEN_AREAS) {
+    const from = before.levels[area];
+    const to = after.levels[area];
+    if (isAbove(to, from)) gains.push({ kind: "level", area, from, to });
+  }
+  for (const right of TOKEN_RIGHTS) {
+    if (after.rights[right] && !before.rights[right]) {
+      gains.push({ kind: "right", right });
+    }
+  }
   if (before.workspaceIds !== null) {
     if (after.workspaceIds === null) gains.push({ kind: "all", personal });
     else {

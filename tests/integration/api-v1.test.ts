@@ -112,6 +112,8 @@ describe("GET /api/v1/me", () => {
         id: expect.any(String),
         name: `ok ${run}`,
         readOnly: false,
+        levels: { projects: "manage", knowledge: "manage", bases: "manage" },
+        rights: { delete: true, export: true, import: true },
         scope: null,
         excludesPersonal: false,
       },

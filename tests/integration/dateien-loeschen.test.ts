@@ -36,11 +36,10 @@ function fixture(
 INSERT INTO app.workspace (id, name) VALUES ('${ids.workspace}', 'Löschen ${run}');
 INSERT INTO app.project (id, workspace_id, name) VALUES ('${ids.project}', '${ids.workspace}', 'P');
 INSERT INTO app.teamspace (id, workspace_id, name) VALUES ('${ids.teamspace}', '${ids.workspace}', 'T');
-INSERT INTO app.page (id, workspace_id, place_id, position, title, type_id)
-  SELECT '${ids.page}', '${ids.workspace}', '${ids[place]}', 1, 'Seite', id FROM app.page_type
-   WHERE workspace_id = '${ids.workspace}' ORDER BY position LIMIT 1;
-INSERT INTO app.page_version (page_id, workspace_id, number, title, type_id)
-  SELECT id, workspace_id, 1, title, type_id FROM app.page WHERE id = '${ids.page}';
+INSERT INTO app.page (id, workspace_id, place_id, position, title)
+  VALUES ('${ids.page}', '${ids.workspace}', '${ids[place]}', 1, 'Seite');
+INSERT INTO app.page_version (page_id, workspace_id, number, title)
+  SELECT id, workspace_id, 1, title FROM app.page WHERE id = '${ids.page}';
 ${files
   .map(
     (

@@ -11,7 +11,7 @@ import { titleFromName } from "@/lib/pages/rules";
 import type { CollectionFile, CollectionPage } from "./collection";
 import { readDocument } from "./document";
 import { rewriteLinks, type Finding } from "./links";
-import { isTypeName, MAX_KEPT_FINDINGS } from "./rules";
+import { MAX_KEPT_FINDINGS, sourceLabelNames } from "./rules";
 import { buildTargetIndex } from "./targets";
 
 /** Why a content cannot be taken over. The line is that of the file. */
@@ -66,7 +66,7 @@ export interface PageNotes {
 
 export interface AnalyzedDocument {
   title: string;
-  type: string | null;
+  labels: string[] | null;
   error: ContentError | null;
   links: PageLinks | null;
   notes: PageNotes | null;
@@ -130,7 +130,7 @@ export function analyzeDocuments({
       lineOf = (line: number) => line,
     ): AnalyzedDocument => ({
       title: titleFromName(page.name),
-      type: null,
+      labels: null,
       error: {
         code,
         ...(line !== undefined && { line: lineOf(line) }),
@@ -142,14 +142,16 @@ export function analyzeDocuments({
     const read = readDocument(page, text);
     if (!read.ok) return failed(read.error);
     const { title, markdown } = read;
-    const type = read.type && isTypeName(read.type) ? read.type : null;
+    const names = read.labels && sourceLabelNames(read.labels);
+    // Names that no label can have say nothing, an empty list does.
+    const labels = names?.length || read.labels?.length === 0 ? names : null;
     // The end stays the same, while the start gets a section or loses the title.
     const lines = linesOf(text);
     const linesIn = (made: string) => {
       const offset = lines - linesOf(made);
       return (line: number) => Math.max(1, line + offset);
     };
-    const named = { title, type };
+    const named = { title, labels };
     const rewritten = rewriteLinks(markdown, index, page.source!, ids);
     if (!rewritten.ok) {
       return { ...failed(rewritten.error, linesIn(markdown)), ...named };

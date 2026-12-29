@@ -128,7 +128,10 @@ vi.mock("@/lib/tasks", () => ({
     });
   },
 }));
-vi.mock("@/lib/pages", () => ({ listPagesForExport: scoped() }));
+vi.mock("@/lib/pages", () => ({
+  listPagesForExport: scoped(),
+  listPageTypes: async () => page(),
+}));
 vi.mock("@/lib/boards", () => ({
   listBoardsForExport: scoped({
     seesHistory: false,

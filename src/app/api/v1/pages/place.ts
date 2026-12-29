@@ -37,6 +37,7 @@ export async function listPlacePages(
   const query = parseQuery(pageListQuerySchema, new URL(request.url));
   const result = await listPages(auth.actor, place, {
     parentId: query.parent,
+    labels: query.label,
     types: query.type,
     limit: query.limit,
     after: query.cursor

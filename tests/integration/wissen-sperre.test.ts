@@ -98,7 +98,9 @@ const sendImage = (page: string, who: Name) =>
 /** All that a locked page has to keep. */
 const stateOf = (page: string) =>
   sql(
-    `SELECT concat_ws('|', p.title, p.type_id, p.version, p.title_version, p.protection, h.revision, h.state_revision,
+    `SELECT concat_ws('|', p.title,
+            (SELECT string_agg(l.label_id::text, ',' ORDER BY l.label_id) FROM app.page_label l WHERE l.page_id = p.id),
+            p.version, p.title_version, p.protection, h.revision, h.state_revision,
             (SELECT count(*) FROM app.page_change c WHERE c.page_id = p.id),
             (SELECT max(s.revision) FROM app.page_state s WHERE s.page_id = p.id),
             (SELECT count(*) FROM app.page_version v WHERE v.page_id = p.id AND v.reason = 'change'),
@@ -125,7 +127,7 @@ const move = (page: string, more: object = {}, who: Name = "member") =>
 
 const table = randomUUID();
 const field = randomUUID();
-const otherType = randomUUID();
+const otherLabel = randomUUID();
 const viewBody = {
   baseId: team.base,
   tableId: table,
@@ -143,8 +145,8 @@ beforeAll(() => {
      VALUES ('${table}', '${team.base}', '${ws.own}', 'Tabelle', 1);
      INSERT INTO app.base_field (id, workspace_id, base_id, table_id, name, type, position)
      VALUES ('${field}', '${ws.own}', '${team.base}', '${table}', 'Name', 'text', 1);
-     INSERT INTO app.page_type (id, workspace_id, name, position, active)
-     VALUES ('${otherType}', '${ws.own}', 'Regelung', 99, true);`,
+     INSERT INTO app.label (id, workspace_id, name, position, color)
+     VALUES ('${otherLabel}', '${ws.own}', 'Regelung', 99, 'gray');`,
   );
 });
 afterAll(tearDown);
@@ -246,7 +248,8 @@ describe("a locked page", () => {
     const at = `/pages/${id}`;
     const ways: Record<string, (who: Name) => Promise<Response>> = {
       title: (who) => call(who, "PATCH", at, { version, title: "Anders" }),
-      type: (who) => call(who, "PATCH", at, { version, type: otherType }),
+      labels: (who) =>
+        call(who, "PATCH", at, { version, labels: [otherLabel] }),
       replace: (who) =>
         call(who, "PUT", `${at}/content`, { content: "Neu", revision }),
       insert: (who) => append(id, who),
@@ -371,10 +374,10 @@ describe("a locked page", () => {
     );
     const ways = [
       `UPDATE page SET title = 'x' WHERE id = '${id}';`,
-      `UPDATE page SET type_id = '${otherType}' WHERE id = '${id}';`,
+      `INSERT INTO page_label (page_id, label_id, workspace_id) VALUES ('${id}', '${otherLabel}', '${ws.own}');`,
       `UPDATE page SET protection = 'none', title = 'x' WHERE id = '${id}';`,
-      `INSERT INTO page_version (page_id, workspace_id, number, title, type_id, created_by)
-         SELECT id, workspace_id, app.next_page_version(id), title, type_id, app.acting_account() FROM page WHERE id = '${id}';`,
+      `INSERT INTO page_version (page_id, workspace_id, number, title, created_by)
+         SELECT id, workspace_id, app.next_page_version(id), title, app.acting_account() FROM page WHERE id = '${id}';`,
       `INSERT INTO page_change (page_id, workspace_id, revision, yjs_update, blocks, created_by)
          VALUES ('${id}', '${ws.own}', 99, '\\x0000', '{}', app.acting_account());`,
       `INSERT INTO page_state (page_id, workspace_id, revision, format, state) VALUES ('${id}', '${ws.own}', 99, 1, '\\x0000');`,

@@ -21,7 +21,7 @@ import {
 export * from "./rules";
 
 /**
- * The catalogs of a workspace: task statuses, task types, labels, page types and project statuses.
+ * The catalogs of a workspace: task statuses, task types, labels of tasks and pages, and project statuses.
  * Every member reads them, changing them needs workspace_catalog.manage and a confirmed TOTP. Entries are
  * deactivated, never deleted: an inactive one stays readable where it is used and must not be
  * offered for new objects.
@@ -29,8 +29,11 @@ export * from "./rules";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+/** Page types are deprecated, only src/lib/pages/page-types.ts still changes one. */
+type StoredCatalog = Catalog | "page-types";
+
 /** Table and own columns per catalog. The table name is also the object type of its changes. */
-const DEFINITIONS: Record<Catalog, { table: string; columns: string }> = {
+const DEFINITIONS: Record<StoredCatalog, { table: string; columns: string }> = {
   statuses: {
     table: "task_status",
     columns: ', c.category, c.is_default_done AS "isDefaultDone", c.color',
@@ -62,7 +65,7 @@ function toEntry(row: EntryRow): CatalogEntry {
   return entry;
 }
 
-const entryColumns = (catalog: Catalog) =>
+const entryColumns = (catalog: StoredCatalog) =>
   `c.id, c.name, c.active, c.version, c.position::text AS position${DEFINITIONS[catalog].columns}`;
 
 async function selectEntries(
@@ -186,10 +189,31 @@ async function lockCatalog(
   ]);
 }
 
+/** Those of the ids that are active entries of the workspace. */
+export async function selectActive(
+  client: PoolClient,
+  catalog: Catalog,
+  workspaceId: string,
+  ids: string[],
+): Promise<Set<string>> {
+  if (ids.length === 0) return new Set();
+  const { rows } = await client.query<{ id: string }>(
+    `SELECT id FROM ${DEFINITIONS[catalog].table} WHERE workspace_id = $1 AND active AND id = ANY ($2::uuid[])`,
+    [workspaceId, ids.filter((id) => UUID.test(id))],
+  );
+  return new Set(rows.map(({ id }) => id));
+}
+
+/** Whether all of them are. Each is named once. */
+export const areActive = async (
+  ...[client, catalog, workspaceId, ids]: Parameters<typeof selectActive>
+): Promise<boolean> =>
+  (await selectActive(client, catalog, workspaceId, ids)).size === ids.length;
+
 async function selectEntry(
   client: PoolClient,
   workspaceId: string,
-  catalog: Catalog,
+  catalog: StoredCatalog,
   id: string,
 ): Promise<EntryRow | null> {
   const result = await client.query<EntryRow>(
@@ -229,7 +253,7 @@ export type NewCatalogEntry =
       color?: Color;
     }
   | { catalog: "labels" | "project-statuses"; name: string; color: Color }
-  | { catalog: "task-types" | "page-types"; name: string };
+  | { catalog: "task-types"; name: string };
 
 export type CreateEntryResult =
   | { status: "created"; entry: CatalogEntry }
@@ -303,7 +327,7 @@ export type ChangeEntryResult =
 export async function changeCatalogEntry(
   actor: Actor,
   workspaceId: string,
-  catalog: Catalog,
+  catalog: StoredCatalog,
   entryId: string,
   change: CatalogEntryChange,
 ): Promise<ChangeEntryResult> {
@@ -358,7 +382,9 @@ export async function changeCatalogEntry(
       changed.push(...(await clearDefaultDone(client, workspaceId)));
       own.push(["is_default_done", true]);
     }
-    if (change.color && hasColor(catalog)) own.push(["color", change.color]);
+    if (change.color && catalog !== "page-types" && hasColor(catalog)) {
+      own.push(["color", change.color]);
+    }
     await client.query(
       `UPDATE ${table} SET name = $2, active = $3, position = $4::numeric
               ${own.map(([column], i) => `, ${column} = $${i + 5}`).join("")}

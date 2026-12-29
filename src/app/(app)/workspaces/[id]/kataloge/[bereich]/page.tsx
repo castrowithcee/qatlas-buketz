@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { getSessionActor } from "@/lib/auth/access";
 import { requireSession } from "@/lib/auth/page";
-import { CATALOG_AREAS } from "@/lib/auth/routes";
+import { CATALOG_AREAS, workspaceCatalogsPath } from "@/lib/auth/routes";
 import { getWorkspaceCatalogs } from "@/lib/catalogs";
 import { listSynonymsPage } from "@/lib/search/synonyms";
 import { AREAS } from "../areas";
@@ -21,6 +21,10 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function CatalogAreaPage({ params }: Props) {
   const { id, bereich } = await params;
   await requireSession();
+  // Page types became labels.
+  if (bereich === "seitentypen") {
+    redirect(workspaceCatalogsPath(id, "etiketten"));
+  }
   const area = areaOf(bereich);
   const actor = await getSessionActor(await headers());
   // Without membership in the workspace the page does not exist for this account.

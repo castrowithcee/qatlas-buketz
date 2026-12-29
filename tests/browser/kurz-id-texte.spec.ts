@@ -59,13 +59,8 @@ test("a short id on a page is a link while the text stays text", async ({
   const address = member.addTask("Wartung");
   const shortId = shortIdOf(address);
   await member.signIn();
-  const type = psql(
-    "postgres",
-    `SELECT id FROM app.page_type WHERE workspace_id = '${member.workspace.id}' AND active LIMIT 1`,
-  ).trim();
   const { id } = await post(page, `/projects/${member.project.id}/pages`, {
     title: "Plan",
-    type,
     content: `Zuerst ${shortId}.\n\nDann`,
   });
   await page.goto(`${member.project.path}/dokumentation/${id}`);
