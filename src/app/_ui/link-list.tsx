@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import type { LinkKind } from "@/lib/links/address";
-import type { StatusCategory } from "@/lib/catalogs";
 import {
   Hidden,
   NO_ANSWER,
@@ -24,7 +23,7 @@ import {
 import { LINK_ASKED } from "./link-ask";
 import { KIND_NAMES, RESTRICTED_NOTE, showsBoards } from "./link-targets";
 import { Disclosure, sectionClass, sectionHeading } from "./section";
-import { Status, type StatusMark } from "./status";
+import { Status, type StatusLook } from "./status";
 import { Sign, type ObjectSymbol } from "./symbol";
 
 export type LinkItem = {
@@ -36,7 +35,7 @@ export type LinkItem = {
   manual: boolean;
   /** Whether a text names it, and where, if that is known. */
   named: { href: string | null } | null;
-  status: { name: string; category: StatusCategory; mark: StatusMark } | null;
+  status: ({ name: string } & StatusLook) | null;
   /** Of a board: what it looks like and the name of its place. */
   board?: { picture: string; place: string } | null;
 };

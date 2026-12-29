@@ -1,4 +1,5 @@
 import type { StatusCategory } from "@/lib/catalogs";
+import type { Color } from "@/lib/catalogs/rules";
 import { Avatar } from "./actor";
 import { Chip, type ChipTone } from "./chip";
 import { ColorDot } from "./color";
@@ -12,7 +13,7 @@ export type ValueChoice = {
   active?: boolean;
   /** Of a status. */
   category?: string | null;
-  /** Of an option of a field. */
+  /** Of a status or an option of a field. */
   color?: string | null;
   /** Of a priority. */
   tone?: ChipTone;
@@ -34,7 +35,14 @@ function lookOf(choice: ValueChoice, all: readonly ValueChoice[]) {
   const category = choice.category as StatusCategory | undefined;
   if (category) {
     const mark = statusMark(all, id, category);
-    return <Status name={name} category={category} mark={mark} />;
+    return (
+      <Status
+        name={name}
+        category={category}
+        mark={mark}
+        color={(color as Color | null) ?? undefined}
+      />
+    );
   }
   if (tone) return <Chip tone={tone}>{name}</Chip>;
   return color && <ColorChip color={color}>{name}</ColorChip>;

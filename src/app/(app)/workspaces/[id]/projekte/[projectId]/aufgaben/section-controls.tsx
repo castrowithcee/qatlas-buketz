@@ -2,11 +2,13 @@
 
 import { useId, useState, type ReactNode } from "react";
 import { Button } from "@/app/_ui/button";
-import { Field, Notice, SubmitButton } from "@/app/_ui/form";
+import { Field, Notice } from "@/app/_ui/form";
 import { Icon } from "@/app/_ui/icons";
 import { Menu } from "@/app/_ui/menu";
+import { Rename } from "@/app/_ui/rename";
 import { Sheet } from "@/app/_ui/sheet";
 import { useArrange } from "./arrange";
+import { arrangeAction } from "./arrange-actions";
 import type { SectionPlace } from "./move-target";
 import { useIsAdding } from "./new-task";
 
@@ -189,35 +191,47 @@ export function SectionMenu({ id, name, version, up, down }: SectionPlace) {
   );
 }
 
-/** Adds a section by its name. Works without JavaScript too. */
+/** Adds a section in one line, in the place where it will stand. */
 export function NewSection() {
-  const { state, action, pending, projectId } = useArrange();
-  // Kept while other changes answer: the key below would fall back and drop a name being typed.
-  const [answer, setAnswer] = useState<typeof state>(null);
-  if (state?.intent === "create-section" && state !== answer) setAnswer(state);
+  const { projectId } = useArrange();
+  const [isOpen, setIsOpen] = useState(false);
+  const [added, setAdded] = useState("");
+  async function save(name: string) {
+    const form = new FormData();
+    form.set("intent", "create-section");
+    form.set("projectId", projectId);
+    form.set("name", name);
+    // Apart from the shared state, so that the answer to another change leaves the line alone.
+    const answer = await arrangeAction(null, form);
+    if (!answer?.ok) return answer?.message ?? "Speichern fehlgeschlagen.";
+    setAdded(answer.message);
+  }
   return (
-    <details open={answer?.ok === false || undefined} className="mt-2.5">
-      <summary className="text-faint hover:text-fg hover:bg-raise rounded-control min-h-target flex cursor-pointer items-center gap-2.5 px-2 text-sm">
-        <Icon name="plus" />
-        Neuer Abschnitt
-      </summary>
-      <form
-        key={answer?.attempt ?? 0}
-        action={action}
-        className="flex max-w-sm flex-col items-start gap-2 p-2"
+    <div className="mt-2.5 flex flex-col gap-1">
+      {isOpen && (
+        <div className="max-w-sm">
+          <Rename
+            name=""
+            label="Name des Abschnitts"
+            save={save}
+            onClose={() => setIsOpen(false)}
+          />
+        </div>
+      )}
+      <button
+        type="button"
+        onClick={() => {
+          setAdded("");
+          setIsOpen(true);
+        }}
+        className="text-faint hover:text-fg hover:bg-raise rounded-control min-h-target flex cursor-pointer items-center gap-2.5 px-2 text-sm"
       >
-        <input type="hidden" name="intent" value="create-section" />
-        <input type="hidden" name="projectId" value={projectId} />
-        <Field
-          label="Name des Abschnitts"
-          name="name"
-          required
-          autoComplete="off"
-          defaultValue={answer?.name ?? ""}
-        />
-        <SubmitButton busy={pending}>Abschnitt anlegen</SubmitButton>
-      </form>
-      {answer && !answer.ok && <Notice tone="error">{answer.message}</Notice>}
-    </details>
+        <Icon name="plus" />
+        Abschnitt
+      </button>
+      <p role="status" className="sr-only">
+        {added}
+      </p>
+    </div>
   );
 }

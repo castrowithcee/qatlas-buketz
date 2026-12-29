@@ -121,7 +121,7 @@ test("saves nothing while going through a choice with the keyboard", async ({
   });
   for (const [key, name] of [
     ["ArrowDown", "In Arbeit"],
-    ["ArrowDown", "Erledigt"],
+    ["ArrowDown", "In Prüfung"],
     ["ArrowUp", "In Arbeit"],
   ] as const) {
     await page.keyboard.press(key);

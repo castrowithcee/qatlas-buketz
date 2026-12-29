@@ -8,7 +8,7 @@ import { Icon } from "@/app/_ui/icons";
 import { OlderButton } from "@/app/_ui/older-button";
 import { TreeRow } from "@/app/_ui/page-tree";
 import { INDENTED, INDENTED_LEVELS } from "@/app/_ui/page-tree-part";
-import { StatusSign } from "@/app/_ui/status";
+import { Status } from "@/app/_ui/status";
 import { useOlder } from "@/app/_ui/use-older";
 import { inspectionPath } from "@/lib/auth/routes";
 import type { InspectedPlace } from "@/lib/inspection";
@@ -285,11 +285,11 @@ export function TaskList({
           {list.items.map(({ id, href, title, status, detail }) => (
             <li key={id} className={ROW}>
               <Link href={href} prefetch={false} className={NAME}>
-                <StatusSign mark={status.category} category={status.category} />
                 <span className="flex min-w-0 flex-col">
                   <span className="wrap-anywhere">{title}</span>
                   <span className="text-muted text-[0.8125rem] font-normal wrap-anywhere">
-                    {[status.name, detail].filter(Boolean).join(", ")}
+                    <Status {...status} />
+                    {detail && ` ${detail}`}
                   </span>
                 </span>
               </Link>

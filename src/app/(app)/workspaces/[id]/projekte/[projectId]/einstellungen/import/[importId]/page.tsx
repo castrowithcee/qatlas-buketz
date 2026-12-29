@@ -240,7 +240,7 @@ async function Mapping({
       choice: choiceOf(entry),
       suggested: !entry.decided,
       options: optionsOf(entry, entries, targets).map(
-        ({ id, name, category }) => ({ id, name, category }),
+        ({ id, name, category, color }) => ({ id, name, category, color }),
       ),
     }));
 

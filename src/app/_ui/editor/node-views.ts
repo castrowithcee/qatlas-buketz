@@ -236,6 +236,7 @@ const atomView =
           symbols: titles.symbol,
           titles: titles.title,
           statuses: titles.status,
+          statusLooks: titles.statusLook,
           places: titles.place,
           scans: states?.state,
           href: titles.href,

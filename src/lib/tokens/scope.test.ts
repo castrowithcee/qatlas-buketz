@@ -35,6 +35,7 @@ const resolve = (
   teamspaceIds: string[] = [],
   baseIds: string[] = [],
   personalIds?: string[],
+  allWorkspaces?: boolean,
 ) =>
   resolveScope(options, {
     workspaceIds,
@@ -42,11 +43,18 @@ const resolve = (
     teamspaceIds,
     baseIds,
     personalIds,
+    allWorkspaces,
   });
 
 describe("resolveScope", () => {
-  it("leaves a token without a selection unrestricted", () => {
-    expect(resolve([], [])).toEqual({ workspaceIds: null, placeIds: null });
+  const all = (workspaceIds: string[], projectIds: string[] = []) =>
+    resolve(workspaceIds, projectIds, [], [], undefined, true);
+
+  it("leaves a token unrestricted only when all workspaces are asked for", () => {
+    expect(all([])).toEqual({ workspaceIds: null, placeIds: null });
+    expect(resolve([], [])).toBe("empty_scope");
+    expect(all(["A"])).toBe("mixed_scope");
+    expect(all([], ["a1"])).toBe("mixed_scope");
   });
 
   it("keeps whole workspaces and single projects, without duplicates", () => {
@@ -73,8 +81,8 @@ describe("resolveScope", () => {
       placeIds: ["t1", "b1"],
     });
     // Named as the other kind it is not offered.
-    expect(resolve([], ["t1"])).toBeNull();
-    expect(resolve([], [], ["a1"])).toBeNull();
+    expect(resolve([], ["t1"])).toBe("invalid_scope");
+    expect(resolve([], [], ["a1"])).toBe("invalid_scope");
   });
 
   it("takes a single personal area the same way", () => {
@@ -82,7 +90,7 @@ describe("resolveScope", () => {
       workspaceIds: ["B"],
       placeIds: ["m1"],
     });
-    expect(resolve([], [], [], [], ["a1"])).toBeNull();
+    expect(resolve([], [], [], [], ["a1"])).toBe("invalid_scope");
   });
 
   it("takes single bases the same way", () => {
@@ -90,14 +98,14 @@ describe("resolveScope", () => {
       workspaceIds: ["B"],
       placeIds: ["a1", "d1"],
     });
-    expect(resolve([], [], ["d1"])).toBeNull();
-    expect(resolve([], [], [], ["t1"])).toBeNull();
+    expect(resolve([], [], ["d1"])).toBe("invalid_scope");
+    expect(resolve([], [], [], ["t1"])).toBe("invalid_scope");
   });
 
   it("refuses anything that is not offered instead of dropping it", () => {
-    expect(resolve(["X"], [])).toBeNull();
-    expect(resolve([], ["x1"])).toBeNull();
-    expect(resolve(["A"], ["x1"])).toBeNull();
-    expect(resolve(["a1"], [])).toBeNull();
+    expect(resolve(["X"], [])).toBe("invalid_scope");
+    expect(resolve([], ["x1"])).toBe("invalid_scope");
+    expect(resolve(["A"], ["x1"])).toBe("invalid_scope");
+    expect(resolve(["a1"], [])).toBe("invalid_scope");
   });
 });

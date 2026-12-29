@@ -685,7 +685,7 @@ describe("the rows", () => {
       ),
     );
     expect(cell("t:titel").textContent).toBe(
-      "Titel tOffen, Anna, 2. Jan. 2020 überfällig, F-number: 0",
+      "Titel tOffen Anna, 2. Jan. 2020 überfällig, F-number: 0",
     );
     expect(cell("t:deadline").textContent).toBe("02.01.2020, überfällig");
   });

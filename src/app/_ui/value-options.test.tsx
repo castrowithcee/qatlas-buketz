@@ -15,12 +15,14 @@ it("shows a status with the sign of its place among all of them", () => {
     id: name,
     name,
     category: "open",
+    color: "purple",
   }));
   // Only the last one is offered.
   const options = valueOptions(statuses.slice(2), statuses);
   render(<Select label="Status" options={options} />);
   expect(look().textContent).toBe("In Prüfung");
   expect(look().querySelector("[data-mark=review]")).not.toBeNull();
+  expect(look().querySelector("[style*='--ink-purple']")).not.toBeNull();
 });
 
 it("shows an option of a field with its color, also one that is no longer offered", () => {

@@ -2,12 +2,22 @@
 
 import { useFormStatus } from "react-dom";
 import { CheckButton } from "@/app/_ui/choice";
+import type { Color } from "@/lib/catalogs/rules";
 import { useStatusChange } from "./status-change";
 
-function Check({ title, done }: { title: string; done: boolean }) {
+function Check({
+  title,
+  done,
+  color,
+}: {
+  title: string;
+  done: boolean;
+  color?: Color;
+}) {
   return (
     <CheckButton
       checked={done}
+      color={color}
       aria-label={`Erledigt: ${title}`}
       disabled={useFormStatus().pending}
     />
@@ -20,12 +30,15 @@ export function TaskCheck({
   version,
   title,
   done,
+  color,
   nextStatus,
 }: {
   taskId: string;
   version: number;
   title: string;
   done: boolean;
+  /** Of the current status. */
+  color?: Color;
   nextStatus: string;
 }) {
   const { action, projectOf, remember } = useStatusChange();
@@ -35,7 +48,7 @@ export function TaskCheck({
       <input type="hidden" name="taskId" value={taskId} />
       <input type="hidden" name="version" value={version} />
       <input type="hidden" name="status" value={nextStatus} />
-      <Check title={title} done={done} />
+      <Check title={title} done={done} color={color} />
     </form>
   );
 }

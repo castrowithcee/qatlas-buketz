@@ -212,7 +212,7 @@ describe("links in the interface", () => {
 
     const asManager = await view("manager", pagePath(source));
     expect(asManager).toContain(`Nachher${run}`);
-    expect(asManager).toContain('data-status="">Offen<');
+    expect(asManager).toContain('data-status="gray" data-mark="open">Offen<');
     const asReader = await view("reader", pagePath(source));
     expect(asReader).toContain("Keine Berechtigung");
     expect(asReader).not.toContain(`Nachher${run}`);
