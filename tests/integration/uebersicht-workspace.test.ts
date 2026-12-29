@@ -318,11 +318,12 @@ ${by("ben", comments(task.second, 6), true)}`);
       .map((n) => `'${tokens[n].id}'`)
       .join(",");
     admin(
-      `UPDATE app.api_token SET revoked_at = now() WHERE id IN (${others}, '${tokens.anna.id}');`,
+      `UPDATE app.api_token SET revoked_at = now() WHERE id IN (${others});
+UPDATE app.api_token SET expires_at = now() WHERE id = '${tokens.anna.id}';`,
     );
     calculate("week");
     admin(
-      `UPDATE app.api_token SET revoked_at = NULL WHERE id IN (${others}, '${tokens.anna.id}');`,
+      `UPDATE app.api_token SET revoked_at = NULL, expires_at = NULL WHERE id IN (${others}, '${tokens.anna.id}');`,
     );
     expect((await usageFor("owner")).activity.agents).toBeNull();
     calculate("week");

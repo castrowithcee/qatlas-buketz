@@ -359,6 +359,7 @@ describe("the restriction itself", () => {
       rights,
       scope: null,
       excludesPersonal: false,
+      expiresAt: null,
     });
     expect(await me("mixed")).toEqual({
       id: tokens.mixed.id,
@@ -381,6 +382,7 @@ describe("the restriction itself", () => {
         personal: [],
       },
       excludesPersonal: false,
+      expiresAt: null,
     });
     // Read-only from before the levels: manage everywhere and nothing to change with.
     expect(await me("roP1")).toMatchObject({ readOnly: true, levels });

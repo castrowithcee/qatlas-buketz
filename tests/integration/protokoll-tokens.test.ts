@@ -74,7 +74,7 @@ async function create(
   choice: Partial<CreateApiTokenInput> = {},
 ): Promise<string> {
   const result = await createApiToken(as(who), {
-    ...{ name, readOnly: false },
+    ...{ name, readOnly: false, expiry: "never" },
     ...{ workspaceIds: [], projectIds: [], teamspaceIds: [], baseIds: [] },
     allWorkspaces: !Object.keys(choice).some((key) => key.endsWith("Ids")),
     ...choice,

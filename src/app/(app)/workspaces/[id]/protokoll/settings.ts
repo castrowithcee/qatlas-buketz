@@ -27,7 +27,7 @@ import { pauseText } from "../projekte/[projectId]/einstellungen/regeln/sentence
 import { SHARING_NAMES } from "../projekte/[projectId]/einstellungen/sharing-names";
 import * as webhooks from "../projekte/[projectId]/einstellungen/webhooks/labels";
 import { levelsText } from "../../../konto/tokens/words";
-import { placeName } from "./change";
+import { momentText, placeName } from "./change";
 
 /** Words for changes of tokens and settings, whose states are told in src/lib/audit/. */
 
@@ -84,7 +84,11 @@ export function settingsSentence({
 }
 
 /** Undefined for a value that this code does not know. */
-type Format = (value: unknown, inBase: boolean) => string | undefined;
+type Format = (
+  value: unknown,
+  inBase: boolean,
+  timeZone?: string,
+) => string | undefined;
 
 const from =
   (names: Record<string, string>): Format =>
@@ -126,6 +130,15 @@ const WORDS: Record<string, [string, Format]> = {
       value === null
         ? "Ganzer Workspace"
         : listOf((place) => placeName(place as AuditPlace))(value, false),
+  ],
+  expiresAt: [
+    "Gültig",
+    (value, _inBase, timeZone) =>
+      value === null
+        ? "Unbegrenzt"
+        : typeof value === "string"
+          ? `Bis ${momentText(value, timeZone!)}`
+          : undefined,
   ],
   cause: [
     "Grund",
@@ -239,7 +252,7 @@ const WORDS: Record<string, [string, Format]> = {
 };
 
 /**
- * The log leaves out levels and withheld where nothing is restricted. Next to a side that has them, the other says so
+ * The log leaves out levels, withheld and expiresAt where nothing is restricted. Next to a side that has them, the other says so
  * too, else the change would not show.
  */
 function completed(
@@ -254,15 +267,14 @@ function completed(
         levels: { projects: "manage", knowledge: "manage", bases: "manage" },
       }),
     ...("withheld" in other && !("withheld" in state) && { withheld: [] }),
+    ...("expiresAt" in other && !("expiresAt" in state) && { expiresAt: null }),
   };
 }
 
-export function settingsChange({
-  kind,
-  before,
-  after,
-  places,
-}: AuditContent): { before: string; after: string } | undefined {
+export function settingsChange(
+  { kind, before, after, places }: AuditContent,
+  timeZone: string,
+): { before: string; after: string } | undefined {
   if (!before && !after) return undefined;
   const inBase = places[0]?.kind === "base";
   const words = (state: Record<string, unknown> | null) =>
@@ -271,7 +283,7 @@ export function settingsChange({
         const [name, format] = Object.hasOwn(WORDS, key)
           ? WORDS[key]!
           : [key, () => undefined];
-        return `${name}: ${format(value, inBase) ?? readable(value)}`;
+        return `${name}: ${format(value, inBase, timeZone) ?? readable(value)}`;
       })
       .join("\n") || "Nichts";
   return kind === "token"
