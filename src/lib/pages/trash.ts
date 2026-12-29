@@ -50,9 +50,12 @@ import {
   type PageFiles,
   type PreparedFiles,
 } from "./move-files";
+import { typeSql } from "./page-types";
 import {
   PAGE_FIELDS,
+  PAGE_LABEL_IDS,
   UUID,
+  labelsSql,
   selectPage,
   type Page,
   type PagePlace,
@@ -85,7 +88,10 @@ async function withTrash<T>(
 export type TrashedPage = {
   id: string;
   title: string;
-  type: string;
+  /** In the order of the catalog, inactive ones too. */
+  labels: string[];
+  /** Deprecated, see page-types.ts. */
+  type: string | null;
   /** Null without project.history, like deletedBy. */
   deletedAt: string | null;
   /** Calendar date in UTC. */
@@ -100,7 +106,8 @@ export type TrashedPage = {
 const SEES =
   "p.place_id IN (SELECT app.places_with_permission('project.history'))";
 const forHistory = (value: string) => `CASE WHEN ${SEES} THEN ${value} END`;
-const COLUMNS = `p.id, p.title, p.type_id AS type,
+const COLUMNS = `p.id, p.title, ${labelsSql(PAGE_LABEL_IDS)} AS labels,
+  ${typeSql("p.workspace_id", PAGE_LABEL_IDS)} AS type,
   ${forHistory(instant("p.deleted_at"))} AS "deletedAt",
   ${utcDate("p.deleted_at")} AS "deletedOn",
   ${forHistory(entryActor("p", "deleted_by", "deleted_token_name"))} AS "deletedBy",

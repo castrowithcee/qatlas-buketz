@@ -3,7 +3,12 @@ import { describe, expect, it } from "vitest";
 import type { PageComparison } from "@/lib/pages/collab";
 import { PageComparisonView } from "./page-comparison";
 
-const side = (number: number) => ({ number, title: "T", type: "t" });
+const side = (number: number) => ({
+  number,
+  title: "T",
+  labels: [],
+  type: "t",
+});
 const show = (part: Partial<PageComparison>) =>
   renderToStaticMarkup(
     <PageComparisonView
@@ -15,7 +20,7 @@ const show = (part: Partial<PageComparison>) =>
         omitted: 0,
         ...part,
       }}
-      typeName={(id) => ({ t: "Plan", u: "Bericht" })[id] ?? "?"}
+      typeName={(id) => ({ t: "Plan", u: "Bericht" })[id ?? ""] ?? "?"}
     />,
   );
 
@@ -78,8 +83,8 @@ describe("PageComparisonView", () => {
     expect(loaded).toContain("<p>Gleich</p>");
   });
 
-  it("names both types when only the type changed", () => {
-    const shown = show({ to: { ...side(2), type: "u" } });
+  it("names both types when only the first label changed", () => {
+    const shown = show({ to: { ...side(2), labels: ["u"], type: "u" } });
     expect(shown).toContain("Typ geändert");
     expect(shown).toContain("<del>Plan</del> <ins>Bericht</ins>");
     expect(shown).not.toContain("nichts geändert");

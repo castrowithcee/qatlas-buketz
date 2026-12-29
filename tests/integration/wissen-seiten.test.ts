@@ -34,6 +34,8 @@ const type = {
   inactive: randomUUID(),
   foreign: randomUUID(),
 };
+/** What the types became. */
+const label = { plan: randomUUID(), note: randomUUID() };
 const userList = names.map((n) => `'${ids[n]}'`).join(",");
 
 type Doc = {
@@ -191,6 +193,8 @@ INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id) VA
       "project_manager",
     ),
   ].join(",")};
+INSERT INTO app.label (id, workspace_id, name, position, color) VALUES
+  ('${label.plan}', '${ws.own}', 'Plan', 1, 'blue'), ('${label.note}', '${ws.own}', 'Notizen', 2, 'gray');
 INSERT INTO app.page_type (id, workspace_id, name, position, active) VALUES
   ('${type.plan}', '${ws.own}', 'Plan', 2, true), ('${type.note}', '${ws.own}', 'Notizen', 3, true),
   ('${type.inactive}', '${ws.own}', 'Alt', 4, false), ('${type.foreign}', '${ws.other}', 'Fremd', 2, true);
@@ -231,6 +235,7 @@ describe("pages and versions", () => {
         personalId: null,
         parentId: null,
         title: "Ein Plan",
+        labels: [label.plan],
         type: type.plan,
         protection: "none",
         version: 1,
@@ -261,7 +266,7 @@ describe("pages and versions", () => {
     }
   });
 
-  it("adds a version per change of title or type", async () => {
+  it("adds a version per change of title or labels", async () => {
     const page = await create({ content: "alt" });
     const written = await retitle(page, "Titel", "manager");
     expect(written).toMatchObject({
@@ -277,7 +282,10 @@ describe("pages and versions", () => {
         title: "Neu",
       }),
     );
-    expect(retyped).toMatchObject({ version: 3, title: "Neu" });
+    expect(retyped).toMatchObject({
+      ...{ version: 3, title: "Neu" },
+      ...{ labels: [label.note], type: type.note },
+    });
     // What is already there adds no version.
     expect(await retitle(retyped, " Neu ")).toEqual(retyped);
     expect(await read(page.id)).toBe("alt\n");
@@ -481,6 +489,10 @@ describe("the tree", () => {
       ]);
       expect(await titles(url, `parent=${second.id}`, "manager")).toEqual([]);
       expect(await titles(url, `type=${type.note}`, "manager")).toEqual(["a"]);
+      expect(await titles(url, `label=${label.note}`, "manager")).toEqual([
+        "a",
+      ]);
+      expect(await titles(url, "label=none", "manager")).toEqual([]);
 
       const seen: unknown[] = [];
       let cursor = "";

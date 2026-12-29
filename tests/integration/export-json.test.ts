@@ -289,7 +289,6 @@ describe("the content", () => {
       ["statuses", "task_status"],
       ["task-types", "task_type"],
       ["labels", "label"],
-      ["page-types", "page_type"],
       ["project-statuses", "project_status"],
     ] as const) {
       expect(

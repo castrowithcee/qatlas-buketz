@@ -4,6 +4,7 @@ import { listBoards, readBoardForExport, type BoardCursor } from "@/lib/boards";
 import {
   getPage,
   listPages,
+  pageTypeNames,
   readPageContent,
   type PageCursor,
   type PagePlace,
@@ -18,18 +19,12 @@ import type { Download } from "./tasks";
 import { zip } from "./zip";
 
 const PAGE_SIZE = 100;
-type Listed = { id: string; title: string; type: string; hasChildren: boolean };
-
-async function names(
-  actor: Actor,
-  workspaceId: string,
-  catalog: "page-types" | "project-statuses",
-) {
-  const workspace = await getWorkspaceCatalogs(actor, workspaceId);
-  return new Map(
-    workspace?.catalogs[catalog].map(({ id, name }) => [id, name]),
-  );
-}
+type Listed = {
+  id: string;
+  title: string;
+  type: string | null;
+  hasChildren: boolean;
+};
 
 /** The Markdown of one page; null when the actor does not see it. */
 async function markdownOf(
@@ -40,7 +35,7 @@ async function markdownOf(
   const content = await readPageContent(actor, page.id, "markdown");
   return (
     content &&
-    pageFile({ ...page, type: types.get(page.type) ?? "" }, content.body)
+    pageFile({ ...page, type: types.get(page.type ?? "") ?? "" }, content.body)
   );
 }
 
@@ -67,7 +62,7 @@ export async function exportPage(
   const body = await markdownOf(
     actor,
     page as Listed,
-    await names(actor, place.workspaceId, "page-types"),
+    await pageTypeNames(actor, place.workspaceId),
   );
   return body && { fileName: `${safeBaseName(page.title!, "Seite")}.md`, body };
 }
@@ -159,7 +154,7 @@ export async function exportTeamspacePages(
   ) {
     return null;
   }
-  const types = await names(actor, teamspace.workspaceId, "page-types");
+  const types = await pageTypeNames(actor, teamspace.workspaceId);
   async function* files() {
     const unique = uniqueNames();
     const place = { kind: "teamspace", id: teamspaceId } as const;
@@ -187,11 +182,14 @@ export async function exportProjectPages(
   ) {
     return null;
   }
-  const types = await names(actor, project.workspaceId, "page-types");
-  const statuses = await names(actor, project.workspaceId, "project-statuses");
+  const types = await pageTypeNames(actor, project.workspaceId);
+  const workspace = await getWorkspaceCatalogs(actor, project.workspaceId);
+  const status = workspace?.catalogs["project-statuses"].find(
+    ({ id }) => id === project.statusId,
+  );
   const about = projectFile({
     ...project,
-    status: statuses.get(project.statusId ?? "") ?? null,
+    status: status?.name ?? null,
     lead: project.lead?.name ?? null,
     links: project.webLinks,
   });

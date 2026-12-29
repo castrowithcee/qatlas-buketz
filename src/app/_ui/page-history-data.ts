@@ -1,9 +1,9 @@
 import { entryTime } from "@/app/(app)/workspaces/[id]/projekte/[projectId]/aufgaben/detail/entry-time";
 import type { Actor } from "@/lib/auth/actor";
-import { listCatalogPage } from "@/lib/catalogs";
 import {
   listPageHistory,
   listPageVersions,
+  pageTypeNames,
   type PageHistoryEntry,
   type PageVersion,
 } from "@/lib/pages";
@@ -18,20 +18,16 @@ import { versionName } from "./page-version-meta";
 
 const VERSIONS_PER_PART = 50;
 
-export type TypeName = (id: string) => string;
+export type TypeName = (id: string | null) => string;
 
 /** Names of all page types of the workspace, inactive ones too: an old version may have one. */
 export async function typeNames(
   actor: Actor,
   workspaceId: string,
 ): Promise<TypeName> {
-  // shortcut: one page of the catalog, load more once a workspace has over 1000 page types.
-  const catalog = await listCatalogPage(actor, workspaceId, "page-types", {
-    limit: 1000,
-    after: null,
-  });
-  const names = new Map(catalog?.items.map(({ id, name }) => [id, name]));
-  return (id) => names.get(id) ?? "Unbekannter Typ";
+  const names = await pageTypeNames(actor, workspaceId);
+  return (id) =>
+    id === null ? "Ohne Typ" : (names.get(id) ?? "Unbekannter Typ");
 }
 
 /** Not the first entry, but what was before belongs to the history of another place. */
@@ -46,11 +42,12 @@ export function pageHistoryItem(
   typeName: TypeName,
   filter: HistoryFilter = null,
 ): HistoryItem {
-  const { number, title, type, before, hasContent, isFirst, reason } = entry;
+  const { number, title, labels, type, before } = entry;
+  const { hasContent, isFirst, reason } = entry;
   const done: string[] = [];
   if (isFirst) done.push("die Seite angelegt");
   else if (hasContent) done.push("die Seite bearbeitet");
-  else if (isCut(entry)) done.push("den Titel oder den Typ geändert");
+  else if (isCut(entry)) done.push("den Titel oder die Etiketten geändert");
   if (before && before.title !== title) {
     done.push(`den Titel von „${before.title}“ auf „${title}“ geändert`);
   }
@@ -58,6 +55,8 @@ export function pageHistoryItem(
     done.push(
       `den Typ von „${typeName(before.type)}“ auf „${typeName(type)}“ geändert`,
     );
+  } else if (before && before.labels.join() !== labels.join()) {
+    done.push("die Etiketten geändert");
   }
   return {
     id: String(number),
@@ -93,7 +92,7 @@ export async function pageHistory(
   if (list.status !== "ok") return null;
   const typeName = list.items.some(isRetyped)
     ? await typeNames(actor, workspaceId)
-    : (id: string) => id;
+    : () => "";
   return {
     items: list.items.map((entry) => pageHistoryItem(entry, typeName, about)),
     next: list.next === null ? null : String(list.next),

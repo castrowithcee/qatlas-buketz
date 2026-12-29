@@ -214,7 +214,7 @@ describe("a new workspace", () => {
       "Fehler:true:undefined",
     ]);
     expect(await read("labels")).toEqual([]);
-    expect(await read("page-types")).toEqual(["Notiz:true:undefined"]);
+    expect(await read("page-types")).toEqual([]);
     expect(await read("project-statuses")).toEqual(
       ["Neu", "Im Plan", "Gefährdet", "Abgeschlossen"].map(
         (name) => `${name}:true:undefined`,
@@ -391,7 +391,10 @@ describe("managing entries", () => {
         version: 2,
       });
       const back = await changed(catalog, renamed, { active: true });
-      expect(await find(catalog, "Umbenannt")).toEqual(back);
+      // By id: what is added to page-types is one more label.
+      expect((await list(catalog)).find(({ id }) => id === entry.id)).toEqual(
+        back,
+      );
       const error = await refusal(
         await change(catalog, entry, { name: "Veraltet" }),
         409,
@@ -599,7 +602,7 @@ describe("the pages", () => {
   });
 
   it("has no page for an account outside and no unknown area", async () => {
-    for (const area of ["", "status", "etiketten", "seitentypen", "synonyme"]) {
+    for (const area of ["", "status", "etiketten", "synonyme"]) {
       for (const n of ["outsider", "instance"] as const) {
         expect((await page(n, area)).status, `${n} ${area}`).toBe(404);
       }

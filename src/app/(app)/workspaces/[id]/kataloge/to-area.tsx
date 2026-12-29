@@ -7,7 +7,6 @@ import { workspaceCatalogsPath, type CatalogArea } from "@/lib/auth/routes";
 /** The sections that had an anchor on the one page all catalogs once were. */
 const ANCHORS: Record<string, CatalogArea> = {
   "#labels": "etiketten",
-  "#page-types": "seitentypen",
   "#synonyme": "synonyme",
 };
 

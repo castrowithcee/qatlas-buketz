@@ -31,6 +31,9 @@ const hidden = randomUUID();
 const foreign = randomUUID();
 const type = randomUUID();
 const otherType = randomUUID();
+/** What the types became. */
+const label = randomUUID();
+const otherLabel = randomUUID();
 const roles = { auditor: randomUUID(), writer: randomUUID() };
 const secretPage = randomUUID();
 /** Pages from before there were blocks, each with two versions. */
@@ -138,7 +141,8 @@ type Restored = {
   revision: number;
   version: number;
   title: string;
-  type: string;
+  labels: string[];
+  type: string | null;
   blocks: { id: string; type: string; change: string }[];
   merged: string[];
 };
@@ -291,6 +295,8 @@ INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id) VA
         `('${project}', '${ws.own}', 'project', '${ids[n]}', '${roles[n]}')`,
     ),
   ].join(",")};
+INSERT INTO app.label (id, workspace_id, name, position, color) VALUES
+  ('${label}', '${ws.own}', 'Plan', 1, 'blue'), ('${otherLabel}', '${ws.own}', 'Bericht', 2, 'gray');
 INSERT INTO app.page_type (id, workspace_id, name, position) VALUES
   ('${type}', '${ws.own}', 'Plan', 2), ('${otherType}', '${ws.own}', 'Bericht', 3);
 INSERT INTO app.api_token (user_id, name, token_hash, prefix) VALUES
@@ -582,6 +588,7 @@ describe("what people write", () => {
     expect(first).toEqual({
       number: expect.any(Number),
       title: "Seite",
+      labels: [label],
       type,
       reason: "requested",
       name: "Vor dem Umbau",
@@ -746,8 +753,11 @@ describe("comparing", () => {
     expect(response.headers.get("content-type")).toBe("application/json");
     const result = await ok<Comparison>(response);
     expect(result).toMatchObject({
-      from: { number: old.number, title: "Seite", type },
-      to: { number: now.number, title: "Neue Seite", type: otherType },
+      from: { number: old.number, title: "Seite", labels: [label], type },
+      to: {
+        ...{ number: now.number, title: "Neue Seite" },
+        ...{ labels: [otherLabel], type: otherType },
+      },
       title: [
         { change: "added", text: "Neue " },
         { change: "same", text: "Seite" },
@@ -886,6 +896,7 @@ describe("restoring", () => {
       revision: 3,
       version: 1,
       title: "Seite",
+      labels: [label],
       type,
       blocks: [
         { id: expect.any(String), type: "paragraph", change: "removed" },
@@ -918,7 +929,7 @@ describe("restoring", () => {
     ]);
   });
 
-  it("brings back title and type and saves what it replaces", async () => {
+  it("brings back title and labels and saves what it replaces", async () => {
     const page = await create("eins");
     const old = await ok<Version>(await save(page.id, "a"), 201);
     await ok(await put(page.id, 1, "eins ganz neu", "ben"));
@@ -961,18 +972,18 @@ describe("restoring", () => {
     });
   });
 
-  it("leaves the type of the page when the old one is not active any more", async () => {
+  it("leaves the label of the page when the old one is not active any more", async () => {
     const page = await create("eins");
     const old = await ok<Version>(await save(page.id, "a"), 201);
     await ok(await put(page.id, 1, "zwei"));
     await ok(await rename(page.id, 1, { title: "Neu", type: otherType }));
     const setActive = (active: boolean) =>
-      sql(`UPDATE app.page_type SET active = ${active} WHERE id = '${type}'`);
+      sql(`UPDATE app.label SET active = ${active} WHERE id = '${label}'`);
     setActive(false);
     try {
       expect(await ok(await restore(page.id, old.number, 2))).toMatchObject({
         title: "Seite",
-        type: otherType,
+        labels: [otherLabel],
         revision: 3,
       });
     } finally {

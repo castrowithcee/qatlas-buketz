@@ -103,7 +103,7 @@ export const pageImportSchema = z.object({
   }),
   defaultType: z.uuid().nullable().meta({
     description:
-      "Page type of the pages that name none or one without a counterpart. null, or a type that is not active any more: the first active one of the workspace.",
+      "Page type of the pages that name none or one without a counterpart. null, or a type that is not active any more: that of pages without a label, see the catalog page-types, or none where the workspace has no such type.",
   }),
   keepOriginals: z.boolean().meta({
     description:
@@ -293,7 +293,7 @@ export const pageMappingChangeSchema = z.strictObject({
     }),
   defaultType: z.uuid().nullable().optional().meta({
     description:
-      "Id of an active page type, for pages that name no type or one without a counterpart. null for the first active one.",
+      "Id of an active page type, for pages that name no type or one without a counterpart. null for that of pages without a label, or none where the workspace has no such type.",
   }),
   parentId: z.uuid().nullable().optional().meta({
     description:

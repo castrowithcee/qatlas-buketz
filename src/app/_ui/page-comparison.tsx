@@ -213,11 +213,14 @@ export function PageComparisonView({
 }: {
   comparison: PageComparison;
   /** Of the page type, also of one that is not in use any more. */
-  typeName: (id: string) => string;
+  typeName: (id: string | null) => string;
 }) {
-  const isRetyped = from.type !== to.type;
+  const isRelabeled = from.labels.join() !== to.labels.join();
+  const isRetyped = isRelabeled && from.type !== to.type;
   const isSame =
-    !title && !isRetyped && rows.every(({ change }) => change === "unchanged");
+    !title &&
+    !isRelabeled &&
+    rows.every(({ change }) => change === "unchanged");
   return (
     <div className="flex min-w-0 flex-col gap-3">
       {title && <TitleChange title={title} />}
@@ -232,6 +235,7 @@ export function PageComparisonView({
           </p>
         </section>
       )}
+      {isRelabeled && !isRetyped && <p>Die Etiketten haben sich geändert.</p>}
       {omitted > 0 && (
         <p role="status" className="bg-notice-soft rounded-box p-3 text-sm">
           Der Vergleich ist zu groß, um alles zu zeigen. Nicht angezeigte Teile:{" "}
@@ -239,7 +243,9 @@ export function PageComparisonView({
         </p>
       )}
       {isSame && (
-        <p>Am Inhalt, am Titel und am Typ hat sich nichts geändert.</p>
+        <p>
+          Am Inhalt, am Titel und an den Etiketten hat sich nichts geändert.
+        </p>
       )}
       <ol aria-label="Unterschiede" className="flex min-w-0 flex-col gap-3">
         {rows.map((row, index) =>

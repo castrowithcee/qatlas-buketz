@@ -421,7 +421,7 @@ export async function PlacePage({
               info={
                 <>
                   <LastChange {...page.lastChange} />
-                  <p>Typ: {page.typeName}</p>
+                  {page.typeName !== null && <p>Typ: {page.typeName}</p>}
                 </>
               }
             />

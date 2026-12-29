@@ -24,7 +24,8 @@ export type VersionSide = {
   number: number;
   title: string;
   /** Of the page. */
-  type: string;
+  labels: string[];
+  type: string | null;
 };
 export interface CompareInput {
   from: VersionSide;

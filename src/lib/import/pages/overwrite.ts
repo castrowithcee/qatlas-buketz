@@ -129,13 +129,13 @@ export async function overwritePage(
   const isChanged = (field: string) =>
     item.changes.some((change) => change.field === field);
   const problems: PageProblem[] = [];
-  let type = isChanged("type") ? item.type! : undefined;
+  let type = isChanged("type") ? item.type : undefined;
   if (type && !(await isActiveType(client, place.workspaceId, type))) {
     problems.push(problem("invalid_type", "type"));
     type = undefined;
   }
   let { version } = before;
-  if (type || isChanged("title")) {
+  if (type !== undefined || isChanged("title")) {
     const title = isChanged("title") ? item.title : undefined;
     const changed = await changePage(actor, objectId, { version, title, type });
     if (changed.status === "changed") version = changed.page.version;

@@ -86,7 +86,7 @@ const difference = (
 export function comparePage(
   source: {
     title: string;
-    type: string;
+    type: string | null;
     sha256: string | null;
     /** undefined for a page that comes with this import. */
     parentId: string | null | undefined;

@@ -37,8 +37,10 @@ import {
   versionIsSeen,
 } from "./content-sql";
 import { selectTitles } from "./content-titles";
+import { typeSql } from "./page-types";
 import {
   lastChangeSql,
+  PAGE_LABEL_IDS,
   PROTECTION,
   seesPastSql,
   UUID,
@@ -65,7 +67,8 @@ export type ExportedPage = {
   parentId: string | null;
   position: string;
   title: string;
-  type: string;
+  /** See page-types.ts. */
+  type: string | null;
   protection: PageProtection;
   links: Omit<Link, "title">[];
   /** Number of further ones. */
@@ -121,7 +124,9 @@ export function listPagesForExport(
       `SELECT p.id, CASE WHEN pl.kind = 'project' THEN p.place_id END AS "projectId",
               CASE WHEN pl.kind = 'teamspace' THEN p.place_id END AS "teamspaceId",
               ${scope === "own" ? `CASE WHEN pl.kind = 'personal' THEN p.place_id END AS "personalId",` : ""}
-              p.parent_id AS "parentId", p.position::text AS position, p.title, p.type_id AS type, ${PROTECTION} AS protection,
+              p.parent_id AS "parentId", p.position::text AS position, p.title,
+              ${typeSql("p.workspace_id", PAGE_LABEL_IDS)} AS type,
+              ${PROTECTION} AS protection,
               (SELECT COALESCE(json_agg(json_build_object(
                         'direction', e.direction, 'origin', e.origin, 'kind', e.kind, 'id', e.id)
                         ORDER BY e.direction, e.origin, e.kind, e.id), '[]'::json)
@@ -272,8 +277,8 @@ export type PlacePage = {
   id: string;
   parentId: string | null;
   title: string;
-  /** Name of the page type. */
-  type: string;
+  /** Name of the page type, see page-types.ts. */
+  type: string | null;
 };
 
 /** Where a page lies, for its archive. Null unless it is one the actor sees in a project or teamspace. */
@@ -304,8 +309,9 @@ export function listPlacePagesForExport(
 ): Promise<PlacePage[]> {
   return withActingAccount(actor, async (client) => {
     const { rows } = await client.query<PlacePage>(
-      `SELECT p.id, p.parent_id AS "parentId", p.title, t.name AS type
-         FROM page p JOIN page_type t ON t.id = p.type_id
+      `SELECT p.id, p.parent_id AS "parentId", p.title,
+              ${typeSql("p.workspace_id", PAGE_LABEL_IDS, "name")} AS type
+         FROM page p
         WHERE p.place_id = $1 AND p.deleted_at IS NULL
         ORDER BY p.position, p.id`,
       [placeId],
@@ -366,7 +372,7 @@ export function listPageVersionsForExport(
   actor: Actor,
   pageIds: string[],
   input: EntryInput,
-): Promise<EntryPage<PageVersion>> {
+): Promise<EntryPage<Omit<PageVersion, "labels">>> {
   return withActingAccount(actor, async (client) => {
     const { rows, next } = await selectEntries<PageVersion>(
       client,

@@ -4,6 +4,8 @@ import { enqueueAfterChange } from "@/lib/jobs";
 import { entryActor, instant, isNewActor } from "@/lib/tasks/sql";
 import type { Source, StoredChange } from "./collab";
 import { FORMAT_VERSION } from "./format/types";
+import { typeSql } from "./page-types";
+import { labelsSql } from "./read";
 
 /** How the content of a page is stored: a log of changes with checkpoints, see app.page_head. */
 
@@ -130,13 +132,19 @@ export async function selectSince(
   return { current: stored.current, updates: stored.source.updates };
 }
 
+/** The labels of an entry of page_version by id. One from before pages had labels has that of its type. */
+export const versionLabelIds = (v: string) => `COALESCE(${v}.label_ids,
+  ARRAY(SELECT t.label_id FROM page_type t WHERE t.id = ${v}.type_id AND t.label_id IS NOT NULL))`;
+export const VERSION_LABELS = `${labelsSql(versionLabelIds("v"))} AS labels`;
+export const VERSION_TYPE = `${typeSql("v.workspace_id", versionLabelIds("v"))} AS type`;
 /** Of a PageVersion, from a row v of page_version. */
-export const VERSION_COLUMNS = `v.number, v.title, v.type_id AS type, v.reason, v.name, v.format, v.revision,
+export const VERSION_COLUMNS = `v.number, v.title, ${VERSION_LABELS},
+  ${VERSION_TYPE}, v.reason, v.name, v.format, v.revision,
   (SELECT COALESCE(json_agg(${entryActor("a", "account_id")} ORDER BY a.position), '[]'::json)
      FROM page_version_actor a WHERE a.page_id = v.page_id AND a.number = v.number
       AND ${isNewActor("page_version_actor", "page_id")}) AS actors,
   ${instant("v.created_at")} AS "createdAt"`;
-/** An entry that only tells of a new title or type is no version. */
+/** An entry that only tells of a new title or labels is no version. */
 export const VERSION_HAS_CONTENT =
   "(v.content IS NOT NULL OR v.blocks IS NOT NULL)";
 /**

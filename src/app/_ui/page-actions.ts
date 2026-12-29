@@ -100,7 +100,7 @@ export type NewPageAnswer =
   | { status: "created"; pageId: string; href: string }
   | { status: "refused"; message: string };
 
-/** Creates a page without a title, of the first type of the workspace. */
+/** Creates a page without a title. */
 export async function createPageAction(
   input: z.infer<typeof NEW_PAGE>,
 ): Promise<NewPageAnswer> {
@@ -116,7 +116,6 @@ export async function createPageAction(
   if (creation?.workspaceId !== workspaceId) return no(REFUSED.not_found);
   const result = await createPage(actor, place, {
     title: UNTITLED_PAGE,
-    type: creation.types[0]?.id ?? "",
     parentId,
   });
   switch (result.status) {
@@ -130,11 +129,7 @@ export async function createPageAction(
       };
     }
     case "invalid":
-      return no(
-        result.field === "type"
-          ? "Hier gibt es keinen Seitentyp, mit dem sich eine Seite anlegen lässt."
-          : (INVALID[result.field] ?? INVALID.title!),
-      );
+      return no(INVALID[result.field] ?? INVALID.title!);
     // Only a page with content can name one.
     case "unknown_target":
       return no(REFUSED.not_found);
@@ -275,7 +270,7 @@ async function change(
       const now = await getPageView(actor, place, page.id);
       if (!now) return refused(PAGE_GONE);
       return refused(
-        `Die Seite wurde inzwischen geändert. Sie heißt jetzt „${now.title}“ und hat den Typ „${now.typeName}“. Deine Eingabe ist noch nicht gespeichert. Speichere erneut, um sie zu übernehmen.`,
+        `Die Seite wurde inzwischen geändert. Sie heißt jetzt „${now.title}“${now.typeName === null ? "" : ` und hat den Typ „${now.typeName}“`}. Deine Eingabe ist noch nicht gespeichert. Speichere erneut, um sie zu übernehmen.`,
         nowOf(now),
       );
     }
@@ -790,9 +785,10 @@ export async function pageAction(
         message: "",
         page: nowOf(page),
         // One that is not in use any more can stay.
-        types: types.some(({ id }) => id === type)
-          ? types
-          : [{ id: type, name: typeName }, ...types],
+        types:
+          type === null || types.some(({ id }) => id === type)
+            ? types
+            : [{ id: type, name: typeName! }, ...types],
       };
     }
     case "places":

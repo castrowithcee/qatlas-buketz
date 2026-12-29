@@ -53,6 +53,9 @@ function changeSchema<S extends z.ZodRawShape>(own: S) {
 const ENTRY_FIELDS = ["id", "name", "active", "version"] as const;
 const ENTRY_CORE_FIELDS = ["id", "name", "active"] as const;
 
+/** The page types are deprecated, see src/lib/pages/page-types.ts. */
+export type ApiCatalog = Catalog | "page-types";
+
 /** What is particular to a catalog. The route handlers read their schemas from here. */
 export const catalogContracts = {
   statuses: {
@@ -120,7 +123,7 @@ export const catalogContracts = {
     change: changeSchema({ color: colorField.optional() }),
   },
 } satisfies Record<
-  Catalog,
+  ApiCatalog,
   {
     title: string;
     one: string;
@@ -137,17 +140,25 @@ export const catalogEntryParamsSchema = workspaceParamsSchema.extend({
 });
 
 export const katalogeEndpoints: Endpoint[] = (
-  Object.keys(catalogContracts) as Catalog[]
+  Object.keys(catalogContracts) as ApiCatalog[]
 ).flatMap((catalog): Endpoint[] => {
   const { title, one, entry, fields, coreFields, creation, change } =
     catalogContracts[catalog];
   const path = `/api/v1/workspaces/{workspaceId}/catalogs/${catalog}`;
+  const isPageTypes = catalog === "page-types";
+  const replaced: Pick<Endpoint, "deprecated"> = isPageTypes
+    ? { deprecated: true }
+    : {};
+  const instead = isPageTypes
+    ? "Use the catalog labels: pages have labels instead of one type. Every label is here as a page type, with an ID of its own when it once was one, and in front the one of pages without a label, if the workspace has it. "
+    : "";
   return [
     {
+      ...replaced,
       method: "GET",
       path,
       summary: `The ${title} of a workspace`,
-      description: `For every member of the workspace, in the order of the catalog, inactive ones included. Paged with limit and cursor. Without fields only ${coreFields.join(", ")} are returned.`,
+      description: `${instead}For every member of the workspace, in the order of the catalog, inactive ones included. Paged with limit and cursor. Without fields only ${coreFields.join(", ")} are returned.`,
       params: workspaceParamsSchema,
       query: listQuery(fields, coreFields),
       responses: {
@@ -160,21 +171,22 @@ export const katalogeEndpoints: Endpoint[] = (
       },
     },
     {
+      ...replaced,
       method: "POST",
       path,
       summary: `Add a ${one}`,
-      description:
-        "Needs the permission to manage the catalogs of the workspace and an account with two-factor authentication. The new entry is active and the last in the order.",
+      description: `${instead}Needs the permission to manage the catalogs of the workspace and an account with two-factor authentication. The new entry is active and the last in the order.`,
       params: workspaceParamsSchema,
       body: creation,
       responses: { 201: entry },
     },
     {
+      ...replaced,
       method: "PATCH",
       path: `${path}/{entryId}`,
       summary: `Change a ${one}`,
       description:
-        "Renames, moves, deactivates or reactivates, needs the same as adding. Entries cannot be deleted. Returns the changed entry with its new version." +
+        `${instead}Renames, moves, deactivates or reactivates, needs the same as adding. Entries cannot be deleted. Returns the changed entry with its new version.` +
         (catalog === "statuses"
           ? " 409 conflict: the last active status of the category open and the status the checkbox sets cannot be deactivated."
           : ""),

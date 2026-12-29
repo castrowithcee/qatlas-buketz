@@ -2,6 +2,7 @@ import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
 import type { VersionConflict } from "@/lib/db/version";
+import { pageTypesSql, typeSql } from "@/lib/pages/page-types";
 import { UUID, isPageOf } from "@/lib/pages/read";
 import { resolveMapping, type MappingDecision, type Target } from "../mapping";
 import {
@@ -55,6 +56,8 @@ export type StoredPageMapping = {
   decisions: MappingDecision[];
   /** The active page types of the workspace in their order. */
   active: Target[];
+  /** That of a page without a label, null in a workspace without one like that. */
+  plainType: string | null;
   /** What the source names, with the number of pages. */
   types: { source: string; pages: number }[];
 };
@@ -71,7 +74,8 @@ export async function selectPageMapping(
             i.type_mapping AS decisions,
             (SELECT COALESCE(json_agg(json_build_object('id', t.id, 'name', t.name)
                                       ORDER BY t.position, t.id), '[]'::json)
-               FROM page_type t WHERE t.workspace_id = i.workspace_id AND t.active) AS active,
+               FROM ${pageTypesSql("i.workspace_id")} t WHERE t.active) AS active,
+            ${typeSql("i.workspace_id", "'{}'::uuid[]")} AS "plainType",
             (SELECT COALESCE(json_agg(x), '[]'::json)
                FROM (SELECT source_type AS source, count(*) AS pages FROM page_import_item
                       WHERE import_id = i.id AND source_type IS NOT NULL
@@ -140,7 +144,7 @@ export async function changePageMapping(
   input: {
     version: number;
     types?: TypeDecision[];
-    /** null: the first active one. */
+    /** null: that of a page without a label. */
     defaultType?: string | null;
     /** null: the top of the place. */
     parentId?: string | null;

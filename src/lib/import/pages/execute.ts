@@ -536,7 +536,7 @@ async function addPage(
   const created = await createPage(
     actor,
     { kind: place.kind, id: place.placeId },
-    { title, type: item.type!, parentId: parent.id },
+    { title, type: item.type, parentId: parent.id },
   );
   if (created.status === "invalid") {
     return rejected(

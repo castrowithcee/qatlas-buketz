@@ -27,7 +27,7 @@ function jsonSchema(
 function parameters(object: z.ZodObject, location: "path" | "query"): Json[] {
   return Object.entries(object.shape).map(([name, field]) => {
     const schema = jsonSchema(field as z.ZodType, "input");
-    const { description, ...rest } = schema;
+    const { description, deprecated, ...rest } = schema;
     return {
       name,
       in: location,
@@ -35,6 +35,7 @@ function parameters(object: z.ZodObject, location: "path" | "query"): Json[] {
         location === "path" ||
         !(field as z.ZodType).safeParse(undefined).success,
       ...(description ? { description } : {}),
+      ...(deprecated ? { deprecated } : {}),
       schema: rest,
     };
   });
@@ -188,6 +189,7 @@ function operation(endpoint: Endpoint): Json {
         ? [`Counts against the limit "${endpoint.limit}" as well.`]
         : []),
     ].join(" "),
+    ...(endpoint.deprecated ? { deprecated: true } : {}),
     ...(all.length > 0 ? { parameters: all } : {}),
     ...(body
       ? {

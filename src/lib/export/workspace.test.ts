@@ -283,6 +283,7 @@ const blocksOf = (text: string) => ({
   contentUnreadable: false,
 });
 vi.mock("@/lib/pages", () => ({
+  listPageTypes: async () => page(entry),
   listPagesForExport: async () =>
     page(
       {

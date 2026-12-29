@@ -22,6 +22,7 @@ import {
   TEAMSPACE_NAME_MAX_LENGTH,
 } from "@/lib/teamspaces/rules";
 import { versionField, type Endpoint } from "../contract";
+import { anyOf, orNone } from "../params";
 import { fieldsParam, listQuery } from "../query";
 import { mentionFormat } from "./mention-format";
 import { actorSchema, entryOrder, versionNumber } from "./aufgaben";
@@ -96,12 +97,18 @@ const pageShape = {
     .nullable()
     .meta({ description: "null for a top page of its place." }),
   title: z.string(),
-  type: z.uuid().meta({
-    description: "Entry of the catalog page-types of the workspace.",
+  labels: z.array(z.uuid()).meta({
+    description:
+      "Entries of the catalog labels of the workspace, in its order, inactive ones too.",
+  }),
+  type: z.uuid().nullable().meta({
+    deprecated: true,
+    description:
+      "Use labels. The first of them as an entry of the catalog page-types, without any the type of pages without a label, null in a workspace that has none.",
   }),
   protection: z.enum(PAGE_PROTECTIONS).meta({
     description:
-      "locked: against changes by mistake. Title, type, content, symbol and the views of bases made for the page cannot be changed by anybody, an attempt answers 409 page_locked. restricted: only the people and groups on its list change it, for all others that answers 403 page_restricted. Where a page is both, those on the list get locked and all others restricted. Only of the page itself: GET /api/v1/pages/{pageId}/protection also tells of a page above that covers it. Other states may be added.",
+      "locked: against changes by mistake. Title, labels, content, symbol and the views of bases made for the page cannot be changed by anybody, an attempt answers 409 page_locked. restricted: only the people and groups on its list change it, for all others that answers 403 page_restricted. Where a page is both, those on the list get locked and all others restricted. Only of the page itself: GET /api/v1/pages/{pageId}/protection also tells of a page above that covers it. Other states may be added.",
   }),
   version: z
     .int()
@@ -112,7 +119,8 @@ const pageShape = {
   }),
   hasChildren: z.boolean().meta({ description: "Whether it has subpages." }),
   updatedOn: z.string().meta({
-    description: "Date of the last change of title or type in UTC, YYYY-MM-DD.",
+    description:
+      "Date of the last change of title or labels in UTC, YYYY-MM-DD.",
   }),
   createdOn: z
     .string()
@@ -201,28 +209,36 @@ export const pageListQuerySchema = listQuery(
     description:
       "The children of this page of the place. Without it the top pages of the place.",
   }),
-  type: z
-    .string()
-    .transform((list) => list.split(","))
-    .pipe(z.array(z.uuid()).max(50))
-    .optional()
-    .meta({
-      description: "Only pages of this type. Comma separated: any of them.",
-    }),
+  label: anyOf(
+    orNone,
+    "Only pages with this label, none for those without any.",
+  ),
+  type: anyOf(
+    z.uuid(),
+    "Use label. Only pages that have the label of this page type.",
+  ).meta({ deprecated: true }),
 });
 
 export const titleField = z.string().meta({
   description: `1 to ${PAGE_TITLE_MAX_LENGTH} characters after trimming, in one line.`,
 });
-const typeField = z
-  .uuid()
-  .meta({ description: "An active page type of the workspace." });
+const labelsField = z.array(z.uuid()).max(100).optional();
+const typeField = z.uuid().nullable().optional();
+const IGNORED_TYPE = "Does not count when labels are sent.";
+/** Of a new page. */
+const newLabelsShape = {
+  labels: labelsField.meta({ description: "Active labels of the workspace." }),
+  type: typeField.meta({
+    deprecated: true,
+    description: `Use labels. An active page type of the workspace, whose label the page gets. ${IGNORED_TYPE}`,
+  }),
+};
 const contentField = z.string().meta({
   description: `Markdown without the title, at most ${CONTENT_MAX_BYTES} bytes as UTF-8, otherwise 413. ${mentionFormat("/api/v1/pages/{pageId}/mentionable")} An account it does not list is refused like any other object that is not seen.`,
 });
 export const pageCreationSchema = z.strictObject({
   title: titleField,
-  type: typeField,
+  ...newLabelsShape,
   content: contentField.default(""),
   parentId: z.uuid().nullable().optional().meta({
     description:
@@ -238,11 +254,19 @@ export const pageChangeSchema = z
   .strictObject({
     version: versionField,
     title: titleField.optional(),
-    type: typeField.optional(),
+    labels: labelsField.meta({
+      description:
+        "All labels of the page, replacing the previous ones. Added ones must be active.",
+    }),
+    type: typeField.meta({
+      deprecated: true,
+      description: `Use labels. An active page type of the workspace. Its label takes the place of the one that was the type of the page, all others stay. ${IGNORED_TYPE}`,
+    }),
   })
   .refine(
-    ({ title, type }) => title !== undefined || type !== undefined,
-    "Send 'title' or 'type'.",
+    ({ title, labels, type }) =>
+      title !== undefined || labels !== undefined || type !== undefined,
+    "Send 'title' or 'labels'.",
   );
 
 export const pageProtectionChangeSchema = z.strictObject({
@@ -324,10 +348,7 @@ export const pageCreatedSchema = pageSchema.extend(notesShape);
 // Not the one of the files contract, which imports this module.
 export const pageFromFileParamsSchema = z.object({ fileId: z.uuid() });
 export const pageFromFileSchema = z.strictObject({
-  type: typeField.optional().meta({
-    description:
-      "An active page type of the workspace. Without it the first one of the catalog.",
-  }),
+  ...newLabelsShape,
   parentId: z.uuid().nullable().optional().meta({
     description:
       "Makes it a subpage of this page of the place of the file. It stands at the end of its level.",
@@ -439,6 +460,7 @@ const pageVersionShape = {
       "Rises with every version of the page and may leave numbers out. Not the version needed to change the page.",
   }),
   title: z.string(),
+  labels: pageShape.labels,
   type: pageShape.type,
   reason: z.enum(VERSION_REASONS).meta({
     description:
@@ -500,6 +522,7 @@ export const pageVersionCompareQuerySchema = z.strictObject({
 const comparedVersion = z.object({
   number: z.int(),
   title: z.string(),
+  labels: pageShape.labels,
   type: pageShape.type,
 });
 const comparedHtml = z.string().nullable();
@@ -577,6 +600,7 @@ export const pageVersionRestoredSchema = z.object({
   ...writtenShape,
   version: pageShape.version,
   title: z.string(),
+  labels: pageShape.labels,
   type: pageShape.type,
 });
 
@@ -751,6 +775,7 @@ export const pagePlacePreviewSchema = z.object({
 export const trashedPageShape = {
   id: z.uuid(),
   title: z.string(),
+  labels: pageShape.labels,
   type: pageShape.type,
   deletedAt: z.string().nullable().meta({
     description:
@@ -1172,8 +1197,8 @@ export const projektwissenEndpoints: Endpoint[] = [
   {
     method: "PATCH",
     path: PAGE,
-    summary: "Change title or type of a page",
-    description: `Needs the permission to edit in its place. What is not sent stays. Every change adds a version, sending what is already there adds none. With a token the step is also saved among the versions of the page, at once or when the page rests. ${NOT_LOCKED}`,
+    summary: "Change title or labels of a page",
+    description: `Needs the permission to edit in its place. What is not sent stays. A label that became inactive can stay, but not be chosen anew. Every change adds a version, sending what is already there adds none. With a token the step is also saved among the versions of the page, at once or when the page rests. ${NOT_LOCKED}`,
     params: pageParamsSchema,
     body: pageChangeSchema,
     responses: { 200: pageSchema },
@@ -1194,7 +1219,7 @@ export const projektwissenEndpoints: Endpoint[] = [
     method: "PUT",
     path: `${PAGE}/editors`,
     summary: "Restrict a page to certain people",
-    description: `Only these accounts and groups change the page from now on: title, type, content, symbol, place, deletion and earlier versions. All others go on to read it, also whoever manages the place. The list gives nobody the right to edit. An empty one leaves the page to nobody. Sending it again replaces the list. ${BY_A_MANAGER} It is not necessary to be on the list. ${RESTRICTED_LEAVES} 400 when one of them is unknown, hidden or may not edit. Ends a lock. Returns the page without its content.`,
+    description: `Only these accounts and groups change the page from now on: title, labels, content, symbol, place, deletion and earlier versions. All others go on to read it, also whoever manages the place. The list gives nobody the right to edit. An empty one leaves the page to nobody. Sending it again replaces the list. ${BY_A_MANAGER} It is not necessary to be on the list. ${RESTRICTED_LEAVES} 400 when one of them is unknown, hidden or may not edit. Ends a lock. Returns the page without its content.`,
     params: pageParamsSchema,
     body: pageEditorsSchema,
     responses: { 200: pageSchema },
@@ -1353,7 +1378,7 @@ export const projektwissenEndpoints: Endpoint[] = [
     method: "POST",
     path: PAGE_VERSIONS,
     summary: "Save a version of a page",
-    description: `Saves the current title, type and content under a name, also when nothing changed since the last version. ${VERSION_RIGHTS} Also needs the one to edit. Changes neither version nor revision of the page.`,
+    description: `Saves the current title, labels and content under a name, also when nothing changed since the last version. ${VERSION_RIGHTS} Also needs the one to edit. Changes neither version nor revision of the page.`,
     params: pageParamsSchema,
     body: pageVersionCreationSchema,
     responses: { 201: pageVersionSchema },
@@ -1373,7 +1398,7 @@ export const projektwissenEndpoints: Endpoint[] = [
     method: "GET",
     path: `${PAGE_VERSIONS}/compare`,
     summary: "What differs between two versions of a page",
-    description: `Block by block: new, removed, moved and changed ones, texts word by word. Marks, attributes, title and type count as well. Blocks are the same if they have the same ID. Those of a version that holds Markdown text are found by their content. Objects show their current title, and only if the account may see them. ${VERSION_RIGHTS}`,
+    description: `Block by block: new, removed, moved and changed ones, texts word by word. Marks, attributes, title and labels count as well. Blocks are the same if they have the same ID. Those of a version that holds Markdown text are found by their content. Objects show their current title, and only if the account may see them. ${VERSION_RIGHTS}`,
     params: pageParamsSchema,
     query: pageVersionCompareQuerySchema,
     responses: { 200: pageComparisonSchema },
@@ -1383,7 +1408,7 @@ export const projektwissenEndpoints: Endpoint[] = [
     method: "POST",
     path: `${PAGE_VERSIONS}/{number}/restore`,
     summary: "Restore a version of a page",
-    description: `Brings back content, title and type as a new change, and no version goes away. What it replaces is saved as a version first, unless it is one already. The answer to an older revision is that of PUT ${PAGE_CONTENT}: changes that others made since are joined or refused with 409 block_conflict. A type that is not active any more does not come back, the page keeps its current one. References to objects the account does not see come back as they were and read as not available. ${NOT_LOCKED} ${VERSION_RIGHTS} Also needs the one to edit. The answer holds IDs, never content.`,
+    description: `Brings back content, title and labels as a new change, and no version goes away. What it replaces is saved as a version first, unless it is one already. The answer to an older revision is that of PUT ${PAGE_CONTENT}: changes that others made since are joined or refused with 409 block_conflict. A label that is not active any more does not come back, unless the page still has it. If none of them can, the page keeps those it has. References to objects the account does not see come back as they were and read as not available. ${NOT_LOCKED} ${VERSION_RIGHTS} Also needs the one to edit. The answer holds IDs, never content.`,
     params: pageVersionParamsSchema,
     body: pageVersionRestorationSchema,
     responses: { 200: pageVersionRestoredSchema },

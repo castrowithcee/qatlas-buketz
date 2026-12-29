@@ -5,6 +5,7 @@ import { pageHistoryItem } from "./page-history-data";
 const entry = (rest: Partial<PageHistoryEntry>): PageHistoryEntry => ({
   number: 4,
   title: "Neu",
+  labels: ["l"],
   type: "plan",
   reason: "change",
   name: null,
@@ -14,18 +15,26 @@ const entry = (rest: Partial<PageHistoryEntry>): PageHistoryEntry => ({
   createdAt: "2026-12-24T11:00:00.000Z",
   hasContent: false,
   isFirst: false,
-  before: { title: "Neu", type: "plan" },
+  before: { title: "Neu", labels: ["l"], type: "plan" },
   ...rest,
 });
 const item = (rest: Partial<PageHistoryEntry>) =>
-  pageHistoryItem(entry(rest), (id) => id.toUpperCase());
+  pageHistoryItem(entry(rest), (id) => id!.toUpperCase());
 
 describe("pageHistoryItem", () => {
   it("names title and type before and after", () => {
-    expect(item({ before: { title: "Alt", type: "bericht" } })).toMatchObject({
+    const before = { title: "Alt", labels: ["m"], type: "bericht" };
+    expect(item({ before })).toMatchObject({
       kind: "details",
       text: "hat den Titel von „Alt“ auf „Neu“ geändert und den Typ von „BERICHT“ auf „PLAN“ geändert",
       version: undefined,
+    });
+  });
+
+  it("tells of other labels beside the first one", () => {
+    const before = { title: "Neu", labels: ["l", "m"], type: "plan" };
+    expect(item({ before })).toMatchObject({
+      text: "hat die Etiketten geändert",
     });
   });
 
@@ -51,7 +60,7 @@ describe("pageHistoryItem", () => {
   it("takes an entry behind a hidden one neither for the first nor for more than it is", () => {
     expect(item({ before: null })).toMatchObject({
       kind: "details",
-      text: "hat den Titel oder den Typ geändert",
+      text: "hat den Titel oder die Etiketten geändert",
       alone: false,
     });
     expect(item({ hasContent: true, before: null })).toMatchObject({

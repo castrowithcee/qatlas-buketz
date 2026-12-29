@@ -160,7 +160,7 @@ export function TypeSheet(props: SheetProps) {
           label={`Typ von „${page.title}“`}
           name="type"
           options={known.types}
-          defaultValue={known.page.type}
+          defaultValue={known.page.type ?? undefined}
         />
       )}
     </FormSheet>

@@ -1,6 +1,7 @@
 import type { PoolClient } from "pg";
 import { FILE_WITH_VERSION } from "@/lib/files/shown";
-import { isPageOf } from "@/lib/pages/read";
+import { typeSql } from "@/lib/pages/page-types";
+import { PAGE_LABEL_IDS, isPageOf } from "@/lib/pages/read";
 import type { PageLinks } from "./analyze";
 import {
   compareFile,
@@ -39,8 +40,9 @@ type Context = {
   keepOriginals: boolean;
   /** By the name in the source, null for one without a counterpart. */
   types: ReadonlyMap<string, string | null>;
-  /** Null when the types were decided before. */
   defaultType: string | null;
+  /** Whether the types were decided before. */
+  isDecided: boolean;
   standings: ReadonlyMap<number, Standing>;
   /** Pages and files of the collection by their key in a link. */
   numbers: ReadonlyMap<string, number>;
@@ -118,10 +120,9 @@ const prepare = (
       ) {
         throw new PageImportFailure("parent_missing");
       }
-      const found =
-        active.find(({ id }) => id === mapping.defaultType) ?? active[0];
-      if (!found) throw new PageImportFailure("no_page_type");
-      defaultType = found.id;
+      defaultType =
+        active.find(({ id }) => id === mapping.defaultType)?.id ??
+        mapping.plainType;
     }
     const { rows } = await client.query<
       Omit<Row, "known" | "isFolder"> & {
@@ -155,6 +156,7 @@ const prepare = (
         ).map(({ source, target }) => [source, target]),
       ),
       defaultType,
+      isDecided: isExecuted,
       standings: standingsOf(
         rows.map(({ knownId, trashed, ...row }) => ({
           ...row,
@@ -203,7 +205,7 @@ export async function selectCurrent(
   ids: string[],
 ): Promise<Map<string, CurrentObject>> {
   const pages = await client.query<CurrentObject>(
-    `SELECT p.id, p.title, p.version, p.type_id AS type, p.parent_id AS "parentId",
+    `SELECT p.id, p.title, p.version, ${typeSql("p.workspace_id", PAGE_LABEL_IDS)} AS type, p.parent_id AS "parentId",
             h.revision, NULL AS sha256
        FROM page p JOIN page_head h ON h.page_id = p.id WHERE p.id = ANY ($1::uuid[])`,
     [ids],
@@ -254,7 +256,7 @@ async function comparePart(
     const type =
       kind !== "page"
         ? null
-        : context.defaultType === null
+        : context.isDecided
           ? item.type
           : (mapped ?? context.defaultType);
     const above =
@@ -266,7 +268,7 @@ async function comparePart(
           ? comparePage(
               {
                 title: item.title,
-                type: type!,
+                type,
                 sha256: item.sha256,
                 parentId: above
                   ? "id" in above
