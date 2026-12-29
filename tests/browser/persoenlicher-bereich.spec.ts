@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { addPerson } from "./choose-option";
 import {
   addPage,
   choosePlace,
@@ -88,10 +89,9 @@ INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id)
   await expect(page).toHaveURL(new RegExp(`${area}/seiten/.+`));
 
   await goTo(page, `${area}/einstellungen/personen`);
-  const who = page.getByLabel("Person hinzufügen", { exact: true });
+  const who = page.getByRole("button", { name: "Person hinzufügen" });
   await hydrated(who);
-  await who.fill(colleague.email);
-  await who.press("Enter");
+  await addPerson(who, colleague.name.slice(0, 12));
   await page.getByRole("button", { name: "Zugriff bestätigen" }).press("Enter");
   await expect(page.getByText("Person hinzugefügt.")).toBeVisible();
   await expect(page.getByRole("list", { name: "Zugriff" })).toContainText(

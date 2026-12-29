@@ -15,6 +15,20 @@ export const GONE = "Diesen Eintrag gibt es hier nicht mehr.";
 const counted = (count: number, one: string, many: string) =>
   `${count.toLocaleString("de-DE")} ${count === 1 ? one : many}`;
 
+/** The names in cells for a person, each once. Who has them is found out on the server. */
+export const pastedNames = (
+  rows: string[][],
+  cells: EntryField[],
+): string[] => [
+  ...new Set(
+    rows.flatMap((row) =>
+      cells.flatMap(({ type }, column) =>
+        type === "person" ? row[column]?.trim() || [] : [],
+      ),
+    ),
+  ),
+];
+
 /**
  * What pasted cells change, value by value: the valid ones become jobs, every other one a problem
  * that names its place, its text and the reason.
@@ -38,6 +52,7 @@ export function planCells({
   presets: Texts;
   /** All of the table. */
   fields: EntryField[];
+  /** Everybody with one of the pasted names, and whom the entries name. */
   people: BasePerson[];
 }): { jobs: Job[]; problems: Problem[]; notes: string[] } {
   const jobs: Job[] = [];

@@ -537,18 +537,19 @@ export function getAccessTotals(
   });
 }
 
-/** For the list of the members: the numbers of listAccessPeople by account. Whoever has no access is missing. */
+/** For these of the members: the numbers of listAccessPeople by account. Whoever has no access is missing. */
 export function getMemberAccessCounts(
   actor: Actor,
   workspaceId: string,
+  accountIds: string[],
 ): Promise<
   { status: "ok"; counts: ReadonlyMap<string, AccessCounts> } | Refused
 > {
   return reviewing(actor, workspaceId, async (client) => {
     const counts = await ask<Record<string, AccessCounts>>(
       client,
-      "read_access_counts($1)",
-      [workspaceId],
+      "read_access_counts($1, $2::uuid[])",
+      [workspaceId, accountIds],
     );
     return { status: "ok" as const, counts: new Map(Object.entries(counts)) };
   });

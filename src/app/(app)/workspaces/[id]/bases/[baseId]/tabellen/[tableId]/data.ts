@@ -10,8 +10,8 @@ import {
   listBaseFieldOptions,
   listBaseFields,
   listLackingBaseFields,
-  listBasePeople,
   listBaseViews,
+  nameBasePeople,
   readBaseChart,
   readBaseEntries,
   resolveAllBaseOptions,
@@ -425,6 +425,14 @@ async function loadOffset(
 
 const PEOPLE = ["person", "created_by", "updated_by"];
 
+/** Whom the fields of a new entry start with. */
+export const defaultPeople = (
+  fields: Pick<EntryField, "type" | "defaultValue">[],
+): string[] =>
+  fields.flatMap(({ type, defaultValue }) =>
+    type === "person" && typeof defaultValue === "string" ? defaultValue : [],
+  );
+
 /** The accounts that the entries and groups name. */
 function namedIn(
   fields: Fields,
@@ -543,9 +551,7 @@ export async function answerRequest(
     ...(request.chart && { chart: charted?.chart }),
   };
   const named = namedIn(fields, drawn, answer);
-  const people =
-    named.length > 0 ? await listBasePeople(actor, baseId, named) : [];
-  return { ...answer, people: people.filter(({ id }) => named.includes(id)) };
+  return { ...answer, people: await nameBasePeople(actor, baseId, named) };
 }
 
 export type FirstEntries = {
@@ -554,7 +560,7 @@ export type FirstEntries = {
   windows: BaseEntry[][];
   /** As in firstPages. */
   byLane?: boolean;
-  /** Whom the page can name: who sees the base and whom the entries, groups and filter name. */
+  /** Whom the entries, groups, filter and defaults name. All others are searched. */
   people: BasePerson[];
   /** The one that the address names. Null when the table has none, whatever the reason. */
   entry?: BaseEntry | null;
@@ -570,14 +576,20 @@ const peopleFor = (
   shown: EntryField[],
   first: Omit<FirstEntries, "people">,
 ) =>
-  listBasePeople(actor, baseId, [
-    ...new Set([
+  nameBasePeople(
+    actor,
+    baseId,
+    [
       ...namedIn(shown, options, first),
+      // resolveBaseOptions left out everybody who neither sees the base nor stands in an entry.
       ...namedPeople(options.filter, shown).map(({ accountId }) => accountId),
-      // A new entry names whoever adds it.
+    ],
+    [
+      // A new entry names whoever adds it, and gets its defaults.
       actor.accountId,
-    ]),
-  ]);
+      ...defaultPeople(shown),
+    ],
+  );
 
 /** What the server renders. Null when the actor does not see the table. */
 export async function loadFirst(

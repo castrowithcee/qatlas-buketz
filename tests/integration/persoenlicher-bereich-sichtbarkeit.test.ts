@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { endpoints } from "@/lib/api/endpoints";
+import { findPeople } from "@/lib/people";
 import { addPersonalMember, removePersonalMember } from "@/lib/personal";
 import {
   getSearchChoices,
@@ -493,7 +494,12 @@ describe("a guest who is invited", () => {
     expect(choices.places.map(({ id, name }) => [id, name])).toEqual([
       [area, "Persönlicher Bereich von Konto member"],
     ]);
-    expect(choices.people.map(({ id }) => id).sort()).toEqual(
+    const people = await findPeople(
+      actor("guest"),
+      { kind: "search_filter" },
+      { limit: 100 },
+    );
+    expect(people!.items.map(({ id }) => id).sort()).toEqual(
       [ids.member, ids.friend, ids.guest].sort(),
     );
     const hits = await ok<{

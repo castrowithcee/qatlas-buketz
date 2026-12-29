@@ -22,12 +22,13 @@ import { readFieldValue } from "@/app/_ui/field-value";
 import { Notice } from "@/app/_ui/form";
 import { offerUndo } from "@/app/_ui/undo";
 import { isItemOver } from "@/app/_ui/item-view";
+import { noteName } from "@/app/_ui/picked-people";
 import { baseFieldsPath, baseTablePath } from "@/lib/auth/routes";
 import type { BaseEntry } from "@/lib/bases";
 import { MAX_WRITTEN_ENTRIES } from "@/lib/bases/rules";
 import type { BaseViewOptions } from "@/lib/bases/view-options";
 import { holdsNoValue } from "@/lib/fields/value";
-import { duplicateEntryAction } from "../../../entry-actions";
+import { duplicateEntryAction, findNamedAction } from "../../../entry-actions";
 import { useOfferMainAction } from "../../main-action";
 import type { FirstEntries } from "./data";
 import { EntryBoard } from "./entry-board";
@@ -48,7 +49,7 @@ import type { Behind, Lane } from "./lanes";
 import { linesOf, pageOf, placesOn, type Section } from "./lines";
 import { moveEntry } from "./move-entry";
 import { NewEntry } from "./new-entry";
-import { planCells } from "./paste";
+import { pastedNames, planCells } from "./paste";
 import { presetsOf } from "./presets";
 import { ReportBox, type Report } from "./report";
 import {
@@ -101,7 +102,10 @@ const loaderOf =
     if (!response.ok || response.redirected) {
       throw new Error(`Entries answered ${response.status}`);
     }
-    return (await response.json()) as EntriesAnswer;
+    const answer = (await response.json()) as EntriesAnswer;
+    // Also of entries that are not kept, such as those chosen out of sight.
+    answer.people.forEach(noteName);
+    return answer;
   };
 
 const BUSY = "Hier wird noch gespeichert. Versuche es gleich erneut.";
@@ -571,16 +575,23 @@ export function EntryTable({
     void change(async () => {
       const entries = await windows.collect(places);
       const columns = cells.slice(left, isOne ? right + 1 : undefined);
+      const rows = isOne
+        ? entries.map(() => columns.map(() => pasted[0]![0]!))
+        : pasted;
+      const names = pastedNames(rows, columns);
+      const found = names.length > 0 ? await findNamedAction(place, names) : [];
+      if (!found) throw new Error("The names were not looked up");
       return planCells({
-        rows: isOne
-          ? entries.map(() => columns.map(() => pasted[0]![0]!))
-          : pasted,
+        rows,
         entries,
         cells: columns,
         canAdd: isOwnOrder,
         presets: presetsFor() ?? {},
         fields,
-        people,
+        people: [
+          ...found,
+          ...people.filter(({ id }) => !found.some((one) => one.id === id)),
+        ],
       });
     });
   }

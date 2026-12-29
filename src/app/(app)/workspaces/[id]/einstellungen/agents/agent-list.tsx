@@ -60,9 +60,8 @@ export type AgentRow = {
 
 type Shared = {
   workspaceId: string;
-  people: Person[];
   /** The acting account, the first choice for who is responsible. */
-  accountId: string;
+  account: Person;
 };
 
 export function NewWorkspaceAgentButton(props: Shared) {
@@ -84,8 +83,7 @@ export function NewWorkspaceAgentButton(props: Shared) {
 
 function AgentForm({
   workspaceId,
-  people,
-  accountId,
+  account,
   agent,
   onDone,
 }: Shared & { agent?: AgentRow; onDone: () => void }) {
@@ -102,7 +100,7 @@ function AgentForm({
       name: [agent?.name ?? ""],
       description: [agent?.description ?? ""],
       // Nobody is chosen for an agent that lost the responsible person.
-      responsibleId: [agent ? (agent.responsible?.id ?? "") : accountId],
+      responsibleId: [agent ? (agent.responsible?.id ?? "") : account.id],
     } as Record<string, string[]>,
     { answer: state, unsaved: state?.entered, fields: (values) => values },
   );
@@ -130,10 +128,13 @@ function AgentForm({
       <Select
         label="Verantwortlich"
         name="responsibleId"
-        options={[
-          ...(agent && !agent.responsible ? [{ id: "", name: "Niemand" }] : []),
-          ...people,
-        ]}
+        options={
+          agent && !agent.responsible ? [{ id: "", name: "Niemand" }] : []
+        }
+        people={{
+          scope: { kind: "agent_responsible", workspaceId },
+          known: agent?.responsible ? [agent.responsible, account] : [account],
+        }}
         defaultValue={shown.responsibleId![0]}
       />
       {state && <Notice tone="error">{state.message}</Notice>}

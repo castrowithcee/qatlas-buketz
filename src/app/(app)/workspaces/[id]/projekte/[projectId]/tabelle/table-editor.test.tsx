@@ -9,6 +9,7 @@ import {
   within,
 } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { finderOf, WithPeople } from "@/app/_ui/people-test";
 import { dropUnsent } from "@/app/_ui/use-save";
 import type { FieldType, FieldValue } from "@/lib/fields/value";
 import type { ValueAnswer } from "../aufgaben/actions";
@@ -74,6 +75,7 @@ const source = {
   types: [entry("bug", "Fehler")],
   labels: [entry("red", "Rot"), entry("blue", "Blau")],
   sections: [],
+  peopleScope: { kind: "search_filter" },
   people: [
     { id: "me", name: "Anna" },
     { id: "former", name: "Früher" },
@@ -115,39 +117,42 @@ const taskOf = (id: string, more: Partial<TableTask> = {}) =>
     ...more,
   }) as TableTask;
 
+const find = finderOf([
+  { id: "me", name: "Anna" },
+  { id: "bela", name: "Bela" },
+]);
 const table = (
   groups: Record<string, TableTask[]>,
   fields: string[] | null = null,
   canEdit = true,
   quickAdd: QuickAddOptions | null = null,
 ) => (
-  <TaskTable
-    place={{
-      workspaceId: "w",
-      path: "/workspaces/w/projekte/p",
-      projectId: "p",
-      projects: {
-        p: {
-          canEdit,
-          members: [{ id: "me", name: "Anna", assignable: true }],
+  <WithPeople find={find}>
+    <TaskTable
+      place={{
+        workspaceId: "w",
+        path: "/workspaces/w/projekte/p",
+        projectId: "p",
+        projects: {
+          p: { canEdit, members: [] },
         },
-      },
-      moveProjects: [],
-    }}
-    source={source}
-    options={{ ...DEFAULT_VIEW, group: "status", fields }}
-    more={[]}
-    quickAdd={quickAdd}
-    groups={Object.entries(groups).map(([key, tasks]) => ({
-      key,
-      name: key,
-      value: key,
-      filter: {},
-      count: tasks.length,
-      more: false,
-      tasks,
-    }))}
-  />
+        moveProjects: [],
+      }}
+      source={source}
+      options={{ ...DEFAULT_VIEW, group: "status", fields }}
+      more={[]}
+      quickAdd={quickAdd}
+      groups={Object.entries(groups).map(([key, tasks]) => ({
+        key,
+        name: key,
+        value: key,
+        filter: {},
+        count: tasks.length,
+        more: false,
+        tasks,
+      }))}
+    />
+  </WithPeople>
 );
 const cell = (id: string) =>
   document.querySelector<HTMLElement>(`[data-cell="${id}"]`)!;
@@ -162,9 +167,13 @@ async function choose(label: string, name: string) {
     hidden: true,
   });
   await act(async () => {});
-  const entry = within(list)
-    .getAllByRole("option", { hidden: true })
-    .find(({ textContent }) => textContent === name)!;
+  const entry = await waitFor(() => {
+    const found = within(list)
+      .getAllByRole("option", { hidden: true })
+      .find(({ textContent }) => textContent === name);
+    expect(found).toBeDefined();
+    return found!;
+  });
   fireEvent.click(entry);
 }
 const type = (value: string) => {
@@ -319,6 +328,8 @@ describe("a cell", () => {
     ["status", "status", "Status", "Fertig", "done", "Fertig"],
     ["typ", "type", "Typ", "Fehler", "bug", "Fehler"],
     ["zustaendig", "assignee", "Zuständig", "AAnna", "me", "Anna"],
+    // Somebody whom nothing on the page has named.
+    ["zustaendig", "assignee", "Zuständig", "BBela", "bela", "Bela"],
     ["prioritaet", "priority", "Priorität", "Hoch", "high", "Hoch"],
     ["feld.checkbox", "field.checkbox", "F-checkbox", "Nein", "false", "Nein"],
     [
@@ -705,7 +716,7 @@ describe("the rows", () => {
   });
 
   it("take a new task at the end of a group, which stays without fitting", async () => {
-    const quickAdd = { assignees: [], priorities: [], required: [] };
+    const quickAdd = { priorities: [], required: [] };
     const show = (tasks: TableTask[]) =>
       table({ open: tasks }, ["typ"], true, quickAdd);
     const { rerender } = render(show([taskOf("t")]));

@@ -24,6 +24,8 @@ import {
   saveRoleAction,
   type AddAccessState,
 } from "./place-access-actions";
+import { PeopleButton } from "./people-button";
+import { groupOptions } from "./people-search";
 import type { AccessEntry } from "./place-access-text";
 import { flatList } from "./property";
 import { SaveBar, SaveMark } from "./save-state";
@@ -32,70 +34,73 @@ import { outcomeOf, projectKey, useSave } from "./use-save";
 
 type Place = { kind: PlaceKind; id: string };
 
-/** Adds a person or group through one input: first it says who gets access, then with a role. */
+/** Adds a person or group: first it says who gets access, then with a role. */
 export function AddAccess({
   place,
   groups,
   peopleOnly = false,
 }: {
   place: Place;
-  /** Names of the groups that can still be added. */
-  groups: string[];
+  /** Those that can still be added. */
+  groups: { id: string; name: string }[];
   /** A project or base in a personal area takes no groups. */
   peopleOnly?: boolean;
 }) {
   const [state, action, pending] = useActionState(addAccessAction, null);
   const id = useId();
   const isPersonal = place.kind === "personal" || peopleOnly;
+  const label = isPersonal
+    ? "Person hinzufügen"
+    : "Person oder Gruppe hinzufügen";
   const candidate = state?.candidate;
-  const { shown, form } = useDraft("", {
-    answer: state,
-    unsaved: state?.entered,
-    fields: (next) => ({ who: [next] }),
-  });
   const notice = useRef<HTMLDivElement>(null);
   // What was confirmed is gone with its button.
   useEffect(() => {
     if (state?.notice?.tone === "info") notice.current!.focus();
   }, [state]);
+  function choose(who: string) {
+    const form = new FormData();
+    const sent = { ...placeInputs(place), who };
+    for (const [name, text] of Object.entries(sent)) form.set(name, text);
+    startTransition(() => action(form));
+  }
   return (
     <div className="flex flex-col gap-2.5 text-sm">
-      <form {...form} action={action} className="flex flex-wrap gap-2">
+      <PeopleButton
+        people={{
+          scope: { kind: "place_access", placeId: place.id },
+          besides: groupOptions(groups),
+          address: "E-Mail-Adresse",
+        }}
+        isBusy={pending}
+        onPick={choose}
+      >
+        {label}
+      </PeopleButton>
+      <form action={action} className="hidden flex-wrap gap-2 noscript:flex">
         <HiddenInputs values={placeInputs(place)} />
         <input
           name="who"
-          aria-label={
-            isPersonal ? "Person hinzufügen" : "Person oder Gruppe hinzufügen"
-          }
+          aria-label={label}
           aria-describedby={`${id}-hint`}
           placeholder={
             isPersonal ? "E-Mail-Adresse" : "E-Mail-Adresse oder Gruppe"
           }
-          list={`${id}-groups`}
-          defaultValue={shown}
+          defaultValue={state?.entered}
           autoComplete="off"
           autoCapitalize="none"
           required
           className={`${controlClass} flex-1 basis-48`}
         />
-        <datalist id={`${id}-groups`}>
-          {groups.map((name) => (
-            <option key={name} value={name} />
-          ))}
-        </datalist>
-        <Button type="submit" disabled={pending}>
-          Hinzufügen
-        </Button>
-        <p
-          id={`${id}-hint`}
-          className="text-muted w-full text-[0.8125rem] leading-[1.125rem]"
-        >
-          {isPersonal
-            ? "Personen aus dem Workspace über ihre E-Mail-Adresse."
-            : "Personen aus dem Workspace über ihre E-Mail-Adresse, Gruppen über ihren Namen."}{" "}
-          Bevor jemand Zugriff erhält, siehst du, wer dazukommt.
-        </p>
+        <Button type="submit">Hinzufügen</Button>
       </form>
+      <p
+        id={`${id}-hint`}
+        className="text-muted text-[0.8125rem] leading-[1.125rem]"
+      >
+        Suche nach dem Namen, der Gruppe oder der ganzen E-Mail-Adresse. Bevor
+        jemand Zugriff erhält, siehst du, wer dazukommt.
+      </p>
       {candidate && (
         <ConfirmAccess
           key={candidate.id}

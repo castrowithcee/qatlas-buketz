@@ -689,6 +689,16 @@ describe("a page that only others may change", () => {
 });
 
 describe("presence", () => {
+  it("knows whether there is a connection", async () => {
+    const session = open();
+    const isConnected = () => session.getState().presence?.isConnected();
+    await soon(() => expect(session.getState().doc).not.toBeNull());
+    expect(isConnected()).toBe(true);
+    service.close(COLLAB_CLOSE.restart);
+    await soon(() => expect(isConnected()).toBe(false));
+    await soon(() => expect(isConnected()).toBe(true));
+  });
+
   it("sets itself again after every connect, or the service would not take it", async () => {
     open();
     await soon(() => expect(Math.max(0, ...service.clocks)).toBeGreaterThan(0));

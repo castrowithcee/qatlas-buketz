@@ -50,6 +50,7 @@ const bar = (chosen: string[] | null, manages = true) => (
     path="/t"
     act={vi.fn()}
     fields={fields}
+    baseId="b"
     people={[]}
     managed={
       manages

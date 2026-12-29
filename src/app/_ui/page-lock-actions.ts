@@ -7,7 +7,7 @@ import { SIGNED_OUT } from "@/app/(app)/workspaces/[id]/projekte/[projectId]/auf
 import { getSessionActor } from "@/lib/auth/access";
 import {
   getPageProtection,
-  listPageEditorCandidates,
+  listPageEditorGroups,
   protectPage,
   restrictPage,
   unrestrictPage,
@@ -108,16 +108,16 @@ export async function changePageLockAction(
   );
 }
 
-/** Whom the account can put on the list of the page. */
-export async function loadPageEditorsAction(
+/** The groups that the account can put on the list of the page. The people are searched for. */
+export async function loadPageEditorGroupsAction(
   pageId: string,
-): Promise<{ candidates: LockPerson[] } | { message: string }> {
+): Promise<{ groups: LockPerson[] } | { message: string }> {
   const actor = await getSessionActor(await headers());
   if (!actor) return { message: SIGNED_OUT };
   const id = z.guid().safeParse(pageId);
   if (!id.success) return { message: INVALID };
-  const found = await listPageEditorCandidates(actor, id.data);
+  const found = await listPageEditorGroups(actor, id.data);
   return found.status === "ok"
-    ? { candidates: found.candidates }
+    ? { groups: found.groups }
     : { message: MANAGED[found.status] };
 }

@@ -19,7 +19,7 @@ import {
   type DisplayChoices,
   type DisplayOptions,
 } from "./display-options";
-import { BACK, filterLevel, setFilter } from "./filter-level";
+import { BACK, setFilter, useFilterLevel } from "./filter-level";
 import { Icon, type IconName } from "./icons";
 import { laneId } from "./lane";
 import { Menu, type MenuItem } from "./menu";
@@ -78,11 +78,13 @@ function FilterMenu<Options extends DisplayOptions>({
   className?: string;
 }) {
   const [opened, setOpened] = useState<string>();
-  const level = filterLevel({
+  const [isOpen, setOpen] = useState(false);
+  const level = useFilterLevel({
     choices,
     options,
     onChange,
     field: field ?? opened,
+    isOpen: isOpen || field === undefined,
     back: field ? undefined : "Alle Felder",
   });
   const count = activeFilters(options.filters, choices.filters).length;
@@ -123,7 +125,9 @@ function FilterMenu<Options extends DisplayOptions>({
       items={items}
       onSelect={select}
       searchable
+      lookup={level?.lookup}
       onToggle={(isOpen) => {
+        setOpen(isOpen);
         if (!isOpen) setOpened(undefined);
         onToggle?.(isOpen);
       }}
@@ -602,6 +606,7 @@ export function ViewMenus<Options extends DisplayOptions>({
           column !== undefined ||
           (hasColumns && choices.columns.length >= SEARCH_FROM)
         }
+        lookup={column !== undefined ? level.lookup : undefined}
         description={column !== undefined ? level.description : undefined}
         footer={column !== undefined && level.footer}
         onToggle={(isOpen) => {

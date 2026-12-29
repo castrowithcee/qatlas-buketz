@@ -88,7 +88,8 @@ export function ValueText({
   const id = values[control.name]?.[0];
   const choice =
     control.kind === "choice" &&
-    control.choices?.find((entry) => entry.id === id);
+    (control.choices?.find((entry) => entry.id === id) ??
+      (id && control.people && { id, name: text }));
   return choice ? (
     <ChoiceText control={control} choice={choice} statuses={statuses} />
   ) : (

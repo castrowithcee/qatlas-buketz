@@ -9,6 +9,7 @@ import {
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SafeMarkdown } from "@/app/(app)/workspaces/[id]/projekte/[projectId]/aufgaben/markdown";
+import { finderOf, WithPeople } from "../people-test";
 import { MentionTextarea } from "./mention-field";
 
 beforeEach(() => vi.useFakeTimers());
@@ -69,6 +70,25 @@ describe("MentionTextarea", () => {
     press("Enter");
     expect(field().value).toBe(`Hallo ${mention(ben)} `);
     expect(options()).toEqual([]);
+  });
+
+  it("asks for those chosen last, remembers who was, and shows what tells them apart", async () => {
+    localStorage.clear();
+    const search = vi.fn(async () => [{ ...anna, detail: "Vertrieb" }, ben]);
+    render(
+      <WithPeople find={finderOf([])}>
+        <Field search={search} />
+      </WithPeople>,
+    );
+    await type("@");
+    expect(search).toHaveBeenLastCalledWith("", []);
+    expect(options()[0]!.textContent).toBe("AnnaVertrieb");
+    press("Enter");
+    expect(field().value).toBe(`${mention(anna)} `);
+    await type("@");
+    expect(search).toHaveBeenLastCalledWith("", [anna.id]);
+    await type("@Be");
+    expect(search).toHaveBeenLastCalledWith("Be", []);
   });
 
   it("opens nothing within a word, and Escape closes only the list", async () => {

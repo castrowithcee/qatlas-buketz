@@ -4,6 +4,7 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
   within,
 } from "@testing-library/react";
 import {
@@ -15,6 +16,7 @@ import {
   it,
   vi,
 } from "vitest";
+import { finderOf, WithPeople } from "@/app/_ui/people-test";
 import { AppHead } from "./app-head";
 import { SeenAsNote } from "./seen-as";
 
@@ -42,26 +44,39 @@ const people = [
   { id: "mia", name: "Mia Brandt" },
   { id: "omar", name: "Omar Aziz" },
 ];
+const EVERYBODY = { id: "nobody", name: "Ohne Konto" };
 const showHead = (
-  seenAs?: { people: typeof people; personId: string | null },
+  seenAs?: { others?: typeof people; person: (typeof people)[number] | null },
   pageId: string | null = null,
 ) => {
   at.pageId = pageId;
   render(
-    <AppHead
-      {...{ name: "Lager", icon: null, color: null, leaveTo: "/raus" }}
-      pages={[
-        { id: "p", name: "Heute", icon: null, href: "/p" },
-        { id: "q", name: "Weine", icon: null, href: "/q" },
-      ]}
-      seenAs={seenAs && { ...address, ...seenAs }}
-    />,
+    <WithPeople find={finderOf(people)}>
+      <AppHead
+        {...{ name: "Lager", icon: null, color: null, leaveTo: "/raus" }}
+        pages={[
+          { id: "p", name: "Heute", icon: null, href: "/p" },
+          { id: "q", name: "Weine", icon: null, href: "/q" },
+        ]}
+        seenAs={seenAs && { ...address, others: [], ...seenAs }}
+      />
+    </WithPeople>,
   );
 };
 const trigger = () => screen.getByRole("button", { name: /^Ansehen als/ });
 const choices = () => screen.getAllByRole("menuitemradio");
+/** Those who have access are only asked for once it is open. */
+const open = async () => {
+  const menu = screen.getByLabelText("Ansehen als", {
+    selector: "[popover]",
+  });
+  fireEvent(menu, Object.assign(new Event("toggle"), { newState: "open" }));
+  await screen.findByRole("menuitemradio", { name: /Omar Aziz/ });
+};
 const choose = (name: string) =>
-  fireEvent.click(screen.getByRole("menuitemradio", { name }));
+  fireEvent.click(
+    screen.getByRole("menuitemradio", { name: new RegExp(`${name}$`) }),
+  );
 
 describe("the choice in the head of an app", () => {
   it("is only there for whoever has something to choose", () => {
@@ -70,9 +85,10 @@ describe("the choice in the head of an app", () => {
     expect(screen.queryByRole("button")).toBeNull();
   });
 
-  it("offers the own sight and those who have access, and stays on the page", () => {
-    showHead({ people, personId: null }, "q");
+  it("offers the own sight and those who have access, and stays on the page", async () => {
+    showHead({ person: null, others: [EVERYBODY] }, "q");
     expect(trigger().textContent).toBe("Ansehen als: Eigene Sicht");
+    await open();
     expect(
       choices().map((one) => [
         one.textContent,
@@ -80,8 +96,9 @@ describe("the choice in the head of an app", () => {
       ]),
     ).toEqual([
       ["Eigene Sicht", "true"],
-      ["Mia Brandt", "false"],
-      ["Omar Aziz", "false"],
+      ["Ohne Konto", "false"],
+      ["MBMia Brandt", "false"],
+      ["OAOmar Aziz", "false"],
     ]);
     choose("Omar Aziz");
     expect(at.push).toHaveBeenLastCalledWith(`${OWN}/ansehen-als/omar/q`);
@@ -93,24 +110,30 @@ describe("the choice in the head of an app", () => {
     ).toBe("page");
   });
 
-  it("names the person, and leads to another one and back", () => {
-    showHead({ people, personId: "mia" });
+  it("names the person, and leads to another one and back", async () => {
+    showHead({ person: people[0]! });
     expect(trigger().textContent).toBe("Ansehen als: Mia Brandt");
+    await open();
     choose("Omar Aziz");
     expect(at.push).toHaveBeenLastCalledWith(`${OWN}/ansehen-als/omar`);
     choose("Eigene Sicht");
     expect(at.push).toHaveBeenLastCalledWith(OWN);
   });
 
-  it("can be searched once there are many", () => {
-    const many = Array.from({ length: 30 }, (_, n) => ({
-      ...{ id: `p${n}`, name: `Person ${n}` },
-    }));
-    showHead({ people: many, personId: null });
-    fireEvent.change(screen.getByRole("searchbox"), {
-      target: { value: "person 29" },
-    });
-    expect(choices().map((one) => one.textContent)).toEqual(["Person 29"]);
+  it("finds somebody by typing, and nobody else with Enter", async () => {
+    showHead({ person: null });
+    await open();
+    const search = screen.getByRole("searchbox");
+    fireEvent.change(search, { target: { value: "xyz" } });
+    await screen.findByText("Nichts gefunden");
+    fireEvent.keyDown(search, { key: "Enter" });
+    expect(at.push).not.toHaveBeenCalled();
+    fireEvent.change(search, { target: { value: "oma" } });
+    await waitFor(() =>
+      expect(choices().map((one) => one.textContent)).toEqual(["OAOmar Aziz"]),
+    );
+    fireEvent.keyDown(search, { key: "Enter" });
+    expect(at.push).toHaveBeenLastCalledWith(`${OWN}/ansehen-als/omar`);
   });
 });
 

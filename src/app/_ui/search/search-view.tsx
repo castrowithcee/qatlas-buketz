@@ -7,8 +7,6 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from "react";
-import type { SearchCount } from "@/lib/search";
-import type { SearchKind } from "@/lib/search/kinds";
 import { SEARCH_MAX_LENGTH, type SearchNote } from "@/lib/search/language";
 import { Button } from "../button";
 import { EmptyState } from "../empty-state";
@@ -18,23 +16,22 @@ import {
   countText,
   DELETED,
   inTrash,
-  kindsOf,
   isFiltered,
   SEARCH_TABS,
   searchQuery,
   STATE,
-  sumCounts as sum,
+  tabCount,
   TRASH_KINDS,
+  type SearchCounts,
   type SearchGroup,
   type SearchState,
 } from "./address";
+import { openHit } from "./person-hit";
 import { SearchFilters } from "./search-filters";
 import { SearchHelp } from "./search-help";
 import type { TrashActions } from "./restore";
 import { SearchResults, type HitPage } from "./search-results";
 import { useSearchAddress } from "./use-search-address";
-
-export type SearchCounts = Record<SearchKind, SearchCount>;
 
 const NOTES: Record<SearchNote, string> = {
   unclosed_quote:
@@ -55,12 +52,15 @@ const tabsOf = (trash: boolean | undefined) =>
 function KindTabs({
   tabs,
   tab,
+  text,
   trash,
   counts,
   onChange,
 }: {
   tabs: typeof SEARCH_TABS;
   tab: string | null;
+  /** What the counts are for. */
+  text: string;
   /** Whether the counts are of what is in the trash. */
   trash: boolean;
   counts: SearchCounts;
@@ -73,7 +73,7 @@ function KindTabs({
       className="flex min-w-0 [scrollbar-width:none] gap-1 overflow-x-auto max-md:-mx-4 max-md:px-4 max-md:py-1 md:-mx-1 md:px-1 md:py-1"
     >
       {[{ id: null, name: "Alles" }, ...tabs].map(({ id, name }) => {
-        const count = sum(counts, kindsOf(id, trash));
+        const count = tabCount(counts, { tab: id, text }, trash);
         return (
           <button
             key={name}
@@ -245,13 +245,10 @@ export function SearchView({
     if (!settled) flush();
     // There the key only closes the keyboard, no hit is marked.
     else if (window.matchMedia(PHONE).matches) input.current!.blur();
-    else
-      list.current
-        ?.querySelector<HTMLElement>("[data-selected] a[data-hit]")
-        ?.click();
+    else openHit(list.current?.querySelector("[data-selected]"));
   }
 
-  const found = sum(counts, kindsOf(loaded.tab, inTrash(loaded)));
+  const found = tabCount(counts, loaded, inTrash(loaded));
   return (
     <div onKeyDown={onKeyDown} className="flex min-w-0 flex-1 flex-col">
       <div
@@ -313,6 +310,7 @@ export function SearchView({
           trash={inTrash(loaded)}
           tabs={tabsOf(loaded.trash)}
           tab={state.tab}
+          text={loaded.text}
           counts={counts}
           onChange={(tab) => change({ tab })}
         />

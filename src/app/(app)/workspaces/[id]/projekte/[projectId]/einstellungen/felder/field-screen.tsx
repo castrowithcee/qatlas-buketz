@@ -73,6 +73,7 @@ export function ProjectFieldScreen({
   projectId: string;
   projectVersion: number;
   values: Record<string, FieldValue>;
+  /** Whom the defaults and the values of the project name. */
   people: { id: string; name: string }[];
   canManage: boolean;
   canEdit: boolean;

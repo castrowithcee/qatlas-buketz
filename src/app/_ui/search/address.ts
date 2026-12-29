@@ -1,3 +1,4 @@
+import type { PeopleChoice } from "../people-search";
 import type { SearchChoices, SearchCount, SearchFilter } from "@/lib/search";
 import { SEARCH_MAX_COUNT, type SearchKind } from "@/lib/search/kinds";
 import type { FilterValue } from "../filter";
@@ -48,6 +49,9 @@ export const TRASH_KINDS: Partial<
   base_entry: { places: [] },
 };
 
+/** People are no kind of object, see src/lib/search/people.ts. */
+export const PEOPLE_TAB = "personen";
+
 /** Every kind that is shown belongs to one tab. */
 export const SEARCH_TABS: {
   id: string;
@@ -69,6 +73,7 @@ export const SEARCH_TABS: {
     name: "Bases",
     kinds: ["base_app", "base_table", "base_field", "base_entry"],
   },
+  { id: PEOPLE_TAB, name: "Personen", kinds: [] },
 ];
 
 export const SHOWN_KINDS = SEARCH_TABS.flatMap(({ kinds }) => kinds);
@@ -90,12 +95,30 @@ export function sumCounts(
   };
 }
 
+export type SearchCounts = Record<SearchKind, SearchCount> & {
+  people: SearchCount;
+};
+
+/** What a tab holds. Without a text the people are only in their own one, as they are nothing that changed last. */
+export function tabCount(
+  counts: SearchCounts,
+  { tab, text }: Pick<SearchState, "tab" | "text">,
+  trash: boolean,
+): SearchCount {
+  const { count, more } = sumCounts(counts, kindsOf(tab, trash));
+  const withPeople = tab === PEOPLE_TAB || (tab === null && text !== "");
+  return withPeople
+    ? { count: count + counts.people.count, more: more || counts.people.more }
+    : { count, more };
+}
+
 /** Past the limit of one kind a sum says nothing but that there are many. */
 export const countText = ({ count, more }: SearchCount) =>
   more
-    ? `über ${SEARCH_MAX_COUNT.toLocaleString("de-DE")}`
+    ? `über ${Math.min(count, SEARCH_MAX_COUNT).toLocaleString("de-DE")}`
     : count.toLocaleString("de-DE");
 
+export const PERSON = "person";
 export const LABEL = "etikett";
 export const PERIOD = "zeitraum";
 export const STATE = "zustand";
@@ -136,16 +159,15 @@ export type SearchGroup = {
   }[];
   /** Only one value applies: how it is called when none does. */
   none?: string;
+  /** The options are only those that are chosen. All others are searched. */
+  people?: Pick<PeopleChoice, "scope">;
 };
 
-export function searchGroups({
-  workspaces,
-  places,
-  shared,
-  people,
-  agents,
-  labels,
-}: SearchChoices): SearchGroup[] {
+export function searchGroups(
+  { workspaces, places, shared, agents, labels }: SearchChoices,
+  /** Those that the address names, as far as the account may filter by them. */
+  people: { id: string; name: string }[],
+): SearchGroup[] {
   const workspaceOf = (id: string) =>
     workspaces.length > 1
       ? workspaces.find((workspace) => workspace.id === id)?.name
@@ -179,8 +201,13 @@ export function searchGroups({
         ),
       ],
     },
-    { id: "person", name: "Person", icon: "account", options: people },
-    // Without an own one there is nothing to narrow to.
+    {
+      id: PERSON,
+      name: "Person",
+      icon: "account",
+      options: people.map(({ id, name }) => ({ id, name })),
+      people: { scope: { kind: "search_filter" } },
+    },
     ...(agents.length > 0
       ? [
           {

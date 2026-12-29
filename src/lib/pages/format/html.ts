@@ -23,7 +23,14 @@ import {
   shortIdLink,
   type ShortIdTask,
 } from "./short-ids";
-import { CALLOUT_LABELS, PALETTE, type ReferenceKind } from "./types";
+import {
+  CALLOUT_LABELS,
+  PALETTE,
+  type ReferenceKind,
+  CALLOUT_TONES,
+  type CalloutKind,
+  type PaletteColor,
+} from "./types";
 import { isAllowedUrl } from "./url";
 import { describeUnknown, textInside } from "./write";
 import {
@@ -206,7 +213,7 @@ const SCHEMA: Schema = {
     th: [align, width, ["scope", "col"]],
     td: [align, width],
     code: ["dataLanguage"],
-    aside: ["dataBlock", "dataKind"],
+    aside: ["dataBlock", "dataKind", ["dataTone", ...PALETTE], "dataEmoji"],
     div: ["dataBlock", "dataKind", "dataExternal", width],
     figure: [
       "dataBlock",
@@ -890,14 +897,23 @@ function pageTree(page: unknown, options: HtmlOptions): Root {
       case "horizontalRule":
         return leaf(el("hr"));
       case "callout": {
-        const kind = nodeAttr<keyof typeof CALLOUT_LABELS>(node, "kind");
+        const kind = nodeAttr<CalloutKind | undefined>(node, "kind");
         const icon = readable(node, "icon");
         const label = `${icon} ${CALLOUT_LABELS[kind ?? "note"]}`.trim();
+        const dataTone =
+          kind &&
+          (nodeAttr<PaletteColor | undefined>(node, "color") ??
+            CALLOUT_TONES[kind]);
+        const dataEmoji = icon || undefined;
         return [
-          el("aside", { dataBlock: "callout", dataKind: kind }, [
-            el("p", {}, [el("strong", {}, [text(label)])]),
-            ...blocks(content, level),
-          ]),
+          el(
+            "aside",
+            { dataBlock: "callout", dataKind: kind, dataTone, dataEmoji },
+            [
+              el("p", {}, [el("strong", {}, [text(label)])]),
+              ...blocks(content, level),
+            ],
+          ),
         ];
       }
       case "details": {

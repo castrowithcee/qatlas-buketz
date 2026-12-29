@@ -9,11 +9,12 @@ import {
   removeGroupMember,
   removePlaceGroup,
 } from "@/lib/groups";
+import { getPlaceMemberSummary } from "@/lib/places";
 import {
   changeProject,
   createProject,
   getProject,
-  listProjectMembers,
+  listProjectMembersPage,
   listProjectsPage,
 } from "@/lib/projects";
 import {
@@ -193,15 +194,21 @@ describe("a new place with a responsible group", () => {
         responsibleGroup: { id: team, name: `Team ${run}` },
       },
     });
-    const members = await listProjectMembers(actor("head"), id);
-    expect(members).toMatchObject({ status: "ok", canManage: true });
-    if (members.status !== "ok") return;
-    expect(members.members.find((m) => m.userId === ids.head)).toMatchObject({
+    const { items } = (await listProjectMembersPage(actor("head"), id, {
+      limit: 100,
+      after: null,
+    }))!;
+    expect(await getPlaceMemberSummary("project", actor("head"), id)).toEqual({
+      total: items.length,
+      leads: ["head"],
+      canManage: true,
+    });
+    expect(items.find((m) => m.userId === ids.head)).toMatchObject({
       roleId: roles.manager,
       ownRoleId: null,
       groups: [{ id: team, roleId: roles.viewer, leads: true }],
     });
-    expect(members.members.find((m) => m.userId === ids.anna)).toMatchObject({
+    expect(items.find((m) => m.userId === ids.anna)).toMatchObject({
       roleId: roles.viewer,
       groups: [{ id: team, leads: false }],
     });
@@ -416,9 +423,10 @@ ${group(free, "Ohne Ort", [["anna"]])}`);
     expect(await lead(actor("owner"), "admin")).toEqual({ status: "changed" });
     expect(await lead(actor("owner"), "admin")).toEqual({ status: "changed" });
     expect(
-      (await listGroupMembers(actor("owner"), ws.own, id))!.items.map(
-        ({ name, lead }) => [name, lead],
-      ),
+      (await listGroupMembers(actor("owner"), ws.own, id, {
+        limit: 100,
+        after: null,
+      }))!.items.map(({ name, lead }) => [name, lead]),
     ).toEqual([
       ["admin", true],
       ["anna", true],

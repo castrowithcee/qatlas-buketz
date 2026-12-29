@@ -35,5 +35,6 @@ export type ShownField = {
   }[];
 };
 
+/** Whom the defaults of the fields name, as far as they see the base. All others are searched. */
 export type People = { id: string; name: string }[];
 export type Place = { workspaceId: string; baseId: string; tableId: string };

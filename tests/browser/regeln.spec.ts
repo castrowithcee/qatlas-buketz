@@ -10,7 +10,7 @@ import {
   sql,
   test,
 } from "./fixtures";
-import { chooseOption } from "./choose-option";
+import { chooseOption, choosePerson } from "./choose-option";
 
 function makeManager({ project, userId }: Member) {
   sql(
@@ -72,7 +72,7 @@ test("creates the examples, one of which takes effect", async ({
 
   await openCreate(page);
   await chooseOption(choice(page, "Neuer Status"), "In Arbeit");
-  await chooseOption(choice(page, "Person"), colleague.name);
+  await choosePerson(choice(page, "Person"), colleague.name);
   await save(page);
   await expect(rows(page)).toHaveCount(1);
   await expect(rows(page).first()).toContainText("Status wird „In Arbeit“");

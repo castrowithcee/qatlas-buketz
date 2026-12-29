@@ -15,7 +15,7 @@ import {
   findPersonalCandidate,
   getPersonal,
   listPersonal,
-  listPersonalMembers,
+  listPersonalMembersPage,
   openPersonal,
   removePersonalMember,
 } from "@/lib/personal";
@@ -219,12 +219,14 @@ describe("invitations", () => {
         sql(`SELECT email FROM app.auth_user WHERE id = '${ids.outsider}'`),
       ),
     ).toEqual({ status: "not_workspace_member" });
-    const members = await listPersonalMembers(actor("member"), area);
-    if (members.status !== "ok") throw new Error(members.status);
-    expect(members.members).toMatchObject([
+    const members = await listPersonalMembersPage(actor("member"), area, {
+      limit: 100,
+      after: null,
+    });
+    expect(members!.items).toMatchObject([
       { userId: ids.member, ownRoleId: null },
     ]);
-    expect(members.roles.map(({ id }) => id).sort()).toEqual(
+    expect(members!.roles.map(({ id }) => id).sort()).toEqual(
       ["project_viewer", "project_commenter", "project_editor"]
         .map(roleId)
         .sort(),

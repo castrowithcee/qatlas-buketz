@@ -91,6 +91,7 @@ export default async function BaseTablePage({
       <EntryViews
         key={tableId}
         path={path}
+        baseId={baseId}
         act={entryViewAction.bind(null, place)}
         fields={fields}
         people={first === "too_slow" ? [] : first.people}

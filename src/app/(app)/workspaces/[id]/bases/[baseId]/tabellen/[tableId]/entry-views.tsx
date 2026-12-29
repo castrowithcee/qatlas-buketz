@@ -27,13 +27,16 @@ const WORDS = {
 
 /** The bar above the entries of a table. */
 export function EntryViews({
+  baseId,
   fields,
   people,
   managed,
   children,
   ...bar
 }: ViewBarProps<DisplayOptions> & {
+  baseId: string;
   fields: EntryField[];
+  /** Those whose names are known. */
   people: BasePerson[];
   /** Null for who may not change the fields. */
   managed: ManagedFields | null;
@@ -45,7 +48,7 @@ export function EntryViews({
   return (
     <ViewBar
       {...bar}
-      choices={(options) => entryDisplay(fields, people, options)}
+      choices={(options) => entryDisplay(fields, people, baseId, options)}
       query={entriesQuery}
       fixed={fixedViews(bar.path)}
       words={WORDS}

@@ -105,7 +105,7 @@ test("turns text of a description with the keyboard alone", async ({
   await expect(convert(bar(page))).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(entry(page, "Text")).toBeFocused();
-  await expect(entry(page, "Hinweis")).toHaveCount(0);
+  await expect(entry(page, "Information")).toHaveCount(0);
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
   await expect(text.locator("h3")).toHaveText("Ein Satz");

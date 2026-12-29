@@ -2,12 +2,13 @@
 
 import type { EditorState } from "@tiptap/pm/state";
 import {
-  CALLOUT_KINDS,
   CALLOUT_LABELS,
+  OFFERED_CALLOUT_KINDS,
   PALETTE,
   type PaletteColor,
 } from "@/lib/pages/format/types";
 import type { IconName } from "../icons";
+import { CALLOUT_ICONS } from "./callout-icons";
 import {
   addParagraph,
   deleteBlock,
@@ -17,7 +18,12 @@ import {
   styleBlock,
   styleOf,
 } from "./block-commands";
-import { blocksAt, nameOfBlocks, nodesOf } from "./block-range";
+import {
+  blocksAt,
+  nameOfBlocks,
+  nodesOf,
+  type FindBlocks,
+} from "./block-range";
 import { catalogOf } from "./catalog";
 import { canChange, type Change } from "./change";
 import {
@@ -38,12 +44,14 @@ import {
   deleteRow,
   hasHeaderColumn,
   hasHeaderRow,
+  heldNotice,
   moveColumn,
   moveRow,
   setColumnWidth,
   tableAt,
   toggleHeaderColumn,
   toggleHeaderRow,
+  type Part,
 } from "./table-commands";
 
 export type MenuEntry = {
@@ -57,6 +65,12 @@ export type MenuEntry = {
   checked?: boolean;
   /** With `checked`: on or off by itself. */
   toggle?: boolean;
+  /** A line before it. */
+  separated?: boolean;
+  /** Destroys something. */
+  danger?: boolean;
+  /** Says something and cannot be chosen. */
+  info?: boolean;
   /** What it does. */
   change?: Change;
   /** Leads to more entries instead. */
@@ -134,6 +148,39 @@ export const colorEntries = (
   })),
 ];
 
+export const calloutKindEntries = (
+  current: unknown,
+  find: FindBlocks,
+): MenuEntry[] =>
+  choice(
+    "kind",
+    OFFERED_CALLOUT_KINDS.map((it) => [it, CALLOUT_LABELS[it]] as const),
+    current,
+    (kind) => setCallout({ kind }, find),
+  ).map((entry, at) => ({
+    ...entry,
+    icon: CALLOUT_ICONS[OFFERED_CALLOUT_KINDS[at]!],
+  }));
+
+export const calloutColorEntries = (
+  current: unknown,
+  find: FindBlocks,
+): MenuEntry[] => [
+  {
+    id: "callout-color-none",
+    label: "Farbe der Art",
+    checked: current === null,
+    change: setCallout({ color: null }, find),
+  },
+  ...PALETTE.map((value) => ({
+    id: `callout-color-${value}`,
+    label: COLOR_LABELS[value],
+    color: { part: "text" as const, value },
+    checked: value === current,
+    change: setCallout({ color: value }, find),
+  })),
+];
+
 function tableEntries(state: EditorState): MenuEntry[] {
   const place = tableAt(state);
   if (!place) return [];
@@ -145,18 +192,48 @@ function tableEntries(state: EditorState): MenuEntry[] {
       label: "Zeile",
       icon: "table",
       entries: () => [
-        { id: "row-above", label: "Zeile darüber", change: addRow(-1) },
-        { id: "row-below", label: "Zeile darunter", change: addRow(1) },
-        { id: "row-up", label: "Nach oben verschieben", change: moveRow(-1) },
-        { id: "row-down", label: "Nach unten verschieben", change: moveRow(1) },
+        {
+          id: "row-above",
+          label: "Zeile darüber",
+          icon: "up",
+          change: addRow(-1),
+        },
+        {
+          id: "row-below",
+          label: "Zeile darunter",
+          icon: "down",
+          change: addRow(1),
+        },
+        {
+          id: "row-up",
+          label: "Nach oben verschieben",
+          icon: "up",
+          separated: true,
+          change: moveRow(-1),
+        },
+        {
+          id: "row-down",
+          label: "Nach unten verschieben",
+          icon: "down",
+          change: moveRow(1),
+        },
+        ...heldEntry(state, "row"),
         {
           id: "row-header",
           label: "Erste Zeile ist Kopfzeile",
+          separated: true,
           checked: hasHeaderRow(table),
           toggle: true,
           change: toggleHeaderRow,
         },
-        { id: "row-delete", label: "Zeile löschen", change: deleteRow },
+        {
+          id: "row-delete",
+          label: "Zeile löschen",
+          icon: "trash",
+          separated: true,
+          danger: true,
+          change: deleteRow,
+        },
       ],
     },
     {
@@ -164,21 +241,36 @@ function tableEntries(state: EditorState): MenuEntry[] {
       label: "Spalte der Tabelle",
       icon: "columns",
       entries: () => [
-        { id: "column-left", label: "Spalte links", change: addColumn(-1) },
-        { id: "column-right", label: "Spalte rechts", change: addColumn(1) },
+        {
+          id: "column-left",
+          label: "Spalte links",
+          icon: "insertLeft",
+          change: addColumn(-1),
+        },
+        {
+          id: "column-right",
+          label: "Spalte rechts",
+          icon: "insertRight",
+          change: addColumn(1),
+        },
         {
           id: "column-back",
           label: "Nach links verschieben",
+          icon: "insertLeft",
+          separated: true,
           change: moveColumn(-1),
         },
         {
           id: "column-forth",
           label: "Nach rechts verschieben",
+          icon: "insertRight",
           change: moveColumn(1),
         },
+        ...heldEntry(state, "column"),
         {
           id: "column-header",
           label: "Erste Spalte ist Kopfspalte",
+          separated: true,
           checked: hasHeaderColumn(table),
           toggle: true,
           change: toggleHeaderColumn,
@@ -206,10 +298,23 @@ function tableEntries(state: EditorState): MenuEntry[] {
               setColumnWidth,
             ),
         },
-        { id: "column-delete", label: "Spalte löschen", change: deleteColumn },
+        {
+          id: "column-delete",
+          label: "Spalte löschen",
+          icon: "trash",
+          separated: true,
+          danger: true,
+          change: deleteColumn,
+        },
       ],
     },
   ];
+}
+
+/** Why a row or column cannot be moved now. */
+function heldEntry(state: EditorState, part: Part): MenuEntry[] {
+  const label = heldNotice(state, part);
+  return label ? [{ id: `${part}-held`, label, info: true }] : [];
 }
 
 function pageColumnEntries(state: EditorState): MenuEntry[] {
@@ -355,13 +460,13 @@ export function blockMenu(
             id: "kind",
             label: "Art des Hinweises",
             icon: "callout" as const,
-            entries: () =>
-              choice(
-                "kind",
-                CALLOUT_KINDS.map((it) => [it, CALLOUT_LABELS[it]] as const),
-                own.attrs.kind,
-                (kind) => setCallout({ kind }, find),
-              ),
+            entries: () => calloutKindEntries(own.attrs.kind, find),
+          },
+          {
+            id: "callout-color",
+            label: "Farbe des Hinweises",
+            icon: "palette" as const,
+            entries: () => calloutColorEntries(own.attrs.color, find),
           },
           {
             id: "icon",

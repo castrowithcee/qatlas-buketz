@@ -24,6 +24,7 @@ it("opens the field with an offered agent alone and groups it apart from own one
     types: [],
     labels: [],
     people: [],
+    peopleAt: { placeIds: [] },
     fields: [],
   };
   const [control] = controlsOf({ ...source, agents: [offered] }).filter(

@@ -1,6 +1,6 @@
 import { notFound, redirect } from "next/navigation";
 import { cache } from "react";
-import { loadMembersToInspect } from "@/app/_ui/inspection/data";
+import { loadFormerMembers } from "@/app/_ui/inspection/data";
 import { getTimeZone } from "@/lib/accounts/time-zone";
 import { requireSession } from "@/lib/auth/page";
 import {
@@ -28,12 +28,12 @@ export const requireInspection = cache(
       ownWorkspace(workspaceId),
       getTimeZone(actor),
     ]);
-    const { former } = await loadMembersToInspect(actor, workspaceId, timeZone);
+    const { names } = await loadFormerMembers(actor, workspaceId, timeZone);
     const found =
       all.find(
         ({ id, own, state }) => id === inspectionId && own && state === "open",
       ) ?? null;
-    const name = found?.member && former.get(found.member.id);
+    const name = found?.member && names.get(found.member.id);
     return {
       actor,
       inspection:
@@ -42,7 +42,7 @@ export const requireInspection = cache(
           : found,
       /** Where areas are opened. The list of members lacks those who have left. */
       home:
-        workspace?.canManageMembers && former.size === 0
+        workspace?.canManageMembers && names.size === 0
           ? {
               href: workspaceMembersPath(workspaceId),
               label: "Mitglieder",

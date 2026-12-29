@@ -1,6 +1,9 @@
 import { randomUUID } from "node:crypto";
 import type { PoolClient } from "pg";
-import { loadProjectSource } from "@/app/(app)/workspaces/[id]/projekte/data";
+import {
+  loadProjectSource,
+  withPeopleOf,
+} from "@/app/(app)/workspaces/[id]/projekte/data";
 import { projectViewQuery } from "@/app/(app)/workspaces/[id]/projekte/view-options";
 import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
@@ -171,7 +174,10 @@ export async function resolveProjectView(
   const view = await getProjectView(actor, workspaceId, viewId);
   const source = view && (await loadProjectSource(actor, workspaceId));
   if (!view || !source) return null;
-  const { options, ignored } = resolveProjectOptions(view.options, source);
+  const { options, ignored } = resolveProjectOptions(
+    view.options,
+    await withPeopleOf(actor, source, [view.options.filters]),
+  );
   const query = projectViewQuery({
     ...options,
     presentation: view.presentation,
@@ -200,7 +206,10 @@ async function checkOptions(
   if (!source) return { status: "not_found" };
   const parsed = projectViewOptionsSchema.safeParse(input);
   if (!parsed.success) return { status: "invalid_options", ignored: [] };
-  const { ignored } = resolveProjectOptions(parsed.data, source);
+  const { ignored } = resolveProjectOptions(
+    parsed.data,
+    await withPeopleOf(actor, source, [parsed.data.filters]),
+  );
   return ignored.length > 0
     ? { status: "invalid_options", ignored }
     : { status: "ok", options: parsed.data };

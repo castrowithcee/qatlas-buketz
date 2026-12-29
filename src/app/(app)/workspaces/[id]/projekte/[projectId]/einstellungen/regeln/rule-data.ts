@@ -9,9 +9,9 @@ import {
 } from "@/lib/automations";
 import { getWorkspaceCatalogs } from "@/lib/catalogs";
 import { getProjectFields } from "@/lib/fields";
+import { checkPeople } from "@/lib/people";
 import { hasProjectPermission } from "@/lib/permissions";
 import { listProjects } from "@/lib/projects";
-import { getTaskView } from "@/lib/tasks";
 import { listWebhooks } from "@/lib/webhooks";
 import { entryTime } from "../../aufgaben/detail/entry-time";
 import type { RuleChoices, StoredRule } from "./draft";
@@ -38,14 +38,27 @@ export async function loadRules(
 ): Promise<RuleData | "not_found" | "forbidden"> {
   const result = await listAutomations(actor, projectId);
   if (result.status !== "ok") return result.status;
-  const [view, data, custom, projects, webhooks] = await Promise.all([
-    getTaskView(actor, projectId, null),
+  const peopleAt = { placeIds: [projectId] };
+  const peopleScope = { kind: "viewers", at: peopleAt } as const;
+  const [people, data, custom, projects, webhooks] = await Promise.all([
+    // Of all values only the ids of accounts find somebody.
+    checkPeople(
+      actor,
+      peopleScope,
+      result.items
+        .flatMap(({ trigger, action }) => [
+          "value" in trigger ? trigger.value : null,
+          action.type === "set_field" ? action.value : null,
+          action.type === "notify" ? action.accountId : null,
+        ])
+        .filter((value) => typeof value === "string"),
+    ),
     getWorkspaceCatalogs(actor, workspaceId),
     getProjectFields(actor, projectId, "task"),
     listProjects(actor, workspaceId),
     listWebhooks(actor, projectId),
   ]);
-  if (!view || !data || webhooks.status !== "ok") return "forbidden";
+  if (!data || webhooks.status !== "ok") return "forbidden";
   const editable = await Promise.all(
     projects.map(
       async (project) =>
@@ -54,18 +67,18 @@ export async function loadRules(
     ),
   );
   const named = ({ id, name }: { id: string; name: string }) => ({ id, name });
-  const people = view.people.map(named);
   const choices: RuleChoices = {
     fields: ruleFields({
       statuses: data.catalogs.statuses,
       types: data.catalogs["task-types"],
       labels: data.catalogs.labels,
-      assignable: view.people.filter(({ assignable }) => assignable).map(named),
-      people,
+      people: people.map(named),
+      peopleAt,
       custom,
     }),
     projects: projects.filter((_, at) => editable[at]).map(named),
-    people,
+    people: people.map(named),
+    peopleScope,
     webhooks: webhooks.items.map(({ id, url }) => ({ id, name: url })),
   };
   const context = { ...choices, projects: projects.map(named) };

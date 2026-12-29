@@ -19,7 +19,7 @@ const here = "src/app/(app)/workspaces/[id]/einsicht/[inspectionId]";
 const inspection = vi.hoisted(() => ({
   inspectionDenied: vi.fn(),
   listInspections: vi.fn(),
-  listMembersToInspect: vi.fn(async () => []),
+  listFormerMembersToInspect: vi.fn(async () => []),
   getInspectedArea: vi.fn(),
   getInspectedProject: vi.fn(),
   getInspectedPage: vi.fn(),

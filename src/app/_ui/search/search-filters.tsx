@@ -1,9 +1,11 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useState, type ComponentProps, type ReactNode } from "react";
 import { Button } from "../button";
 import { Icon } from "../icons";
 import { Menu, type MenuItem } from "../menu";
+import { peopleItems, usePeopleSearch } from "../people-search";
+import { pickedName } from "../picked-people";
 import { Sign, SymbolTile } from "../symbol";
 import {
   inTrash,
@@ -43,6 +45,87 @@ const itemsOf = (group: SearchGroup, chosen: string[]): MenuItem[] => [
   })),
 ];
 
+type FilterProps = {
+  group: SearchGroup;
+  title: string;
+  /** Ids of its options. */
+  chosen: string[];
+  onChoose: (id: string) => void;
+};
+
+function FilterMenu({
+  group,
+  title,
+  names,
+  ...menu
+}: Pick<FilterProps, "group" | "title"> & {
+  /** Of what is chosen. */
+  names: string;
+} & Pick<
+    ComponentProps<typeof Menu>,
+    "items" | "onSelect" | "searchable" | "lookup" | "onToggle"
+  >) {
+  return (
+    <Menu
+      {...menu}
+      label={title}
+      icon={group.icon}
+      className={`${TRIGGER} ${names ? SET : ""}`}
+    >
+      {names ? (
+        <>
+          <span className="sr-only">{title}: </span>
+          <span className="max-w-56 truncate">{names}</span>
+        </>
+      ) : (
+        title
+      )}
+      <Icon name="chevron" className="size-3" />
+    </Menu>
+  );
+}
+
+const ListFilter = ({ chosen, onChoose, ...filter }: FilterProps) => (
+  <FilterMenu
+    {...filter}
+    names={filter.group.options
+      .filter(({ id }) => chosen.includes(id))
+      .map(({ name }) => name)
+      .join(", ")}
+    items={itemsOf(filter.group, chosen)}
+    onSelect={onChoose}
+    searchable
+  />
+);
+
+function PeopleFilter({ chosen, onChoose, ...filter }: FilterProps) {
+  const { options, people } = filter.group;
+  const [isOpen, setOpen] = useState(false);
+  const found = usePeopleSearch(
+    isOpen ? { ...people!, known: options } : null,
+    { chosen },
+  );
+  return (
+    <FilterMenu
+      {...filter}
+      // The server names a new one a moment later.
+      names={chosen
+        .map(
+          (id) =>
+            options.find((option) => option.id === id)?.name ?? pickedName(id),
+        )
+        .join(", ")}
+      items={peopleItems(found, chosen, { toggle: true, keep: true })}
+      lookup={found.lookup}
+      onToggle={setOpen}
+      onSelect={(id) => {
+        found.note(id);
+        onChoose(id);
+      }}
+    />
+  );
+}
+
 /** One menu per filter. Each choice takes effect at once. */
 export function SearchFilters({
   groups,
@@ -74,33 +157,17 @@ export function SearchFilters({
       className="flex min-w-0 [scrollbar-width:none] items-center gap-1.5 max-md:-mx-4 max-md:overflow-x-auto max-md:px-4 max-md:py-1 md:flex-wrap"
     >
       {groups.map((group) => {
-        const chosen = state.filters[group.id] ?? [];
-        const names = group.options
-          .filter(({ id }) => chosen.includes(id))
-          .map(({ name }) => name)
-          .join(", ");
-        const title =
-          group.id === PERIOD && inTrash(state) ? "Gelöscht" : group.name;
+        const Filter = group.people ? PeopleFilter : ListFilter;
         return (
-          <Menu
+          <Filter
             key={group.id}
-            label={title}
-            icon={group.icon}
-            className={`${TRIGGER} ${names ? SET : ""}`}
-            items={itemsOf(group, chosen)}
-            onSelect={(id) => choose(group, id)}
-            searchable
-          >
-            {names ? (
-              <>
-                <span className="sr-only">{title}: </span>
-                <span className="max-w-56 truncate">{names}</span>
-              </>
-            ) : (
-              title
-            )}
-            <Icon name="chevron" className="size-3" />
-          </Menu>
+            group={group}
+            title={
+              group.id === PERIOD && inTrash(state) ? "Gelöscht" : group.name
+            }
+            chosen={state.filters[group.id] ?? []}
+            onChoose={(id) => choose(group, id)}
+          />
         );
       })}
       <Button

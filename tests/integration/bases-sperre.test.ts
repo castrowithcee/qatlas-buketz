@@ -22,6 +22,7 @@ import {
   saveBaseAppDraft,
   sendAppForm,
 } from "@/lib/apps";
+import { findPeople } from "@/lib/people";
 import type { AppDocument } from "@/lib/apps/format";
 import type { Actor } from "@/lib/auth/actor";
 import {
@@ -43,7 +44,7 @@ import {
   deleteBaseTable,
   getBase,
   getBaseProtection,
-  listBaseEditorCandidates,
+  listBaseEditorGroups,
   listBaseHistory,
   previewBaseConversion,
   previewBaseUndo,
@@ -590,7 +591,7 @@ describe("a protected base", () => {
           await protectBase(actor(who), s.base, "none"),
           await restrictBase(actor(who), s.base, { accounts: [], groups: [] }),
           await unrestrictBase(actor(who), s.base),
-          await listBaseEditorCandidates(actor(who), s.base),
+          await listBaseEditorGroups(actor(who), s.base),
         ]) {
           expect(result).toEqual({ status: "not_found" });
         }
@@ -639,16 +640,20 @@ describe("setting it", () => {
       expect(await restrictBase(actor(who), base, empty)).toEqual({
         status: "forbidden",
       });
-      expect(await listBaseEditorCandidates(actor(who), base)).toEqual({
+      expect(await listBaseEditorGroups(actor(who), base)).toEqual({
         status: "forbidden",
       });
     }
-    const { status, candidates } = got(
-      await listBaseEditorCandidates(colleague, base),
-      "ok",
+    expect(await listBaseEditorGroups(colleague, base)).toEqual({
+      status: "ok",
+      groups: [],
+    });
+    const found = await findPeople(
+      colleague,
+      { kind: "base_editors", baseId: base },
+      { limit: 100 },
     );
-    expect(status).toBe("ok");
-    expect(candidates.map(({ id }) => id).sort()).toEqual(
+    expect(found!.items.map(({ id }) => id).sort()).toEqual(
       [ids.member, ids.colleague, ids.friend].sort(),
     );
     for (const method of ["PUT", "DELETE"]) {
