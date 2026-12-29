@@ -15,6 +15,7 @@ import {
   createFieldAction,
 } from "./actions";
 import { FieldScreen } from "./field-screen";
+import { selectOf } from "@/app/_ui/select-test";
 
 vi.mock("./actions", () => ({
   changeEntryAction: vi.fn(),
@@ -83,7 +84,7 @@ describe("FieldScreen", () => {
     const search = screen.getByRole("searchbox", { name: "Felder suchen" });
     fireEvent.change(search, { target: { value: "aufwand" } });
     expect(shownNames()).toEqual(["Aufwand", "Kampagne"]);
-    fireEvent.change(screen.getByRole("combobox", { name: "Typ" }), {
+    fireEvent.change(selectOf(screen.getByRole("combobox", { name: "Typ" })), {
       target: { value: "text" },
     });
     expect(shownNames()).toEqual(["Kampagne"]);
@@ -153,7 +154,7 @@ describe("FieldScreen", () => {
     fireEvent.click(screen.getByRole("button", { name: "Feld" }));
     const name = screen.getByRole("textbox");
     fireEvent.change(name, { target: { value: "Neu" } });
-    fireEvent.change(screen.getByRole("combobox", { name: "Typ" }), {
+    fireEvent.change(selectOf(screen.getByRole("combobox", { name: "Typ" })), {
       target: { value: "date" },
     });
     fireEvent.submit(name.closest("form")!);

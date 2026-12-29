@@ -15,6 +15,7 @@ import { EntryViews } from "./entry-views";
 import { fieldOf } from "./test-table";
 import type { EntryField } from "./types";
 import { fitted, shownDisplay, type AskedView } from "./view-options";
+import { selectOf } from "@/app/_ui/select-test";
 
 const router = vi.hoisted(() => ({
   replace: vi.fn(),
@@ -131,8 +132,10 @@ describe("the display of a chart", () => {
   const day = fieldOf("date", { id: "day", name: "Datum" });
   const price = fieldOf("number", { id: "price", name: "Preis" });
   const fields = [name, kind, day, price];
-  const select = (label: string) =>
-    screen.queryByRole<HTMLSelectElement>("combobox", { name: label });
+  const select = (label: string) => {
+    const control = screen.queryByRole("combobox", { name: label });
+    return control && selectOf(control);
+  };
   const shown = (label: string) =>
     [...heading("Darstellung")!.querySelectorAll("button")].find(
       ({ textContent }) => textContent === label,

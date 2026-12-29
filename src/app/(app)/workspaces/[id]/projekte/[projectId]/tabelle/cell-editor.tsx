@@ -1,12 +1,16 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef } from "react";
-import { MenuPopover } from "@/app/_ui/menu";
+import { useEffect, useId, useLayoutEffect, useRef } from "react";
+import { OptionPopover } from "@/app/_ui/option-popover";
 import type { Fill } from "../aufgaben/actions";
 import { ControlInput, TimeZones } from "../aufgaben/control-input";
 import { isChoice, useInPlace } from "../aufgaben/detail/use-in-place";
 import { useTaskValue } from "../aufgaben/detail/use-task-value";
-import { chosenAfter, menuItems } from "../aufgaben/detail/value-form";
+import {
+  choiceOptions,
+  chosenAfter,
+  chosenIds,
+} from "../aufgaben/detail/value-form";
 import type { StatusEntry } from "../aufgaben/detail/value-text";
 import { timeZones } from "../aufgaben/time-zones";
 import type { OpenCell } from "./table-editor";
@@ -25,7 +29,7 @@ const nameOf = ({ title, control }: OpenCell) =>
   `${control.label} von „${title}“`;
 
 /**
- * The input of one cell in its place: a menu for a choice, an input for everything else. A popover
+ * The input of one cell in its place: a list for a choice, an input for everything else. A popover
  * beside the table and not in it, so that the table does not clip it, and it outlives the row.
  */
 export function CellEditor({
@@ -37,13 +41,13 @@ export function CellEditor({
   onIncomplete: (fill: Fill) => void;
 }) {
   return isChoice(props.cell.control) ? (
-    <CellMenu {...props} statuses={statuses} onIncomplete={onIncomplete} />
+    <CellList {...props} statuses={statuses} onIncomplete={onIncomplete} />
   ) : (
     <CellInput {...props} />
   );
 }
 
-function CellMenu({
+function CellList({
   cell,
   anchor,
   statuses,
@@ -56,24 +60,25 @@ function CellMenu({
   const { task, control } = cell;
   const value = useTaskValue(task, control, true, onIncomplete);
   const chosen = value.value[control.name] ?? [];
-  const menu = useRef<HTMLDivElement>(null);
-  const place = useRef({ left: 8, top: 8, bottom: 8 });
-  useLayoutEffect(() => menu.current!.showPopover(), []);
+  const listId = useId();
+  const place = useRef({ left: 8, right: 8, top: 8, bottom: 8 });
   return (
-    <MenuPopover
-      ref={menu}
+    <OptionPopover
+      id={listId}
       label={nameOf(cell)}
-      searchable
-      items={menuItems(control, chosen, statuses)}
-      // A task that left the table leaves its menu where it was.
+      options={choiceOptions(control, statuses)}
+      chosen={chosenIds(control, chosen)}
+      multiple={control.kind === "choices"}
+      // A task that left the table leaves its list where it was.
       anchor={() =>
         (place.current = anchor()?.getBoundingClientRect() ?? place.current)
       }
-      onClose={() => onClose("cell")}
-      onToggle={(isOpen) => {
-        if (!isOpen) onClose(null);
+      // With the focus in the list it was closed by a key or a pick, else by going elsewhere.
+      onClose={() => {
+        const list = document.getElementById(listId);
+        onClose(list?.contains(document.activeElement) ? "cell" : null);
       }}
-      onSelect={({ id }) => {
+      onPick={(id) => {
         value.edit({ [control.name]: chosenAfter(control, chosen, id) });
         value.save();
       }}

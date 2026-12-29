@@ -42,7 +42,7 @@ const taken = endpoints.flatMap(({ method, path, params, query, body }) =>
 
 /** Names of fields that never hold the id of a task. */
 const OTHERS =
-  "accountId accounts appId assignee attachmentId automationId baseId bases blockId boardId commentId defaultType deviceId editable entryId fieldId file fileId files folder folderId folders formId from grantId group groupId groups imageField importId label labels lead leadId lineId linkFieldId managerIds member node notificationId operation operationId optionId own page pageId pageType personalAreaId personalId person place placeId previewId project projectFieldId projectId projects responsibleGroupId roleId ruleId runId section sectionId status statusId summaries synonymId table tableId tableIds target teamspaceId to token type undoId upTo viewId visibleTo webhookId widths workspace workspaceId account customFields field fields ids pages value parentId subtitleFieldId".split(
+  "accountId accounts appId assignee attachmentId automationId baseId bases blockId boardId channelId commentId defaultType deviceId editable entryId fieldId file fileId files folder folderId folders formId from grantId group groupId groups imageField importId label labels lead leadId lineId linkFieldId managerIds member messageId node notificationId operation operationId optionId own page pageId pageType personalAreaId personalId person place placeId previewId project projectFieldId projectId projects responsibleGroupId roleId ruleId runId section sectionId status statusId summaries synonymId table tableId tableIds target teamspaceId to token type undoId upTo viewId visibleTo webhookId widths workspace workspaceId account customFields field fields ids pages value parentId subtitleFieldId".split(
     " ",
   );
 /** Those of other names that mean something else than a task, by the endpoint. */
@@ -50,8 +50,8 @@ const NO_TASK = [
   /^after (?!.*\/tasks\/)/,
   // A task is never named by it: entries of bases, files, groups, pages, places.
   /^id .*\/(entries|files|pages|bases|teamspaces|base-handovers|project-handovers|handovers)\b/,
-  // That of the new project itself.
-  /^id .*\/projects$/,
+  // That of the new project or message itself.
+  /^id .*\/(projects|messages)$/,
   // The pages above.
   /^parent .*\/pages$/,
   // Tasks are not linked with tasks by hand.

@@ -20,6 +20,7 @@ import {
   test,
   type Member,
 } from "./fixtures";
+import { chooseOption } from "./choose-option";
 
 const mailpitUrl =
   process.env.BUKETZ_MAILPIT_URL ?? "http://mailpit.localhost:27000";
@@ -150,9 +151,10 @@ INSERT INTO app.account_group_member (group_id, workspace_id, user_id) VALUES ('
     const lager = shared(other).getByRole("link", { name: /^Lager/ });
     await goTo(other, `/workspaces/${member.workspace.id}/geteilt`);
     await expect(lager).toHaveText(/Ansehen$/);
-    await sheet
-      .getByRole("combobox", { name: `Zugang von ${colleague.name}` })
-      .selectOption("Bearbeiten");
+    await chooseOption(
+      sheet.getByRole("combobox", { name: `Zugang von ${colleague.name}` }),
+      "Bearbeiten",
+    );
     await expect(sheet.getByText("Zugang geändert.")).toBeVisible();
     await reload(other);
     await expect(lager).toHaveText(/Bearbeiten$/);

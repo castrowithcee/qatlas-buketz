@@ -9,6 +9,7 @@ import {
 import { afterEach, expect, it, vi } from "vitest";
 import { confirmedFor, enteredDays, type TrashFormState } from "./trash-days";
 import { TrashDaysForm } from "./trash-days-form";
+import { selectOf } from "@/app/_ui/select-test";
 
 afterEach(cleanup);
 
@@ -44,7 +45,7 @@ it("names the consequences above a year and takes the question back after a chan
       warnAbove={365}
     />,
   );
-  const select = screen.getByRole<HTMLSelectElement>("combobox");
+  const select = selectOf(screen.getByRole("combobox"));
   const warning = () =>
     screen.getByText(/mehr Speicher/).closest("div") as HTMLDivElement;
   expect(warning().hidden).toBe(false);

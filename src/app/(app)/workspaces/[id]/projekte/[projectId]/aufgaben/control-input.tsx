@@ -1,6 +1,7 @@
 import { controlClass, Select } from "@/app/_ui/choice";
 import { FieldInput } from "@/app/_ui/field-input";
 import { Field } from "@/app/_ui/form";
+import { valueOptions } from "@/app/_ui/value-options";
 import { labelOf, type Control, type Values } from "./values";
 
 const ZONES = "time-zones";
@@ -91,18 +92,20 @@ export function ControlInput({
       <Select
         label={label}
         hideLabel={hideLabel}
-        options={choices}
+        options={valueOptions(choices)}
         {...bound(name)}
       />
     );
   }
   const type =
     control.field?.type ??
-    (kind === "choices"
-      ? "multi_select"
-      : kind === "choice"
-        ? "single_select"
-        : "text");
+    (name === "assignee"
+      ? "person"
+      : kind === "choices"
+        ? "multi_select"
+        : kind === "choice"
+          ? "single_select"
+          : "text");
   return (
     <FieldInput
       type={type}

@@ -195,7 +195,11 @@ export function fieldFilterGroup(
     case "multi_select":
       return { ...group, options: [...namedEntries(field.options), empty] };
     case "person":
-      return { ...group, options: [ME_CHOICE, NOBODY_CHOICE, ...people] };
+      return {
+        ...group,
+        isPeople: true,
+        options: [ME_CHOICE, NOBODY_CHOICE, ...people],
+      };
   }
 }
 

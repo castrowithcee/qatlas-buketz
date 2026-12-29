@@ -32,6 +32,7 @@ function Choice() {
   const [, setRound] = useState(0);
   return (
     <>
+      {/* eslint-disable-next-line no-restricted-syntax -- what the browser does with it is what counts */}
       <select
         aria-label="Art"
         value={value}

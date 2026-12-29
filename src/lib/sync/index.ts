@@ -3,8 +3,10 @@ import type { Actor } from "@/lib/auth/actor";
 import { query, runAtEnd, withActingAccount } from "@/lib/db";
 
 /**
- * The changes of a workspace in a gapless sequence. Every domain operation that writes calls
- * recordChange in its transaction; memberships are recorded by triggers.
+ * The changes of a workspace in a gapless sequence. A domain operation that writes calls
+ * recordChange in its transaction, unless nobody else is to notice. Memberships are recorded by
+ * triggers. Messages of the chat are no changes, each channel has a sequence of its own, see
+ * src/lib/chat/messages.ts.
  */
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

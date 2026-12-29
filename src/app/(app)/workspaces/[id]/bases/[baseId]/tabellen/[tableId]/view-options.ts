@@ -442,10 +442,13 @@ function conditionField(
             { value: ME, name: "Ich" },
             ...people.map(({ id, name }) => ({ value: id, name })),
           ]
-        : (shownAs(field)?.options ?? []).map(({ id, name, active }) => ({
-            value: id,
-            name: active ? name : `${name} (deaktiviert)`,
-          }));
+        : (shownAs(field)?.options ?? []).map(
+            ({ id, name, active, color }) => ({
+              value: id,
+              name: active ? name : `${name} (deaktiviert)`,
+              color,
+            }),
+          );
   // There is no list of what can be linked, files are only there or not, and an address is compared as
   // text alone.
   const isBare = ["link", "file", "url", "email"].includes(type);
@@ -458,6 +461,7 @@ function conditionField(
     name: field.name,
     icon: BASE_FIELD_TYPE_ICONS[field.type],
     kind,
+    ...(PEOPLE.includes(type) && { isPeople: true }),
     comparisons: [
       ...offered.filter((one) => one === first),
       ...offered.filter((one) => one !== first && one !== "ne"),

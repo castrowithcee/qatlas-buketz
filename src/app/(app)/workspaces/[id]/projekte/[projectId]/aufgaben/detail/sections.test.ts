@@ -4,16 +4,17 @@ import { TASK_SECTIONS } from "./sections";
 vi.mock("server-only", () => ({}));
 
 describe("TASK_SECTIONS", () => {
-  it("puts further projects below the comments", () => {
+  it("puts adding below the sections and the comments at the end", () => {
     expect(TASK_SECTIONS.map(({ name }) => name)).toEqual([
       "DescriptionSection",
-      "LinksSection",
-      "EntriesSection",
       "SubtasksSection",
       "DependenciesSection",
+      "LinksSection",
+      "EntriesSection",
       "AttachmentsSection",
-      "CommentsSection",
+      "AddSection",
       "ProjectsSection",
+      "CommentsSection",
     ]);
   });
 });

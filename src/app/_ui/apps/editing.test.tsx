@@ -38,6 +38,7 @@ import {
   wine,
   WORTH,
 } from "./test-app";
+import { selectOf } from "@/app/_ui/select-test";
 import { saveMark } from "@/app/_ui/test-save-mark";
 
 beforeAll(() => {
@@ -242,24 +243,24 @@ describe("a field that the app marks as editable", () => {
       wine(2, { [OWNER]: { id: "x", name: "Verborgen" } }),
     );
     show(list(KIND, OWNER), wines.data);
-    const kind = await screen.findByRole("combobox", { name: "Art" });
-    expect(
-      within(kind)
-        .getAllByRole("option")
-        .map(({ textContent }) => textContent),
-    ).toEqual(["Kein Wert", "Rot", "Weiß"]);
+    const kind = selectOf(await screen.findByRole("combobox", { name: "Art" }));
+    expect([...kind.options].map(({ text }) => text)).toEqual([
+      "Kein Wert",
+      "Rot",
+      "Weiß",
+    ]);
     fireEvent.pointerDown(kind);
     await act(
       async () => void fireEvent.change(kind, { target: { value: "white" } }),
     );
     expect(wines.values("wine-1")[KIND]).toEqual(white);
-    const owner = screen.getByRole("combobox", { name: "Zuständig" });
+    const owner = selectOf(screen.getByRole("combobox", { name: "Zuständig" }));
     // The other entry was not opened, so its values are not known here.
-    expect(
-      within(owner)
-        .getAllByRole("option")
-        .map(({ textContent }) => textContent),
-    ).toEqual(["Kein Wert", "Jana", "Omar"]);
+    expect([...owner.options].map(({ text }) => text)).toEqual([
+      "Kein Wert",
+      "Jana",
+      "Omar",
+    ]);
     fireEvent.pointerDown(owner);
     await act(
       async () => void fireEvent.change(owner, { target: { value: jana.id } }),

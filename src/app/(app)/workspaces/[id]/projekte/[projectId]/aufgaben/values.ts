@@ -1,7 +1,9 @@
 import { readFieldValue } from "@/app/_ui/field-value";
+import type { ValueChoice } from "@/app/_ui/value-options";
 import type { FieldType, FieldValue } from "@/lib/fields/value";
 import {
   DESCRIPTION_MAX_LENGTH,
+  PRIORITIES,
   TITLE_MAX_LENGTH,
   type Priority,
   type TaskDate,
@@ -16,7 +18,7 @@ export const DEFAULT_TIME_ZONE = "Europe/Berlin";
 /** Texts of the inputs by name. An empty input has no text, several choices have several. */
 export type Values = Record<string, string[]>;
 
-export type Choice = { id: string; name: string };
+export type Choice = ValueChoice;
 export type Control = {
   name: string;
   label: string;
@@ -69,7 +71,28 @@ export const PRIORITY_LABELS: Record<Priority, string> = {
   urgent: "Dringend",
 };
 
-type Entry = Choice & { active: boolean };
+/** Its look, as a value and in a choice. */
+export const PRIORITY_TONES = {
+  none: "neutral",
+  low: "neutral",
+  medium: "neutral",
+  high: "notice",
+  urgent: "negative",
+} as const satisfies Record<Priority, string>;
+
+export const PRIORITY_CHOICES: Choice[] = PRIORITIES.map((id) => ({
+  id,
+  name: PRIORITY_LABELS[id],
+  tone: PRIORITY_TONES[id],
+}));
+
+type Entry = {
+  id: string;
+  name: string;
+  active: boolean;
+  category?: string | null;
+  color?: string | null;
+};
 type ShownTask = {
   title: string;
   description: string;
@@ -96,7 +119,7 @@ type ShownField = {
 export type FormSource = {
   /** Null for a new task. */
   task: ShownTask | null;
-  statuses: (Entry & { category?: string })[];
+  statuses: Entry[];
   types: Entry[];
   labels: Entry[];
   people: (Choice & { assignable: boolean })[];
@@ -108,9 +131,10 @@ export function choicesOf(entries: Entry[], chosen: FieldValue): Choice[] {
   const ids = [chosen].flat();
   return entries
     .filter(({ id, active }) => active || ids.includes(id))
-    .map(({ id, name, active }) => ({
+    .map(({ id, name, active, category, color }) => ({
       id,
       name: active ? name : `${name} (deaktiviert)`,
+      ...(category && { category, active, color }),
     }));
 }
 
@@ -148,10 +172,7 @@ export function controlsOf(source: FormSource): Control[] {
       label: "Priorität",
       kind: "choice",
       required: true,
-      choices: Object.entries(PRIORITY_LABELS).map(([id, name]) => ({
-        id,
-        name,
-      })),
+      choices: PRIORITY_CHOICES,
     },
     {
       name: "milestone",

@@ -18,6 +18,7 @@ import {
   type ShareList,
 } from "./share-actions";
 import { ShareSheet } from "./share-sheet";
+import { selectOf } from "@/app/_ui/select-test";
 
 // Has its own test.
 vi.mock("./public-share-section", () => ({ PublicShareSection: () => null }));
@@ -148,9 +149,12 @@ describe("the shares of a page", () => {
   it("shares with what was entered and is ready for the next one", async () => {
     await show(listOf([]));
     fireEvent.change(who(), { target: { value: address("anna") } });
-    fireEvent.change(screen.getByRole("combobox", { name: "Rolle" }), {
-      target: { value: "edit" },
-    });
+    fireEvent.change(
+      selectOf(screen.getByRole("combobox", { name: "Rolle" })),
+      {
+        target: { value: "edit" },
+      },
+    );
     fireEvent.click(screen.getByRole("checkbox"));
     vi.mocked(sharePageAction).mockResolvedValueOnce(
       answer(listOf([]), "Nein.", "error"),
@@ -177,9 +181,11 @@ describe("the shares of a page", () => {
     const reader = { ...anna, role: roles[0]!, subpages: false };
     await show(listOf([reader]));
     const role = () =>
-      screen.getByRole<HTMLSelectElement>("combobox", {
-        name: "Rolle von Anna",
-      });
+      selectOf(
+        screen.getByRole("combobox", {
+          name: "Rolle von Anna",
+        }),
+      );
     vi.mocked(changeShareAction).mockResolvedValue(answer(listOf([anna])));
     fireEvent.change(role(), { target: { value: "edit" } });
     await settle();

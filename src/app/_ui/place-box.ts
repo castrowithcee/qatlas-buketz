@@ -47,3 +47,32 @@ export function placeBox(
   box.style.left = `${Math.max(seen.left + MARGIN, Math.min(left, right - width))}px`;
   box.style.top = `${Math.max(seen.top + MARGIN, Math.min(top, end - used))}px`;
 }
+
+/**
+ * The same for a box whose content is still to come or changes while it is open, by the size that it will have about.
+ * It stays attached to the anchor, whatever becomes of its height. Returns the height that there is room for.
+ */
+export function placeByRoom(
+  box: HTMLElement,
+  anchor: { left: number; right: number; top: number; bottom: number },
+  size: { width: number; height: number },
+): number {
+  const seen = seenArea();
+  const { clientWidth, clientHeight } = document.documentElement;
+  const right = seen.left + seen.width - MARGIN;
+  const below = seen.top + seen.height - MARGIN - anchor.bottom - GAP;
+  const above = anchor.top - GAP - seen.top - MARGIN;
+  const isBelow = size.height <= below || below >= above;
+  const isFromLeft = anchor.left + size.width <= right;
+  Object.assign(box.style, {
+    top: isBelow ? `${anchor.bottom + GAP}px` : "auto",
+    bottom: isBelow ? "auto" : `${clientHeight - anchor.top + GAP}px`,
+    left: isFromLeft
+      ? `${Math.max(seen.left + MARGIN, anchor.left)}px`
+      : "auto",
+    right: isFromLeft
+      ? "auto"
+      : `${clientWidth - Math.min(anchor.right, right)}px`,
+  });
+  return Math.max(MIN_HEIGHT, isBelow ? below : above);
+}

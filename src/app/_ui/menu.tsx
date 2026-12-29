@@ -10,8 +10,9 @@ import {
   type RefObject,
 } from "react";
 import { Button, type ButtonLook } from "./button";
-import { controlClass } from "./choice";
+import { controlClass } from "./control-class";
 import { Icon, type IconName } from "./icons";
+import { findOptions, SEARCH_FROM } from "./option";
 import { placeBox } from "./place-box";
 import { PullHandle, usePullDown } from "./pull-down";
 import { PHONE } from "./touch";
@@ -45,7 +46,13 @@ export type MenuItem = {
   shortcut?: string;
 };
 
-const SEARCH_FROM = 10;
+/** The look of a menu, on a phone a sheet at the bottom, and of what stands in it. */
+export const menuBox =
+  "border-line bg-surface text-fg rounded-box max-md:backdrop:bg-scrim fixed m-0 max-h-[min(70dvh,28.75rem)] max-w-[min(18.125rem,calc(100vw-1rem))] min-w-[min(13.5rem,calc(100vw-1rem))] border p-[0.3125rem] shadow-lg max-md:inset-x-0 max-md:top-auto max-md:bottom-0 max-md:max-h-[80dvh] max-md:w-full max-md:max-w-none max-md:rounded-t-[1.125rem] max-md:rounded-b-none max-md:border-x-0 max-md:border-b-0 max-md:px-2.5 max-md:pt-2 max-md:pb-[calc(0.875rem+env(safe-area-inset-bottom))] max-md:after:fixed max-md:after:inset-0 max-md:after:-z-1 max-md:after:content-['']";
+export const menuItem =
+  "hover:bg-hover focus-visible:bg-hover min-h-target flex w-full items-center gap-2.5 rounded-[0.375rem] px-[0.5625rem] py-1 text-left text-sm focus-visible:-outline-offset-2 max-md:min-h-12 max-md:gap-3.5 max-md:px-3 max-md:text-base";
+export const menuHeading =
+  "text-faint px-[0.5625rem] pt-1.5 pb-1 text-xs max-md:px-3 max-md:pt-2.5 max-md:text-sm";
 
 /** The items of a menu, wherever they are shown. The arrows go from one to the next. */
 export function MenuItems({
@@ -89,7 +96,7 @@ export function MenuItems({
         data-danger={item.danger || undefined}
         disabled={item.disabled}
         onClick={() => onSelect(item)}
-        className={`hover:bg-hover focus-visible:bg-hover min-h-target flex w-full items-center gap-2.5 rounded-[0.375rem] px-[0.5625rem] py-1 text-left text-sm focus-visible:-outline-offset-2 disabled:opacity-60 max-md:min-h-12 max-md:gap-3.5 max-md:px-3 max-md:text-base ${item.danger ? "text-negative" : ""}`}
+        className={`${menuItem} disabled:opacity-60 ${item.danger ? "text-negative" : ""}`}
       >
         {item.sign ??
           (item.icon && (
@@ -112,11 +119,7 @@ export function MenuItems({
         ? run.map(button)
         : [
             <div key={`group-${first}`} role="group" aria-labelledby={heading}>
-              <div
-                id={heading}
-                role="presentation"
-                className="text-faint px-[0.5625rem] pt-1.5 pb-1 text-xs max-md:px-3 max-md:pt-2.5 max-md:text-sm"
-              >
+              <div id={heading} role="presentation" className={menuHeading}>
                 {group}
               </div>
               {run.map(button)}
@@ -144,6 +147,13 @@ export function focusMenu(menu: HTMLElement) {
   const list = entriesOf(menu);
   const checked = list.find((it) => it.getAttribute("aria-checked") === "true");
   (checked ?? list[0])?.focus();
+}
+
+/** A menu with a search starts there. */
+function focusStart(menu: HTMLElement) {
+  const search = menu.querySelector<HTMLInputElement>('input[type="search"]');
+  if (search) search.focus();
+  else focusMenu(menu);
 }
 
 /** What the keys do in a menu, for `onKeyDown` of its element. */
@@ -186,7 +196,7 @@ export function MenuPopover({
   /** Closed with a key or an item. The focus has to go somewhere. */
   onClose: () => void;
   onToggle?: (isOpen: boolean) => void;
-  /** From about ten choices on, a field above them narrows them down. */
+  /** From nine choices on, a field above them narrows them down. */
   searchable?: boolean;
   /** Below the items, such as a field for a typed value. */
   footer?: ReactNode;
@@ -198,13 +208,20 @@ export function MenuPopover({
   const choice = (item: MenuItem) =>
     item.checked !== undefined || item.more === true;
   const search = searchable && items.filter(choice).length >= SEARCH_FROM;
-  const wanted = search ? query.trim().toLowerCase() : "";
-  const visible = wanted
-    ? items.filter(
-        (item) =>
-          !choice(item) ||
-          (item.text ?? String(item.label)).toLowerCase().includes(wanted),
-      )
+  const found =
+    search && query.trim()
+      ? new Set(
+          findOptions(
+            items.filter(choice).map((item) => ({
+              id: item.id,
+              name: item.text ?? String(item.label),
+            })),
+            query,
+          ).map(({ id }) => id),
+        )
+      : null;
+  const visible = found
+    ? items.filter((item) => !choice(item) || found.has(item.id))
     : items;
   // Fields beside the items make it more than a menu.
   const composite = search || Boolean(footer);
@@ -244,20 +261,16 @@ export function MenuPopover({
       menu.matches(":popover-open")
     ) {
       place();
-      focusMenu(menu);
+      focusStart(menu);
     }
   });
-  const list = (
-    <MenuItems
-      items={visible}
-      onSelect={(item) => {
-        if (!item.more && !item.keep) close();
-        // What leads elsewhere starts the search anew.
-        if (item.checked === undefined) setQuery("");
-        onSelect(item);
-      }}
-    />
-  );
+  function pick(item: MenuItem) {
+    if (!item.more && !item.keep) close();
+    // What leads elsewhere starts the search anew.
+    if (item.checked === undefined) setQuery("");
+    onSelect(item);
+  }
+  const list = <MenuItems items={visible} onSelect={pick} />;
   return (
     <div
       ref={ref}
@@ -281,6 +294,11 @@ export function MenuPopover({
           // Enter in the search must not send a form around the menu.
           if (event.target.type === "search" && event.key === "Enter") {
             event.preventDefault();
+            const first =
+              found &&
+              !event.nativeEvent.isComposing &&
+              visible.find((item) => choice(item) && !item.disabled);
+            if (first) pick(first);
           }
           if (event.target.type !== "search" || event.key !== "ArrowDown") {
             return;
@@ -306,12 +324,12 @@ export function MenuPopover({
         if (isOpen) {
           place();
           if (!ref.current!.contains(document.activeElement)) {
-            focusMenu(ref.current!);
+            focusStart(ref.current!);
           }
         }
         onToggle?.(isOpen);
       }}
-      className="border-line bg-surface text-fg rounded-box max-md:backdrop:bg-scrim max-md:before:text-faint fixed m-0 max-h-[min(70dvh,28.75rem)] max-w-[min(18.125rem,calc(100vw-1rem))] min-w-[min(13.5rem,calc(100vw-1rem))] overflow-y-auto border p-[0.3125rem] shadow-lg max-md:inset-x-0 max-md:top-auto max-md:bottom-0 max-md:max-h-[80dvh] max-md:w-full max-md:max-w-none max-md:rounded-t-[1.125rem] max-md:rounded-b-none max-md:border-x-0 max-md:border-b-0 max-md:px-2.5 max-md:pt-2 max-md:pb-[calc(0.875rem+env(safe-area-inset-bottom))] max-md:before:block max-md:before:px-3 max-md:before:pt-2.5 max-md:before:pb-1.5 max-md:before:text-sm max-md:before:content-[attr(aria-label)] max-md:after:fixed max-md:after:inset-0 max-md:after:-z-1 max-md:after:content-['']"
+      className={`${menuBox} max-md:before:text-faint overflow-y-auto max-md:before:block max-md:before:px-3 max-md:before:pt-2.5 max-md:before:pb-1.5 max-md:before:text-sm max-md:before:content-[attr(aria-label)]`}
     >
       <PullHandle className="absolute top-1.5 left-1/2 -translate-x-1/2 md:hidden" />
       {description && (

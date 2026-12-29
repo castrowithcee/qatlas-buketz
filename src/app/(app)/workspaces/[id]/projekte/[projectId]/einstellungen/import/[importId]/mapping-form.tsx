@@ -5,6 +5,7 @@ import { Button } from "@/app/_ui/button";
 import { Select } from "@/app/_ui/choice";
 import { useDraft } from "@/app/_ui/draft";
 import { Notice } from "@/app/_ui/form";
+import { valueOptions, type ValueChoice } from "@/app/_ui/value-options";
 import type { MappingKind } from "@/lib/import/rules";
 import { mappingAction } from "../actions";
 import { LEFT_OUT } from "../form-values";
@@ -18,7 +19,7 @@ export type MappingRow = {
   source: string;
   choice: string;
   suggested: boolean;
-  options: { id: string; name: string }[];
+  options: ValueChoice[];
 };
 
 const noteOf = ({ choice, suggested, options }: MappingRow) => {
@@ -101,7 +102,7 @@ export function MappingForm({
             options={[
               ...(row.choice === "" ? [{ id: "", name: "Offen" }] : []),
               { id: LEFT_OUT, name: "Nicht übernehmen" },
-              ...row.options,
+              ...valueOptions(row.options),
             ]}
           />
           <p id={`note-${n}`} className="text-muted text-sm">

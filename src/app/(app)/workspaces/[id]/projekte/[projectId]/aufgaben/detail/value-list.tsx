@@ -12,7 +12,7 @@ import { ValueForm } from "./value-form";
 import type { StatusEntry } from "./value-text";
 
 /**
- * The values of a task, each saved on its own. Empty ones are offered below "Hinzufügen". A field
+ * The values of a task, each saved on its own. Empty ones are offered below "Angabe". A field
  * that others archive or take out of the project stays in its place while something entered in it is
  * not saved.
  */
@@ -105,7 +105,7 @@ export function ValueList({
                 ?.click();
             }}
           >
-            Hinzufügen
+            Angabe
           </Menu>
         </div>
       )}

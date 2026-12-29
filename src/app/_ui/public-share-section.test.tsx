@@ -16,6 +16,7 @@ import {
   publishAction,
 } from "./public-share-actions";
 import { PublicShareSection } from "./public-share-section";
+import { selectOf } from "@/app/_ui/select-test";
 
 vi.mock("./public-share-actions", () => ({
   endPublicShareAction: vi.fn(),
@@ -136,7 +137,7 @@ describe("the sheet of a public teamspace with its own domain", () => {
   it("offers its address first and keeps the link", async () => {
     await showSpace();
     screen.getByText("https://hilfe.firma.test/");
-    fireEvent.change(screen.getByLabelText("Adresse"), {
+    fireEvent.change(selectOf(screen.getByLabelText("Adresse")), {
       target: { value: "instance" },
     });
     screen.getByText("https://buketz.test/s/abc");

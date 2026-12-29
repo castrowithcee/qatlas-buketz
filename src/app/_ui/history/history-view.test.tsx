@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { ComponentProps } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { HistoryView, viewOf } from "./history-view";
+import { selectOf } from "@/app/_ui/select-test";
 
 const replace = vi.hoisted(() => vi.fn());
 vi.mock("next/navigation", () => ({
@@ -89,7 +90,9 @@ describe("HistoryView", () => {
 
   it("lets two versions be chosen, also the state that none holds", () => {
     show();
-    const newer = screen.getByRole("combobox", { name: "Neuere Fassung" });
+    const newer = selectOf(
+      screen.getByRole("combobox", { name: "Neuere Fassung" }),
+    );
     const names = [...newer.querySelectorAll("option")].map(
       (option) => option.textContent,
     );
@@ -99,9 +102,12 @@ describe("HistoryView", () => {
       "/a/verlauf?filter=angaben&von=2&bis=3",
       { scroll: false },
     );
-    fireEvent.change(screen.getByRole("combobox", { name: "Ältere Fassung" }), {
-      target: { value: "1" },
-    });
+    fireEvent.change(
+      selectOf(screen.getByRole("combobox", { name: "Ältere Fassung" })),
+      {
+        target: { value: "1" },
+      },
+    );
     expect(replace).toHaveBeenLastCalledWith(expect.stringContaining("von=1"), {
       scroll: false,
     });
@@ -138,9 +144,11 @@ describe("HistoryView", () => {
     show({ compare: { ...compare, sides: only } });
     expect(screen.queryByRole("navigation", { name: "Ansicht" })).toBeNull();
     expect(screen.getByRole("link", { name: /^Ansehen/ })).toBeDefined();
-    const older = screen.getByRole<HTMLSelectElement>("combobox", {
-      name: "Ältere Fassung",
-    });
+    const older = selectOf(
+      screen.getByRole("combobox", {
+        name: "Ältere Fassung",
+      }),
+    );
     expect(older.selectedOptions[0]!.textContent).toBe("Keine");
   });
 });

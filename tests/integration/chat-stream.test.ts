@@ -1,0 +1,526 @@
+import { createHmac, randomBytes, randomUUID } from "node:crypto";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
+import { accountActor } from "@/lib/auth/actor";
+import {
+  changeChatMessage,
+  createChatChannel,
+  deleteChatMessage,
+  inviteToChatChannel,
+  joinChatChannel,
+  leaveChatChannel,
+  removeFromChatChannel,
+  writeChatMessage,
+  type ChatChannelKind,
+} from "@/lib/chat";
+import { createApiTokenValue } from "@/lib/tokens/token";
+import { baseUrl, compose, psqlSession, waitFor } from "./stack";
+
+// Messages in the stream of the changes, over HTTP. What is written comes from the operations. Every
+// test makes its own channels.
+vi.mock("@/lib/db", async () => import("./psql-db"));
+
+const run = randomBytes(4).toString("hex");
+const names = [
+  "owner",
+  "admin",
+  "anna",
+  "ben",
+  "cara",
+  "guest",
+  "outsider", // owner of the other workspace
+] as const;
+type Name = (typeof names)[number];
+const ids = Object.fromEntries(names.map((n) => [n, randomUUID()])) as Record<
+  Name,
+  string
+>;
+const cookies = {} as Record<Name, string>;
+const token = createApiTokenValue(); // of anna
+const ws = { own: randomUUID(), other: randomUUID() };
+let secret = "";
+
+const list = (values: string[]) => values.map((v) => `'${v}'`).join(",");
+const admin = (text: string) =>
+  expect(psqlSession("postgres", text), text).not.toContain("ERROR");
+const role = (key: string) =>
+  `(SELECT id FROM app.role WHERE workspace_id IS NULL AND key = '${key}')`;
+const as = (n: Name) => accountActor(ids[n]);
+
+type Message = { id: string; body: string | null; version: number };
+type StreamEvent = {
+  event: string;
+  id?: string;
+  data: {
+    reason?: string;
+    type?: string;
+    kind?: string;
+    id?: string;
+    channelId?: string;
+    changesCursor?: string;
+    message?: Message | null;
+  };
+};
+type Stream = {
+  events: StreamEvent[];
+  closed: boolean;
+  leave: () => void;
+};
+const streams: Stream[] = [];
+
+async function until(done: () => boolean): Promise<void> {
+  const met = await waitFor(async () => done(), Boolean, 30_000, 50);
+  expect(met, "nothing happened within 30 seconds").toBe(true);
+}
+
+/** The cookie of a new session. */
+function signIn(n: Name): string {
+  const value = randomBytes(24).toString("hex");
+  admin(`INSERT INTO app.auth_session (id, expires_at, token, updated_at, user_id)
+VALUES ('${randomUUID()}', now() + interval '1 hour', '${value}', now(), '${ids[n]}');`);
+  const signature = createHmac("sha256", secret).update(value).digest("base64");
+  return `buketz.session_token=${encodeURIComponent(`${value}.${signature}`)}`;
+}
+
+/** Opens a stream and returns once its first event is there, as a client has to wait for it. */
+async function open(
+  who: Name | Record<string, string>,
+  workspace = ws.own,
+): Promise<Stream> {
+  const left = new AbortController();
+  const response = await fetch(
+    new URL(`/api/v1/workspaces/${workspace}/changes/stream`, baseUrl),
+    {
+      headers: typeof who === "string" ? { Cookie: cookies[who] } : who,
+      signal: left.signal,
+    },
+  );
+  if (response.status !== 200) throw new Error(await response.text());
+  const stream: Stream = {
+    events: [],
+    closed: false,
+    leave: () => left.abort(),
+  };
+  streams.push(stream);
+  void (async () => {
+    let text = "";
+    for await (const chunk of response.body!.pipeThrough(
+      new TextDecoderStream(),
+    )) {
+      const blocks = (text + chunk).split("\n\n");
+      text = blocks.pop()!;
+      for (const block of blocks) {
+        const fields = Object.fromEntries(
+          block.split("\n").map((line) => {
+            const at = line.indexOf(": ");
+            return [line.slice(0, at), line.slice(at + 2)];
+          }),
+        ) as { event: string; id?: string; data: string };
+        stream.events.push({ ...fields, data: JSON.parse(fields.data) });
+      }
+    }
+  })()
+    .catch(() => {})
+    .finally(() => (stream.closed = true));
+  await until(() => stream.events.length > 0);
+  return stream;
+}
+
+/** What the stream told of a channel: the texts, null for a deleted one, and hints. */
+const told = ({ events }: Stream, channel: string) =>
+  events
+    .filter(({ event, data }) => event === "chat" && data.channelId === channel)
+    .map(({ data }) => (data.message ? data.message.body : "a hint"));
+const sees = (stream: Stream, channel: string, what: string | null) =>
+  until(() => told(stream, channel).includes(what));
+
+async function read(n: Name, path: string) {
+  const response = await fetch(
+    new URL(`/api/v1/workspaces/${ws.own}/chat-channels/${path}`, baseUrl),
+    { headers: { Cookie: cookies[n] } },
+  );
+  const text = await response.text();
+  expect(response.status, text).toBe(200);
+  return JSON.parse(text);
+}
+
+async function invite(channel: string, n: Name) {
+  expect(
+    await inviteToChatChannel(as("anna"), ws.own, channel, ids[n]),
+  ).toEqual({ status: "invited" });
+}
+/** A new channel of anna with these people in it. */
+async function filled(kind: ChatChannelKind, ...others: Name[]) {
+  const result = await createChatChannel(as("anna"), ws.own, {
+    name: "Runde",
+    kind,
+  });
+  if (result.status !== "created") throw new Error(result.status);
+  for (const other of others) await invite(result.channel.id, other);
+  return result.channel.id;
+}
+async function write(n: Name, channel: string, body: string) {
+  const result = await writeChatMessage(as(n), ws.own, channel, {
+    id: randomUUID(),
+    body,
+  });
+  if (result.status !== "created") throw new Error(result.status);
+  return result.message;
+}
+
+beforeAll(() => {
+  secret = compose([
+    "exec",
+    "-T",
+    "app",
+    "printenv",
+    "BETTER_AUTH_SECRET",
+  ]).trim();
+  const member = (workspace: string, n: Name, key: string) =>
+    `('${workspace}', '${ids[n]}', ${role(key)})`;
+  admin(`INSERT INTO app.auth_user (id, name, email, email_verified) VALUES
+  ${names.map((n) => `('${ids[n]}', '${n}', '${n}-chatstream-${run}@buketz.test', true)`).join(",")};
+INSERT INTO app.workspace (id, name) VALUES ('${ws.own}', 'ChatStream 1 ${run}'), ('${ws.other}', 'ChatStream 2 ${run}');
+INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES
+  ${[
+    member(ws.own, "owner", "owner"),
+    member(ws.own, "admin", "admin"),
+    ...(["anna", "ben", "cara"] as const).map((n) =>
+      member(ws.own, n, "member"),
+    ),
+    member(ws.own, "guest", "guest"),
+    member(ws.other, "outsider", "owner"),
+  ].join(",")};
+INSERT INTO app.api_token (user_id, name, token_hash, prefix)
+  VALUES ('${ids.anna}', 'chatstream ${run}', '${token.hash}', '${token.displayPrefix}');`);
+  for (const n of names) cookies[n] = signIn(n);
+});
+
+afterEach(() => {
+  for (const stream of streams.splice(0)) stream.leave();
+});
+
+afterAll(() => {
+  const accounts = list(Object.values(ids));
+  admin(`DELETE FROM app.auth_rate_limit WHERE key LIKE '%|/api/v1' AND split_part(key, '|', 1) IN
+  (SELECT id::text FROM app.api_token WHERE user_id IN (${accounts}) UNION SELECT unnest(ARRAY[${accounts}]));
+DELETE FROM app.workspace WHERE id IN (${list(Object.values(ws))});
+DELETE FROM app.auth_user WHERE id IN (${accounts});`);
+});
+
+describe("messages in the stream of the changes", () => {
+  it("shows two members what they write, change and delete without asking", async () => {
+    const channel = await filled("open", "ben");
+    await write("anna", channel, "vorher");
+    const both = [await open("anna"), await open("ben")];
+    const first = await write("anna", channel, "Hallo Ben");
+    for (const stream of both) await sees(stream, channel, "Hallo Ben");
+    await write("ben", channel, "Hallo Anna");
+    for (const stream of both) await sees(stream, channel, "Hallo Anna");
+    const { data: page } = await read("ben", `${channel}/messages`);
+    for (const stream of both) {
+      const chat = stream.events.filter(({ event }) => event === "chat");
+      // In the form of the list, and without an id, which is the cursor of the changes.
+      expect(chat.map(({ data }) => data.message)).toEqual(
+        page.slice(0, 2).reverse(),
+      );
+      expect(chat.map(({ id }) => id)).toEqual([undefined, undefined]);
+    }
+
+    // The cursor of an event is one for the changes of the channel.
+    const cursor = both[1]!.events.find(({ event }) => event === "chat")!.data
+      .changesCursor!;
+    const { data } = await read(
+      "ben",
+      `${channel}/messages/changes?after=${cursor}`,
+    );
+    expect(data.map(({ body }: Message) => body)).toEqual(["Hallo Anna"]);
+
+    await changeChatMessage(as("anna"), ws.own, channel, first.id, {
+      version: 1,
+      body: "Hallo, Ben",
+    });
+    for (const stream of both) await sees(stream, channel, "Hallo, Ben");
+    await deleteChatMessage(as("anna"), ws.own, channel, first.id, 2);
+    for (const stream of both) {
+      await sees(stream, channel, null);
+      expect(stream.events.at(-1)!.data.message).toMatchObject({
+        id: first.id,
+        body: null,
+        deletedAt: expect.any(String),
+        version: 3,
+      });
+    }
+  });
+
+  it("gives only a hint in an open channel the account is not in", async () => {
+    const channel = await filled("open", "ben");
+    const cara = await open("cara");
+    const guest = await open("guest");
+    await write("anna", channel, "Nur für Beigetretene");
+    await sees(cara, channel, "a hint");
+    expect(JSON.stringify(cara.events)).not.toContain("Beigetretene");
+    const hint = cara.events.find(({ event }) => event === "chat")!;
+    expect(hint).toEqual({
+      event: "chat",
+      data: {
+        channelId: channel,
+        changesCursor: expect.any(String),
+        message: null,
+      },
+    });
+    // It exists for no guest that was not invited.
+    const own = await filled("private", "guest");
+    await write("anna", own, "für den Gast");
+    await sees(guest, own, "für den Gast");
+    expect(told(guest, channel)).toEqual([]);
+  });
+
+  it("hides a private channel from the owner, admins, tokens and other workspaces", async () => {
+    const shared = await filled("open", "ben", "owner", "admin");
+    const hidden = await filled("private", "ben");
+    const others = [await open("owner"), await open("admin")];
+    const never = [
+      await open("outsider", ws.other),
+      await open({ Authorization: `Bearer ${token.token}` }),
+    ];
+    const ben = await open("ben");
+    const before = never.map(({ events }) => events.length);
+    await write("anna", hidden, "Geheim");
+    await write("anna", shared, "Sichtbar");
+    await sees(ben, hidden, "Geheim");
+    await sees(ben, shared, "Sichtbar");
+    for (const stream of others) {
+      await sees(stream, shared, "Sichtbar");
+      expect(JSON.stringify(stream.events)).not.toContain(hidden);
+      expect(
+        stream.events.filter(({ event }) => event === "chat"),
+      ).toHaveLength(1);
+    }
+    // Nor does anything else tell of it. Only a heartbeat may have come meanwhile.
+    never.forEach(({ events }, i) =>
+      expect(
+        events.slice(before[i]).filter(({ event }) => event !== "cursor"),
+      ).toEqual([]),
+    );
+  });
+
+  it("ends with being in the channel, while the stream is open", async () => {
+    const left = await filled("private", "ben");
+    const removed = await filled("private", "ben");
+    const still = await filled("open", "ben");
+    const ben = await open("ben");
+    for (const channel of [left, removed, still]) {
+      await write("anna", channel, "vorher");
+      await sees(ben, channel, "vorher");
+    }
+    await leaveChatChannel(as("ben"), ws.own, left);
+    await write("anna", left, "danach");
+    await removeFromChatChannel(as("anna"), ws.own, removed, ids.ben);
+    await write("anna", removed, "danach");
+    // An open one can still be read, so the hints go on.
+    await leaveChatChannel(as("ben"), ws.own, still);
+    await write("anna", still, "danach");
+    await sees(ben, still, "a hint");
+    for (const channel of [left, removed]) {
+      expect(told(ben, channel)).toEqual(["vorher"]);
+    }
+    expect(told(ben, still)).toEqual(["vorher", "a hint"]);
+    expect(ben.closed).toBe(false);
+  });
+
+  it("ends for whoever becomes a guest", async () => {
+    const channel = await filled("open", "ben");
+    const joined = await filled("open", "ben");
+    await joinChatChannel(as("cara"), ws.own, joined);
+    const cara = await open("cara");
+    await write("anna", joined, "vorher");
+    await sees(cara, joined, "vorher");
+    const become = (key: string) =>
+      admin(
+        `UPDATE app.workspace_member SET role_id = ${role(key)} WHERE workspace_id = '${ws.own}' AND user_id = '${ids.cara}';`,
+      );
+    become("guest");
+    try {
+      await write("anna", joined, "danach");
+      await write("anna", channel, "danach");
+      const invited = await filled("private", "cara");
+      await write("anna", invited, "für Gäste");
+      await sees(cara, invited, "für Gäste");
+      expect(told(cara, joined)).toEqual(["vorher"]);
+      expect(told(cara, channel)).toEqual([]);
+    } finally {
+      become("member");
+    }
+  });
+
+  it("follows channels that come while it is open, from then on", async () => {
+    const joined = await filled("open");
+    const invited = await filled("private");
+    await write("anna", joined, "alt");
+    await write("anna", invited, "alt");
+    const ben = await open("ben");
+    await joinChatChannel(as("ben"), ws.own, joined);
+    await write("anna", joined, "neu");
+    await sees(ben, joined, "neu");
+    // At once, before the stream can have noticed the invitation.
+    await invite(invited, "ben");
+    await write("anna", invited, "neu");
+    await sees(ben, invited, "neu");
+    const created = await filled("open");
+    await write("anna", created, "neu");
+    await sees(ben, created, "a hint");
+
+    expect(told(ben, joined)).toEqual(["neu"]);
+    expect(told(ben, invited)).toEqual(["neu"]);
+    expect(ben.events).toContainEqual(
+      expect.objectContaining({
+        event: "change",
+        data: expect.objectContaining({
+          type: "chat_channel",
+          id: invited,
+          kind: "access_gained",
+        }),
+      }),
+    );
+  });
+
+  it("ends without a message written after signing out", async () => {
+    const channel = await filled("open", "ben");
+    const cookie = signIn("ben");
+    const ending = await open({ Cookie: cookie });
+    const other = await open("ben");
+    const response = await fetch(new URL("/api/auth/sign-out", baseUrl), {
+      method: "POST",
+      headers: {
+        Cookie: cookie,
+        Origin: new URL(baseUrl).origin,
+        "Content-Type": "application/json",
+      },
+      body: "{}",
+    });
+    expect(response.status, await response.text()).toBe(200);
+    await write("anna", channel, "danach");
+    await sees(other, channel, "danach");
+    await until(() => ending.closed);
+    expect(ending.events.at(-1)).toEqual({
+      event: "end",
+      data: { reason: "unauthenticated" },
+    });
+    expect(told(ending, channel)).toEqual([]);
+    expect(other.closed).toBe(false);
+  });
+
+  it("loses nothing over reconnects while others write", async () => {
+    const channel = await filled("open", "ben", "cara");
+    const start = await read("ben", `${channel}/messages`);
+    const held = new Map<string, Message>();
+    const keep = (message: Message) => {
+      const before = held.get(message.id);
+      if (!before || before.version < message.version) {
+        held.set(message.id, message);
+      }
+    };
+    let cursor: string = start.changesCursor;
+    /** As the contract describes it: the stream first, then what was before, then its events. */
+    async function connect() {
+      const stream = await open("ben");
+      for (let hasMore = true; hasMore;) {
+        const page = await read(
+          "ben",
+          `${channel}/messages/changes?after=${cursor}`,
+        );
+        page.data.forEach(keep);
+        cursor = page.nextCursor;
+        hasMore = page.hasMore;
+      }
+      return () => {
+        stream.leave();
+        for (const { event, data } of stream.events.splice(0)) {
+          if (event !== "chat" || data.channelId !== channel) continue;
+          keep(data.message!);
+          cursor = data.changesCursor!;
+        }
+      };
+    }
+
+    let writing = true;
+    const writers = Promise.all(
+      (["anna", "cara"] as const).map(async (n) => {
+        for (let i = 0; i < 25; i++) {
+          const { id } = await write(n, channel, `${n} ${i}`);
+          if (i % 5 === 0) {
+            await changeChatMessage(as(n), ws.own, channel, id, {
+              version: 1,
+              body: `${n} ${i} geändert`,
+            });
+          }
+        }
+      }),
+    ).finally(() => (writing = false));
+    let connections = 0;
+    while (writing) {
+      const leave = await connect();
+      connections += 1;
+      await new Promise((resolve) => setTimeout(resolve, 150));
+      leave();
+    }
+    await writers;
+    (await connect())();
+    expect(connections).toBeGreaterThan(1);
+    const { data } = await read("ben", `${channel}/messages?limit=100`);
+    const byId = (a: Message, b: Message) => a.id.localeCompare(b.id);
+    expect(data).toHaveLength(50);
+    expect([...held.values()].sort(byId)).toEqual(data.sort(byId));
+  });
+
+  it("leaves a client alone that knows nothing of it", async () => {
+    const channel = await filled("open", "ben");
+    const ben = await open("ben");
+    await write("anna", channel, "eins");
+    await sees(ben, channel, "eins");
+    ben.leave();
+    // A browser keeps the last id it got, a message has none.
+    const lastEventId = ben.events.findLast(({ id }) => id)!.id!;
+    await write("anna", channel, "zwei");
+    const later = await filled("open");
+    const again = await open({
+      Cookie: cookies.ben,
+      "Last-Event-ID": lastEventId,
+    });
+    await until(() => again.events.some(({ data }) => data.id === later));
+    // Everything it knows goes on from there, and has an id.
+    const known = again.events.filter(({ event }) => event !== "chat");
+    for (const { event, id } of known) {
+      expect(["cursor", "change"]).toContain(event);
+      expect(id).toEqual(expect.any(String));
+    }
+    const changes = known.filter(({ event }) => event === "change");
+    expect(changes.every(({ data }) => data.id === later)).toBe(true);
+    // What was written meanwhile is only in the changes of the channel.
+    expect(told(again, channel)).toEqual([]);
+  });
+
+  // Last, because ben does not come back.
+  it("ends with the membership in the workspace", async () => {
+    const channel = await filled("open", "ben");
+    const ben = await open("ben");
+    admin(
+      `DELETE FROM app.workspace_member WHERE workspace_id = '${ws.own}' AND user_id = '${ids.ben}';`,
+    );
+    await write("anna", channel, "danach");
+    await until(() => ben.closed);
+    expect(ben.events.at(-1)).toEqual({
+      event: "end",
+      data: { reason: "access_lost" },
+    });
+    expect(told(ben, channel)).toEqual([]);
+  });
+});

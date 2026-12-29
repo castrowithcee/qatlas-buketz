@@ -23,6 +23,7 @@ import { BACK, filterLevel, setFilter } from "./filter-level";
 import { Icon, type IconName } from "./icons";
 import { laneId } from "./lane";
 import { Menu, type MenuItem } from "./menu";
+import { SEARCH_FROM } from "./option";
 import { PRESENTATION, type AnyPresentation } from "./presentations";
 import { useMedia } from "./use-media";
 import {
@@ -45,9 +46,6 @@ type Props<Options extends DisplayOptions> = {
 
 /** A phone has no room for a button of its own for sorting. */
 const PHONE = "(width < 48rem)";
-
-/** From here on the columns are searched rather than scrolled through. */
-const MANY_COLUMNS = 10;
 
 const TRIGGER = "shrink-0 max-md:px-2!";
 
@@ -560,7 +558,7 @@ export function ViewMenus<Options extends DisplayOptions>({
             className={TRIGGER}
             items={inner?.items ?? sortItems(choices, options)}
             onSelect={select}
-            searchable={isFields}
+            searchable
             onToggle={(isOpen) => {
               if (!isOpen) leave();
             }}
@@ -602,7 +600,7 @@ export function ViewMenus<Options extends DisplayOptions>({
         onSelect={select}
         searchable={
           column !== undefined ||
-          (hasColumns && choices.columns.length > MANY_COLUMNS)
+          (hasColumns && choices.columns.length >= SEARCH_FROM)
         }
         description={column !== undefined ? level.description : undefined}
         footer={column !== undefined && level.footer}

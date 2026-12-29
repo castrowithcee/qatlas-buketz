@@ -1,3 +1,5 @@
+import { createElement } from "react";
+import { ColorDot } from "@/app/_ui/color";
 import type { MenuItem } from "@/app/_ui/menu";
 import type { BasePerson } from "@/lib/bases";
 import { groupText } from "./entry-text";
@@ -111,9 +113,10 @@ export const cardMoves = (
     : [],
   lanes: lanes
     .filter(({ key, texts }) => key === own || texts)
-    .map(({ key, name }) => ({
+    .map(({ key, name, color }) => ({
       id: TO + key,
       label: name,
+      ...(color && { sign: createElement(ColorDot, { color }) }),
       checked: key === own,
     })),
 });

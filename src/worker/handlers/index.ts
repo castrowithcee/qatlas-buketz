@@ -13,6 +13,7 @@ import { basesHandlers } from "./bases";
 import { betriebHandlers } from "./betrieb";
 import { dateienHandlers } from "./dateien";
 import { boardsHandlers } from "./boards";
+import { chatHandlers } from "./chat";
 import { automatisierungHandlers } from "./automatisierung";
 import { zusammenarbeitHandlers } from "./zusammenarbeit";
 
@@ -31,6 +32,7 @@ export const handlers = collectHandlers([
   betriebHandlers,
   dateienHandlers,
   boardsHandlers,
+  chatHandlers,
   automatisierungHandlers,
   zusammenarbeitHandlers,
   basesHandlers,

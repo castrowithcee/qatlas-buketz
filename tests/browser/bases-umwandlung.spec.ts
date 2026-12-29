@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
+import { typeOption } from "./choose-option";
 import { expect, goTo, hydrated, reload, sql, test } from "./fixtures";
 
 type Owner = { userId: string; workspace: { id: string; name: string } };
@@ -63,9 +64,7 @@ async function preview(page: Page, type: string) {
   await page.keyboard.press("Tab");
   const select = page.getByRole("combobox", { name: "Neuer Typ" });
   await expect(select).toBeFocused();
-  // Typing the name of an option chooses it in a closed select.
-  await page.keyboard.type(type);
-  await expect(select.locator("option:checked")).toHaveText(type);
+  await typeOption(select, type);
   await press(page, "Vorschau ansehen");
   await expect(
     page.getByRole("heading", { name: `Vorschau: Umwandlung in ${type}` }),

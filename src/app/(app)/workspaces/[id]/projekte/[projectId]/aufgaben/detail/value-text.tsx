@@ -3,14 +3,17 @@ import type { CatalogEntry } from "@/lib/catalogs";
 import { Avatar } from "@/app/_ui/actor";
 import { Chip } from "@/app/_ui/chip";
 import { Status, statusLook } from "@/app/_ui/status";
-import { displayValue, type Control, type Values } from "../values";
+import {
+  displayValue,
+  PRIORITY_TONES,
+  type Control,
+  type Values,
+} from "../values";
 
 export type StatusEntry = Pick<
   CatalogEntry,
   "id" | "active" | "category" | "color"
 >;
-
-const PRIORITY_TONES = { urgent: "negative", high: "notice" } as const;
 
 /** One option of a choice, in the menu and as the value. */
 export function ChoiceText({

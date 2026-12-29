@@ -21,6 +21,9 @@ import {
   type ConditionValue,
 } from "./conditions";
 import { TypedValue } from "./filter";
+import { Avatar } from "./actor";
+import { ColorDot } from "./color";
+import { ME } from "./display-options";
 import { BACK } from "./filter-level";
 import { Menu, type MenuItem } from "./menu";
 
@@ -118,6 +121,7 @@ export function useConditionLevel({
           ? values.map((value, index) => ({
               id: `value:${index}`,
               label: valueName(field, value),
+              sign: signOf(field, value),
               checked: now.values.includes(value),
               toggle: takesSeveral(now.comparison),
               keep: true,
@@ -231,6 +235,17 @@ export function useConditionLevel({
       />
     ),
   };
+}
+
+/** What stands before a value, like where it is chosen for an entry. */
+function signOf(field: ConditionField, value: ConditionValue) {
+  const option = field.options.find((one) => one.value === value);
+  if (!option) return undefined;
+  if (field.isPeople) {
+    if (value === ME) return undefined;
+    return <Avatar name={option.name} id={String(value)} />;
+  }
+  return option.color && <ColorDot color={option.color} />;
 }
 
 /** The menu of one condition, or of a new one. */

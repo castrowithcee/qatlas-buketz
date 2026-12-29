@@ -78,7 +78,13 @@ async function seen(n: Name, after: number, workspace = ws.main) {
   if (result.status !== "ok") return result.status;
   const label = (id: string) =>
     names.find((name) => ids[name] === id) ??
-    (id === workspace ? "ws" : id === project ? "project" : id);
+    (id === workspace
+      ? "ws"
+      : id === project
+        ? "project"
+        : id === general
+          ? "general"
+          : id);
   return result.items.map(
     ({ kind, type, id, version }) =>
       `${kind} ${type} ${label(id)}${version === null ? "" : ` v${version}`}`,
@@ -86,6 +92,8 @@ async function seen(n: Name, after: number, workspace = ws.main) {
 }
 
 let project = "";
+/** The channel that everybody but the guests is in. */
+let general = "";
 
 beforeAll(() => {
   const member = (workspace: string, n: Name, key: string) =>
@@ -113,6 +121,10 @@ INSERT INTO app.api_token (user_id, name, token_hash, prefix, workspace_ids, pro
   ('${ids.owner}', 'sync p ${run}', '${ownerOtherProject.hash}', 'p', '{}', '{${quiet}}');`,
   );
   expect(out).not.toContain("ERROR");
+  general = psql(
+    "postgres",
+    `SELECT id FROM app.chat_channel WHERE workspace_id = '${ws.main}' AND is_general`,
+  );
 });
 
 afterAll(() => {
@@ -202,6 +214,8 @@ describe("entries of the operations", () => {
     expect(await seen("late", start)).toEqual([
       "upsert workspace_member late",
       "access_gained workspace ws",
+      // No guest any more.
+      "access_gained chat_channel general",
       "upsert workspace_member late",
       "upsert project_member late",
       "access_gained project project",

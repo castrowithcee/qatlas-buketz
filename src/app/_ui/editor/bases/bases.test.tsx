@@ -25,6 +25,7 @@ import { LiveBlocks, type BaseSource } from "./live";
 import { NewBaseSheet } from "./new-sheet";
 import { PartSheet } from "./part-sheet";
 import { BaseSheet } from "./sheet";
+import { selectOf } from "@/app/_ui/select-test";
 
 const server = vi.hoisted(() => ({
   create: vi.fn(),
@@ -277,7 +278,7 @@ describe("BaseSheet", () => {
     const editor = await open([hit("Lager")]);
     fireEvent.click(screen.getByRole("button", { name: /Lager/ }));
     await wait();
-    const tables = screen.getByRole("combobox", { name: "Tabelle" });
+    const tables = selectOf(screen.getByRole("combobox", { name: "Tabelle" }));
     fireEvent.change(tables, { target: { value: "t2" } });
     await wait();
     expect(server.choices).toHaveBeenLastCalledWith("id-Lager", "t2");
@@ -377,7 +378,7 @@ describe("PartSheet", () => {
     const editor = await open(openFormPicker);
     const table = screen.getByRole("combobox", { name: "Tabelle" });
     expect(document.activeElement).toBe(table);
-    fireEvent.change(table, { target: { value: "t2" } });
+    fireEvent.change(selectOf(table), { target: { value: "t2" } });
     fireEvent.change(screen.getByRole("textbox", { name: "Titel" }), {
       target: { value: "Neue Bestellung" },
     });

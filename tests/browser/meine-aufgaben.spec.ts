@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { setTimeout } from "node:timers/promises";
 import type { Page } from "@playwright/test";
 import { baseUrl, psql } from "../integration/stack";
 import { expect, hydrated, reload, test } from "./fixtures";
@@ -164,11 +165,11 @@ test("returns to the display also when the load cancels a refresh of the lost ta
       if (request.resourceType() === "document") {
         load();
         // Time for Next.js to answer the canceled refresh with a load of its own.
-        await page.waitForTimeout(1000);
+        await setTimeout(1000);
       } else if (headers["rsc"] && !headers["next-router-prefetch"]) {
         refreshing = true;
         await loading;
-        await page.waitForTimeout(1000);
+        await setTimeout(1000);
       }
       await route.continue().catch(() => {});
     },

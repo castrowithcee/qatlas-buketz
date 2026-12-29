@@ -31,6 +31,7 @@ import {
   countWithoutAccountAction,
   deleteWithoutAccountAction,
 } from "./without-account-actions";
+import { selectOf } from "@/app/_ui/select-test";
 
 vi.mock("./without-account-actions", () => ({
   countWithoutAccountAction: vi.fn(),
@@ -172,15 +173,21 @@ describe("deleting them together", () => {
     expect(said()).toContain("1.200 Einträge kommen in den Papierkorb");
     counted(1);
     await act(async () => {
-      fireEvent.change(screen.getByRole("combobox", { name: "App" }), {
-        target: { value: "a" },
-      });
+      fireEvent.change(
+        selectOf(screen.getByRole("combobox", { name: "App" })),
+        {
+          target: { value: "a" },
+        },
+      );
     });
     const before = Date.now() - 3_600_000;
     await act(async () => {
-      fireEvent.change(screen.getByRole("combobox", { name: "Zeitraum" }), {
-        target: { value: "hour" },
-      });
+      fireEvent.change(
+        selectOf(screen.getByRole("combobox", { name: "Zeitraum" })),
+        {
+          target: { value: "hour" },
+        },
+      );
     });
     const [, query] = vi.mocked(countWithoutAccountAction).mock.lastCall!;
     expect(query.appId).toBe("a");
@@ -190,9 +197,12 @@ describe("deleting them together", () => {
     // Without a time there is nothing to count yet.
     vi.mocked(countWithoutAccountAction).mockClear();
     await act(async () => {
-      fireEvent.change(screen.getByRole("combobox", { name: "Zeitraum" }), {
-        target: { value: "from" },
-      });
+      fireEvent.change(
+        selectOf(screen.getByRole("combobox", { name: "Zeitraum" })),
+        {
+          target: { value: "from" },
+        },
+      );
     });
     expect(countWithoutAccountAction).not.toHaveBeenCalled();
     expect(button("Löschen").hasAttribute("disabled")).toBe(true);

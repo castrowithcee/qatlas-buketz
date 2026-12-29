@@ -59,14 +59,12 @@ export function AttachmentList({
       maxBytes={maxBytes}
       onChanged={() => router.refresh()}
       chooser={<Existing target={target} attached={items} />}
-      actionsOf={(item) =>
+      actionsOf={(item, menu) =>
         // detachable tells that the account may edit in the place of the file.
         item.detachable &&
         item.scanStatus !== "blocked" &&
         item.size <= MARKDOWN_FILE_MAX_BYTES &&
-        isMarkdownName(item) && (
-          <PageFromFile file={item.file} name={item.name} />
-        )
+        isMarkdownName(item) && <PageFromFile file={item.file} menu={menu} />
       }
     />
   );

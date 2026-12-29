@@ -10,6 +10,7 @@ import {
   sql,
   test,
 } from "./fixtures";
+import { chooseOption } from "./choose-option";
 
 function makeManager({ project, userId }: Member) {
   sql(
@@ -70,8 +71,8 @@ test("creates the examples, one of which takes effect", async ({
   ).toBeVisible();
 
   await openCreate(page);
-  await choice(page, "Neuer Status").selectOption({ label: "In Arbeit" });
-  await choice(page, "Person").selectOption({ label: colleague.name });
+  await chooseOption(choice(page, "Neuer Status"), "In Arbeit");
+  await chooseOption(choice(page, "Person"), colleague.name);
   await save(page);
   await expect(rows(page)).toHaveCount(1);
   await expect(rows(page).first()).toContainText("Status wird „In Arbeit“");
@@ -80,12 +81,10 @@ test("creates the examples, one of which takes effect", async ({
   );
 
   await openCreate(page);
-  await choice(page, "Wenn").selectOption({ label: "Deadline erreicht" });
-  await choice(page, "Dann").selectOption({ label: "Feld setzen" });
-  await choice(page, "Feld, das gesetzt wird").selectOption({
-    label: "Priorität",
-  });
-  await choice(page, "Neuer Wert").selectOption({ label: "Dringend" });
+  await chooseOption(choice(page, "Wenn"), "Deadline erreicht");
+  await chooseOption(choice(page, "Dann"), "Feld setzen");
+  await chooseOption(choice(page, "Feld, das gesetzt wird"), "Priorität");
+  await chooseOption(choice(page, "Neuer Wert"), "Dringend");
   await save(page);
   await expect(rows(page)).toHaveCount(2);
   await expect(rows(page).nth(1)).toContainText(
@@ -93,8 +92,8 @@ test("creates the examples, one of which takes effect", async ({
   );
 
   await openCreate(page);
-  await choice(page, "Neuer Status").selectOption({ label: "Erledigt" });
-  await choice(page, "Dann").selectOption({ label: "Webhook auslösen" });
+  await chooseOption(choice(page, "Neuer Status"), "Erledigt");
+  await chooseOption(choice(page, "Dann"), "Webhook auslösen");
   await save(page);
   await expect(rows(page)).toHaveCount(3);
   await expect(rows(page).nth(2)).toContainText(
@@ -171,7 +170,7 @@ test("switches off and on, edits and deletes with the keyboard", async ({
   ).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(choice(page, "Wenn")).toBeFocused();
-  await choice(page, "Wenn").selectOption({ label: "Termin erreicht" });
+  await chooseOption(choice(page, "Wenn"), "Termin erreicht");
   await page
     .getByRole("dialog")
     .getByRole("button", { name: "Speichern" })
@@ -208,13 +207,13 @@ test("names the next step without a webhook, on a phone", async ({
   await member.signIn();
   await page.goto(rulesPath(member));
   await openCreate(page);
-  await choice(page, "Dann").selectOption({ label: "Webhook auslösen" });
+  await chooseOption(choice(page, "Dann"), "Webhook auslösen");
   const dialog = page.getByRole("dialog", { name: "Regel anlegen" });
   await expect(dialog.getByRole("button", { name: "Anlegen" })).toHaveCount(0);
   await expect(dialog.getByRole("link", { name: "Webhooks" })).toBeVisible();
   await fits(page);
 
-  await choice(page, "Dann").selectOption({ label: "Aufgabe anlegen" });
+  await chooseOption(choice(page, "Dann"), "Aufgabe anlegen");
   await choosePlace(dialog, "Projekt", member.project.name);
   await dialog
     .getByLabel("Name der Aufgabe")
@@ -249,7 +248,7 @@ test("says that the field of a rule is gone", async ({ page, member }) => {
   await expect(page.getByRole("dialog").getByRole("alert")).toContainText(
     "Wähle das Feld",
   );
-  await choice(page, "Feld").selectOption({ label: "Priorität" });
+  await chooseOption(choice(page, "Feld"), "Priorität");
   await save(page, "Speichern");
   await expect(rows(page).first()).toContainText("Priorität geändert");
 });
@@ -265,7 +264,7 @@ test("keeps the input when the right goes while the window is open", async ({
   await member.signIn();
   await page.goto(rulesPath(member));
   await openCreate(page);
-  await choice(page, "Dann").selectOption({ label: "Aufgabe anlegen" });
+  await chooseOption(choice(page, "Dann"), "Aufgabe anlegen");
   const name = page.getByRole("dialog").getByLabel("Name der Aufgabe");
   await name.fill("Bleibt stehen");
   member.mayEdit(true);
