@@ -211,7 +211,8 @@ export type ChatChannelCandidate = {
 
 /**
  * Members of the workspace by a part of their name who are not in the channel, for whoever may
- * invite them. Never for a guest, also one who manages the channel: it does not learn of the others.
+ * invite them, without locked and deleted accounts. Never for a guest, also one who manages the
+ * channel: it does not learn of the others.
  */
 export function findChatChannelCandidates(
   actor: Actor,
@@ -241,7 +242,7 @@ export function findChatChannelCandidates(
     const found = await client.query<ChatChannelCandidate>(
       `SELECT u.id, u.name, ${EXTERNAL_SQL} AS external
          FROM workspace_member wm
-         JOIN auth_user u ON u.id = wm.user_id AND u.deleted_at IS NULL
+         JOIN auth_user u ON u.id = wm.user_id AND u.locked_at IS NULL
         WHERE wm.workspace_id = $1 AND strpos(lower(u.name), lower($3)) > 0
           AND NOT EXISTS (SELECT 1 FROM chat_channel_member m
                            WHERE m.channel_id = $2 AND m.user_id = u.id)
