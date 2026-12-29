@@ -1319,7 +1319,8 @@ body {
 
     &:read-write:focus {
       border-color: var(--accent);
-      outline: none;
+      /* Shows where the system replaces the colours, which makes every frame look the same. */
+      outline: 2px solid transparent;
     }
     @media (hover: hover) {
       &:read-write:hover:not(:focus) {

@@ -1,6 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 import { expect, goTo, hydrated, sql, test } from "./fixtures";
-import { SCREENS } from "./save-mark";
+import { saveMark, SCREENS } from "./save-mark";
 
 const CLEAR = "rgba(0, 0, 0, 0)";
 
@@ -117,6 +117,8 @@ test("a field with text and the description of a project look the same", async (
   await page.keyboard.press("Control+Enter");
   const line = page.getByTitle("Notiz ändern");
   await expect(line).toBeVisible();
+  // A save that is under way when the test ends would meet the removal of the workspace.
+  await expect(saveMark(page.locator("form", { has: line }))).toBeAttached();
   const box = (await line.boundingBox())!;
   await line.click();
   await isWrittenIn(note);
