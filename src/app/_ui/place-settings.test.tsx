@@ -30,6 +30,7 @@ it("offers a reader what can be read, and an editor what needs the right to edit
     "Allgemein",
     "Personen und Gruppen",
     "Felder",
+    "Anweisungen",
     "Export",
   ]);
   cleanup();
@@ -37,6 +38,7 @@ it("offers a reader what can be read, and an editor what needs the right to edit
     "Allgemein",
     "Personen und Gruppen",
     "Felder",
+    "Anweisungen",
     "Export",
     "Aufgaben importieren",
     "Seiten importieren",

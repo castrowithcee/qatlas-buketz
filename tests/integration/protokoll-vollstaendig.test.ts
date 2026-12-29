@@ -44,7 +44,7 @@ const WITHOUT_SOURCE: Record<string, string> = {
     `task_description_change task_description_head task_description_state task_version task_version_actor task_history
      page_head page_change page_content page_state page_version page_version_actor board_head board_change board_content
      board_state board_version board_version_actor base_app_version base_history_line base_history_part
-     base_history_conversion`,
+     base_history_conversion instructions_version`,
   ),
   ...because(
     "derived from what is told itself",
@@ -100,7 +100,7 @@ const WITHOUT_SOURCE: Record<string, string> = {
 // transition tables, in its arguments. Whoever adds a column adds it there, or names here why it is no setting.
 const SETTING_TABLES =
   `workspace workspace_setting workspace_bot_protection symbol project teamspace base
-  base_app_bot_protection webhook automation task_status task_type label page_type project_status
+  base_app_bot_protection instructions webhook automation task_status task_type label page_type project_status
   search_synonym field_definition field_option project_field`.split(/\s+/);
 
 const columns = (reason: string, table: string, names: string) =>
@@ -143,6 +143,11 @@ const WITHOUT_COLUMN_SOURCE: Record<string, string> = {
   ...columns(KEPT, "base", "id workspace_id created_at updated_at version"),
   ...columns("content, not a setting", "base", "description"),
   ...columns(KEPT, "base_app_bot_protection", "app_id workspace_id base_id"),
+  ...columns(
+    KEPT,
+    "instructions",
+    "id workspace_id project_id agent_id version",
+  ),
   ...columns(
     KEPT,
     "webhook",

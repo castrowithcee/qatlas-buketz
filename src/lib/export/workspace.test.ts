@@ -456,6 +456,7 @@ const project = (n: number) => ({
   code: "WEB",
   hidesShortIds: false,
   customFields: { [id(6)]: person, [id(8)]: ["a"] },
+  instructions: "Kurz",
 });
 vi.mock("@/lib/projects", () => ({
   listPrivateProjectIds: async () => [],
@@ -508,7 +509,7 @@ beforeEach(() => {
   getWorkspaceExportHead.mockReset();
   getWorkspaceExportHead.mockResolvedValue({
     asOf: new Date(),
-    workspace: { id: WORKSPACE, name: "Büro/1" },
+    workspace: { id: WORKSPACE, name: "Büro/1", instructions: "Deutsch" },
     exportedBy: person,
     notIncluded: { projects: 1, teamspaces: 0, bases: 2 },
   });

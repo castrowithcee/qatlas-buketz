@@ -213,6 +213,7 @@ export const PROJECT_FIELDS = [
   "description",
   "webLinks",
   "progress",
+  "instructionsVersion",
 ] as const;
 export const PROJECT_CORE_FIELDS = ["id", "name"] as const;
 
@@ -273,6 +274,10 @@ export const projectSchema = z.object({
   progress: z.object({ done: z.int(), total: z.int() }).meta({
     description:
       "Tasks of the project that the account sees, without discarded and deleted ones.",
+  }),
+  instructionsVersion: z.int().nullable().meta({
+    description:
+      "The version of the instructions that agents get for work in the project, null without any. GET /api/v1/me/instructions?project=<id> has them. A change of them does not change the version of the project.",
   }),
 });
 

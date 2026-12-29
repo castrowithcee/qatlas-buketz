@@ -173,7 +173,9 @@ INSERT INTO app.mention_count (page_id, revision) VALUES ('${id("page")}', 1) ON
 INSERT INTO app.watch (account_id, page_id, state) VALUES ('${member}', '${id("page")}', 'watching');
 INSERT INTO app.symbol (workspace_id, project_id, page_id) VALUES ('${ws}', '${id("project")}', NULL), ('${ws}', NULL, '${id("locked page")}');
 INSERT INTO app.symbol_image (id, symbol_id, content_type, size, sha256, content, scan_state) VALUES ('${id("image")}', '${id("project")}', 'image/png', 1, ${sha}, ${noChange}, 'clean');
-UPDATE app.symbol SET image_id = '${id("image")}', shows_image = true WHERE id = '${id("project")}';`;
+UPDATE app.symbol SET image_id = '${id("image")}', shows_image = true WHERE id = '${id("project")}';
+INSERT INTO app.instructions (workspace_id, project_id) VALUES ('${ws}', NULL), ('${ws}', '${id("project")}');
+UPDATE app.instructions SET text = 'Kurz' WHERE workspace_id = '${ws}';`;
 
   const boards = `
 INSERT INTO app.board (id, workspace_id, place_id, name, deleted_at) VALUES ('${id("board")}', '${ws}', '${id("teamspace")}', 'Skizze', NULL), ('${id("trashed board")}', '${ws}', '${id("project")}', 'Gelöscht', now());
