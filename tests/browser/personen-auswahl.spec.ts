@@ -66,7 +66,7 @@ for (const { screen, size } of SCREENS) {
     await hydrated(actions);
     await actions.focus();
     await page.keyboard.press("Enter");
-    await page.keyboard.press("ArrowDown");
+    await page.getByRole("menuitem", { name: "Zuständig" }).focus();
     await page.keyboard.press("Enter");
     const search = page.getByRole("searchbox", {
       name: `Zuständig für ${title} durchsuchen`,
