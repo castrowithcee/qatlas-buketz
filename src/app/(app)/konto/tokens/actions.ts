@@ -21,7 +21,7 @@ export type CreateTokenState =
       tone: "error";
       message: string;
       token?: undefined;
-      /** Names of the limits the message is about. */
+      /** Names of the limits the message is about, or "scope". */
       invalid?: string[];
       /** What stays in the form, by the names of its inputs without the empty ones. */
       entered: Record<string, string[]>;
@@ -48,6 +48,10 @@ const CREATE_MESSAGES: Record<
     "Eine Grenze des Tokens ist keine zulässige Zahl. Gib ganze Zahlen ab 1 an oder lass das Feld leer.",
   invalid_scope:
     "Die Auswahl enthält einen Workspace, ein Projekt, einen Teamspace, eine Base oder einen persönlichen Bereich, zu denen du nicht mehr gehörst. Lade die Seite neu.",
+  empty_scope:
+    "Wähle mindestens einen Workspace oder Ort aus, oder ausdrücklich alle Workspaces.",
+  mixed_scope:
+    "Wähle entweder alle Workspaces oder einzelne Workspaces und Orte, nicht beides.",
   agent_not_found: "Den Agent gibt es nicht mehr. Lade die Seite neu.",
   limit_reached:
     "Es gibt schon zu viele aktive Tokens. Widerrufe zuerst eines.",
@@ -73,15 +77,20 @@ export async function createTokenAction(
   _previous: CreateTokenState,
   form: FormData,
 ): Promise<CreateTokenState> {
+  // The boxes stay ticked behind "all"; they are hidden then and do not count.
+  const allWorkspaces = form.get("scope") === "all";
+  const listed = (name: string) =>
+    allWorkspaces ? [] : form.getAll(name).map(String);
   const result = await createApiToken(await headers(), {
     name: String(form.get("name") ?? ""),
     agentId: String(form.get("agentId") ?? ""),
     readOnly: form.has("readOnly"),
-    workspaceIds: form.getAll("workspace").map(String),
-    projectIds: form.getAll("project").map(String),
-    teamspaceIds: form.getAll("teamspace").map(String),
-    baseIds: form.getAll("base").map(String),
-    personalIds: form.getAll("personal").map(String),
+    allWorkspaces,
+    workspaceIds: listed("workspace"),
+    projectIds: listed("project"),
+    teamspaceIds: listed("teamspace"),
+    baseIds: listed("base"),
+    personalIds: listed("personal"),
     excludesPersonal: form.has("excludesPersonal"),
     limits: {
       requests: enteredLimit(form, "requests"),
@@ -90,7 +99,8 @@ export async function createTokenAction(
     },
   });
   if (result.status !== "created") {
-    const isBoth = form.has("excludesPersonal") && form.has("personal");
+    const isBoth =
+      !allWorkspaces && form.has("excludesPersonal") && form.has("personal");
     const entered: Record<string, string[]> = {};
     for (const [name, value] of form) {
       if (typeof value !== "string" || value === "" || name.startsWith("$")) {
@@ -104,7 +114,12 @@ export async function createTokenAction(
         result.status === "invalid_scope" && isBoth
           ? "Du hast einen persönlichen Bereich ausgewählt und zugleich persönliche Bereiche ausgeschlossen. Nimm eines von beiden zurück."
           : CREATE_MESSAGES[result.status],
-      invalid: result.status === "invalid_limits" ? result.limits : undefined,
+      invalid:
+        result.status === "invalid_limits"
+          ? result.limits
+          : result.status.endsWith("_scope")
+            ? ["scope"]
+            : undefined,
       entered,
     };
   }

@@ -16,7 +16,9 @@ export type TokenRow = {
   name: string;
   agent: { id: string; name: string };
   prefix: string;
-  scope: string;
+  /** Null: all workspaces, also later ones. */
+  scope: string | null;
+  rights: string;
   /** Null without limits of its own. */
   limits: string | null;
   created: string;
@@ -72,8 +74,15 @@ export function TokenTable({
         )
       }
     >
+      <span>
+        {token.scope ?? (
+          <b className="bg-raise text-fg rounded-control px-1.5">
+            Alle Workspaces, auch künftige
+          </b>
+        )}
+        {` · ${token.rights}`}
+      </span>
       {token.revoked && <span>{`Agent „${token.agent.name}“`}</span>}
-      <span>{token.scope}</span>
       {token.limits && <span>{token.limits}</span>}
       <span>
         {`Zuletzt genutzt: ${token.used} · Erzeugt: ${token.created} · Beginnt mit `}

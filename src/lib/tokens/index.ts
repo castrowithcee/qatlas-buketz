@@ -9,7 +9,7 @@ import {
 } from "@/lib/rate-limit/values";
 import type { PoolClient } from "pg";
 import { normalizeTokenName } from "./name";
-import { resolveScope, type ScopeOption } from "./scope";
+import { resolveScope, type ScopeOption, type ScopeRefusal } from "./scope";
 import { createApiTokenValue, hashApiToken, isApiTokenFormat } from "./token";
 
 /**
@@ -177,7 +177,11 @@ export type CreateApiTokenInput = {
   /** Of the account. Without one the token gets an agent of its own with its name, numbered when that is taken. */
   agentId?: string;
   readOnly: boolean;
-  /** Without any of these the token is not restricted to some. */
+  /**
+   * Every workspace, also later ones. Without it the token is restricted to what the lists below name,
+   * and they must name something. Not together with any of them.
+   */
+  allWorkspaces?: boolean;
   workspaceIds: string[];
   projectIds: string[];
   teamspaceIds: string[];
@@ -201,7 +205,7 @@ export type CreateApiTokenResult =
       status:
         | Denied
         | "invalid_name"
-        | "invalid_scope"
+        | ScopeRefusal
         | "limit_reached"
         | "agent_not_found";
     };
@@ -268,7 +272,8 @@ export async function createApiToken(
           projects.some((p) => p.personal && input.projectIds.includes(p.id)) ||
           bases.some((b) => b.personal && input.baseIds.includes(b.id)),
       );
-    if (!scope || (excludesPersonal && choosesPersonal)) {
+    if (typeof scope === "string") return { status: scope };
+    if (excludesPersonal && choosesPersonal) {
       return { status: "invalid_scope" as const };
     }
     const inserted = await client.query<ApiTokenSummary>(

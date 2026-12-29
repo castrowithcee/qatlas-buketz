@@ -61,7 +61,7 @@ const newAgent = async (who: Name, name: string, description?: string) => {
   return result.agent;
 };
 const tokenInput = (name: string, agentId?: string): CreateApiTokenInput => ({
-  ...{ name, agentId, readOnly: false },
+  ...{ name, agentId, readOnly: false, allWorkspaces: true },
   ...{ workspaceIds: [], projectIds: [], teamspaceIds: [], baseIds: [] },
 });
 const newToken = async (who: Name, name: string, agentId?: string) => {
