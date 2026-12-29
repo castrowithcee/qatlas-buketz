@@ -19,22 +19,22 @@ const entry = (rest: Partial<PageHistoryEntry>): PageHistoryEntry => ({
   ...rest,
 });
 const item = (rest: Partial<PageHistoryEntry>) =>
-  pageHistoryItem(entry(rest), (id) => id!.toUpperCase());
+  pageHistoryItem(entry(rest), (id) => id.toUpperCase());
 
 describe("pageHistoryItem", () => {
-  it("names title and type before and after", () => {
-    const before = { title: "Alt", labels: ["m"], type: "bericht" };
+  it("names the title before and after, and the labels that came and went", () => {
+    const before = { title: "Alt", labels: ["m", "n"], type: "bericht" };
     expect(item({ before })).toMatchObject({
       kind: "details",
-      text: "hat den Titel von „Alt“ auf „Neu“ geändert und den Typ von „BERICHT“ auf „PLAN“ geändert",
+      text: "hat den Titel von „Alt“ auf „Neu“ geändert und das Etikett „L“ hinzugefügt und die Etiketten „M“, „N“ entfernt",
       version: undefined,
     });
   });
 
-  it("tells of other labels beside the first one", () => {
+  it("names only the labels that changed", () => {
     const before = { title: "Neu", labels: ["l", "m"], type: "plan" };
     expect(item({ before })).toMatchObject({
-      text: "hat die Etiketten geändert",
+      text: "hat das Etikett „M“ entfernt",
     });
   });
 

@@ -116,7 +116,11 @@ test("locks a page in every open window at once, and lets it be written again", 
   await menu.click();
   const item = (name: string) => page.getByRole("menuitem", { name });
   await expect(item("Umhängen")).toBeVisible();
-  for (const change of ["Umbenennen", "Typ ändern", "Symbol ändern"]) {
+  for (const change of [
+    "Umbenennen",
+    "Symbol ändern",
+    "Eigenschaft hinzufügen",
+  ]) {
     await expect(item(change)).toHaveCount(0);
   }
   await page.keyboard.press("Escape");

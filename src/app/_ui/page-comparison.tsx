@@ -207,16 +207,21 @@ export function TitleChange({
 const count = (n: number) =>
   n === 1 ? "1 unveränderter Baustein" : `${n} unveränderte Bausteine`;
 
+export const labelChanges = (from: string[], to: string[]) => ({
+  removed: from.filter((id) => !to.includes(id)),
+  added: to.filter((id) => !from.includes(id)),
+});
+
 export function PageComparisonView({
   comparison: { from, to, title, rows, omitted },
-  typeName: nameOfType,
+  labelName,
 }: {
   comparison: PageComparison;
-  /** Of the page type, also of one that is not in use any more. */
-  typeName: (id: string | null) => string;
+  /** Also of one that is not in use any more. */
+  labelName: (id: string) => string;
 }) {
-  const isRelabeled = from.labels.join() !== to.labels.join();
-  const isRetyped = isRelabeled && from.type !== to.type;
+  const { removed, added } = labelChanges(from.labels, to.labels);
+  const isRelabeled = removed.length > 0 || added.length > 0;
   const isSame =
     !title &&
     !isRelabeled &&
@@ -224,18 +229,22 @@ export function PageComparisonView({
   return (
     <div className="flex min-w-0 flex-col gap-3">
       {title && <TitleChange title={title} />}
-      {isRetyped && (
+      {isRelabeled && (
         <section
-          aria-label="Typ"
+          aria-label="Etiketten"
           className="border-control rounded-box border p-3"
         >
-          <h3 className="text-sm font-semibold">Typ geändert</h3>
-          <p className="page-content page-compare">
-            <del>{nameOfType(from.type)}</del> <ins>{nameOfType(to.type)}</ins>
+          <h3 className="text-sm font-semibold">Etiketten geändert</h3>
+          <p className="page-content page-compare flex flex-wrap gap-x-2">
+            {removed.map((id) => (
+              <del key={id}>{labelName(id)}</del>
+            ))}
+            {added.map((id) => (
+              <ins key={id}>{labelName(id)}</ins>
+            ))}
           </p>
         </section>
       )}
-      {isRelabeled && !isRetyped && <p>Die Etiketten haben sich geändert.</p>}
       {omitted > 0 && (
         <p role="status" className="bg-notice-soft rounded-box p-3 text-sm">
           Der Vergleich ist zu groß, um alles zu zeigen. Nicht angezeigte Teile:{" "}

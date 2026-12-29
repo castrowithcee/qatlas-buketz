@@ -20,7 +20,7 @@ const show = (part: Partial<PageComparison>) =>
         omitted: 0,
         ...part,
       }}
-      typeName={(id) => ({ t: "Plan", u: "Bericht" })[id ?? ""] ?? "?"}
+      labelName={(id) => id.toUpperCase()}
     />,
   );
 
@@ -83,12 +83,15 @@ describe("PageComparisonView", () => {
     expect(loaded).toContain("<p>Gleich</p>");
   });
 
-  it("names both types when only the first label changed", () => {
-    const shown = show({ to: { ...side(2), labels: ["u"], type: "u" } });
-    expect(shown).toContain("Typ geändert");
-    expect(shown).toContain("<del>Plan</del> <ins>Bericht</ins>");
+  it("names the labels that came and went", () => {
+    const shown = show({
+      from: { ...side(1), labels: ["a", "b"] },
+      to: { ...side(2), labels: ["b", "c"] },
+    });
+    expect(shown).toContain("Etiketten geändert");
+    expect(shown).toContain("<del>A</del><ins>C</ins>");
     expect(shown).not.toContain("nichts geändert");
-    expect(show({})).not.toContain("Typ geändert");
+    expect(show({})).not.toContain("Etiketten geändert");
     expect(show({})).toContain("nichts geändert");
   });
 

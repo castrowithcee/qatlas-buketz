@@ -270,7 +270,7 @@ test("covers the pages below it, which lead to where the list is", async ({
     for (const change of [
       "Umbenennen",
       "Symbol ändern",
-      "Typ ändern",
+      "Eigenschaft hinzufügen",
       "Umhängen",
       "Unterseite anlegen",
       "Löschen",

@@ -1,5 +1,6 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { getSearchChoices } from "@/lib/search";
 import { createApiTokenValue } from "@/lib/tokens/token";
 import { baseUrl, psqlSession, waitFor } from "./stack";
 import {
@@ -7,6 +8,7 @@ import {
   addLabel,
   addPage,
   addTask,
+  as,
   find,
   places,
   setContent,
@@ -331,6 +333,15 @@ COMMIT;`);
     expect(
       (await only("Fundwort", "viewer", { page: [ids.beside] })).labels,
     ).toEqual([{ id: red, name: "Signal" }]);
+
+    const { labels } = await getSearchChoices(as("viewer"));
+    expect(labels).toContainEqual({
+      id: red,
+      name: "Signal",
+      active: true,
+      workspaceId: ws.w1,
+    });
+    expect(labels.some(({ id }) => id === foreign)).toBe(false);
 
     // A hidden page, one in the trash and a label of others are like ones that do not exist.
     const unknown = randomUUID();

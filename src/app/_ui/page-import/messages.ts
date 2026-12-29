@@ -69,7 +69,7 @@ export const ERROR_TEXTS: Record<PageImportError, string> = {
   parent_missing:
     "Die gewählte Oberseite gibt es nicht mehr. Wähle in der Zuordnung eine andere.",
   no_page_type:
-    "Der Workspace hat keinen aktiven Seitentyp. Lege einen an und versuche es erneut.",
+    "Dem Import fehlte eine Einstellung, die er nicht mehr braucht. Versuche es erneut.",
   place_archived:
     "Der Ort wurde während des Imports archiviert. Stelle ihn wieder her und setze den Import fort.",
   storage_limit_reached: STORAGE_LIMIT_MESSAGE,

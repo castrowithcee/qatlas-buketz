@@ -260,6 +260,12 @@ describe.each(["project", "teamspace"] as const)(
   },
 );
 
+/** Of the label that the type became. */
+const setActive = (active: boolean) =>
+  sql(
+    `UPDATE app.label SET active = ${active} WHERE workspace_id = '${ws.own}' AND name = 'Plan'`,
+  );
+
 describe("restoring", () => {
   it("overwrites nothing when the same block changed after the view", async () => {
     const page = await create("project", "eins\n");
@@ -273,7 +279,7 @@ describe("restoring", () => {
     expect(await currentText(page.id)).toBe("eins\n\ndrei neu\n");
   });
 
-  it("names both types of a step that only changed the type", async () => {
+  it("names the labels of a step that only changed them", async () => {
     const page = await create("project", "eins\n");
     await save(page.id, "vorher");
     await api(
@@ -286,24 +292,26 @@ describe("restoring", () => {
     const path = versionPath("project", page.id, newest(page.id, "agent"));
     const check = async () => {
       const shown = await main(path);
-      expect(shown).toContain("Typ geändert");
-      expect(shown).toMatch(/<del>Plan<\/del> <ins>Bericht<\/ins>/);
-      expect(shown).toContain("hat den Typ von „Plan“ auf „Bericht“ geändert");
+      expect(shown).toContain("Etiketten geändert");
+      expect(shown).toContain("<del>Plan</del><ins>Bericht</ins>");
+      expect(shown).toContain(
+        "hat das Etikett „Bericht“ hinzugefügt und das Etikett „Plan“ entfernt",
+      );
       expect(shown).not.toContain("nichts geändert");
       expect(await main(`${path}&ansicht=inhalt`)).toContain(
-        "Typ dieser Fassung: Bericht",
+        "Etiketten dieser Fassung: Bericht",
       );
     };
     await check();
-    sql(`UPDATE app.page_type SET active = false WHERE id = '${type}'`);
+    setActive(false);
     try {
       await check();
     } finally {
-      sql(`UPDATE app.page_type SET active = true WHERE id = '${type}'`);
+      setActive(true);
     }
   });
 
-  it("says what comes back with the content, also for a type that is gone", async () => {
+  it("says what comes back with the content, also for a label that is gone", async () => {
     const page = await create("project", "eins\n");
     const old = await save(page.id, "a");
     await api(
@@ -314,14 +322,15 @@ describe("restoring", () => {
       200,
     );
     const path = versionPath("project", page.id, old.number);
-    expect(await main(path)).toContain("Sie bekommt wieder den Typ „Plan“.");
-    sql(`UPDATE app.page_type SET active = false WHERE id = '${type}'`);
+    expect(await main(path)).toContain("Sie hat dann das Etikett „Plan“.");
+    setActive(false);
     try {
       const shown = await main(path);
       expect(shown).toContain("Sie heißt dann wieder „Seite“.");
-      expect(shown).toContain("Die Seite behält den Typ „Bericht“.");
+      expect(shown).not.toContain("Sie hat dann");
+      expect(shown).toContain("die nicht mehr in Gebrauch sind");
     } finally {
-      sql(`UPDATE app.page_type SET active = true WHERE id = '${type}'`);
+      setActive(true);
     }
   });
 

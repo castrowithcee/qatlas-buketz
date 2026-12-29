@@ -77,6 +77,7 @@ const groups = searchGroups({
   places: [],
   shared: false,
   people: [],
+  labels: [],
 }).filter(({ id }) => id !== STATE);
 
 const targets = [

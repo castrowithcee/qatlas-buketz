@@ -209,13 +209,16 @@ describe("the page tree", () => {
     expect(main(await html(inTeamspace(pages.top)))).not.toMatch(beside);
   });
 
-  it("shows a page with its way to the place, and its type in the menu", async () => {
+  it("shows a page with its way to the place, with its labels below the title", async () => {
     const shown = main(await html(inTeamspace(pages.below)));
     const way = shown.match(/<nav aria-label="Pfad"[\s\S]*?<\/nav>/)![0];
     expect(links(way)).toEqual([teamspacePath, inTeamspace(pages.top)]);
     expect(shown).toMatch(new RegExp(`<h1[^>]*>Darunter ${run}</h1>`));
-    // The menu gets what it tells as data.
-    expect(await html(inTeamspace(pages.below))).toContain("Typ: ");
+    expect(shown).toContain('data-property="Etiketten"');
+    expect(shown).toContain('title="Etiketten ändern"');
+    const read = main(await html(inTeamspace(pages.below), "reader"));
+    expect(read).toContain("Seiten mit „Plan“ suchen");
+    expect(read).not.toContain("Etiketten ändern");
     const other = main(await html(inProject(pages.inProject)));
     expect(links(other)).toContain(`${projectPath()}/dokumentation`);
   });
@@ -306,22 +309,21 @@ describe("a new page", () => {
   const stored = (id: string) =>
     psql(
       "postgres",
-      `SELECT p.place_id || ' ' || coalesce(p.parent_id::text, '-') || ' ' || p.title || ' ' || t.name
-         FROM app.page p JOIN app.page_type t ON t.id = p.type_id WHERE p.id = '${id}'`,
+      `SELECT p.place_id || ' ' || coalesce(p.parent_id::text, '-') || ' ' || p.title
+         FROM app.page p WHERE p.id = '${id}'`,
     );
 
   it("goes to the end of a teamspace, a project or below a page, without a title", async () => {
-    // The type is the first active one, "Notiz".
     const top = await create(inHandbook);
     expect(top.answer).toContain(`"href":"${inTeamspace(top.id)}"`);
-    expect(stored(top.id)).toBe(`${teamspace} - Ohne Titel Notiz`);
+    expect(stored(top.id)).toBe(`${teamspace} - Ohne Titel`);
     expect(main(await html(teamspacePath))).toContain("Ohne Titel");
 
     const below = await create(inHandbook, top.id);
-    expect(stored(below.id)).toBe(`${teamspace} ${top.id} Ohne Titel Notiz`);
+    expect(stored(below.id)).toBe(`${teamspace} ${top.id} Ohne Titel`);
     const own = await create(inPlan);
     expect(own.answer).toContain(`"href":"${inProject(own.id)}"`);
-    expect(stored(own.id)).toBe(`${project} - Ohne Titel Notiz`);
+    expect(stored(own.id)).toBe(`${project} - Ohne Titel`);
 
     // Under that name it is found.
     const found = await get("/api/v1/search?q=Ohne%20Titel", "editor");
@@ -473,27 +475,40 @@ INSERT INTO app.page_version (page_id, workspace_id, number, title, type_id, con
     expect(tree()).toBe(now);
   });
 
-  it("changes title and type on top of the version that was seen", async () => {
-    // The type is not in use any more, but the page may keep it.
-    const offered = await ask("types", b);
-    expect(offered).toContain(`"id":"${type.unused}"`);
-    expect(offered).toContain(`"id":"${type.plan}"`);
+  it("changes the title on top of the version that was seen", async () => {
     expect(await ask("rename", b, { title: " Neu  B " })).toContain(DONE);
 
-    const late = await ask("retype", b, { type: type.plan });
+    const late = await ask("rename", b, { title: "Spät" });
     expect(late).toContain("Sie heißt jetzt „Neu B“");
     expect(late).toContain('"version":2');
     const again = { version: "2" };
     expect(await ask("rename", b, { title: " ", ...again })).toContain(
       "Der Titel fehlt",
     );
-    expect(await ask("retype", b, { type: "x", ...again })).toContain(
-      "Diesen Seitentyp gibt es hier nicht mehr.",
-    );
-    expect(await ask("retype", b, { type: type.plan, ...again })).toContain(
-      DONE,
-    );
     expect(main(await html(`${roomPath}/seiten/${b}`))).toContain("Neu B</h1>");
+  });
+
+  it("gives a page exactly the chosen labels, unless somebody else set others", async () => {
+    const label = (of: string) =>
+      psql("postgres", `SELECT label_id FROM app.page_type WHERE id = '${of}'`);
+    const [unused, plan] = [label(type.unused), label(type.plan)];
+    const set = (labels: string[], base: string[], who: Name = "editor") =>
+      callWithValues(
+        "savePageLabelsAction",
+        `${roomPath}/seiten/${b}`,
+        cookies[who],
+        [{ place: { kind: "teamspace", id: room }, pageId: b, labels, base }],
+      );
+    // One that is not in use any more can stay.
+    expect(await set([unused, plan], [unused])).toContain('"status":"saved"');
+    const late = await set([], [unused]);
+    expect(late).toContain("Jemand hat inzwischen andere Etiketten gesetzt.");
+    expect(late).toContain('"current"');
+    expect(await set([plan], [unused, plan])).toContain('"status":"saved"');
+    expect(await set([unused], [plan])).toContain("nicht mehr aktiv");
+    expect(await set([], [plan], "reader")).toContain("nur noch lesen");
+    expect(await set([], [plan], "outsider")).toContain("gibt es nicht mehr");
+    expect(main(await html(`${roomPath}/seiten/${b}`))).toContain("Plan");
   });
 
   it("refuses readers, others and ids that do not belong together", async () => {

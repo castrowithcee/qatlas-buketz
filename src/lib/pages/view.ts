@@ -10,10 +10,8 @@ import type { PageSymbol } from "@/lib/symbols/rules";
 import { ConversionError } from "./collab";
 import { readPageContent } from "./content-read";
 import type { Heading } from "./format/html";
-import { pageTypesSql, typeSql } from "./page-types";
 import {
   lastChangeSql,
-  PAGE_LABEL_IDS,
   PROTECTION,
   UUID,
   type LastChange,
@@ -32,8 +30,6 @@ export type PageCreation = {
   canShare: boolean;
   /** The active labels in their order. */
   labels: { id: string; name: string; color: Color }[];
-  /** Deprecated, see page-types.ts: the active ones in their order. */
-  types: { id: string; name: string }[];
 };
 
 /** What adding a page to the place needs; null when the actor does not see the place. */
@@ -57,10 +53,7 @@ export function getPageCreation(
                 OR EXISTS (SELECT 1 FROM teamspace x WHERE x.id = pl.id AND x.archived_at IS NOT NULL) AS archived,
               (SELECT COALESCE(json_agg(json_build_object('id', l.id, 'name', l.name, 'color', l.color)
                                         ORDER BY l.position, l.id), '[]'::json)
-                 FROM label l WHERE l.workspace_id = pl.workspace_id AND l.active) AS labels,
-              (SELECT COALESCE(json_agg(json_build_object('id', t.id, 'name', t.name)
-                                        ORDER BY t.position, t.id), '[]'::json)
-                 FROM ${pageTypesSql("pl.workspace_id")} t WHERE t.active) AS types
+                 FROM label l WHERE l.workspace_id = pl.workspace_id AND l.active) AS labels
          FROM place pl WHERE pl.id = $1`,
       [place.id],
     );
@@ -79,9 +72,6 @@ export type PageView = {
   title: string;
   /** In the order of the catalog, inactive ones too. */
   labels: { id: string; name: string; color: Color; active: boolean }[];
-  /** Deprecated, see page-types.ts. */
-  type: string | null;
-  typeName: string | null;
   protection: PageProtection;
   /** Whether no restriction, also of a page above, keeps the actor from changing it. Says nothing of its rights. */
   mayChange: boolean;
@@ -120,8 +110,7 @@ export function getPageView(
               (SELECT COALESCE(json_agg(json_build_object('id', l.id, 'name', l.name, 'color', l.color, 'active', l.active)
                                         ORDER BY l.position, l.id), '[]'::json)
                  FROM page_label x JOIN label l ON l.id = x.label_id WHERE x.page_id = p.id) AS labels,
-              ${typeSql("p.workspace_id", PAGE_LABEL_IDS)} AS type,
-              ${typeSql("p.workspace_id", PAGE_LABEL_IDS, "name")} AS "typeName", ${PROTECTION} AS protection, p.version,
+              ${PROTECTION} AS protection, p.version,
               app.may_change_page(p.id) AS "mayChange", app.may_add_below_page(p.id) AS "mayAddBelow",
               app.restricting_page(p.id) IS NULL OR app.has_place_permission(p.place_id, 'project.manage') AS "mayLeave",
               h.revision,

@@ -81,7 +81,6 @@ const REFUSED = {
 } as const;
 const INVALID: Record<string, string> = {
   title: `Der Titel fehlt oder ist länger als ${PAGE_TITLE_MAX_LENGTH} Zeichen.`,
-  type: "Diesen Seitentyp gibt es hier nicht mehr. Wähle einen anderen.",
   parentId:
     "Die Seite, unter der die neue liegen soll, gibt es hier nicht mehr.",
 };
@@ -138,7 +137,7 @@ export async function createPageAction(
   }
 }
 
-type PageNow = Pick<PageView, "title" | "type" | "typeName" | "version">;
+type PageNow = Pick<PageView, "title" | "version">;
 
 /** Where a page was before it moved, for "back". */
 export type PageOrigin = PageStanding & {
@@ -172,7 +171,6 @@ export type PageAnswer = { message: string } & (
       /** Restoring makes it public, which has to be confirmed. */
       publicly?: true;
     }
-  | { status: "types"; page: PageNow; types: { id: string; name: string }[] }
   | { status: "places"; places: PageMoveTarget[] }
   /** Pages below would be deleted along, which has to be confirmed. */
   | { status: "deletion"; subpages: number; until: string | null }
@@ -241,36 +239,30 @@ const done = (
   return { status: "done", message, ...(from && { from }) };
 };
 
-const nowOf = ({ title, type, typeName, version }: PageView): PageNow => ({
-  title,
-  type,
-  typeName,
-  version,
-});
+const nowOf = ({ title, version }: PageView): PageNow => ({ title, version });
 
-/** Changes title or type. A refusal does not refresh: what was entered would go with the page. */
-async function change(
-  { actor, place, page, version, form }: Asked,
-  what: "title" | "type",
-): Promise<PageAnswer> {
+/** Changes the title. A refusal does not refresh: what was entered would go with the page. */
+async function rename({
+  actor,
+  place,
+  page,
+  version,
+  form,
+}: Asked): Promise<PageAnswer> {
   const result = await changePage(actor, page.id, {
     version,
-    [what]: field(form, what),
+    title: field(form, "title"),
   });
   switch (result.status) {
     case "changed":
-      return done(
-        what === "title"
-          ? `Seite in „${result.page.title}“ umbenannt.`
-          : `Typ von „${result.page.title}“ geändert.`,
-      );
+      return done(`Seite in „${result.page.title}“ umbenannt.`);
     case "invalid":
       return refused(INVALID[result.field] ?? INVALID.title!);
     case "version_conflict": {
       const now = await getPageView(actor, place, page.id);
       if (!now) return refused(PAGE_GONE);
       return refused(
-        `Die Seite wurde inzwischen geändert. Sie heißt jetzt „${now.title}“${now.typeName === null ? "" : ` und hat den Typ „${now.typeName}“`}. Deine Eingabe ist noch nicht gespeichert. Speichere erneut, um sie zu übernehmen.`,
+        `Die Seite wurde inzwischen geändert. Sie heißt jetzt „${now.title}“. Deine Eingabe ist noch nicht gespeichert. Speichere erneut, um sie zu übernehmen.`,
         nowOf(now),
       );
     }
@@ -772,25 +764,9 @@ export async function pageAction(
   const asked = { actor, workspaceId, place, page, version, form };
   switch (field(form, "intent")) {
     case "rename":
-      return change(asked, "title");
-    case "retype":
-      return change(asked, "type");
+      return rename(asked);
     case "move":
       return move(asked);
-    case "types": {
-      const { type, typeName } = page;
-      const { types } = creation;
-      return {
-        status: "types",
-        message: "",
-        page: nowOf(page),
-        // One that is not in use any more can stay.
-        types:
-          type === null || types.some(({ id }) => id === type)
-            ? types
-            : [{ id: type, name: typeName! }, ...types],
-      };
-    }
     case "places":
       return {
         status: "places",
