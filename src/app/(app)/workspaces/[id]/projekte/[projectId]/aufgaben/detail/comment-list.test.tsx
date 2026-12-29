@@ -73,8 +73,11 @@ const show = (canComment: boolean, shown = item) =>
       draft="d0"
     />,
   );
+/** The editor has the same name once it is loaded. */
 const field = () =>
-  screen.getByLabelText<HTMLTextAreaElement>(/Neuer Kommentar/);
+  screen.getByLabelText<HTMLTextAreaElement>(/Neuer Kommentar/, {
+    selector: "textarea",
+  });
 
 describe("CommentList", () => {
   it("names token and account, cleans the Markdown and offers a reader no input", () => {

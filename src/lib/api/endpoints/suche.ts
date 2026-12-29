@@ -3,12 +3,16 @@ import {
   PEOPLE_BESIDE,
   SEARCH_KINDS,
   SEARCH_MAX_COUNT,
+} from "@/lib/search/kinds";
+import {
   SEARCH_MAX_LENGTH,
   SEARCH_MAX_TERMS,
   SEARCH_NOTES,
+} from "@/lib/search/language";
+import {
   SYNONYM_MAX_TERMS,
   SYNONYM_TERM_MAX_LENGTH,
-} from "@/lib/search";
+} from "@/lib/search/synonyms";
 import { versionField, type Endpoint } from "../contract";
 import { listQuery } from "../query";
 import { anyOf } from "../params";

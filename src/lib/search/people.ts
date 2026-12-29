@@ -23,8 +23,6 @@ import { parseSearch } from "./language";
 
 /** Where every single right has to be asked for, counting stops here. */
 const MAX_CHECKED_COUNT = 50;
-/** How many stand before the other hits. */
-export const PEOPLE_BESIDE = 3;
 
 export type PersonHit = WorkspacePerson & {
   workspace: { id: string; name: string };
