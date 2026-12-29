@@ -353,9 +353,7 @@ describe("the token page", () => {
     expect(after).toContain(
       `Teamspace ${mainName} (Workspace Wissen 1 ${run})`,
     );
-    expect(after).not.toContain(
-      "Alle Workspaces, Projekte, Teamspaces und Bases",
-    );
+    expect(after).not.toContain("Alle Workspaces, auch künftige");
 
     // What the account does not see is neither offered nor accepted.
     const own = await html(tokens, "plain");

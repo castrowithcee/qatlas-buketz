@@ -4,11 +4,14 @@ import type { ReactNode } from "react";
 export function GroupTitle({
   sign,
   name,
+  label,
   count,
   oneLine = false,
 }: {
   sign?: ReactNode;
   name: string;
+  /** Stands in place of the name. */
+  label?: ReactNode;
   /** Undefined where nobody knows. */
   count?: number;
   /** A long name is cut off, for lines that all have the same height. */
@@ -29,7 +32,7 @@ export function GroupTitle({
     <>
       {sign}
       <span className="min-w-0 break-words">
-        {name}{" "}
+        {label ?? name}{" "}
         <span className="text-faint ml-0.5 font-normal tabular-nums">
           {count}
         </span>

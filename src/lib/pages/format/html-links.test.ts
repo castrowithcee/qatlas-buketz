@@ -81,6 +81,16 @@ describe("cards of objects of the instance", () => {
     );
   });
 
+  it("shows the status as a label with its colour and sign", () => {
+    const root = render([card({ kind: "task", target: id })], {
+      ...options,
+      statusLooks: () => ({ statusColor: "green", statusMark: "done" }),
+    });
+    const status = root.querySelector("[data-status]")!;
+    expect(status.getAttribute("data-status")).toBe("green");
+    expect(status.getAttribute("data-mark")).toBe("done");
+  });
+
   it("says nothing about a hidden target", () => {
     const root = render([card({ kind: "task", target: id })], {
       ...options,

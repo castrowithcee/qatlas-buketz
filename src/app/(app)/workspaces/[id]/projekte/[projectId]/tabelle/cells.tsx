@@ -2,6 +2,7 @@ import { Fragment } from "react";
 import { Avatar } from "@/app/_ui/actor";
 import { formatFieldValue } from "@/app/_ui/field-value";
 import { Icon } from "@/app/_ui/icons";
+import { Status } from "@/app/_ui/status";
 import { InlineSign } from "@/app/_ui/symbol";
 import type { Task } from "@/lib/tasks";
 import type { ListTask } from "../aufgaben/list-data";
@@ -95,6 +96,7 @@ export function Cell({ column, ...shown }: Shown & { column: string }) {
   const { task, source } = shown;
   const text = textOf(column, shown);
   if (text === null) return <Empty />;
+  if (column === "status") return <Status {...statusOf(task, source)} />;
   const field = fieldOfColumn(column, source);
   const person =
     column === "zustaendig"
@@ -156,8 +158,10 @@ export function Subline({ columns, ...shown }: Shown & { columns: string[] }) {
     <span className="line-clamp-2">
       {parts.map(({ column, isLate, text }, index) => (
         <Fragment key={column}>
-          {index > 0 && ", "}
-          {column === "projekt" ? (
+          {index > 0 && (parts[index - 1]!.column === "status" ? " " : ", ")}
+          {column === "status" ? (
+            <Status {...statusOf(task, source)} />
+          ) : column === "projekt" ? (
             task.projects!.map(({ id, name }, at) => (
               <Fragment key={id}>
                 {at > 0 && ", "}

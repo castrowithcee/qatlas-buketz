@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { getTimeZone } from "@/lib/accounts/time-zone";
 import { requireSession } from "@/lib/auth/page";
 import { getInstanceSetting } from "@/lib/instance-settings";
@@ -7,6 +7,7 @@ import type { TokenLimits } from "@/lib/rate-limit/values";
 import { listAgents } from "@/lib/agents";
 import { listApiTokens, listScopeOptions, type TokenScope } from "@/lib/tokens";
 import { AppPage } from "@/app/_ui/app-page";
+import { WORKSPACE_COOKIE } from "@/app/_ui/device-prefs";
 import { Notice } from "@/app/_ui/form";
 import { NewAgentButton } from "./agent-forms";
 import { TokenTable } from "./token-table";
@@ -15,15 +16,10 @@ export const metadata: Metadata = { title: "Agents und Tokens – Buketz" };
 
 const GONE = "nicht mehr erreichbar";
 
-function scopeText(
-  scope: TokenScope | null,
-  excludesPersonal: boolean,
-): string {
-  const without = excludesPersonal ? ", ohne persönliche Bereiche" : "";
-  if (!scope) {
-    return `Alle Workspaces, Projekte, Teamspaces und Bases${without}`;
-  }
-  const places = [
+/** Null for a token without a restriction. */
+function scopeText(scope: TokenScope | null): string | null {
+  if (!scope) return null;
+  return [
     ...scope.workspaces.map((w) => `Workspace ${w.name ?? GONE}`),
     ...scope.projects.map((p) =>
       p.name === null
@@ -44,7 +40,6 @@ function scopeText(
         : `${p.name} (Workspace ${p.workspaceName ?? GONE})`,
     ),
   ].join(", ");
-  return `${places}${without}`;
 }
 
 /** Null without limits of its own. */
@@ -60,6 +55,8 @@ function limitsText(limits: TokenLimits): string | null {
 export default async function TokensPage() {
   const session = await requireSession();
   const requestHeaders = await headers();
+  const lastWorkspaceId =
+    (await cookies()).get(WORKSPACE_COOKIE)?.value ?? null;
   const [agents, result, options, most, timeZone] = await Promise.all([
     listAgents(requestHeaders),
     listApiTokens(requestHeaders),
@@ -76,7 +73,8 @@ export default async function TokensPage() {
     <AppPage title="Agents und Tokens" action={<NewAgentButton />}>
       <p className="text-muted text-sm">
         Ein Agent arbeitet in deinem Namen über die API, höchstens mit deinen
-        eigenen Rechten. Seine Tokens gehören zu ihm.
+        eigenen Rechten. Seine Tokens gehören zu ihm. Die Liste gehört zu deinem
+        Konto, nicht zu einem Workspace.
       </p>
       {options.status !== "ok" && (
         <Notice tone="error">
@@ -93,8 +91,10 @@ export default async function TokensPage() {
           offered={
             options.status === "ok"
               ? {
+                  accountId: session.user.id,
                   accountName: session.user.name,
                   workspaces: options.workspaces,
+                  lastWorkspaceId,
                   most,
                 }
               : null
@@ -104,7 +104,8 @@ export default async function TokensPage() {
             name: token.name,
             agent: token.agent,
             prefix: `${token.prefix}…`,
-            scope: `${token.readOnly ? "Nur lesen" : "Lesen und schreiben"}: ${scopeText(token.scope, token.excludesPersonal)}`,
+            scope: scopeText(token.scope),
+            rights: `${token.readOnly ? "Nur lesen" : "Lesen und schreiben"}${token.excludesPersonal ? ", ohne persönliche Bereiche" : ""}`,
             limits: limitsText(token.limits),
             created: date.format(token.createdAt),
             used: token.lastUsedAt ? date.format(token.lastUsedAt) : "nie",

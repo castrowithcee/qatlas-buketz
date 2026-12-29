@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { COLORS } from "@/lib/catalogs/rules";
 import { COLLAB_COLORS } from "@/lib/pages/collab-protocol";
 import { CHART_COLORS } from "./chart/drawing";
 import { THEME_COLORS } from "./theme";
@@ -130,5 +131,31 @@ describe.each(["light", "dark"] as const)("colours in %s", (scheme) => {
 
   it("gives the browser chrome the background", () => {
     expect(THEME_COLORS[scheme]).toBe(color("bg"));
+  });
+});
+
+describe("status labels", () => {
+  // As in the label: color-mix(in srgb, ink 14%, surface).
+  const tint = (ink: string, surface: string) =>
+    "#" +
+    [1, 3, 5]
+      .map((at) =>
+        Math.round(
+          parseInt(ink.slice(at, at + 2), 16) * 0.14 +
+            parseInt(surface.slice(at, at + 2), 16) * 0.86,
+        )
+          .toString(16)
+          .padStart(2, "0"),
+      )
+      .join("");
+
+  it.each(COLORS)("keeps %s readable on its tint, light and dark", (color) => {
+    const ink = tokens.get(`ink-${color}`)!;
+    const surface = tokens.get("surface")!;
+    for (const theme of ["light", "dark"] as const) {
+      expect(
+        contrast(ink[theme], tint(ink[theme], surface[theme])),
+      ).toBeGreaterThanOrEqual(4.5);
+    }
   });
 });

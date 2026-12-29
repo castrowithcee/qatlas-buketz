@@ -17,6 +17,7 @@ import { Notice } from "@/app/_ui/form";
 import { Icon } from "@/app/_ui/icons";
 import { Sheet } from "@/app/_ui/sheet";
 import { newTaskPath } from "@/lib/auth/routes";
+import type { Color } from "@/lib/catalogs/rules";
 import { useLastDeletion } from "../einstellungen/papierkorb/last-deletion";
 import { quickAddAction, type QuickAddState } from "./actions";
 import { NO_ANSWER } from "./detail/use-send";
@@ -26,7 +27,13 @@ import { QuickAdd } from "./quick-add";
 import type { QuickAddOptions } from "./values";
 
 /** A group of a view that new tasks are added to. */
-export type NewTaskTarget = { key: string; name: string; presets: Presets };
+export type NewTaskTarget = {
+  key: string;
+  name: string;
+  presets: Presets;
+  /** Of the status a new task of the group gets. */
+  color?: Color;
+};
 
 /** One name that is typed, sent or was refused. */
 type Entry = {
@@ -40,7 +47,13 @@ type Entry = {
   goesOn: boolean;
   message?: string;
 };
-type Created = { id: string; title: string; key: string; atStart: boolean };
+type Created = {
+  id: string;
+  title: string;
+  key: string;
+  atStart: boolean;
+  color?: Color;
+};
 
 type NewTasks = {
   workspaceId: string;
@@ -51,6 +64,8 @@ type NewTasks = {
     atStart?: boolean,
   ) => { entries: Entry[]; created: Created[] };
   open: (target: NewTaskTarget, atStart: boolean) => void;
+  /** As the view has it now. */
+  colorOf: (target: NewTaskTarget) => Color | undefined;
   change: (id: number, text: string) => void;
   submit: (entry: Entry, goesOn: boolean) => void;
   leave: (entry: Entry) => void;
@@ -190,7 +205,13 @@ export function NewTaskProvider({
     remove(id);
     setCreated((all) => [
       ...all,
-      { id: answer.taskId!, title, key: target.key, atStart },
+      {
+        id: answer.taskId!,
+        title,
+        key: target.key,
+        atStart,
+        color: target.color,
+      },
     ]);
     setSaid(answer);
   }
@@ -270,6 +291,8 @@ export function NewTaskProvider({
       };
     },
     open,
+    colorOf: (target) =>
+      (targets.find(({ key }) => key === target.key) ?? target).color,
     // Changed, a refused one is as good as new: leaving it sends it again.
     change: (id, text) => update(id, { text, message: undefined }),
     submit,

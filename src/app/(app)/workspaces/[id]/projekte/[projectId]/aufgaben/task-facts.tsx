@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { Actor, actorLabel, Avatar } from "@/app/_ui/actor";
 import { Chip } from "@/app/_ui/chip";
 import { Icon, type IconName } from "@/app/_ui/icons";
-import { statusMark, StatusSign } from "@/app/_ui/status";
+import { Status, statusMark, StatusSign } from "@/app/_ui/status";
 import { Sign as SymbolSign } from "@/app/_ui/symbol";
 import type { ListTask } from "./list-data";
 import { subtaskProgress } from "./subtask-info";
@@ -22,13 +22,22 @@ export const statusOf = (
   name: statuses.find(({ id }) => id === task.status)?.name ?? "",
   category: task.statusCategory,
   mark: statusMark(statuses, task.status, task.statusCategory),
+  color: statuses.find(({ id }) => id === task.status)?.color,
 });
 
 /** The statuses a task can get. */
 export const statusChoices = ({ statuses }: ViewSource): StatusChoice[] =>
-  statuses.flatMap(({ id, name, active, category }) =>
+  statuses.flatMap(({ id, name, active, category, color }) =>
     active && category
-      ? [{ id, name, category, mark: statusMark(statuses, id, category) }]
+      ? [
+          {
+            id,
+            name,
+            category,
+            color,
+            mark: statusMark(statuses, id, category),
+          },
+        ]
       : [],
   );
 
@@ -92,12 +101,18 @@ const WIDE = "max-md:hidden";
 
 /** The status of a task in a row, where neither its group nor its checkbox say it. */
 export function StatusFact({ task, source }: Props) {
-  const { name, mark } = statusOf(task, source);
+  const status = statusOf(task, source);
   return (
-    <Sign full={`Status: ${name}`}>
-      <span className="flex items-center gap-1.5">
-        <StatusSign mark={mark} className="size-3.5" />
-        <span className={WIDE}>{name}</span>
+    <Sign full={`Status: ${status.name}`}>
+      <span className={WIDE}>
+        <Status {...status} />
+      </span>
+      <span className="md:hidden">
+        <StatusSign
+          mark={status.mark}
+          color={status.color}
+          className="size-3.5"
+        />
       </span>
     </Sign>
   );

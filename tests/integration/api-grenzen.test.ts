@@ -585,6 +585,7 @@ SELECT 'changed ' || count(*) FROM changed;`;
     const create = (requests: string) =>
       callByName("createTokenAction", page, cookies.peer, [
         ["name", `Eng ${run}`],
+        ["scope", "all"],
         ["requests", requests],
         ["concurrent", "2"],
       ]);

@@ -28,11 +28,11 @@ export function NewTaskRows({
   /** All of the table, with the name and the menu. */
   columns: number;
 }) {
-  const { workspaceId, projectId, inGroup } = useNewTasks();
+  const { workspaceId, projectId, inGroup, colorOf } = useNewTasks();
   const { created, entries } = inGroup(group, atStart);
   return (
     <>
-      {created.map(({ id, title }) => (
+      {created.map(({ id, title, color }) => (
         <tr key={id} role="row" className={rowLook}>
           <NameCell gutter>
             <Link
@@ -40,7 +40,9 @@ export function NewTaskRows({
               scroll={false}
               className={nameLook}
             >
-              <RowName sign={<StatusSign mark="open" />}>{title}</RowName>
+              <RowName sign={<StatusSign mark="open" color={color} />}>
+                {title}
+              </RowName>
             </Link>
           </NameCell>
           <td role="cell" colSpan={columns - 1} className={valueCell} />
@@ -49,7 +51,7 @@ export function NewTaskRows({
       {entries.map((entry) => (
         <WideRow key={entry.id} columns={columns} gutter>
           <div className="flex min-h-8 items-center gap-2.5 md:pl-2">
-            <StatusSign mark="open" />
+            <StatusSign mark="open" color={colorOf(entry.target)} />
             <NewTaskField entry={entry} />
           </div>
         </WideRow>

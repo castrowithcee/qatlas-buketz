@@ -6,6 +6,8 @@ import type { PageSymbol } from "@/lib/symbols/rules";
 type FoundTitle = Target & {
   title: string | null;
   status?: string;
+  statusColor?: string;
+  statusMark?: string;
   place?: string;
   href?: string;
   symbol?: PageSymbol;
@@ -37,6 +39,7 @@ export class PageTitles {
   /** Null: deleted for good. */
   readonly title = (kind: TitleKind, id: string) => this.of(kind, id)?.title;
   readonly status = (id: string) => this.of("task", id)?.status;
+  readonly statusLook = (id: string) => this.of("task", id);
   readonly place = (kind: TitleKind, id: string) => this.of(kind, id)?.place;
   readonly href = (kind: TitleKind, id: string) => this.of(kind, id)?.href;
   readonly symbol = (kind: TitleKind, id: string) => this.of(kind, id)?.symbol;

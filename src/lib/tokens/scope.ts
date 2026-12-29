@@ -27,21 +27,30 @@ export type StoredScope =
   | { workspaceIds: null; placeIds: null }
   | { workspaceIds: string[]; placeIds: string[] };
 
+export type ScopeRefusal =
+  /** Names something that is not offered. */
+  | "invalid_scope"
+  /** Names nothing: a token without a restriction has to be asked for. */
+  | "empty_scope"
+  /** Asks for all workspaces and for single ones or places at once. */
+  | "mixed_scope";
+
 /**
- * Turns a selection into the stored form, null when it names anything that is not offered.
+ * Turns a selection into the stored form.
  * A selected place narrows its workspace to the selected places, so a workspace selected along with
  * one of its projects, teamspaces, bases or personal areas is not kept as a whole.
  */
 export function resolveScope(
   options: ScopeOption[],
   selection: {
+    allWorkspaces?: boolean;
     workspaceIds: string[];
     projectIds: string[];
     teamspaceIds: string[];
     baseIds: string[];
     personalIds?: string[];
   },
-): StoredScope | null {
+): StoredScope | ScopeRefusal {
   const workspaces = new Set(selection.workspaceIds);
   const projects = new Set(selection.projectIds);
   const teamspaces = new Set(selection.teamspaceIds);
@@ -53,9 +62,11 @@ export function resolveScope(
     teamspaces.size +
     bases.size +
     personal.size;
-  if (unresolved() === 0) {
+  if (selection.allWorkspaces) {
+    if (unresolved() > 0) return "mixed_scope";
     return { workspaceIds: null, placeIds: null };
   }
+  if (unresolved() === 0) return "empty_scope";
   const workspaceIds: string[] = [];
   const placeIds: string[] = [];
   for (const option of options) {
@@ -70,6 +81,6 @@ export function resolveScope(
       workspaceIds.push(option.id);
     }
   }
-  if (unresolved() > 0) return null;
+  if (unresolved() > 0) return "invalid_scope";
   return { workspaceIds, placeIds };
 }
